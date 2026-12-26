@@ -145,6 +145,13 @@ fn run<T: Lane>(label: &str, wanted: usize, points: usize) {
         let took = clock.elapsed().as_secs_f64();
         assert_eq!(before, snapshot::<T>(&body), "operand touched");
         let what = format!("#{tried} scale {scale:.3} loops {loops:?} which {which:?} z {z:?} z0 {z0} angle {} pose {pose:?}", angle / DEG);
+        if points == 0 {
+            let plain = at_rest::<f64>(pose.body(prism::<f64>(&loops, z)));
+            assert_eq!(keys::<f64>(&plain), keys::<T>(&body));
+            let other = draft_faces(&plain, &walls, pose.draft::<f64>(z0, angle), tol());
+            if let (Ok(_), Err(e)) = (&out, &other) { println!("INTERVAL-SERVES-WHAT-F64-REFUSES {e} {what}"); }
+            if let (Err(e), Ok(_)) = (&out, &other) { println!("interval alone refuses: {e}"); }
+        }
         match out {
             Err(e) => {
                 let tag = format!("{e:?}"); let tag = tag.split(|c: char| !c.is_alphanumeric()).next().unwrap().to_string();

@@ -307,7 +307,7 @@ fn rho(x: f64, y: f64) -> f64 { x.hypot(y) }
 }
 /// A block with rounded upright edges under a top that leans, by angle and lean.
 fn wedge(rad: f64, lean: f64, h: f64) -> Body<f64> {
-    let block = prism::<f64>(&[round_corners(&[(0., 0.), (4., 0.), (4., 3.), (0., 3.)], &[rad; 4])], (0., h + 4. * lean + 1.));
+    let block = prism::<f64>(&[if rad == 0.0 { vec![(0., 0., 0.), (4., 0., 0.), (4., 3., 0.), (0., 3., 0.)] } else { round_corners(&[(0., 0.), (4., 0.), (4., 3.), (0., 3.)], &[rad; 4]) }], (0., h + 4. * lean + 1.));
     let up = Affine3::rotation_about_axis(Point3::new(0., 0., 0.), Vec3::unit_x(), PI / 2.0);
     let tool = topo::transform_rigid(&prism::<f64>(&[vec![(-1., h - lean, 0.), (5., h + 5. * lean, 0.), (5., h + 9. * lean + 9., 0.), (-1., h + 9. * lean + 9., 0.)]], (-4., 1.)), &geom_core::test_support::rigid(&up, tol())).unwrap();
     less(block, tool)
@@ -318,8 +318,9 @@ fn wedge(rad: f64, lean: f64, h: f64) -> Body<f64> {
         let b = at_rest(wedge(rad, lean, 1.0)); let w = sides(&b);
         assert_eq!(w.len(), 8);
         let mut line = String::new();
+        let sharp = at_rest(wedge(0.0, lean, 1.0));
         for deg in [0.5, 1.0, 1.5, 2.0, 3.0, 5.0, -2.0, -5.0] {
-            let r = match draft_faces(&b, &w, from_level(0., deg * DEG), tol()) { Ok(_) => "ok".to_string(), Err(e) => format!("{e:?}").split(|c: char| !c.is_alphanumeric()).next().unwrap().to_string() };
+            let r = match draft_faces(&b, &w, from_level(0., deg * DEG), tol()) { Ok(_) => { let s = draft_faces(&sharp, &sides(&sharp), from_level(0., deg * DEG), tol()); if let Err(e) = s { println!("sharp {deg}: {e}"); } "ok".to_string() }, Err(e) => format!("{e:?}").split(|c: char| !c.is_alphanumeric()).next().unwrap().to_string() };
             line += &format!(" {deg}:{r}"); *tally.entry(r).or_default() += 1;
         }
         println!("round {rad} lean {lean}:{line}");
@@ -335,4 +336,61 @@ fn wedge(rad: f64, lean: f64, h: f64) -> Body<f64> {
         d.pull = UnitVec3::squared(Vec3::new(lean.sin(), 0., lean.cos())); d.neutral.origin = Point3::new(away, 0., z0);
         go(&format!("pull leans {lean:e}, origin {away} away, z0 {z0}"), &b, &w, d, (0., 2.), 1., None);
     }
+}
+
+/// The leaning top's undecided pair: does the operand's own pair embed, and does a finish of the drafted part?
+#[test] fn wedge_messages() {
+    let b = at_rest(wedge(0.5, 0.3, 1.0));
+    for deg in [0.0, 1e-6, 0.1, 0.5, 1.0, -2.0] { go(&format!("wedge {deg}"), &b, &sides(&b), from_level(0., deg * DEG), (0., 2.), 1., None); }
+    // From other neutral heights, tilted the other way.
+    for z0 in [0.0, 0.3, 0.6, 0.9] { for lean in [0.1, 0.3] { let b = at_rest(wedge(0.5, lean, 1.0)); go(&format!("wedge lean {lean} 2° from {z0}"), &b, &sides(&b), from_level(z0, 2. * DEG), (0., 2.), 1., None); } }
+    // The bar with a leaning top, whole and at other proportions.
+    for (r, lean) in [(0.5, 0.3), (0.5, 0.1), (0.5, 0.05), (0.5, 0.7), (1.5, 0.3), (0.1, 0.3)] {
+        let up = Affine3::rotation_about_axis(Point3::new(0., 0., 0.), Vec3::unit_x(), PI / 2.0);
+        let tool = topo::transform_rigid(&prism::<f64>(&[vec![(-3., 2. - 3. * lean, 0.), (3., 2. + 3. * lean, 0.), (3., 9., 0.), (-3., 9., 0.)]], (-4., 4.)), &geom_core::test_support::rigid(&up, tol())).unwrap();
+        for turn in [0.0, 0.7] {
+        let circle = vec![(-r * f64::cos(turn), -r * f64::sin(turn), 1.0), (r * f64::cos(turn), r * f64::sin(turn), 1.0)];
+        let b = at_rest(less(prism::<f64>(&[circle], (0., 5.)), tool.clone()));
+        let mut line = String::new();
+        for deg in [0.5, 1.0, 2.0, 3.0, -1.0, -2.0, -5.0] { let x = draft_faces(&b, &sides(&b), from_level(0., deg * DEG), tol()); line += &format!(" {deg}:{}", match x { Ok(_) => "ok".into(), Err(e) => format!("{e:?}").split(|c: char| !c.is_alphanumeric()).next().unwrap().to_string() }); }
+        println!("bar r {r} lean {lean} turn {turn}:{line}");
+        }
+    }
+}
+/// The keyed parts' ways through: a round pin that leans, a dome's by its own recourses.
+#[test] fn dome_ways() {
+    let (r, h, rise) = (0.5_f64, 3.0_f64, 0.4_f64);
+    let ball = (r * r + rise * rise) / (2.0 * rise);
+    let b = turned::<f64>(&[(0., 0., 0.), (r, 0., 0.), (r, h, ((r / ball).asin() / 4.0).tan()), (0., h + rise, 0.)]);
+    let w = faces_of_kind(&b, K::Cylinder);
+    for (z0, deg) in [(3.0, 3.0), (3.0, 5.0), (2.5, 5.0), (1.5, 5.0), (0.0, 3.0), (0.0, 4.0), (0.0, 5.0), (0.0, 2.5)] { go(&format!("pin z0 {z0} {deg}°"), &b, &w, from_level(z0, deg * DEG), (0., 3.4), 1., None); }
+}
+/// A circle of two arcs, one past a half turn: a bar, a hole, by the short arc's sweep.
+#[test] fn uneven() {
+    for kind in ["bar", "hole"] { for s in [3.0, 2.5, 2.0, 1.5, 1.0, 0.7, 0.4, 0.2] {
+        let (r, a) = (0.5, 0.3_f64);
+        let at = |a: f64| (2.0 + r * a.cos(), 1.5 + r * a.sin());
+        let (p, q) = (at(a), at(a + s));
+        let c: Loop = vec![(p.0, p.1, f64::tan(s / 4.0)), (q.0, q.1, f64::tan((2.0 * PI - s) / 4.0))];
+        let b = if kind == "bar" { prism::<f64>(&[c], (0., 2.)) } else { prism::<f64>(&[vec![(0., 0., 0.), (4., 0., 0.), (4., 3., 0.), (0., 3., 0.)], c], (0., 2.)) };
+        let op = at_rest(b); let w = faces_of_kind(&op, K::Cylinder);
+        let mut line = String::new();
+        for deg in [0.3, 1.0, 2.0, 5.0, 12.0, -2.0] { let t = std::time::Instant::now(); let x = draft_faces(&op, &w, from_level(0., deg * DEG), tol());
+            line += &format!(" {deg}:{}({:.1}s)", match x { Ok(o) => { let i = (deg * DEG).tan(); let sg = if kind == "bar" { -1. } else { 1. }; let disc = integral(0., 2., 1, |z| PI * (r + sg * z * i).powi(2)); let want = if kind == "bar" { disc } else { 24. - disc }; let v = volume::<f64>(&o.body).unwrap(); if v.0 - 1e-8 < want && want < v.1 + 1e-8 { "ok".to_string() } else { "WRONG".into() } }, Err(e) => format!("{e:?}").split(|c: char| !c.is_alphanumeric()).next().unwrap().to_string() }, t.elapsed().as_secs_f64()); }
+        println!("{kind} short arc {:.0}°:{line}", s / DEG);
+    } }
+}
+/// A stadium, and a slot, of rounds past a half turn (a keyhole's teardrop).
+#[test] fn teardrops() {
+    for (r1, r2) in [(0.4, 0.4), (0.4, 0.2), (0.6, 0.1), (0.8, 0.1)] { for hole in [false, true] {
+        let d = 1.0_f64; let tilt = f64::asin((r1 - r2) / d);
+        let on = |x: f64, r: f64, b: f64| (2.0 + x + r * b.cos(), 1.5 + r * b.sin());
+        let (br, bl) = (-PI / 2.0 + tilt, PI / 2.0 - tilt); let s2 = PI - 2.0 * tilt;
+        let v = [on(-0.5, r1, br), on(0.5, r2, br), on(0.5, r2, bl), on(-0.5, r1, bl)];
+        let c: Loop = vec![(v[0].0, v[0].1, 0.), (v[1].0, v[1].1, (s2 / 4.0).tan()), (v[2].0, v[2].1, 0.), (v[3].0, v[3].1, ((2.0 * PI - s2) / 4.0).tan())];
+        let b = if !hole { prism::<f64>(&[c.clone()], (0., 1.)) } else { prism::<f64>(&[vec![(0., 0., 0.), (4., 0., 0.), (4., 3., 0.), (0., 3., 0.)], c.clone()], (0., 1.)) };
+        let op = at_rest(b); let w: Vec<_> = sides(&op).into_iter().filter(|&f| !hole || normal_of::<f64>(&op, f).is_none_or(|n| n[0].abs() < 0.99 && n[1].abs() < 0.9999) || r1 == r2 && op.face_surface(f).is_ok_and(|s| matches!(s, geom::Surface::Plane { frame } if (frame.origin().y - 1.5).abs() < 0.9))).collect();
+        for deg in [2.0, -2.0, 5.0] { let sg = if hole { 1.0 } else { -1.0 };
+            go(&format!("teardrop {r1} {r2} hole {hole} walls {} {deg}°", w.len()), &op, &w, from_level(0.5, deg * DEG), (0., 1.), 4., Some(&|x, y, z| { let d = sdf(&c, (x, y)) + sg * (z - 0.5) * (deg * DEG).tan(); let m = if hole { (-d).min(x).min(4. - x).min(y).min(3. - y) } else { d }; m.min(z).min(1. - z) })); }
+    } }
 }
