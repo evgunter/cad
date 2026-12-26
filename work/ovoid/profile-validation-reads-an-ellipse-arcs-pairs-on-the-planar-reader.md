@@ -120,7 +120,7 @@ What this unit therefore also does:
   boxed vertex is not read against itself.
 - **Containment is left out.** A loop that lies inside a loop with an
   ellipse needs the ray driver
-  (`work/planar/both-planar-ray-walks-share-one-driver-beside-the-reader.md`),
+  (`work/cpair/both-planar-ray-walks-share-one-driver-beside-the-reader.md`),
   and goes on refusing by name. No meridian here has two loops.
 - `NearFullArc` for an ellipse arc is answered here (the note above).
 

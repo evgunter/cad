@@ -63,7 +63,7 @@ The input's miss there is `6.4576e-11`, inside the zero band: the stored
 vertex is the plane's origin to the bit, and `6.5e-18` inside the wall.
 So a fixer should not read these two as the input's. Their refusal is
 the kernel's, and
-`work/conic/a-section-end-pin-reads-its-miss-along-a-grazing-ruling.md`
+`work/curve/a-section-end-pin-reads-its-miss-along-a-grazing-ruling.md`
 holds the re-posing that would answer them.
 
 ## Closed (cross-program sitting, PR 10032, 2026-12-23)
