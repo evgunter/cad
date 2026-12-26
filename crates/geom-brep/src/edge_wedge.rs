@@ -1806,6 +1806,7 @@ pub fn zero_end_stop(band: Band) -> WedgeEscalation {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
+    mod review_carry_rows;
     use super::*;
     use geom::Surface;
     use geom_core::test_support::fixture_lever;
