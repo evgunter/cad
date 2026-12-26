@@ -10,9 +10,7 @@
 
 use geom_core::sym::with_session_rules;
 use geom_core::test_support::RawEnds as _;
-use geom_core::{
-    Decide, Expression, Interval, ParamSymbol, Point2, Real, Sym, SymBudget, SymRules, Tol,
-};
+use geom_core::{Expression, Interval, ParamSymbol, Point2, Real, Sym, SymBudget, SymRules, Tol};
 use profile::{
     ConstructedLoop, ConstructedProfile, ConstructedSegment, Open, Profile, SegmentKind,
     SketchPlane, Start, ValidatedProfile, test_support::bulge_loop,
@@ -203,7 +201,7 @@ fn in_session<R>(rules: SymRules, f: impl FnOnce() -> R) -> R {
 
 /// The rectangle `(x, 0) (x + w, 0) (x + w, h) (x, h)` as a table,
 /// wound counterclockwise or clockwise.
-fn table<T: Decide>(x: T, w: T, h: T, clockwise: bool) -> ValidatedProfile<T> {
+fn table<T: geom::StoresFoot>(x: T, w: T, h: T, clockwise: bool) -> ValidatedProfile<T> {
     let z = T::zero;
     let mut corners = vec![
         (Point2::new(x, z()), z()),

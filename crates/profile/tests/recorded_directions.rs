@@ -12,10 +12,12 @@
     clippy::float_cmp
 )]
 
+use super::common::plane_differential as plane;
 use geom_core::sym::with_session_rules;
 use geom_core::test_support::RawEnds as _;
 use geom_core::{
-    Arc2, Bounds, Decide, Interval, ParamSymbol, Point2, Real, Sym, SymBudget, SymRules, Tol, Vec2,
+    Arc2, Band, Bounds, Decide, Interval, ParamSymbol, Point2, Real, Sym, SymBudget, SymRules, Tol,
+    Vec2,
 };
 use profile::test_support::arc_verb_loop;
 use profile::{
@@ -23,11 +25,16 @@ use profile::{
     ProfileError, ProfileLoop, Segment, SketchPlane, Start, ValidatedProfile,
 };
 
+/// Where the plane instance and `profile::seg` differ on this suite's pairs
+/// today ([`plane::Difference`], which says who is right).
+const KNOWN: plane::Known = &[];
+
 fn tol() -> Tol {
     Tol::witness()
 }
 
-fn validated<T: Decide>(loops: Vec<ConstructedLoop<T>>) -> ValidatedProfile<T> {
+fn validated<T: geom::StoresFoot>(loops: Vec<ConstructedLoop<T>>) -> ValidatedProfile<T> {
+    plane::compare_at_a_lane(&loops, KNOWN, Band::linear(tol()).expect("the run's band"));
     ConstructedProfile::new(SketchPlane::xy(), loops)
         .validate(tol())
         .expect("the profile validates")
@@ -1047,13 +1054,23 @@ fn escalated_gate<T: Real>(
 }
 
 /// [`quad`]'s second side's stored director, the quad one unit tall.
-fn quad_director<T: Decide>(x1: T, x2: T) -> Vec2<T> {
+fn quad_director<T: geom::StoresFoot>(x1: T, x2: T) -> Vec2<T> {
     let lp = quad(x1, x2, T::from_f64(1.0)).expect("the quad builds");
     line_director(validated(vec![lp]).loops()[0].segments()[1].kind)
 }
 
+/// The same director as the verb stored it, unvalidated: at a scalar the
+/// planar reader does not read at.
+fn constructed_director<T: Decide>(x1: T, x2: T) -> Vec2<T> {
+    let lp = quad(x1, x2, T::from_f64(1.0)).expect("the quad builds");
+    match lp.segments()[1] {
+        profile::ConstructedSegment::Line { stride } => stride.director().get(),
+        ref other => panic!("a side is a line: {other:?}"),
+    }
+}
+
 /// [`quad_director`], as bounds.
-fn quad_hop<T: Decide + Bounds>(x1: T, x2: T) -> [(f64, f64); 2] {
+fn quad_hop<T: geom::StoresFoot + Bounds>(x1: T, x2: T) -> [(f64, f64); 2] {
     bounds(quad_director(x1, x2))
 }
 
@@ -1314,7 +1331,7 @@ fn a_symbolic_dual_mints_the_axis_and_a_plain_dual_the_quotient() {
             ParamSymbol::new(test_utils::symbol_id("w")),
             Dual64::variable(1.0),
         );
-        let d = quad_director(w, w);
+        let d = constructed_director(w, w);
         Vec2::new(d.x.value(), d.y.value())
     });
     assert_eq!(parts(sym), literal, "Sym<Dual64>: the axis");
@@ -1744,7 +1761,7 @@ fn the_value_channel_keeps_an_arcs_radials_at_their_own_ends() {
 
 /// What a build of [`quad`] came to: built and validated, or the head
 /// of the verb's or validation's refusal.
-fn outcome<T: Decide>(r: Result<ConstructedLoop<T>, profile::PathError<T>>) -> String {
+fn outcome<T: geom::StoresFoot>(r: Result<ConstructedLoop<T>, profile::PathError<T>>) -> String {
     let head = |s: String| s.chars().take(60).collect::<String>();
     match r {
         Ok(lp) => match ConstructedProfile::new(SketchPlane::xy(), vec![lp]).validate(tol()) {
@@ -1994,7 +2011,7 @@ fn clockwise<T: Decide>(l: impl Fn(f64) -> T) -> ConstructedLoop<T> {
 /// segment and not its directions validates to the unturned ones.
 #[test]
 fn a_reversed_constructed_loop_validates_to_the_reversed_loops_kinds() {
-    fn check<T: Decide + Bounds>(c: &ConstructedLoop<T>, what: &str) {
+    fn check<T: geom::StoresFoot + Bounds>(c: &ConstructedLoop<T>, what: &str) {
         let n = c.vertices().len();
         let (mut directors, mut arcs) = (0, 0);
         let canonical = validated(vec![c.reversed()]);
@@ -2348,4 +2365,40 @@ fn an_endpoint_free_legs_radials_are_its_tangents_turned() {
             }
         });
     }
+}
+
+/// Every pair and every ray of every row here, and every difference that a
+/// row lists still there: one that is mended comes off the list.
+#[test]
+fn every_row_shows_the_differences_it_lists() {
+    super::common::every_plane_row!(
+        KNOWN,
+        a_circles_radials_are_exactly_plus_and_minus_x_over_a_box,
+        a_reversed_loop_swaps_its_radials_and_negates_its_directors,
+        a_rectangles_directors_are_the_axes_over_a_box,
+        a_directed_leg_records_its_director_and_a_hop_its_true_width,
+        bulge_and_tangent_arcs_record_their_centre_to_vertex_radials,
+        a_verbs_loop_read_back_as_a_table_carries_no_directions_and_validates,
+        a_tables_arcs_radials_are_minted_and_the_constructed_door_keeps_the_verbs,
+        a_hop_along_an_axis_mints_its_director_with_no_width,
+        each_verb_records_what_it_holds_on_the_loop,
+        a_value_coincident_hop_takes_one_branch_at_every_valuation,
+        an_identity_that_rounds_mints_its_axis_at_every_valuation,
+        the_slabs_side_is_proved_in_every_session_and_never_escalates,
+        a_max_in_a_corner_is_no_identity_the_mint_proves,
+        the_axis_is_signed_by_one_reading_and_an_undecided_sign_refuses,
+        a_symbolic_dual_mints_the_axis_and_a_plain_dual_the_quotient,
+        a_radial_takes_one_branch_at_every_valuation,
+        at_f64_a_minted_direction_is_the_quotient_with_its_zeros_sign,
+        each_arc_verbs_stored_arc_is_exact_over_a_box,
+        the_value_channel_keeps_an_arcs_radials_at_their_own_ends,
+        a_chord_with_no_length_is_refused_in_every_lane,
+        the_axis_sign_is_read_at_the_least_band,
+        an_earlier_ask_does_not_move_the_branch,
+        a_graph_built_outside_its_session_stores_the_quotient,
+        a_bulge_of_zero_records_the_hops_minted_director,
+        a_reversed_constructed_loop_validates_to_the_reversed_loops_kinds,
+        a_line_line_fillets_radials_are_its_legs_directors_turned,
+        an_endpoint_free_legs_radials_are_its_tangents_turned,
+    );
 }

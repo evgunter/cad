@@ -307,6 +307,20 @@ pub struct Meetings<T: geom_core::Real> {
     /// all four ends are decided, and where there is no run, which such an
     /// end refuses ([`MeetRefusal`]).
     pub undecided: Option<MeetFault>,
+    /// **What the stretch of a meeting took in beside it** (C5: a stretch
+    /// with one meeting is that meeting): each other place that a run joins
+    /// to one of `points`, beside its index there. It is a span's other end,
+    /// where the stretch runs over a whole span; or a root of the two curves
+    /// or their touch, where they pass each other or come nearest in it. The
+    /// spans are within the band of each other from the one to the other.
+    ///
+    /// **A reader that excuses a meeting, as the vertex that two edges share,
+    /// excuses these too, and reads them first.** Empty for a meeting that is
+    /// no more than its point, so a pair at a shared vertex is that vertex alone
+    /// only where this is. Filled for every pair, and the census and the other
+    /// readers in space do not read it: each takes a meeting as a point. A
+    /// reader that moves onto [`InOnePlane`] reads it.
+    pub joined: Box<[(usize, Meeting<T>)]>,
 }
 
 /// Why [`meet`] gave no answer.
@@ -612,7 +626,7 @@ pub fn meet<T: geom::StoresFoot>(
     band: Band,
 ) -> Result<Meetings<T>, MeetRefusal<T>> {
     match method(a.carrier().kind(), b.carrier().kind()) {
-        Method::Closed(arm) => closed(arm, (a, b), Coplanarity::Read, band),
+        Method::Closed(arm) => closed(arm, (a, b), Coplanarity::Read, &[], band),
         Method::Walk => walk::meet(a, b, band),
     }
 }
@@ -621,14 +635,25 @@ pub fn meet<T: geom::StoresFoot>(
 /// and then the pose given what they met ([`posed_meetings`]). Two conics
 /// that say nothing of their planes can be read two ways from there, and are
 /// one question ([`by_either_way`]).
+///
+/// **An end of each that is one vertex, in `vertices`, is a meeting with no
+/// reading** ([`InOnePlane::sharing`]), found before the rest: neither end
+/// is measured, against the other or against the other's span.
 fn closed<T: geom::StoresFoot>(
     arm: Arm,
     (a, b): (&Span<'_, T>, &Span<'_, T>),
     planes: Coplanarity,
+    vertices: &[(SpanEnd, SpanEnd)],
     band: Band,
 ) -> Result<Meetings<T>, MeetRefusal<T>> {
     let mut found = Found::default();
-    let ends = pose::end_candidates(a, b, band);
+    for &(on_a, on_b) in vertices {
+        let at = (a.end(on_a).1, Hit::End(on_a), Hit::End(on_b));
+        found
+            .points
+            .push(tangent::meeting((a, b), Root::Own, at, band));
+    }
+    let ends = pose::end_candidates(a, b, vertices, band);
     for &c in &ends {
         found.read(a, b, c, band);
     }
@@ -723,6 +748,9 @@ fn by_either_way<T: geom::StoresFoot>(
     let ended = match (read, met) {
         (Ok(_), Some(meetings)) => {
             says_meetings(&meetings.points);
+            for (_, taken_in) in &meetings.joined {
+                says_meetings(core::slice::from_ref(taken_in));
+            }
             return Ok(meetings);
         }
         (Ok(_), None) => unreachable!("an answer is of the meetings it was read from"),
@@ -881,6 +909,7 @@ fn posed_meetings<T: geom::StoresFoot>(
                 points: vec![middle],
                 beside: Box::default(),
                 undecided: first_unanswered(&found.held, &found.points, band),
+                joined: Box::default(),
             })
         }
         Pose::Coincident { sense, shown } => {
@@ -892,6 +921,7 @@ fn posed_meetings<T: geom::StoresFoot>(
                 undecided: first_unanswered(&ends, &found.points, band),
                 points: found.points,
                 beside: Box::default(),
+                joined: Box::default(),
             };
             match shown {
                 RunShown::ByLength => match arcs_run::read((a, b), sense, &found.points, band) {
@@ -1773,6 +1803,18 @@ impl<T: Decide> Found<T> {
             .filter(|&(k, (_, &of))| k == of)
             .map(|(_, (m, _))| *m)
             .collect();
+        let nth = |one: usize| {
+            of[..one]
+                .iter()
+                .zip(0..)
+                .filter(|&(&of, k)| k == of)
+                .count()
+        };
+        let joined = all.iter().zip(&of).enumerate();
+        let joined = joined
+            .filter(|&(k, (_, &of))| k != of)
+            .map(|(_, (m, &of))| (nth(of), *m))
+            .collect();
         let fault = match first_unanswered(&held, &points, band) {
             Some(fault) => Some(fault),
             None if a_run(shared, &points) => None,
@@ -1792,6 +1834,7 @@ impl<T: Decide> Found<T> {
                 points,
                 beside: Box::default(),
                 undecided: None,
+                joined,
             }),
             Some(fault) => Err(MeetRefusal {
                 fault,
@@ -2260,6 +2303,8 @@ mod lines_beside_rows;
 mod meet_oracle;
 #[cfg(test)]
 mod meet_rows;
+#[cfg(test)]
+mod meridian_rows;
 #[cfg(test)]
 mod one_curve_rows;
 #[cfg(test)]

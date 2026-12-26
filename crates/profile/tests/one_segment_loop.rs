@@ -41,7 +41,7 @@ fn square(h: f64) -> ProfileLoop<f64> {
     ])
 }
 
-fn validate<T: geom_core::Decide>(
+fn validate<T: geom::StoresFoot>(
     loops: Vec<ProfileLoop<T>>,
 ) -> Result<profile::ValidatedProfile<T>, ProfileError> {
     Profile::new(SketchPlane::<T>::xy(), loops).validate(Tol::witness())

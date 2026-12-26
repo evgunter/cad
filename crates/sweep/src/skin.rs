@@ -1543,7 +1543,7 @@ pub trait SectionLoop<T: Decide = f64>: Clone {
     ) -> Result<ValidatedProfile<T>, ProfileError>;
 }
 
-impl<T: Decide> SectionLoop<T> for ProfileLoop<T> {
+impl<T: geom::StoresFoot> SectionLoop<T> for ProfileLoop<T> {
     type Channel = ProfileLoop<f64>;
 
     fn channel(&self) -> ProfileLoop<f64> {
@@ -1576,7 +1576,7 @@ impl<T: Decide> SectionLoop<T> for ProfileLoop<T> {
     }
 }
 
-impl<T: Decide> SectionLoop<T> for ConstructedLoop<T> {
+impl<T: geom::StoresFoot> SectionLoop<T> for ConstructedLoop<T> {
     type Channel = ConstructedLoop<f64>;
 
     fn channel(&self) -> ConstructedLoop<f64> {

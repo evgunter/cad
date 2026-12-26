@@ -1,7 +1,7 @@
 //! **Two spans in one plane, through both doors** ([`InOnePlane`]): each
 //! pair in a sketch plane, on a plane record at the origin, and on one off
-//! it and tilted; at `f64` and at `Interval`; in both orders. An ellipse has
-//! no sketch segment, so its pairs are read on the two records.
+//! it and tilted; at `f64` and at `Interval`; in both orders. A span that a sketch
+//! cannot hold is read on the two records alone.
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
@@ -18,14 +18,18 @@ use geom::{CarrierRead, Curve3, Frame, NurbsCurve3, Radius, StoresFoot, Surface}
 use geom_core::k_stats;
 use geom_core::lift::Stated;
 use geom_core::spline::KnotVector;
-use geom_core::{Arc2, Band, Decide, Interval, Point2, Point3, Predicate, Real, Size, Tol, Vec3};
+use geom_core::{
+    Arc2, Band, Decide, Ellipse2, Interval, Point2, Point3, Predicate, Real, Size, Tol, UnitVec2,
+    Vec2, Vec3,
+};
 
 use super::either_way_rows::by_the_picks_way;
 use super::on_surface::Charted;
 use super::pose::{Candidate, Coplanarity, EdgePairPose, Pose, Root};
 use super::{
-    Flank, Found, Hit, InOnePlane, MeetFault, MeetRead, MeetRefusal, MeetingKind, Meetings, Method,
-    PlanePairRefusal, SketchSpan, SketchSpanRefusal, Span, SpanEnd, meet, method, walk,
+    Flank, Found, Hit, InOnePlane, MeetFault, MeetRead, MeetRefusal, Meeting, MeetingKind,
+    Meetings, Method, PlanePairRefusal, SketchSpan, SketchSpanRefusal, Span, SpanEnd, meet, method,
+    walk,
 };
 use crate::SketchLine;
 use crate::keys::SurfaceKey;
@@ -119,10 +123,20 @@ impl Flat {
             SketchSpan::arc(a, b, arc).unwrap()
         };
         Some(match self {
+            Self::Ellipse([x, y], (p, q), tilt, (t0, t1)) => {
+                let ellipse = Ellipse2 {
+                    centre: Point2::new(f(x), f(y)),
+                    principal: UnitVec2::normalized(Vec2::new(f(tilt.cos()), f(tilt.sin()))),
+                    semi_u: f(p),
+                    semi_v: f(q),
+                    sweep: f(t1 - t0),
+                };
+                SketchSpan::ellipse(a, b, ellipse).unwrap()
+            }
             Self::Line(..) => SketchSpan::line(&SketchLine::through(a, b).unwrap(), b),
             Self::Arc(c, r, _, sweep) => arc(c, r, sweep),
             Self::Turn(c, r) => arc(c, r, TAU).endless(),
-            Self::Ellipse(..) | Self::Back(..) | Self::Late(..) => return None,
+            Self::Back(..) | Self::Late(..) => return None,
         })
     }
 
@@ -274,10 +288,16 @@ fn read<T: Decide>(got: Result<Meetings<T>, MeetRefusal<T>>, swapped: bool) -> R
 }
 
 /// The distance from `q` to `s`'s own point `at` its place, `s` drawn on
-/// `frame`'s plane; `None` where the parameter is off its span.
-fn off(s: Flat, frame: &Frame<f64>, q: Point3<f64>, at: At) -> Option<f64> {
-    let (carrier, (t0, t1)) = s.placed(frame);
-    let t = at.unwrap_or_else(|end| if end == SpanEnd::Start { t0 } else { t1 });
+/// `place`'s plane; `None` where the parameter is off its span. A sketch's
+/// ellipse counts its parameter from its start.
+fn off(s: Flat, place: Place, q: Point3<f64>, at: At) -> Option<f64> {
+    let (carrier, (t0, t1)) = s.placed(&place.frame());
+    let from = match (place, s) {
+        (Place::Sketch, Flat::Ellipse(..)) => t0,
+        _ => 0.0,
+    };
+    let t = at.map(|t| from + t);
+    let t = t.unwrap_or_else(|end| if end == SpanEnd::Start { t0 } else { t1 });
     // A seam's parameter rounds to either side of it.
     let on = (t0 - Z..=t1 + Z).contains(&t);
     on.then(|| (carrier.eval(t) - q).norm())
@@ -317,7 +337,7 @@ fn all_read(label: &str, pair: [Flat; 2], want: &Said) -> Vec<(String, Place, Re
         assert_eq!(&got.said, want, "{how}");
         for &(q, hits) in &got.points {
             for (s, hit) in pair.into_iter().zip(hits) {
-                let off = off(s, &place.frame(), q, hit);
+                let off = off(s, *place, q, hit);
                 let near = off.is_some_and(|off| off <= 2.0 * Z);
                 assert!(near, "{how}: a meeting {off:?} off {s:?} at {hit:?}");
             }
@@ -812,6 +832,39 @@ fn an_arc_of_no_turn_or_no_radius_is_no_span() {
     assert_eq!(refused(1.0, FRAC_PI_2), None);
 }
 
+/// **An ellipse arc that names no way round, or no ellipse, is no span**:
+/// either semi-axis no length, or a principal direction that is none.
+#[test]
+fn an_ellipse_arc_of_no_turn_or_no_ellipse_is_no_span() {
+    let at = |x, y| Point2::new(x, y);
+    let refused = |principal, (semi_u, semi_v), sweep: f64| {
+        let ellipse = Ellipse2 {
+            centre: at(0.0, 0.0),
+            principal: UnitVec2::normalized(principal),
+            semi_u,
+            semi_v,
+            sweep,
+        };
+        SketchSpan::ellipse(at(2.0, 0.0), at(0.0, 1.0), ellipse).err()
+    };
+    let along = Vec2::new(1.0, 0.0);
+    assert_eq!(
+        refused(along, (2.0, 1.0), 0.0),
+        Some(SketchSpanRefusal::NoTurn)
+    );
+    for semis in [(-2.0, 1.0), (2.0, 0.0)] {
+        assert!(matches!(
+            refused(along, semis, FRAC_PI_2),
+            Some(SketchSpanRefusal::SemiAxis(_))
+        ));
+    }
+    assert!(matches!(
+        refused(Vec2::new(0.0, 0.0), (2.0, 1.0), FRAC_PI_2),
+        Some(SketchSpanRefusal::Ellipse(_))
+    ));
+    assert_eq!(refused(along, (2.0, 1.0), FRAC_PI_2), None);
+}
+
 /// **Coplanarity is never read**: no tilt of a line on a conic's plane,
 /// and no height of a conic over the other's, is decided. The 3-D door
 /// decides one of the two on each of these pairs, as the way that two conics
@@ -1190,4 +1243,540 @@ fn a_root_whose_places_part_is_refused() {
         (0, Some(MeetFault::Unsettled(_)))
     ));
     assert!(matches!(placed(0.1, 2.0), (0, None)));
+}
+
+/// A sketch's line from `a` along `d`, its length `len`, to `end` as its
+/// sketch stores it.
+fn boxed_line(
+    a: Point2<Interval>,
+    d: [f64; 2],
+    len: Interval,
+    end: Point2<Interval>,
+) -> SketchSpan<Interval> {
+    let along = UnitVec2::normalized(Vec2::new(
+        Interval::from_f64(d[0]),
+        Interval::from_f64(d[1]),
+    ));
+    SketchSpan::line(&SketchLine::along(a, along, len), end)
+}
+
+/// A half-width a thousand times the escalation, so that a box of it is read
+/// against itself as undecided.
+const WIDE: f64 = 1e4 * Z;
+
+/// **Two lines that a found end joins are owed no crossing beside it**: a
+/// rectangle's roof, which starts at a corner known to a box and stops at one
+/// stored exactly, and the wall down from there. The ends decide that they
+/// meet at the exact corner. The crossing is that corner, and solved again
+/// from the roof's start it is a box to read against it.
+///
+/// Red where the crossing is offered: `MeetRead::PairGap` escalates.
+#[test]
+fn a_found_end_is_the_crossing_of_two_lines() {
+    let (zero, one) = (Interval::from_f64(0.0), Interval::from_f64(1.0));
+    let width = Interval::from_bounds(1.0 - WIDE, 1.0 + WIDE);
+    let corner = Point2::new(zero, one);
+    let roof = boxed_line(Point2::new(width, one), [-1.0, 0.0], width, corner);
+    let wall = boxed_line(corner, [0.0, -1.0], one, Point2::new(zero, zero));
+    for (label, [a, b], at) in [
+        (
+            "roof first",
+            [roof.clone(), wall.clone()],
+            [SpanEnd::Stop, SpanEnd::Start],
+        ),
+        ("wall first", [wall, roof], [SpanEnd::Start, SpanEnd::Stop]),
+    ] {
+        let met = InOnePlane::in_sketch(a, b)
+            .meet(band())
+            .unwrap_or_else(|e| panic!("{label}: {:?}", e.fault));
+        assert!(
+            matches!(&met.points[..], [m] if ends_at(m, at)),
+            "{label}: {met:?}"
+        );
+    }
+}
+
+/// Whether `m` is at these ends of the two spans.
+fn ends_at(m: &Meeting<Interval>, [on_a, on_b]: [SpanEnd; 2]) -> bool {
+    matches!((m.on_a, m.on_b), (Hit::End(a), Hit::End(b)) if a == on_a && b == on_b)
+}
+
+/// **An end of each span that is one vertex is a meeting with no reading**
+/// ([`InOnePlane::sharing`]): a rectangle's corner known to a box, a loop of
+/// a chord and an arc that share both ends.
+///
+/// Red where the ends are read against each other, as each pair is with its
+/// vertices unsaid: `CarrierRead::Gap` escalates.
+#[test]
+fn an_end_of_each_that_is_one_vertex_is_a_meeting_unread() {
+    use SpanEnd::{Start, Stop};
+    let (zero, one) = (Interval::from_f64(0.0), Interval::from_f64(1.0));
+    let boxed = |x: f64| Interval::from_bounds(x - WIDE, x + WIDE);
+    let corner = Point2::new(boxed(1.0), zero);
+    let floor = boxed_line(Point2::new(zero, zero), [1.0, 0.0], boxed(1.0), corner);
+    let wall = boxed_line(corner, [0.0, 1.0], one, Point2::new(boxed(1.0), one));
+    let (west, east) = (
+        Point2::new(boxed(-1.0), zero),
+        Point2::new(boxed(1.0), zero),
+    );
+    let chord = boxed_line(west, [1.0, 0.0], boxed(2.0), east);
+    let round = |a, b| {
+        let arc = Arc2 {
+            centre: Point2::new(zero, zero),
+            radius: boxed(1.0),
+            sweep: Interval::from_f64(PI),
+        };
+        SketchSpan::arc(a, b, arc).unwrap()
+    };
+    for (label, [a, b], vertices) in [
+        ("corner", [floor, wall], &[(Stop, Start)][..]),
+        (
+            "chord and arc",
+            [chord, round(east, west)],
+            &[(Stop, Start), (Start, Stop)],
+        ),
+    ] {
+        let swapped: Vec<_> = vertices.iter().map(|&(a, b)| (b, a)).collect();
+        for (a, b, vertices) in [
+            (a.clone(), b.clone(), vertices),
+            (b.clone(), a.clone(), &swapped[..]),
+        ] {
+            let pair = InOnePlane::in_sketch(a, b);
+            let unsaid = pair.meet(band()).map_err(|r| r.fault);
+            assert!(
+                matches!(unsaid, Err(MeetFault::Escalated(_))),
+                "{label}, unsaid: {unsaid:?}"
+            );
+            let met = pair
+                .sharing(vertices, band())
+                .meet(band())
+                .unwrap_or_else(|e| panic!("{label}: {:?}", e.fault));
+            let said = |m| vertices.iter().any(|&(a, b)| ends_at(m, [a, b]));
+            assert!(
+                met.points.len() == vertices.len() && met.points.iter().all(said),
+                "{label}: {met:?}"
+            );
+        }
+    }
+}
+
+/// **Only the ends that are one vertex go unread.** Two lines that share a
+/// corner, and the second's far end is on the first: a corner folded shut.
+/// The far end is read, and the two share a run.
+#[test]
+fn a_shared_vertex_leaves_the_other_ends_read() {
+    let zero = Interval::from_f64(0.0);
+    let at = |x: f64| Point2::new(Interval::from_f64(x), zero);
+    let out = boxed_line(at(0.0), [1.0, 0.0], Interval::from_f64(1.0), at(1.0));
+    let back = boxed_line(at(1.0), [-1.0, 0.0], Interval::from_f64(0.5), at(0.5));
+    let met = InOnePlane::in_sketch(out, back)
+        .sharing(&[(SpanEnd::Stop, SpanEnd::Start)], band())
+        .meet(band())
+        .unwrap();
+    assert!(met.shares_a_run(), "{met:?}");
+}
+
+/// Two ends proved past the band of each other are not one vertex.
+#[test]
+#[cfg(debug_assertions)]
+#[should_panic(expected = "two ends named one vertex that stand apart")]
+fn two_ends_that_stand_apart_are_not_one_vertex() {
+    let (zero, one) = (Interval::from_f64(0.0), Interval::from_f64(1.0));
+    let line = |y| {
+        let y = Interval::from_f64(y);
+        boxed_line(Point2::new(zero, y), [1.0, 0.0], one, Point2::new(one, y))
+    };
+    let _ = InOnePlane::in_sketch(line(0.0), line(1.0))
+        .sharing(&[(SpanEnd::Stop, SpanEnd::Stop)], band());
+}
+
+/// **Whether a caller that excuses the spans' shared vertices excuses the whole
+/// answer**: every meeting is at one, and its stretch took in nothing beside it
+/// ([`Meetings::joined`]).
+fn only_vertices<T: Decide>(
+    got: &Result<Meetings<T>, MeetRefusal<T>>,
+    vertices: &[(SpanEnd, SpanEnd)],
+) -> bool {
+    let shared = |m: &Meeting<T>| match (m.on_a, m.on_b) {
+        (Hit::End(a), Hit::End(b)) => vertices.contains(&(a, b)),
+        _ => false,
+    };
+    got.as_ref()
+        .is_ok_and(|m| m.shared.is_none() && m.joined.is_empty() && m.points.iter().all(shared))
+}
+
+/// [`only_vertices`] of `pair` on a record, in both orders and at `f64` and
+/// `Interval`: what they all say.
+fn excused(label: &str, pair: [Flat; 2], vertices: &[(SpanEnd, SpanEnd)]) -> bool {
+    let swapped: Vec<_> = vertices.iter().map(|&(a, b)| (b, a)).collect();
+    let said: Vec<bool> = [(pair, vertices), ([pair[1], pair[0]], &swapped)]
+        .into_iter()
+        .flat_map(|(pair, vertices)| {
+            let got = edges(Place::Flat, pair);
+            let got = got.in_one_plane().sharing(vertices, band()).meet(band());
+            let over = boxed(Place::Flat, pair);
+            let over = over.in_one_plane().sharing(vertices, band()).meet(band());
+            [
+                only_vertices(&got, vertices),
+                only_vertices(&over, vertices),
+            ]
+        })
+        .collect();
+    assert!(said.iter().all(|&s| s == said[0]), "{label}: {said:?}");
+    said[0]
+}
+
+/// The unit circle's or ellipse's arc to `at`, and back from there along one
+/// `d` off it and `g` larger where the two are nearest, at the angle zero. The
+/// two part by about `d(1 − cos θ) − g`.
+fn cusp([d, g, at]: [f64; 3], sweep: f64, q: f64) -> [Flat; 2] {
+    let arc = |c, k: f64, (t0, t1)| {
+        if q == 1.0 {
+            Flat::Arc(c, k, t0, t1 - t0)
+        } else {
+            Flat::Ellipse(c, (k, k * q), 0.0, (t0, t1))
+        }
+    };
+    [
+        arc([0.0, 0.0], 1.0, (at - 2.0, at)),
+        arc([d, 0.0], 1.0 - d + g, (at - sweep, at)),
+    ]
+}
+
+/// **A crossing inside a joint's stretch is not the joint's.** Two arcs meet in
+/// a cusp on circles that nearly share a centre, stay within the zero of each
+/// other for centimetres, and cross there at `√(2g/d)`. The joint is on both
+/// circles to within the zero and at neither root. Where `g < 0` the circles do
+/// not cross and the cusp is the one meeting, and so where the chord between the
+/// roots is too shallow to be told from a touch at the joint.
+///
+/// Red where a pair within the zero at an extreme owes no root, which answers
+/// the joint alone for all of them.
+#[test]
+fn a_crossing_inside_a_joints_stretch_is_not_the_joints() {
+    let stop = [(SpanEnd::Stop, SpanEnd::Stop)];
+    for (d, g, at, sweep, sound) in [
+        (17.0, 0.5, 0.0, 1.6, false),
+        (17.0, 0.9, 0.0, 1.6, false),
+        (34.0, 0.5, 0.0, 1.2, false),
+        (100.0, 0.5, 0.0, 0.8, false),
+        (1e3, 0.5, 0.0, 0.3, false),
+        (17.0, 0.5, -10.0, 1.6, false),
+        (17.0, 0.5, 10.0, 1.6, false),
+        (1e3, 0.5, -10.0, 0.3, false),
+        (1e10, 0.2, 0.0, 0.5, false),
+        (17.0, -0.5, 0.0, 1.6, true),
+        (1e11, -0.5, 0.0, 0.5, true),
+        (5e11, 0.4, 0.0, 0.5, true),
+    ] {
+        let posed = [d * Z, g * Z, at * Z];
+        let label = format!("d = {d}ε, g = {g}ε, joint at {at}ε");
+        let round = excused(&label, cusp(posed, sweep, 1.0), &stop);
+        assert_eq!(round, sound, "{label}, circles");
+        // An ellipse's pair is not divided by what the ends found, and refuses
+        // the sound ones too
+        // (`work/ovoid/two-ellipses-that-stay-within-the-band-beside-a-joint-refuse.md`).
+        for q in [0.6, 1.5] {
+            let round = excused(
+                &format!("{label}, ellipses of {q}"),
+                cusp(posed, sweep, q),
+                &stop,
+            );
+            assert!(sound || !round, "{label}, ellipses of {q}");
+        }
+    }
+}
+
+/// A leg from `j` through `x`: on the ellipse of semi-axes `(p, q)` turned by
+/// `tilt`, counterclockwise and on through `sweep`; or along the line, `sweep`
+/// long. And, where `past` is said, the same leg with `x` behind it: from `x`'s
+/// own place on.
+fn leg_through(
+    (j, x): ([f64; 2], [f64; 2]),
+    axes: Option<(f64, f64, f64)>,
+    sweep: f64,
+    past: bool,
+) -> Flat {
+    let d = [x[0] - j[0], x[1] - j[1]];
+    let len = d[0].hypot(d[1]);
+    let Some((p, q, tilt)) = axes else {
+        let from = if past { x } else { j };
+        return Flat::Line(from, [0, 1].map(|k| from[k] + d[k] / len * sweep));
+    };
+    let (sin, cos) = tilt.sin_cos();
+    let (u, v) = (d[0] * cos + d[1] * sin, d[1] * cos - d[0] * sin);
+    let at = (-u / p).atan2(v / q);
+    let half = (len / 2.0 / (p * at.sin()).hypot(q * at.cos())).asin();
+    let from = at - half;
+    let (u, v) = (p * from.cos(), q * from.sin());
+    let c = [j[0] - (u * cos - v * sin), j[1] - (u * sin + v * cos)];
+    let from = if past { at + half } else { from };
+    if p == q {
+        Flat::Arc(c, p, from + tilt, sweep)
+    } else {
+        Flat::Ellipse(c, (p, q), tilt, (from, from + sweep))
+    }
+}
+
+/// How far `leg`'s point at `share` of it is off the ellipse `(big, small)`
+/// about the origin, positive outside and to first order.
+fn off_the_host((big, small): (f64, f64), leg: Flat, share: f64) -> f64 {
+    let (carrier, (t0, t1)) = leg.placed(&Place::Flat.frame());
+    let p = carrier.eval(t0 + (t1 - t0) * share);
+    let level = (p.x / big).powi(2) + (p.y / small).powi(2) - 1.0;
+    level / (2.0 * (p.x / big.powi(2)).hypot(p.y / small.powi(2)))
+}
+
+/// **A leg folded back over its neighbour is not one meeting at their joint**,
+/// however shallow the lens between the joint and the place where it crosses:
+/// from `1e-13` of the neighbour's size to `1e-5`, the band's zero `1e-12`. The
+/// leg passes through the joint and through the neighbour's own point, by
+/// construction, and at its end stands clear on the other side. A leg that has
+/// the neighbour's point behind it does not come back, and the joint is their
+/// one meeting.
+///
+/// Red where the pair's touch is not offered beside the joint, or a stretch does
+/// not name what it took in: folds by lines and circles are then the joint
+/// alone.
+#[test]
+fn a_leg_folded_back_over_its_neighbour_is_not_the_joint_alone() {
+    let joint = [(SpanEnd::Stop, SpanEnd::Start)];
+    let mut rng = test_utils::fuzz::start("folded legs");
+    for (host, turns) in [("circle", 1.0), ("ellipse", 3.0)] {
+        for leg in ["line", "circle", "ellipse"] {
+            let (mut folds, mut left) = (0, 0);
+            for _ in 0..test_utils::fuzz::scaled(300) {
+                let axes = (rng.range(1.0, turns), 1.0);
+                let (tj, back) = (rng.range(-3.0, 3.0), rng.log_uniform(5e-7, 1e-2));
+                let on = |t: f64| [axes.0 * t.cos(), axes.1 * t.sin()];
+                let own = match leg {
+                    "line" => None,
+                    "circle" => Some(rng.log_uniform(0.2, 5.0)).map(|r| (r, r, 0.0)),
+                    _ => Some((
+                        rng.range(0.3, 3.0),
+                        rng.range(0.3, 3.0),
+                        rng.range(0.0, 3.0),
+                    )),
+                };
+                let beside = if host == "circle" {
+                    Flat::Arc([0.0, 0.0], 1.0, tj - 1.0, 1.0)
+                } else {
+                    Flat::Ellipse([0.0, 0.0], axes, 0.0, (tj - 1.0, tj))
+                };
+                let said = |leg| {
+                    let pair = edges(Place::Flat, [beside, leg]);
+                    let met = pair.in_one_plane().sharing(&joint, band()).meet(band());
+                    (only_vertices(&met, &joint), met.map_err(|r| r.fault))
+                };
+                let of = |leg| format!("{}: {beside:?} {leg:?}", test_utils::fuzz::replay());
+                let folded = leg_through((on(tj), on(tj - back)), own, 0.3, false);
+                if off_the_host(axes, folded, 1.0).abs() > 100.0 * Z {
+                    folds += 1;
+                    let (excused, met) = said(folded);
+                    assert!(!excused, "{} {met:?}", of(folded));
+                }
+                let away = leg_through((on(tj + back), on(tj)), own, 0.3, true);
+                let end = off_the_host(axes, away, 1.0);
+                let stays = (1..=40).all(|k| off_the_host(axes, away, 0.7f64.powi(k)) * end > 0.0);
+                if end.abs() > 100.0 * Z && stays {
+                    left += 1;
+                    let (excused, met) = said(away);
+                    // An ellipse's shallow crossing beside the joint is left
+                    // open, and refuses.
+                    let round = host == "circle" && leg != "ellipse";
+                    let open = !round && leg != "line" && met.is_err();
+                    assert!(excused || open, "{} {met:?}", of(away));
+                }
+            }
+            let least = test_utils::fuzz::scaled(200);
+            assert!(
+                folds > least && left > least,
+                "{host} by {leg}: {folds}, {left}"
+            );
+        }
+    }
+}
+
+/// **A cusp drawn a little off is the joint alone where it turns away**, and is
+/// not where it turns in: a line back along the arc's tangent, turned by `off`,
+/// crosses again `2r·off` on. A turn whose crossing is within the zero of the
+/// joint is the joint's.
+///
+/// Between the two is a turn of `1e3·Z`, which is no row: its lens is under
+/// `1e-18` deep, so at `f64` it is a touch (`Range::rootless`), and the box names
+/// its crossing, thousands of zeros from the joint.
+#[test]
+fn a_cusp_drawn_a_little_off_is_the_joint_where_it_turns_away() {
+    let joint = [(SpanEnd::Stop, SpanEnd::Start)];
+    let hosts = [
+        Flat::Arc([0.0, 0.0], 1.5, 0.5, 1.2),
+        Flat::Ellipse([0.0, 0.0], (2.0, 1.0), 0.4, (0.5, 1.7)),
+    ];
+    for host in hosts {
+        let (carrier, (_, t1)) = host.placed(&Place::Flat.frame());
+        let (at, run) = (carrier.eval(t1), carrier.deriv(t1).normalize());
+        for (off, sound) in [
+            (0.0, true),
+            (-0.1 * Z, true),
+            (-1e3 * Z, true),
+            (-1e5 * Z, true),
+            (0.1 * Z, true),
+            (1e5 * Z, false),
+            (1e6 * Z, false),
+            (1e7 * Z, false),
+        ] {
+            let (sin, cos) = off.sin_cos();
+            let back = [-run.x * cos - run.y * sin, -run.y * cos + run.x * sin];
+            let leg = Flat::Line([at.x, at.y], [at.x + 0.5 * back[0], at.y + 0.5 * back[1]]);
+            let label = format!("{host:?} turned {off:e}");
+            assert_eq!(excused(&label, [host, leg], &joint), sound, "{label}");
+        }
+    }
+}
+
+/// **A smooth joint of two ellipse arcs is the joint alone**: two halves with
+/// one axis shared, their tangents one at the joint and their bends not, and an
+/// ellipse's own halves.
+#[test]
+fn a_smooth_joint_of_two_ellipse_arcs_is_the_joint_alone() {
+    let half = |q: f64, from: f64| Flat::Ellipse([0.0, 0.0], (0.6, q), 0.0, (from, from + PI));
+    let both = [
+        (SpanEnd::Stop, SpanEnd::Start),
+        (SpanEnd::Start, SpanEnd::Stop),
+    ];
+    for (q1, q2) in [(1.2, 0.7), (0.3, 0.9)] {
+        let pair = [half(q1, 0.0), half(q2, PI)];
+        assert!(excused(&format!("{q1} on {q2}"), pair, &both), "{q1}, {q2}");
+    }
+}
+
+/// **A loop doubled back on itself has a pair that is not its joint alone**:
+/// three arcs, nowhere a zero apart, whose every end is a joint.
+#[test]
+fn three_arcs_doubled_back_are_not_their_joints_alone() {
+    // Drawn for a zero of `1e-9`: lengths along the arcs go as its root.
+    let arcs = [
+        Flat::Ellipse(
+            [0.0, 0.0],
+            (1.0, 1.0050954005628465),
+            0.0,
+            (5.240484518377686, 5.240484518377686 + 0.0004657155350836868),
+        ),
+        Flat::Arc(
+            [0.6795514412585392, -1.1665571641891626],
+            0.34625441276792746,
+            2.101522281207024,
+            9.548709014777063e-5,
+        ),
+        Flat::Arc(
+            [0.001343288371174589, -0.011066983753962312],
+            0.9935679104414935,
+            -1.0400519888440756,
+            -0.0004360616388087398,
+        ),
+    ];
+    let band = Band::new(1e-9, 1e-8).unwrap();
+    let joint = [(SpanEnd::Stop, SpanEnd::Start)];
+    let alone = (0..3).all(|k| {
+        let pair = edges(Place::Flat, [arcs[k], arcs[(k + 1) % 3]]);
+        only_vertices(
+            &pair.in_one_plane().sharing(&joint, band).meet(band),
+            &joint,
+        )
+    });
+    assert!(!alone);
+}
+
+/// **Two legs between the same two vertices are not those alone where they
+/// cross beside each**: circles whose centres are near, fifty zeros apart
+/// between their crossings, and the legs' ends within the zero past each
+/// crossing.
+///
+/// Red where the ends, one on each side of the extremes, are read as the two
+/// crossings.
+#[test]
+fn a_two_leg_loop_that_crosses_beside_each_vertex_is_not_its_vertices_alone() {
+    let vertices = [
+        (SpanEnd::Stop, SpanEnd::Stop),
+        (SpanEnd::Start, SpanEnd::Start),
+    ];
+    let (d, g) = (1e8 * Z, 50.0 * Z);
+    // The circles are `d(1 − cos θ) − g` apart at `θ`.
+    let at = |off: f64| (1.0 - (g + off * Z) / d).acos();
+    for (off, sound) in [(0.0, true), (0.9, false), (-0.9, true)] {
+        let t = at(off);
+        // The first leg's ends, seen from the second's centre.
+        let u = t.sin().atan2(t.cos() - d);
+        let legs = [
+            Flat::Arc([0.0, 0.0], 1.0, -t, 2.0 * t),
+            Flat::Arc([d, 0.0], 1.0 - d + g, -u, 2.0 * u),
+        ];
+        let label = format!("ends {off}ε past the crossings");
+        assert_eq!(excused(&label, legs, &vertices), sound, "{label}");
+    }
+}
+
+/// **A line folded back along the line before it is not their joint alone**,
+/// where its far end is within the zero of that line: its stretch takes that end
+/// in. One that turns off, and is past the band at its end, is.
+#[test]
+fn a_line_folded_back_along_its_neighbour_is_not_the_joint_alone() {
+    let joint = [(SpanEnd::Stop, SpanEnd::Start)];
+    for long in [1e-3, 1e-2, 0.1, 0.5, 2.0] {
+        for (off, sound) in [
+            (0.0, false),
+            (0.2, false),
+            (-0.5, false),
+            (0.9, false),
+            (1e3, true),
+        ] {
+            // A turn over the whole leg's length, or the neighbour's where that
+            // is the shorter.
+            let legs = [
+                Flat::Line([-1.0, 0.0], [0.0, 0.0]),
+                Flat::Line([0.0, 0.0], [-long, off * Z * long.max(1.0)]),
+            ];
+            let label = format!("{long} m back, {off}ε off");
+            assert_eq!(excused(&label, legs, &joint), sound, "{label}");
+        }
+    }
+}
+
+/// **An arc and one circle's arc back over it are not their two vertices alone**
+/// where they have no width between them: the host an ellipse's arc or a
+/// circle's, the way back through a middle within the zero of the host's, both
+/// vertices shared.
+#[test]
+fn an_arc_back_over_another_with_no_width_is_not_its_vertices_alone() {
+    let both = [
+        (SpanEnd::Stop, SpanEnd::Start),
+        (SpanEnd::Start, SpanEnd::Stop),
+    ];
+    for q in [0.7, 0.995, 1.0, 1.005, 1.05] {
+        for (long, off) in [(9.5, 0.2), (9.5, -0.6), (30.0, 0.2), (300.0, 0.4)] {
+            let (from, sweep) = (0.4, long * Z.sqrt());
+            let host = if q == 1.0 {
+                Flat::Arc([0.0, 0.0], 1.0, from, sweep)
+            } else {
+                Flat::Ellipse([0.0, 0.0], (1.0, q), 0.0, (from, from + sweep))
+            };
+            let (carrier, (t0, t1)) = host.placed(&Place::Flat.frame());
+            let on = |w: f64| carrier.eval(t0 + (t1 - t0) * w);
+            let (a, b, m) = (on(0.0), on(1.0), on(0.5));
+            // The circle through the two and the middle, `off` further out.
+            let k = 1.0 + off * Z / m.x.hypot(m.y);
+            let (m, a) = ([m.x * k - b.x, m.y * k - b.y], [a.x - b.x, a.y - b.y]);
+            let twice = 2.0 * (m[0] * a[1] - m[1] * a[0]);
+            let (mm, aa) = (m[0].powi(2) + m[1].powi(2), a[0].powi(2) + a[1].powi(2));
+            let c = [
+                (mm * a[1] - aa * m[1]) / twice,
+                (m[0] * aa - a[0] * mm) / twice,
+            ];
+            let (start, stop) = ((-c[1]).atan2(-c[0]), (a[1] - c[1]).atan2(a[0] - c[0]));
+            let turn = (stop - start + PI).rem_euclid(TAU) - PI;
+            let back = Flat::Arc([b.x + c[0], b.y + c[1]], c[0].hypot(c[1]), start, turn);
+            let label = format!("{host:?} and {back:?}");
+            assert!(!excused(&label, [host, back], &both), "{label}");
+        }
+    }
 }

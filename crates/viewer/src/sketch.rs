@@ -4179,8 +4179,9 @@ pub fn placed_step(
 /// number); a joint declared where the joint is not one (`tangent` or
 /// `cusp` at a square corner); and the compound fillets (`fillet_arc`,
 /// `arc_fillet_arc`), whose arcs are placed at one mode's numbers and
-/// whose fillet the corner beside them may leave no room for. Where nothing is drawn at all, sizes are
-/// [`NOTHING_DRAWN`].
+/// whose fillet the corner beside them may leave no room for; and an
+/// `ellipse_to` before a turn, whose next line may run back through it.
+/// Where nothing is drawn at all, sizes are [`NOTHING_DRAWN`].
 ///
 /// **A path's leg that goes on along its heading is placed by lengths and
 /// angles alone** ([`Site::path_step`]), so an edit of an earlier leg
@@ -6222,11 +6223,13 @@ mod tests {
         // A joint declared at a square corner is not the joint there,
         // whatever the numbers; the compound fillets' arcs are placed
         // at one mode's numbers, which the corner beside them leaves
-        // no room for.
+        // no room for. A half ellipse before a turn is left across its
+        // own chord, so the line after the turn runs back through it.
         let known = |site: &str, verb: Verb| {
             matches!(
                 (site, verb),
                 ("between legs" | "before a turn", Verb::Tangent | Verb::Cusp)
+                    | ("before a turn", Verb::EllipseTo)
                     | (_, Verb::FilletArc | Verb::ArcFilletArc)
             )
         };
@@ -6258,21 +6261,6 @@ mod tests {
                     super::admits_at(left, next.verb()).is_ok()
                 });
                 let standing = Standing::of(&with, tol, 1.0e-4);
-                // No loop with an ellipse arc beside another leg validates
-                // yet (`work/ovoid/profile-validation-reads-an-ellipse-arcs-pairs-on-the-planar-reader.md`),
-                // and that is all that is refused of this one.
-                if verb == Verb::EllipseTo && !after.is_empty() {
-                    let lp = super::replay(&with, tol)
-                        .unwrap_or_else(|e| panic!("{name}: the leg draws: {e:?}"));
-                    let unbuilt =
-                        super::ConstructedProfile::new(SketchPlane::xy(), vec![lp.clone()])
-                            .validate(tol);
-                    assert!(
-                        matches!(unbuilt, Err(ProfileError::EllipsePairUnbuilt { .. })),
-                        "{name}: {unbuilt:?}"
-                    );
-                    continue;
-                }
                 if typed && standing != Standing::Clean && standing > without {
                     refused.push(format!("{name}: {verb} as {step:?} ({standing:?})"));
                 }
