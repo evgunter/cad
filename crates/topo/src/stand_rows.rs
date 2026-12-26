@@ -47,6 +47,7 @@ pub(crate) fn enclosed(
             .and_then(|_| fixture_turn_interval(e.t0, e.t1)),
         forward: e.forward,
         slit: e.slit,
+        covered: Default::default(),
     });
     let surface = charted.surface().fixture_at(geom_core::lift::Embed);
     (Charted::record(charted.key(), &surface), edges.collect())

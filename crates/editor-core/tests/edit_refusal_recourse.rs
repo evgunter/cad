@@ -32,7 +32,7 @@ fn length(mm: f64) -> FreeVar {
     FreeVar::written_length(quantity::WrittenLength::in_unit(mm, quantity::MM))
 }
 
-fn mm() -> UnitSym {
+pub(crate) fn mm() -> UnitSym {
     UnitSym::from_def(&quantity::MM.def())
 }
 
@@ -284,18 +284,17 @@ const WORDLESS: &[(&str, &[geom_core::Predicate])] = &[
         ],
     ),
     (
-        // Raised under two decisions — the Boolean contact sweep's
-        // vertex-to-vertex coincidence and containment's boundary
-        // pre-pass — so no one decision's words are true of it
-        // (`topo::decision_words`).
-        "one name, two decisions",
+        // Containment's boundary pre-pass, which the Boolean raises as
+        // containment's own question, a crossing's or a rim's, so no one
+        // decision's words are true of it (`topo::decision_words`).
+        "one name, three decisions",
         &[topo::ContainRead::Vertex.erased()],
     ),
     (
         // Raised by the loop-winding lane for every caller that asks
         // which way a loop turns on a plane (`topo::loop_winding`): the
         // join's ring roles, the face merge, and tier 3's role check at
-        // the boolean door — so, as above, no one decision's words are
+        // the boolean door — so no one decision's words are
         // true of it.
         "one name, several decisions",
         &[topo::LoopTurnRead::Turn.erased()],

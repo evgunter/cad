@@ -2,11 +2,13 @@
 id: an-undecided-contact-piece-is-logged-as-a-decided-touch-so-an-unread-crease-passes-in-silence
 kind: issue
 title: A contact piece left undecided is logged as a definite contact_touch, so an unread crease passes check 4 with nothing on the log
-status: review
+status: closed
 opened: 2026-12-23
 priority: P1
 cost: M
 branch: boxfinish/an-unread-contact-is-logged
+closed: 2026-12-25
+pr: 10275
 ---
 
 Found by the boxed loft's lane (`a-boxed-lofts-finish-reads-no-crease-beside-its-spline-walls-and-leaves-check-4-undecided`).
@@ -32,3 +34,5 @@ escalated listed, at `f64` too. A document that loses its certificate stops the 
 **Its neighbour**, EMBEDSMOOTH's `an-unread-edge-is-left-unmarked-not-refused-at-rest`, refuses the edge at
 rest, typed, which Ev has answered. That one changes the finding check 4 raises; this one changes
 what the log holds, and raises no finding.
+
+**Closed** by PR 10275 (2026-12-24): a contact left undecided puts its own escalation on the log.

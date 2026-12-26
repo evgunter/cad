@@ -4,6 +4,8 @@ kind: issue
 title: A torus and a cylinder twenty ε apart read undecided at 1e-6 on one seed of the near-tangent fuzz
 status: open
 opened: 2026-12-24
+priority: P2
+cost: M
 ---
 
 
@@ -17,3 +19,21 @@ radii 0.48683 and 0.02750 and a cylinder of radius 0.02753 whose true gap is
 The answer is not wrong: nothing is decided. What is open is whether the
 reading should decide a gap twenty times the band on so thin a tube, or the
 row should ask less there.
+
+## Measured (2026-12-25, GREEN lane A): one class, about one run in 3,000
+
+Raised from P3 to P2: the row is in the fast set and draws a fresh seed on
+every run, so the class reds a PR's gate now and then. Three seeds are
+recorded, and all three are red on main `24bc50b194e` the same way, at ε
+1e-6: this row's `0x504d707845562cb5`, `0xcb6a8e5f7e8c86d4` and
+`0x51934d1c1d5b3100` (GREEN's two rows, closed into this one). They are one
+class: a cylinder whose radius is within about 0.1% of the torus's tube
+radius, its true gap just over 20ε. 3,300 fresh seeds at
+`CAD_FUZZ_EFFORT=1` on the same build drew none (0 of 3,300), so a run meets
+the class about once in 3,000 or less. An ε pin cannot hold a seed, so GREEN
+leaves the choice here: the gap decides the class, or the row says which
+poses twenty zeros do not decide, and why.
+
+2026-12-25: a torus and a cone read undecided too, on the seed `0x9f6a0e069eb1232d`
+at effort 1 (pose 20 of the row, kind 2, at ε 1e-6, 0 m out, tilt 0.036), on main
+`0c655141f8` and on PR 10814's `673b9dbd67`.

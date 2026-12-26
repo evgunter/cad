@@ -46,9 +46,9 @@ use crate::corpus;
 use crate::fixture;
 
 use editor_core::{
-    LoopProgram, Node, ProfileDoc, ProfileProgram, RecipeNodeId, StableName, persist,
+    Evaluation, LoopProgram, Node, ProfileDoc, ProfileProgram, RecipeNodeId, StableName, persist,
 };
-use fixture::digest::digest;
+use fixture::digest::{digest, names_digest};
 use fixture::{len, prism_edges, tol};
 
 /// The cube side and the two blend sizes, all dyadic.
@@ -71,6 +71,7 @@ fn both_blends() -> BothBlends {
     let cube = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: len(L),
+        slide: editor_core::straight(),
     });
     let edges: Vec<StableName> = prism_edges(&r.doc, cube, 4);
     let filleted = r.insert(Node::fillet(cube, len(R), edges.clone()));
@@ -137,16 +138,19 @@ fn both_blends_evaluate_in_one_document() {
         );
     }
     // The two branches are different geometry under different node ids,
-    // so their tables share no name: this is what "the discrimination
-    // is the minting id" means, executed.
+    // so no name that either blend minted is in the other's table: this
+    // is what "the discrimination is the minting id" means, executed.
+    // What both keep of the one body, both hold under its names.
     let names = |id: RecipeNodeId| -> std::collections::BTreeSet<String> {
         ev.table_at(id)
             .unwrap()
             .iter()
+            .filter(|(n, _)| n.node == id)
             .map(|(n, _)| format!("{n:?}"))
             .collect()
     };
     let (a, b) = (names(filleted), names(chamfered));
+    assert!(!a.is_empty() && !b.is_empty(), "each mints names");
     assert!(
         a.intersection(&b).next().is_none(),
         "the fillet's and chamfer's tables collide"
@@ -190,8 +194,10 @@ fn both_blends_evaluate_in_one_document() {
 fn the_blend_documents_evaluate_to_their_committed_digests() {
     let mut moved: Vec<String> = Vec::new();
     for (name, want) in [
-        ("die_fillet", 0x01d0_b00c_c95d_63c1_u64),
-        ("die_chamfer", 0x6b52_775f_ff3c_a461),
+        // Re-pinned: a cut and a blend pass on the names of what they keep
+        // (N1), so their tables spell and order them otherwise; no body moved.
+        ("die_fillet", 0x7ee2_bf88_ed54_c6e9_u64),
+        ("die_chamfer", 0x0b83_ca16_8ce0_4a19),
     ] {
         let doc = corpus::documents()
             .into_iter()
@@ -285,12 +291,14 @@ fn a_boolean_document_round_trips_byte_identical() {
 fn the_boolean_documents_evaluate_to_their_committed_digests() {
     let mut moved: Vec<String> = Vec::new();
     for (name, want) in [
-        ("crossing_slots", 0x56ea_b7ff_de29_9532_u64),
+        // Re-pinned: a cut and a blend pass on the names of what they keep
+        // (N1), so its tables spell and order them otherwise; no body moved.
+        ("crossing_slots", 0xcc8f_dd78_593d_281a_u64),
         // Re-pinned: a family is fed `fixture::digest`'s word `family`, where
         // its `Instances` value fed `instances` (every per-member node is
         // a family, `Stand::Family`); fed `instances` instead, the old pin holds.
-        ("heat_sink", 0x4fdc_2372_6daf_247d),
-        ("kiss_carry", 0xee0f_b99e_2678_c234),
+        ("heat_sink", 0x523b_eaa3_3b54_d1bf),
+        ("kiss_carry", 0x7056_a4eb_20a5_d21a),
     ] {
         let doc = corpus::documents()
             .into_iter()
@@ -409,34 +417,7 @@ fn the_boolean_documents_evaluate_to_their_committed_digests() {
 /// so nothing else moved.
 #[test]
 fn an_empty_boolean_evaluates_to_its_committed_digest() {
-    let mut r = corpus::Recorder::new();
-    let square =
-        |x0: f64| LoopProgram::polygon([(x0, 0.0), (x0 + L, 0.0), (x0 + L, L), (x0, L)]).unwrap();
-    let pa = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![square(0.0)],
-        ids: Vec::new(),
-        on: None,
-    }));
-    let a = r.insert(Node::Extrude {
-        profile: pa.into(),
-        distance: len(L),
-    });
-    let pb = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![square(3.0)],
-        ids: Vec::new(),
-        on: None,
-    }));
-    let b = r.insert(Node::Extrude {
-        profile: pb.into(),
-        distance: len(L),
-    });
-    let b = r.against(a, b, &editor_core::Frame::IDENTITY);
-    let boolean = r.insert(Node::Intersect {
-        members: editor_core::Bodies::spelled(vec![a.into(), b.into()]),
-    });
-    let ev = corpus::eval::<f64>(&r.doc);
-    let failures = corpus::failures(&ev);
-    assert!(failures.is_empty(), "the fixture evaluates: {failures:?}");
+    let (ev, boolean) = disjoint_intersect(corpus::Recorder::new());
     assert!(
         matches!(
             &ev.value(boolean).expect("the boolean has a value").payload,
@@ -447,7 +428,56 @@ fn an_empty_boolean_evaluates_to_its_committed_digest() {
     let got = digest(&ev);
     println!("seat5 empty_intersect: {got:#018x}");
     assert_eq!(
-        got, 0xf151_00c8_14bc_eea4,
+        got, 0x8c05_468a_933e_a880,
         "the empty-boolean evaluation moved — value token, bodies or name tables"
     );
+}
+
+/// **An id minted that no name mentions moves neither digest**
+/// (`fixture::digest::IdFree`): the same recipe after a variable that
+/// nothing reads, which re-mints every id behind it.
+#[test]
+fn a_variable_that_nothing_reads_moves_no_digest() {
+    let (plain, at) = disjoint_intersect(corpus::Recorder::new());
+    let mut r = corpus::Recorder::new();
+    r.define("unread", len(L));
+    let (after, then) = disjoint_intersect(r);
+    assert_ne!(at, then, "the premise: the ids behind it are other ids");
+    assert_eq!(digest(&after), digest(&plain));
+    assert_eq!(names_digest(&after), names_digest(&plain));
+}
+
+/// Two unit prisms three apart and their intersect, recorded after what
+/// `r` holds.
+fn disjoint_intersect(mut r: corpus::Recorder) -> (Evaluation<f64>, RecipeNodeId) {
+    let square =
+        |x0: f64| LoopProgram::polygon([(x0, 0.0), (x0 + L, 0.0), (x0 + L, L), (x0, L)]).unwrap();
+    let pa = r.insert(Node::Profile(ProfileProgram {
+        loops: vec![square(0.0)],
+        ids: Vec::new(),
+        on: None,
+    }));
+    let a = r.insert(Node::Extrude {
+        profile: pa.into(),
+        distance: len(L),
+        slide: editor_core::straight(),
+    });
+    let pb = r.insert(Node::Profile(ProfileProgram {
+        loops: vec![square(3.0)],
+        ids: Vec::new(),
+        on: None,
+    }));
+    let b = r.insert(Node::Extrude {
+        profile: pb.into(),
+        distance: len(L),
+        slide: editor_core::straight(),
+    });
+    let b = r.against(a, b, &editor_core::Frame::IDENTITY);
+    let boolean = r.insert(Node::Intersect {
+        members: editor_core::Bodies::spelled(vec![a.into(), b.into()]),
+    });
+    let ev = corpus::eval::<f64>(&r.doc);
+    let failures = corpus::failures(&ev);
+    assert!(failures.is_empty(), "the fixture evaluates: {failures:?}");
+    (ev, boolean)
 }

@@ -12,12 +12,12 @@
 //! forwards to the crate-private inherent door of the same name.
 
 use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, PcurveCache};
-use geom_core::{Band, Decide, Point3, Real, Tol};
+use geom_core::{Band, Decide, Point3, Real, Tol, Vec3};
 
 use crate::boolean::{BooleanError, EdgeJoin};
 use crate::{
-    Body, CurveKey, EdgeKey, EulerOpError, FaceKey, HalfEdgeKey, JointElement, LoopKey, ShellKey,
-    SolidKey, SurfaceKey, VertexKey,
+    AtRestPolicy, Body, CurveKey, EdgeKey, EulerOpError, FaceKey, HalfEdgeKey, JointElement,
+    LoopKey, ShellKey, SolidKey, SurfaceKey, VertexKey,
 };
 
 // The construction tier's own vocabulary: the sites, surfaces and
@@ -28,6 +28,7 @@ pub use crate::attach::{Rechart, Redescription};
 pub use crate::euler::{FaceSurface, MefCreated, MefSite, MevCreated, MevSite, MvfsCreated};
 pub use crate::euler_kill::{KefResult, KevResult, KvfsResult, MergedMember, MfkrhCreated};
 pub use crate::euler_ring::{KemrResult, KfmrhResult, MekrResult, MekrSite};
+pub use crate::loop_winding::{LoopWinding, Unwound};
 pub use crate::null::{NewVertexSide, NullEdge, NullFacePair};
 pub use crate::split::SplitEdgeCreated;
 pub use crate::surgery::Surgery;
@@ -1729,6 +1730,39 @@ pub trait Construct<T: geom_core::Real> {
     where
         T: Decide,
         T: crate::props::AtRestPolicy;
+    /// **An edge ends where the way its two faces meet changes**
+    /// (`docs/DESIGN.md` `[topology.conventions]`): `edge` cut at every
+    /// place along it where its faces turn from a convex crease to a
+    /// concave one, or back, and lie flat ([`mod@crate::crease_run`]).
+    /// The door that gives an edge its description states it whole, calls
+    /// this, and states each piece that comes back.
+    ///
+    /// Every change that a reading shows is decided flat before anything is
+    /// cut there: a piece beside a fold is by itself a crease that closes
+    /// toward its end, so no reading of the pieces tells one. The pieces
+    /// are then read as the edge was, until none turns. An
+    /// edge that no reader follows comes back whole, as does one whose
+    /// crease touches flat and returns to its own side.
+    ///
+    /// # Errors
+    ///
+    /// [`PartingStopped`](crate::PartingStopped): a fold, a pinch or an
+    /// undecided change, an edge that turns past its bound of cuts among
+    /// them, or a cut's own refusal. It hands back the pieces cut so far,
+    /// each a legal split, and the body is usable with them: whole, where
+    /// the first reading refused.
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::split_edge`].
+    fn part_at_changes(
+        &mut self,
+        edge: EdgeKey,
+        band: Band,
+        tol: Tol,
+    ) -> Result<crate::EdgeRun, crate::PartingStopped>
+    where
+        T: Decide + crate::props::AtRestPolicy;
     /// **The join** (`docs/DESIGN.md`, maximal edges): every joinable
     /// vertex ([`joinable_vertices`](crate::joinable_vertices)) of the body, one at a time in
     /// vertex-arena order until none is left, killed and its two edges
@@ -2388,6 +2422,19 @@ pub trait Construct<T: geom_core::Real> {
     fn begin_surgery(&mut self) -> Surgery<'_, T>
     where
         T: Real;
+    /// **Which way a planar loop turns** about `normal`, the outward
+    /// normal of its face: the one reading (`crate::loop_winding`) that
+    /// every operation takes, for a kernel crate whose surgery has to
+    /// tell a face's outline from the loop round a hole.
+    ///
+    /// # Panics
+    ///
+    /// Where `l`, or a record the walk reads from it, does not resolve,
+    /// the cycle does not close, or a member's edge does not claim it
+    /// (D2 row 4).
+    fn planar_loop_winding(&self, l: LoopKey, normal: Vec3<T>, band: Band) -> LoopWinding
+    where
+        T: AtRestPolicy;
 }
 
 impl<T: geom_core::Real> Construct<T> for Body<T> {
@@ -2709,6 +2756,18 @@ impl<T: geom_core::Real> Construct<T> for Body<T> {
         Body::split_edge(self, edge, t, tol)
     }
 
+    fn part_at_changes(
+        &mut self,
+        edge: EdgeKey,
+        band: Band,
+        tol: Tol,
+    ) -> Result<crate::EdgeRun, crate::PartingStopped>
+    where
+        T: Decide + crate::props::AtRestPolicy,
+    {
+        Body::part_at_changes(self, edge, band, tol)
+    }
+
     fn join_edges(&mut self, band: Band, tol: Tol) -> Result<Vec<EdgeJoin>, BooleanError>
     where
         T: Decide + crate::props::AtRestPolicy,
@@ -2886,5 +2945,12 @@ impl<T: geom_core::Real> Construct<T> for Body<T> {
         T: Real,
     {
         Body::begin_surgery(self)
+    }
+
+    fn planar_loop_winding(&self, l: LoopKey, normal: Vec3<T>, band: Band) -> LoopWinding
+    where
+        T: AtRestPolicy,
+    {
+        Body::planar_loop_winding(self, l, normal, band)
     }
 }

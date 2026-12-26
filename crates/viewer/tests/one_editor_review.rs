@@ -86,7 +86,7 @@ mod driven {
     /// Open `kind` by the door a person opens it by.
     fn open(d: &mut Driver, kind: ToolKind) {
         let menu = match kind {
-            ToolKind::ProfileOnFace | ToolKind::Loft => "Add",
+            ToolKind::ProfileOnFace | ToolKind::Loft | ToolKind::Sweep => "Add",
             ToolKind::Boolean
             | ToolKind::Split
             | ToolKind::Pattern

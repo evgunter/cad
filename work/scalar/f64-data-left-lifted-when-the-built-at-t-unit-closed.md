@@ -63,3 +63,27 @@ The closure doors these sites called (`map_scalar`) are gone, and no door embeds
 ## The tour's sites are done (2026-12-23, PR 10030)
 
 The scenes build their frames at their own scalar, and no scene calls `from_computed`. What still enters by `from_f64` is owed to other rows, each marked at its site: a path's start in `klein` and `projectbox` (`work/lathe/sweep-body-makes-every-caller-derive-its-start-frame.md`), and the blade's eased share in `lily` (`an-eased-roll-has-no-power-at-the-scalar`). The kernel's sites above stand.
+
+## What is left (2026-12-24, `scalar/the-easy-owed-re-entries`)
+
+Done: `Net::of` (its translation origin is a place, `read_about`),
+`cyl_wall_sheet_tilted` and `Embed::of` (the test door),
+`Walk::gradient_boxes` (the widths' ends are places, `cut_width`),
+`squared_as_stated` (`Real::stated_frame`: only `Interval` mints at `f64` and
+encloses), the bare-vector basis (`f64` only; every other scalar reads its
+held knots), `knot_difference` (the concrete `Interval`), `own_interval` (the
+net's held knots) and `edge_nurbs`' weights (a weight of 1 is the constant;
+any other is a solved value of the fit beside its knots).
+
+Left:
+
+- `topo/src/spline_trim.rs`, three marks: `scalar/a-spline-faces-side-is-read-at-a-point`
+  rebuilds that file.
+- `sweep::skin` `minted`, two marks. The path is an `f64` curve the public
+  door takes (`crates/sweep/README.md` `[sweep.frame]` calls it a constant
+  of the model), and each roll reference is selected at `f64` from it. So
+  the numbers are right as they stand for a path that no parameter moves,
+  and no door names that source: `Real::lit` takes a literal. Either the
+  path door takes the path at `T`, with the roll's selection read on its
+  value, or a constant `f64` curve gets a door of its own. That is a choice
+  of the sweep's public surface.

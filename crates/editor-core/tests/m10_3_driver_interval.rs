@@ -124,6 +124,7 @@ pub(crate) fn slab(nominal: f64, half: f64) -> ProfileDoc {
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: param("depth"),
+        slide: editor_core::straight(),
     });
     r.doc
 }
@@ -175,6 +176,7 @@ pub(crate) fn notch_with(nominal: f64, dist: Distribution, height: Formula) -> P
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     r.doc
 }
@@ -222,6 +224,7 @@ fn two_param_plate(radius: Distribution, depth: Distribution) -> ProfileDoc {
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: param("depth"),
+        slide: editor_core::straight(),
     });
     r.doc
 }
@@ -241,7 +244,7 @@ fn two_param_plate(radius: Distribution, depth: Distribution) -> ProfileDoc {
 /// Crate-visible for the same reason [`slab`] is.
 pub(crate) fn sliver_axis() -> ProfileDoc {
     use editor_core::Operand;
-    use editor_core::pose::{PoseDef, RoleRead};
+    use editor_core::pose::{PoseDef, PoseRole, RoleRead};
     let mut r = Recorder::new();
     r.push(DocEdit::DeclareVar {
         name: name("axis"),
@@ -260,6 +263,7 @@ pub(crate) fn sliver_axis() -> ProfileDoc {
     let block = r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     let top = fixture::plane_on(&r.doc, block, [0.0, 0.0, 1.0], [0.0, 0.0, 1.0]);
     let edge = fixture::axis_on(&r.doc, block, [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
@@ -268,13 +272,21 @@ pub(crate) fn sliver_axis() -> ProfileDoc {
         about: edge.clone(),
         by: Formula::named(name("axis"), Dimension::Angle),
     })));
-    let meet = Operand::Pose(Box::new(PoseDef::Meet { a: top, b: spun }));
+    let cut = PoseDef::Cut {
+        pose: top,
+        by: spun,
+    };
+    let meet = RoleRead::through(Operand::Pose(Box::new(cut)), PoseRole::Line);
+    // The same edge off the two faces as they look out, which runs down x.
+    let wall = fixture::plane_on(&r.doc, block, [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]);
+    let lid = fixture::plane_on(&r.doc, block, [0.0, 0.0, 1.0], [0.0, 0.0, 1.0]);
+    let own = PoseDef::Cut {
+        pose: wall,
+        by: lid,
+    };
+    let own = RoleRead::through(Operand::Pose(Box::new(own)), PoseRole::Line);
     let target = fixture::space(&r.doc, block);
-    let placed = editor_core::Placed::of(
-        &r.doc,
-        vec![fixture::same(edge.read.clone(), meet)],
-        Vec::new(),
-    );
+    let placed = editor_core::Placed::of(&r.doc, vec![fixture::opposed(own, meet)], Vec::new());
     r.insert(Node::place(
         editor_core::BodyRead::plain(Operand::Node(block)),
         Operand::Var(target),
@@ -304,7 +316,10 @@ fn the_parameter_door_widens_exactly_the_declared_axes() {
     let (radius, depth) = fixture::in_session(|| {
         let env =
             var_env_over::<Sym<Interval>, _>(&doc, &box_).expect("the box binds at Sym<Interval>");
-        let value = |name: &str| match env.bindings[&doc.var_named(name).expect("declared")] {
+        let value = |name: &str| match *env
+            .binding(doc.var_named(name).expect("declared"))
+            .expect("bound")
+        {
             ParamValue::Continuous { value, .. } => value.value(),
             ParamValue::Count(_) => panic!("{name} is continuous"),
         };
@@ -1144,7 +1159,7 @@ fn a_planted_flip_refuses_flip_crossing_and_names_what_flipped() {
         .flat_map(|e| e.turns())
         .filter_map(|t| match t {
             Turn::Verdict { flip, .. } => Some((flip.predicate, flip.from, flip.to)),
-            Turn::Structure(_) => None,
+            Turn::Pair { .. } | Turn::Structure(_) => None,
         })
         .collect();
     assert!(
@@ -1168,9 +1183,7 @@ fn a_planted_flip_refuses_flip_crossing_and_names_what_flipped() {
 /// profile's direction mint stores the axis `(0, ±1)` and signs it by
 /// one reading of `height`; below zero the side points down and the
 /// corner at `(1, 0)` turns the other way, a different, perfectly good
-/// outline. No two sides are parallel, so no pair's gap reading bounds
-/// the leaves
-/// (`work/cpair/a-line-pairs-gap-reading-is-a-range-boundary-where-no-contact-changes.md`).
+/// outline.
 fn riser(nominal: f64, half: f64) -> ProfileDoc {
     let mut r = Recorder::new();
     r.push(DocEdit::DeclareVar {
@@ -1195,6 +1208,7 @@ fn riser(nominal: f64, half: f64) -> ProfileDoc {
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     r.doc
 }
@@ -1323,7 +1337,7 @@ fn an_undecided_axis_sign_reaches_the_driver_as_a_cue_to_bisect() {
             .turns()
             .map(|t| match t {
                 Turn::Verdict { flip, .. } => (flip.predicate, flip.from, flip.to),
-                Turn::Structure(_) => panic!("a structure turn: {t:?}"),
+                Turn::Pair { .. } | Turn::Structure(_) => panic!("no verdict's turn: {t:?}"),
             })
             .collect();
         assert_eq!(

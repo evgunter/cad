@@ -33,7 +33,7 @@ Update (WIRE lane `wire-seamparent`, PR 5313): `emit_topo`'s
 (`rim_wedge` and the census's `face_holds`).
 
 Update (REFS lane, `reads/holdings`): topo now has a public face-holds
-door generalised from a point to a face, `topo::overlap` (whether two
+door generalised from a point to a face, `topo::region_meeting` (whether two
 faces on one carrier meet in area). It places its witness points
 through `face_placement` itself, so it adds no copy, but it does not
 retire the two that remain: `rim_wedge` and the census's `face_holds`

@@ -41,3 +41,14 @@ probes on `heldrecords/review-interior-minted-3b9e71`).
 
 Twins are read from the op's copy records, or each of the three cases
 above has a row that pins what the rule does there.
+
+## 2026-12-24 — the third case (`reachhold/subtract-cuts-a-line-touch`)
+
+Several edges over one point pair no longer merge: an edge's twin also
+runs the same path between the two points
+(`census::edges_are_one_path`). The merge had dropped the record at the
+end that a cut makes in a line touch
+(`work/reachhold/a-subtract-through-a-line-touch-records-no-touch-at-the-end-it-cuts.md`),
+and `sweep/tests/a_touch_beside_its_face_record_is_confirmed_on_the_line.rs`
+`a_cut_across_a_touch_records_the_ends_it_makes` pins it. The first two
+cases and the point-key reading stand.

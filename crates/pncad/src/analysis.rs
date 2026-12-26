@@ -168,8 +168,8 @@ pub use editor_core::clearance::{
 /// what this list owes is its discriminant, as it is for every other
 /// carrier of a sealed key.
 pub use editor_core::clearance::{
-    CellBudget, CellReceipt, CertificateArm, DischargeWidths, EngineRefusal, NearPart,
-    SelectionRefusal, SharedCell, StrangerPart, Which,
+    BracketBudget, CellBudget, CellFloor, CellReceipt, CertificateArm, DischargeWidths,
+    EngineRefusal, NearPart, SelectionRefusal, SharedCell, StrangerPart, TangentReading, Which,
 };
 
 /// **The last certified run**, which [`clearances_at_nominal`] keeps
@@ -211,6 +211,9 @@ impl ClearanceMemo {
 /// at-rest certify seam submits: it is stopped by `stop` like any
 /// evaluation, and says so. `memo` is the run before this one, and holds
 /// this one after ([`ClearanceMemo`]).
+///
+/// A blend that the run refused as too big is said without a size that builds
+/// in its place ([`crate::document::Stop::options`]).
 ///
 /// # Errors
 ///

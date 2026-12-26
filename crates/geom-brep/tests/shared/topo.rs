@@ -18,6 +18,15 @@ use geom_core::Real;
 
 use crate::shared::point::{p3, v3};
 
+/// A rim's stored centre.
+#[allow(clippy::disallowed_methods)]
+pub(crate) fn stored_centre(e: &LoopEdge<f64>) -> geom_core::Point3<f64> {
+    let Curve3::Circle(c) = &e.carrier else {
+        unreachable!("a rim")
+    };
+    c.frame().origin()
+}
+
 /// One traversed boundary edge `a → b` on its carrier.
 ///
 /// The loop's direction is the argument order; the stored interval is

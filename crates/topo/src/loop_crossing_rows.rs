@@ -10,6 +10,7 @@
 use core::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI};
 
 use geom::Curve3;
+use geom_core::k_stats::{Bracket, CandidateRead};
 use geom_core::{Band, Interval, Point3, Size, Tol, Vec3};
 
 use crate::cell::Cell;
@@ -85,14 +86,22 @@ fn sheet(outline: &[(f64, f64)], arcs: &[Arc]) -> (Body<f64>, Vec<VertexKey>, Ve
     sheet_at(outline, arcs)
 }
 
-/// [`sheet`] at a scalar.
-fn sheet_at<T: AtRestPolicy>(
+/// The two faces around `outline` in `z = 0`, on chords, with no plane
+/// yet: the first's loop runs as `outline` does, the other's back.
+pub(crate) fn outlined_at<T: AtRestPolicy>(
     outline: &[(f64, f64)],
-    arcs: &[Arc],
 ) -> (Body<T>, Vec<VertexKey>, Vec<EdgeKey>) {
-    let tol = tol();
     let f = T::from_f64;
-    let p = |k: usize| Point3::new(f(outline[k].0), f(outline[k].1), f(0.0));
+    let corners: Vec<_> = outline.iter().map(|&(x, y)| (f(x), f(y))).collect();
+    outlined_through(&corners)
+}
+
+/// [`outlined_at`] through corners of a scalar.
+fn outlined_through<T: AtRestPolicy>(
+    outline: &[(T, T)],
+) -> (Body<T>, Vec<VertexKey>, Vec<EdgeKey>) {
+    let (tol, zero) = (tol(), T::from_f64(0.0));
+    let p = |k: usize| Point3::new(outline[k].0, outline[k].1, zero);
     let mut body = Body::<T>::new();
     let seed = body.mvfs(p(0), geom_brep::FaceSense::ALONG).unwrap();
     let r#loop = seed.r#loop;
@@ -116,6 +125,26 @@ fn sheet_at<T: AtRestPolicy>(
         )
         .unwrap();
     edges.push(close.edge);
+    (body, corners, edges)
+}
+
+/// [`sheet`] at a scalar.
+fn sheet_at<T: AtRestPolicy>(
+    outline: &[(f64, f64)],
+    arcs: &[Arc],
+) -> (Body<T>, Vec<VertexKey>, Vec<EdgeKey>) {
+    let f = T::from_f64;
+    let corners: Vec<_> = outline.iter().map(|&(x, y)| (f(x), f(y))).collect();
+    sheet_through(&corners, arcs)
+}
+
+/// [`sheet`] through corners of a scalar.
+fn sheet_through<T: AtRestPolicy>(
+    outline: &[(T, T)],
+    arcs: &[Arc],
+) -> (Body<T>, Vec<VertexKey>, Vec<EdgeKey>) {
+    let (tol, f) = (tol(), T::from_f64);
+    let (mut body, corners, edges) = outlined_through(outline);
     plane_every_face(&mut body, tol);
     for (edge, conic, (param_start, param_end)) in arcs {
         let he = body.get_edge(edges[*edge]).unwrap().he_plus;
@@ -126,7 +155,7 @@ fn sheet_at<T: AtRestPolicy>(
             edges[*edge],
             geom_brep::EdgeCurveSpec {
                 description: geom_brep::EdgeDescriptionSpec::chart(chart),
-                carrier: conic.carrier(),
+                carrier: geom_brep::StatedCurve::new(conic.carrier()),
                 param_start: f(*param_start),
                 param_end: f(*param_end),
             },
@@ -266,6 +295,72 @@ fn a_vertex_on_an_edge() {
     let (body, v, e) = sheet(&THROUGH, &[]);
     let among = [Cell::Vertex(v[3]), Cell::Vertex(v[5]), Cell::Edge(e[0])];
     crosses("the notch run through", &body, &among);
+}
+
+/// The candidates of the arm's search named on `body`'s record, each with
+/// what its reading came to, and whether an escalation is on it.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a test row's generic reader,
+// at f64 and Interval, calling the arm at its own bound
+fn named<T: geom_core::Bounds + AtRestPolicy>(body: &Body<T>) -> (Vec<CandidateRead>, bool) {
+    let bracket = Bracket::open();
+    let _ = arm(body);
+    let log = bracket.finish();
+    let site = crate::loop_crossing::LOOP_EDGE_PAIRS.site();
+    let reads = log
+        .marks
+        .iter()
+        .filter(|m| m.site == site)
+        .filter_map(|m| m.candidate().map(|(read, _)| read));
+    (reads.collect(), !log.escalations.is_empty())
+}
+
+/// **What the search of a loop's edges leaves of a pair.** A tip on a slab
+/// stands, on the two faces, for each of its two edges. One past the band's
+/// edge leaves nothing, though the boxes hand it on. Over a box that
+/// straddles that edge each leaves its escalation, which is the cue to split
+/// the leaf, and a name that says it was not decided.
+///
+/// Red with the undecided pair read clear and dropped with its escalation, or
+/// named as one that stands.
+#[test]
+fn a_loops_pair_is_clear_or_named_for_what_was_read() {
+    use CandidateRead::{Stands, Undecided};
+    let edge = Band::linear(tol()).unwrap().escalate();
+    let (apart, ..) = sheet(&tip_on_a_slab(1.1 * edge), &[]);
+    assert_eq!(named(&apart), (vec![], false), "apart");
+    let (touching, ..) = sheet(&tip_on_a_slab(0.0), &[]);
+    assert_eq!(named(&touching), (vec![Stands; 4], false), "touching");
+    let mut straddling: Vec<_> = tip_on_a_slab(0.0)
+        .into_iter()
+        .map(|(x, y)| (Interval::from_bounds(x, x), Interval::from_bounds(y, y)))
+        .collect();
+    straddling[4].1 = Interval::from_bounds(2.0 + 0.995 * edge, 2.0 + 1.005 * edge);
+    let (straddling, _, edges) = sheet_through(&straddling, &[]);
+    assert_eq!(named(&straddling), (vec![Undecided; 4], true), "straddling");
+    undecided(
+        "straddling",
+        &straddling,
+        &edges.iter().copied().map(Cell::Edge).collect::<Vec<_>>(),
+        |why| matches!(why, SelfMeetingUnread::Escalated(_)),
+    );
+}
+
+/// **A place left open stands for no later pair.** Two vertices of a finger
+/// stand at one place on two keys, one of them at the end of a spline edge,
+/// whose side is not read ([`a_side_not_read`]). Whether the two parts cross
+/// there is open, for each pair of edges with the place and on both faces.
+///
+/// Red where a later pair with the place says only that it was asked, and so
+/// answers that it stands.
+#[test]
+fn a_place_left_open_stands_for_no_later_pair() {
+    let (body, ..) = splined_finger(true);
+    let (reads, escalated) = named(&body);
+    assert!(reads.len() > 1, "the premise: two pairs share the place");
+    assert!(
+        reads.iter().all(|read| !read.answered()) && !escalated,
+        "no reading said that the two touch: {reads:?}"
+    );
 }
 
 /// **Two vertices at one place on two point keys**: as
@@ -450,7 +545,7 @@ fn splined_chord(body: &mut Body<f64>, edge: EdgeKey, chart: crate::SurfaceKey) 
                 wrap: false,
                 declared: None,
             },
-            carrier: Curve3::Nurbs(std::sync::Arc::new(carrier)),
+            carrier: geom_brep::StatedCurve::new(Curve3::Nurbs(std::sync::Arc::new(carrier))),
             param_start: 0.0,
             param_end: 1.0,
         },

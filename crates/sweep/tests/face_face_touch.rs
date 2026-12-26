@@ -31,17 +31,10 @@ fn circle(cx: f64, cy: f64, r: f64, phase: f64) -> ProfileLoop<f64> {
 
 fn ext(what: &str, loops: Vec<ProfileLoop<f64>>, z0: f64, h: f64) -> AtRestBody<f64> {
     let profile = Profile::new(sketch_at(z0), loops).validate(tol()).unwrap();
-    let body: Body<f64> = extrude(
-        &profile,
-        Extrusion::Distance {
-            depth: h,
-            side: ExtrudeSide::Along,
-        },
-        tol(),
-    )
-    .unwrap()
-    .body
-    .into_body();
+    let body: Body<f64> = extrude(&profile, Extrusion::straight(h, ExtrudeSide::Along), tol())
+        .unwrap()
+        .body
+        .into_body();
     finished(what, body, tol())
 }
 

@@ -142,6 +142,12 @@ fn words_ui(
             followed = followed.take().or(link);
         });
     };
+    if let RowStatus::Underway {
+        said: Some(line), ..
+    } = &row.status
+    {
+        said(ui, &mut pieces, ("underway", String::new()), 0, line);
+    }
     if let RowStatus::Unfinished { line } = &row.status {
         said(ui, &mut pieces, ("unfinished", String::new()), 0, line);
     }
@@ -326,6 +332,7 @@ fn verdict(ui: &mut egui::Ui, row: &NodeRow, theme: &Theme, notation: Notation) 
             }
         }
         RowStatus::Unevaluated
+        | RowStatus::Underway { .. }
         | RowStatus::Unfinished { .. }
         | RowStatus::Poisoned { .. }
         // failure-read: admitted — the one drawer: the failure's words, carried refusals and site,
@@ -426,13 +433,14 @@ impl ViewerBehavior<'_> {
         };
         let unlit = crate::marks::requirement_unlit(self.site, node);
         let place = editor.then(|| super::profile::steps_said(self.session, node));
-        if let Some(place) = place.flatten() {
+        let read = crate::sketch::steps_of(self.session.committed_doc(), node);
+        if let (Some(place), Some((read, _))) = (place.flatten(), read) {
             // An outline only unfinished in its loops has none.
             let at = match (&row.status, place) {
                 (RowStatus::Unfinished { .. }, super::profile::Place::Loops) => {
                     "with no loops".to_owned()
                 }
-                _ => place.said(),
+                _ => place.said(read),
             };
             self.drafts.show_steps_said |=
                 headline_ui(ui, &row, &self.theme, *self.notation, Some(at));
@@ -1352,6 +1360,7 @@ mod tests {
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(HEIGHT),
+                slide: pncad::document::straight(),
             },
             tol,
         );
@@ -1853,7 +1862,7 @@ mod tests {
         let assertion = fixture.row(fixture.holds);
         let driven = SlotRow {
             slot: SlotId::Distance,
-            label: SlotId::Distance.label(),
+            label: SlotId::Distance.label(crate::sketch::ReadAs::Loops),
             dimension: Dimension::Length,
             structural: false,
             driver: SlotDriver::Expression {
