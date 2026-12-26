@@ -557,3 +557,7 @@ Nothing dispatched.
   `newverbs/draft-curved-neighbour` (a wall with a hole or a rounded edge),
   and `newverbs/release-check` (DR6), which writes what is to be decided
   first and builds after.
+- 2026-12-26 — **The account's limit on running sessions is reached**: the
+  release check's session was refused its start. It is archived, and the
+  same work runs as an agent on the orchestrator's machine. New lanes that
+  mostly read go there or share a session.
