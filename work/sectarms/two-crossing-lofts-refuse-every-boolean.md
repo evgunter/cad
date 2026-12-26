@@ -105,7 +105,5 @@ agree with a sampled volume to within its spread (at most 3e-4 of the
 volume). `two_crossing_lofts_build.rs` pins seven poses against closed forms
 and quadratures.
 
-Two walls that share a side or a corner **and** cross elsewhere still refuse
-at the join: a component handed in has no carrier
-(`NoCarrier::RowRegion`), and `PairSection::carry` refuses the whole section
-where one has none. By reading, not run.
+Two walls that share a side **and** cross elsewhere still refuse at the join
+([their own row](two-walls-that-share-a-side-and-cross-elsewhere-refuse-at-the-join.md)).
