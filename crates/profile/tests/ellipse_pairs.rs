@@ -736,6 +736,19 @@ fn bow(round: bool) -> Ellipse2<f64> {
     ellipse((0.0, 0.0), semi, 0.8)
 }
 
+/// [`bow`]'s arc as a segment: a circle's where `round`.
+fn hosted(round: bool, host: Ellipse2<f64>) -> Segment<f64> {
+    if round {
+        Segment::Arc(Arc2 {
+            centre: host.centre,
+            radius: host.semi_u,
+            sweep: host.sweep,
+        })
+    } else {
+        Segment::Ellipse(host)
+    }
+}
+
 /// What a leg that folds back over [`bow`] is.
 #[derive(Clone, Copy, Debug)]
 enum Leg {
@@ -794,16 +807,11 @@ fn folded(round: bool, leg: Leg, hollow: f64) -> ProfileLoop<f64> {
             (Segment::Ellipse(arc), arc.landing(joint))
         }
     };
-    let arc = if round {
-        Segment::Arc(Arc2 {
-            centre: host.centre,
-            radius: host.semi_u,
-            sweep: host.sweep,
-        })
-    } else {
-        Segment::Ellipse(host)
-    };
-    RawLoop::new([(first, arc), (joint, segment), (end, Segment::Line)])
+    RawLoop::new([
+        (first, hosted(round, host)),
+        (joint, segment),
+        (end, Segment::Line),
+    ])
 }
 
 /// **A neighbour that folds back, crosses and runs clear is no vertex's
@@ -841,8 +849,8 @@ fn a_neighbour_that_folds_back_across_an_arc_does_not_validate() {
 /// `off` along the arc's outward normal, and turned by `turn` toward that
 /// normal from the way back along the arc; a line closes the loop. A curved
 /// leg bends with the arc, half as much, and its carrier holds the corner.
-fn from_a_corner_off(leg: Leg, off: f64, turn: f64, length: f64) -> ProfileLoop<f64> {
-    let host = bow(false);
+fn from_a_corner_off(round: bool, leg: Leg, off: f64, turn: f64, length: f64) -> ProfileLoop<f64> {
+    let host = bow(round);
     let (sin, cos) = 0.7_f64.sin_cos();
     let speed = (host.semi_u * sin).hypot(host.semi_v * cos);
     let bend = speed.powi(3) / (host.semi_u * host.semi_v);
@@ -875,7 +883,7 @@ fn from_a_corner_off(leg: Leg, off: f64, turn: f64, length: f64) -> ProfileLoop<
         }
     };
     RawLoop::new([
-        (at(host, -0.1), Segment::Ellipse(host)),
+        (at(host, -0.1), hosted(round, host)),
         (joint, segment),
         (end, Segment::Line),
     ])
@@ -883,23 +891,51 @@ fn from_a_corner_off(leg: Leg, off: f64, turn: f64, length: f64) -> ProfileLoop<
 
 /// **A crossing past a corner's band is the loop's own, though the corner
 /// stands off the arc.** A stored corner may miss its arc by up to ε. A leg
-/// back from one 0.9ε inside the arc, tangent to it, crosses it on the way
-/// out, and one from 0.9ε outside, turned in, crosses it on the way in, each
-/// well past the corner's band. From the other side, neither meets the arc
-/// again, and those loops validate, but that a box at the finest band may
-/// leave one undecided.
+/// from 0.9ε outside the arc, turned in, crosses it past the corner's band
+/// and runs hundreds of ε deep, so the two are no touch. From 0.9ε inside it
+/// does not meet the arc again, and that loop validates, but that a box at
+/// the finest band may leave it undecided. An ellipse's arc and a circle's
+/// answer alike.
 #[test]
 fn a_crossing_past_a_corner_off_its_arc_does_not_validate() {
     let eps = Tol::witness().eps();
     let shallow = 30.0 * eps.sqrt();
-    for leg in [Leg::Line, Leg::Circle, Leg::Ellipse] {
-        for (turn, length, off) in [(0.0, 0.8, -0.9 * eps), (-shallow, shallow, 0.9 * eps)] {
-            for (off, crosses) in [(off, true), (-off, false)] {
-                for (lane, got) in numeric_lanes(&[from_a_corner_off(leg, off, turn, length)]) {
-                    let what = format!("{leg:?}, {off:e} off, turned {turn:e}, {lane}: {got:?}");
+    for round in [true, false] {
+        for leg in [Leg::Line, Leg::Circle, Leg::Ellipse] {
+            for (off, crosses) in [(0.9, true), (-0.9, false)] {
+                let lp = from_a_corner_off(round, leg, off * eps, -shallow, shallow);
+                for (lane, got) in numeric_lanes(&[lp]) {
+                    let what = format!("{leg:?}, round {round}, {off}ε off, {lane}: {got:?}");
                     let unsettled = lane == "Interval"
                         && matches!(got, Err(ProfileError::MeetingUndecided { .. }));
                     assert!(got.is_err() == crosses || unsettled, "{what}");
+                }
+            }
+        }
+    }
+}
+
+/// **A leg that leaves its corner tangent to the arc touches it there,
+/// though the corner stands off the arc**: from up to ε inside, it is never
+/// farther in than the corner, so where it comes out is no crossing, however
+/// far along. With a line for the leg the loop validates, on an ellipse's
+/// arc as on a circle's. A curved one that starts near ε deep can be
+/// undecided, and is named no meeting.
+#[test]
+fn a_tangent_leg_from_a_corner_off_its_arc_is_no_crossing() {
+    let eps = Tol::witness().eps();
+    for round in [true, false] {
+        for leg in [Leg::Line, Leg::Circle, Leg::Ellipse] {
+            for off in [-0.9, -0.1, -1e-6, 0.0, 1e-6, 0.1, 0.9] {
+                let lp = from_a_corner_off(round, leg, off * eps, 0.0, 0.8);
+                for (lane, got) in numeric_lanes(&[lp]) {
+                    let what = format!("{leg:?}, round {round}, {off}ε off, {lane}: {got:?}");
+                    let open = matches!(
+                        got,
+                        Err(ProfileError::MeetingUndecided { .. } | ProfileError::Escalated { .. })
+                    );
+                    let deep = !matches!(leg, Leg::Line) && off == -0.9;
+                    assert!(got.is_ok() || (open && deep), "{what}");
                 }
             }
         }
