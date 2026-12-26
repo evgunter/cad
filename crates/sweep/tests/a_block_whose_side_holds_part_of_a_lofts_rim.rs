@@ -98,11 +98,10 @@ fn through(radii: &[f64], zs: &[f64]) -> impl Fn(f64) -> (f64, f64) {
     for k in 0..n {
         let pivot = rows[k][k];
         rows[k].iter_mut().for_each(|x| *x /= pivot);
-        for j in (0..n).filter(|&j| j != k) {
-            let by = rows[j][k];
-            for i in 0..n + 2 {
-                rows[j][i] -= by * rows[k][i];
-            }
+        let taken = rows[k].clone();
+        for (_, row) in rows.iter_mut().enumerate().filter(|&(j, _)| j != k) {
+            let by = row[k];
+            row.iter_mut().zip(&taken).for_each(|(x, t)| *x -= by * t);
         }
     }
     move |t| {
@@ -273,16 +272,12 @@ fn a_block_whose_floor_stands_at_the_walls_knot() {
     all_build("the knot", &loft(radii.map(square), &zs), &block, shared);
 }
 
-/// **The order of the operands changes nothing.**
+/// **The union with the block given first is the same**; the common part's
+/// two orders are `a_described_edge_leaves_no_stale_row`'s.
 #[test]
 fn the_block_given_first_builds_the_same() {
     let (y, z) = ((0.0, 0.9), TOP);
     let (loft, block) = (barrel(), block((1.0, 3.0), y, z));
-    let (common, bar) = built(
-        "the common part",
-        topo::boolean::intersect(&block, &loft, tol()),
-    );
-    assert!((common - bitten(y, z)).abs() <= bar + 1e-8);
     let (union, bar) = built("the union", topo::boolean::union(&block, &loft, tol()));
     let ((va, pa), (vb, pb)) = (volume(&loft), volume(&block));
     assert!((union - (va + vb - bitten(y, z))).abs() <= bar + pa + pb + 1e-8);

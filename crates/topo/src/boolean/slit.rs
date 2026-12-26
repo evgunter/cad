@@ -2430,9 +2430,9 @@ fn rows_beside<T: Decide>(carrier: &geom::Curve3<T>, rows: &[Vec<Point3<T>>], ba
     let [end, off @ ..] = rows else {
         return false;
     };
-    let beside = |at: Point3<T>, way: geom_core::Vec3<T>| {
+    let beside = |height: &dyn Fn(Point3<T>) -> T| {
         let side = |p: &Point3<T>| {
-            crate::validate::decide(SlitRead::RiderOnCurved, Margin::of(way.dot(*p - at)), band)
+            crate::validate::decide(SlitRead::RiderOnCurved, Margin::of(height(*p)), band)
         };
         off.iter()
             .flatten()
@@ -2453,15 +2453,18 @@ fn rows_beside<T: Decide>(carrier: &geom::Curve3<T>, rows: &[Vec<Point3<T>>], ba
                     way.normalize()
                 })
                 .collect();
-            ways.iter()
-                .enumerate()
-                .any(|(i, a)| ways[i..].iter().any(|b| beside(at, (*a + *b).normalize())))
+            ways.iter().enumerate().any(|(i, a)| {
+                ways[i..].iter().any(|b| {
+                    let way = (*a + *b).normalize();
+                    beside(&|p| way.dot(p - at))
+                })
+            })
         }
         geom::Curve3::Circle(..) | geom::Curve3::Ellipse(..) => {
-            let Some((at, axis)) = carrier.conic().map(geom::Conic::plane) else {
+            let Some(conic) = carrier.conic() else {
                 return false;
             };
-            beside(at, axis) || beside(at, -axis)
+            beside(&|p| conic.height_of(p)) || beside(&|p| -conic.height_of(p))
         }
         geom::Curve3::Spiric { .. } | geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_) => false,
     }
