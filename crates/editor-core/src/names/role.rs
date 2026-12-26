@@ -1235,7 +1235,7 @@ impl Sense {
 )]
 #[serde(deny_unknown_fields)]
 pub struct RunLine {
-    /// The line: an edge's name read as its line, or a union seam edge's.
+    /// The line: an edge's name read as its line, or a seam edge's.
     pub line: NameRef,
     /// The line's sense at the vertex.
     pub sense: Sense,
@@ -1552,9 +1552,9 @@ pub enum RoleSeg {
     /// A vertex where two or more lines meet (N2): the RUN of those
     /// lines in name order, each a [`RunLine`]. A line is an edge cut at
     /// the vertex, edges that run flush on one line counted once, as
-    /// their `Merged` set; at a union it is also a seam through the
-    /// vertex whose two faces bound none of those edges, cited as a seam
-    /// edge is. Each carries its [`Sense`] against the closed bodies of
+    /// their `Merged` set; at a union, and where a cut united its tool's
+    /// parts, it is also a seam through the vertex whose two faces bound
+    /// none of those edges, cited as a seam edge is. Each carries its [`Sense`] against the closed bodies of
     /// the other entries' members. Vertices that share a run tie (N4).
     EdgeCrossing(Vec<RunLine>),
     /// An F7 merged face, an edge a boolean's output stage joined

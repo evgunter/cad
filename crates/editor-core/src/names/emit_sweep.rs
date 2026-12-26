@@ -18,7 +18,7 @@ use super::defer::TieRows;
 use super::emit::{NamingError, edge_ends, ent, name1};
 use super::emit_topo::{EdgePieces, Lone, name_edge_pieces};
 use super::role::{
-    CapEnd, EdgeTurnTo, EntityKind, LoftFacing, LoftRim, MeridianEnd, PartEnd, PieceRun,
+    CapEnd, EdgeTurnTo, EntityKind, LoftFacing, LoftRim, MeridianEnd, NameRef, PartEnd, PieceRun,
     ProfileEdgeRef, ProfileVertexRef, RoleSeg,
 };
 use super::table::{EntityKey, NameTable};
@@ -686,7 +686,8 @@ impl<'a> Runs<'a> {
         let mut pieces = EdgePieces::default();
         for (name, run) in &self.0 {
             let edges: Vec<EdgeKey> = run.pieces().collect();
-            name_edge_pieces(&mut pieces, t, false, name, (body, 0), &edges, Lone::Whole);
+            let base = NameRef::new(name.clone());
+            name_edge_pieces(&mut pieces, t, false, &base, (body, 0), &edges, Lone::Whole);
         }
         let mut ties = TieRows::default();
         pieces.mint(t, &mut ties)?;

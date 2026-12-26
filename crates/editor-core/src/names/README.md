@@ -368,8 +368,9 @@ lines.
 - **Where two or more lines meet, it is an `EdgeCrossing`** over all of
   them, each with its sense. Edges flush on one line are one line, their
   `Merged` set. At a union, a seam through the vertex is a line where
-  its faces bound none of those edges. A face that bounds no line there
-  is not cited.
+  its faces bound none of those edges. So is a seam along which a cut
+  united its tool's parts (`[topo.cut-material]`). A face that bounds no
+  line there is not cited.
 - **A direction is read, never chosen.** One edge is read as its body
   stores it. A line of several things may hold them running opposite
   ways, so its transversal crossing says which of them run inward

@@ -259,6 +259,10 @@ DISPOSITIONS: dict[str, tuple[str, str]] = {
     # reading against the other solid's faces about a shared line.
     "LineUnread": ("argued", "non-carriage with its falsifier, beside the declaration "
                    "in crates/topo/src/boolean/mod.rs"),
+    # `BooleanError::JoinedRestUnread`'s `why`: what stopped the reading of
+    # whether two joined pieces rest on each other over an area.
+    "RestUnread": ("argued", "non-carriage with its falsifier, beside the declaration "
+                   "in crates/topo/src/boolean/mod.rs"),
     # `BooleanError::SlitFaceGlued`'s gap: which construction along a
     # glued slit is not built.
     "SlitFaceGap": ("argued", "non-carriage with its falsifier, beside the declaration "

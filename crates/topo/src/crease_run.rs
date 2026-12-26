@@ -80,7 +80,7 @@ pub struct PartingStopped {
     /// the first reading refused.
     pub run: EdgeRun,
     /// Why no more were made.
-    pub refusal: PartingRefusal,
+    pub refusal: Box<PartingRefusal>,
 }
 
 /// **Why an edge whose faces change how they meet was not parted there.**
@@ -163,11 +163,12 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
             }
             // question-mark: not-a-search — every piece has to stand, so one refused refuses the edge.
             if let Err(refusal) = cut {
+                let refusal = Box::new(refusal);
                 return Err(PartingStopped { run, refusal });
             }
             if run.rest.len() > CUTS {
                 let escalation = WedgeEscalation::unread_span(band);
-                let refusal = PartingRefusal::Undecided { edge, escalation };
+                let refusal = Box::new(PartingRefusal::Undecided { edge, escalation });
                 return Err(PartingStopped { run, refusal });
             }
         }

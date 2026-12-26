@@ -996,8 +996,8 @@ mod kernel {
         pub(super) const DRAFT_ERROR: DraftError = [
             Band, NoWalls, WallStale, WallRepeated, NotPlanar, NeighbourNotPlanar, Angle,
             ParallelToNeutral, PivotMissesWall, FacesPull, TooSteep, MeetsNeutral, WallInPart,
-            Corner, SweptPast, Interfere, Passes, InterferenceUncertified, BoundaryUnread, PassUnread,
-            RecordedTouch, SharedPoint, Undecided, Restate, Carry, NotValid,
+            Corner, SweptPast, Interfere, Passes, PassEachOther, InterferenceUncertified,
+            BoundaryUnread, PassUnread, RecordedTouch, SharedPoint, Undecided, Restate, Carry, NotValid,
         ];
     }
 
@@ -1296,6 +1296,7 @@ fn forward(kind: &NodeErrorKind) -> Forward {
                 | D::SweptPast { .. }
                 | D::Interfere { .. }
                 | D::Passes { .. }
+                | D::PassEachOther { .. }
                 | D::InterferenceUncertified { .. }
                 | D::BoundaryUnread { .. }
                 | D::PassUnread { .. }
@@ -4801,6 +4802,18 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             }),
         ),
         (
+            "UnbuiltEnd(FaceCloses)",
+            E::UnbuiltEnd(UnbuiltEnd::FaceCloses {
+                edge,
+                below: 0.5,
+                margin: decided(
+                    sweep::blend::BlendDecision::FaceTrims.erased(),
+                    -1e-3,
+                    Sign::Negative,
+                ),
+            }),
+        ),
+        (
             "UnbuiltEnd(FeetCross)",
             E::UnbuiltEnd(UnbuiltEnd::FeetCross {
                 edge,
@@ -7423,6 +7436,7 @@ fn draft() -> Vec<(String, NodeErrorKind)> {
                     feature: other,
                 },
             ),
+            ("PassEachOther", D::PassEachOther { shell: wall, other }),
             (
                 "InterferenceUncertified",
                 D::InterferenceUncertified {

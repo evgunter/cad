@@ -81,6 +81,10 @@ mod a_relation_the_file_band_reads_zero_is_snapped;
 mod a_retimed_straight_rim_imports_on_its_wall;
 #[path = "a_revolved_pole_or_apex_imports_as_built.rs"]
 mod a_revolved_pole_or_apex_imports_as_built;
+#[path = "a_rim_on_uneven_weights_that_dips_is_never_sound.rs"]
+mod a_rim_on_uneven_weights_that_dips_is_never_sound;
+#[path = "a_rim_that_comes_back_to_the_plate_is_never_sound.rs"]
+mod a_rim_that_comes_back_to_the_plate_is_never_sound;
 #[path = "a_ringed_curved_face_reads_back.rs"]
 mod a_ringed_curved_face_reads_back;
 #[path = "a_ruled_vase_comes_back.rs"]
