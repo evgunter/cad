@@ -216,6 +216,27 @@ pub(crate) struct NurbsFaceBound {
 }
 
 impl NurbsFaceBound {
+    /// The bound of a patch that does not move: what a fold of
+    /// [`Self::sup`] starts from.
+    const ZERO: Self = Self {
+        muu: 0.0,
+        muv: 0.0,
+        mvv: 0.0,
+        mu1: 0.0,
+        mv1: 0.0,
+    };
+
+    /// The componentwise sup: a bound over both regions.
+    fn sup(self, other: Self) -> Self {
+        Self {
+            muu: self.muu.max(other.muu),
+            muv: self.muv.max(other.muv),
+            mvv: self.mvv.max(other.mvv),
+            mu1: self.mu1.max(other.mu1),
+            mv1: self.mv1.max(other.mv1),
+        }
+    }
+
     /// The per-triangle deviation certificate `Q/4` (module docs) for
     /// a triangle whose UV corners are `uv`.
     pub(crate) fn cert(&self, uv: [[f64; 2]; 3]) -> f64 {
@@ -821,6 +842,54 @@ pub(crate) fn lattice_budget(delta: f64) -> f64 {
 /// [`LATTICE_SHARE`] solved for the aspect, `a² = 4/LATTICE_SHARE`.
 pub(crate) const MAX_RESIDUAL_SQ: f64 = 4.0 / LATTICE_SHARE;
 
+/// The steps one row of cells allows on its own
+/// ([`NurbsCellGrid::row_steps`]).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct RowSteps {
+    /// The row's `v` extent.
+    pub v: (f64, f64),
+    /// The steps `(h_u, h_v)` its bound allows.
+    pub steps: (f64, f64),
+}
+
+/// A run of pieces as the band schedule joins them
+/// ([`NurbsCellGrid::band_schedule`]): one band, with what it is charged.
+struct Run {
+    charged: NurbsFaceBound,
+    counts: BandCounts,
+}
+
+impl Run {
+    /// The band `v` over a trim box `du` wide, at the steps that what it is
+    /// `charged` allows.
+    fn sized(
+        charged: NurbsFaceBound,
+        v: (f64, f64),
+        du: f64,
+        budget: f64,
+    ) -> Result<Self, TessellateError> {
+        let steps = charged.split_steps(budget);
+        Ok(Self {
+            charged,
+            counts: BandCounts {
+                va: v.0,
+                vb: v.1,
+                nuc: crate::sizing::ceil_count(du, steps.hu)?,
+                nvc: crate::sizing::ceil_count(v.1 - v.0, steps.hv)?,
+                cap: steps.cap,
+                strip: false,
+            },
+        })
+    }
+
+    /// The lattice's cost in it: its columns on each of its row lines, both
+    /// its ends counted, since two bands each lay their columns on a cut
+    /// between them.
+    fn cost(&self) -> u64 {
+        self.counts.nuc as u64 * (self.counts.nvc as u64 + 1)
+    }
+}
+
 /// The shipped band schedule ([`NurbsCellGrid::band_schedule`]): the
 /// bands, and the lattice metric the chart lane triangulates in.
 #[derive(Clone, Debug)]
@@ -1175,41 +1244,80 @@ impl NurbsCellGrid {
         })
     }
 
-    /// The SIZING bound of the v-band `ri` (the ROW schedule's
-    /// input): the componentwise max over the band's cells across all
-    /// of `u`. A row line runs the full trim box, so its spacing
-    /// answers to the band's WORST cell — and to nothing more: rows
-    /// land exactly on the band cuts, so a grid triangle never
-    /// crosses a band (a ±1-band dilation was measured to cost ~a
-    /// third of the span gain for insurance the refinement ladder
-    /// already provides). It is a HEURISTIC, exactly as the whole
-    /// schedule is (module docs: the certificate is the guarantee) —
-    /// the per-triangle certificate, taken from the raw per-cell
-    /// bounds of every covered cell, still refuses loudly if a
-    /// triangle reaches further.
-    fn row_bound(&self, ri: usize) -> NurbsFaceBound {
-        let cols = self.u_cuts.len() - 1;
-        let mut m = NurbsFaceBound {
-            muu: 0.0,
-            muv: 0.0,
-            mvv: 0.0,
-            mu1: 0.0,
-            mv1: 0.0,
-        };
-        for c in 0..cols {
-            let b = self.bound(c, ri);
-            m.muu = m.muu.max(b.muu);
-            m.muv = m.muv.max(b.muv);
-            m.mvv = m.mvv.max(b.mvv);
-            m.mu1 = m.mu1.max(b.mu1);
-            m.mv1 = m.mv1.max(b.mv1);
+    /// **What the certificate charges a triangle between `v = lo` and
+    /// `v = hi`**, as a bound on the second partials: the one reading that
+    /// the rows ([`Self::band_schedule`]) and the boundary's chords
+    /// ([`Self::row_steps`]) are sized from.
+    ///
+    /// - [`Self::cert`] charges the componentwise sup over the cells that
+    ///   the triangle's box covers, so a band is charged the sup over its
+    ///   own cells across all of `u`.
+    /// - [`Self::cert_about`], the certificate of a cone about the row
+    ///   `apex`, charges `⅛·R·M·Δu²`: the same `¼·muu·Δu²` at
+    ///   `muu = R·M/2`, `R` the band's farthest share of the way from the
+    ///   apex, and nothing for `Δv`.
+    fn charged(&self, (lo, hi): (f64, f64), apex: Option<f64>) -> NurbsFaceBound {
+        let ri0 = Self::cell_lo(&self.v_cuts, lo);
+        let ri1 = Self::cell_hi(&self.v_cuts, hi).max(ri0);
+        let cols = 0..self.u_cuts.len() - 1;
+        match apex {
+            None => cols
+                .flat_map(|ci| (ri0..=ri1).map(move |ri| self.bound(ci, ri)))
+                .fold(NurbsFaceBound::ZERO, NurbsFaceBound::sup),
+            Some(apex) => {
+                let reach = self.share(lo, apex).max(self.share(hi, apex));
+                let most = |read: fn(&NurbsFaceBound) -> f64| {
+                    let of = |ci| self.at_the_rim(ci, apex, read);
+                    reach * cols.clone().map(of).fold(0.0, f64::max)
+                };
+                NurbsFaceBound {
+                    muu: 0.5 * most(|b| b.muu),
+                    mu1: most(|b| b.mu1),
+                    mv1: self.patch().mv1,
+                    ..NurbsFaceBound::ZERO
+                }
+            }
         }
-        m
     }
 
-    /// The v-band index containing `v` (clamped as [`Self::cell_lo`]).
-    fn row_of(&self, v: f64) -> usize {
-        Self::cell_lo(&self.v_cuts, v)
+    /// How far `v` is from the row `apex`, as a share of the way to the
+    /// chart's other end.
+    fn share(&self, v: f64, apex: f64) -> f64 {
+        let (first, last) = (self.v_cuts[0], self.v_cuts[self.v_cuts.len() - 1]);
+        (v - apex).abs() / (first - apex).abs().max((last - apex).abs())
+    }
+
+    /// Column `ci`'s bound `read` on a cone about the row `apex`, at the
+    /// chart's other end: the partial of a cone in `u` alone is
+    /// proportional to the share of the way there, so each cell bounds it by
+    /// its own over the greatest share the cell holds, and the least such is
+    /// the column's.
+    fn at_the_rim(&self, ci: usize, apex: f64, read: fn(&NurbsFaceBound) -> f64) -> f64 {
+        self.v_cuts
+            .windows(2)
+            .enumerate()
+            .map(|(ri, v)| {
+                let r = self.share(v[0], apex).max(self.share(v[1], apex));
+                read(&self.bound(ci, ri)) / r
+            })
+            .fold(f64::INFINITY, f64::min)
+    }
+
+    /// **The steps that each row of cells allows on its own**, in order over
+    /// the whole chart, for sizing target `budget`: what a boundary chord
+    /// beside those cells is held to (`crate::chords`). A cone about the row
+    /// `apex` has no step along its rulings: `+∞`.
+    pub(crate) fn row_steps(&self, budget: f64, apex: Option<f64>) -> Vec<RowSteps> {
+        self.v_cuts
+            .windows(2)
+            .map(|w| {
+                let (hu, hv) = self.charged((w[0], w[1]), apex).grid_steps(budget);
+                RowSteps {
+                    v: (w[0], w[1]),
+                    steps: (hu, if apex.is_some() { f64::INFINITY } else { hv }),
+                }
+            })
+            .collect()
     }
 
     /// **The shipped band schedule** (TESS-SPAN): the trim box cut at
@@ -1274,29 +1382,37 @@ impl NurbsCellGrid {
         u: (f64, f64),
         v: (f64, f64),
         budget: f64,
+        apex: Option<f64>,
     ) -> Result<BandSchedule, TessellateError> {
         let du = u.1 - u.0;
         let mut edges = vec![v.0];
         edges.extend(self.v_cuts.iter().copied().filter(|c| *c > v.0 && *c < v.1));
         edges.push(v.1);
-        let mut bands = Vec::with_capacity(edges.len().saturating_sub(1));
+        let mut runs: Vec<Run> = Vec::new();
         for w in edges.windows(2) {
-            let (va, vb) = (w[0], w[1]);
-            // The band is found by the slab midpoint — strictly inside
-            // one band, since no interior cut crosses a slab.
-            let bound = self.row_bound(self.row_of(geom::mid_param(va, vb)));
-            let steps = bound.split_steps(budget);
-            let nuc = crate::sizing::ceil_count(du, steps.hu)?;
-            let nvc = crate::sizing::ceil_count(vb - va, steps.hv)?;
-            bands.push(BandCounts {
-                va,
-                vb,
-                nuc,
-                nvc,
-                cap: steps.cap,
-                strip: false,
-            });
+            let charged = self.charged((w[0], w[1]), apex);
+            let mut run = Run::sized(charged, (w[0], w[1]), du, budget)?;
+            while let Some(before) = runs.last() {
+                #[allow(clippy::float_cmp)] // a cut is the held value itself
+                let crease = self.creases_v.iter().any(|c| *c == run.counts.va);
+                // A joined run past the cap on a count is not joined.
+                let joined = Run::sized(
+                    before.charged.sup(run.charged),
+                    (before.counts.va, run.counts.vb),
+                    du,
+                    budget,
+                );
+                match joined {
+                    Ok(joined) if !crease && joined.cost() <= before.cost() + run.cost() => {
+                        runs.pop();
+                        run = joined;
+                    }
+                    _ => break,
+                }
+            }
+            runs.push(run);
         }
+        let mut bands: Vec<BandCounts> = runs.into_iter().map(|r| r.counts).collect();
         for i in 0..bands.len() {
             bands[i].strip = is_trim_strip(&bands, i);
         }
@@ -1448,16 +1564,12 @@ impl NurbsCellGrid {
     /// cell's own bound on `‖S_uu‖ = r·‖C″‖` over the greatest `r` the
     /// cell holds.
     pub(crate) fn cert_about(&self, uv: [[f64; 2]; 3], apex: f64) -> f64 {
-        let (Some(&first), Some(&last)) = (self.v_cuts.first(), self.v_cuts.last()) else {
-            return f64::NAN;
-        };
-        let whole = (first - apex).abs().max((last - apex).abs());
         let (mut lo, mut hi, mut reach) = (f64::INFINITY, f64::NEG_INFINITY, 0.0f64);
         for [u, v] in uv {
             if !(u.is_finite() && v.is_finite()) {
                 return f64::NAN;
             }
-            let r = (v - apex).abs() / whole;
+            let r = self.share(v, apex);
             if r > 0.0 {
                 (lo, hi, reach) = (lo.min(u), hi.max(u), reach.max(r));
             }
@@ -1471,16 +1583,7 @@ impl NurbsCellGrid {
         let ci0 = Self::cell_lo(&self.u_cuts, lo);
         let ci1 = Self::cell_hi(&self.u_cuts, hi).max(ci0);
         let curvature = (ci0..=ci1)
-            .map(|ci| {
-                self.v_cuts
-                    .windows(2)
-                    .enumerate()
-                    .map(|(ri, v)| {
-                        let r = (v[0] - apex).abs().max((v[1] - apex).abs()) / whole;
-                        self.bound(ci, ri).muu / r
-                    })
-                    .fold(f64::INFINITY, f64::min)
-            })
+            .map(|ci| self.at_the_rim(ci, apex, |b| b.muu))
             .fold(0.0, f64::max);
         0.125 * reach * curvature * (hi - lo).powi(2)
     }

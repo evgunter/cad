@@ -84,7 +84,7 @@ use geom_core::Bounds;
 use topo::{Body, EdgeKey, FaceKey};
 
 use crate::chart_table::ChartRow;
-use crate::nurbs_cert::{FaceBounds, face_bound};
+use crate::nurbs_cert::{FaceBounds, RowSteps, face_bound, lattice_budget};
 use crate::sizing::{
     ceil_count, curvature_step, ellipse_step, sagitta_step, spiric_step, turn_count,
 };
@@ -563,7 +563,10 @@ fn rule_sides<'a>(
             std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
             std::collections::hash_map::Entry::Vacant(e) => {
                 let surface = bounds.surface(body, s.face)?.clone();
-                e.insert(FaceLattice::of(body, s.face, &surface, delta, bounds)?)
+                let band = routes.band();
+                e.insert(FaceLattice::of(
+                    body, s.face, &surface, delta, bounds, band,
+                )?)
             }
         };
         let Some(lattice) = lattice.as_ref() else {
@@ -572,8 +575,18 @@ fn rule_sides<'a>(
         let ask = lattice.speeds(body, s.half_edge, s.face, curve, ek)?;
         cuts.extend(crease_crossings(body, bounds, s, (t0, t1))?);
         joints = lcm(joints, ask.joints);
+        let steps = match &lattice.reads {
+            Reads::ChartRows { .. } => Steps::Uniform(lattice.widths),
+            Reads::SplineRows(rows) => Steps::Rows {
+                rows: rows.clone(),
+                image: match bounds.lifted(s.half_edge) {
+                    Some(image) => image.clone(),
+                    None => spline_row(body, s.half_edge, ek)?.pcurve().clone().into(),
+                },
+            },
+        };
         sides.push(Side {
-            steps: lattice.widths,
+            steps,
             span: (t0, t1),
             speeds: ask.speeds,
             image: ask.image,
@@ -592,10 +605,78 @@ type SideAsk = Result<(f64, f64), TessellateError>;
 /// ([`reads_the_span`]; `None` for an image whose bound is the same over
 /// every piece).
 struct Side<'a> {
-    steps: (f64, f64),
+    steps: Steps,
     span: (f64, f64),
     speeds: (f64, f64),
     image: Option<&'a Pcurve<f64>>,
+}
+
+/// The lattice steps `(h_u, h_v)` that a chord's image on a side is held
+/// to.
+#[derive(Clone)]
+enum Steps {
+    /// One pair over the face: an analytic chart's.
+    Uniform((f64, f64)),
+    /// Each row of a spline chart's cells its own
+    /// ([`crate::nurbs_cert::NurbsCellGrid::row_steps`]), and the image
+    /// that says which rows a piece runs beside.
+    Rows {
+        rows: std::rc::Rc<[RowSteps]>,
+        image: geom_brep::LiftedImage<f64>,
+    },
+}
+
+impl Steps {
+    /// The steps over a piece `[a, b]`: on a spline chart the least on each
+    /// axis of the rows its image's box meets, so a part of a piece is
+    /// held to no less.
+    fn over(&self, a: f64, b: f64) -> (f64, f64) {
+        match self {
+            Self::Uniform(steps) => *steps,
+            Self::Rows { rows, image } => {
+                let window = image.chart_box(a, b);
+                least_over(rows, (window.v_min, window.v_max))
+            }
+        }
+    }
+
+    /// The chords that the displacement from `p` to `q` takes at the
+    /// steps of the chart it crosses, whatever its path: over a spline
+    /// chart's rows, the sum of its share of each. No partition of a piece
+    /// from `p` to `q` asks fewer.
+    fn displacement(&self, p: geom_core::Point2<f64>, q: geom_core::Point2<f64>) -> f64 {
+        let (du, dv) = ((q.x - p.x).abs(), (q.y - p.y).abs());
+        match self {
+            Self::Uniform((hu, hv)) => share(du, *hu).max(share(dv, *hv)),
+            Self::Rows { rows, .. } => {
+                let (lo, hi) = (p.y.min(q.y), p.y.max(q.y));
+                let along = rows
+                    .iter()
+                    .map(|r| share((hi.min(r.v.1) - lo.max(r.v.0)).max(0.0), r.steps.1))
+                    .sum::<f64>();
+                let widest = rows.iter().map(|r| r.steps.0).fold(0.0, f64::max);
+                share(du, widest).max(along)
+            }
+        }
+    }
+}
+
+/// The least step on each axis over the rows whose closed `v` extent meets
+/// `[lo, hi]`, the end row's where that lies past every row.
+fn least_over(rows: &[RowSteps], (lo, hi): (f64, f64)) -> (f64, f64) {
+    let from = rows.partition_point(|r| r.v.1 < lo).min(rows.len() - 1);
+    let to = rows.partition_point(|r| r.v.0 <= hi).max(from + 1);
+    rows[from..to]
+        .iter()
+        .fold((f64::INFINITY, f64::INFINITY), |(hu, hv), r| {
+            (hu.min(r.steps.0), hv.min(r.steps.1))
+        })
+}
+
+/// The share of a step that an extent is, zero for none at any step.
+#[allow(clippy::float_cmp)]
+fn share(extent: f64, h: f64) -> f64 {
+    if extent == 0.0 { 0.0 } else { extent / h }
 }
 
 impl Side<'_> {
@@ -624,7 +705,7 @@ impl Side<'_> {
     /// side's steps, and a floor no partition of the piece asks below
     /// ([`crate::schedule::PieceAsk::floor`]).
     fn asked(&self, (su, sv): (f64, f64), a: f64, b: f64) -> SideAsk {
-        let (hu, hv) = self.steps;
+        let (hu, hv) = self.steps.over(a, b);
         // An axis the image does not move along asks nothing of it, at
         // any step (a rim's `v` beside a lattice whose `h_v` underflows).
         #[allow(clippy::float_cmp)]
@@ -636,17 +717,17 @@ impl Side<'_> {
             }
         };
         let ask = along(su * (b - a), hu)?.max(along(sv * (b - a), hv)?);
-        #[allow(clippy::float_cmp)]
-        let share = |extent: f64, h: f64| if extent == 0.0 { 0.0 } else { extent / h };
-        // An image whose bound is the same over every piece asks at least
-        // its own `s·Δ/h` of any partition; one whose bound reads the
-        // piece is floored by its chart displacement across it, which no
-        // chord sequence covers in fewer steps.
-        let floor = match self.image {
-            None => share(su * (b - a), hu).max(share(sv * (b - a), hv)),
-            Some(image) => {
-                let (p, q) = (image.eval(a), image.eval(b));
-                share((q.x - p.x).abs(), hu).max(share((q.y - p.y).abs(), hv))
+        // An image whose bound is the same over every piece, at steps that
+        // are too, asks at least its own `s·Δ/h` of any partition; any
+        // other is floored by its chart displacement across the piece,
+        // which no chord sequence covers in fewer steps.
+        let floor = match (&self.steps, self.image) {
+            (Steps::Uniform(_), None) => share(su * (b - a), hu).max(share(sv * (b - a), hv)),
+            (Steps::Uniform(_), Some(image)) => {
+                self.steps.displacement(image.eval(a), image.eval(b))
+            }
+            (Steps::Rows { image, .. }, _) => {
+                self.steps.displacement(image.eval(a), image.eval(b))
             }
         };
         Ok((ask, floor))
@@ -851,8 +932,9 @@ enum Reads {
     /// with singular rows an image through one has no speed bound
     /// (`SphereTrimShape { ThroughPole }`).
     ChartRows { singular: bool },
-    /// The chart lane's spline arm reads the stored row.
-    SplineRows,
+    /// The chart lane's spline arm reads the stored row, at the steps of
+    /// each row of its cells.
+    SplineRows(std::rc::Rc<[RowSteps]>),
 }
 
 impl FaceLattice {
@@ -876,6 +958,7 @@ impl FaceLattice {
         surface: &geom::Surface<f64>,
         delta: f64,
         bounds: &mut FaceBounds,
+        band: geom_core::Band,
     ) -> Result<Option<Self>, TessellateError> {
         // The spline row borrows the face's cell table, which this pass is
         // the one to assemble (`face_bound`).
@@ -883,11 +966,12 @@ impl FaceLattice {
             face_bound(bounds, payload, fk)?;
         }
         Ok(match ChartRow::of(body, fk, surface, bounds)? {
-            row @ ChartRow::Spline { .. } => {
-                let steps = row.steps(delta);
+            ChartRow::Spline { grid, .. } => {
+                let apex = crate::trimmed::spline_apex(body, fk, surface, grid, band)?;
+                let rows = grid.row_steps(lattice_budget(delta), apex);
                 Some(Self {
-                    widths: steps,
-                    reads: Reads::SplineRows,
+                    widths: least_over(&rows, (f64::NEG_INFINITY, f64::INFINITY)),
+                    reads: Reads::SplineRows(rows.into()),
                 })
             }
             ChartRow::Analytic(row) if row.chorded_to_lattice() => {
@@ -927,14 +1011,8 @@ impl FaceLattice {
                 chart_image(cache.pcurve(), ek)?;
                 (cache, 1)
             }
-            Reads::SplineRows => {
-                let cache = body.pcurve(hek).ok_or_else(|| {
-                    refuse(
-                        "NURBS-face half-edge carries no stored pcurve cache — caches mint at \
-                         loft/sweep assembly and STEP adoption; without one the chord \
-                         schedule has no certified UV step bound",
-                    )
-                })?;
+            Reads::SplineRows(_) => {
+                let cache = spline_row(body, hek, ek)?;
                 let joints = spline_image(cache.pcurve(), (t0, t1), ek)?;
                 (cache, joints)
             }
@@ -958,6 +1036,20 @@ impl FaceLattice {
             image,
         })
     }
+}
+
+/// The stored row of a spline face's half-edge.
+fn spline_row(
+    body: &Body<f64>,
+    hek: topo::HalfEdgeKey,
+    ek: EdgeKey,
+) -> Result<&geom_brep::PcurveCache<f64>, TessellateError> {
+    body.pcurve(hek).ok_or(TessellateError::UnsupportedCurve {
+        edge: ek,
+        note: "NURBS-face half-edge carries no stored pcurve cache — caches mint at \
+               loft/sweep assembly and STEP adoption; without one the chord \
+               schedule has no certified UV step bound",
+    })
 }
 
 /// What an analytic arm's row must be beyond a bounded speed: a closed

@@ -755,12 +755,13 @@ pub(crate) fn tessellate_trimmed(
                 },
             )
         }
-        ChartRow::Spline { grid, .. } => {
+        ChartRow::Spline { grid, apex } => {
             let (mut cand, stats) = per_cell_candidates(
                 grid,
                 (u0, u1),
                 (v0, v1),
                 crate::nurbs_cert::lattice_budget(tol.delta),
+                apex,
             )?;
             if let Some(c) = &creases {
                 c.cut_candidates(&mut cand)?;
@@ -2871,12 +2872,8 @@ fn face_polygon(
         ChartRow::Analytic(_) | ChartRow::Spline { .. } => HashSet::new(),
     };
     let apex = match row {
-        // Affine in `v`, by its certified bound: a cone over its side.
-        #[allow(clippy::float_cmp)] // an exact zero is proved, never rounded to
-        ChartRow::Spline { grid, .. } if creases.is_none() && grid.patch().mvv == 0.0 => {
-            sides.apex_row(shared, &singular, band)
-        }
-        ChartRow::Spline { .. } | ChartRow::Analytic(_) => None,
+        ChartRow::Spline { grid, .. } => sides.apex_row(body, fk, grid, band)?,
+        ChartRow::Analytic(_) => None,
     };
     let row = row.about(apex);
     let walk = match row {
@@ -3228,6 +3225,7 @@ fn per_cell_candidates(
     u: (f64, f64),
     v: (f64, f64),
     budget: f64,
+    apex: Option<f64>,
 ) -> Result<(Vec<Node>, ScheduleStats), TessellateError> {
     let mut stats = ScheduleStats {
         grid_cells: 0,
@@ -3237,7 +3235,7 @@ fn per_cell_candidates(
         metric: 1.0,
     };
     let du = u.1 - u.0;
-    let schedule = grid.band_schedule(u, v, budget)?;
+    let schedule = grid.band_schedule(u, v, budget, apex)?;
     let mut cand: Vec<Node> = Vec::with_capacity(schedule.nodes);
     stats.metric = schedule.metric;
     for (k, b) in schedule.bands.iter().enumerate() {
@@ -3683,6 +3681,24 @@ struct CollapsedSide {
     held: f64,
 }
 
+/// The `v` of the collapsed row that the spline face `fk` on `surface` is
+/// a cone about ([`CollapsedSides::apex_row`]), `None` where it is not one:
+/// read by the face's lane and by the chord pass, so its rims are chorded
+/// at the steps its lattice is laid at.
+///
+/// # Errors
+///
+/// `boundary::face_vertex_points`'.
+pub(crate) fn spline_apex(
+    body: &Body<f64>,
+    fk: FaceKey,
+    surface: &Surface<f64>,
+    grid: &NurbsCellGrid,
+    band: Band,
+) -> Result<Option<f64>, TessellateError> {
+    CollapsedSides::of(surface).apex_row(body, fk, grid, band)
+}
+
 impl CollapsedSides {
     fn of(surface: &Surface<f64>) -> Self {
         use geom_brep::chart_singularity::{Singularity, singular_points};
@@ -3737,21 +3753,36 @@ impl CollapsedSides {
     /// ([`singular_vertices`]), the walk reads the same sides at the same
     /// band and walks no vertex that is not decided on one alone, and every
     /// triangle of the chart's lattice is certified or refused there.
-    fn apex_row(&self, shared: &[Point3<f64>], singular: &HashSet<u32>, band: Band) -> Option<f64> {
+    fn apex_row(
+        &self,
+        body: &Body<f64>,
+        fk: FaceKey,
+        grid: &NurbsCellGrid,
+        band: Band,
+    ) -> Result<Option<f64>, TessellateError> {
+        let (cu, cv) = grid.creases();
+        // Affine in `v`, by its certified bound: a cone over its side.
+        #[allow(clippy::float_cmp)] // an exact zero is proved, never rounded to
+        let cone = grid.patch().mvv == 0.0;
+        if self.is_empty() || !cone || !cu.is_empty() || !cv.is_empty() {
+            return Ok(None);
+        }
         let mut held = None;
-        for side in &self.0 {
-            for &id in singular {
-                let p = *shared.get(id as usize)?;
+        for p in crate::boundary::face_vertex_points(body, fk)? {
+            for side in &self.0 {
                 match at_a_singular_point(core::iter::once(side.point), p, band) {
                     Ok(false) => {}
-                    Ok(true) if held.is_none() && side.side.fixed == geom_brep::ChartAxis::V => {
+                    Ok(true) if side.side.fixed == geom_brep::ChartAxis::V => {
+                        if held.is_some_and(|h: f64| h.to_bits() != side.held.to_bits()) {
+                            return Ok(None);
+                        }
                         held = Some(side.held);
                     }
-                    Ok(true) | Err(_) => return None,
+                    Ok(true) | Err(_) => return Ok(None),
                 }
             }
         }
-        held
+        Ok(held)
     }
 
     /// The points along each side ([`SidePoints`]) at the face's chord
