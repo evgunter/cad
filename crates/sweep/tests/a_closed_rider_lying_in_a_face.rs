@@ -44,9 +44,10 @@
 //!   the face divides. The bore and the top parallel build at their
 //!   Pappus volumes; the puck parts the torus into pieces touching along
 //!   the rim, whose curved faces the census does not read (`PartsTouch`).
-//!   A quarter turn of the top-parallel keel, an open arc from the wrap
-//!   edge, leaves a slit in the torus face, which is not measured
-//!   (`CurvedFace`).
+//! - **An open arc from the wrap edge slits its face.** A quarter turn of
+//!   the top-parallel keel is parted into a slit of the torus face's outline.
+//!   The cover at the finish does not read that face where the slit's tip is
+//!   minted on the wrap edge, and the result is refused there.
 //! - **A closed rim in a face with a hole keeps its ring, recorded.**
 //!   The parting leaves the rim's two circles bounding one face, a
 //!   zero-area ring of two coincident circles leaving their vertex along
@@ -262,12 +263,41 @@ fn a_rim_on_a_sphere_divides_its_face() {
     }
 }
 
+/// **An open arc from a torus's wrap edge is parted into a slit** (module
+/// docs): a quarter turn of the keel under the top parallel builds at its
+/// closed form, or refuses at the finish, whose cover does not read a face with
+/// a tip minted on its wrap edge
+/// (`work/green/main-red-the-torus-less-a-full-turns-keel-is-refused-by-the-cover-census.md`).
+///
+/// Red where the parting refuses a slit of a curved face.
+#[test]
+fn an_open_arc_from_a_wrap_edge_slits_its_face() {
+    let circle = vec![(Point2::new(2.0, 0.0), 1.0), (Point2::new(4.0, 0.0), 1.0)];
+    let torus = revolved_about_y(circle, Revolution::Full, tol());
+    let torus = finished("the torus", torus, tol());
+    let keel = [(3.0, 1.0), (2.8, 0.6), (3.2, 0.6)];
+    let quarter = revolved("the quarter turn", &keel, Revolution::Partial(FRAC_PI_2));
+    let what = "the torus less the quarter turn";
+    let r = subtract(&torus, &quarter, tol());
+    if let Err(BooleanError::ResultInvalid { findings }) = &r {
+        let cover = |f: &topo::ValidationError| {
+            matches!(f, topo::ValidationError::SeamRegionCoverUnresolved { .. })
+        };
+        assert!(
+            findings.as_slice().iter().all(cover),
+            "{what}: {findings:?}"
+        );
+        return;
+    }
+    // The keel's area, a quarter of a turn about the axis at 3 from it.
+    holds(what, r, 6.0 * PI * PI - 0.5 * PI * 3.0 * 0.08, 1);
+}
+
 /// **A rim whose vertex lies on a wrap edge divides its face** (module
 /// docs): the bore and the torus's top parallel build, each the solid
 /// less the keel's Pappus volume with the rim's two arcs recorded; the
 /// torus less the puck, as built and turned, parts into pieces
-/// (`PartsTouch`); a quarter turn of the top-parallel keel leaves a slit
-/// (`CurvedFace`).
+/// (`PartsTouch`).
 #[test]
 fn a_rim_whose_vertex_lies_on_a_wrap_edge_divides_its_face() {
     let tube = revolved(
@@ -305,12 +335,6 @@ fn a_rim_whose_vertex_lies_on_a_wrap_edge_divides_its_face() {
         &revolved("the full turn", &keel, Revolution::Full),
         6.0 * PI * PI - pappus(0.08, 3.0),
         1,
-    );
-    refuses(
-        "the torus less the quarter turn",
-        &torus,
-        &revolved("the quarter turn", &keel, Revolution::Partial(FRAC_PI_2)),
-        &EdgeInFaceGap::CurvedFace,
     );
     let small = finished(
         "the small torus",
