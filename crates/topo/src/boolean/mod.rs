@@ -3036,13 +3036,12 @@ fn tagged(o: Operand, f: FaceKey) -> OperandFace {
 /// glued a junction, the pose tells them apart, and the coaxial pair is
 /// covered by that ([`JunctionRim::alone`]), as a cone and a sphere are; a
 /// circle glued on the two faces covers them read off the circle
-/// ([`GluedPairs::index`]), as it does two coaxial tori. A cone's tangent plane leaves its second nappe on the other side. An edge
-/// clear of the rim of such a junction is read by its ends
-/// (`reduce::off_the_rim`) and does not reach the end-root door
-/// (`reduce::junction_end_window`), unless the side its face is on is
-/// unread. A spline (STEP adoption, blends) carries no global
-/// convexity. Two planes, two spheres or a plane and a sphere are never
-/// tangent along a curve on distinct carriers.
+/// ([`GluedPairs::index`]), as it does two coaxial tori. A cone's tangent plane
+/// leaves its second nappe on the other side. An edge clear of the rim of such a
+/// junction is read by its ends (`reduce::off_the_rim`) and does not reach the
+/// end-root door (`reduce::junction_end_window`). A spline (STEP adoption,
+/// blends) carries no global convexity. Two planes, two spheres or a plane and a
+/// sphere are never tangent along a curve on distinct carriers.
 ///
 /// A tangency along a line from the witness lane is a global side by
 /// the lane's own contract, both ways, and needs no row.
