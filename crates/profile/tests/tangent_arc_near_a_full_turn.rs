@@ -24,8 +24,8 @@ use crate::common::{tol, try_replay_at};
 use geom_core::test_support::RawEnds as _;
 use geom_core::{Arc2, Interval, Point2, Real};
 use profile::{
-    ArcData, ConstructedLoop, ConstructedProfile, PathError, ProfileError, ReplayError,
-    ReplayErrorKind, Segment, SketchPlane, Step, Target,
+    ArcData, ConstructedLoop, ConstructedProfile, DirectedTarget, Direction, PathError,
+    ProfileError, ReplayError, ReplayErrorKind, Segment, SketchPlane, Step, Target,
 };
 
 const ULP: f64 = f64::EPSILON;
@@ -48,8 +48,10 @@ fn forward(a: Point2<f64>, (cx, cy): (f64, f64), p: Point2<f64>) -> Vec<Step<f64
 fn onto(a: Point2<f64>, (cx, cy): (f64, f64), p: Point2<f64>) -> Vec<Step<f64>> {
     vec![
         Step::Start(p),
-        Step::ArcOnto(Target::Point(a)),
-        Step::Toward { dx: -cx, dy: -cy },
+        Step::ArcOnto(DirectedTarget::Point {
+            p: a,
+            dir: Direction::Toward { dx: -cx, dy: -cy },
+        }),
         Step::LineTo(Target::Start),
     ]
 }
@@ -128,9 +130,7 @@ fn f64_replay_or_unresolvable(
             PathError::ArcMissBelowSceneResolution { read, scale, .. } => {
                 unresolvable(read.gate().erased(), crate::common::told(scale))
             }
-            PathError::Escalated { source, .. } => {
-                source.predicate.is_some_and(|read| unresolvable(read, r))
-            }
+            PathError::Escalated { source, .. } => unresolvable(source.predicate, r),
             _ => false,
         },
         ReplayErrorKind::Transition { .. } => false,
@@ -222,7 +222,7 @@ fn clearance_reading(result: &Result<(), ProfileError>) -> (bool, bool) {
     let undecided = matches!(
         result,
         Err(ProfileError::Escalated { source, .. })
-            if source.predicate == Some(profile::Gate::ArcDiameterClearance.erased())
+            if source.predicate == profile::Gate::ArcDiameterClearance.erased()
     );
     (near_full, undecided)
 }
@@ -244,7 +244,7 @@ fn departure_line_refusal<T: profile::ArcCarrierScalar>(
                 _ => None,
             };
             let undecided = matches!(&e, PathError::Escalated { source, .. }
-                if source.predicate == Some(profile::Gate::PathCollinearTarget.erased()));
+                if source.predicate == profile::Gate::PathCollinearTarget.erased());
             Ok((chord, undecided))
         }
         Err(e) => Err(e.to_string()),
@@ -598,7 +598,7 @@ fn the_centre_arc_near_a_full_turn_keeps_its_end_vertex() {
             Err(ReplayError {
                 kind: ReplayErrorKind::Path(PathError::Escalated { source, .. }),
                 ..
-            }) if source.predicate == Some(profile::Gate::PathArcCenterEquidistant.erased())
+            }) if source.predicate == profile::Gate::PathArcCenterEquidistant.erased()
                 && 64.0 * r * ULP > tol().get().eps =>
             {
                 continue;

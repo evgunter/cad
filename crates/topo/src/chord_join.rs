@@ -6982,16 +6982,16 @@ impl ChordJoiner {
             let ambiguous = JoinError::RingHomingAmbiguous {
                 ring: together.rings[0],
             };
-            let home = match (together.reaches, plane) {
-                ([true, true], _) => return Err(crossed()),
-                ([true, false], _) => oldf,
-                ([false, true], _) => newf,
+            let home = match (together.in_old, together.in_new, plane) {
+                (true, true, _) => return Err(crossed()),
+                (true, false, _) => oldf,
+                (false, true, _) => newf,
                 // It waits, each ring of it clear of both pieces.
-                ([false, false], None) if together.rings.iter().all(|r| tied.contains(r)) => {
+                (false, false, None) if together.rings.iter().all(|r| tied.contains(r)) => {
                     continue;
                 }
-                ([false, false], None) => return Err(ambiguous),
-                ([false, false], Some(plane)) => {
+                (false, false, None) => return Err(ambiguous),
+                (false, false, Some(plane)) => {
                     let middles = together.middles;
                     let margin = |e: &PointInLoopError| match e.refusal() {
                         Ok(Refusal::Margin(diag)) => Some(diag),
@@ -7107,9 +7107,12 @@ fn curved_ring_side<T: geom_brep::ScalarLanes>(
     };
     match ring_in_run(body, ring, newf, band) {
         Ok(Some(inside)) => Ok(side(inside)),
-        Ok(None) | Err(JoinError::Escalated { .. } | JoinError::RingIslandUnread { .. }) => {
-            Err(banded)
-        }
+        Ok(None)
+        | Err(
+            JoinError::Escalated { .. }
+            | JoinError::RingIslandUnread { .. }
+            | JoinError::RingHomingAmbiguous { .. },
+        ) => Err(banded),
         Err(defect) => Err(defect),
     }
 }
@@ -7119,8 +7122,8 @@ fn curved_ring_side<T: geom_brep::ScalarLanes>(
 /// ([`crate::contain::placement_on_carrier`]) at the ring's vertices, the
 /// reading `boolean::fate::rehome` re-homes its rings by: `Some(true)`
 /// decided inside, `Some(false)` decided outside, and `None` where every
-/// vertex's reading is genuinely undecided: on `newf`'s boundary, in
-/// band, or a curved region with no verdict.
+/// vertex is on `newf`'s boundary, or on a curved face whose region the door
+/// does not read. A reading left open refuses where no vertex decides.
 ///
 /// It answers where [`path_ring_side`]'s paths have no end to run to: a
 /// run that walls off all but a piece it borders on every side leaves no
@@ -7150,7 +7153,8 @@ fn curved_ring_side<T: geom_brep::ScalarLanes>(
 /// - Where no vertex decides, the door's own refusal by its class
 ///   ([`crate::contain::ContainError::refusal`]), a limit ahead of a
 ///   margin: a lane not built is [`JoinError::RingIslandUnread`], an
-///   escalation is [`JoinError::Escalated`] on `newf`.
+///   escalation is [`JoinError::Escalated`] on `newf`, and one left open on
+///   no margin is [`JoinError::RingHomingAmbiguous`].
 /// - [`JoinError::SectionInvariant`] on an abort, on a point off the
 ///   carrier, and on a ring whose vertices disagree. A face the door finds
 ///   stale panics ([`crate::contain::driver_face_stale`]): the joiner read
@@ -7190,7 +7194,10 @@ fn ring_in_run<T: geom_brep::ScalarLanes>(
                 Ok(Refusal::Margin(diag)) => {
                     Rung::InBand(JoinError::Escalated { face: newf, diag })
                 }
-                Ok(Refusal::InBand | Refusal::Unsettled) => Rung::Passes,
+                // Kept, as any reading left open: a pass with no margin would
+                // leave nothing on the record, and a member may decide it.
+                Ok(Refusal::InBand) => Rung::InBand(JoinError::RingHomingAmbiguous { ring }),
+                Ok(Refusal::Unsettled) => Rung::Unsettled(JoinError::RingHomingAmbiguous { ring }),
                 // A reached cap refuses as the limit does: read as no verdict it
                 // would leave the ring to another reader, and a cap decides
                 // whether there is an answer, never which.
@@ -7230,24 +7237,12 @@ fn ring_side<T: geom_brep::ScalarLanes>(
     plane: geom::Frame<T>,
     band: Band,
 ) -> Result<RingSide, JoinError> {
-    // Read only where no vertex says.
-    let mut fault = None;
-    let middles = core::iter::once_with(|| {
-        ring_middles(body, ring).unwrap_or_else(|e| {
-            fault = Some(e);
-            Vec::new()
-        })
-    });
     let points = loop_points(body, ring)?
         .into_iter()
-        .chain(middles.flatten());
+        .chain(ring_middles(body, ring)?);
     let place = side_of_run(body, run, plane, band);
     let asked = ChordJoinRead::RingSide;
-    let said = loop_side::side_of_a_loop_the_division_does_not_cross(asked, points, place);
-    if let Some(fault) = fault {
-        return Err(fault);
-    }
-    match said {
+    match loop_side::side_of_a_loop_the_division_does_not_cross(asked, points, place) {
         Ok(DivisionSide::Inside) => Ok(RingSide::In),
         Ok(DivisionSide::Outside) => Ok(RingSide::Out),
         Ok(DivisionSide::Unsaid) => Ok(RingSide::Unsaid),
@@ -7342,9 +7337,11 @@ pub(crate) struct StillToJoin<T: Real> {
 struct Together<T: Real> {
     /// The rings, one at least.
     rings: Vec<LoopKey>,
-    /// Whether one of those segments ends in the old face, and in the new, on
-    /// a ring that is placed there or on the face's outline.
-    reaches: [bool; 2],
+    /// Whether one of those segments ends in the old face, on a ring that is
+    /// placed there or on the face's outline.
+    in_old: bool,
+    /// The same in the new face.
+    in_new: bool,
     /// The middles of those segments, of each that has one.
     middles: Vec<Point3<T>>,
 }
@@ -7377,7 +7374,8 @@ impl<T: Decide> Together<T> {
         while let Some(first) = left.pop() {
             let mut together = Self {
                 rings: vec![first],
-                reaches: [false; 2],
+                in_old: false,
+                in_new: false,
                 middles: Vec::new(),
             };
             loop {
@@ -7397,8 +7395,8 @@ impl<T: Decide> Together<T> {
                             together.rings.push(left.swap_remove(at));
                         } else if !unsaid(ring) && !waits(ring) {
                             let home = homes.get(ring).copied().flatten().unwrap_or(face);
-                            together.reaches[0] |= home == oldf;
-                            together.reaches[1] |= home == newf;
+                            together.in_old |= home == oldf;
+                            together.in_new |= home == newf;
                         }
                     }
                 }
@@ -8037,7 +8035,7 @@ mod tests {
                     matches!(
                         got,
                         Err(JoinError::Escalated { ref diag, .. })
-                            if diag.predicate == Some(geom_brep::SectionPoseRead::PlaneCylinderParallel.erased())
+                            if diag.predicate == geom_brep::SectionPoseRead::PlaneCylinderParallel.erased()
                     ),
                     "h = {h}, k = {k}: an in-band tilt must escalate, got {:?}",
                     got.map(|w| w.map(|w| match w.case {
@@ -8103,7 +8101,7 @@ mod tests {
                 matches!(
                     got,
                     Err(JoinError::Escalated { ref diag, .. })
-                        if diag.predicate == Some(geom_brep::SectionPoseRead::PlaneCylinderParallel.erased())
+                        if diag.predicate == geom_brep::SectionPoseRead::PlaneCylinderParallel.erased()
                 ),
                 "k = {k}: an in-band tilt must escalate, got {:?}",
                 got.map(|w| w.map(|w| match w.case {
@@ -8151,7 +8149,7 @@ mod tests {
                 matches!(
                     got,
                     Err(JoinError::Escalated { ref diag, .. })
-                        if diag.predicate == Some(geom_brep::SectionPoseRead::PlaneCylinderParallel.erased())
+                        if diag.predicate == geom_brep::SectionPoseRead::PlaneCylinderParallel.erased()
                 ),
                 "φ = {phi}, k = {k}: an in-band tilt over the rim must escalate, got {:?}",
                 got.map(|w| w.map(|w| match w.case {
@@ -8512,7 +8510,7 @@ mod tests {
             matches!(
                 got,
                 Err(JoinError::Escalated { ref diag, .. })
-                    if diag.predicate == Some(geom_brep::SectionPoseRead::PlaneCylinderParallel.erased())
+                    if diag.predicate == geom_brep::SectionPoseRead::PlaneCylinderParallel.erased()
             ),
             "the tilt over the face from the hinge station is in the band, got {:?}",
             got.map(|w| w.map(|w| match w.case {
@@ -8729,10 +8727,7 @@ mod tests {
         let JoinError::Escalated { diag, .. } = err else {
             panic!("expected an escalation, got {err:?}");
         };
-        assert_eq!(
-            diag.predicate,
-            Some(ChordJoinRead::ArcLeaveSection.erased())
-        );
+        assert_eq!(diag.predicate, ChordJoinRead::ArcLeaveSection.erased());
     }
 
     #[test]
@@ -8751,7 +8746,7 @@ mod tests {
             diag: Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some(ChordJoinRead::SectionLoop.erased()),
+                predicate: ChordJoinRead::SectionLoop.erased(),
                 terminal_sliver: false,
             },
         }
@@ -10185,7 +10180,7 @@ mod apex_section_standing_rows {
         let diag = geom_core::Indeterminate {
             margin: geom_core::MarginDiag::value(5e-9),
             band: geom_core::Band::new(1e-9, 1e-8).unwrap_or_else(|_| unreachable!("a band")),
-            predicate: Some(geom::EllipseFrame::Basis.erased()),
+            predicate: geom::EllipseFrame::Basis.erased(),
             terminal_sliver: false,
         };
         let table = |source| {

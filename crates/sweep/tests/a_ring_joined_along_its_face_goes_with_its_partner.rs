@@ -236,9 +236,9 @@ fn a_strut_goes_with_its_partner_before_a_run_passes_through_the_partner() {
     let plug = arcs(plug, [0.0, 0.0, 0.0, 0.0, 0.1], (1.0, 2.0));
     let lump = united(&frame, &plug).body;
     let (s, c) = turn.sin_cos();
-    let square = [(-3.0, -3.0), (3.0, -3.0), (3.0, 3.0), (-3.0, 3.0)];
+    let sides = [(-3.0, -3.0), (1.2, -3.0), (1.2, 3.0), (-3.0, 3.0)];
     let plate = upright(
-        &square.map(|(x, y)| (x * c - y * s, x * s + y * c)),
+        &sides.map(|(x, y)| (x * c - y * s, x * s + y * c)),
         (0.5, 2.0),
     );
     let op = topo::BooleanOp::Union;

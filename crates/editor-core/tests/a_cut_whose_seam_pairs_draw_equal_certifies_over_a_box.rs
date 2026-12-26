@@ -10,7 +10,7 @@ use crate::m10_3_driver_interval::uniform;
 use editor_core::analysis::{AnalysisPolicy, analyzed_box};
 use editor_core::drive::{DriveConfig, drive};
 use editor_core::{
-    Dimension, DocEdit, Formula, FreeVar, LoopProgram, Node, ProfileDoc, ProfileProgram,
+    Dimension, DocEdit, Formula, FreeVar, LoopEntry, LoopProgram, Node, ProfileDoc, ProfileProgram,
     ProgramStep, ProgramTarget, UnitSym, VarDecl, VarName,
 };
 use geom_core::Tol;
@@ -57,9 +57,9 @@ fn cut(loops: Vec<LoopProgram<Formula>>, half: f64) -> ProfileDoc {
             distribution: Some(uniform(half)),
         }),
     });
-    let slab_of = |r: &mut Recorder, loops, height| {
+    let slab_of = |r: &mut Recorder, loops: Vec<LoopProgram<Formula>>, height| {
         let profile = r.insert(Node::Profile(ProfileProgram {
-            loops,
+            loops: loops.into_iter().map(LoopEntry::Drawn).collect(),
             ids: Vec::new(),
             on: None,
         }));
@@ -73,8 +73,7 @@ fn cut(loops: Vec<LoopProgram<Formula>>, half: f64) -> ProfileDoc {
     let wide = [(-10.0, -10.0), (10.0, -10.0), (10.0, 10.0), (-10.0, 10.0)];
     let slab = LoopProgram::polygon_expr(wide.map(|(x, y)| [len(x), len(y)]));
     let slab = slab_of(&mut r, vec![slab], 0.5);
-    let origin = editor_core::Frame::translation([0.0, 0.0, 0.0]);
-    let slab = r.against(body, slab, &origin);
+    let slab = r.against(body, slab, &geom_core::RigidMotion::identity());
     r.insert(Node::Subtract {
         from: body.into(),
         tool: slab.into(),

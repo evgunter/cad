@@ -24,6 +24,13 @@ author. `ring_hunt` is the review's generator, on
 The hole through `b` has a side on the line of a side of `a`, so an edge of
 the one lies in a face of the other.
 
+**How often**: with PRs 11156, 11167 and 11263, about one `holes` document in 110
+that main builds in full loses an operation to this. Over seeds 5000 to 5900,
+13,802 operations, that is 8, beside 98 that main refuses and they build; and
+of 12,308 of `tilt`, 1 beside none. (The same review's re-read. Witnesses:
+`holes` 5015, `b ∩ a`, `Shared`, and `tilt` 5158, slab ∖ lump, `Unplaced`; both
+build in some drawn order.)
+
 **The order alone decides.** On main at 0b99715ad7, with the join's list armed
 in other orders (`topo::join_segments_in_order`, PR 11156's hook, planted
 there): `a ∩ b` refuses `EdgeInFace { gap: Shared }` in the list's own order and

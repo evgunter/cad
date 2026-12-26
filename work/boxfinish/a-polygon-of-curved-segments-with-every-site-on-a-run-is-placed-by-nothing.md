@@ -31,6 +31,11 @@ on main as well. Whether one does follows the order of the join's segments
 
 (Rounded here: `REVIEW_SHOW=1` prints the numbers whole.)
 
+**A document that builds can refuse so in another order**: `arcplug` 6014 and
+6019, lump ∪ plate, both with plugs all of arcs, build in the list's own order
+and refuse in one drawn order of six. So an edit that changes the order alone
+can turn a build into this refusal.
+
 **Done when** a segment on a conic hands in a point inside its own arc. The
 arc is read when the segment is joined (`SegmentPair`, `Leave`), so the
 reading has to come first, or be asked again then.
