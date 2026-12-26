@@ -7,7 +7,7 @@ use geom_core::{Decide, Point3, Real, Vec3, structure_ascends, structure_nonzero
 
 use crate::body::Body;
 use crate::entity::{FaceKey, VertexKey};
-use crate::live::{EdgeView, Proven, UncheckedLoop};
+use crate::live::{EdgeView, Proven};
 
 /// **How far `face` runs from `vertex` along the unit `d`**, strictly
 /// inside the face there and in its tangent plane of unit normal `n`: the
@@ -44,49 +44,44 @@ pub(super) fn face_run<T: Decide>(
     let keep = |held: &mut Option<T>, t: T, of: fn(T, T) -> T| {
         *held = Some(held.map_or(t, |x| of(x, t)));
     };
-    for read in body.unchecked_face_boundary(body.face(face)?.record()) {
-        // loop-discard: audited — a lone vertex bounds no part of the face, and the ray, leaving a vertex of a cycle, runs past it (`UncheckedLoop::Lone`)
-        let UncheckedLoop::Cycle(cycle) = read.ok()? else {
+    // A lone vertex bounds no part of the face, and holds no edge.
+    for he in body.face(face)?.half_edges() {
+        let half = body.resolve_half_edge(he, Proven);
+        if crate::null::is_placeholder(body, half.edge) {
             continue;
+        }
+        let edge = body.proven_edge(half.edge);
+        let ends = [edge.record().he_plus, edge.record().he_minus]
+            .map(|he| body.half_edges.get(he).map(|half| half.start));
+        let [Some(start), Some(end)] = ends else {
+            return None;
         };
-        for he in cycle {
-            let half = body.half_edges.get(he)?;
-            if crate::null::is_placeholder(body, half.edge) {
+        let ends = [start, end].map(|v| End {
+            point: body.resolve_vertex_point(v, Proven),
+            at_start: body.resolve_vertex_point_key(v, Proven) == at,
+        });
+        let meeting = if crate::census::edge_is_line(body, half.edge) {
+            ray.meets_line(ends)
+        } else {
+            ray.meets_curve(edge, ends, flat)
+        };
+        let exits = match meeting {
+            Meeting::NotRead => return None,
+            Meeting::NotMet => continue,
+            Meeting::At(exits) => exits,
+        };
+        for Exit { along, met: every } in exits {
+            if structure_ascends(along.1, zero) {
                 continue;
             }
-            let edge = body.proven_edge(half.edge);
-            let ends = [edge.record().he_plus, edge.record().he_minus]
-                .map(|he| body.half_edges.get(he).map(|half| half.start));
-            let [Some(start), Some(end)] = ends else {
+            if !structure_ascends(zero, along.0) {
                 return None;
-            };
-            let ends = [start, end].map(|v| End {
-                point: body.resolve_vertex_point(v, Proven),
-                at_start: body.resolve_vertex_point_key(v, Proven) == at,
-            });
-            let meeting = if crate::census::edge_is_line(body, half.edge) {
-                ray.meets_line(ends)
+            }
+            keep(&mut least, along.0, T::min);
+            if every {
+                keep(&mut met, along.0, T::min);
             } else {
-                ray.meets_curve(edge, ends, flat)
-            };
-            let exits = match meeting {
-                Meeting::NotRead => return None,
-                Meeting::NotMet => continue,
-                Meeting::At(exits) => exits,
-            };
-            for Exit { along, met: every } in exits {
-                if structure_ascends(along.1, zero) {
-                    continue;
-                }
-                if !structure_ascends(zero, along.0) {
-                    return None;
-                }
-                keep(&mut least, along.0, T::min);
-                if every {
-                    keep(&mut met, along.0, T::min);
-                } else {
-                    keep(&mut farthest, along.1, T::max);
-                }
+                keep(&mut farthest, along.1, T::max);
             }
         }
     }
