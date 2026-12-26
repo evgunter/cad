@@ -6,7 +6,8 @@ use geom_brep::curve_face::carrier_distance::{Run, RunReading, run_reading, unce
 use geom_core::{Band, Margin, Sign};
 
 use super::{
-    CensusContact, Declared, Geo, PairFindings, RecordConfirm, line_unread, planar_face, witness,
+    CensusContact, Declared, Geo, PairFindings, RecordConfirm, Restated, line_unread, planar_face,
+    witness,
 };
 use crate::body::Body;
 use crate::entity::{EntityId, FaceKey, VertexKey};
@@ -140,6 +141,7 @@ pub(super) fn ends_owed<T: crate::props::AtRestPolicy>(
         return Vec::new();
     };
     let declared = Declared::index(&on.geo, records);
+    let touching = declared.faces.clone();
     let beside = piece.beside(&on.geo, &declared);
     let unstated = |end: &&RunEnd<T>| matches!(beside.state(&end.cells), Ok(false));
     let unstated: Vec<_> = read.ends.iter().filter(unstated).collect();
@@ -174,9 +176,11 @@ pub(super) fn ends_owed<T: crate::props::AtRestPolicy>(
             |was| matches!(beside.state(&was.cells), Ok(true)),
         )
     };
-    let owed = unstated.into_iter().filter(owed);
-    owed.filter_map(|end| pair_at(on.body, &end.cells))
-        .collect()
+    let mut out: Vec<Contact> = Vec::new();
+    for end in unstated.into_iter().filter(owed) {
+        out.extend(pairs_at(on, &end.cells, &touching));
+    }
+    out
 }
 
 /// The ends of the touch of `faces` along the line or the circle that their
@@ -204,13 +208,17 @@ fn ends_of<'b, T: crate::props::AtRestPolicy>(
     ))
 }
 
-/// Two of the cells at an end, one of each face, the least of each that make a
-/// record: a vertex there before an edge, and an edge before the face.
-fn pair_at<T: crate::props::AtRestPolicy>(
-    body: &Body<T>,
-    cells: &[Vec<EndCell<T>>; 2],
-) -> Option<Contact> {
-    let [x, y] = cells.each_ref().map(|cells| {
+/// **The records of a touch at an end**, where the cells `there` are: the least
+/// pair of them, one of each face, that a record of is confirmed, a vertex
+/// before an edge and an edge before the face. Where two of them touch at an
+/// end of one, the cell that holds the touch is named in its place (C5's end
+/// rule, [`RecordConfirm::restated`]). None where no pair is confirmed.
+fn pairs_at<T: crate::props::AtRestPolicy>(
+    on: &RecordConfirm<'_, T>,
+    there: &[Vec<EndCell<T>>; 2],
+    touching: &super::TouchingFaces,
+) -> Vec<Contact> {
+    let [x, y] = there.each_ref().map(|cells| {
         let mut cells: Vec<Cell> = (cells.iter())
             .filter_map(|cell| match cell.cell {
                 EntityId::Vertex(v) => Some(Cell::Vertex(v)),
@@ -226,13 +234,22 @@ fn pair_at<T: crate::props::AtRestPolicy>(
         });
         cells
     });
-    let pairs = x.iter().flat_map(|&x| y.iter().map(move |&y| (x, y)));
+    let pairs = x.iter().flat_map(|&x| y.iter().map(move |&y| [x, y]));
     pairs
-        .filter_map(|(x, y)| {
-            let [x, y] = [x, y].map(|cell| crate::boolean::records::conventional_edge(body, cell));
-            Contact::new(body, x, y).ok()
+        .filter_map(|cells| {
+            let [x, y] =
+                cells.map(|cell| crate::boolean::records::conventional_edge(on.body, cell));
+            let pair = Contact::new(on.body, x, y).ok()?;
+            if on.meets(pair, touching) == Ok(true) {
+                return Some(vec![pair]);
+            }
+            match on.restated(pair, touching) {
+                Ok(Restated::Held(held)) => Some(held),
+                _ => None,
+            }
         })
         .next()
+        .unwrap_or_default()
 }
 
 /// What an end of the touch of `faces` is read against.
@@ -340,7 +357,7 @@ impl<T: crate::props::AtRestPolicy> Beside<'_, T> {
             return Ok(true);
         }
         let met =
-            crate::line_runs::boundary_cuts(body, face, &course.curve, course.params, self.band)
+            crate::line_runs::boundary_met(body, face, &course.curve, course.params, self.band)
                 .map_err(|why| (other, why))?;
         let recorded = met
             .cells(course.params, closed)

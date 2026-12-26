@@ -588,7 +588,8 @@ fn a_split_a_few_eps_from_a_rods_end_finishes() {
 /// Mutant: the edge read against the face's surface and not its trim, red.
 #[test]
 fn a_record_past_a_notch_states_no_end_before_it() {
-    let h = 0.1 * flat();
+    // Its far corner stands clear of the line at every eps the rows run at.
+    let h = 0.5 * flat();
     let side = [(0.8, -0.8 * h), (-0.1, 0.1 * h)];
     let plate = [
         &[(-1.0, -0.5), (0.8, -0.5)],

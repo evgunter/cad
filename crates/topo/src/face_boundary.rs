@@ -142,6 +142,15 @@ impl<T: Decide> FaceBoundary<'_, T> {
         curve_face::located(swept, &self.courses(), &self.lone_points(), band)
     }
 
+    /// [`Self::located`], each edge it leaves undecided over no more of
+    /// `swept` than the edge comes near ([`curve_face::located_closely`]).
+    pub(crate) fn located_closely(&self, swept: &Span<'_, T>, band: Band) -> curve_face::Located<T>
+    where
+        T: geom::StoresFoot,
+    {
+        curve_face::located_closely(swept, &self.courses(), &self.lone_points(), band)
+    }
+
     /// [`Self::located`] of the members but `vertex` and the edges `but`
     /// names, whose other vertices are read all the same.
     pub(crate) fn located_but(

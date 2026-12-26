@@ -227,7 +227,7 @@ pub(crate) fn line_runs_through_faces<T: geom_brep::ScalarLanes, E, const N: usi
         .into_iter()
         .chain(
             read.iter()
-                .flat_map(|r| r.as_ref().map(|met| met.located.cuts()).unwrap_or_default()),
+                .flat_map(|r| r.as_ref().map(|l| l.cuts()).unwrap_or_default()),
         )
         .filter(|t| !t.is_poison())
         .map(|t| t.max(overlap.0).min(overlap.1))
@@ -239,7 +239,7 @@ pub(crate) fn line_runs_through_faces<T: geom_brep::ScalarLanes, E, const N: usi
         read[i]
             .as_ref()
             .ok()
-            .and_then(|met| met.located.undecided_over(&swept, (run[0], run[1]), band))
+            .and_then(|l| l.undecided_over(&swept, (run[0], run[1]), band))
             .map(|u| u.why)
     };
     // A face's out at a station settles the run only where its cuts are
@@ -593,7 +593,7 @@ struct Along<T> {
     undecided: Vec<((T, T), geom_brep::curve_face::BoundaryRefusal)>,
 }
 
-/// **`face`'s boundary along the locus over `over`** ([`boundary_cuts`]).
+/// **`face`'s boundary along the locus over `over`** ([`boundary_met`]).
 ///
 /// An edge that leaves a corner on the locus at a shallow angle is decided
 /// against a stretch that stops at the corner, where the two share an end, and
@@ -610,7 +610,7 @@ fn along<T: geom_brep::ScalarLanes>(
     (locus, over, closed): (&geom::Curve3<T>, (T, T), bool),
     band: Band,
 ) -> Result<Along<T>, FaceUnread> {
-    let met = boundary_cuts(body, face, locus, over, band)?;
+    let met = boundary_met(body, face, locus, over, band)?;
     let swept = geom_brep::curve_pair::Span::new(locus, over);
     let cells: Vec<_> = met.cells(over, closed).collect();
     let undecided = met.located.undecided().iter().map(|u| (u.window, u.why));
@@ -711,7 +711,7 @@ fn is_seam_of<T: geom_core::Real>(body: &Body<T>, cell: EntityId, face: FaceKey)
     crate::readback::edge_sides(body, edge).is_ok_and(|sides| sides.faces() == (face, face))
 }
 
-/// A face's boundary read against a locus ([`boundary_cuts`]).
+/// A face's boundary read against a locus ([`boundary_met`]).
 pub(crate) struct Met<'b, T: geom_core::Real> {
     boundary: FaceBoundary<'b, T>,
     located: Located<T>,
@@ -781,28 +781,62 @@ pub(crate) struct LineRun<T> {
 ///
 /// As [`crate::face_boundary::face_boundary`]'s, where a record past
 /// `face` does not resolve.
-pub(crate) fn boundary_cuts<'b, T: geom::StoresFoot>(
+pub(crate) fn boundary_cuts<T: geom::StoresFoot>(
+    body: &Body<T>,
+    face: FaceKey,
+    locus: &geom::Curve3<T>,
+    span: (T, T),
+    band: Band,
+) -> Result<Located<T>, FaceUnread> {
+    let swept = geom_brep::curve_pair::Span::new(locus, span);
+    faultless(boundary_of(body, face)?.located(&swept, band))
+}
+
+/// **What of `face`'s boundary meets `locus` over `span`**, cells and all
+/// ([`boundary_cuts`]), each edge it could not read undecided no farther than
+/// it comes near the locus.
+///
+/// # Errors
+///
+/// As [`boundary_cuts`].
+///
+/// # Panics
+///
+/// As [`boundary_cuts`]'.
+pub(crate) fn boundary_met<'b, T: geom::StoresFoot>(
     body: &'b Body<T>,
     face: FaceKey,
     locus: &geom::Curve3<T>,
     span: (T, T),
     band: Band,
 ) -> Result<Met<'b, T>, FaceUnread> {
-    use geom_brep::curve_face::BoundaryRefusal;
-    let boundary = crate::face_boundary::face_boundary(body, face)
+    let swept = geom_brep::curve_pair::Span::new(locus, span);
+    let boundary = boundary_of(body, face)?;
+    let located = faultless(boundary.located_closely(&swept, band))?;
+    Ok(Met { boundary, located })
+}
+
+/// `face`'s boundary, or [`boundary_cuts`]' refusal of one that does not walk.
+fn boundary_of<T: geom_core::Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+) -> Result<FaceBoundary<'_, T>, FaceUnread> {
+    crate::face_boundary::face_boundary(body, face)
         .map_err(|e| {
             // A face the caller read its placement on that the walk
             // cannot resolve: a kernel fault, as the walk names it.
-            FaceUnread::Boundary(BoundaryRefusal::Met(
+            FaceUnread::Boundary(geom_brep::curve_face::BoundaryRefusal::Met(
                 geom_brep::curve_pair::MeetKind::Fault { what: e.what() },
             ))
         })?
-        .ok_or(FaceUnread::Fault(UNCERTIFIED_BOUNDARY))?;
-    let swept = geom_brep::curve_pair::Span::new(locus, span);
-    let located = boundary.located(&swept, band);
+        .ok_or(FaceUnread::Fault(UNCERTIFIED_BOUNDARY))
+}
+
+/// `located`, or the fault of the member that faulted.
+fn faultless<T: geom_core::Decide>(located: Located<T>) -> Result<Located<T>, FaceUnread> {
     match located.fault() {
         Some(fault) => Err(FaceUnread::Boundary(fault)),
-        None => Ok(Met { boundary, located }),
+        None => Ok(located),
     }
 }
 
@@ -1026,15 +1060,18 @@ mod rows {
         let (mut decided, mut twice) = (0, 0);
         let count = test_utils::fuzz::scaled(12);
         for i in 0..count {
+            let off = |draws: &mut test_utils::fuzz::Rng| {
+                let side = [1.0, -1.0, 0.0][draws.below(3)];
+                side * draws.log_uniform(0.3 * eps, 0.1)
+            };
             let mut plate = || {
-                let mut off = || {
-                    let side = [1.0, -1.0, 0.0][draws.below(3)];
-                    side * draws.log_uniform(0.3 * eps, 0.1)
-                };
-                // The upper side, right to left, about the line.
-                let ups = [0.8, 0.4, 0.1, -0.3, -0.7].map(|x| (x, off()));
+                // The upper side, right to left: corners near the line, each
+                // beside one far from it.
+                let mut tall = |x| (x, [0.3, -0.3][draws.below(2)]);
+                let ups = [tall(0.7), tall(0.1), tall(-0.7)];
+                let near = [0.4, 0.3, -0.3].map(|x| (x, off(&mut draws)));
                 let mut outline = vec![(-1.0, -0.5), (1.0, -0.5), (1.0, 0.5)];
-                outline.extend(ups);
+                outline.extend([ups[0], near[0], near[1], ups[1], near[2], ups[2]]);
                 outline.push((-1.0, 0.5));
                 outline
             };

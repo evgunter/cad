@@ -319,8 +319,8 @@ pub struct BoundaryReading<T: geom_core::Real> {
 /// **A stretch of the span a reading could not read**, and why: outside
 /// it the reading is exact, inside it says nothing. The boundary pass's
 /// is a member it could not read and the stretch outside which that
-/// member meets nothing ([`Span::window_near`], [`Span::window_beside`]);
-/// the crossing reading's is a stretch of the span against the surface
+/// member meets nothing ([`located`], [`located_closely`]); the crossing
+/// reading's is a stretch of the span against the surface
 /// ([`CrossWhy`]).
 #[derive(Clone, Copy, Debug)]
 pub struct Undecided<T: geom_core::Real, W = BoundaryRefusal> {
@@ -387,7 +387,7 @@ pub fn read<T: geom::StoresFoot>(
     lone: &[Point3<T>],
     band: Band,
 ) -> Result<BoundaryReading<T>, BoundaryRefusal> {
-    let pass = pass(span, edges, lone, band, false);
+    let pass = pass(span, edges, lone, band, None);
     pass.undecided
         .first()
         .map_or(Ok(pass.reading), |u| Err(u.why))
@@ -395,17 +395,37 @@ pub fn read<T: geom::StoresFoot>(
 
 /// **The boundary pass, located** ([`read`]'s, read past each member's
 /// refusal): a member it cannot read is [`Undecided`] over the window of
-/// the span it can meet ([`Span::window_near`], of an edge
-/// [`Span::window_beside`]), and every other member is read as [`read`]
-/// reads it. So the reading is exact outside the windows, and says nothing
-/// inside them.
+/// the span it can meet ([`Span::window_near`]), and every other member is
+/// read as [`read`] reads it. So the reading is exact outside the
+/// windows, and says nothing inside them.
 pub fn located<T: geom::StoresFoot>(
     span: &Span<'_, T>,
     edges: &[(Point3<T>, Span<'_, T>)],
     lone: &[Point3<T>],
     band: Band,
 ) -> Located<T> {
-    pass(span, edges, lone, band, true)
+    pass(span, edges, lone, band, Some(Windows::Whole))
+}
+
+/// **[`located`], the window of an edge it cannot read no wider than the part
+/// of the edge near the span** ([`Span::window_beside`]): for a reader that
+/// turns on where the doubt is. The two decide the same members.
+pub fn located_closely<T: geom::StoresFoot>(
+    span: &Span<'_, T>,
+    edges: &[(Point3<T>, Span<'_, T>)],
+    lone: &[Point3<T>],
+    band: Band,
+) -> Located<T> {
+    pass(span, edges, lone, band, Some(Windows::Near))
+}
+
+/// How much of an edge that the pass cannot read its window is taken over.
+#[derive(Clone, Copy)]
+enum Windows {
+    /// All of it.
+    Whole,
+    /// What of it may stand near the span.
+    Near,
 }
 
 /// **The boundary pass, located, each meeting carrying its stretch**
@@ -419,7 +439,7 @@ pub fn located_stretched<T: geom::StoresFoot>(
     lone: &[Point3<T>],
     band: Band,
 ) -> Located<T> {
-    let mut pass = pass(span, edges, lone, band, true);
+    let mut pass = pass(span, edges, lone, band, Some(Windows::Whole));
     for i in 0..pass.reading.meetings.len() {
         let m = pass.reading.meetings[i];
         pass.reading.meetings[i].stretch = Some(stretch::stretch(span, edges, lone, &m, band));
@@ -699,7 +719,7 @@ fn pass<T: geom::StoresFoot>(
     edges: &[(Point3<T>, Span<'_, T>)],
     lone: &[Point3<T>],
     band: Band,
-    past: bool,
+    past: Option<Windows>,
 ) -> Located<T> {
     let (t0, t1) = span.params();
     let mid = geom::mid_param(t0, t1);
@@ -711,10 +731,7 @@ fn pass<T: geom::StoresFoot>(
         undecided: Vec::new(),
         unsettled: Vec::new(),
     };
-    let window = |point| {
-        let cover = geom::cover::Cover::points(vec![point]);
-        span.window_near(cover.as_ref(), band)
-    };
+    let window = |cover: Option<geom::cover::Cover<T>>| span.window_near(cover.as_ref(), band);
     let vertex = |pass: &mut Located<T>, point: Point3<T>, on_boundary| match span
         .contact(point, mid, band)
     {
@@ -727,7 +744,7 @@ fn pass<T: geom::StoresFoot>(
         }),
         Ok(None) => {}
         Err(refusal) => pass.undecided.push(Undecided {
-            window: window(point),
+            window: window(geom::cover::Cover::points(vec![point])),
             why: carrier(refusal.refused()),
         }),
     };
@@ -745,7 +762,7 @@ fn pass<T: geom::StoresFoot>(
         ]
     });
     for member in lone_members.chain(walk_members) {
-        if !past && !pass.undecided.is_empty() {
+        if past.is_none() && !pass.undecided.is_empty() {
             break;
         }
         match member {
@@ -754,8 +771,18 @@ fn pass<T: geom::StoresFoot>(
                 Ok(met) => met_edges.push((i, met)),
                 Err(refusal) => {
                     pass.unsettled.push(i);
+                    let window = match past {
+                        Some(Windows::Near) => span.window_beside(edge, band),
+                        Some(Windows::Whole) | None => {
+                            let (e0, e1) = edge.params();
+                            let cover = edge
+                                .carrier()
+                                .cover_over(geom::cover::ParamWindow::new(e0, e1));
+                            window(cover.ok())
+                        }
+                    };
                     pass.undecided.push(Undecided {
-                        window: span.window_beside(edge, band),
+                        window,
                         why: BoundaryRefusal::of(refusal.fault),
                     });
                 }
