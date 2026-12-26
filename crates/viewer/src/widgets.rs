@@ -3023,14 +3023,6 @@ pub(crate) fn winding_picker(ui: &mut egui::Ui, salt: &str, winding: &mut ArcSwe
     });
 }
 
-/// The coordinate of its end that a leg along `axis` is written by.
-fn coordinate_arg(axis: CoordinateAxis) -> StepArg {
-    match axis {
-        CoordinateAxis::X => StepArg::TargetX,
-        CoordinateAxis::Y => StepArg::TargetY,
-    }
-}
-
 /// **One arc leg's spec**: which of the kernel's modes, then that
 /// mode's own fields.
 ///
@@ -3270,6 +3262,11 @@ pub(crate) fn path_step_fields(
         Step::Line(length) => number_arg(ui, args, row, StepArg::Length, "length", length),
         Step::LineToCoordinate { axis, at } => {
             let before = *axis;
+            // The coordinate of the leg's end that is written.
+            let written = |axis| match axis {
+                CoordinateAxis::X => StepArg::TargetX,
+                CoordinateAxis::Y => StepArg::TargetY,
+            };
             arg_picker(
                 ui,
                 ("coordinate_axis", salt),
@@ -3283,7 +3280,7 @@ pub(crate) fn path_step_fields(
                         meaning: format!("Runs along the heading to where {axis} is this"),
                         refused: None,
                     },
-                    |axis| vec![coordinate_arg(axis)],
+                    |axis| vec![written(axis)],
                 ),
             );
             // The two coordinates do not share a number, as the arc modes
@@ -3295,7 +3292,7 @@ pub(crate) fn path_step_fields(
                 *at = fresh;
             }
             let label = axis.to_string();
-            number_arg(ui, args, row, coordinate_arg(*axis), &label, at);
+            number_arg(ui, args, row, written(*axis), &label, at);
         }
         Step::Fillet { radius } => number_arg(ui, args, row, StepArg::Radius, "fillet r", radius),
         Step::LineTo(target) | Step::ArcOnto(target) => {

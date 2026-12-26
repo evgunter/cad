@@ -135,10 +135,14 @@ fn fall(x0: f64, y0: f64, run: f64, fall: f64) -> Result<f64, String> {
 /// keep the coordinate it was written to.
 #[test]
 fn a_leg_from_a_computed_pen_is_placed() {
-    let eps = Tol::witness().eps();
+    let (eps, k) = (Tol::witness().eps(), Tol::witness().k());
+    let mut slopes = vec![1e-4, 1e-5, 1e-6, 5e-7];
+    slopes.retain(|&slope| slope > 2.0 * k * eps);
+    assert!(slopes.contains(&1e-4), "a slope clears every band");
     let mut worst = (0.0_f64, 0.0, 0.0);
     for scale in [10.0, 100.0, 900.0] {
-        for slope in [1e-4, 1e-5, 1e-6, 5e-7] {
+        // Over 1 m, each rises past the band at the run's own ε.
+        for slope in slopes.iter().copied() {
             for k in 0..12 {
                 let up = scale * (1.0 + 0.0137 * f64::from(k));
                 let (steps, x, y) = spike(up, slope, 1.0);

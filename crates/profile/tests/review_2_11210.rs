@@ -103,8 +103,10 @@ fn a_leg_is_refused_only_where_the_solved_leg_says_so() {
                     t.behind += 1;
                     assert!(len.hi() < 0.0, "{}", what());
                 }
-                CoordinateMissed::PastTheBox => {
+                CoordinateMissed::PastTheBox | CoordinateMissed::OutsideTheBox => {
                     t.past += 1;
+                    let outside = missed == CoordinateMissed::OutsideTheBox;
+                    assert!(!outside || gap > SESSION_BOX_DIAGONAL, "{}", what());
                     assert!(
                         len.lo() > SESSION_BOX_DIAGONAL || len.hi() < -SESSION_BOX_DIAGONAL,
                         "{}",
