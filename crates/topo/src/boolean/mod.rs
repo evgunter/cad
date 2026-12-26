@@ -12540,6 +12540,18 @@ mod tests {
             (gate(one_arc), limit),
             (gate(in_band(CertCheck::Transversality)), limit),
             (gate(in_band(CertCheck::ChartResidual)), limit),
+            (gate(in_band(CertCheck::GeneralLane)), limit),
+            (
+                gate(CertifyError::NoGeneralLane {
+                    chart: geom::SurfaceKind::Sphere,
+                    carrier: geom::CurveKind::Circle,
+                    gap: geom_brep::LaneGap::Pose {
+                        piece: 0,
+                        channel: geom_brep::SectorChannel::Azimuth,
+                    },
+                }),
+                limit,
+            ),
             (gate(past(CertCheck::ChartResidual)), defect),
             (gate(past(surface)), defect),
             (gate(in_band(surface)), defect),
