@@ -187,6 +187,12 @@ would rename everything after an insertion.
     never reused. The log keeps every one, deleted things' included.
   - A name may spell only a step the document has minted. The doors that
     write a name refuse any other, and loading checks the log itself.
+- **An imported cell** is named by the entity of the file that states it,
+  under an id minted by the edit that put the file in the document. So one
+  number in two files is two names. An edit that replaces the file states
+  which cells keep the name of an old one, as an edit of a program states
+  which steps keep an old id (DESIGN `[import.revision]`). *Not yet*
+  (`work/export/a-document-cannot-hold-an-imported-body.md`).
 - **The address.** An author reaches a step's id by an address: its
   index in its loop, and the program's shape up to it, values erased. A
   value edit leaves an address valid, and a reshape before it refuses
@@ -214,8 +220,9 @@ would rename everything after an insertion.
   it: a fillet's run and arc to the fillet, whichever later step
   resolves the corner. So the edges a step drew are the pieces it owns,
   and a segment is named by the step that draws it.
-- **One namer: the walk's schedule.** A walk of the written steps, with
-  no values, decides the pieces, their owners and their order. The
+- **One namer: the walk's schedule.** For a loop drawn in steps, a walk of
+  the written steps, with no values, decides the pieces, their owners and
+  their order. The
   replay only computes the geometry of the pieces it is handed, or finds
   one not drawn. So the two agree by construction.
 - **The locator.** `ProfileEdgeRef::Piece { step, role, member }` is a
@@ -234,6 +241,27 @@ would rename everything after an insertion.
 - **The canonical numbering is not a name.** It is only the order the
   emitters iterate in. The naming anchor (`eval/anchor.rs`) pairs each
   canonical segment with the piece that drew it.
+
+**N1, a face's own loop.** A profile drawn on a face may hold one of that
+face's loops (DESIGN `[variables.kinds]`). It is read and not drawn: its
+author wrote one thing, the loop, and the body says what is in it.
+
+- **What is swept from a face's loop is named by the edges of the face.** A
+  wall is named by the edge that it came from, and a corner by the two edges
+  that it lies between, in the order of the face's walk. Each is said with
+  the id of the loop's one written step.
+- **The edge is cited as itself, however much is left of it**, so a cut that
+  shortens it renames nothing. A wall says which stretch it has only where
+  the face holds more of that edge, a longer edge that took some of it in
+  included. Today a stretch is said by its two ends (N2). A corner never
+  says one.
+- **Without the body, the text answers what it knows**: that the step is
+  there, and that its pieces are edges of the face. So an edit that keeps
+  the step takes nothing from it, and one that drops it says at once whose
+  selections went.
+
+*Not yet:* no profile holds such a loop
+(`work/faceloop/a-profile-on-a-face-holds-that-faces-outline-or-a-hole.md`).
 
 **What each sweep builds:**
 
@@ -441,9 +469,9 @@ and mostly in some member orders only. It happens
   regions themselves meet
   (`work/borders/off-a-plane-lost-regions-are-linked-by-the-cells-they-share.md`);
 - where a region was lost from several members' tops that had merged, and the
-  parts of it that this face's members held stand apart. They are taken for
-  one obstacle, and a wall of the one that divides nothing is cited
-  (`work/borders/two-parts-of-one-lost-region-that-stand-apart-are-one-divider.md`);
+  part of it that one of this face's members held is in two pieces. They are
+  taken for one obstacle, and a wall of the one that divides nothing is cited
+  (`work/borders/one-members-part-of-a-lost-region-in-two-pieces-is-read-as-one-divider.md`);
 - where a piece's edge lies along one operand's *curved* rim and the region
   lost across it was the other operand's, so that no step saw the two side by
   side. On straight edges the kernel says which edges share a line, and the
@@ -575,6 +603,15 @@ either can fail. In order:
 
 A read that is no body output, such as a scalar, is no question, and the
 door refuses it.
+
+**A reference that picks out a hole by one of its edges asks which hole, and
+not which edge.** It resolves while something is left of the edge and all of
+it lies in one hole of the face: in one stretch or several, or as part of a
+longer edge that it was joined into. It refuses where nothing is left, where
+the stretches lie in different loops, and where the table cannot say what
+became of every stretch (N4). *Not yet:* it is built with the loop that
+asks it
+(`work/faceloop/a-profile-on-a-face-holds-that-faces-outline-or-a-hole.md`).
 
 **`Vanished` says why, as far as the evidence goes.** Every node records
 its verdicts, each as a *choice* (another sign would build or name

@@ -2187,7 +2187,7 @@ pub use geom_core::Reflection;
 pub use held::HeldRead;
 pub use injective::InjectiveRead;
 pub use link::LinkRead;
-pub use made::{FinishedMade, Made, MadeRead, SolidDescent};
+pub use made::{AddedMaterial, AddedPair, FinishedMade, Made, MadeRead, SolidDescent};
 pub use mirror::mirror_body;
 pub use offset_axial::OffsetAxialRead;
 pub use offset_derive::OffsetDeriveRead;

@@ -3075,7 +3075,7 @@ mod walk_tests {
 /// only edge is one closed edge, at both ends, has no identity of its
 /// own, so a table naming it refuses typed — unless the name is a
 /// construction's own rim self-loop vertex. Hand-assembled: no document
-/// reaches a closed join yet (`work/borders/a-conventional-vertex-mints-no-edge-derived-name`).
+/// reaches a closed join yet (`work/orbit/a-conventional-vertex-mints-no-edge-derived-name`).
 #[cfg(test)]
 mod conventional_vertex_tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
