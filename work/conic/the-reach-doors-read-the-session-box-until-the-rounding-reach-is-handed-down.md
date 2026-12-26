@@ -50,3 +50,8 @@ the surface's stored point (`crate::extent::cover_far`). So geometry stored in
 the box is always read, and the wall stored 1 km down its axis reads `Lies`
 again at the default ε. What is left here is a surface stored past the
 diagonal, which a larger ε admits.
+
+The two `slit.rs` rows cited above are one now,
+`a_far_walls_own_rim_reads_on_inside_the_reach_and_is_refused_past_it`, which
+pins the reach from both sides. Once the run's reach is handed down, its bound
+moves with it.
