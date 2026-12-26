@@ -1583,14 +1583,15 @@ fn line_unread_of<T: Decide>(
 /// The faces about the line are half-planes of it, so the tangent's error
 /// within the plane matters only where it could turn the flank across the
 /// line `axis`. That error is not measured, and is taken to be no more than
-/// the one that is dropped. `None` where the flank does not stand clear of
-/// the line by it.
+/// the one that is dropped. Where the flank does not stand clear of the line
+/// by it, the refusal is `unplaced`'s.
 fn laid_in_faces<'a, T: Decide>(
     sectors: &'a [BoolSector<T>],
     wedges: &[Wedge],
     axis: Vec3<T>,
     band: Band,
-) -> Option<std::borrow::Cow<'a, [BoolSector<T>]>> {
+    unplaced: impl Fn() -> BooleanError,
+) -> Result<std::borrow::Cow<'a, [BoolSector<T>]>, BooleanError> {
     use super::sectors::Which;
     let mut laid = std::borrow::Cow::Borrowed(sectors);
     for &Wedge { flankers, .. } in wedges {
@@ -1613,7 +1614,7 @@ fn laid_in_faces<'a, T: Decide>(
                 geom_core::Margin::levered(along.dot(across).abs() - off.abs(), reach.lever()),
                 band,
             )
-            .ok()?;
+            .map_err(|_| unplaced())?;
             let along = geom_core::UnitVec3::squared(along).get();
             let reach = match reach {
                 BoundSupport::Chord { base, far } => BoundSupport::Chord {
@@ -1629,7 +1630,7 @@ fn laid_in_faces<'a, T: Decide>(
             }
         }
     }
-    Some(laid)
+    Ok(laid)
 }
 
 /// Edge-edge coincidence — the DERIVED membership rule (subsumes TOG's
@@ -1724,14 +1725,14 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
     let start_of = |body: &Body<T>, secs: &[BoolSector<T>]| {
         proven(&body.half_edges, secs[0].he, EntityId::HalfEdge).start
     };
-    let turned = || BooleanError::LineMaterialUnread {
+    let unplaced = || BooleanError::LineMaterialUnread {
         a_vertex: start_of(a_body, a_sectors),
         b_vertex: start_of(b_body, b_sectors),
         why: super::LineUnread::Unplaced,
     };
     let laid = [
-        laid_in_faces(a_sectors, &wedges_of(aw, faces[0]), axis, band).ok_or_else(turned)?,
-        laid_in_faces(b_sectors, &wedges_of(bw, faces[1]), axis, band).ok_or_else(turned)?,
+        laid_in_faces(a_sectors, &wedges_of(aw, faces[0]), axis, band, unplaced)?,
+        laid_in_faces(b_sectors, &wedges_of(bw, faces[1]), axis, band, unplaced)?,
     ];
     let [a_sectors, b_sectors] = [&*laid[0], &*laid[1]];
     let ([fa_s, _], [fb_s, _]) = (aw.flankers, bw.flankers);
@@ -3809,9 +3810,10 @@ mod tests {
     /// solid's wall: the site answers what it answers for tangents in the
     /// wall that lean toward the line alike, and refuses where it refuses
     /// them. The tangents stand `±29 ε` off, one or both, each way, leaning
-    /// up to half a radian, and the far faces `12 ε` or `60 ε` off the wall's plane or clear
-    /// of it, with and without a face that the line runs inside. At `12 ε` a
-    /// tangent as it measures crosses the other solid's face.
+    /// up to half a radian. The far faces stand `12 ε` or `60 ε` off the
+    /// wall's plane, or clear of it, with and without a face that the line
+    /// runs inside. At `12 ε` a tangent as it measures crosses the other
+    /// solid's face.
     #[test]
     fn two_recorded_edges_off_their_wall_answer_as_on_it() {
         use std::f64::consts::PI;
