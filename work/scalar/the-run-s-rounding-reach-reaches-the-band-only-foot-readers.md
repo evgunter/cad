@@ -22,8 +22,8 @@ Rows that read a carrier past the box on these paths and refuse where `R` would 
 **Two equal rods a hair off parallel refuse every Boolean.** Unit rods 20 and
 24 long, their axes 1 apart at mid-length and closing at `φ`, in the axes' own
 plane. At ε 1e-9 union, intersect and subtract, in both orders, build at
-`φ = 1e-2` and refuse at 1e-3 and below (1e-4 to 2e-7 also run on main at
-`d807b919ec`), with `Coincidence(Section, Moot)` on `geom::CarrierRead::Gap`,
+`φ = 1e-2` and refuse at 1e-3 and below (main at `d807b919ec` was run at 1e-4
+alone, where intersect refuses alike), with `Coincidence(Section, Moot)` on `geom::CarrierRead::Gap`,
 an enclosure of `[0, 2.5e-8]` to `[0, 4e-8]`.
 
 **The cause is this row's.** The walls meet in an ellipse of semi-axis `2/φ`,
