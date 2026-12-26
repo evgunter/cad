@@ -4,7 +4,7 @@ kind: issue
 title: geom-brep: on a span whose net bounds no least speed, one touch refuses the whole span, the crossings found on it included
 status: open
 opened: 2026-12-24
-priority: P1
+priority: P3
 cost: M
 ---
 
@@ -33,7 +33,8 @@ speed over the stretch round each would meter both.
 
 ## What reaches it
 
-P1 and not P0, as read. An edge on a clamped spline is certified only
+P3: the refusal is sound, and no body of ours reaches it (counted below).
+An edge on a clamped spline is certified only
 where its bound is decided positive (`certify.rs`,
 `CertifyRead::NurbsSpanMeter`), so an ordinary cut of an ordinary loft
 does not reach it by a body's own clamped edge. An edge on a closed cubic
@@ -56,6 +57,10 @@ boolean of a loft was driven for this row.
 The same line logs hundreds on `geom-brep`'s rows of nets with no bound. Not
 counted: `topo`'s own tests, STEP import, and what a stopped test does after
 90 s.
+
+**What would raise it**: an imported spline (STEP) whose first two control
+points coincide, which has no speed at that end, or a body of ours that logs
+a line.
 
 ## Fix
 
