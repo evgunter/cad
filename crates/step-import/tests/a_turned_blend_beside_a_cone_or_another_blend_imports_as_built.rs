@@ -412,3 +412,33 @@ fn a_fillet_that_misses_its_taper_by_a_hair_refuses_typed() {
         );
     }
 }
+
+/// **A pair tangent at the file's uncertainty and apart at the run's
+/// refuses, and says so**: the same fillet out by a hundred ε, in a file
+/// that states an uncertainty of a thousand. The file does not say that the
+/// two part, and the run has no circle to carry the edge on.
+#[test]
+fn a_fillet_tangent_in_the_file_and_apart_in_the_run_refuses() {
+    let tol = Tol::witness();
+    let name = "a taper filleted into a neck";
+    let (_, _, runs) = parts()
+        .into_iter()
+        .find(|(part, ..)| *part == name)
+        .expect("a part of the table");
+    let options = StepOptions {
+        product_name: name.to_owned(),
+        uncertainty_m: Some(1e3 * tol.eps()),
+        ..StepOptions::default()
+    };
+    let text = step_string(&turned(name, &runs, tol), &options, tol)
+        .unwrap_or_else(|e| panic!("export: {e:?}"));
+    for widths in [100.0, -100.0] {
+        let moved = tube_moved(&text, 0, widths * tol.eps());
+        let got = import_step(&moved, &common::own_import_options(), tol).map(|_| "a body");
+        assert!(
+            matches!(&got, Err(StepImportError::NotYetSupported { what, .. })
+                if what.contains("tangent at the file's band and")),
+            "{widths} ε off: {got:?}"
+        );
+    }
+}

@@ -839,6 +839,36 @@ fn a_wall_off_its_neighbours_section_circle_refuses() {
     }
 }
 
+/// **Walls joined at the file's uncertainty and apart at the run's refuse,
+/// and say so**: a hundred ε off, in a file that states an uncertainty of a
+/// thousand.
+#[test]
+fn walls_joined_in_the_file_and_apart_in_the_run_refuse() {
+    // The file is in mm.
+    let by = 100.0 * tol().eps() * 1e3;
+    let eps_in = format!("1.E{}", (tol().eps() * 1e6).log10().round());
+    for (name, legs, off) in [
+        ("two bends, along", two_bends(), Off { along: by, ..ALONG }),
+        (
+            "a straight, wider",
+            into_a_straight(),
+            Off { tube: by, ..WIDE },
+        ),
+    ] {
+        let text = written(RigidMotion::world(), &legs, off).0;
+        let stated = "LENGTH_MEASURE(1.E-6)";
+        assert!(text.contains(stated), "{name}: the file states 1.E-6 mm");
+        let text = text.replace(stated, &format!("LENGTH_MEASURE({eps_in})"));
+        match read(&text) {
+            Err(StepImportError::NotYetSupported { what, .. }) => assert!(
+                what.contains("tangent at the file's band and"),
+                "{name}: {what}"
+            ),
+            other => panic!("{name}: {:?}", other.map(|b| made_of(&b))),
+        }
+    }
+}
+
 /// `legs` imports with its volume and its walls, and each edge on a closed
 /// form: a marched section's would be a spline.
 fn tapers(name: &str, start: RigidMotion<f64>, legs: &[Leg], bore: Option<f64>) -> AtRestBody<f64> {
