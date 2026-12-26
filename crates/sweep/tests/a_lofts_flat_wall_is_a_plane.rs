@@ -588,18 +588,24 @@ fn slab_walls_glue_beside_a_net_at_every_scalar() {
 /// The rounded square of half width `r` whose corners are quarter turns of
 /// radius `r / 2`.
 fn rounded(r: f64) -> Section {
-    let p = Point2::new;
-    let turn = (core::f64::consts::PI / 8.0).tan();
-    let (h, t) = (r / 2.0, turn);
+    rounded_by([r, r], r / 2.0, 0.0)
+}
+
+/// A rectangle of half widths `w` and `d`, its corners rounded by arcs of
+/// radius `radius` that run smoothly into its sides, moved up by `up`.
+fn rounded_by([w, d]: [f64; 2], radius: f64, up: f64) -> Section {
+    let p = |x, y| Point2::new(x, y + up);
+    let t = (core::f64::consts::PI / 8.0).tan();
+    let (h, k) = (w - radius, d - radius);
     vec![bulge_loop(vec![
-        (p(-h, -r), 0.0),
-        (p(h, -r), t),
-        (p(r, -h), 0.0),
-        (p(r, h), t),
-        (p(h, r), 0.0),
-        (p(-h, r), t),
-        (p(-r, h), 0.0),
-        (p(-r, -h), t),
+        (p(-h, -d), 0.0),
+        (p(h, -d), t),
+        (p(w, -k), 0.0),
+        (p(w, k), t),
+        (p(h, d), 0.0),
+        (p(-h, d), t),
+        (p(-w, k), 0.0),
+        (p(-w, -k), t),
     ])]
 }
 
@@ -638,6 +644,49 @@ fn slab_walls_glue_where_they_run_smoothly_into_a_net() {
         .faces()
         .filter(|&(f, _)| matches!(dual.body.face_surface(f), Ok(Surface::Plane { .. })));
     assert_eq!(planes.count(), 6, "at a dual");
+}
+
+/// **A rounded barrel glues the sides that stay in one plane and no
+/// other.** Rounded rectangles of half width 1, 1.4 and 1, corner radius
+/// 0.3, one apart at degree 1: widening every way, no side's two walls are
+/// one plane; with one side of every section on `y = 0`, that side's are;
+/// widening along `x` alone, both sides across `y` are. The corners' nets
+/// crease at the middle section. Each is the body it is as nets, at the
+/// volume of its slabs: an outline of half widths `(w, d)` has area
+/// `4wd − (4 − π)·0.09`.
+///
+/// Red where a glued side's edge asks the tangency's rule of the net beside
+/// it: the loft then refuses `MergeUndecided`.
+#[test]
+fn a_rounded_barrel_glues_the_sides_that_stay_in_one_plane() {
+    let half = [1.0, 1.4, 1.0];
+    type At = fn(f64) -> ([f64; 2], f64);
+    let kinds: [(&str, At, usize); 3] = [
+        ("every way", |r| ([r, r], 0.0), 10),
+        ("on y = 0", |r| ([r, r], r), 9),
+        ("one way", |r| ([r, 1.0], 0.0), 8),
+    ];
+    for (what, at, planes) in kinds {
+        let sections = half.map(|r| {
+            let (wide, up) = at(r);
+            rounded_by(wide, 0.3, up)
+        });
+        let slab = |a: f64, b: f64| {
+            let ([w0, d0], [w1, d1]) = (at(a).0, at(b).0);
+            let mid = 0.25 * (w0 + w1) * (d0 + d1);
+            4.0 * (w0 * d0 + 4.0 * mid + w1 * d1) / 6.0 - (4.0 - core::f64::consts::PI) * 0.09
+        };
+        let want = slab(1.0, 1.4) + slab(1.4, 1.0);
+        let places = stacked_at(&[0.0, 1.0, 2.0]);
+        let lofted = loft(what, &sections, &places, 1);
+        assert_eq!(planes_and_nets(&lofted.body), (planes, 8), "{what}");
+        let body = finished(what, lofted.body, tol());
+        let (got, pad) = volume(&body);
+        assert!(
+            (got - want).abs() <= pad + 1e-9,
+            "{what}: {got} ± {pad}, not {want}"
+        );
+    }
 }
 
 /// **A plane wall with spline edges is read by every reader.** Rectangles

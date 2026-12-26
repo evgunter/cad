@@ -20,3 +20,14 @@ Found by `oneround/box-region` (PR 7225), measured.
 **How wide the class is** (reviews of PR 7225, r1 NOTE F, r2 MAJOR 1). A rational arc's net overshoots the arc by at most `(√2 − 1)` of the arc's own radius, along the bisector of its end tangents, and by nothing along them; a 120° rational segment, its control point at twice the radius, by up to the radius. Distance from the origin enters only through where the fixture stands. Imported trimmed NURBS are the likelier source: the base surface's net can reach far past the trim, and the cover reads the whole net.
 
 **Why P2.** The session box (PR 7225) refuses a valid body that main admits, wherever such a face's net reaches past the box. It needs a face whose net stands within its own overshoot of a box face, so not everyday parts, but site-scale models stand there by design.
+
+## Read 2026-12-26 (nothing run)
+
+Still so: `cover::face_cover_in`'s last arm (`crates/topo/src/cover.rs`) returns
+the carrier's base cover for `Surface::Nurbs` and `Surface::Approx`, with no
+window met in, as it does for `Surface::Spheroid`. Two pieces a clip would want
+exist: `spline_incidence.rs` has a crate-private `restricted(pu, pv, rect)` on
+one patch, and the arms above meet a second cover in through `and_proven`, so a
+clipped net could enter the same way. `bounded_chart_window` does not give the
+rectangle: `ChartChannels::of` answers `None` off a sphere, torus, spindle or
+cylinder, per its doc.

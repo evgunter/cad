@@ -2,10 +2,13 @@
 id: ratification-claims-in-session-docs-name-no-ruling
 kind: issue
 title: Session and form docs call something a ruling that no ruling of Ev's decides
-status: open
+status: closed
 opened: 2026-09-24
 priority: P3
 cost: E
+branch: embedsmooth/quick-vseamdocs
+closed: 2026-12-26
+pr: 11457
 ---
 
 Found by VNEWS's census,
@@ -63,3 +66,12 @@ The first FALSE member (`SessionOp::NewDocument` and
 `new-document-derives-its-id-from-the-typed-name`. A new document's id
 is now random, and both docs state that rule with no citation. The
 other members stand.
+
+## Closed
+
+The pattern form's docs give the reason with no ruling, the direct-edge
+sentence is called a rule (in `crates/viewer/Cargo.toml` and `pncad`'s
+crate docs too), and `Standing` and the placement editor's header no
+longer cite GQ7 for a constraint it does not hold. The
+`session/probe.rs` member had already gone: neither the file nor its
+phrase is on main.
