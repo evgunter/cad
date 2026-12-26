@@ -1640,6 +1640,63 @@ fn a_touch_that_a_cut_by_solid_makes_is_recorded_as_its_own() {
     assert!(runs.unread.is_empty(), "{:?}", runs.unread);
 }
 
+/// **A touch on what a face grew by is the operation's own**: a block joined
+/// flush to one of two pieces that overlap, so that its top is one face with the
+/// piece's, and the other piece, which hangs over the block and meets that top
+/// along an edge. No operand holds the touch. Red where the grown face is taken
+/// for the piece's own: neither cell is then the union's, and nothing asks.
+#[test]
+fn a_touch_on_what_a_union_added_to_a_face_is_its_own() {
+    let low = brick(&[(0.0, 2.0), (0.0, 2.0), (-1.0, 2.0)]);
+    let hook = prism(&[
+        (0.5, 1.0),
+        (1.0, 1.0),
+        (1.0, 3.0),
+        (3.0, 2.0),
+        (3.0, 4.0),
+        (0.5, 4.0),
+    ]);
+    let block = brick(&[(2.0, 4.0), (0.0, 2.0), (-1.0, 2.0)]);
+    for pieces in [[low.clone(), hook.clone()], [hook, low]] {
+        let pieces = assembled(&pieces);
+        for (a, b) in [(&pieces, &block), (&block, &pieces)] {
+            let runs = by_solid(BooleanOp::Union, a, b).expect("it builds");
+            let all = runs.assembled.as_ref().unwrap();
+            // The two blocks' 24; the hook's 0.5 × 3, and what hangs over.
+            assert!(
+                same(&volumes(all), &[(4.5, 1), (24.0, 1)]),
+                "{:?}",
+                volumes(all)
+            );
+            let records = topo::FinishedBody::records(all);
+            assert!(!runs.rows.is_empty(), "{records:?}");
+            assert!(!records.rows().is_empty());
+            assert!(runs.unread.is_empty(), "{:?}", runs.unread);
+        }
+    }
+}
+
+/// **A pair that no reading decides needs no decision**: two bricks four ε into
+/// each other are cut each by itself, where one run refuses them.
+#[test]
+fn a_pair_that_no_reading_decides_is_cut_each_by_itself() {
+    let past = 4.0 * Tol::witness().eps();
+    let pair = bricks(&[
+        [(0.0, 1.0), (0.0, 1.0), (0.0, 1.0)],
+        [(1.0 - past, 2.0), (0.0, 1.0), (0.0, 1.0)],
+    ]);
+    let across = brick(&[(0.5, 1.5), (-1.0, 0.5), (-1.0, 0.5)]);
+    assert!(op(BooleanOp::Subtract, &pair, &across).is_err());
+    let runs = by_solid(BooleanOp::Subtract, &pair, &across).expect("it builds");
+    let left: Vec<_> = runs
+        .runs
+        .iter()
+        .map(|run| common::pinned_volume("a run", run.left.body(), Tol::witness()).volume)
+        .collect();
+    assert_eq!(left.len(), 2);
+    assert!(left.iter().all(|v| (v - 0.875).abs() < 1e-4), "{left:?}");
+}
+
 /// **An edge of one piece in a face of another that it overlaps stays one
 /// edge**, where a third piece's records tie the two at a point: a wedge `p`,
 /// a prism `q` across its nose, and a prism `s` that rests on `p` at a corner
