@@ -65,7 +65,7 @@ A union B and A intersect B build at 1, 2, 40, 50 and 200, and hold no such edge
 - `boolean/slit.rs` `part`, which states the pair of the floor and the wall, with no reading of the angle either;
 - `Body::one_record` and the graft (`boolean/combine.rs`), which name a stored one by new keys and certify it again.
 
-**One reader takes the pair for the line.** `boolean/edge_join.rs` joins two straight edges that both store the `Intersection` of the same two planes, with no reading of their carriers, because two planes that cross share one line. Where two such edges stand on two lines, that reason fails. No body that reaches it is known.
+**One reader took the pair for the line.** `boolean/edge_join.rs` joined two straight edges that both store the `Intersection` of the same two planes, with no reading of their carriers. It took real corners away, and PR 11488 mended it (`work/topo/a-join-of-two-edges-on-two-near-parallel-planes-takes-back-a-real-corner.md`).
 
 ## Fix
 

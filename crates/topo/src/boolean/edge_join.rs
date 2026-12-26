@@ -37,9 +37,13 @@
 //! visits. The edges lie on one carrier by structure:
 //! - **planar**: both faces on `Plane` carriers of distinct keys, both
 //!   edges certified lines described as the `Intersection` of those
-//!   keys. Two planes that cross meet in one line; two that do not
-//!   certify no intersection, so coplanar faces sharing a bent boundary
-//!   are never joined.
+//!   keys, and their three vertices on the line the two planes meet in
+//!   ([`on_the_planes_line`]). The description alone does not say so: an
+//!   edge certifies within ε of each plane, and two planes that barely
+//!   part are that near each other over a strip as wide as ε over their
+//!   sine, in which two edges can run two ways. Where a vertex is not
+//!   shown to be on that line, the pair does not fix the edges' line and
+//!   the carriers decide, below.
 //! - **a locus of the surface pair**: both edges `Intersection`, or
 //!   both `TangentIntersection`, citing the faces' two surface keys, and
 //!   the locus one regular curve at the vertex: the surfaces definitely
@@ -56,7 +60,8 @@
 //!   regular at the vertex.
 //! - **one carrier of the pair**: an `OnPair` edge beside an `OnPair` or
 //!   a `TangentIntersection` edge, both citing the faces' two surface
-//!   keys, planes included. The pair under-determines an `OnPair`'s
+//!   keys, planes included, or two edges of two planes that are not shown
+//!   to be on the planes' line. The pair under-determines an `OnPair`'s
 //!   locus (two coincident planes share every line in them), so the
 //!   pair does not decide the branch: the carrier does, the locus such
 //!   an edge states ([`one_carrier`]). The two are one where each edge
@@ -107,7 +112,9 @@
 //! Distinct components of one locus never share a point, and one iso
 //! family has one member through a regular point, so the vertex decides
 //! the branch and nothing is compared between the two edges, except on
-//! the carrier arm, whose locus is the carrier itself. A surface
+//! the carrier arm, whose locus is the carrier itself. That arm reads each
+//! edge on the other's carrier, over its whole length, so a run of short
+//! edges that each bend a little is not taken for one line. A surface
 //! singularity (a cone's apex) or a chart's (a sphere's pole) is never
 //! joinable; a reading in the margin band refuses typed
 //! ([`JoinUndecided`]).
@@ -150,6 +157,8 @@ geom_core::decisions! {
         RegularPoint,
         /// The two faces meet at a crease.
         CreaseAt,
+        /// A vertex lies on the line its two planes meet in.
+        OnPlanesLine,
         /// The two edges are on one carrier.
         OneCarrierPast,
         /// The far end is on the first edge's carrier.
@@ -930,18 +939,17 @@ fn joinable<T: crate::props::AtRestPolicy>(
             _ => None,
         }
     };
-    if planar(surf_f) && planar(surf_g) {
-        // One carrier by structure: both edges certified as the
-        // intersection of these two planes, which is one line (planes
-        // that do not cross certify no intersection).
+    let planes = planar(surf_f) && planar(surf_g);
+    if planes {
         let on_the_pair =
             |d| certified_line(d).is_some() && pair_locus(d) == Some(Locus::Transverse);
         if on_the_pair(d1) && on_the_pair(d2) {
-            return join(true, None, None);
-        }
+            if on_the_planes_line(body, (surf_f, surf_g), [far, w, far2], band) {
+                return join(true, None, None);
+            }
         // Two coincident plane records share every line in them, so an
         // `OnPair` between them is joined on its carrier, below.
-        if pair_locus(d1) != Some(Locus::Carrier) || pair_locus(d2) != Some(Locus::Carrier) {
+        } else if pair_locus(d1) != Some(Locus::Carrier) || pair_locus(d2) != Some(Locus::Carrier) {
             return Ok(None);
         }
     }
@@ -970,12 +978,13 @@ fn joinable<T: crate::props::AtRestPolicy>(
     };
     // A tangency piece beside an `OnPair` one is one seam the rule
     // described two ways over two spans: its carrier decides, as the
-    // pair's does.
+    // pair's does, and as it does between two planes whose line the
+    // edges are not shown to be on.
     let carried = match (locus, kept_locus) {
         (Locus::Carrier, Locus::Carrier | Locus::Tangent) | (Locus::Tangent, Locus::Carrier) => {
             true
         }
-        (a, b) if a == b => false,
+        (a, b) if a == b => planes,
         _ => return Ok(None),
     };
     let regularity = |diag| undecided(JoinReading::Regularity(diag));
@@ -1055,6 +1064,27 @@ fn joinable<T: crate::props::AtRestPolicy>(
     } else {
         Ok(None)
     }
+}
+
+/// **Whether every one of `at` is shown to be on the line that two planes
+/// meet in**: the pair then fixes the line of an edge between any two of
+/// them, whatever way the edges are stated. One read off it, or in the
+/// band of it, answers no, which says nothing of the edges: their carriers
+/// decide ([`one_carrier`]).
+fn on_the_planes_line<T: Decide>(
+    body: &Body<T>,
+    (f, g): (&geom::Surface<T>, &geom::Surface<T>),
+    at: [VertexKey; 3],
+    band: Band,
+) -> bool {
+    at.into_iter().all(|v| {
+        let p = body.resolve_vertex_point(v, crate::live::Proven);
+        geom_brep::off_the_planes_line(f, g, p).is_some_and(|off| {
+            let read =
+                geom_core::k_stats::decide(EdgeJoinRead::OnPlanesLine, Margin::of(off), band);
+            matches!(read, Ok(Sign::Zero))
+        })
+    })
 }
 
 /// **The class of a pair with a spline face at the join's vertex `w`**,
@@ -4675,6 +4705,65 @@ mod pair_carrier {
                 "to {x}: {got:?}"
             );
         }
+    }
+
+    /// **A run of short edges that each bend a little is not one line.** The
+    /// top's chord as a bow of forty edges, each vertex a fiftieth of the
+    /// band's zero off the line between its neighbours, and the middle eight
+    /// zeros off the chord. The join takes vertices back while each edge lies
+    /// on the other's line over its whole length, and then refuses in the
+    /// band. Red where a vertex is read against the chord that would replace
+    /// it alone: none stands a zero off that, so every one goes, and the edge
+    /// left runs eight zeros off the bow.
+    #[test]
+    fn a_bow_of_short_edges_is_not_joined_into_its_chord() {
+        let (n, tol, zero) = (40_u32, tol(), band().zero());
+        let (mut body, top) = cube_top::<f64>();
+        let at = |i: u32| {
+            let s = f64::from(i) / f64::from(n);
+            let off = 0.02 * f64::from(n * n) * zero * s * (1.0 - s);
+            let off = off / core::f64::consts::SQRT_2;
+            Point3::new(s + off, s - off, 1.0)
+        };
+        let sagitta = at(n / 2).distance(Point3::new(0.5, 0.5, 1.0));
+        assert!((sagitta / zero - 8.0).abs() < 1e-3, "{sagitta}");
+        for k in 1..n {
+            let chord = at(k + 1) - at(0);
+            let off = (at(k) - at(0)).cross(chord).norm() / chord.norm();
+            assert!(off < zero, "vertex {k} stands {off} off its chord");
+        }
+        let mut he = leaving(&body, top, [0.0, 0.0, 1.0]);
+        let mut chords = Vec::new();
+        for i in 1..n {
+            let site = MevSite::Fan { he1: he, he2: he };
+            let line = crate::test_support::line(at(i - 1), at(i));
+            let made = body.mev(site, at(i), line, tol).unwrap();
+            chords.push(made.edge);
+            he = made.he_minus;
+        }
+        let last = MefSite::Chords {
+            he1: he,
+            he2: leaving(&body, top, [1.0, 1.0, 1.0]),
+        };
+        let line = crate::test_support::line(at(n - 1), at(n));
+        chords.push(
+            body.mef(last, line, FaceSurface::Inherit, tol)
+                .unwrap()
+                .edge,
+        );
+        plane_and_describe(&mut body, &chords);
+        let got = join_all(&mut body, band(), tol, &|_| true, &BTreeSet::new());
+        assert!(
+            matches!(
+                got,
+                Err(crate::BooleanError::JoinUndecided(super::JoinUndecided {
+                    reading: super::JoinReading::Carrier(_),
+                    ..
+                }))
+            ),
+            "{:?}",
+            got.map(|(joins, ..)| joins.len())
+        );
     }
 
     #[test]

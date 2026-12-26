@@ -241,74 +241,136 @@ fn over(
     finished(what, body, tol())
 }
 
-/// **The cut takes back the corner that the floor has against the leaning
-/// top.** Pins today's behaviour, a defect filed as
-/// `work/topo/a-join-of-two-edges-on-two-near-parallel-planes-takes-back-a-real-corner.md`.
-/// The slab's end is a point, `(1, 0)`, `(1.5, 0.5)`, `(1, 1)`, and the
-/// wall is cut out round it, so `A ∖ B`'s floor meets the leaning top
-/// along two edges at a right angle. Both store the `Intersection` of the
-/// two planes, and the join reads that as one line: the corner goes, and
-/// one edge runs from `(1, 0)` to `(1, 1)`. The body passes tier 3, at a
-/// volume within the band of the right one, with 10 vertices for 11, and its
-/// floor is the whole square `[1, 2] × [0, 1]`. With a hole through the slab in the triangle
-/// that the edge cuts off, the cut refuses its own result. Moves when that
-/// row is fixed.
-#[test]
-fn the_cut_takes_back_a_corner_between_two_near_parallel_tops() {
-    let end = [(1.0, 0.0), (1.5, 0.5), (1.0, 1.0)];
-    let slab = [(-50.0, 0.0), end[0], end[1], end[2], (-50.0, 1.0)];
-    let wall = [end[0], (2.0, 0.0), (2.0, 1.0), end[2], end[1]];
-    let tool = over("the wall's top half", &wall, (0.0, 1.0), 0.0);
-    let wall = over("the wall", &wall, (-1.0, 1.0), 0.0);
-    let slab = over("the slab", &slab, (-1.0, 0.0), 0.3);
-    let cut = match topo::subtract(&united(&slab, &wall), &tool, tol()) {
-        Ok(BooleanResult::Body(bb)) => bb.body,
-        other => panic!("the cut builds: {:?}", other.map(|_| ())),
-    };
-    assert_eq!(topo::validate_geometric(&cut, tol()), Ok(()));
-    let got = topo::test_support::volume_at("the cut", &cut, tol(), tol().eps()).volume;
-    assert!(close(got, 52.0), "the cut's volume {got}");
-    let points: Vec<Point3<f64>> = cut
-        .vertices()
-        .map(|(_, v)| *cut.get_point(v.point).expect("a vertex has a point"))
-        .collect();
-    let corner = points
-        .iter()
-        .any(|p| (p.x - 1.5).abs() < 0.1 && (p.y - 0.5).abs() < 0.1);
-    assert!(
-        points.len() == 10 && !corner,
-        "today the corner at (1.5, 0.5) is taken back, and 10 of 11 vertices are left \
-         (work/topo/a-join-of-two-edges-on-two-near-parallel-planes-takes-back-a-real-corner.md); \
-         {} vertices, the corner there: {corner}",
-        points.len()
-    );
-    let across = cut.edges().any(|(e, _)| {
-        let (a, b) = cut.edge_vertices(e).expect("an edge has two ends");
-        let at = |v| {
-            *cut.get_point(cut.get_vertex(v).expect("its end").point)
-                .expect("its point")
-        };
-        let (a, b) = (at(a), at(b));
-        [a, b]
-            .iter()
-            .all(|p| (p.x - 1.0).abs() < 1e-3 && p.z.abs() < 1e-3)
-    });
-    assert!(
-        across,
-        "one edge runs from (1, 0) to (1, 1), across the corner"
-    );
+/// The area of `outline`, and the integral of `x` over it.
+fn moments(outline: &[(f64, f64)]) -> (f64, f64) {
+    let next = outline.iter().cycle().skip(1);
+    outline.iter().zip(next).fold((0.0, 0.0), |(a, m), (p, q)| {
+        let twice = p.0 * q.1 - q.0 * p.1;
+        (a + twice / 2.0, m + twice * (p.0 + q.0) / 6.0)
+    })
+}
 
-    let hole = [(1.1, 0.4), (1.3, 0.4), (1.3, 0.6), (1.1, 0.6)];
-    let holed = match topo::subtract(&slab, &over("the hole", &hole, (-2.0, 1.0), 0.0), tol()) {
+/// How many of `body`'s vertices stand within `1e-3` of `(x, y, 0)`.
+fn at_the_top(body: &AtRestBody<f64>, (x, y): (f64, f64)) -> usize {
+    body.vertices()
+        .map(|(_, v)| *body.get_point(v.point).expect("a vertex has a point"))
+        .filter(|p| p.distance(Point3::new(x, y, 0.0)) < 1e-3)
+        .count()
+}
+
+/// **A cut whose floor meets a leaning top round a corner.** `slab`, from
+/// `z = −1` to a top leaning `0.3ε` per unit, less a hole through it over
+/// `hole`, united with `wall` from `z = −1` to `1`, less the wall's top half.
+/// The two outlines share their corners `turns`, where the floor's edge
+/// against the leaning top turns, every one within the band of both planes
+/// and none on the line that the two meet in. The cut builds at tier 3,
+/// holding every corner, with `vertices` vertices. Its volume is the
+/// outlines'.
+fn holds_the_turns(
+    what: &str,
+    (slab, wall): (&[(f64, f64)], &[(f64, f64)]),
+    hole: Option<&[(f64, f64)]>,
+    turns: &[(f64, f64)],
+    vertices: usize,
+) {
+    let of = |what: &str, out: Result<BooleanResult<f64>, topo::BooleanError>| match out {
         Ok(BooleanResult::Body(bb)) => bb.body,
-        other => panic!("the hole is cut: {:?}", other.map(|_| ())),
+        Ok(_) => panic!("{what}: a body"),
+        Err(e) => panic!("{what}: builds: {e:?}"),
     };
-    let refused = match topo::subtract(&united(&holed, &wall), &tool, tol()) {
-        Err(topo::BooleanError::ResultInvalid { findings }) => format!("{findings:?}"),
-        other => panic!(
-            "today the holed cut refuses its result: {:?}",
-            other.map(|_| ())
-        ),
+    let lean = 0.3 * tol().eps();
+    let solid = |outline: &[(f64, f64)]| {
+        let (area, x) = moments(outline);
+        area + lean * x
     };
-    assert!(refused.contains("RingOutsideOuter"), "{refused}");
+    let mut a = over("the slab", slab, (-1.0, 0.0), 0.3);
+    let mut want = solid(slab);
+    if let Some(hole) = hole {
+        a = of(
+            what,
+            topo::subtract(&a, &over("the hole", hole, (-2.0, 1.0), 0.0), tol()),
+        );
+        want -= solid(hole);
+    }
+    let a = united(&a, &over("the wall", wall, (-1.0, 1.0), 0.0));
+    // A wall inside the slab stands in its volume already.
+    if !what.starts_with("a post") {
+        want += moments(wall).0;
+    }
+    let tool = over("the wall's top half", wall, (0.0, 1.0), 0.0);
+    let cut = of(what, topo::subtract(&a, &tool, tol()));
+    assert_eq!(topo::validate_geometric(&cut, tol()), Ok(()), "{what}");
+    for &turn in turns {
+        assert_eq!(at_the_top(&cut, turn), 1, "{what}: the corner at {turn:?}");
+    }
+    assert_eq!(cut.vertices().count(), vertices, "{what}: its vertices");
+    let got = topo::test_support::volume_at(what, &cut, tol(), tol().eps()).volume;
+    // Two long tops part by less than ε over the floor.
+    assert!(
+        (got - want).abs() <= tol().eps(),
+        "{what}: volume {got}, want {want}"
+    );
+}
+
+/// **A corner of a floor against a leaning top stays a vertex.** The two
+/// edges that meet at it name one pair of planes, and run two ways within
+/// the band of both ([`holds_the_turns`]). Red where the join takes the
+/// pair for the line: the corner goes, and one edge runs across it, through
+/// the hole where there is one.
+#[test]
+fn a_corner_between_two_near_parallel_tops_stays() {
+    for (what, tip, hole, vertices) in [
+        ("the slab's point in the wall", (1.5, 0.5), false, 11),
+        ("the wall's point in the slab", (0.5, 0.5), false, 11),
+        ("a hole beside the corner", (1.5, 0.5), true, 19),
+    ] {
+        let turns = [(1.0, 0.0), tip, (1.0, 1.0)];
+        let slab = [(-50.0, 0.0), turns[0], tip, turns[2], (-50.0, 1.0)];
+        let wall = [turns[0], (2.0, 0.0), (2.0, 1.0), turns[2], tip];
+        let square = [(1.1, 0.4), (1.3, 0.4), (1.3, 0.6), (1.1, 0.6)];
+        let hole = hole.then_some(&square[..]);
+        holds_the_turns(what, (&slab, &wall), hole, &turns, vertices);
+    }
+}
+
+/// **So do the corners of an outline that the chord across them would
+/// cross, and of a floor inside the leaning top** ([`holds_the_turns`]):
+/// a slab bent round a void, and a square post cut off flush, whose floor's
+/// four corners would all go. Red as the row above.
+#[test]
+fn the_corners_of_a_bent_top_and_of_a_floor_inside_one_stay() {
+    let turns = [(1.0, 0.0), (1.5, 0.5), (1.0, 1.0)];
+    let round = [(-50.0, 1.0), (-50.0, 0.9), (0.9, 0.9), (1.3, 0.5)];
+    let slab = [&turns[..], &round[..]].concat();
+    let wall = [turns[0], (2.0, 0.0), (2.0, 1.0), turns[2], turns[1]];
+    holds_the_turns("a slab bent round a void", (&slab, &wall), None, &turns, 16);
+
+    let slab = [(-50.0, 0.0), (3.0, 0.0), (3.0, 2.0), (-50.0, 2.0)];
+    let post = [(1.0, 0.5), (1.5, 1.0), (1.0, 1.5), (0.5, 1.0)];
+    holds_the_turns("a post in the slab", (&slab, &post), None, &post, 12);
+}
+
+/// **Two pieces of one line off the planes' own still join.** The walled
+/// body's top half is cut away in two, so the floor's edge against the
+/// leaning top, at `x = 1` where the two planes meet at `x = 0`, comes in
+/// two pieces that run on from each other. The second cut leaves one, as one
+/// cut does. Red where a vertex off the planes' line is kept unread.
+#[test]
+fn two_pieces_of_one_line_off_the_planes_own_join() {
+    let half = |y| block("half the wall's top half", (1.0, 2.0), y, (0.0, 1.0));
+    let cut = [half((0.0, 0.5)), half((0.5, 1.0))]
+        .iter()
+        .fold(walled(50.0), |body, tool| {
+            match topo::subtract(&body, tool, tol()) {
+                Ok(BooleanResult::Body(bb)) => bb.body,
+                other => panic!("the cut builds: {:?}", other.map(|_| ())),
+            }
+        });
+    assert_eq!(topo::validate_geometric(&cut, tol()), Ok(()));
+    assert_eq!(
+        at_the_top(&cut, (1.0, 0.5)),
+        0,
+        "the cuts' shared corner goes"
+    );
+    assert_eq!(cut.vertices().count(), 10);
 }

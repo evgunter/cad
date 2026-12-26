@@ -2,8 +2,9 @@
 id: a-join-of-two-edges-on-two-near-parallel-planes-takes-back-a-real-corner
 kind: issue
 title: A join of two edges on two near-parallel planes takes back a real corner, so a cut hands out a body with a vertex missing, or refuses a legal one
-status: open
+status: closed
 opened: 2026-12-26
+closed: 2026-12-26
 priority: P0
 cost: M
 refs: [an-edge-between-near-parallel-records-stores-the-intersection-of-a-pair-whose-line-runs-elsewhere]
@@ -23,7 +24,7 @@ Found on 2026-12-26 by reading `joinable`, while tracing the row in `refs`, and 
 
 A is a slab whose top leans 0.3 eps per unit (z from -1, x from -L), united with a wall [.., 2] x [0, 1] x [-1, 1]. The two meet along (1, 0), P, (1, 1), so the interface has a corner at P. B is the wall's top half. A minus B has a floor at z = 0 that meets the leaning top along two edges, with P between them.
 
-| Pose, L = 50 and 200 | A minus B today | With the join held back there |
+| Pose, L = 50 and 200 | A minus B, before the fix | With the join held back there |
 |---|---|---|
 | P = (1.5, 0.5), a right angle | builds, tier 3 green, 10 vertices, P gone | 11 vertices, P there |
 | P = (1.3, 0.5) | the same | the same |
@@ -34,16 +35,14 @@ A is a slab whose top leans 0.3 eps per unit (z from -1, x from -L), united with
 | P = (1.5, 0.5), the slab bent round a void at x = 1 | refuses, `LoopCrossesItself` | builds, right volume |
 | a square post inside the slab, cut off flush | refuses, `DescriptionUncertified` (a span of no length) | builds, all four corners |
 
-- "Right volume" is against the volume computed from the outlines. In the poses that build today the volume is off by 9e-11 at most at eps 1e-9 (52 in all), which no reading at eps can see.
+- "Right volume" is against the volume computed from the outlines. In the poses that built, the volume is off by 9e-11 at most at eps 1e-9 (52 in all), which no reading at eps can see.
 - The answers are the same at eps 1e-9, 1e-6 and 1.37e-12, with the lean scaled. The last column was run at 1e-9 alone.
 - The last column is a control and no fix: a temporary test in `joinable` that refuses a planar join whose vertex stands off the chord. It shows that the join alone makes each of these.
 - A print in `join_one` shows that it joins at P in the first pose, with both edges storing `Intersection` of the leaning top and the floor.
 - **The wrong body goes on.** It was an operand of three more cuts, and all of them built, tier 3 green. A cut through the corner that should leave the leaning top's tip (11 vertices, with the level slab) gives 8.
 - **B minus A** is empty, as it should be.
-- **A split by z = 0 does not reach the join.** It refuses these bodies before it, `ConsecutiveOnSectors` at P, with the control or without. That refuses a legal body too, and is not looked into here.
+- **A split by z = 0 does not reach the join.** It refuses these bodies before it, `ConsecutiveOnSectors` at P, with the control or without. That is `work/splitdoor/a-split-refuses-where-a-face-within-the-band-of-the-plane-turns-a-corner-on-it.md`.
 
-Pinned by `two_long_tops_beside_a_wall::the_cut_takes_back_a_corner_between_two_near_parallel_tops` (topo): the first pose, and the one with the hole.
+## The fix
 
-## Fix
-
-Not chosen. The row in `refs` is open with a design question, what such an edge should store, and an answer there may settle this. The reader could also be mended by itself.
+PR 11488. The pair fixes the line of two such edges only where their three vertices are shown to be on the line that the two planes meet in (`geom_brep::off_the_planes_line`). Elsewhere the join reads each edge on the other's carrier, as it does for two edges that store `OnPair`: on it, they join; off it, the vertex stays; in band, the join refuses. Tier 3 asks the same predicate. The poses that build are pinned in `two_long_tops_beside_a_wall` (topo).

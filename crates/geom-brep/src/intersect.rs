@@ -1837,6 +1837,24 @@ pub fn plane_plane_section<T: Decide>(
     Ok(PlanePlaneSection::Line(Curve3::line(at + x, dir)))
 }
 
+/// **How far `p` stands from the line that two planes meet in**, unsigned;
+/// `None` for a pair that is not two planes. Solved about `p` itself, from its
+/// offsets off the two, so it carries no lever from either's origin. Two
+/// planes that lean by a sine `s` put it at up to the offsets over `s`: a
+/// point within a band of both can stand far from their line. The planes
+/// are ones whose crossing is decided; for two that are parallel it is no
+/// number, which reads undecided.
+#[must_use]
+pub fn off_the_planes_line<T: Real>(a: &Surface<T>, b: &Surface<T>, p: Point3<T>) -> Option<T> {
+    let (&Surface::Plane { frame: fa, .. }, &Surface::Plane { frame: fb, .. }) = (a, b) else {
+        return None;
+    };
+    let (n1, n2) = (fa.axis(), fb.axis());
+    let c = n1.cross(n2);
+    let step = n2.cross(c) * fa.height(p) + c.cross(n1) * fb.height(p);
+    Some(step.norm() / c.dot(c))
+}
+
 /// The classified plane×sphere section — every configuration's closed
 /// form (rung 1: the trileans run before any rung, C5; **no fitted
 /// chord anywhere in this pair** — the locus is an exact `Circle`).
