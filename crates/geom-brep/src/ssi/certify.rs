@@ -470,6 +470,34 @@ impl SsiLimb {
         }
     }
 
+    /// **The question this limb decides**, as a refusal that could not
+    /// decide it states it after "whether": the quantity measured and what
+    /// passes, where [`Self::name`] names the stage.
+    #[must_use]
+    pub fn question(self) -> std::borrow::Cow<'static, str> {
+        std::borrow::Cow::Borrowed(match self {
+            Self::OnLocus => "the fitted carrier's on-locus residual is within the tolerance",
+            Self::HullSup => {
+                "the bound on the fitted carrier's distance from its surfaces is within the \
+                 tolerance"
+            }
+            Self::HullSupChart => {
+                "the bound on the fitted carrier's distance from its surface, read through its \
+                 pcurve, is within the tolerance"
+            }
+            Self::HullValue => {
+                "the fitted carrier's distance from its surfaces at a break is within the tolerance"
+            }
+            Self::HullValueChart | Self::ImageMiss => {
+                "the fitted carrier's distance from the surface point its pcurve names is within \
+                 the tolerance"
+            }
+            Self::Tube => {
+                return format!("{} is clear of zero", crate::certify::TUBE_CROSSING_BOUND).into();
+            }
+        })
+    }
+
     /// The certification check a refusal of this limb is a refused arm
     /// of where the limb judges a carrier against its surfaces, with
     /// its image a witness: the SSI door, and the edge certifier's

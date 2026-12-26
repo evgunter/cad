@@ -2,10 +2,12 @@
 id: ssi-refusals-reach-the-boolean-under-their-stage-prefix
 kind: issue
 title: SsiError's sentences open with an ssi: stage prefix inside the Boolean's GermSectionUnbuilt refusal
-status: open
+status: closed
 opened: 2026-11-09
 priority: P4
 cost: E
+closed: 2026-12-26
+pr: 11490
 ---
 
 
@@ -37,3 +39,8 @@ own stage render the prefix-free sentence. Then delete the `March` and
 row's certificate refusal through the same `read_at`).
 
 **2026-12-24 (tracker clean-up): banded P4.** Wording: a stage prefix inside another refusal's sentence.
+
+## Closed (PR 11490, 2026-12-26)
+
+The sentences carry no prefix, nothing strips one, and the roster's two
+admissions are gone.

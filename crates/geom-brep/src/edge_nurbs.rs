@@ -616,11 +616,10 @@ impl TubeRefusal {
     }
 }
 
-/// The SSI door's payload, without the door's own `ssi: ` lead.
+/// The SSI door's payload.
 impl core::fmt::Display for TubeRefusal {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        let text = self.ssi().to_string();
-        f.write_str(text.strip_prefix("ssi: ").unwrap_or(&text))
+        write!(f, "{}", self.ssi())
     }
 }
 
@@ -845,7 +844,12 @@ impl core::fmt::Display for PlaneNurbsRefusal {
                 crate::ssi::certify::HalvedUntil(*stop)
             ),
             Self::Escalated { limb, cause } => {
-                write!(f, "{} escalated: {}", limb.name(), cause.payload())
+                write!(
+                    f,
+                    concat!("{}", geom_core::undecided!(), ": {}"),
+                    crate::ssi::SsiDecision::Limb(*limb),
+                    cause.payload()
+                )
             }
             Self::ArcRim(refusal) => write!(f, "{refusal}"),
             Self::StatedImage { iso, .. } => write!(
@@ -3558,11 +3562,25 @@ impl core::fmt::Display for AnalyticRung3Refusal {
                 limb,
                 cause,
             } => {
-                write!(f, "{}", limb.name())?;
-                if let Some(kind) = operand {
-                    write!(f, " against the {}", kind.name())?;
-                }
-                write!(f, " escalated: {}", cause.payload())
+                let of =
+                    operand.map_or_else(String::new, |kind| format!(" from the {}", kind.name()));
+                let asked: std::borrow::Cow<'_, str> = match limb {
+                    Rung3Limb::HullSup => {
+                        format!("the bound on the carrier's distance{of} is within the tolerance")
+                            .into()
+                    }
+                    Rung3Limb::HullValue => format!(
+                        "the carrier's distance{of} at a point of it is within the tolerance"
+                    )
+                    .into(),
+                    Rung3Limb::Tube => SsiLimb::Tube.question(),
+                };
+                write!(
+                    f,
+                    concat!("whether {}", geom_core::undecided!(), ": {}"),
+                    asked,
+                    cause.payload()
+                )
             }
             Self::CarrierEnclosure(r) => write!(
                 f,

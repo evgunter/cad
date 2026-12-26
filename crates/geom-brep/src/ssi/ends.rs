@@ -373,6 +373,7 @@ fn neither(hermite: SsiError, march: SsiError, length: f64, band: Band) -> SsiEr
     if matches!(
         hermite,
         SsiError::TransversalityBand { .. }
+            | SsiError::ArmCollapsed { .. }
             | SsiError::Escalated {
                 decision: super::TraceDecision::Transversality
                     | super::TraceDecision::TransversalityArm,

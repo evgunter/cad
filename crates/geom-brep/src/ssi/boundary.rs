@@ -215,12 +215,12 @@ impl core::fmt::Display for SsiBoundaryContact {
         match self {
             Self::Side { side, reach } => write!(
                 f,
-                "a region along {side}, which lies within the tolerance of the plane: the \
+                "a region along {side}, which does not stand clear of the plane at this tolerance: the \
                  intersection there lies within {reach:e} m of the side"
             ),
             Self::Corner { corner, reach } => write!(
                 f,
-                "a region at {corner}, which lies within the tolerance of the plane: the \
+                "a region at {corner}, which does not stand clear of the plane at this tolerance: the \
                  intersection there is at most one arc within {reach:e} m of the corner"
             ),
         }

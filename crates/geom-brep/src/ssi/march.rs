@@ -1528,7 +1528,8 @@ pub(crate) trait TransversalityData<const N: usize> {
 ///
 /// # Errors
 ///
-/// [`SsiError::TransversalityBand`] in the sliver band, and
+/// [`SsiError::TransversalityBand`] in the sliver band,
+/// [`SsiError::ArmCollapsed`] where the arm is decided to have no length, and
 /// [`SsiError::Escalated`] where the arm or the transversality is
 /// undecided.
 pub(crate) fn decide_transversality<const N: usize>(
@@ -1544,8 +1545,13 @@ pub(crate) fn decide_transversality<const N: usize>(
     let (lever, reach) =
         super::point_arm(sys.max_curvature(x), geom_core::Lever::unsourced(extent));
     let arm = lever.length();
-    decide_positive(MarchRead::TransversalityArm, Margin::of(arm), band)
-        .map_err(|cause| TraceDecision::TransversalityArm.escalated(cause.erased()))?;
+    decide_positive(MarchRead::TransversalityArm, Margin::of(arm), band).map_err(|cause| {
+        let cause = cause.erased();
+        crate::recourse::Refused::rejected(&cause).map_or_else(
+            || TraceDecision::TransversalityArm.escalated(cause),
+            |verdict| SsiError::ArmCollapsed { verdict },
+        )
+    })?;
     let transversality = Margin::levered(sin_theta, lever);
     // Zero is the sliver band: a tangential (or in-band tangential)
     // contact along the candidate locus, C7's regime. `sin θ · arm` is a
@@ -2806,10 +2812,11 @@ pub(crate) mod tests {
             };
             assert_eq!(named.to_bits(), speed.to_bits(), "the speed it names");
             let ending = r.unwrap_err().ending(crate::recourse::Reading::Build);
-            assert!(
-                ending.starts_with("Recourse: bring the operands"),
-                "speed {speed:e}: {ending:?}"
-            );
+            let lever = match fault {
+                Some(StepFault::DoesNotMove) => "Recourse: move the operands nearer the origin",
+                _ => "Recourse: make the surfaces larger",
+            };
+            assert!(ending.starts_with(lever), "speed {speed:e}: {ending:?}");
         }
     }
 
@@ -2905,6 +2912,44 @@ pub(crate) mod tests {
                 other => panic!("expected {guard:?} to escalate, got {other:?}"),
             }
         }
+    }
+
+    /// **An arm decided to have no length is told as decided, and one in
+    /// the band as undecided** (`decide_transversality`): a curvature
+    /// radius under ε, one in the band, and one past it.
+    #[test]
+    fn a_collapsed_arm_is_told_as_decided() {
+        let band = Band::new(1.0e-9, 1.0e-8).unwrap();
+        let read = |radius: f64| {
+            let sys = FixedSpeedR3 {
+                kappa: 1.0 / radius,
+                ..FixedSpeedR3::at_speed(1.0)
+            };
+            super::decide_transversality(&sys, &[0.0; 3], 1.0, 1.0, band)
+        };
+        let decided = read(1.0e-10).unwrap_err();
+        assert!(
+            matches!(
+                decided,
+                SsiError::ArmCollapsed {
+                    verdict: crate::recourse::Refused::Zero(_)
+                }
+            ),
+            "{decided:?}"
+        );
+        assert!(!decided.to_string().contains("undecided"), "{decided}");
+        let in_band = read(5.0e-9).unwrap_err();
+        assert!(
+            matches!(
+                in_band,
+                SsiError::Escalated {
+                    decision: TraceDecision::TransversalityArm,
+                    ..
+                }
+            ),
+            "{in_band:?}"
+        );
+        assert!(read(1.0e-3).is_ok(), "the control");
     }
 
     /// **A NaN the arithmetic manufactures from finite inputs is not a

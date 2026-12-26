@@ -13,8 +13,10 @@
 
 use geom::ConeSlope;
 use geom_core::decision::{Decision, Escalation};
-use geom_core::k_stats::{Magnitude, decide_magnitude};
+use geom_core::k_stats::{Magnitude, decide_magnitude_reported};
 use geom_core::{Band, Decide, Lever, Margin};
+
+use crate::recourse::Classified;
 
 /// **Why a cone's aperture is not decided open** ([`decided_open`]).
 pub(crate) enum ApertureRefusal<D> {
@@ -22,6 +24,8 @@ pub(crate) enum ApertureRefusal<D> {
     AtTheBand {
         /// Which end, in words.
         what: &'static str,
+        /// The sine or the cosine across the lever, as it was decided.
+        at: Classified,
     },
     /// A clause in the band or poisoned.
     Undecided(Escalation<D>),
@@ -55,11 +59,14 @@ pub(crate) fn decided_open<D: Decision, T: Decide>(
     ] {
         // A magnitude: neither can decide negative (the module docs), and
         // one that did would be a broken mint, which panics.
-        match decide_magnitude(decision, Margin::levered(value, lever), band)
+        match decide_magnitude_reported(decision, Margin::levered(value, lever), band)
             .map_err(ApertureRefusal::Undecided)?
         {
-            Magnitude::Positive => {}
-            Magnitude::Zero => return Err(ApertureRefusal::AtTheBand { what }),
+            (Magnitude::Positive, _) => {}
+            (Magnitude::Zero, margin) => {
+                let at = Classified { margin, band };
+                return Err(ApertureRefusal::AtTheBand { what, at });
+            }
         }
     }
     Ok((sin, cos))
