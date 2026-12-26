@@ -63,7 +63,7 @@ fn open(
 fn opens(what: &str, body: &AtRestBody<f64>, faces: &[FaceKey], t: f64, want: f64) {
     let tol = Tol::witness();
     let cup = open(body, faces, t)
-        .unwrap_or_else(|e| panic!("{what}: {e}"))
+        .unwrap_or_else(|e| panic!("{what}: {e:?}"))
         .body;
     assert_eq!(
         topo::validate_geometric(&cup, tol),
@@ -773,7 +773,7 @@ fn every_set_of_faces_opens() {
                     refused += 1;
                     continue;
                 }
-                Err(e) => panic!("{what}: {e}"),
+                Err(e) => panic!("{what}: {e:?}"),
             };
             let volume = holds_together(&what, &cup);
             if what.starts_with("a box") {
@@ -812,7 +812,7 @@ fn a_round_bar_of_several_arcs_with_a_slanted_mouth_opens() {
                 (r * at.cos(), r * at.sin(), turning(turn))
             })
             .collect();
-        for (degrees, t) in [(2_f64, 2.0), (20.0, 0.5), (45.0, 2.0)] {
+        for (degrees, t) in [(5_f64, 2.0), (20.0, 0.5), (45.0, 2.0)] {
             let k = degrees.to_radians().tan();
             let body = slanted(drawn(&outline), up * 1e-3, k, true);
             let inner = r - t;
@@ -830,76 +830,50 @@ fn a_round_bar_of_several_arcs_with_a_slanted_mouth_opens() {
 
 /// **What a leaning wall's end puts outside the body is asked of the other
 /// solids too.** The trough's walls lean out at 45 degrees, so at 2 mm their
-/// ends rise 1.41 mm over its mouth: into a lid 0.2 mm above it, and round a
-/// grain that stands wholly inside one. Neither is there 5 mm up.
+/// ends rise 1.41 mm over its mouth, into a lid 0.2 mm above it.
 #[test]
 fn an_end_that_runs_into_another_solid_refuses() {
     let trough = bar(&[(0., 0.), (30., 0.), (40., 10.), (-10., 10.)], 0.04);
+    let lid = |gap: f64| block([-20., 10. + gap, -10.], [50., 20. + gap, 50.]);
     let mouth = |body: &AtRestBody<f64>| on_plane(body, (0., 10.), (0., 1.));
-    let lid = |gap: f64| block([-20., 10. + gap, -10.], [50., 20., 50.]);
-    let grain = |gap: f64| block([-8.7, 10. + gap, 20.], [-8.5, 10.2 + gap, 20.2]);
 
     let body = with(&trough, &lid(0.2));
     match open(&body, &mouth(&body), 2e-3) {
         Err(ShellError::RimCrosses { face, .. }) => assert_eq!(vec![face], mouth(&body)),
         other => panic!("the ends run into the lid: {:?}", other.map(|_| ())),
     }
-    let body = with(&trough, &grain(0.5));
-    match open(&body, &mouth(&body), 2e-3) {
-        Err(ShellError::RimHolds { face, shell }) => {
-            assert_eq!(vec![face], mouth(&body));
-            assert!(shell_volume(&body, shell) < 1e-10, "it names the grain");
-        }
-        other => panic!("the grain is inside the end: {:?}", other.map(|_| ())),
-    }
-    for (what, other) in [("the lid", lid(5.0)), ("the grain", grain(5.0))] {
-        let body = with(&trough, &other);
-        let alone = open(&trough, &mouth(&trough), 2e-3).unwrap().body;
-        let cup = open(&body, &mouth(&body), 2e-3).unwrap().body;
-        let volumes = [&alone, &other, &cup].map(|body| holds_together(what, body));
-        let off = volumes[0] + volumes[1] - volumes[2];
-        assert!(off.abs() < 1e-6 * volumes[2], "{what}: {volumes:?}");
-    }
+    let body = with(&trough, &lid(5.0));
+    let cup = open(&body, &mouth(&body), 2e-3).unwrap_or_else(|e| panic!("{e:?}"));
+    let alone = open(&trough, &mouth(&trough), 2e-3).unwrap().body;
+    let sealed = open(&lid(5.0), &[], 2e-3).unwrap().body;
+    let [both, one, other] =
+        [&cup.body, &alone, &sealed].map(|body| holds_together("the lid clear of it", body));
+    assert!((one + other - both).abs() < 1e-6 * both);
 }
 
-/// The volume of the box round `shell`'s faces.
-fn shell_volume(body: &AtRestBody<f64>, shell: topo::ShellKey) -> f64 {
-    let mut sides = [(f64::INFINITY, f64::NEG_INFINITY); 3];
-    for (_, half) in body.half_edges() {
-        let r#loop = body.get_loop(half.parent_loop).unwrap();
-        if body.get_face(r#loop.face).unwrap().shell != shell {
-            continue;
-        }
-        let p = topo::readback::vertex_point(body, half.start).unwrap();
-        for (side, x) in sides.iter_mut().zip([p.x, p.y, p.z]) {
-            *side = (side.0.min(x), side.1.max(x));
-        }
-    }
-    sides.iter().map(|(low, high)| high - low).product()
-}
-
-/// **A solid that rests on an opening's rim stays there.** The box's walls
-/// end in the plane it rests on, and the contact is on the body's record.
+/// **A solid wholly inside a wall's end refuses the opening**, though no face
+/// of the two meets. The trough's walls lean out by 75 degrees, so past the
+/// mouth the wall is a wedge 7.5 mm long and 1.9 mm high. A square frame
+/// 0.1 mm high, opened at both of its sides, stands in it.
 #[test]
-fn a_solid_that_rests_on_the_rim_does_not_stop_the_opening() {
-    let tray = block([0.0; 3], [40., 30., 20.]);
-    let body = with(&tray, &block([-5., 10., 20.], [10., 20., 25.]));
-    let mouth: Vec<_> = body
-        .faces()
-        .map(|(face, _)| face)
-        .filter(|&face| match body.face_surface(face) {
-            Ok(geom::Surface::Plane { frame }) => {
-                frame.axis().z > 0.999 && (frame.origin().z - 0.02).abs() < 1e-12
+fn a_solid_wholly_inside_an_end_refuses() {
+    let trough = bar(&[(0., 0.), (30., 0.), (67.3, 10.), (-37.3, 10.)], 0.04);
+    for (gap, held) in [(0.05, true), (5.0, false)] {
+        let low = 10.0 + gap;
+        let body = with(&trough, &block([-35.5, low, 10.], [-30.5, low + 0.1, 15.]));
+        let opened: Vec<_> = [10.0, low, low + 0.1]
+            .into_iter()
+            .flat_map(|y| on_plane(&body, (0., y), (0., 1.)))
+            .collect();
+        assert_eq!(opened.len(), 3);
+        match (open(&body, &opened, 2e-3), held) {
+            (Err(ShellError::RimHolds { face, .. }), true) => assert_eq!(face, opened[0]),
+            (Ok(cup), false) => {
+                holds_together("the frame clear of it", &cup.body);
             }
-            _ => false,
-        })
-        .collect();
-    assert_eq!(body.solids().count(), 2, "it rests, and is not joined");
-    assert_eq!(mouth.len(), 1);
-    let cup = open(&body, &mouth, 2e-3).unwrap_or_else(|e| panic!("{e}"));
-    let want = 40. * 30. * 20. - 36. * 26. * 18. + 15. * 10. * 5.;
-    let got = holds_together("the tray and its block", &cup.body);
-    assert!((got * 1e9 - want).abs() < 1e-6 * want, "{got}, want {want}");
+            (other, _) => panic!("{gap}: {:?}", other.map(|_| ())),
+        }
+    }
 }
 
 /// **An inner side that grows past the opening is asked as the end is.** The

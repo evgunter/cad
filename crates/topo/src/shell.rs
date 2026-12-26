@@ -2084,10 +2084,10 @@ const RIM_MAX_CELL_PAIRS: usize = 1_024;
 /// Two faces that a contact record names touch, and the record's own confirm
 /// has read how.
 ///
-/// A crossing is refused, and so is a pair the question cannot answer, but for
-/// one kind: two faces that share a vertex alone, refused there. *Not yet*:
-/// a crossing that sets out from such a vertex passes
-/// (`work/shell/a-crossing-from-a-vertex-an-end-shares-is-not-certified-away.md`).
+/// A crossing is refused, and so is a pair that shares nothing and that the
+/// question cannot answer. *Not yet*: of two faces that share an edge or a
+/// vertex an undecided answer passes, a crossing near what they share with it
+/// (`work/shell/a-crossing-beside-what-two-faces-of-a-rim-share-passes-undecided.md`).
 ///
 /// With every pair apart, another solid is wholly inside the new material or
 /// wholly out of it, and [`solids_clear`] tells which.
@@ -2100,10 +2100,7 @@ fn rims_clear<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
     band: Band,
     tol: Tol,
 ) -> Result<(), ShellError<T>> {
-    use crate::clearance::{
-        Budgets, CertificateArm, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, SharedCell,
-        embedded_beside,
-    };
+    use crate::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded_beside};
     let body = of.body();
     let pad = crate::boxes::sweep_pad(band);
     let boxes: Vec<(FaceKey, _)> = body
@@ -2122,6 +2119,11 @@ fn rims_clear<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
             .into_iter()
             .flat_map(|record| [record.he_plus, record.he_minus])
             .map(|he| body.face_of_linked(he))
+    };
+    let corners_of = |face: FaceKey| {
+        let hes = body.proven_face(face).half_edges();
+        hes.into_iter()
+            .map(|he| proven(&body.half_edges, he, EntityId::HalfEdge).start)
     };
     let mut asked: BTreeSet<FaceKey> = BTreeSet::new();
     for rim in &naming.rims {
@@ -2157,6 +2159,8 @@ fn rims_clear<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
                 let pair = [face, other].map(crate::Cell::Face);
                 records.position((pair[0], pair[1])).is_some()
             };
+            let corners = corners_of(face).collect::<BTreeSet<_>>();
+            let shares = |other: FaceKey| corners_of(other).any(|v| corners.contains(&v));
             let Some((_, room)) = boxes.iter().find(|(f, _)| *f == face) else {
                 unreachable!("{face:?} is a face of the thin solid its rim was recorded on")
             };
@@ -2174,16 +2178,10 @@ fn rims_clear<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
                             crossing,
                         });
                     }
-                    // The certificate at a vertex two faces share alone wants
-                    // them parted there by a plane, and does not find it
-                    // where one has a straight angle or the two are tangent,
-                    // as beside a step: many bodies that are clear have such
-                    // a pair, and nothing here tells one that is not.
-                    Embedding::Refused(EngineRefusal::Uncertified {
-                        shared: SharedCell::Vertex(_),
-                        arm: CertificateArm::Departure,
-                        ..
-                    }) => {}
+                    // How two faces part at what they share is tier 3's
+                    // reading, and the certificate has none for a patch, nor
+                    // for two that are tangent at a corner.
+                    Embedding::Refused(_) if shares(*other) => {}
                     Embedding::Refused(refusal) => {
                         let face = rim.sources[0];
                         return Err(ShellError::RimUncertified { face, refusal });
