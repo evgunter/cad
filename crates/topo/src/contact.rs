@@ -355,7 +355,7 @@ pub enum TangentRuling {
         /// The row.
         row: TangentRow,
         /// The reading that decided it.
-        by: geom_core::Decided,
+        by: geom_core::SettledSign,
     },
     /// Two samples each read tangent, the outward normals agreeing at one
     /// and opposing at the other: a definite crossing between them.
@@ -742,6 +742,7 @@ mod tests {
         let by = |sign| geom_core::Decided {
             sign,
             margin: geom_core::MarginDiag::value(3e-6),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
         };
         let (pos, neg) = (by(geom_core::Sign::Positive), by(geom_core::Sign::Negative));
         let row = |row, by: geom_core::Decided| {

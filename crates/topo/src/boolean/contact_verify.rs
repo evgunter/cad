@@ -744,7 +744,7 @@ enum Unsettled {
 
 /// [`TangentRuling::Row`] on `row`, as a pass ends.
 fn ruled(row: TangentRow, by: Decided) -> Unsettled {
-    Unsettled::Ruled(TangentRuling::Row { row, by })
+    Unsettled::Ruled(TangentRuling::Row { row, by: by.into() })
 }
 
 /// One pass of [`tangent_table`] on a uniform `samples`-point schedule
