@@ -87,6 +87,7 @@ fn spheroid_radius<T: Real>(radii: geom::SpheroidRadii<T>, rho: T) -> T {
     let (a, c) = (radii.equatorial_radius(), radii.polar_radius());
     let (a2, c2) = (a.powi(2), c.powi(2));
     let q = a2 + (c2 - a2) * (rho / a).powi(2);
+    if geom_core::review_mutant("arm_greater") { return q.sqrt() * q.max(a2) / (a * c); }
     q.sqrt() * q.min(a2) / (a * c)
 }
 
@@ -154,7 +155,7 @@ pub(crate) fn arms_along<T: geom_core::Decide>(
             )?;
             let (a, b) = (spheroid_radius(radii, lo), spheroid_radius(radii, hi));
             Some((
-                Lever::curvature_radius(a.min(b)),
+                Lever::curvature_radius(if geom_core::review_mutant("arms_both_max") { a.max(b) } else { a.min(b) }),
                 Lever::curvature_radius(a.max(b)),
             ))
         }

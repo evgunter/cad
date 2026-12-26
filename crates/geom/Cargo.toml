@@ -74,3 +74,8 @@ geom = { path = ".", features = ["test-support"] }
 [[test]]
 name = "all"
 path = "tests/all.rs"
+
+# Review probes (report branch only).
+[[test]]
+name = "review_m8_off"
+path = "../../review/probes/off_spheroid.rs"

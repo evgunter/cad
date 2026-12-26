@@ -5190,7 +5190,7 @@ fn one_sphere<T: Real>(
     // A turn of the chart moves a point by at most the greater radius.
     let radius = match x.surface {
         Surface::Sphere { radius, .. } => radius.get(),
-        Surface::Spheroid { radii, .. } => radii.greatest(),
+        Surface::Spheroid { radii, .. } => if geom_core::review_mutant("one_sphere_least") { radii.least() } else { radii.greatest() },
         _ => return false,
     };
     let (Some(fa), Some(fb)) = (
@@ -6919,7 +6919,7 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
                 // radius, which it is a stretch of by at most the quotient
                 // of the two.
                 let outset = u.outset().map(|outset| match stored {
-                    Surface::Spheroid { radii, .. } => outset * (radii.greatest() / radii.least()),
+                    Surface::Spheroid { radii, .. } if !geom_core::review_mutant("outset_unscaled") => outset * (radii.greatest() / radii.least()),
                     _ => outset,
                 });
                 let u = within_turn(u.turn);

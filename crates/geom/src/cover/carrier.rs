@@ -229,11 +229,14 @@ pub fn off_spheroid<T: Real>(radii: crate::SpheroidRadii<T>, rho_sq: T, h: T) ->
     let inward = short / (one + scale);
     let deep = inward.max(T::zero());
     let slope = (across / a.powi(2) + along / c.powi(2)).sqrt() + deep / least;
-    let ball = inward * least;
-    let radius = least.powi(2) / greatest;
+    let ball = inward * if geom_core::review_mutant("ball_greatest") { greatest } else { least };
+    let radius = if geom_core::review_mutant("roll_least") { least } else { least.powi(2) / greatest };
     let reach_sq = rho_sq + h.powi(2) + greatest.powi(2) * short.max(T::zero());
     let rolled = inward * (scale / slope - deep * reach_sq / (two * radius));
-    (T::zero() - inward / slope).max(ball).max(rolled)
+    let outer = T::zero() - inward / slope;
+    let outer = if geom_core::review_mutant("outer_squared") { outer * scale * scale } else { outer };
+    let rolled = if geom_core::review_mutant("roll_no_second_order") { inward * (scale / slope) } else { rolled };
+    outer.max(ball).max(rolled)
 }
 
 /// **A cone's two signed forms at `p`, with their gradients**

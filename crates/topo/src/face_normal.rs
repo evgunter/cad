@@ -533,7 +533,7 @@ pub(crate) fn face_outward_normal_or_why<T: Decide>(
         // Its gradient off the surface is no measure of the way to it, so the
         // residual is asked, in metres.
         geom::Surface::Spheroid { .. } => {
-            let off = Margin::of(geom_brep::implicit_residual(surface, p));
+            let off = Margin::of(if geom_core::review_mutant("normal_anywhere") { T::zero() } else { geom_brep::implicit_residual(surface, p) });
             match decide(FaceNormalRead::OnChart, off, band) {
                 Ok(Sign::Zero) => Ok(Ok(geom_brep::implicit_outward_normal(
                     surface,

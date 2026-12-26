@@ -3452,7 +3452,7 @@ fn certified_arms<T: Decide + Bounds>(
         Surface::Sphere { .. } | Surface::Spheroid { .. } => {
             let (across, along, chart) = match surface {
                 Surface::Spheroid { radii, .. } => {
-                    (radii.equatorial_radius(), radii.least(), "spheroid")
+                    (radii.equatorial_radius(), if geom_core::review_mutant("arm_along_greatest") { radii.greatest() } else { radii.least() }, "spheroid")
                 }
                 Surface::Sphere { radius, .. } => (radius.get(), radius.get(), "sphere"),
                 _ => unreachable!("the arm's own two kinds"),

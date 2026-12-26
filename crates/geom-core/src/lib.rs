@@ -19,6 +19,15 @@
 
 // `#[derive(MapScalar)]` names this crate by its path, here as elsewhere.
 extern crate self as geom_core;
+
+/// REVIEW (report branch only): whether the mutant `name` is on, by the
+/// environment's `M8_MUTANT`. Off, every site reads as the frozen head does.
+#[must_use]
+#[allow(clippy::disallowed_methods)]
+pub fn review_mutant(name: &str) -> bool {
+    static ON: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    ON.get_or_init(|| std::env::var("M8_MUTANT").unwrap_or_default()) == name
+}
 pub mod arc;
 pub mod bisect;
 pub mod bit_identity;

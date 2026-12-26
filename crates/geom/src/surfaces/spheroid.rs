@@ -264,7 +264,7 @@ impl<T: Real> SpheroidRadii<T> {
     /// Never: the lesser of two sizes is a size.
     #[must_use]
     pub fn least_radius(self) -> crate::Radius<T> {
-        let Ok(size) = Size::new(self.least()) else {
+        let Ok(size) = Size::new(if geom_core::review_mutant("expand") { self.greatest() } else { self.least() }) else {
             unreachable!("the lesser of two sizes is a size")
         };
         crate::Radius::decided(size)

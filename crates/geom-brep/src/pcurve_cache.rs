@@ -9208,7 +9208,7 @@ impl<T: Real> PoledChart<T> {
                 frame,
                 equatorial: radii.equatorial_radius(),
                 polar: radii.polar_radius(),
-                least: radii.least(),
+                least: if geom_core::review_mutant("coax_lever_greatest") { radii.greatest() } else { radii.least() },
                 squash: Some(radii.equatorial_radius() / radii.polar_radius()),
             },
             _ => unreachable!("PoledChart: only a sphere and a spheroid close over their poles"),
@@ -9217,6 +9217,7 @@ impl<T: Real> PoledChart<T> {
 
     /// The sine of the latitude at height `h`.
     fn sine(self, h: T) -> T {
+        if geom_core::review_mutant("sine_equatorial") { return h / self.equatorial; }
         h / self.polar
     }
 
@@ -16133,6 +16134,7 @@ fn chart_distance<T: Real>(surface: &Surface<T>, p: Point3<T>) -> T {
             wall_gap(radius.get(), w)
         }
         Surface::Spheroid { frame, radii } => {
+            if geom_core::review_mutant("chart_distance_zero") { return T::zero(); }
             crate::implicit::spheroid_distance_below(frame, radii, p)
         }
         Surface::Nurbs(_) | Surface::Approx(_) => {

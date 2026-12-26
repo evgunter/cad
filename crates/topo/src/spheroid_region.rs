@@ -45,7 +45,7 @@ struct Shrink<T: geom_core::Real> {
 
 impl<T: Decide> Shrink<T> {
     fn of(frame: geom::Frame<T>, radii: geom::SpheroidRadii<T>) -> Self {
-        let least = radii.least();
+        let least = if geom_core::review_mutant("expand") { radii.greatest() } else { radii.least() };
         Self {
             frame,
             across: least / radii.equatorial_radius(),
@@ -470,6 +470,59 @@ mod tests {
                     "{radii:?}: {s:?} beside {beside:?}"
                 );
             }
+        }
+    }
+    /// Review probe (report branch only): how far from a section, in
+    /// metres, a point is still refused or read on the boundary.
+    #[test]
+    fn review_m8_room_lost() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        for radii in [(1.0, 1.0001), (1.0, 10.0), (10.0, 1.0), (1.0, 100.0), (100.0, 1.0), (0.01, 1.0), (1.0, 0.01)] {
+            let on = Fixture::new(radii);
+            let (mut worst_refused, mut worst_none, mut wrong, mut asked) = (0.0_f64, 0.0_f64, 0, 0);
+            let mut where_worst = String::new();
+            for (n, k) in cuts() {
+                let region = on.carved(n, k, true);
+                let across = n.cross(Vec3::new(0.0, 0.0, 1.0)).normalize();
+                let up = n.cross(across);
+                for i in 0..8 {
+                    let (sin, cos) = (TAU * f64::from(i) / 8.0 + 1e-2).sin_cos();
+                    let round = across * cos + up * sin;
+                    let past = |turned: f64| {
+                        let (sin, cos) = (k.asin() + turned).sin_cos();
+                        on.at(n * sin + round * cos)
+                    };
+                    let edge = past(0.0);
+                    let mut turned = 1e-10;
+                    while turned < 0.2 {
+                        for turned in [turned, -turned] {
+                            let p = past(turned);
+                            let far = (p - edge).norm();
+                            asked += 1;
+                            match region.contains_beside(p, &[], band) {
+                                Ok(Some(side)) => {
+                                    if side != (turned > 0.0) {
+                                        wrong += 1;
+                                        println!("WRONG SIDE {radii:?} {n:?} {k} {i} {turned:e}");
+                                    }
+                                }
+                                Ok(None) => worst_none = worst_none.max(far),
+                                Err(_) => {
+                                    if far > worst_refused {
+                                        worst_refused = far;
+                                        where_worst = format!("{n:?} at {k}, {i}, turned {turned:e}");
+                                    }
+                                }
+                            }
+                        }
+                        turned *= 1.5;
+                    }
+                }
+            }
+            println!(
+                "{radii:?}: {asked} asked, {wrong} wrong; refused out to {worst_refused:.3e} m ({:.1} x the band's far end), on the boundary out to {worst_none:.3e} m; worst {where_worst}",
+                worst_refused / 1e-8
+            );
         }
     }
 }

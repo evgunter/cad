@@ -1322,6 +1322,7 @@ fn curved_interior_placement<T: geom_brep::ScalarLanes>(
         // surface the two agree to first order.
         geom::Surface::Spheroid { .. } => {
             let elevation = geom_brep::implicit_residual(surface, q);
+            let elevation = if geom_core::review_mutant("contain_on_anywhere") { elevation - elevation } else { elevation };
             ruled_face_containment(body, face, elevation, q, band, asked)
         }
         geom::Surface::Torus { .. } | geom::Surface::Spindle { .. } => {

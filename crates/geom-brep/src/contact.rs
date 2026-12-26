@@ -2686,6 +2686,7 @@ fn gradient<T: Decide>(surface: &Surface<T>, h: &Homogeneous<T>) -> Option<BVec<
             let q = rel(frame.origin());
             let (w, height) = radial(&q, axis);
             let ratio = radii.equatorial_radius() / radii.polar_radius();
+            let ratio = if geom_core::review_mutant("contact_gradient_unsquared") { ratio.sqrt() } else { ratio };
             bvec_plus(&w, &bvec_along(axis, &height.scaled(ratio.powi(2))))
         }
         Surface::Nurbs(_) | Surface::Approx(_) => return None,

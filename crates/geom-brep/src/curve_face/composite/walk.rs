@@ -971,7 +971,7 @@ fn divisor<T: Decide>(meters: Meters<T>, points: impl Iterator<Item = [T; 3]>) -
         Meters::Spheroid { equatorial, polar } => {
             let squash = equatorial / polar;
             let s = (rho.powi(2) + (most(2) * squash).powi(2)).sqrt();
-            (s + equatorial) * T::one().max(squash)
+            if geom_core::review_mutant("divisor_no_squash") { (s + equatorial) } else { (s + equatorial) * T::one().max(squash) }
         }
         Meters::Cone { sin, cos, .. } => rho * cos + most(2) * sin,
         Meters::Torus { major, minor } | Meters::Spindle { major, minor } => {
