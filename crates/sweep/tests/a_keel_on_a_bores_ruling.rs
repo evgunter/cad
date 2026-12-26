@@ -8,16 +8,12 @@
 //! slit of two coincident edges (`crates/topo/README.md`, tier 3: no face
 //! passes through an edge's material wedge).
 //!
-//! - **The Boolean refuses typed.** `block ∖ trench`, and
+//! - **The Boolean builds the slit.** `block ∖ trench`, and
 //!   `block ∩ (box ∖ trench)`, read the keel as an edge lying in the
-//!   bore's face whose material parts it, and refuse
-//!   `EdgeInFaceGap::CurvedFace` rather than ship the one edge: the
-//!   parting could leave a zero-area ring in a curved face, which is not
-//!   measured yet
-//!   (`work/nearpoint/a-zero-area-ring-in-a-cylinder-face-measures-degenerate.md`).
-//!   So does the trench whose closing wall is an arc, a cylinder crossing
-//!   the bore along the keel: only a wall tangent to the bore is left to
-//!   the tangent readings.
+//!   bore's face whose material parts it, and part it into two edges of
+//!   the bore's outer loop. So does the trench whose closing wall is an
+//!   arc, a cylinder crossing the bore along the keel. A wall at or near
+//!   tangency builds that body or refuses typed.
 //! - **A cut through the slit caps around the trench.** The slit form,
 //!   built as the union of the block's two sides of the trench, split at
 //!   `z = 3`: each side holds its closed form, and no cap face on the
@@ -38,9 +34,9 @@ use profile::{SketchPlane, test_support::bulge_loop};
 use sweep::test_support::{extruded, finished};
 use topo::construction::Construct;
 use topo::{
-    AtRestBody, Body, BooleanError, BooleanResult, Cell, EdgeInFaceGap, EdgeKey, FaceKey,
-    LoopBoundary, SplitPart, ValidationError, VertexKey, intersect, split, subtract, union,
-    validate_geometric, validate_pseudomanifold,
+    AtRestBody, Body, BooleanError, BooleanResult, Cell, EdgeKey, FaceKey, LoopBoundary, SplitPart,
+    ValidationError, VertexKey, intersect, split, subtract, union, validate_geometric,
+    validate_pseudomanifold,
 };
 
 fn tol() -> Tol {
@@ -121,7 +117,13 @@ fn bore_face(body: &Body<f64>) -> FaceKey {
     let bores: Vec<FaceKey> = body
         .faces()
         .map(|(f, _)| f)
-        .filter(|&f| topo::query::face_surface_kind(body, f) == Some(geom::SurfaceKind::Cylinder))
+        .filter(|&f| {
+            matches!(
+                body.face_surface(f),
+                Ok(geom::Surface::Cylinder { frame, radius })
+                    if radius.get() == 1.0 && frame.origin().x.hypot(frame.origin().y) < 1e-12
+            )
+        })
         .collect();
     assert_eq!(bores.len(), 1, "one bore face: {bores:?}");
     bores[0]
@@ -199,10 +201,50 @@ fn slit_block() -> AtRestBody<f64> {
     )
 }
 
-/// **The Boolean refuses typed**: the keel lies in the bore's face, its
-/// material parts there, and the parting is not built on a curved face.
+/// The keel is a slit of `b`'s bore, and `b` holds `want` at tier 3, and at
+/// tier 3′ on its own records.
+fn slits_the_bore(what: &str, b: &AtRestBody<f64>, want: f64) {
+    slits_the_bore_near_tangency(what, b, want);
+    assert_eq!(
+        validate_pseudomanifold(b, b.records(), tol()),
+        Ok(()),
+        "{what}: tier 3′"
+    );
+}
+
+/// [`slits_the_bore`], where a wall is near enough to tangent to the bore
+/// that tier 3′ may leave in band whether the two cross beside the keel.
+fn slits_the_bore_near_tangency(what: &str, b: &AtRestBody<f64>, want: f64) {
+    holds(what, b, want);
+    let undecided =
+        |e: &ValidationError| matches!(e, ValidationError::BoundaryCrossesItselfUndecided { .. });
+    match validate_pseudomanifold(b, b.records(), tol()) {
+        Ok(()) => {}
+        Err(errors) => assert!(errors.iter().all(undecided), "{what}: tier 3′: {errors:?}"),
+    }
+    let bore = bore_face(b);
+    let keel = keel_edges(b);
+    assert_eq!(keel.len(), 2, "{what}: two keel edges: {keel:?}");
+    for e in keel {
+        assert!(
+            faces_of(b, e).contains(&bore),
+            "{what}: keel edge {e:?} bounds the bore's face"
+        );
+        assert!(
+            ends(b, e).iter().any(|&v| at(b, v).distance(TIP) < 1e-12),
+            "{what}: keel edge {e:?} ends at the tip"
+        );
+    }
+}
+
+/// **The Boolean builds the slit form**: the keel lies in the bore's face,
+/// its material parts there, and it is two edges of the bore's outer loop,
+/// whose record cites the reading of the ruling on the bore
+/// ([`topo::DecisionSite::LineOnCurvedFace`]).
+///
+/// Red where the parting refuses every curved face.
 #[test]
-fn a_keel_on_the_bores_ruling_refuses_its_one_edge_form_typed() {
+fn a_keel_on_the_bores_ruling_builds_its_slit_form() {
     let holed = body_of(
         subtract(
             &prism(
@@ -220,55 +262,37 @@ fn a_keel_on_the_bores_ruling_refuses_its_one_edge_form_typed() {
         ("block ∖ trench", subtract(&block(), &trench(), tol())),
         ("block ∩ (box ∖ trench)", intersect(&block(), &holed, tol())),
     ] {
+        let Ok(BooleanResult::Body(b)) = r else {
+            panic!("{door}: {r:?}");
+        };
+        slits_the_bore(door, &b.body, whole());
+        let keel = keel_edges(&b.body);
+        let pairs: Vec<_> = b
+            .contacts()
+            .rows()
+            .iter()
+            .filter(|c| {
+                matches!(c.kind(), topo::ContactKind::EdgeEdge(x, y)
+                    if keel.contains(&x) && keel.contains(&y))
+            })
+            .collect();
+        let [pair] = pairs.as_slice() else {
+            panic!("{door}: the keel's one record, {:?}", b.contacts());
+        };
+        let row = pair.cites.iter().find_map(|c| match c {
+            topo::Backing::Decided(k) => Some(b.coincidences[k as usize])
+                .filter(|row| row.site == topo::DecisionSite::LineOnCurvedFace),
+            topo::Backing::Carried { .. } => None,
+        });
         assert!(
-            matches!(
-                r,
-                Err(BooleanError::EdgeInFace {
-                    gap: EdgeInFaceGap::CurvedFace,
+            row.is_some_and(|row| row.cells.iter().any(|c| matches!(
+                c,
+                topo::RowCell::Input {
+                    cell: Cell::Face(_),
                     ..
-                })
-            ),
-            "{door}: refuses the parting on the bore: {r:?}"
-        );
-    }
-}
-
-/// The trench with its closing wall, from `(1.6, 0.3)` back to the apex,
-/// an arc of bulge `bulge`: a cylinder wall crossing the bore along the
-/// keel.
-fn curved_trench(bulge: f64) -> AtRestBody<f64> {
-    finished(
-        "the curved trench",
-        extruded(
-            SketchPlane::xy_at(Point3::new(0.0, 0.0, 2.0)),
-            vec![bulge_loop(vec![
-                (Point2::new(1.0, 0.0), 0.0),
-                (Point2::new(1.6, -0.3), 0.0),
-                (Point2::new(1.6, 0.3), bulge),
-            ])],
-            3.0,
-            tol(),
-        ),
-        tol(),
-    )
-}
-
-/// **A keel with a curved wall refuses typed too**: the closing wall a
-/// cylinder crossing the bore along the keel, bowed either way, is no
-/// tangent wall, so the keel lies in the bore and its material parts there.
-#[test]
-fn a_keel_with_a_curved_wall_on_the_bores_ruling_refuses_typed() {
-    for bulge in [0.2, -0.2] {
-        let r = subtract(&block(), &curved_trench(bulge), tol());
-        assert!(
-            matches!(
-                r,
-                Err(BooleanError::EdgeInFace {
-                    gap: EdgeInFaceGap::CurvedFace,
-                    ..
-                })
-            ),
-            "bulge {bulge}: refuses the parting on the bore: {r:?}"
+                }
+            ))),
+            "{door}: the record cites the ruling on the bore: {pair:?}, {row:?}"
         );
     }
 }
@@ -298,44 +322,79 @@ fn closing_bulge(d: f64) -> f64 {
     ((core::f64::consts::FRAC_PI_2 - 0.3f64.atan2(0.6) - d) / 2.0).tan()
 }
 
-/// Whether `r` refuses: the parting on the bore, or a reading before it
-/// that a wall at or near tangency leaves in band or unsupported. Never
-/// a body.
-fn refused_typed(r: &Result<BooleanResult<f64>, BooleanError>) -> bool {
-    r.is_err()
+/// The area over `pts`, each corner `(x, y, bulge)`: the polygon's, and each
+/// arc's segment of its circle.
+fn bulged_area(pts: &[(f64, f64, f64)]) -> f64 {
+    pts.iter()
+        .zip(pts.iter().cycle().skip(1))
+        .map(|(&(ax, ay, bulge), &(bx, by, _))| {
+            let chord = (ax * by - bx * ay) / 2.0;
+            if bulge == 0.0 {
+                return chord;
+            }
+            let c2 = (bx - ax).powi(2) + (by - ay).powi(2);
+            let r2 = c2 * ((1.0 + bulge * bulge) / (4.0 * bulge)).powi(2);
+            let turn = 4.0 * bulge.atan();
+            chord + r2 / 2.0 * (turn - turn.sin())
+        })
+        .sum()
 }
 
-/// **A wall tangent to the bore along the keel refuses typed**: the
-/// closing wall an arc meeting the bore's ruling at `δ` off tangent, from
-/// tangent out, and the first wall tangent instead. A wall tangent there
-/// reads its side to second order, which the parting on a curved face
-/// does not build either way.
+/// `block ∖ trench` over `pts`: `Ok` a body that is the slit form and holds
+/// its closed form, `Err` its refusal.
+fn bored_less(what: &str, pts: &[(f64, f64, f64)]) -> Result<(), BooleanError> {
+    let r = subtract(&block(), &bulged_trench(pts), tol());
+    if let Err(refused) = r {
+        return Err(refused);
+    }
+    let want = 4.0 * section() - 2.0 * bulged_area(pts);
+    slits_the_bore_near_tangency(what, &body_of(r, what), want);
+    Ok(())
+}
+
+/// **A keel with a curved wall builds too**: the closing wall, from
+/// `(1.6, 0.3)` back to the apex, a cylinder crossing the bore along the
+/// keel, bowed either way.
 #[test]
-fn a_keel_with_a_wall_tangent_to_the_bore_refuses_typed() {
-    for d in [0.0, 1e-12, 1e-9, 1e-6, 1e-3] {
+fn a_keel_with_a_curved_wall_on_the_bores_ruling_builds_its_slit_form() {
+    for bulge in [0.2, -0.2] {
+        let pts = [(1.0, 0.0, 0.0), (1.6, -0.3, 0.0), (1.6, 0.3, bulge)];
+        bored_less(&format!("bulge {bulge}"), &pts)
+            .unwrap_or_else(|e| panic!("bulge {bulge}: {e:?}"));
+    }
+}
+
+/// **A wall tangent to the bore along the keel builds the slit form or
+/// refuses typed**: the closing wall an arc meeting the bore's ruling at `δ`
+/// off tangent, from tangent out, and the first wall tangent instead.
+/// Decidedly off tangent it builds.
+#[test]
+fn a_keel_with_a_wall_tangent_to_the_bore_builds_or_refuses_typed() {
+    for d in [0.0, 1e-12, 1e-9, 1e-6, 1e-3, 1e-1] {
         let pts = [
             (1.0, 0.0, 0.0),
             (1.6, -0.3, 0.0),
             (1.6, 0.3, closing_bulge(d)),
         ];
-        let r = subtract(&block(), &bulged_trench(&pts), tol());
-        assert!(refused_typed(&r), "closing wall δ {d:e}: {r:?}");
+        let got = bored_less(&format!("closing wall δ {d:e}"), &pts);
+        assert!(got.is_ok() || d < 1e-1, "δ {d:e}: {got:?}");
     }
     for d in [0.0, 1e-9] {
         let first = ((core::f64::consts::FRAC_PI_2 + (-0.3f64).atan2(0.6) - d) / 2.0).tan();
         let pts = [(1.0, 0.0, first), (1.6, -0.3, 0.0), (1.6, 0.3, 0.0)];
-        let r = subtract(&block(), &bulged_trench(&pts), tol());
-        assert!(refused_typed(&r), "first wall δ {d:e}: {r:?}");
+        let _ = bored_less(&format!("first wall δ {d:e}"), &pts);
     }
 }
 
-/// **Near tangency, in band, refuses typed**: a narrow trench (its wall's
-/// reach about half the keel's length) whose closing wall meets the bore
-/// at `δ` from `0.3 ε` up a ladder of ratio 1.25, past the band.
+/// **Near tangency, in band, builds the slit form or refuses typed**: a
+/// narrow trench (its wall's reach about half the keel's length) whose
+/// closing wall meets the bore at `δ` from `0.3 ε` up a ladder of ratio
+/// 1.25, past the band, where some build.
 #[test]
-fn a_keel_with_a_wall_near_tangent_to_the_bore_refuses_typed() {
+fn a_keel_with_a_wall_near_tangent_to_the_bore_builds_or_refuses_typed() {
     let s = 0.1;
     let eps = tol().eps();
+    let mut built = 0;
     for k in 0..40 {
         let d = eps * 0.3 * 1.25f64.powi(k);
         let pts = [
@@ -343,9 +402,10 @@ fn a_keel_with_a_wall_near_tangent_to_the_bore_refuses_typed() {
             (1.0 + 0.6 * s, -0.3 * s, 0.0),
             (1.0 + 0.6 * s, 0.3 * s, closing_bulge(d)),
         ];
-        let r = subtract(&block(), &bulged_trench(&pts), tol());
-        assert!(refused_typed(&r), "δ/ε {:.3}: {r:?}", d / eps);
+        let got = bored_less(&format!("δ/ε {:.3}", d / eps), &pts);
+        built += usize::from(got.is_ok());
     }
+    assert!(built > 0, "no δ of the ladder builds");
 }
 
 /// **The slit form holds**: two keel edges from the top to the tip, each
@@ -353,28 +413,7 @@ fn a_keel_with_a_wall_near_tangent_to_the_bore_refuses_typed() {
 /// latter on the union's own records (its edge–edge record of the two).
 #[test]
 fn the_slit_form_holds_its_closed_form() {
-    let body = slit_block();
-    holds("the slit block", &body, whole());
-    assert_eq!(
-        validate_pseudomanifold(&body, body.records(), tol()),
-        Ok(()),
-        "tier 3′"
-    );
-    let bore = bore_face(&body);
-    let keel = keel_edges(&body);
-    assert_eq!(keel.len(), 2, "two keel edges: {keel:?}");
-    for e in keel {
-        assert!(
-            faces_of(&body, e).contains(&bore),
-            "keel edge {e:?} bounds the bore's face"
-        );
-        assert!(
-            ends(&body, e)
-                .iter()
-                .any(|&v| at(&body, v).distance(TIP) < 1e-12),
-            "keel edge {e:?} ends at the tip"
-        );
-    }
+    slits_the_bore("the slit block", &slit_block(), whole());
 }
 
 /// Whether the polygon through `ring`'s points winds round `q`, in the

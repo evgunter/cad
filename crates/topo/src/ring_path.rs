@@ -158,6 +158,8 @@ geom_core::decisions! {
         SameCircle,
         /// An edge in the path's plane stands off it.
         CoplanarApart,
+        /// How long a piece is that lies in an edge's plane from end to end.
+        PieceLength,
         /// Two edges of a loop run along one curve.
         OneCurve,
         /// A loop runs back along itself, within the band.
@@ -713,6 +715,20 @@ impl<T: Decide> CircleArc<T> {
     /// the span's middle.
     fn param(&self, p: Point3<T>) -> T {
         self.circle.param_in(p, self.span)
+    }
+
+    /// Whether the arc is shown no longer than the band's zero: one point, as
+    /// a path's piece is where its end is already on the piece after it.
+    fn is_a_point(&self, band: Band) -> bool {
+        let length = (self.span.1 - self.span.0).abs() * self.circle.radius();
+        geom_core::k_stats::one_sided(
+            RingPathRead::PieceLength,
+            Margin::of(length),
+            band,
+            "the piece runs along the plane, and the path says nothing by it",
+        )
+        .shows()
+            == Some(Sign::Zero)
     }
 }
 
@@ -2527,7 +2543,8 @@ fn coplanar_apart<T: Decide>(
 /// ([`geom_brep::curve_face::cross()`]) on the piece's span, each with
 /// the slope `|n̂·τ̂|` the piece crosses the plane at. A meeting inside
 /// the span is its parameter and reads inside the piece; one at an end
-/// reads on the piece's end (`InSpan::End`). `Lies`, `Tangent` and
+/// reads on the piece's end (`InSpan::End`), and so does a piece that is one
+/// point of the plane ([`CircleArc::is_a_point`]). `Lies` otherwise, `Tangent` and
 /// windows all read in the zero band are [`PlaneMeet::Along`]: the piece
 /// runs along the plane or grazes it. A window read in its escalation gap
 /// escalates; one a limit left unread is [`PlaneMeet::Unread`]; a fault
@@ -2545,9 +2562,28 @@ fn plane_roots<T: geom_brep::ScalarLanes>(
     let span = geom_brep::curve_pair::Span::new(&carrier, p.span);
     let n = plane.axis();
     let plane = geom::Surface::Plane { frame: *plane };
-    let meetings = match geom_brep::curve_face::cross(&span, &plane, band) {
+    let mut at: Vec<InSpan<T>> = match geom_brep::curve_face::cross(&span, &plane, band) {
         Ok(read) => match read.pose {
-            Pose::Apart | Pose::Isolated(_) => read.meetings,
+            Pose::Apart | Pose::Isolated(_) => read
+                .meetings
+                .iter()
+                .map(|m| match m.on_span {
+                    // A circle against a plane is a closed form: solved.
+                    OnSpan::Inside => InSpan::Inside(m.place.solved().map_or_else(
+                        || unreachable!("a circle's plane crossing is a closed form"),
+                        |(t, _)| t,
+                    )),
+                    // An end's meeting, by its chord or by a run on the plane,
+                    // which is no face.
+                    OnSpan::End(end) | OnSpan::Joined { end, .. } => match end {
+                        geom_brep::curve_pair::SpanEnd::Start => InSpan::End(p.span.0),
+                        geom_brep::curve_pair::SpanEnd::Stop => InSpan::End(p.span.1),
+                    },
+                })
+                .collect(),
+            // A piece no longer than the band is one point of the plane, and
+            // meets it there.
+            Pose::Lies(_) if p.is_a_point(band) => vec![InSpan::End(p.span.0)],
             Pose::Lies(_) | Pose::Tangent(_) | Pose::Through(_) => return Ok(PlaneMeet::Along),
         },
         Err(refusal) => {
@@ -2568,22 +2604,6 @@ fn plane_roots<T: geom_brep::ScalarLanes>(
             });
         }
     };
-    let mut at: Vec<InSpan<T>> = meetings
-        .iter()
-        .map(|m| match m.on_span {
-            // A circle against a plane is a closed form: solved.
-            OnSpan::Inside => InSpan::Inside(m.place.solved().map_or_else(
-                || unreachable!("a circle's plane crossing is a closed form"),
-                |(t, _)| t,
-            )),
-            // An end's meeting, by its chord or by a run on the plane,
-            // which is no face.
-            OnSpan::End(end) | OnSpan::Joined { end, .. } => match end {
-                geom_brep::curve_pair::SpanEnd::Start => InSpan::End(p.span.0),
-                geom_brep::curve_pair::SpanEnd::Stop => InSpan::End(p.span.1),
-            },
-        })
-        .collect();
     // The meetings ascend along the span, so the last is the nearer the
     // piece's end.
     if arrival {

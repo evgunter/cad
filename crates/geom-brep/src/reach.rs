@@ -161,7 +161,7 @@ impl<'r, T: Real> ReachBounds<'r, T> {
     /// gate that passes only a definite sign is levered at
     /// ([`gate_at_reach`]), and the one a refusal quotes.
     #[must_use]
-    pub(crate) fn below(self) -> Lever<T> {
+    pub fn below(self) -> Lever<T> {
         self.cap.map_or(self.points, |cap| self.points.min(cap))
     }
 }

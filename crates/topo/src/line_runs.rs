@@ -129,7 +129,8 @@ pub(crate) fn line_runs_in_face<T: geom_brep::ScalarLanes, E>(
 ///
 /// The overlap is cut wherever either face's boundary meets the locus
 /// ([`boundary_cuts`]), so no boundary crosses the open run between two
-/// cuts and one station, its middle, answers for each run. A station
+/// cuts and one station, its middle, answers for each run, or an end of it
+/// strictly in or out of a face that leaves the middle unread. A station
 /// both faces read in answers `true` whatever the cuts. A member of a
 /// face's boundary the pass cannot read is undecided over a window of
 /// the locus, whose ends are cuts; there, and over the whole locus where
@@ -204,6 +205,16 @@ pub(crate) fn line_runs_through_faces<T: geom_brep::ScalarLanes, E, const N: usi
         }
     }
     let swept = geom_brep::curve_pair::Span::new(locus, overlap);
+    // Where a run's middle is in the band of face `i`'s boundary, beside it, an
+    // end of the run may still stand clear of it, and answers for the run as
+    // the middle would: no boundary crosses it. An end on the boundary says
+    // nothing.
+    let off_the_boundary = |i: usize, run: &[T]| {
+        run.iter().find_map(|&s| {
+            place(i, locus.eval(s), &mut Vec::new())
+                .filter(|at| matches!(at, FaceContainment::In | FaceContainment::Out))
+        })
+    };
     // The first of face `i`'s undecided windows the run reaches into.
     let undecided_over = |i: usize, run: &[T]| {
         read[i]
@@ -242,7 +253,7 @@ pub(crate) fn line_runs_through_faces<T: geom_brep::ScalarLanes, E, const N: usi
         let mut settled = false;
         while at.len() < N && !settled {
             let i = at.len();
-            at.push(place(i, p, &mut station));
+            at.push(place(i, p, &mut station).or_else(|| off_the_boundary(i, run)));
             settled = settles(i, inside(at[i]), run);
         }
         if settled {
@@ -335,7 +346,7 @@ pub(crate) struct LineRun<T> {
 ///
 /// As [`crate::face_boundary::face_boundary`]'s, where a record past
 /// `face` does not resolve.
-fn boundary_cuts<T: geom::StoresFoot>(
+pub(crate) fn boundary_cuts<T: geom::StoresFoot>(
     body: &Body<T>,
     face: FaceKey,
     locus: &geom::Curve3<T>,

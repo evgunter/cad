@@ -638,11 +638,9 @@ The fourth has one question and one answer, for every reader:
   (`work/reachhold/spiric-operand-edges-reopen-with-their-first-producer.md`),
   and any span against a spindle face
   (`work/spiricarm/a-spindle-sheet-has-no-section-with-anything.md`);
-- a span on the surface from end to end is read as lying in it for a line
-  on a plane and a circle on a torus. For the other pairs it still comes
-  back as a crossing or a refusal, and a boundary meeting past the root is
-  not read
-  (`work/splice/a-short-span-within-the-band-from-end-to-end-is-answered-as-a-meeting-not-as-lying-on-the-surface.md`);
+- a span on the surface from end to end whose certificate does not finish,
+  near the least ε: it still comes back as a crossing or a refusal
+  (`work/splice/a-span-on-the-surface-near-the-least-eps-is-certified-by-one-reading-and-not-the-other.md`);
 - a line's crossing of a spline chart, stored at a dual
   (`StoreRefusal::NotBuilt`;
   `work/germ/a-spline-crossing-at-a-dual-is-not-built.md`);

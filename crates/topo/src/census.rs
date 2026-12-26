@@ -12293,6 +12293,7 @@ mod pair_findings;
 mod pair_reads;
 #[cfg(test)]
 mod pierce_fuzz;
+mod run_on_curved;
 mod run_sheets;
 #[cfg(test)]
 mod standing_rows;
@@ -16212,7 +16213,9 @@ fn conventional_vertices<T: Real>(geo: &Geo<T>, edge: EdgeKey) -> Vec<VertexKey>
 ///   goes from the plane into the face's material over the face crosses it,
 ///   and its record is stale.
 /// - **A straight edge on a cylinder or a cone** is confirmed along its
-///   own line ([`confirm_line_in_curved_face`]).
+///   own line ([`confirm_line_in_curved_face`]), and one on a curved face
+///   over a run alone by that run ([`run_on_curved::run_in_curved_face`]), as
+///   on a plane.
 /// - **An edge whose wall a face–face record beside this one holds
 ///   against the face** is read where it meets the line the two are
 ///   tangent along ([`point::edge_on_tangent_line`]), where they derive
@@ -16308,6 +16311,31 @@ fn confirm_edge_face<T: crate::props::AtRestPolicy>(
             confirm_line_in_curved_face(body, geo, e, face, among, errors)
         }
         (point::Read::Lies, None) => point::lies_in_face(body, edge, face, band, errors),
+        (point::Read::Stale, Some(e)) => {
+            let gate = beside.records().is_some();
+            // One that also goes in, past the face's own boundary, is the
+            // parting's to divide there: a finished body holds none.
+            let read = run_on_curved::run_in_curved_face(body, e, face, band, errors);
+            let read = read.and_then(|runs| {
+                let past = gate
+                    && !runs.is_empty()
+                    && run_on_curved::goes_in(body, e, face, band, errors)?;
+                Ok(if past { Vec::new() } else { runs })
+            });
+            match read {
+                Ok(runs) if runs.is_empty() => point::Read::Stale,
+                Ok(runs) => {
+                    if gate || reading == Reading::Sides {
+                        errors.extend(run_sides(body, geo, e, face, &runs, band));
+                    }
+                    return;
+                }
+                Err(refused) => {
+                    errors.extend(refused);
+                    return;
+                }
+            }
+        }
         (read, _) => read,
     };
     if read == point::Read::Stale {
@@ -28589,7 +28617,9 @@ mod point_touch {
     /// On the arc of ±0.5 rad the ends stand `4.9ε` off, in the band's
     /// gap, held by no meeting and far past the band from the touch:
     /// they escalate (C5: an end the band reads in its gap owns no
-    /// meeting). At `3ε` the separation is undecided; at `0.5ε` the
+    /// meeting). At `3ε` the arc of ±1 rad leaves the separation undecided,
+    /// and that of ±0.5 rad is within `ε` of the plane throughout: it lies in
+    /// it (C5), a curve touch, refused typed. At `0.5ε` the
     /// circle lies in the plane through its centre (a curve touch,
     /// refused typed), or stands apart a metre off or `1.5kε` off.
     #[test]
@@ -28605,7 +28635,14 @@ mod point_touch {
                 0.5,
                 "escalated",
             ),
-            ("sagitta 3ε, touching", 3.0, None, 0.5, "escalated"),
+            ("sagitta 3ε, touching", 3.0, None, 1.0, "escalated"),
+            (
+                "sagitta 3ε, touching, on the plane to its ends",
+                3.0,
+                None,
+                0.5,
+                "unsupported",
+            ),
             (
                 "sagitta 0.5ε, through the centre",
                 0.5,

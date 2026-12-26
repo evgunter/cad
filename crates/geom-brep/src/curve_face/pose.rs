@@ -14,11 +14,14 @@
 //!
 //! - **`Lies` is the within-band reader's** ([`crate::within_band`]),
 //!   reached through the scalar's value channel
-//!   ([`crate::ValueLanes::within_band`]). A rung that reads the span on
-//!   the surface hands it to the reader, and an arm with no rung that
-//!   excludes `Lies` (a definite discriminant, a definite swing, a
-//!   definite second harmonic) asks the reader before it answers
-//!   `Isolated`. The closed-form quantities the reader's first stage
+//!   ([`crate::ValueLanes::within_band`]), and it is asked of the span
+//!   before any rung ([`lying`]). A rung reads the carrier's class (a
+//!   discriminant, a swing, a second harmonic), and a span too short to
+//!   leave the band lies on a surface that its carrier crosses. Where the
+//!   reader does not finish there, a rung that reads the span on the
+//!   surface hands it to the reader again, and an arm with no rung that
+//!   excludes `Lies` asks it before it answers `Isolated`. The
+//!   closed-form quantities the reader's first stage
 //!   reads are this module's ([`crate::within_band`]): the pose reads each
 //!   for its other classes, and only the reader turns it into `Lies`.
 //! - **`Tangent` is decided on the relative curvature** across the double
@@ -696,6 +699,9 @@ pub(super) fn arm<T: ScalarLanes>(
 ) -> Result<Pose<T>, Undecided<T, PoseRefusal>> {
     let carrier = span.carrier();
     let way = route(carrier.kind(), surface.kind());
+    if let Some(margin) = lying(span, surface, way, band) {
+        return Ok(Pose::Lies(margin));
+    }
     let read = if way.implemented {
         match way.door {
             Door::PlaneCrossing => plane(span, surface, band),
@@ -719,6 +725,57 @@ pub(super) fn arm<T: ScalarLanes>(
         window: window.unwrap_or_else(|| super::ascending(span.params())),
         why,
     })
+}
+
+/// **Whether the span is on the surface from end to end** (C5), asked of the
+/// span before any reading of its carrier: a carrier that crosses the surface
+/// may hold a span that never leaves the band, and what the carrier's class
+/// says of its roots excludes nothing there.
+///
+/// One point decided off the surface answers no: an end, or the span's middle,
+/// which clears most spans at once. With both ends on it, the within-band
+/// reader says ([`within`]). On a surface that reads no end of this carrier (a
+/// conic on a cone) the reader is asked alone, whose measured miss is as quick.
+///
+/// A line on a plane is asked at its two ends by the plane's own arm
+/// ([`plane_line`]), which are its whole answer.
+///
+/// `None` hands on to the arm's rungs, where no certificate was finished or the
+/// reader read in the band's gap as where the span is off. Where nothing decides
+/// it off, what was left undecided stays on the record: a member of a box may
+/// lie on the surface, and the rungs' answer is not that one's.
+fn lying<T: ScalarLanes>(
+    span: &Span<'_, T>,
+    surface: &geom::Surface<T>,
+    way: Route,
+    band: Band,
+) -> Option<MarginDiag> {
+    use super::carrier_distance::{RunReading, end_reading};
+    let carrier = span.carrier();
+    let on_a_plane = matches!(carrier, geom::Curve3::Line(_)) && way.door == Door::PlaneCrossing;
+    if !way.implemented || on_a_plane || !crate::edge_nurbs::is_analytic(surface) {
+        return None;
+    }
+    let (t0, t1) = span.params();
+    let read = k_stats::step(
+        "a point of the span is decided off the surface, so no member lies on it",
+        || {
+            let mut ends_on = true;
+            for (t, end) in [(t0, true), (t1, true), (geom::mid_param(t0, t1), false)] {
+                match end_reading(surface, carrier, t, band) {
+                    RunReading::Off => return Some(None),
+                    RunReading::On | RunReading::Unread => {}
+                    RunReading::EndInGap(_) | RunReading::Uncertified(_) => ends_on &= !end,
+                }
+            }
+            if !ends_on {
+                return None;
+            }
+            within(span, surface, band).ok()
+        },
+        |read| matches!(read, Some(None)),
+    );
+    read.flatten()
 }
 
 /// The end rule's run, read on the arm's surface ([`reaches`]): whether

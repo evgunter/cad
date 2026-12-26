@@ -3451,8 +3451,11 @@ pub fn require_cone_cap<T: Decide>(
 /// distance from the cone of the edge's farthest point, every one
 /// through the cone's residual ([`cone_offset`]):
 ///
-/// - a line lies on it, and is a generator as the inventory's question
-///   ([`require_cone_generator`]), under the iso parse's names;
+/// - a line lies on it over its span ([`require_line_on_cone`]), under the
+///   iso parse's name. A generator does, and so does a chord too short to
+///   leave the band: a loop's vector area reads either as the segment it is,
+///   so whether it is a generator is asked by the iso parse alone
+///   ([`require_cone_generator`]);
 /// - a circle is coaxial (`FaceRead::CircleAxisClass`) at the cone's
 ///   radius for its height (`RimRead::Fit`, the residual at the radius
 ///   and the centre's axial height), and neither tilted
@@ -3476,9 +3479,7 @@ fn require_on_cone<T: Decide>(
     band: Band,
 ) -> Result<(), PropsError> {
     match e.carrier {
-        Curve3::Line(geom::Line { dir, .. }) => {
-            require_cone_generator(apex, axis, slope, dir, e, band)
-        }
+        Curve3::Line(_) => require_line_on_cone(apex, axis, slope, e, band),
         Curve3::Circle(circle) => {
             let (center, n_c) = (circle.frame().origin(), circle.axis());
             let r_c = circle.radius();
@@ -3655,19 +3656,10 @@ fn require_cone_ellipse<T: Decide>(
     Ok(())
 }
 
-/// **A line segment lies on the cone, and is a generator.**
+/// **A line segment on the cone is a generator of it**: it lies on the cone
+/// ([`require_line_on_cone`]), and is one.
 ///
-/// Incidence first (`MeridianRead::OnSurface`), at an upper bound on
-/// the segment's distance from the cone, which at a point is `|f|`,
-/// `f = ρ·cos α − |h|·sin α` ([`cone_offset`]), with `ρ` its distance
-/// from the axis and `h` its height above the apex. Along the segment
-/// `h` is affine and `ρ` convex, so on each piece of it either side of
-/// the apex's plane `f` is convex: greatest at the piece's ends — the
-/// segment's, and where it crosses the plane, `f = ρ·cos α` — and below
-/// the chord of theirs by at most `cos α` times the radial sag
-/// ([`radial_sag`]). The ends and the crossing are exact.
-///
-/// Then whether the on-surface line is a generator, the inventory's
+/// Whether the on-surface line is a generator is the inventory's
 /// question (`MeridianRead::Generator`, [`cone_generator_miss`]): how far
 /// it leaves the line through the apex and its farther end. A line on the
 /// cone through the apex is a generator, and a line tipped in the tangent
@@ -3678,6 +3670,33 @@ fn require_cone_generator<T: Decide>(
     axis: UnitVec3<T>,
     slope: geom::ConeSlope<T>,
     dir: UnitVec3<T>,
+    e: &LoopEdge<T>,
+    band: Band,
+) -> Result<(), PropsError> {
+    require_line_on_cone(apex, axis, slope, e, band)?;
+    require_zero(
+        MeridianRead::Generator,
+        cone_generator_miss(apex, dir, e),
+        band,
+        Premise::Inventory,
+    )
+}
+
+/// **A line segment lies on the cone** over its whole span.
+///
+/// Incidence first (`MeridianRead::OnSurface`), at an upper bound on
+/// the segment's distance from the cone, which at a point is `|f|`,
+/// `f = ρ·cos α − |h|·sin α` ([`cone_offset`]), with `ρ` its distance
+/// from the axis and `h` its height above the apex. Along the segment
+/// `h` is affine and `ρ` convex, so on each piece of it either side of
+/// the apex's plane `f` is convex: greatest at the piece's ends — the
+/// segment's, and where it crosses the plane, `f = ρ·cos α` — and below
+/// the chord of theirs by at most `cos α` times the radial sag
+/// ([`radial_sag`]). The ends and the crossing are exact.
+fn require_line_on_cone<T: Decide>(
+    apex: Point3<T>,
+    axis: UnitVec3<T>,
+    slope: geom::ConeSlope<T>,
     e: &LoopEdge<T>,
     band: Band,
 ) -> Result<(), PropsError> {
@@ -3713,12 +3732,6 @@ fn require_cone_generator<T: Decide>(
         Margin::of(worst),
         band,
         Premise::OnSurface,
-    )?;
-    require_zero(
-        MeridianRead::Generator,
-        cone_generator_miss(apex, dir, e),
-        band,
-        Premise::Inventory,
     )
 }
 

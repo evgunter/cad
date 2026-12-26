@@ -9,7 +9,7 @@
 use geom_brep::EdgeReach;
 use geom_brep::PlacedReach;
 use geom_brep::sector_shape::CornerArm;
-use geom_core::{Band, Decide, Real, Sign, UnitVec3, Vec3};
+use geom_core::{Band, Decide, Real, Sign, UnitVec3, Vec3, k_stats};
 
 use crate::rows::WedgeNames;
 
@@ -272,11 +272,20 @@ pub(crate) enum Holds {
 /// with bends that read equal, `d` is [`Holds::Tied`]. Both answer
 /// before `wraps` is asked.
 ///
+/// **A side left undecided refuses only where the answer rests on it**
+/// ([`by_one_side`]): a short edge that runs almost straight on from one bound
+/// is in the band of that bound's line, and the other bound still puts it out
+/// of a corner under a half turn.
+///
 /// # Errors
 ///
 /// The escalation of a sign, or the straddle of its two readings, as
 /// `refuse` makes it; or `wraps`' own.
 #[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, superseded: each side is read detached, and an undecided one the answer does not rest on is superseded"
+)]
 pub(crate) fn corner_holds<N: geom_core::decision::Names, T: Decide, E>(
     names: &WedgeNames<N>,
     d: Aim<T>,
@@ -302,35 +311,108 @@ pub(crate) fn corner_holds<N: geom_core::decision::Names, T: Decide, E>(
     };
     let (dd, od, bd) = (d.dir.get(), out.dir.get(), back.dir.get());
     let at_out = pair_arm(out.reach, d.reach);
-    let mut s1 = sign(names.after_leaving(), n.dot(od.cross(dd)), at_out)?;
-    if s1 == Sign::Zero && sign(names.straight(), od.dot(dd), at_out)? == Sign::Positive {
-        match past(out, at_out, n.cross(od))? {
-            None => return Ok(Holds::Along),
-            Some(Sign::Zero) => return Ok(Holds::Tied { along_out: true }),
-            Some(s) => s1 = s,
+    let beside_out = || {
+        let side = sign(names.after_leaving(), n.dot(od.cross(dd)), at_out)?;
+        if side != Sign::Zero || sign(names.straight(), od.dot(dd), at_out)? != Sign::Positive {
+            return Ok(Beside::Side(side));
         }
-    }
+        Ok(match past(out, at_out, n.cross(od))? {
+            None => Beside::On(Holds::Along),
+            Some(Sign::Zero) => Beside::On(Holds::Tied { along_out: true }),
+            Some(side) => Beside::Side(side),
+        })
+    };
     let at_back = pair_arm(back.reach, d.reach);
-    let mut s2 = sign(names.before_arriving(), n.dot(dd.cross(bd)), at_back)?;
-    if s2 == Sign::Zero && sign(names.straight(), bd.dot(dd), at_back)? == Sign::Positive {
-        match past(back, at_back, bd.cross(n))? {
-            None => {}
-            Some(Sign::Zero) => return Ok(Holds::Tied { along_out: false }),
-            Some(s) => s2 = s,
+    let beside_back = || {
+        let side = sign(names.before_arriving(), n.dot(dd.cross(bd)), at_back)?;
+        if side != Sign::Zero || sign(names.straight(), bd.dot(dd), at_back)? != Sign::Positive {
+            return Ok(Beside::Side(side));
         }
+        Ok(match past(back, at_back, bd.cross(n))? {
+            None => Beside::Side(side),
+            Some(Sign::Zero) => Beside::On(Holds::Tied { along_out: false }),
+            Some(side) => Beside::Side(side),
+        })
+    };
+    let turn = || {
+        let arm = CornerArm::of(out.reach, back.reach);
+        sign(names.turn(), n.dot(od.cross(bd)), arm)
+    };
+    let (first, at_first) = k_stats::detached(beside_out);
+    if let Ok(Beside::On(holds)) = first {
+        k_stats::splice(at_first);
+        return Ok(holds);
     }
+    let (second, at_second) = k_stats::detached(beside_back);
+    let (s1, s2) = match (first, second) {
+        (Ok(Beside::Side(s1)), Ok(Beside::Side(s2))) => {
+            k_stats::splice(at_first);
+            k_stats::splice(at_second);
+            (s1, s2)
+        }
+        (Ok(Beside::On(holds)), _) | (Ok(_), Ok(Beside::On(holds))) => {
+            k_stats::splice(at_first);
+            k_stats::splice(at_second);
+            return Ok(holds);
+        }
+        // One side is undecided. The other may answer without it.
+        (first, second) => {
+            let (turned, at_turn) = k_stats::detached(turn);
+            let alone = match (&first, &second, turned) {
+                (Ok(Beside::Side(s)), Err(_), Ok(turn))
+                | (Err(_), Ok(Beside::Side(s)), Ok(turn)) => by_one_side(turn, *s),
+                _ => None,
+            };
+            let keep = |undecided: bool, log| match alone {
+                Some(_) if undecided => k_stats::splice_superseded(log),
+                _ => k_stats::splice(log),
+            };
+            keep(first.is_err(), at_first);
+            keep(second.is_err(), at_second);
+            k_stats::splice(at_turn);
+            return match (alone, first, second) {
+                (Some(holds), ..) => Ok(holds),
+                (None, Err(why), _) | (None, _, Err(why)) => Err(why),
+                (None, Ok(_), Ok(_)) => unreachable!("one of the two sides is undecided"),
+            };
+        }
+    };
     let either = s1 == Sign::Positive || s2 == Sign::Positive;
     let both = s1 == Sign::Positive && s2 == Sign::Positive;
-    let arm = CornerArm::of(out.reach, back.reach);
-    let holds = match sign(names.turn(), n.dot(od.cross(bd)), arm)? {
+    let holds = match turn()? {
         Sign::Positive => both,
         Sign::Negative => either,
-        Sign::Zero if sign(names.straight(), od.dot(bd), arm)? == Sign::Positive => {
-            wraps()? || both
+        Sign::Zero => {
+            let arm = CornerArm::of(out.reach, back.reach);
+            if sign(names.straight(), od.dot(bd), arm)? == Sign::Positive {
+                wraps()? || both
+            } else {
+                either
+            }
         }
-        Sign::Zero => either,
     };
     Ok(if holds { Holds::In } else { Holds::Out })
+}
+
+/// How a direction stands to one bound of a corner ([`corner_holds`]).
+enum Beside {
+    /// To this side of it, Positive into the corner.
+    Side(Sign),
+    /// Along it, which answers.
+    On(Holds),
+}
+
+/// **What one side alone says of a direction in a corner turning by `turn`**,
+/// `side` its side of either bound, not along it: a corner under a half turn
+/// holds what is inside both its bounds, and one over a half turn what is
+/// inside either, so one bound can put it out of the first and into the
+/// second. `None` where the other bound's side is needed.
+fn by_one_side(turn: Sign, side: Sign) -> Option<Holds> {
+    match (turn, side) {
+        (Sign::Positive, Sign::Zero | Sign::Negative) => Some(Holds::Out),
+        (Sign::Negative, Sign::Positive) => Some(Holds::In),
+        _ => None,
+    }
 }
 
 #[cfg(test)]
@@ -386,6 +468,50 @@ mod tests {
             read(Point3::new(0.0, 1e-9, 0.0)).is_err(),
             "in band: the gap is in the decision"
         );
+    }
+
+    /// **A side in band refuses only where the answer rests on it**, for
+    /// either bound, in a corner of 120° and in one of 240°. A direction that
+    /// runs almost straight on from a bound is in the band's gap of that
+    /// bound's line, and the other bound answers: out of the corner under a half
+    /// turn, in the one over it. One almost along the bound itself is in band of
+    /// both answers, and refuses.
+    ///
+    /// Red, the first four, where each side is decided before the other is read;
+    /// the rest where an undecided side is read as either of its answers.
+    #[test]
+    fn a_side_in_band_refuses_only_where_the_answer_rests_on_it() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let gap = 3e-9_f64.to_degrees();
+        let leaving = |deg: f64| {
+            let (s, c) = deg.to_radians().sin_cos();
+            Leaving::fixture(Vec3::new(c, s, 0.0), exact(1.0), Some(Vec3::zero()))
+        };
+        for (turn, d, want) in [
+            // Straight on from the leaving bound, then from the arriving one.
+            (120.0, 180.0, Some(Holds::Out)),
+            (240.0, 180.0, Some(Holds::In)),
+            (120.0, 300.0, Some(Holds::Out)),
+            (240.0, 60.0, Some(Holds::In)),
+            // Along the leaving bound, then the arriving one.
+            (120.0, 0.0, None),
+            (240.0, 0.0, None),
+            (120.0, 120.0, None),
+            (240.0, 240.0, None),
+        ] {
+            for off in [gap, -gap] {
+                let got = corner_holds(
+                    &crate::rows::FATE_CORNER,
+                    leaving(d + off).ray(),
+                    (leaving(0.0), leaving(turn)),
+                    || Ok::<bool, Escalation<FateRead>>(false),
+                    |e| e,
+                    Vec3::new(0.0, 0.0, 1.0),
+                    band,
+                );
+                assert_eq!(got.as_ref().ok(), want.as_ref(), "{turn}, {d}: {got:?}");
+            }
+        }
     }
 
     /// **The cut's corner reading decides a jet in two readings, a row at

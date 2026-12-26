@@ -79,6 +79,9 @@ geom_core::decisions! {
         BallClear,
         /// The ball's radius is within the carrier's reach.
         BallInReach,
+        /// A span is past the band's zero from the surface by the time it
+        /// stands the band's escalation from its end.
+        EndLeft,
     }
 }
 
@@ -298,12 +301,12 @@ pub(super) fn face_crossings<T: geom_brep::ScalarLanes + StoresCrossing + Bounds
     let windowed = !windows.is_empty();
     let mut out = Vec::with_capacity(meetings.len());
     for m in meetings {
-        // The boundary before the end rule (C5): the run that joins a root to
-        // its end is read against it before the end has the root.
-        if let OnSpan::Joined { end, run, .. } = m.on_span {
-            // question-mark: which — a joined end's run against the boundary: which meeting the
+        // The boundary before the end rule (C5): the stretch that an end is on
+        // the surface by is read against it before the end has the meeting.
+        if let Some(end) = m.on_span.end() {
+            // question-mark: which — an end's stretch against the boundary: which meeting the
             // face holds first is the event.
-            match on_the_run(y, (face_is, face), surface, span, (end, run), band)? {
+            match past_an_end(y, (face_is, face), surface, span, end, band)? {
                 OnTheTrim::At(t, p, placed) => {
                     out.push(FaceMeeting::Inside { t, p, placed });
                     break;
@@ -486,78 +489,146 @@ enum OnTheTrim<T: Real> {
     Unread(TrimWhy),
 }
 
+/// **[`on_the_stretch`] of `end`**, and of the span's other end too where the
+/// span is closed: its two ends are one point, and a meeting there is listed at
+/// one of them.
+///
+/// A surface with no distance here (a spline) has no stretch to read, and an
+/// end there is given a root by its chord alone.
+///
+/// # Errors
+///
+/// [`on_the_stretch`]'s.
+// bounds: driver — the trim side's seam: `Bounds` for the boundary prune
+// ([`edge_clear_of_ball`]) and for where an unread member's window stands
+fn past_an_end<T: geom_brep::ScalarLanes + StoresCrossing + Bounds>(
+    y: &Body<T>,
+    (face_is, face): (super::Operand, FaceKey),
+    surface: &geom::Surface<T>,
+    span: &Span<'_, T>,
+    end: SpanEnd,
+    band: Band,
+) -> Result<OnTheTrim<T>, BooleanError> {
+    let from = |end| Stored::at_end(span, end);
+    let point = |end| span.carrier().eval(from(end).at());
+    if foot(surface, point(end)).is_none() {
+        return Ok(OnTheTrim::Apart);
+    }
+    let other = match end {
+        SpanEnd::Start => SpanEnd::Stop,
+        SpanEnd::Stop => SpanEnd::Start,
+    };
+    let closed = !gap_clears((point(end) - point(other)).norm(), T::zero(), band);
+    for end in [Some(end), closed.then_some(other)].into_iter().flatten() {
+        // question-mark: which — the end the span was listed at, then its twin: the one point's
+        // stretches, either of which may hold the event.
+        let read = on_the_stretch(y, (face_is, face), surface, span, end, band)?;
+        if !matches!(read, OnTheTrim::Apart) {
+            return Ok(read);
+        }
+    }
+    Ok(OnTheTrim::Apart)
+}
+
+/// **Whether `span` is proved past the band's zero from `surface` by the
+/// time it stands the band's escalation from its end `from`**, the nearest a
+/// point decided apart from the end stands: the end's stretch then holds no
+/// such point, and no member of a boundary is met on it. So for every end
+/// that the span leaves the surface from at more than a shallow angle, and no
+/// member is asked. Where it is not proved so, the stretch is read, and what was
+/// not proved is superseded by its answer ([`decided_past`]).
+///
+/// The distance along the span is metred at the end's own speed; a span with
+/// none there is read.
+fn leaves_at_the_end<T: Decide>(
+    surface: &geom::Surface<T>,
+    span: &Span<'_, T>,
+    from: &Stored<T>,
+    band: Band,
+) -> bool {
+    let (t0, t1) = geom_brep::curve_face::ascending(span.params());
+    let step = band.escalate_width().at::<T>() / span.carrier().deriv(from.at()).norm();
+    if !step.is_bounded() {
+        return false;
+    }
+    // One of the two is past the span, and is held to the end itself.
+    [from.at() - step, from.at() + step].into_iter().any(|s| {
+        let at = span.carrier().eval(s.max(t0).min(t1));
+        foot(surface, at)
+            .is_some_and(|(off, _, _)| past_the_zero(off.abs(), band) == Ok(Sign::Positive))
+    })
+}
+
+/// How a distance `off` a surface stands to the band's zero, read exactly.
+fn past_the_zero<T: Decide>(off: T, band: Band) -> Result<Sign, Indeterminate> {
+    let past = Margin::of(off - band.zero_width().at::<T>());
+    geom_core::k_stats::prove(FaceReadingRead::EndLeft, past)
+        .map_err(geom_core::decision::Escalation::erased)
+}
+
 /// **The nearest place to `end` where `span` meets `face`'s boundary on the
-/// `run` that joins a root to that end, apart from the end** (C5's
+/// stretch by which that end is on the surface, apart from the end** (C5's
 /// crossing-side clause): the span meets that member there, and is split
-/// there. The rest of the run is the pieces', each read again with an end at
-/// the split.
+/// there. The rest of the stretch is the pieces', each read again with an end
+/// at the split.
 ///
-/// It is read from the end, whose place the body has, and not from the
-/// root: the run is on the surface throughout, so one that joins several
-/// roots is read as one that joins one, and a searched root is never stored.
-/// The end has the root wherever the span meets the boundary, so each place
-/// on the run is a meeting of its own, where a crossing strictly inside the
-/// span is one meeting with at most one ([`on_the_trim`]).
+/// It is read from the end, whose place the body has, and not from a root of
+/// the carrier: where on the stretch the root stands changes nothing, and a
+/// searched root is never stored. The end has the meeting wherever the span
+/// meets the boundary, so each place on the stretch is a meeting of its own,
+/// where a crossing strictly inside the span is one meeting with at most one
+/// ([`on_the_trim`]).
 ///
-/// The places are gathered as a crossing's are ([`Beside`]), on the end's
-/// whole stretch: how the span parts from a member is read where it does. A
-/// member not read there is asked again over the run alone ([`to_the_root`]),
-/// and over the way to the nearest place alone ([`Beside::unread_to`]): what
-/// it does farther on is no part of this answer. The member that the place is
-/// on, or the end, is read clear of them ([`Beside::misses`]). The cell the
-/// place is on is asked last, of the nearest alone.
+/// The places are gathered as a crossing's are ([`Beside`]). A member that the
+/// pass leaves open is read by whether the span misses it
+/// ([`Beside::unread_past_misses`]) or where it comes closest
+/// ([`Beside::search`]), and then over the way to the nearest place alone
+/// ([`Beside::unread_to`]): what it does farther on is no part of this answer.
+/// The member that the place is on, or the end, is read clear of them
+/// ([`Beside::misses`]). The cell the place is on is asked last, of the nearest
+/// alone.
 ///
 /// What would leave a piece read against no member refuses: a member still not
 /// read, places in no decided order from the end, one in the band's gap of the
 /// nearest, and one that the span is not shown to stay on the surface to, unless
 /// it is decided farther than the nearest.
 ///
-/// A place past the root is not read
-/// (`work/splice/a-short-span-within-the-band-from-end-to-end-is-answered-as-a-meeting-not-as-lying-on-the-surface.md`).
-///
 /// # Errors
 ///
 /// [`Beside`]'s.
 // bounds: driver — the trim side's seam: `Bounds` for the boundary prune
 // ([`edge_clear_of_ball`]) and for where an unread member's window stands
-fn on_the_run<T: geom_brep::ScalarLanes + StoresCrossing + Bounds>(
+fn on_the_stretch<T: geom_brep::ScalarLanes + StoresCrossing + Bounds>(
     y: &Body<T>,
     (face_is, face): (super::Operand, FaceKey),
     surface: &geom::Surface<T>,
     span: &Span<'_, T>,
-    (end, run): (SpanEnd, (T::Value, T::Value)),
+    end: SpanEnd,
     band: Band,
 ) -> Result<OnTheTrim<T>, BooleanError> {
     let from = Stored::at_end(span, end);
     decided_past(|| {
-        let past = |s| past_the_run(span.carrier(), run, s, band);
+        if leaves_at_the_end(surface, span, &from, band) {
+            return Ok(OnTheTrim::Apart);
+        }
         let stretch = from.part_about(span, surface, band);
-        let Some(whole) = Beside::of(y, (face_is, face), surface, (span, &from, stretch), band)?
+        let Some(beside) = Beside::of(y, (face_is, face), surface, (span, &from, stretch), band)?
         else {
             return Ok(OnTheTrim::Apart);
         };
+        let mut found = beside.places();
+        let unread = beside.unread_past_misses()?;
+        let mut searched = Places::none();
+        if unread.is_some() {
+            beside.search(&mut searched);
+        }
         // A member left open beside the end is the end's to decide.
         let open = |why| {
-            let in_gap = whole.in_gap(from.at());
+            let in_gap = beside.in_gap(from.at());
             in_gap.map_or_else(|| boundary_why(why), |diag| TrimWhy::End(end, diag))
         };
-        let mut found = whole.places(past);
-        let mut parts = vec![whole.part.params()];
-        let mut unread = None;
-        if whole.unread(past).is_some() {
-            let to_root = to_the_root(span.carrier(), from.at(), stretch, past, band);
-            let cut = Beside::of(y, (face_is, face), surface, (span, &from, to_root), band)?;
-            if let Some(cut) = cut {
-                parts.push(cut.part.params());
-                found.add(cut.places(past), band);
-                unread = cut.unread_past_misses(&parts, past)?;
-                if unread.is_some() {
-                    let mut searched = Places::none();
-                    cut.search(past, &mut searched);
-                    found.add(searched, band);
-                }
-            }
-        }
+        let closest = searched.in_gap;
+        found.add(searched, band);
         let from_end = |s: T| (s - from.at()).abs();
         let nearest = found.places.iter().position(|a| {
             let nearer = |b: &OnMember<T, Option<super::reduce::Placed>>| {
@@ -574,11 +645,11 @@ fn on_the_run<T: geom_brep::ScalarLanes + StoresCrossing + Bounds>(
         let nearest = nearest.map(|i| found.places.swap_remove(i));
         // Nor is one in the band's gap of the nearest told apart from it, and
         // the piece from there on would start in the gap of its member.
-        let beside = nearest.iter().find_map(|n| {
+        let in_gap = nearest.iter().find_map(|n| {
             let mut others = found.places.iter();
             others.find_map(|b| n.stands_from(b, band).err())
         });
-        if let Some(diag) = beside {
+        if let Some(diag) = in_gap {
             return Ok(OnTheTrim::Unread(TrimWhy::InBand(diag)));
         }
         // One left out that is decided farther is no part of the answer.
@@ -591,51 +662,22 @@ fn on_the_run<T: geom_brep::ScalarLanes + StoresCrossing + Bounds>(
             return Ok(OnTheTrim::Unread(why));
         }
         let Some(place) = nearest else {
-            return Ok(unread.map_or(OnTheTrim::Apart, |why| OnTheTrim::Unread(open(why))));
+            // With no place, a member in the gap where the span comes closest to
+            // it is that point's to name.
+            return Ok(unread.map_or(OnTheTrim::Apart, |why| {
+                OnTheTrim::Unread(match open(why) {
+                    end @ TrimWhy::End(..) => end,
+                    member => closest.map_or(member, TrimWhy::InBand),
+                })
+            }));
         };
-        let place = whole.placed(place)?;
-        match whole.unread_to(&place)? {
+        let place = beside.placed(place)?;
+        match beside.unread_to(&place)? {
             Some(why) => Ok(OnTheTrim::Unread(open(why))),
-            None => whole.stored(place),
+            None => beside.stored(place),
         }
     })
 }
-
-/// **The part of a run's span from its end, at `end`, to its root**: `part`,
-/// cut at a point `past` the run within the band's escalation of one that is
-/// not. A member may be left open there that the whole stretch reads, since the
-/// part may end in the band's gap of it, so it is no part to read first.
-fn to_the_root<T: Decide>(
-    carrier: &geom::Curve3<T>,
-    end: T,
-    part: (T, T),
-    past: impl Fn(T) -> bool,
-    band: Band,
-) -> (T, T) {
-    let cut = |far: T| {
-        if !past(far) {
-            return far;
-        }
-        let (mut on, mut far) = (end, far);
-        for _ in 0..RUN_HALVINGS {
-            let gap = (carrier.eval(on) - carrier.eval(far)).norm();
-            if !gap_clears(gap, T::zero(), band) {
-                break;
-            }
-            let mid = geom::mid_param(on, far);
-            if past(mid) { far = mid } else { on = mid }
-        }
-        far
-    };
-    (cut(part.0), cut(part.1))
-}
-
-/// How often [`to_the_root`] halves at most: from a kilometre to a
-/// nanometre, or from a metre to a picometre. Where it stops short of the
-/// band's escalation, the part is longer than it need be, and no answer
-/// rests on where it ends.
-// work-bound: construction — the part is cut at the last point halved to, past where it need end
-const RUN_HALVINGS: usize = 40;
 
 /// How many points [`Beside::misses`] asks at most towards an end of the way.
 /// Where the last is still clear of the edge, more of the way is read than
@@ -648,37 +690,12 @@ const WAY_HALVINGS: usize = 40;
 // work-bound: construction — the edge is asked of the pair's own pass instead
 const WAY_BALLS: usize = 64;
 
-/// Whether the point of `carrier` at `t` is decided apart from every point
-/// of the ascending `run`, on the value channel, where the run is.
-///
-/// A point past the root and not decided apart from it, in the band's gap or
-/// nearer, is on the run, and nothing escalates over which side of the root it
-/// stands on: C5 splits the span there on either side, as long as the span is
-/// on the surface to it, which [`Beside`] asks. A boundary meeting at the root
-/// itself would else be read or not by the rounding of the two.
-fn past_the_run<T: Decide>(
-    carrier: &geom::Curve3<T>,
-    (lo, hi): (T::Value, T::Value),
-    t: T,
-    band: Band,
-) -> bool {
-    let (carrier, t) = (carrier.value_view(), t.without_tangent());
-    let apart = |end| {
-        gap_clears(
-            (carrier.eval(t) - carrier.eval(end)).norm(),
-            <T::Value as Real>::zero(),
-            band,
-        )
-    };
-    before(t, lo) && apart(lo) || before(hi, t) && apart(hi)
-}
-
-/// **An end's run as `read` reads it**, its undecided readings
+/// **An end's stretch as `read` reads it**, its undecided readings
 /// superseded where it answers: a member not decided clear of it is
 /// read against it, and a member's own reading that is left open refuses.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, superseded: an end's run read to an answer, past members not decided clear of it"
+    reason = "reader door, superseded: an end's stretch read to an answer, past members not decided clear of it"
 )]
 fn decided_past<T: Real>(
     read: impl FnOnce() -> Result<OnTheTrim<T>, BooleanError>,
@@ -771,10 +788,10 @@ fn on_the_trim<T: geom_brep::ScalarLanes + StoresCrossing + Bounds>(
         return Ok(OnTheTrim::Apart);
     };
     let none = |_| false;
-    let mut found = beside.places(none);
+    let mut found = beside.places();
     let unread = beside.unread(none);
     if unread.is_some() {
-        beside.search(none, &mut found);
+        beside.search(&mut found);
     }
     // Every one of them is the crossing's place, or the span does not say
     // which is, so each is asked for its cell.
@@ -802,8 +819,7 @@ fn on_the_trim<T: geom_brep::ScalarLanes + StoresCrossing + Bounds>(
 /// pass could not read a member, the span's closest to each edge, where the
 /// edge's own closest point there is not decided apart from it
 /// ([`Self::search`]). Each is asked the same two questions: is it on the
-/// stretch, and which member holds it. A caller's `past` says which
-/// parameters it leaves out as past what it reads.
+/// stretch, and which member holds it.
 ///
 /// A meeting at an end of the span is not in the list: the end has it.
 ///
@@ -839,6 +855,9 @@ struct Places<T: Real> {
     /// Where the span meets the boundary and is not shown to stay on the
     /// surface to there, each with why.
     left_out: Vec<(T, Option<Indeterminate>)>,
+    /// The first closest point of a search that stands in the band's gap of
+    /// the boundary, by its reading.
+    in_gap: Option<Indeterminate>,
 }
 
 impl<T: Decide> Places<T> {
@@ -846,6 +865,7 @@ impl<T: Decide> Places<T> {
         Self {
             places: Vec::new(),
             left_out: Vec::new(),
+            in_gap: None,
         }
     }
 
@@ -930,15 +950,12 @@ impl<'a, T: geom_brep::ScalarLanes + StoresCrossing + Bounds> Beside<'a, T> {
     }
 
     /// The pass's meetings on the stretch.
-    fn places(&self, past: impl Fn(T) -> bool) -> Places<T> {
+    fn places(&self) -> Places<T> {
         let mut found = Places::none();
         for m in self.located.meetings() {
             let geom_brep::curve_pair::Hit::On { t, .. } = m.on_span else {
                 continue;
             };
-            if past(t) {
-                continue;
-            }
             match self.until(t) {
                 Between::Leaves => {}
                 Between::Undecided(diag) => found.left_out.push((t, diag)),
@@ -996,34 +1013,23 @@ impl<'a, T: geom_brep::ScalarLanes + StoresCrossing + Bounds> Beside<'a, T> {
     }
 
     /// [`Self::unread`], of the members but each edge the span is shown to
-    /// miss on its way from the meeting to the far end of one of `parts`
-    /// ([`Self::misses`]). The meeting is at an end of each of them, and each
-    /// holds this part.
-    fn unread_past_misses(
-        &self,
-        parts: &[(T, T)],
-        past: impl Fn(T) -> bool,
-    ) -> Result<Option<BoundaryRefusal>, BooleanError> {
-        if self.unread(&past).is_none() {
+    /// miss on its way from the meeting, at one end of the part, to the other
+    /// ([`Self::misses`]).
+    fn unread_past_misses(&self) -> Result<Option<BoundaryRefusal>, BooleanError> {
+        let any = |_| false;
+        if self.unread(any).is_none() {
             return Ok(None);
         }
-        let from = self.from.at();
-        let missed = self.edges_that(|edge| {
-            for &(lo, hi) in parts {
-                let far = if before(lo, from) { lo } else { hi };
-                if self.misses(edge, far, false)? {
-                    return Ok(true);
-                }
-            }
-            Ok(false)
-        })?;
+        let (lo, hi) = self.part.params();
+        let far = if before(lo, self.from.at()) { lo } else { hi };
+        let missed = self.edges_that(|edge| self.misses(edge, far, false))?;
         let rest = self.boundary.located_but(
             |edge| missed.contains(&edge.key),
             None,
             &self.part,
             self.band,
         );
-        Ok(self.unread_of(&faultless(rest)?, past))
+        Ok(self.unread_of(&faultless(rest)?, any))
     }
 
     /// Why a member is not read between the meeting and `place`, by the pass
@@ -1178,7 +1184,7 @@ impl<'a, T: geom_brep::ScalarLanes + StoresCrossing + Bounds> Beside<'a, T> {
     }
 
     /// The span's closest point to each edge, where the two meet there.
-    fn search(&self, past: impl Fn(T) -> bool, found: &mut Places<T>) {
+    fn search(&self, found: &mut Places<T>) {
         let band = self.band;
         for member in &self.boundary.edges {
             // On the line the edge stores: the body keeps what is solved from
@@ -1188,11 +1194,19 @@ impl<'a, T: geom_brep::ScalarLanes + StoresCrossing + Bounds> Beside<'a, T> {
             let [t, u] = geom_brep::curve_pair::placed(pair);
             let p = self.span.carrier().eval(t);
             let inside = geom_brep::curve_pair::Place::Inside;
-            if past(t) || self.span.place_param(t, band).ok() != Some(inside) {
+            if self.span.place_param(t, band).ok() != Some(inside) {
                 continue;
             }
-            let Ok(Some(placed)) = self.on_member(p) else {
-                continue;
+            let placed = match self.on_member(p) {
+                Ok(Some(placed)) => placed,
+                Ok(None) => continue,
+                Err(refused) => {
+                    if self.until(t) != Between::Leaves {
+                        let diag = refused.escalated().map(|(_, diag)| diag);
+                        found.in_gap = found.in_gap.or(diag);
+                    }
+                    continue;
+                }
             };
             // On the boundary, but by another point than the pair's.
             if gap_clears((p - edge.carrier().eval(u)).norm(), T::zero(), band) {

@@ -260,15 +260,17 @@ fn a_rational_arc_crosses_a_plane_and_a_cylinder() {
         (p.x - 0.5).abs() < 1e-9 && (p.y - 0.75f64.sqrt()).abs() < 1e-9,
         "{p:?}"
     );
-    // The arc lies on the unit cylinder about the origin: the composite is
-    // zero to rounding everywhere, which no cut reads a sign of.
+    // The arc lies on the unit cylinder about the origin.
     let own = Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
         radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
-    let got = read(&arc, &own);
+    let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(arc));
+    let span = Span::new(&carrier, (0.0, 1.0));
+    let band = Band::linear(geom_core::Tol::witness()).unwrap();
+    let got = cross(&span, &own, band);
     assert!(
-        matches!(got, Err(MeetFault::Unsettled(Unsettled::Tangency))),
+        matches!(&got, Ok(found) if matches!(found.pose, crate::curve_face::Pose::Lies(_))),
         "{got:?}"
     );
 }
