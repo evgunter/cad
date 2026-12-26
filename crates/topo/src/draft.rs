@@ -1868,15 +1868,26 @@ impl<'b, T: geom_brep::ScalarLanes + crate::props::AtRestPolicy> Beside<'b, T> {
         if curved.is_empty() {
             return Ok(beside);
         }
-        for edge in body.edge_views() {
-            let (start, end) = crate::query::edge_ends(body, edge.key());
-            let sides = crate::edge_faces(body, edge.key());
-            if sides.iter().any(|&f| beside.wall_of(f).is_some())
-                && (curved.contains(&start) || curved.contains(&end))
-            {
-                let plan = beside.section(edge, sides, (start, end))?;
-                beside.plans.push(plan);
-            }
+        let crossing: Vec<_> = (body.edge_views())
+            .filter_map(|edge| {
+                let ends = crate::query::edge_ends(body, edge.key());
+                let sides = crate::edge_faces(body, edge.key());
+                (sides.iter().any(|&f| beside.wall_of(f).is_some())
+                    && (curved.contains(&ends.0) || curved.contains(&ends.1)))
+                .then_some((edge, sides, ends))
+            })
+            .collect();
+        // A section that reads no region is one for all the edges on it.
+        let pairs = crate::offset_derive::PairSections::new(crossing.iter().filter_map(
+            |&(_, sides, _)| {
+                let [a, b] = sides.map(|f| body.proven_face(f).expect_described().kind());
+                let worn = sides.map(|f| proven(&body.faces, f, EntityId::Face).surface);
+                (!geom_brep::pair_section::reads_region(a, b)).then_some((worn, None))
+            },
+        ));
+        for (edge, sides, ends) in crossing {
+            let plan = beside.section(edge, sides, ends, &pairs)?;
+            beside.plans.push(plan);
         }
         for &vertex in curved {
             beside.place(vertex)?;
@@ -1895,6 +1906,7 @@ impl<'b, T: geom_brep::ScalarLanes + crate::props::AtRestPolicy> Beside<'b, T> {
         edge: crate::EdgeView<'b, T>,
         [a, b]: [FaceKey; 2],
         (start, end): (VertexKey, VertexKey),
+        pairs: &crate::offset_derive::PairSections<T>,
     ) -> Result<crate::replace_face::EdgePlan<T>, DraftError<T>> {
         let (body, band, key) = (self.body, self.band, edge.key());
         let at = Cell::Edge(key);
@@ -1934,7 +1946,7 @@ impl<'b, T: geom_brep::ScalarLanes + crate::props::AtRestPolicy> Beside<'b, T> {
                 crate::wedge_reach(body, [a, b], curve.carrier(), span, band).bounds(),
             ),
             band,
-            (crate::offset_derive::section_marches::<T>(), (None, None)),
+            (crate::offset_derive::section_marches(pairs), (None, None)),
         )
         .map_err(|error| self.refusal(at, error))
     }

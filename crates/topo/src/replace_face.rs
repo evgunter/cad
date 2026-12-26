@@ -7210,7 +7210,15 @@ mod pose_reach_rows {
         ends_agree("the edge", [&from(Some(slot)), &from(None)]);
         let listed = slot.components().expect("the pair is marched");
         let at = curve.ders1(0.5 * (over.0 + over.1));
-        let there = continuing_at(listed, walls, at, band());
+        let there = continuing_at(
+            listed,
+            (
+                [walls.0, walls.1],
+                crate::offset_derive::Continued::seed(curve, *over),
+            ),
+            at,
+            band(),
+        );
         assert!(
             matches!(there, Ok(Err(SectionVerdict::NoBranch))),
             "the pair's march has no loop for the edge, got {there:?}"

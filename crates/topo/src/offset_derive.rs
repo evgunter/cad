@@ -3971,6 +3971,8 @@ mod branches {
             &geom::Surface::Cylinder { frame, radius },
         );
         let at = (Point3::new(-0.37, 0.0, 0.0), -Vec3::unit_y());
+        let through = Curve3::line(at.0 - at.1, -geom_core::UnitVec3::exact_y());
+        let edge = super::Continued::seed(&through, (0.0, 2.0));
         let listed = |c: &Curve3<f64>| {
             geom_brep::CarriedComponent::closed_loop(c, [true, true]).expect("a loop")
         };
@@ -3986,7 +3988,8 @@ mod branches {
             ([near.clone(), beside.clone()], 0),
             ([beside.clone(), near.clone()], 1),
         ] {
-            let got = continuing_at(&components, walls, at, band).expect("decided");
+            let got =
+                continuing_at(&components, ([walls.0, walls.1], edge), at, band).expect("decided");
             assert!(matches!(got, Ok((i, false)) if i == right), "{got:?}");
         }
     }
