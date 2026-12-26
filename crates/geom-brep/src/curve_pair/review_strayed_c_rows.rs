@@ -92,16 +92,32 @@ fn a_corner_in_the_gap_of_the_band_is_not_answered_over() {
     assert!(wrong.is_empty(), "answered: {wrong:#?}");
 }
 
-/// The same over a box about the corner's height, five zeros give or take two: a
-/// box that closes holds no undecided reading at any member.
+/// **A box that closes answers as every member does**: the same corner, its
+/// height boxed inside the band's gap.
 #[test]
-fn a_box_about_a_corner_in_the_gap_is_left_open() {
-    let h = Interval::from_bounds(3.0 * Z, 7.0 * Z);
-    for lean in [2e-6, 2e-5] {
-        for slow in [1.0, 10.0, 1e3] {
-            for read in beside::<Interval>(1, (lean, slow), h) {
-                assert!(read.0.is_none() || read.1 > 0, "closed at {lean:e}, {slow}: {read:?}");
+fn a_box_about_a_corner_in_the_gap_answers_as_its_members_do() {
+    let (mut wrong, mut closed) = (Vec::new(), 0);
+    for degree in 1..=3 {
+        for lean in [2e-5, 2e-4, 2e-3, 0.1] {
+            for slow in [3.0, 10.0, 1e2, 1e3, 1e5] {
+                for (lo, hi) in [(1.2, 1.7), (1.4, 2.1), (1.9, 2.1), (2.0, 8.0), (4.5, 5.5), (7.0, 9.0)] {
+                    let boxed = beside::<Interval>(degree, (lean, slow), Interval::from_bounds(lo * Z, hi * Z));
+                    for (order, read) in boxed.into_iter().enumerate() {
+                        if read.0.is_none() || read.1 > 0 {
+                            continue;
+                        }
+                        closed += 1;
+                        let member = |k: usize| lo + (hi - lo) * k as f64 / 20.0;
+                        let says = |k| beside::<f64>(degree, (lean, slow), member(k) * Z)[order].0;
+                        let other = (0..=20).filter(|&k| says(k) != read.0).count();
+                        if other > 0 {
+                            wrong.push((degree, lean, slow, (lo, hi), order, read, other));
+                        }
+                    }
+                }
             }
         }
     }
+    println!("{closed} boxes close");
+    assert!(wrong.is_empty(), "{} of {closed}: {wrong:#?}", wrong.len());
 }

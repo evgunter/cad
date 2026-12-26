@@ -237,3 +237,90 @@ fn poly_sweep() {
         println!("== fam {fam} z {z:e}: {count:?} {secs:.1}s worst {worst:?}");
     }
 }
+
+/// Boxes of one corner's coordinate, aimed at where the `f64` answer turns.
+#[test]
+#[ignore]
+fn poly_boxes() {
+    use geom::StoresFoot;
+    use geom_core::spline::Knots;
+    use geom_core::{Interval, k_stats::Bracket, test_support::fixture as fx};
+    fn curve<T: StoresFoot>(s: &Side, mv: Option<(usize, T)>) -> (Curve3<T>, (T, T)) {
+        let k = |x: f64| fx::<T>(x);
+        let d = |i: usize, x: f64| match mv { Some((m, p)) if m == i => k(x) + p, _ => k(x) };
+        let v: Vec<[T; 2]> = s.v.iter().enumerate().map(|(i, q)| [d(2 * i, q[0]), d(2 * i + 1, q[1])]).collect();
+        let p3 = |q: [T; 2]| Point3::new(q[0], q[1], T::zero());
+        if s.line {
+            let e = sub(s.v[1], s.v[0]);
+            return (Curve3::line(p3(v[0]), UnitVec3::squared(Vec3::new(k(e[0]), k(e[1]), T::zero()))), (T::zero(), k(e[0].hypot(e[1]))));
+        }
+        let n = s.deg;
+        let (mut net, mut kn) = (vec![v[0]], vec![s.t[0]; n + 1]);
+        for i in 0..v.len() - 1 {
+            for c in 1..=n { let f = k(c as f64) / k(n as f64); net.push(if c == n { v[i + 1] } else { [0, 1].map(|a| v[i][a] * (T::one() - f) + v[i + 1][a] * f) }); }
+            kn.extend(core::iter::repeat_n(s.t[i + 1], n));
+        }
+        kn.push(*s.t.last().unwrap());
+        let kn = Knots::<f64>::from(KnotVector::clamped(kn, n).unwrap()).fixture_at(|x| fx::<T>(x));
+        let w = vec![T::one(); net.len()];
+        (Curve3::Nurbs(Arc::new(NurbsCurve3::new(kn, net.into_iter().map(p3).collect(), w).unwrap())), (k(s.t[0]), k(*s.t.last().unwrap())))
+    }
+    #[derive(PartialEq, Debug, Clone)]
+    struct A { ok: bool, open: usize, pts: Vec<(String, String)> }
+    fn read<T: StoresFoot>(a: &Side, b: &Side, flip: bool, mv: Option<(usize, usize, T)>) -> A {
+        let of = |s: usize| mv.filter(|m| m.0 == s).map(|m| (m.1, m.2));
+        let ((ca, sa), (cb, sb)) = (curve::<T>(a, of(0)), curve::<T>(b, of(1)));
+        let (pa, pb) = (Span::new(&ca, sa), Span::new(&cb, sb));
+        let br = Bracket::open();
+        let got = if flip { meet(&pb, &pa, band()) } else { meet(&pa, &pb, band()) };
+        let open = br.finish().escalations.len();
+        let hit = |h: &super::Hit<T>| match h { super::Hit::On { .. } => "on".to_string(), super::Hit::End(e) => format!("{e:?}") };
+        match got { Ok(m) => A { ok: true, open, pts: m.points.iter().map(|m| (hit(&m.on_a), hit(&m.on_b))).collect() }, Err(r) => A { ok: false, open, pts: r.found.iter().map(|m| (hit(&m.on_a), hit(&m.on_b))).collect() } }
+    }
+    let z = band().zero();
+    let mut count = std::collections::BTreeMap::<String, usize>::new();
+    let mut shown = 0;
+    let fams = std::env::var("PC_FAM").ok().map_or(vec![1, 2, 4, 5], |f| vec![f.parse().unwrap()]);
+    for i in 0..var("PC_N", 300) { for &fam in &fams {
+        let mut r = Rng::from_seed(var("PC_SEED", 1) * 1_000_003 + i * 7 + fam as u64);
+        let (mut a, mut b) = if fam == 5 {
+            // an edge that ends on (or by) a corner of a creased spline, at a wide or shallow angle
+            let d = r.range(-3.2, 3.2); let turn = sg(&mut r) * r.log_uniform(1e-3, 3.0);
+            let lean = if r.below(2) == 0 { r.range(-3.0, 3.0) } else { sg(&mut r) * r.log_uniform(1e-3, 0.3) };
+            let go = |a: f64, l: f64| [a.cos() * l, a.sin() * l];
+            let l = r.range(0.2, 1.0);
+            let by = go(r.range(-3.0, 3.0), if r.below(2) == 0 { 0.0 } else { r.log_uniform(0.05, 0.9) * z });
+            (side(&mut r, vec![by, go(d + lean, l)]), side(&mut r, vec![go(d, -0.7), [0.0, 0.0], go(d + turn, 0.8)]))
+        } else { draw(&mut r, fam, z) };
+        a.w = false; b.w = false;
+        let flip = r.below(2) == 0;
+        for (sd, m) in [(0, r.below(2 * a.v.len())), (1, r.below(2 * b.v.len())), (1, r.below(2 * b.v.len()))] {
+            if [&a, &b][sd].line && m > 1 { continue; }
+            let member = |x: f64| read::<f64>(&a, &b, flip, Some((sd, m, x)));
+            let mid = member(0.0);
+            if !mid.ok || mid.open > 0 { *count.entry("middle not clean".into()).or_default() += 1; continue; }
+            let mut turn = None;
+            for w in (0..22).map(|k| z * 0.004 * 1.6f64.powi(k)) { for s in [1.0, -1.0] {
+                if turn.is_none() && member(s * w) != mid {
+                    let (mut lo, mut hi) = (0.0, s * w);
+                    for _ in 0..22 { let m = 0.5 * (lo + hi); if member(m) == mid { lo = m } else { hi = m } }
+                    turn = Some(hi.abs());
+                }
+            } }
+            let halves = turn.map_or(vec![z, 30.0 * z], |t: f64| vec![0.1 * t, 0.5 * t, 0.9 * t, 1.0001 * t, 1.1 * t, 1.5 * t, 3.0 * t]);
+            for h in halves {
+                let past = turn.is_some_and(|t| h > t);
+                let bx = read::<Interval>(&a, &b, flip, Some((sd, m, Interval::from_bounds(-h, h))));
+                let closed = bx.ok && bx.open == 0;
+                *count.entry(format!("fam {fam} {} {}", if past { "past the turn" } else { "within" }, if closed { "closed" } else { "open" })).or_default() += 1;
+                if !closed { continue; }
+                let bad: Vec<_> = (-10..=10).map(|k| h * k as f64 / 10.0).chain([0.9999 * h, -0.9999 * h]).filter(|&x| member(x) != bx).collect();
+                if !bad.is_empty() {
+                    *count.entry(format!("fam {fam} WRONG {}", if member(bad[0]).ok { "other" } else { "refuses" })).or_default() += 1;
+                    if shown < var("PC_SHOW", 3) { shown += 1; println!("fam {fam} i {i} flip {flip} mv {sd} {m} h {h:e} {bx:?} {:e} {:?}\n {a:?}\n {b:?}", bad[0], member(bad[0])); }
+                }
+            }
+        }
+    } }
+    println!("== boxes z {z:e} {count:#?}");
+}
