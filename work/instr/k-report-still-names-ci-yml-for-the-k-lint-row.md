@@ -61,3 +61,12 @@ large-K lint, and the local script is gone. K-REPORT's 2026-11-10
 INSTR addendum notes the drift; the re-wording is this row's.
 
 - 2026-12-24: re-banded P3 to P4: it is a doc naming the wrong workflow file.
+
+## Closed
+
+K-REPORT names `nightly.yml` at the five sites and at "The row is a
+GATE", and its 2026-11-10 note about the stale phrase is gone. The
+passages that said every code-tier run has the `dev-probe` row now say
+that it is nightly. `scripts/k_probe_sweep.sh`'s comments are corrected
+too. The same claim in Rust headers and in the probe census is filed as
+`work/ciw/probe-sweep-frequency-claims-outlive-the-move-to-nightly.md`.

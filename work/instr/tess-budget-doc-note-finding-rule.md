@@ -55,3 +55,9 @@ the claim. This row is one of the twenty on INSTR's opening slate.
 - 2026-12-23 — moved from BUDGET to INSTR by `git mv` when BUDGET merged into INSTR (`docs/doc-ledger/budget-merges-into-instr.md`), id and body unchanged.
 
 - 2026-12-24: re-banded P3 to P4: it is where a doc states a rule.
+
+## Closed
+
+`docs/TESS-BUDGET.md` now says that some re-keys print as a `note:`, and
+points at `tools/tess-lint/src/lib.rs`'s module docs for which ones and
+why. It no longer states the rule itself.

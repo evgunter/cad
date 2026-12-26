@@ -73,3 +73,13 @@ Moved from `work/meter/` to `work/instr/` by `git mv` when METER's exit
 walk opened the successor (`docs/METER-EXIT-WALK.md` §4, ratified by Ev on
 2026-09-08 at PR #2212). Id, header and body unchanged; the directory is
 the claim. This row is one of the twenty on INSTR's opening slate.
+
+## Closed
+
+Rule 1's module doc no longer says that the kernel refused: it says that
+the deciding site may refuse or fold, and points at K-REPORT's M11
+addendum. `Reason::rule`'s doc called every rule-1 sample a defect, and
+now says it is to be read. The second sentence that this row cites ("a
+margin the run could not decide at all") had already gone from the file.
+`sphere_meridian_span_levels` still folds on its indeterminate arm. Rule
+1 itself is unchanged.
