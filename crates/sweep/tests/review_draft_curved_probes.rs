@@ -506,7 +506,7 @@ fn random_part(rng: &mut Rng, make: u64) -> (Part, Vec<usize>, &'static str) {
     let size = [4.0, 3.0, 2.0];
     let mut r = |a: f64, b: f64| rng.range(a, b);
     let near_x = |y: f64, z: f64, sy: f64, sz: f64, x: f64| [x, y + sy * (x - 4.0), z + sz * (x - 4.0)];
-    match make % 12 {
+    match make % 14 {
         // A bore right through, askew.
         0 => {
             let (y, z, a, b, rad) = (r(0.9, 2.1), r(0.6, 1.4), r(-0.15, 0.15), r(-0.1, 0.1), r(0.1, 0.35));
@@ -579,6 +579,18 @@ fn random_part(rng: &mut Rng, make: u64) -> (Part, Vec<usize>, &'static str) {
             let (x, y, rad) = (4.0 - r(0.1, 0.3), 3.0 - r(0.1, 0.3), r(0.5, 0.7));
             let t = Prim::Cyl { from: [x, y, -1.0], to: [x, y, 3.0], r: rad };
             (Part { size, tools: vec![(false, t)] }, vec![0, 2], "edge-notch")
+        }
+        // A tube standing on the wall: a boss with a bore down it.
+        11 => {
+            let (y, z, a, b, rad, out) = (r(0.8, 2.2), r(0.6, 1.4), r(-0.2, 0.2), r(-0.2, 0.2), r(0.25, 0.4), r(5.0, 6.0));
+            let boss = Prim::Cyl { from: near_x(y, z, a, b, 2.2), to: near_x(y, z, a, b, out), r: rad };
+            let bore = Prim::Cyl { from: near_x(y, z, a, b, -3.0), to: near_x(y, z, a, b, 8.0), r: rad * r(0.4, 0.8) };
+            (Part { size, tools: vec![(true, boss), (false, bore)] }, vec![0], "tube")
+        }
+        // A cone's groove in the top.
+        12 => {
+            let t = Prim::Cone { apex: [r(4.4, 6.0), r(1.2, 1.8), 2.0 + r(-0.05, 0.05)], along: [-1.0, r(-0.1, 0.1), r(-0.05, 0.05)], slope: r(0.15, 0.3), len: 8.0 };
+            (Part { size, tools: vec![(false, t)] }, vec![0], "cone-groove")
         }
         // Two holes in one wall.
         _ => {
@@ -735,4 +747,295 @@ fn review_fuzz_f64() {
 #[ignore = "a review probe"]
 fn review_fuzz_interval() {
     fuzz::<Interval>("Interval", env("REVIEW_CASES", 60));
+}
+
+// ---- The closed-form roots. ----
+
+fn hull(a: f64, b: f64) -> Interval {
+    use geom_core::SpanLocate as _;
+    Interval::from_f64(a.min(b)).enclosure_hull(Interval::from_f64(a.max(b)))
+}
+
+/// Circles and ellipses in every pose against a plane, and round surfaces
+/// against a line: the root the `way` names, held to a bisection.
+#[test]
+#[ignore = "a review probe"]
+fn review_closed_roots() {
+    use geom::{Circle, Curve3, Ellipse, Frame, Line, Surface};
+    use geom_core::{Real, Sign, Size};
+    use topo::review_hooks as h;
+    let mut rng = Rng::from_seed(env("REVIEW_SEED", 1));
+    let n = Interval::from_f64;
+    let iv = |v: V| Vec3::new(v[0], v[1], v[2]).map(n);
+    let ip = |v: V| Point3::new(v[0], v[1], v[2]).map(n);
+    let (mut worst, mut wrong, mut asked, mut full) = (0.0_f64, 0, 0, 0);
+    for case in 0..6000 {
+        let mut r = |a: f64, b: f64| rng.range(a, b);
+        let axis = unit([r(-1.0, 1.0), r(-1.0, 1.0), r(-1.0, 1.0)]);
+        let (u, v) = off_axis(axis);
+        let c = [r(-3.0, 3.0), r(-3.0, 3.0), r(-3.0, 3.0)];
+        let ra = 10f64.powf(r(-1.5, 1.5));
+        let rb = if case % 2 == 0 { ra } else { ra * r(0.05, 1.0) };
+        let at = |t: f64| add(c, add(mul(u, ra * t.cos()), mul(v, rb * t.sin())));
+        // The plane's normal: at a set phase of the conic, exact quarters included.
+        let phase = f64::from(case % 24) * core::f64::consts::PI / 12.0;
+        let lean = r(-1.2, 1.2);
+        let m = unit(add(
+            mul(add(mul(u, phase.cos()), mul(v, phase.sin())), lean.cos()),
+            mul(axis, lean.sin()),
+        ));
+        let (a, b) = (dot(m, mul(u, ra)), dot(m, mul(v, rb)));
+        let amp = a.hypot(b);
+        // Near a touch in one of four.
+        let k = amp * match case % 4 { 0 => 1.0 - 10f64.powf(r(-7.0, -2.0)), 1 => -1.0 + 10f64.powf(r(-7.0, -2.0)), _ => r(-0.98, 0.98) };
+        let q = add(c, mul(m, k));
+        let f = |t: f64| dot(m, sub(at(t), q));
+        let phi = b.atan2(a);
+        let half = (k / amp).acos();
+        let (mu, mv) = off_axis(m);
+        let _ = mv;
+        let plane = Surface::Plane { frame: Frame::new(ip(q), iv(m), iv(mu)) };
+        let frame = Frame::new(ip(c), iv(axis), iv(u));
+        let conic = if case % 2 == 0 {
+            Curve3::Circle(Circle::new(frame, Size::fixture(n(ra))))
+        } else {
+            match Ellipse::try_new(frame, Size::fixture(n(ra)), Size::fixture(n(rb))) {
+                Some(e) => Curve3::Ellipse(e),
+                None => continue,
+            }
+        };
+        for (sign, root) in [(Sign::Positive, phi - half), (Sign::Negative, phi + half)] {
+            let turns = [-2.0, -1.0, 0.0, 1.0, 3.0][case as usize % 5] * core::f64::consts::TAU;
+            let want = root + turns;
+            assert!(f(want).abs() < 1e-9 * (1.0 + amp));
+            let rises = f(want + 1e-7) > f(want - 1e-7);
+            assert_eq!(rises, sign == Sign::Positive, "{case}");
+            let slack = 0.4 * half.min(core::f64::consts::PI - half).min(1e-3);
+            asked += 1;
+            let got = h::conic(&plane, &conic, hull(want - slack, want + slack), sign).unwrap();
+            let tight = 1e-11 / half.sin();
+            if got.lo() > want + tight || got.hi() < want - tight {
+                wrong += 1;
+                println!("conic {case} {sign:?}: {got:?} is not {want}");
+            }
+            worst = worst.max((got.hi() - got.lo()) * half.sin());
+            // The whole reading, from a seed a little off.
+            let band = Band::linear(tol()).unwrap();
+            let seed = n(want + 0.3 * slack);
+            match h::root(&plane, &conic, seed, (seed - n(0.5), seed + n(0.5)), band) {
+                Ok(Ok(got)) if got.lo() <= want + tight && got.hi() >= want - tight => full += 1,
+                Ok(Ok(got)) => { wrong += 1; println!("root {case} {sign:?}: {got:?} is not {want}") }
+                _ => {}
+            }
+        }
+        // A line through a cylinder or a sphere, near-tangent in some.
+        let e = unit([r(-1.0, 1.0), r(-1.0, 1.0), r(-1.0, 1.0)]);
+        let sphere = case % 2 == 1;
+        let flat = |w: V| if sphere { w } else { sub(w, mul(axis, dot(w, axis))) };
+        let run = len(flat(e));
+        if run < 0.05 { continue; }
+        let side = unit(cross(flat(e), if sphere { u } else { axis }));
+        let miss = ra * if case % 4 < 2 { 1.0 - 10f64.powf(r(-7.0, -2.0)) } else { r(-0.98, 0.98) };
+        let from = add(add(c, mul(side, miss)), mul(e, r(-3.0, 3.0)));
+        let line = Curve3::Line(Line { origin: ip(from), dir: UnitVec3::checked(iv(e)) });
+        let g = |t: f64| len(flat(sub(add(from, mul(e, t)), c))) - ra;
+        let middle = -dot(flat(sub(from, c)), flat(e)) / (run * run);
+        let chord = (ra * ra - miss * miss).sqrt() / run;
+        let round = if sphere {
+            Surface::Sphere { frame: Frame::new(ip(c), iv(axis), iv(u)), radius: Size::fixture(n(ra)) }
+        } else {
+            Surface::Cylinder { frame: Frame::new(ip(c), iv(axis), iv(u)), radius: Size::fixture(n(ra)) }
+        };
+        for (sign, want) in [(Sign::Positive, middle + chord), (Sign::Negative, middle - chord)] {
+            asked += 1;
+            assert!(g(want).abs() < 1e-7);
+            assert_eq!(g(want + 1e-3 * chord) > g(want - 1e-3 * chord), sign == Sign::Positive);
+            let got = h::round(&round, &line, sign).unwrap();
+            let tight = 1e-10 * ra * ra / chord;
+            if got.lo() > want + tight || got.hi() < want - tight {
+                wrong += 1;
+                println!("round {case} {sign:?}: {got:?} is not {want}");
+            }
+            let band = Band::linear(tol()).unwrap();
+            let seed = n(want + 0.1 * chord);
+            match h::root(&round, &line, seed, (seed - n(1.0), seed + n(1.0)), band) {
+                Ok(Ok(got)) if got.lo() <= want + tight && got.hi() >= want - tight => full += 1,
+                Ok(Ok(got)) => { wrong += 1; println!("root round {case} {sign:?}: {got:?} is not {want}") }
+                _ => {}
+            }
+        }
+    }
+    println!("closed roots at {:e}: {asked} asked, {wrong} wrong, {full} read whole, widest conic {worst:e}", tol().eps());
+    assert_eq!(wrong, 0);
+}
+
+// ---- Named cases. ----
+
+fn say<T: Lane>(label: &str, part: &Part, drafted: &[usize], ask: Ask) -> bool {
+    let body = part.body::<T>(1.0).expect("the fixture builds");
+    let operand = T::finish_raw(body).expect("the fixture finishes");
+    let flats = part.planes();
+    let faces: Vec<Vec<FaceKey>> = drafted.iter().map(|&w| on_plane(&operand, flats[w], &Pose::HOME)).collect();
+    let out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        draft_faces(&operand, &faces.concat(), draft_of(&ask, &Pose::HOME), tol())
+    }));
+    let deg = ask.angle / DEG;
+    match out {
+        Err(_) => { println!("{label} at {deg}: PANIC"); false }
+        Ok(Ok(got)) => {
+            let mut planes = flats;
+            for &w in drafted {
+                planes[w] = turned_plane(flats[w], &ask).unwrap();
+            }
+            let mut rng = Rng::from_seed(5);
+            let wrong = wrong_point::<T>(&got.body, part, &planes, drafted, &Pose::HOME, &mut rng, 400);
+            println!("{label} at {deg}: served, {}", wrong.as_deref().unwrap_or("right"));
+            wrong.is_none()
+        }
+        Ok(Err(e)) => {
+            let which: Vec<String> = faces.iter().zip(drafted).filter(|(f, _)| f.iter().any(|w| e.site().contains(&topo::EntityId::Face(*w)))).map(|(_, w)| format!("wall {w}")).collect();
+            println!("{label} at {deg}: names {which:?}, {} :: {e}", arm(&e));
+            true
+        }
+    }
+}
+
+fn level(z0: f64, degrees: f64) -> Ask {
+    Ask { pull: [0.0, 0.0, 1.0], at: [0.0, 0.0, z0], normal: [0.0, 0.0, 1.0], angle: degrees * DEG }
+}
+
+/// Grooves and pockets whose cone comes to its point past the old wall.
+#[test]
+#[ignore = "a review probe"]
+fn review_past_an_apex() {
+    let size = [4.0, 3.0, 2.0];
+    let groove = Part { size, tools: vec![(false, Prim::Cone { apex: [5.0, 1.5, 2.0], along: [-1.0, 0.0, 0.0], slope: 0.2, len: 7.0 })] };
+    let hole = Part { size, tools: vec![(false, Prim::Cone { apex: [4.8, 1.5, 1.4], along: [-1.0, 0.0, 0.0], slope: 0.2, len: 7.0 })] };
+    let inside = Part { size, tools: vec![(false, Prim::Cone { apex: [3.5, 1.5, 1.4], along: [1.0, 0.0, 0.0], slope: 0.3, len: 3.0 })] };
+    let mut good = true;
+    for d in [-10.0, -20.0, -25.0, -26.5, -26.565051177, -26.6, -28.0, -30.0, -40.0, -50.0] {
+        good &= say::<f64>("groove", &groove, &[0], level(0.0, d));
+        good &= say::<f64>("cone hole", &hole, &[0], level(0.0, d));
+    }
+    for d in [10.0, 15.0, 19.0, 19.6, 20.0, 25.0, 40.0, 60.0] {
+        good &= say::<f64>("cone pocket", &inside, &[0], level(0.0, d));
+    }
+    assert!(good);
+}
+
+/// Which wall a refusal of the finishing gate names, where one of two is at fault.
+#[test]
+#[ignore = "a review probe"]
+fn review_which_wall_the_gate_names() {
+    let size = [4.0, 3.0, 2.0];
+    // A bore through both ends, and a slot across it by one of them.
+    for (x, fault) in [(3.75, 0), (0.25, 1)] {
+        let bore = Prim::Cyl { from: [-1.0, 1.5, 1.0], to: [5.0, 1.5, 1.0], r: 0.4 };
+        // A small round cross-hole, which opens at the side walls.
+        let slot = Prim::Cyl { from: [x, -1.0, 1.0], to: [x, 4.0, 1.0], r: 0.05 };
+        let part = Part { size, tools: vec![(false, bore), (false, slot)] };
+        for d in [2.0, 14.0, 25.0, 35.0] {
+            say::<f64>(&format!("cross-hole by wall {fault}, both drafted"), &part, &[0, 1], level(0.0, d));
+            say::<f64>(&format!("cross-hole by wall {fault}, drafted other way round"), &part, &[1, 0], level(0.0, d));
+            say::<f64>(&format!("cross-hole by wall {fault}, wall 0"), &part, &[0], level(0.0, d));
+            say::<f64>(&format!("cross-hole by wall {fault}, wall 1"), &part, &[1], level(0.0, d));
+        }
+    }
+    // A ball on an upright edge with its poles along y: one is on the wall
+    // x = 4, and drafting that wall alone uncovers it.
+    for tilt in [false, true] {
+        let ball = sweep::test_support::ball_poled_z(0.4, Vec3::new(4.0, 2.8, 1.0), tol());
+        let base = slab::<f64>(&[&rect((0.0, 4.0), (0.0, 3.0))], (0.0, 2.0));
+        let (x, y) = (<f64 as FinishRaw>::finish_raw(base).unwrap(), <f64 as FinishRaw>::finish_raw(ball).unwrap());
+        let cut = topo::subtract(&x, &y, tol()).unwrap();
+        let body: &Body<f64> = &cut.body().unwrap().body;
+        let operand = <f64 as FinishRaw>::finish_raw(body.clone()).unwrap();
+        let flats = Part { size, tools: vec![] }.planes();
+        let [a, b] = [0, 2].map(|w| on_plane(&operand, flats[w], &Pose::HOME)[0]);
+        for (label, walls) in [("x", vec![a]), ("y", vec![b]), ("x y", vec![a, b]), ("y x", vec![b, a])] {
+            let ask = level(if tilt { 1.0 } else { 0.0 }, 3.0);
+            match draft_faces(&operand, &walls, draft_of(&ask, &Pose::HOME), tol()) {
+                Ok(_) => println!("ball, z0 {}: {label} served", ask.at[2]),
+                Err(e) => println!("ball, z0 {}: {label} refused, names x {} y {}: {e}", ask.at[2],
+                    e.site().contains(&topo::EntityId::Face(a)), e.site().contains(&topo::EntityId::Face(b))),
+            }
+        }
+    }
+}
+
+/// A wall into a round that misses smoothness by a hair.
+#[test]
+#[ignore = "a review probe"]
+fn review_near_a_fillet() {
+    let quarter = (core::f64::consts::PI / 8.0).tan();
+    for miss in [0.2, 0.05, 1e-2, 1e-3, 1e-4, 1e-5, 1e-6, 1e-7, 1e-8, 1e-9, 1e-10, 0.0] {
+        for (word, bulge) in [("sharp", quarter * (1.0 - miss)), ("over", quarter * (1.0 + miss))] {
+            let at = |x: f64, y: f64, b: f64| (Point2::new(x, y), b);
+            let outline = vec![at(0.0, 0.0, 0.0), at(4.0, 0.0, 0.0), at(4.0, 2.5, bulge), at(3.5, 3.0, 0.0), at(0.0, 3.0, 0.0)];
+            let made = std::panic::catch_unwind(|| {
+                extruded(sweep::test_support::sketch_at(0.0), vec![profile::test_support::bulge_loop(outline)], 2.0, tol())
+            });
+            let Some(operand) = made.ok().and_then(<f64 as FinishRaw>::finish_raw) else {
+                println!("{word} {miss:e}: unbuilt");
+                continue;
+            };
+            let wall = on_plane(&operand, ([1.0, 0.0, 0.0], 4.0), &Pose::HOME);
+            for d in [2.0, -2.0, 0.01] {
+                match draft_faces(&operand, &wall, draft_of(&level(0.0, d), &Pose::HOME), tol()) {
+                    Ok(got) => {
+                        let v = topo::mass_properties(&got.body, tol(), topo::test_support::pinned_resolution(tol())).unwrap().enclosure.volume_bracket();
+                        println!("{word} {miss:e} at {d}: served, volume [{}, {}]", v.lo(), v.hi());
+                    }
+                    Err(e) => println!("{word} {miss:e} at {d}: {} :: {e}", arm(&e)),
+                }
+            }
+        }
+    }
+}
+
+/// Where a hole's rim meets the top edge, a pocket's floor and another
+/// rim, either side of the angle worked out by hand.
+fn thresholds<T: Lane>() {
+    let size = [4.0, 3.0, 2.0];
+    let mut good = true;
+    // A level bore of radius r at height h, outward lean, wall pivoting at
+    // z0: the rim is the bore's own section, and stays at its height. So
+    // take a climbing one: its top ruling reaches z = 2 at x*.
+    let (r, slope) = (0.3, 0.5_f64);
+    let climb = Part { size, tools: vec![(false, Prim::Cyl { from: [3.0, 1.5, 0.9], to: [8.0, 1.5, 0.9 + 5.0 * slope], r })] };
+    // Top ruling: z = 0.9 + slope (x − 3) + r √(1 + slope²).
+    let x = 3.0 + (2.0 - 0.9 - r * (1.0 + slope * slope).sqrt()) / slope;
+    let top = -((x - 4.0) / 2.0).atan() / DEG;
+    // A pocket's floor at x = 3.8, the wall reaching its top at z = 1.8.
+    let pocket = Part { size, tools: vec![(false, Prim::Cyl { from: [3.8, 1.5, 1.5], to: [8.0, 1.5, 1.5], r })] };
+    let floor = (0.2 / 1.8_f64).atan() / DEG;
+    // Two level holes side by side, one turning toward the other: rims
+    // meet where the axes are r1 + r2 / cos apart, in y.
+    let (a, k) = (0.2, 0.6_f64);
+    let pair = Part { size, tools: vec![
+        (false, Prim::Cyl { from: [3.2, 1.0, 1.0], to: [8.0, 1.0, 1.0], r: a }),
+        (false, Prim::Cyl { from: [3.4, 1.9 + 0.6 * k, 1.0], to: [4.6, 1.9 - 0.6 * k, 1.0], r: a }),
+    ] };
+    let xm = 4.0 + (1.9 - 1.0 - a - a * (1.0 + k * k).sqrt()) / k;
+    let meet = -((xm - 4.0) / 1.0).atan() / DEG;
+    println!("thresholds: top {top}, floor {floor}, meet {meet}");
+    for (label, part, at) in [("climb", &climb, top), ("floor", &pocket, floor), ("pair", &pair, meet)] {
+        for off in [-3.0, -0.3, -1e-2, -1e-4, -1e-6, -1e-8, -1e-10, 0.0, 1e-10, 1e-8, 1e-6, 1e-4, 1e-2, 0.3, 3.0, 9.0] {
+            // Past the threshold where `off` is positive.
+            good &= say::<T>(&format!("{label} {off:+e}"), part, &[0], level(0.0, at + at.signum() * off));
+        }
+    }
+    assert!(good);
+}
+
+#[test]
+#[ignore = "a review probe"]
+fn review_thresholds_f64() {
+    thresholds::<f64>();
+}
+
+#[test]
+#[ignore = "a review probe"]
+fn review_thresholds_interval() {
+    thresholds::<Interval>();
 }
