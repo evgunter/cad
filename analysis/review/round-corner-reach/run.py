@@ -3,7 +3,7 @@ import sys,os,time,collections,re
 sys.path[:0]=[os.path.dirname(os.path.abspath(__file__)),os.path.join(os.path.dirname(os.path.abspath(__file__)),'../bore-rim-split')]
 from sp import *
 from gen import *
-from genb import sceneb,hair,tanr
+from genb import sceneb,hair,tanr,jog
 def prof(doc,V):
     p=Open.at((L(V[0][0]),L(V[0][1]))); n=len(V)
     for i in range(n):
@@ -70,15 +70,15 @@ def blend(s,feat):
     v0=vol(B); n=doc.insert((Node.fillet if s['verb']=='fillet' else Node.chamfer)(b,L(s['r']),E)); ev=evaluate(doc)
     try: O=ev.value(n).body()
     except Exception as e: return 'REF',re.sub(r'^\w+ \w+ failed: ','',str(e)),None
-    try: O.validate()
-    except Exception as e: return 'INVALID',str(e)[:200],None
+    try: O.validate(); O.validate_geometric(); O.validate_pseudomanifold()
+    except Exception as e: return 'INVALID',str(e)[:260],None
     try: q=meshcheck(O,.02,''); q='ok' if q!='OPEN' and not any(q[1:]) else str(q)
     except Exception as e: q='NOMESH '+str(e)[:100]
     return 'OK',vol(O)-v0,q
 def job(sd):
     import orc; orc.MASK[0]=None
-    R=random.Random(sd); s=(tanr if os.environ.get('TAN') else hair if os.environ.get('HAIR') else sceneb if os.environ.get('FAR') else scene)(R); s['seed']=sd
-    s['t2']=s['t1']+R.uniform(.05,.9)*s['r'] if s['kind']=='void' else None
+    R=random.Random(sd); s=(jog if os.environ.get('JOG') else tanr if os.environ.get('TAN') else hair if os.environ.get('HAIR') else sceneb if os.environ.get('FAR') else scene)(R); s['seed']=sd
+    s['t2']=s['t1']+(.003 if os.environ.get('JOG') else R.uniform(.05,.9)*s['r']) if s['kind']=='void' else None
     if os.environ.get('TURN'):
         g=lambda:tuple(R.gauss(0,1) for _ in range(3)); s['pose']=((R.uniform(-9,9),R.uniform(-9,9),R.uniform(-9,9)),g(),g())
     if os.environ.get('PAIR'):
@@ -100,7 +100,7 @@ def job(sd):
             if n>=4:
                 k0=R.randrange(2,n); a0=R.randrange(n); W=[v[2] for v in s['V']]; e=(a0+k0-1)%n
                 if not(W[a0-1] or W[a0] or W[e] or W[(e+1)%n]) : break
-            s=(sceneb if os.environ.get('FAR') else scene)(R); s['seed']=sd; s['t2']=s['t1']+R.uniform(.05,.9)*s['r'] if s['kind']=='void' else None
+            s=(sceneb if os.environ.get('FAR') else scene)(R); s['seed']=sd; s['t2']=s['t1']+(.003 if os.environ.get('JOG') else R.uniform(.05,.9)*s['r']) if s['kind']=='void' else None
         s['mask']=[(i-a0)%n<k0 for i in range(n)]; s['pocket']=False
         if s['kind'] in('through','post'): s['kind']='blind'; s['t1']=R.uniform(.02,.97)*s['r']
         import orc

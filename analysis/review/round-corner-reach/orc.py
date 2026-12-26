@@ -46,7 +46,7 @@ class Off:
                 if ((b-a)*s[2].conjugate()).real<=1e-9: raise ValueError('gone')
             else:
                 w=cmath.phase((b-s[1])/(a-s[1]))*s[3]; w0=o.sweep0(V,i); w=w%(2*math.pi)
-                if w<1e-9 or abs(w-w0)>math.pi*.9 : raise ValueError('gone')
+                if w<1e-9 or w-w0>math.pi*.9 : raise ValueError('gone')
     def sweep0(o,V,i): return 4*math.atan(abs(V[i][2]))
     def piece(o,i):
         s=o.S[i]; a,b=o.P[i],o.P[(i+1)%len(o.P)]

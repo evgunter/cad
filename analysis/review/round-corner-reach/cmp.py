@@ -1,6 +1,7 @@
 import sys,collections,re
 def load(f): return {q[0]['seed']:q for q in map(eval,open(f))}
 def cls(w): return 'built' if w=='OK' else 'BASE' if w.startswith('BASE') else 'REF' if w.startswith('REF') else w[:12]
+if __name__!="__main__": sys.argv=["",*sys.argv[1:]]
 a,b=load(sys.argv[1]),load(sys.argv[2]); c=collections.Counter(); ex=collections.defaultdict(list)
 for k in a.keys()&b.keys():
     p,q=a[k],b[k]; m=lambda w:re.sub(r'refused at .*?: ','refused: ',re.sub(r'-?\d[\d.e-]*','#',w))[:150]

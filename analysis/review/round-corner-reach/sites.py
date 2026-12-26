@@ -4,6 +4,8 @@ from run import *
 from two import Ex,outl
 from concurrent.futures import ProcessPoolExecutor as X
 import cmath,math,random
+DR=os.environ.get('DRAWN')
+W=40
 def num(l): return float(re.search(r'-?[\d.]+(e-?\d+)?',str(l))[0])
 def rim(ev,b):
     out=[]
@@ -15,10 +17,25 @@ def rim(ev,b):
         if (abs(a[2])>.5)!=(f.u_ref is not None): continue
         if abs(a[2])<=.5 or f.u_ref is not None: out.append(e)
     return out
+def drawn(R):
+    """plates with short sides: clipped corners, two clips in a row, a round side here and there"""
+    k=R.choice([3,4,4,4,5,6]); w=[(cmath.rect(R.uniform(.8,1.2),2*math.pi*(i+R.uniform(-.15,.15))/k)) for i in range(k)]; V=[]
+    if R.random()<.35: w.insert(R.randrange(len(w)),0) if 0 else None
+    for i,p in enumerate(w):
+        a,b=w[i-1],w[(i+1)%k]; ua,ub=(a-p)/abs(a-p),(b-p)/abs(b-p); m=R.choice(['sharp','clip','clip','double','jog'])
+        c1,c2=[R.uniform(.05,.3)*min(abs(a-p),abs(b-p)) for _ in(0,1)]
+        if m=='sharp': V.append(p)
+        elif m=='clip': V+=[p+ua*c1,p+ub*c2]
+        elif m=='double': q=p+(ua*c1+ub*c2)*R.uniform(.2,.42); V+=[p+ua*c1,q,p+ub*c2]
+        else: V+=[p+ua*c1,p+ua*c1+ub*c2,p+ub*c2]
+    B=[0]*len(V)
+    for i in range(len(V)):
+        if R.random()<.12: B[i]=R.uniform(.1,.8)*R.choice([1,1,-.6])
+    return [(z.real,z.imag,b) for z,b in zip(V,B)]
 def gen(R):
     while True:
-        site=R.choice(['mouth','floor','foot']); sg=1 if site=='floor' else -1
-        V=[tuple(round(z,6) for z in v) for v in outl(R)]; r=R.uniform(.03,.35); verb=R.choice(['fillet','chamfer']); n=len(V)
+        site=R.choice(['foot','foot','mouth']); sg=1 if site in('floor','plate') else -1
+        V=[tuple(round(z,6) for z in v) for v in (drawn if DR else outl)(R)]; r=R.uniform(.03,.45); verb=R.choice(['fillet','chamfer']); n=len(V)
         orc.SG[0]=sg
         try:
             S,ch=chain(V,r); T=[abs(cmath.phase(tang(S[i],complex(*V[i][:2]))/tang(S[i-1],complex(*V[i][:2])))) for i in range(n)]
@@ -32,11 +49,12 @@ def gen(R):
                 a_=R.uniform(0,1.5); foot=[(round(w.real,6),round(w.imag,6)) for w in (x+cmath.rect(.0015,a_+math.pi/2*j) for j in range(4))]
                 q=[sg*Ex(sect(V,S,ch,d)).dist(complex(*foot[j])*(1-f)+complex(*foot[(j+1)%4])*f) for j in range(4) for f in (0,.5)]
                 lo=min(q); j='clear' if lo>.002 else 'crosses' if lo<-.002 else 'near'
-                return dict(k=site,site=site,V=V,r=r,verb=verb,foot=foot,kind='float' if site!='mouth' else R.choice(['blind','blind','void']),t1=t1),j,lo
+                return dict(k=site,site=site,V=V,r=r,verb=verb,foot=foot,kind='float' if site not in('mouth','plate') else R.choice(['blind','blind','void']),t1=t1),j,lo
         except (ValueError,ZeroDivisionError,OverflowError): continue
 def body(s,feat):
-    doc=Doc(); site=s['site']; host=poly(doc,[(-4,-4),(4,-4),(4,4),(-4,4)],2.0 if site=='floor' else 1.0); t=doc.insert(Node.extrude(prof(doc,s['V']),L(2.0)))
-    b=sub(doc,host,at(doc,t,host,z=1.0)) if site=='floor' else sub(doc,host,at(doc,t,host,z=.3)) if site=='mouth' else doc.insert(Node.union([host,at(doc,t,host,z=.5)]))
+    doc=Doc(); site=s['site']; host=poly(doc,[(-W,-W),(W,-W),(W,W),(-W,W)],2.0 if site=='floor' else 1.0); t=doc.insert(Node.extrude(prof(doc,s['V']),L(2.0)))
+    b=sub(doc,host,at(doc,t,host,z=1.0)) if site=='floor' else sub(doc,host,at(doc,t,host,z=.3)) if site=='mouth' else doc.insert(Node.extrude(prof(doc,s['V']),L(1.0))) if site=='plate' else doc.insert(Node.union([host,at(doc,t,host,z=.5)]))
+    if s.get('pose'): pass
     if feat:
         f=s['foot']; t1=s['t1']
         if s['kind']=='float': b=doc.insert(Node.union([b,at(doc,poly(doc,f,.003),b,z=1+t1)]))
@@ -49,7 +67,9 @@ def go(s,feat):
     v0=vol(B); n=doc.insert((Node.fillet if s['verb']=='fillet' else Node.chamfer)(b,L(s['r']),E)); ev=evaluate(doc)
     try: O=ev.value(n).body()
     except Exception as e: return 'REF',re.sub(r'^\w+ \w+ failed: ','',str(e)),None
-    O.validate(); q=meshcheck(O,.02,''); return 'OK',vol(O)-v0,'ok' if q!='OPEN' and not any(q[1:]) else str(q)
+    try: O.validate(); O.validate_geometric(); O.validate_pseudomanifold()
+    except Exception as e: return 'INVALID',str(e)[:260],None
+    q=meshcheck(O,.02,''); return 'OK',vol(O)-v0,'ok' if q!='OPEN' and not any(q[1:]) else str(q)
 def job(sd):
     R=random.Random(sd); s,j,lo=gen(R); s['seed']=sd; r=s['r']
     try:

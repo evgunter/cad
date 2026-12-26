@@ -30,4 +30,15 @@ Added for the review of PR 11308, at its head `cf7a05c8b`:
 - `ladder.py <out>`: 20 ordinary outlines, both verbs: which shares of the size at which the
   face closes build, at the oracle's volume and with a whole mesh, and the largest.
 
+For the second look, at `118b0339d`; every body is now held to `validate_geometric` and
+`validate_pseudomanifold` too:
+
+- `hull.py`: convex outlines with short sides in a row and walls that lean at will, a plate's top
+  or a pocket's floor; the blend is the solid cut by each band. `NEEDLE=1` for corners within
+  0.6 degrees of straight. `hs.py` tallies it, `hc.py a b` compares two runs.
+- `draft.py`: a clipped plate with drafted walls. `box3.py`: three edges round a box's corner.
+- `run.py` with `JOG=1` (`JOG=clear`): a short side whose next side turns away.
+  `sites.py` with `DRAWN=1`: clipped and jogged outlines as a foot or a mouth on a wide block.
+- `cmps.py a b`: only scenes that both runs drew alike.
+
 Needs `sp.py` of `../bore-rim-split`, the built module, and `crates/pncad-py/tests`.

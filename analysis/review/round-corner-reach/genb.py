@@ -1,3 +1,4 @@
+import os
 """scenes aimed at PR 11308's two new regions: a tiny bit where the other wall's carrier would have cut it off, or past both ends"""
 import two
 from two import *
@@ -69,4 +70,22 @@ def tanr(R):
                 if E0.dist(x)<.006 or t1<.004 or Ex(sect(V,S,ch,d)).dist(x)>.05: continue
                 a_=R.uniform(0,1.5); foot=[(round(w.real,6),round(w.imag,6)) for w in (x+cmath.rect(.0015,a_+math.pi/2*j) for j in range(4))]
                 return dict(k='tan',V=V,r=r,verb=verb,foot=foot,kind=R.choice(['blind','blind','void']),t1=t1,corner=k,pocket=False)
+        except (ValueError,ZeroDivisionError,OverflowError): continue
+def jog(R):
+    """a long side, a short blunt one, and a next side that turns away; a bit in the long side's section run on past the short one"""
+    while True:
+        al=R.choice([R.uniform(.03,.3),R.uniform(.2,.9)]); s_=R.uniform(.04,.35); be=al-R.uniform(.1,1.6); r=R.uniform(.05,.4); verb=R.choice(['fillet','chamfer']); L3=R.uniform(.5,1.2)
+        q=cmath.rect(s_,al); z=q+cmath.rect(L3,be); W=[complex(-1.3,1.2),complex(-1.2,0),0j,q,z,complex(z.real+R.uniform(-.1,.2),1.3)]; bl=R.choice([0,0,0,R.uniform(-.3,.3)])
+        V=[(w.real,w.imag,0) for w in W]; V[3]=(q.real,q.imag,bl)
+        if R.random()<.5: V=[(-x,y,V[(i-1)%6][2]*1.0) for i,(x,y,_) in enumerate(V)][::-1]
+        V=[tuple(round(c,6) for c in v) for v in V]; mir=V[0][0]!=-1.3
+        try:
+            S,ch=chain(V,r); T=[abs(cmath.phase(tang(S[i],complex(*V[i][:2]))/tang(S[i-1],complex(*V[i][:2])))) for i in range(6)]
+            if min(T)<.02 or ch[0].area()<.2: continue
+            E0=Ex(ch[0])
+            for _ in range(300):
+                g=R.uniform(0,1.4*r+.1); x=q.real+g*R.uniform(.2,1); y=R.uniform(-.6*r,1.0*r); X_=complex(-x if V[2][0]>=0 and any(v[0]==1.3 for v in V) else x,y); d=r*R.uniform(.05,.95); t1=(r-d) if verb=='chamfer' else r-math.sqrt(max(0,r*r-(r-d)**2))
+                if y>=d*.97 or E0.dist(X_)<.006 or t1<.004 or (os.environ.get('JOG')=='clear' and Ex(sect(V,S,ch,d)).dist(X_)<.004): continue
+                a_=R.uniform(0,1.5); foot=[(round(w.real,6),round(w.imag,6)) for w in (X_+cmath.rect(.0015,a_+math.pi/2*j) for j in range(4))]
+                return dict(k='jog',V=V,r=r,verb=verb,foot=foot,kind=R.choice(['void','void','blind']),t1=t1,corner=2,pocket=False)
         except (ValueError,ZeroDivisionError,OverflowError): continue
