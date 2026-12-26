@@ -3343,6 +3343,7 @@ impl OneArcRefusal {
             Self::Count { .. }
             | Self::Unlinked
             | Self::Short
+            | Self::JoinsArms
             | Self::AlongSide { .. }
             | Self::EndOnSides { .. }
             | Self::NodeUnclaimed { .. } => RefusedArm::SignCertain(None),
@@ -7105,6 +7106,95 @@ mod budget_tests {
                 panic!("under 40 tries a branch: expected the tube's escalation, got {other:?}")
             }
         }
+    }
+}
+
+/// The unit ball about the origin and the rod of radius 0.3 about the `z`
+/// axis, a slab holding both, and the two circles they meet in as the ℝ³
+/// march finds them at ε 1e-6, ball first.
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+pub(crate) fn tests_of_two_loops() -> ([Surface<f64>; 2], SsiDomain, Vec<SsiBranch>) {
+    let frame = geom::Frame::new(
+        Point3::origin(),
+        geom_core::Vec3::unit_z(),
+        geom_core::Vec3::unit_x(),
+    );
+    let radius = |r| geom::Radius::fixture(r, geom_core::Tol::witness());
+    let ball = Surface::Sphere {
+        frame,
+        radius: radius(1.0),
+    };
+    let rod = Surface::Cylinder {
+        frame,
+        radius: radius(0.3),
+    };
+    let domain = SsiDomain {
+        center: Point3::origin(),
+        half_extent: 1.2,
+        extent: 1.0,
+        floor_scale: 1.0,
+    };
+    let band = Band::new(1e-6, 1e-5).unwrap();
+    let out = implicit_pair_r3(&ball, &rod, domain, band).unwrap();
+    assert_eq!(out.branches.len(), 2, "two circles");
+    ([ball, rod], domain, out.branches)
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod finer_tests {
+    use geom_core::Band;
+
+    use super::{certify, finer_marched, tests_of_two_loops};
+    use crate::locus_certificate::LocusCertificate;
+
+    /// **A section read again on shorter spans is proved again**
+    /// ([`finer_marched`]). Each finer circle has more control points and
+    /// the certificate that its own carrier derives, and not the one the
+    /// longer spans had; and the finer tubes are accounted for: handed one
+    /// circle of the two, a section its march swept refuses the cells the
+    /// other leaves over, while one its pose counted is the caller's to
+    /// match.
+    ///
+    /// Red against the old certificate kept beside the finer carrier, and
+    /// against no accounting after the halving.
+    #[test]
+    fn a_section_on_shorter_spans_is_proved_again() {
+        let ([ball, rod], domain, branches) = tests_of_two_loops();
+        let band = Band::new(1e-6, 1e-5).unwrap();
+        let finer = |of: &[super::SsiBranch], swept| {
+            finer_marched(of.to_vec(), |_| true, (&ball, &rod), (domain, swept), band)
+        };
+        let made = finer(&branches, true).unwrap().expect("spans to halve");
+        for (old, new) in branches.iter().zip(&made) {
+            let points = |b: &super::SsiBranch| b.locus().net().control().len();
+            assert!(
+                points(new) > points(old),
+                "{} to {}",
+                points(old),
+                points(new)
+            );
+            let lane = certify::Lane::Spatial {
+                pair: (&ball, &rod),
+                slab: domain.slab(),
+            };
+            let own = LocusCertificate::searched(new.carrier().clone(), lane, domain.extent, band)
+                .unwrap_or_else(|e| panic!("{:?}", e.error));
+            assert_eq!(
+                format!("{:?}", new.certificate()),
+                format!("{:?}", own.limbs().unwrap()),
+                "the finer carrier's own"
+            );
+            assert_ne!(
+                format!("{:?}", new.certificate()),
+                format!("{:?}", old.certificate()),
+                "the longer spans' would read the same"
+            );
+        }
+        let refused = finer(&branches[..1], true).expect_err("a circle left over");
+        assert!(refused.unaccounted(), "{refused:?}");
+        assert!(finer(&branches[..1], false).unwrap().is_some());
     }
 }
 

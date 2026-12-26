@@ -1302,17 +1302,17 @@ impl<'a> Whole<'a> {
     }
 
     /// The branches `which` names read again on shorter spans
-    /// ([`crate::ImplicitSection::finer`]); whether any was.
-    ///
-    /// # Errors
-    ///
-    /// The reading's refusal, mapped ([`super::whole_reading_refused`]).
-    fn finer(&mut self, which: impl Fn(usize) -> bool) -> Result<bool, SectionError> {
-        let finer = self
-            .reading
-            .finer(which)
-            .map_err(super::whole_reading_refused)?;
-        Ok(finer.map(|out| self.out = out).is_some())
+    /// ([`crate::ImplicitSection::finer`]); whether any was. Not where the
+    /// section on them is refused: that is no fault of the section as it
+    /// stands, which was proved whole and is still read.
+    fn finer(&mut self, which: impl Fn(usize) -> bool) -> bool {
+        match self.reading.finer(which) {
+            Ok(Some(out)) => {
+                self.out = out;
+                true
+            }
+            Ok(None) | Err(_) => false,
+        }
     }
 }
 
@@ -1345,7 +1345,8 @@ impl<'a> Whole<'a> {
 /// for a ray read in the band.
 ///
 /// A branch a reading here refuses is read again on shorter spans, and the
-/// refusal stands once it has none left to halve (`ssi::refine`).
+/// refusal stands once it has none left to halve (`ssi::refine`), or once
+/// the section on them is refused: the components that read stay listed.
 fn listed(
     pose: &SplineImplicitPose<f64>,
     partner: Bracketed<'_>,
@@ -1367,7 +1368,7 @@ fn listed(
                     if matches!(&**c, Err(e) if e.spans_may_answer()))
             }
         };
-        if !((0..whole.out.branches.len()).any(refused) && whole.finer(refused)?) {
+        if !((0..whole.out.branches.len()).any(refused) && whole.finer(refused)) {
             return read;
         }
     }

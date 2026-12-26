@@ -3881,13 +3881,13 @@ const WIDER_HALVINGS: u32 = 7;
 /// widest read whose cover is a graph and proved one arc, over the slab,
 /// between the ends and at the ε the tube was: the section in it is the
 /// carrier's arc, as in the tube, so a cell inside one of its boxes is
-/// accounted for. `None` where none read proves.
+/// accounted for. Its radius, with it; `None` where none read proves.
 pub(crate) fn wider_chain(
     carrier: &NurbsCurve3<f64>,
     (s1, s2): (&Surface<f64>, &Surface<f64>),
     (slab, band): (Box3, Band),
     (radius, nodes): (f64, CubeHalves),
-) -> Option<Vec<Box3>> {
+) -> Option<(f64, Vec<Box3>)> {
     let (t0, t1) = carrier.domain();
     let ends = [t0, t1].map(|t| {
         let p = carrier.eval(t);
@@ -3900,7 +3900,7 @@ pub(crate) fn wider_chain(
         probe_tube_analytic(&base, (s1, s2), at, (Some(slab), ends, band.zero()))
             .is_some_and(|rung| rung.proved())
     });
-    (wide > radius).then(|| base.at((s1, s2), wide, nodes).padded)
+    (wide > radius).then(|| (wide, base.at((s1, s2), wide, nodes).padded))
 }
 
 /// The widest radius read that `proves`, of those between `radius`, which
@@ -3942,6 +3942,13 @@ pub enum OneArcRefusal {
     /// box resolved no piece, when the end is certified unreached by its
     /// own box: no chain reaches it.
     Short,
+    /// The carrier passes along a side of the wall's domain between two
+    /// points where the partner crosses it, decided more than ε apart: one
+    /// arc of the locus leaves the wall at the first and another enters at
+    /// the second, both within ε of the side between them. The carrier is
+    /// near the locus all along, and joins two arcs of it. It is so however
+    /// short the carrier's spans are.
+    JoinsArms,
     /// A walk of a box's boundary resolved no count, or a linking
     /// reading no sign. A solution on the boundary may be tangential to
     /// it, sit where faces of the box meet, or lie below the walk's
@@ -4031,6 +4038,11 @@ impl core::fmt::Display for OneArcRefusal {
             Self::Short => {
                 "the pieces stop short of an end of the carrier: no solution lies on the \
                  slice through that end or within the tolerance of it"
+            }
+            Self::JoinsArms => {
+                "the carrier passes along a side of the wall between two points where the \
+                 partner crosses it, farther apart than the tolerance: it joins two arcs of the \
+                 intersection, one that leaves the wall there and one that enters"
             }
             Self::Undecided(_) => {
                 "a box's boundary walk resolved no count: a solution tangent to it, where \
@@ -4563,6 +4575,7 @@ fn climb_tube<T: Decide>(
         Shortfall::Count(solutions) => OneArcRefusal::Count { solutions },
         Shortfall::Unlinked => OneArcRefusal::Unlinked,
         Shortfall::Short => OneArcRefusal::Short,
+        Shortfall::JoinsArms => OneArcRefusal::JoinsArms,
         Shortfall::AlongSide(chart) => OneArcRefusal::AlongSide { chart },
         Shortfall::EndOnSides(sides) => OneArcRefusal::EndOnSides { sides },
         Shortfall::NodeUnclaimed { end, half, node } => {
@@ -5784,6 +5797,108 @@ mod tests {
                     hi - lo
                 );
             }
+        }
+    }
+
+    /// **A two-chart chain's boxes hold their runs whole**
+    /// ([`super::pair_tube_windows`]): on the pcurves of a thin loop, straight
+    /// between 193 points that stand sixteen times closer on its first
+    /// sixteenth, the boxes are sixteen or fewer, their parameter ranges meet
+    /// end to end over the whole curve, each holds both pcurves' points over
+    /// its range, and none is a third of the loop wide.
+    ///
+    /// Red against a run's box made of its first span alone, and against runs
+    /// of a count at the call.
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn a_two_chart_chains_boxes_hold_their_runs_whole() {
+        use geom::NurbsCurve2;
+        use geom_core::Point2;
+        use geom_core::spline::KnotVector;
+
+        let at: Vec<f64> = (0..=128)
+            .map(|i| f64::from(i) / 128.0 / 16.0)
+            .chain((1..=64).map(|i| 1.0 / 16.0 + f64::from(i) / 64.0 * 15.0 / 16.0))
+            .collect();
+        let point = |t: f64| {
+            let turn = core::f64::consts::TAU * t;
+            (turn.cos(), 0.01 * turn.sin())
+        };
+        let knots: Vec<f64> = core::iter::once(0.0)
+            .chain(at.iter().copied())
+            .chain(core::iter::once(1.0))
+            .collect();
+        let pcurve = |place: &dyn Fn((f64, f64)) -> Point2<f64>| {
+            let control: Vec<_> = at.iter().map(|&t| place(point(t))).collect();
+            let weights = vec![1.0; control.len()];
+            NurbsCurve2::new(
+                KnotVector::clamped(knots.clone(), 1).unwrap(),
+                control,
+                weights,
+            )
+            .unwrap()
+        };
+        let (pa, pb) = (
+            pcurve(&|(x, y)| Point2::new(x, y)),
+            pcurve(&|(x, y)| Point2::new(y, x)),
+        );
+        let chain = super::pair_tube_windows((&pa, &pb), ((0.0, 0.0), (0.0, 0.0))).unwrap();
+        assert!(chain.len() <= super::PAIR_TUBE_BOXES, "{}", chain.len());
+        assert!(chain[0].1.0 == 0.0 && chain[chain.len() - 1].1.1 == 1.0);
+        assert!(chain.windows(2).all(|w| w[0].1.1 == w[1].1.0));
+        for (held, (from, to)) in &chain {
+            for &t in at.iter().filter(|t| (*from..=*to).contains(*t)) {
+                let (x, y) = point(t);
+                assert!(
+                    held.holds(&[x, y, y, x]),
+                    "{held:?} over [{from}, {to}] leaves out the point at {t}"
+                );
+            }
+            for (side, whole) in held.0.iter().zip([2.0, 0.02, 0.02, 2.0]) {
+                assert!(side.1 - side.0 <= whole / 3.0, "{held:?} of {whole}");
+            }
+        }
+    }
+
+    /// **The accounting's wider tube is one that limb 3 proves**
+    /// ([`super::wider_chain`]): of the circle that a unit ball and a rod of
+    /// radius 0.3 through it meet in, at the certificate's own radius, the
+    /// chain is wider than that and proves again at the radius it was built
+    /// at; twice the certificate's does not prove.
+    ///
+    /// Red against twice the proved radius taken unread.
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn an_accountings_wider_tube_is_proved_at_its_own_radius() {
+        use geom_core::Band;
+
+        use crate::ssi::{SsiTube, tests_of_two_loops};
+
+        let ([ball, rod], domain, branches) = tests_of_two_loops();
+        let band = Band::new(1e-6, 1e-5).unwrap();
+        for branch in &branches {
+            let SsiTube::Spatial { radius, nodes, .. } = branch.certificate().tube else {
+                panic!("an ℝ³ branch's tube");
+            };
+            let net = branch.locus().net();
+            let (wide, chain) =
+                super::wider_chain(&net, (&ball, &rod), (domain.slab(), band), (radius, nodes))
+                    .expect("a wider tube");
+            let (t0, t1) = net.domain();
+            let ends = [t0, t1].map(|t| super::Box3::between(net.eval(t), net.eval(t)));
+            let base = super::CoverBase::of(&net);
+            let proves = |radius| {
+                let cubes = [super::CubeEnd::Arc, super::CubeEnd::Arc];
+                let read = (Some(domain.slab()), ends, band.zero());
+                super::probe_tube_analytic(&base, (&ball, &rod), (radius, cubes), read)
+                    .is_some_and(|rung| rung.proved())
+            };
+            assert!(wide > radius && proves(wide), "{radius} to {wide}");
+            assert!(!proves(2.0 * radius), "twice {radius} proves too");
+            assert_eq!(
+                chain.len(),
+                base.at((&ball, &rod), wide, nodes).padded.len()
+            );
         }
     }
 

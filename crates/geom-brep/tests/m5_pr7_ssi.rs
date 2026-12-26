@@ -5694,9 +5694,8 @@ fn arms_wall(gap: f64, h: f64) -> NurbsSurface<f64> {
 /// count, however close the other arm's crossing, and each joins its own
 /// two crossings, on its own side of the wall's middle. Every ε.
 ///
-/// Pinned red at 1e-6, where gap 1e-4 is answered paired across the gap,
-/// one branch along the side between the two bottom crossings and one from
-/// top to top, since SECTARMS's PR 9418:
+/// Pinned red at 1e-6, where gap 1e-4 is refused since SECTARMS's PR 9418:
+/// limb 3 finds the chain joining the two arms along the side between them:
 /// `work/sectarms/a-branch-beside-a-close-crossing-refuses-its-uniqueness-tube-at-1e-6-since-pr-9418.md`.
 #[test]
 fn a_branch_beside_a_close_crossing_is_sampled_by_its_own_curvature() {
@@ -5704,7 +5703,7 @@ fn a_branch_beside_a_close_crossing_is_sampled_by_its_own_curvature() {
         eps(),
         &[1e-6],
         "the branch beside a close crossing",
-        &["gap 1e-4 at ε 1e-6", "the mirror arms' samples [4, "],
+        &["gap 1e-4 at ε 1e-6", "it joins two arcs of the"],
         a_branch_beside_a_close_crossing_is_sampled_by_its_own_curvature_row,
     );
 }
@@ -5763,6 +5762,59 @@ fn a_branch_beside_a_close_crossing_is_sampled_by_its_own_curvature_row() {
             sides.push(side);
         }
         assert!(sides[0] != sides[1], "{at}: one arm each side: {sides:?}");
+    }
+}
+
+/// **Two arms are never joined across the gap between them.** The plane
+/// cuts [`arms_wall`] in two arms, and between their bottom crossings the
+/// locus dips `2·gap²` past the side, within ε of it, so limb 3 holds the
+/// side's stretch there as one piece. A chain from top to top through that
+/// piece is within ε of the locus all along and joins two arms that the
+/// locus does not. The section answers the two arms, or refuses; at the
+/// gaps here it refuses.
+///
+/// Red at every ε with `one_arc::joins_two_arms` answering `false`.
+#[test]
+fn two_arms_are_not_joined_across_the_gap_between_them() {
+    let gaps: &[f64] = match eps() {
+        e if e >= 1e-6 => &[1e-4, 2e-4],
+        e if e >= 1e-9 => &[3e-6, 6e-6],
+        _ => &[1e-7, 2e-7],
+    };
+    let plane = Surface::Plane {
+        frame: geom::Frame::new(
+            Point3::new(0.5, 0.0, 0.5),
+            Vec3::new(0.0, 1.0, 0.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
+    };
+    let dom = SsiDomain {
+        center: Point3::new(0.5, 0.0, 0.5),
+        half_extent: 3.0,
+        extent: 1.0,
+        floor_scale: 1.0,
+    };
+    for &gap in gaps {
+        let at = format!("gap {gap:e} at ε {:e}", band().zero());
+        let out = match ssi::plane_nurbs_ssi(&plane, &arms_wall(gap, 1.0), dom, band()) {
+            Ok(out) => out,
+            Err(e) => {
+                assert!(e.to_string().contains("it joins two arcs"), "{at}: {e}");
+                continue;
+            }
+        };
+        for br in &out.branches {
+            let pc = br.pcurve_b.as_ref().expect("the wall's pcurve");
+            let [p, q] = [pc.eval(br.params().0), pc.eval(br.params().1)];
+            assert!(
+                (p.y - q.y).abs() > 0.5 && (p.x > 0.5) == (q.x > 0.5),
+                "{at}: a branch joins ({}, {}) to ({}, {}), two arms' ends",
+                p.x,
+                p.y,
+                q.x,
+                q.y
+            );
+        }
     }
 }
 

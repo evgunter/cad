@@ -739,6 +739,38 @@ mod tests {
         );
     }
 
+    /// **A branch on shorter spans is banked with its own tube**
+    /// ([`ImplicitSection::finer`]): a ball about the middle of a bent plate
+    /// meets it in one loop, whose finer carrier has more control points;
+    /// the tube banked with it, which the section is then accounted over,
+    /// is its certificate's, and not the one of the longer spans.
+    ///
+    /// Red against the tube left as it was.
+    #[test]
+    fn a_branch_on_shorter_spans_is_banked_with_its_own_tube() {
+        let wall = net(&|i, _| [0.05, -0.05, 0.05][i]);
+        let ball = Surface::Sphere {
+            frame: geom::Frame::new(
+                Point3::new(0.5, 0.5, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            radius: geom::Radius::fixture(0.3, geom_core::Tol::witness()),
+        };
+        let band = Band::new(1e-6, 1e-5).unwrap();
+        let mut section = ImplicitSection::of(&ball, &wall, domain(), band).unwrap();
+        let before = section.read_all().unwrap().branches;
+        let old = format!("{:?}", section.banked.tubes);
+        let after = section.finer(|_| true).unwrap().expect("spans to halve");
+        assert_eq!((before.len(), after.branches.len()), (1, 1));
+        let points = |b: &crate::ssi::SsiBranch| b.locus().net().control().len();
+        assert!(points(&after.branches[0]) > points(&before[0]));
+        let banked = format!("{:?}", section.banked.tubes);
+        assert_ne!(banked, old, "the longer spans' tube");
+        let own = section.banked.bank(after.branches[0].clone());
+        assert_eq!(banked, format!("{:?}", [&section.banked.tubes[own]]));
+    }
+
     /// **A plane section of a chart minted once reads as of a fresh
     /// mint.** [`ImplicitSection::of_charted`] handed the wall's chart,
     /// minted once and shared by two sections in turn (the second reads

@@ -82,7 +82,7 @@ use super::march::{
 };
 use super::section::{BandVerdict, band_verdict};
 use super::system::LocalSystem;
-use super::{BranchBound, Fitted, SsiError, fit};
+use super::{BranchBound, Fitted, OneArcRefusal, SsiError, fit};
 use geom_core::ladder::{Answering, Climb, Rung, climb};
 
 /// The fewest samples a branch's fit is measured on ([`fit_minimum`]).
@@ -426,15 +426,18 @@ where
 /// one laid over shorter spans may: a clearance in the band or straddling
 /// it, a chain not proved one arc, or one that measured nothing. A tube
 /// whose crossing is decided zero is the surfaces' own
-/// ([`SsiError::TubeStraddles`]).
+/// ([`SsiError::TubeStraddles`]), and a chain that joins two arcs along a
+/// side does so over spans of any length ([`OneArcRefusal::JoinsArms`]).
 fn undecided_tube(error: &SsiError) -> bool {
     matches!(
         error,
         SsiError::CertificateEscalated {
             limb: SsiLimb::Tube,
             ..
-        } | SsiError::TubeNotOneArc { .. }
-            | SsiError::TubeProbeSilent { .. }
+        } | SsiError::TubeProbeSilent { .. }
+    ) || matches!(
+        error,
+        SsiError::TubeNotOneArc { cause, .. } if *cause != OneArcRefusal::JoinsArms
     )
 }
 

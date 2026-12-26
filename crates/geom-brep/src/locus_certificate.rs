@@ -767,6 +767,7 @@ impl LocusCertificate<f64> {
             return None;
         };
         crate::ssi::certify::wider_chain(&self.net(), (a, b), (region.slab, *band), (radius, nodes))
+            .map(|(_, chain)| chain)
     }
 }
 
