@@ -2551,11 +2551,7 @@ fn corner_reach<T: Decide + Bounds>(
             let (c, frame, inside) = match round {
                 Some(round) => (
                     round.centre,
-                    Frame::new(
-                        round.centre,
-                        Vec3::new(T::zero(), T::zero(), T::one()),
-                        Vec3::new(T::one(), T::zero(), T::zero()),
-                    ),
+                    Frame::of_motion(&RigidMotion::axes_xy(round.centre)),
                     round.centre,
                 ),
                 None => {

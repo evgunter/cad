@@ -3743,10 +3743,11 @@ fn corner_at<T: topo::AtRestPolicy + Bounds, B: Banded<T>>(
     }
     // All three edges at a corner with a round rim: one patch, whichever of
     // the three bands ends here.
-    if valence == 3 && edges.iter().all(|e| requested.contains(e)) {
-        if let Some(corner) = round_corner_at(body, vertex, &edges, size, band, kind)? {
-            return Ok(Some(BandEnd::RoundPatch(Box::new(corner))));
-        }
+    if valence == 3
+        && edges.iter().all(|e| requested.contains(e))
+        && let Some(corner) = round_corner_at(body, vertex, &edges, size, band, kind)?
+    {
+        return Ok(Some(BandEnd::RoundPatch(Box::new(corner))));
     }
     // A ruled band terminates where its supports do, in a cap, not in
     // a corner: the classification is the cap's, and it is made before

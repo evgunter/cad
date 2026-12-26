@@ -587,3 +587,56 @@ fn a_hole_through_the_round_wall_refuses_with_its_uprights() {
         );
     }
 }
+
+/// **A band that ends at a patch stops at the other wall too**: two plates
+/// that mirror one another across a gap of a tenth, in one body, each with a
+/// sharp corner of a straight side and an arc on it, their tops and uprights
+/// rounded at 0.191 in a turned pose. Square to its edge alone a band at such
+/// a corner goes through the air to the other plate
+/// (`band_turn_bits::a_boss_beside_a_corner_that_points_out_is_clear`, without
+/// the uprights).
+#[test]
+fn a_plate_beside_a_patched_corner_is_clear() {
+    let plate: Outline = vec![
+        (0.148332, 0.86992, 0.0),
+        (-0.636582, 0.278065, 0.399182),
+        (0.639445, -0.702153, -0.404746),
+    ];
+    let twin: Outline = mirrored(&plate)
+        .into_iter()
+        .map(|(x, y, q)| (x + 1.384992, y, q))
+        .collect();
+    let (u, v) = (
+        Vec3::new(-0.038_059, 0.624_291, -0.780_264).normalize(),
+        Vec3::new(-0.620_599, 0.597_226, 0.508_112).normalize(),
+    );
+    let n = u.cross(v).normalize();
+    let foot = Point3::new(0.484_23, -0.176_078, -0.283_809);
+    let slab = |o: &Outline| {
+        let plane = sketch_from_axes(foot, u, v, tol());
+        at_rest(&prism::<f64>(o, plane, 1.0), tol())
+    };
+    let rounded = |body: &topo::AtRestBody<f64>| {
+        let high = |v| (point(body, v) - foot).dot(n) > 0.5;
+        let mut edges = topo::query::all_edges(body);
+        edges.retain(|&e| {
+            let (s, t) = body.edge_vertices(e).unwrap();
+            high(s) || high(t)
+        });
+        let out = match Fillet.apply::<f64>(body, &edges, 0.191) {
+            Ok(out) => out,
+            Err(e) => panic!("{} edges: {e}", edges.len()),
+        };
+        validate_geometric(&out.body, tol()).unwrap_or_else(|e| panic!("{e:?}"));
+        let ((v0, w0), (v1, w1)) = (volume::<f64>(body), volume::<f64>(&out.body));
+        (v0 - v1, w0 + w1)
+    };
+    let one = slab(&plate);
+    let made = topo::boolean::union(&one, &slab(&twin), tol()).unwrap();
+    let both = at_rest(&made.body().expect("a body").body, tol());
+    let ((single, w), (pair, u)) = (rounded(&one), rounded(&both));
+    assert!(
+        (pair - 2.0 * single).abs() <= 2.0 * w + u + 1e-9,
+        "{pair}, not twice {single}"
+    );
+}
