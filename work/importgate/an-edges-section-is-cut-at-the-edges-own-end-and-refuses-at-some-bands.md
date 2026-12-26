@@ -79,7 +79,5 @@ are in metres.
 
 The first ten results carry this row's reading of the march's exit. That the
 seven with a cone are this row's too is inferred from their readings and was
-not traced. At ε 1e-9 each result that the Boolean builds comes back; it refuses
-the rods of the first row and what is cut from them
-(`work/attempts/two-round-rods-that-cross-refuse-at-some-radii-since-a-ladder-answers-only-where-it-agrees.md`). At
-1.37e-12 only the first row's union was run, and it comes back.
+not traced. At ε 1e-9 the rods of the first row and the chamfered shafts come
+back. At 1.37e-12 only the first row's union was run, and it comes back.

@@ -68,11 +68,12 @@ bodies hold two marches of one edge, each within ε of it, so ε moves the volum
 more than that.
 
 **The six results.** The ball's three come back at both, before this branch.
-The crossing rods' three come back or refuse by two other rows: at 1e-9 the
-Boolean refuses them
-(`work/attempts/two-round-rods-that-cross-refuse-at-some-radii-since-a-ladder-answers-only-where-it-agrees.md`), and at
-1e-6 import refuses the union and the subtraction
-(`an-edges-section-is-cut-at-the-edges-own-end-and-refuses-at-some-bands`).
+The crossing rods'
+three come back at 1e-9, at 90 and at 45 degrees, since PR 11494 mended the
+Boolean that refused them (they are among the 36 above). At 1e-6 import refuses
+the union and the subtraction
+(`an-edges-section-is-cut-at-the-edges-own-end-and-refuses-at-some-bands`), so
+this row waits on that one.
 
 **Mended here: a cross hole that clips a shaft's chamfer.** Our writer states a
 marched section whole, past the edge's vertices, and import read every spline
