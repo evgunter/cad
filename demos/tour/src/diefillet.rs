@@ -34,7 +34,7 @@
 
 // **This document is written in MILLIMETRES and DEGREES**, and it is
 // the MIXED half of the units exhibit: `ring` authors one unit
-// throughout, `heatsink` and `checks` author canonically, and this one
+// throughout, `checks` authors canonically, and this one
 // carries two units and a dimensionless axis in the same recipe.
 //
 // It also shows the OTHER authoring door. `ring` types its numbers in
@@ -301,14 +301,14 @@ fn pipped_node(a: &mut Author, cube: RecipeNodeId, tol: Tol) -> RecipeNodeId {
     let ball = a.insert(
         Node::Revolve {
             profile: ball_p.into(),
-            // The pole axis: the meridian's own y axis.
+            // The pole axis: the meridian's own +y through (0, 0).
             axis: pncad::document::Pose2Def::moved(
-                pncad::document::SketchAxis::Y,
+                pncad::document::SketchAxis::X,
                 [
                     Formula::zero(Dimension::Length),
                     Formula::zero(Dimension::Length),
                 ],
-                Formula::zero(Dimension::Angle),
+                Formula::turn_over(4).expect("a quarter turn"),
             )
             .into(),
             // A full turn, in the degrees this document is written in.

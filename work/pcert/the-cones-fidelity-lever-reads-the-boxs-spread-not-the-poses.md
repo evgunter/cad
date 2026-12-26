@@ -44,3 +44,20 @@ Read the fidelity lever per part, halved where the lever spreads, as
 the incidence conversion now is. Or bound it pointwise along the
 image (slant over the radius at the same parameter) rather than as a
 quotient of the box's extremes.
+
+## Read 2026-12-26 (nothing run)
+
+Still so for a cone image with no apex end: the `Surface::Cone` arm of the
+fidelity `lipschitz` match in `pcurve_cache/projected.rs` is
+`one + (v_reach + d) * |sin slope| / reach(rho_floor)` over the whole box.
+
+An image with an apex end no longer takes that arm. Its guard
+(`apex_ratio.is_some()`) sets the factor to zero there, and the comment says
+that image "reads its fidelity part by part" (`apex_reading`). So the first
+fix direction has a precedent in the same function. The next step is to see
+whether that per-part reading can serve the image that only passes near the
+apex.
+
+By the doc of `apex_reading`, the parts away from the apex read
+`1 + sin α·(|s|_max + d)/(ρ_min − d)` over each part's own controls. That is
+the same bound per part, not a pointwise one.

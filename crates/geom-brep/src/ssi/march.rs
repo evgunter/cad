@@ -126,7 +126,7 @@
 //!   the only ends an open branch has. The march leaving the rectangle
 //!   is a structure test on the chart coordinates, not a decision: the
 //!   trace stops at its first state outside and hands back that step,
-//!   and the caller matches it to the crossing on the side it left.
+//!   and the caller matches it to the crossing it left through.
 //! - **The ℝ³ lane ([`SlabExit`])** ends an open branch at the caller's
 //!   slab by its boundary search. **`MarchRead::BranchOpenEnd`** — "the
 //!   branch ends on the slab": the margin is the signed distance to the
@@ -144,12 +144,12 @@
 //!   outside its rectangles, and never escalates: a seed there lies on a
 //!   branch the boundary pass already traced from its crossings.
 //!   The slab is the caller's box, not geometry
-//!   (`work/ssiedge/ssi-r3-slab-is-not-geometry.md`).
+//!   (`work/ssi/ssi-r3-slab-is-not-geometry.md`).
 
 use geom_core::linalg::svd::Svd;
-use geom_core::{Band, Margin, Point3, Real, Sign, Vec3};
+use geom_core::{Band, Margin, NonzeroSign, Point3, Real, Sign, Vec3};
 
-use crate::dihedral::{decide, decide_positive};
+use crate::dihedral::{decide, decide_nonzero, decide_positive};
 use crate::recourse::{Refused, RefusedArm};
 
 use super::exhaust::UvRect;
@@ -205,6 +205,8 @@ geom_core::decisions! {
         TransversalityArm,
         /// The two surfaces cross.
         Transversality,
+        /// Which way the locus runs, by the surfaces' own direction.
+        LocusHeading,
         /// A step moves.
         StepProgress,
         /// A return runs the way the march left.
@@ -1522,6 +1524,40 @@ pub(crate) trait TransversalityData<const N: usize> {
     fn max_curvature(&self, x: &[f64; N]) -> f64;
 }
 
+/// The feature's extent as an arm.
+fn feature_lever(extent: f64) -> geom_core::Lever<f64> {
+    // Unsourced lever: `SsiDomain::extent`, a feature extent the caller names as a plain number, not read from geometry.
+    geom_core::Lever::unsourced(extent)
+}
+
+/// **`MarchRead::LocusHeading`** at the state `x`: whether `along`, a unit
+/// vector along the locus there, runs with the cross product of the two
+/// surfaces' normals or against it.
+///
+/// The product is a sine, levered by the feature's extent alone. What is
+/// asked is whether the surfaces part over the feature, so that the
+/// product has a sign to read. How near the next branch is, which the
+/// curvature arm of [`decide_transversality`] asks, is no part of it: the
+/// sign turns over between the two however near they are.
+///
+/// # Errors
+///
+/// [`SsiError::Escalated`] where the band decides neither, at or near a
+/// touch of the surfaces, and where a normal or `along` is poison.
+pub(crate) fn locus_heading<const N: usize>(
+    sys: &impl TransversalityData<N>,
+    x: &[f64; N],
+    along: Vec3<f64>,
+    extent: f64,
+    band: Band,
+) -> Result<NonzeroSign, SsiError> {
+    let (n1, n2) = sys.normals(x);
+    let sine = along.dot(n1.cross(n2)) / (n1.norm() * n2.norm());
+    let heading = Margin::levered(sine, feature_lever(extent));
+    decide_nonzero(MarchRead::LocusHeading, heading, band)
+        .map_err(|cause| TraceDecision::LocusHeading.escalated(cause.erased()))
+}
+
 /// **`MarchRead::Transversality`** at the state `x`: the surfaces cross at a
 /// clear angle there, `sin θ · arm` in metres with the arm
 /// [`super::point_arm`]'s, `sigma` the state's σ_min reported beside it.
@@ -1540,9 +1576,7 @@ pub(crate) fn decide_transversality<const N: usize>(
 ) -> Result<(), SsiError> {
     let (n1, n2) = sys.normals(x);
     let sin_theta = n1.cross(n2).norm() / (n1.norm() * n2.norm());
-    // Unsourced lever: `SsiDomain::extent`, a feature extent the caller names as a plain number, not read from geometry.
-    let (lever, reach) =
-        super::point_arm(sys.max_curvature(x), geom_core::Lever::unsourced(extent));
+    let (lever, reach) = super::point_arm(sys.max_curvature(x), feature_lever(extent));
     let arm = lever.length();
     decide_positive(MarchRead::TransversalityArm, Margin::of(arm), band)
         .map_err(|cause| TraceDecision::TransversalityArm.escalated(cause.erased()))?;

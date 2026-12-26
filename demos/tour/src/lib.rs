@@ -45,6 +45,7 @@
 
 mod assembly;
 mod az;
+pub mod bearingplate;
 mod bodies;
 pub mod bool_bodies;
 pub mod booleans;
@@ -935,7 +936,7 @@ pub fn walk_tour(visit: &mut dyn FnMut(&TourStop), work: &std::path::Path, tol: 
 
     println!(
         "\n-- the snowman (two coaxial balls under every boolean; the waist rolled into a \
-         torus band; a head moved off the axis in the seam plane builds too) --"
+         torus band; a head moved off the axis builds too) --"
     );
     for stop in snowman::stops(tol) {
         visit(&stop);
@@ -1052,6 +1053,9 @@ pub fn walk_tour(visit: &mut dyn FnMut(&TourStop), work: &std::path::Path, tol: 
     for stop in assembly::stops(work, tol) {
         visit(&stop);
     }
+
+    println!("\n-- the bearing plate (a STEP part imported, measured, drilled and fitted) --");
+    visit(&bearingplate::stop(tol));
 }
 
 /// The two certified cells: the plate's tolerance study (M10-6 §6) and

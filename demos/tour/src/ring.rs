@@ -104,9 +104,9 @@ use crate::{SceneBody, TourStop, View};
 // then REMEMBER `mm`, so the panel opens on `300`, `70`, `50` rather
 // than on `0.3`, `0.07`, `0.05`.
 //
-// `heatsink` and `checks` are the other half of this exhibit: they
-// author canonically, so the gallery carries a document written in a
-// chosen unit and a document written in the kernel's own.
+// `checks` is the other half of this exhibit: it authors canonically,
+// so the gallery carries a document written in a chosen unit and a
+// document written in the kernel's own.
 
 /// The ring's mean radius: axis to tube centre.
 const R_MM: f64 = 300.0;
@@ -136,11 +136,7 @@ fn section(radius: f64, tol: Tol) -> ConstructedLoop<f64> {
 /// loop list is `[Circle(rₒ), Circle(rᵢ)]` (outer first, then holes),
 /// and `Node::Revolve` at a full turn about an axis in its own plane.
 ///
-/// It exists to settle finding 1 by execution rather than by reading
-/// signatures, so `stops` asserts its answer against the plain door's
-/// body. If the recipe layer ever stops carrying a hole through to the
-/// verb, this stops agreeing and the finding is rewritten from what
-/// the assertion says — not the other way round.
+/// `stops` asserts its body against the plain door's (finding 1).
 fn through_the_document(tol: Tol) -> Body<f64> {
     let (doc, revolved) = document(tol);
     let ev = evaluate::<f64>(
@@ -207,16 +203,18 @@ fn document(tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId) {
         Box::new(Node::Revolve {
             profile: profile.into(),
             // The axis of revolution, written in the sketch it turns:
-            // its own y axis, unmoved. The two slides and the spin are
-            // in the sketch's coordinates, with no way to write a line
-            // that leaves its plane.
+            // its own +y through (0, 0), a quarter turn from its x. Two
+            // lengths and an angle in the sketch's coordinates, with no
+            // way to write one that leaves its plane. `SketchAxis::Y`
+            // says it, and would move the viewer's committed copy
+            // (`work/demos/the-die-and-the-ring-spell-their-axis-as-x-turned-a-quarter.md`).
             axis: pncad::document::Pose2Def::moved(
-                pncad::document::SketchAxis::Y,
+                pncad::document::SketchAxis::X,
                 [
                     Formula::zero(Dimension::Length),
                     Formula::zero(Dimension::Length),
                 ],
-                Formula::zero(Dimension::Angle),
+                Formula::turn_over(4).expect("a quarter turn"),
             )
             .into(),
             // A full turn, written as one: the half-turn row is a

@@ -277,13 +277,18 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     // base: the rim of the corner the meridian starts at.
     let mouth = rim_between(sharp, SurfaceKind::Sphere, SurfaceKind::Cone, "the mouth");
     let lip = rim_between(sharp, SurfaceKind::Cone, SurfaceKind::Plane, "the lip");
+    let bore_rims = rims_between(sharp, SurfaceKind::Cylinder, SurfaceKind::Plane);
     assert_eq!(
-        rims_between(sharp, SurfaceKind::Cylinder, SurfaceKind::Plane).len(),
+        bore_rims.len(),
         2,
         "the bore meets a plane at BOTH ends — the same arm twice, which the \
          description alone cannot separate"
     );
     let bore_base = revolved.rims[0][0].expect("the bore's base corner is off the axis");
+    assert!(
+        bore_rims.contains(&bore_base),
+        "the recorded rim is one of the two that the description names"
+    );
     assert!(
         rim_station(sharp, bore_base).abs() < 1e-12,
         "the bore's BASE rim sits on the base annulus at y = 0"
