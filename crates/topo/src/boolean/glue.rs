@@ -549,7 +549,8 @@ fn distinct<T: Decide + crate::props::AtRestPolicy>(
         Err(TangencyFailure::Refused(e)) => Err(e),
         Err(TangencyFailure::Unrouted) => Ok((CandidateRead::Stands, None)),
         Err(TangencyFailure::NotTangent) => Ok((CandidateRead::Clear, None)),
-        // No reading of the pair's kinds is built in this pose.
+        // No reading of the pair's kinds is built in this pose, so nobody
+        // says that they touch along no curve.
         Err(TangencyFailure::Unsupported) => Ok((CandidateRead::Unread, None)),
     }
 }
@@ -658,12 +659,12 @@ pub(crate) fn section_door<T: crate::props::AtRestPolicy + Bounds>(
         // the boxes passed by is one no stage asks for.
         read_candidate(SECTION_PAIRS, place, || {
             let before = rows.len();
-            // A refusal adds no row, and leaves the pair unread: where the
-            // faces meet, a later reading of the pair refuses
+            // A refusal adds no row: where the faces meet, a later reading
+            // of the pair refuses
             // (`honeone/coaxiality-of-two-revolution-carriers-is-tested-five-ways`).
             let section = table.read((ka, &sa), (kb, &sb));
-            if matches!(section, Some(Err(_))) {
-                return (CandidateRead::Unread, ());
+            if let Some(Err(why)) = section {
+                return (super::section_table::sectionless(why), ());
             }
             if let Some(Ok(section)) = section
                 && recorded
