@@ -71,6 +71,14 @@ lane)
   shown" ends**: at five of the sites that PR converted it ended in a refusal
   that claims to have read nothing, and the reading had to be put back there
   (`OneSided::rests`).
+- 2026-12-25 — **`profile`'s `seg::gaps_apart` left this list** (PR 11024):
+  its pair is one question (`Gate::SegmentsMeet`) and its screens are
+  one-sided. Its sibling in `topo`, check 9's, has its own row:
+  `work/boxfinish/check-9-leaves-its-gap-on-the-record-where-the-sides-answer.md`.
+  In `profile`, the arc arms still leave a reading beside an answer in
+  `candidates` (settled by `end_in_stretch`), the chord read both ways, and
+  `touches_from`. Dropping them all is wrong: a box then answers clear where a
+  member reads a touch (`pair_question_rows`). (BOXFINISH)
 
 - 2026-12-25 — **Five more places where the escalation stands beside an
   answer**, named by PR 10891's review and its rows
@@ -86,3 +94,11 @@ lane)
   for a boundary member's gap in band, read as not clear. And an edge's image in
   a chart does, under `shell.rs`'s `sides_turn`, for a carrier whose class is
   read past one in band (`geom_brep::ChartClass::RadialMoving`).
+
+**`PieceClear` ends on a margin of ε itself** (PR 10503). A ball as wide as
+the block it stands on touches the planes of the block's walls, over the
+walls. The walk halves the pieces about such a touch until what each can bulge
+is ε, so the last one's margin is −ε and rounding says whether it is in band:
+−2.00000000007e-12 at ε 2e-12. At the ten ε tried from 1e-6 to 1.4e-12 it was
+in band, and at 1.37e-12 it was not. The pair is clear at each of them. So of
+two runs that answer alike, one can hold this escalation and the other not.

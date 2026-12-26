@@ -339,6 +339,24 @@ impl SplineCoeffs<'_, Interval> {
     pub fn bernstein_spans(self, extra: &[f64]) -> BernsteinSpans {
         to_bezier_spans_extra(self, extra)
     }
+
+    /// The pieces of [`Self::bernstein_spans`] between `lo` and `hi` alone,
+    /// each a break where it lies inside the domain: no other span is formed,
+    /// and no coefficient read that only another one reads.
+    #[must_use]
+    pub fn bernstein_spans_between(self, lo: f64, hi: f64) -> BernsteinSpans {
+        let kv = self.knots();
+        let pieces: Vec<Piece> = pieces_of(kv, &[lo, hi])
+            .into_iter()
+            .filter(|p| lo <= p.ends.0 && p.ends.1 <= hi)
+            .collect();
+        let [spans] = piece_rows(kv, [self.coeffs()], &pieces);
+        BernsteinSpans {
+            degree: kv.degree(),
+            breaks: breaks_of(&pieces),
+            spans,
+        }
+    }
 }
 
 /// Bézier-decomposes one scalar channel: every piece's Bernstein row

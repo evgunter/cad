@@ -6,12 +6,12 @@ use geom_core::{Band, Margin, Point3, Real};
 
 use super::{
     CensusRead, ContactKind, ContactRecords, Declared, EdgesMeeting, EdgesUnread, Geo, Held,
-    Magnitude, MeetingAsked, TouchSite, TouchUnread, TouchVerdict, ValidationError,
+    Magnitude, MeetingAsked, PairFindings, TouchSite, TouchUnread, TouchVerdict, ValidationError,
     census_entity_solid, census_fault, curved, edges_meet, ee_cross_point, planar_face, point,
     self_link_verdict, witness,
 };
 use crate::body::Body;
-use crate::entity::{EdgeKey, FaceKey};
+use crate::entity::{EdgeKey, EntityId, FaceKey};
 use crate::live::NAMES_ONLY_LIVE;
 
 /// **One point where a solid touches itself**: every face known to hold it,
@@ -58,11 +58,13 @@ impl<T: geom_brep::ScalarLanes> SelfTouch<T> {
             Ok((Magnitude::Positive, _)) => return false,
             Ok((Magnitude::Zero, _)) => {}
             Err(_) => {
-                self.unread = self.unread.or(Some(TouchUnread::InBand));
+                self.keep(TouchUnread::InBand);
                 return false;
             }
         }
-        self.unread = self.unread.or(touch.unread);
+        if let Some(why) = touch.unread {
+            self.keep(why);
+        }
         for (&f, how) in &touch.holds {
             let all = self.holds.entry(f).or_default();
             for &h in how {
@@ -72,6 +74,19 @@ impl<T: geom_brep::ScalarLanes> SelfTouch<T> {
             }
         }
         true
+    }
+
+    /// Leaves the point unread for `why`. Of several causes the first is
+    /// kept, but one that refuses goes over a curved one, which the census
+    /// holds on the touch's record ([`TouchUnread::curved_unread`]): so the
+    /// order the touches come in decides no more than which cause is named.
+    fn keep(&mut self, why: TouchUnread) {
+        if self
+            .unread
+            .is_none_or(|kept| kept.curved_unread() && !why.curved_unread())
+        {
+            self.unread = Some(why);
+        }
     }
 
     /// What the solid's link at the point refuses with: `None` for a rest.
@@ -143,7 +158,13 @@ pub(super) fn touches_inside_edges<T: geom_brep::ScalarLanes>(
             TouchSite::EdgeAtFace(e, f) => {
                 along(e);
                 holds.entry(f).or_default().push(Held::Inside);
-                let at = point::edge_touch(body, e, f, band, &mut Vec::new());
+                let at = point::edge_touch(
+                    body,
+                    e,
+                    f,
+                    band,
+                    &mut PairFindings::of(EntityId::Edge(e), EntityId::Face(f)),
+                );
                 (e, at.into_iter().collect())
             }
             TouchSite::VertexVertex(..)
@@ -190,8 +211,16 @@ pub(super) fn vouch_edge_face_points<T: geom_brep::ScalarLanes>(
         {
             continue;
         }
-        if point::edge_touch(body, e, f, band, &mut Vec::new()).is_ok() {
-            declared.vouch(TouchSite::EdgeAtFace(e, f));
+        if point::edge_touch(
+            body,
+            e,
+            f,
+            band,
+            &mut PairFindings::of(EntityId::Edge(e), EntityId::Face(f)),
+        )
+        .is_ok()
+        {
+            declared.vouch(TouchSite::EdgeAtFace(e, f), (&[], &[]));
         }
     }
 }
@@ -216,7 +245,7 @@ pub(super) fn vouch_recorded_crossings<T: geom_brep::ScalarLanes>(
             Err(EdgesUnread::Finding(_)) => false,
         };
         if at_a_point {
-            declared.vouch(TouchSite::EdgeCross(a, b));
+            declared.vouch(TouchSite::EdgeCross(a, b), (&[], &[]));
         }
     }
 }
@@ -235,13 +264,46 @@ fn crossing_points<T: geom_brep::ScalarLanes>(
     if let (Some(ea), Some(eb)) = (geo.line_edge(a), geo.line_edge(b)) {
         return vec![ee_cross_point(ea, eb)];
     }
-    curved::interior_meetings(body, (a, b), MeetingAsked::Whole, band, &mut Vec::new()).map_or_else(
-        Vec::new,
-        |(all, _)| {
-            all.into_iter()
-                .filter(|m| !m.overlap)
-                .map(|m| m.point)
-                .collect()
-        },
+    curved::interior_meetings(
+        body,
+        (a, b),
+        MeetingAsked::Whole,
+        band,
+        &mut PairFindings::of(EntityId::Edge(a), EntityId::Edge(b)),
     )
+    .map_or_else(Vec::new, |(all, _)| {
+        all.into_iter()
+            .filter(|m| !m.overlap)
+            .map(|m| m.point)
+            .collect()
+    })
+}
+
+/// **Of the touches at one point, one whose cause refuses is the one the
+/// point keeps**, whichever comes first: a curved cause is held on its
+/// record, and would hold the other with it.
+#[cfg(test)]
+#[test]
+fn a_point_keeps_the_cause_that_refuses() {
+    use crate::CurvedUnread::Unreadable;
+    let band = Band::linear(geom_core::Tol::witness()).expect("the witness tolerance is a band");
+    let touch = |why| {
+        SelfTouch::<f64>::new(
+            crate::SolidKey::default(),
+            Point3::new(0.0, 0.0, 0.0),
+            Err(why),
+        )
+    };
+    let (curved, refuses) = (TouchUnread::Curved(Unreadable), TouchUnread::InBand);
+    for (first, then) in [(curved, refuses), (refuses, curved)] {
+        let mut point = touch(first);
+        assert!(point.absorb(&touch(then), band), "one point");
+        assert_eq!(point.unread, Some(refuses), "{first:?}, then {then:?}");
+    }
+    // A touch a few bands off: in band of this point, so not taken in.
+    let mut point = touch(curved);
+    let mut off = touch(curved);
+    off.at.x = 3.0 * band.zero();
+    assert!(!point.absorb(&off, band), "not one point");
+    assert_eq!(point.unread, Some(refuses), "a distance in band");
 }

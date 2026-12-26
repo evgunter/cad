@@ -57,11 +57,11 @@ fn standing<T: crate::props::AtRestPolicy>(x: (f64, f64), heights: [T; 2], backe
     if backed {
         declared.vf.insert((e.v0, top.key));
     }
-    let mut errors = Vec::new();
+    let mut errors = PairFindings::stand_in();
     let (read, log) = k_stats::detached(|| {
         pair_edge_face(&prism.body, &geo, &declared, band(), &e, top, &mut errors)
     });
-    (read, errors, log.recorded().clone())
+    (read, errors.into_iter().collect(), log.recorded().clone())
 }
 
 /// **A pair that every sign reads clear is clear, and leaves nothing
@@ -197,10 +197,10 @@ fn a_height_keeps_the_refusal_open_only_at_a_sign_it_may_be_decided_at() {
 #[test]
 fn a_clear_sign_that_leaves_a_reading_undecided_is_not_clear() {
     let heights = [Some(height(5.0, 5.0))];
-    let mut errors = Vec::new();
+    let mut errors = PairFindings::stand_in();
     for (leaves, answer) in [(false, CandidateRead::Clear), (true, CandidateRead::Unread)] {
         let (read, log) = k_stats::detached(|| {
-            let under = |_: [Sign; 1], _: &mut Vec<ValidationError>| {
+            let under = |_: [Sign; 1], _: &mut PairFindings| {
                 if leaves {
                     let _ = height(2.0, 60.0);
                 }
@@ -227,7 +227,7 @@ fn a_run_along_the_rim_in_the_gap_is_undecided() {
     let end = |x: f64| Point3::new(x, 0.0, 1.0 + 5.0 * EPS);
     let e = segment((end(0.2), end(0.8)));
     let declared = Declared::index(&geo, &Default::default());
-    let mut errors = Vec::new();
+    let mut errors = PairFindings::stand_in();
     let read = pair_edge_face(&prism.body, &geo, &declared, band(), &e, top, &mut errors);
     assert_eq!(read, CandidateRead::Unread);
     assert!(!errors.is_empty(), "a refusal is found");
@@ -256,7 +256,7 @@ fn a_recorded_corner_in_the_gap_is_still_undecided() {
     let v = VertexKey::default();
     declared.vf.insert((v, top.key));
     let at = Point3::new(0.5, 0.5, 1.0 + 5.0 * EPS);
-    let mut errors = Vec::new();
+    let mut errors = PairFindings::stand_in();
     let (read, log) = k_stats::detached(|| {
         pair_vertex_face(
             &prism.body,

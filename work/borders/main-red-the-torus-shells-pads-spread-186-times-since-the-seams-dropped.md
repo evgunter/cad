@@ -1,0 +1,54 @@
+---
+id: main-red-the-torus-shells-pads-spread-186-times-since-the-seams-dropped
+kind: issue
+title: Main red (slow set): The volume pads of two tori on a bar spread 186 times over the rotations since PR 10527, where 2.52 is pinned
+status: open
+opened: 2026-12-25
+priority: P1
+cost: M
+---
+
+
+## Finding
+
+`a_spiric_cut_far_off_and_turned_reads_as_at_home::a_shell_whose_tori_meet_along_circles_keeps_each_torus_a_region`
+(sweep's slow set) is red on main at the default ε since PR 10527 merged. A
+bisect over main's merges, each built and run on one machine:
+
+| Tree | The row |
+|---|---|
+| `df475323ee2`, a merge before it | passes |
+| `91b1e93a097`, PR 10527 merged | red |
+| `fd87bd8bc91`, main on the evening of 2026-12-25 | red |
+
+The pads are 186.39 times apart, and the widest is 6.31e-3. The pins are 2.52
+and 8.55e-5. Three of the six pairs of rotations read about 6.3e-3, and the
+other three still read 3.4e-5 to 8.5e-5.
+
+**This is the reading that the row was written against.** Its doc says that a
+region joined across the circles on which the home torus's walls meet spans
+the bar together with the far torus's, and that the pads are then 186 times
+apart. So the two tori are probably measured as one region again, about one
+point. If so, the volume is still right within its pad, and the pad is about
+74 times as wide as it was: a loss of the kernel's, and no stale pin.
+
+**Not shown:** that the regions are joined, and why. PR 10527 merges faces of
+one surface across a dropped seam, so the faces that the partition walks are
+not the ones that it was. The partition is `topo::props`'
+(`topo::test_support::region_carries_of` prints it), and the first step is to
+print it on both trees.
+
+`main-red-two-donut-in-ball-rows-want-the-seams-that-the-merge-drops` has two
+other rows that the same merge turned red.
+
+## Reproduce
+
+`cargo nextest run -p sweep --test all --ignore-default-filter -E
+'test(a_shell_whose_tori_meet_along_circles)'`: about 3 s once built.
+
+## Done when
+
+The tori are regions of their own again and the row passes at its pins, or it
+is shown why the wider pads are right for the body as it is now built.
+
+Found by SECT (PR 11177's slow rows).

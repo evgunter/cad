@@ -140,6 +140,7 @@ impl Seat {
                     .unwrap_or_default()
             },
             &|s| groups.get(&s).copied(),
+            geom_core::Band::linear(geom_core::Tol::witness()).expect("the witness band"),
         );
         assert!(recorded.findings.is_empty(), "{:?}", recorded.findings);
         recorded.records
@@ -516,7 +517,10 @@ fn a_wall_vertexs_edges_are_in_the_seat_on_both_sides() {
             assert_eq!(c.operand, operand, "{what}: the post's edge {c:?}");
             assert_eq!(c.class, SideCode::In, "{what}: In the seat, {c:?}");
         }
-        let mut sides: Vec<_> = classes.iter().map(|c| (c.edge, c.starts)).collect();
+        let mut sides: Vec<_> = classes
+            .iter()
+            .map(|c| (c.edge(&r.naming), c.starts))
+            .collect();
         sides.sort();
         sides.dedup();
         assert_eq!(
@@ -588,7 +592,7 @@ fn a_union_bridging_a_seat_touches_itself_and_one_on_a_piece_builds() {
                         faces,
                     }) => {
                         assert_eq!(o, operand, "{what}: the seat's operand");
-                        assert_eq!(record, 0, "{what}: the seat's record");
+                        assert_eq!(record, Some(0), "{what}: the seat's record");
                         assert_eq!(faces, seat.faces(), "{what}: the seat's faces");
                     }
                     other => panic!("{what}: refuses TouchesItself, got {:?}", other.map(|_| ())),
@@ -1266,7 +1270,7 @@ fn a_forged_record_of_the_seat_refuses_loudly() {
             one_solid,
             Err(BooleanError::TouchesItself {
                 operand: Operand::B,
-                record: 1, // the forged record, the tool's second after its seat
+                record: Some(1), // the forged record, the tool's second after its seat
                 ..
             })
         ),

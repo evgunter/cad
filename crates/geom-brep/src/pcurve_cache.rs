@@ -186,15 +186,15 @@ use geom_core::k_stats::{AttemptEnd, Ended, Replayable, decide, read_in_turn, ru
 use geom_core::predicate::{Band, BandError};
 use geom_core::spline::{Built, KnotVector, SpanLocate, SplineError};
 use geom_core::{
-    CertifiedEnclosure, Decide, Decided, Indeterminate, InfSpeed, Margin, Point2, Point3, Real,
-    Sign, SupSpeed, Vec2, Vec3, rounding_charge,
+    CertifiedEnclosure, Decide, Decided, Held, Indeterminate, InfSpeed, Margin, Point2, Point3,
+    Real, Sign, SupSpeed, SupSpeedEnds, Vec2, Vec3, rounding_charge,
 };
 
 pub(crate) use geom::Window;
 pub use geom::{ANGLE_WINDOW_START, Azimuth, LATITUDE_WINDOW_START};
 
 use crate::certify::{CERT_SAMPLES, sample_param};
-use crate::harmonic::{harmonic_sup, harmonic_sup_scalar};
+use crate::harmonic::{harmonic_sup, harmonic_sup_held, harmonic_sup_scalar};
 use crate::locus_certificate::Certified;
 #[cfg(test)]
 use crate::recourse::Reading;
@@ -4184,7 +4184,13 @@ pub struct PcurveCertificate<T: Real> {
     ///
     /// For a [`Pcurve::Fitted`] cache the *quantity* changes with the
     /// chart — read [`Self::statement`] before quoting this number.
-    pub envelope: T,
+    ///
+    /// It is a bound, one number for the whole box, so it is kept as an
+    /// `f64` and never becomes a `T` (`geom-core` README, DL5.2): an upper
+    /// end of the number that check 4 decided ([`Held::ends`]), and no more
+    /// than that verdict says of it at every member: the band's zero, or
+    /// nothing where it is zero by identity.
+    pub envelope: f64,
     /// Which sup-norm [`Self::envelope`] bounds.
     pub statement: EnvelopeStatement,
 }
@@ -4193,15 +4199,85 @@ impl<T: Real> PcurveCertificate<T> {
     /// The edge's limbs 1 and 2 on this chart, as an edge certificate
     /// reads them off a row image's certificate: the residual at the
     /// samples, and the envelope between them.
-    pub fn limbs(&self) -> (T, T) {
+    pub fn limbs(&self) -> (T, f64) {
         (self.max_residual, self.envelope)
     }
+}
 
-    /// A certificate whose envelope is its own statement's bound.
+/// **What a row's four checks found, before any record is made of it**:
+/// a [`PcurveCertificate`] whose envelope is still the number that check 4
+/// decided ([`Held`]). The checks run at every scalar, a dual's included,
+/// where a finding is made and no record is kept
+/// ([`PcurveCache::through_the_door`]); a record is made of one only where
+/// the scalar certifies ([`PcurveVerdict::certificate`]).
+#[derive(Clone, Copy, Debug)]
+pub struct PcurveVerdict<T: Real> {
+    samples: u32,
+    max_residual: T,
+    envelope: PassedEnvelope<T>,
+    statement: EnvelopeStatement,
+}
+
+/// **An envelope that check 4 has passed**: its number, and what the
+/// verdict says of it. Made by the decision alone
+/// ([`PassedEnvelope::at`]), so none is held that did not pass.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct PassedEnvelope<T: Real> {
+    envelope: Held<T>,
+    /// No member of the box is past this: the zero of the band it passed
+    /// at, or `0` where the scalar proved it zero.
+    cap: f64,
+}
+
+impl<T: Decide> PassedEnvelope<T> {
+    /// Decides `envelope`, an upper bound on a miss, under `name` at
+    /// `band`, beside the miss `measured` at a point, which is read only
+    /// where the envelope does not pass
+    /// ([`geom_core::k_stats::decide_measured`]). The inner error is a miss
+    /// that the point shows, and the outer one a row undecided between the
+    /// two.
+    fn at<N: geom_core::decision::Names>(
+        name: N,
+        envelope: Held<T>,
+        measured: impl FnOnce() -> T,
+        band: Band,
+    ) -> Result<Result<Self, geom_core::MarginDiag>, N::Escalation> {
+        let decided = geom_core::k_stats::decide_measured(
+            name,
+            Margin::held(envelope).upper_bound(),
+            || measured().without_tangent(),
+            band,
+        )?;
+        if decided.sign != Sign::Zero {
+            return Ok(Err(decided.margin));
+        }
+        let cap = if decided.margin.proven() {
+            0.0
+        } else {
+            band.zero()
+        };
+        Ok(Ok(Self { envelope, cap }))
+    }
+}
+
+impl<T: CertifiedEnclosure> PassedEnvelope<T> {
+    /// The `f64` that a record keeps: the number's certified upper end, or
+    /// the verdict's cap where that is less. The two are read apart: where
+    /// the envelope is zero by identity its bracket was not what decided,
+    /// and can stand far wider than the band.
+    fn upper_end(self) -> f64 {
+        self.envelope
+            .ends()
+            .map_or(self.cap, |ends| ends.hi().min(self.cap))
+    }
+}
+
+impl<T: Real> PcurveVerdict<T> {
+    /// A verdict whose envelope is its own statement's bound.
     pub(crate) fn closed(
         samples: u32,
         max_residual: T,
-        envelope: T,
+        envelope: PassedEnvelope<T>,
         statement: EnvelopeStatement,
     ) -> Self {
         Self {
@@ -4209,6 +4285,19 @@ impl<T: Real> PcurveCertificate<T> {
             max_residual,
             envelope,
             statement,
+        }
+    }
+}
+
+impl<T: CertifiedEnclosure> PcurveVerdict<T> {
+    /// **The record of these checks** ([`PcurveCertificate::envelope`] says
+    /// what it keeps of the envelope).
+    pub(crate) fn certificate(self) -> PcurveCertificate<T> {
+        PcurveCertificate {
+            samples: self.samples,
+            max_residual: self.max_residual,
+            envelope: self.envelope.upper_end(),
+            statement: self.statement,
         }
     }
 }
@@ -5785,7 +5874,7 @@ pub(crate) fn fitted_lane<T: Decide + geom_core::Bounds + geom_core::CertifiedEn
     chart: FittedChart<'_, T>,
     (t0, t1): (T, T),
     band: Band,
-) -> Result<T, PcurveCertifyError> {
+) -> Result<f64, PcurveCertifyError> {
     // The bound is over the image's domain, so the edge's interval must
     // lie inside it, for every carrier kind. Nothing upstream says so of
     // a spline: its evaluation clamps at its knot domain, so an edge's
@@ -5905,10 +5994,7 @@ pub(crate) fn fitted_lane<T: Decide + geom_core::Bounds + geom_core::CertifiedEn
         }
         None => 0.0,
     };
-    let bound = hull_limb::<T>(&CHART_HULL, stopped, reach, band, &mut at).map_err(ssi_refusal)?;
-    // from_computed: owed(projected-hull-bounds-are-operands-of-t-arithmetic) — fitted_lane: a
-    //   fitted image's envelope, a hull bound held as T in PcurveCertificate::envelope
-    Ok(T::from_computed(bound))
+    hull_limb::<T>(&CHART_HULL, stopped, reach, band, &mut at).map_err(ssi_refusal)
 }
 
 /// The hull limb's refusal, reduced to the parts this module's closed
@@ -6080,6 +6166,23 @@ pub struct PcurveCache<T: Real> {
 pub struct RowCertificate<T: Real> {
     certificate: PcurveCertificate<T>,
     support: Option<Arc<RowSupport<T>>>,
+}
+
+/// What a row door's checks found, with the support they ran on: a
+/// [`RowCertificate`] before the scalar is asked to hold one.
+struct RowVerdict<T: Real> {
+    verdict: PcurveVerdict<T>,
+    support: Option<Arc<RowSupport<T>>>,
+}
+
+impl<T: CertifiedEnclosure> RowVerdict<T> {
+    /// The record of these checks ([`PcurveVerdict::certificate`]).
+    fn certificate(self) -> RowCertificate<T> {
+        RowCertificate {
+            certificate: self.verdict.certificate(),
+            support: self.support,
+        }
+    }
 }
 
 /// **A chart row in a record map** ([`geom_core::scalar_map`]): its
@@ -6354,46 +6457,6 @@ impl<T: Decide> PcurveCache<T> {
             .map(|support| (held.certificate, &support.recorded))
     }
 
-    /// [`PcurveCache::restated`]'s record, `held` this row's own: its
-    /// certificate where its support is the one asked about, its support
-    /// kept, and otherwise the image's certified anew.
-    fn restated_record(
-        &self,
-        held: &RowCertificate<T>,
-        carrier: &Curve3<T>,
-        surface: &Surface<T>,
-        band: Band,
-        fitted: Option<impl crate::FittedLaneOf<T>>,
-    ) -> Result<RowCertificate<T>, PcurveCertifyError> {
-        if self
-            .held_for(held, carrier, surface, band, fitted.is_some())
-            .is_none()
-        {
-            return Self::stated_record(
-                &self.pcurve,
-                self.params(),
-                carrier,
-                surface,
-                band,
-                fitted,
-            );
-        }
-        // Read as the door its kind names runs: a projected row's checks
-        // alone ([`PcurveCache::certify_projected`]); every other kind's
-        // ended by the carrier's incidence over the row's span, as
-        // [`PcurveCache::recertify`] reads it there.
-        let certificate = match self.pcurve {
-            Pcurve::Projected(_) => {
-                self.door_checks(Some(held), carrier, surface, band, fitted, None)?
-            }
-            _ => self.recertify_held(Some(held), carrier, self.params(), surface, band, fitted)?,
-        };
-        Ok(RowCertificate {
-            certificate,
-            support: held.support.clone(),
-        })
-    }
-
     /// **This row, certified again by a door that keeps it**: its own
     /// certificate where its support is `carrier` on `surface` at `band`
     /// with `fitted` held as it was, and otherwise the image certified
@@ -6440,7 +6503,7 @@ impl<T: Decide> PcurveCache<T> {
         surface: &Surface<T>,
         band: Band,
         fitted: Option<impl crate::FittedLaneOf<T>>,
-    ) -> Result<RowCertificate<T>, PcurveCertifyError> {
+    ) -> Result<RowVerdict<T>, PcurveCertifyError> {
         match image {
             closed @ (Pcurve::Harmonic { .. }
             | Pcurve::FocalSection(_)
@@ -6608,11 +6671,10 @@ fn closed_form_record<T: Decide>(
     carrier: &Curve3<T>,
     surface: &Surface<T>,
     band: Band,
-) -> Result<RowCertificate<T>, PcurveCertifyError> {
-    let (certificate, recorded) =
-        closed_form_checks(pcurve, span.0, span.1, carrier, surface, band)?;
-    Ok(RowCertificate {
-        certificate,
+) -> Result<RowVerdict<T>, PcurveCertifyError> {
+    let (verdict, recorded) = closed_form_checks(pcurve, span.0, span.1, carrier, surface, band)?;
+    Ok(RowVerdict {
+        verdict,
         support: RowSupport::of(pcurve, carrier, surface, band, false, recorded),
     })
 }
@@ -6627,7 +6689,7 @@ fn fitted_record<T: Decide>(
     surface: &Surface<T>,
     band: Band,
     lane: Option<impl crate::FittedLaneOf<T>>,
-) -> Result<RowCertificate<T>, PcurveCertifyError> {
+) -> Result<RowVerdict<T>, PcurveCertifyError> {
     match pcurve {
         Pcurve::Fitted(_) | Pcurve::General(_) => {}
         Pcurve::Harmonic { .. }
@@ -6646,7 +6708,7 @@ fn fitted_record<T: Decide>(
     };
     // The door's record travels with its certificate, so a row holds the
     // decisions of the one run that certified it.
-    let (certificate, recorded) = incidence_ended(
+    let (verdict, recorded) = incidence_ended(
         carrier,
         span,
         span,
@@ -6656,11 +6718,11 @@ fn fitted_record<T: Decide>(
         |_| {
             let (out, record) =
                 run_replayable(|| lane.fitted_checks(pcurve, span, carrier, surface, band));
-            out.map(|certificate| (certificate, record))
+            out.map(|verdict| (verdict, record))
         },
     )?;
-    Ok(RowCertificate {
-        certificate,
+    Ok(RowVerdict {
+        verdict,
         support: RowSupport::of(pcurve, carrier, surface, band, true, recorded),
     })
 }
@@ -6674,13 +6736,13 @@ fn projected_record<T: Decide>(
     surface: &Surface<T>,
     band: Band,
     lane: Option<impl crate::FittedLaneOf<T>>,
-) -> Result<RowCertificate<T>, PcurveCertifyError> {
+) -> Result<RowVerdict<T>, PcurveCertifyError> {
     let fitted = lane.is_some();
-    let (certificate, recorded) = run_replayable(|| {
+    let (verdict, recorded) = run_replayable(|| {
         projected::run_projected_checks(pcurve, span.0, span.1, carrier, surface, band, lane)
     });
-    Ok(RowCertificate {
-        certificate: certificate?,
+    Ok(RowVerdict {
+        verdict: verdict?,
         support: RowSupport::of(pcurve, carrier, surface, band, fitted, recorded),
     })
 }
@@ -6694,7 +6756,7 @@ fn closed_form_checks<T: Decide>(
     carrier: &Curve3<T>,
     surface: &Surface<T>,
     band: Band,
-) -> Result<(PcurveCertificate<T>, Replayable), PcurveCertifyError> {
+) -> Result<(PcurveVerdict<T>, Replayable), PcurveCertifyError> {
     let span = (t0, t1);
     // The door's record travels with its certificate, so a row holds
     // the decisions of the one run that certified it.
@@ -6757,7 +6819,7 @@ fn closed_form_checks<T: Decide>(
                     None::<geom_core::NoLane>,
                 ),
             });
-            out.map(|certificate| (certificate, record))
+            out.map(|verdict| (verdict, record))
         },
     )
 }
@@ -6818,7 +6880,7 @@ impl<T: Real> PcurveCertificate<T> {
         } = *self;
         samples == other.samples
             && max_residual.same_value(other.max_residual)
-            && envelope.same_value(other.envelope)
+            && envelope.to_bits() == other.envelope.to_bits()
             && statement == other.statement
     }
 }
@@ -7380,6 +7442,51 @@ impl<T: Decide> PcurveCache<T> {
             certified,
         })
     }
+}
+
+// bounds: certify-half — 2026-12-03 (PR 8100), the certify half: a stored row's record, read or
+// derived in RowAtRest's run; the bracket read is the envelope's end, after its verdict
+impl<T: geom_core::Certifies + CertifiedEnclosure> PcurveCache<T> {
+    /// [`PcurveCache::restated`]'s record, `held` this row's own: its
+    /// certificate where its support is the one asked about, its support
+    /// kept, and otherwise the image's certified anew.
+    fn restated_record(
+        &self,
+        held: &RowCertificate<T>,
+        carrier: &Curve3<T>,
+        surface: &Surface<T>,
+        band: Band,
+        fitted: Option<impl crate::FittedLaneOf<T>>,
+    ) -> Result<RowCertificate<T>, PcurveCertifyError> {
+        if self
+            .held_for(held, carrier, surface, band, fitted.is_some())
+            .is_none()
+        {
+            return Self::stated_record(
+                &self.pcurve,
+                self.params(),
+                carrier,
+                surface,
+                band,
+                fitted,
+            )
+            .map(|found| found.certificate());
+        }
+        // Read as the door its kind names runs: a projected row's checks
+        // alone ([`PcurveCache::certify_projected`]); every other kind's
+        // ended by the carrier's incidence over the row's span, as
+        // [`PcurveCache::recertify`] reads it there.
+        let certificate = match self.pcurve {
+            Pcurve::Projected(_) => {
+                self.door_checks(Some(held), carrier, surface, band, fitted, None)?
+            }
+            _ => self.recertify_held(Some(held), carrier, self.params(), surface, band, fitted)?,
+        };
+        Ok(RowCertificate {
+            certificate,
+            support: held.support.clone(),
+        })
+    }
 
     /// The certification at rest — the tier-3 validator's per-half-edge
     /// pass, for EITHER lane. Same checks, same schedule, same errors,
@@ -7465,7 +7572,7 @@ impl<T: Decide> PcurveCache<T> {
         shown: Option<incidence::Incident>,
     ) -> Result<PcurveCertificate<T>, PcurveCertifyError> {
         let span = (self.param_start, self.param_end);
-        let derive = move || match &self.pcurve {
+        let checks = move || match &self.pcurve {
             Pcurve::Fitted(_) | Pcurve::General(_) => match lane {
                 Some(lane) => lane.fitted_checks(&self.pcurve, span, carrier, surface, band),
                 None => Err(fitted_refusal_without_lane(
@@ -7542,6 +7649,7 @@ impl<T: Decide> PcurveCache<T> {
                 shown,
             ),
         };
+        let derive = move || checks().map(|found| found.certificate());
         crate::locus_certificate::read_or_derive(
             Certified::Row,
             held.and_then(|held| self.held_for(held, carrier, surface, band, lane.is_some()))
@@ -7643,6 +7751,7 @@ impl<T: Real, L: crate::FittedLaneOf<T>> geom_core::CertifyHalf<T> for RowAtRest
             }
             RowDoor::ClosedForm(pcurve, read) => {
                 closed_form_record(pcurve, read.span, read.carrier, read.surface, read.band)
+                    .map(|found| found.certificate())
             }
             RowDoor::Stated(pcurve, lane, read) => PcurveCache::stated_record(
                 pcurve,
@@ -7651,7 +7760,8 @@ impl<T: Real, L: crate::FittedLaneOf<T>> geom_core::CertifyHalf<T> for RowAtRest
                 read.surface,
                 read.band,
                 lane,
-            ),
+            )
+            .map(|found| found.certificate()),
             RowDoor::Restated(row, lane, read) => row.restated_record(
                 T::held(&row.certified),
                 read.carrier,
@@ -7935,9 +8045,9 @@ fn chart_image_harmonic<T: Real>(pcurve: &Pcurve<T>, surface: &Surface<T>) -> Op
         // The M6-3 completion (walk row 4): the cone/sphere/torus
         // closed-form tables. Every arm below is the SNAPPED image —
         // affine angular channels with winding-valued slopes.
-        Surface::Cone { frame, half_angle } => {
+        Surface::Cone { frame, slope } => {
             let (apex, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
-            let (s_ha, c_ha) = half_angle.sin_cos();
+            let (s_ha, c_ha) = slope.sin_cos();
             let cv = axis.cross(u_ref);
             let (sa, ca) = p0.x.sin_cos();
             let rad = u_ref * ca + cv * sa;
@@ -8067,7 +8177,7 @@ fn azimuth_lever<T: Real>(surface: &Surface<T>, v_sup: T) -> T {
             let (major_radius, minor_radius) = surface.revolved_radii();
             major_radius + minor_radius
         }
-        Surface::Cone { half_angle, .. } => v_sup * half_angle.sin(),
+        Surface::Cone { slope, .. } => v_sup * slope.sin(),
         // Non-periodic charts have no azimuth, so there is no lever to
         // answer — not even 1. Every caller asks on a periodic chart
         // only: `chart_sup_arms_at` on the cone arm, and the harmonic lane's
@@ -8111,9 +8221,7 @@ pub fn azimuth_lever_inf<T: Real>(surface: &Surface<T>, v_lo: T, v_hi: T) -> Inf
             let (major_radius, minor_radius) = sheet.radii();
             major_radius + minor_radius * v_lo.abs().max(v_hi.abs()).min(T::pi()).cos()
         }
-        Surface::Cone { half_angle, .. } => {
-            v_lo.max(T::zero() - v_hi).max(T::zero()) * half_angle.sin()
-        }
+        Surface::Cone { slope, .. } => v_lo.max(T::zero() - v_hi).max(T::zero()) * slope.sin(),
         Surface::Plane { .. } | Surface::Nurbs(_) | Surface::Approx(_) => unreachable!(
             "azimuth_lever_inf: a {} chart has no azimuth, and every caller asks on a \
              periodic chart only",
@@ -8382,7 +8490,7 @@ fn run_harmonic_checks<T: Decide>(
     surface: &Surface<T>,
     band: Band,
     shown: Option<incidence::Incident>,
-) -> Result<PcurveCertificate<T>, PcurveCertifyError> {
+) -> Result<PcurveVerdict<T>, PcurveCertifyError> {
     let pcurve = &Pcurve::Harmonic { u, v };
     // ---- Check 1: the certified lane. ----
     let chart = surface.kind();
@@ -8465,7 +8573,12 @@ fn run_harmonic_checks<T: Decide>(
     let (envelope, terms) = match *surface {
         Surface::Plane { frame } => match (u, v, carrier.conic()) {
             (Channel::Along(fu), Channel::Along(fv), Some(conic)) => (
-                plane_along_envelope(conic.position(), (fu, fv), frame, (t0, t1)),
+                Held::read(plane_along_envelope(
+                    conic.position(),
+                    (fu, fv),
+                    frame,
+                    (t0, t1),
+                )),
                 None,
             ),
             _ => {
@@ -8476,7 +8589,7 @@ fn run_harmonic_checks<T: Decide>(
                 let d_b = image_form.b - carrier_form.b;
                 let d_l = image_form.l - carrier_form.l;
                 (
-                    d_c.norm() + harmonic_sup(d_a, d_b) + d_l.norm() * reach,
+                    Held::read(d_c.norm() + harmonic_sup(d_a, d_b) + d_l.norm() * reach),
                     None,
                 )
             }
@@ -8500,11 +8613,11 @@ fn run_harmonic_checks<T: Decide>(
     // docs).
     let placement = terms.map_or((T::zero(), T::zero()), |terms| terms.2);
     let sampled = || largest_sampled_miss(pcurve, (t0, t1), carrier, surface, band);
-    envelope_verdict(envelope, (placement, sampled), band, || {
+    let envelope = envelope_verdict(envelope, (placement, sampled), band, || {
         terms.map_or(PcurveCheck::Envelope, |terms| terms.named(band))
     })?;
 
-    Ok(PcurveCertificate::closed(
+    Ok(PcurveVerdict::closed(
         samples,
         max_residual,
         envelope,
@@ -8597,11 +8710,13 @@ impl FidelityLegs {
 
 /// Check 4's envelope on a periodic chart, one running sum per
 /// [`EnvelopeTerm`] and how the two channel fidelities combine; the
-/// certified bound is [`EnvelopeTerms::total`]. Beside them, the row's
-/// placement pair ([`past_half_a_period`]), a measured offset and no bound
+/// certified bound is [`EnvelopeTerms::total`]. A closed form's terms are
+/// formed at `T` and a net's are computed from its hull's `f64` bounds;
+/// each sum records whether one of those went in ([`Held`]). Beside them, the row's placement
+/// pair ([`past_half_a_period`]), a measured offset and no bound
 /// ([`envelope_verdict`]).
 #[derive(Clone, Copy)]
-struct EnvelopeTerms<T: Real>([T; EnvelopeTerm::ALL.len()], FidelityLegs, (T, T));
+struct EnvelopeTerms<T: Real>([Held<T>; EnvelopeTerm::ALL.len()], FidelityLegs, (T, T));
 
 /// Which name of the placed image a stored row is: the derivation's own,
 /// or on a sphere its involution twin `(u + π, π − v)`. The projected
@@ -8620,13 +8735,25 @@ enum ImageName {
 impl<T: Decide> EnvelopeTerms<T> {
     fn new() -> Self {
         Self(
-            [T::zero(); EnvelopeTerm::ALL.len()],
+            [Held::read(T::zero()); EnvelopeTerm::ALL.len()],
             FidelityLegs::Summed,
             (T::zero(), T::zero()),
         )
     }
 
+    /// Adds a term read at the scalar.
     fn add(&mut self, term: EnvelopeTerm, value: T) {
+        self.add_held(term, Held::read(value));
+    }
+
+    /// Adds a term formed at the scalar that is a bound: a channel's
+    /// displacement metered at the chart's greatest arm over the box.
+    fn add_bound(&mut self, term: EnvelopeTerm, value: T) {
+        self.add_held(term, Held::bound_read(value));
+    }
+
+    /// Adds a term a bound may have gone into.
+    fn add_held(&mut self, term: EnvelopeTerm, value: Held<T>) {
         let slot = &mut self.0[term.slot()];
         *slot = *slot + value;
     }
@@ -8634,7 +8761,7 @@ impl<T: Decide> EnvelopeTerms<T> {
     /// The certified bound: every slot added, except that
     /// [`FidelityLegs::Orthogonal`] reads the two channel fidelities as
     /// the legs of one displacement, `√(FidelityU² + FidelityV²)`.
-    fn total(&self) -> T {
+    fn total(&self) -> Held<T> {
         let (u, v) = (
             EnvelopeTerm::FidelityU.slot(),
             EnvelopeTerm::FidelityV.slot(),
@@ -8645,9 +8772,9 @@ impl<T: Decide> EnvelopeTerms<T> {
             .iter()
             .enumerate()
             .filter(|&(slot, _)| !legs || (slot != u && slot != v))
-            .fold(T::zero(), |sum, (_, &term)| sum + term);
+            .fold(Held::read(T::zero()), |sum, (_, &term)| sum + term);
         let total = if legs {
-            rest + harmonic_sup_scalar(self.0[u], self.0[v])
+            rest + harmonic_sup_held(self.0[u], self.0[v])
         } else {
             rest
         };
@@ -8664,7 +8791,7 @@ impl<T: Decide> EnvelopeTerms<T> {
             !matches!(
                 decide(
                     EnvelopeRead::Term,
-                    Margin::of(self.0[term.slot()]).upper_bound(),
+                    Margin::held(self.0[term.slot()]).upper_bound(),
                     band
                 ),
                 Ok(Sign::Zero)
@@ -8775,7 +8902,7 @@ fn chart_in_frame<T: Real>(surface: &Surface<T>, frame: geom::Frame<T>) -> Surfa
     match *surface {
         Surface::Plane { .. } => Surface::Plane { frame },
         Surface::Cylinder { radius, .. } => Surface::Cylinder { frame, radius },
-        Surface::Cone { half_angle, .. } => Surface::Cone { frame, half_angle },
+        Surface::Cone { slope, .. } => Surface::Cone { frame, slope },
         Surface::Sphere { radius, .. } => Surface::Sphere { frame, radius },
         Surface::Torus { ring, .. } => Surface::Torus { frame, ring },
         Surface::Spindle { sheet, .. } => Surface::Spindle { frame, sheet },
@@ -8836,8 +8963,8 @@ pub(crate) fn limb2_twin<T: geom_core::Bounds>(surface: &Surface<T>) -> Surface<
 /// The unit generator `cos α·e + sin α·q̂` of a cone of half-angle
 /// `α` about `e`, at the azimuth of the radial `q`: the chart's
 /// `S(u, v) = apex + v·ĝ` along the ruling at `rad(u) = q̂`.
-fn ruling_generator<T: Real>(axis: Vec3<T>, half_angle: T, q: Vec3<T>) -> Vec3<T> {
-    let (s_ha, c_ha) = half_angle.sin_cos();
+fn ruling_generator<T: Real>(axis: Vec3<T>, slope: geom::ConeSlope<T>, q: Vec3<T>) -> Vec3<T> {
+    let (s_ha, c_ha) = slope.sin_cos();
     axis * c_ha + q * (s_ha / q.norm())
 }
 
@@ -8910,8 +9037,8 @@ pub fn ruling_miss<T: Real>(
 /// height `h` and radius `ρ` on the generator through it, `n` the
 /// nappe. On the cone it is the point's `v`; off it, the image misses
 /// the rim by its distance from the cone.
-fn rim_slant<T: Real>(h: T, radius: T, half_angle: T, nappe: Nappe) -> T {
-    let (s_ha, c_ha) = half_angle.sin_cos();
+fn rim_slant<T: Real>(h: T, radius: T, slope: geom::ConeSlope<T>, nappe: Nappe) -> T {
+    let (s_ha, c_ha) = slope.sin_cos();
     h * c_ha + radius * s_ha * nappe.value()
 }
 
@@ -9130,13 +9257,13 @@ fn incidence<T: Decide>(
         (
             &Surface::Cone {
                 frame: cone_frame,
-                half_angle,
+                slope,
                 ..
             },
             Derivation::ConeRuling { .. } | Derivation::ConeRim { .. },
         ) => {
             let (apex, axis) = (cone_frame.origin(), cone_frame.axis());
-            let (s_ha, c_ha) = half_angle.sin_cos();
+            let (s_ha, c_ha) = slope.sin_cos();
             let radial = |v: Vec3<T>| v - axis * v.dot(axis);
             let w = c - apex;
             let (h, w_r) = (w.dot(axis), radial(w));
@@ -9173,7 +9300,7 @@ fn incidence<T: Decide>(
                 }
                 Derivation::ConeRim { nappe, beta } => {
                     let r = radial(a).norm();
-                    let v0 = rim_slant(h, r, half_angle.get(), nappe);
+                    let v0 = rim_slant(h, r, slope, nappe);
                     let rho = v0 * nappe.value() * s_ha;
                     // The image's height `v0·cos α` less the carrier's,
                     // `sin α·(n·r·cos α − h·sin α)` with no `h`-sized
@@ -9471,6 +9598,27 @@ fn placement_terms<T: Decide>(
     Ok((arm_u.to_meters(du), arm_v.to_meters(dv)))
 }
 
+/// **What a row reads of a [`Held`] number**: the ends it certifies
+/// ([`Held::ends`]), NaN where it certifies nothing.
+#[cfg(test)]
+pub(crate) trait HeldEnds: Copy {
+    /// Its lower end.
+    fn lo(self) -> f64;
+    /// Its upper end.
+    fn hi(self) -> f64;
+}
+
+#[cfg(test)]
+impl<T: CertifiedEnclosure> HeldEnds for Held<T> {
+    fn lo(self) -> f64 {
+        self.ends().map_or(f64::NAN, geom_core::Ends::lo)
+    }
+
+    fn hi(self) -> f64 {
+        self.ends().map_or(f64::NAN, geom_core::Ends::hi)
+    }
+}
+
 /// **Check 4's verdict**, the one spelling every lane decides its
 /// envelope through (`EnvelopeRead::Envelope`). An envelope bounds the miss
 /// from above, so it certifies at `Zero` and shows no miss past it. What
@@ -9489,20 +9637,15 @@ fn placement_terms<T: Decide>(
 /// [`placement_named`]), and the whole [`PcurveCheck::Envelope`] where it is
 /// one hull bound ([`hull_verdict`]).
 fn envelope_verdict<T: Decide>(
-    envelope: T,
+    envelope: Held<T>,
     (placement, sampled): ((T, T), impl FnOnce() -> T),
     band: Band,
     named: impl FnOnce() -> PcurveCheck,
-) -> Result<(), PcurveCertifyError> {
-    let decided = geom_core::k_stats::decide_measured(
-        EnvelopeRead::Envelope,
-        Margin::of(envelope).upper_bound(),
-        || placement.0.max(placement.1).max(sampled()),
-        band,
-    );
-    match decided {
-        Ok(decided) if decided.sign == Sign::Zero => Ok(()),
-        Ok(_) => Err(PcurveCertifyError::ResidualExceeded {
+) -> Result<PassedEnvelope<T>, PcurveCertifyError> {
+    let measured = || placement.0.max(placement.1).max(sampled());
+    match PassedEnvelope::at(EnvelopeRead::Envelope, envelope, measured, band) {
+        Ok(Ok(passed)) => Ok(passed),
+        Ok(Err(_)) => Err(PcurveCertifyError::ResidualExceeded {
             check: general(naming(|| {
                 over_a_channel(placement, band, |read| read == Some(Sign::Positive))
                     .unwrap_or_else(named)
@@ -9521,10 +9664,10 @@ fn envelope_verdict<T: Decide>(
 /// no terms to name, and whose samples check 3 decided before it at every
 /// scalar (the iso, iso-arc, fitted and patch lanes).
 fn hull_verdict<T: Decide>(
-    bound: T,
+    bound: Held<T>,
     placement: (T, T),
     band: Band,
-) -> Result<(), PcurveCertifyError> {
+) -> Result<PassedEnvelope<T>, PcurveCertifyError> {
     envelope_verdict(bound, (placement, T::zero), band, || PcurveCheck::Envelope)
 }
 
@@ -9558,7 +9701,7 @@ fn placement_named<T: Decide>(placement: (T, T), band: Band) -> PcurveCheck {
     reason = "reader door, dropped: a refused envelope's terms, read again only to name the check"
 )]
 fn naming(read: impl FnOnce() -> PcurveCheck) -> PcurveCheck {
-    geom_core::k_stats::detached(read).0
+    geom_core::k_stats::sealed(read).dropped_under("F88")
 }
 
 /// Check 4's **fidelity** terms: the stored image `P` against the
@@ -9690,8 +9833,8 @@ fn fidelity<T: Decide>(
     let dv = (p0.y - q0.y).abs()
         + harmonic_sup_scalar(pa.y - qa.y, pb.y - qb.y)
         + (pl.y - ql.y).abs() * reach;
-    terms.add(EnvelopeTerm::FidelityU, arm_u.to_meters(du));
-    terms.add(EnvelopeTerm::FidelityV, arm_v.to_meters(dv));
+    terms.add_bound(EnvelopeTerm::FidelityU, arm_u.to_meters(du));
+    terms.add_bound(EnvelopeTerm::FidelityV, arm_v.to_meters(dv));
     Ok(())
 }
 
@@ -9857,7 +10000,7 @@ fn run_focal_section_checks<T: Decide>(
     carrier: &Curve3<T>,
     surface: &Surface<T>,
     band: Band,
-) -> Result<PcurveCertificate<T>, PcurveCertifyError> {
+) -> Result<PcurveVerdict<T>, PcurveCertifyError> {
     let esc = |check| {
         move |cause| PcurveCertifyError::Escalated {
             check,
@@ -9929,15 +10072,20 @@ fn run_focal_section_checks<T: Decide>(
     // The 3-D envelope cannot see a whole period of either channel, so
     // the row's placement is its own pair of terms (`placement_terms`).
     let placement = placement_terms(pcurve, ImageName::Derived, (t0, t1), carrier, surface, band)?;
-    let envelope = focal_section_envelope(&image, carrier, surface, v_sup, (t0, t1))
-        + placement.0
-        + placement.1;
+    // A bound formed at `T`: a closed form whose cone arm is the image's
+    // height reach over its chart box, and whose placement terms are metered
+    // by the chart's sup arms over that box.
+    let envelope = Held::bound_read(
+        focal_section_envelope(&image, carrier, surface, v_sup, (t0, t1))
+            + placement.0
+            + placement.1,
+    );
     let sampled = || largest_sampled_miss(pcurve, (t0, t1), carrier, surface, band);
-    envelope_verdict(envelope, (placement, sampled), band, || {
+    let envelope = envelope_verdict(envelope, (placement, sampled), band, || {
         placement_named(placement, band)
     })?;
 
-    Ok(PcurveCertificate::closed(
+    Ok(PcurveVerdict::closed(
         samples,
         max_residual,
         envelope,
@@ -10044,16 +10192,14 @@ fn focal_section_envelope<T: Real>(
     let sense_drift = |lever: T| lever * (sense.abs() - one).abs() * (e_max + T::pi() + one);
     match *surface {
         // A cone section reads about its vertex.
-        Surface::Cone {
-            frame, half_angle, ..
-        } => {
+        Surface::Cone { frame, slope, .. } => {
             let Channel::Along(slant) = second else {
                 unreachable!(
                     "focal_section_envelope: focal_section_identity refuses a cone's slant \
                      that is not its height"
                 )
             };
-            let (sin_a, cos_a) = half_angle.sin_cos();
+            let (sin_a, cos_a) = slope.sin_cos();
             let lever = |a_len: T| (sin_a * v_sup).max(a_len.abs());
             focal_cone_vertex_envelope(
                 (curve, slant),
@@ -10363,7 +10509,7 @@ fn run_spiric_checks_as<T: Decide>(
     carrier: &Curve3<T>,
     surface: &Surface<T>,
     band: Band,
-) -> Result<PcurveCertificate<T>, PcurveCertifyError> {
+) -> Result<PcurveVerdict<T>, PcurveCertifyError> {
     let &Pcurve::Spiric {
         major,
         minor,
@@ -10632,13 +10778,16 @@ fn run_spiric_checks_as<T: Decide>(
     // so the row's placement is its own pair of terms
     // (`placement_terms`); the cap's plane has none to read.
     let placement = placement_terms(pcurve, ImageName::Derived, (t0, t1), carrier, surface, band)?;
-    let envelope = envelope + placement.0 + placement.1;
+    // A bound formed at `T`: a closed form whose wall arm is the lever of the
+    // chart torus's extent ball, and whose placement terms are metered by the
+    // chart's sup arms.
+    let envelope = Held::bound_read(envelope + placement.0 + placement.1);
     let sampled = || largest_sampled_miss(pcurve, (t0, t1), carrier, surface, band);
-    envelope_verdict(envelope, (placement, sampled), band, || {
+    let envelope = envelope_verdict(envelope, (placement, sampled), band, || {
         placement_named(placement, band)
     })?;
 
-    Ok(PcurveCertificate::closed(
+    Ok(PcurveVerdict::closed(
         CERT_SAMPLES,
         max_residual,
         envelope,
@@ -10894,6 +11043,21 @@ fn chart_sup_arms_over<T: Real>(
 /// (`chart_stretch_inf`'s spline arm calls this function).
 fn nurbs_stretch_bounds<T: Real>(s: &geom::NurbsSurface<T>) -> (SupSpeed<T>, SupSpeed<T>) {
     s.stretch_sup()
+}
+
+/// `(sup |S_u|, sup |S_v|)` of a spline chart, each by its ends over the
+/// box ([`SupSpeedEnds`]): what meters a slack or a gap on it. It reads the
+/// chart's own statement, as [`chart_stretch_sup`] does.
+#[must_use]
+pub fn stretch_ends<T: Decide>(s: &geom::NurbsSurface<T>) -> (SupSpeedEnds, SupSpeedEnds) {
+    let (u, v) = nurbs_stretch_bounds(s);
+    (SupSpeedEnds::of(u), SupSpeedEnds::of(v))
+}
+
+/// A span in a chart's parameter, crossed to metres by a rate that is a
+/// bound: a bound itself, for an envelope to add.
+fn metered_slack<T: Real>(span: T, rate: SupSpeedEnds) -> Held<T> {
+    Held::read(span) * Held::bound(rate.greatest().get())
 }
 
 /// The INF-side reading of a spline chart's derivative nets — the
@@ -11206,12 +11370,17 @@ pub(crate) fn run_fitted_checks<T: geom_core::Certifies>(
     surface: &Surface<T>,
     band: Band,
     lane: crate::FittedLane<T>,
-) -> Result<PcurveCertificate<T>, PcurveCertifyError> {
+) -> Result<PcurveVerdict<T>, PcurveCertifyError> {
     let max_residual = fitted_defects(pcurve, span, carrier, surface, band)?;
     let image = fitted_net(pcurve);
     // ---- Check 4: the envelope, RE-DERIVED. ----
-    let hull_sup =
-        lane.fitted_certificate(carrier, image, FittedChart::Spline(surface), span, band)?;
+    let hull_sup = Held::bound(lane.fitted_certificate(
+        carrier,
+        image,
+        FittedChart::Spline(surface),
+        span,
+        band,
+    )?);
     // The envelope is banded exactly as the closed-form lane's is, and
     // for the same reason: a certificate whose own bound exceeds ε is
     // not a certificate. It is NOT folded into `max_residual` (the
@@ -11219,7 +11388,7 @@ pub(crate) fn run_fitted_checks<T: geom_core::Certifies>(
     // The bound reads the chart in its cover, where every copy of the image
     // is one curve, so it cannot see which copy the row is.
     let [off_u, off_v] = crate::chart_cover::off_placement(image, span, surface, band);
-    hull_verdict(hull_sup, (off_u, off_v), band)?;
+    let envelope = hull_verdict(hull_sup, (off_u, off_v), band)?;
     for (off, term) in [
         (off_u, EnvelopeTerm::FidelityU),
         (off_v, EnvelopeTerm::FidelityV),
@@ -11240,10 +11409,10 @@ pub(crate) fn run_fitted_checks<T: geom_core::Certifies>(
         }
     }
 
-    Ok(PcurveCertificate::closed(
+    Ok(PcurveVerdict::closed(
         CERT_SAMPLES,
         max_residual,
-        hull_sup,
+        envelope,
         EnvelopeStatement::MapResidualComposite,
     ))
 }
@@ -11579,7 +11748,7 @@ fn run_iso_arc_checks<T: Decide>(
     carrier: &Curve3<T>,
     surface: &Surface<T>,
     band: Band,
-) -> Result<PcurveCertificate<T>, PcurveCertifyError> {
+) -> Result<PcurveVerdict<T>, PcurveCertifyError> {
     // ---- Check 1: the certified lane. ----
     // The iso lane is the SPLINE chart's — an approximating surface's
     // fit is one, on the same `(u, v)`, so it enters here rather than
@@ -11649,9 +11818,11 @@ fn run_iso_arc_checks<T: Decide>(
         slack_span,
         band,
     )?;
-    hull_verdict(envelope, (T::zero(), T::zero()), band)?;
+    // A bound: the hull of a control net held at `T`, and the slacks, each
+    // metered by the wall's sup stretch ([`stretch_ends`]).
+    let envelope = hull_verdict(envelope, (T::zero(), T::zero()), band)?;
 
-    Ok(PcurveCertificate::closed(
+    Ok(PcurveVerdict::closed(
         CERT_SAMPLES,
         max_residual,
         envelope,
@@ -11713,7 +11884,7 @@ fn iso_arc_envelope<T: Decide>(
     payload: &geom::NurbsSurface<T>,
     slack_span: T,
     band: Band,
-) -> Result<T, PcurveCertifyError> {
+) -> Result<Held<T>, PcurveCertifyError> {
     let radius = circle.radius();
     let esc = |cause| PcurveCertifyError::Escalated {
         check: PcurveCheck::Envelope,
@@ -11721,7 +11892,7 @@ fn iso_arc_envelope<T: Decide>(
         cause,
     };
     let bad = |what: &'static str| PcurveCertifyError::IsoUnsupported { what };
-    let (stretch_u, stretch_v) = nurbs_stretch_bounds(payload);
+    let (stretch_u, stretch_v) = stretch_ends(payload);
     // The chart's OWN domain (`side_of`'s note, #327), as the chart
     // holds it.
     let (cu0, cu1) = payload.knot_values_u().domain();
@@ -11733,7 +11904,7 @@ fn iso_arc_envelope<T: Decide>(
         cv0,
         cv1,
         stretch_v,
-        stretch_v.to_meters(pd.y.abs()),
+        metered_slack(pd.y.abs(), stretch_v),
         band,
         &esc,
     )?
@@ -11802,7 +11973,7 @@ fn iso_arc_envelope<T: Decide>(
     }
     match decide(
         IsoImageRead::Boundary,
-        Margin::metered_sup(knot_dev, stretch_u),
+        Margin::metered_sup_between(knot_dev, stretch_u),
         band,
     )
     .map_err(|e| esc(e.erased()))?
@@ -11816,7 +11987,7 @@ fn iso_arc_envelope<T: Decide>(
             ));
         }
     }
-    let slack_knots = stretch_u.to_meters(knot_dev);
+    let slack_knots = metered_slack(knot_dev, stretch_u);
     let held = b.weights();
     if held.len() != 2 * spans + 1 {
         return Err(bad(
@@ -11929,7 +12100,8 @@ fn iso_arc_envelope<T: Decide>(
     // Which traversal this is, is the SAME two-way boundary question
     // `side_of` answers for the fixed channel — asked of the moving
     // one's start, and refused typed when the answer is neither.
-    let Some((reversed, slack_start)) = side_of(p0.x, cu0, cu1, stretch_u, T::zero(), band, &esc)?
+    let Some((reversed, slack_start)) =
+        side_of(p0.x, cu0, cu1, stretch_u, Held::read(T::zero()), band, &esc)?
     else {
         return Err(bad(
             "an arc rim whose u-start is on neither domain end — the class is a \
@@ -11987,14 +12159,19 @@ fn iso_arc_envelope<T: Decide>(
     } else {
         (p0.x + pd.x - cu0).abs()
     };
-    let slack_affine = slack_start.max(stretch_u.to_meters(far));
+    let slack_affine = geom_core::Arithmetic::max(slack_start, metered_slack(far, stretch_u));
     #[cfg(test)]
     let slack_span = if mutants::arc_rim_span_unpaid() {
         T::zero()
     } else {
         slack_span
     };
-    Ok(hull + slack_v + slack_affine + slack_knots + slack_weight + slack_span)
+    Ok(Held::bound_read(hull)
+        + slack_v
+        + slack_affine
+        + slack_knots
+        + Held::read(slack_weight)
+        + Held::read(slack_span))
 }
 
 /// Which boundary a banded-constant chart channel sits on, if either,
@@ -12027,32 +12204,32 @@ fn side_of<T: Decide>(
     w: T,
     lo: T,
     hi: T,
-    arm: SupSpeed<T>,
-    drift: T,
+    arm: SupSpeedEnds,
+    drift: Held<T>,
     band: Band,
     esc: &impl Fn(Indeterminate) -> PcurveCertifyError,
-) -> Result<Option<(bool, T)>, PcurveCertifyError> {
+) -> Result<Option<(bool, Held<T>)>, PcurveCertifyError> {
     if let Sign::Zero = decide(
         IsoImageRead::Boundary,
         // span-end-gap: chart-domain — the chart coordinate against its domain's low end, metered
         // at the chart's sup arm; no carrier span
-        Margin::metered_sup(w - lo, arm),
+        Margin::metered_sup_between(w - lo, arm),
         band,
     )
     .map_err(|e| esc(e.erased()))?
     {
-        return Ok(Some((false, arm.to_meters((w - lo).abs()) + drift)));
+        return Ok(Some((false, metered_slack((w - lo).abs(), arm) + drift)));
     }
     if let Sign::Zero = decide(
         IsoImageRead::Boundary,
         // span-end-gap: chart-domain — the chart coordinate against its domain's high end, metered
         // at the chart's sup arm; no carrier span
-        Margin::metered_sup(w - hi, arm),
+        Margin::metered_sup_between(w - hi, arm),
         band,
     )
     .map_err(|e| esc(e.erased()))?
     {
-        return Ok(Some((true, arm.to_meters((w - hi).abs()) + drift)));
+        return Ok(Some((true, metered_slack((w - hi).abs(), arm) + drift)));
     }
     Ok(None)
 }
@@ -12085,7 +12262,7 @@ fn run_iso_checks<T: Decide>(
     carrier: &Curve3<T>,
     surface: &Surface<T>,
     band: Band,
-) -> Result<PcurveCertificate<T>, PcurveCertifyError> {
+) -> Result<PcurveVerdict<T>, PcurveCertifyError> {
     // ---- Check 1: the certified lane. ----
     // The iso lane is the SPLINE chart's — an approximating surface's
     // fit is one, on the same `(u, v)`, so it enters here rather than
@@ -12131,9 +12308,11 @@ fn run_iso_checks<T: Decide>(
 
     // ---- Check 4: the control-difference hull envelope, by class. ----
     let envelope = iso_envelope(payload, (line, at0, rate), (t0, t1), carrier, band)?;
-    hull_verdict(envelope, (T::zero(), T::zero()), band)?;
+    // A bound: the hull of a control net held at `T`, and the slacks, each
+    // metered by the wall's sup stretch ([`stretch_ends`]).
+    let envelope = hull_verdict(envelope, (T::zero(), T::zero()), band)?;
 
-    Ok(PcurveCertificate::closed(
+    Ok(PcurveVerdict::closed(
         CERT_SAMPLES,
         max_residual,
         envelope,
@@ -12149,25 +12328,25 @@ fn iso_envelope<T: Decide>(
     (t0, t1): (T, T),
     carrier: &Curve3<T>,
     band: Band,
-) -> Result<T, PcurveCertifyError> {
+) -> Result<Held<T>, PcurveCertifyError> {
     let span = t1 - t0;
     let esc = |cause| PcurveCertifyError::Escalated {
         check: PcurveCheck::Envelope,
         sample: 0,
         cause,
     };
-    let (stretch_u, stretch_v) = nurbs_stretch_bounds(payload);
+    let (stretch_u, stretch_v) = stretch_ends(payload);
     // The moving channel moves: its extent over the span, in metres
     // through its own stretch, is decided past the band.
     let moves = match line.axis {
         crate::ssi::ChartAxis::U => decide(
             IsoImageRead::AxisV,
-            Margin::metered_sup(rate.abs() * span, stretch_v),
+            Margin::metered_sup_between(rate.abs() * span, stretch_v),
             band,
         ),
         crate::ssi::ChartAxis::V => decide(
             IsoImageRead::AxisU,
-            Margin::metered_sup(rate.abs() * span, stretch_u),
+            Margin::metered_sup_between(rate.abs() * span, stretch_u),
             band,
         ),
     };
@@ -12222,17 +12401,19 @@ fn iso_envelope<T: Decide>(
 fn traversed_column<T: Decide>(
     payload: &geom::NurbsSurface<T>,
     u_start: T,
-    stretch_u: SupSpeed<T>,
+    stretch_u: SupSpeedEnds,
     band: Band,
     esc: &impl Fn(Indeterminate) -> PcurveCertifyError,
-) -> Result<(NurbsCurve3<T>, T), PcurveCertifyError> {
+) -> Result<(NurbsCurve3<T>, Held<T>), PcurveCertifyError> {
     let (cu0, cu1) = payload.knot_values_u().domain();
-    match side_of(u_start, cu0, cu1, stretch_u, T::zero(), band, esc) {
+    let still = Held::read(T::zero());
+    match side_of(u_start, cu0, cu1, stretch_u, still, band, esc) {
         Ok(Some((end, slack_u))) => crate::nurbs_iso::boundary_iso_u(payload, end)
             .map(|column| (column, slack_u))
             .map_err(|source| PcurveCertifyError::ChartRow { source }),
-        Ok(None) | Err(_) => collapsed_column(payload, u_start, stretch_u, band, esc)
-            .map(|column| (column, T::zero())),
+        Ok(None) | Err(_) => {
+            collapsed_column(payload, u_start, stretch_u, band, esc).map(|column| (column, still))
+        }
     }
 }
 
@@ -12244,7 +12425,7 @@ fn traversed_column<T: Decide>(
 fn collapsed_column<T: Decide>(
     payload: &geom::NurbsSurface<T>,
     u_start: T,
-    stretch_u: SupSpeed<T>,
+    stretch_u: SupSpeedEnds,
     band: Band,
     esc: &impl Fn(Indeterminate) -> PcurveCertifyError,
 ) -> Result<NurbsCurve3<T>, PcurveCertifyError> {
@@ -12252,7 +12433,7 @@ fn collapsed_column<T: Decide>(
     let outside = escape((cu0 - u_start).max(u_start - cu1));
     match decide(
         IsoImageRead::Domain,
-        Margin::metered_sup(outside, stretch_u),
+        Margin::metered_sup_between(outside, stretch_u),
         band,
     )
     .map_err(|e| esc(e.erased()))?
@@ -12301,10 +12482,10 @@ fn seam_envelope<T: Decide>(
     (u_start, v0, rate): (T, T, T),
     (t0, t1): (T, T),
     carrier: &Curve3<T>,
-    (stretch_u, stretch_v): (SupSpeed<T>, SupSpeed<T>),
+    (stretch_u, stretch_v): (SupSpeedEnds, SupSpeedEnds),
     band: Band,
     esc: &impl Fn(Indeterminate) -> PcurveCertifyError,
-) -> Result<T, PcurveCertifyError> {
+) -> Result<Held<T>, PcurveCertifyError> {
     let span = t1 - t0;
     // **The LINE-carrier limb** (#388): a straight ruling
     // edge whose carrier was promoted to `Curve3::Line`
@@ -12359,7 +12540,7 @@ fn seam_envelope<T: Decide>(
         let over = escape((d0 - v_at_0.min(v_at_1)).max(v_at_0.max(v_at_1) - d1));
         match decide(
             IsoImageRead::Domain,
-            Margin::metered_sup(over, stretch_v),
+            Margin::metered_sup_between(over, stretch_v),
             band,
         )
         .map_err(|e| esc(e.erased()))?
@@ -12372,7 +12553,7 @@ fn seam_envelope<T: Decide>(
                 });
             }
         }
-        return Ok(hull + slack_u + stretch_v.to_meters(over));
+        return Ok(Held::bound_read(hull) + slack_u + metered_slack(over, stretch_v));
     }
     let Curve3::Nurbs(c) = carrier else {
         return Err(PcurveCertifyError::IsoUnsupported {
@@ -12412,7 +12593,7 @@ fn seam_envelope<T: Decide>(
     // read backwards.
     let backward = match decide(
         IsoImageRead::SeamSense,
-        Margin::metered_sup(rate * span, stretch_v),
+        Margin::metered_sup_between(rate * span, stretch_v),
         band,
     )
     .map_err(|e| esc(e.erased()))?
@@ -12482,9 +12663,10 @@ fn seam_envelope<T: Decide>(
             t
         }
     };
-    let slack_param = c
-        .speed_upper_bound()
-        .to_meters((v_at_0 - along(t0)).abs().max((v_at_1 - along(t1)).abs()));
+    let slack_param = metered_slack(
+        (v_at_0 - along(t0)).abs().max((v_at_1 - along(t1)).abs()),
+        SupSpeedEnds::of(c.speed_upper_bound()),
+    );
     // Domain containment: the hull and rate bounds hold on the knot
     // domains only — the image's `v` on the row's, the span on the
     // carrier's (one domain, unless the carrier is reflected).
@@ -12498,7 +12680,7 @@ fn seam_envelope<T: Decide>(
     );
     match decide(
         IsoImageRead::Domain,
-        Margin::metered_sup(over, stretch_v),
+        Margin::metered_sup_between(over, stretch_v),
         band,
     )
     .map_err(|e| esc(e.erased()))?
@@ -12511,7 +12693,7 @@ fn seam_envelope<T: Decide>(
             });
         }
     }
-    Ok(hull + slack_u + slack_param + stretch_v.to_meters(over))
+    Ok(Held::bound_read(hull) + slack_u + slack_param + metered_slack(over, stretch_v))
 }
 
 /// **Where a derivation places its angular phases** (C4): over the
@@ -14137,7 +14319,7 @@ fn derive_class_zero<T: Decide>(
         // wrong pick fail loudly.
         Surface::Cone {
             frame: carrier_frame,
-            half_angle,
+            slope,
         } => {
             let (apex, axis, u_ref) = (
                 carrier_frame.origin(),
@@ -14145,7 +14327,7 @@ fn derive_class_zero<T: Decide>(
                 carrier_frame.u_ref(),
             );
             let shown = incidence::incident_as(carrier, surface, place, band)?;
-            let (s_ha, c_ha) = half_angle.sin_cos();
+            let (s_ha, c_ha) = slope.sin_cos();
             let cv = axis.cross(u_ref);
             match *carrier {
                 Curve3::Line(geom::Line { origin, dir }) => {
@@ -14219,7 +14401,7 @@ fn derive_class_zero<T: Decide>(
                     if r_dir.checked_direction().is_err() {
                         return Err(incidence::general_lane(shown, None));
                     }
-                    let g = ruling_generator(axis, half_angle.get(), r_dir);
+                    let g = ruling_generator(axis, slope, r_dir);
                     // Whether the line is that generator (D3's lane
                     // choice): shown, the generator's closed form; in band
                     // or definite, the general lane.
@@ -14360,7 +14542,7 @@ fn derive_class_zero<T: Decide>(
                     // the chart azimuth rate on either nappe (the +π
                     // offset is constant), so β needs no nappe sign.
                     let rho = a_r.norm();
-                    let v0 = rim_slant(h, rho, half_angle.get(), nappe);
+                    let v0 = rim_slant(h, rho, slope, nappe);
                     let beta = winding_of(
                         decide(
                             ChartClass::Orientation,
@@ -15800,16 +15982,14 @@ const INCIDENCE_SAMPLES: u32 = 64;
 fn chart_distance<T: Real>(surface: &Surface<T>, p: Point3<T>) -> T {
     match *surface {
         Surface::Sphere { frame, radius, .. } => wall_gap(radius.get(), p - frame.origin()),
-        Surface::Cone {
-            frame, half_angle, ..
-        } => {
+        Surface::Cone { frame, slope, .. } => {
             let apex = frame.origin();
             crate::implicit::cone_elevation(
                 geom::Line {
                     origin: apex,
                     dir: frame.axis_unit(),
                 },
-                half_angle.get(),
+                slope,
                 None,
                 p,
             )
@@ -15901,7 +16081,7 @@ fn incidence_at<N: geom_core::decision::Names, T: Decide>(
     band: Band,
 ) -> Result<Incidence, PcurveCertifyError> {
     Ok(
-        match incidence_read_at(name, surface, ts, at, slack, band)? {
+        match incidence_read_at(name, surface, (ts, None), at, slack, band)? {
             Ok(_) => Incidence::On,
             Err(margin) => Incidence::Off(margin),
         },
@@ -15911,7 +16091,8 @@ fn incidence_at<N: geom_core::decision::Names, T: Decide>(
 /// **[`incidence_at`]'s one body**: the distance it decides and its
 /// decision where it is not read off (`Ok`), the margin where it is
 /// (`Err`). The distance is what a certifying read holds
-/// ([`Mint`]).
+/// ([`Mint`]). `heights` are given for a point or a line against a plane
+/// ([`distance_from_plane`]).
 ///
 /// # Errors
 ///
@@ -15919,12 +16100,16 @@ fn incidence_at<N: geom_core::decision::Names, T: Decide>(
 fn incidence_read_at<N: geom_core::decision::Names, T: Decide>(
     name: N,
     surface: &Surface<T>,
-    ts: impl IntoIterator<Item = T>,
+    (ts, heights): (impl IntoIterator<Item = T>, Option<&[T]>),
     at: impl Fn(T) -> Point3<T>,
     slack: T,
     band: Band,
 ) -> Result<Result<(T, Decided), geom_core::MarginDiag>, PcurveCertifyError> {
-    decided_distance(name, charged_distance(surface, ts, at, slack, band), band)
+    let charged = charged_distance(surface, ts, at, slack, band);
+    match heights {
+        Some(heights) => distance_from_plane(name, charged, heights, band),
+        None => decided_distance(name, charged, band),
+    }
 }
 
 /// **A charged distance's decision** ([`incidence_read_at`]): the distance
@@ -15947,6 +16132,121 @@ fn decided_distance<N: geom_core::decision::Names, T: Decide>(
             margin,
         } => Ok(Err(margin)),
         decided => Ok(Ok((charged, decided))),
+    }
+}
+
+/// **What a carrier is to a plane**, as [`distance_from_plane`] answers it.
+/// Each answer carries the distance, with the margin that decided it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum OnPlane {
+    /// Within the band of it.
+    On,
+    /// Past the band of it.
+    Off,
+}
+
+impl geom_core::k_stats::Answer for OnPlane {
+    fn says(self) -> geom_core::k_stats::Says {
+        geom_core::k_stats::Says {
+            sign: match self {
+                Self::On => Sign::Zero,
+                Self::Off => Sign::Positive,
+            },
+            beside: [None, None],
+        }
+    }
+
+    fn carries(self) -> bool {
+        true
+    }
+}
+
+/// **A point's or a line's distance from a plane, decided**
+/// ([`decided_distance`]): `heights` are the point's signed height over the
+/// plane as it is stored, or the line's at its span's two ends, which bound
+/// it between them.
+///
+/// Over a box the algebra can prove a height zero and not prove so of its
+/// size, which is a root, nor of the height over the plane slid to the
+/// carrier (`incidence::anchored`), which has a quotient in it. The
+/// distance is then a wide number, and a corner or an edge that is on its
+/// face at every member would be left undecided. So at an enclosure scalar
+/// the distance is one question asked through the reader door: by its
+/// number, and where that does not decide, by whether every height is
+/// `Zero`. The record holds the one answer, which is what a point scalar's
+/// record holds. A point scalar proves nothing, and its distance is decided
+/// as it is.
+///
+/// # Errors
+///
+/// As [`incidence_at`].
+fn distance_from_plane<N: geom_core::decision::Names, T: Decide>(
+    name: N,
+    distance: T,
+    heights: &[T],
+    band: Band,
+) -> Result<Result<(T, Decided), geom_core::MarginDiag>, PcurveCertifyError> {
+    use geom_core::k_stats::{Answered, AttemptEnd, Ended, Unanswered, read_in_turn_with};
+    if T::WITNESS == geom_core::Witness::Inexact {
+        return decided_distance(name, distance, band);
+    }
+    let decide = |x: T| {
+        geom_core::k_stats::decide_reported(name, Margin::of(x), band).map_err(|e| Ended {
+            ending: AttemptEnd::Undecided(N::erase(e)),
+            report: (),
+        })
+    };
+    let by_distance = || {
+        decide(distance).map(|decided| match decided.sign {
+            Sign::Zero => Answered::with(OnPlane::On, (distance, decided.margin)),
+            Sign::Positive | Sign::Negative => {
+                Answered::with(OnPlane::Off, (distance, decided.margin))
+            }
+        })
+    };
+    // Every height is read before one ends the reading. The margin handed on
+    // is of a height that the algebra did not prove, where there is one.
+    let by_height = || {
+        let read: Vec<_> = heights.iter().map(|&height| decide(height)).collect();
+        let read = read.into_iter().collect::<Result<Vec<_>, _>>()?;
+        let shown = read.iter().find(|d| !d.margin.proven()).or(read.first());
+        shown
+            .filter(|_| read.iter().all(|d| d.sign == Sign::Zero))
+            .map(|d| Answered::with(OnPlane::On, (distance, d.margin)))
+            .ok_or(Ended {
+                ending: AttemptEnd::Unread,
+                report: (),
+            })
+    };
+    let read = read_in_turn_with(name, [false, true], |heights_too, _| {
+        Ok::<_, core::convert::Infallible>(if heights_too {
+            by_height()
+        } else {
+            by_distance()
+        })
+    });
+    match read {
+        Ok(Ok(Answered {
+            answer,
+            value: Some((distance, margin)),
+        })) => Ok(match answer {
+            OnPlane::On => Ok((
+                distance,
+                Decided {
+                    sign: Sign::Zero,
+                    margin,
+                },
+            )),
+            OnPlane::Off => Err(margin),
+        }),
+        Ok(Ok(Answered { value: None, .. })) => {
+            unreachable!("both answers carry the distance")
+        }
+        Ok(Err(Unanswered::Escalated { escalation, .. })) => Err(incidence_escalated(escalation)),
+        Ok(Err(Unanswered::Unrecorded { .. })) => {
+            unreachable!("the distance's own reading decides or escalates")
+        }
+        Err(never) => match never {},
     }
 }
 
@@ -16242,15 +16542,29 @@ mod incidence {
             Some((_, moved, slack, _)) => (moved, slack),
             None => (surface.clone(), T::zero()),
         };
+        let heights = heights_over(surface, [point]);
         Ok(super::incidence_read_at(
             crate::pcurve_cache::ChartIncidence::Point,
             &moved,
-            super::sample_schedule((T::zero(), T::zero())),
+            (
+                super::sample_schedule((T::zero(), T::zero())),
+                heights.as_ref().map(<[T; 1]>::as_slice),
+            ),
             |_| geom_core::Point3::origin(),
             slack,
             band,
         )?
         .map(Some))
+    }
+
+    /// **The signed heights of `points` over `surface`**, lengths, where it
+    /// is a plane.
+    fn heights_over<T: geom_core::Real, const N: usize>(
+        surface: &Surface<T>,
+        points: [geom_core::Point3<T>; N],
+    ) -> Option<[T; N]> {
+        matches!(surface, Surface::Plane { .. })
+            .then(|| points.map(|p| crate::implicit::implicit_residual(surface, p)))
     }
 
     /// [`incident_read`]'s verdict alone.
@@ -16304,6 +16618,7 @@ mod incidence {
         // Read in the chart's own frame, so a sample's distance carries
         // the rounding of the carrier's size, not of its placement.
         let anchored = anchored(carrier, surface, place.span);
+        let stored = (carrier, surface);
         let (carrier, surface, slack, shift) = anchored
             .as_ref()
             .map_or((carrier, surface, T::zero(), T::zero()), |(c, s, e, m)| {
@@ -16322,8 +16637,9 @@ mod incidence {
             }
             (Curve3::Line(_), _) => {
                 let (t0, t1) = place.span;
-                return line_incidence(carrier, surface, (t0 - shift, t1 - shift), slack, band)
-                    .map(Some);
+                let heights = heights_over(stored.1, [t0, t1].map(|t| stored.0.eval(t)));
+                let span = (t0 - shift, t1 - shift);
+                return line_incidence(carrier, surface, (span, heights), slack, band).map(Some);
             }
             (_, Surface::Sphere { .. }) => (
                 crate::pcurve_cache::ChartIncidence::Sphere,
@@ -16368,11 +16684,12 @@ mod incidence {
     /// placement's `span` ends and at every parameter between where the
     /// line's distance from the chart can peak
     /// ([`super::line_incidence`]), so the read is the distance's
-    /// supremum over the span.
+    /// supremum over the span. `heights` are the line's over a plane as it
+    /// is stored, at the span's two ends ([`super::distance_from_plane`]).
     fn line_incidence<T: Decide>(
         carrier: &Curve3<T>,
         surface: &Surface<T>,
-        span: (T, T),
+        (span, heights): ((T, T), Option<[T; 2]>),
         slack: T,
         band: Band,
     ) -> Result<(T, geom_core::Decided), PcurveCertifyError> {
@@ -16382,7 +16699,10 @@ mod incidence {
         super::incidence_read_at(
             crate::pcurve_cache::ChartIncidence::Line,
             surface,
-            line_params(line, surface, span),
+            (
+                line_params(line, surface, span),
+                heights.as_ref().map(<[T; 2]>::as_slice),
+            ),
             |t| carrier.eval(t),
             slack,
             band,
@@ -18175,7 +18495,7 @@ mod tests {
         let ha = 0.5_f64;
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: geom::HalfAngle::fixture(ha),
+            slope: geom::ConeSlope::fixture_half_angle(ha),
         };
         let h = 2.0_f64;
         let rim = Curve3::circle(
@@ -18229,7 +18549,7 @@ mod tests {
         fn read<T: Decide>(at: impl Fn(f64) -> T) -> PcurveCertifyError {
             let cone = Surface::Cone {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                half_angle: geom::HalfAngle::fixture(0.5),
+                slope: geom::ConeSlope::fixture_half_angle(0.5),
             }
             .fixture_at(geom_core::lift::Stated(&at));
             let line = Curve3::line(Point3::origin(), geom_core::UnitVec3::exact_x())
@@ -18271,7 +18591,7 @@ mod tests {
     fn uncovered_and_off_chart_carriers_refuse_apart() {
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: geom::HalfAngle::fixture(0.5),
+            slope: geom::ConeSlope::fixture_half_angle(0.5),
         };
         let sphere = Surface::Sphere {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
@@ -18654,10 +18974,9 @@ mod tests {
     /// nappes) are swept.
     #[test]
     fn the_cone_azimuth_lever_dominates_the_local_lever_over_the_box() {
-        let half_angle = 0.5_f64.atan();
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: geom::HalfAngle::fixture(half_angle),
+            slope: geom::ConeSlope::fixture(0.5_f64),
         };
         let boxed = ChartWindow {
             u_min: 0.0,
@@ -19137,7 +19456,7 @@ mod cone_azimuth_sup {
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                half_angle: geom::HalfAngle::fixture(half_angle),
+                slope: geom::ConeSlope::fixture_half_angle(half_angle),
             },
             half_angle,
         )
@@ -19329,20 +19648,95 @@ mod escape_tests {
     /// refuses (fail-loud); an escape meters as `+inf` and is definite.
     #[test]
     fn a_contained_gap_through_an_infinite_arm_refuses() {
-        let arm = SupSpeed::new(f64::INFINITY);
+        let arm = SupSpeed::new(f64::INFINITY).into();
         for gap in [-1.0, 0.0] {
-            let m = Margin::metered_sup(escape(gap), arm);
-            assert!(m.value().is_nan(), "gap {gap}");
-            assert!(
-                decide(geom_core::test_support::StandIn::Reading, m, band()).is_err(),
-                "gap {gap}"
-            );
+            let m = Margin::metered_sup_between(escape(gap), arm);
+            let read = decide(geom_core::test_support::StandIn::Reading, m, band());
+            assert!(read.unwrap_err().erased().margin.is_invalid(), "gap {gap}");
         }
-        let m = Margin::metered_sup(escape(1.0), arm);
+        let m = Margin::metered_sup_between(escape(1.0), arm);
         assert_eq!(
             decide(geom_core::test_support::StandIn::Reading, m, band()),
             Ok(Sign::Positive)
         );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod stretch_ends_rows {
+    //! **A chart's sup stretch as the bound it is** ([`SupSpeedEnds`],
+    //! [`metered_slack`]), at each scalar a certificate runs at.
+    use super::{hull_verdict, metered_slack};
+    use geom_core::sym::with_session;
+    use geom_core::{
+        Band, Decide, Dual, Held, Interval, Margin, Real, SupSpeed, SupSpeedEnds, Sym, SymBudget,
+    };
+
+    fn band() -> Band {
+        Band::new(1e-6, 1e-5).unwrap()
+    }
+
+    /// A row whose hull is zero and whose one slack is `span`, at `rate`.
+    fn passes<T: Decide>(span: T, rate: f64) -> bool {
+        let envelope = Held::read(T::zero()) + metered_slack(span, SupSpeed::new(rate).into());
+        hull_verdict(envelope, (T::zero(), T::zero()), band()).is_ok()
+    }
+
+    fn a_rate_that_is_no_number<T: Decide>(name: &str) {
+        assert!(passes(T::zero(), 2.0), "{name}: a slack of zero is paid");
+        let paid = T::from_f64(1e-3);
+        assert!(!passes(paid, 2.0), "{name}: a slack past the band is not");
+        for rate in [f64::NAN, f64::INFINITY] {
+            assert!(
+                !passes(T::zero(), rate),
+                "{name}: {rate} beside a slack of 0"
+            );
+            let gap = Margin::metered_sup_between(T::zero(), SupSpeed::new(rate).into());
+            let read =
+                geom_core::k_stats::decide(geom_core::test_support::StandIn::Reading, gap, band());
+            assert!(read.is_err(), "{name}: a gap of 0 at {rate}");
+        }
+        assert!(
+            SupSpeedEnds::of(SupSpeed::new(T::from_f64(f64::NAN)))
+                .greatest()
+                .get()
+                .is_nan(),
+            "{name}: a poisoned stretch is no bound"
+        );
+    }
+
+    /// A stretch that is poisoned or infinite refuses at every scalar, also
+    /// beside a slack that is zero by identity. Red where the slack's zero
+    /// is taken for the product's.
+    #[test]
+    fn a_stretch_that_is_no_finite_number_refuses_beside_a_slack_of_zero() {
+        a_rate_that_is_no_number::<f64>("f64");
+        a_rate_that_is_no_number::<Interval>("Interval");
+        a_rate_that_is_no_number::<Dual<f64>>("Dual");
+        let budget = SymBudget {
+            max_terms: 64,
+            max_degree: 8,
+        };
+        with_session(budget, || a_rate_that_is_no_number::<Sym<f64>>("Sym<f64>"));
+        with_session(budget, || {
+            a_rate_that_is_no_number::<Sym<Interval>>("Sym<Interval>");
+        });
+    }
+
+    /// A slack is metered at the rate's upper end, and rounded out:
+    /// `0.1·0.1` lies strictly between two `f64`s, and the slack's upper end
+    /// is the one above.
+    #[test]
+    fn a_slack_is_metered_at_the_upper_end_and_outward() {
+        let wide = SupSpeedEnds::of(SupSpeed::new(Interval::from_bounds(0.05, 0.1)));
+        let slack = metered_slack(Interval::from_f64(0.1), wide);
+        let ends = slack.ends().unwrap();
+        // `0.1_f64²` is `0.1 * 0.1` less a rounding, or more: the ends hold
+        // the exact product, which `mul_add` reads the sign of.
+        assert!(0.1_f64.mul_add(0.1, -ends.hi()) <= 0.0);
+        assert!(0.1_f64.mul_add(0.1, -ends.lo()) >= 0.0);
+        assert!(ends.lo() < ends.hi());
     }
 }
 
@@ -19532,7 +19926,7 @@ mod off_chart_class_rows {
     fn cone(alpha: f64) -> Surface<f64> {
         Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: geom::HalfAngle::fixture(alpha),
+            slope: geom::ConeSlope::fixture_half_angle(alpha),
         }
     }
 
@@ -20226,7 +20620,7 @@ mod limb2_memo_rows {
         let band = Band::new(1e-9, 1e-8).unwrap();
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: geom::HalfAngle::fixture(0.5_f64),
+            slope: geom::ConeSlope::fixture_half_angle(0.5_f64),
         };
         let on = |z: f64| Point3::new(z * 0.5_f64.tan() + 1e-3, 0.0, z);
         let knots = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
@@ -20517,7 +20911,7 @@ mod limb2_memo_rows {
                 "cone of the cylinder's numbers",
                 Surface::Cone {
                     frame,
-                    half_angle: geom::HalfAngle::fixture(0.5),
+                    slope: geom::ConeSlope::fixture_half_angle(0.5),
                 },
             ),
             ("sphere", Surface::Sphere { frame, radius }),
@@ -21253,7 +21647,7 @@ mod cylinder_rim_rows {
 #[allow(clippy::expect_used)]
 mod general_arm_rows {
     use super::{PcurveCheck, envelope_verdict};
-    use geom_core::{Band, Tol};
+    use geom_core::{Band, Held, Tol};
 
     /// **A builder that mints a general arm from a check in a variable
     /// refuses the incidence check** (`general`): `envelope_verdict`,
@@ -21265,7 +21659,8 @@ mod general_arm_rows {
     fn a_general_arm_minted_with_the_incidence_check_panics() {
         let band = Band::linear(Tol::witness()).expect("the witness band");
         let unmeasured = ((0.0, 0.0), || 0.0);
-        let _ = envelope_verdict(1.0_f64, unmeasured, band, || PcurveCheck::ChartIncidence);
+        let one = Held::<f64>::bound(1.0);
+        let _ = envelope_verdict(one, unmeasured, band, || PcurveCheck::ChartIncidence);
     }
 }
 

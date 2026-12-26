@@ -487,7 +487,8 @@ fn an_arc_leg_on_an_open_fillet_names_the_fused_verbs() {
         .unwrap_err();
     assert!(matches!(err, PathError::ArcLegOnOpenFillet { .. }));
     assert!(
-        err.to_string().contains("fillet_arc(r, spec)"),
+        err.to_string()
+            .contains("\"fillet corner onto arc\" (`fillet_arc`)"),
         "the refusal must name the verbs that author an arc arrival: {err}"
     );
 }
@@ -523,7 +524,8 @@ fn a_seam_fillet_onto_an_arc_first_side_names_the_closing_door() {
     let err = arrival.to(Start, Tol::witness()).unwrap_err();
     assert!(matches!(err, PathError::SeamRetrimsArcFirstSide));
     assert!(
-        err.to_string().contains("Center { c, winding, p: Start }"),
+        err.to_string()
+            .contains("(`fillet_arc`) with the arc by its centre and ending at Start"),
         "the refusal must name the close that KEEPS the entry vertex: {err}"
     );
 }
@@ -1807,6 +1809,7 @@ fn radius_and_via_arrivals_complete_via_their_binders() {
         PartialPath<f64, profile::path::HasPos<profile::path::WithIncoming>, profile::path::NoAng>;
     let close_from = |arrival: ArrivalTip| {
         arrival
+            .tangent()
             .arc_fillet(
                 Radius {
                     r: 1.0,
@@ -1900,6 +1903,7 @@ fn via_start_close_and_the_arc_incoming_seam() {
         .unwrap()
         .line(3.0, Tol::witness())
         .unwrap()
+        .tangent()
         .fillet_arc(
             0.25,
             Via {
@@ -1940,52 +1944,11 @@ fn via_start_close_and_the_arc_incoming_seam() {
     assert!(seam.constructed_joints().contains(&0));
 }
 
-/// RAY EXTENSION (§2c round 10): bare `fillet(r)` directly on a leg
-/// end is `.tangent().fillet(r)`, bit for bit — the surviving ray
-/// piece is a genuine line leg, whatever leg came before.
-#[test]
-fn ray_extension_is_tangent_fillet_bitwise() {
-    let chain = |extend: bool| {
-        let leg = Open
-            .at(Point2::new(0.0, 0.0))
-            .line_to(Point2::new(3.0, 0.0), Tol::witness())
-            .unwrap();
-        let opened = if extend {
-            leg.fillet(0.5, Tol::witness())
-        } else {
-            leg.tangent().fillet(0.5, Tol::witness())
-        };
-        opened
-            .unwrap()
-            .at(Point2::new(5.0, 3.0), Tol::witness())
-            .unwrap()
-            .toward(0.0, 1.0, Tol::witness())
-            .unwrap()
-            .line(1.0, Tol::witness())
-            .unwrap()
-            .line_to(Start, Tol::witness())
-            .map(pinned_constructed)
-            .unwrap()
-    };
-    let extended = chain(true);
-    let spelled = chain(false);
-    for (a, b) in extended.vertices().iter().zip(spelled.vertices().iter()) {
-        assert_eq!(a.x.to_bits(), b.x.to_bits());
-        assert_eq!(a.y.to_bits(), b.y.to_bits());
-    }
-    for (a, b) in extended.segments().iter().zip(spelled.segments().iter()) {
-        assert_eq!(format!("{a:?}"), format!("{b:?}"));
-    }
-    assert_eq!(extended.constructed_joints(), spelled.constructed_joints());
-    validate_ok(&extended.clone().into_loop());
-}
-
 // ------------------------------------------------------------------
-// The straight continuation: `line(len)` off a DIRECTED POINT (issue
-// 433 half (i)). A straight run subdivided at an interior vertex is
-// one carrier said on extra vertices — carrier IDENTITY, which the
-// data gate already accepts undeclared. These rows pin where the
-// authoring door now agrees with it, and where it still refuses.
+// The straight continuation: `.tangent().line(len)` off a leg end. A
+// straight run subdivided at an interior vertex is one carrier said on
+// extra vertices, which the data gate accepts undeclared. These rows
+// pin where the authoring door agrees with it, and where it refuses.
 // ------------------------------------------------------------------
 
 /// The continuation chain, end to end: a straight run subdivided at an
@@ -2001,8 +1964,7 @@ fn straight_continuation_subdivides_a_run_and_validates() {
         .unwrap()
         .line(2.0, Tol::witness())
         .unwrap()
-        // No director bound here: the leg departs along the directed
-        // point's own tangent. This is the row under test.
+        .tangent()
         .line(2.0, Tol::witness())
         .unwrap()
         .line_to(Point2::new(4.0, 3.0), Tol::witness())
@@ -2042,6 +2004,7 @@ fn straight_continuation_inherits_the_tangent_bitwise() {
         .unwrap()
         .line(2.0, Tol::witness())
         .unwrap()
+        .tangent()
         .line(2.0, Tol::witness())
         .unwrap()
         .line_to(Point2::new(-4.0, 3.0), Tol::witness())
@@ -2075,7 +2038,7 @@ fn straight_continuation_gates_its_length() {
         .line(2.0, Tol::witness())
         .unwrap();
     assert!(matches!(
-        tip.line(-1.0, Tol::witness()),
+        tip.tangent().line(-1.0, Tol::witness()),
         Err(PathError::NonpositiveLeg { .. })
     ));
 }
@@ -2095,11 +2058,11 @@ fn authored_collinear_target_refuses_naming_the_structural_spelling() {
     assert!(matches!(err, PathError::JunctionTurnWithinTolerance { .. }));
     let text = err.to_string();
     assert!(
-        text.contains("line(len)"),
+        text.contains("a line of length (`line`)"),
         "the tangent refusal must name the straight continuation: {text}"
     );
     assert!(
-        text.contains(".tangent()"),
+        text.contains("continue smoothly (`tangent`) instead of a direction, into"),
         "and still name the declaration door: {text}"
     );
 }
@@ -2145,6 +2108,7 @@ fn continuation_off_an_arc_is_a_constructed_tangency() {
             .unwrap()
     };
     let undeclared = semicircle()
+        .tangent()
         .line(1.0, Tol::witness())
         .expect("the door cannot see the carrier, so it cannot refuse here")
         .line_to(Start, Tol::witness())
@@ -2182,7 +2146,7 @@ fn continuation_off_an_arc_is_a_constructed_tangency() {
 ///   (now an ordinary `JunctionTurnWithinTolerance`): `line_to(Start)` computed
 ///   a direction and found it collinear, and reading intent off that is
 ///   the inference the ladder refuses. DECLARED, it closes —
-///   `continue_to(Start)` takes the departing point's own ray and
+///   `.tangent().line_to(Start)` takes the departing point's own ray and
 ///   checks `Start` against it. This half of the wall is over.
 /// - **Rotation 2 — seam at the SUBDIVISION vertex.** The closer
 ///   departs the corner asserted below, and the junction in band is the
@@ -2239,6 +2203,7 @@ fn the_seam_wall_ends_at_the_departure_and_stands_at_the_seam() {
             .unwrap()
             .line(half(from, to), t)
             .unwrap()
+            .tangent()
             .line(half(from, to), t)
             .unwrap()
     };
@@ -2252,6 +2217,7 @@ fn the_seam_wall_ends_at_the_departure_and_stands_at_the_seam() {
             .unwrap()
             .line(half(right, ridge), t)
             .unwrap()
+            .tangent()
             .line(half(right, ridge), t)
             .unwrap();
         side(side(first, ridge, left), left, keel)
@@ -2266,7 +2232,8 @@ fn the_seam_wall_ends_at_the_departure_and_stands_at_the_seam() {
     ));
     let closed = pinned_constructed(
         at_m3()
-            .continue_to(Start, t)
+            .tangent()
+            .line_to(Start, t)
             .expect("the declared closer ends the run that crosses the seam"),
     );
     assert_eq!(closed.vertices().len(), 8);
@@ -2299,7 +2266,7 @@ fn the_seam_wall_ends_at_the_departure_and_stands_at_the_seam() {
     // subdivisions on one side, which strict alternation forbids;
     // `bool11_probes` builds one and pins `site: Seam` from this verb.)
     assert!(matches!(
-        back_at_keel().continue_to(Start, t),
+        back_at_keel().tangent().line_to(Start, t),
         Err(PathError::ContinuationTargetOffRay { .. })
     ));
     // THE FLIP. The declaration the seam wanted rides the ARRIVAL, not
@@ -2386,8 +2353,10 @@ fn r2_probe_arc_continuations_never_pass_validate() {
             t,
         )
         .unwrap()
+        .tangent()
         .line(0.5, t)
         .unwrap()
+        .tangent()
         .line(0.5, t)
         .unwrap()
         .line_to(Start, t)
@@ -2434,6 +2403,7 @@ fn r2_probe_lily_seam_third_spellings_all_refuse() {
             .unwrap()
             .line(half(from, to), t)
             .unwrap()
+            .tangent()
             .line(half(from, to), t)
             .unwrap()
     };
@@ -2445,6 +2415,7 @@ fn r2_probe_lily_seam_third_spellings_all_refuse() {
             .unwrap()
             .line(half(right, ridge), t)
             .unwrap()
+            .tangent()
             .line(half(right, ridge), t)
             .unwrap();
         side(side(first, ridge, left), left, keel)
@@ -2476,6 +2447,7 @@ fn r2_probe_lily_seam_third_spellings_all_refuse() {
         .unwrap()
         .line(half(right, keel), t)
         .unwrap()
+        .tangent()
         .line(half(right, keel), t)
         .unwrap();
     let rev_at_last_mid = side(side(rev_first, keel, left), left, ridge)
@@ -2491,7 +2463,7 @@ fn r2_probe_lily_seam_third_spellings_all_refuse() {
     // directed point, not a closure; the leftover closer is
     // zero-length and refuses. (NonpositiveLeg via line_to's sugar, or
     // whatever typed refusal the door gives — the point is Err.)
-    let parked_on_start = at_m3().line(half(keel, right), t).unwrap();
+    let parked_on_start = at_m3().tangent().line(half(keel, right), t).unwrap();
     assert!(parked_on_start.line_to(Start, t).is_err());
 }
 
@@ -2512,8 +2484,10 @@ fn r2_probe_bitwise_inheritance_is_transitive() {
         .unwrap()
         .line(0.7, t)
         .unwrap()
+        .tangent()
         .line(0.7, t)
         .unwrap()
+        .tangent()
         .line(0.7, t)
         .unwrap()
         .line_to(Point2::new(-5.0, 1.0), t)

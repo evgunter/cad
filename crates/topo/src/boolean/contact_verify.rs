@@ -544,13 +544,13 @@ fn tangent_table<T: Decide + crate::props::AtRestPolicy>(
     // The run is an enclosure: the table is read at both its ends, and
     // answers only where the two agree. The near end's reading is
     // superseded where they do; a refusal rests on both.
-    let (near, near_log) = geom_core::k_stats::detached(|| at(second));
+    let near = geom_core::k_stats::sealed(|| at(second));
     let far = at(far);
-    if same_answer(&near, &far) {
-        geom_core::k_stats::splice_superseded(near_log);
+    if same_answer(near.look(), &far) {
+        let _far_says_it = near.superseded();
         far
     } else {
-        geom_core::k_stats::splice(near_log);
+        let _refused = near.splice();
         TangentVerdict::NotCertifiable(Uncertified::RunStraddles)
     }
 }
@@ -1225,7 +1225,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, -1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: geom::HalfAngle::fixture(0.5),
+            slope: geom::ConeSlope::fixture_half_angle(0.5),
         };
         let flat = plane([0.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
         let along = line([0.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
@@ -1627,7 +1627,7 @@ mod tests {
                 pair: geom_brep::SurfacePair::new(k1, k2),
                 witness: carrier.eval(geom_core::mid_param(*t0, *t1)),
             },
-            carrier: carrier.clone(),
+            carrier: geom_brep::StatedCurve::new(carrier.clone()),
             param_start: *t0,
             param_end: *t1,
         };

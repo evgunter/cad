@@ -191,3 +191,29 @@ point. A point with a curved face or edge that no reading reaches is held on
 its record as these are, and the body stands at tier 3
 (`census/confirm_only.rs`, `reading`). The bridged rod is one:
 `sweep face_face_touch::a_rod_on_a_plate_records_its_touch_and_a_bridge_lands_it`.
+
+## 2026-12-25: false records on a donut, an everyday body (SCALAR)
+
+Found by the reviewer of PR 11058, whose door does not read these pairs. The
+bodies are a donut of one face, whole or with a notch, and a pad cut to its
+tube. One face-face record is stated by hand, the tube against a face of the
+pad, and `finish` is asked:
+
+| Pad | Record on | `finish` |
+|---|---|---|
+| at rest on the tube | each of its 7 flat faces, none of which rests on the tube | finishes 10 of 14, 4 stale |
+| lifted by 1e-6, 1e-3, 0.01 or 0.1, so that it touches nowhere | all 8 faces | finishes 48 of 64, the hollow each time; 16 stale |
+| lifted by 0.5 | all 8 faces | stale, 16 of 16 |
+
+The rows are `c8_` and `c10_which_false_records_the_finish_takes` on
+`scalar/review-loop-that-winds` @ `5a8b139f61d`.
+
+It is this row's second kind: a plane and a torus, or two tori off their coaxial
+circle, which no lane reads, and no axis of `decided_apart` parts a hollow from
+the tube that it surrounds. Two faces on **one** torus are the region door's, and
+there a false record is refused (3 of 3).
+
+**The order it leaves**: with PR 11058 the true record of a pad's hollow on a
+notched donut is refused as unread (`SeamBranch`), and a false one of the same
+hollow lifted by 1e-6 is held. A lane for a plane and a torus, and one for two
+tori, would answer both rows here.

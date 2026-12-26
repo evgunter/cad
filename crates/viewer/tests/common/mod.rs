@@ -1233,6 +1233,17 @@ impl viewer::evalseam::DoorService for NoDoor {
     }
 }
 
+/// **The act pressed last had been tried, and its run worked out nothing
+/// again**: the trial and the press stage one document, node for node.
+///
+/// # Panics
+///
+/// Where the landed run worked something out.
+pub fn assert_tried_before(session: &DocSession, act: &str) {
+    let ran = session.evaluation().expect("landed").recomputed;
+    assert_eq!(ran, 0, "{act}: its trial made what it needs");
+}
+
 /// [`DocSession::inline`] with [`NoDoor`].
 pub fn inline_without_door(
     doc: pncad::document::Doc<pncad::document::ProfileProgram>,
@@ -1784,4 +1795,11 @@ pub fn times_in_the_product(
         }
     }
     times
+}
+
+/// **What one poll said of each run**, apart: `seen`, and after it what
+/// earlier runs finished beside it.
+pub fn apart(mut seen: viewer::evalseam::EvalSeen) -> Vec<viewer::evalseam::EvalSeen> {
+    let older = std::mem::take(&mut seen.older);
+    std::iter::once(seen).chain(older).collect()
 }
