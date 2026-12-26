@@ -17,7 +17,8 @@ job with its libraries at opt 1 and its test crates at opt 0
 `review_11044::driven::the_first_of_many_offered_acts_is_pressed_for_nothing`
 (`crates/viewer/tests/review_11044.rs`) failed there after 0.33 s: "worked out
 again at the press", `recomputed` 2 where the row wants 0. The same binary
-passed it minutes later in the same job, over every viewer test. PR 11044 added
+passed it minutes later in the same job, over every viewer test. On one box the
+same build failed it once in sixty runs. PR 11044 added
 the row, and no other failure of it was looked for beyond that job.
 
 ## Where it likely is
