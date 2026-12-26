@@ -123,11 +123,12 @@ mod tests {
                 doc: demo_tour::impeller::gallery_document(tol),
                 placements: 1,
                 at_rest: 0,
-                // The 24-gon hub's 26 faces, and each blade's three
+                // The hub's two caps and its wall in two seam halves (a
+                // `Circle` loop is two arcs), and each blade's three
                 // outer walls plus its top and bottom.
                 product: Some(Product {
                     solids: 1,
-                    faces: 26 + 6 * 5,
+                    faces: 4 + 6 * 5,
                 }),
                 why: "the union of the hub and the blade group, at the scene's first count; \
                       the union fuses the blade family, so its six blades are one body",
@@ -149,6 +150,20 @@ mod tests {
                 why: "one placement, the bored part: the ear, the hub and the bore are placed \
                       in the foot's space, not the world, and the mirror image is unioned \
                       into the half before the bore",
+            },
+            Shape {
+                name: "soapdish",
+                doc: demo_tour::soapdish::gallery_document(tol),
+                placements: 1,
+                at_rest: 0,
+                // The plate's six, four walls to each of four slots, and
+                // to each of ten pegs its top and its wall's two halves.
+                product: Some(Product {
+                    solids: 1,
+                    faces: 6 + 4 * 4 + 10 * 3,
+                }),
+                why: "one placement, the plate and its grid of pegs in one union, at the \
+                      scene's first counts",
             },
             Shape {
                 name: "s_duct",

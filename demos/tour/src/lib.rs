@@ -46,6 +46,7 @@
 pub mod adapter;
 mod assembly;
 mod az;
+pub mod bearingplate;
 mod bodies;
 pub mod bool_bodies;
 pub mod booleans;
@@ -81,6 +82,7 @@ mod rocker;
 pub mod scalar;
 pub mod skinned;
 pub mod snowman;
+pub mod soapdish;
 pub mod teapot;
 #[cfg(feature = "budget")]
 mod tessbudget;
@@ -1053,6 +1055,17 @@ pub fn walk_tour(visit: &mut dyn FnMut(&TourStop), work: &std::path::Path, tol: 
          world mates, split/inline, the update door) --"
     );
     for stop in assembly::stops(work, tol) {
+        visit(&stop);
+    }
+
+    println!("\n-- the bearing plate (a STEP part imported, measured, drilled and fitted) --");
+    visit(&bearingplate::stop(tol));
+
+    println!(
+        "\n-- the soap dish (a loop repeated inside a profile, and a grid of bodies, on two \
+         counts) --"
+    );
+    for stop in soapdish::stops(tol) {
         visit(&stop);
     }
 

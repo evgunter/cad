@@ -21,9 +21,9 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-// Authored CANONICALLY, deliberately: this scene and `heatsink` are
-// the default half of the units exhibit, against `ring` (millimetres
-// and half-turns) and `diefillet` (millimetres and degrees).
+// Authored CANONICALLY, deliberately: this scene is the default half of
+// the units exhibit, against `ring` (millimetres and half-turns),
+// `diefillet` and `heatsink` (millimetres and degrees).
 
 use pncad::document::{
     Bodies, CarriedAssertion, ChecksConfig, Dimension, DocEdit, DocumentId, Evaluation, Formula,

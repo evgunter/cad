@@ -14,10 +14,6 @@
 //! - [`on_axis`]: a revolve's copy mated by its own axis to a frame's
 //!   `z`.
 //!
-//! A pose a split or a pattern reads is a frame read off a body's
-//! corners ([`corner_frame`]) and moved by the turns and slides the
-//! scene means ([`moved_frame`]).
-//!
 //! A placement is one edit, the insert of the placement holding its
 //! whole bundle.
 //!
@@ -31,9 +27,8 @@
 
 use pncad::document::pose::{PoseDef, PoseRole, RoleRead};
 use pncad::document::{
-    BodyRead, CancelToken, Coord, Doc, DocEdit, EvalOptions, Evaluation, Formula, FrameMove, Mate,
-    Operand, Placed as Answer, ProfileProgram, RecipeNodeId, TargetAxis, apply, corner_frame,
-    evaluate, moved_frame, stand,
+    BodyRead, CancelToken, Coord, Doc, DocEdit, EvalOptions, Evaluation, Formula, Mate, Operand,
+    Placed as Answer, ProfileProgram, RecipeNodeId, TargetAxis, apply, evaluate, stand,
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::Dimension;
@@ -172,37 +167,6 @@ pub fn turn(den: u64, neg: bool) -> Formula {
     } else {
         t
     }
-}
-
-/// **A pose read off `body`'s corners** ([`corner_frame`]: `z` along
-/// its edge from `corner` to `up`, `x` toward its vertex at `toward`)
-/// **and moved by `moves`** as written, about and along that frame's
-/// own axes ([`moved_frame`]).
-///
-/// # Panics
-///
-/// If `body` has no line edge from `corner` to `up` or no vertex at
-/// `toward`.
-pub fn frame_on(
-    doc: &Doc<ProfileProgram>,
-    body: impl Into<Operand>,
-    [corner, up, toward]: [[f64; 3]; 3],
-    moves: &[FrameMove],
-    tol: Tol,
-) -> Operand {
-    let body = body.into();
-    let base = corner_frame(
-        doc,
-        &body,
-        corner,
-        up,
-        toward,
-        &EvalOptions::default(),
-        &pncad::document::CancelToken::new(),
-        tol,
-    )
-    .unwrap_or_else(|refusal| panic!("a frame is read off {body:?}'s corners: {refusal}"));
-    moved_frame(base, moves)
 }
 
 /// **A copy of the full revolve `revolve` standing on the `z` of

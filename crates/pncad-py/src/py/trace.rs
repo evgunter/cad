@@ -63,7 +63,8 @@ impl TraceTarget {
         Ok(Self(d::ProgramTarget::OnTrace { face, crossing }))
     }
 
-    /// The point along the heading whose sketch `x` is `x`.
+    /// The point along the heading whose sketch `x` is `x`, for a
+    /// `line_to` alone.
     #[staticmethod]
     fn at_x(py: Python<'_>, x: SlotArg) -> PyResult<Self> {
         Ok(Self(d::ProgramTarget::AtX(
@@ -71,7 +72,7 @@ impl TraceTarget {
         )))
     }
 
-    /// The point along the heading whose sketch `y` is `y`.
+    /// The same for the sketch's `y`.
     #[staticmethod]
     fn at_y(py: Python<'_>, y: SlotArg) -> PyResult<Self> {
         Ok(Self(d::ProgramTarget::AtY(

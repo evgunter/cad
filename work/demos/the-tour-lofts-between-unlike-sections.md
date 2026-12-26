@@ -15,6 +15,11 @@ Found by the DEMOS audits of 2026-12-26 (read-only: from the code and the tests'
 
 A square-to-round transition is a stop of its own, or a body of `lofts`.
 
+## Read 2026-12-26 (nothing run)
+
+Checked: the tour passes `LoftMatch::InOrder` at each of its loft calls found (`demos/tour/src/lily.rs`, `demos/tour/src/skinned.rs`), and a search of `demos/` finds no `Wrap` or `Struts`. The viewer already writes both (`crates/viewer/src/loftmatch.rs`, `crates/viewer/src/pane/loft.rs`), so the document carries them.
+Next step: a scene can sit beside the lofts of `skinned.rs`, whose calls take the match as an argument. Whether a square to a circle builds was not checked.
+
 ## Closed
 
 2026-12-26. `duct_adapter` (`demos/tour/src/adapter.rs`) is a stop of its

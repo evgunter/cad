@@ -56,6 +56,11 @@ replaced by it.
 - The missing constructors are not only the profile's: `Node::Extrude { .., slide: straight() }`, `Node::Revolve` and `Node::Union { members: Bodies::spelled(..) }` are written out in seven scenes, where fillet, chamfer, shell, draft, mirror, place and datum each have one.
 - The value read (`evaluate(doc, None, &CancelToken::new(), &EvalOptions::default(), tol)`, then the node's body in its space) is re-written in about nine scenes.
 
+- 2026-12-26, from the `soapdish` stop (`demos/tour/src/soapdish.rs`), written in one `Recording`, so its insert is one call:
+  - **Text to a formula** is `parse_formula(text, &rec.doc().var_scope())`, where Python has `doc.parse_formula(text)`. The scene takes the scope by hand, and again once it has declared more variables.
+  - **A binder's first index** is `index_def(count, None::<&VarId>)`: with no index before it, the caller has to name a type that nothing uses.
+  - **A profile and its extrude** are two struct literals with `ids: Vec::new()`, `on: None` and `slide: straight()`, so the scene has a `prism` helper.
+
 - 2026-12-26 (DEMOS, `s_duct` and `duct_adapter`): both scenes insert through `Recording`, and it does away with the insert helper. What still shows: it borrows its start, so an empty document has to be bound to a name of its own first, and `finish()` is one more unwrap for an error each `insert` has already given. `Node::Loft` and `Node::Sweep` are struct literals too, with `LoftSection { id: None }` and `first_id: None` for ids that the door mints, beside a `ProfileProgram { ids: Vec::new(), on: None }` for each profile and path.
 
 - 2026-12-26 (DEMOS): the value read has one home in the tour, `demos/tour/src/world.rs`: `evaluated`, `held_of` and `body_of`. It is still the tour's, and the façade has none. `skinned`, `adapter`, `checks`, `bracket`, `tubewall` and `ring` use it. Copies left: `clevis`, `diefillet`, `teapot`, `heatsink` and `impeller`, whose files other open PRs held (`impeller` also has a `body_of` of its own, which reads a boolean's body); `plate`, `chain`, `mcplate`, `mcchain`, `chaintol` and `assembly`. Some of those pass options or another scalar, so only their body read is a copy.

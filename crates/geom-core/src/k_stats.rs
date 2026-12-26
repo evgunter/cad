@@ -252,7 +252,7 @@ use core::mem::ManuallyDrop;
 use crate::decision::{Mint, Names, Predicate};
 use crate::predicate::{
     Against, Band, Decide, Decided, Indeterminate, Margin, MarginDiag, MarginTerms, MissTerms,
-    OneSign, Sign, SizedPass, UpperBound,
+    OneSign, OpenSign, Sign, SizedPass, UpperBound,
 };
 use crate::real::Real;
 // Only `Probe`'s impls name this.
@@ -670,7 +670,7 @@ fn classify_quoting<T: Decide, A: MarginTerms>(
 /// margin.
 fn classify_as(
     name: Predicate,
-    read: impl FnOnce() -> Result<Decided, Indeterminate>,
+    read: impl FnOnce() -> Result<Decided, OpenSign>,
     quote: impl FnOnce(Indeterminate) -> Indeterminate,
 ) -> Result<Decided, Indeterminate> {
     // The name is SCOPED to this classification: it is restored on the
@@ -682,7 +682,7 @@ fn classify_as(
     // until this was scoped (`AssertionRead::Bound` read 9 decisions for 1).
     let outcome = {
         let _named = Named(CURRENT.with(|c| c.replace(name)));
-        read().map_err(|e| e.with_predicate(name))
+        read().map_err(|open| open.named(name))
     };
     // THE STAGED-CEILING DIAL, and it exists only under the test-only
     // `identity-pass-testing` feature ([`IDENTITY_PASS`]): with the
@@ -1001,7 +1001,7 @@ pub mod margin_watch {
 /// from `7.812e2 · ε` to `2.630e8 · ε` — four identity residuals, of
 /// which the first three were worth 2× between them and the fourth
 /// 1.68·10⁵×, and then a REAL assertion margin
-/// (`work/sym/plate-ceiling-is-now-the-scaffold-pushforward`); with the
+/// (`work/tier/plate-ceiling-is-now-the-scaffold-pushforward`); with the
 /// form-level algebra (rule D with A1's `atan2` fold for the chart's
 /// phase) all four are discharged and the shipped tier sits AT the
 /// walk's end — 0.2368, 0.2630, 0.2631 of the real study at the three
@@ -2233,14 +2233,14 @@ pub fn read_in_turn_with<I, A: Answer, V: Value, R, F>(
     });
     Ok(Err(match first {
         Some(first) => Unanswered::Escalated {
-            escalation: record_escalation(
-                match (terminal, in_band) {
+            escalation: record_escalation(Indeterminate {
+                predicate: Some(name),
+                ..match (terminal, in_band) {
                     (true, _) => first,
                     (false, true) => first.a_split_may_decide(),
                     (false, false) => first.beside_unsettled(),
                 }
-                .with_predicate(name),
-            ),
+            }),
             attempts: ended,
         },
         None => Unanswered::Unrecorded { attempts: ended },
@@ -2418,8 +2418,8 @@ pub fn asked_bare<A: Answer, E>(
 ///
 /// # Errors
 ///
-/// The [`Indeterminate`] from [`Decide::sign_within`], with `name`
-/// attached.
+/// The [`OpenSign`] from [`Decide::sign_within`], named `name`
+/// ([`OpenSign::named`]).
 pub fn decide<T: Decide, A: MarginTerms, N: Names>(
     name: N,
     margin: Margin<T, A>,
@@ -2660,7 +2660,7 @@ pub fn decide_past_between<T: Decide, N: Names>(
 fn past_by<N: Names>(
     name: N,
     band: Band,
-    read: impl Fn(Against) -> Result<Decided, Indeterminate>,
+    read: impl Fn(Against) -> Result<Decided, OpenSign>,
 ) -> Result<BandSide, N::Escalation> {
     let predicate = name.predicate();
     let Decided { sign, margin } =
@@ -2670,9 +2670,7 @@ fn past_by<N: Names>(
         Sign::Positive => BandSide::Past,
         Sign::Zero => {
             let sign = sealed(|| read(band.into())).dropped_under("F92");
-            BandSide::Within(InBandSign(
-                sign.err().map(|open| open.with_predicate(predicate)),
-            ))
+            BandSide::Within(InBandSign(sign.err().map(|open| open.named(predicate))))
         }
         Sign::Negative => unreachable!(
             "`{predicate}` decided a length Negative (margin {margin:e}, band ({:e}, {:e}))",
@@ -2969,6 +2967,36 @@ fn pick_off_the_record<T: Decide, A: MarginTerms>(
         Ok(Sign::Positive) => Pick::Positive,
         Ok(Sign::Negative) => Pick::Negative,
         Ok(Sign::Zero) | Err(_) => Pick::Tie,
+    }
+}
+
+/// **A margin quoted and not decided**: `margin` as `name`'s decision on
+/// `band` would have read it, to stand in a report beside a fact.
+///
+/// **Use it only where something else has already decided that fact**, and
+/// name what did at the site. A question that is still open is
+/// [`decide_reported`]'s.
+///
+/// Outside the log under its ledger row, as a pick is ([`Pick`]), though
+/// it picks nothing. The reading's sign, or that it did not decide, is not
+/// handed out, so nothing can turn on it; an undecided one is quoted like
+/// any other. What the margin does carry is whether the symbolic tier
+/// proved it zero ([`MarginDiag::proven`]), which only a classification
+/// says. Its K samples still reach the sink under `name`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, home: a reading whose margin alone is handed out, to be quoted (its ledger row), outside the log"
+)]
+pub fn quote<T: Decide, A: MarginTerms>(
+    name: impl Names,
+    margin: Margin<T, A>,
+    band: Band,
+    ledger_row: &'static str,
+) -> MarginDiag {
+    let key = name.predicate();
+    match unlogged(ledger_row, || classify(key, margin, band)) {
+        Ok(read) => read.margin,
+        Err(undecided) => undecided.margin,
     }
 }
 
@@ -4274,6 +4302,12 @@ impl Wanting {
         (out, Self::over(undecided.into_iter().map(|e| e.source)))
     }
 
+    /// **What a run left undecided, by its record** ([`Sealed::recorded`]): for
+    /// a search whose whole run is held apart until its answer is known.
+    pub fn left_by(recorded: &Recorded) -> Self {
+        Self::over(recorded.escalations.iter().map(|e| e.source))
+    }
+
     /// These readings, in order.
     fn over(undecided: impl IntoIterator<Item = Indeterminate>) -> Self {
         undecided.into_iter().fold(Self::default(), |held, first| {
@@ -4977,8 +5011,8 @@ pub(crate) fn retag_at(mark: Option<usize>, outcome: SampleOutcome) {
 /// [`Probe`] records none. The re-valuation recorder keeps every margin, each
 /// with whether this decision was answered.
 pub(crate) fn one_sample(
-    ask: impl FnOnce() -> (usize, Result<Decided, Indeterminate>),
-) -> Result<Decided, Indeterminate> {
+    ask: impl FnOnce() -> (usize, Result<Decided, OpenSign>),
+) -> Result<Decided, OpenSign> {
     #[cfg(feature = "probe")]
     let mark = sink_mark();
     #[cfg(feature = "sym-revalue-testing")]
@@ -5435,7 +5469,7 @@ impl Decide for Probe {
         self.0.reach_over()
     }
 
-    fn sign_within(self, against: impl Into<Against>) -> Result<Decided, Indeterminate> {
+    fn sign_within(self, against: impl Into<Against>) -> Result<Decided, OpenSign> {
         let against = against.into();
         let outcome = self.0.sign_within(against);
         let sample = match &outcome {
@@ -5450,7 +5484,7 @@ impl Decide for Probe {
     }
 
     /// The sample is of the end that is a bound, and not of a side left open.
-    fn undecided_between((lo, hi): (f64, f64), against: Against) -> Indeterminate {
+    fn undecided_between((lo, hi): (f64, f64), against: Against) -> OpenSign {
         let undecided = f64::undecided_between((lo, hi), against);
         let bound = if hi.is_finite() { hi } else { lo };
         let sample = SampleOutcome::of_undecided(&undecided);
@@ -5462,7 +5496,7 @@ impl Decide for Probe {
 #[cfg(feature = "probe")]
 impl SampleOutcome {
     /// The outcome of a decision that ended undecided.
-    fn of_undecided(e: &Indeterminate) -> Self {
+    fn of_undecided(e: &OpenSign) -> Self {
         if e.margin.is_invalid() {
             Self::Invalid
         } else {

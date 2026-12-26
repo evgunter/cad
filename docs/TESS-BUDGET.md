@@ -630,9 +630,10 @@ from the first ordinal where they do not. The finding names that
 column and both readings. Establish what moved in the MODEL first: a
 face genuinely replaced is a geometry change, a face merely renumbered
 is not, and a re-cut taken before that reading commits whatever the
-uncompared faces above it were doing. Where the scene carries no
-Hessian-sized face the same event is a NOTE rather than a finding —
-rule 1 still runs over its total, so no comparison was lost.
+uncompared faces above it were doing. Some re-keys print as a `note:`
+and do not fail the gate. Which ones, and why that is safe, is in
+`tools/tess-lint/src/lib.rs`'s module docs ("A re-key is a finding
+where it can cost a measurement").
 
 **A re-cut that FOLDS IN uncovered scenes
 restores coverage, it does not verify it.** This is the sentence to

@@ -34,7 +34,7 @@
 
 // **This document is written in MILLIMETRES and DEGREES**, and it is
 // the MIXED half of the units exhibit: `ring` authors one unit
-// throughout, `heatsink` and `checks` author canonically, and this one
+// throughout, `checks` authors canonically, and this one
 // carries two units and a dimensionless axis in the same recipe.
 //
 // It also shows the OTHER authoring door. `ring` types its numbers in

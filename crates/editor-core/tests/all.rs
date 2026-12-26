@@ -992,6 +992,8 @@ mod a_datum_is_a_placed_frame;
 mod a_face_leans_against_a_pull;
 #[path = "a_face_tilted_a_few_eps_marks_no_passage_its_run_holds_in_band.rs"]
 mod a_face_tilted_a_few_eps_marks_no_passage_its_run_holds_in_band;
+#[path = "a_faces_loop_as_a_reader_meets_it.rs"]
+mod a_faces_loop_as_a_reader_meets_it;
 #[path = "a_faces_loop_reads_each_joint_off_the_body.rs"]
 mod a_faces_loop_reads_each_joint_off_the_body;
 #[path = "a_fillets_spine_token_reads_alike_at_every_scalar.rs"]
@@ -1050,6 +1052,8 @@ mod decide_7_rule_g_cost_interval;
 mod edit_refusal_recourse;
 #[path = "emit_crossing_sense.rs"]
 mod emit_crossing_sense;
+#[path = "emit_crossing_sense_at_a_tie.rs"]
+mod emit_crossing_sense_at_a_tie;
 #[path = "emit_curved_rim_chord.rs"]
 mod emit_curved_rim_chord;
 #[path = "emit_edge_piece_locality.rs"]
@@ -1160,6 +1164,10 @@ mod intent_vars_3_readers;
 mod member_read_key;
 #[path = "member_read_shapes.rs"]
 mod member_read_shapes;
+#[path = "review_11210_a_written_coordinates_place.rs"]
+mod review_11210_a_written_coordinates_place;
+#[path = "review_2_11210.rs"]
+mod review_2_11210;
 #[path = "review_binders_a.rs"]
 mod review_binders_a;
 #[path = "review_datum_b.rs"]
@@ -1229,6 +1237,8 @@ mod a_block_clear_of_a_cube_certifies_whole;
 mod a_boolean_over_a_wide_box_leaves_its_nominals_record_interval;
 #[path = "a_corpus_variable_moved_alone_certifies_interval.rs"]
 mod a_corpus_variable_moved_alone_certifies_interval;
+#[path = "a_pattern_of_a_whole_matches_the_pieces_it_is_cut_into.rs"]
+mod a_pattern_of_a_whole_matches_the_pieces_it_is_cut_into;
 #[path = "a_turned_lofts_sensitivity.rs"]
 mod a_turned_lofts_sensitivity;
 #[path = "a_wrapped_lofts_names_stay_where_they_were.rs"]
