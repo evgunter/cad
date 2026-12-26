@@ -380,32 +380,6 @@ impl Turns {
             && (0..2).all(|k| self.copies(k, x.0[k + 1]).any(|s| inside(s, by.0[k + 1])))
     }
 
-    /// `x` cut at the seams it crosses.
-    fn sides(self, x: Cell) -> Vec<Cell> {
-        let mut out = vec![x];
-        for k in 0..2 {
-            let Some((lo, hi)) = self.0[k] else {
-                continue;
-            };
-            for seam in [lo, hi] {
-                out = out
-                    .into_iter()
-                    .flat_map(|c| {
-                        let (a, b) = c.0[k + 1];
-                        if !(a < seam && seam < b) {
-                            return vec![c];
-                        }
-                        let (mut below, mut above) = (c, c);
-                        below.0[k + 1].1 = seam;
-                        above.0[k + 1].0 = seam;
-                        vec![below, above]
-                    })
-                    .collect();
-            }
-        }
-        out
-    }
-
     /// The chart point `x` of channel `k` taken into its half-open domain.
     fn home(self, k: usize, x: f64) -> f64 {
         match self.0[k] {
@@ -453,21 +427,13 @@ struct Cover<'a, T: CertifiedBounds> {
 impl<T: CertifiedBounds> Cover<'_, T> {
     /// The hull of `read` over the parts of `w` in the domain, each moved
     /// there by its whole periods. `w` reaches no more than one period
-    /// past the domain ([`Turns::past_the_seams`]). A side that ends at a
-    /// seam is read on its own side of it alone: a window with length does
-    /// not take in the line where the next one starts.
+    /// past the domain ([`Turns::past_the_seams`]).
     fn over(&self, w: UvWindow, read: impl Fn(UvWindow) -> Box3) -> Box3 {
         let parts = |k: usize, s: (f64, f64)| -> Vec<(f64, f64)> {
             let (lo, hi) = self.domain[k];
             self.turns
                 .copies(k, s)
-                .filter(|s| {
-                    if s.0 < s.1 {
-                        s.1 > lo && s.0 < hi
-                    } else {
-                        s.1 >= lo && s.0 <= hi
-                    }
-                })
+                .filter(|s| s.1 >= lo && s.0 <= hi)
                 .map(|s| (s.0.max(lo), s.1.min(hi)))
                 .collect()
         };
@@ -887,18 +853,18 @@ impl<T: CertifiedBounds> Pair<'_, T> {
     }
 
     /// **The one solution in `x` narrowed by the parts that can hold it**:
-    /// `x` cut at the wall's seams, so that each part's partials are one
-    /// side's, then every part met with its image and halved, round after
-    /// round. A part whose image misses it holds no solution and goes; what
+    /// every part met with its image and halved, round after round, `x` the
+    /// first. A part whose image misses it holds no solution and goes; what
     /// stays holds the one `x` was proved to have, and the box handed back is
-    /// round all of it. It is done when one part is left that its image takes
-    /// nothing more off, or when halving along each of the three coordinates
-    /// takes nothing off the whole.
+    /// round all of it. Partials that spread over `x` close on each other in
+    /// its parts, and across a seam the parts come to lie on one side of it or
+    /// at it.
+    ///
+    /// It is done when one part is left that its image takes nothing more off,
+    /// or when three halvings take nothing off the whole. Stopping sooner than
+    /// it could leaves a wider box, which can refuse and answers nothing.
     fn narrow_by_parts(&self, x: Cell) -> Cell {
-        let mut parts = match &self.cover {
-            Some(cover) => cover.turns.sides(x),
-            None => vec![x],
-        };
+        let mut parts = vec![x];
         let mut held = x;
         let mut idle = 0;
         for _ in 0..HALVINGS {
