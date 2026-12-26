@@ -602,3 +602,8 @@ Nothing dispatched.
   shares nothing with those. The rejected way was a sweep that emits a
   cylinder for such walls: one face would wrap many turns of a periodic
   chart.
+- 2026-12-26 — **Ev approved both claims** (PR 11373, merged): a release
+  and a least draft are assertions, and the draft is read at every point.
+  If that turns out too strict, friction is modelled and no allowance is
+  added. Row for the document's half:
+  `a-document-claims-release-and-least-draft`, after the kernel's.

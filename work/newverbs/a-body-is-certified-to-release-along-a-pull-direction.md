@@ -1,7 +1,7 @@
 ---
 id: a-body-is-certified-to-release-along-a-pull-direction
 kind: unit
-title: A checker certifies that a body releases from a mould along a pull direction (DRAFT-DESIGN DR6)
+title: The kernel says whether a body releases along a pull direction, and whether faces have a least draft (DRAFT-DESIGN DR6)
 status: dispatched
 opened: 2026-12-23
 priority: P1
@@ -9,13 +9,10 @@ cost: H
 parent: a-mould-draft-cannot-be-applied
 ---
 
-DR6 of `docs/DRAFT-DESIGN.md`: from bounds on its surfaces' normals, that
-a body is one-to-one along the pull direction. Not limited to planes, nor
-to drafted bodies. A drafted box should certify at its own angle.
+The kernel's half of DR6 (`docs/DRAFT-DESIGN.md`, Ev, PR 11373): whether a
+body releases along a pull, and whether faces have a least draft at every
+point. They are two answers, each yes, no with where, or not decided, over
+every kind of face and over imported bodies. Release is a fact of the whole
+body, which bounds on the faces' normals alone do not settle.
 
-What the checker returns, and where it sits among the document's checks
-and assertions, is to be read off DESIGN `[assertions]` and `[open.lint-output]`
-before it is built. If that leaves several good answers, it is a fork.
-
-Not dispatched with the first lanes: they already queue for the one build
-slot of the box.
+The document's half is `a-document-claims-release-and-least-draft`.
