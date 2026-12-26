@@ -5325,8 +5325,8 @@ mod tests {
             assert!(
                 matches!(
                     read(v, arm),
-                    Err(BooleanError::Escalated { diag, .. })
-                        if diag.predicate == Some(BOUNDS_PARALLEL.predicate.erased())
+                    Err(BooleanError::Escalated(asked))
+                        if asked.predicate == Some(BOUNDS_PARALLEL.predicate.erased())
                 ),
                 "{what}: {:?}",
                 read(v, arm)
