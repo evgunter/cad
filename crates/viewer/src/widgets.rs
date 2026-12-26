@@ -3201,7 +3201,11 @@ pub(crate) fn path_step_fields(
             number_arg(ui, args, row, StepArg::DirY, "dy", dy);
         }
         Step::Line(length) => number_arg(ui, args, row, StepArg::Length, "length", length),
-        Step::Fillet { radius } => number_arg(ui, args, row, StepArg::Radius, "fillet r", radius),
+        // A `fillet_one` is no row's step (`sketch::offered_verbs`), so its
+        // two sides have no fields.
+        Step::Fillet { radius } | Step::FilletOne { radius, .. } => {
+            number_arg(ui, args, row, StepArg::Radius, "fillet r", radius);
+        }
         Step::LineTo(target) | Step::ArcOnto(target) => {
             target_fields(ui, salt, (args, row, false), None, target);
         }

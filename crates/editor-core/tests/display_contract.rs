@@ -3205,10 +3205,10 @@ fn maintenance_display_says_what_the_edit_did() {
 
 test_utils::f6_variants! {
     /// `RecordedProgramError`'s census — see [`NODE_PICK_ERROR`].
-    /// Five arms: three are about the RECORDING the lift was handed,
-    /// two about the notation written beside it, and a consumer
-    /// telling those apart is the point of them being five arms
-    /// rather than one. One of the five — `NotationBeforeAnyStep` —
+    /// Four arms are about the RECORDING the lift was handed, two about
+    /// the notation written beside it, and a consumer telling those
+    /// apart is the point of them being arms of their own rather than
+    /// one. One of them, `NotationBeforeAnyStep`,
     /// is raised at the WRITING door rather than at the lift, so this
     /// census covers a sentence a caller can read without ever
     /// lifting anything.
@@ -3216,6 +3216,7 @@ test_utils::f6_variants! {
         Literal,
         SubdivisionCount,
         CarrierInChain,
+        NoStepForVerb,
         NotationOffProgram,
         NotationBeforeAnyStep,
     ];
@@ -3239,6 +3240,10 @@ fn a_recorded_program_refusal_says_what_the_lift_could_not_take() {
                 literal: Dimension::Length,
             }),
             vec!["recorded literal was refused", "measures angle"],
+        ),
+        (
+            RecordedProgramError::NoStepForVerb(profile::Verb::FilletOne),
+            vec!["document has no step", "`fillet_one`"],
         ),
         (
             RecordedProgramError::SubdivisionCount(1 << 40),

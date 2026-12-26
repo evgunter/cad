@@ -4922,6 +4922,8 @@ pub enum RecordedProgramError {
     /// Unreachable from the algebra: `circle` and `circle_split` are
     /// one-step programs that bind nothing and continue into nothing.
     CarrierInChain,
+    /// A verb no document step holds yet ([`verb_has_a_step`]).
+    NoStepForVerb(profile::Verb),
     /// A [`RecordedNotation`] entry addresses an argument this
     /// recording has no expression at — a step past the program's end,
     /// or a role this verb does not carry.
@@ -4951,6 +4953,15 @@ pub enum RecordedProgramError {
     },
 }
 
+/// **Whether a document program can hold a step of `verb`**: every verb
+/// but the kernel's `fillet_one`, which no document writes yet
+/// (`work/repeat/the-four-fillet-verbs-and-their-arrival-states-retire.md`).
+/// What offers a person the table's verbs offers these.
+#[must_use]
+pub fn verb_has_a_step(verb: profile::Verb) -> bool {
+    verb != profile::Verb::FilletOne
+}
+
 impl From<DimensionError> for RecordedProgramError {
     fn from(err: DimensionError) -> Self {
         Self::Literal(err)
@@ -4966,6 +4977,9 @@ impl core::fmt::Display for RecordedProgramError {
             }
             Self::CarrierInChain => {
                 write!(f, "a complete-loop carrier step appears inside a chain")
+            }
+            Self::NoStepForVerb(verb) => {
+                write!(f, "a document has no step for the `{verb}` verb")
             }
             Self::NotationOffProgram { step, arg } => write!(
                 f,
@@ -5406,6 +5420,9 @@ impl LoopProgram<Formula> {
                     radius: len_lit(*radius)?,
                     spec2: spec_lit(spec2)?,
                 },
+                Step::FilletOne { .. } => {
+                    return Err(RecordedProgramError::NoStepForVerb(step.verb()));
+                }
                 Step::FarEndTo(p) => ProgramStep::FarEndTo(pt_lit(p)?),
                 Step::CloseTo => ProgramStep::CloseTo,
                 Step::Circle { .. }

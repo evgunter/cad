@@ -19,6 +19,7 @@ a carrier and an interval on it: a line, an arc or an ellipse arc.
 | Typed authoring surface, `PathError` | `crates/profile/src/path.rs`, `path/family.rs`, `path/verbs.rs` |
 | Step vocabulary, transition table, replay driver (V1) | `crates/profile/src/path/program.rs` |
 | Arc-carrier fillets, candidate selection, enclosing tangency | `crates/profile/src/path/arc_fillet.rs`, `sugar.rs`, `fillet_select.rs` |
+| The one fillet verb, `fillet_one(from, r, to)`, and its two sides | `crates/profile/src/path/fillet_one.rs` |
 | Structure record for guided replay (V2, V3) | `crates/profile/src/structure.rs` |
 | Validation ladder, canonical form (V6) | `crates/profile/src/validate.rs`, `seg.rs` |
 | The v1-form → program lift tool (V5) | `crates/profile/src/lift.rs` |
@@ -402,6 +403,12 @@ whole pair is in.
 corners that passed them and then took no circle are kept apart, and the
 second answers where there are any. So a corner the author did not
 bracket is never listed beside the one they did.
+
+**A line that has no end has no anchor to pass.** `Line::along`'s pose
+fixes the line and is no point of the path, so it refuses no corner and no
+trim. One thing is left for its point to say: a line can meet an incoming
+arc's circle at two corners ahead, and the point picks the one behind it.
+Where neither is, both stand, and the ladder above ranks their fillets.
 
 **Order is presentation.** Entries are sorted by distance to the two
 anchors, so the first is the corner most plausibly meant. Nothing

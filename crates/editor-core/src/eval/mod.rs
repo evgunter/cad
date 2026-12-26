@@ -9930,6 +9930,18 @@ mod tag {
             CCW = 6,
             CW = 7,
         }
+        /// Which side a `fillet_one` leaves along, and which it arrives
+        /// on, each before its data. Where the arrival ends is a
+        /// [`target`] word.
+        fillet_side {
+            AHEAD = 1,
+            ARC = 2,
+            ALONG = 3,
+            ENDS_AT = 4,
+            CENTER = 5,
+            RADIUS = 6,
+            VIA = 7,
+        }
         /// An arc's side, where an arc mode carries one; read through
         /// [`super::side_tag`].
         side {
@@ -10916,6 +10928,7 @@ fn verb_tag(verb: profile::Verb) -> u8 {
         V::FilletArc => 38,
         V::ArcFillet => 39,
         V::ArcFilletArc => 40,
+        V::FilletOne => 47,
         V::Ellipse => 46,
         V::Rectangle => 44,
     }
@@ -11027,7 +11040,9 @@ fn side_tag(s: profile::ArcSide) -> u8 {
 /// gains also reaches the DOCUMENT vocabulary is not compile-checked
 /// and is a census: `tests/switch_program_vocabulary.rs`.
 fn feed_step(h: &mut KeyHasher, step: &profile::Step<f64>) {
-    use profile::{ArcData, ArcSide, ArcSweep, Step, Target};
+    use profile::{
+        ArcData, ArcSide, ArcSweep, Arriving, Bearing, FilletFrom, FilletTo, Pose, Step, Target,
+    };
     fn f(h: &mut KeyHasher, v: f64) {
         h.write_tag(tag::step::FLOAT);
         h.write_u64(v.to_bits());
@@ -11086,8 +11101,88 @@ fn feed_step(h: &mut KeyHasher, step: &profile::Step<f64>) {
             ArcData::End { target: t } => target(h, t),
         }
     }
+    // The tag of a bearing is the director's that writes the same data.
+    fn bearing(h: &mut KeyHasher, dir: &Bearing<f64>) {
+        match dir {
+            Bearing::Angle(theta) => {
+                h.write_tag(verb_tag(profile::Verb::Angle));
+                f(h, *theta);
+            }
+            Bearing::Toward { dx, dy } => {
+                h.write_tag(verb_tag(profile::Verb::Toward));
+                f(h, *dx);
+                f(h, *dy);
+            }
+        }
+    }
+    fn pose(h: &mut KeyHasher, p: &Pose<f64>) {
+        f(h, p.point.x);
+        f(h, p.point.y);
+        bearing(h, &p.dir);
+    }
+    fn arrival(h: &mut KeyHasher, to: &FilletTo<f64>) {
+        match to {
+            FilletTo::Along(p) => {
+                h.write_tag(tag::fillet_side::ALONG);
+                h.write_tag(tag::target::POINT);
+                pose(h, p);
+            }
+            FilletTo::AlongStart => {
+                h.write_tag(tag::fillet_side::ALONG);
+                h.write_tag(tag::target::START);
+            }
+            FilletTo::EndsAt(p) => {
+                h.write_tag(tag::fillet_side::ENDS_AT);
+                pose(h, p);
+            }
+            FilletTo::Center {
+                c,
+                winding: w,
+                target: t,
+            } => {
+                h.write_tag(tag::fillet_side::CENTER);
+                f(h, c.x);
+                f(h, c.y);
+                winding(h, *w);
+                target(h, t);
+            }
+            FilletTo::Radius { r, side: sd, end } => {
+                h.write_tag(tag::fillet_side::RADIUS);
+                f(h, *r);
+                side(h, *sd);
+                pose(h, end);
+            }
+            FilletTo::Via { q, end } => {
+                h.write_tag(tag::fillet_side::VIA);
+                f(h, q.x);
+                f(h, q.y);
+                match end {
+                    Arriving::Point(p) => {
+                        h.write_tag(tag::target::POINT);
+                        pose(h, p);
+                    }
+                    Arriving::Start(dir) => {
+                        h.write_tag(tag::target::START);
+                        bearing(h, dir);
+                    }
+                    Arriving::StartArriving => h.write_tag(tag::target::START_ARRIVING),
+                }
+            }
+        }
+    }
     h.write_tag(verb_tag(step.verb()));
     match step {
+        Step::FilletOne { from, radius, to } => {
+            match from {
+                FilletFrom::Ahead => h.write_tag(tag::fillet_side::AHEAD),
+                FilletFrom::Arc(sp) => {
+                    h.write_tag(tag::fillet_side::ARC);
+                    spec(h, sp);
+                }
+            }
+            f(h, *radius);
+            arrival(h, to);
+        }
         Step::At(p) | Step::FarEndTo(p) => {
             f(h, p.x);
             f(h, p.y);
@@ -11197,7 +11292,7 @@ fn feed_step(h: &mut KeyHasher, step: &profile::Step<f64>) {
 /// [`feed_step`] is: a verb the transition table gains must break this
 /// file at compile rather than fall silently out of the key.
 fn feed_lane_step<T: ContentBits>(h: &mut KeyHasher, step: &profile::Step<T>) {
-    use profile::{ArcData, Step, Target};
+    use profile::{ArcData, Arriving, Bearing, FilletFrom, FilletTo, Pose, Step, Target};
     fn f<T: ContentBits>(h: &mut KeyHasher, v: &T) {
         h.write_tag(tag::program::LANE_SCALAR);
         v.feed(h);
@@ -11241,7 +11336,46 @@ fn feed_lane_step<T: ContentBits>(h: &mut KeyHasher, step: &profile::Step<T>) {
             ArcData::End { target: t } => target(h, t),
         }
     }
+    fn bearing<T: ContentBits>(h: &mut KeyHasher, dir: &Bearing<T>) {
+        match dir {
+            Bearing::Angle(theta) => f(h, theta),
+            Bearing::Toward { dx, dy } => {
+                f(h, dx);
+                f(h, dy);
+            }
+        }
+    }
+    fn pose<T: ContentBits>(h: &mut KeyHasher, p: &Pose<T>) {
+        pt(h, &p.point);
+        bearing(h, &p.dir);
+    }
     match step {
+        Step::FilletOne { from, radius, to } => {
+            if let FilletFrom::Arc(s) = from {
+                spec(h, s);
+            }
+            f(h, radius);
+            match to {
+                FilletTo::Along(p) | FilletTo::EndsAt(p) => pose(h, p),
+                FilletTo::AlongStart => {}
+                FilletTo::Center { c, target: t, .. } => {
+                    pt(h, c);
+                    target(h, t);
+                }
+                FilletTo::Radius { r, end, .. } => {
+                    f(h, r);
+                    pose(h, end);
+                }
+                FilletTo::Via { q, end } => {
+                    pt(h, q);
+                    match end {
+                        Arriving::Point(p) => pose(h, p),
+                        Arriving::Start(dir) => bearing(h, dir),
+                        Arriving::StartArriving => {}
+                    }
+                }
+            }
+        }
         Step::At(p) | Step::FarEndTo(p) => pt(h, p),
         Step::Angle(v) | Step::Turn(v) | Step::Line(v) => f(h, v),
         Step::Toward { dx, dy } => {

@@ -1228,9 +1228,10 @@ fn claim(j: usize, step: &Step<f64>) -> Claim {
             width,
             height,
         } => Claim::Rectangle(*centre, *width, *height),
-        Step::FilletArc { .. } | Step::ArcFillet { .. } | Step::ArcFilletArc { .. } => {
-            Claim::Unread
-        }
+        Step::FilletArc { .. }
+        | Step::ArcFillet { .. }
+        | Step::ArcFilletArc { .. }
+        | Step::FilletOne { .. } => Claim::Unread,
     }
 }
 
@@ -1243,6 +1244,7 @@ fn opens_a_fillet(step: &Step<f64>) -> bool {
             | Step::FilletArc { .. }
             | Step::ArcFillet { .. }
             | Step::ArcFilletArc { .. }
+            | Step::FilletOne { .. }
     )
 }
 

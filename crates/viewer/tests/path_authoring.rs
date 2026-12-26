@@ -449,8 +449,7 @@ fn an_invalid_profile_is_drawn_with_its_refusal_beside_it() {
 /// row that reads it back.
 #[test]
 fn every_authoring_verb_lowers_to_its_recorded_step() {
-    let mut steps: Vec<Step<f64>> = Verb::ALL
-        .iter()
+    let mut steps: Vec<Step<f64>> = sketch::offered_verbs()
         .map(|&verb| sketch::fresh_step(verb))
         .collect();
     steps.extend(
@@ -542,7 +541,7 @@ fn a_path_authored_in_millimetres_remembers_its_notation() {
 /// break while still compiling.
 #[test]
 fn every_verbs_starting_step_names_that_verb() {
-    for &verb in Verb::ALL {
+    for &verb in sketch::offered_verbs() {
         assert_eq!(sketch::fresh_step(verb).verb(), verb);
     }
     for &mode in ArcMode::ALL {

@@ -246,7 +246,7 @@ pub use program::{
     ProgramRefusal, ProgramResolveFault, ProgramStep, ProgramTarget, RecordedNotation,
     RecordedProgramError, ResolvedProgram, StepIdFault, StepSegmentsError, StraySeat,
     TraceCrossing, TracePassage, TraceSense, WrittenAt, WrittenAtFault, WrittenLoopFault,
-    resolve_loops, resolve_written_loops,
+    resolve_loops, resolve_written_loops, verb_has_a_step,
 };
 pub use range::{
     Admission, CertifiedRange, DerivedRange, DifferenceKind, NotDecided, ProvenDifferent,
