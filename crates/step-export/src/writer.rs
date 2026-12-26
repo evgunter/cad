@@ -17,10 +17,10 @@ use std::fmt::Write as _;
 use geom::Curve3;
 use geom::Surface;
 use geom_core::spline::KnotVector;
-use geom_core::{Point3, Vec3};
+use geom_core::{Point3, UnitVec3};
 use topo::{
-    AtRestBody, Body, EdgeCurve, EdgeKey, EdgeView, FaceKey, LoopBoundary, LoopKey, ShellKey,
-    ShellRole, SurfaceMiss, VertexKey, classify_shells_of,
+    AtRestBody, EdgeCurve, EdgeKey, EdgeView, FaceKey, LoopBoundary, LoopKey, ShellKey, ShellRole,
+    VertexKey, classify_shells_of,
 };
 
 use crate::real::fmt_real;
@@ -43,16 +43,26 @@ const SPIRIC_MAX_NODES: usize = 1024;
 /// buys (`Writer::spiric_spline`'s docs).
 const SPIRIC_MIN_NODES: usize = 4;
 
-/// The certified curve of `edge`, refusing null scaffolding with the
-/// typed mid-surgery error.
-fn certified_curve(edge: EdgeView<'_, f64>) -> Result<&EdgeCurve<f64>, StepExportError> {
-    edge.certified()
-        .ok_or(StepExportError::NoCarrierEdge { edge: edge.key() })
+/// `found`, which a finished body holds: its gate refuses a body with a
+/// key that does not resolve or a loop that does not close (tier 1), and
+/// one with an empty loop, a pending surface or an edge with no carrier
+/// (tier 2).
+#[track_caller]
+fn held<T>(found: Option<T>, what: core::fmt::Arguments<'_>) -> T {
+    found.unwrap_or_else(|| unreachable!("a finished body does not hold {what}"))
+}
+
+/// The certified curve of `edge`.
+fn certified_curve(edge: EdgeView<'_, f64>) -> &EdgeCurve<f64> {
+    held(
+        edge.certified(),
+        format_args!("a carrier for edge {:?}", edge.key()),
+    )
 }
 
 /// The Part 21 emitter: id allocation and record accumulation.
 struct Writer<'a> {
-    body: &'a Body<f64>,
+    body: &'a AtRestBody<f64>,
     next_id: u64,
     data: String,
     shared: SharedIds,
@@ -215,7 +225,7 @@ pub fn spiric_export_spline(
 }
 
 impl<'a> Writer<'a> {
-    fn new(body: &'a Body<f64>, eps: f64, tol: Tol) -> Self {
+    fn new(body: &'a AtRestBody<f64>, eps: f64, tol: Tol) -> Self {
         Self {
             tol,
             body,
@@ -251,10 +261,15 @@ impl<'a> Writer<'a> {
         Ok(self.emit(&format!("CARTESIAN_POINT('', ({x}, {y}, {z}))")))
     }
 
-    /// `DIRECTION` from a kernel vector, each component the stored value
-    /// ([`fmt_real`]). The writer translates; it does not repair, so a
-    /// direction is never renormalized here.
-    fn direction(&mut self, v: Vec3<f64>, context: &'static str) -> Result<u64, StepExportError> {
+    /// `DIRECTION` from a kernel unit direction, each component the stored
+    /// value ([`fmt_real`]). The writer translates; it does not repair, so
+    /// a direction is never renormalized here: its type says it is unit.
+    fn direction(
+        &mut self,
+        dir: UnitVec3<f64>,
+        context: &'static str,
+    ) -> Result<u64, StepExportError> {
+        let v = dir.get();
         let (x, y, z) = (
             fmt_real(v.x, context)?,
             fmt_real(v.y, context)?,
@@ -281,7 +296,7 @@ impl<'a> Writer<'a> {
         [origin_context, axis_context, ref_context]: [&'static str; 3],
     ) -> Result<u64, StepExportError> {
         self.placement(
-            (frame.origin(), frame.axis(), frame.u_ref()),
+            (frame.origin(), frame.axis_unit(), frame.u_ref_unit()),
             [origin_context, axis_context, ref_context],
         )
     }
@@ -290,7 +305,7 @@ impl<'a> Writer<'a> {
     /// reference direction, each verbatim ([`Self::axis2_placement`]).
     fn placement(
         &mut self,
-        (origin, axis, u_ref): (Point3<f64>, Vec3<f64>, Vec3<f64>),
+        (origin, axis, u_ref): (Point3<f64>, UnitVec3<f64>, UnitVec3<f64>),
         [origin_context, axis_context, ref_context]: [&'static str; 3],
     ) -> Result<u64, StepExportError> {
         let cp = self.cartesian_point(origin, origin_context)?;
@@ -311,7 +326,7 @@ impl<'a> Writer<'a> {
         contexts: [&'static str; 3],
     ) -> Result<u64, StepExportError> {
         let geom::Line { origin, dir } = conic.centre().axis_line();
-        self.placement((origin, dir.get(), conic.plane_basis().0), contexts)
+        self.placement((origin, dir, conic.principal_unit()), contexts)
     }
 
     /// `VERTEX_POINT` for a kernel vertex (first encounter mints, later
@@ -320,19 +335,14 @@ impl<'a> Writer<'a> {
         if let Some(&id) = self.shared.vertex_points.get(&vertex) {
             return Ok(id);
         }
-        let v = self
-            .body
-            .get_vertex(vertex)
-            .ok_or(StepExportError::Corrupt {
-                what: "vertex key does not resolve",
-            })?;
-        let p = self
-            .body
-            .get_point(v.point)
-            .copied()
-            .ok_or(StepExportError::Corrupt {
-                what: "vertex point key does not resolve",
-            })?;
+        let v = held(
+            self.body.get_vertex(vertex),
+            format_args!("vertex {vertex:?}"),
+        );
+        let p = *held(
+            self.body.get_point(v.point),
+            format_args!("the point of vertex {vertex:?}"),
+        );
         let cp = self.cartesian_point(p, "vertex position")?;
         let id = self.emit(&format!("VERTEX_POINT('', #{cp})"));
         self.shared.vertex_points.insert(vertex, id);
@@ -347,28 +357,24 @@ impl<'a> Writer<'a> {
         if let Some(&id) = self.shared.edge_curves.get(&edge_key) {
             return Ok(id);
         }
-        let edge = self.body.edge(edge_key).ok_or(StepExportError::Corrupt {
-            what: "edge key does not resolve",
-        })?;
-        let (start_vertex, end_vertex) =
-            self.body
-                .edge_vertices(edge_key)
-                .ok_or(StepExportError::Corrupt {
-                    what: "edge half-edges do not resolve",
-                })?;
+        let edge = held(self.body.edge(edge_key), format_args!("edge {edge_key:?}"));
+        let (start_vertex, end_vertex) = held(
+            self.body.edge_vertices(edge_key),
+            format_args!("the vertices of edge {edge_key:?}"),
+        );
         let (start, end) = (
             self.vertex_point(start_vertex)?,
             self.vertex_point(end_vertex)?,
         );
-        let carrier = certified_curve(edge)?.carrier();
+        let carrier = certified_curve(edge).carrier();
         // The curve printers — one closed match over `Curve3`, every
         // arm an EXACT native AP214 entity (crate docs, "the analytic
         // subset"). Everything around this match is carrier-agnostic.
         let curve = match *carrier {
             Curve3::Line(geom::Line { origin, dir }) => {
                 let cp = self.cartesian_point(origin, "line origin")?;
-                let d = self.direction(dir.get(), "line direction")?;
-                // Magnitude 1.0: `dir` is unit by convention, so the
+                let d = self.direction(dir, "line direction")?;
+                // Magnitude 1.0: `dir` is unit by its type, so the
                 // STEP line parameter stays arc length in meters,
                 // matching the kernel parameterization.
                 let vector = self.emit(&format!("VECTOR('', #{d}, 1.0)"));
@@ -426,7 +432,7 @@ impl<'a> Writer<'a> {
             Curve3::Spiric { ring, offset, .. } => {
                 let major_radius = ring.major_radius();
                 let minor_radius = ring.minor_radius();
-                let (t0, t1) = certified_curve(edge)?.params();
+                let (t0, t1) = certified_curve(edge).params();
                 let (spline, bound) = self.spiric_spline(
                     carrier,
                     edge_key,
@@ -452,14 +458,11 @@ impl<'a> Writer<'a> {
                 payload.weights(),
             )?,
             // An edge on a periodic cubic is written as its clamped view
-            // over the edge's span (`EdgeCurve::carrier`), the arm
-            // above; the loop itself is no edge's reading.
-            Curve3::Periodic(_) => {
-                return Err(StepExportError::UnsupportedCurve {
-                    edge: edge_key,
-                    kind: "periodic b-spline read whole",
-                });
-            }
+            // over the edge's span, the arm above.
+            Curve3::Periodic(_) => unreachable!(
+                "edge {edge_key:?} reads a whole periodic spline: `EdgeCurve::carrier` \
+                 answers its clamped view over the edge"
+            ),
         };
         let id = self.emit(&format!("EDGE_CURVE('', #{start}, #{end}, #{curve}, .T.)"));
         self.shared.edge_curves.insert(edge_key, id);
@@ -663,49 +666,37 @@ impl<'a> Writer<'a> {
         outer: bool,
         reversed: bool,
     ) -> Result<u64, StepExportError> {
-        let loop_ = self
-            .body
-            .get_loop(loop_key)
-            .ok_or(StepExportError::Corrupt {
-                what: "loop key does not resolve",
-            })?;
-        let first = match loop_.boundary {
-            // loop-discard: unaudited — no arm that asks the same question of the same pair is
-            // named
-            LoopBoundary::Empty { .. } => {
-                return Err(StepExportError::EmptyLoop { loop_: loop_key });
-            }
-            LoopBoundary::Cycle { first } => first,
+        let loop_ = held(
+            self.body.get_loop(loop_key),
+            format_args!("loop {loop_key:?}"),
+        );
+        let LoopBoundary::Cycle { first } = loop_.boundary else {
+            unreachable!("a finished body's loop {loop_key:?} is empty, which tier 2 refuses");
         };
-        let cycle = self
-            .body
-            .loop_cycle(first)
-            .ok_or(StepExportError::Corrupt {
-                what: "loop cycle does not close",
-            })?;
+        let cycle = held(
+            self.body.loop_cycle(first),
+            format_args!("a closed cycle for loop {loop_key:?}"),
+        );
         let mut oriented = Vec::with_capacity(cycle.len());
         for he_key in cycle {
-            let he = self
-                .body
-                .get_half_edge(he_key)
-                .ok_or(StepExportError::Corrupt {
-                    what: "half-edge key does not resolve",
-                })?;
+            let he = held(
+                self.body.get_half_edge(he_key),
+                format_args!("half-edge {he_key:?}"),
+            );
             let edge_key = he.edge;
-            let edge = self
-                .body
-                .get_edge(edge_key)
-                .ok_or(StepExportError::Corrupt {
-                    what: "half-edge edge key does not resolve",
-                })?;
+            let edge = held(
+                self.body.get_edge(edge_key),
+                format_args!("edge {edge_key:?}"),
+            );
             let flag = if he_key == edge.he_plus {
                 ".T."
             } else if he_key == edge.he_minus {
                 ".F."
             } else {
-                return Err(StepExportError::Corrupt {
-                    what: "half-edge is neither half of its edge",
-                });
+                unreachable!(
+                    "a finished body's half-edge {he_key:?} is neither half of its edge \
+                     {edge_key:?}, which tier 1 refuses"
+                );
             };
             let ec = self.edge_curve(edge_key)?;
             oriented.push(self.emit(&format!("ORIENTED_EDGE('', *, *, #{ec}, {flag})")));
@@ -749,12 +740,10 @@ impl<'a> Writer<'a> {
     /// reversal ISO 10303-42 states for a face — the surface and the
     /// edges are the face's own.
     fn advanced_face(&mut self, face_key: FaceKey, reversed: bool) -> Result<u64, StepExportError> {
-        let face = self
-            .body
-            .get_face(face_key)
-            .ok_or(StepExportError::Corrupt {
-                what: "face key does not resolve",
-            })?;
+        let face = held(
+            self.body.get_face(face_key),
+            format_args!("face {face_key:?}"),
+        );
         let outer = face.outer;
         let rings = face.rings.clone();
         let surface_key = face.surface;
@@ -765,17 +754,10 @@ impl<'a> Writer<'a> {
         } else {
             ".F."
         };
-        let surface = self
-            .body
-            .face_surface(face_key)
-            .map_err(|miss| match miss {
-                SurfaceMiss::Stale => StepExportError::Corrupt {
-                    what: "face key does not resolve",
-                },
-                SurfaceMiss::Pending => {
-                    unreachable!("a finished body's face {face_key:?} has a pending surface")
-                }
-            })?;
+        let surface = held(
+            self.body.face_surface(face_key).ok(),
+            format_args!("a surface for face {face_key:?}"),
+        );
         // The surface printers: every ELEMENTARY_SURFACE of the
         // kernel's closed enum maps to its exact AP214 twin, the
         // kernel frame going in verbatim as the placement (see
@@ -785,15 +767,15 @@ impl<'a> Writer<'a> {
         // loft walls).
         // The analytic arms' placement is the surface's own frame.
         let frame = || {
-            surface.frame().ok_or(StepExportError::Corrupt {
-                what: "an analytic surface answers no frame",
+            surface.frame().unwrap_or_else(|| {
+                unreachable!("face {face_key:?}'s surface is analytic and answers no frame")
             })
         };
         let surface_id = match *surface {
             _ if let Some(&id) = self.shared.surfaces.get(&surface_key) => id,
             Surface::Plane { .. } => {
                 let placement = self
-                    .axis2_placement(&frame()?, ["plane origin", "plane normal", "plane u_ref"])?;
+                    .axis2_placement(&frame(), ["plane origin", "plane normal", "plane u_ref"])?;
                 self.emit(&format!("PLANE('', #{placement})"))
             }
             // `cylindrical_surface`: S(u, v) = location + radius·(cos
@@ -803,7 +785,7 @@ impl<'a> Writer<'a> {
             // meaning (u radians, v metres).
             Surface::Cylinder { radius, .. } => {
                 let placement = self.axis2_placement(
-                    &frame()?,
+                    &frame(),
                     ["cylinder origin", "cylinder axis", "cylinder u_ref"],
                 )?;
                 let r = fmt_real(radius.get(), "cylinder radius")?;
@@ -831,7 +813,7 @@ impl<'a> Writer<'a> {
             // or two of itself.
             Surface::Cone { slope, .. } => {
                 let placement =
-                    self.axis2_placement(&frame()?, ["cone apex", "cone axis", "cone u_ref"])?;
+                    self.axis2_placement(&frame(), ["cone apex", "cone axis", "cone u_ref"])?;
                 let angle = fmt_real(slope.half_angle(), "cone half-angle")?;
                 self.emit(&format!("CONICAL_SURFACE('', #{placement}, 0.0, {angle})"))
             }
@@ -841,7 +823,7 @@ impl<'a> Writer<'a> {
             // `axis`, latitude v, seam meridian at `u_ref`).
             Surface::Sphere { radius, .. } => {
                 let placement = self
-                    .axis2_placement(&frame()?, ["sphere centre", "sphere axis", "sphere u_ref"])?;
+                    .axis2_placement(&frame(), ["sphere centre", "sphere axis", "sphere u_ref"])?;
                 let r = fmt_real(radius.get(), "sphere radius")?;
                 self.emit(&format!("SPHERICAL_SURFACE('', #{placement}, {r})"))
             }
@@ -856,7 +838,7 @@ impl<'a> Writer<'a> {
                 let major_radius = torus_ring.major_radius();
                 let minor_radius = torus_ring.minor_radius();
                 let placement =
-                    self.axis2_placement(&frame()?, ["torus centre", "torus axis", "torus u_ref"])?;
+                    self.axis2_placement(&frame(), ["torus centre", "torus axis", "torus u_ref"])?;
                 let major = fmt_real(major_radius, "torus major radius")?;
                 let minor = fmt_real(minor_radius, "torus minor radius")?;
                 self.emit(&format!(
@@ -893,6 +875,14 @@ impl<'a> Writer<'a> {
                 }
                 self.screw_bound = Some(self.screw_bound.map_or(bound, |worst| worst.max(bound)));
                 self.b_spline_surface(wall.fit())?
+            }
+            // AP214 has no spheroid; its twin is a `SURFACE_OF_REVOLUTION`
+            // of an ellipse arc, whose printer is not written yet.
+            Surface::Spheroid { .. } => {
+                return Err(StepExportError::UnsupportedSurface {
+                    face: face_key,
+                    kind: surface.kind().name(),
+                });
             }
             // AP214's twin is `DEGENERATE_TOROIDAL_SURFACE`, whose
             // printer is not written yet.
@@ -938,23 +928,13 @@ impl<'a> Writer<'a> {
         shell_key: ShellKey,
         reversed: bool,
     ) -> Result<u64, StepExportError> {
-        let shell = self
-            .body
-            .get_shell(shell_key)
-            .ok_or(StepExportError::Corrupt {
-                what: "shell key does not resolve",
-            })?;
+        // Never empty, as `closed_shell`'s face set (1..*) asks: tier 1
+        // refuses a shell with no faces.
+        let shell = held(
+            self.body.get_shell(shell_key),
+            format_args!("shell {shell_key:?}"),
+        );
         let face_keys = shell.faces.clone();
-        // `closed_shell`'s face set has a 1..* cardinality, so a
-        // faceless shell has no conformant record and refuses here
-        // rather than emitting one. The refusal precedes the face
-        // walk: nothing is emitted for a shell the writer will not
-        // finish.
-        if face_keys.is_empty() {
-            return Err(StepExportError::Corrupt {
-                what: "a shell carries no faces (CLOSED_SHELL's face set is 1..*)",
-            });
-        }
         let mut faces = Vec::with_capacity(face_keys.len());
         for face_key in face_keys {
             faces.push(self.advanced_face(face_key, reversed)?);
@@ -968,18 +948,13 @@ impl<'a> Writer<'a> {
     /// and, per `Void`, an `ORIENTED_CLOSED_SHELL(.F.)` over the void's
     /// shell written reversed. Every multi-shell solid's roles are read
     /// ([`shell_roles`]) before anything is emitted.
-    fn solid_breps(
-        &mut self,
-        at_rest: &AtRestBody<f64>,
-        name: &str,
-        tol: Tol,
-    ) -> Result<Vec<u64>, StepExportError> {
+    fn solid_breps(&mut self, name: &str, tol: Tol) -> Result<Vec<u64>, StepExportError> {
         let solids = self
             .body
             .solids()
             .map(|(_, solid)| match solid.shells[..] {
                 [outer] => Ok((outer, Vec::new())),
-                _ => shell_roles(at_rest, &solid.shells, tol),
+                _ => shell_roles(self.body, &solid.shells, tol),
             })
             .collect::<Result<Vec<_>, _>>()?;
         let mut breps = Vec::with_capacity(solids.len());
@@ -1067,15 +1042,15 @@ pub(crate) fn write_document(
     let mut w = Writer::new(body, eps, tol);
 
     // Geometry + topology.
-    let breps = w.solid_breps(body, &name, tol)?;
+    let breps = w.solid_breps(&name, tol)?;
     if breps.is_empty() {
         return Err(StepExportError::NothingToExport);
     }
 
     // World placement (the representation's own axis system — identity).
     let world_origin = w.cartesian_point(Point3::origin(), "world origin")?;
-    let world_z = w.direction(Vec3::unit_z(), "world z")?;
-    let world_x = w.direction(Vec3::unit_x(), "world x")?;
+    let world_z = w.direction(UnitVec3::exact_z(), "world z")?;
+    let world_x = w.direction(UnitVec3::exact_x(), "world x")?;
     let world_axis = w.emit(&format!(
         "AXIS2_PLACEMENT_3D('', #{world_origin}, #{world_z}, #{world_x})"
     ));
@@ -1195,11 +1170,21 @@ mod tests {
 
     use super::*;
 
+    /// The empty body, finished: a writer over it holds nothing, and the
+    /// records under test come from the carriers handed to it.
+    fn empty() -> AtRestBody<f64> {
+        topo::test_support::finished(
+            "the empty body",
+            topo::Body::<f64>::new(),
+            geom_core::Tol::witness(),
+        )
+    }
+
     /// Emits one NURBS carrier into a fresh writer and returns the
     /// final record (the entity under test; the control points are the
     /// records before it).
     fn emitted(curve: &NurbsCurve3<f64>) -> String {
-        let body = Body::<f64>::new();
+        let body = empty();
         let mut w = Writer::new(
             &body,
             geom_core::Tol::witness().eps(),
@@ -1303,7 +1288,7 @@ mod tests {
         )
         .expect("a validated bilinear patch");
         // Record pins, both arms (the curve pins' idiom).
-        let body = Body::<f64>::new();
+        let body = empty();
         let mut w = Writer::new(
             &body,
             geom_core::Tol::witness().eps(),

@@ -26,7 +26,7 @@ with a dated `## Slate triage` note. Nothing is dispatched.
 | P3 | open | `three-escalation-endings-route-by-the-predicate-name` | E | filed by PR 6673 |
 | P3 | open | `an-all-on-crossing-record-ends-as-an-invariant` | M | filed by PR 6693's delta review |
 | P3 | open | `a-seat-held-apart-across-two-shells-of-one-solid-passes-the-gate` | E | filed by the curved-seat lane |
-| P4 | open | `the-torus-floor-row-and-across-have-no-reader` | E | the dimension audit cites the retired declared_reading, and TorusDisplacement::across has no reader (filed by PR 6646) |
+| P4 | open | `the-torus-floor-row-and-across-have-no-reader` | E | the dimension audit has two rows on the retired declared_reading (filed by PR 6646) |
 
 ## Exit criteria
 

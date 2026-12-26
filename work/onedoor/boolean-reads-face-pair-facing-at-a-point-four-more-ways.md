@@ -25,3 +25,14 @@ Found by the fix pass's wider sweep, outside the boolean (same question, its own
   deleted: `overlap.rs` `one_sense`, `node.rs` `wall_sense`, `sectors.rs`
   (`SectorPairRead::LumpSenses`), and `shell.rs`
   (`ShellRead::WallsAntiparallelCosine`).
+
+## Read 2026-12-26 (nothing run)
+
+Two details of the list have changed. `overlap.rs` `one_sense` no longer
+uses a unit lever: it levers the cosine by face `a`'s boundary reach from
+the point (`crate::cover::boundary_reach_below`), under
+`OverlapRead::Senses`. `node.rs` `wall_sense` is now documented as serving
+two questions: a node's common normal, and a pierce of a cylinder wall
+against the wall's radial (rod or bore). The second compares a face with
+its own radial, not with another face, so a facing read off a pair's
+tangency could replace only the first.
