@@ -1018,7 +1018,7 @@ mod tests {
         for part in [0.3, 0.1, 0.03] {
             for (ratio, folds) in [(1.0, false), (10.0, true)] {
                 let radii = (1.0, ratio);
-                let zone = sweep::test_support::spheroid_zone(radii, (-0.5, 0.9), turn, tol);
+                let zone = sweep::test_support::spheroid_zone::<f64>(radii, (-0.5, 0.9), turn, tol);
                 let body = topo::test_support::finished("the zone", zone, tol);
                 FORCED.with(|f| f.set(true));
                 let got = crate::tessellate(&body, part, tol);

@@ -246,6 +246,57 @@ fn a_wedges_caps_read_their_sections_centre_on_the_ellipse() {
     assert!(end.distance(turned) < 1e-14 && (end.z.abs() - r * 1.0f64.sin()).abs() < 1e-14);
 }
 
+/// **A lily's bud measures as its meridian turned** (Pappus): its volume
+/// `π∫r² dy` and the area of its walls `2π∫r ds`, a wedge its angle's share
+/// with its two flat faces more, prolate and oblate, against Simpson's rule
+/// over the spheroid's arc and the cones' closed forms.
+///
+/// Mutant: the area's mean stretch read over the whole meridian.
+#[test]
+fn a_buds_volume_and_area_are_its_meridians_turned() {
+    let (at, cone) = (0.6_f64, 0.8);
+    for (a, c) in [(1.0, 1.5), (1.5, 1.0)] {
+        let r = a * at.cos();
+        let steps = 2000;
+        let simpson = |f: &dyn Fn(f64) -> f64| -> f64 {
+            let width = 2.0 * at / f64::from(steps);
+            let weigh = |i: i32| match i {
+                i if i == 0 || i == steps => 1.0,
+                i if i % 2 == 1 => 4.0,
+                _ => 2.0,
+            };
+            let sum: f64 = (0..=steps)
+                .map(|i| weigh(i) * f(-at + width * f64::from(i)))
+                .sum();
+            sum * width / 3.0
+        };
+        let square = simpson(&|v| (a * v.cos()).powi(2) * c * v.cos());
+        let volume = PI * (square + 2.0 * r * r * cone / 3.0);
+        let speed = |v: f64| (a * v.sin()).hypot(c * v.cos());
+        let walls = 2.0 * PI * (simpson(&|v| a * v.cos() * speed(v)) + r * r.hypot(cone));
+        let flat = simpson(&|v| a * v.cos() * c * v.cos()) + r * cone;
+        for (turn, share, ends) in [
+            (Revolution::Full, 1.0, 0.0),
+            (Revolution::Partial(4.0), 2.0 / PI, 2.0),
+        ] {
+            let what = format!("({a}, {c}), {turn:?}");
+            let body = revolved(&what, zone::<f64>(0.0, (a, c), cone), 0.0, turn);
+            let settle = topo::Settle::Resolution(geom_core::quantity::Length::from_meters(1e-9));
+            let (_, held) = topo::test_support::measure_to(&body, settle, tol()).unwrap();
+            let (lo, hi) = held.volume.unwrap().pair();
+            for (got, want) in [
+                (0.5 * (lo + hi), share * volume),
+                (held.surface_area, share * walls + ends * flat),
+            ] {
+                assert!(
+                    (got - want).abs() < 1e-11 * want,
+                    "{what}: {got} for {want}"
+                );
+            }
+        }
+    }
+}
+
 /// Whether every two faces of `body` meet only where they are joined.
 fn embedding(body: &Body<f64>) -> topo::clearance::Embedding {
     let of = topo::geometric(body, tol()).unwrap();

@@ -19,7 +19,7 @@ const WHOLE: (f64, f64) = (-FRAC_PI_2, FRAC_PI_2);
 /// between two latitudes.
 fn body(ratio: f64, latitudes: (f64, f64), turn: Revolution<f64>) -> AtRestBody<f64> {
     let tol = Tol::witness();
-    let built = sweep::test_support::spheroid_zone((1.0, ratio), latitudes, turn, tol);
+    let built = sweep::test_support::spheroid_zone::<f64>((1.0, ratio), latitudes, turn, tol);
     topo::test_support::finished("a spheroid's zone", built, tol)
 }
 
