@@ -2,10 +2,11 @@
 id: a-flat-cut-across-a-joint-of-two-rods-cannot-be-moved-outward
 kind: issue
 title: A flat cut across a joint of two rods cannot be moved outward, since a face move reads a loop edge on its old interval and stores that
-status: open
+status: dispatched
 opened: 2026-12-25
 priority: P1
 refs: [replace-face-writes-a-loop-edges-reading-back-as-its-stored-carrier]
+branch: shell/reanchor-on-the-loop
 ---
 
 Found by SCALAR's `scalar/a-views-ends-are-the-loops` while it asked who
