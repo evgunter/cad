@@ -1611,3 +1611,6 @@ fn a_count_past_exact_f64_counts_refuses() {
         face.area
     );
 }
+
+#[path = "torus/review_11587.rs"]
+mod review_11587;
