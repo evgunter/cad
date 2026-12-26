@@ -694,6 +694,8 @@ mod transform_nurbs_walls;
 mod trimmed_sphere_aims;
 #[path = "tube_rim_touch_rows.rs"]
 mod tube_rim_touch_rows;
+#[path = "two_curved_walls_undecided_stay_two.rs"]
+mod two_curved_walls_undecided_stay_two;
 #[path = "two_faces_one_surface_or_two.rs"]
 mod two_faces_one_surface_or_two;
 #[path = "two_loft_walls_on_one_net_read_as_one.rs"]
