@@ -247,3 +247,11 @@
   refused as a kernel bug and 23 with today's words. So no loss.
 - `a-vertex-where-a-cuts-tool-pieces-cross-has-no-name` is closed into BORDERS'
   row on the same refusal, which is next there.
+
+## 2026-12-26, 11:00Z: piece C is specified, and starts on PR 11130's frozen head
+
+- Taken from TALLY: the row that retires the editor's distribution (P1 now, H,
+  dual) and the one that closes with it. Its lane is PR 11130's, stacked.
+- Piece E waits for EMBEDGATE's gate, on
+  `work/embedgate/the-at-rest-gate-certifies-embedding.md`. Nothing else of the
+  umbrella is left to dispatch.
