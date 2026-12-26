@@ -454,3 +454,34 @@ fn two_edges_that_leave_a_joint_in_one_direction_meet_there_once() {
     let read = counts(&arc, &Span::new(&leaves, (0.0, 1.0)));
     assert_eq!(read, [Ok(1), Ok(1)]);
 }
+
+/// **A pair polished to a rounding off a corner stands at the corner**
+/// (`walk::at_crease`): an arc that starts on a cubic's corner, at a wide angle to
+/// both legs. The polish ends a rounding to one side of the corner, and the pieces
+/// on the other side are parted from it by the corner itself. Red where the pair
+/// is read only where the polish left it, which refuses one such arc in forty.
+#[test]
+fn an_arc_that_starts_a_rounding_off_a_splines_corner_meets_it_there() {
+    let first = 3.499_877_573_084_376_5_f64;
+    let arc = Curve3::circle(
+        Point3::new(-0.259_553_507_521_007_03, 0.319_092_363_681_150_9, 0.0),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(0.411_324_640_431_474),
+        Vec3::new(first.cos(), first.sin(), 0.0),
+    );
+    let corner = 1.130_854_475_719_414_8;
+    let knots = [vec![0.0; 4], vec![corner; 3], vec![2.0; 4]].concat();
+    let net = [
+        [-1.0, 0.0],
+        [-0.666_666_666_666_666_7, 0.0],
+        [-0.333_333_333_333_333_37, 0.0],
+        [0.0, 0.0],
+        [0.299_510_015_763_558_5, 0.146_304_003_938_457],
+        [0.599_020_031_527_117, 0.292_608_007_876_914],
+        [0.898_530_047_290_675_5, 0.438_912_011_815_371],
+    ];
+    let bent = spline(3, knots, &net, vec![1.0; 7]);
+    let arc = Span::new(&arc, (1.895_376_968_225_727_8, 2.195_376_968_225_727_6));
+    let read = counts(&arc, &Span::new(&bent, (0.0, 2.0)));
+    assert_eq!(read, [Ok(1), Ok(1)]);
+}
