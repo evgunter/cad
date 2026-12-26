@@ -639,3 +639,5 @@ limited.
 2026-12-26 — **The area's designers agree** on the shape: a number only for the quantity asked for, an area asked for by a width in m². What needs no ruling is filed as `a-claim-on-a-volume-stays-open-on-an-area-that-no-round-narrows` (P1) and starts now as `quad/area-refines`, in a cloud session of its own, since this machine already has two lanes that build. Tier: dual, letter H. It changes which work every measurement does, and an area enclosed wrongly would decide claims.
 
 - 2026-12-26 — **From SPLINEWALL:** filed `a-rational-wall-of-revolution-takes-fifteen-seconds-to-measure` (P2, M) here. (SPLINEWALL orchestrator)
+
+- 2026-12-26 — **An area is refined by the walk** (`quad/area-refines`): a question states what its answer waits on, flux, area or both, and the walk buys blocks of a face's area beside rounds of its flux. The witness was real and its cause was not the one filed: the area that no round narrowed was the flat caps', whose flux is exact at once, and not the steep wall's. `AreaRounds::Held` and `climb_area` are gone. Eleven rows closed with it; `an-area-cells-pad-charges-the-slope-that-cancels-over-it` is filed.

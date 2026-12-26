@@ -2,7 +2,9 @@
 id: main-red-two-rational-probes-stop-wider-since-the-quotients-binomials
 kind: issue
 title: main-red: two of review_r1_rational_probes' stopping widths read far wider than their pins since PR 10431
-status: open
+status: closed
+closed: 2026-12-26
+branch: quad/area-refines
 opened: 2026-12-25
 priority: P1
 cost: E
@@ -34,3 +36,17 @@ the new widths would accept the loss, so the cause comes first.
 
 Replay: `cargo test -p geom-brep --test all probe_extreme_weight -- --include-ignored`.
 Found by SECTARMS while running geom-brep's slow set.
+
+## Closed (2026-12-26, `quad/area-refines`)
+
+**The cause is the meter, and not an enclosure.** PR 10431 divides the flux's
+width by three times the *least* area, where it was the middle of the area.
+Both probes compare that quotient, and both faces have an area whose first
+reading is far wider than itself, so the quotient grew while neither enclosure
+did.
+
+The pins are read again under that meter, `HYPAR_FLOOR` 4.549e-5 m and
+`SQUARE_FLOOR` 2.209e21 m, and say what they measure. They are a whole-face
+call's, which refines the flux alone. A walk refines the area as well: the
+square's, which is 1, reads to 0.02 within a tenth of a question's budget
+(`a_steep_walls_area_narrows_as_it_is_refined`, `props/quad/patch.rs`).

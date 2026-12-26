@@ -2,7 +2,9 @@
 id: quad-rational-area-reads-the-statement-per-hull-block
 kind: issue
 title: quad: the rational area rule reads its pads and hull per hull block; per area cell they are 1.5-7x narrower and cost 7-20 s a face in a debug build
-status: open
+status: closed
+closed: 2026-12-26
+branch: quad/area-refines
 opened: 2026-10-22
 priority: P3
 cost: M
@@ -46,3 +48,10 @@ Still holds. `rational_patch_face`
 `measure.area_bounds` once per hull block (`:456`). The area cells
 look their block up by `advance_block` (`:469`–`470`) under
 `AREA_CELLS_PER_SPAN` (`props/quad/area.rs`).
+
+## Closed (2026-12-26, `quad/area-refines`)
+
+The first reading still takes its bounds once a hull block. A block that a
+question waits on is cut, and each half reads the statement on itself, so the
+narrower bounds of the last column above are bought where they are needed and
+nowhere else (`crates/geom-brep/src/props/quad/area_blocks.rs`, `Density::bounds`).

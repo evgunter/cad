@@ -85,3 +85,11 @@ Main at `f710af819`, ε 1e-9 and 1e-12: round 0 refuses `Escalated`
 rounds at every ε: its level 0 reads `[-1.739e-3, 1.4856e-1]`, meets no
 lever, and stops where the next level, `[2.076e-3, 1.4451e-1]`, would
 pass the gate and still miss the lever.
+
+## Since `quad/area-refines` (2026-12-26)
+
+The trimmed lane's climb is gone, and `AreaRounds` with it. A resolution walk
+that has met its target asks the gate of a rectangle face as before, and
+refines that face's area where it straddles (`topo::props`,
+`resolution_walk`); `Run::ask` does the same for a caller that accepts a round,
+on every spline lane. The one-cell lanes are still asked nothing by a walk.

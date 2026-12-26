@@ -3399,6 +3399,10 @@ pub fn trimmed_patch_face_area(
 
 /// **A trimmed face's area read afresh**, and an upper bound on its
 /// boundary's length.
+///
+/// A face whose area cannot be read is refused whole, its flux with it: a
+/// volume is asked for to a displacement of the boundary, a volume over an
+/// area, so without one there is no answer for the flux to give.
 fn first_area(
     trim: &Trim,
     chart: &Chart,
