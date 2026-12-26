@@ -147,3 +147,5 @@ PR 11541: fixes of both reviews read by the orchestrator at a26d32f538, closed, 
 PR 11541, correction: the entry above said the fixes were read at a26d32f538, but that commit had been cut off my view. Read whole, with the merge of main, at eae5a16539, 14:15Z; nothing to send back in the code.
 
 PR 10651: fixes frozen at 4f54eab5d0, 14:46Z. Second reading sent to j4 (R1, whose MAJORs were two), 14:46Z; it may read s9's report.
+
+PR 10651: j4's second reading reported 15:16Z, f1f0d36529, NOT-MERGEABLE-AS-IS 1/4/5 (a corner over a box hides a crossing). Fixes sent 15:17Z.
