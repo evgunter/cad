@@ -1948,7 +1948,9 @@ pub use loop_joints::{
 };
 mod rest_facts;
 pub use rest_facts::{EdgeClass, Geometric, HeldResidual, TiedVertex, Tier3Facts};
+mod crease_run;
 mod wedge_reach;
+pub use crease_run::{EdgeRun, EdgeTurn, PartingRefusal, PartingStopped};
 pub use wedge_reach::{WedgeReach, edge_faces, edge_wedge_reach, wedge_reach};
 pub(crate) mod vertex_section;
 

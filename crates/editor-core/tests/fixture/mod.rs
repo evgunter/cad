@@ -4131,6 +4131,7 @@ fn embedded_names(seg: &RoleSeg) -> Vec<&StableName> {
         RoleSeg::OutputBody
         | RoleSeg::SubArc(_)
         | RoleSeg::SubArcJoint(_)
+        | RoleSeg::Turn(_)
         | RoleSeg::Leg(_)
         | RoleSeg::LegJoint(_)
         | RoleSeg::Cap(_)
