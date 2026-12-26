@@ -669,6 +669,7 @@ pub(super) fn edge_on_tangent_line<T: geom_brep::ScalarLanes>(
     errors: &mut PairFindings,
 ) -> Option<Read> {
     use crate::tangent_line::{LocusMeetings, span_on_locus, window};
+    use geom_brep::curve_pair::Span;
     let line = crate::tangent_line::at_rest(body, [wall, face], band)?;
     let surface = body.face(face)?.surface().ok()?;
     let span = curved::edge_span(body, edge, band)?;
@@ -683,35 +684,11 @@ pub(super) fn edge_on_tangent_line<T: geom_brep::ScalarLanes>(
         return None;
     };
     let mut unread = errors.again();
-    // Where on the edge each member's own meeting is.
-    let (ruling, reach) = (line.as_line()?, reach?);
-    let own = |(t, p): (T, Point3<T>), unread: &mut PairFindings| {
-        let along = (p - ruling.origin).dot(ruling.dir.get());
-        let spans = (
-            &span.span(),
-            &geom_brep::curve_pair::Span::new(&line, reach),
-        );
-        match geom_brep::curve_pair::own_meeting(spans, (t, along), band) {
-            Ok(Some(own)) => Some(own),
-            Ok(None) => {
-                let what = "an edge's meeting with the line two faces are tangent along, \
-                            placed at no one part of the edge over the box";
-                unread.unread(
-                    EntityId::Edge(edge),
-                    refused(what, crate::contact::ContactReach::Unread),
-                );
-                None
-            }
-            Err(diag) => {
-                unread.undecided(diag);
-                None
-            }
-        }
-    };
+    let spans = (&span.span(), &Span::new(&line, reach?));
     let reads: Vec<_> = inside
         .into_iter()
-        .map(|at| {
-            let at = own(at, &mut unread)?;
+        .map(|(_, m)| {
+            let at = own_place(edge, spans, &m, band, &mut unread)?;
             match in_face(body, face, at.1, band, &mut unread) {
                 Some(true) => leaves(&span, at, surface, band, &mut unread),
                 read => read,
@@ -729,6 +706,33 @@ pub(super) fn edge_on_tangent_line<T: geom_brep::ScalarLanes>(
         return Some(Read::Pushed);
     }
     Some(Read::Stale)
+}
+
+/// **Where on `edge` each member's own meeting is**
+/// ([`geom_brep::curve_pair::own_meeting`]), of its meeting `m` with the line
+/// two faces are tangent along. `None`, pushed, where the box leaves it
+/// undecided or gives no one place.
+fn own_place<T: geom::StoresFoot>(
+    edge: EdgeKey,
+    spans: (
+        &geom_brep::curve_pair::Span<'_, T>,
+        &geom_brep::curve_pair::Span<'_, T>,
+    ),
+    m: &geom_brep::curve_pair::Meeting<T>,
+    band: Band,
+    errors: &mut PairFindings,
+) -> Option<(T, Point3<T>)> {
+    let own = geom_brep::curve_pair::own_meeting(spans, m, band);
+    if let Ok(None) = own {
+        let what = "an edge's meeting with the line two faces are tangent along, placed at no \
+                    one part of the edge over the box";
+        let why = refused(what, crate::contact::ContactReach::Unread);
+        errors.unread(EntityId::Edge(edge), why);
+    }
+    own.unwrap_or_else(|open| {
+        errors.undecided(open);
+        None
+    })
 }
 
 /// Whether the edge of `span` leaves `surface` about its meeting at `t`,
@@ -1272,6 +1276,10 @@ mod line_rows {
     #[test]
     fn a_box_answers_for_every_place_an_edge_crosses_the_line() {
         if Tol::witness().eps() != 1e-9 {
+            test_utils::vacuity::stood_down(
+                "eps is not 1e-9",
+                "that a box answers for every place an edge crosses a tangent line at",
+            );
             return;
         }
         let e = band().escalate();

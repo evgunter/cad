@@ -829,9 +829,11 @@ pub(super) fn placed<T: Decide>(
 /// The region is [`crosses`]'s `r = 4(σ + e)/g`, which every pair in the
 /// band beside this one lies within. In it the closest pair is within `off`
 /// of this one ([`PairAt::beside`]), and the step of its two equations from
-/// here leaves at most `K·off²/μ`, `K` the carriers' summed curvature and
-/// `μ = g/√2` the least stretch of the equations: decided within the band's
-/// zero on `PolishRead::Closed`.
+/// here leaves at most `K·off²/μ`, decided within the band's zero on
+/// `PolishRead::Closed`. `μ = g/√2` is the least stretch of the equations.
+/// `K` sums over the carriers a bound on `|C″|/|C′|²` within the region
+/// (`Read::curvature_near`), and not on the curvature alone: the step is
+/// taken in the parameters, so a speed that varies along a carrier counts.
 ///
 /// # Errors
 ///

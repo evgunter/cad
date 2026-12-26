@@ -225,8 +225,8 @@ pub fn walked<T: Decide>(a: &Span<'_, T>, b: &Span<'_, T>) -> bool {
     matches!(method(a, b), Method::Walk)
 }
 
-/// A meeting at a point, a crossing or a touch: a point of both spans,
-/// and where it sits on each. A shared run, the other kind of meeting,
+/// A meeting at a point, a crossing or a touch: a point of both spans
+/// within the band, and where it sits on each. A shared run, the other kind of meeting,
 /// is [`Meetings::shared`].
 ///
 /// **At a scalar that carries a tangent, the point and both parameters
@@ -239,17 +239,23 @@ pub fn walked<T: Decide>(a: &Span<'_, T>, b: &Span<'_, T>) -> bool {
 /// was taken between do.
 #[derive(Clone, Copy, Debug)]
 pub struct Meeting<T: geom_core::Real> {
-    /// The point: **at every member of a box, one of the first curve and
-    /// within the band's zero of the second.** The proof is the reading that
-    /// kept the meeting: it decided the gap at this pair of parameters, over
-    /// the box.
+    /// The point: **at every member of a box, within the band's zero of both
+    /// curves.** The proof is the reading that kept the meeting: it decided
+    /// the point on each span, over the box.
+    ///
+    /// **Which curve it is a point of is not promised.** At an end of either
+    /// span it is that end, so at the second's it can stand off the first by
+    /// up to the zero, and a touch can be placed on either. A reader that
+    /// needs a point of one curve asks that curve at its own parameter
+    /// ([`Self::on_a`], [`Self::on_b`]).
     ///
     /// **It is not where each member's own meeting is.** Over a box it can be
     /// the curve at the one parameter the search reached (`polish`, "At an
     /// enclosing scalar"), and a member's own crossing slides along the curve
     /// as the box's parameter moves, by the zero over the sine between the
     /// two. The two places lie in one stretch: every point of the first curve
-    /// between them is within the zero of the second too.
+    /// from its parameter here to the member's own is within the zero of the
+    /// second too.
     ///
     /// **So a reader may ask which side of a third thing the point is on only
     /// where that thing is decided clear of the second curve over the box**: it
@@ -617,10 +623,10 @@ impl<T: geom_core::Real> From<MeetFault> for MeetRefusal<T> {
     }
 }
 
-/// **Where each member's own meeting is, of the crossing at the parameters
-/// `(s, t)` inside both spans**: its parameter on the first and its point,
-/// which over a box enclose every member's to within the band's zero. At a
-/// point scalar it is the meeting as found, unread.
+/// **Where each member's own meeting is, of the crossing `m` of `a` and `b`**:
+/// its parameter on `a` and `a`'s point there, which over a box enclose every
+/// member's to within the band's zero. At a point scalar they are `m`'s own
+/// parameter and `a`'s point at it, nothing read.
 ///
 /// The closest pair beside a pair is proved to lie within a length of it, and
 /// one step of its two equations closes on it to second order in that length
@@ -632,10 +638,10 @@ impl<T: geom_core::Real> From<MeetFault> for MeetRefusal<T> {
 /// Either undecided, which a smaller box may settle.
 pub fn own_meeting<T: geom::StoresFoot>(
     (a, b): (&Span<'_, T>, &Span<'_, T>),
-    at: (T, T),
+    m: &Meeting<T>,
     band: Band,
 ) -> Result<Option<(T, Point3<T>)>, Indeterminate> {
-    walk::own_meeting((a, b), at, band)
+    walk::own_meeting((a, b), (a.at(m.on_a), b.at(m.on_b)), band)
 }
 
 /// **Whether, and where, `a` and `b` meet**: the pair's method from the
