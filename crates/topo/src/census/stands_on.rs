@@ -55,7 +55,7 @@
 use geom::Surface;
 use geom_brep::{ChartAxis, ChartEnd, ChartSide};
 use geom_core::k_stats::{AttemptEnd, Wanting, one_sided};
-use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, Vec3};
+use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, SizedPass, Vec3};
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::body::Body;
@@ -681,10 +681,10 @@ fn rises<T: Decide<Value = T>>(
 ) -> Option<T> {
     let mut visits = 0;
     let mut wanting = Wanting::default();
-    let why =
-        "a spline whose ends are not shown on the plane or above it is not shown to stand on it";
+    let why = "a proof: a spline whose ends are not shown on the plane or above it is not shown to \
+               stand on it, and rests on this; read at one number alone, it has no other member";
     let ground = one_sided(StandsOnRead::Rise, Margin::of(ends), band, why);
-    if !matches!(ground.shows(), Some(Sign::Zero | Sign::Positive)) {
+    if ground.prunes(SizedPass::NonNegative).is_none() {
         wanting.note(&ground);
         wanting.rests();
         return None;
@@ -714,8 +714,10 @@ impl<T: Decide<Value = T>> Cell<T> {
     /// Whether every control height is on the plane.
     fn is_level(&self, over: Over<T>, band: Band) -> bool {
         Heights::of(&self.patch, over).heights().iter().all(|&h| {
-            let why = "an edge on record that is not shown level is read for its rise";
-            one_sided(StandsOnRead::Rise, Margin::of(h), band, why).shows() == Some(Sign::Zero)
+            let why = "a proof: an edge on record that is not shown level is read for its rise; read \
+                       at one number alone, it has no other member";
+            let level = one_sided(StandsOnRead::Rise, Margin::of(h), band, why);
+            level.prunes(SizedPass::Zero).is_some()
         })
     }
 
@@ -727,10 +729,11 @@ impl<T: Decide<Value = T>> Cell<T> {
         let net = Heights::of(&self.patch, over);
         let [ulo, uhi, vlo, vhi] = self.sides;
         let mut sign = |x: T| {
-            let why = "a cell not shown clear by its height or its rise is halved";
+            let why = "a proof: a cell not shown clear by its height or its rise is halved; read at \
+                       one number alone, it has no other member";
             let read = one_sided(StandsOnRead::Rise, Margin::of(x), band, why);
             wanting.note(&read);
-            read.shows()
+            read.prunes(SizedPass::AnySign)
         };
         let heights = net.heights();
         let signs: Vec<_> = heights.iter().map(|&h| sign(h)).collect();

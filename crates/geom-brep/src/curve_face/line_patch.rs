@@ -2210,10 +2210,10 @@ mod rows {
     }
 
     /// Fuzz: a box of lines the patch reads whole reads as every member
-    /// does, none of them refused where the box leaves nothing, and a box it refuses with nothing on the record claims no
-    /// more than that it did not settle. Drawn 2026-12-25 at 1,500 boxes a
-    /// chart: 4,163 read whole, and of their 16,652 members none refused and
-    /// none reached the claimed-rectangle overlap rule.
+    /// does, none of them refused where the box leaves nothing, and a box it
+    /// refuses with nothing on the record claims no more than that it did not
+    /// settle. No member drawn so far has reached the claimed-rectangle overlap
+    /// rule, the one step that no proof covers.
     #[test]
     fn a_boxs_crossings_are_every_members() {
         std::thread::scope(|scope| {

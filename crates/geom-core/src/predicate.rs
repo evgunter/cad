@@ -2721,8 +2721,9 @@ impl ErrorTextReading {
 
 /// The pass set of a decision on a size the user may intend: one that
 /// passes on a nonzero sign, the only kind a smaller tolerance can
-/// decide passing (D4 ¶1 (i)). And the signs that show a one-sided test
-/// ([`crate::k_stats::OneSided`]).
+/// decide passing (D4 ¶1 (i)). **Also the signs that show a one-sided test**
+/// ([`crate::k_stats::OneSided`]), whose margin need be no size: the name is
+/// the first use's, and what a set admits is the same in both.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SizedPass {
     /// A definitely positive margin.

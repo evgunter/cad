@@ -46,13 +46,15 @@ fn a_span_that_ends_about_a_knot_is_clear_where_its_members_are() {
         let line = two_speeds(1.0, fast);
         (fast, line.fixture_at::<Interval>(Embed), line)
     });
-    for _ in 0..90 {
+    // Few of the poses hold a member that the fault would lose: a draw cut for
+    // time is one that may pass over it.
+    for _ in 0..500 {
         let (fast, boxed, line) = &lines[draw.pick(&[0, 1, 2, 3])];
         let half = draw.pick(&[0.01, 0.1]) * eps;
         // The end about the knot, or all of the box on one side of it.
         let c = draw.pick(&[0.3, 0.6, -0.6, 1.5, -1.5]) * half;
         let long = draw.pick(&[1.2, 1.6, 1.8]) * eps;
-        let gap = draw.pick(&[10.3, 10.5, 10.8, 11.5, 12.0]) * eps;
+        let gap = draw.pick(&[10.1, 10.3, 10.5, 10.8]) * eps;
         fn read<T: Decide>(
             line: &Curve3<T>,
             p: T,
@@ -71,8 +73,8 @@ fn a_span_that_ends_about_a_knot_is_clear_where_its_members_are() {
             || format!("fast {fast} long {long:e} gap {gap:e} c {c:e} ±{half:e}"),
         );
     }
-    tally.holds("a span that ends about a knot", 5);
-    assert!(tally.open > 5, "{tally:?}");
+    tally.holds("a span that ends about a knot", 10);
+    assert!(tally.open > 10, "{tally:?}");
 }
 
 /// The walk on every kind it reads, its span and the point both moving.

@@ -208,8 +208,9 @@ pub(super) fn behind<N: geom_core::decision::Names, T: Decide>(
         rows.advance(),
         Margin::of(ray.past_start(at)),
         band,
-        "what is not shown behind the start is read as ahead of it, where a crossing is decided \
-         ahead before it counts and a place that waits rests on this",
+        "a proof, but at a passage's near end (`start`): what is not shown behind the start is read \
+         as ahead of it, where a crossing is decided ahead before it counts and a place that waits \
+         rests on this",
     )
 }
 

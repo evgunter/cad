@@ -1039,7 +1039,7 @@ pub fn certified_subdivision_touching<N: geom_core::decision::Names, T: Decide>(
 }
 
 /// Why a walk's own readings are off the record ([`subdivision`]).
-const ROUTE: &str = "each piece settled is settled at every member by a bound over the whole \
+const ROUTE: &str = "a proof: each piece settled is settled at every member by a bound over the whole \
                      piece, wherever the cuts fell";
 
 /// [`certified_subdivision`]'s walk, placing touches where `touch` is

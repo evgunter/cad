@@ -58,11 +58,15 @@
 //!   own, a torus's tube), and of at most `d` on a plane or a cone, where
 //!   the residual is a distance's own.
 //!
-//! **The steps of a search leave nothing.** Which halving a search ends at,
-//! and at which pivot, is a choice of lane, and a box may halve where a
-//! member of it does not. What it hands on is shown for every member. What
-//! the door refuses on is on the record: every reading left undecided on
-//! the way there, at every pivot tried ([`geom_core::k_stats::Wanting`]).
+//! **What the steps of a search leave.** Which halving a search ends at,
+//! and at which pivot, is a choice of lane, and a box may end at another than
+//! a member of it. The window handed on is a window at every member, and need
+//! not be the one that the member finds. So the steps leave nothing where no
+//! member can refuse for that, and one reading of those that part the members
+//! where one may: where what is left of the span past the run is itself not
+//! decided ([`end_window`]). What the door refuses on is on the record: every
+//! reading left undecided on the way there, at every pivot tried
+//! ([`geom_core::k_stats::Wanting`]).
 //!
 //! `WindowClear` and `Whole` are on the record too, and they are readings of
 //! whichever window the search ended at. *Not yet*: a question of the edge's
@@ -165,9 +169,17 @@ impl Unfound {
     }
 }
 
-/// What a halving not shown leaves true, at each of the three searches.
+/// What a halving not shown leaves true, at each of the window's three tests.
 const HALVED: &str = "the search halves on, and hands on only an end that was shown; a member may stop \
-                      at a wider one, which `Pivot::window` keeps";
+                      at another, and what parts them is kept for `end_window`";
+
+/// Why the spread is bracketed from above by tests that may not be shown.
+const BRACKET: &str = "a proof: the bracket's upper end is one where the excess is shown positive, at \
+                       every member, and one not shown leaves it where it was";
+
+/// Why the rest past the run may be asked beside the box's own.
+const PAST_THE_RUN: &str = "a proof: decided, it is decided alike at each member that is shown the run, \
+                            and undecided it leaves what parted them";
 
 /// The halvings each of a window's two searches takes at most (against its
 /// tail, and for a clear far end): a double's mantissa, past which a
@@ -423,13 +435,16 @@ pub fn end_window<T: Decide>(
         Ok(sign) => sign != Sign::Positive,
         Err(diag) => return Err(EndRootRefusal::Window(Some(diag.erased()))),
     };
-    // A member shown a window that the box was not has a wider one, and what is
-    // left past the run is the least it may read. Where that is decided, no
-    // member refuses on it.
+    // A member may have found another window, and asks `Whole` of another rest.
+    // One shown the whole run asks it of what is past the run, and refuses where
+    // that is in band, so it is read here. A window short of the run, a halved
+    // one or one at an earlier pivot, leaves a share of the run itself: that is
+    // long against the band, and decided. No proof bounds that share from below:
+    // `a_window_over_a_box_is_refused_at_no_member` draws for it.
     if found.halved {
         let past_the_run = Margin::metered_sup(local.beyond, whole_span.speed_sup());
-        let least = one_sided(EndRootRead::Whole, past_the_run, band, HALVED);
-        if least.undecided().is_some() {
+        let least = one_sided(EndRootRead::Whole, past_the_run, band, PAST_THE_RUN);
+        if least.prunes(SizedPass::AnySign).is_none() {
             let _ = parted.rests();
         }
     }
@@ -465,7 +480,7 @@ struct Pivot<'a, T> {
 impl<T: Decide> Pivot<'_, T> {
     /// The window and its spread, each search's own tests off the record:
     /// those it could not decide go to `wanting`. Those that some members of a
-    /// box may show go to `parted` as well: such a member's window is the wider,
+    /// box may show go to `parted` as well: such a member ends at another window,
     /// and what is left of the span past it is another question.
     fn window(
         &self,
@@ -502,12 +517,12 @@ impl<T: Decide> Pivot<'_, T> {
         // So positive at `s` is positive past it, which the spread's
         // bisection below reads. The window is halved further until its far
         // end stands off the surface, the spread inside it.
-        let spread = |s: T| {
+        let spread = |s: T, why| {
             let excess = lead * pow(s, p) - abs_terms(self.charge, 0..p, s);
-            prove_one_sided(EndRootRead::Spread, Margin::sign_of(excess), HALVED)
+            prove_one_sided(EndRootRead::Spread, Margin::sign_of(excess), why)
         };
         for _ in 0..HALVINGS {
-            let inside = spread(s_w);
+            let inside = spread(s_w, HALVED);
             if inside.answers_among(SizedPass::Positive, parted).is_none() {
                 wanting.note(&inside);
                 return Err(Unfound::Spread(Box::new(inside)));
@@ -530,7 +545,7 @@ impl<T: Decide> Pivot<'_, T> {
                 let (mut lo, mut hi) = (T::zero(), s_w);
                 for _ in 0..Allowed::fixed(SPREAD_HALVINGS).limit() {
                     let mid = geom_core::mid_param(lo, hi);
-                    if spread(mid).prunes(SizedPass::Positive).is_some() {
+                    if spread(mid, BRACKET).prunes(SizedPass::Positive).is_some() {
                         hi = mid;
                     } else {
                         lo = mid;
@@ -1120,6 +1135,65 @@ mod rows {
             end_window(&e, (0.0, 1.0), SpanEnd::Start, &pipe(), band()),
             Err(EndRootRefusal::NoLane)
         ));
+    }
+
+    /// **A window over a box is refused at no member**: a pipe's ruling up to an
+    /// elbow's bend, drawn about the neutral azimuth, where a box takes a later
+    /// pivot than its member and the wider window, about where the window stops
+    /// being the whole run, and anywhere. The windows need not be one, nor what is
+    /// left past them.
+    #[test]
+    fn a_window_over_a_box_is_refused_at_no_member() {
+        use geom_core::Interval;
+        use geom_core::test_support::members::{Draw, Tally, trial};
+        let tol = Tol::witness();
+        fn read<T: Decide>(azimuth: T, long: T) -> Option<()> {
+            let f = T::from_f64;
+            let ruling = Curve3::Line(geom::Line {
+                origin: Point3::new(azimuth.cos(), azimuth.sin(), T::zero()),
+                dir: geom_core::UnitVec3::exact_z(),
+            });
+            let bend = Surface::Torus {
+                frame: geom::Frame::new(
+                    Point3::new(f(3.0), f(0.0), f(2.0)),
+                    Vec3::unit_y(),
+                    Vec3::unit_x(),
+                ),
+                ring: geom::RingTorus::fixture(f(3.0), f(1.0), Tol::witness()),
+            };
+            let b = Band::linear(Tol::witness()).unwrap();
+            end_window(&ruling, (f(2.0) - long, f(2.0)), SpanEnd::Stop, &bend, b)
+                .ok()
+                .map(|_| ())
+        }
+        let mut draw = Draw(0x0a11);
+        let mut unit =
+            |draw: &mut Draw| f64::from(u32::try_from(draw.word() % 100_000).unwrap()) / 1e5;
+        let mut tally = Tally::default();
+        for _ in 0..600 {
+            let quarter = core::f64::consts::FRAC_PI_2;
+            let (azimuth, long) = match draw.pick(&[0, 1, 2]) {
+                0 => (
+                    quarter + draw.pick(&[1.0, -1.0]) * 10f64.powf(-6.0 + 6.0 * unit(&mut draw)),
+                    2.0 * unit(&mut draw) + 0.1,
+                ),
+                1 => (0.3, 2.394 + (unit(&mut draw) - 0.5) * 1e-2),
+                _ => (unit(&mut draw) * 3.0, 0.05 + 3.5 * unit(&mut draw)),
+            };
+            let half = (draw.pick(&[0.1, 1e2, 1e4, 1e6]) * tol.eps()).min(0.05);
+            let (ka, kl) = draw.pick(&[(1.0, 0.0), (0.0, 1.0), (1.0, 1.0)]);
+            trial(
+                &mut tally,
+                (half, tol),
+                |p| {
+                    let f = Interval::from_f64;
+                    read(f(azimuth) + f(ka) * p, f(long) + f(kl) * p)
+                },
+                |p| read(azimuth + ka * p, long + kl * p),
+                || format!("azimuth {azimuth} long {long} ({ka},{kl}) ±{half:e}"),
+            );
+        }
+        tally.answers_alike("an elbow's window", 100);
     }
 
     /// **A box whose window is shown at half the run answers over no member

@@ -383,16 +383,21 @@ fn passes<T: geom::StoresFoot>(
     // The carrier's closed-form lower bound on the point's distance from
     // it, as its on-carrier reading decides off (a spline's is that
     // reading's own walk): a point far off the carrier asks no foot.
-    // One not shown clear is carried on, and what is read at the ray's
-    // closest approach holds wherever the point it came from lies.
-    let why = "a point not shown clear is read where the ray passes nearest";
+    // One not shown clear is carried on, and may be met where the ray comes
+    // nearest, which is another answer than clear.
+    let why = "a point not shown clear is read where the ray passes nearest, which may be met; a \
+               reading that parts a box's members stays";
     let clear = match carrier.clearance(seed) {
         Some(lower) => {
             let off = one_sided(geom::CarrierRead::Clear, Margin::of(lower), band, why);
             off.answers(geom_core::SizedPass::Positive).is_some()
         }
+        // *Not yet*: what the walk leaves open where some members are not clear
+        // goes with the step, so a box answers clear over a member that marks
+        // the edge
+        // (`work/attempts/a-rays-walk-past-a-spline-edge-forgets-the-reach-that-parts-its-members.md`).
         None => step(
-            why,
+            "a point not shown clear is read where the ray passes nearest",
             || {
                 let read = carrier.foot(seed, near, band).on_carrier(band);
                 matches!(read, Ok(geom::OnCarrier::Off))

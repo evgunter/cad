@@ -591,8 +591,8 @@ fn stands_off<T: Decide>(by: T, band: Band) -> geom_core::k_stats::OneSided {
         EdgeFacePose::Clearance,
         Margin::of(by),
         band,
-        "a run not shown clear is read by the arm's rungs, and the reading is put back unless their \
-         answer holds of every member shown clear",
+        "a proof: a run not shown clear is read by the arm's rungs, and the reading is put back \
+         unless their answer holds of every member shown clear",
     )
 }
 

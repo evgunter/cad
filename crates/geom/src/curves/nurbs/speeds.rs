@@ -62,7 +62,11 @@ impl<T: SpanLocate> SpeedsBySpan<T> {
     /// straddles a knot has members that meet the span past it and members
     /// that do not, whose bound is the less. So where the run may meet a span
     /// that it is not proved to, the answer reaches down to the greatest over
-    /// the spans that every member meets, and its upper end is the bound.
+    /// the spans that every member meets, and its upper end is the bound. It
+    /// does not hold a member whose run lies wholly off the domain, whose own
+    /// answer is `None`. The curve's other bounds over a run (its acceleration,
+    /// its curvature, its least speed) give the one bound alone over a box, so a
+    /// one-sided test that an answer rests on is not asked of them.
     #[must_use]
     pub fn over(&self, (a, b): (T, T)) -> Option<T> {
         let run = (a.min(b), a.max(b));
