@@ -756,6 +756,14 @@ structural:
   data lives in per-kind enum variants.
 - **(iii) Parameter-space values cross to model space only through
   per-kind metric doors.**
+- **(iv) A distance less an allowance is read no lower than zero.** Some
+  questions ask whether two things are farther apart than an allowance
+  that is itself a multiple of ε. What is left when the allowance is
+  taken off is a lower bound on how far apart they are, and a bound
+  below zero says nothing, so it is read as zero. The answer is that
+  they are shown apart, or that they are not; it is never that they
+  overlap. A question that needs to know of an overlap decides the
+  distance itself.
 
 **Every derived cache carries a certified residual bound**
 `[tolerance.residuals]` against its description ([edges]), and in a
