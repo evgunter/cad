@@ -34,6 +34,9 @@ in, with the refusals that 101 openings beside no re-entrant edge stop at too:
 57 where a corner finds no place on an edge beside it, 4 where a corner of three
 surfaces has no offset point, and 2 where two edges move one corner to
 different places. The 1,622 that opened are unchanged, volume for volume.
+An L whose inside corner is filleted stops there as well, at its three inner
+faces: a flat side runs smoothly into the fillet, and that corner of three
+surfaces has no offset point.
 
 *What still refuses.* Two openings that share an edge
 (`shell-open-at-two-adjacent-mouths-refuses-at-the-rim-glue`), an opened face
