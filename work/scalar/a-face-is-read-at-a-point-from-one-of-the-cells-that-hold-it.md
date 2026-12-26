@@ -70,6 +70,17 @@ So nothing downstream relied on the wrong answer in what was tried. That is
 was not traced. The touch of two keys at one place is itself reported
 (`UnrecordedContact`, `VertexVertex`) unless it is on the record.
 
+## First, before the mend
+
+- **Trace what raises `SameSideInterference` in the two flush positions.** The
+  flush question is asked with no witness search in front of it, so the wrong
+  `false` should have cleared the pair, and something else found it. If that is a
+  second reading that happens to see this shape, build the position that takes it
+  away. A wrong `false` that only its neighbours cover is P0 the day one position
+  uncovers it.
+- The triangle standing on the slab leaves nine contacts off the record beside
+  its seat. Say whether the body passes once those nine are on it too.
+
 ## The mend
 
 One function gives a face's bounds at a place, from **every** cell of the face
