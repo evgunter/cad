@@ -10,8 +10,8 @@ opened: 2026-12-26
 (`crates/geom-brep/src/curve_pair/either_way_rows.rs:412`) is red at ε 1e-9 with
 `CAD_FUZZ_SEED=0x2826478649864df5 CAD_FUZZ_EFFORT=1`: "a member that refuses", ten times, all on
 one pair. Drawn on 2026-12-26 over main `986323f1e8a` with SECTARMS's check 9 branch, which
-changes only visibility in `geom-brep`, and replayed there. It was not run on main itself. Two
-runs on fresh seeds passed.
+changes only visibility in `geom-brep`, and replayed there. Plain main at `1dd45bbf6b6` is
+red on it the same way. Two runs on fresh seeds passed.
 
 **The pose.** Two ellipses in planes about 6e-7 apart in tilt, both of major semi-axis
 0.4376216085940493: one of minor 0.39738884953280446 over `(0.5479698916296456,
