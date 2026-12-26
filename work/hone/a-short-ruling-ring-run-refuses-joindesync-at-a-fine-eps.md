@@ -52,3 +52,10 @@ deserves a typed refusal with a recourse, not a desync.
   chord goes back along it too (`join::corners_on_chord`), and any other
   Zero refuses, still a `JoinDesync`. The poses above were not run again;
   the question stands.
+
+## Read 2026-12-26 (nothing run)
+
+- The names above have moved: `ring_winding_order`, `pinch_ray_refusal` and `DEGENERATE_RING_WINDING` are no longer in `topo/src`. The reading is `ring_run_turn` in `boolean/join.rs`.
+- A cylinder wall that is unrolled goes through `IslandClosing::Wall` to `flat_run_turn`, which has no `JoinDesync` for a Zero: a turn it does not read hands on the loop reader's own report. The desync ("a ring run's area reads as nothing…") is left on the `Quadric` and `Carried` arms.
+- So the 1e-12 rows of the table can only still end that way if the brick's run reaches the `Carried` arm (a chord carried on the wall). Which arm it takes was not traced.
+- Next step: re-run the h = 1e-8 and 1e-6 poses and name the arm. The table's refusals are of code that is gone.

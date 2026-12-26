@@ -54,9 +54,9 @@
 //! approximation, which is the carrier story truck-stepio could not
 //! serve. The exception is `Curve3::Spiric`: a bicircular quartic of
 //! genus 1 has no rational parameterization, so AP214 has no entity
-//! for it at all, and the writer emits an APPROXIMATING cubic whose
+//! for it at all, and the writer emits an APPROXIMATING spline whose
 //! bound the header's `FILE_DESCRIPTION` states (the row below, and
-//! `writer.rs`'s `spiric_spline`). Read "exact" in the tables as the
+//! [`spiric_export_spline`]). Read "exact" in the tables as the
 //! rule, and that one row as the declared exception:
 //!
 //! | kernel `Surface` | AP214 entity | exact? |
@@ -67,6 +67,7 @@
 //! | `Sphere` | `SPHERICAL_SURFACE` | yes, identity |
 //! | `Torus` | `TOROIDAL_SURFACE` | yes, identity |
 //! | `Nurbs` (described) | `B_SPLINE_SURFACE_WITH_KNOTS`, or the `RATIONAL_B_SPLINE_SURFACE` complex instance when any weight ≠ 1 | yes, structure for structure |
+//! | `Spindle` | — | refuses: `DEGENERATE_TOROIDAL_SURFACE` has no printer here |
 //! | `Approx` | — | refuses (see below) |
 //!
 //! | kernel `Curve3` | AP214 entity | exact? |
@@ -74,7 +75,7 @@
 //! | `Line` | `LINE` (unit `VECTOR`) | yes, identity |
 //! | `Circle` | `CIRCLE` | yes, identity |
 //! | `Ellipse` | `ELLIPSE` | yes, identity, for one held at its centre; one held on its arc is written about its derived centre, so the file's curve stands off the kernel's by that centre's rounding at the semi-axes' scale (about `u·a`): `ELLIPSE` is placed at a centre and nowhere else, the format's limit |
-//! | `Spiric` | `B_SPLINE_CURVE_WITH_KNOTS` (export-only cubic interpolant) | **no — the one approximation**: AP214 has no entity for a bicircular quartic, so the arm fits a cubic through the carrier's own `v` samples and the header states the bound it met; past the node cap it refuses typed |
+//! | `Spiric` | `B_SPLINE_CURVE_WITH_KNOTS` (export-only quintic interpolant) | **no — the one approximation**: AP214 has no entity for a bicircular quartic, so the arm fits a quintic through the carrier's own `v` samples, certified within a quarter of the file's uncertainty, and the header states the bound it met; past the node cap it refuses typed |
 //! | `Nurbs` | `B_SPLINE_CURVE_WITH_KNOTS`, or the `RATIONAL_B_SPLINE_CURVE` complex instance when any weight ≠ 1 | yes, structure for structure |
 //!
 //! "Identity" is meant literally: each kernel frame `(origin, axis,
@@ -95,8 +96,8 @@
 //! rungs is everywhere.
 //!
 //! **What still refuses**, typed and named, never silently degraded,
-//! through [`StepExportError::UnsupportedSurface`]: an approximating
-//! surface (`Surface::Approx`),
+//! through [`StepExportError::UnsupportedSurface`]: a spindle torus, a
+//! spheroid, and an approximating surface (`Surface::Approx`),
 //! which refuses rather than printing its fit as though it were the
 //! described geometry (AP214 cannot carry "this B-spline stands in
 //! for an offset, to within ε", so the certificate that makes the fit
@@ -207,10 +208,10 @@
 //! Every unrepresentable input is a typed [`StepExportError`]: no
 //! lossy fallbacks, no NaN smuggling (`NaN`/`±∞` refuse at the float
 //! printer with the offending context named). The door takes a
-//! finished body, so a mid-surgery one (null scaffolding, empty loops)
-//! is refused by the at-rest gate before the writer sees it; the
-//! writer's own structural refusals stay as its fail-loud surface. A
-//! broken kernel invariant panics rather than refusing.
+//! finished body, so a mid-surgery one (null scaffolding, empty loops,
+//! a key that does not resolve) is refused by the at-rest gate before
+//! the writer sees it, and the writer reads what that gate holds as an
+//! invariant: a broken one panics rather than refusing.
 //!
 //! # External acceptance
 //!
@@ -224,17 +225,16 @@
 use std::collections::HashMap;
 
 use geom_core::Tol;
-use topo::{AtRestBody, EdgeKey, FaceKey, LoopKey};
+use topo::{AtRestBody, EdgeKey, FaceKey};
 
 mod real;
+mod spiric;
 mod writer;
 
 pub use real::fmt_real;
-// The spiric lane's export-only fit, as a door rather than a private
-// method: the certificate the file states rests on this spline's
-// agreement with the carrier at its own nodes, and a premise no row
-// can reach is a premise nothing measures.
-pub use writer::spiric_export_spline;
+// Public so that a test can hold the spline against the carrier itself:
+// the document alone does not show how far apart they are.
+pub use spiric::spiric_export_spline;
 
 /// Typed export failure (closed enum, D4 ¶3). Every variant names the
 /// offending entity or value — the writer never silently degrades
@@ -261,7 +261,8 @@ pub enum StepExportError {
     /// A face's surface has no printer. Since M5 PR 13 every
     /// ELEMENTARY_SURFACE prints (plane, cylinder, cone, sphere,
     /// torus) and since M6-3 described NURBS surfaces print as
-    /// `B_SPLINE_SURFACE_WITH_KNOTS`, so the live case is the
+    /// `B_SPLINE_SURFACE_WITH_KNOTS`, so the live cases are the spindle
+    /// torus, whose AP214 entity has no printer here, and the
     /// approximating surface, which refuses rather than print its fit
     /// as though it were the described geometry (the file has no place
     /// to carry the certificate that makes the fit honest). Typed
@@ -273,32 +274,17 @@ pub enum StepExportError {
         kind: &'static str,
     },
     /// An edge's certified carrier cannot be printed: a spiric whose
-    /// export-only interpolant refuses or misses the run's tolerance
-    /// under the node cap, or a periodic cubic read whole rather than
-    /// through an edge's clamped view.
+    /// export-only spline is refused, or is not certified within a
+    /// quarter of the file's uncertainty under the node cap.
     UnsupportedCurve {
         /// The edge whose carrier is out of subset.
         edge: EdgeKey,
-        /// The carrier variant's name.
+        /// The carrier variant's name, and why its spline is refused.
         kind: &'static str,
     },
-    /// An edge has no carrier (by type): the body is mid-surgery —
-    /// tier 2 refuses such bodies at rest, and so does export.
-    NoCarrierEdge {
-        /// The carrier-less edge.
-        edge: EdgeKey,
-    },
-    /// A loop is the empty-loop degenerate state (a lone vertex, no
-    /// edges) — legal only mid-construction; a finished solid's face
-    /// bounds never contain one, and STEP's advanced B-rep has no
-    /// place for it.
-    EmptyLoop {
-        /// The empty loop.
-        loop_: LoopKey,
-    },
-    /// The body contains no exportable shell (no solids, or solids
-    /// with no shells) — an empty DATA section would be a conformance
-    /// defect, so the writer refuses.
+    /// The body holds no solid: the empty body, which is finished. An
+    /// empty DATA section would be a conformance defect, so the writer
+    /// refuses.
     NothingToExport,
     /// `topo::classify_shells_of` refused a shell of a multi-shell
     /// solid. On a body at rest its role reading is check 10's and
@@ -314,15 +300,6 @@ pub enum StepExportError {
     InvalidUncertainty {
         /// The rejected value.
         value: f64,
-    },
-    /// A key held by the body fails to resolve, the half-edge
-    /// structure is incoherent, or a shell carries no faces where the
-    /// schema's cardinality demands at least one — corrupt input,
-    /// surfaced rather than trusted (the structural validators own the
-    /// diagnosis; this is the fail-loud surface).
-    Corrupt {
-        /// What failed to resolve (static description).
-        what: &'static str,
     },
     /// An I/O failure from the output sink.
     Io(std::io::Error),
@@ -344,31 +321,45 @@ impl StepExportError {
                 "step export: {context} contains characters outside Part 21's basic \
                  alphabet (0x20..=0x7E)"
             ),
-            Self::UnsupportedSurface { face, kind } => write!(
-                f,
-                "step export: face {face}'s surface ({kind}) has no printer in the \
-                 analytic subset (every elementary surface prints, and a DESCRIBED \
-                 NURBS surface prints as B_SPLINE_SURFACE_WITH_KNOTS; what refuses \
-                 is an approximating surface, which refuses rather than printing \
-                 its fit as though it were the described geometry)"
-            ),
-            Self::UnsupportedCurve { edge, kind } => write!(
-                f,
-                "step export: edge {edge}'s carrier ({kind}) cannot be printed in the \
-                 analytic subset"
-            ),
-            Self::NoCarrierEdge { edge } => write!(
-                f,
-                "step export: edge {edge} has no carrier — the body is \
-                 mid-surgery (tier 2 refuses carrier-less edges at rest)"
-            ),
-            Self::EmptyLoop { loop_ } => write!(
-                f,
-                "step export: loop {loop_} is an empty loop (lone vertex) — not part \
-                 of any finished solid's boundary"
-            ),
+            Self::UnsupportedSurface { face, kind } => {
+                write!(
+                    f,
+                    "step export: face {face}'s surface ({kind}) has no STEP printer: \
+                     planes, cylinders, cones, spheres, ring tori and exact NURBS \
+                     surfaces print, and no other is written as though it were one \
+                     of them"
+                )?;
+                if at.is_some() {
+                    f.write_str(
+                        ". Recourse: build that face on a surface that prints, or \
+                         export the body's mesh as STL",
+                    )?;
+                }
+                Ok(())
+            }
+            Self::UnsupportedCurve { edge, kind } => {
+                write!(
+                    f,
+                    "step export: edge {edge}'s curve cannot be written ({kind}): STEP \
+                     has no entity for a spiric, the curve of a plane that cuts a torus \
+                     parallel to its axis, so the file holds a spline that is certified \
+                     to lie within a quarter of its stated uncertainty"
+                )?;
+                if at.is_some() {
+                    f.write_str(
+                        ". Recourse: export at a larger uncertainty, or export the \
+                         body's mesh as STL. A body far from the origin can also \
+                         be moved nearer it, where a finer uncertainty is met",
+                    )?;
+                }
+                Ok(())
+            }
             Self::NothingToExport => {
-                f.write_str("step export: the body contains no exportable shell")
+                f.write_str("step export: the body is empty: it holds no solid to write")?;
+                if at.is_some() {
+                    f.write_str(". Recourse: export a body that holds a solid")?;
+                }
+                Ok(())
             }
             Self::ShellUnclassified { source } => write!(
                 f,
@@ -385,7 +376,6 @@ impl StepExportError {
                 "step export: uncertainty override {value} is not finite and strictly \
                  positive"
             ),
-            Self::Corrupt { what } => write!(f, "step export: corrupt body ({what})"),
             Self::Io(e) => write!(f, "step export: I/O failure: {e}"),
         }
     }
@@ -452,8 +442,8 @@ impl Default for StepOptions {
 ///
 /// # Errors
 ///
-/// [`StepExportError`] — out-of-subset geometry, mid-surgery bodies,
-/// non-finite values, corrupt structure. Finished planar
+/// [`StepExportError`] — out-of-subset geometry, the empty body,
+/// non-finite values, an option the file cannot state. Finished planar
 /// bodies from the public construction APIs export cleanly.
 pub fn step_string(
     body: &AtRestBody<f64>,

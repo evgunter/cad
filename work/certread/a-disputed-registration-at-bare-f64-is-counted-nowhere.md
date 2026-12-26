@@ -2,10 +2,13 @@
 id: a-disputed-registration-at-bare-f64-is-counted-nowhere
 kind: issue
 title: scalar: SymRegistration::handle says a Disputed answer is counted in the session's receipt, but at bare f64 there is no session, so an inexact witness's refusal of a registered identity is dropped uncounted
-status: open
+status: closed
 opened: 2026-10-20
 priority: P3
 cost: E
+branch: embedsmooth/quick-certread
+closed: 2026-12-26
+pr: 11471
 ---
 
 
@@ -36,3 +39,10 @@ invisible.
 counter the receipt and the probe lane can read at every scalar), or
 its doc says the count is the symbolic tier's and that bare `f64`
 drops it on purpose.
+
+## Closed
+
+The docs of `SymRegistration::Disputed`, `SymRegistration::handle` and
+`Real::register_equal` say that the count is `Sym::register_equal`'s,
+taken only with a session installed, and that at a bare scalar a dispute
+leaves no trace. No counter was added.

@@ -449,6 +449,7 @@ pub(crate) fn offset_planes_together_staged<T: Decide + crate::props::AtRestPoli
             }
             (Curve3::Line(moved), moved.param(p_start), t1)
         };
+        crate::replace_face::corners_in_order(body, edge, (&carrier, (t0, t1)), point_at, band)?;
 
         let displacement = p_start - old_start;
         let sides = [

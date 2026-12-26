@@ -751,7 +751,8 @@ pub struct ViewerApp {
     /// computed once, in [`ViewerApp::sync_scene`], and handed to the
     /// scene, the edge lane, the hover and the failed rows.
     site: marks::SiteMark,
-    /// The planes drawn for a split or a mirror, kept between frames.
+    /// The planes drawn for a split, a mirror or a draft, kept between
+    /// frames.
     planes: crate::pane::viewport::PlanesDrawn,
     /// The placement preview `scene` was built under
     /// ([`ViewerApp::placement_preview`]), derived as the focus is.
@@ -1926,7 +1927,7 @@ impl ViewerApp {
         // A list of faces a tool holds, however long, is lit in the
         // selection's place: the held lane carries its first few alone
         // (`marks::HELD_FACES`).
-        let focus = match self.tools.faces().map(crate::shelltool::ShellTool::picks) {
+        let focus = match self.tools.faces().map(crate::facelist::FaceList::picks) {
             None | Some([]) => focus,
             Some(held) => held
                 .iter()
@@ -2713,31 +2714,17 @@ impl ViewerApp {
                     self.session.committed_doc(),
                 ));
             }
-            // The placement editor opens on the placement a Place made,
-            // and settles the draft whose change landed or was refused.
-            if matches!(
-                accepted_op,
-                SessionOp::Place { .. }
-                    | SessionOp::SetBundle { .. }
-                    | SessionOp::PlaceAndSetBundle { .. }
-            ) {
-                let answered = self.tools.answered(
-                    &accepted_op,
-                    made,
-                    committed,
-                    self.session.committed_doc(),
-                );
-                let landed = self.session.landed_pair();
-                notices.extend(
-                    answered
-                        .iter()
-                        .map(|notice| frame::tool_notice(notice, landed)),
-                );
-            }
-            self.tools.datum_made(
-                &accepted_op,
-                made.filter(|_| committed),
-                self.session.committed_doc(),
+            // The placement editor opens on the placement or the datum
+            // the op made, and settles the draft whose change landed or
+            // was refused.
+            let tool_notices =
+                self.tools
+                    .answered(&accepted_op, made, committed, self.session.committed_doc());
+            let landed = self.session.landed_pair();
+            notices.extend(
+                tool_notices
+                    .iter()
+                    .map(|notice| frame::tool_notice(notice, landed)),
             );
             // An entry at a field, a number or a text, replaces the text
             // standing in it: refused for its text, by that text, so that
@@ -4489,7 +4476,8 @@ pub(crate) struct ViewerBehavior<'a> {
     /// Where every failure's site is lit this frame
     /// ([`ViewerApp::sync_scene`], `marks::site`).
     pub(crate) site: &'a marks::SiteMark,
-    /// The planes drawn for a split or a mirror, kept between frames.
+    /// The planes drawn for a split, a mirror or a draft, kept between
+    /// frames.
     pub(crate) planes: &'a crate::pane::viewport::PlanesDrawn,
     /// Each failed node's row, built once this frame
     /// ([`crate::session::DocSession::failed_rows`]): every callout,
@@ -7035,7 +7023,7 @@ mod properties_pane_tests {
             | ToolKind::Pattern
             | ToolKind::Part
             | ToolKind::Mirror => COMBINE_BODIES,
-            ToolKind::Blend | ToolKind::Shell => RESHAPE_BODY,
+            ToolKind::Blend | ToolKind::Shell | ToolKind::Draft => RESHAPE_BODY,
             ToolKind::Assertion => REQUIREMENTS,
             ToolKind::Repick => return Host::ReadsRow,
         })
@@ -23429,13 +23417,13 @@ mod properties_pane_tests {
     /// along it.
     mod trace_tool {
         use pncad::document::{
-            DrawnOn, LoopProgram, Node, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId,
-            SlotId, StepArg, TraceCrossing, TracePassage, TraceSense, TraceStepFault,
+            DrawnOn, LoopProgram, Node, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget,
+            RecipeNodeId, SlotId, StepArg, TraceCrossing, TracePassage, TraceSense, TraceStepFault,
         };
         use pncad::geom::SurfaceKind;
         use pncad::geom_core::Point2;
         use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
-        use pncad::profile::{Step, Target};
+        use pncad::profile::{ArcSweep, Step, Target};
         use pncad::select::{all_faces, all_vertices, vertex_position};
 
         use super::Driven;
@@ -23553,6 +23541,48 @@ mod properties_pane_tests {
             pane.click("against");
             pane.quiet();
             pane
+        }
+
+        /// **A drawn profile open in the editor, with a row that it shows
+        /// as written and that holds a slot**: on the cylinder's end cap,
+        /// tracing its wall, a corner outside the axis, a leg to the axis,
+        /// an arc about a written centre until it leaves the wall (row 2,
+        /// which only an evaluation lowers), then a leg to a point (row 3,
+        /// a plain one) and home.
+        pub(super) fn a_row_shown_as_written() -> Driven {
+            let (session, _, on) = cylinder(0.0);
+            let [wall, cap] = wall_and_cap(&session, on, HEIGHT);
+            let point = |x, y| ProgramStep::LineTo(ProgramTarget::Point([len(x), len(y)]));
+            let chain = pncad::trace::Chain::at(len(-0.2), len(-0.2)).then_steps([
+                point(0.0, 0.0),
+                ProgramStep::ArcTo(ProgramArcData::Center {
+                    c: [len(RADIUS), len(0.0)],
+                    winding: ArcSweep::Cw,
+                    target: ProgramTarget::OnTrace {
+                        face: 0,
+                        crossing: TraceCrossing::first(TracePassage::Leave),
+                    },
+                }),
+                point(0.6, -0.1),
+                ProgramStep::LineTo(ProgramTarget::Start),
+            ]);
+            let op = SessionOp::DrawOnFace {
+                face: cap,
+                traced: vec![wall],
+                chains: vec![chain],
+            };
+            let mut driven = Driven::with_seams(vec![op], |app| app.session = session);
+            driven.settle();
+            driven.quiet();
+            let (profile, _) = added(&driven);
+            let (_, ev) = driven.app.session.landed_pair().expect("landed");
+            assert!(
+                ev.node_error(profile).is_none(),
+                "the profile builds: {:?}",
+                ev.node_error(profile).map(|e| e.kind.to_string())
+            );
+            assert_eq!(driven.app.session.selection(), &Selection::Node(profile));
+            driven
         }
 
         /// The profile the form added: the document's last drawn one.
@@ -28451,41 +28481,28 @@ mod properties_pane_tests {
         }
     }
 
+    /// [`trace_tool::a_row_shown_as_written`] over a [`HeldRanger`]: a
+    /// search over a traced profile replays for minutes, and no row here is
+    /// about what it finds.
+    fn a_row_shown_as_written() -> Driven {
+        let mut driven = trace_tool::a_row_shown_as_written();
+        let tol = pncad::tolerance::witness();
+        let stand_in = crate::session::DocSession::inline(driven.app.session.doc().clone(), tol);
+        let session = std::mem::replace(&mut driven.app.session, stand_in);
+        driven.app.session = session.with_ranger(Box::new(HeldRanger::default()));
+        driven
+    }
+
     /// **A row shown as written that holds a slot serves that slot's
-    /// doors, as a plain row does.** The profile runs `start at`, a
-    /// heading, `line to` the point along it whose x is 10 mm (`at_x`,
-    /// a step the editor holds as written: it lowers against the pen),
-    /// then three legs. From row 2's handle menu, each door opens what it
+    /// doors, as a plain row does.** Row 2 of the profile
+    /// ([`trace_tool::a_row_shown_as_written`]) is an arc about a written
+    /// centre onto a trace. From its handle menu, each door opens what it
     /// opens on a plain row: `range…` its prover line and its stop,
     /// `name…` the Name field and its cancel, and `unit` the units its
     /// value can be written in. Row 3, a plain leg, is the control.
     #[test]
     fn a_row_shown_as_written_offers_the_doors_of_its_slot() {
-        use pncad::document::{Dimension, Formula, LoopProgram, ProgramStep, ProgramTarget};
-        let len = |v: f64| Formula::literal(v, Dimension::Length).expect("finite");
-        let chain = LoopProgram::Chain(vec![
-            ProgramStep::At([len(0.0), len(0.0)]),
-            ProgramStep::Angle(Formula::literal(0.0, Dimension::Angle).expect("finite")),
-            ProgramStep::LineTo(ProgramTarget::AtX(len(0.01))),
-            ProgramStep::LineTo(ProgramTarget::Point([len(0.01), len(0.01)])),
-            ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(0.01)])),
-            ProgramStep::LineTo(ProgramTarget::Start),
-        ]);
-        let fresh = || {
-            let (mut driven, profile) = with_profile_added(vec![
-                SessionOp::DeleteNode { node: placement() },
-                SessionOp::DeleteNode { node: extrude() },
-                SessionOp::DeleteNode {
-                    node: startup_node(0),
-                },
-                SessionOp::AddProfile {
-                    loops: vec![chain.clone()],
-                },
-            ]);
-            driven.quiet();
-            assert_eq!(driven.app.session.selection(), &Selection::Node(profile));
-            driven
-        };
+        let fresh = a_row_shown_as_written;
         let runs = |painted: Vec<(String, egui::Rect)>| -> Vec<String> {
             painted.into_iter().map(|(run, _)| run).collect()
         };
@@ -28522,13 +28539,13 @@ mod properties_pane_tests {
         assert!(
             written_shown
                 .iter()
-                .any(|run| run.contains("line to") && run.contains("x")),
+                .any(|run| run.contains("traced face") && run.contains("centre x")),
             "premise: row 2 is shown as written: {written_shown:?}"
         );
-        for nth in [3, 2] {
+        for (nth, first) in [(3, "target x"), (2, "centre x")] {
             let range = through(nth, &[crate::widgets::RANGE_DOOR]);
             assert!(
-                range.iter().any(|run| run.contains("target x")),
+                range.iter().any(|run| run.contains(first)),
                 "row {nth}'s range… opens its prover line: {range:?}"
             );
             let name = through(nth, &[crate::widgets::NAME_DOOR]);
@@ -28542,20 +28559,11 @@ mod properties_pane_tests {
                 "row {nth}'s unit opens the units it can be written in: {unit:?}"
             );
         }
-        // The written row's prover does not finish at once: on the frame
-        // after `range…` is clicked its stop is drawn, and clicked it
-        // ends the proving. The search is held after its first step
-        // until it is stopped ([`HeldRanger`]), so it is still proving
-        // when the stop is pressed, whatever a replay costs: the app's
-        // own ranger is a thread, which would race the click's frames.
+        // On the frame after `range…` is clicked the written row's stop is
+        // drawn, and clicked it ends the proving: the search is held after
+        // its first step until it is stopped ([`HeldRanger`]), so it is
+        // still proving when the stop is pressed, whatever a replay costs.
         let mut driven = fresh();
-        {
-            let tol = pncad::tolerance::witness();
-            let stand_in =
-                crate::session::DocSession::inline(driven.app.session.doc().clone(), tol);
-            let session = std::mem::replace(&mut driven.app.session, stand_in);
-            driven.app.session = session.with_ranger(Box::new(HeldRanger::default()));
-        }
         let painted = driven.quiet();
         let handle = painted
             .iter()
@@ -28565,7 +28573,11 @@ mod properties_pane_tests {
             .unwrap_or_else(|| panic!("handle 2: {painted:?}"));
         driven.click_at(handle);
         let painted = driven.quiet();
-        let range = Driven::only(&painted, crate::widgets::RANGE_DOOR);
+        // The row holds two slots, each with its door.
+        let range = (painted.iter())
+            .find(|(run, _)| run == crate::widgets::RANGE_DOOR)
+            .map(|(_, rect)| rect.center())
+            .unwrap_or_else(|| panic!("row 2 offers its range: {painted:?}"));
         driven.click_at(range);
         let proving = driven.frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]);
         let stop = proving
@@ -28594,38 +28606,15 @@ mod properties_pane_tests {
     /// **delta-5 review (claim 2): each door a row shown as written
     /// offers opens, as it does on a plain row.** The profile of
     /// [`a_row_shown_as_written_offers_the_doors_of_its_slot`]: row 2 is
-    /// `line to` the point at x = 10 mm (shown as written), row 3 a
-    /// plain leg. On each, the handle menu's `range…` and `name…` are
-    /// clicked, and what the pane paints afterwards is compared with
-    /// what it painted before: the plain row's door opens something
-    /// (new runs), and so must the written row's. Red where the written
+    /// an arc onto a trace (shown as written), row 3 a plain leg. On each,
+    /// the handle menu's `range…` and `name…` are clicked, and what the
+    /// pane paints afterwards is compared with what it painted before: the
+    /// plain row's door opens something (new runs), and so must the written
+    /// row's. Red where the written
     /// row's door is offered and clicked yet nothing opens.
     #[test]
     fn reviewer5_each_door_of_a_row_shown_as_written_opens_as_a_plain_rows_does() {
-        use pncad::document::{Dimension, Formula, LoopProgram, ProgramStep, ProgramTarget};
-        let len = |v: f64| Formula::literal(v, Dimension::Length).expect("finite");
-        let chain = LoopProgram::Chain(vec![
-            ProgramStep::At([len(0.0), len(0.0)]),
-            ProgramStep::Angle(Formula::literal(0.0, Dimension::Angle).expect("finite")),
-            ProgramStep::LineTo(ProgramTarget::AtX(len(0.01))),
-            ProgramStep::LineTo(ProgramTarget::Point([len(0.01), len(0.01)])),
-            ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(0.01)])),
-            ProgramStep::LineTo(ProgramTarget::Start),
-        ]);
-        let fresh = || {
-            let (mut driven, _) = with_profile_added(vec![
-                SessionOp::DeleteNode { node: placement() },
-                SessionOp::DeleteNode { node: extrude() },
-                SessionOp::DeleteNode {
-                    node: startup_node(0),
-                },
-                SessionOp::AddProfile {
-                    loops: vec![chain.clone()],
-                },
-            ]);
-            driven.quiet();
-            driven
-        };
+        let fresh = a_row_shown_as_written;
         let runs = |painted: Vec<(String, egui::Rect)>| -> Vec<String> {
             painted.into_iter().map(|(run, _)| run).collect()
         };
@@ -28728,6 +28717,65 @@ mod properties_pane_tests {
                 .iter()
                 .any(|run| run.contains(crate::pane::properties::OFFERED)),
             "the held row draws the offers line its hold block keys: {shown:?}"
+        );
+    }
+
+    /// **The coordinate picker keeps an expression.**
+    /// A leg runs until `x = w`. Picking "until y" either is greyed, as
+    /// every other choice that would drop an expression is
+    /// ([`crate::widgets::drops_driven`]), or keeps `w` somewhere. *Breaks
+    /// if* the draft holds the leg with no `w` in it.
+    #[test]
+    fn until_y_does_not_drop_the_expression_of_until_x() {
+        use pncad::document::{
+            Dimension, Formula, FreeVar, LoopProgram, ProgramStep, ProgramTarget, StepArg, VarName,
+        };
+        let len = |v: f64| Formula::literal(v, Dimension::Length).expect("finite");
+        let chain = LoopProgram::Chain(vec![
+            ProgramStep::At([len(0.0), len(0.0)]),
+            ProgramStep::Angle(Formula::literal(0.5, Dimension::Angle).expect("finite")),
+            ProgramStep::LineTo(ProgramTarget::AtX(len(0.01))),
+            ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(0.02)])),
+            ProgramStep::LineTo(ProgramTarget::Start),
+        ]);
+        let (mut driven, profile) = with_profile_added(vec![
+            SessionOp::DeclareVar {
+                name: VarName::from_static("w"),
+                value: FreeVar::continuous(Dimension::Length, 0.01),
+            },
+            SessionOp::DeleteNode { node: placement() },
+            SessionOp::DeleteNode { node: extrude() },
+            SessionOp::DeleteNode {
+                node: startup_node(0),
+            },
+            SessionOp::AddProfile { loops: vec![chain] },
+        ]);
+        driven.quiet();
+        let slot = SlotId::Profile {
+            loop_: 0,
+            step: 2,
+            arg: StepArg::TargetX,
+        };
+        driven.perform(SessionOp::SetSlotExpression {
+            node: profile,
+            slot,
+            text: "w".to_owned(),
+        });
+        driven.settle();
+        assert!(driven.row(profile, slot).driver.is_driven(), "premise");
+        driven.quiet();
+        driven.click("until x");
+        driven.click("until y");
+        driven.quiet();
+        let edit = driven.app.drafts.steps_edit.as_ref().expect("open");
+        let x = edit.held_row(driven.app.session.doc(), (0, 2), StepArg::TargetX);
+        let y = edit.held_row(driven.app.session.doc(), (0, 2), StepArg::TargetY);
+        assert!(
+            [&x, &y]
+                .into_iter()
+                .flatten()
+                .any(|row| row.driver.is_driven()),
+            "`w` drives neither coordinate now, and nothing said so: x {x:?}, y {y:?}"
         );
     }
 
@@ -31043,6 +31091,7 @@ mod properties_pane_tests {
                                 kind,
                                 SurfaceKind::Cylinder
                                     | SurfaceKind::Cone
+                                    | SurfaceKind::Spheroid
                                     | SurfaceKind::Torus
                                     | SurfaceKind::Spindle
                             );
@@ -32625,8 +32674,8 @@ mod properties_pane_tests {
         }
     }
 
-    /// **The plane a split or a mirror takes, drawn**: across the body it is
-    /// taken for, held and before the click.
+    /// **The plane a split, a mirror or a draft takes, drawn**: across the
+    /// body it is taken for, held and before the click.
     mod plane_marks {
         use super::*;
         use crate::marks::EdgeLane;
@@ -32754,6 +32803,95 @@ mod properties_pane_tests {
                     "in the plane of the boss's top: {circle:?}"
                 );
                 assert!(normal.z > 0.0 && normal.x.hypot(normal.y) < 1.0e-6);
+            }
+        }
+
+        /// **A draft's arrow is its pull**: into the body drafted from its own
+        /// face, hovered and held, and along the normal of a face of another
+        /// body, once a wall says which body is drafted.
+        ///
+        /// *Red if* the arrow is the plane's normal whatever is drafted, so
+        /// that the walls close in the way it does not point.
+        #[test]
+        fn a_drafts_arrow_is_its_pull() {
+            let (doc, [block, boss]) = bossed();
+            let mut driven = shown(doc, ToolKind::Draft);
+            let up = |driven: &Driven, lane| drawn(driven, lane).expect("drawn").1.z > 0.0;
+            let pos = window_pos_of(&driven, [0.0, 0.0, TOP]);
+            driven.hovered(pos);
+            assert!(!up(&driven, EdgeLane::OfferedFirst), "hovered");
+            driven.click_at(pos);
+            assert!(!up(&driven, EdgeLane::GivenFirst), "held");
+            assert_across(&driven, EdgeLane::GivenFirst, boss, "the boss's");
+
+            let wall = {
+                let mut face = top_of(&driven, block);
+                let run = driven.app.session.evaluation().expect("landed");
+                face.name = pncad::select::all_faces(run, face.name.node)
+                    .into_iter()
+                    .find(|name| matches!(name.path[..], [pncad::select::RoleSeg::Lateral(_)]))
+                    .expect("a side");
+                face
+            };
+            // The hover over the wall draws the arrow that its click gives,
+            // and not the one held as well.
+            driven.hovered(window_pos_of(
+                &driven,
+                [BOSS_BLOCK[0] / 2.0, 0.0, BOSS_BLOCK[2] / 2.0],
+            ));
+            assert!(up(&driven, EdgeLane::OfferedFirst), "the click's");
+            assert!(in_lane(&driven, EdgeLane::GivenFirst).is_empty());
+            driven.select(Selection::Face(wall));
+            assert!(up(&driven, EdgeLane::GivenFirst), "off the block's");
+            assert_across(&driven, EdgeLane::GivenFirst, block, "the block's");
+
+            // The neutral plane is lit beside the wall.
+            let held = driven.marks().highlight().held;
+            let lit = driven.on_screen().ids_of_target(&top_of(&driven, boss));
+            assert!(held.contains(&lit[0]), "{held:?}: {lit:?}");
+        }
+
+        /// **At the re-pick of a draft's pull, and of its neutral plane, the
+        /// picture draws the pull that the draft reads**: into the boss off
+        /// its top. A neutral plane moved leaves the pull, so the arrow
+        /// stands.
+        ///
+        /// *Red if* the arrow is drawn at one of the two alone, or follows
+        /// the neutral plane picked.
+        #[test]
+        fn a_re_pick_of_a_draft_draws_its_pull() {
+            let (doc, [_, boss]) = bossed();
+            let mut driven = shown(doc, ToolKind::Draft);
+            let top = top_of(&driven, boss);
+            let run = driven.app.session.evaluation().expect("landed");
+            let wall = pncad::select::all_faces(run, top.name.node)
+                .into_iter()
+                .find(|name| matches!(name.path[..], [pncad::select::RoleSeg::Lateral(_)]))
+                .expect("a side");
+            let made = driven.app.session.perform(SessionOp::AddDraft {
+                target: boss,
+                walls: vec![wall],
+                neutral: crate::session::ToolPlane::Face(top.clone()),
+                pull: crate::session::PullSense::AgainstTheNormal,
+                angle: crate::test_support::ang(0.05),
+            });
+            assert!(made.refusal.is_none(), "{:?}", made.refusal);
+            driven.quiet();
+            let made = made.made.expect("a draft");
+            for slot in [OperandSlot::Pull, OperandSlot::Neutral] {
+                let session = &driven.app.session;
+                let tool = crate::combine::RepickTool::aimed(
+                    session.committed_doc(),
+                    made,
+                    slot,
+                    witness(),
+                )
+                .expect("it re-picks")
+                .reading(session.committed_doc(), session.evaluation());
+                driven.app.tools.open_repick(tool);
+                driven.quiet();
+                let (_, normal) = drawn(&driven, EdgeLane::GivenFirst).expect("the pull");
+                assert!(normal.z < 0.0, "{slot:?}: {normal:?}");
             }
         }
 
@@ -33945,6 +34083,7 @@ mod properties_pane_tests {
                     ToolKind::Loft => "no loft section picked yet",
                     ToolKind::Sweep => "no profile picked yet",
                     ToolKind::Shell => "no shelled body picked yet",
+                    ToolKind::Draft => "no neutral plane picked yet: pick a face or a datum",
                     // The placement editor has no commit: it lands each
                     // change as it is made. A re-pick is opened on a slot
                     // and never by kind. The profile on a face opens over

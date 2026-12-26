@@ -7,8 +7,8 @@ The demo tour is the measure of the Python bindings (Ev, 2026-08-09, in
 > what a demo cannot do through the curated document surface is a
 > named gap, not a private exception.
 
-**Result: 50 of the 54 tour stops are authorable through Python today**
-— 34 outright, and 16 more only with a caveat the row states. 4 are
+**Result: 50 of the 55 tour stops are authorable through Python today**
+— 34 outright, and 16 more only with a caveat the row states. 5 are
 blocked, each by a missing door.
 
 What Python offers is listed in `crates/pncad-py/pncad.pyi`.
@@ -68,7 +68,7 @@ There is one row for each stop of the tour, in the tour's order.
 | 41 | `heatsink5` | YES\* | G8 | the fins are one repeated family. The test fuses them to the base one at a time, and does not round the base |
 | 42 | `heatsink7` | YES\* | G8 | as row 41 |
 | 43 | `heatsink9` | YES\* | G8 | as row 41 |
-| 44 | `bench` | YES\* | — | the stand is authored. Its turntable and its crate have no Python test yet (`work/pydoor/the-turntable-bench-has-no-python-row.md`) |
+| 44 | `bench` | YES\* | — | the stand is authored. Its turntable and its crate have no Python test yet (`work/demos/the-turntable-bench-has-no-python-row.md`) |
 | 45 | `torusvessel` | **YES** | — | — |
 | 46 | `torusvesselcup` | YES\* | — | no Python test yet. It is the vessel of row 45, opened at its mouth by `Node.shell` |
 | 47 | `fivewall` | YES\* | — | no Python test yet. The scene also reads each wall's surface back |
@@ -79,6 +79,7 @@ There is one row for each stop of the tour, in the tour's order.
 | 52 | `clevis` | YES\* | — | no Python test yet. `tests/test_mirror.py` does the same on a simpler plate |
 | 53 | `bench60` | YES\* | — | the bench of row 44 at 60° |
 | 54 | `bench90` | YES\* | — | the bench of row 44 at 90° |
+| 55 | `bearingplate` | NO | G20 | the plate is authored, its sizes typed in. The bracket is imported and measured whole: none of its faces can be read, and nothing can drill it |
 
 The rest is how the page is held true. A YES row is built by
 `crates/pncad-py/tests/test_north_star.py` and checked against the
@@ -153,6 +154,7 @@ assert abs(body.mass_properties(Settle.resolution(1e-6 * m).within(4096.0)).met(
 |---|---|---|---|
 | G2 | **A sweep along a path that leaves its plane** | 4 | a document's path is a flat chain of lines and arcs. It cannot hold a helix or a spline (`work/pydoor/the-klein-loop-sweep-has-no-document-spelling.md`) |
 | G17 | **Merging coplanar faces** | 0 | `Body::merge_coplanar_faces` is no node of a document. No scene needs it now that `Node.shell` opens a mouth |
+| G20 | **An imported body to model on** | 1 | a document cannot hold a STEP part, and an imported `Body` has no door to its faces and no boolean (`work/export/a-document-cannot-hold-an-imported-body.md`) |
 | G8 | **A repeated family fused into another body** | degrades 6 | a test. The nodes are all bound |
 
 This list sees only what a scene needs. A door that no scene uses is

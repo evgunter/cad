@@ -111,7 +111,7 @@ pub(crate) mod crossing;
 pub mod enclose;
 mod ends;
 pub mod exhaust;
-mod four;
+pub(crate) mod four;
 mod handle;
 mod implicit_chart;
 pub mod jet;
@@ -1536,6 +1536,10 @@ impl SsiError {
                 question: TorusQuestion::Gap,
                 diag,
             } => pair.tangent().decision().escalated(diag),
+            TorusPoseRefusal::PastRange { .. } => Self::UnsupportedCertificate {
+                what: "the farthest distance from the sphere's centre to the torus's core circle \
+                       is past what the representation carries",
+            },
             TorusPoseRefusal::Spent(cap) => Self::SectionSpent(cap),
         }
     }
@@ -1574,7 +1578,6 @@ impl SsiError {
         use crate::pair_section::ConeDecision;
         let tangency = [
             ConeDecision::SphereTangency.erased(),
-            ConeDecision::SphereTangency.floor().erased(),
             crate::pair_section::ruling::RulingRead::Tangency.erased(),
         ];
         match refusal {
@@ -2603,7 +2606,7 @@ impl DomainField {
 /// [`SsiError::TraceUnresolved`]'s ending. A short branch with a length
 /// is given the fit's samples by halving, so what is left is a touch or
 /// a branch along the slab, which is the slab's, the caller's box
-/// (`work/ssiedge/ssi-r3-slab-is-not-geometry.md`).
+/// (`work/ssi/ssi-r3-slab-is-not-geometry.md`).
 pub(crate) const TRACE_UNRESOLVED_RECOURSE: &str =
     "Recourse: name a slab that holds the intersection clear of its faces";
 

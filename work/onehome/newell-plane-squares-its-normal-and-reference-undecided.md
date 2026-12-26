@@ -22,3 +22,14 @@ The normal decided (`UnitVec3::new(normal_sum, "newell_plane_normal", band)`), a
 ## Merged from `newell-plane-normalizes-without-minting-the-unit-witness` (2026-12-24, tracker clean-up)
 
 `Vec3::normalize` can retire once its other undeciding caller goes too: `step-import`'s `recognize` (`recognize-normalizes-without-a-length-decision-and-cannot-mint-the-witness`). At `newell_plane`, about 460 measured calls all had `|N|²` decided positive, so no body is known to reach the poisoned plane.
+
+## Read 2026-12-26 (nothing run)
+
+Still so: `newell_plane` (`crates/geom-brep/src/newell.rs`) calls
+`normal_sum.normalize()`, then normalizes the seam's part square to it, then
+`geom::Frame::new`. By grep over `crates/`, its callers are still tests and
+fixtures only: `topo`'s `held.rs` (inside its `#[cfg(test)]` module),
+`near_run_bodies/rows.rs`, `test_support_fixtures.rs`, and files under
+`crates/topo/tests` and `crates/sweep/tests`. The mentions in `mesh`'s
+`planar.rs` and `step-import`'s `recognize.rs` are comments. So no user's
+body reaches the poisoned plane through this door today.
