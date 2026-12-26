@@ -178,7 +178,7 @@ pub use carrier_eq::{
     ConsumedExtent, CylinderPairData, carrier_eq,
 };
 pub use carrier_image::WallFoot;
-pub use carrier_net::CarrierEnclosureRefusal;
+pub use carrier_net::{CarrierEnclosureRefusal, spiric_taylor_over};
 pub use carrier_pose::PoseRead;
 pub use carrier_pose::{
     CarrierPose, CarrierPoseRefusal, Directions, Nest, PlanePair, PlaneRound, Posed, RoundPair,

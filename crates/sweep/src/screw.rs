@@ -58,14 +58,14 @@
 use core::fmt;
 use std::sync::Arc;
 
-use geom::cover::{Cover, CoverSpan, Site};
+use geom::cover::{Core, Cover, Site};
 use geom::{Curve3, NurbsCurve3, NurbsSurface, Screw, SweptByScrew};
 use geom_brep::curve_pair::SpanEnd;
 use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, FaceSense, FlatFit, Pcurve, ScrewFitError};
 use geom_core::spline::SplineError;
 use geom_core::{
     ArcSweep, Band, BandError, Decide, Indeterminate, Margin, Point2, Point3, Real, RigidMotion,
-    Sign, Size, Tol,
+    Sign, Size, Tol, UnitVec3,
 };
 use profile::{ConstructedSegment, PlanarChain, SketchPlane, ValidatedProfile};
 use topo::construction::{Construct, FaceSurface, MefSite, MevSite};
@@ -605,15 +605,13 @@ impl<T: Decide> Flat<T> {
         let lift = |p: Point2<T>| Point3::new(p.x, p.y, zero);
         let cover = match s.kind.get() {
             SweptKind::Line { .. } => Cover::segment(lift(s.a), lift(s.b)),
-            SweptKind::Arc { arc, .. } => Cover::arc(
-                &geom::Frame::new(
-                    lift(arc.centre),
-                    geom_core::Vec3::new(zero, zero, T::one()),
-                    geom_core::Vec3::new(T::one(), zero, zero),
-                ),
-                (arc.radius, arc.radius),
-                CoverSpan::Whole,
-            ),
+            SweptKind::Arc { arc, .. } => Cover::circle(Core {
+                axis: geom::Line {
+                    origin: lift(arc.centre),
+                    dir: UnitVec3::exact_z(),
+                },
+                radius: arc.radius,
+            }),
         }?;
         Some(cover.farthest_from(&Site::Point(lift(at))))
     }

@@ -3039,9 +3039,10 @@ impl<T: geom_core::Real> SelectionBall<T> {
 
 /// **The selection as its region about `q`** ([`SelectionBall`]). A ray
 /// reads two things off it. Its window, the radius either side of `q`
-/// along its unit direction: a crossing past the window's end would be
-/// missed, so the window must reach at least that far, and a cover's
-/// superset only lengthens it. And its lever, the arm the plane arm's
+/// along its unit direction and a little more ([`ray_crossings`]): a
+/// crossing past the window's end would be missed, so the window must
+/// reach at least that far, and a cover's superset only lengthens it. And
+/// its lever, the arm the plane arm's
 /// `d·n̂` is metered over: a ray that drifts off a face's plane by no
 /// more than the band's zero over that arm meets no point of the face
 /// when `q` starts definitely further off the carrier than that
@@ -4641,6 +4642,10 @@ fn carrier_roots<N: geom_core::decision::Names, T: geom_brep::ScalarLanes>(
 /// and its cell's chart rectangle. A proposal holds no `T`: the walk
 /// orders and counts it on the value channel, and stores nothing.
 ///
+/// The door drops what it could not read where that begins within the
+/// band's zero of the run's end. The run ends clear past every face
+/// ([`ray_crossings`]), so nothing dropped there is a crossing of one.
+///
 /// **A stretch near no point of the face says nothing about the face.**
 /// The door reads the carrier, which runs on past the face's trim: a ray
 /// that starts on the carrier off the face, or grazes it there, has a
@@ -5131,12 +5136,22 @@ pub(crate) fn ray_crossings<N: geom_core::decision::Names, T: geom_brep::ScalarL
     band: Band,
     rows: RayRows<N>,
 ) -> Result<RayCrossings<T>, RayFault<PointInSolidError>> {
-    // The ray's line runs through the ball's centre, so the window every
-    // crossing is searched in is the radius either side of it, and the
-    // margins are metered over the ball's lever ([`SelectionBall`]).
+    // The ray's line runs through the ball's centre, so every crossing
+    // stands within the radius of it, and the margins are metered over the
+    // ball's lever ([`SelectionBall`]).
+    //
+    // **A ray runs past the farthest point of its selection by more than
+    // the band**: its reach is the radius and twice the escalation. The
+    // radius can be the very advance of a crossing, and a window that
+    // begins within the band's zero of a span's end is off the span
+    // (`geom_brep::curve_face`'s `on_span`), so a ray that ended at the
+    // radius could lose its last crossing unread. The end has only to stand
+    // definitely past the farthest point, by more than one escalation, and
+    // twice it is such a point.
     let q = ball.center();
     let ray = &geom::Ray::starting(q, d, start);
-    let (reach, arm) = (ball.radius, ball.lever);
+    let past = band.escalate_width().times(geom_core::lit!(2.0)).at::<T>();
+    let (reach, arm) = (ball.radius + past, ball.lever);
     let mut crossings = Crossings::new();
     let turn_ray = TurnRay { band, rows };
     // A crossing at advance `t`, somewhere in `span`; behind the ray's
@@ -7122,6 +7137,83 @@ mod per_solid_entry_tests {
             at.iter().any(|t| (3.0..4.0).contains(t)),
             "the patch is crossed past the ball's radius from the origin: {at:?}"
         );
+    }
+
+    /// **A ray whose last crossing is the farthest point of its selection
+    /// reads it.** A tall square bar whose top is a spline face in four
+    /// flat cells, raised a little at their common corner: from a point far
+    /// down the bar's middle the peak is the farthest point of every face,
+    /// so the ball's radius is the ray's advance to its one crossing. A line
+    /// through a corner of the cells leaves a stretch unread there
+    /// (`geom_brep::curve_face::line_patch`), and one that begins at the
+    /// ray's end is off the ray. The peak is on or a little off the ray, and
+    /// the top faces either way: the ray reads the side it leaves, or
+    /// refuses, and never crosses nothing.
+    #[test]
+    fn a_ray_reads_a_crossing_at_the_farthest_point_of_its_selection() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let mut body =
+            crate::test_support_fixtures::brick::<f64>((0.0, 1.0), (0.0, 1.0), (-40.0, 1.0), tol);
+        let top = body
+            .faces()
+            .map(|(k, _)| k)
+            .find(|&k| {
+                let f = body.proven_face(k);
+                matches!(f.surface(), Ok(Surface::Plane { frame, .. }) if frame.origin().z > 0.5)
+            })
+            .expect("the bar has a top face");
+        let kv = || {
+            geom_core::spline::Knots::from(
+                geom_core::KnotVector::clamped(vec![0.0, 0.0, 0.5, 1.0, 1.0], 1).unwrap(),
+            )
+        };
+        let peak = 1.01;
+        let mut control = Vec::new();
+        for x in [0.0, 0.5, 1.0] {
+            for y in [0.0, 0.5, 1.0] {
+                let z = if x == 0.5 && y == 0.5 { peak } else { 1.0 };
+                control.push(Point3::new(x, y, z));
+            }
+        }
+        let patch = Surface::Nurbs(std::sync::Arc::new(
+            geom::NurbsSurface::new(kv(), kv(), control, vec![1.0; 9]).unwrap(),
+        ));
+        let key = body.get_face(top).unwrap().surface;
+        *body.surfaces.get_mut(key).unwrap() = crate::SurfaceSlot::plain(patch).unwrap();
+        crate::mint_pcurves_of(&mut body, &[top], tol).unwrap();
+        let sel = SolidFaces::select(&body, body.faces().map(|(k, _)| k).collect()).unwrap();
+        let up = geom::stated_direction(Vec3::new(0.0, 0.0, 1.0));
+        for turned in [false, true] {
+            let geos: Vec<_> = sel
+                .faces()
+                .iter()
+                .map(|&face| {
+                    let mut geo = face_geo(&body, face, &sel.charts, band).unwrap();
+                    if let FaceGeo::Spline { sense, .. } = &mut geo
+                        && turned
+                    {
+                        *sense = sense.reversed();
+                    }
+                    (face, geo)
+                })
+                .collect();
+            let leaves = if turned { Strict::Out } else { Strict::In };
+            for off in [0.0, 0.3, 1.0, 3.0, 30.0] {
+                let q = Point3::new(0.5 + off * tol.eps(), 0.5, -29.0);
+                let ball = selection_ball(&body, sel.faces(), q, band).unwrap();
+                assert!(
+                    (ball.radius() - (peak + 29.0)).abs() < 1e-9,
+                    "{}",
+                    ball.radius()
+                );
+                let got = cast_ray(&body, &RayFaces::every(&geos), ball, up, band);
+                assert!(
+                    got.is_err() || matches!(&got, Ok(Some(side)) if *side == leaves),
+                    "turned {turned}, {off} ε off the peak: {got:?}"
+                );
+            }
+        }
     }
 
     /// **A carrier crossing beside another face is no pair** (PR 5422's
