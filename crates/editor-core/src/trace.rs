@@ -324,7 +324,10 @@ pub(crate) fn step_runs_from_the_pen<S: crate::expr::Slot>(step: &ProgramStep<S>
 }
 
 /// Whether a target of `step` is one `is` names.
-fn step_targets<S: crate::expr::Slot>(step: &ProgramStep<S>, is: fn(&ProgramTarget<S>) -> bool) -> bool {
+fn step_targets<S: crate::expr::Slot>(
+    step: &ProgramStep<S>,
+    is: fn(&ProgramTarget<S>) -> bool,
+) -> bool {
     targets(step).into_iter().any(is)
 }
 

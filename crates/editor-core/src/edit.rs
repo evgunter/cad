@@ -2648,7 +2648,14 @@ fn lower_loops<P: crate::program::ProfilePayload>(
                 let loop_ = crate::program::program_index(li);
                 let seat = crate::OperandSlot::Point { loop_, step, arg };
                 let spoken = || node.clone();
-                points.push(lower_operand2(new, lowering, &spoken, seat, read, seat.kind())?);
+                points.push(lower_operand2(
+                    new,
+                    lowering,
+                    &spoken,
+                    seat,
+                    read,
+                    seat.kind(),
+                )?);
             }
         }
         let mut points = points.into_iter();
@@ -4948,7 +4955,10 @@ impl EditError {
                     by.mention(node),
                     format_args!(" cannot read "),
                     by.var(var),
-                    format_args!(" as its {}: it is a point of ", slot.label(profile::ReadAs::default())),
+                    format_args!(
+                        " as its {}: it is a point of ",
+                        slot.label(profile::ReadAs::default())
+                    ),
                     by.mention(of),
                     ", which is in other coordinates"
                 )?;
@@ -11498,9 +11508,7 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
                         outputs: Vec::new(),
                     }
                 }
-                WrittenDef::Select(..)
-                | WrittenDef::Pose(..)
-                | WrittenDef::Pick(..) => {
+                WrittenDef::Select(..) | WrittenDef::Pose(..) | WrittenDef::Pick(..) => {
                     unreachable!("a declaration lowers to no selection, pose or pick")
                 }
             };
@@ -12359,7 +12367,10 @@ fn set_slot<P: Clone + crate::program::ProfilePayload>(
     check_reads(new, &spoken, ExprSite::Slot(slot), &reader)?;
     // A number of a line or a point is held by the definition the node
     // reads, so writing it moves every reader of that.
-    let held = new.nodes.get(&id).and_then(|n| new.definition_number(n, slot));
+    let held = new
+        .nodes
+        .get(&id)
+        .and_then(|n| new.definition_number(n, slot));
     let target = match held {
         Some((read, at)) => new
             .vars_mut()

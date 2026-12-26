@@ -2171,7 +2171,10 @@ macro_rules! spec_roles {
                 $out.push(ArgRow::Number(twin(second, A::Bulge, A::Bulge2), b));
             }
             S::Via { q, target } => {
-                $out.push(ArgRow::Point(twin(second, PointArg::Via, PointArg::Via2), q));
+                $out.push(ArgRow::Point(
+                    twin(second, PointArg::Via, PointArg::Via2),
+                    q,
+                ));
                 target_roles!(target, second, $out);
             }
             S::Center { c, target, .. } => {
@@ -2181,11 +2184,17 @@ macro_rules! spec_roles {
             }
             S::Sweep { r, angle, .. } => {
                 $out.push(ArgRow::Number(carrier_radius_role(second), r));
-                $out.push(ArgRow::Number(twin(second, A::SweepVal, A::SweepVal2), angle));
+                $out.push(ArgRow::Number(
+                    twin(second, A::SweepVal, A::SweepVal2),
+                    angle,
+                ));
             }
             S::ArcLen { r, len, .. } => {
                 $out.push(ArgRow::Number(carrier_radius_role(second), r));
-                $out.push(ArgRow::Number(twin(second, A::ArcLenVal, A::ArcLenVal2), len));
+                $out.push(ArgRow::Number(
+                    twin(second, A::ArcLenVal, A::ArcLenVal2),
+                    len,
+                ));
             }
             S::End { target } => target_roles!(target, second, $out),
         }
@@ -2199,9 +2208,7 @@ macro_rules! step_roles {
         use ProgramStep as P;
         use StepArg as A;
         match $step {
-            P::Start(p) | P::At(p) | P::FarEndTo(p) => {
-                $out.push(ArgRow::Point(PointArg::Point, p))
-            }
+            P::Start(p) | P::At(p) | P::FarEndTo(p) => $out.push(ArgRow::Point(PointArg::Point, p)),
             P::Angle(e) => $out.push(ArgRow::Number(A::AngleVal, e)),
             P::Toward { dx, dy } => {
                 $out.push(ArgRow::Number(A::DirX, dx));
@@ -2764,7 +2771,9 @@ fn res_step<T: Decide>(s: &ProgramStep, res: &Leaf<'_, T>) -> Result<Step<T>, (S
             target: res_target(target, res)?,
         },
         ProgramStep::ArcOnto(t) => Step::ArcOnto(res_target(t, res)?),
-        ProgramStep::Fillet(e) => Step::Fillet { radius: res.number(e)? },
+        ProgramStep::Fillet(e) => Step::Fillet {
+            radius: res.number(e)?,
+        },
         ProgramStep::FilletArc { radius, spec } => Step::FilletArc {
             radius: res.number(radius)?,
             spec: res_spec(spec, res)?,
@@ -4594,7 +4603,9 @@ impl<S: crate::expr::Slot> SlotPayload<S> for ProfileProgram<S> {
 }
 
 /// The operand row of a point argument; `None` for a number's.
-fn point_row<N, R>(((loop_, step), row): ((u32, u32), ArgRow<N, R>)) -> Option<(crate::OperandSlot, R)> {
+fn point_row<N, R>(
+    ((loop_, step), row): ((u32, u32), ArgRow<N, R>),
+) -> Option<(crate::OperandSlot, R)> {
     match row {
         ArgRow::Point(arg, read) => Some((crate::OperandSlot::Point { loop_, step, arg }, read)),
         ArgRow::Number(..) => None,

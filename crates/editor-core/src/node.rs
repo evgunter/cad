@@ -984,9 +984,7 @@ impl SlotId {
     pub fn definition_number(self) -> Option<(crate::OperandSlot, crate::pose2::Pose2Number)> {
         use crate::pose2::Pose2Number;
         match self {
-            Self::AxisLine(moved) => {
-                Some((crate::OperandSlot::AxisLine, Pose2Number::Move(moved)))
-            }
+            Self::AxisLine(moved) => Some((crate::OperandSlot::AxisLine, Pose2Number::Move(moved))),
             Self::Profile {
                 loop_,
                 step,

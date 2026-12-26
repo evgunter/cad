@@ -281,7 +281,10 @@ impl AuthoredStep {
 
     /// Step `index` of `program`, or `None` past its end.
     #[must_use]
-    pub fn of_program<S: crate::expr::Slot>(program: &LoopProgram<S>, index: usize) -> Option<Self> {
+    pub fn of_program<S: crate::expr::Slot>(
+        program: &LoopProgram<S>,
+        index: usize,
+    ) -> Option<Self> {
         let mut prefix = program.shape();
         if index >= prefix.len() {
             return None;
