@@ -47,7 +47,6 @@ pub(super) const AREA_CELLS_PER_SPAN: usize = 32;
 /// | (11, 1) | 74.2 | 23 | 10 389 | 7 280 |
 /// | (2, 2) | 30.5 | 18 | 2 291 | 1 536 |
 /// | (4, 4) | 124.3 | 50 | 9 706 | 6 272 |
-// work-bound: unspendable — no loop: what a cell is charged
 const fn w_area_cell(rational: bool, p: usize, q: usize) -> usize {
     let row = (q + 1) * (q + 1);
     if rational {
@@ -59,7 +58,6 @@ const fn w_area_cell(rational: bool, p: usize, q: usize) -> usize {
 
 /// Weight of one block's bounds: `|S_u×S_v|`'s range and its slopes', off
 /// the quotient statement restricted to the block ([`MeasureCells`]).
-// work-bound: unspendable — no loop: what a block is charged
 const fn w_area_hull(rational: bool, p: usize, q: usize) -> usize {
     let longest = if p > q { p } else { q };
     (if rational { 48 } else { 24 }) * p * q * longest

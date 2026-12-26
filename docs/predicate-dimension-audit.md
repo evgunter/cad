@@ -3050,6 +3050,9 @@ Flagged, NOT fixed here (dispositions):
   they end the walk in `MassPropsError::Undetermined`, a refusal the log's
   own two readings show undecided. `Claim::holds_at` asks the same way
   whether that refusal's told tolerance or range would hold, typed back.
+  `ClaimRound::at_least_area` (`topo/src/props.rs`) asks it at the round's
+  own flux and the least area it holds, which says whether the claim waits
+  on an area or on the flux alone.
   Logged, they put two more questions a
   round under a name that asked one. **Carried as
   `k_stats::unlogged("F63", ..)`**. Not a `decide_flagged` site;
