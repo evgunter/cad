@@ -422,9 +422,16 @@ impl MassPropsError {
                         "{head}: an approximating surface: {}",
                         read_at(error, at_rest(at))
                     ),
-                    E::ApproxUnfitted { .. } => write!(
+                    E::Screw { error, .. } => write!(f, "{head}: a screw's wall: {error}"),
+                    E::ApproxUnfitted { of, .. } => write!(
                         f,
-                        "{head}: an approximating surface the base fits no offset of. {}",
+                        "{head}: {}. {}",
+                        match of {
+                            geom::DescribedKind::Offset =>
+                                "an approximating surface the base fits no offset of",
+                            geom::DescribedKind::Screw =>
+                                "a screw's wall, which the base does not certify",
+                        },
                         geom_core::NOT_YET_ENDING
                     ),
                     E::Band(error) => write!(f, "{head}: {error}"),
@@ -2275,10 +2282,18 @@ pub(crate) fn read_sign<U: Decide>(
         }
     };
     match decided {
-        Ok(Decided { sign, margin }) => match sign {
+        Ok(Decided {
+            sign,
+            margin,
+            predicate,
+        }) => match sign {
             Sign::Positive => RoleRead::Decided(ShellRole::Outer),
             Sign::Negative => RoleRead::Decided(ShellRole::Void),
-            Sign::Zero => RoleRead::Unread(RoleUnread(Ok(Classified { margin, band }))),
+            Sign::Zero => RoleRead::Unread(RoleUnread(Ok(Classified {
+                margin,
+                band,
+                predicate,
+            }))),
         },
         Err(source) => RoleRead::Unread(RoleUnread(Err(source))),
     }
@@ -6876,6 +6891,12 @@ struct References<T: Decide> {
 
 /// How far a quadrature region must lie from its shell's point, in its
 /// own extent, to be carried ([`References`]).
+///
+/// It decides how much work a width costs, and never whether the bracket
+/// holds. A carry adds a width of its own, so a region has to lie some way
+/// off before one pays, and 16 is where that is known to hold. A smaller
+/// reach saves work on some bodies, and which one is right is open
+/// (`work/quad/a-region-under-sixteen-extents-off-is-read-at-eight-times-the-work.md`).
 const CARRY_REACH: f64 = 16.0;
 
 /// One carried quadrature region of a shell: its faces, its point `c_g`,
@@ -7542,7 +7563,7 @@ pub(crate) fn read_seam_regions<T: AtRestPolicy>(
         let Ok(surface) = body.proven_face(key).surface() else {
             continue;
         };
-        if !matches!(surface, Surface::Torus { .. } | Surface::Sphere { .. })
+        if !(surface.closes_over_poles() || matches!(surface, Surface::Torus { .. }))
             || regions.iter().any(|r| r.members.contains(&key))
         {
             continue;
@@ -8113,6 +8134,9 @@ fn face_flux_about<T: Decide>(
                 | Surface::Cylinder { .. }
                 | Surface::Plane { .. }
                 | Surface::Sphere { .. }
+                // No lane measures a spheroid, and the refusal is its
+                // kind's, ring or none.
+                | Surface::Spheroid { .. }
                 | Surface::Torus { .. }
                 | Surface::Nurbs(_)
                 | Surface::Approx(_) => true,
@@ -10566,7 +10590,8 @@ mod wiring_rows {
 /// The trait also carries the ten INJECTED DOORS whose presence is a
 /// per-scalar fact, for the same reason it carries the gates: it is
 /// the per-scalar policy home. [`AtRestPolicy::offset_fit_lane`] is
-/// the offset fit's, [`AtRestPolicy::fitted_lane`] is the fitted
+/// the offset fit's, [`AtRestPolicy::screw_lane`] is a screw wall's
+/// certificate's, [`AtRestPolicy::fitted_lane`] is the fitted
 /// pcurve derivations', [`AtRestPolicy::spline_foot`] is the spline
 /// re-anchor's, [`AtRestPolicy::section_lane`] and
 /// [`AtRestPolicy::ssi_lane`] are the two marches', [`AtRestPolicy::shell_door`]
@@ -10622,7 +10647,7 @@ pub trait AtRestPolicy:
     /// as the per-scalar policy that cut leaves standing): the door
     /// itself is a value the passes take as a parameter, and this is
     /// the one place each scalar's answer is written. The same holds
-    /// of every door beside it: eleven doors, one policy. No door is a
+    /// of every door beside it: twelve doors, one policy. No door is a
     /// trait a scalar implements; each door's value is held through a
     /// sealed `…Of` trait whose implementors are the door and
     /// [`geom_core::NoLane`], except the anchor's place
@@ -10630,6 +10655,11 @@ pub trait AtRestPolicy:
     /// every scalar and is held as itself: only its constructor is
     /// bounded, so at a dual it has no value.
     fn offset_fit_lane() -> Option<Self::OffsetFitLane>;
+
+    /// **This scalar's door that certifies a screw's wall**
+    /// ([`geom_brep::ScrewLane`]), or `None` at a dual, which certifies
+    /// nothing (DL1): read by check 1 and by a copy-out's earning.
+    fn screw_lane() -> Option<geom_brep::ScrewLane<Self>>;
 
     /// What this scalar holds [`AtRestPolicy::fitted_lane`]'s lane as: the
     /// lane where the scalar certifies, [`geom_core::NoLane`] at a dual.
@@ -10678,11 +10708,14 @@ pub trait AtRestPolicy:
     /// spline-face lane ([`geom_brep::NurbsLane::chart_meetings`], the
     /// curve × face table's spline-face arm), read at the certifying
     /// scalars, and `None` at a dual, where the lane refuses the class by name.
+    /// With `off`, for the one face it reads
+    /// ([`geom_brep::NurbsLane::chart_meetings_on`]).
     fn spline_chart_meetings(
         carrier: &geom::Curve3<Self>,
         params: (Self, Self),
         chart: &geom::NurbsSurface<Self>,
         band: geom_core::Band,
+        off: Option<geom_brep::curve_face::spline_face::OffTheFace<'_>>,
     ) -> Option<
         Result<
             Vec<geom_brep::curve_face::spline_face::ChartMeeting<Self>>,
@@ -10919,9 +10952,10 @@ pub trait AtRestPolicy:
     /// ([`crate::MadeRead`]). Nothing that read finds refuses. An operand
     /// or a result of one solid reads nothing.
     ///
-    /// The door added no material: each solid of the result lies within
-    /// one of the operand's, so an overlap of two is the operand's, and
-    /// nothing is said of it.
+    /// An overlap of two solids that the operand held is the operand's, and
+    /// nothing is said of it. One that material the door added makes is new:
+    /// the door states what that material reaches
+    /// ([`crate::AddedMaterial`]), and it is handed back as stated.
     ///
     /// # Errors
     ///
@@ -11282,6 +11316,10 @@ impl AtRestPolicy for f64 {
         Some(geom_brep::OffsetFitLane::fit())
     }
 
+    fn screw_lane() -> Option<geom_brep::ScrewLane<Self>> {
+        Some(geom_brep::ScrewLane::certified())
+    }
+
     type FittedLane = geom_brep::FittedLane<Self>;
 
     /// The decide-with-escalation lane certifies, so it derives fitted
@@ -11301,13 +11339,14 @@ impl AtRestPolicy for f64 {
         params: (Self, Self),
         chart: &geom::NurbsSurface<Self>,
         band: geom_core::Band,
+        off: Option<geom_brep::curve_face::spline_face::OffTheFace<'_>>,
     ) -> Option<
         Result<
             Vec<geom_brep::curve_face::spline_face::ChartMeeting<Self>>,
             geom_brep::curve_face::spline_face::SplineFaceRefusal,
         >,
     > {
-        Some(geom_brep::NurbsLane::certified().chart_meetings(carrier, params, chart, band))
+        Some(geom_brep::NurbsLane::certified().chart_meetings_on(carrier, params, chart, band, off))
     }
 
     type NurbsLane = geom_brep::NurbsLane<Self>;
@@ -11451,6 +11490,10 @@ impl AtRestPolicy for geom_core::Probe {
         None
     }
 
+    fn screw_lane() -> Option<geom_brep::ScrewLane<Self>> {
+        Some(geom_brep::ScrewLane::certified())
+    }
+
     type FittedLane = geom_brep::FittedLane<Self>;
 
     /// Certification rights, not the scalar a derivation is written
@@ -11473,13 +11516,14 @@ impl AtRestPolicy for geom_core::Probe {
         params: (Self, Self),
         chart: &geom::NurbsSurface<Self>,
         band: geom_core::Band,
+        off: Option<geom_brep::curve_face::spline_face::OffTheFace<'_>>,
     ) -> Option<
         Result<
             Vec<geom_brep::curve_face::spline_face::ChartMeeting<Self>>,
             geom_brep::curve_face::spline_face::SplineFaceRefusal,
         >,
     > {
-        Some(geom_brep::NurbsLane::certified().chart_meetings(carrier, params, chart, band))
+        Some(geom_brep::NurbsLane::certified().chart_meetings_on(carrier, params, chart, band, off))
     }
 
     type NurbsLane = geom_brep::NurbsLane<Self>;
@@ -11624,6 +11668,10 @@ impl AtRestPolicy for geom_core::interval::Interval {
         None
     }
 
+    fn screw_lane() -> Option<geom_brep::ScrewLane<Self>> {
+        Some(geom_brep::ScrewLane::certified())
+    }
+
     type FittedLane = geom_brep::FittedLane<Self>;
 
     /// The certified interval scalar derives fitted pcurves: its
@@ -11643,13 +11691,14 @@ impl AtRestPolicy for geom_core::interval::Interval {
         params: (Self, Self),
         chart: &geom::NurbsSurface<Self>,
         band: geom_core::Band,
+        off: Option<geom_brep::curve_face::spline_face::OffTheFace<'_>>,
     ) -> Option<
         Result<
             Vec<geom_brep::curve_face::spline_face::ChartMeeting<Self>>,
             geom_brep::curve_face::spline_face::SplineFaceRefusal,
         >,
     > {
-        Some(geom_brep::NurbsLane::certified().chart_meetings(carrier, params, chart, band))
+        Some(geom_brep::NurbsLane::certified().chart_meetings_on(carrier, params, chart, band, off))
     }
 
     type NurbsLane = geom_brep::NurbsLane<Self>;
@@ -11820,6 +11869,10 @@ where
         None
     }
 
+    fn screw_lane() -> Option<geom_brep::ScrewLane<Self>> {
+        Some(geom_brep::ScrewLane::certified())
+    }
+
     type FittedLane = geom_brep::FittedLane<Self>;
 
     fn fitted_lane() -> Option<Self::FittedLane> {
@@ -11837,13 +11890,14 @@ where
         params: (Self, Self),
         chart: &geom::NurbsSurface<Self>,
         band: geom_core::Band,
+        off: Option<geom_brep::curve_face::spline_face::OffTheFace<'_>>,
     ) -> Option<
         Result<
             Vec<geom_brep::curve_face::spline_face::ChartMeeting<Self>>,
             geom_brep::curve_face::spline_face::SplineFaceRefusal,
         >,
     > {
-        Some(geom_brep::NurbsLane::certified().chart_meetings(carrier, params, chart, band))
+        Some(geom_brep::NurbsLane::certified().chart_meetings_on(carrier, params, chart, band, off))
     }
 
     type NurbsLane = geom_brep::NurbsLane<Self>;
@@ -12010,6 +12064,10 @@ where
         None
     }
 
+    fn screw_lane() -> Option<geom_brep::ScrewLane<Self>> {
+        None
+    }
+
     type FittedLane = geom_core::NoLane;
 
     /// **A dual does not certify** (DL1), and a fitted pcurve's
@@ -12040,6 +12098,7 @@ where
         _params: (Self, Self),
         _chart: &geom::NurbsSurface<Self>,
         _band: geom_core::Band,
+        _off: Option<geom_brep::curve_face::spline_face::OffTheFace<'_>>,
     ) -> Option<
         Result<
             Vec<geom_brep::curve_face::spline_face::ChartMeeting<Self>>,

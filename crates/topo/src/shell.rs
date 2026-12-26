@@ -97,7 +97,8 @@
 //! `S` thickens EVERY boundary, outer inward and each void outward, with
 //! no void-specific sign anywhere in the construction.
 //!
-//! Cost is offset mint + certification + one structural insertion. The
+//! Cost is offset mint + certification + a reading of each moved face's
+//! edges against each other + one structural insertion. The
 //! boolean's machinery does not run, and that is pinned structurally
 //! rather than asserted in prose (`shell_runs_no_intersection_machinery`,
 //! which reads the verdict log for the crossing pipeline's own
@@ -1109,14 +1110,33 @@ impl<T: Real> AsShelled<'_, T> {
                 f,
                 "a wall this thick carries an edge of a face into another edge of that face, \
                  where the two share no corner, and the shell adds none. Recourse: \
-                 {THINNER_WALL}, or turn a round wall so that its seam stands clear of the \
-                 other edge"
+                 {THINNER_WALL}, or, where one of them is a round wall's seam, turn that wall \
+                 so that the seam stands clear of the other"
             ),
-            R::MovedCornersPass { .. } => write!(
+            R::MovedCornersPass {
+                cause: crate::replace_face::PassCause::UsedUp(face),
+                ..
+            } => write!(
+                f,
+                "a wall this thick leaves {face} no width: the walls on either side of it meet \
+                 across it. Recourse: {THINNER_WALL}"
+            ),
+            R::MovedCornersPass {
+                cause: crate::replace_face::PassCause::Seam,
+                ..
+            } => write!(
                 f,
                 "a wall this thick carries two corners of a face past each other along the edge \
                  between them. Recourse: {THINNER_WALL}, or turn a round wall so that its seam \
                  stands farther from the other corner"
+            ),
+            R::MovedCornersPass {
+                cause: crate::replace_face::PassCause::Unnamed,
+                ..
+            } => write!(
+                f,
+                "a wall this thick carries two corners of a face past each other along the edge \
+                 between them. Recourse: {THINNER_WALL}"
             ),
             R::CornerSection {
                 verdict: verdict @ crate::offset_derive::CornerVerdict::NoRoot,
@@ -2585,7 +2605,13 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
         .map_err(|refusal| ShellError::Carry { refusal })?;
     // A shell decides no coincidence of its own, so its gate's rows are
     // its first.
-    let made = crate::Made::of(body, &lineage(&out_body, &naming), &out_body, 0);
+    let made = crate::Made::of(
+        body,
+        &lineage(&out_body, &naming),
+        &out_body,
+        0,
+        crate::AddedMaterial::Nothing,
+    );
     let crate::FinishedMade { body, read } =
         T::finish_made(crate::Built::of(out_body).recording(carried), &made, tol)
             .map_err(|findings| ShellError::NotValid { findings })?;
@@ -4801,7 +4827,11 @@ fn chart_read<T: Decide>(
     {
         return Ok(None);
     }
-    let (tau, v_lever) = (T::tau(), chart.v_lever());
+    // A chart with no one `v` lever (a spheroid's) has no flat picture.
+    let Some(v_lever) = chart.v_lever() else {
+        return Ok(None);
+    };
+    let tau = T::tau();
     let mut out = Vec::new();
     let mut reference: Option<T> = None;
     for run in runs {
@@ -4955,7 +4985,13 @@ fn offending_face<T: Real>(body: &Body<T>, error: &ReplaceFaceError<T>) -> Optio
         | ReplaceFaceError::GroupChartsDiffer { face, .. }
         | ReplaceFaceError::PendingSurface { face }
         | ReplaceFaceError::ApexWindow { face, .. }
-        | ReplaceFaceError::ApexWindowUnknown { face } => Some(*face),
+        | ReplaceFaceError::ApexWindowUnknown { face }
+        | ReplaceFaceError::MovedCornersPass {
+            cause: crate::replace_face::PassCause::UsedUp(crate::replace_face::UsedUp { face, .. }),
+            ..
+        }
+        | ReplaceFaceError::MovedEdgesMeet { face, .. }
+        | ReplaceFaceError::MovedEdgesUnread { face, .. } => Some(*face),
         ReplaceFaceError::TogetherCorner { vertex, .. }
         | ReplaceFaceError::TogetherAxialCorner { vertex, .. }
         | ReplaceFaceError::CornerSection { vertex, .. }
@@ -4977,9 +5013,10 @@ fn offending_face<T: Real>(body: &Body<T>, error: &ReplaceFaceError<T>) -> Optio
         | ReplaceFaceError::NurbsLaneUnsupported { edge, .. }
         | ReplaceFaceError::NeighborPoseUnroutable { edge, .. }
         | ReplaceFaceError::MovedEdgeOffRegion { edge, .. }
-        | ReplaceFaceError::MovedEdgesMeet { edge, .. }
-        | ReplaceFaceError::MovedEdgesUnread { edge, .. }
-        | ReplaceFaceError::MovedCornersPass { edge }
+        | ReplaceFaceError::MovedCornersPass {
+            edge,
+            cause: crate::replace_face::PassCause::Seam | crate::replace_face::PassCause::Unnamed,
+        }
         | ReplaceFaceError::EdgeUncovered { edge, .. }
         | ReplaceFaceError::NeighborPairUnroutable { edge, .. }
         | ReplaceFaceError::FittedBoundaryUnsupported { edge, .. }
@@ -5506,16 +5543,19 @@ fn footprints_may_overlap<T: Decide>(
 /// transversal (they diverge across the pair by more than the band),
 /// both faces are cut by `L`, the line the two planes share, and the
 /// two sets of `L` they cover are compared. Two planar regions in
-/// transversal planes meet only on `L`, so the pair is clear exactly
-/// when those sets meet only where the two faces are joined: along a
-/// moved common edge, which lies on `L` and which both faces hold, or
-/// at a shared vertex. So the overlap of the two sets, less every
-/// moved common edge and every shared vertex (widened to twice the
-/// escalation width), is the margin: Positive refuses
-/// [`ShellError::OffsetsCross`], and so does Zero, a touch away from
-/// where the faces are joined. A pair parallel to the band is
-/// not read: facing, it is [`wall_clearance`]'s; facing the same way,
-/// its moved planes stay parallel and cannot cross.
+/// transversal planes meet only on `L`, and a face whose boundary does not
+/// cross itself covers just its cut of `L`. Every offset door has read that
+/// no two edges of a face it moved cross ([`crate::edges_apart`]), and no
+/// door reads an edge that crosses itself, as a spline edge can: a face
+/// with one may cover more than its cut. With none, the pair is
+/// clear exactly when those sets meet only where the two faces are joined:
+/// along a moved common edge, which lies on `L` and which both faces hold,
+/// or at a shared vertex. So the overlap of the two sets, less every moved
+/// common edge and every shared vertex (widened to twice the escalation
+/// width), is the margin: Positive refuses [`ShellError::OffsetsCross`],
+/// and so does Zero, a touch away from where the faces are joined. A pair
+/// parallel to the band is not read: facing, it is [`wall_clearance`]'s;
+/// facing the same way, its moved planes stay parallel and cannot cross.
 ///
 /// Each set is the face's region cut by `L`, by crossing parity over
 /// its boundary. Every boundary vertex is put on one side of `L` by a
@@ -6152,7 +6192,11 @@ const ARC_SPLIT_BUDGET: usize = 1024;
 pub(crate) fn boxes_apart<T: Decide>(a: &MovedWall<T>, b: &MovedWall<T>, band: Band) -> bool {
     let apart = |gap: T| {
         matches!(
-            decide(ShellRead::MovedWallsApart, Margin::of(gap), band),
+            decide(
+                ShellRead::MovedWallsApart,
+                Margin::of(gap).zero_as_read(),
+                band
+            ),
             Ok(Sign::Positive)
         )
     };
@@ -6400,6 +6444,7 @@ mod tests {
         let (zero, ending) = render(Refused::Zero(Classified {
             margin: geom_core::MarginDiag::value(5e-10),
             band,
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
         }));
         assert_eq!(
             zero,

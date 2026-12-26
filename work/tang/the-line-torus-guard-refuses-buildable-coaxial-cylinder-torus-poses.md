@@ -65,6 +65,16 @@ The work is unchanged. Gluing these needs the line × torus door to stop
 missing within the band. Then the guard can admit a ruling that crosses
 the circle.
 
+## A cone beside a torus is the same pose (2026-12-24)
+
+`geom_brep::coaxial_tangent` reads a cone and a torus too, and a cone's
+seam ruling crosses the circle as a rod's does, so the guard unglues
+every such pair. Pinned by `a_coaxial_cone_and_torus_refuse_typed`
+(`crates/sweep/tests/a_coaxial_kiss_along_a_circle.rs`): a ring on a
+frustum's wall and inside it. The third pose there, a ring under a dish
+whose cone's other nappe passes through the tube, is not one the guard
+holds: its carriers cross off the circle, so `coaxial_tangent` gives none.
+
 ## Merged from `a-rim-locus-tangency-through-two-faces-interiors-mints-no-face-face-row`
 
 The torus in a bore of radius `R + r` (`a_torus_in_a_bore_refuses_typed`) is this row's too. When the guard admits a ruling that crosses the circle, that pose must also mint the face–face row for the circle running through both faces' interiors, as the ball in a bore and the torus on a plate do (C7, `crates/topo/README.md`), and `census`'s `tangent_pair_at_rest` must read the same circle.

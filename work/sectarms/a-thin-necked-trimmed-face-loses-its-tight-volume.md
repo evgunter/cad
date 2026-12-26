@@ -2,8 +2,9 @@
 id: a-thin-necked-trimmed-face-loses-its-tight-volume
 kind: issue
 title: A trimmed face with a thin neck spends the whole budget for a wide volume, where it finished in one round before PR 10039
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-26
 priority: P1
 cost: M
 ---
@@ -84,3 +85,11 @@ each of these is inside what 1e-8 m of its own area allows.
 Walls of this shape finish as they did, or the wider answer is shown to be
 owed; and a row holds the rounds or the spend of one of them. None went red
 when the spend moved.
+
+## Closed (2026-12-26)
+
+PR 10496 lets a cut of a trim curve stand on the corner that leads its cell.
+The four walls end in one round again, at widths of 1.4e-12, 5.6e-13, 6.8e-13
+and 6.6e-13, spending 0.6 to 3.7 million. The neck had no part in it: one
+stored curve holds the trim's straight sides, and a cut landed beside each
+corner. `props::quad::trimmed::corner_rows` holds the four.

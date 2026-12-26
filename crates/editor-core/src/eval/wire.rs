@@ -71,6 +71,9 @@ pub(crate) struct OpOut<T: topo::AtRestPolicy + Decide> {
     /// The pairs its gate could not read of the cells the op made
     /// (`NodeValue::unread`).
     pub unread: Arc<[(u8, topo::ValidationError)]>,
+    /// What material the op added does to another solid
+    /// (`NodeValue::added`).
+    pub added: Arc<[crate::checks::at_rest::AddedReading]>,
 }
 
 impl<T: topo::AtRestPolicy + Decide> OpOut<T> {
@@ -84,6 +87,7 @@ impl<T: topo::AtRestPolicy + Decide> OpOut<T> {
             motion: None,
             need: geom_core::WorkNeed::ONE,
             unread: Arc::new([]),
+            added: Arc::new([]),
         }
     }
 
@@ -189,8 +193,9 @@ impl<T: topo::AtRestPolicy + Decide> OpOut<T> {
 
     /// This output with what its door's gate decided of the cells it made,
     /// `made[port]` over output `port`: each touch a row past the op's own,
-    /// its cells named as that output names them, and each pair left
-    /// unread kept for the at-rest check.
+    /// its cells named as that output names them, and each pair left unread
+    /// and each overlap that material the op added makes kept for the at-rest
+    /// check.
     ///
     /// # Errors
     ///
@@ -203,9 +208,13 @@ impl<T: topo::AtRestPolicy + Decide> OpOut<T> {
     ) -> Result<Self, NodeErrorKind> {
         let mut rows = self.coincidences.to_vec();
         let mut unread = Vec::new();
+        let mut added = Vec::new();
         for (port, read) in (0u8..).zip(made) {
             unread.extend(read.unread.into_iter().map(|finding| (port, finding)));
-            if read.rows.is_empty() {
+            let sure = read.overlaps.into_iter().map(|pair| (pair, true));
+            let unsure = read.undecided.into_iter().map(|pair| (pair, false));
+            let pairs: Vec<_> = sure.chain(unsure).collect();
+            if read.rows.is_empty() && pairs.is_empty() {
                 continue;
             }
             let output = doc.output(id, port).unwrap_or_else(|| {
@@ -219,10 +228,16 @@ impl<T: topo::AtRestPolicy + Decide> OpOut<T> {
                 )
                 .map_err(NodeErrorKind::Naming)?,
             );
+            let table = self.outputs[usize::from(port)].table();
+            for pair in pairs {
+                let reading = crate::checks::at_rest::AddedReading::of((id, output), table, pair);
+                added.push(reading.map_err(NodeErrorKind::Naming)?);
+            }
         }
         Ok(Self {
             coincidences: rows.into(),
             unread: unread.into(),
+            added: added.into(),
             ..self
         })
     }
@@ -3264,18 +3279,19 @@ fn wire_blend<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
         b: None,
         tool: None,
     };
+    let groups = grouped_past(target_value, &operand, &out.made);
     OpOut::plain(
-        ValuePayload::Body(super::Framed::in_frame(
-            Arc::new(out.body),
-            operand.frame().clone(),
-        )),
+        ValuePayload::Body(
+            super::Framed::in_frame(Arc::new(out.body), operand.frame().clone()).grouped(groups),
+        ),
         table,
     )
     .holding(
         super::Citing::Own,
         vec![crate::coincide::CitedInput::Read(target_read)],
     )
-    .recording(&out.coincidences, &inputs)
+    .recording(&out.coincidences, &inputs)?
+    .reading_made(doc, id, vec![out.made])
 }
 
 /// **The groups of what a door that reads the cells it made hands back**
@@ -4520,7 +4536,6 @@ fn wire_split<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
         target,
         &target_table,
         &body,
-        tol,
     )
     .map_err(NodeErrorKind::Naming)?;
     // Each half is its own output with its own names (N1, the scope).
@@ -7356,7 +7371,8 @@ pub fn loft_section_planes(
 /// [`loft_section_planes`] has its planes: the edges of its body that run
 /// between two sections' own points, each flattened from the lower
 /// section's end or the upper's. A strut through several slabs is an edge
-/// in each at v-degree 1, and two that are one edge are said once. Empty
+/// in each at v-degree 1, one whose walls turn is an edge for each piece
+/// it is parted into, and two that are one edge are said once. Empty
 /// for a node that is no loft, or one that `evaluation` has no body of.
 #[doc(hidden)]
 #[must_use]
@@ -7365,7 +7381,7 @@ pub fn loft_struts(
     evaluation: &super::Evaluation<f64>,
     node: RecipeNodeId,
 ) -> Vec<Vec<Point3<f64>>> {
-    use crate::names::{EntityKey, RoleSeg as R};
+    use crate::names::{EntityKey, Qualifier, RoleSeg as R};
     // The chords that a strut that is no straight line is drawn in.
     const CHORDS: u32 = 16;
     let built = || {
@@ -7380,10 +7396,15 @@ pub fn loft_struts(
     let Some((body, names)) = built() else {
         return Vec::new();
     };
-    // A sub-arc joint is a seam inside a wall, and no strut.
+    // A sub-arc joint is a seam inside a wall, and no strut. A piece of a
+    // strut has the strut's name, and its ends after it.
     let strut = |path: &[R]| {
+        let whole = match path {
+            [whole @ .., R::Fragment(Qualifier::Ends(_))] => whole,
+            whole => whole,
+        };
         matches!(
-            path,
+            whole,
             [R::LoftSeam(_)] | [R::LoftWall(_), R::AtStrut(_) | R::AtFacing(..)]
         )
     };
@@ -7477,10 +7498,20 @@ fn wire_sweep<T: crate::mate::SolveScalar + topo::AtRestPolicy>(
 ) -> OpResult<T> {
     let section = section_value(profile_view, profile)?;
     let chain = path_value(path_view, path)?;
-    let (legs, places) =
-        path_legs(&chain, heading(vals, SlotId::Heading)).map_err(NodeErrorKind::PathSweep)?;
+    let (legs, places) = path_legs(
+        &chain,
+        section_radius(&section.validated),
+        heading(vals, SlotId::Heading),
+        band(tol)?,
+    )
+    .map_err(NodeErrorKind::PathSweep)?;
     let built = sweep::path_sweep::<T>(&section.validated, &legs, tol).map_err(|e| {
-        NodeErrorKind::PathSweep(path_refusal(e, &places, (&section.validated, &legs)))
+        NodeErrorKind::PathSweep(path_refusal(
+            e,
+            &places,
+            &chain,
+            (&section.validated, &legs),
+        ))
     })?;
     // Eager N4 emission, before the body is handed to its frame.
     let table =
@@ -7497,10 +7528,11 @@ fn wire_sweep<T: crate::mate::SolveScalar + topo::AtRestPolicy>(
 /// (reaching across or touching its axis, or wholly inside the bend) is
 /// the corner's own refusal, whose recourse is to round it, or the arc's,
 /// whose recourse is its radius: `section` against `legs`, the ones the
-/// sweep was handed.
+/// sweep was handed for `chain`.
 fn path_refusal<T: Decide>(
     e: sweep::PathSweepError,
     places: &[super::PathPlace],
+    chain: &profile::PlanarChain<T>,
     (section, legs): (&profile::ValidatedProfile<T>, &[sweep::PathLeg<T>]),
 ) -> super::PathSweepRefusal {
     use super::{PathPlace, PathSweepRefusal};
@@ -7530,9 +7562,17 @@ fn path_refusal<T: Decide>(
             if not_outside_the_bend =>
         {
             let centre = axis.origin - Point2::origin();
+            let turned = centre.norm();
+            let drawn = match chain.legs().nth(leg).map(|leg| leg.segment) {
+                Some(profile::ConstructedSegment::Arc { arc, .. }) => arc.radius,
+                _ => turned,
+            };
+            let ratio = |of: T| Told::about(&of, Dimension::Dimensionless, 3);
+            let told = |radius: T| Told::about(&radius, Dimension::Length, 3);
             PathSweepRefusal::Bend {
                 leg,
-                radius: Told::about(&centre.norm(), Dimension::Length, 3),
+                radius: told(drawn),
+                turned: (ratio(turned / drawn) != ratio(T::one())).then(|| told(turned)),
                 reach: Told::at_least(&section_reach(section, centre), Dimension::Length),
                 source: Arc::new(e),
             }
@@ -7542,6 +7582,29 @@ fn path_refusal<T: Decide>(
             source: Arc::new(e),
         },
     }
+}
+
+/// **How far a section reaches from the sketch's origin**, where its path
+/// starts, or further: the farthest vertex, and past an arc's both ends
+/// the far side of its circle.
+fn section_radius<T: Decide>(section: &profile::ValidatedProfile<T>) -> T {
+    let from_origin = |p: Point2<T>| (p - Point2::origin()).norm();
+    let mut reach = T::zero();
+    for lp in section.loops() {
+        for (vertex, segment) in lp.vertices().iter().zip(lp.segments()) {
+            reach = reach.max(from_origin(*vertex));
+            reach = match segment.kind {
+                profile::SegmentKind::Line { .. } => reach,
+                profile::SegmentKind::Arc { arc, .. } => {
+                    reach.max(from_origin(arc.centre) + arc.radius)
+                }
+                profile::SegmentKind::Ellipse { ellipse, .. } => {
+                    reach.max(from_origin(ellipse.centre) + ellipse.semi_max())
+                }
+            };
+        }
+    }
+    reach
 }
 
 /// **How far `section` reaches from its origin along `toward`**, for a
@@ -7577,24 +7640,26 @@ fn section_reach<T: Decide>(section: &profile::ValidatedProfile<T>, toward: Vec2
 
 /// **A path's legs in its sweep's section coordinates** (DESIGN
 /// `[variables.kinds]`, a path sweep), each with its place on the
-/// author's path. The path's start frame stands on the profile: its
-/// start at the origin, its start tangent along +z, and its left, the
+/// author's path, for a section that reaches `reach` from it. The path's
+/// start frame stands on the profile: its start at the origin, its start tangent along +z, and its left, the
 /// side a counterclockwise turn bends toward, along `heading`. So the
 /// path's plane holds +z and `heading`, and its normal is `heading`
 /// turned a quarter turn counterclockwise in the profile's plane: the
 /// direction of every turn's axis.
 ///
-/// A line leg is carried by its length. An arc leg turns by its sweep
-/// about the axis through its centre, which stands `heading` times the
-/// centre's offset to the left of the leg's start; the offset is read
-/// off the leg's own chord and sweep, so no leg's reading carries
-/// another's rounding. A corner turns, by the turn from its arriving
-/// tangent to its leaving one, about the axis through the corner itself,
-/// and is a leg of the sweep's own. A cusp has no side to turn toward,
-/// and refuses.
+/// Each leg is carried as the path says it runs ([`profile::Leg::course`]):
+/// a straight one by its length, and an arc by its turn about the axis
+/// that stands `heading` times its centre's offset to the left of its
+/// start. A corner turns, by the turn from its arriving tangent to its
+/// leaving one, about the axis through the corner itself, and is a leg of
+/// the sweep's own. A cusp has no side to turn toward, and refuses. A nearly
+/// round ellipse arc is a circle's ([`profile::PlanarChain::legs_in_form`]),
+/// and any other refuses.
 fn path_legs<T: Decide>(
     chain: &profile::PlanarChain<T>,
+    reach: T,
     heading: Vec2<T>,
+    band: Band,
 ) -> Result<(Vec<sweep::PathLeg<T>>, Vec<super::PathPlace>), super::PathSweepRefusal> {
     use super::PathPlace;
     let left = |v: Vec2<T>| Vec2::new(T::zero() - v.y, v.x);
@@ -7605,7 +7670,12 @@ fn path_legs<T: Decide>(
     let mut legs = Vec::new();
     let mut places = Vec::new();
     let joints = core::iter::once(None).chain(chain.joints().map(|j| Some(j.kind)));
-    for (drawn, (leg, joint)) in chain.legs().zip(joints).enumerate() {
+    for (drawn, (leg, joint)) in chain
+        .legs_in_form(reach, band)
+        .into_iter()
+        .zip(joints)
+        .enumerate()
+    {
         match joint {
             None | Some(profile::JointKind::Tangent) => {}
             Some(profile::JointKind::Cusp) => {
@@ -7622,27 +7692,19 @@ fn path_legs<T: Decide>(
                 places.push(PathPlace::CornerAfter { after: drawn - 1 });
             }
         }
-        match leg.segment {
-            profile::ConstructedSegment::Line { stride } => legs.push(sweep::PathLeg::Line {
-                length: stride.length(),
-            }),
-            profile::ConstructedSegment::Ellipse { .. } => {
+        legs.push(match leg.course {
+            profile::Course::Straight { length } => sweep::PathLeg::Line { length },
+            profile::Course::Ellipse => {
                 return Err(super::PathSweepRefusal::EllipseLeg { leg: drawn });
             }
-            profile::ConstructedSegment::Arc { arc, .. } => {
-                // The start tangent is the chord's direction turned back
-                // by half the sweep; the centre's offset to its left is
-                // then the arc's signed radius.
-                let chord = leg.to - leg.from;
-                let (sin, cos) = (T::zero() - arc.sweep / T::from_f64(2.0)).sin_cos();
-                let start = Vec2::new(chord.x * cos - chord.y * sin, chord.x * sin + chord.y * cos);
-                let offset = (arc.centre - leg.from).dot(left(start)) / chord.norm();
-                legs.push(sweep::PathLeg::Turn {
-                    axis: axis(Point2::new(heading.x * offset, heading.y * offset)),
-                    angle: arc.sweep,
-                });
-            }
-        }
+            profile::Course::Turn { angle, centre_left } => sweep::PathLeg::Turn {
+                axis: axis(Point2::new(
+                    heading.x * centre_left,
+                    heading.y * centre_left,
+                )),
+                angle,
+            },
+        });
         places.push(PathPlace::Leg { leg: drawn });
     }
     Ok((legs, places))
@@ -7687,7 +7749,7 @@ mod written_loops_tests {
     fn square(x: f64) -> Vec<Step<f64>> {
         let to = |x, y| Step::LineTo(Target::Point(Point2::new(x, y)));
         vec![
-            Step::At(Point2::new(x, 0.0)),
+            Step::Start(Point2::new(x, 0.0)),
             to(x + 1.0, 0.0),
             to(x + 1.0, 1.0),
             to(x, 1.0),

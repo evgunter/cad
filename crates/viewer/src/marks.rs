@@ -29,9 +29,9 @@
 //!   of the wall. The pose is the evaluator's own read
 //!   ([`pncad::select::entity_pose`]), so what is drawn is what the mate
 //!   would equate;
-//! - [`plane_across`] — **the plane a split or a mirror takes**, in the
-//!   same look and sized to the body it is taken for, since it cuts or
-//!   reflects the body and not the face it was read off;
+//! - [`plane_across`] — **the plane a split, a mirror or a draft takes**, in
+//!   the same look and sized to the body it is taken for, since it cuts,
+//!   reflects or leans the body and not the face it was read off;
 //! - [`stand_in_said`] — what a hover over a stand-in says: the node
 //!   with no value it stands in for. The stand-in's own tint is the
 //!   scene's (`SceneMesh::FLAG_STAND_IN`, read off
@@ -1053,8 +1053,8 @@ pub fn given(
     .unwrap_or_default()
 }
 
-/// **The plane a split or a mirror takes, drawn across the body it is
-/// taken for** (`body`: its node, and its read): the circle and the normal
+/// **The plane a split, a mirror or a draft takes, drawn across the body it
+/// is taken for** (`body`: its node, and its read): the circle and the normal
 /// a mate's plane is drawn as ([`given`]), about the middle of the body as
 /// it stands over the plane and [`PLANE_OVERSHOOT`] past its reach there,
 /// wherever the plane lies along the normal. So it runs past the face it
@@ -1744,7 +1744,8 @@ pub struct EdgeOverlay {
     pub candidates: Vec<[f32; 3]>,
     /// **What each role takes of the entities lit in it** ([`given`]), a
     /// lane per role in [`PairRole::ALL`]'s order.
-    /// A split's or a mirror's plane ([`plane_across`]) is in the first's.
+    /// A split's, a mirror's or a draft's plane ([`plane_across`]) is in the
+    /// first's.
     pub given: [Vec<[f32; 3]>; PairRole::ALL.len()],
     /// **What a click where the pointer is would give each role**
     /// (`crate::placement::PlacementEditor::offered`,

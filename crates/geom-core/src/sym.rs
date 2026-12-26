@@ -975,7 +975,7 @@ use core::ops::{Add, Div, Mul, Neg, Sub};
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use crate::predicate::{Against, Decide, Decided, Indeterminate, Sign};
+use crate::predicate::{Against, Decide, OpenSign, SettledSign, Sign};
 use crate::real::{Bounds, CertifiedEnclosure, Real};
 use crate::spline::{KnotVector, SpanLocate, SpanSet};
 use crate::tolerance::Tol;
@@ -4275,12 +4275,8 @@ fn combine(node: &SymNode, kids: [&Form; 3], sess: &mut Session, early: bool) ->
             // opaque `copysign` atom is never minted (`manifest`
             // carries the predicate, the two identities and the
             // signed-zero edge that makes the predicate STRICT).
-            if node.op == SymOp::Copysign
-                && f_sign
-                && manifest::positive(b, sess)
-                && let Some(m) = manifest::magnitude(a, sess)
-            {
-                return Some(m);
+            if node.op == SymOp::Copysign && f_sign && manifest::positive(b, sess) {
+                return Some(manifest::magnitude(a, sess));
             }
             // The same rule's NEGATIVE arm: `copysign(Y, X) = −|Y|`
             // wherever the form of `X` is manifestly NEGATIVE (the
@@ -4288,8 +4284,7 @@ fn combine(node: &SymNode, kids: [&Form; 3], sess: &mut Session, early: bool) ->
             if node.op == SymOp::Copysign
                 && f_sign
                 && manifest::negative(b, sess)
-                && let Some(m) = manifest::magnitude(a, sess)
-                && let Some(m) = m.neg()
+                && let Some(m) = manifest::magnitude(a, sess).neg()
             {
                 return Some(m);
             }
@@ -6088,6 +6083,40 @@ impl<T: SpanLocate> SpanLocate for Sym<T> {
         (!self.bounds_another_real() && self.node() == SymNode::literal(v).id()).then_some(v)
     }
 
+    /// `read` where the scalar wrapped would read it, and `exact`
+    /// elsewhere: over a scalar with a tangent `exact`'s node would write
+    /// a constant for a value that moves.
+    ///
+    /// Whether the scalar wrapped reads is asked by what it runs, here and
+    /// in `moving_as`: a named question whether a scalar carries a tangent
+    /// would be one that a construction could select by, which DL5.3 rules
+    /// out.
+    fn read_exactly<const N: usize>(
+        exact: [Self; N],
+        read: impl FnOnce() -> [Self; N],
+    ) -> [Self; N] {
+        let mut reads = false;
+        T::read_exactly([T::zero()], || {
+            reads = true;
+            [T::zero()]
+        });
+        if reads { read() } else { exact }
+    }
+
+    fn moving_as<const N: usize>(
+        exact: [Self; N],
+        by: &[Self],
+        read: impl FnOnce() -> [Self; N],
+    ) -> [Self; N] {
+        let by: Vec<T> = by.iter().map(|x| x.own_number()).collect();
+        let mut reads = false;
+        T::moving_as([T::zero()], &by, || {
+            reads = true;
+            [T::zero()]
+        });
+        if reads { read() } else { exact }
+    }
+
     fn split_projective<A: crate::spline::ProjectiveSplit<Self>>(arm: A) -> A::Out {
         T::split_projective(crate::spline::projective::SymArm(arm))
     }
@@ -6114,6 +6143,10 @@ pub enum Asks {
     Value,
     /// A bound over a stretch: never asked ([`Decide::hull_bound_within`]).
     HullBound,
+    /// A value whose zero is taken as its number reads it: asked where the
+    /// number is undecided, as a [`Asks::Value`] is, and never of a `Zero`
+    /// ([`Decide::zero_as_read_within`]).
+    ZeroAsRead,
     /// The margin of a pick off the record ([`crate::k_stats::Pick`]): never
     /// asked, since a pick takes the `Zero` it may prove as it takes no
     /// answer. Where the number is undecided the read
@@ -6136,8 +6169,8 @@ impl<T: LaneBox> Sym<T> {
 fn note_undecided_between(
     ends: (f64, f64),
     witness: crate::Witness,
-    undecided: Indeterminate,
-) -> Indeterminate {
+    undecided: OpenSign,
+) -> OpenSign {
     note_witness(witness);
     count_decision(false);
     report::record(&Err(undecided), false, None, Some(ends));
@@ -6158,7 +6191,7 @@ impl<T: Decide> Sym<T> {
     /// [`Decide::sign_within`]'s body, apart so the re-valuation hook
     /// can read the outcome it returns; and [`Decide::hull_bound_within`]'s
     /// at [`Asks::HullBound`].
-    fn decide_sign(self, asks: Asks, against: Against) -> Result<Decided, Indeterminate> {
+    fn decide_sign(self, asks: Asks, against: Against) -> Result<SettledSign, OpenSign> {
         // Where this decision's own K sample will land, read before the
         // base scalar records it (`k_stats::sink_mark`).
         #[cfg(feature = "probe")]
@@ -6166,9 +6199,9 @@ impl<T: Decide> Sym<T> {
         note_witness(T::WITNESS);
         // read-door: value — the value's own reading, asked first and never past
         let numeric = self.own_number().sign_within(against);
-        // A pick's `Zero` is never asked for by its margin, so a deferring
-        // session is left none to discharge.
-        let listed = asks != Asks::Pick || numeric.is_err();
+        // A pick's `Zero` is never asked for by its margin, nor is one taken as
+        // it is read, so a deferring session is left none to discharge.
+        let listed = !matches!(asks, Asks::Pick | Asks::ZeroAsRead) || numeric.is_err();
         if listed
             && let Some(deferred) =
                 deferred::defer(self.node(), self.rests(), numeric, self.beside())
@@ -6178,13 +6211,14 @@ impl<T: Decide> Sym<T> {
         }
         let stands = match (&numeric, asks) {
             (Err(_), _) => false,
-            (Ok(_), Asks::HullBound | Asks::Pick) => true,
+            (Ok(_), Asks::HullBound | Asks::ZeroAsRead | Asks::Pick) => true,
             (Ok(decided), Asks::Value) => decided.sign != Sign::Zero,
         };
         if stands || asks == Asks::HullBound {
             // A bound is read by the first-order enclosure at most, and a
             // zero of it asks for no proof: `Decide::hull_bound_within`. A
-            // pick's asks for none either: `Asks::Pick`.
+            // pick's asks for none either: `Asks::Pick`; nor does one taken as
+            // it is read: `Asks::ZeroAsRead`.
             let read = if stands {
                 None
             } else {
@@ -6192,7 +6226,7 @@ impl<T: Decide> Sym<T> {
                     .and_then(|over| read::read_first_order(self.node(), over, against))
             };
             let decided = read.unwrap_or(numeric).map(|d| match (asks, d.sign) {
-                (Asks::HullBound | Asks::Pick, Sign::Zero) => Decided {
+                (Asks::HullBound | Asks::ZeroAsRead | Asks::Pick, Sign::Zero) => SettledSign {
                     margin: d.margin.as_unasked(),
                     ..d
                 },
@@ -6224,9 +6258,9 @@ impl<T: Decide> Sym<T> {
             // The form decided; what the numeric channel saw is still
             // the reading a refusal reports.
             let margin = match numeric {
-                Ok(Decided { margin, .. }) | Err(Indeterminate { margin, .. }) => margin,
+                Ok(SettledSign { margin, .. }) | Err(OpenSign { margin, .. }) => margin,
             };
-            return Ok(Decided {
+            return Ok(SettledSign {
                 sign: Sign::Zero,
                 margin: margin.as_proven(),
             });
@@ -6273,6 +6307,9 @@ impl<T: Decide> Sym<T> {
 
 #[cfg(test)]
 mod bracket_rows;
+
+#[cfg(test)]
+mod zero_as_read_rows;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
