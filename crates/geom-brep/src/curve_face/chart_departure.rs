@@ -18,31 +18,33 @@
 //! the sheet along the span, `σ` its derivative at the step's start and
 //! `r` the chart's certified arm there ([`crate::NurbsLane::chart_arm`]):
 //! no cell within `r` bends by more than `1/r`. Within `r/2` along the span
-//! the second derivative of `d` is at most `c = 1/(r/2 − |d|) + κ`, with
+//! the second derivative of `d` is at most `c = 1/(r/2 − |d₀|) + κ`, with
 //! `κ` a bound on the span's own curvature. So `d` lies within `c·x²/2` of
 //! `d₀ + σx`, `x` the length walked, and:
 //!
 //! - `|σ|x − c·x²/2 − |d₀|` decided positive at some `x` that the span
 //!   reaches puts a point of it off the sheet to `σ`'s side, with nothing
 //!   before it past the band on the other;
-//! - over `x ≤ |σ|/c` the distance only moves to `σ`'s side, so a step that
-//!   long hides no departure to the other, nor one that comes back;
-//! - a step whose `|d₀| + |σ|x + c·x²/2` is within the zero stays on.
+//! - over a step of `x` the distance to `σ`'s side falls back nowhere by more
+//!   than `(c·x − |σ|)·x`. Within the zero, that hides no departure to the
+//!   other side, nor one that comes back.
 //!
 //! Past the chart's side the sheet is taken to go on with no more bend than
 //! it has: a span that leaves the end over that side is read against the
 //! end's tangent plane by the first bullet, and is not walked.
 //!
 //! The next foot is sought from the last one, and its normal must stand
-//! within an eighth of a turn of the last one's. Two sheets of one chart
+//! within 41° of the last one's. Two sheets of one chart
 //! within the band of each other there and nearly parallel are not told
 //! apart, as the chart image does not tell them.
 
 use geom::{Curve3, NurbsSurface, Surface};
-use geom_core::k_stats::decide;
-use geom_core::{Band, CertifiedBounds, Margin, Point3, Sign, Vec3};
+use geom_core::k_stats::one_sided;
+use geom_core::{
+    Arithmetic, Band, CertifiedBounds, Held, Margin, MarginTerms, Point3, Sign, SizedPass, Vec3,
+};
 
-use super::carrier_distance::{Leaves, WallRead};
+use super::carrier_distance::{Leaves, WallRead, recorded_run};
 use crate::carrier_image::{WallFoot, wall_foot};
 use crate::curve_pair::SpanEnd;
 
@@ -50,8 +52,19 @@ use crate::curve_pair::SpanEnd;
 // work-bound: construction — the departure reads no side, and its caller reads the bound's direction in its place
 const STEPS: usize = 64;
 
+/// How finely the walk places its steps along the span: each stands at a
+/// whole share of it, out of this many.
+// work-bound: unspendable — no loop: where along the span a step may stand
+const PLACES: u64 = 1 << 40;
+
 /// How many times the span's length the chart's arm is asked over.
-const ARM_OVER: f64 = 1024.0;
+// work-bound: unspendable — no loop: how long an arm may be read, and so how long a step
+const ARM_OVER: u32 = 1024;
+
+/// Why a test that shows nothing is left ([`one_sided`]): it proves nothing of
+/// the span, and a departure that nothing proves is the caller's to read by
+/// the bound's direction. A box that some member shows it in says so.
+const UNSHOWN: &str = "a step not shown proves nothing, and the walk goes on or reads no side";
 
 /// A point's foot on the chart.
 #[derive(Clone, Copy)]
@@ -67,8 +80,8 @@ struct Stand<T: geom_core::Real> {
 struct Walk<'a, T: geom_core::Real> {
     chart: &'a NurbsSurface<T>,
     carrier: &'a Curve3<T>,
-    /// The span's other end.
-    stop: T,
+    /// The end the walk starts from, and the other.
+    ends: (T, T),
     /// Whether the walk goes up the parameter.
     forward: bool,
     band: Band,
@@ -78,20 +91,38 @@ struct Walk<'a, T: geom_core::Real> {
 enum Step<T: geom_core::Real> {
     /// The span is decided off the sheet, on this side.
     Leaves(Leaves),
-    /// It is within the band up to this parameter, on this foot.
-    To(T, Stand<T>),
+    /// It is within the band up to this place, on this foot.
+    To(u64, Stand<T>),
 }
 
 // bounds: within-band — PR 7898 (2026-11-30), the within-band reader's bound: the chart's certified
 // arm and its feet are read on certifying scalars alone
 impl<T: geom_core::Certifies + CertifiedBounds> Walk<'_, T> {
-    fn reads(&self, value: T, sign: Sign) -> bool {
-        decide(WallRead::Sheet, Margin::of(value), self.band) == Ok(sign)
+    /// The place's parameter.
+    fn at(&self, place: u64) -> T {
+        if place == PLACES {
+            return self.ends.1;
+        }
+        T::station(self.ends.0, self.ends.1, place, PLACES)
+    }
+
+    /// The sign of `margin`, where it is one that `by` holds.
+    fn shows<N: geom_core::Names, A: MarginTerms>(
+        &self,
+        name: N,
+        margin: Margin<T, A>,
+        by: SizedPass,
+    ) -> Option<Sign> {
+        one_sided(name, margin, self.band, UNSHOWN).answers(by)
+    }
+
+    fn reads(&self, value: T, by: SizedPass) -> bool {
+        (self.shows(WallRead::Sheet, Margin::of(value), by)).is_some()
     }
 
     /// The foot of `q` that `run` found, where it is square to the chart
     /// (a foot pressed against a side that `q` stands past is not) and its
-    /// normal stands within an eighth of a turn of `toward`, or of its
+    /// normal stands within 41° of `toward`, or of its
     /// opposite, `lever` long.
     fn stand(
         &self,
@@ -100,15 +131,17 @@ impl<T: geom_core::Certifies + CertifiedBounds> Walk<'_, T> {
         (toward, lever): (Vec3<T>, T),
     ) -> Option<Stand<T>> {
         let foot = wall_foot(self.band, WallFoot::Image)(run)?;
-        if !foot.along.iter().all(|a| self.reads(*a.value(), Sign::Zero)) {
+        if !foot
+            .along
+            .iter()
+            .all(|a| self.reads(*a.value(), SizedPass::Zero))
+        {
             return None;
         }
-        let jet = self
-            .chart
-            .ders(T::from_f64(foot.u), T::from_f64(foot.v));
+        let jet = self.chart.ders_at(foot.u, foot.v);
         let normal = jet.du.cross(jet.dv).normalize();
-        let beside = normal.dot(toward).abs() - T::from_f64(core::f64::consts::FRAC_1_SQRT_2);
-        if !self.reads(beside * lever, Sign::Positive) {
+        let beside = normal.dot(toward).abs() - T::from_f64(0.75);
+        if !self.reads(beside * lever, SizedPass::Positive) {
             return None;
         }
         let normal = normal.turned_toward(toward);
@@ -119,62 +152,88 @@ impl<T: geom_core::Certifies + CertifiedBounds> Walk<'_, T> {
         })
     }
 
-    /// How far the bound below reaches from `t`, and the bound `c` (module
-    /// docs): half the chart's arm, and the most `d` bends within it.
-    fn bend(&self, t: T, at: &Stand<T>) -> Option<(T, T)> {
+    /// How far the bound reaches from `t`, and the bound `c` (module docs):
+    /// half the chart's arm, and the most `d` bends within it. Each is a
+    /// bound, and enters no number of the span's.
+    fn bend(&self, t: T, stands: T) -> Option<(Held<T>, Held<T>)> {
         // An arm is no longer than it is asked over, and a flat chart's holds
         // far past the span.
-        let far = geom::carrier_speed::length_hi(self.carrier, t, self.stop)
-            * T::from_f64(ARM_OVER);
+        let far =
+            geom::carrier_speed::length_hi(self.carrier, t, self.ends.1) * T::integer(ARM_OVER);
         let arm = crate::NurbsLane::<T>::certified()
             .chart_arm(self.chart, self.carrier.eval(t), far)
             .ok()?;
-        let half = T::from_f64(arm) * T::from_f64(0.5);
-        let own = geom::carrier_speed::curvature_hi_over(self.carrier, (t, self.stop));
-        let room = half - at.dist.abs();
-        (geom_core::is_finite_length(own) && self.reads(room, Sign::Positive))
-            .then(|| (half, T::one() / room + own))
+        let half = Held::bound(0.5 * arm);
+        let own = geom::carrier_speed::curvature_hi_over(self.carrier, (t, self.ends.1));
+        let room = half - Held::read(stands);
+        (geom_core::is_finite_length(own) && self.clears(room))
+            .then(|| (half, Held::read(T::one()) / room + Held::read(own)))
     }
 
-    /// One step along the span from `t`, whose foot is `at`.
-    fn step<N: geom_core::Names>(&self, name: N, t: T, at: &Stand<T>) -> Option<Step<T>> {
-        let half = T::from_f64(0.5);
-        let side = |height| match decide(name, Margin::of(height), self.band) {
-            Ok(Sign::Positive) => Some(Leaves::Above),
-            Ok(Sign::Negative) => Some(Leaves::Below),
-            Ok(Sign::Zero) | Err(_) => None,
-        };
-        let (reach, bend) = self.bend(t, at)?;
+    /// Whether a length held from below is past the band.
+    fn clears(&self, length: Held<T>) -> bool {
+        let margin = Margin::held(length).lower_bound();
+        (self.shows(WallRead::Sheet, margin, SizedPass::Positive)).is_some()
+    }
+
+    /// The side a height puts the span on.
+    fn side<N: geom_core::Names>(&self, name: N, height: T) -> Option<Leaves> {
+        match self.shows(name, Margin::of(height), SizedPass::NonZero)? {
+            Sign::Positive => Some(Leaves::Above),
+            Sign::Negative => Some(Leaves::Below),
+            Sign::Zero => None,
+        }
+    }
+
+    /// One step along the span from `place`, whose foot is `at`.
+    fn step<N: geom_core::Names>(&self, name: N, place: u64, at: &Stand<T>) -> Option<Step<T>> {
+        let t = self.at(place);
         let along = self.carrier.deriv(t);
         let slope = at.normal.dot(along) / along.norm();
         let slope = if self.forward { slope } else { -slope };
         let (rise, stands) = (slope.abs(), at.dist.abs());
+        let (reach, bend) = self.bend(t, stands)?;
+        let half = Held::read(T::from_f64(0.5));
         // The span is at least its chord long.
-        let chord = (self.carrier.eval(self.stop) - self.carrier.eval(t)).norm();
-        let x = (rise / bend).min(reach).min(chord);
-        if self.reads(rise * x - bend * x.powi(2) * half - stands, Sign::Positive) {
-            return side(slope * x).map(Step::Leaves);
+        let chord = (self.carrier.eval(self.ends.1) - self.carrier.eval(t)).norm();
+        let slant = Held::read(rise);
+        let x = Arithmetic::min(Arithmetic::min(slant / bend, reach), Held::read(chord));
+        if self.clears(slant * x - bend * Arithmetic::powi(x, 2) * half - Held::read(stands)) {
+            // It rises so within the chord.
+            return self.side(name, slope * chord).map(Step::Leaves);
         }
-        let (one_way, level) = (rise / bend, (self.band.zero_width().at::<T>() / bend).sqrt());
-        let x = if one_way.middle()? >= level.middle()? {
-            one_way
-        } else if self.reads(
-            stands + rise * level + bend * level.powi(2) * half,
-            Sign::Zero,
-        ) {
-            level
-        } else {
+        let speed = geom::carrier_speed::speed_sup_between(self.carrier, t, self.ends.1).get();
+        let next = self.next(place, (rise, speed), (reach, bend))?;
+        let long = Held::read(speed * (self.at(next) - t).abs());
+        let fall = (bend * long - slant) * long;
+        let fall = Arithmetic::max(fall, Held::read(T::zero()));
+        let held = Margin::held(fall).upper_bound();
+        let holds = self.shows(WallRead::Sheet, held, SizedPass::Zero);
+        if !self.clears(reach - long) || holds.is_none() {
             return None;
-        };
-        let speed = geom::carrier_speed::speed_sup_between(self.carrier, t, self.stop).get();
-        let left = self.stop - t;
-        let by = (x.min(reach) / speed).min(left.abs());
-        // Where the walk stands is structure.
-        let next = T::from_f64((if self.forward { t + by } else { t - by }).middle()?);
-        let q = self.carrier.eval(next);
+        }
+        let q = self.carrier.eval(self.at(next));
         let run = self.chart.project_from_seed(q, at.uv.0, at.uv.1);
-        let there = self.stand(q, run, (at.normal, reach))?;
-        Some(side(there.dist).map_or(Step::To(next, there), Step::Leaves))
+        let there = self.stand(q, run, (at.normal, chord))?;
+        let side = self.side(name, there.dist);
+        Some(side.map_or(Step::To(next, there), Step::Leaves))
+    }
+
+    /// Where the step from `place` ends: the longest whose fall
+    /// `(c·x − rise)·x` is half the zero, and no more than half the reach.
+    /// It is where to look, and the step is proved over it apart.
+    fn next(&self, place: u64, (rise, speed): (T, T), bounds: (Held<T>, Held<T>)) -> Option<u64> {
+        let mid = |x: T| x.middle();
+        let (rise, speed) = (mid(rise)?, mid(speed)?);
+        let span = mid((self.ends.1 - self.ends.0).abs())?;
+        let middle = |x: Held<T>| x.ends().map(|e| geom::mid_param(e.lo(), e.hi()));
+        let (reach, bend) = (middle(bounds.0)?, middle(bounds.1)?);
+        let fall = 0.5 * self.band.zero();
+        let x = (rise + (rise.powi(2) + 4.0 * bend * fall).sqrt()) / (2.0 * bend);
+        let share = x.min(0.5 * reach) / (speed * span);
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let on = (share.clamp(0.0, 1.0) * PLACES as f64) as u64;
+        (on > 0).then(|| (place + on).min(PLACES))
     }
 }
 
@@ -193,39 +252,41 @@ pub(crate) fn departure<N: geom_core::Names, T: geom_core::Certifies + Certified
     band: Band,
 ) -> Option<Leaves> {
     let forward = from == SpanEnd::Start;
-    let (mut t, stop) = if forward {
-        params
-    } else {
-        (params.1, params.0)
-    };
     let walk = Walk {
         chart: surface.spline_chart()?,
         carrier,
-        stop,
+        ends: if forward {
+            params
+        } else {
+            (params.1, params.0)
+        },
         forward,
         band,
     };
-    let q = carrier.eval(t);
-    let lever = (carrier.eval(geom::mid_param(t, stop)) - q).norm();
-    let mut at = walk.stand(q, walk.chart.project(q), (outward, lever))?;
-    if matches!(
-        decide(WallRead::Sheet, Margin::of(at.dist), band),
-        Ok(Sign::Positive | Sign::Negative)
-    ) {
-        return None;
-    }
-    for step in 0..STEPS {
-        match walk.step(name, t, &at) {
-            Some(Step::Leaves(leaves)) => return Some(leaves),
-            _ if step == 0 && lies(carrier, params, surface, band) => return Some(Leaves::On),
-            Some(Step::To(next, there)) => (t, at) = (next, there),
-            None => return None,
-        }
-        if t.middle() == stop.middle() {
+    let read = || {
+        let (from, stop) = walk.ends;
+        let q = carrier.eval(from);
+        let lever = (carrier.eval(geom::mid_param(from, stop)) - q).norm();
+        let mut at = walk.stand(q, walk.chart.project(q), (outward, lever))?;
+        // The end is on the chart, or in the band's gap of it.
+        if walk.reads(at.dist, SizedPass::NonZero) {
             return None;
         }
-    }
-    None
+        let mut place = 0;
+        for step in 0..STEPS {
+            match walk.step(name, place, &at) {
+                Some(Step::Leaves(leaves)) => return Some(leaves),
+                _ if step == 0 && lies(carrier, params, surface, band) => {
+                    return Some(Leaves::On);
+                }
+                Some(Step::To(next, there)) if next < PLACES => (place, at) = (next, there),
+                Some(Step::To(..)) | None => return None,
+            }
+        }
+        None
+    };
+    // An undecided step stays on the record only where nothing answers past it.
+    recorded_run(read, Option::is_none)
 }
 
 /// Whether the span's chart image certifies all of it within the band's

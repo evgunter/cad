@@ -9306,7 +9306,7 @@ mod edge_on_carrier_rows {
             let n = x.cross(up);
             let wall = geom::Surface::Cylinder {
                 frame: geom::Frame::new(Point3::origin() - n * 2.0, x, up),
-                radius: geom_core::Size::fixture(2.0),
+                radius: geom::Radius::fixture(2.0, Tol::witness()),
             };
             let lying = leaving(&edge, 1.0, Which::Start, NOTHING);
             let bend = FaceBend::at(&wall, geom_brep::FaceSense::ALONG, Point3::origin());

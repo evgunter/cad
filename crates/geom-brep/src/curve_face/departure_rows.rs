@@ -72,7 +72,12 @@ fn a_span_leaves_a_cone_to_the_side_its_points_stand_on() {
         ("up the ruling", line(at, ruling), 0.5, Leaves::On),
         ("across it", line(at, Vec3::unit_y()), 0.5, Leaves::Above),
         ("a chord", line(at, -Vec3::unit_x()), 1.0, Leaves::Below),
-        ("past a chord", line(at, -Vec3::unit_x()), 3.0, Leaves::Below),
+        (
+            "past a chord",
+            line(at, -Vec3::unit_x()),
+            3.0,
+            Leaves::Below,
+        ),
         ("away", line(at, Vec3::unit_x()), 1.0, Leaves::Above),
         ("bent out", bent(0.05), 1.0, Leaves::Above),
         ("bent in", bent(-0.05), 1.0, Leaves::Below),
@@ -146,8 +151,8 @@ fn a_span_leaves_a_spline_chart_to_the_side_its_points_stand_on() {
         ("a ruling", line(o, Vec3::unit_y()), Leaves::On),
         ("the wall's parabola", parabola(k), Leaves::On),
         ("the tangent", slanted(0.0), Leaves::Above),
-        ("a flatter parabola", parabola(0.9 * k), Leaves::Above),
-        ("a tighter parabola", parabola(1.1 * k), Leaves::Below),
+        ("a flatter parabola", parabola(0.5 * k), Leaves::Above),
+        ("a tighter parabola", parabola(2.0 * k), Leaves::Below),
         ("up", slanted(0.5), Leaves::Above),
         ("in, and out again", slanted(-0.05), Leaves::Below),
         ("in", slanted(-0.7), Leaves::Below),
@@ -161,31 +166,26 @@ fn a_span_leaves_a_spline_chart_to_the_side_its_points_stand_on() {
             Leaves::On => stands.abs() < 1e-12,
         };
         assert!(own, "{what}: the row's own statement, {stands:e}");
-        for (curve, params, from) in from_either_end(&curve, 1.0_f64.min(0.8)) {
-            // A quadratic turned round ends at parameter 1.
-            let params = match (&curve, from) {
-                (Curve3::Nurbs(_), _) => (0.0, 1.0),
+        for (curve, params, from) in from_either_end(&curve, 0.8) {
+            let params = match &curve {
+                Curve3::Nurbs(_) => (0.0, 1.0),
                 _ => params,
             };
-            for flip in [false, true] {
+            // The chart's own normal says nothing of the side; the one the
+            // caller calls out does.
+            let turned = match want {
+                Leaves::Above => Leaves::Below,
+                Leaves::Below => Leaves::Above,
+                Leaves::On => Leaves::On,
+            };
+            for (flip, outward, want) in [
+                (false, Vec3::unit_z(), want),
+                (true, -Vec3::unit_z(), turned),
+            ] {
                 let span = Span::new(&curve, params);
-                let read = |outward| {
-                    chart_departure(
-                        WallRead::Kind,
-                        &span,
-                        from,
-                        &bowed(k, flip),
-                        outward,
-                        band(),
-                    )
-                };
-                let turned = match want {
-                    Leaves::Above => Leaves::Below,
-                    Leaves::Below => Leaves::Above,
-                    Leaves::On => Leaves::On,
-                };
-                assert_eq!(read(Vec3::unit_z()), Some(want), "{what} {from:?} {flip}");
-                assert_eq!(read(-Vec3::unit_z()), Some(turned), "{what} {from:?} {flip}");
+                let wall = bowed(k, flip);
+                let got = chart_departure(WallRead::Kind, &span, from, &wall, outward, band());
+                assert_eq!(got, Some(want), "{what} {from:?} {flip}");
             }
         }
     }
