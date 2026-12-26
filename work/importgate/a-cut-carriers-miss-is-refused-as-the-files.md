@@ -5,7 +5,7 @@ title: import: where every ball cuts a marched section beside the edge and the p
 status: open
 opened: 2026-12-26
 priority: P3
-cost: S
+cost: E
 ---
 
 Import marches an edge's section over wider and wider balls until a whole span
