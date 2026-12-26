@@ -2,10 +2,9 @@
 //! arc typed as the tangent of the side before it: a 3 m square, its corner
 //! `(3, 3)` rounded at 1 m ± 1 mm, extruded 1 m.
 //!
-//! The arc's sweep is read from its chord, whose length and whose offset from
-//! the tangent are both multiples of the radius. Rooted by itself the length
-//! is a magnitude, and the extrude's reading of the edge against its mapped
-//! source then holds `|r| − r`, which no box shows zero.
+//! The arc's sweep is read on the side of the tangent that its end was
+//! decided on: over any other spelling the extrude's reading of the edge
+//! against its mapped source stays open.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -17,9 +16,10 @@ use crate::fixture::{self, Recorder, len};
 use editor_core::analysis::{BoxAxis, ParamBox};
 use editor_core::{
     CancelToken, Dimension, Distribution, DocEdit, EvalOptions, Evaluation, Formula, FreeVar,
-    LoopProgram, Node, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, UnitSym,
-    VarDecl, VarName,
+    LoopProgram, Node, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, Stand,
+    UnitSym, ValuePayload, VarDecl, VarName,
 };
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Interval, Sym, Tol};
 
 const HALF: f64 = 1e-3;
@@ -30,6 +30,8 @@ fn less(base: f64) -> Formula {
     Formula::sub(len(base), s).unwrap()
 }
 
+/// The sweep is a quarter turn at every radius. Its enclosure is as wide as
+/// that of the slope it is read from, `1 ± 2·HALF`, and no wider.
 #[test]
 fn a_tangent_arc_a_millimetre_either_way_extrudes_with_nothing_open() {
     let mut r = Recorder::new();
@@ -98,5 +100,22 @@ fn a_tangent_arc_a_millimetre_either_way_extrudes_with_nothing_open() {
             .map(|stand| stand.escalations().len())
             .sum();
         assert_eq!(open, 0, "readings left open over the box");
+        let Ok(Stand::Value(value)) = over.stand(profile) else {
+            panic!("the profile has a value");
+        };
+        let ValuePayload::Profile(sketch) = &value.payload else {
+            panic!("a profile's value is a profile");
+        };
+        let sweep = sketch.validated.loops()[0]
+            .segments()
+            .iter()
+            .find_map(|segment| match segment.kind {
+                profile::SegmentKind::Arc { arc, .. } => Some(arc.sweep),
+                _ => None,
+            })
+            .expect("the corner's arc");
+        let (lo, hi) = (sweep.lo(), sweep.hi());
+        assert!(lo <= std::f64::consts::FRAC_PI_2 && std::f64::consts::FRAC_PI_2 <= hi);
+        assert!(hi - lo <= 4.1 * HALF, "the sweep is read over [{lo}, {hi}]");
     });
 }

@@ -4985,9 +4985,8 @@ fn via_arc<T: Real>(
 /// the side of the departure the caller decided `b` lies on, with `d = b − a` resolved
 /// along and across `u` — no root. Δθ = 4·atan(X) with X the tangent of
 /// half the angle δ from `u` to the chord (the arc turns 2δ, so X is
-/// tan(θ/4)), read over `σ·across`, which that decision
-/// ([`Gate::PathCollinearTarget`]'s sign) makes positive
-/// ([`crate::sugar::split_half_tan_held`]).
+/// tan(θ/4)), read on the side that [`Gate::PathCollinearTarget`]
+/// decided ([`crate::sugar::split_half_tan_on_side`]).
 ///
 /// **Its endpoint facts are theorems** ([`crate::Facts::Registered`]):
 /// `‖a − c‖² = ρ²` because n̂ is a unit normal, and
@@ -5013,9 +5012,7 @@ fn tangent_arc<T: Real>(
     // bisector by the unit's rounding (a recorded keep,
     // `tangent-arcs-construction-reads-across-on-its-stored-unit`).
     let (along, across) = (u.dot(d), u.perp_dot(d));
-    // The side `b` was decided on is `across`' sign.
-    let held = side.sign::<T>() * across;
-    let x = crate::sugar::split_half_tan_held(side, held, along, d.norm_squared());
+    let x = crate::sugar::split_half_tan_on_side(side, across, along);
     let rho = d.norm_squared() / (T::from_f64(2.0) * across);
     // The tangents at the ends are the departure at `a` and, at `b`, the
     // departure reflected across the chord ([`crate::radial_from_tangent`]).

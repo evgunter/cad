@@ -55,10 +55,8 @@ to be closed there.
 
 **What each waits on** (2026-12-26).
 - **1** is the profile row's, which holds its three documents.
-- **3 is cured**: `sugar::split_half_tan_held` reads the split over `σ·across`, the
-  length whose sign `Gate::PathCollinearTarget` decided. The tangent document builds over ± 1e-3 with nothing open. Its
-  leaf is then refused as `Parted`, by
-  `a-touch-decided-by-its-identity-leaves-another-record-than-one-decided-by-its-bound`.
+- **3 is cured**: `sugar::split_half_tan_on_side` reads the split over
+  `σ·across`, the length whose sign `Gate::PathCollinearTarget` decided.
 - **2 is what is left here, parked**, with the `Center` arc's own half of 3: its
   quarter-tangent over the radius. That half takes one evaluation from 27 s to
   0.5 s beside the signed radius. Beside the norm it takes it to 5 s and costs
