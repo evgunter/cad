@@ -161,7 +161,6 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
             if stands {
                 at += 1;
             }
-            // question-mark: not-a-search — every piece has to stand, so one refused refuses the edge.
             if let Err(refusal) = cut {
                 let refusal = Box::new(refusal);
                 return Err(PartingStopped { run, refusal });
