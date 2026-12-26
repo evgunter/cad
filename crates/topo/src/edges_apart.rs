@@ -142,7 +142,7 @@ pub(crate) fn edges_stand_apart<T: geom_brep::ScalarLanes + geom::StoresFoot>(
 ) -> Result<(), EdgesMeet> {
     let answer = ask_of_several(
         AtRestRead::LoopsMeet,
-        || match first_pair(body, faces, moved, band) {
+        || match whether_two_meet(body, faces, moved, band) {
             Ok(()) => Ok(Answered::<_, ()>::bare(EdgesStand::Apart)),
             Err(EdgesMeet {
                 face,
@@ -176,7 +176,7 @@ pub(crate) fn edges_stand_apart<T: geom_brep::ScalarLanes + geom::StoresFoot>(
 
 /// [`edges_stand_apart`], with what its pairs leave undecided on the record
 /// where it answers no meeting.
-fn first_pair<T: geom_brep::ScalarLanes + geom::StoresFoot>(
+fn whether_two_meet<T: geom_brep::ScalarLanes + geom::StoresFoot>(
     body: &Body<T>,
     faces: impl IntoIterator<Item = FaceKey>,
     moved: &BTreeSet<EdgeKey>,
