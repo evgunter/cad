@@ -1655,17 +1655,18 @@ impl Carrier {
             K::Plane => matches!(self, Self::Surface(S::Plane)),
             K::Axis => matches!(
                 self,
-                Self::Surface(S::Cylinder | S::Cone | S::Torus | S::Spindle)
+                Self::Surface(S::Cylinder | S::Cone | S::Spheroid | S::Torus | S::Spindle)
                     | Self::Curve(C::Line | C::Circle | C::Ellipse)
             ),
             K::Point => matches!(
                 self,
-                Self::Surface(S::Sphere | S::Torus | S::Spindle | S::Cone)
+                Self::Surface(S::Sphere | S::Spheroid | S::Torus | S::Spindle | S::Cone)
                     | Self::Curve(C::Circle | C::Ellipse)
             ),
             K::Pivot => matches!(
                 self,
-                Self::Surface(S::Cone | S::Torus | S::Spindle) | Self::Curve(C::Circle)
+                Self::Surface(S::Cone | S::Spheroid | S::Torus | S::Spindle)
+                    | Self::Curve(C::Circle)
             ),
             K::Flag => matches!(self, Self::Surface(S::Plane) | Self::Curve(C::Line)),
             _ => false,

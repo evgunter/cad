@@ -405,7 +405,7 @@ import json
 import sys
 import threading
 
-from pncad import Doc, DocEdit, Formula, NamePat, Node, SegPat, VarDecl, VarName, evaluate, m
+from pncad import Doc, Formula, NamePat, Node, SegPat, VarName, evaluate, m
 
 copies, wraps = int(sys.argv[1]), int(sys.argv[2])
 said = {}
@@ -428,12 +428,13 @@ def run():
     node = doc.insert(Node.extrude(square, one))
     source = node
     for level in range(copies):
-        k = VarName(f"k{level}")
-        doc.apply(DocEdit.declare_var(k, VarDecl.index(1)))
-        node = doc.insert(
-            Node.linear_pattern(k, source, doc.space(node), [("x", Formula.length_in(2, m))])
+        node = doc.linear_pattern(
+            1,
+            source,
+            doc.space(node),
+            [("x", Formula.length_in(2, m))],
+            name=VarName(f"k{level}"),
         )
-        doc.apply(DocEdit.set_yields(k, [doc.output(node)]))
         source = node[0]
     face = evaluate(doc).all_faces(node)[0]
     try:

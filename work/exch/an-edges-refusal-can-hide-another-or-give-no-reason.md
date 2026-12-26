@@ -30,3 +30,13 @@ built for it says less than the import knows:
 Done when `NotOffered` is one variant a reason, each said in the refusal as
 `AsLongAsTheEdge` is, and `Unread::or` either tells a definite refusal with a
 lever or says that there is one.
+
+## Read 2026-12-26 (nothing run)
+
+All three places read the same on main. `Unread::or` tells the later refusal only
+where `is_printed_miss` holds. `AgreesAt::NotOffered` prints only the plain
+"Recourse:" lever.
+It has a further source the row does not list: in `build.rs`, the refusal
+that names the nearest carrier answers `NotOffered` where there is no nearest one
+(`nearest.map_or(AgreesAt::NotOffered, …)`). So one variant a reason means at
+least three; `read_back`'s and `agrees_at`'s are the two above.
