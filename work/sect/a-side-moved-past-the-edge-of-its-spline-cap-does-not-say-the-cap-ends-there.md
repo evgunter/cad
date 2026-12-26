@@ -5,7 +5,7 @@ title: topo: a side moved past the edge of its spline cap refuses without saying
 status: open
 opened: 2026-12-26
 priority: P3
-cost: S
+cost: E
 ---
 
 Take a box whose top wears a spline chart that ends at the box's own sides,
