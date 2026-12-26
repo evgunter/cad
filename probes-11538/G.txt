@@ -1,0 +1,8 @@
+deg=39.3 r=1 t=1.129 off=5.3 H=90 far=90 sh=1.724 sr=-1.022 nh=3 nr=1 pose=0.75 pts=4
+deg=30.6 r=1.5 t=2.5 off=0 H=90 far=90 sh=0 sr=0 nh=2 nr=2 pts=4
+deg=15 r=1 t=2.5 off=0 H=90 far=90 sh=0 sr=1.488 nh=3 nr=2 pts=4
+deg=80.68 r=1 t=4 off=0 H=90 far=90 sh=-0.231 sr=0 nh=2 nr=2 pose=1.5 pts=4
+deg=39.7 r=1 t=1.5 off=5.93 H=90 far=90 sh=0 sr=0 nh=3 nr=2 pts=4
+deg=20 r=1 t=0.1 off=0 H=90 far=90 sh=0.296 sr=0 nh=2 nr=3 pose=0.6 pts=4
+deg=48.65 r=2 t=2.5 off=0 H=90 far=90 sh=-1.05 sr=-3.07 nh=2 nr=2 pts=4
+deg=18 r=1.5 t=2.5 off=0 H=90 far=90 sh=2.002 sr=1.015 nh=2 nr=2 pts=4

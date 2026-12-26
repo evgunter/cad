@@ -1,0 +1,5 @@
+deg=25 r=3 t=0.5 H=80 far=80 pts=20
+deg=45 r=1.5 t=2.5 H=80 far=80 pts=20
+deg=25 r=1.5 t=2.5 H=80 far=80 pts=20
+deg=28 r=1.5 t=2.5 H=80 far=80 pts=20
+deg=25 r=1.5 t=0.5 H=80 far=80 sh=0.6 sr=0.1 pts=20
