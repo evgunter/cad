@@ -683,3 +683,12 @@ straight flank. One full review each.
   joint left in band would be read off its net a second time: if your general
   reads of a screw wall fail there, answer `None` from `JointStep::near` for a
   screw, and the first reading stands. (SECTARMS)
+
+**2026-12-26, the screw sweep is on main** (PR 10374 at 422135772bc). The
+document (PR 10708), the square cut (PR 10724) and the line unit (PR 10761)
+now stand on main, and the coaxial cylinder (PR 11577) on the square cut.
+Its author's slow sets had been cut short, so a slow red that is the
+sweep's may still come, and is its author's to mend.
+- **Cylinder into cone (PR 11600)** is built. Its review waits for PR
+  11527's fixes, since both use the reading that finding 1 is about.
+- **PR 11619**: main was red on the system-libm scopes, from PR 11569.
