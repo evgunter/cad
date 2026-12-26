@@ -1807,8 +1807,8 @@ pub trait Construct<T: geom_core::Real> {
     /// `within` is taken, so a vertex the call does not hold can neither
     /// be joined nor refuse it. The rows the kills moved are re-derived
     /// over the joined edges' faces alone: the killed edges' rows are
-    /// dropped and [`crate::pcurves::mint_pcurves_of`] runs on the faces
-    /// each kept edge bounds, where the body carries rows at all.
+    /// dropped, and the rows of each face a kept edge bounds are dropped
+    /// and completed again (`crate::pcurves`' completion).
     ///
     /// The kills run under one surgery scope ([`crate::surgery`]), so a
     /// run of joins derives tier 1 once, at its close; a run that joins
@@ -2034,8 +2034,8 @@ pub trait Construct<T: geom_core::Real> {
     /// sides swapped, and it takes their answer: a swap onto the same
     /// chart carries every row untouched, and a swap onto a different
     /// one drops the rows of the face's loops, proven whole in the plan
-    /// ([`Body::half_edges_proven_whole`]), deriving nothing. A caller that wants the face's rows on its new chart
-    /// runs [`crate::pcurves::mint_pcurves`]. Leaving them was silent
+    /// ([`Body::half_edges_proven_whole`]), deriving nothing: the finish
+    /// derives the face's rows on its new chart. Leaving them was silent
     /// wherever the new surface does not mint — tier 3's pcurve pass
     /// skips such a face — so what the drop removes is a wrong row no
     /// reader could be warned about.
@@ -2372,8 +2372,8 @@ pub trait Construct<T: geom_core::Real> {
     /// which reads all three from the body and reads the stored
     /// certificate only where they are its support.
     ///
-    /// The ordinary producer is [`crate::pcurves::mint_pcurves`], which
-    /// the splitting lane runs on every side it mints.
+    /// The ordinary producers are the Euler operators' site mint
+    /// (`crate::pcurves::site_rows`) and the finish's completion.
     fn attach_pcurve(
         &mut self,
         half_edge: HalfEdgeKey,

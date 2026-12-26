@@ -1085,6 +1085,18 @@ pub enum EulerOpError {
         /// no key before the mutation phase.
         chord: bool,
     },
+    /// The merge left two faces on one spline record, and an edge between
+    /// them is still there after its surgery: described in that record's
+    /// chart, it does not certify. Raised on the merge's staged body, so
+    /// the caller's is untouched.
+    OutlivesMerge {
+        /// The edge still there.
+        edge: EdgeKey,
+        /// The faces it lies between, its plus half's first.
+        faces: [FaceKey; 2],
+        /// The write gate's refusal.
+        error: Box<CertifyError>,
+    },
     /// A describing door ([`Body::set_face_surfaces_describing`](crate::construction::Construct::set_face_surfaces_describing),
     /// [`Body::kef_describing`](crate::construction::Construct::kef_describing), [`Body::kfmrh_describing`](crate::construction::Construct::kfmrh_describing)) was handed
     /// no re-description for these edges, and the move would strand
@@ -1668,6 +1680,15 @@ impl EulerOpError {
                 door.carried()
             ),
             Self::ClassUnheld { refusal } => refusal.to_string(),
+            Self::OutlivesMerge {
+                edge,
+                faces: [plus, minus],
+                error,
+            } => format!(
+                "edge {edge:?} between faces {plus:?} and {minus:?}, left on one spline \
+                 surface, is still there after the merge and cannot be described in that \
+                 surface's chart: {error}"
+            ),
             Self::RechartOffBoundary { door, face, on } => format!(
                 "{}: face {face:?}'s boundary does not lie on the plane it moves onto ({on} is \
                  off it)",
@@ -2079,6 +2100,11 @@ pub(crate) fn every_euler_op_error_once()
             face: fc,
             edges: vec![ek],
             chord: false,
+        },
+        EulerOpError::OutlivesMerge {
+            edge: ek,
+            faces: [fc, fc],
+            error: Box::new(CertifyError::Unimplemented),
         },
         EulerOpError::RechartUndescribed {
             door: RechartDoor::SetFaceSurfacesDescribing,
@@ -4383,8 +4409,10 @@ impl<T: Decide> Body<T> {
         let edge_data = self.proven_edge(edge);
         match edge_data.curve() {
             crate::null::CurveGeom::Certified(curve) => Ok(Some(curve)),
-            crate::null::CurveGeom::NoCarrier(_)
-                if run.contains(&edge_data.record().he_plus)
+            // Not a withheld edge: it has a locus, which the move changes.
+            curve
+                if curve.stands_at_no_locus()
+                    && run.contains(&edge_data.record().he_plus)
                     && run.contains(&edge_data.record().he_minus) =>
             {
                 Ok(None)
@@ -6556,15 +6584,9 @@ mod tests {
         expected.retain(|e| {
             !matches!(e, crate::ValidationError::TiedVertexUnread { vertex, .. } if *vertex == start)
         });
-        // The two vertices stand on one point key, and the plane face's
-        // boundary passes both: a pinch whose corner has the M7-8 edge, a
-        // NURBS curve, for a side, which tier 3's loop arm does not read.
-        expected.push(crate::ValidationError::LoopSelfMeetingUndecided {
-            face: plane_face,
-            r#loop: body.get_face(plane_face).unwrap().outer,
-            parts: [created.vertex, start].map(crate::Cell::Vertex),
-            why: crate::SelfMeetingUnread::Unsided,
-        });
+        // The two vertices stand on one point key, a pinch of the plane
+        // face's boundary. The pillow's own two edges along one line leave
+        // that loop undecided already, and it reports one finding.
         // A third finding on the new edge differs by ε. At the default
         // ε and at 1e-6 the circle leaves the patch it bounds by enough
         // that the sign of the wedge between its faces is read at a
