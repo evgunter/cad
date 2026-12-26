@@ -158,7 +158,7 @@ at_each_scalar! {
     a_slit_parts_from_itself_by_less_than_a_movement => parts_f64, parts_interval, parts_dual;
     a_slit_on_an_ellipse_is_the_gates => ellipse_slit_f64, ellipse_slit_interval, ellipse_slit_dual;
     a_slit_on_a_spline_is_refused_at_its_tips_too => spline_slit_f64, spline_slit_interval, spline_slit_dual;
-    a_slit_on_a_hooked_spline_is_the_gates => hooked_slit_f64, hooked_slit_interval, hooked_slit_dual;
+    a_slit_on_a_spline_bent_back_is_the_gates => bent_slit_f64, bent_slit_interval, bent_slit_dual;
     a_slit_with_a_strut_is_the_gates => strut_f64, strut_interval, strut_dual;
     two_edges_that_run_one_way_are_no_slit => one_way_f64, one_way_interval, one_way_dual;
     a_run_covers_an_edge_in_every_place => covers_f64, covers_interval, covers_dual;
@@ -578,65 +578,64 @@ fn a_slit_on_a_spline_is_refused_at_its_tips_too<T: Scalar>() {
     assert!(errors.iter().any(tips), "{errors:?}");
 }
 
-/// **A slit on a spline whose slope at its end is its fit's own is the
-/// gate's**: two edges fitted to one line on one basis, run out and back.
-/// One leaves their vertex backward, by a hook a tenth of ε long. Red where
-/// the way an edge runs is the sign of its slope there: the slit refuses as
-/// undecided.
-fn a_slit_on_a_hooked_spline_is_the_gates<T: Scalar>() {
-    use geom_core::spline::{KnotVector, Knots};
-    let h = 0.1 * tol().eps();
-    for hooks in [[h, h], [h, -h], [-h, h], [-h, -h]] {
-        let (mut body, corners, edges) = strut_and_chord::<T>();
-        let faces: Vec<_> = body.faces().map(|(face, _)| face).collect();
-        for &face in &faces {
-            let (surface, sense) = (flat(), FaceSense::ALONG);
-            body.set_face_surface(face, FaceSurface::New { surface, sense })
-                .unwrap();
-        }
-        let mut slit = Sheet {
-            body,
-            faces: [faces[0], faces[1]],
-            corners,
-            edges,
-        };
-        for (i, first) in hooks.into_iter().enumerate() {
-            let points = [(0.0, 0.0), (first, 0.0), (first, h), (0.5, h), (1.0, 0.0)];
-            let points = points.map(|(x, y)| Point3::new(x, y, 0.0)).to_vec();
-            let knots = [0.0, 0.0, 0.0, 2.0 * h, 4.0 * h, 1.0, 1.0, 1.0];
-            let knots = KnotVector::clamped(knots.to_vec(), 2).unwrap();
-            let curve = geom::NurbsCurve3::new(Knots::from(knots), points, vec![1.0; 5]).unwrap();
-            let curve = Curve3::Nurbs(std::sync::Arc::new(curve));
-            set_on(&mut slit, i, &curve, (0.0, 1.0));
+/// **A slit whose edges bend back by less than ε is the gate's**: one edge
+/// out, and two back that meet over its middle, on splines of one basis
+/// along one line. One of the three runs back over 0.8 ε where the two meet,
+/// so its slope there is against its way. Red where the way a run leaves its
+/// end is read off the two slopes: the long edge's place there is carried by
+/// neither of the two, and the slit's turn is refused as undecided.
+fn a_slit_on_a_spline_bent_back_is_the_gates<T: Scalar>() {
+    use geom_core::spline::KnotVector;
+    let h = 0.4 * tol().eps();
+    let on = |bent: bool| {
+        let g = if bent { -h } else { h };
+        let x = [0.0, 0.25, 0.5 - g, 0.5, 0.5 + g, 0.75, 1.0];
+        let y = [0.0, 0.0, 0.0, h, 0.0, 0.0, 0.0];
+        let points = std::iter::zip(x, y).map(|(x, y)| Point3::new(x, y, 0.0));
+        let inner = [-1.5, -0.5, 0.5, 1.5].map(|k| 0.5 + k * h);
+        let knots = [&[0.0; 3][..], &inner, &[1.0; 3]].concat();
+        let knots = KnotVector::clamped(knots, 2).unwrap();
+        let curve = geom::NurbsCurve3::new(knots, points.collect(), vec![1.0; 7]).unwrap();
+        Curve3::Nurbs(std::sync::Arc::new(curve))
+    };
+    for bent in [[false; 3], [false, true, false], [true, false, true]] {
+        let mut slit = there_and_back_by_two();
+        let spans = [(0.0, 0.5), (0.5, 1.0), (0.0, 1.0)];
+        for (i, (bent, span)) in std::iter::zip(bent, spans).enumerate() {
+            set_on(&mut slit, i, &on(bent), span);
         }
         let (errors, touches) = T::tier_3(&slit.body);
-        println!("{hooks:?}: {errors:#?} {touches:?}");
-        assert_eq!(of_the_turn(errors), [], "{hooks:?}");
-        assert_eq!(touches.len(), 1, "{hooks:?}: {touches:?}");
+        assert_eq!(of_the_turn(errors), [], "{bent:?}");
+        assert_eq!(touches.len(), 2, "{bent:?}: {touches:?}");
     }
 }
 
-/// Two edges a metre long along `x`, each from the first vertex to the
-/// second, and the two faces between them.
-fn strut_and_chord<T: Scalar>() -> (Body<T>, Vec<VertexKey>, Vec<EdgeKey>) {
+/// A flat sheet of two faces and no width between three edges along `x`:
+/// one from end to end and its two halves.
+fn there_and_back_by_two<T: Scalar>() -> Sheet<T> {
+    use crate::euler::{MefSite, MevSite};
     let f = T::from_f64;
     let at = |x: f64| Point3::new(f(x), f(0.0), f(0.0));
     let mut body = Body::<T>::new();
     let seed = body.mvfs(at(0.0), FaceSense::ALONG).unwrap();
     let r#loop = seed.r#loop;
-    let out = body
-        .mev_line(crate::euler::MevSite::Lone { r#loop }, at(1.0), tol())
-        .unwrap();
-    let site = crate::euler::MefSite::Chords {
-        he1: out.he_plus,
-        he2: out.he_minus,
-    };
-    let chord = body.mef_chord(site, tol()).unwrap();
-    (
+    let first = (body.mev_line(MevSite::Lone { r#loop }, at(0.5), tol())).unwrap();
+    let (he1, he2) = (first.he_minus, first.he_minus);
+    let second = (body.mev_line(MevSite::Fan { he1, he2 }, at(1.0), tol())).unwrap();
+    let (he1, he2) = (first.he_plus, second.he_minus);
+    let whole = (body.mef_chord(MefSite::Chords { he1, he2 }, tol())).unwrap();
+    let faces: Vec<_> = body.faces().map(|(face, _)| face).collect();
+    for &face in &faces {
+        let (surface, sense) = (flat(), FaceSense::ALONG);
+        body.set_face_surface(face, FaceSurface::New { surface, sense })
+            .unwrap();
+    }
+    Sheet {
         body,
-        vec![seed.vertex, out.vertex],
-        vec![out.edge, chord.edge],
-    )
+        faces: [faces[0], faces[1]],
+        corners: vec![seed.vertex, first.vertex, second.vertex],
+        edges: vec![first.edge, second.edge, whole.edge],
+    }
 }
 
 /// The half-edges of `l`, in order.
@@ -779,4 +778,69 @@ fn a_run_covers_an_edge_in_every_place<T: Scalar>() {
     };
     assert!(covered(&leaning(0.5, 0.9), 0, &[3]));
     assert!(!covered(&leaning(0.5, 1.4), 0, &[3]));
+}
+
+#[test]
+fn zz_planar_mutants() {
+    for m in 0..=13 {
+        crate::census::curved::MUT.with(|c| c.set(m));
+        if std::panic::catch_unwind(|| a_face_thinner_than_a_movement_refuses::<f64>()).is_err() {
+            println!("mutant {m}: RED a_face_thinner_than_a_movement_refuses");
+        }
+        if std::panic::catch_unwind(|| a_face_wider_than_a_movement_is_read::<f64>()).is_err() {
+            println!("mutant {m}: RED a_face_wider_than_a_movement_is_read");
+        }
+        if std::panic::catch_unwind(|| a_figure_of_eight_crosses_itself::<f64>()).is_err() {
+            println!("mutant {m}: RED a_figure_of_eight_crosses_itself");
+        }
+        if std::panic::catch_unwind(|| a_touch_is_the_gates::<f64>()).is_err() {
+            println!("mutant {m}: RED a_touch_is_the_gates");
+        }
+        if std::panic::catch_unwind(|| a_slit_is_the_gates::<f64>()).is_err() {
+            println!("mutant {m}: RED a_slit_is_the_gates");
+        }
+        if std::panic::catch_unwind(|| a_slit_on_an_arc_is_the_gates::<f64>()).is_err() {
+            println!("mutant {m}: RED a_slit_on_an_arc_is_the_gates");
+        }
+        if std::panic::catch_unwind(|| a_loop_along_itself_in_part_is_no_slit::<f64>()).is_err() {
+            println!("mutant {m}: RED a_loop_along_itself_in_part_is_no_slit");
+        }
+        if std::panic::catch_unwind(|| an_enclosed_edge_is_read::<f64>()).is_err() {
+            println!("mutant {m}: RED an_enclosed_edge_is_read");
+        }
+        if std::panic::catch_unwind(|| a_slit_may_run_along_several_edges::<f64>()).is_err() {
+            println!("mutant {m}: RED a_slit_may_run_along_several_edges");
+        }
+        if std::panic::catch_unwind(|| a_slit_parts_from_itself_by_less_than_a_movement::<f64>())
+            .is_err()
+        {
+            println!("mutant {m}: RED a_slit_parts_from_itself_by_less_than_a_movement");
+        }
+        if std::panic::catch_unwind(|| a_slit_on_an_ellipse_is_the_gates::<f64>()).is_err() {
+            println!("mutant {m}: RED a_slit_on_an_ellipse_is_the_gates");
+        }
+        if std::panic::catch_unwind(|| a_slit_on_a_spline_is_refused_at_its_tips_too::<f64>())
+            .is_err()
+        {
+            println!("mutant {m}: RED a_slit_on_a_spline_is_refused_at_its_tips_too");
+        }
+        if std::panic::catch_unwind(|| a_slit_on_a_spline_bent_back_is_the_gates::<f64>()).is_err()
+        {
+            println!("mutant {m}: RED a_slit_on_a_spline_bent_back_is_the_gates");
+        }
+        if std::panic::catch_unwind(|| a_slit_with_a_strut_is_the_gates::<f64>()).is_err() {
+            println!("mutant {m}: RED a_slit_with_a_strut_is_the_gates");
+        }
+        if std::panic::catch_unwind(|| two_edges_that_run_one_way_are_no_slit::<f64>()).is_err() {
+            println!("mutant {m}: RED two_edges_that_run_one_way_are_no_slit");
+        }
+        if std::panic::catch_unwind(|| a_run_covers_an_edge_in_every_place::<f64>()).is_err() {
+            println!("mutant {m}: RED a_run_covers_an_edge_in_every_place");
+        }
+        if std::panic::catch_unwind(|| a_loop_that_encloses_nothing_refuses::<f64>()).is_err() {
+            println!("mutant {m}: RED a_loop_that_encloses_nothing_refuses");
+        }
+        println!("mutant {m} done");
+    }
+    panic!("the table is above");
 }
