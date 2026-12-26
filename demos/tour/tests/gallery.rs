@@ -382,9 +382,9 @@ mod tests {
     /// the world. The product is one body, the cut part's own value.
     #[test]
     fn the_cut_plate_is_its_product() {
-        use demo_tour::plate::{RADIUS_SIGMA, SPACING_HALF_WIDTH, WEB_BOUND, cut_plate};
+        use demo_tour::plate::{CENTRE_HALF_WIDTH, RADIUS_SIGMA, WEB_BOUND, cut_plate};
         let tol = Tol::witness();
-        let cut = cut_plate(SPACING_HALF_WIDTH, RADIUS_SIGMA, WEB_BOUND, tol);
+        let cut = cut_plate(CENTRE_HALF_WIDTH, RADIUS_SIGMA, WEB_BOUND, tol);
         let evaluation = evaluate::<f64>(
             &cut.doc,
             None,
