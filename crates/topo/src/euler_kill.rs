@@ -308,7 +308,7 @@
 use geom_brep::{EdgeCurve, EdgeCurveSpec, EdgeDescriptionSpec};
 use geom_core::{Decide, Point3, Real, Tol};
 
-use crate::attach::KillMove;
+use crate::attach::{KillMove, StoredOver};
 use crate::body::Body;
 use crate::entity::{
     EdgeKey, EntityId, Face, FaceKey, HalfEdge, HalfEdgeKey, LoopBoundary, LoopKey, ShellKey,
@@ -816,10 +816,10 @@ impl<T: Decide> Body<T> {
     // pcurve-posture: Completes — kill op, completing every face a listed member's halves are on: a
     // NULL member's description is its first, and a CERTIFIED member's end moves with its carrier,
     // so each such face is re-minted through `set_edge_curve`'s planner as the kill leaves it (the
-    // killed halves gone), every listed member's halves under the curve the kill installs, a
-    // certified member's face on a spline chart left as found; and `kev` with a band, minting what
-    // a loop a killed null edge releases misses on every other face it is on
-    // (`Body::plan_released_rows`)
+    // killed halves gone), every listed member's halves under the curve the kill installs, and
+    // where that re-mints nothing those halves' rows go (`pcurves/staleness_posture.rs`,
+    // `Completes`); and `kev` with a band, minting what a loop a killed null edge releases misses
+    // on every other face it is on (`Body::plan_released_rows`)
     pub(crate) fn kev_describing(
         &mut self,
         he: HalfEdgeKey,
@@ -852,15 +852,22 @@ impl<T: Decide> Body<T> {
             .iter()
             .map(|(edge, curve)| (*edge, curve))
             .collect();
-        let mut rows =
-            self.description_rows(&curves, |body| Ok(body.kev_loops_after(&plan)), tol)?;
+        let mut rows = self.description_rows(
+            &curves,
+            Some(crate::pcurves::MergedVertex {
+                gone: plan.w,
+                kept: plan.v,
+            }),
+            |body| Ok(body.kev_loops_after(&plan)),
+            tol,
+        )?;
         rows.extend(self.kev_released_rows(&plan, &curves, Some(tol))?);
         let result = self.kev_execute(plan);
         // Every listed edge is a merged member, and no merged member is
         // the killed edge (`kev_plan` proves it), so each one survives
         // the kill to be written.
         for (edge, curve) in described {
-            self.replace_edge_curve(edge, curve);
+            self.replace_edge_curve(edge, curve, StoredOver::Replaced);
         }
         crate::pcurves::apply_site_rows(self, rows, None);
         #[cfg(debug_assertions)]
@@ -1780,12 +1787,12 @@ impl<T: Decide> Body<T> {
         for ((from, to), element) in links.into_iter().zip(elements) {
             self.link_half_edges(from, to, element);
         }
-        crate::pcurves::apply_site_rows(self, rows, None);
         // Each re-described edge is a moved one, never the killed edge,
         // and keeps its carrier, so its rows stand.
         for (edge, curve) in described {
-            self.replace_edge_curve(edge, curve);
+            self.replace_edge_curve(edge, curve, StoredOver::Kept);
         }
+        crate::pcurves::apply_site_rows(self, rows, None);
         let Some(loop_data) = self.get_loop_mut(l2) else {
             unreachable!("kef: `l2` resolved in the plan phase")
         };

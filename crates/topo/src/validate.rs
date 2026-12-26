@@ -16847,10 +16847,12 @@ mod tests {
             Decided {
                 sign: Sign::Zero,
                 margin: geom_core::MarginDiag::value(0.5 * band.zero()),
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
             },
             Decided {
                 sign: Sign::Positive,
                 margin: geom_core::MarginDiag::value(3.0 * band.escalate()),
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
             },
             band,
         );
@@ -17191,6 +17193,7 @@ mod tests {
                     verdict: Refused::Zero(Classified {
                         margin: MarginDiag::value(5e-10),
                         band,
+                        predicate: geom_core::test_support::StandIn::Reading.erased(),
                     }),
                 },
                 "an edge is not between faces wide enough, for how they curve, to measure their \
@@ -17206,6 +17209,7 @@ mod tests {
                     verdict: Refused::Zero(Classified {
                         margin: MarginDiag::value(0.0),
                         band,
+                        predicate: geom_core::test_support::StandIn::Reading.erased(),
                     }),
                 },
                 "Recourse: move the geometry so that edge's faces clearly run farther and none \
@@ -17526,6 +17530,7 @@ mod tests {
         let zero = Refused::Zero(Classified {
             margin: MarginDiag::value(0.0),
             band,
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
         });
         let in_band = Indeterminate {
             margin: MarginDiag::value(5e-9),
@@ -23999,6 +24004,7 @@ mod offset_fit_door_rows {
             Refused::Zero(Classified {
                 margin: MarginDiag::value(m),
                 band,
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
             })
         };
         let says = |error| {
@@ -24218,6 +24224,7 @@ mod certify_escalation_rows {
         Refused::Zero(Classified {
             margin: MarginDiag::value(m),
             band: Band::new(1.0e-9, 1.0e-8).unwrap(),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
         })
     }
 
@@ -24250,6 +24257,7 @@ mod certify_escalation_rows {
         Refused::Zero(Classified {
             margin: MarginDiag::value(margin),
             band: Band::new(1.0e-9, 1.0e-8).unwrap(),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
         })
     }
 
