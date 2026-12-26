@@ -489,7 +489,12 @@ impl<T: Decide> OnSphere<T> {
         let by = self.by;
         let region = self.region(sense, band)?;
         let b = iso_or_unbuilt(self.boundary(&self.loops.concat(), band))?;
-        let rectangle = self.latitudes(&b, sense, band)?;
+        // The sum over the edges is right for every face, so one whose
+        // latitudes are in the band of a rectangle's takes it.
+        let rectangle = match self.latitudes(&b, sense, band) {
+            Err(PropsError::Escalated { .. }) => None,
+            read => read?,
+        };
         // The face's width from below: its sphere face's, whose area
         // shrinks on an oblate spheroid by at least the element's stretch
         // at the mean of its sines, the element being convex in the sine
@@ -517,12 +522,21 @@ impl<T: Decide> OnSphere<T> {
         }
         let anchor = loops_anchor(loops).ok_or(PropsError::DegenerateFace)?;
         let vector_area = loops_vector_area(loops, anchor.lever)?;
+        let images = self.loops.iter().flatten();
+        let own = loops.iter().copied().flatten();
+        let strips = own
+            .zip(images)
+            .fold(T::zero(), |sum, (e, image)| sum + by.strip(e, image));
+        let slack = by.slack(strips);
+        let area = match rectangle {
+            Some([lo, hi]) => region.area * mean_stretch(by.ratio(), lo, hi),
+            None => self.over_the_poles(&b, region.area, sense),
+        };
         Ok(FaceContribution {
-            flux: anchor.from(Point3::origin()).dot(vector_area) + by.ratio() * region.shape_term,
-            area: match rectangle {
-                Some([lo, hi]) => region.area * mean_stretch(by.ratio(), lo, hi),
-                None => self.over_the_poles(&b, region.area, sense),
-            },
+            flux: anchor.from(Point3::origin()).dot(vector_area)
+                + by.ratio() * region.shape_term
+                + slack.flux,
+            area: area + slack.area,
         })
     }
 }

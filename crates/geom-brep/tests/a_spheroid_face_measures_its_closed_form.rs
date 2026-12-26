@@ -562,7 +562,8 @@ fn a_whole_spheroid_is_its_volume_thrice() {
 }
 
 /// **A face at equal radii reads as its sphere's does**: to a rounding at
-/// `f64`, and within a few times its width at `Interval`, at every band.
+/// `f64`, and within a few times its width at `Interval`, at every band: a
+/// sphere's states no distance of its edges from it, and a spheroid's does.
 #[test]
 fn a_round_spheroid_reads_as_its_sphere() {
     fn both<T: Decide>(s: &Spheroid<T>, loops: &[Vec<LoopEdge<T>>]) -> [FaceContribution<T>; 2] {
@@ -598,7 +599,7 @@ fn a_round_spheroid_reads_as_its_sphere() {
                 {
                     let width = |x: Interval| x.hi() - x.lo();
                     assert!(
-                        width(got) <= 4.0 * width(want) + 64.0 * ulp,
+                        width(got) <= 6.0 * width(want) + 64.0 * ulp,
                         "{name}: {:e} wide against {:e}",
                         width(got),
                         width(want)

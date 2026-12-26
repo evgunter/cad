@@ -142,7 +142,8 @@ impl Spheroid {
     ) -> LoopEdge<f64> {
         let (n, long, short) = (p.cross(q), p.norm(), q.norm());
         let size = Size::fixture;
-        if long == short {
+        // As the plane cut mints it: a circle where the two read as one.
+        if (long - short).abs() <= 1e-10 * long {
             return edge(Curve3::circle(centre + c, n, size(long), p), t0, t1, 0, 0);
         }
         let (frame, long, short, from) = if long > short {
@@ -315,7 +316,6 @@ fn a_face_cut_by_a_plane_aslant_is_measured() {
                 let got = got.unwrap_or_else(|e| panic!("{polar} {name}: {e}"));
                 for (k, (got, want)) in [got.area, got.flux].into_iter().zip(want).enumerate() {
                     let (miss, wide) = off(got, want, ulps[k]);
-                    println!("A {polar} {name} {k} {miss} {wide}");
                     worst[k] = worst[k].max(miss);
                     worst[2 + k] = worst[2 + k].max(wide);
                 }
@@ -378,7 +378,153 @@ fn a_face_cut_by_a_plane_aslant_is_measured() {
             }
         }
     }
-    println!("W {worst:?}");
+    // It holds each reference with none of its rounding to spare, and is no
+    // wider than the settled remainder.
+    assert!(worst[0] == 0.0 && worst[1] == 0.0, "{worst:?}");
+    assert!(worst[2] <= 8192.0 && worst[3] <= 8192.0, "{worst:?}");
+}
+
+/// The closed form's enclosures of the same face about the origin.
+fn closed(s: &Spheroid, lp: &[LoopEdge<f64>]) -> Result<FaceCutBounds, PropsError> {
+    let lp: Vec<LoopEdge<Interval>> = lp.iter().map(LoopEdge::read_brackets).collect();
+    let surface = s.surface().read_brackets();
+    let read = curved_face_holding(&surface, &[&lp], &[], FaceSense::ALONG, band())?;
+    Ok(FaceCutBounds {
+        flux: read.flux,
+        area: read.area,
+    })
+}
+
+/// **The two methods meet at the band**: a parallel turned about a level
+/// axis by less than the band, by an angle inside it, and by more, is read
+/// by the closed form, the quadrature and the quadrature, and every
+/// enclosure of all three holds the cap's area, which a turn moves by its
+/// square alone. The quadrature reads the first as well.
+///
+/// Each is a circle as the plane cut mints it, so what says aslant is its
+/// axis and not its kind.
+///
+/// Mutants: an edge in the band sent to the closed form; a definite
+/// parallel sent to the quadrature; a circle taken for a parallel.
+#[test]
+fn the_two_methods_meet_at_the_band() {
+    let d = 0.4;
+    for (polar, by_quadrature) in [(1.5, [false, true, true]), (0.1, [false, true, true])] {
+        let s = Spheroid {
+            centre: p3(0.0, 0.0, 0.0),
+            scale: 1.0,
+            polar,
+        };
+        // A cap about the pole is its sphere's at the mean of `w`.
+        let upright = closed(&s, &s.rim((0.0, d))).unwrap();
+        for (tilt, quadrature) in [2e-10, 4e-9, 1e-6].into_iter().zip(by_quadrature) {
+            let rim = s.rim((tilt, d));
+            assert_eq!(
+                reads_by_quadrature(&s.surface(), rim.iter(), band()),
+                quadrature,
+                "{polar} {tilt}"
+            );
+            let read = s.read(std::slice::from_ref(&rim), &[], FaceSense::ALONG);
+            let mut reads = vec![read.unwrap()];
+            if quadrature {
+                assert!(closed(&s, &rim).is_err(), "{polar} {tilt}");
+            } else {
+                reads.push(closed(&s, &rim).unwrap());
+            }
+            // The second-order part, at the most that the rates allow.
+            let room = 10.0 * tilt * tilt * polar.max(1.0 / polar);
+            for got in reads {
+                for (got, want) in [(got.area, upright.area), (got.flux, upright.flux)] {
+                    assert!(
+                        got.lo() <= want.hi() + room && want.lo() - room <= got.hi(),
+                        "{polar} {tilt}: {got:?} and {want:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// **An edge a part of the band off its spheroid widens both enclosures by
+/// it**: a section grown by `3e-10` of its radius, about its own centre,
+/// aslant and upright. The enclosures hold the measures of the section it
+/// stands beside, whichever way it is grown, and are as wide as the strip
+/// between and no wider than some forty of it.
+///
+/// Mutants: the strip left out of the area, or of the flux, of either
+/// method.
+#[test]
+fn an_edge_within_the_band_states_its_distance() {
+    for polar in [0.1, 1.0, 1.5, 10.0] {
+        let s = Spheroid {
+            centre: p3(0.0, 0.0, 0.0),
+            scale: 1.0,
+            polar,
+        };
+        for section in [(0.7, 0.3), (0.0, 0.3)] {
+            let grown = |by: f64| {
+                let [c, p, q] = s.section(section);
+                let conic = Spheroid::conic([c, p * by, q * by], s.centre, (0.0, TAU));
+                stated(vec![conic])
+            };
+            let read = |lp: &Vec<LoopEdge<f64>>| {
+                if section.0 == 0.0 {
+                    closed(&s, lp).unwrap()
+                } else {
+                    s.read(std::slice::from_ref(lp), &[], FaceSense::ALONG)
+                        .unwrap()
+                }
+            };
+            let want = read(&s.rim(section));
+            // The strip's own measure, off a circle about as long as `TAU`.
+            let (r, by) = ((1.0_f64 - 0.09).sqrt(), 3e-10);
+            let strip = TAU * r * r * by;
+            for grow in [1.0 + by, 1.0 - by] {
+                let got = read(&grown(grow));
+                for (got, want, size) in [
+                    (got.area, want.area, polar.max(1.0)),
+                    (got.flux, want.flux, polar),
+                ] {
+                    let name = format!("{polar} {section:?} {grow}: {got:?} and {want:?}");
+                    assert!(got.lo() <= want.lo() && want.hi() <= got.hi(), "{name}");
+                    let wide = (got.hi() - got.lo()) / (strip * size);
+                    assert!((1.0..=40.0).contains(&wide), "{wide}: {name}");
+                }
+            }
+        }
+    }
+}
+
+/// **What no plane section bounds refuses, typed**: a section a micron off
+/// its spheroid is off its surface, and a chord is no edge of a kind that
+/// this reads.
+#[test]
+fn an_edge_that_is_no_plane_section_refuses() {
+    let [s, _] = places(1.5);
+    let [c, p, q] = s.section((0.7, 0.3));
+    let wide = stated(vec![Spheroid::conic(
+        [c, p * (1.0 + 1e-6), q * (1.0 + 1e-6)],
+        s.centre,
+        (0.0, TAU),
+    )]);
+    let got = s.read(&[wide], &[], FaceSense::ALONG);
+    assert!(matches!(got, Err(PropsError::OffSurface { .. })), "{got:?}");
+
+    let mut wedge = s.wedge((0.7, 0.3));
+    let (from, to) = wedge[1].traversal_ends();
+    let chord = (to - from).norm();
+    let line = Curve3::line(from, geom::stated_direction((to - from) / chord));
+    wedge[1] = LoopEdge {
+        start: wedge[1].start,
+        end: wedge[1].end,
+        ..edge(line, 0.0, chord, 0, 0)
+    };
+    assert!(reads_by_quadrature(&s.surface(), wedge.iter(), band()));
+    let got = s.read(&[stated(wedge)], &[], FaceSense::ALONG);
+    let unbuilt = PropsError::KindUnbuilt {
+        kind: SurfaceKind::Spheroid,
+    };
+    assert_eq!(got.unwrap_err(), unbuilt);
 }
 
 /// The whole spheroid's area, by polar radius ([`CAPS`]' order).

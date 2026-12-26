@@ -12,12 +12,15 @@
 //! is no plane section of it exactly. The face's boundary is then its image
 //! on the sphere, radially, and what the circle and the integral read of
 //! the carrier itself is that far from it: at most [`Section::stray`] along
-//! its length, which the enclosures of the area and of the flux both hold.
+//! its length, which the enclosures of the area and of the flux both hold
+//! ([`Stretch::slack`]). The closed form's edges are within ε of a parallel
+//! or a meridian alike, and its enclosures hold that the same way
+//! ([`Stretch::strip`]).
 
 use geom::{Circle, Curve3, Frame, Surface};
 use geom_core::interval::Interval;
 use geom_core::interval::certification::Certification;
-use geom_core::{Band, Decide, Margin, Point3, Real, Size};
+use geom_core::{Band, Decide, Margin, Point3, Real, Size, Vec3};
 
 use super::super::loops_vector_area;
 use super::super::{Premise, RimRead, require_zero, spheroid_mean_stretch};
@@ -87,6 +90,116 @@ struct Section {
     own_length: f64,
 }
 
+/// **A conic edge's image** over the sphere's radius: its centre's offset
+/// from the sphere's and its semi-diameters.
+struct Image<T: Real> {
+    c: Vec3<T>,
+    p: Vec3<T>,
+    q: Vec3<T>,
+}
+
+impl<T: Real> Image<T> {
+    /// `|x|² − 1` along it is `level + 2c·p·cos t + 2c·q·sin t + (|p|² −
+    /// |q|²)/2·cos 2t + p·q·sin 2t`: its five coefficients.
+    fn off_the_sphere(&self) -> [T; 5] {
+        let Self { c, p, q } = *self;
+        let (pp, qq, half) = (p.norm_squared(), q.norm_squared(), T::from_f64(0.5));
+        let two = T::from_f64(2.0);
+        [
+            c.norm_squared() + (pp + qq) * half - T::one(),
+            two * c.dot(p),
+            two * c.dot(q),
+            (pp - qq) * half,
+            p.dot(q),
+        ]
+    }
+
+    /// How far it stands at most from the circle about its own centre of
+    /// this frame and radius, point for point.
+    fn off_the_circle(&self, frame: &Frame<T>, radius: T) -> T {
+        let apart = |from: Vec3<T>, to| (from * radius - to).norm_squared();
+        (apart(frame.u_ref(), self.p) + apart(frame.v_ref(), self.q)).sqrt()
+    }
+}
+
+/// The most that a sum of waves of these coefficients is: a constant, a
+/// turn's two and a half turn's two.
+fn most<T: Real>([level, cos, sin, cos_two, sin_two]: &[T; 5]) -> T {
+    let wave = |cos: &T, sin: &T| (cos.powi(2) + sin.powi(2)).sqrt();
+    level.abs() + wave(cos, sin) + wave(cos_two, sin_two)
+}
+
+/// How far a point stands from the unit sphere whose `|x|² − 1` is at most
+/// `off` either way: `1 − √(1 − off)` at most.
+fn from_the_sphere<T: Real>(off: T) -> T {
+    off / (T::from_f64(2.0) - off)
+}
+
+/// **What the enclosures of a face's area and flux hold for a boundary off
+/// its spheroid** ([`Stretch::slack`]).
+pub(super) struct Slack<T> {
+    pub(super) area: T,
+    pub(super) flux: T,
+}
+
+impl<T: Decide> Stretch<T> {
+    /// The image of a conic edge.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a conic's centre, whose image is the carried circle's: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+    )]
+    fn image(self, conic: &dyn geom::Conic<T>) -> Image<T> {
+        let a = self.radius.get();
+        let (first, second) = conic.semi_diameters();
+        Image {
+            c: self.back(conic.frame().origin() - self.center) / a,
+            p: self.back(first) / a,
+            q: self.back(second) / a,
+        }
+    }
+
+    /// **How far an edge of the closed forms stands from the circle `image`
+    /// that they read for it, times its length**, over `a²`: the far side of
+    /// the decision that it is a parallel or a meridian.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a circle's frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+    )]
+    pub(super) fn strip(self, own: &LoopEdge<T>, image: &LoopEdge<T>) -> T {
+        let (Some(conic), Curve3::Circle(circle)) = (own.carrier.conic(), &image.carrier) else {
+            return T::zero();
+        };
+        let of = self.image(conic);
+        let radius = circle.radius() / self.radius.get();
+        let stray = from_the_sphere(most(&of.off_the_sphere()))
+            + of.off_the_circle(&circle.frame(), radius);
+        stray * radius * (own.t1 - own.t0)
+    }
+
+    /// **What a boundary whose edges' strips sum to `strips` moves the area
+    /// and the flux by, at most** ([`Real::left_out`]: nothing at a scalar
+    /// that states no bound).
+    ///
+    /// The form's rate across the sphere is at most `√(1 − s²)·(2|G| +
+    /// |s·G′|)`. `|G| ≤ |κ − 1|`, both of its means being between `1` and
+    /// `κ`. Its slope is `−(m′ + G)/(1 + s)`, and `m′ = (m − w)/(1 − s)`,
+    /// where `|m − w| ≤ |w − 1| = |κ² − 1|·(1 − s²)/(1 + w)`; with `w` at
+    /// least `κ·√(1 − s²)` on a prolate spheroid and `κ` on an oblate one,
+    /// `√(1 − s²)·|m′| ≤ |κ − 1|·(1 + s)`. So the rate is at most `4·|κ −
+    /// 1|`, and nothing at equal radii. The sphere face's area moves by the
+    /// strip between, at `M ≤ max(1, κ)`, and its cone by that at an arm of
+    /// `2a`.
+    pub(super) fn slack(self, strips: T) -> Slack<T> {
+        let (a, ratio) = (self.radius.get(), self.ratio());
+        let square = a.powi(2) * strips;
+        Slack {
+            area: ((T::from_f64(4.0) * (ratio - T::one()).abs() + ratio.max(T::one())) * square)
+                .left_out(),
+            flux: (T::from_f64(2.0) * ratio * a * square).left_out(),
+        }
+    }
+}
+
 impl Stretch<Interval> {
     /// **`e` carried back as a plane section**: a conic whose image has
     /// semi-diameters square to one another and as long, at the same
@@ -105,23 +218,10 @@ impl Stretch<Interval> {
         let conic = e.carrier.conic().ok_or_else(unbuilt)?;
         let (k, a) = (self.axis.get(), self.radius.get());
         let own = conic.semi_diameters();
-        let origin = conic.frame().origin();
-        let c = self.back(origin - self.center) / a;
-        let (p, q) = (self.back(own.0) / a, self.back(own.1) / a);
-
-        // `|x|² − 1` along the image is `level + 2c·p·cos t + 2c·q·sin t +
-        // (|p|² − |q|²)/2·cos 2t + p·q·sin 2t`.
-        let (pp, qq) = (p.norm_squared(), q.norm_squared());
-        let two = pt(2.0);
-        let level = c.norm_squared() + (pp + qq) / two - pt(1.0);
-        let terms = [
-            level,
-            two * c.dot(p),
-            two * c.dot(q),
-            (pp - qq) / two,
-            p.dot(q),
-        ];
-        let off = terms.iter().fold(pt(0.0), |sum, term| sum + pt(term.mag()));
+        let image = self.image(conic);
+        let Image { c, p, q } = image;
+        let (two, terms) = (pt(2.0), image.off_the_sphere());
+        let off = most(&terms);
         let height = Wave {
             at: c.dot(k),
             cos: p.dot(k),
@@ -129,10 +229,9 @@ impl Stretch<Interval> {
         };
         self.on_the_spheroid(off, &terms, &height, band)?;
 
-        let radius = root((pp + qq) / two);
+        let radius = root((p.norm_squared() + q.norm_squared()) / two);
         let frame = Frame::new(self.center + c * a, p.cross(q), p);
-        let apart = |from: geom_core::Vec3<Interval>, to| (from * radius - to).norm_squared();
-        let apart = root(apart(frame.u_ref(), p) + apart(frame.v_ref(), q));
+        let apart = image.off_the_circle(&frame, radius);
         let turn = pt((e.t1 - e.t0).mag());
         let edge = LoopEdge {
             carrier: Curve3::Circle(Circle::new(
@@ -151,7 +250,7 @@ impl Stretch<Interval> {
                 cos: c.cross(q).dot(k),
                 sin: -c.cross(p).dot(k),
             },
-            stray: hi_or_refuse(off + pt(apart.mag())),
+            stray: hi_or_refuse(from_the_sphere(off) + apart),
             length: hi_or_refuse(pt(radius.mag()) * turn),
             own_length: hi_or_refuse(widest * turn),
         })
@@ -273,18 +372,11 @@ pub fn spheroid_face_rounds<T: Decide>(
         stray = stray + pt(section.stray) * pt(section.length);
         perimeter = perimeter + pt(section.own_length);
     }
-    // What a boundary `stray` off, over its length, moves the two by. The
-    // form's rate across the sphere is at most `√(1 − s²)·(2|G| + |s·G′|)`,
-    // under `4·max(1, κ)` since `|G| ≤ |κ − 1|` and `√(1 − s²)·|G′| ≤
-    // max(1, κ) + |κ − 1|`; the sphere face's area moves by the strip
-    // between, at `M ≤ max(1, κ)`, and its cone by that at an arm of `2a`.
-    let slack = stray * Interval::from_bounds(-1.0, 1.0);
-    let area = whole * region.area - square(a) * sense.signed(sum)
-        + square(a) * pt(5.0) * ratio.max(pt(1.0)) * slack;
+    let slack = by.slack(stray);
+    let area = whole * region.area - square(a) * sense.signed(sum) + slack.area;
     let anchor = loops_anchor(loops).ok_or(PropsError::DegenerateFace)?;
     let vector_area = loops_vector_area(loops, anchor.lever)?;
-    let flux = anchor.from(centre).dot(vector_area)
-        + ratio * (region.shape_term + a * square(a) * pt(2.0) * slack);
+    let flux = anchor.from(centre).dot(vector_area) + ratio * region.shape_term + slack.flux;
     let bounds = FaceCutBounds { flux, area };
 
     let cost = |_| 0;
