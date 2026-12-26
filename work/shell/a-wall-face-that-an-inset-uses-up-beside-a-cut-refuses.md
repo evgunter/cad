@@ -15,6 +15,6 @@ say) or parts one in two, it refuses `CutNotLaid` (`CutTrouble::OtherFaces`).
 
 Read off the code: no body is known that reaches it. A boolean drops a seam that
 its result does not need, so the strip between a seam and a flat is gone before
-the shell. A shell with a face fewer in its cavity needs `ShellNaming::inner_faces`
+the shell. A shell with a face fewer in its cavity needs `ShellNaming::inner`
 to say which face has no twin (`crates/topo/src/moved_cells.rs` says it for edges
 and vertices alone).
