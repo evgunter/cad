@@ -163,6 +163,9 @@ pub struct Replaced {
     /// What that body has become, in place of the entry: itself among
     /// them where a feature took only members of it.
     pub now: Vec<VarId>,
+    /// Of a family that stays among them, the members that the lists show no
+    /// more, by their place.
+    pub gone: BTreeSet<u32>,
 }
 
 /// **A body that has become several**, none of which was clicked: which
@@ -253,12 +256,15 @@ impl Group {
             mated_with(doc, standing, space, body, &every).map_err(NoOnePress::Several)?;
         // A list that has the body itself answers for it, whatever it has
         // become: but where that is two versions, which of them the list is to
-        // have is not said. One member of it comes by itself then.
+        // have is not said. One member of it comes by itself then, and one that
+        // the list shows stays as it is.
         let became: Vec<VarId> = become_of(doc, standing, body).into_iter().collect();
-        let versions = became.iter().enumerate().any(|(at, &one)| {
-            let mut others = became[at + 1..].iter();
-            others.any(|&other| versions_of_one(doc, standing, one, other))
-        });
+        let stays = matches!(asked, Asked::Shown(_));
+        let versions = !stays
+            && became.iter().enumerate().any(|(at, &one)| {
+                let mut others = became[at + 1..].iter();
+                others.any(|&other| versions_of_one(doc, standing, one, other))
+            });
         let has = |list: RecipeNodeId| {
             let mut listed = bodies_listed(doc, list).into_iter();
             listed.any(|var| drawn_as(doc, var) == Some(body))
@@ -350,12 +356,29 @@ impl Group {
         let passed = now.replaced.iter().map(|replaced| replaced.was).collect();
         now.replaced.retain(|replaced| had.contains(&replaced.was));
         for replaced in &mut now.replaced {
-            let again = brings.is_some() && replaced.was == body;
-            let has = again || now.held.contains(&replaced.was);
-            if has && !replaced.now.contains(&replaced.was) {
-                replaced.now.push(replaced.was);
+            let was = replaced.was;
+            let again = brings.as_ref().filter(|brings| brings.family == was);
+            if again.is_none() && !now.held.contains(&was) {
+                continue;
+            }
+            if !replaced.now.contains(&was) {
+                replaced.now.push(was);
                 replaced.now.sort();
             }
+            let before = now.lists.iter().flat_map(|&list| {
+                let listed = listed_by_list(doc, list, was);
+                listed.and_then(|listed| listed.members)
+            });
+            let shows = |at: &u32| {
+                let of = now
+                    .met
+                    .iter()
+                    .filter(|met| Some(met.node) == doc.operation_of(was));
+                let back = again.is_some_and(|brings| brings.members.contains(at));
+                back || { of }.any(|met| !met.bodies_of(doc, MemberAt(*at)).is_empty())
+            };
+            let before: BTreeSet<u32> = before.flat_map(|(_, shown)| shown).collect();
+            replaced.gone = before.into_iter().filter(|at| !shows(at)).collect();
         }
         let stays = match asked {
             Asked::Shown(_) => Some(mated_as_listed(doc, standing, space, &now.held)),
@@ -563,9 +586,16 @@ impl Group {
                 let was = replaced.was;
                 replaced.now.iter().copied().filter(move |&now| now != was)
             });
-        made.chain(self.joining.iter().map(|member| member.read))
-            .chain(self.brings.iter().map(|brings| brings.family))
-            .collect()
+        let all = made
+            .chain(self.joining.iter().map(|member| member.read))
+            .chain(self.brings.iter().map(|brings| brings.family));
+        let mut arriving: Vec<VarId> = Vec::new();
+        for var in all {
+            if !arriving.contains(&var) {
+                arriving.push(var);
+            }
+        }
+        arriving
     }
 
     /// The members a press replaces whole, each with what replaces it.
@@ -573,6 +603,15 @@ impl Group {
         self.replaced
             .iter()
             .filter(|replaced| !replaced.now.contains(&replaced.was))
+    }
+
+    /// The families that a press takes members out of the lists of, each with
+    /// what replaces those.
+    pub(crate) fn swapped_in_part(&self) -> impl Iterator<Item = &Replaced> {
+        self.replaced.iter().filter(|replaced| {
+            let others = replaced.now.iter().any(|&now| now != replaced.was);
+            others && !replaced.gone.is_empty()
+        })
     }
 
     /// **The bodies a press puts into the world**, where none of them
@@ -969,6 +1008,18 @@ pub(crate) fn beside_what_took(
     }
 }
 
+/// The members at `members` of the family `var` reads, by name: "A, B and C".
+pub(crate) fn members_named(
+    doc: &Doc<ProfileProgram>,
+    var: VarId,
+    members: &BTreeSet<u32>,
+) -> String {
+    let named = members
+        .iter()
+        .filter_map(|&at| member_named_at(doc, var, at));
+    joined(&named.collect::<Vec<_>>())
+}
+
 /// The member at `at` of the family `var` reads, by name.
 fn member_named_at(doc: &Doc<ProfileProgram>, var: VarId, at: u32) -> Option<String> {
     let family = doc.operation_of(doc.through_sources(var).read)?;
@@ -1286,11 +1337,19 @@ impl AsNow {
 
     /// Notes that the bodies `now` are listed for `was`.
     fn replaces(&mut self, was: VarId, now: BTreeSet<VarId>) {
-        let now = now.into_iter().collect();
-        let replaced = Replaced { was, now };
-        if !self.replaced.contains(&replaced) {
-            self.replaced.push(replaced);
-        }
+        let at = self.replaced.iter().position(|held| held.was == was);
+        let at = at.unwrap_or_else(|| {
+            self.replaced.push(Replaced {
+                was,
+                now: Vec::new(),
+                gone: BTreeSet::new(),
+            });
+            self.replaced.len() - 1
+        });
+        // Two entries of one body have each become some of it.
+        let mut all: BTreeSet<VarId> = now;
+        all.extend(&self.replaced[at].now);
+        self.replaced[at].now = all.into_iter().collect();
     }
 
     /// Adds to `entries` what `written`, reading `read` of the body `body`

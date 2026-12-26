@@ -479,19 +479,25 @@ fn added_as_one(doc: &Doc<ProfileProgram>, group: &Group) -> String {
     let product = world::product_reads(doc);
     let held = matches!(&group.in_world, InWorld::Copies { one, .. }
         if product.contains(one));
-    let added = if held {
+    // What goes from the product is said, also where the rest of a family
+    // stays.
+    let in_part: Vec<&Replaced> = group.swapped_in_part().filter(|_| held).collect();
+    let mut added = if held {
         group.arriving()
     } else {
         group.every()
     };
-    let swapped: Vec<String> = group
-        .swapped()
-        .map(|Replaced { was, now }| {
-            format!(
-                "{} with {}",
-                group::named(doc, &[*was]),
-                group::named(doc, now)
-            )
+    added.retain(|var| !in_part.iter().any(|replaced| replaced.now.contains(var)));
+    let swapped = group.swapped().chain(in_part);
+    let swapped: Vec<String> = swapped
+        .map(|Replaced { was, now, gone }| {
+            let goes = if gone.is_empty() {
+                group::named(doc, &[*was])
+            } else {
+                group::members_named(doc, *was, gone)
+            };
+            let now: Vec<VarId> = now.iter().copied().filter(|now| now != was).collect();
+            format!("{goes} with {}", group::named(doc, &now))
         })
         .collect();
     let swapped = swapped.join(" and ");

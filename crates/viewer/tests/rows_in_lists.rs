@@ -1014,6 +1014,14 @@ fn a_group_answers_for_its_pattern_whatever_it_has_become() {
             Some(1.0),
             &format!("{name}, two versions"),
         );
+        // In the product, a member that is there is there, by either.
+        for last in [Made::ShellOfLast, Made::Shell(0)] {
+            let entries = Some(vec![entry.clone()]);
+            let made = [Made::EachPattern, last];
+            let (session, family, _) = a_group_with(entries, (false, &made, true));
+            let what = format!("{name}, {last:?}, a member that is there");
+            an_add(session.committed_doc(), (family, Some(0)), None, &what);
+        }
     }
 }
 
@@ -1335,4 +1343,37 @@ fn an_add_of_the_rest_is_called_that_in_the_world() {
         held.contains("Union") && held.ends_with("does not have"),
         "{held}"
     );
+}
+
+/// **The button says what goes from the product, and what comes, once each**:
+/// a shell takes the place of its member, of a list that has the family whole,
+/// less a member, and one by one; a union takes the place of two that two
+/// entries have. By the words and by volume. Red if a member goes unsaid, or
+/// if one union is named twice.
+#[test]
+fn a_button_says_what_goes_from_the_product() {
+    let (_, f, _) = a_group_of(None, (false, Made::Nothing, false));
+    let (less, alone) = (cells(f, &[], &[&[1]]), |at| one(f, &[at]));
+    let (shell, union) = (Made::Shell(0), Made::Union(0, 1));
+    let of_one = "replace the pattern of Extrude[0] with Shell in the product";
+    let of_two = "replace the pattern of Extrude[0] and the pattern of Extrude[1] with Union";
+    let cases = [
+        (vec![cells(f, &[], &[])], shell, 2.0 + SHELL, of_one),
+        (vec![less.clone()], shell, 1.0 + SHELL, of_one),
+        (vec![alone(0), alone(2)], shell, 1.0 + SHELL, of_one),
+        (vec![less, alone(1)], union, 3.0, of_two),
+        (vec![cells(f, &[], &[])], union, 3.0, of_two),
+    ];
+    for (entries, made, want, says) in cases {
+        let what = format!("{entries:?}, {made:?}");
+        let (session, _, feature) = a_group_of(Some(entries), (false, made, true));
+        let feature = feature.expect("a feature");
+        let label = an_add(session.committed_doc(), (feature, None), Some(want), &what);
+        assert!(label.contains(says), "{label}, not {says}");
+        assert_eq!(
+            label.matches("Shell").count() + label.matches("Union").count(),
+            2,
+            "{label}"
+        );
+    }
 }
