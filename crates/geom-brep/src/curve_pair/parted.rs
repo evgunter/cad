@@ -476,8 +476,8 @@ mod parted_rows {
                     Interval::from_f64(x)
                 }
             });
-            let own = circle([1.4, 0.0, 0.0], UP, 0.4).fixture_at(&lift);
-            let other = circle([0.0; 3], UP, 1.0).fixture_at(&lift);
+            let own = circle([1.4, 0.0, 0.0], UP, 0.4).fixture_at(lift);
+            let other = circle([0.0; 3], UP, 1.0).fixture_at(lift);
             let beside = RunsBeside {
                 along: own.conic().unwrap(),
                 other: other.conic().unwrap(),

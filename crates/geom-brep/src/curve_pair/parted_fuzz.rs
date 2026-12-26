@@ -597,7 +597,7 @@ fn a_needles_box_keeps_its_touch() {
             }
         });
         let middle = |t| geom_core::SpanLocate::middle(t).unwrap();
-        let said = read(&ovals, &lift, &middle, band, false).unwrap();
+        let said = read(&ovals, lift, &middle, band, false).unwrap();
         assert_eq!(said.len(), 1, "{ovals:?}");
     }
 }
