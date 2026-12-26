@@ -13,52 +13,12 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use super::search_kit::band;
+use super::search_kit::{band, classified, cone, p, plane, wall};
 use super::*;
 use core::f64::consts::FRAC_PI_4;
 use geom::Surface;
 use geom_core::test_support::Placed;
 use geom_core::{Point3, Vec3};
-
-fn p(x: f64, y: f64, z: f64) -> Point3<f64> {
-    Point3::new(x, y, z)
-}
-
-fn plane(at: Placed, origin: Point3<f64>, normal: Vec3<f64>) -> Surface<f64> {
-    let normal = at.vec(normal.normalize());
-    Surface::Plane {
-        frame: geom::Frame::new(at.point(origin), normal, normal.orthonormal_basis().0),
-    }
-}
-
-fn wall(at: Placed, origin: Point3<f64>, axis: Vec3<f64>, r: f64) -> Surface<f64> {
-    let axis = at.vec(axis.normalize());
-    Surface::Cylinder {
-        frame: geom::Frame::new(at.point(origin), axis, axis.orthonormal_basis().0),
-        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
-    }
-}
-
-fn cone(at: Placed, apex: Point3<f64>, axis: Vec3<f64>, alpha: f64) -> Surface<f64> {
-    let axis = at.vec(axis.normalize());
-    Surface::Cone {
-        frame: geom::Frame::new(at.point(apex), axis, axis.orthonormal_basis().0),
-        slope: geom::ConeSlope::fixture_half_angle(alpha),
-    }
-}
-
-/// The guard's reading of `f` against `g` over `region`, through the
-/// value as the boolean asks it (the section certificate's classifier).
-fn guarded(f: &Surface<f64>, g: &Surface<f64>, region: ExtentBall<f64>) -> Section<f64> {
-    super::classify(
-        f,
-        g,
-        &geom_brep::Reach::Ball(region),
-        Some(region),
-        Some(geom_brep::SsiLane::marched()),
-        band(),
-    )
-}
 
 /// What the guard reads where the region reaches the locus.
 #[derive(Clone, Copy, Debug)]
@@ -235,19 +195,19 @@ fn a_tangency_the_region_is_clear_of_reads_apart() {
             let near = ExtentBall::fixture(at.point(pose.locus), 2.0);
             for (order, f, g) in [("a, b", &a, &b), ("b, a", &b, &a)] {
                 let what = format!("{}, {at:?}, {order}", pose.label);
-                let reached = guarded(f, g, near);
+                let reached = classified(f, g, near);
                 if escalated(f, g, near) {
                     skipped.push((pose.label, at.angle, order));
                     for region in [near, clear] {
                         assert!(
                             escalated(f, g, region)
-                                && matches!(guarded(f, g, region), Section::Tangent(name) if name == ruling_tangency),
+                                && matches!(classified(f, g, region), Section::Tangent(name) if name == ruling_tangency),
                             "{what}: an escalated sweep escalates over every region, the guard R-tan by its name"
                         );
                     }
                     continue;
                 }
-                match guarded(f, g, clear) {
+                match classified(f, g, clear) {
                     Section::Components { parts, .. } => {
                         assert!(parts.is_empty(), "{what}: clear, no component: {parts:?}");
                     }

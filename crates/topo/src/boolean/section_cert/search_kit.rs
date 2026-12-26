@@ -1,9 +1,16 @@
 //! The section certificate's test kit shared by its rows and its
-//! counterexample searches: the run's band, and the searches' draws.
+//! counterexample searches: the run's band, the searches' draws, and the
+//! surfaces the region-clearance rows place on a [`Placed`] frame
+//! (`section_cert_tangency_clear_rows.rs`,
+//! `section_cert_tangent_circle_clear_rows.rs`), with the guard's
+//! classifier read both of them take.
 
 #![allow(clippy::unwrap_used)]
 
-use geom_core::{Band, Tol, Vec3};
+use geom::Surface;
+use geom_brep::ExtentBall;
+use geom_core::test_support::Placed;
+use geom_core::{Band, Point3, Tol, Vec3};
 use test_utils::fuzz::Rng;
 
 /// The run's linear band.
@@ -148,5 +155,83 @@ pub(super) fn region_cut(row: geom_core::Predicate) -> bool {
                 | R::Branch
                 | R::BranchStraddle
         )
+    )
+}
+
+/// A point from three literals.
+pub(super) fn p(x: f64, y: f64, z: f64) -> Point3<f64> {
+    Point3::new(x, y, z)
+}
+
+/// The frame at `origin` about `axis`, both placed by `at`, its `u_ref`
+/// the axis's own orthonormal basis vector.
+pub(super) fn frame(at: Placed, origin: Point3<f64>, axis: Vec3<f64>) -> geom::Frame<f64> {
+    let axis = at.vec(axis.normalize());
+    geom::Frame::new(at.point(origin), axis, axis.orthonormal_basis().0)
+}
+
+/// The plane through `origin` normal to `normal`.
+pub(super) fn plane(at: Placed, origin: Point3<f64>, normal: Vec3<f64>) -> Surface<f64> {
+    Surface::Plane {
+        frame: frame(at, origin, normal),
+    }
+}
+
+/// The cylinder of radius `r` about the line through `origin` along
+/// `axis`.
+pub(super) fn wall(at: Placed, origin: Point3<f64>, axis: Vec3<f64>, r: f64) -> Surface<f64> {
+    Surface::Cylinder {
+        frame: frame(at, origin, axis),
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
+    }
+}
+
+/// The double cone of half-angle `alpha`, its apex at `apex`, about
+/// `axis`.
+pub(super) fn cone(at: Placed, apex: Point3<f64>, axis: Vec3<f64>, alpha: f64) -> Surface<f64> {
+    Surface::Cone {
+        frame: frame(at, apex, axis),
+        slope: geom::ConeSlope::fixture_half_angle(alpha),
+    }
+}
+
+/// The sphere of radius `r` about `centre`.
+pub(super) fn sphere(at: Placed, centre: Point3<f64>, r: f64) -> Surface<f64> {
+    Surface::Sphere {
+        frame: frame(at, centre, Vec3::unit_z()),
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
+    }
+}
+
+/// The ring torus about `centre` and `axis`, core radius `big_r`, tube
+/// radius `r`.
+pub(super) fn torus(
+    at: Placed,
+    centre: Point3<f64>,
+    axis: Vec3<f64>,
+    big_r: f64,
+    r: f64,
+) -> Surface<f64> {
+    Surface::Torus {
+        frame: frame(at, centre, axis),
+        ring: geom::RingTorus::fixture(big_r, r, geom_core::Tol::witness()),
+    }
+}
+
+/// **The guard's reading of `f` against `g` over `region` through the
+/// section certificate's classifier** ([`super::classify`]), as the
+/// boolean asks a pair the section table does not hold.
+pub(super) fn classified(
+    f: &Surface<f64>,
+    g: &Surface<f64>,
+    region: ExtentBall<f64>,
+) -> super::Section<f64> {
+    super::classify(
+        f,
+        g,
+        &geom_brep::Reach::Ball(region),
+        Some(region),
+        Some(geom_brep::SsiLane::marched()),
+        band(),
     )
 }

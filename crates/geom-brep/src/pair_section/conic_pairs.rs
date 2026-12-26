@@ -21,7 +21,7 @@
 use geom::{Curve3, Surface};
 use geom_core::{Band, Decide, Decided, MarginDiag, Real};
 
-use super::cylinders::{RegionPlacement, placement, region_span};
+use super::cylinders::region_span;
 use super::{
     ClassCarrier, ComponentEnds, ComponentShape, Components, NoCarrier, PairPose, PairSection,
     SectionComponent, SectionDecision, ZeroVerdict,
@@ -313,12 +313,12 @@ pub(super) fn plane_cylinder<T: Decide>(pose: PlaneCylinderPose<T>, band: Band) 
     let spanned = |curve, span| ClassCarrier::Span { curve, span };
     let tangent = |_, _| ClassCarrier::Unminted(NoCarrier::Tangent);
     let loop_of = |c: &Curve3<T>| {
-        (placement(
-            super::cylinders::Occupant::ball(super::cylinders::closed_form_ball(c)),
-            pose.region,
+        super::locus_listed(
+            Some(pose.region),
+            super::cylinders::closed_form_ball(c),
             band,
-        ) != RegionPlacement::Outside)
-            .then(|| ring(c.clone(), ordered(pose.plane_first, [false, true]), false))
+        )
+        .then(|| ring(c.clone(), ordered(pose.plane_first, [false, true]), false))
     };
     let components = match &pose.section {
         PlaneCylinderSection::TiltedEllipse(c) | PlaneCylinderSection::Rim(c) => {

@@ -28,7 +28,20 @@
 //!   rulings) keeps the tangency only where the region reaches that
 //!   locus, by the one test that lists it (`where_reached`): one the
 //!   region is decided clear of lies past every face the operation
-//!   holds, so the pair cannot meet there;
+//!   holds, so the pair cannot meet there. An arm read over a bounded
+//!   side's ball lists a tangent circle or loop (a coaxial pair's tangent
+//!   circle or parallel, a plane's cap circle on a torus, cylinder ×
+//!   sphere's figure-eight, cone × torus's tangent component) the same
+//!   way, by the closed form's own ball against the region
+//!   (`locus_listed`). Clear is decided at the band's scale (the
+//!   placement reads `Outside` once the region stands a band past the
+//!   locus or its ball), while two surfaces tangent along a locus stay
+//!   within ε of each other over a strip about `√(2ρε)` wide about it
+//!   (`ρ` the radius of their relative curvature across it): a region a
+//!   few bands clear of the locus reads the pair apart though the
+//!   surfaces pass within ε of each other inside it. That is the reading
+//!   chosen: a tangency stands among the verdicts where the surfaces
+//!   meet inside the region;
 //! - **its components, where a closed form counts them**
 //!   ([`Components::Counted`]): each a loop, a point, or a curve or region
 //!   that reaches a surface's chart boundary ([`ComponentShape`]),
@@ -690,6 +703,40 @@ pub struct ZeroVerdict {
 /// past every face the operation holds, leaves no tangency behind.
 pub(crate) fn where_reached(tangency: Option<ZeroVerdict>, listed: bool) -> Option<ZeroVerdict> {
     tangency.filter(|_| listed)
+}
+
+/// **Whether an arm lists a closed-form locus held in `ball`** (module
+/// docs): `false` only where `region` is decided clear of `ball`
+/// (`cylinders::placement` reads it `Outside`), the one placement test
+/// every closed form's listing takes: a crossing circle or ellipse the
+/// region is clear of is not listed, and an arm read over a bounded
+/// side's ball lists its tangent locus nowhere there, so
+/// [`where_reached`] drops the tangency with it. A pair asked with no
+/// region lists it, as it lists every closed form over that side's ball.
+/// A choice of listing, so it records no margin.
+pub(crate) fn locus_listed<T: Decide>(
+    region: Option<ExtentBall<T>>,
+    ball: ExtentBall<T>,
+    band: Band,
+) -> bool {
+    region.is_none_or(|region| {
+        cylinders::placement(cylinders::Occupant::ball(ball), region, band)
+            != RegionPlacement::Outside
+    })
+}
+
+/// **A tangent locus as an arm lists it, beside whether it is listed**
+/// ([`locus_listed`]): the one component `locus` builds where `region` is
+/// not decided clear of `ball`, and none past it, so that the flag the
+/// arm hands [`where_reached`] is the reading that listed the locus.
+pub(crate) fn listed_locus<T: Decide, C>(
+    region: Option<ExtentBall<T>>,
+    ball: ExtentBall<T>,
+    band: Band,
+    locus: impl FnOnce() -> C,
+) -> (Vec<C>, bool) {
+    let listed = locus_listed(region, ball, band);
+    (listed.then(locus).into_iter().collect(), listed)
 }
 
 /// Whether a component is a closed curve, one point, or a curve with
@@ -1472,7 +1519,10 @@ impl<T: Decide> PairPose<T> {
     /// one radius, or a sphere or a cylinder against a ring torus whose
     /// coaxial tube or wall row reads `Zero`. The same circle
     /// [`coaxial_tangent_circle`] builds from the surfaces, read off the
-    /// pose a held section already decided. `None` for every other pose.
+    /// pose a held section already decided, and answered whether or not
+    /// the section lists it: past the region the section lists no tangent
+    /// circle and records no tangency (`locus_listed`), and the pose
+    /// still names its parallel. `None` for every other pose.
     ///
     /// # Errors
     ///
@@ -1702,7 +1752,9 @@ pub enum SectionRead<T: Real> {
 /// two operands' boxes, padded, which holds every section point the
 /// operation can use. A pair with no bounded side (two cylinders, a
 /// plane and a cylinder) is read over it; a pair with a sphere or a
-/// torus side is read over that side's own ball and does not read it.
+/// torus side is read over that side's own ball, and reads `region` only
+/// to list a tangent circle or loop where it is not decided clear of it
+/// (module docs, `locus_listed`).
 ///
 /// `lane` is the march door: a spline wall (an approximating surface read
 /// as its fit) and an implicit surface (a plane, cylinder, cone, sphere or
@@ -1720,15 +1772,15 @@ pub fn pair_section<T: Decide>(
     let region_of = |pair| region.ok_or(SectionError::NoRegion { pair });
     match arm(ka, kb) {
         Arm::CylinderSphere => match CylinderSpherePose::decide(a, b, band) {
-            Some(pose) => cylinder_sphere(pose?, band).map(SectionRead::Built),
+            Some(pose) => cylinder_sphere(pose?, region, band).map(SectionRead::Built),
             None => wrong("a cylinder and a sphere"),
         },
         Arm::SphereTorus => match SphereTorusPose::decide(a, b, band) {
-            Some(pose) => torus::sphere_torus(pose?, band).map(SectionRead::Built),
+            Some(pose) => torus::sphere_torus(pose?, region, band).map(SectionRead::Built),
             None => wrong("a sphere and a torus"),
         },
         Arm::CylinderTorus => match CylinderTorusPose::decide(a, b, band) {
-            Some(pose) => torus::cylinder_torus(pose?, band).map(SectionRead::Built),
+            Some(pose) => torus::cylinder_torus(pose?, region, band).map(SectionRead::Built),
             None => wrong("a cylinder and a torus"),
         },
         Arm::TorusTorus => match TorusTorusPose::decide(a, b, band) {
@@ -1742,11 +1794,11 @@ pub fn pair_section<T: Decide>(
                     cone: cone_side(ka),
                 }))
             }
-            Some(pose) => cone_torus::cone_torus(pose?).map(SectionRead::Built),
+            Some(pose) => cone_torus::cone_torus(pose?, region, band).map(SectionRead::Built),
             None => wrong("a cone and a torus"),
         },
         Arm::PlaneTorus => match PlaneTorusPose::decide(a, b, band) {
-            Some(pose) => plane_torus::plane_torus(pose?).map(SectionRead::Built),
+            Some(pose) => plane_torus::plane_torus(pose?, region, band).map(SectionRead::Built),
             None => wrong("a plane and a torus"),
         },
         Arm::CylinderCylinder => {
@@ -1994,8 +2046,10 @@ pub fn traced_in_r3(a: SurfaceKind, b: SurfaceKind) -> bool {
 /// ([`crate::plane_torus_section`]'s tangent circle, read at `extent`,
 /// its axis rows structural here: an in-band tilt escalates). It is the
 /// curve the section lists the tangency's component with
-/// ([`ClassCarrier::Tangent`]), with the margins that decided it, and the
-/// locus of the pair's tangency: the two surfaces meet there and nowhere
+/// ([`ClassCarrier::Tangent`]) wherever the region is not decided clear
+/// of it (`locus_listed`; this reading takes no region and answers it
+/// either way), with the margins that decided it, and the locus of the
+/// pair's tangency: the two surfaces meet there and nowhere
 /// else, each in one closed side of the other (coaxial surfaces of
 /// revolution meet where their meridian profiles do, and two circles, or
 /// a circle and a line, tangent in the meridian half-plane meet once).
@@ -2173,9 +2227,15 @@ impl<T: Decide> CylinderSpherePose<T> {
     }
 }
 
-/// The cylinder × sphere arm over its decided pose.
+/// **The cylinder × sphere arm over its decided pose**, read over the
+/// sphere's own ball: every component is listed whatever the region but
+/// the tangent ones, the coaxial pose's tangent circle and the far
+/// ruling's figure-eight, which are listed, and their tangency stands
+/// among the verdicts, only where `region` is not decided clear of them
+/// ([`locus_listed`], [`PairSection::decided`]).
 fn cylinder_sphere<T: Decide>(
     pose: CylinderSpherePose<T>,
+    region: Option<ExtentBall<T>>,
     band: Band,
 ) -> Result<PairSection<T>, SectionError> {
     // `winds` is read in the order the pose was asked of.
@@ -2191,7 +2251,10 @@ fn cylinder_sphere<T: Decide>(
     let ring = |carrier| {
         SectionComponent::closed_form(ComponentShape::Loop, order(true, false), None, carrier)
     };
-    let components = match pose.stance {
+    // Each arm answers its components beside whether its tangent locus,
+    // where the pose stands on one, is listed: a tangent component past
+    // the region is none of the section's (`listed_locus`).
+    let (components, listed) = match pose.stance {
         CsStance::Coaxial { coaxial, wall } => {
             decided.push(ZeroVerdict {
                 decision: SectionDecision::Coincidence(Coincident::CylinderSphere),
@@ -2203,23 +2266,34 @@ fn cylinder_sphere<T: Decide>(
                 // factored form keeps an interval evaluation tight.
                 Sign::Positive => {
                     let station = ((pose.big_r - pose.r) * (pose.big_r + pose.r)).sqrt();
-                    vec![
-                        ring(ClassCarrier::Closed(circle(station))),
-                        ring(ClassCarrier::Closed(circle(T::zero() - station))),
-                    ]
+                    (
+                        vec![
+                            ring(ClassCarrier::Closed(circle(station))),
+                            ring(ClassCarrier::Closed(circle(T::zero() - station))),
+                        ],
+                        true,
+                    )
                 }
-                Sign::Zero => vec![ring(ClassCarrier::Tangent(circle(T::zero())))],
-                Sign::Negative => Vec::new(),
+                Sign::Zero => {
+                    let equator = circle(T::zero());
+                    listed_locus(region, cylinders::closed_form_ball(&equator), band, || {
+                        ring(ClassCarrier::Tangent(equator))
+                    })
+                }
+                Sign::Negative => (Vec::new(), true),
             }
         }
         CsStance::Apart { toward, near, far } => match (near.sign, far.map(|f| f.sign)) {
-            (Sign::Negative, _) => Vec::new(),
-            (Sign::Zero, _) => vec![SectionComponent::closed_form(
-                ComponentShape::Point,
-                [false, false],
-                Some(pose.nearest_ruling(toward)),
-                ClassCarrier::Unminted(NoCarrier::Tangent),
-            )],
+            (Sign::Negative, _) => (Vec::new(), true),
+            (Sign::Zero, _) => (
+                vec![SectionComponent::closed_form(
+                    ComponentShape::Point,
+                    [false, false],
+                    Some(pose.nearest_ruling(toward)),
+                    ClassCarrier::Unminted(NoCarrier::Tangent),
+                )],
+                true,
+            ),
             // One loop, or two past the far ruling: the ruling sweep
             // counts them and witnesses each. The sphere's ball holds the
             // section, so a swept component with a cut end is a sweep
@@ -2241,7 +2315,7 @@ fn cylinder_sphere<T: Decide>(
                      pose's far reach counts: one arc bounded by two branch points where the \
                      sphere crosses the wall in one loop, the whole turn past the far ruling"
                 );
-                swept
+                let loops = swept
                     .components
                     .into_iter()
                     .map(|c| match c.cut_ends() {
@@ -2257,20 +2331,24 @@ fn cylinder_sphere<T: Decide>(
                             ClassCarrier::General,
                         )),
                     })
-                    .collect::<Result<_, _>>()?
+                    .collect::<Result<_, _>>()?;
+                (loops, true)
             }
             // The figure-eight through the far ruling's node, witnessed on
             // the ruling nearest the centre, `√((R − |d − r|)(R + |d − r|))`
             // above the foot.
+            // The loop lies on the sphere, so its ball is the sphere's.
             (Sign::Positive, Some(Sign::Zero)) => {
                 let q = (pose.offset - pose.r).abs();
                 let t = ((pose.big_r - q) * (pose.big_r + q)).sqrt();
-                vec![SectionComponent::closed_form(
-                    ComponentShape::Loop,
-                    [false, false],
-                    Some(pose.nearest_ruling(toward) + pose.axis * t),
-                    ClassCarrier::Unminted(NoCarrier::Tangent),
-                )]
+                listed_locus(region, pose.ball(), band, || {
+                    SectionComponent::closed_form(
+                        ComponentShape::Loop,
+                        [false, false],
+                        Some(pose.nearest_ruling(toward) + pose.axis * t),
+                        ClassCarrier::Unminted(NoCarrier::Tangent),
+                    )
+                })
             }
             (Sign::Positive, None) => unreachable!(
                 "the pose reads the far reach wherever the near reach is positive \
@@ -2278,7 +2356,7 @@ fn cylinder_sphere<T: Decide>(
             ),
         },
     };
-    decided.extend(pose.tangency());
+    decided.extend(where_reached(pose.tangency(), listed));
     Ok(PairSection {
         lever: crate::uniform_curvature_arm(&pose.cylinder),
         pose: PairPose::CylinderSphere(pose),
@@ -2535,8 +2613,10 @@ impl<T: Decide> PairSection<T> {
     }
 
     /// Every `Zero` verdict that chose the arm, less a tangency whose
-    /// locus the arm lists over the region and the region is decided
-    /// clear of (module docs).
+    /// locus the arm does not list because the region is decided clear of
+    /// it: the locus itself where the arm lists over the region, or the
+    /// ball that holds it where the arm lists over a bounded side's ball
+    /// (`locus_listed`; module docs).
     pub fn decided(&self) -> &[ZeroVerdict] {
         &self.decided
     }
