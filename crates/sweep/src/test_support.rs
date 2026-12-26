@@ -670,9 +670,13 @@ pub fn two_lunes(body: &mut Body<f64>, tol: Tol) {
     );
     body.mef(
         MefSite::Chords { he1, he2 },
-        geom_brep::EdgeCurveSpec::arc_of_circle(circle, 0.0, core::f64::consts::PI)
-            .unwrap()
-            .at_rest_in_chart(surface, false),
+        geom_brep::EdgeCurveSpec::arc_of_circle(
+            geom_brep::StatedCurve::new(circle),
+            0.0,
+            core::f64::consts::PI,
+        )
+        .unwrap()
+        .at_rest_in_chart(surface, false),
         FaceSurface::Inherit,
         tol,
     )

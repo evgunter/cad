@@ -297,6 +297,64 @@ pub(crate) fn entry(index: u32) -> Option<Pending> {
     })
 }
 
+#[cfg(any(test, feature = "read-pins-testing"))]
+thread_local! {
+    /// Whether a margin's text says what it defers ([`spelling_entries`]).
+    static SPELLING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// **`compare` run with every deferred Zero written as what it defers**: for a
+/// comparison by text of one derivation's margins with another's, which their
+/// entries' numbers would part and which leaving the number out would pass
+/// over.
+#[cfg(any(test, feature = "read-pins-testing"))]
+pub(crate) fn spelling_entries<R>(compare: impl FnOnce() -> R) -> R {
+    struct Restore(bool);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            SPELLING.set(self.0);
+        }
+    }
+    let _restore = Restore(SPELLING.replace(true));
+    compare()
+}
+
+/// Whether this is inside [`spelling_entries`].
+#[cfg(any(test, feature = "read-pins-testing"))]
+pub(crate) fn spelling() -> bool {
+    SPELLING.get()
+}
+
+/// The entry at `index` in words: each Zero by its node, what its number says
+/// of that, and the nodes its value rests on, which every set holds in one
+/// order, and the two halves of a joined one after it, in theirs. An entry that
+/// the installed session does not hold is its number, and so equals no other.
+#[cfg(any(test, feature = "read-pins-testing"))]
+pub(crate) fn spelled(index: u32) -> String {
+    use core::fmt::Write as _;
+    let mut text = String::from("deferred");
+    let mut stack = vec![index];
+    while let Some(next) = stack.pop() {
+        match entry(next) {
+            None => {
+                let _ = write!(text, " unheld {next}");
+            }
+            Some(Pending::Proven) => text.push_str(" proven"),
+            Some(Pending::Zero(node, beside, rests)) => {
+                let on: Option<Vec<SymId>> = rests
+                    .zeros()
+                    .map(|zeros| zeros.into_iter().map(|(node, _)| node).collect());
+                let _ = write!(text, " zero({node:?}, {beside:?}, {on:?})");
+            }
+            Some(Pending::Both(a, b)) => {
+                text.push_str(" both");
+                stack.extend([b, a]);
+            }
+        }
+    }
+    text
+}
+
 /// **How large the expressions behind `margin`'s Zeros are**: the
 /// distinct nodes of their DAGs and, among them, the parameter symbols,
 /// a posed reading counted beside the plain formula it reads (its own

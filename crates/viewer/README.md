@@ -576,8 +576,10 @@ changes the rule above.
 | `app::drive` | the scripted driver: the whole app with no window, driven by label (behind `test-support`) |
 | `app::drive::as_it_settles` | tests of what the window shows while a run goes on, one operation of it held back |
 | `app::drive::as_it_settles::around_a_landing` | tests of the frames around a landing: an opening, a deletion, a cancel, a resting pointer |
+| `app::drive::as_it_settles::pivot` | tests of a mate row given a body that is worked out again: the corners offered beside a pivot's face, and the way its two faces look |
 | `app::drive::as_it_settles::place_by_place` | tests of what is drawn for each node, act after act, and of the tolerance and the plane that a part landing gives |
 | `app::drive::as_it_settles::every_frame` | the test that holds every frame of drawn sequences of acts to what the picture owes |
+| `app::drive::as_it_settles::graph_kept` | tests that the recipe graph kept between frames is the one that would be built then, over the app's threads and a folder of part files |
 | `app::drive::as_it_settles::loft` | tests of the loft tool while one of its sections is worked out |
 | `app::drive::as_it_settles::which_run` | tests of which run a pick, a tool and a mark are read against |
 | `app::dropped` | a file dropped on the window, which is **Open…** by another door |
@@ -843,7 +845,11 @@ and index are freed on a thread of their own (`evalseam::Retired`): each
 holds something of every node, and a drag replaces one of each at every
 landing. What the picture shows and hides is kept until the document, the
 nodes that the run lacks, or the display state is another
-(`DocSession::display_view`, `DocSession::toggles`).
+(`DocSession::display_view`, `DocSession::toggles`), and the recipe graph
+until another run lands, or another part of one, or the names of the part
+files change, and, with nothing landed, until another document is shown
+(`DocSession::recipe_graph_sharing`); what the graph wears of the checks and
+of what is awaited is put on it in each frame.
 
 **What is drawn is one value** (`app::drawn::Drawn`): the index that the
 picture is made of, the run that it is of, and what that run's checks
@@ -1845,18 +1851,16 @@ when it goes, nothing is said, unless a person has moved the part since.
   - **An operation on each member** puts each result in its own member's
     place, and brings in none that the list did not show, a member it
     leaves out among them. A list that shows none of the members it leaves
-    alone, the tool's entry included. A mirror's images are bodies beside
-    the family's, and take no place. *Not yet* for a split, whose halves
-    are not drawn (`work/doors/a-split-of-each-member-is-not-drawn.md`).
+    alone, the tool's entry included. A split puts both halves of a member
+    there. A mirror's images are bodies beside the family's, and take no
+    place.
   - **A pattern of a family** brings into a list the copies of what that
     list held, and no others: of the whole family, all of them; of a member
     alone, that member's. A member that the list leaves out stays out with
     its copies, but where another body stands for it, a fillet of it say:
-    then only the copy that would stand on that body does. *Not yet*, for a
-    count typed later at the pattern: where a list has single members, a
-    larger one adds none of their copies, and where it leaves some out, a
-    larger one brings copies of those in. The tool says which before the
-    press (`work/doors/a-list-entry-cannot-say-the-copies-of-one-member.md`).
+    then only the copy that would stand on that body does. A list says a
+    member's copies as one row of the pattern, so a count changed later
+    brings in or takes out the copies of what it holds, and of nothing else.
 - **A feature on a copy is about that copy.** It takes over what read
   the copy, and leaves the other copies alone. The pane says so, with a
   button to the original body.
@@ -1904,6 +1908,35 @@ the words of a combine's commit ("Place Extrude 1 into the world and add
 to the product"), wherever the button is drawn. It names the bodies that
 the press puts there and no other: a body that stands there already is
 said to be added, and alone it has the short label.
+
+**A member of a family goes in and out by itself.** A click on one member
+in the picture is about that member. The control names it, says whether
+the product has it, and takes out or adds that one and no other, also where
+the product lists none of its family. Only a group brings more (below). The
+family clicked in the graph is about all of it, and its control names the
+family: taking it out takes every member, and adding it brings in each member
+that nothing else in the product stands for. So a member that a deleted
+combine left outside is one press from being back. An add of a member that a
+feature still uses, or of a family that a feature reads whole, says what it
+will stand beside. A copy of one member in the world is that member, and is
+no copy of the family. A pattern of a family has each member of it once where
+the member stands: a member that the product has that way is in already.
+
+**An add of a family lists the family, and not its members one by one**, so
+the product follows its count. Members that the list has by themselves go into
+that one entry.
+
+**A group comes in as its list has it.** Where the member asked for is one
+that the list of a group leaves out, and the product does not have that group,
+the member goes into the list and the whole group comes in. The button names
+what comes. A list that shows one member and nothing else is that member, and
+no group. An add of a member that the group in the product shows already is
+held, and leaves each member of the family as the list has it.
+
+**A family that a person takes out a member at a time is out.** Its entry
+goes with the last of them, whatever else the list shows, so a larger count
+adds nothing to the product. While a feature still uses a member, the entry
+stays, since the feature's result stands for that one in the list.
 
 **Bodies mated together in one space enter another together, as one body
 placed once.** Their mates already say how they stand against each

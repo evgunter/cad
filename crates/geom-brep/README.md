@@ -974,8 +974,20 @@ numbers are cited from code.
    that is not built refuses by its own arm, so building one retires one
    refusal and never all of them.
 2. **Sectors** at a vertex are classified to second order (C7).
-3. **Splitting an edge** divides its carrier: a NURBS by inserting a
-   knot, a conic by its interval (`EdgeCurveSpec::split_specs`).
+3. **Splitting an edge** divides its interval and keeps its carrier
+   (`EdgeCurve::split_specs`): both pieces hold the one statement of the
+   curve (`StatedCurve`). So do the chords cut from one reading of a
+   section, whichever way each runs. The join of two edges asks whether
+   they hold one statement, and does not measure that they are one curve,
+   so a box joins them where its witness does (`src/stated_curve.rs` says
+   which doors keep the statement). A spline can pass one point twice, so
+   there it also reads that the two meet on the curve at one place.
+   *Not yet*: a section is read again for each face of a wall, for each
+   chord in a face crossed once, and by the Boolean for each chord, and
+   some doors move each edge's curve by itself. Two edges so made hold two
+   statements, and only equal numbers, which a box cannot compare, tell
+   that they are one
+   (`work/boxfinish/a-door-that-states-one-curve-twice-leaves-a-box-walking-a-join-its-witness-carries.md`).
 4. **Contact** between bodies is in `crates/topo/README.md`.
 5. **Merging faces** joins runs on one surface by the same ladder, on a
    margined verdict. A curved run that closes its chart's
@@ -1040,6 +1052,27 @@ without one. From this:
 
 The reading of a pole within the band, and the arithmetic of the count,
 are with the code (`topo/src/props/curved.rs`, `chart_singularity.rs`).
+
+**No loop of a torus's face says its side.** A ring torus is closed both
+ways and has no singular point, so whatever its loops, the rest of the
+torus is as good a face as the one that they bound, and the sense bit alone
+says which it is. From this:
+
+- **The face's area and flux are read by its bit**, up to whole tori.
+  *Not yet* for a loop of arcs, which is read as the side of its disc
+  (`work/scalar/a-loop-of-arcs-on-a-torus-is-read-for-a-side.md`).
+- **A torus face is not refused for a side that its loops do not say.**
+  *Not yet* reported: a face too thin for its area to say how much of the
+  torus it claims, which the count below leaves out
+  (`work/scalar/check-6-passes-an-analytic-curved-face-whose-side-it-does-not-read.md`).
+- **A region has to be claimed exactly once**, by the sphere's rule: the
+  members' areas, less the area that the region's boundary claims, are a
+  whole number of tori, and tier 3 and the measurement refuse any number
+  but zero. *Not yet* across two regions of one surface that share no edge
+  (`work/scalar/two-regions-of-one-surface-that-share-no-edge-are-not-counted-together.md`).
+
+The arithmetic of the count is with the code
+(`src/props/quad/rotational/torus_cover.rs`).
 
 ### A face's measure, read at the face `[geom-brep.face-anchored]`
 

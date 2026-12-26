@@ -971,7 +971,14 @@ tier 3 kept takes the bundle, never the bare body.
   reading the operand), and material it added that overlaps another
   piece is a new interference finding, never a refusal
   ([operations.operators]). Nor does anything a `⊔` finds between its
-  operands refuse ([assertions]).
+  operands refuse ([assertions]). *Not yet:* a split and a shell read
+  what they made. A blend's made cells are read by nothing
+  (`work/bypiece/an-ops-made-cells-are-read-once-against-the-other-pieces.md`),
+  and a Boolean over a `⊔` decides its pieces' overlaps again
+  (`work/bypiece/an-op-over-an-assembly-answers-only-for-what-it-made.md`).
+  A made cell within reach of a curved face of another piece is said
+  undecided
+  (`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
 - **Its verdict is a fact of the shape**, up to isometry. The session
   box is not, being about where the body lies; nor is which finding the
   embedding question meets first, since it stops there. The refusal
@@ -1910,11 +1917,12 @@ document's constructions and statements generate:
 - **A mate** states that the two poses it equates, read with its sense,
   are one construction, wherever the placement evaluates. So a wall each
   part builds through the edge of a mated flag, at one angle to it by
-  construction, is one construction read over both. A pose a value moves off the mate's target (a standoff) is
-  not one with it.
+  construction, is one construction read over both. A pose a value moves
+  off the mate's target (a standoff) is not one with it.
 
-  *Not yet:* the walls and seats that a flag or a pivot mate makes one
-  (`work/msolve/a-flag-or-pivot-mate-is-structural-for-the-walls-and-seats-it-makes.md`).
+  *Not yet:* a corner that such a wall lays on the mated edge, and a wall
+  of a part from another document where an operator reads the two
+  (`work/coincide/a-corner-on-a-mated-edge-is-unproven-where-two-parts-are-glued.md`).
 - **A traced profile** states a tangency: a piece drawn along a face's
   trace and swept by a motion in the symmetry that face's construction
   states is tangent to the face along the swept curve. One whose frame's

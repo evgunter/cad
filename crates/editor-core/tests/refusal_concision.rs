@@ -867,8 +867,40 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
             "TouchesItself",
             BooleanError::TouchesItself {
                 operand: Operand::A,
-                record: 0,
+                record: Some(0),
                 faces: [FaceKey::default(); 2],
+            },
+        ),
+        (
+            "TouchesItself (no record)",
+            BooleanError::TouchesItself {
+                operand: Operand::A,
+                record: None,
+                faces: [FaceKey::default(); 2],
+            },
+        ),
+        (
+            "JoinedRestUnread",
+            BooleanError::JoinedRestUnread {
+                operand: Operand::A,
+                faces: [FaceKey::default(); 2],
+                why: topo::RestUnread::Area(Box::new(topo::ChartRegionError::TouchingBoundary)),
+            },
+        ),
+        (
+            "JoinedRestUnread (no reading)",
+            BooleanError::JoinedRestUnread {
+                operand: Operand::A,
+                faces: [FaceKey::default(); 2],
+                why: topo::RestUnread::Pair(topo::PairUnread::OutsideInventory),
+            },
+        ),
+        (
+            "JoinedRestUnread (not parted)",
+            BooleanError::JoinedRestUnread {
+                operand: Operand::A,
+                faces: [FaceKey::default(); 2],
+                why: topo::RestUnread::Unparted,
             },
         ),
         (
@@ -890,7 +922,7 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
             BooleanError::ToolFuseRefused {
                 why: Box::new(topo::ToolFuseRefusal::Step(BooleanError::TouchesItself {
                     operand: Operand::A,
-                    record: 0,
+                    record: Some(0),
                     faces: [FaceKey::default(); 2],
                 })),
             },

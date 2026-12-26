@@ -135,7 +135,7 @@ use pncad::document::{
 };
 use pncad::select::SplitHalf;
 
-use crate::session::{NodeKindWanted, admits};
+use crate::session::{NodeKindWanted, admits, admits_read};
 use crate::vocab::vocabulary;
 
 vocabulary! {
@@ -741,7 +741,12 @@ impl Port {
         seat: Seat,
     ) -> Self {
         let output = Output::of_pick(doc, node, port, seat.wants());
-        let family = admits(doc, node, NodeKindWanted::Instances);
+        // A split's half still to choose is a family where either is.
+        let read = match output {
+            Output::HalfPending => Operand::output(node, SplitHalf::Above.port()),
+            output => output.read(node),
+        };
+        let family = admits_read(doc, &read, NodeKindWanted::Instances);
         let drawn = body
             .filter(|_| family)
             .and_then(|body| crate::world::seat_member(doc, picked, body))

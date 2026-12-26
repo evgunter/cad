@@ -688,11 +688,8 @@ fn a_feature_on_an_unpressed_fillet_offers_bracket() {
 
     let carried = pncad::select::all_edges(session.evaluation().expect("landed"), f)
         .into_iter()
-        .find(|name| {
-            matches!(name.path.as_slice(),
-                [RoleSeg::From { of, .. }] if *of.name() == edges[1])
-        })
-        .expect("F carries a second lateral edge of B");
+        .find(|name| *name == edges[1])
+        .expect("F passes on a second lateral edge of B");
     let g = landed(
         &mut session,
         SessionOp::AddChamfer {
@@ -1072,11 +1069,8 @@ fn a_body_reached_first_as_a_plane_then_as_a_body_offers() {
     );
     let carried = pncad::select::all_edges(session.evaluation().expect("landed"), x)
         .into_iter()
-        .find(|name| {
-            matches!(name.path.as_slice(),
-                [RoleSeg::From { of, .. }] if *of.name() == edges[1])
-        })
-        .expect("X carries a second lateral edge of B");
+        .find(|name| *name == edges[1])
+        .expect("X passes on a second lateral edge of B");
     let a = landed(
         &mut session,
         SessionOp::AddChamfer {

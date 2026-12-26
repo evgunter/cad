@@ -36,6 +36,14 @@ own (`a-vertex-fused-before-its-point-was-split-settles-on-one-copy-only`).
 With equal slopes the shape refuses in both orders, here and on main ("a copy of
 a corner held as several meets no recorded discard between them").
 
+A slot across the line shows it as well. Both shapes are of the same `p`, and both
+were refused on main until corners fused before they were split were read right:
+
+- one keel over `y` in `[-1,3]` and the slot `[2.5,3.5] × [3,7] × [1,3]`, which goes
+  on from it: two tables by tool order;
+- two keels that stop at `y = 2.5` and `3.5` and the slot `[2,4] × [2.5,3.5] × [1,3]`
+  between them: three tables over the six orders.
+
 ## Why
 
 The first keel leaves a slit in the top and no second piece. `name_parted`

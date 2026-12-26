@@ -13166,7 +13166,7 @@ mod depth_read_rows {
             [ends.0, ends.1].map(|v| crate::readback::vertex_point(&body, v).unwrap());
         let certified = EdgeCurve::certify(
             geom_brep::EdgeCurveSpec {
-                carrier: shifted,
+                carrier: geom_brep::StatedCurve::new(shifted),
                 ..spec
             },
             start,

@@ -823,7 +823,7 @@ fn sphere_chart_edge(
     EdgeCurve::certify(
         EdgeCurveSpec {
             description: EdgeDescriptionSpec::chart(keys[0]),
-            carrier: carrier.clone(),
+            carrier: geom_brep::StatedCurve::new(carrier.clone()),
             param_start: t0,
             param_end: t1,
         },
@@ -996,7 +996,7 @@ fn a_carrier_ends_its_incidence_at_the_edge_certificate_by_the_door() {
                     } else {
                         chart
                     },
-                    carrier: carrier.clone(),
+                    carrier: geom_brep::StatedCurve::new(carrier.clone()),
                     param_start: t0,
                     param_end: t1,
                 },
@@ -1643,7 +1643,7 @@ fn a_stored_chart_edge_on_a_moved_chart_ends_as_its_incidence_read() {
         let edge = EdgeCurve::certify(
             EdgeCurveSpec {
                 description: EdgeDescriptionSpec::chart(keys[0]),
-                carrier: carrier.clone(),
+                carrier: geom_brep::StatedCurve::new(carrier.clone()),
                 param_start: t0,
                 param_end: t1,
             },

@@ -2494,7 +2494,7 @@ fn face_holds<T: Decide + crate::props::AtRestPolicy>(
             let Some(chart) = surface.spline_chart() else {
                 unreachable!("a spline face has a spline chart")
             };
-            match crate::spline_region::read(body, face, chart, q, band) {
+            match crate::spline_region::read(body, face, chart, q.map(value), band) {
                 crate::spline_region::Reading::In(_) => return Ok(true),
                 crate::spline_region::Reading::Out | crate::spline_region::Reading::OffCarrier => {}
                 // Where `q` lies against the carrier may be unread far past

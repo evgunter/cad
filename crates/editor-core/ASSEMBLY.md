@@ -85,6 +85,9 @@ node ids.
   product. A copy marks its source's names as its own (names README,
   N1), so a selection names a part's face by the part's own name under
   the instance's mark.
+  *Not yet:* the first cut, blend or shell of the instance's copy writes
+  the mark, and the copy itself holds the part's names bare
+  (`work/perf/an-instance-marks-the-names-of-its-own-copy.md`).
 - The world's space is minted with every document, and `Node::Space`
   mints others. Only a placement's target reads a space.
 - A reader of one piece of a copy reads a pick (`VarDef::Pick {

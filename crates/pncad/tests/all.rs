@@ -352,6 +352,30 @@ fn unbuilt_end_is_matchable(end: UnbuiltEnd) -> &'static str {
             named::<VertexKey>(vertex);
             "foot_inside_a_face"
         }
+        UnbuiltEnd::BandsApart {
+            vertex,
+            below,
+            margin,
+        } => {
+            named::<VertexKey>(vertex);
+            named::<f64>(below);
+            named::<ClassifiedMargin>(margin);
+            "bands_apart"
+        }
+        UnbuiltEnd::NearlyTangent { vertex } => {
+            named::<VertexKey>(vertex);
+            "nearly_tangent"
+        }
+        UnbuiltEnd::SeamUnread { vertex, kind } => {
+            named::<VertexKey>(vertex);
+            named::<BlendKind>(kind);
+            "seam_unread"
+        }
+        UnbuiltEnd::WallsLeanApart { vertex, margin } => {
+            named::<VertexKey>(vertex);
+            named::<ClassifiedMargin>(margin);
+            "walls_lean_apart"
+        }
         UnbuiltEnd::FeetCross { edge, margin } => {
             named::<EdgeKey>(edge);
             named::<ClassifiedMargin>(margin);
@@ -470,6 +494,8 @@ fn blend_decision_is_matchable(decision: BlendDecision) -> &'static str {
         BlendDecision::TurnFeetGap => "turn_feet_gap",
         BlendDecision::TurnOverrunChord => "turn_overrun_chord",
         BlendDecision::TurnFeet => "turn_feet",
+        BlendDecision::TurnTrims => "turn_trims",
+        BlendDecision::TurnWallsLean => "turn_walls_lean",
         BlendDecision::MitreSection => "mitre_section",
         BlendDecision::CarrierFrame => "carrier_frame",
         BlendDecision::EdgeRun => "edge_run",

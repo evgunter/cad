@@ -143,8 +143,8 @@ use crate::scene::{DisplayTolerance, FittedDelta, SceneError, fit_delta, product
 pub struct EvalRequest {
     /// The document version this request is for.
     pub generation: Generation,
-    /// The document itself, shared: nothing edits a requested copy, and
-    /// the interaction layer keeps editing its own.
+    /// The document itself, shared with the session that shows it: nothing
+    /// edits it in place, and an edit makes another.
     pub doc: Arc<Doc<ProfileProgram>>,
     /// The ε the run decides at.
     pub tol: Tol,
@@ -2007,7 +2007,15 @@ mod threaded {
             let (stop, at) = (cancel.clone(), std::sync::Arc::clone(&watch));
             let thread = std::thread::Builder::new()
                 .name("viewer-eval".to_owned())
-                .spawn(move || run_once(&request, &stop, &at))?;
+                .spawn(move || {
+                    // The panes read it of the document shown and of the one
+                    // that lands, which are this one: worked out here, it is
+                    // there for both.
+                    if !stop.is_canceled() {
+                        let _ = request.doc.copy_index();
+                    }
+                    run_once(&request, &stop, &at)
+                })?;
             Ok(Self {
                 generation,
                 doc,

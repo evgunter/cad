@@ -1817,6 +1817,34 @@ fn face_names_modulo(ev: &Evaluation<f64>, node: RecipeNodeId) -> BTreeSet<Strin
         .collect()
 }
 
+/// `name` as an operation at `node` that continued the body read through
+/// `read` would spell it: with the wrapper of that read off, wherever the
+/// name cites one.
+fn as_continued(name: &StableName, node: RecipeNodeId, read: editor_core::VarId) -> StableName {
+    let each = |names: &[StableName]| -> Vec<StableName> {
+        let mut names: Vec<_> = names.iter().map(|n| as_continued(n, node, read)).collect();
+        names.sort();
+        names
+    };
+    let mut now = match name.path.first() {
+        Some(RoleSeg::From { read: r, of }) if name.node == node && *r == read => {
+            let mut now = StableName::clone(of);
+            now.path.extend(name.path[1..].iter().cloned());
+            now
+        }
+        _ => name.clone(),
+    };
+    for seg in &mut now.path {
+        match seg {
+            RoleSeg::Merged(names) | RoleSeg::Fragment(Qualifier::Borders(names)) => {
+                *names = each(names);
+            }
+            _ => {}
+        }
+    }
+    now
+}
+
 /// Every row `node`'s table holds, said by tag with `node`'s own tag
 /// replaced by `NODE`, so the tables of two nodes, or of one node over
 /// two member orders, compare whole.
@@ -1863,7 +1891,8 @@ pub(crate) fn one_table<O: std::fmt::Debug>(
 /// names, alike in both member orders, and its faces are the
 /// subtract's of the same bar (the sunk-boss slot of
 /// [`a_slot_across_a_sunk_boss_divides_its_merged_wall_by_the_slot_walls`])
-/// modulo the two nodes' ids, but for the bar's cap each keeps: the
+/// modulo the two nodes' ids and the read that the union wraps the joined
+/// body's names in, which the subtract passes on, but for the bar's cap each keeps: the
 /// union its top, the slot its floor. Each chord where a bar wall meets
 /// the merged wall cites its parent.
 #[test]
@@ -1895,7 +1924,14 @@ fn a_bar_through_a_sunk_boss_names_its_merged_wall_as_the_slot_does() {
             failure(&ev, barred)
         );
         assert_wall_chords_cite_the_merged_parent(&format!("{order:?}"), &ev, boss, barred, 4);
-        let union = face_names_modulo(&ev, barred);
+        let read = docx.output(joined, 0).expect("the joined body");
+        let tag = barred.to_string();
+        let union: BTreeSet<String> = table(&ev, barred)
+            .iter()
+            .filter(|(name, _)| name.kind == EntityKind::Face)
+            .map(|(name, _)| as_continued(name, barred, read).to_string())
+            .map(|said| said.replace(&tag, "NODE"))
+            .collect();
         let only_union: Vec<&String> = union.difference(&slot).collect();
         let only_slot: Vec<&String> = slot.difference(&union).collect();
         assert!(
@@ -2959,6 +2995,552 @@ fn a_top_parted_along_a_line_cites_the_slants_that_part_it() {
     assert_right("a keel", &read, &[("p:z=2.00", slants)]);
 }
 
+/// The tool orders of `from − tools` over `members`, each read as
+/// [`read_splits`] does.
+fn cut_by_order((doc, ids, labels): &Members) -> Vec<(Vec<usize>, SplitsRead)> {
+    permutations(&(1..ids.len()).collect::<Vec<_>>())
+        .into_iter()
+        .map(|order| {
+            let tool = order.iter().map(|&i| ids[i].into()).collect();
+            let (doc, node) = insert(
+                doc.clone(),
+                Node::Subtract {
+                    from: ids[0].into(),
+                    tool: editor_core::Bodies::spelled(tool),
+                },
+            );
+            (order, read_splits(&doc, node, labels))
+        })
+        .collect()
+}
+
+/// **A wall that a later cut parts still cites what an earlier cut left it
+/// at.** The groove `a` leaves its slant at the block's bottom, along one edge
+/// from `y = 2` to `5`. The post `c` then takes the middle of the slant, and
+/// the far piece's edge was split off the middle's, which died with it. Both
+/// pieces meet the bottom, in either order of the tools, and with a second
+/// groove `b` beside `a`.
+#[test]
+fn a_slant_that_a_post_parts_cites_the_bottom_on_both_sides() {
+    let groove =
+        |xs: [f64; 3], y1, dy| Mem::Side(vec![(xs[0], 2.0), (xs[1], -1.0), (xs[2], -1.0)], y1, dy);
+    let p = ("p", b((0.0, 8.0), (0.0, 6.0), (0.0, 2.0)));
+    let a = ("a", groove([4.0, 2.0, 5.5], 5.0, 3.0));
+    let second = ("b", groove([3.0, 1.0, 4.0], 4.0, 1.0));
+    let c = ("c", b((4.0, 5.0), (3.0, 4.0), (0.0, 3.0)));
+    for (label, members) in [
+        ("two tools", vec![p.clone(), a.clone(), c.clone()]),
+        ("three tools", vec![p, a, second, c]),
+    ] {
+        let at = labelled("a_slant_that_a_post_parts", members);
+        for (order, read) in cut_by_order(&at) {
+            let read = read.unwrap();
+            let far = |set: &Vec<String>| set.contains(&"c:y=4.00".to_owned());
+            let bottom = |set: &&Vec<String>| set.contains(&"p:z=0.00".to_owned());
+            let slants: Vec<_> = read["a:slant"].iter().filter(|s| far(s)).collect();
+            assert!(!slants.is_empty(), "{label} {order:?}: {read:?}");
+            assert!(slants.iter().all(bottom), "{label} {order:?}: {slants:?}");
+        }
+    }
+}
+
+/// **A boss flush with a hole's rim cites its sides there.** The shape of
+/// [`a_plates_top_parted_by_posts_beside_an_arced_hole_is_named_by_their_walls`]
+/// with straight edges: the hole is a square with a step of the plate let
+/// into its south side, and the boss stands on the whole square. The plate's
+/// top is dropped but where the step, and the two posts, held it up: all
+/// round the boss, so its face meets what was dropped along all four sides.
+#[test]
+fn a_boss_flush_with_a_holes_rim_cites_its_sides_there() {
+    let plate = vec![
+        vec![(0.0, 0.0), (20.0, 0.0), (20.0, 12.0), (0.0, 12.0)],
+        vec![
+            (8.0, 4.0),
+            (8.0, 8.0),
+            (12.0, 8.0),
+            (12.0, 4.0),
+            (11.0, 4.0),
+            (11.0, 5.0),
+            (9.0, 5.0),
+            (9.0, 4.0),
+        ],
+    ];
+    let (doc, ids, labels) = labelled(
+        "a_boss_flush_with_a_hole",
+        vec![
+            ("p", Mem::Prism(plate, 0.0, 2.0)),
+            ("boss", b((8.0, 12.0), (4.0, 8.0), (2.0, 3.0))),
+            ("l", b((2.0, 6.0), (5.0, 7.0), (1.0, 4.0))),
+            ("r", b((14.0, 18.0), (5.0, 7.0), (1.0, 4.0))),
+            ("beam", b((3.0, 17.0), (6.0, 6.5), (3.0, 2.0))),
+        ],
+    );
+    let read: Vec<_> = permutations(&[1, 2, 3, 4])
+        .into_iter()
+        .map(|order| {
+            let joined: Vec<_> = order.iter().map(|&i| ids[i]).collect();
+            let (doc, joined) = crate::fixture::union_over(doc.clone(), &joined);
+            let at = (doc, ids.clone(), labels.clone());
+            (order, cut(&at, joined, ids[0]))
+        })
+        .collect();
+    assert_right(
+        "a boss flush with a hole",
+        &read,
+        &[
+            (
+                "p:z=2.00",
+                vec![
+                    w(&["l:x=2.00", "l:x=6.00", "l:y=5.00", "l:y=7.00"]),
+                    w(&["r:x=14.00", "r:x=18.00", "r:y=5.00", "r:y=7.00"]),
+                ],
+            ),
+            // The boss is the body's, whose names pass on, and `p` the tool's.
+            (
+                "boss:z=2.00+p:z=2.00",
+                vec![w(&[
+                    "boss:x=12.00",
+                    "boss:x=8.00",
+                    "boss:y=4.00",
+                    "boss:y=8.00",
+                ])],
+            ),
+        ],
+    );
+}
+
+/// **A wall along one member's rim is cited from across it, whichever came
+/// first.** `p`'s top ends and `q`'s begins at `y = 1`, and the two are one
+/// face. `w` stands on `q` from there and `s` on `p` up to there, and what
+/// they cover meets along that line, so they are one divider. The piece to
+/// the right runs along `w`'s wall there on `p`'s side, where the region
+/// lost across it was `q`'s.
+#[test]
+fn a_wall_along_a_rim_is_cited_from_the_other_members_side() {
+    right_in_every_order(
+        "one rim, two members",
+        &labelled(
+            "one_rim_two_members",
+            vec![
+                ("p", b((0.0, 6.0), (0.0, 1.0), (0.0, 2.0))),
+                ("q", b((2.0, 6.0), (1.0, 4.0), (0.0, 2.0))),
+                ("w", b((1.0, 5.0), (1.0, 2.0), (1.0, 3.0))),
+                ("s", b((2.0, 3.0), (-1.0, 1.0), (1.0, 2.0))),
+            ],
+        ),
+        &[
+            ("p:z=2.00", vec![w(&["s:x=2.00"])]),
+            (
+                "p:z=2.00+q:z=2.00",
+                vec![w(&["s:x=3.00", "w:x=5.00", "w:y=1.00", "w:y=2.00"])],
+            ),
+        ],
+    );
+}
+
+/// **A wall on the line that two members meet along.** `a` and `c` touch at
+/// `x = 0` and their tops are one face. `m` covers `a`'s up to that line, `t`
+/// cuts it, and `s`'s slant passes through the corner at the origin. The
+/// piece right of `t` runs along `m`'s wall at `x = 0` on `c`'s side, and
+/// `s`'s slant under `m` ends at the corner, on the wall at `y = 0`. With
+/// `c` running on past the corner, `long`, that wall is `a`'s alone. Some
+/// orders refuse a step, and every order that builds has the one right table.
+fn a_wall_where_two_members_meet(label: &'static str, long: bool) {
+    let at = labelled(
+        label,
+        vec![
+            ("a", b((-3.0, 0.0), (-2.0, 0.0), (0.0, 1.0))),
+            (
+                "c",
+                b((0.0, 3.0), (-2.0, if long { 2.0 } else { 0.0 }), (0.0, 1.0)),
+            ),
+            ("m", b((-1.0, 0.0), (-1.0, 1.3), (0.998, 0.004))),
+            (
+                "s",
+                Mem::Prism(vec![vec![(1.1, -1.1), (1.1, 1.6), (-1.6, 1.6)]], 0.4, 1.0),
+            ),
+            ("t", b((-1.2, -0.9), (-3.0, 2.0), (0.3, 1.5))),
+        ],
+    );
+    let read = splits_by_order(&at.0, &at.1, &at.2);
+    let (built, refused): (Vec<_>, Vec<_>) = read.into_iter().partition(|(_, got)| got.is_ok());
+    assert_eq!(built.len(), 80, "{label}: the orders that build");
+    for (order, got) in &refused {
+        assert!(
+            matches!(got, Err(e) if matches!(**e, NodeErrorKind::FoldStep { .. })),
+            "{label} {order:?}: {got:?}"
+        );
+    }
+    let mut right = w(&["m:x=0.00", "m:y=-1.00", "s:slant", "s:x=1.10", "t:x=-0.90"]);
+    let mut wall = "a:y=0.00+c:y=0.00";
+    if long {
+        right.push("s:y=1.60".to_owned());
+        wall = "a:y=0.00";
+    }
+    for (order, got) in &built {
+        let got = got.as_ref().unwrap();
+        let mut tops = got["a:z=1.00+c:z=1.00"].clone();
+        tops.iter_mut().for_each(|t| t.sort());
+        right.sort();
+        assert_eq!(tops, [right.clone()], "{label} {order:?}: the top");
+        assert!(
+            got["s:slant"].iter().any(|s| s.contains(&wall.to_owned())),
+            "{label} {order:?}: the slant: {got:?}"
+        );
+    }
+    let first = built[0].1.as_ref().unwrap();
+    let agree = built
+        .iter()
+        .all(|(_, got)| got.as_ref().ok() == Some(first));
+    assert!(agree, "{label}: the orders that build differ");
+}
+
+/// [`a_wall_where_two_members_meet`], both ending at the corner.
+#[test]
+fn a_wall_where_two_members_end_together_is_cited_in_every_order() {
+    a_wall_where_two_members_meet("two members end together", false);
+}
+
+/// [`a_wall_where_two_members_meet`], one running on past the corner.
+#[test]
+fn a_wall_where_one_member_runs_on_is_cited_in_every_order() {
+    a_wall_where_two_members_meet("one member runs on", true);
+}
+
+/// **Three members' edges on one line.** `p`, `r` and `q` end at `y = 2`,
+/// each over its own part, and `w` covers `p` and `r` up to there. What is
+/// left of the one face they make, right of the divider `t`, runs along
+/// `w`'s wall on `q`'s side.
+#[test]
+fn a_wall_along_three_members_rims_is_cited_in_every_order() {
+    right_in_every_order(
+        "one line, three members",
+        &labelled(
+            "one_line_three_members",
+            vec![
+                ("p", b((0.0, 3.0), (0.0, 2.0), (0.0, 2.0))),
+                ("q", b((2.0, 7.0), (2.0, 4.0), (0.0, 2.0))),
+                ("r", b((3.0, 9.0), (0.0, 2.0), (0.0, 2.0))),
+                ("w", b((1.0, 5.0), (1.0, 2.0), (1.0, 3.0))),
+                ("t", b((2.0, 2.5), (-1.0, 2.0), (1.0, 2.5))),
+            ],
+        ),
+        &[
+            ("p:z=2.00", vec![w(&["t:x=2.00", "w:x=1.00", "w:y=1.00"])]),
+            (
+                "p:z=2.00+q:z=2.00+r:z=2.00",
+                vec![w(&[
+                    "p:y=2.00+w:y=2.00+t:y=2.00",
+                    "t:x=2.50",
+                    "w:x=5.00",
+                    "w:y=1.00",
+                ])],
+            ),
+        ],
+    );
+}
+
+/// **An intersect's one step**, which every order gets alike. `b`'s top is
+/// part of the face that `p`'s is, and what it lost over `p`'s notch borders
+/// the first piece along `y = 2` and lies across `x = 6` from the second.
+#[test]
+fn an_intersects_piece_cites_the_rim_that_the_other_operand_lost_across() {
+    let notched = vec![
+        (0.0, 0.0),
+        (7.0, 0.0),
+        (7.0, 5.0),
+        (6.0, 5.0),
+        (6.0, 2.0),
+        (3.0, 2.0),
+        (3.0, 5.0),
+        (0.0, 5.0),
+    ];
+    let (doc, ids, labels) = labelled(
+        "intersect_across_a_rim",
+        vec![
+            ("p", Mem::Prism(vec![notched], 0.0, 2.0)),
+            ("a", b((6.0, 7.0), (3.0, 9.0), (1.0, 3.0))),
+            ("b", b((5.0, 6.0), (-1.0, 7.0), (-1.0, 3.0))),
+        ],
+    );
+    let read: Vec<_> = [[1, 2], [2, 1]]
+        .into_iter()
+        .map(|order| {
+            let (doc, tool) = crate::fixture::union_over(doc.clone(), &order.map(|i| ids[i]));
+            let (doc, node) = intersect_over(doc, &[ids[0], tool]);
+            (order.to_vec(), read_splits(&doc, node, &labels))
+        })
+        .collect();
+    assert_right(
+        "an intersect",
+        &read,
+        &[
+            ("p:z=2.00", vec![w(&["a:y=3.00", "p:x=6.00"])]),
+            (
+                "p:z=2.00+b:z=2.00",
+                vec![w(&["b:x=5.00", "b:x=6.00", "p:y=0.00", "p:y=2.00"])],
+            ),
+        ],
+    );
+}
+
+/// `c`, `d` and `b` abut or overlap, `a` covers `b` and `d` past `c`'s edge at
+/// `y = 5`, and `e` crosses `c`: the walls that `c`'s two pieces cite, the
+/// small one's first.
+fn covered_past_an_edge(label: &'static str, tops: [Mem; 3], a: Mem, e: Mem, walls: [&[&str]; 2]) {
+    let [c, d, b] = tops;
+    let members = vec![("c", c), ("d", d), ("b", b), ("a", a), ("e", e)];
+    let [small, large] = walls.map(|walls| vec![w(walls)]);
+    right_in_every_order(
+        label,
+        &labelled(label, members),
+        &[("c:z=2.00", small), ("c:z=2.00+d:z=2.00", large)],
+    );
+}
+
+/// What `a` covers after `b` and `d` merged is one lost region that holds area
+/// of each. Only `b`'s part lies along the small piece of `c`, which `b` is no
+/// part of, so that piece meets `e` alone.
+#[test]
+fn a_region_lost_from_two_merged_tops_borders_each_along_its_own_part() {
+    covered_past_an_edge(
+        "a merged top, covered",
+        [
+            b((2.0, 7.0), (0.0, 5.0), (0.0, 2.0)),
+            b((4.0, 7.0), (3.0, 8.0), (0.0, 2.0)),
+            b((0.0, 6.0), (5.0, 8.0), (0.0, 2.0)),
+        ],
+        b((2.0, 9.0), (5.0, 8.0), (1.0, 2.0)),
+        b((3.0, 4.0), (-1.0, 5.0), (1.0, 2.0)),
+        [&["e:x=3.00"], &["a:y=5.00", "e:x=4.00"]],
+    );
+}
+
+/// `d`'s part of what `a` covers stands clear of what `e` does, which `b`'s
+/// alone touches. So they are two obstacles, and `a`'s divides nothing.
+#[test]
+fn a_region_lost_from_two_merged_tops_touches_another_by_each_ones_own_part() {
+    covered_past_an_edge(
+        "a merged top, clear",
+        [
+            b((2.0, 9.0), (0.0, 5.0), (0.0, 2.0)),
+            b((6.0, 9.0), (3.0, 8.0), (0.0, 2.0)),
+            b((0.0, 8.0), (5.0, 8.0), (0.0, 2.0)),
+        ],
+        b((2.0, 10.0), (5.0, 8.0), (1.0, 2.0)),
+        b((3.0, 4.0), (-1.0, 5.0), (1.0, 2.0)),
+        [&["e:x=3.00"], &["e:x=4.00"]],
+    );
+}
+
+/// `a` lies apart from `t`, so the result of `t`'s step with it can be `a`
+/// alone, in `a`'s own keys: what is recorded after is of `a`'s edges there
+/// and not of `t`'s.
+#[test]
+fn a_rim_of_a_member_that_replaced_the_first_is_that_members() {
+    right_in_every_order(
+        "t inside a",
+        &labelled(
+            "t inside a",
+            vec![
+                ("a", b((0.0, 5.0), (0.0, 2.0), (0.0, 2.0))),
+                ("t", b((4.3, 4.6), (0.3, 0.6), (0.3, 0.3))),
+                ("b", b((-2.0, 3.0), (2.0, 7.0), (0.0, 2.0))),
+                ("c", b((2.0, 3.0), (0.0, 2.0), (1.0, 3.0))),
+            ],
+        ),
+        &[
+            ("a:z=2.00", vec![w(&["c:x=3.00"])]),
+            ("a:z=2.00+b:z=2.00", vec![w(&["c:x=2.00", "c:y=2.00"])]),
+        ],
+    );
+}
+
+/// A step can mint the edge along which the next member meets the
+/// accumulation: `c` and `d` end together at `y = 5`, on one line that no
+/// edge of one member is.
+#[test]
+fn a_wall_along_an_edge_that_a_step_minted_is_cited_in_every_order() {
+    let ell = vec![
+        (2.0, 0.0),
+        (5.0, 0.0),
+        (5.0, 5.0),
+        (3.0, 5.0),
+        (3.0, 7.0),
+        (2.0, 7.0),
+    ];
+    right_in_every_order(
+        "a minted rim",
+        &labelled(
+            "a minted rim",
+            vec![
+                ("c", b((0.0, 2.0), (2.0, 5.0), (0.0, 2.0))),
+                ("d", b((2.0, 3.0), (3.0, 5.0), (0.0, 2.0))),
+                ("e", b((2.0, 3.0), (3.0, 5.0), (-1.0, 4.0))),
+                ("b", Mem::Prism(vec![ell], 0.0, 2.0)),
+            ],
+        ),
+        &[
+            ("b:z=2.00", vec![w(&["e:y=5.00"])]),
+            (
+                "c:z=2.00+b:z=2.00",
+                vec![w(&["e:x=2.00", "e:x=3.00", "e:y=3.00"])],
+            ),
+        ],
+    );
+}
+
+/// Joining, `a` has the edge along which its top borders what `b` cut off it
+/// split in its carve, through one that the carve killed and the result has no key
+/// for.
+#[test]
+fn an_intersects_wall_is_cited_through_an_edge_that_the_carve_killed() {
+    let stepped = vec![
+        (0.0, 0.0),
+        (7.0, 0.0),
+        (7.0, 2.0),
+        (5.0, 2.0),
+        (5.0, 5.0),
+        (0.0, 5.0),
+    ];
+    let (doc, ids, labels) = labelled(
+        "intersect_of_a_carved_union",
+        vec![
+            ("a", Mem::Prism(vec![stepped], 0.0, 2.0)),
+            ("b", b((0.0, 2.0), (2.0, 5.0), (0.0, 3.0))),
+            ("c", b((0.0, 5.0), (5.0, 7.0), (0.0, 2.0))),
+            ("d", b((3.0, 5.0), (0.0, 7.0), (0.0, 2.0))),
+        ],
+    );
+    let read: Vec<_> = permutations(&[1, 2, 3])
+        .into_iter()
+        .flat_map(|order| {
+            let union: Vec<_> = order.iter().map(|&i| ids[i]).collect();
+            let (doc, union) = crate::fixture::union_over(doc.clone(), &union);
+            let read = |members: [_; 2]| {
+                let (doc, node) = intersect_over(doc.clone(), &members);
+                read_splits(&doc, node, &labels)
+            };
+            let first = [&[0], &order[..]].concat();
+            let last = [&order[..], &[0]].concat();
+            [
+                (first, read([ids[0], union])),
+                (last, read([union, ids[0]])),
+            ]
+        })
+        .collect();
+    assert_right(
+        "an intersect of a carved union",
+        &read,
+        &[
+            ("a:z=2.00", vec![w(&["a:y=5.00", "b:x=2.00", "b:y=2.00"])]),
+            (
+                "a:z=2.00+c:z=2.00+d:z=2.00",
+                vec![w(&["a:y=5.00", "d:x=3.00"])],
+            ),
+        ],
+    );
+}
+
+/// **A tool resting on the top, by where its lost region lies.** `b` rests on
+/// `p`'s top and `c` crosses it, and `b` is cut from `p` with `c`, or joined
+/// to them.
+///
+/// - Over `p`'s notch, `b`'s bottom is lost *across* `p`'s rim from the top.
+///   Cut, it is held in the top's sense, so it is region of the one face and
+///   `p`'s walls round the notch are cited. Joined, it faces down on a top
+///   that faces up, and is region of `b`'s bottom alone.
+/// - Past `p`'s edge at `y = 6`, `b`'s bottom is no part of the top that it
+///   rests on, and neither piece of the top cites a wall there.
+#[test]
+fn a_resting_tools_lost_bottom_is_cited_across_the_rim() {
+    let notched = vec![
+        (0.0, 0.0),
+        (5.0, 0.0),
+        (5.0, 6.0),
+        (4.0, 6.0),
+        (4.0, 4.0),
+        (1.0, 4.0),
+        (1.0, 6.0),
+        (0.0, 6.0),
+    ];
+    let over_a_notch = |c| {
+        vec![
+            ("p", Mem::Prism(vec![notched.clone()], 0.0, 2.0)),
+            ("b", b((1.0, 9.0), (4.0, 5.0), (2.0, 2.0))),
+            ("c", c),
+        ]
+    };
+    let past_the_edge = || {
+        vec![
+            ("p", b((0.0, 6.0), (0.0, 6.0), (0.0, 2.0))),
+            ("b", b((1.0, 5.0), (3.0, 9.0), (2.0, 2.0))),
+            ("c", b((-1.0, 9.0), (2.0, 3.0), (1.0, 2.0))),
+        ]
+    };
+    let cut_away = |label: &'static str, members, right: &[(&str, Vec<Vec<String>>)]| {
+        let (doc, ids, labels) = labelled(label, members);
+        let read: Vec<_> = [[1, 2], [2, 1]]
+            .into_iter()
+            .map(|order| {
+                let (doc, tool) = crate::fixture::union_over(doc.clone(), &order.map(|i| ids[i]));
+                let at = (doc, ids.clone(), labels.clone());
+                (order.to_vec(), cut(&at, ids[0], tool))
+            })
+            .collect();
+        assert_right(label, &read, right);
+    };
+    cut_away(
+        "cut, across",
+        over_a_notch(b((2.0, 5.0), (1.0, 4.0), (1.0, 2.0))),
+        &[
+            (
+                "p:z=2.00",
+                vec![w(&["c:x=2.00", "c:y=1.00", "p:x=1.00", "p:y=4.00"])],
+            ),
+            (
+                "p:z=2.00+b:z=2.00",
+                vec![w(&["c:y=4.00", "p:x=4.00", "p:x=5.00"])],
+            ),
+        ],
+    );
+    cut_away(
+        "cut, past the edge",
+        past_the_edge(),
+        &[
+            ("p:z=2.00", vec![w(&["c:y=2.00"])]),
+            ("p:z=2.00+b:z=2.00", vec![w(&["c:y=3.00"])]),
+        ],
+    );
+    right_in_every_order(
+        "joined, across",
+        &labelled(
+            "joined, across",
+            over_a_notch(b((2.0, 3.0), (-1.0, 9.0), (1.0, 2.0))),
+        ),
+        &[(
+            "p:z=2.00",
+            vec![
+                w(&["c:x=2.00"]),
+                w(&["b:y=4.00", "c:x=3.00"]),
+                w(&["b:y=5.00"]),
+            ],
+        )],
+    );
+    right_in_every_order(
+        "joined, past the edge",
+        &labelled("joined, past the edge", past_the_edge()),
+        &[(
+            "p:z=2.00",
+            vec![
+                w(&["c:y=2.00"]),
+                w(&["b:x=1.00", "c:y=3.00"]),
+                w(&["b:x=5.00", "c:y=3.00"]),
+            ],
+        )],
+    );
+}
+
 /// **A wall two grooves meet in is cited on both sides of the second.** `a`
 /// and `b` cut grooves from below whose tips meet at `(3, 3, 2)`. `b` leaves
 /// two slivers of `a`'s end wall at `y = 3`, one each side of it, and each
@@ -3526,9 +4108,12 @@ fn arc_holed_plate(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId) {
 /// and past the hole's arc onto a lens of the plate's top; the posts run
 /// into the plate either side of it, and a beam joins the three. Less the
 /// plate, the result holds the plate's top where each post stood, bordered
-/// by that post's four walls, and the lens under the boss, bordered by the
-/// boss's curved side; it drops the rest, cut from the lens along that
-/// side. With the lens's ring wound by its corners, the
+/// by that post's four walls, and the lens under the boss, one face with the
+/// boss's bottom over the hole. The rest of the plate's top is dropped. It
+/// lies across the boss's curved side from the lens, and across the boss's
+/// three straight sides, which stand on the hole's rim, from the bottom, so
+/// the face is bordered by all four
+/// ([`a_boss_flush_with_a_holes_rim_cites_its_sides_there`]). With the lens's ring wound by its corners, the
 /// discard was the hole's rest and not the plate's: the pieces bordered
 /// no discard, and the subtract refused to name them.
 #[test]
@@ -3553,7 +4138,7 @@ fn a_plates_top_parted_by_posts_beside_an_arced_hole_is_named_by_their_walls() {
     assert_eq!(
         tops,
         [
-            w(&["curved"]),
+            w(&["curved", "x=0.00", "x=1.00", "y=1.00"]),
             w(&["x=-0.50", "x=-1.50", "y=0.10", "y=0.90"]),
             w(&["x=1.50", "x=2.50", "y=0.10", "y=0.90"])
         ],

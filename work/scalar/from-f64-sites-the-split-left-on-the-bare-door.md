@@ -45,3 +45,7 @@ Main filed these as `constant`. The plain bands and counts among main's new site
 - A count ratio held as `f64`: `sweep/src/loft.rs` `segment_pieces` (`geom_brep::sub_arc_joint(k, m)`, the joint `sweep::skin` enters through `count_ratio`), and beside it `k as f64 + 0.5`, a count plus a half summed at `f64`.
   - 2026-12-04, PR 8169: done. The joint is `geom_brep::sub_arc_joint_part(k, m)`, `k/m` formed at `T`, the form the skin lays its joint at; `k + 0.5` is `T::integer(k) + T::lit(0.5)`.
 - None of the four: `geom-core/src/sym/scalar.rs` `number` (`f64::from_bits(payload)`): a `Lit` node's own number, entered at the scalar by the one valuation (EX2), which numbers both `Sym`'s build (its `from_f64`, through `Sym::literal`) and the point reading's re-valuation (it was `sym/point.rs` `evaluate` and `sym.rs`'s `from_f64` before SYM's valuation unit made them one site). It is a constant by construction and no door takes a run's `f64`.
+
+## A round corner's conic (2026-12-25, `band/round-rim-corner-carve`)
+
+- None of the four: `sweep/src/blend/seam.rs` `Seam::conic`: over a box, a rational carrier's weight picked at the box's middle, since a carrier's weight is a point at every scalar. Where the weight's bracket is a point the scalar's own weight is kept, so a dual keeps its tangent.

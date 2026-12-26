@@ -114,6 +114,8 @@ mod a_rotation_squares_a_line_direction_how_often;
 mod a_run_out_along_two_edges_and_back_along_one_chord_builds;
 #[path = "a_run_past_a_slit_of_its_own_operand_takes_the_ties_order.rs"]
 mod a_run_past_a_slit_of_its_own_operand_takes_the_ties_order;
+#[path = "a_shown_miss_holds_at_every_corner_of_the_box.rs"]
+mod a_shown_miss_holds_at_every_corner_of_the_box;
 #[path = "a_slit_tip_at_a_cone_apex_reads_its_full_turn.rs"]
 mod a_slit_tip_at_a_cone_apex_reads_its_full_turn;
 #[path = "a_sliver_whose_wall_closes_a_lens_at_one_vertex.rs"]
@@ -495,6 +497,8 @@ mod a_leafs_take_relogs_what_its_finish_records;
 mod a_meridian_witness_contradicts_only_off_its_locus;
 #[path = "a_reflex_corner_pierced_through_a_plate.rs"]
 mod a_reflex_corner_pierced_through_a_plate;
+#[path = "a_rest_is_one_record_however_many_segments.rs"]
+mod a_rest_is_one_record_however_many_segments;
 #[path = "a_ring_crossed_along_its_line_places_its_germs_apart.rs"]
 mod a_ring_crossed_along_its_line_places_its_germs_apart;
 #[path = "a_ring_crossed_at_its_vertices_is_divided_or_refused.rs"]

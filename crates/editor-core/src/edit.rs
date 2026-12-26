@@ -8346,14 +8346,55 @@ fn check_node_inputs<P: crate::program::ProfilePayload>(
 /// at its slot, or its variable's number written, can make two keys one.
 /// No door that writes a list sees either.
 ///
+/// A key written for a family of one rank is refused once the family has
+/// another, though it is short enough to be a row's of the new one
+/// ([`crate::Spell`]): what was member 0 is not row 0.
+///
 /// *Not yet*: a member that is read is not asked again
 /// (work/refs/a-rank-change-leaves-readers-unsaveable.md).
-fn check_left_out<P: crate::program::ProfilePayload>(new: &Doc<P>) -> Result<(), EditError> {
+fn check_left_out<P: crate::program::ProfilePayload>(
+    old: &Doc<P>,
+    new: &Doc<P>,
+) -> Result<(), EditError> {
     for (&id, node) in new.nodes.iter() {
-        let leaves_out = |&(seat, _): &(crate::OperandSlot, &crate::BodyRead<VarId>)| {
-            node.family_read(seat).is_some_and(|less| !less.is_empty())
-        };
-        if node.body_reads().iter().any(leaves_out) {
+        let mut keyed = false;
+        for (seat, read) in node.body_reads() {
+            let Some(less) = node.family_read(seat) else {
+                continue;
+            };
+            let row = read.at.len();
+            if row == 0 && less.is_empty() {
+                continue;
+            }
+            keyed = true;
+            let ranks = (old.member_rank(read.read), new.member_rank(read.read));
+            let (Some(was), Some(rank)) = ranks else {
+                continue;
+            };
+            if old.var(read.read).is_none() || was == rank {
+                continue;
+            }
+            let fault = if row > 0 {
+                crate::node::InputFault::IndexRank {
+                    seat,
+                    found: row,
+                    rank,
+                }
+            } else {
+                // Every key was written for the old rank: the first is said.
+                crate::node::InputFault::LeftOutRank {
+                    seat,
+                    key: 0,
+                    found: less.first().map_or(0, Vec::len),
+                    rank,
+                }
+            };
+            return Err(EditError::IndexedRead {
+                node: written(new, id, node),
+                fault,
+            });
+        }
+        if keyed {
             check_node_inputs(new, id, node)?;
         }
     }
@@ -8506,7 +8547,9 @@ enum Writes {
 ///
 /// - its payload's names and read sites live ([`check_payload_refs`]),
 ///   where the door writes the payload (`writes`);
-/// - DM5 and the list floor ([`check_node_inputs`]);
+/// - DM5 and the list floor ([`check_node_inputs`]), and no entry of a
+///   list that names one member as a row, or nothing
+///   ([`Node::written_splice_fault`]);
 /// - a loft's sections ([`loft_structure_fault`]) and the pieces its
 ///   struts end on ([`undrawn_strut`]);
 /// - the world, which no edit writes;
@@ -8536,6 +8579,12 @@ fn check_written_node<P: crate::program::ProfilePayload>(
     // Asked of the written document: a read this edit minted (a source
     // or a selection written in place) is held there.
     check_node_inputs(new, id, node)?;
+    if let Some(fault) = node.written_splice_fault(new, doc.nodes.get(&id)) {
+        return Err(EditError::IndexedRead {
+            node: spoken(),
+            fault,
+        });
+    }
     if let Some(fault) =
         loft_structure_fault(new, node).or_else(|| undrawn_strut(new, node, doc.nodes.get(&id)))
     {
@@ -10001,7 +10050,7 @@ fn door<P: Clone + crate::program::ProfilePayload, T>(
             });
         }
     }
-    check_left_out(&new)?;
+    check_left_out(doc, &new)?;
     // VR2, on EVERY arm: an anonymous variable has one reader, so the
     // edit that gave it a second, or cleared the name two share, refuses
     // until it is named.

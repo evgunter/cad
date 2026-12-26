@@ -754,6 +754,9 @@ pub(crate) fn map_isometry<T: Decide>(
     // so an orphaned curve entry, which the walk would leave UNMAPPED,
     // is refused as corruption instead.
     let mut rewritten: SecondaryMap<CurveKey, ()> = SecondaryMap::new();
+    // One image for each curve stated, so the pieces of one stay pieces of
+    // one ([`geom_brep::StatedCurve`]).
+    let mut images = geom_brep::Restated::default();
     let edge_keys: Vec<EdgeKey> = body.edges().map(|(k, _)| k).collect();
     for ek in edge_keys {
         let edge = out.edges.get(ek).ok_or(TransformError::Corrupt {
@@ -775,7 +778,9 @@ pub(crate) fn map_isometry<T: Decide>(
             continue;
         }
         let (param_start, param_end) = old.params();
-        let (carrier, stretch) = map_carrier_stretched(iso, old.stored_carrier())?;
+        let (carrier, stretch) = images.image(old.stored_carrier(), |curve| {
+            map_carrier_stretched(iso, curve)
+        })?;
         let (param_start, param_end) = (param_start * stretch, param_end * stretch);
         // A squared line's parameter is stretched, so its chart images are
         // read on the new one: each stated image restated, each stored row

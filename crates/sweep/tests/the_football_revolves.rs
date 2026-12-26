@@ -1255,7 +1255,12 @@ fn a_kill_across_a_closed_meridian_through_a_horns_cusp_has_no_turn() {
             geom_core::Size::fixture(1.0),
             d * -1.0,
         );
-        geom_brep::EdgeCurveSpec::arc_of_circle(circle, 0.0, core::f64::consts::TAU).unwrap()
+        geom_brep::EdgeCurveSpec::arc_of_circle(
+            geom_brep::StatedCurve::new(circle),
+            0.0,
+            core::f64::consts::TAU,
+        )
+        .unwrap()
     };
     let strut = body
         .mev_null(

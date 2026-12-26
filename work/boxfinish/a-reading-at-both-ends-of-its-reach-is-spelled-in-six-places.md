@@ -75,5 +75,19 @@ lies in a side of the band whose two edges answer differently.
 both its ends. (`run_of` was also final on the first of those lengths alone,
 which grows on a smaller box; its own lane cures that as it rewrites it.)
 
+**Three read both ends of a value whose spread is no `Reach`.**
+
+- `geom_brep::roots::spread_readings` and `rounded_readings`, for
+  `curve_face::pose`: the spread is a rounding charge in `T`.
+- `topo::census::enclosure_reading`: positive against the rest, over two ends
+  in `T`.
+- `topo::props::settle::relation_step`: a claim against a bound, less a change
+  that is a bare `f64`, read against no tolerance.
+
+In the first two each member has its own ends in `T`, and in the third no
+enclosure lies in the band, so none ends a leaf wrongly. What the first two
+leave on the record is [their own
+row](a-reading-of-two-ends-in-t-leaves-a-box-other-verdicts-than-its-member.md).
+
 The two margin doors have [their own
 row](two-margin-doors-for-a-bound-are-told-apart-by-prose-alone.md).

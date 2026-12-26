@@ -312,7 +312,8 @@ fn a_signed_length_is_decided_where_both_bounds_agree() {
 /// lower bound `−5e-9`, in the gap of `(1e-9, 1e-8)` and decided at
 /// `(1e-12, 1e-11)`, and its upper `4e-5`; no tighter tolerance decides
 /// the two alike, so both bands refuse over ends that hold a zero
-/// ([`Indeterminate::encloses_a_zero`]). A bound in band beside one on its
+/// ([`Indeterminate::encloses_a_zero`]: the band's zero, and not the
+/// number 0 alone). A bound in band beside one on its
 /// own side of zero holds none. Red where the first bound in band is the
 /// refusal.
 #[test]
@@ -577,8 +578,9 @@ fn refusals<T: Decide>(value: T, reach: Option<Reach>, band: Band) -> [Option<In
 /// each of the three readings, the signed one for each question, over a grid
 /// of boxes about the band and of reaches. Red where a refusal under a reach
 /// is final for the band the moved margin lies in (PR 11007's review), and
-/// where a sliver ends a question that answers alike on both sides of it: whether 5 nm is negative is open under 30 nm, and it is not
-/// negative under 5 nm.
+/// where the side of the band that a question does not ask for ends it:
+/// whether 5 nm is negative is open under 30 nm, and it is not negative under
+/// 5 nm.
 #[test]
 fn a_final_refusal_is_never_decided_by_a_smaller_box() {
     const Z: f64 = 1e-9;
@@ -755,5 +757,31 @@ fn a_question_of_one_sign_leaves_its_answer_and_no_other_sign() {
         assert_eq!(left(past, Some(1e-8), negative), (Ok(true), Some(asked)));
         let near = Interval::from_f64(-sign * 5e-9);
         assert_eq!(left(near, Some(3e-8), negative), (Err(true), None));
+    }
+}
+
+/// **A length in the band that answers a question of one sign answers it for
+/// the re-valuation recorder too**, with no reach and under one: each margin
+/// that the decision compared is of an answered one. Red where the reading's
+/// own refusal is kept.
+#[test]
+fn a_length_in_the_band_that_answers_is_recorded_as_answered() {
+    use crate::sym::{Sym, revalue, with_session};
+    let band = Band::new(1e-9, 1e-8).expect("a band");
+    for reach in [None, Some(Reach::metres(1e-10))] {
+        let read = |x: f64| {
+            let ask = || {
+                let at = Sym::<f64>::param(crate::sym::ParamSymbol::new(1), x);
+                revalue::record(|| {
+                    decide_whether_positive(SolvedAsked::SolvedRow, Margin::of(at), reach, band)
+                        .ok()
+                })
+            };
+            let ((got, compared), _) = with_session(budget(), ask);
+            assert!(!compared.is_empty(), "nothing was compared");
+            (got, compared.iter().all(|d| d.answered))
+        };
+        assert_eq!(read(-5e-9), (Some(false), true), "{reach:?}");
+        assert_eq!(read(5e-9), (None, false), "{reach:?}");
     }
 }

@@ -2096,8 +2096,8 @@ fn same_read(one: &Repicked, other: &Repicked) -> bool {
 }
 
 /// The one member of the family `family` that `reader` reads at the
-/// indices `at`, as the body it is drawn as: the family's node, and its
-/// place among the members. `None` where `reader` is itself read once per
+/// indices `at`, as the body it is drawn as: the family's node, and the
+/// index of the member's body there, a split's of the half read. `None` where `reader` is itself read once per
 /// member and reads a different one in each.
 pub(crate) fn drawn_member(
     doc: &Doc<ProfileProgram>,
@@ -2105,10 +2105,15 @@ pub(crate) fn drawn_member(
     family: VarId,
     at: &[VarId],
 ) -> Option<crate::nodes::DrawnBody> {
-    let (node, _) = doc.defined_by(family)?;
-    let read = crate::world::members_read(doc, reader, node, at)?;
-    let [place] = <[u32; 1]>::try_from(read).ok()?;
-    Some(crate::nodes::DrawnBody::new(node, place))
+    let shown = crate::world::shown_by(doc, reader, family, at)?;
+    let crate::world::Covers::Only(bodies) = &shown.covers else {
+        return None;
+    };
+    let mut bodies = bodies.iter();
+    let (body, None) = (*bodies.next()?, bodies.next()) else {
+        return None;
+    };
+    Some(crate::nodes::DrawnBody::new(shown.node, body))
 }
 
 /// A typed event of the re-pick tool the chrome renders: a pick it
@@ -3805,6 +3810,9 @@ fn body_to_clear(
     let body = match port {
         Some(port) => match value.payload.output_body(u32::from(port)) {
             Ok(body) => Some(body),
+            Err(_) if value.payload.is_empty() => {
+                return Err(StepClearFault::Empty { input: spoken() });
+            }
             // A port the value holds no body at is a split's empty half.
             Err(_) => match (&value.payload, SplitHalf::of_output_body(u32::from(port))) {
                 (pncad::document::ValuePayload::Split { .. }, Some(half)) => {
@@ -4040,6 +4048,19 @@ pub fn relating_words(
 /// that may write a placement and then does something): `then` alone
 /// where it writes none.
 pub(crate) fn into_words(doc: &Doc<ProfileProgram>, relates: &[Relation], then: &str) -> String {
+    let named = |body: &pncad::document::BodyRead<Formula>| {
+        crate::nodes::said_in(doc, &operand_said(doc, body))
+    };
+    into_words_naming(doc, relates, then, &named)
+}
+
+/// [`into_words`], each body placed named by `named`.
+pub(crate) fn into_words_naming(
+    doc: &Doc<ProfileProgram>,
+    relates: &[Relation],
+    then: &str,
+    named: &dyn Fn(&pncad::document::BodyRead<Formula>) -> String,
+) -> String {
     let (mut moved, mut placed) = (Vec::new(), Vec::new());
     let mut home = None;
     for relation in relates {
@@ -4049,7 +4070,7 @@ pub(crate) fn into_words(doc: &Doc<ProfileProgram>, relates: &[Relation], then: 
                 into
             }
             Relation::Place { body, into } => {
-                placed.push(crate::nodes::said_in(doc, &operand_said(doc, body)));
+                placed.push(named(body));
                 into
             }
         };

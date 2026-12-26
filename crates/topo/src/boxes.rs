@@ -621,7 +621,7 @@ pub(crate) mod tests {
                 pair: SurfacePair::new(plane, cyl),
                 selector: geom_brep::CurveSelector::Witness(witness),
             },
-            carrier,
+            carrier: geom_brep::StatedCurve::new(carrier),
             param_start,
             param_end,
         };
@@ -812,7 +812,7 @@ pub(crate) mod tests {
                         pair: SurfacePair::new(wall, plane),
                         selector: geom_brep::CurveSelector::Witness(on((u0 + u1) * 0.5, z)),
                     },
-                    carrier,
+                    carrier: geom_brep::StatedCurve::new(carrier),
                     param_start: t0,
                     param_end: t1,
                 },
@@ -1793,7 +1793,7 @@ pub(crate) mod tests {
                     pair: SurfacePair::new(torus, plane),
                     selector: geom_brep::CurveSelector::Witness(on((u0 + u1) * 0.5, v)),
                 },
-                carrier,
+                carrier: geom_brep::StatedCurve::new(carrier),
                 param_start: t0,
                 param_end: t1,
             }
@@ -1844,7 +1844,7 @@ pub(crate) mod tests {
             };
             EdgeCurveSpec {
                 description,
-                carrier,
+                carrier: geom_brep::StatedCurve::new(carrier),
                 param_start: t0,
                 param_end: t1,
             }
@@ -2216,7 +2216,12 @@ pub(crate) mod tests {
                         pair: SurfacePair::new(torus, pk),
                         selector: geom_brep::CurveSelector::Witness(on(u, core::f64::consts::PI)),
                     },
-                    carrier: Curve3::circle(spine, ax, geom_core::Size::fixture(minor), e(u)),
+                    carrier: geom_brep::StatedCurve::new(Curve3::circle(
+                        spine,
+                        ax,
+                        geom_core::Size::fixture(minor),
+                        e(u),
+                    )),
                     param_start: 0.0,
                     param_end: core::f64::consts::TAU,
                 },
@@ -2245,7 +2250,12 @@ pub(crate) mod tests {
                 pair: SurfacePair::new(torus, eq_plane),
                 selector: geom_brep::CurveSelector::Witness(on((u0 + u1) * 0.5, 0.0)),
             },
-            carrier: Curve3::circle(center, axis, geom_core::Size::fixture(major + minor), u_ref),
+            carrier: geom_brep::StatedCurve::new(Curve3::circle(
+                center,
+                axis,
+                geom_core::Size::fixture(major + minor),
+                u_ref,
+            )),
             param_start: u0,
             param_end: u1,
         };
@@ -4165,7 +4175,7 @@ pub(crate) mod sphere_rect_rows {
                     pair: geom_brep::SurfacePair::new(sphere, plane),
                     selector: geom_brep::CurveSelector::Witness(witness),
                 },
-                carrier,
+                carrier: geom_brep::StatedCurve::new(carrier),
                 param_start: t0,
                 param_end: t1,
             }
@@ -4332,7 +4342,7 @@ pub(crate) mod sphere_rect_rows {
                     pair: geom_brep::SurfacePair::new(sphere, plane),
                     selector: geom_brep::CurveSelector::Witness(witness),
                 },
-                carrier,
+                carrier: geom_brep::StatedCurve::new(carrier),
                 param_start: t0,
                 param_end: t1,
             }
@@ -4469,7 +4479,7 @@ pub(crate) mod sphere_rect_rows {
                     pair: geom_brep::SurfacePair::new(sphere, plane),
                     selector: geom_brep::CurveSelector::Witness(carrier.mid_point(-half, half)),
                 },
-                carrier,
+                carrier: geom_brep::StatedCurve::new(carrier),
                 param_start: -half,
                 param_end: half,
             }
@@ -4679,7 +4689,7 @@ pub(crate) mod sphere_rect_rows {
                         pair: geom_brep::SurfacePair::new(sphere, plane),
                         selector: geom_brep::CurveSelector::Witness(witness),
                     },
-                    carrier,
+                    carrier: geom_brep::StatedCurve::new(carrier),
                     param_start: t0,
                     param_end: t1,
                 }

@@ -1037,14 +1037,14 @@ fn a_meeting_inside_a_window_is_taken_into_it() {
     // Past the window's edge by five zero bands, in the band's gap: the
     // band cannot call it apart from the window.
     let edge = 0.6 + 5e-9;
-    let got = super::cross::finish(
+    let got = super::cross::finish_tracked(
         &span,
         Pose::Apart,
         vec![meeting(0.5), meeting(edge), meeting(0.9)],
         vec![window],
         b,
     )
-    .map_err(super::cross::Unrested::rests);
+    .map_err(|(refusal, _)| refusal.rests());
     let Err(r) = got else {
         panic!("a window stands: {got:?}")
     };

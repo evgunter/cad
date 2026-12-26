@@ -670,13 +670,14 @@ impl IndexArg {
 #[pyclass(frozen, module = "pncad", from_py_object)]
 #[derive(Clone)]
 pub(crate) struct SplicedRead {
-    family: AtArg,
+    /// The family, at no index, or a row of it, at fewer than its own.
+    family: IndexedRead,
     less: Vec<Vec<d::Formula>>,
 }
 
 impl SplicedRead {
-    /// `family` less the members at `keys`.
-    fn of(py: Python<'_>, family: AtArg, keys: &[IndexArg]) -> PyResult<Self> {
+    /// `family` less the members, and the rows, at `keys`.
+    fn of(py: Python<'_>, family: IndexedRead, keys: &[IndexArg]) -> PyResult<Self> {
         let less = keys
             .iter()
             .map(|key| key.counts(py))
@@ -686,7 +687,7 @@ impl SplicedRead {
 
     /// The authored entry.
     fn entry(self) -> d::Spell<d::Formula> {
-        d::Spell::less(self.family.read(), self.less)
+        d::Spell::less(self.family.body(), self.less)
     }
 }
 
@@ -704,11 +705,19 @@ impl SplicedRead {
                 }
             })
             .collect();
-        format!("{}.less({})", self.family.repr(), keys.join(", "))
+        format!("{}.less({})", self.family.__repr__(), keys.join(", "))
     }
 }
 
 impl IndexedRead {
+    /// `read` whole, at no index: the family a splice is of.
+    pub(crate) fn whole(read: AtArg) -> Self {
+        Self {
+            read,
+            at: Vec::new(),
+        }
+    }
+
     /// `read` at `index`, each read as a count.
     fn of(py: Python<'_>, read: AtArg, index: &IndexArg) -> PyResult<Self> {
         let at = index.counts(py)?;
@@ -720,7 +729,17 @@ impl IndexedRead {
 impl IndexedRead {
     fn __repr__(&self) -> String {
         let at: Vec<String> = self.at.iter().map(ToString::to_string).collect();
+        if at.is_empty() {
+            return self.read.repr();
+        }
         format!("{}[{}]", self.read.repr(), at.join(", "))
+    }
+
+    /// The row this read names, as one entry of a list, less the members
+    /// at `keys` ([`SplicedRead`]).
+    #[pyo3(signature = (*keys))]
+    fn less(&self, py: Python<'_>, keys: Vec<IndexArg>) -> PyResult<SplicedRead> {
+        SplicedRead::of(py, self.clone(), &keys)
     }
 }
 
@@ -868,7 +887,7 @@ impl NodeId {
     /// the members at `keys` ([`SplicedRead`]).
     #[pyo3(signature = (*keys))]
     fn less(&self, py: Python<'_>, keys: Vec<IndexArg>) -> PyResult<SplicedRead> {
-        SplicedRead::of(py, AtArg::Node(*self), &keys)
+        SplicedRead::of(py, IndexedRead::whole(AtArg::Node(*self)), &keys)
     }
 
     fn __eq__(&self, other: &Self) -> bool {
@@ -4346,7 +4365,7 @@ impl Var {
     /// members at `keys` ([`SplicedRead`]).
     #[pyo3(signature = (*keys))]
     fn less(&self, py: Python<'_>, keys: Vec<IndexArg>) -> PyResult<SplicedRead> {
-        SplicedRead::of(py, AtArg::Var(*self), &keys)
+        SplicedRead::of(py, IndexedRead::whole(AtArg::Var(*self)), &keys)
     }
 
     fn __eq__(&self, other: &Self) -> bool {

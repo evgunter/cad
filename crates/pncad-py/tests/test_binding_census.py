@@ -3093,6 +3093,9 @@ NOT_BOUND = {
     # Where an extrude's far end stands from its profile, which the
     # viewer draws a leaning extrude's line along: Python reads the body.
     "extrude_translation": INTERIOR,
+    # Whether one key of a family covers another: a list's entry in Python
+    # is written by its keys, and what it lists is read off the body.
+    "key_covers": INTERIOR,
     "v2": SHAPE,
     "v3": SHAPE,
     "write_step": SHAPE,

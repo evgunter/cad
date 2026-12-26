@@ -2,11 +2,12 @@
 id: a-circles-closed-foot-leaves-a-second-order-remainder-in-its-gap-over-a-box
 kind: issue
 title: A circle's closed foot goes through atan2 and back, so over a box a point on the circle reads its gap a second-order remainder off zero
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P1
 cost: M
-refs: [a-closed-foots-zero-reach-enters-its-gap-as-an-unknown]
+branch: boxfinish/the-sine-and-cosine-of-an-arcsine
+refs: [a-point-at-twice-an-arcsine-reads-off-its-plane-by-the-square-of-the-box, a-closed-foots-zero-reach-enters-its-gap-as-an-unknown]
 ---
 
 
@@ -135,3 +136,32 @@ width, a hundredfold for ten. None was traced to its cause.
 ## The distance is read too (2026-12-25, `honeone/circle-distance`)
 
 `Curve3::on_carrier` now decides On off `Curve3::clearance` where the foot's gap is an undecided enclosure that reaches the zero and the foot is the nearest point. The table's last two cases read on through it (a point rolling by its angle, and by its root, about a circle of radius 0.5, ±1e-4 and ±1e-2). The first does not: with the radius boxed and the point at angle 0.7, both are undecided. The composition above, and `EndpointEnd`'s reading, are as they were.
+
+## The rule held against plain pairs of primitives (BOXFINISH, 2026-12-25)
+
+The prototype (`e103d440241`) on main `dd5bc9d18e`, drives of one leaf at `Sym<Interval>`: the first
+stopper is the same reading in nine poses over ±1e-3 and in five over ±1e-6, and none certifies. What it
+changes is one margin. A ball of radius 1 and a square tube (0.4 outside, 0.2 inside) along x, 0.3 off the
+plane of the ball's seam, that distance boxed, stops on `SectionSiteRead::SiteFootAlong`: `[0, 1.07e-5]`
+over ±1e-3, 1.06e-7 over ±1e-4 and 1.06e-9 over ±1e-5, and 5.1e-6 over ±1e-3 with the rule. Its form has
+`sin` and `cos` of an `atan2` under a magnitude. With the bore boxed it is `[0, 8.0e-6]` over ±1e-3, and
+the subtraction certifies over ±1e-6.
+What stops most of those poses is `work/boxfinish/a-point-at-twice-an-arcsine-reads-off-its-plane-by-the-square-of-the-box.md`.
+
+Moved here from `work/conic`, which has no orchestrator, to be built with
+`work/boxfinish/a-point-at-twice-an-arcsine-reads-off-its-plane-by-the-square-of-the-box.md` as one unit (2026-12-25).
+
+## The premise written, not read (2026-12-25)
+
+Where `stable_azimuth_as` decides which side of its cut a direction lies on, the direction has a length, and the
+angle is written `atan2(Y/ρ, X/ρ)`, `ρ = √(X² + Y²)`, its number still `atan2(Y, X)`. The square of that direction is 1
+by its form. A prototype of it with the arcsine's closed form, on main `dd5bc9d18e`, drives of one leaf, discs of
+height 1 on one of radius 1, each rim two halves, the spin boxed at ±1e-4:
+
+| pose | main | with the prototype |
+|---|---|---|
+| 0.7 rad, ∩ | refused on `EndpointEnd`, `[0, 1.2e-7]` | builds, 20 open: `EdgeFacePose::Noise` 16, `SeparatingRead::Apart` 4 |
+| 0.7 rad, ∪ | the same | refused at its finish, `ChartLoopRead::LoopWhole`, `[0, 3.0e-7]` |
+| 1.9 rad, ∪ | not run | the same, `[0, 1.9e-7]` |
+
+`LoopWhole` is `work/boxfinish/a-rims-sweep-is-read-back-against-its-ends-so-over-a-box-its-whole-turn-stays-open.md`.

@@ -17,6 +17,7 @@ resolving one is a lookup, never a match.
 | N2 discriminators and ties | `borders.rs`, `plane_pieces.rs`, `discriminate.rs`, `defer.rs` |
 | A path's canonical form | `canonical.rs`, `seam_pair.rs` |
 | N4 the table; emission, one file per operation | `table.rs`; `emit.rs`, `emit_*.rs`, and `join_names.rs` for closing joins |
+| N1 a copy's mark (`PlacedPart`) | `placed.rs` |
 | N5 resolution, diagnosis, offers; hit-testing | `crates/editor-core/src/resolve/` |
 | N6 the walk to a cell's construction | `crates/editor-core/src/coincide.rs` |
 | A name's minter and its geometry | `attribute.rs`, `interrogate.rs` |
@@ -105,8 +106,13 @@ tells apart only what that variable holds.
     one piece: a face trimmed, or an edge shortened. Where it is divided,
     merged into something larger, or gone, the name does not resolve, and
     says so. The current means, for an edge: a piece states its ends (N2),
-    and a selection of the edge resolves while exactly one piece lies on
-    its line.
+    and the table keeps what is left of an edge that was shortened (N4).
+    *Not yet* for two shapes, which carry over in silence to one part: a
+    piece of a face that an earlier cut divides, where its parts meet
+    different walls of the cut that told it
+    (`work/borders/a-piece-of-a-face-that-is-divided-upstream-keeps-its-name-on-one-part.md`),
+    and a seam that a cut divides, where two cuts made part of its wall
+    (`work/borders/a-seam-along-a-merged-wall-that-is-divided-keeps-its-name-on-one-piece.md`).
   - **It never asks whether operations commute.** Each states what it did
     to its own inputs, in the recipe's order. So a reorder that changes
     the body changes what the names that it reaches denote only through
@@ -122,6 +128,11 @@ tells apart only what that variable holds.
   - A family's names carry `Member { at, of }`, keyed by the ids of its
     index variables, where the family is read whole or an operation carries
     an entity on from a member (REFERENCES DM3).
+    A list's entry reads members, and leaves them out, by the same index
+    values. An entry's key may be shorter than the family's: it is then a
+    prefix, outermost index first, and names every member under it
+    (`Spell`, `operand.rs`). The names carry each member's whole `at`
+    however the entry was written.
   - An assemble (`⊔`) keeps its members apart, so which piece an entity is
     in is a fact about the result. It marks a piece by an id that the member
     gets when it is listed. Re-pointing the member keeps the id.
@@ -135,16 +146,30 @@ tells apart only what that variable holds.
     rims (N2). What a split makes or divides says which half it is in. A body
     that holds an entity both as a draft moved it and as it was says which.
 
-  *Not yet:* every operation but a copy, a draft and a split wraps what it
-  keeps in `From { read, of }`, keyed by the variable that it read, so a name
-  tells the entity's way through the recipe. The work, in its order:
-  `work/perf/a-cut-renames-every-face-it-keeps.md` for the operations that
-  continue one body, and
-  `work/refs/a-union-renames-what-its-members-hold-when-one-is-re-pointed.md`
-  for those that gather several. And a member read alone answers without
-  `Member`, so an operation put between it and its reader renames what the
-  reader selected
-  (`work/refs/a-selection-on-a-member-read-alone-breaks-when-a-cut-goes-in-before-its-reader.md`).
+  *Not yet:*
+  - A union, an intersect, an assemble and a cut's tools wrap what they
+    keep in `From { read, of }`, keyed by the variable that each read, so a
+    name tells the entity's way through them. In a cut the seat decides who
+    is wrapped, never the read: `xs[1] − xs[0]` reads one variable in both.
+    A cut of a `⊔` keys what it mints by the piece's read, since one wall of
+    one tool can stand on several pieces. The work is
+    `work/refs/a-union-renames-what-its-members-hold-when-one-is-re-pointed.md`.
+  - An instance's own table holds its part's names bare, and a placement
+    and a mirror mark nothing. The first cut, blend or shell of an
+    instance's copy writes the instance's mark, `Copy(of)`
+    (`names::PlacedPart`), so an operation put in after the part renames
+    nothing above that one. A selection read at the instance itself breaks,
+    and an edit that moves a selection between the two spellings respells it.
+    A piece picked out of a copy holds the mark of every instance between
+    that copy and the piece, so a name past it says which piece of which copy.
+    A family of either holds the part's names in `Member` without the copy's
+    mark, so a family re-pointed to another copy of the part carries a
+    selection over in silence.
+    A split of the copy names what it divides by the part's bare name
+    (`work/perf/an-instance-marks-the-names-of-its-own-copy.md`).
+  - A member read alone answers without `Member`, so an operation put
+    between it and its reader renames what the reader selected
+    (`work/refs/a-selection-on-a-member-read-alone-breaks-when-a-cut-goes-in-before-its-reader.md`).
 
 **N1, the profile pieces: authored things are named by minted ids.**
 What the author made is named by the id it was minted with. A position
@@ -299,6 +324,15 @@ of the parent that no piece holds, connected through its closure, and it
 divides when it borders two or more pieces. So a notch in one piece is
 not cited, and nothing in a name lies beyond its own boundary.
 
+*Not yet:* where an earlier cut divides a piece, and its parts meet
+different walls of the cut that told it, the part that meets the walls of
+the whole keeps its name, and a selection of the piece resolves to that
+part in silence. The walls differ where the cut has several, and where
+another cut made part of the one
+(`work/borders/a-piece-of-a-face-that-is-divided-upstream-keeps-its-name-on-one-part.md`).
+A seam has the like where two cuts made part of its wall
+(`work/borders/a-seam-along-a-merged-wall-that-is-divided-keeps-its-name-on-one-piece.md`).
+
 A piece that crosses to the other half when a split's plane moves leaves
 one variable's table for the other's. It is not renamed, and N5 reads
 the flip off the split's recorded classification.
@@ -347,6 +381,10 @@ order:
   it**: `Merged` of them. No member is chosen over another.
 - **Along member edges for part and a seam for the rest**: named from
   its two faces, as a seam is.
+- *Not yet*: an edge on a spline that runs along several member edges is
+  named from its two faces too, and the vertices at its ends as seams
+  meeting
+  (`work/splice/a-unions-flush-reading-cannot-follow-a-nurbs-carrier.md`).
 
 A member edge that such a set lists keeps its own name, qualified by its
 ends, for any stretch outside the set: they are different cells.
@@ -383,10 +421,15 @@ and mostly in some member orders only. It happens
   fold's steps left in common, and not, as on a plane, by whether the
   regions themselves meet
   (`work/borders/off-a-plane-lost-regions-are-linked-by-the-cells-they-share.md`);
-- on any carrier, where a piece's edge lies along one operand's rim and the
-  region lost across it was the other operand's, so that no step saw the two
-  side by side. The wall there is missed, and in some poses in every order
-  (`work/borders/a-piece-that-arrives-after-the-region-beside-it-was-lost-misses-its-wall.md`);
+- where a region was lost from several members' tops that had merged, and the
+  parts of it that this face's members held stand apart. They are taken for
+  one obstacle, and a wall of the one that divides nothing is cited
+  (`work/borders/two-parts-of-one-lost-region-that-stand-apart-are-one-divider.md`);
+- where a piece's edge lies along one operand's *curved* rim and the region
+  lost across it was the other operand's, so that no step saw the two side by
+  side. On straight edges the kernel says which edges share a line, and the
+  wall is found
+  (`work/borders/a-wall-along-a-curved-rim-is-missed-from-the-other-operands-side.md`);
 - where several tools together divide a face along a line, each touching the
   face there without taking area from it. Only the cut that completes the
   division records the line, so the pieces cite that tool's walls alone, and
@@ -435,6 +478,11 @@ one.
   it**, a merged face's whole set, and never a retired constituent. So a
   seam along a merged face is named the same wherever the cut crosses
   it. Which operand a side came from is in the side's own name.
+  *Not yet:* where the merged face is divided, one piece of the seam can keep
+  that side and another lie along a constituent alone. Each then has a name
+  of its own, and a selection of the whole seam resolves to the first in
+  silence, where N1 has it refuse
+  (`work/borders/a-seam-along-a-merged-wall-that-is-divided-keeps-its-name-on-one-piece.md`).
 - **Merges change only at a re-evaluation.** Nothing rebinds itself. A
   coincidence glues at the current values whether or not it was
   intended, and the lint reports one the document does not establish
@@ -455,8 +503,44 @@ half holding it, keeps that number. So an edit that moves the
 discriminator to another candidate moves the names with their roles. The
 number is not part of the name, and reaches no digest.
 
+**The table also keeps what is left of an edge that was shortened.** An
+operation that continues a body knows what it made of each edge
+(`EdgeDescent`), and its table keeps, for each edge whose name is no row
+any more, the edges that are stretches of it (`NameTable::denotes`). An
+edge's name denotes the one that is left. It denotes none where several
+are, or where one of them runs on past the edge.
+
+- It holds for an edge that is itself a piece, by every operation after
+  the one that made the piece. An operation put in before that one gives
+  the piece other ends, and so another name.
+- The record is descent and never a match: the pieces that are left on an
+  edge's line cannot say which of them a piece that is gone became.
+- **Nothing stands in for the record.** An answer comes from it, or there
+  is none. The edge's line is empty where a blend named what is left anew
+  (`BandCut`), and it shows one row of an edge that is in two stretches
+  where a longer edge holds the other or a blend named it. So the line
+  says what to offer, and never what a name denotes.
+- **The record says what became of every stretch, or it answers nothing.**
+  A stretch is here, under whatever name; or it was removed, or is whole in
+  another body, as in a split's other half; or nothing follows it, as one
+  that a split's plane divides. One of the last kind leaves the edge
+  without an answer, since the stretches that are left are then not all
+  of them.
+- The record holds only what an operation changed. An edge that it leaves
+  whole has no entry, and is found by its name.
+- Every table that is made from another takes the record over with the
+  rows (`NameTable::made_from`): a copy's, a mirror's, a draft's, a
+  split's, an assembly's, a piece's and a family member's.
+- *Not yet:* a union and an intersect follow no stretch through their fold,
+  so past one a shortened edge refuses, and what is left of it is offered
+  (`work/refs/a-shortened-edge-loses-its-selection-past-a-union-or-an-intersect.md`).
+- *Not yet:* a name that cites an edge cites the piece, so the band of a
+  fillet is renamed when its edge is shortened upstream
+  (`work/refs/a-blends-band-is-renamed-when-its-edge-is-shortened-upstream.md`).
+
 **The row is a shared handle** (`NameRef`). A downstream name embeds its
-operand's row instead of copying the descent below it. A finished table
+operand's row instead of copying the descent below it, and one that
+passes on is the operand's row. A finished table
 is also stamped with its own order, a cache that lets two names compare
 without walking them. It reproduces the structural order, so no output
 depends on it; `NameTable::seal_order` asserts that where it stamps, and
@@ -473,7 +557,7 @@ either can fail. In order:
 | `ReadGone` | the document has no such read | re-site or remove the reference; `Rebind` never moves a read |
 | `NodeGone` | the minting node is gone | `Rebind` |
 | `Ambiguous` | the name is a tie | `Rebind`, or a discriminator |
-| `Vanished` | the table has no such row | `Rebind` |
+| `Vanished` | the name denotes nothing in the table: it is no row, and no one edge is what is left of it (N4) | `Rebind` |
 
 A read that is no body output, such as a scalar, is no question, and the
 door refuses it.
@@ -494,8 +578,9 @@ before what only fed it:
 2. `Cascade`: a name inside this one vanished first;
 3. `BorderDelta`: a face piece's walls changed, against the nearest
    current piece of its parent, declining where two are equally near;
-4. `Upstream`: evidence at an ancestor of the minting node, in the last
-   good document or this one;
+4. `Upstream`: evidence at an ancestor of the operation that decided the
+   name, in the last good document or this one. That is the one it went
+   at, where operations passed it on, and otherwise the minting node;
 5. `Parted`: two runs part where a query handed on different candidates.
    This proves where they stopped being comparable, not why;
 6. `GroupResized { was, now, cutters }`: the group a fragment's parent
@@ -515,8 +600,8 @@ why. The details are `resolve::group_resized`'s and
 **A cited line** is not a row, since no table publishes an edge with its
 qualifiers removed. It is read as every row of the table lying on it,
 and is present while any does. A union reads one as its least member row
-on it. The offers for a vanished edge piece are the surviving pieces of
-its line.
+on it. The offers for an edge, or a piece of one, that denotes nothing are the
+pieces of its line.
 
 **Offers, tombstones and repair.** A failure carries offers (a
 fragment's undivided parent, a merge's constituents) and the last good

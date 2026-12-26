@@ -83,18 +83,26 @@ and an envelope formed at either sense is a bound.
 ## A margin made from `Held` numbers
 
 `Margin::held` and `Margin::held_levered` take one bound of each quantity
-too, and answer a definite sign on both sides. The sites, by reading. Each
-takes the side that its bound does not show for an answer:
+too, and answer a definite sign on both sides. Where every bound pulls the
+number down, `Margin::lower_bound` answers past the band and leaves the
+rest open. PR 11189 asks it at every site this row listed: `contact`'s
+crossing and its reading at an end, `dihedral::classify_seam`,
+`edge_wedge`'s `carry`, `vtxfac::faces_holding_pierce`, `bound_side::read`
+and `sectors::cut_ray`. A charge's Zero still ties a bound at a lever that
+is read.
 
-| Function | Shown | Not shown, and taken as |
-|---|---|---|
-| `dihedral::classify_seam`, arm gate | past the band | a definite rejection at the arm |
-| `edge_wedge::WedgeWalk::carry` | past the band | a cut finer (open) until the cap; then `spent`, or a refusal at the span |
-| `contact::factor_crosses`, `end_read_factor` | either sign past the band | Zero, as "does not cross" |
-| `contact::crossing_sign` | as above | both signs decided against, quoted as a rejection |
-| `bound_side::read` | clear of the charge | Zero, as a tie, which refuses as uncertified on a spline face; Negative, as a definite charge refusal |
-| `vtxfac::faces_holding_pierce` | clear of the charge | `CurvedSectorSideUnsupported` |
-| `sectors::cut_ray` | off the line | Zero or past it, as "along the line": **this one goes on**, and names the ray |
+`link::metric::settle_held` moves a length by its reading's slack. One with
+a bound in it that the slack takes back from past the band has shown
+nothing, and escalates as a charge in band does; it was a tie of the
+slack's, which put the bound on a spline face where a better bound of the
+same arm read it off. A length that was read keeps every answer: its sign
+where the slack leaves it, and `Refusal::Slack` or `Refusal::Moved` where not.
+
+**`vtxfac::faces_holding_pierce` did no wrong before**: the
+lever of its charge is always read (`PierceLever::of`, never a spline chart's
+certified arm), so no bound goes in and every sign is an answer. It asks
+`Margin::lower_bound` all the same, since the charge's type (`Held`) admits a
+bound and the site has to say what one would mean.
 
 ## A computed floor answers one side, 2026-12-25
 
@@ -131,9 +139,13 @@ The lists above are left too, on plain margins.
 
 ## What is left, 2026-12-25
 
-PR 11066 took the plain margins at the top of this row. Left are the seven
-`Held` sites and `link`'s slack (the second PR), then `bound_or_identity`,
-`projected.rs`'s sectors and levers, and the sup stretch's table.
+PR 11066 took the plain margins at the top of this row, and PR 11189 the
+`Held` sites. Left are `bound_or_identity`, `projected.rs`'s sectors and
+levers, and the sup stretch's table.
+
+`Margin::held` answers both sides of a bound unless its caller asks
+`lower_bound` or `upper_bound`: which way the bound goes is the caller's to
+say, and a default cannot know it.
 
 ## Done when
 

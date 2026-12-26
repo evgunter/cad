@@ -25,6 +25,19 @@ one new type for a pad that only shrinks, made by a door that takes a reason.
 **Done** when the two doors take bounds that a type tells apart, and each
 caller of `Margin::less` has been read for which it holds.
 
+**Taken with it, since they shape the same doors** (PR 11211's review):
+
+- `Margin::of_one_sign`, `TwoEnds::less` and `TwoEnds::reaching` are one
+  skeleton, and finality is said twice in it. It is said once.
+- One sign against the rest has four spellings: `k_stats::decide_past`,
+  `decide_miss`, `decide_whether_negative` with its mirror, and
+  `census::enclosure_reading`. There is one, or a reason for each.
+- The names. A door that reads a reach says so, and `decide_positive` (a gate)
+  and `decide_whether_positive` (a question) are one word apart.
+- A place with no reach is handled in one place, and not at each door.
+- `of_one_sign` hands on a `Decided` of `Zero` beside a margin past the band,
+  which no classification reads.
+
 Split from
 [the reading at both ends](a-reading-at-both-ends-of-its-reach-is-spelled-in-six-places.md),
 found by PR 11007's review.

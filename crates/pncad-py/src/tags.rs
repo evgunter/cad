@@ -625,6 +625,8 @@ pub fn input_fault_tag(fault: &pncad::document::InputFault) -> &'static str {
         F::IndexRank { .. } => "index_rank",
         F::LeftOutRank { .. } => "left_out_rank",
         F::LeftOutTwice { .. } => "left_out_twice",
+        F::SplicedMember { .. } => "spliced_member",
+        F::LeftOutRow { .. } => "left_out_row",
     }
 }
 
@@ -1702,6 +1704,10 @@ pub fn unbuilt_end_tag(end: UnbuiltEnd) -> &'static str {
         UnbuiltEnd::ObliqueEndFace { .. } => "unbuilt_end_oblique_end_face",
         UnbuiltEnd::FootInsideAFace { .. } => "unbuilt_end_foot_inside_a_face",
         UnbuiltEnd::FeetCross { .. } => "unbuilt_end_feet_cross",
+        UnbuiltEnd::BandsApart { .. } => "unbuilt_end_bands_apart",
+        UnbuiltEnd::NearlyTangent { .. } => "unbuilt_end_nearly_tangent",
+        UnbuiltEnd::SeamUnread { .. } => "unbuilt_end_seam_unread",
+        UnbuiltEnd::WallsLeanApart { .. } => "unbuilt_end_walls_lean_apart",
         UnbuiltEnd::RunOut { .. } => "unbuilt_end_run_out",
     }
 }
@@ -1761,6 +1767,7 @@ pub fn boolean_error_tag(kind: BooleanErrorKind) -> &'static str {
         BooleanErrorKind::VertexReadTwice => "vertex_read_twice",
         BooleanErrorKind::PartnerAlongFace => "partner_along_face",
         BooleanErrorKind::TouchesItself => "touches_itself",
+        BooleanErrorKind::JoinedRestUnread => "joined_rest_unread",
         BooleanErrorKind::ToolSeatUnread => "tool_seat_unread",
         BooleanErrorKind::ToolFuseRefused => "tool_fuse_refused",
         BooleanErrorKind::NonManifoldResult => "non_manifold_result",
