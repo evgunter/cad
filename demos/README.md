@@ -81,6 +81,7 @@ says how it is built and what its numbers are held to.
 | `impeller6/8/12` | one document whose blade count sets both the number of copies and the angle between them |
 | `clevis` | half a part, mirrored and joined to itself, whose ears are drawn down to the foot and follow its height |
 | `bench` / `bench60` / `bench90` | an assembly placed by mates, turned by one parameter |
+| `bearingplate` | a motor bracket that somebody else drew, imported from its STEP file and drilled, and a bearing plate made to the measurements read off it |
 
 Five more stops draw `silhouette3` and `twisted_duct` along one axis, to
 show a shadow.
@@ -270,7 +271,9 @@ cd ..
 CAD_RENDER_LOCAL_OVERRIDE=i-accept-local-render-drift ./render-wild.sh
 ```
 
-A file that gains a cell gains its paragraph below in the same change.
+A file that gains a cell gains its paragraph below in the same change, and so
+does one that a tour stop models on: `bearingplate` draws the bracket too, on
+the tour's own sheets.
 `crates/step-import/NOTICE` carries the notices that the audit requires
 separately.
 
@@ -309,13 +312,15 @@ separately.
 > this kernel's chordal approximation of the model's exact surfaces); CadQuery
 > ships no NOTICE file (verified in the license audit).
 >
-> **build123d example model** (`b123d_nema17_bracket`) from
+> **build123d example model** (`b123d_nema17_bracket`, and the bracket of the tour's `bearingplate` stop) from
 > <https://github.com/gumyr/build123d>
 > (`docs/topology_selection/examples/nema-17-bracket.step`), used under the
 > Apache License, Version 2.0 — full text committed at
 > `crates/step-import/tests/fixtures/wild/occ-oss/LICENSE-build123d.txt`. The
 > geometry was modified only by our own tessellation (the rendered facets are
-> this kernel's chordal approximation of the model's exact surfaces). Upstream
+> this kernel's chordal approximation of the model's exact surfaces), except in
+> the tour's `bearingplate` stop, where we also drilled two dowel holes in it
+> and drew it beside a plate of our own. Upstream
 > NOTICE, reproduced: "Copyright (c) 2022-2025 The build123d Contributors.
 > Licensed under the Apache License, Version 2.0. build123d originated from,
 > and was inspired by, the CadQuery project."

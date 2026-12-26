@@ -41,6 +41,7 @@ through the journey of the guide's section 2 (`run_body`).
 | build a model from parameters | corpus `plate_param`, `heatsink.rs`, `impeller.rs` |
 | mirror half a part | `clevis.rs` |
 | draw a profile up to a face of the part | `clevis.rs` |
+| fit a part of your own to a STEP file | `bearingplate.rs` |
 | study tolerances | `tolerance.rs`, `mcplate.rs` |
 | assemble parts | `docs/guide/assembly.md`, `assembly.rs` |
 | work in Python | `crates/pncad-py/examples/bracket.py`, guide §2.8 |
@@ -71,6 +72,7 @@ does, you can do. `demos/README.md` says more of each scene.
 | `curvedcut.rs` | an engraved cylinder, cut by a tilted plane |
 | `snowman.rs` | two balls under all three booleans, and the waist rounded |
 | `twopeg.rs` | two plates that locate on two pegs, then become one body |
+| `bearingplate.rs` | a bracket imported from STEP, measured and drilled, and a plate made to fit it |
 
 **Fillets, chamfers and shells**
 
