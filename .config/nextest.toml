@@ -4681,6 +4681,7 @@ failure-output = "immediate-final"
 #    4.2 s  topo ladder_site_rows::a_solids_boundary_pass_records_what_every_member_records
 #    2.1 s  topo ladder_site_rows::a_walls_edges_record_what_every_member_records
 #    0.7 s  topo ladder_site_rows::two_faces_common_rim_records_what_every_member_records
+#    1.5 s  topo ladder_site_rows::whether_two_circles_are_one_records_what_every_member_records
 #    0.3 s  topo shell::side_turn_rows::a_slits_sides_record_what_every_member_records
 #    5.0 s  topo solid_contain::near_rows::a_point_near_a_spline_face_records_what_every_member_records
 # Names that pass through what continues a body (this box, dev at opt-level 0, four at a time):
