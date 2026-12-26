@@ -32076,7 +32076,8 @@ pub(crate) mod arc_interiors {
     /// `28ε` wide kissed from outside by a small round piece near its tip, the
     /// round one's middle `26ε` from the touch. The needle's far flank reads as
     /// a second touch within the same stretch of the band. The faces share
-    /// nothing, in both orders. Red where that second one ends the arc.
+    /// nothing, in both orders. Red where the arc is handed on with its end at
+    /// that second one, in the band.
     #[test]
     fn an_arcs_midpoint_by_a_needle_answers_as_the_touch() {
         let (c, n, u, v) = frame();
