@@ -112,17 +112,20 @@ fn document(d: &Drawn, at: f64) -> (ProfileDoc, RecipeNodeId) {
     let t = || Formula::named(name(), Dimension::Length);
     let mut nodes: Vec<RecipeNodeId> = Vec::new();
     for (section, h, z) in &d.members {
-        let loops = vec![match section {
-            Section::Round(x, y, r) => LoopProgram::circle(*x, *y, *r).unwrap(),
-            Section::Poly(p) => LoopProgram::polygon_expr(p.iter().map(|&(x, y, moves)| {
-                let x = if moves {
-                    Formula::add(len(x), t()).unwrap()
-                } else {
-                    len(x)
-                };
-                [x, len(y)]
-            })),
-        }];
+        let loops = vec![
+            match section {
+                Section::Round(x, y, r) => LoopProgram::circle(*x, *y, *r).unwrap(),
+                Section::Poly(p) => LoopProgram::polygon_expr(p.iter().map(|&(x, y, moves)| {
+                    let x = if moves {
+                        Formula::add(len(x), t()).unwrap()
+                    } else {
+                        len(x)
+                    };
+                    [x, len(y)]
+                })),
+            }
+            .into(),
+        ];
         let ids = Vec::new();
         let profile = Node::Profile(ProfileProgram {
             loops,

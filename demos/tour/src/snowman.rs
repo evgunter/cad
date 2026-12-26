@@ -26,15 +26,8 @@
 //! level section through the head's face as a ring too, and every op
 //! meets the coaxial closed form.
 //!
-//! **The waist is selected by description, and the description is
-//! ambiguous.** `edge_adjacent_matches(Sphere, Sphere)` names the
-//! waist's arcs AND every seam meridian of either ball, because a
-//! seam meridian has its ball's one sphere face on both sides. The kind
-//! vocabulary has no atom for "two different surfaces" or for a
-//! concave edge (SELECT-DESIGN GS-Q2 reserves `Convex`/`Reflex`
-//! unbuilt), so the scene separates them through `query::rim_of`,
-//! which refuses a co-surface seed by name. That residue is a library
-//! finding (`work/refs/adjacent-kinds-cannot-tell-a-crease-from-a-co-surface-seam.md`).
+//! **The waist is selected by description**: it is the union's concave
+//! edge. The balls are convex, and their seam meridians smooth.
 //!
 //! **Every oracle here is closed-form, not bit-exact.** The radii are
 //! the ones a person picks, so the volumes are irrational and are held
@@ -49,10 +42,9 @@ use core::f64::consts::PI;
 use pncad::authoring::{p2, v3, validated};
 use pncad::geom::Surface;
 use pncad::geom_core::{Point2, RigidMotion, Tol, Vec2};
-use pncad::prelude::{Open, Start, SurfaceKind, SurfaceKindSet, fillet_edges, query};
+use pncad::prelude::{EdgeTurn, Open, Start, fillet_edges, query};
 use pncad::profile::{ArcSweep, Center, ConstructedLoop, SketchPlane};
 use pncad::sweep::{Revolution, RevolveAxis, revolve};
-use pncad::topo::query::RimError;
 use pncad::topo::{AtRestBody, Body, BooleanBody, BooleanError, BooleanResult, EdgeKey};
 
 use crate::booleans::finished;
@@ -212,41 +204,16 @@ pub fn assert_volume(what: &str, body: &Body<f64>, expected: f64, tol: Tol) -> f
     residual
 }
 
-/// The waist, said by description: the edges between two sphere
-/// faces, then `rim_of` on each, which hands back the whole rim for an
-/// arc on two surfaces and refuses a seam meridian `CoSurface`.
-///
-/// The census is pinned because the filed finding quotes it: the
-/// description names the waist's two arcs and four co-surface
-/// meridians, two per ball.
-fn waist(body: &Body<f64>) -> Vec<EdgeKey> {
-    let spheres = SurfaceKindSet::just(SurfaceKind::Sphere);
-    let named: Vec<EdgeKey> = query::all_edges(body)
+/// The waist, said by description: the union's concave edges.
+fn waist(body: &AtRestBody<f64>) -> Vec<EdgeKey> {
+    query::all_edges(body)
         .into_iter()
-        .filter(|&e| query::edge_adjacent_matches(body, e, spheres, spheres))
-        .collect();
-    let mut rim: Option<Vec<EdgeKey>> = None;
-    let mut meridians = 0;
-    for &e in &named {
-        match query::rim_of(body, e) {
-            Ok(found) => match &rim {
-                Some(held) => assert!(
-                    held.contains(&e),
-                    "the union has one waist rim; {e:?} names a second"
-                ),
-                None => rim = Some(found),
-            },
-            Err(RimError::CoSurface { .. }) => meridians += 1,
-            Err(other) => panic!("{e:?} is neither a waist arc nor a seam meridian: {other:?}"),
-        }
-    }
-    let rim = rim.expect("the union has a waist rim");
-    assert_eq!(
-        (named.len(), rim.len(), meridians),
-        (3, 1, 2),
-        "(Sphere, Sphere) names the waist rim and two co-surface meridians, one per ball"
-    );
-    rim
+        .filter(|&e| {
+            let turn = query::edge_turn(body, e)
+                .unwrap_or_else(|why| panic!("which way {e:?} turns is not known: {why}"));
+            turn == EdgeTurn::Concave
+        })
+        .collect()
 }
 
 /// The cell's bodies sit side by side along `x`.
@@ -285,6 +252,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     .fold(0.0, f64::max);
 
     let rim = waist(&snowman.body);
+    assert_eq!(rim.len(), 1, "the two balls meet in one circle");
     let rolled = fillet_edges(&snowman.body, &rim, ROLL, tol)
         .unwrap_or_else(|e| panic!("the snowman's waist fillets: {e:?}"));
     let dv = band_delta_v();
@@ -328,8 +296,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         }
     }
     println!(
-        "   [snowman] the waist: {} arc(s) named by (Sphere, Sphere) and kept by rim_of, \
-         4 seam meridians refused CoSurface; {} band face(s), spine at y = \
+        "   [snowman] the waist: {} concave edge(s); {} band face(s), spine at y = \
          {y:.6}, ρ = {rho:.6}; ΔV = {dv:.6e} m³; worst relative volume residual \
          {worst:.1e}",
         rim.len(),
@@ -344,17 +311,17 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         story: "two coaxial balls of revolution under union, subtract and intersect, and \
                 the union's waist rolled into an exact torus band",
         ops: "revolve(semicircle, +y, Full) twice; union / subtract / intersect; \
-              fillet_edges(union, waist rim, r = 0.05) — the rim said as (Sphere, Sphere) \
-              through rim_of",
+              fillet_edges(union, waist rim, r = 0.05) — the rim said as the union's \
+              concave edges",
         delta: DELTA,
         note: Some(format!(
             "R = 0.3 below, 0.2 above, centres 0.4 apart, so they meet in a circle on the \
              radical plane at y = {x:.6}; every volume meets the spherical-cap closed form, \
              and the rolled waist's meets it plus the band's Pappus ΔV = {dv:.4e} m³. The \
              band is a torus on BlendArm::SphereSphereTorus, its spine at {R1} + r and \
-             {R2} + r from the two centres. A head moved off the axis in the seam plane \
-             builds too, tilted section and all, and so does one spun about the axis; one \
-             moved out of the seam plane still stops at its tilted section's ring",
+             {R2} + r from the two centres. A head moved off the axis, in the \
+             seam plane or out of it, builds too, tilted section and all, and so does one \
+             spun about the axis",
             x = waist_height()
         )),
         view: View {

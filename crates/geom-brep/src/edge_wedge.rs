@@ -1663,12 +1663,12 @@ pub(crate) fn class_pass<'f, T: Decide>(
                 reach,
                 band,
             )
-            .map(|(dihedral, margin)| ClassRead {
+            .map(|(dihedral, decided)| ClassRead {
                 sample,
                 station,
                 faces: [f1, f2],
                 dihedral,
-                margin,
+                margin: decided.margin,
             })
             .map_err(|e| (sample, e))
         })

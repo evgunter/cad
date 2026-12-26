@@ -116,23 +116,6 @@ pub trait SolveScalar: Decide {
         false
     }
 
-    /// **Values read to be `exact`, moving as `read` moves**: a
-    /// tightening of the value alone, for a reading whose value
-    /// [`Self::exactly_zero`] or [`Self::zero_everywhere`] settled. A
-    /// scalar with no tangent is `exact`, and `read` is not run; a dual
-    /// takes `exact`'s value and `read`'s tangent, of which no reading of
-    /// a value says anything. A scalar wrapping one with a tangent and no
-    /// door to it alone is `read`, untightened. Each scalar states its
-    /// own: a default of `exact` would drop a tangent unseen.
-    fn read_exactly<const N: usize>(
-        exact: [Self; N],
-        read: impl FnOnce() -> [Self; N],
-    ) -> [Self; N];
-
-    /// Whether this scalar carries a tangent, itself or in what it wraps
-    /// ([`Self::read_exactly`]).
-    fn holds_a_tangent() -> bool;
-
     /// **Whether this scalar is zero at every point it stands for**: an
     /// `f64` (or `Probe`) of either sign's zero, an interval `[0, 0]`, a
     /// dual whose value is, whatever its tangent (a selection is taken on
@@ -210,14 +193,6 @@ impl SolveScalar for f64 {
         self
     }
 
-    fn read_exactly<const N: usize>(exact: [Self; N], _: impl FnOnce() -> [Self; N]) -> [Self; N] {
-        exact
-    }
-
-    fn holds_a_tangent() -> bool {
-        false
-    }
-
     /// `Real`'s `atan2`, the pinned `libm` (D9).
     fn solve_atan2(y: f64, x: f64) -> f64 {
         // atan2: user — an angle the user states or reads
@@ -235,14 +210,6 @@ impl SolveScalar for geom_core::Probe {
 
     fn upper(self) -> f64 {
         self.0
-    }
-
-    fn read_exactly<const N: usize>(exact: [Self; N], _: impl FnOnce() -> [Self; N]) -> [Self; N] {
-        exact
-    }
-
-    fn holds_a_tangent() -> bool {
-        false
     }
 
     fn solve_atan2(y: Self, x: Self) -> Self {
@@ -487,7 +454,7 @@ pub(crate) fn on_its_axis<T: SolveScalar>(d: geom_core::UnitVec3<T>) -> geom_cor
     geom_core::UnitVec3::checked(read_exactly(axis.get(), || d.get()))
 }
 
-/// [`SolveScalar::read_exactly`] of a vector's three coordinates.
+/// [`SpanLocate::read_exactly`](geom_core::SpanLocate::read_exactly) of a vector's three coordinates.
 pub(crate) fn read_exactly<T: SolveScalar>(
     exact: geom_core::linalg::Vec3<T>,
     read: impl FnOnce() -> geom_core::linalg::Vec3<T>,
