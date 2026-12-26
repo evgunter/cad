@@ -775,6 +775,11 @@ fn runs_cover<T: geom::StoresFoot>(
     Ok(started && stops.iter().all(carried))
 }
 
+thread_local! { pub(crate) static MUT: core::cell::Cell<i32> = const { core::cell::Cell::new(0) }; }
+pub(crate) fn mu(k: i32) -> bool {
+    MUT.with(core::cell::Cell::get) == k
+}
+
 /// How many stretches of a run [`runs_ahead`] tries, each three quarters of
 /// the next.
 // work-bound: cap — a run whose way no place on it tells is left undecided, and covers nothing
@@ -858,7 +863,18 @@ fn runs_ahead<T: geom::StoresFoot>(
         }
         let middle = own.carrier().eval(geom::mid_param(t, there));
         let by_it = (middle - p).norm() + (middle - q).norm();
-        if structure_ascends(ran + zeros(6), by_it) {
+        if structure_ascends(
+            ran + zeros(if mu(7) {
+                0
+            } else if mu(14) {
+                2
+            } else if mu(15) {
+                4
+            } else {
+                6
+            }),
+            by_it,
+        ) {
             return Ok(way.flip());
         }
         Err(AttemptEnd::Unsettled)
@@ -1569,6 +1585,80 @@ mod cover_rows {
             let read = super::runs_ahead((&own, 0.0), (&run, super::SpanEnd::Start), band());
             assert_ne!(read, Ok(false), "to {stop}");
         }
+    }
+
+    #[test]
+    fn zz_scan() {
+        let eps = Tol::witness().eps();
+        let mut hits = std::collections::BTreeMap::<i32, usize>::new();
+        let mut table = std::collections::BTreeMap::<String, usize>::new();
+        for i in 0..40 {
+            for dr in [-0.95, -0.5, 0.0, 0.5, 0.95] {
+                for (cx, cy) in [
+                    (0.0, 0.0),
+                    (0.9, 0.0),
+                    (-0.9, 0.0),
+                    (0.0, 0.9),
+                    (0.0, -0.9),
+                    (0.45, 0.0),
+                    (-0.45, 0.0),
+                    (0.0, 0.45),
+                    (0.0, -0.45),
+                ] {
+                    let big = 1.2 + 0.25 * f64::from(i);
+                    let small = big - dr;
+                    if small < 0.2 || f64::abs(dr) + f64::hypot(cx, cy) > 0.96 {
+                        continue;
+                    }
+                    let own = round(big * eps);
+                    let frame = Frame::new(
+                        Point3::new(cx * eps, cy * eps, 0.0),
+                        Vec3::unit_z(),
+                        Vec3::unit_x(),
+                    );
+                    let run = Curve3::Circle(Circle::new(frame, Size::fixture(small * eps)));
+                    for own_to in [3.0, 4.0, 5.0, 6.0, core::f64::consts::TAU] {
+                        for s in 0..31 {
+                            let stop = 0.2 + 0.2 * f64::from(s);
+                            let (o, r) =
+                                (Span::new(&own, (0.0, own_to)), Span::new(&run, (0.0, stop)));
+                            for m in [0, 7, 14, 15] {
+                                super::MUT.with(|c| c.set(m));
+                                let got = super::runs_ahead(
+                                    (&o, 0.0),
+                                    (&r, super::SpanEnd::Start),
+                                    band(),
+                                );
+                                super::MUT.with(|c| c.set(0));
+                                *table
+                                    .entry(format!(
+                                        "{m} {}",
+                                        match got {
+                                            Ok(true) => "same",
+                                            Ok(false) => "TURNED",
+                                            Err(_) => "open",
+                                        }
+                                    ))
+                                    .or_default() += 1;
+                                if got == Ok(false) {
+                                    let n = hits.entry(m).or_default();
+                                    *n += 1;
+                                    if *n % 40 == 1 {
+                                        println!(
+                                            "mutant {m}: own {big} run {small} at {cx},{cy} own to {own_to} run to {stop}"
+                                        );
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        for (k, v) in table {
+            println!("{v:8} {k}");
+        }
+        panic!("above");
     }
 
     /// On a whole turn, a run across the place where the parameters start again goes on from a stop of a
