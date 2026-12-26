@@ -5258,7 +5258,7 @@ impl<S> Rooting<S> {
     {
         use crate::offset_derive::{CornerVerdict, travel};
         let (vertex, edge, made, _) = place;
-        let arm = corner_arm(carrier, span.0, span.1);
+        let arm = geom_brep::edge_extent_inf(carrier, span.0, span.1);
         let travel = travel((old, new), (carrier, from), outward, arm, self.band)
             .unwrap_or_else(|source| Err(CornerVerdict::Undecided { source }));
         match travel {
@@ -5348,7 +5348,7 @@ fn corner_of_two_moves<T: geom_brep::ScalarLanes>(
             let span = curve.params();
             let is_start = group.contains(&plan.start);
             let from = if is_start { span.0 } else { span.1 };
-            let arm = corner_arm(curve.carrier(), span.0, span.1);
+            let arm = geom_brep::edge_extent_inf(curve.carrier(), span.0, span.1);
             let on = (curve.carrier(), from);
             let way = crate::offset_derive::travel((old, new), on, leaves(is_start), arm, band);
             outward |= matches!(way, Ok(Ok(travel)) if travel.outward);
@@ -5357,7 +5357,7 @@ fn corner_of_two_moves<T: geom_brep::ScalarLanes>(
     if edges == 0 {
         return Ok(None);
     }
-    let arm = corner_arm(&inc.carrier, inc.span.0, inc.span.1);
+    let arm = geom_brep::edge_extent_inf(&inc.carrier, inc.span.0, inc.span.1);
     let line = match common_line_shift(faces, corner, arm, band).map_err(esc)? {
         Ok(line) => line,
         Err(verdict) => return Ok(Some(Err(verdict))),
