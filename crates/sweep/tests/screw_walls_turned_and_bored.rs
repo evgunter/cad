@@ -162,9 +162,8 @@ fn a_cylinder_may_stop_anywhere_along_the_thread() {
         // The tool runs out of the far end, where some of it is left.
         let (at, out) = (from * P, (len + 0.6) * P);
         let over = len - from;
-        let turned = made(what, || {
-            topo::subtract(&thread, &ring(&pose, radius, (at, out)), tol())
-        });
+        let around = ring(&pose, radius, (at, out));
+        let turned = made(what, || topo::subtract(&thread, &around, tol()));
         let walls = turned_walls(&turned);
         let want = from * all + over * kept;
         stands_walls(&format!("{what}: turned"), &turned, want, walls);

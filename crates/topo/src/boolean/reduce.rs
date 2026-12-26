@@ -734,7 +734,7 @@ pub(super) enum PairGap {
 ///
 /// **A screw's wall is asked of each partner how it stands to it**
 /// ([`geom_brep::screw_stand::screw_stand`]): a pair that keeps apart, or
-/// that meets in one row of the wall's chart, is served, and any other is
+/// that meets in rows or columns of the wall's chart, is served, and any other is
 /// refused here, before an edge is read, since no arm past the gate
 /// follows a wall's turns.
 ///

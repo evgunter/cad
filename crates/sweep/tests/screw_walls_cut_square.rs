@@ -478,6 +478,7 @@ fn a_wall_stands_to_a_surface_as_its_section_says() {
         .filter(|s| s.screw().is_some())
         .collect();
     assert_eq!(walls.len(), 4);
+    let (mut met, mut along) = (0, 0);
     for wall in walls {
         let fit = wall.spline_chart().unwrap();
         let end = fit.knot_values_v().domain().1;
@@ -519,9 +520,37 @@ fn a_wall_stands_to_a_surface_as_its_section_says() {
         ] {
             assert!(matches!(stand(&clear), Ok(ScrewStand::Clear)), "{clear:?}");
         }
+        // A column stands at the radius, to a rounding of the fit's.
+        for deep in [0.1, 0.5, 0.9] {
+            let radius = R - deep * DEPTH;
+            let columns = match stand(&bar(radius, 0.0)) {
+                Ok(ScrewStand::Columns(columns)) => columns,
+                Ok(ScrewStand::Clear) => continue,
+                other => panic!("{deep}: {other:?}"),
+            };
+            for column in columns {
+                for v in [0.0, 0.3 * end, end] {
+                    let p = fit.eval(column.u, v) - pose.o;
+                    let off = (p - pose.w * p.dot(pose.w)).norm() - radius;
+                    assert!(off.abs() <= eps / 2.0, "{deep}: {off:e}");
+                }
+                met += 1;
+            }
+        }
+        for flush in [R, R - DEPTH] {
+            match stand(&bar(flush, 0.0)) {
+                Ok(ScrewStand::Along) => along += 1,
+                Ok(ScrewStand::Columns(columns)) => {
+                    assert!(columns.iter().all(|c| c.end.is_some()), "{flush}");
+                }
+                other => panic!("{flush}: {other:?}"),
+            }
+        }
         // Whether these meet the one wall or not, its radii do not say.
         for open in [lean, beside(1e-3), bar(1e-3, R)] {
             assert!(matches!(stand(&open), Ok(ScrewStand::Crosses)), "{open:?}");
         }
     }
+    // Each flank once at each radius, and the crest and the root each once.
+    assert_eq!((met, along), (6, 2));
 }
