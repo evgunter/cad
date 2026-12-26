@@ -26,15 +26,20 @@
 //!   reaches puts a point of it off the sheet to `σ`'s side, with nothing
 //!   before it past the band on the other;
 //! - over a step of `x` the distance to `σ`'s side falls back nowhere by more
-//!   than `(c·x − |σ|)·x`. Within the zero, that hides no departure to the
-//!   other side, nor one that comes back.
+//!   than `(c·x − |σ|)·x`, which is held within the zero `ε`.
+//!
+//! **What that proves.** Between two feet that are not past the band's
+//! escalation `Kε`, the span stands nowhere more than `(K + 1)ε` off the
+//! sheet. So the side answered is the first that the span takes by more than
+//! that: one that it takes by up to `(K + 1)ε` and comes back from may go
+//! unseen.
 //!
 //! Past the chart's side the sheet is taken to go on with no more bend than
 //! it has: a span that leaves the end over that side is read against the
 //! end's tangent plane by the first bullet, and is not walked.
 //!
 //! The next foot is sought from the last one, and its normal must stand
-//! within 41° of the last one's. Two sheets of one chart
+//! within [`ONE_SHEET`] of the last one's. Two sheets of one chart
 //! within the band of each other there and nearly parallel are not told
 //! apart, as the chart image does not tell them.
 
@@ -60,6 +65,9 @@ const PLACES: u64 = 1 << 40;
 /// How many times the span's length the chart's arm is asked over.
 // work-bound: unspendable — no loop: how long an arm may be read, and so how long a step
 const ARM_OVER: u32 = 1024;
+
+/// The least cosine between the normals of one step's two feet: about 41°.
+const ONE_SHEET: f64 = 0.75;
 
 /// Why a test that shows nothing is left ([`one_sided`]): it proves nothing of
 /// the span, and a departure that nothing proves is the caller's to read by
@@ -116,13 +124,13 @@ impl<T: geom_core::Certifies + CertifiedBounds> Walk<'_, T> {
         one_sided(name, margin, self.band, UNSHOWN).answers(by)
     }
 
-    fn reads(&self, value: T, by: SizedPass) -> bool {
-        (self.shows(WallRead::Sheet, Margin::of(value), by)).is_some()
+    fn reads(&self, read: WallRead, value: T, by: SizedPass) -> bool {
+        (self.shows(read, Margin::of(value), by)).is_some()
     }
 
     /// The foot of `q` that `run` found, where it is square to the chart
     /// (a foot pressed against a side that `q` stands past is not) and its
-    /// normal stands within 41° of `toward`, or of its
+    /// normal stands within [`ONE_SHEET`] of `toward`, or of its
     /// opposite, `lever` long.
     fn stand(
         &self,
@@ -134,14 +142,14 @@ impl<T: geom_core::Certifies + CertifiedBounds> Walk<'_, T> {
         if !foot
             .along
             .iter()
-            .all(|a| self.reads(*a.value(), SizedPass::Zero))
+            .all(|a| self.reads(WallRead::FootSquare, *a.value(), SizedPass::Zero))
         {
             return None;
         }
         let jet = self.chart.ders_at(foot.u, foot.v);
         let normal = jet.du.cross(jet.dv).normalize();
-        let beside = normal.dot(toward).abs() - T::from_f64(0.75);
-        if !self.reads(beside * lever, SizedPass::Positive) {
+        let beside = normal.dot(toward).abs() - T::from_f64(ONE_SHEET);
+        if !self.reads(WallRead::OneSheet, beside * lever, SizedPass::Positive) {
             return None;
         }
         let normal = normal.turned_toward(toward);
@@ -165,17 +173,19 @@ impl<T: geom_core::Certifies + CertifiedBounds> Walk<'_, T> {
         let Some(foot) = wall_foot(self.band, WallFoot::Image)(run) else {
             return Vec::new();
         };
-        let (u, v) = (
-            self.chart.knots_u_f64_interim(),
-            self.chart.knots_v_f64_interim(),
-        );
+        let sides = |(lo, hi): (T, T)| Some((lo.middle()?, hi.middle()?));
+        let (Some(u), Some(v)) = (
+            sides(self.chart.knot_values_u().domain()),
+            sides(self.chart.knot_values_v().domain()),
+        ) else {
+            return Vec::new();
+        };
         // A place at one side of its channel, and the one across from it.
         let across = |at: f64, (lo, hi): (f64, f64)| {
             let other = (at == lo).then_some(hi).or((at == hi).then_some(lo));
             [Some(at), other].into_iter().flatten()
         };
-        let places = across(foot.u, u.domain())
-            .flat_map(|u| across(foot.v, v.domain()).map(move |v| (u, v)));
+        let places = across(foot.u, u).flat_map(|u| across(foot.v, v).map(move |v| (u, v)));
         let lane = crate::NurbsLane::<T>::certified();
         let Ok(arm) = lane.chart_arm(self.chart, q, chord) else {
             return Vec::new();
@@ -185,8 +195,8 @@ impl<T: geom_core::Certifies + CertifiedBounds> Walk<'_, T> {
         let lever = Arithmetic::min(Held::bound(arm), Held::read(chord));
         let own = |at: &Stand<T>| {
             let turned = Held::read(at.normal.cross(outward).norm()) * lever;
-            !self.reads(at.dist, SizedPass::NonZero)
-                && (self.shows(WallRead::Sheet, Margin::held(turned), SizedPass::Zero)).is_some()
+            !self.reads(WallRead::EndOnChart, at.dist, SizedPass::NonZero)
+                && (self.shows(WallRead::OneSheet, Margin::held(turned), SizedPass::Zero)).is_some()
         };
         places
             .filter_map(|(u, v)| {
@@ -230,7 +240,7 @@ impl<T: geom_core::Certifies + CertifiedBounds> Walk<'_, T> {
     /// Whether a length held from below is past the band.
     fn clears(&self, length: Held<T>) -> bool {
         let margin = Margin::held(length).lower_bound();
-        (self.shows(WallRead::Sheet, margin, SizedPass::Positive)).is_some()
+        (self.shows(WallRead::WalkStep, margin, SizedPass::Positive)).is_some()
     }
 
     /// The side a height puts the span on.
@@ -262,11 +272,7 @@ impl<T: geom_core::Certifies + CertifiedBounds> Walk<'_, T> {
         let speed = geom::carrier_speed::speed_sup_between(self.carrier, t, self.ends.1).get();
         let next = self.next(place, (rise, speed), (reach, bend))?;
         let long = Held::read(speed * (self.at(next) - t).abs());
-        let fall = (bend * long - slant) * long;
-        let fall = Arithmetic::max(fall, Held::read(T::zero()));
-        let held = Margin::held(fall).upper_bound();
-        let holds = self.shows(WallRead::Sheet, held, SizedPass::Zero);
-        if !self.clears(reach - long) || holds.is_none() {
+        if !self.proved(long, slant, (reach, bend)) {
             return None;
         }
         let q = self.carrier.eval(self.at(next));
@@ -276,9 +282,20 @@ impl<T: geom_core::Certifies + CertifiedBounds> Walk<'_, T> {
         Some(side.map_or(Step::To(next, there), Step::Leaves))
     }
 
+    /// Whether a step `long` metres long hides nothing (module docs): it stays
+    /// where the bound reaches, and the distance falls back over it by no more
+    /// than the zero.
+    fn proved(&self, long: Held<T>, slant: Held<T>, (reach, bend): (Held<T>, Held<T>)) -> bool {
+        let fall = Arithmetic::max((bend * long - slant) * long, Held::read(T::zero()));
+        let fall = Margin::held(fall).upper_bound();
+        self.clears(reach - long)
+            && (self.shows(WallRead::WalkStep, fall, SizedPass::Zero)).is_some()
+    }
+
     /// Where the step from `place` ends: the longest whose fall
     /// `(c·x − rise)·x` is half the zero, and no more than half the reach.
-    /// It is where to look, and the step is proved over it apart.
+    /// It is where to look: [`Self::step`] proves the step that is taken, so a
+    /// bad place here costs steps or the answer, and never makes a wrong one.
     fn next(&self, place: u64, (rise, speed): (T, T), bounds: (Held<T>, Held<T>)) -> Option<u64> {
         let mid = |x: T| x.middle();
         let (rise, speed) = (mid(rise)?, mid(speed)?);
@@ -337,8 +354,11 @@ pub(crate) fn departure<N: geom_core::Names, T: geom_core::Certifies + Certified
         }
         first.into_iter().find_map(|step| walk.on(name, step))
     };
-    // An undecided step stays on the record only where nothing answers past it.
-    recorded_run(read, Option::is_none)
+    // Where nothing is proved, the caller reads the bound's direction. A point's
+    // answer by that rests on no step here. A box's does: a member may prove a
+    // side that the box did not, so what was left undecided stays.
+    let of_a_box = T::WITNESS == geom_core::Witness::Exact;
+    recorded_run(read, |read| read.is_none() && of_a_box)
 }
 
 /// Whether the span's chart image certifies all of it within the band's
@@ -353,4 +373,70 @@ fn lies<T: geom_core::Certifies + CertifiedBounds>(
     crate::FittedLane::<T>::certified()
         .general_image(carrier, params, surface, band)
         .is_ok()
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod rows {
+    use super::*;
+
+    /// A walk up `z` from the origin of a flat chart.
+    fn upward<R>(chart: &NurbsSurface<f64>, read: impl FnOnce(&Walk<'_, f64>) -> R) -> R {
+        let up = Curve3::line(Point3::origin(), geom_core::UnitVec3::exact_z());
+        read(&Walk {
+            chart,
+            carrier: &up,
+            ends: (0.0, 1.0),
+            forward: true,
+            band: Band::linear(geom_core::Tol::witness()).unwrap(),
+        })
+    }
+
+    /// Two flat sheets that meet on the `y` axis: one along `−x`, and one
+    /// turned up by 80°.
+    fn folded() -> NurbsSurface<f64> {
+        let knots = |k: &[f64]| geom_core::spline::KnotVector::clamped(k.to_vec(), 1).unwrap();
+        let (sin, cos) = 80f64.to_radians().sin_cos();
+        let control = [(-1.0, 0.0), (0.0, 0.0), (cos, sin)]
+            .into_iter()
+            .flat_map(|(x, z)| [-1.0, 1.0].map(|y| Point3::new(x, y, z)))
+            .collect();
+        let (u, v) = ([0.0, 0.0, 0.5, 1.0, 1.0], [0.0, 0.0, 1.0, 1.0]);
+        NurbsSurface::new(knots(&u), knots(&v), control, vec![1.0; 6]).unwrap()
+    }
+
+    /// **A step is taken only as long as its proof holds**: at a slope of a
+    /// tenth and a bend of one the distance starts back after a tenth, so a step
+    /// of that hides nothing and one twice as long may hide a peak; and so may one
+    /// past the bound's reach. Red where [`Walk::next`]'s place is taken unproved.
+    #[test]
+    fn a_step_past_its_proof_is_not_taken() {
+        let long = |x: f64, reach: f64| {
+            let held = Held::read;
+            upward(&folded(), |walk| {
+                walk.proved(held(x), held(0.1), (Held::bound(reach), held(1.0)))
+            })
+        };
+        assert!(long(0.1, 1.0), "no fall");
+        assert!(!long(0.2, 1.0), "a fall");
+        assert!(!long(0.1, 0.05), "past the reach");
+    }
+
+    /// **A foot on another sheet of the chart is no step's**: a point of each of
+    /// two sheets, 80° between their normals, held to the first one's. Red where
+    /// the foot's normal is not held to the last one's.
+    #[test]
+    fn a_foot_on_another_sheet_is_no_steps() {
+        let (sin, cos) = 80f64.to_radians().sin_cos();
+        let on = |x: f64, z: f64, seed: f64| {
+            let chart = folded();
+            let q = Point3::new(x, 0.0, z);
+            let run = chart.project_from_seed(q, seed, 0.5);
+            upward(&chart, |walk| {
+                walk.stand(q, run, (Vec3::unit_z(), 1.0)).is_some()
+            })
+        };
+        assert!(on(-0.5, 0.0, 0.2), "on its own sheet");
+        assert!(!on(0.5 * cos, 0.5 * sin, 0.8), "on the other");
+    }
 }

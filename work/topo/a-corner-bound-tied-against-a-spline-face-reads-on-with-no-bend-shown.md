@@ -20,7 +20,7 @@ the same code as a bound shown to ride the face. So a corner is told that
 an edge lies on a spline face where nothing showed it.
 
 The departure now covers most of it
-(`geom_brep::curve_face::carrier_distance::chart_departure`): an edge that
+(`geom_brep::curve_face::chart_departure`): an edge that
 lies in the wall is shown to, by its image in the chart, and one that is
 tangent to it and bends away reads the side it goes to
 (`sectors::edge_on_carrier_rows::an_edge_tangent_to_an_unglued_curved_face_reads_where_it_goes`).
@@ -34,6 +34,8 @@ What is left is a tied edge that it proves neither of, which still reads
 - one at a crease or a pole of the chart, which has no certified arm;
 - one so near the wall that the walk along it runs out of steps, or whose
   image is not certified;
+- one that crosses a closed chart's seam on its way: the walk has no foot past
+  the side it came to. One that starts on the seam is walked from either side;
 - a divider, which has no edge behind it to walk where its face's section
   is not read.
 
@@ -41,8 +43,8 @@ An edge whose own face was glued one carrier with the spline face does not
 reach this reading: `sectors::side_read` takes its `On` from the
 glue's record.
 
-BY INSPECTION: no fixture was built, and no pose is known to finish with a
-wrong body. One that does makes this P0.
+The cases left are by inspection: none has a row of its own, and no pose is
+known to finish with a wrong body. One that does makes this P0.
 
 ## Done when
 

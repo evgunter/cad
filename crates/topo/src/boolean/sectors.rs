@@ -2161,8 +2161,9 @@ fn wall_side<T: geom_brep::ScalarLanes>(
         Sign::Zero => return Ok(None),
     };
     let span = Span::new(&curve.carrier, curve.params);
-    let read = SectorPairRead::WallDeparture;
-    let leaves = match departure(read, &span, curve.from, &surface, band) {
+    let reads = [SectorPairRead::WallDeparture, SectorPairRead::Wall];
+    let own = normal.map(geom_core::Real::without_tangent);
+    let leaves = match departure(reads, &span, curve.from, (&surface, own), band) {
         Ok(leaves) => leaves,
         Err(DepartureRefusal::InBand(Some(why))) => return Err(why.into()),
         Err(_) => return Ok(None),
@@ -3837,8 +3838,12 @@ pub(super) fn bound_code<T: geom_brep::ScalarLanes>(
 /// and no glue refuses where the two sectors overlap (a plane pair in
 /// [`pair_search`], any other as a [`super::fan::Coincident::Frontier`]).
 ///
-/// No bound is read against a spindle sheet, whose face has no sector
-/// ([`crate::sector_face::resolve`]). Against a spline face the departure
+/// Of the two readers besides that hold a departure, neither takes its `On`,
+/// and so neither needs that: the pierce lane (`vtxfac`) and the line cone
+/// (`recl`) take a side from it, and read the bound's direction at an `On`.
+///
+/// No bound is read against a spindle sheet or a spheroid, whose face has no
+/// sector ([`crate::sector_face::resolve`]). Against a spline face the departure
 /// may prove nothing, and the bound's direction is then read: a tie there
 /// is [`SideCode::On`] with no bend shown (the crate README's *Not yet*
 /// beside the rule).
@@ -4162,7 +4167,7 @@ fn leaves_a_rim<T: geom_brep::ScalarLanes>(
 ///
 /// It passes where the curve runs along the rim or has that end off it, and is
 /// kept where the reading decides neither. It aborts on the curve reading's
-/// fault, and on the outward normal's ([`carrier_side_code`]).
+/// fault, and on the outward normal's ([`facing`](geom_brep::curve_face::carrier_distance::facing)).
 fn leaves_the_rim<T: geom_brep::ScalarLanes>(
     s: &BoolSector<T>,
     which: Which,
@@ -4171,7 +4176,7 @@ fn leaves_the_rim<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Rung<Result<SideCode, BooleanError>, ()> {
     use crate::tangent_line::{LocusMeetings, span_on_locus, whole_turn};
-    use geom_brep::curve_face::carrier_distance::Leaves;
+    use geom_brep::curve_face::carrier_distance::{Leaves, facing};
     let leaves = match side {
         Sign::Positive => Leaves::Above,
         Sign::Negative => Leaves::Below,
@@ -4184,10 +4189,17 @@ fn leaves_the_rim<T: geom_brep::ScalarLanes>(
     let rim = rim.circle();
     match span_on_locus(&span, (&rim, whole_turn(&rim)), band) {
         Ok(LocusMeetings::Points { ends, .. }) if ends.contains(&curve.from) => {
-            match carrier_side_code(curve, surface, normal, leaves, band) {
-                Ok(Some(code)) => Rung::Answers(Ok(code)),
-                Ok(None) => Rung::Passes,
-                Err(fault) => Rung::Aborts(Err(fault)),
+            let at = curve.carrier.eval(match curve.from {
+                geom_brep::curve_pair::SpanEnd::Start => curve.params.0,
+                geom_brep::curve_pair::SpanEnd::Stop => curve.params.1,
+            });
+            let sense = SectorPairRead::DepartureSense;
+            match facing(sense, (surface, normal.vec()), at, leaves, band) {
+                Ok(leaves) => Rung::Answers(Ok(leaves_code(leaves))),
+                Err(refused) => match no_departure(refused) {
+                    Ok(()) => Rung::Passes,
+                    Err(fault) => Rung::Aborts(Err(fault)),
+                },
             }
         }
         Ok(LocusMeetings::Points { .. } | LocusMeetings::Along) => Rung::Passes,
@@ -4355,9 +4367,8 @@ pub(super) enum InBandDeparture {
 /// **The side code of an edge leaving a vertex against a face through
 /// it** ([`geom_brep::curve_face::carrier_distance::departure`]): the
 /// side of the face's carrier the edge leaves to past its meeting with
-/// it, against the face's outward normal there; on a spline face
-/// [`geom_brep::curve_face::carrier_distance::chart_departure`]'s. `None`
-/// where neither reads one.
+/// it, against the face's outward normal there. `None` where the carrier has no
+/// foot that the departure reads, and where it proves neither side.
 pub(super) fn departure_code<T: geom_brep::ScalarLanes>(
     edge: &BoundCurve<T, PartnerFace>,
     surface: &geom::Surface<T>,
@@ -4365,79 +4376,48 @@ pub(super) fn departure_code<T: geom_brep::ScalarLanes>(
     in_band: InBandDeparture,
     band: Band,
 ) -> Result<Option<SideCode>, BooleanError> {
-    use geom_brep::curve_face::carrier_distance::{
-        DepartureRefusal, Leaves, chart_departure, departure,
-    };
+    use geom_brep::curve_face::carrier_distance::{DepartureRefusal, departure};
     let span = geom_brep::curve_pair::Span::new(&edge.carrier, edge.params);
-    let read = SectorPairRead::FaceDeparture;
-    if surface.spline_chart().is_some() {
-        let leaves = chart_departure(read, &span, edge.from, surface, normal.vec(), band);
-        return Ok(leaves.map(|leaves| match leaves {
-            Leaves::Above => SideCode::Out,
-            Leaves::Below => SideCode::In,
-            Leaves::On => SideCode::On,
-        }));
+    let reads = [
+        SectorPairRead::FaceDeparture,
+        SectorPairRead::DepartureSense,
+    ];
+    match departure(reads, &span, edge.from, (surface, normal.vec()), band) {
+        Ok(leaves) => Ok(Some(leaves_code(leaves))),
+        Err(DepartureRefusal::InBand(Some(_))) if in_band == InBandDeparture::Holds => Ok(None),
+        Err(refused) => no_departure(refused).map(|()| None),
     }
-    let leaves = match departure(read, &span, edge.from, surface, band) {
-        Ok(leaves) => leaves,
-        Err(DepartureRefusal::InBand(Some(_))) if in_band == InBandDeparture::Holds => {
-            return Ok(None);
-        }
-        Err(DepartureRefusal::InBand(Some(why))) => return Err(why.into()),
-        // The crossing reading decided no meeting of the end: no stretch
-        // past it is read, so there is no departure.
-        Err(
-            DepartureRefusal::Cross(_) | DepartureRefusal::Unread | DepartureRefusal::InBand(None),
-        ) => return Ok(None),
-    };
-    carrier_side_code(edge, surface, normal, leaves, band)
 }
 
-/// The side code of an edge that `leaves` its vertex off `surface`: which
-/// side of the carrier is out, by the face's outward `normal` there. `None`
-/// where the carrier has no closed-form foot (a spline).
-///
-/// # Errors
-///
-/// `SectorPairRead::DepartureSense` in band, and its fault.
-fn carrier_side_code<T: geom_brep::ScalarLanes>(
-    edge: &BoundCurve<T, PartnerFace>,
-    surface: &geom::Surface<T>,
-    normal: OutwardNormal<T::Value>,
-    leaves: geom_brep::curve_face::carrier_distance::Leaves,
-    band: Band,
-) -> Result<Option<SideCode>, BooleanError> {
-    use geom_brep::curve_face::carrier_distance::{Leaves, foot};
-    let at = edge.carrier.eval(match edge.from {
-        geom_brep::curve_pair::SpanEnd::Start => edge.params.0,
-        geom_brep::curve_pair::SpanEnd::Stop => edge.params.1,
-    });
-    let Some((_, _, along)) = foot(surface, at) else {
-        return Ok(None);
-    };
-    let sense = decide(
-        SectorPairRead::DepartureSense,
-        Margin::of(
-            along
-                .map(geom_core::Real::without_tangent)
-                .dot(normal.vec()),
-        ),
-        band,
-    )?;
-    let outward = match sense {
-        Sign::Positive => true,
-        Sign::Negative => false,
-        Sign::Zero => {
-            return Err(BooleanError::ClassificationInvariant {
-                what: "a face's carrier normal at a vertex on it is across its outward normal",
-            });
+/// The side code of a side that the face's outward normal names.
+fn leaves_code(leaves: geom_brep::curve_face::carrier_distance::Leaves) -> SideCode {
+    use geom_brep::curve_face::carrier_distance::Leaves;
+    match leaves {
+        Leaves::On => SideCode::On,
+        Leaves::Above => SideCode::Out,
+        Leaves::Below => SideCode::In,
+    }
+}
+
+/// What a departure that reads no side leaves its reader: nothing, where none
+/// is read, or the refusal of a reading in band.
+fn no_departure<E: Into<BooleanError>>(
+    refused: geom_brep::curve_face::carrier_distance::DepartureRefusal<E>,
+) -> Result<(), BooleanError> {
+    use geom_brep::curve_face::carrier_distance::DepartureRefusal;
+    match refused {
+        DepartureRefusal::InBand(Some(why)) | DepartureRefusal::Facing(Some(why)) => {
+            Err(why.into())
         }
-    };
-    Ok(Some(match (leaves, outward) {
-        (Leaves::On, _) => SideCode::On,
-        (Leaves::Above, true) | (Leaves::Below, false) => SideCode::Out,
-        (Leaves::Above, false) | (Leaves::Below, true) => SideCode::In,
-    }))
+        DepartureRefusal::Facing(None) => Err(BooleanError::ClassificationInvariant {
+            what: "a face's carrier normal at a vertex on it is across its outward normal",
+        }),
+        // The crossing reading decided no meeting of the end: no stretch
+        // past it is read, so there is no departure.
+        DepartureRefusal::Cross(_) | DepartureRefusal::Unread | DepartureRefusal::InBand(None) => {
+            Ok(())
+        }
+    }
 }
 
 /// The four side codes of a sector pair: each sector's bounds against

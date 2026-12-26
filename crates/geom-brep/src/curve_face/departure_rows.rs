@@ -1,6 +1,5 @@
 //! **Which side of a cone or a spline chart a span leaves its end to**
-//! ([`super::carrier_distance::departure`],
-//! [`super::carrier_distance::chart_departure`]). Each answer is held
+//! ([`super::carrier_distance::departure`]). Each answer is held
 //! against points of the span measured on the surface's own equation,
 //! written out here.
 
@@ -10,11 +9,32 @@ use geom::{Curve3, NurbsCurve3, NurbsSurface, Surface};
 use geom_core::spline::KnotVector;
 use geom_core::{Band, Point3, Tol, UnitVec3, Vec3};
 
-use super::carrier_distance::{Leaves, WallRead, chart_departure, departure};
+use super::carrier_distance::{DepartureRefusal, Leaves, WallRead, departure};
 use crate::curve_pair::{Span, SpanEnd};
 
 fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()
+}
+
+/// The side a span leaves an end to, `outward` naming [`Leaves::Above`].
+fn leaves(
+    (curve, params): (&Curve3<f64>, (f64, f64)),
+    from: SpanEnd,
+    surface: &Surface<f64>,
+    outward: Vec3<f64>,
+) -> Result<Leaves, DepartureRefusal<geom_core::Escalation<WallRead>>> {
+    let reads = [WallRead::Kind, WallRead::Frame];
+    let span = Span::new(curve, params);
+    departure(reads, &span, from, (surface, outward), band())
+}
+
+/// The side that a normal turned over names so.
+fn turned(leaves: Leaves) -> Leaves {
+    match leaves {
+        Leaves::Above => Leaves::Below,
+        Leaves::Below => Leaves::Above,
+        Leaves::On => Leaves::On,
+    }
 }
 
 fn quadratic(control: [Point3<f64>; 3]) -> Curve3<f64> {
@@ -93,9 +113,11 @@ fn a_span_leaves_a_cone_to_the_side_its_points_stand_on() {
         };
         assert_eq!(side(stands), want, "{what}: the row's own statement");
         for (curve, params, from) in from_either_end(&curve, t) {
-            let span = Span::new(&curve, params);
-            let got = departure(WallRead::Kind, &span, from, &cone, band());
+            // The chart's own normal is out; turned over, it names the sides so.
+            let got = leaves((&curve, params), from, &cone, Vec3::new(1.0, 0.0, -1.0));
             assert_eq!(got.unwrap(), want, "{what} from {from:?}");
+            let got = leaves((&curve, params), from, &cone, Vec3::new(-1.0, 0.0, 1.0));
+            assert_eq!(got.unwrap(), turned(want), "{what} from {from:?}, turned");
         }
     }
     let circle = Curve3::circle(
@@ -104,8 +126,8 @@ fn a_span_leaves_a_cone_to_the_side_its_points_stand_on() {
         geom_core::Size::fixture(1.0),
         Vec3::unit_x(),
     );
-    let span = Span::new(&circle, (0.0, 2.0));
-    let got = departure(WallRead::Kind, &span, SpanEnd::Start, &cone, band());
+    let out = Vec3::new(1.0, 0.0, -1.0);
+    let got = leaves((&circle, (0.0, 2.0)), SpanEnd::Start, &cone, out);
     assert_eq!(got.unwrap(), Leaves::On, "a circle of latitude");
 }
 
@@ -173,42 +195,15 @@ fn a_span_leaves_a_spline_chart_to_the_side_its_points_stand_on() {
             };
             // The chart's own normal says nothing of the side; the one the
             // caller calls out does.
-            let turned = match want {
-                Leaves::Above => Leaves::Below,
-                Leaves::Below => Leaves::Above,
-                Leaves::On => Leaves::On,
-            };
             for (flip, outward, want) in [
                 (false, Vec3::unit_z(), want),
-                (true, -Vec3::unit_z(), turned),
+                (true, -Vec3::unit_z(), turned(want)),
             ] {
-                let span = Span::new(&curve, params);
-                let wall = bowed(k, flip);
-                let got = chart_departure(WallRead::Kind, &span, from, &wall, outward, band());
-                assert_eq!(got, Some(want), "{what} {from:?} {flip}");
+                let got = leaves((&curve, params), from, &bowed(k, flip), outward);
+                assert_eq!(got.ok(), Some(want), "{what} {from:?} {flip}");
             }
         }
     }
-}
-
-/// **A span that runs past the chart's side is read on neither side of it**
-/// where nothing of it beside the end is off it: a line along the ruling,
-/// from the end of the ruling outward. Red on a foot pressed against the
-/// side read as a square one.
-#[test]
-fn a_span_past_the_charts_side_reads_nothing() {
-    let end = Point3::new(0.0, 1.0, 0.0);
-    let away = line(end, Vec3::unit_y());
-    let span = Span::new(&away, (0.0, 0.5));
-    let read = chart_departure(
-        WallRead::Kind,
-        &span,
-        SpanEnd::Start,
-        &bowed(0.2, false),
-        Vec3::unit_z(),
-        band(),
-    );
-    assert_eq!(read, None);
 }
 
 /// The span over `[0, 1]` of the points `(x, 0, z)`, `x` and `z` each a
@@ -276,6 +271,12 @@ fn a_span_that_turns_back_short_of_the_band_leaves_to_the_other_side() {
             bent(-0.9 * zero, 1.05 * past, 1.0),
             below,
         ),
+        (
+            "from far under the wall",
+            0.0,
+            bent(-0.5 * past, 1.4 * past, 1.0),
+            below,
+        ),
         // `h = 2·x²·(0.05 − x)`.
         (
             "up and then down",
@@ -296,25 +297,36 @@ fn a_span_that_turns_back_short_of_the_band_leaves_to_the_other_side() {
         });
         let own = first.map(|up| if up { Leaves::Above } else { Leaves::Below });
         assert_eq!(own, want, "{what}: the row's own statement");
-        let span = Span::new(&curve, (0.0, 1.0));
         let (wall, z) = (bowed(k, false), Vec3::unit_z());
-        let got = chart_departure(WallRead::Kind, &span, SpanEnd::Start, &wall, z, band());
+        let got = leaves((&curve, (0.0, 1.0)), SpanEnd::Start, &wall, z).ok();
         assert!(got.is_none() || got == want, "{what}: {got:?}");
     }
 }
 
 /// **A span that goes past the chart's side at second order reads nothing**,
 /// and so does one whose end stands off the chart. Red on a pressed foot read
-/// as a square one, and on an end not held to the chart.
+/// as a square one, and on an end not held to the chart. What the walk left
+/// undecided on the way isn't the answer's, which is then read by the direction:
+/// red where it stays on the record.
 #[test]
 fn a_span_with_no_foot_on_the_chart_reads_nothing() {
     let read = |curve: &Curve3<f64>| {
-        let span = Span::new(curve, (0.0, 1.0));
         let (wall, z) = (bowed(0.0, false), Vec3::unit_z());
-        chart_departure(WallRead::Kind, &span, SpanEnd::Start, &wall, z, band())
+        let open = geom_core::k_stats::Bracket::open();
+        let got = leaves((curve, (0.0, 1.0)), SpanEnd::Start, &wall, z);
+        assert!(open.finish().escalations.is_empty(), "nothing is left open");
+        got.ok()
     };
     let over = in_the_plane([1.0, 0.5, 0.0, 0.0], [0.0, 0.0, 0.1, 0.0]);
     assert_eq!(read(&over), None, "over the side");
+    // Beside the side, off it by some zeros after one step.
+    let drift = 6.0 * band().zero().sqrt();
+    let beside = quadratic([
+        Point3::new(1.0, 0.0, 0.0),
+        Point3::new(1.0 + 0.25 * drift, 0.25, 0.0),
+        Point3::new(1.0 + 0.5 * drift, 0.5, 0.05),
+    ]);
+    assert_eq!(read(&beside), None, "beside the side");
     let off = 3.0 * band().escalate();
     let above = in_the_plane([0.0, 0.5, 0.0, 0.0], [off, 0.3, 0.0, 0.0]);
     assert_eq!(read(&above), None, "off the chart");
@@ -359,9 +371,8 @@ fn a_corner_on_a_creased_seam_reads_its_own_sheet() {
     ];
     let wall = ring_wall(ring);
     let edge = line(Point3::new(1.0, 0.0, 0.5), -Vec3::unit_y());
-    let span = Span::new(&edge, (0.0, 0.2));
     let own = Vec3::new(cos, -sin, 0.0);
-    let got = chart_departure(WallRead::Kind, &span, SpanEnd::Start, &wall, own, band());
+    let got = leaves((&edge, (0.0, 0.2)), SpanEnd::Start, &wall, own).ok();
     assert_eq!(
         got,
         Some(Leaves::Above),
@@ -388,9 +399,7 @@ fn an_edge_from_a_smooth_seam_leaves_either_way_round() {
     let wall = ring_wall(ring);
     for along in [Vec3::unit_y(), -Vec3::unit_y()] {
         let edge = line(Point3::new(1.0, 0.0, 0.5), along);
-        let span = Span::new(&edge, (0.0, 0.4));
-        let out = Vec3::unit_x();
-        let got = chart_departure(WallRead::Kind, &span, SpanEnd::Start, &wall, out, band());
+        let got = leaves((&edge, (0.0, 0.4)), SpanEnd::Start, &wall, Vec3::unit_x()).ok();
         assert_eq!(got, Some(Leaves::Above), "along {along:?}");
     }
 }
@@ -436,8 +445,27 @@ fn an_edge_that_starts_within_the_band_of_a_cone_leaves_past_its_crossing() {
         let edge = Curve3::Nurbs(Arc::new(
             NurbsCurve3::new(knots, vec![start, mid, stop], vec![1.0; 3]).unwrap(),
         ));
-        let span = Span::new(&edge, (0.0, 1.0));
-        let got = departure(WallRead::Kind, &span, SpanEnd::Start, &surface, band());
+        let got = leaves((&edge, (0.0, 1.0)), SpanEnd::Start, &surface, out);
         assert!(matches!(got, Ok(Leaves::Below)), "{what}: {got:?}");
+    }
+}
+
+/// **An edge that runs through a cone's apex reads nothing**: from half the
+/// band's zero off the wall, on either side, straight through the apex and as
+/// far past it as takes it off the other nappe. The face holds the one nappe,
+/// and what the edge does past the apex is no side of it.
+///
+/// Red where the side is read past the apex.
+#[test]
+fn an_edge_through_the_apex_reads_nothing() {
+    let out = Vec3::new(1.0, 0.0, -1.0).normalize();
+    for off in [0.5, -0.5] {
+        let at = Point3::new(1.0, 0.0, 1.0) + out * (off * band().zero());
+        let edge = line(at, Point3::origin() - at);
+        let got = leaves((&edge, (0.0, 1e3)), SpanEnd::Start, &cone(), out);
+        assert!(
+            matches!(got, Err(DepartureRefusal::Unread)),
+            "{off}: {got:?}"
+        );
     }
 }

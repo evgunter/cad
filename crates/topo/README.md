@@ -455,9 +455,9 @@ the *one-sided cover*:
     Two faces that cross at the corner are on two surfaces. A pair that is
     undecided refuses the search, and so does one that is tangent with no
     glue where the two corners overlap.
-  - It holds for a face of every kind but a spindle sheet's. No corner of
-    such a face is read yet, so a Boolean refuses at it before it asks
-    (`src/sector_face.rs`).
+  - It holds for a face of every kind but a spindle sheet's and a
+    spheroid's. No corner of such a face is read yet, so a Boolean refuses
+    at it before it asks (`src/sector_face.rs`).
   - On a spline face it takes a proof: the edge's image in the face's chart
     is within tolerance of the edge all along. An edge tangent to the face
     that is not on it is read by where it goes.

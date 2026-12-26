@@ -45,10 +45,15 @@ geom_core::decisions! {
         /// The near end of a window the crossing reading refused is at the
         /// edge's end.
         WindowAtEnd,
-        /// A length of the walk along a spline chart ([`chart_departure`]):
-        /// what its bounds leave of a step, and how far its foot is from
-        /// square and from the last one's sheet.
-        Sheet,
+        /// A foot on a spline chart is square to it
+        /// ([`super::chart_departure`]).
+        FootSquare,
+        /// Two feet on a spline chart are on one sheet of it.
+        OneSheet,
+        /// An edge's end is on the spline chart that it is walked along.
+        EndOnChart,
+        /// What the walk's bounds leave of a step along a spline chart.
+        WalkStep,
     }
 }
 
@@ -1017,7 +1022,7 @@ pub fn departure_from_curve<N: geom_core::Names, T: crate::ScalarLanes>(
         crate::curve_pair::SpanEnd::Stop => t1,
     });
     let surface = wall(bound, n, at, band).ok_or(DepartureRefusal::Unread)?;
-    departure(name, span, from, &surface, band)
+    departure_by_carrier(name, span, from, &surface, band)
 }
 
 /// **Whether every point of `carrier` over `run` is decided on the curve
@@ -1497,9 +1502,9 @@ pub enum Leaves {
 /// Why [`departure`] read no side.
 #[derive(Clone, Copy, Debug)]
 pub enum DepartureRefusal<E> {
-    /// The surface has no [`foot`] here (a spline, whose side is
-    /// [`chart_departure`]'s, and a spindle sheet), or the span runs through
-    /// its cone's apex.
+    /// The surface has no [`foot`] here (a spindle sheet and a spheroid), the
+    /// span runs through its cone's apex, or, on a spline, the span is proved
+    /// neither on the chart nor to a side of it.
     Unread,
     /// The crossing reading refused: its leading window's why
     /// ([`super::CrossRefusal::leading`]).
@@ -1508,6 +1513,10 @@ pub enum DepartureRefusal<E> {
     /// within its zero where the stretch is not certified on the surface
     /// (`None`), as the caller's family carries it.
     InBand(Option<E>),
+    /// Which way the surface's normal at the end faces against the one that
+    /// names the sides is undecided, or decided neither (`None`)
+    /// ([`facing`]).
+    Facing(Option<E>),
 }
 
 /// **The side of `surface` a span leaves its end `from` to, past that
@@ -1532,16 +1541,80 @@ pub enum DepartureRefusal<E> {
 /// **A cone is read as its whole carrier**, both nappes: the side is inside
 /// the double cone or outside it, which no span changes but at a meeting. On
 /// a spline, with no distance in closed form, the side is
-/// [`chart_departure`]'s. A spindle sheet has no reading, since the crossing
-/// door reads no span against one ([`super::Door::Sheet`]).
+/// [`super::chart_departure`]'s. A spindle sheet and a spheroid have no
+/// reading, since the crossing door reads no span against one
+/// ([`super::Door::Sheet`], [`super::Door::Spheroid`]).
+///
+/// [`Leaves::Above`] is the side `outward` names, the unit normal of the
+/// surface at that end that the caller calls out.
 ///
 /// What an undecided side asks is the caller's: the side of a face, or of
-/// a wall standing for one of its bounds.
+/// a wall standing for one of its bounds. `reads` holds its two readings, of
+/// the side and of the normal's sense ([`facing`]).
 ///
 /// # Errors
 ///
 /// [`DepartureRefusal`].
 pub fn departure<N: geom_core::Names, T: crate::ScalarLanes>(
+    reads: [N; 2],
+    span: &crate::curve_pair::Span<'_, T>,
+    from: crate::curve_pair::SpanEnd,
+    (surface, outward): (&geom::Surface<T>, Vec3<T::Value>),
+    band: Band,
+) -> Result<Leaves, DepartureRefusal<N::Escalation>> {
+    let [side, sense] = reads;
+    let (t0, t1) = span.params();
+    if surface.spline_chart().is_some() {
+        return <T::Value as crate::ValueLanes>::chart_departure(
+            side,
+            &span.carrier().value_view(),
+            ((t0.without_tangent(), t1.without_tangent()), from),
+            &surface.value_view(),
+            outward,
+            band,
+        )
+        .ok_or(DepartureRefusal::Unread);
+    }
+    let leaves = departure_by_carrier(side, span, from, surface, band)?;
+    let at = span.carrier().eval(match from {
+        crate::curve_pair::SpanEnd::Start => t0,
+        crate::curve_pair::SpanEnd::Stop => t1,
+    });
+    facing(sense, (surface, outward), at, leaves, band)
+}
+
+/// **A side named by the surface's own normal, named by `outward`**, the
+/// normal at `at` that a face of it calls out.
+///
+/// # Errors
+///
+/// [`DepartureRefusal::Facing`], and [`DepartureRefusal::Unread`] where the
+/// surface has no [`foot`].
+pub fn facing<N: geom_core::Names, T: Decide>(
+    sense: N,
+    (surface, outward): (&geom::Surface<T>, Vec3<T::Value>),
+    at: Point3<T>,
+    leaves: Leaves,
+    band: Band,
+) -> Result<Leaves, DepartureRefusal<N::Escalation>> {
+    let (_, _, own) = foot(surface, at).ok_or(DepartureRefusal::Unread)?;
+    let along = own.map(Real::without_tangent).dot(outward);
+    match (decide(sense, Margin::of(along), band), leaves) {
+        (Err(why), _) => Err(DepartureRefusal::Facing(Some(why))),
+        (Ok(Sign::Zero), _) => Err(DepartureRefusal::Facing(None)),
+        (Ok(Sign::Negative), Leaves::Above) => Ok(Leaves::Below),
+        (Ok(Sign::Negative), Leaves::Below) => Ok(Leaves::Above),
+        (Ok(_), leaves) => Ok(leaves),
+    }
+}
+
+/// **[`departure`] against a carrier with a closed-form foot, its sides named
+/// by its own normal** at the foot.
+///
+/// # Errors
+///
+/// [`DepartureRefusal`].
+pub(super) fn departure_by_carrier<N: geom_core::Names, T: crate::ScalarLanes>(
     name: N,
     span: &crate::curve_pair::Span<'_, T>,
     from: crate::curve_pair::SpanEnd,
@@ -1554,8 +1627,8 @@ pub fn departure<N: geom_core::Names, T: crate::ScalarLanes>(
     }
     match super::cross::unrested(span, surface, band) {
         Ok(crossings) if matches!(crossings.pose, super::Pose::Lies(_)) => Ok(Leaves::On),
-        // The crossing reading gives a cone's apex as no meeting, so the
-        // stretch past it is not known to stop there.
+        // Past its cone's apex the span is beside the other nappe, which a
+        // face of this one does not hold, and the apex is no meeting.
         Ok(crossings) if matches!(crossings.pose, super::Pose::Through(_)) => {
             Err(DepartureRefusal::Unread)
         }
@@ -1569,30 +1642,6 @@ pub fn departure<N: geom_core::Names, T: crate::ScalarLanes>(
         Err(refusal) => refusal
             .past(|meetings, windows| departed(name, span, from, surface, meetings, windows, band)),
     }
-}
-
-/// **[`departure`] against a surface with a spline chart**, which side of it
-/// a span leaves its end `from` to ([`super::chart_departure`]): `Above` is
-/// the side `outward` names, the unit normal at that end. `None` where the
-/// span is proved neither on the chart nor to a side of it, and on a surface
-/// with no spline chart.
-pub fn chart_departure<N: geom_core::Names, T: crate::ScalarLanes>(
-    name: N,
-    span: &crate::curve_pair::Span<'_, T>,
-    from: crate::curve_pair::SpanEnd,
-    surface: &geom::Surface<T>,
-    outward: Vec3<T::Value>,
-    band: Band,
-) -> Option<Leaves> {
-    let (t0, t1) = span.params();
-    <T::Value as crate::ValueLanes>::chart_departure(
-        name,
-        &span.carrier().value_view(),
-        ((t0.without_tangent(), t1.without_tangent()), from),
-        &surface.value_view(),
-        outward,
-        band,
-    )
 }
 
 /// **[`departure`]'s side**, off the meetings the crossing reading found and the
@@ -1935,6 +1984,39 @@ mod end_window_rows {
         let mut at_the_end = windows[0];
         at_the_end.window = windows[1].window;
         assert!(read(&[at_the_end]).is_ok());
+    }
+
+    /// **A stretch is on the surface by its certificate, and not by the points
+    /// that are looked at**: a span over a plane that comes back to it at its far
+    /// end and at its middle, and stands a hundred zeros off between. Red where
+    /// the stretch is taken for one on the surface.
+    #[test]
+    fn a_stretch_that_bulges_between_its_points_is_not_on_the_surface() {
+        use geom_core::spline::KnotVector;
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        // `t(1 − t)(1 − 2t)²`, which peaks at a sixteenth.
+        let height = [0.0, 0.25, -1.0 / 3.0, 0.25, 0.0].map(|z| 1.6e-6 * z);
+        let control = (0..5u8).map(|i| {
+            let z = height[usize::from(i)];
+            Point3::new(f64::from(i) / 4.0, 0.0, z)
+        });
+        let knots = KnotVector::clamped([[0.0; 5], [1.0; 5]].concat(), 4).unwrap();
+        let net = geom::NurbsCurve3::new(knots, control.collect(), vec![1.0; 5]);
+        let curve = Curve3::Nurbs(std::sync::Arc::new(net.unwrap()));
+        let plane = Surface::Plane {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        };
+        let none: &[core::convert::Infallible] = &[];
+        let read = departed(
+            CrossRead::Apart,
+            &Span::new(&curve, (0.0, 1.0)),
+            SpanEnd::Start,
+            &plane,
+            Vec::new(),
+            none,
+            band,
+        );
+        assert!(matches!(read, Err(DepartureRefusal::InBand(None))));
     }
 
     /// **A closed edge's meeting is its vertex's from the end that does not hold
