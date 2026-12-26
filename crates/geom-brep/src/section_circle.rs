@@ -7,7 +7,8 @@
 //! centres. Two such tubes of one radius whose spines touch hold one
 //! circle, centred where the spines touch and square to them, and are
 //! tangent all along it, whatever planes the spines lie in and whichever
-//! way each bends ([`shared_section_circle`]). A cone whose axis touches a
+//! way each bends ([`shared_section_circle`], and
+//! [`section_circle_at`] where a place is stated). A cone whose axis touches a
 //! bend's spine where it is as wide as the tube shares the circle too, and
 //! crosses the bend along it; so does a ball whose centre a tangent of the
 //! spine passes ([`crossing_section_circles`]).
@@ -38,19 +39,67 @@ geom_core::decisions! {
         /// A ball's centre is outside a torus's spine, where the spine's
         /// tangents reach.
         OutsideSpine,
-        /// The bend's section circle, where the other wall's axis or a
-        /// tangent through its centre touches the spine, is on that wall.
+        /// The bend's section circle, where the other wall's spine, its axis
+        /// or a tangent through its centre touches the bend's, is on that
+        /// wall.
         Circles,
     }
 }
 
-/// **A circle that two walls cross along if they cross along any there**
-/// ([`crossing_section_circles`]): a section circle of the bend, placed and
-/// not yet read. A reader that holds an edge asks first whether the edge
-/// lies on it, so that a pair in the band refuses no edge that runs
-/// elsewhere, and only then whether the walls share it ([`Self::shared`]).
+/// A wall's own section: its circle of `radius` about `center`, in the
+/// plane square to `along`.
+struct Section<T: Real> {
+    center: Point3<T>,
+    along: Vec3<T>,
+    radius: T,
+}
+
+impl<T: Real> Section<T> {
+    /// How far any point of this circle stands off `other`'s, at most: the
+    /// centres' distance, the radii's difference, and what the turn from
+    /// one plane to the other moves this circle's own points.
+    fn miss(&self, other: &Self) -> T {
+        self.center.distance(other.center)
+            + (self.radius - other.radius).abs()
+            + self.radius * (self.along - other.run_with(self)).norm()
+    }
+
+    /// `along`, in the sense that `other` runs.
+    fn run_with(&self, other: &Self) -> Vec3<T> {
+        pick(self.along.dot(other.along), -self.along, self.along)
+    }
+
+    /// The section of `wall` that this one, a bend's, is held against: the
+    /// one at the foot of this one's centre on the wall's own spine or
+    /// axis. `None` for a wall that is none about a line or a circle.
+    fn beside(&self, wall: &Surface<T>) -> Option<Self> {
+        let about = |frame: &geom::Frame<T>, width: &dyn Fn(T) -> T| {
+            let line = frame.axis_line();
+            let station = line.param(self.center);
+            Self {
+                center: line.at(station),
+                along: frame.axis(),
+                radius: width(station),
+            }
+        };
+        match wall {
+            Surface::Cylinder { frame, radius } => Some(about(frame, &|_| radius.get())),
+            Surface::Cone { frame, slope } => {
+                Some(about(frame, &|station| station.abs() * slope.get()))
+            }
+            _ => Some(Bend::of(wall)?.section(self.center)),
+        }
+    }
+}
+
+/// **A circle that two walls share if they share any there**
+/// ([`crossing_section_circles`], [`section_circle_at`]): a section circle of
+/// the bend, placed and not yet read. A reader that holds an edge asks first
+/// whether the edge lies on it, so that a pair in the band refuses no edge
+/// that runs elsewhere, and only then whether the walls share it
+/// ([`Self::shared`]).
 #[derive(Clone, Debug)]
-pub struct CrossingCircle<T: Real> {
+pub struct PlacedCircle<T: Real> {
     circle: Curve3<T>,
     /// How far any point of it stands off the other wall, at most.
     miss: T,
@@ -59,7 +108,7 @@ pub struct CrossingCircle<T: Real> {
     outside: Option<T>,
 }
 
-impl<T: Real> CrossingCircle<T> {
+impl<T: Real> PlacedCircle<T> {
     /// The circle, which the bend holds.
     #[must_use]
     pub const fn circle(&self) -> &Curve3<T> {
@@ -96,6 +145,8 @@ impl<T: Real> CrossingCircle<T> {
 struct Bend<T: Real> {
     center: Point3<T>,
     axis: Vec3<T>,
+    /// A direction square to the axis.
+    aside: Vec3<T>,
     /// The spine's radius.
     ring: T,
     tube: geom_core::Size<T>,
@@ -107,6 +158,7 @@ impl<T: Real> Bend<T> {
             Surface::Torus { frame, ring } => Some(Self {
                 center: frame.origin(),
                 axis: frame.axis(),
+                aside: frame.u_ref(),
                 ring: ring.major_radius(),
                 tube: ring.minor(),
             }),
@@ -114,11 +166,58 @@ impl<T: Real> Bend<T> {
         }
     }
 
-    /// The spine's two points where it runs along `along`, a direction
-    /// square to the axis.
-    fn ends(&self, along: Vec3<T>) -> [Point3<T>; 2] {
+    /// **The bend whose section the pair's circle is, and the other wall**:
+    /// the ring torus of the two, and of two the one of the larger ring. The
+    /// choice is the walls' and never their order's, which an edge's faces
+    /// give: the arcs of one joint may name them either way round, and the
+    /// joint is one circle. It is the larger ring because a turn off a bend's
+    /// own section moves the wall by that turn at its ring, where a cylinder's
+    /// or a smaller bend's moves by less. Rings of one size are told apart by
+    /// anything else that they are.
+    fn first<'a>(a: &'a Surface<T>, b: &'a Surface<T>) -> Option<(Self, &'a Surface<T>)> {
+        match (Self::of(a), Self::of(b)) {
+            (Some(first), Some(second)) if second.leads(&first) => Some((second, a)),
+            (Some(first), _) => Some((first, b)),
+            (None, Some(second)) => Some((second, a)),
+            (None, None) => None,
+        }
+    }
+
+    /// Whether this bend comes before `other`: the larger in the first of
+    /// their numbers that differs.
+    fn leads(&self, other: &Self) -> bool {
+        let stated = |s: &Self| {
+            let (c, a) = (s.center, s.axis);
+            [s.ring, s.tube.get(), c.x, c.y, c.z, a.x, a.y, a.z]
+        };
+        stated(self)
+            .into_iter()
+            .zip(stated(other))
+            .find_map(|(mine, its)| {
+                let above = |d| geom_core::size::le_zero(d) == Some(false);
+                (above(mine - its) || above(its - mine)).then(|| above(mine - its))
+            })
+            .unwrap_or(false)
+    }
+
+    /// The tube's section nearest `p`, at the foot of `p` on the spine. A
+    /// point of the torus's axis is as near to every one, and is given one.
+    fn section(&self, p: Point3<T>) -> Section<T> {
+        let apart = p - self.center;
+        let (toward, reach) = (apart - self.axis * apart.dot(self.axis)).direction_and_length();
+        let toward = pick(reach, self.aside, toward);
+        Section {
+            center: self.center + toward * self.ring,
+            along: self.axis.cross(toward),
+            radius: self.tube.get(),
+        }
+    }
+
+    /// The tube's sections at the two points of its spine nearest to running
+    /// along `along`.
+    fn ends(&self, along: Vec3<T>) -> [Section<T>; 2] {
         let out = along.cross(self.axis) * self.ring;
-        [self.center + out, self.center - out]
+        [self.center + out, self.center - out].map(|p| self.section(p))
     }
 
     /// The tube's circle at `center`, a point of the spine, which runs
@@ -134,10 +233,48 @@ impl<T: Real> Bend<T> {
         ))
     }
 
-    /// How far a direction that leans `along` out of square to the axis
-    /// moves the section it is taken for the normal of, at most.
-    fn lean(&self, along: Vec3<T>) -> T {
-        along.dot(self.axis).abs() * self.ring
+    /// The section circle that this bend and `wall` may share: this bend's
+    /// own, at the one of `places`, its sections, where the two walls' stand
+    /// closest. `None` for a wall that has no section of its own.
+    fn placed<const N: usize>(
+        &self,
+        wall: &Surface<T>,
+        places: [Section<T>; N],
+    ) -> Option<PlacedCircle<T>> {
+        let origin = Point3::origin();
+        let (center, along, miss) = places
+            .into_iter()
+            .filter_map(|own| {
+                let other = own.beside(wall)?;
+                Some((own.center - origin, own.along, own.miss(&other)))
+            })
+            .reduce(|(p, along, near), (q, across, far)| {
+                let d = near - far;
+                (
+                    pick(d, p, q),
+                    pick(d, along, across),
+                    d.select_le_zero(near, far),
+                )
+            })?;
+        Some(PlacedCircle {
+            circle: self.circle(origin + center, UnitVec3::along(along)),
+            miss,
+            outside: None,
+        })
+    }
+
+    /// [`Self::placed`]'s circle, where both walls are read to hold it.
+    fn shared<const N: usize>(
+        &self,
+        wall: &Surface<T>,
+        places: [Section<T>; N],
+        band: Band,
+    ) -> Result<Option<Curve3<T>>, Indeterminate>
+    where
+        T: Decide,
+    {
+        self.placed(wall, places)
+            .map_or(Ok(None), |circle| circle.shared(band))
     }
 }
 
@@ -150,16 +287,22 @@ fn pick<T: Real>(d: T, a: Vec3<T>, b: Vec3<T>) -> Vec3<T> {
     )
 }
 
-/// **The section circle `a` and `b` share** (module docs), a cylinder and
-/// a ring torus in either order or two ring tori; `Ok(None)` for a pair
-/// that shares none, and for any other two kinds. Two spines touch at
-/// most once unless they are one, so there is at most one circle, built
-/// from the surfaces alone.
+/// **The section circle `a` and `b` share** (module docs), a cylinder and a
+/// ring torus or two ring tori, and the same circle in either order;
+/// `Ok(None)` for a pair that shares none, and for any other two kinds. It is
+/// built from the surfaces alone, where their spines touch: two do at most
+/// once unless they are one.
 ///
-/// The circle is decided as one reading (`SectionCircleRead::Circles`): the
-/// distance between the two walls' section circles' centres, their radii's
-/// difference, and what the lean of either out of the common plane moves
-/// it, summed, which bounds how far any point of one stands off the other.
+/// **The circle is one reading** (`SectionCircleRead::Circles`), at a place
+/// on the spine: the two walls' own sections there, and the most that any
+/// point of one stands off the other. How well that is read does not depend
+/// on how well the place is, so a circle read Zero lies on both walls.
+/// Two tori's place is read from the line of their centres and from their
+/// axes. That line turns freely as the centres near each other, so between
+/// rings that are nearly one the circle may stand elsewhere along the walls
+/// than the joint that states it; and an axis that leans within ε moves the
+/// place by that lean at its ring, which may leave the reading there
+/// undecided. [`section_circle_at`] reads it where the joint is stated.
 ///
 /// Two tori about one axis, or about none that names a plane, share no
 /// circle of this kind: where they touch it is along a parallel, which
@@ -173,13 +316,11 @@ pub fn shared_section_circle<T: Decide>(
     b: &Surface<T>,
     band: Band,
 ) -> Result<Option<Curve3<T>>, Indeterminate> {
-    let (bend, other) = match (Bend::of(a), Bend::of(b)) {
-        (Some(bend), _) => (bend, b),
-        (None, Some(bend)) => (bend, a),
-        (None, None) => return Ok(None),
+    let Some((bend, other)) = Bend::first(a, b) else {
+        return Ok(None);
     };
-    if let Surface::Cylinder { frame, radius } = *other {
-        return on_the_axis(&bend, &frame, |_| radius.get()).shared(band);
+    if let Surface::Cylinder { frame, .. } = other {
+        return bend.shared(other, bend.ends(frame.axis()), band);
     }
     let Some(next) = Bend::of(other) else {
         return Ok(None);
@@ -206,21 +347,33 @@ pub fn shared_section_circle<T: Decide>(
         Sign::Positive => {}
         Sign::Zero | Sign::Negative => return Ok(None),
     }
-    let along = UnitVec3::along(normal);
-    let lean = bend.lean(along.get()) + next.lean(along.get());
-    let ends = next.ends(along.get());
-    let sites = bend
-        .ends(along.get())
-        .into_iter()
-        .flat_map(|p| ends.map(|q| (p, p.distance(q) + (bend.tube.get() - next.tube.get()).abs())))
-        .collect();
-    one_circle(&bend, along, lean, sites).shared(band)
+    bend.shared(other, bend.ends(normal.normalize()), band)
+}
+
+/// **The circle that a pair [`shared_section_circle`] reads may share at
+/// the place nearest `p`**, placed and not read: the one about the foot of
+/// `p` on the bend's spine, of two bends the larger ring's; `None` for any
+/// other two kinds. Every place between two walls that part slowly enough holds
+/// one, so it answers for a joint that is stated somewhere, and only the
+/// caller knows where. The place it finds from a point of the circle it
+/// gives is that circle's own.
+#[must_use]
+pub fn section_circle_at<T: Real>(
+    a: &Surface<T>,
+    b: &Surface<T>,
+    p: Point3<T>,
+) -> Option<PlacedCircle<T>> {
+    let (bend, other) = Bend::first(a, b)?;
+    if !matches!(other, Surface::Cylinder { .. }) && Bend::of(other).is_none() {
+        return None;
+    }
+    bend.placed(other, [bend.section(p)])
 }
 
 /// **The section circles a ring torus and a cone or a sphere may cross
 /// along**, in either order, where a taper or a ball runs into a bend; none
 /// for any other two kinds. Each is placed and not read: whether the walls
-/// share it is [`CrossingCircle::shared`]'s to answer. The line that
+/// share it is [`PlacedCircle::shared`]'s to answer. The line that
 /// touches the torus's spine at the circle's centre is the cone's axis, or
 /// runs through the ball's centre, and the cone or the ball is as wide as
 /// the tube there. A cone shares at most one circle, on either nappe; a
@@ -241,18 +394,15 @@ pub fn shared_section_circle<T: Decide>(
 /// spine by about `ring·ε/s`, many times ε, so the pair does not say where
 /// they are.
 #[must_use]
-pub fn crossing_section_circles<T: Real>(a: &Surface<T>, b: &Surface<T>) -> Vec<CrossingCircle<T>> {
-    let (bend, other) = match (Bend::of(a), Bend::of(b)) {
-        (Some(bend), None) => (bend, b),
-        (None, Some(bend)) => (bend, a),
-        _ => return Vec::new(),
+pub fn crossing_section_circles<T: Real>(a: &Surface<T>, b: &Surface<T>) -> Vec<PlacedCircle<T>> {
+    let Some((bend, other)) = Bend::first(a, b) else {
+        return Vec::new();
     };
     match *other {
-        Surface::Cone { frame, slope } => {
-            vec![on_the_axis(&bend, &frame, |station| {
-                station.abs() * slope.get()
-            })]
-        }
+        Surface::Cone { frame, .. } => bend
+            .placed(other, bend.ends(frame.axis()))
+            .into_iter()
+            .collect(),
         Surface::Sphere { frame, radius } => balls(&bend, frame.origin(), radius.get()).to_vec(),
         _ => Vec::new(),
     }
@@ -260,7 +410,7 @@ pub fn crossing_section_circles<T: Real>(a: &Surface<T>, b: &Surface<T>) -> Vec<
 
 /// The circles a bend may share with a ball: at each of the two points of
 /// its spine whose tangent passes the ball's centre.
-fn balls<T: Real>(bend: &Bend<T>, center: Point3<T>, radius: T) -> [CrossingCircle<T>; 2] {
+fn balls<T: Real>(bend: &Bend<T>, center: Point3<T>, radius: T) -> [PlacedCircle<T>; 2] {
     let apart = center - bend.center;
     // How far the centre stands out of the spine's plane, and where it
     // stands in it.
@@ -277,7 +427,7 @@ fn balls<T: Real>(bend: &Bend<T>, center: Point3<T>, radius: T) -> [CrossingCirc
     let (cos, sin) = (bend.ring / reach, station / reach);
     [sin, -sin].map(|sin| {
         let radial = toward * cos + across * sin;
-        CrossingCircle {
+        PlacedCircle {
             circle: bend.circle(
                 bend.center + radial * bend.ring,
                 UnitVec3::along(bend.axis.cross(radial)),
@@ -286,55 +436,6 @@ fn balls<T: Real>(bend: &Bend<T>, center: Point3<T>, radius: T) -> [CrossingCirc
             outside: Some(reach - bend.ring),
         }
     })
-}
-
-/// The circle a bend may share with a surface about `frame`'s axis, `width`
-/// its radius at a station of that axis: where the bend's spine touches
-/// the axis.
-fn on_the_axis<T: Real>(
-    bend: &Bend<T>,
-    frame: &geom::Frame<T>,
-    width: impl Fn(T) -> T,
-) -> CrossingCircle<T> {
-    // An axis out of square to the bend's leans the two circles apart, up
-    // to the bend's whole ring where the two axes are one.
-    let along = frame.axis_unit();
-    let lean = bend.lean(along.get());
-    let line = frame.axis_line();
-    let sites = bend
-        .ends(along.get())
-        .map(|p| {
-            let station = line.param(p);
-            let off = p.distance(line.at(station));
-            (p, off + (bend.tube.get() - width(station)).abs())
-        })
-        .to_vec();
-    one_circle(bend, along, lean, sites)
-}
-
-/// The bend's own section circle at the nearest of `sites`, each a point
-/// of its spine with how far the other wall's circle there stands off it,
-/// which `lean` adds to.
-fn one_circle<T: Real>(
-    bend: &Bend<T>,
-    along: UnitVec3<T>,
-    lean: T,
-    sites: Vec<(Point3<T>, T)>,
-) -> CrossingCircle<T> {
-    let origin = Point3::origin();
-    let (center, miss) = sites
-        .into_iter()
-        .map(|(p, off)| (p - origin, off))
-        .reduce(|(p, near), (q, far)| {
-            let d = near - far;
-            (pick(d, p, q), d.select_le_zero(near, far))
-        })
-        .unwrap_or_else(|| unreachable!("a spine has two ends along a direction"));
-    CrossingCircle {
-        circle: bend.circle(origin + center, along),
-        miss: miss + lean,
-        outside: None,
-    }
 }
 
 #[cfg(test)]
@@ -515,10 +616,11 @@ mod tests {
                         k,
                         taper(at + Vec3::unit_x() * (k * e), z, 0.2, 0.25),
                     ),
+                    // A lean moves the rim by the tube's radius of it.
                     (
                         "leaned",
                         k,
-                        taper(at, z + Vec3::unit_y() * (k * e), 0.2, 0.25),
+                        taper(at, z + Vec3::unit_y() * (4.0 * k * e), 0.2, 0.25),
                     ),
                 ]
             })
@@ -691,6 +793,115 @@ mod tests {
         }
     }
 
+    /// The circle that the walls share at the place nearest `p`.
+    fn shared_at(
+        a: &Surface<f64>,
+        b: &Surface<f64>,
+        p: Point3<f64>,
+    ) -> Result<Option<Curve3<f64>>, Indeterminate> {
+        section_circle_at(a, b, p).map_or(Ok(None), |circle| circle.shared(band()))
+    }
+
+    /// **Rings that are nearly one share a circle wherever the joint is
+    /// stated**, at that place to rounding, and in either order; the place
+    /// is a fixed point of the reading.
+    #[test]
+    fn nearly_equal_rings_share_the_circle_at_the_place_stated() {
+        let at = v(3.0, -2.0, 0.5);
+        let first = bend(at, 1.0, 0.4);
+        for wider in [1e-9, 1e-7, 1e-6, 1e-5, 1e-4, 1e-3] {
+            let next = bend(at, 1.0 + wider, 0.4);
+            for (a, b) in [(&first, &next), (&next, &first)] {
+                let mut stated = Point3::origin() + at + v(0.1, 0.2, 0.0);
+                for _ in 0..3 {
+                    let circle = shared_at(a, b, stated);
+                    let Ok(Some(Curve3::Circle(circle))) = circle else {
+                        panic!("{wider:e}: {circle:?}");
+                    };
+                    let center = circle.frame().origin();
+                    let miss = (center - Point3::origin() - at).norm();
+                    assert!(miss < 1e-14, "{wider:e}: {miss:e} off the joint");
+                    stated = center + circle.frame().u_ref() * 0.25;
+                }
+            }
+        }
+    }
+
+    /// **A lean counts by what it moves the tube's rim**, not the ring: a
+    /// small bend tipped by most of ε over its own ring is on the circle of
+    /// a ring hundreds of times its size.
+    #[test]
+    fn a_lean_within_eps_at_the_tube_joins_at_any_ring() {
+        let e = band().zero();
+        let at = v(0.0, 0.0, 0.0);
+        for ring in [1.0, 5.0, 20.0, 100.0] {
+            for toward in [0.0, 2.0, PI] {
+                let small = torus(v(0.3, 0.0, 0.0), v(0.0, 1.0, 3.0 * e), 0.3, 0.25);
+                let big = bend(at, ring, toward);
+                for (a, b) in [(&small, &big), (&big, &small)] {
+                    let circle = shared_at(a, b, Point3::origin());
+                    assert!(
+                        matches!(circle, Ok(Some(_))),
+                        "ring {ring} toward {toward}: {circle:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// **Two walls have one circle, whichever is named first**, to the bit,
+    /// where they agree within ε and no more: it is the larger ring's own
+    /// section, which stands on that wall however the smaller is turned. One
+    /// moved along by three ε turns by less, and shares it too.
+    #[test]
+    fn two_bends_have_one_circle_in_either_order() {
+        let e = band().zero();
+        let up = Vec3::unit_y();
+        let tipped = v(0.0, 1.0, 2.0 * e);
+        let small = torus(v(1.0, 0.0, 0.0), up, 1.0, 0.25);
+        for (name, other, larger) in [
+            ("along", bend(v(0.0, 0.0, 0.9 * e), 1.5, 2.0), Some(1.5)),
+            (
+                "along by more",
+                bend(v(0.0, 0.0, 3.0 * e), 1.5, 2.0),
+                Some(1.5),
+            ),
+            ("out", bend(v(-0.9 * e, 0.0, 0.0), 1.5, 0.0), Some(1.5)),
+            (
+                "tipped",
+                torus(v(-1.5, 0.0, 0.0), tipped, 1.5, 0.25),
+                Some(1.5),
+            ),
+            (
+                "smaller",
+                torus(v(-0.5, 0.0, 0.0), tipped, 0.5, 0.25),
+                Some(1.0),
+            ),
+            (
+                "of one ring",
+                torus(v(-1.0, 0.0, 0.0), tipped, 1.0, 0.25),
+                None,
+            ),
+        ] {
+            let at = |a, b| shared_at(a, b, Point3::origin() + v(0.1, 0.2, 0.0));
+            let placed = [at(&small, &other), at(&other, &small)];
+            for [one, two] in [both_ways(&small, &other), placed] {
+                let (Ok(Some(one)), Ok(Some(two))) = (&one, &two) else {
+                    panic!("{name}: {one:?}, {two:?}");
+                };
+                assert_eq!(format!("{one:?}"), format!("{two:?}"), "{name}");
+                let Some(on) = larger else { continue };
+                let on = if on == 1.0 { &small } else { &other };
+                for i in 0..8 {
+                    let p = one.eval(f64::from(i));
+                    let n = crate::implicit_gradient(on, p).norm();
+                    let off = crate::implicit_residual(on, p) / n;
+                    assert!(off.abs() < 1e-14, "{name}: {off:e} off the larger ring");
+                }
+            }
+        }
+    }
+
     /// **Every way two section circles part is in the one reading**: three
     /// ε of centre, of radius or of both together, and a lean that moves no
     /// centre, escalate it.
@@ -706,7 +917,8 @@ mod tests {
         let leaned = torus(v(1.0, 0.0, 0.0), v(0.0, 1.0, 9.0 * e), 1.0, 0.25);
         for (name, a, b) in [
             ("leaned", &leaned, bend(at, 40.0, 0.1)),
-            ("along", &first, bend(v(0.0, 0.0, 3.0 * e), 1.5, 2.0)),
+            // The second ring turns by 12 ε over what it is moved along.
+            ("along", &first, bend(v(0.0, 0.0, 18.0 * e), 1.5, 2.0)),
             ("across", &first, bend(v(0.0, -3.0 * e, 0.0), 1.5, 2.0)),
             ("wider", &first, wider(3.0 * e)),
             (
