@@ -955,10 +955,9 @@ pub(crate) enum DescribeRefusal {
     /// Its line chord reads within the band of one of its two faces'
     /// surfaces, and not clearly on it ([`edge_on_faces_reading`]).
     OffFace { edge: EdgeKey, diag: Indeterminate },
-    /// Read smooth at its witness, its faces meet at a corner at one
-    /// station and smoothly at its neighbour
-    /// ([`geom_brep::MustCarryVerdict::Mixed`]), or as a crease along the
-    /// whole of it (`None`, [`geom_brep::MustCarryVerdict::Transverse`]).
+    /// Read smooth at its witness, its readings along it disagree
+    /// ([`geom_brep::MustCarryVerdict::Mixed`]), or it is a crease as a
+    /// whole (`None`, [`geom_brep::MustCarryVerdict::Transverse`]).
     Mixed {
         edge: EdgeKey,
         stations: Option<geom_brep::MixedStations>,

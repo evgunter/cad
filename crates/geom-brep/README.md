@@ -859,8 +859,12 @@ is within the band at any of its samples
   either. *Not yet*: check 4 does not read the thickness between folded
   faces, so it takes a folded edge that comes short of the band only where
   that stretch runs from an end and the faces are decided to open steadily
-  from it, and refuses any other
+  from it, and refuses any other crease
   (`work/restfront/check-4-refuses-a-fold-that-thins-into-the-band-between-an-edges-ends.md`).
+  *Not yet*: an edge whose class is undecided is asked nothing more. It is
+  left unmarked and nothing refuses it, so two folded faces that pass
+  through each other by 1 to 10 ε between its ends stand at rest
+  (`work/embedsmooth/an-unread-edge-is-left-unmarked-not-refused-at-rest.md`).
 - **A crease changes sign at a vertex, and only where the faces lie
   flat.** The sine of the dihedral is also zero where they fold back on
   each other, and it changes sign without a tangency where one face has

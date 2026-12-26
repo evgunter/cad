@@ -111,11 +111,7 @@ pub(crate) fn changes_over<T: Decide>(
 ///
 /// A piece that could still be a crossing is halved as
 /// [`super::decide_cover`] halves it, and one at an end of the edge on to
-/// [`END_DEPTH`], which alone goes on past [`READS`] reads in all. A half's
-/// crossing is read by its own norms, and not by its first cut's
-/// ([`Piece::over_rows`]): a lean beside the corner a wall narrows to is to
-/// be found here, and is left out only by what is read of its place
-/// ([`crate::WedgeWalk::changes`]).
+/// [`END_DEPTH`], which alone goes on past [`READS`] reads in all.
 ///
 /// A cut whose pairing is open ([`Piece::open`]) shows no change: a turn
 /// across it is between the pieces beside it, and has no place.
@@ -130,11 +126,7 @@ fn explore<T: Decide>(
         (p.origin == 0 && p.num == 0) || (Some(p.origin) == last && p.num + 1 == 1_u64 << p.depth)
     };
     let mut read: Vec<(Piece<T>, PieceRead)> = Vec::new();
-    let mut round: Vec<Piece<T>> = first
-        .into_iter()
-        .filter(|p| p.open.is_none())
-        .map(|p| Piece { whole: None, ..p })
-        .collect();
+    let mut round: Vec<Piece<T>> = first.into_iter().filter(|p| p.open.is_none()).collect();
     let mut spent = 0;
     while !round.is_empty() {
         spent += round.len();
