@@ -7,12 +7,11 @@ unit's body is its spec.
 
 ## The slate, in dependency order
 
-1. **U1** `a-faces-loop-reads-each-joint-off-the-body` (M, open): the
-   joint at each vertex of a face's loop, corner or tangent, read off
-   the edge between its two walls at every lane. Inert. It settles the
-   riskiest unknown, so it goes first.
+1. **U1** `a-faces-loop-reads-each-joint-off-the-body` (closed):
+   `topo::face_loop_joints`, the joint at each vertex of a face's loop,
+   corner or tangent, at every lane.
 2. **U2** `a-profile-on-a-face-holds-that-faces-outline-or-a-hole` (H,
-   parked on U1): `LoopProgram::Boundary(Outer | Through(edge))`, its
+   open, `design`): `LoopProgram::Boundary(Outer | Through(edge))`, its
    read, its lowering at each lane, its typed refusals, and the names
    of the walls it sweeps (step id plus source edge).
 
@@ -23,14 +22,14 @@ P2, E). The parent row is parked on U2 and the click.
 
 ## What runs beside it
 
-- **Now, in parallel with U1:** LATHE's
-  `a-revolve-refuses-a-profile-on-one-side-of-its-axis-as-across-it`
-  (P1, M; needs nothing of this build, and half of the elbow's revolve
-  headings refuse until it lands), HELDRECORDS's
-  `a-pipe-does-not-union-with-an-elbow-revolved-off-its-own-cap` (P0,
-  H, held there), PROFILE's build of the PR 7251 ruling, and the
-  designers' weighing of PROFILE's
-  `part-of-an-outline-or-a-section-where-no-edge-exists-has-no-profile-form`.
+- **The elbow's two kernel refusals are closed** (LATHE's revolve on
+  one side of its axis, HELDRECORDS's union of pipe and elbow), so U2's
+  rows assert both headings of the axis, and the union.
+- **An ellipse edge has a profile spelling now** (`ellipse`, and
+  `ellipse_to` for an arc), so U2 lowers one, and does not refuse it.
+- **What a name denotes when its edge is divided is moving**
+  (REFS and BORDERS, PRs 10510 and 11176). U2's hole read meets it at a rim that
+  a keyway splits: first check 1 is measured on today's main.
 - **What U2's lowering writes at a tangent joint:** `Step::Tangent`, then
   `Step::LineTo` or `Step::ArcTo(End)`. PR 7251's build has deleted
   `Step::ContinueTo` and `Step::TangentArcTo`, so nothing is left to
@@ -62,10 +61,8 @@ P2, E). The parent row is parked on U2 and the click.
    one or the other, never both)? The other spelling is `arc_to(Center)`
    after `.tangent()`, which holds the carrier's centre and is checked
    against the inherited direction.
-4. **A drawn smooth joint, swept** (blocks U1 only if its first check
-   fails): whether a sweep records a declared tangent joint on the
-   lateral edge it mints, where the two walls lie on two surface
-   records. That would change what an edge stores.
+4. *Settled by U1:* a sweep stores a drawn tangent joint on the lateral
+   edge it mints, at every lane.
 5. **A hole named through a rim a keyway splits** (blocks U2 only if
    its first check fails): Ev's example has the elbow keyed through its
    bore; if the split rim's name refuses N5, the hole refuses instead.
