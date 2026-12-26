@@ -42,8 +42,12 @@
 //! asks for it, inside no search.
 //!
 //! A pair the value classifies without a march is classified when the
-//! table is built; a spline wall against an implicit partner is held
-//! unread and classified on its first read ([`SectionReader::hold`]). A
+//! table is built; a spline wall is held unread and classified on its
+//! first read, against an implicit partner ([`SectionReader::hold`]) or
+//! another spline wall ([`SectionReader::hold_splines`]). Two spline walls
+//! are read with the rows and corners their faces share handed in: facts
+//! of the two walls, gathered over every face pair on them, so the pair's
+//! key is still its surfaces and the guard and the join read one section. A
 //! pair is read whole and carried on its first read that needs a carrier
 //! or a list no closed form counts, through the scalar's march door
 //! ([`crate::AtRestPolicy::ssi_lane`]) held from the build: so only a
@@ -63,9 +67,11 @@ use geom_brep::{
     CarriedComponent, CarriedSection, CarryError, ExtentBall, PairSection, SectionError, SiteFoot,
     SiteRefusal,
 };
+use geom_core::k_stats::CandidateRead;
 use geom_core::{Band, Real};
 
-use super::Operand;
+use super::spline_known::{self, Known};
+use super::{BooleanError, Operand};
 use crate::body::Body;
 use crate::entity::{EntityId, FaceKey, HalfEdgeKey};
 use crate::geometry::SurfaceKey;
@@ -82,6 +88,10 @@ type Seated<T> = Result<CarriedComponent<T>, CarryError>;
 #[derive(Debug)]
 struct Held<T: Real> {
     surfaces: (geom::Surface<T>, geom::Surface<T>),
+    /// For two spline walls, what the faces on them share: every face
+    /// pair's, gathered while the table is built
+    /// ([`SectionReader::hold_splines`]).
+    shared: Option<Shared<T>>,
     region: Option<ExtentBall<T>>,
     band: Band,
     /// The pair's classification, on the first ask: the door's own, or
@@ -100,6 +110,24 @@ struct Held<T: Real> {
     seated: OnceCell<Vec<Kept<Seated<T>>>>,
 }
 
+/// What the faces on two spline walls share.
+#[derive(Debug)]
+struct Shared<T: Real> {
+    known: Known<T>,
+    /// The refusal of each face pair, A's then B's, that shares a row
+    /// which did not certify.
+    uncertified: BTreeMap<(FaceKey, FaceKey), BooleanError>,
+}
+
+impl<T: Real> Default for Shared<T> {
+    fn default() -> Self {
+        Self {
+            known: Known::default(),
+            uncertified: BTreeMap::new(),
+        }
+    }
+}
+
 impl<T: crate::props::AtRestPolicy> Held<T> {
     fn new(
         (sa, sb): (&geom::Surface<T>, &geom::Surface<T>),
@@ -108,6 +136,7 @@ impl<T: crate::props::AtRestPolicy> Held<T> {
     ) -> Self {
         Self {
             surfaces: (sa.clone(), sb.clone()),
+            shared: None,
             region,
             band,
             read: Kept::new(),
@@ -121,8 +150,14 @@ impl<T: crate::props::AtRestPolicy> Held<T> {
     /// ask and kept.
     fn read(&self, lane: Option<T::SsiLane>) -> &Option<Result<PairSection<T>, SectionError>> {
         let (sa, sb) = &self.surfaces;
-        self.read.get(
-            || match geom_brep::pair_section(sa, sb, self.region, lane, self.band) {
+        self.read.get(|| {
+            if let Some(Shared { known, .. }) = &self.shared {
+                let known = known.pair().clone();
+                return Some(geom_brep::spline_pair_section(
+                    sa, sb, known, lane, self.band,
+                ));
+            }
+            match geom_brep::pair_section(sa, sb, self.region, lane, self.band) {
                 Ok(geom_brep::SectionRead::Built(section)) => Some(Ok(section)),
                 // A door that lists the pair's components on the value (a
                 // cone with a coaxial sphere or torus, two cones of one
@@ -137,8 +172,8 @@ impl<T: crate::props::AtRestPolicy> Held<T> {
                     read
                 }
                 Err(e) => Some(Err(e)),
-            },
-        )
+            }
+        })
     }
 }
 
@@ -239,11 +274,8 @@ impl<T: crate::props::AtRestPolicy> SectionReader<T> {
     /// the band the pair is classified and carried at, through the
     /// table's march door: the section on the pair's first read, the held
     /// one after, at the same band. `None` where the value does not build
-    /// the kind pair. The glue door keeps two splines out
-    /// (`glue::section_door`): their section is read with the rows and
-    /// corners they share handed in, which the guard reads and the table
-    /// does not, and the guard refuses a held spline pair rather than
-    /// read it.
+    /// the kind pair. The glue door holds two splines unread
+    /// ([`Self::hold_splines`]), with the rows and corners they share.
     pub(crate) fn read(
         &mut self,
         (ka, sa): (SurfaceKey, &geom::Surface<T>),
@@ -275,6 +307,48 @@ impl<T: crate::props::AtRestPolicy> SectionReader<T> {
             .pairs
             .entry(PairKey { a: ka, b: kb })
             .or_insert_with(|| Held::new((sa, sb), None, band));
+    }
+
+    /// **Holds surface `sa` of A against `sb` of B, two spline walls, with
+    /// what their faces `fa` and `fb` share handed in** ([`Known`]):
+    /// unread, as [`Self::hold`] holds a wall against an implicit partner.
+    /// Each face pair on the two walls adds what it shares, so the one
+    /// reading takes them all: a row or a corner is a fact of the walls,
+    /// and a reading with more of them reads the same section or refuses
+    /// less. `settled` is the face pairs the operation settled one
+    /// carrier. A row whose certificate refuses is not handed in, and its
+    /// refusal is kept for the face pair it was asked of
+    /// ([`SectionTable::uncertified`]): another pair on the walls has no
+    /// edge there, and is read as it would be alone.
+    ///
+    /// **A row handed in is still in the section.** The reading lists it,
+    /// a component that ends on a side of each wall and has no carrier
+    /// ([`geom_brep::NoCarrier::RowRegion`]), so a reader that asks for one
+    /// there refuses by name and none reads the walls as apart. Nor can it
+    /// run through the inside of a face it was not read off: it lies along
+    /// a side of both charts, and no face reaches past its chart.
+    ///
+    /// Answers how the pair was read: unread where a row it shares did not
+    /// certify, and standing otherwise, never clear, since the section is
+    /// read later on what was decided here.
+    pub(super) fn hold_splines(
+        &mut self,
+        (a, fa, ka, sa): (&Body<T>, FaceKey, SurfaceKey, &geom::Surface<T>),
+        (b, fb, kb, sb): (&Body<T>, FaceKey, SurfaceKey, &geom::Surface<T>),
+        settled: &[(FaceKey, FaceKey)],
+    ) -> CandidateRead {
+        let band = self.band;
+        let held = self
+            .table
+            .pairs
+            .entry(PairKey { a: ka, b: kb })
+            .or_insert_with(|| Held::new((sa, sb), None, band));
+        let Shared { known, uncertified } = held.shared.get_or_insert_default();
+        if let Err(e) = spline_known::add_shared(known, (a, fa, sa), (b, fb, sb), settled, band) {
+            uncertified.insert((fa, fb), e);
+            return CandidateRead::Unread;
+        }
+        CandidateRead::Stands
     }
 
     /// The table read.
@@ -343,6 +417,19 @@ impl<T: crate::props::AtRestPolicy> SectionTable<T> {
         b: (&Body<T>, FaceKey),
     ) -> Option<&Result<PairSection<T>, SectionError>> {
         self.entry(a, b).map(|(_, read)| read)
+    }
+
+    /// **The refusal of a row these two faces on held spline walls share**,
+    /// where one did not certify ([`SectionReader::hold_splines`]): the
+    /// boolean's finding, which the guard returns before it reads the
+    /// section.
+    pub(super) fn uncertified(
+        &self,
+        a: (&Body<T>, FaceKey),
+        b: (&Body<T>, FaceKey),
+    ) -> Option<&BooleanError> {
+        let held = self.pairs.get(&Self::key(a, b))?;
+        held.shared.as_ref()?.uncertified.get(&(a.1, b.1))
     }
 
     /// **The pair's section as it lists its components**: the held

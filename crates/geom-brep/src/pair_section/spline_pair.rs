@@ -229,7 +229,7 @@ fn section_read(
     let [na, nb] = &pose.nets;
     // A row the caller hands in that is not a row on a side of each
     // chart is the caller's defect, refused naming it.
-    let rows = pose
+    let mut rows = pose
         .known
         .rows
         .iter()
@@ -240,12 +240,15 @@ fn section_read(
             })
         })
         .collect::<Result<Vec<_>, _>>()?;
-    let reading =
-        crate::ssi::Section::of_known(na, nb, domain, band, (rows, pose.known.corners.clone()))
-            .map_err(super::whole_reading_refused)?
-            .on_grid(grid)
-            .read_all()
-            .map_err(super::whole_reading_refused)?;
+    // In the order they lie, not the order the caller found them in.
+    rows.sort_by(PairRow::order);
+    let mut corners = pose.known.corners.clone();
+    corners.sort();
+    let reading = crate::ssi::Section::of_known(na, nb, domain, band, (rows, corners))
+        .map_err(super::whole_reading_refused)?
+        .on_grid(grid)
+        .read_all()
+        .map_err(super::whole_reading_refused)?;
     listed(pose, grid, reading, band)
 }
 

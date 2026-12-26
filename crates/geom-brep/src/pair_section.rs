@@ -1981,13 +1981,13 @@ pub fn reads_region(a: SurfaceKind, b: SurfaceKind) -> bool {
 
 /// **Whether [`pair_section`] builds the section of kinds `a` and `b` at
 /// all**: by classification ([`serves`]), or through its march door, a
-/// spline wall against an implicit surface ([`SplineImplicitPose`]). Two
-/// spline walls are not among them: their section is read whole with
-/// the rows and corners they share handed in ([`spline_pair_section`]),
-/// by the reader that holds them. Read off the one dispatch ([`arm`]).
+/// spline wall against an implicit surface ([`SplineImplicitPose`]) or
+/// another spline wall ([`SplinePairPose`]), whose section is read whole
+/// with the rows and corners the two share handed in
+/// ([`spline_pair_section`]). Read off the one dispatch ([`arm`]).
 #[must_use]
 pub fn builds(a: SurfaceKind, b: SurfaceKind) -> bool {
-    serves(a, b) || arm(a, b) == Arm::SplineImplicit
+    serves(a, b) || matches!(arm(a, b), Arm::SplineImplicit | Arm::SplinePair)
 }
 
 /// **Whether a pair of kinds `a` and `b` is traced in ℝ³** (C3): each

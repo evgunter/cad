@@ -241,6 +241,26 @@ impl PairRow {
         })
     }
 
+    /// **Where one row lies before another**: by its side of chart `a`,
+    /// then of chart `b`, then the stretch of chart `a`'s side it runs
+    /// along, its low end first. Two rows it ties are one stretch.
+    pub(crate) fn order(&self, other: &Self) -> core::cmp::Ordering {
+        let stretch = |row: &Self| {
+            let [(along, _), _] = row.axes();
+            let at = |t| {
+                let q = row.images[0].eval(t);
+                if along == 0 { q.x } else { q.y }
+            };
+            let (p, q) = (at(row.span.0), at(row.span.1));
+            (p.min(q), p.max(q))
+        };
+        let ((p0, p1), (q0, q1)) = (stretch(self), stretch(other));
+        self.sides
+            .cmp(&other.sides)
+            .then(p0.total_cmp(&q0))
+            .then(p1.total_cmp(&q1))
+    }
+
     /// Each image's coordinate along the row and coordinate held, as
     /// state indices, chart `a`'s then `b`'s.
     fn axes(&self) -> [(usize, usize); 2] {
@@ -257,7 +277,7 @@ impl PairRow {
 /// **A corner of both charts, handed in as a known solution**: chart
 /// `a`'s corner, then chart `b`'s, at which the caller has a shared
 /// vertex.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct PairCorner(pub [ChartCorner; 2]);
 
 /// A region of the product's boundary the reading certified from what

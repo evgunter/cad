@@ -171,7 +171,7 @@ enum Stated<T> {
 }
 
 /// Which end of a parameter's domain `[lo, hi]`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum DomainEnd {
     /// The domain's low end.
     Low,

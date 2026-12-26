@@ -3119,20 +3119,19 @@ fn surfaces_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
     // of its own. A pair no door lists (an unheld one, a sweep-only
     // door's) keeps the certificate's own classifier
     // (`section_cert::classify_known`).
+    if let Some(e) = sections.uncertified((a, fa.face), (b, fb.face)) {
+        return Err(e.clone());
+    }
     let held = sections
         .held((a, fa.face), (b, fb.face))
         .filter(|_| !plane_cone);
-    // A spline pair is read here, with the rows and corners its faces
-    // share handed in; the glue door's table never holds one
-    // (`glue::section_door`), and one held would be read with none of
-    // them.
-    if held.is_some() && spline(fa.surface) && spline(fb.surface) {
-        return Err(BooleanError::ClassificationInvariant {
-            what: "the section table holds a spline pair, which the guard reads only with its \
-                   shared rows handed in",
-        });
-    }
     let section = match held {
+        // Two spline walls are read whole, with what their faces share
+        // handed in (`SectionReader::hold_splines`), so their components
+        // are listed and no march is asked.
+        Some(held) if spline(fa.surface) && spline(fb.surface) => {
+            of_pair_section(held, band, |_| super::section_cert::Section::Unmarched)
+        }
         // A spline wall against an implicit partner is read off its
         // listing, as an unheld one is: the table's whole reading, which
         // the join carries.
