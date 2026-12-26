@@ -8,6 +8,7 @@ priority: P2
 cost: E
 branch: oneround/a-tied-pairs-turn
 closed: 2026-12-26
+pr: 11635
 ---
 
 `sweep::all bisector_nodes::an_edge_near_a_node_crosses_through_the_bisector_planes`
@@ -41,5 +42,5 @@ findings stand where two edges stand together
 
 A second row was red by it, at ε 1e-6 alone:
 `bisector_nodes::a_single_cap_just_past_the_band_builds_as_the_parting_leaves_it`,
-at `A's cap δ = 1e-4, direct (A, B), ∪`, on main `dca04290bb`. It shares the
+at `A's cap δ = 1e-4, direct (A, B), ∪`, on main `dca04290bb` and on `4933959796`. It shares the
 predicate, and is cured with it.
