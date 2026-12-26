@@ -53,7 +53,10 @@ impl Pose {
     /// The point at radius `rho` from the axis, height `y`, azimuth `a`.
     fn at(&self, rho: f64, y: f64, a: f64) -> Point3<f64> {
         let f = self.0;
-        f.origin() + f.u().get() * (rho * a.cos()) + f.v().get() * y + f.w().get() * (rho * a.sin())
+        f.origin()
+            + f.linear().c0 * (rho * a.cos())
+            + f.linear().c1 * y
+            + f.linear().c2 * (rho * a.sin())
     }
 
     fn plane(&self) -> SketchPlane<f64> {

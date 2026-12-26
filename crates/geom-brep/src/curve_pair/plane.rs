@@ -429,7 +429,8 @@ impl<T: Decide> Chart<T> {
         // rounds is of the conic's size.
         let p = own.eval(mid);
         let to = self.vector(at.u_ref() * p.x + at.v_ref() * p.y);
-        let moved = Vec3::new(to.x, to.y, T::zero()) - (run.u().get() * p.x + run.v().get() * p.y);
+        let moved =
+            Vec3::new(to.x, to.y, T::zero()) - (run.linear().c0 * p.x + run.linear().c1 * p.y);
         Frame::of_motion(&run.with_origin(self.point(at.origin()) + moved))
     }
 

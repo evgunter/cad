@@ -3498,7 +3498,7 @@ mod tests {
 
     /// The entries of a motion, its axes then its origin.
     fn entries<T: crate::mate::SolveScalar>(m: &RigidMotion<T>) -> [T; 12] {
-        let (u, v, w, o) = (m.u().get(), m.v().get(), m.w().get(), m.origin());
+        let (u, v, w, o) = (m.linear().c0, m.linear().c1, m.linear().c2, m.origin());
         [u.x, u.y, u.z, v.x, v.y, v.z, w.x, w.y, w.z, o.x, o.y, o.z]
     }
 
@@ -3796,7 +3796,7 @@ mod tests {
     fn turned<T: crate::mate::SolveScalar<Value = T>>(chart: &Chart<T>, v: Vec3<f64>) -> Vec3<T> {
         let s = chart.least();
         let lift = |x: f64| T::from_computed(x);
-        s.u().get() * lift(v.x) + s.v().get() * lift(v.y) + s.w().get() * lift(v.z)
+        s.linear().c0 * lift(v.x) + s.linear().c1 * lift(v.y) + s.linear().c2 * lift(v.z)
     }
 
     /// **At `f64` the chart's least turn lands within ε at its band's

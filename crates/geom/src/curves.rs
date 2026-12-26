@@ -1568,7 +1568,7 @@ impl<T: Decide> Curve3<T> {
             Band::least(),
         )
         .map_err(EllipseInvalid::Frame)?;
-        let n = motion.w().get();
+        let n = motion.linear().c2;
         let sine = (u_ref - n * n.dot(u_ref)).norm() / u_ref.norm();
         let refused = |error| {
             EllipseInvalid::Frame(OrthonormalizeError {
@@ -2857,11 +2857,11 @@ mod tests {
             );
             let turned = e.quarter_turned_where(1.0);
             let (f, t) = (e.frame().motion(), turned.frame().motion());
-            assert_eq!(bits(t.u().get()), bits(f.v().get()), "pose {k}: u");
-            assert_eq!(bits(t.v().get()), bits(-f.u().get()), "pose {k}: v");
-            assert_eq!(bits(t.w().get()), bits(f.w().get()), "pose {k}: w");
+            assert_eq!(bits(t.linear().c0), bits(f.linear().c1), "pose {k}: u");
+            assert_eq!(bits(t.linear().c1), bits(-f.linear().c0), "pose {k}: v");
+            assert_eq!(bits(t.linear().c2), bits(f.linear().c2), "pose {k}: w");
             assert_eq!((turned.semi_u(), turned.semi_v()), (2.0, 5.0), "pose {k}");
-            if bits(f.w().get().cross(f.u().get()).normalize()) != bits(f.v().get()) {
+            if bits(f.linear().c2.cross(f.linear().c0).normalize()) != bits(f.linear().c1) {
                 parted += 1;
             }
         }

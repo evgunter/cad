@@ -2737,7 +2737,7 @@ pub fn shown_datum(
         .iter()
         .map(|lp| lp.drawn_on(&drawing.plane))
         .collect();
-    unit.push(vec![origin, origin + frame.w().get() * 2.0]);
+    unit.push(vec![origin, origin + frame.linear().c2 * 2.0]);
     let shown = |polylines: &[Vec<Point3<f64>>]| {
         display
             .outline(drawing.node, drawing.frame, drawing.copy, polylines)

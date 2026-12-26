@@ -112,7 +112,7 @@ fn offsets_along_n(body: &Body<f64>, face: FaceKey, plane: &SketchPlane<f64>) ->
 /// A world point back in sketch coordinates.
 fn in_sketch(plane: &SketchPlane<f64>, p: Point3<f64>) -> Point2<f64> {
     let d = p - plane.origin();
-    Point2::new(d.dot(plane.u().get()), d.dot(plane.v().get()))
+    Point2::new(d.dot(plane.linear().c0), d.dot(plane.linear().c1))
 }
 
 fn near2(a: Point2<f64>, b: Point2<f64>) -> bool {

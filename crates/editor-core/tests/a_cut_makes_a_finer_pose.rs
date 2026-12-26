@@ -71,7 +71,10 @@ impl Base {
 fn parts(value: &PoseValue<f64>) -> (Point3<f64>, Vec<Vec3<f64>>) {
     match value {
         PoseValue::Pivot { point, dir } => (*point, vec![dir.get()]),
-        PoseValue::Frame(f) => (f.origin(), vec![f.u().get(), f.v().get(), f.w().get()]),
+        PoseValue::Frame(f) => (
+            f.origin(),
+            vec![f.linear().c0, f.linear().c1, f.linear().c2],
+        ),
         other => panic!("a pivot or a frame, not {other:?}"),
     }
 }

@@ -602,7 +602,7 @@ mod tests {
         for (eye, target, r) in aim_cases() {
             let f = point_at(eye, target, r, Tol::witness()).unwrap();
             let aim = (target - eye).normalize();
-            let (x, y, z) = (f.u().get(), f.v().get(), f.w().get());
+            let (x, y, z) = (f.linear().c0, f.linear().c1, f.linear().c2);
             assert!((z.x - aim.x).abs() <= 1e-15);
             assert!((z.y - aim.y).abs() <= 1e-15);
             assert!((z.z - aim.z).abs() <= 1e-15);

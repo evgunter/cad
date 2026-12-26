@@ -8923,7 +8923,7 @@ fn torus_meridian_orient<T: Decide>(
                     "torus meridian radial length not measurable",
                 )
             })?;
-    let tau = frame.v().get();
+    let tau = frame.linear().c1;
     let orient = classify_as(
         MeridianRead::Orient,
         Margin::levered(

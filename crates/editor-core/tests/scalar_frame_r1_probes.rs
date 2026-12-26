@@ -96,8 +96,8 @@ fn a_tube_from_a_minted_frame_stores_the_frames_axes_verbatim() {
         band(),
     )
     .unwrap();
-    assert_eq!(bits3(frame.w().get()), bits3(Vec3::unit_y()));
-    assert_eq!(bits3(frame.u().get()), bits3(Vec3::unit_x()));
+    assert_eq!(bits3(frame.linear().c2), bits3(Vec3::unit_y()));
+    assert_eq!(bits3(frame.linear().c0), bits3(Vec3::unit_x()));
     let solid = tube_along_arc::<f64>(frame, 2.0, TubeWindow::Full, 0.5, Tol::witness())
         .expect("the solid ring builds");
     let hollow = tube_along_arc_hollow::<f64>(
@@ -121,13 +121,13 @@ fn a_tube_from_a_minted_frame_stores_the_frames_axes_verbatim() {
                 tori += 1;
                 assert_eq!(
                     bits3(a),
-                    bits3(frame.w().get()),
+                    bits3(frame.linear().c2),
                     "{what}: the torus axis is w"
                 );
                 // `u_ref` for the full ring is the frame's `u`
                 // verbatim; a window rotates it by `t0` first.
                 if what == "solid" {
-                    assert_eq!(bits3(u_ref), bits3(frame.u().get()), "{what}: u_ref is u");
+                    assert_eq!(bits3(u_ref), bits3(frame.linear().c0), "{what}: u_ref is u");
                 }
             }
         }
@@ -172,8 +172,8 @@ fn a_skewed_pair_is_repaired_at_the_sketch_plane_door() {
         band(),
     )
     .expect("a skewed pair spans a plane and builds");
-    assert_eq!(bits3(skewed.u().get()), bits3(Vec3::unit_x()));
-    assert_eq!(bits3(skewed.v().get()), bits3(Vec3::unit_y()));
+    assert_eq!(bits3(skewed.linear().c0), bits3(Vec3::unit_x()));
+    assert_eq!(bits3(skewed.linear().c1), bits3(Vec3::unit_y()));
     let plane = SketchPlane::from_frame(skewed);
     assert_eq!(bits3(plane.normal().get()), bits3(Vec3::unit_z()));
 }

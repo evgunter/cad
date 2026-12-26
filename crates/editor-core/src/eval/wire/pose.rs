@@ -89,8 +89,8 @@ fn carried_frame<T: Decide>(
 ) -> Result<RigidMotion<T>, NodeErrorKind> {
     frame_axes(
         motion.transform_point(f.origin()),
-        motion.transform_vec(f.u().get()),
-        motion.transform_vec(f.v().get()),
+        motion.transform_vec(f.linear().c0),
+        motion.transform_vec(f.linear().c1),
         b,
     )
     .map_err(DirectionRefusal::node_error)
@@ -856,7 +856,7 @@ pub(crate) fn flip<T: Decide>(
         // A half-turn about the frame's own x: `u` kept, `v` and the
         // normal reversed.
         Err(PoseValue::Frame(f)) => PoseValue::Frame(
-            frame_axes(f.origin(), f.u().get(), -f.v().get(), b)
+            frame_axes(f.origin(), f.linear().c0, -f.linear().c1, b)
                 .map_err(DirectionRefusal::node_error)?,
         ),
         Err(PoseValue::Flag(flag)) => PoseValue::Flag(flag.flipped()),

@@ -102,8 +102,8 @@ fn same(a: &Pose, b: &Pose) -> bool {
                 && near((a.line().foot() - b.line().foot()).norm())
         }
         (PoseValue::Frame(a), PoseValue::Frame(b)) => {
-            near((a.u().get() - b.u().get()).norm())
-                && near((a.w().get() - b.w().get()).norm())
+            near((a.linear().c0 - b.linear().c0).norm())
+                && near((a.linear().c2 - b.linear().c2).norm())
                 && near((a.origin() - b.origin()).norm())
         }
         _ => false,

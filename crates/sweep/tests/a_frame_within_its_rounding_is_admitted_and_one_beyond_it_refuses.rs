@@ -63,7 +63,7 @@ fn a_frame_within_its_rounding_is_admitted_and_places_its_cylinder() {
     let admitted = RigidMotion::check_rigid(&frame(stretch))
         .unwrap_or_else(|e| panic!("a column {stretch:e} off unit is admitted: {e}"));
     let off = |u: Vec3<f64>| (u.dot(u) - 1.0).abs();
-    let (given, stored) = (off(frame(stretch).linear.c0), off(admitted.u().get()));
+    let (given, stored) = (off(frame(stretch).linear.c0), off(admitted.linear().c0));
     assert!(
         stored <= f64::EPSILON && stored < given,
         "the door stores the nearest rotation: {stored:e} off unit, given {given:e}"

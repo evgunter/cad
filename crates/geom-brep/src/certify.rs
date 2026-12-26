@@ -13291,7 +13291,7 @@ mod a_locus_is_compared_by_its_numbers {
         };
         for (w, u) in candidates {
             let m = RigidMotion::squared(Point3::new(0.0, 0.0, 0.0), w, u);
-            let (v, wv) = (m.v().get(), m.w().get());
+            let (v, wv) = (m.linear().c1, m.linear().c2);
             if [wv.x, wv.y, wv.z].contains(&0.0) || ![v.x, v.y, v.z].contains(&0.0) {
                 continue;
             }

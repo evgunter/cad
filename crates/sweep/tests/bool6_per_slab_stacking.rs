@@ -340,7 +340,7 @@ fn the_arc_spine_helper_places_a_right_handed_tangent_frame() {
             "station {i}'s normal is a unit tangent"
         );
         assert!(
-            (p.u().get().cross(p.v().get()).dot(n) - 1.0).abs() < 1e-14,
+            (p.linear().c0.cross(p.linear().c1).dot(n) - 1.0).abs() < 1e-14,
             "station {i}'s frame is right-handed"
         );
     }

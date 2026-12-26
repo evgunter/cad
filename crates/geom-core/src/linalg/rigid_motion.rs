@@ -2906,7 +2906,11 @@ mod tests {
                 format!("{:?}", mirror.to_affine().transform_point(frame.origin)),
                 "{negated:?}"
             );
-            let turning = image.u().get().cross(image.v().get()).dot(image.w().get());
+            let turning = image
+                .linear()
+                .c0
+                .cross(image.linear().c1)
+                .dot(image.linear().c2);
             assert!(
                 (turning - 1.0).abs() < 1e-12,
                 "{negated:?}: right-handed, {turning}"
@@ -2939,7 +2943,7 @@ mod tests {
         let lifted = RigidMotion::<f64>::identity()
             .fixture_at(|x| Dual::<Interval>::constant(Interval::from_f64(x)));
         assert!(
-            lifted.u().get().x.is_poison(),
+            lifted.linear().c0.x.is_poison(),
             "a release build answers poison"
         );
     }
@@ -2960,7 +2964,7 @@ mod tests {
         )
         .unwrap();
         let reflected = RigidMotion::as_given(
-            Mat3::from_cols(turned.u().get(), turned.v().get(), -turned.w().get()),
+            Mat3::from_cols(turned.linear().c0, turned.linear().c1, -turned.linear().c2),
             turned.origin(),
         );
         let lifted = reflected.included::<geom_core::Interval>();
@@ -2973,7 +2977,10 @@ mod tests {
             }
         }
         let kept = turned.included::<geom_core::Interval>();
-        assert!(!kept.u().get().x.lo().is_nan(), "the rotation itself lifts");
+        assert!(
+            !kept.linear().c0.x.lo().is_nan(),
+            "the rotation itself lifts"
+        );
     }
 
     /// **A rounded rotation lifts to an enclosure of its polar factor at
@@ -3117,7 +3124,7 @@ mod tests {
     }
 
     fn columns(f: &RigidMotion<Interval>) -> [Vec3<Interval>; 3] {
-        [f.u().get(), f.v().get(), f.w().get()]
+        [f.linear().c0, f.linear().c1, f.linear().c2]
     }
 
     fn entries(f: &RigidMotion<Interval>) -> [Interval; 9] {
@@ -3535,7 +3542,7 @@ mod tests {
             bits(&door),
             "the frame door's read, bit for bit"
         );
-        let ux = held.u().get().x;
+        let ux = held.linear().c0.x;
         assert!(
             ux.lo() >= 0.6 - f64::EPSILON && ux.hi() <= 0.6 + f64::EPSILON,
             "u.x at the f64 squaring's enclosure: {ux:?}"
@@ -3583,7 +3590,7 @@ mod tests {
     }
 
     fn cols(f: RigidMotion<f64>) -> [Vec3<f64>; 3] {
-        [f.u().get(), f.v().get(), f.w().get()]
+        [f.linear().c0, f.linear().c1, f.linear().c2]
     }
 
     /// The frames every mint can reach, as the raw material each was
@@ -3629,7 +3636,7 @@ mod tests {
     fn to_affine_is_the_hand_spelling_bit_for_bit() {
         for (o, u_raw, v_raw) in decided_corpus() {
             let f = RigidMotion::gram_schmidt(o, u_raw, v_raw, SITE, band()).unwrap();
-            let (u, v) = (f.u().get(), f.v().get());
+            let (u, v) = (f.linear().c0, f.linear().c1);
             let w = u.cross(v).normalize();
             let hand = Affine3::from_parts(Mat3::from_cols(u, v, w), o - Point3::origin());
             assert_eq!(
@@ -3644,7 +3651,7 @@ mod tests {
             // The seam's arithmetic is `mint_rows`' to hold; here the
             // placement is the stored seam, the aim and their cross,
             // normalized (the squaring stores `v` so).
-            let (aim, x) = (axis_raw.normalize(), f.u().get());
+            let (aim, x) = (axis_raw.normalize(), f.linear().c0);
             let v = UnitVec3::along(aim.cross(x)).get();
             let hand = Affine3::from_parts(Mat3::from_cols(x, v, aim), o - Point3::origin());
             assert_eq!(bits12(&f.to_affine()), bits12(&hand), "from_axis at {o:?}");
@@ -3664,11 +3671,11 @@ mod tests {
                 RigidMotion::from_axis_and_reference(o, axis_raw, ref_raw, SITE, band()).unwrap();
             let bits = |v: Vec3<f64>| [v.x, v.y, v.z].map(f64::to_bits);
             assert_eq!(
-                bits(f.w().get()),
+                bits(f.linear().c2),
                 bits(axis_raw.normalize()),
                 "the stored w is the decided axis verbatim, at {o:?}"
             );
-            if bits(f.w().get()) != bits(f.u().get().cross(f.v().get())) {
+            if bits(f.linear().c2) != bits(f.linear().c0.cross(f.linear().c1)) {
                 differed += 1;
             }
         }
@@ -3801,8 +3808,8 @@ mod tests {
                     }
                     let decided = RigidMotion::gram_schmidt(
                         Point3::origin(),
-                        f.u().get(),
-                        f.v().get(),
+                        f.linear().c0,
+                        f.linear().c1,
                         SITE,
                         band(),
                     )
@@ -3940,9 +3947,9 @@ mod tests {
             RigidMotion::from_axis_and_reference(o, axis, Vec3::new(2.0, 0.0, 7.0), SITE, band())
                 .unwrap();
         let bits = |v: Vec3<f64>| [v.x, v.y, v.z].map(f64::to_bits);
-        assert_eq!(bits(f.w().get()), bits(Vec3::unit_z()));
-        assert_eq!(bits(f.u().get()), bits(Vec3::unit_x()));
-        assert_eq!(bits(f.v().get()), bits(Vec3::unit_y()));
+        assert_eq!(bits(f.linear().c2), bits(Vec3::unit_z()));
+        assert_eq!(bits(f.linear().c0), bits(Vec3::unit_x()));
+        assert_eq!(bits(f.linear().c1), bits(Vec3::unit_y()));
     }
 }
 
@@ -5140,7 +5147,7 @@ mod crossing_and_turn_rows {
         let t = Vec3::new(-0.0, 3.25, -1e-3);
         let moved = m.translated(t).unwrap();
         let axes = |f: RigidMotion<f64>| {
-            [f.u().get(), f.v().get(), f.w().get()].map(|c| [c.x, c.y, c.z].map(f64::to_bits))
+            [f.linear().c0, f.linear().c1, f.linear().c2].map(|c| [c.x, c.y, c.z].map(f64::to_bits))
         };
         assert_eq!(axes(moved), axes(m), "the axes are kept");
         let want = m.origin() + t;
@@ -5264,9 +5271,9 @@ mod turned_onto_rows {
         {
             let d = unit(d);
             let got = onto(written, d).unwrap_or_else(|e| panic!("direction {k}: {e}"));
-            let miss = got.w().get() - d.get();
+            let miss = got.linear().c2 - d.get();
             assert!(miss.norm() < 1e-14, "direction {k}: w lands {miss:?} off d");
-            let n = written.w().get().cross(d.get());
+            let n = written.linear().c2.cross(d.get());
             for (axis, before, after) in [("u", written.u(), got.u()), ("v", written.v(), got.v())]
             {
                 let drift = (before.get().dot(n) - after.get().dot(n)).abs();
@@ -5300,13 +5307,13 @@ mod turned_onto_rows {
             let t = f64::from(k) * eps;
             let got = onto(world, unit(Vec3::new(t, 0.0, 1.0)))
                 .unwrap_or_else(|e| panic!("k = {k}: {e}"));
-            let u = got.u().get();
+            let u = got.linear().c0;
             let off = (u - Vec3::unit_x()).norm();
             assert!(
                 off <= 1.01 * t.abs() + 1e-15,
                 "k = {k}: u = {u:?} is {off:e} off x̂"
             );
-            let v_off = (got.v().get() - Vec3::unit_y()).norm();
+            let v_off = (got.linear().c1 - Vec3::unit_y()).norm();
             assert!(v_off < 1e-15, "k = {k}: v is {v_off:e} off ŷ");
             if let Some(prev) = last {
                 let step = (u - prev).norm();
@@ -5349,7 +5356,7 @@ mod turned_onto_rows {
             let d = dir(&mut rng);
             // Off the pole: the chord levered over [`ARM`] four times past
             // the band, which the conditioning admits at that arm.
-            if (frame.w().get() + d.get()).norm() * ARM <= 4.0 * band().escalate() {
+            if (frame.linear().c2 + d.get()).norm() * ARM <= 4.0 * band().escalate() {
                 continue;
             }
             let got = onto(frame, d).unwrap_or_else(|e| {
@@ -6235,13 +6242,13 @@ mod mint_rows {
                 RigidMotion::squared(o, a.get() * 3.0, seam),
                 RigidMotion::squared_about(o, a, seam),
             ] {
-                let off = off_unit(m.v().get());
+                let off = off_unit(m.linear().c1);
                 assert!(
                     off <= 5.0,
                     "{off:.2}u off a unit: {m:?}; {}",
                     fuzz::replay()
                 );
-                let product = m.w().get().cross(m.u().get());
+                let product = m.linear().c2.cross(m.linear().c0);
                 undivided = undivided.max(off_unit(product));
             }
         }
@@ -6495,7 +6502,7 @@ mod mint_rows {
                 if let Ok(m) = RigidMotion::from_axis_and_reference(o, axis, axis * k, SITE, least)
                 {
                     seen += 1;
-                    let cos = m.u().get().dot(m.w().get()).abs();
+                    let cos = m.linear().c0.dot(m.linear().c2).abs();
                     assert!(cos < 1e-15, "{a:?} × {k}: u·w = {cos:e}");
                     assert!(units(&m) * crate::UNIT_ROUNDOFF <= bound(), "{a:?} × {k}");
                 }
@@ -6811,7 +6818,7 @@ mod mint_rows {
                     units(&m)
                 );
                 assert!(
-                    (m.w().get() - w.get()).norm() <= 4.0 * f64::EPSILON,
+                    (m.linear().c2 - w.get()).norm() <= 4.0 * f64::EPSILON,
                     "{door} of {what}: w is not the axis's read"
                 );
             }
@@ -6850,9 +6857,9 @@ mod mint_rows {
         let m = RigidMotion::squared(Point3::origin(), n, r);
         let ten = |v: Vec3<f64>| v.map(|c| (c * 1e10).round() / 1e10);
         match class {
-            3 => (ten(m.w().get()), ten(m.u().get())),
+            3 => (ten(m.linear().c2), ten(m.linear().c0)),
             4 => (n * 3.0, r),
-            _ => (m.w().get(), m.u().get()),
+            _ => (m.linear().c2, m.linear().c0),
         }
     }
 
@@ -6878,14 +6885,11 @@ mod mint_rows {
             } else {
                 corrected += 1;
             }
-            let Some((b, again)) = Axes::stated(a.w().get(), a.u().get()) else {
+            let Some((b, again)) = Axes::stated(a.w, a.u) else {
                 panic!("a stored frame names itself; {}", fuzz::replay());
             };
             assert!(
-                again == 0
-                    && same_bits(a.u().get(), b.u().get())
-                    && same_bits(a.v().get(), b.v().get())
-                    && same_bits(a.w().get(), b.w().get()),
+                again == 0 && same_bits(a.u, b.u) && same_bits(a.v, b.v) && same_bits(a.w, b.w),
                 "{w:?}, {u:?}: {a:?} read again is {b:?}; {}",
                 fuzz::replay()
             );
@@ -7111,7 +7115,7 @@ mod mint_rows {
         // The worst of the two chord directions along the defect's
         // largest turn, found from `seed` by power iteration.
         let round_trip = |m: &RigidMotion<f64>, seed: Vec3<f64>| {
-            let (u, v, w) = (m.u().get(), m.v().get(), m.w().get());
+            let (u, v, w) = (m.linear().c0, m.linear().c1, m.linear().c2);
             let defect = |x: Vec3<f64>| u * u.dot(x) + v * v.dot(x) + w * w.dot(x) - x;
             let mut dir = seed;
             for _ in 0..30 {

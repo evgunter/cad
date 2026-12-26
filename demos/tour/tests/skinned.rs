@@ -80,14 +80,14 @@ mod start_frame {
                 // and right-handed with it. The tangent stands off that
                 // +Z by `off_z`, so an axis may lean on the tangent by as
                 // much, and the row above bounds it.
-                let (x, z) = (m.u().get(), m.normal().get());
+                let (x, z) = (m.linear().c0, m.normal().get());
                 let (off_unit, lean) = ((x.norm() - 1.0).abs(), x.dot(z).abs());
                 assert!(
                     off_unit < 1e-15 && lean < 1e-15,
                     "station {i} at roll {roll} must have a unit local +X in its \
                      own plane: off unit by {off_unit}, leaning by {lean}"
                 );
-                let off_y = (m.v().get() - z.cross(x)).norm();
+                let off_y = (m.linear().c1 - z.cross(x)).norm();
                 assert!(
                     off_y < 1e-15,
                     "station {i} at roll {roll} must be right-handed, off by {off_y}"
@@ -98,8 +98,8 @@ mod start_frame {
                 // this station — zero where it authored none.
                 let want = roll * u;
                 let turn = x
-                    .dot(carried_frame.v().get())
-                    .atan2(x.dot(carried_frame.u().get()));
+                    .dot(carried_frame.linear().c1)
+                    .atan2(x.dot(carried_frame.linear().c0));
                 assert!(
                     (turn - want).abs() < 1e-14,
                     "station {i} must be the kernel's frame turned about the tangent \
@@ -119,9 +119,9 @@ mod start_frame {
             let unrolled = &places[0].1[i];
             #[allow(clippy::float_cmp)] // exact by construction, not a tolerance
             for (got, want) in [
-                (unrolled.u().get(), carried_frame.u().get()),
-                (unrolled.v().get(), carried_frame.v().get()),
-                (unrolled.normal().get(), carried_frame.w().get()),
+                (unrolled.linear().c0, carried_frame.linear().c0),
+                (unrolled.linear().c1, carried_frame.linear().c1),
+                (unrolled.normal().get(), carried_frame.linear().c2),
             ] {
                 assert!(
                     got.x == want.x && got.y == want.y && got.z == want.z,
@@ -166,8 +166,8 @@ mod start_frame {
         let want_v = [-a * b * k, 1.0 - b * b * k, -b];
         let start = &tube_places(&spine, 0.0, tol)[0];
         for (axis, got, want) in [
-            ("u", start.u().get(), want_u),
-            ("v", start.v().get(), want_v),
+            ("u", start.linear().c0, want_u),
+            ("v", start.linear().c1, want_v),
         ] {
             let off = [got.x - want[0], got.y - want[1], got.z - want[2]]
                 .iter()

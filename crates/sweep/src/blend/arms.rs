@@ -1757,7 +1757,7 @@ impl<T: Real> Meridian<T> {
     /// The sheet's radial unit at the rim.
     #[must_use]
     pub fn radial(&self) -> Vec3<T> {
-        self.frame.u().get()
+        self.frame.linear().c0
     }
 
     /// The sheet's frame placed at `origin`: a surface of revolution

@@ -87,7 +87,7 @@ pub(super) fn chord_u_ref<T: Decide>(
     points: &[Point3<T>],
     n: UnitVec3<T>,
 ) -> Vec3<T> {
-    chord_frame(body, l, points, n).u().get()
+    chord_frame(body, l, points, n).linear().c0
 }
 
 /// **The section plane's frame**, standing at the world origin: `w` the

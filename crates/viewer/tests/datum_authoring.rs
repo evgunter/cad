@@ -407,7 +407,7 @@ fn a_datum_offset_from_a_face_stands_off_it_along_its_normal() {
     };
     let frame = held.frame();
     let origin = frame.origin();
-    let z = frame.w().get();
+    let z = frame.linear().c2;
     assert!(
         (origin.z - (depth + 0.005)).abs() < 1e-12,
         "the datum stands 0.005 above the cap at {depth}: {origin:?}"

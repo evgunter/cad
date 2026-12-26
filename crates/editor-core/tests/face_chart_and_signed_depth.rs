@@ -189,9 +189,9 @@ fn xyz(v: geom_core::Vec3<f64>) -> [f64; 3] {
 fn bits(f: &RigidMotion<f64>) -> Vec<u64> {
     let o = f.origin();
     [
-        xyz(f.u().get()),
-        xyz(f.v().get()),
-        xyz(f.w().get()),
+        xyz(f.linear().c0),
+        xyz(f.linear().c1),
+        xyz(f.linear().c2),
         [o.x, o.y, o.z],
     ]
     .concat()
@@ -258,9 +258,9 @@ fn a_bottom_caps_chart_is_the_identity_least_turn_and_a_boss_stands_outward() {
         other => panic!("a face's chart, not {other:?}"),
     }
     let f = chart(&doc, profile).expect("the bottom cap charts");
-    assert_eq!(xyz(f.u().get()), [1.0, 0.0, 0.0], "x is the space's x");
-    assert_eq!(xyz(f.v().get()), [0.0, -1.0, 0.0], "y is the space's −y");
-    assert_eq!(xyz(f.w().get()), [0.0, 0.0, -1.0], "z is the outward −z");
+    assert_eq!(xyz(f.linear().c0), [1.0, 0.0, 0.0], "x is the space's x");
+    assert_eq!(xyz(f.linear().c1), [0.0, -1.0, 0.0], "y is the space's −y");
+    assert_eq!(xyz(f.linear().c2), [0.0, 0.0, -1.0], "z is the outward −z");
     let o = f.origin();
     assert_eq!([o.x, o.y, o.z], [0.0, 0.0, 0.0], "at the space's origin");
 
@@ -303,9 +303,9 @@ fn a_top_caps_chart_is_the_space_at_the_cap_and_a_boss_stands_above() {
         other => panic!("a face's chart, not {other:?}"),
     }
     let f = chart(&doc, profile).expect("the top cap charts");
-    assert_eq!(xyz(f.u().get()), [1.0, 0.0, 0.0]);
-    assert_eq!(xyz(f.v().get()), [0.0, 1.0, 0.0]);
-    assert_eq!(xyz(f.w().get()), [0.0, 0.0, 1.0]);
+    assert_eq!(xyz(f.linear().c0), [1.0, 0.0, 0.0]);
+    assert_eq!(xyz(f.linear().c1), [0.0, 1.0, 0.0]);
+    assert_eq!(xyz(f.linear().c2), [0.0, 0.0, 1.0]);
     let o = f.origin();
     assert_eq!(
         [o.x, o.y, o.z],
@@ -357,7 +357,7 @@ fn a_tilted_faces_chart_stands_on_the_face_along_its_outward_normal() {
     let f = chart(&doc, profile).expect("the tilted cap charts");
     let (doc, split) = split_at(doc, copy, top);
     let (n, offset) = tool_plane(&doc, &eval(&doc), split);
-    for (k, (a, b)) in xyz(f.w().get()).into_iter().zip(n).enumerate() {
+    for (k, (a, b)) in xyz(f.linear().c2).into_iter().zip(n).enumerate() {
         assert!((a - b).abs() < 1e-12, "z[{k}] = {a} is the normal's {b}");
     }
     let o = f.origin();
@@ -409,7 +409,7 @@ fn the_pole_refuses_naming_the_orientation_to_write() {
         on(Some(write), 0.0, [0.0, 0.0]),
     );
     let f = chart(&doc, mended).expect("the recourse charts");
-    assert_eq!(xyz(f.w().get()), [0.0, 0.0, -1.0]);
+    assert_eq!(xyz(f.linear().c2), [0.0, 0.0, -1.0]);
 }
 
 /// **A re-dimension that keeps the face's plane leaves the chart bit for

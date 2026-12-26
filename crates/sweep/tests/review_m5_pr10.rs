@@ -316,9 +316,9 @@ fn a_half_turn_arc_sweeps_its_exact_tangents() {
             .unwrap_or_else(|e| panic!("{stations} stations: the half turn carries: {e}"));
         let (start, end) = (plane.frame(), places[stations - 1].frame());
         for (axis, want, got) in [
-            ("u", turned(start.u().get()), end.u().get()),
-            ("v", turned(start.v().get()), end.v().get()),
-            ("w", turned(start.w().get()), end.w().get()),
+            ("u", turned(start.linear().c0), end.linear().c0),
+            ("v", turned(start.linear().c1), end.linear().c1),
+            ("w", turned(start.linear().c2), end.linear().c2),
         ] {
             let off = (got - want).norm();
             assert!(
@@ -859,7 +859,8 @@ fn the_sweep_does_not_depend_on_where_the_sketch_origin_sits() {
     let plane = start_plane(&path);
     let f = plane.frame();
     let (a, b) = (0.37, -0.21);
-    let moved = SketchPlane::from_frame(f.translated(f.u().get() * a + f.v().get() * b).unwrap());
+    let moved =
+        SketchPlane::from_frame(f.translated(f.linear().c0 * a + f.linear().c1 * b).unwrap());
     let n = 40;
     let tol = Tol::witness();
     let here = sweep::sweep_places(plane, &path, n, tol).unwrap();
@@ -929,8 +930,8 @@ fn a_helix_rolls_by_its_torsion() {
     let normal = |th: f64| Vec3::new(-th.cos(), -th.sin(), 0.0);
     let angle = |a: Vec3<f64>, b: Vec3<f64>, t: Vec3<f64>| a.cross(b).dot(t).atan2(a.dot(b));
     let end = core::f64::consts::TAU * turns;
-    let from_frenet_at_start = angle(normal(0.0), plane.frame().u().get(), tangent(0.0));
-    let from_frenet_at_end = angle(normal(end), places[n - 1].frame().u().get(), tangent(end));
+    let from_frenet_at_start = angle(normal(0.0), plane.frame().linear().c0, tangent(0.0));
+    let from_frenet_at_end = angle(normal(end), places[n - 1].frame().linear().c0, tangent(end));
     let torsion = c / (r * r + c * c);
     let arc = end * (r * r + c * c).sqrt();
     let roll = (from_frenet_at_end - from_frenet_at_start + torsion * arc)

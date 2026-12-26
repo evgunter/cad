@@ -83,7 +83,7 @@ impl<T: Real> Frame<T> {
     /// The third axis.
     #[must_use]
     pub fn axis(&self) -> Vec3<T> {
-        self.motion.w().get()
+        self.motion.linear().c2
     }
 
     /// The third axis, as the witness it is.
@@ -95,7 +95,7 @@ impl<T: Real> Frame<T> {
     /// The first axis, square to [`Self::axis`].
     #[must_use]
     pub fn u_ref(&self) -> Vec3<T> {
-        self.motion.u().get()
+        self.motion.linear().c0
     }
 
     /// The first axis, as the witness it is.
@@ -392,7 +392,7 @@ mod tests {
         );
         let placed = Frame::of_motion(&m);
         assert!(
-            (placed.v_ref() - m.v().get()).norm() < 1e-15,
+            (placed.v_ref() - m.linear().c1).norm() < 1e-15,
             "the frame a motion places derives the motion's own v"
         );
     }
@@ -491,7 +491,7 @@ mod tests {
                     .all(|(a, b)| a.to_bits() == b.to_bits()),
                 "step {k}: v_ref {v_ref:?} is axis × u_ref {cross:?}"
             );
-            let stored = m.v().get();
+            let stored = m.linear().c1;
             if [stored.x, stored.y, stored.z]
                 .iter()
                 .zip([cross.x, cross.y, cross.z])

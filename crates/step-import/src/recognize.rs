@@ -389,13 +389,13 @@ fn try_plane(patch: &NurbsSurface<f64>, file: FileBand) -> Option<(Surface<f64>,
         Band::least(),
     )
     .ok()?;
-    let normal = frame.w().get();
+    let normal = frame.linear().c2;
     // The flush is posture no test guards (`crate::signed_zero`).
     let plane = Surface::Plane {
         frame: decided_frame(
             plus_zero_point(origin),
             plus_zero(normal),
-            plus_zero(frame.u().get()),
+            plus_zero(frame.linear().c0),
             Frame::RecognizedPlane,
         )?,
     };
@@ -2435,9 +2435,9 @@ mod decided_frame_rows {
         let m = f.motion();
         let [o, u, v, w] = [
             f.origin() - Point3::origin(),
-            m.u().get(),
-            m.v().get(),
-            m.w().get(),
+            m.linear().c0,
+            m.linear().c1,
+            m.linear().c2,
         ];
         [o, u, v, w]
             .map(|e| [e.x, e.y, e.z].map(f64::to_bits))

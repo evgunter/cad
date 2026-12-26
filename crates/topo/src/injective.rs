@@ -58833,9 +58833,9 @@ mod presentation_rows {
         let mirrored = e.reversed().mapped(geom::Frame::half_turned);
         let (m, n) = (e.frame().motion(), mirrored.frame().motion());
         assert!(
-            n.w().get().equals_exactly(-m.w().get())
-                && n.u().get().equals_exactly(-m.u().get())
-                && n.v().get().equals_exactly(m.v().get()),
+            n.linear().c2.equals_exactly(-m.linear().c2)
+                && n.linear().c0.equals_exactly(-m.linear().c0)
+                && n.linear().c1.equals_exactly(m.linear().c1),
             "the axis and u_ref negated, v kept: {e:?} {mirrored:?}"
         );
         let apart = (e.frame().origin() - mirrored.frame().origin()).norm();
@@ -58958,7 +58958,7 @@ mod presentation_rows {
         let q = e.quarter_turned_where(1.0);
         let (f, g) = (e.frame(), q.frame());
         assert!(
-            g.motion().v().get().equals_exactly(-f.u_ref()),
+            g.motion().linear().c1.equals_exactly(-f.u_ref()),
             "the stored axes are permuted: {f:?} {g:?}"
         );
         assert!(

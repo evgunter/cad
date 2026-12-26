@@ -1008,8 +1008,8 @@ fn a_tube_is_minted_and_built_from_prelude_names_alone() {
     // it: the raw `(0, 0, 3)` comes back as exactly the unit z axis,
     // and the raw reference's on-axis component is gone.
     let xyz = |v: Vec3<f64>| v.to_array();
-    assert_eq!(xyz(frame.w().get()), [0.0, 0.0, 1.0]);
-    assert_eq!(xyz(frame.u().get()), [1.0, 0.0, 0.0]);
+    assert_eq!(xyz(frame.linear().c2), [0.0, 0.0, 1.0]);
+    assert_eq!(xyz(frame.linear().c0), [1.0, 0.0, 0.0]);
     let major = 1.0;
     let minor = 0.25;
     let built =
@@ -8516,7 +8516,7 @@ mod unit_vector_witness_through_the_facade {
                 Tol::witness(),
             )
             .unwrap();
-        assert!((start.w().get() - dir.get()).norm() < 1e-15);
+        assert!((start.linear().c2 - dir.get()).norm() < 1e-15);
         let mirror = mirror_across_plane(origin, normal.get(), Tol::witness()).unwrap();
         let p = mirror.transform_point(Point3::new(1.0, 2.0, 4.0));
         assert!((p.z - 2.0).abs() < 1e-12, "{p:?}");

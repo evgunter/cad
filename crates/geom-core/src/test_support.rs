@@ -703,7 +703,7 @@ pub fn polar_distance(m: &RigidMotion<f64>) -> (f64, f64) {
 #[must_use]
 pub fn polar_distances(m: &RigidMotion<f64>) -> [f64; 3] {
     use crate::exact::Expansion;
-    let columns = [m.u().get(), m.v().get(), m.w().get()];
+    let columns = [m.linear().c0, m.linear().c1, m.linear().c2];
     let gram = |i: usize, j: usize| {
         let (x, y) = (columns[i], columns[j]);
         let mut e = Expansion::product(x.x, y.x);
