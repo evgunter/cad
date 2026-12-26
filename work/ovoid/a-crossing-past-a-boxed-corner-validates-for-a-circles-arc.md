@@ -7,6 +7,7 @@ opened: 2026-12-26
 priority: P0
 cost: M
 branch: ovoid/boxed-corner-crossing
+pr: 11655
 ---
 
 `Profile::validate` at `Interval` answers `Ok` for a loop of lines and a circle's arc
