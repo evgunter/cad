@@ -56,7 +56,15 @@ pub(crate) fn fold_draft_error_at<T: Bounds>(error: DraftError<T>) -> DraftError
             neighbour,
             kind,
         },
-        E::LeavesNeighbour { wall, neighbour } => E::LeavesNeighbour { wall, neighbour },
+        E::LeavesNeighbour {
+            wall,
+            neighbour,
+            shallow,
+        } => E::LeavesNeighbour {
+            wall,
+            neighbour,
+            shallow,
+        },
         E::NeighbourUnserved {
             wall,
             neighbour,
@@ -110,15 +118,17 @@ pub(crate) fn fold_draft_error_at<T: Bounds>(error: DraftError<T>) -> DraftError
             neighbour,
             edge,
         },
-        E::Interfere { wall, other } => E::Interfere { wall, other },
+        E::Interfere { wall, moved, other } => E::Interfere { wall, moved, other },
         E::Passes { wall, feature } => E::Passes { wall, feature },
         E::PassEachOther { shell, other } => E::PassEachOther { shell, other },
         E::InterferenceUncertified {
             wall,
+            moved,
             other,
             refusal,
         } => E::InterferenceUncertified {
             wall,
+            moved,
             other,
             refusal,
         },
