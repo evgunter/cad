@@ -2,10 +2,11 @@
 id: pncad-py-reads-an-analyzed-box-axis-by-name-and-mints-a-fake-var
 kind: issue
 title: pncad-py reads an analyzed box's axis by spoken name and mints a VarId(0,0) to call sample_offset: the analysis API has no by-name door
-status: open
+status: dispatched
 opened: 2026-12-05
 priority: P3
 cost: E
+branch: embedsmooth/quick-certread
 ---
 
 

@@ -432,6 +432,7 @@ which is what actually moves the number.
 | intersect.rs:705 | ps_center_gap | r − center-plane distance | m | OK |
 | geom `surfaces/radius.rs` (`Radius::of`, the cylinder's and the sphere's radius witness; each producer's row is `geom::rows::RadiusMint`'s) | surface_radius_positive / offset_radius_floor (`geom_brep::offset_surface`) / axis_vertex_radius (`sweep`'s revolve, a profile vertex's radial coordinate) / blend_cylinder_radius (`sweep`'s blend, a band cylinder's radius: predicate 3 on a straight spine) | the radius a cylinder or a sphere stores, decided positive on the run's band where the surface comes to exist (DESIGN `[sizes]`) | m | OK |
 | geom `surfaces/ring.rs` (`RingTorus::of`, the torus's ring witness, which `Surface::Torus` and its spiric `Curve3::Spiric` hold; the tube's row is the producer's, `geom::rows::RadiusMint`'s) | torus_tube_positive (a stated or derived torus: STEP import, the revolve's wall, the blend's corner) / offset_radius_floor (`geom_brep::offset_surface`) / ring_torus_convention | the tube `r`, then the ring half `R − r`, decided positive on the run's band (the file's at import) where the torus comes to exist (DESIGN `[sizes]`) | m | OK |
+| geom `surfaces/spheroid.rs` (`SpheroidRadii::of`, the spheroid's witness, which `Surface::Spheroid` holds; no caller outside tests) | geom::SpheroidEnd::Equatorial / geom::SpheroidEnd::Polar | the equatorial radius `a`, then the polar radius `c`, each decided positive on the run's band where the radii come to exist (DESIGN `[sizes]`) | m | OK |
 | geom `surfaces/sheet.rs` (`SpindleSheet::of`, the spindle sheet's witness, which `Surface::Spindle` holds; minted by `sweep`'s revolve at a wall whose arc reaches the axis) | spindle_tube_positive / spindle_far_end / spindle_not_sphere / spindle_horn_end | the tube `r`, then the range `−r < R ≤ r`, `R ≠ 0` of the signed `R`: `R + r` decided positive, `R` decided nonzero (its sign the side the sheet keeps), `R − r` decided negative or zero, each on the run's band where the sheet comes to exist (DESIGN `[sizes]`) | m | OK |
 | intersect.rs (`plane_sphere_section_read`) | ps_center_gap | the section radius `√((r−\|s\|)(r+\|s\|))`, whose sign is the gap's; it is then minted (`geom_core::Size::new`), and a root past the range refuses there (`SectionError::Size`), not here | m | OK (GERM conic-constructions audit) |
 | intersect.rs:834–882 | cc_* (`cc_radius_equality`, `cc_axes_parallel`, `cc_coaxial` and `cc_coaxial_floor`, `cc_parallel_gap` and `cc_parallel_gap_floor`, `cc_axes_coplanar`) | lengths / sin×extent / common-perpendicular; the coaxial distance and the gap each summed with the axes' sin×lever (`decide_across`) | m | OK |
@@ -886,7 +887,7 @@ which is what actually moves the number.
 | boolean/insert.rs (`blocked`), boolean/slit.rs (`pieces_hold`), boolean/ops/interior_cuts.rs (`read_loop_tube`), boolean/face_reading.rs (`first_held`) and boolean/sectors.rs (`ends_apart`) | InsertRead::CutHeld / SlitRead::EdgeInFace / InteriorCutRead::LoopCrosses / FaceReadingRead::WindowHeld / SectorPairRead::EndsApart | the reader door's questions (`geom_core::ladder::climb_any`, `geom_core::k_stats::asked`): whether some run at a shared corner holds another pair's cut, some piece of an edge is in a face, a loop crosses a meridian, a face may hold some unplaced stretch of an edge, and some end of two edges that share a run is apart; no margin, the readings' own rows are the attempt's | — | OK |
 | census.rs (`line_holds_another_edge`, `wedges_overlap`, `shared_edge_run`, `planar_interiors_meet`, `arc_interiors_meet`, `face_interiors_meet`, `shared_interior_witness`, `rest_place`, `probe_vertices`) | CensusRead::LineHeld / CensusRead::WedgesOverlap / CensusRead::RunShared / CensusRead::PlanarShared / CensusRead::PiecesShared / CensusRead::FacesShared / CensusRead::PlaceMeets / CensusRead::PlaceRests / CensusRead::VertexInside / CensusRead::VertexOutside | the reader door's questions (`geom_core::ladder::climb_any`, `geom_core::k_stats::ask`, `asked_bare`, `read_in_turn_with`), Positive yes and Negative no: whether another line edge overlaps one along its line, two edges' wedges overlap, two boundaries share a run, two flat faces share interior, two faces do by their boundaries' pieces, two faces do by a place found or else by those pieces, a search finds a place two faces' interiors meet at, or rest on each other over an area at, a no of either search being no certificate, and a vertex of one solid is inside another, or else outside it; no margin, the readings' own rows are the attempt's | — | OK |
 | boolean/overlap.rs (`any_corner_meets`) | OverlapRead::CornerMeets | the reader door's question (`geom_core::ladder::climb_any`): whether any corner of the other face meets a piece of an edge; no margin, the readings' own rows are the attempt's | — | OK |
-| boolean/overlap.rs (`any_stretches_meet`) | OverlapRead::PartsMeet | the reader door's question (`geom_core::ladder::climb_any`): whether any stretch of one part's outline meets one of the other's; no margin, the readings' own rows are the attempt's | — | OK |
+| boolean/overlap.rs (`any_says_they_meet`) | OverlapRead::PartsMeet | the reader door's question (`geom_core::ladder::climb_any`): whether any stretch of one part's outline meets one of the other's, or lies inside the other; no margin, the readings' own rows are the attempt's | — | OK |
 | boolean/sectors.rs (`rays_within`) | WithinSectorRead::RayWithin | the reader door's question (`geom_core::ladder::climb_every`): whether a ray lies within every corner it is read against; no margin, the readings' own rows are the attempt's | — | OK |
 | boolean/vtxfac.rs (`partner_side`) | PartnerSideRead::Side / PartnerSideRead::Along / PartnerSideRead::AlongHow | the reader door's question (`geom_core::k_stats::asked`), its answer stating all three: which side of a pierced face a paired vertex's link lies on, Positive outside, Negative inside, Zero neither; whether it runs along the face, Negative nowhere, Zero at a bound, Positive so that its side is not read; and how, Positive a curved face, Negative a face on the face, Zero otherwise; no margin, the readings' own rows are the attempt's | — | OK |
 | k_stats.rs (`unanswered`) | geom_core::DoorRead::Unanswered | the reader door's own word that a question ended without an answer and on no margin (a limit, a walk that cannot run), Zero; no margin | — | OK |
@@ -3873,6 +3874,35 @@ Notes (verified honest, kept for the design conversation):
   site; `LEDGER_FLAGGED_SITES` does not move. Rows, in `topo`
   `face_boxes`: `a_finish_hands_its_boxes_to_the_next_operation` and
   `a_finishs_boxes_leave_their_escalations_and_no_verdict`.
+- **F95** (added by ATTEMPTS' crease spans) the carrying of a crease's sign
+  over one span of its walk (`geom-brep/src/edge_wedge.rs`
+  `WedgeWalk::covers`): the turn of the faces' normals on each size of cell,
+  and the stations read where the span is halved. Every row keeps its own
+  dimension.
+  - What keeps its verdicts off the log is that **how a span is cut turns on
+    how wide the box is**. A box's bound on the turn is wider than its
+    member's, so it halves a span that the member carries whole, and reads a
+    station there that the member does not. Logged, those verdicts would part
+    the two where nothing turned.
+  - The answer is logged, once for each span, as `WedgeChartRead::Span`
+    `Positive`: the crease keeps its sign over it. Any cut that carries every
+    piece proves that.
+  - What a carried piece **leaves undecided is on the record**: what the size
+    of cell that carries it read past, as whether a closed wall's seam is
+    reached, and what is open at a middle station. A size that does not carry
+    leaves nothing where a finer one, or the halves, do. Where the halves
+    refuse or leave something open, the span's own reading leads their one
+    escalation, since a narrower box may carry the span whole.
+
+  **Kind: search.** **Carried as `k_stats::unlogged_but_escalations("F95",
+  ..)`**, its escalations forwarded either way. Not a `decide_flagged` site;
+  `LEDGER_FLAGGED_SITES` does not move. Rows, in `geom-brep`
+  `edge_wedge/tests/carry_rows.rs`:
+  `a_span_carried_in_halves_leaves_nothing_open`,
+  `a_carried_span_leaves_one_verdict_however_it_is_cut`,
+  `a_carried_span_says_what_its_walls_left_open`,
+  `a_box_of_walls_turning_together_answers_as_every_member` and
+  `a_box_about_a_walls_seam_answers_as_every_member`.
 
 - **F96** (added by SECTARMS's glued-face unit)
   `topo/src/boolean/reduce.rs` `quoted`: the offset, a length, of a corner
