@@ -63,7 +63,7 @@ fn a_plane_that_leans_by_the_band_off_two_far_stretches_is_refused_at_the_sectio
         let refused = split(lean * band.zero()).err();
         assert!(
             matches!(&refused, Some(SplitError::Join(JoinError::Escalated { diag, .. }))
-                if diag.predicate == Some(SectionPoseRead::PlaneCylinderParallel.erased())),
+                if diag.predicate == SectionPoseRead::PlaneCylinderParallel.erased()),
             "lean {lean} zeros: {refused:?}"
         );
     }
