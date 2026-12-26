@@ -14,8 +14,8 @@ use crate::fixture::{
 use editor_core::names::{EntityKey, EntityRef, Entry};
 use editor_core::{
     Axis3, DocEdit, DocumentId, DrawnPiece, EditError, EvalOptions, Formula, Label, LoftFacing,
-    LoftFault, LoftMatch, LoftRim, LoftSection, LoftStrut, LoftStrutEnd, LoopProgram, Maintenance,
-    Node, NodeErrorKind, PartEnd, PersistError, PieceRole, ProfileDoc, ProfileProgram,
+    LoftFault, LoftMatch, LoftRim, LoftSection, LoftStrut, LoftStrutEnd, LoopEntry, LoopProgram,
+    Maintenance, Node, NodeErrorKind, PartEnd, PersistError, PieceRole, ProfileDoc, ProfileProgram,
     RecipeNodeId, RoleSeg, SectionId, SlotId, SnapshotError, StableName, StationMove, StepId,
     StrutFault, StrutId, StrutIdBreak, StrutIdFault, ValuePayload,
 };
@@ -82,7 +82,7 @@ fn empty(label: &str) -> ProfileDoc {
 }
 
 /// A profile of `loops`.
-fn profile(doc: ProfileDoc, loops: Vec<LoopProgram<Formula>>) -> (ProfileDoc, RecipeNodeId) {
+fn profile(doc: ProfileDoc, loops: Vec<LoopEntry<Formula>>) -> (ProfileDoc, RecipeNodeId) {
     insert(
         doc,
         Node::Profile(ProfileProgram {
@@ -95,7 +95,7 @@ fn profile(doc: ProfileDoc, loops: Vec<LoopProgram<Formula>>) -> (ProfileDoc, Re
 
 /// A profile of one loop, labelled.
 fn drawn(doc: ProfileDoc, label: &str, loop_: LoopProgram<Formula>) -> (ProfileDoc, RecipeNodeId) {
-    let (doc, id) = profile(doc, vec![loop_]);
+    let (doc, id) = profile(doc, vec![loop_.into()]);
     let label = Some(Label::new(label).unwrap());
     (step(doc, DocEdit::SetLabel { node: id, label }).0, id)
 }
@@ -233,7 +233,7 @@ fn redrawn(
     doc.apply(
         &DocEdit::SetProgram {
             node: profile,
-            loops: vec![loop_],
+            loops: vec![loop_.into()],
             ids: vec![keep],
             fresh: Vec::new(),
         },
@@ -305,7 +305,7 @@ fn a_rectangle_lofts_to_a_circle_and_follows_it() {
         doc,
         DocEdit::SetProgram {
             node: b,
-            loops: vec![circle(4.0)],
+            loops: vec![circle(4.0).into()],
             ids: vec![vec![Some(c)]],
             fresh: Vec::new(),
         },
@@ -388,7 +388,7 @@ fn struts_that_share_a_point_build_the_convex_hull() {
         doc,
         DocEdit::SetProgram {
             node: b,
-            loops: vec![circle(3.0)],
+            loops: vec![circle(3.0).into()],
             ids: vec![vec![Some(c)]],
             fresh: Vec::new(),
         },
@@ -824,7 +824,7 @@ fn a_split_carries_the_match() {
 fn drawn_loops(
     doc: ProfileDoc,
     label: &str,
-    loops: Vec<LoopProgram<Formula>>,
+    loops: Vec<LoopEntry<Formula>>,
 ) -> (ProfileDoc, RecipeNodeId, Vec<Vec<StepId>>) {
     let (doc, id) = insert(
         doc,
@@ -872,9 +872,9 @@ fn corner_walls_of_an_outline_and_a_hole_hold_through_an_edit_and_a_file() {
             ],
         ]
     };
-    let programs = |of: &[Vec<P>; 2]| -> Vec<LoopProgram<Formula>> {
+    let programs = |of: &[Vec<P>; 2]| -> Vec<LoopEntry<Formula>> {
         of.iter()
-            .map(|p| LoopProgram::polygon(p.iter().copied()).unwrap())
+            .map(|p| LoopProgram::polygon(p.iter().copied()).unwrap().into())
             .collect()
     };
     // Every strut by its vertices: two sides of the hexagon to a corner.
@@ -1148,12 +1148,12 @@ fn a_circle_split_in_two_is_said_as_written() {
 }
 
 /// A square plate with one hole or more.
-fn plate(holes: Vec<LoopProgram<Formula>>) -> Vec<LoopProgram<Formula>> {
-    core::iter::once(square(8.0)).chain(holes).collect()
+fn plate(holes: Vec<LoopEntry<Formula>>) -> Vec<LoopEntry<Formula>> {
+    core::iter::once(square(8.0).into()).chain(holes).collect()
 }
 
 /// The refusal of the lofts through `profiles` joined in order.
-fn said_in_order(profiles: Vec<Vec<LoopProgram<Formula>>>) -> String {
+fn said_in_order(profiles: Vec<Vec<LoopEntry<Formula>>>) -> String {
     let mut doc = empty("loft-match-in-order");
     let mut ids = Vec::new();
     for (k, loops) in (0u8..).zip(profiles) {
@@ -1180,9 +1180,9 @@ fn said_in_order(profiles: Vec<Vec<LoopProgram<Formula>>>) -> String {
 #[test]
 fn in_order_names_the_loops_as_their_profiles_write_them() {
     let hole = || LoopProgram::circle(0.0, 0.0, 1.0).unwrap();
-    let mut hole_first = plate(vec![hole()]);
+    let mut hole_first = plate(vec![hole().into()]);
     hole_first.reverse();
-    let text = said_in_order(vec![hole_first, plate(vec![square(1.0)])]);
+    let text = said_in_order(vec![hole_first, plate(vec![square(1.0).into()])]);
     assert!(
         text.contains("but loop 0 of \"A\"") && text.contains(" and loop 1 of \"B\""),
         "{text}"
@@ -1191,15 +1191,19 @@ fn in_order_names_the_loops_as_their_profiles_write_them() {
     let at = |x: f64| LoopProgram::circle(x, 0.0, 0.5).unwrap();
     let cut = LoopProgram::rectangle(2.0, 0.0, 1.0, 1.0).unwrap();
     let text = said_in_order(vec![
-        plate(vec![at(-2.0), at(2.0)]),
-        plate(vec![at(-2.0), cut]),
+        plate(vec![at(-2.0).into(), at(2.0).into()]),
+        plate(vec![at(-2.0).into(), cut.into()]),
     ]);
     assert!(
         text.contains("but loop 2 of \"A\"") && text.contains(" and loop 2 of \"B\""),
         "{text}"
     );
 
-    let text = said_in_order(vec![vec![square(2.0)], vec![square(3.0)], vec![hole()]]);
+    let text = said_in_order(vec![
+        vec![square(2.0).into()],
+        vec![square(3.0).into()],
+        vec![hole().into()],
+    ]);
     assert!(
         text.contains("but \"A\"") && text.contains(" and \"C\"") && !text.contains("\"B\""),
         "{text}"
@@ -1217,7 +1221,7 @@ fn an_ellipse_is_refused_for_its_wall_and_not_its_vertices() {
         [square(2.0), oval()],
         [oval(), oval()],
     ] {
-        let text = said_in_order(vec![vec![first], vec![second]]);
+        let text = said_in_order(vec![vec![first.into()], vec![second.into()]]);
         assert!(
             text.contains("is an ellipse arc, whose wall the kernel does not build yet")
                 && text.ends_with("Recourse: draw that side with lines and circular arcs"),
@@ -1232,9 +1236,9 @@ fn an_ellipse_is_refused_for_its_wall_and_not_its_vertices() {
 fn unlabelled_and_twin_profiles_are_told_apart() {
     for label in [None, Some("P")] {
         let doc = empty("loft-match-twins");
-        let (mut doc, a) = profile(doc, vec![square(2.0)]);
+        let (mut doc, a) = profile(doc, vec![square(2.0).into()]);
         let b;
-        (doc, b) = profile(doc, vec![split_circle(3, 0.0)]);
+        (doc, b) = profile(doc, vec![split_circle(3, 0.0).into()]);
         if let Some(label) = label {
             for node in [a, b] {
                 let label = Some(Label::new(label).unwrap());
@@ -1280,12 +1284,12 @@ fn struts_on_a_repeated_holes_sides_build_and_cross_a_split() {
     // A step the cut leaves behind, so that the part mints another index.
     let (doc, _) = drawn(empty("loft-match-repeated"), "Aside", square(3.0));
     let (doc, k) = index(doc, "k", 2);
-    let holes = || LoopProgram::Each {
+    let holes = || LoopEntry::Each {
         index: Formula::var(k, editor_core::Dimension::Count),
-        body: Box::new(LoopProgram::Circle {
+        body: LoopProgram::Circle {
             centre: [Formula::mul(scalar_of(k), len(2.5)).unwrap(), len(0.0)],
             radius: len(1.0),
-        }),
+        },
     };
     let (doc, a) = profile(doc, plate(vec![holes()]));
     let (doc, b) = profile(doc, plate(vec![holes()]));
@@ -1348,7 +1352,7 @@ fn a_match_written_again_is_read_afresh_over_a_prior() {
 /// not taken for a strut of the first's loop.
 #[test]
 fn a_strut_across_loops_refuses() {
-    let holed = || plate(vec![LoopProgram::circle(0.0, 0.0, 1.0).unwrap()]);
+    let holed = || plate(vec![LoopProgram::circle(0.0, 0.0, 1.0).unwrap().into()]);
     let (doc, a) = profile(empty("loft-match-loops-apart"), holed());
     let (doc, b) = profile(doc, holed());
     let (p, q) = (loop_steps(&doc, a), loop_steps(&doc, b));
@@ -1753,9 +1757,12 @@ fn a_wrap_that_cannot_be_built_refuses_in_the_authors_words() {
     let square_at = |x: f64| LoopProgram::rectangle(x, 0.0, 1.5, 1.5).unwrap();
     let (doc, a) = profile(
         empty("loft-wrap-holes"),
-        plate(vec![square_at(-2.0), square_at(2.0)]),
+        plate(vec![square_at(-2.0).into(), square_at(2.0).into()]),
     );
-    let (doc, b) = profile(doc, plate(vec![square_at(2.0), square_at(-2.0)]));
+    let (doc, b) = profile(
+        doc,
+        plate(vec![square_at(2.0).into(), square_at(-2.0).into()]),
+    );
     let (doc, loft) = insert(doc, lofted(a, b, 6.0, LoftMatch::Wrap));
     let (_, words) = said(&doc, loft);
     assert!(words.contains("meet or cross"), "{words}");
@@ -2026,7 +2033,7 @@ fn rephased(doc: &ProfileDoc, circle: RecipeNodeId, phase: f64) -> ProfileDoc {
     let id = steps(doc, circle)[0];
     let edit = DocEdit::SetProgram {
         node: circle,
-        loops: vec![neck(phase)],
+        loops: vec![neck(phase).into()],
         ids: vec![vec![Some(id)]],
         fresh: Vec::new(),
     };

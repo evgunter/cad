@@ -255,7 +255,7 @@ fn slab(w_dist: Option<Distribution>, d_dist: Option<Distribution>) -> Slab {
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);
     let profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![chain],
+        loops: vec![chain.into()],
         ids: Vec::new(),
         on: None,
     }));
@@ -267,7 +267,8 @@ fn slab(w_dist: Option<Distribution>, d_dist: Option<Distribution>) -> Slab {
     let cube_profile = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
             LoopProgram::polygon([(5.0, 5.0), (6.0, 5.0), (6.0, 6.0), (5.0, 6.0)])
-                .expect("finite corners"),
+                .expect("finite corners")
+                .into(),
         ],
         ids: Vec::new(),
         on: None,
@@ -324,11 +325,13 @@ pub(crate) fn fit(r_dist: Option<Distribution>) -> (ProfileDoc, VarId) {
     let bore_p = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
             LoopProgram::polygon([(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)])
-                .expect("finite corners"),
+                .expect("finite corners")
+                .into(),
             LoopProgram::Circle {
                 centre: [len(0.0), len(0.0)],
                 radius: len(0.5),
-            },
+            }
+            .into(),
         ],
         ids: Vec::new(),
         on: None,
@@ -339,10 +342,13 @@ pub(crate) fn fit(r_dist: Option<Distribution>) -> (ProfileDoc, VarId) {
         slide: editor_core::straight(),
     });
     let pin_p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::Circle {
-            centre: [len(0.1), len(0.0)],
-            radius: param("r", Dimension::Length),
-        }],
+        loops: vec![
+            LoopProgram::Circle {
+                centre: [len(0.1), len(0.0)],
+                radius: param("r", Dimension::Length),
+            }
+            .into(),
+        ],
         ids: Vec::new(),
         on: None,
     }));
@@ -382,7 +388,8 @@ fn caps(h_dist: Option<Distribution>) -> (ProfileDoc, VarId, VarId) {
     let pa = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
             LoopProgram::polygon([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)])
-                .expect("finite corners"),
+                .expect("finite corners")
+                .into(),
         ],
         ids: Vec::new(),
         on: None,
@@ -395,7 +402,8 @@ fn caps(h_dist: Option<Distribution>) -> (ProfileDoc, VarId, VarId) {
     let pb = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
             LoopProgram::polygon([(3.0, 0.0), (4.0, 0.0), (4.0, 1.0), (3.0, 1.0)])
-                .expect("finite corners"),
+                .expect("finite corners")
+                .into(),
         ],
         ids: Vec::new(),
         on: None,
@@ -454,13 +462,13 @@ fn loft() -> (ProfileDoc, VarId) {
     // it up the first's z.
     let (c0, _) = section(0.0);
     let p0 = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![c0],
+        loops: vec![c0.into()],
         ids: Vec::new(),
         on: None,
     }));
     let (c1, z1) = section(1.0);
     let p1 = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![c1],
+        loops: vec![c1.into()],
         ids: Vec::new(),
         on: None,
     }));

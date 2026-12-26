@@ -213,6 +213,7 @@ mod over_base_review_rows;
 pub use over_base::OverBase;
 pub mod cover;
 mod draft;
+pub(crate) mod edges_apart;
 pub mod entity;
 pub mod euler;
 pub mod euler_kill;
@@ -2156,7 +2157,6 @@ pub use chart_region::ChartRegionRead;
 pub use chord_join::ChordJoinRead;
 pub use chord_join::{
     ApexSectionReading, ConicCrossingsCase, JoinError, SectionEndReading, SectionPinMiss,
-    TangentArc,
 };
 pub use clearance::ClearanceRead;
 pub use contain::ContainRead;

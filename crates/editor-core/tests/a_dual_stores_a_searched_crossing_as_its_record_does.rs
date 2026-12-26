@@ -112,7 +112,7 @@ fn document(radius: f64) -> (ProfileDoc, RecipeNodeId) {
     let (doc, profile) = fixture::insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Chain(steps)],
+            loops: vec![LoopProgram::Chain(steps).into()],
             ids: Vec::new(),
             on: Some(DrawnOn {
                 frame,

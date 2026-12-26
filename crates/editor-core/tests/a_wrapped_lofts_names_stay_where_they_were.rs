@@ -7,13 +7,14 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::fixture::{insert, len, run};
 use editor_core::{
-    Axis3, DocEdit, EntityKind, EvalOptions, Formula, LoftMatch, LoftSection, LoopProgram, Node,
-    ProfileDoc, ProfileProgram, RecipeNodeId, StableName, StationMove, StepId, ValuePayload,
+    Axis3, DocEdit, EntityKind, EvalOptions, Formula, LoftMatch, LoftSection, LoopEntry,
+    LoopProgram, Node, ProfileDoc, ProfileProgram, RecipeNodeId, StableName, StationMove, StepId,
+    ValuePayload,
 };
 use geom_core::Tol;
 use test_utils::fuzz;
 
-type Loops = Vec<LoopProgram<Formula>>;
+type Loops = Vec<LoopEntry<Formula>>;
 
 fn empty(label: &str) -> ProfileDoc {
     ProfileDoc::empty_derived(label, Tol::witness())
@@ -180,12 +181,16 @@ fn a_name_is_not_given_to_another_part_when_directions_meet() {
 
 fn names_stay_put(what: &str, angle: f64) {
     let round = LoopProgram::circle_split(0.0, 0.0, 3.0, 3, 0.05).unwrap();
-    let (doc, a) = profile(empty("wrap-pass"), vec![turned_rounded(0.3)]);
-    let (doc, b) = profile(doc, vec![turned_rounded(0.5)]);
-    let (doc, c) = profile(doc, vec![round]);
+    let (doc, a) = profile(empty("wrap-pass"), vec![turned_rounded(0.3).into()]);
+    let (doc, b) = profile(doc, vec![turned_rounded(0.5).into()]);
+    let (doc, c) = profile(doc, vec![round.into()]);
     let (doc, loft) = stacked(doc, &[a, b, c], 1);
     let before = spans(&doc, loft, 10.0);
-    let after = spans(&redrawn(&doc, a, vec![turned_rounded(angle)]), loft, 10.0);
+    let after = spans(
+        &redrawn(&doc, a, vec![turned_rounded(angle).into()]),
+        loft,
+        10.0,
+    );
     let mut moved = Vec::new();
     for (name, was) in &before {
         if let Some(is) = after.get(name)
@@ -257,7 +262,7 @@ fn every_part_of_a_random_stack_has_a_name_of_its_own() {
         let mut doc = empty("wrap-stack");
         let mut of = Vec::new();
         for r in [12.0, 9.0, 11.0] {
-            let loops = vec![one(r), one(2.0)];
+            let loops = vec![one(r).into(), one(2.0).into()];
             let (next, id) = profile(doc, loops);
             doc = next;
             of.push(id);
@@ -275,10 +280,10 @@ fn every_part_of_a_random_stack_has_a_name_of_its_own() {
 #[test]
 fn a_bottles_shoulder_evaluates_from_a_document() {
     for upside_down in [false, true] {
-        let (doc, a) = profile(empty("wrap-bottle"), vec![turned(9.0, 0.0)]);
-        let (doc, b) = profile(doc, vec![turned(8.0, 0.0)]);
+        let (doc, a) = profile(empty("wrap-bottle"), vec![turned(9.0, 0.0).into()]);
+        let (doc, b) = profile(doc, vec![turned(8.0, 0.0).into()]);
         let round = LoopProgram::circle(0.0, 0.0, 2.0).unwrap();
-        let (doc, c) = profile(doc, vec![round]);
+        let (doc, c) = profile(doc, vec![round.into()]);
         let mut of = [a, b, c];
         if upside_down {
             of.reverse();
@@ -295,9 +300,9 @@ fn listed_struts_that_are_one_edge_in_a_slab_evaluate_from_a_document() {
     use editor_core::{DrawnPiece, LoftStrut, LoftStrutEnd, PieceRole};
     let ring = |n: u32, r: f64| LoopProgram::circle_split(0.0, 0.0, r, n, 0.02).unwrap();
     for upside_down in [false, true] {
-        let (doc, a) = profile(empty("wrap-listed"), vec![ring(4, 3.0)]);
-        let (doc, b) = profile(doc, vec![ring(4, 3.0)]);
-        let (doc, c) = profile(doc, vec![ring(5, 2.0)]);
+        let (doc, a) = profile(empty("wrap-listed"), vec![ring(4, 3.0).into()]);
+        let (doc, b) = profile(doc, vec![ring(4, 3.0).into()]);
+        let (doc, c) = profile(doc, vec![ring(5, 2.0).into()]);
         let mut of = [
             (a, [0, 1, 2, 2, 3]),
             (b, [0, 1, 2, 2, 3]),
@@ -353,10 +358,10 @@ fn a_triangular_bottles_shoulder_evaluates_from_a_document() {
     let ring = |r: f64| {
         LoopProgram::polygon([0.1f64, 2.2, 4.3].map(|t| (r * t.cos(), r * t.sin()))).unwrap()
     };
-    let (doc, a) = profile(empty("wrap-triangle"), vec![ring(9.0)]);
-    let (doc, b) = profile(doc, vec![ring(8.0)]);
+    let (doc, a) = profile(empty("wrap-triangle"), vec![ring(9.0).into()]);
+    let (doc, b) = profile(doc, vec![ring(8.0).into()]);
     let round = LoopProgram::circle(0.0, 0.0, 2.0).unwrap();
-    let (doc, c) = profile(doc, vec![round]);
+    let (doc, c) = profile(doc, vec![round.into()]);
     let (doc, loft) = stacked(doc, &[a, b, c], 1);
     assert!(whole(&doc, loft).is_some());
 }

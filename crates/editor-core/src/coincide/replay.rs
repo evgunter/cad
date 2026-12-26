@@ -1366,7 +1366,7 @@ mod tests {
             crate::ProgramStep::Start(crate::test_support::len2(square[0])),
         );
         let profile = crate::Node::Profile(crate::ProfileProgram {
-            loops: vec![crate::LoopProgram::Chain(steps)],
+            loops: vec![crate::LoopProgram::Chain(steps).into()],
             ids: Vec::new(),
             on: None,
         });

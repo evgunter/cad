@@ -810,7 +810,11 @@ fn rod(
     let (doc, profile) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::circle_split(cx, cy, r, 2, start).expect("a finite circle")],
+            loops: vec![
+                LoopProgram::circle_split(cx, cy, r, 2, start)
+                    .expect("a finite circle")
+                    .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
@@ -914,7 +918,7 @@ fn revolved(
     let (doc, p) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![meridian],
+            loops: vec![meridian.into()],
             ids: Vec::new(),
             on: None,
         }),

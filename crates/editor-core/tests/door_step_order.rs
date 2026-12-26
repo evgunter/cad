@@ -14,14 +14,14 @@ use crate::corpus::eval;
 use crate::fixture::{self, len, len2, scl};
 use crate::wire::doctored;
 use editor_core::{
-    Dimension, DocEdit, EditError, Formula, FreeVar, LoopProgram, Node, NodeErrorKind,
+    Dimension, DocEdit, EditError, Formula, FreeVar, LoopEntry, LoopProgram, Node, NodeErrorKind,
     PersistError, ProfileDoc, ProfileProgram, ProgramRefusal, ProgramStep, ProgramTarget,
     RecipeNodeId, VarDecl, VarName, load, save,
 };
 use geom_core::Tol;
 use profile::{PathErrorKind, ReplayErrorKind};
 
-fn profile(loops: Vec<LoopProgram<Formula>>) -> editor_core::AuthoredNode {
+fn profile(loops: Vec<LoopEntry<Formula>>) -> editor_core::AuthoredNode {
     Node::Profile(ProfileProgram {
         loops,
         ids: Vec::new(),
@@ -52,7 +52,7 @@ fn refused_when_evaluated(doc: &ProfileDoc, id: RecipeNodeId) -> (usize, PathErr
 
 /// The insert door holds `loops`, the load door holds the document
 /// saved, and evaluation refuses both at the same step in the same class.
-fn held_then_refused(doc: &ProfileDoc, loops: Vec<LoopProgram<Formula>>) -> (usize, PathErrorKind) {
+fn held_then_refused(doc: &ProfileDoc, loops: Vec<LoopEntry<Formula>>) -> (usize, PathErrorKind) {
     let (doc, id) = fixture::insert(doc.clone(), profile(loops));
     let refused = refused_when_evaluated(&doc, id);
     let text = save(&doc, Tol::witness()).expect("the save door judges no order of steps");
@@ -62,7 +62,7 @@ fn held_then_refused(doc: &ProfileDoc, loops: Vec<LoopProgram<Formula>>) -> (usi
 }
 
 /// A split circle's count, as the insert door refuses it.
-fn refused_at_insert(doc: &ProfileDoc, loops: Vec<LoopProgram<Formula>>) -> (u32, PathErrorKind) {
+fn refused_at_insert(doc: &ProfileDoc, loops: Vec<LoopEntry<Formula>>) -> (u32, PathErrorKind) {
     match fixture::insert_refused(doc, profile(loops)) {
         EditError::ProfileProgramRefused { refusal, .. } => match *refusal {
             ProgramRefusal::Order {
@@ -106,15 +106,18 @@ fn point(x: f64, y: f64) -> ProgramTarget<Formula> {
 
 /// A fillet opened off `(0, 0)` heading `+x`, its arrival anchored at
 /// `(4, 2)`, then `leg` from that anchor, closing back.
-fn after_an_open_fillet(leg: ProgramStep<Formula>) -> Vec<LoopProgram<Formula>> {
-    vec![LoopProgram::Chain(vec![
-        ProgramStep::Start(len2([0.0, 0.0])),
-        toward(1.0, 0.0),
-        ProgramStep::Fillet(len(0.5)),
-        ProgramStep::At(len2([4.0, 2.0])),
-        leg,
-        ProgramStep::LineTo(ProgramTarget::Start),
-    ])]
+fn after_an_open_fillet(leg: ProgramStep<Formula>) -> Vec<LoopEntry<Formula>> {
+    vec![
+        LoopProgram::Chain(vec![
+            ProgramStep::Start(len2([0.0, 0.0])),
+            toward(1.0, 0.0),
+            ProgramStep::Fillet(len(0.5)),
+            ProgramStep::At(len2([4.0, 2.0])),
+            leg,
+            ProgramStep::LineTo(ProgramTarget::Start),
+        ])
+        .into(),
+    ]
 }
 
 /// **An arc leg off a fillet's open arrival is held at both doors and
@@ -190,10 +193,13 @@ fn a_fused_arc_off_an_open_fillet_refuses_when_evaluated() {
 #[test]
 fn an_arc_closing_on_its_own_entry_refuses_when_evaluated() {
     let doc = ProfileDoc::empty_derived("door-step-order-entry", Tol::witness());
-    let closing = vec![LoopProgram::Chain(vec![
-        ProgramStep::Start(len2([1.0, 2.0])),
-        ProgramStep::ArcOnto(ProgramTarget::StartArriving),
-    ])];
+    let closing = vec![
+        LoopProgram::Chain(vec![
+            ProgramStep::Start(len2([1.0, 2.0])),
+            ProgramStep::ArcOnto(ProgramTarget::StartArriving),
+        ])
+        .into(),
+    ];
     assert_eq!(
         held_then_refused(&doc, closing),
         (1, PathErrorKind::DegenerateArcChord)
@@ -210,7 +216,9 @@ fn a_file_whose_chain_opens_with_an_anchor_loads_and_refuses_when_evaluated() {
     let (doc, id) = fixture::insert(
         doc,
         profile(vec![
-            LoopProgram::polygon([(0.0, 0.0), (1.0, 0.0), (0.0, 1.0)]).expect("finite"),
+            LoopProgram::polygon([(0.0, 0.0), (1.0, 0.0), (0.0, 1.0)])
+                .expect("finite")
+                .into(),
         ]),
     );
     let text = save(&doc, Tol::witness()).expect("saves");
@@ -244,15 +252,15 @@ fn a_circle_split_of_one_arc_refuses_at_both_doors() {
         phase: Formula::zero(editor_core::Dimension::Angle),
     };
     assert_eq!(
-        refused_at_insert(&doc, vec![split(1)]),
+        refused_at_insert(&doc, vec![split(1).into()]),
         (0, PathErrorKind::CircleSplitCount),
         "the insert door"
     );
-    let (doc, four) = fixture::insert(doc, profile(vec![split(4)]));
+    let (doc, four) = fixture::insert(doc, profile(vec![split(4).into()]));
     let text = save(&doc, Tol::witness()).expect("the four-arc split saves");
     let mangled = doctored(&text, |v| {
-        v["snapshot"]["nodes"][four.0.to_string()]["Profile"]["loops"][0]["CircleSplit"]["n"] =
-            serde_json::json!(1);
+        v["snapshot"]["nodes"][four.0.to_string()]["Profile"]["loops"][0]["Drawn"]["CircleSplit"]
+            ["n"] = serde_json::json!(1);
     });
     assert_eq!(
         refused_at_load(&mangled),

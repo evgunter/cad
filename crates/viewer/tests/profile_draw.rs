@@ -136,13 +136,16 @@ fn a_profile_refused_before_any_leg_stands_in_as_its_centre() {
     let (doc, refused) = inserted(
         &doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Circle {
-                centre: [
-                    Formula::zero(Dimension::Length),
-                    Formula::zero(Dimension::Length),
-                ],
-                radius: Formula::named(r.clone(), Dimension::Length),
-            }],
+            loops: vec![
+                LoopProgram::Circle {
+                    centre: [
+                        Formula::zero(Dimension::Length),
+                        Formula::zero(Dimension::Length),
+                    ],
+                    radius: Formula::named(r.clone(), Dimension::Length),
+                }
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
@@ -211,7 +214,7 @@ fn a_validated_sub_tolerance_arc_draws_as_its_line() {
     let profile = common::session_insert(
         &mut session,
         SessionOp::AddProfile {
-            loops: vec![common::shape(&template)],
+            loops: vec![common::shape(&template).into()],
         },
     );
     session.pump();
@@ -256,8 +259,8 @@ fn a_crossed_profile_stands_in_as_its_loops_with_the_crossing_lit() {
         &doc,
         Node::Profile(ProfileProgram {
             loops: vec![
-                common::rectangle_at([0.0, 0.0], 0.08, 0.05),
-                common::circle_at([0.04, 0.0], 0.0125),
+                common::rectangle_at([0.0, 0.0], 0.08, 0.05).into(),
+                common::circle_at([0.04, 0.0], 0.0125).into(),
             ],
             ids: Vec::new(),
             on: None,
@@ -355,14 +358,15 @@ fn a_profile_reading_a_deleted_variable_stands_in() {
         &doc,
         Node::Profile(ProfileProgram {
             loops: vec![
-                common::rectangle_at([0.0, 0.0], 0.08, 0.05),
+                common::rectangle_at([0.0, 0.0], 0.08, 0.05).into(),
                 LoopProgram::Circle {
                     centre: [
                         Formula::zero(Dimension::Length),
                         Formula::zero(Dimension::Length),
                     ],
                     radius: Formula::named(r.clone(), Dimension::Length),
-                },
+                }
+                .into(),
             ],
             ids: Vec::new(),
             on: None,
@@ -409,14 +413,15 @@ fn a_hole_refused_at_its_one_step_lights_a_place() {
         &doc,
         Node::Profile(ProfileProgram {
             loops: vec![
-                common::rectangle_at([0.0, 0.0], 0.08, 0.05),
+                common::rectangle_at([0.0, 0.0], 0.08, 0.05).into(),
                 LoopProgram::Circle {
                     centre: [
                         Formula::zero(Dimension::Length),
                         Formula::zero(Dimension::Length),
                     ],
                     radius: Formula::named(r.clone(), Dimension::Length),
-                },
+                }
+                .into(),
             ],
             ids: Vec::new(),
             on: None,
@@ -541,8 +546,8 @@ fn the_crossed_fixtures_callout_is_not_at_a_corner() {
         &doc,
         Node::Profile(ProfileProgram {
             loops: vec![
-                common::rectangle_at([0.0, 0.0], 0.08, 0.05),
-                common::circle_at([0.04, 0.0], 0.0125),
+                common::rectangle_at([0.0, 0.0], 0.08, 0.05).into(),
+                common::circle_at([0.04, 0.0], 0.0125).into(),
             ],
             ids: Vec::new(),
             on: None,
@@ -582,14 +587,15 @@ fn a_deleted_variable_keeps_the_other_loop_and_lights_the_failing_one() {
         &doc,
         Node::Profile(ProfileProgram {
             loops: vec![
-                common::rectangle_at([0.0, 0.0], 0.08, 0.05),
+                common::rectangle_at([0.0, 0.0], 0.08, 0.05).into(),
                 LoopProgram::Circle {
                     centre: [
                         Formula::zero(Dimension::Length),
                         Formula::zero(Dimension::Length),
                     ],
                     radius: Formula::named(r.clone(), Dimension::Length),
-                },
+                }
+                .into(),
             ],
             ids: Vec::new(),
             on: None,
@@ -634,8 +640,8 @@ fn a_crossing_written_hole_first_lights_the_crossing() {
         &doc,
         Node::Profile(ProfileProgram {
             loops: vec![
-                common::circle_at([0.04, 0.0], 0.0125),
-                common::rectangle_at([0.0, 0.0], 0.08, 0.05),
+                common::circle_at([0.04, 0.0], 0.0125).into(),
+                common::rectangle_at([0.0, 0.0], 0.08, 0.05).into(),
             ],
             ids: Vec::new(),
             on: None,
@@ -769,8 +775,8 @@ fn a_failed_free_profiles_free_move_refusal_does_not_say_it_has_no_picture() {
         &doc,
         Node::Profile(ProfileProgram {
             loops: vec![
-                common::rectangle_at([0.0, 0.0], 0.08, 0.05),
-                common::circle_at([0.04, 0.0], 0.0125),
+                common::rectangle_at([0.0, 0.0], 0.08, 0.05).into(),
+                common::circle_at([0.04, 0.0], 0.0125).into(),
             ],
             ids: Vec::new(),
             on: None,

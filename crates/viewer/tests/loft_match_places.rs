@@ -86,7 +86,7 @@ fn holed_on(on_datum: [bool; 2]) -> (Doc<ProfileProgram>, [RecipeNodeId; 2], Rec
     let (doc, a) = inserted(
         &doc,
         profile(
-            vec![d_shape(0.02, false), hole(0.006)],
+            vec![d_shape(0.02, false).into(), hole(0.006).into()],
             on.clone().filter(|_| on_datum[0]),
         ),
         tol,
@@ -94,7 +94,7 @@ fn holed_on(on_datum: [bool; 2]) -> (Doc<ProfileProgram>, [RecipeNodeId; 2], Rec
     let (doc, b) = inserted(
         &doc,
         profile(
-            vec![d_shape(0.015, true), hole(0.004)],
+            vec![d_shape(0.015, true).into(), hole(0.004).into()],
             on.filter(|_| on_datum[1]),
         ),
         tol,
@@ -293,7 +293,7 @@ fn an_end_on_a_piece_its_step_dropped_is_not_said_as_one_that_stands() {
     let (doc, ring) = inserted(
         &doc,
         Node::Profile(ProfileProgram {
-            loops: vec![four],
+            loops: vec![four.into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -526,9 +526,9 @@ fn the_struts_drawn_for_wrap_are_the_lofts_own_seams() {
         frame: Operand::Var(frame),
         faces: Vec::new(),
     };
-    let (doc, a) = inserted(&doc, profile(rectangle, Some(on)), tol);
+    let (doc, a) = inserted(&doc, profile(rectangle.into(), Some(on)), tol);
     let circle = crate::common::circle_at([0.0, 0.0], r);
-    let (doc, b) = inserted(&doc, profile(circle, None), tol);
+    let (doc, b) = inserted(&doc, profile(circle.into(), None), tol);
     let up = 0.01;
     let station = vec![StationMove::Slide {
         along: Axis3::Z,
@@ -607,8 +607,8 @@ fn a_strut_that_turns_is_drawn_in_both_its_pieces() {
             on: None,
         })
     };
-    let (doc, a) = inserted(&doc, profile(rectangle), tol);
-    let (doc, b) = inserted(&doc, profile(circle), tol);
+    let (doc, a) = inserted(&doc, profile(rectangle.into()), tol);
+    let (doc, b) = inserted(&doc, profile(circle.into()), tol);
     let up = 0.01;
     let node = Node::Loft {
         first: a.into(),

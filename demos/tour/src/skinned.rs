@@ -553,7 +553,7 @@ fn corner_points(body: &pncad::topo::Body<f64>) -> Vec<[f64; 3]> {
 // where Python hands it to `Node.profile` or `Node.path`.
 fn s_duct_document(tol: Tol) -> (ProfileDoc, RecipeNodeId) {
     let drawn = |loop_: LoopProgram<Formula>| ProfileProgram {
-        loops: vec![loop_],
+        loops: vec![loop_.into()],
         ids: Vec::new(),
         on: None,
     };

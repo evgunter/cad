@@ -35,7 +35,7 @@ fn insert(steps: Vec<ProgramStep<editor_core::Formula>>) -> Result<(), ProgramRe
         &doc,
         &DocEdit::InsertNode {
             node: Box::new(Node::Profile(ProfileProgram {
-                loops: vec![LoopProgram::Chain(steps)],
+                loops: vec![LoopProgram::Chain(steps).into()],
                 ids: Vec::new(),
                 on: None,
             })),

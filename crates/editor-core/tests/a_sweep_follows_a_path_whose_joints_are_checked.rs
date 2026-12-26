@@ -121,9 +121,9 @@ fn drawn((far, near): (f64, f64), steps: Steps) -> (ProfileDoc, RecipeNodeId, Re
         "a_sweep_follows_a_path_whose_joints_are_checked",
         Tol::witness(),
     );
-    let program = |lp| {
+    let program = |lp: LoopProgram<Formula>| {
         Node::Profile(ProfileProgram {
-            loops: vec![lp],
+            loops: vec![lp.into()],
             ids: Vec::new(),
             on: None,
         })
@@ -134,7 +134,7 @@ fn drawn((far, near): (f64, f64), steps: Steps) -> (ProfileDoc, RecipeNodeId, Re
     let (doc, path) = insert(
         doc,
         Node::Path(ProfileProgram {
-            loops: vec![LoopProgram::Chain(steps)],
+            loops: vec![LoopProgram::Chain(steps).into()],
             ids: Vec::new(),
             on: None,
         }),

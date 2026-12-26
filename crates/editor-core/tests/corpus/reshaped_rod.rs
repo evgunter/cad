@@ -123,7 +123,7 @@ pub fn lateral_edge(doc: &editor_core::ProfileDoc, rod: RecipeNodeId, vertex: us
 pub fn document() -> CorpusDoc {
     let mut r = Recorder::new();
     let profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![rod_loop(false)],
+        loops: vec![rod_loop(false).into()],
         ids: Vec::new(),
         on: None,
     }));
@@ -140,7 +140,7 @@ pub fn document() -> CorpusDoc {
     let ids = bump_ids(&r.doc, profile);
     r.push(DocEdit::SetProgram {
         node: profile,
-        loops: vec![rod_loop(true)],
+        loops: vec![rod_loop(true).into()],
         ids,
         fresh: Vec::new(),
     });

@@ -42,7 +42,7 @@ fn profiled(steps: Vec<ProgramStep<Formula>>) -> (ProfileDoc, RecipeNodeId) {
     insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Chain(steps)],
+            loops: vec![LoopProgram::Chain(steps).into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -357,7 +357,7 @@ fn reprogrammed(
         doc,
         &editor_core::DocEdit::SetProgram {
             node: p,
-            loops: vec![LoopProgram::Chain(steps)],
+            loops: vec![LoopProgram::Chain(steps).into()],
             ids: vec![ids],
             fresh: Vec::new(),
         },

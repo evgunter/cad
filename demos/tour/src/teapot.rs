@@ -694,7 +694,7 @@ fn spout_loft(
             n: SPOUT_ARCS,
             phase: Formula::zero(Dimension::Angle),
         };
-        let loops = vec![arcs(*outer), arcs(outer * SPOUT_BORE)];
+        let loops = vec![arcs(*outer).into(), arcs(outer * SPOUT_BORE).into()];
         let profile = insert(
             doc,
             Node::Profile(ProfileProgram {
@@ -828,7 +828,7 @@ fn revolved(doc: &mut Doc<ProfileProgram>, loop_: LoopProgram<Formula>, tol: Tol
     let profile = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![loop_],
+            loops: vec![loop_.into()],
             ids: Vec::new(),
             on: None,
         }),
