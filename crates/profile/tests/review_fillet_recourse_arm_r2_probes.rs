@@ -34,7 +34,7 @@ fn tol() -> Tol {
 
 fn predicate_of(err: &PathError<f64>) -> Option<geom_core::Predicate> {
     match err {
-        PathError::Escalated { source, .. } => source.predicate,
+        PathError::Escalated { source, .. } => Some(source.predicate),
         _ => None,
     }
 }

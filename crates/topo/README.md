@@ -67,6 +67,7 @@ Each module's header has its own rules and what it does not do yet.
 | Whether a point is in a face or a solid | `contain.rs`, `region.rs` and its arms `{sphere,torus,ruled,spline}_region.rs`, `solid_contain.rs`, `rim_wedge.rs`, `surface_group.rs` |
 | Placed parts | `instance.rs`, `transform.rs`, `separation.rs`, `separating.rs` |
 | Shell, draft and offset surgery | `shell.rs`, `draft.rs` (`docs/DRAFT-DESIGN.md`), `replace_face.rs`, `offset_general.rs`, `offset_together.rs`, `offset_axial.rs`, `merge_faces.rs`; the rules are in `crates/geom-brep/README.md` (O1–O6) |
+| Which way a face leans against a pull, whether a body releases along one, and whether faces have a least draft | `lean.rs` (`docs/SELECT-DESIGN.md` §1), `release.rs` and `least_draft.rs` (`docs/DRAFT-DESIGN.md` DR6) |
 | Queries, read-back, mass properties | `query.rs` (`crates/verbs/README.md` S1), `readback.rs`, `props.rs`, `ray_walk.rs` |
 
 **A door whose argument is about the material takes a finished body. An
@@ -403,15 +404,10 @@ the *one-sided cover*:
     within the band of that surface, so a reading against it decides nothing.
     The edge touches where it meets the circle, and there it is placed in the
     face. A plane face still reads an edge against its plane.
-  - Either of the edge's two faces may say so, and one is enough. It says so
-    where the side of the other surface that the face is on is read. A corner
-    of the face that is in band of that surface can leave the side unread, and
-    then the face says nothing.
-  *Not yet*: an edge's end is still read by its side of the other surface,
-  so a cut a little off the circle refuses
-  (`work/boxfinish/an-edges-end-near-a-parting-rim-is-still-read-against-the-surface.md`);
-  and two tori about one axis claim nothing, though they touch once too
-  (`work/boxfinish/two-tori-about-one-axis-claim-nothing-of-their-shared-rim.md`).
+  - Both of the edge's faces are asked, and an end of the edge on either's
+    circle is on the circle. An end off it touches nothing, however near the
+    other surface it is: that nearness is how slowly the two surfaces part.
+    Which side of the other surface the face is on is not asked.
 - **How an edge leaves a junction's circle** is by the side its own surface
   is on, at any junction whose glue holds that side. An edge lies on both its
   faces, so either's junction says it: a flat side of a quarter ball leaves by
@@ -821,6 +817,10 @@ promises. Here is how each is checked.
   (`work/restfront/check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges.md`),
   and a curved face's loop against itself
   (`work/restfront/a-curved-faces-loop-that-crosses-itself-passes-tier-3.md`).
+  Two loops apart along a wall can touch in space where the wall comes back
+  on itself, which this rule does not ask. *Not yet*: no gate asks the
+  embedding question, which does
+  (`work/embedgate/the-at-rest-gate-certifies-embedding.md`).
 - **A solid's outside is outside it.** Each shell's role is read, outer
   or void, by a ray aimed at one of its faces, or by the sign of its
   volume where no ray reads. There must be one outer shell. This is read

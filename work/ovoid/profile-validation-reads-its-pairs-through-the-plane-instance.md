@@ -6,7 +6,7 @@ status: parked
 opened: 2026-11-22
 priority: P0
 cost: H
-blocked_on: [the-seg-differential-agrees-with-the-plane-instance]
+blocked_on: [the-plane-reader-refuses-corners-and-pairs-that-seg-answers]
 ---
 
 
@@ -28,7 +28,10 @@ turn at an authored vertex) and the fillet constructions.
 - `crates/profile/src/validate.rs` `judge_pair` reads each pair through
   the instance (the sketch-plane constructor, the lowering unit 5
   wrote) and decides only from the answer: a meeting at the shared end
-  of both adjacent spans is excused; a shared run is
+  of both adjacent spans is excused only where it took in no other meeting
+  (`Meetings::took_in` is empty for it), so neither a crossing beside the joint
+  nor a folded leg passes. What such a meeting still leaves unsaid is
+  `a-meeting-does-not-say-how-far-its-stretch-runs`; a shared run is
   `NonSimple { Overlap }`; a point meeting is `NonSimple { Crossing |
   Touch }` or `TangentialContact` by the meeting's kind; a refusal is
   the escalation at `SegmentPair`.
@@ -54,6 +57,9 @@ turn at an authored vertex) and the fillet constructions.
 
 ## Done when
 
+- The eight cusps of `a_cusp_on_near_concentric_carriers_refuses_its_crossing`
+  (`crates/profile/tests/rejections.rs`) still refuse. The pair pass alone
+  refuses them: the joint pass and the opposite-side pass accept all eight.
 - `profile`'s suite, `sweep`'s and `editor-core`'s profile corpora are
   green; every moved golden or pin (`m4_pr6_eps_diff`, the `m10_*`
   interval pins, `revalue_corpus`, `sym11_exact_channel_rows`,
@@ -70,6 +76,13 @@ turn at an authored vertex) and the fillet constructions.
 
 - The documents under "Three documents that wait on it" in
   `an-adjacent-pairs-shared-vertex-is-recomputed-as-a-root` certify at ± 1e-3 m.
+
+## Pairs that would stop validating
+
+The reader refuses corners and clear pairs that `seg` answers, 9% of the corners that
+the reach fuzz draws near the band
+([`the-plane-reader-refuses-corners-and-pairs-that-seg-answers`](the-plane-reader-refuses-corners-and-pairs-that-seg-answers.md)).
+That is settled before `seg`'s reader goes.
 
 ## First check, and what to do if it fails
 
@@ -124,3 +137,7 @@ judged.
 
 - 2026-12-23 — Banded P0: lily wall 4 (`the-lily-bud-is-an-ovoid-and-wall-4-is-deleted`) went P0 on request in chat and waits on this, and a blocker takes the band of what waits on it.
 - 2026-12-24 — Moved to OVOID from PLANAR, id kept (Ev, in chat). "This program" and "PLANAR's unit" above still name the seven-unit build in `work/cpair/plan.md`. C5's quoted sentences were re-worded since: read `crates/geom-brep/README.md`, "Two curves".
+
+Moving lines and circles onto the reader would accept slivers that `seg` refuses: 2,200
+of 22,287 drawn joints whose legs stay within ε for a while and part without crossing
+([`a-meeting-does-not-say-how-far-its-stretch-runs`](a-meeting-does-not-say-how-far-its-stretch-runs.md)).

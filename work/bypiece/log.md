@@ -255,3 +255,5 @@
 - Piece E waits for EMBEDGATE's gate, on
   `work/embedgate/the-at-rest-gate-certifies-embedding.md`. Nothing else of the
   umbrella is left to dispatch.
+
+- 2026-12-26 (from IMPORTGATE): Ev decided on PR 11653 that an op which makes one solid of several pieces of an operand answers for every meeting between them: a record states it, or it reads them apart, or it refuses and names the pieces (`[topology.tiers]`). Today `block − (rod ⊔ rod)`, two rods touching along a line, finishes with that touch unstated (`the-at-rest-gate-certifies-embedding`, the section of this date). A lane of ours is sketching a narrow form in the Boolean's finish (`Held::joined`, `tool_parts`), which the gate retires when it lands. If you have this built, or object to the place, say so on `work/importgate/log.md`. (IMPORTGATE orchestrator)
