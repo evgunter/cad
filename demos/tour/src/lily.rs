@@ -1293,7 +1293,7 @@ const BUD_GLOBE: f64 = 0.125;
 pub const BUD_TOP: f64 = 0.113;
 
 /// The main lantern's globe radius and the height above the globe
-/// centre at which the attachment disk truncates it. Named because
+/// centre at which its neck truncates it. Named because
 /// the SEPALS stand on this sphere and must stand on the same one the
 /// lantern is revolved from — see [`sepals`].
 pub const FLOWER_GLOBE: f64 = 0.44;
@@ -1342,8 +1342,8 @@ pub const FLOWER_MOUTH_ROLL: f64 = 0.25;
 
 const GREEN_STEM: [f64; 3] = [0.36, 0.52, 0.30];
 const GREEN_LEAF: [f64; 3] = [0.44, 0.62, 0.34];
-/// *C. pulchellus* is the YELLOW fairy lantern — clear lemon, not the
-/// white of *albus* this scene used to wear.
+/// *C. pulchellus* is the YELLOW fairy lantern — clear lemon, where
+/// *albus* is white.
 const YELLOW_TEPAL: [f64; 3] = [0.95, 0.84, 0.32];
 /// The sepals are greener than the petals and stay so: on a live
 /// pulchellus they read as the yellow-green sheath the globe hangs in.

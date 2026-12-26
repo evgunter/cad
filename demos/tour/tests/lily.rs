@@ -344,20 +344,11 @@ mod review_probes {
         );
     }
 
-    /// **The lantern's caps arrive whole** — the shape the F7 rule
-    /// used to call a defect, gone at its source.
-    ///
-    /// The lantern has two PLANAR caps that touch the axis, the LIP
-    /// disk and the THROAT disk. A full revolve used to cut each at its
-    /// two seam meridians into two half-faces on one plane key, which
-    /// `merge_coplanar_faces` then repaired; it now sweeps a planar
-    /// wall whole (BAND, "one wall per run"), so neither cap carries a
-    /// same-key adjacency. Its CURVED walls (two cones, one sphere
-    /// zone) sweep in one band each too, so no curved wall carries one
-    /// either: a revolve that cut any wall again fails here. The body
-    /// as built is
-    /// tier 2 and tier 3 clean (the delta review's MIN-1 asked for
-    /// both real validators, not the tier 1 one).
+    /// **The lantern's walls arrive whole.** A full revolve sweeps each
+    /// wall in one band, so neither its two planar caps, the LIP disk and
+    /// the THROAT disk, nor its curved walls are cut at a seam meridian
+    /// into two faces on one carrier: a revolve that cut any wall fails
+    /// here. The body as built is tier 2 and tier 3 clean.
     #[test]
     fn the_lanterns_caps_arrive_whole() {
         let tol = Tol::witness();
@@ -544,9 +535,9 @@ mod review_probes {
         // this one compares the kernel's `mass_properties` door
         // against a transcribed number, so a change to the closed-form
         // expression cannot move both readings together.
-        // RE-BASELINED (wall 6 retired): 0.36455193285177373 for the
-        // sharp lantern, plus the 1.14119807294e-5 the concave mouth
-        // roll adds at r = 0.25 (`mouth_roll_delta_v`, by Pappus).
+        // 0.36455193285177373 for the sharp lantern, plus the
+        // 1.14119807294e-5 the concave mouth roll adds at r = 0.25
+        // (`mouth_roll_delta_v`, by Pappus).
         let exact = 0.36456334483250313;
         assert!(
             (props.enclosure.volume - exact).abs() < 1e-12,
