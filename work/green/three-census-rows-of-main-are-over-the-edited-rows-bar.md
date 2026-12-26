@@ -5,7 +5,7 @@ title: Three census rows that main gained on 12-26 cost 0.34 to 0.44 s, over the
 status: open
 opened: 2026-12-26
 priority: P2
-cost: S
+cost: E
 ---
 
 PR 11305 gave main three rows in `crates/topo/src/census.rs` (4d4868f258b):
