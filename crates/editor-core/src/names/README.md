@@ -452,11 +452,12 @@ operation. A subtract reads it along the carrier, and off the join's
 record on a spline, which places no point. A split, a shell and a blend
 read it off that record (`join_names.rs`), each saying only
 which input edge a covered edge is the image of. A whole edge keeps its
-name, a part is a piece, and several are their `Merged` set. A split's
-joined chords stay a chord of the face they cross, and a chord joined to
-whole operand edges across a merged face is named from its two faces, as
-a seam is. Joined to a piece of one it refuses, as does any blend's join
-that takes an end arc, a mitre or a slit, which are the image of no
+name, a part is a piece, and several are their `Merged` set. A stretch
+of a split's joined edge is an operand edge's only when both its faces
+descend from that edge's two faces, and otherwise the cut drew it. Drawn
+for all its length, the edge is a chord of the face it crosses. Drawn for
+part, it is named from its two faces, as a seam is. A blend's join that
+takes an end arc, a mitre or a slit refuses, since they are the image of no
 edge.
 
 **A boolean's face is named for the operand faces whose area it holds**,

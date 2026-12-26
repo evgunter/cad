@@ -6434,7 +6434,7 @@ fn editor_payloads() -> Vec<(String, NodeErrorKind)> {
             "UnsupportedJoin",
             NamingError::UnsupportedJoin {
                 edge: topo::EdgeKey::default(),
-                shape: editor_core::JoinShape::ChordBesideMergedFace,
+                shape: editor_core::JoinShape::Outright,
             },
         ),
         (
