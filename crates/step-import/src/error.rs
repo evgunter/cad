@@ -648,6 +648,24 @@ pub enum StepImportError {
         /// The file's ε_in, the import door the refusal is read at.
         file: FileCoincidence,
     },
+    /// **An assembly transform whose two placements the representations
+    /// list the other way round.** Its first placement belongs to the
+    /// representation placed and its second to the one it is placed into
+    /// (ISO 10303-43), and the lists have them crosswise. Read each way
+    /// the pair places the part at inverse motions, and nothing in the
+    /// file says which it means.
+    PlacementsCrossed {
+        /// The `ITEM_DEFINED_TRANSFORMATION`.
+        id: u64,
+        /// The placement it names first, an item of `holder`.
+        first: u64,
+        /// The placement it names second, an item of `placed`.
+        second: u64,
+        /// The representation the relationship places.
+        placed: u64,
+        /// The representation it is placed into.
+        holder: u64,
+    },
     /// **A cap of the kernel's was reached before the file's assembly was
     /// laid out**: it asks for more copies than one import makes, or for
     /// more placements composed on the way to them. Placements multiply, so
@@ -888,6 +906,20 @@ impl StepImportError {
                 }
                 Ok(())
             }
+            Self::PlacementsCrossed {
+                id,
+                first,
+                second,
+                placed,
+                holder,
+            } => write!(
+                f,
+                "step import: the assembly transform #{id} names #{first} as the placement in \
+                 #{placed}, the representation placed, and #{second} as the one in #{holder}, \
+                 which holds it, but #{holder} lists #{first} and #{placed} lists #{second} — \
+                 read each way the pair places the part at inverse motions, and nothing in \
+                 the file says which it means"
+            ),
             Self::AssemblySpent { id, out } => {
                 write!(
                     f,
