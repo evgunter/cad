@@ -13,7 +13,10 @@ use geom_core::Tol;
 use step_import::{ImportOptions, import_step};
 
 fn main() {
-    let tol = Tol::witness();
+    let tol = Tol::try_witness().unwrap_or_else(|e| {
+        eprintln!("{e}");
+        std::process::exit(1)
+    });
     let mut args = std::env::args().skip(1);
     let path = args.next().expect("usage: r1_bench <path> [N]");
     let n: u32 = args.next().map_or(25, |s| s.parse().unwrap());

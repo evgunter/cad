@@ -7,7 +7,7 @@
 //! Salvage adaptations: the review predates the D4 revision that removed
 //! the global angular tolerance, so every `eps_angular` /
 //! `CAD_TOLERANCE_EPS_ANGULAR` probe is dropped; `env_init_error()` became
-//! `env_init_errors()` (a slice). The review's cross-process
+//! the error of `Tol::try_witness`. The review's cross-process
 //! `tol_driver`/`tol_probe` harness is reproduced here by re-executing
 //! this test binary with `--exact` (each probe needs a fresh process —
 //! the global tolerance commits exactly once per process).
@@ -323,32 +323,35 @@ fn expected_eps() -> f64 {
 /// parent set. Panics (failing the child process) on any violation.
 fn tolerance_child(mode: &str) {
     match mode {
-        // Plain first-touch via get(): committed value + recorded errors.
+        // Plain first touch: the committed value, or the refusal, which
+        // commits nothing.
         "get" => {
-            let t = Tol::witness().get();
-            assert_eq!(t.eps, expected_eps(), "committed eps");
-            let errors = Tolerance::env_init_errors();
-            match std::env::var(CHILD_EXPECT_ERR).as_deref() {
-                Ok("none") => assert!(errors.is_empty(), "unexpected env errors: {errors:?}"),
-                Ok(kind) => {
-                    assert_eq!(errors.len(), 1, "exactly one recorded env error");
-                    assert_eq!(errors[0].var, ENV_EPS);
+            let want = std::env::var(CHILD_EXPECT_ERR).expect("parent sets the expected error");
+            match (Tol::try_witness(), want.as_str()) {
+                (Ok(tol), "none") => assert_eq!(tol.eps(), expected_eps(), "committed eps"),
+                (Err(error), want) => {
+                    assert_eq!(error.var, ENV_EPS);
                     assert_eq!(
-                        errors[0].raw,
+                        error.raw,
                         std::env::var(CHILD_RAW).expect("parent sets the raw value")
                     );
-                    match (&errors[0].kind, kind) {
+                    match (&error.kind, want) {
                         (ToleranceEnvErrorKind::Unparsable, "unparsable") => {}
                         (ToleranceEnvErrorKind::Invalid { value }, "invalid") => {
-                            // The rejected value parsed; it round-trips
+                            // The refused value parsed; it round-trips
                             // through the same parse the library did.
-                            let reparsed: f64 = errors[0].raw.parse().unwrap();
+                            let reparsed: f64 = error.raw.parse().unwrap();
                             assert_eq!(value.to_bits(), reparsed.to_bits());
                         }
                         (got, want) => panic!("env error kind {got:?}, expected {want}"),
                     }
+                    assert_eq!(
+                        Tolerance::committed_report(),
+                        None,
+                        "a refusal commits nothing"
+                    );
                 }
-                other => panic!("parent must set {CHILD_EXPECT_ERR}: {other:?}"),
+                (Ok(tol), want) => panic!("ran at ε = {:e}, expected {want}", tol.eps()),
             }
         }
         // Explicit init first, then get; env must be ignored entirely.
@@ -356,10 +359,6 @@ fn tolerance_child(mode: &str) {
             let mine = Tolerance::with_eps(7e-7);
             assert_eq!(Tolerance::init(mine), Ok(()));
             assert_eq!(Tol::witness().get(), mine, "env (1e-6) must be ignored");
-            assert!(
-                Tolerance::env_init_errors().is_empty(),
-                "init never consults the environment, records nothing"
-            );
             // Second init: typed AlreadyInitialized with both values.
             let attempted = Tolerance::with_eps(1e-3);
             assert_eq!(
@@ -385,12 +384,13 @@ fn tolerance_child(mode: &str) {
             );
             assert_eq!(Tol::witness().get().eps, 3e-8, "unchanged after late init");
         }
-        // env_init_errors() before any get(): must force init and answer.
-        "error-first" => {
-            let errors = Tolerance::env_init_errors();
-            assert_eq!(errors.len(), 1, "malformed env recorded before any get");
-            assert_eq!(errors[0].kind, ToleranceEnvErrorKind::Unparsable);
-            assert_eq!(Tol::witness().get().eps, DEFAULT_EPS);
+        // A refusal leaves the global uncommitted, so an explicit init
+        // after it is taken.
+        "refused-then-init" => {
+            let error = Tol::try_witness().expect_err("a malformed ε is refused");
+            assert_eq!(error.kind, ToleranceEnvErrorKind::Unparsable);
+            assert_eq!(Tolerance::init(Tolerance::with_eps(7e-7)), Ok(()));
+            assert_eq!(Tol::witness().get().eps, 7e-7);
         }
         // Invalid init value: typed error, global left uncommitted, so a
         // following get() still resolves from env.
@@ -409,14 +409,12 @@ fn tolerance_child(mode: &str) {
         // identical (no tearing, deterministic commit).
         "threads" => {
             let barrier = std::sync::Barrier::new(8);
-            let results: Vec<(u64, bool)> = std::thread::scope(|s| {
+            let results: Vec<u64> = std::thread::scope(|s| {
                 let handles: Vec<_> = (0..8)
                     .map(|_| {
                         s.spawn(|| {
                             barrier.wait();
-                            let t = Tol::witness().get();
-                            let e = !Tolerance::env_init_errors().is_empty();
-                            (t.eps.to_bits(), e)
+                            Tol::witness().eps().to_bits()
                         })
                     })
                     .collect();
@@ -426,8 +424,7 @@ fn tolerance_child(mode: &str) {
                 results.windows(2).all(|w| w[0] == w[1]),
                 "TEARING: threads observed different tolerances: {results:?}"
             );
-            assert_eq!(results[0].0, 4e-8f64.to_bits());
-            assert!(!results[0].1);
+            assert_eq!(results[0], 4e-8f64.to_bits());
         }
         other => panic!("unknown child mode {other}"),
     }
@@ -461,7 +458,17 @@ fn probe(mode: &str, env: &[(&str, &str)]) {
     );
 }
 
-/// A `get`-mode probe: env raw value -> expected committed eps + error kind.
+/// A `get`-mode probe of a value the run commits.
+fn probe_commits(raw: Option<&str>, eps: &str) {
+    probe_get(raw, eps, "none");
+}
+
+/// A `get`-mode probe of a value the kernel refuses, as `kind`.
+fn probe_refused(raw: &str, kind: &str) {
+    probe_get(Some(raw), "", kind);
+}
+
+/// A `get`-mode probe: env raw value -> expected committed eps, or error kind.
 fn probe_get(raw: Option<&str>, expect_eps: &str, expect_err: &str) {
     let mut env = vec![
         (CHILD_EXPECT_EPS, expect_eps),
@@ -481,30 +488,29 @@ fn tolerance_state_machine_cross_process() {
         return;
     }
 
-    const DEFAULT: &str = "1e-9"; // parses to exactly DEFAULT_EPS
-
     // no env: compiled defaults.
-    probe_get(None, DEFAULT, "none");
+    probe_commits(None, "1e-9");
+    assert_eq!(1e-9, DEFAULT_EPS);
     // well-formed env value wins.
-    probe_get(Some("1e-6"), "1e-6", "none");
-    // malformed values: default + recorded Unparsable.
-    probe_get(Some("bogus"), DEFAULT, "unparsable");
-    probe_get(Some(""), DEFAULT, "unparsable");
+    probe_commits(Some("1e-6"), "1e-6");
+    // malformed values: refused, Unparsable.
+    probe_refused("bogus", "unparsable");
+    probe_refused("", "unparsable");
     // no trimming, by design: a value needing cleanup is a config anomaly.
-    probe_get(Some("1e-9 "), DEFAULT, "unparsable");
+    probe_refused("1e-9 ", "unparsable");
     // hex floats and comma decimals do not parse as Rust f64 literals.
-    probe_get(Some("0x1p-30"), DEFAULT, "unparsable");
-    probe_get(Some("1,5e-9"), DEFAULT, "unparsable");
-    // parseable but invalid values: default + recorded Invalid.
-    probe_get(Some("-1e-9"), DEFAULT, "invalid");
-    probe_get(Some("inf"), DEFAULT, "invalid");
-    probe_get(Some("1e-999"), DEFAULT, "invalid"); // underflows to 0
-    probe_get(Some("1e999"), DEFAULT, "invalid"); // overflows to inf
+    probe_refused("0x1p-30", "unparsable");
+    probe_refused("1,5e-9", "unparsable");
+    // parseable but invalid values: refused, Invalid.
+    probe_refused("-1e-9", "invalid");
+    probe_refused("inf", "invalid");
+    probe_refused("1e-999", "invalid"); // underflows to 0
+    probe_refused("1e999", "invalid"); // overflows to inf
 
     // Ordering semantics.
     probe("init-then-get", &[(ENV_EPS, "1e-6")]);
     probe("get-then-init", &[(ENV_EPS, "3e-8")]);
-    probe("error-first", &[(ENV_EPS, "oops")]);
+    probe("refused-then-init", &[(ENV_EPS, "oops")]);
     probe("bad-init-then-get", &[(ENV_EPS, "9e-9")]);
 
     // First-touch race.

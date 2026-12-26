@@ -41,12 +41,21 @@
 use pncad::prelude::*;
 use pncad::tolerance::Tol;
 
+/// The run's tolerance; a run whose environment sets one the kernel
+/// refuses stops here, timing nothing.
+fn run_tol() -> Tol {
+    Tol::try_witness().unwrap_or_else(|e| {
+        eprintln!("{e}");
+        std::process::exit(1)
+    })
+}
+
 fn rect(x: (f64, f64), y: (f64, f64)) -> ClosedLoop<f64> {
     Open.at(p2(x.0, y.0))
-        .line_to(p2(x.1, y.0), Tol::witness())
-        .and_then(|t| t.line_to(p2(x.1, y.1), Tol::witness()))
-        .and_then(|t| t.line_to(p2(x.0, y.1), Tol::witness()))
-        .and_then(|t| t.line_to(Start, Tol::witness()))
+        .line_to(p2(x.1, y.0), run_tol())
+        .and_then(|t| t.line_to(p2(x.1, y.1), run_tol()))
+        .and_then(|t| t.line_to(p2(x.0, y.1), run_tol()))
+        .and_then(|t| t.line_to(Start, run_tol()))
         .expect("the rectangle authors")
 }
 
@@ -54,7 +63,7 @@ fn main() {
     let profile = validated(
         SketchPlane::<f64>::xy(),
         vec![rect((1.0, 2.0), (0.0, 1.0)).into()],
-        Tol::witness(),
+        run_tol(),
     )
     .expect("the washer profile validates");
     let body = revolve(
@@ -64,7 +73,7 @@ fn main() {
             dir: v2(0.0, 1.0),
         },
         Revolution::Full,
-        Tol::witness(),
+        run_tol(),
     )
     .expect("the washer revolves")
     .body;
@@ -73,7 +82,7 @@ fn main() {
     let mut previous: Option<(f64, f64)> = None;
     for delta in [1e-2_f64, 1e-3, 1e-4, 1e-5, 1e-6] {
         let started = std::time::Instant::now();
-        let mesh = tessellate(&body, delta, Tol::witness()).expect("the washer tessellates");
+        let mesh = tessellate(&body, delta, run_tol()).expect("the washer tessellates");
         let ms = started.elapsed().as_secs_f64() * 1e3;
         let tris: usize = mesh.patches.iter().map(|p| p.triangles.len()).sum();
         let growth = match previous {

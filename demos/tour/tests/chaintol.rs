@@ -14,7 +14,7 @@ mod tests {
         let tol = Tol::witness();
         for links in 1..=LINKS {
             let built = study(links, tol);
-            let row = sym_leaf(links, &built.doc);
+            let row = sym_leaf(links, &built.doc, tol);
             assert!(
                 row.certifies,
                 "{links} link(s) at ε = {}: the whole study refuses: {:?}",

@@ -26,7 +26,10 @@ use pncad::geom_core::{Interval, Real, Tol};
 const SAMPLES: u32 = 512;
 
 fn main() {
-    let tol = Tol::witness();
+    let tol = Tol::try_witness().unwrap_or_else(|e| {
+        eprintln!("{e}");
+        std::process::exit(1)
+    });
     // The assembly stop's document store.
     let work = std::env::temp_dir().join("edge-cover-soundness-store");
     std::fs::create_dir_all(&work).expect("create the assembly stop's store");

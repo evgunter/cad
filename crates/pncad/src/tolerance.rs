@@ -31,14 +31,14 @@
 //! tolerance at. It answers a [`ToleranceEnvError`] where the environment
 //! holds a tolerance the kernel refuses, and commits nothing then: a run
 //! is never quietly given another. `main` prints the error and exits
-//! nonzero, as returning it does:
+//! nonzero:
 //!
 //! ```
-//! fn main() -> Result<(), Box<dyn std::error::Error>> {
-//!     let tol = pncad::tolerance::try_witness()?;
-//!     println!("deciding at {:e} m", tol.eps());
-//!     Ok(())
-//! }
+//! let tol = pncad::tolerance::try_witness().unwrap_or_else(|e| {
+//!     eprintln!("{e}");
+//!     std::process::exit(1)
+//! });
+//! println!("deciding at {:e} m", tol.eps());
 //! ```
 //!
 //! # Report without deciding

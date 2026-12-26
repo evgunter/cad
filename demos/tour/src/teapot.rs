@@ -1199,8 +1199,9 @@ fn rim_circle(
     node: RecipeNodeId,
     body: &Body<f64>,
     vertex: u32,
+    tol: Tol,
 ) -> (f64, f64) {
-    let start = vertex_at(doc, node, vertex, Tol::witness());
+    let start = vertex_at(doc, node, vertex, tol);
     let names = rim_names(node, start.clone());
     let seeds: Vec<_> = query::all_edges(body)
         .into_iter()
@@ -1721,7 +1722,7 @@ fn per_rim_answers(tol: Tol) -> Vec<(&'static str, String, Option<Census>)> {
 /// the probe pins cannot be two different measurements. That is why
 /// this one takes an evaluation rather than a tolerance and operands of
 /// its own.
-pub fn wall_probes(ev: &Evaluation<f64>, r: &Recipe) {
+pub fn wall_probes(ev: &Evaluation<f64>, r: &Recipe, tol: Tol) {
     // The handle JOINS the pot, and the joined pot MESHES. The section
     // value carries the vessel's sphere face meeting the handle's torus,
     // the segment lays its loops, and the union builds and validates:
@@ -1736,7 +1737,6 @@ pub fn wall_probes(ev: &Evaluation<f64>, r: &Recipe) {
         "the handle no longer joins the vessel: {:?}",
         join_outcome(ev, r.handle_union).err()
     );
-    let tol = Tol::witness();
     let potted = finished_at(ev, r.handle_union, tol);
     joined_pot_meshes("the pot with its handle joined", &potted, tol);
 
@@ -1768,7 +1768,7 @@ pub fn wall_probes(ev: &Evaluation<f64>, r: &Recipe) {
         "join the CANAL to the vessel (union; the root disc wholly inside the belly)",
         ev,
         r.spout_union,
-        Tol::witness(),
+        tol,
     );
 
     // The teapot JOINED: the vessel, its spout and its handle in one
@@ -2174,7 +2174,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     // retires the scan: the role names the same circle, and it names
     // it through a rebuild rather than through a coordinate.
     for &(v, radius, station, what) in &LID_RIMS {
-        let (y, rho) = rim_circle(&r.doc, &ev, r.plain_lid, &plain_lid, v);
+        let (y, rho) = rim_circle(&r.doc, &ev, r.plain_lid, &plain_lid, v, tol);
         assert!(
             (y - station).abs() < 1e-12 && (rho - radius).abs() < 1e-12,
             "{what} is the rim named at meridian vertex {v}, and its circle is \
@@ -2862,7 +2862,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     // one the note quotes — so the caption and the pin are one
     // measurement.
     let spout_refusal = describe_join(&ev, r.spout_union);
-    wall_probes(&ev, &r);
+    wall_probes(&ev, &r, tol);
     let joined = body_at(&ev, r.joined, tol);
     let joined_reading = format!(
         "built: tier 3 clean, ONE solid of {} faces, and meshed closed and wound at \

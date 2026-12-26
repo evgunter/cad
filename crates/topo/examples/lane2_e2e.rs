@@ -26,7 +26,10 @@ fn render(label: &str, r: Result<(), Vec<ValidationError>>) {
 }
 
 fn main() {
-    let tol = Tol::witness();
+    let tol = Tol::try_witness().unwrap_or_else(|e| {
+        eprintln!("{e}");
+        std::process::exit(1)
+    });
 
     // --- f64: the straddle seat with its declared patch pair ---
     let seat = topo::test_support::straddle_seat(tol);

@@ -504,6 +504,7 @@ pub fn narration(tol: Tol) -> String {
         assertion.violated,
         certified_box_applies(tol),
         &config,
+        tol,
     )
 }
 
@@ -930,6 +931,7 @@ fn sheet(
     violated: usize,
     certified: bool,
     config: &McConfig,
+    tol: Tol,
 ) -> String {
     let mut out = String::new();
     let _ = writeln!(
@@ -1205,7 +1207,7 @@ fn sheet(
         (
             format!(
                 "CERTIFIED: no enclosure is drawn here. The published enclosures are measured at the default \u{03b5}; this run is at \u{03b5} = {:e}.",
-                Tol::witness().eps()
+                tol.eps()
             ),
             [
                 "\u{2014} the tour's chaintol cell (demo-tour certified) measures them there and pins them."

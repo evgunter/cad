@@ -2,21 +2,28 @@
 //! a margin in (10ε, 25ε) must be DEFINITE at the default K = 10 and
 //! flip to indeterminate (escalated) under `CAD_AMBIGUITY_K=25`
 //! (re-exec pattern — the `Tolerance` OnceLock commits per process);
-//! invalid env values must surface as recorded typed
-//! `ToleranceEnvError`s while the run falls back to the default
-//! (never a silent acceptance of K ≤ 2 / NaN / garbage).
+//! an invalid env value refuses the run with a typed
+//! `ToleranceEnvError` (never a silent acceptance of K ≤ 2 / NaN /
+//! garbage, nor a silent run at another K).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::Tol;
-use geom_core::{Band, Decide, Sign, Tolerance};
+use geom_core::tolerance::ENV_K;
+use geom_core::{Band, Decide, Sign};
 
 /// Probe (ignored in normal runs): classify a margin of 17ε and print
-/// the outcome plus the recorded env errors.
+/// the outcome, or the refusal of the environment's tolerance.
 #[test]
 #[ignore]
 fn print_k_flip_probe() {
-    let t = Tol::witness().get();
+    let t = match Tol::try_witness() {
+        Ok(tol) => tol.get(),
+        Err(e) => {
+            println!("KFLIP refused var={} raw={:?} [{e}]", e.var, e.raw);
+            return;
+        }
+    };
     let margin = 17.0 * t.eps;
     let band = Band::linear(Tol::witness()).unwrap();
     let out = match margin.sign_within(band).map(|d| d.sign) {
@@ -26,7 +33,6 @@ fn print_k_flip_probe() {
         Err(e) => format!("indeterminate({e})"),
     };
     println!("KFLIP k={} outcome={out}", t.k);
-    println!("KFLIP env_errors={}", Tolerance::env_init_errors().len());
 }
 
 fn run_probe(env: &[(&str, &str)]) -> String {
@@ -69,20 +75,20 @@ fn margin_between_10_and_25_eps_flips_with_k() {
     );
 }
 
-/// Invalid env K values: the process still runs (get() is total) at
-/// the DEFAULT K, and the failure is recorded as a typed env error —
-/// checked end-to-end for K ∈ {0, 1, 2, −5, NaN, garbage}.
+/// Invalid env K values refuse the run, naming the variable and the
+/// value, and no K is decided at — checked end-to-end for
+/// K ∈ {0, 1, 2, −5, NaN, garbage}.
 #[test]
-fn invalid_env_k_values_fall_back_and_record_typed() {
+fn invalid_env_k_values_refuse_the_run_typed() {
     for bad in ["0", "1", "2", "-5", "NaN", "ten"] {
-        let out = run_probe(&[("CAD_AMBIGUITY_K", bad)]);
+        let out = run_probe(&[(ENV_K, bad)]);
         assert!(
-            out.contains("k=10"),
-            "invalid K {bad:?} must fall back to the default; got:\n{out}"
+            out.contains(&format!("KFLIP refused var={ENV_K} raw={bad:?}")),
+            "invalid K {bad:?} must refuse the run; got:\n{out}"
         );
         assert!(
-            out.contains("env_errors=1"),
-            "invalid K {bad:?} must record a typed env error; got:\n{out}"
+            !out.contains("KFLIP k="),
+            "invalid K {bad:?} decided at another K; got:\n{out}"
         );
     }
 }

@@ -123,7 +123,7 @@
 //! use geom_core::Tol;
 //! use pncad::prelude::*;
 //!
-//! let tol = Tol::witness();
+//! let tol = Tol::try_witness()?;
 //! let square: ClosedLoop<f64> = Open
 //!     .at(p2(0.0, 0.0))
 //!     .line_to(p2(1.0, 0.0), tol)?

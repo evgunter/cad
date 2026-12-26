@@ -111,6 +111,8 @@
 //! - [`crossing`] — which recorded predicates are the Boolean's
 //!   crossing pipeline: what a suite checks of a `k_stats` bracket, so
 //!   beside [`census`];
+//! - [`k_rows`] — the ε a child process at a K of its own runs at:
+//!   what a suite drives a door WITH, as [`poses`];
 //! - `revolve_common` — the revolve suites' own, and the place `eps`
 //!   presently lives despite belonging to no verb.
 //!
@@ -228,6 +230,7 @@ pub mod membership;
 /// their rows run over one (the graft's meter, the void evidence, a
 /// body's plane-chart images). Body authoring plus readers that
 /// evaluate no surface, so it routes here.
+pub mod k_rows;
 pub mod latitude_seam;
 
 /// The keel trees in the plane: a block less V-grooves whose floors

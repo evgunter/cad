@@ -15,9 +15,8 @@
 //! running and therefore the first toucher of the lock.
 //!
 //! Note this passes even under a malformed `CAD_TOLERANCE_EPS`, by
-//! design: an explicit `init` never consults the environment. The loud
-//! failure for a bogus env value lives in the lib test binary's
-//! `global_get_env_sanity_and_once_semantics`.
+//! design: an explicit `init` never consults the environment. Every
+//! suite that takes its tolerance from the environment stops there.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -33,10 +32,8 @@ fn explicit_init_probe() {
     assert_eq!(Tolerance::init(tolerance), Ok(()));
 
     // get() returns the explicitly installed value (env vars, if any, are
-    // never consulted on this path)...
+    // never consulted on this path).
     assert_eq!(Tol::witness().get(), tolerance);
-    // ...and no env error is recorded.
-    assert!(Tolerance::env_init_errors().is_empty());
 
     // A second init fails with a typed error carrying current + attempted.
     let attempted = Tolerance::with_eps(1e-6);

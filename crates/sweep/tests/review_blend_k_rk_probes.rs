@@ -2,9 +2,9 @@
 //! by the tilt's direction against the short chord, and by the sketch
 //! plane's pose; each row re-execs this binary at a chosen
 //! `CAD_AMBIGUITY_K` (the `fillet_h6_cap_rim` pattern) and reads the
-//! outcome back off `RKPROBE` lines. At the least ε the children at
-//! K = 2.001 and 2.1 lack the headroom and run at the default ε, so only
-//! K = 3 is read there.
+//! outcome back off `RKPROBE` lines. A child runs at this run's
+//! ε, or at the least its own K admits where that is larger
+//! (`common::k_rows::eps_at_k`): at the least ε every row here does.
 //!
 //! The algebra the rows pin: the vector `(ε, 0, K·ε)`, a tilt of `1/K`,
 //! tilts a line wall whose chord is PERPENDICULAR to the in-plane
@@ -40,6 +40,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common::cap_rims::chart_counts;
+use crate::common::k_rows::eps_at_k;
 use geom_core::{Point2, Point3, Tol, Vec3};
 use profile::{Profile, ProfileLoop, RawLoop, SketchPlane, ValidatedProfile};
 use sweep::test_support::sketch_from_axes;
@@ -112,7 +113,7 @@ fn plane_under_env() -> (SketchPlane<f64>, f64) {
 fn print_rk_probe() {
     let tol = Tol::witness();
     let (eps, k) = (tol.eps(), tol.k());
-    println!("RKPROBE k={k}");
+    println!("RKPROBE k={k} eps={eps:e}");
     let f: f64 = std::env::var("H6_ARM_FACTOR")
         .expect("H6_ARM_FACTOR")
         .parse()
@@ -154,9 +155,11 @@ fn at(k: &str, f: &str, tilt: &str, plane: &str) -> String {
         Some((_, m)) => format!("{m}::print_rk_probe"),
         None => "print_rk_probe".to_string(),
     };
+    let eps = eps_at_k(k);
     let out = std::process::Command::new(&exe)
         .args([probe.as_str(), "--ignored", "--exact", "--nocapture"])
         .env("CAD_AMBIGUITY_K", k)
+        .env("CAD_TOLERANCE_EPS", &eps)
         .env("H6_ARM_FACTOR", f)
         .env("RK_TILT", tilt)
         .env("RK_PLANE", plane)
@@ -164,8 +167,8 @@ fn at(k: &str, f: &str, tilt: &str, plane: &str) -> String {
         .expect("the re-exec runs");
     let text = String::from_utf8_lossy(&out.stdout).into_owned();
     assert!(
-        text.contains(&format!("RKPROBE k={k}")),
-        "K = {k} did not reach the child process:\n{text}",
+        text.contains(&format!("RKPROBE k={k} eps={eps}\n")),
+        "K = {k} at ε = {eps} did not reach the child process:\n{text}",
     );
     eprintln!("--- K={k} f={f} tilt={tilt} plane={plane}\n{text}");
     text

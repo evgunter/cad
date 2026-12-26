@@ -28,8 +28,9 @@ mod wall_probes_run_here {
 
     #[test]
     fn every_teapot_wall_is_attempted_by_the_suite() {
-        let (r, ev) = evaluated(Tol::witness());
-        wall_probes(&ev, &r);
+        let tol = Tol::witness();
+        let (r, ev) = evaluated(tol);
+        wall_probes(&ev, &r, tol);
     }
 
     #[test]
