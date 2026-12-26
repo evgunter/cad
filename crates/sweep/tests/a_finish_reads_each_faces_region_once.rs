@@ -46,14 +46,14 @@ fn reach() -> geom_core::Predicate {
 
 /// **The rows a finish's covers move**: `alone`, the log of the checks of a
 /// body alone that its stage-1 reach admits, with what reading each face's
-/// cover decides (`covers`) before it, and the reach's margin `with`'s. No
-/// row leaves, and none changes places with another.
-fn moved_rows(alone: &Recorded, covers: Recorded, with: &Recorded) -> Recorded {
+/// cover decides (`covers`) before it. No row leaves, and none changes
+/// places with another. The first of `alone`'s, the reach's, is then the
+/// covers' reach's.
+fn moved_rows(alone: &Recorded, covers: Recorded) -> Recorded {
     let at = covers.verdicts.len();
     assert_eq!(alone.verdicts[0].predicate, reach(), "the premise");
     let mut out = covers;
     out.verdicts.extend(alone.verdicts.iter().cloned());
-    out.verdicts[at].margin = with.verdicts[at].margin;
     out.escalations.extend(alone.escalations.iter().cloned());
     out.marks.extend(alone.marks.iter().map(|mark| {
         let mut mark = mark.clone();
@@ -77,7 +77,7 @@ where
         assert_eq!(finishing.found, alone.found, "{what}");
         let covers = covers_log(&body, band());
         decided += covers.verdicts.len();
-        let moved = moved_rows(&alone.log, covers, &finishing.log);
+        let moved = moved_rows(&alone.log, covers);
         assert_eq!(by_text(&finishing.log), by_text(&moved), "{what}");
         assert!(finishing.covers <= alone.covers, "{what}");
         spared += alone.covers - finishing.covers;
@@ -105,8 +105,8 @@ where
     T::Finished: core::ops::Deref<Target = Body<T>>,
 {
     let zero = Vec3::new(T::zero(), T::zero(), T::zero());
-    let ball = at_rest(&ball_poled_z_at(T::one(), zero, tol()), tol());
-    let above = at_rest(&brick((-2.0, 2.0), (-2.0, 2.0), (0.5, 2.0), tol()), tol());
+    let ball = at_rest::<T>(&ball_poled_z_at(T::one(), zero, tol()), tol());
+    let above = at_rest::<T>(&brick((-2.0, 2.0), (-2.0, 2.0), (0.5, 2.0), tol()), tol());
     match topo::intersect(&ball, &above, tol()).unwrap() {
         BooleanResult::Body(cap) => (*cap.body).clone(),
         other => panic!("a cap: {other:?}"),

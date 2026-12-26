@@ -1809,7 +1809,30 @@ pub mod test_support {
     }
     pub use crate::face_boxes::Searched;
 
-    pub use crate::validate::{Logged, check_12_both_ways, tier_3_both_ways};
+    pub use crate::validate::Logged;
+
+    /// What check 12 finds of `body`, asked of it alone and with the boxes
+    /// that a finish makes of it.
+    // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: forwards to the box reads and
+    // reads no bracket of its own
+    pub fn check_12_both_ways<T: crate::props::AtRestPolicy + geom_core::Bounds>(
+        body: &Body<T>,
+        band: geom_core::Band,
+        tol: geom_core::Tol,
+    ) -> [Logged; 2] {
+        crate::validate::check_12_both_ways(body, band, tol)
+    }
+
+    /// What tier 3 finds of `body`, asked of it alone and with the boxes
+    /// that a finish makes of it.
+    // bounds: at-rest — 2026-09-02, the certified at-rest validator: forwards to a door of
+    // `validate`'s roster
+    pub fn tier_3_both_ways<T: geom_core::CertifiedBounds + crate::props::CertifiedPolicy>(
+        body: &Body<T>,
+        tol: geom_core::Tol,
+    ) -> [Logged; 2] {
+        crate::validate::tier_3_both_ways(body, tol)
+    }
 
     /// `body` moved by `motion`, which nothing asks whether it is in the
     /// session box.

@@ -8015,7 +8015,7 @@ pub(crate) fn both_ways<T: crate::props::AtRestPolicy + geom_core::Bounds>(
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: forwards to the box reads and
 // reads no bracket of its own
 #[cfg(any(test, feature = "test-support"))]
-pub fn check_12_both_ways<T: crate::props::AtRestPolicy + geom_core::Bounds>(
+pub(crate) fn check_12_both_ways<T: crate::props::AtRestPolicy + geom_core::Bounds>(
     body: &Body<T>,
     band: Band,
     tol: Tol,
@@ -8030,7 +8030,7 @@ pub fn check_12_both_ways<T: crate::props::AtRestPolicy + geom_core::Bounds>(
 // bounds: at-rest — 2026-09-02, the certified at-rest validator: a door of the module doc's roster,
 // or a pass those doors share
 #[cfg(any(test, feature = "test-support"))]
-pub fn tier_3_both_ways<T: geom_core::CertifiedBounds + crate::props::CertifiedPolicy>(
+pub(crate) fn tier_3_both_ways<T: geom_core::CertifiedBounds + crate::props::CertifiedPolicy>(
     body: &Body<T>,
     tol: Tol,
 ) -> [Logged; 2] {

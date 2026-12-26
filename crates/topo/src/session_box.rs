@@ -1396,7 +1396,7 @@ mod tests {
 
     /// **A face with no cover refuses at the gate, alone, every such face
     /// named, each in words true of it**, before any of tier 3's checks
-    /// runs, at tier 3, at tier 3′ and at a finish. One body per cause that reaches
+    /// runs, at tier 3, at tier 3′ and at a finish's tier 3. One body per cause that reaches
     /// the gate:
     ///
     /// - a cube whose six faces are still pending: six findings, each
@@ -1519,14 +1519,12 @@ mod tests {
                     "tier 3′",
                     crate::validate::validate_pseudomanifold(body, &records, tol),
                 ),
-                (
-                    "the finish, which makes its boxes first",
-                    crate::finish(crate::Built::of(body.clone()), tol)
-                        .map(|_| ())
-                        .map_err(|e| e.into_findings()),
-                ),
             ] {
                 let errors = errors.expect_err(what);
+                // A finish makes its boxes first, and refuses in these words.
+                let ways = crate::validate::tier_3_both_ways(body, tol);
+                let said = Err(format!("{errors:?}"));
+                assert!(ways.iter().all(|way| way.found == said), "{what}: {ways:?}");
                 assert!(
                     errors.len() == faces
                         && errors
