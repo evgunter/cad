@@ -63,8 +63,9 @@
 //! within three zeros of the plane. A loop inside both faces is then that
 //! edge's own meeting, or the way leaves the planar face across an edge
 //! within three zeros of the wall, and the sweep records or refuses either
-//! (S′: its doors go silent past `Kε` alone, and three zeros are inside that at
-//! the default `K`).
+//! (S′: its doors go silent from `Kε` on). That needs three zeros inside
+//! `Kε`, and a run's `K` may be under 3 ([`geom_core::tolerance::K_FLOOR`]):
+//! there the side clears nothing ([`way_is_read`]).
 //!
 //! **Two implicit faces**, neither a plane's, are asked the same question
 //! by the same rule (`geom_brep`'s `faces::read_implicit`), and it leaves no
@@ -667,6 +668,13 @@ pub(crate) struct Touch<T: Real> {
     /// Whether it is two cones' touch at their common apex, which
     /// [`certify_section_pair`] clears as the vertex pair's ([`Cleared::TouchAtVertex`]).
     pub apex: bool,
+}
+
+/// **Whether a way within three zeros of a carrier is one the sweep reads
+/// along its length**: three zeros are inside `Kε`, past which its doors go
+/// silent (S′).
+pub(super) fn way_is_read(band: Band) -> bool {
+    3.0 * band.zero() < band.escalate()
 }
 
 /// Why a component was cleared.
