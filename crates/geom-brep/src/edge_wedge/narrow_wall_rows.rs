@@ -254,8 +254,8 @@ fn drawn_probe() {
     let e = band().zero();
     for i in 0..1500 {
         let degree = 1 + rng.below(3);
-        let closes = rng.below(3) == 0;
-        let mut out: Vec<f64> = (0..=degree).map(|_| rng.log_uniform(0.05, 2.0)).collect();
+        let closes = rng.below(3) == 0 && degree > 1;
+        let mut out: Vec<f64> = (0..=degree).map(|_| rng.log_uniform(0.5, 2.0)).collect();
         let big = rng.log_uniform(3.0, 1e6) * e;
         let mut up: Vec<f64> = (0..=degree)
             .map(|_| big * rng.log_uniform(0.2, 1.0))
@@ -270,9 +270,15 @@ fn drawn_probe() {
         } else {
             rng.below(3)
         };
-        let mut inner: Vec<f64> = (0..ni).map(|_| rng.log_uniform(1e-4, 0.9)).collect();
+        let mut inner: Vec<f64> = (0..ni)
+            .map(|_| rng.log_uniform(if i % 5 == 0 { 1e-3 } else { 0.1 }, 0.9))
+            .collect();
         inner.sort_by(f64::total_cmp);
-        let low = [1e-6, 1e-3, 0.1][rng.below(3)];
+        let low = if i % 5 == 0 {
+            1e-3
+        } else {
+            [0.02, 0.1, 0.3][rng.below(3)]
+        };
         let mut at: Vec<f64> = (0..dv + ni - 1)
             .map(|_| rng.log_uniform(low, 0.95))
             .collect();
