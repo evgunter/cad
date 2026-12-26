@@ -138,16 +138,16 @@ geom_core::decisions! {
 
 /// The most turns of a window or a ring a span is read over.
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// a window that spends it is not certified, and its root is polished as
+/// A window that spends it is not certified, and its root is polished as
 /// one with no meeting found.
+// work-bound: construction — the window is not certified, and its root is polished as one with no meeting found
 const MAX_TURNS: usize = 64;
 
 /// The most pieces one walk of a window reads: an arc's ([`Window::pieces`]),
 /// a piece's against `b`'s span, and a point's against it.
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// spent, it picks the route that [`MAX_TURNS`] does.
+/// Spent, it picks the route that [`MAX_TURNS`] does.
+// work-bound: construction — as `MAX_TURNS`: the root is polished as one with no meeting found
 const WINDOW_PIECES: usize = 4096;
 
 /// What one window reads: the two conics, `a`'s span, `b`'s span,
@@ -212,10 +212,15 @@ fn bent<T: Decide>(a: T, b: T, k: T, w: T) -> T {
     (a + k.powi(2) * b) * w.powi(2) * T::from_f64(0.5)
 }
 
-/// Whether `x` is definitely positive, read exactly
-/// ([`super::super::compare`]).
+/// Whether `x` is definitely positive, read exactly. Each `x` is one side of a
+/// sufficient condition, and one not shown positive says nothing: its piece
+/// is halved, or the window does not answer and the polish does. So at `Sym`
+/// no proof of a zero that the number reads is asked
+/// ([`Margin::zero_as_read`]). One that rounding leaves undecided, as at a
+/// touch, is asked in full, and stays on the record where the window does not
+/// hold ([`Window::answers`]): a drive splits the box for it.
 fn positive<N: geom_core::decision::Names, T: Decide>(row: N, x: T) -> bool {
-    super::super::compare(row, x, T::zero()) == Some(Sign::Positive)
+    super::super::told(row, Margin::of(x).zero_as_read()) == Some(Sign::Positive)
 }
 
 /// Whether the width `x` is not decided empty: positive, or an

@@ -517,6 +517,13 @@ fn door_sites(files: &[(PathBuf, String)], doors: &[Door]) -> Vec<Site> {
 
 /// [`door_sites`] over files already read.
 fn door_sites_in(scanned: &[Scanned], doors: &[Door]) -> Vec<Site> {
+    door_sites_among(scanned, doors, doors)
+}
+
+/// The sites of `doors`, some of the home's `roster`: a door of the home
+/// that forwards its row to one of `doors` is a door of its own, whose
+/// sites are not theirs.
+fn door_sites_among(scanned: &[Scanned], doors: &[Door], roster: &[Door]) -> Vec<Site> {
     let mut known: Vec<Door> = doors.to_vec();
     let mut hits: Vec<Site> = Vec::new();
     let mut next = 0;
@@ -543,7 +550,7 @@ fn door_sites_in(scanned: &[Scanned], doors: &[Door]) -> Vec<Site> {
                                 // A door of the home forwarding to another is
                                 // already on the roster; any other wrapper is a
                                 // door keyed on its name.
-                                let own = known.iter().any(|d| {
+                                let own = roster.iter().any(|d| {
                                     d.home.as_ref() == Some(path)
                                         && d.name == name
                                         && d.cite == cite
@@ -702,6 +709,46 @@ const PICK_KINDS: [(&str, &str); 3] = [
     ("steer_at", "**Kind: search.**"),
 ];
 
+/// **The doors that take a whole run off the log, or drop it**, each under a
+/// row: what they hold off is argued by the row's kind.
+const SCOPES: [&str; 4] = [
+    "unlogged",
+    "unlogged_but_escalations",
+    "dropped_under",
+    "trial",
+];
+
+/// **What a run off the log is to the answer**, as a row that a scope cites
+/// states it, exactly one:
+/// - a *spelling*, its candidates one value;
+/// - a *search*, its pick steering what is decided on its own afterwards;
+/// - an *answer*, the run handing on what holds of every member whichever
+///   way it went;
+/// - an *aside*, nothing that a leaf hands on, certifies or refuses by
+///   reading it.
+const SCOPE_KINDS: [&str; 4] = [
+    "**Kind: spelling.**",
+    "**Kind: search.**",
+    "**Kind: answer.**",
+    "**Kind: aside.**",
+];
+
+/// What is wrong with the rows that the scopes cite: one that states no
+/// kind, or more than one, or a word that is no kind.
+fn scopes_unmatched(cited: &BTreeSet<String>, ledger: &[(String, String)]) -> Vec<String> {
+    ledger
+        .iter()
+        .filter(|(n, _)| cited.contains(n))
+        .filter_map(|(n, row)| {
+            let said = row.matches("**Kind: ").count();
+            let kinds = SCOPE_KINDS.iter().filter(|k| row.contains(**k)).count();
+            (said != 1 || kinds != 1).then(|| {
+                format!("{n} states {said} kinds, {kinds} of them known, and a scope cites it")
+            })
+        })
+        .collect()
+}
+
 /// Each ledger row's number with its text; a number that stands twice is
 /// two rows.
 fn ledger_rows(text: &str) -> Vec<(String, String)> {
@@ -724,7 +771,13 @@ fn ledger_rows(text: &str) -> Vec<(String, String)> {
 /// kind that a row states and no door of it cites, a row that states both
 /// kinds (a door of one could then cite the argument of the other), a number
 /// two rows hold.
-fn kinds_unmatched(sites: &[(&'static str, String)], ledger: &[(String, String)]) -> Vec<String> {
+///
+/// `scoped` are the rows that a scope cites, which argue their own kind.
+fn kinds_unmatched(
+    sites: &[(&'static str, String)],
+    scoped: &BTreeSet<String>,
+    ledger: &[(String, String)],
+) -> Vec<String> {
     let mut out = Vec::new();
     for (kind, cited) in sites {
         let of: Vec<_> = ledger.iter().filter(|(n, _)| n == cited).collect();
@@ -741,7 +794,10 @@ fn kinds_unmatched(sites: &[(&'static str, String)], ledger: &[(String, String)]
             out.push(format!("{n} states both kinds, and a row argues one"));
         }
         for (_, kind) in &PICK_KINDS[..2] {
-            if row.contains(kind) && !sites.iter().any(|(k, cited)| k == kind && cited == n) {
+            if row.contains(kind)
+                && !scoped.contains(n)
+                && !sites.iter().any(|(k, cited)| k == kind && cited == n)
+            {
                 out.push(format!(
                     "{n} states `{kind}` and no door that says so cites it"
                 ));
@@ -772,7 +828,23 @@ fn every_pick_is_of_the_kind_its_row_states(doors: &[Door], ledger: &str) {
         sites.len() > PICK_KINDS.len(),
         "the picks' sites are read: {sites:?}"
     );
-    let wrong = kinds_unmatched(&sites, &ledger_rows(ledger));
+    let scopes: Vec<Door> = doors
+        .iter()
+        .filter(|d| SCOPES.contains(&d.name.as_str()))
+        .cloned()
+        .collect();
+    assert_eq!(
+        scopes.len(),
+        SCOPES.len(),
+        "each scope is a door of the home"
+    );
+    let scoped: BTreeSet<String> = door_sites_among(shipped_scanned(), &scopes, doors)
+        .into_iter()
+        .map(|s| s.ledger_row)
+        .collect();
+    let rows = ledger_rows(ledger);
+    let mut wrong = kinds_unmatched(&sites, &scoped, &rows);
+    wrong.extend(scopes_unmatched(&scoped, &rows));
     assert!(wrong.is_empty(), "the ledger:\n{}", wrong.join("\n"));
 }
 
@@ -784,7 +856,8 @@ fn a_pick_and_its_row_part_in_five_ways() {
     let ledger = |text: &str| ledger_rows(text);
     let agreed = format!("- **F1** a\n  {spelling} x\n- **F2** b\n  {search} y\n");
     let sites = [(spelling, "F1".to_string()), (search, "F2".to_string())];
-    assert!(kinds_unmatched(&sites, &ledger(&agreed)).is_empty());
+    let none = BTreeSet::new();
+    assert!(kinds_unmatched(&sites, &none, &ledger(&agreed)).is_empty());
     for (what, text, of) in [
         (
             "the other kind",
@@ -804,8 +877,30 @@ fn a_pick_and_its_row_part_in_five_ways() {
             &sites[..],
         ),
     ] {
-        assert!(!kinds_unmatched(of, &ledger(&text)).is_empty(), "{what}");
+        assert!(
+            !kinds_unmatched(of, &none, &ledger(&text)).is_empty(),
+            "{what}"
+        );
     }
+}
+
+/// The reading of a scope's kind, on a planted ledger: a row that states one
+/// is passed, whichever it is, and one with none, two, or a word that is no
+/// kind is told. A row that no scope cites is not asked.
+#[test]
+fn a_scope_and_its_row_part_in_three_ways() {
+    let cited: BTreeSet<String> = ["F1".to_string()].into();
+    let wrong = |row: &str| {
+        let text = format!("- **F1** a\n  {row}\n- **F2** b\n");
+        !scopes_unmatched(&cited, &ledger_rows(&text)).is_empty()
+    };
+    for kind in SCOPE_KINDS {
+        assert!(!wrong(kind), "{kind}");
+    }
+    let [spelling, search, ..] = SCOPE_KINDS;
+    assert!(wrong("no kind at all"));
+    assert!(wrong(&format!("{spelling} x\n  {search} y")));
+    assert!(wrong("**Kind: guess.** z"));
 }
 
 /// The `(file, row)` of each site, in [`door_sites`]' order.

@@ -534,7 +534,7 @@ fn the_seed_rides_exactly_one_binding_on_an_aliasing_shaped_fixture() {
         &editor_core::Seeding::one(var(&s.doc, "w")),
     )
     .expect("w is continuous");
-    let binding = |n: &'static str| match env.bindings[&var(&s.doc, n)] {
+    let binding = |n: &'static str| match *env.binding(var(&s.doc, n)).expect("bound") {
         ParamValue::Continuous { value, .. } => value,
         ParamValue::Count(_) => panic!("{n} is continuous"),
     };

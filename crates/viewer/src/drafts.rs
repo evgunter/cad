@@ -921,34 +921,7 @@ impl StepsEdit {
     /// does not turn the rest's `mm`. A row made in a field is written
     /// in the notation the field showed it in, and does not read this.
     pub(crate) fn authored_unit(&self, arg: StepArg, notation: Notation) -> Option<UnitDef> {
-        let dimension = arg.dimension();
-        let working = props::rendering_unit(dimension, None, notation)?;
-        let mut counts: Vec<(UnitDef, usize)> = Vec::new();
-        for (each, formula) in self.loops.iter().flatten().flat_map(HeldStep::args) {
-            // A zero reads the same in every unit, and says nothing
-            // of the one its author writes in.
-            if each.dimension() != dimension || formula.literal_or_zero() == Some(0.0) {
-                continue;
-            }
-            let Some(unit) = props::rendering_unit(dimension, formula.display_unit(), notation)
-            else {
-                continue;
-            };
-            match counts.iter_mut().find(|(seen, _)| *seen == unit) {
-                Some((_, count)) => *count += 1,
-                None => counts.push((unit, 1)),
-            }
-        }
-        let most = counts.iter().map(|(_, count)| *count).max().unwrap_or(0);
-        let leading: Vec<UnitDef> = counts
-            .into_iter()
-            .filter(|(_, count)| *count == most)
-            .map(|(unit, _)| unit)
-            .collect();
-        Some(match leading.as_slice() {
-            [one] => *one,
-            _ => working,
-        })
+        sketch::authored_unit(self.loops.iter().flatten(), arg, notation)
     }
 
     /// **`notation`, in the units the author writes in**
@@ -964,7 +937,7 @@ impl StepsEdit {
 
     /// Apply a row edit to held loop `loop_`, and to what each of its
     /// rows was loaded as; a row it makes is written in `notation`, but one
-    /// inserted with its step already made, which no field has shown, is
+    /// added with its step already made, which no field has shown, is
     /// written in the author's units ([`Self::authored_unit`]).
     ///
     /// The edit names rows as the editor draws them, blank rows
@@ -985,19 +958,22 @@ impl StepsEdit {
         edit: RowEdit,
         notation: Notation,
     ) -> Result<(), RecordedProgramError> {
+        let authored = |step: &Step<f64>| {
+            HeldStep::fresh(*step, notation, &|arg| self.authored_unit(arg, notation))
+        };
         let made = match &edit {
             RowEdit::Replace { index, step }
                 if self.rows[loop_].get(*index) == Some(&Row::Step) =>
             {
                 let was = &self.loops[loop_][steps_before(&self.rows[loop_], *index)];
-                Some(was.written(*step, notation, &|_| None)?)
+                vec![was.written(*step, notation, &|_| None)?]
             }
-            RowEdit::Replace { step, .. } => Some(HeldStep::fresh(*step, notation, &|_| None)?),
-            RowEdit::Insert { step, .. } => {
-                let authored = |arg| self.authored_unit(arg, notation);
-                Some(HeldStep::fresh(*step, notation, &authored)?)
+            RowEdit::Replace { step, .. } => vec![HeldStep::fresh(*step, notation, &|_| None)?],
+            RowEdit::Insert { step, .. } => vec![authored(step)?],
+            RowEdit::Append(steps) => steps.iter().map(authored).collect::<Result<_, _>>()?,
+            RowEdit::Remove(_) | RowEdit::Move(..) | RowEdit::Clear | RowEdit::Blank(_) => {
+                Vec::new()
             }
-            RowEdit::Remove(_) | RowEdit::Move(..) | RowEdit::Clear | RowEdit::Blank(_) => None,
         };
         let rows = &mut self.rows[loop_];
         let blank = |rows: &[Row], row: usize| rows.get(row) == Some(&Row::Blank);
@@ -1030,6 +1006,10 @@ impl StepsEdit {
                 rows.insert(at, Row::Step);
                 RowEdit::Insert { at: step_at, step }
             }
+            RowEdit::Append(steps) => {
+                rows.extend(steps.iter().map(|_| Row::Step));
+                RowEdit::Append(steps)
+            }
             RowEdit::Move(from, to) if blank(rows, from) => {
                 let moved = rows.remove(from);
                 rows.insert(to, moved);
@@ -1047,8 +1027,10 @@ impl StepsEdit {
             }
         };
         edit.shape(&mut self.loaded_as[loop_], |_| None);
+        let mut made = made.into_iter();
         edit.shape(&mut self.loops[loop_], |_| {
-            made.unwrap_or_else(|| unreachable!("a row edit that makes a row carries its step"))
+            made.next()
+                .unwrap_or_else(|| unreachable!("a row edit that makes a row carries its step"))
         });
         Ok(())
     }
@@ -1392,6 +1374,9 @@ pub(crate) enum RowEdit {
     /// The row at the first index is taken out and put back so that it
     /// stands at the second: a step dragged to another place.
     Move(usize, usize),
+    /// These steps go in after the last row, as one change: a gesture that
+    /// writes more than one.
+    Append(Vec<Step<f64>>),
     /// Every row goes.
     Clear,
     /// A row with no verb yet goes in at `at` ([`Row::Blank`]).
@@ -1401,13 +1386,14 @@ pub(crate) enum RowEdit {
 impl RowEdit {
     /// The edit made to a list of one entry per row, where a replaced
     /// or inserted row holds `fresh` of its step.
-    fn shape<T>(&self, rows: &mut Vec<T>, fresh: impl FnOnce(&Step<f64>) -> T) {
+    fn shape<T>(&self, rows: &mut Vec<T>, mut fresh: impl FnMut(&Step<f64>) -> T) {
         match self {
             Self::Replace { index, step } => rows[*index] = fresh(step),
             Self::Remove(index) => {
                 rows.remove(*index);
             }
             Self::Insert { at, step } => rows.insert(*at, fresh(step)),
+            Self::Append(steps) => rows.extend(steps.iter().map(fresh)),
             Self::Move(from, to) => {
                 let moved = rows.remove(*from);
                 rows.insert(*to, moved);
@@ -2368,6 +2354,8 @@ impl Drafts {
             },
             ToolKind::Part => "Part",
             ToolKind::Assertion => "Assertion",
+            // A match written on a loft there is creates no node.
+            ToolKind::Loft if tools.edited_node().is_some() => return None,
             ToolKind::Loft => "Loft",
             ToolKind::Sweep => "Sweep",
             ToolKind::Shell => "Shell",
@@ -2842,11 +2830,8 @@ impl Drafts {
             }
         }
         let drawn = |key| {
-            rows.iter().any(|row| {
-                row.key() == key
-                    && !row.struck()
-                    && crate::placement::offset_role(row.kind()).is_some()
-            })
+            rows.iter()
+                .any(|row| row.key() == key && !row.struck() && row.offset_role().is_some())
         };
         let gone = self.placement_fields.retain(|field| match field {
             PlacementField::Value(_) => true,
@@ -2858,11 +2843,14 @@ impl Drafts {
     /// **The faces a trace is to be read for** — while the
     /// profile-on-a-face tool `open` holds both a face to draw on and a
     /// face to trace, and the trace shown was not read for them against
-    /// `landed`. Drops the trace shown while it holds no such pair.
+    /// `landed`. The one shown for them is kept while a run `goes_on` that no
+    /// name can be read against yet: the next that is whole reads it again.
+    /// Drops the trace shown while the tool holds no such pair.
     pub(crate) fn trace_wanted(
         &mut self,
         open: Option<&OnFaceTool>,
         landed: Option<&Arc<Evaluation<f64>>>,
+        goes_on: bool,
     ) -> Option<(FaceSelection, FaceSelection)> {
         let Some((plane, face)) =
             open.and_then(|tool| Some((tool.face()?.face(), tool.trace()?.face())))
@@ -2873,7 +2861,8 @@ impl Drafts {
         let current = self.trace_shown.as_ref().is_some_and(|shown| {
             shown.plane == *plane
                 && shown.face == *face
-                && landed.is_some_and(|ev| Weak::ptr_eq(&shown.against, &Arc::downgrade(ev)))
+                && (goes_on
+                    || landed.is_some_and(|ev| Weak::ptr_eq(&shown.against, &Arc::downgrade(ev))))
         });
         (!current).then(|| (plane.clone(), face.clone()))
     }
@@ -2905,8 +2894,9 @@ impl Drafts {
     /// # Errors
     ///
     /// [`SeatError::NoFace`] naming [`FaceRole::DrawnOn`] while no face
-    /// or datum is latched to draw on, and the template's chain refused at the
-    /// lift.
+    /// or datum is latched to draw on, [`CommitFault::Waits`] while the trace
+    /// that sizes the profile waits for the run, and the template's chain
+    /// refused at the lift.
     pub(crate) fn on_face_op(
         &self,
         tool: &OnFaceTool,
@@ -2923,10 +2913,11 @@ impl Drafts {
                 if let Some(of) = crossing_of(tool) {
                     self.shows_its_count(&of, TO_CROSSING)?;
                 }
-                let shown = self
-                    .trace_shown
-                    .as_ref()
-                    .and_then(|shown| shown.read.as_ref().ok());
+                let read = self.trace_shown.as_ref().map(|shown| &shown.read);
+                if let Some(Err(SketchTraceFault::Unevaluated)) = read {
+                    return Err(CommitFault::Waits(crate::nodes::Waits::Run));
+                }
+                let shown = read.and_then(|read| read.as_ref().ok());
                 let (steps, after) = traced_template(shown, notation.length);
                 let chain = sketch::traced_loop(&steps, after, &self.trace_gesture, 0, notation)
                     .map_err(CommitFault::Traced)?;
@@ -3290,6 +3281,9 @@ pub(crate) struct TraceShown {
 pub(crate) enum CommitFault {
     /// A pick the commit needs is not held, or not read yet.
     Seat(SeatError),
+    /// The match is not stated, or not one the loft builds by: what is
+    /// still asked for, the match row saying the rest.
+    Unmatched(String),
     /// The measure chosen is not taken over what the seats hold, or not
     /// known to be yet.
     Unmeasured(crate::combine::Unmeasured),
@@ -3311,6 +3305,8 @@ pub(crate) enum CommitFault {
     Refused(Arc<Refusal>),
     /// A pattern row's default spacing could not be written.
     Spacing(crate::combine::RowSpacingFault),
+    /// What a default or a check is read off has no result yet.
+    Waits(crate::nodes::Waits),
 }
 
 impl CommitFault {
@@ -3320,7 +3316,12 @@ impl CommitFault {
     /// click would be refused over is said at the click.
     pub(crate) fn withholds(&self) -> bool {
         match self {
-            Self::Seat(_) | Self::Unmeasured(_) | Self::Unentered { .. } | Self::Refused(_) => true,
+            Self::Seat(_)
+            | Self::Unmatched(_)
+            | Self::Unmeasured(_)
+            | Self::Unentered { .. }
+            | Self::Refused(_)
+            | Self::Waits(_) => true,
             Self::Dimension(_) | Self::Program(_) | Self::Traced(_) | Self::Spacing(_) => false,
         }
     }
@@ -3337,6 +3338,7 @@ impl CommitFault {
                     _ => Tone::Actionable,
                 },
             ),
+            Self::Waits(waits) => (pncad::document::Said(waits, by).sentence(), Tone::Advisory),
             _ => (self.to_string().into(), Tone::Advisory),
         }
     }
@@ -3360,6 +3362,12 @@ impl From<crate::combine::RowSpacingFault> for CommitFault {
     }
 }
 
+impl From<crate::nodes::Waits> for CommitFault {
+    fn from(waits: crate::nodes::Waits) -> Self {
+        Self::Waits(waits)
+    }
+}
+
 impl From<Arc<Refusal>> for CommitFault {
     fn from(refusal: Arc<Refusal>) -> Self {
         Self::Refused(refusal)
@@ -3376,6 +3384,7 @@ impl std::fmt::Display for CommitFault {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Seat(error) => error.fmt(f),
+            Self::Unmatched(why) => f.write_str(why),
             Self::Unmeasured(why) => why.fmt(f),
             Self::Unentered { field, text } => f.write_str(&unentered(field, text)),
             Self::Dimension(error) => error.fmt(f),
@@ -3383,6 +3392,7 @@ impl std::fmt::Display for CommitFault {
             Self::Traced(error) => error.fmt(f),
             Self::Refused(refusal) => refusal.fmt(f),
             Self::Spacing(fault) => fault.fmt(f),
+            Self::Waits(waits) => waits.fmt(f),
         }
     }
 }
@@ -5012,8 +5022,8 @@ mod tests {
             notation,
         )
         .expect("finite");
-        let continued = Step::ContinueTo(Target::Point(Point2::new(0.0, 0.02)));
-        edit.set_step(&doc, (0, 2), continued);
+        let rounded = Step::ArcOnto(Target::Point(Point2::new(0.0, 0.02)));
+        edit.set_step(&doc, (0, 2), rounded);
         assert_eq!(
             edit.ids(),
             vec![vec![Some(a), None, None, None, Some(e)]],

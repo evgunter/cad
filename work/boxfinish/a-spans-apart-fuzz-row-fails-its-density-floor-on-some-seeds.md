@@ -2,9 +2,11 @@
 id: a-spans-apart-fuzz-row-fails-its-density-floor-on-some-seeds
 kind: issue
 title: The fuzz row of the stage's bounds fails its own count floor on some seeds
-status: open
+status: closed
 priority: P3
 opened: 2026-12-24
+closed: 2026-12-25
+pr: 11020
 ---
 
 `no_bound_is_past_the_distance_of_two_points_on_the_spans`
@@ -19,3 +21,10 @@ PR 10606's branch, which does not touch that reader.
 
 Done when the floor holds at any seed: a count over more draws, a lower
 floor, or near pairs drawn on purpose.
+
+## Closed by PR 11020
+
+The floor is gone from the search, which asserts its claim alone. That the
+claim is not empty is held by pairs built near, one for each pair of kinds
+(`the_greatest_bound_is_near_the_distance_of_spans_that_bulge_together`): at
+both scalars the greatest bound is over nine tenths of the distance.

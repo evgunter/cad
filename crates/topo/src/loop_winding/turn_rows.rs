@@ -522,6 +522,46 @@ pub(super) fn still_turns(poly: &[P]) -> bool {
     })
 }
 
+/// The chords that a curved edge is cut into where a movement is drawn.
+pub(super) const SAMPLED: u32 = 24;
+
+/// And where that movement is held to the loop itself ([`turns_over`]).
+pub(super) const FINER: u32 = 32 * SAMPLED;
+
+/// **Whether the movement that carries `stood` to `to` turns the loop over**,
+/// `stood` being the loop at [`SAMPLED`] chords an edge and `finer` the same
+/// at [`FINER`]. The movement is the loop's, and `stood` is only how it is
+/// seen: where an edge bends within a few ε, its chords cut inside it by more
+/// than a movement is short of ε, and can be turned over where the loop is
+/// not. So one that turns them over is carried on to `finer`, each point
+/// between two of `stood` moved by the share of their two steps, which is no
+/// longer than the longer one, and has to turn that over too.
+pub(super) fn turns_over((stood, to): (&[P], &[P]), finer: &[P]) -> bool {
+    if still_turns(to) {
+        return false;
+    }
+    let n = stood.len();
+    let step = |i: usize| sub(to[i % n], stood[i % n]);
+    let mut moved = Vec::with_capacity(finer.len());
+    let mut left = finer;
+    for i in 0..n {
+        // The points of `finer` from this one of `stood` to the next.
+        let next = left[1..]
+            .iter()
+            .position(|p| i + 1 < n && *p == stood[i + 1]);
+        let (run, rest) = left.split_at(next.map_or(left.len(), |k| k + 1));
+        assert_eq!(run[0], stood[i], "a finer sample holds the coarser one");
+        let (from, onto) = (step(i), step(i + 1));
+        moved.extend(run.iter().enumerate().map(|(k, p)| {
+            let share = k as f64 / run.len() as f64;
+            let part = |d: usize| p[d] + from[d] + (onto[d] - from[d]) * share;
+            [part(0), part(1)]
+        }));
+        left = rest;
+    }
+    !still_turns(&moved)
+}
+
 /// `poly` moved by just under `e` at each corner: at random, or down its
 /// area's own slope, step after step, which is the worst way found.
 fn moved(rng: &mut Rng, poly: &[P], e: f64, worst: bool) -> Vec<P> {
@@ -624,11 +664,11 @@ fn no_movement_within_eps_turns_over_a_loop_that_is_read() {
             }
             other => panic!("{shape:?}: {other:?}"),
         }
-        let stood = shape.sampled(24);
+        let (stood, finer) = (shape.sampled(SAMPLED), shape.sampled(FINER));
         for k in 0..6 {
             let to = moved(&mut rng, &stood, e, k == 0);
             assert!(
-                still_turns(&to),
+                !turns_over((&stood, &to), &finer),
                 "ε {e:e}: {shape:?} turned over by {to:?}: {}",
                 fuzz::replay()
             );

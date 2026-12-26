@@ -13,7 +13,7 @@
 //!   band's zero. At an enclosure scalar the admitted value is one number
 //!   for the whole family. The door hands the admitted value back with
 //!   the enclosure's length along the carrier for its reach
-//!   (`geom_core::solved::Reach`); an enclosure with no finite bound
+//!   (`geom_core::solved::CandidateBound`); an enclosure with no finite bound
 //!   admits nothing. What the check admits, by the searched door:
 //!
 //!   - **the ring composite**: a parameter inside the bracket its walk
@@ -82,12 +82,12 @@
 //!   dual, whose tangent is `−J⁻¹·∂R/∂p` over the chart's cell.
 
 use geom::{Curve3, Surface};
-use geom_core::solved::{Reach, Unadmitted};
+use geom_core::solved::{CandidateBound, Unadmitted};
 use geom_core::{Band, Decide, Dual, Interval, Point3, Sym};
 
-use super::carrier_distance::Between;
+use super::carrier_distance::{Between, Root};
 use super::{Door, Place, Proposal};
-use crate::curve_pair::Span;
+use crate::curve_pair::{Hit, Span, SpanEnd};
 
 geom_core::decisions! {
     /// Whether a stored crossing's tangent can be carried.
@@ -345,7 +345,8 @@ pub fn stored_beside<T: StoresCrossing + geom::StoresFoot>(
 /// **What bounds a stored crossing's other candidates, as its door left
 /// it** ([`StoresCrossing::store`]), for a reader that decides where it
 /// stands.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug)]
+#[cfg_attr(any(test, feature = "test-support"), derive(PartialEq))]
 pub enum Candidates {
     /// None: a root in closed form, the model's own parameter, read at
     /// the band.
@@ -353,7 +354,7 @@ pub enum Candidates {
     /// A searched root a check admitted: every candidate that check admits
     /// has its point within this reach of the stored one's
     /// (`geom_core::solved::decide_admit`).
-    Within(Reach),
+    Within(CandidateBound),
 }
 
 /// **A crossing as a body stores it** ([`Place::stored`]): the parameter,
@@ -367,6 +368,9 @@ pub struct Stored<T: geom_core::Real> {
     t: T,
     point: Point3<T>,
     candidates: Candidates,
+    /// Whether the point is held on the surface, as a root's is, or read on
+    /// it within the band, as a span end's is ([`Self::at_end`]).
+    on: Root,
 }
 
 impl<T: geom_core::Real> Stored<T> {
@@ -377,6 +381,7 @@ impl<T: geom_core::Real> Stored<T> {
             t,
             point,
             candidates: Candidates::Model,
+            on: Root::Held,
         }
     }
 
@@ -387,6 +392,21 @@ impl<T: geom_core::Real> Stored<T> {
 }
 
 impl<T: Decide> Stored<T> {
+    /// **The meeting that `end` of `span` owns** (C5's end rule), for a
+    /// reader that decided the end on the surface: the body stores the end
+    /// already, and the end is where the meeting stands, wherever the root
+    /// it owns was found. So a reading of the span about it needs no root.
+    #[must_use]
+    pub fn at_end(span: &Span<'_, T>, end: SpanEnd) -> Self {
+        let t = span.at(Hit::End(end));
+        Self {
+            t,
+            point: span.carrier().eval(t),
+            candidates: Candidates::Model,
+            on: Root::Read,
+        }
+    }
+
     /// The parameter.
     pub const fn at(&self) -> T {
         self.t
@@ -399,7 +419,7 @@ impl<T: Decide> Stored<T> {
     /// another crossing's.
     #[must_use]
     pub fn until(&self, span: &Span<'_, T>, surface: &Surface<T>, s: T, band: Band) -> Between {
-        super::carrier_distance::between(surface, span.carrier(), (self.t, s), band)
+        super::carrier_distance::between(surface, span.carrier(), (self.t, s), self.on, band)
     }
 
     /// **A part of `span` about this crossing that holds every feature of
@@ -438,7 +458,7 @@ impl<T: Decide> Stored<T> {
         });
         // Only which point is the end leaves the trial, so nothing that its
         // dropped record names does.
-        let found = geom_core::k_stats::trial(&[PART_TRIAL], || {
+        let found = geom_core::k_stats::trial(&[PART_TRIAL], "F77", || {
             asked.each_ref().map(|points| {
                 points.iter().rposition(|&s| {
                     super::carrier_distance::off(surface, span.carrier().eval(s), band)
@@ -451,14 +471,15 @@ impl<T: Decide> Stored<T> {
 }
 
 /// The word that names the mint scope of [`Stored::part_about`]'s trial.
+// work-bound: unspendable — no loop: the name of a mint scope
 const PART_TRIAL: u64 = 0x5041_5254_4142_4f55;
 
 /// How many points [`Stored::part_about`] asks at most each way: the first
 /// of them on a span a kilometre long is two nanometres from the crossing.
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// the farthest point asked that is decided off is the part's end, and the
+/// The farthest point asked that is decided off is the part's end, and the
 /// record of what is read on the part feels its length.
+// work-bound: construction — the farthest point asked that is decided off is the part's end
 const PART_HALVINGS: usize = 40;
 
 impl<T: StoresCrossing> Place<T> {
@@ -483,6 +504,7 @@ impl<T: StoresCrossing> Place<T> {
                     t,
                     point: span.carrier().eval(t),
                     candidates,
+                    on: Root::Held,
                 })
             }
         }

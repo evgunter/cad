@@ -352,7 +352,7 @@ pub use crate::predicate::fixture_lever;
 /// suites' one spelling of the edge.
 #[must_use]
 pub fn least_turn_band_edge(tol: Tol, arm: f64) -> f64 {
-    2.0 * arm / tol.rounding_reach()
+    2.0 * arm / tol.rounding_reach().get()
 }
 
 /// **The reading of a scale twin's margin streams**: one body at two
@@ -834,9 +834,17 @@ impl crate::solved::Encloses for Stated {
         self.over
     }
 
-    fn length(&self) -> f64 {
-        self.length
+    fn length(&self) -> Option<f64> {
+        Some(self.length)
     }
+}
+
+/// **A reach's metres, for a row to compare**: zero where there is no
+/// other candidate. Production has no such door
+/// ([`Reach`](crate::solved::Reach)).
+#[must_use]
+pub fn metres_of(reach: Option<crate::solved::Reach>) -> f64 {
+    reach.map_or(0.0, crate::solved::Reach::get)
 }
 
 /// **A test's certificate for [`crate::solved::admit_net`]**: a bound a

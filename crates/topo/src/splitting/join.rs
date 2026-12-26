@@ -41,9 +41,9 @@
 //! Where it is a ring, one piece holds the outer loop, and the join reads
 //! which ([`ChordJoiner::reading_sides`]). No order of the pairs spares
 //! that reading on every wall: a band with no seam may be crossed at a hole
-//! alone. *Not yet* where the join mints one chord, an edge in the plane
-//! standing in for the other
-//! (`work/boxfinish/a-cut-level-with-a-pockets-floor-takes-the-mouths-arc-for-the-section-the-other-way-round.md`).
+//! alone. Where the join mints one chord, an edge of the ring stands in for
+//! the other and the chord walls off the sliver between the two, so nothing
+//! is read.
 //!
 //! A sphere is cut nowhere here: the reduction refuses a sphere face the
 //! plane may meet.
@@ -236,7 +236,7 @@ pub(super) fn split_connect<T: Decide + crate::props::AtRestPolicy>(
             joiner, section, ..
         } = &mut st;
         joiner.place_pending(&mut red.body, (end, half), tol)?;
-        let plan = joiner.plan(&red.body, (end, half), SegmentEdge::InPlane(section))?;
+        let plan = joiner.plan(&red.body, (end, half), SegmentEdge::InPlane(section, leave))?;
         let curve = match red.wall_runs.between(end, half) {
             // An arc of a spline wall's section, stated on the wall and
             // this body's one copy of the split plane.
@@ -1792,14 +1792,14 @@ mod curved_section_rows {
         let line = read(&prism.body);
         let (t0, t1) = line.params();
         let mut spec = line.restated_spec();
-        spec.carrier = geom::Curve3::Nurbs(std::sync::Arc::new(
+        spec.carrier = geom_brep::StatedCurve::new(geom::Curve3::Nurbs(std::sync::Arc::new(
             geom::NurbsCurve3::new(
                 geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
                 vec![line.carrier().eval(t0), line.carrier().eval(t1)],
                 vec![1.0; 2],
             )
             .unwrap(),
-        ));
+        )));
         (spec.param_start, spec.param_end) = (0.0, 1.0);
         prism
             .body
@@ -1867,7 +1867,8 @@ mod curved_section_rows {
                     r#loop: seed.r#loop,
                 },
                 p1,
-                EdgeCurveSpec::arc_of_circle(carrier, span.0, span.1).unwrap(),
+                EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(carrier), span.0, span.1)
+                    .unwrap(),
                 tol,
             )
             .unwrap();

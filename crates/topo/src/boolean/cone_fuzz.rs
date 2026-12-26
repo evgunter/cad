@@ -91,6 +91,8 @@ test_utils::gated_to![
     "crates/topo/src/bound_side.rs",
     "crates/geom-core/src/predicate.rs",
     "crates/geom-core/src/tolerance.rs",
+    "crates/geom/src/surfaces/cone_slope.rs",
+    "crates/geom-core/src/exact.rs",
 ];
 
 use crate::boolean::SideCode;
@@ -3476,7 +3478,7 @@ fn a_curved_bound_tied_with_a_sheet_reads_its_bend_against_the_exact_oracle() {
             let datum = crate::bound_side::FaceDatum::of_face(
                 OutwardNormal::from_chart(Vec3::from_array(n), geom_brep::FaceSense::ALONG),
                 crate::bound_side::FaceBend::Plane,
-                NO_CURVATURE(),
+                crate::bound_side::ChargeLever::Read(NO_CURVATURE()),
             );
             let rd = cone.given_reading(k, band);
             read += 1;
