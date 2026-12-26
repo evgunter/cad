@@ -26,7 +26,7 @@
 //!   fence). Unlike extrude, loft does not upgrade these rims to
 //!   `Intersection`, because the plane × NURBS certificate refuses many of
 //!   their at-rest rows
-//!   (`work/ssiedge/plane-nurbs-certificate-refuses-at-rest-rows-of-lofts-and-sweeps.md`).
+//!   (`work/ssi/plane-nurbs-certificate-refuses-at-rest-rows-of-lofts-and-sweeps.md`).
 //!   The cap–wall dihedral is read only for where it turns, below.
 //! - **Wall–wall seams** are the genuinely new class (item 6(iii)): a
 //!   row of BOTH walls' charts, stated as one (D2's structural
@@ -471,7 +471,7 @@ pub enum LoftError {
     /// rational-quadratic span, at end weights the arc rim's image
     /// states, and the case that did reach it (sections whose arcs split
     /// into different numbers of sub-arcs) builds
-    /// (`work/isotail/a-loft-whose-arc-bulge-varies-per-section-refuses-its-arc-rim.md`).
+    /// (`work/curve/a-loft-whose-arc-bulge-varies-per-section-refuses-its-arc-rim.md`).
     /// It stays typed rather than assumed away.
     SectionRim {
         /// The section.

@@ -2,8 +2,9 @@
 id: a-split-through-two-crossing-bores-refuses-its-names
 kind: issue
 title: A split through a block with two bores that cross refuses at naming, whether or not its plane touches anything
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-26
 priority: P1
 cost: M
 ---
@@ -44,3 +45,13 @@ knows more than the union does: its pieces were cut from the edge by
 ## Done
 
 When both halves build and are named, for the planes above that refuse.
+
+## Closed
+
+A split no longer asks a carrier which way a joined piece runs. The names of its
+crossing vertices are read off the split's own records: which vertex each edge
+piece starts at, and which edge each join kept
+(`crates/editor-core/src/names/split_crossings.rs`). `NamingError::JoinedPieceOffRoot`
+is gone with its recourse. The planes above build and are named, in
+`a_split_through_two_crossing_bores_is_named.rs`. The union still reads a carrier
+(`work/splice/a-unions-flush-reading-cannot-follow-a-nurbs-carrier.md`).
