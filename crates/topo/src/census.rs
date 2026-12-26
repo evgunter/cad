@@ -28276,6 +28276,75 @@ mod arc_interiors {
             assert_eq!(read, [Ok(meet); 4], "{label}");
         }
     }
+
+    /// Review probe of PR 10788: prints `face_interiors_meet` in both orders on kissing pieces whose
+    /// middles stand beside the touch. From outside the two share nothing; one inside the other shares.
+    #[test]
+    fn b5_census_sweep() {
+        let mut s = 0xB5_0B5u64;
+        let mut u = move || { s ^= s >> 12; s ^= s << 25; s ^= s >> 27; (s.wrapping_mul(0x2545_F491_4F6C_DD1D) >> 11) as f64 / (1u64 << 53) as f64 };
+        let eps = Tol::witness().eps();
+        let n: usize = std::env::var("B5_N").ok().and_then(|s| s.parse().ok()).unwrap_or(400);
+        let (c, nrm, uu, v) = frame();
+        let mut tally: std::collections::BTreeMap<String, usize> = Default::default();
+        for fam in 0..5u32 {
+            for i in 0..n {
+                let mut lg = |a: f64, b: f64, u: &mut dyn FnMut() -> f64| (a.ln() + (b.ln() - a.ln()) * u()).exp();
+                let (x, y): ((f64, f64), (f64, f64)) = match fam {
+                    // a needle and a rounder one
+                    0 => { let a = lg(1e4 * eps, 5.0, &mut u); let b = lg(3.0 * eps, 200.0 * eps, &mut u); let r = lg(50.0 * eps, 1.0, &mut u); ((a, b), (r, r)) }
+                    // a needle and an ellipse
+                    1 => { let a = lg(1e4 * eps, 5.0, &mut u); let b = lg(3.0 * eps, 200.0 * eps, &mut u); let r = lg(100.0 * eps, 1.0, &mut u); let q = r * lg(0.02, 0.9, &mut u); ((a, b), (r, q)) }
+                    // a small ellipse and a unit arc
+                    2 => { let a = lg(12.0 * eps, 4e3 * eps, &mut u); let b = (a * lg(0.02, 0.9, &mut u)).max(5.0 * eps).min(0.99 * a); ((a, b), (1.0, 1.0)) }
+                    // ordinary ellipses
+                    3 => { let a = lg(1e-3, 1.0, &mut u); let r = lg(1e-3, 1.0, &mut u); ((a, a * lg(0.05, 0.95, &mut u)), (r, r * lg(0.05, 0.95, &mut u))) }
+                    // two small ones
+                    _ => { let a = lg(12.0 * eps, 1e3 * eps, &mut u); let r = lg(12.0 * eps, 1e3 * eps, &mut u); ((a, (a * lg(0.1, 0.9, &mut u)).max(5.0 * eps).min(0.99 * a)), (r, (r * lg(0.1, 0.9, &mut u)).max(5.0 * eps).min(0.99 * r))) }
+                };
+                let ang = |u: &mut dyn FnMut() -> f64, thin: bool| if thin && u() < 0.5 { (u() * 4.0).floor() * 0.5 * PI + (u() - 0.5) * 10f64.powf(-4.0 * u()) } else { u() * 2.0 * PI };
+                let (s0, s1) = (ang(&mut u, true), ang(&mut u, true));
+                let bend = |(a, b): (f64, f64), t: f64| a * b / (a * t.sin()).hypot(b * t.cos()).powi(3);
+                let within = u() < 0.4 && bend(x, s0) > 1.05 * bend(y, s1);
+                // each touches at `c`, its outward normal along `out`
+                let build = |(a, b): (f64, f64), at: f64, out: Vec3<f64>| {
+                    let (sin, cos) = at.sin_cos();
+                    let normal = Vec3::new(cos / a, sin / b, 0.0).normalize();
+                    // `major` turned so that the normal goes to `out`
+                    let major = out * normal.x - nrm.cross(out) * normal.y;
+                    let along = (a * cos, b * sin);
+                    let center = c - (major * along.0 + nrm.cross(major) * along.1);
+                    if a == b { Curve3::circle(center, nrm, geom_core::Size::fixture(a), major) } else { Curve3::ellipse(center, nrm, geom_core::Size::fixture(a), geom_core::Size::fixture(b), major).unwrap() }
+                };
+                let out = v * 1.0;
+                let cx = build(x, s0, out);
+                let cy = build(y, s1, if within { out } else { -out });
+                // the middle of each arc is off the touch by a length in which it stands under ε off
+                let rel = if within { (bend(x, s0) - bend(y, s1)).abs() } else { bend(x, s0) + bend(y, s1) };
+                let speed = |(a, b): (f64, f64), t: f64| (a * t.sin()).hypot(b * t.cos());
+                let off = (2.0 * (0.02 + 0.8 * u()) * eps / rel).sqrt() * if u() < 0.5 { 1.0 } else { -1.0 };
+                let which = u() < 0.5;
+                let (h0, h1) = (0.6 + 1.2 * u(), 0.6 + 1.2 * u());
+                let m0 = s0 + if which { (off / speed(x, s0)).clamp(-0.4, 0.4) } else { 0.0 };
+                let m1 = s1 + if which { 0.0 } else { (off / speed(y, s1)).clamp(-0.4, 0.4) };
+                let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    let mut body = Body::<f64>::new();
+                    let fa = add_piece_on(&mut body, cx.clone(), None, (m0 - h0, m0 + h0));
+                    let fb = add_piece_on(&mut body, cy.clone(), None, (m1 - h1, m1 + h1));
+                    (body, fa, fb)
+                }));
+                let Ok((body, fa, fb)) = made else { continue };
+                let geo = snapshot(&body);
+                let got = [(fa, fb), (fb, fa)].map(|(p, q)| face_interiors_meet(&body, &geo, p, q, Facing::Same, band()));
+                let short = got.clone().map(|g| match g { Ok(b) => b.to_string(), Err(e) => format!("{e:?}").chars().take(9).collect() });
+                let truth = within;
+                let wrong = got.iter().any(|g| matches!(g, Ok(b) if *b != truth));
+                println!("CEN {fam}#{i} truth {truth} {} {} {} | {:.4e} x {:.4e}, {:.4e} x {:.4e} (of eps) at {s0:.6} {s1:.6} off {:.3e} which {which}", short[0], short[1], if wrong { "WRONG" } else { "" }, x.0 / eps, x.1 / eps, y.0 / eps, y.1 / eps, off / eps);
+                *tally.entry(format!("fam {fam} truth {truth} {} {}", short[0], short[1])).or_default() += 1;
+            }
+        }
+        println!("TALLY eps {eps:e} {tally:#?}");
+    }
 }
 
 /// **A probe strictly inside answers past a probe read in band**

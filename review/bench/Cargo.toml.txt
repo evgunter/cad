@@ -1,0 +1,12 @@
+[package]
+name = "b5bench"
+version = "0.0.0"
+edition = "2024"
+[dependencies]
+geom-brep = { path = "../../crates/geom-brep" }
+geom = { path = "../../crates/geom", features = ["test-support"] }
+geom-core = { path = "../../crates/geom-core", features = ["test-support"] }
+[profile.release]
+debug = false
+debug-assertions = true
+[workspace]

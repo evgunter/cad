@@ -3537,10 +3537,10 @@ fn coplanar_circles<T: Decide>(
                 extreme.about(past(rims, extreme.clear_level(band), at_hi).roots())
             };
             let ends = |sides: Outside, _| {
-                let second = Extreme::of_a_conic(sides.second);
+                let second = Extreme::of_a_conic(sides.second || super::parted::mutant() == 13);
                 (
                     clear((ra, rb), at_hi, extreme),
-                    clear((rb, ra), toward(kb, -across), second),
+                    clear((rb, ra), toward(kb, if super::parted::mutant() == 15 { across } else { -across }), second),
                 )
             };
             let first = matches!(extreme, Extreme::Trough);

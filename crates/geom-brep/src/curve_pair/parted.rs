@@ -16,6 +16,16 @@ use geom::Conic;
 use geom_core::period::Period;
 use geom_core::{Band, Decide, bracket_mid};
 
+/// The review's run-time mutant.
+#[cfg(test)]
+pub(super) fn mutant() -> u32 {
+    std::env::var("B5_MUT").ok().and_then(|s| s.parse().ok()).unwrap_or(0)
+}
+#[cfg(not(test))]
+pub(super) fn mutant() -> u32 {
+    0
+}
+
 /// How far apart two touching curves stand where they are read as parted
 /// ([`super::Parting::ends`]): twice the band's escalation, so that a decision
 /// of the gap there is clear of the band's edge.
@@ -55,12 +65,18 @@ pub(super) fn clear_about<T: Decide>(
         let runs = others.iter().map(|&o| number(run(o)));
         runs.fold(number(turn.length()), f64::min)
     };
-    let clear = number(clear);
+    let clear = number(clear) * match mutant() { 10 => 0.5, 11 => 1.5, 16 => 0.9, 17 => 1.05, _ => 1.0 };
     // No place nearer than this along `k` can stand so far off.
     let least = clear / number(k.speed_hi());
     let after = first_clear(&off, clear, (least, free(&|o| turn.run_from(at, o))));
-    let behind = free(&|o| turn.run_from(o, at)).min(number(turn.length()) - after);
+    let behind = free(&|o| turn.run_from(o, at));
+    let behind = if mutant() == 1 { behind } else { behind.min(number(turn.length()) - after) };
+    let behind = if mutant() == 9 { number(turn.length()) - after } else { behind };
     let before = first_clear(&|run| off(-run), clear, (least, behind));
+    #[cfg(test)]
+    if std::env::var("B5_SAY").is_ok() {
+        println!("CLEAR at {from:?} outside {outside} others {:?} runs {:?} {:?} least {least:e} clear {clear:e} -> {before:e} {after:e}", others.iter().map(|&o| number(o)).collect::<Vec<_>>(), free(&|o| turn.run_from(o, at)), free(&|o| turn.run_from(at, o)));
+    }
     [at - placed(before), at + placed(after)]
 }
 
@@ -84,6 +100,7 @@ fn stands_off<T: Decide>(k: &dyn Conic<T>, other: &dyn Conic<T>, small: T, theta
     let (f, gradient) = other.level_at(k.point_at(theta));
     let scaled = small * f / (T::one() + (T::one() + f).max(T::zero()).sqrt());
     let beside = geom::level_clearance((f, gradient), small);
+    let beside = if mutant() == 5 { scaled } else { beside };
     f.select_le_zero(scaled.min(beside), scaled.max(beside))
 }
 
@@ -98,9 +115,12 @@ fn stands_off<T: Decide>(k: &dyn Conic<T>, other: &dyn Conic<T>, small: T, theta
 /// greatest there is by less than a hundredth.
 fn first_clear(off: &dyn Fn(f64) -> f64, clear: f64, (least, whole): (f64, f64)) -> f64 {
     let mut run = 0.0;
+    let stride = match mutant() { 2 => 0.25, 3 => 1.0 / 2048.0, 12 => 1.0, _ => STRIDE };
+    let least = if mutant() == 6 { least * 8.0 } else { least };
+    let grow = if mutant() == 14 { 4.0 } else { 1.0 };
     let mut most = (f64::NEG_INFINITY, 0.0);
     while run < whole {
-        let next = (run + run.max(least).min(whole * STRIDE)).min(whole);
+        let next = (run + (run * grow).max(least).min(whole * stride)).min(whole);
         let here = off(next);
         if here >= clear {
             return closed(off, clear, (run, next));
@@ -114,13 +134,13 @@ fn first_clear(off: &dyn Fn(f64) -> f64, clear: f64, (least, whole): (f64, f64))
         }
         run = next;
     }
-    most.1
+    if mutant() == 8 { run } else { most.1 }
 }
 
 /// The crossing of `clear` between a run short of it and one that reaches it,
 /// from the side that reaches it.
 fn closed(off: &dyn Fn(f64) -> f64, clear: f64, (mut short, mut far): (f64, f64)) -> f64 {
-    for _ in 0..HALVINGS {
+    for _ in 0..(if mutant() == 4 { 4 } else { HALVINGS }) {
         let middle = bracket_mid((short, far));
         if off(middle) >= clear {
             far = middle;
@@ -128,5 +148,5 @@ fn closed(off: &dyn Fn(f64) -> f64, clear: f64, (mut short, mut far): (f64, f64)
             short = middle;
         }
     }
-    far
+    if mutant() == 7 { short } else { far }
 }

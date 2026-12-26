@@ -265,6 +265,7 @@ fn b5_sweep() {
             for i in 0..count() {
                 let Some(o) = draw(&mut g, fam, eps) else { continue };
                 let w = place3(&mut g);
+                if std::env::var("B5_ONLY").is_ok_and(|s| !s.split(',').any(|s| s == format!("{fam}.{i}"))) { continue; }
                 let curves = o.map(|o| o.curve(&w));
                 let q = Point3::new(w.o.x, w.o.y, w.o.z);
                 let runs = runs_about(&mut g, &curves, q);
@@ -282,48 +283,106 @@ fn b5_sweep() {
         }
     }
 }
+/// A conic built at the scalar from its own numbers.
+fn at<T: Real>(o: &O, f: &impl Fn(f64) -> T) -> Curve3<T> {
+    let z = Vec3::new(f(0.0), f(0.0), f(if o.left { 1.0 } else { -1.0 }));
+    let u = Vec3::new(f(o.u[0]), f(o.u[1]), f(0.0));
+    let c = Point3::new(f(o.c[0]), f(o.c[1]), f(0.0));
+    let (a, b) = o.ab;
+    let size = |x: f64| geom_core::Size::fixture(x).lifted(&geom_core::lift::Stated(|x| f(x)));
+    if a == b {
+        Curve3::circle(c, z, size(a), u)
+    } else {
+        Curve3::Ellipse(geom::Ellipse::new(geom::Frame::new(c, z, u), size(a), size(b)))
+    }
+}
+fn at_scalar<T: StoresFoot>(o: &[O; 2], f: &impl Fn(f64) -> T, band: Band, runs: [(f64, f64); 2]) -> Result<Vec<[[f64; 3]; 2]>, String> {
+    let c = o.each_ref().map(|o| at(o, f));
+    let s: Vec<_> = (0..2).map(|i| Span::new(&c[i], (f(runs[i].0), f(runs[i].1)))).collect();
+    let m = |t: T| t.middle().unwrap_or(f64::NAN);
+    let met = meet(&s[0], &s[1], band).map_err(|e| format!("{:?}", e.fault).chars().take(60).collect::<String>())?;
+    Ok(met.points.iter().filter_map(|p| {
+        let MeetingKind::Touch { parting: q } = p.kind else { return None };
+        let [(a0, b0), (a1, b1)] = q.ends.map(|(a, b)| (m(a), m(b)));
+        let (b0, b1) = if q.alike() { (b0, b1) } else { (b1, b0) };
+        let on = |h: Hit<T>| match h { Hit::On { t, .. } => m(t), _ => f64::NAN };
+        Some([[a0, on(p.on_a), a1], [b0, on(p.on_b), b1]])
+    }).collect())
+}
 /// The same draws at the other scalars, at points: the arcs beside `f64`'s.
 #[test]
 fn b5_scalars() {
-    let same = geom_core::lift::Stated(|x: f64| x);
     let mut worst = [0.0_f64; 3];
     let mut seen = [0usize; 3];
-    let mut refused = [0usize; 3];
+    let mut other = [0usize; 3];
+    let mut time = [0.0_f64; 4];
     for eps in [1e-6, 1e-9] {
         let band = Band::new(eps, 10.0 * eps).unwrap();
         for fam in 0..7u64 {
             let mut g = G(0xABCD + fam);
             for i in 0..count() / 20 {
                 let Some(o) = draw(&mut g, fam, eps) else { continue };
-                let w = place3(&mut g);
-                let curves = o.map(|o| o.curve(&w));
-                let runs = runs_about(&mut g, &curves, Point3::new(w.o.x, w.o.y, w.o.z));
-                let base = go(&curves, same, &|t| t, band, runs, false);
-                let d = go(&curves, geom_core::lift::Stated(|x: f64| Dual64::new(x, (7.0 * x).sin())), &|t: Dual64| t.middle().unwrap(), band, runs, false);
-                let iv = go(&curves, geom_core::lift::Stated(Interval::from_f64), &|t: Interval| t.middle().unwrap(), band, runs, false);
-                let sy = go(&curves, geom_core::lift::Stated(|x: f64| Sym::<Interval>::from_f64(x)), &|t: Sym<Interval>| t.middle().unwrap(), band, runs, false);
+                let curves = o.map(|o| o.curve(&plain3()));
+                let runs = runs_about(&mut g, &curves, Point3::new(0.0, 0.0, 0.0));
+                let mut clock = |n: usize, t: std::time::Instant| time[n] += t.elapsed().as_secs_f64();
+                let t = std::time::Instant::now();
+                let base = at_scalar(&o, &|x| x, band, runs);
+                clock(3, t);
+                let t = std::time::Instant::now();
+                let d = at_scalar(&o, &|x: f64| Dual64::new(x, (7.0 * x).sin()), band, runs);
+                clock(0, t);
+                let t = std::time::Instant::now();
+                let iv = at_scalar(&o, &Interval::from_f64, band, runs);
+                clock(1, t);
+                let t = std::time::Instant::now();
+                let sy = at_scalar(&o, &Sym::<Interval>::from_f64, band, runs);
+                clock(2, t);
                 for (n, got) in [&d, &iv, &sy].into_iter().enumerate() {
-                    if got.refused != base.refused || got.touches.len() != base.touches.len() {
-                        refused[n] += 1;
+                    let (Ok(x), Ok(y)) = (&base, got) else {
+                        if base.is_ok() != got.is_ok() { other[n] += 1; }
                         continue;
-                    }
-                    for (x, y) in base.touches.iter().zip(&got.touches) {
+                    };
+                    if x.len() != y.len() { other[n] += 1; continue; }
+                    for (x, y) in x.iter().zip(y) {
                         seen[n] += 1;
-                        for k in 0..2 {
-                            for j in 0..3 {
-                                let ab = curves[k].conic().unwrap().speed_hi();
-                                let len = (x.0[k][2] - x.0[k][0]).abs();
-                                let off = (x.0[k][j] - y.0[k][j]).abs() / len;
-                                if off > 1e-3 { println!("SCALAR {n} eps {eps:e} f{fam}#{i} k{k} j{j} {off:e} {:?} {:?} size {ab:e}", x.0[k], y.0[k]); }
-                                worst[n] = worst[n].max(off);
-                            }
-                        }
+                        for k in 0..2 { for j in 0..3 {
+                            let off = (x[k][j] - y[k][j]).abs() / (x[k][2] - x[k][0]).abs();
+                            if !(off < 1e-3) { println!("SCALAR {n} {eps:e} f{fam}#{i} k{k} j{j} {off:e} {:?} {:?} {:?}", x[k], y[k], o); }
+                            worst[n] = worst[n].max(off);
+                        } }
                     }
                 }
             }
         }
     }
-    println!("dual, interval, sym: worst {worst:?} seen {seen:?} answered otherwise {refused:?}");
+    println!("dual, interval, sym: worst {worst:?} seen {seen:?} answered otherwise {other:?} seconds (and f64) {time:?}");
+}
+/// The one-turn guard: near one curve, never `2e` apart or hardly. Run with `B5_SAY=1 B5_MUT=1`.
+#[test]
+fn b5_near_one_curve() {
+    for ratio in [2.4, 3.0, 5.0, 10.0, 30.0] {
+        let eps = 1e-9;
+        let e = ratio * eps;
+        let band = Band::new(eps, e).unwrap();
+        let mut g = G(0x7E57);
+        for i in 0..count() * 4 {
+            let a = g.lg(3.0 * e, 1e6 * e);
+            let b = if g.n(3) == 0 { a } else { a * g.lg(0.2, 0.9999) };
+            let (p, q) = (g.r(-2.5, 2.5) * e, g.r(-2.5, 2.5) * e);
+            let y = (a + p, if g.n(3) == 0 { a + p } else { b + q });
+            if y.0 < 1.5 * e || y.1 < 1.5 * e { continue; }
+            let s = g.r(0.0, TAU);
+            let t = s + g.r(-1.0, 1.0) * g.lg(1e-6, 1.0);
+            let o = [put((a, b), true, s, [0.0, 0.0], [0.0, 1.0]), put(y, g.n(2) == 0, t, [0.0, 0.0], [0.0, 1.0])];
+            let curves = o.map(|o| o.curve(&plain3()));
+            let runs = runs_about(&mut g, &curves, Point3::new(0.0, 0.0, 0.0));
+            let out = go(&curves, geom_core::lift::Stated(|x: f64| x), &|t| t, band, runs, g.n(2) == 0);
+            println!("NEAR {ratio} {} {}", out.refused, out.touches.len());
+            for (arcs, others) in &out.touches { for k in 0..2 {
+                if arcs[k][2] - arcs[k][0] > TAU * (1.0 + 1e-12) { println!("OVER ratio {ratio} {:e} {:?} others {:?}", arcs[k][2] - arcs[k][0] - TAU, o, others[k]); }
+            } }
+        }
+    }
 }
 /// Boxes: a half-width on the centres and the semi-axes; each arc against members of the box.
 #[test]
@@ -360,6 +419,58 @@ fn b5_boxes() {
                         }
                     }
                 }
+            }
+        }
+    }
+}
+/// The one-turn guard: a conic flatter than the escalation, lying along a much larger one, is never
+/// `2e` clear of it either way round. Run with `B5_MUT=1`.
+#[test]
+fn b5_flat() {
+    for eps in [1e-6, 1e-9] {
+        let e = 10.0 * eps;
+        let band = Band::new(eps, e).unwrap();
+        let mut g = G(0xF1A7);
+        for _ in 0..count() * 4 {
+            let a = g.lg(8.0 * e, 1e4 * e);
+            let b = g.r(0.3, 1.1) * e;
+            let r = (a * a / e * g.lg(0.3, 1e3)).min(1e3).max(2.0 * a);
+            let big = (r, if g.n(2) == 0 { r } else { r * g.r(0.3, 0.99) });
+            let s = 0.25 * TAU + g.r(-1.0, 1.0) * g.lg(1e-6, 1.0);
+            let o = [put((a, b), true, s, [0.0, 0.0], [0.0, 1.0]), put(big, g.n(2) == 0, g.r(0.0, TAU), [0.0, 0.0], [0.0, if g.n(2) == 0 { 1.0 } else { -1.0 }])];
+            let curves = o.map(|o| o.curve(&plain3()));
+            let runs = runs_about(&mut g, &curves, Point3::new(0.0, 0.0, 0.0));
+            let out = go(&curves, geom_core::lift::Stated(|x: f64| x), &|t| t, band, runs, g.n(2) == 0);
+            println!("FLAT {eps:e} {} {}", out.refused, out.touches.len());
+            for (arcs, others) in &out.touches { for k in 0..2 {
+                let over = arcs[k][2] - arcs[k][0] - TAU;
+                if over > -1e-9 { println!("WHOLE {eps:e} {over:e}"); }
+                if over > 1e-9 { println!("OVER {eps:e} by {over:e} {:?} {:?} others {:?}", arcs[k], o, others[k]); }
+            } }
+        }
+    }
+}
+/// A needle touched beside its tip, whose radius `b²/a` runs from far below the band to a few of it.
+#[test]
+fn b5_tips() {
+    for eps in [1e-6, 1e-9] {
+        let band = Band::new(eps, 10.0 * eps).unwrap();
+        for (ri, rho) in [1e-3, 1e-2, 0.03, 0.1, 0.3, 1.0, 3.0].into_iter().enumerate() {
+            let mut g = G(0x71F5 + ri as u64);
+            for i in 0..count() {
+                let b = g.lg(2.0, 1000.0) * eps;
+                let a = b * b / (rho * eps);
+                if a > 20.0 || a < 3.0 * b { continue; }
+                let c = g.lg(20.0 * eps, 1.0);
+                let other = (c, if g.n(2) == 0 { c } else { (c * g.lg(0.02, 0.95)).max(2.0 * eps) });
+                // within a few bands of the tip, measured across
+                let s = g.r(-3.0, 3.0) * eps / b + if g.n(2) == 0 { 0.0 } else { 0.5 * TAU };
+                let t = if g.n(2) == 0 { g.n(4) as f64 * 0.25 * TAU + g.r(-0.1, 0.1) } else { g.r(0.0, TAU) };
+                let o = [put((a, b), true, s, [0.0, 0.0], [0.0, 1.0]), put(other, true, t, [0.0, 0.0], [0.0, -1.0])];
+                let curves = o.map(|o| o.curve(&plain3()));
+                let runs = runs_about(&mut g, &curves, Point3::new(0.0, 0.0, 0.0));
+                let out = go(&curves, geom_core::lift::Stated(|x: f64| x), &|t| t, band, runs, g.n(2) == 0);
+                for (arcs, others) in &out.touches { for k in 0..2 { say(&format!("tip{rho}#{i}"), eps, false, k, &curves[k], &curves[1 - k], arcs[k], &others[k]); } }
             }
         }
     }
