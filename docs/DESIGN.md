@@ -690,7 +690,9 @@ call; there is no default. A question names the one quantity that it is
 about, and its answer holds that quantity alone: a measurement read on the
 way to another is not an answer, since nobody said how narrow it had to
 be. *Today's means:* the quantity is part of the question's type, and the
-closed-form reading, which has no width to state, stands outside the rule.
+closed-form reading, which has no width to state, stands outside the rule. *Not
+yet:* a volume's answer still carries the area, and no question asks for one
+(`work/quad/a-measured-area-has-no-width-asked-of-it.md`).
 
 - **A consumer that decides something passes its predicate**: a sign, a
   relation against a bound, or a containment. It is a named predicate
