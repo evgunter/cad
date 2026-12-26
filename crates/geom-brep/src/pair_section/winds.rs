@@ -58,13 +58,11 @@
 //! reaches a centre the walk winds as the carrier does. That needs no
 //! bound on how far a point of the component lies from the carrier.
 //!
-//! **The premise at the seam**: for a closed carrier, the last box's
-//! piece and the first's share a point, as every other neighbouring
-//! pair's do. Limb 3 links each box to the next along the chain and
-//! puts both end pieces within ε of the start, but does not link the
-//! last box to the first (`ssi::one_arc::one_arc_r3`); the homotopy,
-//! [`once_round`]'s wrap and [`gated`]'s neighbour rest on it
-//! (`work/ssi/limb-three-does-not-link-a-closed-chains-last-box-to-its-first.md`).
+//! **At the seam** the last box's piece and the first's share a point,
+//! as every other neighbouring pair's do: limb 3 links those two of a
+//! closed carrier's chain as it links each box to the next
+//! (`ssi::one_arc`). The homotopy, [`once_round`]'s wrap and [`gated`]'s
+//! neighbour rest on it.
 //!
 //! **The walk winds as many times round the component as it goes
 //! round it**, a number `m` limb 3 does not fix: it puts a piece in

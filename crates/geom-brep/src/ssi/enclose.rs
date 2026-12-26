@@ -2246,6 +2246,26 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
         }
     }
 
+    /// [`NurbsBoxes::cells`], from the span ending at the window's lower
+    /// end along an axis of no width that lies on an interior knot, which
+    /// touches that span as it does the one starting there.
+    fn cells_touched(&self, w: UvWindow) -> CellRange {
+        let range = self.cells(w);
+        let (ku, kv) = self.cell_knots();
+        let widened = |k: &KnotVector, r: ParamRange, (lo, hi): (usize, usize)| {
+            if r.start() < r.end() {
+                return (lo, hi);
+            }
+            let below = k.knots().partition_point(|&t| t < r.start());
+            (below.checked_sub(1).map_or(lo, |s| s.min(lo)), hi)
+        };
+        CellRange {
+            u: widened(ku, range.clamped.u, range.u),
+            v: widened(kv, range.clamped.v, range.v),
+            clamped: range.clamped,
+        }
+    }
+
     /// The wall's knot rectangle.
     pub(crate) fn domain(&self) -> super::exhaust::UvRect {
         super::exhaust::UvRect {
@@ -2295,9 +2315,11 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
     /// inside the rectangle), which is what a continuity argument over
     /// the closed rectangle needs; the neighbouring span's derivative at
     /// a kink is not a value `∂S` takes on it. An axis of zero width
-    /// keeps every cell it touches.
+    /// keeps every cell it touches, both beside a knot it lies on, so a
+    /// piece of a crease line reads the derivative from each side.
     pub(crate) fn deriv_box_closed(&self, w: UvWindow, along_u: bool) -> Box3 {
-        let clamped = self.clamped(w);
+        let range = self.cells_touched(w);
+        let clamped = range.clamped;
         let (ku, kv) = self.cell_knots();
         let meets = |k: &KnotVector, span: Span<'_>, r: ParamRange| {
             let (lo, hi) = (r.start(), r.end());
@@ -2306,7 +2328,7 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
             lo == hi || ends.is_some_and(|(&ta, &tb)| lo.max(ta) < hi.min(tb))
         };
         self.fold_cells_where(
-            w,
+            range,
             Some((along_u, !along_u)),
             |(su, sv)| meets(ku, su, clamped.u) && meets(kv, sv, clamped.v),
             |net| net.derivative_box(along_u),
@@ -2643,21 +2665,20 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
         meet: impl Fn(R, R) -> R,
         join: impl Fn(R, R) -> R,
     ) -> Option<R> {
-        self.fold_cells_where(w, cut, |_| true, read, meet, join)
+        self.fold_cells_where(self.cells(w), cut, |_| true, read, meet, join)
     }
 
-    /// [`NurbsBoxes::fold_cells`] over the touched cells whose spans
+    /// [`NurbsBoxes::fold_cells`] over the cells of `range` whose spans
     /// `keep` admits; `None` when it admits none.
     fn fold_cells_where<R>(
         &self,
-        w: UvWindow,
+        range: CellRange,
         cut: Option<(bool, bool)>,
         keep: impl Fn((Span<'a>, Span<'a>)) -> bool,
         read: impl Fn(&CellNet) -> R,
         meet: impl Fn(R, R) -> R,
         join: impl Fn(R, R) -> R,
     ) -> Option<R> {
-        let range = self.cells(w);
         let mut out: Option<R> = None;
         for su in range.u.0..=range.u.1 {
             for sv in range.v.0..=range.v.1 {
@@ -7119,6 +7140,40 @@ pub(super) mod tests {
             holds(both, right, 1e-12) && holds(both, left, 1e-6),
             "[0.4, ½] reads both spans at ½"
         );
+    }
+
+    /// **A window on a crease line reads the derivative from each side**
+    /// ([`NurbsBoxes::deriv_box_closed`]): over the two-span patch's C0
+    /// crease at `u = ½`, at a point of it and along a stretch, the closed
+    /// box of `S_u` holds the value the crease has from either side. A
+    /// window ending on the crease still reads its own span's alone.
+    #[test]
+    fn a_window_on_a_crease_reads_its_derivative_from_each_side() {
+        let s = multiplicity_2_patch();
+        let boxes = NurbsBoxes::new(&s);
+        let h = 2f64.powi(-30);
+        // Each side's `S_u` at `(½, v)`, the lower as its limit.
+        let sides = |v: f64| {
+            let near = s.ders(0.5 - h, v);
+            [near.du + near.duu * h, s.ders(0.5, v).du]
+        };
+        let holds = |d: Box3, x: Vec3<f64>| {
+            [(d.x, x.x), (d.y, x.y), (d.z, x.z)]
+                .iter()
+                .all(|(c, x)| c.lo() - 1e-6 <= *x && *x <= c.hi() + 1e-6)
+        };
+        for (lo, hi) in [(0.3, 0.3), (0.2, 0.4), (0.0, 1.0)] {
+            let d = boxes.deriv_box_closed(win((0.5, 0.5, lo, hi)), true);
+            for v in [lo, 0.5 * (lo + hi), hi] {
+                let [below, above] = sides(v);
+                assert!((above - below).norm() > 1e-3, "FIXTURE: a crease at {v}");
+                assert!(holds(d, below), "[{lo}, {hi}] at {v}, from below: {d:?}");
+                assert!(holds(d, above), "[{lo}, {hi}] at {v}, from above: {d:?}");
+            }
+        }
+        let [below, above] = sides(0.3);
+        let ends_there = boxes.deriv_box_closed(win((0.499, 0.5, 0.3, 0.3)), true);
+        assert!(holds(ends_there, below) && !holds(ends_there, above));
     }
 
     /// **The jet shrinks with its window.** `S_uu` of the rational wall

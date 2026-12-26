@@ -2,10 +2,12 @@
 id: limb-three-does-not-link-a-closed-chains-last-box-to-its-first
 kind: issue
 title: Limb 3 does not link a closed chain's last box to its first; the marched winding presumes they share a point
-status: open
+status: closed
 opened: 2026-10-31
 priority: P3
 cost: C
+closed: 2026-12-26
+pr: 11476
 ---
 
 
@@ -33,3 +35,12 @@ fails. Then measure what it moves: every closed ℝ³ loop is
 re-certified through it.
 
 - 2026-11-02 — moved from SSIMARCH to SSIARITH by `git mv` when SSIMARCH merged into SSIARITH, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and SSIMARCH had fallen far under it).
+
+## Closed (PR 11476, 2026-12-26)
+
+Both chains ask the closing link where the carrier closes
+(`one_arc_r3` and `one_arc`, `closes`). Measured over geom-brep's SSI
+tests, slow set included: every closed ℝ³ chain and every chart image
+that closes holds it, so no carried loop is refused. An image that runs
+from side to side of its chart is not asked, nor is a loop that ends on a
+node.

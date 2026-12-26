@@ -2,10 +2,12 @@
 id: limb3-carrier-ends-read-at-f64-points
 kind: issue
 title: limb 3's end checks read the carrier's ends as f64 point evaluations, not enclosures of the exact ends
-status: open
+status: closed
 opened: 2026-10-04
 priority: P3
 cost: E
+closed: 2026-12-26
+pr: 11476
 ---
 
 
@@ -24,3 +26,9 @@ not the one the carrier has.
 
 Enclose each end through the carrier's interval evaluation (the
 certification door the limbs already use), and pass the box on.
+
+## Closed (PR 11476, 2026-12-26)
+
+`enclosed_ends` reads both ends off the carrier's enclosure, in
+`certify_branch` and in `narrow_rung`, and an image's cuts are read the
+same way.
