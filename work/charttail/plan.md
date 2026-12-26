@@ -22,11 +22,8 @@ verdict's design record, whose measure half CLEAR's
 
 ## Order
 
-The P2 rows first. Two are hard, and the third is medium:
+The P2 rows first. One is hard, and the other is medium:
 - `a-planar-face-with-a-conic-trim-has-no-region-door` (H);
-- `a-closed-collapsed-side-has-no-turn-or-side-reading` (H), the follow-up
-  of the collapsed-side ruling (`[ev]` PR 7287), whose joint refuses at a
-  closed side today;
 - `a-seam-faces-image-refusal-is-dropped-so-off-and-uncovered-both-end-unplaced` (M).
 
 CHART's two region-door rows,
