@@ -252,6 +252,15 @@ accounting of the whole domain shows that none was missed.
 - **A branch is closed, or ends on that boundary, or ends at a node**
   (C5). Where a spline takes part, its boundary is solved first. Those
   crossings, and nodes, are the only ends that a branch can have.
+- **A branch that goes once round a closed wall is a loop**, and is
+  closed where it is made, so no reader has to find out that its two
+  ends are one point. Between an equation and a spline it is marched
+  from its crossing on one side of the wall's rectangle to the one on
+  the other side, and fitted as a loop that is smooth through the seam.
+  It winds round the wall. *Not yet*: a branch round a wall that is
+  creased at its seam, one that crosses the seam more than once, and one
+  between two splines are listed as arcs that end at the seam
+  (`work/sectarms/a-section-ring-of-several-arcs-or-through-a-crease-is-listed-open.md`).
 - **Where the section runs along a side of the wall**, no crossing is
   picked. The side is reported as a region in which the section is known
   to lie, and the accounting takes it as such. Between two splines this

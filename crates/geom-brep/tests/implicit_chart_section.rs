@@ -14,7 +14,10 @@
 use geom::{Curve3, NurbsSurface, Surface};
 use geom_brep::ssi::BranchEnd;
 use geom_brep::ssi::{OneArcRefusal, RefineStop};
-use geom_brep::{ChartAxis, ImplicitSection, SectionReading, SsiDomain, SsiError, SsiOutcome};
+use geom_brep::{
+    CarriedComponent, ChartAxis, ImplicitSection, SectionRead, SectionReading, SsiDomain, SsiError,
+    SsiLane, SsiOutcome,
+};
 use geom_core::spline::KnotVector;
 use geom_core::{Point3, Vec3};
 
@@ -370,7 +373,7 @@ fn pair_section_components(
     center: Point3<f64>,
     band: geom_core::Band,
 ) -> Result<usize, String> {
-    use geom_brep::{ClassCarrier, Components, ExtentBall, SectionRead, SsiLane};
+    use geom_brep::{ClassCarrier, Components, ExtentBall};
     let s = Surface::Nurbs(std::sync::Arc::new(wall.clone()));
     let ball = ExtentBall::fixture(center, 3.0);
     let read = geom_brep::pair_section(partner, &s, Some(ball), Some(SsiLane::marched()), band)
@@ -603,4 +606,82 @@ fn a_far_plane_with_an_origin_coordinate_not_finite_is_refused_typed_at_every_do
             );
         }
     }
+}
+
+/// The one component `pair_section` carries of a plane's section with
+/// `wall`, the plane named first.
+fn carried_component(plane: &Surface<f64>, wall: &NurbsSurface<f64>) -> CarriedComponent<f64> {
+    let wall = Surface::Nurbs(std::sync::Arc::new(wall.clone()));
+    let lane = Some(SsiLane::marched());
+    let read = geom_brep::pair_section(plane, &wall, None, lane, band()).unwrap();
+    let SectionRead::Built(section) = read else {
+        panic!("the section value builds a plane against a spline wall");
+    };
+    let carried = section
+        .read_whole(lane, band())
+        .unwrap()
+        .carry(lane, band())
+        .unwrap();
+    let [component] = carried.components() else {
+        panic!("one component: {:?}", carried.components());
+    };
+    component.clone()
+}
+
+/// **A section that goes once round a closed wall is a loop**, level and
+/// tilted: its carrier is periodic, it winds round the wall and about no
+/// plane, and its points stand on both surfaces, the seam's among them.
+///
+/// *Breaks if* the ring is listed as the arc between its two crossings of
+/// the seam, or is not said to wind.
+#[test]
+fn a_section_round_a_closed_wall_is_one_loop_that_winds_round_it() {
+    let wall = geom::test_support::walls::closed_wall();
+    for tilt in [0.0, 0.25] {
+        let normal = Vec3::new(-tilt, -0.5 * tilt, 1.0);
+        let at = Point3::new(0.0, 0.0, 0.4);
+        let frame = geom::Frame::new(at, normal / normal.norm(), Vec3::unit_y().cross(normal));
+        let ring = carried_component(&Surface::Plane { frame }, &wall);
+        assert!(ring.closed(), "{tilt}: {:?}", ring.shape);
+        assert!(
+            matches!(ring.carrier(), Curve3::Periodic(_)),
+            "{tilt}: {:?}",
+            ring.carrier()
+        );
+        assert_eq!(ring.winds, [false, true], "{tilt}");
+        let (lo, hi) = ring.span();
+        let mut turned = 0.0;
+        let mut before = ring.carrier().eval(lo);
+        for k in 0..=64 {
+            let p = ring
+                .carrier()
+                .eval(lo + (hi - lo) * f64::from(k) / 64.0);
+            let off_wall = (p.x.hypot(p.y) - 1.0).abs();
+            let off_plane = (p - at).dot(normal).abs();
+            assert!(
+                off_wall <= eps() && off_plane <= 2.0 * eps(),
+                "{tilt}: {off_wall:e} off the wall and {off_plane:e} off the plane"
+            );
+            turned += (before.x * p.y - before.y * p.x).asin();
+            before = p;
+        }
+        let turn = std::f64::consts::TAU;
+        assert!((turned.abs() - turn).abs() < 1e-3, "{tilt}: {turned}");
+    }
+}
+
+/// **A section round a wall creased at its seam is an arc with two ends**,
+/// at the crease: no smooth loop goes through it.
+#[test]
+fn a_section_round_a_wall_creased_at_its_seam_is_an_arc_between_its_two_sides() {
+    let drop = [(0.0, 0.0), (2.0, -1.5), (2.0, 1.5), (0.0, 0.0)];
+    let wall = patch(3, 1, |i, j| {
+        Point3::new(drop[i].0, drop[i].1, f64::from(u8::try_from(j).unwrap()))
+    });
+    let plane = level_plane(Vec3::zero(), Point3::origin());
+    let arc = carried_component(&plane, &wall);
+    assert!(!arc.closed(), "{:?}", arc.shape);
+    let (lo, hi) = arc.span();
+    let gap = (arc.carrier().eval(hi) - arc.carrier().eval(lo)).norm();
+    assert!(gap <= eps(), "{gap:e} between the ends");
 }
