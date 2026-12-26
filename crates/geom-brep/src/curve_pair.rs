@@ -2256,6 +2256,8 @@ mod meet_oracle;
 #[cfg(test)]
 mod meet_rows;
 #[cfg(test)]
+mod no_run_over_a_box_rows;
+#[cfg(test)]
 mod one_curve_rows;
 #[cfg(test)]
 mod one_spline_fuzz;

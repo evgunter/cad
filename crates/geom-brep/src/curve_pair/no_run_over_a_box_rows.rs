@@ -1,0 +1,221 @@
+//! **"No run" over a box is every member's** (the pose's module docs, "Two
+//! lines"): a pose of two lines that cross, or that offers no point, refuses
+//! where some member of the box may share a run.
+
+#![allow(clippy::unwrap_used, clippy::panic)]
+
+test_utils::gated_to![
+    "crates/geom-brep/src/curve_pair.rs",
+    "crates/geom-brep/src/curve_pair/pose.rs",
+    "crates/geom-brep/src/curve_pair/runs_along.rs",
+    "crates/geom-brep/src/curve_pair/lines_beside_rows.rs",
+];
+
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Band, Interval, Point3};
+use test_utils::fuzz;
+
+use super::lines_beside_rows::on_spans;
+use super::meet;
+
+type V = [f64; 3];
+
+/// Two segments' four ends, first start, first stop, second start, second
+/// stop, each with how far it goes over the box.
+type Moving = [(V, V); 4];
+
+fn band(eps: f64) -> Band {
+    Band::new(eps, 10.0 * eps).unwrap()
+}
+
+/// Whether two segments share a run, `None` where it is left open.
+fn runs<T: geom::StoresFoot>([a0, a1, b0, b1]: [Point3<T>; 4], band: Band) -> Option<bool> {
+    let met = on_spans(((a0, a1), (b0, b1)), |a, b| meet(a, b, band)).ok()?;
+    match met.shares_a_run() {
+        false if met.undecided.is_some() => None,
+        run => Some(run),
+    }
+}
+
+/// The member of `pair` at `at`, of 0 to 1 each way.
+fn member(pair: &Moving, at: f64) -> [Point3<f64>; 4] {
+    pair.map(|(from, go)| Point3::from_array([0, 1, 2].map(|i| from[i] + go[i] * at)))
+}
+
+/// Every member of `pair`, and more: each coordinate over its own range.
+fn over(pair: &Moving) -> [Point3<Interval>; 4] {
+    pair.map(|(from, go)| {
+        Point3::from_array([0, 1, 2].map(|i| {
+            let to = from[i] + go[i];
+            Interval::from_bounds(from[i].min(to), from[i].max(to))
+        }))
+    })
+}
+
+fn turned<P: Copy>([a0, a1, b0, b1]: [P; 4]) -> [P; 4] {
+    [b0, b1, a0, a1]
+}
+
+/// A segment in the plane from `(from, off)` at angle `tilt`, `len` long,
+/// beside one along `x` that starts at 0 and stops at `stop`.
+fn tilted(stop: f64, (from, off): (f64, f64), tilt: f64, len: f64) -> [V; 4] {
+    let end = [from + len * tilt.cos(), off + len * tilt.sin(), 0.0];
+    [[0.0; 3], [stop, 0.0, 0.0], [from, off, 0.0], end]
+}
+
+/// **An overlap that some member has past the band leaves a run open**,
+/// whatever the tilt reads: two lines 0.09 apart in angle over an overlap of
+/// about the escalation, where the first's start moves by a quarter of the
+/// zero.
+#[test]
+fn an_overlap_open_over_the_box_leaves_a_run_open() {
+    let from = (0.499_999_994_950_749_76, -6.065_953_415_215_277e-10);
+    let ends = tilted(
+        1.0,
+        from,
+        0.089_574_479_868_588_69,
+        1.009_850_047_450_736_7e-8,
+    );
+    let mut pair = ends.map(|p| (p, [0.0; 3]));
+    // The first's start, over ± 0.1388 of the zero.
+    let reach = 0.1388e-9;
+    pair[0] = ([-reach, 0.0, 0.0], [2.0 * reach, 0.0, 0.0]);
+    let band = band(1e-9);
+    for pair in [pair, turned(pair)] {
+        assert_eq!(runs(member(&pair, 0.0), band), Some(true));
+        assert_eq!(runs(over(&pair), band), None);
+    }
+}
+
+/// **An offset that some member has within the zero leaves a run open**,
+/// though the tilt poses a crossing for every member.
+#[test]
+fn an_offset_open_over_the_box_leaves_a_run_open() {
+    let still = [0.0; 3];
+    let pair = [
+        (
+            [
+                -0.585_358_015_347_597_9,
+                -0.554_439_780_533_117_2,
+                -0.771_724_086_349_116_6,
+            ],
+            still,
+        ),
+        (
+            [
+                -0.585_358_027_982_697_1,
+                -0.554_439_776_426_285_7,
+                -0.771_724_148_870_525,
+            ],
+            still,
+        ),
+        (
+            [
+                -0.585_358_025_889_090_4,
+                -0.554_439_777_648_977_6,
+                -0.771_724_138_822_638_2,
+            ],
+            [
+                -2.022_414_945_107_197e-10,
+                1.844_278_111_396_34e-11,
+                6.116_817_209_596_472e-10,
+            ],
+        ),
+        (
+            [
+                -0.590_228_199_632_562_7,
+                -0.552_323_789_544_417,
+                -0.795_811_416_273_593_6,
+            ],
+            [
+                1.229_290_588_632_099e-10,
+                1.751_472_775_079_837_6e-9,
+                4.426_226_461_321_351e-10,
+            ],
+        ),
+    ];
+    let band = band(1e-9);
+    for pair in [pair, turned(pair)] {
+        assert_eq!(runs(member(&pair, 0.0), band), Some(true));
+        assert_eq!(runs(over(&pair), band), None);
+    }
+}
+
+/// **The longer of two tilted lines' overlaps is the run's**, whichever line
+/// comes first: one is past the band here, and the other short of it.
+#[test]
+fn two_tilted_lines_run_in_either_order() {
+    let from = (0.999_999_989_813_265_9, 5.352_621_274_951_981e-10);
+    let (tilt, len) = (-0.117_574_690_014_554_42, 1.004_039_250_917_483_1e-8);
+    let ends = tilted(1.0 - 0.078_32e-9, from, tilt, len).map(Point3::from_array);
+    for pair in [ends, turned(ends)] {
+        assert_eq!(runs(pair, band(1e-9)), Some(true));
+    }
+}
+
+/// Two segments in a plane turned at random, overlapping by about the
+/// escalation or by far more, within about the zero of each other at one end
+/// of the overlap and up to a few zeros off at the other, whose ends each
+/// move by up to a zero.
+fn drawn(r: &mut fuzz::Rng, eps: f64) -> Moving {
+    let mut unit = || loop {
+        let v = [0; 3].map(|_| r.range(-1.0, 1.0));
+        let n = v.iter().map(|c| c * c).sum::<f64>().sqrt();
+        if n > 0.1 && n < 1.0 {
+            return v.map(|c| c / n);
+        }
+    };
+    let (along, toward, moves) = (unit(), unit(), [0; 4].map(|_| unit()));
+    let part: f64 = (0..3).map(|i| along[i] * toward[i]).sum();
+    let across = [0, 1, 2].map(|i| toward[i] - part * along[i]);
+    let n = across.iter().map(|c| c * c).sum::<f64>().sqrt().max(1e-3);
+    let across = across.map(|c| c / n);
+
+    let short = r.range(8.0, 12.0) * eps;
+    let long = r.log_uniform(20.0 * eps, 1.0);
+    let overlap = [short, long][r.below(2)];
+    let (first, second) = (
+        overlap + r.log_uniform(eps, 1.0),
+        overlap + [0.0, r.log_uniform(eps, 1.0)][r.below(2)],
+    );
+    let off = r.range(-1.2, 1.2) * eps;
+    let tilt = (r.range(-3.0, 3.0) * eps - off) / overlap;
+    let ends = tilted(first, (first - overlap, off), tilt.clamp(-0.5, 0.5), second);
+    let out = [0; 3].map(|_| r.range(-1.0, 1.0));
+    let [a0, a1, b0, b1] = ends;
+    let placed = |[x, y, _]: V| [0, 1, 2].map(|i| out[i] + along[i] * x + across[i] * y);
+    let far = moves.map(|m| {
+        let far = [0.0, r.log_uniform(1e-3, 1.0) * eps][r.below(2)];
+        m.map(|c| c * far)
+    });
+    let [b0, b1] = if r.below(2) == 0 { [b0, b1] } else { [b1, b0] };
+    let [a0, a1, b0, b1] = [a0, a1, b0, b1].map(placed);
+    [(a0, far[0]), (a1, far[1]), (b0, far[2]), (b1, far[3])]
+}
+
+/// **Whether two lines share a run is one answer of a box and of its
+/// members**, over drawn pairs, in either order. A box may say nothing.
+#[test]
+fn a_box_and_its_members_agree_on_a_run() {
+    let mut r = fuzz::start("no_run_over_a_box");
+    for eps in [1e-9, 1e-6, 1.37e-12] {
+        let band = band(eps);
+        for _ in 0..fuzz::scaled(4_000) {
+            let drawn = drawn(&mut r, eps);
+            for (order, pair) in [("as given", drawn), ("swapped", turned(drawn))] {
+                let Some(boxed) = runs(over(&pair), band) else {
+                    continue;
+                };
+                for at in [0.0, 0.25, 0.5, 0.75, 1.0] {
+                    let one = runs(member(&pair, at), band);
+                    assert!(
+                        one.is_none_or(|one| one == boxed),
+                        "{order}, at {eps}: the box says {boxed}, its member at {at} {one:?}: \
+                         {pair:?}, {}",
+                        fuzz::replay()
+                    );
+                }
+            }
+        }
+    }
+}
