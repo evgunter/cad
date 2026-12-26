@@ -22,12 +22,14 @@ from typing import ClassVar
 from pncad import (
     ArcSide,
     ArcSweep,
+    AssertionRelation,
     Bulge,
     Center,
     Cmp,
     CurveKind,
     Doc,
     DocEdit,
+    EdgeTurn,
     FreeVar,
     FreeValue,
     EditError,
@@ -36,6 +38,8 @@ from pncad import (
     Formula,
     Frame,
     GeomPred,
+    Lean,
+    MeasurePrimitive,
     NamePat,
     LoftMatch,
     Node,
@@ -236,33 +240,142 @@ class TestProjectbox(unittest.TestCase):
 
 
 class TestHeatsink(unittest.TestCase):
-    """Tour scenes `heatsink5/7/9`, still YES* — the FUSED body.
+    """Tour scenes `heatsink5/7/9` (demos/tour/src/heatsink.rs): one
+    fin seated on the plate and drafted about the plate's top face, a
+    row of it under the document's `fins`, the row fused into the plate,
+    and the plate's twelve edges rounded on the finished part. The
+    document claims that the fin's four walls lean by a least draft, and
+    that the part is one solid. Both hold at every count, and a draft
+    under the least violates the first."""
 
-    The scene's whole body is the fins unioned INTO a base, and that
-    last step is the residual G8 names: fusing an N-solid group into a
-    base needs a multi-solid boolean operand the kernel does not have
-    (`combine` takes two SINGLE-SOLID operands). So the fused body is
-    still reproduced here by hand-authoring each fin, one union apiece.
+    R = 0.03125
+    DRAFT = 3
 
-    What is no longer hand-authored is the fin family itself —
-    `TestHeatsinkFins` below says it as ONE node with a
-    parameter-driven count, which is the structural half of the scene.
-    """
-
-    def build(self, fins):
+    def build(self):
         doc = Doc()
-        root = body = slab(doc, (0, 3), (0, 1), (0, 0.25))
-        for i in range(fins):
-            dx = i * 0.3125
-            fin = slab(doc, (0.25 + dx, 0.4375 + dx), (0.125, 0.875), (0.1875, 1.0), on=root)
-            body = doc.insert(Node.union([body, fin]))
-        return volume_of(doc, body)
+        base = slab(doc, (0, 3), (0, 1), (0, 0.25))
+        fin = slab(doc, (0.25, 0.4375), (0.125, 0.875), (0.1875, 1.0), on=base)
+
+        ev = evaluate(doc)
+        faces = NamePat.of_kind(EntityKind.Face)
+        top = Selector.of(faces.seg(SegPat.tag(SegTag.Cap).side(CapEnd.End)))
+        (tip,) = ev.select(fin, top)
+        (deck,) = ev.select(base, top)
+        walls = ev.select_where(fin, Selector.of(faces), [GeomPred.face_lean(tip, Lean.Parallel)])
+        self.assertEqual(len(walls), 4)
+        plane = PoseDef.plane(base, deck)
+        doc.apply(DocEdit.declare_var(VarName("draft"), FreeVar.angle(self.DRAFT * deg)))
+        draft = doc.parse_formula("draft")
+        fin = doc.insert(Node.draft(fin, walls, plane, RoleRead(plane, "normal"), draft))
+
+        to_tip = doc.measure(
+            [MeasurePrimitive.angle((fin, tip), (fin, wall)) for wall in walls]
+        ).outputs
+        for i, angle in enumerate(to_tip):
+            doc.apply(DocEdit.rename_var(angle, VarName(f"to_tip_{i}")))
+        lean = doc.insert(
+            Node.assertion(
+                doc.parse_formula(
+                    "turn/4 - max(max(to_tip_0, to_tip_1), max(to_tip_2, to_tip_3))"
+                ),
+                AssertionRelation.AtLeast,
+                Formula.angle_in(2, deg),
+            )
+        )
+
+        doc.apply(DocEdit.declare_var(VarName("fins"), FreeVar.count(5)))
+        row = doc.linear_pattern(
+            doc.parse_formula("fins"), fin, doc.space(fin), [("x", Formula.length_in(0.3125, m))]
+        )
+        fused = doc.insert(Node.union([base, row.less()]))
+        edges = evaluate(doc).select(
+            fused,
+            Selector.of(
+                NamePat.of_kind(EntityKind.Edge).seg(
+                    SegPat.tag(SegTag.From).of([NamePat.any().node(base)])
+                )
+            ),
+        )
+        self.assertEqual(len(edges), 12)
+        part = doc.insert(Node.fillet(fused, Formula.length_in(self.R, m), edges))
+
+        (pieces,) = doc.measure([MeasurePrimitive.solids(part)]).outputs
+        one = doc.insert(Node.assertion(pieces, AssertionRelation.Equal, Formula.count(1)))
+        return doc, part, lean, one
+
+    def volume(self, fins):
+        """The rounded plate (the Steiner form of its core box), and
+        each fin's section `s` above the plate, `(w - 2ts)(d - 2ts)`,
+        over its height."""
+        r, t = self.R, math.tan(math.radians(self.DRAFT))
+        x, y, z = (side - 2 * r for side in (3, 1, 0.25))
+        plate = (
+            x * y * z
+            + 2 * r * (x * y + y * z + z * x)
+            + math.pi * r**2 * (x + y + z)
+            + 4 / 3 * math.pi * r**3
+        )
+        w, d, h = 0.1875, 0.75, 0.75
+        return plate + fins * (w * d * h - t * (w + d) * h**2 + 4 / 3 * t**2 * h**3)
 
     def test_each_fin_count_matches_the_scene_oracle(self):
+        doc, part, lean, one = self.build()
         for fins in (5, 7, 9):
             with self.subTest(fins=fins):
+                doc.apply(DocEdit.set_var_value(VarName("fins"), FreeValue.count(fins)))
+                self.assertAlmostEqual(volume_of(doc, part), self.volume(fins), delta=1e-9)
+                ev = evaluate(doc)
+                leans = ev.value(lean).assertion()
+                self.assertTrue(leans.holds)
+                self.assertAlmostEqual(leans.measured, math.radians(self.DRAFT), delta=1e-12)
+                self.assertTrue(ev.value(one).assertion().holds)
+
+    def test_a_draft_under_the_least_violates_the_claim(self):
+        doc, _part, lean, one = self.build()
+        doc.apply(DocEdit.set_var_value(VarName("draft"), FreeValue.angle(1 * deg)))
+        ev = evaluate(doc)
+        self.assertIs(ev.value(lean).assertion().holds, False)
+        self.assertTrue(ev.value(one).assertion().holds)
+
+
+class TestImpeller(unittest.TestCase):
+    """Tour scenes `impeller6/8/12` (demos/tour/src/impeller.rs): a
+    round hub, and one blade rung about the hub's axis, the count and
+    the step both reading `blades`. The ring turns about the axis of the
+    hub's wall."""
+
+    R, H = 1.0, 0.75
+    ROOT, TIP, HALF, Z = 0.85, 2.4, 0.11, (0.15, 0.6)
+
+    def build(self):
+        doc = Doc()
+        doc.apply(DocEdit.declare_var(VarName("blades"), FreeVar.count(6)))
+        hub = rod(doc, 0, 0, self.R, (0, self.H))
+        blade = slab(doc, (self.ROOT, self.TIP), (-self.HALF, self.HALF), self.Z, on=hub)
+        wall = evaluate(doc).select_where(
+            hub,
+            Selector.of(NamePat.of_kind(EntityKind.Face)),
+            [GeomPred.surface_kind(SurfaceKind.Cylinder)],
+        )[0]
+        ring = doc.bolt_circle(
+            doc.parse_formula("blades"), blade, doc.space(hub), PoseDef.axis(hub, wall)
+        )
+        return doc, doc.insert(Node.union([hub, ring.less()]))
+
+    def test_each_blade_count_matches_the_scene_oracle(self):
+        """The hub's cylinder, and the strip each blade adds from the
+        hub's circle out to its tip."""
+        doc, solid = self.build()
+        r, t = self.R, self.HALF
+        in_the_hub = t * math.sqrt(r * r - t * t) + r * r * math.asin(t / r)
+        blade = (2 * t * self.TIP - in_the_hub) * (self.Z[1] - self.Z[0])
+        for blades in (6, 8, 12):
+            with self.subTest(blades=blades):
+                doc.apply(DocEdit.set_var_value(VarName("blades"), FreeValue.count(blades)))
                 self.assertAlmostEqual(
-                    self.build(fins), 0.75 + fins * 0.10546875, delta=1e-12
+                    volume_of(doc, solid),
+                    math.pi * r * r * self.H + blades * blade,
+                    delta=1e-9,
                 )
 
 
@@ -272,11 +385,10 @@ class TestHeatsinkFins(unittest.TestCase):
 
     ONE row carries the whole fin family — a placement under the index
     `k = index(fins)`, `fins` the document parameter — fused by one
-    union, and 5 -> 7 -> 9 is ONE `define_var` edit each. That is what
-    G8 said could not be said: no pattern, no structural-param edit.
+    union, and 5 -> 7 -> 9 is ONE `define_var` edit each.
 
-    The BASE deliberately stays out, so this document says exactly what
-    the row buys and no more.
+    The BASE and the draft deliberately stay out, so this document says
+    exactly what the row buys and no more.
     """
 
     #: `heat_sink`'s own constants: footprint 0.1875 x 0.75, extruded
@@ -765,17 +877,8 @@ class TestSnowman(unittest.TestCase):
     the radical plane for the three booleans, and the union plus the
     band's Pappus delta-V for the fillet.
 
-    The waist is where the row earns its star. The scene says it by
-    description, `(Sphere, Sphere)`, and that description also names
-    each ball's seam meridian, because a full revolve leaves each ball
-    one face across one seam on its sphere. The scene drops the meridians
-    through `rim_of`'s `CoSurface` refusal, which has no document
-    spelling, and no selector atom says "two different surfaces"
-    (work/tquery/adjacent-kinds-cannot-tell-a-crease-from-a-co-surface-seam.md).
-    So the selection here narrows the description by the boolean's
-    own seam role, which the meridians do not carry: the two balls
-    offer no plane to measure a station from, and the waist's circle
-    is exactly the boolean's seam."""
+    The waist is said by description, as the scene says it: the union's
+    concave edge."""
 
     R1: ClassVar[float] = 0.3
     R2: ClassVar[float] = 0.2
@@ -866,32 +969,18 @@ class TestSnowman(unittest.TestCase):
         self.assert_volume(ev, lens, vl)
 
         edges = Selector.of(NamePat.of_kind(EntityKind.Edge))
-        spheres = GeomPred.adjacent_kinds(SurfaceKind.Sphere, SurfaceKind.Sphere)
-        described = ev.select_where(union, edges, [spheres])
-        self.assertEqual(
-            (len(described), len(ev.all_edges(union))),
-            (3, 3),
-            "(Sphere, Sphere) names every edge: the waist rim and two meridians, one a ball",
-        )
-        seams = Selector.of(NamePat.of_kind(EntityKind.Edge).seg(SegPat.tag(SegTag.Seam)))
-        waist = ev.select_where(union, seams, [spheres])
+        waist = ev.select_where(union, edges, [GeomPred.edge_turn(EdgeTurn.Concave)])
         self.assertEqual(len(waist), 1)
-        self.assertEqual(
-            sorted(waist),
-            sorted(ev.select(union, seams)),
-            "the description keeps every one of the boolean's seam arcs",
-        )
-        self.assertTrue(set(waist) < set(described), "and it is one of the three")
-
-        # The description alone hands the roller the meridians too,
-        # whose two sides are one sphere: smooth seams it leaves as they
-        # are, so it rolls what the waist alone rolls.
-        unsorted = doc.insert(Node.fillet(union, Formula.length_in(self.ROLL, m), described))
+        # Every edge is the waist or a ball's own seam meridian, which is
+        # smooth. A fillet leaves a smooth edge as it is, so a fillet of
+        # them all rolls the waist and nothing more.
+        every = ev.all_edges(union)
+        self.assertEqual(len(every), 3)
+        unsorted = doc.insert(Node.fillet(union, Formula.length_in(self.ROLL, m), every))
         rolled = doc.insert(Node.fillet(union, Formula.length_in(self.ROLL, m), waist))
         ev = evaluate(doc)
-        self.assert_volume(ev, unsorted, va + vb - vl + self.band_delta_v())
-
-        self.assert_volume(ev, rolled, va + vb - vl + self.band_delta_v())
+        for fillet in (unsorted, rolled):
+            self.assert_volume(ev, fillet, va + vb - vl + self.band_delta_v())
         self.assertEqual(len(ev.all_faces(rolled)), len(ev.all_faces(union)) + 1)
         faces = Selector.of(NamePat.of_kind(EntityKind.Face))
         bands = ev.select_where(rolled, faces, [GeomPred.surface_kind(SurfaceKind.Torus)])
@@ -2027,13 +2116,9 @@ class TestRocker(unittest.TestCase):
         )
         self.assertEqual(self.census(doc, plate), (34, 51, 19))
 
-        # The creases said by description: lines between a cylinder and
-        # a plane — which alone also matches the outline's six tangent
-        # seams — within the slot's reach of its end wall, and no
-        # further below its lower wall than the slot is wide. Both walls
-        # are read off the plate: the slot's end at x = kx + KEY_SLOT
-        # faces back into the hole, its lower wall faces up across it.
-        kx, ky = self.KEY_C
+        # The creases said by description. The outline has lines between a
+        # cylinder and a plane too, where a fillet runs into a straight
+        # side, and those are smooth.
         edges = Selector.of(NamePat.of_kind(EntityKind.Edge))
         kinds = [
             GeomPred.curve_kind(CurveKind.Line),
@@ -2041,24 +2126,8 @@ class TestRocker(unittest.TestCase):
         ]
         ev = evaluate(doc)
         self.assertEqual(len(ev.select_where(plate, edges, kinds)), 8)
-
-        def wall(at, axis):
-            (face,) = [
-                f
-                for f in ev.all_faces(plate)
-                if ev.face_carrier_kind(plate, f) == SurfaceKind.Plane
-                and abs(ev.face_frame(plate, f).origin[axis].meters - at) < 1e-12
-            ]
-            return face
-
-        end = wall(kx + self.KEY_SLOT, 0)
-        lower = wall(ky - self.KEY_W, 1)
-        near = [
-            GeomPred.plane_distance(end, Cmp.Greater, Formula.length_in(0, m)),
-            GeomPred.plane_distance(end, Cmp.Less, Formula.length_in(self.KEY_SLOT, m)),
-            GeomPred.plane_distance(lower, Cmp.Greater, Formula.length_in(-self.KEY_W, m)),
-        ]
-        creases = ev.select_where(plate, edges, [*kinds, *near])
+        convex = GeomPred.edge_turn(EdgeTurn.Convex)
+        creases = ev.select_where(plate, edges, [*kinds, convex])
         self.assertEqual(len(creases), 2)
 
         rocker = doc.insert(Node.fillet(plate, Formula.length_in(self.CREASE, m), creases))
@@ -2713,13 +2782,10 @@ class TestTeapot(unittest.TestCase):
     SPOUT_BORE: ClassVar[float] = 3.0 / 4.0
     #: How many sections the skin is fitted through.
     SPOUT_STATIONS: ClassVar[int] = 7
-    #: And how many ARCS each circular section is authored as. FOUR,
-    #: not a plain `circle`: a `circle` loop is two segments, so each
-    #: lateral wall would span a semicircle -- two rational Beziers
-    #: joined at an interior knot of multiplicity = degree, a C0 crease
-    #: the tessellator refuses by name. `work/mesh`'s
-    #: `lofted-circle-sections-are-unmeshable-and-say-so-three-steps-late`
-    #: carries that; `circle_split` is the door.
+    #: And how many ARCS each circular section is authored as. The split
+    #: is left from a mesher refusal that is gone, and a plain `circle`
+    #: is what a person would draw
+    #: (`work/demos/the-teapot-splits-its-spouts-circles-for-a-refusal-that-is-gone.md`).
     #:
     #: The sections are ROUND, and at a tight eps that costs the body
     #: its volume NUMBER rather than its certificate. A circle is
@@ -2925,7 +2991,7 @@ class TestTeapot(unittest.TestCase):
 
     def spout_loft(self, doc, stations):
         """The canal: one `Node.loft` through annular sections, each
-        one FOUR arcs so no lateral wall carries a C0 crease."""
+        one `SPOUT_ARCS` arcs."""
         profiles = []
         for station, outer in stations:
 

@@ -113,7 +113,7 @@ crates/topo/src/injective.rs 4
 crates/topo/src/lib.rs 3
 crates/topo/src/loop_winding/wall_rows.rs 1
 crates/topo/src/merge_faces.rs 1
-crates/topo/src/offset_axial.rs 5
+crates/topo/src/offset_axial.rs 3
 crates/topo/src/pcurves/site.rs 1
 crates/topo/src/pcurves_rings.rs 1
 crates/topo/src/props.rs 5
