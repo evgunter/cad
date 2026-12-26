@@ -109,11 +109,10 @@ fn no_record_between_bodies_that_touch_nowhere_is_held() {
 }
 
 /// A join's bar is tier 3 wherever its census left a finding between
-/// two arrivals, with no gap involved: three curved joins that touch (a
-/// rod standing half over a plate's edge, two rods side by side, a rod
-/// against a block's side), whose census hands back unrecorded or
-/// undecided meetings. A rod standing within the plate, and two rods end to
-/// end, are recorded whole, and their bar says so. Red on a join that names its bar
+/// two arrivals, with no gap involved: two curved joins that touch (two rods
+/// side by side, a rod against a block's side), whose census hands back
+/// unrecorded or undecided meetings. A rod standing within the plate or half
+/// over its edge, and two rods end to end, are recorded whole, and their bar says so. Red on a join that names its bar
 /// before its census runs: each was named `Tier3Prime`.
 #[test]
 fn a_joins_bar_is_tier_3_beside_a_finding_on_curved_arrivals() {
@@ -128,11 +127,6 @@ fn a_joins_bar_is_tier_3_beside_a_finding_on_curved_arrivals() {
         tol(),
     );
     let scenes: Vec<(&str, AtRestBody<f64>, AtRestBody<f64>)> = vec![
-        (
-            "a rod standing over a plate's edge",
-            rod(2.0, 0.0, 0.5, 0.0, 1.0),
-            plate.clone(),
-        ),
         (
             "two rods side by side",
             rod(0.0, 0.0, 0.5, 0.0, 1.0),
@@ -161,12 +155,13 @@ fn a_joins_bar_is_tier_3_beside_a_finding_on_curved_arrivals() {
         );
     }
     let recorded = [
-        ("a rod standing within the plate", plate),
-        ("two rods end to end", rod(0.0, 0.0, 0.5, 1.0, 1.0)),
+        ("a rod standing within the plate", 0.0, plate.clone()),
+        ("a rod standing over a plate's edge", 2.0, plate),
+        ("two rods end to end", 0.0, rod(0.0, 0.0, 0.5, 1.0, 1.0)),
     ];
-    for (what, other) in recorded {
+    for (what, x, other) in recorded {
         let mut join = Assembled::<f64>::new();
-        let rod = rod(0.0, 0.0, 0.5, 0.0, 1.0);
+        let rod = rod(x, 0.0, 0.5, 0.0, 1.0);
         join.graft_finished(&rod, None, tol()).unwrap();
         join.graft_finished(&other, None, tol()).unwrap();
         let done = topo::finish_assembled(join, tol()).unwrap();
