@@ -6887,17 +6887,19 @@ mod tests {
             line_to(0.03, 0.01),
             Step::Toward { dx: 0.0, dy: 1.0 },
         ];
-        let c = Point2::new(0.012, 0.016);
+        // The corner turns by about 60°: one that turns near a half turn
+        // builds at no radius at the least ε.
+        let c = Point2::new(0.02, 0.008);
         let corner = |radius, winding: ArcSweep, target| Step::FilletArc {
             radius,
             spec: ArcData::Center { c, winding, target },
         };
         let away = Target::Point(Point2::new(0.01, 0.02));
         for (radius, winding, radius_stays) in [
-            (0.000_7, Cw, true),
             (0.000_7, Ccw, true),
-            (0.003, Cw, false),
-            (0.003, Ccw, false),
+            (0.000_7, Cw, true),
+            (0.02, Ccw, false),
+            (0.02, Cw, false),
         ] {
             let was = corner(radius, winding, away);
             let now = switched(&before, was, corner(radius, winding, Target::Start));
@@ -6906,7 +6908,7 @@ mod tests {
             assert!(
                 matches!(
                     now,
-                    Step::FilletArc { radius: r, spec: ArcData::Center { c: at, winding: Cw, .. } }
+                    Step::FilletArc { radius: r, spec: ArcData::Center { c: at, winding: Ccw, .. } }
                         if at.equals_exactly(c) && (r == radius) == radius_stays
                 ),
                 "{was:?} as {now:?}"
