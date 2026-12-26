@@ -642,6 +642,9 @@ fn fuzz<T: Lane>(name: &str, count: u64) {
             println!("{name}: stopped at case {case}");
             break;
         }
+        if std::env::var("REVIEW_ONLY").is_ok_and(|only| only.parse::<u64>().ok() != Some(case)) {
+            continue;
+        }
         let mut rng = Rng::from_seed(seed * 1_000_003 + case);
         let (part, drafted, kind) = random_part(&mut rng, only.unwrap_or(case));
         let ask = random_ask(&mut rng, case % 3 == 0);
@@ -907,7 +910,7 @@ fn level(z0: f64, degrees: f64) -> Ask {
 fn review_past_an_apex() {
     let size = [4.0, 3.0, 2.0];
     let groove = Part { size, tools: vec![(false, Prim::Cone { apex: [5.0, 1.5, 2.0], along: [-1.0, 0.0, 0.0], slope: 0.2, len: 7.0 })] };
-    let hole = Part { size, tools: vec![(false, Prim::Cone { apex: [4.8, 1.5, 1.4], along: [-1.0, 0.0, 0.0], slope: 0.2, len: 7.0 })] };
+    let hole = Part { size, tools: vec![(false, Prim::Cone { apex: [4.8, 1.5, 1.3], along: [-1.0, 0.0, 0.0], slope: 0.12, len: 7.0 })] };
     let inside = Part { size, tools: vec![(false, Prim::Cone { apex: [3.5, 1.5, 1.4], along: [1.0, 0.0, 0.0], slope: 0.3, len: 3.0 })] };
     let mut good = true;
     for d in [-10.0, -20.0, -25.0, -26.5, -26.565051177, -26.6, -28.0, -30.0, -40.0, -50.0] {
@@ -988,6 +991,92 @@ fn review_near_a_fillet() {
             }
         }
     }
+}
+
+/// A level bore right through, one wall leaning in: sound until the wall
+/// reaches the other end.
+fn steep<T: Lane>() {
+    let size = [4.0, 3.0, 2.0];
+    for r in [0.1, 0.4] {
+        let bore = Part { size, tools: vec![(false, Prim::Cyl { from: [-3.0, 1.5, 1.0], to: [7.0, 1.5, 1.0], r })] };
+        for d in [10.0, 20.0, 25.0, 28.0, 30.0, 32.0, 35.0, 40.0, 45.0, -20.0, -28.0, -35.0, -45.0] {
+            say::<T>(&format!("level bore {r}"), &bore, &[0], level(1.0, d));
+        }
+        for slope in [0.2, 0.5, 1.0] {
+            let t = Prim::Cyl { from: [2.6, 1.5 - 1.4 * slope, 1.0], to: [7.0, 1.5 + 3.0 * slope, 1.0], r };
+            let part = Part { size, tools: vec![(false, t)] };
+            for d in [2.0, 5.0, 10.0, 15.0, 20.0, -2.0, -5.0, -10.0, -15.0] {
+                say::<T>(&format!("pocket {r} aside {slope}"), &part, &[0], level(1.0, d));
+            }
+        }
+    }
+}
+
+/// Holes and bosses that lean by `lean` in the wall, at small to ordinary
+/// angles: each is sound.
+fn small<T: Lane>() {
+    for lean in [0.0, 0.05, 0.145, 0.3, 0.6] {
+        for r in [0.15, 0.26, 0.5] {
+            for (name, sub) in [("hole", true), ("boss", false)] {
+                let (y, z) = (1.5, 1.0);
+                let prim = if sub {
+                    Prim::Cyl { from: [-2.0, y - 6.0 * lean, z], to: [7.0, y + 3.0 * lean, z], r }
+                } else {
+                    Prim::Cyl { from: [3.0, y - lean, z], to: [5.0, y + lean, z], r }
+                };
+                if sub && lean > 0.05 {
+                    // A blind one, so that the far end stays in the block.
+                    let prim = Prim::Cyl { from: [2.6, y - 1.4 * lean, z], to: [7.0, y + 3.0 * lean, z], r };
+                    let part = Part { size: [4.0, 3.0, 2.0], tools: vec![(false, prim)] };
+                    for d in [0.01, 0.1, 0.5, 1.0, 2.0, 3.0, 5.0, 8.0, -0.1, -1.0, -3.0] {
+                        say::<T>(&format!("small {name} lean {lean} r {r}"), &part, &[0], level(0.7, d));
+                    }
+                    continue;
+                }
+                let part = Part { size: [4.0, 3.0, 2.0], tools: vec![(!sub, prim)] };
+                for d in [0.01, 0.1, 0.5, 1.0, 2.0, 3.0, 5.0, 8.0, -0.1, -1.0, -3.0] {
+                    say::<T>(&format!("small {name} lean {lean} r {r}"), &part, &[0], level(0.7, d));
+                }
+            }
+        }
+    }
+}
+
+/// A level bore of radius `r` square to the wall, the pivot `off` above its
+/// axis: the angles refused.
+fn plain_hole<T: Lane>() {
+    for r in [0.25, 0.5] {
+        for off in [0.0, 0.3, 1.0] {
+            let bore = Part { size: [4.0, 3.0, 2.0], tools: vec![(false, Prim::Cyl { from: [-3.0, 1.5, 1.0], to: [7.0, 1.5, 1.0], r })] };
+            for d in [0.25, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0] {
+                say::<T>(&format!("plain r {r} off {off}"), &bore, &[0], level(1.0 + off, d));
+            }
+        }
+    }
+}
+
+#[test]
+#[ignore = "a review probe"]
+fn review_plain_f64() {
+    plain_hole::<f64>();
+}
+
+#[test]
+#[ignore = "a review probe"]
+fn review_plain_interval() {
+    plain_hole::<Interval>();
+}
+
+#[test]
+#[ignore = "a review probe"]
+fn review_small_f64() {
+    small::<f64>();
+}
+
+#[test]
+#[ignore = "a review probe"]
+fn review_steep_f64() {
+    steep::<f64>();
 }
 
 /// Where a hole's rim meets the top edge, a pocket's floor and another

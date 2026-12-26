@@ -1943,6 +1943,7 @@ impl<'b, T: geom_brep::ScalarLanes + crate::props::AtRestPolicy> Beside<'b, T> {
         let run = spec.param_end - spec.param_start;
         let speed = spec.carrier.ders1(spec.param_start).1.norm();
         let left = (spec.carrier.period()).filter(|_| start != end && !crate::review_hooks::mutant("no-left"));
+        crate::review_hooks::trace(&format!("forward {edge:?} sides {:?} run {run:?} speed {speed:?} {:?} t {:?} {:?} ends {:?} {:?}", crate::edge_faces(self.body, edge), spec.carrier.kind(), spec.param_start, spec.param_end, spec.carrier.eval(spec.param_start), spec.carrier.eval(spec.param_end)));
         for run in core::iter::once(run).chain(left.map(|turn| turn.length() - run)) {
             let forward = decide(DraftRead::EdgeForward, Margin::of(run * speed), self.band);
             if forward.map_err(|source| DraftError::Undecided {
@@ -2004,6 +2005,7 @@ impl<'b, T: geom_brep::ScalarLanes + crate::props::AtRestPolicy> Beside<'b, T> {
         use crate::offset_derive::{CornerVerdict as V, SectionVerdict as S};
         use NeighbourLimit as L;
         use ReplaceFaceError as E;
+        crate::review_hooks::trace(&format!("refusal at {cell:?}: {error:?}"));
         let (wall, neighbour) = self.named_at(cell);
         let leaves = DraftError::LeavesNeighbour { wall, neighbour };
         let undecided = |source| DraftError::Undecided {

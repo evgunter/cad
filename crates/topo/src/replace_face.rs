@@ -6456,6 +6456,7 @@ fn inside_its_reading<T: Decide>(
         unreachable!("an edge's own reach is its cover")
     };
     let (_, farthest) = cover.distance_range(&geom::cover::Site::Point(read_over.center()));
+    crate::review_hooks::trace(&format!("inside {:?} radius {:?} farthest {farthest:?}", plan.edge, read_over.radius()));
     let margin = Margin::of(read_over.radius() - farthest);
     match decide(ReplaceFaceRead::MovedEdgeInRegion, margin, band).map_err(|source| {
         ReplaceFaceError::Escalated {
