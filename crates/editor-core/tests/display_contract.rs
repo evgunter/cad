@@ -517,7 +517,7 @@ fn in_band(predicate: geom_core::Predicate) -> geom_core::Indeterminate {
     geom_core::Indeterminate {
         margin: geom_core::MarginDiag::value(3e-11),
         band: geom_core::Band::new(1e-12, 1e-9).expect("zero < escalate"),
-        predicate: Some(predicate),
+        predicate,
         terminal_sliver: false,
     }
 }
@@ -1243,7 +1243,7 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
             },
             vec![
                 "Revolve 000000000005 cannot turn about its line",
-                "not in the coordinates of the profile being turned",
+                "which is drawn in other coordinates",
             ],
         ),
         (
@@ -2695,9 +2695,9 @@ fn naming_error_display_names_its_content_not_its_struct() {
         (
             NamingError::UnsupportedJoin {
                 edge,
-                shape: editor_core::JoinShape::ChordWithPiece,
+                shape: editor_core::JoinShape::Outright,
             },
-            vec!["joined edge", "a piece of an operand edge"],
+            vec!["joined edge", "minted outright"],
         ),
         (
             NamingError::UnsupportedUnionName {
@@ -2854,7 +2854,7 @@ fn naming_error_display_names_its_content_not_its_struct() {
                 source: geom_core::Indeterminate {
                     margin: geom_core::predicate::MarginDiag::INVALID,
                     band: geom_core::Band::new(1e-9, 1e-6).expect("a valid band"),
-                    predicate: Some(editor_core::names::NameRead::OnMemberEdge.erased()),
+                    predicate: editor_core::names::NameRead::OnMemberEdge.erased(),
                     terminal_sliver: false,
                 },
             },

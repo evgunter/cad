@@ -1149,7 +1149,7 @@ fn a_floor_below_zero_is_open_for_every_carrier_kind() {
                 matches!(
                     read,
                     Err(PcurveCertifyError::Escalated { cause, .. })
-                        if cause.predicate == Some(projected::ProjectedRead::Reach.erased())
+                        if cause.predicate == projected::ProjectedRead::Reach.erased()
                             && !cause.terminal_sliver
                 ),
                 "{what}: {read:?}"
@@ -1276,7 +1276,7 @@ fn a_pair_translated_over_a_box_is_never_refused_as_a_miss() {
             assert!(signs.is_empty(), "{what}, {w:e}: no sign shown: {signs:?}");
             assert!(
                 undecided.first().is_some_and(|e| {
-                    e.predicate == Some(EnvelopeRead::Envelope.erased()) && !e.terminal_sliver
+                    e.predicate == EnvelopeRead::Envelope.erased() && !e.terminal_sliver
                 }),
                 "{what}, {w:e}: a split may settle it: {undecided:?}"
             );
