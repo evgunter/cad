@@ -116,10 +116,9 @@ gathered across M2's full pipeline.
   > **The harness DOES run, and this label used to say it did not.** The
   > sentence above read *"the harness runs in no CI row (D17)"* — true
   > while D17 was open and false since it closed on 2026-08-20:
-  > `scripts/k_probe_sweep.sh` dumps `crates/sweep/tests/k_report.rs` on
-  > every code-tier run, in `k-lint (gate)`'s `dev-probe` leg, and the
-  > script's own header calls that "EXECUTED on every building merge"
-  > (`.github/workflows/ci.yml`'s k-lint job says the same). What the run
+  > `scripts/k_probe_sweep.sh` dumps `crates/sweep/tests/k_report.rs` in
+  > the `dev-probe` row of `.github/workflows/nightly.yml`'s `k-lint`
+  > job (until 2026-09-28 the job was in `ci.yml`). What the run
   > buys is that the harness compiles and does not panic; what it does
   > **not** buy is any comparison to the figures below, which is why they
   > are still unguarded. **The two halves of a frozen label come apart**:
@@ -170,15 +169,11 @@ gathered across M2's full pipeline.
   today's predicate set that fails, by 0.14 of a decade.
 
   **This break never touched the gate, and the gate reads no committed
-  CSV at all.** `ci.yml`'s *K-telemetry probe sweep* runs
+  CSV at all.** `nightly.yml`'s *K-telemetry probe sweep* runs
   `scripts/k_probe_sweep.sh` into `target/k-fresh` in the `dev-probe`
-  leg of `k-lint (gate)`, which **every code-tier run has** since the
-  k-lint unification stopped being sampled on 2026-09-04 (`KLINT_ROWS`,
-  `scripts/ci-filter.py`). From 2026-08-22 to that day the row was drawn
-  1 in 5 and a `tools/` change pinned `dev-default` instead, so a merge
-  could go green without gating this row at all; the commit trailer that
-  used to ask for it by name was deleted on 2026-09-04, once every run
-  gated every row and it had nothing left to ask for. And
+  row of its `k-lint` job. No PR run has that row: it moved out of
+  `ci.yml` on 2026-09-28 (`49d5b2aee`), so a merge can go green without
+  it, and the next nightly is what finds the break. And
   `tools/k-lint` lints **that fresh sweep** against constants
   pinned in `tools/k-lint/src/lib.rs` (`BASELINE_FLOOR_MARGIN = 4.0e-5`
   and the rule set). Nothing under `docs/k-report-data/` is opened at
@@ -188,25 +183,18 @@ gathered across M2's full pipeline.
   committed CSV can weaken the gate, and `k_report.rs` is the M2-era
   instrument only.
 
-  **What CI now covers, stated precisely** (D17, closed 2026-08-20; the
-  schedule restated 2026-08-30 when the sampling made the original
-  wording false, and restated again 2026-09-04 when the sampling was
-  retired). `k_report.rs` is both **type-checked and run** in
-  `k-lint (gate)`'s `dev-probe` leg, and **every code-tier run has that
-  leg** — so "on every building merge" is true again, which is what this
-  sentence said before 2026-08-30 and could not say between then and
-  2026-09-04, when the row was drawn 1 in 5 and a `tools/` diff pinned
-  `dev-default` instead. The row is a persistence-detector, which is
-  what made the sampling sound while it lasted: a harness that stops
-  compiling or starts panicking stays broken until a later draw finds
-  it, so what the sampling gave up here was latency, not coverage. The
+  **What CI now covers, stated precisely** (D17, closed 2026-08-20).
+  `k_report.rs` is both **type-checked and run** in the `dev-probe` row
+  of `nightly.yml`'s `k-lint` job. A PR only type-checks it, through
+  `ci.yml`'s `--all-features` clippy, and only when that pass's scope
+  includes `sweep`. The row is a
+  persistence-detector: a harness that stops compiling or starts
+  panicking stays broken until the next nightly finds it, so what the
+  nightly schedule gives up is latency, not coverage. The
   `k-lint` job's *"compile and list every probe-gated test target"* step
   covers the whole workspace — `scripts/gates/probe-suite-census.sh`
-  derives the owning crates from the tree and the step `cargo check`s
-  each `--features probe --all-targets`; the gate greps for that step
-  name, **which is why this paragraph could go quietly false about how
-  often it runs and not about whether it exists** — a name-grep sees a
-  renamed step, never a resampled one — and
+  derives the owning crates from the tree and the step builds each
+  `--features probe --all-targets` — and
   `scripts/k_probe_sweep.sh` then *executes* this
   harness at all three ε beside the Band 4 corpus and the tour scenes.
   The two are not interchangeable: a type-check cannot see a panic, and
@@ -259,11 +247,9 @@ gathered across M2's full pipeline.
   f64 one, and greenness is tolerance-dependent. `m4_pr8_k_probe`'s
   `run_doc` asserts the same predicate over every corpus document at all
   three ε **in the same sweep invocation** — both halves are
-  `k_probe_sweep.sh`, so both ride the `dev-probe` unification, which
-  every code-tier run gates since 2026-09-04 (until then: 1 run in 5,
-  and none at all on a merge the `tools/` path pin sent to
-  `dev-default`) — so the ε sweep of that property is already paid on
-  exactly the runs this one is. What running the default selection adds
+  `k_probe_sweep.sh`, so both ride the nightly `dev-probe` row — so the
+  ε sweep of that property is already paid on exactly the runs this one
+  is. What running the default selection adds
   is that these bodies execute at all, and the `#[ignore]`d complement
   the floor reconciles.
   It runs at a stated ε (1e-9) rather than at whatever the ambient
@@ -272,13 +258,12 @@ gathered across M2's full pipeline.
   The total is deliberately not written here: it is that gate's derived
   tally, recomputed on every building merge. Which half is meant used to
   matter and no longer decides anything: `probe-suite-census.sh`'s
-  default mode (the per-crate tally and its `CENSUS_FLOOR`) is sited in
-  `discipline`, and the `--check-executed` reconciliation described just
-  above rides `dev-probe` with the sweep that feeds it — which was 1 run
-  in 5 until 2026-09-04 and is every code-tier run since. The siting
-  distinction stands on its own merits (an ABSENCE detector belongs in
-  an unconditional job), and it is the reason the census half stayed
-  correct through the sampled period.
+  default mode (the per-crate tally and its `CENSUS_FLOOR`) runs in
+  `ci.yml`'s `lint` job, and the `--check-executed` reconciliation
+  described just above rides the nightly `dev-probe` row with the sweep
+  that feeds it.
+  The siting distinction stands on its own merits: an ABSENCE detector
+  belongs in an unconditional job.
 
   **The M2 dump rides beside the gate, not inside it.** The sweep writes
   it to `<outdir>/m2/<prefix><ε>.csv`; `tools/k-lint` is handed the
@@ -817,10 +802,12 @@ is the walk's own refusal, carrying its bracket —
 list having been empty since 2026-10-22. The paragraphs on unruled rows
 below describe the lint before that.)*
 
-**What a green `k-lint` row does and does not say about this.** `ci.yml`
-lints exactly `target/k-fresh/k-eps-{1e-6,1e-9,1e-12}.csv` with every
-rule gating, so a green there is a claim about the GATED FILES: no
-unruled row of any kind, and no positive one that rule (3) would have
+**What a green `k-lint` row does and does not say about this.**
+`nightly.yml`'s large-K lint reads exactly three files,
+`target/k-fresh/k-eps-<ε>.csv` at 1e-6, 1e-9 and the ε in
+`.config/least-eps`, with every rule gating, so a green there is a
+claim about the GATED FILES: no unruled row of any kind, and no positive
+one that rule (3) would have
 caught. It is not a claim about the sweep's other two dumps — the M2
 corpus dump is read by nothing, and the E6 driver dump is linted under
 `--gate-rule-1-only`, where both a rule-3 flag and an unruled row
@@ -2224,7 +2211,8 @@ demonstrates (fresh sweep at a stated head, percentile choice
 re-argued, committed rows byte-reproduced — the `EPS_COUPLED_FLOOR_RATIO`
 constant is the likeliest to want it, being the minimum of 108 draws
 with 8.9% of headroom); or, if re-derivation is not warranted, demote
-the row to advisory in both wirings with a recorded justification.
+the row to advisory (`nightly.yml`'s `k-lint` job) with a recorded
+justification.
 **Changing geometry to get under a lint threshold is the one forbidden
 move** — it destroys precisely the evidence the row exists to collect.
 The CLI prints this on every failure; the three exit voices are pinned
@@ -2427,10 +2415,9 @@ rest of smell-scan S5. Pooling does not reach them.
 ## M10 addendum (2026-09-03): the E6 subdivision driver's own K population — a per-rule verdict
 
 M10-6 added a third E10 CI row that sweeps the E6 subdivision driver's
-certified midpoints and lints the result (`ci.yml`'s
-`driver K-telemetry lint`, on the `dev-probe`/`all` draw of the
-`klint_row` axis). This is the K re-examination E6's T6 obligation
-promised. It is written down here because the runbook above says a
+certified midpoints and lints the result (`nightly.yml`'s
+`driver K-telemetry lint`, in the `k-lint` job's `dev-probe` row). This
+is the K re-examination E6's T6 obligation promised. It is written down here because the runbook above says a
 demotion needs a recorded justification, and because the SHAPE of the
 verdict is not the one the corpus rows have.
 
@@ -2571,8 +2558,8 @@ What that costs this document, stated exactly:
 Both defects are fixed in M10-7's PR (1725): k-lint learns the token and
 counts it in its own column, the outcome vocabulary gets one home on
 `SampleOutcome::token()` with a k-lint test pinning the two across the
-workspace boundary, and the ci.yml step captures `PIPESTATUS` on the
-pipeline line.
+workspace boundary, and the lint's workflow step captures `PIPESTATUS`
+on the pipeline line.
 
 The largest symbolic columns are `carrier_matches_mapped_source`,
 `carrier_on_surface_1` and `carrier_on_surface_2` (7,128 each),
@@ -2945,6 +2932,17 @@ runbook asks a distribution change to be **READ** rather than restored,
 and because two of the movements are benign **by construction** — a
 reader who scores them as findings corrupts K attribution in the
 direction this report cares about most.
+
+**The corpus and roster figures in this addendum are `c39a904e`'s and
+have moved since.** Two later readings:
+
+- `89c87660b` (2026-09-16), the same command: 1 263 818 / 826 / 838
+  samples at 1e-6 / 1e-9 / 1e-12 over 277 names, 0 flags, both
+  calibration witnesses as below, and `pm_census_ee_span`'s largest zero
+  at 4.440892e-16. Why the population fell was not established.
+- `9fe94da35`, the INSTR addendum of 2026-11-10 below: 3.8 to 4.3
+  million samples a row, with flags at every ε. That addendum says why
+  the floor is not re-cut there.
 
 ### What was run, and at which tip
 
@@ -3971,15 +3969,6 @@ which puts the floor near 2.5e-5. Four things say not yet:
 4. **It would buy almost nothing.** A floor near 2.5e-5 clears C's 74
    definite rows at 1e-6 and at 1e-9: 148 of the 6036 rule-2 and rule-3
    flags. Rule 1 stays at 3997, and the step still exits 2.
-
-**A stale phrase.** "The row is a GATE" above says to demote the row
-"in both wirings". Only one wiring runs the large-K lint today,
-`nightly.yml`'s `dev-probe` row. `ci.yml` runs only the tool's own
-tests. The phrase dates from when the row ran in two places: hosted
-`ci.yml` and `scripts/ci-local.sh` (`f6cd8d89a`, 2026-08-08). The
-local script is gone. The re-wording belongs with this report's other
-stale `ci.yml` sites, on
-`work/instr/k-report-still-names-ci-yml-for-the-k-lint-row.md`.
 
 ## Census note (2026-11-13): the carrier ladder's plane rows take their modules' prefixes
 

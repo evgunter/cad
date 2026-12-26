@@ -4,7 +4,7 @@ kind: issue
 title: a spline net's collapsed side along a channel the net closes (a NURBS cone's apex) has no turn or side reading, so a half turn refuses Discontinuity and a gap the marks leave undecided refuses ClosedSide
 status: open
 opened: 2026-11-22
-priority: P2
+priority: P1
 cost: H
 refs: [a-nurbs-wall-with-a-collapsed-boundary-column-has-no-loop-joint]
 ---
@@ -39,3 +39,7 @@ spline chart, which the analytic charts read off their axis.
 **Likely met on an egg in one closed wall (SPLINEWALL, 2026-12-26).** Measured on `splinewall/ovoid-probe` (`8ad512f803`, not for merge), release, ε 1e-9, bodies about 1 m tall:
 an egg whose side is one wall, C¹ across its seam, refuses at rest in memory
 and by STEP: `CurvedSideUnread`, `NotFound`, from `spline_trim::chart_side`.
+
+**P1 (2026-12-26):** a revolved spline mints one closed wall
+(`the-revolve-mints-the-exact-nurbs-wall-where-no-kind-fits`), so a full egg waits on
+this row.
