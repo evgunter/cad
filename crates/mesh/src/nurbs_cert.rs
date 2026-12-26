@@ -1587,7 +1587,7 @@ pub(crate) mod tests {
     /// (absolute, derived from its one measured escape) and
     /// `review_m5_pr2_e2e.rs` (absolute, a house scale). The crate all
     /// three can reach is `geom-core`:
-    /// `work/props/the-samplers-own-error-has-three-spellings-and-no-home`.
+    /// `work/scalar/the-samplers-own-error-has-three-spellings-and-no-home`.
     pub(crate) const SAMPLER_ULPS: f64 = 64.0;
 
     impl<'a> Domination<'a> {
@@ -4058,7 +4058,7 @@ pub(crate) mod tests {
     /// **The measurement apparatus for the sampler's own error**, which
     /// is a number two work rows cite as the figure a future lane sizes
     /// [`SAMPLER_ULPS`] from
-    /// (`work/props/the-samplers-own-error-has-three-spellings-and-no-home`,
+    /// (`work/scalar/the-samplers-own-error-has-three-spellings-and-no-home`,
     /// `work/tesslane/soundness-sweep-allowance-is-fifty-times-the-measured-sampler-error`).
     ///
     /// It is committed because a cited number whose apparatus was thrown

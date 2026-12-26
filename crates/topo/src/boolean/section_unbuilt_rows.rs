@@ -227,12 +227,12 @@ const ADMITTED: &[Admission<'static>] = &[
     Admission {
         row: "March",
         span: "ssi:",
-        filed: "work/ssiarith/ssi-refusals-reach-the-boolean-under-their-stage-prefix.md",
+        filed: "work/ssi/ssi-refusals-reach-the-boolean-under-their-stage-prefix.md",
     },
     Admission {
         row: "SideRow",
         span: "ssi:",
-        filed: "work/ssiarith/ssi-refusals-reach-the-boolean-under-their-stage-prefix.md",
+        filed: "work/ssi/ssi-refusals-reach-the-boolean-under-their-stage-prefix.md",
     },
 ];
 
