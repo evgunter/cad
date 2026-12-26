@@ -26,7 +26,7 @@ use crate::geometry::SurfaceKey;
 use crate::one_record::{ClassReading, ClassUnread, Wearer, moved_closure};
 use crate::strut::StrutRefusal;
 use crate::test_support_closed_wall::{
-    barrel, barrel_solid, barrel_solid_windowed, barrel_volume, exchanged, rim,
+    barrel, barrel_solid, barrel_volume, exchanged, plant_window, rim,
 };
 use crate::test_support_fixtures::{brick, cube_topped_at, dome};
 use crate::test_support_notched_dome::{iso, leaving, notched_dome, split_front, strut};
@@ -1316,7 +1316,7 @@ fn a_class_whose_edges_outlive_its_run_stops_no_other_run() {
 }
 
 /// **A run whose own surgery refuses is skipped alone.** A closed wall cut
-/// in two, and a window in a wall like it, each on two records, are one
+/// in two, and a window in a part of a wall like it, each on two records, are one
 /// class of four faces and two runs: the window merges back, the cut wall is
 /// skipped with its cuts resting on the one record, and whichever of the
 /// four faces is listed first and whichever body is first in the arena, the
@@ -1328,54 +1328,39 @@ fn a_run_that_refuses_is_skipped_without_its_classs_others() {
     let mut cut = barrel_solid(&wall, (0.25, 0.75), tol);
     let faces = side_by_side(std::slice::from_ref(&cut)).1[0];
     on_two_records(&mut cut, faces, (Copied::Alike, 0), tol);
-    // The windowed wall is cut in two as well. Its other side goes on a
-    // record of another net, which joins no run, so its cuts are no edge of
-    // the window's.
-    let window = ((0.4, 0.6), (0.3, 0.7));
-    let axis = geom_brep::ChartAxis::U;
-    let mut pane = barrel_solid_windowed(&wall, axis, (0.7, 0.95), window, tol);
-    // The host, the window in it and the wall's other side.
-    let parted = |body: &Body<f64>, mut faces: [FaceKey; 3]| {
-        let host = |f: &FaceKey| !body.get_face(*f).unwrap().rings.is_empty();
-        let at = faces.iter().position(host).expect("the window's ring");
-        faces.swap(0, at);
-        if between(body, [faces[0], faces[1]]).len() != 4 {
-            faces.swap(1, 2);
-        }
-        faces
-    };
-    let [host, glass, other] = parted(&pane, side_by_side(std::slice::from_ref(&pane)).1[0]);
-    on_two_records(&mut pane, [host, other], (Copied::Stretched, 0), tol);
-    on_two_records(&mut pane, [host, glass], (Copied::Alike, 0), tol);
+    // A window in the part of a wall like it beyond a plane, on the wall's
+    // one face there.
+    let plane = crate::test_support::split_plane(
+        Point3::new(0.2, 0.0, 0.0),
+        geom_core::Vec3::unit_x(),
+        tol,
+    );
+    let whole = barrel_solid(&wall, (0.25, 0.75), tol);
+    let whole = crate::finish(crate::Built::of(whole), tol).expect("at rest");
+    let parts = crate::splitting::split(&whole, &plane, tol).expect("the plane parts it");
+    let mut pane = Body::clone(parts.above.body().expect("the part beyond"));
+    let [host] = side_by_side(std::slice::from_ref(&pane)).1[0];
+    pane.pcurves.clear();
+    plant_window(
+        &mut pane,
+        host,
+        (&wall, geom_brep::ChartAxis::U),
+        ((0.95, 1.05), (0.3, 0.7)),
+        tol,
+    );
+    crate::mint_pcurves(&mut pane, tol).unwrap();
+    let faces = side_by_side(std::slice::from_ref(&pane)).1[0];
+    on_two_records(&mut pane, faces, (Copied::Alike, 0), tol);
     let mut ends = Vec::new();
     for at in [0, 1] {
-        let parts = if at == 0 {
-            [&cut, &pane]
-        } else {
-            [&pane, &cut]
-        }
-        .map(Body::clone);
-        let mut found = parts[0].clone();
-        let seen: BTreeSet<_> = found.faces().map(|(f, _)| f).collect();
-        crate::instance::graft_disjoint(&mut found, &parts[1]).unwrap();
-        let of = |second: bool| -> Vec<FaceKey> {
-            let spline = |f: &FaceKey| {
-                let key = found.get_face(*f).unwrap().surface;
-                matches!(found.get_surface(key), Ok(Surface::Nurbs(_)))
-            };
-            let faces = found.faces().map(|(f, _)| f);
-            faces
-                .filter(spline)
-                .filter(|f| seen.contains(f) != second)
-                .collect()
-        };
-        let stays: [FaceKey; 2] = of(at == 1).try_into().expect("the cut wall's two");
-        let [host, glass, _] = parted(&found, of(at == 0).try_into().expect("the pane's three"));
-        let rim = between(&found, stays);
+        let mut parts = vec![pane.clone()];
+        parts.insert(at, cut.clone());
+        let (found, walls) = side_by_side::<2>(&parts);
+        let rim = between(&found, walls[at]);
         for first in 0..4 {
             let pose = format!("the cut wall {at} in the arena, {first} listed first");
             let mut body = found.clone();
-            let mut class = [stays[0], stays[1], host, glass];
+            let mut class = [walls[0][0], walls[0][1], walls[1][0], walls[1][1]];
             class.swap(0, first);
             let outcome = body
                 .merge_coplanar_faces_glued_unjoined(&[faces_as_one_class(&body, class)], tol)
@@ -1383,14 +1368,14 @@ fn a_run_that_refuses_is_skipped_without_its_classs_others() {
             let ([group], [skip]) = (&outcome.groups[..], &outcome.skipped[..]) else {
                 panic!("{pose}: {outcome:?}")
             };
-            assert!([host, glass].contains(&group.kept), "{pose}: {group:?}");
+            assert!(walls[1 - at].contains(&group.kept), "{pose}: {group:?}");
             assert_eq!(group.killed_edges.len(), 4, "{pose}: {group:?}");
             assert!(
                 matches!(skip.reason, MergeCoplanarError::PeriodClosure { .. })
-                    && skip.faces.iter().all(|f| stays.contains(f)),
+                    && skip.faces.iter().all(|f| walls[at].contains(f)),
                 "{pose}: {skip:?}"
             );
-            let records: BTreeSet<_> = [group.kept, stays[0], stays[1]]
+            let records: BTreeSet<_> = [group.kept, walls[at][0], walls[at][1]]
                 .map(|f| body.get_face(f).unwrap().surface)
                 .into();
             assert_eq!(records.len(), 1, "{pose}: one record");
