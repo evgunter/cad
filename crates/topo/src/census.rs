@@ -9207,7 +9207,7 @@ fn sides_finding(
 /// the sides are not read where it is not. *Not yet* on analytic faces that
 /// turn about the curve
 /// (`work/censusread/no-gate-row-tells-a-curved-runs-meeting-from-its-ends.md`).
-fn curved_overlap_sides<T: geom::StoresFoot>(
+fn curved_overlap_sides<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     (a, b): (EdgeKey, EdgeKey),
     met: &curved::Interior<T>,
@@ -9220,12 +9220,36 @@ fn curved_overlap_sides<T: geom::StoresFoot>(
         Ok((curved_edge_at(body, edge, (q, t), band)?, q))
     });
     let read = match read {
-        Ok(None) => run_sheets::keep_apart(body, (a, b), band)
+        Ok(None) => run_one_way(body, (a, b), met, band)
+            .and_then(|one_way| run_sheets::keep_apart(body, (a, b), one_way, band))
             .map(|()| None)
             .map_err(|why| (0, why)),
         read => read,
     };
     sides_finding(ordered(a, b), met.point, read)
+}
+
+/// Whether `a`'s and `b`'s carriers run one way along the run that `met` is
+/// on: the sign of their directions' product at the meeting, each read as its
+/// wedge there reads it ([`curved_edge_at`]).
+fn run_one_way<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    (a, b): (EdgeKey, EdgeKey),
+    met: &curved::Interior<T>,
+    band: Band,
+) -> Result<bool, WedgeRefusal> {
+    let way = |edge, t| Ok(curved_edge_at(body, edge, (met.point, t), band)?.along.dir);
+    let product = way(a, met.params.0)?.get().dot(way(b, met.params.1)?.get());
+    if geom_core::structure_ascends(T::zero(), product) {
+        Ok(true)
+    } else if geom_core::structure_ascends(product, T::zero()) {
+        Ok(false)
+    } else {
+        Err(WedgeRefusal::Unread(
+            a,
+            TouchUnread::Curved(CurvedUnread::EdgeDirection),
+        ))
+    }
 }
 
 /// A point of two edges' run along one curve with its parameter on each
@@ -9262,7 +9286,7 @@ fn side_points<T: geom::StoresFoot>(
 /// the face's own sheet; one with no stored image has no normal here.
 /// An edge with no certified curve, or a tangent with no direction (a zero or
 /// out-of-format speed), has no wedge here.
-fn curved_edge_at<T: Decide>(
+fn curved_edge_at<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     edge: EdgeKey,
     (q, t): (Point3<T>, T),
@@ -14454,7 +14478,7 @@ fn line_ends<T: Real>(
 /// its curvature vector there (nothing on a line). A spline's direction is
 /// its two faces' where they say it, and has an error
 /// ([`ground::edge_direction`]), and it then has no bend.
-fn departure<T: Decide>(
+fn departure<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     v: VertexKey,
     he: HalfEdgeKey,
@@ -14530,7 +14554,7 @@ struct HalfEdgeTangent<T: Real> {
 /// [`EdgeUnread::touch`] says: a sign in band, or
 /// [`TouchUnread::EdgeTangent`] with its reason. Neither is a tangency a
 /// second-order reading would part.
-fn half_edge_tangent<T: geom::StoresFoot>(
+fn half_edge_tangent<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     he: HalfEdgeKey,
     p: Point3<T>,
@@ -17245,7 +17269,7 @@ fn confirm_vertex_on_edge<T: geom::StoresFoot>(
 /// [`curved_overlap_sides`]): the record answers
 /// for the overlap, never for its sides (D1). A crossing at a point is
 /// read for its meeting alone.
-fn confirm_edge_edge<T: geom::StoresFoot>(
+fn confirm_edge_edge<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
     (a, b): (EdgeKey, EdgeKey),
@@ -28857,7 +28881,10 @@ mod curved_edge_edge {
     /// edge they are not ([`super::run_sheets::keep_apart`]).
     fn keeps_apart(body: &Body<f64>, (a, b): (EdgeKey, EdgeKey)) -> Result<(), EdgeKey> {
         let band = Band::linear(Tol::witness()).unwrap();
-        super::run_sheets::keep_apart(body, (a, b), band).map_err(|why| match why {
+        let met = super::curved::interiors_meeting(body, a, b, band, &mut PairFindings::stand_in());
+        let met = met.expect("the two edges read").expect("they share a run");
+        let one_way = super::run_one_way(body, (a, b), &met, band).expect("each runs a way");
+        super::run_sheets::keep_apart(body, (a, b), one_way, band).map_err(|why| match why {
             super::WedgeRefusal::Unread(
                 edge,
                 TouchUnread::Curved(crate::CurvedUnread::SheetsNotShownApart),
@@ -28974,6 +29001,92 @@ mod curved_edge_edge {
         let (found, at_a_quarter) = sides(1.0);
         assert!(matches!(at_a_quarter, Ok(None)), "{at_a_quarter:?}");
         assert!(found.is_none(), "{found:?}");
+    }
+
+    /// **A spline whose slope is off where two sheets meet proves nothing of
+    /// them** ([`super::run_sheets::keep_apart`]): the bulging cube under the
+    /// shallow slab, the cube's edge on a spline that leaves its line by 45°
+    /// and is back on it within ε, at each of the four places where the
+    /// bulge's slope is the slab's. The two solids overlap between them.
+    ///
+    /// Red where a sheet is a normal crossed with the spline's own slope: the
+    /// cube's is then turned off the slab's just where the two are one, and the
+    /// solids pass.
+    #[test]
+    fn a_slope_off_where_two_sheets_meet_does_not_part_them() {
+        use geom_core::spline::KnotVector;
+        let (tol, slab) = (Tol::witness(), 0.1);
+        let band = Band::linear(tol).unwrap();
+        let (mut body, [a, b]) = bulges_under_a_slab(slab);
+        // The bulge's slope along the edge ([`bulges_beside`]'s net).
+        let bulge = |u: f64| {
+            let v = 1.0 - u;
+            2.0 * (4.0 * u * v.powi(3) - 8.0 * (u * v).powi(2) + 4.0 * u.powi(3) * v)
+        };
+        let places = [(0.0, 0.25), (0.5, 0.25), (0.5, 0.75), (1.0, 0.75)].map(|(low, high)| {
+            let (mut low, mut high) = (low, high);
+            for _ in 0..60 {
+                let mid = 0.5 * (low + high);
+                if bulge(mid) < slab {
+                    low = mid;
+                } else {
+                    high = mid;
+                }
+            }
+            low
+        });
+        let mut places = places.to_vec();
+        places.sort_by(f64::total_cmp);
+        // A cubic's extra slope `s` over `h` strays `4/27·s·h`.
+        let h = 2.0 * tol.eps();
+        let (v0, v1) = body.edge_vertices(a).unwrap();
+        let [from, to] =
+            [v0, v1].map(|v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap());
+        let forward = to.x > from.x;
+        let at = |u: f64| from + (to - from) * u;
+        let mut stations = vec![(0.0, 0.0)];
+        for &x in &places {
+            let u = if forward { x } else { 1.0 - x };
+            stations.extend([(u - h, 0.0), (u, 1.0), (u + h, 0.0)]);
+        }
+        stations.push((1.0, 0.0));
+        stations.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let tangent = |s: f64| (to - from) + Vec3::unit_z() * s;
+        let (mut points, mut knots) = (vec![from], vec![0.0; 4]);
+        for pair in stations.windows(2) {
+            let [(u, s), (w, r)] = [pair[0], pair[1]];
+            let third = (w - u) / 3.0;
+            points.extend([at(u) + tangent(s) * third, at(w) - tangent(r) * third]);
+            if w < 1.0 {
+                knots.extend([w, w]);
+            }
+        }
+        points.push(to);
+        knots.extend([1.0; 4]);
+        let weights = vec![1.0; points.len()];
+        let knots = KnotVector::clamped(knots, 3).unwrap();
+        let rim = geom::NurbsCurve3::new(knots, points, weights).unwrap();
+        let (f, g) = crate::readback::edge_sides(&body, a).unwrap().faces();
+        let surface = |f| body.get_face(f).unwrap().surface;
+        let spec = geom_brep::EdgeCurveSpec {
+            description: geom_brep::EdgeDescriptionSpec::Intersection {
+                pair: geom_brep::SurfacePair::new(surface(f), surface(g)),
+                selector: geom_brep::CurveSelector::Witness(rim.eval(0.5)),
+            },
+            carrier: geom_brep::StatedCurve::new(geom::Curve3::Nurbs(std::sync::Arc::new(rim))),
+            param_start: 0.0,
+            param_end: 1.0,
+        };
+        body.set_edge_curve(a, spec, tol).unwrap();
+        crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
+        assert_eq!(keeps_apart(&body, (a, b)), Err(a));
+        assert_eq!(keeps_apart(&body, (b, a)), Err(b));
+        let met =
+            super::curved::interiors_meeting(&body, a, b, band, &mut PairFindings::stand_in())
+                .expect("the two edges read")
+                .expect("they share a run");
+        let found = super::curved_overlap_sides(&body, (a, b), &met, band);
+        assert!(found.is_some(), "two solids that overlap");
     }
 
     /// **A straight edge that starts off its zero has its sides read at the
