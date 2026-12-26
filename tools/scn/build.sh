@@ -7,4 +7,5 @@ mkdir -p "$out/src"; out="$(cd "$out" && pwd)"; cp "$here/src/main.rs" "$out/src
 sed "s#@TREE@#$tree#" "$here/Cargo.toml.in" > "$out/Cargo.toml"
 # the tree's own pins, so both sides of a comparison build what CI builds
 cp -n "$tree/Cargo.lock" "$out/Cargo.lock"
+cp "$tree/rust-toolchain.toml" "$out/rust-toolchain.toml"
 cd "$out" && CARGO_TARGET_DIR="$out/target" cargo build --release

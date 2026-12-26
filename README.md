@@ -69,6 +69,9 @@ draws more is told from one that got slower; `count.sh` suits them. Meshing
 also runs in parallel, so time them at 1 and 4 threads too: a cost on the
 calling thread alone hides in the one-thread count.
 
+callgrind counts `rep stosb` (how a large `memset` is written) once a byte, so
+a function that clears large arrays reads far too high. Time it (2026-12-26).
+
 ### CI
 
 `tools/ci_fetch_runs.py` then `tools/ci_fetch_jobs.py` read the Actions API
