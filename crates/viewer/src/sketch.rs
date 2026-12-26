@@ -192,6 +192,9 @@ pub(crate) fn arc_args(spec: &ArcData<f64>, second: bool) -> Vec<StepArg> {
     })
 }
 
+/// The bulge a fresh arc starts at.
+const FRESH_BULGE: f64 = 0.5;
+
 /// **An arc spec of `mode` with the form's starting numbers** —
 /// millimetre-scale and never degenerate, for the reason
 /// [`fresh_step`]'s are.
@@ -202,7 +205,10 @@ pub fn fresh_arc(mode: ArcMode) -> ArcData<f64> {
             r: 0.01,
             side: ArcSide::Left,
         },
-        ArcMode::Bulge => ArcData::Bulge { target, b: 0.5 },
+        ArcMode::Bulge => ArcData::Bulge {
+            target,
+            b: FRESH_BULGE,
+        },
         ArcMode::Via => ArcData::Via {
             q: Point2::new(0.005, 0.005),
             target,
@@ -644,12 +650,16 @@ impl HeldStep {
         Ok(Self::of_node(now))
     }
 
-    /// **`now` with every number that `self` has too** as `self` has it:
-    /// each argument at the part both verbs have ([`shared_role`]).
-    fn shared_with(&self, now: &Self) -> Self {
+    /// **`now` with every number that `self` has too and `keeps` holds** as
+    /// `self` has it: each argument at the part both verbs have
+    /// ([`shared_role`]).
+    fn shared_with(&self, now: &Self, keeps: impl Fn(StepArg) -> bool) -> Self {
         let (was, mut now) = (self.node(), now.clone());
         let verbs = (self.shape().verb(), now.shape().verb());
         for (arg, _) in now.args() {
+            if !keeps(arg) {
+                continue;
+            }
             let held = shared_role(verbs.0, verbs.1, arg).and_then(|arg| {
                 was.expr(SlotId::Profile {
                     loop_: 0,
@@ -3784,18 +3794,11 @@ fn shared_leg(was: Verb, now: Verb, nth: usize) -> Option<usize> {
         .or_else(|| (from.len() == 1 && to.len() == 1).then_some(0))
 }
 
-/// **The role at which a step of `was` writes the argument that a step of
-/// `now` writes at `arg`**: its own, or, of a leg ([`shared_leg`]), the
-/// same argument of the leg that is kept.
-///
-/// `None` where `was` has no such leg, and between a whole loop and a
-/// path's step: a circle's radius is not a corner's, nor its centre an
-/// arc's.
-fn shared_role(was: Verb, now: Verb, arg: StepArg) -> Option<StepArg> {
-    if was.is_loop_form() != now.is_loop_form() {
-        return None;
-    }
-    let (arrival, twin) = match arg {
+/// **Whether an argument of a leg is written at the arrival's roles**
+/// ([`leg_places`]), and the role that is the same argument's at the
+/// other; `None` for an argument that no leg has at both.
+fn leg_role(arg: StepArg) -> Option<(bool, StepArg)> {
+    Some(match arg {
         StepArg::TargetX => (false, StepArg::Target2X),
         StepArg::TargetY => (false, StepArg::Target2Y),
         StepArg::ViaX => (false, StepArg::Via2X),
@@ -3816,8 +3819,24 @@ fn shared_role(was: Verb, now: Verb, arg: StepArg) -> Option<StepArg> {
         StepArg::SweepVal2 => (true, StepArg::SweepVal),
         StepArg::ArcLenVal2 => (true, StepArg::ArcLenVal),
         StepArg::Bulge2 => (true, StepArg::Bulge),
-        // No leg's.
-        arg => return Some(arg),
+        _ => return None,
+    })
+}
+
+/// **The role at which a step of `was` writes the argument that a step of
+/// `now` writes at `arg`**: its own, or, of a leg ([`shared_leg`]), the
+/// same argument of the leg that is kept.
+///
+/// `None` where `was` has no such leg, and between a whole loop and a
+/// path's step: a circle's radius is not a corner's, nor its centre an
+/// arc's.
+fn shared_role(was: Verb, now: Verb, arg: StepArg) -> Option<StepArg> {
+    if was.is_loop_form() != now.is_loop_form() {
+        return None;
+    }
+    // No leg's.
+    let Some((arrival, twin)) = leg_role(arg) else {
+        return Some(arg);
     };
     // A whole loop's centre is of no leg either.
     let Some(nth) = (leg_places(now).iter()).position(|&(_, second)| second == arrival) else {
@@ -3853,7 +3872,8 @@ impl Leg {
         (mode, self.end().map(|end| end.kind()))
     }
 
-    /// The way it turns, where its form writes that.
+    /// The way it turns, where its form writes that ([`Site::turns`] reads
+    /// a through point too).
     fn turns(self) -> Option<ArcSide> {
         let left = match self {
             Self::To(_) | Self::Arc(ArcData::Via { .. } | ArcData::End { .. }) => return None,
@@ -3876,21 +3896,6 @@ fn winding_to(side: ArcSide) -> ArcSweep {
     match side {
         ArcSide::Left => ArcSweep::Ccw,
         ArcSide::Right => ArcSweep::Cw,
-    }
-}
-
-/// `spec` turned to `side`, in the way its form writes it; an arc through
-/// a point turns as the point says, and one known by its end as its end
-/// does.
-fn turned(spec: &mut ArcData<f64>, side: ArcSide) {
-    let left = side == ArcSide::Left;
-    match spec {
-        ArcData::Radius { side: at, .. }
-        | ArcData::Sweep { side: at, .. }
-        | ArcData::ArcLen { side: at, .. } => *at = side,
-        ArcData::Bulge { b, .. } => *b = if left { b.abs() } else { -b.abs() },
-        ArcData::Center { winding, .. } => *winding = winding_to(side),
-        ArcData::Via { .. } | ArcData::End { .. } => {}
     }
 }
 
@@ -3922,21 +3927,107 @@ fn legs(step: &Step<f64>) -> [Option<Leg>; 2] {
     }
 }
 
+/// **The step that another takes the place of**, and which of its
+/// arguments an expression drives. The document keeps those
+/// ([`HeldStep::written`]), so they never give way.
+#[derive(Clone, Copy, Debug)]
+pub struct Was<'a> {
+    /// It, at its arguments' values.
+    pub step: &'a Step<f64>,
+    /// The arguments that an expression drives.
+    pub driven: &'a [StepArg],
+}
+
+impl<'a> Was<'a> {
+    /// `step`, its every argument a number.
+    #[must_use]
+    pub fn plain(step: &'a Step<f64>) -> Self {
+        Self { step, driven: &[] }
+    }
+}
+
+/// **What a step keeps of the one whose place it takes**, in the order in
+/// which it gives way ([`Shared`]): first what is placed again with the
+/// least lost, and last where the leg ends, which is where the next row
+/// starts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Kept {
+    /// What shapes a leg between its ends: a centre, a through point, a
+    /// bulge, a radius.
+    Shape,
+    /// Any other number: a corner's radius, a loop's size, an ellipse arc's
+    /// direction and stretch.
+    Own,
+    /// The way a leg turns.
+    Turn,
+    End,
+}
+
+impl Kept {
+    /// What gives way next, `None` where nothing is kept.
+    const LADDER: [Option<Self>; 5] = [
+        Some(Self::Shape),
+        Some(Self::Own),
+        Some(Self::Turn),
+        Some(Self::End),
+        None,
+    ];
+
+    fn of(arg: StepArg) -> Self {
+        match (arg, leg_role(arg)) {
+            (StepArg::TargetX | StepArg::TargetY | StepArg::Target2X | StepArg::Target2Y, _) => {
+                Self::End
+            }
+            (_, Some(_)) => Self::Shape,
+            (_, None) => Self::Own,
+        }
+    }
+}
+
+/// **What a placed leg has of the leg it takes the place of** ([`Shared`]).
+#[derive(Clone, Copy, Debug, Default)]
+struct KeptLeg {
+    end: Option<Target<f64>>,
+    turns: Option<ArcSide>,
+    /// Its arc's centre, where the leg starts at the pen.
+    centre: Option<[f64; 2]>,
+}
+
 /// **What the step that takes `was`'s place has of it**: the one home of
 /// what two verbs, or two forms of one, share — the arguments
 /// ([`shared_role`]), and each kept leg's end and the way it turns
-/// ([`shared_leg`]). A number that both have is `was`'s.
+/// ([`shared_leg`]). A number that both have is `was`'s, unless the step
+/// builds only once it has given way ([`Kept`]).
+///
+/// **Nothing of an arc that both have gives way**, one of the same mode to
+/// an end of the same form: it is the arc that the person drew, and where
+/// it does not build, it did not before.
 struct Shared<'a> {
-    was: &'a Step<f64>,
+    was: Was<'a>,
+    /// The verb that takes its place.
+    now: Verb,
+    /// Which of that verb's legs are arcs that both have.
+    same: [bool; 2],
     written: Option<HeldStep>,
     tol: Tol,
 }
 
 impl<'a> Shared<'a> {
-    fn of(was: &'a Step<f64>, tol: Tol) -> Self {
+    /// What `shape` has of `was`. A leg that `site` says every number of
+    /// but its end ([`Site::determines`]) is no arc that both have.
+    fn of(was: Was<'a>, shape: &Step<f64>, site: &Site, tol: Tol) -> Self {
+        let (had, has) = (Self::legs(was.step, shape.verb()), legs(shape));
+        let same = [0, 1].map(|nth| match (had[nth], has[nth]) {
+            (Some(had @ Leg::Arc(_)), Some(has)) => {
+                had.form() == has.form() && !site.determines(shape)
+            }
+            _ => false,
+        });
         Self {
             was,
-            written: HeldStep::fresh(*was, Notation::CANONICAL, &|_| None).ok(),
+            now: shape.verb(),
+            same,
+            written: HeldStep::fresh(*was.step, Notation::CANONICAL, &|_| None).ok(),
             tol,
         }
     }
@@ -3947,53 +4038,70 @@ impl<'a> Shared<'a> {
         [0, 1].map(|nth| has[shared_leg(was.verb(), now, nth)?])
     }
 
-    /// `step`, whose legs already run to `was`'s ends where they are kept
-    /// ([`Site::place`]), with the rest of what it shares with `was`.
-    fn onto(&self, step: Step<f64>) -> Step<f64> {
-        let mut now = (self.written.as_ref())
+    /// Whether `arg` is an expression's in the step whose place is taken.
+    fn driven(&self, arg: StepArg) -> bool {
+        shared_role(self.was.step.verb(), self.now, arg)
+            .is_some_and(|arg| self.was.driven.contains(&arg))
+    }
+
+    /// Which leg of the step has `arg`.
+    fn leg_of(&self, arg: StepArg) -> Option<usize> {
+        let (arrival, _) = leg_role(arg)?;
+        (leg_places(self.now).iter()).position(|&(_, second)| second == arrival)
+    }
+
+    /// Whether `what`, of the `nth` leg or of none, is kept where `next`
+    /// gives way next.
+    fn keeps(&self, nth: Option<usize>, what: Kept, next: Option<Kept>) -> bool {
+        nth.is_some_and(|nth| self.same[nth]) || next.is_some_and(|next| what >= next)
+    }
+
+    /// What the step's legs at `site` have of `was`'s, where `next` gives
+    /// way next.
+    fn kept(&self, site: &Site, next: Option<Kept>) -> [KeptLeg; 2] {
+        let legs = Self::legs(self.was.step, self.now);
+        [0, 1].map(|nth| {
+            let Some(leg) = legs[nth] else {
+                return KeptLeg::default();
+            };
+            let keeps = |what| self.keeps(Some(nth), what, next);
+            // An arrival's leg starts at its corner, and not at the pen.
+            let at_pen = |verb, nth| matches!(leg_places(verb).get(nth), Some((_, false)));
+            let was = self.was.step.verb();
+            let from_pen = shared_leg(was, self.now, nth).is_some_and(|nth| at_pen(was, nth));
+            let turns = if from_pen {
+                site.turns(leg)
+            } else {
+                leg.turns()
+            };
+            let centre = match leg {
+                Leg::Arc(ArcData::Center { c, .. }) if from_pen && at_pen(self.now, nth) => {
+                    Some([c.x, c.y])
+                }
+                _ => None,
+            };
+            KeptLeg {
+                end: leg.end().filter(|_| keeps(Kept::End)),
+                turns: turns.filter(|_| keeps(Kept::Turn)),
+                centre: centre.filter(|_| keeps(Kept::Shape)),
+            }
+        })
+    }
+
+    /// `step`, whose legs already have what they keep ([`Site::place`]),
+    /// with the rest of what it shares with `was`, where `next` gives way
+    /// next.
+    fn onto(&self, step: Step<f64>, next: Option<Kept>) -> Step<f64> {
+        let keeps = |arg| self.driven(arg) || self.keeps(self.leg_of(arg), Kept::of(arg), next);
+        (self.written.as_ref())
             .and_then(|written| {
                 let step = HeldStep::fresh(step, Notation::CANONICAL, &|_| None).ok()?;
-                written.shared_with(&step).step(&|_| None, self.tol).ok()
+                written
+                    .shared_with(&step, keeps)
+                    .step(&|_| None, self.tol)
+                    .ok()
             })
-            .unwrap_or(step);
-        let legs = Self::legs(self.was, now.verb());
-        let turn = |nth: usize, spec: &mut ArcData<f64>| {
-            if let Some(side) = legs[nth].and_then(Leg::turns) {
-                turned(spec, side);
-            }
-        };
-        match &mut now {
-            Step::ArcTo(spec) | Step::FilletArc { spec, .. } | Step::ArcFillet { spec, .. } => {
-                turn(0, spec);
-            }
-            Step::ArcFilletArc { spec, spec2, .. } => {
-                turn(0, spec);
-                turn(1, spec2);
-            }
-            Step::EllipseTo { winding, .. } => {
-                if let Some(side) = legs[0].and_then(Leg::turns) {
-                    *winding = winding_to(side);
-                }
-            }
-            // No arc to turn.
-            Step::At(_)
-            | Step::Angle(_)
-            | Step::Toward { .. }
-            | Step::Tangent
-            | Step::Cusp
-            | Step::Turn(_)
-            | Step::Line(_)
-            | Step::LineTo(_)
-            | Step::ArcOnto(_)
-            | Step::Fillet { .. }
-            | Step::FarEndTo(_)
-            | Step::CloseTo
-            | Step::Circle { .. }
-            | Step::CircleSplit { .. }
-            | Step::Ellipse { .. }
-            | Step::Rectangle { .. } => {}
-        }
-        now
+            .unwrap_or(step)
     }
 }
 
@@ -4123,7 +4231,7 @@ pub fn longer_side([lo, hi]: [[f64; 2]; 2]) -> Option<f64> {
 #[must_use]
 pub fn placed_step(
     (verb, state, read): (Verb, Option<TipState>, ReadAs),
-    was: Option<&Step<f64>>,
+    was: Option<Was<'_>>,
     around: (&[Step<f64>], &[Step<f64>]),
     within: Option<[[f64; 2]; 2]>,
     notation: Notation,
@@ -4131,7 +4239,7 @@ pub fn placed_step(
 ) -> Step<f64> {
     let shape = was.map_or_else(
         || fresh_step_at(verb, state),
-        |was| fresh_step_from(verb, state, was),
+        |was| fresh_step_from(verb, state, was.step),
     );
     placed((shape, read), was, around, within, notation, tol)
 }
@@ -4141,7 +4249,9 @@ pub fn placed_step(
 /// and target forms kept, every number set by what is drawn around it
 /// rather than a fixed number that may double back. A number that `was`,
 /// the step it takes the place of, has too ([`Shared`]) stays as it
-/// is there, and the others are placed around it:
+/// is there, and the others are placed around it. **It gives way only
+/// where no placing around it builds and one without it does**, one kind
+/// of number at a time ([`Kept`]):
 ///
 /// - A point it runs to: off the middle of the leg it splits, bent out
 ///   of the loop by a quarter of that leg, where a step follows it; at
@@ -4158,14 +4268,15 @@ pub fn placed_step(
 ///   the legs.
 /// - A direction (`angle`, `toward`, `turn`): along the leg the row
 ///   splits, so the step after it still runs along it; off an open
-///   end, the way a placed leg would aim. A side or a bulge: to the
+///   end, the way a placed leg would aim. An arc of any mode: turned
 ///   left. An `arc_to` off a direction bound before it, in a mode that
 ///   fixes its own departure: the one arc that leaves along that
 ///   direction to its end ([`Site::determines`]), so no number of `was`'s
 ///   but that end is kept, and the way it turned where the end is new.
 ///
-/// Each placing is previewed in the loop, and the first that adds no
-/// refusal to it is the one written: bent the other way (into a
+/// Each placing is previewed in the loop, and the first that leaves
+/// nothing refused is the one written, or the first that adds no refusal
+/// where none does: bent the other way (into a
 /// concave notch's mouth rather than across it), aimed ahead or right,
 /// then smaller, by a half and a tenth. **Its numbers are round in
 /// `notation`** ([`Site::grids`]), each placing tried on finer grids
@@ -4188,7 +4299,7 @@ pub fn placed_step(
 #[must_use]
 pub fn placed(
     (shape, read): (Step<f64>, ReadAs),
-    was: Option<&Step<f64>>,
+    was: Option<Was<'_>>,
     (before, after): (&[Step<f64>], &[Step<f64>]),
     within: Option<[[f64; 2]; 2]>,
     notation: Notation,
@@ -4206,25 +4317,21 @@ pub fn placed(
             .collect();
         Standing::of(&steps, tol, chord)
     };
-    let ends = was.map_or([None, None], |was| {
-        Shared::legs(was, shape.verb()).map(|leg| leg.and_then(Leg::end))
-    });
     let determined = site.determines(&shape);
-    let shared = (was.filter(|_| !determined)).map(|was| Shared::of(was, tol));
-    let place = |placing, grid| {
-        let step = site.place(shape, ends, placing, grid);
-        (shared.as_ref()).map_or(step, |shared| shared.onto(step))
+    let shared = was.map(|was| Shared::of(was, &shape, &site, tol));
+    let ladder = match was {
+        None => &[None][..],
+        // Its end and its direction give every other number.
+        Some(_) if determined => &Kept::LADDER[2..],
+        Some(_) => &Kept::LADDER[..],
     };
-    // A path's own numbers, where they leave nothing refused.
-    if read == ReadAs::Path
-        && let Some(step) = (grids.into_iter())
-            .filter_map(|grid| site.path_step(shape, grid))
-            .map(|step| (shared.as_ref()).map_or(step, |shared| shared.onto(step)))
-            .find(|&step| standing(Some(step)) == Standing::Clean)
-    {
-        return step;
-    }
-    let first = place(Placing::FIRST, grids[0]);
+    let onto = |step, next| (shared.as_ref()).map_or(step, |shared| shared.onto(step, next));
+    let kept = |next| {
+        let shared = shared.as_ref();
+        shared.map_or([KeptLeg::default(); 2], |shared| shared.kept(&site, next))
+    };
+    let place = |kept, next, placing, grid| onto(site.place(shape, kept, placing, grid), next);
+    let first = place(kept(ladder[0]), ladder[0], Placing::FIRST, grids[0]);
     // A step that leaves the tip where the step after it has no row —
     // a fillet's open arrival before a leg, say — is refused by its
     // verb, which no number moves: it is written as first placed.
@@ -4233,38 +4340,58 @@ pub fn placed(
     let typed = after.first().is_none_or(|next| {
         admits_at(tip_state_at(&through, through.len(), tol), next.verb()).is_ok()
     });
-    if !typed {
-        return first;
-    }
     let without = standing(None);
-    let turned = (was.filter(|_| determined))
-        .and_then(|was| Shared::legs(was, shape.verb())[0])
-        .and_then(Leg::turns);
-    let placed = |either_way: bool| {
-        Placing::all()
-            .flat_map(|placing| grids.map(|grid| place(placing, grid)))
-            .filter(|step| {
-                let turns = legs(step)[0].and_then(Leg::turns);
-                either_way || turned.is_none() || turns.is_none() || turns == turned
-            })
-            .find(|&step| {
-                let with = standing(Some(step));
-                with == Standing::Clean || with <= without
-            })
-    };
-    placed(false)
-        .or_else(|| turned.and_then(|_| placed(true)))
-        .unwrap_or(first)
+    let mut no_worse = None;
+    // What gives way often moves no number of a placing.
+    let mut tried: Vec<Step<f64>> = Vec::new();
+    for &next in ladder {
+        let kept = kept(next);
+        // A path's own numbers, where they leave nothing refused.
+        let path = (grids.into_iter())
+            .filter(|_| read == ReadAs::Path)
+            .filter_map(|grid| site.path_step(shape, kept[0].turns, grid))
+            .map(|step| onto(step, next));
+        if let Some(step) = path
+            .into_iter()
+            .find(|&step| standing(Some(step)) == Standing::Clean)
+        {
+            return step;
+        }
+        if !typed {
+            continue;
+        }
+        let placings =
+            Placing::all().flat_map(|placing| grids.map(|grid| place(kept, next, placing, grid)));
+        for step in placings {
+            // Its end says which way a determined arc turns.
+            let turns = legs(&step)[0].and_then(|leg| site.turns(leg));
+            if determined && (kept[0].turns.zip(turns)).is_some_and(|(kept, now)| kept != now) {
+                continue;
+            }
+            if tried.iter().any(|each| same_step(each, &step)) {
+                continue;
+            }
+            tried.push(step);
+            let with = standing(Some(step));
+            if with == Standing::Clean {
+                return step;
+            }
+            if with <= without && no_worse.is_none() {
+                no_worse = Some(step);
+            }
+        }
+    }
+    no_worse.unwrap_or(first)
 }
 
 /// **`now` re-placed where its form moved from `was`'s** — a target
 /// switched from the start to a point, an arc switched to another mode
 /// — at [`placed`]'s numbers for what the new form has and the old did
-/// not, every other number kept as it was written. `None` where no form
-/// moved.
+/// not, every other number kept as it was written where the step builds
+/// with it. `None` where no form moved.
 #[must_use]
 pub fn replaced(
-    was: &Step<f64>,
+    was: Was<'_>,
     (now, read): (&Step<f64>, ReadAs),
     around: (&[Step<f64>], &[Step<f64>]),
     within: Option<[[f64; 2]; 2]>,
@@ -4272,7 +4399,7 @@ pub fn replaced(
     tol: Tol,
 ) -> Option<Step<f64>> {
     let forms = |step| legs(step).map(|leg| leg.map(Leg::form));
-    (forms(was) != forms(now))
+    (forms(was.step) != forms(now))
         .then(|| placed((*now, read), Some(was), around, within, notation, tol))
 }
 
@@ -4324,7 +4451,8 @@ enum Aim {
 #[derive(Clone, Copy, Debug)]
 struct Placing {
     aim: Aim,
-    /// `1.0` out of the loop (left), `-1.0` into it (right).
+    /// `1.0` turns an arc left and bends a point it runs to out of the
+    /// loop, `-1.0` the other ways.
     side: f64,
     share: f64,
     snap: bool,
@@ -4587,11 +4715,11 @@ impl Site {
     /// **`shape` as a path goes on by it** from where the pen is and the
     /// way it heads, `None` for a step that does not go on along the
     /// heading: a straight leg as long as the last straight one, and an
-    /// arc a quarter turn to the left at [`PATH_BEND`], whatever leg it
-    /// follows. By a length or an angle where the step takes one.
-    fn path_step(&self, shape: Step<f64>, grid: Grid) -> Option<Step<f64>> {
+    /// arc a quarter turn to the left, or the way `turns` says, at
+    /// [`PATH_BEND`], whatever leg it follows. By a length or an angle where the step takes one.
+    fn path_step(&self, shape: Step<f64>, turns: Option<ArcSide>, grid: Grid) -> Option<Step<f64>> {
         use core::f64::consts::FRAC_PI_2;
-        let (r, side) = (grid.size(PATH_BEND), ArcSide::Left);
+        let (r, side) = (grid.size(PATH_BEND), turns.unwrap_or(ArcSide::Left));
         Some(match shape {
             Step::Line(_) => Step::Line(grid.size(self.last_straight.unwrap_or(NOTHING_DRAWN))),
             Step::ArcTo(ArcData::Sweep { .. }) => Step::ArcTo(ArcData::Sweep {
@@ -4608,7 +4736,14 @@ impl Site {
                 target: Target::Point(_),
             }) => {
                 let ([x, y], [dx, dy]) = (self.pen?, self.heading?);
-                let end = [x + PATH_BEND * (dx - dy), y + PATH_BEND * (dy + dx)];
+                let across = match side {
+                    ArcSide::Left => PATH_BEND,
+                    ArcSide::Right => -PATH_BEND,
+                };
+                let end = [
+                    x + PATH_BEND * dx - across * dy,
+                    y + PATH_BEND * dy + across * dx,
+                ];
                 Step::ArcTo(ArcData::End {
                     target: Target::Point(self.landing(grid, end)),
                 })
@@ -4617,19 +4752,53 @@ impl Site {
         })
     }
 
+    /// Where `at` stands.
+    fn at(&self, at: Target<f64>) -> Option<[f64; 2]> {
+        match at {
+            Target::Point(p) => Some([p.x, p.y]),
+            Target::Start | Target::StartArriving => self.start,
+        }
+    }
+
+    /// **The way `leg`, one that starts at the pen, turns**: a through
+    /// point says it by the side of the chord it stands on.
+    fn turns(&self, leg: Leg) -> Option<ArcSide> {
+        let Leg::Arc(ArcData::Via { q, target }) = leg else {
+            return leg.turns();
+        };
+        let ([x, y], [to_x, to_y]) = (self.pen?, self.at(target)?);
+        let across = (to_x - x) * (q.y - y) - (to_y - y) * (q.x - x);
+        (across != 0.0).then_some(if across < 0.0 {
+            ArcSide::Left
+        } else {
+            ArcSide::Right
+        })
+    }
+
     /// `shape`, its numbers set by `placing` and written on `grid`. A leg
-    /// whose end is among `ends`, in the same form, runs to that end.
+    /// runs to the end that `kept` has for it, where that is of the same
+    /// form, and turns the way it says.
     fn place(
         &self,
         shape: Step<f64>,
-        ends: [Option<Target<f64>>; 2],
+        kept: [KeptLeg; 2],
         placing: Placing,
         grid: Grid,
     ) -> Step<f64> {
         let mut step = shape;
         let size = grid.size(placing.share * self.size());
-        let left = placing.side > 0.0;
-        let side = if left { ArcSide::Left } else { ArcSide::Right };
+        let side = |nth: usize| {
+            kept[nth].turns.unwrap_or(if placing.side > 0.0 {
+                ArcSide::Left
+            } else {
+                ArcSide::Right
+            })
+        };
+        // The bulge of an arc that turns that way.
+        let bulging = |nth, b: f64| match side(nth) {
+            ArcSide::Left => b.abs(),
+            ArcSide::Right => -b.abs(),
+        };
         let ahead = match step {
             Step::LineTo(_) => self.bound,
             _ => false,
@@ -4637,30 +4806,24 @@ impl Site {
         let target = self.target(placing, ahead);
         // The end's coordinates, for what is placed against it.
         let point = |nth: usize, at: &mut Target<f64>| {
-            let kept = ends[nth].filter(|end| end.kind() == at.kind());
-            if let Some(end) = kept {
+            if let Some(end) = kept[nth].end.filter(|end| end.kind() == at.kind()) {
                 *at = end;
-                return match end {
-                    Target::Point(p) => [p.x, p.y],
-                    Target::Start | Target::StartArriving => self.start.unwrap_or(target),
-                };
+            } else if let Target::Point(p) = at {
+                // About a kept centre, an end stands as far from it as the
+                // pen does.
+                let target = (kept[nth].centre)
+                    .and_then(|c| level(c, self.pen(), target))
+                    .unwrap_or(target);
+                *p = self.landing(grid, target);
+                if self.start.is_some_and(|start| {
+                    placing.snap
+                        && libm::hypot(target[0] - start[0], target[1] - start[1])
+                            <= grid.same(self.room)
+                }) {
+                    *at = Target::Start;
+                }
             }
-            if let Target::Point(p) = at {
-                *at = match self.start {
-                    Some(start)
-                        if placing.snap
-                            && libm::hypot(target[0] - start[0], target[1] - start[1])
-                                <= grid.same(self.room) =>
-                    {
-                        Target::Start
-                    }
-                    _ => {
-                        *p = self.landing(grid, target);
-                        *at
-                    }
-                };
-            }
-            target
+            self.at(*at).unwrap_or(target)
         };
         // A centre midway from the pen to the end: a half circle's, and
         // a half ellipse's whatever its stretch.
@@ -4671,43 +4834,43 @@ impl Site {
                 pncad::geom::mid_param(y, target[1]),
             ]
         };
-        let around = winding_to(side);
         // An arc leg off a bound direction leaves along it, so its shape
         // is what its end says, off the grid, whose nearest point would
         // turn the departure.
         let determined = self.determines(&shape);
         let aimed = |at: &Target<f64>| {
-            let to = match at {
-                Target::Point(p) => [p.x, p.y],
-                Target::Start | Target::StartArriving => self.start?,
-            };
-            self.aimed(to).filter(|_| determined)
+            (self.at(*at))
+                .and_then(|to| self.aimed(to))
+                .filter(|_| determined)
         };
         let spec = |nth: usize, spec: &mut ArcData<f64>| match spec {
             ArcData::Radius { r, side: s } => {
                 *r = size;
-                *s = side;
+                *s = side(nth);
             }
             ArcData::Sweep { r, side: s, .. } => {
                 *r = size;
-                *s = side;
+                *s = side(nth);
             }
             ArcData::ArcLen { r, len, side: s } => {
                 *r = size;
                 *len = size;
-                *s = side;
+                *s = side(nth);
             }
             ArcData::Bulge { target: at, b } => {
                 point(nth, at);
                 *b = (aimed(at).map(|arc| arc.bulge).filter(|b| b.is_finite()))
-                    .unwrap_or(placing.side * b.abs());
+                    .unwrap_or(bulging(nth, *b));
             }
             ArcData::Via { q, target: at } => {
                 let target = point(nth, at);
                 *q = aimed(at)
                     .filter(|arc| arc.through.iter().all(|x| x.is_finite()))
                     .map_or_else(
-                        || self.landing(grid, self.bulge(target, placing.side)),
+                        || {
+                            let b = bulging(nth, FRESH_BULGE);
+                            self.landing(grid, halfway(self.pen(), target, b))
+                        },
                         |arc| Point2::from_array(arc.through),
                     );
             }
@@ -4720,7 +4883,7 @@ impl Site {
                 (*c, *winding) = aimed(at)
                     .filter(|arc| arc.centre.iter().all(|x| x.is_finite()))
                     .map_or_else(
-                        || (self.landing(grid, middle(target)), around),
+                        || (self.landing(grid, middle(target)), winding_to(side(nth))),
                         |arc| (Point2::from_array(arc.centre), arc.winding),
                     );
             }
@@ -4770,7 +4933,7 @@ impl Site {
                 // Off the grid, whose nearest point would put the end off
                 // the ellipse.
                 *c = Point2::from_array(middle(point(0, at)));
-                *winding = around;
+                *winding = winding_to(side(0));
                 // A bound direction is the one the arc has to leave along,
                 // and a half ellipse stretched along it does where its end
                 // stands square to it.
@@ -4857,7 +5020,7 @@ impl Site {
         let off = 0.5 * along / across;
         Some(Aimed {
             bulge,
-            through: [x + 0.5 * (dx + bulge * dy), y + 0.5 * (dy - bulge * dx)],
+            through: halfway([x, y], to, bulge),
             centre: [x + 0.5 * dx - off * dy, y + 0.5 * dy + off * dx],
             winding: if across > 0.0 {
                 ArcSweep::Ccw
@@ -4927,18 +5090,20 @@ impl Site {
         let reach = placing.share * self.last_leg.unwrap_or(self.room);
         [pen[0] + reach * dx, pen[1] + reach * dy]
     }
+}
 
-    /// **A point on the way to `to`** for an arc through one: off the
-    /// chord's middle, to its left (`side` positive) or right.
-    fn bulge(&self, to: [f64; 2], side: f64) -> [f64; 2] {
-        let pen = self.pen();
-        let chord = [to[0] - pen[0], to[1] - pen[1]];
-        let bend = side * SCALED_SHARE;
-        [
-            pen[0] + 0.5 * chord[0] - bend * chord[1],
-            pen[1] + 0.5 * chord[1] + bend * chord[0],
-        ]
-    }
+/// **The point halfway along the arc of `bulge` between two points**: right
+/// of its chord where it is positive, an arc that turns left.
+fn halfway([x, y]: [f64; 2], to: [f64; 2], bulge: f64) -> [f64; 2] {
+    let (dx, dy) = (to[0] - x, to[1] - y);
+    [x + 0.5 * (dx + bulge * dy), y + 0.5 * (dy - bulge * dx)]
+}
+
+/// The point as far from `c` as `from` is, on the way to `toward`.
+fn level(c: [f64; 2], from: [f64; 2], toward: [f64; 2]) -> Option<[f64; 2]> {
+    let r = libm::hypot(from[0] - c[0], from[1] - c[1]);
+    let [dx, dy] = unit([toward[0] - c[0], toward[1] - c[1]])?;
+    Some([c[0] + r * dx, c[1] + r * dy])
 }
 
 /// `v` scaled to unit length; `None` for a zero or non-finite one.
@@ -5998,7 +6163,7 @@ mod tests {
             assert!(super::admits_at(state, verb).is_ok(), "{verb} at {state:?}");
             super::placed_step(
                 (verb, state, super::ReadAs::Loops),
-                Some(&was),
+                Some(super::Was::plain(&was)),
                 (before, &[]),
                 None,
                 Notation::DEFAULT,
@@ -6079,7 +6244,7 @@ mod tests {
         let was = Step::ArcTo(bend(end));
         let now = Step::ArcTo(super::fresh_arc(pncad::profile::ArcMode::Via));
         let moded = super::replaced(
-            &was,
+            super::Was::plain(&was),
             (&now, super::ReadAs::Loops),
             (&chain, &[]),
             None,
@@ -6304,8 +6469,15 @@ mod tests {
         };
         let switched_as = |read, before: &[Step<f64>], was: Step<f64>, to: Step<f64>| {
             let around = (before, &[][..]);
-            let now = super::replaced(&was, (&to, read), around, None, Notation::DEFAULT, tol)
-                .expect("the form moved");
+            let now = super::replaced(
+                super::Was::plain(&was),
+                (&to, read),
+                around,
+                None,
+                Notation::DEFAULT,
+                tol,
+            )
+            .expect("the form moved");
             clean(before, now);
             now
         };
@@ -6378,6 +6550,212 @@ mod tests {
                 matches!(now, Step::ArcTo(ArcData::Bulge { b, .. }) if b == 0.0),
                 "{now:?}"
             );
+        }
+    }
+
+    /// **A fresh leg to the start is shaped to the start**: an arc about a
+    /// centre builds, and an ellipse arc's centre is midway to there.
+    #[test]
+    fn a_fresh_leg_to_the_start_is_shaped_to_the_start() {
+        use super::{ArcMode, Standing};
+        let tol = Tol::witness();
+        let before = [
+            Step::At(Point2::new(0.0, 0.0)),
+            line_to(0.02, 0.0),
+            line_to(0.02, 0.01),
+        ];
+        let placed = |shape| {
+            let shape = (shape, super::ReadAs::Loops);
+            super::placed(shape, None, (&before, &[]), None, Notation::DEFAULT, tol)
+        };
+        for mode in [ArcMode::Center, ArcMode::Via, ArcMode::Bulge] {
+            let mut spec = super::fresh_arc(mode);
+            *spec.target_mut().expect("the mode writes an end") = Target::Start;
+            let step = placed(Step::ArcTo(spec));
+            let steps = [&before[..], &[step]].concat();
+            assert_eq!(
+                Standing::of(&steps, tol, 1.0e-4),
+                Standing::Clean,
+                "{step:?}"
+            );
+        }
+        let Step::EllipseTo {
+            along,
+            factor,
+            winding,
+            ..
+        } = super::fresh_step(Verb::EllipseTo)
+        else {
+            panic!("the verb's own step");
+        };
+        let step = placed(Step::EllipseTo {
+            c: Point2::origin(),
+            along,
+            factor,
+            winding,
+            target: Target::Start,
+        });
+        assert!(
+            matches!(step, Step::EllipseTo { c, .. } if c.equals_exactly(Point2::new(0.01, 0.005))),
+            "{step:?}"
+        );
+    }
+
+    /// **Every fresh arc turns left**, whatever its mode says that by: its
+    /// halfway point is right of its chord.
+    #[test]
+    fn a_fresh_arc_turns_left_in_every_mode() {
+        use pncad::profile::ArcSide;
+        let tol = Tol::witness();
+        let start = Point2::new(0.0, 0.0);
+        let before = [Step::At(start), line_to(0.013, 0.0)];
+        for &mode in super::ArcMode::ALL {
+            if mode == super::ArcMode::End {
+                continue; // takes a bound direction, which says how it turns
+            }
+            let step = super::placed(
+                (Step::ArcTo(super::fresh_arc(mode)), super::ReadAs::Loops),
+                None,
+                (&before, &[]),
+                None,
+                Notation::DEFAULT,
+                tol,
+            );
+            let left = match step {
+                Step::ArcTo(ArcData::Via {
+                    q,
+                    target: Target::Point(p),
+                }) => (p.x - 0.013) * q.y - p.y * (q.x - 0.013) < 0.0,
+                _ => super::legs(&step)[0].and_then(super::Leg::turns) == Some(ArcSide::Left),
+            };
+            assert!(left, "{mode:?}: {step:?}");
+        }
+    }
+
+    /// `was` switched to `to` after `before`, by [`super::replaced`].
+    fn switched(before: &[Step<f64>], was: Step<f64>, to: Step<f64>) -> Step<f64> {
+        let (to, tol) = ((&to, super::ReadAs::Loops), Tol::witness());
+        super::replaced(
+            super::Was::plain(&was),
+            to,
+            (before, &[]),
+            None,
+            Notation::DEFAULT,
+            tol,
+        )
+        .expect("the form moved")
+    }
+
+    /// **A number that a step was written with gives way only where the
+    /// new form cannot build with it**, and then no other number does.
+    #[test]
+    fn a_kept_number_gives_way_only_where_the_step_cannot_build_with_it() {
+        use super::{Standing, StepArg};
+        use pncad::geom_core::ArcSweep;
+        let tol = Tol::witness();
+        let p = |x, y| Point2::new(x, y);
+        let before = [Step::At(p(0.0, 0.0)), line_to(0.02, 0.0)];
+        let about = |c, target| {
+            Step::ArcTo(ArcData::Center {
+                c,
+                winding: ArcSweep::Cw,
+                target,
+            })
+        };
+        let clean = |step| {
+            let steps = [&before[..], &[step]].concat();
+            let standing = Standing::of(&steps, tol, 1.0e-4);
+            assert_eq!(standing, Standing::Clean, "{step:?}");
+        };
+        let centre = |step: Step<f64>| match step {
+            Step::ArcTo(ArcData::Center {
+                c,
+                winding: ArcSweep::Cw,
+                ..
+            }) => c,
+            _ => panic!("about a centre, the way it turned: {step:?}"),
+        };
+
+        // Not level between the pen and the start: the centre alone moves.
+        let (unlevel, end) = (p(0.012, 0.004), Target::Point(p(0.016, 0.012)));
+        let was = about(unlevel, end);
+        clean(was);
+        let home = switched(&before, was, about(unlevel, Target::Start));
+        clean(home);
+        assert_eq!(centre(home).to_array(), [0.01, 0.0]);
+
+        // Level between them, it stays; and so it does with the end a point
+        // again, which is placed on its circle.
+        let level = p(0.01, -0.003);
+        let away = Target::Point(p(0.01, -0.003 - 0.000_109_f64.sqrt()));
+        let was = about(level, away);
+        clean(was);
+        let home = switched(&before, was, about(level, Target::Start));
+        clean(home);
+        assert_eq!(centre(home).to_array(), level.to_array());
+        let point = super::fresh_target(pncad::profile::TargetKind::Point);
+        let out = switched(&before, home, about(level, point));
+        clean(out);
+        assert_eq!(centre(out).to_array(), level.to_array());
+
+        // A coordinate that an expression drives stays, and the other gives
+        // way only where that builds.
+        for (arg, moved) in [
+            (StepArg::CenterY, [0.01, 0.004]),
+            (StepArg::CenterX, unlevel.to_array()),
+        ] {
+            let was = super::Was {
+                step: &about(unlevel, end),
+                driven: &[arg],
+            };
+            let to = (&about(unlevel, Target::Start), super::ReadAs::Loops);
+            let now = super::replaced(was, to, (&before, &[]), None, Notation::DEFAULT, tol)
+                .expect("the form moved");
+            assert_eq!(centre(now).to_array(), moved, "{arg:?}");
+        }
+
+        // A corner's radius stays where it is its arc's centre that moves.
+        let corner = |c, target| Step::ArcFillet {
+            spec: ArcData::Center {
+                c,
+                winding: ArcSweep::Cw,
+                target,
+            },
+            radius: 0.000_7,
+        };
+        let now = switched(
+            &before,
+            corner(unlevel, end),
+            corner(unlevel, Target::Start),
+        );
+        assert!(
+            matches!(now, Step::ArcFillet { radius, .. } if radius == 0.000_7),
+            "{now:?}"
+        );
+    }
+
+    /// **An arc whose mode is switched turns the way it did**, into and out
+    /// of the mode that says it by a point.
+    #[test]
+    fn an_arc_switched_to_another_mode_turns_the_way_it_did() {
+        use super::{ArcMode, Site};
+        let tol = Tol::witness();
+        let before = [Step::At(Point2::new(0.0, 0.0)), line_to(0.02, 0.0)];
+        let site = Site::of(&before, &[], None, tol);
+        let turns = |step| super::legs(&step)[0].and_then(|leg| site.turns(leg));
+        let target = Target::Point(Point2::new(0.016, 0.012));
+        for b in [0.4, -0.4] {
+            let was = Step::ArcTo(ArcData::Bulge { target, b });
+            for mode in [ArcMode::Via, ArcMode::Center, ArcMode::Radius] {
+                let there = switched(&before, was, Step::ArcTo(super::fresh_arc(mode)));
+                assert_eq!(turns(there), turns(was), "{there:?}");
+                let back = switched(
+                    &before,
+                    there,
+                    Step::ArcTo(super::fresh_arc(ArcMode::Bulge)),
+                );
+                assert_eq!(turns(back), turns(was), "{back:?} from {there:?}");
+            }
         }
     }
 
