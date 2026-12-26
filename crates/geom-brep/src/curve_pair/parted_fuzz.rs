@@ -377,7 +377,7 @@ fn a_circle_within_the_band_is_no_touch() {
 /// **An arc stops short of the pair's next meeting** though its curve has not
 /// parted by twice the escalation there: a thin ellipse a few times the band
 /// wide and a circle that it runs back through, after the touch and, in the
-/// mirror, before it. Red where either way runs on into the band.
+/// mirror, before it. Red where a rise between two strides is not looked into.
 #[test]
 fn an_arc_stops_short_of_the_next_meeting() {
     let thin = Oval {
@@ -400,6 +400,27 @@ fn an_arc_stops_short_of_the_next_meeting() {
     for pair in [[thin, round], [thin, round].map(mirror)] {
         assert_eq!(judge(&pair, 1e-6, &plain), 1);
     }
+}
+
+/// **A return into the band ends the arc, though the curve gets clear after
+/// it**: a needle `49ε` wide and nine millimetres long, and an ellipse of
+/// thirteen micrometres that it touches and then meets again. Red where the
+/// search runs on past the return: one arc is then seven times too long.
+#[test]
+fn a_return_into_the_band_ends_the_arc() {
+    let needle = Oval {
+        at: [-0.005299040654227438, -2.972001787943191e-8],
+        along: [0.9999999999982632, 1.8638079379472418e-6],
+        axes: (0.009192265940017093, 2.428482768011871e-8),
+        left: true,
+    };
+    let small = Oval {
+        at: [-2.687870413340129e-6, -1.401959522691814e-7],
+        along: [0.9999974257928071, 0.002269010303870648],
+        axes: (1.2851181066171884e-5, 1.3631695679025547e-7),
+        left: true,
+    };
+    assert_eq!(judge(&[needle, small], 1e-9, &plain), 1);
 }
 
 /// **A touch that the pose finds twice is one**: an ellipse's far flank, or

@@ -3788,12 +3788,12 @@ fn coplanar_circles<T: Decide>(
     // `level` is negative), and against the second itself at level zero.
     // `excess` is how far it stands past `rim²` at an extreme, with no root
     // taken, and `metres` is that over a divisor which makes it the distance
-    // past `rim`; only its scale away from zero is the divisor's.
+    // past `rim`; only its scale away from zero is the divisor's. The
+    // crossings read `rim` by its square alone.
     let past = |(r, other): (T, T), level: T, at_hi: T| {
         let (near, far) = ((r - d).abs(), r + d);
         let swing = T::from_f64(4.0) * r * d;
-        // No circle lies further inside another than its centre.
-        let rim = (other + level).max(T::zero());
+        let rim = other + level;
         let excess = |x: T| (x - rim) * (x + rim) + along.powi(2);
         let metres = |x: T| excess(x) / ((x.powi(2) + along.powi(2)).sqrt() + rim);
         Range {

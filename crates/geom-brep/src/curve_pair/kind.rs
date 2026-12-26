@@ -107,11 +107,13 @@ pub struct Parting<T: Real> {
     /// period off does. On a carrier that comes round they are never more
     /// than a whole turn apart.
     ///
-    /// Each is a place where that curve is decided past the band's escalation
-    /// off the other: the first, along it, that stands twice that far off, or,
-    /// where it comes back into the band before it gets so far, the farthest
-    /// before that. A curve that never leaves the band has no such place, and
-    /// its touch is undecided ([`MeetingKind::Undecided`]).
+    /// Each is a place where that curve is past the band's escalation off the
+    /// other. Of two conics it is the first, along the curve, that stands twice
+    /// that far off, or, where the curve comes back into the band before it
+    /// gets so far, the farthest before that. A curve that never leaves the
+    /// band has no such place, and its touch is undecided
+    /// ([`MeetingKind::Undecided`]). Of a line and a conic it is where each has
+    /// left the other for good, which beside a thin ellipse can be far later.
     /// A place may lie past an end of its span, on the carrier.
     pub ends: [(T, T); 2],
 }

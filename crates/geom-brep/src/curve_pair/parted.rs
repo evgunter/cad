@@ -252,7 +252,6 @@ impl Level {
         let hair = |x: f64, narrow: bool| if narrow { x.max(HAIR) } else { x };
         let u = hair(gx.abs() * a / 2.0, a <= b);
         let v = hair(gy.abs() * b / 2.0, b <= a);
-        let least = -a2.min(b2);
         let mut t = (a2 * (u - 1.0)).max(b2 * (v - 1.0));
         for _ in 0..FOOT_STEPS {
             let (sa, sb) = (t / a2, t / b2);
@@ -261,12 +260,6 @@ impl Level {
             let f = self.value - fallen(u, sa) - fallen(v, sb);
             let step = f / (rate(u, sa, a2) + rate(v, sb, b2));
             let next = t + step;
-            // A start past the root by its rounding can step back too far.
-            let next = if next > least {
-                next
-            } else {
-                bracket_mid((least, t))
-            };
             let settled = (next - t).abs() <= 1e-15 * next.abs();
             t = next;
             if settled {
@@ -288,8 +281,8 @@ impl Level {
 /// **The first run past zero at which `off` reaches `clear`**, looked for from
 /// `least` up to `whole` and at each of `look`, in order. Where `off` leaves
 /// the band past `escalate` and comes back to it before that, the run at which
-/// it was the greatest. `None` where it does neither, or passes the band on the
-/// far side.
+/// it was the greatest. `None` where it does neither, or where it passes the
+/// band on the far side first: a rise after that is past another meeting.
 ///
 /// The strides double from `least`, so a rise about the touch is found at its
 /// own size, and are held to [`STRIDE`] of the way. A rise that falls away
@@ -398,17 +391,20 @@ mod parted_rows {
 
     const UP: [f64; 3] = [0.0, 0.0, 1.0];
 
+    /// The height at `run` of the straight pieces through `points`.
+    fn height(points: &[(f64, f64)], run: f64) -> f64 {
+        let piece = points.windows(2).find(|p| run <= p[1].0).unwrap();
+        let ((x, y), (z, w)) = (piece[0], piece[1]);
+        y + (w - y) * (run - x) / (z - x)
+    }
+
     /// The run that [`first_clear`] ends at, `off` the straight pieces through
     /// `points` with the band's escalation at 10 and clear at 20, and `off`
     /// there.
     fn ended(points: &[(f64, f64)], look: &[f64]) -> (f64, f64) {
-        let off = |run: f64| {
-            let piece = points.windows(2).find(|p| run <= p[1].0)?;
-            let ((x, y), (z, w)) = (piece[0], piece[1]);
-            Some(y + (w - y) * (run - x) / (z - x))
-        };
+        let off = |run| Some(height(points, run));
         let run = first_clear(&off, (10.0, 20.0), (0.01, TAU), look).unwrap();
-        (run, off(run).unwrap())
+        (run, height(points, run))
     }
 
     /// **A return into the band narrower than a stride ends the arc** where
@@ -428,6 +424,41 @@ mod parted_rows {
         ];
         let (run, off) = ended(&dip, &[3.0]);
         assert!(run < 2.991 && off > 14.9, "{off} off at {run}");
+    }
+
+    /// **A curve that leaves the band on the far side first has no end**: it is
+    /// `15` off there, and then comes back through the band and gets clear on
+    /// the side it should run. Red where the far side does not stop the search.
+    #[test]
+    fn a_rise_past_the_far_side_is_no_end() {
+        let points = [(0.0, 0.0), (1.0, -15.0), (3.0, 25.0), (7.0, 25.0)];
+        let off = |run| Some(height(&points, run));
+        assert_eq!(first_clear(&off, (10.0, 20.0), (0.01, TAU), &[]), None);
+    }
+
+    /// **How far off a place is has its side's sign, and is a number on the
+    /// conic's long axis**: a circle about the centre of an ellipse, inside it.
+    /// Its place on that axis has two feet, one each way, and no slope to tell
+    /// them apart by. Red where the far side is not negative, or where the foot
+    /// is looked for on the axis itself.
+    #[test]
+    fn a_place_on_the_long_axis_is_off_by_a_signed_number() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let (axis, u) = (Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0));
+        let frame = geom::Frame::new(Point3::new(0.0, 0.0, 0.0), axis, u);
+        let other = geom::Ellipse::new(frame, Size::fixture(1.0), Size::fixture(0.5));
+        let own = circle([0.0; 3], UP, 0.1);
+        // The foot of `(x, 0)` is at `x·a²/(a² − b²)`, off by this.
+        let truth = 0.5 * (1.0_f64 - 0.01 / 0.75).sqrt();
+        for (outside, truth) in [(false, truth), (true, -truth)] {
+            let beside = RunsBeside {
+                along: own.conic().unwrap(),
+                other: &other,
+                outside,
+            };
+            let off = beside.off(0.0, band).unwrap();
+            assert!((off - truth).abs() < 1e-8, "{off} for {truth}");
+        }
     }
 
     /// **An arc short of clear ends where its curve got farthest**, and not at
