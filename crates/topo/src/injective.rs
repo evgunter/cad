@@ -4223,9 +4223,7 @@ fn beside_into_corner(
     let behind = (-certified_lo(b)).max(0.0);
     let beside = |cross: Interval| ((f0 * -sigma).max(at(0.0)) + at(behind) * cross.abs()) / grad;
     // The vertex's point alone.
-    if enclosure_sign_as(gb, InjectiveRead::SecondOrder) != Some(toward) {
-        return None;
-    }
+    // MUTANT m9: the vertex's rate across the side not required toward.
     let point = psi.second(c, along, still)? / (speed * along.norm());
     if let Err(refused) = beside_contact_and(beside(gb), point, rate, band, Some(toward)) {
         return Some(Depth::Refuse(refused));
