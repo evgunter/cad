@@ -740,8 +740,8 @@ fn a_cone_ring_vertex_aligned_with_run_vertices_reads_its_side() {
                 (0.0, 2.5, RingSide::Out),
                 (0.9, 1.5, RingSide::Out),
                 (-0.9, 1.5, RingSide::Out),
-                (0.0, 1.0, RingSide::Undecided),
-                (0.6, 1.5, RingSide::Undecided),
+                (0.0, 1.0, RingSide::Unsaid),
+                (0.6, 1.5, RingSide::Unsaid),
             ] {
                 let ring = empty_ring(&mut body, face, on_nappe(f, h, t));
                 assert_eq!(

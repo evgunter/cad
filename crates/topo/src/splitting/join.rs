@@ -235,7 +235,6 @@ pub(super) fn split_connect<T: Decide + crate::props::AtRestPolicy>(
         let Sweep {
             joiner, section, ..
         } = &mut st;
-        joiner.place_pending(&mut red.body, (end, half), tol)?;
         let plan = joiner.plan(&red.body, (end, half), SegmentEdge::InPlane(section, leave))?;
         let curve = match red.wall_runs.between(end, half) {
             // An arc of a spline wall's section, stated on the wall and
@@ -259,6 +258,9 @@ pub(super) fn split_connect<T: Decide + crate::props::AtRestPolicy>(
             }
         };
         if let Some(curve) = curve {
+            // No ring of a split goes by the segments still to be joined: one
+            // that a segment ends on crosses the plane, so it has a vertex
+            // off every chord, which places it.
             joiner.join(&mut red.body, &plan, &curve, &[], tol)?;
         }
         st.open.remove(end);
@@ -274,7 +276,6 @@ pub(super) fn split_connect<T: Decide + crate::props::AtRestPolicy>(
         }
     }
 
-    st.joiner.finish(&red.body)?;
     let rows = JoinRows {
         fragments: st.joiner.take_fragments(),
         absorbed: st.joiner.take_absorbed(),

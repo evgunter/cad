@@ -174,8 +174,8 @@ fn a_ring_with_every_vertex_on_the_run_is_read_by_its_edges_middle() {
         ((0.6, 0.3 - near), (0.6, 0.7 + near), RingSide::In),
         ((1.0, 0.5), (0.5, 0.5), RingSide::In),
         ((1.0, 0.5), (round, 0.5), RingSide::Out),
-        ((1.0, 0.4), (1.0, 0.6), RingSide::Undecided),
-        ((0.6, 0.3), (0.9, 0.3), RingSide::Undecided),
+        ((1.0, 0.4), (1.0, 0.6), RingSide::Unsaid),
+        ((0.6, 0.3), (0.9, 0.3), RingSide::Unsaid),
     ] {
         let ring = ring_at(&mut body, face, at(from.0, from.1), &[]);
         let edge = if from.0 == to.0 {
@@ -202,10 +202,10 @@ fn a_ring_with_every_vertex_on_the_run_is_read_by_its_edges_middle() {
 fn a_ring_vertex_on_the_run_says_nothing() {
     let (mut body, face, run) = split_rim_island((0.2, 1.4));
     for (u, v, want) in [
-        (1.0, 0.5, RingSide::Undecided),
-        (0.5, 0.5, RingSide::Undecided),
-        (1.0, 0.3, RingSide::Undecided),
-        (0.75, 0.7, RingSide::Undecided),
+        (1.0, 0.5, RingSide::Unsaid),
+        (0.5, 0.5, RingSide::Unsaid),
+        (1.0, 0.3, RingSide::Unsaid),
+        (0.75, 0.7, RingSide::Unsaid),
         (1.0, 0.2, RingSide::Out),
         (1.0, 0.8, RingSide::Out),
         (0.5, 0.2, RingSide::Out),
@@ -448,7 +448,7 @@ fn a_run_along_the_seam_twice_reads_through_it() {
     let hair = 0.5 * band().zero();
     for du in [-hair, 0.0, hair] {
         for (v, want) in [
-            (0.5, RingSide::Undecided),
+            (0.5, RingSide::Unsaid),
             (-0.5, RingSide::Out),
             (1.5, RingSide::Out),
         ] {
@@ -529,7 +529,7 @@ fn random_wall_patches_re_home_as_membership_says() {
                         "({u}, {v}) in patch ({u0}, {w}, {v0}..{v1}): {s:?}"
                     ));
                 }
-                Ok(RingSide::Undecided | RingSide::OnRun) if margin > 1e-3 => {
+                Ok(RingSide::Unsaid) if margin > 1e-3 => {
                     fails.push(format!(
                         "({u}, {v}) in patch ({u0}, {w}, {v0}..{v1}) undecided"
                     ));
@@ -771,8 +771,8 @@ fn a_piece_that_runs_back_along_itself_holds_no_ring() {
     let (body, face, sliver, [clear, on]) = sliver_beside([at(0.8, 0.5), at(0.0, 0.5)]);
     let side = |oldf, ring| wall_side(&body, (oldf, sliver), ring).unwrap();
     assert_eq!(side(face, clear), RingSide::Out);
-    assert_eq!(side(face, on), RingSide::Undecided);
-    assert_eq!(side(sliver, clear), RingSide::Undecided);
+    assert_eq!(side(face, on), RingSide::Unsaid);
+    assert_eq!(side(sliver, clear), RingSide::Unsaid);
 }
 
 /// **A path read in the escalation band leaves the side to the width**: the

@@ -333,14 +333,11 @@ pub enum JoinError {
     RingHoming(PointInLoopError),
     /// Nothing says which side of the run dividing its face a ring is on.
     /// Every point of it that is read, its vertices and then the middles of
-    /// its edges, is on the run, or on a curved face no path from one is
-    /// decided, and no segment still to be joined to it ends in one of the
-    /// two pieces. A point left in band is an escalation and not this. On a
-    /// plane a pierce ring, and a ring whose partners wait too, is deferred
-    /// ([`ChordJoiner`]'s pending rings), and refuses this way only if its
-    /// join cannot place it either: it meets a pending ring in another face,
-    /// a polygon completes inside it, or it is still pending when either
-    /// sweep is done.
+    /// its edges, is on the run, or on a curved face no path from one says
+    /// anything. The segments still to be joined connect it to no ring that is
+    /// placed and to neither piece's outline, and on a plane their middles are
+    /// on the run too, or they have none ([`ChordJoiner`]'s `rehome_rings`). A
+    /// point left in band is an escalation and not this.
     RingHomingAmbiguous {
         /// The undecidable ring.
         ring: LoopKey,
@@ -1400,12 +1397,6 @@ pub(crate) struct ChordJoiner {
     chords: crate::lineage::SectionChords,
     /// The run band (ring re-homing containment).
     band: Band,
-    /// Rings on a plane that a division left unplaced, every vertex on the
-    /// run: a pierce ring (a strut at a pinch, every edge a null edge), or
-    /// one whose partners are all unplaced themselves. Each stays
-    /// with the boundary it is on until a join connects it to a ring that is
-    /// placed, and it moves to that ring's face.
-    pending: SecondaryMap<LoopKey, ()>,
     /// The 2-loop null faces [`Self::cut_core`] completed, which no later
     /// kef takes as a side.
     completed: SecondaryMap<FaceKey, ()>,
@@ -1456,80 +1447,8 @@ impl ChordJoiner {
             copies: crate::lineage::EdgeCopies::new(crate::lineage::LineageRows::EdgeCopies),
             chords: crate::lineage::SectionChords::new(),
             band,
-            pending: SecondaryMap::new(),
             completed: SecondaryMap::new(),
         }
-    }
-
-    /// A pierce ring still unplaced, if any: asked once the sweep is
-    /// quiescent, when every join that could have placed it has run.
-    /// A pending key whose loop has died (a `mekr` merged it away) names
-    /// nothing, and slotmap versions keep it from naming a new loop.
-    pub(crate) fn unplaced_ring<T: Real>(&self, body: &Body<T>) -> Option<LoopKey> {
-        self.pending
-            .keys()
-            .find(|&ring| body.get_loop(ring).is_some())
-    }
-
-    /// The quiescence check both sweeps end with: a ring still pending
-    /// was never reached by a join, so nothing placed it.
-    pub(crate) fn finish<T: Real>(&self, body: &Body<T>) -> Result<(), JoinError> {
-        match self.unplaced_ring(body) {
-            Some(ring) => Err(JoinError::RingHomingAmbiguous { ring }),
-            None => Ok(()),
-        }
-    }
-
-    /// Whether `he` stands on a ring that waits for its own join to place it
-    /// ([`Self::place_pending`]).
-    pub(crate) fn is_pending<T: Real>(
-        &self,
-        body: &Body<T>,
-        he: HalfEdgeKey,
-    ) -> Result<bool, JoinError> {
-        Ok(self.pending.contains_key(he_loop(body, he)?.0))
-    }
-
-    /// Places a pending ring before `h1` and `h2` are joined: the join
-    /// connects it to its own polygon, so it belongs in the face of
-    /// the ring it meets. Refuses when that ring is pending in another
-    /// face, or when the two halves share a pending loop (a polygon
-    /// completing inside a ring nothing has placed). The move
-    /// (`ring_move_minting`) mints the rows the destination owes.
-    ///
-    /// Every lane runs it on a match's halves before anything reads
-    /// which loop or face they are in: the role order, the
-    /// [`JoinPlan`], the segment's curve.
-    pub(crate) fn place_pending<T: Decide>(
-        &mut self,
-        body: &mut Body<T>,
-        (h1, h2): (HalfEdgeKey, HalfEdgeKey),
-        tol: Tol,
-    ) -> Result<(), JoinError> {
-        let ((l1, f1), (l2, f2)) = (he_loop(body, h1)?, he_loop(body, h2)?);
-        let (p1, p2) = (self.pending.contains_key(l1), self.pending.contains_key(l2));
-        match (p1, p2) {
-            // Halves on two faces with no pending ring between them are
-            // the plan's to read ([`JoinPlan::of`]).
-            (false, false) => {}
-            (true, true) if l1 == l2 || f1 != f2 => {
-                return Err(JoinError::RingHomingAmbiguous { ring: l1 });
-            }
-            // Two pending rings of one face merge into a ring still
-            // pending: the join's mekr keeps one of the two loops, the
-            // second chord walls a sliver off that ring's face, and the
-            // dead loop's key stays in `pending` but resolves to nothing
-            // ([`Self::unplaced_ring`]).
-            (true, true) => {}
-            (true, false) | (false, true) => {
-                let (ring, to) = if p1 { (l1, f2) } else { (l2, f1) };
-                if f1 != f2 {
-                    body.ring_move_minting(ring, to, tol)?;
-                }
-                self.pending.remove(ring);
-            }
-        }
-        Ok(())
     }
 
     /// Consumes the recorded `(new face, divided-from face)` rows
@@ -5285,7 +5204,8 @@ enum SideReading {
 /// **The first path that decides speaks for the whole ring**, since the run
 /// does not cross it ([`paths_rung`]'s premise): the answer is the ring's and
 /// not the path's, so no other path is owed an agreement, and over a box a
-/// path left in band is passed over for one that decides.
+/// path left in band is passed over for one that decides. A ring that the run
+/// did cross would go by that path too, and nothing here would say so.
 ///
 /// After every pair, each pair's detours are asked
 /// ([`Carrier::detours`]), steered by the midpoint of each run edge with
@@ -5294,7 +5214,7 @@ enum SideReading {
 /// revolves' walls, every plain path runs through one. The decided readings
 /// agree because the ring does not cross the run ([`paths_rung`]'s
 /// premise), so a detour may decide a ring whose plain pairs only
-/// escalated. A ring nothing decides otherwise is [`RingSide::Undecided`].
+/// escalated. A ring nothing decides otherwise is [`RingSide::Unsaid`].
 /// The parity does not depend on the path on any of these kinds
 /// (`crate::ring_path`'s module docs: on a cylinder, an annulus, two closed
 /// curves cross an even number of times), so a run edge of any carrier the
@@ -5339,7 +5259,7 @@ fn path_ring_side<T: geom_brep::ScalarLanes>(
         Ok(side) => Ok(match side? {
             Some(Sign::Negative) => RingSide::In,
             Some(_) => RingSide::Out,
-            None => RingSide::Undecided,
+            None => RingSide::Unsaid,
         }),
         Err(refusal) => Err(refusal.at(newf)),
     }
@@ -6246,8 +6166,8 @@ impl ChordJoiner {
     /// new half `h2` — `plan`'s halves — with the chords `plan` mints,
     /// both on `curve` (the segment's, [`Self::segment_curve`]); the
     /// minted chord edges come back (the boolean joining records their
-    /// germ — M3 PR 5). `later` is each segment still to be joined whose two
-    /// halves share a face, which a ring that no point of it places goes by
+    /// germ — M3 PR 5). `later` is each segment still to be joined, which a
+    /// ring that no point of it places goes by
     /// ([`Self::rehome_rings`]).
     pub(crate) fn join<T: Decide + crate::props::AtRestPolicy>(
         &mut self,
@@ -6258,7 +6178,7 @@ impl ChordJoiner {
         tol: Tol,
     ) -> Result<Vec<EdgeKey>, JoinError> {
         if let Some(ring) = lone_ring(body, plan.halves, plan.closed)? {
-            return self.join_lone_ring(body, plan, ring, (curve, later), tol);
+            return self.join_lone_ring(body, plan, ring, curve, later, tol);
         }
         let (h2, oldf) = (plan.halves.1, plan.face);
         let divides_ring =
@@ -6360,7 +6280,7 @@ impl ChordJoiner {
                 Lone::Second => (walled(second, e2), e1),
             };
             self.log_mints(plan, &made)?;
-            self.place_piece(body, oldf, (lone, kept), later, tol)?;
+            self.place_piece(body, oldf, lone, kept, later, tol)?;
             return Ok(minted);
         }
         self.log_mints(plan, &made)?;
@@ -6371,7 +6291,7 @@ impl ChordJoiner {
         if divides_ring
             && let (Some((face, _)), Some(_), &[kept, chord]) = (newf, second, &minted[..])
         {
-            self.place_piece(body, oldf, (WalledOff { face, chord }, kept), later, tol)?;
+            self.place_piece(body, oldf, WalledOff { face, chord }, kept, later, tol)?;
             return Ok(minted);
         }
         // Ring re-homing (`laringmv`, the lkemr/ring-placement mirror
@@ -6438,7 +6358,8 @@ impl ChordJoiner {
         &mut self,
         body: &mut Body<T>,
         oldf: FaceKey,
-        (piece, kept): (WalledOff, EdgeKey),
+        piece: WalledOff,
+        kept: EdgeKey,
         later: &[StillToJoin<T>],
         tol: Tol,
     ) -> Result<(), JoinError> {
@@ -6519,12 +6440,14 @@ impl ChordJoiner {
     /// (`kfmrh_minting`, which re-mints the old face where the hole's
     /// rows do not stand on it); the other is the region inside the loop,
     /// which takes the old face's rings it encloses.
+    #[allow(clippy::too_many_arguments)] // the join's own inputs, and the ring
     fn join_lone_ring<T: Decide + crate::props::AtRestPolicy>(
         &mut self,
         body: &mut Body<T>,
         plan: &JoinPlan,
         (ring, kind): (LoopKey, LoneRing),
-        (curve, later): (&SegmentCurve<T>, &[StillToJoin<T>]),
+        curve: &SegmentCurve<T>,
+        later: &[StillToJoin<T>],
         tol: Tol,
     ) -> Result<Vec<EdgeKey>, JoinError> {
         let oldf = plan.face;
@@ -6626,32 +6549,36 @@ impl ChordJoiner {
     /// tested: a ring-lane remainder is geometrically coincident with
     /// the run and would land `OnBoundary`.
     ///
-    /// A pierce ring on a plane every vertex of which is decided ON the
-    /// run ([`RingSide::OnRun`]) is a strut at a pinch the run passes
-    /// through: no point of it says which side it is on, but its own
-    /// polygon will, so it is left pending ([`Self::place_pending`]). Its
-    /// point stays on the boundary of the face holding it. Where that is a
-    /// hole's, a later run round the hole holds the ring too, which goes with
-    /// the hole and still waits.
-    ///
-    /// **Any other ring that no reading of a point places goes where its
-    /// partners are** ([`Self::home_by_partners`]): a ring of several struts
-    /// joined along the run's own line has no vertex off it, and the segments
-    /// still to be joined to it (`later`) end in the one face it belongs to.
-    /// On the run of a plane with every partner itself unplaced, a
-    /// ring is left pending as a strut is, unless its polygon has every site
-    /// on the run and the middles of its segments place it
-    /// ([`Self::home_by_segments`]). Any other refuses.
+    /// **A ring that no point of its own places goes with the rings it is
+    /// still to be joined to** ([`Together`]): a strut at a pinch that the run
+    /// passes through, or a ring whose corners all stand inside the run's
+    /// edges. No crossing lies between a segment's ends, so all that segments
+    /// still to be joined connect is on one side of the run. One ring of it
+    /// that a point places, or one end on the outline of either piece, speaks
+    /// for the rest. Where nothing in it is placed, every site of its polygon
+    /// is on the run, and the middles of its segments say the side: the run
+    /// goes round one side of the whole polygon. A ring that none of this
+    /// places refuses: whatever it will be joined to has been asked. A
+    /// segment on a conic has no middle before its chord is minted, so a
+    /// polygon of those alone is so placed by nothing
+    /// (`work/boxfinish/a-polygon-of-curved-segments-with-every-site-on-a-run-is-placed-by-nothing.md`).
     ///
     /// **One reading is asked after another only where the first left nothing
     /// that a member of a box may decide.** The run and the path refuse on a
-    /// point or a path left in band. What goes on to the partners is a ring
-    /// whose every reading was decided, on the run or on a path of no
-    /// direction, and the partners are read off the segments. So no member
-    /// stops at a reading that the box went past.
+    /// point or a path left in band. What goes on to the segments is a ring
+    /// whose every reading was decided: each point of it on the run, each path
+    /// of no direction, the piece not a thin one or both of them thin. So no
+    /// member stops at a reading that the box went past.
     ///
     /// A ring moves through `ring_move_minting`, which mints the rows
     /// `newf` owes where the ring's own rows do not stand on it.
+    ///
+    /// # Errors
+    ///
+    /// [`JoinError::RingHomingAmbiguous`] where nothing says a ring's side;
+    /// [`JoinError::RingHoming`] and [`JoinError::Escalated`] where a reading
+    /// is left open; [`JoinError::SectionInvariant`] where two of one polygon
+    /// say two sides, so that the run would cross it.
     fn rehome_rings<T: geom_brep::ScalarLanes>(
         &mut self,
         body: &mut Body<T>,
@@ -6665,270 +6592,73 @@ impl ChordJoiner {
             .ok_or_else(|| corrupt_face(oldf))?
             .rings
             .clone();
-        if rings.iter().all(|&r| r == remainder) {
+        let rings: Vec<LoopKey> = rings.into_iter().filter(|&r| r != remainder).collect();
+        if rings.is_empty() {
             return Ok(());
         }
         let run = body.get_face(newf).ok_or_else(|| corrupt_face(newf))?.outer;
-        let surface = body
-            .face(oldf)
-            .map(|f| f.expect_described())
-            .cloned()
-            .ok_or_else(|| corrupt_face(oldf))?;
         // How a ring's side is read: off the plane, or by a path on a
         // cylinder, a sphere, a cone, a torus or a spline wall.
-        enum Homing<T: geom_core::Real> {
-            Plane(geom::Frame<T>),
-            Path,
-        }
-        let homing = match &surface {
-            geom::Surface::Plane { frame } => Homing::Plane(*frame),
-            _ => Homing::Path,
+        let plane = match body
+            .face(oldf)
+            .ok_or_else(|| corrupt_face(oldf))?
+            .expect_described()
+        {
+            geom::Surface::Plane { frame } => Some(*frame),
+            _ => None,
         };
         // Where each ring goes, `None` until something says. Every ring is
         // read before any moves, so what `newf` is asked is what the run
         // walls off, and no ring already in it turns an answer.
         let mut homes: SecondaryMap<LoopKey, Option<FaceKey>> = SecondaryMap::new();
-        let mut unsaid = Vec::new();
-        // The rings on this run and on none before it that are left pending.
-        let mut waiting = Vec::new();
-        // The rings that wait on an earlier run and go with this one.
-        let mut carried = Vec::new();
-        for &ring in rings.iter().filter(|&&r| r != remainder) {
-            let side = match &homing {
-                Homing::Plane(plane) => ring_side(body, ring, run, *plane, self.band)?,
-                Homing::Path => path_ring_side(body, (oldf, newf), ring, self.band)?,
+        for &ring in &rings {
+            let side = match plane {
+                Some(plane) => ring_side(body, ring, run, plane, self.band)?,
+                None => path_ring_side(body, (oldf, newf), ring, self.band)?,
             };
             let home = match side {
-                // A pending ring waits on an earlier run, so on the edge of the
-                // face holding it, or of a hole in it. One on a hole's edge is
-                // inside a run that goes round the hole, and goes with the
-                // hole: whichever face it is of, that run encloses. Nothing
-                // has placed it, and it still waits. Only the plane lane reads
-                // `OnRun`, and a division keeps the face's carrier, so a
-                // pending ring always sits on a plane: the path lane never
-                // meets one.
-                RingSide::In if self.pending.contains_key(ring) => {
-                    carried.push(ring);
-                    None
-                }
                 RingSide::In => Some(newf),
-                // Off this run, and still on the one it waits for.
-                RingSide::Out if self.pending.contains_key(ring) => None,
                 RingSide::Out => Some(oldf),
-                RingSide::OnRun if is_pierce_ring(body, ring)? => {
-                    if self.pending.insert(ring, ()).is_none() {
-                        waiting.push(ring);
-                    }
-                    None
-                }
-                RingSide::OnRun | RingSide::Undecided => {
-                    unsaid.push((ring, side));
-                    None
-                }
+                RingSide::Unsaid => None,
             };
             homes.insert(ring, home);
         }
-        // By what each is still to be joined to. A ring placed so can place
-        // the next, so the rest are asked again until none is.
-        while !unsaid.is_empty() {
-            let mut left = Vec::new();
-            for &(ring, side) in &unsaid {
-                match self.home_by_partners(body, ring, (oldf, newf), &homes, later)? {
-                    Partners::In(face) => {
-                        homes.insert(ring, Some(face));
-                        self.pending.remove(ring);
-                    }
-                    unplaced => left.push((ring, side, unplaced)),
-                }
-            }
-            if left.len() == unsaid.len() {
-                for (ring, side, partners) in left {
-                    match (side, partners) {
-                        (RingSide::OnRun, Partners::Unplaced) => {
-                            if self.pending.insert(ring, ()).is_none() {
-                                waiting.push(ring);
-                            }
+        let crossed = || JoinError::SectionInvariant {
+            face: newf,
+            what: RING_CROSSED,
+        };
+        for together in Together::of(body, &rings, (oldf, newf), &homes, later)? {
+            let ambiguous = JoinError::RingHomingAmbiguous {
+                ring: together.rings[0],
+            };
+            let home = match (together.reaches, plane) {
+                ([true, true], _) => return Err(crossed()),
+                ([true, false], _) => oldf,
+                ([false, true], _) => newf,
+                ([false, false], None) => return Err(ambiguous),
+                ([false, false], Some(plane)) => {
+                    let middles = together.middles;
+                    match side_of_run(body, run, plane, [], middles, self.band) {
+                        RingSaid::Side(true) => newf,
+                        RingSaid::Side(false) => oldf,
+                        RingSaid::OnDivision => return Err(ambiguous),
+                        RingSaid::Crossed | RingSaid::Parted => return Err(crossed()),
+                        RingSaid::Open(e) | RingSaid::Refused(e) => {
+                            return Err(JoinError::RingHoming(e));
                         }
-                        _ => return Err(JoinError::RingHomingAmbiguous { ring }),
                     }
                 }
-                break;
-            }
-            unsaid = left
-                .into_iter()
-                .map(|(ring, side, _)| (ring, side))
-                .collect();
-        }
-        if let Homing::Plane(plane) = homing {
-            for (ring, home) in
-                self.home_by_segments(body, (run, plane), (oldf, newf), &homes, waiting, later)?
-            {
+            };
+            for ring in together.rings {
                 homes.insert(ring, Some(home));
-                self.pending.remove(ring);
             }
         }
         for ring in rings {
-            if homes.get(ring) == Some(&Some(newf)) || carried.contains(&ring) {
+            if homes.get(ring) == Some(&Some(newf)) {
                 body.ring_move_minting(ring, newf, tol)?;
             }
         }
         Ok(())
-    }
-
-    /// **The face that holds what `ring` is still to be joined to**, of
-    /// `oldf` and `newf`: the other halves of the `later` segments that end
-    /// on it. A segment runs in one face, so its two halves shared one
-    /// before the division and share one after it. Read off the segments
-    /// alone, and `homes` for a ring of the face that has not moved yet. A
-    /// half on a ring that nothing has placed says nothing yet.
-    ///
-    /// # Errors
-    ///
-    /// [`JoinError::SectionInvariant`] where two of them are in two faces,
-    /// or one is in neither: the division crossed a segment.
-    fn home_by_partners<T: Decide>(
-        &self,
-        body: &Body<T>,
-        ring: LoopKey,
-        (oldf, newf): (FaceKey, FaceKey),
-        homes: &SecondaryMap<LoopKey, Option<FaceKey>>,
-        later: &[StillToJoin<T>],
-    ) -> Result<Partners, JoinError> {
-        let invariant = |what| JoinError::SectionInvariant { face: oldf, what };
-        let mut home = Partners::None;
-        for &StillToJoin { halves: [x, y], .. } in later {
-            let (at_x, at_y) = (he_loop(body, x)?, he_loop(body, y)?);
-            let (partner, face) = match (at_x.0 == ring, at_y.0 == ring) {
-                (true, false) => at_y,
-                (false, true) => at_x,
-                (true, true) | (false, false) => continue,
-            };
-            let face = match homes.get(partner) {
-                Some(&home) => home,
-                None if self.pending.contains_key(partner) => None,
-                None => Some(face),
-            };
-            let Some(face) = face else {
-                if home == Partners::None {
-                    home = Partners::Unplaced;
-                }
-                continue;
-            };
-            home = match home {
-                _ if face != oldf && face != newf => {
-                    return Err(invariant(
-                        "a ring's later segment ends in neither piece of the divided face",
-                    ));
-                }
-                Partners::In(other) if other != face => {
-                    return Err(invariant(
-                        "a ring's later segments end in both pieces of the divided face",
-                    ));
-                }
-                _ => Partners::In(face),
-            };
-        }
-        Ok(home)
-    }
-
-    /// **The homes of the rings left `waiting` on the run that no join would
-    /// place**: those of a polygon whose every site is on the run. Each ring
-    /// of it waits to follow a placed one ([`Self::place_pending`]), and no
-    /// segment still to be joined reaches any. That is a fact of the whole
-    /// polygon, since its rings are all in the divided face and its other
-    /// segments have been joined into them, so no later join changes it.
-    /// `later` leaves out a segment with its halves in two faces, and none of
-    /// these rings has one: a partner in another face went there at an earlier
-    /// run, and that run, which this ring did not wait on, placed this one.
-    ///
-    /// Then the middles of its straight segments are asked, all of them, and
-    /// they must agree ([`loop_side::side_of_an_uncrossed_ring`]): the run
-    /// goes round one side of the whole polygon. A segment's middle speaks
-    /// for its ends because no crossing lies between them: the join matches
-    /// each germ with the nearest site that faces it along its line
-    /// (`boolean::join::own_nearest`), and a crossing leaves a site. A
-    /// polygon put on the wrong side is then met where the join reads which
-    /// loop of its seam has the material (`boolean::join::loop_roles`).
-    /// Nothing shows that this reading refuses every one.
-    ///
-    /// Where none decides, the polygon waits, and refuses at its last join.
-    ///
-    /// # Errors
-    ///
-    /// [`JoinError::SectionInvariant`] where two middles say two sides, and
-    /// [`JoinError::RingHoming`] where one refuses whatever the others say.
-    fn home_by_segments<T: geom_brep::ScalarLanes>(
-        &self,
-        body: &Body<T>,
-        (run, plane): (LoopKey, geom::Frame<T>),
-        (oldf, newf): (FaceKey, FaceKey),
-        homes: &SecondaryMap<LoopKey, Option<FaceKey>>,
-        mut waiting: Vec<LoopKey>,
-        later: &[StillToJoin<T>],
-    ) -> Result<Vec<(LoopKey, FaceKey)>, JoinError> {
-        // Whatever a placed ring reaches follows it.
-        let mut reached = homes.clone();
-        loop {
-            let before = waiting.len();
-            let mut left = Vec::with_capacity(before);
-            for ring in waiting {
-                match self.home_by_partners(body, ring, (oldf, newf), &reached, later)? {
-                    Partners::In(face) => {
-                        reached.insert(ring, Some(face));
-                    }
-                    Partners::Unplaced => left.push(ring),
-                    Partners::None => {}
-                }
-            }
-            waiting = left;
-            if waiting.len() == before {
-                break;
-            }
-        }
-        let mut placed = Vec::new();
-        while let Some(first) = waiting.pop() {
-            // The polygon `first` is of, and the middles of its segments.
-            let mut polygon = vec![first];
-            let mut segments = later.to_vec();
-            let mut middles = Vec::new();
-            loop {
-                let mut others = Vec::with_capacity(segments.len());
-                let mut grew = false;
-                for segment in segments {
-                    let [x, y] = segment.halves;
-                    let ends = [he_loop(body, x)?.0, he_loop(body, y)?.0];
-                    if !ends.iter().any(|end| polygon.contains(end)) {
-                        others.push(segment);
-                        continue;
-                    }
-                    grew = true;
-                    middles.extend(segment.middle);
-                    for end in ends {
-                        if let Some(at) = waiting.iter().position(|&ring| ring == end) {
-                            polygon.push(waiting.swap_remove(at));
-                        }
-                    }
-                }
-                segments = others;
-                if !grew {
-                    break;
-                }
-            }
-            let home = match side_of_run(body, (run, plane), [], middles, self.band) {
-                RingSaid::Side(true) => newf,
-                RingSaid::Side(false) => oldf,
-                RingSaid::OnDivision | RingSaid::Open(_) => continue,
-                RingSaid::Crossed | RingSaid::Parted => {
-                    return Err(JoinError::SectionInvariant {
-                        face: newf,
-                        what: RING_CROSSED,
-                    });
-                }
-                RingSaid::Refused(e) => return Err(JoinError::RingHoming(e)),
-            };
-            placed.extend(polygon.into_iter().map(|ring| (ring, home)));
-        }
-        Ok(placed)
     }
 
     /// `cut` (module docs): retire a fully-joined null edge. The
@@ -6986,38 +6716,11 @@ impl ChordJoiner {
     }
 }
 
-/// Whether every edge of `ring` is a null edge: a pierce ring no join
-/// has reached yet, whose vertices are all copies of its pierce point.
-/// Only the boolean's vertex-on-face insertion mints one; the split's
-/// null edges hang off vertices of existing loops.
-fn is_pierce_ring<T: Decide>(body: &Body<T>, ring: LoopKey) -> Result<bool, JoinError> {
-    let first = match body
-        .get_loop(ring)
-        .ok_or_else(|| corrupt_loop(ring))?
-        .boundary
-    {
-        LoopBoundary::Cycle { first } => first,
-        // A lone vertex: no edge yet, so nothing it is joined by.
-        // loop-discard: audited — the discarded variant is answered — a lone vertex has no null
-        // edge, so it is not deferred and ring_side's own Empty arm reads that vertex and refuses
-        // on the run
-        LoopBoundary::Empty { .. } => return Ok(false),
-    };
-    for he in body.loop_cycle(first).ok_or_else(|| corrupt_he(first))? {
-        let edge = body.get_half_edge(he).ok_or_else(|| corrupt_he(he))?.edge;
-        let edge = body.edge(edge).ok_or_else(|| corrupt_edge(edge))?;
-        if !edge.curve().has_no_carrier() {
-            return Ok(false);
-        }
-    }
-    Ok(true)
-}
-
 /// Which side of `run` a bystander ring lies on
 /// ([`loop_side::side_of_an_uncrossed_ring`]: the run is the division). It
 /// may touch the run at a vertex, a pinch where two sections meet at one
 /// point, or at every one, where its corners stand inside the run's edges;
-/// then the middles of its own edges are asked. [`RingSide::OnRun`] only
+/// then the middles of its own edges are asked. [`RingSide::Unsaid`] only
 /// where every point asked is decided to be: a strut has no edge with a
 /// middle, and one joined along the run's own line has its middles on it. A
 /// kept refusal refuses only where no point decides; the premise's residual
@@ -7030,11 +6733,22 @@ fn ring_side<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<RingSide, JoinError> {
     let vertices = loop_points(body, ring)?;
-    let middles = ring_middles(body, ring)?;
-    match side_of_run(body, (run, plane), vertices, middles, band) {
+    // Read only where no vertex says.
+    let mut fault = None;
+    let middles = core::iter::once_with(|| {
+        ring_middles(body, ring).unwrap_or_else(|e| {
+            fault = Some(e);
+            Vec::new()
+        })
+    });
+    let said = side_of_run(body, run, plane, vertices, middles.flatten(), band);
+    if let Some(fault) = fault {
+        return Err(fault);
+    }
+    match said {
         RingSaid::Side(true) => Ok(RingSide::In),
         RingSaid::Side(false) => Ok(RingSide::Out),
-        RingSaid::OnDivision => Ok(RingSide::OnRun),
+        RingSaid::OnDivision => Ok(RingSide::Unsaid),
         RingSaid::Crossed | RingSaid::Parted => Err(JoinError::SectionInvariant {
             face: body.get_loop(run).ok_or_else(|| corrupt_loop(run))?.face,
             what: RING_CROSSED,
@@ -7047,9 +6761,10 @@ fn ring_side<T: geom_brep::ScalarLanes>(
 /// ([`loop_side::side_of_an_uncrossed_ring`]), on the plane of its face.
 fn side_of_run<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
-    (run, plane): (LoopKey, geom::Frame<T>),
+    run: LoopKey,
+    plane: geom::Frame<T>,
     vertices: impl IntoIterator<Item = Point3<T>>,
-    middles: Vec<Point3<T>>,
+    middles: impl IntoIterator<Item = Point3<T>>,
     band: Band,
 ) -> RingSaid<PointInLoopError> {
     let place = |p| side_rung(point_in_loop(body, run, plane, p, band));
@@ -7065,7 +6780,10 @@ fn side_of_run<T: geom_brep::ScalarLanes>(
 const RING_CROSSED: &str = "a ring's points read on two sides of a run that does not cross it";
 
 /// The middles of `ring`'s edges, each edge once ([`edge_midpoints`]).
-fn ring_middles<T: Decide>(body: &Body<T>, ring: LoopKey) -> Result<Vec<Point3<T>>, JoinError> {
+pub(crate) fn ring_middles<T: Decide>(
+    body: &Body<T>,
+    ring: LoopKey,
+) -> Result<Vec<Point3<T>>, JoinError> {
     // loop-discard: audited — the discarded variant is a lone vertex, which has no edge
     let LoopBoundary::Cycle { first } = body
         .get_loop(ring)
@@ -7108,20 +6826,80 @@ fn side_rung(
 pub(crate) struct StillToJoin<T: Real> {
     /// Its two halves on this solid.
     pub(crate) halves: [HalfEdgeKey; 2],
-    /// Its middle, where it is straight.
+    /// A point inside it, where one is known before its chord is minted: the
+    /// middle, of a section of two planes. Such a section is straight. One of a
+    /// plane and a wall may be straight too, and states none.
     pub(crate) middle: Option<Point3<T>>,
 }
 
-/// Where the halves are that a ring is still to be joined to
-/// ([`ChordJoiner::home_by_partners`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Partners {
-    /// Nothing is still to be joined to it.
-    None,
-    /// All on rings that nothing has placed.
-    Unplaced,
-    /// In this face.
-    In(FaceKey),
+/// **Rings that nothing of their own places, and that segments still to be
+/// joined connect** ([`ChordJoiner::rehome_rings`]).
+struct Together<T: Real> {
+    /// The rings, one at least.
+    rings: Vec<LoopKey>,
+    /// Whether one of those segments ends in the old face, and in the new, on
+    /// a ring that is placed there or on the face's outline.
+    reaches: [bool; 2],
+    /// The middles of those segments, of each that has one.
+    middles: Vec<Point3<T>>,
+}
+
+impl<T: Decide> Together<T> {
+    /// Those of `rings` that `homes` leaves unsaid, by what connects them.
+    /// An end on a third face says nothing: a match can take a germ's half
+    /// from a sector on a face that the segment does not run in
+    /// ([`JoinPlan::of`]).
+    fn of(
+        body: &Body<T>,
+        rings: &[LoopKey],
+        (oldf, newf): (FaceKey, FaceKey),
+        homes: &SecondaryMap<LoopKey, Option<FaceKey>>,
+        later: &[StillToJoin<T>],
+    ) -> Result<Vec<Self>, JoinError> {
+        let unsaid = |ring| matches!(homes.get(ring), Some(None));
+        let mut left: Vec<LoopKey> = rings.iter().copied().filter(|&r| unsaid(r)).collect();
+        if left.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut segments = Vec::with_capacity(later.len());
+        for segment in later {
+            let [x, y] = segment.halves;
+            segments.push(([he_loop(body, x)?, he_loop(body, y)?], segment.middle));
+        }
+        let mut all = Vec::new();
+        while let Some(first) = left.pop() {
+            let mut together = Self {
+                rings: vec![first],
+                reaches: [false; 2],
+                middles: Vec::new(),
+            };
+            loop {
+                let holds = |ends: &[(LoopKey, FaceKey); 2]| {
+                    ends.iter().any(|(ring, _)| together.rings.contains(ring))
+                };
+                let (its, others): (Vec<_>, Vec<_>) =
+                    segments.into_iter().partition(|(ends, _)| holds(ends));
+                segments = others;
+                if its.is_empty() {
+                    break;
+                }
+                for (ends, middle) in its {
+                    together.middles.extend(middle);
+                    for (ring, face) in ends {
+                        if let Some(at) = left.iter().position(|&r| r == ring) {
+                            together.rings.push(left.swap_remove(at));
+                        } else if !unsaid(ring) {
+                            let home = homes.get(ring).copied().flatten().unwrap_or(face);
+                            together.reaches[0] |= home == oldf;
+                            together.reaches[1] |= home == newf;
+                        }
+                    }
+                }
+            }
+            all.push(together);
+        }
+        Ok(all)
+    }
 }
 
 /// Where ring re-homing puts a bystander ring.
@@ -7131,11 +6909,10 @@ enum RingSide {
     In,
     /// Outside the run: it stays.
     Out,
-    /// Every vertex is ON the run ([`ring_side`]'s decided verdict).
-    OnRun,
-    /// No vertex was decided: on a curved face, a vertex on the run
-    /// says nothing ([`path_ring_side`]).
-    Undecided,
+    /// No point of the ring says, and none was left open: every one is on
+    /// the run ([`ring_side`]), or on a curved face no path from one says
+    /// anything ([`path_ring_side`]).
+    Unsaid,
 }
 
 /// A representative point of a loop (its anchor vertex).
@@ -8589,11 +8366,12 @@ mod section_case_pair_tests {
     }
 }
 
-/// The pending-ring lifecycle on a hand-built face: a 2×2 top face
-/// divided along its diagonal, with rings placed on and off that run.
+/// Rings on the run on a hand-built face: a 2×2 top face divided along its
+/// diagonal, with rings on and off that run and segments still to be joined
+/// between them.
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-mod pending_ring_tests {
+mod ring_on_the_run_tests {
     use super::*;
     use crate::euler::{MefSite, MevSite};
     use crate::null::NewVertexSide;
@@ -8710,37 +8488,6 @@ mod pending_ring_tests {
         Ok(made.face)
     }
 
-    /// The vertices of `face`'s outer loop.
-    fn face_corners(body: &Body<f64>, face: FaceKey) -> Vec<VertexKey> {
-        body.loop_vertices(body.get_face(face).unwrap().outer)
-            .unwrap()
-    }
-
-    /// Joins `h1` to `h2` as a planar boolean match does: places a
-    /// pending ring, plans, curves and mints.
-    fn join(
-        j: &mut ChordJoiner,
-        body: &mut Body<f64>,
-        h1: HalfEdgeKey,
-        h2: HalfEdgeKey,
-    ) -> Result<Vec<EdgeKey>, JoinError> {
-        j.place_pending(body, (h1, h2), tol())?;
-        let plan = j.plan(body, (h1, h2), SegmentEdge::Locus(None))?;
-        let (p1, p2) = (
-            body.half_edge_start_point(h1).unwrap(),
-            body.half_edge_start_point(h2).unwrap(),
-        );
-        let d = (p2 - p1) * (1.0 / (p2 - p1).norm());
-        let leave = Leave {
-            at: [(h1, d), (h2, -d)],
-            datum: Datum::Germ,
-        };
-        match j.segment_curve(body, &plan, JoinLane::Planar, leave)? {
-            Some(curve) => j.join(body, &plan, &curve, &[], tol()),
-            None => Ok(Vec::new()),
-        }
-    }
-
     /// Asserts `got` is the ambiguous-homing refusal naming `ring`.
     fn refuses_at<R: core::fmt::Debug>(got: Result<R, JoinError>, ring: LoopKey) {
         match got {
@@ -8753,58 +8500,66 @@ mod pending_ring_tests {
         body.get_loop(ring).unwrap().face
     }
 
-    /// **A strut on the run is left pending, not refused, and is still
-    /// unplaced when nothing joins it** (the quiescence refusal's
-    /// reading); a ring off the run is placed as before.
+    /// **A strut on the run goes where the ring is that it is still to be
+    /// joined to**, and refuses where nothing is to be joined to it; a ring off
+    /// the run is placed by its own point. An end on a face that is neither
+    /// piece says nothing.
     #[test]
-    fn a_strut_on_the_run_is_pending_until_a_join_places_it() {
-        let (mut body, top, c) = slab();
-        let mut j = joiner();
-        let (strut, _) = pierce_ring(&mut body, top, Point3::new(1.0, 1.0, 1.0), 1);
-        let (off, _) = pierce_ring(&mut body, top, Point3::new(1.5, 0.5, 1.0), 1);
-        let newf = divide(&mut j, &mut body, top, (c[0], c[2]), &[]).unwrap();
-        assert_eq!(
-            face_of(&body, strut),
-            top,
-            "the pending strut stays where it was"
-        );
-        assert_eq!(j.unplaced_ring(&body), Some(strut), "the strut is pending");
-        let other = if face_of(&body, off) == newf {
-            newf
-        } else {
-            top
-        };
-        assert!(
-            body.get_face(other).unwrap().rings.contains(&off),
-            "the ring off the run is homed by its own vertex"
-        );
+    fn a_strut_on_the_run_goes_with_what_it_is_still_to_be_joined_to() {
+        for beside in [(1.5, 0.5), (0.5, 1.5)] {
+            let (mut body, top, c) = slab();
+            let (strut, s) = pierce_ring(&mut body, top, Point3::new(1.0, 1.0, 1.0), 2);
+            let at = Point3::new(beside.0, beside.1, 1.0);
+            let (off, o) = pierce_ring(&mut body, top, at, 1);
+            // A half of the side wall, across the top's own edge.
+            let wall = body.mate(outer_from(&body, top, c[0])).unwrap();
+            let mut j = joiner();
+            let alone = body.clone();
+            for later in [&[][..], &[[s[1], wall]]] {
+                let got = divide(&mut j, &mut alone.clone(), top, (c[0], c[2]), later);
+                refuses_at(got, strut);
+            }
+            let later = [[s[0], o[0]], [s[1], wall]];
+            divide(&mut j, &mut body, top, (c[0], c[2]), &later).unwrap();
+            assert_eq!(face_of(&body, strut), face_of(&body, off));
+        }
     }
 
-    /// **A pending ring inside a later run goes with it, and still waits**
-    /// ([`ChordJoiner::rehome_rings`]). One waits on the edge of a hole of the
-    /// face, and a later run round the hole holds both. Two struts marked
-    /// pending off the diagonal, one on each side: the division reads one of
-    /// them inside.
+    /// **A ring that one run placed speaks for its partner at the next, and its
+    /// partner for it**: the first run goes through the strut, whose partner is
+    /// below it, and the second through the partner, below the strut.
     ///
-    /// Red where the ring is left behind, or is taken as placed.
+    /// Red where the strut is left in the face that the first run divided.
     #[test]
-    fn a_pending_ring_inside_a_later_run_goes_with_it_and_still_waits() {
-        let (mut body, top, c) = slab();
+    fn a_ring_a_run_placed_is_placed_by_its_partner_at_the_next() {
+        let p = prism_z::<f64>(
+            &[
+                (0.0, 0.0),
+                (2.0, 0.0),
+                (3.0, 1.0),
+                (2.0, 2.0),
+                (0.0, 2.0),
+                (-1.0, 1.0),
+            ],
+            0.0,
+            1.0,
+            tol(),
+        );
+        let (mut body, top, c) = (p.body, p.top_face, p.top);
+        let (strut, s) = pierce_ring(&mut body, top, Point3::new(1.0, 1.0, 1.0), 1);
+        let (below, b) = pierce_ring(&mut body, top, Point3::new(1.5, 0.5, 1.0), 1);
+        let later = [[s[0], b[0]]];
         let mut j = joiner();
-        let [below, above] = [(1.5, 0.5), (0.5, 1.5)]
-            .map(|(x, y)| pierce_ring(&mut body, top, Point3::new(x, y, 1.0), 1));
-        for (ring, _) in [&below, &above] {
-            j.pending.insert(*ring, ());
-        }
-        let newf = divide(&mut j, &mut body, top, (c[0], c[2]), &[]).unwrap();
-        let mut homes = [&below, &above].map(|(ring, _)| face_of(&body, *ring));
-        homes.sort();
-        let mut both = [top, newf];
-        both.sort();
-        assert_eq!(homes, both);
-        for (_, halves) in [&below, &above] {
-            assert!(j.is_pending(&body, halves[0]).unwrap());
-        }
+        divide(&mut j, &mut body, top, (c[5], c[2]), &later).unwrap();
+        let under = face_of(&body, below);
+        assert_eq!(face_of(&body, strut), under);
+        divide(&mut j, &mut body, under, (c[0], c[2]), &later).unwrap();
+        let over = face_of(&body, strut);
+        assert_eq!(face_of(&body, below), over);
+        let corners = body
+            .loop_vertices(body.get_face(over).unwrap().outer)
+            .unwrap();
+        assert!(corners.contains(&c[5]), "above the second run");
     }
 
     /// A ring of `face` that is one straight edge from `p` to `q`, both on
@@ -8823,14 +8578,13 @@ mod pending_ring_tests {
     }
 
     /// **A ring on the run goes where the halves are that it is still to be
-    /// joined to** ([`ChordJoiner::home_by_partners`]): two rings, each one
+    /// joined to** ([`Together`]): two rings, each one
     /// edge along the diagonal the slab's top is divided on. The first is
     /// to be joined to a strut beside the diagonal, on either side of it,
-    /// and the second to the first, so the second waits for the first,
+    /// and the second to the first, so the second goes by the first,
     /// whichever the face lists first.
     ///
-    /// Red where a ring is asked once only, or where the partner is not
-    /// asked for its face.
+    /// Red where only the rings are asked that a placed one is joined to.
     #[test]
     fn a_ring_on_the_run_goes_where_its_partner_is() {
         for beside in [(1.8, 0.2), (0.2, 1.8)] {
@@ -8856,25 +8610,14 @@ mod pending_ring_tests {
                 divide(&mut j, &mut body, top, (c[0], c[2]), &later).unwrap();
                 let home = face_of(&body, strut);
                 assert_eq!([near.0, far.0].map(|r| face_of(&body, r)), [home; 2]);
-                assert_eq!(j.unplaced_ring(&body), None);
             }
         }
     }
 
-    /// **Partners that are all unplaced leave a ring on the run pending**,
-    /// as a strut is, and partners in both pieces of the face are a defect:
-    /// no division crosses a segment.
+    /// **Partners in both pieces of the face are a defect**: no division
+    /// crosses a segment.
     #[test]
-    fn a_ring_on_the_run_waits_with_its_partner_and_has_one_home() {
-        let (mut body, top, c) = slab();
-        let [one, two] = [(0.4, 0.8), (1.2, 1.6)].map(|e| edge_ring(&mut body, top, e));
-        let mut j = joiner();
-        let later = [[one.1, two.1]];
-        divide(&mut j, &mut body, top, (c[0], c[2]), &later).unwrap();
-        for he in [one.1, two.1] {
-            assert!(j.is_pending(&body, he).unwrap());
-        }
-
+    fn a_ring_on_the_run_has_one_home() {
         let (mut body, top, c) = slab();
         let ring = edge_ring(&mut body, top, (0.4, 0.8));
         let beside = [(1.8, 0.2), (0.2, 1.8)]
@@ -8882,16 +8625,16 @@ mod pending_ring_tests {
         let later = beside.map(|s| [ring.1, s]);
         let got = divide(&mut joiner(), &mut body, top, (c[0], c[2]), &later);
         assert!(
-            matches!(got, Err(JoinError::SectionInvariant { what, .. }) if what.contains("both pieces")),
+            matches!(got, Err(JoinError::SectionInvariant { what, .. }) if what == super::RING_CROSSED),
             "{got:?}"
         );
     }
 
     /// **A polygon whose every site is on the run goes where the middles of
-    /// its segments are** ([`ChordJoiner::home_by_segments`]), every ring of
-    /// it, and two middles that say two sides are a defect. One on the run
-    /// says nothing, and one in band is passed over beside one that decides.
-    /// None is asked where a placed ring reaches the polygon.
+    /// its segments are** ([`ChordJoiner::rehome_rings`]), every ring of it,
+    /// and two middles that say two sides are a defect. One on the run says
+    /// nothing, and one in band is passed over beside one that decides, and
+    /// escalates alone. None is asked where a placed ring reaches the polygon.
     ///
     /// Red where the middles are not asked, where they are asked of a polygon
     /// that a placed ring reaches, and where one speaks for all.
@@ -8899,8 +8642,8 @@ mod pending_ring_tests {
     fn a_polygon_with_every_site_on_the_run_goes_by_the_middles_of_its_segments() {
         let band = Band::linear(tol()).unwrap();
         let at = |x, y| Some(Point3::new(x, y, 1.0));
-        // Whether each strut waits, and whether it is beside the strut that
-        // is off the run, at `(1.8, 0.2)`.
+        // Whether each strut is beside the strut that is off the run, at
+        // `(1.8, 0.2)`.
         let read = |middles: [Option<Point3<f64>>; 2], reached: bool| {
             let (mut body, top, c) = slab();
             let [a, b] =
@@ -8910,32 +8653,35 @@ mod pending_ring_tests {
             if reached {
                 later.push(([b[1], l[0]], None));
             }
-            let mut j = joiner();
-            divide_before(&mut j, &mut body, top, (c[0], c[2]), &later)?;
+            divide_before(&mut joiner(), &mut body, top, (c[0], c[2]), &later)?;
             let low = face_of(&body, low);
             Ok::<_, JoinError>([a[0], b[0]].map(|he| {
                 let ring = body.get_half_edge(he).unwrap().parent_loop;
-                let waits = j.is_pending(&body, he).unwrap();
-                (waits, face_of(&body, ring) == low)
+                face_of(&body, ring) == low
             }))
         };
         let (beside, across, on) = (at(1.5, 0.5), at(0.5, 1.5), at(1.0, 1.0));
         let near = at(1.0 + 1.5 * band.zero() * 2f64.sqrt(), 1.0);
         for other in [beside, on, near, None] {
             for middles in [[beside, other], [other, beside]] {
-                let got = read(middles, false).unwrap();
-                assert_eq!(got, [(false, true); 2], "{middles:?}");
+                assert_eq!(read(middles, false).unwrap(), [true; 2], "{middles:?}");
             }
         }
-        assert_eq!(read([across; 2], false).unwrap(), [(false, false); 2]);
-        for (middles, reached) in [
-            ([on; 2], false),
-            ([near; 2], false),
-            ([None; 2], false),
-            ([across; 2], true),
-        ] {
-            let got = read(middles, reached).unwrap().map(|(waits, _)| waits);
-            assert_eq!(got, [true; 2], "{middles:?} {reached}");
+        assert_eq!(read([across; 2], false).unwrap(), [false; 2]);
+        assert_eq!(read([across; 2], true).unwrap(), [true; 2]);
+        for middles in [[on; 2], [None; 2]] {
+            let got = read(middles, false);
+            assert!(
+                matches!(got, Err(JoinError::RingHomingAmbiguous { .. })),
+                "{middles:?}: {got:?}"
+            );
+        }
+        for middles in [[near; 2], [near, on], [None, near]] {
+            let got = read(middles, false);
+            assert!(
+                matches!(&got, Err(JoinError::RingHoming(e)) if matches!(e.refusal(), Ok(Refusal::Margin(_)))),
+                "{middles:?}: {got:?}"
+            );
         }
         for middles in [[beside, across], [across, beside]] {
             let got = read(middles, false);
@@ -8970,144 +8716,6 @@ mod pending_ring_tests {
             divide(&mut joiner(), &mut body, top, (c[0], c[2]), &[]),
             ring,
         );
-    }
-
-    /// **A join moves a pending strut into the face of the ring it meets.**
-    #[test]
-    fn a_join_places_a_pending_strut_with_its_partner() {
-        let (mut body, top, c) = slab();
-        let mut j = joiner();
-        let (strut, s) = pierce_ring(&mut body, top, Point3::new(1.0, 1.0, 1.0), 1);
-        let (lower, l) = pierce_ring(&mut body, top, Point3::new(1.5, 0.5, 1.0), 1);
-        divide(&mut j, &mut body, top, (c[0], c[2]), &[]).unwrap();
-        let home = face_of(&body, lower);
-        assert_ne!(
-            face_of(&body, strut),
-            home,
-            "the fixture puts the two apart"
-        );
-        join(&mut j, &mut body, s[0], l[0]).unwrap();
-        assert_eq!(j.unplaced_ring(&body), None, "the join placed the strut");
-        // The join's second chord walls a sliver, holding the strut's
-        // half, off the partner's face.
-        let joined = face_of(&body, body.get_half_edge(s[0]).unwrap().parent_loop);
-        assert_eq!(
-            j.take_fragments().rows(),
-            [(joined, home)],
-            "the join divided the partner's face"
-        );
-    }
-
-    /// **Two pending rings in different faces refuse when joined.**
-    #[test]
-    fn two_pending_rings_in_different_faces_refuse() {
-        let (mut body, top, c) = slab();
-        let mut j = joiner();
-        let (a, ha) = pierce_ring(&mut body, top, Point3::new(1.0, 1.0, 1.0), 1);
-        let (b, hb) = pierce_ring(&mut body, top, Point3::new(0.5, 0.5, 1.0), 1);
-        let newf = divide(&mut j, &mut body, top, (c[0], c[2]), &[]).unwrap();
-        // Both are pending in `top`. No sweep reaches two pending rings
-        // in different faces, so the state is fabricated: one is carried
-        // across by hand.
-        body.ring_move(b, newf).unwrap();
-        assert!(j.unplaced_ring(&body).is_some());
-        refuses_at(join(&mut j, &mut body, ha[0], hb[0]), a);
-    }
-
-    /// **A polygon completing inside a pending loop refuses**: the mef
-    /// would divide a face nothing has placed the loop in.
-    #[test]
-    fn a_mef_inside_a_pending_loop_refuses() {
-        let (mut body, top, c) = slab();
-        let mut j = joiner();
-        let (ring, h) = pierce_ring(&mut body, top, Point3::new(1.0, 1.0, 1.0), 2);
-        divide(&mut j, &mut body, top, (c[0], c[2]), &[]).unwrap();
-        assert_eq!(j.unplaced_ring(&body), Some(ring));
-        refuses_at(join(&mut j, &mut body, h[0], h[1]), ring);
-    }
-
-    /// **Two pending struts of one face merge into a ring still pending,
-    /// and the join that reaches it from a placed ring places it.**
-    #[test]
-    fn two_pending_struts_merge_and_are_placed_together() {
-        let (mut body, top, c) = slab();
-        let mut j = joiner();
-        let (a, ha) = pierce_ring(&mut body, top, Point3::new(1.0, 1.0, 1.0), 2);
-        let (b, hb) = pierce_ring(&mut body, top, Point3::new(0.5, 0.5, 1.0), 1);
-        let (lower, l) = pierce_ring(&mut body, top, Point3::new(1.5, 0.5, 1.0), 1);
-        divide(&mut j, &mut body, top, (c[0], c[2]), &[]).unwrap();
-        let home = face_of(&body, lower);
-        assert_eq!((face_of(&body, a), face_of(&body, b)), (top, top));
-        assert_ne!(top, home, "the fixture puts the partner apart");
-        join(&mut j, &mut body, ha[0], hb[0]).unwrap();
-        let merged = body.get_half_edge(ha[1]).unwrap().parent_loop;
-        assert_eq!(
-            j.unplaced_ring(&body),
-            Some(merged),
-            "the merged ring is still pending"
-        );
-        assert_eq!(face_of(&body, merged), top, "and still where it was");
-        let merge = j.take_fragments();
-        assert!(
-            merge.rows().iter().all(|&(_, from)| from == top),
-            "the merge's chords divided only the face it was in: {merge:?}"
-        );
-        join(&mut j, &mut body, ha[1], l[0]).unwrap();
-        assert_eq!(j.unplaced_ring(&body), None, "the partner's join placed it");
-        let joined = face_of(&body, body.get_half_edge(ha[1]).unwrap().parent_loop);
-        assert_eq!(
-            j.take_fragments().rows(),
-            [(joined, home)],
-            "its chords walled a sliver off the partner's face"
-        );
-    }
-
-    /// **A pending strut stays pending through a later division whose
-    /// run misses it.**
-    #[test]
-    fn a_pending_strut_stays_pending_through_a_later_division() {
-        let p = prism_z::<f64>(
-            &[
-                (0.0, 0.0),
-                (2.0, 0.0),
-                (3.0, 1.0),
-                (2.0, 2.0),
-                (0.0, 2.0),
-                (-1.0, 1.0),
-            ],
-            0.0,
-            1.0,
-            tol(),
-        );
-        let (mut body, top, c) = (p.body, p.top_face, p.top);
-        let mut j = joiner();
-        let (strut, _) = pierce_ring(&mut body, top, Point3::new(1.0, 1.0, 1.0), 1);
-        // The run from (-1, 1) to (3, 1) through the strut.
-        divide(&mut j, &mut body, top, (c[5], c[2]), &[]).unwrap();
-        assert_eq!(j.unplaced_ring(&body), Some(strut));
-        assert_eq!(face_of(&body, strut), top);
-        // Cut a corner off whichever half `top` kept, along a chord
-        // that passes above or below the strut.
-        let corner = if face_corners(&body, top).contains(&c[3]) {
-            (c[3], c[5])
-        } else {
-            (c[0], c[2])
-        };
-        divide(&mut j, &mut body, top, corner, &[]).unwrap();
-        assert_eq!(j.unplaced_ring(&body), Some(strut), "still pending");
-        assert_eq!(face_of(&body, strut), top, "and still where it was");
-    }
-
-    /// **A strut still pending when a sweep is done refuses**: the
-    /// check both sweeps end with.
-    #[test]
-    fn a_strut_still_pending_at_the_end_refuses() {
-        let (mut body, top, c) = slab();
-        let mut j = joiner();
-        assert!(j.finish(&body).is_ok(), "nothing pending");
-        let (strut, _) = pierce_ring(&mut body, top, Point3::new(1.0, 1.0, 1.0), 1);
-        divide(&mut j, &mut body, top, (c[0], c[2]), &[]).unwrap();
-        refuses_at(j.finish(&body), strut);
     }
 }
 

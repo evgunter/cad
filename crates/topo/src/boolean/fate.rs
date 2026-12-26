@@ -1357,20 +1357,8 @@ fn rehome<T: geom_brep::ScalarLanes>(
                     .ok_or_else(|| desync("a ring's vertex has no point"))
             })
             .collect::<Result<Vec<_>, _>>()?;
-        let mut middles = Vec::new();
-        if let Some(LoopBoundary::Cycle { first }) = body.get_loop(ring).map(|l| l.boundary) {
-            for he in body
-                .loop_cycle(first)
-                .ok_or_else(|| desync("a ring does not walk"))?
-            {
-                let edge = body
-                    .get_half_edge(he)
-                    .and_then(|h| body.edge(h.edge))
-                    .ok_or_else(|| desync("a ring's edge no longer resolves"))?;
-                // A null edge has no curve, and no inside.
-                middles.extend(edge.certified().map(geom_brep::EdgeCurve::mid_point));
-            }
-        }
+        let mut middles =
+            crate::chord_join::ring_middles(body, ring).map_err(BooleanError::from)?;
         middles.extend(
             owed.iter()
                 .filter(|o| o.ends.iter().flatten().any(|w| vertices.contains(w)))
