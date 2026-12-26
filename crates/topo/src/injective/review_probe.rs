@@ -414,8 +414,22 @@ fn trial(g: &mut Lcg, m: u8, tally: &mut Tally) {
         Some(Depth::Refuse(_)) => {
             tally.refuse += 1;
             // Claim 6: a smaller cell holding the point fails too.
-            let shrink = |r: (f64, f64), c: f64| (c + (r.0 - c) / 8.0, c + (r.1 - c) / 8.0);
-            if matches!(read(shrink(x, cu), shrink(y, cv)), Some(Depth::Within)) {
+            // The along axis shrunk about the vertex; the side axis keeps
+            // the side where it is (the edge's line) and shrinks the depth.
+            let about = |r: (f64, f64), c: f64| (c + (r.0 - c) / 8.0, c + (r.1 - c) / 8.0);
+            let deep = |r: (f64, f64)| {
+                if low {
+                    (r.0, r.0 + (r.1 - r.0) / 8.0)
+                } else {
+                    (r.1 - (r.1 - r.0) / 8.0, r.1)
+                }
+            };
+            let (sx, sy) = if across_u {
+                (deep(x), about(y, cv))
+            } else {
+                (about(x, cu), deep(y))
+            };
+            if matches!(read(sx, sy), Some(Depth::Within)) {
                 tally.refuse_then_within += 1;
             }
         }
@@ -473,7 +487,7 @@ fn review_falsifier_under_mutants() {
     for (m, name) in MUTANTS {
         let mut g = Lcg(0x5eed_1226_2026);
         let mut tally = Tally::default();
-        for _ in 0..6000 {
+        for _ in 0..12000 {
             trial(&mut g, m, &mut tally);
         }
         writeln!(
