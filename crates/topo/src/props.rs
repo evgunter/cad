@@ -1034,20 +1034,6 @@ pub(crate) fn measure_to<'b, T: AtRestPolicy + geom_core::Bounds>(
         question.budget,
     )?;
     let stop = certificate.settle_to(question.settle)?;
-    if std::env::var("PADS").is_ok() {
-        let e = certificate.enclosure();
-        let regions = certificate
-            .runs
-            .iter()
-            .filter(|r| matches!(r.about, ReadAbout::Region { .. }))
-            .count();
-        println!(
-            "PAD {stop:?} {:?} spent {} carried {regions} of {}",
-            e.volume.map(Ends::pair),
-            certificate.spend.spent,
-            certificate.runs.len()
-        );
-    }
     Ok((stop, certificate))
 }
 
@@ -1548,20 +1534,6 @@ fn refine_batch<T: Real>(
     + Sync,
 ) -> bool {
     let (units, slack) = widest_first(runs, *spend);
-    if std::env::var("TRACE").is_ok() {
-        let open: Vec<_> = runs
-            .iter()
-            .enumerate()
-            .flat_map(|(slot, run)| run.units(slot))
-            .map(|u| (u.slot, u.round, u.work.next_cost, u.work.removable))
-            .collect();
-        println!(
-            "      spent {} of {}: open {open:?} takes {:?}",
-            spend.spent,
-            spend.budget,
-            units.iter().map(|u| (u.slot, u.round)).collect::<Vec<_>>()
-        );
-    }
     if units.is_empty() {
         return false;
     }
@@ -5888,46 +5860,6 @@ fn face_reading_with(
     })
 }
 
-/// PROBE: `face` alone, about `about`, to `resolution`:
-/// `(flux, flux_pad, area, area_pad, round, work)`.
-#[cfg(any(test, feature = "test-support"))]
-#[doc(hidden)]
-#[allow(clippy::type_complexity)]
-pub fn face_flux_at(
-    body: &Body<f64>,
-    face: FaceKey,
-    tol: Tol,
-    resolution: f64,
-    about: Point3<f64>,
-    round: Option<usize>,
-) -> Result<(f64, f64, f64, f64, Option<usize>), MassPropsError> {
-    let band = Band::linear(tol).map_err(|error| MassPropsError::Band { error })?;
-    let hook = round_hook(Some(QuadLane::certified()));
-    let len = resolution_len(Length::from_meters(resolution), tol)?;
-    let window = round.map_or_else(
-        || RoundWindow::schedule(geom_brep::props::quad::KERNEL_QUESTION_WORK),
-        RoundWindow::at,
-    );
-    let run = face_flux_about(
-        body,
-        face,
-        band,
-        &hook,
-        tol,
-        FaceRead::Window(window),
-        about,
-        Some(len),
-    )?;
-    if let FaceState::Quad { work, taken, .. } = &run.state {
-        println!(
-            "      round {taken} reading {} spent {} next {:?}",
-            work.reading, work.spent, work.next_cost
-        );
-    }
-    let c = run.terms().told();
-    Ok((c.flux, c.flux_pad, c.area, c.area_pad, run.next_round()))
-}
-
 /// Every shell of `body` with the point its faces are read about
 /// ([`shell_reference`]), in arena order. Test vocabulary.
 #[cfg(any(test, feature = "test-support"))]
@@ -6944,14 +6876,13 @@ struct References<T: Decide> {
 
 /// How far a quadrature region must lie from its shell's point, in its
 /// own extent, to be carried ([`References`]).
-const CARRY_REACH_SHIPPED: f64 = 16.0;
-
-/// PROBE.
-fn carry_reach() -> f64 {
-    std::env::var("REACH").map_or(CARRY_REACH_SHIPPED, |v| {
-        v.parse().unwrap_or(CARRY_REACH_SHIPPED)
-    })
-}
+///
+/// It decides how much work a width costs, and never whether the bracket
+/// holds. It is this large because a region nearer than this loses little
+/// by its lever, and its carry can cost as much as it saves; a body of two
+/// lofted posts 4 to 16 extents apart would gain from a smaller one
+/// (`work/quad/a-region-under-sixteen-extents-off-is-read-at-eight-times-the-work.md`).
+const CARRY_REACH: f64 = 16.0;
 
 /// One carried quadrature region of a shell: its faces, its point `c_g`,
 /// and its carry `(c_g − c)·A⃗(∂g)` to the shell's point `c`
@@ -7316,7 +7247,7 @@ fn carried_in_pieces<T: geom_core::Certifies>(
         .filter(|p| p.curved)
         .map(|p| p.about)
         .collect();
-    let reach = carry_reach() * carry_reach() * extent;
+    let reach = CARRY_REACH * CARRY_REACH * extent;
     let long = curved.iter().enumerate().any(|(i, p)| {
         curved[i + 1..]
             .iter()
@@ -7418,7 +7349,7 @@ fn far_from(
     c: Point3<Interval>,
 ) -> bool {
     levers(every, c_g, c)
-        .is_some_and(|levers| levers.least >= carry_reach() * carry_reach() * levers.extent)
+        .is_some_and(|levers| levers.least >= CARRY_REACH * CARRY_REACH * levers.extent)
 }
 
 /// The squared levers a region's samples have ([`far_from`]), each read at
