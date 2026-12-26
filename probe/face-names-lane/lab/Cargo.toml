@@ -1,0 +1,10 @@
+[package]
+name = "facenames-lab"
+version = "0.0.0"
+edition = "2024"
+[dependencies]
+topo = { path = "/home/user/cad/crates/topo", features = ["test-support"] }
+geom-core = { path = "/home/user/cad/crates/geom-core", features=["test-support"] }
+geom-brep = { path = "/home/user/cad/crates/geom-brep" }
+test-utils = { path = "/home/user/cad/crates/test-utils" }
+[workspace]

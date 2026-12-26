@@ -1,0 +1,12 @@
+[package]
+name = "facenames-ec"
+version = "0.0.0"
+edition = "2024"
+[dependencies]
+editor-core = { path = "/home/user/cad/crates/editor-core", features=["test-support"] }
+topo = { path = "/home/user/cad/crates/topo", features = ["test-support"] }
+geom-core = { path = "/home/user/cad/crates/geom-core", features=["test-support"] }
+profile = { path = "/home/user/cad/crates/profile" }
+quantity = { path = "/home/user/cad/crates/quantity" }
+facenames-lab = { path = "../facenames-lab" }
+[workspace]
