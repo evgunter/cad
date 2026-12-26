@@ -248,6 +248,7 @@ use super::{
     BlendDecision, BlendError, BlendKind, BlendSite, Breach, UnbuiltEnd, carrier_frame_refused,
     classify, classify_reported,
 };
+use crate::blend::strips::Strips;
 use geom_core::Tol;
 
 // ------------------------------------------------------------------
@@ -860,7 +861,7 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
     // and the reach's make one verdict (`reach::Unclear`).
     let super::reach::Reached {
         consumed,
-        neighbours,
+        mut neighbours,
     } = super::reach::band_reach(
         source,
         (
@@ -908,6 +909,13 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
         super::consume::consume(&mut body, feature, &consuming, &mut rec, tol)?;
     }
     let sources = consuming.after_consuming();
+    let requested = verdict
+        .chains
+        .iter()
+        .flat_map(|c| c.links().map(|l| l.edge()));
+    let recorded = !topo::FinishedBody::records(operand).is_empty();
+    let mut strips = Strips::of(requested.collect(), recorded);
+    strips.begin(&body);
     let blank = BlankPlan {
         bands: &planar_bands,
         opens: &planar,
@@ -923,10 +931,18 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
     // whole band carries where its links share both supports, or each
     // link of a band with junctions — and put back in that edge order
     // once both bands have carved.
-    let (mut blend_rows, corner_faces, mut described) =
-        blank_phase(&mut body, &blank, &sources, &mut rec, tol, kind)?;
+    let (mut blend_rows, corner_faces, mut described) = blank_phase(
+        &mut body,
+        &blank,
+        &sources,
+        (&mut rec, &mut strips),
+        tol,
+        kind,
+    )?;
     for plan in &ruled_plans {
-        let (face, mut arcs) = ruled_phase(&mut body, plan, &sources, &mut rec, tol)?;
+        strips.begin(&body);
+        let (face, mut arcs) =
+            ruled_phase(&mut body, plan, &sources, (&mut rec, &mut strips), tol)?;
         described.append(&mut arcs);
         let l = plan.link();
         blend_rows.push((l, face, l.link().blend.surface.clone()));
@@ -1002,10 +1018,17 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
     let mut band_faces = Vec::with_capacity(rims.len());
     let mut band_surfaces = Vec::with_capacity(rims.len());
     for rim in &rims {
+        strips.begin(&body);
         let link = rim.chain.first();
         if let RimShape::Mixed(mixed) = &rim.shape {
-            let (faces, mut arcs) =
-                rim_phase_mixed(&mut body, rim, mixed, &sources, &mut rec, (tol, band))?;
+            let (faces, mut arcs) = rim_phase_mixed(
+                &mut body,
+                rim,
+                mixed,
+                &sources,
+                (&mut rec, &mut strips),
+                (tol, band),
+            )?;
             for (face, surface, edge) in faces {
                 let l = rim
                     .chain
@@ -1019,12 +1042,22 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
             continue;
         }
         let (band_face, band_surface, mut arcs) = match &rim.shape {
-            RimShape::Ladder { ring } => {
-                rim_phase(&mut body, rim, *ring, &sources, &mut rec, (tol, band))?
-            }
-            RimShape::Annulus(ann) => {
-                rim_phase_annulus(&mut body, rim, ann, &sources, &mut rec, (tol, band))?
-            }
+            RimShape::Ladder { ring } => rim_phase(
+                &mut body,
+                rim,
+                *ring,
+                &sources,
+                (&mut rec, &mut strips),
+                (tol, band),
+            )?,
+            RimShape::Annulus(ann) => rim_phase_annulus(
+                &mut body,
+                rim,
+                ann,
+                &sources,
+                (&mut rec, &mut strips),
+                (tol, band),
+            )?,
             RimShape::Mixed(_) => unreachable!("a mixed rim is carved above"),
         };
         band_faces.push(band_face);
@@ -1161,11 +1194,16 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
     rec.source = topo::SourceGeometry::of(source);
     // The operand's records ride the blended body through the blend's
     // lineage, and the door's finish confirms each where it lands.
-    let carried = rec
+    let cut_in: Vec<&Body<T>> = (!contact_carves.is_empty())
+        .then_some(source)
+        .into_iter()
+        .chain(strips.bodies())
+        .collect();
+    let (carried, consumed) = rec
         .carry_contacts(
             topo::FinishedBody::records(operand),
             &body,
-            (!contact_carves.is_empty()).then_some(source),
+            &cut_in,
             band,
             T::region_lane(),
         )
@@ -1196,6 +1234,18 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
                 refusal => BlendError::Carry { refusal },
             }
         })?;
+    // What touched a strip that a band's added material covers is in that
+    // material, whatever the reach read of it.
+    for &(record, strip) in &consumed {
+        let concave = |e: &EdgeKey| {
+            let mut links = verdict.chains.iter().flat_map(|c| c.links());
+            links.any(|l| l.edge() == *e && l.convexity == Convexity::Concave)
+        };
+        if let Some(crease) = strips.crease(strip).filter(concave) {
+            let row = &topo::FinishedBody::records(operand).rows()[record as usize];
+            super::reach::covered(source, crease, row.record, &mut neighbours);
+        }
+    }
     // The cells the blend made are read against the other solids, and what
     // its added material reaches is stated with them.
     let made = topo::Made::of(
@@ -4770,7 +4820,7 @@ fn rim_phase<T: Decide + Bounds + topo::AtRestPolicy>(
     rim: &RimPlan<'_, T>,
     ring: LoopKey,
     sources: &SourceFaces,
-    rec: &mut BlendNaming,
+    (rec, strips): (&mut BlendNaming, &mut Strips<T>),
     (tol, band): (Tol, Band),
 ) -> Result<(FaceKey, Surface<T>, Described<T>), BlendError> {
     let mut described: Described<T> = Vec::new();
@@ -4961,6 +5011,7 @@ fn rim_phase<T: Decide + Bounds + topo::AtRestPolicy>(
         tb_edges.push(created.edge);
     }
 
+    strips.hold(body, rec);
     // ---- (5) Excise: kill each rim edge across its two strips. ----
     for l in rim.chain.links() {
         let half = host_side_half(body, l, rim.host0())
@@ -5497,7 +5548,7 @@ fn rim_phase_annulus<T: Decide + Bounds + topo::AtRestPolicy>(
     rim: &RimPlan<'_, T>,
     ann: &AnnulusRim,
     sources: &SourceFaces,
-    rec: &mut BlendNaming,
+    (rec, strips): (&mut BlendNaming, &mut Strips<T>),
     (tol, band): (Tol, Band),
 ) -> Result<(FaceKey, Surface<T>, Described<T>), BlendError> {
     let mut described: Described<T> = Vec::new();
@@ -5809,6 +5860,7 @@ fn rim_phase_annulus<T: Decide + Bounds + topo::AtRestPolicy>(
         )?);
     }
 
+    strips.hold(body, rec);
     // ---- (5) Excise: kill each rim arc across its two strips, from the
     // HOST strip's side, so the mate strips survive as the band's
     // sectors (the ladder's excise convention). ----
@@ -6006,7 +6058,7 @@ fn rim_phase_mixed<T: Decide + Bounds + topo::AtRestPolicy>(
     rim: &RimPlan<'_, T>,
     mixed: &MixedRim,
     sources: &SourceFaces,
-    rec: &mut BlendNaming,
+    (rec, strips): (&mut BlendNaming, &mut Strips<T>),
     (tol, band): (Tol, Band),
 ) -> Result<(BandFaces<T>, Described<T>), BlendError> {
     let links: Vec<&Link<T>> = rim.chain.links().collect();
@@ -6162,6 +6214,7 @@ fn rim_phase_mixed<T: Decide + Bounds + topo::AtRestPolicy>(
         );
     }
 
+    strips.hold(body, rec);
     // ---- (5) Excise each arc from the host strip's side. ----
     for (i, _) in links.iter().enumerate() {
         sources.kef_minted(body, halves[i], "mixed rim kef", tol)?;
@@ -6912,6 +6965,7 @@ fn records_rooted<T: Real>(source: &topo::Body<T>, rec: &BlendNaming) {
         // carve read off the source.
         contact_fates: _,
         contact_substitutions: _,
+        strips,
         dead:
             super::naming::Retired {
                 faces: _,
@@ -6959,6 +7013,13 @@ fn records_rooted<T: Real>(source: &topo::Body<T>, rec: &BlendNaming) {
         .chain(host_feet.iter().map(|(_, v, _)| v))
         .chain(rim_feet.iter().map(|(_, v)| v))
         .chain(sections.iter().map(|(_, _, v)| v));
+    for (_, support) in strips {
+        assert!(
+            source.get_face(*support).is_some(),
+            "surgery postcondition: a strip names {support:?} as its support, which the \
+             source body does not carry (kernel bug)",
+        );
+    }
     for v in vertex_sources {
         assert!(
             source.get_vertex(*v).is_some(),

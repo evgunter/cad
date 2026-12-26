@@ -1134,11 +1134,11 @@ fn removed_member_read(
         0,
         &lineage,
         &body,
-        &body,
+        &[&body],
         geom_core::Band::linear(tol).unwrap(),
         region,
     )
-    .map(|c| c.cell_pairs().count())
+    .map(|(c, _)| c.cell_pairs().count())
 }
 
 /// **A removed member consumes a record only where the touch is found

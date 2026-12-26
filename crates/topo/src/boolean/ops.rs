@@ -1783,10 +1783,10 @@ fn merge_after_parting<T: Decide + AtRestPolicy>(
     merged.joins = joins;
     let lineage = merged.lineage();
     let cells: Vec<[Cell; 2]> = contacts.rows().iter().map(|r| r.record.cells()).collect();
-    let landed = super::records::landings(
+    let super::records::Landings { landed, .. } = super::records::landings(
         &cells,
         &lineage,
-        (&[&*body], None),
+        (&[&*body], &[]),
         &mut super::records::Confirms::new(1),
         band,
         T::region_lane(),
@@ -5688,10 +5688,10 @@ fn carried<T: Decide + AtRestPolicy>(
                 .unwrap_or_else(|e| unreachable!("each cell is stated once: {e:?}"));
         }
         let pairs: Vec<[Cell; 2]> = rows.iter().map(|&(c, _)| c).collect();
-        let landed = super::records::landings(
+        let super::records::Landings { landed, .. } = super::records::landings(
             &pairs,
             &lineage,
-            (&[body], Some(&removed)),
+            (&[body], core::slice::from_ref(&removed)),
             &mut confirms,
             band,
             T::region_lane(),
@@ -7353,10 +7353,10 @@ fn place_found<'b, T: Decide + AtRestPolicy>(
             (cells, lineage)
         }
     };
-    let landed = super::records::landings(
+    let super::records::Landings { landed, .. } = super::records::landings(
         &[row],
         &lineage,
-        (&[body], removed.as_ref()),
+        (&[body], removed.as_slice()),
         confirms,
         band,
         T::region_lane(),

@@ -300,6 +300,11 @@ pub struct BlendNaming {
     /// face, as the coplanar merge carries one
     /// ([`topo::MergedGroup::substitutions`]).
     pub contact_substitutions: Vec<(topo::Cell, topo::Cell)>,
+    /// Each strip of a support that a band took off or covered, with the
+    /// support: a face of a body the carve cut it in, not of the result
+    /// ([`super::strips`]). Named only where the operand has a record to
+    /// carry.
+    pub(crate) strips: Vec<(FaceKey, FaceKey)>,
     /// What the blend retired from the source.
     pub dead: Retired,
 
@@ -343,6 +348,7 @@ impl BlendNaming {
             contact_feet: Vec::new(),
             contact_fates: Vec::new(),
             contact_substitutions: Vec::new(),
+            strips: Vec::new(),
             dead: Retired::default(),
             edge_joins: Vec::new(),
             source: topo::SourceGeometry::default(),
@@ -360,9 +366,11 @@ impl BlendNaming {
     /// surviving pieces ([`Self::meridian_remnants`],
     /// [`Self::slits`], [`Self::sections`]) and the vertices that split
     /// it; a support face is divided into itself and the trimlines and
-    /// feet the blend minted in it. The carved span and strip are named
-    /// as no removed member, so a record on a carved edge or a support
-    /// face lands on its pieces or refuses stale. Every other cell whose geometry the blend
+    /// feet the blend minted in it, and the strips a band took from it are
+    /// its removed members ([`Self::strips`]), so a record on a support face
+    /// lands on what is left of it, or is consumed where its touch is read on
+    /// a strip, or refuses stale. A carved edge's span is named as no removed
+    /// member, so a record on it lands on its pieces or refuses stale. Every other cell whose geometry the blend
     /// changed under its key is read, not kept: the lineage carries the
     /// source's geometry ([`topo::Lineage::from_source`]).
     #[must_use]
@@ -428,6 +436,11 @@ impl BlendNaming {
             lineage = remove(lineage, Cell::Edge(source), Fate::Divided(division));
         }
         let mut supports: Vec<(topo::FaceKey, Vec<Cell>)> = Vec::new();
+        for &(_, f) in &self.strips {
+            if !supports.iter().any(|(g, _)| *g == f) {
+                supports.push((f, Vec::new()));
+            }
+        }
         let minted_in = self
             .trims
             .iter()
@@ -446,7 +459,10 @@ impl BlendNaming {
                 Fate::Divided(Division {
                     pieces: vec![Cell::Face(f)],
                     minted,
-                    removed: Vec::new(),
+                    removed: (self.strips.iter())
+                        .filter(|(_, of)| *of == f)
+                        .map(|&(strip, _)| Cell::Face(strip))
+                        .collect(),
                 }),
             );
         }
@@ -466,26 +482,22 @@ impl BlendNaming {
     }
 
     /// `records`, the operand's, carried onto `body`, the blended body
-    /// these records describe, through [`Self::lineage`]
-    /// ([`topo::ContactRecords::carried_through`], at `band` through
+    /// these records describe, through [`Self::lineage`], what it names removed
+    /// read in `removed`, with each record consumed there
+    /// ([`topo::ContactRecords::carried_through_removing`], at `band` through
     /// `region`).
     ///
     /// # Errors
     ///
-    /// As [`topo::ContactRecords::carried_through`].
+    /// As [`topo::ContactRecords::carried_through_removing`].
     pub(super) fn carry_contacts<T: topo::AtRestPolicy>(
         &self,
         records: &topo::ContactRecords,
         body: &topo::Body<T>,
-        removed: Option<&topo::Body<T>>,
+        removed: &[&topo::Body<T>],
         band: geom_core::Band,
         region: Option<T::RegionLane>,
-    ) -> Result<topo::ContactRecords, topo::CarryRefusal> {
-        match removed {
-            Some(removed) => {
-                records.carried_through_removing(0, &self.lineage(), body, removed, band, region)
-            }
-            None => records.carried_through(0, &self.lineage(), body, band, region),
-        }
+    ) -> Result<(topo::ContactRecords, Vec<(u32, topo::Cell)>), topo::CarryRefusal> {
+        records.carried_through_removing(0, &self.lineage(), body, removed, band, region)
     }
 }

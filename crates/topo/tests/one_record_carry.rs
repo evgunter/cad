@@ -465,7 +465,7 @@ fn a_lineage_gap_beside_a_removal_refuses_unmapped() {
             0,
             &lineage,
             &base.body,
-            &base.body,
+            &[&base.body],
             band(),
             Some(topo::RegionLane::certified()),
         ),
@@ -533,7 +533,7 @@ fn a_record_is_consumed_only_where_it_lands_on_a_removed_member() {
             0,
             &lineage,
             &base.body,
-            &base.body,
+            &[&base.body],
             band(),
             Some(topo::RegionLane::certified()),
         )
@@ -544,7 +544,7 @@ fn a_record_is_consumed_only_where_it_lands_on_a_removed_member() {
         "a removal away from the touch refuses the gap"
     );
     assert_eq!(
-        carry(x).map(|r| r.len()),
+        carry(x).map(|(r, _)| r.len()),
         Ok(0),
         "a removal under the touch consumes it"
     );
