@@ -1372,10 +1372,10 @@ fn the_needle_builds_then_refuses_at_the_turn_as_it_flattens() {
                 // this near parallel is 2e-8 off that.
                 let want = match eps {
                     _ if !mitres => taken_on(&halves_of(&body), &body, &edges, D),
-                    0.3 => 0.120_161_851_140_400_723,
+                    0.3 => 0.120_161_851_140_400_72,
                     0.1 => 0.120_162_342_722_387_56,
                     0.03 => 0.120_162_398_640_081_84,
-                    0.01 => 0.120_162_403_555_927_81,
+                    0.01 => 0.120_162_403_555_927_8,
                     _ => panic!("{what}: mitres where the feet stand apart"),
                 };
                 assert_delta(&body, &out.body, want, 1e-11, &what);
