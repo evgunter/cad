@@ -602,13 +602,15 @@ fn a_measured_miss_states_one_decision_at_both_scalars() {
             band,
         );
         let value = SectionLimbRead::HullValue.erased();
-        for (scalar, (on_a_break, told, log, reader)) in
-            [("f64", &point), ("Interval", &enclosure)]
+        for (scalar, (on_a_break, told, log, reader)) in [("f64", &point), ("Interval", &enclosure)]
         {
             let tag = format!("{h:e} off at {scalar}: {log:?}");
             assert!(on_a_break, "{tag}: the rounds stop on a break");
             assert_eq!(*told, ending, "{tag}");
-            assert!(reader, "{tag}: the reader reaches the limb and ends as it does");
+            assert!(
+                reader,
+                "{tag}: the reader reaches the limb and ends as it does"
+            );
             let asked: Vec<_> = (log.verdicts.iter().map(|v| v.predicate))
                 .chain(log.escalations.iter().map(|e| e.predicate()))
                 .collect();
