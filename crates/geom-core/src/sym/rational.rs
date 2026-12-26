@@ -451,10 +451,13 @@ impl Rat {
         }
         let bound = coeff_bound();
         if bound > COEFF_BITS {
-            // The dear step is the gcd below, of the two halves.
-            let gcd = (num.bits() / 64) * (den.bits() / 64);
-            super::form::spend(1 + gcd);
-            if gcd > 0 && super::form::spent_out() {
+            // The dear step is the gcd below: a step for some bits of either
+            // half, over the words of the longer.
+            let words = |half: &Int| half.bits().div_ceil(64);
+            let (n, d) = (words(&num), words(&den));
+            let gcd = !den.is_one();
+            super::form::spend(if gcd { (n + d) * n.max(d) } else { 1 });
+            if gcd && super::form::spent_out() {
                 super::form::refused(super::form::Refusal::Budget);
                 return None;
             }

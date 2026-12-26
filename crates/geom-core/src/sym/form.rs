@@ -1756,7 +1756,9 @@ pub(super) fn spent_out() -> bool {
     NOTED.get().spent > ALLOWED.get()
 }
 
-/// Counts `units` of coefficient work done at a wider ring.
+/// Counts `units` of coefficient work done at a wider ring: steps of a word
+/// of the gcd that brings a coefficient to lowest terms, which is where the
+/// time goes.
 pub(super) fn spend(units: u64) {
     if units > 0 {
         let mut noted = NOTED.get();

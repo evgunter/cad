@@ -5149,7 +5149,7 @@ fn attempt_budget(budget: SymBudget, bits: u64) -> SymBudget {
 /// the cheapest ask found that no such work proves
 /// (`editor_core::drive::DEFAULT_SYM_RETRY` has both).
 // work-bound: construction — a root whose work is past it is frozen; the symbolic question reads it, and what it leaves unproved is built by its other spelling
-const RING_WORK: u64 = 3 << 20;
+const RING_WORK: u64 = 1 << 23;
 
 /// **The one walk door**: `kind`'s form of `root` on `attempt` (0 the
 /// first, `k` the `k`th retry), under `rules` at the ring bound `bits`,
@@ -6816,9 +6816,14 @@ mod tests {
     /// against a chain: past the ring's bound from the power 5, and dearer
     /// to the ring attempt as `n` rises.
     fn dear_two_ways(n: usize, a: usize) -> Sym<f64> {
+        dear_over(["x", "y"], n, a)
+    }
+
+    /// [`dear_two_ways`] in `u` and `v`.
+    fn dear_over([u, v]: [&str; 2], n: usize, a: usize) -> Sym<f64> {
         let q = |v: f64| Sym::<f64>::from_f64(v) / Sym::from_f64(1.0 / 3.0);
-        let u = || q(0.7) + q(0.9) * p("x", 0.5) + q(1.1) * p("y", 0.5);
-        let chain = |k: usize| (1..k).fold(u(), |acc, _| acc * u());
+        let form = || q(0.7) + q(0.9) * p(u, 0.5) + q(1.1) * p(v, 0.5);
+        let chain = |k: usize| (1..k).fold(form(), |acc, _| acc * form());
         chain(n) - chain(a) * chain(n - a)
     }
 
@@ -6880,7 +6885,7 @@ mod tests {
                     // coefficient that passes the bound, and not at the end
                     // of the product that holds it.
                     if at == 0 {
-                        assert!(work < RING_WORK + 1_000, "the power {n}: {work}");
+                        assert!(work < RING_WORK + (1 << 12), "the power {n}: {work}");
                     }
                 }
             });
@@ -6894,7 +6899,7 @@ mod tests {
     fn a_node_that_an_ask_gave_up_in_is_built_again() {
         for flip in [false, true] {
             at_the_drives_dials(|| {
-                let (a, b) = (dear_two_ways(15, 7), dear_two_ways(17, 8));
+                let (a, b) = (dear_over(["z", "w"], 15, 7), dear_two_ways(17, 8));
                 let both = if flip { a + b } else { b + a };
                 assert!(!asked(both).0, "past the bound together");
                 assert_eq!([a, b].map(|m| asked(m).0), [true; 2]);
@@ -6920,7 +6925,7 @@ mod tests {
                 asked(m).0
             })
         };
-        assert_eq!([14, 15].map(proved), [true, false]);
+        assert_eq!([15, 16].map(proved), [true, false]);
     }
 
     /// **An attempt's dearest product costs what the first attempt's
