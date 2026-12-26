@@ -3114,8 +3114,8 @@ fn face_cone<T: geom::StoresFoot>(
 /// Where `q`, a point on `f`'s carrier, lies against `f`, of any kind
 /// ([`crate::contain::placement_on_carrier`]): every caller's `q` is one a
 /// reading decided there within the zero band (an edge's or a pair's
-/// carrier, a touch's gap), so it is held in band
-/// ([`crate::held::Held::in_band`]), and a point read definitely off is
+/// carrier, a touch's gap), so it is settled there
+/// ([`crate::held::Held::settled`]), and a point read definitely off is
 /// the kernel's fault ([`census_fault`]). A touch only read in band has no
 /// such premise, and goes through
 /// [`crate::contain::placement_unheld`]. `Some(None)` where no
@@ -3127,7 +3127,7 @@ fn placed<T: geom_brep::ScalarLanes>(
     band: Band,
     errors: &mut PairFindings,
 ) -> Option<Option<FaceContainment>> {
-    let held = crate::held::Held::in_band(q);
+    let held = crate::held::Held::settled(q);
     let read = crate::contain::placement_on_carrier(body, f, held, band);
     match read_containment(f, read, errors)?.0 {
         crate::contain::CurvedPlacement::Trim(at) => Some(at),

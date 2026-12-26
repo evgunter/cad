@@ -2881,8 +2881,9 @@ fn has_lone_vertex<T: Real>(body: &Body<T>, face: FaceKey) -> bool {
 /// its two carriers to within the band (a near-tangent pair's witness
 /// lies in band of a sphere's), so it is held in band
 /// ([`crate::held::Held::in_band`]) and placed with no on-plane decision
-/// ([`crate::contain::on_carrier_by_value`]). `None` is no verdict: a
-/// curved trim the door does not read, or the door's own refusal.
+/// ([`crate::contain::on_carrier_by_value`]), a curved face reading its
+/// carrier, since nothing decided the witness's own offset. `None` is no
+/// verdict: a curved trim the door does not read, or the door's own refusal.
 ///
 /// # Errors
 ///
@@ -5289,7 +5290,7 @@ pub(super) enum DoorInBand {
 /// piece of an edge whose carrier the slit's parting decided lies on the
 /// face's surface (`slit::holding`, after `carrier_on_surface` read
 /// `Placed::On`), on it to within the band with no margin carried here,
-/// so `q` is held in band ([`crate::held::Held::in_band`]) and placed
+/// so `q` is settled there ([`crate::held::Held::settled`]) and placed
 /// with no on-plane decision ([`crate::contain::placement_on_carrier`]).
 /// A reading definitely off a curved face's carrier (a planar face's
 /// placement never says so) contradicts that decision, a kernel defect
@@ -5307,7 +5308,7 @@ pub(super) fn piece_reading<T: geom_brep::ScalarLanes>(
     band: Band,
     door: DoorInBand,
 ) -> Result<PieceRead, BooleanError> {
-    let held = crate::held::Held::in_band(q);
+    let held = crate::held::Held::settled(q);
     piece_reads(
         crate::contain::placement_on_carrier(body, face, held, band).map(|(at, ..)| at),
         door,

@@ -6443,12 +6443,6 @@ fn editor_payloads() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         (
-            "JoinedPieceOffRoot",
-            NamingError::JoinedPieceOffRoot {
-                edge: topo::EdgeKey::default(),
-            },
-        ),
-        (
             "BandVerdictsDisagree",
             NamingError::BandVerdictsDisagree {
                 vertex: topo::VertexKey::default(),

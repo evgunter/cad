@@ -4055,7 +4055,7 @@ fn reauthor<T: Decide>(
                         let centre = flat(circle.centre().coordinates());
                         #[expect(
                             clippy::disallowed_methods,
-                            reason = "a decision on the circle's stored centre (the turn the arc keeps, `keep_turn`), owed a reading through the position (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+                            reason = "a decision on the circle's stored centre (the turn the arc keeps, `keep_turn`), owed a reading through the position (work/curve/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
                         )]
                         let about = flat(circle.frame().origin());
                         let (u, v) = (a - about, b - about);
