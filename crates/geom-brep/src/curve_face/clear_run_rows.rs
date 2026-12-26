@@ -657,6 +657,26 @@ fn beside_its_trough<T: crate::ScalarLanes>(past: T, depth: f64) -> (&'static st
     posed((&circle, (from, from + T::one())), &plane)
 }
 
+#[test]
+fn probe_touch_past() {
+    use geom_core::{ParamSymbol, Sym, SymBudget};
+    let (zero, escalate) = (band().zero(), band().escalate());
+    let mut out = Vec::new();
+    for d in [-0.9, -0.5, 0.5, 0.9] {
+        let depth = d * zero;
+        let edge = (2.0 * (escalate - depth)).sqrt();
+        for part in [1e-4, 1e-3, 1e-2] {
+            let half = part * edge;
+            let (sym, _) = geom_core::sym::with_session(SymBudget { max_terms: 256, max_degree: 16 }, || {
+                let p = Sym::param_over(ParamSymbol::new(test_utils::symbol_id("past")), Interval::from_bounds(edge - half, edge + half), edge - half, edge + half);
+                beside_its_trough(p, depth)
+            });
+            out.push(format!("{d} eps, part {part}: interval {:?} sym {sym:?} lo {:?} mid {:?} hi {:?}", beside_its_trough(at(edge - half, edge + half), depth), beside_its_trough(edge - half, depth), beside_its_trough(edge, depth), beside_its_trough(edge + half, depth)));
+        }
+    }
+    panic!("\n{}", out.join("\n"));
+}
+
 /// **An arc's touch past its run does not speak for the arc**: the unit circle
 /// stands within the zero over a plane at its lowest point, and the run starts
 /// just past that, about where the circle climbs through `Kε`. The touch's reach
