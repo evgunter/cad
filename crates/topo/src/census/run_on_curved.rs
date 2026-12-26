@@ -88,20 +88,24 @@ pub(super) fn run_in_curved_face<T: crate::props::AtRestPolicy>(
                 }
                 (Between::Stays, Between::Stays) => {}
             }
-            match decide(CensusRead::SpanGap, Margin::of(b - a), band) {
-                Ok(Sign::Positive) => {
-                    let held =
-                        runs_in_curved_face(body, e, face, (a, b), (band, false), &mut unread);
-                    if held.is_empty() && !unread.is_empty() {
-                        open.get_or_insert(unread);
-                    }
-                    runs.extend(held);
-                }
-                Ok(_) => {}
-                Err(cause) => {
-                    open.get_or_insert(in_band(errors, cause.erased()));
-                }
+            // Two places not shown apart hold no piece of an edge between them.
+            // The answer rests on it whichever way it goes.
+            let long = geom_core::k_stats::one_sided(
+                CensusRead::SpanGap,
+                Margin::of(b - a),
+                band,
+                "a stretch not shown to have a length is a point, and the reading stays on record",
+            );
+            let has_length = long.shows_positive();
+            let _ = long.rests();
+            if !has_length {
+                continue;
             }
+            let held = runs_in_curved_face(body, e, face, (a, b), (band, false), &mut unread);
+            if held.is_empty() && !unread.is_empty() {
+                open.get_or_insert(unread);
+            }
+            runs.extend(held);
         }
     }
     match open {
