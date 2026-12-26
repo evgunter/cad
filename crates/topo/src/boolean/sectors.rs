@@ -249,6 +249,18 @@ pub(crate) struct BoolSector<T: geom_core::Real> {
     pub carried: Option<std::sync::Arc<BoundCarriers<T, PartnerFace>>>,
 }
 
+impl<T: Decide> BoolSector<T> {
+    /// Whether the glue's record puts this bound's edge on a face of the
+    /// other solid ([`BoundCurve::recorded`]).
+    pub(super) fn recorded(&self, which: Which) -> bool {
+        let edge = self.carried.as_deref().and_then(|c| match which {
+            Which::Start => c.start.as_ref(),
+            Which::End => c.end.as_ref(),
+        });
+        edge.is_some_and(|edge| !edge.recorded.is_empty())
+    }
+}
+
 impl<T: crate::props::AtRestPolicy> BoolSector<T> {
     /// **The star's sectors, as the pair algebra reads them**: sector `k`
     /// between bound `k`, its end, and bound `k + 1`, its start. Each bound

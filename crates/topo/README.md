@@ -301,7 +301,12 @@ four.
 face that would move with them (`[topo.one-record.boolean]`). Its class
 is that record, and every later step reads it from there and measures
 nothing. So an edge that bounds a face glued to F as one surface lies on
-F's surface, at every later step. Where it lies in F is still read. Two
+F's surface, at every later step. Where it lies in F is still read. So
+what such an edge's tangent measures off F is an error of the tangent, and
+not a side. The reader of faces about a shared line reads the edge in its
+own face's plane, and refuses where the edge stands no clearer of the line
+than that error. *Not yet* at a corner
+(`work/sectarms/a-fitted-edges-tangent-is-ordered-against-other-faces-with-no-charge-for-its-error.md`). Two
 faces that no glue decided are never read as one surface. A
 corner that meets such a pair refuses on its own reading. No node of a
 document can declare a contact, a mate included, so no glue lacks its
