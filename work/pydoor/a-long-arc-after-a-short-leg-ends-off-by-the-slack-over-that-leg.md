@@ -4,7 +4,7 @@ kind: issue
 title: A sweep past a long arc that leaves a short leg is off by the tolerance times the ratio of their lengths
 status: open
 opened: 2026-12-26
-priority: P3
+priority: P2
 cost: M
 ---
 
