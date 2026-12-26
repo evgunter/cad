@@ -7446,3 +7446,5 @@ answers at `f64` at the least tolerance, against main.
 - **PR 11235** gives up its charge for a tilt; its lane has yet to say why none is needed.
 - **Dispatched:** the join's order of two germ pairs (P1), to the lane of PR 11281, a report first.
 - **PR 11234** (ATTEMPTS) has a note that our cure of the held-value panic closes their row of it.
+- **The join's order is cured on the ring stack already** (PR 11156), so that dispatch was mine to check first: *before a row goes to a lane, look whether a branch of ours closes it*. The lane takes CLEAVETAIL's `a-fate-cut-touch-end-on-an-edge-of-its-faces-division-is-unplaced` in its place, moved here and P0: 142 of 2,100 lumps of wedges refuse with it first.
+- **The stack against main over the 2,100 wedges:** 10 documents more are named, none fewer.
