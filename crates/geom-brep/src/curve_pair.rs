@@ -2313,6 +2313,8 @@ mod meet_oracle;
 #[cfg(test)]
 mod meet_rows;
 #[cfg(test)]
+mod meridian_rows;
+#[cfg(test)]
 mod one_curve_rows;
 #[cfg(test)]
 mod one_spline_fuzz;

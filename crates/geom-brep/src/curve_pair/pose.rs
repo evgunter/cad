@@ -1218,10 +1218,13 @@ pub use window::PairWindowRead;
 use geom::{Azimuth, Curve3, CurveKind};
 use geom_core::UnitVec3;
 use geom_core::k_stats::{
-    Answer, Answered, AttemptEnd, Pick, Says, ask, decide, steer, step, straddle,
+    Answer, Answered, Apart, AttemptEnd, Pick, Says, ask, decide, decide_apart, steer, step,
+    straddle,
 };
 use geom_core::one_line::{OnOneLine, on_one_line};
-use geom_core::{Band, Decide, Indeterminate, Lever, Margin, MarginDiag, Point3, Sign, Vec3};
+use geom_core::{
+    Band, Decide, DistanceFloor, Indeterminate, Lever, Margin, MarginDiag, Point3, Sign, Vec3,
+};
 
 use super::parted::RunsBeside;
 use super::runs_along::Length;
@@ -2247,11 +2250,29 @@ fn past_less<T: Decide>(
     less: T,
     band: Band,
 ) -> Result<bool, Indeterminate> {
-    let past = |margin: T| stands(row, Margin::of(margin), BandEdge::Far, band);
-    past(reading - less).or_else(|open| match past(reading) {
-        Ok(false) => Ok(false),
-        _ => Err(open),
+    let floor = DistanceFloor::of(reading);
+    shown_apart(row, floor.less(less), band).or_else(|open| {
+        match shown_apart(row, DistanceFloor::of(reading), band) {
+            Ok(false) => Ok(false),
+            _ => Err(open),
+        }
     })
+}
+
+/// **Whether `floor` shows two curves apart** ([`decide_apart`]), on `row`.
+///
+/// # Errors
+///
+/// The reading, where some member may stand on each side of the band's far
+/// edge, a poisoned one among them.
+fn shown_apart<T: Decide>(
+    row: EdgePairPose,
+    floor: DistanceFloor<T>,
+    band: Band,
+) -> Result<bool, Indeterminate> {
+    decide_apart(row, floor, band)
+        .map(|read| matches!(read, Apart::Shown(_)))
+        .map_err(geom_core::Escalation::erased)
 }
 
 /// How far past the overlap a parallel argument holds the pair apart: the
@@ -2516,10 +2537,9 @@ fn beside<T: Decide>(rate: T, laid: &Laid<T>, end_to_end: bool, band: Band) -> B
 fn held_off<T: Decide>(rate: T, [lo, hi]: [Vec3<T>; 2], noise: T, band: Band) -> bool {
     let toward = (lo + hi).normalize();
     let least = lo.dot(toward).min(hi.dot(toward));
-    let margin = Margin::of(least - rate.abs() * screen_pad(noise, band));
-    first_road(Sign::Positive, || {
-        decide(EdgePairPose::Parallel, margin, band).map_err(geom_core::Escalation::erased)
-    })
+    let drift = rate.abs() * screen_pad(noise, band);
+    let floor = DistanceFloor::of(least).less(drift);
+    first_road(true, || shown_apart(EdgePairPose::Parallel, floor, band))
 }
 
 /// Two lines as their arm reads them, and where the second's span lies along
