@@ -140,13 +140,9 @@ pub(crate) fn edges_stand_apart<T: geom_brep::ScalarLanes + geom::StoresFoot>(
     moved: &BTreeSet<EdgeKey>,
     band: Band,
 ) -> Result<(), EdgesMeet> {
-    let mut faces = Some(faces);
     let answer = ask_of_several(
         AtRestRead::LoopsMeet,
-        || match faces
-            .take()
-            .map_or(Ok(()), |faces| first_pair(body, faces, moved, band))
-        {
+        || match first_pair(body, faces, moved, band) {
             Ok(()) => Ok(Answered::<_, ()>::bare(EdgesStand::Apart)),
             Err(EdgesMeet {
                 face,
