@@ -1259,6 +1259,13 @@ fn normal_of_jet<T: Decide>(
     ))
 }
 
+/// A corner's own and next bounds' unit directions, and its arm: what
+/// [`chart_normal_beside`] reads whether it is convex off.
+type ConvexityOf<T> = (
+    (UnitVec3<T>, UnitVec3<T>),
+    crate::sector_shape::CornerArm<T>,
+);
+
 /// **A spline face's outward normal at a corner `(u, v)`, on its
 /// sector's side of any crease there.** Where the corner lies within the
 /// band of a line the chart's normal is not continuous across
@@ -1294,10 +1301,7 @@ pub fn chart_normal_beside<T: Decide>(
     sense: crate::FaceSense,
     (u, v): (T, T),
     bounds: [&crate::ChartWindow<T>; 2],
-    corner: Option<(
-        (UnitVec3<T>, UnitVec3<T>),
-        crate::sector_shape::CornerArm<T>,
-    )>,
+    corner: Option<ConvexityOf<T>>,
     reach: Lever<T>,
     band: Band,
 ) -> Result<(OutwardNormal<T>, Lever<T>), CreaseReading> {
