@@ -64,21 +64,23 @@ cached for it. There are three rungs:
 - **The rung is the pair's**, from C5's table. What a carrier has to
   prove (C2) depends on the pair and on the description, and never on
   the carrier's own kind or on who made it.
-- **A curve has a kind of its own where someone states it, or asks about
-  it, by its own data**, so that a spline within ε would lose an answer:
-  a radius that is dimensioned, an axis that is mated, an entity that a
-  file names. So line, circle and ellipse are kinds, and every other
-  curve is a spline. The kinds are closed. The spline is exact where one
-  can be: some planes cut a cone in a parabola or a hyperbola, and each
-  is stored as a rational quadratic arc.
-- **Speed earns a kind only as an exception, marked here, and by
-  measurement.** On an ordinary part, with the defects found in its
-  readers repaired, the fitted route is measured to be too slow, and the
-  kind, built, is measured not to be. A kind so earned covers the whole
-  class of curves that share its formula, and never one pose of it.
-  Today `Spiric` is kept for speed. *Not yet*: it covers one pose of its
-  class, and the class has not been measured
+- **A curve has a kind of its own where the kind is worth what it costs.**
+  The cost is a method of its own, for good, in everything that reads
+  curves. What it gives in return is weighed as a whole. Today that is
+  mostly two things: it keeps data that someone states or asks for (a
+  radius that is dimensioned, an axis that is mated), which a spline
+  within ε would lose, and it is faster. Another gain counts in the same
+  way.
+- **A gain in speed is measured**, against a spline whose readers have no
+  known defect, since a slow reader that is repaired speeds up every
+  spline and not one class.
+- **A kind covers the whole class of curves that share its formula**, so
+  that its cost is paid once. *Not yet*: `Spiric` covers one pose of its
+  class, and whether the class is worth a kind has not been measured
   ([row](../../work/sect/one-kind-for-the-square-root-curves-is-timed-beside-the-fit.md)).
+- **The kinds are closed, and every other curve is a spline.** It is
+  exact where a spline can be: some planes cut a cone in a parabola or a
+  hyperbola, and each is stored as a rational quadratic arc.
 - **A fitted curve is as small as its certificate allows.** Its spans
   come from the curve's shape and ε, and never from the steps of the
   search that found it. *Not yet*
