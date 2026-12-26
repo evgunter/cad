@@ -965,6 +965,8 @@ which is what actually moves the number.
 | shell/rim.rs (`corner`) | shell_ends_meet | the distance between the places where two walls' ends meet the joint | m | OK |
 | shell/rim.rs (`corner`) | shell_deeper_end | that distance along the joint's unit direction into the body, signed | m | OK |
 | shell/rim.rs (`place`) | shell_rim_runs | a rim edge's parameter span on the cavity side, or how far that span reaches past the edge's own, levered at the carrier's speed: an arc length in metres | m | OK |
+| shell.rs (`ends_within`) | shell_end_rises | the opened face's unit normal on its neighbour wall's, taken the other way and levered at the thickness: how far the wall's end rises past the opened face | m | OK |
+| shell/rim.rs (`stands`) | shell_end_stands | how far the place where one wall's end reaches its own inner side is from the line of the next wall's rim edge | m | OK |
 | shell/rim.rs (`encloses`) | shell_rim_nesting | the rim's vector area along the end's outward normal, over the rim's reach from one of its points (m²/m) | m | OK. Decides which of two loops is the outer one |
 | shell/rim.rs (`across`) | shell_chord_on_end | how far a chord's middle stands off a face's surface, or one of its ends off the other carried across the wall | m | OK |
 | square_end.rs (`square_end`) | square_end_leans_off_plane / square_end_leans_off_axis | a component of the wall's unit normal levered at the thickness: how far the end departs from a cylinder or a plane over its whole length | m | OK |

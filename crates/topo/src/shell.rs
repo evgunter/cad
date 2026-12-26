@@ -309,6 +309,8 @@ geom_core::decisions! {
         /// A wall's edge with the next one leaves the opening on the side
         /// that wall's end faces.
         WallRises,
+        /// A wall ends past the flat face opened beside it.
+        EndRises,
         /// A wall's inner side is still under it at the rim.
         RimRuns,
         /// Two walls' ends meet the cavity's edge between them at one place.
@@ -2061,6 +2063,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
         })?;
     if let Some(kept) = crate::FinishedBody::kept_verdict(&body, crate::finish::KernelOnly(())) {
         rims_clear(
+            (operand, thickness),
             &crate::Geometric::new(&body, kept.kept.facts),
             crate::FinishedBody::records(&body),
             &naming,
@@ -2079,6 +2082,64 @@ const RIM_MAX_CELL_PAIRS: usize = 1_024;
 /// that are tangent there are not told apart by any number.
 const RIM_MAX_CELL_PAIRS_BESIDE: usize = 64;
 
+/// **Whether the end of the wall along the operand's `edge` stays in the
+/// operand**: the face opened there is flat, and the wall's normals leave it on
+/// the side of the material, or in it. `end` is the face the wall ends in.
+///
+/// Read where the wall has one normal along the edge, and where the edge is
+/// curved and the end flat: the end is then in the opened face's own plane.
+/// Elsewhere the answer is no.
+fn ends_within<T: Decide>(
+    operand: &Body<T>,
+    edge: EdgeKey,
+    rim: &RimNaming,
+    (body, end): (&Body<T>, FaceKey),
+    thickness: T,
+    band: Band,
+) -> Result<bool, ShellError<T>> {
+    use geom::Surface;
+    let data = proven(&operand.edges, edge, EntityId::Edge);
+    let (a, b) = crate::readback::edge_sides_of(operand, edge, data).faces();
+    let (opened, wall) = if rim.sources.contains(&a) {
+        (a, b)
+    } else {
+        (b, a)
+    };
+    let (opened, wall) = (operand.proven_face(opened), operand.proven_face(wall));
+    let flat = |surface: &Surface<T>| matches!(surface, Surface::Plane { .. });
+    if !flat(opened.expect_described()) {
+        return Ok(false);
+    }
+    let curve = operand
+        .stored_curve(edge)
+        .map_err(|error| ShellError::Rim {
+            face: rim.sources[0],
+            error: error.from_driver(),
+        })?;
+    if curve.carrier().as_line().is_none() {
+        return Ok(flat(body.proven_face(end).expect_described()));
+    }
+    let surface = wall.expect_described();
+    if !matches!(
+        surface,
+        Surface::Plane { .. } | Surface::Cylinder { .. } | Surface::Cone { .. }
+    ) {
+        return Ok(false);
+    }
+    let at = curve.carrier().eval(curve.params().0);
+    let normal =
+        |surface: &Surface<T>, sense| geom_brep::implicit_outward_normal(surface, sense, at).vec();
+    let leaves = normal(opened.expect_described(), opened.record().sense)
+        .dot(normal(surface, wall.record().sense));
+    let rises =
+        decide(ShellRead::EndRises, Margin::of(-leaves * thickness), band).map_err(|source| {
+            ShellError::Escalated {
+                source: source.erased(),
+            }
+        })?;
+    Ok(rises != Sign::Positive)
+}
+
 /// **Nothing the rims put outside the operand runs into anything**: what is
 /// new there is bounded by the walls' ends and by the inner sides of the walls
 /// they end, which run on past the opening to meet them. Each of those faces
@@ -2088,7 +2149,9 @@ const RIM_MAX_CELL_PAIRS_BESIDE: usize = 64;
 /// Two pairs are apart by what they are and are not asked: a wall and its own
 /// inner side, and an end with either of them where it ends that wall alone.
 /// Two faces that a contact record names touch, and the record's own confirm
-/// has read how.
+/// has read how. And an end that stays in the operand ([`ends_within`]), or an
+/// inner side that only such ends cut, is not asked of the operand's own
+/// faces: it is new, and the material round it is not.
 ///
 /// A crossing is refused, and so is a pair that shares nothing and that the
 /// question cannot answer. *Not yet*: of two faces that share an edge or a
@@ -2100,6 +2163,7 @@ const RIM_MAX_CELL_PAIRS_BESIDE: usize = 64;
 // bounds: at-rest — 2026-09-02, the certified at-rest validator: asks the clearance verdict door of
 // the finished body; the bound is the door's own and reads no bracket
 fn rims_clear<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
+    (operand, thickness): (&Body<T>, T),
     of: &crate::Geometric<'_, T>,
     records: &crate::ContactRecords,
     naming: &ShellNaming,
@@ -2135,8 +2199,22 @@ fn rims_clear<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
         hes.into_iter()
             .map(|he| proven(&body.half_edges, he, EntityId::HalfEdge).start)
     };
+    let made: BTreeSet<FaceKey> = naming
+        .rims
+        .iter()
+        .flat_map(|rim| rim.ends.iter().map(|end| end.face))
+        .chain(naming.inner.iter().map(|&(twin, _)| twin))
+        .collect();
     let mut asked: BTreeSet<FaceKey> = BTreeSet::new();
     for rim in &naming.rims {
+        let mut within: BTreeSet<EdgeKey> = BTreeSet::new();
+        for end in &rim.ends {
+            for &edge in &end.edges {
+                if ends_within(operand, edge, rim, (body, end.face), thickness, band)? {
+                    within.insert(edge);
+                }
+            }
+        }
         let ends: BTreeSet<FaceKey> = rim.ends.iter().map(|end| end.face).collect();
         let twins = rim.ring_edges.iter().map(|&(twin, _)| twin);
         let cavity = twins.chain(rim.risers.iter().map(|&(riser, _)| riser));
@@ -2146,6 +2224,19 @@ fn rims_clear<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
             .collect();
         for face in ends.iter().chain(&inner).copied() {
             asked.insert(face);
+            // Only what leaves the operand can meet one of its own faces.
+            let stays = match rim.ends.iter().find(|end| end.face == face) {
+                Some(end) => {
+                    !end.edges.is_empty() && end.edges.iter().all(|edge| within.contains(edge))
+                }
+                None => {
+                    let mut under = rim
+                        .ring_edges
+                        .iter()
+                        .filter(|(t, _)| sides(*t).any(|f| f == face));
+                    under.all(|(_, source)| within.contains(source))
+                }
+            };
             let own = |other: FaceKey| {
                 let pair = |a, b| naming.inner.contains(&(a, b));
                 let Some(end) = rim.ends.iter().find(|end| end.face == face) else {
@@ -2175,7 +2266,11 @@ fn rims_clear<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
                 unreachable!("{face:?} is a face of the thin solid its rim was recorded on")
             };
             for (other, theirs) in &boxes {
-                if asked.contains(other) || own(*other) || !room.overlaps(theirs) || touches(*other)
+                if asked.contains(other)
+                    || own(*other)
+                    || (stays && !made.contains(other))
+                    || !room.overlaps(theirs)
+                    || touches(*other)
                 {
                     continue;
                 }
