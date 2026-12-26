@@ -25,9 +25,9 @@ the whole change to arm 5.
 
 **The other half of the same gap is one loop against itself**:
 `the-loop-crossing-arm-skips-spiric-nurbs-and-periodic-edges`, for an
-outline that crosses itself on a spline side. Its arm
-(`crates/topo/src/loop_crossing.rs`) asks `meet` on the same carriers, by
-`reads_carrier`.
+outline that crosses itself on a spline side. PR 10556 closes it: its arm
+(`crates/topo/src/loop_crossing.rs`) reads every carrier, and asks
+`curve_pair::apart_past_ends` before `meet`.
 
 **It cannot be made alone, because the walk would refuse honest bodies.**
 Two splines that run side by side use up `meet`'s budget

@@ -26,3 +26,21 @@ Direction: read the evaluated profile's pieces (`ProfileValue::pieces`,
 `ProfilePieces::bounds`), which hold the answer. First check: build an
 extrude of a profile with a step that ends on a trace, and ask the door
 about a corner of it.
+
+## Read 2026-12-26 (nothing run)
+
+The cause holds: `ProfileProgram::pieces_listed` calls
+`resolve_with(env, None, members)` and `.ok()?`, and the `bounds` closure in
+`lies_on` ends in `is_some_and`. `lies_on` is its only caller.
+
+The direction is not a local change. `ProfileValue::pieces` is in an
+evaluation, and `lies_on` is handed only the document: so are its callers
+`on_by_construction` and `stated_by_the_mates`, and `coincide::prove` itself
+takes no evaluation. The first rung is also asked of edited copies of the
+document that have not been evaluated (`establishes` in `coincide/edit.rs`),
+so a caller's evaluation would not answer for those.
+
+Next step: either hand the pieces down from `prove`'s caller with a fallback
+for edited copies, or ask the question where the replay's own evaluation is
+in hand. Which piece bounds which run is likely readable from the written
+steps alone, without the trace's values, but that was not traced.
