@@ -295,8 +295,11 @@ impl<T: crate::props::AtRestPolicy> SectionReader<T> {
         (a, fa): (&Body<T>, FaceKey),
         (b, fb): (&Body<T>, FaceKey),
     ) {
-        let surface = |body: &Body<T>, f| *body.proven_face(f).expect_described();
-        let ((plane, f, frame), (wall, w)) = match (surface(a, fa), surface(b, fb)) {
+        let faces = (
+            a.proven_face(fa).expect_described(),
+            b.proven_face(fb).expect_described(),
+        );
+        let ((plane, f, frame), (wall, w)) = match faces {
             (geom::Surface::Plane { frame }, _) => ((a, fa, frame), (b, fb)),
             (_, geom::Surface::Plane { frame }) => ((b, fb, frame), (a, fa)),
             _ => return,
