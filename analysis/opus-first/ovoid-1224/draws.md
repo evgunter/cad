@@ -143,3 +143,5 @@ PR 11566: t3 reported 13:57Z, 4af1bf7454, APPROVE-WITH-FIXES 0/5/7. All TAKEN, 1
 PR 10743: fixes of the second reading read by the orchestrator at 31018c63ba, closed, 14:01Z.
 
 PR 11541: fixes of both reviews read by the orchestrator at a26d32f538, closed, 14:06Z; its last runs are out.
+
+PR 11541, correction: the entry above said the fixes were read at a26d32f538, but that commit had been cut off my view. Read whole, with the merge of main, at eae5a16539, 14:15Z; nothing to send back in the code.
