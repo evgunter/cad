@@ -62,3 +62,32 @@ drops the fault too, and says why at `clearance`: an undecided arc pair
 is the embedding certificate's
 (`work/lathe/self-overlapping-spines-build-and-validate.md`). It is not
 this row's.
+
+## 2026-12-25: how often two line edges reach it (`censusread/small-sine`)
+
+An end in the band of the other edge, and the two crossing clear of it. The
+chain, which reads the pairs on one plane record, leaves such a pair undecided
+(`segment_fuzz::a_distance_in_the_band_leaves_the_chain_undecided`). The table
+answers a definite crossing, and the end's refusal is dropped:
+
+| ε | out | pairs | table's crossings, `f64` | `Interval` |
+|---|---|---|---|---|
+| 1e-6 | 900 m | 763 | 679 | 679 |
+| 1e-9 | 900 m | 509 | 470 | 457 |
+| 1e-12 | 1 m | 430 | 408 | 207 |
+| 1e-12 | 900 m | 424 | 405 | 207 |
+
+The pairs are those of 12,000 a line (`segment_fuzz::a_pair_far_out`) that cross
+within ε/2 with the nearest end 2ε to 9ε from the other edge. The chain answered
+none of them.
+
+It also happens beside an end within ε. Two starts 3ε apart along edges a
+fortieth of a radian apart, each within 0.7ε of the other's line, cross 25ε on.
+Which of the two starts touches is in the band, so both refuse, and the crossing
+stands. About two such pairs in 120,000 drawn at ε 1e-6.
+
+The end rule for a surface escalates at such a run (`curve_pair::span`,
+`Span::place_root`), so the curve pair departs from it: `meet` holds
+the refusal beside the crossing, and the census drops it. Over boxes a few pairs
+answer a crossing in one order of the edges and none in the other, by a review of PR 11045 (`Interval`, ε 1e-12,
+900 m out). None of the 12,000 above does.

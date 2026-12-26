@@ -7,9 +7,11 @@
 //! built: the record is confirmed where the pose is a nondegenerate
 //! touch (`Tangent`, its relative curvature definitely positive) strictly
 //! inside the edge's span, and the touch point strictly inside both
-//! cells. An edge that ends a line touch is read off that line instead
-//! ([`edge_on_tangent_line`]): its point is where it meets the line, and
-//! its relative curvature against the face is read there. A face pair is found on the closed-form lane of the two
+//! cells. A touch that an end of the span owns by the end rule (C5) is not
+//! inside it, however far along the span it lies. An edge that ends a
+//! line touch is read off that line instead ([`edge_on_tangent_line`]):
+//! its point is where it meets the line, and its relative curvature
+//! against the face is read there. A face pair is found on the closed-form lane of the two
 //! carriers, and confirmed there when three readings hold: the relative
 //! curvature `κ_rel` of the two carriers across the point is definitely
 //! positive (their second-order separation, levered by the curved
@@ -35,7 +37,7 @@ use geom_core::{Band, Decide, Margin, Point3, Real, Sign, Vec3};
 use super::curved::{self, decided_as};
 use super::{CensusUnsupportedCause, FaceContainment, PairFindings, TakesUndecided};
 use crate::body::Body;
-use crate::entity::{EdgeKey, EntityId, FaceKey};
+use crate::entity::{EdgeKey, EntityId, FaceKey, VertexKey};
 
 geom_core::decisions! {
     /// Whether two curved faces touch at a point.
@@ -509,8 +511,8 @@ fn read<T: Real>(
 /// face crossing reading of the edge's span against the face's carrier
 /// (module docs): a nondegenerate touch strictly inside the span is the
 /// candidate, checked inside both cells; apart, crossings only, or a
-/// touch at an end of the span is stale; a span lying on the carrier is
-/// the caller's to read along it ([`Read::Lies`]); one through a cone's
+/// touch that an end of the span owns is stale; a span lying on the
+/// carrier is the caller's to read along it ([`Read::Lies`]); one through a cone's
 /// apex, and a window, refuse typed.
 pub(super) fn edge_face<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
@@ -556,11 +558,11 @@ pub(super) fn edge_touch<T: geom_brep::ScalarLanes>(
     };
     let touch = match cross(&span.span(), &surface, band) {
         Ok(found) => match found.pose {
-            Pose::Tangent(touch) => match found.meetings.first() {
+            Pose::Tangent(_) => match found.meetings.first().map(|m| (m.on_span, &m.place)) {
                 // The pose's touch is a closed form: solved. A proposal
                 // here is a kernel fault, never a miss.
-                Some(m) if matches!(m.on_span, OnSpan::Inside) => {
-                    let Some((_, point)) = m.place.solved() else {
+                Some((OnSpan::Inside, place)) => {
+                    let Some((_, point)) = place.solved() else {
                         unreachable!(
                             "the census was handed a Tangent pose's touch as a searched \
                              crossing: the pose places its touch in closed form"
@@ -568,24 +570,10 @@ pub(super) fn edge_touch<T: geom_brep::ScalarLanes>(
                     };
                     Touch::At(point)
                 }
-                // A touch the end rule gives an end by its run: its
-                // in-band arc reaches the end, and the meeting is the
-                // end's with the surface. The record is of the edge's
-                // interior, which holds the touch's own point wherever
-                // that point is decided inside the span, clear of both
-                // ends by its chord; at an end or past it the touch is
-                // the vertex's, and a chord in the band's gap escalates.
-                Some(m) if matches!(m.on_span, OnSpan::Joined { .. }) => {
-                    match span.span().place_param(touch.at, band) {
-                        Ok(geom_brep::curve_pair::Place::Inside) => Touch::At(touch.point),
-                        Ok(_) => Touch::Apart,
-                        Err(cause) => {
-                            errors.undecided(cause);
-                            return Err(Read::Pushed);
-                        }
-                    }
-                }
-                _ => Touch::Apart,
+                // An end's, by its chord or by a run on the surface (C5's
+                // end rule): the vertex's, or, where the run passes over
+                // the face's boundary, that boundary's.
+                Some((OnSpan::End(_) | OnSpan::Joined { .. }, _)) | None => Touch::Apart,
             },
             Pose::Apart | Pose::Isolated(_) => Touch::Apart,
             Pose::Lies(_) => return Err(Read::Lies),
@@ -645,6 +633,33 @@ pub(super) fn edge_touch<T: geom_brep::ScalarLanes>(
         errors,
     );
     at.filter(|_| read == Read::Met).ok_or(read)
+}
+
+/// **The end vertex that owns the touch of `edge` and `face`'s carrier**
+/// (C5's end rule): the end the crossing reading puts the pose's one touch
+/// at, by its chord or by a run on the surface. `None` where the touch is
+/// strictly inside the edge, or the two do not touch, or the reading
+/// refuses. The run is read on the carrier, with no reading of the face's
+/// trim: which cell of `face` holds the end is the caller's to ask.
+pub(super) fn touch_end<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    edge: EdgeKey,
+    face: FaceKey,
+    band: Band,
+) -> Option<VertexKey> {
+    use geom_brep::curve_face::{Pose, cross};
+    use geom_brep::curve_pair::SpanEnd;
+    let span = curved::edge_span(body, edge, band)?;
+    let surface = body.face(face)?.surface().ok()?;
+    let found = cross(&span.span(), surface, band).ok()?;
+    let Pose::Tangent(_) = found.pose else {
+        return None;
+    };
+    let (start, stop) = crate::query::edge_ends(body, edge);
+    found.meetings.first()?.on_span.end().map(|end| match end {
+        SpanEnd::Start => start,
+        SpanEnd::Stop => stop,
+    })
 }
 
 /// **One edge–face record read off a tangency decision** (C7): `wall`, a
