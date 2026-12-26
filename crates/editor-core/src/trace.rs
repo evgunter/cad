@@ -113,14 +113,14 @@ pub enum TraceStepFault {
         /// How many faces it traces.
         traced: usize,
     },
-    /// The pen has no position here: the entry, or a direction bound
-    /// first.
+    /// The pen has no position here: the entry, or a fillet's arrival
+    /// whose anchor is not bound.
     NoPen,
     /// The piece has no heading to run along: a straight piece to a
     /// crossing runs along the direction bound before it.
     NoHeading,
     /// The verb does not run along a heading or about a centre to a
-    /// point it finds: a trace target in a tangent arc, an arc onto, a
+    /// point it finds: a trace target in a tangent arc or a
     /// fillet's spec, or a coordinate target in an arc.
     NotARun,
     /// The step heads along a trace the previous piece did not run onto.
@@ -185,7 +185,7 @@ impl core::fmt::Display for TraceStepFault {
             }
             TraceStepFault::NoPen => {
                 f.write_str("the pen has no position here")?;
-                "start the chain at a point before it runs to a trace"
+                "start the chain at a point, or anchor the fillet's side at one, before a piece runs to a trace"
             }
             TraceStepFault::NoHeading => {
                 f.write_str("the piece has no heading to run along")?;
@@ -258,6 +258,10 @@ impl core::fmt::Display for TraceStepFault {
                         f.write_str("the arc's sketch plane has no normal direction")?;
                         "rebuild the frame the sketch is drawn on"
                     }
+                    (OrthoAxis::Origin, _) => {
+                        f.write_str("the arc's centre is not a finite point")?;
+                        "draw the arc about a centre a finite distance off"
+                    }
                 }
             }
             TraceStepFault::Carrier(fault) => {
@@ -324,9 +328,7 @@ fn targets<S>(step: &ProgramStep<S>) -> Vec<&ProgramTarget<S>> {
         }
     }
     match step {
-        ProgramStep::LineTo(t)
-        | ProgramStep::EllipseTo { target: t, .. }
-        | ProgramStep::ArcOnto(t) => vec![t],
+        ProgramStep::LineTo(t) | ProgramStep::EllipseTo { target: t, .. } => vec![t],
         ProgramStep::ArcTo(spec)
         | ProgramStep::FilletArc { spec, .. }
         | ProgramStep::ArcFillet { spec, .. } => spec_target(spec).into_iter().collect(),
@@ -335,6 +337,7 @@ fn targets<S>(step: &ProgramStep<S>) -> Vec<&ProgramTarget<S>> {
             .chain(spec_target(spec2))
             .collect(),
         ProgramStep::AlongTrace { .. }
+        | ProgramStep::Start(_)
         | ProgramStep::At(_)
         | ProgramStep::Angle(_)
         | ProgramStep::Toward { .. }
@@ -344,6 +347,8 @@ fn targets<S>(step: &ProgramStep<S>) -> Vec<&ProgramTarget<S>> {
         | ProgramStep::Line(_)
         | ProgramStep::Fillet(_)
         | ProgramStep::FarEndTo(_)
+        // Its target is written, never found from the pen.
+        | ProgramStep::ArcOnto(_)
         | ProgramStep::CloseTo => Vec::new(),
     }
 }
@@ -630,7 +635,7 @@ fn about_the_meeting(fault: &TraceFault) -> bool {
         // The circle's own frame is read in the band before it is read
         // against anything.
         TraceFault::Escalated(diag) => {
-            diag.predicate != Some(topo::boolean::trace::TraceRead::CircleFrame.erased())
+            diag.predicate != topo::boolean::trace::TraceRead::CircleFrame.erased()
         }
         TraceFault::Unsupported { .. }
         | TraceFault::Unbounded { .. }

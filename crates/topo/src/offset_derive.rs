@@ -90,6 +90,11 @@ geom_core::decisions! {
         CornerGraze,
         /// A corner found is on its surfaces.
         CornerOnSurface,
+        /// An edge crosses the third face the way it did before the move.
+        CornerSense,
+        /// Which side of the third face the old corner is on after the
+        /// move.
+        CornerSide,
         /// A carrier passes through the line it is crossed with.
         CrossingOnLine,
         /// A row is level with the plane.
@@ -337,7 +342,7 @@ impl<T: Real> core::fmt::Display for CornerVerdict<T> {
             Self::Undecided { source } => write!(
                 f,
                 "the edge's crossing with the moved surface reads in the band ({})",
-                source.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE)
+                source.predicate
             ),
             Self::Fault { what } => write!(
                 f,
@@ -633,21 +638,88 @@ impl<T: Real> SectionLaneOf<T> for geom_core::NoLane {
 /// the operation's scalar has it: a spline wall's ([`SectionLaneOf`])
 /// and the section value's general rung ([`geom_brep::SsiLaneOf`]).
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct SectionMarches<S, M> {
+pub(crate) struct SectionMarches<'p, T: Real, S, M> {
     /// The spline walls' section lane ([`crate::AtRestPolicy::section_lane`]).
     pub(crate) walls: Option<S>,
     /// The general rung's march ([`crate::AtRestPolicy::ssi_lane`]).
     pub(crate) general: Option<M>,
+    /// The operation's marched sections, each read once.
+    pub(crate) pairs: Option<&'p PairSections<T>>,
 }
 
-/// The marches the scalar `T` has.
-pub(crate) fn section_marches<T: crate::props::AtRestPolicy>()
--> SectionMarches<T::SectionLane, T::SsiLane> {
+/// The marches the scalar `T` has, reading into `pairs`.
+pub(crate) fn section_marches<T: crate::props::AtRestPolicy>(
+    pairs: &PairSections<T>,
+) -> SectionMarches<'_, T, T::SectionLane, T::SsiLane> {
     SectionMarches {
         walls: T::section_lane(),
         general: T::ssi_lane(),
+        pairs: Some(pairs),
     }
 }
+
+/// **One operation's marched sections**: a slot per pair of surfaces with
+/// more than one edge the operation moves, holding the pair's section once
+/// it is marched, so a loop cut into edges is marched once and each edge
+/// picks its component. Built and dropped by the operation's own frame, as
+/// [`WallCharts`] is, and keyed as it is by structure alone: the two old
+/// surface keys, in either order.
+#[derive(Debug, Default)]
+pub(crate) struct PairSections<T: Real> {
+    slots: BTreeMap<(SurfaceKey, SurfaceKey), PairSection<T>>,
+}
+
+impl<T: Real> PairSections<T> {
+    /// Empty slots for the pairs that more than one of `edges` stands on:
+    /// each edge's two surfaces, and the ball its section is read over, or
+    /// `None` where the pair's section reads none
+    /// ([`geom_brep::pair_section::reads_region`]).
+    pub(crate) fn new(
+        edges: impl IntoIterator<Item = ([SurfaceKey; 2], Option<geom_brep::ExtentBall<T>>)>,
+    ) -> Self {
+        let mut balls: BTreeMap<_, Vec<_>> = BTreeMap::new();
+        for ([a, b], ball) in edges {
+            balls.entry((a.min(b), a.max(b))).or_default().push(ball);
+        }
+        let slots = balls
+            .into_iter()
+            .filter(|(_, balls)| balls.len() > 1)
+            .map(|(key, balls)| {
+                let balls: Vec<_> = balls.into_iter().flatten().collect();
+                let over = geom_brep::ExtentBall::enclosing(&balls);
+                let marched = OnceCell::new();
+                (key, PairSection { over, marched })
+            })
+            .collect();
+        Self { slots }
+    }
+
+    /// The slot of the pair of `a` and `b`.
+    pub(crate) fn of(&self, a: SurfaceKey, b: SurfaceKey) -> Option<&PairSection<T>> {
+        self.slots.get(&(a.min(b), a.max(b)))
+    }
+}
+
+/// A pair's section, marched once ([`PairSections`]).
+#[derive(Debug)]
+pub(crate) struct PairSection<T: Real> {
+    /// The ball holding every one of the pair's edges' balls, which its
+    /// section is read over; `None` where it reads none.
+    over: Option<geom_brep::ExtentBall<T>>,
+    marched: OnceCell<Marched<T>>,
+}
+
+#[cfg(test)]
+impl<T: Decide> PairSection<T> {
+    /// The components of the section marched into the slot, if one was.
+    pub(crate) fn components(&self) -> Option<&[geom_brep::CarriedComponent<T>]> {
+        let carried = self.marched.get()?.as_ref().ok()?.as_ref().ok()?;
+        Some(carried.components())
+    }
+}
+
+/// What the march of a pair's section gave ([`march_pair`]).
+type Marched<T> = Result<Result<geom_brep::CarriedSection<T>, SectionVerdict>, Indeterminate>;
 
 /// `value` metres decided zero at `band`.
 fn zero_as<N: geom_core::decision::Names, T: Decide>(
@@ -861,7 +933,7 @@ fn normal_in_plane_along<T: Decide>(
         ),
     };
     let row = |r: usize| r * nv..(r + 1) * nv;
-    let (ctl, w) = (net.control(), net.weights_f64_interim());
+    let (ctl, w) = (net.control(), net.point_weights()?);
     let mut sense = None;
     ctl[row(first)]
         .iter()
@@ -898,7 +970,7 @@ fn translates_along<T: Decide>(
 ) -> Option<MarginDiag> {
     let zero_as = |name, value| held_zero_as(name, value, band);
     let (nu, nv) = wall.control_counts();
-    let (ctl, w) = (wall.control(), wall.weights_f64_interim());
+    let (ctl, w) = (wall.control(), wall.point_weights()?);
     // `at(i, j)` reads the net with `j` the axis the translation runs.
     let along = |at: &dyn Fn(usize, usize) -> usize, (ni, nj): (usize, usize)| {
         let mut zero: Option<MarginDiag> = None;
@@ -1381,9 +1453,15 @@ const SPAN_STEPS: u32 = 8;
 
 /// **The section's marched component that continues the old edge**, run
 /// with it, and the parameters its ends' feet stand at: the section value
-/// of the moved analytic surfaces `new` and `held`, read over the ball
-/// about `region` and carried whole ([`geom_brep::PairSection::carry`]),
-/// its closed forms among its components.
+/// of the two moved analytic surfaces ([`march_pair`]), its closed forms
+/// among its components.
+///
+/// **It is marched once for all the pair's edges**, into `pair`. A section
+/// that reads no region is the same for each of them. One that does is
+/// read over a ball holding every edge's own, and where that reading gives
+/// this edge no component it is read again over the ball about `region`
+/// alone: a wider ball levers its readings longer and may hold a branch
+/// that the edge's own does not.
 ///
 /// The pick is read at the old edge's quarter points, not at its middle
 /// alone, and every one must name the same component
@@ -1394,43 +1472,97 @@ const SPAN_STEPS: u32 = 8;
 /// either side of one run the other way. Of the candidates the one shown
 /// nearest over its whole run is taken ([`shown_nearest`]). None running
 /// with the edge is [`SectionVerdict::NoBranch`]. How far one may stand is
-/// the ball's own bound: it is the old edge's, inflated by how far the
-/// section may slide (`replace_face`'s `moved_region`), and lists nothing
-/// past it.
+/// the bound of the edge's own ball: it is the old edge's, inflated by how
+/// far the section may slide (`replace_face`'s `moved_region`), and the
+/// moved edge is held inside it (`replace_face`'s `inside_its_reading`).
 ///
 /// A surface with no implicit form has neither normal nor residual here,
 /// and its section is refused as the value's answer
 /// ([`ValueAnswer::GeneralRung`]).
 fn section_marched<T: geom_brep::ScalarLanes>(
-    march: Option<impl geom_brep::SsiLaneOf<T>>,
-    (new, held): (&Surface<T>, &Surface<T>),
-    (old, span): (&Curve3<T>, (T, T)),
+    (march, pair): (
+        Option<impl geom_brep::SsiLaneOf<T>>,
+        Option<&PairSection<T>>,
+    ),
+    walls: (&Surface<T>, &Surface<T>),
+    seed: (&Curve3<T>, (T, T)),
     region: &geom_brep::Reach<T>,
     band: Band,
 ) -> Result<Result<Sectioned<T>, SectionVerdict>, Indeterminate> {
+    use geom_core::ladder::{Answering, Climb, Rung, climb};
+    let picked = |marched: &Marched<T>| match marched {
+        Ok(Ok(carried)) => continuing(carried, walls, seed, band),
+        Ok(Err(verdict)) => Ok(Err(verdict.clone())),
+        Err(diag) => Err(*diag),
+    };
+    let own = || picked(&march_pair(march, walls, region.ball(), band));
+    let Some(pair) = pair else { return own() };
+    let in_slot = || {
+        let over = pair.over.unwrap_or_else(|| region.ball());
+        let marched = pair
+            .marched
+            .get_or_init(|| march_pair(march, walls, over, band));
+        picked(marched)
+    };
+    if pair.over.is_none() {
+        return in_slot();
+    }
+    match climb(Answering::First, [true, false], |whole| {
+        if !whole {
+            return Rung::Answers(own());
+        }
+        match in_slot() {
+            got @ Ok(Ok(_)) => Rung::Answers(got),
+            Ok(Err(_)) => Rung::Passes,
+            Err(diag) => Rung::InBand(diag),
+        }
+    }) {
+        Climb::Answered { answer, .. } => answer,
+        Climb::Passed | Climb::Undecided(_) => unreachable!("the edge's own march answers"),
+    }
+}
+
+/// **The section of the moved analytic surfaces `new` and `held` read over
+/// `ball`**, carried whole ([`geom_brep::PairSection::carry`]).
+fn march_pair<T: geom_brep::ScalarLanes>(
+    march: Option<impl geom_brep::SsiLaneOf<T>>,
+    (new, held): (&Surface<T>, &Surface<T>),
+    ball: geom_brep::ExtentBall<T>,
+    band: Band,
+) -> Marched<T> {
     let unserved = || SectionVerdict::Value(ValueAnswer::GeneralRung);
     if !geom_brep::is_analytic(new) || !geom_brep::is_analytic(held) {
         return Ok(Err(unserved()));
     }
-    let read = geom_brep::pair_section(new, held, Some(region.ball()), march, band);
+    let read = geom_brep::pair_section(new, held, Some(ball), march, band);
     let section = match read {
         Ok(geom_brep::SectionRead::Built(section)) => section,
         Ok(geom_brep::SectionRead::Elsewhere(_)) => return Ok(Err(unserved())),
         Err(geom_brep::SectionError::Escalated(margin)) => return Err(margin.reading()),
         Err(e) => return Ok(Err(SectionVerdict::Closed(e))),
     };
-    let carried = match section.carry(march, band) {
-        Ok(carried) => carried,
-        Err(geom_brep::CarryError::Escalated(margin)) => return Err(margin.reading()),
-        Err(e) => return Ok(Err(SectionVerdict::Carry(e))),
-    };
+    match section.carry(march, band) {
+        Ok(carried) => Ok(Ok(carried)),
+        Err(geom_brep::CarryError::Escalated(margin)) => Err(margin.reading()),
+        Err(e) => Ok(Err(SectionVerdict::Carry(e))),
+    }
+}
+
+/// **The component of `carried` that continues the old edge**
+/// ([`section_marched`] states the rule).
+fn continuing<T: geom::StoresFoot>(
+    carried: &geom_brep::CarriedSection<T>,
+    walls: (&Surface<T>, &Surface<T>),
+    (old, span): (&Curve3<T>, (T, T)),
+    band: Band,
+) -> Result<Result<Sectioned<T>, SectionVerdict>, Indeterminate> {
     let components = carried.components();
     let quarter = (span.1 - span.0) / T::from_f64(4.0);
     let mut picked: Option<(usize, bool)> = None;
     for k in 1..4 {
         let at = old.ders1(span.0 + quarter * T::integer(k));
         // question-mark: not-a-search — every quarter point must pick alike.
-        let here = match continuing_at(components, (new, held), at, band)? {
+        let here = match continuing_at(components, walls, at, band)? {
             Ok(here) => here,
             Err(verdict) => return Ok(Err(verdict)),
         };
@@ -1458,7 +1590,7 @@ fn section_marched<T: geom_brep::ScalarLanes>(
 /// cross product of the surfaces' normals, against the old edge's own
 /// ([`section_marched`] states the rule). The turn and the sense are read
 /// at the least of its knot spans' feet ([`passes_nearest`]).
-fn continuing_at<T: geom::StoresFoot>(
+pub(crate) fn continuing_at<T: geom::StoresFoot>(
     components: &[geom_brep::CarriedComponent<T>],
     (a, b): (&Surface<T>, &Surface<T>),
     (p, d): (Point3<T>, Vec3<T>),
@@ -1527,14 +1659,24 @@ pub(crate) fn passes_nearest<T: geom::StoresFoot>(
             .param_near(p, geom::mid_param(lo, hi))
             .unwrap_or_else(|| unreachable!("a closed form has a closed-form parameter"));
         let foot = c.foot(p, near, band);
-        return (foot.seed(), foot.gap());
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a foot's seed: a place on the carrier near the point, and any place on it will do"
+        )]
+        let at = foot.seed();
+        return (at, foot.gap());
     };
-    breaks
+    let least = breaks
         .windows(2)
         .map(|w| c.foot_within(p, (w[0], w[1]), geom::mid_param(w[0], w[1]), band))
         .reduce(geom::Foot::least)
-        .map(|foot| (foot.seed(), foot.gap()))
-        .unwrap_or_else(|| unreachable!("a spline has a knot span"))
+        .unwrap_or_else(|| unreachable!("a spline has a knot span"));
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a foot's seed: a place on the carrier near the point, and any place on it will do"
+    )]
+    let at = least.seed();
+    (at, least.gap())
 }
 
 /// **The parameters of `c` under the ends of `old` over its span**: the
@@ -1610,11 +1752,15 @@ pub(crate) struct SectionIso<T: Real> {
 /// section's own. `lane` is asked only for a spline pair, so a scalar
 /// that holds none refuses only there, in the caller's words. `general`
 /// is the general rung's march; without it a marched section is
-/// [`ValueAnswer::GeneralRung`].
+/// [`ValueAnswer::GeneralRung`]. `pair` is the operation's slot for the
+/// pair's marched section, or `None` to march it for this edge alone.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn section_of<'w, 's, T: geom_brep::ScalarLanes, E, L: SectionLaneOf<T>>(
     lane: impl FnOnce() -> Result<L, E>,
-    general: Option<impl geom_brep::SsiLaneOf<T>>,
+    (general, pair): (
+        Option<impl geom_brep::SsiLaneOf<T>>,
+        Option<&PairSection<T>>,
+    ),
     (a, slot_a): (&'s Surface<T>, WallSlot<'w, 's>),
     (b, slot_b): (&'s Surface<T>, WallSlot<'w, 's>),
     (old, span): (&Curve3<T>, (T, T)),
@@ -1671,7 +1817,8 @@ pub(crate) fn section_of<'w, 's, T: geom_brep::ScalarLanes, E, L: SectionLaneOf<
                 general,
             ) {
                 (Err(SectionVerdict::Value(ValueAnswer::GeneralRung)), march @ Some(_)) => {
-                    section_marched(march, (a, b), (old, span), region, band).map_err(esc)?
+                    section_marched((march, pair), (a, b), (old, span), region, band)
+                        .map_err(esc)?
                 }
                 (closed, _) => closed.map(bare),
             }
@@ -1708,7 +1855,7 @@ pub fn section_near<T: geom_brep::ScalarLanes>(
     };
     match section_of(
         || lane.ok_or(None),
-        None::<geom_core::NoLane>,
+        (None::<geom_core::NoLane>, None),
         (a, None),
         (b, None),
         seed,
@@ -1863,10 +2010,7 @@ pub(crate) fn analytic_root<T: geom_brep::ScalarLanes>(
     // `g·d`: a carrier tangent to the surface there has no transversal
     // root to step toward, and a step through a vanishing or undecided
     // `g·d` would carry no number at all.
-    let sine_at = |p: Point3<T>, d: Vec3<T>| {
-        let g = geom_brep::implicit_gradient(surface, p);
-        g.dot(d) / (g.norm() * d.norm())
-    };
+    let sine_at = |p: Point3<T>, d: Vec3<T>| sine_between(surface, p, d);
     // Each point the Newton stands at is read once, the root (where it
     // stops) included: the read guards the step it divides by and, at the
     // root, is the root's own.
@@ -1902,6 +2046,121 @@ pub(crate) fn analytic_root<T: geom_brep::ScalarLanes>(
         return Ok(Err(CornerVerdict::NoRoot));
     }
     Ok(Ok(t))
+}
+
+/// **The root a moved corner keeps**: a crossing of the corner's own sense,
+/// found from the `seed`. It is [`analytic_root`]'s, where the carrier
+/// crosses `surface` there the way the old edge crossed the old surface at
+/// the old corner, whose sine is `was`; otherwise the first that does on
+/// the side of the seed that the sense says.
+///
+/// A line crosses a round wall twice, once into it and once out. As the
+/// wall grows the two crossings part, and the Newton from an old corner
+/// past the middle between them runs to the other one. An offset turns no
+/// surface over and a moved carrier runs with its old one, so a corner
+/// goes on at a crossing of its own sense.
+///
+/// **It is not shown to be the first of that sense.** A carrier can cross a
+/// torus or a cone more than twice, and the Newton's root is kept wherever
+/// its sense agrees, which can be a crossing further on. Where the
+/// corner's other edges place it elsewhere, their pairwise agreement
+/// refuses it (`ReplaceFaceError::VertexDisagreement`).
+///
+/// The crossings are the table's ([`geom_brep::curve_face::cross()`]), over
+/// the edge's reach from the seed, or the whole turn of a carrier that
+/// repeats. An edge that grows can have its corner past that reach, which
+/// is no root ([`CornerVerdict::NoRoot`]), as is a seed that a whole chord
+/// of the wall lies ahead of. The one taken is read again as a root of its
+/// own. Where `was` is no definite crossing (the corner stood at a touch)
+/// the Newton's root is the answer.
+///
+/// # Errors
+///
+/// As [`analytic_root`], and a reading of the crossings in the band.
+pub(crate) fn kept_root<T: geom_brep::ScalarLanes>(
+    surface: &Surface<T>,
+    carrier: &Curve3<T>,
+    (seed, was): (T, T),
+    span: (T, T),
+    band: Band,
+) -> Result<Result<T, CornerVerdict<T>>, Indeterminate> {
+    use geom_brep::curve_face::MeetingKind;
+    let from = |at| analytic_root(surface, carrier, at, (carrier, span), band);
+    let found = match from(seed)? {
+        Ok(found) => found,
+        refused => return Ok(refused),
+    };
+    let ends = (carrier.eval(span.0), carrier.eval(span.1));
+    // cover-reader: two-sided — the edge's reach, from below, levers the sine that says whether the root found crosses as the corner did, and is the stretch its other crossings are read over: a looser cover reaches the samples only, so it does not reach either on an inexact kind, and on a line or circle arc the cover is exact
+    let arm_at = |at| crate::cover::piece_reach_bounds(carrier, span, ends, at).below();
+    let (p, d) = carrier.ders1(found);
+    let sine = sine_between(surface, p, d);
+    let turned = |read: &Result<Sign, _>| matches!(read, Ok(Sign::Negative));
+    let sense = geom_core::k_stats::step(
+        "the answer rests on the Newton's own readings where its root crosses as the corner did",
+        || {
+            decide(
+                OffsetDeriveRead::CornerSense,
+                Margin::levered(sine * was, arm_at(p)),
+                band,
+            )
+        },
+        |read| !turned(read),
+    );
+    if !turned(&sense) {
+        return Ok(Ok(found));
+    }
+    let start = carrier.eval(seed);
+    // Positive where the crossing kept lies back along the carrier.
+    let side = Margin::of(geom_brep::implicit_residual(surface, start) * was);
+    let back = match decide(OffsetDeriveRead::CornerSide, side, band).map_err(Escalation::erased)? {
+        Sign::Positive => true,
+        Sign::Negative => false,
+        Sign::Zero => return Ok(Err(CornerVerdict::NoRoot)),
+    };
+    let far = carrier
+        .period()
+        .map_or_else(|| arm_at(start).length(), geom_core::period::Period::length);
+    let stretch = if back {
+        (seed - far, seed)
+    } else {
+        (seed, seed + far)
+    };
+    let stretch = geom_brep::curve_pair::Span::new(carrier, stretch);
+    let read = match geom_brep::curve_face::cross(&stretch, surface, band) {
+        Ok(read) => read,
+        Err(refusal) => {
+            let Some(window) = refusal.windows.first() else {
+                unreachable!("a refused crossing reading names the window it refused over")
+            };
+            return match (window.why.fault(), window.why.diag()) {
+                (Some(what), _) => Ok(Err(CornerVerdict::Fault { what })),
+                (None, Some(diag)) => Err(diag),
+                (None, None) => Ok(Err(CornerVerdict::Unread { why: window.why })),
+            };
+        }
+    };
+    let crosses = |m: &&geom_brep::curve_face::Meeting<T>| matches!(m.kind, MeetingKind::Cross);
+    let first = if back {
+        read.meetings.iter().rev().find(crosses)
+    } else {
+        read.meetings.iter().find(crosses)
+    };
+    match first.map(|m| m.place.solved()) {
+        Some(Some((t, _))) => from(t),
+        Some(None) => Ok(Err(CornerVerdict::Unsupported {
+            what: "the corner's own crossing of the moved surface is found by a search, which \
+                   this door does not place a corner by",
+        })),
+        None => Ok(Err(CornerVerdict::NoRoot)),
+    }
+}
+
+/// The sine between a curve running along `d` at `p` and `surface`: whose
+/// sign says which way the curve crosses it.
+pub(crate) fn sine_between<T: Real>(surface: &Surface<T>, p: Point3<T>, d: Vec3<T>) -> T {
+    let g = geom_brep::implicit_gradient(surface, p);
+    g.dot(d) / (g.norm() * d.norm())
 }
 
 /// **Whether `carrier` touches `surface` about the place a Newton ended**,
@@ -2889,7 +3148,7 @@ mod regions {
         let lever = || geom_core::test_support::fixture_lever(1.0);
         let plane = plane_wall_section(&tilted, wall(&corrupt), &old, span, lever(), band());
         assert!(
-            matches!(plane, Err(ref e) if e.predicate == Some(crate::offset_derive::OffsetDeriveRead::SectionLevelRow.erased())),
+            matches!(plane, Err(ref e) if e.predicate == crate::offset_derive::OffsetDeriveRead::SectionLevelRow.erased()),
             "the plane's level-row reading refuses the net first: {plane:?}"
         );
         let pair = pair_section(wall(&finite), wall(&corrupt), &old, span, lever(), band());
@@ -3205,7 +3464,7 @@ mod rational_carriers {
 /// **A corner's graze is levered at the edge's reach from where its sine
 /// is read** ([`analytic_root`]), never at the edge's diameter.
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::panic)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod graze_reach {
     use super::{CornerVerdict, analytic_root};
     use geom::{Curve3, Surface};
@@ -3516,6 +3775,68 @@ mod graze_reach {
             matches!(got, Ok(Err(CornerVerdict::Graze { .. }))),
             "read at the root, a graze: got {got:?}"
         );
+    }
+
+    /// **A line that the moved wall touches or stands clear of keeps no
+    /// corner**, whichever way the old edge crossed and wherever it is
+    /// sought from: a graze where it touches, no root where it misses.
+    #[test]
+    fn a_corner_on_a_line_the_wall_left_has_no_root() {
+        let band = Band::linear(geom_core::Tol::witness()).expect("the witness band");
+        let wall = Surface::Cylinder {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_y(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+        };
+        for (height, touches) in [(1.0, true), (1.001, false), (1.5, false)] {
+            let line = Curve3::Line(geom::Line {
+                origin: Point3::new(0.0, 0.0, height),
+                dir: UnitVec3::squared(Vec3::unit_x()),
+            });
+            for seed in [-1.6, -0.2, 0.2, 1.6] {
+                for was in [-0.4, 0.0, 0.4] {
+                    let got = super::kept_root(&wall, &line, (seed, was), (-3.0, 3.0), band);
+                    let holds = match &got {
+                        Ok(Err(CornerVerdict::Graze { .. })) => touches,
+                        Ok(Err(CornerVerdict::NoRoot)) => !touches,
+                        _ => false,
+                    };
+                    assert!(holds, "at {height} from {seed}, crossed at {was}: {got:?}");
+                }
+            }
+        }
+    }
+
+    /// **A corner keeps its own of a wall's two crossings.** A line along
+    /// `x` crosses a cylinder of radius 1 about `y` at `x = ∓1`, into it
+    /// and out of it. Sought from either side of the axis, inside or
+    /// outside the wall, the root is the one crossed as the old edge
+    /// crossed (`was`), and where the old edge touched the wall it is
+    /// the Newton's own. Outside the wall and past the other crossing,
+    /// the corner's own is not the first met, and it has no root.
+    #[test]
+    fn a_corner_keeps_the_crossing_of_its_sense() {
+        let band = Band::linear(geom_core::Tol::witness()).expect("the witness band");
+        let wall = Surface::Cylinder {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_y(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+        };
+        let line = Curve3::Line(geom::Line {
+            origin: Point3::origin(),
+            dir: UnitVec3::squared(Vec3::unit_x()),
+        });
+        for seed in [-1.6, -0.7, -0.2, 0.2, 0.7, 1.6] {
+            for (was, want) in [(-0.4, -1.0), (0.4, 1.0), (0.0, f64::signum(seed))] {
+                let got = super::kept_root(&wall, &line, (seed, was), (-3.0, 3.0), band);
+                if f64::abs(seed) > 1.0 && seed * want < 0.0 {
+                    assert!(matches!(got, Ok(Err(CornerVerdict::NoRoot))), "{got:?}");
+                    continue;
+                }
+                let Ok(Ok(got)) = got else {
+                    panic!("from {seed}, crossed at {was}: {got:?}")
+                };
+                assert!((got - want).abs() < 1e-9, "from {seed}, {was}: {got}");
+            }
+        }
     }
 }
 
