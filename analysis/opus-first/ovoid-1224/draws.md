@@ -141,3 +141,5 @@ PR 11541: blind coding in, pr-11541/coding.md. Tally 0 (no MAJOR in either).
 PR 11566: t3 reported 13:57Z, 4af1bf7454, APPROVE-WITH-FIXES 0/5/7. All TAKEN, 14:00Z. The orchestrator reads the fixes.
 
 PR 10743: fixes of the second reading read by the orchestrator at 31018c63ba, closed, 14:01Z.
+
+PR 11541: fixes of both reviews read by the orchestrator at a26d32f538, closed, 14:06Z; its last runs are out.
