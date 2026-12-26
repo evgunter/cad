@@ -1,0 +1,90 @@
+diff --git a/crates/topo/src/boolean/reduce.rs b/crates/topo/src/boolean/reduce.rs
+index 316fd34780..6228b5f639 100644
+--- a/crates/topo/src/boolean/reduce.rs
++++ b/crates/topo/src/boolean/reduce.rs
+@@ -3243,7 +3243,10 @@ fn touch_inside<T: Decide + Bounds + crate::props::AtRestPolicy>(
+ /// [`covered_ends`]'s, the curve reading's fault, and
+ /// [`BooleanError::ClassificationInvariant`] where the parents answer with
+ /// opposite sides, since the edge is on both.
+-#[allow(clippy::too_many_arguments)]
++fn rv_is(name: &str) -> bool {
++    std::env::var("RV").is_ok_and(|v| v == name)
++}
++
+ fn off_the_rim<T: Decide + crate::props::AtRestPolicy>(
+     (x, x_is, edge_key, edge): (&Body<T>, Operand, EdgeKey, &crate::entity::Edge),
+     (y, face, surface): (&mut Body<T>, FaceKey, &geom::Surface<T>),
+@@ -3257,10 +3260,20 @@ fn off_the_rim<T: Decide + crate::props::AtRestPolicy>(
+     use geom_core::ladder::{Climb, Rung, climb_agreeing};
+     let curve = certified(x.proven_edge(edge_key))?;
+     let span = geom_brep::curve_pair::Span::new(curve.carrier(), curve.params());
++    if std::env::var("RVLOG").is_ok() {
++        let of: Vec<_> = covering_parents(x, x_is, edge, face, declared)
++            .filter(|(f, _)| declared.junction(x_is, *f, x_is.other(), face).is_some_and(|j| j.alone().is_some()))
++            .map(|(f, _)| f)
++            .collect();
++        if let [one, other] = of[..] {
++            println!("TWO {}", if one == other { "one face twice" } else { "two faces" });
++        }
++    }
+     let rims = covering_parents(x, x_is, edge, face, declared).filter_map(|(f, cover)| {
+         let rim = declared.junction(x_is, f, x_is.other(), face)?.alone()?;
+         Some((rim.circle(), cover))
+     });
++    let mut rv: Vec<String> = Vec::new();
+     // What the parents that answer say: the ends on a rim, and the side, where
+     // one is read.
+     let (mut on_the_rim, mut side) = (Vec::new(), super::CoverSide::Unread);
+@@ -3270,22 +3283,46 @@ fn off_the_rim<T: Decide + crate::props::AtRestPolicy>(
+         band,
+     ) {
+         Ok(LocusMeetings::Points { inside, ends }) if inside.is_empty() => {
+-            on_the_rim.extend(ends);
+-            if cover != super::CoverSide::Unread {
++            rv.push(format!("ends{ends:?}{cover:?}"));
++            if rv_is("lastface") {
++                on_the_rim.clear();
++            }
++            on_the_rim.extend(ends.into_iter().map(|e| match (rv_is("wrongend"), e) {
++                (true, SpanEnd::Start) => SpanEnd::Stop,
++                (true, SpanEnd::Stop) => SpanEnd::Start,
++                (false, e) => e,
++            }));
++            if rv_is("firstside") {
++                if rv.len() == 1 {
++                    side = cover;
++                }
++            } else if rv_is("noside") {
++            } else if cover != super::CoverSide::Unread {
+                 side = cover;
+             }
+             Rung::Answers(Ok(cover))
+         }
+-        Ok(LocusMeetings::Points { .. } | LocusMeetings::Along) => Rung::Passes,
+-        Ok(LocusMeetings::Unread) => Rung::InBand(()),
++        Ok(LocusMeetings::Points { .. } | LocusMeetings::Along) => {
++            rv.push("passes".into());
++            Rung::Passes
++        }
++        Ok(LocusMeetings::Unread) => {
++            rv.push("OPEN".into());
++            if rv_is("inbandpass") { Rung::Passes } else { Rung::InBand(()) }
++        }
+         Err(fault) => Rung::Aborts(Err(fault)),
+     };
+     let unread = super::CoverSide::Unread;
+     // any-climb: pin — a_face_whose_rim_is_in_band_leaves_the_edge_to_the_other
+-    match climb_agreeing::<T, _, _, _>(rims, clear_of, |one, other| match (one, other) {
++    let climbed = climb_agreeing::<T, _, _, _>(rims, clear_of, |one, other| match (one, other) {
+         (Ok(one), Ok(other)) => one == other || *one == unread || *other == unread,
+         (Ok(_), Err(_)) | (Err(_), _) => false,
+-    }) {
++    });
++    if std::env::var("RVLOG").is_ok() && !rv.is_empty() {
++        let off = ends.map(|(_, p)| format!("{:?}", geom_brep::implicit_residual(surface, p)));
++        println!("RIMS {} | {:?} {off:?}", rv.join(" "), curve.carrier().kind());
++    }
++    match climbed {
+         Ok(Climb::Answered { answer, .. }) => answer.map(drop)?,
+         Ok(Climb::Passed | Climb::Undecided(())) => return Ok(None),
+         Err(_) => {
