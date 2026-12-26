@@ -117,6 +117,8 @@ mod a_turned_blend_beside_a_cone_or_another_blend_imports_as_built;
 mod a_turned_seam_round_trips;
 #[path = "a_vertex_its_description_fixes_is_built_where_its_surfaces_meet.rs"]
 mod a_vertex_its_description_fixes_is_built_where_its_surfaces_meet;
+#[path = "a_wall_torn_by_its_weights_does_not_import.rs"]
+mod a_wall_torn_by_its_weights_does_not_import;
 #[path = "a_wide_hole_reaches_each_pole_however_its_edges_split.rs"]
 mod a_wide_hole_reaches_each_pole_however_its_edges_split;
 #[path = "an_edge_against_a_decimal_knot_column_is_carried_on_the_column_run_back.rs"]
@@ -139,6 +141,8 @@ mod cert1_r1_import_probes;
 mod cert_n2r2_consumer_probes;
 #[path = "chart_singularity_vertex.rs"]
 mod chart_singularity_vertex;
+#[path = "conic_cut_cones_read_back.rs"]
+mod conic_cut_cones_read_back;
 #[path = "corpus_fold.rs"]
 mod corpus_fold;
 #[path = "curve_promotion_report.rs"]

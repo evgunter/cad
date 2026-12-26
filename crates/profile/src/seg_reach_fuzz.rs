@@ -38,7 +38,7 @@ test_utils::gated_to![
 
 use core::f64::consts::{PI, TAU};
 
-use geom_core::{Arc2, Band, Decide, Interval, Point2, Tol};
+use geom_core::{Arc2, Band, Interval, Point2, Tol};
 use test_utils::fuzz;
 
 use crate::Segment;
@@ -244,7 +244,7 @@ enum Read {
     Unbuilt,
 }
 
-fn kernel<T: Decide>(s1: Shape, s2: Shape, band: Band) -> Read {
+fn kernel<T: geom::StoresFoot>(s1: Shape, s2: Shape, band: Band) -> Read {
     let build = |s: Shape| {
         let pt = |p: P| Point2::new(T::from_f64(p.0), T::from_f64(p.1));
         let [a, b] = s.ends();
@@ -267,7 +267,7 @@ fn kernel<T: Decide>(s1: Shape, s2: Shape, band: Band) -> Read {
     let (Some((seg1, read1)), Some((seg2, read2))) = (build(s1), build(s2)) else {
         return Read::Unbuilt;
     };
-    match pair_contacts(&seg1, &seg2, None, band) {
+    match pair_contacts(&seg1, &seg2, &[], band) {
         Ok(PairOutcome::Contacts(contacts)) => Read::Contacts(contacts.len(), read1, read2),
         Ok(PairOutcome::Overlap) => Read::Contacts(1, read1, read2),
         Err(_) => Read::Escalated,
@@ -526,7 +526,7 @@ fn oracle_slack(s1: Shape, s2: Shape) -> f64 {
 /// counterexamples, the draws that escalated, and the draws the oracle
 /// could not resolve at ε (its slack past a quarter of ε), which no
 /// draw counts.
-fn sweep<T: Decide>(
+fn sweep<T: geom::StoresFoot>(
     scalar: &str,
     rng: &mut fuzz::Rng,
     n: usize,
@@ -748,12 +748,12 @@ enum Judged {
 /// Judges `s1` into the joint `v` and `s2` out of it as one
 /// loop's adjacent pair (`validate::judge_pair`, the shared-vertex
 /// discount included), the loop closed by a line.
-fn judge_joint<T: Decide>(s1: Shape, s2: Shape, v: P, band: Band) -> Judged {
+fn judge_joint<T: geom::StoresFoot>(s1: Shape, s2: Shape, v: P, band: Band) -> Judged {
     judge_joint_at(T::from_f64, s1, s2, v, band)
 }
 
 /// [`judge_joint`], each stored number taken through `lift`.
-fn judge_joint_at<T: Decide>(
+fn judge_joint_at<T: geom::StoresFoot>(
     lift: impl Fn(f64) -> T,
     s1: Shape,
     s2: Shape,

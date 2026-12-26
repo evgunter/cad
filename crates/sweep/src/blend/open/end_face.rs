@@ -1837,7 +1837,7 @@ mod tests {
             (
                 Curve3::Line(geom::Line {
                     origin: o,
-                    dir: geom_core::UnitVec3::squared(d),
+                    dir: geom_core::UnitVec3::along(d),
                 }),
                 (0.0, d.norm()),
             )

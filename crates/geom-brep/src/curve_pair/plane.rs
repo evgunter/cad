@@ -71,21 +71,21 @@
 //! is refused ([`PlanePairRefusal::NoArm`]) and is not handed to the 3-D
 //! walk.
 
-use geom::{Curve3, CurveKind, Frame, StoresFoot, Surface};
+use geom::{Curve3, CurveKind, EllipseInvalid, Frame, StoresFoot, Surface};
 use geom_core::{
-    Arc2, ArcSweep, Band, Decide, Margin, Point2, Point3, Real, RigidMotion, Sign, Size,
-    SizeRefusal, UnitVec2, Vec2, Vec3,
+    Affine3, Arc2, ArcSweep, Band, Decide, Ellipse2, Margin, Point2, Point3, Real, RigidMotion,
+    Sign, Size, SizeRefusal, UnitVec2, Vec2, Vec3,
 };
 
 use super::on_surface::Charted;
-use super::pose::{Coplanarity, first_road};
+use super::pose::{Coplanarity, conic_of, first_road, one_curve_gap};
 use super::{
     Hit, MeetFault, MeetRead, MeetRefusal, Meeting, MeetingKind, Meetings, Method, Parting, Span,
     SpanEnd,
 };
-use crate::SketchLine;
 use crate::keys::SurfaceKey;
 use crate::roots::Unsettled;
+use crate::{SketchLine, placed_ellipse};
 
 /// **Two spans in one plane** (module docs), held in the plane's
 /// coordinates.
@@ -148,7 +148,8 @@ pub enum PlanePairRefusal {
 #[derive(Clone, Debug)]
 pub struct SketchSpan<T: Real>(InPlane<T>);
 
-/// Why a sketch's arc is no span ([`SketchSpan::arc`]). A validated
+/// Why a sketch's arc is no span ([`SketchSpan::arc`],
+/// [`SketchSpan::ellipse`]). A validated
 /// profile's arc never refuses.
 #[derive(Clone, Debug, PartialEq)]
 pub enum SketchSpanRefusal {
@@ -156,6 +157,23 @@ pub enum SketchSpanRefusal {
     NoTurn,
     /// An arc's radius is no size.
     Radius(SizeRefusal),
+    /// One of an ellipse arc's semi-axes is no size.
+    SemiAxis(SizeRefusal),
+    /// An ellipse arc's principal direction decides no frame.
+    Ellipse(EllipseInvalid),
+}
+
+impl SketchSpanRefusal {
+    /// What the segment lacks, as a clause.
+    #[must_use]
+    pub const fn sentence(&self) -> &'static str {
+        match self {
+            Self::NoTurn => "which way an arc sweeps is not decided",
+            Self::Radius(_) => "an arc's radius is not decided a length",
+            Self::SemiAxis(_) => "an ellipse arc's semi-axis is not decided a length",
+            Self::Ellipse(_) => "an ellipse arc's principal direction does not decide a frame",
+        }
+    }
 }
 
 impl<T: Decide> SketchSpan<T> {
@@ -183,7 +201,7 @@ impl<T: Decide> SketchSpan<T> {
     ///
     /// [`SketchSpanRefusal`].
     pub fn arc(a: Point2<T>, b: Point2<T>, arc: Arc2<T>) -> Result<Self, SketchSpanRefusal> {
-        let turn = turn_of(arc)?;
+        let turn = turn_of(arc.sweep)?;
         let radius = Size::new(arc.radius).map_err(SketchSpanRefusal::Radius)?;
         let seamed = RigidMotion::world().spun_toward(a - arc.centre);
         let run = match turn {
@@ -197,6 +215,44 @@ impl<T: Decide> SketchSpan<T> {
             ends: [lifted(a), lifted(b)],
             endless: false,
         }))
+    }
+
+    /// **The ellipse arc from `a` to `b` as a span**, the three as a
+    /// [`crate::SketchSegment::Ellipse`] holds them: `ellipse`
+    /// ([`placed_ellipse`]) run the way it sweeps, over `(0, |ΔE|)`, its
+    /// parameter zero at `a`'s phase. A full turn has a seam and no ends
+    /// ([`Self::endless`]).
+    ///
+    /// # Errors
+    ///
+    /// [`SketchSpanRefusal`].
+    pub fn ellipse(
+        a: Point2<T>,
+        b: Point2<T>,
+        ellipse: Ellipse2<T>,
+    ) -> Result<Self, SketchSpanRefusal> {
+        let turn = turn_of(ellipse.sweep)?;
+        for semi in [ellipse.semi_u, ellipse.semi_v] {
+            Size::new(semi).map_err(SketchSpanRefusal::SemiAxis)?;
+        }
+        let phase = ellipse.phase_at(a);
+        let (carrier, stop) = placed_ellipse(a, ellipse, turn, phase, Affine3::identity())
+            .map_err(SketchSpanRefusal::Ellipse)?;
+        Ok(Self(InPlane {
+            carrier,
+            params: (T::zero(), stop),
+            ends: [lifted(a), lifted(b)],
+            endless: false,
+        }))
+    }
+
+    /// **How far the two spans' carriers are from one curve**: the margin
+    /// that [`InOnePlane::meet`] decides it on, its rounding charged. `None`
+    /// where either is a line.
+    #[must_use]
+    pub fn carriers_gap(&self, other: &Self) -> Option<T> {
+        let (a, b) = (conic_of(&self.0.carrier), conic_of(&other.0.carrier));
+        Some(one_curve_gap(&a.ok()?, &b.ok()?))
     }
 
     /// The same span with no ends ([`Span::endless`]): a full turn whose
@@ -213,10 +269,10 @@ impl<T: Decide> SketchSpan<T> {
 
 /// The way an arc sweeps, by its sweep's sign: structure, which no band
 /// reads.
-fn turn_of<T: Decide>(arc: Arc2<T>) -> Result<ArcSweep, SketchSpanRefusal> {
-    if arc.sweep.structure_positive() {
+fn turn_of<T: Decide>(sweep: T) -> Result<ArcSweep, SketchSpanRefusal> {
+    if sweep.structure_positive() {
         Ok(ArcSweep::Ccw)
-    } else if (T::zero() - arc.sweep).structure_positive() {
+    } else if (T::zero() - sweep).structure_positive() {
         Ok(ArcSweep::Cw)
     } else {
         Err(SketchSpanRefusal::NoTurn)
@@ -473,7 +529,8 @@ impl<T: Decide> Chart<T> {
         // rounds is of the conic's size.
         let p = own.eval(mid);
         let to = self.vector(at.u_ref() * p.x + at.v_ref() * p.y);
-        let moved = Vec3::new(to.x, to.y, T::zero()) - (run.u().get() * p.x + run.v().get() * p.y);
+        let moved =
+            Vec3::new(to.x, to.y, T::zero()) - (run.linear().c0 * p.x + run.linear().c1 * p.y);
         Frame::of_motion(&run.with_origin(self.point(at.origin()) + moved))
     }
 
