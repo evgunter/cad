@@ -350,14 +350,25 @@ fn measure_where_the_bite_refuses() {
     for (pose, posed) in poses(&body) {
         let got = verdict(what, &posed);
         let line = match &got {
-            Embedding::Refused(EngineRefusal::Uncertified { a, b, shared, arm, spent }) => {
+            Embedding::Refused(EngineRefusal::Uncertified {
+                a,
+                b,
+                shared,
+                arm,
+                spent,
+            }) => {
                 let cell = match shared {
                     topo::clearance::SharedCell::Edge(e) => {
                         let (p, q) = base.edge_vertices(*e).unwrap();
                         let (p, q) = (pts[&p], pts[&q]);
                         format!(
                             "edge {e:?} ({:.3},{:.3},{:.3})z-({:.3},{:.3},{:.3})z",
-                            p.x / Z, p.y / Z, p.z / Z, q.x / Z, q.y / Z, q.z / Z
+                            p.x / Z,
+                            p.y / Z,
+                            p.z / Z,
+                            q.x / Z,
+                            q.y / Z,
+                            q.z / Z
                         )
                     }
                     other => format!("{other:?}"),
