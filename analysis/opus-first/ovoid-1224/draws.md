@@ -135,3 +135,5 @@ PR 10743: g8's second reading 12:52Z, 01103fd2ed, NOT-MERGEABLE-AS-IS 1/2/3. F1 
 PR 11566 (the spheroid's volume and area): single, FULL, M; reviewer t3 from 2026-12-26T12:54Z, frozen head c887cc660e, base dd477bda3b. No draw, no row.
 
 PR 11541: v7 (R2) reported 12:55Z, 8ef21eea8d, APPROVE-WITH-FIXES 0/7/6. Both in; union of the fixes sent to the lane 12:56Z. Order for the blind coding by one urandom byte: 35, so A = v7, B = k3.
+
+PR 11541: blind coding in, coding-11541.md. Tally 0 (no MAJOR in either).
