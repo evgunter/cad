@@ -25,3 +25,18 @@ They are the interval extension of the table and must enclose ψ. Nothing ties t
 ## Owed
 
 Either derive the box forms from the table (a range-valued reading of `ChartChannels`, with the quarter rotation through `geom::Quarter`, which `rotate_box` already takes), or keep the hand spelling and add a kept row: each box form encloses `raw` at points sampled in the box, on every chart, at both nappes and at every centre (the review's `probe_box_encloses_eval` on `review/6500-full`).
+
+## Read 2026-12-26 (nothing run)
+
+Part of the "kept row" option now exists.
+`geom-brep/src/pcurve_cache/projected/sweep_rows.rs`
+(`the_swept_box_is_every_parts_hull_from_a_few_of_them` at `f64`,
+`the_swept_box_certifies_every_point_at_interval`) samples 21 points a span
+and holds `image.eval` inside both `chart_box` and `sweep_box`. Its surfaces
+(`cases`) are a cylinder and a torus only, on spline nets.
+
+So on what I read, the sphere's and the cone's `v` channels in
+`ProjectedImage::window`, the cone's other nappe and a conic carrier have no
+such row there. The box forms are still spelled by hand (`window`, `tube_box`,
+`rho_range`). The smaller next step is to add sphere and cone cases, one on
+each nappe, to `cases`.

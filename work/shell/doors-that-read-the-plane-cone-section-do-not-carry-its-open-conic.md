@@ -58,3 +58,47 @@ parabola and hyperbola", PR 5652) bears on how far to spread it.
 - 2026-12-23 — P1, from P2: a design page marks this as *Not yet*, and
   an ordinary cut, a plane parallel to a cone's axis, refuses in the
   Boolean, the split and two offset doors.
+
+- 2026-12-23 (`shell/open-conic`): the Boolean carries it. What was
+  learned:
+  - **It needed no crossing layer.** Once the value lists each branch
+    with its arc over the region (`pair_section/plane_cone.rs`,
+    `ConicBranch::arc_over`), the carried lane chords it as it does any
+    spline component. The earlier reading here, that the Boolean lacked
+    one for a NURBS carrier, was wrong.
+  - **An arc of several quadratic spans rested on no edge.** Two spans
+    met at a double knot, and tier 3 reads an edge's `C¹` off its knots
+    (`[topology]`, `CreasedCurve`). The branch is one homogeneous
+    quadratic, so simple knots put into it leave it the same curve: the
+    arc is one spline on simple knots at any length, each span weighing
+    at most 5/4 and turning through at most a right angle
+    (`conic_arc.rs`, "The arc").
+  - **A long arc's speed ranges over many orders, and it passes the apex
+    as close as it likes**, so a reader that bounds it whole, or in even
+    pieces, refuses or runs out of pieces. Five read it by its own spans
+    or halve a piece that is too long for what it stands beside: the
+    point walk and the curvature bound
+    (`geom::carrier_speed::speed_inf_between`, `curvature_hi_over`), the
+    curve pairs' meeting walk, the section's bounds
+    (`section_bounds.rs`) and a cone net's envelope
+    (`pcurve_cache/projected.rs`, `axis_cuts`). The mesher does not yet
+    (`a-spline-edge-is-chorded-at-its-fastest-spans-step`). A cone a
+    metre high cut ten micrometres off its axis builds at ε 1e-9.
+  - **A section decided a parabola still has its own `K`.** Minted with
+    `K` zero it stood off the true curve by more than the band a metre
+    down, and sites on it were on no component. It is minted as the
+    conic it is.
+  - **A second bite through one cone wall refused `RingHomingAmbiguous`.**
+    The first bite's run borders the piece it leaves on every side, so no
+    path had an end off the run. A ring no path places is now read by its
+    vertices through the point-in-face door
+    (`chord_join::ring_in_run`), on every curved wall.
+  - A split beside such an edge is
+    `split-beside-a-nurbs-edge-refuses-run-edge-carrier`.
+  - What it still refuses, each with a row:
+    `a-cut-within-a-thousand-epsilon-of-a-cones-axis-runs-the-meeting-walk-out`,
+    `a-section-turning-micrometres-from-an-apex-owes-a-tube-that-cannot-pass`,
+    `a-box-edge-that-touches-a-cone-at-its-sections-vertex-refuses-the-pierce`,
+    `a-plane-a-hair-steeper-than-a-cones-generator-escalates-its-section`,
+    `a-hyperbolas-arc-is-not-minted-at-an-enclosure-scalar`,
+    `a-site-between-a-hyperbolas-two-branches-ends-as-a-kernel-defect`.

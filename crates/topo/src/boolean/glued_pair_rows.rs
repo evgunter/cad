@@ -9,6 +9,7 @@ use super::{Glue, GluedPairs, glue, verify_glued_contacts};
 use crate::AtRestBody;
 use crate::boolean::fan::FanRead;
 use crate::contact::GlueClass;
+use crate::face_boxes::Indexed;
 use crate::face_normal::face_carrier_desc;
 use crate::test_support::finished;
 use crate::test_support_fixtures::{
@@ -25,11 +26,16 @@ fn band() -> Band {
     Band::linear(tol()).unwrap()
 }
 
+/// `body` as the door reads it.
+fn indexed(body: &crate::Body<f64>) -> Indexed<'_, f64> {
+    Indexed::fresh(body, band())
+}
+
 /// The glue door over `a` and `b`, as a boolean runs it: the pairs it
 /// decided, and the index the consuming sites read them through.
 fn door(a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> (Glue<f64>, GluedPairs<f64>) {
     let none = Glue::none();
-    let decls = glue::decided_glue(a, b, &none, band())
+    let decls = glue::decided_glue(&indexed(a), &indexed(b), &none, band())
         .unwrap()
         .into_owned();
     let verified = verify_glued_contacts(a, b, &decls, band()).unwrap();
@@ -121,18 +127,62 @@ fn a_glued_sector_with_an_in_band_tilt_at_its_arm_lumps_as_glued() {
         .iter()
         .map(|&(x, y)| (c[0] + 1.05 * (x - c[0]), c[1] + 1.05 * (y - c[1])))
         .collect();
-    let lower = finished(
-        "the lower prism",
-        prism_z::<f64>(&scaled, -1.0, 0.0, tol()).body,
-        tol(),
-    );
     // Square to the bisector at the first corner, in the plane.
     let axis = [-0.5, h, 0.0];
+    unites_as_glued_though_tilted_in_band(&scaled, &tri, (c, axis));
+}
+
+/// **A glued sector's divider, its tilt at its arm in band.** The corner
+/// of the row above, reflex: a chevron whose notch, a three-quarter-turn
+/// corner between two unit sides, stands inside the lower prism's top. The
+/// corner is wider than a half turn, so it is divided, and the divider
+/// leaves along the steepest line of the tilt: `1.1·ε` off the top at the
+/// unit arm, in band, where each side reads Zero (`cos 45°` of it). Inside
+/// a sector of the glued face the divider lies in the top by the record;
+/// a pierce that measured it would refuse.
+#[test]
+fn a_glued_sectors_divider_in_band_at_its_arm_lies_in_the_partner() {
+    let s = core::f64::consts::FRAC_1_SQRT_2;
+    let chevron = [(0.0, 0.0), (-s, -s), (0.2, 0.0), (-s, s)];
+    let around = [(-0.72, -0.73), (0.215, -0.03), (0.215, 0.03), (-0.72, 0.73)];
+    // The centre of the chevron's box. The lower top's own is 0.87 in
+    // half-diagonal, so over it the tilt is under the zero band.
+    let c = [(0.2 - s) / 2.0, 0.0, 0.0];
+    unites_as_glued_though_tilted_in_band(&around, &chevron, (c, [0.0, 1.0, 0.0]));
+}
+
+/// **A glued sector's edge, its tilt at its arm in band.** The first row's
+/// two triangles, the upper one turned about the line square to its first
+/// side: that side leaves its first corner `1.1·ε` off the lower top at the
+/// unit arm, in band, and bounds a face glued to it, so it lies in the top
+/// by the record. A pierce that measured the side there would refuse.
+#[test]
+fn a_glued_sectors_edge_in_band_at_its_arm_lies_in_the_partner() {
+    let h = 3f64.sqrt() / 2.0;
+    let tri = [(0.0, 0.0), (1.0, 0.0), (0.5, h)];
+    let c = [0.5, h / 3.0, 0.0];
+    let scaled = tri.map(|(x, y)| (c[0] + 1.05 * (x - c[0]), c[1] + 1.05 * (y - c[1])));
+    unites_as_glued_though_tilted_in_band(&scaled, &tri, (c, [0.0, 1.0, 0.0]));
+}
+
+/// A unit-high prism on `upper` rests on one on `lower`, turned about the
+/// line `about` in its base by `1.1·ε`: the door glues the two, `Rest`,
+/// the tilt at a unit arm is in band, and the two unite in either order.
+fn unites_as_glued_though_tilted_in_band(
+    lower: &[(f64, f64)],
+    upper: &[(f64, f64)],
+    (c, axis): ([f64; 3], [f64; 3]),
+) {
+    let lower = finished(
+        "the lower prism",
+        prism_z::<f64>(lower, -1.0, 0.0, tol()).body,
+        tol(),
+    );
     let theta = 1.1 * band().zero();
     let mut body = crate::body::Body::<f64>::new();
     prism_ops(
         &mut body,
-        &tri,
+        upper,
         (0.0, 1.0),
         |x, y, z| turned([x, y, z], c, axis, theta),
         FaceGeometry::Certified,
@@ -146,7 +196,13 @@ fn a_glued_sector_with_an_in_band_tilt_at_its_arm_lumps_as_glued() {
         .pairs
         .iter()
         .find(|p| p.class() == GlueClass::Rest)
-        .expect("the door glues the top against the tilted bottom, Rest");
+        .unwrap_or_else(|| {
+            panic!(
+                "the door glues the top against the tilted bottom, Rest: {:?}, {:?}",
+                decls.pairs,
+                super::union(&lower, &upper, tol()).err()
+            )
+        });
     let (na, nb) = match (
         face_carrier_desc(&lower, glued.a).unwrap(),
         face_carrier_desc(&upper, glued.b).unwrap(),
@@ -403,7 +459,7 @@ fn a_glued_tangency_records_the_margin_the_door_certified() {
     let x = 1.0 + 0.3 * band().zero();
     let b = brick::<f64>((x, x + 1.0), (-0.5, 0.5), (0.0, 1.0), tol());
     let none = Glue::none();
-    let decls = glue::decided_glue(&a, &b, &none, band())
+    let decls = glue::decided_glue(&indexed(&a), &indexed(&b), &none, band())
         .unwrap()
         .into_owned();
     let tangent: Vec<_> = decls
@@ -496,7 +552,7 @@ fn a_glued_rest_pair_records_the_margin_the_door_decided() {
         tol(),
     );
     let none = Glue::none();
-    let decls = glue::decided_glue(&lower, &upper, &none, band())
+    let decls = glue::decided_glue(&indexed(&lower), &indexed(&upper), &none, band())
         .unwrap()
         .into_owned();
     let rest: Vec<_> = decls
@@ -654,7 +710,7 @@ fn a_tangency_along_a_line_glues_with_both_cover_directions() {
     ));
     for (what, a, wall, b) in &cases {
         let none = Glue::none();
-        let decls = glue::decided_glue(a, b, &none, band())
+        let decls = glue::decided_glue(&indexed(a), &indexed(b), &none, band())
             .unwrap()
             .into_owned();
         let tangent: Vec<_> = decls
@@ -715,7 +771,7 @@ fn a_tangency_along_a_line_glues_with_both_cover_directions() {
 fn a_glued_verdict_is_read_over_every_face_its_glue_moves() {
     let (brick, face, wall, [w1, w2]) = brick_against_a_wall_on_one_record();
     let b = &wall;
-    let decls = glue::decided_glue(&brick, b, &Glue::none(), band())
+    let decls = glue::decided_glue(&indexed(&brick), &indexed(b), &Glue::none(), band())
         .unwrap()
         .into_owned();
     let decided = decls.one_carrier_faces();

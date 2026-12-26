@@ -139,4 +139,4 @@ other crate's suite fails at any of the three. On
 diagonal on five of them.
 
 A conic still derives the second direction that its frame stores:
-`work/conic/a-conic-derives-the-second-direction-its-frame-stores.md`.
+`work/curve/a-conic-derives-the-second-direction-its-frame-stores.md`.

@@ -112,8 +112,8 @@
 //!
 //! # Survival
 //!
-//! Tool state survives a picked reference vanishing (GQ7's recorded
-//! constraint): [`PlacementEditor::reconcile`] re-reads each held pick against
+//! Tool state survives a picked reference vanishing:
+//! [`PlacementEditor::reconcile`] re-reads each held pick against
 //! the landed pair and **empties the seat of each lost pick**, typed
 //! ([`PlacementEvent::PickLost`]) — the seated tools' rule
 //! ([`crate::seats`]). No pick moves between seats.
@@ -1959,6 +1959,7 @@ impl Shape {
                 S::Cylinder => "cylindrical",
                 S::Cone => "conical",
                 S::Sphere => "spherical",
+                S::Spheroid => "spheroidal",
                 S::Torus | S::Spindle => "ring-shaped",
                 S::Nurbs | S::Approx => "freeform",
             },
@@ -2012,10 +2013,17 @@ fn listed(items: &[&str], last: &str) -> String {
 }
 
 /// **What `seat` of a mate of `kind` reads, to pick**: `a flat face`,
-/// `a straight or round edge`, the words of every [`Shape`] it reads.
+/// `a straight or round edge`, the words of every [`Shape`] it reads. A
+/// spheroid is left out, though it is read: no feature makes a face on one
+/// (`work/ovoid/the-revolve-mints-a-spheroid-from-an-ellipse-arc-centred-on-its-axis.md`),
+/// so there is none to pick.
 fn pickable(kind: VarKind, seat: MateSeat) -> String {
+    use pncad::geom::SurfaceKind;
+    let spheroid = Some(pose::Carrier::Surface(SurfaceKind::Spheroid));
     let mut nouns: Vec<(&str, Vec<&str>)> = Vec::new();
-    for shape in Shape::all().filter(|shape| shape.reading(kind, seat).is_some()) {
+    for shape in Shape::all()
+        .filter(|shape| shape.carrier != spheroid && shape.reading(kind, seat).is_some())
+    {
         let (adjective, noun) = shape.words();
         let at = nouns.iter().position(|(held, _)| *held == noun);
         let at = at.unwrap_or_else(|| {
@@ -2166,12 +2174,10 @@ pub enum Built {
     Through,
     /// `Flag`: the flag of a face along its edge.
     Flag,
-    /// `Cut`: a pose cut by a plane.
+    /// `Cut`: a pose cut by one that crosses it.
     Cut,
     /// `PivotAt`: the pivot of a face at its vertex.
     PivotAt,
-    /// `Meet`: the axis two planes meet in.
-    Meet,
     /// `Slide`: a pose slid along a direction.
     Slid,
     /// `Spin`: a pose spun about an axis.
@@ -2200,8 +2206,8 @@ impl SeatReads {
         role: Option<pose::PoseRole>,
         on: Option<DrawnBody>,
     ) -> Self {
-        // A part of a frame through an axis and a point gives what it is
-        // read as. A part of any other construction, or of a frame read
+        // A part of a frame through an axis and a point, or of a cut, gives
+        // what it is read as. A part of any other construction, or of a frame read
         // through a role, gives nothing of its own: the pose is none of
         // theirs.
         let part = |read: &RoleRead<Operand>| Self::of(doc, read, on);
@@ -2263,7 +2269,6 @@ impl SeatReads {
                 pose::PoseDef::Through { axis, point } => {
                     Self::Built(Built::Through, vec![part(axis), part(point)]).through(role)
                 }
-                pose::PoseDef::Meet { a, b } => built(Built::Meet, a, Some(b)).through(role),
                 pose::PoseDef::Slide { pose, along, .. } => {
                     built(Built::Slid, pose, Some(along)).through(role)
                 }
@@ -2303,7 +2308,7 @@ impl SeatReads {
 
     /// **What the picture lights for the read, in `role`**: each entity on
     /// its body and each datum, each giving what is taken of it; of a frame
-    /// through an axis and a point, each in its own role.
+    /// through an axis and a point, and of a cut, each in its own role.
     fn pairs(&self, role: PairRole, out: &mut Vec<Paired>) {
         match self {
             Self::Entities(names, SeatOn::Body(on), gives) => {
@@ -2402,13 +2407,6 @@ impl SeatReads {
                         said.append(part(0));
                         said.append(Sentence::from(" at "));
                         said.append(part(1));
-                    }
-                    Built::Meet => {
-                        said.append(Sentence::from("the line "));
-                        said.append(part(0));
-                        said.append(Sentence::from(" and "));
-                        said.append(part(1));
-                        said.append(Sentence::from(" meet in"));
                     }
                     Built::Slid | Built::Spun => {
                         said.append(part(0));
@@ -7543,10 +7541,10 @@ mod side_tests {
 
         /// How a mate of `kind` reads `shape`, `None` where it does not.
         fn reads(kind: VarKind, shape: Shape) -> Option<HowRead> {
-            let turned = [S::Cylinder, S::Cone, S::Torus, S::Spindle]
+            let turned = [S::Cylinder, S::Cone, S::Spheroid, S::Torus, S::Spindle]
                 .map(face)
                 .contains(&shape);
-            let centred = [S::Cone, S::Sphere, S::Torus, S::Spindle]
+            let centred = [S::Cone, S::Sphere, S::Spheroid, S::Torus, S::Spindle]
                 .map(face)
                 .contains(&shape);
             let ringed = turned && shape != face(S::Cylinder);
@@ -7625,6 +7623,7 @@ mod side_tests {
                 Some(Surface(S::Cylinder)) => ("cylindrical face", "cylindrical faces"),
                 Some(Surface(S::Cone)) => ("conical face", "conical faces"),
                 Some(Surface(S::Sphere)) => ("spherical face", "spherical faces"),
+                Some(Surface(S::Spheroid)) => ("spheroidal face", "spheroidal faces"),
                 Some(Surface(S::Torus | S::Spindle)) => ("ring-shaped face", "ring-shaped faces"),
                 Some(Surface(S::Nurbs | S::Approx)) => ("freeform face", "freeform faces"),
                 Some(Curve(C::Line)) => ("straight edge", "straight edges"),

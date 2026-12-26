@@ -14,7 +14,7 @@ two cannot drift.
 Refusals are typed: every exception below carries its payload as
 ATTRIBUTES, never as prose to be parsed.
 
-Profile authoring is the PATHS lattice (`Open`, `PathOpen`,
+Profile authoring is the PATHS lattice (`start`, `Open`, `PathOpen`,
 `PathPoint`, `PathDirectedPoint`, `PathAngle`, `PathDirected`,
 the arrival builders, `Start`, `circle`,
 `circle_split`, `ellipse`, `rectangle`) plus the straight-segment shortcut
@@ -377,7 +377,7 @@ class ValidationFinding:
     - `ring_contact_kind` — how a ring meets its face's own outer loop,
       or another ring of that face (`"vertex_vertex"`,
       `"vertex_on_edge"`, `"vertex_on_ring_edge"`, `"edge_along_edge"`,
-      `"edge_edge_point"`, `"circle_circle"`).
+      `"edge_edge_point"`).
       The word says where the ring has to move: a shared position one
       vertex clears, a shared arc no single vertex move separates, or
       a crossing or touching point no vertex carries.
@@ -627,7 +627,8 @@ class StlError(PncadError):
     `variant` is, from the writers' door (the read of whether each
     solid's mesh bounds a region, on the coordinates the file holds):
     `unbalanced_edge`, `winding`, `triangle_side`, `index_out_of_range` or
-    `not_finite`; from the writers: `degenerate_triangle`,
+    `not_finite`; from the writers: `no_triangles`
+    (the mesh is empty, so there is no solid to write), `degenerate_triangle`,
     `too_many_triangles`, `io` or `not_utf8`; or
     `solid_name_unrepresentable`, `binary_header_too_long` or
     `binary_header_sniffs_ascii` from the two validated option values
@@ -686,7 +687,7 @@ class StepImportError(PncadError):
     `unbanded_uncertainty`,
     `malformed_real`, `topology`,
     `assembly`, `adoption`, `not_yet_supported`, `build_escalated`,
-    `build_spent`,
+    `build_spent`, `placements_crossed`, `assembly_spent`,
     `wall_column_structure`, `recognition_ambiguous`,
     `join`, `singularity_undecided`, `singularity_side_undecided`,
     `singularity_meet_unread`, `interpretation`, `placement`,
@@ -736,7 +737,9 @@ class SelectRefusal(PncadError):
     own typed refusal, crossing under its own name.
 
     `reason` is `in_band`, `tied_disagrees`, `unreadable`, `lean_unread`
-    (a face whose lean nothing bounds), `frame_refused` (a candidate's body could not be read into the
+    (a face whose lean nothing bounds), `turn_unread` (an edge whose turn
+    its body keeps no answer to), `no_turn_asked` (`GeomPred.edge_turn`
+    given an empty list), `frame_refused` (a candidate's body could not be read into the
     frame of the plane it is measured from), `not_a_plane`,
     `face_unresolved`, `not_a_length`, `bad_value`,
     `band`, `family` (`select` or `select_where` asked of a family
@@ -776,6 +779,29 @@ class MateError(PncadError):
 
     variant: str
     fault: MateFault
+
+class NoFinerMate(PncadError):
+    """No one mate says what two say together (`Doc.finer_mate`).
+
+    `variant` is the stable tag. A mate that refuses alone keeps the word
+    of that refusal, and `which` says which of the two it is, `held` or
+    `by`: `mate_unoriented` (a plane or an axis mate with no sense, or a
+    flag mate with one), `mate_kinds_differ`, `mate_reversed`,
+    `mate_unread` (a side that reads what the document does not hold) and
+    `mate_side_unevaluated`, with the `side` and the `error` tag of its
+    own refusal. For the two together: `one_mate_enough` (`which` holds
+    what the other asks: write it alone), `no_finer_pose` (they do not cross
+    on `side`, `error`), `mates_opposite` (write the other sense in one of
+    them), `axis_not_square` (a pivot leaves a turn that the plane mate
+    does not: write a frame through the axis and a point), `mates_misfit`
+    (no copy holds both), `one_mate_unwritten` (a `side` that no document
+    stores) and `mates_undecided` (within the tolerance).
+    An attribute is `None` where the reason has none."""
+
+    variant: str
+    which: Optional[str]
+    side: Optional[MateSide]
+    error: Optional[str]
 
 class ProductError(PncadError):
     """The whole-document gather refused. A product is the body the
@@ -1598,8 +1624,8 @@ class Stretched(Generic[_T]):
     """`Stretched(c, along, factor, winding, p)` — `ellipse_to`'s spec:
     the circle about `c` through the tip, stretched by `factor` along
     `along`, a direction of any length, ending at `p`. `p` must lie on that ellipse, and
-    is checked, never moved. A factor whose ellipse the tolerance reads
-    as a circle refuses: `arc_to` writes one."""
+    is checked, never moved. A factor may be as near 1 as you like, and 1
+    draws a circle's arc."""
 
     def __init__(
         self,
@@ -1655,14 +1681,10 @@ _Tangent: TypeAlias = Sweep | ArcLen
 _DirectedIncoming: TypeAlias = _Tangent | End[_Pt] | Radius
 
 class Open:
-    """The entry: nothing bound. A token, not a value you construct."""
+    """The entry of a chain whose first side is an arc that a fillet
+    trims, which names the chain's first point itself. Every other
+    chain begins with `start(p)`. A token, not a value you construct."""
 
-    @staticmethod
-    def at(p: tuple[Length, Length]) -> PathPoint: ...
-    @staticmethod
-    def angle(theta: Angle) -> PathAngle: ...
-    @staticmethod
-    def toward(dx: float, dy: float) -> PathAngle: ...
     @staticmethod
     def arc_fillet(spec: Center[_Pt], radius: Length) -> PathOpen: ...
     @overload
@@ -1962,6 +1984,11 @@ class PathDirected:
 
 Start: Final[StartToken]
 
+def start(p: tuple[Length, Length]) -> PathPoint:
+    """Starts a chain at `p`, its first vertex. Its first direction
+    follows it (`.angle`, `.toward`), or is the one a self-aiming leg
+    leaves along."""
+
 def circle(centre: tuple[_LengthArg, _LengthArg], radius: _LengthArg) -> ClosedLoop:
     """The whole circle as one step. Written in `Length`s it is drawn
     here, and a refusal is raised here. With a `Var` or a `Formula`
@@ -1992,10 +2019,10 @@ def ellipse(
     `along`, and `b` across it, either the longer. Only the ratio of
     `along` is read, but its length is checked as a length in metres is:
     one within the tolerance of zero refuses, so write it near 1. It is one turn counterclockwise from the end of `a`, its
-    `Role.piece(0)`. Two semi-axes that the tolerance reads as equal
-    refuse, naming `circle`. Its arguments are read as `circle`'s are.
-    Not yet: a profile of an ellipse and another loop refuses, and so
-    does an `extrude`, a `revolve`, a `loft` or a `sweep` of one."""
+    `Role.piece(0)`. The two may be equal, and then it is a circle. Its arguments are read as `circle`'s are.
+    Not yet, unless the tolerance reads it as a circle: a profile of an
+    ellipse and another loop refuses, and so does an `extrude`, a
+    `revolve`, a `loft` or a `sweep` of one."""
 def rectangle(
     centre: tuple[_LengthArg, _LengthArg],
     width: _LengthArg,
@@ -2026,23 +2053,26 @@ class TraceTarget:
 
     @staticmethod
     def at_x(x: _LengthArg) -> TraceTarget:
-        """The point along the heading whose sketch `x` is `x`."""
+        """The point along the heading whose sketch `x` is `x`, for a
+        `line_to` alone. The piece's end has that `x`, to the bit. A
+        heading that meets it behind the pen, or outside the session box,
+        or never, refuses at `evaluate`, as does a pen standing on it."""
 
     @staticmethod
     def at_y(y: _LengthArg) -> TraceTarget:
-        """The point along the heading whose sketch `y` is `y`."""
+        """The same for the sketch's `y`."""
 
 _ChainTarget: TypeAlias = TraceTarget | StartToken | tuple[_LengthArg, _LengthArg]
 
 class Chain:
-    """A chain written step by step: start it with `Chain.at`; each
+    """A chain written step by step: start it with `Chain.start`; each
     method answers the chain with one more step. The document holds the
     steps as they are written, and checks them at `evaluate`: a step
     that cannot follow the one before it refuses there, and a chain
     that has not closed yet is unfinished (`Evaluation.unfinished`)."""
 
     @staticmethod
-    def at(x: _LengthArg, y: _LengthArg) -> Chain:
+    def start(x: _LengthArg, y: _LengthArg) -> Chain:
         """A chain starting at `(x, y)`."""
 
     def angle(self, theta: _AngleArg) -> Chain:
@@ -3211,11 +3241,29 @@ class PoseDef:
         face, a curved edge, an edge of another face, and an edge the
         face lies on both sides of refuse `pose_read` at `evaluate`."""
     @staticmethod
-    def cut(plane: _PoseRead, by: _PoseRead) -> PoseDef:
-        """A plane cut by a plane, a flag: `plane` whole, the line `by`
-        crosses it in, and the side of that line behind `by`, where the
-        material of a face read as `by` is. The two faces need share no
-        edge. Parallel planes refuse `pose_degenerate` at `evaluate`."""
+    def cut(pose: _PoseRead, by: _PoseRead) -> PoseDef:
+        """A pose cut by one that crosses it: `pose` held whole, and `by`
+        read only for what `pose` leaves open.
+
+        - A plane cut by a plane is a flag: the line the two cross in, and
+          the side of it behind `by`, where the material of a face read as
+          `by` is. The two faces need share no edge. Its `"line"` is the
+          axis the two planes meet in,
+          `RoleRead(PoseDef.cut(a, b), "line")`.
+        - A plane cut by an axis, or an axis cut by a plane, is a pivot on
+          the first, at the point where they cross.
+        - A flag cut by a plane is a frame: its origin where the flag's
+          line crosses the plane, `z` the flag's normal and `x` along its
+          line.
+
+        So three faces place a block in a corner, with no value left:
+        `cut(cut(bottom, side), front)` mated to the same of the plate's,
+        its first plane flipped inside, `cut(cut(flip(top), side), front)`,
+        for the two that face each other. A flip of the whole frame is
+        another turn, about its x, and stands the block across the line.
+
+        Any other pair refuses `pose_shape` at the edit, and two that do
+        not cross refuse `pose_degenerate` at `evaluate`."""
     @staticmethod
     def pivot(at: _BodyArg, name: str) -> PoseDef:
         """A pivot, an axis with a point on it: a circular edge's axis
@@ -3247,10 +3295,6 @@ class PoseDef:
         """The frame through an axis and a point: origin the foot of the
         point on the axis, `z` the axis, `x` towards the point. A point
         on the axis refuses `pose_degenerate` at `evaluate`."""
-    @staticmethod
-    def meet(a: _PoseRead, b: _PoseRead) -> PoseDef:
-        """The axis two planes meet in. Parallel planes refuse
-        `pose_degenerate` at `evaluate`."""
     @staticmethod
     def flip(pose: _PoseRead) -> PoseDef:
         """The opposite sense of any pose but a point (a flag keeps the
@@ -3354,7 +3398,9 @@ class Formula:
     def turn_over(den: int) -> Formula:
         """The exact angle `turn / den`: a right angle is
         `Formula.turn_over(4)`. `LiteralError` (`kind`
-        `"constant_out_of_range"`) for a zero denominator."""
+        `"constant_out_of_range"`) for a denominator that is not
+        positive or is past 2^53, however wide the int; its `value` is
+        the denominator, or zero for one no float holds."""
     @staticmethod
     def zero(dimension: str) -> Formula:
         """The constant zero at `dimension` (`"length"`, `"angle"`,
@@ -4855,6 +4901,22 @@ class Doc:
         (`constraint_on_non_placement`) for a node that holds no bundle,
         and (`unknown_node`) for one this document does not hold."""
 
+    def finer_mate(
+        self, held: Mate, by: Mate, *, resolver: Optional[Workspace] = None
+    ) -> Mate | None:
+        """The one mate that says what `held` and `by` say together, or
+        `None` where their kinds make none in this order: a flag mate for
+        two plane mates, a pivot mate for a plane and an axis mate, a
+        frame mate for a flag and a plane mate or an axis and a point
+        mate. `held` is held whole, and `by` places only what `held`
+        leaves open. A pivot mate keeps `held`'s sense; in a flag or a
+        frame mate, a `to` pose is flipped where its mate is opposed.
+        Three plane mates are one frame mate, asked twice.
+
+        It evaluates the document and writes the mate only where every
+        place it leaves the copy holds both. `resolver=` reads an
+        instance's part. Raises NoFinerMate."""
+
     def constrain(self, placement: NodeId, mate: Mate) -> MateRef:
         """Add `mate` to `placement`'s bundle and answer the
         constraint's address: the gesture over `DocEdit.add_constraint`,
@@ -5607,8 +5669,8 @@ class Workspace:
         self,
         doc: Doc,
         *,
+        missing: Literal["refuse", "keep"],
         from_: Workspace | Sequence[Workspace] | None = None,
-        missing: Literal["refuse", "keep"] = "refuse",
     ) -> str:
         """Write `doc` into the store as a new `{id}.pncad` and answer
         its path. An id the store already holds refuses
@@ -5622,21 +5684,21 @@ class Workspace:
         the store that holds them named: created first with none
         named, it refuses `not_held` for the first part it pins.
 
-        `missing="keep"` saves anyway: a pinned version nothing holds
-        is left not held, as it already was, so resolving it still
-        refuses — `not_held` where the store has a head of that
-        document, `unknown_id` where it holds nothing of it — and
-        every version the store or a source holds is kept as before. Every write door takes `from_` and
-        `missing`, no source and `"refuse"` by default. Raises
-        WorkspaceError, typed."""
+        `missing` is required, and says what to do about such a
+        version: `"refuse"` writes nothing, and `"keep"` saves anyway.
+        A pinned version nothing holds is then left not held, as it
+        already was, so resolving it still refuses — `not_held` where
+        the store has a head of that document, `unknown_id` where it
+        holds nothing of it — and every version the store or a source
+        holds is kept as before. Raises WorkspaceError, typed."""
 
     def resave(
         self,
         doc: Doc,
         *,
         replaces: ContentPin | Literal["overwrite"],
+        missing: Literal["refuse", "keep"],
         from_: Workspace | Sequence[Workspace] | None = None,
-        missing: Literal["refuse", "keep"] = "refuse",
     ) -> str:
         """Rewrite an EXISTING document's head with `doc`'s current
         state, keeping its path, and answer that path. Never creates:
@@ -5647,7 +5709,11 @@ class Workspace:
         replaces (`current_pin(id)` when it was read), or
         `"overwrite"`. Another head there refuses (`head_moved`,
         `wanted` the head named, `found` the one there) and nothing is
-        written. `from_` and `missing` are as `create` reads them.
+        written.
+
+        `missing` is required, as at `create`: where a pinned version
+        is held nowhere, `"refuse"` writes nothing and `"keep"` saves
+        anyway, leaving it not held. `from_` is as `create` reads it.
         Raises WorkspaceError, typed."""
 
     def save_at(
@@ -5656,8 +5722,8 @@ class Workspace:
         target: str,
         *,
         replaces: ContentPin | Literal["overwrite"],
+        missing: Literal["refuse", "keep"],
         from_: Workspace | Sequence[Workspace] | None = None,
-        missing: Literal["refuse", "keep"] = "refuse",
     ) -> str:
         """Save `doc` at `target`, a save file of this store, and
         answer its path — the ordinary "save at path", the FIRST of
@@ -5691,7 +5757,9 @@ class Workspace:
         different root is a different store, and copying a document
         between stores is not this door.
 
-        `from_` and `missing` are as `create` reads them.
+        `missing` is required, as at `create`: where a pinned version
+        is held nowhere, `"refuse"` writes nothing and `"keep"` saves
+        anyway, leaving it not held. `from_` is as `create` reads it.
 
         Raises WorkspaceError, typed."""
 
@@ -5700,8 +5768,8 @@ class Workspace:
         doc: Doc,
         target: str,
         *,
+        missing: Literal["refuse", "keep"],
         from_: Workspace | Sequence[Workspace] | None = None,
-        missing: Literal["refuse", "keep"] = "refuse",
     ) -> tuple[str, str]:
         """Save `doc` AS A NEW DOCUMENT — the same content under a
         fresh random identity, at `target` (a save file of this store,
@@ -5721,8 +5789,11 @@ class Workspace:
         differ, in the `id:` header line and the snapshot's own id.
 
         `doc` is not modified: its identity is the caller's value and
-        the fresh one is answered here. `from_` and `missing` are as
-        `create` reads them.
+        the fresh one is answered here.
+
+        `missing` is required, as at `create`: where a pinned version
+        is held nowhere, `"refuse"` writes nothing and `"keep"` saves
+        anyway, leaving it not held. `from_` is as `create` reads it.
 
         Raises WorkspaceError, typed."""
 
@@ -5816,6 +5887,7 @@ class SegTag:
     AtFacing: Final[SegTag]
     SubArc: Final[SegTag]
     SubArcJoint: Final[SegTag]
+    Turn: Final[SegTag]
     Leg: Final[SegTag]
     LegJoint: Final[SegTag]
     Band: Final[SegTag]
@@ -5918,6 +5990,7 @@ class SurfaceKind:
     Cylinder: Final[SurfaceKind]
     Cone: Final[SurfaceKind]
     Sphere: Final[SurfaceKind]
+    Spheroid: Final[SurfaceKind]
     Torus: Final[SurfaceKind]
     Spindle: Final[SurfaceKind]
     Nurbs: Final[SurfaceKind]
@@ -5946,6 +6019,22 @@ class Lean:
     Parallel: Final[Lean]
     Both: Final[Lean]
 
+class EdgeTurn:
+    """Which way an edge turns, by the angle its material fills there
+    (`GeomPred.edge_turn`). `Convex` is less than a half turn (the
+    outside of a box, the rim of a drilled hole), `Concave` more than one
+    (the foot of a boss, the floor of a pocket), and `Smooth` a half turn:
+    the two faces share a tangent plane and carry on past each other, as a
+    fillet does into the wall beside it.
+
+    The word is about the angle and not about contact: an edge where the
+    material thins to nothing is `Convex`, though its faces are tangent
+    there, and one where the gap thins to nothing is `Concave`."""
+
+    Convex: Final[EdgeTurn]
+    Smooth: Final[EdgeTurn]
+    Concave: Final[EdgeTurn]
+
 class SegPat:
     """A pattern over ONE role segment: which variant, which side,
     what its sub-name arguments look like."""
@@ -5965,15 +6054,27 @@ class SegPat:
 
 class NamePat:
     """A pattern over a whole stable name: entity kind, minting node,
-    and the exact shape of the role path."""
+    and the shape of the role path."""
 
     @staticmethod
     def any() -> NamePat: ...
     @staticmethod
     def of_kind(kind: EntityKind) -> NamePat: ...
     def node(self, node: NodeId) -> NamePat: ...
-    def path(self, path: list[SegPat]) -> NamePat: ...
-    def seg(self, seg: SegPat) -> NamePat: ...
+    def path(self, path: list[SegPat]) -> NamePat:
+        """Constrain the role path, segment for segment. Which piece of
+        a thing a name is may be left out: `[LoftWall]` matches every
+        piece of a loft's wall, so one drawn side may answer with several
+        names, and `[LoftWall, SubArc]` the pieces of the cut arcs alone.
+        Not yet: a rim or a seam cut where its crease turns is
+        `[RimEdge, Fragment]`, which `[RimEdge]` misses
+        (`work/refs/a-pattern-of-a-loft-edge-misses-its-pieces-where-it-turns.md`).
+        A seam junction's lines, a set, come in any order."""
+
+    def seg(self, seg: SegPat) -> NamePat:
+        """Constrain the role path to ONE segment, or to the pieces of
+        what that segment names."""
+
     def matches(self, name: str) -> bool:
         """Whether a materialized name matches. `name` is the opaque
         text a materializer answered with — the BINDING reads it (the
@@ -6006,7 +6107,7 @@ class GeomPred:
     total, cannot refuse — while `plane_distance` and `face_lean` are
     real length comparisons through the margin funnel, whose in-band
     candidates refuse as `SelectRefusal` rather than being silently included or
-    dropped."""
+    dropped. `edge_turn` is neither: see it."""
 
     @staticmethod
     def curve_kind(kinds: CurveKind | list[CurveKind]) -> GeomPred:
@@ -6070,6 +6171,24 @@ class GeomPred:
         leaves the faces of the other kinds out of the answer, so look at
         them by themselves."""
 
+    @staticmethod
+    def edge_turn(turns: EdgeTurn | list[EdgeTurn]) -> GeomPred:
+        """KEPT: the edge turns one of these ways, by the angle its
+        material fills there. A list is a set:
+        `[EdgeTurn.Convex, EdgeTurn.Concave]` is the sharp edges.
+
+        It reads what the kernel decided when it accepted the body, so it
+        has no margin. It refuses `SelectRefusal`: `no_turn_asked` on an
+        empty list, and `turn_unread` where the body keeps no answer to
+        an edge. That is ordinary beside a spline face: a loft that wraps
+        one outline onto another has such seams. The message names the
+        first and counts the others. An atom earlier in the list that
+        tells such edges from the rest, where there is one, leaves them
+        unread and out of the answer, so look at them by themselves.
+        Often there is none: the other seams of that loft have the same
+        role and the same kinds, and do have an answer. Non-edge names
+        never match."""
+
 
 # Minting a revolve's role name: the four doors that ANSWER a name
 # rather than selecting one. `select` answers names FROM an
@@ -6119,7 +6238,10 @@ def carried(node: NodeId, read: Var, inner: str) -> str:
 
 class MassProperties:
     """Volume in m^3 and area in m^2 — dimensions outside D6's closed
-    set, so they cross as canonical-unit floats."""
+    set, so they cross as canonical-unit floats. Each is the middle of
+    an enclosure whose half-width is the pad beside it, and the true
+    value is within the two up to floating-point rounding. The repr
+    shows both: `volume=9.0 ± 0.0 m^3`."""
 
     @property
     def volume(self) -> float: ...
@@ -6436,11 +6558,27 @@ class PlacedInstance:
     @property
     def transform(self) -> Optional[int]: ...
     @property
+    def within(self) -> list[HeldBy]:
+        """The placements of the assemblies that hold this occurrence,
+        the nearest first; empty where nothing holds it. Two copies of
+        one sub-assembly hold the one `occurrence`, and differ here."""
+    @property
     def placement(self) -> Optional[Frame]: ...
     @property
     def eps_in(self) -> float:
         """The input tolerance this solid was read at, in metres: the
         call's `eps_in`, or the uncertainty the solid's own part declares."""
+
+class HeldBy:
+    """One placement of an assembly that holds an instance
+    (`PlacedInstance.within`), as the file's own records of it."""
+
+    @property
+    def relationship(self) -> int: ...
+    @property
+    def transform(self) -> int: ...
+    @property
+    def occurrence(self) -> Optional[int]: ...
 
 class ImportReport:
     """What a successful STEP import produced: the body, the gate's own
@@ -7751,7 +7889,9 @@ class MateFault:
     A bundle's two faults name the placement and its constraints:
     `mate_overconstrained` carries `placement`, `constraints` (each an
     equation of which the rest of the bundle already fixes) and `free`
-    (how many of the copy's six freedoms the bundle leaves);
+    (how many of the copy's six freedoms the bundle leaves), and, where
+    one mate says what those constraints say together, its `finer_kind`
+    and the `finer_order` they are taken in (`Doc.finer_mate` writes it);
     `mate_unpinned` carries `placement` and `free`.
     `mate_not_on_the_copy` names the `mate` whose
     `on` does not read its copy; `mate_kinds_differ` the `mate` and its
@@ -7795,6 +7935,16 @@ class MateFault:
     def free(self) -> Optional[int]:
         """How many of the copy's six freedoms an over-constrained
         bundle leaves (`mate_overconstrained`)."""
+
+    @property
+    def finer_kind(self) -> Optional[str]:
+        """The kind of the one mate that says what `constraints` say
+        together, where their poses cross: `"flag"` for two planes."""
+
+    @property
+    def finer_order(self) -> Optional[list[MateRef]]:
+        """The mates that one says, the one held whole first and each
+        after it read for what those before leave open."""
 
     @property
     def on_kind(self) -> Optional[str]: ...
@@ -8061,7 +8211,9 @@ class AtRestEvidence:
         """Why, as a stable word: `no_lane` (a pair the census had no
         lane for or left undecided, or a touch it could not clear),
         `malformed` (the gathered body fails a check of its own
-        structure or geometry), `inside_arrival` (a touch or overlap
+        structure or geometry), `added_undecided` (whether material that
+        an operation added to one piece reaches another was not decided;
+        the sentence names both faces), `inside_arrival` (a touch or overlap
         inside one arrival that nothing backs), `not_gathered` (a `⊔`
         the product does not read whose operands did not gather),
         `cap_reached` (a node of a part refused at a cap, so what the part
@@ -8074,7 +8226,7 @@ class AtRestEvidence:
         """The validator finding's word on `no_lane`, `malformed` and
         `inside_arrival` (`ValidationError`'s vocabulary), the gather
         refusal's on `not_gathered` (`ProductError`'s); `None` on
-        `cap_reached` and `carried`."""
+        `added_undecided`, `cap_reached` and `carried`."""
 
     @property
     def capped(self) -> Optional[ReachedCap]:
@@ -8265,7 +8417,11 @@ class InterferenceFinding:
     that reads a `gap` directly over an opposed pair of the two copies'
     faces, admits only negative values (`<= b` or `= b`, `b`
     negative), whose two faces bound the overlap, and between whose
-    carriers the overlap lies. Every other overlap is loud."""
+    carriers the overlap lies. Every other overlap is loud.
+
+    One finding more is of an operation that adds material to one piece of
+    its operand and so overlaps another (`added`): both copies are the
+    operation's own output, and it is never quiet."""
 
     @property
     def a(self) -> Var:
@@ -8281,9 +8437,16 @@ class InterferenceFinding:
     @property
     def b_member(self) -> int: ...
     @property
+    def added(self) -> bool:
+        """Whether the overlap is of material that an operation added to
+        one piece of its operand. No assertion quiets such a finding, so
+        `quiet_by` and `quieting` are `None`: move one piece clear, or make
+        what the operation adds smaller."""
+    @property
     def faces(self) -> Optional[list[FaceSite]]:
         """The bounding faces, or `None` when the kernel could not
-        bound the overlap."""
+        bound the overlap. Where `added`, two: a face the operation made
+        that bounds the material it added, then one of the other piece."""
 
     @property
     def unlocalized(self) -> Optional[str]:

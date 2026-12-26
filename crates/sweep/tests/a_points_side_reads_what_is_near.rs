@@ -436,11 +436,14 @@ fn a_question_reads_no_far_hole() {
     assert_eq!(few, many, "with one row and with four");
 }
 
-/// **A face the ray test cannot read refuses only near it**: a ball and a
-/// lemon, a face no ray crosses, in one body and in either order, so that
-/// the side at infinity aims at each first. Asked about the ball, the near
-/// read answers by rays that miss the lemon's box, where the read of every
-/// face refuses for the lemon; asked inside the lemon, both refuse.
+/// **A face the ray test cannot read refuses only near it**: a slab with a
+/// lemon, a face no ray crosses, hollowed out of one end. Asked at the other
+/// end, the near read answers by rays that miss the lemon's box, where the
+/// read of every face refuses for the lemon.
+///
+/// Where the lemon is another solid than the one asked about, a ball beside
+/// it in either order, both reads answer: each solid is asked by itself, and
+/// the point is past the lemon. Asked inside the lemon, both refuse.
 #[test]
 fn a_face_no_ray_crosses_refuses_only_near_it() {
     let lemon = topo::transform_rigid(
@@ -468,11 +471,7 @@ fn a_face_no_ray_crosses_refuses_only_near_it() {
             let (every, near) = point_in_solid_both_ways(&both.body, &[q], band(), tol())
                 .pop()
                 .unwrap();
-            // Past the hull of every face the full read answers too.
-            assert!(
-                p[0] < -1.0 || matches!(every, Err(PointInSolidError::KindUnsupported { .. })),
-                "the premise: {every:?} at {p:?}"
-            );
+            assert_eq!(every, Ok(want), "every face, at {p:?}");
             assert_eq!(near, Ok(want), "at {p:?}");
         }
         let inside = Point3::new(6.0, 0.0, 0.1);
@@ -481,6 +480,21 @@ fn a_face_no_ray_crosses_refuses_only_near_it() {
             .unwrap();
         assert!(every.is_err() && near.is_err(), "{every:?} {near:?}");
     }
+    let slab = topo::test_support::brick::<f64>((-9.0, 8.0), (-2.0, 2.0), (-2.0, 2.0), tol());
+    let BooleanResult::Body(hollow) = subtract(&at_rest(&slab, tol()), &lemon, tol()).unwrap()
+    else {
+        panic!("the slab is left");
+    };
+    assert_eq!(hollow.body.solids().count(), 1, "one solid");
+    let q = Point3::new(-7.0, 0.3, 0.1);
+    let (every, near) = point_in_solid_both_ways(&hollow.body, &[q], band(), tol())
+        .pop()
+        .unwrap();
+    assert!(
+        matches!(every, Err(PointInSolidError::KindUnsupported { .. })),
+        "the premise: {every:?}"
+    );
+    assert_eq!(near, Ok(C::In));
 }
 
 /// **A point past every face is outside though every ray from it meets a

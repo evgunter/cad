@@ -27,3 +27,9 @@ crossing anyway.
 - 2026-12-23 — P1, from P2: a design page marks this as *Not yet*, and
   the gate would pass a wrong-sided pinch unread, and DESIGN carries the
   exception.
+
+## Read 2026-12-26 (nothing run)
+
+Does the finding still hold? Yes for the function: `confirm_only` (`crates/topo/src/census/confirm_only.rs`) takes its snapshot and calls `census::confirm_records` only inside `if !contacts.is_empty()`, and has no reading outside it but `decided_apart`, which is also over the records.
+It is wider than a body with no record: `confirm_records` is handed the records (`Among::Records`), so a body with one record elsewhere likely leaves its unrecorded shared-point ties unread too. The one call of `sweep_self_touch_points` found is in `crates/topo/src/census.rs`, not in `confirm_only`.
+Next step: a fix has to seed from point keys, and not only drop the `is_empty` guard.

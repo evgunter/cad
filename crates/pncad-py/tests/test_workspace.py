@@ -89,8 +89,8 @@ class TestTheStoreHoldsDocumentsSideBySide(StoreCase):
         self.assertNotEqual(post.id, shelf.id)
         box(post, 1 * m, 1 * m, 4 * m)
         box(shelf, 3 * m, 2 * m, 1 * m)
-        post_path = ws.create(post)
-        shelf_path = ws.create(shelf)
+        post_path = ws.create(post, missing="refuse")
+        shelf_path = ws.create(shelf, missing="refuse")
         self.assertEqual(len(ws), 2)
 
         # The file name is a pure function of the identity, so two
@@ -110,7 +110,7 @@ class TestTheStoreHoldsDocumentsSideBySide(StoreCase):
         ws = self.store()
         doc = Doc()
         box(doc, 1 * m, 1 * m, 1 * m)
-        ws.create(doc)
+        ws.create(doc, missing="refuse")
         with open(os.path.join(self.dir, "notes.txt"), "w") as f:
             f.write("not a save file")
         os.mkdir(os.path.join(self.dir, "subdir"))
@@ -125,7 +125,7 @@ class TestAReferenceNamesAVersion(StoreCase):
         ws = self.store()
         doc = Doc()
         node = box(doc, 2 * m, 3 * m, 1 * m)
-        ws.create(doc)
+        ws.create(doc, missing="refuse")
         reference = DocRef(doc.id, content_pin(doc))
         self.assertEqual(reference.id, doc.id)
 
@@ -148,11 +148,11 @@ class TestAReferenceNamesAVersion(StoreCase):
         ws = self.store()
         doc = Doc()
         box(doc, 2 * m, 3 * m, 1 * m)
-        ws.create(doc)
+        ws.create(doc, missing="refuse")
         old = DocRef(doc.id, content_pin(doc))
 
         box(doc, 1 * m, 1 * m, 1 * m)
-        ws.resave(doc, replaces=old.pin)
+        ws.resave(doc, replaces=old.pin, missing="refuse")
         new = DocRef(doc.id, content_pin(doc))
         self.assertNotEqual(new, old)
         self.assertEqual(ws.current_pin(doc.id), new.pin)
@@ -169,7 +169,7 @@ class TestAReferenceNamesAVersion(StoreCase):
         ws = self.store()
         doc = Doc()
         box(doc, 2 * m, 3 * m, 1 * m)
-        ws.create(doc)
+        ws.create(doc, missing="refuse")
         head = content_pin(doc)
         box(doc, 1 * m, 1 * m, 1 * m)
         unsaved = DocRef(doc.id, content_pin(doc))
@@ -196,8 +196,8 @@ class TestAReferenceNamesAVersion(StoreCase):
         post, shelf = Doc(), Doc()
         box(post, 1 * m, 1 * m, 4 * m)
         box(shelf, 3 * m, 2 * m, 1 * m)
-        post_path = ws.create(post)
-        ws.create(shelf)
+        post_path = ws.create(post, missing="refuse")
+        ws.create(shelf, missing="refuse")
         with self.assertRaises(WorkspaceError) as caught:
             ws.resolve(DocRef(post.id, content_pin(shelf)))
         err = caught.exception
@@ -207,6 +207,26 @@ class TestAReferenceNamesAVersion(StoreCase):
         self.assertEqual(err.path, post_path)
         self.assertEqual(err.found, content_pin(post))
 
+    def test_every_write_door_requires_what_to_do_about_a_version_not_held(self):
+        """`missing` has no default at any write door, whatever the
+        document pins: the call refuses, naming the argument, and
+        writes nothing. Each door's docstring says what the two values
+        mean."""
+        ws = self.store()
+        doc = Doc()
+        for name, args, kwargs in (
+            ("create", (doc,), {}),
+            ("resave", (doc,), {"replaces": "overwrite"}),
+            ("save_at", (doc, "a.pncad"), {"replaces": "overwrite"}),
+            ("save_as_new_document", (doc, "a.pncad"), {}),
+        ):
+            with self.subTest(door=name):
+                with self.assertRaisesRegex(TypeError, "required keyword argument: 'missing'"):
+                    getattr(ws, name)(*args, **kwargs)
+                for value in ('`"refuse"`', '`"keep"`'):
+                    self.assertIn(value, getattr(Workspace, name).__doc__)
+        self.assertEqual(len(ws), 0)
+
     def test_a_save_names_the_head_it_replaces(self):
         """Two handles on one folder: the second saves first, so the
         first's save, naming the head it read, refuses and writes
@@ -215,17 +235,17 @@ class TestAReferenceNamesAVersion(StoreCase):
         first = self.store()
         doc = Doc()
         box(doc, 1 * m, 1 * m, 1 * m)
-        first.create(doc)
+        first.create(doc, missing="refuse")
         read = content_pin(doc)
         second = self.store()
 
         theirs = pncad.load(doc.save())
         box(theirs, 2 * m, 2 * m, 2 * m)
-        second.resave(theirs, replaces=read)
+        second.resave(theirs, replaces=read, missing="refuse")
 
         box(doc, 3 * m, 3 * m, 3 * m)
         with self.assertRaises(WorkspaceError) as caught:
-            first.resave(doc, replaces=read)
+            first.resave(doc, replaces=read, missing="refuse")
         err = caught.exception
         self.assertEqual(err.variant, "head_moved")
         self.assertEqual(err.id, doc.id)
@@ -234,15 +254,15 @@ class TestAReferenceNamesAVersion(StoreCase):
         self.assertIn(pncad.HEAD_MOVED_RECOURSE, str(err))
         self.assertEqual(first.current_pin(doc.id), content_pin(theirs))
 
-        first.resave(doc, replaces="overwrite")
+        first.resave(doc, replaces="overwrite", missing="refuse")
         self.assertEqual(first.current_pin(doc.id), content_pin(doc))
         for version in (read, content_pin(theirs), content_pin(doc)):
             first.resolve(DocRef(doc.id, version))
 
         with self.assertRaises(TypeError):
-            first.resave(doc)
+            first.resave(doc, missing="refuse")
         with self.assertRaises(ValueError):
-            first.resave(doc, replaces="latest")
+            first.resave(doc, replaces="latest", missing="refuse")
 
 
 class TestThePinIsOfContent(StoreCase):
@@ -377,11 +397,11 @@ class TestASaveIsTwoActs(StoreCase):
         ws = self.store()
         doc = Doc()
         box(doc, 1 * m, 1 * m, 1 * m)
-        original = ws.save_at(doc, "original.pncad", replaces="overwrite")
+        original = ws.save_at(doc, "original.pncad", replaces="overwrite", missing="refuse")
         before = self.listing()
 
         with self.assertRaises(WorkspaceError) as caught:
-            ws.save_at(doc, "copy.pncad", replaces="overwrite")
+            ws.save_at(doc, "copy.pncad", replaces="overwrite", missing="refuse")
         err = caught.exception
         self.assertEqual(err.variant, "save_would_duplicate_id")
         self.assertEqual(err.id, doc.id)
@@ -401,11 +421,11 @@ class TestASaveIsTwoActs(StoreCase):
         ws = self.store()
         doc = Doc()
         box(doc, 1 * m, 1 * m, 1 * m)
-        original = ws.save_at(doc, "part.pncad", replaces="overwrite")
+        original = ws.save_at(doc, "part.pncad", replaces="overwrite", missing="refuse")
         before = content_pin(doc)
 
         box(doc, 2 * m, 2 * m, 2 * m)
-        self.assertEqual(ws.save_at(doc, "part.pncad", replaces=before), original)
+        self.assertEqual(ws.save_at(doc, "part.pncad", replaces=before, missing="refuse"), original)
         self.assertEqual(self.listing(), ["part.pncad"])
         self.assertEqual(len(ws), 1)
         # Identity did not move; content did.
@@ -417,14 +437,14 @@ class TestASaveIsTwoActs(StoreCase):
         ws = self.store()
         doc = Doc()
         box(doc, 1 * m, 1 * m, 1 * m)
-        path = ws.save_at(doc, "chosen-name.pncad", replaces="overwrite")
+        path = ws.save_at(doc, "chosen-name.pncad", replaces="overwrite", missing="refuse")
         self.assertEqual(path, os.path.join(self.dir, "chosen-name.pncad"))
         self.assertNotEqual(os.path.basename(path), f"{doc.id}.pncad")
         # The store gained it, and a cold scan agrees.
         self.assertEqual(len(ws), 1)
         self.assertEqual(self.store().documents(), {doc.id: path})
         # The root written out names the same file as the bare name.
-        self.assertEqual(ws.save_at(doc, path, replaces=content_pin(doc)), path)
+        self.assertEqual(ws.save_at(doc, path, replaces=content_pin(doc), missing="refuse"), path)
 
     def test_a_target_that_is_not_a_file_of_this_store_refuses(self):
         ws = self.store()
@@ -438,7 +458,7 @@ class TestASaveIsTwoActs(StoreCase):
         ):
             with self.subTest(target=target):
                 with self.assertRaises(WorkspaceError) as caught:
-                    ws.save_at(doc, target, replaces="overwrite")
+                    ws.save_at(doc, target, replaces="overwrite", missing="refuse")
                 err = caught.exception
                 self.assertEqual(err.variant, "save_target_not_in_store")
                 self.assertEqual(err.path, target)
@@ -448,11 +468,11 @@ class TestASaveIsTwoActs(StoreCase):
         ws = self.store()
         doc = Doc()
         box(doc, 1 * m, 1 * m, 1 * m)
-        original = ws.save_at(doc, "original.pncad", replaces="overwrite")
+        original = ws.save_at(doc, "original.pncad", replaces="overwrite", missing="refuse")
         inbound = DocRef(doc.id, content_pin(doc))
         self.assertEqual(len(ws), 1)
 
-        new_id, new_path = ws.save_as_new_document(doc, "copy.pncad")
+        new_id, new_path = ws.save_as_new_document(doc, "copy.pncad", missing="refuse")
         self.assertNotEqual(new_id, doc.id)
         self.assertEqual(new_path, os.path.join(self.dir, "copy.pncad"))
         # `doc` itself is untouched: the fresh identity is answered,
@@ -496,9 +516,9 @@ class TestTheStoreRefusesLoudly(StoreCase):
         one, two = Doc("shelf"), Doc("shelf")
         box(one, 3 * m, 2 * m, 1 * m)
         box(two, 9 * m, 9 * m, 9 * m)
-        first = ws.create(one)
+        first = ws.create(one, missing="refuse")
         with self.assertRaises(WorkspaceError) as caught:
-            ws.create(two)
+            ws.create(two, missing="refuse")
         err = caught.exception
         self.assertEqual(err.variant, "duplicate_id")
         self.assertEqual(err.id, one.id)
@@ -517,7 +537,7 @@ class TestTheStoreRefusesLoudly(StoreCase):
         ws = self.store()
         held = Doc()
         box(held, 1 * m, 1 * m, 1 * m)
-        ws.create(held)
+        ws.create(held, missing="refuse")
         absent = random_document_id()
         # A version no save wrote, so the id's absence is all there is:
         # a held version is served under any id that asks.
@@ -539,7 +559,7 @@ class TestTheStoreRefusesLoudly(StoreCase):
         doc = Doc()
         box(doc, 1 * m, 1 * m, 1 * m)
         with self.assertRaises(WorkspaceError) as caught:
-            ws.resave(doc, replaces="overwrite")
+            ws.resave(doc, replaces="overwrite", missing="refuse")
         self.assertEqual(caught.exception.variant, "unknown_id")
         self.assertEqual(caught.exception.id, doc.id)
         self.assertEqual(len(self.store()), 0)
@@ -569,21 +589,21 @@ class TestTheStoreRefusesLoudly(StoreCase):
         ws = self.store()
         doc = Doc()
         box(doc, 1 * m, 1 * m, 1 * m)
-        ws.save_at(doc, "held.pncad", replaces="overwrite")
+        ws.save_at(doc, "held.pncad", replaces="overwrite", missing="refuse")
         fields = ("variant", "path", "id", "first", "second", "wanted", "found")
         doors = (
             ("unknown_id", lambda: ws.current_pin(random_document_id())),
             (
                 "save_would_duplicate_id",
-                lambda: ws.save_at(doc, "copy.pncad", replaces="overwrite"),
+                lambda: ws.save_at(doc, "copy.pncad", replaces="overwrite", missing="refuse"),
             ),
             (
                 "save_would_replace_document",
-                lambda: ws.save_at(Doc(), "held.pncad", replaces="overwrite"),
+                lambda: ws.save_at(Doc(), "held.pncad", replaces="overwrite", missing="refuse"),
             ),
             (
                 "save_target_not_in_store",
-                lambda: ws.save_at(doc, "notes.txt", replaces="overwrite"),
+                lambda: ws.save_at(doc, "notes.txt", replaces="overwrite", missing="refuse"),
             ),
         )
         for variant, door in doors:
@@ -616,10 +636,10 @@ class TestTheHeadIsRead(StoreCase):
         ws = self.store()
         doc = Doc()
         box(doc, 2 * m, 3 * m, 1 * m)
-        ws.create(doc)
+        ws.create(doc, missing="refuse")
         first = content_pin(doc)
         box(doc, 1 * m, 1 * m, 1 * m)
-        ws.resave(doc, replaces=first)
+        ws.resave(doc, replaces=first, missing="refuse")
 
         head, pin = ws.head(doc.id)
         self.assertEqual(head.id, doc.id)
@@ -638,7 +658,7 @@ class TestTheHeadIsRead(StoreCase):
             doc = Doc()
             for _ in range(size):
                 box(doc, size * m, 1 * m, 1 * m)
-            ws.create(doc)
+            ws.create(doc, missing="refuse")
             docs.append(doc)
         self.assertEqual(len({content_pin(d) for d in docs}), 3)
         for doc in docs:
@@ -666,7 +686,7 @@ class TestAStoreInMemory(StoreCase):
         self.assertEqual(ws.root, "")
         doc = Doc()
         box(doc, 2 * m, 1 * m, 1 * m)
-        path = ws.create(doc)
+        path = ws.create(doc, missing="refuse")
         self.assertEqual(path, f"{doc.id}.pncad")
         self.assertFalse(os.path.exists(path), "an in-memory store wrote a file")
         self.assertEqual(ws.documents(), {doc.id: path})
@@ -674,11 +694,11 @@ class TestAStoreInMemory(StoreCase):
 
         old = content_pin(doc)
         box(doc, 1 * m, 1 * m, 1 * m)
-        ws.resave(doc, replaces=old)
+        ws.resave(doc, replaces=old, missing="refuse")
         self.assertEqual(ws.head(doc.id)[1], content_pin(doc))
         self.assertEqual(ws.resolve(DocRef(doc.id, old)).node_count, 2)
         with self.assertRaises(WorkspaceError) as caught:
-            ws.resave(doc, replaces=old)
+            ws.resave(doc, replaces=old, missing="refuse")
         self.assertEqual(caught.exception.variant, "head_moved")
         self.assertEqual(caught.exception.wanted, old)
 
@@ -686,7 +706,7 @@ class TestAStoreInMemory(StoreCase):
         one, two = Workspace.in_memory(), Workspace.in_memory()
         doc = Doc()
         box(doc, 1 * m, 1 * m, 1 * m)
-        one.create(doc)
+        one.create(doc, missing="refuse")
         self.assertEqual(len(one), 1)
         self.assertEqual(len(two), 0)
         with self.assertRaises(WorkspaceError) as caught:
@@ -703,18 +723,18 @@ class TestASaveCopiesFromItsSources(StoreCase):
         self.parts = Workspace.in_memory()
         self.part = Doc()
         box(self.part, 1 * m, 2 * m, 3 * m)
-        self.parts.create(self.part)
+        self.parts.create(self.part, missing="refuse")
 
     def test_every_write_door_copies_a_pinned_version_from_a_source(self):
         doors = (
-            ("create", lambda ws, doc, **kw: ws.create(doc, **kw)),
+            ("create", lambda ws, doc, **kw: ws.create(doc, missing="refuse", **kw)),
             (
                 "save_at",
-                lambda ws, doc, **kw: ws.save_at(doc, "a.pncad", replaces="overwrite", **kw),
+                lambda ws, doc, **kw: ws.save_at(doc, "a.pncad", replaces="overwrite", missing="refuse", **kw),
             ),
             (
                 "save_as_new_document",
-                lambda ws, doc, **kw: ws.save_as_new_document(doc, "a.pncad", **kw),
+                lambda ws, doc, **kw: ws.save_as_new_document(doc, "a.pncad", missing="refuse", **kw),
             ),
         )
         for name, door in doors:
@@ -733,19 +753,19 @@ class TestASaveCopiesFromItsSources(StoreCase):
     def test_a_resave_copies_what_its_new_version_pins(self):
         ws = Workspace.in_memory()
         doc = Doc()
-        ws.create(doc)
+        ws.create(doc, missing="refuse")
         before = content_pin(doc)
         reference = DocRef(self.part.id, content_pin(self.part))
         doc.insert(Node.instantiate_part(reference, doc.world))
         with self.assertRaises(WorkspaceError) as caught:
-            ws.resave(doc, replaces=before)
+            ws.resave(doc, replaces=before, missing="refuse")
         self.assertEqual(caught.exception.variant, "not_held")
-        ws.resave(doc, replaces=before, from_=[self.parts])
+        ws.resave(doc, replaces=before, from_=[self.parts], missing="refuse")
         self.assertEqual(content_pin(ws.resolve(reference)), reference.pin)
 
     def test_an_in_memory_source_lands_in_a_folder_and_outlives_the_session(self):
         doc, reference = assembly_of(self.part)
-        Workspace(self.dir).create(doc, from_=(Workspace.in_memory(), self.parts))
+        Workspace(self.dir).create(doc, from_=(Workspace.in_memory(), self.parts), missing="refuse")
         reopened = Workspace(self.dir)
         self.assertEqual(content_pin(reopened.resolve(reference)), reference.pin)
         self.assertNotIn(self.part.id, reopened.documents(), "a pinned version is not a head")
@@ -754,7 +774,7 @@ class TestASaveCopiesFromItsSources(StoreCase):
         doc, reference = assembly_of(self.part)
         ws = self.store()
         with self.assertRaises(WorkspaceError) as caught:
-            ws.create(doc, from_=[Workspace.in_memory(), ws])
+            ws.create(doc, from_=[Workspace.in_memory(), ws], missing="refuse")
         self.assertEqual(caught.exception.variant, "not_held")
         self.assertEqual(caught.exception.wanted, reference.pin)
 
@@ -770,7 +790,7 @@ class TestASaveCopiesFromItsSources(StoreCase):
         doc.insert(Node.instantiate_part(lost, doc.world))
         ws = self.store()
         with self.assertRaises(WorkspaceError) as caught:
-            ws.create(doc, from_=self.parts)
+            ws.create(doc, from_=self.parts, missing="refuse")
         self.assertEqual(caught.exception.variant, "not_held")
         self.assertEqual(caught.exception.wanted, lost.pin)
         self.assertEqual(len(ws), 0)
@@ -787,7 +807,7 @@ class TestASaveCopiesFromItsSources(StoreCase):
         ws = self.store()
         for bad in (self.dir, [self.parts, "elsewhere"], 3):
             with self.subTest(source=bad), self.assertRaises(TypeError):
-                ws.create(doc, from_=bad)
+                ws.create(doc, from_=bad, missing="refuse")
         self.assertEqual(len(ws), 0)
 
 
@@ -829,7 +849,7 @@ class TestAHistoryIsRead(StoreCase):
         self.ws = self.store()
         doc = Doc()
         box(doc, 1 * m, 1 * m, 1 * m)
-        self.ws.create(doc)
+        self.ws.create(doc, missing="refuse")
         self.id = doc.id
         self.v1 = content_pin(doc)
         box(doc, 2 * m, 2 * m, 2 * m)
@@ -891,7 +911,7 @@ class TestAHistoryIsRead(StoreCase):
     def test_a_head_with_no_history_reads_as_none(self):
         doc = Doc()
         box(doc, 5 * m, 1 * m, 1 * m)
-        self.ws.create(doc)
+        self.ws.create(doc, missing="refuse")
         history = self.ws.history(doc.id)
         self.assertEqual(history.nodes(), {})
         self.assertIsNone(history.at)

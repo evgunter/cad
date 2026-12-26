@@ -121,7 +121,10 @@ fn an_approximating_surfaces_projection_keeps_its_description() {
     let SurfaceDescription::Offset {
         base: image_base,
         d,
-    } = image.description();
+    } = image.description()
+    else {
+        panic!("the fixture describes an offset")
+    };
     assert_eq!(d.to_bits(), 0.25f64.to_bits(), "the intent's distance");
     assert_eq!(bits(image_base), bits(&base), "the intent's base");
     assert_eq!(bits(image.fit()), bits(&fit), "the fit");

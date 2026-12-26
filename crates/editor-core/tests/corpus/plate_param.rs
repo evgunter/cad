@@ -72,7 +72,7 @@ pub fn hole_loop(centre: (f64, f64)) -> LoopProgram<Formula> {
 pub fn outline() -> LoopProgram<Formula> {
     let (x0, x1, y0, y1) = PLATE;
     LoopProgram::Chain(vec![
-        ProgramStep::At([len(x0), len(y0)]),
+        ProgramStep::Start([len(x0), len(y0)]),
         ProgramStep::LineTo(ProgramTarget::Point([len(x1), len(y0)])),
         ProgramStep::LineTo(ProgramTarget::Point([len(x1), len(y1)])),
         ProgramStep::LineTo(ProgramTarget::Point([len(x0), len(y1)])),
@@ -84,9 +84,9 @@ pub fn outline() -> LoopProgram<Formula> {
 pub fn plate_profile() -> ProfileProgram<Formula> {
     ProfileProgram {
         loops: vec![
-            outline(),
-            hole_loop(HOLE_CENTRES[0]),
-            hole_loop(HOLE_CENTRES[1]),
+            outline().into(),
+            hole_loop(HOLE_CENTRES[0]).into(),
+            hole_loop(HOLE_CENTRES[1]).into(),
         ],
         ids: Vec::new(),
         on: None,
@@ -115,7 +115,8 @@ pub fn document() -> CorpusDoc {
     let tab_p = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
             LoopProgram::polygon([(3.5, 1.75), (4.5, 1.75), (4.5, 2.5), (3.5, 2.5)])
-                .expect("finite tab corners"),
+                .expect("finite tab corners")
+                .into(),
         ],
         ids: Vec::new(),
         on: None,
