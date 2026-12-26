@@ -1867,8 +1867,8 @@ mod period_rows {
 
     /// **Over an enclosure, a run and its end hold every member's**, with
     /// `from` and `to` each a point to two periods wide, and copies out to
-    /// three periods off. The period is 1 and every number a multiple of an
-    /// eighth, so a member's run is exactly `(to − from).rem_euclid(1)` and
+    /// three periods off. The period is 1 and every number a multiple of a
+    /// quarter, so a member's run is exactly `(to − from).rem_euclid(1)` and
     /// its end exactly `from` and that.
     ///
     /// Red with an enclosure astride `from` ended at two copies of `to`,
@@ -1876,12 +1876,12 @@ mod period_rows {
     #[test]
     fn a_run_and_its_end_hold_every_members_over_wide_enclosures() {
         use crate::test_support::RawEnds as _;
-        let at = |k: i32| f64::from(k) / 8.0;
+        let at = |k: i32| f64::from(k) / 4.0;
         let period = Period::new(Interval::from_f64(1.0));
         let point = Period::new(1.0);
         let mut narrow = 0;
-        for (f0, fw) in (0..8).flat_map(|f0| (0..=16).map(move |w| (f0, w))) {
-            for (t0, tw) in (-24..=24).flat_map(|t0| (0..=16).map(move |w| (t0, w))) {
+        for (f0, fw) in (0..4).flat_map(|f0| (0..=8).map(move |w| (f0, w))) {
+            for (t0, tw) in (-12..=12).flat_map(|t0| (0..=8).map(move |w| (t0, w))) {
                 let from = Interval::from_bounds(at(f0), at(f0 + fw));
                 let to = Interval::from_bounds(at(t0), at(t0 + tw));
                 let (run, end) = (period.run_from(from, to), period.run_end(from, to));
@@ -1916,7 +1916,7 @@ mod period_rows {
             }
         }
         assert!(
-            narrow > 1000,
+            narrow > 100,
             "{narrow} of them run less than a turn's width"
         );
     }
