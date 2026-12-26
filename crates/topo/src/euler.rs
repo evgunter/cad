@@ -2474,6 +2474,7 @@ fn past_the_endpoint_pins(error: CertifyError) -> bool {
         | E::UnresolvedSurface { .. }
         | E::PendingSurface { .. }
         | E::Unimplemented
+        | E::KindUnbuilt { .. }
         | E::IntersectionSameSurface { .. }
         | E::WrapOnNonPeriodic
         | E::IntervalNotForward { .. }
