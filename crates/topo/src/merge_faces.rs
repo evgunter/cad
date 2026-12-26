@@ -2513,7 +2513,14 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                     }
                     Err(unread) => match unread.fault() {
                         Some(refusal) => return Err(refusal),
-                        None => Some(false),
+                        None => {
+                            // Two nets no reading decides leave no margin
+                            // of their own on the record.
+                            if matches!(unread, ContinuationUnread::Nets) {
+                                let _ = crate::pcurves::unread::<T>(band);
+                            }
+                            Some(false)
+                        }
                     },
                 },
             };
@@ -3897,6 +3904,10 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         Err(MergeCoplanarError::MergedFaceRoleAmbiguous { face, verdict })
     }
 }
+
+#[cfg(test)]
+#[path = "neighbour_runs_rows.rs"]
+mod neighbour_runs_rows;
 
 #[cfg(test)]
 #[path = "merge_faces_kept_rows.rs"]
