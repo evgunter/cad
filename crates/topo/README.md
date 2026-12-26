@@ -1102,8 +1102,8 @@ escalates. A yes or no would lose the difference.
 
 Every other use of a normal in the census does not depend on the sense.
 `src/link/README.md` has the arguments for these readings: the tangent
-cone, the first order and the second, cusps, lenses and lunes, a cone's
-apex, and the chord.
+cone, a spline edge's direction, the first order and the second, cusps,
+lenses and lunes, a cone's apex, and the chord.
 
 **Confirmed pairs.** A pair of faces is confirmed where the census
 confirms their record, or where they are planar faces of two solids that
