@@ -1241,7 +1241,7 @@ mod tests {
 
     /// **`branches` is one lap of [`unit_tube`] from its seam back to it**:
     /// one open branch, whose carrier passes the tube's far side.
-    fn assert_one_lap(branches: &[SsiBranch]) {
+    fn assert_one_lap(branches: &[crate::SsiBranch]) {
         let [lap] = branches else {
             panic!("one branch: {}", branches.len());
         };
@@ -1263,7 +1263,7 @@ mod tests {
     /// seam, and the crossing there is unmatched.
     #[test]
     fn a_plane_across_a_closed_walls_seam_is_one_lap() {
-        let plane = Surface::Plane {
+        let plane = geom::Surface::Plane {
             frame: geom::Frame::new(
                 Point3::new(0.0, 0.0, 0.1),
                 geom_core::Vec3::unit_z(),
@@ -1272,7 +1272,7 @@ mod tests {
         };
         let band = Band::linear(geom_core::Tol::witness()).unwrap();
         let section = crate::ImplicitSection::of(&plane, &unit_tube(), across_the_tube(), band)
-            .and_then(|mut s| s.all())
+            .and_then(|s| s.all())
             .expect("the lap");
         assert_one_lap(&section.branches);
     }
@@ -1287,7 +1287,7 @@ mod tests {
         let band = Band::linear(geom_core::Tol::witness()).unwrap();
         for (a, b) in [(&sheet, &tube), (&tube, &sheet)] {
             let section = Section::of(a, b, across_the_tube(), band)
-                .and_then(|mut s| s.all())
+                .and_then(|s| s.all())
                 .expect("the lap");
             assert_one_lap(&section.branches);
         }
