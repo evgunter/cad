@@ -703,3 +703,8 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 - **PR 10991's second review: not mergeable as it is**, one MAJOR that main has too, and worse. A rim that goes round behind the vertex leaves a face's run unread, so two half-round bars end to end are still classed wrongly, 25 of 155 against main's 48 of 126; no wrong name was found through a document. Every conic edge is to be read by the closed form that the PR has. The P0 row closes with that and not before; the same reviewer reads the change.
 - **PR 10855 measured on 10991**: of 29 documents 63 leaves certify and none parts, against 30 and 39; of 354 drawn ones 458 and 0 against 415 and 50. One document stays a leaf short of main.
 - PR 11050's fix pass is written; suites and draws run. SPLICE's slow rows are near their old times since PR 11182.
+
+2026-12-26, 00:09Z
+
+- **PR 11280, the cure of PR 10525's red, is open and out for its one full review**, frozen at d9ff7c72eb. No wrong side was found; over whole questions 15,600 members, none apart. It costs 220 clean boxes against 285 on rays made to hit thin corners, and nothing on 10525's own draw.
+- BORDERS' PR 11206 is on main, so the debug panic of PR 11053 is a red there now, under two rows; the ladders lane's cure closes both. What a build without debug assertions answers is being run here.
