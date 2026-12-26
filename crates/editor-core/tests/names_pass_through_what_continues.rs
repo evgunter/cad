@@ -854,7 +854,7 @@ fn a_split_of_a_placed_half_that_both_documents_made_names_both_sections() {
                 (names.into_iter().filter(|n| n.kind == EntityKind::Face))
                     .filter(|n| {
                         let own = in_the_part(copy, n).unwrap_or_else(|| n.clone());
-                        matches!(own.path.as_slice(), [RoleSeg::SectionFace { .. }])
+                        matches!(own.path.as_slice(), [RoleSeg::SectionFace])
                     })
                     .map(|n| n.node)
                     .collect()

@@ -2984,7 +2984,7 @@ impl ViewerBehavior<'_> {
         kind: pncad::document::VarKind,
         face: &crate::session::FaceSelection,
     ) -> bool {
-        let (Some((doc, _)), Some(ev)) = (
+        let (Some(_), Some(ev)) = (
             self.session.landed_pair(),
             self.session.picked_in(face.node),
         ) else {
