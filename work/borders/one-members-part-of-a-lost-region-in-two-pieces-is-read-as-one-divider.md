@@ -1,0 +1,40 @@
+---
+id: one-members-part-of-a-lost-region-in-two-pieces-is-read-as-one-divider
+kind: issue
+title: Where a region was lost from merged tops, one member's part of it that is in two pieces is read as one divider
+status: open
+opened: 2026-12-26
+priority: P1
+cost: M
+refs: [two-parts-of-one-lost-region-that-stand-apart-are-one-divider]
+---
+
+
+Left by the unit that made each member's part of a lost region an obstacle of its own.
+
+## The shape
+
+Blocks, `[x] × [y] × [z]`, and one prism:
+
+- `b`, a U 2 high on the polygon `(0,0) (4,0) (4,3) (6,3) (6,0) (9,0) (9,5) (0,5)`;
+- `c = [4,6] × [0,3] × [0,2]`, which fills the U: one top at `z = 2`;
+- `a = [2,7] × [-1,3] × [1,3]` covers all of `c`'s top and a part of each of `b`'s arms;
+- `e = [7,8] × [-1,6] × [1,4]` divides what is left.
+
+`c` holds nothing of the finished top. `b` lost `[2,4] × [0,3]` of one arm, and of the
+other `[6,8] × [0,3]` with `[7,8] × [3,5]`. The two stand 2 apart, and the first borders
+the large piece alone.
+
+- Right for the large piece: `a:y=3` and `e:x=7`.
+- Read: `a:x=2` as well, silently, in 8 of the 24 member orders: those in which `b` and
+  `c` have merged before `a` covers them. Before that unit it was the same 8.
+
+## Why
+
+`Obstacles::nodes_of` (`crates/editor-core/src/names/borders.rs`) makes one obstacle of
+each member's part, whatever pieces it is in. The part is held by its outline
+(`topo::HeldPart`), whose stretches fall into closed loops. Two loops that do not touch
+are two pieces, or a piece and its hole, and the part does not say which.
+
+What is to be decided is that, for loops of lines and arcs in one plane. `HeldPart::touches`
+cannot: a point of either loop lies in the part's closure in both cases.

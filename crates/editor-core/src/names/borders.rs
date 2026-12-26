@@ -796,7 +796,7 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
     ///
     /// *Not yet:* one member's part of a region is read as one, though it can be
     /// in several pieces
-    /// (`work/borders/two-parts-of-one-lost-region-that-stand-apart-are-one-divider.md`).
+    /// (`work/borders/one-members-part-of-a-lost-region-in-two-pieces-is-read-as-one-divider.md`).
     fn touch(&self, of: [&Node<'_, T>; 2], band: Band) -> Result<bool, OverlapRefusal>
     where
         T: geom_brep::ScalarLanes,
