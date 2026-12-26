@@ -468,7 +468,7 @@ impl MarchTol {
 /// corrections take twelve decades off it; at 20, 75 do. So this count
 /// covers a ratio of about ten from a start a metre or less off the
 /// surfaces, at the everyday tolerances, and no count covers every ratio
-/// (`work/ssiedge/a-settle-beside-a-touch-of-unlike-curvatures-zigzags-past-any-count.md`).
+/// (`work/ssi/a-settle-beside-a-touch-of-unlike-curvatures-zigzags-past-any-count.md`).
 // work-bound: construction — the state of least residual is the one handed back
 pub const SSI_NEWTON_ITERS: usize = 64;
 
