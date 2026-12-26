@@ -1483,6 +1483,10 @@ impl<T: Decide> Curve3<T> {
     /// # Errors
     ///
     /// [`EllipseInvalid`] — see each variant.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the centre-held ellipse's deciding door, itself disallowed in production (clippy.toml)"
+    )]
     pub fn ellipse(
         center: Point3<T>,
         axis: Vec3<T>,
