@@ -529,3 +529,7 @@ Nothing dispatched.
   (`newverbs/screw-symbols`), since the coincidence walk builds a thread
   with symbols and a bolt that rests on something is what threads are for.
   The merge order is PR 10374, then 10724, 10708 and 10761 on it.
+- 2026-12-26 — **The account's usage limit stopped every lane from
+  2026-12-24 19:25 UTC**, and all seven are running again. Nothing of this
+  track merged between. PR 10712's gate was red on a merge with main that
+  did not compile, so it goes back to its lane for that merge.
