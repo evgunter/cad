@@ -131,6 +131,8 @@ it:
    pcurve row** (C4), for the row that the one image function returns
    (below). That bound holds at the samples too, so there limb 1 is read
    only where the bound refuses, to tell the curve's miss from its image's.
+   *Not yet*: the mint runs that proof a second time for the half-edge
+   (`work/ssi/a-half-edges-row-proves-again-what-its-edge-proved.md`).
 3. **It is the only branch near.** In a tube round the carrier, an
    enclosure of the surfaces' crossing angle excludes zero, and the
    section is shown to enter and leave each box of the tube once. So the

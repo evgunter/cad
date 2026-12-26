@@ -1684,7 +1684,7 @@ fn hand_built(
         pcurve,
         SsiCertificate {
             samples: 0,
-            on_locus_max: 0.0,
+            on_locus_max: Some(0.0),
             hull_sup: 0.0,
             tube: SsiTube::Chart {
                 rung: 0.01,

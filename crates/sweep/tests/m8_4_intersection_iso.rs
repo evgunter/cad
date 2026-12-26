@@ -14,13 +14,7 @@
 //! import's promotion does — puts a plane and a described NURBS wall on
 //! either side of one seam, which is the class this arm serves.
 //!
-//! # ε posture
-//!
-//! Every row states all three honest outcomes and never widens a
-//! target: `Certified` (the image is minted on the chart's own boundary
-//! column), `Refused` (a TYPED `IsoUnsupported` naming the class — the
-//! only refusal the excluded class may take), `Escalated` (the residual
-//! pick landed in the sliver band). Anything else panics.
+//! Every row asserts a definite outcome, the same at every admitted ε.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common::approx::band;
@@ -39,29 +33,22 @@ use topo::{Body, Pcurve, PcurveMintError};
 
 /// The integral mixed prism (`recognize_pins`'s `offset_square_prism`,
 /// natively built): exactly-planar `y = ±1` walls, bowed `x = ±1`
-/// walls, every weight 1 — scaled by `scale`, which is `1.0` for every
-/// row but the interior-column one.
-/// The scale is a lever on the ONE ε-conditional thing about this
-/// fixture: the seam's certified between-samples sup is a LENGTH, so it
-/// shrinks with the model while ε does not
-/// (`INTERIOR_COLUMN_SCALE` states the measurement). Every coordinate
-/// is a product with an exact power of two at the scales used, so
-/// `scale = 1.0` reproduces the original literals bit for bit.
-fn prism(scale: f64) -> Body<f64> {
+/// walls, every weight 1.
+fn prism() -> Body<f64> {
     let square = move || -> sweep::Section {
         let v = |x: f64, y: f64| (Point2::new(x, y), 0.0);
         vec![bulge_loop(vec![
-            v(-scale, -scale),
-            v(scale, -scale),
-            v(scale, scale),
-            v(-scale, scale),
+            v(-1.0, -1.0),
+            v(1.0, -1.0),
+            v(1.0, 1.0),
+            v(-1.0, 1.0),
         ])]
     };
     let sections = vec![square(), square(), square()];
     let places = vec![
         SketchPlane::xy(),
-        SketchPlane::xy_at(Point3::new(0.5 * scale, 0.0, 1.0 * scale)),
-        SketchPlane::xy_at(Point3::new(0.0, 0.0, 2.0 * scale)),
+        SketchPlane::xy_at(Point3::new(0.5, 0.0, 1.0)),
+        SketchPlane::xy_at(Point3::new(0.0, 0.0, 2.0)),
     ];
     sweep::loft_body::<f64>(
         &sections,
@@ -77,15 +64,15 @@ fn prism(scale: f64) -> Body<f64> {
 
 /// Is this face's surface a described NURBS wall whose control net lies
 /// exactly on `y = -1` (the planar wall a promotion restates)?
-fn is_flat_wall(body: &Body<f64>, key: topo::SurfaceKey, scale: f64) -> bool {
+fn is_flat_wall(body: &Body<f64>, key: topo::SurfaceKey) -> bool {
     matches!(body.get_surface(key), Ok(Surface::Nurbs(n))
-        if n.control().iter().all(|p| p.y == -scale))
+        if n.control().iter().all(|p| p.y == -1.0))
 }
 
-fn is_bowed_wall(body: &Body<f64>, key: topo::SurfaceKey, scale: f64) -> bool {
+fn is_bowed_wall(body: &Body<f64>, key: topo::SurfaceKey) -> bool {
     matches!(body.get_surface(key), Ok(Surface::Nurbs(n))
-        if n.control().iter().any(|p| p.y != -scale)
-            && n.control().iter().any(|p| p.x.abs() == scale))
+        if n.control().iter().any(|p| p.y != -1.0)
+            && n.control().iter().any(|p| p.x.abs() == 1.0))
 }
 
 /// The face a half-edge bounds.
@@ -99,7 +86,6 @@ fn he_surface(body: &Body<f64>, he: topo::HalfEdgeKey) -> topo::SurfaceKey {
 /// `(edge, flat surface, bowed surface, half-edge on the bowed side)`.
 fn flat_bowed_seam(
     body: &Body<f64>,
-    scale: f64,
 ) -> (
     topo::EdgeKey,
     topo::SurfaceKey,
@@ -118,10 +104,10 @@ fn flat_bowed_seam(
         if !carrier_is_spline {
             continue;
         }
-        if is_flat_wall(body, sp, scale) && is_bowed_wall(body, sm, scale) {
+        if is_flat_wall(body, sp) && is_bowed_wall(body, sm) {
             return (ek, sp, sm, edge.he_minus);
         }
-        if is_flat_wall(body, sm, scale) && is_bowed_wall(body, sp, scale) {
+        if is_flat_wall(body, sm) && is_bowed_wall(body, sp) {
             return (ek, sm, sp, edge.he_plus);
         }
     }
@@ -133,21 +119,12 @@ fn flat_bowed_seam(
 /// intersection of that plane with the bowed wall. `swap` states the
 /// same locus with the operands in the other order — a description-form
 /// difference the arm must not be able to see.
-#[allow(clippy::type_complexity)] // one tuple per named handle, like its callers
-fn intrinsic_seam(
-    swap: bool,
-) -> Result<(Body<f64>, topo::HalfEdgeKey, topo::SurfaceKey), topo::EulerOpError> {
-    intrinsic_seam_at(swap, 1.0)
-}
-
-/// [`intrinsic_seam`] on a prism scaled by `scale`.
-#[allow(clippy::type_complexity)] // one tuple per named handle, like its callers
-fn intrinsic_seam_at(
-    swap: bool,
-    scale: f64,
-) -> Result<(Body<f64>, topo::HalfEdgeKey, topo::SurfaceKey), topo::EulerOpError> {
-    let mut body = prism(scale);
-    let (edge, flat, bowed, he_bowed) = flat_bowed_seam(&body, scale);
+///
+/// The edge's certified bound is a few 1e-14 m, so the seam attaches at every
+/// admitted ε.
+fn intrinsic_seam(swap: bool) -> (Body<f64>, topo::HalfEdgeKey, topo::SurfaceKey) {
+    let mut body = prism();
+    let (edge, flat, bowed, he_bowed) = flat_bowed_seam(&body);
     let flat_face = {
         let (fk, _) = body
             .faces()
@@ -172,7 +149,7 @@ fn intrinsic_seam_at(
             FaceSurface::New {
                 surface: Surface::Plane {
                     frame: geom::Frame::new(
-                        Point3::new(0.0, -scale, 0.0),
+                        Point3::new(0.0, -1.0, 0.0),
                         Vec3::new(0.0, -1.0, 0.0),
                         Vec3::new(1.0, 0.0, 0.0),
                     ),
@@ -194,122 +171,37 @@ fn intrinsic_seam_at(
             param_end: t1,
         },
         Tol::witness(),
-    )?;
+    )
+    .unwrap_or_else(|e| panic!("the seam attaches: {e:?}"));
     // The loft minted this half-edge's cache against the description it
     // had before this surgery; a cache read back would answer about
     // that one. These rows are about the DERIVATION, so the cache goes.
     body.detach_pcurve(he_bowed);
-    Ok((body, he_bowed, bowed))
+    (body, he_bowed, bowed)
 }
 
-/// The ATTACHMENT is ε-dependent too, and that is the honest answer:
-/// this seam's certified between-samples sup is ~5.47e-14 m, so below
-/// ε_in = 1e-13 the declare-and-check rung refuses TYPED carrying that
-/// number and no mint happens at all. `None` IS that cell — pinned as a
-/// refusal whose own number explains it, never widened away.
-///
-/// **Why the boundary sits at 1e-13**: the sup is a between-samples
-/// bound assembled over a Bézier decomposition whose every row is
-/// restricted from its own span window (`CoeffWindow::restrict`), so a
-/// coefficient's width is added once per step and never multiplied per
-/// insertion (a step that multiplies it reads ~6.22e-12 m here, and the
-/// boundary at 1e-9). The seam therefore attaches first-class at
-/// ε_in = 1e-12. The refusal cell is still reachable and still measured
-/// — at ε_in = 1e-14 — but no eps row the gate or the nightly runs
-/// reaches it, which is filed rather than absorbed.
-fn seam_at_eps(swap: bool) -> Option<(Body<f64>, topo::HalfEdgeKey, topo::SurfaceKey)> {
-    let eps = Tol::witness().get().eps;
-    match intrinsic_seam(swap) {
-        Ok(seam) => {
-            assert!(
-                eps >= 1e-13,
-                "the certified sup does not fit inside a finer ε_in — attaching there \
-                 would be a widened gate"
-            );
-            Some(seam)
-        }
-        Err(topo::EulerOpError::DescriptionUncertified {
-            error:
-                geom_brep::CertifyError::Escalated {
-                    check: geom_brep::CertCheck::PlaneNurbsHull,
-                    cause,
-                    ..
-                },
-            ..
-        }) => {
-            assert!(eps < 1e-13, "only the ε-fine cell refuses: {cause:?}");
-            let geom_core::ErrorTextReading::Value(sup) =
-                cause.margin.diagnostic_f64_for_error_text()
-            else {
-                panic!("the refusal carries the lane's measured bound: {cause:?}");
-            };
-            assert!(
-                sup > eps,
-                "the refusal's own number explains it: certified sup {sup:e} m does not \
-                 fit inside ε_in {eps:e}"
-            );
-            println!("M8-4 seam attachment @ eps={eps:e}: refused, certified sup {sup:e} m");
-            None
-        }
-        Err(other) => panic!("no other posture is pinned for this attachment: {other:?}"),
-    }
-}
-
-/// The three honest outcomes of a mint at a given ε.
-#[derive(Debug)]
-enum MintPosture {
-    /// An image on the chart's own boundary column, `u` banded-constant.
-    Certified(Box<Pcurve<f64>>),
-    /// The typed, permanent refusal of the excluded class (C5).
-    Refused,
-    /// The residency pick landed in the sliver band.
-    Escalated,
-}
-
-/// Classify a mint, asserting each posture's OWN invariants: a minted
-/// image must be a `u`-constant iso line sitting on a knot-domain end
-/// of the chart it was minted for, a refusal must be the typed
-/// `IsoUnsupported` naming the excluded class, an escalation must carry
-/// the residency predicate. Anything else is a real failure.
-fn posture(
+/// A minted image, asserted to be a `u`-constant iso line on a knot-domain
+/// end of the chart it was minted for.
+fn on_a_boundary_column(
     row: &str,
     out: &Result<Pcurve<f64>, PcurveMintError>,
     chart: &NurbsSurface<f64>,
-) -> MintPosture {
-    match out {
-        Ok(p @ Pcurve::IsoLine { line, .. }) => {
-            assert_eq!(
-                line.axis,
-                geom_brep::ChartAxis::U,
-                "{row}: a seam image holds u constant: {line:?}"
-            );
-            let (du0, du1) = chart.knots_u_f64_interim().domain();
-            assert!(
-                line.value == du0 || line.value == du1,
-                "{row}: on the chart's OWN boundary column, u = {} of [{du0}, {du1}]",
-                line.value
-            );
-            MintPosture::Certified(Box::new(p.clone()))
-        }
-        Err(PcurveMintError::Certify {
-            error: geom_brep::PcurveCertifyError::IsoUnsupported { what },
-            ..
-        }) => {
-            assert!(
-                what.contains("INTERIOR") || what.contains("not a spline"),
-                "{row}: the refusal names the excluded class: {what}"
-            );
-            MintPosture::Refused
-        }
-        Err(PcurveMintError::Escalated { cause, .. }) => {
-            assert!(
-                cause.decided::<geom_brep::IsoImageRead>().is_some(),
-                "{row}: only the iso picks may escalate here: {cause:?}"
-            );
-            MintPosture::Escalated
-        }
-        other => panic!("{row}: no other posture is honest here: {other:?}"),
-    }
+) -> Pcurve<f64> {
+    let Ok(image @ Pcurve::IsoLine { line, .. }) = out else {
+        panic!("{row}: the seam mints a boundary column: {out:?}")
+    };
+    assert_eq!(
+        line.axis,
+        geom_brep::ChartAxis::U,
+        "{row}: a seam image holds u constant: {line:?}"
+    );
+    let (du0, du1) = chart.knots_u_f64_interim().domain();
+    assert!(
+        line.value == du0 || line.value == du1,
+        "{row}: on the chart's OWN boundary column, u = {} of [{du0}, {du1}]",
+        line.value
+    );
+    image.clone()
 }
 
 /// The chart the bowed wall's face carries.
@@ -326,17 +218,13 @@ fn chart_of(body: &Body<f64>, key: topo::SurfaceKey) -> NurbsSurface<f64> {
 /// says the image is the seam class's, not merely plausible.
 #[test]
 fn a_boundary_column_intersection_mints_its_iso_image() {
-    let Some((mut body, he, bowed)) = seam_at_eps(false) else {
-        return;
-    };
+    let (mut body, he, bowed) = intrinsic_seam(false);
     let chart = chart_of(&body, bowed);
     let out = topo::pcurve_of(&body, he, band());
-    let MintPosture::Certified(image) = posture("boundary column", &out, &chart) else {
-        return;
-    };
+    let image = on_a_boundary_column("boundary column", &out, &chart);
     let derived = format!("{image:?}");
-    let Pcurve::IsoLine { line, at0, rate } = *image else {
-        panic!("a certified posture carries the iso line it asserted")
+    let Pcurve::IsoLine { line, at0, rate } = image else {
+        unreachable!("a boundary column is an iso line")
     };
     // The moving channel is the chart's own `v`, traversed with the
     // carrier: an affine map of the carrier's interval onto the v
@@ -370,27 +258,17 @@ fn a_boundary_column_intersection_mints_its_iso_image() {
 /// must mint the same image, bit for bit.
 #[test]
 fn the_operand_order_is_not_a_fact_about_the_locus() {
-    let (Some((a_body, a_he, a_bowed)), Some((b_body, b_he, b_bowed))) =
-        (seam_at_eps(false), seam_at_eps(true))
-    else {
-        return;
-    };
+    let (a_body, a_he, a_bowed) = intrinsic_seam(false);
+    let (b_body, b_he, b_bowed) = intrinsic_seam(true);
     let a = topo::pcurve_of(&a_body, a_he, band());
     let b = topo::pcurve_of(&b_body, b_he, band());
-    let pa = posture("plane first", &a, &chart_of(&a_body, a_bowed));
-    let pb = posture("plane second", &b, &chart_of(&b_body, b_bowed));
-    match (pa, pb) {
-        (MintPosture::Certified(x), MintPosture::Certified(y)) => assert_eq!(
-            format!("{x:?}"),
-            format!("{y:?}"),
-            "the same locus, the same chart image"
-        ),
-        (x, y) => assert_eq!(
-            core::mem::discriminant(&x),
-            core::mem::discriminant(&y),
-            "whatever the ε row's posture is, both orders take it: {x:?} vs {y:?}"
-        ),
-    }
+    let pa = on_a_boundary_column("plane first", &a, &chart_of(&a_body, a_bowed));
+    let pb = on_a_boundary_column("plane second", &b, &chart_of(&b_body, b_bowed));
+    assert_eq!(
+        format!("{pa:?}"),
+        format!("{pb:?}"),
+        "the same locus, the same chart image"
+    );
 }
 
 /// The same wall geometry on a WIDER chart: the degree-1 `u` net
@@ -455,22 +333,7 @@ fn rechart(body: &mut Body<f64>, old: topo::SurfaceKey, new: Surface<f64>) -> to
     .expect("the wall takes its restated chart")
 }
 
-/// The scale this row's prism is built at, and why it is not 1.
-///
-/// The fixture's ATTACHMENT is ε-conditional at scale 1: the seam's
-/// certified between-samples sup is a LENGTH — 6.217e-12 m — so at
-/// ε_in = 1e-12 the declare-and-check rung refuses and no body is built
-/// at all, which is how the row this replaces came to assert nothing at
-/// one of the three ε the matrix draws (#1167). The sup scales with the
-/// model and ε does not, so the fixture is built small enough that
-/// every cell of the ε table exercises the same thing.
-///
-/// A power of two, so every coordinate stays exact and the construction
-/// is `offset_square_prism`'s, only smaller.
-const INTERIOR_COLUMN_SCALE: f64 = 1.0 / 1024.0;
-
-/// **#498's home for the interior column** — the re-expression of the
-/// row #1167 filed as vacuous.
+/// **#498's home for the interior column**.
 ///
 /// The same wall geometry on the widened chart, where both seams are
 /// INTERIOR columns. An interior column has no boundary-row closed form
@@ -478,17 +341,6 @@ const INTERIOR_COLUMN_SCALE: f64 = 1.0 / 1024.0;
 /// honest Fitted grade: the wall's foot path of the carrier
 /// interpolated on the carrier's knots, certified against the operand
 /// PAIR.
-///
-/// **What the row it replaces did wrong.** `posture()` accepted
-/// `Refused` OR `Escalated` — teeth of "does not mint", which a fixture
-/// that fails to build for an unrelated reason satisfies — and at
-/// ε = 1e-12 the row returned before asserting anything at all, because
-/// the seam does not ATTACH there at scale 1. Both are fixed: the
-/// outcome asserted here is DEFINITE (a `General` image ON the interior
-/// column, with a C2 certificate whose envelope is inside ε), and the
-/// fixture is built at a scale where the attachment is not
-/// ε-conditional (`prism`'s docs: the attachment's certified sup is a
-/// LENGTH and shrinks with the model while ε does not).
 ///
 /// **The whole body then mints and validates at rest.** A chart wide
 /// enough for a seam to be an interior column is wider than the face
@@ -510,8 +362,7 @@ const INTERIOR_COLUMN_SCALE: f64 = 1.0 / 1024.0;
 #[test]
 fn an_interior_column_intersection_mints_a_general_image() {
     let eps = Tol::witness().get().eps;
-    let (mut body, he, bowed) = intrinsic_seam_at(false, INTERIOR_COLUMN_SCALE)
-        .expect("the seam attaches at every ε this matrix draws — that is what the scale buys");
+    let (mut body, he, bowed) = intrinsic_seam(false);
     let widened = widened_u_chart(&chart_of(&body, bowed));
     let (plane_key, _) = seam_plane(&body, he);
     let key = rechart(&mut body, bowed, widened);
@@ -673,7 +524,7 @@ fn an_interior_column_intersection_mints_a_general_image() {
     let want = topo::mass_properties(
         &topo::test_support::finished(
             "the measured body",
-            topo::Body::clone(&prism(INTERIOR_COLUMN_SCALE)),
+            topo::Body::clone(&prism()),
             Tol::witness(),
         ),
         Tol::witness(),
@@ -770,9 +621,7 @@ fn redescribe_against(
 #[test]
 fn an_imported_domain_chart_mints_the_boundary_intersection() {
     let wide = 3.0 * 3.0_f64.sqrt();
-    let Some((mut body, he, bowed)) = seam_at_eps(false) else {
-        return;
-    };
+    let (mut body, he, bowed) = intrinsic_seam(false);
     let n = chart_of(&body, bowed);
     let imported = Surface::Nurbs(Arc::new(
         NurbsSurface::new(
@@ -786,11 +635,9 @@ fn an_imported_domain_chart_mints_the_boundary_intersection() {
     let key = rechart(&mut body, bowed, imported);
     let chart = chart_of(&body, key);
     let out = topo::pcurve_of(&body, he, band());
-    let MintPosture::Certified(image) = posture("imported chart", &out, &chart) else {
-        return;
-    };
-    let Pcurve::IsoLine { line, rate, .. } = *image else {
-        panic!("a certified posture carries the iso line it asserted")
+    let image = on_a_boundary_column("imported chart", &out, &chart);
+    let Pcurve::IsoLine { line, rate, .. } = image else {
+        unreachable!("a boundary column is an iso line")
     };
     assert!(
         line.value == 0.0 || line.value == wide,
@@ -846,8 +693,7 @@ fn widened_u_chart_deg2(n: &NurbsSurface<f64>) -> Surface<f64> {
 /// The degree-2 re-widened P-2 body, plus the half-edge carrying the
 /// `Intersection` seam and the bowed wall's new surface key.
 fn degree_two_body() -> (Body<f64>, topo::HalfEdgeKey, topo::SurfaceKey) {
-    let (mut body, he, bowed) = intrinsic_seam_at(false, INTERIOR_COLUMN_SCALE)
-        .expect("the seam attaches at every ε this matrix draws — that is what the scale buys");
+    let (mut body, he, bowed) = intrinsic_seam(false);
     let widened = widened_u_chart_deg2(&chart_of(&body, bowed));
     let (plane_key, _) = seam_plane(&body, he);
     let key = rechart(&mut body, bowed, widened);
@@ -899,8 +745,7 @@ fn a_degree_two_widening_measures_against_the_oracle() {
         topo::test_support::pinned_resolution(Tol::witness()),
     )
     .unwrap_or_else(|e| panic!("the trimmed lane answers the degree-2 body: {e:?}"));
-    let oracle =
-        topo::test_support::finished("oracle", prism(INTERIOR_COLUMN_SCALE), Tol::witness());
+    let oracle = topo::test_support::finished("oracle", prism(), Tol::witness());
     let want = topo::mass_properties(
         &oracle,
         Tol::witness(),
@@ -939,11 +784,11 @@ fn a_degree_two_widening_measures_against_the_oracle() {
     let got = topo::replace_face_offset(
         &mut off,
         fk,
-        INTERIOR_COLUMN_SCALE / 16.0,
+        1.0 / 16.0,
         Tol::witness(),
         geom_core::WorkAllowance::ONE,
     );
-    let (_, obowed, _, _) = flat_bowed_seam(&oracle, INTERIOR_COLUMN_SCALE);
+    let (_, obowed, _, _) = flat_bowed_seam(&oracle);
     let (ofk, _) = oracle
         .faces()
         .find(|(_, f)| f.surface == obowed)
@@ -952,7 +797,7 @@ fn a_degree_two_widening_measures_against_the_oracle() {
     let orc = topo::replace_face_offset(
         &mut ooff,
         ofk,
-        INTERIOR_COLUMN_SCALE / 16.0,
+        1.0 / 16.0,
         Tol::witness(),
         geom_core::WorkAllowance::ONE,
     );

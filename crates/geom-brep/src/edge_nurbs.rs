@@ -135,9 +135,10 @@ geom_core::decisions! {
 #[derive(Clone, Copy, Debug)]
 pub struct PlaneNurbsLimbs<T: Real> {
     /// Limb 1: the largest on-locus residual over the schedule, over the
-    /// analytic operands (the sampled max — it steers, it does not
-    /// certify): [`crate::ssi::SsiCertificate::on_locus_max`]'s.
-    pub on_locus_max: f64,
+    /// analytic operands, `None` where there is none (the sampled max — it
+    /// steers, it does not certify):
+    /// [`crate::ssi::SsiCertificate::on_locus_max`]'s.
+    pub on_locus_max: Option<f64>,
     /// Limb 2: the certified sup-norm bound over the whole span, over
     /// both operands. This is the number that certifies.
     pub hull_sup: f64,
@@ -2104,7 +2105,7 @@ pub fn plane_nurbs_incidence<T: Decide + Bounds + geom_core::CertifiedEnclosure>
         )
         .map_err(refusal)?;
         return Ok(PlaneNurbsIncidence {
-            on_locus_max: widest(on_locus, own_locus),
+            on_locus_max: on_locus.map_or(own_locus, |plane| widest(plane, own_locus)),
             hull_sup: widest(hull, envelope),
         });
     }
@@ -2139,8 +2140,9 @@ pub fn plane_nurbs_incidence<T: Decide + Bounds + geom_core::CertifiedEnclosure>
                 band,
                 &mut crate::ssi::certify::Refused::default(),
             )
-            .map(|(on_locus_max, hull_sup)| PlaneNurbsIncidence {
-                on_locus_max,
+            .map(|(on_locus, hull_sup)| PlaneNurbsIncidence {
+                on_locus_max: on_locus
+                    .unwrap_or_else(|| unreachable!("limb 1 samples the lane's plane")),
                 hull_sup,
             })
             .map_err(refusal)
@@ -2301,10 +2303,13 @@ fn pair_limbs<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
         // Limbs 1 and 2 on each chart: an exact image's certificate where
         // one certified, read as a shared row's certificate reads it, the
         // fitted image's limbs otherwise.
-        let (mut on_locus_max, mut hull_sup) = (0.0_f64, 0.0_f64);
+        let (mut on_locus_max, mut hull_sup) = (None, 0.0_f64);
         for (chart, fitted, exact) in [(a, pcurve_a, &exact_a), (b, pcurve_b, &exact_b)] {
             let (on_locus, hull) = match exact {
-                Some(ExactRim::Certified((cache, _))) => limb_ends(cache.certificate()),
+                Some(ExactRim::Certified((cache, _))) => {
+                    let (on_locus, hull) = limb_ends(cache.certificate());
+                    (Some(on_locus), hull)
+                }
                 _ => crate::ssi::certify::incidence_limbs(
                     carrier,
                     params,
@@ -2314,7 +2319,10 @@ fn pair_limbs<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
                 )
                 .map_err(|e| after_exact(refusal(e), exact.as_ref().and_then(ExactRim::refused)))?,
             };
-            on_locus_max = widest(on_locus_max, on_locus);
+            on_locus_max = match (on_locus_max, on_locus) {
+                (Some(worst), Some(own)) => Some(widest(worst, own)),
+                (worst, own) => worst.or(own),
+            };
             hull_sup = widest(hull_sup, hull);
         }
         // Limb 3 alone, its tube about the image each chart's limb 2 read.
@@ -2354,6 +2362,7 @@ fn pair_limbs<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
         // above. Its row is at this function's level (`net_entry_rows`).
         tube_about_admitted([&exact_a, &exact_b])?;
         Ok(SsiCertificate {
+            samples: on_locus_max.map_or(0, |_| crate::certify::CERT_SAMPLES),
             on_locus_max,
             hull_sup,
             ..cert

@@ -1346,7 +1346,7 @@ mod tests {
         let (c, spline, span) = (cylinder(1.0), net(), (0.0, 1.0));
         let limbs = SsiCertificate {
             samples: 0,
-            on_locus_max: 0.0,
+            on_locus_max: Some(0.0),
             hull_sup: 0.0,
             tube: SsiTube::Spatial {
                 radius: 0.1,
@@ -1783,7 +1783,7 @@ mod tests {
         let by = Prover::Charts {
             limbs: SsiCertificate {
                 samples: 0,
-                on_locus_max: 0.0,
+                on_locus_max: Some(0.0),
                 hull_sup: 0.0,
                 tube: SsiTube::Spatial {
                     radius: 0.1,

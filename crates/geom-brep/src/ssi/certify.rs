@@ -386,16 +386,17 @@ impl geom_core::solved::net_certificate_roster::Listed for SsiCertificate {}
 /// operand of the scalar's arithmetic (`geom-core` README, DL5.2).
 #[derive(Clone, Copy, Debug)]
 pub struct SsiCertificate {
-    /// The fixed sample count of limb 1 ([`CERT_SAMPLES`]).
+    /// The fixed sample count of limb 1 ([`CERT_SAMPLES`]), `0` where it
+    /// sampled nothing ([`Self::on_locus_max`]).
     pub samples: u32,
     /// Limb 1: the largest on-locus residual over the schedule, in
     /// meters (the sampled max — it steers, it does not certify), the
     /// worst over the analytic operands: the measured miss's floor, a
     /// lower bound on the distance (zero where every sample's form value
     /// encloses zero).
-    /// A chart adds nothing to it, zero where both operands are charts:
-    /// limb 2's bound holds at every sample there, and none is taken.
-    pub on_locus_max: f64,
+    /// A chart is not sampled, since limb 2's bound on it holds at every
+    /// sample: so `None` between two charts, where limb 1 measured nothing.
+    pub on_locus_max: Option<f64>,
     /// Limb 2: the certified **sup-norm** bound over the whole span, in
     /// meters. This is the number that certifies: the certification's own
     /// upper bound, the operands' widths paid inside interval arithmetic.
@@ -4455,13 +4456,13 @@ fn narrowest_proving(
 /// lower bound limb 3 cleared ([`tube_transversality`]), and `extent`
 /// what it was levered at.
 fn certificate<T: geom_core::CertifiedBounds>(
-    (on_locus, hull_sup): (f64, f64),
+    (on_locus, hull_sup): (Option<f64>, f64),
     (rung, clearance): (Rung, f64),
     extent: T,
 ) -> SsiCertificate {
     let levered = Interval::from_certified(extent) * Interval::from_bounds(clearance, clearance);
     SsiCertificate {
-        samples: CERT_SAMPLES,
+        samples: on_locus.map_or(0, |_| CERT_SAMPLES),
         on_locus_max: on_locus,
         hull_sup,
         tube: rung.tube,
@@ -4481,7 +4482,8 @@ pub(crate) enum IncidenceOperand<'a, T: geom_core::CertifiedBounds> {
 }
 
 /// **Limbs 1 and 2 against each of `operands`**: the carrier's largest
-/// sampled on-locus residual and its certified sup-norm distance over
+/// sampled on-locus residual, `None` where no operand is sampled, and its
+/// certified sup-norm distance over
 /// `params`, the worst over the operands. An analytic operand reads its
 /// implicit form; a chart, the certificate of the carrier's pcurve row on
 /// it, one bound over the whole span that no sample is read beside
@@ -4499,13 +4501,15 @@ pub(crate) fn incidence_limbs<T: Decide + Bounds + CertifiedEnclosure>(
     operands: &[IncidenceOperand<'_, T>],
     band: Band,
     at: &mut Refused,
-) -> Result<(f64, f64), SsiError> {
-    let (mut on_locus, mut hull_sup) = (0.0_f64, 0.0_f64);
+) -> Result<(Option<f64>, f64), SsiError> {
+    let (mut on_locus, mut hull_sup) = (None, 0.0_f64);
     for op in operands {
         let hull = match *op {
             IncidenceOperand::Analytic(s) => {
                 let (sampled, hull) = analytic_limbs(carrier, params, s, band, at)?;
-                on_locus = crate::carrier_net::widest(on_locus, sampled);
+                on_locus = Some(
+                    on_locus.map_or(sampled, |worst| crate::carrier_net::widest(worst, sampled)),
+                );
                 hull
             }
             IncidenceOperand::Chart(s, p) => chart_limbs(carrier, params, p, s, band, at)?,
@@ -6420,7 +6424,7 @@ mod tests {
             );
             let branch = pose.branch(super::super::SsiCertificate {
                 samples: 0,
-                on_locus_max: 0.0,
+                on_locus_max: Some(0.0),
                 hull_sup: 0.0,
                 tube: rung.tube,
                 tube_transversality: 1.0,

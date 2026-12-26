@@ -269,7 +269,7 @@ fn the_planted_fixture_is_found_certified_limbed_accounted_and_deduplicated() {
         );
         // The full three-limb certificate rode along.
         assert!(
-            b.certificate().on_locus_max <= eps(),
+            b.certificate().on_locus_max.is_some_and(|x| x <= eps()),
             "SHAPE-IV: {:?}",
             b.certificate()
         );
@@ -1088,8 +1088,8 @@ fn shape_iii_the_wall_cut_certifies_all_three_limbs_and_refuses_a_corrupted_pcur
     // limb 2 is the number that certifies (C2.2), so it is the pin
     // that matters: the composite bound reaches the fit's own scale.
     assert!(
-        cert.on_locus_max <= eps(),
-        "SUBSTRATE: {:e}",
+        cert.on_locus_max.is_some_and(|x| x <= eps()),
+        "SUBSTRATE: {:?}",
         cert.on_locus_max
     );
     assert!(cert.hull_sup <= eps(), "SUBSTRATE: {:e}", cert.hull_sup);
@@ -1209,8 +1209,8 @@ fn shape_iii_bit_replay() {
             y.certificate().hull_sup.to_bits()
         );
         assert_eq!(
-            x.certificate().on_locus_max.to_bits(),
-            y.certificate().on_locus_max.to_bits()
+            x.certificate().on_locus_max.map(f64::to_bits),
+            y.certificate().on_locus_max.map(f64::to_bits)
         );
         assert_eq!(
             x.certificate().tube_transversality.to_bits(),
@@ -4972,14 +4972,14 @@ fn a_traced_arcs_certificate_is_rests_bit_for_bit() {
         let cert = &branch.certificate();
         assert_eq!(
             (
-                cert.on_locus_max.to_bits(),
+                cert.on_locus_max.map(f64::to_bits),
                 cert.hull_sup.to_bits(),
                 cert.tube_transversality.to_bits(),
                 cert.tube_boxes,
                 format!("{:?}", cert.tube),
             ),
             (
-                rest.on_locus_max.to_bits(),
+                rest.on_locus_max.map(f64::to_bits),
                 rest.hull_sup.to_bits(),
                 rest.tube_transversality.to_bits(),
                 rest.tube_boxes,
@@ -5059,14 +5059,14 @@ fn a_traced_loops_certificate_is_rests_bit_for_bit() {
         let cert = &branch.certificate();
         assert_eq!(
             (
-                cert.on_locus_max.to_bits(),
+                cert.on_locus_max.map(f64::to_bits),
                 cert.hull_sup.to_bits(),
                 cert.tube_transversality.to_bits(),
                 cert.tube_boxes,
                 format!("{:?}", cert.tube),
             ),
             (
-                rest.on_locus_max.to_bits(),
+                rest.on_locus_max.map(f64::to_bits),
                 rest.hull_sup.to_bits(),
                 rest.tube_transversality.to_bits(),
                 rest.tube_boxes,

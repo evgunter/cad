@@ -250,7 +250,7 @@ fn the_interval_escalation_carries_an_enclosure() {
     use geom_core::{ErrorTextReading, MarginDiag};
     let cert = certify_at::<Interval>(1.0, ARC, tight_band())
         .expect("the quarter turn certifies at a 1e-12 band");
-    let (locus, hull) = (cert.on_locus_max.hi(), cert.hull_sup);
+    let (locus, hull) = (cert.on_locus_max.unwrap().hi(), cert.hull_sup);
     assert!(
         locus == 0.0 && hull.hi() > 0.0,
         "limb 1 measures no miss ({locus:e}) under limb 2's bound ([{:e}, {:e}])",

@@ -169,14 +169,14 @@ fn a_traced_pair_branchs_certificate_is_rests_bit_for_bit() {
     let cert = &at.certificate();
     assert_eq!(
         (
-            cert.on_locus_max.to_bits(),
+            cert.on_locus_max.map(f64::to_bits),
             cert.hull_sup.to_bits(),
             cert.tube_transversality.to_bits(),
             cert.tube_boxes,
             format!("{:?}", cert.tube),
         ),
         (
-            rest.on_locus_max.to_bits(),
+            rest.on_locus_max.map(f64::to_bits),
             rest.hull_sup.to_bits(),
             rest.tube_transversality.to_bits(),
             rest.tube_boxes,

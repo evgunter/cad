@@ -3550,7 +3550,7 @@ pub struct StatedImage<T: Real> {
 ///                   e: geom_core::Lever<f64>, b: Band|
 ///      -> Result<PlaneNurbsLimbs<f64>, PlaneNurbsRefusal> {
 ///         let mut limbs = geom_brep::plane_nurbs_limbs(c, t, p, w, e, b)?;
-///         limbs.on_locus_max = 0.0;
+///         limbs.on_locus_max = None;
 ///         limbs.hull_sup = 0.0;
 ///         Ok(limbs)
 ///     };
@@ -3585,7 +3585,7 @@ pub struct StatedImage<T: Real> {
 ///                   e: geom_core::Lever<f64>, b: Band|
 ///      -> Result<PlaneNurbsLimbs<f64>, PlaneNurbsRefusal> {
 ///         let mut limbs = geom_brep::plane_nurbs_limbs(c, t, p, w, e, b)?;
-///         limbs.on_locus_max = 0.0;
+///         limbs.on_locus_max = None;
 ///         limbs.hull_sup = 0.0;
 ///         Ok(limbs)
 ///     };
@@ -7361,7 +7361,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         .transpose()
         .map_err(from_plane_nurbs)?;
     if let Some(limbs) = spline_locus.as_ref().and_then(LocusCertificate::limbs) {
-        record_limb(limbs.on_locus_max);
+        limbs.on_locus_max.into_iter().for_each(&mut record_limb);
         record_limb(limbs.hull_sup);
     }
 
