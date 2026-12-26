@@ -6687,12 +6687,22 @@ fn wall_comes_back<T: crate::props::AtRestPolicy>(
     let past = round.map_or(past, |w| w + (past - w).normalize() * (p - w).norm());
     let foot = c + (past - c).normalize() * (p - c).norm();
     let along = |at: Point3<T>| e.p0 + (at - p);
-    // What the search went without, which some member of a box may be shown: the
-    // parts of the search that are read whole, by their records, and the runs by
-    // what was refused of them.
+    // What the search went without, which some member of a box may be shown: a
+    // gap where its reading reaches past the band, two readings whole, by their
+    // records, and the runs by what was refused of them.
     let open = core::cell::Cell::new(Wanting::default());
     let note = |left: &k_stats::Recorded| open.set(open.get().then(Wanting::left_by(left)));
-    let positive = |name: CensusRead, m| decide(name, Margin::of(m), band) == Ok(Sign::Positive);
+    let positive = |name: CensusRead, m| {
+        let why =
+            "a wall not shown through is clear, and a reading that parts a box's members stays";
+        let read = k_stats::one_sided(name, Margin::of(m), band, why);
+        let mut parted = open.get();
+        let shown = read.answers_among(SizedPass::Positive, &mut parted);
+        open.set(parted);
+        // On the record of a wall that is through.
+        let _ = read.rests();
+        shown.is_some()
+    };
     let runs = |f, at| {
         let line = geom::Curve3::line(along(at), e.dir);
         let refused = |_, why: crate::line_runs::FaceUnread, _: &mut Vec<()>| {
@@ -6707,29 +6717,25 @@ fn wall_comes_back<T: crate::props::AtRestPolicy>(
         crate::line_runs::line_runs_in_face((body, f), &line, span, (band, false), refused)
             .unwrap_or_default()
     };
-    // A part of the search read whole: an open reading of it that a smaller box
-    // may settle may let a member go on, at a zero as at a sign.
-    let whole = |part: &dyn Fn() -> bool| {
-        let read = geom_core::k_stats::sealed(part);
-        note(read.recorded());
-        read.splice()
-    };
     let behind = |f| {
         let (p0, p1) = (along(foot), along(foot) + e.dir.get() * e.len);
-        let on = line_on_quadric_carrier(surface(f), p0, p1, CensusRead::WallBackOn, band);
-        matches!(on, Some(Ok(true)))
-            && crate::face_normal::face_outward_normal_at(body, f, foot, band)
-                .ok()
-                .flatten()
-                .is_some_and(|n| {
-                    // A few of the band by the step's making where the wall
-                    // turns back. Where it bends away the meeting is behind
-                    // the line, and at a slight lean the step comes out far
-                    // along the wall, off the cylinder by more.
-                    let depth = (foot - past).dot(n.vec());
-                    positive(CensusRead::WallBack, depth)
-                        && positive(CensusRead::WallBack, few * two - depth)
-                })
+        // A zero lets the search go on here as a sign does elsewhere, so whatever
+        // these two leave open that a smaller box may settle may let a member on.
+        let read = geom_core::k_stats::sealed(|| {
+            let on = line_on_quadric_carrier(surface(f), p0, p1, CensusRead::WallBackOn, band);
+            matches!(on, Some(Ok(true)))
+                .then(|| crate::face_normal::face_outward_normal_at(body, f, foot, band).ok())
+        });
+        note(read.recorded());
+        read.splice().flatten().flatten().is_some_and(|n| {
+            // A few of the band by the step's making where the wall turns
+            // back. Where it bends away the meeting is behind the line, and
+            // at a slight lean the step comes out far along the wall, off
+            // the cylinder by more.
+            let depth = (foot - past).dot(n.vec());
+            positive(CensusRead::WallBack, depth)
+                && positive(CensusRead::WallBack, few * two - depth)
+        })
     };
     let solid = census_entity_solid(body, EntityId::Face(face));
     let read = geom_core::k_stats::sealed(|| {
@@ -6739,14 +6745,12 @@ fn wall_comes_back<T: crate::props::AtRestPolicy>(
                 .faces()
                 .map(|(f, _)| f)
                 .filter(|&f| f != wall && census_entity_solid(body, EntityId::Face(f)) == solid)
-                .filter(|&f| {
-                    matches!(surface(f), geom::Surface::Cylinder { .. }) && whole(&|| behind(f))
-                })
+                .filter(|&f| matches!(surface(f), geom::Surface::Cylinder { .. }) && behind(f))
                 .flat_map(|f| runs(f, foot))
                 .any(|(b0, b1)| {
-                    let meets = |&(a0, a1): &(T, T)| a1.min(b1) - a0.max(b0);
-                    let shared = |a| positive(CensusRead::SpanGap, meets(a));
-                    whole(&|| walls.iter().any(shared))
+                    walls
+                        .iter()
+                        .any(|&(a0, a1)| positive(CensusRead::SpanGap, a1.min(b1) - a0.max(b0)))
                 })
     });
     // Found through, its decisions are the answer. Else the wall is clear by
