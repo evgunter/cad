@@ -56,3 +56,6 @@ A, round 5: `offset(b, from a)` and `least offset(b, from a)`, both values, and 
 
 Round 6, on Ev's own form (min and max of an offset and of a distance).
 C, round 6: signs Ev's form over its own, with three repairs. By message, cumulative: {'claude-opus-5-6'} {'input_tokens': 70, 'cache_creation_input_tokens': 921590, 'cache_read_input_tokens': 5927214, 'output_tokens': 83364} 2026-12-25T23:33:35.521Z 2026-12-26T02:06:19.573Z
+C, round 6: harness 340,573 in all.
+
+B, round 6: signs Ev's form over its own, with `whole`, both rates at a tie, and the bare form alone for flat faces that overlap. By message, cumulative: {'claude-opus-5-6'} {'input_tokens': 76, 'cache_creation_input_tokens': 891473, 'cache_read_input_tokens': 6197948, 'output_tokens': 83220} 2026-12-25T23:33:35.521Z 2026-12-26T02:06:33.043Z
