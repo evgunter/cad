@@ -30,3 +30,11 @@ mod union_pinch_member_order;
 mod wire_legal_union_refusals;
 #[path = "probe_screw.rs"]
 mod probe_screw;
+#[path = "edit_placement_corpus_bits.rs"]
+mod edit_placement_corpus_bits;
+#[path = "perf2_name_keying_differential.rs"]
+mod perf2_name_keying_differential;
+#[path = "m10_p_fence.rs"]
+mod m10_p_fence;
+#[path = "switch_slots.rs"]
+mod switch_slots;
