@@ -257,6 +257,11 @@ fn right(
         (read.volume - want).abs() <= OFF_BY + shape.joined_within(tol),
         "{name}: {want} for {read:?}"
     );
+    // A reading off by more than the pad it states is a wrong one.
+    assert!(
+        (read.volume - want).abs() <= read.volume_pad + shape.joined_within(tol) + 1e-12,
+        "{name}: outside its pad: {want} for {read:?}"
+    );
     let band = Band::linear(tol).unwrap();
     let solids: Vec<_> = body
         .solids()
