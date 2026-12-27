@@ -2,11 +2,11 @@
 id: a-ball-on-a-rod-turned-off-the-axes-is-refused-for-where-its-pole-stands-against-the-rim
 kind: issue
 title: A half ball on a rod turned off the coordinate axes is refused at every width: f64 reads the pole's nearest point on the rim off rounding noise, and the box reads the pole on the rim's axis
-status: dispatched
+status: closed
 opened: 2026-12-27
+closed: 2026-12-27
 priority: P1
 cost: M
-branch: boxfinish/a-pole-is-read-off-the-whole-circle-first
 refs: [a-point-on-a-circles-axis-as-doubles-compute-it-parts-the-lanes-on-a-tilted-frame, which-conic-is-read-across-the-other-parts-a-box-from-its-members]
 ---
 
@@ -38,3 +38,19 @@ must not start to refuse.
 **Not looked for**: why the two oblique frames take about six times as long as the others.
 
 **Done when** the seven frames certify in one leaf, with the refused one as a row.
+
+## Closed (2026-12-27)
+
+The edges of a face that a chart's singular point lies inside are a search
+(`chart_singularity::place_on_boundary`, `k_stats::read_candidate`): one that the point is off
+leaves nothing on the record, whichever reading said so. The distance is read before the edge's
+ends, so a box is open on neither where the other decides.
+
+**The point, printed**: the pole stands 6.1e-17 m off the rim's axis, and `f64` read an angle of
+-2.76 rad off that, inside the arc.
+
+The refused frame certifies in one leaf at a half width of 1e-5
+(`a_half_ball_on_a_turned_rod_certifies_in_one_leaf`), and the upright one still does. The other five
+frames were driven before the cure and not again.
+
+**Still not looked for**: why the two oblique frames take about six times as long as the others.

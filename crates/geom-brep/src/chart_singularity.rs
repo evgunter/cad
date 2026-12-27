@@ -1021,6 +1021,10 @@ pub fn foot<T: Decide>(carrier: &Curve3<T>, x: Point3<T>, from: T) -> Nearest<T>
 /// carrier is then read at `x` first ([`place_on_boundary`]). So it
 /// refuses [`Near::EveryPoint`], naming that premise, rather than name
 /// one point of the edge as the place.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, door: the distance and the two ends are one question, whether the point is off the edge; one that decides it off drops the other's escalation"
+)]
 fn nearest_on_edge<T: Decide>(e: &LoopEdge<T>, x: Point3<T>, band: Band) -> Near<T> {
     let (t0, t1) = (e.t0, e.t1);
     let t = match foot(&e.carrier, x, t0) {
