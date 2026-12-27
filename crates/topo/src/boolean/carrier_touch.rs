@@ -31,7 +31,9 @@
 //! proportion to their distance from the touch. A piece neither bound
 //! clears is also settled where its own ball (below) is certified off the
 //! face, so a stretch beside the carrier that runs off the face is read
-//! at its own scale rather than cut to the floor. The pieces that do not
+//! at its own scale rather than cut to the floor. And a piece whose middle
+//! may itself be a meeting on the face ends the walk
+//! ([`Walk::meets_on_the_face`]). The pieces that do not
 //! clear, bisected down to [`geom_core::bisect::tangency_floor`] of ρ, run
 //! together into clusters. A cluster reaching `ℓ` about `m` meets the
 //! carrier, if at all, within `ℓ + |dist(m)|` of `m`'s foot on the
@@ -77,7 +79,8 @@ use geom_core::{Band, Bounds, Decide, Indeterminate, Margin, Point3, Sign, SupSp
 
 use super::BooleanError;
 use super::face_reading::{
-    MedialDistance, ball_off_face, cluster_off_face, distance, foot, reach, reach_over,
+    BallHolds, MedialDistance, ball_against_face, cluster_off_face, distance, foot, reach,
+    reach_over,
 };
 use super::stretch_reading::{Class, RunOutcome, RunWalk};
 use crate::body::Body;
@@ -98,6 +101,8 @@ geom_core::decisions! {
         PieceOffAxis,
         /// A piece is clear of the carrier.
         PieceClear,
+        /// A piece's middle is clear of the carrier.
+        MiddleClear,
         /// Two touches are apart along the edge.
         EndChord,
         /// The edge is clear of the touch's ball.
@@ -140,7 +145,7 @@ pub(super) fn off_face<T: geom_brep::ScalarLanes + Bounds>(
     let carrier = span.carrier();
     let speed = geom::carrier_speed::speed_sup(carrier);
     let ball = |piece| cluster_ball(surface, carrier, speed, piece, band);
-    // A piece certified off the face by its ball as it is read. A refusal
+    // What a piece's ball holds of the face, as it is read. A refusal
     // in band is no verdict, and leaves the piece to be read finer; a
     // fault stops. Over a box the foot's place on its carrier refuses. No
     // `f64` row reaches the refusal: the ball's foot is placed
@@ -148,18 +153,18 @@ pub(super) fn off_face<T: geom_brep::ScalarLanes + Bounds>(
     // radius, itself at least `escalate`, so the placement's boundary
     // reading is past the band, and what is left is a ray walk's in-band
     // reading, which no fixture here builds.
-    let off = |(a, b): (T, T)| -> Result<bool, BooleanError> {
+    let holds = |(a, b): (T, T)| -> Result<BallHolds, BooleanError> {
         let Some((foot, radius)) = ball((a, b)) else {
-            return Ok(false);
+            return Ok(BallHolds::Unsaid);
         };
-        match ball_off_face(y, face, foot, radius, rho, band) {
-            Ok(off) => Ok(off),
-            Err(e) if e.refusal().is_ok() => Ok(false),
+        match ball_against_face(y, face, foot, radius, rho, band) {
+            Ok(holds) => Ok(holds),
+            Err(e) if e.refusal().is_ok() => Ok(BallHolds::Unsaid),
             Err(e) => Err(e),
         }
     };
     let walk = Walk::over(span, surface, rho, band);
-    let Some(clusters) = walk.clusters((t0, t1), off)? else {
+    let Some(clusters) = walk.clusters((t0, t1), holds)? else {
         return Ok(false);
     };
     every_cluster_off(y, (face, surface), span, (clusters, rho), band)
@@ -238,7 +243,8 @@ fn parting<T: Decide>(rho: MedialDistance<T>, bend: T) -> T {
 
 /// Why the localization walk stopped before every piece settled.
 enum Stopped {
-    /// No clusters to answer: more clusters than [`CLUSTER_BUDGET`].
+    /// No clusters to answer: more clusters than [`CLUSTER_BUDGET`], or a
+    /// place on the face that none could clear ([`Walk::meets_on_the_face`]).
     Unlocalized,
     /// A fault a piece's ball read.
     Fault(BooleanError),
@@ -254,6 +260,8 @@ enum Stopped {
 pub(super) struct Piece<T: geom_core::Real> {
     pub(super) span: (T, T),
     pub(super) mid: T,
+    /// The carrier's distance at `mid`.
+    pub(super) dist: T,
     pub(super) ell: T,
     pub(super) range: (T, T),
     pub(super) clear: bool,
@@ -367,6 +375,7 @@ impl<'a, T: geom_brep::ScalarLanes + Bounds> Walk<'a, T> {
             let piece = Piece {
                 span: (a, b),
                 mid,
+                dist,
                 ell,
                 range,
                 clear,
@@ -387,17 +396,38 @@ impl<'a, T: geom_brep::ScalarLanes + Bounds> Walk<'a, T> {
         }
     }
 
+    /// **Whether the middle of `p`, whose foot is strictly inside the face,
+    /// may be a meeting there**: it is not read clear of the carrier.
+    ///
+    /// Then halving `p` clears nothing. The half that keeps the middle is not
+    /// off the face, since its ball holds the middle's foot, and it is clear of
+    /// the carrier only where the middle is. Over a box a half reads that of a
+    /// middle of its own, which may be read more closely, so the stop may keep
+    /// a window that the floor would clear. The reading is then on the record,
+    /// undecided, and no leaf rests on it.
+    fn meets_on_the_face(&self, p: &Piece<T>) -> bool {
+        !matches!(
+            decide(
+                CarrierTouchRead::MiddleClear,
+                Margin::of(p.dist.abs()).zero_as_read(),
+                self.band
+            ),
+            Ok(Sign::Positive)
+        )
+    }
+
     /// The parameter runs of `(t0, t1)` that may meet the carrier on the
-    /// face, in order (module docs), each piece also settled where `off`
-    /// certifies it off the face; `None` past the budgets.
+    /// face, in order (module docs), each piece also settled where its ball
+    /// `holds` nothing of the face; `None` past the budgets, and where a
+    /// piece's middle may be a meeting on the face.
     ///
     /// # Errors
     ///
-    /// `off`'s.
+    /// `holds`'s.
     fn clusters(
         &self,
         (t0, t1): (T, T),
-        mut off: impl FnMut((T, T)) -> Result<bool, BooleanError>,
+        mut holds: impl FnMut((T, T)) -> Result<BallHolds, BooleanError>,
     ) -> Result<Option<Vec<(T, T)>>, BooleanError> {
         let (carrier, band) = (self.carrier, self.band);
         let mut out: Vec<(T, T)> = Vec::new();
@@ -429,12 +459,15 @@ impl<'a, T: geom_brep::ScalarLanes + Bounds> Walk<'a, T> {
                 broken = true;
                 return Visit::Settled;
             }
-            match off(p.span) {
-                Ok(true) => {
+            match holds(p.span) {
+                Ok(BallHolds::Nothing) => {
                     broken = true;
                     return Visit::Settled;
                 }
-                Ok(false) => {}
+                Ok(BallHolds::ItsCentre) if self.meets_on_the_face(p) => {
+                    return Visit::Stop(Stopped::Unlocalized);
+                }
+                Ok(BallHolds::ItsCentre | BallHolds::Unsaid) => {}
                 Err(e) => return Visit::Stop(Stopped::Fault(e)),
             }
             if !p.at_floor {

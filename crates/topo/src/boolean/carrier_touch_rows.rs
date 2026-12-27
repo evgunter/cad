@@ -20,9 +20,9 @@ use geom::{Curve3, Surface};
 use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, SurfacePair};
 use geom_core::{Band, Point3, Tol, Vec3};
 
-use super::{Walk, ball_off_face, edge_clear_of_ball, parting, reach};
+use super::{Walk, edge_clear_of_ball, parting, reach};
 use crate::body::Body;
-use crate::boolean::face_reading::MedialDistance;
+use crate::boolean::face_reading::{BallHolds, MedialDistance, ball_off_face};
 use crate::boxes;
 use crate::entity::EdgeKey;
 use crate::euler::MevSite;
@@ -48,7 +48,7 @@ fn clusters(
         ends: vec![carrier.eval(span.0), carrier.eval(span.1)],
         band,
     };
-    walk.clusters(span, |_| Ok(false))
+    walk.clusters(span, |_| Ok(BallHolds::Unsaid))
         .expect("no piece is read against a face")
 }
 
