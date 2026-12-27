@@ -6,11 +6,11 @@
 //! cone's axis, plane × torus's cap circle, the coaxial sphere × torus,
 //! cylinder × torus and torus × torus tangent parallels, cone × torus's
 //! tangent component, and cylinder × sphere's coaxial equator and
-//! figure-eight. Each against
-//! a region clear of the locus reads no component (W0's apart), and
-//! against a region about the locus R-tan by the arm's tangency, as on
-//! main. Every pose is read as written and again on an oblique axis with
-//! a moved origin (`Placed::oblique`), in both operand orders.
+//! figure-eight. Each against a region clear of the locus reads no
+//! component (W0's apart), and against a region about the locus R-tan by
+//! the arm's tangency, as on main. Every pose is read as written and
+//! again on an oblique axis with a moved origin (`Placed::oblique`), in
+//! both operand orders.
 //!
 //! Every row names the mutant that turns it red.
 

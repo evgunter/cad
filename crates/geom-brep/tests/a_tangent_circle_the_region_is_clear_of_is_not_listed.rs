@@ -5,9 +5,10 @@
 //! sphere and of a torus on a cone's axis, plane × torus's cap circle,
 //! the coaxial sphere × torus, cylinder × torus and torus × torus
 //! tangent parallels, cone × torus's tangent component, cylinder ×
-//! sphere's coaxial equator and its figure-eight through the far ruling) lists nothing and records
-//! no tangency where the operation's region is decided clear of the
-//! locus's ball, keeps both where the region reaches it, where its
+//! sphere's coaxial equator and its figure-eight through the far
+//! ruling) lists nothing and records no tangency where the operation's
+//! region is decided clear of the locus's ball, keeps both where the
+//! region reaches it, where its
 //! boundary stands on it, and where no region is asked, and keeps every
 //! coincidence it stood on either way. The door pairs each tangent
 //! circle with its own reach row, so a torus tangent to a cone along two
