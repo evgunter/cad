@@ -2275,14 +2275,14 @@ fn two_corners<T: Decide>(p: Point3<T>, at: Corners) -> Vec<TangentPiece<T>> {
             Walls::Cones => {
                 let alpha = core::f64::consts::FRAC_PI_6;
                 let (s, c) = alpha.sin_cos();
-                geom::Surface::Cone {
-                    frame: geom::Frame::new(
+                geom::Surface::Cone(geom::Cone::at_apex(
+                    geom::Frame::new(
                         p - axis * T::from_f64(c / s),
                         axis * T::from_f64(c) - x * T::from_f64(s),
                         axis.cross(x),
                     ),
-                    slope: geom::ConeSlope::fixture_half_angle(T::from_f64(alpha)),
-                }
+                    geom::ConeSlope::fixture_half_angle(T::from_f64(alpha)),
+                ))
             }
             Walls::Tori => geom::Surface::Torus {
                 frame: geom::Frame::new(p - x * T::from_f64(2.0), axis.cross(x), x),
@@ -2791,14 +2791,14 @@ fn ridge_end<T: Decide>(p: Point3<T>, turn: f64, how: Ridge) -> Vec<TangentPiece
         Ridge::Cone => {
             let alpha = core::f64::consts::FRAC_PI_6;
             (
-                geom::Surface::Cone {
-                    frame: geom::Frame::new(
+                geom::Surface::Cone(geom::Cone::at_apex(
+                    geom::Frame::new(
                         p - z * T::from_f64(3.0),
                         x * T::from_f64(alpha.sin()) + z * T::from_f64(alpha.cos()),
                         y,
                     ),
-                    slope: geom::ConeSlope::fixture_half_angle(T::from_f64(alpha)),
-                },
+                    geom::ConeSlope::fixture_half_angle(T::from_f64(alpha)),
+                )),
                 true,
                 1.0 / (3.0 * alpha.tan()),
             )

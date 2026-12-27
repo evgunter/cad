@@ -2145,6 +2145,7 @@ impl Answer for bool {
 pub trait Value {}
 impl<T: Real> Value for T {}
 impl Value for MarginDiag {}
+impl Value for ProofSought {}
 impl Value for () {}
 impl<A: Value, B: Value> Value for (A, B) {}
 impl<A: Value, B: Value, C: Value> Value for (A, B, C) {}
@@ -2910,9 +2911,19 @@ pub fn decide_measured<T: Decide, N: Names>(
     measured: impl FnOnce() -> T,
     band: Band,
 ) -> Result<Decided, N::Escalation> {
+    decide_measured_against(name, within, measured, band.into())
+}
+
+/// [`decide_measured`]'s body, against what its caller asks.
+fn decide_measured_against<T: Decide, N: Names>(
+    name: N,
+    within: Margin<T, UpperBound>,
+    measured: impl FnOnce() -> T,
+    against: Against,
+) -> Result<Decided, N::Escalation> {
     classify_as(
         name.predicate(),
-        || within.measured_within(measured, band.into()),
+        || within.measured_within(measured, against),
         |source| source,
     )
     .map_err(|e| name.escalation(e, Mint(())))
@@ -3123,7 +3134,7 @@ fn pick_off_the_record<T: Decide, A: MarginTerms>(
 /// it picks nothing. The reading's sign, or that it did not decide, is not
 /// handed out, so nothing can turn on it; an undecided one is quoted like
 /// any other. What the margin does carry is whether the symbolic tier
-/// proved it zero ([`MarginDiag::proven`]), which only a classification
+/// proved it zero ([`MarginDiag::marked_proven`]), which only a classification
 /// says. Its K samples still reach the sink under `name`.
 #[expect(
     clippy::disallowed_methods,
@@ -3159,6 +3170,68 @@ pub fn decide_reported<T: Decide, A: MarginTerms, N: Names>(
     band: Band,
 ) -> Result<Decided, N::Escalation> {
     classify(name.predicate(), margin, band).map_err(|e| name.escalation(e, Mint(())))
+}
+
+/// **A decision whose caller keeps the proof of its zero**: every attempt
+/// that might prove it was made, the symbolic tier's at a wider ring among
+/// them ([`Asks::KeptProof`](crate::sym::Asks::KeptProof)). Made by the two
+/// doors that ask so ([`decide_keeping_proof`],
+/// [`decide_measured_keeping_proof`]) and nowhere else, so what keeps or
+/// answers otherwise for a proof can take this and be sure that one was
+/// sought. Any other decision's [`MarginDiag::marked_proven`] is to be told and
+/// recorded: over a narrow box its number may be a zero, and the dearest
+/// attempt is then not made.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ProofSought(Decided);
+
+impl ProofSought {
+    /// The decision.
+    #[must_use]
+    pub const fn decided(self) -> Decided {
+        self.0
+    }
+
+    /// Whether the margin was proved zero.
+    #[must_use]
+    pub const fn proven(self) -> bool {
+        self.0.margin.marked_proven()
+    }
+}
+
+/// **[`decide_reported`] for a caller that keeps the proof of a zero**
+/// ([`ProofSought`]): the same classification, record and answer.
+///
+/// # Errors
+///
+/// As [`decide`].
+pub fn decide_keeping_proof<T: Decide, A: MarginTerms, N: Names>(
+    name: N,
+    margin: Margin<T, A>,
+    band: Band,
+) -> Result<ProofSought, N::Escalation> {
+    classify_quoting(
+        name.predicate(),
+        margin,
+        Against::keeping_proof(band),
+        |source| source,
+    )
+    .map(ProofSought)
+    .map_err(|e| name.escalation(e, Mint(())))
+}
+
+/// **[`decide_measured`] for a caller that keeps the proof of a zero**
+/// ([`ProofSought`]): the same decision, record and answer.
+///
+/// # Errors
+///
+/// As [`decide_measured`].
+pub fn decide_measured_keeping_proof<T: Decide, N: Names>(
+    name: N,
+    within: Margin<T, UpperBound>,
+    measured: impl FnOnce() -> T,
+    band: Band,
+) -> Result<ProofSought, N::Escalation> {
+    decide_measured_against(name, within, measured, Against::keeping_proof(band)).map(ProofSought)
 }
 
 /// The classify seam's **finding lane** — [`decide`] for a shipped
@@ -4217,8 +4290,10 @@ pub fn supersede(recording: Detached, why: &'static str) {
 /// is the safe side. A holder that goes with an early refusal says the same
 /// thing, since a refusal rests on what was open.
 ///
-/// Two holders are not this one, and each says why: `ladder`'s `Held` settles
-/// each rung's run by itself, and [`Wanting`] holds no run.
+/// Three holders are not this one, and each says why: `ladder`'s `Held` settles
+/// each rung's run by itself, [`Wanting`] holds no run, and `geom-brep`'s
+/// `carrier_image::Proposed` holds the run beside the image that it placed, and
+/// drops it whole where that image's certificate holds.
 #[must_use = "runs held open are on no record until they stand or are passed"]
 #[derive(Debug, Default)]
 pub struct OpenRuns {
@@ -5626,6 +5701,10 @@ impl Real for Probe {
         f64::unit_along(v.map(|x| x.0)).map(Self)
     }
 
+    fn cross_of_units(u: [Self; 3], v: [Self; 3]) -> [Self; 3] {
+        f64::cross_of_units(u.map(|x| x.0), v.map(|x| x.0)).map(Self)
+    }
+
     fn axis_foot(
         at: [Self; 3],
         by: [Self; 3],
@@ -5753,6 +5832,10 @@ impl Real for Probe {
 
     fn copysign(self, sign: Self) -> Self {
         Self(Real::copysign(self.0, sign.0))
+    }
+
+    fn between(lo: Self, hi: Self) -> Self {
+        Self(Real::between(lo.0, hi.0))
     }
 
     fn select_le_zero(self, when_le: Self, when_gt: Self) -> Self {

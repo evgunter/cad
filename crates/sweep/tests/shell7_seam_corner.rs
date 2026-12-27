@@ -592,7 +592,7 @@ fn a_collinear_generator_vertex_frustum_shells_through_the_generator_arm() {
         &[(0.0, 0.0), (r0, 0.0), (r1, h), (0.0, h)],
         Revolution::Full,
     );
-    let wall = wall_key(&body, |s| matches!(s, Surface::Cone { .. }));
+    let wall = wall_key(&body, |s| matches!(s, Surface::Cone(_)));
     ring_on_wall(&mut body, wall);
     // The cavity: the frustum's own closed form at the inset radii.
     let tan_a = (r0 - r1) / h;
@@ -926,8 +926,8 @@ fn a_partial_frustum_moving_only_its_cone_keeps_its_generators() {
                 .map(|faces| {
                     let face = body.get_face(faces[0]).expect("a live face");
                     let distance = match body.face_surface(faces[0]) {
-                        Ok(Surface::Cone { .. }) if face.sense.same_sense() => d,
-                        Ok(Surface::Cone { .. }) => -d,
+                        Ok(Surface::Cone(_)) if face.sense.same_sense() => d,
+                        Ok(Surface::Cone(_)) => -d,
                         _ => 0.0,
                     };
                     topo::ChartMove { faces, distance }
@@ -955,8 +955,8 @@ fn a_partial_frustum_moving_only_its_cone_keeps_its_generators() {
                 let [f, g] = topo::edge_faces(&body, edge);
                 let (sf, sg) = (surface(&body, f), surface(&body, g));
                 let meridian = |s: &Surface<f64>| matches!(s, Surface::Plane { frame, .. } if frame.axis().y.abs() <= 1e-12);
-                let cone_cap = (matches!(sf, Surface::Cone { .. }) && meridian(&sg))
-                    || (matches!(sg, Surface::Cone { .. }) && meridian(&sf));
+                let cone_cap = (matches!(sf, Surface::Cone(_)) && meridian(&sg))
+                    || (matches!(sg, Surface::Cone(_)) && meridian(&sf));
                 if cone_cap {
                     generators += 1;
                     let carrier = body

@@ -6,6 +6,7 @@ status: closed
 opened: 2026-12-25
 priority: P0
 branch: boxfinish/a-lost-root-is-bounded
+pr: 11849
 cost: M
 closed: 2026-12-27
 ---

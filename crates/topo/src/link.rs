@@ -90,9 +90,7 @@
 //! [`rest::by_round`] refuse it).
 
 use geom_core::UnitVec3;
-use geom_core::ladder::{
-    Aborts, Answering, Climb, FreeOf, Refusal, Rung, Undecided, argmin_decided, climb,
-};
+use geom_core::ladder::{Aborts, Answering, Climb, Refusal, Rung, Undecided, climb};
 
 use crate::validate::EdgeTangentUnread;
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, Vec3};
@@ -861,6 +859,7 @@ pub(crate) mod metric {
     }
 }
 
+use arc::{Back, Coming, Tie, Turn, first_back, turn_from, turn_order};
 use metric::{ConeReading, Distance, Reading};
 use picture::Picture;
 use shared_run::ArcEnd;
@@ -1285,6 +1284,7 @@ pub(crate) struct Bound<T: Real> {
     pub(crate) bend: Vec3<T>,
 }
 
+mod arc;
 mod dir;
 pub(crate) use dir::Dir;
 
@@ -1674,17 +1674,6 @@ pub(crate) enum PieceAt {
     Inside,
 }
 
-/// Where a direction from `p` lies, turning counterclockwise about the
-/// face's outward normal from a reference ray: on it, strictly left of
-/// it, straight back, or strictly right.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-enum Turn {
-    Ahead,
-    Left,
-    Back,
-    Right,
-}
-
 /// **A face's piece at `p`: the part of the face visible from `p`**
 /// (the design's S2′), as its vertices — face vertices and points where
 /// a ray from `p` through a face vertex meets the face's boundary
@@ -1733,7 +1722,7 @@ pub(crate) fn face_piece<T: Decide>(
     also: &[PieceAt],
     band: Band,
 ) -> Result<Vec<Point3<T>>, TouchUnread> {
-    use core::cmp::Ordering::{Equal, Greater, Less};
+    use core::cmp::Ordering::{Equal, Greater};
     use metric::sign_as;
     // The fan is built about its own apex: no slack.
     let rd = Reading::plain(band);
@@ -1770,18 +1759,7 @@ pub(crate) fn face_piece<T: Decide>(
         PieceAt::Corner(r, k) | PieceAt::Edge(r, k) => rings[r][(k + 1) % rings[r].len()],
         PieceAt::Inside => *points.first().ok_or(TouchUnread::Corrupt)?,
     };
-    let turn = |q: Point3<T>| -> Result<Turn, TouchUnread> {
-        Ok(match side(start, q) {
-            Some(Sign::Positive) => Turn::Left,
-            Some(Sign::Negative) => Turn::Right,
-            Some(Sign::Zero) => match ahead(p, start, q, rd) {
-                Some(Sign::Positive) => Turn::Ahead,
-                Some(Sign::Negative) => Turn::Back,
-                _ => return Err(TouchUnread::PieceInBand),
-            },
-            None => return Err(TouchUnread::PieceInBand),
-        })
-    };
+    let turn = |q: Point3<T>| turn_from(p, m, start, q, rd);
     // The order of two points' turns about `p`, keeping why a turn's
     // side read nothing ([`turn_order`]).
     let order_kept = |a: (Turn, Point3<T>), b: (Turn, Point3<T>)| turn_order(p, m, rd, a, b);
@@ -1800,56 +1778,38 @@ pub(crate) fn face_piece<T: Decide>(
         }
         sorted.insert(slot, item);
     }
-    // A pass's sector runs from its outgoing ray to the first incoming
-    // ray of ANY pass counterclockwise from it, its own included: the
-    // face's interior lies left of the outgoing edge until the loop next
-    // reaches `p`. (A loop through two vertices on one point, a pinch,
-    // returns to `p` on another lobe's edge, so its own pass's incoming
-    // edge is not where it ends.) A corner's incoming ray runs to its
-    // loop's previous vertex; an edge through `p` comes in from its
-    // start. An incoming ray along the outgoing one (a slit's two edges,
-    // a crack's tip) closes the turn: the interior lies left of the
-    // outgoing edge just off it, so the sector ends there a full turn
-    // round, never at its start; where every incoming ray does, the
-    // sector is that full turn.
+    // A pass's sector runs from its outgoing ray to the first incoming ray
+    // of ANY pass counterclockwise from it, its own included
+    // ([`arc::first_back`]). A corner's incoming ray runs to its loop's
+    // previous vertex; an edge through `p` comes in from its start. One
+    // along the outgoing ray (a slit's two edges, a crack's tip) closes the
+    // turn: the interior lies left of the outgoing edge just off it, so the
+    // sector ends there a full turn round, never at its start.
     let end = match at {
         PieceAt::Corner(..) | PieceAt::Edge(..) => {
-            let mut passes: Vec<(Turn, Point3<T>)> = Vec::new();
-            for &pass in core::iter::once(&at).chain(also) {
-                let q = match pass {
+            let backs: Vec<Point3<T>> = core::iter::once(&at)
+                .chain(also)
+                .filter_map(|&pass| match pass {
                     PieceAt::Corner(rr, kk) => {
                         let n = rings[rr].len();
-                        rings[rr][(kk + n - 1) % n]
+                        Some(rings[rr][(kk + n - 1) % n])
                     }
-                    PieceAt::Edge(rr, kk) => rings[rr][kk],
-                    PieceAt::Inside => continue,
-                };
-                let item = (turn(q)?, q);
-                if item.0 == Turn::Ahead {
-                    continue;
-                }
-                passes.push(item);
-            }
-            // The nearest incoming ray by turn. Free of ties: two rays at
-            // one turn end the sector at one place, so either stands for
-            // the other.
-            let cmp = |a: &(Turn, Point3<T>), b: &(Turn, Point3<T>)| {
-                order_kept(*a, *b).map(|o| match o {
-                    Less => Sign::Negative,
-                    Equal => Sign::Zero,
-                    Greater => Sign::Positive,
+                    PieceAt::Edge(rr, kk) => Some(rings[rr][kk]),
+                    PieceAt::Inside => None,
                 })
-            };
-            argmin_decided(passes, cmp, FreeOf::Ties)
-                .map_err(|unpicked| {
-                    unpicked.refusal(
-                        || unreachable!("free of ties, an argmin with no in-band pair picks"),
-                        // The turn, then the side within one turn's
-                        // half-plane: a total order, which ranks in no cycle.
-                        || unreachable!("the turn order ranks in no cycle"),
-                    )
-                })?
-                .map(|b| b.1)
+                .collect();
+            let slit = |_| Ok::<_, TouchUnread>(Tie::FullTurn);
+            match first_back(
+                p,
+                m,
+                start,
+                backs.iter().copied().map(Coming::Along),
+                slit,
+                rd,
+            )? {
+                Back::At(k, _) => Some(backs[k]),
+                Back::FullTurn => None,
+            }
         }
         PieceAt::Inside => None,
     };
@@ -1982,35 +1942,8 @@ fn wedge_side<T: Decide>(
     wedge_settle(p, m, r, x, rd).ok()
 }
 
-/// **The order of two points' turns about `p`** in [`face_piece`] (the
-/// turn first, then the side within one turn's half-plane), keeping why a
-/// side read nothing: the piece-end fold's decided argmin classifies it
-/// ([`turn_unread`]), so a poisoned reading stops it rather than being
-/// superseded by a candidate that closes the question.
-fn turn_order<T: Decide>(
-    p: Point3<T>,
-    m: Vec3<T>,
-    rd: Reading<T>,
-    a: (Turn, Point3<T>),
-    b: (Turn, Point3<T>),
-) -> Result<core::cmp::Ordering, Undecided<TouchUnread>> {
-    use core::cmp::Ordering::{Equal, Greater, Less};
-    if a.0 != b.0 {
-        return Ok(a.0.cmp(&b.0));
-    }
-    if matches!(a.0, Turn::Ahead | Turn::Back) {
-        return Ok(Equal);
-    }
-    Ok(match wedge_settle(p, m, a.1, b.1, rd) {
-        Ok(Sign::Positive) => Less,
-        Ok(Sign::Negative) => Greater,
-        Ok(Sign::Zero) => Equal,
-        Err(why) => return Err(turn_unread(why)),
-    })
-}
-
 /// **A turn's side that read nothing, as the decided argmin keeps it**
-/// ([`face_piece`]'s piece-end fold): a distance in band is classified
+/// ([`arc::first_back`]): a distance in band is classified
 /// by its escalation ([`Undecided::of`]), so a poisoned margin or an
 /// enclosure straddling the band's edge stops the argmin rather than
 /// being superseded. Every other standing is the one
@@ -3686,7 +3619,7 @@ fn in_plane<T: Decide>(
 /// of its loops leaves `p`, with its edge's bend, and `back` the way the
 /// other's edge runs back from `p`, against its pass, with that edge's bend.
 /// The face lies left of `out`, about its outward unit normal `m`, as far as
-/// the first edge back it meets. Its own pass's is at half a turn, so the
+/// the first edge back it meets ([`arc::first_back`]). Its own pass's is at half a turn, so the
 /// other's comes first where it lies left of `out`; along `out` itself, where
 /// the two edges are tangent, it comes first where it bends to the left of
 /// `out`'s ([`second_order::cusp`]), the face then the horn between them.
@@ -3704,17 +3637,23 @@ pub(crate) fn ends_at_other<T: Decide>(
     (back, other): (Dir<T>, Vec3<T>),
     band: Band,
 ) -> Result<bool, TouchUnread> {
-    let rd = Reading::plain(band);
-    match Picture::turn(out, p, m, back, rd.into()).ok() {
-        Some(Sign::Positive) => Ok(true),
-        Some(Sign::Negative) => Ok(false),
-        Some(Sign::Zero) => match Picture::ahead(out, p, back, rd.into()).ok() {
-            Some(Sign::Positive) => second_order::cusp(m, (out, back), [bend, other], band)
-                .map(|cusp| matches!(cusp, second_order::Cusp::Horn)),
-            Some(_) => Err(TouchUnread::Curved(CurvedUnread::Unreadable)),
-            None => Err(TouchUnread::InBand),
-        },
-        None => Err(TouchUnread::InBand),
+    let unread = || TouchUnread::Curved(CurvedUnread::Unreadable);
+    let cusp = |_| {
+        second_order::cusp(m, (out, back), [bend, other], band).map(|cusp| match cusp {
+            second_order::Cusp::Horn => Tie::AtStart,
+            second_order::Cusp::Whole => Tie::FullTurn,
+        })
+    };
+    // The other's ray first, so that it stands for both where the two lie
+    // along each other.
+    let backs = [Coming::Along(back), Coming::Straight];
+    match first_back(p, m, out, backs, cusp, Reading::plain(band).into()) {
+        Ok(Back::At(0, Turn::Back)) => Err(unread()),
+        Ok(Back::At(0, _)) => Ok(true),
+        Ok(Back::At(..)) => Ok(false),
+        Ok(Back::FullTurn) => unreachable!("the pass's own ray back is straight back"),
+        Err(TouchUnread::PieceInBand) => Err(TouchUnread::InBand),
+        Err(why) => Err(why),
     }
 }
 
@@ -3981,8 +3920,8 @@ impl<T: Decide> FaceSector<T> {
         use Sign::{Negative, Positive, Zero};
         let apex = match face.surface {
             geom::Surface::Cylinder { .. } => None,
-            geom::Surface::Cone { frame, .. } => {
-                let apex = frame.origin();
+            geom::Surface::Cone(cone) => {
+                let apex = cone.apex();
                 Some(apex)
             }
             _ => return Err(TouchUnread::Curved(CurvedUnread::Unreadable)),
@@ -4408,6 +4347,15 @@ impl<T: Decide> Link<T> {
     /// [`past_lost_roots`] takes the low end down by what such roots can hide.
     /// A turned edge parallel to a face has one for no more than rounding, so
     /// reading the whole segment instead would refuse it.
+    ///
+    /// A gap of two edges, its one caller, reads it at an edge
+    /// ([`Link::on_edge`]). There the edge is one line, every other ray only
+    /// parts a face's wedges, and the two planes make the one tie inside. The
+    /// ties of rays, and an apex where an edge ends, are a vertex's, whose
+    /// link nothing asks. *Not yet* for that one: an edge that a seam runs on
+    /// from is left out with the seam, and over a box of the link two places
+    /// far apart can be read as one (`joins`):
+    /// `work/boxfinish/a-links-least-is-asked-of-an-edge-alone.md`.
     ///
     /// **Its derivative** is the envelope's ([`geom::StoresFoot::found`]).
     /// Each candidate is read with its root along the segment held fixed,
@@ -5161,17 +5109,19 @@ type Owed = (Option<TiePiece>, bool);
 ///
 /// **Outside, `G ≥ least² − Σ bend`.** `G` is least at the nearest point of
 /// some piece. Where that is lost, follow the piece's square to the segment's
-/// end, and where the point it is measured to leaves the piece, go on with the
-/// next: from a plane to the ray it leaves by, from a ray to the apex. (Past a
-/// seam or on a line's other half the square is the same.) What is followed is
-/// smooth and never under `G`, and along each piece it turns at twice that
-/// piece's `bend`. So over lost pieces it rises by no more than `Σ bend`, to
-/// the segment's end, which is read, or to a piece whose nearest point is read.
-/// It rises into that piece, so the point is behind it and no farther. (Where
-/// that point is a ray's behind the apex, the apex's own is no farther either,
-/// and is read, or lost at the cost of its `bend`.) A piece that stays farther
-/// than `least` is on no walk, and one that stays nearer than the bound is
-/// nowhere nearest.
+/// end. From a plane, where the plane's foot leaves the wedge, go on with the
+/// square of the ray that it leaves by, and from a ray, where the foot passes
+/// the apex, with the apex's. Never the other way: over the wedge again, a
+/// ray's square is still that of a point of the boundary, and so is the
+/// apex's. (A seam is no such ray, since the plane goes on, nor is a line's
+/// other half such an apex.) So what is followed is never under `G`. It is
+/// smooth, and along each piece it turns at twice that piece's `bend`. Over
+/// lost pieces it rises by no more than `Σ bend`, to the segment's end, which
+/// is read, or to a ray or the apex whose nearest point is read. It rises into
+/// that piece, so the point is behind it and no farther. (Where that point is a
+/// ray's behind the apex, the apex's own is no farther either, and is read, or
+/// lost at the cost of its `bend`.) A piece that stays farther than `least` is
+/// on no walk, and one that stays nearer than the bound is nowhere nearest.
 ///
 /// Where the low ends of `least` and of `least² − Σ bend` are positive, each
 /// member is read outside and meets no boundary, so none has an inside, and
@@ -5181,52 +5131,44 @@ type Owed = (Option<TiePiece>, bool);
 fn past_lost_roots<T: Decide>(least: T, lost: &[LostRoot<T>]) -> (T, Vec<Owed>) {
     let square = least.powi(2);
     let below = |x: T, y: T| (y - x).structure_positive();
-    if !(-least).structure_positive() {
-        let near: Vec<(Option<TiePiece>, T, T)> = lost
-            .iter()
-            .filter_map(|root| match *root {
-                LostRoot::Nearest { piece, bend, range } => Some((piece, bend, range)),
-                LostRoot::Tie { .. } => None,
-            })
-            .filter(|&(_, _, range)| !below(square, range))
-            .collect();
-        let bent = |near: &[(Option<TiePiece>, T, T)]| {
-            near.iter().fold(square, |sum, &(_, bend, _)| sum - bend)
-        };
-        let floor = bent(&near);
-        if least.structure_positive() && floor.structure_positive() {
-            let near: Vec<_> = near
-                .into_iter()
-                .filter(|&(_, _, range)| !below(range, floor))
-                .collect();
-            if near.is_empty() {
-                return (least, Vec::new());
-            }
-            let owed = near.iter().map(|&(piece, _, _)| (piece, false)).collect();
-            return (least.enclosure_hull(bent(&near).sqrt()), owed);
-        }
-    }
-    let depth = (-least).max(T::zero()).powi(2);
-    let ties: Vec<_> = lost
+    let (outside, inside) = (least.structure_positive(), (-least).structure_positive());
+    let mut near: Vec<(Option<TiePiece>, T, T)> = lost
         .iter()
         .filter_map(|root| match *root {
-            LostRoot::Tie { pieces, drop, top } => Some((pieces, drop, top)),
-            LostRoot::Nearest { .. } => None,
+            LostRoot::Nearest { piece, bend, range } => Some((piece, bend, range)),
+            LostRoot::Tie { .. } => None,
         })
-        .filter(|&(_, _, top)| !below(top, depth))
+        .filter(|&(_, _, range)| !inside && !below(square, range))
         .collect();
-    let mut owed: Vec<Owed> = Vec::new();
-    if !(-least).structure_positive() {
-        owed.extend(lost.iter().filter_map(|root| match *root {
-            LostRoot::Nearest { piece, range, .. } if !below(square, range) => Some((piece, false)),
-            _ => None,
-        }));
+    let owed = |near: &[(Option<TiePiece>, T, T)]| -> Vec<Owed> {
+        near.iter().map(|&(piece, _, _)| (piece, false)).collect()
+    };
+    let bent = |near: &[(Option<TiePiece>, T, T)]| {
+        near.iter().fold(square, |sum, &(_, bend, _)| sum - bend)
+    };
+    let floor = bent(&near);
+    if outside && below(T::zero(), floor) {
+        near.retain(|&(_, _, range)| !below(range, floor));
+        if near.is_empty() {
+            return (least, Vec::new());
+        }
+        return (least.enclosure_hull(bent(&near).sqrt()), owed(&near));
     }
+    let mut owed = owed(&near);
+    let depth = (-least).max(T::zero()).powi(2);
     let (mut fall, mut top) = (depth, depth);
-    for ((p, q), drop, highest) in ties {
-        fall = fall + drop;
-        top = top.max(highest);
-        owed.extend([(Some(p), true), (Some(q), true)]);
+    for root in lost {
+        if let LostRoot::Tie {
+            pieces: (p, q),
+            drop,
+            top: highest,
+        } = *root
+            && !below(highest, depth)
+        {
+            fall = fall + drop;
+            top = top.max(highest);
+            owed.extend([(Some(p), true), (Some(q), true)]);
+        }
     }
     if owed.is_empty() {
         return (least, owed);
@@ -5458,7 +5400,9 @@ impl<T: Decide> Round<T> {
     /// candidate is a real point of the segment, so the least read is a
     /// value the segment takes. A segment along a cylinder's axis has no
     /// least: its offset is constant, and an enclosure reads it over the
-    /// whole segment.
+    /// whole segment. ([`Link::lowest_on`] bounds what such a root can hide
+    /// instead: over a whole segment its reading of a side can refuse, and
+    /// this one has none.)
     ///
     /// # Errors
     ///
@@ -6669,6 +6613,8 @@ pub(crate) mod rest {
     }
 }
 
+#[cfg(test)]
+mod arc_rows;
 #[cfg(test)]
 mod cone_oracle;
 #[cfg(test)]
@@ -7968,20 +7914,24 @@ mod tests {
     ///   its `of` alone;
     ///
     /// - structure (`is_poison(`, `is_bounded(`, `point_value(`,
-    ///   `plain_constant(`, `enclosure_hull(`, `structure_nonzero(`) is read
-    ///   only at fourteen named call sites, each
-    ///   occurring once: four in `Link::lowest_on` (a candidate that is no
+    ///   `plain_constant(`, `enclosure_hull(`, `structure_nonzero(`,
+    ///   `structure_positive(`) is read only at named call sites, each
+    ///   occurring once: in `Link::lowest_on` (a candidate that is no
     ///   bounded number is skipped; a candidate's root, the least's own
     ///   candidate, and a piece's offset and a pair's runs read as points,
-    ///   through one `point_of`; a band
-    ///   joining two points of a point segment), three in
+    ///   through one `point_of`; a band joining two points of a point
+    ///   segment; a candidate past the least; whether the scalar holds a
+    ///   box, a root that the box leaves without a place, whether any
+    ///   member may have one, and a hull of tangents), in
+    ///   `past_lost_roots` (what such roots can hide, and the end of an
+    ///   enclosure that it moves), in
     ///   `Round::lowest_on` (the same skip, the whole segment standing in
     ///   where an enclosure has no bounded least, and a point scalar then
-    ///   reading its ends), two in `Round::reach_from_axis`
+    ///   reading its ends), in `Round::reach_from_axis`
     ///   (a point exactly on the axis, and whether the scalar moves it),
-    ///   two in `either` (a hull where the scalar holds one), one in
+    ///   in `either` (a hull where the scalar holds one), in
     ///   `Distance::clearance` (a segment whose length may be zero), and
-    ///   two in `Distance::of_dirs` (a lesser reach exactly zero, and one
+    ///   in `Distance::of_dirs` (a lesser reach exactly zero, and one
     ///   that may be);
     /// - no text is made of a number: no `format!(`, `format_args!`,
     ///   `write!`, `writeln!`, `write_fmt` or `to_string(`;
@@ -8161,6 +8111,12 @@ mod tests {
             (&lowest_on, "let point_of = |t: T| t.point_value();"),
             // A root that a box leaves without a place, whether some member
             // may have it, and the pieces' tangents there.
+            (&lowest_on, "(v - m).structure_positive()"),
+            (
+                &lowest_on,
+                "(into.dot(x0 - c) + span * into.dot(e)).structure_positive()",
+            ),
+            (&lowest_on, "!(-run).structure_positive()"),
             (&lowest_on, "let span = T::zero().enclosure_hull(T::one());"),
             (&lowest_on, "let boxed = !span.is_poison();"),
             (&lowest_on, "forms.iter().all(|t| !t.is_bounded())"),
@@ -8170,6 +8126,12 @@ mod tests {
             (
                 &lowest_on,
                 "all.enclosure_hull(if inside && ray { -own } else { own })",
+            ),
+            // What they can hide, on the enclosure's low ends.
+            (&past_lost_roots, "(y - x).structure_positive()"),
+            (
+                &past_lost_roots,
+                "(least.structure_positive(), (-least).structure_positive())",
             ),
             (&past_lost_roots, "least.enclosure_hull(bent(&near).sqrt())"),
             (
@@ -8220,6 +8182,7 @@ mod tests {
             "plain_constant(",
             "enclosure_hull(",
             "structure_nonzero(",
+            "structure_positive(",
         ] {
             stray.extend(outside(module, needle, &sites));
             stray.extend(outside(touch, needle, &[]));

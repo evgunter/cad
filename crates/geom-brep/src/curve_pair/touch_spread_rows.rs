@@ -268,3 +268,25 @@ fn a_closed_forms_touch_is_held_to_its_angles_enclosure() {
         );
     }
 }
+
+/// **A touch at a flat ellipse's tip is held at the carrier's speed there**:
+/// `(3, 0.25)` and a circle outside it at the end of its longer axis, where
+/// the ellipse runs at a twelfth of its top speed, read one meeting at the
+/// least ε at `Interval`.
+///
+/// Mutant: the spread taken at the top speed anywhere, which escalates.
+#[test]
+fn a_touch_at_a_flat_ellipses_tip_is_held_at_the_speed_there() {
+    use geom_core::{Interval, Real};
+    let turn = (Interval::from_f64(0.0), Interval::tau());
+    let lift = |c: Curve3<f64>| c.fixture_at(geom_core::lift::Embed);
+    let (oval, round) = (
+        lift(flat_ellipse([0.0, 0.0], [1.0, 0.0], 3.0, 0.25)),
+        lift(circle([3.3, 0.0, 0.0], [0.0, 0.0, 1.0], 0.3)),
+    );
+    let b = admitted(test_utils::least_eps());
+    for (x, y) in [(&oval, &round), (&round, &oval)] {
+        let got = meet(&Span::new(x, turn), &Span::new(y, turn), b).map_err(|e| e.fault);
+        assert!(held(&got, Expect::One), "{got:?}");
+    }
+}
