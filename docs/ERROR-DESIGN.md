@@ -244,10 +244,12 @@ which is a rule of the kernel, held by a test.
   it reads none, no split can help, and the leaf refuses naming the
   node.
 - **A leaf is refused as a sliver, and not split, only where no smaller
-  leaf could decide its question.** Under a bound that may shrink with the
-  box (a reach, a pad) that is only where the reading alone lies in the band, and
-  under one that a smaller box may move either way it is nowhere
-  (`geom_core::Margin::less`, `less_unsettled`).
+  leaf could decide its question.** A smaller leaf draws a solved place
+  anew, anywhere within its reach (`geom_core::solved::Reach`), so under a
+  reach that is only where every reading within it, either way, lies in one
+  side of the band. Under a bound that a smaller box may move either way it is
+  nowhere
+  (`geom_core::Allowance`: the bound's type says which).
 - **A spent budget refuses**, naming the node it stopped on.
 
 **A reader that tries several sufficient readings owns its attempts.**

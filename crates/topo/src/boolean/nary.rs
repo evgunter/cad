@@ -224,7 +224,7 @@ impl MemberLineage {
     /// this accumulation descends from**: an accumulation face's lineage
     /// for operand A, the member's own face for operand B. `f` is a face
     /// of that operand as the step was given it
-    /// ([`FaceSource::root`]).
+    /// ([`super::FaceSource::root`]).
     ///
     /// # Panics
     ///
