@@ -56,8 +56,8 @@ use geom_core::{
 use quantity::Length;
 use slotmap::Key;
 
+use crate::ContactRecords;
 use crate::body::Body;
-use crate::boolean::ContactRecords;
 use crate::draft::{Draft, DraftError, Drafted};
 use crate::entity::{FaceKey, HalfEdgeKey, LoopBoundary, ShellKey, SolidKey, VertexKey};
 use crate::live::{AreaLoops, AreaMiss, CycleLoop, FaceView};
@@ -12448,8 +12448,8 @@ mod at_rest_policy_tests {
 
     use super::AtRestPolicy;
     use crate::AtRestBody;
+    use crate::ContactRecords;
     use crate::body::Body;
-    use crate::boolean::ContactRecords;
     use crate::test_support_fixtures::identity_map;
     use geom_core::{Decide, Point3, Tol};
 

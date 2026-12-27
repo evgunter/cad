@@ -24,8 +24,8 @@ use std::sync::Arc;
 
 use geom_core::{Real, Tol};
 
+use crate::ContactRecords;
 use crate::body::Body;
-use crate::boolean::ContactRecords;
 use crate::props::AtRestPolicy;
 use crate::validate::{AtRestBody, ValidationError};
 

@@ -11620,8 +11620,7 @@ fn a_cone_cut_out_through_its_base_holds_in_every_placement() {
 /// **The census settles a split cone's side**: every curved edge pair's
 /// meetings are read ([`topo::validate_pseudomanifold`]).
 fn census_settles<T: Scalar>(what: &str, body: &Body<T>) {
-    let found =
-        topo::validate_pseudomanifold(body, &topo::boolean::ContactRecords::default(), tol());
+    let found = topo::validate_pseudomanifold(body, &topo::ContactRecords::default(), tol());
     assert!(
         found.is_ok(),
         "{what}: the census settles the side: {found:?}"

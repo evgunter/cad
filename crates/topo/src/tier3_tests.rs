@@ -2671,14 +2671,10 @@ fn the_pseudomanifold_gate_judges_a_cusp_as_tier_3_does() {
     let tol = Tol::witness();
     let p = cusp_prism(tol);
     assert_eq!(
-        crate::validate::validate_pseudomanifold(
-            &p.body,
-            &crate::boolean::ContactRecords::default(),
-            tol
-        ),
+        crate::validate::validate_pseudomanifold(&p.body, &crate::ContactRecords::default(), tol),
         Ok(())
     );
-    let records: crate::boolean::ContactRecords = [crate::Cited::new(
+    let records: crate::ContactRecords = [crate::Cited::new(
         crate::Contact::new(
             &p.body,
             crate::Cell::Face(p.face_side[0]),
@@ -4038,10 +4034,10 @@ mod line_conic_review {
     use super::*;
     use crate::Cell;
     use crate::FaceKey;
-    use crate::boolean::{Contact, ContactRecords};
     use crate::test_support_fixtures::{
         FaceGeometry, describe_as_intersections, prism_ops, prism_z,
     };
+    use crate::{Contact, ContactRecords};
 
     const APEX: (f64, f64, f64) = (0.3, 0.45, 0.5);
 
@@ -4381,7 +4377,7 @@ fn the_census_gate_finds_a_far_slab_nested_in_another_solid() {
         .expect("the block is a solid of its own");
     let errors = crate::census::census_and_certify(
         &body,
-        &crate::boolean::ContactRecords::default(),
+        &crate::ContactRecords::default(),
         band,
         tol,
         None,
@@ -4401,7 +4397,7 @@ fn the_census_gate_finds_a_far_slab_nested_in_another_solid() {
 mod a_tangent_record_off_the_cusp {
     use super::*;
     use crate::Cell;
-    use crate::boolean::ContactRecords;
+    use crate::ContactRecords;
 
     /// **A face–face record on two carriers needs the faces to meet.**
     /// The brick stands 4 m above the prism along the tangent line, so
