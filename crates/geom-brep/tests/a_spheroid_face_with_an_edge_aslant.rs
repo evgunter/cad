@@ -708,7 +708,7 @@ fn a_section_moved_within_the_band_is_on_its_spheroid() {
 /// another hole**, the two circles aslant and all but tangent: from 12 to a thousand ε past the
 /// edge, along the spheroid, it is refused, and as far short it is measured.
 ///
-/// Mutants: the question not asked; an arc asked over a plane alone, and not
+/// Mutants: a crossing past the band told as one in it; the question not asked; an arc asked over a plane alone, and not
 /// under it, which is where two holes have each other.
 #[test]
 fn a_hole_across_an_edge_aslant_has_no_measure() {
@@ -729,7 +729,7 @@ fn a_hole_across_an_edge_aslant_has_no_measure() {
                         &[],
                         FaceSense::ALONG,
                     );
-                    assert_eq!(got.is_err(), over > 0.0, "{polar} {far} {over}: {got:?}");
+                    assert!(as_far(&got, over, far), "{polar} {far} {over}: {got:?}");
                     // Its own kind on the other side of the same place.
                     let beside = s.rim((edge + small, small.cos()));
                     let got = s.read(
@@ -737,11 +737,175 @@ fn a_hole_across_an_edge_aslant_has_no_measure() {
                         &[s.pole(1.0)],
                         FaceSense::ALONG,
                     );
-                    assert_eq!(got.is_err(), over > 0.0, "{polar} {far} {over}: {got:?}");
+                    assert!(as_far(&got, over, far), "{polar} {far} {over}: {got:?}");
                 }
             }
         }
     }
+}
+
+/// Whether a face whose edges are `far` ε past each other is refused by the
+/// question's name, and at a thousand as a crossing and no escalation; and
+/// one as far short is measured. Two edges that all but touch cross at a
+/// small angle, and nearer than that no piece of either need be seen on both
+/// sides of the other.
+fn as_far(got: &Result<FaceCutBounds, PropsError>, over: f64, far: f64) -> bool {
+    if over < 0.0 {
+        return got.is_ok();
+    }
+    let asked = geom_brep::SphereFaceRead::EdgesApart.erased();
+    meet(got)
+        || far < 1000.0
+            && matches!(got, Err(PropsError::Escalated { cause, .. }) if cause.predicate == asked)
+}
+
+/// Whether a face was refused for edges that meet, and shown to.
+fn meet(got: &Result<FaceCutBounds, PropsError>) -> bool {
+    matches!(got, Err(PropsError::SphereLoop { what })
+        if *what == geom_brep::SphereFaceRead::EdgesApart.key())
+}
+
+/// The sphere's arc from `a` to `b` through `c`, on the spheroid.
+fn through(s: &Spheroid, [a, c, b]: [Vec3<f64>; 3]) -> LoopEdge<f64> {
+    let n = (c - a).cross(b - c).normalize();
+    let up = n * n.dot(a);
+    let p = a - up;
+    let q = n.cross(p);
+    let turn = q.dot(b).atan2(p.dot(b));
+    let on = |v: Vec3<f64>| s.at([v.x, v.y, v.z]);
+    let turn = if turn <= 0.0 { turn + TAU } else { turn };
+    // The conic's own diameters: the image's are square, and the stretch's
+    // are not.
+    let (pp, qq, pq) = {
+        let (p, q) = (on(p), on(q));
+        (p.norm_squared(), q.norm_squared(), p.dot(q))
+    };
+    let own = 0.5 * (2.0 * pq).atan2(pp - qq);
+    let (sin, cos) = own.sin_cos();
+    let along = [on(up), on(p) * cos + on(q) * sin, on(q) * cos - on(p) * sin];
+    Spheroid::conic(along, s.centre, (-own, turn - own))
+}
+
+fn looped(edges: Vec<LoopEdge<f64>>) -> Vec<LoopEdge<f64>> {
+    let n = u32::try_from(edges.len()).unwrap();
+    let tag = |(mut e, i): (LoopEdge<f64>, u32)| {
+        (e.start, e.end) = (i, (i + 1) % n);
+        e
+    };
+    stated(edges.into_iter().zip(0_u32..).map(tag).collect())
+}
+
+/// **A loop whose edges cross again beside a vertex that they share has no
+/// measure**: four arcs of a square's sides, drawn past two of its corners,
+/// one turned out and one in, so that the loop's turning is a simple one's.
+/// The same with the two crossings drawn apart is measured, and so is a rim
+/// in three arcs of one circle, and a piece whose two arcs share both of
+/// their vertices.
+///
+/// Mutants: edges that share a vertex not asked; two along one circle
+/// refused; asked of one of the two arcs alone.
+#[test]
+fn edges_that_cross_again_past_their_vertex_have_no_measure() {
+    for polar in [0.01, 0.3, 1.0, 3.0, 100.0] {
+        for s in places(polar) {
+            for (v, u) in [(0.4_f64, 0.3_f64), (1.0, 0.8)] {
+                let c = Vec3::new(v.cos() * u.cos(), v.cos() * u.sin(), v.sin());
+                let e = Vec3::new(0.0, 0.0, 1.0).cross(c).normalize();
+                let g = c.cross(e);
+                // The plane's `(x, y)` on the sphere, which keeps circles.
+                let at = |x: f64, y: f64| {
+                    let (x, y) = (0.2 * x, 0.2 * (y - 0.8));
+                    let square = x * x + y * y;
+                    ((c * (1.0 - square) + e * (2.0 * x) + g * (2.0 * y)) / (1.0 + square))
+                        .normalize()
+                };
+                let (q, p) = (at(-1.0, -1.0), at(1.0, -1.0));
+                let (x1, x2) = (at(0.0, 2.0), at(0.0, 0.0));
+                let (b1, b2) = (at(0.0, 2.6), at(0.0, 0.6));
+                let arcs = [[q, x2, b2], [b2, x2, p], [p, x1, b1], [b1, x1, q]];
+                let lp = looped(arcs.map(|arc| through(&s, arc)).to_vec());
+                let got = s.read(&[lp], &[], FaceSense::ALONG);
+                assert!(meet(&got), "{polar} {v}: {got:?}");
+
+                // The same corners, each arc bent to its own side.
+                let (l2, r2) = (at(-0.4, 0.0), at(0.4, 0.0));
+                let (l1, r1) = (at(-0.6, 1.4), at(0.6, 1.4));
+                let arcs = [[q, l2, b2], [b2, r2, p], [p, r1, b1], [b1, l1, q]];
+                let lp = looped(arcs.map(|arc| through(&s, arc)).to_vec());
+                let got = s.read(&[lp], &[], FaceSense::ALONG);
+                assert!(got.is_ok(), "{polar} {v}: {got:?}");
+
+                // One circle in three arcs, and in two.
+                let on = |t: f64| at(t.cos(), 0.8 + t.sin());
+                for n in [3, 2] {
+                    let step = TAU / f64::from(n);
+                    let arcs = (0..n).map(|k| {
+                        let from = f64::from(k) * step;
+                        through(&s, [from, from + 0.5 * step, from + step].map(on))
+                    });
+                    let got = s.read(&[looped(arcs.collect())], &[], FaceSense::ALONG);
+                    assert!(got.is_ok(), "{polar} {v}, {n} arcs: {got:?}");
+                }
+            }
+        }
+    }
+}
+
+/// **A slice of a cap whose plane leans in the band is measured**, by the
+/// method that it is sent to: from the pole down two meridians to a parallel
+/// that leans, whose image leans `κ` times as much and meets them where they
+/// end. And so is one whose small rim leans about its own middle, no place
+/// of it by more than `3e-10`.
+///
+/// Mutants: the parallel read in its own plane and not its image's; read
+/// about its plane's normal alone.
+#[test]
+fn a_slice_of_a_cap_that_leans_in_the_band_is_measured() {
+    let mut by_both = 0;
+    for polar in [0.1, 1.0, 1.5, 3.0, 10.0, 100.0] {
+        for s in places(polar) {
+            let mut check = |name: String, lp: Vec<LoopEdge<f64>>| {
+                let own = s
+                    .read(std::slice::from_ref(&lp), &[], FaceSense::ALONG)
+                    .unwrap_or_else(|e| panic!("{name}: {e}"));
+                let boxed: Vec<_> = lp.iter().map(LoopEdge::read_brackets).collect();
+                let surface = s.surface();
+                if !reads_by_quadrature(&surface.read_brackets(), boxed.iter(), band()) {
+                    let got = closed(&s, &lp).unwrap_or_else(|e| panic!("{name}: {e}"));
+                    for (got, own) in [(got.area, own.area), (got.flux, own.flux)] {
+                        assert!(
+                            got.lo() <= own.hi() && own.lo() <= got.hi(),
+                            "{name}: {got:?} {own:?}"
+                        );
+                    }
+                }
+                if !reads_by_quadrature(&surface, lp.iter(), band()) {
+                    by_both += 1;
+                    let plain =
+                        curved_face_holding(&surface, &[&lp], &[], FaceSense::ALONG, band());
+                    assert!(plain.is_ok(), "{name}: {plain:?}");
+                }
+            };
+            for d in [0.99, 0.9999, 0.999_999] {
+                for tilt in [1e-10, 3e-10, 1e-9, 2e-9, 1e-8, 1e-7] {
+                    check(
+                        format!("{polar} {} {d} {tilt}", s.scale),
+                        s.wedge((tilt, d)),
+                    );
+                }
+            }
+            for r in [0.3_f64, 0.1, 0.03, 0.01, 1e-3] {
+                let section = (0.0, (1.0 - r * r).sqrt());
+                let mut lp = s.wedge(section);
+                let [c, p, q] = s.section(section);
+                let (_, _, k) = axes();
+                lp[1].carrier =
+                    Spheroid::conic([c, p + k * 3e-10, q], s.centre, (0.0, TAU)).carrier;
+                check(format!("{polar} {} {r} leaning", s.scale), stated(lp));
+            }
+        }
+    }
+    assert!(by_both > 100, "{by_both}");
 }
 
 /// **A whole circle's cost, at its worst to 100:1**: one through or beside

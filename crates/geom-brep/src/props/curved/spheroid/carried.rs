@@ -243,13 +243,166 @@ impl<T: Decide> Stretch<T> {
     ///
     /// The flux is the volume closed to the boundary itself, whichever way
     /// the strip is carried, to the second order: the cone over the strip
-    /// from `b` to `x`, on an arm of `2a` at most.
+    /// from `b` to `x`, on an arm of `2a` at most, which no face is known to
+    /// need more than half of.
     pub(super) fn slack(self, strips: T) -> Slack<T> {
         let (a, two) = (self.radius.get(), T::from_f64(2.0));
         let strips = a.powi(2) * strips;
         Slack {
             area: (self.ratio().max(T::one()) * strips).left_out(),
             flux: (two * self.ratio() * a * strips).left_out(),
+        }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::disallowed_methods)]
+mod tests {
+    use super::super::{over_the_axis, whole_mean};
+    use super::*;
+    use geom_core::interval::Interval;
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Point3, Tol};
+
+    fn pt(x: f64) -> Interval {
+        Interval::from_f64(x)
+    }
+
+    fn stretch(polar: f64) -> Stretch<Interval> {
+        let axis = |x: f64, z: f64| Vec3::new(pt(x), pt(0.0), pt(z));
+        let frame = Frame::new(Point3::origin(), axis(0.0, 1.0), axis(1.0, 0.0));
+        let radii = geom::SpheroidRadii::fixture(pt(1.0), pt(polar), Tol::witness());
+        Stretch::of(frame, radii)
+    }
+
+    /// **An edge's `stray` is as far as any of its points stands from the
+    /// circle that it is read as**, by either reading: images whose
+    /// semi-diameters are off a circle's along one direction, along two, and
+    /// whose centre is off its plane's axis.
+    ///
+    /// Mutants: the great circle's left out; the semi-diameters' offsets
+    /// taken one at a time; the centre's left out.
+    #[test]
+    fn an_edges_stray_holds_its_farthest_point() {
+        let e = 1e-3;
+        let v = |x: f64, y: f64, z: f64| Vec3::new(x, y, z);
+        let none = v(0.0, 0.0, 0.0);
+        for (height, radius) in [(0.0_f64, 1.0_f64), (0.6, 0.8)] {
+            for [dc, dp, dq] in [
+                [none, v(0.0, 0.0, e), v(0.0, 0.0, e)],
+                [none, v(0.0, 0.0, e), v(0.0, 0.0, -e)],
+                [none, v(e, 0.0, 0.0), v(0.0, -e, 0.0)],
+                [v(e, 0.0, 0.0), none, none],
+                [v(0.0, 0.0, e), none, none],
+                [v(0.0, e, 0.0), v(0.0, 0.0, e), v(0.0, e, e)],
+            ] {
+                let image = Image {
+                    n: v(0.0, 0.0, 1.0),
+                    c: v(0.0, 0.0, height) + dc,
+                    p: v(radius, 0.0, 0.0) + dp,
+                    q: v(0.0, radius, 0.0) + dq,
+                };
+                let mut reads = vec![Round::of(&image, Point3::origin(), radius)];
+                if height == 0.0 {
+                    let frame = Frame::new(Point3::origin(), image.n, v(1.0, 0.0, 0.0));
+                    reads.push(Round::great(&image, frame));
+                }
+                for (k, round) in reads.iter().enumerate() {
+                    let [n, x, y] = [round.frame.axis(), round.frame.u_ref(), round.frame.v_ref()];
+                    let farthest = (0..720)
+                        .map(|i| {
+                            let (sin, cos) = (f64::from(i) * 0.5_f64.to_radians()).sin_cos();
+                            let on = n * round.height + (x * cos + y * sin) * round.radius;
+                            (image.c + image.p * cos + image.q * sin - on).norm()
+                        })
+                        .fold(0.0, f64::max);
+                    assert!(
+                        farthest <= round.stray + 1e-15,
+                        "{height} {k} {dc:?} {dp:?} {dq:?}: {farthest:e} past {:e}",
+                        round.stray
+                    );
+                }
+            }
+        }
+    }
+
+    /// **What a strip is held at is what an edge off its spheroid adds**, to
+    /// the second order: a parallel moved off the sphere across itself and
+    /// along its radius, by as much as its own radius beside a pole, against
+    /// the area to its feet. The feet are Newton's, and the area between two
+    /// parallels is the closed form's.
+    ///
+    /// Mutant: the strip's second order left out.
+    #[test]
+    fn a_strip_is_held_to_its_second_order() {
+        for polar in [0.3, 1.0, 1.5, 3.0] {
+            let by = stretch(polar);
+            for (radius, off) in [(1e-4, 1e-4), (1e-2, 1e-4), (0.5, 1e-4), (0.99, 1e-4)] {
+                let sin = (1.0 - f64::powi(radius, 2)).sqrt();
+                for turn in 0..16 {
+                    let (up, out) = (f64::from(turn) * core::f64::consts::PI / 8.0).sin_cos();
+                    // The image's place, and its foot's on the sphere:
+                    // `y + t·(y₁, y₃/κ²)`.
+                    let (x, z) = (radius + off * out, sin + off * up);
+                    let mut t = 0.0;
+                    let square = polar * polar;
+                    let foot = |t: f64| (x / (1.0 + t), z / (1.0 + t / square));
+                    for _ in 0..50 {
+                        let (y, h) = foot(t);
+                        let slope = -2.0 * (y * y / (1.0 + t) + h * h / (square + t));
+                        t -= (y * y + h * h - 1.0) / slope;
+                    }
+                    let (y, h) = foot(t);
+                    // Between the two sines, `∫w = Δ(sin)·w` at the middle to
+                    // the third order.
+                    let rise = (radius * radius - y * y) / (h + sin);
+                    let middle = 0.5 * (h + sin);
+                    let w = (square + (1.0 - square) * middle * middle).sqrt();
+                    let moved = core::f64::consts::TAU * (w * rise).abs();
+                    let held = by.slack(by.strip(pt(off), pt(radius), Interval::tau()));
+                    assert!(
+                        moved <= held.area.hi() * (1.0 + 1e-6),
+                        "{polar} {radius} {turn}: {moved:e} past {:e}",
+                        held.area.hi()
+                    );
+                }
+            }
+        }
+    }
+
+    /// **A join's one reading holds the form along it**: against the same by
+    /// 256 pieces read at their middles, across the parallels and along
+    /// them, at a hundredth of the radius.
+    ///
+    /// Mutant: what one reading leaves out left out.
+    #[test]
+    fn a_joins_reading_holds_the_form_along_it() {
+        for polar in [0.1, 1.5, 10.0] {
+            let by = stretch(polar);
+            let whole = whole_mean(pt(polar));
+            for (v, across) in [(0.3_f64, 0.0_f64), (0.3, 1.0), (1.2, 0.6), (1.5, 0.3)] {
+                let at = |v: f64, u: f64| {
+                    let (x, y) = (v.cos() * u.cos(), v.cos() * u.sin());
+                    Point3::new(pt(x), pt(y), pt(v.sin()))
+                };
+                let u = 1e-2 * across / v.cos();
+                let (p, q) = (at(v, 0.0), at(v + 1e-2 * (1.0 - across), u));
+                let (one, _) = by.join(whole, (p, q));
+                let n = 256;
+                let step = (q - p) / pt(f64::from(n));
+                let fine = (0..n).fold(pt(0.0), |sum, k| {
+                    let r = p - Point3::origin() + step * pt(f64::from(k) + 0.5);
+                    let square = r.norm_squared();
+                    let k = by.axis.get();
+                    let (sin, cos_sq) = (r.dot(k) / square.sqrt(), r.cross(k).norm_squared());
+                    let form = over_the_axis(pt(polar), whole, sin, cos_sq / square);
+                    sum + form * r.cross(step).dot(k) / square
+                });
+                assert!(
+                    one.lo() <= fine.hi() && fine.lo() <= one.hi(),
+                    "{polar} {v} {across}: {one:?} {fine:?}"
+                );
+            }
         }
     }
 }

@@ -433,6 +433,27 @@ struct Joins<T> {
     length: T,
 }
 
+impl<T: Decide> Stretch<T> {
+    /// **A join's share of the area's sum, and its length** over `a`. One from `p` to `q` reads
+    /// the form at its middle, `G(s)·(r × (q − p))·k/|r|²` with `r` the
+    /// middle's offset from the centre ([`over_the_axis`]). The form's rate
+    /// over the sphere is at most `4·|κ − 1|`: `√(1 − s²)·(2|G| + |s·G′|)`,
+    /// where `|G| ≤ |κ − 1|` and `√(1 − s²)·|G′| ≤ 2·|κ − 1|`. So what is
+    /// left out is at most that times the join's length squared.
+    fn join(self, whole: T, (p, q): (Point3<T>, Point3<T>)) -> (T, T) {
+        let (k, a, ratio) = (self.axis.get(), self.radius.get(), self.ratio());
+        let rate = T::from_f64(4.0) * (ratio - T::one()).abs();
+        let along = (q - p) / a;
+        let r = (p - self.center) / a + along * T::from_f64(0.5);
+        let square = r.norm_squared();
+        let sin = r.dot(k) / square.sqrt();
+        let cos_sq = r.cross(k).norm_squared() / square;
+        let long = along.norm_squared();
+        let read = over_the_axis(ratio, whole, sin, cos_sq) * r.cross(along).dot(k) / square;
+        (read + (rate * long).left_out(), long.sqrt())
+    }
+}
+
 impl<T: Decide> OnSphere<T> {
     fn loops(&self) -> Vec<&[LoopEdge<T>]> {
         self.loops.iter().map(Vec::as_slice).collect()
@@ -463,31 +484,18 @@ impl<T: Decide> OnSphere<T> {
         )
     }
 
-    /// **The joins' share of the area's sum.** A join from `p` to `q` reads
-    /// the form at its middle, `G(s)·(r × (q − p))·k/|r|²` with `r` the
-    /// middle's offset from the centre ([`over_the_axis`]). The form's rate
-    /// over the sphere is at most `4·|κ − 1|`: `√(1 − s²)·(2|G| + |s·G′|)`,
-    /// where `|G| ≤ |κ − 1|` and `√(1 − s²)·|G′| ≤ 2·|κ − 1|`. So what is
-    /// left out is at most that times the join's length squared.
+    /// The joins, read ([`Stretch::join`]).
     fn joins(&self, region: &super::SphereRegion<T>) -> Joins<T> {
-        let (k, a, ratio) = (self.by.axis.get(), self.by.radius.get(), self.by.ratio());
-        let whole = whole_mean(ratio);
-        let rate = T::from_f64(4.0) * (ratio - T::one()).abs();
+        let whole = whole_mean(self.by.ratio());
         let none = Joins {
             sum: T::zero(),
             length: T::zero(),
         };
-        region.gaps.iter().fold(none, |joins, &(p, q)| {
-            let along = (q - p) / a;
-            let r = (p - self.by.center) / a + along * T::from_f64(0.5);
-            let square = r.norm_squared();
-            let sin = r.dot(k) / square.sqrt();
-            let cos_sq = r.cross(k).norm_squared() / square;
-            let long = along.norm_squared();
-            let read = over_the_axis(ratio, whole, sin, cos_sq) * r.cross(along).dot(k) / square;
+        region.gaps.iter().fold(none, |joins, &gap| {
+            let (sum, length) = self.by.join(whole, gap);
             Joins {
-                sum: joins.sum + read + (rate * long).left_out(),
-                length: joins.length + long.sqrt(),
+                sum: joins.sum + sum,
+                length: joins.length + length,
             }
         })
     }
@@ -703,7 +711,7 @@ impl<T: Decide> IsoFace<T> {
         let slack = by.slack(self.on.strips);
         // Read at every scalar, though only one that meets uses it on a
         // rectangle: it mints a name at a symbolic one.
-        let poles = self.over_the_poles(&b, &region, sense);
+        let poles = self.over_the_poles(&b, &region, sense) + slack.area;
         let area = match rectangle {
             Some([lo, hi]) => {
                 // A join moves a side of the rectangle over at most half a
@@ -712,7 +720,11 @@ impl<T: Decide> IsoFace<T> {
                 let aside = T::tau() * self.on.joins(&region).length;
                 let parts = (by.ratio() - T::one()).abs() * by.radius.get().powi(2);
                 let mean = mean_stretch(by.ratio(), lo, hi);
-                T::meet_readings(region.area * mean + (parts * aside).left_out(), || poles)
+                // Each holds the face with the edges' slack and not before
+                // it: a side that leans is in the one by its own circle's
+                // area, and in the other by its parallel's form.
+                let one = region.area * mean + (parts * aside).left_out() + slack.area;
+                T::meet_readings(one, || poles)
             }
             None => poles,
         };
@@ -720,7 +732,7 @@ impl<T: Decide> IsoFace<T> {
             flux: anchor.from(Point3::origin()).dot(vector_area)
                 + by.ratio() * region.shape_term
                 + slack.flux,
-            area: area + slack.area,
+            area,
         })
     }
 }

@@ -38,9 +38,9 @@ const PANELS: usize = 1024;
 const W_PANEL: usize = 236;
 
 /// Weight of one pair of pieces that two edges are shown apart by, in the
-/// same unit.
+/// same unit: two microseconds in release.
 // work-bound: unspendable — no loop: what a pair is charged
-const W_PAIR: usize = 14;
+const W_PAIR: usize = 2;
 
 /// The arcs that an edge's distance from its spheroid is read over at most
 /// ([`Stretch::distance`]).

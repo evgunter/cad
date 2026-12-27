@@ -726,83 +726,133 @@ fn risen(polar: f64, s: f64) -> f64 {
     0.5 * (s * (polar * polar + bend * s * s).sqrt() + polar * polar * turn)
 }
 
-/// **The derivative of a notched band in the latitude of its notch's
-/// floor**, at a dual: the floor sweeps half a radian, so the area's is
-/// `½·cos v·w(sin v)` and the flux's `½·κ·cos v`. The floor is on the
-/// equator, beside it on either side to a rounding, and far off it, to 100:1
-/// both ways, where the edges about it move with it.
-fn a_notchs_floor_carries_its_derivative<T: Decide>(
+/// The loop of a face of a parallel at `v`, about the band between `lo` and
+/// `hi`: a notch's floor or a step's, or a window's; the edges that end on
+/// it, and the azimuth that it sweeps, its sign how the area goes with `v`.
+type Floored = (&'static str, Vec<(f64, Lat)>, f64);
+
+/// **The derivative of a face in the latitude of one of its parallels**, at
+/// a dual: the parallel sweeps `turn`, so the area's is `turn·cos v·w(sin v)`
+/// and the flux's `turn·κ·cos v`. It is on the equator, beside it on either
+/// side to a rounding, and far off it, to 100:1 both ways, where the edges
+/// about it move with it. A round face is read on a `Sphere` as well.
+fn a_parallel_carries_its_derivative<T: Decide>(
     moving: impl Fn(f64) -> T,
     read: impl Fn(T) -> (f64, f64),
 ) {
-    for polar in [0.01, 0.1, 0.5, 1.0, 1.5, 3.0, 10.0, 100.0] {
+    for polar in [0.01, 0.1, 0.5, 1.0, 1.5, 1.6551, 3.0, 10.0, 100.0] {
         let s = Spheroid::<T> {
             at: places()[0],
             radii: (T::one(), T::from_f64(polar)),
             numbers: (1.0, polar),
         };
-        for v in [-0.4, -1e-9, -1e-16, 0.0, 1e-16, 1e-9, 0.1, 0.6] {
-            let (lo, hi, floor) = (At(-0.5), At(0.7), At(v));
-            let mut lp = s.polygon(&[
-                (0.0, lo),
-                (1.5, lo),
-                (1.5, hi),
-                (1.0, hi),
-                (1.0, floor),
-                (0.5, floor),
-                (0.5, hi),
-                (0.0, hi),
-            ]);
-            let v_moving = moving(v);
-            let by = v_moving - T::from_f64(v);
-            for i in [3, 5] {
-                // The floor is each side's lower end.
-                lp[i].t0 = lp[i].t0 + by;
-            }
-            lp[4].carrier = Curve3::circle(
-                s.centre() + lift::<T>(s.at.k) * (s.radii.1 * v_moving.sin()),
-                lift(s.at.k),
-                Size::fixture(v_moving.cos()),
-                lift(s.at.x),
-            );
-            let got = s
-                .measure(&[stated(lp)], FaceSense::ALONG)
-                .unwrap_or_else(|e| panic!("{polar} {v:e}: {e}"));
-            let (sin, cos) = v.sin_cos();
-            let w = (polar * polar * cos * cos + sin * sin).sqrt();
-            let at = |v: f64| risen(polar, v.sin());
-            let area = 1.5 * (at(0.7) - at(-0.5)) - 0.5 * (at(0.7) - at(v));
-            for (what, got, want) in [
-                ("area", read(got.area), (area, 0.5 * cos * w)),
-                (
-                    "flux",
-                    read(got.flux),
+        let ball = Surface::Sphere {
+            frame: Frame::new(s.centre(), lift(s.at.k), lift(s.at.x)),
+            radius: geom::Radius::fixture(T::one(), Tol::witness()),
+        };
+        for (lo, hi) in [(-0.5, 0.7), (-0.279, 0.665)] {
+            for v in [-0.2, -1e-9, -1e-16, 0.0, 1e-300, 1e-16, 1e-9, 0.1, 0.6] {
+                let floor = At(v);
+                let faces: [Floored; 3] = [
                     (
-                        polar
-                            * (1.5 * (0.7_f64.sin() + 0.5_f64.sin()) - 0.5 * (0.7_f64.sin() - sin)),
-                        0.5 * polar * cos,
+                        "a notch",
+                        vec![
+                            (0.0, At(lo)),
+                            (1.5, At(lo)),
+                            (1.5, At(hi)),
+                            (1.0, At(hi)),
+                            (1.0, floor),
+                            (0.5, floor),
+                            (0.5, At(hi)),
+                            (0.0, At(hi)),
+                        ],
+                        0.5,
                     ),
-                ),
-            ] {
-                let size = polar.max(1.0);
-                assert!(
-                    (got.0 - want.0).abs() <= 1e-13 * size
-                        && (got.1 - want.1).abs() <= 1e-12 * size,
-                    "{polar} {v:e}: the {what} is {got:?} against {want:?}"
-                );
+                    (
+                        "a step",
+                        vec![
+                            (0.0, At(lo)),
+                            (1.5, At(lo)),
+                            (1.5, At(hi)),
+                            (0.7, At(hi)),
+                            (0.7, floor),
+                            (0.0, floor),
+                        ],
+                        0.7,
+                    ),
+                    (
+                        "a rectangle",
+                        vec![(0.0, floor), (1.3, floor), (1.3, At(hi)), (0.0, At(hi))],
+                        -1.3,
+                    ),
+                ];
+                for (name, corners, turn) in faces {
+                    let mut lp = s.polygon(&corners);
+                    let v_moving = moving(v);
+                    let by = v_moving - T::from_f64(v);
+                    let n = corners.len();
+                    for (i, e) in lp.iter_mut().enumerate() {
+                        let [from, to] = [corners[i].1, corners[(i + 1) % n].1];
+                        if from == floor && to == floor {
+                            e.carrier = Curve3::circle(
+                                s.centre() + lift::<T>(s.at.k) * (s.radii.1 * v_moving.sin()),
+                                lift(s.at.k),
+                                Size::fixture(v_moving.cos()),
+                                lift(s.at.x),
+                            );
+                        } else if from == floor || to == floor {
+                            // The parallel is each side's lower end.
+                            e.t0 = e.t0 + by;
+                        }
+                    }
+                    let lp = stated(lp);
+                    let surfaces = [(s.surface(), "spheroid"), (ball.clone(), "sphere")];
+                    let kinds = if polar == 1.0 { 2 } else { 1 };
+                    for (surface, kind) in surfaces.into_iter().take(kinds) {
+                        let name = format!("{polar} {lo} {v:e} {name} on a {kind}");
+                        let got = curved_face_loops(&surface, &[&lp], FaceSense::ALONG, band())
+                            .unwrap_or_else(|e| panic!("{name}: {e}"));
+                        let (sin, cos) = v.sin_cos();
+                        let w = (polar * polar * cos * cos + sin * sin).sqrt();
+                        // What stands over the parallel, and the rest.
+                        let over = |rise: &dyn Fn(f64) -> f64| {
+                            let above = turn * (rise(v) - rise(hi));
+                            above
+                                + if turn > 0.0 {
+                                    1.5 * (rise(hi) - rise(lo))
+                                } else {
+                                    0.0
+                                }
+                        };
+                        let area = over(&|v| risen(polar, v.sin()));
+                        let flux = over(&|v| polar * v.sin());
+                        for (what, got, want) in [
+                            ("area", read(got.area), (area, turn * cos * w)),
+                            ("flux", read(got.flux), (flux, turn * polar * cos)),
+                        ] {
+                            let size = polar.max(1.0);
+                            assert!(
+                                (got.0 - want.0).abs() <= 1e-13 * size
+                                    && (got.1 - want.1).abs() <= 1e-12 * size,
+                                "{name}: the {what} is {got:?} against {want:?}"
+                            );
+                        }
+                    }
+                }
             }
         }
     }
 }
 
-/// [`a_notchs_floor_carries_its_derivative`] at both duals.
+/// [`a_parallel_carries_its_derivative`] at both duals.
 ///
-/// Mutant: the edge sum's odd term as a sign times an even one, whose rate
-/// at the equator is the other hemisphere's.
+/// Mutants, each a sign times an even form, whose rate at the equator is the
+/// other hemisphere's: the edge sum's odd term; the segment between a
+/// parallel and its chords, in the sphere's own curvature.
 #[test]
-fn a_dual_carries_the_derivative_of_a_notch_through_the_equator() {
-    a_notchs_floor_carries_its_derivative(Dual64::variable, |x| (x.value, x.deriv));
-    a_notchs_floor_carries_its_derivative(
+fn a_dual_carries_the_derivative_of_a_parallel_through_the_equator() {
+    a_parallel_carries_its_derivative(Dual64::variable, |x| (x.value, x.deriv));
+    a_parallel_carries_its_derivative(
         |v| DualInterval::variable(Interval::from_f64(v)),
         |x| {
             let mid = |x: Interval| 0.5 * (x.lo() + x.hi());
@@ -1246,7 +1296,8 @@ fn nearly_met<T: Decide>(s: &Spheroid<T>, polar: f64, long: f64) -> [Vec<Vec<Loo
 /// refused, and as far short the face is measured: in the spheroid's own
 /// metres, where a flat one's height is as little as a hundredth of that.
 ///
-/// Mutants: the question not asked, or by one method; asked of two loops'
+/// Mutants: a crossing past the band told as one in it; the question not
+/// asked, or by one method; asked of two loops'
 /// edges alone; of a height over a plane and not of a distance; an arc
 /// halved into one half; two arcs of one circle asked their own circles'
 /// planes alone.
@@ -1300,6 +1351,10 @@ fn a_face_whose_edges_meet_has_no_measure() {
                                 Err(PropsError::Escalated { cause, .. }) => {
                                     let asked = geom_brep::SphereFaceRead::EdgesApart.erased();
                                     assert_eq!(cause.predicate, asked, "{name}");
+                                    // Two windows of one height have
+                                    // a corner on each other's edge.
+                                    let corner = k == 2;
+                                    assert!(corner || far < 1000.0, "{name}: no band's");
                                     true
                                 }
                                 Err(e) => panic!("{name}: {e}"),
