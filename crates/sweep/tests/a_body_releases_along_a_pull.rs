@@ -203,23 +203,6 @@ fn bulged<T: Lane>(outline: &[(f64, f64, f64)]) -> ProfileLoop<T> {
     bulge_loop(outline.iter().map(corner).collect())
 }
 
-/// Whether `(x, y)` is inside an outline of sides and arcs that bulge out of
-/// it: inside its corners' polygon, or past a side and in the arc's circle.
-fn in_bulged(outline: &[(f64, f64, f64)], x: f64, y: f64) -> bool {
-    let corners: Outline = outline.iter().map(|&(x, y, _)| (x, y)).collect();
-    let n = outline.len();
-    let in_cap = |i: usize| {
-        let ((x0, y0, bulge), (x1, y1, _)) = (outline[i], outline[(i + 1) % n]);
-        let (dx, dy) = (x1 - x0, y1 - y0);
-        let past = (x - x0) * dy - (y - y0) * dx;
-        // The middle is off the side's own by this much of it, to its left.
-        let off = (1.0 - bulge * bulge) / (4.0 * bulge);
-        let (a, b) = (0.5 * (x0 + x1) - off * dy, 0.5 * (y0 + y1) + off * dx);
-        bulge > 0.0 && past > 0.0 && (x - a).hypot(y - b) < (x0 - a).hypot(y0 - b)
-    };
-    in_polygon(&corners, x, y) || (0..n).any(in_cap)
-}
-
 /// A rectangle about the origin with these four radii to its corners.
 fn rounded(a: f64, b: f64, radii: [f64; 4]) -> Bulged {
     let quarter = (core::f64::consts::PI / 8.0).tan();
@@ -308,13 +291,9 @@ fn ring<T: Lane>(major: f64, minor: f64, height: f64) -> Part<T> {
 /// The bulge of a quarter of a circle.
 const QUARTER: f64 = 0.414_213_562_373_095_1;
 
-/// A half section with round corners: each point with the bulge of the way
-/// on to the next.
-type Rounded = Vec<(f64, f64, f64)>;
-
 /// Whether the point is inside, by the times that the way out from it
 /// crosses the outline.
-fn in_rounded(outline: &Rounded, x: f64, y: f64) -> bool {
+fn in_bulged(outline: &Bulged, x: f64, y: f64) -> bool {
     let next = outline.iter().cycle().skip(1);
     let crossed = |&(ax, ay, bulge): &(f64, f64, f64), &(bx, by, _): &(f64, f64, f64)| {
         if bulge == 0.0 {
@@ -340,7 +319,7 @@ fn in_rounded(outline: &Rounded, x: f64, y: f64) -> bool {
 }
 
 /// The outline of the part turned end over end.
-fn over(outline: &Rounded) -> Rounded {
+fn over(outline: &Bulged) -> Bulged {
     let count = outline.len();
     (0..count)
         .rev()
@@ -353,7 +332,7 @@ fn over(outline: &Rounded) -> Rounded {
 
 /// The outline turned about `y`, all the way or `by` of the way from `x`
 /// toward `−z`, or `None` where it makes no body.
-fn round_part<T: Lane>(outline: &Rounded, by: Option<f64>) -> Option<Part<T>> {
+fn round_part<T: Lane>(outline: &Bulged, by: Option<f64>) -> Option<Part<T>> {
     let corners = (outline.iter())
         .map(|&(x, y, bulge)| (Point2::new(x, y).map(T::from_f64), T::from_f64(bulge)))
         .collect();
@@ -374,7 +353,7 @@ fn round_part<T: Lane>(outline: &Rounded, by: Option<f64>) -> Option<Part<T>> {
     let outline = outline.clone();
     Some(Part::new(body, ([0.0; 3], 1.7), move |[x, y, z]| {
         let turn = (-z).atan2(x).rem_euclid(core::f64::consts::TAU);
-        by.is_none_or(|by| turn < by) && in_rounded(&outline, x.hypot(z), y)
+        by.is_none_or(|by| turn < by) && in_bulged(&outline, x.hypot(z), y)
     }))
 }
 
@@ -426,6 +405,22 @@ fn with<T: Lane>((a, in_a): Shaped<T>, (b, in_b): Shaped<T>) -> Shaped<T> {
 fn block<T: Lane>(at: Bounds3) -> Shaped<T> {
     let body = finished("a block", brick::<T>(at), tol());
     (body, Rc::new(move |p| in_brick(at, p)))
+}
+
+/// What is over an outline, from the one height to the other.
+fn bar<T: Lane>(outline: &Bulged, (z0, z1): (f64, f64)) -> Shaped<T> {
+    let [z, by] = [z0, z1 - z0].map(T::from_f64);
+    let body = extruded(sketch_at(z), vec![bulged(outline)], by, tol());
+    let outline = outline.clone();
+    let holds = move |[x, y, z]: P| z0 < z && z < z1 && in_bulged(&outline, x, y);
+    (finished("a bar", body, tol()), Rc::new(holds))
+}
+
+/// A part that stands from the ground to about a metre up.
+fn whole<T: Lane>(shaped: Shaped<T>) -> Part<T> {
+    let holds = shaped.1;
+    let about = ([0.0, 0.0, 0.5], 1.7);
+    Part::new(shaped.0.into_raw(), about, move |p| holds(p))
 }
 
 /// The faces of one kind put on one surface, each side kept.
@@ -859,11 +854,12 @@ fn nearly_upright<T: Lane>() {
     }
 
     // Leaning by a part of ε, the one end of a square boss comes as much of
-    // that over the step round it as it is long, and its walls count too.
+    // that over the step round it as it is long, and its walls count too. By
+    // its sides only the one that it comes over is charged.
     let plate = [(-1.0, 1.0), (-1.0, 1.0), (1.0, 2.0)];
     let boss = [(-0.4, 0.5), (-0.3, 0.6), (0.4, 2.6)];
     let through = united::<T>(vec![plate, boss]);
-    for (by, says) in [(0.49, Says::Proven), (0.52, Says::Open)] {
+    for (by, says) in [(0.49, Says::Proven), (1.2, Says::Proven), (1.5, Says::Open)] {
         let name = format!("a square boss on both sides, off by {by} of ε");
         row(&name, &through, askew(by), true, says);
     }
@@ -1300,7 +1296,7 @@ fn stacked<T: Lane>() {
         &stepped,
         Z,
         true,
-        Says::Open,
+        Says::Proven,
     );
     let bridge = united::<T>(vec![
         [(-1.0, 1.0), (-1.0, 1.0), (0.0, 0.5)],
@@ -1605,23 +1601,184 @@ fn torus_slivers<T: Lane>() {
     );
 }
 
+/// A boss and a pocket of this outline on both sides of a plate.
+#[track_caller]
+fn on_both_sides<T: Lane>(name: &str, outline: &Bulged, turns: usize) {
+    let square = [(-1.0, 1.0), (-1.0, 1.0)];
+    let plate = block::<T>([square[0], square[1], (0.3, 0.6)]);
+    let boss = whole::<T>(with::<T>(plate, bar::<T>(outline, (-0.1, 1.1))));
+    let cut = block::<T>([square[0], square[1], (0.0, 1.0)]);
+    let cut = less::<T>(cut, bar::<T>(outline, (0.7, 1.5)));
+    let cut = whole::<T>(less::<T>(cut, bar::<T>(outline, (-0.5, 0.3))));
+    for (how, part) in [("on", boss), ("cut in", cut)] {
+        let name = format!("{name} {how} both sides");
+        row_at(&name, (&part, Z), (true, Says::Proven), turns);
+    }
+}
+
+fn sharp(corners: &[(f64, f64)]) -> Bulged {
+    corners.iter().map(|&(x, y)| (x, y, 0.0)).collect()
+}
+
+/// Steps whose outline is not convex.
+fn hollow_steps<T: Lane>() {
+    let q = QUARTER;
+    let l = sharp(&[
+        (-0.6, -0.6),
+        (0.6, -0.6),
+        (0.6, 0.0),
+        (0.0, 0.0),
+        (0.0, 0.6),
+        (-0.6, 0.6),
+    ]);
+    let r = 0.1;
+    let round_l = vec![
+        (-0.6 + r, -0.6, 0.0),
+        (0.6 - r, -0.6, q),
+        (0.6, -0.6 + r, 0.0),
+        (0.6, -r, q),
+        (0.6 - r, 0.0, 0.0),
+        (r, 0.0, -q),
+        (0.0, r, 0.0),
+        (0.0, 0.6 - r, q),
+        (-r, 0.6, 0.0),
+        (-0.6 + r, 0.6, q),
+        (-0.6, 0.6 - r, 0.0),
+        (-0.6, -0.6 + r, q),
+    ];
+    let mut comb = vec![(0.8, -0.5), (0.8, -0.2)];
+    for k in (0..8).rev() {
+        let x = 0.2 * f64::from(k) - 0.8;
+        comb.extend([
+            (x + 0.15, -0.2),
+            (x + 0.15, 0.5),
+            (x + 0.05, 0.5),
+            (x + 0.05, -0.2),
+        ]);
+    }
+    comb.extend([(-0.8, -0.2), (-0.8, -0.5)]);
+    let arm = |r: f64| {
+        (0..=14).map(move |k| {
+            let t = 0.7 * f64::from(k);
+            let r = r + 0.06 * t;
+            (r * t.cos(), r * t.sin())
+        })
+    };
+    let spiral: Vec<(f64, f64)> = arm(0.3).chain(arm(0.12).rev()).collect();
+    for (name, outline, turns) in [
+        ("an L", l.clone(), T::TURNS),
+        ("a rounded L", round_l, T::TURNS),
+        (
+            "a T",
+            sharp(&[
+                (-0.6, 0.2),
+                (-0.2, 0.2),
+                (-0.2, -0.6),
+                (0.2, -0.6),
+                (0.2, 0.2),
+                (0.6, 0.2),
+                (0.6, 0.6),
+                (-0.6, 0.6),
+            ]),
+            1,
+        ),
+        (
+            "a U",
+            sharp(&[
+                (-0.6, -0.5),
+                (0.6, -0.5),
+                (0.6, 0.5),
+                (0.2, 0.5),
+                (0.2, -0.1),
+                (-0.2, -0.1),
+                (-0.2, 0.5),
+                (-0.6, 0.5),
+            ]),
+            1,
+        ),
+        (
+            "a cross",
+            sharp(&[
+                (-0.2, -0.6),
+                (0.2, -0.6),
+                (0.2, -0.2),
+                (0.6, -0.2),
+                (0.6, 0.2),
+                (0.2, 0.2),
+                (0.2, 0.6),
+                (-0.2, 0.6),
+                (-0.2, 0.2),
+                (-0.6, 0.2),
+                (-0.6, -0.2),
+                (-0.2, -0.2),
+            ]),
+            1,
+        ),
+        // A bay of half a disc, and the middle of a side marked.
+        (
+            "a square with a bay",
+            vec![
+                (-0.5, -0.5, 0.0),
+                (0.0, -0.5, 0.0),
+                (0.5, -0.5, 0.0),
+                (0.5, 0.5, 0.0),
+                (0.2, 0.5, -1.0),
+                (-0.2, 0.5, 0.0),
+                (-0.5, 0.5, 0.0),
+            ],
+            1,
+        ),
+        ("a comb", sharp(&comb), 1),
+        ("a spiral", sharp(&spiral), 1),
+    ] {
+        on_both_sides::<T>(name, &outline, turns);
+    }
+
+    // A post over the hole of its shape, off it to one side: it goes over
+    // two sides of the hole, by as much.
+    let post = |outline: &Bulged| whole::<T>(bar::<T>(outline, (0.7, 1.0)));
+    let holed = || {
+        let plate = block::<T>([(-1.0, 1.0), (-1.0, 1.0), (0.0, 0.3)]);
+        whole::<T>(less::<T>(plate, bar::<T>(&l, (-0.5, 0.7))))
+    };
+    for (by, says) in [
+        (0.1, Says::Proven),
+        (0.3, Says::Proven),
+        (0.6, Says::Proven),
+        (1.5, Says::Open),
+    ] {
+        let to: Bulged = l.iter().map(|&(x, y, b)| (x + by * eps(), y, b)).collect();
+        let name = format!("an L over its hole, off it by {by} of ε");
+        as_drawn(&name, &beside(holed(), post(&to)), Z, true, says);
+    }
+    // Turned half round, it stands on the plate.
+    let half: Bulged = l.iter().map(|&(x, y, b)| (-x, -y, b)).collect();
+    let part = beside(holed(), post(&half));
+    row(
+        "an L over its hole, half round",
+        &part,
+        Z,
+        false,
+        Says::Refuted,
+    );
+    let less: Bulged = l
+        .iter()
+        .map(|&(x, y, b)| (0.5 * x - 0.2, 0.5 * y - 0.2, b))
+        .collect();
+    let part = beside(holed(), post(&less));
+    row(
+        "a small L over the hole of another",
+        &part,
+        Z,
+        true,
+        Says::Proven,
+    );
+}
+
 /// **A step round an outline that is convex and has arcs**, as a boss on
 /// both sides of a plate and as a pocket in both sides of a block: the
 /// outline parts the step from what is inside it all the way round.
 fn round_steps<T: Lane>() {
-    let bar = |outline: &Bulged, (z0, z1): (f64, f64)| -> Shaped<T> {
-        let [z, by] = [z0, z1 - z0].map(T::from_f64);
-        let body = extruded(sketch_at(z), vec![bulged(outline)], by, tol());
-        let outline = outline.clone();
-        let holds = move |[x, y, z]: P| z0 < z && z < z1 && in_bulged(&outline, x, y);
-        (finished("a bar", body, tol()), Rc::new(holds))
-    };
-    let whole = |shaped: Shaped<T>| {
-        let holds = shaped.1;
-        Part::new(shaped.0.into_raw(), ([0.0, 0.0, 0.5], 1.7), move |p| {
-            holds(p)
-        })
-    };
     let steps = [
         ("a rounded square", rounded(0.4, 0.3, [0.1; 4])),
         (
@@ -1659,33 +1816,14 @@ fn round_steps<T: Lane>() {
         ),
     ];
     for (name, outline) in &steps {
-        let square = [(-1.0, 1.0), (-1.0, 1.0)];
-        let plate = block::<T>([square[0], square[1], (0.3, 0.6)]);
-        let boss = whole(with::<T>(plate, bar(outline, (-0.1, 1.1))));
-        row(
-            &format!("{name} on both sides"),
-            &boss,
-            Z,
-            true,
-            Says::Proven,
-        );
-        let cut = block::<T>([square[0], square[1], (0.0, 1.0)]);
-        let cut = less::<T>(cut, bar(outline, (0.7, 1.5)));
-        let cut = whole(less::<T>(cut, bar(outline, (-0.5, 0.3))));
-        row(
-            &format!("{name} cut in both sides"),
-            &cut,
-            Z,
-            true,
-            Says::Proven,
-        );
+        on_both_sides::<T>(name, outline, T::TURNS);
     }
     // Off to one side of each other by more than ε, the two bosses' step is
     // one part's overhang over the other.
     let plate = block::<T>([(-1.0, 1.0), (-1.0, 1.0), (0.3, 0.6)]);
-    let up = with::<T>(plate, bar(&steps[0].1, (0.5, 1.1)));
+    let up = with::<T>(plate, bar::<T>(&steps[0].1, (0.5, 1.1)));
     let ears = rounded(1.2, 0.3, [0.1; 4]);
-    let hung = whole(with::<T>(up, bar(&ears, (0.9, 1.1))));
+    let hung = whole::<T>(with::<T>(up, bar::<T>(&ears, (0.9, 1.1))));
     row("a rounded shelf on a boss", &hung, Z, false, Says::Refuted);
 
     // A corner goes past an arc between two of the pieces' ends, and past it
@@ -1697,7 +1835,7 @@ fn round_steps<T: Lane>() {
         far: 0.5,
     };
     let plate = block::<T>([(-2.5, 2.5), (-2.5, 2.5), (0.0, 0.3)]);
-    let hole = less::<T>(plate, bar(&rounded(2.1, 2.1, [2.0; 4]), (-0.5, 0.7)));
+    let hole = less::<T>(plate, bar::<T>(&rounded(2.1, 2.1, [2.0; 4]), (-0.5, 0.7)));
     let turn = f64::to_radians(33.75);
     let corner = [turn.cos(), turn.sin()].map(|x| 0.1 + 2.03 * x);
     let post = block::<T>([(1.4, corner[0]), (0.9, corner[1]), (0.6, 0.9)]);
@@ -1927,6 +2065,16 @@ fn torus_slivers_f64() {
 #[test]
 fn torus_slivers_interval() {
     torus_slivers::<Interval>();
+}
+
+#[test]
+fn hollow_steps_on_both_sides_f64() {
+    hollow_steps::<f64>();
+}
+
+#[test]
+fn hollow_steps_on_both_sides_interval() {
+    hollow_steps::<Interval>();
 }
 
 #[test]
@@ -2167,7 +2315,7 @@ fn drawn_round_parts_answer_as_their_lines_count() {
         // Out from the axis and back to it, or a ring clear of it.
         let holed = draw % 3 == 0;
         let corners = 3 + rng.below(3);
-        let mut outline: Rounded = (0..corners)
+        let mut outline: Bulged = (0..corners)
             .map(|k| {
                 let part = (f64::from(u32::try_from(k).unwrap()) + rng.range(0.2, 0.8))
                     / f64::from(u32::try_from(corners).unwrap());
