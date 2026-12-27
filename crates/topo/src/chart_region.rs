@@ -571,7 +571,8 @@ pub(crate) const OVERLAP_SUBJECT: &str = "how the two faces' regions overlap";
 /// signs decided over the box. [`ChartRegionError::ChartDivergence`],
 /// [`ChartRegionError::KindUnbuilt`] and
 /// [`ChartRegionError::NonPlanarTrim`] ask kinds and exact points, and no
-/// split of a box makes an enclosure with width a point. The rest read the
+/// split of a box makes an enclosure with width a point, and
+/// [`ChartRegionError::KindUnbuilt`] asks a kind. The rest read the
 /// body's structure alone.
 impl ray_walk::AttemptRefusal for ChartRegionError {
     fn ending(&self) -> geom_core::k_stats::AttemptEnd {
@@ -3526,6 +3527,8 @@ fn certified_arms<T: Decide + Bounds>(
         Surface::Plane { .. } => (T::one(), T::one()),
         // Azimuth radians lever by exactly r everywhere; v is metres.
         Surface::Cylinder { radius, .. } => (radius.get(), T::one()),
+        // The eccentric anomaly levers by at least the shorter semi-axis.
+        Surface::EllipticCylinder { section, .. } => (section.least(), T::one()),
         Surface::Sphere { radius, .. } => {
             let v_abs = v_lo.abs().max(v_hi.abs());
             // **`cos` is monotone only on `[0, π/2]`, and the window
@@ -3578,11 +3581,11 @@ fn certified_arms<T: Decide + Bounds>(
                 minor_radius,
             )
         }
-        Surface::Cone { slope, .. } => {
+        Surface::Cone(cone) => {
             // Branch-free `min |v|` over the window, zero exactly when
             // the window straddles the apex.
             let v_inf = v_lo.max(T::zero() - v_hi).max(T::zero());
-            (gate(v_inf * slope.sin(), "cone")?, T::one())
+            (gate(v_inf * cone.slope().sin(), "cone")?, T::one())
         }
         Surface::Nurbs(_) | Surface::Approx(_) => {
             let chart = if matches!(*surface, Surface::Nurbs(_)) {
@@ -3658,10 +3661,19 @@ pub(crate) fn spline_chart_arms<N: geom_core::decision::Names, T: Decide>(
     floor: impl Fn(T) -> f64,
     band: Band,
 ) -> Result<(InfSpeed<T>, InfSpeed<T>), ArmGate> {
-    let inf = geom_brep::chart_stretch_inf(surface);
+    stretch_arms(&geom_brep::chart_stretch_inf(surface), name, floor, band)
+}
+
+/// [`spline_chart_arms`] of a stretch reading already made.
+pub(crate) fn stretch_arms<N: geom_core::decision::Names, T: Decide>(
+    inf: &geom_brep::ChartStretchInf<T>,
+    name: N,
+    floor: impl Fn(T) -> f64,
+    band: Band,
+) -> Result<(InfSpeed<T>, InfSpeed<T>), ArmGate> {
     let gate_as = |arm: T| gate_arm_as(name, arm, floor(arm), band);
     let (inf_u, inf_v) = (gate_as(inf.inf_u)?, gate_as(inf.inf_v)?);
-    let (arm_u, arm_v) = skew_discounted_arms(&inf, inf_u, inf_v);
+    let (arm_u, arm_v) = skew_discounted_arms(inf, inf_u, inf_v);
     Ok((
         InfSpeed::new(gate_as(arm_u)?),
         InfSpeed::new(gate_as(arm_v)?),
@@ -3761,7 +3773,8 @@ fn wrapping_periods<T: Decide>(
     let net = match *surface {
         Surface::Plane { .. } => return [None, None],
         Surface::Cylinder { .. }
-        | Surface::Cone { .. }
+        | Surface::EllipticCylinder { .. }
+        | Surface::Cone(_)
         | Surface::Sphere { .. }
         | Surface::Spheroid { .. }
         | Surface::Spindle { .. } => return [about_axis(), None],
@@ -3826,7 +3839,8 @@ enum LoopSides {
 /// [`certified_arms`]: what lets a face through as the full wall is an
 /// excess read as nothing, and an excess under ε at the greatest arm is
 /// under ε everywhere in the window, where one under ε at the least arm may
-/// be a strip metres wide further out. The arms are a cylinder's radius; a
+/// be a strip metres wide further out. The arms are a cylinder's radius, an
+/// elliptic one's greatest semi-axis; a
 /// cone's `sin α` at the window's greatest `|v|`; a sphere's radius; a
 /// torus's and a spindle sheet's `R + r`, and `r` round a torus's tube; a
 /// spline's greatest stretch over its whole chart. The pair's hull is
@@ -5127,6 +5141,33 @@ mod r2_probes;
 #[path = "chart_region_order_rows.rs"]
 mod order_rows;
 
+/// [`surface_bits_equal`] on cones: what one is held by is data like any
+/// other.
+#[cfg(test)]
+mod cone_identity_rows {
+    use geom::{Cone, ConeSlope, Frame, Radius, Surface};
+    use geom_core::{Point3, Tol, Vec3};
+
+    use super::surface_bits_equal;
+
+    /// **Two cones read as one only where they are held alike**: the cone of
+    /// slope 1 with its apex at the origin is not the one with radius 1
+    /// there, in either order, and neither is the one with radius 2. Red
+    /// where the data of an apex and of a circle pair one place apart.
+    #[test]
+    fn two_cones_held_unalike_do_not_read_bit_identical() {
+        let at = Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        let slope = ConeSlope::fixture(1.0);
+        let circle = |r: f64| Cone::at_circle(at, Radius::fixture(r, Tol::witness()), slope);
+        let cones = [Cone::at_apex(at, slope), circle(1.0), circle(2.0)].map(Surface::Cone);
+        for (i, a) in cones.iter().enumerate() {
+            for (j, b) in cones.iter().enumerate() {
+                assert_eq!(surface_bits_equal(a, b), i == j, "{a:?} and {b:?}");
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #[path = "chart_region_far_fold_rows.rs"]
@@ -6232,6 +6273,13 @@ mod tests {
         }
     }
 
+    fn oval_surface(a: f64, b: f64) -> Surface<f64> {
+        Surface::EllipticCylinder {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            section: geom::SectionAxes::fixture(a, b, geom_core::Tol::witness()),
+        }
+    }
+
     #[test]
     fn a_pair_a_period_apart_reads_its_copy_and_one_branch_reads_as_drawn() {
         let tau = core::f64::consts::TAU;
@@ -6240,10 +6288,12 @@ mod tests {
         // Loops a full period apart: B is read a period back.
         let a = uv(rect(0.0, 0.0, 1.0, 1.0), vec![]);
         let b = uv(rect(tau + 0.1, 0.0, tau + 1.0, 1.0), vec![]);
-        assert_eq!(
-            seam_gate(&s, &a, &b, band()),
-            Ok((LoopSides::Inside, vec![[-1, 0]]))
-        );
+        for wall in [&s, &oval_surface(2.0, 0.5)] {
+            assert_eq!(
+                seam_gate(wall, &a, &b, band()),
+                Ok((LoopSides::Inside, vec![[-1, 0]]))
+            );
+        }
         // Same branch: as drawn.
         let c = uv(rect(2.0, 0.0, 3.0, 1.0), vec![]);
         assert_eq!(seam_gate(&s, &a, &c, band()), drawn);
@@ -6716,6 +6766,14 @@ mod tests {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
             radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
+        // An elliptic wall's azimuth moves no slower than its shorter
+        // semi-axis, whichever that is.
+        for (a, b) in [(2.5, 0.25), (0.25, 2.5)] {
+            assert_eq!(
+                arm_values(certified_arms(&oval_surface(a, b), -1.0, 1.0, band())).unwrap(),
+                (0.25, 1.0)
+            );
+        }
         // A window clear of the poles certifies `r·cos v_max`.
         let (arm_u, arm_v) = arm_values(certified_arms(&sphere, -0.5, 0.5, band())).unwrap();
         assert!((arm_u - 0.5_f64.cos()).abs() < 1e-15, "got {arm_u}");
@@ -7150,14 +7208,14 @@ mod inf_arms {
     }
 
     pub(super) fn cone(half_angle: f64) -> Surface<f64> {
-        Surface::Cone {
-            frame: geom::Frame::new(
+        Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 Point3::new(0.0, 0.0, 0.0),
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(half_angle),
-        }
+            geom::ConeSlope::fixture_half_angle(half_angle),
+        ))
     }
 
     pub(super) fn torus(major: f64, minor: f64) -> Surface<f64> {

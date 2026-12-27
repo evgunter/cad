@@ -2,10 +2,11 @@
 id: re-homing-a-ring-on-a-spline-wall-refuses-where-the-new-face-holds-a-rim-edge
 kind: issue
 title: Re-homing a ring on a spline wall refuses RingIslandUnread where the face a chord walls off holds one of the wall's rim edges
-status: open
+status: dispatched
 opened: 2026-11-13
 priority: P2
 cost: M
+branch: boxfinish/an-edge-of-a-wall-gives-its-arc
 ---
 
 

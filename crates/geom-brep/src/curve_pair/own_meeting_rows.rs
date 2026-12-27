@@ -51,7 +51,7 @@ fn crossing(y: f64, lean: f64, arc: (f64, f64)) -> Option<Point3<f64>> {
 }
 
 /// What [`own_meeting`] says of a box: the place alone.
-type Own = Result<Option<Point3<Interval>>, geom_core::Indeterminate>;
+type Own = Result<Point3<Interval>, geom_core::Indeterminate>;
 
 /// The crossing `m` of two carriers at the parameters `s` and `t`.
 fn at<T: StoresFoot>(on: &Curve3<T>, s: T, t: T) -> Meeting<T> {
@@ -68,12 +68,13 @@ fn at<T: StoresFoot>(on: &Curve3<T>, s: T, t: T) -> Meeting<T> {
 }
 
 /// What a box from `y - below` to `y + above` about the height `y` gives, of
-/// the pair at the crossing of the member `y`, and that crossing.
+/// the pair at the crossing of the member `y`, that crossing, and what the
+/// reading left on the record ([`recorded`]).
 fn over(
     (y, below, above): (f64, f64, f64),
     lean: f64,
     arc: (f64, f64),
-) -> Option<(Point3<f64>, Own)> {
+) -> Option<(Point3<f64>, Own, Record)> {
     let p = crossing(y, lean, arc)?;
     let k = Interval::from_f64;
     let heights = Interval::from_bounds(y - below, y + above);
@@ -84,8 +85,20 @@ fn over(
     );
     let on_line = p.x * lean.cos() + (p.y - y) * lean.sin();
     let m = at(&c, k(p.y.atan2(p.x)), k(on_line));
-    let own = own_meeting(spans, &m, band());
-    Some((p, own.map(|own| own.map(|(_, q)| q))))
+    let (own, left) = recorded(|| own_meeting(spans, &m, band()));
+    Some((p, own.map(|(_, q)| q), left))
+}
+
+/// What a reading leaves open on the record, and how many verdicts there.
+type Record = (Vec<geom_core::Indeterminate>, usize);
+
+/// What `read` answers, and what it leaves on the record.
+fn recorded<R>(read: impl FnOnce() -> R) -> (R, Record) {
+    let bracket = geom_core::k_stats::Bracket::open();
+    let out = read();
+    let record = bracket.finish();
+    let open = record.escalations.iter().map(|open| open.source).collect();
+    (out, (open, record.verdicts.len()))
 }
 
 /// The arc left of the circle's top, which a line under the top crosses once.
@@ -106,7 +119,7 @@ fn a_box_holds_every_members_own_crossing() {
         let lean = rng.range(-0.3, 0.3) * sine;
         let w = rng.log_uniform(1e-14, 1e-8);
         let (below, above) = (w * rng.range(0.0, 1.0), w * rng.range(0.0, 1.0));
-        let Some((_, Ok(Some(own)))) = over((y, below, above), lean, LEFT) else {
+        let Some((_, Ok(own), _)) = over((y, below, above), lean, LEFT) else {
             continue;
         };
         let within = |u: f64| y - below + u * (below + above);
@@ -132,8 +145,8 @@ fn a_crossing_slid_one_way_is_given_that_way() {
     let y = 1e-2_f64.asin().cos();
     let w = 3e-10;
     for (below, above) in [(w, 0.0), (0.0, w)] {
-        let (at, own) = over((y, below, above), 0.0, LEFT).unwrap();
-        let own = own.unwrap().unwrap();
+        let (at, own, _) = over((y, below, above), 0.0, LEFT).unwrap();
+        let own = own.unwrap();
         let far = crossing(y - below + above, 0.0, LEFT).unwrap();
         assert!((far - at).norm() > 25.0 * band().zero(), "it slides");
         assert!(off(far, own) <= band().zero(), "{:e} off", off(far, own));
@@ -145,7 +158,9 @@ fn a_crossing_slid_one_way_is_given_that_way() {
 /// circle's top: it touches it at one member, misses it at another and
 /// crosses it twice at a third. And one that crosses twice at every member,
 /// so near the top that the two crossings slide past where either stood.
-/// Red where the step is taken with no closest pair proved.
+/// The box is left open by a reading that a split may settle. Red where the
+/// step is taken with no closest pair proved, and where nothing says that none
+/// was given.
 #[test]
 fn beside_a_tangency_no_place_is_given() {
     let k = Interval::from_f64;
@@ -168,10 +183,14 @@ fn beside_a_tangency_no_place_is_given() {
                 &Span::new(&c, (k(0.0), k(core::f64::consts::PI))),
                 &Span::new(&l, (k(-2.0), k(2.0))),
             );
-            let own = own_meeting(spans, &at(&c, k(s), k(t)), band());
+            let m = at(&c, k(s), k(t));
+            let (own, (open, verdicts)) = recorded(|| own_meeting(spans, &m, band()));
+            let pose = format!("{depth:e} below the top, ±{w:e}, at {x:e}");
+            assert!(own.is_err(), "{pose}: {own:?}");
+            assert!(!open.is_empty() && verdicts == 0, "{pose}: {open:?}");
             assert!(
-                !matches!(own, Ok(Some(_))),
-                "{depth:e} below the top, ±{w:e}, at {x:e}: {own:?}"
+                open.iter().any(|open| !open.terminal_sliver),
+                "{pose}: a split may settle it"
             );
         }
     }
@@ -180,15 +199,19 @@ fn beside_a_tangency_no_place_is_given() {
 /// **A step not shown to close gives no place**: a crossing at the sine 1e-3,
 /// of a line whose height is boxed. By `±1e-10` it slides by `±1e-7`, and its
 /// place is given. By `±3e-9` it slides by `±3e-6`, the step leaves up to
-/// `3e-8`, and it is undecided on that and nothing else. Red where the step is
-/// taken whatever it leaves.
+/// `3e-8`, and it is undecided on that and nothing else. Neither leaves a
+/// verdict on the record, which a member's reading would not have. Red where the
+/// step is taken whatever it leaves, and where a verdict stays.
 #[test]
 fn a_step_not_shown_to_close_gives_no_place() {
     let y = 1e-3_f64.asin().cos();
-    let own = |half: f64| over((y, half, half), 0.0, LEFT).unwrap().1;
-    assert!(matches!(own(1e-10), Ok(Some(_))));
-    let open = own(3e-9).unwrap_err();
-    assert_eq!(open.predicate, super::PolishRead::Closed.erased());
+    let own = |half: f64| over((y, half, half), 0.0, LEFT).unwrap();
+    let (_, given, (open, verdicts)) = own(1e-10);
+    assert!(given.is_ok() && open.is_empty() && verdicts == 0);
+    let (_, none, (open, verdicts)) = own(3e-9);
+    let open: Vec<_> = open.iter().map(|open| open.predicate).collect();
+    assert_eq!(open, [super::PolishRead::Closed.erased()]);
+    assert!(none.is_err() && verdicts == 0);
 }
 
 /// **Two curves whose points stand still can cross at a moving place**: a
@@ -216,7 +239,7 @@ fn a_line_turning_about_a_point_beside_another_crosses_it_elsewhere() {
     let reach = (k(-1.0), k(1.0));
     let spans = (&Span::new(&still, reach), &Span::new(&turning, reach));
     let own = own_meeting(spans, &at(&still, k(0.0), k(0.0)), band());
-    let (_, own) = own.unwrap().unwrap();
+    let (_, own) = own.unwrap();
     for d in [-1.0, -0.5, 0.0, 0.5, 1.0] {
         let (a, b) = (through(1.0, 0.0), through(off_it, sine + d * w));
         let spans = (&Span::new(&a, (-1.0, 1.0)), &Span::new(&b, (-1.0, 1.0)));
@@ -237,9 +260,7 @@ fn at_a_point_the_meeting_is_as_found() {
     let spans = (&Span::new(&c, (0.0, 3.0)), &Span::new(&l, (-2.0, 2.0)));
     let on = (2.0, -0.4);
     let bracket = geom_core::k_stats::Bracket::open();
-    let (s, p) = own_meeting(spans, &at(&c, on.0, on.1), band())
-        .unwrap()
-        .unwrap();
+    let (s, p) = own_meeting(spans, &at(&c, on.0, on.1), band()).unwrap();
     let record = bracket.finish();
     assert_eq!(s.to_bits(), on.0.to_bits());
     assert_eq!((p - c.eval(on.0)).norm().to_bits(), 0.0_f64.to_bits());
