@@ -4482,17 +4482,20 @@ pub(super) fn describe_minted_edges<T: Decide + crate::props::AtRestPolicy>(
     tol: Tol,
 ) -> Result<(), BooleanError> {
     let worklist = describe_worklist(body, seam_edges, merged);
-    complete_spline_faces(body, &worklist, tol);
+    // So that an edge's image on a spline wall is made and proved once: the
+    // describer reads the wall beside the edge through it, and the finish
+    // keeps the row.
+    let spline = |surface: &geom::Surface<T>| surface.spline_chart().is_some();
+    complete_faces_beside(body, &worklist, spline, tol);
     describe_edges(body, worklist, &merged.skipped, band, tol).map_err(of_describe)
 }
 
-/// **The spline faces that `edges` bound, completed**, so that an edge's
-/// image on a spline wall is made and proved once: the describer reads the
-/// wall beside the edge through it, and the finish keeps the row. The rows
-/// the faces hold are current and stand.
-fn complete_spline_faces<T: Decide + crate::props::AtRestPolicy>(
+/// **The faces that `edges` bound, completed**, where their surface is one
+/// that `of` takes. The rows the faces hold are current and stand.
+pub(super) fn complete_faces_beside<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     edges: &[crate::entity::EdgeKey],
+    of: impl Fn(&geom::Surface<T>) -> bool,
     tol: Tol,
 ) {
     let faces: BTreeSet<FaceKey> = edges
@@ -4500,10 +4503,7 @@ fn complete_spline_faces<T: Decide + crate::props::AtRestPolicy>(
         .filter_map(|&edge| body.get_edge(edge))
         .flat_map(|edge| [edge.he_plus, edge.he_minus])
         .filter_map(|he| body.face_of_half_edge(he))
-        .filter(|&face| {
-            body.face_surface(face)
-                .is_ok_and(|surface| surface.spline_chart().is_some())
-        })
+        .filter(|&face| body.face_surface(face).is_ok_and(&of))
         .collect();
     let faces: Vec<FaceKey> = faces.into_iter().collect();
     // A face whose derivation refuses keeps its gaps, which the finish

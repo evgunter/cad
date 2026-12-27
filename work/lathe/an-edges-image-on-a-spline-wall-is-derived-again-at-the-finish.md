@@ -20,5 +20,5 @@ describer reads a stored row where there is one.
 So `describe_minted_edges` completes the spline faces that its edges bound
 before it describes them, by the finish's own door
 (`pcurves::complete_faces`), as an edge join does for the faces that it keeps
-(`complete_kept_faces`, `boolean/edge_join.rs`). The finish keeps the rows.
+(`complete_faces_beside`, one function for both). The finish keeps the rows.
 Rows: `crates/sweep/tests/an_edges_image_on_a_spline_wall_is_made_once.rs`.

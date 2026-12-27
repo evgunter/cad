@@ -138,7 +138,7 @@ use geom_core::{Band, Decide, Indeterminate, Margin, Real, Sign, Tol};
 use super::ops::{Descendants, describe_minted_edges};
 use super::{BooleanError, Cell};
 use crate::body::Body;
-use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
+use crate::entity::{EdgeKey, EntityId, HalfEdgeKey, VertexKey};
 use crate::geometry::PointKey;
 use crate::live::proven;
 use crate::readback::edge_sides_of;
@@ -1804,22 +1804,12 @@ fn join_all<T: Decide + crate::props::AtRestPolicy>(
 /// the Boolean carries its operands' contact records over the join, and a
 /// record on a face with a gap reads as unread
 /// (`a_blend_names_a_line_contact_as_its_site::bridged_tubes_lose_their_self_contact`).
-/// The rows the faces hold are current and stand.
 fn complete_kept_faces<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     kept: EdgeKey,
     tol: Tol,
 ) {
-    let faces: BTreeSet<FaceKey> = body
-        .get_edge(kept)
-        .into_iter()
-        .flat_map(|edge| [edge.he_plus, edge.he_minus])
-        .filter_map(|he| body.face_of_half_edge(he))
-        .collect();
-    let faces: Vec<FaceKey> = faces.into_iter().collect();
-    // A face whose derivation refuses keeps its gaps, which the finish
-    // completes or refuses with every other finding.
-    let _gaps = crate::pcurves::complete_faces(body, &faces, tol).err();
+    super::ops::complete_faces_beside(body, &[kept], |_| true, tol);
 }
 
 /// **`gone`'s far parameter, carried**: where the two edges are pieces of
