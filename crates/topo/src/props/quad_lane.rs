@@ -583,10 +583,14 @@ impl<T: Decide + geom_core::CertifiedBounds> super::ChartArea<T> {
     ///
     /// Where the surface could store its origin anywhere along a direction
     /// `a`, as a cylinder could along its axis, only the offset across `a`
-    /// is a lever (`[geom-brep.face-anchored]`): the wall's normal is square
-    /// to `a`, so `a·A⃗ = 0` and the part along `a` adds nothing to the
-    /// face's flux. Kept, it would lever the pad for the carriers standing
-    /// off the wall by the distance to an origin the face does not read.
+    /// is a lever (`[geom-brep.face-anchored]`). The face this lane reads is
+    /// the region its pcurves bound on the wall, whose normal is square to
+    /// `a`, so `a·A⃗ = 0` over it and the part along `a` adds nothing to its
+    /// flux. Kept, it would lever the pad for the carriers standing off the
+    /// wall by the distance to an origin the face does not read. The strip
+    /// from the wall out to those carriers (`[geom-brep.face-anchored.strip]`)
+    /// has a part along `a`, and this lane does not read it yet
+    /// (`work/nearpoint/a-cylinder-face-off-its-surface-reads-no-strip.md`).
     fn about(&self, centre: Option<Point3<Interval>>) -> quad::ChartPlaceQ {
         let lever =
             self.origin.map(Interval::from_certified) - centre.unwrap_or_else(Point3::origin);
