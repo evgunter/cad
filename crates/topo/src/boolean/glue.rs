@@ -668,7 +668,7 @@ pub(crate) fn section_door<T: crate::props::AtRestPolicy + Bounds>(
             table.hold((ka, &sa), (kb, &sb));
             continue;
         }
-        let domain = domains.get(&(ka, kb)).cloned().flatten();
+        let domain = domains.get(&(ka, kb)).cloned();
         // The door asks a pair for its coincidences, and one with none is
         // clear. Its section stays in the table, which no stage walks: a
         // stage that asks for the pair is handed the section with the
@@ -717,63 +717,61 @@ pub(crate) fn section_door<T: crate::props::AtRestPolicy + Bounds>(
 /// frustum's apex, which no face of the pair reaches, stands that
 /// window's near end off.
 ///
-/// `None` for a pair one of whose face pairs has a cover on neither
-/// side: such a pair is read over the operation's region
+/// A pair one of whose face pairs has a cover on neither side has none
+/// and is left out: it is read over the operation's region
 /// ([`super::section_table::SectionReader::read`]).
 fn pair_domains<T: geom_brep::ScalarLanes>(
     a: &Indexed<'_, T>,
     b: &Indexed<'_, T>,
     pairs: &[(FaceKey, FaceKey)],
     tolerance: geom_core::BandWidth,
-) -> std::collections::BTreeMap<(SurfaceKey, SurfaceKey), Option<geom::cover::Cover<T>>> {
-    use std::collections::BTreeMap;
+) -> std::collections::BTreeMap<(SurfaceKey, SurfaceKey), geom::cover::Cover<T>> {
     if pairs.is_empty() {
-        return BTreeMap::new();
+        return std::collections::BTreeMap::new();
     }
-    fn cover_of<'b, T: geom_brep::ScalarLanes>(
-        body: &'b Indexed<'_, T>,
-        f: FaceKey,
-    ) -> &'b crate::cover::FaceCovered<T> {
-        body.boxes().of_face(f).0
-    }
-    let hull = |body: &Indexed<'_, T>| {
-        // cover-reader: two-sided — the operands' covers meet as the bound every surface pair's own region is met with, which bounds the section's trace and levers its pose decisions on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner; a narrower region misses section points
-        crate::cover::hull_of_covers(
-            body.boxes()
-                .faces()
-                .faces()
-                .iter()
-                .map(|&f| cover_of(body, f).clone()),
-        )
-    };
-    let operands = hull(a)
-        .zip(hull(b))
+    let (boxes_a, boxes_b) = (a.boxes(), b.boxes());
+    let operands = boxes_a
+        .covers_hull()
+        .zip(boxes_b.covers_hull())
         // cover-reader: two-sided — the operands' covers meet as the bound every surface pair's own region is met with, which bounds the section's trace and levers its pose decisions on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner; a narrower region misses section points
         .and_then(|(ca, cb)| crate::cover::covers_meet(&ca, &cb));
     let key = |body: &Body<T>, f| body.proven_face(f).record().surface;
-    let mut hulls: BTreeMap<(SurfaceKey, SurfaceKey), Option<geom::cover::Cover<T>>> =
-        BTreeMap::new();
-    for &(fa, fb) in pairs {
-        // cover-reader: two-sided — each face pair's covers meet as where the surface pair's faces can share, which bounds the section's trace and levers its pose decisions on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner; a narrower region misses section points
-        let meet = crate::cover::covers_meet(cover_of(a, fa), cover_of(b, fb));
-        hulls
-            .entry((key(a, fa), key(b, fb)))
-            .and_modify(|hull| {
-                *hull = hull.take().zip(meet.clone()).map(|(h, m)| h.hull(m));
-            })
-            .or_insert(meet);
-    }
-    hulls
+    let meets = pairs.iter().map(|&(fa, fb)| {
+        (
+            (key(a, fa), key(b, fb)),
+            // cover-reader: two-sided — each face pair's covers meet as where the surface pair's faces can share, which bounds the section's trace and levers its pose decisions on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner; a narrower region misses section points
+            crate::cover::covers_meet(boxes_a.of_face(fa).0, boxes_b.of_face(fb).0),
+        )
+    });
+    hulls_by_key(meets)
         .into_iter()
-        .map(|(k, hull)| {
-            let met = match (hull, operands.clone()) {
-                (Some(h), Some(o)) => Some(h.meet(o)),
-                (Some(h), None) => Some(h),
-                (None, _) => None,
+        .filter_map(|(k, hull)| {
+            let met = match operands.clone() {
+                Some(o) => hull?.meet(o),
+                None => hull?,
             };
-            (k, met.map(|c| c.within(tolerance.at::<T>())))
+            Some((k, met.within(tolerance.at::<T>())))
         })
         .collect()
+}
+
+/// **The hull, per key, of the regions handed under it**: `None` under a
+/// key where any region handed under it is `None` (a face pair with no
+/// cover on either side, which no hull holds), [`pair_domains`]' hull over
+/// a surface pair's face pairs.
+fn hulls_by_key<K: Ord, T: geom_core::Real>(
+    regions: impl IntoIterator<Item = (K, Option<geom::cover::Cover<T>>)>,
+) -> std::collections::BTreeMap<K, Option<geom::cover::Cover<T>>> {
+    let mut hulls = std::collections::BTreeMap::new();
+    for (k, region) in regions {
+        hulls
+            .entry(k)
+            .and_modify(|hull: &mut Option<geom::cover::Cover<T>>| {
+                *hull = hull.take().zip(region.clone()).map(|(h, m)| h.hull(m));
+            })
+            .or_insert(region);
+    }
+    hulls
 }
 
 /// **The cross pairs [`section_door`] reads**: those whose boxes overlap
@@ -990,6 +988,41 @@ mod region_rows {
         assert!(region(&far).is_none(), "apart: no region");
     }
 
+    /// **A surface pair's region is the hull over every one of its face
+    /// pairs' meets** (C3, `pair_domains`), and a face pair with no cover
+    /// on either side leaves its surface pair none: two face pairs on one
+    /// surface pair, their meets the pieces `[0, 1]` and `[2, 3]` of the
+    /// `z` axis, hold `[0, 3]` along it; a surface pair with a coverless
+    /// face pair after a covered one holds none. No Boolean pose shows the
+    /// hull (two cone faces on one cone against a plane face near its
+    /// apex need rims within the band of it, which the profile gate
+    /// refuses), so the row reads the hull itself. Red where a surface
+    /// pair keeps its first face pair's meet.
+    #[test]
+    fn a_surface_pairs_region_is_the_hull_over_every_face_pairs_meet() {
+        let piece = |lo: f64, hi: f64| {
+            geom::cover::Cover::segment(Point3::new(0.0, 0.0, lo), Point3::new(0.0, 0.0, hi))
+        };
+        let hulls = super::hulls_by_key([
+            (0, piece(0.0, 1.0)),
+            (1, piece(5.0, 6.0)),
+            (0, piece(2.0, 3.0)),
+            (1, None),
+            (1, piece(7.0, 8.0)),
+        ]);
+        let two = hulls[&0].as_ref().expect("both face pairs covered");
+        let (lo, hi) = two.range_along(Point3::origin(), geom_core::Vec3::unit_z());
+        assert!(
+            lo.abs() < 1e-12 && (hi - 3.0).abs() < 1e-12,
+            "the hull of both meets along the axis, [{lo}, {hi}], against [0, 3]"
+        );
+        assert!(
+            hulls[&1].is_none(),
+            "a coverless face pair: {:?}",
+            hulls[&1]
+        );
+    }
+
     /// **A surface pair is read over where its own faces' covers meet,
     /// within the band, held as a cover** (C3, `[ev]` PR 10628): a
     /// frustum of the cone of half-angle π/4 about `z`, its apex at
@@ -1075,15 +1108,18 @@ mod region_rows {
                 let geom_brep::ClassCarrier::Span { curve, span } = &c.carrier else {
                     panic!("{what}: each a span of its generator, got {:?}", c.carrier);
                 };
-                // Each generator is cut to the window: its ends stand
-                // within it along the axis.
-                for t in [span.0, span.1] {
-                    let h = (curve.eval(t) - apex).z;
-                    assert!(
-                        lo - 1e-12 <= h && h <= hi + 1e-12,
-                        "{what}: a generator's end {h} along the axis, outside [{lo}, {hi}]"
-                    );
-                }
+                // Each generator is cut to the window and reaches the
+                // faces' own ends: its near end at the window's, which the
+                // cut along the axis sets, and its far end past the band's
+                // far rim and inside the window (the cut along the
+                // generator, padded along it, sets it at `1.3 + pad·cos α`).
+                let h = [span.0, span.1].map(|t| (curve.eval(t) - apex).z);
+                let (near, far) = (h[0].min(h[1]), h[0].max(h[1]));
+                assert!(
+                    (near - lo).abs() < 1e-12 && 1.3 < far && far <= hi + 1e-12,
+                    "{what}: a generator's ends at [{near}, {far}] along the axis, \
+                     against the window [{lo}, {hi}] reaching [0.55, 1.3]"
+                );
             }
         }
     }

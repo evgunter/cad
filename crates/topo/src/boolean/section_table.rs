@@ -89,10 +89,7 @@ type Seated<T> = Result<CarriedComponent<T>, CarryError>;
 #[derive(Debug)]
 struct Held<T: Real> {
     surfaces: (geom::Surface<T>, geom::Surface<T>),
-    region: Option<ExtentBall<T>>,
-    /// The region the pair's own faces can share, held as a cover
-    /// ([`geom_brep::pair_section_over`]), whose ball is `region`.
-    domain: Option<geom::cover::Cover<T>>,
+    region: Over<T>,
     band: Band,
     /// The pair's classification, on the first ask: the door's own, or
     /// the first reader's for a pair held unread ([`SectionReader::hold`]).
@@ -110,16 +107,42 @@ struct Held<T: Real> {
     seated: OnceCell<Vec<Kept<Seated<T>>>>,
 }
 
+/// **The region a held pair is read over**: a ball (the operation's, or
+/// none), or the cover of where the pair's own faces can share (C3,
+/// [`geom_brep::pair_section_over`]) with its ball, read once
+/// ([`Over::cover`]), which a door listing the pair on the value reads.
+#[derive(Debug)]
+enum Over<T: Real> {
+    Ball(Option<ExtentBall<T>>),
+    Cover {
+        cover: geom::cover::Cover<T>,
+        ball: ExtentBall<T>,
+    },
+}
+
+impl<T: Real> Over<T> {
+    /// A cover and its ball.
+    fn cover(cover: geom::cover::Cover<T>) -> Self {
+        Self::Cover {
+            ball: ExtentBall::of_cover(&cover),
+            cover,
+        }
+    }
+
+    /// The region's ball.
+    fn ball(&self) -> Option<ExtentBall<T>> {
+        match self {
+            Self::Ball(ball) => *ball,
+            Self::Cover { ball, .. } => Some(*ball),
+        }
+    }
+}
+
 impl<T: crate::props::AtRestPolicy> Held<T> {
-    fn new(
-        (sa, sb): (&geom::Surface<T>, &geom::Surface<T>),
-        (region, domain): (Option<ExtentBall<T>>, Option<geom::cover::Cover<T>>),
-        band: Band,
-    ) -> Self {
+    fn new((sa, sb): (&geom::Surface<T>, &geom::Surface<T>), region: Over<T>, band: Band) -> Self {
         Self {
             surfaces: (sa.clone(), sb.clone()),
             region,
-            domain,
             band,
             read: Kept::new(),
             whole: Kept::new(),
@@ -133,19 +156,20 @@ impl<T: crate::props::AtRestPolicy> Held<T> {
     fn read(&self, lane: Option<T::SsiLane>) -> &Option<Result<PairSection<T>, SectionError>> {
         let (sa, sb) = &self.surfaces;
         self.read.get(|| {
-            match match &self.domain {
-                Some(cover) => {
+            let read = match &self.region {
+                Over::Cover { cover, .. } => {
                     geom_brep::pair_section_over(sa, sb, Some(cover.clone()), lane, self.band)
                 }
-                None => geom_brep::pair_section(sa, sb, self.region, lane, self.band),
-            } {
+                &Over::Ball(ball) => geom_brep::pair_section(sa, sb, ball, lane, self.band),
+            };
+            match read {
                 Ok(geom_brep::SectionRead::Built(section)) => Some(Ok(section)),
                 // A door that lists the pair's components on the value (a
                 // cone with a coaxial sphere or torus, two cones of one
                 // aperture on parallel axes) is held as the value's own:
                 // its pose read once, where the value decided it.
                 Ok(geom_brep::SectionRead::Elsewhere(door)) => {
-                    let read = door.on_the_value(sa, sb, self.region, self.band);
+                    let read = door.on_the_value(sa, sb, self.region.ball(), self.band);
                     assert!(
                         read.is_some() || geom_brep::SplineImplicitPose::of(sa, sb).is_none(),
                         "the value builds every spline × implicit pair it holds"
@@ -304,17 +328,17 @@ impl<T: crate::props::AtRestPolicy> SectionReader<T> {
         (kb, sb): (SurfaceKey, &geom::Surface<T>),
         domain: Option<geom::cover::Cover<T>>,
     ) -> Option<&Result<PairSection<T>, SectionError>> {
-        let traced = geom_brep::pair_section::traced_in_r3(sa.kind(), sb.kind());
-        let domain = domain.filter(|_| traced);
-        let region = match &domain {
-            Some(cover) => Some(ExtentBall::of_cover(cover)),
-            None => self.table.region_for(sa, sb),
+        // The door builds a domain only for a pair that reads its own
+        // region, every one of them traced in ℝ³.
+        let region = match domain {
+            Some(cover) => Over::cover(cover),
+            None => Over::Ball(self.table.region_for(sa, sb)),
         };
         let (lane, band) = (self.table.lane, self.band);
         self.table
             .pairs
             .entry(PairKey { a: ka, b: kb })
-            .or_insert_with(|| Held::new((sa, sb), (region, domain), band))
+            .or_insert_with(|| Held::new((sa, sb), region, band))
             .read(lane)
             .as_ref()
     }
@@ -334,7 +358,7 @@ impl<T: crate::props::AtRestPolicy> SectionReader<T> {
         self.table
             .pairs
             .entry(PairKey { a: ka, b: kb })
-            .or_insert_with(|| Held::new((sa, sb), (None, None), band));
+            .or_insert_with(|| Held::new((sa, sb), Over::Ball(None), band));
     }
 
     /// The table read.

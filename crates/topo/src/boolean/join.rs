@@ -2964,7 +2964,7 @@ pub(super) fn face_pair_straight<T: crate::props::AtRestPolicy>(
         });
     }
     // A plane × cone pair held off the value refuses as its reading did.
-    if held_off_the_value(sections, (body_a, face_a), (body_b, face_b)) {
+    if plane_cone_refused(sections, (body_a, face_a), (body_b, face_b)) {
         return Err(match sections.held((body_a, face_a), (body_b, face_b)) {
             Some(Err(e)) => faces_section_unbuilt(
                 super::section_table::Uncarried::Section(e),
@@ -3221,8 +3221,8 @@ pub(super) fn germ_branch<T: crate::props::AtRestPolicy>(
             }
         }
         // A plane × cone pair held off the value carries no component
-        // ([`held_off_the_value`]).
-        (None, None) if held_off_the_value(sections, (body_a, face_a), (body_b, face_b)) => {
+        // ([`plane_cone_refused`]).
+        (None, None) if plane_cone_refused(sections, (body_a, face_a), (body_b, face_b)) => {
             return Ok(SectionPick::Only);
         }
         (None, None) => {}
@@ -3558,8 +3558,8 @@ fn rides_carried<T: crate::props::AtRestPolicy>(
     Ok(match sections.held(a, b) {
         None => false,
         // A plane × cone pair whose reading refused rides the plane wall
-        // lane, which refuses it naming that reading ([`held_off_the_value`]).
-        Some(Err(_)) => !held_off_the_value(sections, a, b),
+        // lane, which refuses it naming that reading ([`plane_cone_refused`]).
+        Some(Err(_)) => !plane_cone_refused(sections, a, b),
         Some(Ok(section)) => match section.pose() {
             P::CylinderSphere(_)
             | P::SphereTorus(_)
@@ -3576,7 +3576,7 @@ fn rides_carried<T: crate::props::AtRestPolicy>(
             | P::SphereSphere(_)
             | P::PlaneCylinder(_)
             | P::PlaneElliptic(_)
-            // Held on the value whatever it reads ([`held_off_the_value`]).
+            // Held on the value whatever it reads ([`plane_cone_refused`]).
             | P::PlaneCone(_)
             // A cone pair the value reads elsewhere, listed through its
             // door.
@@ -3590,8 +3590,8 @@ fn rides_carried<T: crate::props::AtRestPolicy>(
     })
 }
 
-/// **Whether the table holds the plane × cone pair `a`, `b` off the
-/// value**: its reading refused. No germ of such a pair rides a carried
+/// **Whether the table holds the plane × cone pair `a`, `b` as a
+/// refusal**: its reading refused, so it is held off the value. No germ of such a pair rides a carried
 /// component ([`rides_carried`], [`germ_branch`]); a germ inside both
 /// faces is refused as that reading was ([`face_pair_straight`]). Any
 /// other reading is held on the value, a parabola's or a hyperbola's arc
@@ -3601,7 +3601,7 @@ fn rides_carried<T: crate::props::AtRestPolicy>(
 /// apex is held on the value and rides it, and the pair is read once.
 ///
 /// `false` for a pair the table does not hold, and for any other pair.
-fn held_off_the_value<T: crate::props::AtRestPolicy>(
+fn plane_cone_refused<T: crate::props::AtRestPolicy>(
     sections: &super::section_table::SectionTable<T>,
     a: (&Body<T>, FaceKey),
     b: (&Body<T>, FaceKey),

@@ -3059,7 +3059,6 @@ fn a_region_widened_by_a_length_moves_every_bound_out_by_it() {
     let (wn, wf) = wide.range_about(&Around::Circle(core));
     close(wn, (near - pad).max(0.0), "circle range near");
     close(wf, far_c + pad, "circle range far");
-    assert!(wide.about().is_empty(), "a segment proposes no site");
     let mut rng = Rng::from_seed(0x5eed_0f0a_1d00);
     for _ in 0..200 {
         let t = rng.unit();
@@ -3082,6 +3081,71 @@ fn a_region_widened_by_a_length_moves_every_bound_out_by_it() {
 
 fn far_point() -> Point3<f64> {
     Point3::new(3.0, -1.0, 0.5)
+}
+
+/// **A widened region's other bounds move out by the pad too**
+/// ([`Cover::within`]): the segment from `(1, 0, 2)` to `(1, 0, 3)`
+/// widened by `0.25` is `0.75` from the `z` axis at its nearest and `1.25`
+/// at its farthest; its range off a line of the cone of slope `0.5` about
+/// `z` (the measure with a sign, [`Around::Meridian`]) moves out by the
+/// pad either way; the cone over it ([`Cover::cone`], read off its feet
+/// on the rulings) reaches past the cone over the segment both ways along
+/// the axis; and a widened cone proposes the cone's sites, its axis and its
+/// two lines. Red on a widening that leaves any of these as the region's.
+#[test]
+fn a_widened_region_reads_its_line_meridian_feet_and_sites_out_by_the_pad() {
+    let seg = Cover::segment(Point3::new(1.0, 0.0, 2.0), Point3::new(1.0, 0.0, 3.0)).unwrap();
+    let pad = 0.25;
+    let wide = seg.clone().within(pad);
+    let close = |a: f64, b: f64, what: &str| assert!((a - b).abs() < 1e-12, "{what}: {a} vs {b}");
+    let z = Line {
+        origin: Point3::origin(),
+        dir: UnitVec3::along(Vec3::unit_z()),
+    };
+    close(
+        wide.nearest_from(&Site::Line(z)),
+        1.0 - pad,
+        "nearest from the axis",
+    );
+    close(
+        wide.farthest_from(&Site::Line(z)),
+        1.0 + pad,
+        "farthest from the axis",
+    );
+    let frame = Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+    let slope = ConeSlope::fixture(0.5);
+    let cone = Cover::cone_between(&frame, slope, ParamWindow::new(1.0, 2.0)).unwrap();
+    let sites = cone.about();
+    let meridians: Vec<_> = sites
+        .iter()
+        .filter(|s| matches!(s, Around::Meridian(_)))
+        .collect();
+    assert!(
+        !meridians.is_empty(),
+        "a cone proposes its lines: {sites:?}"
+    );
+    for m in meridians {
+        let (lo, hi) = seg.range_about(m);
+        let (wlo, whi) = wide.range_about(m);
+        close(wlo, lo - pad, "meridian range low");
+        close(whi, hi + pad, "meridian range high");
+    }
+    let along = |c: &Cover<f64>| c.range_along(Point3::origin(), Vec3::unit_z());
+    let (lo, hi) = along(&Cover::cone(&frame, slope, &seg).unwrap());
+    let (wlo, whi) = along(&Cover::cone(&frame, slope, &wide).unwrap());
+    assert!(
+        wlo < lo - 0.1 * pad && whi > hi + 0.1 * pad,
+        "the cone over the widened segment, [{wlo}, {whi}], past the segment's, [{lo}, {hi}]"
+    );
+    let widened = cone.clone().within(pad).about();
+    assert_eq!(widened.len(), sites.len(), "{widened:?} against {sites:?}");
+    for (w, s) in widened.iter().zip(&sites) {
+        assert_eq!(
+            core::mem::discriminant(w),
+            core::mem::discriminant(s),
+            "{w:?} against {s:?}"
+        );
+    }
 }
 
 /// **A loop's cover over a window ends where the window does, motion and

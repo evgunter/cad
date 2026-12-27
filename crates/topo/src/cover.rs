@@ -335,8 +335,10 @@ pub(crate) fn boundary_nearest_by<T: geom_brep::ScalarLanes, C: std::borrow::Bor
 /// of both faces, not on their covers' meet. A refusal is the meet's
 /// identity, so one side with no cover leaves the other's ball; with
 /// neither, the ball is poison, which every lever reading it escalates.
-/// The one construction of where two regions meet: a face pair's
-/// section reach, and an operation's region over its operands' covers.
+/// Where two regions meet as a ball: a face pair's section reach, and an
+/// operation's region over its operands' covers. [`covers_meet`] holds
+/// the same meet as a cover; the two share their refusal rule
+/// ([`meet_refusals`]).
 pub(crate) fn meet_within<T: Real>(
     a: &FaceCovered<T>,
     b: &FaceCovered<T>,
@@ -354,22 +356,31 @@ pub(crate) fn extents_meet_within<T: Real>(
     b: Option<Extent<T>>,
     tolerance: geom_core::BandWidth,
 ) -> geom_brep::ExtentBall<T> {
-    let within = |x| geom_brep::ExtentBall::of_extent_within(x, tolerance.at::<T>());
-    match (a, b) {
-        (Some(a), Some(b)) => within(a.meet(b)),
-        (Some(one), None) | (None, Some(one)) => within(one),
-        (None, None) => geom_brep::ExtentBall::of_covered(None),
-    }
+    meet_refusals(a, b, Extent::meet).map_or_else(
+        || geom_brep::ExtentBall::of_covered(None),
+        |x| geom_brep::ExtentBall::of_extent_within(x, tolerance.at::<T>()),
+    )
 }
 
 /// **Where two faces' covers meet, held as a cover**: their meet, a
 /// refusal its identity, so one side with no cover leaves the other's;
-/// `None` where neither has one. [`meet_within`] reads its ball.
+/// `None` where neither has one. Not widened: a reader that pads it
+/// widens it itself ([`Cover::within`], `boolean::glue`'s
+/// `pair_domains`). [`meet_within`] reads the same meet off the covers'
+/// extents, as a ball widened by its tolerance.
 pub(crate) fn covers_meet<T: Real>(a: &FaceCovered<T>, b: &FaceCovered<T>) -> Option<Cover<T>> {
+    let held = |c: &FaceCovered<T>| c.as_ref().ok().cloned();
+    meet_refusals(held(a), held(b), Cover::meet)
+}
+
+/// **Two regions' meet, a refusal (`None`) its identity**: `meet` of
+/// both, the one held where the other is refused, `None` where both are.
+/// The one rule [`meet_within`], [`extents_meet_within`] and
+/// [`covers_meet`] read a refused side by.
+fn meet_refusals<X>(a: Option<X>, b: Option<X>, meet: impl FnOnce(X, X) -> X) -> Option<X> {
     match (a, b) {
-        (Ok(a), Ok(b)) => Some(a.clone().meet(b.clone())),
-        (Ok(one), Err(_)) | (Err(_), Ok(one)) => Some(one.clone()),
-        (Err(_), Err(_)) => None,
+        (Some(a), Some(b)) => Some(meet(a, b)),
+        (one, None) | (None, one) => one,
     }
 }
 

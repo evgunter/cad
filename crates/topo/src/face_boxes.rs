@@ -341,6 +341,14 @@ impl<T: Real> BodyBoxes<T> {
         })
     }
 
+    /// **The hull of every face's cover**, a refusal absorbing it
+    /// ([`crate::cover::hull_of_covers`]), as a cover: the region whose
+    /// extent [`Self::region`] reads. `None` for a body with no face.
+    pub(crate) fn covers_hull(&self) -> Option<FaceCovered<T>> {
+        // cover-reader: two-sided — the hull of a body's covers is an operand's half of the operation's region (`BodyBoxes::region`, which states what the region levers): a longer one decides sooner, a shorter one misses section points
+        crate::cover::hull_of_covers(self.covers.iter().cloned())
+    }
+
     /// A cover holding every face.
     ///
     /// # Errors
