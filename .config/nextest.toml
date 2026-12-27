@@ -3248,7 +3248,7 @@ failure-output = "immediate-final"
 #   14.9 s   editor-core::all a_corner_rounded_to_a_tolerance_certifies_over_its_box::a_round_a_millimetre_either_way_certifies_whole
 # The same corner square and typed as a tangent arc, evaluated and driven (this
 # box, opt-level 1, alone):
-#    @T@ s  editor-core::all a_tangent_arc_whose_radius_has_a_tolerance_builds_over_its_box::a_tangent_arc_a_millimetre_either_way_certifies_whole
+#    0.77 s  editor-core::all a_tangent_arc_whose_radius_has_a_tolerance_builds_over_its_box::a_tangent_arc_a_millimetre_either_way_certifies_whole
 # The role battery's shells read at f64 and at a dual, upright and inside
 # out, each dual read a copy-out (local opt-1 build, alone):
 #    0.33 s  topo role_battery_tests::a_duals_volume_roles_are_its_bases_on_the_battery
