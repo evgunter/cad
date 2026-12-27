@@ -597,6 +597,7 @@ fn leaning_spans<T: geom_brep::ScalarLanes>(
     pull: UnitVec3<T>,
 ) -> Vec<ArcWindow<T>> {
     let (up, off) = (axis.dot(pull.get()), off_axis(axis, pull.get()).norm());
+    // atan2: turn — the angle between two directions, atan2(cross, dot)
     let past = off.atan2(up.abs());
     let from = if up.structure_positive() {
         T::zero()
