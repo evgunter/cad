@@ -38,6 +38,7 @@ use crate::roots::{RootRefusal, Unsettled};
 /// How many points of the turn are asked for one that is off the second wall,
 /// where the walk starts, and of an arc for one past the band. Four meetings
 /// leave one of nine off.
+// work-bound: cap — the pair is refused as a touch where none of them stands off the wall
 const STATIONS: u8 = 9;
 
 /// A wall's section in the plane square to the axes, and the wall.
@@ -129,6 +130,7 @@ pub(super) fn rulings<T: Decide>(
         }
         let top = residual(geom::mid_param(from, to)).abs();
         let turn = CcDecision::ParallelTurn;
+        // question-mark: not-a-search — every arc between two meetings must stand off the wall.
         let (sign, _) = decide_across_reported([turn, turn.floor()], top, swing, band)
             .map_err(SectionError::undecided)?;
         if sign != Sign::Positive {

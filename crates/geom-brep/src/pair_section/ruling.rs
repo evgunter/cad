@@ -3858,7 +3858,7 @@ pub(crate) fn coverage(
     let on_the_ball = matches!(
         partner,
         geom::Surface::Sphere { frame, radius: r }
-            if (frame.origin() - centre).norm() == 0.0 && r.get() <= radius
+            if frame.origin().equals_exactly(centre) && r.get() <= radius
     );
     // A meeting that is there, inside the ball and in no tube, on the one
     // ruling at `phi`: every tube is asked, those of the cell first.
