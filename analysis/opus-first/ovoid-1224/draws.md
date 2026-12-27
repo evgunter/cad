@@ -245,3 +245,5 @@ PR 11910: byte 29, 2026-12-27T15:24:25Z, arm OF. Protocol 1a8bbd3642. R1 lane v8
 PR 11796: R1 second reading delivered 17:06Z, 0/2/6, 7fa0e7f1b2.
 
 PR 11910: R2 (y5) delivered 19:00Z, APPROVE-WITH-FIXES 0/8/9, 8b7542ca7f. Sent to the lane at once, with the order to push nothing while R1 reads the frozen head.
+
+PR 11910: R1 (v8) delivered 19:38Z, APPROVE-WITH-FIXES 1/5/5, 079f880435. Coding byte 230: A = v8, B = y5.
