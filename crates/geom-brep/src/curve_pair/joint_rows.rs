@@ -790,9 +790,12 @@ fn two_crossings_astride_a_smooth_full_knot_or_seam_are_two() {
 
 /// **A joint that bends a little is crossed once, and one that bends too much for
 /// the angle of the crossing refuses**: a line at 1 rad to the first of two legs,
-/// at their joint or some zeros to either side. The jump of the tangent is a term of
-/// the bound, and no question. At the joint it answers while the jump is short of
-/// the sine over `√2`, which it passes between bends of 0.39 and 0.41.
+/// at their joint or up to a thousand zeros to either side. The jump of the tangent is
+/// a term of the bound, and no question. It answers while the jump is short of the
+/// sine to the first leg over `√2`, which it passes between bends of 0.58 and 0.62,
+/// and names it a crossing while the jump is short of half that sine,
+/// whichever leg the pair stands on. Red where the sine is the pair's own leg's: at
+/// 0.42 and past, a line to the second leg's side refuses.
 #[test]
 fn a_joint_is_crossed_once_while_its_bend_is_short_of_the_angle() {
     for z in [1e-9, 1e-6, 1.37e-12] {
@@ -801,19 +804,25 @@ fn a_joint_is_crossed_once_while_its_bend_is_short_of_the_angle() {
                 let bent = bent(degree, turn);
                 crossings(&Span::new(&bent, (0.0, 2.0)), (off * z, 1.0), z)
             };
-            for turn in [0.0, 1e-9, 1e-5, 0.1] {
-                for off in [0.0, 5.0, -5.0, 1e3, -1e3] {
+            for turn in [0.0, 1e-9, 1e-5, 0.1, 0.39, 0.45, 0.58] {
+                for off in [0.0, 0.1, 1.0, 3.0, 10.0, 20.0, 1e3]
+                    .iter()
+                    .flat_map(|x| [*x, -x])
+                {
                     let read = read(turn, off);
                     let what = format!("{z:e}, {degree}, {turn:e}, {off}: {read:?}");
-                    assert!(is_one_crossing(&read), "{what}");
+                    let one = |met: &Vec<_>| met.len() == 1;
+                    let met = read.iter().all(|met| met.as_ref().is_some_and(one));
+                    assert!(met, "{what}");
+                    // Past the half of the sine the window says no kind.
+                    assert!(turn > 0.4 || is_one_crossing(&read), "{what}");
                 }
             }
-            for met in read(0.39, 0.0) {
-                let one = met.is_some_and(|met| met.len() == 1);
-                assert!(one, "{z:e}, {degree}: a bend just short");
-            }
-            for met in read(0.41, 0.0) {
-                assert!(met.is_none(), "{z:e}, {degree}: a bend just past: {met:?}");
+            for off in [0.0, 0.1, -0.1, 1.0, -1.0, 3.0, -3.0] {
+                for met in read(0.62, off) {
+                    let what = format!("{z:e}, {degree}, {off}: {met:?}");
+                    assert!(met.is_none(), "a bend past the sine, {what}");
+                }
             }
             // The line runs along the second leg, 4 zeros off it.
             for met in read(1.0, 5.0) {
@@ -894,4 +903,81 @@ fn bent(degree: usize, turn: f64) -> Curve3<f64> {
     knots.push(2.0);
     let weights = vec![1.0; net.len()];
     spline(degree, knots, &net, weights)
+}
+
+/// **Two crossings of a line that leans by 1e-4 are both met, the one a thousand zeros
+/// off the seam**: the window about so slight a crossing is not proved, and what joins
+/// the pieces across the seam to it is how little the two curves part on the way
+/// (`walk::Read::off_chord`). A drawn loop, one of eight in 6,000 readings that refused.
+/// Red where that way is read the long way round alone.
+#[test]
+fn two_slight_crossings_beside_a_smooth_seam_are_two() {
+    let radii = [
+        0.916_614_401,
+        1.096_281_613,
+        1.087_496_118,
+        0.981_736_840,
+        0.930_933_468,
+        0.978_189_088,
+        1.007_721_056,
+        1.050_313_971,
+    ];
+    let at = |(k, r): (usize, &f64)| {
+        let (sin, cos) = (k as f64 * core::f64::consts::FRAC_PI_4).sin_cos();
+        Point3::new(r * cos, r * sin, 0.0)
+    };
+    let ring: Vec<_> = radii.iter().enumerate().map(at).collect();
+    let open = geom::PeriodicNurbs3::interpolate(&ring)
+        .unwrap()
+        .base_opening();
+    let (lo, hi) = open.domain();
+    let round = Curve3::Nurbs(std::sync::Arc::new(open));
+    let (p, d) = round.ders1(lo);
+    let along = d.normalize();
+    let (sin, cos) = 1e-4_f64.sin_cos();
+    let way = along * cos + Vec3::unit_z().cross(along) * sin;
+    let line = Curve3::line(p + along * (1e3 * Z) - way * 0.141, UnitVec3::along(way));
+    let read = counts(
+        &Span::new(&line, (0.0, 0.3)),
+        &Span::new(&round, (lo, hi)).endless(),
+    );
+    assert_eq!(read, [Ok(2), Ok(2)]);
+}
+
+/// **A line that passes a bent joint clear of the band is no meeting**, in space: it
+/// goes by thirty zeros above the joint, whose bend is near what the bound bears. Red
+/// where the window about the joint, wide by the jump, ends the reading of the pieces.
+#[test]
+fn a_line_clear_of_a_bent_joint_is_no_meeting() {
+    let band = Band::new(Z, E).unwrap();
+    for turn in [0.3, 0.45, 0.58] {
+        for lean in [0.7, 1.0, 1.57] {
+            for up in [15.0, 30.0, 100.0] {
+                let bent = bent(1, turn);
+                let way = Vec3::new(f64::cos(lean), f64::sin(lean), 0.0);
+                let at = Point3::new(0.0, 0.0, up * Z);
+                let line = Curve3::line(at - way * 0.0473, UnitVec3::along(way));
+                let read = counts(&Span::new(&line, (0.0, 0.1)), &Span::new(&bent, (0.0, 2.0)));
+                assert_eq!(read, [Ok(0), Ok(0)], "{turn}, {lean}, {up} zeros");
+            }
+        }
+    }
+}
+
+/// **An endless spline whose two ends are shown apart is no loop**, and refuses: two
+/// zeros is what an edge's certificate leaves them. Red where nothing asks: the line
+/// is then answered at a place in the gap between the two ends.
+#[test]
+fn an_endless_spline_with_an_open_seam_refuses() {
+    for (apart, shut) in [(0.0, true), (1.9, true), (2.1, false), (9.0, false)] {
+        let net = [[0.0, 0.0], [0.5, 0.0], [0.5, 0.5], [0.0, apart * Z]];
+        let knots = vec![0.0, 0.0, 1.0, 2.0, 3.0, 3.0];
+        let round = spline(1, knots, &net, vec![1.0; 4]);
+        let far = along_x([-0.2, 0.3]);
+        let read = counts(
+            &Span::new(&far, (0.0, 0.3)),
+            &Span::new(&round, (0.0, 3.0)).endless(),
+        );
+        assert_eq!(read.iter().all(Result::is_ok), shut, "{apart}: {read:?}");
+    }
 }

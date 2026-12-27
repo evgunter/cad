@@ -438,3 +438,36 @@ fn a_least_speed_left_undecided_escalates() {
         "{decided:?}"
     );
 }
+
+/// **The jump and the ends' distance are in every bound that they move**
+/// ([`Turns`]), read off two lines at the sine `g`: by hand, with the slack `σ` and
+/// no curvature, a pair within `e` lies within `(σ + e + δ)/(g − 2J)`, the floor is
+/// down by `J` times that and `δ`, and the closest pair lies within
+/// `(√2·g·(σ + δ) + 2·G·J)/(g² − √2·J·g)`. Red where either is left out of any.
+#[test]
+fn a_jump_and_the_ends_distance_widen_every_bound() {
+    let (g, up, e): (f64, f64, f64) = (0.6, 1e-6, 1e-8);
+    let (j, apart) = (0.05, 3e-9);
+    let turns = Turns {
+        jump: j,
+        apart,
+        ..Turns::smooth(0.0)
+    };
+    let slack = 4e-9;
+    let v = Vec3::new((1.0 - g * g).sqrt(), g, 0.0);
+    let q = Point3::new(slack, 0.0, up);
+    let pair = Along::two_sided((Point3::origin(), Vec3::unit_x()), (q, v));
+    let near = |x: f64, want: f64| (x - want).abs() < 1e-9 * want.abs();
+    let row = (super::EdgePairPose::Basin, None);
+    let window = super::polish::bound(row, pair, turns, (e, 1e-3)).unwrap();
+    let reach = (slack + e + apart) / (g - 2.0 * j);
+    assert!(near(window.reach, reach), "{window:?}, {reach:e}");
+    let bend = j * reach + apart;
+    assert!(near(window.bend, bend), "{window:?}, {bend:e}");
+    assert!(near(window.floor, up - bend), "{window:?}");
+    let gap = up.hypot(slack);
+    let root = 2.0_f64.sqrt();
+    let off = (root * g * (slack + apart) + 2.0 * gap * j) / (g * g - root * j * g);
+    let read = pair.beside(gap, turns, 1e-3).unwrap().unwrap();
+    assert!(near(read, off), "{read:e}, {off:e}");
+}

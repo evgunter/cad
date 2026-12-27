@@ -267,7 +267,9 @@ geom_core::decisions! {
         ReturnApart,
         /// A piece is wider than the walk stops at.
         Piece,
-        /// What a stop's pieces hold, their polish run over a full knot.
+        /// How far apart the two ends of an endless spline's seam are.
+        SeamGap,
+        /// What a stop's pieces hold, a full knot in their window.
         Stop,
         /// Two curves cannot part between a polished pair and its pieces.
         OneStretch,
@@ -332,12 +334,6 @@ impl<'r, 's, T: Decide> Read<'r, 's, T> {
     /// `bound` of the parameters `run`, and no bound where they are not shown to
     /// lie on one side of the seam: the loop may turn there at once.
     fn but_at_the_seam(&self, run: (T, T), bound: impl FnOnce((T, T)) -> T) -> T {
-        let in_order = |s, t| {
-            matches!(
-                super::compare(PairWalkRead::CreaseInside, s, t),
-                Some(Sign::Negative | Sign::Zero)
-            )
-        };
         let (a, b) = (run.0.min(run.1), run.0.max(run.1));
         match self.seam {
             Some((lo, hi)) if !(in_order(lo, a) && in_order(b, hi)) => T::from_f64(f64::INFINITY),
@@ -376,13 +372,28 @@ impl<'r, 's, T: Decide> Read<'r, 's, T> {
         Margin::metered_sup(u - v, speed).value().abs()
     }
 
-    /// `u` where it is on the spline, and a turn on where it is shown past the seam.
+    /// `u` where it is on the spline, and a turn on where it is shown past the seam:
+    /// held to the spline's far end where it is farther past than a turn.
     fn round(&self, u: T) -> T {
         match self.seam {
-            Some((lo, hi)) if shown_before(u, lo) => u + (hi - lo),
-            Some((lo, hi)) if shown_before(hi, u) => u - (hi - lo),
+            Some((lo, hi)) if shown_before(u, lo) => (u + (hi - lo)).max(lo),
+            Some((lo, hi)) if shown_before(hi, u) => (u - (hi - lo)).min(hi),
             _ => u,
         }
+    }
+
+    /// **Whether the seam is shown open**, its two ends farther apart than the two
+    /// zeros that an edge's certificate leaves them (each end is within the zero of the
+    /// one vertex): the span is then no loop, and has two ends.
+    fn seam_is_open(&self, band: Band) -> bool {
+        self.seam.is_some_and(|(lo, hi)| {
+            let gap = (self.curve().eval(hi) - self.curve().eval(lo)).norm();
+            proved(
+                PairWalkRead::SeamGap,
+                Margin::of(gap - band.zero_width().at::<T>() * T::from_f64(2.0)),
+                "a seam not shown open is charged for its ends' distance (`Turns::apart`)",
+            )
+        })
     }
 
     /// The knot spans of a spline that the span runs over, none on any
@@ -754,12 +765,6 @@ struct Leg<T> {
 impl<T: Decide> Leg<T> {
     /// Whether `u` is shown on it.
     fn holds(self, u: T) -> bool {
-        let in_order = |s, t| {
-            matches!(
-                super::compare(PairWalkRead::CreaseInside, s, t),
-                Some(Sign::Negative | Sign::Zero)
-            )
-        };
         self.from.is_none_or(|c| in_order(c, u)) && self.to.is_none_or(|c| in_order(u, c))
     }
 
@@ -784,6 +789,12 @@ impl<T: Decide> Leg<T> {
         let turn = hi - lo;
         Some((self.from.unwrap_or(lo - turn), self.to.unwrap_or(hi + turn)))
     }
+}
+
+/// Whether the parameter `s` is shown at `t` or before it, one of them a crease's.
+fn in_order<T: Decide>(s: T, t: T) -> bool {
+    let order = super::compare(PairWalkRead::CreaseInside, s, t);
+    matches!(order, Some(Sign::Negative | Sign::Zero))
 }
 
 /// Whether the parameter `s` is shown before `t`, one of them a crease's.
@@ -1429,7 +1440,8 @@ fn held_to<T: Decide>(span: &Span<'_, T>) -> super::polish::Hold<T> {
 /// and so is the reading). [`Unsettled::Meter`] on
 /// the spread's row where they could lie apart past the band, and on
 /// `PolishRead::Placed` where no closest pair is proved: a touch, whose arc
-/// is one meeting and no one point of it nearer than the next, or a crease.
+/// is one meeting and no one point of it nearer than the next, or a crease that bends
+/// by more than the angle bears.
 pub(super) fn placed<T: Decide>(
     (a, b): (&Span<'_, T>, &Span<'_, T>),
     m: &Meeting<T>,
@@ -2714,6 +2726,11 @@ fn walked<T: geom::StoresFoot>(
     let mut ends = Vec::new();
     let exhausted =
         |found: Found<T>| found.refused((a, b), MeetFault::Unsettled(Unsettled::Exhausted), band);
+    if ra.seam_is_open(band) || rb.seam_is_open(band) {
+        let row = MeetRead::EndOff.erased();
+        let fault = MeetFault::Unsettled(Unsettled::Meter { row });
+        return Err(listed.into_found().refused((a, b), fault, band));
+    }
     // Each span's ends against the other, first: none of an endless one.
     for (r, other, first) in [(&ra, &rb, true), (&rb, &ra, false)] {
         for (t, q) in r.span.ends() {
@@ -3153,6 +3170,31 @@ mod tests {
                 geom::stated_direction(Vec3::new(c, s, 0.0)),
             ),
         )
+    }
+
+    /// **Two corners in the reach leave no bound**, wherever the parameter stands
+    /// between them. Red where the reach past the one is not widened by the way to it:
+    /// the other's jump is then left out.
+    #[test]
+    fn a_reach_that_holds_two_corners_has_no_bound() {
+        use geom_core::spline::{KnotVector, Knots};
+        let net = [[0.0, 0.0], [1.0, 0.0], [2.0, 0.1], [3.0, 0.4]];
+        let net = net.map(|[x, y]| Point3::new(x, y, 0.0)).to_vec();
+        let knots = KnotVector::clamped(vec![0.0, 0.0, 1.0, 2.0, 3.0, 3.0], 1).unwrap();
+        let bent = geom::NurbsCurve3::new(Knots::from(knots), net, vec![1.0; 4]).unwrap();
+        let bent = Curve3::Nurbs(std::sync::Arc::new(bent));
+        let span = Span::new(&bent, (0.0, 3.0));
+        let read = Read::of(&span);
+        // The middle leg is 1.005 long.
+        for (u, reach, bounded) in [(1.5, 0.55, false), (1.1, 0.95, false), (1.1, 0.3, true)] {
+            let (turns, knot) = read.turns_near(u, reach);
+            assert_eq!(
+                turns.curvature.is_finite(),
+                bounded,
+                "{u}, {reach}: {turns:?}"
+            );
+            assert_eq!(knot.is_some(), bounded, "{u}, {reach}");
+        }
     }
 
     /// **A held window reads each end on its own span's side.** The
