@@ -398,9 +398,24 @@ macro_rules! each_cited {
                 $c!(Operand::A, HalfEdge, *half_edge);
             }
             BooleanError::TornComponent { operand, shell }
-            | BooleanError::ShellWitnessExhausted { operand, shell, .. }
             | BooleanError::CoincidentShell { operand, shell, .. } => {
                 $c!(*operand, Shell, *shell)
+            }
+            BooleanError::ShellWitnessExhausted {
+                operand,
+                shell,
+                open,
+                ..
+            } => {
+                $c!(*operand, Shell, *shell);
+                if let crate::boolean::ShellOpen::Parted([(x, e), (y, f)]) = open {
+                    $c!(*x, Edge, *e);
+                    $c!(*y, Edge, *f);
+                }
+                if let crate::boolean::ShellOpen::Pair { face, other, .. } = open {
+                    $c!(*operand, Face, *face);
+                    $c!(operand.other(), Face, *other);
+                }
             }
             BooleanError::Revert { operand, source } => match source {
                 crate::revert::RevertError::CoincidentEdges { edges: [e, f], .. }

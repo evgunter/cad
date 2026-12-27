@@ -770,6 +770,7 @@ which is what actually moves the number.
 | geom-brep curve_face/plane_crossing.rs and curve_face/pose.rs, curve_face/cross.rs (the plane arm's pose, `place`) | curve_face_pose_plane_parallel / curve_face_pose_belly_graze / curve_face_pose_graze_side / curve_face_cross_apart / curve_face_cross_order (a span place is `curve_pair::Span::place_param`'s, below) | plane residual; rooted amplitude; the roots' chord (`_roots_apart`), then their parameter gap × the span's sup speed (`_root_order`) | m | OK |
 | geom-brep curve_face/stretch.rs (`reach_toward`, `stretch`) | curve_face_stretch_chord / curve_face_stretch_order | a probe's chord to the vertex; the next probe's reach along the span less the run's length at its greatest speed, or two span parameters' difference, each proved on its sign alone (`curve_pair::compare`) | m / m or the span's parameter | OK |
 | geom-brep curve_face/carrier_distance.rs (`run_within_reading` and `between`, for the end rule and `Stored::until`) | curve_face_end_run_at / curve_face_end_run / curve_face_end_run_off_axis / curve_face_end_run_nearest | the distance from the face's surface to a point of the edge, a line's nearest point among them; the upper end of its range over a piece (`piece_range`), at the band's zero and, scaled by zero over escalation, at its escalation, and the least a line's run with no nearest point can stand at, by its tangent at an end, or on a spheroid by the planes that touch it beside the run's ends and its nearest point; the medial axis's distance past the piece; a run's end from its line's nearest approach, two parameters of a unit-speed line | m | OK |
+| geom-brep curve_face/carrier_distance.rs (`recorded_run`, for the end rule, `between` and `run_on_curve`) | geom_brep::EndRunRead::Throughout | whether a run lies on the object throughout: Zero where every piece of it is decided within the zero, Positive where a point of it is decided past it, on either side. A walk's answer (`k_stats::answered`), and no margin of its own: each piece's and each point's is `EndRunRead::Run`'s or `EndRunRead::At`'s, which reach the node only where the run is undecided | – | OK |
 | geom-brep curve_face/carrier_distance.rs (`run_on_curve`) | geom_brep::EndRunRead::Run / geom_brep::EndRunRead::Plane | the greater of a line's distances from a line at the two ends of its run; how far a conic goes along the line from end to end, twice the root of the squares of its semi-diameters' parts along it | m | OK |
 | splitting/classify.rs `reach_clears` | split_gate_box_side | an unarmed entity's reach, read in the plane's own frame, against the plane: its gap from the plane's offset along the unit normal, less the face's own error, or the sweep pad where that is not derived (metres) | m | OK |
 | ray_walk.rs (via `containment.rs`'s `ROWS`) | point_in_loop_segment | a loop segment's own length — the degeneracy gate, through the `Margin::norm3` door | m | OK (split off `point_in_loop_boundary` by #712, which was deciding two questions under one name) |
@@ -959,6 +960,7 @@ which is what actually moves the number.
 | census/depth_gap.rs (RESTREAD) | census_backstop_depth_toward | the offset from a depth's axis (its component off the axis) or centre to the other face's nearest boundary segment point, read as a unit direction for arm 1's turned-direction gap; it proposes the direction and decides nothing (the gap along it is `bool_pair_gap`) | m | OK (new) |
 | census/depth_gap.rs (RESTREAD) | census_backstop_depth_across | an arc's chord normal (its conic's unit normal crossed with the chord between the arc's ends, in the conic's plane), or an offset between two carriers' axes or centres (an origin off the other's axis, a centre off an axis, two centres' difference), read as a unit direction for arm 1's turned-direction gap; it proposes the direction and decides nothing (the gap along it is `bool_pair_gap`) | m | OK (new) |
 | census/one_carrier.rs (`stand`) | `OneCarrierRead::Apart` | the reader door's question (`geom_core::k_stats::read_in_turn`): whether two faces decided on one carrier are apart, Positive apart and Zero meeting, answered by the first of a direction, a vertex of either placed in the other, an edge of each meeting, and the two boundaries that reads it. It carries no margin of its own; an escalation under it carries the first undecided reading's, and no margin where the readings stopped on a limit alone | — | OK |
+| census/one_carrier.rs (`stand_along`) | `OneCarrierRead::ApartAlong` | the reader door's question: whether two faces whose carriers touch along a curve are apart, Positive apart and Zero meeting, answered by the first of a point of the curve placed in both faces and a direction that parts them. It carries no margin of its own; an escalation under it is as `Apart`'s | — | OK |
 | census/in_plane.rs (RESTREAD) | census_backstop_region_on_plane | a vertex's offset from the other face's plane, `(q − o)·n̂`, the point placement's on-plane read before it places the vertex; only a placement `Out` counts | m | OK (new) |
 | census/in_plane.rs (RESTREAD) | census_backstop_region_side | a vertex's signed offset from the other face's plane, `(q − o)·n̂` with `n̂` the face's levered outward normal (`separating::planar_axis`, `bool_pair_normal`); its sign is the side, a Zero the plane, and in band refuses | m | OK (new) |
 | census/in_plane.rs (RESTREAD) | census_backstop_region_arc_side | an arc's reach along the other face's normal (the first coordinate of its reach in the aimed frame) less that face's plane level, `o·n̂`; only a definite Positive puts the arc off the plane | m | OK (new) |
@@ -1437,8 +1439,9 @@ Flagged, NOT fixed here (dispositions):
   (`injective::plane_part_corners`), whose hull holds that part less
   the presentation's ε concessions (`injective`'s *The ε
   concessions*): points of the face within a few ulps, in the chart, of
-  a line its boundary is placed on, within the band of a corner's other
-  edge or of a vertex, or within `4ε` of a joint. A sphere face's cell
+  a line its boundary is placed on, where the touch and the cover allow
+  them, within the band of a corner's other edge or of a vertex, or
+  within a joint, an end's enclosure no wider than `4ε`. A sphere face's cell
   that holds the face at most at a pole is read the same way as the
   cover over its sliver there (`injective::sphere_pole_slivers`): its
   band off the poles is shown clear of the boundary's chart boxes and
@@ -1632,11 +1635,9 @@ Flagged, NOT fixed here (dispositions):
   - an ellipse arc (`read_back_ellipse`) reads the same start, landing
     and branch under the same names: the start off the ellipse in
     metres, and ΔE levered by the greater semi-axis;
-  - and, behind a read that is off, `<read>_resolution`: the lesser of
-    the authored data's headroom `K·ε/(ulps·2⁻⁵²) − scale` and the
-    miss's clearance `miss − ulps·2⁻⁵²·scale` of the read's own
-    rounding at its stored magnitude (16 ulps for every read; the rim
-    reads' derivation is at `seg::READ_BACK_RIM_ULPS`).
+  - and, behind a read that is off, `<read>_resolution`: the run's
+    rounding reach less the magnitude the read was taken at
+    (`seg::reach_headroom`), metres. It names the refusal alone.
 
   A `Bulge` leg's authored bulge is first asked validation's own
   `segment_straightness` question (the signed sagitta,
@@ -3306,8 +3307,9 @@ Flagged, NOT fixed here (dispositions):
     sound for every run it is taken on**, so the choice never turns on
     against off. The split reads any run, its crossing and each side of
     it, and a run with both ends to one side has no crossing to miss. What
-    either way reads is decided on the log (`EndRunRead::At`,
-    `EndRunRead::Nearest`, `EndRunRead::Run`).
+    either way answers is on the log (`EndRunRead::Throughout`), and where
+    neither answers, what it read (`EndRunRead::At`, `EndRunRead::Nearest`,
+    `EndRunRead::Run`).
   - Whether a run is answered can turn on it. The split reads the root's
     own point, which one stretch takes as held on the cone, and over an
     enclosure of a line near level with the plane it encloses the crossing

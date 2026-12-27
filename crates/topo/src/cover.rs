@@ -1767,7 +1767,7 @@ impl<T: Real> WindowLoop<T> {
 ///
 /// A channel whose widened span reaches a whole turn holds the face on
 /// any one turn, since every angle has a value in each: it gets no
-/// slack, and is the turn starting in the middle of the widest gap
+/// slack, and is the turn starting inside the widest gap
 /// between the face's stored lines on that channel ([`turn_window`]),
 /// so that no line sits at the window's end, where a walk's grid would
 /// leave it a rounding inside the cells along that end at every depth.
@@ -2117,8 +2117,8 @@ fn on_sheet<T: SpanLocate>((lo, hi): (T, T), end: T, slack: T) -> Option<(T, T)>
     Some((lo.max(T::zero() - end), hi.min(end)))
 }
 
-/// **A periodic channel's whole-turn window**: one turn from the middle
-/// of the widest gap, round the turn, between the stored `lines` on it,
+/// **A periodic channel's whole-turn window**: one turn from inside
+/// ([`crate::injective::start_in_gap`]) the widest gap, round the turn, between the stored `lines` on it,
 /// or from `0` where there are none (the [`PeriodicChartWindow`] docs,
 /// "a whole turn"), a turn's enclosure wide
 /// ([`crate::injective::turn_from`]). Where the hull falls a rounding
@@ -2126,18 +2126,18 @@ fn on_sheet<T: SpanLocate>((lo, hi): (T, T), end: T, slack: T) -> Option<(T, T)>
 /// which may be no gap between lines; a line can then sit near the
 /// window's end, which costs cells, not points.
 fn turn_window(lines: &[f64]) -> (f64, f64) {
-    use crate::injective::{TURN, turn_from};
+    use crate::injective::{TURN, start_in_gap, turn_from};
     let mut at: Vec<f64> = lines.iter().map(|x| x.rem_euclid(TURN)).collect();
     at.sort_by(f64::total_cmp);
     let from = match (at.first(), at.last()) {
         (Some(&first), Some(&last)) => {
-            let mut widest = (first + TURN - last, (last + first + TURN) / 2.0);
+            let mut widest = (first + TURN - last, first + TURN);
             for pair in at.windows(2) {
                 if pair[1] - pair[0] > widest.0 {
-                    widest = (pair[1] - pair[0], geom::mid_param(pair[0], pair[1]));
+                    widest = (pair[1] - pair[0], pair[1]);
                 }
             }
-            widest.1.rem_euclid(TURN)
+            start_in_gap(widest.0, widest.1).rem_euclid(TURN)
         }
         _ => 0.0,
     };
@@ -3561,12 +3561,12 @@ mod chart_window_slack_rows {
     /// **A whole-turn window holds every angle, and no stored line sits
     /// at its end.** For lines anywhere round the turn, at its ends
     /// among them, the window is at least a true turn wide (`TAU` is
-    /// short of `2π` by a rounding), and it starts in the middle of the
-    /// widest gap. Red if the window loses its ulp past the rounded sum
+    /// short of `2π` by a rounding), and it starts in the widest gap, `1/√2`
+    /// of it below the line that ends it. Red if the window loses its ulp past the rounded sum
     /// (a line at `0` then gives a window short of `2π`), or is anchored
     /// on a line.
     #[test]
-    fn a_whole_turn_window_is_a_turn_from_the_widest_gaps_middle() {
+    fn a_whole_turn_window_is_a_turn_from_inside_the_widest_gap() {
         use super::turn_window;
         use core::f64::consts::{PI, TAU};
         // `2π − TAU`, to well under an ulp of it.
@@ -3588,21 +3588,20 @@ mod chart_window_slack_rows {
                 "a line at {line}: the window [{lo}, {hi}] is less than a turn"
             );
         }
+        // The start in the gap from `a` to `b`.
+        let inside = |a: f64, b: f64| b - (b - a) * core::f64::consts::FRAC_1_SQRT_2;
         for (lines, from) in [
             (&[][..], 0.0),
-            (&[0.0, PI][..], 1.5 * PI),
-            (&[0.0, TAU, PI][..], 1.5 * PI),
-            (&[0.7, 0.9][..], 0.9 + (TAU - 0.2) / 2.0),
-            (&[-0.1, 6.0][..], 3.0 - 0.05),
-            (
-                &[TAU.next_down()][..],
-                (TAU.next_down() + 0.5 * TAU).rem_euclid(TAU),
-            ),
+            (&[0.0, PI][..], inside(PI, TAU)),
+            (&[0.0, TAU, PI][..], inside(PI, TAU)),
+            (&[0.7, 0.9][..], inside(0.9, TAU + 0.7)),
+            (&[-0.1, 6.0][..], inside(-0.1, 6.0)),
+            (&[TAU.next_down()][..], inside(0.0, TAU)),
         ] {
             let (lo, hi) = turn_window(lines);
             assert!(
                 (lo - from).abs() < 1e-12,
-                "lines {lines:?}: the turn starts at {lo}, not the widest gap's middle {from}"
+                "lines {lines:?}: the turn starts at {lo}, not inside the widest gap, {from}"
             );
             assert!(
                 holds_a_turn(lo, hi),
