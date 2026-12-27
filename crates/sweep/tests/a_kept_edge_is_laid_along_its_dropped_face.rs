@@ -376,6 +376,26 @@ fn two_corners_a_hair_apart_break_one_edge() {
     }
 }
 
+/// **Two blocks whose edges overlap most of a band's zero apart** lie along one line,
+/// every corner of either on the other's edge. The outline that they draw on the
+/// slab steps from one edge to the other at each corner, and turns there by more
+/// than any of them stands off. The blocks' other edges leave square to it, inside
+/// both of its sides, where the turn has no say.
+///
+/// Red where the corner's turn is asked all the same.
+#[test]
+fn two_edges_a_hair_apart_that_overlap_draw_one_line() {
+    let hair = 0.9 * tol().eps();
+    let blocks = [
+        [(0.5, 1.5), (0.0, 0.6), UP],
+        [(0.0, 0.75), (-0.6, -hair), UP],
+    ];
+    let slab = floor();
+    for blocks in [blocks, [blocks[1], blocks[0]]] {
+        makes(BooleanOp::Subtract, &solids(&blocks), &slab, 0.525);
+    }
+}
+
 /// **Three blocks with a corner each in a row** stand at one place where each two
 /// of the corners are within the band's zero of one another. Where the two end ones
 /// are in band of each other there is no telling, and the operation refuses, in
