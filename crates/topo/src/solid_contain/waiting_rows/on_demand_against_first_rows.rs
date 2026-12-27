@@ -131,7 +131,7 @@ fn came<T: Decide + crate::props::AtRestPolicy, N: geom_core::decision::Names>(
             .read_every_place(|at, place| place.read(at, rows, band))
             .map_err(text)?;
     }
-    let along = OnSurfaces::new(body, geom::Line { origin: q, dir: d });
+    let along = OnSurfaces::new(body, geom::Line { origin: q, dir: d }, band);
     crossings
         .first_count_as(
             (rows.order(), &along),

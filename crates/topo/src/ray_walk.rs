@@ -314,24 +314,26 @@ pub(crate) fn crossing_side(
 /// another** ([`Crossings::first_count_as`]): each crossing with the span
 /// it was offered in. A margin is definitely negative only where the first
 /// lies wholly before the second, whatever it is measured along.
-pub(crate) trait OnRay<T, H> {
+pub(crate) trait OnRay<T, H, W> {
     /// How far the far end of `a` lies past the near end of `b`.
     fn past(&self, a: (&H, (T, T)), b: (&H, (T, T))) -> Margin<T>;
 
-    /// How far the far end of `a` lies past the place at advance `at`.
-    fn past_place(&self, a: (&H, (T, T)), at: T) -> Margin<T>;
+    /// How far the far end of `a` lies past `place`, waiting at advance `at`.
+    fn past_place(&self, a: (&H, (T, T)), at: T, place: &W) -> Margin<T>;
 }
 
 /// [`OnRay`] along the ray itself, by the spans alone: for crossings whose
 /// spans hold all they could be off by.
+#[cfg(test)]
 pub(crate) struct BySpans;
 
-impl<T: Decide, H> OnRay<T, H> for BySpans {
+#[cfg(test)]
+impl<T: Decide, H, W> OnRay<T, H, W> for BySpans {
     fn past(&self, (_, a): (&H, (T, T)), (_, b): (&H, (T, T))) -> Margin<T> {
         Margin::of(a.1 - b.0)
     }
 
-    fn past_place(&self, (_, a): (&H, (T, T)), at: T) -> Margin<T> {
+    fn past_place(&self, (_, a): (&H, (T, T)), at: T, _: &W) -> Margin<T> {
         Margin::of(a.1 - at)
     }
 }
@@ -558,7 +560,7 @@ impl<T: Decide, H, W> Crossings<T, H, W> {
     /// [`RayFault::Graze`] or [`RayFault::InBand`].
     pub(crate) fn first_count_as<N: geom_core::decision::Names, E>(
         self,
-        (order, along): (N, &impl OnRay<T, H>),
+        (order, along): (N, &impl OnRay<T, H, W>),
         band: Band,
         count: impl Fn(&H) -> i32,
         mut read: impl FnMut(T, W) -> Result<Option<H>, RayFault<E>>,
@@ -599,20 +601,21 @@ impl<T: Decide, H, W> Crossings<T, H, W> {
         loop {
             let held = Held(&ahead, &spans);
             let (cluster, rest) = first_cluster(&left, |k, b| before(&mut unordered, held, k, b));
-            let (reached, beyond): (Vec<_>, Vec<_>) = waiting.into_iter().partition(|&(at, _)| {
-                cluster.is_empty()
-                    || !cluster.iter().all(|&j| {
-                        one_sided(
+            let (reached, beyond): (Vec<_>, Vec<_>) =
+                waiting.into_iter().partition(|(at, place)| {
+                    cluster.is_empty()
+                        || !cluster.iter().all(|&j| {
+                            one_sided(
                             order,
-                            along.past_place(held.of(j), at),
+                            along.past_place(held.of(j), *at, place),
                             band,
                             "a proof: a place past the cluster is no part of its sum, and one read \
                              early can only set the box's ray aside",
                         )
                         .prunes(SizedPass::Negative)
                         .is_some()
-                    })
-            });
+                        })
+                });
             waiting = beyond;
             let mut marks = Vec::new();
             for (at, place) in reached {

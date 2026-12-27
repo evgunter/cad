@@ -20,27 +20,41 @@
 //! - a torus's are the turns the count was read at
 //!   ([`super::torus_ray`]).
 //!
-//! **Each is asked of the other, and an order is one both show.** Let the
-//! ray meet `A` at the sine `a` and `B` at `b`, `g` apart along it, each
-//! root good to a rounding `δ` off its own carrier.
-//! - `A`'s place stands `b·g` off `B`, read to `δ·b/a`.
-//! - `B`'s place stands `a·g` off `A`, read to `δ·a/b`.
+//! **Each is asked of the other, and an order is one both show**
+//! ([`OnSurfaces::past`]). Let the ray meet `A` at the sine `a` and `B` at
+//! `b`, `g` apart along it, each root good to a rounding `δ` off its own
+//! carrier.
+//! - `A`'s place is off by `δ/a` along the ray, and stands `b·g` off `B`:
+//!   that reading is good to `δ·b/a`, and to its own rounding `δ`.
+//! - `B`'s is off by `δ/b`, and stands `a·g` off `A`: good to `δ·a/b`, and
+//!   `δ`.
 //!
-//! So the reading at the shallower crossing can be wrong by many bands, and
-//! its sign with it: one decided reading beside one in band shows nothing.
-//! The other reading is good to `δ`, and it is the smaller. Where it is
-//! decided `a·g` is past the band, so `δ·b/a` is less of `b·g` than `δ` is
-//! of the band, and the first has its true sign too. Two that contradict
-//! each other show no order either.
+//! One of the two ratios is at most one, so **one of the two readings is
+//! good to `2δ`, and nothing here has to know which**: where both are past
+//! `2δ` on one side, that one has its true sign, and it is the order. The
+//! other alone can be wrong by many bands, so a decided reading beside one
+//! that is not past `2δ` shows nothing, and neither do two that contradict
+//! each other. `δ` is the posed reading's rounding budget at the lengths
+//! read ([`OnSurfaces::charge`]).
+//!
+//! What is shown is to be definite too, so the larger of the two is past
+//! the band. The smaller need not be: a ray that enters by a face it meets
+//! at a thousandth and leaves a thousand bands on is still in band of that
+//! face, and its two crossings are far apart.
 //!
 //! **An order not shown is no refusal**: the count sums the two, and the
-//! sum is the same in either order.
+//! sum is the same in either order
+//! ([`crate::ray_walk::Crossings::first_count_as`]).
+//!
+//! **Two with no run go by their spans**, each its advance and the charge
+//! offered with it: a spline's root, and a cone's whose side is not read.
 
-use geom_core::{Decide, Margin, Point3, Real as _, Sign};
+use geom::Surface;
+use geom_core::{Band, Decide, Margin, Point3, Real as _, Sign};
 
-use super::{RayHit, Value};
+use super::{RayHit, Value, Waiting};
 use crate::entity::FaceKey;
-use crate::ray_walk::{BySpans, OnRay};
+use crate::ray_walk::OnRay;
 
 /// **The stretch of a ray about one crossing of `face`'s carrier that holds
 /// no other** (module docs).
@@ -89,24 +103,26 @@ pub(super) fn halves<T: Decide>(ts: [T; 2]) -> [Ends<T>; 2] {
 pub(crate) struct OnSurfaces<'a, T: geom_core::Real> {
     body: &'a crate::Body<T>,
     line: (Point3<Value<T>>, geom_core::Vec3<Value<T>>),
+    band: Band,
 }
 
 impl<'a, T: geom_core::Real> OnSurfaces<'a, T> {
     /// For the crossings of `line` with faces of `body`.
-    pub(crate) fn new(body: &'a crate::Body<T>, line: geom::Line<T>) -> Self {
+    pub(crate) fn new(body: &'a crate::Body<T>, line: geom::Line<T>, band: Band) -> Self {
         Self {
             body,
             line: (
                 line.origin.map(super::value),
                 line.dir.get().map(super::value),
             ),
+            band,
         }
     }
 
     /// **How far the ray at `at` stands past `run`'s crossing**: positive
     /// past it, negative before it, a distance off its carrier within the
     /// stretch and along the ray off it.
-    fn past(&self, at: Value<T>, run: &Run<Value<T>>) -> Value<T> {
+    fn beyond(&self, at: Value<T>, run: &Run<Value<T>>) -> Value<T> {
         let (q, d) = self.line;
         let surface = self.body.proven_face(run.face).expect_described();
         let off = geom_brep::implicit_residual(&surface.value_view(), q + d * at);
@@ -118,37 +134,115 @@ impl<'a, T: geom_core::Real> OnSurfaces<'a, T> {
         let climb = run.to.map_or(climb, |to| climb.max(at - to));
         run.from.map_or(climb, |from| climb.min(at - from))
     }
+
+    /// **What rounding moves a distance off `run`'s carrier by, read at a
+    /// place near `at`**: the posed reading's budget at the lengths it is
+    /// read from ([`geom_core::tolerance::ROUNDING_BUDGET_UNITS`]).
+    fn charge(&self, at: Value<T>, run: &Run<Value<T>>) -> Value<T> {
+        let surface = self.body.proven_face(run.face).expect_described();
+        let from_origin = |p: Point3<T>| super::value((p - Point3::origin()).norm());
+        let carrier = match *surface {
+            Surface::Cylinder { frame, radius } | Surface::Sphere { frame, radius } => {
+                from_origin(frame.origin()) + super::value(radius.get())
+            }
+            Surface::Torus { frame, ring } => {
+                let radii = ring.major_radius() + ring.minor_radius();
+                from_origin(frame.origin()) + super::value(radii)
+            }
+            Surface::Plane { frame } | Surface::Cone { frame, .. } => from_origin(frame.origin()),
+            // No crossing of these has a run.
+            Surface::Spheroid { .. }
+            | Surface::Spindle { .. }
+            | Surface::Nurbs { .. }
+            | Surface::Approx { .. } => return Value::<T>::from_f64(self.band.escalate()),
+        };
+        let lengths = carrier + (self.line.0 - Point3::origin()).norm() + at.abs();
+        let budget = geom_core::tolerance::ROUNDING_BUDGET_UNITS * geom_core::UNIT_ROUNDOFF;
+        Value::<T>::from_f64(budget) * lengths
+    }
+
+    /// The margin that is past the band just where `reading` is past
+    /// `charge`, or past the band where that is less.
+    fn past_rounding(&self, reading: Value<T>, charge: Value<T>) -> Value<T> {
+        let kept = Value::<T>::from_f64(self.band.escalate());
+        reading - (kept - charge.min(kept))
+    }
+
+    /// The most, and the least, that `at` stands past a crossing of `on` by
+    /// ([`Self::beyond`]); none where it stands for none.
+    fn past_all(&self, at: Value<T>, on: &Runs<Value<T>>) -> Option<[Value<T>; 2]> {
+        let read = on.iter().flatten().map(|run| self.beyond(at, run));
+        read.map(|x| [x, x])
+            .reduce(|[most, least], [x, _]| [most.max(x), least.min(x)])
+    }
+
+    /// **The margin of `a` before `b`** ([`OnRay::past`]), each its runs and
+    /// its place, `a`'s far end and `b`'s near one, `slack` the charge along
+    /// the ray that either was offered with.
+    ///
+    /// **An edge stands for a crossing of each of its faces**, and its ends
+    /// hold both. So its near end is past `a` only where each of the two is,
+    /// and what is said of a pair is said of `a` and each of them.
+    fn order(
+        &self,
+        (a, far): (&Runs<Value<T>>, Value<T>),
+        (b, near): (&Runs<Value<T>>, Value<T>),
+        slack: Value<T>,
+    ) -> Option<Margin<Value<T>>> {
+        let off_b = self.past_all(far, b).map(|[most, _]| most);
+        let off_a = self
+            .past_all(near, a)
+            .map(|[_, least]| Value::<T>::zero() - least);
+        let charges = |on: &Runs<Value<T>>, at| {
+            let on = on.iter().flatten();
+            on.fold(Value::<T>::zero(), |sum, run| sum + self.charge(at, run))
+        };
+        // A root's own charge along the ray is no less off its carrier.
+        let charge = charges(a, far) + charges(b, near) + slack;
+        Some(Margin::of(match (off_b, off_a) {
+            (Some(x), Some(y)) => x.min(y).max(self.past_rounding(x.max(y), charge)),
+            // One is a place on no carrier read here, good to a rounding
+            // along the ray.
+            (Some(x), None) | (None, Some(x)) => {
+                x.min((far - near).max(self.past_rounding(x, charge)))
+            }
+            (None, None) => return None,
+        }))
+    }
 }
 
-impl<T: Decide> OnRay<Value<T>, RayHit<Value<T>>> for OnSurfaces<'_, T> {
+/// The crossings that a place on the ray stands for ([`Run`]).
+type Runs<T> = [Option<Run<T>>; 2];
+
+impl<T: Decide> OnRay<Value<T>, RayHit<Value<T>>, Waiting<Value<T>>> for OnSurfaces<'_, T> {
+    /// **Definitely negative only where the ray makes `a` before `b`**, by
+    /// the exact order of the two on the carriers as they are stored:
+    /// - `a`'s place stands before `b` off `b`'s carrier, and `b`'s place
+    ///   past `a` off `a`'s, each past `2δ`;
+    /// - the larger of the two past the band.
+    ///
+    /// The module docs have the two lines that prove it. Where one of them
+    /// is a place on no carrier read here (a corner, a spline's root), the
+    /// other's carrier says it alone: the place stands past the band off it,
+    /// or past its rounding where the two advances stand past the band apart.
     fn past(
         &self,
         (a, of_a): (&RayHit<Value<T>>, (Value<T>, Value<T>)),
         (b, of_b): (&RayHit<Value<T>>, (Value<T>, Value<T>)),
     ) -> Margin<Value<T>> {
-        let off_b = b.runs.iter().flatten().map(|run| self.past(of_a.1, run));
-        let off_a = a
-            .runs
-            .iter()
-            .flatten()
-            .map(|run| Value::<T>::zero() - self.past(of_b.0, run));
-        off_b
-            .chain(off_a)
-            .reduce(|x, y| x.max(y))
-            .map_or_else(|| BySpans.past((a, of_a), (b, of_b)), Margin::of)
+        self.order((&a.runs, of_a.1), (&b.runs, of_b.0), a.slack + b.slack)
+            .unwrap_or_else(|| Margin::of(of_a.1 - of_b.0))
     }
 
+    /// As [`Self::past`] reads the hit that a member may meet there.
     fn past_place(
         &self,
         (a, of_a): (&RayHit<Value<T>>, (Value<T>, Value<T>)),
         at: Value<T>,
+        place: &Waiting<Value<T>>,
     ) -> Margin<Value<T>> {
-        a.runs
-            .iter()
-            .flatten()
-            .map(|run| Value::<T>::zero() - self.past(at, run))
-            .reduce(|x, y| x.max(y))
-            .map_or_else(|| BySpans.past_place((a, of_a), at), Margin::of)
+        self.order((&a.runs, of_a.1), (&place.runs, at), a.slack)
+            .unwrap_or_else(|| Margin::of(of_a.1 - at))
     }
 }
 
@@ -414,7 +508,7 @@ mod rows {
         let hit = |face, t, run| RayHit::crossing(face, t, T::zero(), 1).on([run, None]);
         let a = hit(faces[0], t, Run::about(faces[0], chart, ends));
         let b = hit(faces[1], at, Run::about(faces[1], steep, (None, None)));
-        let along = OnSurfaces::new(&body, line);
+        let along = OnSurfaces::new(&body, line, band());
         let (of_a, of_b) = ((&a, (t, t)), (&b, (at, at)));
         Some(Orders {
             carrier: (t, chart == Sign::Positive, ends),
@@ -423,7 +517,7 @@ mod rows {
                 OnRay::past(&along, of_a, of_b),
                 OnRay::past(&along, of_b, of_a),
             ],
-            at_the_carrier: along.past(t, &b.runs[0].unwrap()),
+            at_the_carrier: along.beyond(t, &b.runs[0].unwrap()),
         })
     }
 

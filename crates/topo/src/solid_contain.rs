@@ -3252,7 +3252,7 @@ fn cast_ray<T: geom_brep::ScalarLanes>(
         origin: ball.center(),
         dir: d,
     };
-    let along = OnSurfaces::new(body, line);
+    let along = OnSurfaces::new(body, line, band);
     let side = ray_crossings(body, faces, (ball, d, T::zero()), band, SCHEDULE_ROWS)?
         .first_count_as(
             (SCHEDULE_ROWS.order(), &along),
@@ -3518,6 +3518,10 @@ pub(crate) struct Waiting<T> {
     /// How far it lies past the ray's start, not shown behind it
     /// ([`edge_gap::behind`]).
     start: geom_core::k_stats::OneSided,
+    /// Its faces' crossings, where a member may meet the edge and stand for
+    /// them: what is shown before the place at the box is then shown before
+    /// the edge at the member, by the same reading ([`OnSurfaces`]).
+    runs: [Option<Run<T>>; 2],
     what: Place<T>,
 }
 
@@ -3906,7 +3910,12 @@ impl<T: Decide> EdgeMeets<T> {
         start: geom_core::k_stats::OneSided,
         what: Place<Value<T>>,
     ) {
-        let place = Waiting { faces, start, what };
+        let place = Waiting {
+            faces,
+            start,
+            runs: [None; 2],
+            what,
+        };
         self.waiting.push((at.without_tangent(), place));
     }
 
@@ -5441,8 +5450,11 @@ pub(crate) fn ray_crossings<N: geom_core::decision::Names, T: geom_brep::ScalarL
             if !open.may_settle() {
                 continue;
             }
-            for c in planes.iter().filter(|c| place.faces.contains(&c.face)) {
-                *at = at.min(lower(c.t));
+            for (face, on) in place.faces.iter().zip(&mut place.runs) {
+                if let Some(c) = planes.iter().find(|c| c.face == *face) {
+                    *at = at.min(lower(c.t));
+                    *on = run(c.face, c.outward, (None, None));
+                }
             }
         }
     }
