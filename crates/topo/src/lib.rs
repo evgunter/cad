@@ -376,6 +376,7 @@ pub(crate) mod session_box;
 pub mod shell;
 pub(crate) mod side_reader;
 pub(crate) mod sphere_region;
+pub(crate) mod spheroid_region;
 pub(crate) mod spiric_arc;
 pub(crate) mod spiric_oval;
 pub(crate) mod spline_arc;
@@ -904,6 +905,8 @@ pub mod test_support {
         barrel_solid_split_on_the_seam, barrel_solid_windowed, barrel_volume, straight_barrel,
         weighted,
     };
+    #[cfg(feature = "test-support")]
+    pub use crate::test_support_fixtures::restate_geometry;
     pub use crate::test_support_fixtures::seamless_cone_band_on;
     pub use crate::test_support_fixtures::{
         CubeOps, CylFrame, CylKey, FaceGeometry, HINGED_ALONG_B, NullStrutListing, Prism, PrismOps,
@@ -921,8 +924,6 @@ pub mod test_support {
     pub use crate::test_support_fixtures::{
         Stored, base_alone_reads_a_shell, needle_width, pieces, seamless_drum,
     };
-    #[cfg(feature = "test-support")]
-    pub use crate::test_support_fixtures::{restate_geometry, stretched_along};
     pub use crate::test_support_impl::ArenaCounts;
     #[cfg(any(test, feature = "test-support"))]
     pub use crate::test_support_notched_dome::notched_dome;
@@ -1990,10 +1991,10 @@ pub use boolean::{
     PairRefusalSite, PairSite, PairTaken, PairUnread, PartedRegions, PierceRingRecord, Placed,
     PlacedBooleanError, PoisonedDatum, ReductionContacts, RefusedRow, RegionCell, RegionMeeting,
     RegionMeets, RestUnread, RimChord, SectionUnbuilt, SectorRead, SectorRung, SelfCheck,
-    SettleError, Settler, Settling, SharedRim, SharedStarts, ShellOrientation, SideCode, SiteEntry,
-    SlitFaceGap, SlitLineGap, SphereQuestion, SubstitutedFace, SweepStrategy, TangentFaces,
-    ToolFuseRefusal, TrimUnread, UncutFace, UnreadPartner, VfContact, VvContact, WallRung,
-    boolean_op_with, boolean_placed, boolean_reduce, decision_words, flush_pair_relation,
+    SettleError, Settler, Settling, SharedRim, SharedStarts, ShellOpen, ShellOrientation, SideCode,
+    SiteEntry, SlitFaceGap, SlitLineGap, SphereQuestion, SubstitutedFace, SweepStrategy,
+    TangentFaces, ToolFuseRefusal, TrimUnread, UncutFace, UnreadPartner, VfContact, VvContact,
+    WallRung, boolean_op_with, boolean_placed, boolean_reduce, decision_words, flush_pair_relation,
     intersect, nary_boolean, nary_boolean_apart, nary_placed, region_meeting, subtract,
     tangent_pair_relation, union,
 };

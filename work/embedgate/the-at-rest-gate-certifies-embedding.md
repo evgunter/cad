@@ -1710,3 +1710,22 @@ the same over `[-1.5, 0]`. They touch at `(±0.5, 0, 0)`.
 **Pins for this row:** `block − (rod ⊔ rod)` and `(p ⊔ q) ∪ bar` each refuse at
 the gate, or carry a record of the touch and pass tier 3′. Whether branch
 `embedgate/gate` already refuses them was not run.
+
+**A cavity out through its own outer wall** (measured 2026-12-27 in the review
+of PR 11690, `f64`, ε 1e-9). A cylinder of radius 1 m and height 4 m holds a
+sphere's cavity about its centre, whose stored radius is grown past the wall;
+the poles stay well inside. The crossing is made by restating stored numbers,
+since the profile refuses to draw it. An import could carry one, by reading
+only.
+
+| how far out | tier 3 and the finish | `validate_pseudomanifold` with no contact records | the embedding question, asked by hand |
+|---|---|---|---|
+| 0 to 1e-3 m (eight depths) | pass, and `subtract` takes the finished body, cuts it and finishes the result | refuses, on an unrecorded edge crossing (in band at 2 ε) | `Crosses`, asked at 1e-4 m |
+| 2e-3 to 0.1 m | refuse, `NegativeVolume` | refuses | not asked |
+
+The refusal past 2e-3 m is luck of the ray that reads the solid's sign, which
+meets the cavity first there. With a spheroid's cavity half as high as wide the
+body passes to 0.13 m. Both walls' seams stood at one azimuth; seams turned
+apart were not run. The probe is `probe_w5_2`,
+`cavity_through_a_wall_at_every_door`, on branch
+`ovoid/review-spheroid-readers-w5-2`.
