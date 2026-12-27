@@ -1,0 +1,208 @@
+diff --git a/crates/step-import/examples/importprobe.rs b/crates/step-import/examples/importprobe.rs
+new file mode 100644
+index 000000000..b7179cdde
+--- /dev/null
++++ b/crates/step-import/examples/importprobe.rs
+@@ -0,0 +1,202 @@
++//! Review probe of PRs 11835 and 11836. A native assemble of some parts against the same parts
++//! exported and read back: findings, then what operations answer on each; and files whose one solid
++//! is unsound beside a second solid. `importprobe same|unsound|files [uncertainty]`, ε from CAD_TOLERANCE_EPS.
++#![allow(clippy::all, clippy::pedantic, clippy::unwrap_used, clippy::panic, clippy::expect_used, clippy::print_stdout)]
++use geom_core::{Point2, Point3, RigidMotion, Tol, Vec3, WorkAllowance};
++use std::collections::BTreeMap;
++use step_import::{ImportOptions, StepImport, StepImportError, import_step};
++use sweep::test_support::*;
++use topo::{Assembled, AtRestBody, Body, BooleanOp, BooleanResult, Built, SweepStrategy, ValidationError};
++type B = Body<f64>;
++fn tol() -> Tol { Tol::witness() }
++fn fin(b: B) -> AtRestBody<f64> { topo::finish(Built::of(b), tol()).unwrap() }
++fn asm(s: &[B]) -> (AtRestBody<f64>, Vec<ValidationError>) {
++    let mut all = s[0].clone();
++    for x in &s[1..] { topo::graft_disjoint_all_keyed(&mut all, x).unwrap(); }
++    let c = topo::finish_assembled(Assembled::of_solids(all), tol()).unwrap();
++    let mut f = c.findings;
++    let inst: BTreeMap<_, u32> = c.body.solids().map(|(s, _)| s).zip(0..).collect();
++    let flush = <f64 as topo::AtRestPolicy>::flush_at_rest(&c.body, &|s| inst.get(&s).copied(), geom_core::Band::linear(tol()).unwrap(), tol());
++    let (n, k) = (f.len(), flush.findings.len()); if std::env::var("NOFLUSH").is_err() { topo::with_flush_findings(&mut f, flush.findings); }
++    if std::env::var("FLUSH").is_ok() && (k > 0 || !flush.rows.is_empty()) { println!("  FLUSH door: {k} findings, {} added, {} rows", f.len() - n, flush.rows.len()); }
++    (c.body, f)
++}
++fn mv(b: &B, m: &RigidMotion<f64>) -> B { topo::transform_rigid(b, m).unwrap() }
++fn tr(b: &B, x: f64, y: f64, z: f64) -> B { mv(b, &RigidMotion::translation(Vec3::new(x, y, z)).unwrap()) }
++fn rod(r: f64, c: (f64, f64), z: (f64, f64)) -> B { cylinder_of_arcs_at(2, r, Point2::new(c.0, c.1), z.0, z.1 - z.0, tol()) }
++fn along_y(r: f64, h: f64) -> B { mv(&rod(r, (0., 0.), (-h, h)), &RigidMotion::axes_zx(Point3::origin())) }
++fn bx(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> B { brick(x, y, z, tol()) }
++fn ball(r: f64, c: (f64, f64, f64)) -> B { ball_poled_z(r, Vec3::new(c.0, c.1, c.2), tol()) }
++fn run(op: BooleanOp, a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> Result<BooleanResult<f64>, topo::BooleanError> { topo::boolean_op_with(op, a, b, SweepStrategy::Realized, tol()) }
++fn sub(a: B, b: B) -> B { match run(BooleanOp::Subtract, &fin(a), &fin(b)) { Ok(BooleanResult::Body(o)) => (*o.body).clone(), e => panic!("sub {:?}", e.err().map(|e| e.kind())) } }
++fn kind(e: &ValidationError) -> String {
++    let s = format!("{e:?}"); let h = s.split([' ', '{', '(']).next().unwrap().to_string();
++    if h == "UnrecordedContact" { let t = s.split("contact: ").nth(1).unwrap_or(""); format!("Unrec:{}", t.split([' ', '{']).next().unwrap()) } else { h }
++}
++/// Findings by kind and by the places of their two solids.
++fn table(b: &B, f: &[ValidationError]) -> BTreeMap<String, usize> {
++    let at: BTreeMap<_, usize> = b.solids().map(|(s, _)| s).zip(0..).collect(); let mut m = BTreeMap::new();
++    for e in f { let p = topo::census_finding_solids(b, e).map(|(x, y)| { let (x, y) = (at[&x], at[&y]); (x.min(y), x.max(y)) }); *m.entry(format!("{}{:?}", kind(e), p)).or_default() += 1; } m
++}
++fn vol(b: &AtRestBody<f64>) -> String { match topo::mass_properties(b, tol(), topo::test_support::pinned_resolution(tol())) { Ok(m) => format!("{:.7}", m.enclosure.volume), Err(e) => format!("vol:{}", head(&format!("{e:?}"))) } }
++fn head(s: &str) -> String { s.split([' ', '{', '(']).next().unwrap().to_string() }
++fn write(b: &AtRestBody<f64>, u: Option<f64>) -> Result<String, String> { step_export::step_string(b, &step_export::StepOptions { uncertainty_m: u, ..Default::default() }, tol()).map_err(|e| head(&format!("{e:?}"))) }
++fn read(t: &str) -> Result<(AtRestBody<f64>, Vec<ValidationError>), String> {
++    match import_step(t, &ImportOptions::default(), tol()) {
++        Ok(StepImport::Solid { body, findings, .. }) => Ok((body, findings)), Ok(_) => Err("wireframe".into()),
++        Err(StepImportError::TierInvalid { solid, errors, .. }) => { let mut k: Vec<_> = errors.iter().map(kind).collect(); k.sort(); k.dedup(); Err(format!("TierInvalid solid={solid:?} {k:?}")) }
++        Err(e) => Err(format!("{} {}", head(&format!("{e:?}")), e.render().chars().take(150).collect::<String>())),
++    }
++}
++/// What each operation answers, by name.
++fn answers(b: &AtRestBody<f64>, ext: f64) -> Vec<(String, String)> {
++    let mut v = vec![("volume".into(), vol(b))];
++    let mut put = |n: &str, f: &dyn Fn() -> String| { let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).unwrap_or_else(|_| "PANIC".into()); v.push((n.into(), r)); };
++    put("mesh", &|| match mesh::tessellate(b, 0.02, tol()) { Ok(m) => {
++        let mut v6 = 0.; for t in m.patches.iter().flat_map(|p| &p.triangles) { let p = t.map(|i| { let q = m.positions[i as usize]; [q.x, q.y, q.z] }); let (a, b, c) = (p[0], p[1], p[2]);
++            v6 += a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0]); }
++        format!("{:.2}", v6 / 6.) }, Err(e) => head(&format!("{e:?}")) });
++    let bool3 = |op, x: &AtRestBody<f64>, y: &AtRestBody<f64>| match run(op, x, y) { Ok(BooleanResult::Empty) => "empty".into(), Ok(BooleanResult::Body(o)) => format!("{}s {}", o.body.solids().count(), vol(&o.body)), Err(e) => format!("{:?}", e.kind()) };
++    let bar = fin(bx((-0.07, 0.09), (-0.08, 0.06), (-ext * 1.3, ext * 1.3)));
++    let plate = fin(bx((-ext * 1.3, ext * 1.3), (-0.13, 0.17), (0.21, 0.37)));
++    let half = fin(bx((0.031, 9.), (-9., 9.), (-9., 9.)));
++    let far = fin(bx((20., 21.), (0., 1.), (0., 1.)));
++    put("∪bar", &|| bool3(BooleanOp::Union, b, &bar)); put("∪plate", &|| bool3(BooleanOp::Union, b, &plate)); put("∪far", &|| bool3(BooleanOp::Union, b, &far));
++    put("−half", &|| bool3(BooleanOp::Subtract, b, &half)); put("half−", &|| bool3(BooleanOp::Subtract, &half, b)); put("∩half", &|| bool3(BooleanOp::Intersect, b, &half)); put("−bar", &|| bool3(BooleanOp::Subtract, b, &bar));
++    put("split", &|| match topo::split(b, &topo::test_support::split_plane(Point3::new(0.031, 0., 0.), Vec3::new(1., 0., 0.), tol()), tol()) { Ok(s) => format!("{:?}/{:?}", s.above.body().map(|b| format!("{}s {}", b.solids().count(), vol(b))), s.below.body().map(|b| format!("{}s {}", b.solids().count(), vol(b)))), Err(e) => head(&format!("{e:?}")) });
++    put("shell", &|| match topo::shell(b, 0.02, tol(), WorkAllowance::ONE) { Ok(s) => format!("{}s {:?}", s.body.solids().count(), vol(&s.body)), Err(e) => head(&format!("{e:?}")) });
++    v
++}
++fn hollow(o: f64, i: f64) -> B { sub(bx((-o, o), (-o, o), (-o, o)), bx((-i, i), (-i, i), (-i, i))) }
++fn scenes() -> Vec<(&'static str, Vec<B>, bool)> {
++    let e = tol().eps(); let u = || bx((-1., 0.), (-0.5, 0.5), (-0.5, 0.5));
++    let bored = |r: f64| sub(bx((-1., 1.), (-1., 1.), (-0.5, 0.5)), rod(r, (0., 0.), (-2., 2.)));
++    vec![
++        ("blocks overlap", vec![u(), bx((-0.5, 0.7), (-0.3, 0.8), (-0.2, 0.9))], true),
++        ("blocks share a face", vec![u(), bx((0., 1.), (-0.5, 0.5), (-0.5, 0.5))], true),
++        ("blocks share part of a face", vec![u(), bx((0., 1.), (-0.3, 0.8), (-0.2, 0.9))], true),
++        ("blocks edge to edge", vec![u(), bx((0., 1.), (0.5, 1.5), (-0.5, 0.5))], false),
++        ("blocks 3 eps apart", vec![u(), bx((3. * e, 1.), (-0.5, 0.5), (-0.5, 0.5))], true),
++        ("blocks 3 eps deep", vec![u(), bx((-3. * e, 1.), (-0.3, 0.3), (-0.2, 0.2))], true),
++        ("stacked a band apart, flush", vec![bx((-0.5, 0.5), (-0.5, 0.5), (-1., 0.)), bx((-0.5, 0.5), (-0.5, 0.5), (3. * e, 1.))], true),
++        ("flush tops apart", vec![bx((-1., -0.2), (-0.5, 0.5), (-0.5, 0.5)), bx((0.2, 1.), (-0.5, 0.5), (-0.5, 0.5))], false),
++        ("block inside block, clear", vec![bx((-1., 1.), (-1., 1.), (-1., 1.)), bx((-0.4, 0.4), (-0.4, 0.4), (-0.4, 0.4))], true),
++        ("coincident blocks", vec![u(), u()], true),
++        ("coincident balls", vec![ball(0.5, (0., 0., 0.)), ball(0.5, (0., 0., 0.))], true),
++        ("coincident rods", vec![rod(0.5, (0., 0.), (-1., 1.)), rod(0.5, (0., 0.), (-1., 1.))], true),
++        ("ball inside ball", vec![ball(0.9, (0., 0., 0.)), ball(0.5, (0.1, 0., 0.))], true),
++        ("block in a cavity, clear", vec![hollow(1., 0.6), bx((-0.4, 0.4), (-0.4, 0.4), (-0.4, 0.4))], false),
++        ("block on a cavity's floor", vec![hollow(1., 0.6), bx((-0.4, 0.4), (-0.4, 0.4), (-0.6, 0.4))], false),
++        ("block fills a cavity", vec![hollow(1., 0.6), bx((-0.6, 0.6), (-0.6, 0.6), (-0.6, 0.6))], true),
++        ("block through a cavity's wall", vec![hollow(1., 0.6), bx((-0.4, 0.8), (-0.4, 0.4), (-0.4, 0.4))], true),
++        ("ball on a cavity's floor", vec![hollow(1., 0.6), ball(0.3, (0., 0., -0.3))], true),
++        ("pin in its bore", vec![bored(0.3), rod(0.3, (0., 0.), (-0.9, 0.9))], true),
++        ("pressed pin", vec![bored(0.29), rod(0.3, (0., 0.), (-0.9, 0.9))], true),
++        ("loose pin", vec![bored(0.31), rod(0.3, (0., 0.), (-0.9, 0.9))], false),
++        ("pin along a line of its bore", vec![bored(0.35), rod(0.3, (0.05, 0.), (-0.9, 0.9))], true),
++        ("rods side by side", vec![rod(0.5, (-0.5, 0.), (-1., 1.)), rod(0.5, (0.5, 0.), (-1., 1.))], true),
++        ("rods crossed at a point", vec![tr(&along_y(0.5, 1.), 0., 0., -0.5), tr(&rod(0.5, (0., 0.), (0., 1.)), 0., 0., 0.)], true),
++        ("ball on a block", vec![bx((-1., 1.), (-1., 1.), (-1., 0.)), ball(0.5, (0., 0., 0.5))], true),
++        ("rod end on a block", vec![bx((-1., 1.), (-1., 1.), (-1., 0.)), rod(0.5, (0., 0.), (0., 1.))], true),
++        ("rods overlap", vec![rod(0.5, (-0.3, 0.), (-1., 1.)), rod(0.5, (0.3, 0.), (-0.8, 1.2))], true),
++        ("three in a row, the last overlaps", vec![u(), bx((0., 1.), (-0.5, 0.5), (-0.5, 0.5)), bx((0.6, 1.7), (-0.4, 0.3), (-0.4, 0.3))], true),
++        ("halves of one cut", { let h = sub(rod(0.5, (0., 0.), (-1.5, 1.5)), along_y(0.5, 2.5)); vec![h] }, true),
++    ]
++}
++fn same(u: Option<f64>) {
++    let (mut fd, mut ad, mut n) = (0, 0, 0);
++    for (name, parts, _) in scenes() {
++        let (native, nf) = if parts.len() == 1 { let b = fin(parts[0].clone()); let r = topo::validate_pseudomanifold(&b, &topo::ContactRecords::default(), tol()).err().unwrap_or_default(); (b, r) } else { asm(&parts) };
++        let nt = table(&native, &nf);
++        let text = match write(&native, u) { Ok(t) => t, Err(e) => { println!("{name} | not exported {e}"); continue } };
++        match read(&text) {
++            Err(e) => println!("{name} | native {nt:?} | import REFUSES {e}"),
++            Ok((back, bf)) => {
++                let bt = table(&back, &bf); let same = bt == nt; fd += usize::from(!same);
++                let inside = bf.iter().filter(|e| topo::census_finding_solids(&back, e).is_none_or(|(x, y)| x == y)).count();
++                println!("{name} | {} | native {nt:?}{}{} rec {}/{} bar {:?}", if same { "findings same" } else { "FINDINGS DIFFER" }, if same { String::new() } else { format!(" import {bt:?}") }, if inside > 0 { " !!INSIDE" } else { "" }, native.records().rows().len(), back.records().rows().len(), back.bar());
++                let again = write(&back, u).and_then(|t| read(&t)).map(|(b, f)| table(&b, &f)); if again.as_ref() != Ok(&bt) { println!("     second trip DIFFERS {again:?}"); }
++                for ((w, x), (_, y)) in answers(&native, 1.).into_iter().zip(answers(&back, 1.)) { n += 1; if x != y { ad += 1; println!("     {w}: native {x} | import {y}"); } else if std::env::var("ALL").is_ok() { println!("     {w}: {x}"); } }
++            }
++        }
++    }
++    println!("TOTAL findings differ {fd}; answers {n}, differ {ad}");
++}
++/// `t` with each decimal equal to `from` written `to`.
++fn swap(t: &str, subs: &[(f64, f64)]) -> (String, usize) {
++    let mut out = String::new(); let mut tok = String::new(); let mut hits = 0; let mut instr = false;
++    let mut flush = |tok: &mut String, out: &mut String| { if tok.contains('.') { if let Ok(v) = tok.parse::<f64>() { if let Some(&(_, to)) = subs.iter().find(|(f, _)| (v - f).abs() < 1e-12) { hits += 1; let s = format!("{to:?}"); out.push_str(&s.replace('e', "E")); tok.clear(); return; } } } out.push_str(tok); tok.clear(); };
++    for c in t.chars() { if c == '\'' { instr = !instr; } if !instr && (c.is_ascii_digit() || ".+-Ee".contains(c)) { tok.push(c); } else { flush(&mut tok, &mut out); out.push(c); } }
++    flush(&mut tok, &mut out); (out, hits)
++}
++fn unsound() {
++    // A block with one void, and one with two; a U whose slot closes or whose arms cross.
++    let voided = || sub(bx((-2., 2.), (-2.1, 2.1), (-2.2, 2.2)), bx((-0.51, 0.52), (-0.53, 0.54), (-0.55, 0.56)));
++    let two = || sub(voided(), bx((0.81, 1.22), (-0.43, 0.44), (-0.45, 0.46)));
++    let cur = || sub(bx((-2., 2.), (-2.1, 2.1), (-2.2, 2.2)), ball(0.625, (0.4375, 0.40625, 0.375)));
++    let bore = || sub(sub(bx((-2., 2.), (-2.1, 2.1), (-2.2, 2.2)), rod(0.625, (0.4375, 0.40625), (-3., 3.))), ball(0.3125, (-0.84375, 0.40625, 0.390625)));
++    let slot = || sub(bx((-2., 2.), (-2.1, 2.1), (-2.2, 2.2)), bx((-0.31, 0.32), (-3., 3.), (-1.23, 3.)));
++    let bases: Vec<(&str, B, Vec<(&str, Vec<(f64, f64)>)>)> = vec![
++        ("one void", voided(), vec![("as made", vec![]), ("touches the wall", vec![(0.52, 2.)]), ("pokes out", vec![(0.52, 2.5)]), ("wholly outside", vec![(-0.51, 3.), (0.52, 3.5)]), ("inside out", vec![(-0.51, 0.52), (0.52, -0.51)]), ("within the band of the wall", vec![(0.52, 2. - 3. * tol().eps())]), ("fills the block", vec![(-0.51, -2.), (0.52, 2.), (-0.53, -2.1), (0.54, 2.1), (-0.55, -2.2), (0.56, 2.2)])]),
++        ("two voids", two(), vec![("as made", vec![]), ("the voids overlap", vec![(0.81, 0.4)]), ("the voids touch", vec![(0.81, 0.52)]), ("one in the other", vec![(0.81, -0.3), (1.22, 0.4)]), ("one void twice", vec![(0.81, -0.51), (1.22, 0.52), (-0.43, -0.53), (0.44, 0.54), (-0.45, -0.55), (0.46, 0.56)])]),
++        ("ball void", cur(), vec![("as made", vec![]), ("wider, kisses the wall", vec![(0.625, 1.5625)]), ("wider, through the wall", vec![(0.625, 1.7)])]),
++        ("a bore and a ball void", bore(), vec![("as made", vec![]), ("the ball kisses the bore", vec![(0.3125, 0.65625)]), ("the ball crosses the bore", vec![(0.3125, 0.8)])]),
++        ("a slot", slot(), vec![("as made", vec![]), ("closed", vec![(-0.31, 0.32)]), ("arms cross", vec![(-0.31, 0.6)]), ("within the band", vec![(-0.31, 0.32 - 3. * tol().eps())])]),
++    ];
++    let others: Vec<(&str, Option<B>)> = vec![("alone", None), ("far", Some(bx((30., 31.), (30., 31.), (30., 31.)))), ("on its face", Some(bx((2., 3.), (-1., 1.), (-1., 1.)))), ("through its wall", Some(bx((1.1, 3.), (-1., 1.), (-1., 1.)))), ("all over it", Some(bx((-5., 5.), (-5., 5.), (-5., 5.)))), ("a rod in the defect", Some(rod(0.77, (0.3, 0.1), (-4., 4.)))), ("a ball in the void", Some(ball(0.49, (0.005, 0.005, 0.005)))), ("a rod kissing it", Some(rod(0.77, (2.77, 0.1), (-4., 4.))))];
++    for (n, base, edits) in &bases { for (what, subs) in edits { for (o, other) in &others { for first in [false, true] {
++        if other.is_none() && first { continue }
++        let body = match other { None => fin(base.clone()), Some(x) => asm(&if first { [x.clone(), base.clone()] } else { [base.clone(), x.clone()] }).0 };
++        let Ok(t) = write(&body, None) else { println!("{n}/{what}/{o} not exported"); continue };
++        let (t, hits) = swap(&t, subs);
++        let r = std::panic::catch_unwind(|| read(&t)).unwrap_or_else(|_| Err("PANIC".into()));
++        println!("{n} / {what} / {o}{} | {hits} edits | {}", if first { " first" } else { "" }, match r { Ok((b, f)) => format!("{}COMES IN {}s findings {:?} vol {}", if subs.is_empty() { "" } else { "!!" }, b.solids().count(), table(&b, &f), vol(&b)), Err(e) => format!("refuses {}", e.chars().take(230).collect::<String>()) });
++    } } } }
++}
++/// Real pairs whose census finding has no recording row, though it is no pierce and no same-side crossing: what PR 11835 now places.
++fn kinds(seed: u64, count: usize) {
++    let mut st = seed.wrapping_mul(0x9E3779B97F4A7C15) | 1; let mut next = |n: usize| { st ^= st << 13; st ^= st >> 7; st ^= st << 17; (st >> 20) as usize % n };
++    let mut seen: BTreeMap<String, (usize, String)> = BTreeMap::new(); let mut all: BTreeMap<String, usize> = BTreeMap::new();
++    for _ in 0..count {
++        let mut desc = String::new();
++        let mut part = |fixed: bool| -> Option<B> {
++            let k = next(9); let g = [0.25, 0.5, 1.][next(3)]; let h = [0.5, 1.][next(2)];
++            let b = match k { 0 | 1 => bx((-g, g), (-h, h), (-0.5, 0.5)), 2 | 3 => rod(g, (0., 0.), (-h, h)), 4 => ball(g, (0., 0., 0.)), 5 => sub(bx((-1.5, 1.5), (-1.5, 1.5), (-h, h)), rod(g, (0., 0.), (-3., 3.))), 6 => revolved_about_y(vec![(Point2::new(0., 0.), 0.), (Point2::new(g, 0.), 0.), (Point2::new(0., h), 0.)], sweep::Revolution::Full, tol()), 7 => sub(rod(1., (0., 0.), (-h, h)), rod(0.5, (0., 0.), (-3., 3.))), _ => sub(bx((-1.5, 1.5), (-1.5, 1.5), (-h, 0.)), ball(g.min(0.5 * h + 0.2).min(0.5), (0., 0., 0.))) };
++            if fixed { desc += &format!("[{k} {g} {h}]"); return Some(b); }
++            let turn = next(4); let half = core::f64::consts::FRAC_PI_4;
++            let ang = next(8) as f64 * half; let ax = match turn { 0 => Vec3::new(1., 0., 0.), 1 => Vec3::new(0., 1., 0.), _ => Vec3::new(0., 0., 1.) };
++            let m = geom_core::test_support::rigid(&geom_core::Affine3::rotation_about_axis(Point3::origin(), ax, ang), tol());
++            let c = [-1.5, -1., -0.75, -0.5, -0.25, 0., 0., 0., 0.25, 0.5, 0.75, 1., 1.5]; let (x, y, z) = (c[next(13)], c[next(13)], c[next(13)]);
++            desc += &format!(" [{k} {g} {h}] axis {turn} turn {ang:.4} at {x} {y} {z}"); Some(tr(&topo::transform_rigid(&b, &m).ok()?, x, y, z)) };
++        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| { let a = part(true)?; let b = part(false)?; Some(asm(&[a, b])) }));
++        let Ok(Some((b, f))) = r else { *all.entry("not made".into()).or_default() += 1; continue };
++        if f.iter().any(|e| topo::census_finding_solids(&b, e).is_none_or(|(x, y)| x == y)) { println!("  UNPLACED {desc}: {}", f.iter().filter(|e| topo::census_finding_solids(&b, e).is_none_or(|(x, y)| x == y)).map(|e| format!("{e:?}").chars().take(300).collect::<String>()).next().unwrap()); }
++        if std::env::var("TRIP").is_ok() { let nt = table(&b, &f); let w = write(&b, None); let r = w.clone().map(|t| read(&t));
++            let key = match r { Err(_) => "trip not exported".to_string(), Ok(Err(e)) => { println!("  TRIP REFUSES {desc}: {} | native {nt:?}", e.chars().take(300).collect::<String>()); "trip refuses".into() }, Ok(Ok((k, g))) => if table(&k, &g) == nt { if f.is_empty() { "trip same, none".into() } else { "trip same".to_string() } } else { println!("  TRIP DIFFERS {desc}: native {nt:?} import {:?}", table(&k, &g)); "trip differs".into() } }; *all.entry(key).or_default() += 1; }
++        for e in &f { *all.entry(kind(e)).or_default() += 1; if let ValidationError::UnrecordedContact { contact, .. } = e {
++            let pierce = matches!(contact, topo::CensusContact::EdgeFacePierce { .. } | topo::CensusContact::EdgeEdgeCross { side: Some(topo::CrossingSideVerdict::SameSide), .. });
++            if !pierce && topo::census_contact_row(e).is_none() { let s = seen.entry(kind(e)).or_insert((0, format!("{desc} {}", format!("{e:?}").chars().take(260).collect::<String>()))); s.0 += 1; let _ = topo::census_finding_solids(&b, e).unwrap(); } } }
++    }
++    println!("seed {seed}: {all:?}"); for (k, (n, d)) in seen { println!("  NO ROW {k} x{n}: {d}"); }
++}
++fn files() {
++    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/");
++    let two = std::fs::read_to_string(format!("{root}nested/two_levels.step")).unwrap();
++    let show = |n: &str, t: &str| match read(t) { Ok((b, f)) => { println!("{n} | {}s bar {:?} {} findings {:?} vol {}", b.solids().count(), b.bar(), f.len(), table(&b, &f), vol(&b)); Some((b, f)) } Err(e) => { println!("{n} | refuses {e}"); None } };
++    show("two_levels", &two);
++    show("two_levels, one placed on another", &two.replace("ITEM_DEFINED_TRANSFORMATION('','',#4,#204)", "ITEM_DEFINED_TRANSFORMATION('','',#4,#195)"));
++    show("two_levels, all at one pose", &two.replace("('','',#4,#204)", "('','',#4,#4)").replace("('','',#4,#195)", "('','',#4,#4)").replace("('','',#4,#218)", "('','',#4,#4)").replace("('','',#4,#227)", "('','',#4,#4)"));
++    let dm1 = std::fs::read_to_string(format!("{root}wild/stepcode/dm1-id-214.stp")).unwrap();
++    if let Some((b, f)) = show("dm1", &dm1) {
++        let at: BTreeMap<_, usize> = b.solids().map(|(s, _)| s).zip(0..).collect();
++        for e in &f { println!("   {:?} {}", topo::census_finding_solids(&b, e).map(|(x, y)| (at[&x], at[&y])), format!("{e:?}").chars().take(260).collect::<String>()); }
++        for (s, k) in &at { let mut lo = [f64::MAX; 3]; let mut hi = [f64::MIN; 3]; for face in b.faces_of_solid(*s).unwrap() { for (e, _) in b.edges() { if let (Ok(sd), Some((p, q))) = (topo::readback::edge_sides(&b, e), b.edge_vertices(e)) { if sd.faces().0 == face || sd.faces().1 == face { for v in [p, q] { let p = topo::readback::vertex_point(&b, v).unwrap(); for (i, c) in [p.x, p.y, p.z].into_iter().enumerate() { lo[i] = lo[i].min(c); hi[i] = hi[i].max(c); } } } } } } println!("   solid {k}: {:?} faces {:?} to {:?}", b.faces_of_solid(*s).unwrap().len(), lo.map(|x| (x * 1e4).round() / 10.), hi.map(|x| (x * 1e4).round() / 10.)); }
++        let bodies = topo::finish_assembled(Assembled::of_solids((*b).clone()), tol()).unwrap(); println!("   native assemble of the same body: {} findings {:?}", bodies.findings.len(), table(&bodies.body, &bodies.findings));
++        for (w, x) in answers(&b, 0.05) { println!("   {w}: {x}"); }
++    }
++}
++fn main() {
++    std::panic::set_hook(Box::new(|i| eprintln!("panic {i}")));
++    let a: Vec<String> = std::env::args().collect(); let u = a.get(2).map(|x| x.parse().unwrap()); if a[1] == "kinds" { std::panic::set_hook(Box::new(|_| {})); }
++    match a[1].as_str() { "same" => same(u), "unsound" => unsound(), "kinds" => kinds(a[2].parse().unwrap(), a[3].parse().unwrap()), _ => files() }
++}

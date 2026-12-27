@@ -1,0 +1,35 @@
+diff --git a/crates/step-import/src/lib.rs b/crates/step-import/src/lib.rs
+index aa5eb2851..56daaf498 100644
+--- a/crates/step-import/src/lib.rs
++++ b/crates/step-import/src/lib.rs
+@@ -1376,7 +1376,7 @@ fn import_bytes(
+                                         })?,
+                                     None => built,
+                                 };
+-                            if topo::per_part_gate_owed(model.instances.len()) {
++                            if std::env::var("MUT").as_deref() != Ok("noperpart") && topo::per_part_gate_owed(model.instances.len()) {
+                                 let one = gate(one, Some(spec.id), tol, file)?;
+                                 finished.insert(
+                                     instance.item,
+@@ -1633,12 +1633,17 @@ fn gate3_findings(
+             ..topo::FlushAtRest::default()
+         },
+     };
+-    topo::with_flush_findings(&mut findings, flush.findings);
++    let m = std::env::var("MUT").unwrap_or_default();
++    if m != "noflush" { topo::with_flush_findings(&mut findings, flush.findings); }
+     let between_two = |finding: &topo::ValidationError| {
+-        topo::census_finding_solids(body, finding).is_some_and(|(x, y)| x != y)
++        topo::census_finding_solids(body, finding).is_some_and(|(x, y)| m == "samesolid" || x != y) || (m == "nosolids" && topo::census_finding_solids(body, finding).is_none())
+     };
+-    if findings.iter().all(between_two) {
+-        rows.extend(flush.rows);
++    let pass = match m.as_str() { "acceptall" => true, "any" => findings.is_empty() || findings.iter().any(between_two), "refuseall" => findings.is_empty(), _ => findings.iter().all(between_two) };
++    if pass {
++        if m != "norows" { rows.extend(flush.rows); }
++        if m == "empty" { findings.clear(); }
++        if m == "first" { findings.truncate(1); }
++        if m == "nounrec" { findings.retain(|f| !matches!(f, topo::ValidationError::UnrecordedContact { .. })); }
+         Ok((rows, findings))
+     } else {
+         Err(StepImportError::TierInvalid {
