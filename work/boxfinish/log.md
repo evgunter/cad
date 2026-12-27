@@ -8297,3 +8297,11 @@ are inside, now none.
   be read as itself at every scalar.
 - **PR 11907** (f3d6901b730) compiles on main 7c740c4f632 and waits for its author's list of slow pins.
 - **PR 11914**: hosted 14,508 of 14,509; the one red is main's, from PR 11796. Its cause is on the green row, and OVOID is told.
+
+## 2026-12-27 18:41Z — the endless spline's seam goes up as PR 11931
+
+- **PR 11931**, head 9be71349dd7. **Tier DUAL, letter M** (sequential), decided before the draw: the walk decides whether two
+  curves meet at all, the jump at a full knot is a new term in a proof that every edge pair rests on, and it rewrites the proof that
+  PR 11002 brought. A wrong step answers in silence.
+- My plan had said a single review; the author's body said dual, as the three units before it on this walk were. The tier is a
+  property of the unit and is written when the unit is specified, which was not done here.
