@@ -32,6 +32,44 @@ full turn on. A cusp ends it there or at its start, by its bends (below).
 full turn on. What orders them is the material about their line
 (`work/boxfinish/two-line-edges-on-one-segment-are-always-read-as-a-slits.md`).
 
+**All of a face's arcs** (`arc::arcs`): one from each leaving ray. Each ray
+back ends exactly one, or the site refuses: two arcs that end at one ray
+would cover the directions before it twice. A face that holds `p` inside it
+has no arc and holds every direction. At a cone's apex the rays are rulings,
+taken by their parts square to the axis and turned about it.
+
+## How two arcs meet (`arc::meet`)
+
+The tangent planes of two faces meet in a line. Where its two rays stand on
+an arc follows from the arc's two real ends, by the side of the other plane
+that each lies on (`arc::ends_by`):
+
+| The two ends | On the arc |
+|---|---|
+| On opposite sides | One ray, whatever the arc's width |
+| On one side | Neither ray under half a turn, both over it |
+| One in the plane | That end's own ray, and the other where the sweep goes past it |
+| Both in the plane | Both rays, as its ends; or, where the two ends are one ray, that ray, and the other inside a whole turn |
+
+The width is asked only where the ends do not say. So an arc in band of half
+a turn reads wherever its ends lie on opposite sides. The faces meet along a
+ray that stands on both arcs.
+
+*Why it holds.* A direction that turns through the plane goes from its
+positive side to its negative one along one ray, `m × n`, and back along the
+other, half a turn on. So an arc from the positive side to the negative one
+passes the first ray once more than the second, and with a width of at most
+one turn that is once and never.
+
+**First order only.** Two tangent planes that are one to the band have no
+line, and `Meeting::Tangent` says that and nothing else. An apex has no
+tangent plane, and the table does not read it.
+
+*Not yet*: no reader takes the arcs or the table. The Boolean's readers are
+[the first to](../../../../work/boxfinish/a-boolean-at-a-point-where-a-face-touches-itself-refuses-most-operations.md).
+The check cuts its sectors at every ray of the link instead, and reads two of
+the pieces at a time (`rest::crosses`).
+
 ## First order: the tangent cone (`rest::first_order`)
 
 Blow the point up: `q ↦ p + (q − p)/t`. As `t → 0` the faces tend to

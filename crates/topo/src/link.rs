@@ -1284,7 +1284,14 @@ pub(crate) struct Bound<T: Real> {
     pub(crate) bend: Vec3<T>,
 }
 
-mod arc;
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "the Boolean's readers take the arcs and the table next"
+    )
+)]
+pub(crate) mod arc;
 mod dir;
 pub(crate) use dir::Dir;
 
@@ -8403,5 +8410,7 @@ mod arm_rows;
 #[cfg(test)]
 mod depth_rows;
 
+#[cfg(test)]
+mod meet_rows;
 #[cfg(test)]
 mod on_carrier_rows;
