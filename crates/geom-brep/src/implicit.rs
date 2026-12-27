@@ -300,6 +300,11 @@ impl<T: Real> StretchedForm<T> {
             .fold(Vec3::zero(), |sum, &(e, m)| sum + e * (v.dot(e) * m))
     }
 
+    /// `vᵀMv`.
+    fn bent(&self, v: Vec3<T>) -> T {
+        (self.metric.iter()).fold(T::zero(), |sum, &(e, m)| sum + v.dot(e).powi(2) * m)
+    }
+
     /// `G/|g|`.
     fn residual(&self) -> T {
         self.g / self.grad.norm()
@@ -315,10 +320,7 @@ impl<T: Real> StretchedForm<T> {
     /// `(dMd − 2(n·d)(nMd))/|g| + G·(3(nMd)² − |Md|²)/|g|³`.
     fn hessian_form(&self, d: Vec3<T>) -> T {
         let (n, len) = self.grad.direction_and_length();
-        let bent = self
-            .metric
-            .iter()
-            .fold(T::zero(), |sum, &(e, m)| sum + d.dot(e).powi(2) * m);
+        let bent = self.bent(d);
         let turned = self.under_metric(d);
         let along = n.dot(turned);
         (bent - T::from_f64(2.0) * n.dot(d) * along) / len
@@ -485,9 +487,14 @@ pub fn implicit_gradient<T: Real>(s: &Surface<T>, p: Point3<T>) -> Vec3<T> {
 /// past the apex plane. The slope is read nowhere, so an error in `root`
 /// enters as a length and is not multiplied by the way from it.
 ///
-/// Poison where the gradient is (`root` on the axis of a cone or a
-/// torus), and on the kinds with no such form: a spheroid, whose residual
-/// is a greatest of three, and a spline.
+/// An elliptic cylinder's residual is a greatest of three, and what it
+/// leaves out holds its curve and no more: it is the residual less the way
+/// the wall's own quadratic climbs, `(G(p) − vᵀMv/2)/|∇G|` at `root`, which
+/// is formed at `p` and from the bend and reads no slope either.
+///
+/// Poison where the gradient is (`root` on the axis of a cone, a torus or
+/// an elliptic cylinder), and on the kinds with no such form: a spheroid
+/// and a spline.
 pub fn implicit_bend<T: Real>(s: &Surface<T>, root: Point3<T>, p: Point3<T>) -> T {
     let two = T::from_f64(2.0);
     match *s {
@@ -522,10 +529,15 @@ pub fn implicit_bend<T: Real>(s: &Surface<T>, root: Point3<T>, p: Point3<T>) -> 
                 + (h - h0).powi(2))
                 / (two * minor_radius)
         }
-        Surface::Spheroid { .. }
-        | Surface::EllipticCylinder { .. }
-        | Surface::Nurbs(_)
-        | Surface::Approx(_) => poison(),
+        Surface::EllipticCylinder { frame, section } => {
+            let (at_root, at) = (
+                StretchedForm::elliptic(frame, section, root),
+                StretchedForm::elliptic(frame, section, p),
+            );
+            let climb = (at.g - at.bent(p - root) / two) / at_root.grad.norm();
+            implicit_residual(s, p) - climb
+        }
+        Surface::Spheroid { .. } | Surface::Nurbs(_) | Surface::Approx(_) => poison(),
     }
 }
 
@@ -1323,8 +1335,12 @@ mod tests {
             Vec3::new(2.0, 1.0, -2.0) / 3.0,
         );
         let r = |x| geom::Radius::fixture(x, tol);
-        let kinds: [Surface<f64>; 5] = [
+        let kinds: [Surface<f64>; 6] = [
             Surface::Plane { frame },
+            Surface::EllipticCylinder {
+                frame,
+                section: geom::SectionAxes::new(r(2.0), r(1.2)),
+            },
             Surface::Sphere {
                 frame,
                 radius: r(2.0),

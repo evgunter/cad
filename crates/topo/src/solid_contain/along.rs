@@ -14,7 +14,7 @@
 //! climb's sign, and off it, just where it is past the stretch's far end.
 //! What bounds the stretch:
 //! - a plane is crossed once, so nothing does;
-//! - a wall, a sphere and a cone are crossed twice, and the residual keeps
+//! - a wall (round or elliptic), a sphere and a cone are crossed twice, and the residual keeps
 //!   one sign between the two, so the place half way does. A pair closer
 //!   than the band reads apart is a tangent ray, and offers no crossing;
 //! - a torus's are the turns the count was read at
@@ -244,9 +244,10 @@ mod rows {
 
     use core::cmp::Ordering;
 
-    use geom::{ConeSlope, Frame, Radius, RingTorus, Surface};
+    use geom::{ConeSlope, Frame, Radius, RingTorus, SectionAxes, Surface};
     use geom_brep::curve_face::line_quadric::{
-        ConeRoots, WallRoots, line_cone_roots, line_sphere_roots, line_wall_roots,
+        ConeRoots, WallRoots, line_cone_roots, line_elliptic_roots, line_sphere_roots,
+        line_wall_roots,
     };
     use geom_brep::{FaceSense, ScalarLanes};
     use geom_core::exact::Dyadic;
@@ -260,7 +261,7 @@ mod rows {
     use crate::construction::FaceSurface;
     use crate::props::AtRestPolicy;
 
-    const KINDS: [&str; 4] = ["sphere", "cylinder", "cone", "torus"];
+    const KINDS: [&str; 5] = ["sphere", "cylinder", "elliptic", "cone", "torus"];
 
     fn band() -> Band {
         Band::linear(Tol::witness()).unwrap()
@@ -271,7 +272,8 @@ mod rows {
     #[derive(Clone, Copy, Debug)]
     struct Pose {
         kind: usize,
-        /// The radius (a tube's, for the torus), and the spine's.
+        /// The radius (a tube's, for the torus; the shorter semi-axis, for
+        /// the elliptic wall), and the spine's (the longer).
         size: (f64, f64),
         slope: f64,
         q: Point3<f64>,
@@ -297,6 +299,10 @@ mod rows {
         let (p, normal) = match KINDS[kind] {
             "sphere" => (round * r, round),
             "cylinder" => (out * r + up * (v * r), out),
+            "elliptic" => (
+                Vec3::new(r * u.cos(), size.1 * u.sin(), v * r),
+                Vec3::new(u.cos() / r, u.sin() / size.1, 0.0).normalize(),
+            ),
             "cone" => (out * r + up * (r / slope), (out - up * slope).normalize()),
             _ => (out * size.1 + round * r, round),
         };
@@ -352,6 +358,11 @@ mod rows {
         match KINDS[pose.kind] {
             "sphere" => across.plus(&up).minus(&r),
             "cylinder" => across.minus(&r),
+            "elliptic" => {
+                let [a, b] = [pose.size.0, pose.size.1].map(|x| square(&d(x)));
+                let (x, y) = (square(&at[0]).times(&b), square(&at[1]).times(&a));
+                x.plus(&y).minus(&a.times(&b).times(&square(&den)))
+            }
             "cone" => across.minus(&up.times(&square(&d(pose.slope)))),
             _ => {
                 let spine = square(&d(pose.size.1).times(&den));
@@ -392,6 +403,13 @@ mod rows {
             "cylinder" => Surface::Cylinder {
                 frame,
                 radius: Radius::fixture(pose.size.0, tol),
+            },
+            "elliptic" => Surface::EllipticCylinder {
+                frame,
+                section: SectionAxes::new(
+                    Radius::fixture(pose.size.0, tol),
+                    Radius::fixture(pose.size.1, tol),
+                ),
             },
             "cone" => Surface::Cone { frame, slope },
             _ => Surface::Torus {
@@ -442,6 +460,15 @@ mod rows {
                 WallRoots::Two(ts) => two(ts),
                 _ => return None,
             },
+            "elliptic" => {
+                let Surface::EllipticCylinder { frame, section } = lifted(&curved) else {
+                    unreachable!("the wall drawn")
+                };
+                match line_elliptic_roots(line, (&frame, section), reach, band()).ok()? {
+                    WallRoots::Two(ts) => two(ts),
+                    _ => return None,
+                }
+            }
             "cone" => {
                 let cone = (axis, ConeSlope::fixture(l(pose.slope)));
                 match line_cone_roots(line, cone, (l(-1e4), l(1e4)), band())

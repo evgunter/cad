@@ -4642,9 +4642,11 @@ fn carrier_roots<N: geom_core::decision::Names, T: geom_brep::ScalarLanes>(
                     // The wall bounds a convex solid, so the first root
                     // enters its chart and the second leaves it.
                     WallRoots::Two(ts) => {
-                        for (t, chart) in ts.into_iter().zip([Sign::Negative, Sign::Positive]) {
+                        let ends = along::halves(ts);
+                        let charts = [Sign::Negative, Sign::Positive];
+                        for ((t, chart), ends) in ts.into_iter().zip(charts).zip(ends) {
                             let side = RootSide::Ordered(oriented(chart, sense));
-                            push(t, T::zero(), side, (None, (None, None)));
+                            push(t, T::zero(), side, (Some(chart), ends));
                         }
                     }
                 },

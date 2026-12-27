@@ -68,6 +68,8 @@ pub(crate) fn vector<T: Real>(v: V) -> Vec3<T> {
 enum Kind {
     Sphere,
     Cylinder,
+    /// `m` at the end of its shorter semi-axis, the longer twice it.
+    Elliptic,
     /// Its apex at `c`, `m` on its generator.
     Cone,
     /// `m` on its outer equator, the tube nearly half of `l1`: a reading divides by
@@ -87,6 +89,13 @@ fn carrier(kind: Kind, centre: Point3<f64>, b: Vec3<f64>, l1: f64) -> Surface<f6
         Kind::Cylinder => Surface::Cylinder {
             frame,
             radius: geom::Radius::fixture(l1, tol),
+        },
+        Kind::Elliptic => Surface::EllipticCylinder {
+            frame,
+            section: geom::SectionAxes::new(
+                geom::Radius::fixture(l1, tol),
+                geom::Radius::fixture(l1 * 2.0, tol),
+            ),
         },
         Kind::Cone => {
             // The axis leans off `b` by the half-angle.
@@ -151,8 +160,9 @@ fn the_ray_reach_family_holds_its_reading_within_the_floor_at_the_diagonal() {
     };
     // The centre keeps the carrier's size, and the ray's start, up to the
     // advance further out, is a point of the box too.
-    let radii = |[advance, radius, _]: [f64; 3]| [radius + advance, 0.0];
-    for kind in [Kind::Sphere, Kind::Cylinder, Kind::Cone, Kind::Torus] {
+    let radii = |[advance, radius, _]: [f64; 3]| [radius * 2.0 + advance, 0.0];
+    let walls = [Kind::Sphere, Kind::Cylinder, Kind::Elliptic];
+    for kind in walls.into_iter().chain([Kind::Cone, Kind::Torus]) {
         family(
             &f,
             &format!("ray_reach climb, clearance on a {kind:?}"),
