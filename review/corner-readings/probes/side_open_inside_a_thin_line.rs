@@ -56,7 +56,7 @@
                         let big = 3.0;
                         let mut q = staircase(&[(0.0, 0.0), (big, 0.0), (big, big), (0.0, big)]);
                         let off = |a: f64, c: f64| Point3::new(von.x + iv0(du.x * a + dv.x * c), von.y + iv0(du.y * a + dv.y * c), von.z + iv0(du.z * a + dv.z * c));
-                        let ln = |o: Point3<Interval>, d: Vec3<f64>| Curve3::line(o, geom_core::UnitVec3::checked(l3(d)));
+                        let ln = |o: Point3<Interval>, d: Vec3<f64>| Curve3::line(o, geom_core::UnitVec3::along(l3(d)));
                         let arcs = [ln(von, du), ln(off(big, 0.0), dv), ln(off(big, big), du * -1.0), ln(off(0.0, big), dv * -1.0)];
                         for (i, (e, c)) in q.edges.iter_mut().zip(arcs).enumerate() { e.key = edge(40 + i as u64); e.ends = [vertex(40 + i as u64), vertex(40 + (i as u64 + 1) % 4)]; e.arc = Some(RunEdge::new(c, (iv0(0.0), iv0(big)))); for u in &mut e.uses { u.image = None; u.iso = None; } }
                         q.edges[0].ends[0] = vertex(1); q.edges[3].ends[1] = vertex(1);

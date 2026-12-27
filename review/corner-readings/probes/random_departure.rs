@@ -115,7 +115,7 @@
             let (du, dv) = (uref * phi.cos() + vref0 * phi.sin(), vref0 * phi.cos() - uref * phi.sin());
             if !share_edge {
                 // the partner's corner at V: the quadrant (du, dv)
-                let line = |o: Point3<Interval>, d: Vec3<f64>| Curve3::line(o, geom_core::UnitVec3::checked(l3(d)));
+                let line = |o: Point3<Interval>, d: Vec3<f64>| Curve3::line(o, geom_core::UnitVec3::along(l3(d)));
                 let off = |a: f64, c: f64| Point3::new(von.x + iv0(du.x * a + dv.x * c), von.y + iv0(du.y * a + dv.y * c), von.z + iv0(du.z * a + dv.z * c));
                 let mv = |d: Vec3<f64>, s: f64| Vec3::new(d.x * s, d.y * s, d.z * s);
                 let arcs = [line(von, du), line(off(big, 0.0), dv), line(off(big, big), mv(du, -1.0)), line(off(0.0, big), mv(dv, -1.0))];
@@ -151,7 +151,7 @@
                 let p3 = |p: (f64, f64)| Point3::new(von.x + iv0(uref.x * p.0 + vref0.x * p.1), von.y + iv0(uref.y * p.0 + vref0.y * p.1), von.z + iv0(uref.z * p.0 + vref0.z * p.1));
                 let seg = |a: (f64, f64), c: (f64, f64)| { let t = tan(a, c); let len = (c.0 - a.0).hypot(c.1 - a.1);
                     let d = Vec3::new(uref.x * t.0 + vref0.x * t.1, uref.y * t.0 + vref0.y * t.1, uref.z * t.0 + vref0.z * t.1);
-                    Some(RunEdge::new(Curve3::line(p3(a), geom_core::UnitVec3::checked(l3(d))), (iv0(0.0), iv0(len)))) };
+                    Some(RunEdge::new(Curve3::line(p3(a), geom_core::UnitVec3::along(l3(d))), (iv0(0.0), iv0(len)))) };
                 let (va, vb2) = (e.ends[0], e.ends[1]);
                 let (ka, kb) = (vertex(51), vertex(52));
                 let set = |i: usize, q: &mut Boundary, key: EdgeKey, arc, ends, plus| { let t = &mut q.edges[i]; t.key = key; t.arc = arc; t.ends = ends; t.uses[0].plus = plus; };

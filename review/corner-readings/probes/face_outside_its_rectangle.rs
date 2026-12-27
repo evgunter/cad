@@ -15,6 +15,10 @@
         let (n, seed, extra, joint) = (var("ZN", 20000), var("ZS", 1), var("ZX", 1), var("ZJ", 0));
         let mut s = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
         let mut r = move || { s ^= s << 13; s ^= s >> 7; s ^= s << 17; (s >> 11) as f64 / (1u64 << 53) as f64 };
+        // `ZNEAR=1`: some edges in reach are shared, on a stream of its own.
+        let near_on = var("ZNEAR", 0);
+        let mut s2 = seed.wrapping_mul(0xD134_2543_DE82_EF95) | 1;
+        let mut r2 = move || { s2 ^= s2 << 13; s2 ^= s2 >> 7; s2 ^= s2 << 17; (s2 >> 11) as f64 / (1u64 << 53) as f64 };
         let eps = band().zero();
         let surf = cylinder();
         let (mut vac, mut of, mut refused, mut bad, mut badvac, mut full) = (0, 0, 0, 0, 0, 0);
@@ -121,7 +125,10 @@
                 if cx.1 - cx.0 < 1e-12 || cy.1 - cy.0 < 1e-12 { continue; }
                 let ball = chart_ball(&surf, cx, cy);
                 let local: Vec<usize> = (0..b.edges.len()).filter(|&i| !ball.clear_of_edge(b.edges[i].arc.as_ref().unwrap(), StopError::Band, band())).collect();
-                let got = presented_near(&surf, &b, &local, (&[], &[]), (cx, cy), read);
+                // What the pair shares, in half the draws: some of the edges in reach, with their ends.
+                let shared: Vec<usize> = if near_on == 1 && r2() < 0.5 { local.iter().copied().filter(|_| r2() < 0.5).collect() } else { vec![] };
+                let nv: Vec<VertexKey> = shared.iter().flat_map(|&i| b.edges[i].ends).collect();
+                let got = presented_near(&surf, &b, &local, (&shared, &nv), (cx, cy), read);
                 let rect = match got { Read::Vacuous => { vac += 1; None } Read::Of(x, y) => { of += 1; Some((x, y)) } _ => { refused += 1; continue; } };
                 let cut = |v: &[f64], c: (f64, f64), q: Option<(f64, f64)>| { let mut a: Vec<f64> = v.iter().copied().chain(q.into_iter().flat_map(|q| [q.0, q.1])).filter(|&x| c.0 < x && x < c.1).chain([c.0, c.1]).collect(); a.sort_by(f64::total_cmp); a };
                 let (ax, ay) = (cut(&xs, cx, rect.map(|q| q.0)), cut(&ys, cy, rect.map(|q| q.1)));
