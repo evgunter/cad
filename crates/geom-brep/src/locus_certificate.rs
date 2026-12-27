@@ -294,11 +294,7 @@ impl<T: Real> LocusCertificate<T> {
     /// search's and read the double cone too, so one stands for the other.
     fn reads_both_nappes(&self) -> bool {
         matches!(self.0.by, Prover::March { .. })
-            && self
-                .0
-                .pair
-                .iter()
-                .any(|s| matches!(s, Surface::Cone { .. }))
+            && self.0.pair.iter().any(|s| matches!(s, Surface::Cone(_)))
     }
 }
 
@@ -1404,10 +1400,10 @@ mod tests {
     /// covered by either. Red without the exception.
     #[test]
     fn a_searchs_certificate_against_a_cone_covers_no_edge() {
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(0.5),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(0.5),
+        ));
         let (c, spline, span) = (cylinder(1.0), net(), (0.0, 1.0));
         let limbs = SsiCertificate {
             samples: 0,
@@ -1797,15 +1793,15 @@ mod tests {
     /// keeps other images than its limbs read.
     #[test]
     fn a_chart_searchs_certificate_beside_a_cone_is_read() {
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+        ));
         let at = |x: f64, z: f64| Point3::new(x, 0.0, z);
         let wall = sheet([at(0.0, 0.0), at(0.0, 1.0), at(1.0, 0.0), at(1.0, 1.0)]);
         let ruling = segment(at(0.25, 0.25), at(0.75, 0.75));
         let chart = wall.spline_chart().unwrap();
-        let image = crate::carrier_image::carrier_image(&ruling, (0.0, 1.0), chart, band());
+        let image = crate::carrier_image::alone::carrier_image(&ruling, (0.0, 1.0), chart, band());
         let image = image.map_err(|_| "no image").unwrap();
         let SsiOperand::Nurbs(charted) = SsiOperand::nurbs(chart).unwrap() else {
             panic!("a chart operand");

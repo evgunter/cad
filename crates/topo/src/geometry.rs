@@ -202,7 +202,7 @@ impl<T: Real> Described<T> {
             Surface::Approx(_) => Err(UncertifiedApprox),
             Surface::Plane { .. }
             | Surface::Cylinder { .. }
-            | Surface::Cone { .. }
+            | Surface::Cone(_)
             | Surface::Sphere { .. }
             | Surface::EllipticCylinder { .. }
             | Surface::Spheroid { .. }

@@ -2065,6 +2065,7 @@ fn name_parted(
             bordered: vec![super::LostStretch {
                 edge: p.kept,
                 ends: p.ends,
+                reaches: (true, true),
             }],
             bordered_through: Vec::new(),
             boundary_chains: Vec::new(),
@@ -2453,7 +2454,7 @@ pub(super) fn through_the_join<T: Decide + Bounds + crate::props::AtRestPolicy>(
     }
 
     let pairs = crossings_section_pairs(a, b, &red, &glued, band);
-    let first_refusing = |pairs: &[PairVerdict]| pairs.iter().position(|p| p.verdict.is_err());
+    let first_refusing = |pairs: &[PairOutcome]| pairs.iter().position(|p| p.verdict.is_err());
     // An interior loop the guard proves on a sphere face is cut in as
     // the no-crossings path cuts one in ([`interior_cuts`]), and the
     // pipeline re-enters once on the cut operands ([`Pass::CutIn`]).
@@ -2632,7 +2633,7 @@ fn reenter_cut_in<T: Decide + Bounds + crate::props::AtRestPolicy>(
 ///
 /// A pair whose section's reading ran out of a cap is no pair with no
 /// arm: it refuses as its section does ([`spent_section`]).
-fn guard_refusal(op: BooleanOp, p: &PairVerdict) -> BooleanError {
+fn guard_refusal(op: BooleanOp, p: &PairOutcome) -> BooleanError {
     if let Err(SectionRefusal::Spent(cap)) = p.verdict {
         return spent_section((p.a_face, p.a_kind), (p.b_face, p.b_kind), cap);
     }
@@ -2677,7 +2678,7 @@ fn crossings_section_pairs<T: Decide + Bounds + crate::props::AtRestPolicy>(
     red: &BooleanReduction<T>,
     decls: &Glue<T>,
     band: Band,
-) -> Result<Vec<PairVerdict>, BooleanError> {
+) -> Result<Vec<PairOutcome>, BooleanError> {
     let events = event_pairs(red);
     let glued: Vec<(FaceKey, FaceKey)> = decls
         .pairs
@@ -2778,7 +2779,7 @@ fn one_sheet<T: crate::props::AtRestPolicy>(
 ) -> Result<Sheet, BooleanError> {
     use geom::Surface as S;
     match surface {
-        S::Cylinder { .. } | S::EllipticCylinder { .. } | S::Cone { .. } | S::Torus { .. } => {}
+        S::Cylinder { .. } | S::EllipticCylinder { .. } | S::Cone(_) | S::Torus { .. } => {}
         S::Plane { .. }
         | S::Sphere { .. }
         | S::Spheroid { .. }
@@ -2813,7 +2814,7 @@ fn one_sheet<T: crate::props::AtRestPolicy>(
     if !loops_lift(&loops) {
         return Ok(Sheet::Not);
     }
-    if matches!(surface, S::Cone { .. }) {
+    if matches!(surface, S::Cone(_)) {
         use crate::offset_nappe::NappeRefusal;
         match crate::offset_nappe::face_nappe_reading(body, face, band) {
             Ok(_) => {}
@@ -2953,7 +2954,7 @@ impl SectionPath {
 fn section_pass_takes<T: Real>(s: &geom::Surface<T>) -> bool {
     use geom::Surface as S;
     match s {
-        S::Cylinder { .. } | S::Torus { .. } | S::Cone { .. } | S::Nurbs(_) => true,
+        S::Cylinder { .. } | S::Torus { .. } | S::Cone(_) | S::Nurbs(_) => true,
         S::Plane { .. }
         | S::Sphere { .. }
         | S::EllipticCylinder { .. }
@@ -2965,7 +2966,7 @@ fn section_pass_takes<T: Real>(s: &geom::Surface<T>) -> bool {
 
 /// One pair's certificate outcome.
 #[derive(Clone, Debug)]
-pub(crate) struct PairVerdict {
+pub(crate) struct PairOutcome {
     /// The pair's face of A.
     pub a_face: FaceKey,
     /// Its kind.
@@ -2980,7 +2981,7 @@ pub(crate) struct PairVerdict {
     pub verdict: Result<Vec<super::section_cert::Cleared>, super::section_cert::Refusal>,
 }
 
-impl PairVerdict {
+impl PairOutcome {
     /// `(operand, face, kind, other_face, other_kind)`, the named face
     /// first.
     fn named(
@@ -3462,7 +3463,7 @@ fn walk_pairs<'r, T: Decide + Bounds + crate::props::AtRestPolicy + 'r>(
     named: impl Fn(&geom::Surface<T>) -> bool,
     stop: bool,
     axes: &crate::separating::OperandAxes<T>,
-) -> Result<Vec<PairVerdict>, BooleanError> {
+) -> Result<Vec<PairOutcome>, BooleanError> {
     let pad = boxes::sweep_pad(band);
     let mut out = Vec::new();
     for (place, (fa, fb)) in pairs {
@@ -3513,7 +3514,7 @@ fn walk_pairs<'r, T: Decide + Bounds + crate::props::AtRestPolicy + 'r>(
         })?;
         let Some(verdict) = verdict else { continue };
         let refused = verdict.is_err();
-        out.push(PairVerdict {
+        out.push(PairOutcome {
             a_face: fa.face,
             a_kind: fa.surface.kind(),
             b_face: fb.face,
@@ -3553,7 +3554,7 @@ pub(crate) fn section_pairs<T: Decide + Bounds + crate::props::AtRestPolicy>(
     exempt: Exempt<'_>,
     evented: impl Fn(FaceKey, FaceKey) -> bool,
     stop: bool,
-) -> Result<Vec<PairVerdict>, BooleanError> {
+) -> Result<Vec<PairOutcome>, BooleanError> {
     let meeting = a
         .boxes()
         .faces()
@@ -3744,7 +3745,7 @@ fn no_crossings_pass<T: Decide + Bounds + crate::props::AtRestPolicy>(
     let pairs = fallback_section_pairs(a, b, &red.sections, &evidence, band)?;
     // An interior loop on a sphere face is cut in ([`interior_cuts`]);
     // a pair the reduction settled one carrier is held, not cut.
-    let raised: Vec<PairVerdict> = pairs
+    let raised: Vec<PairOutcome> = pairs
         .iter()
         .filter(|p| {
             !evidence
@@ -3794,7 +3795,7 @@ impl Evidence<'static> {
 /// and a refusing pair the reduction settled one carrier is held
 /// ([`OnDeferred::hold`]).
 fn section_extent_pass(
-    pairs: &[PairVerdict],
+    pairs: &[PairOutcome],
     settled: &[super::SettledPair],
     mut deferred: OnDeferred,
 ) -> Result<OnDeferred, BooleanError> {
@@ -3849,7 +3850,7 @@ fn fallback_section_pairs<T: Decide + Bounds + crate::props::AtRestPolicy>(
     sections: &super::section_table::SectionTable<T>,
     evidence: &Evidence<'_>,
     band: Band,
-) -> Result<Vec<PairVerdict>, BooleanError> {
+) -> Result<Vec<PairOutcome>, BooleanError> {
     let parallels: Vec<(FaceKey, FaceKey)> = evidence
         .junctions
         .iter()
@@ -3984,7 +3985,7 @@ pub(crate) fn section_report(
     a: &Body<f64>,
     b: &Body<f64>,
     tol: Tol,
-) -> Result<Vec<PairVerdict>, BooleanError> {
+) -> Result<Vec<PairOutcome>, BooleanError> {
     let band = Band::linear(tol)?;
     let (a, b) = (&Indexed::fresh(a, band), &Indexed::fresh(b, band));
     let (red, glued) = reduced_as_the_op_does(op, a, b, band, tol)?;
@@ -4024,7 +4025,7 @@ pub(crate) fn no_crossings_section_report(
     a: &Body<f64>,
     b: &Body<f64>,
     tol: Tol,
-) -> Result<Vec<PairVerdict>, BooleanError> {
+) -> Result<Vec<PairOutcome>, BooleanError> {
     let band = Band::linear(tol)?;
     let (a, b) = (&Indexed::fresh(a, band), &Indexed::fresh(b, band));
     let (red, _) = reduced_as_the_op_does(op, a, b, band, tol)?;
@@ -4048,7 +4049,7 @@ pub(crate) fn no_event_section_report(
     b: &Body<f64>,
     coincident: &[(FaceKey, FaceKey)],
     tol: Tol,
-) -> Result<Vec<PairVerdict>, BooleanError> {
+) -> Result<Vec<PairOutcome>, BooleanError> {
     let band = Band::linear(tol)?;
     section_pairs(
         &Indexed::fresh(a, band),
@@ -7875,7 +7876,7 @@ fn place_found<'b, T: Decide + AtRestPolicy>(
             // vertex of that boundary, or a merge took it into an edge
             // there. What else of the face is there is a pinch's other
             // cone, which the point key ties.
-            let bounds = |&p: &Cell| super::records::incident(body, [other, p]);
+            let bounds = |&p: &Cell| crate::cell::incident(body, [other, p]);
             if matches!(ends[1 - i].1, Cell::Vertex(_)) && pieces.iter().any(bounds) {
                 return Ok(Vec::new());
             }
@@ -10858,8 +10859,17 @@ fn fallback_fates<T: Decide + AtRestPolicy>(
         match (got, before) {
             (Ok(c), _) => {
                 red.b.leave_surgery_and_sweep();
-                cuts.substituted.extend(c.substituted);
-                cuts.chords.extend(c.chords);
+                let super::fate::FateCuts {
+                    substituted,
+                    chords,
+                    broken,
+                } = c;
+                cuts.substituted.extend(substituted);
+                cuts.chords.extend(chords);
+                // One solid lies clear of the other's boundary here, and no section
+                // runs: the face is whole when it is cut. So a broken edge is a
+                // chord of the cut's own, and none is across a section.
+                cuts.broken.extend(broken);
             }
             (
                 Err(super::fate::CutError::Limit(limit) | super::fate::CutError::Open(limit, _)),
@@ -10893,10 +10903,7 @@ fn fallback_fates<T: Decide + AtRestPolicy>(
     cuts.substituted.dedup();
     uncut.sort_by_key(|u: &super::UncutFace| (u.operand, u.face, u.by));
     uncut.dedup();
-    let refuse = |_: crate::entity::HalfEdgeKey,
-                  _: VertexKey,
-                  _: VertexKey|
-     -> Result<(VertexKey, VertexKey), BooleanError> {
+    let refuse = |_, _| {
         Err(BooleanError::JoinDesync {
             what: "a containment fallback's discard borders a kept face of its own operand",
         })
@@ -11252,7 +11259,7 @@ mod tests {
                 } if *cap == out
             )
         };
-        let pair = |refusal| super::PairVerdict {
+        let pair = |refusal| super::PairOutcome {
             a_face: a.0,
             a_kind: a.1,
             b_face: b.0,
@@ -12192,7 +12199,7 @@ mod tests {
 
         let body = crate::test_support_fixtures::geometric_cube::<f64>(Tol::witness()).body;
         let piece = body.faces().map(|(f, _)| f).next().unwrap();
-        let bounds = |c| crate::boolean::incident(&body, [c, Cell::Face(piece)]);
+        let bounds = |c| crate::cell::incident(&body, [c, Cell::Face(piece)]);
         let side = body
             .edges()
             .map(|(e, _)| Cell::Edge(e))
