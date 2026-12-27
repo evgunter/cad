@@ -41,7 +41,7 @@ use geom_core::k_stats::{
     self, Answer, Answered, AttemptEnd, Says, decide, decide_nonzero, straddle,
 };
 use geom_core::{
-    Band, Decide, Indeterminate, Margin, MarginDiag, NonzeroSign, Point3, Real, Rounded, Sign,
+    Band, Decide, Indeterminate, Margin, MarginDiag, NonzeroSign, Point3, Real, Rounded, Sign, Vec3,
 };
 
 use super::carrier_distance::Run;
@@ -2217,17 +2217,20 @@ fn line_sphere<T: ScalarLanes>(
     surface: &geom::Surface<T>,
     band: Band,
 ) -> Result<Pose<T>, Refused<T>> {
-    line_sphere_read(line, sphere, band).pose(span, on, surface, band)
+    let (center, radius) = sphere;
+    line_sphere_read((line.origin - center, line.dir.get()), radius, band)
+        .pose(span, on, surface, band)
 }
 
-/// [`line_sphere`]'s span-free half.
+/// [`line_sphere`]'s span-free half, the line stated from the sphere's
+/// centre ([`super::line_quadric::sphere_quadratic`]).
 pub(super) fn line_sphere_read<T: Decide>(
-    line: geom::Line<T>,
-    (center, radius): (Point3<T>, T),
+    line: (Vec3<T>, Vec3<T>),
+    radius: T,
     band: Band,
 ) -> LineQuadric<T> {
-    let centred = super::line_quadric::sphere_quadratic(line, (center, radius));
-    discriminant(&centred, (line.dir.get().norm_squared(), radius), band)
+    let centred = super::line_quadric::sphere_quadratic(line, radius);
+    discriminant(&centred, (line.1.norm_squared(), radius), band)
 }
 
 /// **The wall's and the sphere's discriminant** (`EdgeFacePose::Disc`):
