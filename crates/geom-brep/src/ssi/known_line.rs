@@ -395,6 +395,34 @@ mod tests {
         }
     }
 
+    /// The farther of the two is the line's distance, whichever it is, and
+    /// each is charged to the pad: here a row flat in its plane and off its
+    /// wall.
+    #[test]
+    fn a_line_farther_off_its_wall_than_off_its_partner_is_as_far_as_that() {
+        let extent = geom_core::test_support::fixture_lever(Interval::point(1.0));
+        let ask = |off_partner: f64, off_wall: f64| {
+            let sine = Interval::point(0.5);
+            let bounds = super::Bounds {
+                off_partner,
+                off_wall,
+                sine,
+            };
+            bounds.certify(extent, band(), ("far", "level"))
+        };
+        for (off_partner, off_wall) in [(1e-10, 5e-10), (5e-10, 1e-10)] {
+            let (certificate, pad) = ask(off_partner, off_wall).expect("proved");
+            assert_eq!(certificate.hull_sup, 5e-10);
+            assert_eq!(certificate.on_locus_max, 5e-10);
+            let want = off_wall + (off_partner + off_wall) / 0.5;
+            assert!(
+                pad >= want && pad <= want * (1.0 + 1e-12),
+                "{pad:e} {want:e}"
+            );
+        }
+        assert!(ask(0.0, 1e-7).is_err() && ask(1e-7, 0.0).is_err());
+    }
+
     #[test]
     fn a_row_that_is_not_the_whole_section_is_refused() {
         // Off the plane, past the band and in it: how far is a bound, which
