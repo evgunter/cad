@@ -733,6 +733,49 @@ pub(crate) mod tests {
         }
     }
 
+    /// **The spheroid arm answers the outward normal at the base vertex**,
+    /// at 1.5:1 and a hundred to one either way, with the face's sense
+    /// folded once: `(cos v/a, sin v/c)` in the meridian of a vertex at
+    /// chart latitude `v`, normalised.
+    ///
+    /// Mutant: the normal from the centre, a sphere's.
+    #[test]
+    fn the_spheroid_arm_reads_the_outward_normal_at_the_vertex() {
+        for (a, c) in [(1.0, 1.5), (1.5, 1.0), (1.0, 100.0), (100.0, 1.0)] {
+            for (sense, sign) in [
+                (geom_brep::FaceSense::ALONG, 1.0),
+                (geom_brep::FaceSense::AGAINST, -1.0),
+            ] {
+                let p = raw_prism(3, Tol::witness());
+                let face = p.face_side[0];
+                let mut body = p.body;
+                let vertex = corners(&body, face)[0];
+                let at = *body
+                    .get_point(body.get_vertex(vertex).unwrap().point)
+                    .unwrap();
+                let (sin, cos) = 0.6_f64.sin_cos();
+                let centre = at - Vec3::new(a * cos, 0.0, c * sin);
+                body.set_face_surface(
+                    face,
+                    crate::construction::FaceSurface::New {
+                        surface: geom::Surface::Spheroid {
+                            frame: geom::Frame::new(centre, Vec3::unit_z(), Vec3::unit_y()),
+                            radii: geom::SpheroidRadii::fixture(a, c, Tol::witness()),
+                        },
+                        sense,
+                    },
+                )
+                .unwrap();
+                let got = resolve(&body, vertex, sector_of(&body, vertex, face), band())
+                    .expect("the spheroid arm resolves");
+                assert_eq!(got.carrier, SectorCarrier::Spheroid);
+                let want = Vec3::new(cos / a, 0.0, sin / c).normalize() * sign;
+                let n = got.at_vertex.tangent();
+                assert!((n - want).norm() < 1e-12, "({a}, {c}), {sense:?}: {n:?}");
+            }
+        }
+    }
+
     /// **The torus arm answers the tube's outward normal at the base
     /// vertex.** A torus is installed on a prism side face so that one
     /// of the face's vertices sits on the tube at a general minor angle

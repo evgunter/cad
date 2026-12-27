@@ -122,8 +122,6 @@ fn cut_by_a_slab(radii: (f64, f64), (from, to): (f64, f64), placed: bool, first:
 
 /// **A slab over a pole takes the cap off a spheroid**, and what is left
 /// measures its closed form.
-///
-/// Mutant: the sector's normal read as a sphere's, radial.
 #[test]
 fn a_slab_takes_the_cap_off_a_spheroid() {
     cut_by_a_slab((1.0, 1.5), (0.6, 3.0), false, 1);
