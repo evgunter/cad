@@ -7,11 +7,11 @@ use geom::StoresFoot;
 use geom_brep::SketchLine;
 use geom_brep::curve_pair::{
     Hit, InOnePlane, MeetFault, MeetKind, MeetUnread, Meeting as Met, MeetingKind, SketchSpan,
-    SketchSpanRefusal, SpanEnd,
+    SketchSpanRefusal, SpanEnd, SpanRegion,
 };
 use geom_core::{Band, Decide, UnitVec2};
 
-use crate::seg::{ArcSpan, PairRefusal, Seg, SegKind, SharedEnds};
+use crate::seg::{ArcSpan, Closed, PairRefusal, Seg, SegKind, SharedEnds};
 use crate::validate::Meeting;
 
 /// **Why how two segments meet was not read**, and no margin says how far
@@ -104,6 +104,55 @@ fn span<T: Decide>(seg: &Seg<T>) -> Result<SketchSpan<T>, PairRefusal> {
     };
     let span = span.map_err(|why| PairRefusal::Unread(PairUnread::Span(why)))?;
     Ok(if whole { span.endless() } else { span })
+}
+
+/// **Where each segment of a profile can lie**, read once a segment, so that the
+/// planar reader is not asked of two that stand apart.
+///
+/// Two past the escalation of each other have no meeting and nothing undecided
+/// between them, so what is passed over is [`Meeting::Clear`], also where the reader would
+/// leave it open for a touch of the two whole carriers. It is not a reading, and
+/// leaves nothing on the log. Where the segments lie leaves what an ellipse arc's frame
+/// rests on, once an arc.
+pub(crate) struct Regions(Vec<Vec<Place>>);
+
+/// Where one segment can lie, `None` where it is no span, and whether its pairs all
+/// come to the planar reader.
+struct Place {
+    region: Option<SpanRegion>,
+    read: bool,
+}
+
+impl Regions {
+    /// Of a profile's segments; of none where no pair comes to the planar reader.
+    pub(crate) fn of<T: Decide>(loops: &[Vec<Seg<T>>]) -> Self {
+        let read = |s: &Seg<T>| Closed::of(s).is_none();
+        if !loops.iter().flatten().any(read) {
+            return Self(Vec::new());
+        }
+        let place = |s: &Seg<T>| Place {
+            region: span(s).ok().map(|s| s.region()),
+            read: read(s),
+        };
+        Self(
+            loops
+                .iter()
+                .map(|l| l.iter().map(place).collect())
+                .collect(),
+        )
+    }
+
+    /// **Whether a pair is passed over**: one that comes to the planar reader and
+    /// stands apart ([`SpanRegion::parts_from`]).
+    pub(crate) fn part(&self, one: (usize, usize), two: (usize, usize), band: Band) -> bool {
+        let at = |(l, s): (usize, usize)| self.0.get(l)?.get(s);
+        at(one).zip(at(two)).is_some_and(|(a, b)| {
+            (a.read || b.read)
+                && a.region
+                    .zip(b.region)
+                    .is_some_and(|(a, b)| a.parts_from(&b, band))
+        })
+    }
 }
 
 /// The end of the first segment and the end of the second that are one

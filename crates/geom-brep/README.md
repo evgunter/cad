@@ -1028,7 +1028,8 @@ closed form for an analytic surface, and from the control net for a
 spline. It is built in arena order, with every tie broken and no hashing
 (`crates/bvh`). The boolean's edges against faces, the separation of
 placed parts, the census at rest, clearance, and picking in the viewport
-use it. *Not yet*: the intersection search (C3;
+use it. A sketch's validation drops a pair of segments by their boxes alone,
+without the tree (`curve_pair::SpanRegion`). *Not yet*: the intersection search (C3;
 `work/ssi/the-intersection-search-does-not-use-the-box-tree.md`).
 
 ### NURBS scope

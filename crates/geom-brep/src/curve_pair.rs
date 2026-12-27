@@ -78,7 +78,7 @@ pub use apart::PartsUnread;
 pub use beside::{BesideRead, apart_past_ends, parts_that_run_on};
 pub use kind::{Flank, MeetingKind, Parting};
 pub use on_surface::OnSurfaceRead;
-pub use plane::{InOnePlane, PlanePairRefusal, SketchSpan, SketchSpanRefusal};
+pub use plane::{InOnePlane, PlanePairRefusal, SketchSpan, SketchSpanRefusal, SpanRegion};
 pub use polish::PolishRead;
 pub use pose::EdgePairPose;
 pub use pose::PairWindowRead;

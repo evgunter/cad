@@ -2185,12 +2185,17 @@ fn validate_loops<T: StoresFoot, L: LoopInput<T>>(
         }
 
         // 3: simplicity — every unordered segment pair, adjacency
-        // discounted only at the shared vertex.
+        // discounted only at the shared vertex. Two that stand apart are not
+        // read (`meeting::Regions`).
+        let regions = crate::meeting::Regions::of(&loop_segs);
         for li in 0..loops_in.len() {
             for si in 0..loop_segs[li].len() {
                 // Same-loop partners after si, then every segment of
                 // later loops (deterministic order, first error wins).
                 for sj in (si + 1)..loop_segs[li].len() {
+                    if regions.part((li, si), (li, sj), band) {
+                        continue;
+                    }
                     judge_pair(&loop_segs, (li, si), (li, sj), band).map_err(|mut refused| {
                         if let ProfileError::MeetingUndecided { smooth, .. } = &mut refused {
                             let n = loop_segs[li].len();
@@ -2203,6 +2208,9 @@ fn validate_loops<T: StoresFoot, L: LoopInput<T>>(
                 }
                 for lj in (li + 1)..loops_in.len() {
                     for sj in 0..loop_segs[lj].len() {
+                        if regions.part((li, si), (lj, sj), band) {
+                            continue;
+                        }
                         judge_pair(&loop_segs, (li, si), (lj, sj), band)?;
                     }
                 }
