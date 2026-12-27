@@ -23,6 +23,96 @@ deleted only after the differential agrees. Not part of it: the joint
 pass (`seg::joint_tangency`, `junction_turn`, `coincident` and the
 turn at an authored vertex) and the fillet constructions.
 
+## Measured before any switch
+
+At 166c74468de, lines and circular arcs alone. Each `Profile::validate` of a run was put
+to both readers, pair by pair, and where they differ the two were judged from their
+stored numbers at 40 digits, by neither reader. A loop's verdict counts
+`judge_opposite`, which stands beside either.
+
+| validations of | both alike | `seg` refuses, the reader answers | the reader refuses, `seg` answers |
+|---|---|---|---|
+| `profile`'s suite | 25,182 | 249 | 15 |
+| `sweep`'s suite | 8,418 | 25 | 0 |
+| the demo tour, whole | 11,740 | 0 | 0 |
+
+- **Of the 249**, 176 have nothing within ε but the corner: the reader is right. 51 cross
+  at 1 to 10 ε from the corner, nearly all of them drawn arcs of a megametre and more. 8
+  run together without crossing. 14 cross further off: nine of the same large arcs at
+  some 15 ε, and five readings of corners whose legs run together past the crossing.
+- **`judge_opposite` is then needed by one loop** of the 1,822 that it refuses.
+- **The 15 are the switch's cost, and six kinds**:
+  - a rounded rectangle known to ± 0.01, at `Sym<Interval>`: its smooth joint is
+    undecided (`PairGap`). **This one is a document's own shape**;
+  - a lens of two arcs of gap 10.2 to 1000 ε, over `Interval`;
+  - a shallow crossing beside a boxed corner
+    ([`a-boxed-corners-own-root-could-be-excused-by-the-depth-of-its-lobe`](a-boxed-corners-own-root-could-be-excused-by-the-depth-of-its-lobe.md));
+  - at `f64`, an arc of nearly a full turn whose neighbour crosses it 150 ε from their
+    corner, inside the 288 ε that they run together: `Crossing`, where it is the corner's;
+  - two drawn continuations off an arc, one a crossing of that kind and one with no
+    crossing at all, read as `Crossing`;
+  - two drawn lenses whose crossing is some 8 and 10 ε off its corner, left without a kind, and a
+    loop of 1e8 m sides, which is refused later either way.
+
+**The suites with the reader in place**: 34 of `profile`'s 1,065 are red, and 2 of
+`sweep`'s 3,159 (of its integration tests). `sweep`'s two pin that `seg` refuses a lens
+of kilometres that is sound. Of `profile`'s most name a gate of `seg`'s, or which pair of
+a loop is refused first; the rows of the six kinds above are the rest.
+
+## The slivers
+
+80,000 drawn corners, half the reach fuzz's `joint` and half legs near tangent, `f64`
+at 1e-9. The reader excuses 7,728 that `seg` refuses, and refuses 3,811 that `seg`
+excuses. Judged: 900 and 100 of them.
+
+| of the 7,728 | share |
+|---|---|
+| nothing within ε past 10 ε from the corner, no crossing: `seg`'s refusal is of the carriers | 66% |
+| the legs run together, mostly for more than 1e4 ε, and part without crossing | 23% |
+| the same, and they cross in that run | 10% |
+| a crossing past the run | none |
+
+**The first two are the rule as it stands.** DESIGN `[topology.census]` and
+`crates/profile/README.md` ("not how long two neighbours run together past their joint")
+do not measure how far a corner's legs run together. The third passes too where the crossing is the
+neighbourhood's, which is what C5's stretch says; `seg` calls most of them a tangency.
+
+Of the 3,811, 92% have legs that run together for more than 1e4 ε. 19% also cross in it.
+
+**What a lobe at a corner still gets, once `seg`'s pairs move over**
+(`a-corners-own-crossing-is-refused-by-the-plane-reader`): the reader excuses a crossing
+at a corner where the two part by up to `ε/√2` before it.
+
+- A lobe between `ε/√2` and ε is refused, as a crossing or a tangency.
+- Most cusps on nearly concentric circles are then `MeetingUndecided`, and some validate,
+  so `a_cusp_on_near_concentric_carriers_refuses_its_crossing` changes for those. Bodies
+  built from such loops, to 0.95 ε deep and 0.33 rad along, were right or refused typed.
+- `seg` refuses a lobe of any depth past 10 ε from its corner, so until then a circle's arc
+  is refused where an ellipse's validates.
+
+## What it costs a sketch
+
+One `Profile::validate`, ms, optimised with debug assertions on, the best of several. The
+outline is every other side an arc; the plate is a square with round holes of two arcs.
+*Spared* passes over a pair whose two regions stand apart by more than the escalation
+(`crates/profile/src/meeting.rs`, `Regions`), which the pairs of an ellipse arc do
+today. `seg` and *spared* are of one run, and the reader's column of an earlier one.
+
+| | `seg` | the reader | spared |
+|---|---|---|---|
+| outline of 4, `f64` / `Interval` / `Sym<Interval>` | 0.01 / 0.05 / 1.5 | 0.05 / 0.42 / 4.2 | 0.04 / 0.25 / 3.6 |
+| of 40 | 0.41 / 1.3 / 22 | 6.5 / 69 / 900 | 0.45 / 1.9 / 31 |
+| of 400 | 37 / 102 / 2,180 | 640 / 6,720 / out of memory | 7.1 / 68 / 1,980 |
+| plate of 4 | 0.005 / 0.013 / 0.09 | 0.03 / 0.10 / 0.74 | 0.02 / 0.09 / 0.71 |
+| of 40 | 0.43 / 0.96 / 11 | 9.7 / 163 / 2,380 | 0.22 / 1.4 / 20 |
+| of 400 | 39 / 71 / 1,050 | not finished | 6.2 / 30 / 770 |
+
+- **It costs up to eight times `seg` on a sketch of 4 segments, and less than `seg` on one
+  of 400.** The two halves of a hole are in it, so they need no reading of their own.
+- **Not spared it cannot ship**: 400 segments at `Sym<Interval>` took the machine's 16 GB.
+- Loops lifted with box coordinates are refused before any pair is read, so no sketch over
+  a box is in the table.
+
 ## What changes (named in the tree, 2026-11-22)
 
 - `crates/profile/src/validate.rs` `judge_pair` reads each pair through
