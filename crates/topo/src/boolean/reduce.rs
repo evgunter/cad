@@ -107,6 +107,8 @@ geom_core::decisions! {
     pub enum PartInFaceRead {
         /// The end is short of the other edge's end.
         ShortOfEnd,
+        /// It is short of both: the question that the two readings answer.
+        Short,
         /// The end is on the other edge's line.
         OnLine,
     }
@@ -117,7 +119,7 @@ geom_core::decisions! {
 impl super::refusal_routes::OneQuestion for PartInFaceRead {
     fn question(self) -> BooleanDecision {
         match self {
-            Self::ShortOfEnd | Self::OnLine => {
+            Self::ShortOfEnd | Self::Short | Self::OnLine => {
                 BooleanDecision::Coincidence(Coincide::Sectors, DeclarationRead::Moot)
             }
         }
@@ -2590,12 +2592,20 @@ fn parts_at<T: crate::props::AtRestPolicy>(
         return Ok(false);
     }
     let dir = geom_core::UnitVec3::along(b - a).get();
-    for along in [(p - a).dot(dir), (b - p).dot(dir)] {
-        let floor = geom_core::DistanceFloor::of(along);
-        match geom_core::k_stats::decide_apart(PartInFaceRead::ShortOfEnd, floor, band)? {
-            geom_core::k_stats::Apart::Shown(_) => {}
-            geom_core::k_stats::Apart::NotShown(_) => return Ok(false),
-        }
+    // any-climb: pin — an_end_past_one_end_of_an_edge_parts_nothing_whatever_the_other_reads
+    let short = geom_core::ladder::climb_every(
+        PartInFaceRead::Short,
+        [(p - a).dot(dir), (b - p).dot(dir)],
+        |along| {
+            use geom_core::k_stats::{Apart, decide_apart};
+            let floor = geom_core::DistanceFloor::of(along);
+            let read = decide_apart(PartInFaceRead::ShortOfEnd, floor, band);
+            read.map(|read| matches!(read, Apart::Shown(_)))
+        },
+        |e| Ok(geom_core::ladder::Refusal::Margin(e.erased())),
+    )?;
+    if !short {
+        return Ok(false);
     }
     let on_line = |q: Point3<T>| {
         let off = Margin::of(line.distance(q));
@@ -11367,6 +11377,81 @@ mod contact_acc_rows {
             [0, 1, 2].map(|k| vec![crate::Backing::Decided(k)]).to_vec(),
             "each record cites its decision"
         );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod parts_at_rows {
+    use super::parts_at;
+    use crate::props::AtRestPolicy;
+    use geom_core::k_stats::Bracket;
+    use geom_core::test_support::members::{Draw, Off, Tally, band, off, trial};
+    use geom_core::{Interval, Point3, Real as _, Tol};
+
+    /// Whether a vertex at `at`, whose edge's other end is `far`, parts the edge from
+    /// the origin along x to `end`; `None` where it is refused.
+    fn parted<T: AtRestPolicy>(end: T, at: [T; 2], far: [T; 2]) -> Option<bool> {
+        let tol = Tol::witness();
+        let point = |[x, y]: [T; 2]| Point3::new(x, y, T::zero());
+        let mut body = crate::body::Body::<T>::new();
+        let from = body
+            .mvfs(point([T::zero(); 2]), geom_brep::FaceSense::ALONG)
+            .unwrap();
+        let site = crate::construction::MevSite::Lone {
+            r#loop: from.r#loop,
+        };
+        let line = body
+            .mev_line(site, point([end, T::zero()]), tol)
+            .expect("the edge is made");
+        let other = body
+            .mvfs(point([T::one(); 2]), geom_brep::FaceSense::ALONG)
+            .unwrap();
+        let v = (other.vertex, point(at));
+        parts_at(&body, line.edge, v, point(far), band(tol)).ok()
+    }
+
+    /// **A box of ends parts an edge where each of its members does**, and leaves
+    /// their record: the end inside the edge, about either end of it and about its
+    /// line.
+    #[test]
+    fn a_box_of_ends_parts_an_edge_as_its_members_do() {
+        let tol = Tol::witness();
+        let mut draw = Draw(0x1227_0001);
+        let mut tally = Tally::default();
+        for _ in 0..4_000 {
+            let along = draw.pick(&[0.0, 0.5, 0.5, 1.0]);
+            let at: [Off; 2] = [draw.moved(along, tol), draw.held_or_moved(0.0, tol)];
+            let far: [Off; 2] = [(2.0, 0.0, 0.0), draw.held_or_moved(0.0, tol)];
+            trial(
+                &mut tally,
+                (draw.half(tol), tol),
+                |p| {
+                    let end = Interval::from_f64(1.0);
+                    parted(end, at.map(|x| off(p, x)), far.map(|x| off(p, x)))
+                },
+                |p| parted(1.0, at.map(|x| off(p, x)), far.map(|x| off(p, x))),
+                || format!("{at:?} {far:?}"),
+            );
+        }
+        tally.holds("parts_at", 500);
+    }
+
+    /// **An end past one end of an edge parts nothing, whatever the other reads.**
+    /// Over the box it is decided to be no farther from the one than the band, and
+    /// from the other it is on both sides of that.
+    ///
+    /// Red where the first one that is undecided refuses.
+    #[test]
+    fn an_end_past_one_end_of_an_edge_parts_nothing_whatever_the_other_reads() {
+        let past = Tol::witness().eps() * Tol::witness().k();
+        let of = |x: f64| Interval::from_f64(x * past);
+        let at = Interval::from_bounds(0.9 * past, 1.1 * past);
+        let bracket = Bracket::open();
+        let read = parted(of(1.5), [at, of(0.0)], [of(9.0), of(0.0)]);
+        let left = bracket.finish();
+        assert_eq!(read, Some(false));
+        assert!(left.escalations.is_empty(), "{:?}", left.escalations);
     }
 }
 
