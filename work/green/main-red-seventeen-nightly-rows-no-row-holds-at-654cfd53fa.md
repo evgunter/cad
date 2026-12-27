@@ -86,3 +86,14 @@ nightlies), run alone at the ε above:
   lobes, the near-half-turn heading.
 
 The first six are next tried on PR 11713 itself (`57c015e2e1b`).
+
+On ONEROUND's PR 11713 (`57c015e2e1b`, "a stored direction is a unit vector,
+and a rigid motion changes no parameter"), at the same ε:
+
+- **turned red by PR 11713**, at main's own stop: the torus lens
+  (`SelfCheck(RingWinding)`, margin `Invalid`, where the op should build) and
+  the plate's moving hole (certifies in 4 leaves with 3 splits). Neither move
+  is what the PR set out to do (its body names refusals at the least ε after
+  many moves, not these), so each is to be pinned with a P2 on ONEROUND;
+- **still passing**, so the move is after PR 11713: the rod-cap sector, the
+  bored triangle, the loft-cut brick, `p3`.
