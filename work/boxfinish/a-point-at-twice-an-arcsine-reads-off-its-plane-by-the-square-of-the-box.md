@@ -105,10 +105,10 @@ the folds; "off" is the dial `trig_of_asin` shut, and nothing else.
 ∩ and ∪ of the box and the ball answer as − does, at 6e-7, 7e-7, 1e-6, 2e-6, 1e-5, 1e-4 and 1e-3. The rod is the document
 of `a_flared_rod_certifies_over_a_box_on_its_radius`: a rod of radius 1 ± and length 2 with a 60° flare of tube radius 0.5.
 
-**The box and ball need the read door's third method too, or did on the main before.** PR 10478 places a corner's divider
-beside the ball at an eighth of a turn, and with the folds the margin that is left is `u − |u|`, `u` positive over the
-whole box. That is no identity and the tier may not prove it. The read door's first two methods read the expression as it
-was built and its plain form, and neither is that short. PR 11768 reads the early form.
+**The box and ball at 6e-7, 7e-7 and 1e-6 answer alike without PR 11768**, on main `bc19e36a7b` with the folds alone (−;
+at 1e-6 ∩ and ∪ too). On main `e3c2872b30` they did not: PR 10478 had placed a corner's divider beside the ball at an eighth
+of a turn, which came in as `f64`'s number for it, and ±1e-6 was refused until the divider's turn was written as a share of the
+whole one (PR 11820) and more besides. Which later merge took the rest away was not looked for.
 
 **An eighth of a turn's cosine, read as `√2/2` where rule H reads `sin(π/6)`,** was needed on that earlier main and moves
 none of the widths above on this one, so it is not in the unit.
