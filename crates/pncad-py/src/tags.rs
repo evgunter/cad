@@ -1485,6 +1485,7 @@ pub fn profile_error_tag(err: &ProfileError) -> &'static str {
         ProfileError::EmptyLoop { .. } => "empty_loop",
         ProfileError::DegenerateSegment(_) => "degenerate_segment",
         ProfileError::NearFullArc(_) => "near_full_arc",
+        ProfileError::ArcPastRoundingReach { .. } => "arc_past_rounding_reach",
         ProfileError::InconsistentArc { .. } => "inconsistent_arc",
         ProfileError::ArcBelowSceneResolution { .. } => "arc_below_scene_resolution",
         ProfileError::InconsistentEllipse { .. } => "inconsistent_ellipse",

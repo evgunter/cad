@@ -231,6 +231,7 @@ mod overlap;
 #[cfg(test)]
 mod overlap_touch_rows;
 mod point_touch;
+mod screw_parts;
 pub(crate) mod section_cert;
 mod section_table;
 #[cfg(test)]
@@ -4139,6 +4140,23 @@ impl<T: crate::props::AtRestPolicy> BooleanReduction<T> {
     }
 }
 
+/// How a screw's wall stands to a face that the Boolean cannot cut it with
+/// ([`PairRefusalSite::ScrewStand`], [`geom_brep::screw_stand::ScrewStand`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ScrewMeets {
+    /// The face is shown to cross it, and is neither a plane square to the
+    /// screw's axis nor a cylinder about it.
+    Crosses,
+    /// The face is a cylinder about the axis, and the wall is shown to run
+    /// along it, or to touch it and turn back.
+    Along,
+    /// The face is a cylinder about the axis, whose radius is that of a corner
+    /// of the thread's section.
+    Corner,
+    /// How they stand is not read.
+    Unread,
+}
+
 /// Which site raised [`BooleanError::CurvedPairUnsupported`]. They
 /// share one meaning — this pair of face kinds has no sound lane under
 /// this op — and differ in when it is known.
@@ -4147,10 +4165,10 @@ pub enum PairRefusalSite {
     /// The operand gate, up front: a kind with no wired arm whose box
     /// may meet an undeclared face of the other operand.
     OperandGate,
-    /// The operand gate, up front: a screw's wall and a face that neither
-    /// keeps clear of it nor is a plane square to its axis
+    /// The operand gate, up front: a screw's wall and a face that is not
+    /// shown to keep clear of it, and that no arm reads it against
     /// ([`geom_brep::screw_stand`]).
-    ScrewStand,
+    ScrewStand(ScrewMeets),
     /// The crossings path's interior-loop guard, after the reduction:
     /// the section certificate (`section_cert`) could not certify a face
     /// pair free of a closed loop interior to both faces — an
@@ -7044,6 +7062,12 @@ impl BooleanError {
                 open: ShellOpen::Witnesses(Some(first)),
                 ..
             } => first.refusal(),
+            // The two faces' senses in band are an abort of that reader's
+            // query, and in band here.
+            Self::ShellWitnessExhausted {
+                open: ShellOpen::Pair { why, .. },
+                ..
+            } => why.refusal().or(Ok(Refusal::InBand)),
             Self::ShellWitnessExhausted { .. } => Ok(Refusal::InBand),
             Self::JoinPartnersTied | Self::JoinPairsTied => Ok(Refusal::InBand),
             Self::JoinUndecided(u) => u.refusal(),
@@ -7624,23 +7648,41 @@ impl BooleanError {
                 kind.word(),
             ),
             Self::CurvedPairUnsupported {
-                site: PairRefusalSite::ScrewStand,
+                site: PairRefusalSite::ScrewStand(meets),
                 operand,
                 other_kind,
                 ..
             } => write!(
                 f,
-                "a screw's wall of the {} operand may meet the {} operand's {} face, and the \
-                 Boolean can only cut such a wall square to the screw's axis so far. Recourse: \
-                 {}",
+                "a screw's wall of the {} operand {} the {} operand's {} face{}. Recourse: {}",
                 operand_word(*operand),
+                match meets {
+                    ScrewMeets::Crosses => "crosses",
+                    ScrewMeets::Along => "runs along, or touches,",
+                    ScrewMeets::Corner => "has a corner of its section on",
+                    ScrewMeets::Unread => "may meet",
+                },
                 operand_word(operand.other()),
                 other_kind.word(),
+                match meets {
+                    ScrewMeets::Crosses | ScrewMeets::Unread =>
+                        ", and the Boolean can only cut such a wall square to the screw's axis, or \
+                         round about it, so far",
+                    ScrewMeets::Along | ScrewMeets::Corner =>
+                        ", and the Boolean can only cut such a wall where it passes clean through \
+                         the face",
+                },
                 match other_kind {
-                    geom::SurfaceKind::Cylinder =>
-                        "draw a shank or a hole about the thread's axis wider than the thread's \
-                         crest, or thinner than its root, by a thousandth of its radius or more, \
-                         or keep it clear of the thread's whole length",
+                    geom::SurfaceKind::Cylinder => match meets {
+                        ScrewMeets::Along | ScrewMeets::Corner =>
+                            "make the shank, the bar or the hole wider or thinner than it is by a \
+                             hundredth of its radius or more",
+                        ScrewMeets::Crosses | ScrewMeets::Unread =>
+                            "draw a shank, a bar or a hole about the thread's own axis, and wider \
+                             or thinner than the thread is at its crest and at its root by a \
+                             hundredth of its radius or more, or keep it clear of the thread's \
+                             whole length",
+                    },
                     geom::SurfaceKind::Plane =>
                         "turn or trim the other part so that its flat faces at the thread are \
                          square to the axis, or keep that face clear of the thread's whole length",
@@ -8340,6 +8382,15 @@ impl BooleanError {
                  solid on opposite sides of the other. Recourse: if they nearly touch, \
                  move them clearly together or apart",
                 operand_word(*operand)
+            ),
+            Self::ShellWitnessExhausted {
+                open: ShellOpen::Pair { .. },
+                ..
+            } => write!(
+                f,
+                "the solids share a surface, and whether two of its faces lie on one \
+                 another or only touch is too close to tell. Recourse: move the two \
+                 clearly together or apart"
             ),
             Self::ShellWitnessExhausted {
                 operand,
@@ -10641,6 +10692,18 @@ pub(in crate::boolean) enum DistinctGlue<T: Real> {
     /// C4's `Junction`: the faces end on one rim and meet nowhere else
     /// near it.
     Junction(GluedJunction<T>),
+}
+
+impl<T: Real> DistinctGlue<T> {
+    /// The curve that a tangency was read along, with the stretch of it that
+    /// both faces' extents along it hold. `None` on a rim that both faces end
+    /// on, a junction's or a tangency's, where they meet by what they are.
+    pub(in crate::boolean) fn stretch(&self) -> Option<(crate::rim_wedge::Locus<T>, (T, T))> {
+        match self {
+            Self::Tangent(tangency) => tangency.curve.zip(tangency.overlap),
+            Self::Junction(_) => None,
+        }
+    }
 }
 
 /// **A rim junction the glue door glued** (C4's `Junction`): two faces
@@ -14106,12 +14169,21 @@ mod tests {
             },
             BooleanError::CurvedPairUnsupported {
                 op: None,
-                site: PairRefusalSite::ScrewStand,
+                site: PairRefusalSite::ScrewStand(ScrewMeets::Crosses),
                 operand: Operand::A,
                 face,
                 kind: geom::SurfaceKind::Approx,
                 other_face: face,
                 other_kind: geom::SurfaceKind::Sphere,
+            },
+            BooleanError::CurvedPairUnsupported {
+                op: None,
+                site: PairRefusalSite::ScrewStand(ScrewMeets::Corner),
+                operand: Operand::A,
+                face,
+                kind: geom::SurfaceKind::Approx,
+                other_face: face,
+                other_kind: geom::SurfaceKind::Cylinder,
             },
             BooleanError::CurvedPairUnsupported {
                 op: Some(BooleanOp::Union),

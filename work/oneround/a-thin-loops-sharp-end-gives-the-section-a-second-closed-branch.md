@@ -2,7 +2,7 @@
 id: a-thin-loops-sharp-end-gives-the-section-a-second-closed-branch
 kind: issue
 title: A thin loop's sharp end gives the section a second closed branch, certified and off the curve
-status: open
+status: dispatched
 opened: 2026-12-27
 priority: P1
 cost: H
