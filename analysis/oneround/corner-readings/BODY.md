@@ -152,7 +152,7 @@ In `injective::presentation_rows`, unless marked `clearance`.
 | `a_corner_enclosed_wider_than_a_joint_is_named_nowhere_in_it` | a rectangle's corner names the vertex whatever the enclosure's width, or nowhere inside one |
 | `a_side_inside_a_lines_enclosure_is_not_open` | a side is open inside a line's enclosure |
 | `a_cell_off_a_line_is_empty_only_with_nothing_facing_it_between` | a line facing the one a cell is past, or clipped by, is not looked for outside the cell's list |
-| `past_an_edges_joint_end_the_other_edge_says_what_is_behind` | past an edge's end inside a joint, a cell is read empty by the edge's line alone, or a corner's convexity is not asked |
+| `past_an_edges_joint_end_the_other_edge_says_what_is_behind` | past an edge's end inside a joint, a cell is read empty by the edge's line alone, whatever the vertex's other edge does |
 | `an_edge_off_the_way_to_a_line_leaves_the_cell_empty` | a facing line counts wherever its edge runs, or a curved edge anywhere does, or none does |
 | `a_cell_inside_two_facing_lines_is_presented_whole` | a line that cuts nothing off the cell is asked too |
 | `a_facing_line_is_asked_at_every_copy` | only a facing line's copy nearest the cell is asked |
@@ -262,27 +262,32 @@ its crown, which main refuses with the same words.
 
 Main is merged at `e75c82f958` (and before that at `8199263fc2`, main below).
 
-On `506a08b1b5`, the last head that changes code:
+On `af61d020a6`, the last head that changes what the code does. `8e951ab6e6`
+after it adds rows alone, and what follows that is comments and this text:
 
 - The unit's rows (`presentation_rows`, the reflex-corner bodies, the cone
   top, the node bodies) at the default ε, 1e-6 and the least ε
-  (`1.37e-12`): 711 of 711 at each.
+  (`1.37e-12`): 714 of 714 at each.
+- Fast sets of `geom-core`, `topo`, `sweep` and `editor-core`, default ε:
+  15,990 of 15,990.
 - The slow rows of `clearance`, `injective` and
   `self_intersection_proves_injectivity`, default ε: 245 of 245. At the
   least ε: 232 of 245. The 13 that fail there fail on main `e75c82f958` too.
   Main fails 14: the fourteenth is the cone top's row, whose pin of a refusal
   is gone here.
 
-On `bcc8ae5d8b`, before a side inside a line's enclosure stopped being open:
+On `8e951ab6e6`:
 
-- Fast sets of `geom-core`, `topo`, `sweep` and `editor-core`, default ε:
-  15,987 of 15,987.
-- The two soundness rows, random rods through a tube and every poked
-  crown, default ε: both pass.
+- Fast `topo` lib rows, default ε: 5,929 of 5,929.
 - Clippy with `-D warnings`: the four crates with all targets and features,
   and each `--lib` with default features. `rustdoc` on `topo`, `geom-core` and
   `sweep` with the doc gate's lints. Format, `work.py lint`,
-  `check-gate-features.py --members`, and the 85 gates.
+  `check-gate-features.py --members`, and the 85 gates against `e75c82f958`.
+
+On `bcc8ae5d8b`, before `Behind`, and not again since:
+
+- The two soundness rows, random rods through a tube and every poked
+  crown, default ε: both pass.
 
 On `e3fd64ad0a`, before the claims took their types, and not again since:
 
@@ -296,9 +301,11 @@ On `e3fd64ad0a`, before the claims took their types, and not again since:
   `a_rod_turned_in_the_tangent_plane_builds_in_every_order` run apart: 4,346 s
   here and 4,340 s on main.
 
-The changes behind the table above were each made alone on `bcc8ae5d8b`: 49
-changes against the fast `topo` lib rows, which are 5,923 of 5,923 green
-without them. 48 are red. The other is the edge covering only to its near
-bound, which loses the bodies named under the table.
+The changes behind the table above were each made alone on `af61d020a6`,
+against the fast `topo` lib rows: 55 changes, 50 of them red. Four more are red
+by the rows that `8e951ab6e6` adds, and a 56th, made there, by the row on an
+edge's end inside a joint. The last is the edge covering only to its
+near bound, which loses the bodies named under the table (planted on
+`031a9c6c82`).
 
 The commits of this branch carry the harness's co-author trailer.

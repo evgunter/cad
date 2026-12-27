@@ -32114,10 +32114,9 @@ mod presentation_rows {
     /// cell below it starts at `u = ½`, so a way up in its first `2ε` may miss
     /// the edge. Convex, the other edge leaves `V` upward, and the cell is
     /// empty. Reflex, it leaves downward with the face on its left, so the
-    /// strip is the face's: the cell is presented by it, and not read empty.
-    /// The cell across the line as well is not presented in either, as a corner
-    /// that is not convex. Red if the cell is read empty by the line alone, or a
-    /// corner's convexity is not asked.
+    /// strip is the face's: the cell is presented by it, and not read empty,
+    /// and the cell across the line as well is not presented. Red if the cell is
+    /// read empty by the line alone.
     #[test]
     fn past_an_edges_joint_end_the_other_edge_says_what_is_behind() {
         let wide = 0.5 + 2.0 * band().zero();
