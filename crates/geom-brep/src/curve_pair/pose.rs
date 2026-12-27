@@ -2224,7 +2224,7 @@ struct LineRead<T> {
 ///
 /// Its question is `EdgePairPose::StandsApart`, with
 /// `EdgePairPose::EndToEnd` beside a no. Not apart, [`route`] answers, or for
-/// two lines [`beside`] first, which takes whether they lie end to end. The
+/// two lines [`Laid::lie`], which takes whether they lie end to end. The
 /// second line is read only where the first's readings hold nothing apart.
 fn screened<T: Decide>(rate: T, along: &[&dyn Fn() -> LineRead<T>], band: Band) -> Screen {
     let readings = || {
