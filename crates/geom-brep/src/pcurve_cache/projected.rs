@@ -224,9 +224,9 @@
 //! across the break.
 //!
 //! **The image's end reads the chart's degenerate edge.** At the apex the
-//! image's point is `(α(G(t_p)), v₀)`: `v` is the carrier's, the apex's own
-//! `v₀` at a true apex end, and the azimuth the end's limit along the edge, the
-//! node ray's. `S(u, v₀)` is the apex for every `u`, so the end's point is
+//! image's point is `(α(G(t_p)), v₀)`: `v` is the carrier's, the apex's
+//! own `v₀` at a true apex end, and the azimuth the end's limit along the
+//! edge, the node ray's. `S(u, v₀)` is the apex for every `u`, so the end's point is
 //! the apex whatever the azimuth reads, and reading it off `G` only
 //! makes the image continuous up to its end.
 //!
@@ -234,8 +234,7 @@
 //! 4 grades each end span toward the apex (`apex_cuts`, a schedule), so
 //! the part ending at the apex has a reach under a share of the band, and
 //! bounds that part whole by its distance from the apex and the image's
-//! (`apex_reading`), which reads no
-//! azimuth. Every other part reads its incidence, its Lipschitz bound and
+//! (`apex_reading`), which reads no azimuth. Every other part reads its incidence, its Lipschitz bound and
 //! the pole term (the dropped apex control's radial part, zero at a true
 //! apex end) on its own floors. The pieces and parts by the apex lie
 //! within the band of the axis by construction, so on such an image each
@@ -1020,8 +1019,7 @@ impl<T: Real> ProjectedImage<T> {
     /// decided the branch at derivation, so the image decides nothing
     /// here and evaluates at every scalar.
     fn raw(&self, p: Vec3<T>, k: usize) -> Point2<T> {
-        let read = self
-            .chart
+        self.chart
             .channels()
             .read((p.x, p.y, p.z), |angle, direction| match angle {
                 ChartAngle::Azimuth => direction.about(self.theta(k)),
@@ -1031,8 +1029,7 @@ impl<T: Real> ProjectedImage<T> {
                     unreachable!("a spindle sheet has no projected chart (`chart_at` refuses it)")
                 }
             })
-            .uv;
-        Point2::new(read.x, read.y)
+            .uv
     }
 
     /// [`Self::raw`] with the azimuth read at `at` (the reduced radial's
@@ -2200,6 +2197,7 @@ pub(crate) fn chart_frame<T: Real>(surface: &Surface<T>) -> Option<(Point3<T>, [
     let (axis, u_ref) = (frame.axis(), frame.u_ref());
     Some((frame.origin(), [u_ref, axis.cross(u_ref), axis]))
 }
+
 fn to_frame<T: Real>(v: Vec3<T>, e: &[Vec3<T>; 3]) -> Vec3<T> {
     Vec3::new(v.dot(e[0]), v.dot(e[1]), v.dot(e[2]))
 }
@@ -2994,9 +2992,9 @@ fn point(x: f64) -> Interval {
 
 impl Meters<geom_core::Interval> {
     /// **A nappe's reading**, on a cone's own metres: a bound on the
-    /// distance from its nappe of a part whose `|f|` is at most `f`. With `w` the
-    /// axial part ([`cone_axial`]), `σ` the nappe's sign and `a` the signed
-    /// distance from the nappe's generator line and `s` the foot along it
+    /// distance from its nappe of a part whose `|f|` is at most `f`. With
+    /// `w` the axial part ([`cone_axial`]), `σ` the nappe's sign and `a`
+    /// the signed distance from the nappe's generator line and `s` the foot along it
     /// ([`foot_along`]), a point is exactly `√(a² + min(0, s)²)` away: off
     /// the line where its foot is on the nappe, and as far as the apex
     /// where it is behind it. So the reading is a bound on `|a|` and the
@@ -3495,8 +3493,7 @@ fn axis_run<S: geom_core::Arithmetic>((radius, sin, cos): (S, S, S)) -> S {
 }
 
 /// The foot on its nappe's generator line of the point at `ρ`, `above` its
-/// apex's plane on the nappe's side, along the line
-/// from the apex: `ρ sin α + above·cos α`, behind the apex where negative.
+/// apex's plane on the nappe's side, along the line from the apex: `ρ sin α + above·cos α`, behind the apex where negative.
 fn foot_along((sin, cos): (Interval, Interval), rho: Interval, above: Interval) -> Interval {
     rho * sin + above * cos
 }
