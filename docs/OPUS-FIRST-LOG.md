@@ -98,3 +98,12 @@ Rule 10's lines for single-reviewed units.
   34 that built before it refused after. No row went red. The count of its own
   that found nothing was over the faces of the fast sets, and no body there has
   such a face. The review of PR 11306 met it the same day.
+- **2026-12-27, PR 11705** (BOXFINISH, M). It named two solids clear over a
+  finding of its own about them, where the gate separates their boxes: two
+  blocks that cross at a corner, their tops in the band of one plane and their
+  undersides in the band of another. The finding still refused the body, so
+  nothing certified on it. The review asked that a pair left open be unread,
+  and the fix pass after it wrote that for the probe's side alone. The
+  orchestrator read the fix and did not raise it. The author's own count over
+  topo's fast set, run after the merge, found it the same day: 4 readings of
+  1,049.
