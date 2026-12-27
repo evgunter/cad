@@ -1568,43 +1568,52 @@ mod rung_three_rows {
     }
 
     /// **What a face's lines leave undecided is part of its search**: a disc of
-    /// one vertex has no other candidate, and turned over a wide box none of its
-    /// line's meetings is shown past the edge. Red where the search drops it.
+    /// one vertex has no other candidate. Its radius runs from within the band to
+    /// a quarter, so its line meets the far side past the edge by a margin at some
+    /// members and in the band at others: the search is open because the members
+    /// differ, which no sharper enclosure changes. Red where the search drops what
+    /// the lines leave.
     #[test]
     fn a_disc_whose_line_is_left_undecided_leaves_its_search_open() {
         use geom_core::{Interval, ParamSymbol, Sym, SymBudget};
+        fn search<T: geom_brep::ScalarLanes + crate::props::AtRestPolicy>(
+            radius: T,
+            up: Vec3<T>,
+        ) -> (usize, Left, Left) {
+            let band = Band::linear(Tol::witness()).unwrap();
+            let (body, face) = disc(radius);
+            let across = across_edges(&body, face, up, band).unwrap();
+            let whole = face_interior_point(&body, face, up, band).unwrap();
+            assert!(whole.at.is_none() || !across.points.is_empty());
+            (across.points.len(), across.left, whole.left)
+        }
         let budget = SymBudget {
             max_terms: 256,
             max_degree: 32,
         };
-        for half in [0.5, 1.5] {
-            geom_core::sym::with_session(budget, || {
-                let turn = Sym::param_over(
-                    ParamSymbol::new(test_utils::symbol_id("turned_disc")),
-                    Interval::from_bounds(-half, half),
-                    -half,
-                    half,
-                );
-                let (body, face) = turned_disc(turn);
-                let band = Band::linear(Tol::witness()).unwrap();
-                for up in [Vec3::unit_z(), -Vec3::unit_z()] {
-                    let across = across_edges(&body, face, up, band).unwrap();
-                    let whole = face_interior_point(&body, face, up, band).unwrap();
-                    assert!(across.points.is_empty() && across.left == Left::InBand);
-                    assert!(whole.at.is_none() && whole.left == Left::InBand);
-                }
-            });
-        }
+        // The loop runs the way that faces it down `z`.
+        let at_a_point = [-Vec3::unit_z(), Vec3::unit_z()].map(|up| search(0.25_f64, up));
+        let nothing = Left::Nothing;
+        assert_eq!(
+            at_a_point,
+            [(1, nothing, nothing), (0, nothing, nothing)],
+            "from its back the line runs outward"
+        );
+        let least = 2.0 * Band::linear(Tol::witness()).unwrap().zero();
+        geom_core::sym::with_session(budget, || {
+            let symbol = ParamSymbol::new(test_utils::symbol_id("disc_radius"));
+            let over = Interval::from_bounds(least, 0.25);
+            let radius = Sym::param_over(symbol, over, least, 0.25);
+            let boxed = [Vec3::unit_z(), -Vec3::unit_z()].map(|up| search(radius, up));
+            assert_eq!(boxed, [(0, Left::InBand, Left::InBand); 2]);
+        });
     }
 
-    /// A disc of radius a quarter about the origin in `z = 0`, one vertex on its
-    /// rim, turned by `turn`.
-    fn turned_disc<T: Decide + crate::props::AtRestPolicy>(turn: T) -> (Body<T>, FaceKey) {
+    /// A disc of `radius` about the origin in `z = 0`, one vertex on its rim.
+    fn disc<T: Decide + crate::props::AtRestPolicy>(radius: T) -> (Body<T>, FaceKey) {
         use crate::euler::{FaceSurface, MefSite};
         let tol = Tol::witness();
-        let (sin, cos) = turn.sin_cos();
-        let x = Vec3::new(cos, sin, T::zero());
-        let radius = T::from_f64(0.25);
+        let x = Vec3::unit_x();
         let mut body = Body::new();
         let sense = geom_brep::FaceSense::ALONG;
         let seed = body.mvfs(Point3::origin() + x * radius, sense).unwrap();
