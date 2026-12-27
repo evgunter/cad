@@ -5,7 +5,7 @@ title: The viewer's assertion form cannot assert the diameter of a hole or a sha
 status: open
 opened: 2026-12-27
 priority: P2
-cost: S
+cost: E
 ---
 
 `diameter` is one of a document's measures (`crates/editor-core/src/measure.rs`,
