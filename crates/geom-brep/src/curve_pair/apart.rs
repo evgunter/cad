@@ -33,7 +33,7 @@ pub(super) use parts::parts;
 /// How many pairs of pieces, or of runs of them, one pair of spans may
 /// have read.
 // work-bound: cap — the two spans are not shown apart (`NotApart::NotShown`), and the reader who asked says undecided
-const PAIR_VISITS: usize = 1 << 14;
+pub(super) const PAIR_VISITS: usize = 1 << 14;
 
 /// Why two spans were not shown apart.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -47,7 +47,8 @@ pub(super) enum NotApart {
 }
 
 /// **The least way read between `a` and `b`**, in metres and past the
-/// band's escalation (module docs), `normal` their plane's.
+/// band's escalation (module docs), `normal` their plane's, in at most `visits`
+/// readings.
 ///
 /// # Errors
 ///
@@ -56,6 +57,7 @@ pub(super) fn least_way<T: Decide>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
     normal: Vec3<T>,
+    visits: usize,
     band: Band,
 ) -> Result<f64, NotApart> {
     let [a, b] = [pieces(a), pieces(b)].map(|run| run.ok_or(NotApart::Unread));
@@ -91,7 +93,7 @@ pub(super) fn least_way<T: Decide>(
         let points = |net: &Net<3>| net.nodes().iter().map(Node::point).collect::<Vec<_>>();
         Way::AtLeast(strip(&points(p), &points(q), turned))
     };
-    search((&a, &b), need, PAIR_VISITS, size, way).map_err(|_| NotApart::NotShown)
+    search((&a, &b), need, visits, size, way).map_err(|_| NotApart::NotShown)
 }
 
 /// **A span as Bézier pieces**, each node an enclosure of its scalar's

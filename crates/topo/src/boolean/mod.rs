@@ -77,7 +77,6 @@ mod carrier_cross;
 #[cfg(test)]
 mod carrier_ladder_rows;
 mod carrier_touch;
-pub(crate) mod combine;
 mod face_reading;
 mod faces_first;
 #[cfg(test)]
@@ -85,8 +84,6 @@ mod near_parallel_block_rows;
 mod stretch_reading;
 pub use arcs::ArcOrderRead;
 pub use carrier_touch::CarrierTouchRead;
-pub use combine::PlacedGraftError;
-pub use edge_join::EdgeJoinRead;
 pub use face_reading::FaceReadingRead;
 pub use fan::{FanNappeRead, FanRead, FanUnraisedRead};
 pub use insert::InsertRead;
@@ -208,7 +205,6 @@ mod describing_rows;
 mod discard;
 #[cfg(feature = "door-tier3-meter")]
 mod door_meter;
-pub(crate) mod edge_join;
 #[cfg(test)]
 mod face_pair_gate_rows;
 mod fan;
@@ -223,6 +219,7 @@ mod holdings;
 mod holdings_rows;
 pub(crate) mod insert;
 mod join;
+mod join_stage;
 #[cfg(any(test, feature = "test-support"))]
 pub mod levers;
 mod nary;
@@ -245,7 +242,6 @@ mod spline_join_fixtures;
 mod spline_known;
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) use ops::{ChartCache, section_report};
-pub(crate) use ops::{boundary_edges, describe_edges};
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) use ops::{
     no_crossings_certificates, no_crossings_section_report, no_event_section_report,
@@ -262,7 +258,6 @@ mod plane_torus_carried_rows;
 #[cfg(test)]
 mod r2_probes;
 pub(crate) mod recl;
-pub(crate) mod records;
 pub(crate) mod reduce;
 pub(crate) mod refusal_routes;
 use refusal_routes::loop_turn_refused;
@@ -282,7 +277,6 @@ pub mod tables;
 #[cfg(test)]
 mod torn_hop_rows;
 pub mod trace;
-pub mod voids;
 pub(crate) mod vtxfac;
 #[cfg(test)]
 mod working_set_rows;
@@ -299,6 +293,7 @@ use crate::carrier_pair;
 use crate::chord_join::JoinError;
 use crate::coincidence::{Cited, Cites};
 use crate::contact::GlueClass;
+use crate::contact_records::{Contact, ContactPairError, ContactRecords};
 use crate::contact_verify;
 use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, ShellKey, VertexKey};
 use crate::euler::EulerOpError;
@@ -333,13 +328,6 @@ use crate::contain::{CurvedPlacement, one_vertex_at};
 pub use descent::{FaceDescent, FaceSource, PartedRegions};
 pub use discard::{DiscardRow, LostRegion, LostRegions, LostStretch};
 pub use fate::{SubstitutedFace, UncutFace};
-// Crate-internal: tier 3's check 11 reads every vertex through the
-// join's own predicate.
-pub(crate) use edge_join::joinable_at_rest;
-pub use edge_join::{
-    EdgeJoin, JOIN_LEVER, JOIN_SUBJECT, JoinReading, JoinRefusal, JoinUndecided, SplineFaceUnread,
-    join_covers, joinable_vertices, joined_cell, joined_edge,
-};
 pub use holdings::{Held, HeldRefusal, Holdings};
 pub use join::CompletedPolygonPair;
 #[cfg(feature = "sweep-testing")]
@@ -365,7 +353,6 @@ pub use overlap::{
     CarrierRegion, HeldPart, HeldStretch, OverlapRefusal, OverlapUnread, RegionCell, RegionMeeting,
     RegionMeets, region_meeting,
 };
-pub use records::{CarryRefusal, Contact, ContactKind, ContactPairError, ContactRecords};
 #[cfg(feature = "sweep-testing")]
 pub use reduce::PlantedDegradation;
 pub use reduce::SweepStrategy;
@@ -389,9 +376,6 @@ pub use crate::side_reader::AimedPair;
 pub use crate::solid_contain::{
     PointInSolidError, SolidContainment, SolidFaces, point_in_solid, point_in_solid_faces,
     point_in_solid_of,
-};
-pub use voids::{
-    VoidContainment, VoidEvidence, VoidInsertError, VoidInserted, insert_void, insert_voids,
 };
 
 /// **The questions this crate asks through the reader door, in words**
@@ -2243,6 +2227,22 @@ pub struct CarriedRecord {
     pub record: u32,
 }
 
+impl crate::ContactRecords {
+    /// These records carried back into an op as one operand's own, each
+    /// with its index here.
+    #[must_use]
+    pub fn carried(&self) -> OperandRecords {
+        self.rows()
+            .iter()
+            .enumerate()
+            .map(|(k, c)| CarriedRecord {
+                contact: c.record,
+                record: crate::coincidence::index(k),
+            })
+            .collect()
+    }
+}
+
 impl OperandRecords {
     /// **These records as `body`'s own list**, in the order of the
     /// operand's list they index, each citing the operand's record it
@@ -2311,7 +2311,7 @@ impl OperandRecords {
 
     /// Files `row` after the records of its kind.
     pub(in crate::boolean) fn push(&mut self, row: CarriedRecord) {
-        records::file_by_kind(&mut self.rows, row, |r| r.contact);
+        crate::contact_records::file_by_kind(&mut self.rows, row, |r| r.contact);
     }
 }
 
@@ -5965,12 +5965,12 @@ pub enum BooleanError {
     /// vertex is a regular point of its edges' carrier: a reading in
     /// the margin band (D4 ¶3).
     ///
-    /// Ranked by its margin where it carries one ([`edge_join::JoinUndecided::diag`], row 1(b)).
+    /// Ranked by its margin where it carries one ([`crate::JoinUndecided::diag`], row 1(b)).
     /// Where the chart image's derivation refused, no ladder reads it (raised by the join's output
     /// stage, after the reduction where every reader of [`Self::refusal`] runs), so
     /// [`geom_core::ladder::Aborts`] stands in for a class it does not have: that refusal mixes
     /// capability gaps with a body defect. The first ladder that reads one splits it by cause.
-    JoinUndecided(edge_join::JoinUndecided),
+    JoinUndecided(crate::JoinUndecided),
     /// **Two partners of a germ are decided equally near**, where no
     /// proof frees the join's choice of them (`join::find_match`): the
     /// join does not pick one by scan order. A precision limit (row
@@ -6007,7 +6007,7 @@ pub enum BooleanError {
     },
     /// **A record the op carries, or found, could not be placed on the
     /// result** (D1): the one carry refused it
-    /// (`ops::carried`, `records::landings`): a pair of its cells'
+    /// (`ops::carried`, `contact_records::landings`): a pair of its cells'
     /// images the census cannot read, or a record that lands on no pair
     /// with nothing removed to consume it.
     ///
@@ -9107,14 +9107,14 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
             &mut pending,
             reduce::PendingRow::tangent(touch.a, touch.b, touch.margin),
         );
-        glued.push((reduce::index(k), touch.row));
+        glued.push((crate::coincidence::index(k), touch.row));
         contacts.push(Cited::new(
             TangentFaces {
                 a: touch.a,
                 b: touch.b,
             }
             .cells(),
-            Cites::decided(reduce::index(k)),
+            Cites::decided(crate::coincidence::index(k)),
         ));
     }
 
@@ -9766,7 +9766,7 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
         .into_iter()
         .map(|(k, row)| {
             kept.binary_search(&row)
-                .map(|at| (k, reduce::index(at)))
+                .map(|at| (k, crate::coincidence::index(at)))
                 .map_err(|_| BooleanError::JoinDesync {
                     what: "a face–face record's tangency row is not among the op's coincidences",
                 })

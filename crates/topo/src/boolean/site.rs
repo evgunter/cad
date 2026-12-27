@@ -23,11 +23,9 @@
 //! the null key, which names nothing in any body: the site says it
 //! cannot name it rather than naming one of the cells it holds.
 
-use super::{
-    AskedReading, BooleanError, CarryRefusal, EndAtFace, NaryRefusal, Operand, RefusedRow,
-    SectorRead,
-};
+use super::{AskedReading, BooleanError, EndAtFace, NaryRefusal, Operand, RefusedRow, SectorRead};
 use super::{CarveStep, EdgeInBand, SharedStarts};
+use crate::CarryRefusal;
 use crate::carve::CarveError;
 use crate::entity::EntityId;
 use crate::keys_back::KeysBack;
