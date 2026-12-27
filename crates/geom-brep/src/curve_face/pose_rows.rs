@@ -46,10 +46,10 @@ fn sphere(r: f64) -> geom::Surface<f64> {
 
 /// The cone of half-angle `π/4` with its apex at the origin, up `z`.
 fn cone() -> geom::Surface<f64> {
-    geom::Surface::Cone {
-        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-    }
+    geom::Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+    ))
 }
 
 /// The ring torus `(2, 0.7)` about `z`.
@@ -512,10 +512,10 @@ fn a_touchs_arc_holds_the_in_band_arc() {
 
 /// The cone of half-angle `alpha` with its apex at the origin, up `z`.
 fn cone_of(alpha: f64) -> geom::Surface<f64> {
-    geom::Surface::Cone {
-        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        slope: geom::ConeSlope::fixture_half_angle(alpha),
-    }
+    geom::Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        geom::ConeSlope::fixture_half_angle(alpha),
+    ))
 }
 
 /// **A narrow cone's `F` is no residual** (`|res| ≤ |F| / floor`, the

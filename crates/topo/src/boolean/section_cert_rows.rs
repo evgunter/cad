@@ -554,10 +554,10 @@ fn a_marched_witness_is_placed_padded() {
 /// spline is [`a_cone_over_a_bump_meets_it_in_one_loop_about_its_axis`].)
 #[test]
 fn intractable_poses_refuse_on_reach() {
-    let cone = Surface::Cone {
-        frame: geom::Frame::new(p(0.0, 0.0, 3.0), Vec3::unit_z(), Vec3::unit_x()),
-        slope: geom::ConeSlope::fixture_half_angle(0.4),
-    };
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(p(0.0, 0.0, 3.0), Vec3::unit_z(), Vec3::unit_x()),
+        geom::ConeSlope::fixture_half_angle(0.4),
+    ));
     let partner = torus(p(-2.5, 0.0, 3.0), 2.0, 0.5);
     for (what, f, g) in [
         ("the cone and a torus its apex lies on", &cone, &partner),
@@ -583,10 +583,10 @@ fn intractable_poses_refuse_on_reach() {
 #[test]
 fn a_cone_over_a_bump_meets_it_in_one_loop_about_its_axis() {
     let angle = 0.4;
-    let cone = Surface::Cone {
-        frame: geom::Frame::new(p(0.0, 0.0, 3.0), Vec3::unit_z(), Vec3::unit_x()),
-        slope: geom::ConeSlope::fixture_half_angle(angle),
-    };
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(p(0.0, 0.0, 3.0), Vec3::unit_z(), Vec3::unit_x()),
+        geom::ConeSlope::fixture_half_angle(angle),
+    ));
     for (what, s, essential) in [
         (
             "the cone and the bump",
@@ -2244,10 +2244,10 @@ fn a_glued_pair_exempts_itself_only() {
 /// The unit cone about `z`, apex at the origin, half-angle π/4: the
 /// rim at `z = 1` has radius 1.
 pub(super) fn unit_cone() -> Surface<f64> {
-    Surface::Cone {
-        frame: geom::Frame::new(p(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        slope: geom::ConeSlope::fixture_half_angle(PI / 4.0),
-    }
+    Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(p(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+        geom::ConeSlope::fixture_half_angle(PI / 4.0),
+    ))
 }
 
 /// The rim point at azimuth `t`.
@@ -3693,14 +3693,14 @@ fn every_torus_touch_holds_against_a_sampling_oracle() {
 fn cones_through_one_apex_too_near_coaxial_to_pair_are_r_tan_by_their_axes() {
     let e = band().zero();
     for t in [0.3 * e, 1.2 * e] {
-        let turned = Surface::Cone {
-            frame: geom::Frame::new(
+        let turned = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 p(0.0, 0.0, 0.0),
                 Vec3::new(0.0, -t.sin(), t.cos()),
                 Vec3::unit_x(),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(PI / 4.0),
-        };
+            geom::ConeSlope::fixture_half_angle(PI / 4.0),
+        ));
         let got = classify(&unit_cone(), &turned);
         assert!(
             matches!(got, Section::Tangent(read) if read == SectionCertRead::ConePairAxes.erased()),

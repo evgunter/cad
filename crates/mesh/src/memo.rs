@@ -1187,7 +1187,7 @@ impl KeyWriter {
         self.u8(match s {
             Surface::Plane { .. } => 0,
             Surface::Cylinder { .. } => 1,
-            Surface::Cone { .. } => 2,
+            Surface::Cone(_) => 2,
             Surface::Sphere { .. } => 3,
             Surface::Torus { .. } => 4,
             Surface::Nurbs(_) => 5,
@@ -2019,10 +2019,10 @@ mod tests {
         .refine_knots(&[0.5])
         .unwrap();
         let carrier = Curve3::Nurbs(std::sync::Arc::new(net));
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture(0.5_f64),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture(0.5_f64),
+        ));
         let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
         let image = |end| {
             let ends = geom_brep::SingularEnds { start: true, end };

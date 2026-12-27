@@ -145,12 +145,10 @@ pub(crate) fn face_nappe_reading<T: Decide>(
     band: Band,
 ) -> Result<Nappe, NappeRefusal<T>> {
     let view = body.face(face).ok_or(NappeRefusal::Stale)?;
-    let Ok(surface @ Surface::Cone { .. }) = view.surface() else {
+    let Ok(Surface::Cone(cone)) = view.surface() else {
         return Ok(Nappe::Opening);
     };
-    let Some(axis) = surface.axis_line() else {
-        return Ok(Nappe::Opening);
-    };
+    let axis = cone.apex_frame().axis_line();
     let (station_min, station_max) = corner_stations(body, view, axis);
     // `station_min ≤ station_max` by construction: `corner_stations` folds
     // one set of corners into its `min` and its `max`. No assertion reads
@@ -264,9 +262,10 @@ fn read_group_nappe<T: Decide>(
                 Err(e) => return Err(e),
             };
             let view = body.proven_face(face);
-            let Some(axis) = view.expect_described().axis_line() else {
+            let Some(cone) = view.expect_described().cone() else {
                 unreachable!("{face:?} disagreed on a nappe, which only a cone face has")
             };
+            let axis = cone.apex_frame().axis_line();
             let (station_min, station_max) = corner_stations(body, view, axis);
             Err(ReplaceFaceError::NappeStraddles {
                 face,
