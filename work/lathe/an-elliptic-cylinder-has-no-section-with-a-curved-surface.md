@@ -46,10 +46,11 @@ leaned post holds its volume against a quadrature of its sections.
 The shear that straightens the post makes the hole elliptic, so the round
 lanes are no oracle here.
 
-**What the operand gate hides until then.** A pair of an elliptic wall and a
-curved face is let in only where the two are proved apart, so no Boolean has a
-round edge that touches or crosses the wall. Two faults planted in the readers of
-such an edge turn no Boolean row red for that reason, though each reds a row of
-its own reader: the greater length of `elliptic_wall::nearest` for the lesser, and
-a floor in `conic_elliptic` that is not in metres. An arm that lets such a pair in
-owes a Boolean row that each of them turns red.
+**A reader's fault that no Boolean shows.** `elliptic_wall::nearest` handing its
+greater length for the lesser turns a row of its own red and no Boolean: near the
+wall the two are one length to rounding, and it is near the wall that a Boolean
+is decided by it. Its other half, a floor in `conic_elliptic` that is not in
+metres, builds with a disc a few ε inside a slender post, which is undecided, and
+is held by
+`a_disc_a_hair_inside_a_post_is_told_by_how_far_in_it_is`
+(`crates/sweep/tests/a_round_drill_crosses_a_leaned_post.rs`).

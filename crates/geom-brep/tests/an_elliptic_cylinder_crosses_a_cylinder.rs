@@ -310,3 +310,53 @@ fn the_poses_with_no_reading_refuse() {
         );
     }
 }
+
+/// **A rod nearly as wide as the post, its axis nearly meeting the post's, is
+/// told by the band**, at any ε: where the widths and the axes both agree to it
+/// the pose has no section, where either is in the band's gap the margin
+/// escalates, and once one is past the gap the loops are counted, two where the
+/// widths differ by more than the axes miss and one where by less. As much as
+/// each other, a pinch.
+#[test]
+fn a_rod_nearly_as_wide_as_the_post_is_told_by_the_band() {
+    let post = post();
+    let axis = Vec3::new(0.3, 1.0, 0.2);
+    let eps = Tol::witness().eps();
+    let (_, half) = at_gap(axis, 0.1, |_| 0.0);
+    let told = |wider: f64, miss: f64| {
+        let (rod, _) = at_gap(axis, half + wider * eps, |_| miss * eps);
+        match read(&rod, &post, whole()) {
+            Ok(section) => {
+                let pinched =
+                    matches!(section.pose(), PairPose::CylinderCylinder(pose) if pose.pinched());
+                Ok((section.counted().map(<[_]>::len), pinched))
+            }
+            Err(SectionError::RoutesToGeneralRung { .. }) => Err("no section"),
+            Err(SectionError::Escalated(_)) => Err("escalates"),
+            Err(e) => panic!("{wider}, {miss}: {e:?}"),
+        }
+    };
+    let (two, one, pinch) = (
+        Ok((Some(2), false)),
+        Ok((Some(1), false)),
+        Ok((Some(2), true)),
+    );
+    for (wider, miss, want) in [
+        (0.0, 0.0, Err("no section")),
+        (0.5, 0.5, Err("no section")),
+        (0.0, 3.0, Err("escalates")),
+        (3.0, 0.0, Err("escalates")),
+        (3.0, 5.0, Err("escalates")),
+        (0.0, 30.0, one),
+        (3.0, 30.0, one),
+        (30.0, 0.0, two),
+        (30.0, 5.0, two),
+        (30.0, 30.0, pinch),
+        (30.0, 1e3, one),
+        (1e3, 30.0, two),
+    ] {
+        for side in [1.0, -1.0] {
+            assert_eq!(told(side * wider, miss), want, "{side} {wider}, {miss}");
+        }
+    }
+}

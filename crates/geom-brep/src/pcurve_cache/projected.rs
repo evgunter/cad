@@ -2545,15 +2545,14 @@ pub(crate) fn face_locus<T: Decide>(
 /// home of the (carrier, chart) pairs the general lane is written for,
 /// read by the mint's lane choice (`chart_image`, through [`has_lane`])
 /// and by check 4's gates here. A spline net on any analytic chart but a
-/// spheroid, an elliptic cylinder's, as every carrier's on one, on the round
-/// one it is the stretch of ([`form_frame`]); a
-/// circle or an ellipse on a sphere, cylinder of either kind, cone or torus, whose
+/// spheroid; a circle or an ellipse on a sphere, cylinder, cone or torus, whose
 /// incidence term is the chart's form along the conic, the polynomial
 /// along it, bounded by its range over the turn
 /// (`implicit::conic_form_sup`); and a line on a
 /// cylinder or a cone, whose incidence term is the chart's form along
 /// the line, a quadratic, bounded by its Bernstein coefficients over the
-/// edge.
+/// edge. An elliptic cylinder is asked as the round one it is the stretch of
+/// ([`stretched_image`]), by both.
 pub(crate) fn lane_of<T: Real>(carrier: &Curve3<T>, surface: &Surface<T>) -> Option<Lane<T>> {
     match (carrier, surface) {
         _ if crate::edge_nurbs::unbuilt_kind(surface).is_some() => None,
@@ -2562,19 +2561,12 @@ pub(crate) fn lane_of<T: Real>(carrier: &Curve3<T>, surface: &Surface<T>) -> Opt
             Curve3::Circle(..) | Curve3::Ellipse(..),
             Surface::Sphere { .. }
             | Surface::Cylinder { .. }
-            | Surface::EllipticCylinder { .. }
             | Surface::Cone { .. }
             | Surface::Torus { .. },
         ) => Some(Lane::Conic),
         (Curve3::Line(_), &Surface::Cylinder { radius, .. }) => {
             Some(Lane::Line(LineChart::Cylinder {
                 radius: radius.get(),
-            }))
-        }
-        // Read on the round image, whose radius the longer semi-axis is.
-        (Curve3::Line(_), Surface::EllipticCylinder { section, .. }) => {
-            Some(Lane::Line(LineChart::Cylinder {
-                radius: section.greatest(),
             }))
         }
         (Curve3::Line(_), &Surface::Cone { slope, .. }) => {
@@ -2606,9 +2598,15 @@ pub(crate) enum LineChart<T> {
     Cone { sin: T, cos: T },
 }
 
-/// **Whether `carrier` has a projected image on `surface`** ([`lane_of`]).
+/// **Whether `carrier` has a projected image on `surface`** ([`lane_of`]), an
+/// elliptic cylinder's being its round image's.
 pub(crate) fn has_lane<T: Real>(carrier: &Curve3<T>, surface: &Surface<T>) -> bool {
-    lane_of(carrier, surface).is_some()
+    stretched_image(surface)
+        .map_or_else(
+            || lane_of(carrier, surface),
+            |(round, _)| lane_of(carrier, &round),
+        )
+        .is_some()
 }
 
 /// The period gate's row, and the straddle of a bounded channel's two

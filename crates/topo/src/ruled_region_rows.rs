@@ -2611,9 +2611,11 @@ fn an_elliptic_walls_edge_is_read_on_the_wall() {
 /// **A point placed on an elliptic wall stands for its image's place**: a
 /// patch from 0.3 to 1.2 round a wall ten times as long as wide, asked at
 /// points inside it, past either ruling, under and over it, each beside each
-/// other placed one, answers as it does alone. The stretch moves an azimuth off
-/// the axes, so a placed point read where it stands is over a ruling it is not
-/// over.
+/// other placed one, answers as it does alone. And the placement is what
+/// answers: beside a point over the patch said to be inside, one past its side
+/// with a clear way there reads as inside. The stretch moves an azimuth off the
+/// axes, so a path to a placed point read where it stands misses it, and the
+/// region is walked afresh.
 ///
 /// Mutant: the placed points not taken to the round image
 /// (`RuledFaceRegion::contains_beside`).
@@ -2678,6 +2680,12 @@ fn a_placed_point_of_an_elliptic_wall_is_read_on_its_image() {
                 );
             }
         }
+        let said = crate::region::Placed {
+            at: end(0.35, 4.0),
+            side: crate::stands::Strict::In,
+        };
+        let beside = region.contains_beside(end(1.4, 1.0), &[said], band());
+        assert_eq!(beside, Ok(Some(true)), "({a}, {b}): the placement answers");
     }
 }
 

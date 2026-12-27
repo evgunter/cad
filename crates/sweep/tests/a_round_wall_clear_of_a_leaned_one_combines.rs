@@ -19,7 +19,7 @@ use geom_core::test_support::rigid;
 use geom_core::{Affine3, Decide, Interval, Mat3, Point2, Point3, RigidMotion, UnitVec3, Vec3};
 use sweep::test_support::shear::twins;
 use sweep::test_support::{ball_poled_z, finished, revolved_about_y};
-use topo::{AtRestBody, AtRestPolicy, BooleanError, BooleanResult};
+use topo::{AtRestBody, AtRestPolicy, BooleanResult};
 
 pub(crate) type Loop = Vec<(f64, f64, f64)>;
 
@@ -218,10 +218,37 @@ fn a_pin_slides_the_length_of_a_leaned_slot() {
     apart("a disc under", &post, volume("the post", &post), &under);
 }
 
+/// How much of an upright pin of radius `r` at `at`, its axis in the slot,
+/// stands out of the slot below the height `top`: at each height, what lies
+/// between the slot's edge and the pin's along each ray from the pin's axis.
+fn outside_the_slot((x, y): (f64, f64), r: f64, top: f64) -> f64 {
+    let (rays, slices) = (1 << 16, 1 << 6);
+    let turn = 2.0 * PI / f64::from(rays);
+    let slice = |z: f64| {
+        let d = x - (1.0 + ALONG[0] * z);
+        (0..rays)
+            .map(|k| {
+                let (s, c) = (turn * (f64::from(k) + 0.5)).sin_cos();
+                let side = (0.5_f64.copysign(s) - y) / s;
+                let (b, q) = (d * c + y * s, d * d + y * y - 0.25);
+                let arc = (b * b - q).max(0.0).sqrt() - b;
+                let edge = if d + side * c > 0.0 { arc } else { side };
+                (r * r - edge * edge).max(0.0) * 0.5 * turn
+            })
+            .sum::<f64>()
+    };
+    (0..slices)
+        .map(|k| slice(top * (f64::from(k) + 0.5) / f64::from(slices)))
+        .sum::<f64>()
+        * top
+        / f64::from(slices)
+}
+
 /// **A pin at the slot's end arc is told by where it stands**: clear of it by
-/// a hundred ε it combines; on it, or across it by a thousandth, it refuses.
-/// Through a flat side short of the arc it is cut there, and through the side
-/// so near its end that it meets the arc too it refuses.
+/// a hundred ε it combines, on it it refuses, and across it by a thousandth it
+/// is cut there. Through a flat side short of the arc it is cut by the side
+/// alone, and through the side so near its end that it meets the arc too, by
+/// both.
 #[test]
 fn a_pin_that_meets_the_slots_end_arc_is_not_let_by() {
     let slot = solid::<f64>(&[slab(), obround()], 0.0, ALONG);
@@ -233,14 +260,13 @@ fn a_pin_that_meets_the_slots_end_arc_is_not_let_by() {
             assert_eq!(got.is_ok(), builds, "{gap}, {name}: {got:?}");
         }
     }
-    for (x, y) in [(1.151, 0.0), (0.75, 0.3)] {
-        let t = std::time::Instant::now();
-        let got = combine(1, &slot, &pin(x, y));
-        eprintln!(
-            "ZZ {x} {y}: {:?} {:?}",
-            t.elapsed(),
-            got.map(|g| held("zz", g)).map_err(|e| e.to_string())
-        );
+    // Across it by a thousandth, over the pin's lowest hundredth; and through
+    // the side and the arc both, all the way up.
+    for ((x, y), top, pad) in [((1.151, 0.0), 0.01, 1e-10), ((0.75, 0.3), 1.0, 1e-7)] {
+        let what = format!("a pin at {x}, {y}");
+        let got = combine(1, &slot, &pin(x, y)).unwrap_or_else(|e| panic!("{what}: {e}"));
+        let want = outside_the_slot((x, y), 0.35, top);
+        same(&what, held(&what, got).volume, (want, pad));
     }
     let what = "through the flat side";
     let through = pin(0.6, 0.3);
@@ -249,13 +275,6 @@ fn a_pin_that_meets_the_slots_end_arc_is_not_let_by() {
     let segment = r * r * (d / r).acos() - d * (r * r - d * d).sqrt();
     same(what, got[1].volume, (segment, 0.0));
     adds_up(what, &got, volume(what, &slot), volume(what, &through));
-    for (op, name) in OPS.iter().enumerate() {
-        let got = combine(op, &slot, &pin(0.75, 0.3));
-        assert!(
-            matches!(got, Err(BooleanError::CurvedPairUnsupported { .. })),
-            "through the side and the arc, {name}: {got:?}"
-        );
-    }
 }
 
 /// **A level rod let into a leaned post is never let by as clear of it**,

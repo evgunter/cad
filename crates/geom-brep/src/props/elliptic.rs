@@ -9,7 +9,9 @@
 //! formulas are the circular cylinder's (`super::curved`), with `a·b` for
 //! `R²` and the eccentric anomaly for the azimuth.
 //!
-//! **Every edge is exact on the chart.** A plane section of the wall, the
+//! **Every edge read here is exact on the chart**, and a face with another
+//! kind of edge, a spline's or a spiric's, is the quadrature lane's
+//! ([`PropsError::Unimplemented`]). A plane section of the wall, the
 //! ellipses and the circles among them, runs `u` at `±1` of its own
 //! parameter, and its height is `h + P·cos u + Q·sin u`
 //! ([`crate::pcurve_cache::chart_pcurve_over`] certifies the edge and says
@@ -157,6 +159,11 @@ fn boundary<T: Decide>(
         let (mut area, mut length) = (T::zero(), T::zero());
         let mut turns = Vec::with_capacity(edges.len());
         for e in edges.iter() {
+            // A ruling or a plane section, by its kind: any other curve has a
+            // projected image too, and the quadrature reads it.
+            if e.carrier.conic().is_none() && !matches!(e.carrier, Curve3::Line(_)) {
+                return Err(PropsError::Unimplemented);
+            }
             let image = chart_pcurve_over(&e.carrier, e.t0, e.t1, surface, band)
                 .map_err(|refusal| refused(&refusal))?;
             // How far the eccentric anomaly turns along the carrier. An edge

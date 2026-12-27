@@ -197,8 +197,7 @@ fn the_least_radial_holds_a_miss_across_the_flat_side() {
 /// section's sharpest bend. Its image lies on the wall no farther from it than
 /// the certificate's envelope says.
 ///
-/// Mutant: the line's lane read at the lesser semi-axis, which no longer finds
-/// the line beside the wall.
+/// Mutant: a line given no lane on an elliptic wall ([`projected::has_lane`]).
 #[test]
 fn a_line_beside_a_ruling_is_held_by_its_image() {
     let band = Band::linear(Tol::witness()).unwrap();
@@ -243,9 +242,10 @@ fn a_line_beside_a_ruling_is_held_by_its_image() {
 }
 
 /// **Two walls whose round images are one hold their own incidences**: one
-/// image curve taken back to a wall of 10 to 1 and to one of 3 to 1 of the same
-/// longer axis. The second is read after the first, on the thread that keeps
-/// the first's parts, and as it is read on a thread that keeps none.
+/// image curve taken back to a wall of 8 to 1 and to one of 2 to 1 of the same
+/// longer axis, powers of two, so that the image is the same to the last bit.
+/// The second is read after the first, on the thread that keeps the first's
+/// parts, and as it is read on a thread that keeps none.
 ///
 /// Mutant: the parts' memo keyed without the second semi-axis
 /// (`span_memo::key`), which hands the second wall the first's.
@@ -271,9 +271,9 @@ fn walls_of_one_image_do_not_share_their_parts() {
         ));
         incidence(&curve, &on, 16).1
     }
-    let alone = std::thread::spawn(|| read(1.0 / 3.0)).join().unwrap();
-    let slender = read(0.1);
-    let after = read(1.0 / 3.0);
+    let alone = std::thread::spawn(|| read(0.5)).join().unwrap();
+    let slender = read(0.125);
+    let after = read(0.5);
     assert!(slender < 0.8 * alone, "{slender} and {alone}: one share");
     assert_eq!(after.to_bits(), alone.to_bits(), "{after} for {alone}");
 }

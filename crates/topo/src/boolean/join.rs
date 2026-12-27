@@ -8034,6 +8034,42 @@ mod folded_run_rows {
         .unwrap()
     }
 
+    /// **A ring of an elliptic wall, closed along a section plane, waits for
+    /// its curve**, where a cylinder's is ordered ahead of it: the wall has no
+    /// unrolled plane, so its run winds by its paths. A plane's chords on the
+    /// wall are carried, so this is asked only of a ring whose last segment
+    /// runs along an edge that lies in the wall.
+    ///
+    /// Mutant: the elliptic wall's arm dropped from [`choose_roles`], which
+    /// takes the ring for the unrolled wall's.
+    #[test]
+    fn an_elliptic_walls_ring_closed_along_a_plane_waits_for_its_curve() {
+        let mut w = walled((0.3, 0.7));
+        let (key, surface) = super::keyed_surface(&w.on.red.a, w.on.face);
+        let geom::Surface::Cylinder { frame, .. } = *surface else {
+            panic!("a round wall")
+        };
+        *w.on.red.a.surface_mut(key).unwrap() = geom::Surface::EllipticCylinder {
+            frame,
+            section: geom::SectionAxes::fixture(1.0, 0.5, Tol::witness()),
+        };
+        let (sin, cos) = 0.9_f64.sin_cos();
+        let section = (Point3::new(0.0, 0.0, 0.0), unit(-sin, cos, 0.0));
+        let lane = choose_roles(
+            (&w.on.red, Operand::A),
+            (w.run, &w.on.twins),
+            &SecondaryMap::new(),
+            None,
+            RingClosure::Wall(section),
+            band(),
+        );
+        assert!(
+            matches!(lane, Ok(RoleLane::QuadricRing { face }) if face == w.on.face),
+            "the lane's refusal, if it refused: {:?}",
+            lane.err()
+        );
+    }
+
     /// **A ring of a cylinder's wall that goes out along a ruling and back
     /// is ordered by the record, before its curve**: by the tie, either way
     /// round, and with a slit alone it refuses, since that lane reads no

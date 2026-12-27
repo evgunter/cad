@@ -12,7 +12,7 @@ use crate::a_plane_splits_a_leaned_wall::{DISC, LEAN, both, tol};
 use crate::a_round_wall_clear_of_a_leaned_one_combines::{Loop, solid};
 use geom_core::{RigidMotion, UnitVec3, Vec3};
 use sweep::test_support::finished;
-use topo::AtRestBody;
+use topo::{AtRestBody, BooleanError};
 
 /// A round bar of radius `r` along `y`, its axis through `(x, z)` and its
 /// ends at `y = ±3`.
@@ -83,31 +83,43 @@ fn a_bar_off_a_leaned_posts_flank_holds_its_volume() {
     );
 }
 
-/// **A disc a hair inside a wide leaned post is inside it**: its upper rim
-/// comes within forty ε of the wall, too near for the faces to be proved
-/// apart, so the rim is read against the wall itself.
+/// **A disc a hair inside a leaned post is told by the length it is in by**:
+/// its upper rim comes within a few ε of the wall, too near for the faces to be
+/// proved apart, so the rim is read against the wall itself. Forty ε in, it is
+/// inside, in a post a hundred wide as in one of a twentieth; three ε in, the
+/// rim is undecided in both.
 ///
-/// Mutant: `conic_elliptic`'s floor left as the wall's form and not in
-/// metres, which on a post this wide reads the rim's miss under ε.
+/// Mutant: `conic_elliptic`'s floor left as the wall's form and not in metres,
+/// which in the slender post reads three ε as sixty, and lets the disc in.
 #[test]
-fn a_disc_a_hair_inside_a_wide_post_is_inside_it() {
-    let (wide, r, z) = (100.0, 50.0, (90.0, 100.0));
-    let lean = LEAN.map(|c| wide * c);
-    let [post, _] = both::<f64>(&[vec![(wide, 0.0, 1.0), (-wide, 0.0, 1.0)].leak()], lean);
-    // The post's section slides along the lean, so the rim at the height the
-    // slide ends is the nearer one, on the side it slides from.
-    let slide = [lean[0] / lean[2], lean[1] / lean[2]];
-    let pace = slide[0].hypot(slide[1]);
-    let off = wide - r - 40.0 * tol().eps();
-    let [x, y] = slide.map(|s| s * z.1 - s / pace * off);
-    let disc = solid::<f64>(
-        &[vec![(x + r, y, 1.0), (x - r, y, 1.0)]],
-        z.0,
-        [0.0, 0.0, z.1 - z.0],
-    );
-    let got = combine(1, &post, &disc).unwrap();
-    let want = PI * r * r * (z.1 - z.0);
-    same("the disc", held("the disc", got).volume, (want, 0.0));
+fn a_disc_a_hair_inside_a_post_is_told_by_how_far_in_it_is() {
+    for wide in [100.0, 0.05] {
+        let lean = LEAN.map(|c| wide * c);
+        let [post, _] = both::<f64>(&[vec![(wide, 0.0, 1.0), (-wide, 0.0, 1.0)].leak()], lean);
+        let (r, z) = (0.5 * wide, (0.9 * wide, wide));
+        // The post's section slides along the lean, so the rim at the height
+        // the slide ends is the nearer one, on the side it slides from.
+        let slide = [lean[0] / lean[2], lean[1] / lean[2]];
+        let pace = slide[0].hypot(slide[1]);
+        let meet = |hairs: f64| {
+            let off = wide - r - hairs * tol().eps();
+            let [x, y] = slide.map(|s| s * z.1 - s / pace * off);
+            let disc = solid::<f64>(
+                &[vec![(x + r, y, 1.0), (x - r, y, 1.0)]],
+                z.0,
+                [0.0, 0.0, z.1 - z.0],
+            );
+            combine(1, &post, &disc)
+        };
+        let what = format!("in a post {wide} wide");
+        let want = PI * r * r * (z.1 - z.0);
+        same(&what, held(&what, meet(40.0).unwrap()).volume, (want, 0.0));
+        let near = meet(3.0);
+        assert!(
+            matches!(near, Err(BooleanError::CurvedPierceEscalated { .. })),
+            "{what}: {near:?}"
+        );
+    }
 }
 
 /// **Walls on one lean that are proved apart combine**, though walls on
