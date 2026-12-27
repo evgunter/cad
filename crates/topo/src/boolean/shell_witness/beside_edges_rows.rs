@@ -289,7 +289,7 @@ fn a_line_open_beside_one_that_answers_is_open_over_a_box_and_not_at_a_point() {
                 half,
             );
             let bend = Sym::<Interval>::from_f64(middle) + p;
-            recorded(&|| beside_the_crease(bend.clone(), true))
+            recorded(&|| beside_the_crease(bend, true))
         })
         .0
     };
