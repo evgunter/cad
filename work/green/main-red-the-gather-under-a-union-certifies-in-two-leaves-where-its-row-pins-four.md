@@ -8,6 +8,7 @@ priority: P2
 cost: C
 closed: 2026-12-27
 branch: boxfinish/two-leaves-with-the-door-shut
+pr: 11801
 ---
 
 `a_gather_records_its_gate_once_at_every_taker::the_gather_under_a_union_driven_certifies_its_leaves`
