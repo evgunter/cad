@@ -705,4 +705,4 @@ impl Answer for SplinePair {
 
 #[cfg(test)]
 #[path = "verdict_rows.rs"]
-mod rows;
+pub(super) mod rows;

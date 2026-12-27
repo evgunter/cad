@@ -125,8 +125,6 @@ geom_core::decisions! {
         CoverPoint,
         /// Two cuts of a tangent line are apart.
         TangentLineRun,
-        /// A face's axis is along the contact's.
-        TangentRunAxis,
     }
 }
 impl refusal_routes::CoincidenceQuestion for crate::ContactVerifyRead {
@@ -147,7 +145,7 @@ impl refusal_routes::CoincidenceQuestion for crate::ContactVerifyRead {
 impl refusal_routes::CoincidenceQuestion for TouchLocusRead {
     fn coincidence(self) -> Coincide {
         match self {
-            Self::LineOverlap | Self::OffTouch => Coincide::TangentLocus,
+            Self::LineOverlap | Self::OffTouch | Self::RunAxis => Coincide::TangentLocus,
         }
     }
 }
@@ -211,6 +209,8 @@ mod discard;
 #[cfg(feature = "door-tier3-meter")]
 mod door_meter;
 pub(crate) mod edge_join;
+#[cfg(test)]
+mod face_pair_gate_rows;
 mod fan;
 mod fate;
 mod finish;

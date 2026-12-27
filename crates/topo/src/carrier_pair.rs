@@ -19,6 +19,8 @@ use crate::live::BoundaryMember;
 
 mod verdict;
 use verdict::Over;
+#[cfg(test)]
+pub(crate) use verdict::rows::{band, cap, over_the_square, tol, two_patches};
 pub(crate) use verdict::{CarrierUse, OneCarrierGlue};
 pub use verdict::{PairVerdict, SameCarrier};
 

@@ -190,6 +190,5 @@ and the Boolean says which operand that is.
 
 **Left**: `edge_join::is_conventional_vertex` to the root, and
 `contact_verify::tangent_locus_relation`, which takes no body, to `geom-brep`.
-`touch_at_rest.rs` and `line_runs.rs` each record one name of the Boolean's
-`BooleanSiteRead` (`TangentRunAxis`, `TangentLineRun`); a rename would move what
-the k sweep files them under.
+`line_runs.rs` records one name of the Boolean's `BooleanSiteRead`
+(`TangentLineRun`).

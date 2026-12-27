@@ -4,6 +4,9 @@
 //! a Boolean. The census asks them of a body's own faces, and the Boolean's glue
 //! door of a face of each operand.
 
+// census-origin: crates/topo/src/boolean/mod.rs (the readings at rest, which it
+// declared)
+
 use geom_brep::PairSide;
 use geom_core::decision::Escalation;
 use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, Point3, Real, Sign};
@@ -24,6 +27,8 @@ geom_core::decisions! {
         /// A face stands off the circle its carrier would touch the other
         /// along.
         OffTouch,
+        /// A face's axis is along the line or circle that it touches along.
+        RunAxis,
     }
 }
 
@@ -432,7 +437,7 @@ fn face_run<T: geom_brep::ScalarLanes>(
             // line, a surface of revolution's along a coaxial circle's),
             // before its first exit or row is read across it.
             crate::validate::decide(
-                crate::BooleanSiteRead::TangentRunAxis,
+                TouchLocusRead::RunAxis,
                 geom_core::Margin::levered(sin, whole),
                 band,
             ),

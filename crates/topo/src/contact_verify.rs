@@ -271,7 +271,7 @@ pub(crate) fn tangent_locus_relation_within<T: Decide + crate::props::AtRestPoli
         sense2,
         carrier,
         (t0, t1, reach),
-        Claim::Contact,
+        Claim::MaterialsOpposed,
         band,
     )
 }
@@ -472,7 +472,7 @@ fn signs_both_ways(readings: impl IntoIterator<Item = Result<Sign, Indeterminate
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Claim {
     /// A contact: senses opposed and the crescent void (C4's `Tangent`).
-    Contact,
+    MaterialsOpposed,
     /// A tangency alone, claiming nothing of the materials.
     Tangency,
 }
@@ -952,7 +952,7 @@ fn tangent_pass<T: Decide>(
         // along the whole locus: two tangent samples whose normals agree
         // at one and oppose at the other are a definite crossing between
         // them.
-        if agree && claim == Claim::Contact {
+        if agree && claim == Claim::MaterialsOpposed {
             return Err(ruled(TangentRow::SensesAligned, senses));
         }
         match sides {
@@ -985,7 +985,7 @@ fn tangent_pass<T: Decide>(
             Ok(Decided {
                 sign: Sign::Positive,
                 ..
-            }) if claim == Claim::Contact => {
+            }) if claim == Claim::MaterialsOpposed => {
                 let Some(sag_arm) = sag_arm else {
                     unreachable!("a definite second order was levered at a run")
                 };
