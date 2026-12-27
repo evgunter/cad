@@ -177,3 +177,52 @@ fn n4_bool() {
     }
     std::fs::write(std::env::var("N4_OUT").unwrap(), out).unwrap();
 }
+
+/// The cut bodies' volumes over boxes hold the closed form.
+#[test]
+fn n4_interval() {
+    use geom_core::{Interval, test_support::RawEnds as _};
+    let tol = Tol::witness();
+    for (a, c) in [(1.0, 1.5), (1.5, 1.0), (1.0, 100.0), (100.0, 1.0)] {
+        let egg = finished(
+            "egg",
+            spheroid_zone::<Interval>((a, c), (-FRAC_PI_2, FRAC_PI_2), Revolution::Full, tol),
+            tol,
+        );
+        for t in [-0.9, -0.3, 0.0, 0.6, 0.999] {
+            let slab = finished(
+                "slab",
+                brick::<Interval>((-3.0 * a, 3.0 * a), (t * c, 3.0 * c), (-3.0 * a, 3.0 * a), tol),
+                tol,
+            );
+            let whole = 4.0 / 3.0 * core::f64::consts::PI * a * a * c;
+            let cap = whole * (1.0 - t) * (1.0 - t) * (2.0 + t) / 4.0;
+            for (name, want, made) in [
+                ("&", cap, topo::intersect(&egg, &slab, tol)),
+                ("-", whole - cap, topo::subtract(&egg, &slab, tol)),
+            ] {
+                let made = match made {
+                    Ok(made) => made,
+                    Err(e) => {
+                        println!("N4I {a} {c} {t} {name} refused {}", short(format!("{e:?}")));
+                        continue;
+                    }
+                };
+                let body = made.body().unwrap().body.clone();
+                let body = finished("cut", body, tol);
+                match topo::mass_properties(&body, tol, topo::test_support::pinned_resolution(tol)) {
+                    Ok(m) => {
+                        let b = m.enclosure.volume_bracket();
+                        let slack = 1e-15 * want;
+                        println!(
+                            "N4I {a} {c} {t} {name} want {want:e} holds {} width {:e}",
+                            b.lo() <= want + slack && want - slack <= b.hi(),
+                            (b.hi() - b.lo()) / want
+                        );
+                    }
+                    Err(e) => println!("N4I {a} {c} {t} {name} unmeasured {e:?}"),
+                }
+            }
+        }
+    }
+}
