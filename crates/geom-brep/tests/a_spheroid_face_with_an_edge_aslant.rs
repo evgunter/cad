@@ -470,7 +470,7 @@ fn a_face_in_the_band_is_measured() {
             .take(if everywhere { 2 } else { 1 })
         {
             let steep = f64::max(polar, 1.0 / polar);
-            let mut check = |section: Section, want: Interval, room: f64| {
+            let check = |section: Section, want: Interval, room: f64| {
                 let rim = s.rim(section);
                 let name = format!("{polar} {} {section:?}", s.scale);
                 let mut reads = Vec::new();
