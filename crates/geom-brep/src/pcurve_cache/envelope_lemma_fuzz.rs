@@ -488,13 +488,8 @@ fn chart_turned(s: &mut fuzz::Rng, surface: &Surface<f64>, delta: f64) -> Surfac
             }
         }
         Surface::Cone(cone) => {
-            let slope = cone.slope();
-            let (apex, axis, u_ref) = (cone.apex(), cone.axis(), cone.u_ref());
-            let (axis, u_ref) = off(s, axis, u_ref);
-            Surface::Cone(geom::Cone::at_apex(
-                geom::Frame::new(apex, axis, u_ref),
-                slope,
-            ))
+            let (axis, u_ref) = off(s, cone.axis(), cone.u_ref());
+            Surface::Cone(cone.placed(geom::Frame::new(cone.held_point(), axis, u_ref)))
         }
         Surface::Sphere {
             frame: carrier_frame,

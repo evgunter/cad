@@ -1584,15 +1584,7 @@ pub fn screen_candidate<R>(
     work: impl FnOnce() -> (Option<bool>, R),
 ) -> R {
     read_candidate(site, pair, || {
-        let before = FRAMES.with(|f| f.borrow().last().map(Frame::here));
-        let (clear, out) = work();
-        let undecided = FRAMES.with(|f| {
-            let frames = f.borrow();
-            (frames.last().zip(before.as_ref())).is_some_and(|(top, since)| {
-                let Rests { escalated, unread } = top.rests_since(since);
-                escalated || unread
-            })
-        });
+        let ((clear, out), undecided) = rests_undecided(work);
         let read = match clear {
             Some(true) => CandidateRead::Clear,
             Some(false) if !undecided => CandidateRead::Stands,
@@ -1749,6 +1741,69 @@ pub fn undecided_in<R>(work: impl FnOnce() -> R) -> (R, Option<Undecided>) {
     relog(&recorded);
     let left = recorded.escalations;
     (out, (!left.is_empty()).then_some(Undecided(left)))
+}
+
+/// **Whether a run rests on anything undecided**, beside its value: an
+/// escalation, or a candidate left unread. The run records in the frame open
+/// now as it would by itself, so a reading that several runs share is left
+/// once ([`leave_once`]), and each run that asks for it rests on what it left
+/// undecided, whichever asked first.
+///
+/// `false` with no frame open: nothing is recorded there, so nothing says what
+/// was left.
+pub fn rests_undecided<R>(work: impl FnOnce() -> R) -> (R, bool) {
+    let since = FRAMES.with(|f| f.borrow().last().map(Frame::here));
+    let out = work();
+    let undecided = FRAMES.with(|f| {
+        let frames = f.borrow();
+        (frames.last().zip(since.as_ref())).is_some_and(|(top, since)| {
+            let Rests { escalated, unread } = top.rests_since(since);
+            escalated || unread
+        })
+    });
+    (out, undecided)
+}
+
+/// **A run behind a test that was asked before it**, `test` held off the record
+/// ([`Wanting::reading`]). `keeps`, handed the run's value and whether it rests
+/// on anything undecided ([`rests_undecided`]), says whether the answer rests on
+/// the test as well. Where it does, the test's reading stands ahead of all that
+/// the run left undecided, as it was asked. So it does where the run
+/// rests on a shared reading that an earlier run left already and adds nothing
+/// of its own: the test stands after that reading and where it was asked. A run
+/// behind a test inside another keeps the outer order, each test ahead of its
+/// own run.
+///
+/// **What the order gives.** The subdivision driver goes by the first opening
+/// alone, which says whether a smaller box may decide. So a test that a split may
+/// settle is not hidden behind a sliver of the run's own.
+///
+/// *Not yet*: the test and the run are two ways to one answer, so what they leave
+/// open is final only where both are, as [`read_in_turn`] has it of several
+/// attempts. A test that is a sliver stands ahead of a run that a smaller box may
+/// settle, and the leaf is refused whole
+/// (`work/boxfinish/a-sliver-asked-first-refuses-a-leaf-that-the-reading-behind-it-would-settle.md`).
+///
+/// The run is read in the frame open now and not in one of its own, which would
+/// leave a reading that two such runs share once for each ([`leave_once`]). With
+/// no frame open nothing is recorded, as by plain asking.
+pub fn read_behind<R>(
+    test: Wanting,
+    run: impl FnOnce() -> R,
+    keeps: impl FnOnce(&R, bool) -> bool,
+) -> R {
+    let ahead = FRAMES.with(|f| f.borrow().last().map(|top| top.recorded.escalations.len()));
+    let (out, undecided) = rests_undecided(run);
+    if keeps(&out, undecided)
+        && let Some((ahead, source)) = ahead.zip(test.speaks())
+    {
+        FRAMES.with(|f| {
+            if let Some(top) = f.borrow_mut().last_mut() {
+                (top.recorded.escalations).insert(ahead, Escalation { source });
+            }
+        });
+    }
+    out
 }
 
 /// **One check named for the recorder and NOT logged**: [`unlogged`]
@@ -2079,9 +2134,11 @@ impl Answer for bool {
 /// takes on it is classified and recorded where it is taken.
 ///
 /// It is implemented for the scalars, a margin's diagnostic and tuples of
-/// them, and for no `bool`, enum or bare `Option`, so an unrecorded choice
-/// does not fit it by accident: a value that may be absent is a type of its
-/// own, whose doc says that no choice is taken on its absence unrecorded.
+/// them, and for no `bool` or bare `Option`, so an unrecorded choice does not
+/// fit it by accident: a value that may be absent is a type of its own, whose
+/// doc says that no choice is taken on its absence unrecorded. An enum is one
+/// only where the [`Answer`] it stands beside says which variant it is, and
+/// its `impl` says that.
 /// What it cannot see is a choice spelled as a number, or
 /// which of several values was handed on: a reader whose attempts can
 /// hand on different values says which in its [`Answer`].
@@ -4151,6 +4208,100 @@ pub fn supersede(recording: Detached, why: &'static str) {
     splice_superseded(recording);
 }
 
+/// **Runs held off the record until an outcome says whether it rests on what
+/// they left open.** One answer for them all: the outcome rests on them
+/// ([`Self::stands`]), or it does not ([`Self::passed`]).
+///
+/// **Dropped with neither said, they stand**: an escalation is never lost in
+/// silence, and a leaf that owes nobody an answer about one is refused, which
+/// is the safe side. A holder that goes with an early refusal says the same
+/// thing, since a refusal rests on what was open.
+///
+/// Two holders are not this one, and each says why: `ladder`'s `Held` settles
+/// each rung's run by itself, and [`Wanting`] holds no run.
+#[must_use = "runs held open are on no record until they stand or are passed"]
+#[derive(Debug, Default)]
+pub struct OpenRuns {
+    /// The first margin that a reading was held on ([`Self::hold_on`]).
+    first: Option<Indeterminate>,
+    runs: Vec<Detached>,
+}
+
+impl OpenRuns {
+    /// What `work` gives, its run held whatever it leaves.
+    pub fn hold<R>(&mut self, work: impl FnOnce() -> R) -> R {
+        self.hold_where(work, |_| true)
+    }
+
+    /// What `work` gives, its run held where it is `open`, and on the record in
+    /// its place where it is not.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, home: a run held until the outcome says whether it rests on it"
+    )]
+    pub fn hold_where<R>(&mut self, work: impl FnOnce() -> R, open: impl FnOnce(&R) -> bool) -> R {
+        let (out, run) = detached(work);
+        if open(&out) {
+            self.runs.push(run);
+        } else {
+            splice(run);
+        }
+        out
+    }
+
+    /// [`Self::hold_where`], open where `margin` names what it was left open on.
+    pub fn hold_on<R>(
+        &mut self,
+        work: impl FnOnce() -> R,
+        margin: impl FnOnce(&R) -> Option<Indeterminate>,
+    ) -> R {
+        let mut on = None;
+        let out = self.hold_where(work, |out| {
+            on = margin(out);
+            on.is_some()
+        });
+        self.first = self.first.or(on);
+        out
+    }
+
+    /// `later`'s runs after these, to be settled with them.
+    pub fn append(&mut self, mut later: Self) {
+        self.first = self.first.or(later.first);
+        self.runs.append(&mut later.runs);
+    }
+
+    /// **The outcome does not rest on them**, and `why` says what it rests on.
+    ///
+    /// *Not yet*: they leave their verdicts and marks on the record, where an
+    /// abandoned attempt leaves no step (`docs/ERROR-DESIGN.md` E6). That is
+    /// `work/attempts/a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node.md`,
+    /// and this is its place for every run held here.
+    pub fn passed(mut self, why: &'static str) {
+        for run in core::mem::take(&mut self.runs) {
+            supersede(run, why);
+        }
+    }
+
+    /// **The outcome rests on them**: their records go where this is said, in
+    /// the order they were read, and the first margin held on is handed back.
+    pub fn stands(mut self) -> Option<Indeterminate> {
+        self.put_back();
+        self.first
+    }
+
+    fn put_back(&mut self) {
+        for run in core::mem::take(&mut self.runs) {
+            splice(run);
+        }
+    }
+}
+
+impl Drop for OpenRuns {
+    fn drop(&mut self) {
+        self.put_back();
+    }
+}
+
 /// **A step that leaves nothing where `settled` says the question's answer
 /// does not rest on it**, and `why` says what the answer rests on then: its
 /// verdicts and its escalations go, since both are route (DESIGN
@@ -4441,16 +4592,21 @@ impl Wanting {
     /// thread's open frame, and is handed back. `None` where every test was
     /// decided.
     pub fn rests(self) -> Option<Indeterminate> {
+        self.speaks().map(record_escalation)
+    }
+
+    /// The one escalation that they leave.
+    fn speaks(self) -> Option<Indeterminate> {
         self.0.map(|want| {
             let Want { first, .. } = want;
             let alone = first.terminal_sliver == want.terminal && first.in_band() == want.in_band;
-            record_escalation(if alone {
+            if alone {
                 first
             } else if want.in_band {
                 first.a_split_may_decide()
             } else {
                 first.beside_unsettled()
-            })
+            }
         })
     }
 }
@@ -5468,6 +5624,10 @@ impl Real for Probe {
 
     fn unit_along(v: [Self; 3]) -> [Self; 3] {
         f64::unit_along(v.map(|x| x.0)).map(Self)
+    }
+
+    fn cross_of_units(u: [Self; 3], v: [Self; 3]) -> [Self; 3] {
+        f64::cross_of_units(u.map(|x| x.0), v.map(|x| x.0)).map(Self)
     }
 
     fn axis_foot(
@@ -6502,6 +6662,44 @@ mod tests {
         );
         assert_eq!(items.last(), Some(&MarkItem::Closed));
         assert_eq!(items.len(), 5, "its name, the replay's three and its close");
+    }
+
+    /// **Runs held open stand where they are dropped**, and leave what they left
+    /// in the order they were read, as where they are said to stand. Passed, they
+    /// leave no escalation. Red where a holder dropped unsettled loses its runs.
+    #[test]
+    fn runs_held_open_stand_where_nothing_is_said_of_them() {
+        let mid = 0.5 * (band().zero() + band().escalate());
+        let read = |x: f64| decide(ReplayRow::Read, Margin::of(x), band());
+        let left = |settle: fn(OpenRuns)| {
+            let bracket = Bracket::open();
+            let mut open = OpenRuns::default();
+            let _ = open.hold_on(|| read(mid), |r| r.as_ref().err().map(|e| *e.source()));
+            let _ = open.hold_on(|| read(1.0), |r| r.as_ref().err().map(|e| *e.source()));
+            let mut later = OpenRuns::default();
+            let _ = later.hold(|| (read(-1.0), read(mid)));
+            open.append(later);
+            settle(open);
+            bracket.finish()
+        };
+        let signs = |r: &Recorded| r.verdicts.iter().map(|v| v.sign).collect::<Vec<_>>();
+        let dropped = left(drop);
+        // The one decided on no open margin went on the record at once.
+        assert_eq!(signs(&dropped), [Sign::Positive, Sign::Negative]);
+        assert_eq!(dropped.escalations.len(), 2);
+        assert_eq!(left(|open| assert!(open.stands().is_some())), dropped);
+        let passed = left(|open| open.passed("a row says so"));
+        assert_eq!(signs(&passed), signs(&dropped));
+        assert_eq!(passed.escalations.len(), 0);
+        // An early way out of the function that holds them is a drop too.
+        let early = left(|open| {
+            let refused = || -> Result<(), ()> {
+                let _open = open;
+                Err(())
+            };
+            assert!(refused().is_err());
+        });
+        assert_eq!(early, dropped);
     }
 
     /// The K stream does not move across the scope: its samples reach

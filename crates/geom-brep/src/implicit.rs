@@ -172,17 +172,26 @@ pub fn cone_elevation<T: Real>(
 ) -> T {
     // `s·k` is the cone's signed radius at the point's height, which no
     // apex is formed for.
-    let (h, w) = axial_radial(p, cone.held_point(), cone.axis());
-    (w.norm() - toward(nappe, cone.radius_at(h))) * cone.slope().cos()
+    let radius_at = |h| cone.radius_at(h);
+    elevation(cone.axis_line(), radius_at, cone.slope(), nappe, p)
 }
 
-/// `x`, a height above a cone's apex or the signed radius there, taken
-/// toward the nappe asked about: its size where none is.
-fn toward<T: Real>(nappe: Option<crate::Nappe>, x: T) -> T {
-    match nappe {
-        None => x.abs(),
-        Some(nappe) => nappe.turn(x),
-    }
+/// The elevation over the cone of `slope` about `axis` whose signed radius
+/// at the height `h` from the line's origin is `radius_at(h)`.
+fn elevation<T: Real>(
+    axis: geom::Line<T>,
+    radius_at: impl Fn(T) -> T,
+    slope: geom::ConeSlope<T>,
+    nappe: Option<crate::Nappe>,
+    p: Point3<T>,
+) -> T {
+    let (h, w) = axial_radial(p, axis.origin, axis.dir.get());
+    let rho = radius_at(h);
+    let toward = match nappe {
+        None => rho.abs(),
+        Some(nappe) => nappe.turn(rho),
+    };
+    (w.norm() - toward) * slope.cos()
 }
 
 /// [`cone_elevation`] for a reader that holds a cone as the line of its
@@ -193,15 +202,15 @@ pub fn elevation_from_apex<T: Real>(
     nappe: Option<crate::Nappe>,
     p: Point3<T>,
 ) -> T {
-    let (h, w) = axial_radial(p, axis.origin, axis.dir.get());
-    cone_offset(w.norm(), toward(nappe, h), slope)
+    elevation(axis, |h| h * slope.get(), slope, nappe, p)
 }
 
 /// **The gradient of [`cone_elevation`] at a point, unit off the axis**:
 /// `ŵ cos α − â s′ sin α`, with `ŵ` the point's direction off the axis and
 /// `s′` the sign `s` takes the height at:
 ///
-/// - `None` — the nearer nappe's, by the sign of the point's own height.
+/// - `None` — the nearer nappe's, by the sign of the cone's signed radius
+///   at the point's height; the opening one's where that reads zero.
 ///   This is [`implicit_gradient`]'s cone arm. A point within the band of
 ///   the apex plane may stand on either side of it, and the two nappes'
 ///   gradients there are `2α` apart.

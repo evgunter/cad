@@ -4792,16 +4792,20 @@ fn plan_reanchors<T: geom_brep::ScalarLanes>(
         // A line or a clamped spline has no turn to choose, so a span
         // that stops being forward on it is the move's length alone.
         let unwound = matches!(*carrier, Curve3::Line(_) | Curve3::Nurbs(_)).then_some(d);
-        out.push((
-            edge,
-            EdgeCurveSpec {
-                description,
-                carrier,
-                param_start: t0,
-                param_end: t1,
-            },
-            unwound,
-        ));
+        let spec = EdgeCurveSpec {
+            description,
+            carrier,
+            param_start: t0,
+            param_end: t1,
+        };
+        // Its surfaces hold, so its shared row is placed on the body's.
+        let spec = body
+            .placed_spec(crate::EdgeSubject::Keyed(edge), spec, band)
+            .map_err(|error| ReplaceFaceError::Op {
+                edge: Some(edge),
+                error: error.from_driver(),
+            })?;
+        out.push((edge, spec, unwound));
     }
     Ok(out)
 }

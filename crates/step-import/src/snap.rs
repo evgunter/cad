@@ -145,6 +145,7 @@ pub(crate) fn snap(
                 unreachable!("a node is a record of the shell")
             };
             record.surface = m.surface.clone();
+            record.healed |= file.moves(m.moved_by);
         }
         for &r in &class {
             let rel = &relations[r];
@@ -338,8 +339,8 @@ fn axis(s: &Surface<f64>) -> Option<Line<f64>> {
     }
 }
 
-/// A round surface's datum point, as its axis line places it: an axis
-/// point, an apex, a centre.
+/// A round surface's datum point, as its axis line places it: a point of its
+/// axis (a cone's held point) or a centre.
 fn datum(s: &Surface<f64>) -> Option<Point3<f64>> {
     match s {
         Surface::Sphere { frame, .. } => Some(frame.origin()),
