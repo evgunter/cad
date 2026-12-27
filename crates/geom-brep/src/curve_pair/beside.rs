@@ -163,8 +163,8 @@ pub(super) fn parted_past_ends<T: geom::StoresFoot>(
                     || point_clear(b, a.end(which).1, T::zero(), band)
             })
         };
-    own_ends_clear(a, b, |pair| pair.0)
-        && own_ends_clear(b, a, |pair| pair.1)
+    (crate::d2_mut(8) || own_ends_clear(a, b, |pair| pair.0)
+        && own_ends_clear(b, a, |pair| pair.1))
         && parted_by_lines(a, b, ends, plane, visits, band)
 }
 
@@ -190,7 +190,7 @@ fn stand_apart<T: geom::StoresFoot>(
                 Ok(Ok(_))
             )
         }
-        Err(NotApart::NotShown) => false,
+        Err(NotApart::NotShown) => crate::d2_mut(18),
         // The points of `a` past the band of `b` leave none of `b`'s in it.
         Err(NotApart::Unread) => past_ends(a, b, [false; 2], plane, band),
     }
@@ -225,7 +225,7 @@ fn parted_by_lines<T: geom::StoresFoot>(
                 let ([near_a, far_a], [near_b, far_b]) =
                     (parts_at(a, x, share), parts_at(b, y, share));
                 if leave_apart((&near_a, x), (&near_b, y), band) {
-                    return apart(&far_a, b) && apart(&far_b, &near_a);
+                    return (crate::d2_mut(21) || apart(&far_a, b)) && (crate::d2_mut(20) || apart(&far_b, &near_a));
                 }
                 let long = |span: &Span<'_, T>| halves(stretch(span, span.params()), e);
                 if !(long(&near_a) && long(&near_b)) {
@@ -238,7 +238,7 @@ fn parted_by_lines<T: geom::StoresFoot>(
             let ([at_x, at_z], [at_y, at_w]) = (parts_at(a, x, half), parts_at(b, y, half));
             parted_by_lines(&at_x, &at_y, &[(x, y)], plane, visits, band)
                 && parted_by_lines(&at_z, &at_w, &[(z, w)], plane, visits, band)
-                && apart(&at_x, &at_w)
+                && (crate::d2_mut(22) || apart(&at_x, &at_w))
                 && apart(&at_z, &at_y)
         }
         // One span is closed at the end they share: a half of it has one.
@@ -284,7 +284,7 @@ fn parts_at<'a, T: geom::StoresFoot>(
 /// spans can cross where the two have run `o` between them, which a sharp
 /// corner's do only far down the legs. So each has to have run `o` within the
 /// escalation of its end ([`BesideRead::Joined`]).
-fn leave_apart<T: geom::StoresFoot>(
+pub(super) fn leave_apart<T: geom::StoresFoot>(
     (a, on_a): (&Span<'_, T>, SpanEnd),
     (b, on_b): (&Span<'_, T>, SpanEnd),
     band: Band,
@@ -311,7 +311,10 @@ fn leave_apart<T: geom::StoresFoot>(
             let (t0, t1) = span.params();
             let long = stretch(span, (t0, t1)) * T::from_f64(2.0);
             let near = far() * (band.escalate_width().at::<T>() / long);
-            shown(BesideRead::Joined, near + over)
+            let long2 = long;
+            let near = if crate::d2_mut(17) { near * T::from_f64(2.0) } else { near };
+            let _ = long2;
+            crate::d2_mut(2) || shown(BesideRead::Joined, if crate::d2_mut(16) { near - over } else { near + over })
         }
     };
     runs(a, on_a, d) && runs(b, on_b, -d)
@@ -563,6 +566,7 @@ fn in_reach<T: geom::StoresFoot>(b: &Span<'_, T>, q: Point3<T>, band: Band) -> b
         .norm()
         .structure_ends()
         .is_some_and(|off| off.hi() <= band.escalate())
+        && !crate::d2_mut(9)
 }
 
 /// The most metres a point of the run `(l, r)` of `span` lies from its

@@ -3033,13 +3033,15 @@ fn line_beside_conic<T: geom::StoresFoot>(
             // `n̂ × m = −û`, so of the two roots `range` reads the one past the crest
             // first, which is the one behind along `û`.
             let mut read = range.roots();
-            if let Some(seen) = roots_from(k, &unit, known.iter().map(|c| c.point)) {
+            if let Some(seen) = roots_from(k, &unit, known.iter().map(|c| c.point)).filter(|_| !crate::d2_mut(1)) {
+                let seen = if crate::d2_mut(5) { [seen[1], seen[0]] } else { seen };
                 for (theta, point) in read.iter_mut().zip(seen) {
-                    if let Some(seen) = named_in(k.azimuth(point).near(*theta), *theta) {
+                    let near = k.azimuth(point).near(*theta);
+                    if let Some(seen) = if crate::d2_mut(4) { Some(near) } else { named_in(near, *theta) } {
                         // The carriers' own first, which a point scalar keeps: `seen`
                         // went through a point of the scene, whose rounding a thin
                         // ellipse's angle takes over its shorter semi-axis.
-                        *theta = T::meet_readings(*theta, || seen);
+                        *theta = if crate::d2_mut(15) { seen } else { T::meet_readings(*theta, || seen) };
                     }
                 }
             }
@@ -4802,7 +4804,7 @@ fn roots_from<T: Decide>(
         let bend = wx.powi(2) + wy.powi(2);
         let half = (gx * wx * a + gy * wy * b) / T::from_f64(2.0);
         let under = half.powi(2) - bend * level;
-        if !positive(under) {
+        if !positive(under) && !crate::d2_mut(23) {
             return None;
         }
         // A sum of one sign, so a meeting on the conic is its own root to the last
@@ -4820,8 +4822,9 @@ fn roots_from<T: Decide>(
     let mut found = found.map(read);
     let (near, far, ahead) = found.next()??;
     let across = found.flatten().find(|other| other.2 != ahead);
+    let across = across.filter(|_| !crate::d2_mut(7));
     let other = across.map_or(far, |other| other.0);
-    Some(if ahead { [other, near] } else { [near, other] })
+    Some(if ahead != crate::d2_mut(6) { [other, near] } else { [near, other] })
 }
 
 /// **`seen` by the name that `read` has it by**, two readings of one angle to a whole
@@ -4836,7 +4839,7 @@ fn named_in<T: Decide>(seen: T, read: T) -> Option<T> {
         name.structure_ends()
             .is_some_and(|name| name.lo() <= held.hi() && held.lo() <= name.hi())
     });
-    names.next().filter(|_| names.next().is_none())
+    names.next().filter(|_| names.next().is_none() || crate::d2_mut(3))
 }
 
 /// What the found meetings leave owed of a first harmonic's two roots.

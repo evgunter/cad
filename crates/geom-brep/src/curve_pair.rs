@@ -2388,3 +2388,12 @@ mod two_arc_rows;
 mod two_line_rows;
 #[cfg(test)]
 mod two_projections_rows;
+/// Review probe: [`beside`]'s line at a shared end.
+#[doc(hidden)]
+pub fn d2_leave_apart<T: geom::StoresFoot>(
+    a: (&Span<'_, T>, SpanEnd),
+    b: (&Span<'_, T>, SpanEnd),
+    band: Band,
+) -> bool {
+    beside::leave_apart(a, b, band)
+}

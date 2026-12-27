@@ -446,3 +446,27 @@ pub use within_band::WithinBandRead;
 pub use within_band::{
     BandReading, BandRefusal, Reader, ScalarLanes, ValueLanes, distance_within, edge_operand,
 };
+
+
+/// Review probe: whether the mutant `n` is on (`D2_MUT`).
+#[doc(hidden)]
+#[must_use]
+pub fn d2_mut(n: u32) -> bool {
+    static ON: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    let on = *ON.get_or_init(|| std::env::var("D2_MUT").ok().and_then(|s| s.parse().ok()).unwrap_or(0));
+    on == n
+        || (n == 1 && D2_NO_ROOTS.with(core::cell::Cell::get))
+        || (n == 2 && D2_NO_JOIN.with(core::cell::Cell::get))
+}
+std::thread_local! {
+    /// Review probe: two legs' own ends are read as one point.
+    #[doc(hidden)]
+    pub static D2_NO_JOIN: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
+    /// Review probe: the corner's root is read off the carriers alone.
+    #[doc(hidden)]
+    pub static D2_NO_ROOTS: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
+}
+/// Review probe: how many pairs of pieces, or of runs, were read, and in how many searches.
+#[doc(hidden)]
+pub static D2_VISITS: [std::sync::atomic::AtomicUsize; 2] =
+    [const { std::sync::atomic::AtomicUsize::new(0) }; 2];

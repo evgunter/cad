@@ -88,3 +88,7 @@ geom-brep = { path = "../geom-brep", features = ["read-pins-testing", "test-supp
 [[test]]
 name = "all"
 path = "tests/all.rs"
+
+[[test]]
+name = "d2"
+path = "tests/d2.rs"

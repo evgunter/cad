@@ -79,7 +79,9 @@ pub(super) fn least_way<T: Decide>(
         b.iter()
             .fold(0.0f64, |most, side| most.max(side.1 - side.0))
     };
+    crate::D2_VISITS[1].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let way = |a: &Run<3>, b: &Run<3>, _: &mut usize| {
+        crate::D2_VISITS[0].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let boxes = between(a.bounds(), b.bounds(), [1.0; 3]);
         let (Some(p), Some(q)) = (a.piece(), b.piece()) else {
             return Way::AtLeast(boxes);
