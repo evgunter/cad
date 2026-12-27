@@ -678,12 +678,12 @@ fn a_rods_walls_are_its_outlines_legs() {
 }
 
 /// **An edge beside a rod's crest or root is named by its half turn**: the
-/// first cut of the corner's edge is 0.309 of a turn up and each other half a
+/// first cut of the corner's edge is 0.451 of a turn up and each other half a
 /// turn on, and the vertex between two pieces is named as well. A rod too short
 /// to be cut names the one piece so too.
 #[test]
 fn a_rods_edges_are_named_by_their_half_turns() {
-    for (turns, ups) in [(0.25, vec![0, 250]), (1.7, vec![0, 309, 809, 1309, 1700])] {
+    for (turns, ups) in [(0.25, vec![0, 250]), (1.7, vec![0, 451, 951, 1451, 1700])] {
         let s = rod(turns);
         let ev = eval(&s.doc);
         for k in 1..=4 {

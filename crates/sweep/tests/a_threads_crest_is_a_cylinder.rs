@@ -214,7 +214,7 @@ fn an_edge_beside_a_cylinder_is_in_half_turns() {
                     topo::readback::vertex_point(&swept.body, v).unwrap().z / P
                 });
                 up.sort_by(f64::total_cmp);
-                let cut = |q: usize| 0.5 * (q as f64 - 1.0) + 0.309_016_994;
+                let cut = |q: usize| 0.5 * (q as f64 - 1.0) + 0.451_213_7;
                 let from = if q == 0 { 0.0 } else { cut(q) };
                 let to = if q + 1 == pieces { turns } else { cut(q + 1) };
                 assert!(
@@ -324,11 +324,11 @@ fn a_thread_is_cut_at_every_simple_fraction_of_a_turn() {
                 .collect();
             near.sort_by(|a, b| a.0.total_cmp(&b.0));
             // By the number that is written, whatever the tolerance.
-            assert!(near[0].0 > 5.0e-4, "{:?}", near[0]);
+            assert!(near[0].0 > 1.0e-3, "{:?}", near[0]);
             let again = fractions
                 .iter()
                 .flat_map(|a| fractions.iter().map(move |b| gap(1.0 + (a + b) % 1.0)));
-            assert!(again.fold(f64::INFINITY, f64::min) > 7.0e-5);
+            assert!(again.fold(f64::INFINITY, f64::min) > 6.0e-5);
 
             near.dedup_by(|a, b| (a.1 - b.1).abs() < 1e-9);
             for &(gap, h) in near.iter().take(10).chain(near.iter().step_by(37)) {
@@ -366,7 +366,7 @@ fn of_a_vertex(why: &BooleanError) -> bool {
     asked
         && why
             .to_string()
-            .contains("move the face along the thread by a hundredth of a turn")
+            .contains("move the face along the thread by three times the larger number of that band")
 }
 
 /// **A plane near a vertex of a crest's edge** cuts the thread rightly or is
@@ -380,17 +380,28 @@ fn a_plane_beside_a_vertex_of_a_crests_edge_cuts_or_says_so() {
     let mut cut_at = std::collections::BTreeMap::<u32, (u32, u32)>::new();
     for (pose, hand) in [(Pose::upright(), 1.0), (Pose::leaning(), -1.0)] {
         let thread = pose.thread((0.1 * P, hand), (0.0, turns * P));
-        for height in [0.309_016_994_374_947_4, 1.309_016_994_374_947_4] {
-            for off in [0_u32, 1, 5, 10, 20, 100] {
+        // A tapped plate, over the vertices at the upper height alone.
+        let foot = 0.6;
+        let plate = pose.plate((foot * P, 1.7 * P));
+        let tapped = made("tapped", || topo::subtract(&plate, &thread, tol())).body;
+        for height in [0.451_213_7, 1.451_213_7] {
+            for off in [0_u32, 1, 3, 5, 10, 11, 20, 30, 100] {
                 for side in [-1.0, 1.0] {
                     let h = height + side * f64::from(off) * eps / P;
                     let what = format!("hand {hand}, {height} and {side} * {off} tolerances");
-                    let parts = parted(&thread, &pose, h, turns);
-                    for (cut, want) in parts.into_iter().zip([h, turns - h]) {
+                    let [below, above] = parted(&thread, &pose, h, turns);
+                    let screw = |up: f64| up * M6.within(R);
+                    let mut cuts = vec![(below, screw(h)), (above, screw(turns - h))];
+                    if height > foot {
+                        let over = pose.plate((h * P, 2.6 * P));
+                        let nut = topo::subtract(&tapped, &over, tol());
+                        cuts.push((nut, (h - foot) * (1.0e-4 * P - M6.within(R))));
+                    }
+                    for (cut, want) in cuts {
                         let tally = cut_at.entry(off).or_default();
                         match cut {
                             Ok(BooleanResult::Body(body)) => {
-                                holds_walls(&what, &body, want * M6.within(R), 2);
+                                holds_walls(&what, &body, want, 2);
                                 tally.0 += 1;
                             }
                             Err(why) => {
@@ -404,7 +415,10 @@ fn a_plane_beside_a_vertex_of_a_crests_edge_cuts_or_says_so() {
             }
         }
     }
-    println!("{cut_at:?}");
-    assert_eq!(cut_at[&100].1, 0, "clear of the band: {cut_at:?}");
-    assert_eq!(cut_at[&0].1, 0, "on the vertex: {cut_at:?}");
+    for (off, (_, refused)) in &cut_at {
+        assert!(
+            *refused == 0 || (1..=10).contains(off),
+            "on the vertex or clear of the band: {cut_at:?}"
+        );
+    }
 }

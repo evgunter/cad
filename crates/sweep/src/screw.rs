@@ -159,7 +159,7 @@ pub enum ScrewSeam {
     /// One edge from end to end.
     Whole(EdgeKey),
     /// The edge beside a wall that is a cylinder about the axis, in pieces:
-    /// the first is 0.309 of a turn long and each after it half a turn, so
+    /// the first is 0.451 of a turn long and each after it half a turn, so
     /// piece `k` starts at one place whatever the number of turns. The last
     /// runs to the far end, and is up to three quarters of a turn long.
     ByHalfTurns(Vec<EdgeKey>),
@@ -1520,12 +1520,17 @@ fn rim_arc<T: Decide>(
     }
 }
 
-/// How far up the first cut of a strut stands, in half turns: the golden
-/// ratio's own part of one, about 0.309 of a turn. A vertex stands at each
-/// cut, and a plane, a tool's end or the thread's own end within a few
-/// tolerances of a vertex is not decided. Those are written at round parts of
-/// a turn, and this is as far from every simple fraction as a number can be.
-const FIRST_CUT: f64 = 0.618_033_988_749_894_8;
+/// How far up the first cut of a strut stands, in half turns: 0.451 of a turn.
+/// A vertex stands at each cut, and a plane, a tool's end or the thread's own
+/// end within ten tolerances of one is refused, so the cuts keep off the
+/// heights that people write.
+///
+/// Scanned at a tolerance of 1e-6 over the ISO pitches from 0.25 to 3 mm,
+/// from either end: 2.3 % of heights in steps of 0.1 mm come so near, 2.7 % in
+/// steps of 0.05 mm and 8.3 % of `k/n` of a turn to `n` = 24, against 6.9, 7.0
+/// and 6.9 % at the golden ratio's part of a half turn; no place is better by
+/// more than a thirtieth.
+const FIRST_CUT: f64 = 0.902_427_4;
 
 /// **Where a strut beside a cylinder is cut**, in the chart's `v`, which
 /// reaches `top` at the height `rise`: at [`FIRST_CUT`] and every half turn

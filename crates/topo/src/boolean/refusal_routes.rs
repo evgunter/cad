@@ -867,9 +867,9 @@ const COVERED_VERTEX_LEVER: &str = "move the parts so the vertex lies clearly on
 
 /// A vertex of a thread's edge against a plane face
 /// ([`Coincide::ThreadVertexOnFace`]). The vertices stand half a turn apart, so
-/// a hundredth of one clears them whichever way the face is moved.
+/// three of the band's reaches clear them whichever way the face is moved.
 const THREAD_VERTEX_LEVER: &str = "a thread's edge has a vertex at the height of that face, one \
-     every half turn; move the face along the thread by a hundredth of a turn";
+     every half turn; move the face along the thread by three times the larger number of that band";
 
 /// A straight edge, or an end of one, against a curved face
 /// ([`Coincide::EdgeOnCurvedFace`], [`Coincide::VertexOnCurvedFace`]).
@@ -1436,15 +1436,6 @@ impl AskedReading {
     #[must_use]
     pub const fn decision(&self) -> BooleanDecision {
         self.decision
-    }
-
-    /// This refusal, of a vertex that a sweep cut a thread's edge at
-    /// ([`Coincide::ThreadVertexOnFace`]).
-    pub(super) const fn on_a_threads_edge(mut self) -> Self {
-        if let BooleanDecision::Coincidence(Coincide::VertexOnFace, read) = self.decision {
-            self.decision = BooleanDecision::Coincidence(Coincide::ThreadVertexOnFace, read);
-        }
-        self
     }
 
     /// The end of an edge the question is asked of, where it names one.
@@ -3400,7 +3391,8 @@ pub(in crate::boolean) mod tests {
             Coincide::VertexOnFace | Coincide::VertexOnSection => Ending::Lever(MEET),
             Coincide::ThreadVertexOnFace => Ending::Lever(
                 "Recourse: a thread's edge has a vertex at the height of that face, one every \
-                 half turn; move the face along the thread by a hundredth of a turn",
+                 half turn; move the face along the thread by three times the larger number of that \
+                 band",
             ),
             // Clear of the face passes only beside an end the face
             // records, and contradicts the declaration elsewhere.
@@ -3842,6 +3834,7 @@ pub(in crate::boolean) mod tests {
                         crate::VertexFaceRead::Plane => Coincide::VertexOnFace,
                         crate::VertexFaceRead::Curved => Coincide::VertexOnCurvedFace,
                         crate::VertexFaceRead::Covered => Coincide::VertexOnCoveredFace,
+                        crate::VertexFaceRead::AlongThread => Coincide::ThreadVertexOnFace,
                     },
                     DeclarationRead::Moot,
                 ),
@@ -5503,7 +5496,7 @@ pub(in crate::boolean) mod tests {
         }
     }
 
-    /// A vertex's side of a face asks one of three coincidences, each
+    /// A vertex's side of a face asks one of four coincidences, each
     /// reading one, and looks the declaration up under its own.
     #[test]
     fn a_vertex_face_reading_raises_under_its_own_question() {
@@ -5515,6 +5508,7 @@ pub(in crate::boolean) mod tests {
             (R::Plane, Coincide::VertexOnFace),
             (R::Curved, Coincide::VertexOnCurvedFace),
             (R::Covered, Coincide::VertexOnCoveredFace),
+            (R::AlongThread, Coincide::ThreadVertexOnFace),
         ] {
             let escalation =
                 crate::validate::decide(reading, mid, b).expect_err("a margin inside the band");

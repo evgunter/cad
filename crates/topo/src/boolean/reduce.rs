@@ -210,6 +210,9 @@ geom_core::decisions! {
         /// covers is on a curved face's carrier. A covered line's ends
         /// read as `Curved`, ahead of the rungs a declaration reaches.
         Covered,
+        /// A planar face's plane meets a thread's edge at a vertex that only
+        /// parts the edge, or clear of it.
+        AlongThread,
     }
 }
 
@@ -221,6 +224,7 @@ impl VertexFaceRead {
             Self::Plane => Coincide::VertexOnFace,
             Self::Curved => Coincide::VertexOnCurvedFace,
             Self::Covered => Coincide::VertexOnCoveredFace,
+            Self::AlongThread => Coincide::ThreadVertexOnFace,
         }
     }
 }
@@ -1126,16 +1130,65 @@ fn vertex_on_plane<T: Decide + crate::props::AtRestPolicy>(
         let quoted = quoted(VertexFaceRead::Plane, offset, band);
         return Ok((Sign::Zero, OnFace::Glue(quoted)));
     }
+    a_threads_vertex_is_told(x, (w, p), through, read, band)?;
     vertex_face_side((x, tips), (w, p), (y, face, plane), through, band)
         .map(|side| (side.sign, OnFace::Read(side.margin)))
-        .map_err(
-            |refusal| match vertex_refusal(refusal, (x_is, w), read, band) {
-                BooleanError::Escalated(asked) if parts_a_threads_edge(x, w) => {
-                    asked.on_a_threads_edge().raise()
-                }
-                other => other,
-            },
-        )
+        .map_err(|refusal| vertex_refusal(refusal, (x_is, w), read, band))
+}
+
+/// **Whether a plane near a vertex that only parts a thread's edge meets the
+/// edge at that vertex or clear of it**; every other vertex passes.
+///
+/// A thread climbs so little that a plane crosses its edge many times farther
+/// from the vertex than it stands off it: some nineteen times on an M6. A
+/// vertex within the tolerance of the plane would then be put on it, and the
+/// crossing, a long way off along the edge, would be missed or found on
+/// nothing. So the vertex is on the plane where the crossing is within the
+/// tolerance of it, off it past the band, and in the band between.
+///
+/// The band ends a little past the others' ([`PAST_THE_BAND`]), so that no
+/// reading of the same height that rounds otherwise is left to refuse it by
+/// another name.
+///
+/// # Errors
+///
+/// [`Coincide::ThreadVertexOnFace`] in that band.
+fn a_threads_vertex_is_told<T: Decide + crate::props::AtRestPolicy>(
+    x: &Body<T>,
+    (w, p): End<T>,
+    through: (Point3<T>, Vec3<T>),
+    read: &dyn Fn(Coincide) -> DeclarationRead,
+    band: Band,
+) -> Result<(), BooleanError> {
+    let Some(rise) = rise_of_a_threads_edge(x, w, through.1) else {
+        return Ok(());
+    };
+    let rise = rise.structure_ends().map_or(0.0, |ends| ends.lo());
+    let near = (band.zero() * rise).max(f64::MIN_POSITIVE);
+    let band = Band::new(near, band.escalate() * PAST_THE_BAND)?;
+    let off = Margin::of(geom::plane_offset(through.0, through.1, p));
+    geom_core::k_stats::decide(VertexFaceRead::AlongThread, off, band)
+        .map(|_| ())
+        .map_err(|undecided| BooleanError::reading(undecided, read))
+}
+
+/// How far a thread's vertex is asked to stand off a plane, in the reaches of
+/// the band ([`a_threads_vertex_is_told`]).
+const PAST_THE_BAND: f64 = 1.05;
+
+/// How much the edge that `w` parts climbs along `n` for each metre of it, at
+/// `w`; `None` where `w` is not such a vertex ([`parts_a_threads_edge`]).
+fn rise_of_a_threads_edge<T: Decide + crate::props::AtRestPolicy>(
+    x: &Body<T>,
+    w: VertexKey,
+    n: Vec3<T>,
+) -> Option<T> {
+    if !parts_a_threads_edge(x, w) {
+        return None;
+    }
+    let edge = x.get_half_edge(*x.vertex_orbit_of(w)?.first()?)?.edge;
+    let along = super::edge_join::tangent_at(x, x.edge(edge)?, w)?;
+    Some((along.dot(n) / along.norm()).abs())
 }
 
 /// Whether `w` only parts one edge of a screw's wall from the next: two edges
@@ -1833,6 +1886,11 @@ fn examine_pair<T: Decide + Bounds + crate::props::AtRestPolicy>(
     let carrier = curve.carrier();
     let surface = y.proven_face(face).expect_described().clone();
     let read = |which| edge_face_read(x, x_is, &edge, face, declared, which);
+    // Told before the edge is read, whose own readings of an end that a plane
+    // is near do not say that a thread's edge has a vertex there.
+    for end in [(u, pu), (v, pv)] {
+        a_threads_vertex_is_told(x, end, (plane.origin, plane.normal), &read, band)?;
+    }
     // A window the face may hold, on a plane: the coincidence of
     // the span with the plane where a pose rung reads in band, a
     // root's place or order where the placement does, and the

@@ -35,7 +35,36 @@ stretch of it and charged over a reach that grows with the tolerance, until the
 charge is as large as the side that is read. A screw's wall has a bend that its screw and
 its section state at a point.
 
+**A plane or a tool's end near a vertex of the crest's or the root's edge is
+refused**, where a thread of fits alone was cut. The edge is cut every half
+turn, and each cut leaves vertices at one height. A face within ten tolerances
+of that height is refused (`Coincide::ThreadVertexOnFace`), with how far to
+move it, unless it is on the vertex to within the tolerance along the edge. At
+1e-9 that is 10 nm either way, and none of the heights below comes so near. At
+1e-6 it is 10 microns, and these shares of the heights are refused, from either
+end of the thread:
+
+| pitch, mm | steps of 0.1 mm | steps of 0.05 mm | `k/n` of a turn, `n` to 24 |
+|---|---|---|---|
+| 0.25 | 0 % | 0 % | 17 % |
+| 0.35 | 14 % | 14 % | 14 % |
+| 0.45 | 11 % | 11 % | 12 % |
+| 0.5 | 0 % | 0 % | 10 % |
+| 0.7 | 0 % | 0 % | 7 % |
+| 0.8 | 0 % | 0 % | 7 % |
+| 1.0 | 0 % | 10 % | 7 % |
+| 1.25 | 0 % | 0 % | 5 % |
+| 1.5 | 0 % | 0 % | 4 % |
+| 1.75 | 3 % | 3 % | 4 % |
+| 2.0 | 10 % | 5 % | 3 % |
+| 3.0 | 0 % | 3 % | 2 % |
+
+Of heights with no pattern to them, about 21 microns in each half pitch are
+refused, 4 % at 1 mm. What gives them back is an edge with no vertices to cut
+it, `work/newverbs/a-helix-edge-is-stated-as-a-helix.md`.
+
 ## Done when
 
-The cuts of `crates/sweep/tests/screw_walls_turned_and_bored.rs` are made at
-1e-7, or the refusal names a tolerance at which they are.
+A plane at any height cuts a thread at 1e-6, and the cuts of
+`crates/sweep/tests/screw_walls_turned_and_bored.rs` are made at 1e-7, or the
+refusal names a tolerance at which they are.

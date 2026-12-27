@@ -27,7 +27,7 @@ one.
 
 **The edge is cut every half turn, and that is where a cut can be refused.**
 Each cut leaves four vertices at one height, and a plane or a tool's end within
-some 20 tolerances of that height is not decided
+some ten tolerances of that height is refused
 (`Coincide::ThreadVertexOnFace`), where a thread of fits alone is cut. The
 cuts stand off the round parts of a turn (`FIRST_CUT` in
 `crates/sweep/src/screw.rs`). An edge that needs no cuts takes the refusal

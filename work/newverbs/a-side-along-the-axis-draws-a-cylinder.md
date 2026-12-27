@@ -21,7 +21,7 @@ say so exactly (`Stood::round`), never by a measured band, and not where two
 such sides follow one another in one line, whose strut would lie in one
 cylinder on both of its sides. The edges beside it are cut every half turn
 (`ScrewSeam::ByHalfTurns`), and are named by which piece they are. A vertex
-stands at each cut, and a plane or a tool's end within some 20 tolerances of
+stands at each cut, and a plane or a tool's end within some ten tolerances of
 one refuses, where a fit had none there. The cuts are off every round part of
 a turn for that (`FIRST_CUT`).
 
