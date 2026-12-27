@@ -8,6 +8,30 @@ question is whether those sheets bound one material.
 Throughout, `l` is the *arm*, the length that a sign is read over in
 metres. `z` is the band's zero, and `K·z` its escalation.
 
+## A face's arcs (`arc`)
+
+A face's boundary passes `p` once or more: at one vertex or at several,
+or along an edge that holds `p` inside it. Each pass leaves `p` along one
+ray, with the face on its left about the outward normal, and comes back
+along another. The face's directions at `p` are *arcs* between those rays.
+
+> From each leaving ray an arc runs counterclockwise about the outward
+> normal to the first ray by which any pass comes back, at whichever
+> vertex.
+
+`arc::first_back` reads that end, for the faces of a link of real points
+(`face_piece`) and for a face held inside two edges (`ends_at_other`). What
+a corner spans between its own two edges is more than the face where
+another pass comes between them.
+
+**A ray that comes back along the leaving one is not ordered by its angle.**
+Two sides of one edge, and a slit's two edges round its tip, end the arc a
+full turn on. A cusp ends it there or at its start, by its bends (below).
+
+*Not yet*: two line edges on one segment are always read as a slit's, a
+full turn on. What orders them is the material about their line
+(`work/boxfinish/two-line-edges-on-one-segment-are-always-read-as-a-slits.md`).
+
 ## First order: the tangent cone (`rest::first_order`)
 
 Blow the point up: `q ↦ p + (q − p)/t`. As `t → 0` the faces tend to

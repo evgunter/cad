@@ -83,6 +83,7 @@ mod door_margin;
 pub mod edge_crossing;
 pub mod edge_nurbs;
 pub mod edge_wedge;
+pub mod elliptic_wall;
 pub mod enters;
 #[cfg(test)]
 mod exact_dyadic;
@@ -160,6 +161,7 @@ pub mod roots;
 pub mod row_contact;
 pub mod rows;
 pub(crate) mod screw_contact;
+pub mod screw_stand;
 pub mod section_circle;
 pub mod sector_shape;
 pub mod session_box;
@@ -254,6 +256,7 @@ pub use edge_wedge::{
     Bend, Change, ChangeKind, EdgeEnd, SideImage, WedgeClass, WedgeRefusal, WedgeVerdict,
     WedgeWalk, edge_wedge_over, edge_wedge_over_as, rim_routing_wedge, touches_throughout,
 };
+pub use elliptic_wall::{PlaneEllipticSection, RoundWall, plane_elliptic_section};
 pub use enters::EntersRead;
 pub use enters::{
     ENTERS_MATERIAL_ROWS, EntersMaterial, LeverEscalation, LeverRung, NormalAlignment,
@@ -282,11 +285,11 @@ pub use half_angle::HalfAngleRead;
 pub use implicit::{
     CircleSphereHarmonic, ConicForm, ConicTorusForm, SurfaceSide, circle_sphere_harmonic,
     cone_elevation, cone_gradient, conic_cone_form, conic_cone_residual, conic_cylinder_form,
-    conic_quadric_residual, conic_sphere_form, conic_torus_form, graph_acceleration,
-    implicit_gradient, implicit_graph_acceleration, implicit_hessian, implicit_hessian_form,
-    implicit_max_normal_curvature, implicit_outward_normal, implicit_residual,
-    implicit_section_acceleration, min_radius_of_curvature, min_radius_of_curvature_toward,
-    one_sheet_radius,
+    conic_quadric_residual, conic_sphere_form, conic_torus_form, elliptic_stand_off,
+    graph_acceleration, implicit_gradient, implicit_graph_acceleration, implicit_hessian,
+    implicit_hessian_form, implicit_max_normal_curvature, implicit_outward_normal,
+    implicit_residual, implicit_section_acceleration, min_radius_of_curvature,
+    min_radius_of_curvature_toward, one_sheet_radius,
 };
 #[cfg(any(test, feature = "test-support"))]
 pub use intersect::apex_ruling_miss;
@@ -306,8 +309,8 @@ pub use intersect::{ConicArcRead, SectionPoseRead};
 pub use keys::{CurveKey, PENDING_SURFACE, PointKey, SurfaceKey, SurfaceMiss, SurfacePair};
 pub use locus::LocusRead;
 pub use locus::{
-    Crossed, LocusMargin, TangentLocus, TangentLocusError, tangent_locus, tangent_locus_kinds,
-    tangent_locus_of_faces,
+    Crossed, LocusGap, LocusKinds, LocusMargin, TangentLocus, TangentLocusError, tangent_locus,
+    tangent_locus_kinds, tangent_locus_of_faces,
 };
 pub use locus_certificate::{Certified, LocusCertificate};
 pub use mapped::{

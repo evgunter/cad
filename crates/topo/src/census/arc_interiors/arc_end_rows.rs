@@ -19,6 +19,8 @@ test_utils::gated_to![
 
 use geom::Conic as _;
 
+use geom_brep::curve_face::{OneCurve, WithEdge};
+
 use super::*;
 
 /// The vertex of the face `f` at `at`, to a hundredth of ε.
@@ -908,7 +910,7 @@ fn a_corner_on_two_carriers_in_the_gap_is_unread() {
     let edges = [fa, fb].map(|f| arc_of(&body, f));
     let courses = edges.map(|e| touch_arc::Course::of_edge(&body, e, q, band()).unwrap());
     let read = touch_arc::reads(
-        (&[], true),
+        &passed(Vec::new(), true),
         [(&body, fa, edges[0]), (&body, fb, edges[1])],
         [&courses[0], &courses[1]],
         (axis, Facing::Same),
@@ -1465,6 +1467,16 @@ fn a_line_contact_beside_a_horns_tip_enters_it() {
     }
 }
 
+/// What a pass read of two edges on no one curve: these meetings, and whether
+/// they are all of them.
+fn passed(kinds: Vec<MeetingKind<f64>>, settled: bool) -> WithEdge<f64> {
+    WithEdge {
+        kinds,
+        settled,
+        curve: OneCurve::No,
+    }
+}
+
 /// **What the overlap's pass left open is asked of the carriers**: a kiss, at
 /// the touch and `0.9ε` along it, with no meeting on the pass's list and the
 /// list not known to be all. Red where the open list refuses by itself, and
@@ -1480,7 +1492,7 @@ fn a_touch_that_the_pass_left_open_is_the_carriers_to_say() {
             let q = unit.point(x);
             let courses = edges.map(|e| touch_arc::Course::of_edge(&body, e, q, band()).unwrap());
             let read = touch_arc::reads(
-                (&[], false),
+                &passed(Vec::new(), false),
                 [(&body, faces[0], edges[0]), (&body, faces[1], edges[1])],
                 [&courses[0], &courses[1]],
                 (axis.vec(), Facing::Same),
@@ -1488,6 +1500,45 @@ fn a_touch_that_the_pass_left_open_is_the_carriers_to_say() {
                 || -> Result<bool, touch_arc::TouchUnsaid> { unreachable!("not the corners") },
             );
             assert_eq!(read, Ok(small.below), "{small:?}, {x:e}");
+        }
+    }
+}
+
+/// **A touch on the pass's list is asked before a run is**: a kiss, with the
+/// touch on the list, or a meeting there that no reading decided, and the two
+/// edges said to share a run. Only a spline lists a meeting beside a run, and the
+/// two circles stand for one. Red where a run alone sends the point to the
+/// corners.
+#[test]
+fn a_listed_touch_is_asked_before_a_run() {
+    for (unit, small, arc) in small_by_unit() {
+        let mut body = Body::<f64>::new();
+        let faces = [unit, small].map(|side| side.add(&mut body, (None, None)));
+        let edges = [0, 1].map(|i| [unit, small][i].edge(&body, faces[i]));
+        let axis = crate::face_normal::face_outward_normal(&body, faces[0]).unwrap();
+        for x in [-arc, 0.0, arc] {
+            let q = unit.point(x);
+            let courses = edges.map(|e| touch_arc::Course::of_edge(&body, e, q, band()).unwrap());
+            let touch_arc::About::Touch(parting) =
+                touch_arc::about(&courses[0], &courses[1], band())
+            else {
+                panic!("{small:?}, {x:e}: the two touch")
+            };
+            for kind in [MeetingKind::Touch { parting }, MeetingKind::Undecided] {
+                let met = WithEdge {
+                    curve: OneCurve::Run,
+                    ..passed(vec![kind], true)
+                };
+                let read = touch_arc::reads(
+                    &met,
+                    [(&body, faces[0], edges[0]), (&body, faces[1], edges[1])],
+                    [&courses[0], &courses[1]],
+                    (axis.vec(), Facing::Same),
+                    band(),
+                    || -> Result<bool, touch_arc::TouchUnsaid> { unreachable!("not the corners") },
+                );
+                assert_eq!(read, Ok(small.below), "{small:?}, {x:e}, {kind:?}");
+            }
         }
     }
 }
@@ -1760,7 +1811,7 @@ fn an_unread_run_from_a_touch_leaves_it_unread() {
         let courses = sides.map(|(b, _, e)| touch_arc::Course::of_edge(b, e, q, band()).unwrap());
         let axis = crate::face_normal::face_outward_normal(&body, faces[0].0).unwrap();
         let read = touch_arc::reads(
-            (&[], false),
+            &passed(Vec::new(), false),
             sides,
             [&courses[0], &courses[1]],
             (axis.vec(), Facing::Same),

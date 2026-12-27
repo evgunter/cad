@@ -31,6 +31,7 @@ fn coaxial_arm(a: SurfaceKind, b: SurfaceKind) -> Option<CoaxialArm> {
     curve_kinds(a, b).iter().find_map(|kind| match *kind {
         CurveKind::Parallel(arm) => Some(arm),
         CurveKind::Ruling
+        | CurveKind::EllipticRuling
         | CurveKind::Leg
         | CurveKind::Joint
         | CurveKind::ConeRuling

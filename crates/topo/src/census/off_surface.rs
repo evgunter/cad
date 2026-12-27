@@ -163,7 +163,8 @@ fn inside<'a, T: geom_brep::ScalarLanes>(
 }
 
 /// How far `p` stands off `surface`, signed along its gradient there; for a
-/// cone, off the nearer nappe's line, which no point of it is nearer than.
+/// cone, off the nearer nappe's line, which no point of it is nearer than,
+/// and for an elliptic cylinder a floor on it.
 /// `None` for a surface with no implicit form, and for a spheroid, whose
 /// residual is no distance off it.
 fn stand_off<T: Decide>(surface: &Surface<T>, p: Point3<T>) -> Option<T> {
@@ -173,6 +174,9 @@ fn stand_off<T: Decide>(surface: &Surface<T>, p: Point3<T>) -> Option<T> {
         Surface::Plane { .. } | Surface::Cone { .. } => geom_brep::implicit_residual(surface, p),
         Surface::Sphere { frame, radius, .. } => (p - frame.origin()).norm() - radius.get(),
         Surface::Cylinder { radius, .. } => off_axis? - radius.get(),
+        Surface::EllipticCylinder { frame, section } => {
+            geom_brep::elliptic_stand_off(frame, section, p)
+        }
         Surface::Torus { .. } | Surface::Spindle { .. } => {
             let (major, minor) = surface.revolved_radii();
             crate::solid_contain::torus_elevation(axis?, major, minor, p)
