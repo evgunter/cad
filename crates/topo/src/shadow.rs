@@ -484,6 +484,29 @@ impl<T: ScalarLanes> Region<T> {
         Some(found)
     }
 
+    /// For each of `near`, in order, those of them whose boxes one disc of a
+    /// radius of `cap` can meet with its own box, itself too and one piece of
+    /// each arc: places in `near`.
+    fn met_together(&self, near: &[usize], cap: T, work: &Work) -> Option<Vec<Vec<usize>>> {
+        // The disc is two of `cap` across. A box is no deeper than 1.5 where
+        // `out` is no more than half of it, and runs on as far, so no place in
+        // it is as much as 3 from the side ([`Pair::covered`]).
+        let by = cap * T::from_f64(8.0);
+        let mut all = Vec::with_capacity(near.len());
+        for &k in near {
+            let side = &self.edges[k].side;
+            let about = self.reached(&side.extent(), by, work)?;
+            let [about, _] = self.sift(&about, side, [by; 2], work)?;
+            let mut about: Vec<usize> = (about.into_iter())
+                .filter_map(|k| near.binary_search(&k).ok())
+                .collect();
+            about.sort_unstable();
+            about.dedup_by_key(|at| self.edges[near[*at]].whole);
+            all.push(about);
+        }
+        Some(all)
+    }
+
     /// Whether `x` is inside, by how often the edge goes round it; `None`
     /// where it is too near to tell.
     fn holds(&self, x: Point2<T>, work: &Work) -> Option<bool> {
@@ -719,25 +742,10 @@ impl<'a, T: ScalarLanes> Pair<'a, T> {
             Some(near)
         };
         let near = [near(a, b)?, near(b, a)?];
-        let about = |one: &Region<T>, near: &[usize]| {
-            // The disc is two of `cap` across. With `out` no more than half
-            // of it a box is no deeper than 1.5, and runs on as far, so no
-            // place of it is as much as 3 from the side.
-            let by = cap * T::from_f64(8.0);
-            let about = near.iter().map(|&k| {
-                let side = &one.edges[k].side;
-                let by_it = one.reached(&side.extent(), by, &work)?;
-                let [by_it, _] = one.sift(&by_it, side, [by; 2], &work)?;
-                let mut by_it: Vec<usize> = (by_it.into_iter())
-                    .filter_map(|k| near.binary_search(&k).ok())
-                    .collect();
-                by_it.sort_unstable();
-                by_it.dedup_by_key(|at| one.edges[near[*at]].whole);
-                Some(by_it)
-            });
-            about.collect::<Option<Vec<_>>>()
-        };
-        let about = [about(a, &near[0])?, about(b, &near[1])?];
+        let about = [
+            a.met_together(&near[0], cap, &work)?,
+            b.met_together(&near[1], cap, &work)?,
+        ];
         let many = near[0].len() + near[1].len();
         let looked = all - work.0.get();
         work.0.set((LOOKS * many.max(1)).saturating_sub(looked));
@@ -1630,6 +1638,74 @@ mod tests {
                     assert_eq!(pair.reach(cap / 2.0), None);
                     let looked = (all - pair.work.0.get()) / comb.len();
                     assert!(looked < most, "{teeth} off by {off}: {looked} looks a side");
+                }
+            }
+        }
+    }
+
+    /// A disc that only just reaches two boxes, each at a corner or in the
+    /// middle of a side of it and from either side of the disc, is charged for
+    /// both. The boxes are as deep and run on as far as any does.
+    #[test]
+    fn a_disc_is_charged_for_every_box_that_it_reaches() {
+        let c = CAP;
+        let most = 1.5 * c;
+        let tip = straight(&[[0.0, 0.0], [4.0 * c, 0.0], [2.0 * c, 9.0 * c]]);
+        // An arc and its chord, boxed about the first piece of the arc.
+        let (radius, turn) = (6.0 * c, 1.5);
+        let on = |r: f64, t: f64| [r * t.cos(), r * t.sin()];
+        let bow = vec![(on(radius, 0.0), turn), (on(radius, turn), 0.0)];
+        let low = radius - most;
+        let foot = (low * low - most * most).sqrt();
+        // The outline, the piece, a place on the edge of its box, and the way
+        // out of the box from there.
+        let reached = [
+            (&tip, 0, [2.0 * c, most], [0.0, 1.0]),
+            (&tip, 0, [4.0 * c + most, c], [1.0, 0.0]),
+            (&tip, 0, [4.0 * c + most, most], [1.0, 1.0]),
+            (&tip, 0, [-most, most], [-1.0, 1.0]),
+            (&bow, 0, on(low, 0.1), [-1.0, -0.1]),
+            (&bow, 0, [foot, -most], [-1.0, -1.0]),
+        ];
+        // Moved so that the place is on the disc about the origin, at `t`.
+        let put = |(shape, piece, at, out): (&Loop, usize, [f64; 2], [f64; 2]), t: f64| {
+            let by = t + core::f64::consts::PI - out[1].atan2(out[0]);
+            let ([sin, cos], [x, y]) = ([by.sin(), by.cos()], at);
+            let at = [x * cos - y * sin, x * sin + y * cos];
+            let to = [c * t.cos() - at[0], c * t.sin() - at[1]];
+            (moved(&turned(shape, by), to), piece)
+        };
+        for one in reached {
+            for other in reached {
+                for t in [0.0, 0.7, 2.0] {
+                    let (a, k) = put(one, t);
+                    let (b, m) = put(other, t + core::f64::consts::PI);
+                    let pieces = region::<f64>(std::slice::from_ref(&a)).edges.len();
+                    let both = region::<f64>(&[a, b]);
+                    let ends = [(k, t), (pieces + m, t + core::f64::consts::PI)];
+                    for (k, t) in ends {
+                        let at = Boxed {
+                            at: k,
+                            edge: both.edges[k],
+                            deep: most,
+                            past: [most; 2],
+                        };
+                        // The disc does reach it, and no more than that.
+                        let reaches = |r: f64| {
+                            let x = Point2::new(r * t.cos(), r * t.sin());
+                            at.holds(&Side::Straight([x, x]), (OUT, 0.0))
+                        };
+                        assert!(reaches(1.001 * c) && !reaches(0.999 * c), "{at:?}");
+                    }
+                    let near: Vec<usize> = (0..both.edges.len()).collect();
+                    let work = Work(Cell::new(LOOKS));
+                    let about = both.met_together(&near, c, &work).unwrap();
+                    let [k, m] = ends.map(|(k, _)| k);
+                    for (one, other) in [(k, m), (m, k)] {
+                        let whole = both.edges[other].whole;
+                        let charged = about[one].iter().any(|&at| both.edges[at].whole == whole);
+                        assert!(charged, "{one} and {other} of {:?}", both.edges);
+                    }
                 }
             }
         }

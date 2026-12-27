@@ -17,8 +17,8 @@ one by any two faces that a line leaves and enters by. What is left is
 `Release::NotDecided`. In `a_body_releases_along_a_pull.rs`
 (`crates/sweep/tests/`) those are:
 
-- **A step whose outline is not convex, off by a large part of ε on many
-  sides.** It is parted by boxes along its sides
+- **A step whose outline is not convex, off by more than about half of ε at
+  a corner.** It is parted by boxes along its sides
   ([by its sides](a-step-round-an-outline-that-is-not-convex-is-parted-by-its-sides.md)),
   and a side is charged whole however little of it is come into. One of the
   two faces being curved leaves it undecided too: only planes are read.

@@ -107,7 +107,8 @@
 //! Two shadows that none of the four parts are left undecided.
 //! *Not yet* (`work/newverbs/a-body-releases-by-the-outline-of-its-shadows.md`):
 //!
-//! - neither is convex, and one of the two faces is no plane;
+//! - neither is convex, and one of the two faces is no plane, or they are
+//!   off one another by more than their sides bear ("By its sides", below);
 //! - the edge between them is no side and no arc of a circle: an ellipse's or
 //!   a spline's;
 //! - one is of a round face that leans by more than ε beside the hollow side
@@ -273,7 +274,7 @@
 //! That the body's boundary does not cross itself, which finishing a body
 //! does not ask of all of it (`docs/DESIGN.md` `[topology.tiers]`).
 
-use std::cell::OnceCell;
+use std::cell::{OnceCell, RefCell};
 use std::collections::BTreeMap;
 
 use bvh::{Aabb, Bvh};
@@ -937,6 +938,8 @@ struct Scene<'a, T: Real> {
     ranges: Vec<OnceCell<Option<Ranges<T>>>>,
     /// The edge of each plane face's shadow.
     sides: Vec<OnceCell<Option<shadow::Region<T>>>>,
+    /// What the sides of two said ([`Self::reach_by_sides`]).
+    by_sides: RefCell<BTreeMap<[usize; 2], Option<T>>>,
     /// Each plane face's boundary.
     boundaries: Vec<OnceCell<Option<Cover<T>>>>,
     /// The boxes of the chords of each face's edges, and their tree.
@@ -997,6 +1000,7 @@ impl<'a, T: CertifiedPolicy + CertifiedBounds> Scene<'a, T> {
             outlines: faces.iter().map(|_| OnceCell::new()).collect(),
             ranges: faces.iter().map(|_| OnceCell::new()).collect(),
             sides: faces.iter().map(|_| OnceCell::new()).collect(),
+            by_sides: RefCell::default(),
             boundaries: faces.iter().map(|_| OnceCell::new()).collect(),
             chords: faces.iter().map(|_| OnceCell::new()).collect(),
             axes: BoxAxes::aimed(pull),
@@ -1280,11 +1284,16 @@ impl<'a, T: CertifiedPolicy + CertifiedBounds> Scene<'a, T> {
         })
     }
 
-    /// [`shadow::Pair::reach`] of the two.
+    /// [`shadow::Pair::reach`] of the two, read once: each way is asked
+    /// again with fewer faces taken as near upright ([`proven`]), and
+    /// `enough` is a pair's share both times.
     fn reach_by_sides(&self, i: usize, j: usize, enough: T) -> Option<T> {
-        let (a, b) = (self.sides(i)?, self.sides(j)?);
-        let cap = self.band.zero_width().at::<T>();
-        shadow::Pair::new(a, b, cap)?.reach(enough)
+        let read = || {
+            let (a, b) = (self.sides(i)?, self.sides(j)?);
+            let cap = self.band.zero_width().at::<T>();
+            shadow::Pair::new(a, b, cap)?.reach(enough)
+        };
+        *(self.by_sides.borrow_mut().entry([i, j])).or_insert_with(read)
     }
 
     /// `None` where the face has no cover.

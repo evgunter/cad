@@ -888,7 +888,7 @@ fn nearly_upright<T: Lane>() {
     let askew = |by: f64| [by * eps(), 0.0, 1.0];
     // A shelf that starts so far in over the block below it, along a line and
     // round an axis far off: either way what is `d` wide is `(2/π)·d` of what
-    // may pass.
+    // may pass. The ring is parted by its sides, by no more than ε.
     let shelf = |over: f64| {
         let over = over * eps();
         let left = [(1.0, 1.0), (-1.0, 1.0), (-1.0, -1.0), (-0.3, -1.0)];
@@ -907,9 +907,9 @@ fn nearly_upright<T: Lane>() {
         let name = format!("a shelf {over} of ε over its block");
         row(&name, &shelf(over), Y, true, says);
     }
-    for (over, says) in [(0.45, Says::Proven), (1.2, Says::Proven), (1.7, Says::Open)] {
+    for (over, says) in [(0.45, Says::Proven), (0.9, Says::Proven), (1.2, Says::Open)] {
         let name = format!("a collar {over} of ε over its rod");
-        if over == 1.2 && !T::turns_are_sharp() {
+        if over == 0.9 && !T::turns_are_sharp() {
             never_refuted(&name, &collar(over), Y);
             continue;
         }
@@ -1267,15 +1267,29 @@ fn rings<T: Lane>() {
         (0.5, 0.3, 0.0),
         (0.0, 0.3, 0.0),
     ];
-    let under = vec![
-        (0.78, -1.2, 0.0),
-        (1.3, -1.2, 0.0),
-        (1.3, -0.9, 0.0),
-        (0.78, -0.9, 0.0),
-    ];
-    let made = |outline| round_part::<T>(outline, None).expect("it turns");
-    let part = beside(made(&barrel), made(&under));
-    as_drawn("a barrel over a hole", &part, Y, false, Says::Refuted);
+    // Its arc is of `chord·(1 + b²)/(4b)` about a place off its chord.
+    let chord = 0.2_f64.hypot(0.6);
+    let off = chord * (1.0 - 0.8 * 0.8) / 3.2;
+    let widest = 0.6 - off * 0.6 / chord + chord * (1.0 + 0.8 * 0.8) / 3.2;
+    for (over, releases, says) in [
+        (0.08, false, Says::Refuted),
+        // Too narrow for a line that is past the band, and for a proof.
+        (3.0 * eps(), true, Says::Open),
+    ] {
+        let under = vec![
+            (widest - over, -1.2, 0.0),
+            (1.3, -1.2, 0.0),
+            (1.3, -0.9, 0.0),
+            (widest - over, -0.9, 0.0),
+        ];
+        if says == Says::Refuted && !T::rings_are_sharp() {
+            continue;
+        }
+        let made = |outline| round_part::<T>(outline, None).expect("it turns");
+        let part = beside(made(&barrel), made(&under));
+        let name = format!("a barrel over a hole that is narrower by {over}");
+        as_drawn(&name, &part, Y, releases, says);
+    }
 
     tube_halves::<T>();
     let two = |major: f64| beside(ring::<T>(1.0, 0.3, 0.0), ring::<T>(major, 0.2, 0.8));

@@ -16,7 +16,7 @@ a step on both sides of a plate, and one a post over a hole of its shape:
 
 - an L with rounded corners, and a square with a bay of half a disc. Each
   loop of an outline has to close to within an eighth of how far its boxes
-  reach out (`Outline::closes`, `crates/topo/src/shadow.rs`), which is about
+  reach out (`Region::gap`, `crates/topo/src/shadow.rs`), which is about
   1.4e-15 for the L. The ends of an arc are enclosed by about as much;
 - a comb and a spiral, whose share of ε is spread over some twenty sides or
   more, so that their boxes reach out by 1.1e-14 at the most. The spiral cut
