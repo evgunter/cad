@@ -17,5 +17,12 @@ form, so the section is traced (`section_marches`,
 (`draft_curved_neighbours::a_ring_shaped_groove_refuses_at_interval_by_the_scalar`,
 `crates/sweep/tests/`). An offset has the same limit.
 
-It is P3 since a document drafts at `f64`. Done when `Interval` traces the
-two.
+**At `f64` a torus is not always decided.** The review of PR 11527 drafted a
+wall across a torus in 22 sound poses, and 5 refused as
+`DraftError::InterferenceUncertified`: the wall and the torus's face, which
+meet along the new rim, are asked of the clearance engine
+(`faces_stand_apart`, `crates/topo/src/draft.rs`), and it runs out of
+pieces.
+
+It is P3 since a document drafts at `f64`, where most poses are served.
+Done when `Interval` traces the two, and `f64` decides those poses.

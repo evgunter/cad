@@ -47,7 +47,7 @@
 //!   offset and tilt charged (`EdgeFacePose::TorusConstant`,
 //!   [`super::circle_roots`], "A constant residual"): zero is
 //!   [`Roots::On`](crate::roots::Roots::On) (a rim circle of the torus), and
-//!   definite a [`CircleRoots::Miss`].
+//!   definite a [`Roots::Miss`](crate::roots::Roots::Miss).
 //! - **Parallel axes** (the circle's plane perpendicular to `â`, off
 //!   the axis — the lily's pose): `h` is constant, the plane meets the
 //!   tube in two contour circles, and which the circle crosses is decided

@@ -2320,20 +2320,18 @@ fn round_line_root<T: Decide>(surface: &Surface<T>, carrier: &Curve3<T>, way: Si
     })
 }
 
-/// **A plane's root along a circle or an ellipse, in closed form**: of the
-/// two, the one where the conic crosses the plane's normal the `way` it
-/// does at `near`, on `near`'s turn. `None` for any other pair. A plane
-/// that misses the conic gives a root that is no number, which the caller
-/// reads as on no surface.
-///
-/// The distance to the plane along the conic is `R cos(t − φ) − k`, with
-/// roots `φ ± δ`, `cos δ = k/R`, and it falls through the first and rises
-/// through the second.
-fn plane_conic_root<T: Decide>(
-    surface: &Surface<T>,
-    carrier: &Curve3<T>,
-    (near, way): (T, Sign),
-) -> Option<T> {
+/// The chord a plane cuts a circle or an ellipse in, by the conic's own
+/// parameter.
+struct CutArc<T: Real> {
+    /// The direction of the middle of the arc on the plane's normal side.
+    middle: geom::Azimuth<T>,
+    /// Half of what that arc turns by. NaN where the plane misses the conic.
+    half: T,
+}
+
+/// The [`CutArc`] of a plane `surface` over a circle or an ellipse. `None` for
+/// any other pair.
+fn chord_over<T: Decide>(surface: &Surface<T>, carrier: &Curve3<T>) -> Option<CutArc<T>> {
     use geom::{CurveKind, SurfaceKind};
     if surface.kind() != SurfaceKind::Plane
         || !matches!(carrier.kind(), CurveKind::Circle | CurveKind::Ellipse)
@@ -2348,9 +2346,30 @@ fn plane_conic_root<T: Decide>(
     let (east, north, west, south) = (off(0), off(1), off(2), off(3));
     let (a, b) = ((east - west) * half, (north - south) * half);
     let k = T::zero() - (east + west) * half;
-    let phi = geom::Azimuth::of(b, a).near(near);
-    // atan2: upper-half — of a square root, so clear of the cut
-    let delta = (a.powi(2) + b.powi(2) - k.powi(2)).sqrt().atan2(k);
+    Some(CutArc {
+        middle: geom::Azimuth::of(b, a),
+        // atan2: upper-half — of a square root, so clear of the cut
+        half: (a.powi(2) + b.powi(2) - k.powi(2)).sqrt().atan2(k),
+    })
+}
+
+/// **A plane's root along a circle or an ellipse, in closed form**: of the
+/// two, the one where the conic crosses the plane's normal the `way` it
+/// does at `near`, on `near`'s turn. `None` for any other pair. A plane
+/// that misses the conic gives a root that is no number, which the caller
+/// reads as on no surface.
+///
+/// The distance to the plane along the conic is `R cos(t − φ) − k`, with
+/// roots `φ ± δ`, `cos δ = k/R`, and it falls through the first and rises
+/// through the second.
+fn plane_conic_root<T: Decide>(
+    surface: &Surface<T>,
+    carrier: &Curve3<T>,
+    (near, way): (T, Sign),
+) -> Option<T> {
+    let chord = chord_over(surface, carrier)?;
+    let phi = chord.middle.near(near);
+    let delta = chord.half;
     let root = if way == Sign::Positive {
         phi - delta
     } else {
@@ -2380,6 +2399,13 @@ fn plane_conic_root<T: Decide>(
 /// corner's other edges place it elsewhere, their pairwise agreement
 /// refuses it (`ReplaceFaceError::VertexDisagreement`).
 ///
+/// **On a carrier that repeats it is named on the corner's own turn**: the
+/// Newton oversteps by whole turns where the crossing is shallow, and the
+/// edge's length is read off the parameter. On a conic that a plane crosses,
+/// `stood` the plane that it was, that turn is followed ([`chord_moved`]).
+/// Anywhere else it is the copy nearest the seed, which is another turn's
+/// for a corner that moves more than half a turn.
+///
 /// The crossings are the table's ([`geom_brep::curve_face::cross()`]), over
 /// the edge's reach from the seed, or the whole turn of a carrier that
 /// repeats. An edge that grows can have its corner past that reach, which
@@ -2391,7 +2417,7 @@ fn plane_conic_root<T: Decide>(
 ///
 /// As [`analytic_root`], and a reading of the crossings in the band.
 pub(crate) fn kept_root<T: geom_brep::ScalarLanes>(
-    surface: &Surface<T>,
+    [stood, surface]: [&Surface<T>; 2],
     carrier: &Curve3<T>,
     (seed, was): (T, T),
     span: (T, T),
@@ -2402,6 +2428,12 @@ pub(crate) fn kept_root<T: geom_brep::ScalarLanes>(
     let found = match from(seed)? {
         Ok(found) => found,
         refused => return Ok(refused),
+    };
+    let on_its_turn = |found| {
+        carrier.period().map_or(found, |turn| {
+            let at = chord_moved([stood, surface], carrier, (seed, found));
+            turn.near(found, at.unwrap_or(seed))
+        })
     };
     let ends = (carrier.eval(span.0), carrier.eval(span.1));
     // cover-reader: two-sided — the edge's reach, from below, levers the sine that says whether the root found crosses as the corner did, and is the stretch its other crossings are read over: a looser cover reaches the samples only, so it does not reach either on an inexact kind, and on a line or circle arc the cover is exact
@@ -2421,7 +2453,7 @@ pub(crate) fn kept_root<T: geom_brep::ScalarLanes>(
         |read| !turned(read),
     );
     if !turned(&sense) {
-        return Ok(Ok(found));
+        return Ok(Ok(on_its_turn(found)));
     }
     let start = carrier.eval(seed);
     // Positive where the crossing kept lies back along the carrier.
@@ -2477,9 +2509,36 @@ pub(crate) fn kept_root<T: geom_brep::ScalarLanes>(
         kept => kept,
     };
     match kept {
-        Ok(t) => from(t),
+        Ok(t) => Ok(from(t)?.map(on_its_turn)),
         Err(verdict) => Ok(Err(verdict)),
     }
+}
+
+/// **Where a corner goes on a conic as the plane across it moves**: from
+/// `seed`, its place on the old plane, to `found`, a place on the new one by
+/// any whole number of turns, named on the turn that it moved in. The plane
+/// cuts the conic in a chord. The middle of the chord's arc turns with the
+/// plane, by less than half a turn, and the corner stays on its own side of
+/// that middle, so the two together say how far it went. The copy nearest
+/// the seed can be another one: a corner can cross almost the whole conic.
+/// Neither does the side of the new plane that the seed is on say which way
+/// it went, since the chord's other end can have passed the seed.
+///
+/// `None` where the surfaces are no two planes, or the carrier no conic.
+fn chord_moved<T: Decide>(
+    planes: [&Surface<T>; 2],
+    carrier: &Curve3<T>,
+    (seed, found): (T, T),
+) -> Option<T> {
+    let turn = carrier.period()?;
+    let [was, now] = planes.map(|plane| chord_over(plane, carrier));
+    let (was, now) = (was?, now?);
+    let middle = was.middle.near(seed);
+    // The corner's place from the middle, less than half a turn either way.
+    let from = |middle: T, at: T| turn.near(at - middle, T::zero());
+    let moved = now.middle.near(middle);
+    let at = moved + from(moved, found) + (seed - middle - from(middle, seed));
+    geom_core::is_finite_length(at).then_some(at)
 }
 
 /// The sine between a curve running along `d` at `p` and `surface`: whose
@@ -4743,7 +4802,7 @@ mod graze_reach {
             });
             for seed in [-1.6, -0.2, 0.2, 1.6] {
                 for was in [-0.4, 0.0, 0.4] {
-                    let got = super::kept_root(&wall, &line, (seed, was), (-3.0, 3.0), band);
+                    let got = super::kept_root([&wall; 2], &line, (seed, was), (-3.0, 3.0), band);
                     let holds = match &got {
                         Ok(Err(CornerVerdict::Graze { .. })) => touches,
                         Ok(Err(CornerVerdict::NoRoot)) => !touches,
@@ -4751,6 +4810,56 @@ mod graze_reach {
                     };
                     assert!(holds, "at {height} from {seed}, crossed at {was}: {got:?}");
                 }
+            }
+        }
+    }
+
+    /// **A corner on a circle is named on the turn that it moved in.** Each
+    /// plane is by its normal's angle and the half turn that the circle is on
+    /// its far side for, and the corner is the end of that arc.
+    ///
+    /// A plane turned by 40° and moved almost through the circle takes its
+    /// corner 3.6 rad on, whose nearest copy is behind it. One that carries a
+    /// short chord 60° round takes both its ends past the corner's old place,
+    /// which is then on the side of the plane that a corner gone back has.
+    /// The mirror image of either goes back.
+    #[test]
+    fn a_corner_on_a_circle_is_named_on_the_turn_it_moved_in() {
+        let band = Band::linear(geom_core::Tol::witness()).expect("the witness band");
+        let circle = Curve3::Circle(geom::Circle::new(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom_core::Size::fixture(1.0),
+        ));
+        let cut = |turned: f64, half: f64| {
+            let normal = Vec3::new(turned.cos(), turned.sin(), 0.0);
+            Surface::Plane {
+                frame: geom::Frame::new(
+                    Point3::origin() + normal * half.cos(),
+                    normal,
+                    Vec3::new(-normal.y, normal.x, 0.0),
+                ),
+            }
+        };
+        for (was, (turned, half)) in [
+            (0.1, (40.0_f64.to_radians(), 3.0)),
+            (0.2, (60.0_f64.to_radians(), 0.2)),
+            (3.0, (-40.0_f64.to_radians(), 0.1)),
+        ] {
+            for way in [1.0, -1.0] {
+                // Where the circle leaves the arc its sine is negative.
+                let (seed, sine) = (way * was, -way * f64::sin(was));
+                let got = super::kept_root(
+                    [&cut(0.0, was), &cut(way * turned, half)],
+                    &circle,
+                    (seed, sine),
+                    (-3.0, 3.0),
+                    band,
+                );
+                let Ok(Ok(got)) = got else {
+                    panic!("{was}, {turned}, {half}, {way}: {got:?}")
+                };
+                let want = way * (turned + half);
+                assert!((got - want).abs() < 1e-9, "{was}, {way}: {got}, {want}");
             }
         }
     }
@@ -4775,7 +4884,7 @@ mod graze_reach {
         });
         for seed in [-1.6, -0.7, -0.2, 0.2, 0.7, 1.6] {
             for (was, want) in [(-0.4, -1.0), (0.4, 1.0), (0.0, f64::signum(seed))] {
-                let got = super::kept_root(&wall, &line, (seed, was), (-3.0, 3.0), band);
+                let got = super::kept_root([&wall; 2], &line, (seed, was), (-3.0, 3.0), band);
                 let Ok(Ok(got)) = got else {
                     panic!("from {seed}, crossed at {was}: {got:?}")
                 };
