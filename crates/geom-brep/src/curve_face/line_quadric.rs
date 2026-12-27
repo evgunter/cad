@@ -766,8 +766,7 @@ pub fn line_spheroid_roots<T: Decide>(
     band: Band,
 ) -> Result<WallRoots<T>, geom_core::Indeterminate> {
     let onto = geom::ToSphere::of(frame, radii);
-    let image = (onto.offset(line.origin), onto.vector(line.dir.get()));
-    ball_roots(image, onto.radius(), band)
+    ball_roots(onto.line(line), onto.radius(), band)
 }
 
 /// The roots of a line against a sphere, stated from its centre

@@ -739,6 +739,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::ConeApexSpread
             | R::ConeDepth
             | R::ConeGraze
+            | R::SpheroidGraze
             | R::SecondHarmonic
             | R::Noise
             | R::Coaxial

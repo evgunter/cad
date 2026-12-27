@@ -39,9 +39,9 @@ fn sphere() -> Surface<f64> {
 }
 
 /// Both tables have an unbuilt row for a spheroid against every kind but
-/// a plane, which the surface table cuts it by.
+/// a plane, which cuts it, and a line, whose crossings are read.
 #[test]
-fn both_tables_route_a_spheroid_to_an_unbuilt_door_past_its_plane_cut() {
+fn both_tables_route_a_spheroid_to_an_unbuilt_door_past_a_plane_and_a_line() {
     for other in SurfaceKind::ALL {
         for (a, b) in [
             (SurfaceKind::Spheroid, other),
@@ -57,7 +57,11 @@ fn both_tables_route_a_spheroid_to_an_unbuilt_door_past_its_plane_cut() {
     }
     for curve in CurveKind::ALL {
         let route = geom_brep::curve_face::route(curve, SurfaceKind::Spheroid);
-        assert!(!route.implemented, "{curve:?}: {route:?}");
+        assert_eq!(
+            route.implemented,
+            curve == CurveKind::Line,
+            "{curve:?}: {route:?}"
+        );
     }
 }
 
