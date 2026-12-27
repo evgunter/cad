@@ -473,6 +473,51 @@ fn overtaking(rng: &mut Rng, make: usize) -> (Solid, Vec<Do>, &'static str) {
 #[ignore = "a review probe"]
 fn review3_overtaking_f64() { sweep3::<f64>("overtaking", 3, 45, ROOM, overtaking); }
 
+/// The same in round numbers, a hole that overtakes one in place of the
+/// notch too, and how each moved body answers.
+fn named_overtaking<T: Lane>() {
+    let x = [1.0, 0.0, 0.0];
+    let lean = unit([1.0, 1.0, 0.0]);
+    let bar = |c: V, w: V, r: f64| Sh::P(Prim::Cyl { from: sub(c, mul(w, 0.3)), to: add(c, mul(w, 5.0)), r });
+    let parts = [
+        ("a notch over a hole", vec![(Op::Sub, bar([4.0, 1.2, 2.0], lean, 0.1)), (Op::Sub, bar([4.0, 1.45, 1.93], x, 0.04))]),
+        ("a notch over a notch", vec![(Op::Sub, bar([4.0, 1.2, 2.0], lean, 0.1)), (Op::Sub, bar([4.0, 1.45, 2.0], x, 0.04))]),
+        ("a hole over a hole", vec![(Op::Sub, bar([4.0, 1.2, 1.5], lean, 0.1)), (Op::Sub, bar([4.0, 1.45, 1.5], x, 0.04))]),
+        ("a boss's half over a boss, inwards", vec![(Op::Add, bar([4.0, 1.7, 2.0], lean, 0.1)), (Op::Add, bar([4.0, 1.45, 1.93], x, 0.04))]),
+    ];
+    for (name, more) in parts {
+        let solid = Solid::slab([4.0, 3.0, 2.0], more);
+        let Some(done) = solid.body::<T>().and_then(T::finish_raw) else { println!("{name}: unbuilt"); continue };
+        let operand: Body<T> = { let b: &Body<T> = &done; b.clone() };
+        for what in [Do::Flat(0, 0.5), Do::Flat(0, -0.5), Do::Draft(vec![0], 0.0, -14.0), Do::Draft(vec![0], 4.0, 14.0)] {
+            let mut rng = Rng::from_seed(3);
+            let got = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| act::<T>(&solid, &operand, &done, &what, ROOM, &mut rng)));
+            println!("{name}, {what:?}: {got:?}");
+            if let (Do::Flat(i, d), Ok((says, _))) = (&what, &got) {
+                if says != "served" { continue; }
+                let Sh::Half(n, at) = &solid.opened().0[*i].1 else { continue };
+                let mut moved: Body<T> = operand.clone();
+                let faces = on_plane(&operand, (*n, *at), &Pose::HOME);
+                topo::replace_faces_offset(&mut moved, &faces, T::from_f64(*d), tol(), WorkAllowance::ONE).unwrap();
+                let whole = T::finish_raw(moved).unwrap();
+                let m = topo::mass_properties(&whole, tol(), topo::test_support::pinned_resolution(tol())).ok().map(|m| (mid(m.enclosure.volume), mid(m.enclosure.volume_pad)));
+                let mut new = solid.opened();
+                new.0[*i].1 = new.0[*i].1.grown(*d);
+                // What the tools take about the wall alone, finely.
+                let about = ([3.5, 0.4, 1.3], [4.6, 2.4, 2.1]);
+                let cut = volume(&|p| new.off(p).0, about, 4_000_000);
+                println!("    volume {m:?}; the formula's within {about:?} {cut}");
+            }
+        }
+    }
+}
+#[test]
+#[ignore = "a review probe"]
+fn review3_named_f64() { named_overtaking::<f64>(); }
+#[test]
+#[ignore = "a review probe"]
+fn review3_named_interval() { named_overtaking::<Interval>(); }
+
 /// A ring that the wall cuts in two places by its top edge: the edge crosses
 /// the one surface four times, and the wall's move slides all four.
 fn ringed(rng: &mut Rng, _: usize) -> (Solid, Vec<Do>, &'static str) {
