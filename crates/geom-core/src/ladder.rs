@@ -596,7 +596,7 @@ pub enum Answering {
     ///   cell holding a point, `CarrierLoop::place_off`'s edge; the cut
     ///   that rotates a pairing, `splitting::join::conic_pairs`; the end
     ///   whose spread is read next, `boolean::reduce`'s line-cone apex end;
-    ///   the surface carrying an iso, `boolean::edge_join::joinable`). A
+    ///   the surface carrying an iso, `edge_join::joinable`). A
     ///   kept rung ahead may be the answer itself, so no later rung
     ///   answers past it: the site refuses at its first kept rung, which
     ///   is the plain `?`, not a climb.
