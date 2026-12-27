@@ -8272,3 +8272,17 @@ are inside, now none.
   from its two faces. The rule is stated once, for every operation, in a PR of its own ahead of the grooves'.
 - **PR 11926 merged**: `geom-core` lints without the `probe` feature again (it had stopped every lane's
   local clippy since PR 11921; CI lints with all features and did not see it).
+
+## 2026-12-27 18:18Z — a second look at 11871 finds the reader that its argument forgot
+
+- **PR 11871 is held.** Its fix pass took a cone cover's verdicts off the record, since "a definite sign is taken at the
+  bound from below". `disc_loop` (`boolean/slit.rs`) takes one at the bound from above, so a box could certify over a
+  member that refuses. Found by the review's second look, by reading, and not shown in a run yet. The orchestrator's read
+  of the same delta had passed it, and the lane's list of the readers too.
+- **So: an argument about every caller of a function is checked by listing the callers, and is then enforced.** Here the
+  bound from above becomes private to the module whose door reads it, if no other reader can say why it may.
+- **The reviewer's build waited an hour behind the lane's own runs** for the one build lock of the box. On a shared box a
+  reviewer's build goes first.
+- **PR 11896's delta is read whole**, no fault. What is left there is its last runs and the body.
+- **An offset corner is chosen by order and not by nearness**: of two crossings of one sense, the one on the start's side of
+  the opposite crossing between them. "The nearest" turned three right corners on a torus wrong.
