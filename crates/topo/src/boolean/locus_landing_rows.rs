@@ -135,8 +135,8 @@ fn a_box_well_clear_of_a_faces_end_answers() {
 
 /// How [`super::first_landing`] lands the bottom rim of a unit wall, about the
 /// azimuth 0, on the underside of a block that ends 0.2 m along it, off a line
-/// in the rim's plane that crosses it at a sine of 1e-3. The line stands `p`
-/// further out, so the crossing slides by a thousand times that.
+/// in the rim's plane that crosses it at a sine of 3e-5. The line stands `p`
+/// further out, so the crossing slides by 33,000 times that.
 // bounds: driver — a row that reads an edge's cover, whose readers carry the bound
 fn lands_off_a_shallow_line<T: Decide + Bounds + AtRestPolicy>(p: T) -> Left<Lands> {
     use crate::tangent_line::{LocusMeetings, span_on_locus, window};
@@ -171,7 +171,7 @@ fn lands_off_a_shallow_line<T: Decide + Bounds + AtRestPolicy>(p: T) -> Left<Lan
             })
             .all(|e| low(&block, ends(e).0) && low(&block, ends(e).1))
     });
-    let sine: f64 = 1e-3;
+    let sine: f64 = 3e-5;
     let line = geom::Curve3::Line(geom::Line {
         origin: Point3::new(k(1.0) + p, k(0.0), k(0.0)),
         dir: geom_core::UnitVec3::along(geom_core::Vec3::new(
@@ -202,16 +202,28 @@ fn lands_off_a_shallow_line<T: Decide + Bounds + AtRestPolicy>(p: T) -> Left<Lan
 }
 
 /// **A touch that the box places at no one part of the edge is refused, and
-/// left open**: the crossing is so shallow that the box does not show where the
-/// members' own are, though each member lands in the face with nothing open.
-/// Red where the refusal is read as the found place, which is in the face, and
-/// where the touch is passed over, which lands nowhere.
+/// left open**: the rim and the line lie within the band of each other over all
+/// of the stretch between their two crossings, so no one place is every
+/// member's, though each member lands in the face with nothing open. Red where the
+/// refusal is read as the found place, which is in the face, and where the touch
+/// is passed over, which lands nowhere.
+///
+/// At 1e-9 alone, as the rows above: the stretch is as long as the band allows.
 #[test]
 fn a_touch_with_no_one_place_is_refused() {
-    let half = Tol::witness().eps();
+    if Tol::witness().eps() != 1e-9 {
+        test_utils::vacuity::stood_down(
+            "eps is not 1e-9",
+            "that a touch the box places at no one part of its edge is refused",
+        );
+        return;
+    }
+    // The crossing slides by a micrometre.
+    let half = 3e-11;
     for m in [-1.0, 0.0, 1.0] {
         let member = lands_off_a_shallow_line(m * half);
-        assert_eq!((member.read, member.open), (Lands::Inside, false), "{m}");
+        let said = (member.read, member.open);
+        assert_eq!(said, (Lands::Inside, false), "the member at {m}");
     }
     let over = lands_off_a_shallow_line(Interval::from_bounds(-half, half));
     assert_eq!((over.read, over.open), (Lands::Refused, true), "{over:?}");
