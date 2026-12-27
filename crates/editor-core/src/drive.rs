@@ -78,8 +78,9 @@
 //! Clause 1 holds of the questions that end on no margin as well. A search
 //! may leave a candidate that no reading decides, and a reading may run out:
 //! another member may answer it, so a leaf that holds one is split, whatever
-//! the witness holds, and a witness that holds one refuses the drive before
-//! any leaf ([`crate::drive::DriveRefusal::WitnessDoesNotBuild`]).
+//! the witness holds. A witness that holds one refuses the drive before any
+//! leaf ([`crate::drive::DriveRefusal::WitnessDoesNotBuild`]), and one in band
+//! leaves that to the leaves.
 //!
 //! A leaf that is fully definite on a DIFFERENT vector is not a
 //! failure of the analysis — it is the finding. Where a decision was
@@ -138,7 +139,7 @@ use crate::resolve::{
 };
 use crate::spoken::SpokenNode;
 use crate::var::VarId;
-use geom_core::k_stats::{Mark, Role};
+use geom_core::k_stats::{CandidateRead, Role};
 // The two derived verdict forms live in one module (`resolve::vdiff`);
 // this driver is the strict form's certifying consumer, and names it at
 // `drive::` because that is where every consumer already reaches for it.
@@ -1510,8 +1511,8 @@ pub(crate) fn witness_build(
 
 /// [`DriveRefusal::WitnessDoesNotBuild`] for a finished `f64` build
 /// with a node that is not usable, naming the first in evaluation
-/// order ([`first_unusable`]), or else one with a question left open
-/// ([`open_question`]) at a node that a certificate reads
+/// order ([`first_unusable`]), or else one with a question that no
+/// reading answers ([`OpenQuestion::ends_the_drive`]) at a node that a certificate reads
 /// ([`certifies`]): no leaf certifies over such a node, so the drive says
 /// so once, before any. `None` where there is neither.
 pub(crate) fn does_not_build(
@@ -1522,7 +1523,7 @@ pub(crate) fn does_not_build(
         .or_else(|| {
             (built.order.iter())
                 .filter(|&&id| certifies(doc, built, id))
-                .find_map(|&id| Some((doc.spoken(id), open_question(built, id)?.cause())))
+                .find_map(|&id| Some((doc.spoken(id), open_question(built, id)?.ends_the_drive()?)))
         })
         .map(|(node, cause)| DriveRefusal::WitnessDoesNotBuild { node, cause })
 }
@@ -2326,7 +2327,7 @@ fn classify_replay<T: topo::AtRestPolicy + geom_core::Decide>(
     // bisect (a later sliver behind a refinable escalation does not
     // argue — refinement may never reach it on the branch a definite
     // first decision takes — so that order is the conservative one);
-    // (1b) a question the leaf left open with no escalation
+    // (1b) a question the leaf left open with no escalation on the log
     // ([`open_question`]): the same cue to bisect, and at the floor the
     // same `Budget` refusal, whatever the witness's record holds there. A
     // reading that ran out may answer at another member, so two records
@@ -2559,53 +2560,63 @@ impl Undecided {
     }
 }
 
-/// **A question a node's record leaves open with no escalation to say so**
-/// ([`open_question`]).
+/// **A question a node's record leaves open** ([`open_question`]).
 #[derive(Clone, Copy, Debug)]
 enum OpenQuestion {
-    /// A search's candidate that no reading decided
-    /// ([`geom_core::k_stats::read_candidate`]).
-    Candidate(geom_core::k_stats::Site),
+    /// A search's candidate that no reading decided, on no escalation
+    /// ([`CandidateRead::Unread`]).
+    Unread(geom_core::k_stats::Site),
     /// A question of the reader door that ended without an answer on no
     /// margin ([`geom_core::k_stats::unanswered`]).
     Unanswered,
+    /// A search's candidate left on an escalation
+    /// ([`CandidateRead::Undecided`]).
+    Undecided,
 }
 
 impl OpenQuestion {
-    /// What a refusal says of it.
-    fn cause(self) -> crate::Sentence {
+    /// What refuses a drive whose witness leaves it open, before any leaf:
+    /// what a reading had no answer to. `None` for one in band, which each
+    /// leaf reads for itself, as it does any escalation of the witness's: a
+    /// drive that certifies nothing still says where.
+    fn ends_the_drive(self) -> Option<crate::Sentence> {
         match self {
-            Self::Candidate(site) => crate::sentence!(
+            Self::Unread(site) => Some(crate::sentence!(
                 "its search for ",
                 site.words,
                 " left one that no reading decides"
-            ),
-            Self::Unanswered => {
-                crate::sentence!("a question that it asks ends without an answer")
-            }
+            )),
+            Self::Unanswered => Some(crate::sentence!(
+                "a question that it asks ends without an answer"
+            )),
+            Self::Undecided => None,
         }
     }
 }
 
-/// **The first question `node`'s record leaves open**, a search's before
-/// the reader door's: the one rule for the witness ([`does_not_build`]) and
-/// for a leaf ([`classify_replay`], read (1b)). E6 certifies over none: each
-/// question is to be answered definitely, and as the witness answered it.
+/// **The first question `node`'s record leaves open**, in the order of
+/// [`OpenQuestion`]: the one rule for the witness ([`does_not_build`]) and for
+/// a leaf ([`classify_replay`], read (1b)). E6 certifies over none: each
+/// question is to be answered definitely, and as the witness answered it. A
+/// candidate in band is one though its escalation is on the log for read (1),
+/// since an escalation may be superseded and leave the candidate's name.
 fn open_question<T: topo::AtRestPolicy + geom_core::Decide>(
     run: &Evaluation<T>,
     node: RecipeNodeId,
 ) -> Option<OpenQuestion> {
     let path = crate::resolve::record_in(run, node)?;
-    let unread = |m: &Mark| m.candidate().is_some_and(|(read, _)| !read.answered());
-    let candidate = (path.marks.iter())
-        .find(|m| unread(m))
-        .map(|m| OpenQuestion::Candidate(m.site));
-    candidate.or_else(|| {
-        let unanswered = geom_core::k_stats::DoorRead::Unanswered.erased();
-        (path.verdicts.iter())
-            .any(|v| v.predicate == unanswered)
-            .then_some(OpenQuestion::Unanswered)
-    })
+    let left = |read| {
+        let mut marks = path.marks.iter();
+        marks.find(|m| m.candidate().is_some_and(|(r, _)| r == read))
+    };
+    let unanswered = geom_core::k_stats::DoorRead::Unanswered.erased();
+    if let Some(mark) = left(CandidateRead::Unread) {
+        Some(OpenQuestion::Unread(mark.site))
+    } else if path.verdicts.iter().any(|v| v.predicate == unanswered) {
+        Some(OpenQuestion::Unanswered)
+    } else {
+        left(CandidateRead::Undecided).map(|_| OpenQuestion::Undecided)
+    }
 }
 
 /// Read (1) of [`classify_replay`]: what a node's escalation log makes
@@ -3039,6 +3050,7 @@ mod tests {
 
     use super::*;
     use crate::eval::NodeValue;
+    use geom_core::k_stats::Mark;
 
     fn band() -> Band {
         Band::linear(Tol::witness()).expect("the run's linear band")
@@ -4320,9 +4332,10 @@ mod tests {
 
     /// **A witness that leaves a question open refuses once, before any
     /// leaf**, at the node and naming the question: a search's candidate
-    /// unread or undecided, and a question of the reader door. One that every
-    /// search answers does not. Red with the witness asked only whether its
-    /// nodes built.
+    /// unread, and a question of the reader door. One that every search
+    /// answers does not, nor one in band, which the leaves read. Red with the
+    /// witness asked only whether its nodes built, and with one in band taken
+    /// for a question with no answer.
     #[test]
     fn a_witness_that_leaves_a_question_open_has_no_branch() {
         use geom_core::k_stats::CandidateRead::{Clear, Stands, Undecided, Unread};
@@ -4340,15 +4353,13 @@ mod tests {
                 other => panic!("{other:?}"),
             })
         };
-        for read in [Clear, Stands] {
+        for read in [Clear, Stands, Undecided] {
             let said = refused(&|r| plant_candidate(r, read, [1, 2]));
             assert_eq!(said, None, "{read:?}");
         }
-        for read in [Unread, Undecided] {
-            let said = refused(&|r| plant_candidate(r, read, [1, 2]));
-            let names = "its search for the planted candidates left one that no reading decides";
-            assert_eq!(said.as_deref(), Some(names), "{read:?}");
-        }
+        let said = refused(&|r| plant_candidate(r, Unread, [1, 2]));
+        let names = "its search for the planted candidates left one that no reading decides";
+        assert_eq!(said.as_deref(), Some(names));
         assert_eq!(
             refused(&plant_unanswered).as_deref(),
             Some("a question that it asks ends without an answer")

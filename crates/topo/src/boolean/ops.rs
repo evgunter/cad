@@ -3327,6 +3327,7 @@ fn walk_pairs<'r, T: Decide + Bounds + crate::props::AtRestPolicy + 'r>(
     axes: &crate::separating::OperandAxes<T>,
 ) -> Result<Vec<PairVerdict>, BooleanError> {
     let pad = boxes::sweep_pad(band);
+    let one_surface = super::section_cert::SectionCertRead::PairCoincident.erased();
     let mut out = Vec::new();
     for (place, (fa, fb)) in pairs {
         let (fa, fb) = (&fa, &fb);
@@ -3361,6 +3362,9 @@ fn walk_pairs<'r, T: Decide + Bounds + crate::props::AtRestPolicy + 'r>(
             let read = match &verdict {
                 Ok(Ok(_)) => CandidateRead::Clear,
                 Ok(Err(SectionRefusal::Loop)) => CandidateRead::Stands,
+                // Two walls decided one surface, at every member of a box
+                // that decides it: no section is left to certify.
+                Ok(Err(SectionRefusal::Tangent(by))) if *by == one_surface => CandidateRead::Stands,
                 // The certificate stopped short of an answer.
                 Ok(Err(_)) | Err(_) => CandidateRead::Unread,
             };
