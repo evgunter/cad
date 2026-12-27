@@ -4566,3 +4566,51 @@ SCALAR's lanes or check-ins runs. The numbers are the handover's.
   measurements of `scalar/what-a-step-costs`.
 - **What was posted on 2026-12-27 as "each cap set to about the same time" is wrong**:
   many caps only say when to try another way, and keep their own steps.
+
+## 2026-12-27 09:30Z: a sphere's faces are counted whatever their edges are
+
+- **PR 11763 merged** (row `a-turned-sphere-face-with-an-edge-that-is-no-circle-is-not-counted`
+  closed). A sphere's region that its circles do not read is counted by its faces'
+  areas, by the torus's count, and 11325's rule for a rim that closes holds for both.
+  Tier: single, full. The reviewer found a sound body newly refused, a ball with a
+  slot in the band across its seam. I took that: main passes the same ball turned
+  too. It is pinned, in the README's rule, and filed P2
+  (`a-slot-in-the-band-across-a-seam-is-refused-since-the-count-cannot-tell-its-bits`).
+- **A P0 is dispatched**: `a-thin-face-on-a-spline-sheet-reads-the-wrong-side-at-1e-12`,
+  filed by NEWVERBS. It is banded P0 since it answers and does not refuse
+  (branch `scalar/a-thin-face-reads-its-right-side`).
+- **`cut_cylinder` of PR 11369's owed run gets no verdict from a nightly**: its two rows
+  have been stopped at the nightly's 1800 s at every ε since before that PR
+  (`work/green/main-red-cut-cylinders-two-zero-width-rows-run-past-half-an-hour.md`).
+  It is owed one run here with no limit, once no lane needs the machine.
+- **Nightly 52062352842**, six of ten slow shards read: no red traced to SCALAR.
+- **What a limit counts** (PR 11000): a kept result charged once for its own work and
+  for each result it read, by list, gives the same count warm and cold, over all
+  245,361 and 202,647 questions and 73,650 operations measured. The first reading's
+  cost goes with the number of faces and refining's does not. Work per operation is
+  still being measured, and then the designers' round 3.
+
+## 2026-12-27 12:20Z: the thin face was the test's, and PR 11000 is asked again
+
+- **PR 11873 is merged** (`8b34fdcbccd`; row `a-thin-face-on-a-spline-sheet-reads-the-wrong-side-at-1e-12`): the
+  reader was right. The row's hand-stated images stood up to 13.6 ε off their edges, since
+  the test's builder stopped at 512 pieces in silence. Test code and docs alone. Tier:
+  single, full; the reviewer built the case again from the old builder. Beside it a gap
+  is filed, P3: nobody has proved that the way from an iso image's end to its meet, ε at
+  most, leaves a thin face's side as read
+  (`an-iso-images-meets-are-not-held-clear-of-the-point`). The lane's first claim of wrong
+  answers there was of loops that no body can have.
+- **PR 11000 is rewritten as `[ev]`**, with one question. The three designers agree after
+  round 3: each question that the kernel asks itself has one cap, the same for all, about
+  100 s, counted in one unit; no total refuses; a measurement's caller states its own.
+  This session gets no events of that PR, so its comments are read at check-ins.
+- **The measuring session is done and archived** (`stepcost/REPORT-2.md` at `6731d1f9997`
+  on `scalar/what-a-step-costs`). It found on plain main that a plate of 600 round holes
+  cut as one operation peaks at 12.8 GB, all but 0.2 of it the bodies of the fold's
+  earlier steps: filed, P2
+  (`an-n-ary-operation-holds-every-fold-steps-whole-body-until-it-ends`).
+- **`cut_cylinder`'s two rows** were each run here with no limit, beside other builds, and
+  neither ended. I stopped one at 48 minutes to free memory, and the machine killed the
+  other at 55 for want of it. No verdict. They run again one at a time.
+- **On a yes to PR 11000**: `a-reached-cap-has-no-typed-refusal-of-its-own` is dispatched
+  with that text, and the row of the stop inside an operation goes up from P2 (DOCTAIL's).

@@ -884,7 +884,10 @@
 //! meet in the band at an end of one of them, which no isolated
 //! candidate reads. So each span's ends are read against the other
 //! first ([`end_candidates`]): a span end within the band of the other
-//! span is a meeting, and one in the band's gap escalates. An endless
+//! span is a meeting, and one in the band's gap escalates. An end is on its
+//! own span because it is that span's end, and is not read against it: over a
+//! box its point is as far from itself as the box is wide. Which end it is of
+//! an arc that all but closes is read ([`Span::own_end`]). An endless
 //! span ([`Span::endless`]) has no end: no point lies past it, and its
 //! seam is a point of its interior like any other.
 //!
@@ -1362,7 +1365,8 @@ pub enum Sense {
 /// `bound` is what the generator states of its window (module docs,
 /// "The gap's lower bound"). `None` where an Off at the point speaks for
 /// the whole window (an end, a witness, an exact root), read as the point
-/// alone (`Found::read`): on the carrier it was placed on the parameter
+/// alone (`Found::read`, and `Found::read_end` for an end, on the other span
+/// alone): on the carrier it was placed on the parameter
 /// is the point's own, and on the other it is its foot's
 /// [`geom::Foot::seed`], which certifies nothing, so the point is read
 /// through each carrier's certificate. Otherwise it is the closest pair,
@@ -1427,8 +1431,20 @@ pub struct WindowBound<T> {
     /// the candidate over `reach`, together, `K·m₋²/2`; `+∞` where
     /// undecided.
     pub bend: T,
+    /// How far in metres from the candidate the closest pair of a member can
+    /// lie ([`super::polish::Along::beside`]): zero of a root, which is its
+    /// own point, and `+∞` where nothing bounds it.
+    pub members: T,
     /// Where the window's pairs lie against the two spans.
     pub spans: WindowSpans,
+}
+
+impl<T> WindowBound<T> {
+    /// The window, with how far from its pair a member's can lie
+    /// ([`Self::members`]).
+    pub(super) fn over_members(self, members: T) -> Self {
+        Self { members, ..self }
+    }
 }
 
 /// **Where a window's pairs lie against the two spans**
@@ -1535,7 +1551,7 @@ pub fn pose<T: geom::StoresFoot>(
     let (ka, kb) = (a.carrier().kind(), b.carrier().kind());
     match super::method(ka, kb) {
         Method::Closed(arm) => {
-            let ends = end_candidates(a, b, &[], band);
+            let ends = feet(&end_candidates(a, b, &[], band));
             closed(
                 arm,
                 (a, b),
@@ -1732,6 +1748,23 @@ pub(super) fn foot<T: geom::StoresFoot>(s: &Span<'_, T>, q: Point3<T>, band: Ban
     at
 }
 
+/// **An end of one span, with its foot on the other**, as a candidate that
+/// says which end it is ([`super::Found::read_end`]).
+#[derive(Clone, Copy, Debug)]
+pub(super) struct EndCandidate<T: geom_core::Real> {
+    /// Whether it is the second span's end, and not the first's.
+    pub(super) of_second: bool,
+    /// Which of that span's ends.
+    pub(super) end: SpanEnd,
+    /// Its point and its parameters.
+    pub(super) at: Candidate<T>,
+}
+
+/// The points of `ends` and their feet, with no names.
+pub(super) fn feet<T: geom_core::Real>(ends: &[EndCandidate<T>]) -> Vec<Candidate<T>> {
+    ends.iter().map(|end| end.at).collect()
+}
+
 /// **Each span's ends, read against the other** (module docs, "The
 /// spans' ends"): each end's point on its own carrier, with its foot on
 /// the other's. An end that `vertices` names, one of each span at one
@@ -1741,30 +1774,33 @@ pub(super) fn end_candidates<T: geom::StoresFoot>(
     b: &Span<'_, T>,
     vertices: &[(SpanEnd, SpanEnd)],
     band: Band,
-) -> Vec<Candidate<T>> {
-    let mut out = Vec::with_capacity(4);
+) -> Vec<EndCandidate<T>> {
     let which = [SpanEnd::Start, SpanEnd::Stop];
-    let own = which.into_iter().zip(a.ends());
-    for (_, (ta, point)) in own.filter(|(end, _)| vertices.iter().all(|v| v.0 != *end)) {
-        out.push(Candidate {
-            point,
-            ta,
-            tb: foot(b, point, band),
-            bound: None,
-            root: Root::Own,
-        });
-    }
-    let own = which.into_iter().zip(b.ends());
-    for (_, (tb, point)) in own.filter(|(end, _)| vertices.iter().all(|v| v.1 != *end)) {
-        out.push(Candidate {
-            point,
-            ta: foot(a, point, band),
-            tb,
-            bound: None,
-            root: Root::Own,
-        });
-    }
-    out
+    let of = |of_second| {
+        let (span, other) = if of_second { (b, a) } else { (a, b) };
+        let named = move |end| {
+            let mut named = vertices.iter().map(|v| if of_second { v.1 } else { v.0 });
+            named.any(|v| v == end)
+        };
+        let ends = which.into_iter().zip(span.ends());
+        ends.filter(move |&(end, _)| !named(end))
+            .map(move |(end, (own, point))| {
+                let far = foot(other, point, band);
+                let (ta, tb) = if of_second { (far, own) } else { (own, far) };
+                EndCandidate {
+                    of_second,
+                    end,
+                    at: Candidate {
+                        point,
+                        ta,
+                        tb,
+                        bound: None,
+                        root: Root::Own,
+                    },
+                }
+            })
+    };
+    of(false).chain(of(true)).collect()
 }
 
 /// How two carriers read as one curve run, from the cosine between
@@ -2101,7 +2137,7 @@ impl<T: geom::StoresFoot> Polish<'_, T> {
         };
         let bound = WindowBound {
             spans: WindowSpans::Held,
-            ..bound
+            ..bound.over_members(along.members((q - p).norm(), curvature, span))
         };
         // Named on each span's own turn, which the travel above is not
         // measured on: a pair found past a whole turn's seam is a turn off it.
@@ -3005,6 +3041,7 @@ fn line_beside_conic<T: geom::StoresFoot>(
             floor,
             reach,
             bend: T::zero(),
+            members: T::zero(),
             spans: WindowSpans::MayPass,
         }))))
     };
@@ -3647,7 +3684,7 @@ fn conics_in_one_plane<T: geom::StoresFoot>(
 }
 
 /// **Whether two conics read in one plane are one curve** (module docs):
-/// a gap proven zero ([`geom_core::MarginDiag::proven`]) is one curve, and
+/// a gap proven zero ([`geom_core::k_stats::ProofSought`]) is one curve, and
 /// any other is read with its rounding charged ([`one_curve_gap`]).
 ///
 /// The proof is sound whatever the semi-axes are: it says that the gap the
@@ -3667,8 +3704,8 @@ pub(super) fn one_curve<T: Decide>(
 ) -> Result<bool, MeetFault> {
     let proven = first_road(true, || {
         let gap = Margin::of(e.pairing_gap(f));
-        geom_core::k_stats::decide_reported(EdgePairPose::OneCurve, gap, band)
-            .map(|read| read.margin.proven())
+        geom_core::k_stats::decide_keeping_proof(EdgePairPose::OneCurve, gap, band)
+            .map(one_by_identity)
             .map_err(geom_core::decision::Escalation::erased)
     });
     if proven {
@@ -3676,6 +3713,12 @@ pub(super) fn one_curve<T: Decide>(
     }
     let gap = Margin::of(one_curve_gap(e, f));
     Ok(!definite_as(EdgePairPose::OneCurve, gap, band)?)
+}
+
+/// Whether the bare `gap` of two conics is proved zero, by a decision that
+/// sought the proof: one that did not may leave a narrow box's unsaid.
+fn one_by_identity(gap: geom_core::k_stats::ProofSought) -> bool {
+    gap.proven()
 }
 
 /// **The one-curve reading's margin** (module docs): the conics' bound
@@ -5299,7 +5342,7 @@ mod root_rows {
     use super::super::Arm;
     use super::{
         Candidate, Coplanarity, Curve3, Over, Pose, Root, Span, Way, closed, conic_of,
-        end_candidates, transverse,
+        end_candidates, feet, transverse,
     };
     use geom_core::{Band, Point3, Size, Tol, Vec3};
 
@@ -5368,7 +5411,7 @@ mod root_rows {
             Arm::LineConic,
             (&l, &k),
             (Coplanarity::Read, &Way::new(false)),
-            (&known, &end_candidates(&l, &k, &[], band)),
+            (&known, &feet(&end_candidates(&l, &k, &[], band))),
             band,
         )
         .unwrap()
