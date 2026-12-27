@@ -853,3 +853,5 @@ every side of the boxes tested or paid for). PR 11577 has its last fixes in at
 The merge cancelled the gate of the merged head, so that head's tests run as two probes instead (probe.yml, on the unit's branch and on this one).
 
 - 2026-12-27: the crest unit may land its first step with a loss: a helix edge is cut every half turn from 0.309 of a turn, and a plane within about 20 tolerances of such a cut refuses, typed. Asked: no k/n of a turn (n to 24) refuses, the band tested, a lever in the refusal, and a look at threads already cut and at two threads of one start.
+
+- 2026-12-27: PR 11837 reviewed at eb38306e88f: APPROVE-WITH-FIXES, no wrong answer in some 6,000 drawn parts; two rows missing on the unsafe side, four sentences untrue, one kind of part up to 2.7 times as slow. The fix list is with its author. Report on newverbs/review-rounds-probes.
