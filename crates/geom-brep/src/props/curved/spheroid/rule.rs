@@ -128,16 +128,19 @@ impl Branches {
     fn of(ratio: f64, (at, cos, sin): (f64, f64, f64)) -> Self {
         let bend = (ratio - 1.0) * (ratio + 1.0);
         let pole = ratio / bend.abs().sqrt();
-        let (reach, top) = (cos.hypot(sin), sin.atan2(cos));
+        let (reach, top) = (libm::hypot(cos, sin), geom_core::Real::atan2(sin, cos));
         let of = |sign: f64| {
             let (re, im) = if bend > 0.0 {
                 ((sign * pole - at) / reach, 0.0)
             } else {
                 (-at / reach, pole / reach)
             };
-            let (far, near) = ((re + 1.0).hypot(im), (re - 1.0).hypot(im));
+            let (far, near) = (libm::hypot(re + 1.0, im), libm::hypot(re - 1.0, im));
             let (sum, less) = (0.5 * (far + near), 0.5 * (far - near));
-            (less.clamp(-1.0, 1.0).acos(), sum.max(1.0).acosh())
+            (
+                geom_core::Real::acos(less.clamp(-1.0, 1.0)),
+                libm::acosh(sum.max(1.0)),
+            )
         };
         let ((x0, y0), (x1, y1)) = (of(1.0), of(-1.0));
         Self {
@@ -158,7 +161,7 @@ impl Branches {
         h <= LONGEST
             && !self.at.iter().any(|&(re, im)| {
                 let off = (x - re) - turn * ((x - re) / turn).round();
-                off.hypot(im) < CLEAR * h
+                libm::hypot(off, im) < CLEAR * h
             })
     }
 }
