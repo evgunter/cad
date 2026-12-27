@@ -19,7 +19,7 @@
 //! or their carriers' margins decide them one carrier facing the same
 //! way across the edge they share — a continuation
 //! ([`Body::faces_continue`]). Every pair on two records is read by the
-//! face-pair door ([`crate::boolean::carrier_pair_decided`]) and
+//! face-pair door ([`crate::carrier_pair::carrier_pair_decided`]) and
 //! continues only on the door's aligned one-carrier verdict
 //! ([`Continuation`]); a pair whose margin lies in band refuses. A
 //! Boolean's glue hands the merge the classes its verdicts
@@ -52,8 +52,8 @@ use geom_core::k_stats::{AttemptEnd, Ended, detached, read_in_turn, splice};
 use geom_core::{Band, BandError, Indeterminate, NonzeroSign, Sign, Tol};
 use slotmap::SecondaryMap;
 
+use crate::Cell;
 use crate::body::Body;
-use crate::boolean::Cell;
 use crate::entity::{EdgeKey, EntityId, FaceKey, LoopKey, VertexKey};
 use crate::euler::EulerOpError;
 use crate::face_balls::FaceBalls;
@@ -66,7 +66,7 @@ use crate::validate::{ValidationError, validate_closed};
 use geom_brep::one_net::NetsUndecided;
 use geom_brep::{CarrierEqError, PlaneRung};
 
-/// **Why a face's consumed extent does not read** (`boolean::carrier_pair::pair_extent`),
+/// **Why a face's consumed extent does not read** (`carrier_pair::pair_extent`),
 /// after the words naming whose face it is (`$whose`, such as
 /// `"a glued face's"`): the one spelling every refusal of an unread
 /// extent states.
@@ -1284,7 +1284,7 @@ pub(crate) use continuation::Continuation;
 /// proposes a run on nothing else.
 mod continuation {
     use super::NetsUndecided;
-    use crate::boolean::{PairVerdict, SameCarrier};
+    use crate::carrier_pair::{PairVerdict, SameCarrier};
 
     /// **Two faces either side of an edge that continue** (the merge
     /// test, [`crate::Body::faces_continue`]): they wear one surface
@@ -3677,7 +3677,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     /// an edge unread.
     ///
     /// Two records are read by the face-pair door
-    /// ([`crate::boolean::carrier_pair_decided`]) on every kind the
+    /// ([`crate::carrier_pair::carrier_pair_decided`]) on every kind the
     /// ladder holds, and on two splines' nets; any other pair with a
     /// spline or an `Approx` in it glues on one key only.
     ///
@@ -3731,7 +3731,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     /// share a sense and is a slit where they do not; two surfaces are
     /// read by the face-pair door where both kinds are in the ladder's
     /// inventory or both are splines
-    /// ([`crate::boolean::carrier_pair_decided`]), and do not glue
+    /// ([`crate::carrier_pair::carrier_pair_decided`]), and do not glue
     /// elsewhere. Two splines that the door leaves undecided refuse
     /// ([`ContinuationUnread::Nets`]). *Not yet*: a spline beside an analytic
     /// surface is not read, and passes as two
@@ -3745,13 +3745,13 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
             return Ok(one_key);
         }
         let [f1, f2] = faces;
-        match crate::boolean::held_pair_decided(balls, f1, f2) {
+        match crate::carrier_pair::held_pair_decided(balls, f1, f2) {
             Ok(Ok(verdict)) => {
                 Continuation::read(verdict).map_err(|why| ContinuationUnread::Nets(faces, why))
             }
             Ok(Err(error)) => Err(ContinuationUnread::Carrier(error)),
-            Err(crate::boolean::PairUnread::OutsideInventory) => Ok(None),
-            Err(crate::boolean::PairUnread::Extent(side)) => {
+            Err(crate::carrier_pair::PairUnread::OutsideInventory) => Ok(None),
+            Err(crate::carrier_pair::PairUnread::Extent(side)) => {
                 Err(ContinuationUnread::Extent(side.of(faces)))
             }
         }

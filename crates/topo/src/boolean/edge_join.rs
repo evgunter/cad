@@ -135,7 +135,7 @@
 //! closed edge: the kill leaves the kept edge a self-loop at the far
 //! vertex. Where no other edge ends there, that vertex is the edge's
 //! *conventional vertex* (DESIGN.md, maximal edges): a vertex whose only
-//! edge is one closed edge, at both its ends ([`is_conventional_vertex`]).
+//! edge is one closed edge, at both its ends ([`crate::cell::is_conventional_vertex`]).
 //! It has no identity of its own, so the join substitutes it, as well as
 //! the killed vertex, onto the kept edge.
 
@@ -528,28 +528,6 @@ pub(super) fn certified_line<'a, T: Real>(
     d: crate::live::EdgeView<'a, T>,
 ) -> Option<&'a geom_brep::EdgeCurve<T>> {
     d.certified().filter(|c| !c.carrier().is_curved())
-}
-
-/// Whether `v` is a **conventional vertex**: its only edge is one
-/// closed edge, at both its ends. Defined by structure, so the tier-2
-/// check and every reader that skips such a vertex read the same set.
-/// A sweep's closed rim meets its seam strut there and stays outside.
-pub fn is_conventional_vertex<T: Real>(body: &Body<T>, v: VertexKey) -> bool {
-    let Some(vertex) = body.get_vertex(v) else {
-        return false;
-    };
-    let Some(first) = vertex.emanating else {
-        return false;
-    };
-    let Some(he) = body.get_half_edge(first) else {
-        return false;
-    };
-    body.edge_vertices(he.edge) == Some((v, v))
-        && body.vertex_orbit(first).is_some_and(|orbit| {
-            orbit
-                .iter()
-                .all(|&h| body.get_half_edge(h).is_some_and(|d| d.edge == he.edge))
-        })
 }
 
 /// What one pass reads off the body before it asks any vertex: every
@@ -1846,8 +1824,8 @@ fn join_all<T: Decide + crate::props::AtRestPolicy>(
         complete_kept_faces(body, join.kept, tol);
         // A closed join's survivor is conventional unless another edge
         // still ends there (a seam strut on the rim it closed).
-        let conventional =
-            (join.closed && is_conventional_vertex(body, join.far)).then_some(join.far);
+        let conventional = (join.closed && crate::cell::is_conventional_vertex(body, join.far))
+            .then_some(join.far);
         joined.push(EdgeJoin {
             vertex: w,
             gone: join.gone,
@@ -2841,68 +2819,6 @@ mod carry {
                 );
             }
         }
-    }
-}
-
-#[cfg(test)]
-mod conventional {
-    //! **[`is_conventional_vertex`] is structural**: a vertex whose
-    //! only edge is one closed edge, at both its ends. A self-loop's
-    //! lone vertex is conventional; an open edge's end is not, and nor
-    //! is a self-loop's vertex once another edge leaves it (a seam
-    //! strut on the rim it closes, as `pi_seam`'s puck keeps).
-    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-
-    use geom_core::{Point3, Tol};
-
-    use super::is_conventional_vertex;
-    use crate::Body;
-    use crate::construction::{MefSite, MevSite};
-
-    #[test]
-    fn only_a_lone_self_loops_vertex_is_conventional() {
-        let tol = Tol::witness();
-        let mut body = Body::<f64>::new();
-        let born = body
-            .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
-            .unwrap();
-        assert!(!is_conventional_vertex(&body, born.vertex), "a lone vertex");
-        let closed = body
-            .mef_chord(
-                MefSite::Lone {
-                    r#loop: born.r#loop,
-                },
-                tol,
-            )
-            .unwrap();
-        assert!(is_conventional_vertex(&body, born.vertex), "a self-loop's");
-        let he = body.get_edge(closed.edge).unwrap().he_plus;
-        let strut = body
-            .mev_line(
-                MevSite::Fan { he1: he, he2: he },
-                Point3::new(0.0, 0.0, 1.0),
-                tol,
-            )
-            .unwrap();
-        // Whichever half-edge the vertex records as its first, the
-        // strut leaving it is read: the closed edge's two halves, and
-        // the strut's own.
-        let e = body.get_edge(closed.edge).unwrap();
-        let s = body.get_edge(strut.edge).unwrap();
-        let out = [s.he_plus, s.he_minus]
-            .into_iter()
-            .find(|&h| body.get_half_edge(h).unwrap().start == born.vertex)
-            .unwrap();
-        let firsts = [e.he_plus, e.he_minus, out];
-        for first in firsts {
-            body.vertices.get_mut(born.vertex).unwrap().emanating = Some(first);
-            assert!(
-                !is_conventional_vertex(&body, born.vertex),
-                "a self-loop's vertex another edge leaves, first {first:?}"
-            );
-        }
-        let (_, far) = crate::query::edge_ends(&body, strut.edge);
-        assert!(!is_conventional_vertex(&body, far), "an open edge's end");
     }
 }
 

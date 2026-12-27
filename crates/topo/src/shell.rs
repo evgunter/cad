@@ -1323,7 +1323,7 @@ impl<T: crate::props::AtRestPolicy> Shelled<T> {
 /// records through.
 fn lineage<T: Real>(body: &Body<T>, naming: &ShellNaming) -> crate::Lineage {
     {
-        use crate::boolean::Cell;
+        use crate::Cell;
         use crate::lineage::{Division, Fate};
         let outer: Vec<&RimNaming> = naming
             .rims
