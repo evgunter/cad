@@ -634,6 +634,9 @@ geom_core::decisions! {
         Extent,
         /// A tangent corner parts from the plane at second order.
         Osculation,
+        /// Which side of the plane a corner goes to past an edge that leaves
+        /// along it.
+        Sweep,
         /// The direction leaves the first bound inward.
         ConeCornerAfterLeaving,
         /// The direction is short of the second bound.

@@ -6047,7 +6047,7 @@ mod tests {
 
     /// **A cylinder-graze divider reads its descended side, in the
     /// pierce** (the split's half is
-    /// `splitting::neighborhood::tests::a_cylinder_graze_divider_reads_its_descended_side`).
+    /// `splitting::neighborhood::tests::a_wall_tangent_inside_a_corner_passes_the_side_it_leaves_to`).
     /// At an oblique rim's vertex the wall's corner is straight, so the
     /// star cuts it at its bisector, a divider in the wall's tangent plane,
     /// off the wall's ruling where the rim leaves the vertex obliquely
@@ -6180,7 +6180,8 @@ mod tests {
                         |_| Err::<crate::splitting::PlaneSide, ()>(()),
                         b,
                     )
-                    .unwrap();
+                    .unwrap()
+                    .class;
                     let dir = edge.dir.get();
                     let boolean = pierce_side(
                         dir,

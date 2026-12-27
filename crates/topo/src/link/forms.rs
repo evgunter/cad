@@ -54,6 +54,10 @@ pub(crate) enum Parting<T: geom_core::Real> {
     /// `side` of the second everywhere else.
     Touch {
         /// The line that they touch along.
+        #[cfg_attr(
+            not(test),
+            expect(dead_code, reason = "a pierce and two vertices read it next")
+        )]
         line: UnitVec3<T>,
         /// The side of the second that the first is on beside it.
         side: NonzeroSign,
@@ -65,6 +69,10 @@ pub(crate) enum Parting<T: geom_core::Real> {
         /// The tangent along which the first stands highest over the second. It
         /// and its opposite are inside the two of the four wedges between the
         /// lines where the first is over the second.
+        #[cfg_attr(
+            not(test),
+            expect(dead_code, reason = "a pierce and two vertices read it next")
+        )]
         over: UnitVec3<T>,
     },
 }

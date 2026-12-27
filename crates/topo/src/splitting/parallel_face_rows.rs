@@ -347,7 +347,7 @@ fn a_graze_at_a_cones_apex_is_read_along_its_ruling() {
     let tol = Tol::witness();
     let band = Band::linear(tol).unwrap();
     let (body, vertex) = stepped_cone_sector(tol);
-    let star = Star::walk(&body, vertex, &SlitTips::default(), band).unwrap();
+    let star = Star::undivided(&body, vertex, band).unwrap();
     let n = star.bounds.len();
     let short = (0..n)
         .find(|&k| star.bounds[k].real() && star.bounds[k].dir.get().y == 0.0)
@@ -365,7 +365,15 @@ fn a_graze_at_a_cones_apex_is_read_along_its_ruling() {
     );
     let mut classes = vec![PlaneSide::Above; n];
     classes[short] = PlaneSide::On;
-    let readings = apply_rule_a(&body, &plane, &star, &mut classes, band).unwrap();
+    let readings = apply_rule_a(
+        &body,
+        &plane,
+        &star,
+        &vec![Vec::new(); n],
+        &mut classes,
+        band,
+    )
+    .unwrap();
     assert_eq!(readings.len(), n, "one reading a sector");
     for (k, reading) in readings.iter().enumerate() {
         // Sector `k` lies between bounds `k` and `k + 1`.

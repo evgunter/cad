@@ -125,6 +125,12 @@ impl<T: geom_brep::ScalarLanes> SectorReach<T> {
 }
 
 impl<T: Real> FaceReach<T> {
+    /// The face's reach from below, a length that some point of its boundary
+    /// stands off the vertex.
+    pub(super) fn below(&self) -> Lever<T> {
+        self.below
+    }
+
     /// The face's outward normal at the vertex.
     pub(super) fn normal(&self) -> OutwardNormal<T> {
         self.normal

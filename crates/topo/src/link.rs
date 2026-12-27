@@ -1286,9 +1286,9 @@ pub(crate) struct Bound<T: Real> {
 
 pub(crate) mod arc;
 mod dir;
-#[cfg_attr(not(test), expect(dead_code))] // `vertex_section` takes it next
 pub(crate) mod forms;
 pub(crate) use dir::Dir;
+pub use forms::FormRead;
 
 /// A plain reading on `band`, for a caller outside the link's own readings
 /// ([`arc::arcs`]).

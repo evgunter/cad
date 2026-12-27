@@ -1068,7 +1068,13 @@ fn vertex_face_side<T: geom_brep::ScalarLanes>(
 impl super::refusal_routes::CoincidenceQuestion for crate::vertex_section::VertexSectionRead {
     fn coincidence(self) -> Coincide {
         match self {
-            Self::Side | Self::Sine | Self::SineStraddle => Coincide::VertexOnSection,
+            Self::Side
+            | Self::Sine
+            | Self::SineStraddle
+            | Self::Along
+            | Self::AlongStraddle
+            | Self::Sweep
+            | Self::SweepStraddle => Coincide::VertexOnSection,
         }
     }
 }

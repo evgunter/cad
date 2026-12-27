@@ -190,7 +190,7 @@ pub(crate) use cut::{Cut, CutEnd, GermLineFault, Leaned, apart, cuts, germ_line,
 pub(crate) use departure::{Behind, Departure};
 pub(crate) use order::{Ties, Turn, before, germ_order, leaned, same_sense, turn};
 pub(crate) use place::{Around, place};
-pub(crate) use walk::{Bound, Corner, Datum, Orbit, Star, StarFace, StarFault};
+pub(crate) use walk::{Bound, Datum, Orbit, Star, StarFace, StarFault};
 
 use crate::body::{Body, WALKS_CLOSE};
 use crate::entity::{EntityId, HalfEdgeKey, LoopKey, VertexKey};
@@ -212,12 +212,19 @@ pub(crate) trait Member {
 }
 
 /// A bound of a [`Star`] as a verb's runs read it: whether the verb's
-/// side of it is the one its runs move ([`Star::moved`]).
+/// side of it is the one its runs move.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Moved {
     he: HalfEdgeKey,
     real: bool,
     moved: bool,
+}
+
+impl Moved {
+    /// An entry of the corner after `he`, or `he`'s own edge where `real`.
+    pub(crate) fn of(he: HalfEdgeKey, real: bool, moved: bool) -> Self {
+        Self { he, real, moved }
+    }
 }
 
 impl Member for Moved {
@@ -229,22 +236,6 @@ impl Member for Moved {
     }
     fn moved(&self) -> bool {
         self.moved
-    }
-}
-
-impl<T: Real> Star<T> {
-    /// The star's bounds as the verb's runs read them, `moved(k)` whether
-    /// the verb's side of bound `k` is the one its runs move.
-    pub(crate) fn moved(&self, moved: impl Fn(usize) -> bool) -> Vec<Moved> {
-        self.bounds
-            .iter()
-            .enumerate()
-            .map(|(k, b)| Moved {
-                he: b.he,
-                real: b.real(),
-                moved: moved(k),
-            })
-            .collect()
     }
 }
 

@@ -3372,15 +3372,15 @@ pub(crate) fn wall_section<T: geom_brep::ScalarLanes>(
 /// **The section ruling inside a sub-sector at a cone's apex**: of the
 /// rulings the plane through `origin` along `normal` cuts `face`, a cone
 /// at its apex `at`, in ([`wall_section`]: a line pair, or one line where
-/// the plane is tangent), each turned onto the face's nappe, the one
-/// strictly inside the sub-sector the face's sweep turns through from the
-/// ruling along `from` to the one along `to`, which the walk read with the
-/// plane's side turning across it. Which one is read as its turn from
-/// each bound into the sweep ([`ConeApex::turn`](crate::sector_face::ConeApex::turn)), levered at the
-/// sub-sector's `arm` (`ChordJoinRead::GermApex`).
+/// the plane is tangent), each turned onto the nappe of `like`, a ruling of
+/// the face, the one that the caller's sector holds: where `inside_by` of it,
+/// a sine levered at the sector's `arm`, is positive
+/// (`ChordJoinRead::GermApex`).
 ///
 /// The one trace both lanes read a germ at an apex by: the split's
-/// section germ and the Boolean's pierce germ.
+/// section germ, told by which way the sweep crosses the plane there, and the
+/// Boolean's pierce germ, by its turn from each bound into the sweep
+/// ([`ConeApex::turn`](crate::sector_face::ConeApex::turn)).
 ///
 /// # Errors
 ///
@@ -3392,7 +3392,7 @@ pub(crate) fn apex_section_ruling<T: geom_brep::ScalarLanes>(
     (origin, normal): (Point3<T>, UnitVec3<T>),
     (face, at): (FaceKey, VertexKey),
     apex: &crate::sector_face::ConeApex<T>,
-    (from, to): (Vec3<T>, Vec3<T>),
+    (like, inside_by): (Vec3<T>, impl Fn(Vec3<T>) -> T),
     arm: geom_core::Lever<T>,
 ) -> Result<Vec3<T>, ApexRulingFault> {
     let lines = match wall_section(body, band, origin, normal, face, at) {
@@ -3438,8 +3438,8 @@ pub(crate) fn apex_section_ruling<T: geom_brep::ScalarLanes>(
         let Some(geom::Line { dir, .. }) = line.as_line() else {
             unreachable!("{face:?}: a cone's section ruling through its apex is a line")
         };
-        let z = apex.onto_nappe_of(dir.get(), to);
-        let into = apex.turn(from, z).min(apex.turn(z, to));
+        let z = apex.onto_nappe_of(dir.get(), like);
+        let into = inside_by(z);
         // question-mark: not-a-search — both rulings are read: exactly one may lie inside.
         match decide(ChordJoinRead::GermApex, Margin::levered(into, arm), band)
             .map_err(|e| ApexRulingFault::Escalated(e.erased()))?

@@ -4508,7 +4508,10 @@ fn pierce_apex_germ<T: geom_brep::ScalarLanes>(
         (p, normal),
         (s.face, vertex),
         apex,
-        (s.start, s.end),
+        // Its turn from each bound into the sweep, the lesser.
+        (s.end, |ruling| {
+            apex.turn(s.start, ruling).min(apex.turn(ruling, s.end))
+        }),
         s.arm,
     )
     .map_err(|fault| match fault {

@@ -19,8 +19,8 @@
 //! star's reading of the vertex's bounds and sectors ([`crate::star`],
 //! each bound's side as [`crate::splitting::bound_side`] reads it): a
 //! face's corner holds the plane's trace where its two edges leave on
-//! opposite sides of the plane, or where a divider inside it leaves on
-//! the side its edges do not. A sector with a bound
+//! opposite sides of the plane, or where the corner passes the other side
+//! between them ([`crate::splitting::passed`]). A corner with an edge
 //! in the plane holds the trace along that edge, which ends at the
 //! vertex. Of the faces a section enters, a planar one is cut along a
 //! line the join mints through its ends, and a cylinder or cone the
@@ -38,15 +38,26 @@
 //! the shallowest entered face's sine ([`ApartSine`]).
 
 use geom_brep::ReferenceNormal;
+use geom_brep::sector_shape::{CornerTurn, corner_turn, sector_arm};
 use geom_core::decision::Escalation;
-use geom_core::{Band, Decide, Decided, Indeterminate, Margin, Point3, Sign, UnitVec3, Vec3};
+use geom_core::{
+    Band, Decide, Decided, Indeterminate, Margin, NonzeroSign, Point3, Sign, SizedPass, UnitVec3,
+    Vec3,
+};
 
 use crate::body::Body;
+use crate::bound_side::FaceBend;
 use crate::chord_join::{SectionCase, WallSection, wall_section};
 use crate::entity::{FaceKey, VertexKey};
+use crate::link::Dir;
+use crate::link::arc::{End, On, Tie, Way, place_in};
+use crate::link::forms::{Parting, parting};
+use crate::live::Proven;
 use crate::sector_shape::SlitTips;
-use crate::splitting::{EntryFault, PlaneSide, SplitReduceError, bound_side};
-use crate::star::{Around, Bound, Corner, Datum, Orbit, Star, StarFault};
+use crate::splitting::{
+    EdgeSide, EntryFault, PlaneSide, SplitReduceError, Stand, bound_side, passed, width_of,
+};
+use crate::star::{Bound, Orbit, StarFace, StarFault};
 use crate::validate::decide_reported;
 
 geom_core::decisions! {
@@ -59,6 +70,15 @@ geom_core::decisions! {
         Sine,
         /// That sine's two readings disagree.
         SineStraddle,
+        /// A face both of whose edges leave along the plane is along it.
+        Along,
+        /// That sine's two readings disagree.
+        AlongStraddle,
+        /// Which side of the plane a corner goes to past an edge that leaves
+        /// along it.
+        Sweep,
+        /// That side's two readings disagree.
+        SweepStraddle,
     }
 }
 
@@ -146,10 +166,10 @@ pub(crate) enum VertexRefusal<N: geom_core::Decision> {
     /// face's resolution, its shape, or its refinement against the
     /// plane. Each verb maps it as its own walk's fault.
     Star(StarFault),
-    /// A curved edge's or a divider's side of the plane, in the corner
-    /// of `face`, lies in the band.
+    /// A curved edge's side of the plane, or what the corner of `face`
+    /// passes between its edges, lies in the band.
     Side {
-        /// The face whose corner the bound bounds.
+        /// The face whose corner it is.
         face: FaceKey,
         /// The escalation.
         diag: Indeterminate,
@@ -437,11 +457,9 @@ fn read_kind<T: Decide>(body: &Body<T>, face: FaceKey, at: Point3<T>, band: Band
 /// full turn round the slit's tip.
 ///
 /// **It reads only what the question needs**: every orbit edge's side, and
-/// a read face's corner ([`Orbit::corner`], refined against the plane)
-/// only where both its edges leave on one strict side, so a corner or a
-/// face the trace's question does not reach is never walked and none of
-/// its readings can refuse the vertex. Within such a corner it stops at
-/// the first divider across from its edges.
+/// a read face's corner ([`Orbit::sector`]) only where both its edges leave
+/// to one strict side, so a corner or a face the trace's question does not
+/// reach is never read and none of its readings can refuse the vertex.
 fn entered_faces<N: geom_core::Decision, T: Decide>(
     (body, tips): (&Body<T>, &SlitTips),
     (vertex, at): (VertexKey, Point3<T>),
@@ -468,48 +486,18 @@ fn entered_faces<N: geom_core::Decision, T: Decide>(
             continue;
         }
         let (a, b) = (edges[i], edges[(i + 1) % n]);
-        // A cut lies between two bounds read strictly apart: the corner's
-        // two edges, or an edge and a divider inside it.
-        let cut = |x: PlaneSide, y: PlaneSide| crate::star::apart(x.strict(), y.strict());
-        let holds = match (a, b) {
-            _ if cut(a, b) => true,
+        let [x, y] = [a, b].map(|edge| edge.class);
+        let holds = match (x, y) {
+            _ if crate::star::apart(x.strict(), y.strict()) => true,
             (PlaneSide::On, _) | (_, PlaneSide::On) => false,
             _ => {
-                // The corner and the edge after it, refined in the corner
-                // alone.
-                let Corner {
-                    mut bounds,
-                    mut sectors,
-                } = orbit
-                    // question-mark: not-a-search — every corner is entered or not by its own reading.
-                    .corner(body, i, tips, band)
-                    .map_err(VertexRefusal::Star)?;
-                bounds.push(orbit.edges[(i + 1) % n]);
-                sectors.push(sectors[sectors.len() - 1]);
-                let mut corner = Star {
-                    vertex,
-                    bounds,
-                    sectors,
+                let corner = CornerAt {
+                    orbit: &orbit,
+                    i,
+                    edges: [a, b],
                 };
-                crate::star::place(
-                    &mut [(body, &mut corner)],
-                    Around::plane(plane.normal.get()),
-                    band,
-                );
-                // The corner's own pieces, all but the edge after it.
-                let pieces = corner.sectors.len() - 1;
-                corner
-                    // question-mark: not-a-search — every corner is entered or not by its own reading.
-                    .refine_first(pieces, &[Datum::Plane(plane.normal.get())], band)
-                    .map_err(VertexRefusal::Star)?;
-                let mut cut_inside = false;
-                for divider in &corner.bounds[1..corner.bounds.len() - 1] {
-                    if cut(side(divider, face)?, a) {
-                        cut_inside = true;
-                        break;
-                    }
-                }
-                cut_inside
+                // question-mark: not-a-search — every corner is entered or not by its own reading.
+                corner.passes_across((body, tips), plane.normal.get(), band)?
             }
         };
         if holds {
@@ -517,6 +505,111 @@ fn entered_faces<N: geom_core::Decision, T: Decide>(
         }
     }
     Ok(entered)
+}
+
+/// The corner after edge `i` of `orbit`, whose two edges leave to one side of
+/// the plane.
+struct CornerAt<'a, T: geom_core::Real> {
+    orbit: &'a Orbit<T>,
+    i: usize,
+    edges: [EdgeSide; 2],
+}
+
+impl<T: Decide> CornerAt<'_, T> {
+    /// Whether the corner passes the other side of the plane of unit normal
+    /// `normal` between its edges ([`passed`]).
+    fn passes_across<N: geom_core::Decision>(
+        &self,
+        (body, tips): (&Body<T>, &SlitTips),
+        normal: Vec3<T>,
+        band: Band,
+    ) -> Result<bool, VertexRefusal<N>> {
+        let Self { orbit, i, edges } = *self;
+        let sector = orbit.sector(body, i, band).map_err(VertexRefusal::Star)?;
+        let (face, arm) = (sector.face, sector.arm);
+        let shape = |fault| VertexRefusal::Star(StarFault::Shape(face, fault));
+        sector_arm(arm, band).map_err(shape)?;
+        let StarFace::Tangent(outward) = sector.at else {
+            unreachable!("a cone read at its apex is no read face")
+        };
+        let n = orbit.edges.len();
+        let (own, next) = (&orbit.edges[i], &orbit.edges[(i + 1) % n]);
+        let dirs = (own.dir, next.dir);
+        let bounds = tips.bounds(orbit.vertex, face, n == 1);
+        let turn = || corner_turn(dirs, arm, outward, bounds, band).map_err(shape);
+        let undecided = |diag: Escalation<VertexSectionRead>| VertexRefusal::Side {
+            face,
+            diag: diag.erased(),
+        };
+        let sweep = |end| {
+            let edge = match end {
+                End::Out => next.dir,
+                End::Back => own.dir,
+            };
+            let on = outward.vec().cross(edge.get()).dot(normal);
+            let names = (VertexSectionRead::Sweep, VertexSectionRead::SweepStraddle);
+            let read = arm.decide_levered_reading(names, on, band);
+            let read = read.map_err(undecided)?;
+            match read.sign {
+                Sign::Negative => Ok(Way::Falls),
+                Sign::Positive => Ok(Way::Rises),
+                Sign::Zero => Err(undecided(geom_core::k_stats::gate_rejection(
+                    VertexSectionRead::Sweep,
+                    read,
+                    band,
+                    SizedPass::NonZero,
+                ))),
+            }
+        };
+        let mut crossed = false;
+        let sides = passed(
+            edges,
+            || {
+                let sine = outward.vec().cross(normal).norm();
+                let names = (VertexSectionRead::Along, VertexSectionRead::AlongStraddle);
+                match arm.decide_levered(names, sine, band).map_err(undecided)? {
+                    Sign::Positive | Sign::Negative => return Ok(Stand::Across),
+                    Sign::Zero => {}
+                }
+                // The plane is the face's tangent plane, and the two part as
+                // the face bends.
+                let n = UnitVec3::along(normal);
+                let faces = [sector.bend, FaceBend::Plane];
+                let part = parting(n, faces, sector.seam, band)
+                    .map_err(|why| VertexRefusal::Side {
+                        face,
+                        diag: why.erased(),
+                    })?
+                    .unwrap_or_else(|| unreachable!("a read face has an implicit form"));
+                Ok(Stand::Along(match part {
+                    Parting::Same => PlaneSide::On,
+                    Parting::Clear(side) | Parting::Touch { side, .. } => match side {
+                        NonzeroSign::Positive => PlaneSide::Above,
+                        NonzeroSign::Negative => PlaneSide::Below,
+                    },
+                    // Along each ray of the two lines inside the corner the
+                    // face goes from the one side to the other.
+                    Parting::Cross { lines, .. } => {
+                        let whole = matches!(turn()?, CornerTurn::Whole);
+                        let at = |u| Dir::at(u, geom_brep::LeverBounds::Exact(sector.seam));
+                        let arc = (at(next.dir), at(own.dir), whole.then_some(Tie::FullTurn));
+                        let p = body.resolve_vertex_point(orbit.vertex, Proven);
+                        for ray in lines.into_iter().flat_map(|u| [u, u.reversed()]) {
+                            // One in band of an edge counts as inside: the
+                            // plane is tangent to the face, and the entered
+                            // face's sine refuses the vertex as that.
+                            let on = place_in(p, outward.vec(), arc, at(ray), band);
+                            crossed |= !matches!(on, Ok(On::Off | On::Out | On::Back | On::Ends));
+                        }
+                        PlaneSide::On
+                    }
+                }))
+            },
+            sweep,
+            || width_of(turn()?, edges[0].class, || sweep(End::Out)),
+        )?;
+        Ok(crossed || !sides.is_empty())
+    }
 }
 
 /// `sin ψ` between the plane and entered `face` at `at`; `None` where

@@ -1,0 +1,247 @@
+//! **The sides of a plane that a corner passes between its two edges**
+//! ([`passed`]): how often a plane through a vertex cuts a face there, off
+//! the face's own edges. No direction inside the corner is drawn.
+//!
+//! A plane crosses a face's tangent plane in a line, and where that line's
+//! two rays lie in the corner is the meeting table's
+//! ([`crate::link::arc::ends_by`]). Going round from the one edge to the
+//! other, the corner changes sides at each ray inside it. What is left of
+//! that once the two edges have their own sides is what the plane does to
+//! the corner:
+//!
+//! - *nothing*: the two edges say it all;
+//! - *a side that neither edge beside it is on*: an arc of the corner with no
+//!   edge in it, a corner over half a turn whose edges are on one side among
+//!   them. It is an entry of the vertex's cycle as an edge is, and holds
+//!   no direction.
+//!
+//! An edge that leaves along the plane is told apart by its bend, so the arc
+//! beside it may lie across from it. The table reads it in the plane, and its
+//! own side stands beside what the table says.
+
+use geom_brep::sector_shape::CornerTurn;
+use geom_core::Sign;
+
+use super::PlaneSide;
+use crate::link::arc::{End, On, Way, Width, ends_by};
+
+/// An edge's side of the plane at the vertex.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct EdgeSide {
+    /// The side it leaves to, by its bend where it leaves along the plane.
+    pub class: PlaneSide,
+    /// Whether it leaves along the plane, its tangent in it.
+    pub along: bool,
+}
+
+impl EdgeSide {
+    /// The side its tangent is on.
+    fn first_order(self) -> Sign {
+        match (self.along, self.class) {
+            (true, _) | (_, PlaneSide::On) => Sign::Zero,
+            (false, PlaneSide::Above) => Sign::Positive,
+            (false, PlaneSide::Below) => Sign::Negative,
+        }
+    }
+}
+
+/// How a corner's face stands to the plane, asked where both its edges
+/// leave along it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Stand {
+    /// The two planes cross.
+    Across,
+    /// They are one, and the face lies in it or leaves it to this side all
+    /// through the corner.
+    Along(PlaneSide),
+}
+
+/// **The sides that a corner passes strictly between its own edge and the
+/// next**, in the orbit's order, without one that the edge beside it is on
+/// (module docs). `sweep` says which way a direction turning counterclockwise
+/// crosses the plane at an edge that leaves along it, and `width` how far the
+/// corner turns, asked only where the edges do not say.
+///
+/// # Errors
+///
+/// `stand`'s, `sweep`'s or `width`'s.
+pub(crate) fn passed<E>(
+    [own, next]: [EdgeSide; 2],
+    stand: impl FnOnce() -> Result<Stand, E>,
+    sweep: impl FnMut(End) -> Result<Way, E>,
+    width: impl FnOnce() -> Result<Width, E>,
+) -> Result<Vec<PlaneSide>, E> {
+    // The face runs counterclockwise from the next edge to its own.
+    let ends = [next, own].map(EdgeSide::first_order);
+    let mut inside = Vec::with_capacity(3);
+    let along = match ends {
+        [Sign::Zero, Sign::Zero] => match stand()? {
+            Stand::Across => None,
+            Stand::Along(side) => Some(side),
+        },
+        _ => None,
+    };
+    match along {
+        Some(PlaneSide::On) => {}
+        Some(side) => inside.push(side),
+        None => {
+            let rays = ends_by(ends, sweep, width)?;
+            let on = [rays.falls, rays.rises];
+            let turns = on.iter().filter(|&&on| on == On::Inside).count();
+            let from = |on| matches!(on, On::Out | On::Ends);
+            let mut side = match ends[0] {
+                Sign::Positive => PlaneSide::Above,
+                Sign::Negative => PlaneSide::Below,
+                Sign::Zero if from(rays.falls) => PlaneSide::Below,
+                Sign::Zero => PlaneSide::Above,
+            };
+            // A horn between two edges along one ray holds no direction to
+            // first order.
+            if turns > 0 || !on.contains(&On::Ends) {
+                inside.push(side);
+            }
+            for _ in 0..turns {
+                side = side.opposite();
+                inside.push(side);
+            }
+        }
+    }
+    inside.reverse();
+    Ok(between([own, next].map(|edge| edge.class), inside))
+}
+
+/// [`passed`]'s `width` of a corner that turns `turn`, both its edges off the
+/// plane on `side`. One in a straight line to the band has its edges off the
+/// plane by their own reaches and not by the corner's, and the side it goes to
+/// past the first of them, `sweep`'s, says which of the two it is.
+///
+/// # Errors
+///
+/// `sweep`'s.
+pub(crate) fn width_of<E>(
+    turn: CornerTurn,
+    side: PlaneSide,
+    sweep: impl FnOnce() -> Result<Way, E>,
+) -> Result<Width, E> {
+    Ok(match turn {
+        CornerTurn::Convex => Width::Under,
+        CornerTurn::Reflex | CornerTurn::Whole => Width::Over,
+        CornerTurn::Straight => match (sweep()?, side) {
+            (Way::Falls, PlaneSide::Below) | (Way::Rises, PlaneSide::Above) => Width::Under,
+            _ => Width::Over,
+        },
+    })
+}
+
+/// What `sides`, a corner's in the orbit's order, leave between its own edge
+/// and the next once the edges have their own: no two alike beside each other,
+/// and none alike with the edge beside it.
+pub(super) fn between(
+    [own, next]: [PlaneSide; 2],
+    sides: impl IntoIterator<Item = PlaneSide>,
+) -> Vec<PlaneSide> {
+    let mut last = own;
+    let mut kept = Vec::new();
+    for side in sides {
+        if side != last {
+            kept.push(side);
+            last = side;
+        }
+    }
+    if kept.last() == Some(&next) {
+        kept.pop();
+    }
+    kept
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use super::*;
+    use core::f64::consts::{PI, TAU};
+
+    /// **The sides that a corner passes are those of its own directions**,
+    /// walked one by one: corners of every width from every start round the
+    /// plane's line, edges in the plane that bend to either side or stay in it
+    /// among them. Red where an arc is missed or put twice, or in the order of
+    /// the turn and not of the orbit.
+    #[test]
+    fn the_sides_a_corner_passes_are_its_directions_sides() {
+        use PlaneSide::{Above, Below, On};
+        let mut seen = [0; 3];
+        for from in 0..24 {
+            for wide in 1..=24 {
+                let of = |k: i32| f64::from(k) * TAU / 24.0;
+                let side = |angle: f64| match angle.sin() {
+                    s if s > 1e-9 => Above,
+                    s if s < -1e-9 => Below,
+                    _ => On,
+                };
+                let bends = |k| match side(of(k)) {
+                    On => vec![On, Above, Below],
+                    _ => vec![side(of(k))],
+                };
+                let edge = |k, class| EdgeSide {
+                    class,
+                    along: side(of(k)) == On,
+                };
+                for a in bends(from) {
+                    for b in bends(from + wide) {
+                        let steps = 24 * wide;
+                        let walked = (1..steps)
+                            .map(|j| side(of(from) + f64::from(j) * TAU / 576.0))
+                            .filter(|&side| side != On);
+                        let mut walked: Vec<_> = walked.collect();
+                        walked.reverse();
+                        let want = between([b, a], walked);
+                        let sweep = |end| {
+                            let at = of(match end {
+                                End::Out => from,
+                                End::Back => from + wide,
+                            });
+                            Ok::<_, ()>(if at.cos() > 0.0 {
+                                Way::Rises
+                            } else {
+                                Way::Falls
+                            })
+                        };
+                        let width = || {
+                            Ok(if of(wide) < PI - 1e-9 {
+                                Width::Under
+                            } else {
+                                Width::Over
+                            })
+                        };
+                        let edges = [edge(from + wide, b), edge(from, a)];
+                        let got = passed(edges, || Ok(Stand::Across), sweep, width).unwrap();
+                        assert_eq!(got, want, "from {from}, {wide} wide, {b:?} back to {a:?}");
+                        seen[got.len()] += 1;
+                    }
+                }
+            }
+        }
+        assert!(seen.iter().all(|&n| n > 0), "{seen:?}");
+    }
+
+    /// **A corner whose face lies along the plane** passes the one side that
+    /// the face leaves to, and none where it lies in it; a horn passes none.
+    #[test]
+    fn a_corner_along_the_plane_passes_the_side_its_face_leaves_to() {
+        use PlaneSide::{Above, Below, On};
+        let edge = |class| EdgeSide { class, along: true };
+        let read = |edges, stand| {
+            passed::<()>(edges, || Ok(stand), |_| Ok(Way::Falls), || Ok(Width::Under))
+        };
+        let rows = [
+            ([On, On], Stand::Along(Above), vec![Above]),
+            ([Above, On], Stand::Along(Above), vec![]),
+            ([Below, Below], Stand::Along(Above), vec![Above]),
+            ([On, On], Stand::Along(On), vec![]),
+            ([Above, Below], Stand::Across, vec![]),
+        ];
+        for (edges, stand, want) in rows {
+            let got = read(edges.map(edge), stand);
+            assert_eq!(got, Ok(want), "{edges:?} {stand:?}");
+        }
+    }
+}

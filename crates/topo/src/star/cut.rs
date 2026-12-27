@@ -67,11 +67,6 @@ pub(crate) fn apart(a: Option<bool>, b: Option<bool>) -> bool {
 }
 
 impl<T: Real> Star<T> {
-    /// [`cuts`] over the star's bounds.
-    pub(crate) fn cuts(&self, above: impl Fn(usize) -> bool) -> Vec<Cut> {
-        cuts(self.bounds.len(), above)
-    }
-
     /// The farther of sector `k`'s two bounds' reaches: how far from the
     /// vertex the sector's own geometry is known, where [`germ_line`]
     /// levers its line.

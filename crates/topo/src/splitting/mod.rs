@@ -78,6 +78,7 @@ pub use levers::SplitLeverRead;
 pub(crate) use neighborhood::{EntryFault, bound_side};
 pub use order::SplitOrderRead;
 pub use parallel_face::SplitFaceRead;
+pub(crate) use passed::{EdgeSide, Stand, passed, width_of};
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod gap_end_rows;
@@ -86,6 +87,7 @@ pub mod parallel_face;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod parallel_face_rows;
+mod passed;
 #[cfg(test)]
 pub(crate) mod reassembly;
 pub mod rules;
@@ -1260,8 +1262,7 @@ pub(crate) fn reduce<T: geom_core::Decide + crate::props::AtRestPolicy>(
     let mut one_run = Vec::new();
     for &v in &on_vertices {
         let hood = neighborhood::classify(&body, plane, &sides, v, &tips, band)?;
-        let members = hood.star.moved(|k| hood.classes[k] == PlaneSide::Above);
-        let runs = crate::star::runs(&members);
+        let runs = crate::star::runs(&hood.moved());
         // An operand vertex decided ON whose neighbourhood leaves two or
         // more runs on a side: pieces of the solid touch there. A
         // crossing's vertex was minted on the plane, so no margin
@@ -1278,6 +1279,7 @@ pub(crate) fn reduce<T: geom_core::Decide + crate::props::AtRestPolicy>(
         let hood = insert::Neighborhood {
             vertex: v,
             star: &hood.star,
+            entries: &hood.entries,
             classes: &hood.classes,
             in_plane: &hood.in_plane,
         };
