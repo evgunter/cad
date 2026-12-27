@@ -2504,7 +2504,12 @@ class Frame:
     # identity rather than being folded into `0.0`. No `__hash__`: the
     # kernel's `RigidMotion` has no `Hash`.
 
-_MeasureRef: TypeAlias = tuple[NodeId | IndexedRead, str] | PoseDef | Var
+_CellRef: TypeAlias = tuple[NodeId | Var | IndexedRead, str]
+"""A cell, by where it is read and its name there: a node, read at its
+one output, one of several outputs (`Doc.output(node, port)`), or one
+member of a family (`xs[i]`)."""
+
+_MeasureRef: TypeAlias = _CellRef | PoseDef | Var
 
 class MeasurePrimitive:
     """Which closed-form measurement a measure computes, and of which
@@ -2516,9 +2521,11 @@ class MeasurePrimitive:
     `Node.clearance`.
 
     Each reference is a `(node, name)` pair: the entity's stable name
-    and the node its carrier is READ AT; or `(xs[i], name)`, one member
-    of a family by the member's own name. A text that is not a name
-    raises ValueError here.
+    and the node its carrier is READ AT; or `(doc.output(node, port),
+    name)` for a node with several outputs, such as a revolve or a screw
+    (the node alone refuses `ambiguous_output` at insert); or
+    `(xs[i], name)`, one member of a family by the member's own name. A
+    text that is not a name raises ValueError here.
     """
 
     @staticmethod
@@ -2534,7 +2541,7 @@ class MeasurePrimitive:
 
     @staticmethod
     def angle(
-        a: tuple[NodeId | IndexedRead, str], b: tuple[NodeId | IndexedRead, str]
+        a: _CellRef, b: _CellRef
     ) -> MeasurePrimitive:
         """The angle between two referenced entities — an angle. Each
         reference names a face or an edge (another kind refuses
@@ -3148,8 +3155,8 @@ class Node:
 
     @staticmethod
     def clearance(
-        a: tuple[NodeId | IndexedRead, str],
-        b: tuple[NodeId | IndexedRead, str],
+        a: _CellRef,
+        b: _CellRef,
         *,
         at_least: Optional[Formula] = None,
         at_most: Optional[Formula] = None,
@@ -3160,7 +3167,8 @@ class Node:
         and never a value — the minimum distance is not computed, and no
         formula reads it.
 
-        Each seat is a `(node, name)` pair: a BODY name selects every
+        Each seat is a `(node, name)` pair, or `(doc.output(node, port),
+        name)` for a node with several outputs: a BODY name selects every
         face of that body, a FACE name the one. An edge or a vertex
         refuses when the node is inserted (`slot_var_kind`).
 

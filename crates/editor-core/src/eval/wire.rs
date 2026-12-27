@@ -1707,8 +1707,12 @@ pub(super) fn member_port<T: topo::AtRestPolicy + Decide>(
             carry: member.carry.clone(),
             names: names(),
         }),
-        // A port past a one-body member's one is a split's.
-        (_, Some(_)) => Err(wrong_operand(member, family, super::family::SPLIT)),
+        // An axis or a space beside the member's body.
+        (_, Some(_)) => Err(operand_refusal(
+            family,
+            super::family::BODY,
+            super::family::FAMILY,
+        )),
         _ => Err(wrong_operand(member, family, super::family::BODY)),
     }
 }
