@@ -2663,9 +2663,9 @@ pub fn restate_geometry<T: Real>(body: &mut Body<T>, map: impl Fn(Stored, T) -> 
 /// stretch being affine in the chart's own terms. Its curves are circles
 /// and lines, a circle leaning off the axis becoming an ellipse seamed on
 /// its level diameter, so its parameter moves; its other surfaces are
-/// planes, whose images are left as found and may be stale. Nothing is
-/// certified, so the result is a body for the mesher and the measures and
-/// not at rest.
+/// planes, and cylinders about the axis, whose images are left as found and
+/// may be stale. Nothing is certified, so the result is a body for the
+/// mesher and the measures and not at rest, until [`certified_again`].
 ///
 /// # Panics
 ///
@@ -2760,6 +2760,11 @@ pub fn stretched_along<T: geom_core::Decide>(
                     frame: geom::Frame::new(at, axis, first),
                 }
             }
+            // About an axis along the stretch, a cylinder is its own image.
+            ref wall @ Surface::Cylinder { frame, .. } => {
+                assert!(square(frame.axis().cross(k).norm()));
+                wall.clone()
+            }
             ref other => panic!("no such surface is stretched: {:?}", other.kind()),
         };
         assert!(crate::test_support::restate_surface(
@@ -2767,6 +2772,101 @@ pub fn stretched_along<T: geom_core::Decide>(
         ));
     }
     out
+}
+
+/// **`body` with every edge certified again** on its carrier as it stands, its
+/// span read off its two vertices, and every image minted again: what a body
+/// needs after [`restate_geometry`] or [`stretched_along`] before tier 3 has
+/// anything but its shape to say.
+///
+/// # Errors
+///
+/// The first edge that does not certify, in words.
+#[cfg(feature = "test-support")]
+#[allow(clippy::unwrap_used, clippy::panic)]
+pub fn certified_again(mut body: Body<f64>, tol: Tol) -> Result<Body<f64>, String> {
+    use geom::{Conic as _, Curve3};
+    use geom_brep::{EdgeCurve, EdgeCurveSpec, EdgeDescription as D, EdgeDescriptionSpec as S};
+    let edges: Vec<_> = body.edges.iter().map(|(k, e)| (k, e.curve)).collect();
+    for (edge, key) in edges {
+        let Some(crate::CurveGeom::Certified(old)) = body.curves.get(key).cloned() else {
+            continue;
+        };
+        let (from, to) = body.edge_vertices(edge).unwrap();
+        let at = |v| *body.points.get(body.get_vertex(v).unwrap().point).unwrap();
+        let (p, q) = (at(from), at(to));
+        let carrier = old.carrier().clone();
+        let read = |x: geom_core::Point3<f64>, near: f64| {
+            let (centre, u, v) = match &carrier {
+                Curve3::Line(line) => return (x - line.origin).dot(line.dir.get()),
+                Curve3::Circle(c) => {
+                    let (u, v) = c.semi_diameters();
+                    (c.frame().origin(), u, v)
+                }
+                Curve3::Ellipse(e) => {
+                    let (u, v) = e.semi_diameters();
+                    (e.frame().origin(), u, v)
+                }
+                other => panic!("no such carrier is certified again: {:?}", other.kind()),
+            };
+            let w = x - centre;
+            // period: fixture — a turn to bring that parameter by its old one
+            let turn = core::f64::consts::TAU;
+            // atan2: turn — a conic's parameter at a vertex, about its own diameters
+            let t = (w.dot(v) / v.norm_squared()).atan2(w.dot(u) / u.norm_squared());
+            t + turn * ((near - t) / turn).round()
+        };
+        let (t0, t1) = old.params();
+        let (t0, t1) = if from == to {
+            (t0, t1)
+        } else {
+            (read(p, t0), read(q, t1))
+        };
+        let witness = carrier.eval(0.5 * (t0 + t1));
+        let description = match old.description() {
+            D::Intersection { pair, .. } => S::Intersection {
+                pair: *pair,
+                selector: geom_brep::CurveSelector::Witness(witness),
+            },
+            D::TangentIntersection { pair, .. } => S::TangentIntersection {
+                pair: *pair,
+                witness,
+            },
+            D::OnPair { pair } => S::OnPair {
+                pair: *pair,
+                declared: None,
+            },
+            D::Chart(chart) => S::Chart {
+                surface: chart.surface,
+                image: None,
+                wrap: chart.wrap,
+                declared: None,
+            },
+            D::Scaffold(_) => panic!("a scaffold edge is no part of a finished body"),
+        };
+        let new = EdgeCurve::certify(
+            EdgeCurveSpec {
+                description,
+                carrier: geom_brep::StatedCurve::new(carrier.clone()),
+                param_start: t0,
+                param_end: t1,
+            },
+            p,
+            q,
+            |k| {
+                body.get_surface(k)
+                    .map(Clone::clone)
+                    .map_err(|_| crate::SurfaceMiss::Stale)
+            },
+            geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
+            Band::linear(tol).unwrap(),
+            geom_brep::NurbsLane::certified(),
+        )
+        .map_err(|e| format!("edge {edge:?} on {:?}: {e}", carrier.kind()))?;
+        *body.curves.get_mut(key).unwrap() = crate::CurveGeom::Certified(new);
+    }
+    crate::mint_pcurves(&mut body, tol).map_err(|e| e.to_string())?;
+    Ok(body)
 }
 
 /// The first half-edge of `lk`'s cycle; `None` for a lone vertex.

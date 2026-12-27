@@ -3,8 +3,8 @@
 //! through the measure door, a face with an edge aslant by the certified
 //! quadrature and one of parallels and meridians by its closed form.
 //!
-//! No door cuts a spheroid yet, so each body is a ball's, cut and
-//! finished, and then stretched (`topo::test_support::stretched_along`),
+//! No body cut aslant from a spheroid comes to rest yet, so each is a
+//! ball's, cut and finished, and then stretched (`topo::test_support::stretched_along`),
 //! and is measured unvalidated.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
