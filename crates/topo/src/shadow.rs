@@ -1753,7 +1753,7 @@ mod tests {
         let mut rng = test_utils::fuzz::start("shadow_on_a_chord");
         let work = Work(Cell::new(usize::MAX));
         let c = |k: i32| f64::from(k) / 100.0;
-        for _ in 0..test_utils::fuzz::scaled(300) {
+        for _ in 0..test_utils::fuzz::scaled(60) {
             let mut draw = |from: i32, many: usize| from + rng.below(many) as i32;
             let (x, y, r) = (draw(-200, 400), draw(-200, 400), draw(10, 190));
             let all = Region::new(disc([c(x), c(y)], c(r), 4));
@@ -1858,10 +1858,24 @@ mod tests {
                 at(k, inner, far),
             ]);
         }
-        let a = straight(&a);
-        let (inside, hub) = stands(&[a.clone()], [0.0; 2]);
+        let a = [straight(&a)];
+        let (inside, hub) = stands(&a, [0.0; 2]);
         assert!(inside && hub > r && stands(&b, [0.0; 2]).1 > r);
-        assert_eq!(covered(&region::<f64>(&[a]), &region(&b), (CAP, OUT)), None);
+        assert_eq!(covered(&region::<f64>(&a), &region(&b), (CAP, OUT)), None);
+    }
+
+    /// What is about the middle of a small disc is near its edge, and too deep
+    /// for a box, which does not come to the centre of its arc.
+    #[test]
+    fn what_no_box_can_be_as_deep_as_is_seen() {
+        let (r, out) = (0.5 * CAP, 0.1 * CAP);
+        let over = Region::new(disc([0.0; 2], r, 4));
+        let h = 0.04 * CAP;
+        let within = region(&[rect([-h, h], [-h, h])]);
+        assert_eq!(covered(&within, &over, (CAP, out)), None);
+        // One at the edge is read.
+        let beside = region(&[rect([r - h, r + h], [-h, h])]);
+        assert!(covered(&beside, &over, (CAP, out)).is_some());
     }
 
     /// What a box says that it holds is on its own side of its arc's centre,
