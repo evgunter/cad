@@ -105,6 +105,8 @@ mod a_rim_on_uneven_weights_that_dips_is_never_sound;
 mod a_rim_that_comes_back_to_the_plate_is_never_sound;
 #[path = "a_ringed_curved_face_reads_back.rs"]
 mod a_ringed_curved_face_reads_back;
+#[path = "a_rounded_rim_is_told_how_far_it_is_off.rs"]
+mod a_rounded_rim_is_told_how_far_it_is_off;
 #[path = "a_ruled_vase_comes_back.rs"]
 mod a_ruled_vase_comes_back;
 #[path = "a_seamless_frustum_wall_stands_at_the_origin.rs"]

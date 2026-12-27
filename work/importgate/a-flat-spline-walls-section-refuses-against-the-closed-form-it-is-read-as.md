@@ -32,6 +32,10 @@ In files of few digits it is commoner: 4 of 90 sound files, our own bodies cut t
 refuse for it at ε 1e-9. The review of PR 11743 listed them with those that a
 whole loop refused for; those come back, and these are what is left.
 
+At ε 1e-9 it is no matter of few digits either: a loft's flat wall against a
+drill, its printed edge bent 0.5e-9 m off the wall and written with every digit,
+refuses as 1.04e-9 m off (the review's false-statement draw, seed 3).
+
 `own_piece` and `beside_a_wall` cannot be called for it as they are: the first
 names the piece by the surfaces' closed form and a tube's radius, which a conic
 in a plane has none of, and the second reads the section on the wall's chart,

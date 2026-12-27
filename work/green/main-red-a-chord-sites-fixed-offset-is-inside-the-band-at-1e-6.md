@@ -2,7 +2,9 @@
 id: main-red-a-chord-sites-fixed-offset-is-inside-the-band-at-1e-6
 kind: issue
 title: Main red (ε 1e-6): a_site_off_the_carrier_is_at_the_seat_its_foot_is asks that a fixed 5e-6 be past the band, which starts at 1e-5 there
-status: open
+status: closed
+closed: 2026-12-27
+pr: 11725
 priority: P2
 cost: C
 opened: 2026-12-26
@@ -23,3 +25,8 @@ assertion are the run's ε and a constant.
 **Done** when the offset and the component's pad (`1e-5`, which must stay the
 wider) are stated in the run's ε, or the row says it reads at finer tolerances
 only.
+
+## Closed (2026-12-27, PR 11725)
+
+The site is now put past the band at every ε. The nightly of 2026-12-27 is red
+on it at 1e-6 once more, on a main from before that merge.

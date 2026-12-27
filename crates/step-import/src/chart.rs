@@ -314,7 +314,7 @@ fn periods(surface: &Surface<f64>, band: Band) -> Periods {
     match surface {
         Surface::Plane { .. } => [None, None],
         Surface::Cylinder { .. }
-        | Surface::Cone { .. }
+        | Surface::Cone(_)
         | Surface::Sphere { .. }
         | Surface::EllipticCylinder { .. }
         | Surface::Spheroid { .. }
@@ -1045,14 +1045,14 @@ mod tests {
                 ),
                 radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
             },
-            Surface::Cone {
-                frame: geom::Frame::new(
+            Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(
                     Point3::new(0.0, 0.0, 1.0),
                     Vec3::new(0.0, 0.0, -1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-            },
+                geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+            )),
             Surface::Sphere {
                 frame: geom::Frame::new(
                     Point3::new(-1.0, 0.0, 0.5),

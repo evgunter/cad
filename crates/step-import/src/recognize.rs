@@ -673,10 +673,10 @@ fn estimate_cone(patch: &NurbsSurface<f64>, file: FileBand) -> Option<Surface<f6
     let axis = plus_zero(axis);
     let apex = plus_zero_point(apex);
     let u_ref = plus_zero(seam_reference(patch, apex, axis)?);
-    Some(Surface::Cone {
-        frame: decided_frame(apex, axis, u_ref, Frame::RecognizedRevolution)?,
+    Some(Surface::Cone(geom::Cone::at_apex(
+        decided_frame(apex, axis, u_ref, Frame::RecognizedRevolution)?,
         slope,
-    })
+    )))
 }
 
 /// A healed net, and each side it made one point with how far that moved
@@ -1896,8 +1896,9 @@ mod review_probes {
             }
             let (surface, _) = promoted(&cone, eps_in, "the exact cone frustum");
             match surface {
-                Surface::Cone { frame, slope, .. } => {
-                    let (apex, axis) = (frame.origin(), frame.axis());
+                Surface::Cone(cone) => {
+                    let (apex, axis) = (cone.apex(), cone.axis());
+                    let slope = cone.slope();
                     assert!((slope.get() - 1.0).abs() < 1e-12, "slope {slope:?}");
                     assert!(
                         (apex - Point3::new(0.0, -1.0, 0.0)).norm() < 1e-12,

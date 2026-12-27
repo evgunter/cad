@@ -77,10 +77,10 @@ fn a_loop_through_the_apex_reads_alike_from_every_start() {
     ];
     let axis = Vec3::new(0.0, 0.0, 1.0);
     let mut sweeps = Vec::new();
-    let cone = geom::Surface::Cone {
-        frame: geom::Frame::new(apex, axis, Vec3::unit_x()),
-        slope: geom::ConeSlope::fixture_half_angle(30f64.to_radians()),
-    };
+    let cone = geom::Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(apex, axis, Vec3::unit_x()),
+        geom::ConeSlope::fixture_half_angle(30f64.to_radians()),
+    ));
     for start in 0..edges.len() {
         let turned: Vec<_> = edges[start..]
             .iter()
