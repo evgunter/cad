@@ -671,7 +671,8 @@ fn a_rays_lost_tie_is_in_the_least_over_a_boxed_notch() {
 /// four metres, the wall's corners all to one side of the point the link is
 /// read at, and a point square off the edge a little to the other. Where the
 /// wall turns under the point its plane is nearer than the edge. Red where an
-/// open side behind the apex puts an enclosure off the wedge.
+/// open side behind the apex puts an enclosure off the wedge, and where the
+/// derivative over the box is the edge's alone.
 #[test]
 fn a_boxed_wedge_keeps_its_plane_where_the_side_is_open() {
     let of = |v: [f64; 3], y: (f64, f64)| {
@@ -685,32 +686,52 @@ fn a_boxed_wedge_keeps_its_plane_where_the_side_is_open() {
     let still = (0.0, 0.0);
     // The edge up and down from its middle, the wall's far corners, and the
     // other wall's.
-    let link = |y: (f64, f64)| {
+    let rays = |y: (f64, f64)| {
         let (up, down) = (of([1.25, 0.0, 0.5], still), of([-1.25, 0.0, -0.5], still));
         let (near, far) = (of([-2.75, 0.0, 0.5], y), of([-5.25, 0.0, -0.5], y));
         let other = |z: f64| of([z * 2.5, -1.0, z], still);
-        boxed_link(
-            of([0.0; 3], still),
-            &[
-                vec![down, far, near, up],
-                vec![up, other(0.5), other(-0.5), down],
-            ],
-        )
+        let walls = [
+            vec![down, far, near, up],
+            vec![up, other(0.5), other(-0.5), down],
+        ];
+        (of([0.0; 3], still), walls)
     };
-    let q = Point3::from_array(of([0.02, 0.25, 0.008], still));
-    let over = link((-0.1, 0.1))
-        .offset(q, band())
-        .expect("the point reads");
+    // The point moved along the wall, where the edge and the wall differ.
+    let at = |y: (f64, f64)| {
+        let dual = |v: [Interval; 3], d: [f64; 3]| -> [Dual<Interval>; 3] {
+            core::array::from_fn(|i| Dual::new(v[i], Interval::from_bounds(d[i], d[i])))
+        };
+        let q = dual(of([0.02, 0.25, 0.008], still), [0.3, 0.1, 1.0]);
+        let (apex, fans) = rays(y);
+        let fans: Vec<Vec<_>> = fans
+            .iter()
+            .map(|f| f.iter().map(|&v| dual(v, [0.0; 3])).collect())
+            .collect();
+        boxed_link(dual(apex, [0.0; 3]), &fans)
+            .offset(Point3::from_array(q), band())
+            .expect("the point reads")
+    };
+    let over = at((-0.1, 0.1));
     for y in [-0.1, -0.05, 0.0, 0.05, 0.1] {
-        let member = link((y, y)).offset(q, band()).expect("the point reads");
-        assert!(member.lo() > 0.0, "outside the slab: {:e}", member.lo());
+        let member = at((y, y));
         assert!(
-            over.lo() <= member.lo() && member.hi() <= over.hi(),
-            "at {y}: [{:e}, {:e}] misses {:e}",
-            over.lo(),
-            over.hi(),
-            member.lo()
+            member.value.lo() > 0.0,
+            "outside the slab: {:e}",
+            member.value.lo()
         );
+        for (what, box_, one) in [
+            ("offset", over.value, member.value),
+            ("derivative", over.deriv, member.deriv),
+        ] {
+            assert!(
+                box_.lo() <= one.lo() && one.hi() <= box_.hi(),
+                "the {what} at {y}: [{:e}, {:e}] misses [{:e}, {:e}]",
+                box_.lo(),
+                box_.hi(),
+                one.lo(),
+                one.hi()
+            );
+        }
     }
 }
 
