@@ -141,6 +141,22 @@ pub(super) fn node(a: f64, b: f64, pieces: usize, i: usize) -> f64 {
     }
 }
 
+/// The `pieces` equal pieces `[p, q]` from `a` to `b`, in order, but for
+/// those of no width: an interval a few roundings long, as an edge that ends
+/// beside a knot leaves, holds fewer numbers than pieces. Nothing is
+/// integrated over such a piece, and a form carried to it divides by its
+/// width.
+pub(super) fn pieces_between(
+    a: f64,
+    b: f64,
+    pieces: usize,
+) -> impl Iterator<Item = (f64, f64)> + Clone {
+    (0..pieces)
+        .map(move |i| (node(a, b, pieces, i), node(a, b, pieces, i + 1)))
+        // An end that is no number keeps its pieces, which refuse.
+        .filter(|(p, q)| p != q)
+}
+
 /// `∫ (t − x)ᵏ dt` over `[x + le, x + ri]`, `k = 0..K`.
 pub(super) fn moments<const K: usize>(ri: Interval, le: Interval) -> [Interval; K] {
     core::array::from_fn(|k| {
@@ -187,8 +203,7 @@ pub(super) fn composite_by<const N: usize, C>(
     }
     let mut total = [Interval::zero(); N];
     let mut removable = [0.0_f64; N];
-    for i in 0..pieces {
-        let (p, q) = (node(a, b, pieces, i), node(a, b, pieces, i + 1));
+    for (p, q) in pieces_between(a, b, pieces) {
         let x = geom::bracket_mid((p, q));
         let (ri, le) = (pt(q) - pt(x), pt(p) - pt(x));
         let weight = moments::<ORDER>(ri, le);
@@ -299,8 +314,7 @@ pub(super) fn primitive_each<S, C, const N: usize>(
         if pieces == 0 || !(a.is_finite() && b.is_finite() && a <= b) {
             return refused();
         }
-        for i in 0..pieces {
-            let (p, q) = (node(a, b, pieces, i), node(a, b, pieces, i + 1));
+        for (p, q) in pieces_between(a, b, pieces) {
             let x = geom::bracket_mid((p, q));
             let (ri, le) = (pt(q) - pt(x), pt(p) - pt(x));
             let moment =
@@ -385,10 +399,8 @@ pub(crate) fn pieces_where<C>(
 ) -> usize {
     let mut pieces = 1;
     while pieces < most
-        && !(0..pieces).all(|i| {
-            let (p, q) = (node(a, b, pieces, i), node(a, b, pieces, i + 1));
-            fits(&prepare(p, q), Interval::from_bounds(p, q), q - p)
-        })
+        && !pieces_between(a, b, pieces)
+            .all(|(p, q)| fits(&prepare(p, q), Interval::from_bounds(p, q), q - p))
     {
         pieces *= 2;
     }
@@ -408,8 +420,7 @@ pub(super) fn rate_bound_over<S, C>(
 ) -> f64 {
     let mut total = 0.0_f64;
     for (a, b, item) in intervals {
-        for i in 0..pieces {
-            let (p, q) = (node(a, b, pieces, i), node(a, b, pieces, i + 1));
+        for (p, q) in pieces_between(a, b, pieces) {
             let rate = bound(&prepare(&item, p, q), Interval::from_bounds(p, q));
             total += certified_hi(pt(rate) * (pt(q) - pt(p)));
         }
