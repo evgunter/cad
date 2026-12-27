@@ -2014,6 +2014,9 @@ Flagged, NOT fixed here (dispositions):
     it each take two spans, the float below it one, and none of it
     reaches the verdict log.
 
+  **Kind: spelling.** Every count states the one branch between the same
+  ends, and at every member of a box.
+
   **Carried as `k_stats::respell(.., "F36")`**, its tie (a decided zero
   or an undecided ratio) taking one span more, never at a cost in
   exactness. Its K samples still reach the sink under

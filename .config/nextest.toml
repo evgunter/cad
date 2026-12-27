@@ -5212,10 +5212,12 @@ failure-output = "immediate-final"
 #    4.64 s  geom-brep pair_section::spline_implicit::seam_rows::a_wall_closed_both_ways_lists_either_seam_once
 #    1.52 s  geom-brep pair_section::spline_implicit::seam_rows::a_wall_not_decided_closed_keeps_its_two_sides
 #    1.35 s  geom-brep curve_face::bracket_rows::an_arc_clear_of_every_crossing_is_answered_over_an_enclosure (hosted gate, alone)
+#    0.33 s  topo census::point::line_rows::a_box_answers_for_every_place_an_edge_crosses_the_line (hosted gate, alone)
 #    1.04 s  editor-core::all a_flush_pair_unions_over_a_box_interval::a_block_flush_inside_another_and_centred_on_it_does_too (hosted gate, alone)
 default-filter = """
 not (
   (binary_id(geom-brep) & test(=curve_face::bracket_rows::an_arc_clear_of_every_crossing_is_answered_over_an_enclosure)) |
+  (binary_id(topo) & test(=census::point::line_rows::a_box_answers_for_every_place_an_edge_crosses_the_line)) |
   (binary_id(editor-core::all) & test(=a_flush_pair_unions_over_a_box_interval::a_block_flush_inside_another_and_centred_on_it_does_too)) |
   (binary_id(topo) & (test(=boolean::parted_merge_rows::a_piece_of_a_merged_face_holds_what_it_meets_from_every_first_corner) | test(=boolean::parted_merge_rows::folds_over_a_parted_merge_hold_alike_in_either_order_of_their_tools) | test(=boolean::parted_merge_rows::a_lump_of_wedges_holds_what_it_meets) | test(=boolean::parted_merge_rows::drawn_grooved_bars_hold_what_they_meet) | test(=boolean::parted_merge_rows::a_fold_over_a_parted_merge_builds_in_either_order_of_its_tools) | test(=boolean::parted_merge_rows::a_line_is_not_held_by_a_face_that_it_meets_at_an_end))) |
   (binary_id(editor-core::all) & test(=a_parted_merge_names_each_half::each_half_cites_its_own_step_from_every_first_corner)) |
