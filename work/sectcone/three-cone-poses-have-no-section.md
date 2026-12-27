@@ -42,5 +42,5 @@ says why it cannot.
 A bend of a polygonal bar out of the first bend's plane can turn a side
 into two cones through one apex, tangent along it. No body of ours states
 it; a hand-written file does. STEP import reads the ruling itself, before
-it asks the section (`geom_brep::shared_ruling`), and only for a printed
+it asks the section (`geom_brep::shared_curves`), and only for a printed
 straight edge.

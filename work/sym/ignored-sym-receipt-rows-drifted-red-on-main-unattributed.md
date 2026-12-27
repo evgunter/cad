@@ -395,6 +395,8 @@ The pad's rule-F row, at `certifies_at` and the same at both dials:
   the algebraic tangent-arc X, and `work/paths/store-constructed-carriers`
   ("5b on #3774", 2026-10-02) records the fall and why: the half-turn's
   `2w / |2w|` is a sign the tier does not hold.
+  (2026-12-26: the arc's X is now read on the side its end was decided on,
+  `sugar::split_half_tan_on_side`, and is the literal sign there.)
 
 None of this is a defect in PATHS' code, so the stop rule does not
 apply. The narrowing it leaves in the past-the-ceiling row is filed on
