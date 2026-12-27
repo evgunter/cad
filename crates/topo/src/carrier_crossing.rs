@@ -188,8 +188,8 @@ impl Crossings {
 type Nearest = Option<(f64, Vec<f64>)>;
 
 /// **The crossing of `surface` and `carrier` over `domain` nearest `seed`**,
-/// by the table ([`Crossings`]), and the others. An unread end leaves which is
-/// nearest unread.
+/// by the table ([`Crossings`]), and the others. Beside a crossing read, an
+/// unread end leaves which is nearest unread.
 ///
 /// # Errors
 ///
@@ -207,10 +207,7 @@ fn nearest_by_the_table(
         Err(verdict) => return Ok(Err(verdict)),
     };
     let every = |_: &(f64, f64)| true;
-    if let Some(why) = read
-        .unread_inside(every)
-        .or_else(|| read.unread_at_an_end(every))
-    {
+    if let Some(why) = read.unread_inside(every) {
         return unread(why);
     }
     let mut roots: Vec<_> = read.roots().collect();
@@ -218,6 +215,9 @@ fn nearest_by_the_table(
     let Some((&(_, nearest), others)) = roots.split_first() else {
         return Ok(Ok(None));
     };
+    if let Some(why) = read.unread_at_an_end(every) {
+        return unread(why);
+    }
     Ok(read.stored(nearest, &span, surface, band)?.map(|stored| {
         let (t, _, _) = stored.into_parts();
         Some((t, others.iter().map(|r| r.0).collect()))
