@@ -13,14 +13,17 @@ use profile::test_support::bulge_loop;
 use topo::{Body, Budget, Question};
 
 /// A column of lens sections at `stations` heights, no two spans alike,
-/// so no two of its walls' cells tie for the walk's next batch.
+/// so no two of its walls' cells tie for the walk's next batch. No two
+/// stations' arcs bulge alike either, so that the walls' weights move along
+/// `v` and the cells take rounds.
 fn column(stations: u32, tol: Tol) -> Body<f64> {
     let (mut sections, mut places, mut z) = (Vec::new(), Vec::new(), 0.0);
     for k in 0..stations {
         let half = 0.5 + 0.05 * (1.7 * f64::from(k)).sin();
+        let more = 0.05 * (2.9 * f64::from(k)).cos();
         sections.push(vec![bulge_loop(vec![
-            (Point2::new(half, 0.0), -0.4),
-            (Point2::new(-half, 0.0), -0.3),
+            (Point2::new(half, 0.0), -0.4 - more),
+            (Point2::new(-half, 0.0), -0.3 + more),
         ])]);
         places.push(SketchPlane::xy_at(Point3::new(0.0, 0.0, z)));
         z += 0.3 + 0.1 * (2.3 * f64::from(k)).cos();
