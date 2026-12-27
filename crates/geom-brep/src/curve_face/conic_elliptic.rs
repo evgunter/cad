@@ -1,5 +1,5 @@
 //! **A circle's or an ellipse's span against an elliptic cylinder's wall**
-//! ([`Door::ConicQuadric`]): the span lying on the wall, or shown clear of
+//! ([`Door::ConicQuadric`](super::Door::ConicQuadric)): the span lying on the wall, or shown clear of
 //! it, or handed to the walk that finds where it meets it.
 //!
 //! With `x` and `y` a point's components along the section's axes, the wall
