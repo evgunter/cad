@@ -1676,7 +1676,8 @@ pub struct SymRules {
     /// A dial of its own because the kept-atom attempts run without it
     /// ([`SymRetry::kept_atom`]). A closed form is wider than the atom it
     /// replaces, and there it would be built twice more for each zero that
-    /// no attempt proves.
+    /// no attempt proves. The attempt at a wider ring keeps it: that one runs
+    /// the first attempt's rules and takes over its forms.
     pub trig_of_asin: bool,
     /// **H — ANGLE SUMS, exact** ([`turn`]): in the early walk every
     /// `sin`/`cos` atom is minted over a canonical argument — its
