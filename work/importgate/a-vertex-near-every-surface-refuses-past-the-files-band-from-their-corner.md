@@ -27,9 +27,35 @@ It is the vertex's form of what
 `a-flat-spline-walls-section-refuses-against-the-closed-form-it-is-read-as` is
 for an edge.
 
+## The rule proposed
+
+**What the file states** is that the point lies on each surface around it, to
+within ε_in. The rule: a printed vertex certified within ε_in of every surface
+around it is the corner built there, if that corner is proved on every surface at
+the run's ε, no second corner of theirs lies within the reach read, and the move is
+below the escalation of the file's band (10 ε_in today). The vertex built is the
+corner, and the move is reported.
+
+**DESIGN.** `[import]` has vertex points built from the description and lets
+healing move geometry "by up to O(ε_in)". It says "within ε_in" of an edge's curve
+and has **no sentence for how near a printed vertex must be**. So this wants one:
+"a printed vertex is held to the surfaces around it, each to ε_in, and not to
+their corner".
+
+**What wrong body it could let in:** a vertex at another corner of the same
+surfaces, where two stand within 10 ε_in. The crossing table already answers
+those as the file's ambiguity (`crossing_on`); a corner that a root gives is not
+asked for a second one today, and would have to be. `cover_each_other` still holds
+each edge to its print, ends included.
+
+**Tried** in the same throwaway build, without the guard on a second corner: 16 of
+the 17 files come back, all with one set of counts and with volumes that agree
+across the digit counts, and none of the 90 changes. The moves were 1.1 to 5.2 ε_in. A vertex
+moved off a surface by 1.5 uncertainties still refuses. One moved 1.5 along an
+edge imports in one of four bodies, at the right corner: it is still within the
+uncertainty of every surface.
+
 ## Done when
 
-A vertex printed within the file's band of every surface around it, and nearer to
-the corner built than to any other corner of theirs, imports at that corner; one
-past the band of a surface still refuses. How far along the edges it may then be
-moved is a rule to be written down first.
+The sentence is ratified, and the rule built with a test for each guard: the second
+corner, a surface missed, and the cap on the move.

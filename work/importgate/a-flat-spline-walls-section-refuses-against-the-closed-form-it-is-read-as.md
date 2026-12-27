@@ -28,22 +28,71 @@ walls (`own_piece`). The branch that builds a closed form (`analytic_pair`,
 its `read_section`) still asks `on_description` alone.
 
 In files of few digits it is commoner: 4 of 90 sound files, our own bodies cut to
-7, 8 and 9 digits with the last digit as their uncertainty (two bodies of 30),
-refuse for it at ε 1e-9. The review of PR 11743 listed them with those that a
-whole loop refused for; those come back, and these are what is left.
+7, 8 and 9 digits with the last digit as their uncertainty, refuse for it at
+ε 1e-9 (body 57 at 8 digits, body 66 at all three). Body 61 at 7 digits refuses
+with the same words, and rightly: its print is 1.1 uncertainties off the
+cylinder itself.
 
 At ε 1e-9 it is no matter of few digits either: a loft's flat wall against a
 drill, its printed edge bent 0.5e-9 m off the wall and written with every digit,
 refuses as 1.04e-9 m off (the review's false-statement draw, seed 3).
 
-`own_piece` and `beside_a_wall` cannot be called for it as they are: the first
-names the piece by the surfaces' closed form and a tube's radius, which a conic
-in a plane has none of, and the second reads the section on the wall's chart,
-which a wall read as a plane no longer has. So it wants a rule of its own.
+## The rule proposed
+
+**What the file states.** The edge's curve lies on both of its surfaces, each to
+within ε_in. It does not state how far the curve is from the surfaces'
+exact section. Two surfaces that cross at a sine of s let a curve within ε_in of
+both stand about ε_in / s from that section.
+
+**The sentence of DESIGN.** `[import]`, step 2: an edge recovers the description
+a native edge would hold, "having verified that the file's curve lies within
+ε_in of it". The description (`[edges]`) is the two surfaces and which curve of
+their section. `own_piece` already reads the sentence so for two round walls, and
+`beside_a_wall` for a spline wall: near the description is near both surfaces and
+on the piece named. This is the same reading where the section is a closed
+form, so **no new sentence is needed**. DESIGN does not spell the reading out: it is
+in `own_piece`'s doc alone, and a stricter reader could take "of it" for the
+distance from the curve.
+
+**The rule.** Where a printed spline fails `on_description` against the
+closed-form section in `analytic_pair`, it is the edge in its own right if:
+
+1. the whole printed trim is certified within ε_in of both surfaces, and one arc
+   of their section runs beside it from end to end in a tube of proved radius r
+   (`analytic_tube_radius`, as in `own_piece`);
+2. it is certified within a distance d of the built curve, with d below r and
+   below the escalation of the file's band (10 ε_in today). The built curve is the
+   section itself, so its points within r are on that one arc. `own_piece` needs a
+   second tube there, because its built curve is a fit;
+3. `cover_each_other` then holds at d: neither curve runs past the other or back.
+
+The built edge stays the exact closed form, certified at ε. The move d is reported.
+
+**What wrong body it could let in, and what stops it.**
+
+| wrong body | stopped by |
+|---|---|
+| the edge on another branch of the section near by | the tube: one arc, and d < r |
+| the other arc between the same ends, or an edge run back or twice | 3 |
+| a print off a surface by more than ε_in | 1 |
+| an edge moved far, where the surfaces nearly touch | the cap on d, so below a sine of about 0.1 it may still refuse |
+
+**Tried**, in a throwaway build at ε 1e-9:
+
+- Of the 90 files at 7, 8 and 9 digits, it brings back **4** (57-n8, 66-n7, 66-n8,
+  66-n9), with native counts and with volumes as near the native one as the digits
+  give. d was 1.1 to 1.4 ε_in, r above 9e-3 m. Of the 36 coarse files of one
+  countersunk family it brings back none.
+- It brings back the body at ε 1e-6 above (d = 1.36 ε, r = 4.9e-3 m).
+- False statements on an edge of bodies 3, 57 and 66: a print bent by 0.5 or 0.9
+  uncertainties imports, and most of those refused before. By 1.5 or more, stepped
+  back, repeated or with a stretch skipped, it refuses, and so does an end moved by 1.5
+  or more.
+
+Not tried: two branches of a conic nearer than 10 ε_in, which the build owes a
+test for.
 
 ## Done when
 
-A printed curve proved within the file's band of both surfaces, beside a
-closed-form section, is read as the edge itself on the same terms as
-`own_piece` and `beside_a_wall`, the piece of the section told, and one past the
-band still refuses.
+The rule above is built, with a test for each row of the table that goes red
+without its guard, and a round trip of a flat loft wall drilled at a small angle.
