@@ -158,7 +158,7 @@ pub(crate) const EMPTY_PROFILE: &str =
     "the profile has no loops — nothing to sweep. Recourse: add a loop to the profile";
 
 pub use extrude::{
-    ExtrudeError, ExtrudeSide, Extruded, Extrusion, ExtrusionRead, SideWall, extrude,
+    ExtrudeError, ExtrudeSide, Extruded, Extrusion, ExtrusionRead, Leaning, SideWall, extrude,
 };
 pub use loft::{
     LoftError, LoftRead, Lofted, LoopSegment, OneWall, PinnedSite, Seam, decision_words, loft_body,

@@ -9767,6 +9767,12 @@ mod tag {
             LEFT_OUT = 2,
             ROWS = 3,
         }
+        /// The word of an extrude that states a slide
+        /// ([`super::slots::states_no_slide`]), written only by one: its
+        /// walls are read for a lean, though the slide come to zero.
+        slide {
+            STATED = 1,
+        }
         /// A family's members ([`super::members`]): a member's key is
         /// its operation's at one value of its indices, then `AT` and
         /// each index and value; a family's is `FAMILY`, then each
@@ -10711,9 +10717,15 @@ where
         Node::Extrude {
             profile: _,
             distance: _,
-            slide: _,
+            slide,
+        } => {
+            let nominal = [crate::SketchAxis::X, crate::SketchAxis::Y]
+                .map(|axis| slots::scalar(nominal_values, SlotId::Slide(axis)));
+            if !slots::states_no_slide(slide, defs, nominal) {
+                h.write_tag(tag::slide::STATED);
+            }
         }
-        | Node::Revolve {
+        Node::Revolve {
             profile: _,
             axis: _,
             angle: _,

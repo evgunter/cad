@@ -509,7 +509,7 @@ impl<T: Decide + topo::AtRestPolicy> Slab<T> {
         match &self.sweep {
             SlabSweep::Line { .. } => PathSweepError::Line {
                 leg,
-                source: extrude::join_refused(edge, (loop_index, vertex_index), false, refusal),
+                source: extrude::join_refused(edge, (loop_index, vertex_index), None, refusal),
             },
             SlabSweep::Turn(_) => PathSweepError::Turn {
                 leg,

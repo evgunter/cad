@@ -588,9 +588,8 @@ fn a_vector_that_flattens_an_arcs_wall_refuses_by_name() {
 
         let err = along(&[OBROUND], steep(40.0 * k * eps)).expect_err("a rim folded on its cap");
         let text = err_text(&err);
-        // The rim is undecided between the points it is read at, which is the
-        // kernel's reading and no margin a lever moves.
-        assert!(text.ends_with(geom_core::NOT_YET_ENDING), "{text}");
+        assert!(text.contains("extrude more steeply"), "{text}");
+        assert!(text.contains("arc's radius larger"), "{text}");
         let ExtrudeError::SliverRim {
             loop_index: 0,
             segment_index,
