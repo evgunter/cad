@@ -1136,6 +1136,15 @@ fn true_plane((su, sw): (f64, f64), across: f64) -> Option<(f64, f64)> {
 }
 
 impl Lean {
+    /// The chart leaning by `slope`, of a wall that its cells bound.
+    #[cfg(test)]
+    pub(crate) fn fixture(slope: f64) -> Self {
+        Self {
+            slope,
+            ..Self::default()
+        }
+    }
+
     /// The surface's chart point `(u, v)` on this chart.
     pub(crate) fn laid(self, (u, v): (f64, f64)) -> (f64, f64) {
         (u, v - self.slope * u)

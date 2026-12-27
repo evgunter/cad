@@ -2212,6 +2212,39 @@ pub(crate) mod tests {
         assert!(inside.0.is_finite(), "a piece inside it reads: {inside:?}");
     }
 
+    /// **A piece's floor is what its image covers of the chart its face is
+    /// laid on.** An image straight along the way that the chart leans moves
+    /// along `u` alone there, a tenth of it a step, however fine the step
+    /// across: ten chords. On the surface's own chart it would ask three
+    /// thousand, which a partition need not.
+    #[test]
+    fn a_leaning_faces_floor_is_read_on_its_own_chart() {
+        let slope = 3.0;
+        let line = geom::NurbsCurve2::new(
+            KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+            vec![
+                geom_core::Point2::new(0.0, 0.0),
+                geom_core::Point2::new(1.0, slope),
+            ],
+            vec![1.0, 1.0],
+        )
+        .unwrap();
+        let image = Pcurve::General(std::sync::Arc::new(line));
+        let lean = Lean::fixture(slope);
+        let side = Side {
+            steps: (0.1, 1e-3),
+            span: (0.0, 1.0),
+            speeds: lean.speeds(image.speed_bound(0.0, 1.0).unwrap()),
+            image: Some(&image),
+            lean,
+        };
+        for (a, b, floor) in [(0.0, 1.0, 10.0), (0.25, 0.5, 2.5)] {
+            let (ask, read) = side.over(a, b).unwrap();
+            assert!((read - floor).abs() < 1e-9, "[{a}, {b}]: {read}");
+            assert!(read <= ask, "[{a}, {b}]: {read} over {ask}");
+        }
+    }
+
     /// **An edge's total is what `MAX_COUNT` caps.** A side asking
     /// `2²⁴ − 1` chords of an edge is chorded at that count; one asking
     /// `2²⁴` refuses `ResolutionOverflow`, read on the edge's total once the

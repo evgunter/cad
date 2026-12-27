@@ -1862,6 +1862,13 @@ mod tests {
                 let mid = at(0.0, 0.0);
                 let bent = |p: Point3<f64>, q: Point3<f64>| long((p - mid) + (q - mid));
                 let across = (at(1.0, 1.0) - at(1.0, -1.0)) - (at(-1.0, 1.0) - at(-1.0, -1.0));
+                let (along, by) = (at(1.0, 0.0) - at(-1.0, 0.0), at(0.0, 1.0) - at(0.0, -1.0));
+                let product = along.dot(by) / (4.0 * du * dw);
+                assert!(
+                    (product - wall.across).abs() <= 1.0e-5 * wall.first.0 * wall.first.1,
+                    "{name}: {product:e} for {:e}",
+                    wall.across
+                );
                 let found = [
                     long(at(1.0, 0.0) - at(-1.0, 0.0)) / (2.0 * du),
                     long(at(0.0, 1.0) - at(0.0, -1.0)) / (2.0 * dw),
