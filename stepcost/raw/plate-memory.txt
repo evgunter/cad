@@ -1,0 +1,27 @@
+chain 100: before 37 MB
+chain 100: at the most 65 MB, after 58 MB, 8.920424067s
+one 100: before 37 MB
+one 100: at the most 440 MB, with the run held 440 MB, 100 judgements, 100 steps, 12.004371348s
+one 100: nothing (one trim) let go: 435 MB
+one 100: the steps' holdings, parts and restated rows let go: 435 MB
+one 100: every step's body but the last let go: 73 MB
+one 100: the judgements let go: 60 MB
+one 100: the last step let go: 47 MB
+chain 400: before 54 MB
+chain 400: at the most 136 MB, after 136 MB, 137.487183703s
+one 400: before 53 MB
+one 400: at the most 5797 MB, with the run held 5797 MB, 400 judgements, 400 steps, 153.953177075s
+one 400: nothing (one trim) let go: 5781 MB
+one 400: the steps' holdings, parts and restated rows let go: 5755 MB
+one 400: every step's body but the last let go: 171 MB
+one 400: the judgements let go: 118 MB
+one 400: the last step let go: 66 MB
+chain 600: before 65 MB
+chain 600: at the most 193 MB, after 184 MB, 326.188258633s
+one 600: before 64 MB
+one 600: at the most 12832 MB, with the run held 12831 MB, 600 judgements, 600 steps, 334.35338561s
+one 600: nothing (one trim) let go: 12807 MB
+one 600: the steps' holdings, parts and restated rows let go: 12735 MB
+one 600: every step's body but the last let go: 237 MB
+one 600: the judgements let go: 157 MB
+one 600: the last step let go: 78 MB

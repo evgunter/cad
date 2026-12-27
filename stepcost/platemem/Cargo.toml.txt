@@ -1,0 +1,11 @@
+[package]
+name = "platemem"
+version = "0.0.0"
+edition = "2024"
+[workspace]
+[dependencies]
+topo = { path = "<a checkout of main>/crates/topo", features = ["test-support"] }
+sweep = { path = "<a checkout of main>/crates/sweep", features = ["test-support"] }
+geom-core = { path = "<a checkout of main>/crates/geom-core" }
+[profile.release]
+debug-assertions = true

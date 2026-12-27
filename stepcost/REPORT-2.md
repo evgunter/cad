@@ -103,6 +103,10 @@ Seven operations are of 1.5 billion and more (36 s at 24 ns). The dearest questi
 
 **The dearest operation that builds a body**, the loft's `shell` at 13.1 billion, over the dearest question that answers: 0.97 against a volume (`projectbox`, 13.4), 2.3 against a validity check (5.6), 12 against an embedding (1.05). At the outermost and innermost levels alike it is 1.2 against a volume's refining (11.1), and 37 against the dearest that is no volume (`ssi/exhaust.rs:920`, 0.36).
 
+**What the two dearest volumes refine**, all of it on polynomial spline faces, by the older counting run (`raw/` holds no log of it):
+- `projectbox`, 6 faces, 11.1 billion in 5 rounds: its four faces of 579 control points and 4 edges, all four in every round. The rounds take 5, 7, 15, 22 and 50% of it (0.58, 0.79, 1.65, 2.49 and 5.59 billion).
+- `budfillet`, 9 faces, 3.45 billion in 7 steps: two trimmed spline faces of 75 control points and 7 edges take 99.6% of it, one torus face the rest. The last step refines one of the two alone and takes 1.89 billion, 55%.
+
 ## 7. Searching over reading
 
 **Where I drew the line** (`reading.py`). *Reading* is four things: volumes' first readings; `volume.rederive`, each face read once more at the end; the structural checks (`structural_via`) whole; and a counter's work before its first charge, where no other question holds it (a found curve's first hull, an image's first build). *Searching* is given two ways, since much work is in neither: **wide** is all the rest, **narrow** only what is left of the outermost questions.
@@ -133,7 +137,9 @@ Operations that answer, of a million and more:
 | 25, 100, 400, 600 square | one | 106 to 2,406 | 2.4, 27, 394, 875 | 0 | 0.4, 6, 91, 203 | 1.1, 15, 229, 512 | 54, 30, 23, 22% | 0.0001 to 0.003 | 100, 400, 1,600, 2,400 |
 
 - **Reading grows as the square of the faces**, 15 to 16 times for 4 times the holes, as every step reads the whole body again. **Searching grows with the holes**, some 4 operations a hole, and is nothing beside it.
-- **As one operation or as many, the work is the same.** As one, 600 round holes took 12.8 GB of memory at the most, and as many 0.27 GB.
+- **As one operation or as many, the work is the same.** **The memory is not, and it is the kernel's**: on plain main at `63f2a17db78`, no recorder and nothing else running, 100, 400 and 600 round holes take 0.44, 5.80 and 12.83 GB at the most as one, and 0.07, 0.14 and 0.19 GB one a hole (`platemem/`, `raw/plate-memory.txt`). At 600, 12.5 GB of it is the bodies of the fold's steps before the last (`NaryRun::steps`), filed as `work/scalar/an-n-ary-operation-holds-every-fold-steps-whole-body-until-it-ends.md`.
+- **The dearest outermost question** is always the last step's `volume.refine`, 4.3% of the work at 25 round holes and 0.23% at 600, as one operation. One a hole, it is 68 to 70% of its own operation. Under no question: 37, 31, 30, 29% of the work for round holes, 81, 78, 77, 77% for square ones; most of the structural checks are there.
+- **No embedding check runs** in these cuts, so there is no first pass over the pairs of faces to split off.
 - If the faces read again were called searching, it would be 3.7 times the reading for round holes and 0.4 for square ones, at 600.
 
 ## 8. The same entry, by object or by content

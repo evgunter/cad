@@ -22,6 +22,7 @@ ops.py, named.py <suite>=<dir> …   work by operation; by question that a user 
 cuts.py <dir>                    one body cut into faces several ways
 reading.py, dear.py <suite>=<dir> …   searching over reading; the dearest operations and questions
 plates.py <dir>                  the drilled plates
+platemem/                        the plates' memory on plain main, a crate of its own
 rename.py <named run> <unnamed run>   names a run's files by those of one that asked the same
 ```
 
