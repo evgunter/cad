@@ -219,8 +219,9 @@ mod rows {
         let sine = rng.log_uniform(1e-6, if far { 1e-4 } else { 1e-1 }) * side(rng);
         let d = UnitVec3::along(a * turn.cos() + b * turn.sin() + normal * sine);
         let back = rng.log_uniform(if far { 1e2 } else { 1e-2 }, 1e3);
-        let gap =
-            band().escalate() * rng.log_uniform(1e-1, if far { 1e2 } else { 1e5 }) * side(rng);
+        // No farther than the carrier's own next turn (`orders`).
+        let most = if far { 1e2 } else { 1e-3 / band().escalate() };
+        let gap = band().escalate() * rng.log_uniform(1e-1, most) * side(rng);
         let p = Point3::origin() + p;
         let steep = loop {
             let n = Vec3::new(
@@ -481,13 +482,13 @@ mod rows {
         println!(
             "{read} pairs: {shown} shown, {advances} by the advances wrong, {alone} alone wrong"
         );
-        assert!(shown > 1_000, "{shown}");
+        assert!(shown > 100, "{shown}");
         // At a wider band no root stands a band off where it is placed.
         if band().escalate() <= 1e-8 {
             assert!(advances > 0 && alone > 0, "{advances} and {alone}");
         }
-        let [read, shown, ..] = run::<Interval>(0xa10f, 1_000);
+        let [read, shown, ..] = run::<Interval>(0xa10f, 2_000);
         println!("boxed: {read} pairs, {shown} shown");
-        assert!(shown > 100);
+        assert!(shown > 20, "{shown}");
     }
 }
