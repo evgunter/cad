@@ -12626,9 +12626,16 @@ mod tests {
         });
         let faces = [(&a, fa), (&b, fb)];
         let unread = |_, _, held: &mut Vec<()>| held.push(());
-        let runs = line_runs_through_faces(faces, &line, (0.0, 1.0), (band, true), unread).unwrap();
+        let runs = crate::line_runs::line_runs_through_faces(
+            faces,
+            &line,
+            (0.0, 1.0),
+            (band, true),
+            unread,
+        )
+        .unwrap();
         assert!(
-            matches!(runs[..], [LineRun { span: (r0, r1), interior: true }]
+            matches!(runs[..], [crate::line_runs::LineRun { span: (r0, r1), interior: true }]
                 if (r0 - 0.2).abs() < 1e-9 && (r1 - 0.8).abs() < 1e-9),
             "the bore's run: {runs:?}"
         );
@@ -12636,8 +12643,14 @@ mod tests {
             line_through_both_faces(faces, &line, (0.0, 1.0), band, unread),
             Ok(true)
         );
-        let runs =
-            line_runs_through_faces(faces, &line, (0.85, 1.0), (band, true), unread).unwrap();
+        let runs = crate::line_runs::line_runs_through_faces(
+            faces,
+            &line,
+            (0.85, 1.0),
+            (band, true),
+            unread,
+        )
+        .unwrap();
         assert!(runs.is_empty(), "no shared run: {runs:?}");
         assert_eq!(
             line_through_both_faces(faces, &line, (0.85, 1.0), band, unread),
