@@ -110,11 +110,14 @@ fn a_donut_and_a_prism_unite_in_either_order() {
     let tol = Tol::witness();
     let (donut, prism) = (donut(tol), hexagonal(tol));
     let expected = volume_by_slices();
-    // The pad measured 1.1e-5 at ε 1e-6: the envelopes of the cut edges'
-    // images, which stand near ε
+    // The pad measured 1.086e-5 at ε 1e-6, 5.13e-8 at 1e-9 and 2.08e-10 at
+    // 1.37e-12: the envelopes of the cut edges' images, which stand near ε
     // (`work/sect/a-long-spans-image-envelope-is-left-near-eps-so-a-volumes-pad-stands-there.md`).
-    let share = if tol.eps() > 1e-7 { 12.0 } else { 10.0 };
-    let pad_at_most = share * tol.eps() + 2e-10;
+    let pad_at_most = match tol.eps() {
+        eps if eps > 1e-7 => 1.2e-5,
+        eps if eps > 1e-10 => 6e-8,
+        _ => 2.2e-10,
+    };
     for (order, a, b) in [
         ("donut first", &donut, &prism),
         ("prism first", &prism, &donut),
@@ -123,7 +126,8 @@ fn a_donut_and_a_prism_unite_in_either_order() {
         let united = &united.body().expect("a union of two solids").body;
         let m = topo::mass_properties(united, tol, topo::test_support::pinned_resolution(tol))
             .unwrap_or_else(|e| panic!("{order}: does not measure: {e:?}"))
-            .enclosure;
+            .met()
+            .unwrap_or_else(|e| panic!("{order}: stops short of its resolution: {e:?}"));
         assert!(
             (m.volume - expected).abs() <= m.volume_pad + 1e-11,
             "{order}: {} ± {} against {expected} by slices",

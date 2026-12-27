@@ -1,7 +1,7 @@
 ---
 id: a-long-spans-image-envelope-is-left-near-eps-so-a-volumes-pad-stands-there
 kind: issue
-title: At a long span a pcurve's envelope is left near eps, so a volume's pad stands there where a dense carrier's was thousandths of it
+title: At 1e-9 a donut's volume pad is 5.1e-8 where main's was 4.4e-9, since at a long span a pcurve's envelope is left near eps
 status: open
 opened: 2026-12-27
 priority: P2
@@ -9,7 +9,7 @@ cost: M
 ---
 
 
-Found by the sweep suite at ε 1e-6 on PR 11224, whose fitted sections hold
+Found by the sweep suite on PR 11224, whose fitted sections hold
 long spans where main's held one for every step of the march.
 
 ## What
@@ -20,21 +20,23 @@ a proved bound on how far the image's curve stands from the edge's. No
 subdivision of the reading takes that part away. Two bodies whose volumes
 are right read a wider pad for it:
 
-| Body | ε | main's pad (13ba55f33c) | PR 11224's |
+| Body | ε | main's pad (21a0932144) | PR 11224's |
 |---|---|---|---|
-| donut ∪ prism | 1e-6 | 4.2e-6 | 1.1e-5 |
 | donut ∪ prism | 1e-9 | 4.4e-9 | 5.1e-8 |
-| wavy loft ∩ cone frustum | 1e-6 | 4.3e-9 | 1.08e-6 |
+| donut ∪ prism | 1e-6 | 4.2e-6 | 1.1e-5 |
+| donut ∪ prism | 1.37e-12 | 9.1e-11 | 2.1e-10 |
+| wavy loft ∩ cone frustum | 1e-6 | 4.3e-9 (13ba55f33c) | 1.08e-6 |
 
-- The donut's volume is within the pad of a figure read by slices, at both,
-  with the donut first. The row's limit on the pad is moved at 1e-6 alone, so
-  at 1e-9 the row fails.
+- The donut's volume is within the pad of a figure read by slices, in both
+  orders at all three, and the reading meets its resolution as main's does.
+  `a_donut_and_a_prism_unite_in_either_order` holds each.
+- A fit held to a 256th of ε and not a 64th (`FIT_MISS`,
+  `crates/geom-brep/src/ssi/fit.rs`) brings the donut's pad to 8.6e-9 at 1e-9,
+  4.5e-6 at 1e-6 and 6.6e-11 at 1.37e-12. It takes about a quarter more spans
+  at 1e-6 and two fifths more at 1e-9. It leaves the loft's pad near where it is.
 - The loft's stops at its floor short of the resolution, so
   `spline_subtract_intersect_census` lists it as unmeasured. Its volume is
   main's to 1e-10.
-- A fit held to a 256th of ε and not a 64th (`FIT_MISS`,
-  `crates/geom-brep/src/ssi/fit.rs`) brings the donut's pad to 4.1e-6 at 1e-6, for a
-  quarter more spans. It leaves the loft's where it is.
 
 ## Why
 

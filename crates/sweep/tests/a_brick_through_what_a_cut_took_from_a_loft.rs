@@ -216,9 +216,8 @@ const READ_AT: f64 = 1e-6;
 
 /// The most a union's volume may read off its integral (m³): just above
 /// `6.5e-6`, the most a row reads at [`READ_AT`]. That is the reading's own
-/// error: the volume is within the reading's proven pad (`1.4e-5` there),
-/// and a body whose edges are fitted four times closer reads the same to
-/// `1e-10`.
+/// error: every volume off by that much is within its reading's proven pad,
+/// `1.4e-5` on that row.
 const OFF_BY: f64 = 7e-6;
 
 /// The poses a row runs: `all`, or the one called `one` where `ε` is so
