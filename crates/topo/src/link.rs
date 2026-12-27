@@ -5119,6 +5119,9 @@ type Owed = (Option<TiePiece>, bool);
 /// holds points has no lost root and is given `least` back, so the choice is
 /// not one that a member could make otherwise.
 fn past_lost_roots<T: Decide>(least: T, lost: &[LostRoot<T>]) -> (T, Vec<Owed>) {
+    if T::one().structure_positive() {
+        return (least, Vec::new());
+    }
     let square = least.powi(2);
     let below = |x: T, y: T| (y - x).structure_positive();
     let (outside, inside) = (least.structure_positive(), (-least).structure_positive());
