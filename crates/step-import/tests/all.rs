@@ -105,6 +105,8 @@ mod a_ringed_curved_face_reads_back;
 mod a_rounded_rim_is_told_how_far_it_is_off;
 #[path = "a_ruled_vase_comes_back.rs"]
 mod a_ruled_vase_comes_back;
+#[path = "a_screw_round_trips.rs"]
+mod a_screw_round_trips;
 #[path = "a_seamless_frustum_wall_stands_at_the_origin.rs"]
 mod a_seamless_frustum_wall_stands_at_the_origin;
 #[path = "a_section_edge_printed_against_its_build_is_carried_on_it_run_back.rs"]
@@ -123,12 +125,16 @@ mod a_straight_seam_on_a_retimed_column_imports;
 mod a_surface_curve_is_read_as_its_3d_curve;
 #[path = "a_swept_bar_round_trips.rs"]
 mod a_swept_bar_round_trips;
+#[path = "a_threads_flank_is_stated_in_patches.rs"]
+mod a_threads_flank_is_stated_in_patches;
 #[path = "a_turned_blend_beside_a_cone_or_another_blend_imports_as_built.rs"]
 mod a_turned_blend_beside_a_cone_or_another_blend_imports_as_built;
 #[path = "a_turned_seam_round_trips.rs"]
 mod a_turned_seam_round_trips;
 #[path = "a_vertex_its_description_fixes_is_built_where_its_surfaces_meet.rs"]
 mod a_vertex_its_description_fixes_is_built_where_its_surfaces_meet;
+#[path = "a_wall_is_stated_longer_than_its_face.rs"]
+mod a_wall_is_stated_longer_than_its_face;
 #[path = "a_wall_slotted_from_its_side_reads_back.rs"]
 mod a_wall_slotted_from_its_side_reads_back;
 #[path = "a_wall_torn_by_its_weights_does_not_import.rs"]
