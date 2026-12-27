@@ -253,7 +253,7 @@ fn torus_data<T: geom_core::Real>(
 
 /// **A coaxial carrier's constant residual and its spread** (module
 /// docs, "The special poses"): every carrier point lies within `δ` of the
-/// coaxial circle of the same radius ([`Axes::from_coaxial`]), on which the
+/// coaxial circle of the same radius ([`Axes::off_coaxial`]), on which the
 /// residual is constant. The residual is `(g² − r²)/2r` in the distance `g` from the
 /// core circle, which is 1-Lipschitz, so between two points `d` apart
 /// with `g` at most `G` it moves at most `d·G/r`; every point in play has
@@ -267,7 +267,7 @@ pub(super) fn coaxial<T: Decide>(
 ) -> (T, T) {
     let two = T::from_f64(2.0);
     let constant = crate::implicit_residual(torus, circle.point_at(T::zero()));
-    let delta = axes.from_coaxial();
+    let delta = axes.off_coaxial();
     let g0 = (minor_radius.powi(2) + two * minor_radius * constant)
         .max(T::zero())
         .sqrt();

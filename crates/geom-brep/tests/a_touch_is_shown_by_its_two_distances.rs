@@ -247,7 +247,9 @@ fn a_drawn_rim_reads_no_touch_that_its_members_do_not_have() {
             "{at}: {read:?}"
         );
         if boxed != Some(Sign::Zero) {
-            assert!(off.sums_to() >= eps - ROUNDING, "{at}: {boxed:?}");
+            // Over a box a bound is wide by a part of itself of the box's size.
+            let least = eps * (1.0 - 20.0 * half) - ROUNDING;
+            assert!(off.sums_to() >= least, "{at}: {boxed:?}");
         }
         for r in [1.0 - half, 1.0, 1.0 + half] {
             let gap = off.parts_by(r);

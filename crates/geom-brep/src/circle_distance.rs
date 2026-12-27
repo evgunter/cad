@@ -45,7 +45,7 @@ impl<T: Real> Axes<T> {
     /// radius at its centre's height**, at most: `offset + √2·tilt`. That is
     /// a translation by the offset, then a turn of at most a right angle,
     /// whose chord `2ρ·sin(α/2)` is at most `√2·ρ·sin α`.
-    pub(crate) fn from_coaxial(&self) -> T {
+    pub(crate) fn off_coaxial(&self) -> T {
         self.offset + T::from_f64(core::f64::consts::SQRT_2) * self.tilt
     }
 }
@@ -57,7 +57,7 @@ impl<T: Real> Axes<T> {
 ///
 /// Against a plane it is the centre's height and the circle's tilt. Against
 /// a surface of revolution the circle is compared with a coaxial one
-/// ([`Axes::from_coaxial`]), which has one distance from the surface; a
+/// ([`Axes::off_coaxial`]), which has one distance from the surface; a
 /// distance is 1-Lipschitz, so the bound is that distance and how far the
 /// two circles part. A sphere has every axis, so it is read about the
 /// circle's own and nothing turns.
@@ -80,20 +80,20 @@ pub(crate) fn upper<T: Real>(carrier: &Curve3<T>, surface: &Surface<T>) -> Optio
             at.h0.abs() + at.tilt
         }
         Surface::Sphere { frame, radius } => {
-            let at = axes(circle, (frame.origin(), circle.frame().axis_unit()));
+            let at = axes(circle, (frame.origin(), circle.axis_unit()));
             Vec2::new(rho, at.h0).radius_gap(radius.get()).abs() + at.offset
         }
         Surface::Cylinder { frame, radius } => {
-            (rho - radius.get()).abs() + about(frame).from_coaxial()
+            (rho - radius.get()).abs() + about(frame).off_coaxial()
         }
         Surface::Cone { frame, slope } => {
             let at = about(frame);
-            crate::implicit::cone_offset(rho, at.h0.abs(), slope).abs() + at.from_coaxial()
+            crate::implicit::cone_offset(rho, at.h0.abs(), slope).abs() + at.off_coaxial()
         }
         Surface::Torus { frame, ring } => {
             let at = about(frame);
             let from_core = Vec2::new(rho - ring.major_radius(), at.h0);
-            from_core.radius_gap(ring.minor_radius()).abs() + at.from_coaxial()
+            from_core.radius_gap(ring.minor_radius()).abs() + at.off_coaxial()
         }
         // A spindle is one sheet of its revolved circle, and the nearest point
         // of the whole circle may be on the other.
