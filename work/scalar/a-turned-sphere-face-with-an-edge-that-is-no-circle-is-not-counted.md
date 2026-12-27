@@ -52,3 +52,26 @@ read is no fix.** The count has to read a loop whose edges are not all circles,
 as the measurement of the same faces already does, and only what it still
 cannot read is reported. A spheroid's regions go through the same `.ok()`, and
 have the same question for an edge that is no parallel and no meridian.
+
+## Measured on the fix (2026-12-26, `f64`, ε 1e-9)
+
+A region whose circles are not read is counted by its faces' areas, as a
+torus's is (`geom_brep::props::quad::region_cover_by_area`). The lane reads a
+lune through both poles, and under its bit: turned, its claim is the rest of
+the sphere.
+
+- **The row's ball**, turned, is claimed twice and refused, by check 6 and by
+  the measurement alike. So is the ball with its rod off to one side, tilted,
+  over one pole or both, and with two rods; with four lunes it is claimed
+  four times.
+- **One face turned alone** is check 4's lamina, as before. The measurement
+  answered −0.237 for it, and refuses it now (`SeamRegionSensesDisagree`).
+- **A region with one pole inside or none**, turned, was refused before by
+  its poles, and is counted too.
+- **A spheroid's region with such an edge**: tier 3 refuses every spheroid
+  body by its kind, and the measurement refuses this one so, so nothing passes.
+- **A pinched region of two faces**: no body has one
+  (`work/measuredoor/a-pinched-seam-region-has-no-witness.md`). The count by
+  areas would read it.
+- **Over a box** no Boolean builds such an edge: the cut refuses with
+  `NoLane` at `Interval` and at `Sym`.

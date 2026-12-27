@@ -154,31 +154,42 @@ fn a_flipped_ringed_member_is_named_by_its_own_read_and_not_the_census() {
     );
 }
 
-/// The unit ball about `y` in lunes, two and one more for each azimuth of
-/// `cuts`, less a rod of radius 0.2 along `x` at height 0.3. The rod's mouths
-/// are no circles, and each crosses one of the first two lunes' boundaries.
-fn drilled(cuts: &[f64], tol: Tol) -> Body<f64> {
+/// `body` less a rod of radius 0.2 along `x` at height 0.3, over the `x` of
+/// `span`. Its mouths in the unit ball are no circles, and stand at the
+/// azimuths of `+x` and `−x`.
+fn drilled(body: Body<f64>, span: (f64, f64), tol: Tol) -> Body<f64> {
     use geom_core::{Affine3, Point2, Point3};
     use profile::{Profile, SketchPlane, test_support::bulge_loop};
     use sweep::{ExtrudeSide, Extrusion, extrude};
     let y = v([0.0, 1.0, 0.0]);
-    let mut ball = ball_poled(1.0, v([0.0; 3]), y, tol);
-    two_lunes(&mut ball, tol);
-    for &at in cuts {
-        let along = v([at.cos(), 0.0, at.sin()]);
-        assert!(split_inside(&mut ball, along, tol), "a lune is cut at {at}");
-    }
     let turn = Affine3::rotation_about_axis(Point3::origin(), y, core::f64::consts::FRAC_PI_2);
-    let at = turn * Affine3::translation(v([0.0, 0.3, -2.0]));
+    let at = turn * Affine3::translation(v([0.0, 0.3, span.0]));
     let plane = SketchPlane::from_frame(geom_core::test_support::rigid(&at, tol));
     let rim = [-0.2, 0.2].map(|x| (Point2::new(x, 0.0), 1.0)).to_vec();
     let rim = Profile::new(plane, vec![bulge_loop(rim)])
         .validate(tol)
         .unwrap();
-    let rod = extrude(&rim, Extrusion::straight(4.0, ExtrudeSide::Along), tol).unwrap();
-    let rod = finished("rod", rod.body.into_body(), tol);
-    let cut = topo::boolean::subtract(&finished("ball", ball, tol), &rod, tol).unwrap();
+    let along = Extrusion::straight(span.1 - span.0, ExtrudeSide::Along);
+    let rod = extrude(&rim, along, tol).unwrap();
+    less(body, rod.body.into_body(), tol)
+}
+
+fn less(a: Body<f64>, b: Body<f64>, tol: Tol) -> Body<f64> {
+    let (a, b) = (finished("a", a, tol), finished("b", b, tol));
+    let cut = topo::boolean::subtract(&a, &b, tol).unwrap();
     Body::clone(&cut.body().unwrap().body)
+}
+
+/// The unit ball about `y` in two lunes that meet at the azimuths of `±x`,
+/// and one more for each azimuth of `cuts`.
+fn in_lunes(cuts: &[f64], tol: Tol) -> Body<f64> {
+    let mut ball = ball_poled(1.0, v([0.0; 3]), v([0.0, 1.0, 0.0]), tol);
+    two_lunes(&mut ball, tol);
+    for &at in cuts {
+        let along = v([at.cos(), 0.0, at.sin()]);
+        assert!(split_inside(&mut ball, along, tol), "a lune is cut at {at}");
+    }
+    ball
 }
 
 /// What the door that validates nothing before it measures refuses.
@@ -194,21 +205,25 @@ fn at_the_door(body: &Body<f64>, tol: Tol) -> PropsError {
 }
 
 /// `body` passes, and with its `lunes` turned it is refused as claimed
-/// `times` times over.
+/// `times` times over: by the loops with the bits left as they were, and by
+/// the bits alone.
 fn claimed_once(body: &Body<f64>, (lunes, times): (usize, usize), tol: Tol) {
     assert_eq!(topo::validate_geometric(body, tol), Ok(()));
     let faces = sphere_faces(body);
     assert_eq!(faces.len(), lunes);
+    let inward = flipped(body, &faces);
     let turned = flipped(&body.revert().unwrap(), &faces);
     let face = faces[0];
     assert_eq!(
         topo::validate_geometric(&turned, tol),
         Err(vec![ValidationError::SeamRegionOvercovered { face, times }])
     );
-    assert_eq!(
-        at_the_door(&turned, tol),
-        PropsError::SeamRegionOvercovered { times }
-    );
+    for turned in [turned, inward] {
+        assert_eq!(
+            at_the_door(&turned, tol),
+            PropsError::SeamRegionOvercovered { times }
+        );
+    }
 }
 
 /// **A ball drilled off its centre is counted, though its lunes' edges are no
@@ -219,7 +234,7 @@ fn claimed_once(body: &Body<f64>, (lunes, times): (usize, usize), tol: Tol) {
 #[test]
 fn a_ball_drilled_across_its_seams_with_its_sphere_faces_turned_is_refused() {
     let tol = Tol::witness();
-    let body = drilled(&[], tol);
+    let body = drilled(in_lunes(&[], tol), (-2.0, 2.0), tol);
     claimed_once(&body, (2, 2), tol);
     for face in sphere_faces(&body) {
         assert_eq!(
@@ -254,5 +269,39 @@ fn a_ball_drilled_across_its_seams_with_its_sphere_faces_turned_is_refused() {
 #[test]
 fn a_drilled_ball_of_four_lunes_with_its_sphere_faces_turned_is_refused() {
     let tol = Tol::witness();
-    claimed_once(&drilled(&[1.0, 2.0], tol), (4, 4), tol);
+    let ball = in_lunes(&[1.0, 2.0], tol);
+    claimed_once(&drilled(ball, (-2.0, 2.0), tol), (4, 4), tol);
+}
+
+/// Two lunes, one of them wider than half the ball, whose foot is cut off: its
+/// loop turns once about the axis past the one pole it passes, and the lane's
+/// form misses half a sphere for that turn.
+#[test]
+fn a_lune_wider_than_half_the_ball_claims_what_it_covers() {
+    use topo::construction::Construct;
+    let tol = Tol::witness();
+    let mut ball = ball_poled(1.0, v([0.0; 3]), v([0.0, 1.0, 0.0]), tol);
+    let whole = sphere_faces(&ball)[0];
+    let record = ball.get_face(whole).unwrap().clone();
+    let walk = ball.cycle_loop(record.outer).expect("a cycle loop");
+    let (_, run) = topo::props::loop_edges(walk).unwrap();
+    let wrap = ball.get_half_edge(run[0]).unwrap().edge;
+    split_at_meridian(
+        &mut ball,
+        whole,
+        v([1.0_f64.cos(), 0.0, 1.0_f64.sin()]),
+        tol,
+    );
+    // Between two lunes the revolve's meridian is no longer a wrap edge.
+    let between = geom_brep::EdgeDescriptionSpec::chart(record.surface);
+    ball.restate_stored_edge(wrap, between, tol).unwrap();
+    let foot = brick((-2.0, 2.0), (-2.0, -0.5), (-2.0, 2.0), tol);
+    let body = drilled(less(ball, foot, tol), (0.0, 2.0), tol);
+    assert_eq!(topo::validate_geometric(&body, tol), Ok(()));
+    let faces = sphere_faces(&body);
+    assert_eq!(faces.len(), 2);
+    assert_eq!(
+        at_the_door(&flipped(&body, &faces), tol),
+        PropsError::SeamRegionOvercovered { times: 2 }
+    );
 }
