@@ -151,7 +151,7 @@ pub(crate) fn row_clear_of_singularities<T: Decide>(
     };
     let side = |name, x: T| crate::dihedral::decide_reported(name, Margin::of(x), band);
     match *wall {
-        Surface::Cone { .. } => {
+        Surface::Cone(_) => {
             let v = |t: T| -> Result<Sign, CertifyError> {
                 Ok(side(crate::certify::SharedRowRead::Apex, image.eval(t).y)
                     .map_err(|e| escalated(e.erased()))?
