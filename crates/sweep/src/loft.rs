@@ -153,10 +153,10 @@ use topo::construction::{FaceSurface, MefSite, MevSite};
 use topo::{Body, EdgeKey, EdgeRun, EulerOpError, FaceKey, ShellKey, SolidKey};
 
 use crate::skin::{
-    PathCarry, ProfileRefusal, RimCurve, Section, SectionLoop, SkinError, WallGrid, body_walls,
-    check_counts, check_degree, check_planes, compatible_strips, grid_rows, loft_curves,
-    on_stations, section_sides, station_sides, swept_curves, validate_at_t, validate_guided,
-    validate_loft,
+    PathCarry, ProfileRefusal, Section, SectionCurves, SectionLoop, SkinError, WallGrid,
+    body_walls, check_counts, check_degree, check_planes, compatible_strips, grid_rows,
+    loft_curves, on_stations, section_sides, station_sides, swept_curves, validate_at_t,
+    validate_guided, validate_loft,
 };
 use crate::strut::{LoftMatch, RimPiece, Struts, WallsMeet, cut_sections, resolve};
 use crate::swept::{
@@ -1126,7 +1126,7 @@ impl<T: Decide + topo::AtRestPolicy, L: SectionLoop<T>> LoftBuild<'_, T, L> {
 
 /// A loft's walls `[loop][segment][slab]`, the v each section sits at
 /// and the stacking door's verdict, over sections validated at `T` and
-/// their curves `[section][loop][segment]`: the
+/// their curves: the
 /// compatible strips and their sub-arc joints ([`strip_joints`]), the
 /// door over them, then the walls ([`body_walls`]) with the corners and
 /// joints the door pinned.
@@ -1134,7 +1134,7 @@ fn loft_walls<T: Decide + topo::AtRestPolicy>(
     places: &[SketchPlane<T>],
     stretches: &[Vec<Vec<RimPiece<T>>>],
     struts: &Struts<T>,
-    curves: &[Vec<Vec<RimCurve<T>>>],
+    curves: &SectionCurves<T>,
     v_degree: usize,
     shares: Option<crate::skin::StationShares>,
     tol: Tol,
@@ -1146,7 +1146,7 @@ fn loft_walls<T: Decide + topo::AtRestPolicy>(
     let pinned =
         stacking::stacking_door(places, stretches, struts, &strips, &joints, v_degree, tol)?;
     let (walls, section_params) = body_walls(
-        compat,
+        (compat, curves.weights),
         v_degree,
         shares,
         &|l, j, s| pinned.at(l, j, s),
@@ -1218,8 +1218,8 @@ impl<T: Decide + topo::AtRestPolicy, L: SectionLoop<T>> ProjectiveSplit<T> for L
     /// each section of loops validated at `T` with its decisions
     /// certified there, a family of one included. The skin's structure
     /// is what every value of the family shares, and where it is not (an
-    /// arc, whose weights are no points; an interior knot wider than a
-    /// point) the skin refuses typed ([`SkinError`]).
+    /// interior knot wider than a point) the skin refuses typed
+    /// ([`SkinError`]).
     fn enclosure(self) -> Self::Out {
         let canonical = match self.sections {
             SectionsAtT::Loops(sections) => {

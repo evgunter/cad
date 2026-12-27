@@ -27,11 +27,9 @@ enclosure with width is not.
 **Not measured.** On the switch-off probe (`boxfinish/probe-switch-off`)
 with chart-ends merged, a two-section `Interval` loft over a profile
 with one bulged side (bulge 1, v-degree 1) refuses at the skin door
-first: `Skin(Structure(Built(CarrierWeightNotAPoint { index: 1 })))`.
-So no `Interval` arc rim reaches the quadrature today, and whether its
-end is a point there is inferred from the code, not read. The unit is to
-measure it once an `Interval` arc loft builds (or through a fixture that
-mints an `IsoArc` over a computed span directly), and if it is wide,
+first, at an arc's weight. That refusal is gone since PR 11808: an
+`Interval` arc loft builds and its volume is measured, so whether an arc
+rim's end is a point there can be read, and has not been. If it is wide,
 store the arc's segment ends the way `IsoLine` now does.
 
 ## From `boxfinish/iso-image` (the image type, 2026-11-22)
@@ -51,8 +49,8 @@ What that unit changed under this row, and what it left:
 - **Still this row's:** an arc image's END that is no corner (a split
   rim's cut, the joint between two arcs on one row) is the map's value,
   `iso_arc_g` through `tan`, clamped on one side, and at `Interval` with
-  a span end that is no point it reads `[1 − w, 1]`. No `Interval` arc
-  loft builds yet to measure it on.
+  a span end that is no point it reads `[1 − w, 1]`. `Interval` arc
+  lofts build since PR 11808, so it can be measured.
 - **Found beside it, not changed:** `run_iso_arc_checks` reads the arc
   as a row whatever its `line` says: it takes the image's `v` as the
   side (`side_of(p0.y, …)`) and pays the `v` displacement

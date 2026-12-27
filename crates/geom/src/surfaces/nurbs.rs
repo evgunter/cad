@@ -527,7 +527,7 @@ pub struct NurbsSurface<T: Real> {
     weights: Weights<T>,
     /// The directions the net was written with one row of weights along
     /// ([`NurbsSurface::over_one_column`]).
-    written: WrittenAlong,
+    written: ConstantAlong,
     /// [`NurbsSurface::stretch_sup`], filled on first read outside a
     /// symbolic session; on the same terms as the curve's speed memos
     /// (nothing mutates the fields above after construction).
@@ -548,15 +548,16 @@ pub struct NurbsSurface<T: Real> {
 /// one value with the first in every channel, so a member of the surface
 /// takes one weight there. Two equal
 /// brackets do not say this, since a member may take two values in them.
-/// `false` says nothing: [`NurbsSurface::weights_constant_along`] still
-/// compares weights that are numbers.
+/// `false` says nothing.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-struct WrittenAlong {
-    u: bool,
-    v: bool,
+pub struct ConstantAlong {
+    /// Every row of weights along `u` is one value.
+    pub u: bool,
+    /// Every row of weights along `v` is one value.
+    pub v: bool,
 }
 
-impl WrittenAlong {
+impl ConstantAlong {
     /// What a net of `nv` columns shows of its own weights: along a
     /// direction each is one value in every channel, one symbol for one
     /// ([`SpanLocate::same_in_every_channel`]). Weights that are numbers are
@@ -577,7 +578,9 @@ impl WrittenAlong {
         }
     }
 
-    const fn transposed(self) -> Self {
+    /// What it says of the same net with `u` and `v` exchanged.
+    #[must_use]
+    pub const fn transposed(self) -> Self {
         Self {
             u: self.v,
             v: self.u,
@@ -657,7 +660,7 @@ impl<T: SpanLocate> NurbsSurface<T> {
             knots_u,
             knots_v,
             control,
-            written: WrittenAlong::seen_in(&weights, nv),
+            written: ConstantAlong::seen_in(&weights, nv),
             weights,
             stretch: OnceLock::new(),
             axis_floors: OnceLock::new(),
@@ -670,7 +673,7 @@ impl<T: SpanLocate> NurbsSurface<T> {
     /// of every control of row `iu`, whatever `iv`, and is written there
     /// once for all, so the weights do not change along `v` for any member,
     /// also where they are intervals
-    /// ([`Self::weights_constant_along`]). The rest is [`Self::new`]'s.
+    /// ([`Self::weights_constant`]). The rest is [`Self::new`]'s.
     ///
     /// # Errors
     ///
@@ -860,27 +863,24 @@ impl<T: Real> NurbsSurface<T> {
         self.weights.as_points()
     }
 
-    /// **Whether the weights do not change along `u` (`along_u`) or `v`**,
-    /// for every member of the surface: the net was written with one column
+    /// **Along which of `u` and `v` the weights do not change**, for every
+    /// member of the surface: the net was written with one column
     /// ([`Self::over_one_column`]), or every weight is a number and they
     /// compare equal along the direction. `false` where that is not shown,
     /// two equal brackets included.
-    pub fn weights_constant_along(&self, along_u: bool) -> bool {
-        let written = if along_u {
-            self.written.u
-        } else {
-            self.written.v
-        };
-        if written {
-            return true;
-        }
+    pub fn weights_constant(&self) -> ConstantAlong {
         let Some(w) = self.point_weights() else {
-            return false;
+            return self.written;
         };
         let (nu, nv) = self.control_counts();
         // Indexing justified: iu < nu, iv < nv (construction).
-        (0..nu)
-            .all(|iu| (0..nv).all(|iv| w[iu * nv + iv] == if along_u { w[iv] } else { w[iu * nv] }))
+        let same = |to: fn(usize, usize) -> usize| {
+            (0..nu).all(|iu| (0..nv).all(|iv| w[iu * nv + iv] == w[to(iu * nv, iv)]))
+        };
+        ConstantAlong {
+            u: self.written.u || same(|_, iv| iv),
+            v: self.written.v || same(|row, _| row),
+        }
     }
 
     /// `(nu, nv)` — control counts per direction.
@@ -906,7 +906,7 @@ impl<T: Real> NurbsSurface<T> {
         knots_u: Knots<T>,
         knots_v: Knots<T>,
         control: Vec<Point3<T>>,
-        (weights, written): (Weights<T>, WrittenAlong),
+        (weights, written): (Weights<T>, ConstantAlong),
     ) -> Self {
         let expected = knots_u.structure().control_count() * knots_v.structure().control_count();
         debug_assert!(
@@ -1274,7 +1274,7 @@ impl<T: Real> NurbsSurface<T> {
                     unreachable!("a column's weights are points the plan admitted: {e}")
                 }),
                 // Weights here are numbers, which are compared.
-                WrittenAlong::default(),
+                ConstantAlong::default(),
             ),
         )
     }
@@ -2688,7 +2688,8 @@ mod one_column {
                 .to_vec()
         };
         let says = |s: &NurbsSurface<Interval>| {
-            [true, false].map(|along_u| s.weights_constant_along(along_u))
+            let along = s.weights_constant();
+            [along.u, along.v]
         };
         let (a, b) = (
             Interval::from_bounds(0.7, 0.8),
@@ -2753,7 +2754,8 @@ mod one_column {
             ]
             .map(|w| {
                 let s = NurbsSurface::new(knots.clone(), knots.clone(), net.clone(), w).unwrap();
-                [true, false].map(|along_u| s.weights_constant_along(along_u))
+                let along = s.weights_constant();
+                [along.u, along.v]
             })
         });
         assert_eq!(says, [[false, true], [true, false], [false; 2]]);

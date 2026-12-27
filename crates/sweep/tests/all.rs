@@ -417,6 +417,8 @@ mod a_split_through_a_wrap_edges_vertex;
 mod a_swaying_loft_corner_meters;
 #[path = "a_sweep_keeps_the_frame_it_is_handed.rs"]
 mod a_sweep_keeps_the_frame_it_is_handed;
+#[path = "a_swept_arcs_walls_hold_one_column_of_weights.rs"]
+mod a_swept_arcs_walls_hold_one_column_of_weights;
 #[path = "a_swept_cusp_is_legal_at_rest.rs"]
 mod a_swept_cusp_is_legal_at_rest;
 #[path = "a_tangent_arc_at_other_boolean_vertices.rs"]

@@ -44,7 +44,7 @@ Main's walls, the door open for weights, on `86366678bd` and never pushed. Secon
 
 - **The seam's shared row** (`seam_envelope`): where the two weight rows are not one held column, its hull charges their difference, `2·max|c − x|·max|w − w'| / min w'`, with `x` a point of the net (`weight_rows_apart`).
 - **An arc rim's stated `ends`** against its column's (`iso_arc_envelope`): the difference moves the place on the row by at most a quarter of its share of the least weight, metered by the wall's stretch (`arc_places_apart`). `pcurve_cache/weights_apart_rows.rs` holds both bounds against sampled members.
-- **The mark "constant along `u`, along `v`"** (`WrittenAlong`, `crates/geom/src/surfaces/nurbs.rs`): `new` sees it where the weights are one value in every channel, the skin and the ruled sheet state it where they write one column to every row, and the operations that keep it carry it. Equal brackets are not it: two members of one bracket may differ.
+- **The mark "constant along `u`, along `v`"** (`ConstantAlong`, `crates/geom/src/surfaces/nurbs.rs`): `new` sees it where the weights are one value in every channel. The skin states it for a path sweep, which places one profile on every station, and for a side beside corners; the ruled sheet states it too. The operations that keep it carry it. A loft's sections are profiles of their own, and it does not state it of them. Equal brackets are not it: two members of one bracket may differ.
 - The volume takes the exact inner rule by the mark, and without it the lane for weights that vary both ways. The face's area gauge, a tripwire for a defect, is asked over numbers alone.
 - **A loft builds one kind of wall at every scalar.** The skin tells a constant lane by numbers, or by one value in every channel.
 - **The curvature arm beside a wall** (`patch_bound.rs`) reads the quotient at the weights as held. It read a wide one as no number, so no wall over a box had an arm, the crossing at an arc's rim was left out of the record, and every drive over an arc loft refused `Parted`.
@@ -55,6 +55,8 @@ Main's walls, the door open for weights, on `86366678bd` and never pushed. Secon
 
 - **A lune's tip** where its pose rounds: `work/embedsmooth/a-lunes-wall-refuses-at-its-tips-at-interval-where-its-pose-rounds.md`.
 - **A section of a spline wall that needs the march**, which runs at `f64` alone, whatever the weights: `work/boxfinish/a-plane-does-not-march-against-a-curved-spline-wall-over-a-box.md`.
+- **The move of a lofted arc prism's cap**, whose wall does not know that its two sections' weights are one: `work/lathe/a-loft-of-one-arc-twice-does-not-know-its-weights-are-one.md`.
+- **An arc loft over a box of its bulges** wider than about a hundredth of ε, mostly in the profile's own gates: `work/profile/an-arc-loft-over-a-bulges-box-refuses-in-its-profile-from-a-thirtieth-of-epsilon.md`.
 - **More than v-degree + 1 sections at v-degree 2 or above**, spaced by their measured chords: an averaged knot is a rounding wide, and knots stay points. A straight loft refuses there too: `work/inlane/an-enclosure-carrier-holds-point-weights-and-knots.md`.
 
 ## Done when

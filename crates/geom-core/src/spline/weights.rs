@@ -73,11 +73,6 @@ impl<T: SpanLocate> Weights<T> {
         Ok(Self { values, point })
     }
 
-    /// The first weight wider than a point, where there is one.
-    pub fn first_wide(&self) -> Option<usize> {
-        self.values.iter().position(|w| w.point_value().is_none())
-    }
-
     /// The one plain constant every weight is ([`constant_weight`] over
     /// [`SpanLocate::plain_constant`]), or `None`: a weight that carries
     /// an enclosure, a derivative or a symbol is no constant, whatever

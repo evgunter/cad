@@ -1661,9 +1661,10 @@ pub(crate) mod tests {
     }
 
     /// **A wall of interval weights is bounded for every member**: each
-    /// cell's lengths and area hold those of the same cell of the walls of
-    /// numbers its weights hold, both ends and mixed, at a scale that is
-    /// not the unit one.
+    /// cell's lengths, area and curvature hold what the walls of numbers that
+    /// its weights hold have there, both ends and mixed, at a scale that is
+    /// not the unit one. *Breaks if* any of the five partials, or a ball about
+    /// one, is read at one end of a weight.
     #[test]
     fn a_wall_of_interval_weights_is_bounded_for_every_member() {
         let ku = || KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).expect("kv");
@@ -1717,7 +1718,66 @@ pub(crate) mod tests {
                         && h.s_v_sup >= c.s_v_sup,
                     "member {way}: {h:?} against {c:?}"
                 );
+                for (u, v) in [(0.0, 0.0), (0.5, 0.5), (1.0, 0.25), (0.25, 1.0)] {
+                    let along = |(lo, hi): (f64, f64), t: f64| lo + t * (hi - lo);
+                    let j = member.ders(along(h.u, u), along(h.v, v));
+                    let read = [
+                        (j.du, h.s_u),
+                        (j.dv, h.s_v),
+                        (j.duu, h.s_uu),
+                        (j.duv, h.s_uv),
+                        (j.dvv, h.s_vv),
+                    ];
+                    for ((d, held), ball) in read.into_iter().zip(h.balls) {
+                        let d = d.to_array();
+                        // The rounding of the member's own derivative.
+                        let slack = 1e-13 * (1.0 + d.iter().fold(0.0, |m: f64, x| m.max(x.abs())));
+                        let within = |(d, b): (&f64, &Interval)| {
+                            b.lo() - slack <= *d && *d <= b.hi() + slack
+                        };
+                        assert!(
+                            d.iter().zip(&held).all(within),
+                            "member {way}: {d:?} {held:?}"
+                        );
+                        let off = d
+                            .iter()
+                            .zip(&ball.centre)
+                            .map(|(d, c)| (d - c.lo()).powi(2));
+                        let wide = ball.centre.iter().map(|c| c.hi() - c.lo()).sum::<f64>();
+                        assert!(
+                            off.sum::<f64>().sqrt() <= ball.reach + wide + slack,
+                            "member {way}: {d:?} outside {ball:?}"
+                        );
+                    }
+                }
             }
+        }
+    }
+
+    /// **The bound refuses a weight that some members take out of the regime**,
+    /// at either end. A carrier's door refuses such a weight, so the net is
+    /// made past it. *Breaks if* the licence is asked of one end.
+    #[test]
+    fn a_weight_out_of_the_regime_at_one_end_is_refused() {
+        let kv = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).expect("kv");
+        let control = [(0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (1.0, 1.0)]
+            .map(|(x, y)| geom_core::Point3::new(x, y, 0.0))
+            .to_vec();
+        let net = NurbsSurface::new(kv(), kv(), control, vec![1.0, 1.0, 1.0, 5.0]).expect("ok");
+        let read = |lo: f64, hi: f64| {
+            let held = |x: f64| match x {
+                5.0 => Interval::from_bounds(lo, hi),
+                _ => Interval::point(x),
+            };
+            quotient_weights(&net.fixture_at(held)).map(|_| ())
+        };
+        assert!(read(4.0, 6.0).is_ok());
+        for (lo, hi) in [(-1.0, 6.0), (0.0, 6.0), (4.0, f64::INFINITY)] {
+            assert!(
+                matches!(read(lo, hi), Err(PatchBoundError::NonPositiveWeight)),
+                "[{lo}, {hi}]: {:?}",
+                read(lo, hi)
+            );
         }
     }
 

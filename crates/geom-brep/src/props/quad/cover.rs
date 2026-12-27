@@ -23,7 +23,7 @@
 //! A boundary past a seam by no more than the band's zero is no lap: it is
 //! read on the boundary cell and its run is charged to its chord.
 
-use geom::{NurbsCurve3, NurbsSurface};
+use geom::{ConstantAlong, NurbsCurve3, NurbsSurface};
 use geom_core::interval::certification::Certification as _;
 use geom_core::interval::{Interval, certified_hi, certified_lo, max_bound, min_bound};
 use geom_core::spline::{KnotVector, Knots};
@@ -48,16 +48,16 @@ fn over(
     (ku, kv): (Knots<Interval>, Knots<Interval>),
     control: Vec<Point3<Interval>>,
     weights: Vec<Interval>,
-    (along_u, along_v): (bool, bool),
+    constant: ConstantAlong,
 ) -> Result<NurbsSurface<Interval>, PropsError> {
     let (nu, nv) = (
         ku.structure().control_count(),
         kv.structure().control_count(),
     );
-    if along_v && nv > 0 {
+    if constant.v && nv > 0 {
         let column: Vec<Interval> = weights.into_iter().step_by(nv).collect();
         NurbsSurface::over_one_column(ku, kv, control, &column)
-    } else if along_u && nu * nv == control.len() {
+    } else if constant.u && nu * nv == control.len() {
         let turned = (0..nv)
             .flat_map(|j| (0..nu).map(move |i| i * nv + j))
             .map(|k| control[k])
@@ -68,14 +68,6 @@ fn over(
         NurbsSurface::new(ku, kv, control, weights)
     }
     .map_err(|_| refuse(DEFECT))
-}
-
-/// Along which of `u` and `v` a net's weights do not change.
-fn constant<T: Decide>(net: &NurbsSurface<T>) -> (bool, bool) {
-    (
-        net.weights_constant_along(true),
-        net.weights_constant_along(false),
-    )
 }
 
 /// `chart`'s own net.
@@ -91,7 +83,7 @@ fn bracketed<T: Decide + Bounds + CertifiedEnclosure>(
         .collect();
     let weights = chart.held_weights().iter().map(|&w| ring(w)).collect();
     let (ku, kv) = (knots(chart.knot_values_u())?, knots(chart.knot_values_v())?);
-    over((ku, kv), control, weights, constant(chart))
+    over((ku, kv), control, weights, chart.weights_constant())
 }
 
 /// A polynomial net cut into its Bézier cells in `u`, its weights ones: the
@@ -192,7 +184,10 @@ fn repeated_u(
     // Whole rows are repeated, so weights that do not change along a
     // direction still do not.
     let knots = (ku, net.knot_values_v().clone());
-    Ok((over(knots, control, weights, constant(net))?, moved))
+    Ok((
+        over(knots, control, weights, net.weights_constant())?,
+        moved,
+    ))
 }
 
 /// The chart coordinates a chord touches along `axis`, at most: `NaN` where
@@ -473,7 +468,7 @@ mod tests {
         .unwrap();
         let (_, net) = trim_in_cover(vec![chord(0.6, 1.4)], &closing, band()).unwrap();
         assert_eq!(laid(&net), (0.0, 2.0));
-        assert_eq!(constant(&net), (false, true));
+        assert_eq!(net.weights_constant(), ConstantAlong { u: false, v: true });
         let turned = |c: TrimChord| TrimChord {
             a: (c.a.1, c.a.0),
             b: (c.b.1, c.b.0),
@@ -482,7 +477,7 @@ mod tests {
         let across = closing.transposed();
         let (_, net) = trim_in_cover(vec![turned(chord(0.6, 1.4))], &across, band()).unwrap();
         assert_eq!(laid(&net.transposed()), (0.0, 2.0));
-        assert_eq!(constant(&net), (true, false));
+        assert_eq!(net.weights_constant(), ConstantAlong { u: true, v: false });
     }
 
     /// The knot domain of `net` in `u`.

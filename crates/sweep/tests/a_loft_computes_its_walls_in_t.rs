@@ -963,10 +963,10 @@ fn a_loft_at_a_dual_over_an_interval_carries_the_sections_tangent() {
 /// stay exactly 1 and its new middle pole is the exact midpoint, the
 /// `f64` elevation lifted; the carrier's door admits it. A rational
 /// section whose refinement writes a weight wider than a point (from
-/// rounding alone) refuses at the door, typed, at that weight. Curves
+/// rounding alone) holds that weight, and is the same curve. Curves
 /// already compatible come back as themselves. Red where the enclosure
-/// branch refuses what the algebra can do, forms a weight quotient that
-/// widens a unit weight, or admits a wide weight.
+/// branch refuses what the algebra can do, or forms a weight quotient that
+/// widens a unit weight.
 #[test]
 fn make_compatible_at_interval_runs_the_knot_algebra_homogeneous() {
     use core::num::NonZeroUsize;

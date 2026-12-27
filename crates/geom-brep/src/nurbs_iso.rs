@@ -207,8 +207,8 @@ pub fn interior_iso_u<T: SpanLocate>(
     // of a net written over one column; the factors and the row's weights
     // are the held weights.
     let w = s.held_weights();
-    let along_u_constant = s.weights_constant_along(true);
-    let along_v_constant = s.weights_constant_along(false);
+    let constant = s.weights_constant();
+    let (along_u_constant, along_v_constant) = (constant.u, constant.v);
     // The per-row factor `ωᵢ` of `λᵢ ∝ Nᵢ(u*)·ωᵢ`, and the weights the
     // row is wrapped with (module docs: the two separable cases).
     let (omega, weights): (Vec<T>, Vec<T>) = if along_u_constant {
