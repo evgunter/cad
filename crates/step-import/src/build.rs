@@ -923,7 +923,7 @@ fn choose_by(
     // apex on its own side ([`geom_brep::edge_reach_bounds`]). Only the
     // half from below is consumed: no reader of `above` has a cone arm.
     let apexes = [sa, sb].into_iter().filter_map(|s| match *s {
-        Surface::Cone { frame, .. } => Some(frame.origin()),
+        Surface::Cone(cone) => Some(cone.apex()),
         _ => None,
     });
     let extent = apexes.fold(run, |extent, apex| {
@@ -1504,7 +1504,7 @@ impl<'a> SharedBeside<'a> {
             CurveKind::ConeRuling if cross_there(self.walls, band) => {
                 of_the_file().unwrap_or_else(|| escalated(file, id, source))
             }
-            CurveKind::Ruling | CurveKind::Parallel(_) => {
+            CurveKind::Ruling | CurveKind::EllipticRuling | CurveKind::Parallel(_) => {
                 of_the_file().unwrap_or_else(|| untouched(file, id, source))
             }
             // Read finer, these only stand further apart: touching alone
@@ -1536,9 +1536,11 @@ impl<'a> SharedBeside<'a> {
         let own = self.on_its_own();
         // Of a kind that walls are only ever tangent along.
         let touches = |c: &&Candidate<'_>| match c.curve.kind() {
-            CurveKind::Ruling | CurveKind::Parallel(_) | CurveKind::Leg | CurveKind::ConeRuling => {
-                true
-            }
+            CurveKind::Ruling
+            | CurveKind::EllipticRuling
+            | CurveKind::Parallel(_)
+            | CurveKind::Leg
+            | CurveKind::ConeRuling => true,
             CurveKind::Joint | CurveKind::ConesCircle => false,
         };
         let nearest = self.off.iter().find(touches).filter(|_| !own);
@@ -2011,7 +2013,8 @@ fn one_surface(
     let deferred = match surface {
         Surface::Plane { .. } => Deferred::Segment,
         Surface::Cylinder { .. }
-        | Surface::Cone { .. }
+        | Surface::EllipticCylinder { .. }
+        | Surface::Cone(_)
         | Surface::Sphere { .. }
         | Surface::Torus { .. }
             if one_face =>
@@ -2019,7 +2022,8 @@ fn one_surface(
             Deferred::Seam
         }
         Surface::Cylinder { .. }
-        | Surface::Cone { .. }
+        | Surface::EllipticCylinder { .. }
+        | Surface::Cone(_)
         | Surface::Sphere { .. }
         | Surface::Torus { .. } => Deferred::Generator,
         _ => {
@@ -2163,7 +2167,7 @@ fn deferred_carrier(
 /// **A round surface's own generators through `p`**: its chart's two isos
 /// there, the column at the azimuth of `p` (a ruling, a meridian or a tube
 /// circle) and the row at its station (the parallel, a circle about the
-/// axis). Every kind has both, and this is the one place that says which
+/// axis, or an oval wall's section). Every kind has both, and this is the one place that says which
 /// they are. None where `p` stands on the axis, where no azimuth is read, or
 /// on a surface with no axis. A parallel whose radius is no size
 /// ([`geom_core::Size::new`]: a sphere's at a pole, where the station's
@@ -2175,7 +2179,12 @@ fn deferred_carrier(
 /// where that is outside it ([`at_its_stored_point`]): `p` gives its azimuth
 /// and no part of its anchor.
 fn generators_through(surface: &Surface<f64>, p: Point3<f64>) -> [Option<Curve3<f64>>; 2] {
-    let Some(frame) = surface.frame() else {
+    // A cone's rulings run from its apex.
+    let about = match surface.cone() {
+        Some(cone) => Some(cone.apex_frame()),
+        None => surface.frame(),
+    };
+    let Some(frame) = about else {
         return [None, None];
     };
     let axis = frame.axis();
@@ -2193,11 +2202,11 @@ fn generators_through(surface: &Surface<f64>, p: Point3<f64>) -> [Option<Curve3<
             let column = ruling(frame.origin() + radial * radius, frame.axis_unit());
             (Some(column), (radius, along))
         }
-        Surface::Cone { slope, .. } => {
+        Surface::Cone(cone) => {
             // The ruling from the apex to `p`: along `+axis` on the nappe
             // that opens that way, against it on the mirror nappe (the
             // kernel's cone is the complete double-nappe locus).
-            let (s, c) = slope.sin_cos();
+            let (s, c) = cone.slope().sin_cos();
             let c = if along < 0.0 { -c } else { c };
             // How far along the ruling `p` stands.
             let slant = along * c + rho * s;
@@ -2241,6 +2250,17 @@ fn generators_through(surface: &Surface<f64>, p: Point3<f64>) -> [Option<Curve3<
             ));
             let row = (major_radius + minor_radius * tube.x, minor_radius * tube.y);
             (Some(tube_circle), row)
+        }
+        // The ruling at `p`'s own eccentric anomaly: the point of the wall
+        // on its ray from the axis. The row is the section at `p`'s height.
+        Surface::EllipticCylinder { section, .. } => {
+            let (x, y) = section.unit_of(&frame, across);
+            let column = ruling(
+                frame.origin() + across / libm::hypot(x, y),
+                frame.axis_unit(),
+            );
+            let at = frame.with_origin(frame.origin() + axis * along);
+            return [Some(column), Some(Curve3::Ellipse(section.ellipse(&at)))];
         }
         Surface::Plane { .. }
         | Surface::Spheroid { .. }
@@ -3659,7 +3679,7 @@ fn singular_point(
         return Ok(None);
     };
     let point = match *surface {
-        Surface::Cone { frame, .. } => frame.origin(),
+        Surface::Cone(cone) => cone.apex(),
         Surface::Sphere {
             frame: carrier_frame,
             radius,
@@ -4924,13 +4944,15 @@ mod tests {
         let tol = geom_core::Tol::witness();
         let eps_band = geom_core::Band::linear(tol).unwrap();
         let file = FileBand::new(eps_band.zero(), tol).unwrap();
-        let cone = |apex: f64, up: f64| Surface::Cone {
-            frame: geom::Frame::new(
-                Point3::new(0.0, 0.0, apex),
-                Vec3::unit_z() * up,
-                Vec3::unit_x(),
-            ),
-            slope: geom::ConeSlope::fixture_half_angle(0.25_f64.atan()),
+        let cone = |apex: f64, up: f64| {
+            Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(
+                    Point3::new(0.0, 0.0, apex),
+                    Vec3::unit_z() * up,
+                    Vec3::unit_x(),
+                ),
+                geom::ConeSlope::fixture_half_angle(0.25_f64.atan()),
+            ))
         };
         // Both are 0.25 from the axis at the origin.
         let (up, down) = (cone(-1.0, 1.0), cone(1.0, -1.0));
@@ -4964,13 +4986,15 @@ mod tests {
         let eps_band = geom_core::Band::linear(tol).unwrap();
         let eps = eps_band.zero();
         let file = FileBand::new(300.0 * eps, tol).unwrap();
-        let cone = |aside: f64, apex: f64| Surface::Cone {
-            frame: geom::Frame::new(
-                Point3::new(0.0, aside, apex),
-                Vec3::unit_z(),
-                Vec3::unit_x(),
-            ),
-            slope: geom::ConeSlope::fixture_half_angle(0.25_f64.atan()),
+        let cone = |aside: f64, apex: f64| {
+            Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(
+                    Point3::new(0.0, aside, apex),
+                    Vec3::unit_z(),
+                    Vec3::unit_x(),
+                ),
+                geom::ConeSlope::fixture_half_angle(0.25_f64.atan()),
+            ))
         };
         let spec = arc_edge(0.0, 0.25);
         let region = geom_brep::Reach::of_span(&spec.carrier, (spec.t0, spec.t1)).unwrap();
@@ -5003,10 +5027,10 @@ mod tests {
         let (half, ring) = (0.7_f64, 1.5_f64);
         let frame =
             |z: f64| geom::Frame::new(Point3::new(0.0, 0.0, z), Vec3::unit_z(), Vec3::unit_x());
-        let cone = Surface::Cone {
-            frame: frame(0.0),
-            slope: geom::ConeSlope::fixture_half_angle(half),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            frame(0.0),
+            geom::ConeSlope::fixture_half_angle(half),
+        ));
         let print = Curve3::circle(
             Point3::new(0.0, 0.0, ring * half.sin() * half.cos()),
             Vec3::unit_z(),
@@ -6320,14 +6344,14 @@ mod tests {
         assert!(matches!(ruling, Curve3::Line(_)) && matches!(parallel, Curve3::Circle(_)));
         // A cone 10 m about its axis at the point, tapering 10 µm a metre:
         // its apex 1,000 km below, its ruling held in the box.
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 Point3::new(0.0, 0.0, -1e6),
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(1e-5),
-        };
+            geom::ConeSlope::fixture_half_angle(1e-5),
+        ));
         let p = Point3::new(0.0, 10.0, 0.0);
         let [ruling, parallel] = isos(&cone, p, 1e-8);
         let Curve3::Line(ruling) = ruling else {
@@ -6339,14 +6363,14 @@ mod tests {
         );
         assert!(matches!(parallel, Curve3::Circle(_)));
         // The mirror nappe's, below its apex.
-        let steep = Surface::Cone {
-            frame: geom::Frame::new(
+        let steep = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 Point3::new(0.0, 0.0, 2.0),
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-        };
+            geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+        ));
         isos(&steep, Point3::new(0.6, 0.8, 1.0), 1e-12);
         let torus = Surface::Torus {
             frame: geom::Frame::new(

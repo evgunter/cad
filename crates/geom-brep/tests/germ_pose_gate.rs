@@ -55,10 +55,10 @@ fn at_apex(lever: f64) -> Reach<f64> {
 
 /// The `z`-axis cone, apex at `(0, 0, 1)`.
 fn cone_z(half_angle: f64) -> Surface<f64> {
-    Surface::Cone {
-        frame: geom::Frame::new(Point3::new(0.0, 0.0, 1.0), Vec3::unit_z(), Vec3::unit_x()),
-        slope: geom::ConeSlope::fixture_half_angle(half_angle),
-    }
+    Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(Point3::new(0.0, 0.0, 1.0), Vec3::unit_z(), Vec3::unit_x()),
+        geom::ConeSlope::fixture_half_angle(half_angle),
+    ))
 }
 
 fn cyl(origin: Point3<f64>, axis: Vec3<f64>, radius: f64) -> Surface<f64> {
@@ -208,10 +208,10 @@ fn each_scoped_arm_serves_its_own_poses_and_refuses_the_rest() {
 #[test]
 fn a_refused_pose_carries_the_arms_own_grounds() {
     let cone = cone_z(PI_6);
-    let through = Surface::Cone {
-        frame: geom::Frame::new(Point3::new(0.0, 0.0, 1.0), Vec3::unit_x(), Vec3::unit_y()),
-        slope: geom::ConeSlope::fixture_half_angle(0.4),
-    };
+    let through = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(Point3::new(0.0, 0.0, 1.0), Vec3::unit_x(), Vec3::unit_y()),
+        geom::ConeSlope::fixture_half_angle(0.4),
+    ));
     let kind = route(SurfaceKind::Cone, SurfaceKind::Cone);
     for (a, b) in [(&cone, &through), (&through, &cone)] {
         let posed = route_pose(a, b, &at_apex(4.0), band()).unwrap();
