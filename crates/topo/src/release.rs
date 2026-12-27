@@ -1978,4 +1978,50 @@ mod tests {
         }
         assert_eq!(read, 6 * 5 * 12 * 4 * 12);
     }
+
+    /// **What of a line [`in_wedge`] gives is all that the line's own points
+    /// show to be in it**, and no more of it where it reads numbers: counted
+    /// at points along it, for wedges and lines every way round.
+    #[test]
+    fn the_part_of_a_line_in_a_wedge_is_where_its_points_are() {
+        let point = |x: f64, y: f64| Point3::new(x, y, 0.3);
+        let apex = point(0.2, -0.1);
+        let about = |k: i32, r: f64| {
+            let t = core::f64::consts::TAU * (f64::from(k) + 0.21) / 11.0;
+            apex + Vec3::new(t.cos(), t.sin(), 0.0) * r
+        };
+        let (mut some, mut none) = (0, 0);
+        for (k, wide) in (0..11).flat_map(|k| [0.2_f64, 1.0, 2.5].map(|wide| (k, wide))) {
+            let from = 0.37 + f64::from(k);
+            let into = [
+                Vec3::new(-from.sin(), from.cos(), 0.0),
+                Vec3::new((from + wide).sin(), -(from + wide).cos(), 0.0),
+            ];
+            for (i, j) in (0..11).flat_map(|i| (0..11).map(move |j| (i, j))) {
+                let line = [about(i, 0.7), about(j, 1.3)];
+                let read = in_wedge(line, apex, into);
+                let lift = |x: Point3<f64>| x.map(geom_core::Interval::from_f64);
+                let lifted = into.map(|way| way.map(geom_core::Interval::from_f64));
+                let ranged = in_wedge(line.map(lift), lift(apex), lifted);
+                let along = line[1] - line[0];
+                let place = |x: Point3<f64>| (x - line[0]).dot(along) / along.dot(along);
+                let (lo, hi) = read.map_or((1.0, 0.0), |[a, b]| (place(a), place(b)));
+                let mut held = false;
+                for step in 0..=200 {
+                    let t = f64::from(step) / 200.0;
+                    let x = line[0] + along * t;
+                    let deep = into.map(|way| (x - apex).dot(way));
+                    let deep = deep[0].min(deep[1]);
+                    if deep.abs() < 1e-9 {
+                        continue;
+                    }
+                    held |= deep > 0.0;
+                    assert_eq!(deep > 0.0, lo <= t && t <= hi, "{k} {wide} {i} {j} at {t}");
+                }
+                assert!(!held || ranged.is_some(), "{k} {wide} {i} {j}");
+                *(if held { &mut some } else { &mut none }) += 1;
+            }
+        }
+        assert!(some > 500 && none > 500, "{some} and {none}");
+    }
 }

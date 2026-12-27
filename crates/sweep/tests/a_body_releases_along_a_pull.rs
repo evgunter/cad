@@ -826,8 +826,9 @@ fn nearly_upright<T: Lane>() {
     };
     assert!(together(&more), "{more:?}");
     // Each wall counts twice as wide as it is, and once is too little: with
-    // the block's own side these would be within ε.
-    for (many, by) in [(1, 0.3), (2, 0.15)] {
+    // the block's own side the first two would be within ε. In the last no
+    // way parts the one wall from the end that it opens in.
+    for (many, by) in [(1, 0.3), (2, 0.15), (1, 0.9)] {
         let name = format!("{many} round, leaning by {by} of ε");
         let said = row(&name, &holed(many), askew(by), true, Says::Open);
         assert!(together(&said), "{name}: {said:?}");
