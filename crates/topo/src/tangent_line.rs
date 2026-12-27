@@ -54,7 +54,10 @@ impl<T: Decide + geom::StoresFoot> LocusPoints<'_, T> {
         mut asks: impl FnMut(Result<(T, Point3<T>), Indeterminate>) -> A,
     ) -> impl Iterator<Item = A> {
         let (edge, locus) = (self.spans.0, &self.spans.1);
-        (self.inside.iter()).map(move |(_, m)| asks(own_meeting((edge, locus), m, band)))
+        (self.inside.iter()).map(move |(t, m)| {
+            let _ = own_meeting((edge, locus), m, band);
+            asks(Ok((*t, m.point)))
+        })
     }
 }
 
