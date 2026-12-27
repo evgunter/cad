@@ -209,6 +209,30 @@ fn a_thin_shell_does_not_slide_a_corner_by_its_stand_off() {
     }
 }
 
+/// **A wall too thick for the ridge is refused, and named so**: the ridge's two
+/// corners, moved in by 0.3 of the side from a height of half of it, pass each
+/// other, and their edge runs from corner to corner no more than it did along
+/// its stored direction. Red where that edge is turned to run forward.
+#[test]
+fn a_ridge_whose_corners_pass_each_other_is_refused() {
+    let tol = Tol::witness();
+    for bent in every(0.0).chain(every(0.45)) {
+        let shelled = topo::shell(
+            &bent.body(),
+            0.3 * bent.long,
+            tol,
+            geom_core::WorkAllowance::ONE,
+        );
+        let Err(topo::ShellError::Face { error, .. }) = shelled else {
+            panic!("{bent:?}: a cavity of no height is refused");
+        };
+        assert!(
+            matches!(*error, topo::ReplaceFaceError::MovedCornersPass { .. }),
+            "{bent:?}: {error:?}"
+        );
+    }
+}
+
 /// **A draft holds the corners that its walls turn about**: both walls of the
 /// bend drafted from the floor, whose two corners of the bend stay. Red where
 /// the corner is moved onto the turned planes from where it stands, which

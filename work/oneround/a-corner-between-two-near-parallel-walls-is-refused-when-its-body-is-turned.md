@@ -5,7 +5,7 @@ title: A shell of a solid with a slightly bent side is refused when it is turned
 status: closed
 branch: oneround/planar-corner-solve
 opened: 2026-12-27
-priority: P1
+priority: P0
 cost: M
 closed: 2026-12-27
 ---
@@ -47,6 +47,9 @@ stood off them was divided by the sine too. With the bend's second wall stored
   bend's corner on the floor, which the draft should not move, is 22 mm along
   the wall. Half of that is the pivot line, which was run through a corner of
   the wall and not on its plane (`crates/topo/src/draft.rs`, `turned`).
+  **The body passes tier 3**, since a corner slid along two walls this near
+  parallel leaves neither by more than ε: the solid is as asked to about ε, and
+  its corner and edges are not where they should be. That is why this is a P0.
 - A shell refuses, at `EdgeAgreement`. Without that read a shell 1 mm thick has
   its inner ridge 11 mm along the wall from the outer one.
 
