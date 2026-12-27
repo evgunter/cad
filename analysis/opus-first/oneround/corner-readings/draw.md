@@ -38,3 +38,4 @@ Both reviewers read the fix pass at `83a679031f` from one brief (`briefs/review-
 Asked 12:23Z, each in its own session, on `git diff c97e00794a 19a9f62f46` alone. The two briefs differ in the reader's own finding and in one question on N2, so nothing here is counted.
 
 - R2: report 13:55Z, `bd693036a6` (`cure.md`). NOT-MERGEABLE-AS-IS; 1 MAJOR (DEMONSTRATED, on a face made by hand: `vacuous` empties a cell from the gap between two readings of one vertex), 1 MINOR, 2 NOTE. N1 cured. TAKEN, all four. About 91 minutes as the reviewer states it, tokens missing in the report; Opus 5.6 as its session reports it.
+- R1: report 14:26Z, `976cb364be` (`l1-answer.md`). APPROVE; 0 MAJOR, 0 MINOR, 3 NOTE. L1 cured. TAKEN, all three; its A2 is R2's C3. It did not find R2's MAJOR: asked where the empty cell's ground is secured, it answered "as far as I can show". About 2 h 05 min as the reviewer states it, tokens missing in the report; Opus 5.6 as its session reports it.
