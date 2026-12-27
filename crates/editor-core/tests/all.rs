@@ -1281,3 +1281,5 @@ mod review_10701_b;
 mod review_10701_b_time;
 #[path = "two_bodies_on_one_plane_that_never_touch_are_never_glued.rs"]
 mod two_bodies_on_one_plane_that_never_touch_are_never_glued;
+#[path = "a_touch_beside_a_glued_ruling_certifies_interval.rs"]
+mod a_touch_beside_a_glued_ruling_certifies_interval;
