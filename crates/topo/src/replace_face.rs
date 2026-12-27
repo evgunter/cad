@@ -5839,7 +5839,7 @@ pub(crate) fn solve_corners<T: geom_brep::ScalarLanes>(
                                 continue;
                             }
                             None => match crate::offset_derive::kept_root(
-                                surface,
+                                [stood, surface],
                                 &inc.carrier,
                                 (seed, was),
                                 inc.span,
