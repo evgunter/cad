@@ -22,9 +22,9 @@ Pinched { predicate: "geom_brep::SectionLimbRead::TubeTransversality" }`
 | `5fc09e2546` (PR 11786) | green |
 | `9a2ec50549` | red |
 
-So a merge after PR 11786 turned it red. Those that touch the sections are
-PRs 10843, 11690, 11789, 11815 and 11577; which of them it is was not
-looked for.
+So a merge after PR 11786 turned it red. Those that touch the sections or
+their searches are PRs 10843, 11690, 11789, 11815 and 11577; which of them it
+is was not looked for.
 
 The row is red at the least ε for another reason, a seed outside the march's
-domain (`main-red-two-node-pairs-seed-a-hair-outside-the-march-domain-at-the-least-eps`).
+domain (main's `main-red-two-node-rows-settle-their-seed-outside-the-domain-at-the-least-epsilon`).
