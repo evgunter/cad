@@ -5,6 +5,7 @@ title: A tube of ours cut across on a slant and united again refuses to re-impor
 status: closed
 opened: 2026-12-26
 closed: 2026-12-27
+pr: 11824
 branch: importgate/two-bands
 priority: P1
 cost: M
