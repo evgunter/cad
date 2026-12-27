@@ -1,0 +1,66 @@
+12079 joined, 0 not
+== the three searches, 1 ms and more: 10 questions of 6 tests, 29.9 s
+  by question
+  coefficients                                 n=    10  p10   469 ns  p50   489 ns  p90   501 ns  most   502 ns   p90/p10    1.1  most/p10       1  most/p50      1 
+  interval operations                          n=    10  p10    16 ns  p50  16.9 ns  p90  17.1 ns  most  17.1 ns   p90/p10    1.1  most/p10       1  most/p50      1 
+  allocations                                  n=    10  p10  1.24 us  p50  1.34 us  p90  1.41 us  most  1.41 us   p90/p10    1.1  most/p10       1  most/p50      1 
+  margins, coefficients *                      n=     4  p10 0.967 ns  p50 0.968 ns  p90  1.03 ns  most  1.03 ns   p90/p10    1.1  most/p10       1  most/p50      1 rates ns 1e-06 485
+  margins, coefficients, symbolic *            n=     4  p10 0.967 ns  p50 0.968 ns  p90  1.03 ns  most  1.03 ns   p90/p10    1.1  most/p10       1  most/p50      1 rates ns 1e-06 485 1e-06
+  interval ops, allocations *                  n=     4  p10 0.936 ns  p50 0.947 ns  p90  1.03 ns  most  1.03 ns   p90/p10    1.1  most/p10       1  most/p50      1 rates ns 12.7 317
+  margins, coeff., interval ops, symbolic *    n=     4  p10 0.967 ns  p50 0.968 ns  p90  1.03 ns  most  1.03 ns   p90/p10    1.1  most/p10       1  most/p50      1 rates ns 1e-06 214 9.34 1e-06
+  all of them *                                n=     4  p10 0.943 ns  p50  0.95 ns  p90  1.02 ns  most  1.02 ns   p90/p10    1.1  most/p10       1  most/p50      1 rates ns 1e-06 8.32e-07 7.68 62.5 1e-06 1e-06 8.32e-07 2.88e+03
+  every test and kind alike
+  coefficients                                 n=    10  p10   473 ns  p50   492 ns  p90   502 ns  most   502 ns   p90/p10    1.1  most/p10       1  most/p50      1 
+  interval operations                          n=    10  p10  16.2 ns  p50  16.9 ns  p90  17.1 ns  most  17.1 ns   p90/p10    1.1  most/p10       1  most/p50      1 
+  allocations                                  n=    10  p10  1.24 us  p50  1.34 us  p90  1.41 us  most  1.41 us   p90/p10    1.1  most/p10       1  most/p50      1 
+  margins, coefficients *                      n=     4  p10 0.963 ns  p50 0.964 ns  p90  1.02 ns  most  1.02 ns   p90/p10    1.1  most/p10       1  most/p50      1 rates ns 1e-06 487
+  margins, coefficients, symbolic *            n=     4  p10 0.963 ns  p50 0.964 ns  p90  1.02 ns  most  1.02 ns   p90/p10    1.1  most/p10       1  most/p50      1 rates ns 1e-06 487 1e-06
+  interval ops, allocations *                  n=     4  p10 0.934 ns  p50 0.956 ns  p90  1.03 ns  most  1.03 ns   p90/p10    1.1  most/p10       1  most/p50      1 rates ns 13.7 239
+  margins, coeff., interval ops, symbolic *    n=     4  p10 0.963 ns  p50 0.964 ns  p90  1.02 ns  most  1.02 ns   p90/p10    1.1  most/p10       1  most/p50      1 rates ns 1e-06 159 11.3 1e-06
+  all of them *                                n=     4  p10 0.942 ns  p50 0.955 ns  p90  1.02 ns  most  1.02 ns   p90/p10    1.1  most/p10       1  most/p50      1 rates ns 1e-06 8.32e-07 9.69 71.4 1e-06 1e-06 8.32e-07 2.18e+03
+    offset_fit
+  coefficients                                 n=    10  p10   469 ns  p50   489 ns  p90   501 ns  most   502 ns   p90/p10    1.1  most/p10       1  most/p50      1 
+  interval operations                          n=    10  p10    16 ns  p50  16.9 ns  p90  17.1 ns  most  17.1 ns   p90/p10    1.1  most/p10       1  most/p50      1 
+  allocations                                  n=    10  p10  1.24 us  p50  1.34 us  p90  1.41 us  most  1.41 us   p90/p10    1.1  most/p10       1  most/p50      1 
+== every counted question under no other, 1 ms and more: 10169 questions of 342 tests, 555 s
+  by question
+  margins                                      n=  6545  p10   112 ns  p50  9.23 us  p90   966 us  most   9.65 s   p90/p10 8589.4  most/p10 85857923  most/p50 1045498 (3624 with none)
+  coefficients                                 n=  7565  p10  13.2 ns  p50   221 ns  p90   884 ns  most  48.8 us   p90/p10   67.0  most/p10    3699  most/p50    221 (2604 with none)
+  interval operations                          n=  8944  p10  17.2 ns  p50  21.9 ns  p90  49.4 ns  most   127 us   p90/p10    2.9  most/p10    7366  most/p50   5804 (1225 with none)
+  allocations                                  n= 10167  p10  76.8 ns  p50   535 ns  p90  2.74 us  most  38.2 ms   p90/p10   35.7  most/p10  497306  most/p50  71469 (2 with none)
+  margins, coefficients *                      n= 10006  p10 0.0483 ns  p50 0.875 ns  p90  5.24 ns  most   351 us   p90/p10  108.6  most/p10 7268453  most/p50 400988 rates ns 1.28e+03 184
+  margins, coefficients, symbolic *            n= 10007  p10 0.0531 ns  p50 0.879 ns  p90  5.24 ns  most   360 us   p90/p10   98.7  most/p10 6768971  most/p50 409275 rates ns 1e+03 185 5.29e+03
+  interval ops, allocations *                  n= 10169  p10 0.477 ns  p50  0.94 ns  p90  1.55 ns  most  2.13 us   p90/p10    3.3  most/p10    4472  most/p50   2271 rates ns 17.2 122
+  margins, coeff., interval ops, symbolic *    n= 10168  p10 0.737 ns  p50  0.92 ns  p90  1.68 ns  most   384 ns   p90/p10    2.3  most/p10     521  most/p50    417 rates ns 75.1 9.93 21.2 3.14e+03
+  all of them *                                n= 10169  p10 0.738 ns  p50 0.969 ns  p90   1.4 ns  most  2.71 us   p90/p10    1.9  most/p10    3680  most/p50   2801 rates ns 46.3 8.32e-07 15.5 41.5 30.4 462 43.6 83.4
+  every test and kind alike
+  margins                                      n=  6545  p10   719 ns  p50   117 us  p90  21.6 ms  most   9.65 s   p90/p10 29982.8  most/p10 13428494  most/p50  82773 (3624 with none)
+  coefficients                                 n=  7565  p10  11.8 ns  p50   245 ns  p90   928 ns  most  48.8 us   p90/p10   78.6  most/p10    4134  most/p50    199 (2604 with none)
+  interval operations                          n=  8944  p10  17.2 ns  p50  22.9 ns  p90   111 ns  most   127 us   p90/p10    6.4  most/p10    7392  most/p50   5535 (1225 with none)
+  allocations                                  n= 10167  p10  76.5 ns  p50   528 ns  p90  3.78 us  most  38.2 ms   p90/p10   49.4  most/p10  499317  most/p50  72421 (2 with none)
+  margins, coefficients *                      n= 10006  p10 0.0343 ns  p50  1.13 ns  p90  9.39 ns  most  19.3 us   p90/p10  274.0  most/p10  564084  most/p50  17124 rates ns 1.87e+04 204
+  margins, coefficients, symbolic *            n= 10007  p10 0.0366 ns  p50  1.08 ns  p90  8.52 ns  most  33.2 us   p90/p10  233.2  most/p10  907475  most/p50  30592 rates ns 1.5e+04 203 1.68e+03
+  interval ops, allocations *                  n= 10169  p10 0.416 ns  p50 0.888 ns  p90  1.53 ns  most  1.37 us   p90/p10    3.7  most/p10    3288  most/p50   1542 rates ns 17.1 155
+  margins, coeff., interval ops, symbolic *    n= 10168  p10 0.687 ns  p50 0.909 ns  p90  1.51 ns  most  81.8 ns   p90/p10    2.2  most/p10     119  most/p50     90 rates ns 323 7.85 22.5 548
+  all of them *                                n= 10169  p10 0.732 ns  p50 0.935 ns  p90  1.36 ns  most  2.15 us   p90/p10    1.9  most/p10    2932  most/p50   2297 rates ns 230 8.32e-07 16.6 42.5 8.32e-07 405 52.6 8.32e-07
+== every counted question, nested or not, 1 ms and more: 12079 questions of 342 tests, 572 s
+  by question
+  margins                                      n=  8455  p10   167 ns  p50  5.85 us  p90   645 us  most   9.65 s   p90/p10 3861.0  most/p10 57736243  most/p50 1650885 (3624 with none)
+  coefficients                                 n=  8660  p10  8.55 ns  p50   183 ns  p90   869 ns  most  48.8 us   p90/p10  101.6  most/p10    5710  most/p50    267 (3419 with none)
+  interval operations                          n= 10819  p10  17.4 ns  p50  21.9 ns  p90   169 ns  most   127 us   p90/p10    9.7  most/p10    7273  most/p50   5792 (1260 with none)
+  allocations                                  n= 12077  p10  54.4 ns  p50   503 ns  p90  8.29 us  most  38.2 ms   p90/p10  152.2  most/p10  701961  most/p50  75942 (2 with none)
+  margins, coefficients *                      n= 11916  p10 0.0619 ns  p50 0.895 ns  p90  6.26 ns  most   381 us   p90/p10  101.2  most/p10 6148788  most/p50 425247 rates ns 1.11e+03 131
+  margins, coefficients, symbolic *            n= 11917  p10 0.064 ns  p50 0.903 ns  p90  6.16 ns  most   388 us   p90/p10   96.2  most/p10 6056955  most/p50 429372 rates ns 916 131 5.29e+03
+  interval ops, allocations *                  n= 12079  p10 0.478 ns  p50 0.938 ns  p90  1.51 ns  most  14.9 us   p90/p10    3.2  most/p10   31079  most/p50  15837 rates ns 17.9 101
+  margins, coeff., interval ops, symbolic *    n= 12078  p10  0.75 ns  p50 0.923 ns  p90  1.58 ns  most   448 ns   p90/p10    2.1  most/p10     598  most/p50    486 rates ns 82.8 8.73 20.9 3.17e+03
+  all of them *                                n= 12079  p10 0.754 ns  p50 0.974 ns  p90  1.37 ns  most  2.86 us   p90/p10    1.8  most/p10    3792  most/p50   2936 rates ns 56.3 8.32e-07 15.5 42.1 20.7 477 40.7 73.6
+  every test and kind alike
+  margins                                      n=  8455  p10  1.23 us  p50  39.6 us  p90  10.9 ms  most   9.65 s   p90/p10 8826.5  most/p10 7837569  most/p50 243467 (3624 with none)
+  coefficients                                 n=  8660  p10  8.15 ns  p50   196 ns  p90   881 ns  most  48.8 us   p90/p10  108.2  most/p10    5992  most/p50    249 (3419 with none)
+  interval operations                          n= 10819  p10  17.4 ns  p50  24.1 ns  p90   695 ns  most   127 us   p90/p10   39.9  most/p10    7276  most/p50   5256 (1260 with none)
+  allocations                                  n= 12077  p10  50.9 ns  p50   423 ns  p90  3.71 us  most  38.2 ms   p90/p10   73.0  most/p10  750888  most/p50  90345 (2 with none)
+  margins, coefficients *                      n= 11916  p10 0.0456 ns  p50  1.27 ns  p90  10.2 ns  most  24.2 us   p90/p10  222.7  most/p10  529862  most/p50  18975 rates ns 1.4e+04 142
+  margins, coefficients, symbolic *            n= 11917  p10 0.0482 ns  p50  1.21 ns  p90  8.84 ns  most  31.6 us   p90/p10  183.3  most/p10  655513  most/p50  26231 rates ns 1.12e+04 141 1.71e+03
+  interval ops, allocations *                  n= 12079  p10 0.436 ns  p50 0.871 ns  p90  1.53 ns  most  16.1 us   p90/p10    3.5  most/p10   37046  most/p50  18527 rates ns 18 116
+  margins, coeff., interval ops, symbolic *    n= 12078  p10 0.694 ns  p50 0.918 ns  p90   1.5 ns  most  87.6 ns   p90/p10    2.2  most/p10     126  most/p50     95 rates ns 356 7.6 22.5 548
+  all of them *                                n= 12079  p10 0.743 ns  p50 0.933 ns  p90  1.34 ns  most  2.27 us   p90/p10    1.8  most/p10    3052  most/p50   2429 rates ns 273 8.32e-07 16.7 43 8.32e-07 412 47.8 8.32e-07

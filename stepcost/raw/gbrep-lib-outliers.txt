@@ -1,0 +1,30 @@
+median 22.7 ns; over ten times it 1806 of 10176 questions, 16.3 s of 555 s; under a tenth 0
+  over 2 times: 21.73% of the questions, 3.75% of the time
+  over 3 times: 19.80% of the questions, 3.47% of the time
+  over 5 times: 18.23% of the questions, 3.10% of the time
+  over 10 times: 17.75% of the questions, 2.93% of the time
+  over 30 times: 16.52% of the questions, 2.63% of the time
+  over 100 times: 14.13% of the questions, 2.44% of the time
+  ('counter@carrier_image.rs:1135', ''): 483, 5.77 s; longest 2.06 s at 84.2 us, pcurve_cache::carrier_image_rows::a_path_with_more_corners_than_the_image_holds_knots_is_out_of_knots {'decide': 139489, 'spline': 639078, 'coeff': 30307464, 'ival': 24471, 'alloc': 11643598, 'bytes': 35908620605, 'isum': 263, 'iprod': 24138, 'iquot': 70} {}
+  ('bisect@curve_pair/pose/window.rs:546', '(f64, f64)'): 375, 3.85 s; longest 627 ms at 627 ms, curve_pair::arc_held_rows::two_thin_far_arc_held_ellipses_across_planes_meet {'decide': 12652561, 'alloc': 10282, 'bytes': 542295088} {'roots': 1}
+  ('line_patch::CELL_VISITS', 'f64'): 237, 3.18 s; longest 2.5 s at 2.5 s, curve_face::line_patch::rows::a_walk_along_a_touch_that_runs_out_of_cells_says_so {'decide': 27019821, 'alloc': 41991278, 'bytes': 3442394392} {}
+  ('spline_incidence::CELL_VISITS', 'f64'): 287, 1.05 s; longest 4.73 ms at 4.73 ms, contact::tests::a_class_read_along_a_row_holds_at_its_points {'decide': 8193, 'spline': 8192, 'coeff': 167936, 'alloc': 23605, 'bytes': 2663424} {}
+  ('bisect@curve_pair/pose/window.rs:546', '(Sym<Interval>, Sym<Interval>)'): 61, 833 ms; longest 18.8 ms at 397 ns, curve_pair::either_way_rows::a_turned_rim_and_its_meridian_leave_one_record_by_either_way {'decide': 10, 'ival': 47297, 'sym': 612, 'alloc': 157469, 'bytes': 21348636, 'isum': 29967, 'iprod': 9852, 'iquot': 7382, 'itrig': 96} {'roots': 1}
+  ('bisect@curve_pair/beside.rs:123', '((f64, f64), [bool; 2])'): 32, 493 ms; longest 93.6 ms at 93.6 ms, curve_pair::meet_rows::spans_near_a_turn_stand_apart_past_their_end {'decide': 565217, 'alloc': 1037904, 'bytes': 154715696} {'roots': 1}
+  ('counter@edge_wedge.rs:1193', ''): 10, 336 ms; longest 96.8 ms at 385 ns, edge_wedge::tests::a_sine_against_the_stations_sign_is_not_carried_by_a_long_turn {'decide': 344, 'spline': 21926, 'coeff': 121706, 'ival': 251402, 'alloc': 863095, 'hit': 101, 'miss': 3, 'bytes': 106722352, 'isum': 84524, 'iprod': 81504, 'iquot': 85374} {}
+  ('bisect@curve_pair/walk.rs:1666', '(Piece<f64>, Piece<f64>)'): 70, 311 ms; longest 14.5 ms at 14.5 ms, curve_pair::joint_rows::a_wild_polished_place_leaves_a_refusal_or_the_pairs_own_meetings {'decide': 43712, 'spline': 27308, 'coeff': 801716, 'alloc': 283592, 'bytes': 7707968} {'roots': 1}
+  ('bisect@half_angle.rs:1553', '(((f64, Sign), (f64, Sign)), Wanting)'): 176, 274 ms; longest 3.15 ms at 3.15 ms, curve_face::conic_quadric::ladder_lane_fuzz::the_forced_ladder_contradicts_no_oracle {'decide': 20633, 'alloc': 10275, 'bytes': 2111232} {'roots': 16}
+  ('bisect@curves/on_carrier.rs:1057', '(Sym<Interval>, Sym<Interval>)'): 8, 66.2 ms; longest 34 ms at 308 ns, curve_pair::parallel_margin_rows::the_parallel_argument_starts_at_the_offsets_own_threshold {'decide': 3448, 'ival': 110328, 'sym': 91680, 'alloc': 8410, 'bytes': 23246240, 'isum': 48500, 'iprod': 44340, 'iquot': 11036, 'itrig': 6452} {'roots': 1}
+  ('bisect@curves/on_carrier.rs:1057', '(f64, f64)'): 36, 38.3 ms; longest 1.41 ms at 1.41 ms, curve_pair::far_graze_rows::a_line_grazing_a_far_centred_conic_is_read_wrong_nowhere_past_the_touchs_placement {'decide': 8114, 'alloc': 8126, 'bytes': 1906368} {'roots': 1}
+  ('bisect@ssi/one_arc.rs:1436', '(Box3, usize)'): 8, 28.4 ms; longest 3.55 ms at 991 ns, pair_section::wiring::the_cylinder_sphere_coverage_keeps_its_headroom {'ival': 3578, 'alloc': 46, 'bytes': 10216, 'isum': 1563, 'iprod': 1272, 'iquot': 743} {'roots': 1}
+  ('bisect@pcurve_cache/projected.rs:2811', '(f64, f64, u32)'): 16, 21.6 ms; longest 1.96 ms at 561 ns, pcurve_cache::by_turn_rows::a_record_holds_the_end_its_check_decided_on {'decide': 10, 'ival': 3499, 'sym': 3434, 'alloc': 6326, 'bytes': 931332, 'isum': 1641, 'iprod': 1592, 'iquot': 266} {'roots': 1}
+  ('bisect@curve_face/composite/walk.rs:502', 'Piece<f64>'): 2, 8.53 ms; longest 5.15 ms at 5.15 ms, curve_face::composite::crossing_parameter_rows::a_composite_past_the_range_is_refused_and_never_clear {'decide': 192, 'alloc': 2652, 'bytes': 17479312} {'roots': 1}
+  ('counter@pair_section/ruling.rs:2103', ''): 1, 7.25 ms; longest 7.25 ms at 7.25 ms, pair_section::wiring::a_count_the_march_disagrees_with_refuses {'decide': 319, 'alloc': 37, 'bytes': 27088} {}
+  ('counter@pair_section/spline_implicit/cells.rs:927', ''): 1, 4.58 ms; longest 4.58 ms at 4.58 ms, pair_section::spline_implicit::cells::rows::the_boxes_of_two_carried_arcs_share_no_widened_point {'alloc': 44, 'bytes': 437016} {}
+  ('bisect@curve_face/composite/walk.rs:502', 'Piece<Interval>'): 1, 2 ms; longest 2 ms at 244 ns, curve_face::composite::fuzz_rows::the_ring_composite_agrees_across_scalars_and_meets_every_clear_sign_change {'decide': 232, 'spline': 59, 'coeff': 1357, 'ival': 8198, 'alloc': 556, 'bytes': 54048, 'isum': 3865, 'iprod': 3623, 'iquot': 710} {'roots': 2}
+  ('counter@ssi/certify.rs:1339', ''): 1, 1.49 ms; longest 1.49 ms at 1.37 us, pcurve_cache::limb_bound_rows::limb_twos_bound_is_over_the_true_distance {'ival': 1091, 'alloc': 302, 'miss': 4, 'bytes': 71192, 'isum': 417, 'iprod': 441, 'iquot': 227, 'itrig': 6} {}
+  ('bisect@curve_face/composite/walk.rs:502', 'Piece<Dual<f64>>'): 1, 1.04 ms; longest 1.04 ms at 1.04 ms, curve_pair::section_side_oracle_rows::a_far_curved_edges_reading_never_answers_against_its_crossing {'decide': 121, 'spline': 24, 'coeff': 552, 'alloc': 734, 'bytes': 49536} {'roots': 2}
+offset_fit
+     ends:
+     15.9 ns 2.15 s offset_fit::traced_rounds::the_never_finite_fits_last_admitted_round_is_the_first_to_bound_a_cell
+     17.1 ns 597 ms offset_fit::tests::the_floor_on_norm_e_never_exceeds_a_sampled_norm_e

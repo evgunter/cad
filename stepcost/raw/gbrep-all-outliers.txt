@@ -1,0 +1,19 @@
+median 29 ns; over ten times it 719 of 8176 questions, 10.2 s of 410 s; under a tenth 0
+  over 2 times: 11.26% of the questions, 3.68% of the time
+  over 3 times: 10.38% of the questions, 3.31% of the time
+  over 5 times: 9.93% of the questions, 3.17% of the time
+  over 10 times: 8.79% of the questions, 2.48% of the time
+  over 30 times: 7.44% of the questions, 2.18% of the time
+  over 100 times: 6.63% of the questions, 2.03% of the time
+  ('counter@carrier_image.rs:1135', ''): 210, 4.5 s; longest 366 ms at 29.1 us, m5_pr7_ssi::a_loop_past_the_step_budget_refuses_typed_at_the_wall {'decide': 78707, 'spline': 606507, 'coeff': 53000909, 'ival': 12572, 'alloc': 8317256, 'bytes': 246102985, 'isum': 6822, 'iprod': 3894, 'iquot': 1856} {}
+  ('counter@pair_section/gap.rs:742', ''): 361, 4.38 s; longest 24.6 ms at 24.6 ms, torus_gap::the_searchs_hard_draws_read_no_wrong_verdict {'decide': 133362, 'alloc': 67206, 'bytes': 22186752} {}
+  ('counter@pair_section/ruling.rs:2103', ''): 56, 824 ms; longest 602 ms at 324 ns, a_touch_over_a_box_is_its_members_touches::a_touch_over_a_box_holds_every_members_touch {'decide': 2096, 'ival': 1857763, 'sym': 555889, 'alloc': 486689, 'bytes': 226767872, 'isum': 1313334, 'iprod': 467990, 'iquot': 66654, 'itrig': 9785} {}
+  ('FIT_REMOVAL_BUDGET', 'f64'): 4, 257 ms; longest 103 ms at 103 ms, pcurve_parameter_finding::fitted_cylinder_graph_is_chord_parameterized {'alloc': 467752, 'bytes': 1002509136} {}
+  ('bisect@ssi/one_arc.rs:1436', '(Box3, usize)'): 83, 205 ms; longest 11.3 ms at 1.47 us, cone_pair_section::a_cone_pairs_crossing_is_carried_to_it {'ival': 7663, 'alloc': 54, 'bytes': 13152, 'isum': 3135, 'iprod': 3037, 'iquot': 1491} {'roots': 1}
+  ('bisect@curves/on_carrier.rs:1057', '(Sym<Interval>, Sym<Interval>)'): 3, 9.61 ms; longest 6.26 ms at 433 ns, spans_of_one_spline::two_boxed_rails_over_spans_apart_are_read_apart {'decide': 84, 'spline': 55, 'coeff': 550, 'ival': 14435, 'sym': 2475, 'alloc': 23194, 'bytes': 7931232, 'isum': 10167, 'iprod': 3456, 'iquot': 812} {'roots': 1}
+  ('counter@edge_wedge.rs:1193', ''): 1, 6.09 ms; longest 6.09 ms at 6.09 ms, an_r3_edge_ends_at_a_node_only_within_eps::an_edge_ends_at_an_apex_only_within_eps_of_it {'decide': 33, 'spline': 98, 'coeff': 326, 'alloc': 5855, 'bytes': 555016} {}
+  ('counter@ssi/certify.rs:2200', ''): 1, 1.11 ms; longest 1.11 ms at 322 ns, torus_doors_ssi::the_germ_rows_donut_against_its_moved_drum {'ival': 3444, 'alloc': 4, 'bytes': 486688, 'isum': 3444} {}
+offset_fit
+     ends:
+     15.9 ns 137 ms offb_r2_probes::p4_certify_offset_on_a_rational_fit
+     29.9 ns 89.8 ms offb_r2_probes::p2_rational_torus_patch_certificate_contains_a_dense_sample_both_signs

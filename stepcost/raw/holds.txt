@@ -1,0 +1,36 @@
+== quiet
+10962 questions of 1.0 ms and more, 686 s, 0 not joined; with no interval operation 3.3% of them, 0.27% of the time
+  interval               p10 0.735 p50 0.962 p90 4.4: p90/p10 5.99; outside ten times 7.5% of the questions, 0.65% of the time
+  + margins              p10 0.71 p50 0.908 p90 1.67: p90/p10 2.35; outside ten times 3.6% of the questions, 0.30% of the time
+  + margins, symbolic    p10 0.713 p50 0.908 p90 1.65: p90/p10 2.32; outside ten times 3.6% of the questions, 0.30% of the time
+  + allocations          p10 0.776 p50 0.962 p90 1.35: p90/p10 1.74; outside ten times 0.2% of the questions, 0.01% of the time
+== quiet
+975 questions of 100.0 ms and more, 591 s, 0 not joined; with no interval operation 0.0% of them, 0.00% of the time
+  interval               p10 0.828 p50 0.987 p90 1.24: p90/p10 1.5; outside ten times 0.0% of the questions, 0.00% of the time
+  + margins              p10 0.815 p50 0.982 p90 1.22: p90/p10 1.5; outside ten times 0.0% of the questions, 0.00% of the time
+  + margins, symbolic    p10 0.815 p50 0.982 p90 1.22: p90/p10 1.5; outside ten times 0.0% of the questions, 0.00% of the time
+  + allocations          p10 0.822 p50 0.992 p90 1.19: p90/p10 1.45; outside ten times 0.0% of the questions, 0.00% of the time
+== gbrep-lib
+10169 questions of 1.0 ms and more, 555 s, 0 not joined; with no interval operation 12.0% of them, 1.67% of the time
+  interval               p10 0.799 p50 1.05 p90 6.44e+04: p90/p10 8.07e+04; outside ten times 17.7% of the questions, 2.92% of the time
+  + margins              p10 0.547 p50 0.871 p90 2.66: p90/p10 4.87; outside ten times 6.7% of the questions, 1.26% of the time
+  + margins, symbolic    p10 0.563 p50 0.892 p90 2.66: p90/p10 4.71; outside ten times 6.6% of the questions, 1.27% of the time
+  + allocations          p10 0.737 p50 0.923 p90 1.49: p90/p10 2.02; outside ten times 0.2% of the questions, 0.01% of the time
+== gbrep-lib
+741 questions of 100.0 ms and more, 432 s, 0 not joined; with no interval operation 0.4% of them, 0.85% of the time
+  interval               p10 0.781 p50 0.956 p90 1.35: p90/p10 1.73; outside ten times 0.7% of the questions, 1.39% of the time
+  + margins              p10 0.791 p50 0.96 p90 1.35: p90/p10 1.71; outside ten times 0.7% of the questions, 1.39% of the time
+  + margins, symbolic    p10 0.791 p50 0.96 p90 1.35: p90/p10 1.71; outside ten times 0.7% of the questions, 1.39% of the time
+  + allocations          p10 0.8 p50 0.971 p90 1.28: p90/p10 1.6; outside ten times 0.0% of the questions, 0.00% of the time
+== gbrep-all
+5136 questions of 1.0 ms and more, 410 s, 1 not joined; with no interval operation 5.1% of them, 1.19% of the time
+  interval               p10 0.877 p50 1.3 p90 5.7: p90/p10 6.5; outside ten times 8.8% of the questions, 2.48% of the time
+  + margins              p10 0.612 p50 0.952 p90 1.33: p90/p10 2.17; outside ten times 2.9% of the questions, 0.88% of the time
+  + margins, symbolic    p10 0.62 p50 0.976 p90 1.35: p90/p10 2.17; outside ten times 2.8% of the questions, 0.71% of the time
+  + allocations          p10 0.664 p50 1.07 p90 1.24: p90/p10 1.87; outside ten times 1.1% of the questions, 0.06% of the time
+== gbrep-all
+346 questions of 100.0 ms and more, 349 s, 1 not joined; with no interval operation 0.3% of them, 0.03% of the time
+  interval               p10 0.783 p50 1.28 p90 2.19: p90/p10 2.79; outside ten times 3.5% of the questions, 0.85% of the time
+  + margins              p10 0.608 p50 0.982 p90 1.69: p90/p10 2.77; outside ten times 0.6% of the questions, 0.20% of the time
+  + margins, symbolic    p10 0.623 p50 0.993 p90 1.72: p90/p10 2.75; outside ten times 0.3% of the questions, 0.03% of the time
+  + allocations          p10 0.632 p50 0.891 p90 1.67: p90/p10 2.64; outside ten times 0.3% of the questions, 0.03% of the time
