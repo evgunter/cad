@@ -200,10 +200,8 @@ own closed forms, until
   clears a crossing.
 
 *Not yet:* whether a loop lies inside one with an ellipse arc is not read,
-so such a profile has one loop, and no sweep builds an ellipse arc's wall.
-A revolve about one of the ellipse's own axes picks a spheroid for it, and
-no body with one
-[is finished yet](../../work/ovoid/a-spheroid-face-is-read-by-every-reader-at-rest.md).
+so such a profile has one loop. A revolve about one of the ellipse's own
+axes sweeps a spheroid, and no other sweep builds an ellipse arc's wall.
 Each refuses by name as unbuilt. An arc that is flat to the band is a line, one
 that is nearly round is a circle's arc, and either loop is read as any
 other. The rows are
