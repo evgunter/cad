@@ -129,6 +129,17 @@ fn a_boxed_plates_volume_holds_every_members_exact_volume() {
             Ok(_) => false,
             Err(refusal) => expected != OUTER && refusal.starts_with(expected),
         };
+        // A box answers for its members, so each of them builds the same.
+        let at = |(lo, hi): (f64, f64)| [lo, lo + 0.5 * (hi - lo), hi];
+        for (r, d) in at(r).into_iter().flat_map(|r| at(d).map(|d| (r, d))) {
+            let member = geom_core::sym::with_session_rules(budget, SymRules::shipped(), || {
+                plate(param("plate_r", r, r), param("plate_d", d, d), tol)
+            })
+            .0;
+            if !matches!(member, Ok((Some(topo::ShellRole::Outer), _))) {
+                wrong.push(format!("the member r {r} d {d}: {member:?}"));
+            }
+        }
         if !holds {
             wrong.push(format!(
                 "r {r:?} d {d:?}, exact [{v_lo}, {v_hi}], owed {expected}: {read:?}"
