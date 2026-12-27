@@ -575,12 +575,12 @@ mod tests {
             ("a cone clear of it", aside, Some(false)),
         ] {
             for (a, b) in [(&one, &other), (&other, &one)] {
-                let read = may_cross_on_a_ruling(a, b, band()).ok();
+                let read = may_share_a_ruling(a, b, band()).ok();
                 assert_eq!(read, want, "{name}");
             }
         }
         let flat = through(0.0);
-        let read = may_cross_on_a_ruling(&flat, &rod(0.0), band());
+        let read = may_share_a_ruling(&flat, &rod(0.0), band());
         assert!(matches!(read, Ok(false)), "no cone");
     }
 }
