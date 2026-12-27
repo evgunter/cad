@@ -182,7 +182,7 @@ fn set_up<T>(f: impl FnOnce() -> T) -> Option<T> {
     catch_unwind(AssertUnwindSafe(f)).ok()
 }
 
-const RADII: [(f64, f64); 8] = [
+const RADII: [(f64, f64); 9] = [
     (1.0, 1.5),
     (1.5, 1.0),
     (0.01, 1.0),
@@ -191,6 +191,7 @@ const RADII: [(f64, f64); 8] = [
     (100.0, 1.0),
     (0.003, 0.004),
     (30.0, 20.0),
+    (1.0, 1.0),
 ];
 
 fn places(i: usize) -> Affine3<f64> {
@@ -361,7 +362,9 @@ fn leaning_cuts() {
                 let h = (a * lean.sin()).hypot(c * lean.cos());
                 for i in [0, 1] {
                     let place = places(i);
-                    let foot = Point3::origin() + n * (h * part);
+                    // The section's centre: the pole of the plane, brought to its height.
+                    let foot = Point3::origin()
+                        + Vec3::new(a * a * n.x, c * c * n.y, 0.0) * (part / h);
                     let w = 1.5 * a;
                     let Some((e, half)) = set_up(|| {
                         let m = place * frame(Vec3::new(lean.cos(), -lean.sin(), 0.0), n, foot);
@@ -370,7 +373,7 @@ fn leaning_cuts() {
                         t.add("passed over".into());
                         continue;
                     };
-                    four(&mut t, "leaning", k, &format!("({a},{c}) part {part} place {i}"), (&e, &half), Some(vol * past(part)));
+                    four(&mut t, &format!("leaning, at {part}"), k, &format!("({a},{c}) part {part} place {i}"), (&e, &half), Some(vol * past(part)));
                 }
             }
         }
@@ -524,5 +527,35 @@ fn a_cut_at_a_dual_moves_with_its_plane() {
             println!("({a},{c}) {t}: {rims} rims move with the plane");
             assert!(rims > 0);
         }
+    }
+}
+
+
+/// Square cuts at depths from the band to the size, each side of a pole.
+#[test]
+fn how_near_a_pole_a_cut_builds() {
+    if !on() {
+        return;
+    }
+    for (a, c) in radii_run() {
+        let e = egg((a, c));
+        let mut row = String::new();
+        let mut told = std::collections::BTreeSet::new();
+        for k in [10.5, 15.0, 30.0, 100.0, 300.0, 1e3, 3e3, 1e4, 3e4, 1e5, 3e5, 1e6] {
+            let w = 1.5 * a;
+            let s = block((-w, w), (c - k * eps(), 1.6 * c), (-w, w));
+            let got = topo::subtract(&e, &s, tol());
+            row += match &got {
+                Ok(_) => " +",
+                Err(_) => " -",
+            };
+            if let Err(x) = got {
+                told.insert(format!("{x}").chars().take(300).collect::<String>());
+                if let BooleanError::ResultInvalid { findings } = &x {
+                    println!("  k {k}: {findings:?}");
+                }
+            }
+        }
+        println!("({a}, {c}) at eps {:e}:{row} {told:?}", eps());
     }
 }
