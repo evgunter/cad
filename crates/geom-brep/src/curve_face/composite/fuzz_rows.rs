@@ -53,10 +53,10 @@ pub(super) fn surface(k: usize) -> Surface<f64> {
             frame: frame(at),
             radius: geom::Radius::fixture(0.45, geom_core::Tol::witness()),
         },
-        3 => Surface::Cone {
-            frame: frame(Point3::new(0.5, 0.0, -0.8)),
-            slope: geom::ConeSlope::fixture([0.4, 2.5][k / 5 % 2]),
-        },
+        3 => Surface::Cone(geom::Cone::at_apex(
+            frame(Point3::new(0.5, 0.0, -0.8)),
+            geom::ConeSlope::fixture([0.4, 2.5][k / 5 % 2]),
+        )),
         _ => Surface::Torus {
             frame: frame(at),
             ring: geom::RingTorus::fixture(0.35, 0.12, geom_core::Tol::witness()),
