@@ -968,7 +968,7 @@ fn posed_meetings<T: geom::StoresFoot>(
     };
     let root = |found: &mut Found<T>, c| match planes {
         Coplanarity::Read => posed(found, a, b, c, band),
-        Coplanarity::Given => found.read_placed(a, b, c, band),
+        Coplanarity::Given => found.read_placed(a, b, c, Backed::ByOnePlane, band),
     };
     match pose {
         Pose::Run { sense, at, margin } => {
@@ -1057,7 +1057,14 @@ fn posed<T: geom::StoresFoot>(
     band: Band,
 ) {
     let Some(bound) = c.bound else {
-        found.read(a, b, c, band);
+        // The crossing of two lines is their closest pair, a point on each, and
+        // each edge is asked with its own.
+        let lines = [a, b].map(|s| matches!(s.carrier(), geom::Curve3::Line(_)));
+        if matches!(c.root, Root::Crossing) && lines == [true; 2] {
+            found.read_placed(a, b, c, Backed::ByItsGap, band);
+        } else {
+            found.read(a, b, c, band);
+        }
         return;
     };
     match bound.spans {
@@ -1491,6 +1498,16 @@ impl<T: Decide> Pair<T> {
 /// window it composes with ([`window_off`]), which reads no gap again.
 type GapRead = Result<geom_core::Decided, Indeterminate>;
 
+/// What a placed root of two curves rests on ([`Found::read_placed`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Backed {
+    /// The one plane that both curves are given in: a gap past the band
+    /// contradicts it.
+    ByOnePlane,
+    /// Nothing but the gap: two lines cross in space where it is zero.
+    ByItsGap,
+}
+
 /// **How [`Found::read_with`] reads a polished pair on both spans**, with
 /// each parameter's place read once.
 enum CandidateRead {
@@ -1533,7 +1550,17 @@ fn pair_both<T: Decide>(
     (on_a, on_b): (PlaceRead, PlaceRead),
     band: Band,
 ) -> (Both<T>, GapRead) {
-    let gap = pair.gap(band);
+    pair_with(a, b, pair, (on_a, on_b), pair.gap(band))
+}
+
+/// [`pair_both`], its `gap` read by the caller.
+fn pair_with<T: Decide>(
+    a: &Span<'_, T>,
+    b: &Span<'_, T>,
+    pair: &Pair<T>,
+    (on_a, on_b): (PlaceRead, PlaceRead),
+    gap: Result<geom_core::Decided, Escalation<MeetRead>>,
+) -> (Both<T>, GapRead) {
     let Ok(geom_core::Decided {
         sign: geom_core::Sign::Zero,
         margin,
@@ -1565,6 +1592,49 @@ fn pair_both<T: Decide>(
         both(side(a, pair.ta, on_a.place), side(b, pair.tb, on_b.place)),
         gap.map_err(Escalation::erased),
     )
+}
+
+/// **How far apart two lines pass**, `pair` their closest pair
+/// (`MeetRead::PairGap`): how far the point on the one stands off the other.
+///
+/// It is not the distance between the two points. Each is placed along its own
+/// line to a rounding over the sine of their angle, which two shallow lines
+/// make far larger than the band, and a distance to a line does not feel that.
+/// Over a box each point's distance is every member's, so the second is asked
+/// where the first leaves it open, and the order of the two chooses no answer.
+///
+/// # Errors
+///
+/// The reading of the first, where neither decides.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: one distance read from either of its two points; the record of the one that decides is kept, and what the other left open is of the same distance"
+)]
+fn lines_gap<T: Decide>(
+    a: &Span<'_, T>,
+    b: &Span<'_, T>,
+    pair: &Pair<T>,
+    band: Band,
+) -> Result<geom_core::Decided, Escalation<MeetRead>> {
+    let off = |span: &Span<'_, T>, q: Point3<T>| {
+        geom_core::k_stats::detached(|| {
+            let geom::Curve3::Line(line) = span.carrier() else {
+                unreachable!("the closest pair of two lines is of two lines")
+            };
+            let gap = geom_core::Margin::of(line.distance(q));
+            geom_core::k_stats::decide_reported(MeetRead::PairGap, gap, band)
+        })
+    };
+    let (first, record) = off(b, pair.on_a);
+    if first.is_err() {
+        let (second, other) = off(a, pair.on_b);
+        if second.is_ok() {
+            geom_core::k_stats::splice(other);
+            return second;
+        }
+    }
+    geom_core::k_stats::splice(record);
+    first
 }
 
 /// **The meetings a reader has found, and the refusals it holds**, read
@@ -1676,8 +1746,23 @@ impl<T: Decide> Found<T> {
     /// root: in the band's gap it escalates, and past the band the root is
     /// no point of both curves, which refuses and is never read as no
     /// meeting. A place decided off a span needs no gap.
-    fn read_placed(&mut self, a: &Span<'_, T>, b: &Span<'_, T>, c: Candidate<T>, band: Band)
-    where
+    ///
+    /// **The crossing of two lines is read so too** ([`Backed::ByItsGap`]):
+    /// their closest pair, `c.ta` and `c.tb` its two points. Two edges come
+    /// closest there where it lies on both of them, and at an end of one
+    /// otherwise. So its gap is the edges' distance where both places are
+    /// inside, and past the band they do not meet there; and a pair past an end
+    /// of either edge is no point of both, whatever the other edge says, since
+    /// the edges then come closest at an end, and each end is a candidate of its
+    /// own.
+    fn read_placed(
+        &mut self,
+        a: &Span<'_, T>,
+        b: &Span<'_, T>,
+        c: Candidate<T>,
+        backed: Backed,
+        band: Band,
+    ) where
         T: geom::StoresFoot,
     {
         // The gap is between the places a meeting reports, on each span's
@@ -1695,7 +1780,12 @@ impl<T: Decide> Found<T> {
                 places.1.open.stands();
                 return Ok(None);
             }
-            match pair_both(a, b, &pair, places, band) {
+            let read = match backed {
+                Backed::ByOnePlane => pair_both(a, b, &pair, places, band),
+                Backed::ByItsGap => pair_with(a, b, &pair, places, lines_gap(a, b, &pair, band)),
+            };
+            match read {
+                (Ok(None), _) if backed == Backed::ByItsGap => Ok(None),
                 (Ok(None), _) => Err(MeetFault::Unsettled(Unsettled::Meter {
                     row: MeetRead::PairGap.erased(),
                 })),
@@ -2499,6 +2589,8 @@ mod meet_oracle;
 mod meet_rows;
 #[cfg(test)]
 mod meridian_rows;
+#[cfg(test)]
+mod no_run_over_a_box_rows;
 #[cfg(test)]
 mod one_curve_rows;
 #[cfg(test)]
