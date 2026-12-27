@@ -241,3 +241,5 @@ PR 11796: fix pass frozen at 3dcc0edfa1; R1 lane (d2) reads the fixes from 15:08
 PR 11910 (a plane cuts a spheroid at any angle, piece 2 of the plane cut): letter H, tier **dual**, as its row and the dispatch said; logged 2026-12-27T15:24:16Z, before any draw. Frozen head b4be91e449, base ovoid/plane-cuts-spheroid at d6b21e8220.
 
 PR 11910: byte 29, 2026-12-27T15:24:25Z, arm OF. Protocol 1a8bbd3642. R1 lane v8, R2 lane y5, local agents.
+
+PR 11796: R1 second reading delivered 17:06Z, 0/2/6, 7fa0e7f1b2.
