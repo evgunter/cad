@@ -922,7 +922,8 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
 
     /// The discards that are a line a face was parted along, where one of
     /// `boundary`, half-edges of `body`, runs along it: an edge that is a seam
-    /// of the line's, all of it or a part, or was made of one ([`Self::made_of`]).
+    /// of the line's, or was made of one ([`Self::made_of`]). A line borders its own
+    /// edge from end to end, and nothing along a part ([`Discard::partly`]).
     fn lines_along(
         &self,
         body: &Body<T>,
@@ -930,15 +931,18 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
     ) -> BTreeSet<usize> {
         let line = |d: &Discard<K, T>| matches!(d.region.region().cell(), RegionCell::Line(_));
         let lines = || self.discards.iter().enumerate().filter(|(_, d)| line(d));
-        let along =
-            |d: &Discard<K, T>, e| d.seams.contains(&e) || d.partly.iter().any(|p| p.seam == e);
+        debug_assert!(lines().all(|(_, d)| d.partly.is_empty()));
         let mut out = BTreeSet::new();
         if lines().next().is_none() {
             return out;
         }
         for he in boundary {
             self.made_of(body, edge_and_across(body, he).0, |up| {
-                out.extend(lines().filter(|(_, d)| along(d, up)).map(|(i, _)| i));
+                out.extend(
+                    lines()
+                        .filter(|(_, d)| d.seams.contains(&up))
+                        .map(|(i, _)| i),
+                );
                 false
             });
         }
