@@ -396,9 +396,9 @@ The door is `screw_sweep`, and its steps, stances and refusals are
   among them (`work/newverbs/a-rim-that-meets-a-cylinder-nearly-square-refuses.md`);
 - a cut that takes a window out of a wall, as a groove in a twisted bar does
   (`work/newverbs/a-cut-that-leaves-a-hole-in-a-wall-is-not-measured.md`);
-- a share of cuts by a cylinder in ordinary poses, of a round wire and a
-  twisted bar most of all
-  (`work/newverbs/a-thread-is-refused-in-ordinary-poses-by-four-readers.md`);
+- a cylinder within some micrometres of a corner of the section, or that
+  grazes a round wire
+  (`work/newverbs/a-cylinder-that-grazes-a-section-is-undecided.md`);
 - a cylinder's cut of a long thread in a time that does not grow with its turns
   (`work/newverbs/a-long-threads-column-is-certified-chord-by-chord.md`), above
   all at a tight tolerance

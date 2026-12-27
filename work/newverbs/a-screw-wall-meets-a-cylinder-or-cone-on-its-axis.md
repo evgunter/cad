@@ -29,8 +29,8 @@ What it does not serve has rows of its own:
   (`a-rim-that-meets-a-cylinder-nearly-square-refuses`);
 - a cut that leaves a hole in a wall
   (`a-cut-that-leaves-a-hole-in-a-wall-is-not-measured`);
-- ordinary poses that a general reader leaves undecided
-  (`a-thread-is-refused-in-ordinary-poses-by-four-readers`);
+- a radius a hair off a corner of the section, and a round wire that is grazed
+  (`a-cylinder-that-grazes-a-section-is-undecided`);
 - the time that a long thread takes
   (`a-long-threads-column-is-certified-chord-by-chord`), and at a tight
   tolerance (`a-long-threads-chords-are-placed-among-its-rows-by-a-general-reader`).
