@@ -353,7 +353,6 @@ use geom_core::{
 };
 
 use crate::body::Body;
-use crate::boolean::{ContactKind, ContactRecords};
 use crate::boxes::{edge_box, face_box, sweep_pad};
 #[cfg(test)]
 use crate::chart_region::RegionLane;
@@ -370,6 +369,7 @@ use crate::solid_contain::SolidContainment;
 use crate::straight_edge::CarrierRead;
 use crate::sweep_trace::SweepPairs;
 use crate::touch_arc::{self, Facing, Halves, TouchUnsaid};
+use crate::{ContactKind, ContactRecords};
 
 use crate::link::{
     ChordReach, CrossingReach, CurvedUnread, FaceSector, Germ, Hold, Link, Planar, RestReach,
@@ -2566,7 +2566,7 @@ fn pair_region_verified<T: crate::props::AtRestPolicy>(
     let Some(lane) = region else {
         return Ok(Err(AttemptEnd::Unread));
     };
-    match crate::boolean::rest_pair_verdict(body, fa, body, fb, band) {
+    match crate::contact_verify::rest_pair_verdict(body, fa, body, fb, band) {
         Ok(crate::contact::RestVerdict::Rest(_)) => {}
         Ok(_) => return Ok(Ok(meets_sign(false))),
         // A refusal in band is on the attempt's frame, which the door reads.
@@ -3666,7 +3666,7 @@ enum PairContact<T: Real> {
 }
 
 /// What a declared pair's carriers are, read over both faces
-/// ([`crate::boolean::carrier_pair_relation`], over both faces).
+/// ([`crate::carrier_pair::carrier_pair_relation`], over both faces).
 enum OneCarrier {
     /// One carrier, the two faces' materials on one side of it where
     /// `aligned`, on its two sides otherwise. A coincidence the ladder
@@ -3692,7 +3692,7 @@ fn one_carrier<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> OneCarrier {
     use geom_brep::{CarrierEqError, CarrierRelation, CoincidenceMeasure};
-    match crate::boolean::carrier_pair_relation(body, fx, body, fy, band) {
+    match crate::carrier_pair::carrier_pair_relation(body, fx, body, fy, band) {
         Ok(Err(CarrierEqError::Undecided {
             coincidence: CoincidenceMeasure::Undecided(diag),
             ..
@@ -3753,8 +3753,8 @@ fn pair_contact<T: geom_brep::ScalarLanes>(
     if point::wall_on_plane(body, fx, fy, band).is_some() {
         return Some(PairContact::Point);
     }
-    match crate::boolean::tangent_pair_at_rest(body, fx, fy, band) {
-        Ok(crate::boolean::RestTangent::Locus {
+    match crate::touch_at_rest::tangent_pair_at_rest(body, fx, fy, band) {
+        Ok(crate::touch_at_rest::RestTangent::Locus {
             carrier: geom::Curve3::Line(geom::Line { dir, .. }),
             ..
         }) => Some(PairContact::Line(dir.get().normalize())),
@@ -4531,7 +4531,7 @@ fn snapshot<T: Decide>(body: &Body<T>) -> Geo<T> {
     // still read its point, and a touch there is its edge's.
     let conventional = resolved
         .iter()
-        .filter(|&&(k, _, _)| crate::boolean::is_conventional_vertex(body, k))
+        .filter(|&&(k, _, _)| crate::cell::is_conventional_vertex(body, k))
         .filter_map(|&(k, _, _)| {
             let he = body.vertices.get(k)?.emanating?;
             Some((k, body.half_edges.get(he)?.edge))
@@ -7300,19 +7300,19 @@ fn wall_along_face<T: crate::props::AtRestPolicy>(
     use crate::contact::{TangentRow, TangentRuling, TangentVerdict};
     use geom_brep::CarrierRelation;
     let in_band = Err(BesideUnread::Touch(TouchUnread::InBand));
-    match crate::boolean::carrier_pair_relation(body, wall, body, face, band) {
+    match crate::carrier_pair::carrier_pair_relation(body, wall, body, face, band) {
         Ok(Ok(Some(CarrierRelation::SameOpposite))) => return Ok(Beside::Clear),
         Ok(Ok(Some(CarrierRelation::SameOriented))) => return Ok(Beside::Behind),
         Ok(Ok(Some(CarrierRelation::Distinct) | None))
-        | Err(crate::boolean::PairUnread::OutsideInventory) => {}
+        | Err(crate::carrier_pair::PairUnread::OutsideInventory) => {}
         Ok(Err(_)) => return in_band,
-        Err(crate::boolean::PairUnread::Extent(_)) => {
+        Err(crate::carrier_pair::PairUnread::Extent(_)) => {
             return Err(BesideUnread::Touch(TouchUnread::Curved(
                 CurvedUnread::Unreadable,
             )));
         }
     }
-    match crate::boolean::tangent_table_along(body, [wall, face], (&e.carrier(), span), band)
+    match crate::touch_at_rest::tangent_table_along(body, [wall, face], (&e.carrier(), span), band)
         .map_err(BesideUnread::Table)?
     {
         TangentVerdict::Touch(_) => Ok(Beside::Clear),
@@ -9173,7 +9173,7 @@ enum CrossingBacking {
 ///    is declared);
 /// 2. the pair's two planes are one carrier, and its materials lie on
 ///    opposite sides of it: the pair's carrier relation
-///    ([`crate::boolean::carrier_pair_relation`]) reads
+///    ([`crate::carrier_pair::carrier_pair_relation`]) reads
 ///    `SameOpposite`, the reading the confirm pass reads the same pair
 ///    by ([`pair_contact`]), read over both faces. `SameOriented`
 ///    is [`CrossingSideVerdict::SameSide`], and two distinct planes
@@ -10443,7 +10443,7 @@ pub(crate) fn area_unread_samples(a: FaceKey, b: FaceKey) -> Vec<(&'static str, 
 }
 
 /// **Door 1's reading of a face pair** (the face-pair door's carrier
-/// reading, `boolean::carrier_pair::carrier_pair_decided`), as the
+/// reading, `carrier_pair::carrier_pair_decided`), as the
 /// census's face-pair readers take it: one carrier decided, which way
 /// the senses lie and the margin that decided it; a reading Door 1
 /// could not decide; two carriers; a pair that Door 1 has no datum to
@@ -10463,13 +10463,13 @@ enum DoorOne {
     /// Decided two carriers.
     Neither,
     /// Two spline faces not decided one, which says nothing of what they
-    /// share ([`crate::boolean::PairVerdict::relation`]).
+    /// share ([`crate::carrier_pair::PairVerdict::relation`]).
     Splines,
     /// The two faces stand clear, whatever their carriers are
     /// ([`stand_clear`]).
     Clear,
     /// The door has no reading of the pair, and why.
-    Unread(crate::boolean::PairUnread),
+    Unread(crate::carrier_pair::PairUnread),
 }
 
 /// [`DoorOne`] of the faces `fa`, `fb` of the body whose balls `balls`
@@ -10629,8 +10629,8 @@ fn door_one_read<T: geom_brep::ScalarLanes>(
     fa: FaceKey,
     fb: FaceKey,
 ) -> DoorOne {
-    use crate::boolean::PairVerdict;
-    match crate::boolean::held_pair_decided(balls, fa, fb) {
+    use crate::carrier_pair::PairVerdict;
+    match crate::carrier_pair::held_pair_decided(balls, fa, fb) {
         Ok(Ok(PairVerdict::One(one))) => DoorOne::One {
             aligned: one.aligned(),
             margin: one.margin(),
@@ -10675,7 +10675,7 @@ fn one_side<T: geom_brep::ScalarLanes>(
 /// different solids meeting over an area are one pair, decided once.
 ///
 /// - **Door 1**: the face-pair door's carrier reading
-///   (`boolean::carrier_pair::carrier_pair_decided`) decides one carrier,
+///   (`carrier_pair::carrier_pair_decided`) decides one carrier,
 ///   a margin decided Zero, and which way the senses lie.
 /// - **Opposed**, the material on either side of the carrier: Door 2,
 ///   the declared-pair overlap door on Door 1's premise
@@ -10933,10 +10933,13 @@ pub(crate) struct UnpartedPair {
 }
 
 /// **The pairs of faces of `body` that `asked` names and nothing parts**
-/// ([`faces_apart`]), each with whether `records` states that the two meet.
+/// ([`faces_stand_apart`]), each with whether `records` states that the two meet.
 /// The census says "could not look" between solids only
 /// ([`backstop_face_proximity`]), so of two faces of one solid its silence is
 /// no answer, and this is asked instead.
+///
+/// The faces' own error rests on tier 3's local checks, so `body` is one that
+/// has passed them: a Boolean asks this of its result, finished.
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the census's BVH pre-filter,
 // spatial-index driver code over the C10 tree
 pub(crate) fn unparted<T: Decide + crate::props::AtRestPolicy + Bounds>(
@@ -10954,7 +10957,7 @@ pub(crate) fn unparted<T: Decide + crate::props::AtRestPolicy + Bounds>(
     let faces = Class::build(CensusStrategy::Realized, boxes);
     meeting_pairs(&keys, &faces, JOINED_FACE_PAIRS, asked)
         .map(|at| at.map(|k| *candidate(&keys, k)))
-        .filter(|&[x, y]| !faces_apart((body, x), (body, y), &[], pad, band))
+        .filter(|&[x, y]| faces_stand_apart((body, x), (body, y), &[], band) != Some(true))
         .map(|faces| UnpartedPair {
             faces,
             stated: tied(body, records, faces),
@@ -12287,9 +12290,9 @@ fn sweep_conformal_patches<T: crate::props::AtRestPolicy>(
 /// solid on distinct carriers that touch along their closed-form
 /// tangent line through both interiors, read on the lane that confirms
 /// a face–face record on two carriers
-/// ([`crate::boolean::tangent_pair_at_rest`], then
-/// [`crate::boolean::rest_line_in_both_faces`], then
-/// [`crate::boolean::tangent_table_at_rest`], where an in-band κ_rel
+/// ([`crate::touch_at_rest::tangent_pair_at_rest`], then
+/// [`crate::touch_at_rest::rest_line_in_both_faces`], then
+/// [`crate::touch_at_rest::tangent_table_at_rest`], where an in-band κ_rel
 /// escalates).
 ///
 /// - A void crescent (a rod resting on a plate, bridged into one
@@ -12432,7 +12435,7 @@ fn meet_fault(on: core::fmt::Arguments<'_>, fault: MeetFault) -> ! {
     }
 }
 
-/// What [`crate::boolean::rest_line_in_both_faces`] leaves unread on a
+/// What [`crate::touch_at_rest::rest_line_in_both_faces`] leaves unread on a
 /// two-carrier face pair, as the census reports it.
 fn line_unread(
     a: FaceKey,
@@ -12515,20 +12518,21 @@ fn same_solid_tangent_pair<T: Decide + crate::props::AtRestPolicy>(
     errors: &mut PairFindings,
 ) -> CandidateRead {
     use crate::contact::TangentVerdict;
-    let (carrier, overlap, reach) = match crate::boolean::tangent_pair_at_rest(body, a, b, band) {
-        Ok(crate::boolean::RestTangent::Locus {
-            carrier,
-            overlap,
-            reach,
-        }) => (carrier, overlap, reach),
-        Ok(rest) => return rest.into(),
-        Err(refusal) => {
-            errors.push(pair_lane_refused(a, b, refusal));
-            return CandidateRead::Unread;
-        }
-    };
+    let (carrier, overlap, reach) =
+        match crate::touch_at_rest::tangent_pair_at_rest(body, a, b, band) {
+            Ok(crate::touch_at_rest::RestTangent::Locus {
+                carrier,
+                overlap,
+                reach,
+            }) => (carrier, overlap, reach),
+            Ok(rest) => return rest.into(),
+            Err(refusal) => {
+                errors.push(pair_lane_refused(a, b, refusal));
+                return CandidateRead::Unread;
+            }
+        };
     let at = witness(carrier.eval(geom::mid_param(overlap.0, overlap.1)));
-    let line = match crate::boolean::rest_line_in_both_faces(
+    let line = match crate::touch_at_rest::rest_line_in_both_faces(
         body,
         [a, b],
         (carrier, overlap, reach),
@@ -12542,7 +12546,7 @@ fn same_solid_tangent_pair<T: Decide + crate::props::AtRestPolicy>(
             return CandidateRead::Unread;
         }
     };
-    match crate::boolean::tangent_table_at_rest(&line, band) {
+    match crate::touch_at_rest::tangent_table_at_rest(&line, band) {
         TangentVerdict::Touch(_) => errors.push(ValidationError::UnrecordedContact {
             contact: CensusContact::FaceFaceTangent {
                 finding: crate::contact::ContactFinding {
@@ -15961,7 +15965,7 @@ pub(crate) fn answered_in_band(
 /// that of each: is THIS
 /// coincidence geometrically real. Arm 2's question is different in
 /// kind: where does one instance sit relative to another. No record
-/// type in [`crate::boolean::ContactRecords`] states a placement
+/// type in [`crate::ContactRecords`] states a placement
 /// relation, so no set of them can answer it, and the confirm pass
 /// never asks. A solid pair carrying records is therefore examined
 /// here exactly like a pair carrying none.
@@ -17901,14 +17905,14 @@ enum Reading {
 ///   ([`point::face_face`]).
 /// - **Two other carriers**: the closed-form tangent line they derive
 ///   and both faces' extents along it
-///   ([`crate::boolean::tangent_pair_at_rest`]). Extents definitely
+///   ([`crate::touch_at_rest::tangent_pair_at_rest`]). Extents definitely
 ///   apart are stale. Where they meet, the line is read through both
 ///   faces the way the op reads it
 ///   ([`crate::line_runs::line_through_both_faces`]): every station out
 ///   of either is stale, whatever the two faces' sides, since a pair the
 ///   line misses does not meet. Some station inside both reads the
 ///   table along it, sides included
-///   ([`crate::boolean::tangent_table_at_rest`]), which confirms or
+///   ([`crate::touch_at_rest::tangent_table_at_rest`]), which confirms or
 ///   contradicts the record; inside one solid, a ruling the body's
 ///   sides make a defect ([`sides_defect`]: a material crescent, or
 ///   material on both sides of a face) is that defect, which no record
@@ -17944,7 +17948,7 @@ fn confirm_face_pair<T: crate::props::AtRestPolicy>(
     // patch, which the patch door reads (and refuses in band). A
     // coincidence read over a span past the band is no patch: its
     // escalation is the finding.
-    match crate::boolean::carrier_pair_relation(body, a, body, b, band) {
+    match crate::carrier_pair::carrier_pair_relation(body, a, body, b, band) {
         Ok(Err(geom_brep::CarrierEqError::Undecided {
             coincidence: geom_brep::CoincidenceMeasure::Undecided(diag),
             ..
@@ -17953,7 +17957,7 @@ fn confirm_face_pair<T: crate::props::AtRestPolicy>(
             return;
         }
         Ok(Ok(Some(geom_brep::CarrierRelation::Distinct) | None))
-        | Err(crate::boolean::PairUnread::OutsideInventory) => {}
+        | Err(crate::carrier_pair::PairUnread::OutsideInventory) => {}
         Ok(Ok(_) | Err(geom_brep::CarrierEqError::Undecided { .. })) => {
             confirm_patch(body, geo, (a, b), (band, region), reading, errors);
             return;
@@ -17962,7 +17966,7 @@ fn confirm_face_pair<T: crate::props::AtRestPolicy>(
             errors.undecided(diag);
             return;
         }
-        Err(crate::boolean::PairUnread::Extent(_)) => {
+        Err(crate::carrier_pair::PairUnread::Extent(_)) => {
             errors.push(pair_lane_refused(
                 a,
                 b,
@@ -17988,30 +17992,31 @@ fn confirm_face_pair<T: crate::props::AtRestPolicy>(
         },
         verdict,
     };
-    let (carrier, overlap, reach) = match crate::boolean::tangent_pair_at_rest(body, a, b, band) {
-        Ok(crate::boolean::RestTangent::Apart) => {
-            errors.push(stale);
-            return;
-        }
-        Ok(crate::boolean::RestTangent::Locus {
-            carrier,
-            overlap,
-            reach,
-        }) => (carrier, overlap, reach),
-        Ok(crate::boolean::RestTangent::NotTangent(verdict)) => {
-            errors.push(contradicted(verdict));
-            return;
-        }
-        Ok(crate::boolean::RestTangent::NoLocus { skew }) => {
-            if skew {
-                match point::skew_cylinders(body, a, b, band, errors) {
-                    point::SkewRead::Point(point::Read::Stale) => errors.push(stale),
-                    point::SkewRead::Point(_) => {}
-                    point::SkewRead::NotTangent(verdict) => errors.push(contradicted(verdict)),
-                }
+    let (carrier, overlap, reach) =
+        match crate::touch_at_rest::tangent_pair_at_rest(body, a, b, band) {
+            Ok(crate::touch_at_rest::RestTangent::Apart) => {
+                errors.push(stale);
                 return;
             }
-            errors.push(pair_lane_refused(
+            Ok(crate::touch_at_rest::RestTangent::Locus {
+                carrier,
+                overlap,
+                reach,
+            }) => (carrier, overlap, reach),
+            Ok(crate::touch_at_rest::RestTangent::NotTangent(verdict)) => {
+                errors.push(contradicted(verdict));
+                return;
+            }
+            Ok(crate::touch_at_rest::RestTangent::NoLocus { skew }) => {
+                if skew {
+                    match point::skew_cylinders(body, a, b, band, errors) {
+                        point::SkewRead::Point(point::Read::Stale) => errors.push(stale),
+                        point::SkewRead::Point(_) => {}
+                        point::SkewRead::NotTangent(verdict) => errors.push(contradicted(verdict)),
+                    }
+                    return;
+                }
+                errors.push(pair_lane_refused(
                 a,
                 b,
                 crate::contact::ContactRefusal::NotCertifiable {
@@ -18021,15 +18026,15 @@ fn confirm_face_pair<T: crate::props::AtRestPolicy>(
                     reach: crate::contact::ContactReach::NoLane,
                 },
             ));
-            return;
-        }
-        Err(refusal) => {
-            errors.push(pair_lane_refused(a, b, refusal));
-            return;
-        }
-    };
+                return;
+            }
+            Err(refusal) => {
+                errors.push(pair_lane_refused(a, b, refusal));
+                return;
+            }
+        };
     let at = witness(carrier.eval(geom::mid_param(overlap.0, overlap.1)));
-    let through = crate::boolean::rest_line_in_both_faces(
+    let through = crate::touch_at_rest::rest_line_in_both_faces(
         body,
         [a, b],
         (carrier, overlap, reach),
@@ -18053,7 +18058,7 @@ fn confirm_face_pair<T: crate::props::AtRestPolicy>(
     use crate::contact::{ContactVerdict, TangentVerdict};
     let one_solid =
         body.solid_of_face(a).is_some() && body.solid_of_face(a) == body.solid_of_face(b);
-    match crate::boolean::tangent_table_at_rest(&line, band) {
+    match crate::touch_at_rest::tangent_table_at_rest(&line, band) {
         TangentVerdict::Touch(_) => {}
         TangentVerdict::Ruled(ruling) => {
             errors.push(match one_solid.then(|| sides_defect(a, b, at, ruling)) {
@@ -18171,13 +18176,7 @@ fn confirm_vertex_on_face<T: geom_brep::ScalarLanes>(
     };
     // A body edited after its records were made can leave a record's
     // vertex on its face's boundary: incident, so not a contact.
-    if crate::boolean::incident(
-        body,
-        [
-            crate::boolean::Cell::Vertex(vertex),
-            crate::boolean::Cell::Face(face),
-        ],
-    ) {
+    if crate::cell::incident(body, [crate::Cell::Vertex(vertex), crate::Cell::Face(face)]) {
         errors.push(stale);
         return;
     }
@@ -18226,13 +18225,7 @@ fn confirm_vertex_on_edge<T: geom::StoresFoot>(
     // A body edited after its records were made can leave a record's
     // vertex at its edge's end: incident, so not a contact.
     if body.get_edge(edge).is_none()
-        || crate::boolean::incident(
-            body,
-            [
-                crate::boolean::Cell::Vertex(vertex),
-                crate::boolean::Cell::Edge(edge),
-            ],
-        )
+        || crate::cell::incident(body, [crate::Cell::Vertex(vertex), crate::Cell::Edge(edge)])
     {
         errors.push(stale);
         return;
@@ -18979,7 +18972,7 @@ fn rest_door<T: geom_brep::ScalarLanes>(
     face_b: FaceKey,
     band: Band,
 ) -> Result<crate::contact::RestVerdict, ValidationError> {
-    crate::boolean::rest_pair_verdict(body, face_a, body, face_b, band)
+    crate::contact_verify::rest_pair_verdict(body, face_a, body, face_b, band)
         .map_err(|refusal| pair_lane_refused(face_a, face_b, refusal))
 }
 
@@ -28404,7 +28397,8 @@ mod torn_reach_rows {
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod records_by_carrier {
     use super::*;
-    use crate::boolean::{Cell, ContactRecords};
+    use crate::Cell;
+    use crate::ContactRecords;
     use crate::test_support_fixtures::{CylFrame, brick, cyl_wall_sheet, plant_disc_face};
     use geom_core::Tol;
 
@@ -28704,7 +28698,8 @@ mod records_by_carrier {
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod incident_after_an_edit {
     use super::*;
-    use crate::boolean::{Cell as BCell, ContactRecords};
+    use crate::Cell as BCell;
+    use crate::ContactRecords;
     use crate::test_support_fixtures::prism_z;
     use geom_core::Tol;
 
@@ -28768,7 +28763,7 @@ mod incident_after_an_edit {
             };
             if live {
                 assert!(
-                    crate::boolean::incident(&body, [x, y]),
+                    crate::cell::incident(&body, [x, y]),
                     "{x:?}, {y:?}: the edit made the live pair incident"
                 );
                 made_incident += 1;
@@ -28796,7 +28791,7 @@ mod incident_after_an_edit {
 }
 
 /// **What a face–face record on two carriers confirms**
-/// ([`crate::boolean::tangent_pair_at_rest`]): faces apart along the
+/// ([`crate::touch_at_rest::tangent_pair_at_rest`]): faces apart along the
 /// line, the line off a face, materials overlapping in an internal
 /// tangency, no closed-form locus; and what a straight edge–face record
 /// backs.
@@ -28804,7 +28799,8 @@ mod incident_after_an_edit {
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod two_carrier_records {
     use super::*;
-    use crate::boolean::{Cell, ContactRecords};
+    use crate::Cell;
+    use crate::ContactRecords;
     use crate::test_support_fixtures::{CylFrame, brick, cyl_wall_sheet};
     use geom_core::Tol;
 
@@ -29887,8 +29883,8 @@ mod two_carrier_records {
             ];
             let r = rig(&outline, (-1.0, 5.0), (-0.5, 0.5));
             let b = Band::linear(Tol::witness()).unwrap();
-            let line = crate::boolean::tangent_pair_at_rest(&r.body, r.wall, r.top, b);
-            let Ok(crate::boolean::RestTangent::Locus {
+            let line = crate::touch_at_rest::tangent_pair_at_rest(&r.body, r.wall, r.top, b);
+            let Ok(crate::touch_at_rest::RestTangent::Locus {
                 carrier, overlap, ..
             }) = line
             else {
@@ -29926,8 +29922,8 @@ mod two_carrier_records {
                 (-0.5, 0.5),
             );
             let b = Band::linear(Tol::witness()).unwrap();
-            let line = crate::boolean::tangent_pair_at_rest(&r.body, r.wall, r.top, b);
-            let Ok(crate::boolean::RestTangent::Locus {
+            let line = crate::touch_at_rest::tangent_pair_at_rest(&r.body, r.wall, r.top, b);
+            let Ok(crate::touch_at_rest::RestTangent::Locus {
                 carrier, overlap, ..
             }) = line
             else {
@@ -30148,13 +30144,13 @@ mod two_carrier_records {
                     Tol::witness(),
                 );
                 let b = Band::linear(tol).unwrap();
-                let line = crate::boolean::tangent_pair_at_rest(&body, wall, cap, b);
+                let line = crate::touch_at_rest::tangent_pair_at_rest(&body, wall, cap, b);
                 let desc = match &line {
-                    Ok(crate::boolean::RestTangent::Locus { overlap, .. }) => {
+                    Ok(crate::touch_at_rest::RestTangent::Locus { overlap, .. }) => {
                         format!("Locus overlap {overlap:?}")
                     }
-                    Ok(crate::boolean::RestTangent::Apart) => "Apart".to_owned(),
-                    Ok(crate::boolean::RestTangent::NotTangent(verdict)) => {
+                    Ok(crate::touch_at_rest::RestTangent::Apart) => "Apart".to_owned(),
+                    Ok(crate::touch_at_rest::RestTangent::NotTangent(verdict)) => {
                         format!("NotTangent {verdict:?}")
                     }
                     Ok(_) => "no line".to_owned(),
@@ -30404,8 +30400,9 @@ mod two_carrier_records {
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod edge_face_residual {
     use super::*;
+    use crate::Cell;
     use crate::Contact;
-    use crate::boolean::{Cell, ContactRecords};
+    use crate::ContactRecords;
     use crate::test_support_fixtures::brick;
     use geom_core::Tol;
 
@@ -30479,7 +30476,7 @@ mod edge_face_residual {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod point_touch {
     use super::*;
-    use crate::boolean::Cell;
+    use crate::Cell;
     use crate::test_support_fixtures::{CylFrame, brick, cyl_wall_sheet};
     use geom_core::Tol;
 
@@ -30668,7 +30665,8 @@ mod point_touch {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod curved_edge_edge {
     use super::*;
-    use crate::boolean::{Cell, ContactRecords};
+    use crate::Cell;
+    use crate::ContactRecords;
     use crate::euler::{FaceSurface, MefSite, MevSite};
     use crate::test_support_fixtures::{brick, unit_cyl_sheet};
     use geom::{Curve3, Surface};
@@ -32349,6 +32347,40 @@ mod same_solid_tangent_lines {
             })
             .collect();
         (errors, said)
+    }
+
+    /// **Two nested walls 13ε apart are not parted, and 15ε apart are, however the
+    /// two are turned**: an arc inside another is clear of it in depth from their
+    /// axis alone, since no plane passes between them. That gap is read less both
+    /// faces' own error, 4ε, and past the band's 10ε. Red where [`unparted`] takes
+    /// off the boxes' pads, 24ε a pair.
+    #[test]
+    fn joined_curved_faces_are_parted_past_their_own_error_and_the_band() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let turned = geom_core::RigidMotion::rotation_about_normalized_axis(
+            Point3::origin(),
+            Vec3::new(1.0, 2.0, 3.0).normalize(),
+            0.7,
+        )
+        .unwrap();
+        for (gaps, parted) in [(13.0, false), (15.0, true)] {
+            let mut square = Body::<f64>::new();
+            let mut wall = |radius| {
+                let of = frame(0.0, radius, 1.0);
+                let (arc, height) = ((-1.0, 1.0), (0.0, 1.0));
+                cyl_wall_sheet_keyed(&mut square, of, CylKey::Bare, arc, height, tol).0
+            };
+            let walls = [wall(2.0), wall(2.0 - gaps * band.zero())];
+            crate::pcurves::mint_pcurves(&mut square, tol).unwrap();
+            square.merge_all_solids().unwrap();
+            let oblique = crate::transform_rigid(&square, &turned).unwrap();
+            for (pose, body) in [("square", &square), ("turned", &oblique)] {
+                let asked = |x, y| walls == [x, y] || walls == [y, x];
+                let left = unparted(body, &ContactRecords::default(), asked, band);
+                assert_eq!(left.is_empty(), parted, "{pose}, {gaps} tolerances");
+            }
+        }
     }
 
     /// Two unit rods side by side, touching along x = 1 with the void
@@ -34063,6 +34095,79 @@ mod decided_meeting_rows {
                 .iter()
                 .filter(|e| gap(e.predicate()))
                 .count()
+    }
+
+    /// **Two flat faces 20ε apart are parted, and 8ε apart are not**: the
+    /// question a Boolean asks of pieces it joins takes off the faces' own error,
+    /// 4ε a pair. Red where it takes off the boxes' pads, 24ε a pair.
+    #[test]
+    fn joined_faces_are_parted_past_their_own_error_and_the_band() {
+        let tol = Tol::witness();
+        for (gaps, parted) in [(8.0, false), (20.0, true)] {
+            let brick =
+                |x| crate::test_support_fixtures::brick::<f64>(x, (0.0, 1.0), (0.0, 1.0), tol);
+            let mut body = brick((0.0, 1.0));
+            let near = 1.0 + gaps * band().zero();
+            crate::graft_disjoint_all_keyed(&mut body, &brick((near, near + 1.0))).unwrap();
+            // The two walls that face each other across the gap.
+            let square_on = |x: f64| {
+                let of = |&f: &FaceKey| {
+                    let mut at = super::face_vertices(&body, f).into_iter();
+                    at.all(|v| {
+                        let point = crate::readback::vertex_point(&body, v).unwrap();
+                        (point.x - x).abs() < band().zero()
+                    })
+                };
+                body.faces.keys().find(of).unwrap()
+            };
+            let walls = [square_on(1.0), square_on(near)];
+            let asked = |x, y| walls == [x, y] || walls == [y, x];
+            let left = super::unparted(&body, &ContactRecords::default(), asked, band());
+            assert_eq!(left.is_empty(), parted, "{gaps} tolerances");
+            assert!(left.iter().all(|pair| !pair.stated), "{gaps} tolerances");
+        }
+    }
+
+    /// **Over a box of gaps from 8ε to 20ε two flat faces are left unparted, with an
+    /// escalation that a smaller box may answer.** A drive reads a node's first one
+    /// to split its box, so the refusal behind an unparted pair does not stand as
+    /// final there. Red where the pair leaves none, or one that no smaller box
+    /// decides.
+    #[test]
+    fn joined_faces_over_a_box_across_the_bound_say_a_smaller_box_may_part_them() {
+        use geom_core::{Interval, Vec3, test_support::RawEnds as _};
+        let tol = Tol::witness();
+        let zero = band().zero();
+        let brick = |x, y| crate::test_support_fixtures::brick::<Interval>(x, y, (0.0, 1.0), tol);
+        let mut body = brick((0.0, 1.0), (0.0, 1.0));
+        let away = Interval::from_bounds(8.0 * zero, 20.0 * zero);
+        let still = Interval::from_bounds(0.0, 0.0);
+        let by = geom_core::RigidMotion::translation(Vec3::new(away, still, still)).unwrap();
+        let other = crate::transform_rigid(&brick((1.0, 2.0), (0.3, 1.3)), &by).unwrap();
+        crate::graft_disjoint_all_keyed(&mut body, &other).unwrap();
+        // The second stands along the wall too, so that their anchors are not in band.
+        // The two walls that face each other, by where their corners stand.
+        let square_on = |lo: f64, hi: f64| {
+            let of = |&f: &FaceKey| {
+                let mut at = super::face_vertices(&body, f).into_iter();
+                at.all(|v| {
+                    let x = crate::readback::vertex_point(&body, v).unwrap().x;
+                    x.lo() > lo && x.hi() < hi
+                })
+            };
+            body.faces.keys().find(of).unwrap()
+        };
+        let walls = [
+            square_on(1.0 - zero, 1.0 + zero),
+            square_on(1.0 + zero, 1.0 + 30.0 * zero),
+        ];
+        let asked = |x, y| walls == [x, y] || walls == [y, x];
+        let bracket = k_stats::Bracket::open();
+        let left = super::unparted(&body, &ContactRecords::default(), asked, band());
+        let read = bracket.finish();
+        assert_eq!(left.len(), 1);
+        let first = read.escalations.first().expect("an undecided gap");
+        assert_eq!(crate::clearance::sliver(&first.source), None, "{first:?}");
     }
 
     /// **Arm 1 asks the gap search only of a pair nothing decided
@@ -35791,7 +35896,7 @@ mod edges_meet_rows {
     /// **The confirm and the carry read a pair through [`edges_meet`]
     /// alone.** The record's confirm (`confirm_edge_edge`) dispatches
     /// through it and spells neither lane; the carry's placement
-    /// (`boolean::records::landings`) reads two minted edges through the
+    /// (`contact_records::landings`) reads two minted edges through the
     /// confirm's door to it; the boolean's door reads none. Red where a
     /// reader spells the lanes again.
     #[test]
@@ -35815,8 +35920,8 @@ mod edges_meet_rows {
             confirm.contains("edges_meet(body, geo"),
             "the confirm dispatches through the one reading"
         );
-        let records = include_str!("boolean/records.rs");
-        let landings = body_of(records, "pub(in crate::boolean) fn landings<");
+        let records = include_str!("contact_records.rs");
+        let landings = body_of(records, "fn landings<");
         assert!(
             landings.contains(".edges_meet(x, y)"),
             "the carry reads two minted edges through it"

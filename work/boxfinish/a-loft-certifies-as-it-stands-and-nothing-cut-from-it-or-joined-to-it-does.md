@@ -58,7 +58,10 @@ where it says so. "11433" is SECTARMS' PR 11433, a loft's flat wall stored as a 
 | 10 | the curved loft shelled (1) | refuses at `f64` | the same | SHELL's |
 
 - **Groups 1, 4, 5 and 8 leave nothing open at `f64` any more** (PR 11030), so each is down to the box's cause.
-- **What PR 11433 takes away.** `three, slabs, middle corner drawn out` certifies on main and parts with it: at `f64` the edge between
-  two slabs reads a foot more (`WallFoot::Image`) and a critical value zero where the box reads it positive (`NurbsSectionRead::CriticalValue`).
-  And a wall flat at the nominal alone is a plane there and a net over the box, so the two records part
-  (`LoftRead::WallKind`). Seen on one of group 2's three; the other two are drawn alike and were not looked at for it.
+- **What PR 11433 takes away.** `three, slabs, middle corner drawn out` certifies on main and parted with it, by one foot of a wall's image
+  (`WallFoot::Image`) and three critical values read at an edge's end (`NurbsSectionRead::CriticalValue`), zero at `f64` and past the band over
+  the box. **Both are closed**: the feet leave with their image's certificate (PR 11845), and the critical value is asked only where a node can
+  stand at the end (`NurbsSectionRead::NodeApart`). With PR 11433 merged it certifies in one leaf at ±1e-3 and ±1e-7 (2026-12-27), 3,331
+  steps in both records.
+- A wall flat at the nominal alone is a plane there and a net over the box, so the two records part (`LoftRead::WallKind`). Seen with PR 11433
+  on two of group 2: `three, smooth, middle corner moves, square` and the spin about zero.

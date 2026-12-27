@@ -33,7 +33,8 @@
 
 use geom_core::MarginDiag;
 
-use crate::boolean::{Cell, Operand};
+use crate::Cell;
+use crate::boolean::Operand;
 
 /// One cell of an operation's row.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -561,4 +562,9 @@ impl<R: PartialEq> PartialEq<R> for Cited<R> {
     fn eq(&self, other: &R) -> bool {
         self.record == *other
     }
+}
+
+/// A list index as a citation's.
+pub(crate) fn index(k: usize) -> u32 {
+    u32::try_from(k).unwrap_or_else(|_| unreachable!("more than u32::MAX decisions in one op"))
 }

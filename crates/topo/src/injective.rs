@@ -2178,10 +2178,6 @@ fn bounded_by_one_curve(piece: &Piece<'_>) -> bool {
     matches!(piece.boundary.edges.as_slice(), [e] if closed(e))
 }
 
-/// The carrier phrase of a spheroid face, which neither this engine nor
-/// the clearance's reads.
-pub(crate) const SPHEROID_UNREAD: &str = "a spheroid face, which no reading takes yet";
-
 /// **The analytic carrier's own injectivity**: every analytic carrier
 /// the engine admits is one-to-one on its chart's fundamental domain,
 /// and a face is a region of it — the premise is that the face's
@@ -2205,23 +2201,19 @@ pub(crate) const SPHEROID_UNREAD: &str = "a spheroid face, which no reading take
 /// # Errors
 ///
 /// A free-form carrier, which no kind makes injective: its own pairs go
-/// to the monotone arm. A spheroid or an elliptic cylinder, whose
-/// readings are not built.
+/// to the monotone arm. An elliptic cylinder, whose readings are not
+/// built.
 pub(crate) fn by_kind(face: FaceKey, surface: &Surface<Interval>) -> Result<(), EngineRefusal> {
     match surface {
         Surface::Plane { .. }
         | Surface::Cylinder { .. }
         | Surface::Cone(_)
         | Surface::Sphere { .. }
+        | Surface::Spheroid { .. }
         | Surface::Torus { .. }
         | Surface::Spindle { .. } => Ok(()),
         Surface::EllipticCylinder { .. } => Err(EngineRefusal::Unsupported {
             carrier: "an elliptic cylinder face, which no reading takes yet",
-            face,
-            side: Which::First,
-        }),
-        Surface::Spheroid { .. } => Err(EngineRefusal::Unsupported {
-            carrier: SPHEROID_UNREAD,
             face,
             side: Which::First,
         }),
@@ -5403,7 +5395,7 @@ impl Params {
 impl Along {
     /// The edges `edges` of `b`, along a coordinate line of `surface`'s
     /// chart (a plane's affine one included). On an analytic carrier that
-    /// line's image is a line or a circle, so an edge on it whose carrier
+    /// line's image is a line or a circle, or a spheroid's meridian ellipse, so an edge on it whose carrier
     /// is a line or a circle has that line or circle as its own.
     ///
     /// **This reads the carrier's kind, not which line or circle it is.**
@@ -5423,6 +5415,7 @@ impl Along {
                 | Surface::Cylinder { .. }
                 | Surface::Cone(_)
                 | Surface::Sphere { .. }
+                | Surface::Spheroid { .. }
                 | Surface::Torus { .. }
                 | Surface::Spindle { .. }
         );
@@ -6933,9 +6926,10 @@ fn present<'a: 'h, 'h>(
         Surface::Cylinder { .. }
         | Surface::Cone(_)
         | Surface::Sphere { .. }
-        // [`crate::clearance`]'s `window_of` refuses a spheroid and an
-        // elliptic cylinder, so neither is presented.
-        | Surface::EllipticCylinder { .. } | Surface::Spheroid { .. }
+        | Surface::Spheroid { .. }
+        // [`crate::clearance`]'s `window_of` refuses an elliptic cylinder,
+        // so none is presented.
+        | Surface::EllipticCylinder { .. }
         // One arm for the quadrics, though only a sphere has poses
         // ([`poses_of`] finds none on any other kind, and
         // [`present_posed`] answers `None`): the stored chart's reading
@@ -7156,7 +7150,9 @@ pub(crate) fn sphere_pole_slivers(
     (u, v): ChartRect,
     outside: impl FnOnce((f64, f64)) -> bool,
 ) -> Option<Vec<ChartRect>> {
-    if !matches!(surface, Surface::Sphere { .. }) || !(u.0 <= u.1 && v.0 <= v.1) {
+    if !matches!(surface, Surface::Sphere { .. } | Surface::Spheroid { .. })
+        || !(u.0 <= u.1 && v.0 <= v.1)
+    {
         return None;
     }
     let (s, n) = (pole_latitude(false), pole_latitude(true));
@@ -10966,9 +10962,7 @@ fn leaves_rim(
             End::Finish
         };
         let at_v = LensVertex::tied(b, v, point, (rim.key, o.key), [Some(ray), Some(end)])?;
-        let past = at_v.tie.parting_dir.dot(across) * at(at_v.past * sigma);
-        (enclosure_sign_as(past, InjectiveRead::DepartureSide) == Some(Sign::Positive))
-            .then_some(way)
+        parts_toward(at_v.parting(), across * at(sigma)).then_some(way)
     };
     let tied = tied();
     let rises = enclosure_sign_as(rate, InjectiveRead::CornerDeparts) == Some(Sign::Positive);
@@ -16116,7 +16110,8 @@ fn bends_onto_face(
 /// came to the vertex. One leaving the other way runs back along the read
 /// edge's own ray: a tied vertex, tier 3's, which the order-two reading does
 /// not read, but at a rim closed at the vertex, whose line runs on both ways
-/// and whose caller has read the tie ([`leaves_rim`]). The one test of all
+/// and whose caller has read the tie ([`leaves_rim`]), and at a plane's horn
+/// of two curves, its side the tie's ([`horn_tied`]). The one test of all
 /// three readers ([`leaves_line`], [`leaving`], [`leaves_curve`]), each
 /// handing in its edge's advance at the vertex.
 fn straight_angle(advance: Interval, onward: Sign) -> bool {
@@ -16215,6 +16210,14 @@ impl OverGraph {
     /// straight edge is the case `h″ = 0`.
     fn bend(&self, ha: Interval, (ha2, hb2): (Interval, Interval)) -> Interval {
         (hb2 - self.slope * ha2 - self.second * ha.powi(2)) * self.orient
+    }
+
+    /// The direction in space a vector's [`Self::rate`] is its dot with, on
+    /// a plane, whose chart rates are a direction's dots with its axes `e_a`
+    /// (the column axis's) and `e_b`: `(e_b − g′·e_a)` oriented, `g′` at the
+    /// other edge's end.
+    fn across(&self, (ea, eb): (Vec3<Interval>, Vec3<Interval>)) -> Vec3<Interval> {
+        (eb - ea * self.slope_at_end) * self.orient
     }
 }
 
@@ -17666,11 +17669,15 @@ fn reach_of(boxes: impl Iterator<Item = [Interval; 2]>) -> [(f64, f64); 2] {
 enum Leaves {
     /// Onto the curve's face side: strictly, at first order; or at a
     /// straight angle at order two, beside the vertex within the depth
-    /// decided within ε ([`bends_onto_face`]).
+    /// decided within ε ([`bends_onto_face`]); or, at a plane's horn of two
+    /// curves, the same way from the vertex, on the side tier 3's tie
+    /// settles ([`horn_tied`]).
     Face,
     /// Strictly onto its other side: a reflex corner.
     Reflex,
-    /// Neither is decided: the two edges may meet at first order.
+    /// Neither is decided: the two edges may meet at first order. From
+    /// [`leaves_curve`], a tied horn of two curves this cell does not read
+    /// and a smaller one would ([`smaller_cell_reads`]).
     Undecided,
 }
 
@@ -17987,6 +17994,26 @@ fn line_advances(l: &Leaving, column: Axis, toward: Sign) -> bool {
 /// is read over the columns' `g′` and `g″` (`ts`), so halving the piece
 /// does not tighten those.
 ///
+/// **At a plane's horn** the edge leaves back along the curve's own ray,
+/// into the columns the curve came by, and tier 3 keeps a tie at the
+/// vertex. Where that tie puts the edge past the curve toward its face
+/// ([`horn_tied`]), a piece the first order does not sign is read one order
+/// up the same way, from the vertex: `η′` at `V` held to zero, and `η″`, the
+/// curve's own bend `g″` taken in, decided onto the face over the stretch
+/// from `V` to the piece's far end, with the depth decided within ε. By
+/// Taylor's theorem from `V` the edge stands on the curve's face side over
+/// that stretch, within the depth: the face is the horn between the two. A
+/// piece the first order signs keeps its sign, so a lean decided onto the
+/// far side is reflex against the tie. The walk reads the pieces in order
+/// from `V`, each read so holding the run's one advance, so the stretch is
+/// theirs and runs one way across the columns: each of its points has its
+/// column between `V`'s and one in `R`'s, where `g′` and `g″` are
+/// enclosed. No row reaches a tied horn whose advance turns in `R`. A
+/// tied horn not read in `R` is [`Leaves::Undecided`] where a
+/// smaller cell would read it ([`smaller_cell_reads`]). Its reflex twin, the
+/// face all round the two, is tied away from the curve's face side and not
+/// read so.
+///
 /// **Defence, not load-bearing.** The height alone keeps the edge on
 /// the face's side wherever it is in the columns, since `g′` is read
 /// over every column (`ts`); the advance and the walk's `gone` each keep
@@ -18002,7 +18029,7 @@ fn leaves_curve(
     th: &Through,
     column: Axis,
     (tau_a, tau_b): (Interval, Interval),
-    (curve_jet, onward): (Jet, Sign),
+    (curve_jet, onward, curve): (Jet, Sign, &ChartCurve),
     rising: bool,
     above: bool,
     vertex: [Interval; 2],
@@ -18049,25 +18076,51 @@ fn leaves_curve(
     // curved far edges onto the face at order two there, and is refused
     // with that withheld off a plane (`sweep`'s
     // `band_turn_overrun_fillet::the_needles_fillet_is_embedded_wherever_it_builds`).
+    let columns = (a.of((vertex[0], vertex[1])), a.of((start[0], start[1])));
     let graph = (th.corner.on != OnShared::Both)
-        .then(|| {
-            let columns = (a.of((vertex[0], vertex[1])), a.of((start[0], start[1])));
-            OverGraph::of((tau_a, tau_b), curve_jet, side, columns)
-        })
+        .then(|| OverGraph::of((tau_a, tau_b), curve_jet, side, columns))
         .flatten();
     let metres_per_unit = speed[0].max(speed[1]);
+    // A plane's horn: where the edge leaves back along the curve's own ray,
+    // the side at the vertex is tier 3's tie's ([`horn_tied`]).
+    let tied = graph
+        .as_ref()
+        .is_some_and(|g| horn_tied(piece, th, end, a, g, vertex));
     // The advance along the columns, one strict sign over the whole run.
     let mut advance: Option<Sign> = None;
+    // The height's bend over `t`, against the curve's graph `g`.
+    let bend_over = |g: &OverGraph, t: Interval| {
+        g.bend(h.rate(a, t), (h.second_rate(a, t), h.second_rate(b, t)))
+    };
+    // η′ at the vertex, against `g`.
+    let rate_at_v = |g: &OverGraph| g.rate((h.rate(a, t_v), h.rate(b, t_v))) * away;
     let read = |t: Interval, order| {
         let ha = h.rate(a, t);
         let on = column_advance(ha * away);
         let side_read = match (order, &graph) {
             (AtOrder::First, _) => {
                 let hb = h.rate(b, t);
-                enclosure_sign_as(
+                let first = enclosure_sign_as(
                     (hb * tau_a - ha * tau_b) * at(side) * away,
                     InjectiveRead::CornerDeparts,
-                )
+                );
+                // A tied horn's piece the first order does not sign is read
+                // from the vertex: the height's bend over the whole stretch
+                // from `V` to the piece's far end ([`horn_tied`]). A decided
+                // sign stands against the tie.
+                match &graph {
+                    Some(g) if tied && first.is_none() => {
+                        let stretch = hull(t_v, t);
+                        bends_onto_face(
+                            rate_at_v(g),
+                            || bend_over(g, stretch),
+                            metres_per_unit,
+                            band,
+                        )
+                        .then_some(Sign::Positive)
+                    }
+                    _ => first,
+                }
             }
             // One straight-angle test, over the piece: its advance decided
             // `onward` along the columns. The piece holds the vertex, so
@@ -18075,9 +18128,8 @@ fn leaves_curve(
             // curve's own ray there), and over the whole piece (a cusp
             // turns back inside it).
             (AtOrder::Two, Some(g)) if straight_angle(ha * away, onward) => {
-                let rate = g.rate((h.rate(a, t_v), h.rate(b, t_v))) * away;
-                let bend = || g.bend(ha, (h.second_rate(a, t), h.second_rate(b, t)));
-                bends_onto_face(rate, bend, metres_per_unit, band).then_some(Sign::Positive)
+                bends_onto_face(rate_at_v(g), || bend_over(g, t), metres_per_unit, band)
+                    .then_some(Sign::Positive)
             }
             (AtOrder::Two, _) => None,
         };
@@ -18095,8 +18147,117 @@ fn leaves_curve(
     match walked {
         Walked::Holds => Some(Leaves::Face),
         Walked::Reflex => Some(Leaves::Reflex),
+        // A tied horn not read here is left to a smaller cell where one
+        // would be ([`smaller_cell_reads`]).
+        Walked::Unread
+            if tied
+                && smaller_cell_reads(
+                    (curve, th.t),
+                    (&h, t_v, away, (t0, t1)),
+                    (side, columns),
+                    (a, metres_per_unit),
+                    band,
+                ) =>
+        {
+            Some(Leaves::Undecided)
+        }
         Walked::Unread => None,
     }
+}
+
+/// **A tied horn's other edge `h` would be read in a smaller cell**
+/// ([`leaves_curve`]): it is read from the vertex, as `R` reads it, in the
+/// finest cell the walk cuts about `V`, [`crate::clearance::FINE_CELL`] ε
+/// across: the read curve's graph over the parameters `curve` covers
+/// within half that of its own `t_v`, `h`'s rate at its `t_v` (`away` its
+/// way from the vertex) holding zero, its bend over the stretch of its span
+/// `(t0, t1)` within half that of `V` decided onto the face's side, and the depth within ε
+/// ([`bends_onto_face`]). Where the rate is decided the first order's sign
+/// stands (a lean onto the curve's far side); where the curves bend alike
+/// to second order, or so nearly alike that the finest cell does not
+/// decide the bend, or the depth is past ε, no cell reads the horn. Each
+/// of those is refused as any curve leaving back along the ray is
+/// ([`curve_onward`]). A plane's alone ([`horn_tied`]), whose chart is in
+/// metres.
+fn smaller_cell_reads(
+    (curve, t_e): (&ChartCurve, f64),
+    (h, t_v, away, (t0, t1)): (&ChartCurve, Interval, Interval, (f64, f64)),
+    (side, columns): (f64, (Interval, Interval)),
+    (a, metres_per_unit): (Axis, f64),
+    band: Band,
+) -> bool {
+    let b = a.other();
+    let w = crate::clearance::FINE_CELL * band.zero() / 2.0;
+    // A parameter step over which `c` moves at most `w` from `t`.
+    let step = |c: &ChartCurve, t: Interval| {
+        w / (certified_hi(c.rate(a, t).abs()) + certified_hi(c.rate(b, t).abs()))
+    };
+    let de = step(curve, at(t_e));
+    let ts = Interval::from_bounds(t_e - de, t_e + de);
+    let near = (certified_lo(columns.0) - w, certified_hi(columns.0) + w);
+    let tau = (curve.rate(a, ts), curve.rate(b, ts));
+    let far = t_v + away * at(step(h, t_v));
+    let stretch = Interval::from_bounds(
+        t0.max(certified_lo(t_v).min(certified_lo(far))),
+        t1.min(certified_hi(t_v).max(certified_hi(far))),
+    );
+    OverGraph::of(tau, Jet::of(curve, a, t_e, ts, near), side, columns).is_some_and(|g| {
+        let rate = g.rate((h.rate(a, t_v), h.rate(b, t_v))) * away;
+        let bend = || {
+            g.bend(
+                h.rate(a, stretch),
+                (h.second_rate(a, stretch), h.second_rate(b, stretch)),
+            )
+        };
+        bends_onto_face(rate, bend, metres_per_unit, band)
+    })
+}
+
+/// **A plane's horn of two curves, tied onto the read curve's face side**
+/// ([`leaves_curve`]): the curve `E` read through the corner and its other
+/// edge `O`, which leaves the vertex back along `E`'s own ray, so that no
+/// order of contact decides `O`'s side of `E` there. That side is tier 3's
+/// (`[topology.tiers]`: a tied vertex's side is settled once for every
+/// reader), as a horn's straight side is ([`horn_graph`],
+/// [`present_plane_corner`]): its tie at `V` between `E` and `O`, at their
+/// ends there, parts `O` past `E` ([`LensVertex::parting`]) toward the face
+/// across `E`'s graph at `O`'s end ([`OverGraph::across`]), decided by its
+/// sign alone ([`parts_toward`]). The direction is the fact's, never read
+/// off the edges.
+///
+/// The tie settles the side at `V` alone; [`leaves_curve`] reads the rest
+/// from `V` by Taylor's theorem. A plane's only: a plane's chart is its
+/// frame's own, so a direction's chart rates are its dots with the frame's
+/// axes. `false` where the vertex holds no such tie.
+fn horn_tied(
+    piece: &Piece<'_>,
+    th: &Through,
+    end: End,
+    column: Axis,
+    g: &OverGraph,
+    vertex: [Interval; 2],
+) -> bool {
+    let &Surface::Plane { frame } = piece.surface else {
+        return false;
+    };
+    let b = piece.boundary;
+    let (Some(e), Some(o)) = (b.edges.get(th.corner.read), b.edges.get(th.corner.other)) else {
+        return false;
+    };
+    LensVertex::tied(
+        b,
+        th.corner.vertex,
+        vertex,
+        (e.key, o.key),
+        [Some(th.end), Some(end)],
+    )
+    .is_some_and(|t| {
+        let axes = (frame.u_ref(), frame.v_ref());
+        parts_toward(
+            t.parting(),
+            g.across((column.of(axes), column.other().of(axes))),
+        )
+    })
 }
 
 /// **What a run's other edge adds to `R`** ([`graph_read`]): its reach
@@ -19423,9 +19584,7 @@ fn present_vertex_corner<'a>(
             [End::of(e, v), Some(end)],
         )?;
         let across = lean.jet.du * lean.n[0] + lean.jet.dv * lean.n[1];
-        let past = (end.tie.parting_dir * at(end.past)).dot(across);
-        (enclosure_sign_as(past, InjectiveRead::DepartureSide) == Some(Sign::Positive))
-            .then_some(())
+        parts_toward(end.parting(), across).then_some(())
     };
     match lean.side() {
         Some(Sign::Positive) => {}
@@ -21172,6 +21331,21 @@ impl LensVertex {
                 })
             })
     }
+
+    /// The direction the curve (the second edge asked of [`Self::tied`])
+    /// stands past the other: the tie's whole parting, turned to the curve's.
+    fn parting(&self) -> Vec3<Interval> {
+        self.tie.parting_dir * at(self.past)
+    }
+}
+
+/// **Whether a tie's parting points along `across`**: the one reading of which
+/// side of one tied edge the other stands on, by its sign alone, off its
+/// enclosure ([`enclosure_sign_as`]), so no length or scale of either vector
+/// enters. `parting` runs from the edge asked about to the other
+/// ([`LensVertex::parting`]).
+fn parts_toward(parting: Vec3<Interval>, across: Vec3<Interval>) -> bool {
+    enclosure_sign_as(parting.dot(across), InjectiveRead::DepartureSide) == Some(Sign::Positive)
 }
 
 /// **A tied curve `O`, decided onto its straight side's face side at
@@ -21257,13 +21431,13 @@ fn lens_leaves(
         .ok_or_else(unread)?;
     let runs = lens_runs(h, span, &legs, periodic, (reach.x, reach.y)).ok_or_else(unread)?;
     let mut read = Vec::with_capacity(ends.len());
-    for ((&LensVertex { tie, past, .. }, &(end, _)), t) in ends.iter().zip(&legs).zip(runs) {
+    for ((tied, &(end, _)), t) in ends.iter().zip(&legs).zip(runs) {
         // A run with no ends to read is no run short of the far end.
         let run = t.ends().ok_or_else(unread)?;
         read.push(LensEnd {
             t,
             leaving: carrier.deriv(at(end.pick(span))) * at(end.away()),
-            past: tie.parting_dir * at(past),
+            past: tied.parting(),
             far: matches!(ends, [_])
                 .then(|| end.flip().pick(span))
                 .filter(|&f| run.lo() <= f && f <= run.hi())
@@ -21307,8 +21481,7 @@ fn lens_parts(
     let face = at(face.signum());
     !ends.is_empty()
         && ends.iter().all(|end| {
-            enclosure_sign_as(end.past.dot(n) * face, InjectiveRead::DepartureSide)
-                == Some(Sign::Positive)
+            parts_toward(end.past, n * face)
                 && lens_bends(carrier, n, end.t, end.leaving, face, band)
                 && end.far.is_none_or(|chord| {
                     definite_as(
@@ -21942,8 +22115,11 @@ fn graph(
 /// and `None` where no rate was decided; a curve, where its piece at the
 /// vertex runs back across the columns. A curved other edge decided onto
 /// the face's side ([`leaves_curve`]) is read alone, as a straight one
-/// is; on a chart with a periodic axis it is read no other way, decided
-/// reflex `Some(Err(Structural))`, else `None`, but for two wall images
+/// is, a plane's horn of two curves among them where tier 3's tie puts
+/// the other on the curve's face side ([`horn_tied`]); such a horn this
+/// cell does not read and a smaller one would is `None`, left to that
+/// cell and not read as one run. On a chart with a periodic axis it is
+/// read no other way, decided reflex `Some(Err(Structural))`, else `None`, but for two wall images
 /// on a torus ([`walls_run`]) and two edges that are one run
 /// ([`Through::one_run`]), read as one run there too. At a vertex the
 /// pair shares alone the curved other edge is read as one run on any
@@ -22379,7 +22555,7 @@ fn graph_read(
                     th,
                     column,
                     tau,
-                    (curve_jet, toward(onward)),
+                    (curve_jet, toward(onward), p.chart),
                     rising,
                     above,
                     vertex,
@@ -22413,6 +22589,11 @@ fn graph_read(
                         .is_some_and(|e| walls_run(surface, e, o));
                 if leaves == Some(Leaves::Face) && !th.stops && th.corner.on != OnShared::Alone {
                     None
+                } else if leaves == Some(Leaves::Undecided) {
+                    // A tied horn left to a smaller cell ([`leaves_curve`]),
+                    // not one run with the curve, which [`curve_onward`]
+                    // would refuse for good.
+                    return None;
                 } else if !runs_on {
                     return match leaves {
                         Some(Leaves::Reflex) => {
@@ -22473,7 +22654,7 @@ fn graph_read(
                         &far_th,
                         column,
                         tau,
-                        order_two,
+                        (order_two.0, order_two.1, p.chart),
                         rising,
                         above,
                         fp,
@@ -29696,9 +29877,8 @@ mod iso_circle_rows {
     /// share a chart's topology: one period, a pole at each end of the
     /// latitude, one canonical sheet between them. They part where the
     /// stretch shows: a spheroid's meridian is an ellipse, so only its
-    /// parallels trace a circle, and no kind-wide reading makes a
-    /// spheroid face injective yet. Red if a reader's wildcard answers
-    /// for the kind.
+    /// parallels trace a circle. Red if a reader's wildcard answers for the
+    /// kind.
     #[test]
     fn a_spheroid_shares_a_spheres_poles_and_period_and_not_its_meridians() {
         let p = |x: f64| Interval::from_bounds(x, x);
@@ -29750,10 +29930,7 @@ mod iso_circle_rows {
                     "the parallel {v} at {u}: {traced:?} is not the chart's {chart:?}"
                 );
             }
-            assert!(matches!(
-                super::by_kind(crate::FaceKey::default(), &spheroid),
-                Err(super::EngineRefusal::Unsupported { .. })
-            ));
+            assert_eq!(super::by_kind(crate::FaceKey::default(), &spheroid), Ok(()));
             // A vertex at either pole, half its polar radius along the
             // axis, meets that end of the latitude, and one at the
             // equatorial radius along it meets none.
@@ -78440,6 +78617,10 @@ mod lens_reading_rows {
     use core::f64::consts::FRAC_PI_2;
     use geom_core::test_support::RawEnds as _;
 
+    // Marked test-only here too, so the gates read this file as a test file.
+    #[cfg(test)]
+    mod two_arc_horn_rows;
+
     fn circle(r: f64) -> Curve3<Interval> {
         Curve3::Circle(geom::Circle::new(
             geom::Frame::new(
@@ -80822,9 +81003,12 @@ mod lens_reading_rows {
     /// the circle turned as far the other way, run the other way round are
     /// the face all about `V` but the horn, its side read across the line
     /// too, tied by tier 3 just the same, its parting off the face. That
-    /// corner is truly reflex and is refused `Structural`. Red if a tie
-    /// excuses a reflex reading whichever side of the line the tie parts
-    /// the curve to, or excuses none.
+    /// corner is truly reflex and is refused `Structural`. Each is read
+    /// the same with the tie stored curve first, its parting the line's
+    /// past the curve. Red if a tie excuses a reflex reading whichever side
+    /// of the line the tie parts the curve to, or excuses none, or, for a
+    /// tie stored curve first, if its parting is not turned to the curve's
+    /// ([`LensVertex::parting`]).
     #[test]
     fn a_tied_full_turn_at_a_vertex_alone_is_refused_structural() {
         use super::margin_rows::key;
@@ -80832,12 +81016,22 @@ mod lens_reading_rows {
             edges: vec![0, 1],
             vertices: vec![key(11)],
         }));
-        let read = |full_turn: bool| {
+        let read = |full_turn: bool, curve_first: bool| {
             let base = horn_dipping(1.0, [1, 2], if full_turn { -1e-15 } else { 1e-15 });
             let mut b = base.boundary.clone();
             if full_turn {
                 for e in &mut b.edges {
                     e.uses[0].plus = !e.uses[0].plus;
+                }
+            }
+            // The same tie stored the other way: its edges and ends turned
+            // about, its parting from the curve to the line.
+            if curve_first && let Some(f) = b.facts.as_mut() {
+                for t in f.ties.values_mut().flatten() {
+                    t.edges.reverse();
+                    t.ends.reverse();
+                    t.parting = t.parting * at(-1.0);
+                    t.parting_dir = t.parting_dir * at(-1.0);
                 }
             }
             let piece = Piece {
@@ -80847,16 +81041,18 @@ mod lens_reading_rows {
             };
             present_plane(&piece, &[], &[key(11)], band()).map(|_| ())
         };
-        let horn = read(false);
-        assert!(
-            !matches!(horn, Err(Unpresented::Structural(_))),
-            "the horn: left to its tie, {horn:?}"
-        );
-        let turn = read(true);
-        assert!(
-            matches!(turn, Err(Unpresented::Structural(_))),
-            "the full turn: reflex, {turn:?}"
-        );
+        for curve_first in [false, true] {
+            let horn = read(false, curve_first);
+            assert!(
+                !matches!(horn, Err(Unpresented::Structural(_))),
+                "the horn, stored curve first {curve_first}: left to its tie, {horn:?}"
+            );
+            let turn = read(true, curve_first);
+            assert!(
+                matches!(turn, Err(Unpresented::Structural(_))),
+                "the full turn, stored curve first {curve_first}: reflex, {turn:?}"
+            );
+        }
     }
 
     /// A plane horn at the far end `V′` of a short line: on `z = 0`, `E`

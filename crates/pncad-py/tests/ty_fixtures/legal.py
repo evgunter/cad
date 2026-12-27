@@ -1021,8 +1021,10 @@ which_refs: (
         tuple[NodeId | IndexedRead, str] | PoseDef | Var,
     ]
     | tuple[NodeId | Var | IndexedRead]
+    | tuple[tuple[NodeId | IndexedRead, str] | Var]
 ) = reach.refs
 exists: MeasurePrimitive = MeasurePrimitive.solids(upright)
+wide: MeasurePrimitive = MeasurePrimitive.diameter((upright, cap_name))
 measured_kind: str = reach.dimension
 recorded: Measured = doc.measure([reach])
 spans: list[NodeId] = recorded.measures

@@ -621,7 +621,7 @@ fn vertex_off_a_pole(rho: f64) -> Result<(), BooleanError> {
         radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let p = Point3::new(rho, 0.0, (1.0 - rho * rho).sqrt());
-    super::super::edge_join::singular_at(&sphere, p, band())
+    crate::edge_join::singular_at(&sphere, p, band())
         .map(|_| ())
         .map_err(|diag| {
             BooleanError::JoinUndecided(crate::JoinUndecided {
@@ -1419,10 +1419,10 @@ fn seam_bend(sagitta: f64) -> Result<(), BooleanError> {
     )
     .map(|_| ())
     .map_err(|refusal| match refusal {
-        super::super::ops::SeamRefusal::Undecided(escalation) => {
+        crate::describe::SeamRefusal::Undecided(escalation) => {
             super::super::ops::seam_refusal(escalation)
         }
-        mixed @ super::super::ops::SeamRefusal::Mixed(_) => {
+        mixed @ crate::describe::SeamRefusal::Mixed(_) => {
             panic!("a resting cylinder reads smooth at every station, got {mixed:?}")
         }
     })
@@ -2188,7 +2188,6 @@ fn quoting(kind: BooleanErrorKind, diag: Indeterminate) -> Vec<BooleanError> {
         | BooleanErrorKind::EdgeUndescribed
         | BooleanErrorKind::MixedSeam
         | BooleanErrorKind::SeamUnspanned
-        | BooleanErrorKind::SeamKindUnbuilt
         | BooleanErrorKind::JoinCarrierUnsupported
         | BooleanErrorKind::TornComponent
         | BooleanErrorKind::ShellWitnessExhausted
