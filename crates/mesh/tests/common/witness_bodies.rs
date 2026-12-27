@@ -396,14 +396,14 @@ pub fn apex_crossing_bowtie() -> (Body<f64>, FaceKey, FaceKey) {
     body.set_face_surface(
         seed.face,
         FaceSurface::New {
-            surface: Surface::Cone {
-                frame: geom::Frame::new(
+            surface: Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(
                     Point3::new(0.0, 0.0, 0.0),
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-            },
+                geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+            )),
             sense: geom_brep::FaceSense::ALONG,
         },
     )
