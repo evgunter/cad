@@ -26,4 +26,9 @@ The unions record whole, and so do the operations of the block and the clasp bef
 **Seen** at 7ad244c884 (PR 11872), and it is older than the question that PR changes: the operations that answer there
 part at the same verdict. Main was not run. What asks the wedge was not traced.
 
+**On main `f9cddb2fbd` still**, which has PRs 11868 and 11903 in that reader (run once on this row's branch, against the
+member at `t = 0`): `held ∩ held`, the block's intersection with `held` and `held` less the block part at verdict 1,966,
+where the member records the wedge zero and the box negative. The box is 32, 16 and 16 verdicts short, and leaves as
+many readings open.
+
 **Done when** the intersections and differences record whole.
