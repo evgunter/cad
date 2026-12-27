@@ -2,10 +2,12 @@
 id: a-round-links-least-skips-a-root-that-only-a-box-leaves-unbounded
 kind: issue
 title: A link's least offset along a segment skips a root that only a box leaves unbounded, and says nothing of it
-status: open
+status: closed
 opened: 2026-12-25
-priority: P1
+priority: P0
 cost: M
+closed: 2026-12-27
+branch: boxfinish/a-lost-root-is-bounded
 ---
 
 **By reading, 2026-12-25; a pose reaches it (below, 2026-12-27).** `Link::lowest_on`
@@ -63,6 +65,16 @@ The low end is too high, so the gap is less than the least that the box answers.
 The root lost is the tie of the planes x and y, `-(a0 - b0) / (a1 - b1)`, whose denominator straddles zero over the box
 and which is the member's deepest point.
 
+**An edge's link misses too**, which is the one the measure reads (`Link::on_edge`; a vertex against an edge is read by
+the edge). The same block, its edge `x = y = 0` read about `(0, 0, -5)`, and the segment from `(-0.1, -0.1 - h, -4)` to
+`(-0.1 + [-h/2, 3h/2], -0.1, -3)`: missed by h/3 at h from 1e-2 to 1e-5. Of 38,190 boxes drawn about such ties at a
+square block's edge 56 miss, and of 31,208 at its vertex 590. Obtuse, sharp and reflex wedges: none seen.
+
+**A document reaches it.** A block, and an extruded triangle that leans by a thousandth of a turn beside its upright
+edge, one sketch corner moving by `s`. Over the box the gap of the two edges reads `[-0.1, -0.1]`, and `-0.102094` at
+the box's low end. `drive::assertion_at` answers `Holds` for a bound that the low end violates. No drive was seen to
+certify falsely: at one leaf it refuses that box, and at 64 it splits at the reading `LinkRead::OffsetTie`.
+
 **What hides it.** Where both ends move, the end `t = 1` is read as `x0 + (x1 - x0)`, which widens `x1` by `x0`'s own
 width and covers the lost root. The point nearest the block's edge covers others. 57,864 random boxes at a square block's
 edge link missed nothing. Vertex links and other wedges were not searched at random. No document is known to reach the
@@ -70,3 +82,11 @@ pose: it needs a slanted edge with one end moving, measured against a vertex.
 
 **Not a cure to take without measuring:** reading the whole segment where a root is lost, as `Round::lowest_on` does.
 An edge parallel to a face of a turned body has a denominator of zero but for rounding, so it would be read that way too.
+
+## Closed (2026-12-27)
+
+`past_lost_roots` (`crates/topo/src/link.rs`) takes the answer's low end down by what the roots without a place can
+hide, and holds the proof. Nothing new is read, and nothing refuses. Rows:
+`a_links_least_covers_a_root_its_box_gives_no_place` in `topo`, and
+`an_assertion_on_a_gap_does_not_hold_over_a_box_whose_member_violates_it` in `editor-core`. The document's drive
+certifies 19 leaves of 64, as before.
