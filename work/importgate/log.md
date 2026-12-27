@@ -320,3 +320,17 @@ proved to be that branch. Dispatched. Tier: single, full.
   one at 1e-6.
 - **11709**'s second look: one MAJOR left, an arc whose closed printed
   spline starts inside it.
+
+## 2026-12-27, 05:10Z — 11758 and 11709 merged; the joining rule is at its gate
+
+- **11758** (a ray through a cone's apex) and **11709** (rods and bends of
+  nearly equal radii, and the two-way cover check of a built edge) are on
+  main. A closed printed curve that starts inside its arc is read across
+  its own start.
+- **11770** (an op settles how the pieces it joins meet): reviewed. Its
+  one MAJOR was a tie by shared point that was not counted. A finding that
+  `census_finding_solids` places nowhere is skipped by the rule: a fix of
+  its own follows, and then the import change (a file's findings between
+  two solids are reported and not refused).
+- **11639** (a pipe cut across its joint): approved. All of its sweep reds
+  are main's; two were filed for GREEN.

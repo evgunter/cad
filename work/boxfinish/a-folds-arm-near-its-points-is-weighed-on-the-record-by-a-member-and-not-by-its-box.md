@@ -2,7 +2,7 @@
 id: a-folds-arm-near-its-points-is-weighed-on-the-record-by-a-member-and-not-by-its-box
 kind: issue
 title: A fillet no shorter in radius than its walls' reach does not certify at a millimetre, since a wedge keeps on its record what bounded its reach
-status: open
+status: dispatched
 opened: 2026-12-26
 priority: P1
 cost: M
