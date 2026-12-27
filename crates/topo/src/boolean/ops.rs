@@ -156,8 +156,6 @@ use crate::entity::{EdgeKey, EntityId, FaceKey, LoopBoundary, ShellKey, VertexKe
 use crate::geometry::{PointKey, SurfaceKey};
 use crate::live::{BoundaryMember, proven};
 use crate::merge_faces::DescribeRefusal;
-#[cfg(test)]
-use crate::merge_faces::EdgeDescribeFailure;
 use crate::props::AtRestPolicy;
 use crate::solid_contain::SolidContainment;
 use crate::validate::decide;
