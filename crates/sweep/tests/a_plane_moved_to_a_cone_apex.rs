@@ -1575,14 +1575,6 @@ fn review_cone_body(
     if y0 > apex_y {
         pts.push(Point2::new(r(y0), y0));
     }
-    if let Some((a, b, r_in)) = groove {
-        pts.extend([
-            Point2::new(r(a), a),
-            Point2::new(r_in, a),
-            Point2::new(r_in, b),
-            Point2::new(r(b), b),
-        ]);
-    }
     pts.extend([Point2::new(r(1.0), 1.0), Point2::new(0.0, 1.0)]);
     let mut body = revolve(
         &validated(vec![ProfileLoop::polygon(pts)]),
@@ -1594,6 +1586,31 @@ fn review_cone_body(
     .body
     .into_body();
     body.merge_coplanar_faces(tol).unwrap();
+    // The groove is cut by a Boolean, so the cone face it splits keeps
+    // one carrier.
+    if let Some((a, b, r_in)) = groove {
+        let ring = revolve(
+            &validated(vec![ProfileLoop::polygon([
+                Point2::new(r_in, a),
+                Point2::new(2.0, a),
+                Point2::new(2.0, b),
+                Point2::new(r_in, b),
+            ])]),
+            axis_y(),
+            Revolution::Full,
+            tol,
+        )
+        .expect("the ring revolves")
+        .body
+        .into_body();
+        let whole = finished("the cone", body, tol);
+        let ring = finished("the ring", ring, tol);
+        let cut = topo::subtract(&whole, &ring, tol).expect("the groove cuts");
+        let topo::BooleanResult::Body(cut) = cut else {
+            panic!("the groove leaves material")
+        };
+        body = cut.body.into_body();
+    }
     let body = topo::transform_rigid(&body, &geom_core::test_support::rigid(pose, tol)).unwrap();
     let cone = Solid::Revolved {
         y0,
@@ -1689,8 +1706,18 @@ fn review_cone_family(
     let built = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         review_cone_body(apex_y, y0, groove, pose)
     }));
-    let Ok((cone_body, cone_truth, vc)) = built else {
-        return vec![format!("{label}: VACUOUS, the cone body does not build")];
+    let (cone_body, cone_truth, vc) = match built {
+        Ok(b) => b,
+        Err(e) => {
+            let m = e
+                .downcast_ref::<String>()
+                .cloned()
+                .or_else(|| e.downcast_ref::<&str>().map(|s| (*s).to_owned()))
+                .unwrap_or_default();
+            return vec![format!(
+                "{label}: VACUOUS, the cone body does not build: {m}"
+            )];
+        }
     };
     let mut out = Vec::new();
     let cones: Vec<FaceKey> = cone_body
@@ -1832,7 +1859,7 @@ fn review_near_rim_within_eps() {
     let eps = Tol::witness().eps();
     let mut rows = Vec::new();
     for (pname, pose) in review_poses().into_iter().skip(1) {
-        for d in [0.5 * eps, 3.0 * eps] {
+        for d in [0.5 * eps, 3.0 * eps, 10.0 * eps, 100.0 * eps, 1000.0 * eps] {
             for off in [0.5, -0.5] {
                 rows.extend(review_cone_family(
                     &format!("{pname}, near rim {:.1}ε, w 0.1, off {off}", d / eps),
