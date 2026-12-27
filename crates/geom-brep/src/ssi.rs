@@ -123,6 +123,7 @@ pub(crate) mod pose;
 mod refine;
 pub(crate) mod residual;
 pub mod section;
+pub(crate) mod square_row;
 pub mod system;
 
 pub use boundary::BoundaryRead;
