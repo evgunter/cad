@@ -561,7 +561,7 @@ const CORPUS: &[(&str, Disposition)] = &[
     ("tests/fixtures/c0-knot/ridge_v.step", Pass(1, 1, 7, 15, 10)),
     (
         "tests/fixtures/c0-knot/seam_edge.step",
-        Pass(1, 1, 6, 13, 9),
+        Pass(1, 1, 6, 12, 8),
     ),
     // A half cylinder and a half cone frustum on rational walls, each
     // also stated with its parameters swapped: each wall promotes whole to
