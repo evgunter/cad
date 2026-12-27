@@ -1288,7 +1288,7 @@ impl<T: Decide> PierceLever<T> {
     pub(super) fn of(surface: &geom::Surface<T>, p: Point3<T>) -> Self {
         let at_p = geom_brep::min_radius_of_curvature(surface, p);
         match surface {
-            geom::Surface::Cone { .. } => Self::ConeAt(at_p),
+            geom::Surface::Cone(_) => Self::ConeAt(at_p),
             _ => Self::Everywhere(at_p),
         }
     }
@@ -6064,7 +6064,7 @@ mod tests {
             ),
             (
                 Cone,
-                geom::Surface::Cone { frame, slope },
+                geom::Surface::Cone(geom::Cone::at_apex(frame, slope)),
                 Point3::new(half.tan(), 0.0, 1.0),
                 slant,
             ),
@@ -6100,7 +6100,7 @@ mod tests {
 
     /// **The split and the boolean read one edge's side of a plane
     /// alike**, each through its own door on one star bound: the split's
-    /// [`crate::splitting::bound_side`] and the vertex-on-face pass's
+    /// [`crate::plane_side::bound_side`] and the vertex-on-face pass's
     /// [`pierce_side`]. The rim is the oblique wall's closed
     /// ellipse ([`crate::test_support_fixtures::oblique_rim_wall`]), its
     /// two departures along `±y` at the vertex `(1, 0, tan φ)`. Planes
@@ -6118,11 +6118,11 @@ mod tests {
             for lift in [0.0, 0.3, -0.3] {
                 let n = Vec3::new(a.cos(), lift, a.sin()).normalize();
                 for edge in star.bounds.iter().filter(|e| e.real()) {
-                    let split = crate::splitting::bound_side(
+                    let split = crate::plane_side::bound_side(
                         &body,
                         edge,
                         geom_brep::ReferenceNormal::of_split_plane(n),
-                        |_| Err::<crate::splitting::PlaneSide, ()>(()),
+                        |_| Err::<crate::PlaneSide, ()>(()),
                         b,
                     )
                     .unwrap();
@@ -6137,9 +6137,9 @@ mod tests {
                     )
                     .unwrap();
                     let want = match split {
-                        crate::splitting::PlaneSide::Below => SideCode::In,
-                        crate::splitting::PlaneSide::Above => SideCode::Out,
-                        crate::splitting::PlaneSide::On => SideCode::On,
+                        crate::PlaneSide::Below => SideCode::In,
+                        crate::PlaneSide::Above => SideCode::Out,
+                        crate::PlaneSide::On => SideCode::On,
                     };
                     assert_eq!(
                         boolean.0, want,
@@ -7585,10 +7585,10 @@ mod tests {
         body.set_face_surface(
             face,
             crate::construction::FaceSurface::New {
-                surface: geom::Surface::Cone {
-                    frame: geom::Frame::new(apex, axis, edge.normalize()),
-                    slope: geom::ConeSlope::fixture_half_angle(0.5),
-                },
+                surface: geom::Surface::Cone(geom::Cone::at_apex(
+                    geom::Frame::new(apex, axis, edge.normalize()),
+                    geom::ConeSlope::fixture_half_angle(0.5),
+                )),
                 sense: geom_brep::FaceSense::ALONG,
             },
         )
@@ -7619,14 +7619,14 @@ mod tests {
     fn a_cone_lever_is_the_bend_nearest_the_axis_within_reach() {
         let b = band();
         let alpha = 0.5_f64;
-        let cone = geom::Surface::Cone {
-            frame: geom::Frame::new(
+        let cone = geom::Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 Point3::origin(),
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(alpha),
-        };
+            geom::ConeSlope::fixture_half_angle(alpha),
+        ));
         let (rho, reach) = (0.1, 0.08);
         let p = Point3::new(rho, 0.0, rho / alpha.tan());
         let chart = Vec3::new(alpha.cos(), 0.0, -alpha.sin());

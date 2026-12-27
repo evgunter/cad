@@ -27,14 +27,14 @@ fn cone(axis_sign: f64) -> Surface<f64> {
 fn cone_at(axis_sign: f64, half_angle: f64) -> Surface<f64> {
     let axis = Vec3::new(0.2, -0.3, 1.0).normalize() * axis_sign;
     let seed = Vec3::unit_x();
-    Surface::Cone {
-        frame: geom::Frame::new(
+    Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(
             Point3::new(0.4, -0.7, 0.2),
             axis,
             (seed - axis * seed.dot(axis)).normalize(),
         ),
-        slope: geom::ConeSlope::fixture_half_angle(half_angle),
-    }
+        geom::ConeSlope::fixture_half_angle(half_angle),
+    ))
 }
 
 /// The section of `cone(+1)` by a plane tilted 0.5 rad off its axis,
@@ -47,14 +47,10 @@ fn section() -> Curve3<f64> {
 /// its axis, 2.5 along it from the apex.
 fn section_of(half_angle: f64, tilt: f64) -> Curve3<f64> {
     let surface = cone_at(1.0, half_angle);
-    let Surface::Cone {
-        frame: carrier_frame,
-        ..
-    } = surface
-    else {
+    let Surface::Cone(cone) = surface else {
         unreachable!()
     };
-    let (apex, axis) = (carrier_frame.origin(), carrier_frame.axis());
+    let (apex, axis) = (cone.apex(), cone.axis());
     let side = axis.cross(Vec3::unit_x()).normalize();
     let normal = (axis * tilt.cos() + side * tilt.sin()).normalize();
     let plane = Surface::Plane {
@@ -308,17 +304,15 @@ fn a_wrong_number_in_the_image_refuses() {
             "{name} moved by {h} still certifies"
         );
     }
-    let Surface::Cone {
-        frame: carrier_frame,
-        slope,
-    } = surface
-    else {
+    let Surface::Cone(cone) = surface else {
         unreachable!()
     };
-    let other = Surface::Cone {
-        frame: carrier_frame,
-        slope: geom::ConeSlope::fixture_half_angle(slope.half_angle() + h),
-    };
+    let carrier_frame = cone.held_frame();
+    let slope = cone.slope();
+    let other = Surface::Cone(geom::Cone::at_apex(
+        carrier_frame,
+        geom::ConeSlope::fixture_half_angle(slope.half_angle() + h),
+    ));
     assert!(
         PcurveCache::certify(image, 0.3, 4.0, &carrier, &other, band()).is_err(),
         "the image certified against another cone"
@@ -391,14 +385,14 @@ fn skew() -> Affine3<f64> {
 fn skew_section(alpha: f64, s: f64, f: f64) -> Result<(Curve3<f64>, Surface<f64>, f64), String> {
     let m = skew();
     let (top, foot) = (0.5 * s, 0.5 * s + s * alpha.tan());
-    let surface = Surface::Cone {
-        frame: geom::Frame::new(
+    let surface = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(
             m.transform_point(Point3::new(0.0, s + top / alpha.tan(), 0.0)),
             m.transform_vec(Vec3::new(0.0, -1.0, 0.0)),
             m.transform_vec(Vec3::unit_x()),
         ),
-        slope: geom::ConeSlope::fixture_half_angle(alpha),
-    };
+        geom::ConeSlope::fixture_half_angle(alpha),
+    ));
     let phi = f * (core::f64::consts::FRAC_PI_2 - alpha);
     let plane = Surface::Plane {
         frame: geom::Frame::new(
@@ -425,18 +419,13 @@ fn read_off_the_sum(
     carrier: &Curve3<f64>,
     surface: &Surface<f64>,
 ) -> Pcurve<f64> {
-    let (
-        &Pcurve::FocalSection(focal),
-        &Curve3::Ellipse(ellipse),
-        &Surface::Cone {
-            frame: cone_frame, ..
-        },
-    ) = (image, carrier, surface)
+    let (&Pcurve::FocalSection(focal), &Curve3::Ellipse(ellipse), &Surface::Cone(cone)) =
+        (image, carrier, surface)
     else {
         unreachable!()
     };
     let (center, e_u) = (ellipse.frame().origin(), ellipse.frame().u_ref());
-    let (apex, axis, u_ref) = (cone_frame.origin(), cone_frame.axis(), cone_frame.u_ref());
+    let (apex, axis, u_ref) = (cone.apex(), cone.axis(), cone.u_ref());
     let semi_u = ellipse.semi_u();
     let radial = |v: Vec3<f64>| v - axis * v.dot(axis);
     let w = center - apex;
@@ -607,14 +596,14 @@ fn skew_near_circle(alpha: f64, h: f64, phi: f64, off: f64) -> (Curve3<f64>, Sur
         geom_core::Size::fixture(0.5 * (p1 - p2).norm()),
         geom_core::Size::fixture((ta * ta * cz * cz - cx * cx).sqrt()),
     ));
-    let surface = Surface::Cone {
-        frame: geom::Frame::new(
+    let surface = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(
             m.transform_point(Point3::new(0.0, 0.0, 0.0)),
             m.transform_vec(Vec3::unit_z()),
             m.transform_vec(Vec3::unit_x()),
         ),
-        slope: geom::ConeSlope::fixture_half_angle(alpha),
-    };
+        geom::ConeSlope::fixture_half_angle(alpha),
+    ));
     (carrier, surface)
 }
 
@@ -911,10 +900,10 @@ fn a_section_turned_at_interval_certifies_at_its_enclosures_width() {
             up,
             Vec3::unit_x(),
         );
-        Surface::Cone {
-            frame: motion.map_or(frame, |m| frame.moved(m)),
-            slope: geom::ConeSlope::fixture(slope),
-        }
+        Surface::Cone(geom::Cone::at_apex(
+            motion.map_or(frame, |m| frame.moved(m)),
+            geom::ConeSlope::fixture(slope),
+        ))
     };
     let (tilt, toward) = (f(0.3), f(0.7));
     let plane = Surface::Plane {
@@ -1070,10 +1059,10 @@ fn a_flat_cones_section_images_and_certifies_at_its_own_resolution() {
             unreachable!("skew_section answers an ellipse")
         };
         let center = e.frame().origin();
-        let Surface::Cone { frame, .. } = surface else {
+        let Surface::Cone(cone) = surface else {
             unreachable!("skew_section answers a cone")
         };
-        let apex = frame.origin();
+        let apex = cone.apex();
         let size = e
             .semi_axes_by_size()
             .0

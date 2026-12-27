@@ -299,13 +299,19 @@ fn corner_recourse(first: SegmentRef, second: SegmentRef) -> &'static str {
     }
 }
 
-/// **How the refusal of an undecided pair ends where the two are smooth at
-/// the corner they share.** Curves that bend alike there part so slowly that
-/// they stay in the band of each other, at any size and any tolerance, and
-/// wherever the corner stands. So it offers neither.
-const SMOOTH_JOINT_ENDING: &str = "They join smoothly, and may run too close there to be told \
-     apart. Recourse: change the radius that one has there by a per cent or more, or draw the \
-     two as one arc";
+/// **How the refusal of an undecided pair ends where the two are on one
+/// tangent at the corner they share.** Two kinds of pair come here. Curves
+/// folded back along each other that bend alike part so slowly beside the
+/// corner that they stay in the band of each other, at any size and any
+/// tolerance, and wherever the corner stands: so it offers neither, and names
+/// the radius. Two that run on through the corner are parted by a line across
+/// it, however alike they bend, so they are here only where they come near each
+/// other again farther along. The words ask for both, since the reader does not
+/// say which it was.
+const SMOOTH_JOINT_ENDING: &str = "They are on one tangent at their corner, and come too close \
+     to be told apart, beside it or farther along. Recourse: where one folds back along the \
+     other, change the radius that one has at the corner by a per cent or more; else keep them \
+     from meeting again past it";
 
 /// Identifies a segment of the *input* profile: `segment_index` k is the
 /// segment from vertex k to vertex k+1 (mod n) of loop `loop_index`, in
@@ -703,8 +709,9 @@ pub enum ProfileError {
         first: SegmentRef,
         /// The other.
         second: SegmentRef,
-        /// Whether the two are neighbours at a joint with no turn, a smooth
-        /// one or a cusp, where curves that bend alike cannot be told apart.
+        /// Whether the two are neighbours at a joint with no turn: a cusp, whose
+        /// curves cannot be told apart beside it where they bend alike, or a smooth
+        /// joint, whose curves come near each other again farther along.
         smooth: bool,
         /// The predicate-layer escalation.
         source: Indeterminate,
@@ -2185,13 +2192,17 @@ fn validate_loops<T: StoresFoot, L: LoopInput<T>>(
         }
 
         // 3: simplicity — every unordered segment pair, adjacency
-        // discounted only at the shared vertex.
+        // discounted only at the shared vertex. Two that stand apart, an
+        // ellipse arc among them, are not read (`meeting::Regions`).
+        let regions = crate::meeting::Regions::of(&loop_segs);
         for li in 0..loops_in.len() {
             for si in 0..loop_segs[li].len() {
                 // Same-loop partners after si, then every segment of
                 // later loops (deterministic order, first error wins).
                 for sj in (si + 1)..loop_segs[li].len() {
-                    judge_pair(&loop_segs, (li, si), (li, sj), band).map_err(|mut refused| {
+                    let pair = [(li, si), (li, sj)];
+                    let judge = || judge_pair(&loop_segs, pair[0], pair[1], band);
+                    regions.ask(pair, band, judge).map_err(|mut refused| {
                         if let ProfileError::MeetingUndecided { smooth, .. } = &mut refused {
                             let n = loop_segs[li].len();
                             *smooth = input_joints[li]
@@ -2203,7 +2214,9 @@ fn validate_loops<T: StoresFoot, L: LoopInput<T>>(
                 }
                 for lj in (li + 1)..loops_in.len() {
                     for sj in 0..loop_segs[lj].len() {
-                        judge_pair(&loop_segs, (li, si), (lj, sj), band)?;
+                        let pair = [(li, si), (lj, sj)];
+                        let judge = || judge_pair(&loop_segs, pair[0], pair[1], band);
+                        regions.ask(pair, band, judge)?;
                     }
                 }
             }
@@ -2703,6 +2716,11 @@ impl Answer for Meeting {
 /// where its spans and carriers lie: it turns over a box as two walls draw
 /// level, with nothing meeting, and `f64` stops at a screen that a box
 /// reads past.
+///
+/// **The pass does not ask it of every pair, and does not keep every answer**
+/// (`crate::meeting::Regions::ask`): with an ellipse arc among the two, one that their
+/// boxes part is clear unasked, and one found clear leaves nothing on the record, so
+/// that the two are recorded alike.
 ///
 /// **A box that answers [`Meeting::Clear`] of two lines or circular arcs,
 /// with nothing left undecided, answers so at every member.** It is clear by a screen, which holds of the
@@ -4109,9 +4127,9 @@ mod pair_question_rows {
     /// **An ellipse arc's pair leaves the pair's own verdict and none of the
     /// planar reader's**, over a box as at a member: half an ellipse and a
     /// line that is clear of it; and one that crosses it, which says how
-    /// beside. *Not yet*: over a box, the reader leaves one reading open
-    /// beside the answer
-    /// (`work/ovoid/a-boxed-line-beside-an-ellipse-arc-leaves-its-own-point-open.md`).
+    /// beside. *Not yet*: a line known to a box wider than about a zero that
+    /// crosses it at every member is undecided
+    /// (`work/ovoid/a-boxed-crossing-is-undecided-because-its-root-is-held-as-two-boxes.md`).
     ///
     /// Red with the reader asked outside the question.
     #[test]
@@ -4131,13 +4149,16 @@ mod pair_question_rows {
             let (got, left) = judged(arc, line, band);
             (got.is_ok(), left)
         }
-        let boxed = Interval::from_bounds(3.0 - 1e-3, 3.0 + 1e-3);
-        let (clear, over) = record(boxed, band);
-        assert!(clear && over.verdicts.len() == 1, "{over:?}");
-        for x in [3.0 - 1e-3, 3.0, 3.0 + 1e-3] {
-            let (clear, left) = record(x, band);
-            assert!(clear && left.escalations.is_empty(), "{x}: {left:?}");
-            assert_eq!(over.verdicts, left.verdicts, "{x}");
+        for wide in [0.0, 1e-12, 1e-8, 1e-6, 1e-3, 0.1] {
+            let boxed = Interval::from_bounds(3.0 - wide, 3.0 + wide);
+            let (clear, over) = record(boxed, band);
+            assert!(clear && over.verdicts.len() == 1, "{wide}: {over:?}");
+            assert!(over.escalations.is_empty(), "{wide}: {over:?}");
+            for x in [3.0 - wide, 3.0, 3.0 + wide] {
+                let (clear, left) = record(x, band);
+                assert!(clear && left.escalations.is_empty(), "{x}: {left:?}");
+                assert_eq!(over.verdicts, left.verdicts, "{x}");
+            }
         }
         let (clear, left) = record(0.5, band);
         assert!(

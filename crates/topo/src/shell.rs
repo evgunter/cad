@@ -73,7 +73,7 @@
 //!    surfaces and solves each corner as a root of the moved surfaces
 //!    meeting it. The first two are that door's closed forms;
 //! 2. that body inserted through the shared void-insertion door
-//!    ([`crate::boolean::voids::insert_hollow_voids`]) with carried evidence —
+//!    ([`crate::voids::insert_hollow_voids`]) with carried evidence —
 //!    every shell of it, grafted under the operand solid its own solid
 //!    was cloned from, one destination per cavity solid;
 //! 3. **one thin solid per operand shell.** A hollow operand's clone
@@ -207,7 +207,7 @@
 //! correspondence anyway, so no consumer leans on the identity. Cavity
 //! entities are born in the cavity clone, whose keys are the operand's
 //! for the same reason, and cross into the result through
-//! [`crate::boolean::voids::insert_hollow_voids`]'s graft map — the only
+//! [`crate::voids::insert_hollow_voids`]'s graft map — the only
 //! bridge, read at insertion time. [`ShellNaming::thickened`] says
 //! which result SOLID each operand shell's wall became: the operand's
 //! own solid for its outer shell, a minted one per void. On a
@@ -383,7 +383,6 @@ use geom_core::{
 use slotmap::SecondaryMap;
 
 use crate::body::Body;
-use crate::boolean::voids::{VoidContainment, VoidEvidence, VoidInsertError, insert_hollow_voids};
 use crate::chart_groups::ChartGroups;
 use crate::entity::{
     EdgeKey, EntityId, FaceKey, HalfEdgeKey as HeKey, LoopBoundary, LoopKey, ShellKey, SolidKey,
@@ -394,6 +393,7 @@ use crate::face_normal::plane_outward_normal;
 use crate::live::{BoundaryMember, NAMES_ONLY_LIVE, proven};
 use crate::props::ShellRole;
 use crate::replace_face::ReplaceFaceError;
+use crate::voids::{VoidContainment, VoidEvidence, VoidInsertError, insert_hollow_voids};
 
 geom_core::decisions! {
     /// What a shelling reads of its opened faces.
@@ -718,14 +718,14 @@ pub enum ShellError<T: Real> {
     /// refused on the assembled body.
     Join {
         /// Why the join refused, typed and keyless.
-        refusal: crate::boolean::JoinRefusal,
+        refusal: crate::JoinRefusal,
     },
     /// A contact record of the operand does not carry onto the thin
     /// solid through the shell's lineage
     /// ([`crate::ContactRecords::carried_through`]).
     Carry {
         /// The carry's refusal.
-        refusal: crate::boolean::CarryRefusal,
+        refusal: crate::CarryRefusal,
     },
     /// The assembled result is not a finished body
     /// ([`crate::AtRestPolicy::finish`]), or the moved cavity's rows do
@@ -1323,7 +1323,7 @@ impl<T: crate::props::AtRestPolicy> Shelled<T> {
 /// records through.
 fn lineage<T: Real>(body: &Body<T>, naming: &ShellNaming) -> crate::Lineage {
     {
-        use crate::boolean::Cell;
+        use crate::Cell;
         use crate::lineage::{Division, Fate};
         let outer: Vec<&RimNaming> = naming
             .rims
@@ -2587,7 +2587,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
     naming.edge_joins = out_body
         .join_edges_within(band, tol, &|_| true)
         .map_err(|refusal| ShellError::Join {
-            refusal: crate::boolean::JoinRefusal::of(&refusal),
+            refusal: crate::JoinRefusal::of(&refusal),
         })?;
     #[cfg(debug_assertions)]
     record_rooted(body, &out_body, &naming);
@@ -5639,32 +5639,21 @@ pub(crate) fn walls_cross<T: Decide>(
         Sign::Zero | Sign::Negative => return Ok(None),
     }
     let d = UnitVec3::along(cross);
-    // A corner of both faces is on both planes, and so on `L`, which is run
-    // through one where there is one. Read off the planes instead, `L` runs
-    // beside it by the corner's stand-off over the planes' sine.
+    // A corner of both faces is on both planes, and so on `L`, whatever is
+    // read of it: it stands off the planes by up to the band, and so beside
+    // `L` by that over the planes' sine.
     let shared: Vec<VertexKey> = a
         .vertices
         .iter()
         .copied()
         .filter(|v| b.vertices.contains(v))
         .collect();
-    let corner = a
-        .edges
-        .iter()
-        .map(|e| e.start)
-        .find(|(v, _)| shared.contains(v));
-    let through = corner.map_or_else(
-        || {
-            // The point of `L` nearest `a`'s box centre, so every side
-            // and position below is a short difference.
-            let q = a.lo.mid(a.hi);
-            let off = |w: &MovedWall<T>| w.normal.get().dot(w.origin - q);
-            q + UnitVec3::meet([a.normal, b.normal, d], [off(a), off(b), T::zero()])
-        },
-        |(_, at)| at,
-    );
+    // The point of `L` nearest `a`'s box centre, so every side and
+    // position below is a short difference.
+    let q = a.lo.mid(a.hi);
+    let off = |w: &MovedWall<T>| w.normal.get().dot(w.origin - q);
     let line = geom::Line {
-        origin: through,
+        origin: q + UnitVec3::meet([a.normal, b.normal, d], [off(a), off(b), T::zero()]),
         dir: d,
     };
     let on_a = a.cut(line, &shared, band)?;
@@ -6863,6 +6852,60 @@ mod tests {
                 Point3::new(x, 0.0, z)
             }),
         )
+    }
+
+    /// **Two walls that share an edge do not cross at it, however their corners
+    /// there stand off them**: the second plane is stored 0.45ε above one corner
+    /// and as much below the other, so it meets the first in a line that passes
+    /// each corner at that over the planes' sine, in the band at a tenth and
+    /// metres off just past parallel. Red where a shared corner is read against
+    /// that line.
+    #[test]
+    fn two_walls_do_not_cross_at_an_edge_whose_corners_stand_off_them() {
+        use geom_core::{Point3, Vec3};
+        let band = Band::linear(Tol::witness()).unwrap();
+        // A body holds its corners on their planes to the band's own zero.
+        let eps = band.zero();
+        let key = |n: u64| -> VertexKey { slotmap::KeyData::from_ffi((1u64 << 32) | n).into() };
+        let ekey = |n: u64| -> EdgeKey { slotmap::KeyData::from_ffi((1u64 << 32) | n).into() };
+        for bend in [40.0 * eps, 0.05, 0.1, 0.2, 0.4] {
+            for off in [0.45 * eps, -0.45 * eps] {
+                // Each wall runs one metre from the ridge, on the x axis' own
+                // side, and one metre up.
+                let wall = |x: f64, n: Vec3<f64>, far: [u64; 2]| {
+                    let y = if x > 0.0 { x * bend } else { 0.0 };
+                    let ring = [
+                        (key(0), Point3::new(0.0, 0.0, 0.0), ekey(0)),
+                        (key(1), Point3::new(0.0, 0.0, 1.0), ekey(far[0])),
+                        (key(far[0]), Point3::new(x, y, 1.0), ekey(far[1])),
+                        (key(far[1]), Point3::new(x, y, 0.0), ekey(far[1] + 10)),
+                    ];
+                    MovedWall {
+                        face: FaceKey::default(),
+                        solid: SolidKey::default(),
+                        origin: Point3::new(0.0, 0.0, 0.5),
+                        normal: UnitVec3::along(n),
+                        edges: (0..4)
+                            .map(|i| BoundaryEdge {
+                                edge: ring[i].2,
+                                start: (ring[i].0, ring[i].1),
+                                end: (ring[(i + 1) % 4].0, ring[(i + 1) % 4].1),
+                                curve: EdgeArc::Line,
+                            })
+                            .collect(),
+                        vertices: ring.iter().map(|r| r.0).collect(),
+                        lo: Point3::new(x.min(0.0), 0.0, 0.0),
+                        hi: Point3::new(x.max(0.0), y, 1.0),
+                    }
+                };
+                let a = wall(-1.0, Vec3::unit_y(), [2, 3]);
+                let b = wall(1.0, Vec3::new(-bend, 1.0, 2.0 * off), [4, 5]);
+                for (first, second) in [(&a, &b), (&b, &a)] {
+                    let got = walls_cross(first, second, band);
+                    assert!(matches!(got, Ok(None)), "bend {bend:e}, {off:e}: {got:?}");
+                }
+            }
+        }
     }
 
     /// **An adjacent pair is read less its common edge.** Two walls
