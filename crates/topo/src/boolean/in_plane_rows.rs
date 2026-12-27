@@ -76,7 +76,7 @@ fn sweep(
         SweepStrategy::Realized,
         [&SweepKnobs::default(); 2],
         [None, None],
-        super::Lines::Whole,
+        crate::boolean::Lines::Whole,
         Tol::witness(),
     )
     .expect("the sweep runs");
@@ -286,6 +286,7 @@ fn an_end_resting_in_the_face_holds_its_piece() {
         fragment: edge,
         mark: acc.splits.mark(Operand::A),
         face: top,
+        rides: false,
     });
     settle_in_face([&lid, &u], &mut acc, band()).expect("the settle reads no midpoint");
     let (records, _) = acc.finish().unwrap();

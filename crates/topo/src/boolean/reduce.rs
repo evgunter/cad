@@ -11440,6 +11440,7 @@ mod settle_in_face_rows {
             fragment: pieces[0].0,
             mark,
             face,
+            rides: false,
         });
         for &(child, [vertex, _]) in &pieces[1..] {
             let split = crate::boolean::EdgeSplit {
