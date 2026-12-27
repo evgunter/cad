@@ -24,7 +24,7 @@ fn net(centre: Point3<f64>, a: Vec3<f64>, b: Vec3<f64>, from: f64) -> Curve3<f64
     let half = core::f64::consts::FRAC_1_SQRT_2;
     let at = |i: u32| {
         let (s, c) = (from + f64::from(i) * FRAC_PI_2 / 2.0).sin_cos();
-        let reach = if i % 2 == 0 { 1.0 } else { 1.0 / half };
+        let reach = if i.is_multiple_of(2) { 1.0 } else { 1.0 / half };
         centre + a * (c * reach) + b * (s * reach)
     };
     let knots = [0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 4].map(f64::from).to_vec();
