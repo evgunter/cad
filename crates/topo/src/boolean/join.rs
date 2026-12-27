@@ -6202,7 +6202,7 @@ fn convexity<T: crate::props::AtRestPolicy>(
     band: Band,
 ) -> Option<geom_brep::Convexity> {
     match crate::edge_wedge(other, edge, band) {
-        Some(geom_brep::WedgeVerdict::Crease { convexity, .. }) => Some(convexity),
+        Some(geom_brep::WedgeVerdict::Crease { convexity, .. }) => Some(match convexity { geom_brep::Convexity::Convex => geom_brep::Convexity::Concave, _ => geom_brep::Convexity::Convex }),
         _ => None,
     }
 }
