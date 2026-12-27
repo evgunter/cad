@@ -79,7 +79,8 @@ impl<T: Real> Arithmetic for T {
 /// It is for a bound that meets **more than one** reading before the
 /// decision. One bound and one reading is a margin's
 /// [`Allowance`](super::Allowance) ([`Margin::less`],
-/// [`Margin::levered_at`]), which also knows when its refusal is final.
+/// [`Margin::levered_at`]), or, where the bound is a reach, a margin that
+/// also knows when its refusal is final ([`Margin::less_reach`]).
 ///
 /// **It computes on the value channel** (`T::Value`): a reading enters
 /// without its tangent, and a bound has none. There it rounds as that
