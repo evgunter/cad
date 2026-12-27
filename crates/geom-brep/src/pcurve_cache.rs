@@ -13546,8 +13546,10 @@ fn farthest_at<T: Real>(
     at: impl Fn(T) -> Point3<T>,
 ) -> (T, T) {
     let size = match *surface {
-        Surface::Plane { .. } => T::zero(),
-        Surface::Cone(ref cone) => cone.radius(),
+        // A plane has no size, and a cone's is the radius it is held at.
+        Surface::Plane { .. } | Surface::Cone(_) => {
+            surface.cone().map_or(T::zero(), geom::Cone::radius)
+        }
         Surface::Cylinder { radius, .. } | Surface::Sphere { radius, .. } => radius.get(),
         Surface::Torus { .. } | Surface::Spindle { .. } => {
             let (major_radius, minor_radius) = surface.revolved_radii();
