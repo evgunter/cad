@@ -199,8 +199,8 @@ fn stand_apart<T: geom::StoresFoot>(
 /// **Whether a line through each shared end parts the two spans beside
 /// it, and the rest of each stands past the band of the other**: the
 /// cheap reading of a corner whose sides leave along two directions, or
-/// run on through it. The parts beside an end are halved until a line
-/// parts them ([`leave_apart`]). A span whose two ends are both the one end
+/// run on through it. The part of each beside an end is halved until it runs on
+/// from the line there ([`run_beside`]). A span whose two ends are both the one end
 /// they share, as a whole turn's are its seam's, is read half by half.
 /// `false` claims nothing: two spans that leave an end along one ray have no
 /// such line.
@@ -216,23 +216,14 @@ fn parted_by_lines<T: geom::StoresFoot>(
     let apart = |a: &Span<'_, T>, b: &Span<'_, T>| stand_apart(a, b, plane, visits, band);
     match *ends {
         [(x, y)] => {
-            if leave_apart((a, x), (b, y), band) {
-                return true;
-            }
-            let e = band.escalate_width().at::<T>();
-            let mut share = half;
-            loop {
-                let ([near_a, far_a], [near_b, far_b]) =
-                    (parts_at(a, x, share), parts_at(b, y, share));
-                if leave_apart((&near_a, x), (&near_b, y), band) {
-                    return apart(&far_a, b) && apart(&far_b, &near_a);
-                }
-                let long = |span: &Span<'_, T>| halves(stretch(span, span.params()), e);
-                if !(long(&near_a) && long(&near_b)) {
-                    return false;
-                }
-                share = share * half;
-            }
+            let (d, over) = way_apart((a, x), (b, y));
+            let Some((near_a, far_a)) = run_beside(a, x, (d, over), band) else {
+                return false;
+            };
+            let Some((_, far_b)) = run_beside(b, y, (-d, over), band) else {
+                return false;
+            };
+            far_a.is_none_or(|far| apart(&far, b)) && far_b.is_none_or(|far| apart(&far, &near_a))
         }
         [(x, y), (z, w)] if x != z && y != w => {
             let ([at_x, at_z], [at_y, at_w]) = (parts_at(a, x, half), parts_at(b, y, half));
@@ -271,24 +262,18 @@ fn parts_at<'a, T: geom::StoresFoot>(
     [span.cut(end, at), span.cut(far, at)]
 }
 
-/// **Whether a line through the one end they share stands between two
-/// spans**: each runs on along the one unit `d`, away from the end and
-/// from the other, at every point of it. Their distance is then at least
-/// the sum of how far each has run along `d`, so they stand within the
-/// band of each other only beside the end, each on its own side, and each
-/// one's far end is past the band. `d` halves the turn from the one's way
-/// into the end to the other's way out.
+/// **The unit across a line through the one end that two spans share**, from `b`'s
+/// side to `a`'s, and how far `a`'s own end there stands from `b`'s along it. The unit
+/// halves the turn from the one's way into the end to the other's way out.
 ///
-/// **The two carriers' own ends there are not one point**: each is within the
-/// band of the vertex. Where they stand past each other along `d`, by `o`, the
-/// spans can cross where the two have run `o` between them, which a sharp
-/// corner's do only far down the legs. So each has to have run `o` within the
-/// escalation of its end ([`BesideRead::Joined`]).
-fn leave_apart<T: geom::StoresFoot>(
+/// A part of `a` beside the end that runs on along it ([`runs_on`]), and a part of `b`
+/// that runs on the other way, are at least as far apart as the sum of how far each
+/// has run. So they stand within the band of each other only beside the end, each on
+/// its own side.
+fn way_apart<T: geom::StoresFoot>(
     (a, on_a): (&Span<'_, T>, SpanEnd),
     (b, on_b): (&Span<'_, T>, SpanEnd),
-    band: Band,
-) -> bool {
+) -> (Vec3<T>, T) {
     let out = |span: &Span<'_, T>, end: SpanEnd| {
         let (t0, t1) = span.params();
         match end {
@@ -299,22 +284,57 @@ fn leave_apart<T: geom::StoresFoot>(
     };
     let d = (out(a, on_a) - out(b, on_b)).normalize();
     let own = |span: &Span<'_, T>, end: SpanEnd| span.carrier().eval(span.end(end).0);
-    // How far `a`'s own end stands from `b`'s to `a`'s side.
-    let over = (own(a, on_a) - own(b, on_b)).dot(d);
-    let runs = |span: &Span<'_, T>, end: SpanEnd, d: Vec3<T>| {
-        let along = match end {
-            SpanEnd::Start => d,
-            SpanEnd::Stop => -d,
-        };
-        let far = || run_along(span.carrier(), span.params(), along);
-        any_past(BesideRead::RunsOn, [(BesideRead::Leaves, &far)], band) && {
-            let (t0, t1) = span.params();
-            let long = stretch(span, (t0, t1)) * T::from_f64(2.0);
-            let near = far() * (band.escalate_width().at::<T>() / long);
-            shown(BesideRead::Joined, near + over)
+    (d, (own(a, on_a) - own(b, on_b)).dot(d))
+}
+
+/// **The part of `span` beside `end` that [`runs_on`]**, and the rest of it, if any:
+/// the whole, or the half of it, or the half of that. `None` where one no longer than
+/// the escalation does not. Each span is halved by how it bends itself: a leg a few
+/// escalations long beside one that bends sharply for its length would be halved to
+/// nothing with it.
+fn run_beside<'a, T: geom::StoresFoot>(
+    span: &Span<'a, T>,
+    end: SpanEnd,
+    (d, over): (Vec3<T>, T),
+    band: Band,
+) -> Option<(Span<'a, T>, Option<Span<'a, T>>)> {
+    let e = band.escalate_width().at::<T>();
+    let half = T::from_f64(0.5);
+    let (mut near, mut far, mut share) = (*span, None, half);
+    while !runs_on(&near, end, (d, over), band) {
+        if !halves(stretch(&near, near.params()), e) {
+            return None;
         }
+        let [beside, rest] = parts_at(span, end, share);
+        (near, far, share) = (beside, Some(rest), share * half);
+    }
+    Some((near, far))
+}
+
+/// **Whether `span` runs on from `end` along the unit `d`, at every point of it**, and
+/// past the band by its far end.
+///
+/// **The two carriers' own ends there are not one point**: each is within the
+/// band of the vertex. Where they stand past each other along `d`, by `-over`, the
+/// spans can cross where the two have run that far between them, which a sharp
+/// corner's do only far down the legs. So each has to have run it within the
+/// escalation of its end ([`BesideRead::Joined`]).
+fn runs_on<T: geom::StoresFoot>(
+    span: &Span<'_, T>,
+    end: SpanEnd,
+    (d, over): (Vec3<T>, T),
+    band: Band,
+) -> bool {
+    let along = match end {
+        SpanEnd::Start => d,
+        SpanEnd::Stop => -d,
     };
-    runs(a, on_a, d) && runs(b, on_b, -d)
+    let far = || run_along(span.carrier(), span.params(), along);
+    any_past(BesideRead::RunsOn, [(BesideRead::Leaves, &far)], band) && {
+        let long = stretch(span, span.params()) * T::from_f64(2.0);
+        let near = far() * (band.escalate_width().at::<T>() / long);
+        shown(BesideRead::Joined, near + over)
+    }
 }
 
 /// The least metres the run `(l, r)` of `carrier` goes along the unit `d`,
