@@ -1,5 +1,5 @@
-//! **A long cylinder grazed by a plane turned about its seam ends on the
-//! join's invariant arm** — today's outcome, pinned, not its merit
+//! **A long cylinder grazed by a plane turned about its seam is refused as a
+//! sliver** — today's outcome, pinned, not its merit
 //! (`work/lever/a-definite-sign-over-a-face-is-levered-past-its-displacement-arm.md`).
 //!
 //! A cylinder of radius 1 and length 100, split through an end of its
@@ -11,11 +11,10 @@
 //! Rule (a) levers the turn at the wall's reach from the vertex, about
 //! 100, where `c·ε·100` is past the band: it reads the wall's normal
 //! apart from the plane's, a definite sign at a lever that is no arm of
-//! a turn about the ruling. Rule (b) acts on that reading (it sends the
-//! On entry across), the null edge is minted, and the join finds the
-//! tangent section's chord ends coinciding along the ruling
-//! (`JoinError::SectionInvariant`): an invariant arm reached by a valid
-//! pose, where a typed refusal or the graze's answer is owed.
+//! a turn about the ruling. So the wall's corner is read as crossing the
+//! plane, while both its edges, the ruling and the rim, leave along it. Which
+//! side the corner goes to past the rim reads zero, and the vertex refuses
+//! (`topo::SplitRuleRead::Sweep`), where the graze's answer is owed.
 //!
 //! A repair of the definite sign's lever turns these rows red.
 
@@ -23,8 +22,7 @@
 
 use geom_core::{Band, Point2, Point3, Tol, Vec2, Vec3};
 use profile::{Profile, SketchPlane, test_support::bulge_loop};
-use topo::JoinError;
-use topo::splitting::{SplitError, split};
+use topo::splitting::{SplitError, SplitReduceError, split};
 
 /// The cylinder of radius 1 about `y`, from `y = 0` to `y = 100`, its
 /// seam ruling at `x = 1, z = 0`.
@@ -49,7 +47,7 @@ fn long_cylinder(tol: Tol) -> topo::AtRestBody<f64> {
 }
 
 #[test]
-fn a_long_cylinder_grazed_about_its_seam_ends_on_the_joins_invariant() {
+fn a_long_cylinder_grazed_about_its_seam_is_refused_as_a_sliver() {
     let tol = Tol::witness();
     let eps = Band::linear(tol).unwrap().zero();
     let cylinder = long_cylinder(tol);
@@ -66,7 +64,7 @@ fn a_long_cylinder_grazed_about_its_seam_ends_on_the_joins_invariant() {
                 assert!(
                     matches!(
                         got,
-                        Err(SplitError::Join(JoinError::SectionInvariant { .. }))
+                        Err(SplitError::Reduce(SplitReduceError::SliverSector { .. }))
                     ),
                     "{label}: {:?}",
                     got.map(|_| ())

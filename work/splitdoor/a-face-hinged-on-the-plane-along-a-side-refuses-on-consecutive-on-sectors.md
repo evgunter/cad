@@ -21,3 +21,14 @@ For one sign of `k` the body lies wholly below the plane and touches it along th
 The cause is in rule (b)'s reading of the star, not in rule (a)'s verdict (which is right here: the face is not in the plane): a divider On at its own reach between two On edges of a face that is definitely clear of the plane has nowhere to go in the table (`splitting/rules.rs`, module docs, "no consecutive ONs"). The walk reads the divider at the corner's arm; the face's side past that arm is what would class it.
 
 On a strip 100 along the side and 1 deep the same refusal appears at `k = ±0.5` with every point of the face within `0.5ε` of the plane, where rule (a)'s oblique is itself wrong: that half is `work/lever/a-definite-sign-over-a-face-is-levered-past-its-displacement-arm.md`.
+
+## Half answered (2026-12-27)
+
+The split cuts no corner: a corner whose edges both leave along a plane that its face is read clear of is
+read across, at the face's reach. So `k = 0.5` answers, whole below the plane.
+
+`k = -0.5` gets past the reduction and refuses in the join, `Join(UnpairedCrossings { crossings: 4,
+unpaired: 4 })` on the top face: the section runs along the two edges of the hinge, which are
+bent 1/100 from one line, and its ends there do not pair. Not traced.
+
+**Closes when** it answers too, or refuses for a reason that names the hinge.

@@ -20,7 +20,7 @@ use geom_core::{Band, Point3, Tol, Vec3};
 use topo::boolean::{PairVerdict, carrier_pair_decided};
 use topo::splitting::{SplitError, SplitPart, SplitReduceError, split};
 use topo::test_support::{face_facing, finished, mapped_cube, prism, split_plane};
-use topo::{AtRestBody, BooleanDecision, BooleanError, Coincide, DeclarationRead};
+use topo::{AtRestBody, BooleanDecision, BooleanError, Coincide, DeclarationRead, JoinError};
 
 /// How far the slab's side is bent in at its middle vertex. The same
 /// bent slab stands in three files, each a row on a different door:
@@ -62,14 +62,15 @@ fn hinged_split(
 /// at every point. Level, the body is whole below. Turned `0.05ε` per
 /// unit it refuses as a sliver, the tilt read in the band at the face's
 /// reach (`0.05ε × 100`), with no point of the face `0.05ε` off the
-/// plane. Turned `0.5ε` per unit it refuses on consecutive On sectors:
-/// rule (a) reads the face oblique (`0.5ε × 50` and more) while every
-/// bound of its corner reads On.
+/// plane. Turned `0.5ε` per unit it refuses as a sliver too: at a corner of
+/// the strip both edges read On while rule (a) reads the face oblique
+/// (`0.5ε × 50` and more), and neither edge says which side the corner goes to.
 ///
-/// The slab 2 along its side and 100 deep refuses the same way at
-/// `0.5ε` per unit. There the face does stand `50ε` off the plane, and
-/// the body is whole below the plane, touching it along the side: the
-/// split has that answer at tilt 0 and refuses it here
+/// Of the slab 2 along its side and 100 deep the face does stand `50ε` off, and
+/// a corner whose edges run along the hinge is read across at the face's reach.
+/// Turned away from the plane the slab is whole below it, touching it along the
+/// side. Turned into it, the plane cuts a wedge `50ε` thick off the top, and the
+/// join does not pair the section's ends along the hinge
 /// (`work/splitdoor/a-face-hinged-on-the-plane-along-a-side-refuses-on-consecutive-on-sectors.md`).
 #[test]
 fn a_strip_within_the_band_of_the_plane_over_its_whole_top_refuses_the_split() {
@@ -87,15 +88,23 @@ fn a_strip_within_the_band_of_the_plane_over_its_whole_top_refuses_the_split() {
         );
         for k in [0.5, -0.5] {
             let got = hinged_split(&body, len, k * eps, tol);
-            assert!(
-                matches!(
+            let as_held = match (deep > len, k > 0.0) {
+                (false, _) => matches!(
                     got,
-                    Err(SplitError::Reduce(
-                        SplitReduceError::ConsecutiveOnSectors { .. }
-                    ))
+                    Err(SplitError::Reduce(SplitReduceError::SliverSector { .. }))
                 ),
-                "{name}, {k}·ε per unit: {got:?}"
-            );
+                (true, true) => matches!(
+                    &got,
+                    Ok(r) if matches!((&r.above, &r.below), (SplitPart::Empty, SplitPart::Body(_)))
+                ),
+                (true, false) => {
+                    matches!(
+                        got,
+                        Err(SplitError::Join(JoinError::UnpairedCrossings { .. }))
+                    )
+                }
+            };
+            assert!(as_held, "{name}, {k}·ε per unit: {got:?}");
         }
     }
     let strip = slab(100.0, 1.0, tol);
