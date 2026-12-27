@@ -2,12 +2,14 @@
 id: a-point-at-twice-an-arcsine-reads-off-its-plane-by-the-square-of-the-box
 kind: issue
 title: The sine and cosine of an arcsine's multiple are not written in closed form, so a point where a circle meets a plane reads off that plane by the square of the box
-status: dispatched
+status: closed
 opened: 2026-12-25
 priority: P1
 cost: M
 branch: boxfinish/the-sine-and-cosine-of-an-arcsine
 refs: [a-circles-closed-foot-leaves-a-second-order-remainder-in-its-gap-over-a-box]
+closed: 2026-12-27
+pr: 11896
 ---
 
 
@@ -112,3 +114,16 @@ whole one (PR 11820) and more besides. Which later merge took the rest away was 
 
 **An eighth of a turn's cosine, read as `√2/2` where rule H reads `sin(π/6)`,** was needed on that earlier main and moves
 none of the widths above on this one, so it is not in the unit.
+
+## Closed (PR 11896)
+
+The three parts landed as one, with the quarter turn. On main `883445cd422`, which holds PR 11227, one leaf at ε 1e-9:
+
+| | main | with the closed forms |
+|---|---|---|
+| the ball in the box, −, ∩ and ∪ | ±5e-7 | ±1e-6 |
+| the flared rod | ±3e-6 | ±5e-6 |
+
+Past ±1e-6 the ball stops on `EndRunRead::At`, twice `u − |u|`. None of the four poses of the first table certifies at ±1e-3. What the closed forms
+cost has rows of its own: `a-run-between-two-ends-is-halved-over-a-box-until-memory-runs-out` and
+`the-wide-ring-attempt-asks-again-what-no-fold-of-an-arcsine-proves`.
