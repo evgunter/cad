@@ -666,6 +666,18 @@ impl<T: Decide> Period<T> {
         self.in_window(t, a, Closed::Lower)
     }
 
+    /// **Every copy in `[a, a + length)` that a `t` named by
+    /// [`Period::at_or_above`] stands for**. A point is its own. A box named so
+    /// may run past `a + length`, and its members there are named a turn back:
+    /// where `t` is not shown at or short of `a + length`, this holds both
+    /// copies, so a side of a place in the window is decided for every member
+    /// or for none.
+    #[must_use]
+    pub fn copies_from(self, t: T, a: T) -> T {
+        let turn = self.length();
+        (t - (a + turn)).select_le_zero(t, t - turn)
+    }
+
     /// **The raw run from `from` to `to`**, forward round the turn, in
     /// `[0, length]`: the run from `from` to the least copy `to + k·length`
     /// not behind it. A point's run is held to `length` where its rounding

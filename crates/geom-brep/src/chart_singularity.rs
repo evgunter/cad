@@ -875,7 +875,11 @@ fn locate_one<T: Decide>(
 /// [`Lies::AtVertex`] or [`Lies::InsideEdge`] on it, `None` definitely
 /// off it, where only a side of its loops places it.
 ///
-/// The edges are a search ([`asked`]).
+/// The edges are a search ([`EDGES_THROUGH`]). One whose nearest point is had in
+/// closed form leaves nothing on the record where `x` is off it, whichever
+/// reading said so: at every member of a box `x` is off it, and which reading
+/// says so is not every member's. A sampled one that is off over a sample left in
+/// band stays on the record by its name, undecided.
 ///
 /// # Errors
 ///
@@ -924,12 +928,13 @@ pub fn place_on_boundary<T: Decide>(
         // (`work/restfront/a-spline-wall-cut-clear-of-its-collapsed-side-refuses-at-rest.md`).
         let under_a_side = matches!(point, Singularity::Side(_))
             && matches!(&e.carrier, Curve3::Nurbs(n) if crate::props::is_rational(n));
-        let near = asked(EDGES_THROUGH, [l, k], || {
-            if under_a_side {
+        let near = read_candidate(EDGES_THROUGH, [l, k], || {
+            let near = if under_a_side {
                 Near::Unsettled(CarrierUnread::RationalUnderASide)
             } else {
                 nearest_on_edge(e, x, band)
-            }
+            };
+            (near.read(), near)
         });
         match near {
             Near::Off => Rung::Passes,
@@ -938,7 +943,9 @@ pub fn place_on_boundary<T: Decide>(
                 edge: k,
                 t,
             }),
-            Near::InBand { cause, distance } => Unread::Boundary { cause, distance }.rung(),
+            Near::InBand { cause, distance } | Near::EndOpen { cause, distance } => {
+                Unread::Boundary { cause, distance }.rung()
+            }
             Near::Unsettled(why) => Unread::Carrier {
                 r#loop: l,
                 edge: k,
@@ -958,29 +965,6 @@ const EDGES_THROUGH: SearchSite = SearchSite::new(
     "the edges a chart's singular point lies inside",
 );
 
-/// The edges of a loop that a singular point of its chart lies on, at an end
-/// or inside ([`walk_loop`]).
-const EDGES_ON_LOOP: SearchSite = SearchSite::new(
-    "chart_singularity_loop_edges",
-    "the edges of a loop that a chart's singular point lies on",
-);
-
-/// **Whether a point is on an edge, asked as one candidate of a search**
-/// ([`read_candidate`]): the one way that a reader asks [`nearest_on_edge`].
-///
-/// An edge that the point is off leaves nothing on the record, whichever
-/// reading said so, since at every member of a box the point is off it. Which
-/// one says so is not every member's: a point on a circle's axis has no nearest
-/// point there, and one a rounding off it has. Any other leaves its name and
-/// all that `near` read, and one that is off over a reading left open is
-/// undecided by its name.
-fn asked<T>(site: SearchSite, place: [usize; 2], near: impl FnOnce() -> Near<T>) -> Near<T> {
-    read_candidate(site, place, || {
-        let near = near();
-        (near.read(), near)
-    })
-}
-
 /// Where a point lies against one edge's carrier.
 enum Near<T> {
     /// No interior point of the edge is within the band's escalation.
@@ -989,6 +973,10 @@ enum Near<T> {
     On { t: T },
     /// The distance to its nearest interior point is in band.
     InBand { cause: Indeterminate, distance: T },
+    /// The box leaves open which side of an end of the edge the nearest point
+    /// of its carrier is on, and that point is not clear of `x`. A smaller box
+    /// decides it.
+    EndOpen { cause: Indeterminate, distance: T },
     /// A sampled carrier whose refinement settles neither, and why.
     Unsettled(CarrierUnread),
     /// Every point of a circle edge is within the band's zero of the
@@ -1002,7 +990,9 @@ impl<T> Near<T> {
         match self {
             Self::Off => CandidateRead::Clear,
             Self::On { .. } => CandidateRead::Stands,
-            Self::InBand { .. } | Self::Unsettled(_) | Self::EveryPoint => CandidateRead::Unread,
+            Self::InBand { .. } | Self::EndOpen { .. } | Self::Unsettled(_) | Self::EveryPoint => {
+                CandidateRead::Unread
+            }
         }
     }
 }
@@ -1023,27 +1013,22 @@ pub fn foot<T: Decide>(carrier: &Curve3<T>, x: Point3<T>, from: T) -> Nearest<T>
 }
 
 /// **The point of `e` nearest `x`**, decided once at `band`
-/// ([`on_boundary`]), inside its caller's search ([`asked`]): the closed-form
-/// [`foot`] where there is one; a circle
-/// every point of which is equally near `x` on that one distance, naming no
-/// parameter; any other carrier by [`sampled_near`].
+/// ([`on_boundary`]): the closed-form [`foot`] where there is one; a circle
+/// every point of which is equally near `x` on that one distance; any other
+/// carrier by [`sampled_near`].
 ///
-/// A foot's distance is read first. Clear of the band, the edge is off,
-/// wherever on its carrier the foot stands. Otherwise the edge is off where the
-/// foot is at an end of its interval or past it: the ends are vertices, which
-/// [`place_on_boundary`] reads before any edge. An end decided so is off at
-/// every member of a box, whatever the distance reads there, and the distance's
-/// escalation is dropped. An end left open keeps its escalation, which has the
-/// box split; at a point scalar none is, the order being exact.
+/// A foot clear of `x` is off wherever on its carrier it stands, so its distance
+/// is read first. Otherwise the edge is off where the foot is at an end or past
+/// it, the ends being vertices ([`place_on_boundary`] reads them first). The
+/// gap from an end holds every copy the box names ([`Span::end_gap`]), so such an
+/// answer is every member's.
 ///
-/// The one distance of a point on a circle's axis, decided zero, would put
-/// every point of the edge, its vertices among them, within the band of `x`,
-/// and a vertex on its carrier is then read at `x` first
-/// ([`place_on_boundary`]). So it refuses [`Near::EveryPoint`], naming that
-/// premise, rather than name one point of the edge as the place.
+/// A circle's one distance, decided zero, puts its vertices within the band of
+/// `x` too, where they would have been read. So it refuses
+/// [`Near::EveryPoint`] and names no point.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, door: the distance and the two ends are one question, whether the point is off the edge; one that decides it off drops the other's escalation"
+    reason = "reader door, door: the distance and the two ends are one question, whether the point is off the edge; an end that every member's foot is past answers it, whatever the distance reads at one of them"
 )]
 fn nearest_on_edge<T: Decide>(e: &LoopEdge<T>, x: Point3<T>, band: Band) -> Near<T> {
     let (t0, t1) = (e.t0, e.t1);
@@ -1061,7 +1046,8 @@ fn nearest_on_edge<T: Decide>(e: &LoopEdge<T>, x: Point3<T>, band: Band) -> Near
         }
         Nearest::Unread => return sampled_near(e, x, band, Allowed::fixed(SAMPLED_CUTS)),
     };
-    let near = sealed(|| decide_near(t, (e.carrier.eval(t) - x).norm(), band));
+    let distance = (e.carrier.eval(t) - x).norm();
+    let near = sealed(|| decide_near(t, distance, band));
     if matches!(near.look(), Near::Off) {
         return near.splice();
     }
@@ -1070,28 +1056,34 @@ fn nearest_on_edge<T: Decide>(e: &LoopEdge<T>, x: Point3<T>, band: Band) -> Near
         [SpanEnd::Start, SpanEnd::Stop]
             .map(|end| strictly_inside(span.end_gap(t, end, GapMeter::Clear)))
     });
-    if ends.look().contains(&Some(false)) {
-        near.superseded();
-        ends.superseded();
-        return Near::Off;
+    match *ends.look() {
+        [Ok(false), _] | [_, Ok(false)] => {
+            let _ = near.superseded();
+            let _ = ends.superseded();
+            Near::Off
+        }
+        [Ok(true), Ok(true)] => {
+            let near = near.splice();
+            let _ = ends.splice();
+            near
+        }
+        [Err(cause), _] | [_, Err(cause)] => {
+            let _ = near.splice();
+            let _ = ends.splice();
+            Near::EndOpen { cause, distance }
+        }
     }
-    let near = near.splice();
-    if ends.splice().contains(&None) {
-        return Near::Off;
-    }
-    near
 }
 
 /// **Whether a gap from an edge's end is strictly positive**, an exact order
-/// (`ChartSingularityRead::InSpan`), or `None` where the enclosure holds zero:
-/// the edge's interval ends at its vertices, read before it
-/// ([`place_on_boundary`]). The gap is the span's
-/// ([`Span::end_gap`]), metered at the least speed over it, under which a
-/// decided `Positive` is sound. [`foot`] names the parameter at or past
-/// the edge's first end, the door's premise for reading no period.
-fn strictly_inside<T: Decide>(gap: Margin<T>) -> Option<bool> {
-    let read = geom_core::k_stats::prove(ChartSingularityRead::InSpan, gap);
-    read.ok().map(|side| side == Sign::Positive)
+/// (`ChartSingularityRead::InSpan`), open only where an enclosure holds zero. The
+/// gap is the span's ([`Span::end_gap`]), metered at the least speed over it,
+/// under which a decided `Positive` is sound. [`foot`] names the parameter at or
+/// past the edge's first end, that door's premise.
+fn strictly_inside<T: Decide>(gap: Margin<T>) -> Result<bool, Indeterminate> {
+    geom_core::k_stats::prove(ChartSingularityRead::InSpan, gap)
+        .map(|side| side == Sign::Positive)
+        .map_err(Escalation::erased)
 }
 
 /// The edge point at `t`, `distance` from the point, decided once.
@@ -1506,25 +1498,15 @@ pub fn walk_loop<T: Decide>(
     }
     // The singular points on this loop: a step within reach of one is
     // read as the detour round it, as a sample on one is.
-    // Each edge is asked with the vertex that it leaves, as one candidate
-    // ([`asked`]), and the first that is not off the point ends the search.
-    mark_search(EDGES_ON_LOOP);
+    let corners = traversal_corners(edges);
+    let whole = [FaceLoop {
+        edges,
+        corners: &corners,
+    }];
     let on_loop: Vec<Point3<T>> = points
         .iter()
-        .enumerate()
-        .filter(|&(i, &(_, x))| {
-            edges.iter().enumerate().any(|(k, e)| {
-                let near = asked(EDGES_ON_LOOP, [i, k], || {
-                    let leaves = if e.forward { e.t0 } else { e.t1 };
-                    match decide_near(leaves, (e.traversal_ends().0 - x).norm(), band) {
-                        Near::Off => nearest_on_edge(e, x, band),
-                        at_vertex => at_vertex,
-                    }
-                });
-                !matches!(near, Near::Off)
-            })
-        })
-        .map(|(_, &(_, x))| x)
+        .filter(|&&point| !matches!(place_on_boundary(&whole, point, band), Ok(None)))
+        .map(|&(_, x)| x)
         .collect();
     let shape = Shape::of(chart, on_loop, band.escalate_width().at::<T>())?;
     // Certifies every step's turn, bisecting where it is not: whether it
@@ -2573,6 +2555,7 @@ mod axis_rows {
             Near::Off => "off",
             Near::On { .. } => "on",
             Near::InBand { .. } => "in band",
+            Near::EndOpen { .. } => "an end open",
             Near::Unsettled(_) => "unsettled",
             Near::EveryPoint => "every point",
         };
@@ -2804,6 +2787,203 @@ mod axis_rows {
         );
         assert_eq!(here.verdicts, thinly.verdicts, "the pole");
         assert_eq!(here.marks, thinly.marks, "the pole");
+    }
+
+    /// An arc about whose circle a box is wide enough to read a whole turn: its
+    /// spans as drawn, or a hair short of the whole circle.
+    fn wide_arc<T: Decide>(near_whole: bool, by: T) -> LoopEdge<T> {
+        let k = T::from_f64;
+        let v = |x: f64, y: f64, z: f64| Vec3::new(k(x), k(y), k(z));
+        let centre = Point3::new(
+            k(0.591_936_687_643_008_8) + by,
+            k(0.026_103_753_577_751_13),
+            k(0.308_844_036_885_935_5),
+        );
+        let circle = Curve3::circle(
+            centre,
+            v(
+                -0.215_360_906_542_573_5,
+                -0.712_409_627_952_895_8,
+                -0.667_901_341_466_82,
+            ),
+            Size::fixture(k(0.637_613_146_858_716_1)),
+            v(
+                -0.259_896_011_613_045_9,
+                -0.617_469_316_513_616_7,
+                0.742_418_821_361_526_9,
+            ),
+        );
+        let t0 = -8.514_103_621_686_612;
+        let t1 = if near_whole {
+            t0 + core::f64::consts::TAU - 1e-3
+        } else {
+            -6.486_703_631_513_446
+        };
+        LoopEdge::hand_built(circle, k(t0), k(t1), false, 0, 1)
+    }
+
+    /// The point on that arc as drawn, `aside` of it.
+    fn on_wide_arc<T: Decide>(aside: f64, by: T) -> Point3<T> {
+        let k = T::from_f64;
+        let (x, y, z) = (
+            0.901_965_304_443_470_1,
+            -0.401_968_995_063_004_54,
+            0.665_476_205_474_796_5,
+        );
+        Point3::new(k(x + aside) + by, k(y), k(z))
+    }
+
+    /// **No box says off over a member that stands on the edge**: the box moves
+    /// the point and the circle apart by up to 0.6 of a radius of 0.64, so the
+    /// foot's enclosure is a whole turn, past the edge's end by a turn's copy,
+    /// while most members' feet are inside the arc. The box is left open, a
+    /// smaller one settles it, and one of no width answers as its member. By
+    /// both readers. Red where the gap from an end holds the one copy that the
+    /// box is named on, and where an end left open answers off.
+    #[test]
+    fn a_box_a_turn_wide_says_no_point_off_that_a_member_has_on() {
+        use super::{Singularity, walk_loop};
+        let open = |r: &geom_core::k_stats::Recorded| {
+            let unread =
+                |m: &geom_core::k_stats::Mark| m.candidate().is_some_and(|(c, _)| !c.answered());
+            !r.escalations.is_empty() || r.marks.iter().any(unread)
+        };
+        let over = |w: f64| Interval::from_bounds(-w, w);
+        // A chart far off, whose walk ends once it has asked which points are on
+        // the loop.
+        fn walked<T: Decide>(e: &LoopEdge<T>, x: Point3<T>) -> geom_core::k_stats::Recorded {
+            let k = T::from_f64;
+            let far = geom::Surface::Sphere {
+                frame: geom::Frame::new(
+                    Point3::new(k(37.0), k(1e9), k(41.0)),
+                    Vec3::unit_z(),
+                    Vec3::unit_x(),
+                ),
+                radius: geom::Radius::fixture(k(2.0), geom_core::Tol::witness()),
+            };
+            let chart = geom::ChartInverse::of(&far).expect("a sphere has a chart");
+            let edges = core::slice::from_ref(e);
+            let (_, rec) = geom_core::k_stats::detached(|| {
+                walk_loop(&chart, &[(Singularity::North, x)], edges, band())
+            });
+            rec.recorded().clone()
+        }
+        for near_whole in [false, true] {
+            for aside in [0.0, 0.02, 0.05] {
+                let label = format!("{aside} aside, near a whole turn {near_whole}");
+                let edge = wide_arc(near_whole, over(0.3));
+                let x = on_wide_arc(aside, over(0.3));
+                let (answer, rec) = placed(&edge, x);
+                assert!(answer != "off" && open(&rec), "{label}: {answer}");
+                assert!(open(&walked(&edge, x)), "{label}: by the walk");
+            }
+        }
+        // The member on the arc, and boxes of it.
+        for near_whole in [false, true] {
+            let member = placed(&wide_arc(near_whole, 0.0), on_wide_arc(0.0, 0.0));
+            assert_eq!(member.0, "inside");
+            let thin = placed(
+                &wide_arc(near_whole, over(0.0)),
+                on_wide_arc(0.0, over(0.0)),
+            );
+            assert_eq!(thin.0, "inside", "at no width");
+            assert_eq!(thin.1.verdicts, member.1.verdicts);
+            assert_eq!(thin.1.marks, member.1.marks);
+            // Clear of the arc, a box a thirtieth as wide decides it.
+            let small = placed(
+                &wide_arc(near_whole, over(0.01)),
+                on_wide_arc(0.2, over(0.01)),
+            );
+            assert!(
+                small.0 == "off" && !open(&small.1),
+                "a smaller box: {}",
+                small.0
+            );
+        }
+        // An edge that a point stands on is on the record by its name.
+        let on = placed(&wide_arc(false, 0.0), on_wide_arc(0.0, 0.0)).1;
+        let stands = on
+            .marks
+            .iter()
+            .filter_map(geom_core::k_stats::Mark::candidate);
+        assert_eq!(stands.count(), 1, "{:?}", on.marks);
+    }
+
+    /// **A point at a vertex is on its loop alike at a point and over a thin
+    /// box**, whichever edge's start it is: the corners are asked before any
+    /// edge. Red where the walk asks an edge that arrives at the vertex, whose
+    /// end the box then leaves open.
+    #[test]
+    fn a_point_at_any_vertex_is_on_the_walked_loop_and_nothing_is_open() {
+        let axis = Vec3::new(1.0, 2.0, 3.0) / 14f64.sqrt();
+        let u = Vec3::new(2.0, -1.0, 0.0) / 5f64.sqrt();
+        let v = axis.cross(u);
+        let corner = |k: usize| {
+            let (sin, cos) = (2.1 * k as f64).sin_cos();
+            Point3::origin() + u * cos + v * sin
+        };
+        let sides = [0, 1, 2].map(|k| {
+            let (a, b) = (corner(k), corner((k + 1) % 3));
+            let d = b - a;
+            let line = Curve3::line(a, geom_core::UnitVec3::along(d));
+            (line, d.norm())
+        });
+        let edges: Vec<LoopEdge<f64>> = (sides.iter().enumerate())
+            .map(|(k, (c, end))| {
+                LoopEdge::hand_built(c.clone(), 0.0, *end, true, k as u32, (k as u32 + 1) % 3)
+            })
+            .collect();
+        let boxed: Vec<LoopEdge<Interval>> = (sides.iter().enumerate())
+            .map(|(k, (c, end))| {
+                let (from, to) = (Interval::from_f64(0.0), Interval::from_f64(*end));
+                LoopEdge::hand_built(
+                    c.fixture_at(Embed),
+                    from,
+                    to,
+                    true,
+                    k as u32,
+                    (k as u32 + 1) % 3,
+                )
+            })
+            .collect();
+        for k in 0..3 {
+            let x = corner(k);
+            let read = |edges: &[LoopEdge<f64>]| {
+                let corners = crate::chart_singularity::traversal_corners(edges);
+                let whole = [FaceLoop {
+                    edges,
+                    corners: &corners,
+                }];
+                geom_core::k_stats::detached(|| {
+                    place_on_boundary(&whole, (Singularity::Apex, x), band())
+                })
+            };
+            let thinly = {
+                let corners = crate::chart_singularity::traversal_corners(&boxed);
+                let whole = [FaceLoop {
+                    edges: &boxed,
+                    corners: &corners,
+                }];
+                geom_core::k_stats::detached(|| {
+                    place_on_boundary(&whole, (Singularity::Apex, thin(x)), band())
+                })
+            };
+            let point = read(&edges);
+            assert!(
+                matches!(point.0, Ok(Some(Lies::AtVertex { .. }))),
+                "vertex {k}"
+            );
+            assert!(
+                matches!(thinly.0, Ok(Some(Lies::AtVertex { .. }))),
+                "vertex {k}, boxed"
+            );
+            assert!(thinly.1.recorded().escalations.is_empty(), "vertex {k}");
+            assert_eq!(
+                point.1.recorded().verdicts,
+                thinly.1.recorded().verdicts,
+                "vertex {k}"
+            );
+        }
     }
 
     /// **A circle within the band of a point on its axis, whose vertex
