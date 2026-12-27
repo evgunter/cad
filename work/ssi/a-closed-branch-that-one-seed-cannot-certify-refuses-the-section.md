@@ -17,7 +17,7 @@ refusal but the tube's is of the samples that the carrier was fitted through,
 which another seed settles elsewhere, and which may certify.
 
 **What it costs.** A rod grazing a bulged strip or wall across its long axis,
-main against the head that filed this (PR PRNUM), 288 poses at each ε. Five poses
+main against the head that filed this (PR 11950), 288 poses at each ε. Five poses
 that main answers with one loop refuse `CertificateEscalated`:
 
 ```
@@ -31,8 +31,8 @@ wall   1e-9  k10  h0.4  r 0.02  depth 30
 `k` is the chart's stretch, `h` the height of the bulge's middle control point,
 the depth is in ε. On main the first seed's march refused at its closure, and a
 later seed's branch certified. Now the first march closes, and its branch is the
-one that is asked. The refusal is common there: 108 of 864 poses with the rod
-along the strip end in it.
+one that is asked. The refusal is common: 175 of 864 poses with the rod across
+the strip end in it, over the three ε, and 54 of 864 with it along the strip.
 
 ## Next
 

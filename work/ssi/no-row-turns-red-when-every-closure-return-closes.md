@@ -7,7 +7,7 @@ opened: 2026-12-17
 priority: P3
 cost: M
 closed: 2026-12-27
-pr: PRNUM
+pr: 11950
 ---
 
 
@@ -37,7 +37,7 @@ note: a parallel near-pass fixture needs a locus wound twice on a
 cylinder, cone or torus, so that the trace comes back within a step of
 its seed on its other winding.
 
-## Closed (PR PRNUM, 2026-12-27)
+## Closed (PR 11950, 2026-12-27)
 
 `ssi::march::tests::a_loop_as_thin_as_the_band_refuses` turns red under the
 mutant: a rod grazing a strip, 2 ε deep, meets it in a loop whose other side
