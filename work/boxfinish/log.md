@@ -7931,3 +7931,4 @@ answers at `f64` at the least tolerance, against main.
 - **Probe slots** (asked by CIW on PR 11747): a lane of ours runs at most two
   mutant probes at once, or several mutants in one run, and cancels a probe of
   its own once its head or its question is gone.
+- 2026-12-27 10:04Z (from IMPORTGATE's survey lane): **four cuts of a loft that built before PR 11156 refuse `RingIslandUnread` since**, found by building the same 2,600 drawn bodies on both mains; one that refused so before builds now. Row `a-loft-cut-by-a-leaning-rod-refuses-its-ring-since-pr-11156`, P1 proposed, with the poses. No cure is under way with us.
