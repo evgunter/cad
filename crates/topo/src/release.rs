@@ -1795,6 +1795,36 @@ mod tests {
         }
     }
 
+    /// **How far a face turns over past its edges is added to how far they
+    /// come into the hull**, and the two are read together at ε.
+    #[test]
+    fn what_goes_past_the_edges_is_added_to_what_they_come_in() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let eps = band.zero();
+        let pull = UnitVec3::squared(Vec3::new(0.0, 0.0, 1.0));
+        let left = slab(&[(-1.0, 0.0), (0.4 * eps, 0.0), (0.4 * eps, 1.0), (-1.0, 1.0)]);
+        let right = slab(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]);
+        let read = |past: f64| {
+            let mut faces = [&left, &right].map(|body| {
+                let mut faces = leanings(body, pull, band).into_iter();
+                let is_top = |at: &Leaning<'_, f64>| {
+                    matches!(&at.shape, Some(Shape::Flat { normal, .. })
+                        if normal.z * at.outward > 0.5)
+                };
+                faces.find(is_top).unwrap()
+            });
+            faces[0].past_edges = Some(past * eps);
+            let scene = Scene::of(&faces, pull, (band, tol));
+            scene.rim_depth(0, 1, 0.0).map(|depth| depth / eps)
+        };
+        for past in [0.0, 0.3, 0.5] {
+            let depth = read(past).unwrap();
+            assert!((depth - 0.4 - past).abs() < 0.01, "{depth} with {past}");
+        }
+        assert_eq!(read(0.7), None);
+    }
+
     /// **No point of a circle is nearer its middle, seen along the pull, than
     /// an arc of it is said to be**, however the circle leans, and one of a
     /// whole circle is as near.
