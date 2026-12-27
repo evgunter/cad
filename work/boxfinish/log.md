@@ -8305,3 +8305,25 @@ are inside, now none.
   PR 11002 brought. A wrong step answers in silence.
 - My plan had said a single review; the author's body said dual, as the three units before it on this walk were. The tier is a
   property of the unit and is written when the unit is specified, which was not done here.
+
+## 2026-12-27 18:52Z — 11908 is ready to land; 11871's derivation holds; 11827 has its new head
+
+- **PR 11908 (the run about a curve's end).** The review's hunts are in at 1caf2592056: of 140,000 drawn
+  boxes at the three ε none fails, where main's form fails 4,760, 2,798 and 3,557; no answer moved. The
+  reviewer's third note is traced: four of five boxes had a span whose parameters fall, which
+  `Span::new` neither says nor asks. Row `a-span-given-backwards-…` (P2), and the callers that make
+  their own two parameters are to be read: one that can hand over a falling span makes it a P1.
+- **PR 11871 (the fold).** The first cure of note N1 took a sign at a lever from below, and would have
+  lost small circles on a large ball. The replacement reads the ring's own turn, which has a length of
+  its own. The reviewer proved the derivation, and 600,000 draws agree with it. On drawn wedges the
+  partings go from 248 of 870 to none.
+- **PR 11827 (two tilted lines).** A crossing is one point and its foot on the other line, read from the
+  second line only where the first leaves something open. Two lines given in one plane take the same
+  road, so a pair past the band there is no meeting where it was a refusal. The last thing the deletion
+  of the sweep-leaf switch waits for.
+- **PR 11855 (the pole).** Delta review: approve with fixes, the MAJOR cured, four MINOR.
+- **PR 11907 (the glue door).** Its gate has only main's reds. It waits for the slow pins in files that it
+  does not edit: one, a rod in a bore, refuses on main and builds with it.
+- **Two grooves.** The kernel part is taken as it stands: 135,828 operations, 1,488 gained, none lost,
+  none changed. The names of the edges come first, as a PR of their own off main.
+- **PR 11874.** Three planted faults each have a row that goes red.
