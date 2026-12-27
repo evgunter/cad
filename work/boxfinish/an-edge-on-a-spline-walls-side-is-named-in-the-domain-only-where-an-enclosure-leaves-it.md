@@ -21,11 +21,20 @@ its top moving by ±1e-14, at `Interval`. The mint certifies over the box and at
 on the far side of an open wall, which is every loft's, now records alike.
 
 **What is left.**
+- **Which seam line the image lies on.** A point on the seam has a foot at each end of the channel, and a rounding decides which one
+  `one_a_seam` and `entry` (`carrier_image.rs`) keep. Both images certify, a lap apart. Pose: the closed tube of `image_record_rows`, its
+  edge the ruling along the seam, the top's width 0.6 ± 1e-11: the box and one member are at `u = 0`, two members at `u = 1`. The record says
+  which end the image stands at (`PlacementRead::ImageAtU`, `ImageAtV`), so the two part, which is safe and refuses the leaf.
 - The turns of a coordinate on a closed wall's seam (`Past::turns`), above.
-- Readers of one point that ask the closure themselves: `named_in_domain` and `window_beside` (the dihedral's side), `windows_in_domain` (the
-  edge's wedge), and `placed_on_net`. By reading; no box was run.
+- **Readers that ask the closure themselves, only where a point or an enclosure leaves the domain**: `named_in_domain` and `window_beside`
+  (the dihedral's side), `windows_in_domain` (the edge's wedge), `placed_on_net`, `past_the_seams` (`ssi/certify.rs`, the trimmed
+  quadrature through `props/quad/cover.rs`) and `named` (`chart_cover/laps.rs`, a crossing's feet). By reading; no box was run. The
+  closure being asked in two ways, by `NetClosure` and by these, is what breeds them (the reviews of PR 11845).
 
-**What may cure it.** Reading the turns where the image is laid on a seam by structure, or asking at every member as `NetClosure` does.
+**What may cure it.**
+- The line chosen by structure, always the domain's low one, with a rule for a foot a rounding short of it. This moves stored images at `f64`.
+- The turns read where the image is laid on a seam by structure.
+- One way to ask the closure: every reader takes a `NetClosure`.
 
 **Done** when an edge along a side of a spline wall records alike over a box and at its members, through the mint, the wedge and the dihedral.
 

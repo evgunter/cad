@@ -4069,11 +4069,18 @@ Notes (verified honest, kept for the design conversation):
     read is the search's route, and a box takes another than its members.
     Logged, a leaf would part from its nominal with every answer the same.
   - **whether the wall closes** (`ChartClosure::UClosed`, `VClosed`), where the
-    path came to a side. That chooses the lap that the image lies on, so it has
-    to stand. It does: the certificate asks it of both channels, first, at
+    path came to a side. An image may then lie past that side, so it has to
+    stand. It does: the certificate asks it of both channels, first, at
     every member and whatever image it is handed
     (`chart_cover::laps::NetClosure`), of the same net at the same band, so
     what leaves here is a copy.
+
+  **A foot also picks the image's line on a seam.** A point on the seam of a
+  closed wall has a foot at each end of the channel, a rounding decides which
+  is kept, and both images certify. So the certificate says which end its image
+  stands at, for each closed channel (`PlacementRead::ImageAtU`, `ImageAtV`,
+  answered and not decided: the image is `f64` structure). A box and a member
+  whose images are a lap apart then record apart.
 
   **Kind: search.** The certificate reads the image against the curve and the
   wall over the whole span, and says what it says however the image was placed.

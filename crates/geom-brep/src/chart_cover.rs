@@ -34,8 +34,9 @@
 //!   and how far a stored one is from it, which refuses a lifted copy as a
 //!   row.
 //!
-//! Whether a channel closes is asked only of a coordinate that is not in
-//! its domain.
+//! A reader of one coordinate asks whether a channel closes only where the
+//! coordinate is not in its domain. A certificate of an image asks it of both
+//! channels, wherever the image lies ([`laps::NetClosure`]).
 //!
 //! **Three more places take a coordinate back a whole number of lengths.**
 //! The spline arm's walk reads a box of the state across a seam by its own

@@ -785,6 +785,7 @@ fn nurbs_limbs<T: Decide + Bounds + CertifiedEnclosure>(
         (surface, closure),
         band,
     )?;
+    closure.stand(surface, pcurve, (t0, t1));
     let hull = |cuts: &[f64]| -> Result<Hull, SsiError> {
         carrier_chart_round(
             carrier,
