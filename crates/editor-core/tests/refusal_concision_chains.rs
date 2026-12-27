@@ -880,8 +880,8 @@ mod kernel {
         pub(super) const PROFILE_ERROR: ProfileError = [
             Band, PlaneNotFinite, EmptyLoop, DegenerateSegment,
             NearFullArc, InconsistentArc, ArcBelowSceneResolution, InconsistentEllipse,
-            EllipseBelowSceneResolution, EllipsePairUnbuilt,
-            EllipseContainmentUnbuilt, NonSimple,
+            EllipseBelowSceneResolution, MeetingUndecided,
+            MeetingUnread, EllipseContainmentUnbuilt, NonSimple,
             TangentialContact, TangentJointOutOfRange, TangentJointOnFullTurn,
             TangencyContradicted, SliverLoop, MultipleOuterLoops, NestingTooDeep,
             RayCastingExhausted, Escalated, Structure,
@@ -2380,6 +2380,7 @@ fn revolve_arms() -> Vec<(&'static str, sweep::RevolveError)> {
             E::EllipseUnbuilt {
                 loop_index: 0,
                 segment_index: 3,
+                off: sweep::EllipseOffAxis::Principal,
             },
         ),
         ("NonFiniteAxis", E::NonFiniteAxis),
@@ -5373,10 +5374,20 @@ fn profile() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         (
-            "EllipsePairUnbuilt",
-            E::EllipsePairUnbuilt {
+            "MeetingUndecided",
+            E::MeetingUndecided {
                 first: a,
                 second: b,
+                smooth: true,
+                source: named(geom_brep::EdgePairPose::CoplanarSubSide.erased()),
+            },
+        ),
+        (
+            "MeetingUnread",
+            E::MeetingUnread {
+                first: a,
+                second: b,
+                why: profile::PairUnread::Kind,
             },
         ),
         (

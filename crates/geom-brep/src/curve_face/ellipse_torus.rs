@@ -577,7 +577,7 @@ mod torus_rows {
             let conic = e.conic().unwrap();
             let torus = (
                 Point3::from_array(self.hub),
-                geom_core::UnitVec3::squared(Vec3::from_array(self.t_axis)),
+                geom_core::UnitVec3::along(Vec3::from_array(self.t_axis)),
                 self.radii[0],
                 self.radii[1],
             );
