@@ -1030,7 +1030,7 @@ pub(crate) enum FaceGeo<T: geom_core::Real> {
     /// root twice and tie itself into a permanent graze).
     Sphere {
         /// The surface.
-        ball: Ball<T>,
+        globe: Globe<T>,
         /// The group's representative — the first face of the
         /// selection, in the selection's order, carrying this surface.
         /// Arms no-op on every other member.
@@ -1069,9 +1069,9 @@ pub(crate) enum FaceGeo<T: geom_core::Real> {
     /// representative stands in for the rest.
     SpherePatch {
         /// The surface.
-        ball: Ball<T>,
+        globe: Globe<T>,
         /// The face's region on it.
-        region: BallRegion<T>,
+        region: GlobeRegion<T>,
         /// The face's orientation sense (S10) — `false` swaps the
         /// near/far crossing pair, as for the closed group.
         sense: geom_brep::FaceSense,
@@ -1166,7 +1166,7 @@ pub(crate) enum FaceGeo<T: geom_core::Real> {
 /// **A sphere, or the stretch of one that a spheroid is**: convex and closed,
 /// so a line crosses it twice, in and then out, or not at all.
 #[derive(Clone, Copy, Debug)]
-pub(crate) enum Ball<T: geom_core::Real> {
+pub(crate) enum Globe<T: geom_core::Real> {
     /// A sphere.
     Sphere {
         /// Its centre.
@@ -1184,7 +1184,7 @@ pub(crate) enum Ball<T: geom_core::Real> {
     },
 }
 
-impl<T: geom_brep::ScalarLanes> Ball<T> {
+impl<T: geom_brep::ScalarLanes> Globe<T> {
     /// Where `line` crosses it, in the line's parameter, the crossing in
     /// first.
     ///
@@ -1211,16 +1211,16 @@ impl<T: geom_brep::ScalarLanes> Ball<T> {
     }
 }
 
-/// A trimmed [`Ball`] face's region.
+/// A trimmed [`Globe`] face's region.
 #[derive(Clone, Debug)]
-pub(crate) enum BallRegion<T: geom_core::Real> {
+pub(crate) enum GlobeRegion<T: geom_core::Real> {
     /// On a sphere.
     Sphere(SphereFaceRegion<T>),
     /// On a spheroid.
     Spheroid(SpheroidFaceRegion<T>),
 }
 
-impl<T: geom_brep::ScalarLanes> BallRegion<T> {
+impl<T: geom_brep::ScalarLanes> GlobeRegion<T> {
     /// Is `p`, a point on the surface, in the face, `None` on its boundary.
     ///
     /// # Errors
@@ -1295,30 +1295,30 @@ pub(crate) fn face_geo<T: geom_brep::ScalarLanes>(
     face_geo_arms(body, face, charts, band)
 }
 
-/// [`face_geo_arms`]' face on `ball`: the whole of it, or a patch by its
+/// [`face_geo_arms`]' face on `globe`: the whole of it, or a patch by its
 /// region.
-fn ball_geo<T: geom_brep::ScalarLanes>(
+fn globe_geo<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     charts: &ChartGroups,
-    ball: Ball<T>,
+    globe: Globe<T>,
 ) -> Result<FaceGeo<T>, PointInSolidError> {
     if let Some(representative) = closed_sphere_group(body, face, charts) {
         return Ok(FaceGeo::Sphere {
-            ball,
+            globe,
             representative,
             sense: proven(&body.faces, representative, EntityId::Face).sense,
         });
     }
-    let region = match ball {
-        Ball::Sphere { .. } => sphere_face_region(body, face)?.map(BallRegion::Sphere),
-        Ball::Spheroid { .. } => {
-            spheroid_face_region_as::<AsStored, T>(body, face)?.map(BallRegion::Spheroid)
+    let region = match globe {
+        Globe::Sphere { .. } => sphere_face_region(body, face)?.map(GlobeRegion::Sphere),
+        Globe::Spheroid { .. } => {
+            spheroid_face_region_as::<AsStored, T>(body, face)?.map(GlobeRegion::Spheroid)
         }
     };
     match region {
         Some(region) => Ok(FaceGeo::SpherePatch {
-            ball,
+            globe,
             region,
             sense: body.proven_face(face).sense(),
         }),
@@ -1401,14 +1401,14 @@ fn face_geo_arms<T: geom_brep::ScalarLanes>(
             }
         }
         &Surface::Sphere { frame, radius } => {
-            let ball = Ball::Sphere {
+            let globe = Globe::Sphere {
                 center: frame.origin(),
                 radius: radius.get(),
             };
-            ball_geo(body, face, charts, ball)
+            globe_geo(body, face, charts, globe)
         }
         &Surface::Spheroid { frame, radii } => {
-            ball_geo(body, face, charts, Ball::Spheroid { frame, radii })
+            globe_geo(body, face, charts, Globe::Spheroid { frame, radii })
         }
         &Surface::Torus { frame, ring, .. } => {
             let major_radius = ring.major_radius();
@@ -3027,14 +3027,14 @@ fn face_holds<T: Decide + crate::props::AtRestPolicy>(
         // carries no trim, so a Zero residual IS boundary — there
         // is no second containment question to ask.
         FaceGeo::Sphere {
-            ball,
+            globe,
             representative,
             sense: _, // a residual against Zero: orientation-free
         } => {
             if face != representative {
                 return Ok(false);
             }
-            let elev = ball.elevation(q);
+            let elev = globe.elevation(q);
             if decide(SolidPointRead::OnSphere, Margin::of(elev), band)
                 .map_err(|e| escalate(e.erased()))?
                 == Sign::Zero
@@ -3047,11 +3047,11 @@ fn face_holds<T: Decide + crate::props::AtRestPolicy>(
         // whether it is on THIS face (a point on the region's
         // boundary counts as ON, as it does for the cylinder wall).
         FaceGeo::SpherePatch {
-            ball,
+            globe,
             ref region,
             sense: _, // a residual against Zero: orientation-free
         } => {
-            let elev = ball.elevation(q);
+            let elev = globe.elevation(q);
             if decide(SolidPointRead::OnSphere, Margin::of(elev), band)
                 .map_err(|e| escalate(e.erased()))?
                 == Sign::Zero
@@ -4724,8 +4724,8 @@ fn carrier_roots<N: geom_core::decision::Names, T: geom_brep::ScalarLanes>(
                         ConeRoots::Apex(t) => push(t, T::zero(), RootSide::Cone),
                     }
                 }
-                FaceGeo::SpherePatch { ball, sense, .. } => {
-                    match ball.roots(ray.line(), band).map_err(escalate)? {
+                FaceGeo::SpherePatch { globe, sense, .. } => {
+                    match globe.roots(ray.line(), band).map_err(escalate)? {
                         WallRoots::Two([near, far]) => {
                             push(
                                 near,
@@ -5830,14 +5830,14 @@ pub(crate) fn ray_crossings<N: geom_core::decision::Names, T: geom_brep::ScalarL
             // grazing-incidence hit is exactly the Zero-discriminant
             // case, already handled above.
             FaceGeo::Sphere {
-                ball,
+                globe,
                 representative,
                 sense,
             } => {
                 if face != representative {
                     continue;
                 }
-                let [near, far] = match ball.roots(ray.line(), band).map_err(escalate)? {
+                let [near, far] = match globe.roots(ray.line(), band).map_err(escalate)? {
                     WallRoots::Two(ts) => ts,
                     WallRoots::Tangent => return Err(RayFault::Graze),
                     WallRoots::Miss | WallRoots::AxisParallel => continue, // definite miss
@@ -6293,7 +6293,7 @@ mod spheroid_elevation_rows {
         let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
         let radii = geom::SpheroidRadii::fixture(1.0, 0.01, Tol::witness());
         let (flat, surface) = (
-            super::Ball::Spheroid { frame, radii },
+            super::Globe::Spheroid { frame, radii },
             geom::Surface::Spheroid { frame, radii },
         );
         for v in [-1.5, -0.7, 0.0, 0.4, 1.2] {
