@@ -2245,7 +2245,7 @@ pub use query::{
 pub use readback::{
     CarrierKind, EdgeSide, EdgeSides, EulerCounts, EulerParityError, Pose, ReadbackError,
 };
-pub use release::{Release, ReleaseRead, Undercut, Unproven, releases_along};
+pub use release::{review_edges, review_holds, Release, ReleaseRead, Undercut, Unproven, releases_along};
 pub use replace_face::ReplaceFaceRead;
 pub use replace_face::{
     MovedEdgeCause, OffsetOutcome, PassCause, ReplaceFaceError, UsedUp, replace_face_offset,

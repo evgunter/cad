@@ -682,6 +682,19 @@ fn review_holds() {
                     None => none[k] += 1,
                     Some(said) if said != truly && !(said && dist(&shape, x) > 1e-5 && goes_round(&shape, x) != 0) => {
                         bad += 1;
+                        if k == 0 && var("RV_SHOW", 0.0) > 0.0 {
+                            println!("{shape:?}");
+                            for node in &region.nodes {
+                                let place = [(x[0], x[0]), (x[1], x[1])];
+                                let clear = clear_of(&node.extent, &place, 0.0);
+                                let turn = match (clear, node.of) {
+                                    (true, _) => node.ends.map(|[a, b]| angle(a - Point2::new(x[0], x[1]), b - Point2::new(x[0], x[1]))),
+                                    (_, Err(k)) => region.edges[k].side.turn(Point2::new(x[0], x[1]), CHORDS),
+                                    _ => None,
+                                };
+                                println!("  {node:?} clear {clear} turn {turn:?}");
+                            }
+                        }
                         println!("HOLDS case {case} lane {k} at {x:?}: {said}, off the edge by {:e}", dist(&shape, x));
                     }
                     _ => {}
@@ -758,5 +771,151 @@ fn review_box_shape() {
         let k = Boxed { at: 0, edge: edge(core::f64::consts::FRAC_PI_2, r, true), deep: 0.2, past: [past * 0.9; 2] };
         let low = k.sides(0.1).unwrap()[0];
         println!("run on by {past} of the least radius: the low side's middle is {:?}, its extent {:?}", low.middle(), low.extent());
+    }
+}
+
+/// A disc inside a disc about the same middle, its pieces' middles on the
+/// chords of the wider one's pieces: all of it is in both.
+#[test]
+fn review_on_chord() {
+    use core::f64::consts::{FRAC_1_SQRT_2, FRAC_PI_8};
+    let mut rng = R(0x1234_5678_9ABC_DEF1);
+    let cap = 1e-9;
+    for halves in [false, true] {
+        // A whole circle in four pieces, or two half ones in four each.
+        let ratio = if halves { FRAC_PI_8.cos() } else { FRAC_1_SQRT_2 };
+        let disc = |o: P2, r: f64| if halves { vec![edges(&[([o[0] - r, o[1]], core::f64::consts::PI), ([o[0] + r, o[1]], core::f64::consts::PI)])] } else { vec![edges(&[(o, r)])] };
+        for about in [false, true] {
+            let (mut wrong, mut asked, mut proven, mut wide) = (0, 0, 0, 0);
+            let mut shown = 0;
+            const N: usize = 20_000;
+            for k in 0..N {
+                let r = if k < 200 { (k + 1) as f64 * 0.01 } else { rng.r(0.1, 3.0) };
+                let o = if about { [0.0; 2] } else { [(rng.r(-300.0, 300.0)).round() * 0.01, (rng.r(-300.0, 300.0)).round() * 0.01] };
+                let (small, big) = (disc(o, r * ratio), disc(o, r));
+                let (a, b) = (drawn::<f64>(&small), drawn::<f64>(&big));
+                let work = Work(Cell::new(usize::MAX));
+                for e in &a.edges {
+                    asked += 1;
+                    wrong += usize::from(b.holds(e.side.middle().unwrap(), &work) != Some(true));
+                }
+                let said = Pair::new(&a, &b, cap).and_then(|p| p.reach(cap / 160.0));
+                if let Some(said) = said {
+                    proven += 1;
+                    if shown < 4 {
+                        shown += 1;
+                        println!("  a disc of {:?} in one of {r:?} about {o:?}: {said:e}", r * ratio);
+                    }
+                }
+                let (i, j) = (drawn::<Interval>(&small), drawn::<Interval>(&big));
+                if k < 2000 {
+                    let c = Interval::from_f64;
+                    wide += usize::from(Pair::new(&i, &j, c(cap)).and_then(|p| p.reach(c(cap / 160.0))).is_some());
+                }
+            }
+            println!("in halves {halves}, about the origin {about}: middles read out of the disc {wrong} of {asked}; pairs said to be parted {proven} of {N}, on intervals {wide} of 2000");
+        }
+    }
+}
+
+/// A triangle inside a disc, the middle of each of its sides on the chord of
+/// a piece of the disc's edge: sought until every middle is read as out.
+#[test]
+fn review_triangle() {
+    let mut rng = R(0x1234_5678_9ABC_DEF1 ^ (std::env::var("RV_SEED").ok().and_then(|x| x.parse::<u64>().ok()).unwrap_or(0) << 20));
+    let cap = 1e-9;
+    let work = Work(Cell::new(usize::MAX));
+    let (mut tried, mut found, mut hist) = (0, 0, [0u32; 4]);
+    let begun = std::time::Instant::now();
+    while begun.elapsed().as_secs() < 80 && found < 5 {
+        tried += 1;
+        let (o, r) = ([rng.r(-1.0, 1.0), rng.r(-1.0, 1.0)], rng.r(0.3, 1.0));
+        let big = vec![edges(&[(o, r)])];
+        let b = drawn::<f64>(&big);
+        let out = |x: Point2<f64>| b.holds(x, &work) == Some(false);
+        // The corner between the third piece and the last, and both chords from it.
+        let ([q, p], [_, w]) = (b.edges[2].side.ends(), b.edges[3].side.ends());
+        let on = |from: Point2<f64>, to: Point2<f64>, u: f64| Point2::new(from.x + u * (to.x - from.x), from.y + u * (to.y - from.y));
+        let mut seek = |to: Point2<f64>, lo: f64, hi: f64, rng: &mut R| (0..3000).map(|_| on(p, to, rng.r(lo, hi))).find(|x| out(*x));
+        // Corners at (u0, -h), (-g, h), (g, h), along the one and the other.
+        for _ in 0..40 {
+            let (h, g) = (rng.r(0.1, 0.2), rng.r(0.04, 0.08));
+            let near = |c: f64| (c - 0.01, c + 0.01);
+            let u0 = rng.r(h + 0.05, 0.4);
+            let (c1, c2) = (near((u0 - g) / 2.0), near((u0 + g) / 2.0));
+            let (Some(m1), Some(m2), Some(m3)) = (seek(q, c1.0, c1.1, &mut rng), seek(q, c2.0, c2.1, &mut rng), seek(w, h - 0.005, h + 0.005, &mut rng)) else { continue };
+            let c = [m1 + (m2 - m3), m1 + (m3 - m2), m3 + (m2 - m1)];
+            let c = c.map(|x| [x.x, x.y]);
+            let small = vec![edges(&poly(&c))];
+            let a = drawn::<f64>(&small);
+            let read = a.edges.iter().filter(|e| out(e.side.middle().unwrap())).count();
+            hist[read] += 1;
+            if read < 3 {
+                continue;
+            }
+            found += 1;
+            let all_in = c.iter().all(|x| inside(&big, *x));
+            println!("a triangle {c:?} in the disc of {r} about {o:?}, all of it in {all_in}, its least height {:.3}", dist(&small, [(c[0][0] + c[1][0] + c[2][0]) / 3.0, (c[0][1] + c[1][1] + c[2][1]) / 3.0]) * 3.0);
+            println!("  the triangle first {:?}, the disc first {:?}", Pair::new(&a, &b, cap).map(|p| p.reach(cap / 160.0)), Pair::new(&b, &a, cap).map(|p| p.reach(cap / 160.0)));
+            break;
+        }
+    }
+    println!("{tried} discs tried, {found} found, triangles by how many middles are misread {hist:?}");
+}
+
+/// How often a place on a chord is misread, by where along it.
+#[test]
+fn review_chord_rate() {
+    let mut rng = R(0x1234_5678_9ABC_DEF1);
+    let work = Work(Cell::new(usize::MAX));
+    for about in [0.0, 0.01, 1.0, 3.0] {
+        let mut row = [[0u32; 2]; 8];
+        let mut shown = 0;
+        for _ in 0..4_000_000 {
+            let (o, r) = ([rng.r(-about, about), rng.r(-about, about)], rng.r(0.1, 3.0));
+            let b = drawn::<f64>(&vec![edges(&[(o, r)])]);
+            let k = rng.k(4);
+            let [p, q] = b.edges[k].side.ends();
+            let slot = rng.k(8);
+            let t = if slot == 0 { 0.5 } else { rng.r(0.05, 0.95) };
+            for _ in 0..1 {
+                let mut x = Point2::new(p.x + t * (q.x - p.x), p.y + t * (q.y - p.y));
+                if slot > 4 {
+                    x.y = x.y.next_up();
+                }
+                row[slot][0] += 1;
+                let said = b.holds(x, &work);
+                if said != Some(true) {
+                    row[slot][1] += 1;
+                    if shown < 3 {
+                        shown += 1;
+                        let (within, chord) = (left(q - p).dot(x - p), angle(p - x, q - x));
+                        println!("  about {o:?} of {r:?} at {x:?}, t {t}: {said:?}, within {within:e} chord {chord}");
+                    }
+                }
+            }
+        }
+        println!("centres to {about}: at the middle {:?}, along it {:?}, next to it {:?}", row[0], &row[1..5], &row[5..]);
+    }
+}
+
+#[test]
+fn review_chord_where() {
+    let mut rng = R(0x1234_5678_9ABC_DEF1);
+    let work = Work(Cell::new(usize::MAX));
+    let mut by = [[[0u32; 2]; 10]; 4];
+    for _ in 0..8_000_000 {
+        let (o, r) = ([rng.r(-1.0, 1.0), rng.r(-1.0, 1.0)], rng.r(0.3, 1.0));
+        let b = drawn::<f64>(&vec![edges(&[(o, r)])]);
+        let k = rng.k(4);
+        let [p, q] = b.edges[k].side.ends();
+        let t = rng.u();
+        let x = Point2::new(p.x + t * (q.x - p.x), p.y + t * (q.y - p.y));
+        let at = &mut by[k][(t * 10.0) as usize];
+        at[0] += 1;
+        at[1] += u32::from(b.holds(x, &work) != Some(true));
+    }
+    for (k, row) in by.iter().enumerate() {
+        println!("piece {k}: a thousandth {:?}", row.map(|[n, m]| m * 1000 / n));
     }
 }

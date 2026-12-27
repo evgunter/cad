@@ -582,6 +582,22 @@ impl<T: ScalarLanes> Region<T> {
     }
 }
 
+impl Region<f64> {
+    /// Review: the ends and the middle of each piece.
+    #[allow(dead_code, clippy::unwrap_used)]
+    pub(crate) fn review_edges(&self) -> Vec<([[f64; 2]; 2], [f64; 2])> {
+        let of = |x: Point2<f64>| [x.x, x.y];
+        let one = |e: &Edge<f64>| (e.side.ends().map(of), of(e.side.middle().unwrap()));
+        self.edges.iter().map(one).collect()
+    }
+
+    /// Review: [`Self::holds`].
+    #[allow(dead_code)]
+    pub(crate) fn review_holds(&self, x: [f64; 2]) -> Option<bool> {
+        self.holds(Point2::new(x[0], x[1]), &Work(Cell::new(usize::MAX)))
+    }
+}
+
 /// The box about a side.
 #[derive(Clone, Copy, Debug)]
 struct Boxed<T: Real> {

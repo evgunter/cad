@@ -731,3 +731,68 @@ fn probe_round_off() {
         go::<Interval>();
     }
 }
+
+/// A triangle post under a round one that is wider all round, the middles of
+/// the triangle's sides on chords of the pieces of the round one's edge.
+#[test]
+fn probe_on_a_chord() {
+    let mut rng = R(0x1234_5678_9ABC_DEF1 + var("RV_SEED", 0.0) as u64);
+    let pull = UnitVec3::exact_z();
+    let begun = Instant::now();
+    let (mut discs, mut hist, mut shown) = (0, [0u32; 4], 0);
+    while begun.elapsed().as_secs_f64() < var("RV_SECS", 60.0) && shown < 5 {
+        discs += 1;
+        let (o, r) = ([rng.r(-1.0, 1.0), rng.r(-1.0, 1.0)], rng.r(0.3, 1.0));
+        let disc = prism(vec![([o[0] - r, o[1]], 1.0), ([o[0] + r, o[1]], 1.0)], 0.7, 1.0);
+        let round = made::<f64>(&disc).unwrap();
+        let (axes, faces) = topo::review_edges(&round, pull, band(), tol());
+        // One flat face's edge, and which are read of it.
+        let pieces = &faces[0];
+        let out = |at: &[P2]| topo::review_holds(&round, pull, band(), tol(), at)[0].iter().map(|x| *x == Some(false)).collect::<Vec<_>>();
+        for _ in 0..6 {
+            // A corner of the pieces, and the chords from it both ways.
+            let k = rng.k(pieces.len());
+            let n = pieces.len();
+            let ([w, p], [_, q]) = (pieces[k].0, pieces[(k + 1) % n].0);
+            if hyp(p, pieces[(k + 1) % n].0[0]) > 1e-9 {
+                continue;
+            }
+            let on = |to: P2, u: f64| [p[0] + u * (to[0] - p[0]), p[1] + u * (to[1] - p[1])];
+            // The angle at the corner is 135 degrees; the triangle's own shape
+            // is as in the plane, in the two chords' directions.
+            let (h, g) = (rng.r(0.1, 0.2), rng.r(0.04, 0.08));
+            let u0 = rng.r(h + 0.05, 0.4);
+            let mut seek = |to: P2, c: f64| -> Option<P2> {
+                let at: Vec<P2> = (0..4000).map(|_| on(to, rng.r(c - 0.01, c + 0.01))).collect();
+                out(&at).iter().position(|x| *x).map(|i| at[i])
+            };
+            let (Some(m1), Some(m2), Some(m3)) = (seek(w, (u0 - g) / 2.0), seek(w, (u0 + g) / 2.0), seek(q, h)) else { continue };
+            let mix = |a: P2, b: P2, c: P2| [a[0] + (b[0] - c[0]), a[1] + (b[1] - c[1])];
+            let c = [mix(m1, m2, m3), mix(m1, m3, m2), mix(m3, m2, m1)];
+            // Out of the frame, whose axes are two of the world's.
+            let world = c.map(|x| [x[0] * axes[0][0] + x[1] * axes[1][0], x[0] * axes[0][1] + x[1] * axes[1][1]]);
+            let turn = (world[1][0] - world[0][0]) * (world[2][1] - world[0][1]) - (world[1][1] - world[0][1]) * (world[2][0] - world[0][0]);
+            let world = if turn > 0.0 { world } else { [world[0], world[2], world[1]] };
+            let post = prism(poly(&world), 0.0, 0.3);
+            let Ok(Some(low)) = std::panic::catch_unwind(|| made::<f64>(&post)) else { continue };
+            let middles: Vec<P2> = topo::review_edges(&low, pull, band(), tol()).1[0].iter().map(|e| e.1).collect();
+            let read = out(&middles).iter().filter(|x| **x).count();
+            hist[read.min(3)] += 1;
+            if read < 3 {
+                continue;
+            }
+            shown += 1;
+            let mut all = made::<f64>(&disc).unwrap().into_body();
+            topo::graft_disjoint(&mut all, &low).unwrap();
+            let body = finished("the part", all, tol());
+            let all_in = world.iter().all(|x| hyp(*x, o) < r);
+            println!("a triangle {world:?} under a round post of {r:?} about {o:?}, all of it under it {all_in}");
+            for pull in [pull, -pull] {
+                let (was, _) = ask::<f64>(&body, pull, true);
+                let (now, said) = ask::<f64>(&body, pull, false);
+                println!("  without the sides {}, with them {}: {}", was.said, now.said, format!("{said:?}").chars().take(200).collect::<String>());
+            }
+        }
+    }
+    println!("{discs} discs, triangles by how many middles are misread {hist:?}");
+}

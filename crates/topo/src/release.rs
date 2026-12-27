@@ -555,6 +555,38 @@ where
     }
 }
 
+/// Review: of each plane face the pieces of its shadow's edge, by their ends,
+/// and the frame's two axes.
+#[doc(hidden)]
+pub fn review_edges(
+    body: &Body<f64>,
+    pull: UnitVec3<f64>,
+    band: Band,
+    tol: Tol,
+) -> ([[f64; 3]; 2], Vec<Vec<([[f64; 2]; 2], [f64; 2])>>) {
+    let faces = leanings(body, pull, band);
+    let scene = Scene::of(&faces, pull, (band, tol));
+    let [_, across, over] = scene.axes.rows();
+    let axes = [across, over].map(|v| [v.x, v.y, v.z]);
+    let all = (0..faces.len()).filter_map(|i| scene.sides(i)).map(shadow::Region::review_edges);
+    (axes, all.collect())
+}
+
+/// Review: whether each place is read as in the shadow of each plane face.
+#[doc(hidden)]
+pub fn review_holds(
+    body: &Body<f64>,
+    pull: UnitVec3<f64>,
+    band: Band,
+    tol: Tol,
+    at: &[[f64; 2]],
+) -> Vec<Vec<Option<bool>>> {
+    let faces = leanings(body, pull, band);
+    let scene = Scene::of(&faces, pull, (band, tol));
+    let all = (0..faces.len()).filter_map(|i| scene.sides(i));
+    all.map(|region| at.iter().map(|&x| region.review_holds(x)).collect()).collect()
+}
+
 /// How many times its run a near upright face counts, whose shadow is one
 /// sheet over the plane square to the pull: `2πρ·w` of a disc of area `πρ²`
 /// (module docs, "What proves it").
