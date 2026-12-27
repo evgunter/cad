@@ -1,14 +1,17 @@
-//! **The admission floor's families at the ray's sites**: how a ray passes
-//! a line edge ([`crate::census::RayPass::of`]), against exact arithmetic,
-//! and its reach. The reach's row
-//! calls [`crate::solid_contain::reach_reading`], the formula
-//! `reach_margin` decides on, at `f64` and at `Interval`, for a ray from
-//! a corner of the session box to a sphere through it, and holds each length it reads (the incidence, the
-//! rise, the passage's clearance and the lengths its rounding is read
-//! at) within the admission floor of both ends of the enclosure (the
-//! geom-core README, "Float rounding"). The harness is shared
-//! ([`test_utils::admission`]), and its draws pass the session-box door's
-//! own predicate ([`geom_brep::session_box::admits_stored`]).
+//! **The admission floor's families at the sites that read two lines
+//! and a ray's reach**: how a ray passes a line edge
+//! ([`crate::census::RayPass::of`]) and how far two skew walls' axes
+//! stand apart ([`crate::census::point::Skew`]), against exact
+//! arithmetic, and the ray's reach. The reach's row calls
+//! [`crate::solid_contain::reach_reading`], the formula `reach_margin`
+//! decides on, at `f64` and at `Interval`, for a ray from a corner of
+//! the session box to a sphere through it, and holds each length it
+//! reads (the incidence, the rise, the passage's clearance and the
+//! lengths its rounding is read at) within the admission floor of both
+//! ends of the enclosure (the geom-core README, "Float rounding"). The
+//! harness is shared ([`test_utils::admission`]), and its draws pass
+//! the session-box door's own predicate
+//! ([`geom_brep::session_box::admits_stored`]).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -178,28 +181,49 @@ fn ray_pass(d: &Draw) -> Vec<Reading> {
     .to_vec()
 }
 
-/// **How a ray passes an edge is read within the floor at any angle**, by
-/// the site's own formula, at the corners of the box the session-box door
-/// admits and anywhere in it: with the directions drawn apart, and with the
-/// edge's leaned off the ray's by a sine down to the band's over the box.
-/// Red where the lines' normal is the plain cross product's.
+/// **How far two skew walls' axes stand apart**
+/// ([`crate::census::point::Skew::gap`], of walls of no radius): the lines
+/// through `p` along `a` and `q` along `b`, against the stored lines' own in
+/// exact arithmetic.
+fn skew_axes(d: &Draw) -> Vec<Reading> {
+    let axis = |at: V, along: V| {
+        let along = geom_core::UnitVec3::along(vector::<f64>(along));
+        (point::<f64>(at), along, 0.0)
+    };
+    let (one, two) = (axis(d.p, d.a), axis(d.q, d.b));
+    let value = crate::census::point::Skew::of(one, two).gap();
+    let [a, b] = [one.1, two.1].map(|u| [u.get().x, u.get().y, u.get().z]);
+    let [(lo, hi), ..] = geom_core::test_support::exact_pass((d.p, a), (d.q, b), 0.0);
+    let (lo, hi) = if hi < 0.0 { (-hi, -lo) } else { (lo, hi) };
+    vec![Reading { value, lo, hi }]
+}
+
+/// **How two lines pass is read within the floor at any angle**, by the ray's
+/// edge pass and by two skew walls' touch, each by the site's own formula, at
+/// the corners of the box the session-box door admits and anywhere in it:
+/// with the directions drawn apart, and with one leaned off the other by a
+/// sine down to the band's over the box. Red where the lines' normal is the
+/// plain cross product's.
 #[test]
-fn a_rays_pass_of_an_edge_is_read_within_the_floor_at_any_angle() {
+fn two_lines_pass_is_read_within_the_floor_at_any_angle() {
     let f = floor();
     let least = band().escalate() / f.diagonal;
     let leaned = |d: &Draw| {
         let sine = least.powf(d.cs.0.abs());
         let (a, off) = (vector::<f64>(d.a), vector::<f64>(d.b));
         let b = (a * d.cs.1.signum() + a.cross(off).normalize() * sine).normalize();
-        ray_pass(&Draw {
+        Draw {
             b: [b.x, b.y, b.z],
             ..*d
-        })
+        }
     };
     let lengths = |rng: &mut test_utils::fuzz::Rng| [rng.log_uniform(1e-3, 2e2), 0.0, 0.0];
     let radii = |[length, _, _]: [f64; 3]| [0.0, length];
-    for (label, near) in [("ray_pass", false), ("ray_pass near parallel", true)] {
-        let read = |d: &Draw| if near { leaned(d) } else { ray_pass(d) };
+    type Site = fn(&Draw) -> Vec<Reading>;
+    let sites: [(&str, Site); 2] = [("ray_pass", ray_pass), ("skew_axes", skew_axes)];
+    for ((site, at), near) in sites.into_iter().flat_map(|s| [(s, false), (s, true)]) {
+        let label = &format!("{site}{}", if near { " near parallel" } else { "" });
+        let read = |d: &Draw| if near { at(&leaned(d)) } else { at(d) };
         family(
             &f,
             label,
