@@ -89,3 +89,23 @@ default band: a run of radius 10 mm less a through hole of radius 1.5 mm
 crossing it at 25 degrees, both seams at 0, written to STEP and read back,
 refuses on one edge with a margin of -9.5e-9 inside (1e-9, 1e-8). The same
 part at 28 and at 30 degrees, and with a hole of 3 mm at 25, reads back.
+
+## An edge that ends beside a crease of its spline (2026-12-26, found by the review of PR 11562)
+
+An edge may run along a part of its spline, and the split at a crease knot
+(`crates/step-import/src/knot_split.rs`, `split_edges`) cuts it wherever the
+knot stands strictly inside the edge. A crease just inside an end leaves a
+sliver, which refuses. The review slid a crease beside the vertex of a wedge's
+arc whose spline runs on past it, 720 files at each ε:
+
+| ε | newly refused by PR 11562 | the crease stands inside the end by |
+|---|---|---|
+| 1e-9 | 46 | 10 to 100 ε_in (0.1 to 1 µm) |
+| 1e-6 | 0 | |
+| 1.37e-12 | 115 | 0.01 to 30 ε_in; 16 at 5,000 ε_in (0.05 mm) |
+
+Most say that a length of ten bands lies in the band (`Reading::EdgeSection`),
+or that the march past the edge's end is undecided: this row's readings. That
+the cause is one was inferred and not traced. A cure of this row tries these
+files (`r1562_slide` in `review/PR-11562/probes.patch`, on
+`importgate/review-pipe-bends`), and what still refuses gets a row of its own.

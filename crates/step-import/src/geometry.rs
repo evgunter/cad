@@ -69,6 +69,13 @@ pub(crate) fn trim_within(
 /// off its vertex: the domain's end where the vertex stands there at the
 /// file's band, and otherwise the vertex's nearest point on the curve.
 ///
+/// The build's `spline_end_param` places an edge's ends on a spline too, and
+/// is another question: there the kernel built both the curve and the vertex,
+/// so the run's band reads them, either domain end may be an end's, and a
+/// projection that misses is the build's fault. Here the file states both, so
+/// its own band does, each vertex has its own end of the domain, and a miss is
+/// the file's to answer for, which takes a distance proved.
+///
 /// # Errors
 ///
 /// Where the vertices place no part of the curve, which no whole domain
@@ -90,7 +97,7 @@ pub(crate) fn spline_trim(
 ) -> Result<(f64, f64), StepImportError> {
     let (lo, hi) = n.domain();
     let at_end = |a: Point3<f64>, b: Point3<f64>| {
-        file.read(Reading::AtDomainEnd, a.distance(b)) == Read::Zero
+        file.read(Reading::AtPrintedDomainEnd, a.distance(b)) == Read::Zero
     };
     let place = |p: Point3<f64>, end: f64| {
         if at_end(n.eval(end), p) {
@@ -114,7 +121,8 @@ pub(crate) fn spline_trim(
         StepImportError::Topology {
             id,
             what: "an edge whose end lies at or before its start on the spline it is stated \
-                   on: the edge runs against its own curve. Recourse: re-export the file",
+                   on: the edge runs against its own curve, or a vertex of it stands where \
+                   the curve passes twice. Recourse: re-export the file",
         }
     })
 }
@@ -154,6 +162,8 @@ fn nearest_param(
         })
         .map_err(|refusal| file.refused(id, refusal))?;
     }
+    // Newton's foot is only the finer of two answers: the search's own point
+    // already stands as near to `p` as was just proved.
     let foot = n.project_from_seed(p, near.t);
     Ok(
         geom_brep::stopped_foot::foot_on(foot, file.band(), Reading::SplineFoot)
@@ -268,9 +278,10 @@ pub(crate) fn endpoint_params(
             unreachable!("endpoint_params: the STEP import builds no periodic carrier")
         }
         Curve3::Nurbs(payload) => {
-            // The whole knot domain. An edge whose vertices stand inside
-            // it is trimmed by [`spline_trim`], which takes the file's
-            // band to place them.
+            // The whole knot domain: of a loop on one vertex, which is the
+            // whole curve, and of an edge whose caller made the spline for
+            // it, end to end. A stated edge between two vertices may cover a
+            // part, and [`spline_trim`] reads it.
             //
             // No finiteness refusal here, unlike the arms above: the
             // domain is knot values, and a knot vector refuses a
@@ -410,9 +421,9 @@ mod tests {
     /// **Vertices that place no part of the spline refuse**, each for what
     /// was read and never for the whole domain: one off the curve, by the
     /// distance proved, which is no more than its own, and with the ε_in that
-    /// takes it; an end before its start on
-    /// an open curve; and an edge through a closed curve's own start, though
-    /// the arc between the same two vertices that stays off it is read.
+    /// takes it; an end before its start on an open curve; and an edge through
+    /// a closed curve's own start, though the arc between the same two vertices
+    /// that stays off it is read.
     #[test]
     fn a_spline_edge_its_vertices_do_not_place_refuses_typed() {
         let n = arc(false);
