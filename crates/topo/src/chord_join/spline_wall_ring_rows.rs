@@ -384,6 +384,8 @@ fn a_spline_wall_island_places_its_bystanders() {
 /// read.
 fn halved(cfg: Cfg, points: &[(f64, f64)], rowless: bool) -> Result<Vec<bool>, JoinError> {
     let (mut body, face) = sheet(cfg);
+    // An operand's face holds its rows, which the finish writes.
+    crate::mint_pcurves(&mut body, tol()).unwrap();
     let wall = body.get_face(face).unwrap().surface;
     let outer = body.get_face(face).unwrap().outer;
     // The two sides the chord ends on, each parted at `x = 0.5`.
