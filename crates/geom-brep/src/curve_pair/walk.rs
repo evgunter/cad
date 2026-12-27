@@ -49,7 +49,8 @@
 //! the floor is zero, poison, or at `Interval` an enclosure reaching zero,
 //! and the band alone stops a piece. A pair that
 //! stops is polished toward the meeting by Gauss–Newton held to the two spans
-//! (`polish::pair_held`; an endless span holds nothing), and the polished
+//! (`polish::pair_held`; an endless span holds nothing, but where a polish is
+//! held to a leg), and the polished
 //! pair is read as that pair (`Found::read_pair`): its own gap and each
 //! parameter's place on its span, with no foot, under the window the pieces
 //! make: the pair's gap bound and reach (`pose`'s module docs, "The gap's
@@ -68,7 +69,7 @@
 //! is asked as it was snapped to a span's end, and where it does not stand for
 //! them, as it was polished. Where neither does the pieces are cut finer, down to
 //! the band's own size, and there the pair of spans refuses. **A polish that runs
-//! over a corner is held to its pieces' own legs** (`Read::on_leg`) and ends at
+//! over a corner is held to its pieces' own legs** (`Leg`) and ends at
 //! that corner, which can be the nearest that a leg comes to the other curve.
 //! Every piece the walk does not clear ends at such a pair, so
 //! no meeting is left unread; an escalated clearing keeps its piece. Every
@@ -234,46 +235,16 @@ impl<'r, 's, T: Decide> Read<'r, 's, T> {
         self.span.speed_sup()
     }
 
-    /// **The leg that the piece `p` lies on**: the creases next to it on either
-    /// side, at its own ends or past them, `None` where there is none. No crease
-    /// is inside a piece that the walk stops at ([`Piece::halves`]), but in one
-    /// that is no longer than the band.
-    fn leg(&self, p: Piece<T>) -> [Option<T>; 2] {
+    /// **The leg that the piece `p` lies on** ([`Leg`]). No crease is inside a
+    /// piece that the walk stops at ([`Piece::halves`]), but in one that is no
+    /// longer than the band.
+    fn leg(&self, p: Piece<T>) -> Leg<T> {
         let (lo, hi) = p.run();
-        let past = |s, t| super::compare(PairWalkRead::CreaseInside, s, t) == Some(Sign::Positive);
         let creases = || self.creases.iter().copied();
-        [
-            creases().filter(|&c| !past(c, lo)).last(),
-            creases().find(|&c| !past(hi, c)),
-        ]
-    }
-
-    /// Whether `u` is past an end of the leg `[lo, hi]`, or not shown on it.
-    fn off_leg([lo, hi]: [Option<T>; 2], u: T) -> bool {
-        let below = |s, t| {
-            !matches!(
-                super::compare(PairWalkRead::CreaseInside, s, t),
-                Some(Sign::Negative | Sign::Zero)
-            )
-        };
-        lo.is_some_and(|c| below(c, u)) || hi.is_some_and(|c| below(u, c))
-    }
-
-    /// The run `hold` that a polish is held to, no further than the leg
-    /// `[lo, hi]`. An endless span holds nothing on a side with no crease: a
-    /// turn past it is far enough.
-    fn on_leg(&self, hold: Option<(T, T)>, [lo, hi]: [Option<T>; 2]) -> Option<(T, T)> {
-        if lo.is_none() && hi.is_none() {
-            return hold;
+        Leg {
+            from: creases().filter(|&c| !shown_before(lo, c)).last(),
+            to: creases().find(|&c| !shown_before(c, hi)),
         }
-        let (t0, t1) = self.span.params();
-        let (from, to) = if hold.is_some() {
-            (t0.min(t1), t0.max(t1))
-        } else {
-            let turn = (t1 - t0).abs();
-            (t0.min(t1) - turn, t0.max(t1) + turn)
-        };
-        Some((lo.unwrap_or(from), hi.unwrap_or(to)))
     }
 
     /// **A bound on the speed over the piece `p`**: on a spline the
@@ -489,9 +460,8 @@ impl<T: Decide> Piece<T> {
     /// at: a straight leg stops whole, and what is read of it is its polished pair
     /// ([`strayed`]).
     fn halves(self, creases: &[T]) -> [Self; 2] {
-        let below = |s, t| super::compare(PairWalkRead::CreaseInside, s, t) == Some(Sign::Negative);
         let (lo, hi) = self.run();
-        let inside = |&&c: &&T| below(lo, c) && below(c, hi);
+        let inside = |&&c: &&T| shown_before(lo, c) && shown_before(c, hi);
         let inside: Vec<_> = creases.iter().filter(inside).collect();
         let m = inside
             .get(inside.len() / 2)
@@ -510,6 +480,56 @@ impl<T: Decide> Piece<T> {
             },
         ]
     }
+}
+
+/// **The stretch of a carrier between the creases next to a piece**, at the
+/// piece's own ends or past them; `None` on a side that has none.
+#[derive(Clone, Copy, Debug)]
+struct Leg<T> {
+    from: Option<T>,
+    to: Option<T>,
+}
+
+impl<T: Decide> Leg<T> {
+    /// Whether `u` is shown on it.
+    fn holds(self, u: T) -> bool {
+        let in_order = |s, t| {
+            matches!(
+                super::compare(PairWalkRead::CreaseInside, s, t),
+                Some(Sign::Negative | Sign::Zero)
+            )
+        };
+        self.from.is_none_or(|c| in_order(c, u)) && self.to.is_none_or(|c| in_order(u, c))
+    }
+
+    /// The run that a polish on `span` is held to on this leg: the leg's own
+    /// ends, and the span's where no crease is shown inside of them. `None`
+    /// where neither has an end.
+    ///
+    /// An endless span has no end to hold it on a side with no crease. A conic
+    /// has no crease and is held nowhere. An endless spline is let run a turn
+    /// past there. *Not yet* held is one whose net turns a corner at its seam,
+    /// which is a leg's end that no crease names
+    /// (`work/boxfinish/an-endless-splines-seam-that-is-a-corner-is-no-legs-end.md`).
+    fn run(self, span: &Span<'_, T>) -> super::polish::Hold<T> {
+        let (t0, t1) = span.params();
+        let (lo, hi) = (t0.min(t1), t0.max(t1));
+        if span.ended() {
+            let from = self.from.filter(|&c| shown_before(lo, c));
+            let to = self.to.filter(|&c| shown_before(c, hi));
+            return Some((from.unwrap_or(lo), to.unwrap_or(hi)));
+        }
+        if self.from.is_none() && self.to.is_none() {
+            return None;
+        }
+        let turn = hi - lo;
+        Some((self.from.unwrap_or(lo - turn), self.to.unwrap_or(hi + turn)))
+    }
+}
+
+/// Whether the parameter `s` is shown before `t`, one of them a crease's.
+fn shown_before<T: Decide>(s: T, t: T) -> bool {
+    super::compare(PairWalkRead::CreaseInside, s, t) == Some(Sign::Negative)
 }
 
 /// Whether a walk decision definitely came out positive; an escalation
@@ -578,9 +598,8 @@ fn within<N: geom_core::decision::Names, T: Decide>(row: N, margin: T, band: Ban
 /// read under a window that proves its own basin and move ([`window`]), and
 /// the walk refuses where that is not proved. So a piece stopped too early
 /// can cost an answer. It makes a wrong one only by a pair whose polish
-/// strays into another meeting's ring, which no reading holds
-/// (`work/shell/a-polished-pair-in-a-found-meetings-ring-is-dropped-unread.md`):
-/// a longer piece allows the polish a longer step ([`step_taken`]).
+/// strays into another meeting's ring, and [`strayed`] asks of each whether it
+/// did: a longer piece allows the polish a longer step ([`step_taken`]).
 fn stops<T: Decide>(reach: T, floor: T, band: Band) -> bool {
     (geom_core::is_finite_length(floor) && within(PairWalkRead::Piece, reach - floor, band))
         || !surely(PairWalkRead::Piece, reach, band)
@@ -1094,10 +1113,9 @@ fn read_polished<T: geom::StoresFoot>(
 /// meeting is lost so, at any member of a box, by either of two proofs:
 ///
 /// - **The pieces hold no meeting**: no two points of them are within the zero.
-///   They can still come within the band's gap, which leaves them undecided, and
-///   this does not say so. The pair does where the polish finds the place, as at a
-///   leg's own corner (`Read::on_leg`). One that ends at another place of the leg
-///   leaves it unread
+///   This does not say that they pass within the band's gap, where the pair's own
+///   reading says it if the polish ends at that place, as at a leg's corner
+///   ([`Leg`])
 ///   (`work/attempts/a-piece-that-passes-in-the-bands-gap-is-settled-unread.md`).
 /// - **What they hold is one stretch with the pair.** Run both parameters
 ///   evenly from the pair to a meeting of the pieces. The two points then part
@@ -2063,8 +2081,8 @@ fn walked<T: geom::StoresFoot>(
                 // One that runs over a corner says nothing of its pieces' leg,
                 // whose nearest place can be that corner.
                 let (on_a, on_b) = (ra.leg(pa), rb.leg(pb));
-                if Read::off_leg(on_a, polished[0]) || Read::off_leg(on_b, polished[1]) {
-                    polished = polish((ra.on_leg(hold(a), on_a), rb.on_leg(hold(b), on_b)));
+                if !(on_a.holds(polished[0]) && on_b.holds(polished[1])) {
+                    polished = polish((on_a.run(a), on_b.run(b)));
                 }
                 #[cfg(test)]
                 stop_log::record(pa, pb, polished);
@@ -2582,6 +2600,33 @@ mod tests {
         };
         let strays = |s: f64| strayed((&ra, piece, s), (&rb, piece, 0.0), band).is_some();
         assert!(!strays(5e-9) && strays(9.5e-9));
+    }
+
+    /// **A polish held to a leg is held to the span too** ([`Leg::run`]): of a
+    /// polyline with corners at 1 and 2, trimmed between its knots, a piece's
+    /// leg runs from the nearer of a corner and the span's end, on either side.
+    /// Red where a corner past a trimmed end stands for that end.
+    #[test]
+    fn a_leg_ends_no_farther_than_its_span() {
+        let corners = [[0.0, 0.0], [1.0, 1.0], [2.0, 0.0], [3.0, 1.0]];
+        let bent = geom::NurbsCurve3::new(
+            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 2.0, 3.0, 3.0], 1).unwrap(),
+            corners.map(|[x, y]| Point3::new(x, y, 0.0)).to_vec(),
+            vec![1.0; 4],
+        );
+        let bent = Curve3::Nurbs(std::sync::Arc::new(bent.unwrap()));
+        let run = |(t0, t1): (f64, f64), (a, b): (f64, f64)| {
+            let span = Span::new(&bent, (t0, t1));
+            Read::of(&span).leg(Piece { a, b, depth: 0 }).run(&span)
+        };
+        // Between the corners: past both ends of the span.
+        assert_eq!(run((1.2, 1.8), (1.4, 1.5)), Some((1.2, 1.8)));
+        // A corner inside the span, and one past its end.
+        assert_eq!(run((0.5, 1.8), (1.4, 1.5)), Some((1.0, 1.8)));
+        assert_eq!(run((1.2, 2.5), (1.4, 1.5)), Some((1.2, 2.0)));
+        // Both inside, and none on one side.
+        assert_eq!(run((0.5, 2.5), (1.0, 2.0)), Some((1.0, 2.0)));
+        assert_eq!(run((0.5, 2.5), (0.5, 1.0)), Some((0.5, 1.0)));
     }
 
     /// **What the pieces may hold is charged for how far each curve stands from

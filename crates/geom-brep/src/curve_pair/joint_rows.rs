@@ -456,7 +456,7 @@ fn two_edges_that_leave_a_joint_in_one_direction_meet_there_once() {
 }
 
 /// **A pair polished to a rounding past a corner stands at the corner**
-/// (`walk::Read::on_leg`): an arc that starts on a cubic's corner, at a wide angle
+/// (`walk::Leg`): an arc that starts on a cubic's corner, at a wide angle
 /// to both legs. The polish ends a rounding to one side of the corner, and the
 /// pieces on the other side are parted from it by the corner itself. Red where a
 /// polish that left its pieces' leg is read where it ended, which refuses one such
