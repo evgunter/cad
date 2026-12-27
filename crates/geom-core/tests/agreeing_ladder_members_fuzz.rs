@@ -292,21 +292,13 @@ fn classify(leaf: &(Said, Recorded, Vec<bool>), witness: &(Said, Recorded, Vec<b
             Verdict::Split
         };
     }
-    if leaf.0 == Said::Refused || open(&leaf.1) {
+    if leaf.0 == Said::Refused || leaf.1.left_open().any() {
         return Verdict::Split;
     }
     if leaf.1.verdicts == witness.1.verdicts && leaf.1.marks == witness.1.marks {
         return Verdict::Certified;
     }
     Verdict::Refused
-}
-
-/// Whether a record leaves a question open with no escalation on it
-/// (`editor_core::drive::open_question`).
-fn open(record: &Recorded) -> bool {
-    let unanswered = geom_core::k_stats::DoorRead::Unanswered.erased();
-    let unread = |m: &geom_core::k_stats::Mark| m.candidate().is_some_and(|(r, _)| !r.answered());
-    record.marks.iter().any(unread) || record.verdicts.iter().any(|v| v.predicate == unanswered)
 }
 
 fn place(d: &mut Draw) -> Place {
@@ -408,10 +400,7 @@ fn fuzz_of(seed: u64, n: usize, depth: usize, rows: &[usize], kinds: &[usize]) -
         if leaf.0 == Said::Refused && witness.0 != Said::Refused {
             count.parted[verdict as usize] += 1;
         }
-        let open = !leaf.1.escalations.is_empty()
-            || leaf.0 == Said::Refused
-            || (leaf.1.marks.iter())
-                .any(|m| matches!(m.item, MarkItem::Named(CandidateRead::Unread, _)));
+        let open = leaf.0 == Said::Refused || leaf.1.left_open().any();
         if verdict != Verdict::Certified && open {
             continue;
         }

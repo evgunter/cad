@@ -1759,8 +1759,8 @@ pub fn undecided_in<R>(work: impl FnOnce() -> R) -> (R, Option<Undecided>) {
     (out, (!left.is_empty()).then_some(Undecided(left)))
 }
 
-/// **Whether a run rests on anything undecided**, beside its value: an
-/// escalation, or a candidate left unread. The run records in the frame open
+/// **Whether a run rests on anything undecided**, beside its value: any of what
+/// [`LeftOpen`] holds. The run records in the frame open
 /// now as it would by itself, so a reading that several runs share is left
 /// once ([`leave_once`]), and each run that asks for it rests on what it left
 /// undecided, whichever asked first.
