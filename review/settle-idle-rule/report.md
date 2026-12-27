@@ -486,3 +486,78 @@ site switched at run time. Unswitched: 30 of 30.
 - N1's texts, N2's row, N4's figures.
 - Not run by me on this head: the sweep tests, clippy, the topo test functions, bricks
   and balls and slots, and any body at the least ε but the six rods at a waist.
+
+## The mend outside the settle: a cylinder's origin is no lever along its axis
+
+`27107e16a33..f29865b1ea9` on `oneround/settle-idle-rule-mends`, that change alone. One
+build held both readings, the mend and the old lever switched back on at run time.
+
+### VERDICT: APPROVE
+
+I found no body whose volume leaves the new bracket and not the old one.
+
+**1. The part along the axis.** By reading: the lane's face is the region its pcurves bound
+on the wall. A wall ruled along `a` has its normal square to `a` everywhere, so `a·A⃗` of
+that region is 0, however many loops it has and however they wind, and dropping any
+multiple of `a` is exact. The carriers' `A⃗` does have a part along `a`, up to the ribbon;
+that is what the old pad paid for, and it goes with the term it belonged to. What is left
+is padded across the axis as before. `closed` and `lever` are made of one vector, so the
+closed edges and the rational ones lose the same part.
+
+Executed, each volume against an integral of mine over the rod's section, at the finest
+resolution asked:
+
+| Bodies, at 1e-6 | measured both ways | outside the new bracket | outside the old |
+|---|---|---|---|
+| a rod out of a barrel or a round loft, 3 to 1000 m long, r 0.002 to 0.1, straight and tilted, origin at either end, ∖ ∩ ∪ | 165 | 0 | 0 |
+| the same rods out of a post and a ball, r 0.01 to 0.3 | 234 | 0 | 0 |
+| a rod through both walls of the barrel (two spline rims, wound) | 18 | 0 | 0 |
+| a grazing rod with its foot 1, 100 and 1000 m down (∩, and the rod less the loft, a wound face with a hole) | 24 | 0 | 0 |
+
+No two readings are disjoint. The nearest a volume came to the new bracket's edge is half
+its width (a round loft), where the old reading had 0.50 too. At 1e-9, 186 more bodies are
+all inside. At the least ε 37 of 39 read inside at once, and the other two missed by
+4.8e-10, which is the error of my own reference (Simpson's rule on the barrel's volume).
+The new reading no longer moves with the end at which the origin is stored; the old one
+did. Three brackets are up to 3.4 times wider: they stopped at an earlier round because
+they already met the resolution asked.
+
+**A rim that stands off the wall by up to ε.** Two coaxial rods whose radii part by 0.5
+and 0.9 ε, joined and then cut by a post or a ball: 128 bodies, all outside the bracket by
+the same 1e-7 to 4e-5 m³ under both readings. The miss is there before any cut. The joined
+rods alone (r 0.1, 6 m) read 0.1884952765 ± 0, where a radius of r throughout gives
+0.1884955592, and the two rods as they were drawn 0.1884938628. So it is not the mend's.
+It is the closed form's, and `work/nearpoint/a-cylinder-face-off-its-surface-reads-no-strip.md`
+is its row; that row names no body that reaches it, and this is one.
+
+**2. `slides`.** Right, by reading. `chart_of` admits a cylinder, a sphere and a torus, and
+refuses every other kind. A sphere's and a torus's centre is part of the surface. An
+elliptic cylinder's origin would slide, and it does not enter. A cone and a plane go to
+`rim_face`: a cone's apex is part of it, and a plane is read by its offset along its normal.
+
+**3. The lost ∩, and main's volumes.** At 1e-6 the rod of radius 0.002, 1000 ε deep, builds
+with 8.478e-8 ± 2.4e-9 m³, where my integral gives 8.4778e-8; with the old lever it is
+refused. Three rods, three operations, at 1e-6 and at 1e-9: every volume that main builds
+is the same to the digits printed and inside main's bracket (12 of 12). At 1e-9 the ∩ of
+that rod is still refused, as the new row on QUAD says. I ran none at the least ε, where
+all 63 refuse before any march.
+
+**4. The new row is red without the mend**, by its own pose and bar, run through the library:
+
+| ε | with the mend, of the bar | without |
+|---|---|---|
+| 1e-6 | 0.28 | 905 |
+| 1e-9 | 0.28 | 879 |
+| 1.37e-12 | 0.10 | 5.4 |
+
+`a_cylinders_origin_is_no_lever_along_its_axis` is red without it by reading: its origins
+stand 1e4 m apart on the axis, and it asks for 1e-11.
+
+**NOTE.** `ChartArea::about` says that the part along `a` "adds nothing to the face's flux".
+That is so of the lane's face. DESIGN's page has a face reach to its boundary by a strip
+(`[geom-brep.face-anchored.strip]`), whose part along `a` is not 0, and marks the cylinder
+*Not yet*. The old pad could cover some of the missing strip, when the origin happened to
+lie far off, and no longer does. The row on NEARPOINT names `cylinder_face` and not this
+lane. No body of mine shows a difference by it.
+
+**Not run**: topo's own rows, the test functions themselves, an `Interval` body, a dual.
