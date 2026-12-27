@@ -42,7 +42,7 @@ question decided again at the same scalar and band, over `topo`'s lib rows `loop
 | `Interval` | 179 | 0 | 0 |
 | symbolic | 207 | 0 | 109 |
 
-None of these rows reached `edges_apart` with a shared end but `a_box…`. A curved face's edges, booleans across
+The `replace_face`, `offset`, `draft` and `shell` rows logged none, so of the ways into `edges_apart` only `a_box…`'s direct call was run. A curved face's edges, booleans across
 bodies in `sweep` and imports I traced and did not run.
 
 **It acts only where the scalar is symbolic.** At `Interval` a certificate needs the box itself to be within
@@ -146,7 +146,8 @@ the first head cleared is refused now.
 
 ## The plane reader again
 
-Three times 150,000 `f64` pairs, seed 21: 12,876 newly cleared and judged, and no false clear. No answer of the
+Three times 150,000 `f64` pairs, seed 21: 12,876 newly cleared and judged, and no false clear but the four folds of NOTE 2, which
+are right by the band. No answer of the
 carriers' moved.
 Boxed, 4,000 pairs at each of three widths and three tolerances: some 2,900 newly cleared. I judged 60 of each at the first and the third
 width, at one drawn member: no false clear.
