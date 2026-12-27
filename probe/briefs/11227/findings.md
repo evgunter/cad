@@ -1,74 +1,150 @@
-# Review of PR 11227 at 8dea99871d
+# Review of PR 11227 at a611d28ba63d38a641c9eac87222567eb5d78b21
 
-**Verdict: APPROVE-WITH-FIXES.** No MAJOR. I found no false zero, no proof of the narrower ladder lost, and no draw lost. The PR's head has since moved to 33ad206119. I did not review what came after the frozen head.
+**Verdict: APPROVE-WITH-FIXES.** No MAJOR. I found no false proof and no certified leaf lost. Two statements in the shipped docs are wrong: one about order (M1), one about time (M2).
 
-Rows, hunt, switches and draws are on `review/wider-ring` (5274d0f2fa, never merge). `probe/ring-review.md` lists them.
+Probes are on `refs/heads/review/a-wider-ring-in-the-ladder` (d0e871d13a1, never merge). That branch also merges `boxfinish/the-sine-and-cosine-of-an-arcsine`, with a one-number compile fix.
 
-## Findings
+"Without the ring" below means the head with `SymRetry::kept_atom()`. By reading, that equals main; **I did not build the merge base**.
 
-**MINOR 1. A form handed over loses proofs that the attempt makes without it.** DEMONSTRATED, sure. (Claims 2 and 3.)
-- At the drive's dials with `c = 1/3`, `c⁶·F − F·c³·c³` and `(F + c⁶) − c³·c³ − F` are proved for `F = (1+x+y+z)^9` (220 terms). They are not proved at `^10` (286 terms) or `^11`.
-- An attempt handed nothing proves them at the same 256 terms, and so does one at the session's terms. The three cost the same, about 5 ms.
-- Cause: handed nothing, `F` freezes at 256 terms and stands as one indeterminate on both sides. Handed over whole, it makes the product or sum above it freeze instead, differently on each side.
-- So "a proof is lost nowhere for it" and the doc's "deliberate" paragraph do not hold. `a_form_taken_from_the_first_attempt_keeps_its_terms` pins the behaviour that costs the proof.
-- Red row: `a_large_form_beside_a_stopped_factor_is_still_proved` (ignored).
-- Nothing is lost against main, which has no ring attempt. I did not find a document that does this. On 400 prism draws, an attempt that skips nothing at the session's terms certifies the same 371. My nearest document-like shape, a squared dot product over six parameters, is proved.
+## MINOR
 
-**MINOR 2. Two guarantees have no row that can fail.** DEMONSTRATED, sure. Each mutant is green in `geom-core`'s 214 `sym::` lib rows and in 52 integration rows from five of its retry and symbolic modules.
-- `WalkScope::drop` not restoring the budget: the session stays at 256 terms after a ring attempt, and proofs that main makes are lost.
-- `ring_stopped()` removed from the alignment in `Rat::add`: `(1 + 2^-300) − 1 − 2^-300` is no longer asked.
-- Rows to take, green at the head and each red on its mutant: `the_sessions_terms_stand_after_a_ring_attempt` and `a_sum_the_bound_would_not_align_is_asked_at_the_wider_ring`.
+**M1. Whether an ask is answered does depend on what was asked before it (claim 2).** DEMONSTRATED, sure.
+- **What the doc says:** `crates/geom-core/src/sym.rs:5172`, "whether an ask is answered turns on the ask alone, and not on what was asked before it".
+- **Cause:** `walk` (sym.rs:5234-5247) writes the root's `turn::settle` stop on the root node's `lost_*` mark. If that node is later part of another margin, it counts as stopped and is rebuilt and counted. In the other order it is taken free.
+- **At the shipped `RING_WORK` and drive budget:** one margin is proved when asked alone (`Early`, attempt 3, 8,388,520 units). It is left open when its part `(sin(π/6)·A·x + B·x)·poly` was asked first (`probe_the_roots_fold_makes_the_order_count`). I tuned that margin to sit just under the bound, so the window is narrow.
+- **In 12,000 drawn cases without algebraic functions:** no proof changed, and the work count differed 6 times. A second hunt, with them, was cut at its time limit after case 3890 of 12,000: 3 cases differed in work, none in proof.
+- **Confirmed:** with the note removed, the four differing cases I re-ran agree and the lost proof returns.
+- **The note looks unneeded.** All 240 `sym::` rows and the hunts stay green without it, and by argument a fold that reaches zero never stops at the bound. So the body's "no ask needs it" holds, and the note is what breaks the order claim.
+- `an_ask_comes_to_the_same_work_in_any_order` cannot see this: its generator draws no twelfth of a turn.
 
-**MINOR 3. The cost claim undersamples its tail.** DEMONSTRATED, sure. (Claim 4.) Times are wall time, four processes at once.
-- On my 400 draws, those whose answer does not change take 114.5 → 139.6 s (+22 %), against the stated 3.7 %. The worst is 2.2 → 10.5 s (4.8×), against 3.3×.
-- Five draws make nearly all of it, at 2.9 to 4.8×. All five certified already. Repeats of two gave 1.8–2.0 → 7.9–8.9 s and 2.5–2.7 → 9.9–13.9 s.
-- On the first 60 draws of each of the author's seeds I see no overhead (68.7 → 66.9 s), so the author's number is honest for those seeds.
-- The changed draws go 8.9 → 47.5 s, the worst 0.22 → 10.7 s (49×).
-- The doc and the body should say that about one draw in a hundred pays 3 to 5×.
-- On hand-made margins that no attempt proves, the worst were 4.2 → 62 ms (15×) and 0.47 → 4.1 s (9×). I found nothing unbounded.
+**M2. The time given for `RING_WORK` does not hold for every form (claim 8).** DEMONSTRATED, sure.
+- `rational.rs:449-465` counts one unit for any dyadic coefficient step. Typed digits that are only added and multiplied are all dyadic.
+- At opt-level 1, a dyadic ask of 7,524,992 units took 4.1 s (0.2 s without the ring). A non-dyadic ask of 6,927,973 units took 0.35 s.
+- So the bound is about ten times looser in time for dyadic forms. `drive.rs:404`, "some five seconds of a dev build", was read off one kind of form.
+- The work is still bounded; only the figure is wrong.
 
-**NOTE 4. `reduce_per_node`'s doc is now false.** BY-INSPECTION, sure. It says "The budget and the step cap are fixed for the session". The ring attempt runs under another budget. `reductions` and `trig_closed` stay right only because the bits imply the budget, and neither key says so. My check hit this by asking at 1024 bits under two budgets, and `trig_closed` answered one with the other's form. The shipped ladder cannot do that.
+**M3. `drive.rs:367`, "On documents it costs nothing that shows", is wider than its evidence.** BY-INSPECTION, likely. The body reports the tour about 5 % slower and 17 of 2,952 draws over twice the time, and this PR files a row on that price. The sentence is true of the documents it lists.
 
-**NOTE 5. Other mutants that survive the same rows.** DEMONSTRATED that they survive; `unsure` that they matter.
-- The top rung never asked by the ring attempt.
-- The door rung gated on the early walk's stop.
-- The stop not carried over a `Reading` node, or not noted at `turn::settle`.
-- Not reds by nature (cost or conservative only): `ring_door` not cleared, a found gcd not taking its notes back, the top reduction at full terms.
-- My 14 s hunts showed no loss that I can pin on any of these, so some may be unreachable. No row shows that the ring attempt's top rung proves anything.
-- Killed by existing rows: the alias note dropped, and the door handed early forms.
+**M4. No row holds the clearing of `ring_past` when an identity is registered.** DEMONSTRATED, sure. My mutant 19 drops `ring_past.clear()` in `state` (sym.rs) and all 240 rows and the hunts stay green. By reading, an ask past the bound would then stay unanswered after a registration that could prove it.
 
-**NOTE 6. A red that main has too.** `sym::read::review_probe::random_programs_hold_every_member` fails with `CAD_FUZZ_SEED=0x6703c55c32627da9`, on main 764aeb671d as well: "INVALID DECIDED WITH UNDEFINED MEMBER", a `Select` over an `acos` out of its domain. The read door is not in this diff. A search of `work/` for the row's name found nothing, so it probably needs filing.
+## NOTE
 
-## The claims
+**N1. Wide-box fillets now reach an older false flip.** DEMONSTRATED, sure for one draw.
+- With the ring, 3 of the 40 fillet draws of seed 1 end in `FlipCrossing` at `ChartSingularityRead::AtVertex` (Positive to Zero), and 2 in `Parted`. All five have 12 rounded edges, and all were `Undecided` without the ring.
+- For draw 11 the same flip appears **without the ring** at ±1e-12, so the PR does not cause it. A flip at that width is almost certainly not a real crossing. I found no tracker row for it; the nearest is `work/boxfinish/a-box-certifies-a-lifted-ball-whose-members-part-at-a-chart-singularitys-reading`.
 
-1. **Nothing false: held.** 67,007 random cases (156,713 asks) gave no zero for a margin whose `f64` values differ. 1,043,523 early forms and 101,006 door forms without a stop were rebuilt from nothing at 1024 bits. One differed, and that was my check's own fault (NOTE 4).
-2. **Notes: held, apart from MINOR 1.** I read the gcd, `turn`, `signed`, `manifest`, `root`, `trig` and `algebra` and found no unnoted stop. In the hunt, 11 of 1,826 ring proofs' worth of asks were lost against an attempt that skips nothing at the same terms, all at session budgets of 64 or 256 terms. I replayed two of the 11; both are proved at 4,096.
-3. **Refuted as worded**, by MINOR 1. The smaller terms alone also lose proofs: at 4,096 session terms, 6 random asks are proved at the session's terms and not at 256. I replayed all six.
-4. **Bounded on what I tried**; see MINOR 3.
-5. **Held on what I ran.** `retried` is hashed into `NodeRecord`'s identity. I saw no comparison of it between witness and leaf, by a search and not a full trace.
-6. **Held on my seeds.**
-   - Prisms (7101 to 7104, 100 each): 342 → 371 certify, none lost. For all 371, the `f64` record at seven members, both ends included, equals the nominal's.
-   - Curved (80 documents, a prism with a cylinder, half of them turned): 40 → 45, none lost. One goes from refused to a parted record, at the same reading where another draw parts with no retry at all.
-   - "Main" here is the head with the ring attempt off, not main's own build.
-7. **Docs**: MINOR 1, MINOR 3, NOTE 4 and the style items.
-8. **Rows**: MINOR 2 and NOTE 5.
+**N2. One arc draw parts only with the ring** (kind 2, seed 1, draw 20). DEMONSTRATED that it parts; cause unknown.
+- It parts at choice 2696: the nominal reads `SpanRead::On`, the leaf `OverlapRead::CornerMeets`. It does so at every width down to 1e-12.
+- Without the ring that leaf is refused at every width too, so nothing is lost.
+- Switching off each reader that acts on a proof (`one_curve`, the envelope cap, `Recorded`) changed nothing.
+
+**N3. The kept-atom attempts have no work bound.** DEMONSTRATED, sure; older than this PR. A block joined with a turned cone (kind 1, seed 1, draw 5) takes 823 s without the ring and 908 s with it (run side by side), with the same refusal and counts. Stack samples put much of it in the kept-atom attempts.
+
+**N4. Refused leaves can cost far more.** DEMONSTRATED, sure. Most 12-edge fillets went from under 1 s to 50-100 s and are still refused. In one of them about 20 of 25 samples were outside the form code, in the leaf's own certificates. That fits the doc's "run on to their end", but a study that splits pays it at each leaf.
+
+**N5. `docs/K-REPORT.md:2638`** describes what ships as a 256-bit ring. BY-INSPECTION, unsure: it may be meant as history.
+
+## The nine claims
+
+1. **No false proof:** holds. 0 false in about 28,000 drawn cases (over 110,000 asks), about 18,000 asks being known non-identities. By reading, no store is missing from the body's list.
+2. **Order:** false as worded (M1).
+3. **An unstopped form is the wider one:** holds in every memo check. The row's generator reaches gcds (through division), alignment, roots and closed forms, but not trig settling.
+4. **Every stop noted:** no missing note found. `turn::settle`'s is unneeded, and harmful to claim 2.
+5. **Readers of the mark:** no defect found, by reading.
+6. **The three acting readers use the keeping door:** yes. `Recorded::of` enforces it by type; `PassedEnvelope::at` and `one_curve` are held by one row each.
+7. **Nothing certified lost:** holds on 369 draws (table below). I did not check gained draws against `f64` members.
+8. **Bounded work:** yes in units, not in the stated seconds (M2).
+9. **Rows can fail:** the settle note's mutant survives, as does my `ring_past` mutant (M4). Every other mutant turned at least one row red: stops not noted or not carried, half-done results kept, held nodes not counted, asks past the bound not marked, the count restarted at the door, memo keys without the ring bound, and the gates on size and on asking a zero.
+
+Claim 7, ±1e-6 to ±1e-3, one leaf, editor-core's public drive:
+
+| shapes | draws | certify without | certify with | lost |
+|---|---|---|---|---|
+| turned cylinder, frustum or cone with a block | 19 | 14 | 14 | 0 |
+| arc sketch with a block, half of them turned | 250 | 31 | 62 | 0 |
+| fillet of a block's edges | 100 | 15 | 33 | 0 |
+
+- 87 draws ran at the head. The other 282 ran with the arcsine lane merged in, and a few of those are documents whose nominal does not build.
+- The turned solids are the thin part: the draws are slow, and cones were skipped in the second seed.
+
+## The block-and-ball lead
+
+**The ladder has no such cost, and `RING_WORK` was not put to the test by it.** Subtract, intersect and union over ±1e-6, with plain and typed digits:
+
+| build | result | seconds, without and with the ring |
+|---|---|---|
+| the head | leaf refused | 0.6 to 1.3, same counts |
+| the head with the arcsine lane | all certify | 0.5 to 0.9, same counts |
+
+The ring attempt proves nothing here and adds no time. The 200 s intersect belongs to running the whole tier at 1024 bits, which I did not reproduce.
 
 ## Style
 
-Exercised: Q1, Q2, Q3, Q4, Q5, Q6, Q7. The first two matter most.
+Exercised: Q1, Q2, Q3, Q4, Q6, Q7. Most important first.
 
-- **Q2, sure.** "Every reader of the bound notes here, and a memo … notes it again" (`form.rs`, `ring_stopped`) is enforced by nothing. Three memos do it by hand, and a fourth would fail silently as a lost proof. The check that would enforce it exists: rebuild each unstopped node at 1024 bits and compare forms (`run` in `ring_review_rows.rs`). It went red on the alignment mutant within 14 s.
-- **Q1, sure.** `refused(Refusal::Ring)`, `ring_stopped()` and `fell_short()` are three notes of a refusal under two protocols. One is a counter compared before and after. The other is a flag taken, saved and put back (`let before = take_fell_short()`). Both now run side by side in `settle_gcd`, `closed_forms` and `reduce_per_node`. The counter is the simpler one.
-- **Q1, likely.** `ring_early` and `ring_door` repeat `budget_short`'s carry-to-parents, written out again at the `Reading` arm and the combine arm. Only the ring's is carried at the alias arm.
-- **Q7, sure.** `form_in` takes four bools (`early`, `registry`, `first`, `wider`). `first && wider` is meaningless and nothing forbids it. `WalkKind` and the attempt already say most of it.
-- **Q7, likely.** `top_stopped: &mut bool` is written by attempt 0 and read by the last, through a function that every attempt calls. The other two rungs keep the same fact on the session.
-- **Q5, sure.** `OverBrackets::ring_early` says a node outside it "has the same early form at every wider bound", and `SymRetry` says the same of work with no stop. That holds at the session's terms only, and the attempt does not run at those.
-- **Q6, likely.** `attempt_budget` says "no measured ask is proved at the session's own terms and not at these". Nothing takes that again, and MINOR 1 has such an ask.
-- **Q4, likely.** `SymRetry::without` still gives six decisions on the bracket and twelve on the link as the reason for two masks. The new table says the ladder proves nothing on either. What the kept atoms earn today is only in `die_composed`'s row.
-- **Q5, unsure.** `question.rs` asks with `SymRetry::kept_atom()`, so `Expression::proves_zero` has no ring attempt. It may be meant, but neither the body nor the ladder's doc says so.
+- **S1 (important, Q7).** The work count is threaded by hand through `form_in` and `walk`: `counted`, `ring_built`, `form::spend` and `spent_out` at about ten places (sym.rs:4515-4780, 4906, 5234-5250). Forgetting one shows only as an order dependence or a half-built form kept. Seven of my mutants live here. Sure.
+- **S2 (important, Q3).** "The ring bound stands for the budget too" is an invariant in prose (trig.rs:363, `Session::reductions`), true only because `attempt_budget` depends on nothing else. No type or assertion holds it, and `ring_stop_rows.rs` has to clear both memos because of it. Sure.
+- **S3 (important, Q2/Q6).** `DEFAULT_SYM_RETRY`'s doc (drive.rs:363-413) is some fifty lines of measurements: two sets of draws, an earlier main, the tour, the vessel, six dear asks. Nothing re-takes these numbers, and M2 and M3 are already two that mislead. Sure.
+- **S4 (important, Q1).** `decide_keeping_proof` and `decide_measured_keeping_proof` (k_stats.rs:3150, 3171) stand beside `decide_reported` and `decide_measured`, differing only in what is asked. A caller who picks the plain door gets a weaker answer with no sign of it unless its consumer takes `ProofSought`. Likely.
+- **S5 (Q3).** Only `Recorded::of` requires `ProofSought`. The other two acting readers call `.proven()` on it at once, and the same line would compile with the plain door and `marked_proven()`. Sure.
+- **S6 (Q1).** Three names now say "proved zero": `ProofSought::proven`, `DecidedBy::Identity`, `Discharge::Proven`. The last is built from `marked_proven`, so its `Numeric` can mean "the dear attempt was not made", which its doc does not say (`crates/topo/src/coincidence.rs`). Likely.
+- **S7 (Q2).** `marked_proven` (predicate.rs:3510) needs a paragraph to say what its `false` means. The name warns that something is odd, but not what. The rename touches 44 added lines for three acting readers. Likely.
+- **S8 (Q4).** form.rs:1390 says each `SETTLE_GCDS` answer is held "with whether the work ran out computing it". It now holds a `Since`: stop, shortfall and units spent. The doc of `settle_gcd` repeats the old account. Sure.
+- **S9 (Q4).** recorded.rs:53 documents a parameter `decided` that is now `sought`. Sure.
+- **S10 (Q1).** certify.rs `residual_verdict` became generic over "the decision, or one that holds it", and two callers pass `|decided| decided` (5821, 7592). That is a type parameter and a closure for one caller's sake. Likely.
+- **S11 (Q3).** form.rs:1772, "Every reader of the bound notes here", is enforced by nothing but the drawn row. A new reader that forgets fails silently as a missing proof. Sure.
+- **S12 (Q7).** `Pass::retry_at` infers which kind of pass runs from the bit width. A ring retry at or below 256 bits is therefore a different pass, with none of the four limits. `SymRetry`'s doc permits that retry but does not say so. Likely.
+- **S13 (Q2).** `SymRetry`'s type doc argues non-monotone reach at length, and the sym.rs module doc (around 670-690) argues it again with the same figures. Likely.
+- **S14 (Q4).** `SymRetry` opens with attempts "on THREE of the four rungs"; the ring attempt uses two, which is said only at the end of the next paragraph. I found no text elsewhere that still says the ladder has two attempts. Likely.
 
-## Ran, and only read
+## Ran and only read
 
-- **Ran**: the hunt (four seeds of 45 s), replays, two hand-made tables, eleven mutants, the prism arms (none, ring, skip nothing at full terms, members), 240 of the author's draws, 80 curved documents.
-- **Not finished**: `geom-core`'s whole integration binary passed my 100 s limit, so I ran only the 52 rows above.
-- **Only read**: the leaf table on documents, the 384, 512 and 2048 bit counts, peak memory, `die_composed`, and the author's hosted runs. I did not run any `editor-core` row, the new slow one included.
+**Ran:** the 240 `sym::` rows, 19 mutants, the drawn hunts, the timings, the drives above, and stack samples.
+
+**Only read:** the PR body and its comment, the earlier findings, the whole diff, the E12 text, the tracker rows, and claims 5 and 6.
+
+**Not run:** topo's unit tests, sweep's `all`, the PR's own geom-brep and editor-core rows, any whole suite, and the merge base.
+
+**Timings** were taken on a box shared with other lanes, some under a debugger, so read them as ratios.
+
+Nothing of mine is still running. My worktree and target directory are left in place.
+
+---
+
+# Decisions of the orchestrator (2026-12-27 07:35Z)
+
+A good result: 0 false proofs in some 28,000 cases and none lost in 369 draws. Two sentences are wrong, and one of them hides a fault. Everything below is for one fix pass. No new unit of measurement: where a cure changes which asks are answered, the two sets of draws (1,460 and 1,472 of 1,600) are run once more at the end, hosted, and nothing else is.
+
+**M1: TAKEN, the first thing.** "An ask remembered by its expression alone is order-free" was the condition on which this form was approved, so the order dependence goes, however narrow. The root's `turn::settle` stop leaves the node's mark. If you find an ask that has to know of that stop, it travels with that ask's own result and is not written on the node. The row: your generator draws a twelfth of a turn and algebraic values too, and the reviewer's tuned margin (`probe_the_roots_fold_makes_the_order_count` on the review branch) stands as a fixture, both orders, seen red with the note back.
+
+**M2: TAKEN, as doc now and a row for the rest.** The doc of `RING_WORK` says what is true of every form: it bounds the work, and a unit of a dyadic step takes up to ten times as long as another. It names no seconds. A P3 row: dyadic steps are counted as one unit whatever their size, with the two asks measured. Not weighed here, since it moves which asks are answered.
+
+**M3: TAKEN** with S3.
+
+**M4: TAKEN.** A row: an ask past the bound, an identity registered, the same ask proved. Red under the reviewer's mutant 19.
+
+**N1: a row of its own, P2**, with the draw and its width (±1e-12, without the ring too): a box flips `ChartSingularityRead::AtVertex` where no member does. The lane that is rewriting that reader is told, and runs the draw on its head.
+
+**N2: a row, P2**, with the draw and choice 2696. No trace here.
+
+**N3: a row, P2** (the kept-atom attempts have no bound on their work: the turned cone and the block, 823 s). It is main's.
+
+**N4: into the row that you already file on the price**: a refused leaf that the ring lets run on, 1 s to 50-100 s, and a study that splits pays it at each leaf. One line in the body too.
+
+**N5:** look; if the sentence speaks of what ships, correct it.
+
+**S1, S11: TAKEN as far as one type goes.** A form that comes out of a build carries what it cost and whether it stopped, and there is one way to take the form out, which charges the ask. If that closes most of the ten places, do it; the drawn row then guards the rest. If it turns into a rewrite of `form_in`, stop, say so in the body and file it P2.
+
+**S2: TAKEN.** The key holds the budget, or a value that the budget is computed from in the one place that computes it. Then the prose goes, and so does clearing both memos in `ring_stop_rows.rs`.
+
+**S3, S13: TAKEN.** The docs keep the rule, the reason for the shape of the ladder and one pointer. The figures live in the PR body.
+
+**S4: argued down.** The two doors differ in price, and that is what a caller chooses. **S5: TAKEN**, which is what makes S4 safe: the two readers that act on the mark take `ProofSought` as their argument, so that the plain door does not compile there.
+
+**S6: TAKEN as a sentence** on `Discharge`: what `Numeric` does not say. **S7: argued down**: the name was chosen to stop a reader from acting on it, and S5 does the rest.
+
+**S8, S9, S14: TAKEN.** **S10: TAKEN if** the two callers that pass the identity can call a plain function; else leave it.
+
+**S12: TAKEN.** Which kind of pass runs is said by the retry and not inferred from a width. If that is more than a small enum, one sentence in `SymRetry`'s doc instead.
+
+Main has moved: PR 11768 (your sibling, the third method), LATHE's elliptic cylinder (PR 10460, 194 files, a new surface kind) and more. Merge it first, compile the tests of topo, sweep, geom-brep and editor-core, and run your own rows on the merged head. Then sha + body. I read the delta; no second review.
