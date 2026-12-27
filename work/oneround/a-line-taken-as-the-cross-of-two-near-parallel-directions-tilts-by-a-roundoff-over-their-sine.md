@@ -60,7 +60,12 @@ measured. The first is of the shape that was searched for.
 - `topo/src/shell.rs`, `walls_cross`: the line two moved walls' planes share is
   the cross of their normals, and its point a quotient by the squared cross.
   It decides `MovedWallsOverlap` and `MovedWallsBesideJoint`, just past
-  `MovedWallsTransversal`. The next to measure.
+  `MovedWallsTransversal`. Measured on a pair apart by just past the parallel
+  band: the point leaves a wall's plane by 0.23ε at most at 1e-6 and 100 m, 19ε
+  at 1e-9 and 1 m, 2e5 ε at 1e-9 and 100 m, and 1e7 ε at the least ε and 1 m.
+  **Cured** with
+  `a-corner-between-two-near-parallel-walls-is-refused-when-its-body-is-turned`,
+  where a body reaches it.
 - `topo/src/offset_axial.rs`: a sine as `√(1 − cos²)` decides
   `OffsetAxialRead::Azimuth` near tangency.
 - `topo/src/solid_contain.rs`, a planar face's advance along a ray, a quotient by

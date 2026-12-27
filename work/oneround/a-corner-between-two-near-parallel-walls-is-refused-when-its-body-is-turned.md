@@ -39,8 +39,14 @@ makes no prism at all, here or square.
 **A second fault, at the same sites.** A body holds its corners on their planes
 only to ε. The corner was moved onto the planes from where it stands, so what it
 stood off them was divided by the sine too. With the bend's second wall stored
-0.45ε off its corners at `m = 40`, a shell 1 mm thick of a 1 m prism puts its
-inner ridge 11 mm along the wall from the outer one.
+0.45ε off its corners at `m = 40`, on a 1 m prism at each of the three ε:
+
+- **A draft of the bend's two walls from the floor builds a wrong body**: the
+  bend's corner on the floor, which the draft should not move, is 22 mm along
+  the wall. Half of that is the pivot line, which was run through a corner of
+  the wall and not on its plane (`crates/topo/src/draft.rs`, `turned`).
+- A shell refuses, at `EdgeAgreement`. Without that read a shell 1 mm thick has
+  its inner ridge 11 mm along the wall from the outer one.
 
 **The same shape elsewhere**, by a search of `crates/*/src` for a quotient by a
 determinant of directions, and not measured:

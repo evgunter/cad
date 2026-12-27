@@ -5,7 +5,8 @@
 //! prism rounds its normals, and a square one does not.
 
 use geom_core::{Band, Point3, RigidMotion, Tol, UnitVec3, Vec3};
-use sweep::test_support::{corners, finished, prism_on};
+use profile::test_support::bulge_loop;
+use sweep::test_support::{corners, extruded, finished};
 use topo::construction::Construct as _;
 
 /// The prism: `long` on its bent side, half that deep and high, the bend `m`
@@ -19,6 +20,8 @@ struct Bent {
     /// How far the bend's second wall is stored off its four corners, in ε:
     /// above them at one end of the ridge and below them at the other.
     off: f64,
+    /// A round hole through it from the floor up, this much of `long` across.
+    bore: f64,
 }
 
 impl Bent {
@@ -55,7 +58,13 @@ impl Bent {
         ];
         let floor = self.floor();
         let plane = profile::SketchPlane::from_frame(floor);
-        let mut body = prism_on(plane, corners(&ring), 0.5 * l, tol);
+        let mut loops = vec![bulge_loop(corners(&ring))];
+        if self.bore != 0.0 {
+            let end = |way: f64| (0.5 * l + way * self.bore * l / 2.0, 0.27 * l);
+            let round = corners(&[end(1.0), end(-1.0)]).into_iter();
+            loops.push(bulge_loop(round.map(|(p, _)| (p, 1.0)).collect()));
+        }
+        let mut body = extruded(plane, loops, 0.5 * l, tol);
         if self.off != 0.0 {
             let middle = floor.transform_point(Point3::new(0.75 * l, dip / 2.0, 0.25 * l));
             let outward = floor.transform_vec(Vec3::new(self.slope(), -1.0, 0.0));
@@ -124,6 +133,7 @@ fn every(off: f64) -> impl Iterator<Item = Bent> {
                 out,
                 turned,
                 off,
+                bore: 0.0,
             })
         })
     })
@@ -143,13 +153,15 @@ fn volume(body: &topo::AtRestBody<f64>) -> f64 {
 /// sine and then read against the walls ("the planes meeting here do not
 /// concur"), where its two corners are asked to keep the edge's stored
 /// direction (`TogetherEdgeDisagreement`), or where the walls are read against
-/// each other beside the corners they share (`MovedWallSide` in the band).
+/// each other beside the corners they share (`MovedWallSide` in the band). The
+/// bored ones go through the door that moves curved walls.
 #[test]
 fn a_bent_prism_shells_square_or_turned() {
     let tol = Tol::witness();
-    for bent in every(0.0).chain(every(0.45)) {
+    let bored = every(0.0).map(|bent| Bent { bore: 0.1, ..bent });
+    for bent in every(0.0).chain(every(0.45)).chain(bored) {
         let l = bent.long;
-        let t = 0.1 * l;
+        let t = if bent.bore == 0.0 { 0.1 } else { 0.05 } * l;
         let body = bent.body();
         let shelled = topo::shell(&body, t, tol, geom_core::WorkAllowance::ONE)
             .unwrap_or_else(|e| panic!("{bent:?}: {e:?}"));
@@ -161,7 +173,10 @@ fn a_bent_prism_shells_square_or_turned() {
         let low = |x: f64| -slope * x + t * slope.hypot(1.0);
         let half = (0.5 * l - t - low(t).midpoint(low(0.5 * l))) * (0.5 * l - t);
         let section = l * (0.5 * l) + slope * l * l / 4.0;
-        let want = section * 0.5 * l - 2.0 * half * (0.5 * l - 2.0 * t);
+        let bore = bent.bore * l / 2.0;
+        let disc = |r: f64| core::f64::consts::PI * r.powi(2);
+        let round = if bore == 0.0 { 0.0 } else { disc(bore + t) };
+        let want = (section - disc(bore)) * 0.5 * l - (2.0 * half - round) * (0.5 * l - 2.0 * t);
         let got = volume(&shelled.body);
         let allowed = 4.0 * l * l * tol.eps() + 1e-13 * l.powi(3);
         assert!((got - want).abs() < allowed, "{bent:?}: {got} for {want}");

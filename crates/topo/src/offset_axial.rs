@@ -3305,12 +3305,23 @@ fn mint_carrier<T: Decide>(
     // solves. The caller reads both endpoints back onto it and meters
     // the result, and meters its midpoint against both moved surfaces.
     match old {
-        // Two planes hold it as the planar door's do.
+        // Two planes hold it as the planar door's do. Not every corner here is
+        // placed by its planes (a pole is not), so each is asked.
         Curve3::Line(line) if [ca, cb].iter().all(|c| plane_normal(&c.new).is_some()) => {
             Ok(Curve3::Line(crate::offset_together::line_of_two_planes(
                 *line,
                 old.eval(t0_old),
                 (p_start, p_end),
+                || {
+                    [ca, cb].iter().all(|c| {
+                        [p_start, p_end].into_iter().all(|p| {
+                            let off = surface_residual(&c.new, p, frame);
+                            let read =
+                                decide(OffsetAxialRead::EdgeOnSurface, Margin::of(off), band);
+                            matches!(read, Ok(Sign::Zero))
+                        })
+                    })
+                },
                 band,
             )))
         }

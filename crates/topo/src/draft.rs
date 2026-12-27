@@ -1130,7 +1130,10 @@ fn turned<T: geom_brep::ScalarLanes>(
 
     // ---- The pivot line, and how far the wall reaches from it. ----
     let (t, slope) = n.cross(m).direction_and_length();
-    let near = point_at(body, vertices_of(body, wall)[0]);
+    // The wall's own plane, near a corner that the body holds on it to ε: a
+    // line through the corner itself would shift the wall by what it is off.
+    let corner = point_at(body, vertices_of(body, wall)[0]);
+    let near = corner + n * n.dot(frame.origin() - corner);
     let pivot = near - (m - n * n.dot(m)) * ((near - o).dot(m) / slope.powi(2));
     // The distance to the line, and not to a point of it: a long low wall
     // does not reach far. The wall is bounded by lines, so a vertex is its

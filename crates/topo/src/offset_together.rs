@@ -414,7 +414,9 @@ pub(crate) fn offset_planes_together_staged<T: Decide + crate::props::AtRestPoli
                     what: "it joins two flat faces but is not straight",
                 });
             };
-            let line = line_of_two_planes(old, old_start, (p_start, p_end), band);
+            // Every corner here is one that `solve_planar_corner` placed, or
+            // one whose planes do not move.
+            let line = line_of_two_planes(old, old_start, (p_start, p_end), || true, band);
             (Curve3::Line(line), line.param(p_start), line.param(p_end))
         };
         crate::replace_face::corners_in_order(body, edge, (&carrier, (t0, t1)), point_at, band)?;
@@ -558,14 +560,15 @@ pub(crate) fn offset_planes_together_staged<T: Decide + crate::props::AtRestPoli
 /// Two near-parallel planes hold their line's direction only as closely as a
 /// corner's stand-off over their sine. The stored direction is one of those,
 /// and the corners were placed by the planes' normals, which hold another. So
-/// where the end corner is off the carried line, the edge runs from corner to
-/// corner instead, the way the old one ran. Each corner is on both planes
-/// ([`solve_planar_corner`]), so this line is too. It is a pick between two
+/// where the end corner is off the carried line and `held`, the edge runs from
+/// corner to corner instead, the way the old one ran. `held` says that each
+/// corner is on both planes, and so this line is too. It is a pick between two
 /// lines of the same planes: in the band either serves.
 pub(crate) fn line_of_two_planes<T: Decide>(
     old: geom::Line<T>,
     at: Point3<T>,
     (from, to): (Point3<T>, Point3<T>),
+    held: impl FnOnce() -> bool,
     band: Band,
 ) -> geom::Line<T> {
     let through = geom::Line {
@@ -577,7 +580,8 @@ pub(crate) fn line_of_two_planes<T: Decide>(
         dir: old.dir,
     };
     let gap = carried.foot(to).distance(to);
-    if let Ok(Sign::Zero) = decide(OffsetTogetherRead::EdgeAgreement, Margin::of(gap), band) {
+    let agrees = decide(OffsetTogetherRead::EdgeAgreement, Margin::of(gap), band);
+    if matches!(agrees, Ok(Sign::Zero)) || !held() {
         return carried;
     }
     geom::Line {
