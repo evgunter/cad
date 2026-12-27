@@ -924,8 +924,8 @@ how a touch is kept.
   (`work/bypiece/a-cut-by-a-tool-whose-pieces-overlap-is-cut-as-it-stands.md`).
 - **An op settles how the pieces it joins meet, or refuses.** Two solids
   of one operand that end in one solid are joined where the op can show
-  that they meet nowhere, or where a record or a vertex that both hold
-  says where they do. Otherwise it refuses `JoinedTouchUnsettled` and
+  that they meet nowhere, or where a tie says where they do: a record, or
+  a point that both hold. Otherwise it refuses `JoinedTouchUnsettled` and
   names the two (`boolean/ops.rs`, `settles_the_pieces_it_joins`). Inside
   one solid the census reads no two curved faces against each other, so
   what it says of the result is no answer. Today the op asks, in turn,
@@ -936,7 +936,7 @@ how a touch is kept.
   each other refuse as well, since that cannot be told from a touch. The
   split joins no two solids of its operand, and the other operations keep
   each solid's shells in a solid of its own. *Not yet*: two curved faces
-  that a record or a vertex says meet at one place may touch at another
+  that a tie says meet at one place may touch at another
   that the census could not read
   (`work/importgate/two-joined-faces-recorded-at-one-place-may-touch-unsaid-at-another.md`).
 - **A verdict of zero that only places topology is derived. One that

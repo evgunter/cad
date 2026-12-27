@@ -240,11 +240,6 @@ macro_rules! each_cited {
                 operand,
                 faces: [f, g],
                 ..
-            }
-            | BooleanError::JoinedTouchUnsettled {
-                operand,
-                faces: [f, g],
-                ..
             } => {
                 $c!(*operand, Face, *f);
                 $c!(*operand, Face, *g);
@@ -354,6 +349,19 @@ macro_rules! each_cited {
                 $c!(*operand, Vertex, *vertex);
                 $c!(operand.other(), Face, *face);
                 $c!(operand.other(), Vertex, *partner);
+            }
+            // Its finding's own keys are read back beside this table
+            // (`read_back_b`), and cited nowhere: they are on the two solids.
+            BooleanError::JoinedTouchUnsettled {
+                operand,
+                solids: [s, t],
+                faces: [f, g],
+                ..
+            } => {
+                $c!(*operand, Face, *f);
+                $c!(*operand, Face, *g);
+                $c!(*operand, Solid, *s);
+                $c!(*operand, Solid, *t);
             }
             BooleanError::SolidsOverlap {
                 operand, solids, ..
@@ -503,7 +511,7 @@ macro_rules! each_cited {
 /// A read-back of one body's keys to another's, per kind of cell: the key
 /// of the one cell of the second a cell of the first is, or the null key
 /// where it is several or none.
-pub(super) trait ReadBack {
+pub(crate) trait ReadBack {
     /// A face's key.
     fn back_face(&self, f: FaceKey) -> FaceKey;
     /// An edge's key.
@@ -518,6 +526,28 @@ pub(super) trait ReadBack {
     fn back_loop(&self, l: LoopKey) -> LoopKey;
     /// A half-edge's key.
     fn back_half_edge(&self, h: HalfEdgeKey) -> HalfEdgeKey;
+
+    /// A cell's key.
+    fn back_cell(&self, cell: Cell) -> Cell {
+        match cell {
+            Cell::Face(f) => Cell::Face(self.back_face(f)),
+            Cell::Edge(e) => Cell::Edge(self.back_edge(e)),
+            Cell::Vertex(v) => Cell::Vertex(self.back_vertex(v)),
+        }
+    }
+
+    /// An entity's key.
+    fn back_entity(&self, entity: EntityId) -> EntityId {
+        match entity {
+            EntityId::Solid(s) => EntityId::Solid(self.back_solid(s)),
+            EntityId::Shell(s) => EntityId::Shell(self.back_shell(s)),
+            EntityId::Face(f) => EntityId::Face(self.back_face(f)),
+            EntityId::Loop(l) => EntityId::Loop(self.back_loop(l)),
+            EntityId::HalfEdge(h) => EntityId::HalfEdge(self.back_half_edge(h)),
+            EntityId::Edge(e) => EntityId::Edge(self.back_edge(e)),
+            EntityId::Vertex(v) => EntityId::Vertex(self.back_vertex(v)),
+        }
+    }
 }
 
 impl BooleanError {
@@ -585,15 +615,19 @@ impl BooleanError {
             };
             ($side:expr, Cell, $p:expr) => {
                 if $side == Operand::B {
-                    $p = match $p {
-                        Cell::Face(f) => Cell::Face(back.back_face(f)),
-                        Cell::Edge(e) => Cell::Edge(back.back_edge(e)),
-                        Cell::Vertex(v) => Cell::Vertex(back.back_vertex(v)),
-                    }
+                    $p = back.back_cell($p)
                 }
             };
         }
         each_cited!(self, back);
+        if let BooleanError::JoinedTouchUnsettled {
+            operand: Operand::B,
+            finding,
+            ..
+        } = self
+        {
+            crate::census::finding_solids::read_back(finding, back);
+        }
     }
 }
 

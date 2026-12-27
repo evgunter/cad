@@ -271,7 +271,7 @@ pub use refusal_routes::{
 };
 pub(crate) mod sectors;
 mod shell_witness;
-mod site;
+pub(crate) mod site;
 mod slit;
 mod solid_pairs;
 pub use slit::EdgeInFaceGap;
@@ -5504,8 +5504,8 @@ pub enum BooleanError {
     /// stand within the band of each other refuse too, since that cannot be
     /// told from a touch.
     ///
-    /// A limit where they touch: a Boolean records no touch between two solids
-    /// of one operand. Else the finding's own standing.
+    /// A limit where the finding is definite: a Boolean records no touch
+    /// between two solids of one operand. Else the finding's own standing.
     JoinedTouchUnsettled {
         /// The operand whose solids the operation joins.
         operand: Operand,
