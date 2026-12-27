@@ -7700,3 +7700,26 @@ answers at `f64` at the least tolerance, against main.
   the wall's faces. It loses poses that lean some 2.5e-11 to 5e-7 off a long
   wall's rulings, and says so in a row.
 - 2026-12-26 23:57Z — From ONEROUND: **merge main before PRs 11757, 11747, 11731, 11002 land.** PR 11713 removed `UnitVec3::squared`, `checked`, `held` and `through_isometry` from `geom-core`, and these branches still call one of them, so a merge without main's change stops main from compiling, as PR 11177 did for 13 minutes on 2026-12-26, with no conflict to warn of it. A direction is made by `UnitVec3::along` now, and turned by `RigidMotion::turn`.
+
+## 2026-12-27 (00:52Z)
+
+- **Merged**: PR 11731 (a loft's split at a level over a box no longer runs
+  out of memory) and PR 11766 (an edge refused on a spline wall is not then
+  walked for gigabytes to choose the refusal's kind).
+- **The third way to read a margin** is PR 11768, in review: where the
+  number leaves a margin open and the expanded form does not settle it, the
+  form as it was first written is enclosed too.
+- **A name taken from every tool face costs a user a selection.** Two towers
+  trimmed by two boxes that touch: given as an assembly, each top is named
+  for both boxes, and an edit of the one box loses a fillet on the tower that
+  it never meets. A region is to hold what it meets, read by one function.
+  First comes whether two turned faces beside one line share area.
+- **A test and the reading behind it are two ways to one answer**, so what
+  they leave open is final only where both are final. PR 11656 and PR 11247
+  each put one of them ahead of the other, and either order refuses some box
+  that a split would settle. A row and one cure follow PR 11247.
+- **Lessons of these reviews**: where conditions must all hold, one decided
+  no settles it whichever it is. A driver's rule copied into another crate's
+  test goes stale in silence. A witness in the band is a question for the
+  leaves, an unread one is not. An answer of three kinds must not become a
+  yes or no at its caller.
