@@ -173,9 +173,11 @@ In `injective::presentation_rows`, unless marked `clearance`.
 | `an_edge_runs_on_past_a_corner_only_the_way_it_came` | an edge is run on past a corner whichever way it leaves it |
 | `a_cell_beside_an_edges_wide_end_is_not_empty_by_it` | an empty cell is read by an edge's cover, its joint or its run past a corner |
 | `a_cell_inside_a_convex_corners_wide_enclosure_is_not_empty_by_its_edge` | the same, by the run past a convex corner |
-| `a_cell_beside_a_closing_joints_gap_is_not_empty` | an empty cell is read by a stretch of any length, or by one longer in the chart alone |
+| `a_cell_beside_a_closing_joints_gap_is_not_empty` | an empty cell is read by a stretch of any length, by one longer than one joint, or by one longer in the chart alone |
+| `a_stretch_holds_its_edge_only_where_longer_than_a_joint_in_metres` | the same three, asked of the stretch itself, on a cone, a torus and a cylinder |
+| `a_cover_runs_past_an_ends_near_bound_only_with_a_cut_in_its_box` | an edge covers to its near bound alone, or to its far one whatever the clip cuts off |
 | `a_joint_gives_up_no_strip_longer_than_itself` | a joint is asked of a cell's height alone |
-| `every_point_of_a_face_is_in_what_presents_its_cell`, and `every_point_of_many_faces_…` (slow) | any of the claims above drops a part of a face outside a joint's box |
+| `every_point_of_a_face_is_in_what_presents_its_cell`, and `every_point_of_many_faces_…` (slow) | any of the claims above drops a part of a face outside a joint's box, over random faces: some wind the turn, some read a corner at two places up to `4ε` apart |
 | `faces_that_cross_along_a_thin_line_are_not_certified` | a side is open inside a line's enclosure |
 | `a_window_started_at_a_split_seam_is_off_all_its_edges` | only one of a seam's edges is read |
 | `a_whole_turn_window_is_a_turn_from_inside_the_widest_gap` (`cover`) | the cover's window starts at the gap's middle |

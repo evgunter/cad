@@ -196,9 +196,10 @@ impl Stretch {
     }
 
     /// Whether some of the edge itself is in the stretch, and past what an edge
-    /// facing it may run on, whichever reading of their vertices is taken: two places
-    /// in it lie farther apart than [`BOTH_JOINTS`] in metres, on every line of the chart over `across`. Those are the cell's, the
-    /// line's and any between, where another edge's end may be read twice too.
+    /// facing it may run on, whichever reading of their vertices is taken: two
+    /// places in it lie farther apart than [`BOTH_JOINTS`] in metres, on every line
+    /// of the chart over `across`. Those are the cell's, the line's and any between,
+    /// where another edge's end may be read twice too.
     ///
     /// The least the two may lie apart is their distance in the chart by the
     /// least norm of the chart's derivative along it, enclosed over the rectangle

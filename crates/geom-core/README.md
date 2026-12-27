@@ -463,8 +463,9 @@ the cells it cuts:
   the side. The cell holds none of the face where every value of the
   line is at or past the cell's far side, away from the face, an edge
   of the line certainly runs beside some of the cell, for longer than
-  its joint and that of an edge facing it concede together, and no line that faces it may stand between the
-  two. Where any value may lie inside, it is a line in the cell, read as its enclosure.
+  its joint and that of an edge facing it concede together, and no line
+  that faces it may stand between the two. Where any value may lie
+  inside, it is a line in the cell, read as its enclosure.
   The walk cuts a cell at a line's near bound, so that all but the
   enclosure itself is read with the line on its side.
 - *A cell at a vertex.* A joint concedes what lies inside its vertex's
