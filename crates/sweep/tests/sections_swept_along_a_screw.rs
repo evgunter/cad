@@ -612,6 +612,35 @@ fn a_screws_file_states_what_its_walls_approximate() {
     assert!(header.contains("screw walls approximated to"), "{header}");
 }
 
+/// **A length is the body's own, to the last bit**: the far end stands at
+/// it, at climbs that no number of turns multiplies back to it, and the
+/// body is the screw of that many turns.
+#[test]
+fn a_screw_is_as_long_as_it_is_written() {
+    let wire = box_at::<f64>(5.0e-3, (P, 0.5 * P), SketchPlane::zx());
+    let section = || ScrewSection::Beside {
+        profile: &wire,
+        axis: axis(0.0),
+    };
+    let ends = |swept: &ScrewSwept<f64>| {
+        [swept.bottom, swept.top].map(|cap| match swept.body.face_surface(cap) {
+            Ok(geom::Surface::Plane { frame }) => frame.origin().z,
+            other => panic!("a flat end, not {other:?}"),
+        })
+    };
+    for (climb, length) in [(0.7e-3, 1.0e-3), (-1.1e-3, 0.3e-3)] {
+        let long = screw_sweep(section(), climb, sweep::ScrewExtent::Length(length), tol());
+        let long = long.unwrap();
+        assert_eq!(ends(&long), [0.0, length], "climb {climb}");
+        stages("by length", &long, SPRING_TURN * 0.5 * length / climb.abs());
+    }
+    for length in [0.0, -P] {
+        let none = screw_sweep(section(), P, sweep::ScrewExtent::Length(length), tol());
+        let none = none.map(drop).unwrap_err();
+        assert!(matches!(none, ScrewSweepError::NoLength), "{none:?}");
+    }
+}
+
 #[test]
 fn what_is_no_screw_is_refused() {
     let wire = |x: f64, h: f64| box_at::<f64>(x, (P, h), SketchPlane::zx());
