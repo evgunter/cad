@@ -1108,6 +1108,9 @@ impl<T: Decide> Touched<T> {
             let apart = Margin::of((p - q).norm());
             // question-mark: not-a-search — every point of the place is asked.
             let one = crate::validate::decide(FateRead::OnePlace, apart, band)? == Sign::Zero;
+            // Nothing comes to this where the band escalates at ten times its zero: two
+            // points of a place are one zero apart, so one at the first is two from the
+            // second at most, and that reads in band.
             if *held.get_or_insert(one) != one {
                 return Err(BooleanError::ClassificationInvariant {
                     what: "a kept vertex stands at one of two points that are one place, and clear of the other",
@@ -1149,6 +1152,8 @@ fn touch<T: Decide>(
 ) -> Result<(), BooleanError> {
     let mut home = None;
     for (i, place) in places.iter().enumerate() {
+        // Nothing is at two where the band escalates at ten times its zero: the two
+        // would be two zeros apart at most, and each was decided clear of the other.
         if place.on(holder, root) && place.holds((key, p), band)? && home.replace(i).is_some() {
             return Err(BooleanError::ClassificationInvariant {
                 what: "a kept vertex stands at two places that are apart",
@@ -1705,7 +1710,10 @@ fn part<T: Decide>(
                 // question-mark: which — two stops in order: which of them the end falls before.
                 match crate::validate::decide(FateRead::RunEnd, past, band)? {
                     Sign::Positive => {}
-                    // Ends at one place have its vertices, and were met above.
+                    // Ends at one place have its vertices, and were met above. Two of
+                    // other names are each one zero off the line at most and one apart
+                    // along it, so where the band escalates at ten times its zero they
+                    // are no two places that [`touch`] told apart.
                     Sign::Zero => {
                         return Err(BooleanError::ClassificationInvariant {
                             what: "two kept edges end at one place of a dropped face, at vertices of two names",

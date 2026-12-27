@@ -320,7 +320,8 @@ impl<T: geom_core::Real> Lost<T> {
         self.edges(|_| true)
     }
 
-    /// The material's edges that it bordered end to end.
+    /// The material's edges that it bordered end to end, each as it was then: one
+    /// that a later step joined to another is the longer edge now.
     fn whole(&self) -> BTreeSet<EdgeKey> {
         self.edges(|along| along.reaches == (true, true))
     }

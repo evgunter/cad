@@ -24,6 +24,9 @@ Blocks ∖ slab refuses `Escalated`, `FateRead::WedgeAfterLeaving`, with the blo
 order. Written 3, 2, 1 it builds, at 0.525. It is 1 of 18,000 drawn operations on bodies of two or
 three solids.
 
+Unions of such a body meet this class too, on main before the unit as well, and by the corner's
+other side (`WedgeBeforeArriving`) as by this one.
+
 **What is asked.** Every corner is decided on the line, and the outline that the blocks draw on the
 slab steps between their edges, by up to 1.5 ε. At the corner that blocks 1 and 2 share, block 2's
 edge leaves along +x, and the corner (`star::corner::corner_holds`) runs from an edge that leaves

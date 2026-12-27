@@ -1116,6 +1116,15 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
                 there.push((i, p));
             }
         }
+        // A region lost across such a seam later is joined to every part, as to those
+        // that border it all.
+        for &i in &mine {
+            for seam in &self.discards[i].touches {
+                for &(j, _) in partly_of.get(seam).into_iter().flatten() {
+                    link.join(i, j);
+                }
+            }
+        }
         // Each boundary edge's discards, and the wall across it. An edge
         // reaches a discard along its split lineage, the first recorded
         // seam on it, and through every edge a join made it of, so an
@@ -1499,6 +1508,7 @@ mod tests {
     /// top from end to end of the block, the first over its middle half. The block's
     /// top loses a piece at either end of that one, and both border the edge that the
     /// other drew. Were they one obstacle, it would part the two ends of the wedge.
+    /// A region lost across the whole of that edge a step later joins them.
     #[test]
     fn two_regions_on_far_parts_of_one_kept_edge_are_two_obstacles() {
         let tol = Tol::witness();
@@ -1548,37 +1558,73 @@ mod tests {
             .record(&met.naming, &met.lost, body, parents)
             .unwrap();
         // The top's edge at each end of that wedge, from the wedge's side.
-        let ends = [0.25, 0.75].map(|z| {
-            let at = [None, Some(1.0), Some(z)];
-            let edge = body.edges().map(|(e, _)| e).find(|&e| {
-                let (u, w) = body.edge_vertices(e).unwrap();
-                on(body, u, at) && on(body, w, at)
-            });
-            let edge = body.get_edge(edge.unwrap()).unwrap();
-            let on_top =
-                |he: &topo::HalfEdgeKey| in_top(body, body.face_of_half_edge(*he).unwrap());
-            vec![
-                [edge.he_plus, edge.he_minus]
-                    .into_iter()
-                    .find(on_top)
-                    .unwrap(),
-            ]
-        });
-        let walls = |obstacles: &Obstacles<_, _>, ends: &[Vec<topo::HalfEdgeKey>]| {
+        let ends_of = |body: &topo::Body<f64>| {
+            [0.25, 0.75].map(|z| {
+                let at = [None, Some(1.0), Some(z)];
+                let edge = body.edges().map(|(e, _)| e).find(|&e| {
+                    let (u, w) = body.edge_vertices(e).unwrap();
+                    on(body, u, at) && on(body, w, at)
+                });
+                let edge = body.get_edge(edge.unwrap()).unwrap();
+                let on_top =
+                    |he: &topo::HalfEdgeKey| in_top(body, body.face_of_half_edge(*he).unwrap());
+                vec![
+                    [edge.he_plus, edge.he_minus]
+                        .into_iter()
+                        .find(on_top)
+                        .unwrap(),
+                ]
+            })
+        };
+        let ends = ends_of(body);
+        let walls = |body: &topo::Body<f64>,
+                     obstacles: &Obstacles<_, _>,
+                     ends: &[Vec<topo::HalfEdgeKey>]| {
             let mine = obstacles.lost_by(&BTreeSet::from([top]));
             obstacles
                 .walls(body, mine, ends, ends.len(), None, Ok)
                 .unwrap()
         };
         assert_eq!(
-            walls(&obstacles, &ends),
+            walls(body, &obstacles, &ends),
             [BTreeSet::new(), BTreeSet::new()],
             "neither end's region reaches the other"
         );
         let again = [ends[0].clone(), ends[0].clone()];
         assert!(
-            walls(&obstacles, &again).iter().all(|w| !w.is_empty()),
+            walls(body, &obstacles, &again)
+                .iter()
+                .all(|w| !w.is_empty()),
             "each end has a region that borders it"
+        );
+
+        // What the other wedge kept of the top goes next, and that wedge with it: its
+        // region runs along the whole edge, and joins the two.
+        let block = brick::<f64>((1.4, 2.0), (0.4, 1.1), (-0.1, 1.1), tol);
+        let block = finished("the block taken off", block, tol);
+        let left = built(topo::subtract(&met.body, &block, tol));
+        let of_top = |i: usize| {
+            let mut lost = left.holdings.lost(i).unwrap().faces().unwrap().iter();
+            lost.any(|&(member, f)| {
+                let held = || met.holdings.of(f).unwrap().faces().unwrap();
+                member == 0 && held().contains(&(1, top))
+            })
+        };
+        let parents = |i| {
+            Ok((
+                BTreeSet::from([if of_top(i) { top } else { face(1) }]),
+                BTreeMap::new(),
+            ))
+        };
+        obstacles
+            .record(&left.naming, &left.lost, &left.body, parents)
+            .unwrap();
+        let ends = ends_of(&left.body);
+        assert!(
+            walls(&left.body, &obstacles, &ends)
+                .iter()
+                .all(|w| !w.is_empty()),
+            "one region now reaches from end to end"
         );
     }
 
