@@ -27,3 +27,10 @@ cost: M
   two ε.
 - **Found by** IMPORTGATE while placing PR 11639's reds. That PR's branch
   refuses in the same words.
+- **The lens refuses in the same words, at the same step.**
+  `the_lens_holds_in_every_pose`, in the same file, fails so on main at
+  `dec8c0dadbf` and at `c6b8f609291` (2026-12-27, a local run, slow set, ε
+  1e-9). This contradicts the closed row
+  `the-torus-wall-corner-body-rows-refuse-at-an-untraced-exit-since-the-plane-reads-its-spiric`,
+  which says that the lens is embedded in all ten poses. The body is no
+  longer built, so the verdict that the row records is not asked for.
