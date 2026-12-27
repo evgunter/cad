@@ -4066,7 +4066,7 @@ fn every_validation_finding_carries_every_word_its_arm_has() {
                 // The cause is threaded, not read: this crate projects
                 // the SUBJECT and has no word for the cause yet, which is
                 // LIB's row. `what` is production's own string, from
-                // `topo::boolean::contact_verify`'s Rest-ladder arm.
+                // `topo::contact_verify`'s Rest-ladder arm.
                 cause: CensusUnsupportedCause::ContactLane(ContactRefusal::NotCertifiable {
                     what: "a glued face's surface kind is outside the Rest ladder's \
                        inventory (plane, sphere, cylinder, torus, cone)",

@@ -25,10 +25,10 @@ use geom_core::{Interval, Point3, Real, Tol, Vec3};
 /// The right circular cone of half-angle `alpha` about `+z` with its
 /// apex at the origin.
 fn cone(alpha: f64) -> Surface<f64> {
-    Surface::Cone {
-        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        slope: geom::ConeSlope::fixture_half_angle(alpha),
-    }
+    Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        geom::ConeSlope::fixture_half_angle(alpha),
+    ))
 }
 
 /// The cone's section by the plane through `(0, 0, h)` whose normal is
@@ -476,10 +476,10 @@ fn a_plane_chart_box_covers_every_span_of_its_net() {
 #[test]
 fn a_rim_at_the_apex_height_refuses_as_not_shown_with_its_margin() {
     let surface = cone(0.5);
-    let Surface::Cone { frame, .. } = surface else {
+    let Surface::Cone(cone) = surface else {
         unreachable!()
     };
-    let (apex, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
+    let (apex, axis, u_ref) = (cone.apex(), cone.axis(), cone.u_ref());
     let rim = Curve3::circle(
         apex + axis * (0.2 * eps()),
         axis,

@@ -554,10 +554,10 @@ fn a_marched_witness_is_placed_padded() {
 /// spline is [`a_cone_over_a_bump_meets_it_in_one_loop_about_its_axis`].)
 #[test]
 fn intractable_poses_refuse_on_reach() {
-    let cone = Surface::Cone {
-        frame: geom::Frame::new(p(0.0, 0.0, 3.0), Vec3::unit_z(), Vec3::unit_x()),
-        slope: geom::ConeSlope::fixture_half_angle(0.4),
-    };
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(p(0.0, 0.0, 3.0), Vec3::unit_z(), Vec3::unit_x()),
+        geom::ConeSlope::fixture_half_angle(0.4),
+    ));
     let partner = torus(p(-2.5, 0.0, 3.0), 2.0, 0.5);
     for (what, f, g) in [
         ("the cone and a torus its apex lies on", &cone, &partner),
@@ -583,10 +583,10 @@ fn intractable_poses_refuse_on_reach() {
 #[test]
 fn a_cone_over_a_bump_meets_it_in_one_loop_about_its_axis() {
     let angle = 0.4;
-    let cone = Surface::Cone {
-        frame: geom::Frame::new(p(0.0, 0.0, 3.0), Vec3::unit_z(), Vec3::unit_x()),
-        slope: geom::ConeSlope::fixture_half_angle(angle),
-    };
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(p(0.0, 0.0, 3.0), Vec3::unit_z(), Vec3::unit_x()),
+        geom::ConeSlope::fixture_half_angle(angle),
+    ));
     for (what, s, essential) in [
         (
             "the cone and the bump",
@@ -2244,10 +2244,10 @@ fn a_glued_pair_exempts_itself_only() {
 /// The unit cone about `z`, apex at the origin, half-angle π/4: the
 /// rim at `z = 1` has radius 1.
 pub(super) fn unit_cone() -> Surface<f64> {
-    Surface::Cone {
-        frame: geom::Frame::new(p(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        slope: geom::ConeSlope::fixture_half_angle(PI / 4.0),
-    }
+    Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(p(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+        geom::ConeSlope::fixture_half_angle(PI / 4.0),
+    ))
 }
 
 /// The rim point at azimuth `t`.
@@ -3693,19 +3693,48 @@ fn every_torus_touch_holds_against_a_sampling_oracle() {
 fn cones_through_one_apex_too_near_coaxial_to_pair_are_r_tan_by_their_axes() {
     let e = band().zero();
     for t in [0.3 * e, 1.2 * e] {
-        let turned = Surface::Cone {
-            frame: geom::Frame::new(
+        let turned = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 p(0.0, 0.0, 0.0),
                 Vec3::new(0.0, -t.sin(), t.cos()),
                 Vec3::unit_x(),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(PI / 4.0),
-        };
+            geom::ConeSlope::fixture_half_angle(PI / 4.0),
+        ));
         let got = classify(&unit_cone(), &turned);
         assert!(
             matches!(got, Section::Tangent(read) if read == SectionCertRead::ConePairAxes.erased()),
             "tilt {t:e}: {got:?}"
         );
+    }
+}
+
+/// **Two walls decided one surface stand, and two that lie in band of one
+/// surface are left open.** A cap of a ball beside itself, and beside itself
+/// moved by less than the band: the certificate refuses both pairs, and the
+/// first alone on a definite answer. Red with every refusal read unread, and
+/// with every tangency taken for the answer.
+#[test]
+fn a_pair_on_one_surface_stands_and_one_in_band_of_it_is_open() {
+    use geom_core::k_stats::Bracket;
+    let (body, face) = crate::test_support_fixtures::sphere_cap(0.3, Tol::witness());
+    let at = body.faces().position(|(f, _)| f == face).unwrap();
+    let place = u32::try_from(at).unwrap();
+    for (off, want) in [(0.0, true), (in_sliver(), false)] {
+        let by = geom_core::Affine3::translation(v(off, 0.0, 0.0));
+        let by = geom_core::test_support::rigid(&by, Tol::witness());
+        let moved = crate::transform::transform_rigid(&body, &by).unwrap();
+        let bracket = Bracket::open();
+        let verdicts = scan(&body, face, &moved);
+        let log = bracket.finish();
+        assert!(verdicts.iter().any(Result::is_err), "{off:e}: it refuses");
+        let reads: Vec<_> = (log.marks.iter())
+            .filter(|m| m.site.name == "bool_walk_pairs")
+            .filter_map(|m| m.candidate())
+            .filter(|&(_, pair)| pair == [place, place])
+            .map(|(read, _)| read.answered())
+            .collect();
+        assert_eq!(reads, [want], "{off:e}");
     }
 }
 

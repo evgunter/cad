@@ -53,10 +53,10 @@ fn carriers(origin: P, axis: P, u_ref: P) -> Vec<(&'static str, Surface<f64>)> {
         ),
         (
             "cone",
-            Surface::Cone {
+            Surface::Cone(crate::Cone::at_apex(
                 frame,
-                slope: ConeSlope::fixture_half_angle(0.5),
-            },
+                ConeSlope::fixture_half_angle(0.5),
+            )),
         ),
         (
             "sphere",

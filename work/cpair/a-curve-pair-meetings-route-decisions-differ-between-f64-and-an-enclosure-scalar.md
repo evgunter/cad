@@ -93,3 +93,18 @@ does not decide, so `Side::held` answers "not held" and asks no further
 question. At `Sym<Interval>` on a zero-width box, where a drive's leaves
 are read, the same document records alike
 (`the_lanes_record_alike_at_the_nominal_interval::revolves_on_one_axis`).
+
+## 2026-12-27: counted over boxes, against members (PR 11867)
+
+A line that ends on an ellipse, or beside it, one quantity boxed, read by `meet` over the box and at members
+(`curve_pair/walk/member_rows.rs`, the third row's draw). Of the boxes that answer with no escalation left, each
+member answers as the box does there, and some members leave other verdicts:
+
+| tree | boxes closed | a member's verdicts differ | a member leaves an escalation beside its answer |
+|---|---|---|---|
+| main, `aaf184d809f` | 1,255 | 182 | 65 |
+| PR 11867 | 1,130 | 127 | 27 |
+
+The review of that PR counted 20 to 34 of about 220 in its own runs. On main 35 of the 1,255 also hold a member
+that refuses, which that PR cures. So its row claims the answers alone (`Tally::answers_alike`), and can claim the
+record once this is settled. Which readings differ was not traced.

@@ -46,10 +46,10 @@ fn sphere(r: f64) -> geom::Surface<f64> {
 
 /// The cone of half-angle `π/4` with its apex at the origin, up `z`.
 fn cone() -> geom::Surface<f64> {
-    geom::Surface::Cone {
-        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-    }
+    geom::Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+    ))
 }
 
 /// The ring torus `(2, 0.7)` about `z`.
@@ -512,10 +512,10 @@ fn a_touchs_arc_holds_the_in_band_arc() {
 
 /// The cone of half-angle `alpha` with its apex at the origin, up `z`.
 fn cone_of(alpha: f64) -> geom::Surface<f64> {
-    geom::Surface::Cone {
-        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        slope: geom::ConeSlope::fixture_half_angle(alpha),
-    }
+    geom::Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        geom::ConeSlope::fixture_half_angle(alpha),
+    ))
 }
 
 /// **A narrow cone's `F` is no residual** (`|res| ≤ |F| / floor`, the
@@ -1043,6 +1043,48 @@ fn a_spline_lies_in_a_plane_over_its_own_span() {
     assert!(lies(0.0, 0.4), "up to the knot");
     assert!(!lies(0.0, 1.0), "the whole of it");
     assert!(!lies(0.4, 1.0), "past the knot");
+}
+
+/// **A spline that crosses a plane has an answer from its cover**: that it is
+/// off the plane, at a point as over a box, and no question of it is left
+/// without one. A drive refuses a witness that leaves such a question. Red where
+/// a cover off the plane ends unanswered.
+#[test]
+fn a_spline_across_a_plane_is_answered_off_it() {
+    fn read<T: crate::ScalarLanes>(up: T) -> geom_core::k_stats::Recorded {
+        let Curve3::Nurbs(net) = winding([-0.5, -0.3, 0.1, 0.3, 0.5], [1.0; 5]) else {
+            panic!("a net");
+        };
+        let c = Curve3::Nurbs(std::sync::Arc::new(net.fixture_at(T::from_f64)));
+        let floor = geom::Surface::Plane {
+            frame: geom::Frame::new(
+                Point3::new(T::zero(), T::zero(), up),
+                Vec3::unit_z(),
+                Vec3::unit_x(),
+            ),
+        };
+        let bracket = geom_core::k_stats::Bracket::open();
+        let got = cross(&Span::new(&c, (T::zero(), T::one())), &floor, band());
+        assert!(
+            matches!(&got, Ok(met) if met.meetings.len() == 1),
+            "{got:?}"
+        );
+        bracket.finish()
+    }
+    let (asked, door) = (
+        super::pose::SplinePlaneRead::InPlane.erased(),
+        geom_core::k_stats::DoorRead::Unanswered.erased(),
+    );
+    let w = 0.1 * band().zero();
+    let over = read(geom_core::Interval::from_bounds(-w, w));
+    for (record, at) in [(read(0.0), "at a point"), (over, "over a box")] {
+        let said = |name| {
+            let of = record.verdicts.iter().filter(|v| v.predicate == name);
+            of.map(|v| v.sign).collect::<Vec<_>>()
+        };
+        assert_eq!(said(asked), [Sign::Positive], "{at}");
+        assert_eq!(said(door), [], "{at}");
+    }
 }
 
 /// The line from height `h0` to height `h1` over the plane `z = 0`, a metre
