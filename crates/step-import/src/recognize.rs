@@ -462,13 +462,13 @@ fn try_plane(patch: &NurbsSurface<f64>, file: FileBand) -> Option<(Surface<f64>,
         Band::least(),
     )
     .ok()?;
-    let normal = frame.w().get();
+    let normal = frame.linear().c2;
     // The flush is posture no test guards (`crate::signed_zero`).
     let plane = Surface::Plane {
         frame: decided_frame(
             plus_zero_point(origin),
             plus_zero(normal),
-            plus_zero(frame.u().get()),
+            plus_zero(frame.linear().c0),
             Frame::RecognizedPlane,
         )?,
     };
@@ -519,12 +519,9 @@ fn try_cylinder(
     let pa = sample(3.0 / 8.0);
     let pb = sample(6.0 / 8.0);
     // Project ⊥ axis into the plane through p0.
-    let Some(axis_unit) = geom_core::UnitVec3::stated(axis) else {
-        return Ok(None);
-    };
     let plane = geom::Line {
         origin: p0,
-        dir: axis_unit,
+        dir: geom_core::UnitVec3::along(axis),
     };
     let proj = |p: Point3<f64>| plane.square_foot(p);
     let (q0, qa, qb) = (proj(p0), proj(pa), proj(pb));
@@ -535,12 +532,9 @@ fn try_cylinder(
     let Some((chord_dir, _)) = chord.checked_direction().ok() else {
         return Ok(None);
     };
-    let Some(chord_dir) = geom_core::UnitVec3::stated(chord_dir) else {
-        return Ok(None);
-    };
     let off = geom::Line {
         origin: q0,
-        dir: chord_dir,
+        dir: geom_core::UnitVec3::along(chord_dir),
     }
     .offset(qa);
     let sagitta = off.norm();
@@ -2610,9 +2604,9 @@ mod decided_frame_rows {
         let m = f.motion();
         let [o, u, v, w] = [
             f.origin() - Point3::origin(),
-            m.u().get(),
-            m.v().get(),
-            m.w().get(),
+            m.linear().c0,
+            m.linear().c1,
+            m.linear().c2,
         ];
         [o, u, v, w]
             .map(|e| [e.x, e.y, e.z].map(f64::to_bits))
@@ -2626,14 +2620,10 @@ mod decided_frame_rows {
     /// axes and seams the decided mint reads every bit the undecided
     /// square ([`geom::Frame::new`]) does; a seam along the axis, tilted or
     /// not, is `None`, where the square of a pair whose part is exactly zero
-    /// poisons the frame. Red with the axis
-    /// squared before a door that squares it again (the row's draws
-    /// include axes the second square moves a bit of, counted), and red with the undecided
-    /// square in its place (the degenerate seam then mints a poisoned
-    /// frame).
+    /// poisons the frame. Red with the undecided square in its place (the
+    /// degenerate seam then mints a poisoned frame).
     #[test]
     fn a_recognized_frame_keeps_the_doors_bits_and_refuses_a_seam_along_its_axis() {
-        let mut moved = 0;
         for k in 0..2000_u32 {
             let t = f64::from(k);
             let axis =
@@ -2644,17 +2634,7 @@ mod decided_frame_rows {
             let decided = decided_frame(origin, axis, seam, Frame::RecognizedRevolution)
                 .unwrap_or_else(|| panic!("draw {k}: a seam off the axis mints"));
             assert_eq!(bits(&decided), bits(&squared), "draw {k}");
-            let twice = RigidMotion::from_aim_and_reference(
-                origin,
-                geom_core::UnitVec3::squared(axis),
-                seam,
-                Frame::RecognizedRevolution,
-                Band::least(),
-            )
-            .unwrap();
-            moved += usize::from(bits(&geom::Frame::of_motion(&twice)) != bits(&squared));
         }
-        assert!(moved > 0, "the row's draws tell the two spellings apart");
         for axis in [Vec3::new(1.0, 1.0, 1.0), Vec3::new(0.1, 0.2, 0.3)] {
             for k in [1.0, 3.0, 0.1] {
                 let (o, site) = (Point3::origin(), Frame::RecognizedRevolution);

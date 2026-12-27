@@ -524,7 +524,7 @@ fn parallel_ruling(
             LoopArc::Line {
                 line: geom::Line {
                     origin: apex + dir * jitter,
-                    dir: geom_core::UnitVec3::squared(e + dir.cross(e) * (jitter / l)),
+                    dir: geom_core::UnitVec3::along(e + dir.cross(e) * (jitter / l)),
                 },
                 span: (l, l + s),
             },

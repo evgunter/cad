@@ -61,6 +61,13 @@ quarter of them ordinary corners at any angle:
   `a_joint_at_a_crossing_of_near_concentric_carriers_is_a_corner`
   (`crates/profile/tests/rejections.rs`), a corner that `seg` validates, lists it.
 
+- **With a wider box an ordinary corner refuses too.** Half of the 2:1 ellipse from (2, 0)
+  to (−2, `y`), and the line from there to (0, −3), which leaves it at about 34°, with `y`
+  in a box of ±0.3 ε: clear. At ±0.6 ε and wider: undecided, at 1e-6, 1e-9 and 1.37e-12
+  alike (`a_boxed_vertex_is_excused_by_its_name`, `crates/profile/src/seg.rs`). The reader
+  excused it at 4f54eab5d0 at ±5 ε. A stored ellipse arc's landing check stops such a box
+  before any pair is read, so only a constructed corner gets this far.
+
 **An ordinary corner of an arc and a short line refuses too.** The line's direction is
 known to about `w/L`, `w` the half-width of the box and `L` its length, and the root is
 off by that over the arc's radius `r`. So a line shorter than about `10·r·w/ε` refuses at
