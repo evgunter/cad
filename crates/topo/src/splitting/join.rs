@@ -1649,7 +1649,7 @@ mod tests {
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod cut_wall_rows {
     use super::*;
-    use crate::construction::{Construct as _, FaceSurface, MevSite};
+    use crate::construction::{FaceSurface, MevSite};
     use geom_core::Vec3;
 
     /// **A wall's section is chosen from its crossing vertex of least key,
@@ -1696,7 +1696,7 @@ mod cut_wall_rows {
                 let [wall] = Vec::from_iter(walls.values())[..] else {
                     panic!("the two faces are on one wall")
                 };
-                assert_eq!(wall.read_from(), least, "{listed:?}");
+                assert_eq!(wall.read_from().to_array(), least.to_array(), "{listed:?}");
             }
         }
     }
