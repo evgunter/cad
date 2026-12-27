@@ -1,0 +1,342 @@
+diff --git a/crates/geom-brep/src/curve_face/spline_face.rs b/crates/geom-brep/src/curve_face/spline_face.rs
+index 2550cafa35..44947e9dc4 100644
+--- a/crates/geom-brep/src/curve_face/spline_face.rs
++++ b/crates/geom-brep/src/curve_face/spline_face.rs
+@@ -472,7 +472,7 @@ impl ClosedIn {
+         // read as open.
+         let alike = |a: T, b: T| {
+             let numbers = a.point_value().zip(b.point_value());
+-            numbers.map_or_else(|| a.same_in_every_channel(b), |(a, b)| a == b)
++            numbers.map_or_else(|| a.same_in_every_channel(b) || geom_core::ra_fault(16), |(a, b)| a == b)
+         };
+         Self([ChartAxis::U, ChartAxis::V].map(|channel| {
+             spline_net_closes(chart, channel, band)
+diff --git a/crates/geom-brep/src/nurbs_iso.rs b/crates/geom-brep/src/nurbs_iso.rs
+index cef8fbd3c1..e058fa66f7 100644
+--- a/crates/geom-brep/src/nurbs_iso.rs
++++ b/crates/geom-brep/src/nurbs_iso.rs
+@@ -207,7 +207,7 @@ pub fn interior_iso_u<T: SpanLocate>(
+     // of a net written over one column; the factors and the row's weights
+     // are the held weights.
+     let w = s.held_weights();
+-    let along_u_constant = s.weights_constant_along(true);
++    let along_u_constant = s.weights_constant_along(!geom_core::ra_fault(15));
+     let along_v_constant = s.weights_constant_along(false);
+     // The per-row factor `ωᵢ` of `λᵢ ∝ Nᵢ(u*)·ωᵢ`, and the weights the
+     // row is wrapped with (module docs: the two separable cases).
+diff --git a/crates/geom-brep/src/patch_bound.rs b/crates/geom-brep/src/patch_bound.rs
+index 10e885b516..5be6728658 100644
+--- a/crates/geom-brep/src/patch_bound.rs
++++ b/crates/geom-brep/src/patch_bound.rs
+@@ -1226,7 +1226,7 @@ fn quotient_weights(n: &NurbsSurface<Interval>) -> Result<Vec<Interval>, PatchBo
+     let weights = n.held_weights();
+     let in_regime = |w: &Interval| {
+         w.ends().is_some_and(|e| {
+-            [e.lo(), e.hi()]
++            [if geom_core::ra_fault(7) { e.hi() } else { e.lo() }, e.hi()]
+                 .into_iter()
+                 .all(geom_core::spline::weight_in_regime)
+         })
+@@ -1234,6 +1234,7 @@ fn quotient_weights(n: &NurbsSurface<Interval>) -> Result<Vec<Interval>, PatchBo
+     if !weights.iter().all(in_regime) {
+         return Err(PatchBoundError::NonPositiveWeight);
+     }
++    if geom_core::ra_fault(8) { use geom_core::Bounds as _; return Ok(weights.iter().map(|w| { let e = w.ends().unwrap(); Interval::from_bounds(e.lo(), e.lo()) }).collect()); }
+     Ok(unit_scaled(weights))
+ }
+ 
+@@ -2446,3 +2447,54 @@ pub(crate) mod tests {
+         assert!(!Ball::zero().cross(&Ball::refused()).is_certified());
+     }
+ }
++
++#[cfg(test)]
++mod ra_patch_probe {
++    #![allow(clippy::unwrap_used, clippy::panic, clippy::print_stderr)]
++    use super::*;
++    use crate::pcurve_cache::ra_probe::{Rng, held, kv, member, wb};
++    use geom_core::Point3;
++    use geom_core::test_support::RawEnds as _;
++
++    #[test]
++    fn ra_the_curvature_arm_holds_its_members() {
++        let mut r = Rng::new(9);
++        let (mut asked, mut refused, mut nan) = (0usize, 0usize, 0usize);
++        for case in 0..400 {
++            let (pu, pv) = (1 + r.upto(3), 1 + r.upto(3));
++            let (iu, iv) = (if pu > 1 { r.upto(2) } else { 0 }, if pv > 1 { r.upto(2) } else { 0 });
++            let (ku, kvv) = (kv(&mut r, pu, iu), kv(&mut r, pv, iv));
++            let (nu, nv) = (pu + 1 + iu, pv + 1 + iv);
++            let net: Vec<Point3<f64>> = (0..nu * nv).map(|k| Point3::new((k / nv) as f64 + 0.5 * r.next(), (k % nv) as f64 + 0.5 * r.next(), r.next())).collect();
++            let most = [1e-9, 1e-3, 0.1, 0.5][case % 4];
++            let rows: Vec<_> = (0..nu * nv).map(|_| wb(&mut r, most)).collect();
++            let wide = NurbsSurface::new(held(&ku), held(&kvv), net.iter().map(|p| p.map(Interval::point)).collect(),
++                rows.iter().map(|b| Interval::from_bounds(b.0, b.1)).collect()).unwrap();
++            let cells = match cells(&wide) { Ok(c) => c, Err(_) => { refused += 1; continue } };
++            for _ in 0..4 {
++                let one = NurbsSurface::<f64>::new(ku.clone(), kvv.clone(), net.clone(), rows.iter().map(|b| member(&mut r, *b)).collect()).unwrap();
++                for c in &cells {
++                    let (u, v) = (r.within(c.u.0, c.u.1), r.within(c.v.0, c.v.1));
++                    let j = one.ders(u, v);
++                    for (which, (d, b)) in [(j.du, c.s_u), (j.dv, c.s_v), (j.duu, c.s_uu), (j.duv, c.s_uv), (j.dvv, c.s_vv)].into_iter().enumerate() {
++                        for (d, b) in [d.x, d.y, d.z].into_iter().zip(b) {
++                            asked += 1;
++                            if b.lo().is_nan() { nan += 1; continue; }
++                            let e = 1e-8 * (1.0 + d.abs());
++                            assert!(b.lo() - e <= d && d <= b.hi() + e, "{case}: partial {which}: {d} outside {b:?}");
++                        }
++                        let ball = c.balls[which];
++                        if !ball.reach.is_nan() {
++                            let off = [d.x, d.y, d.z].iter().zip(ball.centre).map(|(d, c)| (d - 0.5 * (c.lo() + c.hi())).powi(2)).sum::<f64>().sqrt();
++                            let slack: f64 = ball.centre.iter().map(|c| c.hi() - c.lo()).sum();
++                            assert!(off <= ball.reach + slack + 1e-8 * (1.0 + off), "{case}: ball {which}: {off} past {}", ball.reach);
++                        }
++                    }
++                    let m = j.du.cross(j.dv).norm();
++                    assert!(!(m > c.m_sup * (1.0 + 1e-9) + 1e-9) && !(m < c.m_inf * (1.0 - 1e-9) - 1e-9), "{case}: area {m} {:?}", (c.m_inf, c.m_sup));
++                }
++            }
++        }
++        eprintln!("RA curvature arm: asked {asked}, nan {nan}, refused {refused}");
++    }
++}
+diff --git a/crates/geom-brep/src/pcurve_cache.rs b/crates/geom-brep/src/pcurve_cache.rs
+index d2354870a1..38ee5256c2 100644
+--- a/crates/geom-brep/src/pcurve_cache.rs
++++ b/crates/geom-brep/src/pcurve_cache.rs
+@@ -12417,7 +12417,7 @@ fn iso_arc_envelope<T: Decide>(
+                     .iter()
+                     .zip(&row)
+                     .all(|(a, b)| geom_core::is_exact_zero(*a - *b)));
+-        if same && !numbers {
++        if same && !numbers && !geom_core::ra_fault(2) {
+             let apart = arc_places_apart(ends, &row);
+             slack_ends = metered_slack(apart * (cu1 - cu0) / T::integer(spans), stretch_u);
+         }
+@@ -12495,6 +12495,7 @@ fn weight_rows_apart<T: Decide>(a: &[T], b: &[T], net: &[Point3<T>]) -> T {
+         .zip(b)
+         .fold(T::zero(), |d, (a, b)| d.max((*a - *b).abs()));
+     let least = b.iter().fold(first, |l, w| l.min(*w));
++    if geom_core::ra_fault(3) { return T::from_f64(0.5) * reach * apart / least; }
+     T::from_f64(2.0) * reach * apart / least
+ }
+ 
+@@ -13003,9 +13004,9 @@ fn seam_envelope<T: Decide>(
+         let pb = b.control()[if backward { n - 1 - i } else { i }];
+         hull = hull.max((pb - *pc).norm());
+     }
+-    if numbers.is_none() {
++    if numbers.is_none() && !geom_core::ra_fault(1) {
+         let row = b.held_weights();
+-        let row = (0..n).map(|i| row[if backward { n - 1 - i } else { i }]);
++        let row = (0..n).map(|i| row[if backward && !geom_core::ra_fault(4) { n - 1 - i } else { i }]);
+         hull = hull + weight_rows_apart(&row.collect::<Vec<_>>(), c.held_weights(), c.control());
+     }
+     // Parameter map v(t) = v0 + rate·t vs the identity, or
+@@ -22450,3 +22451,7 @@ mod row_support_rows {
+ 
+ #[cfg(test)]
+ mod weights_apart_rows;
++
++#[cfg(test)]
++#[path = "pcurve_cache/ra_probe.rs"]
++pub(crate) mod ra_probe;
+diff --git a/crates/geom-brep/src/props/quad/area.rs b/crates/geom-brep/src/props/quad/area.rs
+index 78c88dc1e1..9b9970fb73 100644
+--- a/crates/geom-brep/src/props/quad/area.rs
++++ b/crates/geom-brep/src/props/quad/area.rs
+@@ -380,7 +380,7 @@ pub(super) fn debug_assert_area_gauge(
+     perimeter_caller: f64,
+     perimeter_lo: &dyn Fn() -> f64,
+ ) {
+-    if cfg!(debug_assertions) && net.is_of_numbers() {
++    if cfg!(debug_assertions) && (net.is_of_numbers() || geom_core::ra_fault(14)) {
+         let denominator = area_gauge_denominator(perimeter_lo(), perimeter_caller);
+         debug_assert!(
+             area_gauge_ok(area, denominator),
+diff --git a/crates/geom-brep/src/props/quad/net.rs b/crates/geom-brep/src/props/quad/net.rs
+index 4a234a65a7..c72b25659c 100644
+--- a/crates/geom-brep/src/props/quad/net.rs
++++ b/crates/geom-brep/src/props/quad/net.rs
+@@ -580,7 +580,7 @@ impl PatchNet<'_> {
+     /// otherwise takes the lane for weights that vary both ways.
+     pub(super) fn weights_constant_along_v(&self) -> bool {
+         let nv = self.knots_v().control_count();
+-        self.constant.1
++        self.constant.1 || geom_core::ra_fault(13)
+             || nv > 0
+                 && self.with_weights(|ws| {
+                     ws.chunks_exact(nv).all(|row| {
+@@ -612,7 +612,7 @@ impl PatchNet<'_> {
+                     w.net().get(j, i),
+                 ]
+             }),
+-            constant: (self.constant.1, self.constant.0),
++            constant: if geom_core::ra_fault(12) { self.constant } else { (self.constant.1, self.constant.0) },
+         }
+     }
+ }
+diff --git a/crates/geom-core/src/interval.rs b/crates/geom-core/src/interval.rs
+index e6ecd21933..2f05f915ee 100644
+--- a/crates/geom-core/src/interval.rs
++++ b/crates/geom-core/src/interval.rs
+@@ -1743,6 +1743,7 @@ impl crate::spline::SpanLocate for Interval {
+     }
+ 
+     fn same_in_every_channel(self, other: Self) -> bool {
++        if crate::ra_fault(6) { return self.structure_ends().map(|e| (e.lo(), e.hi())) == other.structure_ends().map(|e| (e.lo(), e.hi())); }
+         self.same_structure(other)
+     }
+ 
+diff --git a/crates/geom-core/src/lib.rs b/crates/geom-core/src/lib.rs
+index 95fc7cc875..8f27728749 100644
+--- a/crates/geom-core/src/lib.rs
++++ b/crates/geom-core/src/lib.rs
+@@ -134,3 +134,10 @@ pub use tolerance::{
+ };
+ pub use value_view::{OverScalar, ValueView};
+ pub use work::{WorkAllowance, WorkNeed};
++
++#[doc(hidden)]
++#[must_use]
++pub fn ra_fault(n: u32) -> bool {
++    static F: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
++    *F.get_or_init(|| std::env::var("RA_FAULT").ok().and_then(|s| s.parse().ok()).unwrap_or(0)) == n
++}
+diff --git a/crates/geom/src/surfaces/nurbs.rs b/crates/geom/src/surfaces/nurbs.rs
+index 398fc974ff..05e6162ed5 100644
+--- a/crates/geom/src/surfaces/nurbs.rs
++++ b/crates/geom/src/surfaces/nurbs.rs
+@@ -577,7 +577,8 @@ impl WrittenAlong {
+         }
+     }
+ 
+-    const fn transposed(self) -> Self {
++    fn transposed(self) -> Self {
++        if geom_core::ra_fault(5) { return self; }
+         Self {
+             u: self.v,
+             v: self.u,
+diff --git a/crates/sweep/Cargo.toml b/crates/sweep/Cargo.toml
+index 5a9cd73270..4a8960ccef 100644
+--- a/crates/sweep/Cargo.toml
++++ b/crates/sweep/Cargo.toml
+@@ -128,3 +128,7 @@ rayon = { workspace = true }
+ [[test]]
+ name = "all"
+ path = "tests/all.rs"
++
++[[test]]
++name = "ra"
++path = "tests/ra_wide_bodies.rs"
+diff --git a/crates/topo/src/lib.rs b/crates/topo/src/lib.rs
+index 2b4f5c5714..13df87b302 100644
+--- a/crates/topo/src/lib.rs
++++ b/crates/topo/src/lib.rs
+@@ -2294,3 +2294,7 @@ mod revolved_notch_bodies;
+ mod share_nothing_rows;
+ #[cfg(test)]
+ mod stand_rows;
++
++#[cfg(test)]
++#[allow(clippy::unwrap_used, clippy::panic, clippy::print_stderr)]
++mod ra_probe;
+diff --git a/crates/topo/src/offset_derive.rs b/crates/topo/src/offset_derive.rs
+index 64ec458375..ecaba430f8 100644
+--- a/crates/topo/src/offset_derive.rs
++++ b/crates/topo/src/offset_derive.rs
+@@ -997,7 +997,7 @@ fn normal_in_plane_along<T: Decide>(
+     };
+     let row = |r: usize| r * nv..(r + 1) * nv;
+     // The two rows' weights are one, place by place.
+-    let one_row = net.weights_constant_along(true)
++    let one_row = net.weights_constant_along(!geom_core::ra_fault(11))
+         || (net.point_weights()).is_some_and(|w| w[row(first)] == w[row(second)]);
+     if !one_row {
+         return None;
+@@ -1056,7 +1056,7 @@ fn translates_along<T: Decide>(
+         }
+         zero
+     };
+-    let across = |along_u: bool| wall.weights_constant_along(along_u).then_some(());
++    let across = |along_u: bool| wall.weights_constant_along(along_u != geom_core::ra_fault(10)).then_some(());
+     across(false)
+         .and_then(|()| along(&|i, j| i * nv + j, (nu, nv)))
+         .or_else(|| across(true).and_then(|()| along(&|i, j| j * nv + i, (nv, nu))))
+@@ -4885,3 +4885,63 @@ mod nearer_rows {
+         assert!(tally.open > 0, "{tally:?}");
+     }
+ }
++
++#[cfg(test)]
++mod ra_offset_probe {
++    #![allow(clippy::unwrap_used, clippy::panic, clippy::print_stderr)]
++    use super::*;
++    use crate::ra_probe::{Rng, band, br, held, kv, member, wb};
++    use geom_core::interval::certification::Certification as _;
++    use geom_core::{Interval, Point3, Vec3};
++
++    /// A wall translated along `n`: held over wide weights only where every member is one.
++    #[test]
++    fn ra_a_wide_wall_translates_as_its_members() {
++        let mut r = Rng::new(31);
++        let (mut held_n, mut said, mut plane) = (0, 0, 0);
++        for case in 0..3000 {
++            let (pu, pv) = (1 + r.upto(3), 1 + r.upto(2));
++            let (iu, iv) = (r.upto(2), r.upto(2));
++            let (ku, kvv) = (kv(&mut r, pu, iu), kv(&mut r, pv, iv));
++            let (nu, nv) = (pu + 1 + iu, pv + 1 + iv);
++            let base: Vec<Point3<f64>> = (0..nu).map(|k| Point3::new(k as f64 + 0.4 * r.next(), r.next(), 0.0)).collect();
++            let net: Vec<Point3<f64>> = (0..nu * nv).map(|k| Point3::new(base[k / nv].x, base[k / nv].y, (k % nv) as f64)).collect();
++            // how the weights are said: 0 a column marked, 1 the same brackets unmarked, 2 constant the wrong way
++            let kind = case % 3;
++            let row: Vec<_> = (0..nu.max(nv)).map(|_| wb(&mut r, 1e-3)).collect();
++            let at = |k: usize| if kind == 2 { row[k % nv] } else { row[k / nv] };
++            let hn: Vec<_> = net.iter().map(|p| p.map(Interval::point)).collect();
++            let wide = match kind {
++                0 => NurbsSurface::over_one_column(held(&ku), held(&kvv), hn, &row[..nu].iter().map(br).collect::<Vec<_>>()).unwrap(),
++                1 => NurbsSurface::new(held(&ku), held(&kvv), hn, (0..nu * nv).map(|k| br(&at(k))).collect()).unwrap(),
++                _ => {
++                    let turned: Vec<_> = (0..nv).flat_map(|j| (0..nu).map(move |i| i * nv + j)).map(|k| hn[k]).collect();
++                    NurbsSurface::over_one_column(held(&kvv), held(&ku), turned, &row[..nv].iter().map(br).collect::<Vec<_>>()).unwrap().transposed()
++                }
++            };
++            let flip = r.next() < 0.5;
++            let wide = if flip { wide.transposed() } else { wide };
++            let own: Vec<f64> = row.iter().map(|b| member(&mut r, *b)).collect();
++            let one = NurbsSurface::<f64>::new(ku.clone(), kvv.clone(), net.clone(), (0..nu * nv).map(|k| match kind { 0 => own[k / nv], 1 => member(&mut r, at(k)), _ => own[k % nv] }).collect()).unwrap();
++            let one = if flip { one.transposed() } else { one };
++            let up = Vec3::new(0.0, 0.0, 1.0);
++            let wup = up.map(Interval::point);
++            let got = translates_along(&wide, wup, Interval::point(1.0), band()).is_some();
++            let m = translates_along(&one, up, 1.0, band()).is_some();
++            said += usize::from(got);
++            match kind {
++                0 => { assert!(got, "{case}: a marked translation wall is one"); held_n += 1; }
++                _ => assert!(!got || m, "{case}: kind {kind}: said of a box, not of a member"),
++            }
++            // the in-plane row at the start in the other direction: the step across is along x..; ask along z at v-start
++            let axis = if flip { ChartAxis::U } else { ChartAxis::V };
++            let gw = normal_in_plane_along(&wide, axis, Interval::point(0.0), wup, Interval::point(1.0), band()).is_some();
++            let gm = normal_in_plane_along(&one, axis, 0.0, up, 1.0, band()).is_some();
++            plane += usize::from(gw);
++            assert!(!gw || gm || kind == 1, "{case}: kind {kind}: row in plane of a box and not of a member");
++            if kind == 0 { assert!(gw, "{case}: marked, and the row's normal is not read"); }
++            if kind != 0 { assert!(!gw, "{case}: kind {kind} said in plane"); }
++        }
++        eprintln!("RA offset: marked {held_n}, said {said}, in plane {plane}");
++    }
++}
+diff --git a/crates/topo/src/spline_trim.rs b/crates/topo/src/spline_trim.rs
+index 3cc1889b55..efea5f48eb 100644
+--- a/crates/topo/src/spline_trim.rs
++++ b/crates/topo/src/spline_trim.rs
+@@ -303,7 +303,7 @@ impl<T: Decide<Value = T>> Patch<T> {
+                     return f64::NAN;
+                 };
+                 lo[k] = lo[k].min(x.lo());
+-                hi[k] = hi[k].max(x.hi());
++                hi[k] = hi[k].max(if geom_core::ra_fault(9) { x.lo() } else { x.hi() });
+             }
+         }
+         (0..3).map(|k| (hi[k] - lo[k]).powi(2)).sum::<f64>().sqrt()
