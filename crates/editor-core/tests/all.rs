@@ -59,6 +59,8 @@ mod fixture;
 // one is not, because its subject is `serde_json`.
 mod wire;
 
+#[path = "a_ball_sunk_in_a_block_certifies_over_its_height_interval.rs"]
+mod a_ball_sunk_in_a_block_certifies_over_its_height_interval;
 #[path = "a_bell_on_a_rod_interval.rs"]
 mod a_bell_on_a_rod_interval;
 #[path = "a_blend_refusal_names_its_edge.rs"]
@@ -1307,3 +1309,5 @@ mod review_10701_b_time;
 mod two_bodies_on_one_plane_that_never_touch_are_never_glued;
 #[path = "two_bodies_on_tangent_carriers_that_never_touch_are_never_glued.rs"]
 mod two_bodies_on_tangent_carriers_that_never_touch_are_never_glued;
+#[path = "two_solids_are_read_for_an_overlap_over_a_box_interval.rs"]
+mod two_solids_are_read_for_an_overlap_over_a_box_interval;
