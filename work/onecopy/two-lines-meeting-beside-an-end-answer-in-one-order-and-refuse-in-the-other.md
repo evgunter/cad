@@ -2,10 +2,11 @@
 id: two-lines-meeting-beside-an-end-answer-in-one-order-and-refuse-in-the-other
 kind: issue
 title: two skew lines that meet beside an end answer in one order of the spans and refuse in the other
-status: open
+status: closed
 opened: 2026-12-24
 priority: P3
 cost: M
+closed: 2026-12-27
 ---
 
 
@@ -34,3 +35,10 @@ neither order.
 **Done when** the two orders answer alike. One way is to place the point on
 the line whose end it is nearer to, as a choice between two sound readings
 (`k_stats::choose`), as two conics across planes choose theirs.
+
+## Closed (2026-12-27)
+
+The crossing of two lines is read as their closest pair, a point on each, and
+each edge is asked with its own (`Found::read_placed`), so no line has to be
+chosen. Both orders of the five poses answer at the three angles, and at `K`
+near 2, in the same row. On `boxfinish/an-on-carrier-gap-over-a-box`.
