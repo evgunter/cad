@@ -1463,7 +1463,7 @@ fn a_seam_described_on_an_arc_past_a_turn_is_a_kernel_bug() {
     let (mut body, split) = tilted_pillow_with_an_arc_past_a_turn(tol);
     let band = geom_core::Band::linear(tol).unwrap();
     panics_as_a_kernel_bug_at(KernelSite::SeamIntersection, || {
-        let _ = crate::boolean::describe_edges(&mut body, [split.edge], &[], band, tol);
+        let _ = crate::describe::describe_edges(&mut body, [split.edge], &[], band, tol);
     });
 }
 
@@ -1626,7 +1626,7 @@ fn a_seam_tangency_on_an_arc_past_a_turn_is_a_kernel_bug() {
     };
     let band = geom_core::Band::linear(tol).unwrap();
     panics_as_a_kernel_bug_at(KernelSite::SeamTangency, || {
-        let _ = crate::boolean::describe_edges(&mut body, [split.edge], &[], band, tol);
+        let _ = crate::describe::describe_edges(&mut body, [split.edge], &[], band, tol);
     });
 }
 
@@ -1641,7 +1641,7 @@ fn a_stale_seam_on_an_arc_past_a_turn_is_a_kernel_bug() {
         pillow_with_an_arc_past_a_turn_in(tol, 10.0 * tol.k() * tol.eps(), ArcChart::Unworn);
     let band = geom_core::Band::linear(tol).unwrap();
     panics_as_a_kernel_bug_at(KernelSite::SeamAtRest, || {
-        let _ = crate::boolean::describe_edges(&mut body, [split.edge], &[], band, tol);
+        let _ = crate::describe::describe_edges(&mut body, [split.edge], &[], band, tol);
     });
 }
 
