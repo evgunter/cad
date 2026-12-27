@@ -1,0 +1,14 @@
+[package]
+name = "hunt"
+version = "0.0.0"
+edition = "2024"
+[workspace]
+[dependencies]
+topo = { path = "../../../crates/topo", features = ["sweep-testing"] }
+sweep = { path = "../../../crates/sweep", features = ["test-support"] }
+geom-core = { path = "../../../crates/geom-core", features = ["test-support"] }
+geom-brep = { path = "../../../crates/geom-brep" }
+test-utils = { path = "../../../crates/test-utils" }
+[features]
+probe = []
+default = ["probe"]

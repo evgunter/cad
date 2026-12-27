@@ -248,6 +248,7 @@ mod overlap;
 #[cfg(test)]
 mod overlap_touch_rows;
 mod pinch;
+pub mod probe;
 mod point_touch;
 pub(crate) mod section_cert;
 mod section_table;
@@ -9575,6 +9576,14 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
         // arc from one to the other, or along an edge at each, which leaves
         // each pair an odd count.
         let crossings = || records.iter().filter(|r| r.survives());
+        probe::pair(
+            (c.a, c.b),
+            a_at,
+            crossings().count(),
+            records.iter().filter(|r| r.between.is_some()).count(),
+            crossings().filter(|r| r.between.is_some()).count(),
+            [(Operand::A, c.a), (Operand::B, c.b)].map(|(o, v)| pair_stars.1.between(o, v).map(|(_, e)| e)),
+        );
         let between = crossings().find_map(|r| r.between).or_else(|| {
             let odd = !crossings().count().is_multiple_of(2);
             [(Operand::A, c.a), (Operand::B, c.b)]
@@ -9585,7 +9594,19 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
                     Some((operand, face, ends))
                 })
         });
-        if let Some((operand, face, vertices)) = between {
+        for r in records.iter().filter(|r| r.survives()) {
+            let (x, y) = (&a_sectors[r.a], &b_sectors[r.b]);
+            let m = x.tangent().vec().cross(y.tangent().vec());
+            let raw_r = raw.iter().find(|q| (q.a, q.b) == (r.a, r.b));
+            probe::say(format!(
+                "REC {:?} {:?} secs {} {} faces {:?} {:?} ray {:?} m {:?} co {} sa {:?} sb {:?} raw {:?} bounds {:?} {:?} / {:?} {:?}",
+                c.a, c.b, r.a, r.b, x.face, y.face, r.ray, probe::v(m), r.coincident.is_some(), r.sa, r.sb,
+                raw_r.map(|q| (q.sa, q.sb)), probe::v(x.start), probe::v(x.end), probe::v(y.start), probe::v(y.end)
+            ));
+        }
+        if probe::mutant() != 9
+            && let Some((operand, face, vertices)) = between
+        {
             return Err(BooleanError::RunBetweenVertices {
                 operand,
                 face,

@@ -62,6 +62,7 @@ impl<T: Decide> Overlap<T> {
     /// A direction inside the overlap, where it is not the two sectors' own.
     pub(super) fn inside(self) -> Option<Vec3<T>> {
         match self {
+            Self::Over(..) if super::probe::mutant() == 7 => None,
             Self::Over(from, to) => Some((from.unit().get() + to.unit().get()).normalize()),
             Self::AsRead | Self::None => None,
         }
@@ -261,7 +262,28 @@ impl<T: crate::props::AtRestPolicy> Pinches<T> {
                 continue;
             }
             let vertices: Vec<_> = passes.iter().map(|pass| pass.vertex).collect();
+            if super::probe::mutant() == 3 {
+                continue;
+            }
+            let corners: Vec<_> = passes.iter().map(|p| p.ends.map(|r| r.0)).collect();
+            let point = passes[0].at;
+            let missing = stars.iter().filter(|(_, s)| s.is_err()).count();
             let read = Pinched::of(normal, passes, band);
+            super::probe::face(
+                bodies[operand.index()].0,
+                face,
+                (point, normal.get()),
+                &corners,
+                &vertices,
+                match &read {
+                    Ok(Some(p)) => Ok(Some(
+                        p.arcs.iter().map(|a| [a.out, a.back]).collect::<Vec<_>>(),
+                    )),
+                    Ok(None) => Ok(None),
+                    Err(why) => Err(format!("{why:?}")),
+                },
+                missing,
+            );
             let Ok(Some(pinched)) = read else { continue };
             let pinched = std::sync::Arc::new(pinched);
             for vertex in vertices {
@@ -294,7 +316,7 @@ fn overlap_read<T: Decide>(
     };
     // Each interval counterclockwise about `a`'s normal.
     let turned = |(out, back, tie)| {
-        if aligned {
+        if aligned || super::probe::mutant() == 8 {
             (out, back, tie)
         } else {
             (back, out, tie)
@@ -370,10 +392,11 @@ impl<T: Decide> Pinches<T> {
             let rays = arc::line_on(pinched.passes[arc.out].at, &cell, n, band)
                 .map_err(|why| in_band(why.predicate()))?;
             let held = match if falls { rays.falls } else { rays.rises } {
+                On::Off if super::probe::mutant() == 1 => true,
                 On::Off => continue,
                 On::Inside if ends[0] == ends[1] => true,
                 On::Inside => return Ok(Holds::Between(ends)),
-                On::Out => ends[0] == vertex,
+                On::Out => super::probe::mutant() == 4 || ends[0] == vertex,
                 On::Back => ends[1] == vertex,
                 On::Ends => ends.contains(&vertex),
             };
@@ -397,6 +420,9 @@ impl<T: Decide> Pinches<T> {
         let Some(pinched) = self.get(operand, vertex, face) else {
             return Ok(true);
         };
+        if super::probe::mutant() == 5 {
+            return Ok(true);
+        }
         for arc in pinched.at(vertex) {
             let in_band = |_| ArcInBand {
                 operand,
@@ -435,7 +461,7 @@ impl<T: Decide> Pinches<T> {
             self.get(Operand::A, vertices[0], a.face),
             self.get(Operand::B, vertices[1], b.face),
         ];
-        if pa.is_none() && pb.is_none() {
+        if pa.is_none() && pb.is_none() || super::probe::mutant() == 2 {
             return Ok(Overlap::AsRead);
         }
         overlap_read(vertices, [a, b], [pa, pb], aligned, band)
