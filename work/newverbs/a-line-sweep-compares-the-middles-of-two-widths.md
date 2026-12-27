@@ -5,9 +5,8 @@ title: The random row that reads a line both ways compares two crossings by thei
 status: open
 opened: 2026-12-27
 priority: P3
-cost: S
+cost: E
 ---
-
 
 `read_both` (`crates/geom-brep/tests/a_line_meets_a_screws_wall_in_its_section.rs`)
 reads a line against a screw's wall in its flat section and again over every
