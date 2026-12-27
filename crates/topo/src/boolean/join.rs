@@ -6293,7 +6293,7 @@ fn sheets_at<T: geom_brep::ScalarLanes>(
                 }
             }
             Ok((CurvedPlacement::Trim(Some(FaceContainment::OnVertex(_))), _)) => {
-                return Ok(Ok(None));
+                continue;
             }
             Ok((CurvedPlacement::Trim(None), _)) => return Ok(Err(HoldingUnread::Trim)),
             Err(PlacementError::Door(super::ContainError::StaleFace(face))) => {
