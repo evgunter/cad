@@ -1,15 +1,16 @@
 """Probes of the diameter measure (PR 11900)."""
-import sys, math
+import sys, math, re
 sys.path.insert(0, "crates/pncad-py/tests")
 from pncad import *
 from pncad import m, mm
 from measuring import pinned
-from placing import placed
+from placing import placed, plane_on
 F=Selector.of(NamePat.of_kind(EntityKind.Face)); E=Selector.of(NamePat.of_kind(EntityKind.Edge))
 def ask(doc,n,cell,**k):
-    x=doc.insert(Node.measure(MeasurePrimitive.diameter((n,cell))))
+    at=doc.output(n,0) if doc.output(n,2) is not None else n
+    x=doc.insert(Node.measure(MeasurePrimitive.diameter((n,cell))) if at is n else Node.measure(MeasurePrimitive.diameter(select(at,cell))))
     try: return evaluate(doc,**k).value(x).measure().length.meters
-    except EvaluationError as e: return f"{e.kind}: {e}"
+    except EvaluationError as e: return re.sub(r"Measure [0-9a-f]{12} failed: ","",f"{e.kind}: {e}")
 def sweep_all(what,doc,n,**k):
     ev=evaluate(doc,**k); seen={}
     for f in ev.all_faces(n):
@@ -31,11 +32,11 @@ s=d.insert(Node.subtract(hole,world(d,slot))); sweep_all("hole with a slot throu
 d=Doc(); pin=cyl(d,0,3.1,10); flat=d.insert(Node.extrude(rect(d,1,5,-5,5),Formula.length_in(10,mm)))
 s=d.insert(Node.subtract(world(d,pin),world(d,flat))); sweep_all("D pin",d,s)
 # mirror and pattern
-own=d.space(pin)
-for role in ("yz","xy","zx"):
+for what,nrm in (("x",(-1.,0.,0.)),("z",(0.,0.,-1.))):
+    d=Doc(); pin=cyl(d,0,3.1,10); flat=d.insert(Node.extrude(rect(d,-9,-1,-5,5),Formula.length_in(10,mm)))
     try:
-        mi=d.insert(Node.mirror(s,RoleRead(d.world,role))); sweep_all("mirror "+role,d,mi); break
-    except Exception as e: print("mirror",role,type(e).__name__,str(e)[:200])
+        mi=d.insert(Node.mirror(pin,plane_on(d,pin,(0.,0.,0.),nrm))); sweep_all("mirror "+what,d,mi)
+    except Exception as e: print("mirror",what,type(e).__name__,str(e)[:200])
 # revolved shapes: cone, torus, sphere
 d=Doc(); cone=d.insert(Node.revolve(rect(d,1,2,0,3),Y,full)); 
 tri=d.insert(Node.revolve(d.insert(Node.polygon([(x*mm,y*mm) for x,y in ((1,0),(4,0),(2,3),(1,3))])),Y,full)); sweep_all("cone",d,tri)
