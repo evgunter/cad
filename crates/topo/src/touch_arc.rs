@@ -366,6 +366,7 @@ pub(crate) fn reads<T: geom::StoresFoot, E: From<TouchUnsaid>>(
     match holding(kinds, settled, &[a.round(), b.round()]) {
         Ok(Some(parting)) => return touch(parting),
         Ok(None) if met.shares_a_run => return corners(),
+        // discard: not-a-search — the carriers are asked the same thing, whole
         Ok(None) | Err(_) => {}
     }
     match about(a, b, band) {
