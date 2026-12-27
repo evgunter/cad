@@ -38,6 +38,11 @@ the box, `Sym`'s decision asks the identity test first, the ring attempt at its 
 which reads the expression to first order (`sym.rs`, `decide_sign`). So the read door settles them (read, not
 measured) after the dear attempt has been made.
 
+**A leaf that is still refused can cost far more.** Of 40 blocks with rounded edges (the review of PR 11227,
+its harness's kind 3), most with twelve edges rounded went from under 1 s to 50 to 100 s, and are refused all the
+same, later on. In one of them about 20 of 25 stack samples were outside the tier, in the leaf's own certificates:
+it is the leaf that runs on. A study that splits pays it at each of its leaves.
+
 **The question.** Whether the ring attempt can come after the read door: asked only where neither the number
 nor the expression's first-order reading decides, and by a caller that keeps the proof. Or whether an edge's
 certificate has to put each sample at all: a line on a plane is on it everywhere where its start and its

@@ -1329,7 +1329,7 @@ mod tests {
         });
         let read = out.expect("the early form is the constant");
         assert_eq!(read.sign, Sign::Negative);
-        assert!(!read.margin.proven(), "a read is no theorem");
+        assert!(!read.margin.marked_proven(), "a read is no theorem");
         assert_eq!(
             (counts.decided, counts.by_form, counts.by_early),
             (1, 0, 1),

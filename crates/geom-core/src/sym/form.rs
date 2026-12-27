@@ -1377,19 +1377,10 @@ fn rationalize_constants(mut num: Poly, keys: Keys, cx: Cx) -> Option<(Poly, Key
 /// the ring's coefficient bound — every input the answer reads.
 type GcdKey = (u128, u128, usize, u64);
 
-/// One remembered gcd ([`settle_gcd`]).
-#[derive(Clone)]
-struct SettledGcd {
-    /// The gcd, or that none was found.
-    g: Option<Poly>,
-    /// What finding it came to.
-    since: Since,
-}
-
 std::thread_local! {
-    /// [`settle_gcd`]'s answers on this thread, each with whether the
-    /// work ran out computing it.
-    static SETTLE_GCDS: core::cell::RefCell<std::collections::HashMap<GcdKey, SettledGcd>> =
+    /// [`settle_gcd`]'s answers on this thread: the gcd, or that none was
+    /// found.
+    static SETTLE_GCDS: core::cell::RefCell<std::collections::HashMap<GcdKey, Held<Option<Poly>>>> =
         core::cell::RefCell::default();
 }
 
@@ -1408,8 +1399,7 @@ const SETTLE_GCDS_CAP: usize = 1 << 14;
 /// door's profile). The digests are the canonical ones an atom is keyed
 /// by. It is kept on the thread, where it was measured; on the session
 /// it would need the same key, since a retry attempt runs inside one
-/// session at its own ring. An entry keeps whether its gcd ran out of
-/// work, and a hit reports that again ([`fell_short`]).
+/// session at its own ring.
 fn settle_gcd(num: &Poly, k: &Poly, budget: SymBudget) -> Option<Poly> {
     let key = (
         num.digest(),
@@ -1417,43 +1407,25 @@ fn settle_gcd(num: &Poly, k: &Poly, budget: SymBudget) -> Option<Poly> {
         budget.max_work(),
         super::rational::coeff_bound(),
     );
-    let SettledGcd { g, since } = match SETTLE_GCDS.with(|m| m.borrow().get(&key).cloned()) {
-        Some(hit) => hit,
-        None => {
-            let mut work = gcd_work(budget);
-            let before = Mark::now();
-            let g = gcd::gcd(num, k, &mut work);
-            // A gcd found is the gcd at every bound: what the bound
-            // stopped on the way to it cost nothing.
-            let Since { lost, spent } = before.since();
-            let stopped = g.is_none() && lost.stopped;
-            // Read before the count is put back, which a hit notes again.
-            let half_done = spent_out();
-            NOTED.set(before);
-            let short = work.exhausted();
-            let entry = SettledGcd {
-                g,
-                since: Since {
-                    lost: Lost { short, stopped },
-                    spent,
-                },
-            };
-            if half_done {
-                entry.since.note();
-                return None;
-            }
-            SETTLE_GCDS.with(|m| {
-                let mut m = m.borrow_mut();
-                if m.len() >= SETTLE_GCDS_CAP {
-                    m.clear();
-                }
-                m.insert(key, entry.clone());
-            });
-            entry
-        }
+    if let Some(held) = SETTLE_GCDS.with(|m| m.borrow().get(&key).cloned()) {
+        return held.take();
+    }
+    let mut work = gcd_work(budget);
+    let mut held = Held::of(|| gcd::gcd(num, k, &mut work))?;
+    // A gcd found is the gcd at every bound: what the bound stopped on the
+    // way to it cost nothing.
+    held.since.lost = Lost {
+        short: work.exhausted(),
+        stopped: held.answer.is_none() && held.since.lost.stopped,
     };
-    since.note();
-    g
+    SETTLE_GCDS.with(|m| {
+        let mut m = m.borrow_mut();
+        if m.len() >= SETTLE_GCDS_CAP {
+            m.clear();
+        }
+        m.insert(key, held.clone());
+    });
+    held.take()
 }
 
 /// The indeterminates `p` carries, sorted and distinct.
@@ -1639,8 +1611,8 @@ pub(super) fn take_refusal() -> Option<Refusal> {
 /// **What a stretch of the algebra gave up on its way**, without the form
 /// it answered saying so. Counted on the thread as it happens
 /// ([`fell_short`], [`ring_stopped`]) and read over a stretch by [`Mark`]. A
-/// memo keeps it beside its answer and notes it again on a hit
-/// ([`Since::note`]), and the walk carries it to every node built over it.
+/// memo keeps it beside its answer ([`Held`]), and the walk carries it to
+/// every node built over it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct Lost {
     /// The session's budget cost a form something ([`fell_short`]): a
@@ -1673,8 +1645,8 @@ pub(super) struct Since {
 }
 
 impl Since {
-    /// Notes it again, as the work it was read over noted it.
-    pub(super) fn note(self) {
+    /// Notes it, as the work it was read over noted it.
+    fn note(self) {
         if self.lost.short {
             fell_short();
         }
@@ -1682,6 +1654,37 @@ impl Since {
             ring_stopped();
         }
         spend(self.spent);
+    }
+}
+
+/// **An answer that a memo holds, with what the work behind it came to.** The
+/// one way to it is [`Self::take`], which notes that work, for the ask that
+/// built it and for each later one alike.
+#[derive(Clone, Debug)]
+pub(super) struct Held<A> {
+    answer: A,
+    since: Since,
+}
+
+impl<A: Clone> Held<A> {
+    /// `work`'s answer, not yet noted. `None` where the open [`Allowance`] ran
+    /// out in it: such an answer is half done, no memo keeps it, and the count
+    /// stands where the work left it.
+    pub(super) fn of(work: impl FnOnce() -> A) -> Option<Self> {
+        let before = Mark::now();
+        let answer = work();
+        if spent_out() {
+            return None;
+        }
+        let since = before.since();
+        NOTED.set(before);
+        Some(Self { answer, since })
+    }
+
+    /// The answer, its work noted.
+    pub(super) fn take(&self) -> A {
+        self.since.note();
+        self.answer.clone()
     }
 }
 

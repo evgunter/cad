@@ -4207,19 +4207,28 @@ impl<T: Decide> PassedEnvelope<T> {
         measured: impl FnOnce() -> T,
         band: Band,
     ) -> Result<Result<Self, geom_core::MarginDiag>, N::Escalation> {
-        // The proof is kept: it is the cap.
-        let sought = geom_core::k_stats::decide_measured_keeping_proof(
+        geom_core::k_stats::decide_measured_keeping_proof(
             name,
             Margin::held(envelope).upper_bound(),
             || measured().without_tangent(),
             band,
-        )?;
+        )
+        .map(|sought| Self::of(envelope, sought, band))
+    }
+
+    /// `envelope` as `sought` decided it at `band`, or the miss that it shows.
+    /// The proof is kept, as the cap, so the decision is one that sought it.
+    fn of(
+        envelope: Held<T>,
+        sought: ProofSought,
+        band: Band,
+    ) -> Result<Self, geom_core::MarginDiag> {
         let decided = sought.decided();
         if decided.sign != Sign::Zero {
-            return Ok(Err(decided.margin));
+            return Err(decided.margin);
         }
         let cap = if sought.proven() { 0.0 } else { band.zero() };
-        Ok(Ok(Self { envelope, cap }))
+        Ok(Self { envelope, cap })
     }
 }
 

@@ -346,42 +346,30 @@ pub(super) struct Closed {
     den: Poly,
 }
 
-/// The closed forms of one argument as held in the session's memo:
-/// under the rules and the ring bound they were built under, a refusal
+/// The closed forms of one argument as kept in the session's memo: under
+/// the rules, the budget and the ring bound they were built under, a refusal
 /// included.
-pub(super) struct Held {
-    rules: super::SymRules,
-    bits: u64,
-    forms: Option<Rc<Closed>>,
-    /// What the build came to, noted again on a hit.
-    since: super::form::Since,
+pub(super) struct Kept {
+    under: (super::SymRules, super::SymBudget, u64),
+    forms: super::form::Held<Option<Rc<Closed>>>,
 }
 
 fn closed_forms(arg: &Form, sess: &mut Session) -> Option<Rc<Closed>> {
-    // Keyed by the rules and the ring bound beside the argument, as
-    // `Session::reductions` is: a retry attempt builds under its own,
-    // and a refusal is kept. The bound stands for the budget too: every
-    // attempt at one bound runs under one (`attempt_budget`).
-    let (key, rules, bits) = (arg.digest(), sess.rules, super::rational::coeff_bound());
-    if let Some(held) = sess
+    // Keyed by the rules, the budget and the ring bound beside the argument,
+    // as `Session::reductions` is: a retry attempt builds under its own, and
+    // a refusal is kept.
+    let (key, under) = (arg.digest(), sess.builds_under());
+    if let Some(kept) = sess
         .trig_closed
         .get(&key)
-        .and_then(|held| held.iter().find(|h| h.rules == rules && h.bits == bits))
+        .and_then(|kept| kept.iter().find(|k| k.under == under))
     {
-        held.since.note();
-        return held.forms.clone();
+        return kept.forms.take();
     }
-    let before = super::form::Mark::now();
-    let built = build_closed_forms(arg, sess).map(Rc::new);
-    if super::form::spent_out() {
-        return None;
-    }
-    sess.trig_closed.entry(key).or_default().push(Held {
-        rules,
-        bits,
-        forms: built.clone(),
-        since: before.since(),
-    });
+    let forms = super::form::Held::of(|| build_closed_forms(arg, sess).map(Rc::new))?;
+    let built = forms.take();
+    let kept = Kept { under, forms };
+    sess.trig_closed.entry(key).or_default().push(kept);
     built
 }
 

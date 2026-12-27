@@ -504,7 +504,7 @@ fn a_zero_that_only_a_retry_shows_is_no_answer_under_a_reach() {
             let a = || x.abs();
             let off = z.abs() * ((a() * a()) * (a() * a())) - z * (((a() * a()) * a()) * a());
             decide_lengthened(SolvedAsked::SolvedRow, Margin::of(off.abs()), reach, band())
-                .map(|d| (d.sign, d.margin.proven()))
+                .map(|d| (d.sign, d.margin.marked_proven()))
                 .ok()
         })
         .0

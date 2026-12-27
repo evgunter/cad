@@ -342,8 +342,7 @@ pub struct SymbolicDials {
     pub rules: geom_core::SymRules,
     /// **The RETRY LADDER a refused decision may take**
     /// ([`geom_core::SymRetry`]): the measured ladder by default
-    /// ([`DEFAULT_SYM_RETRY`], whose
-    /// doc carries the cost against the line and the trade), and
+    /// ([`DEFAULT_SYM_RETRY`], whose doc carries the trade), and
     /// [`geom_core::SymRetry::none`] is the tier making one attempt per
     /// rung — exactly as it stood before SYM-9 — so what the ladder buys
     /// a document is a differential taken through this dial.
@@ -364,49 +363,18 @@ pub const DEFAULT_SYM_MAX_DEGREE: u32 = 128;
 /// kept-atom attempts of [`geom_core::SymRetry::kept_atom`], rule G shut
 /// and then rule A's `sqrt(X)² = X` shut, and then one at a 1024-bit ring.
 ///
-/// **On documents it costs nothing that shows.** A leaf of R1's and R2's
-/// plates, bracket, link and pad, and of the corpus's `heat_sink` and
-/// `die_composed`, takes the same time with one attempt, with the kept atoms
-/// and with the ring, inside the spread of the takes. The ring attempt walks
-/// only what the coefficient bound stopped (`geom_core::SymRetry`), which is
-/// nothing on any of these but the last.
+/// **Its shape.** The kept atoms come first: they cost little and recover what
+/// a fold loses. The ring attempt comes last, since it is the dear one, and
+/// asks only what the coefficient bound stopped, where the answer can be used:
+/// the margin's number leaves the decision open, or the caller keeps the proof
+/// of its zero. What one ask may come to is bounded, whatever its form
+/// ([`geom_core::SymRetry`] has all three). 1024 bits is where the reach ended
+/// on the drawn documents that it was taken on: fewer certified fewer, and 2048
+/// no more.
 ///
-/// **What the ring buys**: two sets of 1,600 random splits, unions and
-/// subtracts of prisms over a box, judged by the drive's rule, dev build,
-/// processor time.
-///
-/// | draws | ring attempt | certify | operations that succeed over the box | time |
-/// | --- | --- | --- | --- | --- |
-/// | the first set | none | 1,346 | 1,397 | 482 s |
-/// | | 1024 bits | 1,460 | 1,497 | 664 s |
-/// | the second | none | 1,338 | 1,394 | 505 s |
-/// | | 1024 bits | 1,472 | 1,509 | 666 s |
-///
-/// None is lost. In each draw gained, the `f64` builds at eight points of the
-/// box succeed with the nominal's record whole. The time goes to the draws
-/// whose answer changed, which now run on to their end. The others take what
-/// they took, but for about one in two hundred that takes two to four times as
-/// long (`work/boxfinish/a-leaf-proves-hundreds-of-certificate-samples-that-it-did-not-need`).
-///
-/// **The width is where the reach ends.** On an earlier main, where none
-/// certified 1,350 of the draws and 1024 bits 1,462, 384 bits certified
-/// 1,388 and 512 bits 1,416, and neither proved a decision of `die_composed`;
-/// 2048 bits added nothing to 1024 on either.
-///
-/// **The ring is asked where its answer can be used**: the margin's number
-/// leaves the decision open, or the caller keeps the proof of its zero
-/// (`geom_core::sym::Asks`). Nothing else that the draws gain needs it. Asked
-/// of every zero, it took the corpus's `die_composed_tour` from 2,097 s to
-/// 2,956 s for no proof: the tangencies of its blends, whose numbers are zeros
-/// already.
-///
-/// **What one ask may cost is bounded, whatever its form.** The bound is
-/// 8,388,608 units of coefficient work, some five seconds of a dev build. It
-/// stands between the dearest ask that the ring proves, 3,300,624 units on the
-/// two sets of draws, and the cheapest of six that it cannot, 21,433,188: the
-/// marks that a period's copy was named by in the corpus's `vessel`, before
-/// those were asked for no proof. The dearest of the six was 384 million, and
-/// with no bound they took that document's evaluation from 49 s to 427 s.
+/// **Its price** is a leaf that runs on: one that was refused early goes to its
+/// end, also where it is still refused there. PR 11227 has what the ring gains
+/// and costs, on drawn documents and on the corpus.
 ///
 /// **The kept atoms are two attempts and not one**: rule A and rule G shut
 /// together lost what rule G's alone recovered, where the two were measured

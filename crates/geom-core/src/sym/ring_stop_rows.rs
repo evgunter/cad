@@ -15,6 +15,15 @@ use crate::Interval;
 
 type S = Sym<Interval>;
 
+/// `x`, `y` and `z` over a box about a half.
+fn vars() -> [S; 3] {
+    ["x", "y", "z"].map(|name| {
+        let (lo, hi) = (0.5 - 1e-3, 0.5 + 1e-3);
+        let symbol = ParamSymbol::new(test_utils::symbol_id(name));
+        S::param_over(symbol, Interval::from_bounds(lo, hi), lo, hi)
+    })
+}
+
 /// A literal: a few that repeat, so that forms meet, and some of a full
 /// mantissa.
 fn literal(rng: &mut Rng) -> S {
@@ -33,7 +42,7 @@ fn draw(rng: &mut Rng, made: &[S], depth: usize) -> S {
         };
     }
     let (a, b) = (draw(rng, made, depth - 1), draw(rng, made, depth - 1));
-    match rng.below(18) {
+    match rng.below(20) {
         0..=2 => a + b,
         3..=4 => a - b,
         5..=9 => a * b,
@@ -44,6 +53,9 @@ fn draw(rng: &mut Rng, made: &[S], depth: usize) -> S {
         14 => (a + b).sin_cos().1,
         // A posed reading: a node over its plain formula's.
         15 | 16 => S::difference_dot([a, b, literal(rng)], [b, a, a], [a, literal(rng), b]),
+        // The sine that a form keeps as an atom, and folds where it is read.
+        17 => a * S::sin_of_a_twelfth() + b,
+        18 => literal(rng).abs().sqrt() * a,
         _ => a.abs().max(b),
     }
 }
@@ -55,11 +67,6 @@ fn otherwise_at_a_wider_ring(sess: &mut Session, kind: WalkKind) -> (Vec<SymOp>,
         WalkKind::Door => sess.node.node_forms.forms_door.clone(),
         _ => sess.over_brackets.forms_early.clone(),
     };
-    // Both memos are kept under the ring's bound, which stands for the
-    // attempt's budget too: these builds are at the session's own.
-    sess.trig_closed.clear();
-    sess.reductions.clear();
-    sess.reductions_held = 0;
     let mut memo = IdMap::default();
     let (mut other, mut read) = (Vec::new(), 0);
     for (id, first) in forms {
@@ -92,13 +99,7 @@ fn a_form_the_bound_did_not_stop_is_the_same_at_a_wider_ring() {
             max_degree: 128,
         };
         let ((), _) = with_session_retry(budget, SymRules::shipped(), SymRetry::none(), || {
-            let mut made: Vec<S> = ["x", "y", "z"]
-                .map(|name| {
-                    let (lo, hi) = (0.5 - 1e-3, 0.5 + 1e-3);
-                    let symbol = ParamSymbol::new(test_utils::symbol_id(name));
-                    S::param_over(symbol, Interval::from_bounds(lo, hi), lo, hi)
-                })
-                .to_vec();
+            let mut made: Vec<S> = vars().to_vec();
             for _ in 0..3 {
                 let next = draw(&mut rng, &made, 2);
                 made.push(next);
@@ -140,7 +141,9 @@ fn a_form_the_bound_did_not_stop_is_the_same_at_a_wider_ring() {
 /// ([`RING_WORK`]): the same in a session of its own, after another ask and
 /// asked again, on drawn expressions, with a registered identity for the
 /// door's walk. Red with a memo of the walk, of a gcd, of the closed forms or
-/// of the per-node reduction that keeps silent about what its answer cost.
+/// of the per-node reduction that keeps silent about what its answer cost, and
+/// on some seeds with the stop of a root's fold noted on its node, which
+/// [`a_part_that_stops_at_its_fold_costs_a_later_ask_nothing`] holds.
 #[test]
 fn an_ask_comes_to_the_same_work_in_any_order() {
     let mut rng = fuzz::start("ring work: an ask comes to the same in any order");
@@ -159,13 +162,7 @@ fn an_ask_comes_to_the_same_work_in_any_order() {
             // The same draws each time: the asks are the same nodes.
             let mut rng = Rng::from_seed(seed);
             with_session_retry(budget, SymRules::shipped(), ring, || {
-                let mut made: Vec<S> = ["x", "y"]
-                    .map(|name| {
-                        let (lo, hi) = (0.5 - 1e-3, 0.5 + 1e-3);
-                        let symbol = ParamSymbol::new(test_utils::symbol_id(name));
-                        S::param_over(symbol, Interval::from_bounds(lo, hi), lo, hi)
-                    })
-                    .to_vec();
+                let mut made: Vec<S> = vars()[..2].to_vec();
                 let third = || S::from_f64(1.0 / 3.0);
                 made.push(third() / S::from_f64(0.7));
                 for _ in 0..4 {
@@ -210,4 +207,69 @@ fn an_ask_comes_to_the_same_work_in_any_order() {
         }
     }
     println!("{dear} asks came to work at the wider ring");
+}
+
+/// `(sin(π/6)·A·x + B·x)·p`, `p` a polynomial: built within 256 bits, and the
+/// fold of the sine, where the form is read, is past them.
+fn stopped_at_its_fold(v: &[S; 3]) -> S {
+    let one = S::from_f64(1.0);
+    let q = |a: f64, b: f64| one / (S::from_f64(a) * S::from_f64(b));
+    let l = |a: f64| one / S::from_f64(a);
+    let p = (0..6).fold(l(1.21), |acc, i| {
+        acc * v[1] + l(1.3 + 0.1 * f64::from(i)) * v[2]
+    });
+    (S::sin_of_a_twelfth() * (q(1.1, 1.3) * v[0]) + q(0.7, 0.9) * v[0]) * (p - p * S::from_f64(0.5))
+}
+
+/// A form raised to `n` two ways, a zero that the ring alone proves: its
+/// coefficients are thirds, or dyadic, each a unit of the ring's work.
+fn two_ways(v: &[S; 3], (n, k, dyadic): (usize, f64, bool)) -> S {
+    let third = S::from_f64(1.0 / 3.0);
+    let q = |c: f64| {
+        let c = S::from_f64(c);
+        if dyadic { c } else { c / third }
+    };
+    let form = || q(0.7 + k) + q(0.9) * v[1] + q(1.1) * v[2];
+    let chain = |m: usize| (1..m).fold(form(), |acc, _| acc * form());
+    chain(n) - chain(n / 2) * chain(n - n / 2)
+}
+
+/// **An ask is proved or left open by itself, also where its part was asked
+/// first and stopped at its fold.** The margin comes to 8,388,520 units, 88
+/// under [`RING_WORK`], filled up to it by zeros of known price. The part
+/// stands in it free of charge, a first form that met no stop as it was
+/// built. Red with the stop of the root's fold noted on the root's node: the
+/// margin asked second then pays for the part, and is left open.
+#[test]
+fn a_part_that_stops_at_its_fold_costs_a_later_ask_nothing() {
+    let drives = SymRetry {
+        bits: Some(1024),
+        ..SymRetry::kept_atom()
+    };
+    let budget = SymBudget {
+        max_terms: 4096,
+        max_degree: 128,
+    };
+    let dear = [17, 12, 8, 8, 6, 5, 5].map(|n| (n, false));
+    let cheap = [8, 8, 8, 8, 8, 8, 8, 8, 8, 7].map(|n| (n, true));
+    for part_first in [false, true] {
+        let read = with_session_retry(budget, SymRules::shipped(), drives, || {
+            let v = vars();
+            let part = stopped_at_its_fold(&v);
+            let mut whole = two_ways(&v, (5, 0.0, false)) * (S::from_f64(1.0) + part);
+            let mut k = 0.013;
+            for (n, dyadic) in dear.into_iter().chain(cheap) {
+                whole = whole + two_ways(&v, (n, k, dyadic));
+                k += 0.0017;
+            }
+            if part_first {
+                assert_eq!(discharge_in(part.node(), Path::Decision), None);
+            }
+            let before = form::Mark::now();
+            let proof = discharge_in(whole.node(), Path::Decision);
+            (proof.is_some(), before.since().spent)
+        });
+        assert_eq!(read.0, (true, 8_388_520), "its part first: {part_first}");
+        assert!(read.0.1 <= RING_WORK);
+    }
 }

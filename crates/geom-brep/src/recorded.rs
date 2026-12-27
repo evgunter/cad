@@ -50,7 +50,7 @@ pub struct Recorded<T> {
 }
 
 impl<T: Certifies> Recorded<T> {
-    /// `value`, decided zero by `decided`: [`DecidedBy::Identity`] where
+    /// `value`, decided zero by `sought`: [`DecidedBy::Identity`] where
     /// the symbolic tier proved it, else by the scalar's witness kind. A
     /// record counts for less where its zero is proved, so it takes a decision
     /// that sought the proof ([`ProofSought`]).

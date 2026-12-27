@@ -3668,7 +3668,7 @@ pub(super) fn one_curve<T: Decide>(
     let proven = first_road(true, || {
         let gap = Margin::of(e.pairing_gap(f));
         geom_core::k_stats::decide_keeping_proof(EdgePairPose::OneCurve, gap, band)
-            .map(geom_core::k_stats::ProofSought::proven)
+            .map(one_by_identity)
             .map_err(geom_core::decision::Escalation::erased)
     });
     if proven {
@@ -3676,6 +3676,12 @@ pub(super) fn one_curve<T: Decide>(
     }
     let gap = Margin::of(one_curve_gap(e, f));
     Ok(!definite_as(EdgePairPose::OneCurve, gap, band)?)
+}
+
+/// Whether the bare `gap` of two conics is proved zero, by a decision that
+/// sought the proof: one that did not may leave a narrow box's unsaid.
+fn one_by_identity(gap: geom_core::k_stats::ProofSought) -> bool {
+    gap.proven()
 }
 
 /// **The one-curve reading's margin** (module docs): the conics' bound
