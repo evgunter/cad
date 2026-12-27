@@ -182,7 +182,9 @@ use std::sync::Arc;
 use geom::{Curve3, NurbsCurve2, NurbsCurve3};
 use geom::{NurbsSurface, Surface};
 use geom_core::canonical_form::CanonicalSurface;
-use geom_core::k_stats::{AttemptEnd, Ended, Replayable, decide, read_in_turn, run_replayable};
+use geom_core::k_stats::{
+    AttemptEnd, Ended, ProofSought, Replayable, decide, read_in_turn, run_replayable,
+};
 use geom_core::predicate::{Band, BandError};
 use geom_core::spline::{Built, KnotVector, SpanLocate, SplineError};
 use geom_core::{
@@ -4226,21 +4228,28 @@ impl<T: Decide> PassedEnvelope<T> {
         measured: impl FnOnce() -> T,
         band: Band,
     ) -> Result<Result<Self, geom_core::MarginDiag>, N::Escalation> {
-        let decided = geom_core::k_stats::decide_measured(
+        geom_core::k_stats::decide_measured_keeping_proof(
             name,
             Margin::held(envelope).upper_bound(),
             || measured().without_tangent(),
             band,
-        )?;
+        )
+        .map(|sought| Self::of(envelope, sought, band))
+    }
+
+    /// `envelope` as `sought` decided it at `band`, or the miss that it shows.
+    /// The proof is kept, as the cap, so the decision is one that sought it.
+    fn of(
+        envelope: Held<T>,
+        sought: ProofSought,
+        band: Band,
+    ) -> Result<Self, geom_core::MarginDiag> {
+        let decided = sought.decided();
         if decided.sign != Sign::Zero {
-            return Ok(Err(decided.margin));
+            return Err(decided.margin);
         }
-        let cap = if decided.margin.proven() {
-            0.0
-        } else {
-            band.zero()
-        };
-        Ok(Ok(Self { envelope, cap }))
+        let cap = if sought.proven() { 0.0 } else { band.zero() };
+        Ok(Self { envelope, cap })
     }
 }
 
@@ -13921,7 +13930,7 @@ fn edge_incidence<T: Decide>(
     t1: T,
     surface: &Surface<T>,
     band: Band,
-) -> Result<Option<(T, Decided)>, PcurveCertifyError> {
+) -> Result<Option<(T, ProofSought)>, PcurveCertifyError> {
     if surface.spline_chart().is_none() && carrier.kind() == geom::CurveKind::Nurbs {
         return read_incidence(carrier, t0, t1, surface, band).map(|()| None);
     }
@@ -13962,7 +13971,7 @@ fn point_incidence<T: Decide>(
     point: Point3<T>,
     surface: &Surface<T>,
     band: Band,
-) -> Result<Option<(T, Decided)>, PcurveCertifyError> {
+) -> Result<Option<(T, ProofSought)>, PcurveCertifyError> {
     incidence::point_read(point, surface, band)?.map_err(|margin| point_off(margin, point, surface))
 }
 
@@ -13988,7 +13997,7 @@ fn point_off<T: geom_core::Real>(
 /// with its decision. The read itself is generic and runs at every
 /// scalar; only the record is a certify half, so a dual reads the same
 /// verdict and holds none (the `geom-core` README, DL5.3).
-struct Mint<T>(Option<(T, Decided)>);
+struct Mint<T>(Option<(T, ProofSought)>);
 
 impl<T: geom_core::Real> geom_core::CertifyHalf<T> for Mint<T> {
     type Record = Option<crate::Recorded<T>>;
@@ -14001,7 +14010,7 @@ impl<T: geom_core::Real> geom_core::CertifyHalf<T> for Mint<T> {
     {
         Ok(self
             .0
-            .map(|(value, decided)| crate::Recorded::of(value, &decided)))
+            .map(|(value, sought)| crate::Recorded::of(value, sought)))
     }
 }
 
@@ -16507,17 +16516,17 @@ fn incidence_at<N: geom_core::decision::Names, T: Decide>(
     band: Band,
 ) -> Result<Incidence, PcurveCertifyError> {
     Ok(
-        match incidence_read_at(name, surface, (ts, None), at, slack, band)? {
+        match decided_distance(name, charged_distance(surface, ts, at, slack, band), band)? {
             Ok(_) => Incidence::On,
             Err(margin) => Incidence::Off(margin),
         },
     )
 }
 
-/// **[`incidence_at`]'s one body**: the distance it decides and its
-/// decision where it is not read off (`Ok`), the margin where it is
-/// (`Err`). The distance is what a certifying read holds
-/// ([`Mint`]). `heights` are given for a point or a line against a plane
+/// **[`incidence_at`] of a point or a line, whose distance a certifying
+/// read holds** ([`Mint`]): the distance it decides and its decision where it
+/// is not read off (`Ok`), the margin where it is (`Err`). The proof of its
+/// zero is kept with it, and is sought. `heights` are given for a point or a line against a plane
 /// ([`distance_from_plane`]).
 ///
 /// # Errors
@@ -16530,17 +16539,16 @@ fn incidence_read_at<N: geom_core::decision::Names, T: Decide>(
     at: impl Fn(T) -> Point3<T>,
     slack: T,
     band: Band,
-) -> Result<Result<(T, Decided), geom_core::MarginDiag>, PcurveCertifyError> {
+) -> Result<Result<(T, ProofSought), geom_core::MarginDiag>, PcurveCertifyError> {
     let charged = charged_distance(surface, ts, at, slack, band);
     match heights {
         Some(heights) => distance_from_plane(name, charged, heights, band),
-        None => decided_distance(name, charged, band),
+        None => kept_distance(name, charged, band),
     }
 }
 
-/// **A charged distance's decision** ([`incidence_read_at`]): the distance
-/// and its decision where it is not read off (`Ok`), the margin where it is
-/// (`Err`).
+/// **A charged distance's decision**: its margin, where it is not read off
+/// (`Ok`) and where it is (`Err`).
 ///
 /// # Errors
 ///
@@ -16549,17 +16557,33 @@ fn decided_distance<N: geom_core::decision::Names, T: Decide>(
     name: N,
     charged: T,
     band: Band,
-) -> Result<Result<(T, Decided), geom_core::MarginDiag>, PcurveCertifyError> {
-    match geom_core::k_stats::decide_reported(name, Margin::of(charged), band)
-        .map_err(|e| incidence_escalated(N::erase(e)))?
-    {
+) -> Result<Result<geom_core::MarginDiag, geom_core::MarginDiag>, PcurveCertifyError> {
+    let Decided { sign, margin, .. } =
+        geom_core::k_stats::decide_reported(name, Margin::of(charged), band)
+            .map_err(|e| incidence_escalated(N::erase(e)))?;
+    Ok(match sign {
+        Sign::Positive => Err(margin),
+        Sign::Zero | Sign::Negative => Ok(margin),
+    })
+}
+
+/// [`decided_distance`] of a distance that is held with its decision
+/// ([`incidence_read_at`]), the proof of its zero sought.
+fn kept_distance<N: geom_core::decision::Names, T: Decide>(
+    name: N,
+    charged: T,
+    band: Band,
+) -> Result<Result<(T, ProofSought), geom_core::MarginDiag>, PcurveCertifyError> {
+    let sought = geom_core::k_stats::decide_keeping_proof(name, Margin::of(charged), band)
+        .map_err(|e| incidence_escalated(N::erase(e)))?;
+    Ok(match sought.decided() {
         Decided {
             sign: Sign::Positive,
             margin,
             ..
-        } => Ok(Err(margin)),
-        decided => Ok(Ok((charged, decided))),
-    }
+        } => Err(margin),
+        _ => Ok((charged, sought)),
+    })
 }
 
 /// **What a carrier is to a plane**, as [`distance_from_plane`] answers it.
@@ -16589,7 +16613,7 @@ impl geom_core::k_stats::Answer for OnPlane {
 }
 
 /// **A point's or a line's distance from a plane, decided**
-/// ([`decided_distance`]): `heights` are the point's signed height over the
+/// ([`kept_distance`]): `heights` are the point's signed height over the
 /// plane as it is stored, or the line's at its span's two ends, which bound
 /// it between them.
 ///
@@ -16612,34 +16636,32 @@ fn distance_from_plane<N: geom_core::decision::Names, T: Decide>(
     distance: T,
     heights: &[T],
     band: Band,
-) -> Result<Result<(T, Decided), geom_core::MarginDiag>, PcurveCertifyError> {
+) -> Result<Result<(T, ProofSought), geom_core::MarginDiag>, PcurveCertifyError> {
     use geom_core::k_stats::{Answered, AttemptEnd, Ended, Unanswered, read_in_turn_with};
     if T::WITNESS == geom_core::Witness::Inexact {
-        return decided_distance(name, distance, band);
+        return kept_distance(name, distance, band);
     }
     let decide = |x: T| {
-        geom_core::k_stats::decide_reported(name, Margin::of(x), band).map_err(|e| Ended {
+        geom_core::k_stats::decide_keeping_proof(name, Margin::of(x), band).map_err(|e| Ended {
             ending: AttemptEnd::Undecided(N::erase(e)),
             report: (),
         })
     };
     let by_distance = || {
-        decide(distance).map(|decided| match decided.sign {
-            Sign::Zero => Answered::with(OnPlane::On, (distance, decided.margin)),
-            Sign::Positive | Sign::Negative => {
-                Answered::with(OnPlane::Off, (distance, decided.margin))
-            }
+        decide(distance).map(|sought| match sought.decided().sign {
+            Sign::Zero => Answered::with(OnPlane::On, (distance, sought)),
+            Sign::Positive | Sign::Negative => Answered::with(OnPlane::Off, (distance, sought)),
         })
     };
-    // Every height is read before one ends the reading. The margin handed on
+    // Every height is read before one ends the reading. The decision handed on
     // is of a height that the algebra did not prove, where there is one.
     let by_height = || {
         let read: Vec<_> = heights.iter().map(|&height| decide(height)).collect();
         let read = read.into_iter().collect::<Result<Vec<_>, _>>()?;
-        let shown = read.iter().find(|d| !d.margin.proven()).or(read.first());
+        let shown = read.iter().find(|d| !d.proven()).or(read.first());
         shown
-            .filter(|_| read.iter().all(|d| d.sign == Sign::Zero))
-            .map(|d| Answered::with(OnPlane::On, (distance, d.margin)))
+            .filter(|_| read.iter().all(|d| d.decided().sign == Sign::Zero))
+            .map(|d| Answered::with(OnPlane::On, (distance, *d)))
             .ok_or(Ended {
                 ending: AttemptEnd::Unread,
                 report: (),
@@ -16655,17 +16677,10 @@ fn distance_from_plane<N: geom_core::decision::Names, T: Decide>(
     match read {
         Ok(Ok(Answered {
             answer,
-            value: Some((distance, margin)),
+            value: Some((distance, sought)),
         })) => Ok(match answer {
-            OnPlane::On => Ok((
-                distance,
-                Decided {
-                    sign: Sign::Zero,
-                    margin,
-                    predicate: name.predicate(),
-                },
-            )),
-            OnPlane::Off => Err(margin),
+            OnPlane::On => Ok((distance, sought)),
+            OnPlane::Off => Err(sought.decided().margin),
         }),
         Ok(Ok(Answered { value: None, .. })) => {
             unreachable!("both answers carry the distance")
@@ -16749,6 +16764,8 @@ mod incidence {
         Placement, Surface, Underived, chart_incidence, cone_conic_incidence,
     };
     use geom_core::Band;
+
+    use geom_core::k_stats::ProofSought;
 
     /// The carrier's incidence test on its chart did not show it off the
     /// chart. Built only by [`incident_as`]. It holds no margin and no
@@ -16946,8 +16963,7 @@ mod incidence {
         point: geom_core::Point3<T>,
         surface: &Surface<T>,
         band: Band,
-    ) -> Result<Result<Option<(T, geom_core::Decided)>, geom_core::MarginDiag>, PcurveCertifyError>
-    {
+    ) -> Result<Result<Option<(T, ProofSought)>, geom_core::MarginDiag>, PcurveCertifyError> {
         super::incidence_chart(surface)?;
         if let Some(chart) = surface.spline_chart() {
             #[cfg(test)]
@@ -17016,7 +17032,7 @@ mod incidence {
         surface: &Surface<T>,
         place: Placement<T>,
         band: Band,
-    ) -> Result<Option<(T, geom_core::Decided)>, PcurveCertifyError> {
+    ) -> Result<Option<(T, ProofSought)>, PcurveCertifyError> {
         super::incidence_chart(surface)?;
         // A placement carrying the read already taken on this chart is
         // not read again (`Placement::shown`).
@@ -17126,7 +17142,7 @@ mod incidence {
         (span, heights): ((T, T), Option<[T; 2]>),
         slack: T,
         band: Band,
-    ) -> Result<(T, geom_core::Decided), PcurveCertifyError> {
+    ) -> Result<(T, ProofSought), PcurveCertifyError> {
         let Curve3::Line(line) = carrier else {
             unreachable!("line_incidence: the line arm reads a line")
         };
@@ -17642,6 +17658,9 @@ mod iso_arc_weight_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod iso_arc_weight_search;
+#[cfg(test)]
+#[allow(clippy::expect_used)]
+mod kept_proof_rows;
 mod lifted;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
@@ -19886,7 +19905,7 @@ mod tests {
                     band(),
                 )
                 .unwrap();
-                (d.sign, d.margin.proven())
+                (d.sign, d.margin.marked_proven())
             };
             (theorem(&held), theorem(&frozen))
         });
