@@ -1565,7 +1565,7 @@ fn a_coaxial_tangencys_margin_is_proved_only_where_its_coaxiality_is() {
             .margin
         });
         assert_eq!(
-            margin.proven(),
+            margin.marked_proven(),
             proved,
             "the axis {x:e} off: the margin is proved where both Zeros are, {margin:?}"
         );

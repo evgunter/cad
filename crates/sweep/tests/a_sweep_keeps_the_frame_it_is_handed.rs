@@ -1859,7 +1859,7 @@ fn each_arc_verbs_slab_over_a_box_reaches_its_pinned_stage() {
         let miss = u.norm_squared() - lit(1.0);
         let read = miss.sign_within(band).ok();
         assert_eq!(
-            read.map(|d| (d.sign, d.margin.proven())),
+            read.map(|d| (d.sign, d.margin.marked_proven())),
             Some((geom_core::Sign::Zero, true)),
             "{what} is a unit through the tier, as a theorem"
         );
