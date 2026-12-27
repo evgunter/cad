@@ -3637,112 +3637,155 @@ pub(crate) fn coverage(
         frame.included::<Interval>()
     };
     let along = |k: Vec3<Interval>| V3::along(k, Iv::point(Interval::one()));
-    // The rulings over a cell, `p + t·a`: a cylinder's round its wall
-    // along its axis, from its own frame; a cone's from its apex along its
-    // generators, which turn.
-    type Rulings = Box<dyn Fn(&Cell<Interval>) -> (V3<Interval>, V3<Interval>)>;
-    let rulings: Rulings = match *ruled {
-        geom::Surface::Cylinder {
-            frame: carrier_frame,
-            radius: rho,
-        } => {
-            let frame = frame_at(carrier_frame);
-            let (o, a, u, v) = (frame.origin(), frame.axis(), frame.u_ref(), frame.v_ref());
-            let rho = lift(rho.get());
-            Box::new(move |cell| {
-                let p = V3::at(o)
-                    .plus(V3::along(u, cell.cos.scale(rho)))
-                    .plus(V3::along(v, cell.sin.scale(rho)));
-                (p, along(a))
-            })
+    // The rulings over a cell, `p + t·a`, and the slopes of `p` and `a` along
+    // the angle: a cylinder's round its wall along its axis, from its own
+    // frame; a cone's from its apex along its generators, which turn.
+    struct Rulings {
+        /// The base and the direction.
+        at: [V3<Interval>; 2],
+        slope: [V3<Interval>; 2],
+    }
+    // A point on the section of semi-axes `m` and `n` along `u` and `v`,
+    // off its centre, and its slope.
+    type Turn = (Vec3<Interval>, Vec3<Interval>, Interval, Interval);
+    let turn = |(u, v, m, n): Turn, cell: &Cell<Interval>| {
+        let of = |x, y| V3::along(u, x).plus(V3::along(v, y));
+        [
+            of(cell.cos.scale(m), cell.sin.scale(n)),
+            of(cell.sin.neg().scale(m), cell.cos.scale(n)),
+        ]
+    };
+    let still = || V3::along(Vec3::zero(), Iv::point(Interval::zero()));
+    let wall = |frame: geom::Frame<f64>, m: Interval, n: Interval| {
+        let frame = frame_at(frame);
+        let (o, a) = (frame.origin(), along(frame.axis()));
+        let section = (frame.u_ref(), frame.v_ref(), m, n);
+        Box::new(move |cell: &Cell<Interval>| {
+            let [off, slope] = turn(section, cell);
+            Rulings {
+                at: [V3::at(o).plus(off), a],
+                slope: [slope, still()],
+            }
+        })
+    };
+    type Ruled = Box<dyn Fn(&Cell<Interval>) -> Rulings>;
+    let rulings: Ruled = match *ruled {
+        geom::Surface::Cylinder { frame, radius } => {
+            let rho = lift(radius.get());
+            wall(frame, rho, rho)
         }
         geom::Surface::EllipticCylinder { frame, section } => {
-            let frame = frame_at(frame);
-            let (o, a, u, v) = (frame.origin(), frame.axis(), frame.u_ref(), frame.v_ref());
-            let (semi_u, semi_v) = (lift(section.semi_u()), lift(section.semi_v()));
-            Box::new(move |cell| {
-                let p = V3::at(o)
-                    .plus(V3::along(u, cell.cos.scale(semi_u)))
-                    .plus(V3::along(v, cell.sin.scale(semi_v)));
-                (p, along(a))
-            })
+            wall(frame, lift(section.semi_u()), lift(section.semi_v()))
         }
         geom::Surface::Cone { frame, slope } => {
             let frame = frame_at(frame);
-            let (apex, axis, n, m) = (frame.origin(), frame.axis(), frame.u_ref(), frame.v_ref());
             let (s, c) = crate::implicit::cone_sin_cos(slope, lift);
+            let (apex, up) = (frame.origin(), along(frame.axis() * c));
+            let section = (frame.u_ref(), frame.v_ref(), s, s);
             Box::new(move |cell| {
-                let a = along(axis * c)
-                    .plus(V3::along(n, cell.cos.scale(s)))
-                    .plus(V3::along(m, cell.sin.scale(s)));
-                (V3::at(apex), a)
+                let [off, slope] = turn(section, cell);
+                Rulings {
+                    at: [V3::at(apex), up.plus(off)],
+                    slope: [still(), slope],
+                }
             })
         }
         _ => return Err(unread),
     };
-    // `(A, B, C)` of the rulings through the enclosure `p` along `a`.
-    type Quadratic = Box<dyn Fn(V3<Interval>, V3<Interval>) -> [Iv<Interval>; 3]>;
-    let quadratic: Quadratic = match *partner {
-        geom::Surface::Cylinder {
-            frame, radius: r, ..
-        } => {
+    // The partner as `q(w, w) = k`, `w` a point's offset from its centre: the
+    // centre, `q` as the symmetric form it is of two vectors, and `k`.
+    type Form = Box<dyn Fn(V3<Interval>, V3<Interval>) -> Iv<Interval>>;
+    let (centre_of, form, level): (Point3<Interval>, Form, Interval) = match *partner {
+        geom::Surface::Cylinder { frame, radius } => {
             let frame = frame_at(frame);
-            let (q, b, r) = (frame.origin(), frame.axis(), lift(r.get()));
-            Box::new(move |p, a| {
-                let (wb, ab) = (p.less(q).cross(b), a.cross(b));
-                let qc = wb.dot(wb).shift(Interval::zero() - r.powi(2));
-                [ab.dot(ab), wb.dot(ab), qc]
-            })
+            let b = frame.axis();
+            (
+                frame.origin(),
+                Box::new(move |x, y| x.cross(b).dot(y.cross(b))),
+                lift(radius.get()).powi(2),
+            )
         }
         geom::Surface::EllipticCylinder { frame, section } => {
             let frame = frame_at(frame);
-            let (q, u, v) = (frame.origin(), frame.u_ref(), frame.v_ref());
+            let (u, v) = (frame.u_ref(), frame.v_ref());
             let [ku, kv] =
                 [section.semi_u(), section.semi_v()].map(|s| Interval::one() / lift(s).powi(2));
-            Box::new(move |p, a| {
-                let w = p.less(q);
-                let (wu, wv, au, av) = (w.toward(u), w.toward(v), a.toward(u), a.toward(v));
-                let form = |x: Iv<Interval>, y: Iv<Interval>| x.scale(ku).plus(y.scale(kv));
-                [
-                    form(au.square(), av.square()),
-                    form(wu.times(au), wv.times(av)),
-                    form(wu.square(), wv.square()).shift(Interval::zero() - Interval::one()),
-                ]
-            })
+            (
+                frame.origin(),
+                Box::new(move |x, y| {
+                    let part = |d, k| x.toward(d).times(y.toward(d)).scale(k);
+                    part(u, ku).plus(part(v, kv))
+                }),
+                Interval::one(),
+            )
         }
-        geom::Surface::Sphere {
-            frame,
-            radius: big_r,
-            ..
-        } => {
-            let (c, big_r) = (frame_at(frame).origin(), lift(big_r.get()));
-            Box::new(move |p, a| {
-                let w = p.less(c);
-                let qc = w.dot(w).shift(Interval::zero() - big_r.powi(2));
-                [a.dot(a), w.dot(a), qc]
-            })
-        }
-        // `q = (d·w)² − cos²α|w|²`.
+        geom::Surface::Sphere { frame, radius } => (
+            frame_at(frame).origin(),
+            Box::new(|x, y| x.dot(y)),
+            lift(radius.get()).powi(2),
+        ),
+        // `(d·w)² − cos²α|w|²`.
         geom::Surface::Cone { frame, slope } => {
             let frame = frame_at(frame);
-            let (k, d) = (frame.origin(), frame.axis());
+            let d = frame.axis();
             let c2 = crate::implicit::cone_sin_cos(slope, lift).1.powi(2);
-            Box::new(move |p, a| {
-                let w = p.less(k);
-                let (dw, da) = (w.toward(d), a.toward(d));
-                let form = |x: Iv<Interval>, y: Iv<Interval>, xy: Iv<Interval>| {
-                    x.times(y).plus(xy.scale(Interval::zero() - c2))
-                };
-                [
-                    form(da, da, a.dot(a)),
-                    form(dw, da, w.dot(a)),
-                    form(dw, dw, w.dot(w)),
-                ]
-            })
+            (
+                frame.origin(),
+                Box::new(move |x, y| {
+                    let along = x.toward(d).times(y.toward(d));
+                    along.plus(x.dot(y).scale(Interval::zero() - c2))
+                }),
+                Interval::zero(),
+            )
         }
         _ => return Err(unread),
     };
     let hull = |i: Iv<Interval>| i.lo.enclosure_hull(i.hi);
+    // `(A, B, C)` of a cell's rulings, `A·t² + 2B·t + C` the partner's form
+    // on them, and their discriminant `B² − AC`.
+    let read_plain = |r: &Rulings| {
+        let [p, a] = r.at;
+        let w = p.less(centre_of);
+        let (qa, qb) = (form(a, a), form(w, a));
+        let qc = form(w, w).shift(Interval::zero() - level);
+        ([qa, qb, qc], qb.square().plus(qc.times(qa).neg()))
+    };
+    // The same over a cell, its discriminant met with its mean-value form,
+    // `D(m) + D′·(φ − m)` about the cell's middle `m`. That form encloses `D`
+    // at every angle of the cell, since `D′` is enclosed over the whole cell
+    // and so at the angle between `φ` and `m` that the mean value theorem
+    // takes. Each of the two encloses the one function, so their meet does,
+    // and is no wider than either: it covers a cell sooner, and never one that
+    // is not covered. Beside a tangency `B²` and `AC` are all but equal all
+    // along the cell, and their own hulls part by the cell's width, where the
+    // mean-value form's error is of the width's square.
+    let quadratic = |cell: &Cell<Interval>, r: &Rulings| {
+        let ([qa, qb, qc], plain) = read_plain(r);
+        let ([p, a], [dp, da]) = (r.at, r.slope);
+        let w = p.less(centre_of);
+        let twice = |i: Iv<Interval>| i.plus(i);
+        let slope = twice(
+            qb.times(form(dp, a).plus(form(w, da)))
+                .plus(qc.times(form(a, da)).neg())
+                .plus(qa.times(form(w, dp)).neg()),
+        );
+        let mid = geom::mid_param(cell.lo, cell.hi);
+        let (_, at) = read_plain(&rulings(&Cell::new(mid, mid)));
+        let step = Iv {
+            lo: lift(cell.lo) - lift(mid),
+            hi: lift(cell.hi) - lift(mid),
+        };
+        let sloped = at.plus(slope.times(step));
+        debug_assert!(
+            hull(plain)
+                .ends()
+                .zip(hull(sloped).ends())
+                .is_none_or(|(a, b)| a.lo() <= b.hi() && b.lo() <= a.hi()),
+            "the two readings of one discriminant enclose no common value: {plain:?} and \
+             {sloped:?}"
+        );
+        ([qa, qb, qc], plain.meet(sloped))
+    };
     let (centre, radius) = (ball.center(), ball.radius());
     // `distance > reach` on `f64` readings each held a relative 1e-12 to
     // the safe side, far past the few roundings between them.
@@ -3780,9 +3823,9 @@ pub(crate) fn coverage(
     let mut reads = Budget::implied_by_halvings(COVERAGE_START as usize, most);
     // Where a cell's rulings meet the partner, on each root.
     let met = |cell: &Cell<Interval>| -> [Met; 2] {
-        let (p, a) = rulings(cell);
-        let [big_a, qb, qc] = quadratic(p, a);
-        let disc = qb.square().plus(qc.times(big_a).neg());
+        let ruling = rulings(cell);
+        let [p, a] = ruling.at;
+        let ([big_a, qb, qc], disc) = quadratic(cell, &ruling);
         // Off zero: the enclosure is certified and excludes it.
         let apart = |i: Iv<Interval>| hull(i).ends().is_some_and(|h| h.mig() > 0.0);
         if certified_hi(hull(disc)) < 0.0 {
@@ -3864,9 +3907,7 @@ pub(crate) fn coverage(
     // ruling at `phi`: every tube is asked, those of the cell first.
     let missed = |phi: f64, near: &[Box3]| {
         let cell = Cell::<Interval>::new(phi, phi);
-        let (p, a) = rulings(&cell);
-        let [big_a, qb, qc] = quadratic(p, a);
-        let disc = qb.square().plus(qc.times(big_a).neg());
+        let (_, disc) = read_plain(&rulings(&cell));
         let inside = |bx: Box3| {
             let far = |i: Interval, c: f64| {
                 i.ends()
@@ -4233,9 +4274,8 @@ mod tests {
             .flat_map(|k| {
                 let theta = core::f64::consts::TAU * f64::from(k) / 2048.0;
                 let (sn, cs) = theta.sin_cos();
-                [1.0, -1.0].map(|side| {
-                    Box3::around(Point3::new(0.5 * cs, 0.5 * sn, side * (0.51 - 1e-13)), 0.01)
-                })
+                [1.0, -1.0]
+                    .map(|side| Box3::around(Point3::new(0.5 * cs, 0.5 * sn, side * 0.51), 0.01))
             })
             .collect();
         let ball = ExtentBall::fixture(Point3::origin(), 2.0);

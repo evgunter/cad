@@ -3628,7 +3628,7 @@ failure-output = "immediate-final"
 #   0.272 s  sweep::all band_concave_bar::a_bar_run_out_through_the_outer_faces_is_absorbed_between_the_walls
 #   0.271 s  geom-brep pair_section::ruling::tests::the_coverage_reads_a_cones_rulings
 #  15.610 s  geom-brep pair_section::wiring::a_thin_drill_through_a_wide_wall_is_covered_on_the_drill
-#  209.028 s  geom-brep pair_section::wiring::a_thin_rod_beside_a_cones_tangency_carries
+#   27.036 s  geom-brep pair_section::wiring::a_thin_rod_beside_a_cones_tangency_carries
 #   0.267 s  sweep::all fillet_h4_concave_rim_interval::the_waist_carves_at_the_certified_scalar_and_brackets_the_pappus_fill
 #   0.266 s  sweep::all split_section_rings::a_split_through_a_ringed_cap_chords_it_beside_its_hole
 #   0.256 s  sweep::all a_lofts_chart_ends_read_as_placed::a_split_rims_cut_is_never_read_as_a_chart_end

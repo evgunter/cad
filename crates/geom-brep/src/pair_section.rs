@@ -7409,10 +7409,10 @@ mod wiring {
 
     /// **A thin rod thirty `ε` off a tangency with a cone carries**, turned in
     /// the tangent plane: its arcs run beside a ruling of the cone tangent to
-    /// the rod, where the coverage stops short on either wall's rulings, and
-    /// the march is not told that it missed a meeting.
+    /// the rod, where the rod's rulings meet the cone all but twice at one point
+    /// and their discriminant is read off its slope.
     ///
-    /// Mutant, red: a coverage stopped short asserted as a missed meeting.
+    /// Mutant, red: the discriminant's two terms read by their own hulls alone.
     #[test]
     fn a_thin_rod_beside_a_cones_tangency_carries() {
         use geom_core::{Point3, Vec3};
@@ -7437,7 +7437,14 @@ mod wiring {
                 Ok(super::SectionRead::Built(s)) => s,
                 other => panic!("{other:?}"),
             };
-        march_over_the_ball(&section, band()).expect("the march");
+        let fitted = march_over_the_ball(&section, band()).expect("the march");
+        let super::PairPose::ConeCylinder(pose) = section.pose() else {
+            panic!("a cone and a rod");
+        };
+        let pair = pose.operands();
+        let got = super::ruling::coverage_of_either(pair, pose.region(), &tubes(&fitted, pair));
+        let read = got.unwrap_or_else(|e| panic!("covered: {e:?}"));
+        assert!(read.cells <= super::ruling::COVERAGE_CELLS / 4, "{read:?}");
     }
 
     /// **The cylinder × sphere coverage keeps its headroom** (the row-5
