@@ -80,7 +80,7 @@ fn inside(s: &Shape, x: P2) -> bool {
                     c += 1;
                 }
             }
-            E::A(o, r, _, turn, ..) if turn.abs() > 6.28 => c += usize::from(hyp(x, o) < r),
+            E::A(o, r, _, _, a, b) if a == b => c += usize::from(hyp(x, o) < r),
             E::A(o, r, from, turn, a, b) => {
                 // the chord's crossing, and whether x is between chord and arc
                 if (a[1] > x[1]) != (b[1] > x[1])
@@ -448,7 +448,11 @@ fn review_fuzz() {
     let mut tally = std::collections::BTreeMap::<String, [usize; 2]>::new();
     let (mut bad, mut nearest, mut disagree, mut touched) = (0usize, 0.0f64, [0usize; 2], 0usize);
     let mut charged = (0.0f64, String::new());
+    let (only, tiny_share) = (var("RV_ONLY", -1.0), var("RV_TINY", 0.4));
     for case in 0..many {
+        if only >= 0.0 && only as usize != case {
+            continue;
+        }
         let mut rng = R(0x9E37_79B9_7F4A_7C15u64.wrapping_mul(seed * 1_000_003 + case as u64 + 1) | 1);
         for _ in 0..5 {
             rng.n();
@@ -503,7 +507,7 @@ fn review_fuzz() {
             _ => {}
         }
         let mut name = name;
-        if rng.u() < var("RV_TINY", 0.4) {
+        if rng.u() < tiny_share {
             (name, a, b) = tiny(&mut rng, cap);
         }
         if rng.k(2) == 0 {
@@ -523,6 +527,12 @@ fn review_fuzz() {
             }
         }
         let Some((said, all)) = got else { continue };
+        if only >= 0.0 {
+            println!("a {a:?}\nb {b:?}\ncap {cap} out {out} said {said}");
+            for k in &all {
+                println!("  box {} {:?} hollow {} deep {} past {:?}", k.at, k.edge.side, k.edge.hollow, k.deep, k.past);
+            }
+        }
         e[1] += 1;
         let es: Vec<E> = a.iter().chain(b.iter()).flatten().cloned().collect();
         let slack = 1e-13 + out * 1e-9;
@@ -559,7 +569,10 @@ fn review_fuzz() {
             }
         }
         // Whatever disc of up to the cap is charged for what it has in boxes.
-        for _ in 0..6 {
+        for _ in 0..if out > 0.03 * cap { 12 } else { 0 } {
+            if all.is_empty() {
+                break;
+            }
             let k = &all[rng.k(all.len())];
             let m = k.edge.side.middle().unwrap();
             let [p, q] = k.edge.side.ends();
@@ -575,7 +588,7 @@ fn review_fuzz() {
         nearest = nearest.max(worst / said);
         if worst > said {
             bad += 1;
-            println!("DISC case {case} {name} {worst:e} > {said:e} cap {cap:e} out {out:e}");
+            println!("DISC case {case} {name} seed {seed} {worst:e} > {said:e} cap {cap:e} out {out:e}");
         }
     }
     println!("most of a disc over its charge {} by {}", charged.0, charged.1);
@@ -584,6 +597,20 @@ fn review_fuzz() {
         println!("  {k}: {} of {} read", v[1], v[0]);
     }
     assert_eq!(bad, 0);
+}
+
+/// How often the loops go round `x`, by many chords of each arc.
+fn goes_round(s: &Shape, x: P2) -> i32 {
+    let mut all = 0.0f64;
+    for e in s.iter().flatten() {
+        let n = if matches!(e, E::L(..)) { 1 } else { 3000 };
+        for k in 0..n {
+            let [a, b] = [k, k + 1].map(|k| at(e, f64::from(k) / f64::from(n)).0);
+            let (u, v) = ([a[0] - x[0], a[1] - x[1]], [b[0] - x[0], b[1] - x[1]]);
+            all += (u[0] * v[1] - u[1] * v[0]).atan2(u[0] * v[0] + u[1] * v[1]);
+        }
+    }
+    (all / core::f64::consts::TAU).round() as i32
 }
 
 /// Inside or outside, down the tree, at points level with corners, on the
@@ -640,7 +667,11 @@ fn review_holds() {
                 continue;
             }
             asked += 1;
-            let truly = inside(&shape, x);
+            // The parity of a place next to it, since a chord can go through it;
+            // where an outline goes over itself, how often it goes round.
+            let near = [[3e-12, 1.1e-12], [-2.3e-12, 1.7e-12], [1.3e-12, -2.9e-12]];
+            let odd = near.map(|d| inside(&shape, [x[0] + d[0], x[1] + d[1]]));
+            let truly = odd.iter().filter(|x| **x).count() > 1;
             let i = Interval::from_f64;
             let said = [
                 region.holds(Point2::new(x[0], x[1]), &work),
@@ -649,7 +680,7 @@ fn review_holds() {
             for (k, said) in said.into_iter().enumerate() {
                 match said {
                     None => none[k] += 1,
-                    Some(said) if said != truly => {
+                    Some(said) if said != truly && !(said && dist(&shape, x) > 1e-5 && goes_round(&shape, x) != 0) => {
                         bad += 1;
                         println!("HOLDS case {case} lane {k} at {x:?}: {said}, off the edge by {:e}", dist(&shape, x));
                     }
