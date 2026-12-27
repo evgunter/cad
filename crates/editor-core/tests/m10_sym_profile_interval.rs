@@ -271,9 +271,9 @@ fn walk_ledger(name: &str, doc: &ProfileDoc, tol: Tol) -> (String, usize) {
 /// ask here.
 fn cast_reads() -> [geom_core::Predicate; 5] {
     [
-        topo::SolidPointRead::WallTurnTrue.erased(),
-        geom::CarrierRead::Clear.erased(),
-        geom_brep::EdgeFacePose::Disc.erased(),
+        topo::SideAtInfinityRead::Advance.erased(),
+        topo::SideAtInfinityRead::Edge.erased(),
+        topo::SideAtInfinityRead::EdgeSpan.erased(),
         topo::SideAtInfinityRead::Vertex.erased(),
         topo::SideAtInfinityRead::Winding.erased(),
     ]
@@ -525,7 +525,7 @@ fn the_plains_ledger_lines_are_the_same_under_every_dial_set() {
         );
         assert_eq!(
             report_calls(&ledger),
-            Some(if rules.decision_read { 112 } else { 128 }),
+            Some(if rules.decision_read { 16 } else { 32 }),
             "{name}: the residuals rendered beside a decision left open on the plate are the ties \
              of the periods' picks, and, where the decision read is shut, the holes' rim meridians"
         );

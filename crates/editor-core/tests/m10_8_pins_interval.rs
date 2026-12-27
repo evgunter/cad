@@ -205,6 +205,12 @@ fn a0_alone() -> SymRules {
 /// the read door open. With it shut the finish leaves a reading undecided
 /// over the root box and the drive splits to eight leaves, so the door is
 /// the one shipped rule the slab needs, and it is in the plain side here.
+/// Then the rays that the finish casts, to say which side of the slab is
+/// out, ask more of each edge they pass and are aimed past the farthest
+/// point: 62 numeric more, 837/1261 → 837/1323. They multiply an
+/// advance's quotient by coordinates over the root box, and 30 forms on the
+/// way pass the coefficient bound and freeze. No decision needs one: each of
+/// the rays' is a definite number, and at a leaf's width none freezes.
 #[test]
 fn m10_8_the_shipped_set_is_inert_on_straight_geometry() {
     use crate::m10_3_driver_interval::slab;
@@ -239,12 +245,12 @@ fn m10_8_the_shipped_set_is_inert_on_straight_geometry() {
     };
     assert_eq!(
         line(&plain),
-        "decisions symbolic=837 numeric=1261 frozen=0",
+        "decisions symbolic=837 numeric=1323 frozen=30",
         "the plain tier on straight geometry"
     );
     assert_eq!(
         line(&shipped),
-        "decisions symbolic=837 numeric=1261 frozen=0",
+        "decisions symbolic=837 numeric=1323 frozen=30",
         "the shipped tier on straight geometry: no numeric refusal is a comparison of two \
          rational constants for A0 to decide"
     );
