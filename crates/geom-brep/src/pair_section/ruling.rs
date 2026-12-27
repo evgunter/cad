@@ -1275,6 +1275,20 @@ impl<T: Real> RuledCone<T> {
         let dp1 = along.dp1.widen(c1);
         let minus_four = T::from_f64(-4.0);
         let e = p1.square().plus(p2.times(p0).scale(minus_four)).widen(ce);
+        // Off a far apex `p₁²` and `4p₂p₀` are all but one number, and their
+        // hulls part only on a cell as narrow as the wall's square; a
+        // cylinder's own form is `E = 4p₂(r² − δ²)`, which parts there.
+        let e = match self.partner.kind {
+            FormKind::Cylinder(r) | FormKind::Elliptic(OvalForm { least: r, .. }) => {
+                let (delta, _) = self.axis_distance(cell);
+                let room = delta.square().from(r.powi(2));
+                let four = T::from_f64(4.0);
+                // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
+                let charge = rounding_charge(four * (four * r.powi(2) + room.size()));
+                e.meet(p2.times(room).scale(four).widen(charge))
+            }
+            FormKind::Cone(_) | FormKind::Sphere(_) => e,
+        };
         let de = p1
             .times(dp1)
             .scale(two)
@@ -4074,6 +4088,43 @@ mod tests {
         )));
         let refused = sweeper.run().expect_err("no cell of the turn settles");
         (refused, sweeper.work.spent())
+    }
+
+    /// **A slender cone's far apex costs the sweep no cells**, however thin the
+    /// wall: a cone of 0.02 rad from an apex 40 off, across walls 1 to 40 times
+    /// as wide as thick, takes about what it takes across the round one.
+    ///
+    /// Mutant, red: the discriminant read as `p₁² − 4p₂p₀` alone, whose two terms
+    /// are then all but one number.
+    #[test]
+    fn a_far_apex_costs_a_thin_wall_no_cells() {
+        let axis = Vec3::new(0.2, 1.0, 0.1).normalize();
+        let n = axis.cross(Vec3::unit_x()).normalize();
+        let slope = geom::ConeSlope::fixture_half_angle(0.02);
+        let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        let ball = ExtentBall::fixture(Point3::origin(), 4.0);
+        let cells = |ratio: f64| {
+            let section = geom::SectionAxes::fixture(1.0, 1.0 / ratio, Tol::witness());
+            let apex = Point3::new(0.05, 0.0, 0.0) - axis * 40.0;
+            let cone = super::RuledCone {
+                apex,
+                axis,
+                n,
+                m: axis.cross(n),
+                sc: slope.sin_cos(),
+                partner: super::Form::elliptic(Point3::origin(), &frame, section),
+                lever: ball.lever_from(apex),
+            };
+            let mut sweeper = super::Sweeper::new(&cone, ball, band(), None);
+            let swept = sweeper.run().expect("the cone crosses the wall twice");
+            assert_eq!(swept.components.len(), 2, "{ratio}");
+            sweeper.work.spent()
+        };
+        let round = cells(1.0);
+        for ratio in [2.0, 8.0, 40.0] {
+            let thin = cells(ratio);
+            assert!(thin <= 4 * round, "{ratio}: {thin} cells for {round}");
+        }
     }
 
     /// **A ball whose boundary passes through a meeting at a first cut is

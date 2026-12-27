@@ -12,8 +12,8 @@
 //! undecided. The walk cuts the turn only where the first section is decided off
 //! the second wall, past the band's escalation, and reads one meeting at the
 //! most between two cuts: so a cut stands between any two meetings, on one side
-//! or the other of the wall in turn, no two are one crossing's reading twice, and
-//! there is an even number of them.
+//! or the other of the wall in turn, and no two are one crossing's reading twice.
+//! It refuses an odd number of them itself.
 //!
 //! **The axes are parallel across the region to within the band's zero**, so
 //! at another station the sections stand by as much off where the plane has
@@ -95,10 +95,6 @@ pub(super) fn rulings<T: Decide>(
             Sign::Positive | Sign::Negative => unread(why, touch()),
         });
     }
-    debug_assert!(
-        walked.brackets.len().is_multiple_of(2),
-        "a closed section crosses the other wall an even number of times"
-    );
     walked
         .brackets
         .into_iter()
