@@ -622,21 +622,37 @@ fn a_screw_is_as_long_as_it_is_written() {
         profile: &wire,
         axis: axis(0.0),
     };
-    // The axis of a section on the zx plane is the world's x, and lies in
-    // the plane of each end.
+    // The axis of a section on the zx plane is the world's x.
     let end = |swept: &ScrewSwept<f64>, cap| match swept.body.face_surface(cap) {
-        Ok(geom::Surface::Plane { frame }) => (frame.origin().x, frame.axis()),
+        Ok(geom::Surface::Plane { frame }) => frame.origin().x,
         other => panic!("a flat end, not {other:?}"),
+    };
+    // The middle of the corners at one height, as its sides along y and z.
+    let middle = |swept: &ScrewSwept<f64>, height: f64| {
+        let body = &swept.body;
+        let points = body
+            .vertices()
+            .map(|(_, v)| *body.get_point(v.point).unwrap());
+        let at: Vec<_> = points.filter(|p| (p.x - height).abs() < 1e-9).collect();
+        assert_eq!(at.len(), 4, "the corners at {height}");
+        at.iter()
+            .fold((0.0, 0.0), |(y, z), p| (y + p.y / 4.0, z + p.z / 4.0))
     };
     for (climb, length) in [(1.25e-3, 1.1e-4), (-0.7e-3, 5.0e-5)] {
         let pitch = f64::abs(climb);
         assert_ne!(pitch * (length / pitch), length, "climb {climb}");
         let long = screw_sweep(section(), climb, sweep::ScrewExtent::Length(length), tol());
         let long = long.unwrap();
-        let ((low, first), (high, last)) = (end(&long, long.bottom), end(&long, long.top));
-        assert_eq!([low, high], [0.0, length], "climb {climb}");
-        let turned = first.dot(last).abs() - (TAU * length / pitch).cos();
-        assert!(turned.abs() < 1e-9, "climb {climb}: off by {turned}");
+        assert_eq!(
+            [end(&long, long.bottom), end(&long, long.top)],
+            [0.0, length],
+            "climb {climb}"
+        );
+        let ((y, z), at) = (middle(&long, 0.0), middle(&long, length));
+        let (sin, cos) = (TAU * length / climb).sin_cos();
+        let want = (y * cos - z * sin, y * sin + z * cos);
+        let off = f64::hypot(at.0 - want.0, at.1 - want.1);
+        assert!(off < 1e-9, "climb {climb}: {at:?} for {want:?}");
     }
     for length in [0.0, -P] {
         let none = screw_sweep(section(), P, sweep::ScrewExtent::Length(length), tol());
