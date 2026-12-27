@@ -1580,9 +1580,11 @@ fn pair_with<T: Decide>(
     )
 }
 
-/// **The crossing of two lines read from the first**: its point there and that
-/// point's foot on the second ([`pose::crossing_on_the_first`]), by each one's
-/// place on its span and by how far the point stands off the second line.
+/// **The crossing of two lines read from one of them**: its point there and that
+/// point's foot on the `other` ([`pose::crossing_on_the_first`]), by each one's
+/// place on its span and by how far the point stands off the other line. From
+/// either line the three are read in the pair's order, so the record does not
+/// say which it was.
 ///
 /// Two edges come closest at the crossing where it lies on both, and at an end
 /// of one otherwise, and each end is a candidate of its own. So past an end of
@@ -1592,12 +1594,11 @@ fn pair_with<T: Decide>(
 /// place, so the two are one number, and over a box the foot is wider than the
 /// distance.
 fn crossing_from<T: Decide>(
-    a: &Span<'_, T>,
-    b: &Span<'_, T>,
-    c: Candidate<T>,
+    (a, b): (&Span<'_, T>, &Span<'_, T>),
+    (c, other): (Candidate<T>, &Span<'_, T>),
     band: Band,
 ) -> Result<Option<Sides<T>>, MeetFault> {
-    let geom::Curve3::Line(line) = b.carrier() else {
+    let geom::Curve3::Line(line) = other.carrier() else {
         unreachable!("the crossing of two lines is of two lines")
     };
     let places = (PlaceRead::of(a, c.ta, band), PlaceRead::of(b, c.tb, band));
@@ -1773,17 +1774,19 @@ impl<T: Decide> Found<T> {
     where
         T: geom::StoresFoot,
     {
-        let from = |a: &Span<'_, T>, b: &Span<'_, T>, c: Candidate<T>| {
-            geom_core::k_stats::detached(|| crossing_from(a, b, c, band))
+        let from = |c: Candidate<T>, other: &Span<'_, T>| {
+            geom_core::k_stats::detached(|| crossing_from((a, b), (c, other), band))
         };
-        let (mut read, mut record) = from(a, b, c);
+        let (mut read, mut record) = from(c, b);
         let mut point = c.point;
         if read.is_err()
-            && let Ok(c) = pose::crossing_on_the_first(b, a)
-            && let (Ok(sides), other) = from(b, a, c)
+            && let Ok(own) = pose::crossing_on_the_first(b, a)
         {
-            read = Ok(sides.map(|(on_b, on_a)| (on_a, on_b)));
-            (point, record) = (c.point, other);
+            let (ta, tb) = (own.tb, own.ta);
+            let (second, other) = from(Candidate { ta, tb, ..own }, a);
+            if second.is_ok() {
+                (read, point, record) = (second, own.point, other);
+            }
         }
         let read = || {
             geom_core::k_stats::splice(record);

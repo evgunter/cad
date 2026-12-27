@@ -1004,3 +1004,85 @@ fn a_shallow_crossing_is_one_place_on_both_lines() {
         }
     }
 }
+
+/// **A crossing read from the second line records as one read from the first.**
+/// The box needs the second line's point and its members do not, and what they
+/// leave on the record is one, in one order: a caller that logs a leaf beside its
+/// witness refuses one whose record differs, and a split does not cure it.
+#[test]
+fn a_crossing_read_from_the_second_line_records_in_the_pairs_order() {
+    fn read<T: geom::StoresFoot>(
+        [a0, a1, b0, b1]: [Point3<T>; 4],
+        eps: f64,
+    ) -> (usize, Vec<String>) {
+        let bracket = geom_core::k_stats::Bracket::open();
+        let met = on_spans(((a0, a1), (b0, b1)), |a, b| meet(a, b, band(eps)));
+        let log = bracket.finish();
+        assert!(log.escalations.is_empty(), "{:?}", log.escalations);
+        let said = |v: &geom_core::k_stats::Verdict| format!("{} {:?}", v.predicate, v.sign);
+        (
+            met.unwrap().points.len(),
+            log.verdicts.iter().map(said).collect(),
+        )
+    }
+    let pair: Moving = [
+        (
+            [
+                -1.514_555_172_160_575_2e-05,
+                -0.760_538_777_006_451_8,
+                0.649_294_949_950_598,
+            ],
+            [
+                -1.981_442_228_697_308_5e-13,
+                8.067_601_993_273_522e-14,
+                9.768_470_948_675_456e-13,
+            ],
+        ),
+        (
+            [
+                -1.439_314_735_984_429_7e-05,
+                -0.760_536_065_037_033_4,
+                0.649_295_696_275_595_1,
+            ],
+            [
+                -2.208_820_710_056_437_8e-13,
+                3.283_891_696_520_285_5e-13,
+                9.183_526_903_992_33e-13,
+            ],
+        ),
+        (
+            [
+                -0.038_942_033_470_138_22,
+                -0.721_532_677_684_418_3,
+                0.610_075_997_507_317_1,
+            ],
+            [
+                1.612_672_945_690_587_8e-14,
+                8.936_998_514_689_562e-13,
+                4.483_754_053_038_477e-13,
+            ],
+        ),
+        (
+            [
+                -1.408_889_560_754_21e-05,
+                -0.760_536_357_236_488_6,
+                0.649_296_002_006_044_9,
+            ],
+            [
+                2.660_858_463_086_994_6e-13,
+                -1.843_116_177_796_059_2e-14,
+                9.637_731_136_889_524e-13,
+            ],
+        ),
+    ];
+    // The same pair at three sizes, by powers of two, and so at three zeros.
+    for size in [f64::exp2(-10.0), 1.0, f64::exp2(10.0)] {
+        let pair = pair.map(|(from, go)| (from.map(|x| x * size), go.map(|x| x * size)));
+        for pair in [pair, turned(pair)] {
+            let whole = read(over(&pair), 1e-9 * size);
+            for at in [0.0, 0.5, 1.0] {
+                assert_eq!(whole, read(member(&pair, at), 1e-9 * size), "at {at}");
+            }
+        }
+    }
+}
