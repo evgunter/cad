@@ -2,7 +2,7 @@
 id: a-moving-foots-bracket-is-found-by-trying-every-width-from-one-unit-up
 kind: issue
 title: Over a box, a foot's bracket is found by trying each width from one unit up, and forty of them climb the symbolic ladder to no answer
-status: dispatched
+status: review
 opened: 2026-12-27
 priority: P1
 cost: M
