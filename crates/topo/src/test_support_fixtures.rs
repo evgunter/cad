@@ -3888,3 +3888,174 @@ mod tests {
         );
     }
 }
+
+/// **`body` stretched by `ratio` along the unit axis `k` about `o`**, its
+/// spheres centred there restated as the spheroids they become, with its
+/// topology and its pcurves kept: a sphere's images are its spheroid's, the
+/// stretch being affine in the chart's own terms. Its curves are circles
+/// round the axis, circles through it whose seam is on or square to it, and
+/// lines on or square to it; its other surfaces are planes on or square to
+/// it, whose images are left as found and may be stale. Nothing is
+/// certified, so the result is a body for the mesher and not at rest.
+///
+/// # Panics
+///
+/// On a curve or a surface that is none of these.
+#[cfg(feature = "test-support")]
+#[allow(clippy::panic)] // a fixture's own misuse
+pub fn stretched_along<T: geom_core::Decide>(
+    body: &Body<T>,
+    (o, k): (Point3<f64>, Vec3<f64>),
+    ratio: f64,
+    tol: Tol,
+) -> Body<T> {
+    use geom::Curve3;
+    use geom_core::test_support::RawEnds as _;
+    let at = geom_core::test_support::fixture::<T>;
+    let o = Point3::new(at(o.x), at(o.y), at(o.z));
+    let k = Vec3::new(at(k.x), at(k.y), at(k.z));
+    let ratio = at(ratio);
+    let mut out = body.clone();
+    let lift = |p: Point3<T>| k * ((ratio - T::one()) * (p - o).dot(k));
+    let off = |x: T, at: f64| (x.lo().abs() - at).abs().max((x.hi().abs() - at).abs());
+    let on = |x: T| off(x, 1.0) < 1e-12;
+    let square = |x: T| off(x, 0.0) < 1e-12;
+    for (_, p) in &mut out.points {
+        *p = *p + lift(*p);
+    }
+    for (_, curve) in &mut out.curves {
+        let crate::CurveGeom::Certified(edge) = curve else {
+            continue;
+        };
+        let (t0, t1) = edge.params();
+        let restated = match edge.carrier().clone() {
+            Curve3::Circle(c) if on(c.axis().dot(k)) => {
+                let by = lift(c.frame().origin());
+                (Curve3::Circle(c.translated(by)), (t0, t1))
+            }
+            // Review probe: a meridian seamed off its principal directions,
+            // seamed at the equator.
+            Curve3::Circle(c) if !on(c.u_ref().dot(k)) && !square(c.u_ref().dot(k)) => {
+                let (r, n) = (c.radius(), c.axis());
+                let h = k.cross(n).normalize();
+                let w = n.cross(h);
+                // atan2: probe
+                let by = c.u_ref().dot(w).atan2(c.u_ref().dot(h));
+                let size = |x| geom_core::Size::fixture(x);
+                let frame = geom::Frame::new(c.frame().origin(), n, h);
+                let ellipse = geom::Ellipse::new(frame, size(r), size(ratio * r));
+                (Curve3::Ellipse(ellipse), (t0 + by, t1 + by))
+            }
+            Curve3::Circle(c) => {
+                let r = c.radius();
+                let (u, v) = if on(c.u_ref().dot(k)) {
+                    (ratio * r, r)
+                } else {
+                    assert!(
+                        square(c.u_ref().dot(k)),
+                        "a meridian's seam is a principal one, and not {:?}",
+                        c.u_ref()
+                    );
+                    (r, ratio * r)
+                };
+                let size = |x| geom_core::Size::fixture(x);
+                let ellipse = geom::Ellipse::new(c.frame(), size(u), size(v));
+                (Curve3::Ellipse(ellipse), (t0, t1))
+            }
+            Curve3::Line(l) => {
+                let along = if on(l.dir.get().dot(k)) {
+                    ratio
+                } else {
+                    assert!(
+                        square(l.dir.get().dot(k)),
+                        "a line on or square to the axis"
+                    );
+                    T::one()
+                };
+                let origin = l.origin + lift(l.origin);
+                (Curve3::line(origin, l.dir), (along * t0, along * t1))
+            }
+            other => panic!("no such curve is stretched: {other:?}"),
+        };
+        edge.restate_on(restated.0, restated.1);
+    }
+    let keys: Vec<_> = out.surfaces.keys().collect();
+    for key in keys {
+        let restated = match *body.get_surface(key).unwrap() {
+            Surface::Sphere { frame, radius } => {
+                assert!(on(frame.axis().dot(k)) && square((frame.origin() - o).norm()));
+                let radii = geom::SpheroidRadii::fixture(radius.get(), ratio * radius.get(), tol);
+                Surface::Spheroid { frame, radii }
+            }
+            Surface::Plane { frame } => {
+                assert!(on(frame.axis().dot(k)) || square(frame.axis().dot(k)));
+                let at = frame.origin() + lift(frame.origin());
+                Surface::Plane {
+                    frame: geom::Frame::new(at, frame.axis(), frame.u_ref()),
+                }
+            }
+            ref other => panic!("no such surface is stretched: {:?}", other.kind()),
+        };
+        assert!(crate::test_support::restate_surface(
+            &mut out, key, restated
+        ));
+    }
+    out
+}
+
+/// Review probe: every edge of `body` certified again on its carrier as it
+/// now stands, its span read off its two vertices, its description of the
+/// same class with the images and witnesses derived again; then every row.
+///
+/// # Errors
+///
+/// The first edge that does not certify, in words.
+#[cfg(feature = "test-support")]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, missing_docs)]
+pub fn w5_redescribe(body: &mut Body<f64>, tol: Tol) -> Result<(), String> {
+    use geom::Curve3;
+    use geom::Conic as _;
+    use geom_brep::{EdgeCurve, EdgeCurveSpec, EdgeDescription as D, EdgeDescriptionSpec as S};
+    let edges: Vec<_> = body.edges.iter().map(|(k, e)| (k, e.curve)).collect();
+    for (e, ck) in edges {
+        let Some(crate::CurveGeom::Certified(old)) = body.curves.get(ck).cloned() else { continue };
+        let (vs, vt) = body.edge_vertices(e).unwrap();
+        let at = |v| *body.points.get(body.get_vertex(v).unwrap().point).unwrap();
+        let (p, q) = (at(vs), at(vt));
+        let carrier = old.carrier().clone();
+        let (o0, o1) = old.params();
+        let read = |x: Point3<f64>, near: f64| {
+            let (c, u, v) = match &carrier {
+                Curve3::Line(l) => return (x - l.origin).dot(l.dir.get()),
+                Curve3::Circle(c) => (c.frame().origin(), c.u_ref() * c.radius(), c.axis().cross(c.u_ref()) * c.radius()),
+                Curve3::Ellipse(c) => { let (u, v) = c.semi_diameters(); (c.frame().origin(), u, v) }
+                _ => panic!("no such carrier"),
+            };
+            let w = x - c;
+            // atan2: probe
+            let t = (w.dot(v) / v.norm_squared()).atan2(w.dot(u) / u.norm_squared());
+            t + core::f64::consts::TAU * ((near - t) / core::f64::consts::TAU).round()
+        };
+        let (t0, t1) = if vs == vt { (o0, o1) } else { (read(p, o0), read(q, o1)) };
+        let mid = carrier.eval(0.5 * (t0 + t1));
+        let description = match old.description() {
+            D::Intersection { pair, .. } => S::Intersection { pair: *pair, selector: geom_brep::CurveSelector::Witness(mid) },
+            D::TangentIntersection { pair, .. } => S::TangentIntersection { pair: *pair, witness: mid },
+            D::OnPair { pair } => S::OnPair { pair: *pair, declared: None },
+            D::Chart(c) => S::Chart { surface: c.surface, image: None, wrap: c.wrap, declared: None },
+            D::Scaffold(_) => panic!("scaffold"),
+        };
+        let new = EdgeCurve::certify(
+            EdgeCurveSpec { description, carrier: geom_brep::StatedCurve::new(carrier.clone()), param_start: t0, param_end: t1 },
+            p,
+            q,
+            |k| body.get_surface(k).map(Clone::clone).map_err(|_| crate::SurfaceMiss::Stale),
+            geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
+            geom_core::Band::linear(tol).unwrap(),
+            geom_brep::NurbsLane::certified(),
+        )
+        .map_err(|x| format!("edge {e:?} on {:?}: {x}", carrier.kind()))?;
+        *body.curves.get_mut(ck).unwrap() = crate::CurveGeom::Certified(new);
+    }
+    crate::mint_pcurves(body, tol).map_err(|e| format!("mint: {e}"))
+}
