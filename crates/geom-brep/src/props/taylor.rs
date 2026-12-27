@@ -181,6 +181,40 @@ pub(super) fn on_a_piece<const K: usize>(
     (exact, over.0[K - 1] * moments[K - 1])
 }
 
+/// Pieces are settled where their remainders' widths come to at most this
+/// share of the integrand's magnitude ([`settled`]).
+pub(super) const SETTLED: f64 = 1.0 / (1u64 << 46) as f64;
+
+/// **An integral over pieces halved until they settle**: the sum over `open`
+/// of `piece`'s value and remainder, a piece halved until its remainder is no
+/// wider than its `length` times `settle`. `None` past `most` pieces, the
+/// halved ones among them, which are counted in `read`, answered or not.
+pub(super) fn settled<P: Copy>(
+    mut open: Vec<P>,
+    (most, read): (usize, &mut usize),
+    settle: f64,
+    piece: impl Fn(P) -> Option<(Interval, Interval)>,
+    length: impl Fn(P) -> f64,
+    halves: impl Fn(P) -> [P; 2],
+) -> Option<Interval> {
+    let mut total = Interval::zero();
+    let mut left = most;
+    while let Some(at) = open.pop() {
+        if left == 0 {
+            return None;
+        }
+        left -= 1;
+        *read += 1;
+        match piece(at) {
+            Some((value, remainder)) if remainder.width() <= settle * length(at) => {
+                total = total + value + remainder;
+            }
+            _ => open.extend(halves(at)),
+        }
+    }
+    total.is_certified().then_some(total)
+}
+
 /// **The rule** (module docs) over `[t₀, t₁]` in `pieces` pieces, with
 /// per component the part of its width a later round removes (the
 /// remainders'). `prepare(p, q)` forms what the integrand reads on the
