@@ -287,6 +287,14 @@ use crate::m10_8_harness::{assert_split, split_at_the_nominal};
 /// 2/19, `profile::Gate::CarrierLineCircle` 0/3 -> 0/5, and
 /// `profile::Gate::CircleExtremePastArc` and
 /// `profile::Gate::CircleFootPastSegment` 0/2, new.
+///
+/// **An arc's radius is asked its reach, and its pairs charge nothing**
+/// (`profile::seg`'s `length_within_reach` and `misses_nearest`): 6 more of
+/// `geom_brep::SessionBoxRead::StoredReach`, one for each time that an arc is
+/// read. Whether an arc misses its nearest point is asked first and its ends'
+/// sides only where it does, so `profile::Gate::CircleExtremePastArc` 0/2 ->
+/// 0/4 and `profile::Gate::ChordSide` 2/19 -> 5/14, two fewer in all; with no
+/// charge added, three more of the sides are proved.
 const D_TAB_AT_THE_NOMINAL: &[(geom_core::Predicate, [u64; 2])] = &[
     (profile::Gate::ArcApexIdentity.erased(), [0, 1]),
     (profile::Gate::ArcDiameterClearance.erased(), [0, 6]),
@@ -304,8 +312,8 @@ const D_TAB_AT_THE_NOMINAL: &[(geom_core::Predicate, [u64; 2])] = &[
     (geom_brep::CertifyRead::OnSurface1.erased(), [126, 18]),
     (geom_brep::CertifyRead::OnSurface2.erased(), [126, 18]),
     (geom_brep::PoseRead::AxesParallel.erased(), [1, 0]),
-    (profile::Gate::ChordSide.erased(), [2, 19]),
-    (profile::Gate::CircleExtremePastArc.erased(), [0, 2]),
+    (profile::Gate::ChordSide.erased(), [5, 14]),
+    (profile::Gate::CircleExtremePastArc.erased(), [0, 4]),
     (profile::Gate::CircleFootPastSegment.erased(), [0, 2]),
     // Two of the four were theorems through the registered rim; the
     // rim is not registered, and the D-tab's bulge outruns the
@@ -353,7 +361,7 @@ const D_TAB_AT_THE_NOMINAL: &[(geom_core::Predicate, [u64; 2])] = &[
     // it, its measure does not), one numeric decision; and each edge's
     // certification asks it of the edge first, 36 more.
     (geom_brep::SessionBoxRead::Reach.erased(), [0, 37]),
-    (geom_brep::SessionBoxRead::StoredReach.erased(), [0, 46]),
+    (geom_brep::SessionBoxRead::StoredReach.erased(), [0, 52]),
     (sweep::CosurfaceRead::SideCylinders.erased(), [2, 0]),
     (sweep::CosurfaceRead::SidePlanes.erased(), [0, 2]),
     // The radius witness's mint (`geom::Radius::of`, GERM's PR 7998):
@@ -553,7 +561,8 @@ fn m10_bulge_the_bosss_split_at_the_nominal() {
             (profile::Gate::ArcDiameterClearance.erased(), [0, 6]),
             // The screens of its line × arc pair (the d-tab's table says how).
             (profile::Gate::ArcSpan.erased(), [6, 0]),
-            (profile::Gate::CircleExtremePastArc.erased(), [0, 1]),
+            (profile::Gate::CircleExtremePastArc.erased(), [0, 2]),
+            (profile::Gate::ChordSide.erased(), [1, 0]),
             (profile::Gate::CircleFootPastSegment.erased(), [0, 1]),
             (editor_core::AssertionRead::Bound.erased(), [0, 1]),
             (profile::Gate::CarrierCirclesIdentity.erased(), [3, 0]),
@@ -604,7 +613,7 @@ fn m10_bulge_the_bosss_split_at_the_nominal() {
             // decision; and each edge's certification asks it of the
             // edge first, 24 more.
             (geom_brep::SessionBoxRead::Reach.erased(), [0, 25]),
-            (geom_brep::SessionBoxRead::StoredReach.erased(), [0, 34]),
+            (geom_brep::SessionBoxRead::StoredReach.erased(), [0, 40]),
             (sweep::CosurfaceRead::SideCylinders.erased(), [2, 0]),
             // The radius witness's mint (`geom::Radius::of`, GERM's PR 7998):
             // the extrude mints each curved wall's radius through it

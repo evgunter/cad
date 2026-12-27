@@ -16,8 +16,8 @@ carries a `ShellOrientation` saying why the settled coincidence pairs
 did not certify a shell `On` (`shell_witness::on_verdict`,
 `shell_witness::check_mutual`). Its four arms:
 
-- `Same` is reached by a drawn plate alone (`holes` 205 of
-  `work/boxfinish/a-body-met-with-itself-refuses-coincident-shell-where-two-of-its-faces-only-touch.md`).
+- `Same` was reached by a shell beside faces that only touched it, and those answer now
+  (`work/boxfinish/a-body-met-with-itself-refuses-coincident-shell-where-two-of-its-faces-only-touch.md`).
 - `Opposite` (the same shortfall, opposed pairs) is not.
 - `Unpaired { face }` is not. Every witness of the shell must lie on
   the other boundary while one face has no settled pair, and the
@@ -26,10 +26,10 @@ did not certify a shell `On` (`shell_witness::on_verdict`,
   continuation scan (`reduce::refuse_undeclared_continuations`). The
   likely reach is a curved face, whose interior the ladder does not
   read (`work/cleave/the-uncut-shell-witness-reads-no-curved-face-interior.md`).
-- `Mixed` is reached: `on_verdict::a_shell_beside_faces_that_only_touch_it_refuses`
-  (topo) and
-  `on_verdict_rows::a_surface_beside_faces_that_only_touch_it_refuses_coincident_shell`
-  (editor-core). The faces that only touch are opposed.
+- `Mixed` was reached as `Same` was.
+- What is left is
+  `a_round_result_meets_its_own_operand_again::a_plate_that_leaves_a_groove_by_a_rounded_rim_refuses_typed` (sweep), whose
+  arm the row does not name.
 
 Each arm only names the refusal's cause: all four refuse, so a
 missing fixture cannot hide a wrong answer, only a wrong diagnosis.
