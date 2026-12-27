@@ -6214,6 +6214,7 @@ fn measure_the_rod_less_the_foot() {
             }
         }
     }
+    panic!("MEASUREMENT ONLY: red so that its output shows");
 }
 
 /// The bodies of [`one_arc_node_bodies`] that refuse at `Interval` across
