@@ -452,54 +452,277 @@ fn the_two_methods_meet_at_the_band() {
     }
 }
 
-/// **An edge a part of the band off its spheroid widens both enclosures by
-/// it**: a section grown by `3e-10` of its radius, about its own centre,
-/// aslant and upright. The enclosures hold the measures of the section it
-/// stands beside, whichever way it is grown, and are as wide as the strip
-/// between and no wider than some forty of it.
+/// **No face refuses for standing in the band**: a small cap beside a pole,
+/// turned by less than the band, by an angle in it, and by more, where the
+/// sphere's metres read the turn `max(κ, 1/κ)` times as large as the
+/// spheroid's do. The method that it is sent to measures it, at `f64` as at
+/// a bracket, and so does the quadrature wherever the closed form does.
+/// The same of a plane turned from a meridian's.
 ///
-/// Mutants: the strip left out of the area, or of the flux, of either
-/// method.
+/// Mutants: the family of an edge asked of its carried circle; its latitude
+/// asked of that.
 #[test]
-fn an_edge_within_the_band_states_its_distance() {
-    for polar in [0.1, 1.0, 1.5, 10.0] {
-        let s = Spheroid {
-            centre: p3(0.0, 0.0, 0.0),
-            scale: 1.0,
-            polar,
-        };
-        for section in [(0.7, 0.3), (0.0, 0.3)] {
-            let grown = |by: f64| {
-                let [c, p, q] = s.section(section);
-                let conic = Spheroid::conic([c, p * by, q * by], s.centre, (0.0, TAU));
-                stated(vec![conic])
-            };
-            let read = |lp: &Vec<LoopEdge<f64>>| {
-                if section.0 == 0.0 {
-                    closed(&s, lp).unwrap()
-                } else {
-                    s.read(std::slice::from_ref(lp), &[], FaceSense::ALONG)
-                        .unwrap()
+fn a_face_in_the_band_is_measured() {
+    for polar in [1.5, 3.0, 10.0, 100.0, 0.1, 0.01] {
+        let everywhere = [10.0, 0.01].contains(&polar);
+        for s in places(polar)
+            .into_iter()
+            .take(if everywhere { 2 } else { 1 })
+        {
+            let steep = f64::max(polar, 1.0 / polar);
+            let mut check = |section: Section, want: Interval, room: f64| {
+                let rim = s.rim(section);
+                let name = format!("{polar} {} {section:?}", s.scale);
+                let mut reads = Vec::new();
+                let surface = s.surface();
+                let boxed: Vec<_> = rim.iter().map(LoopEdge::read_brackets).collect();
+                if !reads_by_quadrature(&surface.read_brackets(), boxed.iter(), band()) {
+                    reads.push(closed(&s, &rim));
+                }
+                // The quadrature by itself, and one place more.
+                if reads.is_empty() || section.0 == 1e-9 {
+                    reads.push(s.read(std::slice::from_ref(&rim), &[], FaceSense::ALONG));
+                }
+                if !reads_by_quadrature(&surface, rim.iter(), band()) {
+                    let plain =
+                        curved_face_holding(&surface, &[&rim], &[], FaceSense::ALONG, band())
+                            .unwrap_or_else(|e| panic!("{name}: {e}"));
+                    let miss = (want.lo() - plain.area).max(plain.area - want.hi());
+                    assert!(
+                        miss <= room + 8.0 * s.rounding()[0],
+                        "{name}: {plain:?} {want:?}"
+                    );
+                }
+                for got in reads {
+                    let got = got.unwrap_or_else(|e| panic!("{name}: {e}")).area;
+                    assert!(
+                        got.lo() <= want.hi() + room && want.lo() - room <= got.hi(),
+                        "{name}: {got:?} {want:?}"
+                    );
                 }
             };
-            let want = read(&s.rim(section));
-            // The strip's own measure, off a circle about as long as `TAU`.
-            let (r, by) = ((1.0_f64 - 0.09).sqrt(), 3e-10);
-            let strip = TAU * r * r * by;
-            for grow in [1.0 + by, 1.0 - by] {
-                let got = read(&grown(grow));
-                for (got, want, size) in [
-                    (got.area, want.area, polar.max(1.0)),
-                    (got.flux, want.flux, polar),
-                ] {
-                    let name = format!("{polar} {section:?} {grow}: {got:?} and {want:?}");
-                    assert!(got.lo() <= want.lo() && want.hi() <= got.hi(), "{name}");
-                    let wide = (got.hi() - got.lo()) / (strip * size);
-                    assert!((1.0..=40.0).contains(&wide), "{wide}: {name}");
+            for d in [-0.6, 0.4, 0.99, 0.9999, 0.999_999] {
+                let upright = closed(&s, &s.rim((0.0, d))).unwrap().area;
+                for tilt in [1e-10, 3e-10, 1e-9, 2e-9, 3e-9, 5e-9, 1e-8, 1e-7, 1e-6] {
+                    // A turn moves the area by its square alone.
+                    let room = 10.0 * tilt * tilt * steep * s.scale.powi(2);
+                    check((tilt, d), upright, room);
+                }
+            }
+            let whole = CAPS_WHOLE[CAPS.iter().position(|c| c.0 == polar).unwrap_or(0)];
+            let whole = if polar == 3.0 {
+                2.0 * closed(&s, &s.rim((0.0, 0.0))).unwrap().area.lo()
+            } else {
+                whole * s.scale.powi(2)
+            };
+            for lean in [0.0, 1e-10, 1e-9, 3e-9, 1e-8, 1e-5] {
+                for d in [0.0, 1e-10, 2e-9, 1e-7] {
+                    let room = whole * (4.0 * (lean + d) * steep + 1e-13);
+                    check((FRAC_PI_2 - lean, d), pt(0.5 * whole), room);
                 }
             }
         }
     }
+}
+
+fn pt(x: f64) -> Interval {
+    Interval::from_f64(x)
+}
+
+/// `∮ f·(δ × dx)` over the turn of a section that `δ(t)` moves.
+fn strip(
+    [c, p, q]: [Vec3<f64>; 3],
+    f: impl Fn(Vec3<f64>) -> Vec3<f64>,
+    moved: impl Fn(f64) -> Vec3<f64>,
+) -> f64 {
+    let n = 4096_u32;
+    let step = TAU / f64::from(n);
+    (0..n)
+        .map(|i| {
+            let t = f64::from(i) * step;
+            let (sin, cos) = t.sin_cos();
+            let along = q * cos - p * sin;
+            f(c + p * cos + q * sin).dot(moved(t).cross(along)) * step
+        })
+        .sum()
+}
+
+/// **An edge a part of the band off its spheroid is held for what the face
+/// is**: by the crate's README, `[geom-brep.face-anchored.strip]`, its area
+/// is the spheroid's inside the feet of its edges, and its flux is that of
+/// the spheroid and the strip out to the edges as they are stored. A
+/// section's plane is moved along the axis, across it, along its own axis,
+/// turned, and its rim is grown and shrunk, by a third of the band, upright
+/// and aslant, high and low, at home and far from the origin. Both methods'
+/// enclosures hold both, and are no wider than some six of the strip.
+///
+/// What a move does is read to first order off the section itself: `∮ n·(δ
+/// × dx)` of the area, with `n` the normal, and `∮ p·(δ × dx)` of the flux.
+///
+/// Mutants: the strip left out of either measure of either method; its area
+/// not `max(1, κ)` times; the edge's circle, or its distance from the
+/// sphere, left out of it; the sphere's reader handed the plane circle and
+/// not the one on the sphere.
+#[test]
+fn an_edge_within_the_band_is_held_for_its_feet() {
+    let by = 3e-10;
+    let mut worst = [0.0_f64; 2];
+    for polar in [
+        0.01, 0.1, 0.5, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 3.0, 10.0, 100.0,
+    ] {
+        let everywhere = [0.1, 1.0, 10.0].contains(&polar);
+        for s in places(polar)
+            .into_iter()
+            .take(if everywhere { 2 } else { 1 })
+        {
+            for (tilt, d) in [
+                (0.0, 0.3),
+                (0.0, 0.72),
+                (0.0, 0.85),
+                (0.0, 0.93),
+                (0.0, 0.96),
+                (0.0, 0.99),
+                (0.7, 0.3),
+                (0.7, 0.93),
+            ] {
+                let at = s.section((tilt, d));
+                let [c, p, q] = at;
+                let (x, y, k) = axes();
+                let axis = p.cross(q) / p.cross(q).norm();
+                let read = |lp: &Vec<LoopEdge<f64>>| {
+                    let mut got = vec![s.read(std::slice::from_ref(lp), &[], FaceSense::ALONG)];
+                    if tilt == 0.0 {
+                        got.push(closed(&s, lp));
+                    }
+                    got
+                };
+                let exact: Vec<_> = read(&s.rim((tilt, d)))
+                    .into_iter()
+                    .map(Result::unwrap)
+                    .collect();
+                // What of an enclosure's width is rounding.
+                let own: Vec<_> = exact
+                    .iter()
+                    .map(|got| got.area.hi() - got.area.lo())
+                    .collect();
+                let exact = exact[0];
+                let (long, short) = (p / p.norm(), q / q.norm());
+                for (name, [dc, dp, dq]) in [
+                    ("along the axis", [k, k * 0.0, k * 0.0]),
+                    ("across it", [x, k * 0.0, k * 0.0]),
+                    ("across it", [y, k * 0.0, k * 0.0]),
+                    ("along its own", [axis, k * 0.0, k * 0.0]),
+                    ("turned", [k * 0.0, axis, k * 0.0]),
+                    ("grown", [k * 0.0, long, short]),
+                ] {
+                    for by in [by, -by] {
+                        let conic = [c + dc * by, p + dp * by, q + dq * by];
+                        let lp = stated(vec![Spheroid::conic(conic, s.centre, (0.0, TAU))]);
+                        let moved = |t: f64| (dc + dp * t.cos() + dq * t.sin()) * by;
+                        let normal = |x: Vec3<f64>| {
+                            let n = x + k * (x.dot(k) * (1.0 / polar.powi(2) - 1.0));
+                            n / n.norm()
+                        };
+                        let far = s.centre - Point3::origin();
+                        let want = [
+                            (exact.area, strip(at, normal, moved)),
+                            (exact.flux, strip(at, |x| far + x, moved)),
+                        ];
+                        let name = format!("{polar} {} {:?} {name} {by:e}", s.scale, (tilt, d));
+                        for (which, got) in read(&lp).into_iter().enumerate() {
+                            let got = got.unwrap_or_else(|e| panic!("{name}, {which}: {e}"));
+                            // The band's square, by the steepest that it is
+                            // read at.
+                            let second = 100.0 * by * by * polar.max(1.0 / polar).powi(2);
+                            for (i, (got, (from, more))) in
+                                [got.area, got.flux].into_iter().zip(want).enumerate()
+                            {
+                                let room = second + s.rounding()[i] + (from.hi() - from.lo());
+                                let want = from.lo() + more;
+                                assert!(
+                                    got.lo() - room <= want && want <= got.hi() + room,
+                                    "{name}, {which}, {i}: {:e} of {:e}",
+                                    (got.lo() - want).max(want - got.hi()),
+                                    got.hi() - got.lo()
+                                );
+                            }
+                            // Over a strip as long as the section's image.
+                            let r = (1.0 - d * d).sqrt();
+                            // A turn about the rim's own centre is read as one
+                            // about the spheroid's, on a longer arm.
+                            let arm = if name.contains("turned") { 1.0 } else { r };
+                            let around = TAU * arm * s.scale * by.abs();
+                            let wide = (got.area.hi() - got.area.lo() - own[which])
+                                / (around * polar.max(1.0) * (1.0 / polar).max(1.0));
+                            worst[which] = worst[which].max(wide);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(worst.iter().all(|&wide| wide <= 6.0), "{worst:?}");
+}
+
+/// **An edge that is on its spheroid to the band is taken there, however
+/// slender**: a section moved along the axis by up to nine tenths of it, so
+/// that each of its points is that near and no nearer, and refused for being
+/// off its surface past it.
+///
+/// Mutant: the farthest place's distance read at the least rate of any.
+#[test]
+fn a_section_moved_within_the_band_is_on_its_spheroid() {
+    for polar in [0.01, 0.1, 1.5, 100.0] {
+        let [s, _] = places(polar);
+        for (tilt, d) in [(0.7, 0.3), (1.2, 0.2), (0.0, 0.3), (0.0, 0.9)] {
+            let [c, p, q] = s.section((tilt, d));
+            let (_, _, k) = axes();
+            let read = |by: f64| {
+                let conic = Spheroid::conic([c + k * by, p, q], s.centre, (0.0, TAU));
+                s.read(&[stated(vec![conic])], &[], FaceSense::ALONG)
+            };
+            for by in [5e-11, 1e-10, 5e-10, 9e-10] {
+                let got = read(by);
+                assert!(got.is_ok(), "{polar} {tilt} {d} {by:e}: {got:?}");
+            }
+        }
+        // By a hundred times the band where the normal is nearest the axis.
+        let conic = Spheroid::conic(
+            {
+                let [c, p, q] = s.section((0.0, 0.9));
+                let (_, _, k) = axes();
+                [c + k * (1e-7 * polar.max(1.0)), p, q]
+            },
+            s.centre,
+            (0.0, TAU),
+        );
+        let got = s.read(&[stated(vec![conic])], &[], FaceSense::ALONG);
+        assert!(
+            matches!(got, Err(PropsError::OffSurface { .. })),
+            "{polar}: {got:?}"
+        );
+    }
+}
+
+/// **A whole circle's cost, at its worst to 100:1**: one through or beside
+/// the poles, where the rest of the row's circles are read by fewer.
+#[test]
+fn a_circle_beside_the_poles_costs_its_panels() {
+    let mut most = 0;
+    for polar in [100.0, 0.01] {
+        let [s, _] = places(polar);
+        for (tilt, d) in [
+            (0.7, 0.3),
+            (1.5, 0.05),
+            (FRAC_PI_2, 1e-6),
+            (FRAC_PI_2 - 1e-3, 2e-3),
+            (0.3, 0.3_f64.cos()),
+        ] {
+            let run = s.run(&[s.rim((tilt, d))], &[], FaceSense::ALONG).unwrap();
+            most = most.max(run.spent / 236);
+        }
+    }
+    assert!((200..=360).contains(&most), "{most}");
 }
 
 /// **What no plane section bounds refuses, typed**: a section a micron off

@@ -26,8 +26,8 @@ use crate::props::taylor::SETTLED;
 use crate::props::trig::{rotate, spread_cos, spread_sin, trig_at};
 use crate::props::{LoopEdge, PropsError, loops_anchor};
 
-/// The most panels one edge is read by. A whole circle takes some 260 at
-/// 100:1, and 460 at a million to one.
+/// The most panels one edge is read by. A whole circle takes some 350 at
+/// 100:1 at worst, and 460 at a million to one.
 // work-bound: cap — an edge that these do not settle is refused by its kind
 const PANELS: usize = 1024;
 
@@ -132,8 +132,8 @@ impl Stretch<Interval> {
     /// parallel's is ([`Stretch::stand_off`]), to first order.
     ///
     /// Both vary along the edge, so the upper side is read arc by arc, the
-    /// farthest halved until it is within a quarter of the lower or of
-    /// rounding.
+    /// farthest halved until it is within a thirty-second of the lower, or is
+    /// of rounding.
     fn distance(self, image: &Image<Interval>) -> (f64, f64) {
         let Image { c, p, q } = *image;
         let (one, two, k) = (pt(1.0), pt(2.0), self.axis.get());
@@ -172,14 +172,14 @@ impl Stretch<Interval> {
         for k in 0..8 {
             read(&mut arcs, f64::from(2 * k + 1) * eighth, eighth);
         }
-        let floor = 1e-12 * hi_or_refuse(self.radius.get());
+        let floor = SETTLED * hi_or_refuse(self.radius.get());
         let mut lower = 0.0;
         loop {
             let far = (0..arcs.len()).max_by(|&a, &b| arcs[a].0.total_cmp(&arcs[b].0));
             let Some((far, (farthest, x, h))) = far.map(|far| (far, arcs[far])) else {
                 return (f64::NAN, f64::NAN);
             };
-            let near_enough = farthest <= (1.25 * lower).max(floor);
+            let near_enough = farthest <= (1.03125 * lower).max(floor);
             if near_enough || !farthest.is_finite() || arcs.len() >= ARCS {
                 return (lower, farthest);
             }

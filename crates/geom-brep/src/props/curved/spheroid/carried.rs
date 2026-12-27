@@ -175,8 +175,8 @@ impl<T: Decide> Stretch<T> {
 
     /// `e` as the sphere reads it, by `round`. `astray` is how far, over `a`,
     /// the circle that the area's sum reads stands from `round`. The sum is
-    /// of `w − M`, at most `|κ − 1|`, and a strip is held at
-    /// [`Self::area_rate`].
+    /// of `w − M`, at most `|κ − 1|`, and a strip is held at `max(1, κ)`
+    /// ([`Self::slack`]).
     ///
     /// # Errors
     ///
@@ -187,7 +187,7 @@ impl<T: Decide> Stretch<T> {
         round: &Round<T>,
         astray: T,
     ) -> Result<Carried<T>, PropsError> {
-        let share = (self.ratio() - T::one()).abs() / self.area_rate();
+        let share = (self.ratio() - T::one()).abs() / self.ratio().max(T::one());
         Ok(Carried {
             edge: self.placed(e, round)?,
             strip: self.strip(round.stray + share * astray, round.radius, e.t1 - e.t0),
@@ -210,13 +210,13 @@ impl<T: Decide> Stretch<T> {
     /// circle's, the area moves by the element `w` times the strip from `b`
     /// to `y` on the sphere.
     ///
-    /// - From `b` to `x`'s own place on it that is `max(1, κ)·|x − b|` at
-    ///   most, `w` lying between `1` and `κ`.
-    /// - From there to `y`: with `m = (x₁, x₂, x₃/κ²)`, which carries back the
-    ///   spheroid's normal, `y = x − ½(|x|² − 1)·m/(x·m)` and `x·m = w²/κ²`.
-    ///   Across the radius that is `||x| − 1|·|κ² − 1|·cos·sin/w²`, and
-    ///   `|κ² − 1|·cos·sin/w`, `w`'s own rate along the meridian, is at most
-    ///   `|κ − 1|`. And `||x| − 1| ≤ |x − b|`, `b` being on the sphere.
+    /// - Across the edge, `x − b` moves it by `w` times itself.
+    /// - Along the radius, by `w`'s own rate along the meridian times itself:
+    ///   with `m = (x₁, x₂, x₃/κ²)`, which carries back the spheroid's normal,
+    ///   `y = x − ½(|x|² − 1)·m/(x·m)` and `x·m = w²/κ²`, so `y` slides from
+    ///   under `x` by `(κ² − 1)·cos·sin/w²` of it.
+    /// - Both together are at most the root of their squares' sum, and
+    ///   `w² + w′² = (κ⁴·cos² + sin²)/w²` is at most `max(1, κ)²`.
     /// - The second order: `y` stands at most `(κ + 1/κ)/2` times as far off
     ///   as `x` (Kantorovich), and turns against `b` by at most five times
     ///   `max(κ, 1/κ)²` times it. [`Self::strip`] holds eight.
@@ -228,15 +228,8 @@ impl<T: Decide> Stretch<T> {
         let (a, two) = (self.radius.get(), T::from_f64(2.0));
         let strips = a.powi(2) * strips;
         Slack {
-            area: (self.area_rate() * strips).left_out(),
+            area: (self.ratio().max(T::one()) * strips).left_out(),
             flux: (two * self.ratio() * a * strips).left_out(),
         }
-    }
-
-    /// What a strip moves the area by at most, over its own
-    /// ([`Self::slack`]): `max(1, κ) + |κ − 1|`.
-    fn area_rate(self) -> T {
-        let ratio = self.ratio();
-        ratio.max(T::one()) + (ratio - T::one()).abs()
     }
 }
