@@ -19,8 +19,7 @@ use super::{CarriedRecord, Cell, OperandRecords};
 use crate::body::Body;
 use crate::census::Restated;
 use crate::coincidence::{Backing, Cited, Cites};
-use crate::entity::{EdgeKey, EntityId, FaceKey, VertexKey};
-use crate::live::linked;
+use crate::entity::{EdgeKey, FaceKey, VertexKey};
 
 /// **A contact record's two cells**, in canonical order: the lesser
 /// cell first by [`Cell`]'s order (vertex < edge < face, then key), so
@@ -286,7 +285,7 @@ impl Contact {
     /// record is live is the census's question, not this one.
     pub fn new<T: Real>(body: &Body<T>, x: Cell, y: Cell) -> Result<Self, ContactPairError> {
         let contact = Self::of(x, y)?;
-        if incident(body, contact.cells) {
+        if crate::cell::incident(body, contact.cells) {
             return Err(ContactPairError::Incident(contact.cells));
         }
         Ok(contact)
@@ -368,49 +367,11 @@ impl ContactKind {
     }
 }
 
-/// Whether the lesser cell of `cells` bounds the greater in `body`: a
-/// vertex ends the edge or lies on one of the face's loops, or the edge
-/// bounds the face. A cell `body` does not hold bounds nothing; a live
-/// cell's links are read as links ([`crate::live`]), so a torn one
-/// panics rather than read as non-incident.
-pub(crate) fn incident<T: Real>(body: &Body<T>, cells: [Cell; 2]) -> bool {
-    let half_edges = |e: EdgeKey| {
-        body.get_edge(e).map(|edge| {
-            [(edge.he_plus, "he_plus"), (edge.he_minus, "he_minus")].map(|(h, field)| {
-                (
-                    h,
-                    linked(
-                        &body.half_edges,
-                        h,
-                        EntityId::HalfEdge,
-                        EntityId::Edge(e),
-                        field,
-                    ),
-                )
-            })
-        })
-    };
-    match cells {
-        [Cell::Vertex(v), Cell::Edge(e)] => {
-            half_edges(e).is_some_and(|hs| hs.iter().any(|(_, h)| h.start == v))
-        }
-        [Cell::Vertex(v), Cell::Face(f)] => body
-            .face(f)
-            .is_some_and(|face| face.boundary().any(|m| m.vertex() == v)),
-        [Cell::Edge(e), Cell::Face(f)] => {
-            body.get_face(f).is_some()
-                && half_edges(e)
-                    .is_some_and(|hs| hs.iter().any(|&(h, _)| body.face_of_linked(h) == f))
-        }
-        _ => false,
-    }
-}
-
 /// `cell`, or where it is a conventional vertex, its closed edge: a
 /// record at that point is a record on the edge's interior.
 pub(crate) fn conventional_edge<T: Real>(body: &Body<T>, cell: Cell) -> Cell {
     match cell {
-        Cell::Vertex(v) if super::edge_join::is_conventional_vertex(body, v) => body
+        Cell::Vertex(v) if crate::cell::is_conventional_vertex(body, v) => body
             .get_vertex(v)
             .and_then(|d| d.emanating)
             .and_then(|h| body.get_half_edge(h))
