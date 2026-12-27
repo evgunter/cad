@@ -84,7 +84,7 @@ fn torus<T: Lane>() -> Body<T> {
 }
 
 fn along<T: Lane>([x, y, z]: [f64; 3]) -> UnitVec3<T> {
-    UnitVec3::squared(Vec3::new(x, y, z).map(T::from_f64))
+    UnitVec3::along(Vec3::new(x, y, z).map(T::from_f64))
 }
 
 /// Asks along `p` and against it, which must agree, and gives the first.
