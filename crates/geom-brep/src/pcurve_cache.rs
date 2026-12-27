@@ -12541,16 +12541,23 @@ fn iso_arc_envelope<T: Decide>(
     if !forward {
         chat.reverse();
     }
+    let mut slack_ends = Held::read(T::zero());
     if !ends.is_empty() {
         let mut row = row_ends;
         if !forward {
             row.reverse();
         }
+        let numbers = ends.iter().chain(&row).all(|w| w.point_value().is_some());
         let same = ends.len() == row.len()
-            && ends
-                .iter()
-                .zip(&row)
-                .all(|(a, b)| geom_core::is_exact_zero(*a - *b));
+            && (!numbers
+                || ends
+                    .iter()
+                    .zip(&row)
+                    .all(|(a, b)| geom_core::is_exact_zero(*a - *b)));
+        if same && !numbers {
+            let apart = arc_places_apart(ends, &row);
+            slack_ends = metered_slack(apart * (cu1 - cu0) / T::integer(spans), stretch_u);
+        }
         if !same {
             return Err(bad(
                 "an arc rim whose image's end weights are not its chart column's, in its \
@@ -12597,9 +12604,57 @@ fn iso_arc_envelope<T: Decide>(
     Ok(Held::bound_read(hull)
         + slack_v
         + slack_affine
+        + slack_ends
         + slack_knots
         + Held::read(slack_weight)
         + Held::read(slack_span))
+}
+
+/// **How far two rational curves on one net stand apart for their weights
+/// alone**, at most: `net` under `a` and under `b`, over one knot vector.
+/// Zero where the two rows are one value in every channel.
+///
+/// With `Rᵢ` the rational basis of `a`, `R′ᵢ` that of `b` and `W′` the
+/// denominator of `b`, `Rᵢ − R′ᵢ = (Nᵢ·δᵢ − Rᵢ·Σₖ Nₖ·δₖ)/W′` for
+/// `δ = a − b`. The differences sum to zero, so any point `x` may be taken
+/// from the net, and `|Σᵢ (Rᵢ − R′ᵢ)·(cᵢ − x)| ≤
+/// 2·maxᵢ |cᵢ − x|·maxᵢ |δᵢ| / minᵢ bᵢ`. `x` is the net's first point.
+fn weight_rows_apart<T: Decide>(a: &[T], b: &[T], net: &[Point3<T>]) -> T {
+    let (Some(x), Some(&first)) = (net.first(), b.first()) else {
+        return T::zero();
+    };
+    if a.iter().zip(b).all(|(a, b)| a.same_in_every_channel(*b)) {
+        return T::zero();
+    }
+    let reach = net.iter().fold(T::zero(), |r, p| r.max((*p - *x).norm()));
+    let apart = a
+        .iter()
+        .zip(b)
+        .fold(T::zero(), |d, (a, b)| d.max((*a - *b).abs()));
+    let least = b.iter().fold(first, |l, w| l.min(*w));
+    T::from_f64(2.0) * reach * apart / least
+}
+
+/// **How far one place of an arc's image stands from another's for their
+/// end weights alone**, at most, as a share of the sub-arc: `a` and `b` the
+/// two rows of the sub-arcs' joint weights. Zero where they are one value
+/// in every channel.
+///
+/// A sub-arc's end weights `e₀`, `e₁` place `t` at `λt/(1 − t + λt)` with
+/// `λ = √(e₁/e₀)`. That moves with `ln λ` at `s·(1 − s) ≤ ¼`, `s` the place,
+/// and `ln λ` parts between the two rows by at most the greatest `|Δe|` over
+/// the least weight.
+fn arc_places_apart<T: Decide>(a: &[T], b: &[T]) -> T {
+    let Some(&first) = b.first() else {
+        return T::zero();
+    };
+    if a.iter().zip(b).all(|(a, b)| a.same_in_every_channel(*b)) {
+        return T::zero();
+    }
+    let (apart, least) = a.iter().zip(b).fold((T::zero(), first), |(d, l), (a, b)| {
+        (d.max((*a - *b).abs()), l.min(*a).min(*b))
+    });
+    T::from_f64(0.25) * apart / least
 }
 
 /// Which boundary a banded-constant chart channel sits on, if either,
@@ -13054,15 +13109,15 @@ fn seam_envelope<T: Decide>(
     // the same way, either bitwise (a boundary row's, or a collapsed
     // row's with the net's weights constant along `u`) or both
     // constant (`constant_weight`: each is its own polynomial).
-    // Weights that are not numbers are not shown to be shared: equal
-    // enclosures may hold two values.
-    let same_row = match (b.point_weights(), c.point_weights()) {
-        (Some(b), Some(c)) if backward => b.iter().rev().eq(c),
-        (Some(b), Some(c)) => b == c,
-        _ => false,
-    };
-    let shared_weights =
-        same_row || (b.constant_weight().is_some() && c.constant_weight().is_some());
+    // Weights that are not numbers are not shown to be shared, since
+    // equal enclosures may hold two values: what the two rows differ by
+    // is charged below, and nothing is refused for it here.
+    let numbers = b.point_weights().zip(c.point_weights());
+    let shared_weights = match numbers {
+        Some((b, c)) if backward => b.iter().rev().eq(c),
+        Some((b, c)) => b == c,
+        None => b.held_weights().len() == c.held_weights().len(),
+    } || (b.constant_weight().is_some() && c.constant_weight().is_some());
     let shared_knots = if backward {
         b.knots_f64_interim()
             .is_reflection_of(c.knots_f64_interim())
@@ -13084,6 +13139,11 @@ fn seam_envelope<T: Decide>(
     for (i, pc) in c.control().iter().enumerate() {
         let pb = b.control()[if backward { n - 1 - i } else { i }];
         hull = hull.max((pb - *pc).norm());
+    }
+    if numbers.is_none() {
+        let row = b.held_weights();
+        let row = (0..n).map(|i| row[if backward { n - 1 - i } else { i }]);
+        hull = hull + weight_rows_apart(&row.collect::<Vec<_>>(), c.held_weights(), c.control());
     }
     // Parameter map v(t) = v0 + rate·t vs the identity, or
     // vs `S − t` on a column run back (the reflection's sum, the
@@ -22540,3 +22600,6 @@ mod row_support_rows {
         );
     }
 }
+
+#[cfg(test)]
+mod weights_apart_rows;
