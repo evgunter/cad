@@ -1387,7 +1387,7 @@ fn spline_composite<T: Decide>(
 geom_core::decisions! {
     /// Whether a spline's span lies in a plane, read off its cover
     /// ([`lies_in_plane`]).
-    enum SplinePlaneRead {
+    pub(super) enum SplinePlaneRead {
         /// The question.
         InPlane,
         /// Its one reading: the cover's farthest support stands off the
