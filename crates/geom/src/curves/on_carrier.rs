@@ -1102,8 +1102,8 @@ impl<T: Decide> Curve3<T> {
 
     /// **The kinds whose foot is their nearest point, found in closed
     /// form** (a line, a circle): the one list [`Self::foot_is_nearest`],
-    /// [`Self::foot_holds_its_members`] and [`Self::distance_within`] read, matched exhaustively so a new
-    /// kind decides here.
+    /// [`Self::foot_holds_its_members`] and [`Self::distance_within`] read,
+    /// matched exhaustively so a new kind decides here.
     fn closed_form(&self) -> Option<ClosedForm<'_, T>> {
         match self {
             Self::Line(line) => Some(ClosedForm::Line(line)),
