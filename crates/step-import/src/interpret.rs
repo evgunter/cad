@@ -167,7 +167,7 @@ geom_core::decisions! {
         /// read for unit length within its rounding.
         LineDirectionUnit,
         /// The K row a placement frame's two directions are decided under where
-        /// `build_axes` mints it ([`crate::NormalizationKind::PlacementReMinted`]).
+        /// `build_axes` mints it.
         PlacementAxes,
         /// A recognized circle's frame: its plane's normal, a direction already,
         /// and its seam radial's part square to it, each length read at the
@@ -324,6 +324,13 @@ impl FileBand {
         self.run_eps
     }
 
+    /// Whether healing that moved a surface by at most `by` metres may have
+    /// moved it past the run's ε, so that the surface no longer reads at the
+    /// run's band as the file's own numbers do.
+    pub(crate) fn moves(self, by: f64) -> bool {
+        by.is_nan() || by > self.run_eps
+    }
+
     /// The band itself, for a kernel reading that takes one.
     pub(crate) fn band(self) -> Band {
         self.band
@@ -333,7 +340,13 @@ impl FileBand {
     /// decision `name`. A gap the band cannot read (a non-finite gap) is
     /// [`Read::InBand`]: nothing is decided from it.
     pub(crate) fn read(self, name: Reading, gap: f64) -> Read {
-        match k_stats::decide(name, Margin::of(gap.abs()), self.band) {
+        Self::read_at(name, gap, self.band)
+    }
+
+    /// [`Self::read`] at `band`: the run's own, for a reading that chooses
+    /// a form by whether it holds as it will be built.
+    pub(crate) fn read_at(name: Reading, gap: f64, band: Band) -> Read {
+        match k_stats::decide(name, Margin::of(gap.abs()), band) {
             Ok(sign) if sign.is_zero() => Read::Zero,
             Ok(_) => Read::Apart,
             Err(_) => Read::InBand,
@@ -679,6 +692,10 @@ pub enum AgreesAt {
     /// none is known, or the built edge runs out behind the printed one,
     /// which is its shape.
     NotOffered,
+    /// The miss is what is proved of the distance, and no ε_in is offered:
+    /// the printed curve leaves the edge that its two vertices bound, past one
+    /// of them or the other way round a loop.
+    LeavesItsEnds,
 }
 
 /// **What a miss with an ε_in is told in place of**, the edges read after it
@@ -847,7 +864,10 @@ pub enum Refusal {
 fn at_least(agrees_at: AgreesAt) -> &'static str {
     match agrees_at {
         AgreesAt::TheMiss => "",
-        AgreesAt::Found { .. } | AgreesAt::AsLongAsTheEdge | AgreesAt::NotOffered => "at least ",
+        AgreesAt::Found { .. }
+        | AgreesAt::AsLongAsTheEdge
+        | AgreesAt::NotOffered
+        | AgreesAt::LeavesItsEnds => "at least ",
     }
 }
 
@@ -1096,6 +1116,11 @@ impl Refusal {
                          the miss as one would reach the edge's own length"
                     ),
                     AgreesAt::NotOffered => format!("Recourse: {lever}"),
+                    AgreesAt::LeavesItsEnds => format!(
+                        "The printed curve runs past one of the edge's two vertices, or the other \
+                         way round between them. Recourse: {lever} with a curve that stays between \
+                         them"
+                    ),
                 }
             }
             Self::Ambiguous {

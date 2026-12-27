@@ -239,13 +239,16 @@ fn constraint<X, E>(read: impl FnOnce() -> Result<X, E>) -> Option<X> {
 /// **The nearest a face stands from `site`**: a lower bound on the
 /// distance of any of its points, topo's reading of it.
 ///
-/// The cover's ([`Cover::nearest_from`]) holds on every face. On a
-/// plane face the reading proves one more constraint: the distance from
-/// a point or a line, restricted to a plane, is strictly convex with its
-/// least at one point (the point's foot, the line's pierce), so where
-/// the face places that point definitely `Out` the face's least is its
-/// boundary's ([`boundary_cover`]), which a convex hull does not bound.
-/// A placement that is not a definite `Out` adds nothing.
+/// Where its boundary bounds the face, it is the boundary's nearest
+/// ([`boundary_nearest`]), and else its cover's ([`Cover::nearest_from`]),
+/// which holds on every face. Each is a lower bound on the face's least, the
+/// first off its boundary and the second off a larger region. The two are not
+/// both read, since their greater leaves the second in the expression of the
+/// first: over a box, the distance of a bore's rim from its axis would not be
+/// seen to be the bore's radius. On edges that are lines and conics the first
+/// was the greater wherever it was counted. On a spline edge it is a bound off
+/// the edge's control net and may be the lesser, and the reading is then less
+/// sharp, and still a bound.
 ///
 /// # Panics
 ///
@@ -257,14 +260,18 @@ pub fn face_nearest<T: geom_brep::ScalarLanes>(
     site: &geom::cover::Site<T>,
     band: Band,
 ) -> T {
-    let near = cover.nearest_from(site);
-    boundary_nearest(body, face, site, band).map_or(near, |bound| near.max(bound))
+    boundary_nearest(body, face, site, band).unwrap_or_else(|| cover.nearest_from(site))
 }
 
 /// **The nearest a plane face's boundary stands from `site`, where that
 /// bounds the face** ([`face_nearest`]): what topo reads of the nearest past
 /// the cover's own. `None` for any other face, and where the least point is
 /// not placed definitely `Out`.
+///
+/// The distance from a point or a line, restricted to a plane, is strictly
+/// convex with its least at one point (the point's foot, the line's pierce).
+/// So where the face places that point definitely `Out`, the face's least is
+/// its boundary's ([`boundary_cover`]), which a convex hull does not bound.
 ///
 /// # Panics
 ///
@@ -2763,8 +2770,10 @@ pub(crate) fn holds_points<T: Decide>(cover: &Cover<T>, points: &[Point3<T>], ba
                 band,
             )
         })
-        // This verdict is the answer's only record: a splice that dropped
-        // it would let two runs answer differently unseen.
+        // For a caller that keeps what it reads (a wedge) this verdict is
+        // the answer's only record: a splice that dropped it would let two
+        // runs answer differently unseen. A contact's touch is one question,
+        // and records its own answer (`geom_brep`'s `contact::touch`).
         .superseded();
         !matches!(
             read,
@@ -4064,9 +4073,9 @@ pub(crate) mod face_support_rows {
                 let s = local.x.hypot(local.y);
                 let tight = (s - charted.crossover).abs() >= 1e-12 || charted.crossover.is_nan();
                 let support =
-                    face_support_along(&turned.body, charted.face, Point3::origin(), e, band());
+                    face_support_along(&turned, charted.face, Point3::origin(), e, band());
                 hold("support", support, far, tight);
-                let aimed = face_cover_toward(&turned.body, charted.face, band(), unit(e)).unwrap();
+                let aimed = face_cover_toward(&turned, charted.face, band(), unit(e)).unwrap();
                 hold("aimed cover", Some(aimed.support(e)), far, tight);
                 let (_, beside, far) = reads[(i + 1) % reads.len()];
                 hold(

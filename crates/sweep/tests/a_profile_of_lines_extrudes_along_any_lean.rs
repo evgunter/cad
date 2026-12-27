@@ -49,7 +49,10 @@ fn area(corners: &[(f64, f64)]) -> f64 {
         / 2.0
 }
 
-fn validated<T: Decide>(plane: SketchPlane<T>, loops: Vec<ProfileLoop<T>>) -> ValidatedProfile<T> {
+fn validated<T: geom::StoresFoot>(
+    plane: SketchPlane<T>,
+    loops: Vec<ProfileLoop<T>>,
+) -> ValidatedProfile<T> {
     Profile::new(plane, loops).validate(tol()).unwrap()
 }
 
@@ -140,7 +143,7 @@ fn a_lean_in_the_band_builds_from_lines_and_escalates_from_an_arc() {
     let err = along(vec![disc.into()], v).expect_err("an arc's wall needs the lean decided");
     assert!(
         matches!(&err, ExtrudeError::ExtrusionEscalated { source }
-            if source.predicate == Some(ExtrusionRead::Obliquity.erased())),
+            if source.predicate == ExtrusionRead::Obliquity.erased()),
         "{err:?}"
     );
 }

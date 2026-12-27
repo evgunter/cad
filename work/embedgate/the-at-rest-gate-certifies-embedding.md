@@ -1615,6 +1615,39 @@ that it is. That test then changes, and PARTING's
 `an-edge-lying-in-its-own-operands-face-reaches-the-parting-unrecorded`
 and `the-parting-reads-no-edge-lying-in-a-face-no-record-names` can move.
 
+## 2026-12-26 (from SECTARMS): one smooth wall that comes back on itself
+
+**At honest gaps the certificate gives out on its budget**, so a gate that
+asked it as it stands would refuse sound bodies: `clearance::embedded` on the
+plain bar below, 1e-3 m and 100 ε apart, answers
+`Refused(Budget { Pairs { max_cell_pairs: 65536 } })`.
+
+The body is a loft, a 0.4 m square bar that goes up one leg, over the top and
+down the other, with the legs leaning in to a waist. The wall inside the bend is
+one spline face with both legs on it. A slot through both legs leaves two rings
+on that face, whose sides run through the line where the legs are nearest. The
+gap is measured on the built wall. On main (`6530dffcc5b`), ε 1e-9, v-degree 2:
+
+| gap | bar, tier 3 | bar, `embedded` | slotted, tier 3 |
+|---|---|---|---|
+| 100 ε | passes | refused, 65,536 pairs | passes |
+| 5 ε | passes | refused, 65,536 pairs | passes |
+| 0.5 ε | passes | `Crosses(Coincidence)`, the wall and itself | passes |
+| 0 | passes | `Crosses(Coincidence)`, the wall and itself | passes |
+
+The 1e-3 m readings are from PR 10992's tree, which leaves the certificate as it is.
+`embedded` on the slotted bar at 1e-3 m gives out on its pairs too, and was not
+answered at the other gaps. Check 9 is right to pass the rings: it asks for
+loops apart along the wall. With the waist's stations 0 to 100 ε apart in place
+of the wall, the spline overshoots, the legs pass 20 mm through each other, tier
+3 passes that as well, and `embedded` says `Crosses`.
+
+`a_bar_whose_legs_touch_passes_at_rest` and
+`two_rings_that_touch_in_space_pass_at_rest`
+(`crates/sweep/tests/a_lofts_wall_that_comes_back_on_itself.rs`) pin that the bar
+passes at the four gaps and the slotted bar at 0, as what happens and not as
+right. They change with this gate.
+
 ## 2026-12-26 — a cut by an assembly whose pieces touch builds a solid that touches itself, with nothing on record (IMPORTGATE)
 
 Measured on main `dff6e10e1` through the Python API, the same at ε 1e-9,
@@ -1643,23 +1676,37 @@ passes at its defaults.
 **How it gets through.** The `⊔` finds the touch and records nothing of it,
 since it cannot clear two curved faces in reach of each other
 (`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`);
-the `∪` of the same two rods reports 8 coincidences there. The cut then reads the pair as
-touching and no more (`tool_parts`, `crates/topo/src/boolean/nary.rs`), and
-lets the two stand without asking for a record. The gate confirms records and
-searches for nothing.
+the `∪` of the same two rods reports 8 coincidences there. The cut then reads
+the pair as touching and no more (`tool_parts`,
+`crates/topo/src/boolean/nary.rs`), and lets the two stand without asking for a
+record. The gate confirms records and searches for nothing.
 
 **What it breaks.** `[topology.tiers]`: a finished body's boundary is embedded
-off its ties. The topo README discloses the gap in general (*Not yet*, under
-"A finished body"). It is not marked at `[topo.cut-material]`, whose "a touch
-that is on no record of the tool refuses" is not so here.
+off its ties. The gap is disclosed in general, there (*Not yet*, under "The
+embedding question") and in the topo README ("A finished body"). It is not
+marked at `[topo.cut-material]`, whose "a touch that is on no record of the
+tool refuses" is not so here.
 
 **How far it reaches.** Only where the touch line's ends lie clear of the
 target's faces did a cut build. Where the line runs through a face of the
 target (two such holes through a plate) every cut tried refused. Two blocks
 that touch along an edge are recorded by the `⊔`, and their cuts and unions
-pass tier 3′ or refuse. No union through the touch built an unsound body: it
-refused, or the block swallowed the touch and the result passed.
+pass tier 3′ or refuse. Unions along such a line refused, or the block
+swallowed the touch and the result passed. A plate and a rod on it, assembled
+and then bridged, refuse too (`result_invalid`, an unrecorded edge crossing);
+so do pieces that overlap and a block that joins them (`join_desync`).
 
-**Pin for this row:** `block − (rod ⊔ rod)` refuses at the gate, or carries a
-record of the line and passes tier 3′. Whether branch `embedgate/gate` already
-refuses it was not run.
+**A union does it where the pieces touch at points** (ε 1e-9). `p` is a rod
+of radius 0.5 along `z`, `z` in `[0, 1.5]`, less an equal rod along `y`; `q` is
+the same over `[-1.5, 0]`. They touch at `(±0.5, 0, 0)`.
+
+| the union | answer |
+|---|---|
+| `(p ⊔ q) ∪ bar`, the bar `[-0.1, 0.1]² × [-1, 1]` | one solid, tier 3 passes, **tier 3′ refuses with 2 findings**, two vertices at one position each |
+| `(p ⊔ q) ∪ block`, the block `[0.2, 2] × [-2, 2]²` | one solid, tier 3′ refuses with 1, at `(-0.5, 0, 0)` |
+| either, with the rod cut in one go in place of `p ⊔ q` | the same volume, tier 3′ passes |
+| `∪ [p, q, bar]` | refuses (`node_unbuilt`) |
+
+**Pins for this row:** `block − (rod ⊔ rod)` and `(p ⊔ q) ∪ bar` each refuse at
+the gate, or carry a record of the touch and pass tier 3′. Whether branch
+`embedgate/gate` already refuses them was not run.

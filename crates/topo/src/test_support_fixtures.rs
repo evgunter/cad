@@ -276,11 +276,11 @@ fn cone_rim(
 ) -> (EdgeCurveSpec<f64>, crate::geometry::SurfaceKey) {
     let r = k * (z - apex);
     // The rim's axis is `±z` and `x` lies square to it, so the frame is
-    // stated about the held axis, not squared.
+    // stated about the held axis.
     let held = |axis: Vec3<f64>| {
         geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
             Point3::new(0.0, 0.0, z),
-            geom_core::UnitVec3::held(axis),
+            geom_core::UnitVec3::along(axis),
             Vec3::unit_x(),
         ))
     };
@@ -431,7 +431,7 @@ fn seamless_band_on_cone(
                 surface: Surface::Cone {
                     frame: geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
                         Point3::new(0.0, 0.0, apex),
-                        geom_core::UnitVec3::held(Vec3::unit_z()),
+                        geom_core::UnitVec3::along(Vec3::unit_z()),
                         Vec3::unit_x(),
                     )),
                     slope: geom::ConeSlope::fixture(k),
@@ -509,15 +509,21 @@ pub fn sphere_cap(z: f64, tol: Tol) -> (Body<f64>, FaceKey) {
 /// # Panics
 ///
 /// Where the fixture's own construction refuses (a kernel bug).
-pub fn sphere_cap_framed(z: f64, frame: geom::Frame<f64>, tol: Tol) -> (Body<f64>, FaceKey) {
+pub fn sphere_cap_framed<T: geom_core::Decide + crate::props::AtRestPolicy>(
+    z: f64,
+    frame: geom::Frame<T>,
+    tol: Tol,
+) -> (Body<T>, FaceKey) {
     use core::f64::consts::{FRAC_PI_2, PI};
     use geom_brep::CurveSelector;
+    let c = geom_core::test_support::fixture::<T>;
     let r = (1.0 - z.powi(2)).sqrt();
-    let on = |u: f64| Point3::new(r * geom_core::Real::cos(u), r * geom_core::Real::sin(u), z);
-    let mut body = Body::<f64>::new();
+    let at = |x: f64, y: f64, z: f64| Point3::new(x, y, z).map(c);
+    let on = |u: f64| at(r * geom_core::Real::cos(u), r * geom_core::Real::sin(u), z);
+    let mut body = Body::<T>::new();
     let seed = body.mvfs(on(0.0), geom_brep::FaceSense::ALONG).unwrap();
     let plane = body.add_surface(Surface::Plane {
-        frame: geom::Frame::new(Point3::new(0.0, 0.0, z), Vec3::unit_z(), Vec3::unit_x()),
+        frame: geom::Frame::new(at(0.0, 0.0, z), Vec3::unit_z(), Vec3::unit_x()),
     });
     body.set_face_surface(
         seed.face,
@@ -529,7 +535,7 @@ pub fn sphere_cap_framed(z: f64, frame: geom::Frame<f64>, tol: Tol) -> (Body<f64
     .unwrap();
     let carrier = body.add_surface(Surface::Sphere {
         frame,
-        radius: geom::Radius::fixture(1.0, tol),
+        radius: geom::Radius::fixture(T::one(), tol),
     });
     let half = |u0: f64| EdgeCurveSpec {
         description: EdgeDescriptionSpec::Intersection {
@@ -537,13 +543,13 @@ pub fn sphere_cap_framed(z: f64, frame: geom::Frame<f64>, tol: Tol) -> (Body<f64
             selector: CurveSelector::Witness(on(u0 + FRAC_PI_2)),
         },
         carrier: geom_brep::StatedCurve::new(Curve3::circle(
-            Point3::new(0.0, 0.0, z),
+            at(0.0, 0.0, z),
             Vec3::unit_z(),
-            geom_core::Size::fixture(r),
+            geom_core::Size::fixture(c(r)),
             Vec3::unit_x(),
         )),
-        param_start: u0,
-        param_end: u0 + PI,
+        param_start: c(u0),
+        param_end: c(u0 + PI),
     };
     let e = body
         .mev(
@@ -2021,7 +2027,9 @@ impl CylFrame {
     /// point's axial component and carries that subtraction's rounding
     /// into a direction the chart already names exactly.
     pub fn radial(&self, u: f64) -> Vec3<f64> {
-        geom::Frame::new(self.origin, self.axis, self.u_ref).radial(u)
+        geom::Frame::new(self.origin, self.axis, self.u_ref)
+            .radial(u)
+            .get()
     }
 
     /// The chart map `S(u, v) = origin + radial(u)·radius + axis·v`.
@@ -2571,17 +2579,23 @@ pub fn restate_geometry<T: Real>(body: &mut Body<T>, map: impl Fn(Stored, T) -> 
 /// On a curve or a surface that is none of these.
 #[cfg(feature = "test-support")]
 #[allow(clippy::panic)] // a fixture's own misuse
-pub fn stretched_along(
-    body: &Body<f64>,
+pub fn stretched_along<T: geom_core::Decide>(
+    body: &Body<T>,
     (o, k): (Point3<f64>, Vec3<f64>),
     ratio: f64,
     tol: Tol,
-) -> Body<f64> {
+) -> Body<T> {
     use geom::Curve3;
+    use geom_core::test_support::RawEnds as _;
+    let at = geom_core::test_support::fixture::<T>;
+    let o = Point3::new(at(o.x), at(o.y), at(o.z));
+    let k = Vec3::new(at(k.x), at(k.y), at(k.z));
+    let ratio = at(ratio);
     let mut out = body.clone();
-    let lift = |p: Point3<f64>| k * ((ratio - 1.0) * (p - o).dot(k));
-    let on = |x: f64| (x.abs() - 1.0).abs() < 1e-12;
-    let square = |x: f64| x.abs() < 1e-12;
+    let lift = |p: Point3<T>| k * ((ratio - T::one()) * (p - o).dot(k));
+    let off = |x: T, at: f64| (x.lo().abs() - at).abs().max((x.hi().abs() - at).abs());
+    let on = |x: T| off(x, 1.0) < 1e-12;
+    let square = |x: T| off(x, 0.0) < 1e-12;
     for (_, p) in &mut out.points {
         *p = *p + lift(*p);
     }
@@ -2607,7 +2621,7 @@ pub fn stretched_along(
                     );
                     (r, ratio * r)
                 };
-                let size = |x| geom_core::Size::new(x).unwrap();
+                let size = |x| geom_core::Size::fixture(x);
                 let ellipse = geom::Ellipse::new(c.frame(), size(u), size(v));
                 (Curve3::Ellipse(ellipse), (t0, t1))
             }
@@ -2619,7 +2633,7 @@ pub fn stretched_along(
                         square(l.dir.get().dot(k)),
                         "a line on or square to the axis"
                     );
-                    1.0
+                    T::one()
                 };
                 let origin = l.origin + lift(l.origin);
                 (Curve3::line(origin, l.dir), (along * t0, along * t1))
@@ -2632,7 +2646,7 @@ pub fn stretched_along(
     for key in keys {
         let restated = match *body.get_surface(key).unwrap() {
             Surface::Sphere { frame, radius } => {
-                assert!(on(frame.axis().dot(k)) && (frame.origin() - o).norm() < 1e-12);
+                assert!(on(frame.axis().dot(k)) && square((frame.origin() - o).norm()));
                 let radii = geom::SpheroidRadii::fixture(radius.get(), ratio * radius.get(), tol);
                 Surface::Spheroid { frame, radii }
             }

@@ -466,17 +466,25 @@ impl ClosedIn {
     /// Those of `chart`, decided at `band`.
     #[must_use]
     pub fn of<T: Decide>(chart: &NurbsSurface<T>, band: Band) -> Self {
-        let weights = chart.weights();
-        let alike = |a: T, b: T| {
-            let ends = |w: T| w.structure_ends().map(Ends::pair);
-            ends(a).is_some_and(|a| ends(b) == Some(a))
-        };
+        let weights = chart.held_weights();
+        // Alike as numbers: two equal brackets may hold two weights, under
+        // which the two ends are two curves, so the wall is read as open.
+        let alike = |a: T, b: T| a.point_value().is_some_and(|a| b.point_value() == Some(a));
         Self([ChartAxis::U, ChartAxis::V].map(|channel| {
             spline_net_closes(chart, channel, band)
                 && seam_rows(chart, channel)
                     .into_iter()
                     .all(|(a, b)| alike(weights[a], weights[b]))
         }))
+    }
+
+    /// Whether the wall closes in `channel`.
+    pub(crate) fn holds(self, channel: ChartAxis) -> bool {
+        let [u, v] = self.0;
+        match channel {
+            ChartAxis::U => u,
+            ChartAxis::V => v,
+        }
     }
 
     /// `chart` with its last row put on its first in each closed channel:
@@ -504,7 +512,7 @@ impl ClosedIn {
             chart.knot_values_u().clone(),
             chart.knot_values_v().clone(),
             control,
-            chart.weights().to_vec(),
+            chart.held_weights().to_vec(),
         )
         .map(Some)
         .map_err(|_| SplineFaceRefusal::Unread("the chart closed on its seam forms no net"))
@@ -707,7 +715,7 @@ fn sheet<T: Decide>(carrier: &Curve3<T>) -> Option<NurbsSurface<T>> {
     let twice = NonZeroUsize::new(2)?;
     let across = Knots::new(vec![(T::zero(), twice), (T::one(), twice)], 1).ok()?;
     let control = net.control().iter().flat_map(|&p| [p, p]).collect();
-    let weights = net.weights().iter().flat_map(|&w| [w, w]).collect();
+    let weights = net.held_weights().iter().flat_map(|&w| [w, w]).collect();
     NurbsSurface::new(net.knot_values().clone(), across, control, weights).ok()
 }
 

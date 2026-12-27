@@ -89,15 +89,18 @@ use std::num::NonZeroUsize;
 use std::ops::Range;
 use std::sync::Arc;
 
+use geom_core::k_stats::OpenRuns;
+
 use crate::body::Body;
 use crate::chain_parity::{
-    ChainPiece, ChainSideStop, ChainSideUnread, Gap, Pending, PieceBox, RayQuery, Side, gap,
-    ray_parity_as, read_side,
+    ChainPiece, ChainSideStop, ChainSideUnread, Gap, PieceBox, RayQuery, Side, gap, in_band,
+    ray_parity_as, read_side, stops,
 };
 use crate::entity::{FaceKey, LoopKey};
 use crate::joint::Deck;
 use crate::joint::Winding;
 use crate::pcurves::{Lift, RingMiss, RingPlacementError, Shift, SplineTrimGap};
+use crate::surface_boundary::SurfaceWalk;
 use crate::validate::decide;
 use geom_brep::recourse::{End, ReadAt, RefusedArm, undecided_at};
 
@@ -162,6 +165,15 @@ impl Rect {
         let u = (self.u.0.max(other.u.0), self.u.1.min(other.u.1));
         let v = (self.v.0.max(other.v.0), self.v.1.min(other.v.1));
         (u.0 <= u.1 && v.0 <= v.1).then_some(Self { u, v })
+    }
+
+    /// The least box that holds both.
+    fn hull(self, other: Self) -> Self {
+        let hull = |a: (f64, f64), b: (f64, f64)| (a.0.min(b.0), a.1.max(b.1));
+        Self {
+            u: hull(self.u, other.u),
+            v: hull(self.v, other.v),
+        }
     }
 
     /// This window and a [`THIN`]th of it more each way: past every point it
@@ -537,7 +549,7 @@ pub(crate) fn bezier_cells<T: Decide<Value = T>>(chart: &NurbsSurface<T>) -> Opt
     if pu == 0 || pv == 0 || nu == 0 || nv == 0 {
         return None;
     }
-    let (control, weights) = (chart.control(), chart.weights());
+    let (control, weights) = (chart.control(), chart.held_weights());
     // A NaN coordinate drops out of this fold, which only places the
     // centre: the net keeps the NaN, so its cells' floors are the poison
     // and their extents NaN, leaves of the walk.
@@ -721,8 +733,7 @@ impl<S: Decide<Value = S>> Piece<S> {
                 (lo.is_finite() && hi.is_finite()).then_some((lo, hi))
             };
             let (u, v) = (held(x)?, held(y)?);
-            r.u = (r.u.0.min(u.0), r.u.1.max(u.1));
-            r.v = (r.v.0.min(v.0), r.v.1.max(v.1));
+            r = r.hull(Rect { u, v });
         }
         Some(r)
     }
@@ -946,11 +957,10 @@ impl<T: Decide> TrimChart<T> {
     /// [`Self::chain_wound`]'s.
     fn drawn(
         &self,
-        body: &Body<T>,
         lift: &Lift<T>,
     ) -> Result<WoundChain<side::revolved::Drawn<T::Value>>, SplineTrimGap> {
         use side::revolved::{Drawn, Image, Part};
-        self.wound(body, lift, |_, row| {
+        self.wound(lift, |_, row| {
             let (t0, t1) = row.params();
             let image = Image {
                 pcurve: geom_core::scalar_map::MapScalar::projected(row.image.placed()?)?,
@@ -970,8 +980,8 @@ impl<T: Decide> TrimChart<T> {
     /// winds; a row is moved by a period on a channel the chart is not
     /// decided closed in, or onto the twin sheet; or an image has no
     /// piece reading.
-    fn chain(&self, body: &Body<T>, lift: &Lift<T>) -> Result<Chain<T::Value>, SplineTrimGap> {
-        if !self.winding(body, lift)?.is_zero() {
+    fn chain(&self, lift: &Lift<T>) -> Result<Chain<T::Value>, SplineTrimGap> {
+        if !Self::winding(lift)?.is_zero() {
             return Err(SplineTrimGap::NoClosedLift);
         }
         // A fit among the rows charges every reading of the trim this
@@ -981,28 +991,23 @@ impl<T: Decide> TrimChart<T> {
             .find_map(|row| geom_brep::FitAllowance::of_image(row.image.stored_form(), self.band));
         #[cfg(test)]
         let allowance = allowance.filter(|_| !mutant("spline-trim-chain-fit-dropped"));
-        self.chain_wound(body, lift).map(|wound| Chain {
+        self.chain_wound(lift).map(|wound| Chain {
             pieces: wound.pieces,
             allowance,
             rows: wound.rows,
         })
     }
 
-    /// How far `lift`'s loop winds: its joint elements composed once
-    /// around. A skipped placeholder's joints are the identity
-    /// (`Lift::read_past_placeholders`), so the members' elements wind
-    /// as the whole loop's.
+    /// How far `lift`'s loop winds ([`Lift::winding`]). A half-edge that the
+    /// lift leaves out, a placeholder's or one between two members of a surface
+    /// cycle, has its element in the sum.
     ///
     /// # Errors
     ///
-    /// [`SplineTrimGap::NoClosedLift`]: the lift is empty or lacks a
-    /// joint element.
-    fn winding(&self, body: &Body<T>, lift: &Lift<T>) -> Result<Winding, SplineTrimGap> {
-        if lift.is_empty() {
-            return Err(SplineTrimGap::NoClosedLift);
-        }
-        let elements: Option<Vec<_>> = lift.iter().map(|r| body.joint(r.half_edge)).collect();
-        Ok(Winding::of(elements.ok_or(SplineTrimGap::NoClosedLift)?))
+    /// [`SplineTrimGap::NoClosedLift`]: the lift is empty, or an open run.
+    fn winding(lift: &Lift<T>) -> Result<Winding, SplineTrimGap> {
+        let wound = lift.winding().filter(|_| !lift.is_empty());
+        wound.ok_or(SplineTrimGap::NoClosedLift)
     }
 
     /// **A loop's chain, closed or winding**: [`TrimChart::chain`]'s, and
@@ -1015,12 +1020,8 @@ impl<T: Decide> TrimChart<T> {
     /// [`TrimChart::chain`]'s, but a loop that winds a channel the chart
     /// is decided closed in reads; one through the twin sheet, or along a
     /// channel with no period, is [`SplineTrimGap::NoClosedLift`].
-    fn chain_wound(
-        &self,
-        body: &Body<T>,
-        lift: &Lift<T>,
-    ) -> Result<WoundChain<Piece<T::Value>>, SplineTrimGap> {
-        self.wound(body, lift, |i, row| {
+    fn chain_wound(&self, lift: &Lift<T>) -> Result<WoundChain<Piece<T::Value>>, SplineTrimGap> {
+        self.wound(lift, |i, row| {
             // An iso image's two ends, in its edge's forward order, as
             // the lift reads its joints: a corner's meet where a row
             // meets a column.
@@ -1053,11 +1054,10 @@ impl<T: Decide> TrimChart<T> {
     /// [`Self::chain_wound`]'s.
     fn wound<P: side::Stretch<T::Value>>(
         &self,
-        body: &Body<T>,
         lift: &Lift<T>,
         image: impl Fn(usize, &crate::pcurves::LiftedRow<T>) -> Option<Vec<P>>,
     ) -> Result<WoundChain<P>, SplineTrimGap> {
-        let deck = self.winding(body, lift)?.deck;
+        let deck = Self::winding(lift)?.deck;
         let period = |k: usize, n: i32| -> Result<T::Value, SplineTrimGap> {
             if n == 0 {
                 return Ok(T::Value::zero());
@@ -1203,15 +1203,12 @@ pub(crate) fn ring_decks<T: Decide>(
         bezier_cells(&chart.value_view()).ok_or_else(|| unread(None)(SplineTrimGap::NoCells))?;
     let sheet = TrimChart::of(surface, chart, band).map_err(unread(None))?;
     let trim = sheet
-        .trim(
-            sheet.chain(body, outer).map_err(unread(None))?,
-            PIECE_VISITS,
-        )
+        .trim(sheet.chain(outer).map_err(unread(None))?, PIECE_VISITS)
         .ok_or_else(|| unread(None)(SplineTrimGap::NoBox))?;
     rings
         .iter()
         .map(|&(ring, lift)| {
-            let chain = sheet.chain(body, lift).map_err(unread(Some(ring)))?;
+            let chain = sheet.chain(lift).map_err(unread(Some(ring)))?;
             let Some(first) = chain.pieces.first() else {
                 unreachable!("a chain read is not empty")
             };
@@ -1278,10 +1275,13 @@ pub enum CurvedSideWhy {
     /// A loop's stored rows do not lift ([`Lift::read`]): an edge has no
     /// image stored on the face, or a joint of a loop no element.
     Unlifted,
-    /// The one loop passes both singular points of a sphere or of a spindle
-    /// sheet, and is not shown to pass each of them once: it passes one more
-    /// than once, or a corner of it is not told from one ([`one_outline`]).
+    /// The face has both singular points of a sphere or of a spindle sheet, and
+    /// its boundary is one cycle with one corner at each, which either sense
+    /// bit bounds a region by.
     BothPoles,
+    /// The face has both singular points of a sphere or of a spindle sheet, and
+    /// one loop, a corner of which is not told from one of them.
+    PoleUntold,
     /// The chart or a loop's chain is not read ([`TrimChart::of`],
     /// [`TrimChart::chain_wound`]): the chart is decided closed in a channel
     /// it states no period for, or another (`Periods`); the outer loop lifts
@@ -1306,7 +1306,7 @@ impl CurvedSideWhy {
             Self::NotFound(gap) => End::NotYet(RefusedArm::Undecided(gap)),
             Self::NoOneRegion => End::Defect,
             Self::RanOut(_) => End::last_resort(geom_core::KERNEL_LIMIT_RECOURSE),
-            Self::Unlifted | Self::BothPoles | Self::Chain(_) => End::Text(
+            Self::Unlifted | Self::BothPoles | Self::PoleUntold | Self::Chain(_) => End::Text(
                 geom_core::NOT_YET_ENDING.into(),
                 Ok(geom_core::ladder::Refusal::Limit),
             ),
@@ -1343,8 +1343,14 @@ impl CurvedSideWhy {
                 ),
                 Self::BothPoles => write!(
                     f,
-                    "{SIDE} cannot be read: its boundary passes both poles of its surface, and \
-                     is not shown to pass each of them just once{}",
+                    "{SIDE} cannot be read: its boundary passes each pole of its surface just \
+                     once, so what is on either side of it is alike{}",
+                    ended()
+                ),
+                Self::PoleUntold => write!(
+                    f,
+                    "{SIDE} cannot be read: it reaches both poles of its surface, and a corner \
+                     of it is too near one to tell whether it is at it{}",
                     ended()
                 ),
                 Self::Chain(gap) => {
@@ -1435,50 +1441,99 @@ pub(crate) fn chart_side<T: Decide>(
     let Some(chart) = surface.spline_chart() else {
         let sheet = TrimChart::revolved(surface, band).ok_or(ChartSideUnread::NoChart)?;
         let on = surface.value_view();
-        let chain = |lift: &Lift<T>| sheet.drawn(body, lift);
+        let chain = |lift: &Lift<T>| sheet.drawn(lift);
         let on = || side::revolved::Revolved(&on);
-        let both = passes_both_poles(view, surface, band);
-        return face_side(view, &sheet, on, chain, both, band);
+        let poles = PoleCorners::of(view, surface, band).filter(PoleCorners::both);
+        return face_side(view, &sheet, on, chain, poles, band);
     };
     let sheet = TrimChart::of(surface, chart, band).map_err(ChartSideUnread::of_chain)?;
     let on = chart.value_view();
-    let chain = |lift: &Lift<T>| sheet.chain_wound(body, lift);
-    face_side(view, &sheet, || side::Net::of(&on), chain, false, band)
+    let chain = |lift: &Lift<T>| sheet.chain_wound(lift);
+    face_side(view, &sheet, || side::Net::of(&on), chain, None, band)
 }
 
-/// Whether the loops of the face `view`, taken together, pass both singular
-/// points of its surface, a sphere's or a spindle sheet's: an image ends at
-/// each ([`at_poles`]). One that is not told to be off a point counts as at
-/// it.
-fn passes_both_poles<T: Decide>(
-    view: crate::FaceView<'_, T>,
-    surface: &Surface<T>,
-    band: Band,
-) -> bool {
-    let Ok(area) = view.area_loops() else {
-        return false;
-    };
-    let body = view.body();
-    let mut met = [false; 2];
-    for half_edge in area.cycles().flat_map(|(lp, _)| lp.cycle_loop().cycle()) {
-        let Some(corner) = body.half_edge_start_point(half_edge) else {
-            continue;
-        };
-        let v = || {
-            let stored = body.pcurve(half_edge)?;
-            let (start, end) = stored.params();
-            let on = body.get_edge(body.get_half_edge(half_edge)?.edge)?;
-            let entry = if on.he_plus == half_edge { start } else { end };
-            Some(stored.pcurve().eval(entry).y)
-        };
-        let Some(at) = at_poles(surface, corner, v, band) else {
-            return false;
-        };
-        for (met, at) in met.iter_mut().zip(at) {
-            *met |= at != Some(false);
+/// **The corners that a face has at the two singular points of its
+/// surface**, cycle by cycle: a sphere's or a spheroid's poles, or a spindle
+/// sheet's apexes ([`at_poles`]).
+///
+/// An edge that the face lies on both sides of bounds nothing, so the cycles
+/// are read without it ([`crate::surface_boundary::surface_cycles`]): a seam
+/// from a pole to a hole joins the hole to an outline through that pole, and
+/// the one loop is two cycles. A singular point that only such edges reach is
+/// inside the face.
+pub(crate) struct PoleCorners {
+    walks: Vec<SurfaceWalk>,
+    /// How many corners the face has at each point where each cycle passes it.
+    /// An edge that a pass turns through parts it into two.
+    corners: Vec<[usize; 2]>,
+    /// Whether each point is inside the face.
+    inside: [bool; 2],
+    /// Whether every corner is told to be at a point or off it. One that is
+    /// not counts as at it.
+    told: bool,
+}
+
+impl PoleCorners {
+    /// The corners of the face `view`; `None` on a surface that has not two
+    /// singular points, or where the face's boundary does not walk, which is
+    /// tier 1's.
+    pub(crate) fn of<T: Decide>(
+        view: crate::FaceView<'_, T>,
+        surface: &Surface<T>,
+        band: Band,
+    ) -> Option<Self> {
+        if !matches!(
+            surface,
+            Surface::Sphere { .. } | Surface::Spheroid { .. } | Surface::Spindle { .. }
+        ) {
+            return None;
         }
+        let body = view.body();
+        let walks = crate::surface_boundary::surface_walks(body, view.key()).ok()?;
+        let area = view.area_loops().ok()?;
+        let (mut corners, mut told) = (vec![[0; 2]; walks.len()], true);
+        let mut met = [false; 2];
+        for half_edge in area.cycles().flat_map(|(lp, _)| lp.cycle_loop().cycle()) {
+            let corner = body.half_edge_start_point(half_edge)?;
+            let v = || {
+                let stored = body.pcurve(half_edge)?;
+                let (start, end) = stored.params();
+                let on = body.get_edge(body.get_half_edge(half_edge)?.edge)?;
+                let entry = if on.he_plus == half_edge { start } else { end };
+                Some(stored.pcurve().eval(entry).y)
+            };
+            let at = at_poles(surface, corner, v, band)?;
+            told &= !at.contains(&None);
+            let at = at.map(|at| at != Some(false));
+            let cycle = walks.iter().position(|w| w.entered().contains(&half_edge));
+            for pole in 0..2 {
+                met[pole] |= at[pole];
+                if let Some(cycle) = cycle {
+                    corners[cycle][pole] += usize::from(at[pole]);
+                }
+            }
+        }
+        let passed = |pole: usize| corners.iter().any(|corners| corners[pole] > 0);
+        Some(Self {
+            inside: [0, 1].map(|pole| met[pole] && !passed(pole)),
+            walks,
+            corners,
+            told,
+        })
     }
-    met == [true; 2]
+
+    /// Whether the face has both points, on its cycles or inside it.
+    fn both(&self) -> bool {
+        let on = |pole: usize| self.corners.iter().any(|corners| corners[pole] > 0);
+        [0, 1].iter().all(|&pole| self.inside[pole] || on(pole))
+    }
+
+    /// Whether the face is one cycle with one corner at each of the points,
+    /// each told: neither side of the cycle holds a point, so it encodes no
+    /// side.
+    pub(crate) fn one_each(&self) -> bool {
+        self.told && self.corners == [[1; 2]]
+    }
 }
 
 /// **Which of `surface`'s two singular points a loop is at where it passes
@@ -1519,8 +1574,30 @@ pub(crate) fn at_poles<T: Decide>(
 }
 
 /// [`chart_side`]'s reading of the face `view` on `sheet`, whose chart is
-/// `on` and whose loops' chains `chain` reads. Where they pass `both` poles
-/// ([`passes_both_poles`]), they are held to [`one_outline`].
+/// `on` and whose loops' chains `chain` reads. `poles` where the face has both
+/// of its surface's.
+///
+/// **What tells such a face's bit.** A chain turns at a pole by the face's own
+/// bit ([`Lift::read`]). Under the other bit each corner at the upper pole
+/// turns one period further and each at the lower one period less, and a pole
+/// inside the face, which only edges on both sides of it reach, counts as two
+/// corners at the least. So with `up` and `down` corners the loops wind
+/// `up − down` periods in all where they should wind none, and
+/// [`strip_channel`] refuses them. Where both are `k`, they wind `1 − k` times
+/// round the face and `−k` times round what is off it:
+///
+/// - `k = 1`: neither pole is inside, and what is off the face is as good a
+///   region. One cycle encodes no side; more have too many outlines
+///   ([`one_outline`]).
+/// - `k = 2`: once round the face and twice round the rest. The reader refuses
+///   it at any clear point that it finds off the face ([`side`]). That is
+///   evidence and no certificate: a lone loop passes whose every remainder is
+///   too thin to hold one.
+/// - `k > 2`: more than once round every point, and none is read.
+///
+/// The outlines are counted whatever `k` is. A hole that is a loop of its own
+/// runs the same way under either bit, so it counts as an outline under the
+/// wrong one however thin it is, and that is no agreement among points.
 ///
 /// # Errors
 ///
@@ -1530,50 +1607,92 @@ fn face_side<T: Decide, C: side::Chart<T::Value>>(
     sheet: &TrimChart<T>,
     on: impl Fn() -> C,
     chain: impl Fn(&Lift<T>) -> Result<WoundChain<C::Stretch>, SplineTrimGap>,
-    both: bool,
+    poles: Option<PoleCorners>,
     band: Band,
 ) -> Result<Sign, ChartSideUnread> {
     let body = view.body();
     let area = view.area_loops().map_err(|_| ChartSideUnread::NoOutline)?;
-    let mut read = Vec::new();
-    for (lp, _) in area.cycles() {
-        let lift = Lift::read(body, lp.key())
-            .map_err(|_| ChartSideUnread::Refused(CurvedSideWhy::Unlifted))?;
+    let read = |lift: Result<Lift<T>, crate::pcurves::LiftGap>| {
+        let lift = lift.map_err(|_| ChartSideUnread::Refused(CurvedSideWhy::Unlifted))?;
         let wound = chain(&lift).map_err(ChartSideUnread::of_chain)?;
         let rows = TrimChart::edges(body, &lift, &wound.rows).map_err(ChartSideUnread::of_chain)?;
-        read.push((wound, rows));
-    }
-    let decks: Vec<_> = read.iter().map(|(wound, _)| wound.deck).collect();
-    let strip = strip_channel(&decks, sheet.periods.map(|p| p.is_some()))?;
-    let loops: Vec<_> = read
-        .iter()
-        .map(|(wound, rows)| side::Loop {
-            pieces: &wound.pieces,
-            rows,
-        })
-        .collect();
-    if both && loops.len() == 1 {
-        return Err(ChartSideUnread::Refused(CurvedSideWhy::BothPoles));
-    }
-    let side = loops_side(sheet, on(), &loops, strip, band).map_err(ChartSideUnread::Refused)?;
-    if both {
-        let alone = |k: usize| loops_side(sheet, on(), &loops[k..=k], None, band);
+        Ok((wound, rows))
+    };
+    let whole = || {
+        let lifts = area.cycles().map(|(lp, _)| Lift::read(body, lp.key()));
+        lifts.map(read).collect::<Result<Vec<_>, _>>()
+    };
+    // What a pole leaves unread is said of loops that are read and close: one
+    // that does not is refused for that, as with no pole on it.
+    let refused = |why| {
+        let decks: Vec<_> = whole()?.iter().map(|(wound, _)| wound.deck).collect();
+        strip_channel(&decks, sheet.periods.map(|p| p.is_some()))?;
+        Err(ChartSideUnread::Refused(why))
+    };
+    let chains = match poles {
+        // Not both poles: nothing turns by the face's bit at two of them.
+        None => return Ok(chains_side(sheet, on(), &whole()?, band)?.1),
+        Some(poles) if !poles.told && area.cycles().count() == 1 => {
+            return refused(CurvedSideWhy::PoleUntold);
+        }
+        // `k = 1`, one cycle.
+        Some(poles) if poles.corners == [[1; 2]] => return refused(CurvedSideWhy::BothPoles),
+        // Any `k`, neither pole inside.
+        Some(poles) if poles.inside == [false; 2] => {
+            let walks = poles.walks.iter();
+            walks
+                .map(|walk| read(Lift::read_surface_cycle(body, view.key(), walk)))
+                .collect::<Result<_, _>>()?
+        }
+        // `k > 1`, a pole inside: the cycles alone do not close about it.
+        Some(_) => whole()?,
+    };
+    let (strip, side) = chains_side(sheet, on(), &chains, band)?;
+    // A lone chain is its own outline.
+    if chains.len() > 1 {
+        let decks: Vec<_> = chains.iter().map(|(wound, _)| wound.deck).collect();
+        let alone = |k: usize| loops_side(sheet, on(), &[as_loop(&chains[k])], None, band);
         one_outline(&decks, strip, side, alone).map_err(ChartSideUnread::Refused)?;
     }
     Ok(side)
 }
 
-/// **The loops of a face that pass both poles have one outline**, their side
-/// read as `side`.
+/// A loop's chain, and the edges that its rows are.
+type Chained<P, S> = (WoundChain<P>, Vec<side::Row<S>>);
+
+fn as_loop<P, S: Real>((wound, rows): &Chained<P, S>) -> side::Loop<'_, S, P> {
+    side::Loop {
+        pieces: &wound.pieces,
+        rows,
+    }
+}
+
+/// The side that `chains` on `sheet`, whose chart is `on`, bound together, and
+/// the channel they wind.
 ///
-/// A loop turns at a pole by the face's own bit ([`Lift::read`]): the other
-/// bit's turn is one period more at one pole and one less at the other. So
-/// loops that pass both close under either bit, on two different regions of
-/// the chart, and the winding alone agrees with each. The wrong one is in two
-/// pieces, each wound as a region is: a lune with a hole becomes the lune
-/// beside it and the disc in the hole, and a band between two rims, each
-/// through a pole, becomes two discs. So what is asked is how many outlines
-/// there are.
+/// # Errors
+///
+/// [`chart_side`]'s, past the chart's and the chains' own.
+fn chains_side<T: Decide, C: side::Chart<T::Value>>(
+    sheet: &TrimChart<T>,
+    on: C,
+    chains: &[Chained<C::Stretch, T::Value>],
+    band: Band,
+) -> Result<(Option<Channel>, Sign), ChartSideUnread> {
+    let decks: Vec<_> = chains.iter().map(|(wound, _)| wound.deck).collect();
+    let strip = strip_channel(&decks, sheet.periods.map(|p| p.is_some()))?;
+    let loops: Vec<_> = chains.iter().map(as_loop).collect();
+    let side = loops_side(sheet, on, &loops, strip, band).map_err(ChartSideUnread::Refused)?;
+    Ok((strip, side))
+}
+
+/// **A face on both poles has one outline**, the side of its chains read as
+/// `side`: its surface cycles, or its whole loops where a pole is inside it.
+/// Under the wrong bit ([`face_side`]) cycles that have one corner at each pole
+/// close on two pieces, each wound as a region is: a lune with a hole becomes
+/// the lune beside it and the disc in the hole, and a band between two rims,
+/// each through a pole, becomes two discs. So what is asked is how many
+/// outlines there are.
 ///
 /// Without a `strip` one loop, read `alone`, runs as the outline and every
 /// other against it. With one, the two loops that wind it, one each way
@@ -1705,7 +1824,7 @@ impl<S: Decide<Value = S>> Trim<S> {
         let mut chains = Vec::new();
         for (lp, _) in view.area_loops().ok()?.cycles() {
             let lift = Lift::read_past_placeholders(body, lp.key()).ok()?;
-            chains.push(sheet.chain(body, &lift).ok()?);
+            chains.push(sheet.chain(&lift).ok()?);
         }
         let mut chains = chains.into_iter();
         let outer = sheet.trim(chains.next()?, piece_visits)?;
@@ -1795,15 +1914,9 @@ impl<S: Decide<Value = S>> Trim<S> {
 
     /// The box of every piece; `None` where one has none.
     fn reach_of(pieces: &[Piece<S>]) -> Option<Rect> {
-        let mut reach = pieces.first()?.bbox()?;
-        for p in pieces {
-            let b = p.bbox()?;
-            reach = Rect {
-                u: (reach.u.0.min(b.u.0), reach.u.1.max(b.u.1)),
-                v: (reach.v.0.min(b.v.0), reach.v.1.max(b.v.1)),
-            };
-        }
-        Some(reach)
+        let (first, rest) = pieces.split_first()?;
+        rest.iter()
+            .try_fold(first.bbox()?, |reach, p| Some(reach.hull(p.bbox()?)))
     }
 
     /// **This outer trim with `rings` in its cover**, each moved by the
@@ -1964,12 +2077,12 @@ impl<S: Decide<Value = S>> Trim<S> {
             }
         };
         let reach = (room(su, du), room(sv, dv));
-        let mut pending = Pending::default();
+        let mut pending = OpenRuns::default();
         // The narrowest first, since each reads the cells it overlaps.
         for window in self.windows(q, reach).rev() {
             // Off the chart, a wider one may reach it.
             let Some(window) = window else { continue };
-            let arms = pending.read(
+            let arms = pending.hold_on(
                 || self.arms_over(cells, window, chart),
                 |arms| arms.as_ref().err().copied().flatten(),
             );
@@ -1980,21 +2093,21 @@ impl<S: Decide<Value = S>> Trim<S> {
             // way out long, so every piece's clearance is at most that:
             // it is decided past the band once, here. A wider window has a
             // longer way out, and is asked only where this one's is not.
-            let out = pending.read(
+            let out = pending.hold_on(
                 || self.exits_clear(q, window, arms, clear),
                 |out| out.err().flatten(),
             );
             if out.is_err() {
                 continue;
             }
-            pending.past();
+            pending.passed("this window's arms and its way out are decided");
             return if copies {
                 self.copies(at, arms, clear)
             } else {
                 self.copy(at, arms, clear)
             };
         }
-        pending.stops(ChainSideStop::NoWindow)
+        stops(pending, ChainSideStop::NoWindow)
     }
 
     /// `q`'s copy whose centre lies in the domain, a whole number of
@@ -2065,31 +2178,34 @@ impl<S: Decide<Value = S>> Trim<S> {
         window: Rect,
         band: Band,
     ) -> Result<(InfSpeed<S>, InfSpeed<S>), Option<Indeterminate>> {
-        let [ou, ov] = self.origin_value();
-        let [pu, pv] = self.period_values();
-        let (us, vs) = (
-            laps_onto(window.u, self.domain.u, pu),
-            laps_onto(window.v, self.domain.v, pv),
-        );
         let mut least: Option<(InfSpeed<S>, InfSpeed<S>)> = None;
-        for &du in &us {
-            for &dv in &vs {
-                // The whole window, moved: a part that its end cuts thin is
-                // read wider by its share of it ([`Rect::held_wide`]).
-                let moved = window.shifted(du, dv);
-                if moved.overlap(self.domain).is_none() {
-                    continue;
-                }
-                let (u, v) = window_arms(cells, moved.shifted(ou, ov), band)?;
-                least = Some(least.map_or((u, v), |(lu, lv)| {
-                    (
-                        InfSpeed::new(lu.get().min(u.get())),
-                        InfSpeed::new(lv.get().min(v.get())),
-                    )
-                }));
-            }
+        for moved in self.laps_of(window) {
+            let (u, v) = window_arms(cells, moved, band)?;
+            least = Some(least.map_or((u, v), |(lu, lv)| {
+                (
+                    InfSpeed::new(lu.get().min(u.get())),
+                    InfSpeed::new(lv.get().min(v.get())),
+                )
+            }));
         }
         least.ok_or(None)
+    }
+
+    /// `window`, about the origin, where the chart holds it: moved by each
+    /// whole number of periods that brings some of it into the domain. It is
+    /// the whole window each time, since a part that its end cuts thin is
+    /// read wider by its share of it ([`Rect::held_wide`]).
+    fn laps_of(&self, window: Rect) -> impl Iterator<Item = Rect> {
+        let [ou, ov] = self.origin_value();
+        let [pu, pv] = self.period_values();
+        let us = laps_onto(window.u, self.domain.u, pu);
+        let vs = laps_onto(window.v, self.domain.v, pv);
+        let domain = self.domain;
+        (us.into_iter())
+            .flat_map(move |du| vs.clone().into_iter().map(move |dv| (du, dv)))
+            .map(move |(du, dv)| window.shifted(du, dv))
+            .filter(move |moved| moved.overlap(domain).is_some())
+            .map(move |moved| moved.shifted(ou, ov))
     }
 
     /// The ways from `q` out of `window`, a window of [`Self::windows`]:
@@ -2155,10 +2271,10 @@ impl<S: Decide<Value = S>> Trim<S> {
         // A copy in band is decided past where another reads in: one copy in
         // is in, whatever the others read. The first in band is reported,
         // ahead of any stop.
-        let (mut pending, mut stopped) = (Pending::default(), None);
+        let (mut pending, mut stopped) = (OpenRuns::default(), None);
         for &du in &us {
             for &dv in &vs {
-                let side = pending.read(
+                let side = pending.hold_on(
                     || self.copy(q.shifted(du, dv), arms, band),
                     |side| match side {
                         Side::Near(why) => why.in_band(),
@@ -2167,7 +2283,7 @@ impl<S: Decide<Value = S>> Trim<S> {
                 );
                 match side {
                     Side::In => {
-                        pending.past();
+                        pending.passed("a copy reads in, whatever the others read");
                         return Side::In;
                     }
                     Side::Near(ChainSideUnread::Stopped(stop)) => {
@@ -2177,7 +2293,7 @@ impl<S: Decide<Value = S>> Trim<S> {
                 }
             }
         }
-        pending.in_band().unwrap_or(match stopped {
+        in_band(pending).unwrap_or(match stopped {
             Some(stop) => Side::Near(ChainSideUnread::Stopped(stop)),
             None => Side::Out,
         })
@@ -2287,19 +2403,13 @@ impl<T: Decide, S: Decide<Value = S>> ChainPiece<T> for Piece<S> {
 }
 
 /// Close the chain's gap to `to`: a segment from its last end, where
-/// that end is not `to` itself in homogeneous form, so the chain is
-/// continuous.
+/// that end is not `to` itself in homogeneous form
+/// ([`geom_core::Real::same_number`]), so the chain is continuous. A
+/// segment laid between two copies of one point has no length.
 fn close_gap<S: Decide<Value = S>, P: side::Stretch<S>>(chain: &mut Vec<P>, to: Node<S>) {
     if let Some(last) = chain.last() {
         let from = last.last();
-        let same = |a: S, b: S| {
-            let bits = |x: S| {
-                x.structure_ends()
-                    .map(|x| (x.lo().to_bits(), x.hi().to_bits()))
-            };
-            bits(a).is_some_and(|a| bits(b) == Some(a))
-        };
-        if !(0..3).all(|c| same(from[c], to[c])) {
+        if !(0..3).all(|c| from[c].same_number(to[c])) {
             chain.push(P::segment(from, to));
         }
     }
@@ -2403,7 +2513,7 @@ pub(crate) fn bezier_pieces<T: Decide<Value = T>>(
     let row = image
         .control()
         .iter()
-        .zip(image.weights())
+        .zip(image.held_weights())
         .map(|(c, &w)| [(c.x - ou) * w, (c.y - ov) * w, w])
         .collect();
     let control = refined(image.knot_values(), row, &add)?;
@@ -2474,7 +2584,7 @@ pub(crate) fn curve_cells<T: Decide<Value = T>>(
     let (p, origin) = (knots.degree(), *curve.control().first()?);
     let centre = origin - Point3::origin();
     let row = (curve.control().iter())
-        .zip(curve.weights())
+        .zip(curve.held_weights())
         .map(|(&c, &w)| {
             let d = c - origin;
             [d.x * w, d.y * w, d.z * w, w]
@@ -2535,13 +2645,8 @@ pub(crate) fn window_arms<T: Decide<Value = T>>(
     band: Band,
 ) -> Result<(InfSpeed<T>, InfSpeed<T>), Option<Indeterminate>> {
     let mut least: Option<(T, T)> = None;
-    for cell in cells {
-        let Some(part) = cell.rect.overlap(window) else {
-            continue;
-        };
-        #[cfg(test)]
-        probe::cell_read();
-        let surface = (cell.restricted(part.held_wide(window, cell.rect)).surface()).ok_or(None)?;
+    for surface in window_surfaces(cells, window) {
+        let surface = surface.ok_or(None)?;
         let floor = |x: T| {
             x.structure_ends()
                 .map(geom_core::Ends::pair)
@@ -2561,7 +2666,21 @@ pub(crate) fn window_arms<T: Decide<Value = T>>(
         .ok_or(None)
 }
 
-/// Counts the cells [`window_arms`] restricts, for rows.
+/// Each cell that `window` overlaps, restricted to it
+/// ([`Rect::held_wide`]); `None` for one that is not a surface.
+fn window_surfaces<T: Decide<Value = T>>(
+    cells: &[Patch<T>],
+    window: Rect,
+) -> impl Iterator<Item = Option<Surface<T>>> {
+    cells.iter().filter_map(move |cell| {
+        let part = cell.rect.overlap(window)?;
+        #[cfg(test)]
+        probe::cell_read();
+        Some(cell.restricted(part.held_wide(window, cell.rect)).surface())
+    })
+}
+
+/// Counts the cells [`window_surfaces`] restricts, for rows.
 #[cfg(test)]
 pub(crate) mod probe {
     use std::cell::Cell;
@@ -2669,5 +2788,36 @@ mod refine_rows {
             }
         }
         assert!(answered > 0, "the search refined no row");
+    }
+}
+
+#[cfg(test)]
+mod close_gap_rows {
+    use geom_core::sym::{ParamSymbol, SymBudget, with_session};
+    use geom_core::{Interval, Real as _, Sym};
+
+    use super::{Piece, close_gap};
+
+    /// **A gap is closed between two values that share their ends.** `x`
+    /// and `(x + x) − x` over a box have one pair of ends and were
+    /// computed two ways, so the segment between them is laid; between
+    /// `x` and itself none is. Red where the ends alone are compared.
+    #[test]
+    fn a_gap_between_two_computed_values_is_closed() {
+        let budget = SymBudget {
+            max_terms: 64,
+            max_degree: 8,
+        };
+        let (laid, _) = with_session(budget, || {
+            let over = Interval::from_bounds(1.0, 2.0);
+            let x = Sym::param_over(ParamSymbol::new(0xc105e), over, 1.0, 2.0);
+            let node = |u| [u, Sym::zero(), Sym::one()];
+            [x, (x + x) - x].map(|to| {
+                let mut chain = vec![Piece::segment(node(Sym::zero()), node(x))];
+                close_gap(&mut chain, node(to));
+                chain.len()
+            })
+        });
+        assert_eq!(laid, [1, 2]);
     }
 }

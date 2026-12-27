@@ -62,6 +62,14 @@ Rule 10's lines for single-reviewed units.
   and a marker whose site had gone. The review did not raise it, and the
   orchestrator merged on a compile check, with `scripts/run-gates.sh` not
   run.
+- **2026-12-25, PR 11092** (SCALAR, single, no letter logged). Its count of
+  how often a torus's faces claim it refused two sound bodies, and two slow
+  rows of `sweep` were red on main from its merge: a bend at `Sym` whose major
+  radius has a box of a micron, whose faces the count could not enter though
+  their closed form reads them (PR 11343), and a torus less a groove that only
+  touches it (PR 11325). The review found sound rings with a slot newly
+  refused, and neither of these. `sweep`'s slow set had not been run before
+  the merge, and the PR's body did not say so.
 - **2026-12-26, PR 11129** (SCALAR, M). Its gate refused sound unions of plain
   solids whose joined faces share a rim and no area, where one of them passes a
   point of that rim twice: 30 of 11,520 random orders, until PR 11305. Three
@@ -77,3 +85,16 @@ Rule 10's lines for single-reviewed units.
   found one sound body newly refused, a ring on its lowest circle, and none of
   these. The count that found them had been promised in the PR's body, and was
   taken after the merge.
+- **2026-12-26, PR 11260** (BOXFINISH, M). It made `geom-brep` read a graze of
+  a far-centred conic against a plane wrong at `f64`, at every seed: up to 182
+  of 2,000 poses at a centre 1e6 off. The new bound is read from the start of
+  the run, and over a whole turn that start is as far from the graze as the
+  centre is. A slow row was red on main from the merge. The review did not
+  raise it, and the hosted runs left the slow set out. ATTEMPTS found it five
+  hours later.
+- **2026-12-26, PR 11204** (SCALAR, M). It refused sound balls whose one loop
+  passes both poles and one of them twice: a hole on the revolve's seam, less a
+  wedge over both poles, until PR 11362. Of 2,537 results of 600 random scenes,
+  34 that built before it refused after. No row went red. The count of its own
+  that found nothing was over the faces of the fast sets, and no body there has
+  such a face. The review of PR 11306 met it the same day.

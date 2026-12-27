@@ -37,7 +37,7 @@
 //! [`Start`] is a first-class directed-point value — the bound entry.
 //! Using it is closing, structurally: `line_to(Start)`,
 //! `arc_to(Bulge { p: Start, b })`, `.tangent().arc_to(End { p: Start })`,
-//! `arc_onto(Start).toward(dx, dy)`, and the seam fillet
+//! `arc_onto(Start.arrives(toward(dx, dy)))`, and the seam fillet
 //! `.angle(θ).fillet(r).to(Start)`. There is deliberately no `close()`
 //! alias. The entry authors the first side; the seam is authored once,
 //! at the back, by the verb that targets `Start` — a leading
@@ -465,7 +465,7 @@ pub use family::{
 /// The complete-loop program forms are declared as table rows (they
 /// are `Entry → Closed` transitions), so they are defined in
 /// [`program`]; this module is their public home.
-pub use onto::{ArcOnto, ArcOntoStart, OntoTarget};
+pub use onto::{OntoTarget, StartArrives};
 pub use open::{Course, Joint, JointKind, Leg, OpenPath, PlanarChain};
 pub use order::{Closer, OrderFault};
 #[doc(inline)]
@@ -4985,7 +4985,8 @@ fn via_arc<T: Real>(
 /// the side of the departure the caller decided `b` lies on, with `d = b − a` resolved
 /// along and across `u` — no root. Δθ = 4·atan(X) with X the tangent of
 /// half the angle δ from `u` to the chord (the arc turns 2δ, so X is
-/// tan(θ/4)), [`crate::sugar::split_half_tan`]`(across, along, |d|)`.
+/// tan(θ/4)), read on the side that [`Gate::PathCollinearTarget`]
+/// decided ([`crate::sugar::split_half_tan_on_side`]).
 ///
 /// **Its endpoint facts are theorems** ([`crate::Facts::Registered`]):
 /// `‖a − c‖² = ρ²` because n̂ is a unit normal, and
@@ -5011,7 +5012,7 @@ fn tangent_arc<T: Real>(
     // bisector by the unit's rounding (a recorded keep,
     // `tangent-arcs-construction-reads-across-on-its-stored-unit`).
     let (along, across) = (u.dot(d), u.perp_dot(d));
-    let x = crate::sugar::split_half_tan(across, along, d.norm());
+    let x = crate::sugar::split_half_tan_on_side(side, across, along);
     let rho = d.norm_squared() / (T::from_f64(2.0) * across);
     // The tangents at the ends are the departure at `a` and, at `b`, the
     // departure reflected across the chord ([`crate::radial_from_tangent`]).
@@ -7406,6 +7407,27 @@ impl<T: Real> Departs<T> {
             Self::Free(at) | Self::Bound(at, _) => at,
         }
     }
+
+    /// **The start and end tangents of a leg lowered to a line** whose own
+    /// direction is `own`: it leaves along that, and arrives along the
+    /// direction it is held to leave along where one is bound, as a
+    /// `line_to` off it does ([`PartialPath::line_along_to_point`]), and
+    /// otherwise along its own.
+    fn straight(self, own: UnitVec2<T>) -> (UnitVec2<T>, UnitVec2<T>) {
+        match self {
+            Self::Free(_) => (own, own),
+            Self::Bound(_, bound) => (own, bound.dir),
+        }
+    }
+
+    /// An arc whose own data fix its departure, as it leaves here: checked
+    /// against a bound direction ([`BuiltArc::turn_checked`]).
+    fn arc(self, built: BuiltArc<T>) -> BuiltArc<T> {
+        match self {
+            Self::Free(_) => built,
+            Self::Bound(..) => built.turn_checked(),
+        }
+    }
 }
 
 impl<T: Decide, F: Flavor, A> PartialPath<T, HasPos<F>, A> {
@@ -7744,11 +7766,7 @@ impl<T: Decide, F: Flavor, A> PartialPath<T, HasPos<F>, A> {
     /// segment it stores ([`ArcVerbLeg`]): an arc's tangents are
     /// [`chord_tangents`] for its stored sweep and its arm the lever on
     /// its chord; a leg lowered to a line is a hop ([`hop_stride`]), its
-    /// start tangent its director and its arm its length. It arrives along
-    /// the direction it is held to leave along where one is bound, as a
-    /// `line_to` off it does ([`Self::line_along_to_point`]), and
-    /// otherwise along its director. An arc off a bound direction is
-    /// checked against it ([`BuiltArc::turn_checked`]).
+    /// tangents [`Departs::straight`]'s and its arm its length.
     fn arc_angles(
         departs: Departs<T>,
         target: Point2<T>,
@@ -7764,26 +7782,57 @@ impl<T: Decide, F: Flavor, A> PartialPath<T, HasPos<F>, A> {
                     start_arm: arm,
                     end,
                     arm,
-                    leaving: Drawn::Curve(Curve::Arc(match departs {
-                        Departs::Bound(..) => built.turn_checked(),
-                        Departs::Free(_) => built,
-                    })),
+                    leaving: Drawn::Curve(Curve::Arc(departs.arc(built))),
                 }
             }
             None => {
                 let hop = hop_stride(d)?;
+                let (start, end) = departs.straight(hop.director());
                 ArcVerbLeg {
-                    start: hop.director(),
+                    start,
                     start_arm: hop.length(),
-                    end: match departs {
-                        Departs::Bound(_, bound) => bound.dir,
-                        Departs::Free(_) => hop.director(),
-                    },
+                    end,
                     arm: hop.length(),
                     leaving: Drawn::Line(LineFrom::Pen(hop)),
                 }
             }
         })
+    }
+
+    /// **A curved leg whose own data fix its departure, to `p`**: the one
+    /// sequence of every such verb. The tip is asked whether a leg may
+    /// leave it before `leg` reads its data, and a bound direction then
+    /// checks the leg ([`Self::leaving_as_bound`]).
+    fn self_aiming_leg_to_point(
+        self,
+        p: Point2<T>,
+        site: &'static str,
+        leg: impl FnOnce(&Self, Departs<T>) -> Result<ArcVerbLeg<T>, PathError<T>>,
+        tol: Tol,
+    ) -> Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>> {
+        let departs = self.departs()?;
+        self.self_aiming_leg_may_leave(site)?;
+        let leg = leg(&self, departs)?;
+        self.leaving_as_bound(departs, &leg, tol)?
+            .curved_leg_to_point(p, leg, tol)
+    }
+
+    /// [`Self::self_aiming_leg_to_point`], closing at the entry, which
+    /// `leg` is handed. `seam` is what the verb's target said
+    /// ([`seam_joint`]).
+    fn self_aiming_leg_to_start(
+        self,
+        (site, closer): (&'static str, order::Closer),
+        seam: SeamArrival,
+        leg: impl FnOnce(&Self, Departs<T>, Point2<T>) -> Result<ArcVerbLeg<T>, PathError<T>>,
+        tol: Tol,
+    ) -> Result<ClosedLoop<T>, PathError<T>> {
+        let departs = self.departs()?;
+        self.self_aiming_leg_may_leave(site)?;
+        let p = self.core.start_target(closer)?;
+        let leg = leg(&self, departs, p)?;
+        self.leaving_as_bound(departs, &leg, tol)?
+            .curved_leg_to_start(p, leg, seam, tol)
     }
 
     /// **An `arc_to` whose data fix its departure, to `p`**, from any
@@ -7797,11 +7846,8 @@ impl<T: Decide, F: Flavor, A> PartialPath<T, HasPos<F>, A> {
         arc: impl FnOnce(&Self, Point2<T>) -> Result<Option<BuiltArc<T>>, PathError<T>>,
         tol: Tol,
     ) -> Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>> {
-        let departs = self.departs()?;
-        self.self_aiming_leg_may_leave(order::site::ARC_TO)?;
-        let leg = Self::arc_angles(departs, p, arc(&self, p)?)?;
-        self.leaving_as_bound(departs, &leg, tol)?
-            .curved_leg_to_point(p, leg, tol)
+        let leg = |tip: &Self, departs| Self::arc_angles(departs, p, arc(tip, p)?);
+        self.self_aiming_leg_to_point(p, order::site::ARC_TO, leg, tol)
     }
 
     /// The same leg, closing at the entry. `seam` is what the spec's
@@ -7814,12 +7860,9 @@ impl<T: Decide, F: Flavor, A> PartialPath<T, HasPos<F>, A> {
         arc: impl FnOnce(&Self, Point2<T>) -> Result<Option<BuiltArc<T>>, PathError<T>>,
         tol: Tol,
     ) -> Result<ClosedLoop<T>, PathError<T>> {
-        let departs = self.departs()?;
-        self.self_aiming_leg_may_leave(order::site::ARC_TO_START)?;
-        let p = self.core.start_target(order::Closer::Arc)?;
-        let leg = Self::arc_angles(departs, p, arc(&self, p)?)?;
-        self.leaving_as_bound(departs, &leg, tol)?
-            .curved_leg_to_start(p, leg, seam, tol)
+        let leg = |tip: &Self, departs, p| Self::arc_angles(departs, p, arc(tip, p)?);
+        let of = (order::site::ARC_TO_START, order::Closer::Arc);
+        self.self_aiming_leg_to_start(of, seam, leg, tol)
     }
 }
 

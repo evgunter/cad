@@ -68,14 +68,11 @@
 //!   it with no decision ([`Frame::new`]), where a degenerate statement
 //!   is poison. A line's `dir` is a [`geom_core::UnitVec3`], so its
 //!   parameter is arc length: a construction hands it a frame's axis, a
-//!   chord over its length ([`Line::chord`], the segment its span
-//!   `(0, length)`), or an isometry's image of a unit direction or a
-//!   swing in one frame's plane, each through its own door, which
-//!   measures its rounding at a point scalar ([`geom_core::UnitVec3`]'s
-//!   module docs); a stated `f64` direction
-//!   keeps its bits where it is unit to rounding and fails loud where it
-//!   is not ([`geom_core::UnitVec3::stated`]'s `None`, which the import
-//!   refuses typed).
+//!   chord ([`Line::chord`], the segment its span `(0, length)`), an
+//!   isometry's image of a direction or a swing in one frame's plane, and
+//!   a file hands it any three numbers that name one
+//!   ([`geom_core::UnitVec3::stated`], whose `None` the import refuses
+//!   typed).
 //!   **A cylinder's and a sphere's radius is decided where the
 //!   surface is minted**: the field is a [`Radius`], a size decided
 //!   positive on the run's band (an import's on the file's band, the

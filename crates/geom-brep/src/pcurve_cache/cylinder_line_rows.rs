@@ -44,7 +44,7 @@ fn line_at(surface: &Surface<f64>, phi: f64, off: f64, tilt: f64) -> Curve3<f64>
     let at = origin + Vec3::new(c, s, 0.0) * (radius.get() + off) + Vec3::new(0.0, 0.0, 0.3);
     Curve3::line(
         at,
-        geom_core::UnitVec3::squared(Vec3::new(-s, c, 0.0) * tilt + Vec3::unit_z()),
+        geom_core::UnitVec3::along(Vec3::new(-s, c, 0.0) * tilt + Vec3::unit_z()),
     )
 }
 
@@ -266,7 +266,7 @@ fn a_line_shown_off_its_rulings_on_the_wall_takes_the_projected_lane() {
     };
     let (s, c) = 0.7_f64.sin_cos();
     let dir = Vec3::unit_z() + Vec3::new(-s, c, 0.0) * (100.0 * band().escalate());
-    let carrier = Curve3::line(at - dir * 0.5, geom_core::UnitVec3::squared(dir));
+    let carrier = Curve3::line(at - dir * 0.5, geom_core::UnitVec3::along(dir));
     let Curve3::Line(line) = &carrier else {
         unreachable!("a line")
     };

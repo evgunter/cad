@@ -120,7 +120,7 @@ pub enum TraceStepFault {
     /// crossing runs along the direction bound before it.
     NoHeading,
     /// The verb does not run along a heading or about a centre to a
-    /// point it finds: a trace target in a tangent arc, an arc onto, a
+    /// point it finds: a trace target in a tangent arc or a
     /// fillet's spec, or a coordinate target in an arc.
     NotARun,
     /// The step heads along a trace the previous piece did not run onto.
@@ -258,6 +258,10 @@ impl core::fmt::Display for TraceStepFault {
                         f.write_str("the arc's sketch plane has no normal direction")?;
                         "rebuild the frame the sketch is drawn on"
                     }
+                    (OrthoAxis::Origin, _) => {
+                        f.write_str("the arc's centre is not a finite point")?;
+                        "draw the arc about a centre a finite distance off"
+                    }
                 }
             }
             TraceStepFault::Carrier(fault) => {
@@ -324,9 +328,7 @@ fn targets<S>(step: &ProgramStep<S>) -> Vec<&ProgramTarget<S>> {
         }
     }
     match step {
-        ProgramStep::LineTo(t)
-        | ProgramStep::EllipseTo { target: t, .. }
-        | ProgramStep::ArcOnto(t) => vec![t],
+        ProgramStep::LineTo(t) | ProgramStep::EllipseTo { target: t, .. } => vec![t],
         ProgramStep::ArcTo(spec)
         | ProgramStep::FilletArc { spec, .. }
         | ProgramStep::ArcFillet { spec, .. } => spec_target(spec).into_iter().collect(),
@@ -345,6 +347,8 @@ fn targets<S>(step: &ProgramStep<S>) -> Vec<&ProgramTarget<S>> {
         | ProgramStep::Line(_)
         | ProgramStep::Fillet(_)
         | ProgramStep::FarEndTo(_)
+        // Its target is written, never found from the pen.
+        | ProgramStep::ArcOnto(_)
         | ProgramStep::CloseTo => Vec::new(),
     }
 }
@@ -551,18 +555,15 @@ fn lift_vec<T: Decide>(v: Vec2<T>) -> Vec3<T> {
     Vec3::new(v.x, v.y, T::zero())
 }
 
-/// A pen's heading in the body's coordinates: the sketch heading,
-/// checked ([`geom_core::UnitVec3::checked`]), then carried by the face's
-/// rigid sketch frame ([`geom_core::UnitVec3::through_isometry`]). The
-/// heading is a [`geom_core::UnitVec2`] the replay minted, so in
-/// interval arithmetic it encloses a unit vector.
+/// A pen's heading in the body's coordinates: the sketch heading as a
+/// direction, turned by the face's rigid sketch frame
+/// ([`geom_core::RigidMotion::turn`]).
 fn heading_in_body<T: Decide>(
     face: &TracedFace<T>,
     heading: geom_core::UnitVec2<T>,
 ) -> geom_core::UnitVec3<T> {
-    geom_core::UnitVec3::checked(lift_vec(heading.get()))
-        .through_isometry(face.sketch_to_body.linear())
-        .0
+    face.sketch_to_body
+        .turn(geom_core::UnitVec3::along(lift_vec(heading.get())))
 }
 
 /// The frame plane's point and normal, in the body's coordinates.
@@ -631,7 +632,7 @@ fn about_the_meeting(fault: &TraceFault) -> bool {
         // The circle's own frame is read in the band before it is read
         // against anything.
         TraceFault::Escalated(diag) => {
-            diag.predicate != Some(topo::boolean::trace::TraceRead::CircleFrame.erased())
+            diag.predicate != topo::boolean::trace::TraceRead::CircleFrame.erased()
         }
         TraceFault::Unsupported { .. }
         | TraceFault::Unbounded { .. }

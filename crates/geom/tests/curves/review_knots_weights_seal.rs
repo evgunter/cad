@@ -86,15 +86,15 @@ macro_rules! shipped_walks_alike {
     }};
 }
 
-/// A curve's carried `f64` weight channel, C6's interim: the one read of
-/// it these rows make per family.
+/// A curve's weights as numbers: the one read of them these rows make per
+/// family.
 fn curve2_channel<T: geom_core::Real>(c: &NurbsCurve2<T>) -> Vec<f64> {
-    c.weights_f64_interim().to_vec()
+    c.point_weights().unwrap().to_vec()
 }
 
 /// [`curve2_channel`]'s surface twin.
 fn surface_channel<T: geom_core::Real>(s: &NurbsSurface<T>) -> Vec<f64> {
-    s.weights_f64_interim().to_vec()
+    s.point_weights().unwrap().to_vec()
 }
 
 fn curve2() -> NurbsCurve2<f64> {
@@ -148,7 +148,7 @@ fn the_plane_periodic_surface_and_approximated_walks_read_each_held_number() {
     );
     alike(
         c2.weights(),
-        c2i.weights(),
+        c2i.held_weights(),
         4,
         point,
         "NurbsCurve2: weights",

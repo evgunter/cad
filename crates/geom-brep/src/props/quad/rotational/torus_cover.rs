@@ -18,22 +18,46 @@ use geom_core::{Band, Decide, Interval, Real, Sign};
 pub struct TorusMemberQ<'f> {
     /// Its sense bit.
     pub sense: bool,
-    /// The face as the lane entered it.
-    pub face: &'f EnteredFaceQ,
+    /// What its area is read from.
+    pub face: TorusClaimQ<'f>,
     /// The member across each of its edges, loop by loop in the order the
     /// face holds them, by its place among the members; `None` where the
     /// edge leads off the region.
     pub across: Vec<Vec<Option<usize>>>,
 }
 
-/// One member before its rounds: its chains on the chart's lift, and its
+/// **What a face's area is read from** ([`torus_region_cover`]).
+pub enum TorusClaimQ<'f> {
+    /// The face as the lane entered it, read round by round.
+    Entered(&'f EnteredFaceQ),
+    /// A face whose closed form reads.
+    Measured {
+        /// Its area under its bit, enclosed.
+        area: Interval,
+        /// Its edges' lengths from above, loop by loop in the order the
+        /// face holds them.
+        lengths: Vec<f64>,
+    },
+}
+
+/// One member before its rounds: what its area is read from, and its
 /// boundary's edges.
 struct Member<'f> {
-    face: &'f EnteredFaceQ,
-    turns: Vec<[i64; 2]>,
-    lifts: Vec<LoopLift>,
-    connectors: Vec<[Interval; 2]>,
+    sense: bool,
+    area: Area<'f>,
     edges: Vec<Edge>,
+}
+
+/// What a member's area is read from: its closed form's own, or the lane's
+/// chains on the chart's lift.
+enum Area<'f> {
+    Measured(Interval),
+    Chains {
+        face: &'f EnteredFaceQ,
+        turns: Vec<[i64; 2]>,
+        lifts: Vec<LoopLift>,
+        connectors: Vec<[Interval; 2]>,
+    },
 }
 
 /// An edge of a member: the member across it, and its length from above.
@@ -97,8 +121,10 @@ pub fn torus_cover_by_count(senses: &[bool], bounded: bool) -> Option<SeamCover>
 /// unless its enclosure holds one whole number.
 ///
 /// **What that costs.** The shared edges cancel in truth and not in the
-/// enclosure: the remainder is as wide as every member's edges stand off
-/// their chart images, shared ones twice, and no later round narrows that.
+/// enclosure: the remainder is as wide as the edges of every member that was
+/// entered stand off their chart images, shared ones twice, and no later
+/// round narrows that. A measured member's area is of its edges as stored,
+/// and has no such width.
 /// It is metered over the rim alone, so a small gap in a region with long
 /// shared edges that were fitted would read in band. The edges that a body's
 /// torus faces share are circles, whose images are read to rounding.
@@ -119,9 +145,36 @@ pub fn torus_cover_by_count(senses: &[bool], bounded: bool) -> Option<SeamCover>
 ///   claim all but a sliver, beside two others, is therefore an overlap
 ///   this does not see: by its area it is a sound body's sliver
 ///   (`work/scalar/a-torus-face-too-thin-to-have-a-side-has-its-bit-held-by-its-edges-alone.md`).
-/// - A gap leaves the region's own side open, so the cover is
-///   [`SeamCover::Unresolved`], and a sound body whose faces leave such a
-///   gap is refused for it.
+/// - A gap in the band or under it leaves the region's own side open, so the
+///   cover is [`SeamCover::Unresolved`], and a sound body whose faces leave
+///   such a gap is refused for it. A mean width over a long rim is under the
+///   band beside a real hole, so it never says that there is no gap.
+///
+/// **A rim with nothing between its sides.** A keel whose apex only touches
+/// the torus along a circle parts the faces there, and its two rims are one
+/// curve. Where the whole rim runs back along itself (`rim_closes`), the
+/// region is the whole torus: `C_R` is `W` and `ΣC_f/W` is the count, as where
+/// nothing bounds it. It is read so where every face has a side, since a face
+/// left out could be what turned faces overlap on.
+///
+/// Such a count is given only where it tells the bits. `n` faces that claim
+/// the torus `k` times claim it `n − k` times with every bit turned, so two
+/// that close it claim it once either way, and are left
+/// [`SeamCover::Unresolved`], right or turned, since no other check is sure to
+/// see the turned ones
+/// (`work/scalar/two-torus-faces-that-close-across-a-touching-rim-are-refused.md`).
+/// Three or more claim it at least twice when turned.
+///
+/// `rim_closes` says whether every edge that leads off the region runs, within
+/// the band and end to end, along others of them the other way. It is asked
+/// at most once, and only where the areas leave the region's side open: a rim
+/// that closes bounds no more than the band's width.
+///
+/// **Which reader gives the area.** Where the closed form reads a face, its
+/// area is the claim: it is what the face's volume is measured by, and over a
+/// box it closes the face's loops by its symbols, where the lane has their
+/// chart images alone and may not close them. So no region is refused because
+/// a face that is measured could not be entered.
 ///
 /// Like the sphere's it reads areas, so faces that overlap and still claim
 /// no more than the whole between them pass.
@@ -134,11 +187,13 @@ pub fn torus_cover_by_count(senses: &[bool], bounded: bool) -> Option<SeamCover>
 ///
 /// # Errors
 ///
-/// [`PropsError::QuadratureUnsupported`] for a face on another chart, and
+/// [`PropsError::QuadratureUnsupported`] for a face entered on another chart, and
 /// for one whose `across` is not edge for edge its own; the lane's refusals
 /// of a loop's windings; a predicate's refusal that is no reading in band.
 pub fn torus_region_cover<T: Decide>(
+    radii: (Interval, Interval),
     members: &[TorusMemberQ<'_>],
+    rim_closes: &dyn Fn() -> bool,
     band: Band,
 ) -> Result<SeamCover, PropsError> {
     let senses: Vec<bool> = members.iter().map(|m| m.sense).collect();
@@ -146,82 +201,102 @@ pub fn torus_region_cover<T: Decide>(
         .iter()
         .flat_map(|m| m.across.iter().flatten())
         .any(Option::is_none);
-    let Some(TorusMemberQ { sense, face, .. }) = members.first() else {
+    if members.is_empty() {
         return Err(PropsError::DegenerateFace);
-    };
+    }
     if let Some(cover) = torus_cover_by_count(&senses, bounded) {
         return Ok(cover);
     }
-    let RotationalChartQ::Torus { major, minor, .. } = face.face.0.chart else {
-        return Err(PropsError::QuadratureUnsupported {
-            what: "a torus's cover census asked of a face on another chart",
-        });
-    };
-    let radii = (major, minor);
     let read: Vec<Member<'_>> = members
         .iter()
-        .map(|TorusMemberQ { face, across, .. }| {
-            let (turns, counts) = loop_windings::<T>(&face.face.0, &face.entries, band)?;
-            let (lifts, connectors) =
-                torus_chains(&face.face.0, (&face.entries, &counts), band, radii)?;
-            let (own, beside) = (face.entries.iter().flatten(), across.iter().flatten());
-            if own.clone().count() != beside.clone().count() {
+        .map(|TorusMemberQ { sense, face, across }| {
+            let (area, own): (_, Vec<f64>) = match face {
+                TorusClaimQ::Measured { area, lengths } => {
+                    (Area::Measured(*area), lengths.clone())
+                }
+                TorusClaimQ::Entered(face) => {
+                    if !matches!(face.face.0.chart, RotationalChartQ::Torus { .. }) {
+                        return Err(PropsError::QuadratureUnsupported {
+                            what: "a torus's cover census asked of a face on another chart",
+                        });
+                    }
+                    let (turns, counts) = loop_windings::<T>(&face.face.0, &face.entries, band)?;
+                    let (lifts, connectors) =
+                        torus_chains(&face.face.0, (&face.entries, &counts), band, radii)?;
+                    let chains = Area::Chains {
+                        face,
+                        turns,
+                        lifts,
+                        connectors,
+                    };
+                    let own = face.entries.iter().flatten().map(|e| e.length);
+                    (chains, own.collect())
+                }
+            };
+            let beside: Vec<Option<usize>> = across.iter().flatten().copied().collect();
+            if own.len() != beside.len() {
                 return Err(PropsError::QuadratureUnsupported {
                     what: "a torus's cover census over a face whose neighbours are not its edges'",
                 });
             }
             Ok(Member {
-                face,
-                turns,
-                lifts,
-                connectors,
-                edges: beside.copied().zip(own.map(|e| pt(e.length))).collect(),
+                sense: *sense,
+                area,
+                edges: beside.into_iter().zip(own.into_iter().map(pt)).collect(),
             })
         })
         .collect::<Result<_, PropsError>>()?;
     let cost = |round: usize| -> usize {
         read.iter()
-            .map(|m| face_cost(&m.face.face.0, &m.face.entries, &[], round))
+            .map(|m| match &m.area {
+                Area::Measured(_) => 0,
+                Area::Chains { face, .. } => face_cost(&face.face.0, &face.entries, &[], round),
+            })
             .sum()
     };
-    let [_, whole] = torus_whole(major, minor);
+    let [_, whole] = torus_whole(radii.0, radii.1);
+    let closes = core::cell::LazyCell::new(rim_closes);
     let mut run = Run::enter(SIDE_ROUNDS, &cost);
     let mut round = run.first();
     loop {
         let mut removable = 0.0_f64;
-        let forms: Vec<[Interval; 2]> = read
-            .iter()
-            .map(|m| {
-                torus_loops(
-                    &m.face.face.0,
-                    (&m.face.entries, &m.turns),
-                    (&m.lifts, &m.connectors),
-                    radii,
-                    round,
-                    &mut removable,
-                )
-                .iter()
-                .fold([Interval::zero(); 2], |a, l| [a[0] + l[0], a[1] + l[1]])
-            })
-            .collect();
-        // The run's end is the forms' as they stand; the claims are read off
-        // each area in `told`.
-        let [flux, area] = forms
-            .iter()
-            .fold([Interval::zero(); 2], |a, l| [a[0] + l[0], a[1] + l[1]]);
-        let bounds = FaceCutBounds {
-            flux,
-            area: area.abs_enclosure(),
+        // Each member's area under its bit, and the run's end as the areas
+        // stand; the claims are read off each in `told`.
+        let mut bounds = FaceCutBounds {
+            flux: Interval::zero(),
+            area: Interval::zero(),
         };
+        let mut areas: Vec<(Interval, &[Edge])> = Vec::with_capacity(read.len());
+        for m in &read {
+            let area = match &m.area {
+                Area::Measured(area) => *area,
+                Area::Chains {
+                    face,
+                    turns,
+                    lifts,
+                    connectors,
+                } => {
+                    let [flux, area] = torus_loops(
+                        &face.face.0,
+                        (&face.entries, turns),
+                        (lifts, connectors),
+                        radii,
+                        round,
+                        &mut removable,
+                    )
+                    .iter()
+                    .fold([Interval::zero(); 2], |a, l| [a[0] + l[0], a[1] + l[1]]);
+                    bounds.flux = bounds.flux + flux;
+                    if m.sense { area } else { -area }
+                }
+            };
+            bounds.area = bounds.area + area.abs_enclosure();
+            areas.push((area, m.edges.as_slice()));
+        }
         let stop = run.stop(round, bounds, removable);
-        let areas: Vec<(Interval, &[Edge])> = forms
-            .iter()
-            .zip(&read)
-            .map(|(&[_, area], m)| (if *sense { area } else { -area }, m.edges.as_slice()))
-            .collect();
         // question-mark: not-a-search — a reading in band is open, and the next round's; what is
         // refused here is none that a narrower enclosure answers.
-        match told(&areas, whole, band)? {
+        match told(&areas, whole, &|| *closes, band)? {
             Told::Cover(cover) => return Ok(cover),
             Told::Open { refinable: true } if stop == LaneStop::Refinable => round += 1,
             Told::Open { .. } => return Ok(SeamCover::Unresolved),
@@ -230,16 +305,22 @@ pub fn torus_region_cover<T: Decide>(
 }
 
 /// What the members' `areas` under their sense, each with its edges, say of
-/// the cover of a torus of area `whole` ([`torus_region_cover`]).
-fn told(areas: &[(Interval, &[Edge])], whole: Interval, band: Band) -> Result<Told, PropsError> {
+/// the cover of a torus of area `whole`, `closes` whether their rim runs back
+/// along itself ([`torus_region_cover`]).
+fn told(
+    areas: &[(Interval, &[Edge])],
+    whole: Interval,
+    closes: &dyn Fn() -> bool,
+    band: Band,
+) -> Result<Told, PropsError> {
     let mut narrows = false;
     // The nearest whole count of tori to an area, and which side of it the
-    // area lies, as a width over the boundary's `length`: `None` in band.
+    // area lies, as a width over the boundary's `length`: `Zero` where it is
+    // whole tori, `None` in band.
     let mut side = |name, area: Interval, length| {
         let count = (mid(area) / mid(whole)).round();
         let rest = area - pt(count) * whole;
         match mean_width_side(name, (rest, length), band) {
-            Ok(Sign::Zero) => Ok((count, None)),
             Ok(side) => Ok((count, Some((side, rest)))),
             Err(PropsError::Escalated { cause, .. }) => {
                 narrows |= refinable(&cause);
@@ -266,9 +347,10 @@ fn told(areas: &[(Interval, &[Edge])], whole: Interval, band: Band) -> Result<To
             // A face that nothing bounds is the whole torus.
             None => (1.0, None),
         };
-        claims.push(side.map(|(side, rest)| match side {
-            Sign::Negative => rest + whole,
-            _ => rest,
+        claims.push(side.and_then(|(side, rest)| match side {
+            Sign::Negative => Some(rest + whole),
+            Sign::Zero => None,
+            Sign::Positive => Some(rest),
         }));
     }
     let reads = |i: usize| claims.get(i).copied().flatten();
@@ -281,8 +363,23 @@ fn told(areas: &[(Interval, &[Edge])], whole: Interval, band: Band) -> Result<To
         let times = match rim {
             Some(rim) => match side(TorusFaceRead::RegionCover, sum, rim)? {
                 (count, Some((Sign::Negative, _))) => Some(count),
-                (count, Some(_)) => Some(count + 1.0),
-                (_, None) => None,
+                (count, Some((Sign::Positive, _))) => Some(count + 1.0),
+                // The areas leave the side open, and the rim itself says
+                // whether there is one. A rim closes within the band, so the
+                // sum is near a whole count and need not hold one; an
+                // enclosure too wide to say which it is near says nothing.
+                (count, Some((Sign::Zero, _)) | None) => {
+                    let times = sum / whole;
+                    let one = [lo_or_refuse(times), hi_or_refuse(times)];
+                    let nearest = one.iter().all(|end| end.round() == count);
+                    // With every bit turned, each claim is the rest of the
+                    // torus. Where both ways are once, the count does not say
+                    // which way the bits are.
+                    let turned = areas.len() as f64 - count;
+                    let tells = count != 1.0 || turned != 1.0;
+                    let read = nearest && tells && claims.iter().all(Option::is_some);
+                    (read && closes()).then_some(count)
+                }
             },
             // Nothing says a side, so the sum has to hold one whole count.
             None => {
@@ -318,6 +415,11 @@ mod tests {
     /// turned: each face shares an edge with each other, and has one that
     /// leads off the region where `bounded`.
     fn cover(areas: &[f64], bounded: bool) -> [Option<SeamCover>; 2] {
+        cover_with(areas, bounded, false)
+    }
+
+    /// [`cover`], the rim running back along itself where it `closes`.
+    fn cover_with(areas: &[f64], bounded: bool, closes: bool) -> [Option<SeamCover>; 2] {
         let edges: Vec<Vec<Edge>> = (0..areas.len())
             .map(|i| {
                 let others = (0..areas.len()).filter(|&j| j != i).map(Some);
@@ -325,10 +427,10 @@ mod tests {
                 others.chain(off).map(|a| (a, pt(10.0))).collect()
             })
             .collect();
-        both(areas, &edges)
+        both(areas, &edges, closes)
     }
 
-    fn both(areas: &[f64], edges: &[Vec<Edge>]) -> [Option<SeamCover>; 2] {
+    fn both(areas: &[f64], edges: &[Vec<Edge>], closes: bool) -> [Option<SeamCover>; 2] {
         let band = Band::linear(Tol::witness()).unwrap();
         [1.0, -1.0].map(|bit| {
             let areas: Vec<(Interval, &[Edge])> = areas
@@ -336,16 +438,17 @@ mod tests {
                 .zip(edges)
                 .map(|(&a, e)| (pt(bit * a), e.as_slice()))
                 .collect();
-            match told(&areas, pt(WHOLE), band).unwrap() {
+            match told(&areas, pt(WHOLE), &|| closes, band).unwrap() {
                 Told::Cover(cover) => Some(cover),
                 Told::Open { .. } => None,
             }
         })
     }
 
-    /// An area whose mean width, `2·A/P`, lies in the band.
+    /// An area whose mean width, `2·A/P`, lies in the band over the 20 m or
+    /// 30 m that a rim of these is.
     fn thin() -> f64 {
-        5.0 * Tol::witness().eps()
+        60.0 * Tol::witness().eps()
     }
 
     fn told_apart(times: usize) -> [Option<SeamCover>; 2] {
@@ -396,7 +499,7 @@ mod tests {
             [1.0, -1.0].map(|bit| {
                 let [a, b] = [edges(0), edges(1)];
                 let areas = [(pt(bit * half), &a[..]), (pt(bit * half), &b[..])];
-                match told(&areas, pt(WHOLE * long), band).unwrap() {
+                match told(&areas, pt(WHOLE * long), &|| false, band).unwrap() {
                     Told::Cover(cover) => Some(cover),
                     Told::Open { .. } => None,
                 }
@@ -416,7 +519,7 @@ mod tests {
             vec![(Some(0), pt(1.0)), (None, pt(1.0))],
             vec![(Some(0), pt(1.0)), (None, pt(long))],
         ];
-        assert_eq!(both(&[30.0, 1.0, 40.0], &edges), told_apart(3));
+        assert_eq!(both(&[30.0, 1.0, 40.0], &edges, false), told_apart(3));
     }
 
     /// A face too thin to have a side is left out, and two others say,
@@ -434,13 +537,86 @@ mod tests {
         assert_eq!(cover(&[60.0, thin()], true), [None, None]);
     }
 
-    /// Faces that leave a gap too thin to have a side are undecided, and so
+    /// Faces that leave a gap in band are undecided, and so
     /// are those that a thin face alone parts.
     #[test]
     fn a_thin_gap_is_undecided() {
         assert_eq!(cover(&[60.0, 40.0 - thin()], true), [None, None]);
         assert_eq!(cover(&[60.0, 20.0, 20.0 - thin()], true), [None, None]);
         assert_eq!(cover(&[60.0, 40.0 - thin(), thin()], false), [None, None]);
+    }
+
+    /// A gap or an overlap in the band or under it leaves the count open
+    /// where the rim does not run back along itself, whichever way the bits
+    /// are: turned, two faces beside a small hole claim the torus twice, and
+    /// their areas read as once.
+    #[test]
+    fn a_gap_too_thin_to_read_is_undecided_beside_an_open_rim() {
+        for gap in [0.0, 0.1, -0.1, 1.0].map(|by| by * thin()) {
+            for faces in [&[60.0][..], &[60.0, 20.0], &[40.0, 30.0, 20.0]] {
+                let rest = WHOLE - gap - faces.iter().sum::<f64>();
+                let faces = [faces, &[rest]].concat();
+                assert_eq!(cover(&faces, true), [None, None], "{faces:?}");
+            }
+        }
+    }
+
+    /// Three faces or more whose rim runs back along itself are the whole
+    /// torus, once or, turned, one fewer than they are.
+    #[test]
+    fn faces_that_meet_across_their_boundary_are_the_whole_torus() {
+        let cover = |areas: &[f64]| cover_with(areas, true, true);
+        assert_eq!(cover(&[60.0, 20.0, 20.0]), told_apart(2));
+        assert_eq!(cover(&[40.0, 30.0, 20.0, 10.0]), told_apart(3));
+    }
+
+    /// Two faces whose rim runs back along itself claim the torus once under
+    /// either bit, so they are undecided. Read as once, the turned faces of a
+    /// donut less a coin passed tier 3 with a wrong volume.
+    #[test]
+    fn two_faces_that_meet_across_their_boundary_are_undecided() {
+        for a in [60.0, 50.0, 1.0] {
+            for gap in [0.0, 0.1, 1.0].map(|by| by * thin()) {
+                let read = cover_with(&[a, WHOLE - gap - a], true, true);
+                assert_eq!(read, [None, None], "{a} {gap}");
+            }
+        }
+    }
+
+    /// A sum too wide to say which whole count it is near is no count, though
+    /// the rim closes and each face has a side.
+    #[test]
+    fn a_sum_that_may_be_near_two_counts_is_undecided() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let read = |wide: f64| {
+            let edges: Vec<Vec<Edge>> = (0..3)
+                .map(|i| {
+                    let others = (0..3).filter(|&j| j != i).map(Some);
+                    others.chain([None]).map(|a| (a, pt(10.0))).collect()
+                })
+                .collect();
+            let areas: Vec<(Interval, &[Edge])> = [60.0, 20.0, 20.0]
+                .iter()
+                .zip(&edges)
+                .map(|(&a, e)| (pt(a) + Interval::from_bounds(-wide, wide), e.as_slice()))
+                .collect();
+            match told(&areas, pt(WHOLE), &|| true, band).unwrap() {
+                Told::Cover(cover) => Some(cover),
+                Told::Open { .. } => None,
+            }
+        };
+        assert_eq!(read(1.0), Some(SeamCover::Once));
+        assert_eq!(read(18.0), None);
+    }
+
+    /// Turned, these claim the torus twice, and once without the face left
+    /// out, so they stay undecided though their rim closes.
+    #[test]
+    fn a_face_left_out_leaves_a_closed_cover_undecided() {
+        for bounded in [false, true] {
+            let read = cover_with(&[60.0, 40.0, 0.0], bounded, true);
+            assert_eq!(read, [None, None], "{bounded}");
+        }
     }
 
     /// Bits that disagree claim no cover, and two faces that nothing bounds
