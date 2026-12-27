@@ -4499,7 +4499,6 @@ mod parted_on_the_cut {
     use geom_core::{Point3, Tol, Vec3};
 
     use super::{RawPart, Sides};
-    use crate::body::Body;
 
     /// **A record the cut parts is consumed only where each cell reaches
     /// the cut** (`crates/topo/README.md`, the carry). Two bricks united
