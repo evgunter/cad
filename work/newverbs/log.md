@@ -822,3 +822,12 @@ refusal. The cost at 20 turns: validation 5 s for 0.2, volume 5 s for 3 ms and a
 bracket of 0.09 % for 2e-8. The unit is cut in four; the first (the sweep states
 crest and root as cylinders) is dispatched on `newverbs/screw-crest`, and lands
 alone only if nothing served today refuses and the default volume is still met.
+
+**2026-12-27, two second readings.** PR 11650 (a release proved by parting
+shadows): approve with fixes, no wrong answer; a rounded trapezoid is still
+undecided, and one factor that is the bound had no row. PR 11577 (a cylinder
+about a thread's axis): approve with fixes, no wrong body in some 1,900 cuts;
+shallow cuts off a twisted bar's flat side refuse more often than before. The
+square cut is PR 11799 now, free of the STEP import. The mesh unit takes M6 at
+20 turns from 522,002 triangles to 28,744, and is in its session's container
+until that session may push its branch.
