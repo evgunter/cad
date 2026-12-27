@@ -125,11 +125,9 @@ fn digest(r: &Result<BooleanResult<f64>, topo::BooleanError>) -> String {
 /// reference-accepted event), and the 56 of the cylinder pair shifted
 /// 0.3, whose rim crossings the circle × cylinder root lane now
 /// certifies — and no reference-accepted pair unexamined wherever the
-/// reference runs. A face-free vertex record the idealized trace counts
-/// against a face the fragment's box never meets would show here
-/// (`work/cleavetail/sweep-trace-counts-a-face-free-vertex-record-as-the-pairs-event.md`);
-/// none stands on the corpus, since the narrow phase behind the tree
-/// (`separating`) parts the cylinder pair's in both strategies.
+/// reference runs. A record at a vertex that another face holds is not the
+/// pair's (`topo`'s `CurvedEvent::FaceFree`), so none that the idealized walk
+/// makes against a face the fragment's box never meets counts here.
 #[test]
 fn n3r1_prune_corpus_examines_154_pairs_and_loses_no_accepted_one() {
     let mut total_prune_pairs = 0usize;

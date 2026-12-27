@@ -4112,7 +4112,12 @@ mod line_conic_review {
         // The record answers for the seat, and the round wall stays below the
         // shelf's underside; the shelf's side it meets where its rim crosses.
         let recorded = validate(&body, &patch(cap, under));
-        let round = |f| !matches!(body.face_surface(f), Ok(geom::Surface::Plane { .. }));
+        let round = |f| {
+            !matches!(
+                body.proven_face(f).surface(),
+                Ok(geom::Surface::Plane { .. })
+            )
+        };
         assert!(
             recorded.iter().any(|e| matches!(
                 e,
