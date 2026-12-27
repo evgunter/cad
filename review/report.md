@@ -135,9 +135,10 @@ run that; the body's circle stand-in is the author's.
    At `Dual`, `Interval` and `Sym<Interval>`, 1,200 loops: `f64` and `Dual` agree on all. Both boxes
    agree, but for 19 at 1.37e-12 that they refuse and `f64` accepts. 52 boxes that validate, six members
    each: every member validates.
-2. **The wrong refusal is mended.** Lines leaving outward, my seed: no refusal by a pair's reading at
-   1e-6, 1e-9 or 1.37e-12, in both orders, reversed, turned and moved up to 1 km. What is left at 1e-6
-   is `PathJunctionTurn` in the band, which is not this. Corners to 0.7 ε off: at most 2 in some 480 are
+2. **The wrong refusal is mended.** Lines leaving outward, my seed: no crossing, touch or meeting with no
+   kind at 1e-6, 1e-9 or 1.37e-12, in both orders, reversed, turned and moved up to 1 km. What is left is at
+   1e-6 alone, 18 of 1,113 loops: `PathJunctionTurn`, `ChordSide` or `SegmentStraightness` in the band,
+   none of them this reader's. Corners to 0.7 ε off: at most 2 in some 480 are
    `MeetingUndecided`. Circles' legs still refuse some, as touches (the row's third bullet).
 3. **The four reversed rows.** One is empty (MINOR 2), one is loose (NOTE 4), and the other two pin
    something true with the right words.
