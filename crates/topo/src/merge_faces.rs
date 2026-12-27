@@ -3081,7 +3081,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
             // that face states no surface to read it against, and it is
             // set aside whole.
             let mut boundary =
-                crate::boolean::boundary_edges(&work, outcome.groups.iter().map(|g| g.kept));
+                crate::describe::boundary_edges(&work, outcome.groups.iter().map(|g| g.kept));
             boundary.retain(|&(_, edge)| {
                 let record = proven(&work.edges, edge, EntityId::Edge);
                 let (p, m) = crate::readback::edge_sides_of(&work, edge, record).faces();
@@ -3091,7 +3091,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
             // recorded skip leaves between its faces.
             let records: Vec<SkippedMerge> = outcome.skipped.clone();
             let mut surgery = work.begin_surgery();
-            crate::boolean::describe_edges(
+            crate::describe::describe_edges(
                 &mut surgery,
                 boundary.iter().map(|&(_, edge)| edge),
                 &records,

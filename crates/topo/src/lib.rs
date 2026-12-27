@@ -214,6 +214,7 @@ mod over_base_delta_rows;
 mod over_base_review_rows;
 pub use over_base::OverBase;
 pub mod cover;
+pub(crate) mod describe;
 mod draft;
 pub(crate) mod edges_apart;
 pub mod entity;

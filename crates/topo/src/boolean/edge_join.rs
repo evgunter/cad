@@ -5033,7 +5033,7 @@ mod spline_face {
         let edges = body.edges().count();
         // Stated as the booleans state it, its faces' intersection.
         let band = Band::linear(tol).unwrap();
-        super::super::describe_edges(&mut body, [rim], &[], band, tol)
+        crate::describe::describe_edges(&mut body, [rim], &[], band, tol)
             .unwrap_or_else(|e| panic!("the rim is described: {e:?}"));
         let w = body.split_edge(rim, 1.0, tol).unwrap().vertex;
         let p = body.get_point(body.get_vertex(w).unwrap().point).unwrap();

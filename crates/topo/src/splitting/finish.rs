@@ -1073,10 +1073,10 @@ pub(super) fn end_maximal<T: Decide + crate::props::AtRestPolicy>(
         }));
     }
     let skipped_faces = merged.skipped.iter().flat_map(|s| s.faces.iter().copied());
-    let boundary = crate::boolean::boundary_edges(body, skipped_faces);
+    let boundary = crate::describe::boundary_edges(body, skipped_faces);
     if !boundary.is_empty() {
         let band = geom_core::Band::linear(tol).map_err(SplitFinishError::Band)?;
-        crate::boolean::describe_edges(
+        crate::describe::describe_edges(
             body,
             boundary.iter().map(|&(_, e)| e),
             &merged.skipped,
