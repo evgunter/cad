@@ -122,3 +122,16 @@ The volume in millions of operations, at the suites' pinned resolution and at a 
 **"The same entry"** is told by content in the certification memos and the degree table, and by object for the readings held on curves and surfaces, where a clone is another object. So two equal surfaces built apart are paid for twice there today.
 
 **Being measured**: searching over reading by operation and by number of faces, and the plates of 25 to 600 holes.
+
+## Added 2026-12-27, 11:25Z, after round 3
+
+`stepcost/REPORT-2.md`, points 6 to 8, at `1322d72591` on `scalar/what-a-step-costs`. No
+designer saw it, and it moves nothing in the agreed rule.
+
+- **Searching over reading** in operations of a million units and more: at the median
+  0.003 (tour) and 0.39 (`sweep`), at the most 589 and 28. So no steady relation.
+- **A plate of 600 round holes** counts 2.6 billion units, nearly all of it reading, which
+  the rule does not limit. Its searching is under 0.003 million, over 2,400 questions.
+  Reading grows as the square of the faces.
+- **Two equal bodies built apart** count what one body used twice does, through the
+  kernel's doors. The evaluator and an undo were not tried.
