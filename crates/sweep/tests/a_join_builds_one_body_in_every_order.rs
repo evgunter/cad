@@ -80,9 +80,8 @@ pub(crate) fn shape(result: &topo::BooleanBody<f64>) -> Shape {
     let cell = |c: Cell| match c {
         Cell::Vertex(v) => format!("vertex {}", at(v)),
         Cell::Edge(e) => {
-            let edge = body.get_edge(e).unwrap();
-            let mut ends =
-                [edge.he_plus, edge.he_minus].map(|he| at(body.get_half_edge(he).unwrap().start));
+            let (from, to) = body.edge_vertices(e).unwrap();
+            let mut ends = [from, to].map(at);
             ends.sort();
             let middle = body.edge(e).unwrap().certified().unwrap().mid_point();
             format!("edge {ends:?} by {}", place(middle))

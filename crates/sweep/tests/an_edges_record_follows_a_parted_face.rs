@@ -529,8 +529,8 @@ fn four_corners_of_a_top_that_two_grooves_cut_are_recorded_in_every_order() {
         .collect();
     assert_eq!(corners.len(), 4, "a corner of each of the four pieces");
     let ends = |e| {
-        let edge = body.get_edge(e).unwrap();
-        [edge.he_plus, edge.he_minus].map(|he| body.get_half_edge(he).unwrap().start)
+        let (from, to) = body.edge_vertices(e).unwrap();
+        [from, to]
     };
     let met = |x, y| {
         let pair = |a, b| (a, b) == (x, y) || (b, a) == (x, y);
