@@ -1,11 +1,13 @@
 //! **What an uncut cell complex is to the other operand** — a set of
 //! faces of one operand that the other operand's boundary does not
-//! cut. Two answers come from two sources, and they are asked in order:
+//! cut. Two answers come from three sources, and they are asked in order:
 //!
 //! 1. **a side**, In or Out, from the complex's own points
 //!    (the cell-dimension witness ladder, [`complex_side`]);
-//! 2. for a whole shell of which no witness finds a side
-//!    ([`Against::NoSide`]), **`On`** — the shell lies on a shell of
+//! 2. for a whole shell of which no point finds one, **a side** from the
+//!    lines along which it can leave the other boundary ([`beside_edges`]);
+//! 3. for one of which no line does either ([`Against::NoSide`]),
+//!    **`On`** — the shell lies on a shell of
 //!    the other operand — from the coincidences the reduction settled
 //!    ([`on_verdict`], [`check_mutual`]).
 //!
@@ -55,6 +57,22 @@
 //! [`debug_assert_contacts_undecisive`] checks on every boolean that
 //! reaches the ladder.
 //!
+//! **A witness of each cell on the boundary is no proof that the cell
+//! is.** Two unit squares side by side, one half a side up, share half a
+//! side, and the middle of either's is a corner of their union. So a shell
+//! none of whose witnesses finds a side is asked beside lines: the edges of
+//! the other solid's faces that rest on the shell's, and the shell's own.
+//! From such a line the face runs into the other solid's material or out of
+//! it, and no point is chosen inside a face, so a box reads what its members
+//! do. **Two lines that read two sides refuse**, both named
+//! ([`ShellOpen::Parted`]): with no crossing found between them, what tells
+//! them apart is below what a crossing is read at. No drawn body reaches it.
+//!
+//! *Not yet*: a face that leaves the other boundary tangent to it
+//! (`work/boxfinish/a-shell-that-leaves-the-other-boundary-tangent-to-it-refuses-coincident-shell.md`),
+//! or a spline face, whose normal no point of its edge gives
+//! (`work/cleavetail/the-uncut-shell-witness-reads-no-curved-face-interior.md`).
+//!
 //! When no witness decides, the first face a witness could not be read
 //! against is the refusal, as a ray walk ranks the limit that blocked a
 //! ray ([`crate::ray_walk::walk`]). An in-band reading is about one
@@ -81,6 +99,10 @@
 //! orientations, no partner covered back — the boolean refuses
 //! [`BooleanError::CoincidentShell`].
 //!
+//! *Not yet*: a settled pair whose faces only touch is taken for one that
+//! covers, so a shell that has one beside its twin refuses
+//! (`work/boxfinish/a-body-met-with-itself-refuses-coincident-shell-where-two-of-its-faces-only-touch.md`).
+//!
 //! A shell whose faces off the other boundary are all curved reaches
 //! the `On` question too, since the ladder takes an interior witness on
 //! a planar face only: on a curved face its witnesses are the face's
@@ -98,15 +120,18 @@ use geom_core::{Band, Decide, Tol};
 use std::collections::BTreeSet;
 
 use super::CarrierUse;
-use super::{BooleanError, BooleanOp, Operand, ReductionContacts, SettledPair, SideCode};
+use super::join::{Across, BesideLine, Line};
+use super::{
+    BooleanError, BooleanOp, Operand, ReductionContacts, RidingEdge, SettledPair, SideCode,
+};
 use crate::body::Body;
-use crate::entity::{FaceKey, ShellKey, VertexKey};
+use crate::entity::{EdgeKey, FaceKey, ShellKey, VertexKey};
 use crate::face_boxes::Indexed;
 use crate::solid_contain::{
     PointInSolidError, SolidContainment, SolidFaces, point_in_solid_faces, point_in_solid_of,
 };
 use crate::stands::{LadderRefusal, Reading, Route, Strict, Witness, ladder};
-use geom_core::ladder::Ranked;
+use geom_core::ladder::{Climb, Ranked, climb_agreeing};
 
 geom_core::decisions! {
     /// Where a cell complex of one operand stands against the other.
@@ -114,6 +139,10 @@ geom_core::decisions! {
         /// Which side of the other operand's boundary the complex lies on,
         /// or that no witness read one ([`Against::NoSide`]).
         Side,
+        /// Which side of a face of one operand another face leaves an edge
+        /// of it to, where the edge lies in that other face
+        /// ([`super::join::beside_line`]).
+        BesideLine,
     }
 }
 
@@ -121,7 +150,8 @@ geom_core::decisions! {
 /// ([`complex_side`]).
 #[derive(Debug)]
 pub(super) enum Against {
-    /// Off it, on this side: a witness of the complex reads it.
+    /// Off it, on this side: a point of the complex, or a line that it leaves
+    /// the boundary by, reads it.
     Off(Strict),
     /// No witness found a side, and none was refused. Each point the
     /// complex offers lies on the boundary; it may offer none (a closed
@@ -156,7 +186,10 @@ impl From<LadderRefusal> for BooleanError {
 }
 
 /// What the cell complex `faces` of `body` is to `other`'s boundary, read
-/// off its first decisive witness ([`crate::stands::ladder`]).
+/// off its first decisive witness ([`crate::stands::ladder`]), and where none
+/// decides off the lines it can leave that boundary by ([`beside_edges`]).
+/// Those are asked of a whole shell, which `settled` hands in with its key:
+/// where it is `None`, no line is.
 ///
 /// **The premise is the caller's**: the complex crosses no part of the
 /// boundary. Each caller says at its call what proves it, or what refuses
@@ -189,6 +222,7 @@ pub(super) fn complex_side<T: Decide + crate::props::AtRestPolicy>(
     body: &Body<T>,
     faces: &[FaceKey],
     (other, other_operand): (&Indexed<'_, T>, Operand),
+    settled: Option<(ShellKey, Settled<'_, T>)>,
     band: Band,
     tol: Tol,
 ) -> Result<Against, BooleanError> {
@@ -206,10 +240,32 @@ pub(super) fn complex_side<T: Decide + crate::props::AtRestPolicy>(
         })
     };
     let read = k_stats::asked_bare(ShellWitnessRead::Side, || {
-        match ladder(body, faces, Route::Dropped, band, probe).map_err(Unsided::Refused)? {
-            Reading::Side(side) => Ok(Said(Some(side))),
-            Reading::Undecided(t) if t.kept.is_empty() => Ok(Said(None)),
-            Reading::Undecided(t) => Err(Unsided::Undecided(t)),
+        let t = match ladder(body, faces, Route::Dropped, band, probe).map_err(Unsided::Refused)? {
+            Reading::Side(side) => return Ok(Said(Some(side))),
+            Reading::Undecided(t) => t,
+        };
+        let along = |t: Box<crate::stands::Tally>| {
+            if t.kept.is_empty() {
+                Ok(Said(None))
+            } else {
+                Err(Unsided::Undecided(t))
+            }
+        };
+        let Some((shell, settled)) = settled else {
+            return along(t);
+        };
+        let beside = beside_edges(body, faces, (other, other_operand), settled, band);
+        match beside.map_err(Unsided::Refused)? {
+            Beside::Side(side) => Ok(Said(Some(side))),
+            Beside::Along => along(t),
+            Beside::Undecided => Err(Unsided::Undecided(t)),
+            Beside::Parted(edges) => Err(Unsided::Refused(BooleanError::ShellWitnessExhausted {
+                operand: other_operand.other(),
+                shell,
+                on_boundary: t.on_boundary,
+                in_band: t.in_band,
+                open: ShellOpen::Parted(edges),
+            })),
         }
     });
     match read {
@@ -218,6 +274,92 @@ pub(super) fn complex_side<T: Decide + crate::props::AtRestPolicy>(
         Err(Unsided::Undecided(t)) => Ok(Against::Undecided(t)),
         Err(Unsided::Refused(e)) => Err(e),
     }
+}
+
+/// What the reduction settled between a shell's faces and the other
+/// operand's, which the question of a shell on the other boundary reads.
+#[derive(Clone, Copy)]
+pub(super) struct Settled<'a, T: geom_core::Real> {
+    /// The face pairs settled one carrier.
+    pub pairs: &'a [SettledPair],
+    /// The other operand's edges that ride a face of such a pair, and the
+    /// face ([`super::BooleanReduction::riding`]).
+    pub riding: &'a [RidingEdge],
+    /// The other operand's working copy, whose edges they name.
+    pub working: &'a Body<T>,
+}
+
+/// What [`beside_edges`] read.
+enum Beside {
+    /// Every edge that reads a side reads this one.
+    Side(Strict),
+    /// Every edge reads along the boundary, or there is none.
+    Along,
+    /// No edge reads a side, and one was left undecided.
+    Undecided,
+    /// These two read two sides, each an edge of its operand's working copy.
+    Parted([(Operand, EdgeKey); 2]),
+}
+
+/// **The side of `other` that the complex `faces` of `body` leaves a line on
+/// its boundary to** (module docs), each line read by
+/// [`super::join::beside_line`]:
+///
+/// - every edge of a face of `other` settled one carrier with a face of the
+///   complex, to both sides of it in that face, where the face holds it: a
+///   face that lies on the boundary in part leaves it along one;
+/// - every edge of the complex's faces, into its face: a face that lies on
+///   none of the boundary, on one carrier with a face of `other` or not, is
+///   on it along its edges.
+///
+/// Where every one reads along a face of `other`, what of the complex these
+/// lines bound lies on the boundary.
+///
+/// # Errors
+///
+/// [`super::join::beside_line`]'s own.
+fn beside_edges<T: Decide + crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    faces: &[FaceKey],
+    (other, other_operand): (&Indexed<'_, T>, Operand),
+    settled: Settled<'_, T>,
+    band: Band,
+) -> Result<Beside, BooleanError> {
+    let Settled {
+        riding, working, ..
+    } = settled;
+    let of_shell: BTreeSet<FaceKey> = faces.iter().copied().collect();
+    let ridden = (riding.iter())
+        .filter(|line| line.of == other_operand && of_shell.contains(&line.face))
+        .flat_map(|&RidingEdge { edge, face, .. }| {
+            [Across::Left, Across::Right].map(|way| (Line::Riding(working, edge), face, way))
+        });
+    let own = faces.iter().flat_map(|&face| {
+        let members = body.proven_face(face).boundary();
+        members.filter_map(move |member| match member {
+            crate::live::BoundaryMember::Edge { he, half, edge } => {
+                let way = if edge.record().he_plus == he {
+                    Across::Left
+                } else {
+                    Across::Right
+                };
+                Some((Line::Own(half.edge), face, way))
+            }
+            crate::live::BoundaryMember::Isolated { .. } => None,
+        })
+    });
+    let read = |(line, face, way)| {
+        super::join::beside_line((other, other_operand), line, (body, face), way, band)
+    };
+    let sides = ridden.chain(own);
+    let same = |a: &Result<BesideLine, _>, b: &Result<_, _>| matches!((a, b), (Ok((x, _)), Ok((y, _))) if x == y);
+    // any-climb: pin — two_squares_half_a_side_apart_meet_their_operand_again
+    Ok(match climb_agreeing::<T, _, _, _>(sides, read, same) {
+        Ok(Climb::Answered { answer, .. }) => Beside::Side(answer?.0),
+        Ok(Climb::Passed) => Beside::Along,
+        Ok(Climb::Undecided(())) => Beside::Undecided,
+        Err(two) => Beside::Parted([two.first?.1, two.other?.1]),
+    })
 }
 
 /// **The refusal for an operand read inside-out at `q`**:
@@ -260,7 +402,7 @@ pub(super) fn inside_out_operand<T: Decide + crate::props::AtRestPolicy>(
 /// side of its boundary, or `On` it (module docs).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum ShellVerdict {
-    /// The ladder's first decisive witness: `In` or `Out`.
+    /// The side a point of the shell or a line of it reads: `In` or `Out`.
     Side(SideCode),
     /// The shell lies on `partner`, a shell of the other operand, and
     /// `partner` lies on it.
@@ -272,6 +414,26 @@ pub(super) enum ShellVerdict {
         /// every one aligned, or every one opposed.
         verdict: CarrierUse,
     },
+}
+
+/// What left a shell's side open
+/// ([`BooleanError::ShellWitnessExhausted`]).
+///
+/// The façade does not carry this rung (`scripts/payload-rung-sweep.py` cites
+/// this paragraph): either case ends in one recourse, and the sentence says
+/// which case it is. The falsifier is a caller that acts on the case.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ShellOpen {
+    /// No point of the shell reads a side: the first reading in band,
+    /// evidence about one witness and not the cause, which is that none
+    /// decided. `None` where every point lies on the other's boundary and what
+    /// was left open is beside a line, an edge of either operand.
+    Witnesses(Option<PointInSolidError>),
+    /// Two lines that read it on two sides ([`beside_edges`]). Nothing was
+    /// found to cross the shell, so the two differ by less than a crossing
+    /// is read at, and neither side is taken. Each is an edge of its
+    /// operand's working copy.
+    Parted([(Operand, EdgeKey); 2]),
 }
 
 /// What a shell's settled coincidence pairs say about its orientation
@@ -311,7 +473,7 @@ pub enum ShellOrientation {
 pub(super) fn shell_verdict<T: Decide + crate::props::AtRestPolicy>(
     (body, shell, operand): (&Body<T>, ShellKey, Operand),
     other: &Indexed<'_, T>,
-    coincident: &[SettledPair],
+    settled: Settled<'_, T>,
     band: Band,
     tol: Tol,
 ) -> Result<ShellVerdict, BooleanError> {
@@ -325,24 +487,33 @@ pub(super) fn shell_verdict<T: Decide + crate::props::AtRestPolicy>(
     // boundaries were found to have no crossing. `setopfinish` asks of a
     // component that met none of those the join cut, and a loop that crosses
     // it inside a face refuses the operation after (module docs).
-    let t = match complex_side(body, faces, (other, operand.other()), band, tol)? {
+    let t = match complex_side(
+        body,
+        faces,
+        (other, operand.other()),
+        Some((shell, settled)),
+        band,
+        tol,
+    )? {
         Against::Off(Strict::In) => return Ok(ShellVerdict::Side(SideCode::In)),
         Against::Off(Strict::Out) => return Ok(ShellVerdict::Side(SideCode::Out)),
-        Against::NoSide => return on_verdict((shell, operand), faces, other, coincident),
+        Against::NoSide => return on_verdict((shell, operand), faces, other, settled.pairs),
         Against::Undecided(t) => t,
     };
-    match t.kept.ranked() {
-        Ranked::Capped(e) | Ranked::Blocked(e) => Err(BooleanError::Containment(e)),
-        Ranked::InBand(e) | Ranked::Unsettled(e) => Err(BooleanError::ShellWitnessExhausted {
+    let exhausted = |first| {
+        Err(BooleanError::ShellWitnessExhausted {
             operand,
             shell,
             on_boundary: t.on_boundary,
             in_band: t.in_band,
-            first_in_band: Some(e),
-        }),
-        Ranked::Neither => {
-            unreachable!("a complex is undecided only where a witness was refused")
-        }
+            open: ShellOpen::Witnesses(first),
+        })
+    };
+    match t.kept.ranked() {
+        Ranked::Capped(e) | Ranked::Blocked(e) => Err(BooleanError::Containment(e)),
+        Ranked::InBand(e) | Ranked::Unsettled(e) => exhausted(Some(e)),
+        // No witness was refused, so what was left open is beside an edge.
+        Ranked::Neither => exhausted(None),
     }
 }
 
@@ -677,5 +848,7 @@ mod tally_rows {
     }
 }
 
+#[cfg(test)]
+mod beside_edges_rows;
 #[cfg(test)]
 mod complex_side_rows;

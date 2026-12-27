@@ -725,7 +725,7 @@ pub enum ShellError<T: Real> {
     /// ([`crate::ContactRecords::carried_through`]).
     Carry {
         /// The carry's refusal.
-        refusal: crate::boolean::CarryRefusal,
+        refusal: crate::CarryRefusal,
     },
     /// The assembled result is not a finished body
     /// ([`crate::AtRestPolicy::finish`]), or the moved cavity's rows do
