@@ -12,7 +12,10 @@ use geom::Curve3;
 use geom_core::{Band, Decide, Interval, Point3, Real, Size, Tol, Vec3};
 use test_utils::fuzz::{self, Rng};
 
-use super::carrier_distance::{Between, MedialDistance, at_the_crests, walk_pieces};
+use super::carrier_distance::{
+    Between, EndRunRead, MedialDistance, Root, at_the_crests, between, walk_pieces,
+};
+use super::run_question_rows::{boxed, recorded};
 
 fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()
@@ -356,6 +359,67 @@ fn a_box_about_the_parallel_pose_reads_as_its_members_do() {
                     assert_eq!(half, Between::Leaves, "{b}, {side}, {tilt}, {height}");
                 }
             }
+        }
+    }
+}
+
+/// **A run whose bound as one piece is open leaves the record of one whose bound
+/// holds it**: the one verdict of its answer and nothing open, over a box as at
+/// its members. What the bound left open is on the record of the reading inside,
+/// and decides nothing: the crests answer. A circle of radius 1, tilted, over a
+/// plane that the box moves; its whole turn on the plane, its whole turn off it at
+/// the crests alone, and a run too short to need them.
+///
+/// Mutant: an open bound read as one that holds, red at the turn that leaves.
+#[test]
+fn an_open_bound_stands_beside_no_answer() {
+    use core::f64::consts::{FRAC_PI_2, TAU};
+    // A band of its own, as the runs' heights are.
+    let band = super::run_question_rows::band();
+    fn posed<T: geom::StoresFoot>(
+        tilt: f64,
+        long: f64,
+        x: T,
+    ) -> (Curve3<T>, geom::Surface<T>, (T, T)) {
+        let k = T::from_f64;
+        let circle = Curve3::circle(
+            Point3::new(k(0.0), k(0.0), x * k(1e-10)),
+            Vec3::new(k(tilt), k(0.0), k(1.0)),
+            Size::fixture(k(1.0)),
+            Vec3::new(k(1.0), k(0.0), k(-tilt)),
+        );
+        let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        let run = (k(FRAC_PI_2), k(FRAC_PI_2 + long));
+        (circle, geom::Surface::Plane { frame }, run)
+    }
+    let (run_read, throughout) = (EndRunRead::Run.erased(), EndRunRead::Throughout.erased());
+    for (tilt, long, says, open) in [
+        (3e-10, TAU, Between::Stays, true),
+        (2e-8, TAU, Between::Leaves, true),
+        (3e-10, 1e-6, Between::Stays, false),
+    ] {
+        let label = format!("tilt {tilt}, {long} long");
+        // Inside: whether the one piece's bound holds the run, at a member.
+        let (circle, _, run) = posed::<f64>(tilt, long, 0.0);
+        let semi = circle.conic().unwrap().semi_diameters();
+        let dist = |q: Point3<f64>| Some((q.z, Vec3::unit_z()));
+        let (_, inside) = recorded(|| at_the_crests(dist, &circle, semi, run, band));
+        let bound_held = (inside.0.iter())
+            .any(|(name, sign, _)| *name == run_read && *sign == geom_core::Sign::Zero);
+        assert_eq!(bound_held, !open, "{label}: {inside:?}");
+
+        let over = boxed(|x, _| {
+            let (circle, plane, run) = posed(tilt, long, x);
+            recorded(|| between(&plane, &circle, run, Root::Read, band))
+        });
+        assert_eq!(over.0, says, "{label}: {over:?}");
+        assert!(over.1.1.is_empty(), "{label}: {over:?}");
+        let names: Vec<_> = over.1.0.iter().map(|v| v.0).collect();
+        assert_eq!(names, [throughout], "{label}");
+        for x in [-1.0, 0.0, 1.0] {
+            let (circle, plane, run) = posed::<f64>(tilt, long, x);
+            let member = recorded(|| between(&plane, &circle, run, Root::Read, band));
+            assert_eq!(member, over, "{label}, the member at {x}");
         }
     }
 }
