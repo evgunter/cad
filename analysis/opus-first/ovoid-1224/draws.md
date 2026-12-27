@@ -255,3 +255,5 @@ PR 11943 (outlines over a box: the ends certified by the caller, a smooth joint'
 PR 11943: byte 171, 2026-12-27T20:28:13Z, arm OF. Protocol 1a8bbd3642. R1 lane w3, R2 lane z6, local agents.
 
 PR 11952 (a foot over a box is found from its residual's width): letter M, tier **dual**, as the dispatch said; logged 2026-12-27T21:47:32Z, before any draw. Frozen head 4c15adccde, base main at dab1a49bef.
+
+PR 11952: byte 120, 2026-12-27T21:47:41Z, arm OO. Protocol 1a8bbd3642. R1 lane p7, R2 lane q3, local agents.
