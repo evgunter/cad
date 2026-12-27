@@ -335,3 +335,61 @@ fn a_run_left_open_leaves_no_final_reading_beside_it() {
         }
     }
 }
+
+/// What the pose says, and what an answer of it leaves on the record: its
+/// verdicts, and the questions it left open.
+type Told = (String, Option<(Vec<String>, Vec<String>)>);
+
+fn told<T: geom::StoresFoot>([a0, a1, b0, b1]: [Point3<T>; 4], band: Band) -> Told {
+    use super::Pose;
+    let bracket = geom_core::k_stats::Bracket::open();
+    let pose = on_spans(((a0, a1), (b0, b1)), |a, b| super::pose::pose(a, b, band));
+    let log = bracket.finish();
+    let said = match pose {
+        Ok(Pose::Run { sense, .. }) => format!("a run, {sense:?}"),
+        Ok(Pose::Coincident { sense, .. }) => format!("one line, {sense:?}"),
+        Ok(Pose::Apart) => "apart".to_string(),
+        Ok(Pose::Generic(at)) => format!("crossing at {}", at.len()),
+        Ok(Pose::Tangent(_)) => "a touch".to_string(),
+        Err(_) => return ("refused".to_string(), None),
+    };
+    let verdicts = log.verdicts.iter();
+    let mut verdicts: Vec<_> = verdicts
+        .map(|v| format!("{} {:?}", v.predicate, v.sign))
+        .collect();
+    let open = log.escalations.iter();
+    let mut open: Vec<_> = open.map(|e| e.source.predicate.to_string()).collect();
+    verdicts.sort();
+    open.sort();
+    (said, Some((verdicts, open)))
+}
+
+/// **Which edge comes first chooses neither the pose nor its record**: over
+/// drawn pairs about the escalation and at any angle, at `f64` and over a box, a
+/// pair is refused in both orders or in neither, and answered alike. Red where a
+/// line is read alone: for its overlap, its tilt or its middle.
+#[test]
+fn either_order_gives_one_pose_and_one_record() {
+    let mut r = fuzz::start("either_order_gives_one_pose");
+    for eps in [1e-9, 1.37e-12] {
+        let band = band(eps);
+        for k in 0..fuzz::scaled(200) {
+            let pair: Moving = if k % 2 == 0 {
+                drawn(&mut r, eps)
+            } else {
+                let (_, a, b) = super::lines_beside_rows::draw(&mut r, eps);
+                let reach = r.log_uniform(1e-3, 3.0) * eps;
+                [a.0, a.1, b.0, b.1].map(|p| {
+                    let go = [0; 3].map(|_| [0.0, r.range(-1.0, 1.0) * reach][r.below(2)]);
+                    (p, go)
+                })
+            };
+            let swapped = turned(pair);
+            let (one, other) = (member(&pair, 0.0), member(&swapped, 0.0));
+            let (one, other) = (told(one, band), told(other, band));
+            assert_eq!(one, other, "{pair:?}, {}", fuzz::replay());
+            let (one, other) = (told(over(&pair), band), told(over(&swapped), band));
+            assert_eq!(one, other, "the box of {pair:?}, {}", fuzz::replay());
+        }
+    }
+}

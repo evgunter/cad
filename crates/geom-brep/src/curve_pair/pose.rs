@@ -2528,6 +2528,9 @@ impl Stand {
 ///   spans is none of these: an end of one stands past the zero of the other's
 ///   line in each of them.
 ///
+/// Of two that say the same, one that left nothing open speaks: the tilt can
+/// cross the pair where whether it runs level is open along that line alone.
+///
 /// Where neither answers, the pair is refused by the first line's reading that a
 /// smaller box may answer, and for good only where both lines are.
 #[expect(
@@ -2548,7 +2551,11 @@ fn either(
         open.any(|e| e.source.terminal_sliver)
     };
     let speaks = match (&first.0, &second.0) {
-        (Ok(one), Ok(other)) => other.rank() < one.rank(),
+        (Ok(one), Ok(other)) => {
+            let open =
+                |record: &geom_core::k_stats::Detached| !record.recorded().escalations.is_empty();
+            (other.rank(), open(&second.1)) < (one.rank(), open(&first.1))
+        }
         (Err(_), Ok(_)) => true,
         (Ok(_), Err(_)) => false,
         (Err(_), Err(_)) => last(&first.1) && !last(&second.1),
