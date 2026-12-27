@@ -52,145 +52,145 @@
 | bisect@pieced_arc.rs:206 | 4118 | 2 | 0 | 124 us | 23 | 2.5 us | 2.75 us | 3 us | 3 us | 1.2 | 1.2 | 11.3 ms, 12.4 ms | 0% | 0, 0 ns |
 
 volume.refine
-   least      397 ns a step, 2304 steps, 915 us, answer, [f64] /home/user/logs/tour-out {'faces': 9, 'steps': 2}
-   most      7.78 us a step, 40832 steps, 318 ms, answer, [f64] /home/user/logs/tour-out {'faces': 4, 'steps': 4}
-   longest   4.45 us a step, 49829888 steps, 222 s, answer, [f64] /home/user/logs/tour-out {'faces': 6, 'steps': 5}
+   least      397 ns a step, 2304 steps, 915 us, answer, [f64] the tour {'faces': 9, 'steps': 2}
+   most      7.78 us a step, 40832 steps, 318 ms, answer, [f64] the tour {'faces': 4, 'steps': 4}
+   longest   4.45 us a step, 49829888 steps, 222 s, answer, [f64] the tour {'faces': 6, 'steps': 5}
 volume.reading
-   least      127 ns a step, 298016 steps, 37.7 ms, -, [f64] /home/user/logs/tour-out {'faces': 9}
-   most      88.7 us a step, 12800 steps, 1.14 s, -, [f64] /home/user/logs/tour-out {'faces': 4}
-   longest   33.1 us a step, 1410560 steps, 46.6 s, -, [f64] /home/user/logs/tour-out {'faces': 6}
+   least      127 ns a step, 298016 steps, 37.7 ms, -, [f64] the tour {'faces': 9}
+   most      88.7 us a step, 12800 steps, 1.14 s, -, [f64] the tour {'faces': 4}
+   longest   33.1 us a step, 1410560 steps, 46.6 s, -, [f64] the tour {'faces': 6}
 quad@props/quad/trimmed.rs:3513
-   least      138 ns a step, 215680 steps, 29.7 ms, open, [] /home/user/logs/tour-out {}
-   most       606 ns a step, 65413120 steps, 39.6 s, open, [] /home/user/logs/tour-out {}
-   longest    606 ns a step, 65413120 steps, 39.6 s, open, [] /home/user/logs/tour-out {}
+   least      138 ns a step, 215680 steps, 29.7 ms, open, [] the tour {}
+   most       606 ns a step, 65413120 steps, 39.6 s, open, [] the tour {}
+   longest    606 ns a step, 65413120 steps, 39.6 s, open, [] the tour {}
 bisect@ssi/exhaust.rs:920
-   least      188 ns a step, 1 steps, 188 ns, -, [(ParamSpan, u32)] /home/user/logs/tour-out {'roots': 1}
-   most      24.4 ms a step, 135 steps, 3.3 s, -, [(UvRect, u32)] /home/user/logs/tour-out {'roots': 1}
-   longest    890 us a step, 6637 steps, 5.91 s, -, [(UvRect, u32)] /home/user/logs/tour-out {'roots': 1}
+   least      188 ns a step, 1 steps, 188 ns, -, [(ParamSpan, u32)] the tour {'roots': 1}
+   most      24.4 ms a step, 135 steps, 3.3 s, -, [(UvRect, u32)] the tour {'roots': 1}
+   longest    890 us a step, 6637 steps, 5.91 s, -, [(UvRect, u32)] the tour {'roots': 1}
 quad@props/spiric.rs:635
-   least      155 ns a step, 3488320 steps, 541 ms, floor, [] /home/user/logs/tour-out {}
-   most       226 ns a step, 3495360 steps, 789 ms, floor, [] /home/user/logs/tour-out {}
-   longest    226 ns a step, 3495360 steps, 789 ms, floor, [] /home/user/logs/tour-out {}
+   least      155 ns a step, 3488320 steps, 541 ms, floor, [] the tour {}
+   most       226 ns a step, 3495360 steps, 789 ms, floor, [] the tour {}
+   longest    226 ns a step, 3495360 steps, 789 ms, floor, [] the tour {}
 bisect@ssi/one_arc.rs:1436
-   least      211 ns a step, 1 steps, 211 ns, -, [(Box3, usize)] /home/user/logs/tour-out {'roots': 1}
-   most       446 us a step, 1 steps, 446 us, -, [(Box3, usize)] /home/user/logs/tour-out {'roots': 1}
-   longest    284 us a step, 5 steps, 1.42 ms, -, [(Box3, usize)] /home/user/logs/tour-out {'roots': 1}
+   least      211 ns a step, 1 steps, 211 ns, -, [(Box3, usize)] the tour {'roots': 1}
+   most       446 us a step, 1 steps, 446 us, -, [(Box3, usize)] the tour {'roots': 1}
+   longest    284 us a step, 5 steps, 1.42 ms, -, [(Box3, usize)] the tour {'roots': 1}
 bisect@ssi/one_arc.rs:276
-   least      591 us a step, 1 steps, 591 us, -, [(f64, f64, usize)] /home/user/logs/tour-out {'roots': 1}
-   most      10.4 ms a step, 1 steps, 10.4 ms, -, [(f64, f64, usize)] /home/user/logs/tour-out {'roots': 1}
-   longest   10.4 ms a step, 1 steps, 10.4 ms, -, [(f64, f64, usize)] /home/user/logs/tour-out {'roots': 1}
+   least      591 us a step, 1 steps, 591 us, -, [(f64, f64, usize)] the tour {'roots': 1}
+   most      10.4 ms a step, 1 steps, 10.4 ms, -, [(f64, f64, usize)] the tour {'roots': 1}
+   longest   10.4 ms a step, 1 steps, 10.4 ms, -, [(f64, f64, usize)] the tour {'roots': 1}
 quad@props/quad/rotational.rs:2180
-   least   0.0781 ns a step, 111732 steps, 8.73 us, cap, [] /home/user/logs/tour-out {}
-   most       635 ns a step, 192 steps, 122 us, cap, [] /home/user/logs/tour-out {}
-   longest    281 ns a step, 288240 steps, 81 ms, floor, [] /home/user/logs/tour-out {}
+   least   0.0781 ns a step, 111732 steps, 8.73 us, cap, [] the tour {}
+   most       635 ns a step, 192 steps, 122 us, cap, [] the tour {}
+   longest    281 ns a step, 288240 steps, 81 ms, floor, [] the tour {}
 bisect@pieced_arc.rs:136
-   least     1.09 us a step, 121 steps, 132 us, -, [Piece] /home/user/logs/tour-out {'roots': 121}
-   most      9.17 us a step, 4 steps, 36.7 us, -, [Piece] /home/user/logs/tour-out {'roots': 4}
-   longest   2.21 us a step, 495 steps, 1.09 ms, -, [Piece] /home/user/logs/tour-out {'roots': 495}
+   least     1.09 us a step, 121 steps, 132 us, -, [Piece] the tour {'roots': 121}
+   most      9.17 us a step, 4 steps, 36.7 us, -, [Piece] the tour {'roots': 4}
+   longest   2.21 us a step, 495 steps, 1.09 ms, -, [Piece] the tour {'roots': 495}
 bisect@pcurve_cache/projected.rs:2811
-   least      770 ns a step, 1 steps, 770 ns, -, [(f64, f64, u32)] /home/user/logs/tour-out {'roots': 1}
-   most       426 us a step, 1 steps, 426 us, -, [(f64, f64, u32)] /home/user/logs/tour-out {'roots': 1}
-   longest    426 us a step, 1 steps, 426 us, -, [(f64, f64, u32)] /home/user/logs/tour-out {'roots': 1}
+   least      770 ns a step, 1 steps, 770 ns, -, [(f64, f64, u32)] the tour {'roots': 1}
+   most       426 us a step, 1 steps, 426 us, -, [(f64, f64, u32)] the tour {'roots': 1}
+   longest    426 us a step, 1 steps, 426 us, -, [(f64, f64, u32)] the tour {'roots': 1}
 quad@props/quad/rotational/torus_cover.rs:188
-   least     28.1 ns a step, 384 steps, 10.8 us, floor, [] /home/user/logs/tour-out {}
-   most       312 ns a step, 206648 steps, 64.5 ms, open, [] /home/user/logs/tour-out {}
-   longest    283 ns a step, 436672 steps, 124 ms, open, [] /home/user/logs/tour-out {}
+   least     28.1 ns a step, 384 steps, 10.8 us, floor, [] the tour {}
+   most       312 ns a step, 206648 steps, 64.5 ms, open, [] the tour {}
+   longest    283 ns a step, 436672 steps, 124 ms, open, [] the tour {}
 BALL_VISITS
-   least     71.4 us a step, 90 steps, 6.42 ms, -, [] /home/user/logs/tour-out {}
-   most       365 us a step, 39 steps, 14.2 ms, -, [] /home/user/logs/tour-out {}
-   longest    170 us a step, 97 steps, 16.5 ms, -, [] /home/user/logs/tour-out {}
+   least     71.4 us a step, 90 steps, 6.42 ms, -, [] the tour {}
+   most       365 us a step, 39 steps, 14.2 ms, -, [] the tour {}
+   longest    170 us a step, 97 steps, 16.5 ms, -, [] the tour {}
 bisect@curve_face/composite/walk.rs:502
-   least      346 ns a step, 190 steps, 65.8 us, -, [Piece<f64>] /home/user/logs/tour-out {'roots': 190}
-   most       139 us a step, 1 steps, 139 us, -, [Piece<f64>] /home/user/logs/tour-out {'roots': 1}
-   longest    2.7 us a step, 468 steps, 1.26 ms, -, [Piece<f64>] /home/user/logs/tour-out {'roots': 468}
+   least      346 ns a step, 190 steps, 65.8 us, -, [Piece<f64>] the tour {'roots': 190}
+   most       139 us a step, 1 steps, 139 us, -, [Piece<f64>] the tour {'roots': 1}
+   longest    2.7 us a step, 468 steps, 1.26 ms, -, [Piece<f64>] the tour {'roots': 468}
 bisect@curves/on_carrier.rs:1057
-   least     51.4 ns a step, 1 steps, 51.4 ns, -, [(f64, f64)] /home/user/logs/tour-out {'roots': 1}
-   most      32.1 us a step, 3 steps, 96.3 us, -, [(f64, f64)] /home/user/logs/tour-out {'roots': 1}
-   longest   23.6 us a step, 28 steps, 660 us, answer, [(f64, f64)] /home/user/logs/tour-out {'roots': 1}
+   least     51.4 ns a step, 1 steps, 51.4 ns, -, [(f64, f64)] the tour {'roots': 1}
+   most      32.1 us a step, 3 steps, 96.3 us, -, [(f64, f64)] the tour {'roots': 1}
+   longest   23.6 us a step, 28 steps, 660 us, answer, [(f64, f64)] the tour {'roots': 1}
 bisect@curve_face/spline_face.rs:1109
-   least      590 us a step, 157 steps, 92.6 ms, -, [(Cell, Cell)] /home/user/logs/tour-out {'roots': 1}
-   most      2.46 ms a step, 3 steps, 7.38 ms, -, [(Cell, Cell)] /home/user/logs/tour-out {'roots': 1}
-   longest    596 us a step, 191 steps, 114 ms, -, [(Cell, Cell)] /home/user/logs/tour-out {'roots': 1}
+   least      590 us a step, 157 steps, 92.6 ms, -, [(Cell, Cell)] the tour {'roots': 1}
+   most      2.46 ms a step, 3 steps, 7.38 ms, -, [(Cell, Cell)] the tour {'roots': 1}
+   longest    596 us a step, 191 steps, 114 ms, -, [(Cell, Cell)] the tour {'roots': 1}
 bisect@spline_arc.rs:119
-   least     1.15 us a step, 468 steps, 537 us, -, [Piece] /home/user/logs/tour-out {'roots': 468}
-   most      23.5 us a step, 1 steps, 23.5 us, answer, [Piece] /home/user/logs/tour-out {'roots': 496}
-   longest   2.01 us a step, 496 steps, 996 us, -, [Piece] /home/user/logs/tour-out {'roots': 496}
+   least     1.15 us a step, 468 steps, 537 us, -, [Piece] the tour {'roots': 468}
+   most      23.5 us a step, 1 steps, 23.5 us, answer, [Piece] the tour {'roots': 496}
+   longest   2.01 us a step, 496 steps, 996 us, -, [Piece] the tour {'roots': 496}
 line_patch::CELL_VISITS
-   least      377 ns a step, 1 steps, 377 ns, -, [f64] /home/user/logs/tour-out {}
-   most       787 us a step, 4 steps, 3.15 ms, -, [f64] /home/user/logs/tour-out {}
-   longest    579 us a step, 10 steps, 5.79 ms, -, [f64] /home/user/logs/tour-out {}
+   least      377 ns a step, 1 steps, 377 ns, -, [f64] the tour {}
+   most       787 us a step, 4 steps, 3.15 ms, -, [f64] the tour {}
+   longest    579 us a step, 10 steps, 5.79 ms, -, [f64] the tour {}
 bisect@curve_face/carrier_distance.rs:1250
-   least     53.3 ns a step, 1 steps, 53.3 ns, answer, [(f64, f64)] /home/user/logs/tour-out {'roots': 1}
-   most      50.1 us a step, 1 steps, 50.1 us, answer, [(f64, f64)] /home/user/logs/tour-out {'roots': 1}
-   longest   50.1 us a step, 1 steps, 50.1 us, answer, [(f64, f64)] /home/user/logs/tour-out {'roots': 1}
+   least     53.3 ns a step, 1 steps, 53.3 ns, answer, [(f64, f64)] the tour {'roots': 1}
+   most      50.1 us a step, 1 steps, 50.1 us, answer, [(f64, f64)] the tour {'roots': 1}
+   longest   50.1 us a step, 1 steps, 50.1 us, answer, [(f64, f64)] the tour {'roots': 1}
 counter@spline_trim/side.rs:1101
-   least     10.2 us a step, 6 steps, 60.9 us, -, [] /home/user/logs/tour-out {}
-   most      1.67 ms a step, 3 steps, 5 ms, -, [] /home/user/logs/tour-out {}
-   longest   1.67 ms a step, 3 steps, 5 ms, -, [] /home/user/logs/tour-out {}
+   least     10.2 us a step, 6 steps, 60.9 us, -, [] the tour {}
+   most      1.67 ms a step, 3 steps, 5 ms, -, [] the tour {}
+   longest   1.67 ms a step, 3 steps, 5 ms, -, [] the tour {}
 bisect@pair_section/spline_implicit/sweep.rs:492
-   least      185 us a step, 1 steps, 185 us, -, [UvRect] /home/user/logs/tour-out {'roots': 1}
-   most       623 us a step, 1 steps, 623 us, -, [UvRect] /home/user/logs/tour-out {'roots': 1}
-   longest    232 us a step, 5 steps, 1.16 ms, -, [UvRect] /home/user/logs/tour-out {'roots': 1}
+   least      185 us a step, 1 steps, 185 us, -, [UvRect] the tour {'roots': 1}
+   most       623 us a step, 1 steps, 623 us, -, [UvRect] the tour {'roots': 1}
+   longest    232 us a step, 5 steps, 1.16 ms, -, [UvRect] the tour {'roots': 1}
 counter@blend/reach.rs:2772
-   least      220 ns a step, 43 steps, 9.47 us, -, [] /home/user/logs/tour-out {}
-   most      5.52 us a step, 1 steps, 5.52 us, -, [] /home/user/logs/tour-out {}
-   longest   1.61 us a step, 4096 steps, 6.61 ms, -, [] /home/user/logs/tour-out {}
+   least      220 ns a step, 43 steps, 9.47 us, -, [] the tour {}
+   most      5.52 us a step, 1 steps, 5.52 us, -, [] the tour {}
+   longest   1.61 us a step, 4096 steps, 6.61 ms, -, [] the tour {}
 bisect@curve_pair/walk.rs:1666
-   least      881 ns a step, 59 steps, 51.9 us, -, [(Piece<f64>, Piece<f64>)] /home/user/logs/tour-out {'roots': 1}
-   most      11.2 us a step, 3 steps, 33.7 us, -, [(Piece<f64>, Piece<f64>)] /home/user/logs/tour-out {'roots': 1}
-   longest   1.78 us a step, 171 steps, 304 us, -, [(Piece<f64>, Piece<f64>)] /home/user/logs/tour-out {'roots': 1}
+   least      881 ns a step, 59 steps, 51.9 us, -, [(Piece<f64>, Piece<f64>)] the tour {'roots': 1}
+   most      11.2 us a step, 3 steps, 33.7 us, -, [(Piece<f64>, Piece<f64>)] the tour {'roots': 1}
+   longest   1.78 us a step, 171 steps, 304 us, -, [(Piece<f64>, Piece<f64>)] the tour {'roots': 1}
 counter@stand_off.rs:99
-   least      506 ns a step, 239 steps, 121 us, -, [] /home/user/logs/tour-out {}
-   most      7.99 us a step, 2157 steps, 17.2 ms, -, [] /home/user/logs/tour-out {}
-   longest   7.99 us a step, 2157 steps, 17.2 ms, -, [] /home/user/logs/tour-out {}
+   least      506 ns a step, 239 steps, 121 us, -, [] the tour {}
+   most      7.99 us a step, 2157 steps, 17.2 ms, -, [] the tour {}
+   longest   7.99 us a step, 2157 steps, 17.2 ms, -, [] the tour {}
 WITNESS_CELL_CAP
-   least      1.9 us a step, 16 steps, 30.4 us, -, [] /home/user/logs/tour-out {'segments': 8}
-   most      24.3 us a step, 3 steps, 72.8 us, -, [] /home/user/logs/tour-out {'segments': 8}
-   longest   24.3 us a step, 3 steps, 72.8 us, -, [] /home/user/logs/tour-out {'segments': 8}
+   least      1.9 us a step, 16 steps, 30.4 us, -, [] the tour {'segments': 8}
+   most      24.3 us a step, 3 steps, 72.8 us, -, [] the tour {'segments': 8}
+   longest   24.3 us a step, 3 steps, 72.8 us, -, [] the tour {'segments': 8}
 counter@stand_off.rs:167
-   least     7.57 us a step, 2155 steps, 16.3 ms, -, [] /home/user/logs/tour-out {}
-   most       134 us a step, 1 steps, 134 us, -, [] /home/user/logs/tour-out {}
-   longest   7.98 us a step, 2155 steps, 17.2 ms, -, [] /home/user/logs/tour-out {}
+   least     7.57 us a step, 2155 steps, 16.3 ms, -, [] the tour {}
+   most       134 us a step, 1 steps, 134 us, -, [] the tour {}
+   longest   7.98 us a step, 2155 steps, 17.2 ms, -, [] the tour {}
 bisect@half_angle.rs:1553
-   least      179 ns a step, 16 steps, 2.86 us, -, [(((f64, Sign), (f64, Sign)), Wanting)] /home/user/logs/tour-out {'roots': 16}
-   most      4.21 us a step, 16 steps, 67.4 us, -, [(((f64, Sign), (f64, Sign)), Wanting)] /home/user/logs/tour-out {'roots': 16}
-   longest   2.24 us a step, 46 steps, 103 us, -, [(((f64, Sign), (f64, Sign)), Wanting)] /home/user/logs/tour-out {'roots': 16}
+   least      179 ns a step, 16 steps, 2.86 us, -, [(((f64, Sign), (f64, Sign)), Wanting)] the tour {'roots': 16}
+   most      4.21 us a step, 16 steps, 67.4 us, -, [(((f64, Sign), (f64, Sign)), Wanting)] the tour {'roots': 16}
+   longest   2.24 us a step, 46 steps, 103 us, -, [(((f64, Sign), (f64, Sign)), Wanting)] the tour {'roots': 16}
 quad@props/quad/rotational.rs:2415
-   least   0.0592 ns a step, 258444 steps, 15.3 us, floor, [] /home/user/logs/tour-out {}
-   most       653 ns a step, 192 steps, 125 us, open, [] /home/user/logs/tour-out {}
-   longest    653 ns a step, 192 steps, 125 us, open, [] /home/user/logs/tour-out {}
+   least   0.0592 ns a step, 258444 steps, 15.3 us, floor, [] the tour {}
+   most       653 ns a step, 192 steps, 125 us, open, [] the tour {}
+   longest    653 ns a step, 192 steps, 125 us, open, [] the tour {}
 bisect@chart_singularity.rs:1098
-   least      105 ns a step, 64 steps, 6.73 us, -, [((f64, Point3<f64>, bool), (f64, Point3<f64>, bool), u32)] /home/user/logs/tour-out {'roots': 64}
-   most       458 ns a step, 64 steps, 29.3 us, -, [((f64, Point3<f64>, bool), (f64, Point3<f64>, bool), u32)] /home/user/logs/tour-out {'roots': 64}
-   longest    458 ns a step, 64 steps, 29.3 us, -, [((f64, Point3<f64>, bool), (f64, Point3<f64>, bool), u32)] /home/user/logs/tour-out {'roots': 64}
+   least      105 ns a step, 64 steps, 6.73 us, -, [((f64, Point3<f64>, bool), (f64, Point3<f64>, bool), u32)] the tour {'roots': 64}
+   most       458 ns a step, 64 steps, 29.3 us, -, [((f64, Point3<f64>, bool), (f64, Point3<f64>, bool), u32)] the tour {'roots': 64}
+   longest    458 ns a step, 64 steps, 29.3 us, -, [((f64, Point3<f64>, bool), (f64, Point3<f64>, bool), u32)] the tour {'roots': 64}
 FLOOR_READS
-   least      687 ns a step, 24 steps, 16.5 us, -, [] /home/user/logs/tour-out {}
-   most      4.88 us a step, 8 steps, 39.1 us, -, [] /home/user/logs/tour-out {}
-   longest   1.34 us a step, 1024 steps, 1.37 ms, -, [] /home/user/logs/tour-out {}
+   least      687 ns a step, 24 steps, 16.5 us, -, [] the tour {}
+   most      4.88 us a step, 8 steps, 39.1 us, -, [] the tour {}
+   longest   1.34 us a step, 1024 steps, 1.37 ms, -, [] the tour {}
 counter@pair_section/gap.rs:742
-   least      256 ns a step, 40 steps, 10.3 us, -, [] /home/user/logs/tour-out {}
-   most      17.8 us a step, 1 steps, 17.8 us, -, [] /home/user/logs/tour-out {}
-   longest   1.95 us a step, 88 steps, 171 us, -, [] /home/user/logs/tour-out {}
+   least      256 ns a step, 40 steps, 10.3 us, -, [] the tour {}
+   most      17.8 us a step, 1 steps, 17.8 us, -, [] the tour {}
+   longest   1.95 us a step, 88 steps, 171 us, -, [] the tour {}
 bisect@pair_section/gap.rs:749
-   least      254 ns a step, 40 steps, 10.2 us, -, [Arc] /home/user/logs/tour-out {'roots': 32}
-   most        17 us a step, 1 steps, 17 us, answer, [Arc] /home/user/logs/tour-out {'roots': 32}
-   longest   1.89 us a step, 88 steps, 166 us, -, [Arc] /home/user/logs/tour-out {'roots': 32}
+   least      254 ns a step, 40 steps, 10.2 us, -, [Arc] the tour {'roots': 32}
+   most        17 us a step, 1 steps, 17 us, answer, [Arc] the tour {'roots': 32}
+   longest   1.89 us a step, 88 steps, 166 us, -, [Arc] the tour {'roots': 32}
 bisect@boolean/carrier_touch.rs:332
-   least      200 ns a step, 3 steps, 599 ns, -, [(f64, f64)] /home/user/logs/tour-out {'roots': 1}
-   most      51.4 us a step, 3 steps, 154 us, -, [(f64, f64)] /home/user/logs/tour-out {'roots': 1}
-   longest   51.4 us a step, 3 steps, 154 us, -, [(f64, f64)] /home/user/logs/tour-out {'roots': 1}
+   least      200 ns a step, 3 steps, 599 ns, -, [(f64, f64)] the tour {'roots': 1}
+   most      51.4 us a step, 3 steps, 154 us, -, [(f64, f64)] the tour {'roots': 1}
+   longest   51.4 us a step, 3 steps, 154 us, -, [(f64, f64)] the tour {'roots': 1}
 bisect@curve_pair/pose/window.rs:546
-   least      263 ns a step, 1 steps, 263 ns, -, [(f64, f64)] /home/user/logs/tour-out {'roots': 1}
-   most      7.04 us a step, 1 steps, 7.04 us, -, [(f64, f64)] /home/user/logs/tour-out {'roots': 1}
-   longest   7.04 us a step, 1 steps, 7.04 us, -, [(f64, f64)] /home/user/logs/tour-out {'roots': 1}
+   least      263 ns a step, 1 steps, 263 ns, -, [(f64, f64)] the tour {'roots': 1}
+   most      7.04 us a step, 1 steps, 7.04 us, -, [(f64, f64)] the tour {'roots': 1}
+   longest   7.04 us a step, 1 steps, 7.04 us, -, [(f64, f64)] the tour {'roots': 1}
 counter@pair_section/ruling.rs:2103
-   least      282 ns a step, 96 steps, 27.1 us, -, [] /home/user/logs/tour-out {}
-   most       797 ns a step, 96 steps, 76.5 us, -, [] /home/user/logs/tour-out {}
-   longest    797 ns a step, 96 steps, 76.5 us, -, [] /home/user/logs/tour-out {}
+   least      282 ns a step, 96 steps, 27.1 us, -, [] the tour {}
+   most       797 ns a step, 96 steps, 76.5 us, -, [] the tour {}
+   longest    797 ns a step, 96 steps, 76.5 us, -, [] the tour {}
 bisect@pieced_arc.rs:206
-   least      2.5 us a step, 22 steps, 54.9 us, -, [Piece] /home/user/logs/tour-out {'roots': 22}
-   most         3 us a step, 23 steps, 69.1 us, -, [Piece] /home/user/logs/tour-out {'roots': 23}
-   longest      3 us a step, 23 steps, 69.1 us, -, [Piece] /home/user/logs/tour-out {'roots': 23}
+   least      2.5 us a step, 22 steps, 54.9 us, -, [Piece] the tour {'roots': 22}
+   most         3 us a step, 23 steps, 69.1 us, -, [Piece] the tour {'roots': 23}
+   longest      3 us a step, 23 steps, 69.1 us, -, [Piece] the tour {'roots': 23}
 questions that charged nothing, of caps that no question above was charged to:
    counter@ssi/certify.rs:1339: 51293, 5.81 s
    counter@carrier_image.rs:1135: 208, 1.33 s

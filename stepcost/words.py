@@ -75,6 +75,8 @@ WORDS = {  # recorded name: (the cap, where, one step)
  'counter@blend/reach.rs:2772': ('cells of a reach', 'sweep `blend/reach.rs` `clearance`', "one cell of a neighbouring face is asked whether a fillet's reach clears it"),
  'counter@stand_off.rs:99': ('`TUBES`', 'step-import `stand_off.rs`', 'one short tube along an imported curve is read for how far the printed curve stands off it'),
  'counter@stand_off.rs:167': ('`PIECES`', 'step-import `stand_off.rs`', 'one piece of a printed trim is cut, to bring that distance closer'),
+ 'bisect@boolean/carrier_touch.rs:332': ('`PIECE_BUDGET`', 'topo `boolean/carrier_touch.rs` `walk`', 'one piece of an edge is asked whether it touches a surface'),
+ 'MOST_PAIRS': ('`MOST_PAIRS`', 'topo `census/run_sheets.rs`', 'one pair of pieces of two edges is asked whether they are apart'),
  'FLOOR_READS': ('`FLOOR_READS`', 'sweep `blend/reach.rs`', "one reading of how small a fillet's reach may get"),
  'WITNESS_CELL_CAP': ('`WITNESS_CELL_CAP`', 'topo `chart_region.rs`', 'one cell between the edges of two trims is tried for a point that lies in both faces'),
  'FIT_REMOVAL_BUDGET': ('`FIT_REMOVAL_BUDGET`', 'geom `curves/fit.rs`', "one try at taking a knot out of a fitted curve"),
