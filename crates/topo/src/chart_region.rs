@@ -1559,6 +1559,11 @@ fn overlap_on<T: Decide + Bounds>(
     )
 }
 
+/// TRIAL: whether a cylinder pair is asked at every shift.
+fn lift_on() -> bool {
+    std::env::var_os("LIFT").is_some()
+}
+
 /// The pipeline below the loop extraction: arms, seam, machinery.
 // bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 #[allow(clippy::too_many_arguments)] // the pipeline's whole state, no less
@@ -1595,7 +1600,12 @@ fn overlap_of_uv<T: Decide + Bounds>(
     let (arm_u, arm_v) = certified_arms(surface, window.v_min, window.v_max, band)?;
 
     // 4. Seam-branch gate, in every channel the chart closes in.
-    let sides = seam_gate(surface, uv_a, uv_b, band)?;
+    // TRIAL: a lifted pair is asked at every shift, so no window bounds it.
+    let sides = if lift_on() && matches!(surface, Surface::Cylinder { .. }) {
+        LoopSides::Inside
+    } else {
+        seam_gate(surface, uv_a, uv_b, band)?
+    };
 
     // 5. Chart-space machinery on metred coordinates.
     let a = ScaledFace::build(face_a, uv_a, (arm_u, arm_v), sides, band)?;
@@ -2217,6 +2227,30 @@ fn cylinder_pair_overlap<T: geom_brep::ScalarLanes + Bounds>(
             body_a, face_a, body_b, face_b, &surface_a, &uv_a, &folded, None, band,
         )
     };
+    if lift_on() {
+        // TRIAL: the two regions on the unrolled wall, B at every whole number
+        // of turns at which its window comes to A's.
+        let ends = |uv: &FaceUv<T>| {
+            let at = |p: &Point2<T>| p.x.structure_ends().map(|e| (e.lo(), e.hi()));
+            uv.outer.iter().chain(uv.rings.iter().flatten()).filter_map(at).fold(
+                (f64::INFINITY, f64::NEG_INFINITY),
+                |(lo, hi), (a, b)| (lo.min(a), hi.max(b)),
+            )
+        };
+        let ((a0, a1), (b0, b1)) = (ends(&uv_a), ends(&uv_b));
+        let turn = core::f64::consts::TAU;
+        #[allow(clippy::cast_possible_truncation)]
+        let (from, to) = (((a0 - b1) / turn).floor() as i32, ((a1 - b0) / turn).ceil() as i32);
+        let mut left = Ok(ChartOverlap::Empty);
+        for k in from..=to {
+            match overlap_at(geom_brep::Period::angle().times(k)) {
+                Ok(ChartOverlap::Empty) => {}
+                Ok(met) => return Ok(met),
+                Err(e) => left = Err(e),
+            }
+        }
+        return left;
+    }
     match period_fold_as(window_mid(&uv_a) - window_mid(&uv_b), a_radius, band)? {
         Fold::One(shift) => overlap_at(shift),
         Fold::Astride([lo, hi], decline) => {
@@ -3237,6 +3271,8 @@ fn pcurve_entry<T: Decide + Bounds>(
         // a Kepler anomaly) — the cone's and torus's twin of the
         // cylinder's tilted-cut sinusoid above.
         Pcurve::FocalSection(_) => Err("FocalSection image is not a straight segment"),
+        // TRIAL: a helix is straight on its cylinder's chart.
+        Pcurve::Projected(_) if lift_on() => on_line(),
         Pcurve::Projected(_) => Err("Projected image is not a straight segment"),
     }
 }

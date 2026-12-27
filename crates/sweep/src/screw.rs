@@ -854,6 +854,8 @@ fn pair_apart<T: geom::StoresFoot>(
 /// One wall as it is built: its net, for the rows that its edges run
 /// along, and its slot, which the face takes.
 struct Wall<T: Real> {
+    /// TRIAL: the radius of a wall that is a cylinder about the axis.
+    round: Option<geom::Radius<T>>,
     net: NurbsSurface<T>,
     slot: Option<SurfaceSlot<T>>,
 }
@@ -961,7 +963,9 @@ pub fn screw_sweep<T: Decide + topo::AtRestPolicy>(
                         .map_err(refused(p))?;
                     let net = spec.fit.clone();
                     let slot = SurfaceSlot::certify_screw(spec, lane, tol).map_err(refused(p))?;
+                    let round = round_about(&screw, p, band)?;
                     Ok(Wall {
+                        round,
                         net,
                         slot: Some(slot),
                     })
@@ -970,6 +974,27 @@ pub fn screw_sweep<T: Decide + topo::AtRestPolicy>(
         })
         .collect::<Result<Vec<_>, ScrewSweepError>>()?;
     assemble(&screw, rise, &loops, walls, tol)
+}
+
+/// TRIAL: the radius that `p` keeps, where it is a line along the axis.
+fn round_about<T: Decide>(
+    screw: &Screw<T>,
+    p: &Piece<T>,
+    band: Band,
+) -> Result<Option<geom::Radius<T>>, ScrewSweepError> {
+    if std::env::var_os("CREST").is_none() {
+        return Ok(None);
+    }
+    let Curve3::Line(line) = &p.curve else {
+        return Ok(None);
+    };
+    let run = p.span.1 - p.span.0;
+    let off = line.dir.get().cross(screw.frame.axis()).norm() * run.abs();
+    if ask(ScrewRead::Climb, Margin::of(off), band)? != Sign::Zero {
+        return Ok(None);
+    }
+    let r = screw.frame.axis_line().distance(line.origin);
+    Ok(geom::Radius::new(r, band).ok())
 }
 
 /// The section in its plane and how it stands to the axis, with what is
@@ -1149,16 +1174,26 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
                 unreachable!("each wall's slot is taken once, by its own face")
             };
             let next = (j + 1) % n;
+            let surface = match walls[l][j].round {
+                None => FaceSurface::Slot {
+                    slot,
+                    sense: FaceSense::ALONG,
+                },
+                Some(radius) => FaceSurface::New {
+                    surface: geom::Surface::Cylinder {
+                        frame: screw.frame.clone(),
+                        radius,
+                    },
+                    sense: FaceSense::ALONG,
+                },
+            };
             let m = body.mef(
                 MefSite::Chords {
                     he1: heads[j],
                     he2: heads[next],
                 },
                 EdgeCurveSpec::line_between(far[l][j], far[l][next]),
-                FaceSurface::Slot {
-                    slot,
-                    sense: FaceSense::ALONG,
-                },
+                surface,
                 tol,
             )?;
             heads[j] = m.he_plus;
@@ -1180,6 +1215,38 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
             let right = wall.net.knot_values_u().domain().1;
             let top = wall.net.knot_values_v().domain().1;
             for (end, edge, v) in [(false, rims[l][j], zero), (true, tops[l][j], top)] {
+                if let Some(radius) = wall.round {
+                    let (at, cap) = if end { (rise, seed.face) } else { (zero, bottom) };
+                    let ends = if end { &far[l] } else { &near[l] };
+                    let (a, b) = (ends[j], ends[(j + 1) % n]);
+                    let centre = screw.frame.at_local((zero, zero, at));
+                    let foot = screw.frame.with_origin(centre);
+                    let up = foot.turned_onto(a - centre);
+                    let turn = |f: &geom::Frame<T>| {
+                        let (x, y) = f.in_plane(b);
+                        // atan2: turn — TRIAL
+                        y.atan2(x)
+                    };
+                    let band = Band::linear(tol).map_err(ScrewSweepError::Band)?;
+                    let ccw = ask(ScrewRead::Climb, Margin::of(turn(&up) * radius.get()), band)?;
+                    let frame = if ccw == Sign::Positive { up } else { up.reversed().turned_onto(a - centre) };
+                    let stop = turn(&frame);
+                    let circle = geom::Circle::new(frame, radius.size());
+                    let carrier = geom_brep::StatedCurve::new(Curve3::Circle(circle));
+                    let mid = carrier.eval(stop * T::from_f64(0.5));
+                    let pair = geom_brep::SurfacePair::new(face_surface_key(&body, cap), key);
+                    let spec = EdgeCurveSpec {
+                        description: EdgeDescriptionSpec::Intersection {
+                            pair,
+                            selector: geom_brep::CurveSelector::Witness(mid),
+                        },
+                        carrier,
+                        param_start: zero,
+                        param_end: stop,
+                    };
+                    body.set_edge_curve(edge, spec, tol)?;
+                    continue;
+                }
                 let row = geom_brep::boundary_iso_v(&wall.net, end)
                     .map_err(|source| ScrewSweepError::SeamStructure { source })?;
                 let image = Pcurve::iso_row(v, (zero, right), (zero, right));
@@ -1192,7 +1259,31 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
                 geom_brep::boundary_iso_u(net, end)
                     .map_err(|source| ScrewSweepError::SeamStructure { source })
             };
+            let strut = struts[l][j];
+            let half = |body: &mut Body<T>, strut: EdgeKey| -> Result<(), ScrewSweepError> {
+                split_by_half_turns(body, strut, top, rise * screw.rate(), tol)
+            };
+            if wall.round.is_some() {
+                let kb = face_surface_key(&body, faces[l][prev]);
+                let across = before.knot_values_u().domain().1;
+                let there = EdgeDescriptionSpec::chart_image(
+                    kb,
+                    Pcurve::iso_column(across, (zero, top), (zero, top)),
+                );
+                body.set_edge_curve(strut, along(column(before, true)?, top, there), tol)?;
+                half(&mut body, strut)?;
+                continue;
+            }
             let own = column(&wall.net, false)?;
+            if lp[prev].round.is_some() {
+                let here = EdgeDescriptionSpec::chart_image(
+                    key,
+                    Pcurve::iso_column(zero, (zero, top), (zero, top)),
+                );
+                body.set_edge_curve(strut, along(own, top, here), tol)?;
+                half(&mut body, strut)?;
+                continue;
+            }
             let shared = clear_across([&wall.net, before], geom_brep::ChartAxis::V).map(|()| {
                 let kb = face_surface_key(&body, faces[l][prev]);
                 strut_row(key, (kb, before), top)
@@ -1201,7 +1292,6 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
                 key,
                 Pcurve::iso_column(zero, (zero, top), (zero, top)),
             );
-            let strut = struts[l][j];
             state_junction(shared, alone, |description| {
                 body.set_edge_curve(strut, along(own.clone(), top, description), tol)
                     .map(drop)
@@ -1221,6 +1311,25 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
         seams: keys.1,
         joints: keys.2,
     })
+}
+
+/// TRIAL: `strut` split into pieces of no more than half a turn.
+fn split_by_half_turns<T: Decide + topo::AtRestPolicy>(
+    body: &mut Body<T>,
+    strut: EdgeKey,
+    top: T,
+    turn: T,
+    tol: Tol,
+) -> Result<(), ScrewSweepError> {
+    let turn = turn.structure_ends().map_or(0.0, |e| e.hi().abs().max(e.lo().abs()));
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let pieces = (turn / core::f64::consts::PI - 1.0e-9).ceil().max(1.0) as usize;
+    let mut rest = strut;
+    for k in 1..pieces {
+        let at = top * T::share(geom_core::Share::of(k, pieces));
+        rest = body.split_edge(rest, at, tol)?.new_edge;
+    }
+    Ok(())
 }
 
 /// An edge along a wall's boundary row, on the row's own parameter.
