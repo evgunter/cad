@@ -21,8 +21,8 @@ use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, Dimension, Distribution, DocEdit, DocumentId, EditError, EvalOptions, Evaluation,
     Formula, FreeValue, FreeVar, FreshEntry, LoopProgram, Maintenance, Node, PersistError,
-    ProfileDoc, ProfileProgram, RecipeNodeId, SlotId, SplitError, VarDecl, VarId, VarName, VarRead, apply,
-    load, save,
+    ProfileDoc, ProfileProgram, RecipeNodeId, SlotId, SplitError, VarDecl, VarId, VarName, VarRead,
+    apply, load, save,
 };
 use geom_core::Tol;
 

@@ -2143,7 +2143,12 @@ fn table_said(table: &pncad::document::ThreadTable) -> String {
         [] => "no threads".to_owned(),
         [one] => format!("1 thread, {}", one.name),
         [first, .., last] => {
-            format!("{} threads, {} to {}", table.rows().len(), first.name, last.name)
+            format!(
+                "{} threads, {} to {}",
+                table.rows().len(),
+                first.name,
+                last.name
+            )
         }
     }
 }
@@ -2164,16 +2169,17 @@ fn size_said(doc: &Doc<ProfileProgram>, var: VarId, def: &pncad::document::SizeD
     let lengths = match evaluated(&read, Dimension::Length, doc.nominal_env()) {
         Err(fault) => {
             let speaker = pncad::document::Speaker::of(doc);
-            pncad::document::Said(&fault, speaker).sentence().to_string()
+            pncad::document::Said(&fault, speaker)
+                .sentence()
+                .to_string()
         }
-        Ok(_) => held.and_then(|table| table.row(row)).map_or_else(
-            String::new,
-            |row| {
+        Ok(_) => held
+            .and_then(|table| table.row(row))
+            .map_or_else(String::new, |row| {
                 let [diameter, pitch] = [row.diameter, row.pitch]
                     .map(|length| shown_text(Some(length.unit().def()), length.meters()));
                 format!("diameter {diameter}, pitch {pitch}")
-            },
-        ),
+            }),
     };
     format!("{row} of {table}: {lengths}")
 }

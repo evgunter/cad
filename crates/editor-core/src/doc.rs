@@ -2654,7 +2654,10 @@ impl<P> Doc<P> {
         let mut sizes: BTreeMap<VarId, usize> = BTreeMap::new();
         for &id in order {
             // A size expands to its larger length: a reader reads one.
-            let exprs = self.vars.get(&id).map_or_else(Vec::new, |v| v.def().exprs());
+            let exprs = self
+                .vars
+                .get(&id)
+                .map_or_else(Vec::new, |v| v.def().exprs());
             let size = exprs
                 .into_iter()
                 .map(|expr| expanded_size(expr, &sizes, cap))
@@ -4630,7 +4633,9 @@ fn expanded_size(expr: &Expr, sizes: &BTreeMap<VarId, usize>, cap: usize) -> usi
     let mut stack = vec![expr];
     while let Some(at) = stack.pop() {
         total = total.saturating_add(match at.kind() {
-            crate::expr::ExprKind::Var(var) | crate::expr::ExprKind::Size(var, _) => sizes.get(var).copied().unwrap_or(1),
+            crate::expr::ExprKind::Var(var) | crate::expr::ExprKind::Size(var, _) => {
+                sizes.get(var).copied().unwrap_or(1)
+            }
             _ => 1,
         });
         if total >= cap {

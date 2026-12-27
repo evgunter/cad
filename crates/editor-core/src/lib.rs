@@ -177,8 +177,8 @@ pub use spoken::{
 
 pub use expr::{
     AuthoredLeaf, Dimension, DimensionError, EvalError, Expr, ExprPath, ExprTree, LeafSet,
-    Quantity, Ratio, Slot, StoredLeaf, UnitSym, Unlowered, VarEnv, VarRead, eval, eval_count, eval_var,
-    eval_var_count, unparse,
+    Quantity, Ratio, Slot, StoredLeaf, UnitSym, Unlowered, VarEnv, VarRead, eval, eval_count,
+    eval_var, eval_var_count, unparse,
 };
 pub use formula::{Formula, FreshFault, LowerFault, NameFault};
 pub use ident::{ContentPin, DocRef, DocumentId, Mispaired};

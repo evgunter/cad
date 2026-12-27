@@ -3300,7 +3300,8 @@ impl<'s> VarCarry<'s> {
                 VarDecl::Defined(formula)
             }
             VarDef::Index(index) => {
-                let read = |var: VarId| self.reader(anonymous, VarRead::whole(var, Dimension::Count));
+                let read =
+                    |var: VarId| self.reader(anonymous, VarRead::whole(var, Dimension::Count));
                 let count = Formula::from(&index.count)
                     .substitute_vars(&mut |read| Some(self.reader(anonymous, read)))
                     .unwrap_or_else(|fault| {

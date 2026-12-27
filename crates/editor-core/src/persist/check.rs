@@ -42,7 +42,7 @@ use crate::say;
 use crate::sentence;
 use crate::spoken::SpokenVar;
 use crate::spoken::{SpokenName, SpokenNode};
-use crate::var::{VarId, VarKind, VarRef};
+use crate::var::{Var, VarId, VarKind, VarRef};
 
 /// Where a non-finite float sits (the D2 refusal's typed site).
 #[derive(Debug, Clone, PartialEq)]
@@ -1163,7 +1163,8 @@ fn first_payload_read_fault(snapshot: &ProfileDoc) -> Option<(RecipeNodeId, VarR
 }
 
 /// The first variable, in declaration order, that has no name and that
-/// nothing reads, then the first with no name and more than one reader
+/// nothing reads, then the first with no name and more than one reader,
+/// then the first table of threads or thread's size with no name
 /// ([`Walk::UnnamedReader`]).
 fn first_unnamed_reader_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
     if let Some(&var) = snapshot.unread_anonymous_vars().first() {
@@ -1171,9 +1172,18 @@ fn first_unnamed_reader_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
             var: snapshot.spoken_var(var),
         });
     }
-    let var = *snapshot.shared_unnamed_vars().first()?;
-    Some(SnapshotError::SharedVarNeedsName {
-        var: snapshot.spoken_var(var),
+    if let Some(&var) = snapshot.shared_unnamed_vars().first() {
+        return Some(SnapshotError::SharedVarNeedsName {
+            var: snapshot.spoken_var(var),
+        });
+    }
+    let threads = |var: &Var| matches!(var.kind(), VarKind::ThreadTable | VarKind::ThreadSize);
+    let (var, _) = snapshot
+        .vars()
+        .iter()
+        .find(|&(&id, var)| threads(var) && snapshot.var_name(id).is_none())?;
+    Some(SnapshotError::ThreadsUnnamed {
+        var: snapshot.spoken_var(*var),
     })
 }
 
@@ -1723,6 +1733,12 @@ pub enum SnapshotError {
         /// The variable.
         var: SpokenVar,
     },
+    /// A table of threads or a thread's size with no name, which the edit
+    /// door refuses to write ([`crate::EditError::ThreadsUnnamed`]).
+    ThreadsUnnamed {
+        /// The variable.
+        var: SpokenVar,
+    },
     /// A definition reading a variable id this document never minted.
     DefinitionReadsUnmintedVar {
         /// The defined variable.
@@ -2179,6 +2195,15 @@ impl crate::Say for SnapshotError {
                 format_args!(
                     " has no name and more than one reader, and a variable with no name has \
                  exactly one. {}",
+                    crate::sentence::Recourse(super::REGENERATE_RECOURSE)
+                )
+            ),
+            Self::ThreadsUnnamed { var } => say!(
+                f,
+                by.var(var),
+                format_args!(
+                    " is a table of threads or a thread's size and has no name, and each keeps \
+                     one. {}",
                     crate::sentence::Recourse(super::REGENERATE_RECOURSE)
                 )
             ),
@@ -2855,6 +2880,7 @@ mod tests {
             PayloadVarKind,
             AnonymousVarUnread,
             SharedVarNeedsName,
+            ThreadsUnnamed,
             DefinitionReadsUnmintedVar,
             DefinitionVarKind,
             ObservedRead,
@@ -2905,9 +2931,9 @@ mod tests {
             SnapshotError::PayloadVarKind { .. } => Walk::PayloadRead,
             SnapshotError::OperandUnminted { .. }
             | SnapshotError::PlacementReadsNoSource { .. } => Walk::OperandRead,
-            SnapshotError::AnonymousVarUnread { .. } | SnapshotError::SharedVarNeedsName { .. } => {
-                Walk::UnnamedReader
-            }
+            SnapshotError::AnonymousVarUnread { .. }
+            | SnapshotError::SharedVarNeedsName { .. }
+            | SnapshotError::ThreadsUnnamed { .. } => Walk::UnnamedReader,
             SnapshotError::DefinitionReadsUnmintedVar { .. }
             | SnapshotError::DefinitionVarKind { .. }
             | SnapshotError::SourceReadKind { .. }
@@ -3112,6 +3138,9 @@ mod tests {
                 var: crate::SpokenVar::new(crate::VarId::new(0, 7), None),
             },
             SnapshotError::SharedVarNeedsName {
+                var: crate::SpokenVar::new(crate::VarId::new(0, 7), None),
+            },
+            SnapshotError::ThreadsUnnamed {
                 var: crate::SpokenVar::new(crate::VarId::new(0, 7), None),
             },
             SnapshotError::DefinitionReadsUnmintedVar {

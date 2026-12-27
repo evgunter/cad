@@ -1072,6 +1072,7 @@ test_utils::f6_variants! {
         PayloadVarKind,
         AnonymousVarUnread,
         SharedVarNeedsName,
+        ThreadsUnnamed,
         DefinitionReadsUnmintedVar,
         DefinitionVarKind,
         DefinitionCycle,
@@ -1373,6 +1374,15 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
             },
             vec![
                 "#0:0000000000070000 has no name and more than one reader",
+                "regenerate the file",
+            ],
+        ),
+        (
+            SnapshotError::ThreadsUnnamed {
+                var: editor_core::SpokenVar::new(editor_core::VarId::new(0, tagged(7)), None),
+            },
+            vec![
+                "#0:0000000000070000 is a table of threads or a thread's size and has no name",
                 "regenerate the file",
             ],
         ),

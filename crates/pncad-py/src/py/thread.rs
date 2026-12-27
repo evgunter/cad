@@ -76,7 +76,11 @@ impl ThreadTable {
     }
 
     pub(crate) fn __repr__(&self) -> String {
-        format!("ThreadTable({:?}, {} rows)", self.0.source(), self.0.rows().len())
+        format!(
+            "ThreadTable({:?}, {} rows)",
+            self.0.source(),
+            self.0.rows().len()
+        )
     }
 }
 

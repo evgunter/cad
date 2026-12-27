@@ -14,7 +14,6 @@ mod pick;
 mod place;
 mod pose;
 mod quantity;
-mod thread;
 mod range;
 mod readback;
 mod refactor;
@@ -22,6 +21,7 @@ mod resolve;
 mod select;
 mod step;
 mod store;
+mod thread;
 mod trace;
 mod value;
 

@@ -1101,9 +1101,8 @@ impl VarDecl {
             })),
             VarDef::Threads(table) => Some(Self::Threads(table)),
             VarDef::Size(def) => {
-                let authored = |expr: &Expr| {
-                    Ok::<_, core::convert::Infallible>(crate::Formula::from(expr))
-                };
+                let authored =
+                    |expr: &Expr| Ok::<_, core::convert::Infallible>(crate::Formula::from(expr));
                 let Ok(size) = def.size().try_map(authored);
                 Some(Self::size(def.table(), size))
             }

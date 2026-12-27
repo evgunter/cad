@@ -16,7 +16,13 @@ assertion that the diameter suits the thread (`crates/sweep/README.md` `[sweep.s
 Reading that table from another document (`docs/DESIGN.md`
 `[variables.elsewhere]`) comes with
 `a-document-reads-a-font-from-another-document-that-it-pins`. The clearance
-is a letter of the standard or a written length.
+is a written length. A letter of the standard needs a table that lists the
+clearances by pitch, which waits for a source that can be cited.
+
+**The table and the size as values are in** (`crates/editor-core/src/threads.rs`):
+`ThreadTable` with the coarse series, `ThreadSize`, `size.diameter` and
+`size.pitch` in a formula, Python, and a line each in the viewer's variables
+pane. The call is what remains.
 
 **Review: single, full; letter H.**
 
@@ -41,7 +47,7 @@ confirms a pitch and never picks one. `@faicad/fai-cq-warehouse` holds the
 same 46 metric rows as `bd-warehouse` in the same order and is a copy of it.
 The others share no such mark, in order, extent or comments.
 
-**No deviation or tolerance ships yet.** Two sources are at hand, and the
+**No deviation or tolerance ships yet**, and no way to list one. Two sources are at hand, and the
 formulas below are from memory:
 
 - `screw_thread_lib` holds the limits of M8, M12, M20 and M24, from ASME

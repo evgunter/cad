@@ -1065,8 +1065,7 @@ impl Lowering {
     ) -> Result<Self, EditError> {
         let mut minted = Self::none();
         for FreshEntry { name, decl } in fresh {
-            let entry =
-                || SpokenVar::new(new.mint.would_declare(decl.kind()), name.clone());
+            let entry = || SpokenVar::new(new.mint.would_declare(decl.kind()), name.clone());
             let def = match decl {
                 VarDecl::Free(free) => WrittenDef::Free(free.clone()),
                 VarDecl::Source(_) => {

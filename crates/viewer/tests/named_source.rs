@@ -1424,9 +1424,8 @@ fn the_pane_says_what_a_threads_size_is() {
     use viewer::props::threads_rows;
     let tol = Tol::witness();
     let row = |name: &str| ThreadSize::Row(ThreadName::new(name).expect("a name"));
-    let mm = |value| {
-        pncad::document::Formula::length_in(value, pncad::quantity::MM).expect("a length")
-    };
+    let mm =
+        |value| pncad::document::Formula::length_in(value, pncad::quantity::MM).expect("a length");
     let sizes = [
         ("screw", row("M6")),
         ("lost", row("M6.5")),

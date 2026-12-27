@@ -4663,7 +4663,10 @@ impl VarDecl {
                 _ => format!("VarDecl.source(a member of {})", body.read),
             },
             d::VarDecl::Threads(table) => {
-                format!("VarDecl.threads({})", super::thread::ThreadTable(table.clone()).__repr__())
+                format!(
+                    "VarDecl.threads({})",
+                    super::thread::ThreadTable(table.clone()).__repr__()
+                )
             }
             d::VarDecl::Size { table, size } => {
                 let table = match table {

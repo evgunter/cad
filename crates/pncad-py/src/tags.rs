@@ -2550,6 +2550,7 @@ pub fn snapshot_error_tag(err: &SnapshotError) -> &'static str {
         SnapshotError::PayloadVarKind { .. } => "payload_var_kind",
         SnapshotError::AnonymousVarUnread { .. } => "anonymous_var_unread",
         SnapshotError::SharedVarNeedsName { .. } => "shared_var_needs_name",
+        SnapshotError::ThreadsUnnamed { .. } => "threads_unnamed",
         SnapshotError::DefinitionReadsUnmintedVar { .. } => "definition_reads_unminted_var",
         SnapshotError::DefinitionVarKind { .. } => "definition_var_kind",
         SnapshotError::DefinitionCycle { .. } => "definition_cycle",

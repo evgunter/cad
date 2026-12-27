@@ -372,7 +372,10 @@ impl core::fmt::Display for ThreadTableFault {
             }
             Self::Twice { name } => write!(f, "the table of threads has two rows named {name}"),
             Self::NotPositive { name, length } => {
-                write!(f, "the {length} of the thread {name} is not a positive length")
+                write!(
+                    f,
+                    "the {length} of the thread {name} is not a positive length"
+                )
             }
         }
     }
@@ -487,7 +490,8 @@ impl SizeDef {
     /// Bit-semantic equality.
     #[must_use]
     pub fn bit_eq(&self, other: &Self) -> bool {
-        let pairs = ThreadLength::ALL.map(|which| (self.size.written(which), other.size.written(which)));
+        let pairs =
+            ThreadLength::ALL.map(|which| (self.size.written(which), other.size.written(which)));
         self == other
             && pairs.into_iter().all(|(a, b)| match (a, b) {
                 (Some(a), Some(b)) => a.bit_eq(b),

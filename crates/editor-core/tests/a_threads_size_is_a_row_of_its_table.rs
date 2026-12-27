@@ -9,9 +9,9 @@
 
 use editor_core::{
     Dimension, DimensionError, DocEdit, EditError, EvalError, Evaluation, Formula, FreeVar, Node,
-    NodeErrorKind, ParseError, ProfileDoc, RecipeNodeId, SlotId, Speaker, ThreadLength, ThreadName,
-    ThreadRow, ThreadSize, ThreadTable, ThreadTableFault, VarDecl, VarId, VarKind, VarName, load,
-    parse_formula, save,
+    NodeErrorKind, ParseError, PersistError, ProfileDoc, RecipeNodeId, SlotId, SnapshotError,
+    Speaker, ThreadLength, ThreadName, ThreadRow, ThreadSize, ThreadTable, ThreadTableFault,
+    VarDecl, VarId, VarKind, VarName, load, parse_formula, save,
 };
 use geom_core::Tol;
 use quantity::{MM, WrittenLength};
@@ -96,7 +96,11 @@ struct Three {
 
 fn three() -> Three {
     let doc = ProfileDoc::empty_derived("a_threads_size", Tol::witness());
-    let (doc, table) = declare(doc, "threads", VarDecl::Threads(ThreadTable::iso_metric_coarse()));
+    let (doc, table) = declare(
+        doc,
+        "threads",
+        VarDecl::Threads(ThreadTable::iso_metric_coarse()),
+    );
     let (doc, screw) = declare(doc, "screw", VarDecl::size(table, row("M6")));
     let (doc, _) = declare(doc, "other", VarDecl::size(table, row("M10")));
     let (doc, a) = post(doc, length("screw", ThreadLength::Pitch));
@@ -159,7 +163,10 @@ fn without(gone: &str) -> ThreadTable {
 #[test]
 fn a_size_is_changed_by_one_edit() {
     let Three {
-        doc, table, screw, posts,
+        doc,
+        table,
+        screw,
+        posts,
     } = three();
     let before = run(&doc);
     assert!(near(height(&before, posts[0]), 1.0));
@@ -206,7 +213,14 @@ fn a_rename_rebuilds_nothing() {
     let before = run(&doc);
     let rename = |doc: ProfileDoc, var: VarId, to: &'static str| {
         let name = Some(VarName::from_static(to));
-        step(doc, DocEdit::RenameVar { var: var.into(), name }).0
+        step(
+            doc,
+            DocEdit::RenameVar {
+                var: var.into(),
+                name,
+            },
+        )
+        .0
     };
     let doc = rename(rename(doc, screw, "bolt"), table, "metric");
     let after = run_with_prior(&doc, &before);
@@ -269,7 +283,9 @@ fn a_name_the_table_lacks_is_refused_by_name() {
         };
         assert_eq!((*held, named.as_str()), (table, asked));
         assert!(listed.iter().map(ThreadName::as_str).eq(near), "{listed:?}");
-        let said = editor_core::Said(fault, Speaker::of(doc)).sentence().to_string();
+        let said = editor_core::Said(fault, Speaker::of(doc))
+            .sentence()
+            .to_string();
         assert!(
             said.contains(&format!("the table threads has no thread {asked}"))
                 && said.contains("add this one to it"),
@@ -295,7 +311,11 @@ fn near_ten(ev: &Evaluation<f64>, post: RecipeNodeId) -> bool {
 #[test]
 fn a_formula_reads_a_sizes_lengths() {
     let doc = ProfileDoc::empty_derived("a_threads_size", Tol::witness());
-    let (doc, table) = declare(doc, "threads", VarDecl::Threads(ThreadTable::iso_metric_coarse()));
+    let (doc, table) = declare(
+        doc,
+        "threads",
+        VarDecl::Threads(ThreadTable::iso_metric_coarse()),
+    );
     let (doc, wide) = declare(
         doc,
         "wide",
@@ -329,7 +349,9 @@ fn a_formula_reads_a_sizes_lengths() {
 /// The edit door asks what a size and a read of one are.
 #[test]
 fn the_door_refuses_what_is_no_size() {
-    let Three { doc, table, screw, .. } = three();
+    let Three {
+        doc, table, screw, ..
+    } = three();
     let declare_size = |table: VarId, size| DocEdit::DeclareVar {
         name: VarName::from_static("third"),
         def: VarDecl::size(table, size),
@@ -454,5 +476,26 @@ fn a_table_is_checked_as_it_is_written() {
     let torn = text.replacen("\"M12\"", "\"M14\"", 1);
     assert_ne!(torn, text);
     let refused = load(&torn, Tol::witness()).expect_err("two rows of one name");
-    assert!(refused.to_string().contains("two rows named M14"), "{refused}");
+    assert!(
+        refused.to_string().contains("two rows named M14"),
+        "{refused}"
+    );
+}
+
+/// A file whose size has lost its name is refused: a formula writes a
+/// size by its name.
+#[test]
+fn a_file_names_its_sizes() {
+    let Three { doc, screw, .. } = three();
+    let text = save(&doc, Tol::witness()).expect("saves");
+    let torn = crate::wire::doctored(&text, |wire| {
+        let names = wire["snapshot"]["var_names"].as_object_mut();
+        let held = names.expect("the names").remove(&screw.0.to_string());
+        assert!(held.is_some(), "the size had a name");
+    });
+    let refused = load(&torn, Tol::witness()).expect_err("a size with no name");
+    let PersistError::Snapshot(SnapshotError::ThreadsUnnamed { var }) = refused else {
+        panic!("{refused:?}")
+    };
+    assert_eq!(var.id(), screw);
 }

@@ -505,11 +505,7 @@ fn a_definition_reads_only_what_the_document_holds() {
             ..
         }) => assert_eq!(
             (read.id(), declared, referenced),
-            (
-                w,
-                editor_core::VarKind::Length,
-                editor_core::VarKind::Angle
-            )
+            (w, editor_core::VarKind::Length, editor_core::VarKind::Angle)
         ),
         other => panic!("a read at the wrong kind, got {other:?}"),
     }

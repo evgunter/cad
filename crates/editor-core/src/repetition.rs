@@ -687,9 +687,10 @@ impl<P: crate::program::ProfilePayload> Doc<P> {
             let reaches = &self.kept_reaches().vars;
             let mut reaching: BTreeMap<VarId, Vec<(usize, VarId)>> = BTreeMap::new();
             for (place, id) in self.definition_order().into_iter().enumerate() {
-                if !self.var(id).is_some_and(|v| {
-                    matches!(v.def(), VarDef::Defined(_) | VarDef::Size(_))
-                }) {
+                if !self
+                    .var(id)
+                    .is_some_and(|v| matches!(v.def(), VarDef::Defined(_) | VarDef::Size(_)))
+                {
                     continue;
                 }
                 for &index in reaches.get(&id).into_iter().flatten() {
