@@ -6003,11 +6003,13 @@ fn between_its_corners<T: Decide>(
     let (Some(old), Curve3::Line(section)) = (edge.certified(), plan.spec.carrier.curve()) else {
         return;
     };
-    let (Curve3::Line(line), [Surface::Plane { frame: a }, Surface::Plane { frame: b }]) =
-        (old.carrier(), sides)
-    else {
+    let Curve3::Line(line) = old.carrier() else {
         return;
     };
+    let plane = |s| crate::offset_axial::plane_normal(s).is_some();
+    if !sides.into_iter().all(plane) {
+        return;
+    }
     let (Some(&from), Some(&to)) = (moved.get(&plan.start), moved.get(&plan.end)) else {
         return;
     };
@@ -6019,9 +6021,8 @@ fn between_its_corners<T: Decide>(
         return;
     }
     let on_both = || {
-        let off =
-            |frame: &geom::Frame<T>, p: Point3<T>| (p - frame.origin()).dot(frame.axis()).abs();
-        within(&[off(a, from), off(b, from), off(a, to), off(b, to)])
+        let off = |p| sides.map(|side| geom_brep::implicit_residual(side, p).abs());
+        within(&[off(from), off(to)].concat())
     };
     let at = old.carrier().eval(old.params().0);
     let line = crate::offset_together::line_of_two_planes(*line, at, (from, to), on_both, band);

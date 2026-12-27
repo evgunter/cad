@@ -54,17 +54,17 @@ That is the reading alone. No body was found that reaches either site there, and
 none was looked for. Both take unit normals, so `UnitVec3::cross` serves them as
 it stands.
 
-**Both are read posed now** (2026-12-27).
+**Traced** (2026-12-27).
 
-- **`NodeCapLine`** takes its line by `UnitVec3::cross`. Two crossing rods, each
+- **`NodeCapLine`** takes its line by the plain cross. Two crossing rods, each
   cut square to one plane through the node but for 300, 1,000 or 10,000 ε, at
   1 m and the least ε, were turned 600 ways for each of six bodies: in 385 of
   the 3,600 poses the plain cross read the line on the other side of the node
   from the stored normals' own, past the band. **No body is known to be
   harmed.** Union, intersection and both differences refused in each of the 48
-  such poses asked, 192 in all, and answer the same with the reading mended, so
-  they refuse for other causes (`PierceCurvature`, `Crossing(OnEdge)`,
-  `SectionLoopMixed`).
+  such poses asked, 192 in all, and answer the same where the line is taken by
+  `UnitVec3::cross`, so they refuse for other causes (`PierceCurvature`,
+  `Crossing(OnEdge)`, `SectionLoopMixed`).
 - **`plane_plane_section`** still places its line so. The one door that restates
   an edge on it, the one-face offset, takes the edge between two planes from its
   corners instead
