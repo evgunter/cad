@@ -90,7 +90,8 @@ fn weighs(got: f64, want: f64, pose: &str) {
     assert!((got - want).abs() < slack, "{pose}: {got}, want {want}");
 }
 
-/// A groove 200 zeros deep, shelled by a wall that slides it short of its
+/// A groove 200 zeros deep (never under 2e-7 m, where rounding along so shallow
+/// an edge parts a corner's own roots by more than a least ε), shelled by a wall that slides it short of its
 /// middle, past it, and past the whole of it. Red where a corner's sense is read
 /// as a product of two sines, or its side as a length times one.
 #[test]
@@ -98,7 +99,7 @@ fn a_shallow_groove_shells_however_far_its_corners_slide() {
     let tol = Tol::witness();
     let block = Grooved {
         r: 1.0,
-        depth: 200.0 * tol.eps(),
+        depth: 200.0 * tol.eps().max(1e-9),
         long: 0.1,
         lean: FRAC_PI_4,
     };
@@ -134,17 +135,22 @@ fn a_groove_moved_out_or_in_and_leaning_either_way_keeps_its_corners() {
     }
 }
 
-/// **A corner that slides off its edge refuses**: the groove goes past the
-/// block's end, where the edge has no place for it.
+/// **A corner that slides off its edge refuses**: the end comes in to
+/// z = -0.02 and the groove goes out to z = 0.05, where the edge has no place
+/// for it. Leaning the other way it goes in with the end, and stays on.
 #[test]
 fn a_corner_that_slides_off_its_edge_refuses() {
-    let block = Grooved {
+    let block = |lean| Grooved {
         r: 0.3,
         depth: 1e-4,
         long: 0.03,
-        lean: FRAC_PI_4,
+        lean,
     };
-    let refused = moved(&block.drawn(0.0), |_| -0.05);
+    let out = -0.05;
+    let moved_in = |block: Grooved| moved(&block.drawn(0.0), |_| out).map(|body| volume(&body));
+    let along = block(FRAC_PI_4);
+    weighs(moved_in(along).unwrap(), volume(&along.drawn(out)), "along");
+    let refused = moved_in(block(-FRAC_PI_4));
     assert!(
         matches!(
             refused,
@@ -165,8 +171,8 @@ fn a_corner_that_slides_off_its_edge_refuses() {
 fn a_groove_over_the_blocks_corner_runs_on_as_the_side_moves_out() {
     let block = Grooved {
         r: 0.3,
-        depth: 0.001,
-        long: 0.004,
+        depth: 0.004,
+        long: 0.016,
         lean: -1.1,
     };
     let out = 0.11;
