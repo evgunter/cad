@@ -1,0 +1,72 @@
+diff --git a/crates/topo/src/boolean/fate.rs b/crates/topo/src/boolean/fate.rs
+index dd3b3572985..4098b73b604 100644
+--- a/crates/topo/src/boolean/fate.rs
++++ b/crates/topo/src/boolean/fate.rs
+@@ -847,6 +847,7 @@ fn tip_wraps<T: Decide>(
+     } else if count == halves {
+         Ok(false)
+     } else {
++        eprintln!("ZZ tip {operand:?} outer {outer} half-turns {halves} net {count} of {} runs", runs.len());
+         Err(unread())
+     }
+ }
+diff --git a/crates/topo/src/boolean/slit.rs b/crates/topo/src/boolean/slit.rs
+index 8c9dd9e1db5..47c33a341b9 100644
+--- a/crates/topo/src/boolean/slit.rs
++++ b/crates/topo/src/boolean/slit.rs
+@@ -578,6 +578,14 @@ where
+                 parting.push((face, tangent, held.divides, held.lies));
+             }
+         }
++        if !parting.is_empty() {
++            let pt = |v| { let p = format!("{:?}", crate::readback::vertex_point(body, v).unwrap()); p.replace("Point3 ", "") };
++            let fc = |f: FaceKey| { let x = body.get_face(f).unwrap(); let o: Vec<_> = body.loop_vertices(x.outer).unwrap().iter().map(|&v| pt(v)).collect(); format!("{f:?} surf {:?} rings {} outer {o:?}", x.surface, x.rings.len()) };
++            let (st, en) = crate::query::edge_ends(body, edge);
++            let d = body.edges.get(edge).unwrap();
++            let own: Vec<_> = [d.he_plus, d.he_minus].iter().map(|&h| body.face_of_linked(h)).collect();
++            eprintln!("ZE edge {edge:?} {} -> {} after {} partings; its faces {own:?}\n{}", pt(st), pt(en), parted.len(), parting.iter().map(|p| format!("ZE    in {} divides {}", fc(p.0), p.2)).collect::<Vec<_>>().join("\n"));
++        }
+         let (face, flat, divides, lies) = match parting[..] {
+             [] => continue,
+             [one] => one,
+@@ -586,6 +594,7 @@ where
+             // are read again.
+             [first, ..] if parting.iter().all(|&(_, _, divides, _)| divides) => first,
+             [(face, ..), ..] => {
++                eprintln!("ZZ walls into {} faces: {:?}", parting.len(), parting.iter().map(|p| (p.0, p.2)).collect::<Vec<_>>());
+                 return Err(BooleanError::EdgeInFace {
+                     edge,
+                     face,
+@@ -644,7 +653,14 @@ where
+             match joins(body, &records, v, face)[..] {
+                 [] => {}
+                 [w] => joined.push((v, w)),
+-                _ => return Err(refused(EdgeInFaceGap::Shared)),
++                ref many => {
++                    let at = |w| format!("{:?}", crate::readback::vertex_point(body, w).unwrap());
++                    let fc = body.get_face(face).unwrap();
++                    let loops: Vec<_> = core::iter::once(fc.outer).chain(fc.rings.iter().copied()).collect();
++                    let which: Vec<_> = many.iter().map(|&w| (w, loops.iter().position(|&l| body.loop_vertices(l).unwrap().contains(&w)), loop_leaving(body, face, w).len())).collect();
++                    eprintln!("ZZ joins {} at {}: end {v:?}, vertices of the face there (loop, passes) {which:?}", many.len(), at(v));
++                    return Err(refused(EdgeInFaceGap::Shared));
++                }
+             }
+         }
+         let floor = proven(&body.faces, face, EntityId::Face).surface;
+@@ -3426,7 +3442,7 @@ fn part<T: Decide + crate::props::AtRestPolicy>(
+                     made.he_minus
+                 }
+             }
+-            _ => return Err(refused(EdgeInFaceGap::Shared)),
++            ref o => { eprintln!("ZZ leaving {} passes", o.len()); return Err(refused(EdgeInFaceGap::Shared)) }
+         };
+         joins.push((v, w, hw, hv));
+     }
+@@ -3862,6 +3878,7 @@ fn divide<T: Decide + crate::props::AtRestPolicy>(
+                     .iter()
+                     .find(|&&c| matches!(c, Cell::Edge(e) if divided(e)))
+                 {
++                    eprintln!("ZZ unplaced {named:?} kind {:?} dividing {edge:?} against {faces:?} crossed {:?}", row.record.kind(), crossed_edges.keys().collect::<Vec<_>>());
+                     return Err(refused_at(c, EdgeInFaceGap::Unplaced));
+                 }
+             }
