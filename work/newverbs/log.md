@@ -805,3 +805,11 @@ complete. Its author tries a crest that is a true cylinder on a branch that is
 never merged: one face wound round many times, its helix edges split at each
 turn. What is known to refuse it today is `seam_gate`, which would refuse a
 shank flush with the crest.
+
+**2026-12-27, a release proved by parting shadows, read again** (PR 11650, at
+504dc2b71ed). Its two directions are now square to the pull by construction, so
+the wrong `Proven` of a box over a ball is gone, and round pins at 1,542 faces
+take 1.7 s along the pull and 4.5 s off it, where the off-pull reading was 73 s.
+Its author looked for the same fault on main and found no wrong answer. The
+reviewer reads it again. PR 11786 (a screw's STEP file is read back) is in
+review too, after a wait on the account's limit of running sessions.
