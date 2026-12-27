@@ -1,0 +1,21 @@
+# `sides`: what a tree answers of random curved bodies, one line a result.
+# Copied beside a checkout by `run.sh`, which names the checkout in TREE.
+[package]
+name = "sides"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+geom = { path = "TREE/crates/geom" }
+geom-core = { path = "TREE/crates/geom-core", features = ["test-support"] }
+profile = { path = "TREE/crates/profile", features = ["test-support"] }
+sweep = { path = "TREE/crates/sweep", features = ["test-support"] }
+topo = { path = "TREE/crates/topo", features = ["sweep-testing", "test-support"] }
+
+[profile.dev]
+opt-level = 1
+debug = 0
+lto = "off"
+
+[workspace]
