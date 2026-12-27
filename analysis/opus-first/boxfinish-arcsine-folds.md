@@ -9,3 +9,4 @@
 
 - first review: dispatched 2026-12-27T13:29:36Z, report 2026-12-27T15:06:19Z, APPROVE-WITH-FIXES, 0 MAJOR, 5 MINOR, 3 NOTE, 9 style; scores 4 / 4 / 3; no second review (no MAJOR)
 - decisions: `probe/briefs/11896/findings.md` on `boxfinish/briefs`
+- first reviewer: claude-opus-5-6 (`last_served_model`); output 73,682, cache read 17,509,002, cache write 419,301, input 94, context 477,705 tokens
