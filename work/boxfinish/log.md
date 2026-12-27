@@ -8335,3 +8335,24 @@ are inside, now none.
 - **PR 11934** (pipe and elbow) is up on 11907's branch. Review tier: single, full, since one verdict now stands for three readings. **PR 11935** (a settled pair covers where it shares area) is up on 11872. Review tier: my own read. Dropping a pair can only take a partner away, one in band stays open, and 0 of 207,151 operations changed.
 - **The moving pierce is a design question**: of 150 documents on one shared radius, 91 refuse at ±1e-6 because a stored crossing is one number for the family, which is the rule DL5.2 as ratified. `work/scalar/a-stored-solved-parameter-is-an-enclosure-of-each-members-root.md` asks for just this measurement. The lane writes the figures and a statement of the problem, then designers, then Ev.
 - PR 11937 merged: a smooth joint's refusal is within the word budget again. PR 11908 is ready, with main merged in. PR 11872 is in its last gate.
+
+## 2026-12-27 19:22Z — 11902 left a slow row red; a possible blocker of the deletion; four gates read
+
+- **PR 11902 turned a slow row of `editor-core` red on main**:
+  `a_block_clear_of_a_cube_certifies_whole::a_box_is_divided_where_a_part_shows_a_post_apart` certifies 6/8
+  of its range where it pins 5/8. A gain, and 6/8 is the most that can certify there. The re-pin comes at once.
+  The class: a change to a reader merged without `editor-core`'s slow drive rows.
+- **The deletion of the sweep-leaf switch may have a blocker**: the tour's `certified` (one leaf on main)
+  certifies none of 64 leaves on the deletion's branch. Main with 11919 and 11851 is green, so it is the
+  deletion or a merge since. A run that has those merges and not the deletion is under way.
+- **PR 11874** is frozen at 3b05bea2587, and its delta review is out, to the reviewer of the first round.
+- **The least taken** (`Link::lowest_on` leaves its readings off the record): 304 of 480 drawn boxes were open,
+  85 are now, and no member of a closed box is missed.
+- **A corner that moves on a round wall is found over no box** (24 Newton steps at the box's scalar): the next
+  unit after the offset corner, P1.
+- **PR 11907**: one pin was its own, a rod in a bore, which now builds at all thirty turns. The merge waits for
+  `editor-core`'s pins.
+- **The boss that touches a pocket wall** builds on a curved floor too. A round boss tangent to a flat wall
+  refuses, 73 of 73, and becomes a row.
+- The gates of PRs 11872 and 11908 show main's reds alone so far. One is new today, from PR 11690, and has a
+  row with OVOID: `work/ovoid/main-red-a-parallel-near-the-pole-winds-at-the-least-eps.md`.
