@@ -47,3 +47,26 @@ A wedge's reading asked as one question, as the touch's is, leaves both off.
 
 **Done when** the document certifies whole at ± 1e-3 for `k` = 0.5, 0.9 and 1.0, with
 a row.
+
+## Closed 2026-12-27
+
+**The documents certify whole at ± 1e-3** for `k` = 0.5, 0.9 and 1.0
+(`crates/editor-core/tests/a_corner_rounded_to_a_tolerance_certifies_over_its_box.rs`,
+the three rows beside short walls, in the slow set). A wedge's reading is not one question:
+what bounds its reach from above leaves the record where it is taken, so every reader of
+such a bound is cured with it.
+
+- **The weighing of the arm leaves nothing.** `ReachBounds::above` takes the nearer of two
+  sound bounds either way, and what is decided at it is on the record.
+- **Whether a cover holds a point leaves nothing where it is decided, and stands where it is
+  not.** At `k` = 0.5 and 0.9 it parted the records by its answer: both runs asked it, and the
+  box left 4 of 8 points open, on a remainder of about 4h² between a rounded distance and a
+  radius. Past an open distance the surface's own residual is asked, which decides every one
+  of them (`topo` `cover::holds_points`). A point that neither decides is taken as held, and
+  its escalation stands on every reading that rests on the cover, the ones that find it kept
+  among them (`wedge_reach.rs`, `Kept`).
+
+`a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node` lists both
+sites among those whose verdict is the answer's only trace. It is not one: a point decided held
+over a box is held at every member, one that is open stands, and the arm is weighed between
+bounds that agree wherever it binds.
