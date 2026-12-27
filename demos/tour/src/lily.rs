@@ -30,7 +30,8 @@
 //!   band. The neck cone is cut at the arch's radius, at the station
 //!   whose tangent the flower's axis is, so the flower and the stem
 //!   meet along one shared circle ([`weld_circle`]).
-//! - the **bud**: one pre-tepal, a PARTIAL revolve of the same meridian
+//! - the **bud**: one pre-tepal, a PARTIAL revolve of the same
+//!   meridian, its belly stretched along the axis into an ovoid,
 //!   through 156 degrees about an axis leaned off the bud's own, and
 //!   its copies a third and two thirds of a turn round. They nest like
 //!   a pinwheel and share the attachment point, so the tips splay the
@@ -2073,13 +2074,6 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
         |e| matches!(e, ExtrudeError::ObliqueExtrusion),
         "let a sketch profile lean out of its plane in one step",
     );
-
-    // Wall 4 — an ABSENCE rather than a refusal. A bud is an OVOID, not a
-    //    ball: a sphere scaled along its own axis. No feature makes a
-    //    spheroid, and there is no non-uniform map: a body moves only by a
-    //    `RigidMotion`, which no constructor makes of a stretch, so there
-    //    is nothing to call and nothing to refuse.
-    println!("   (wall 4 — a lantern stretched into an ovoid bud — has no spelling to refuse)");
 
     // Wall 5 — RETIRED, kept live. A leaf mirrored across the plant's
     //    plane is a body at rest. The scene mirrors its short swept leaf
