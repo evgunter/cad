@@ -1,0 +1,72 @@
+1041993 questions in the first run, 1041993 in all four
+today's steps and the ending agree in 1041993
+== questions under no other that count 40,000 and more: all of them
+  cold over warm                                       n=  9042 p50 1 p90 1 p99 8.27e+04 most 1.399e+07
+  charged warm, apart from charged cold (relative)     n=  9042 p50 0 p90 0 p99 0 most 0
+  charged over cold                                    n=  9042 p50 1 p90 1 p99 1.015 most 144.7
+  charged the same to the last operation: 9042 of 9042
+== questions under no other that count 40,000 and more: those that read a certification memo
+  cold over warm                                       n=   680 p50 1.036 p90 9.591e+04 p99 2.112e+06 most 1.399e+07
+  charged warm, apart from charged cold (relative)     n=   680 p50 0 p90 0 p99 0 most 0
+  charged over cold                                    n=   680 p50 1 p90 1.007 p99 4.166 most 44.75
+  charged the same to the last operation: 680 of 680
+
+the twenty that weigh most and read a certification memo: warm, cold, charged warm, charged cold; hits and misses warm, cold
+     14,375,556    14,806,980    15,019,268    15,019,268  3008/78 992/2094  counter@ssi/certify.rs:1339 within_band::rows::the_closed_forms_answer_where_the_enclosure_alone_refuses
+     14,375,556    14,806,980    15,019,268    15,019,268  3008/78 992/2094  counter@ssi/certify.rs:1339 within_band::rows::the_closed_forms_answer_where_the_enclosure_alone_refuses
+      7,486,164    14,806,448    15,018,736    15,018,736  3079/7 992/2094  counter@ssi/certify.rs:1339 within_band::rows::the_closed_forms_answer_where_the_enclosure_alone_refuses
+              7    14,806,448    15,018,736    15,018,736  7/0 992/2094  counter@ssi/certify.rs:1339 within_band::rows::the_closed_forms_answer_where_the_enclosure_alone_refuses
+      7,486,164    14,806,448    15,018,736    15,018,736  3079/7 992/2094  counter@ssi/certify.rs:1339 within_band::rows::the_closed_forms_answer_where_the_enclosure_alone_refuses
+     14,338,844    14,776,260    14,988,548    14,988,548  3036/50 992/2094  counter@ssi/certify.rs:1339 within_band::rows::the_closed_forms_answer_where_the_enclosure_alone_refuses
+     14,339,700    14,776,260    14,988,548    14,988,548  3032/54 992/2094  counter@ssi/certify.rs:1339 within_band::rows::the_closed_forms_answer_where_the_enclosure_alone_refuses
+     14,337,988    14,776,260    14,988,548    14,988,548  3040/46 992/2094  counter@ssi/certify.rs:1339 within_band::rows::the_closed_forms_answer_where_the_enclosure_alone_refuses
+      7,486,164    14,775,728    14,988,016    14,988,016  3079/7 992/2094  counter@ssi/certify.rs:1339 within_band::rows::the_closed_forms_answer_where_the_enclosure_alone_refuses
+      7,486,164    14,775,728    14,988,016    14,988,016  3079/7 992/2094  counter@ssi/certify.rs:1339 within_band::rows::the_closed_forms_answer_where_the_enclosure_alone_refuses
+      7,486,164    14,775,728    14,988,016    14,988,016  3079/7 992/2094  counter@ssi/certify.rs:1339 within_band::rows::the_closed_forms_answer_where_the_enclosure_alone_refuses
+              7    14,775,728    14,988,016    14,988,016  7/0 992/2094  counter@ssi/certify.rs:1339 within_band::rows::the_closed_forms_answer_where_the_enclosure_alone_refuses
+     13,989,414    13,989,414    14,208,336    14,208,336  1023/2073 1023/2073  counter@ssi/certify.rs:1339 pcurve_cache::limb_bound_rows::limb_twos_bound_is_over_the_true_distance
+              0    13,989,414    14,208,336    14,208,336  12/0 1023/2073  counter@ssi/certify.rs:1339 pcurve_cache::limb_bound_rows::limb_twos_bound_is_over_the_true_distance
+     13,989,414    13,989,414    14,208,336    14,208,336  1023/2073 1023/2073  counter@ssi/certify.rs:1339 pcurve_cache::limb_bound_rows::limb_twos_bound_is_over_the_true_distance
+              0    13,989,414    14,208,336    14,208,336  12/0 1023/2073  counter@ssi/certify.rs:1339 pcurve_cache::limb_bound_rows::limb_twos_bound_is_over_the_true_distance
+     13,986,462    13,986,462    14,205,384    14,205,384  1023/2073 1023/2073  counter@ssi/certify.rs:1339 pcurve_cache::limb_bound_rows::limb_twos_bound_is_over_the_true_distance
+              0    13,986,462    14,205,384    14,205,384  12/0 1023/2073  counter@ssi/certify.rs:1339 pcurve_cache::limb_bound_rows::limb_twos_bound_is_over_the_true_distance
+     13,525,715    13,961,419    14,171,139    14,171,139  3016/58 980/2094  counter@ssi/certify.rs:1339 within_band::rows::the_closed_forms_answer_where_the_enclosure_alone_refuses
+      7,456,939    13,960,887    14,170,607    14,170,607  3067/7 980/2094  counter@ssi/certify.rs:1339 within_band::rows::the_closed_forms_answer_where_the_enclosure_alone_refuses
+
+moved most, cold over warm:
+              0    13,989,414    14,208,336    14,208,336  1.4e+07 times  counter@ssi/certify.rs:1339 pcurve_cache::limb_bound_rows::limb_twos_bound_is_over_the_true_distance
+              0    13,989,414    14,208,336    14,208,336  1.4e+07 times  counter@ssi/certify.rs:1339 pcurve_cache::limb_bound_rows::limb_twos_bound_is_over_the_true_distance
+              0    13,986,462    14,205,384    14,205,384  1.4e+07 times  counter@ssi/certify.rs:1339 pcurve_cache::limb_bound_rows::limb_twos_bound_is_over_the_true_distance
+              0    11,728,754    11,837,680    11,837,680  1.17e+07 times  counter@ssi/certify.rs:1339 pcurve_cache::limb_bound_rows::limb_twos_bound_is_over_the_true_distance
+              0     8,030,546     8,056,440     8,056,440  8.03e+06 times  counter@ssi/certify.rs:1339 within_band::rows::the_closed_forms_answer_where_the_enclosure_alone_refuses
+              0     8,030,546     8,056,440     8,056,440  8.03e+06 times  counter@ssi/certify.rs:1339 within_band::rows::the_closed_forms_answer_where_the_enclosure_alone_refuses
+              7    14,806,448    15,018,736    15,018,736  2.12e+06 times  counter@ssi/certify.rs:1339 within_band::rows::the_closed_forms_answer_where_the_enclosure_alone_refuses
+              7    14,775,728    14,988,016    14,988,016  2.11e+06 times  counter@ssi/certify.rs:1339 within_band::rows::the_closed_forms_answer_where_the_enclosure_alone_refuses
+              6     9,836,448     9,836,448     9,836,448  1.64e+06 times  counter@ssi/certify.rs:1339 within_band::rows::the_closed_forms_answer_where_the_enclosure_alone_refuses
+              6     8,030,090     8,055,984     8,055,984  1.34e+06 times  counter@ssi/certify.rs:1339 within_band::rows::the_closed_forms_answer_where_the_enclosure_alone_refuses
+              7     8,644,506     8,856,794     8,856,794  1.23e+06 times  counter@ssi/certify.rs:1339 within_band::rows::the_closed_forms_answer_where_the_enclosure_alone_refuses
+              0       995,538       995,538       995,538  9.96e+05 times  counter@ssi/certify.rs:1339 pcurve_cache::limb_bound_rows::limb_twos_bound_is_over_the_true_distance
+
+at a cap of today's size times the median step: questions; over it cold and not warm, or the other way; the same when charged; nearest to it
+  bisect@curve_pair/walk.rs:1666                   1620   32    0 14.3
+  quad@props/quad/trimmed.rs:3513                   384    0    0 2.43e+07
+  quad@props/quad/rotational.rs:2180                432    0    0 1.55e+07
+  quad@props/quad/run.rs:788                         21    0    0 9.5e+05
+  counter@carrier_image.rs:1135                    1505    0    0 609
+  counter@carrier_image.rs:1136                    1505    0    0 69
+  bisect@curve_face/carrier_distance.rs:1250      15527    0    0 47.3
+  spline_incidence::CELL_VISITS                    3412    0    0 31.3
+  bisect@curve_pair/pose/window.rs:546            15664    0    0 27.2
+  bisect@curves/on_carrier.rs:1057               300580    0    0 17
+  bisect@half_angle.rs:1553                       24445    0    0 2.16
+  bisect@curve_pair/beside.rs:123                    45    0    0 1.04
+  bisect@ssi/four.rs:1132                           373    0    0 1
+  line_patch::CELL_VISITS                             1    0    0 1
+  counter@ssi/certify.rs:1339                      1879    0    0 0.946
+  counter@pair_section/spline_implicit/cells.rs:927      133    0    0 0.946
+  bisect@curve_face/spline_face.rs:1109             201    0    0 0.904
+  bisect@curve_pair/beside.rs:345                    67    0    0 0.754
+  bisect@curve_face/composite/walk.rs:502         11377    0    0 0.599
+  offset_fit                                         10    0    0 0.452
+
+a cap set at random over ten times its value would fall between the two counts of 8.51% of those questions

@@ -24,7 +24,8 @@ def rows(d):
         for q in qs:
             q.outer = by.get(q.parent) is None
         for q in qs:
-            if q.w == 1: out[(q.test.split(' ')[-1], q.seq, q.name)] = q
+            # A test's own threads have no name to be joined by.
+            if q.w == 1 and q.test: out[(q.test.split(' ')[-1], q.seq, q.name)] = q
     return out
 
 runs = [rows(d) for d in sys.argv[1:5]]
