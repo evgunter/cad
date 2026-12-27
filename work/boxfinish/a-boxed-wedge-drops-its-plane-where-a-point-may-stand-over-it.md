@@ -2,10 +2,11 @@
 id: a-boxed-wedge-drops-its-plane-where-a-point-may-stand-over-it
 kind: issue
 title: Over a box a link's wedge drops its plane where the point may stand over it, and an offset misses a member
-status: open
+status: dispatched
 opened: 2026-12-27
 priority: P0
 cost: M
+branch: boxfinish/a-boxed-wedge-keeps-its-plane
 ---
 
 

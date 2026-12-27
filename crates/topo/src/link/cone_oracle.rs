@@ -666,6 +666,54 @@ fn a_rays_lost_tie_is_in_the_least_over_a_boxed_notch() {
     );
 }
 
+/// **An offset over a boxed wedge keeps its plane where the side of a ray is
+/// open**: an edge along `(2.5, 0, 1)` whose wall turns about it by a tenth on
+/// four metres, the wall's corners all to one side of the point the link is
+/// read at, and a point square off the edge a little to the other. Where the
+/// wall turns under the point its plane is nearer than the edge. Red where an
+/// open side behind the apex puts an enclosure off the wedge.
+#[test]
+fn a_boxed_wedge_keeps_its_plane_where_the_side_is_open() {
+    let of = |v: [f64; 3], y: (f64, f64)| {
+        let e = |x| Interval::from_bounds(x, x);
+        [
+            e(v[0]),
+            Interval::from_bounds(v[1] + y.0, v[1] + y.1),
+            e(v[2]),
+        ]
+    };
+    let still = (0.0, 0.0);
+    // The edge up and down from its middle, the wall's far corners, and the
+    // other wall's.
+    let link = |y: (f64, f64)| {
+        let (up, down) = (of([1.25, 0.0, 0.5], still), of([-1.25, 0.0, -0.5], still));
+        let (near, far) = (of([-2.75, 0.0, 0.5], y), of([-5.25, 0.0, -0.5], y));
+        let other = |z: f64| of([z * 2.5, -1.0, z], still);
+        boxed_link(
+            of([0.0; 3], still),
+            &[
+                vec![down, far, near, up],
+                vec![up, other(0.5), other(-0.5), down],
+            ],
+        )
+    };
+    let q = Point3::from_array(of([0.02, 0.25, 0.008], still));
+    let over = link((-0.1, 0.1))
+        .offset(q, band())
+        .expect("the point reads");
+    for y in [-0.1, -0.05, 0.0, 0.05, 0.1] {
+        let member = link((y, y)).offset(q, band()).expect("the point reads");
+        assert!(member.lo() > 0.0, "outside the slab: {:e}", member.lo());
+        assert!(
+            over.lo() <= member.lo() && member.hi() <= over.hi(),
+            "at {y}: [{:e}, {:e}] misses {:e}",
+            over.lo(),
+            over.hi(),
+            member.lo()
+        );
+    }
+}
+
 /// **Beside a hole's short ray the offset reads its sign**: an octant
 /// hole's corner whose `−x` edge is 1 mm or 1 µm long, read at points
 /// past the edge's real point, in band of its face's plane, a decided
