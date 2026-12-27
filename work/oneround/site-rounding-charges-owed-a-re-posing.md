@@ -49,11 +49,6 @@ re-posing that empties a file lowers or drops its row in the same change.
   beside them are re-posed and charge nothing. These two are not
   re-posable by reading them plainly
   (`a-quotient-by-a-decided-sine-rounds-past-the-floor-on-the-definite-arm`).
-- `profile::seg`'s `on_one_line_charged`: the one-line reading of
-  `gaps_apart` and the collinear arm, charged at the spans' lengths,
-  because `profile` bounds no coordinate by the session box
-  (`crates/profile/src/lib.rs`), so the admission floor does not hold its
-  readings.
 - `topo::solid_contain`: the ray–plane crossing's `slack`, over
   `denom` (a near-grazing ray), the wall roots' `over_root_slope`, and the
   torus roots' slack.
