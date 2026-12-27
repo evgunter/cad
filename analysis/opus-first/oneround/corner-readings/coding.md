@@ -77,3 +77,10 @@ Near misses:
 - Correspondence by the orchestrator (not blind): both MAJORs are unilateral. D1 stood in `83a679031f` too, by R2's reading, and neither review of that head raised it. On the touch of `vacuous` the two disagree: R1 reads that it hides nothing but for a line that the ball does not list, and R2 demonstrates that line (D2).
 - This round is a re-review after a fix pass, by the same two agents, and not a pair on the first head.
 - Both were sent the same correction by message during the read (the README's sentence is leaving the rule).
+
+## The last reads (2026-12-27), frozen head `61aeba0e82`, one brief for both
+
+- R1 (B), `67c5cd0c32`: NOT-MERGEABLE-AS-IS; 1 MAJOR, 0 MINOR, 2 NOTE. MAJOR L1, DEMONSTRATED at the departure on a made boundary: a cell full of the face reads empty, since the cover claims a wide end, or a joint's, whole to a cell far from the vertex. TAKEN, as are L2 and L3. M1 and M3 of the read before cured, M2 cured in part.
+- R2 (A), `b1d7f08744`: NOT-MERGEABLE-AS-IS; 1 MAJOR, 1 MINOR, 1 NOTE. MAJOR N1, DEMONSTRATED on a made cell, on main too: an edge named at its joint clips the face over the cell's whole width. TAKEN, as are N2 and N3. D1 to D4 of the read before cured.
+- Correspondence by the orchestrator (not blind): the MAJORs are at two sites and unilateral each way; they share one cause, a joint's box read along one axis, by the orchestrator's reading and by neither review's. L1's first way (a wide end) is R1's alone.
+- Neither reached a body. Each was dispatched to its own earlier session.
