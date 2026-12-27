@@ -869,7 +869,9 @@ fn mutant_fires(caller: &std::panic::Location<'_>) -> bool {
 /// **The runs a ladder has read, held in rung order** until its outcome
 /// is known, and what its kept rungs kept ([`Evidence`]): the one
 /// recording discipline of [`climb_evidence`], [`climb_agreeing`] and
-/// [`climb_differing`].
+/// [`climb_differing`]. It is no [`crate::k_stats::OpenRuns`], which has one
+/// answer for all its runs: here each rung's run is settled by itself, a decided
+/// one held only to keep its place.
 struct Held<E> {
     kept: Evidence<E>,
     /// Each run read since the first kept one.
