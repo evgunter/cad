@@ -3004,22 +3004,24 @@ fn line_line<T: Decide>(
     let n = u1.get().cross(u2.get());
     let s = n.norm();
     let mid = laid.middle();
-    // Placed from `a`'s span start along its carrier: the offset to `b`'s
-    // span start is the two stored origins' difference first, then the
-    // two parameter terms, so its rounding is the carriers' separation and
-    // the spans' own, never the coordinates'.
+    // The closest pair, each of its points placed from its own span's start along
+    // its own carrier and by one form, so the two orders place the same two. The
+    // offset from the one start to the other is the two stored origins'
+    // difference first, then the two parameter terms, so its rounding is the
+    // carriers' separation and the spans' own, never the coordinates'.
     let crossing = || {
         if !known.is_empty() {
             return Pose::Generic(Vec::new());
         }
         let ((ta0, _), (tb0, _)) = (a.params(), b.params());
         let w = (o2 - o1) + (d2.get() * tb0 - d1.get() * ta0);
-        let along = w.cross(u2.get()).dot(n) / s.powi(2);
-        let point = o1 + (d1.get() * ta0 + u1.get() * along);
+        let along = |u: UnitVec3<T>| w.cross(u.get()).dot(n) / s.powi(2);
+        let point = o1 + (d1.get() * ta0 + u1.get() * along(u2));
+        let other = o2 + (d2.get() * tb0 + u2.get() * along(u1));
         Pose::Generic(vec![Candidate {
             point,
             ta: la.param(point),
-            tb: lb.param(point),
+            tb: lb.param(other),
             bound: None,
             root: Root::Crossing,
         }])
