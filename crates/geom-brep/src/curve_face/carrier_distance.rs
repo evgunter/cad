@@ -1317,8 +1317,9 @@ enum WhereOpen {
 /// one member where another's does. So a definite answer leaves itself on the
 /// node and none of the readings on the way to it, the undecided bounds of
 /// the pieces halved among them. It rests on none of those, and it is every
-/// member's: `Stays` is every piece decided within the zero, and `Leaves` is
-/// one point decided past it, at a parameter that every member has.
+/// member's: `Stays` is every piece decided within the zero, a line's run by its
+/// ends and the root that its reader holds, and `Leaves` is one point decided
+/// past it, at a parameter that every member has.
 ///
 /// An undecided run is no answer: its readings' verdicts stand on the node,
 /// and their escalations as `open` says.

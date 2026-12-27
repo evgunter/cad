@@ -5346,8 +5346,11 @@ failure-output = "immediate-final"
 #   10.95 s  editor-core::all a_touch_beside_a_glued_ruling_certifies_interval::a_union_of_discs_that_touch_certifies (a 4-core cloud box, alone)
 #    1.63 s  editor-core::all a_touch_beside_a_glued_ruling_certifies_interval::a_union_reads_alike_where_the_crossing_rim_moves (a 4-core cloud box, alone)
 #    2.41 s  editor-core::all a_touch_beside_a_glued_ruling_certifies_interval::a_disc_less_one_that_touches_it_certifies (a 4-core cloud box, alone)
+#   22.8 s  geom-brep curve_pair::end_run_rows::a_drawn_run_about_an_end_is_answered_as_every_members (a 4-core cloud box, beside others)
+#   42.9 s  geom-brep curve_face::run_question_rows::a_drawn_run_on_a_wall_is_answered_as_every_members (a 4-core cloud box, alone)
 default-filter = """
 not (
+  (binary_id(geom-brep) & (test(=curve_pair::end_run_rows::a_drawn_run_about_an_end_is_answered_as_every_members) | test(=curve_face::run_question_rows::a_drawn_run_on_a_wall_is_answered_as_every_members))) |
   (binary_id(topo) & test(=boolean::shared_run_rows::a_bar_trimmed_twice_holds_turned_what_it_holds_upright)) |
   (binary_id(topo) & test(=boolean::shared_run_rows::a_strip_past_the_band_is_never_no_area)) |
   (binary_id(topo) & test(=boolean::shared_run_rows::a_run_of_a_boxed_length_answers_as_its_members)) |

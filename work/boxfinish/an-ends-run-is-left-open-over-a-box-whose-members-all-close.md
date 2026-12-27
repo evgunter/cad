@@ -2,10 +2,12 @@
 id: an-ends-run-is-left-open-over-a-box-whose-members-all-close
 kind: issue
 title: An end's run is left open over a box whose members all decide it, and keeps the leaf open
-status: dispatched
+status: closed
 opened: 2026-12-26
 priority: P1
 cost: M
+closed: 2026-12-27
+branch: boxfinish/an-ends-run-is-one-question
 ---
 
 
@@ -47,6 +49,10 @@ from `+y` towards `-x`.
 line's run, splines, ellipses. The reverse is
 `a-member-can-leave-an-ends-run-open-in-a-box-that-closes`.
 
-**First step**: the first of them over halved boxes.
+**What it was.** Not the run's own reading, which answered. A bound that does not decide is halved, and the
+bounds that were halved stayed open on the record beside the answer. So a smaller box won nothing where the
+members halved too, and all 176 were of that kind. Dropping what was left open is half of it: a box halves
+where a member does not, so the verdicts of the halves part it from its member with nothing open
+(`EndRunRead::Throughout`, `recorded_run`). The run is one question now, and all 176 leave their members' record.
 
 **Closes when** a box whose members all decide an end's run decides it as they do, or a smaller one does.
