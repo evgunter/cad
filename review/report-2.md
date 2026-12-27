@@ -74,7 +74,8 @@ were not reflowed after an edit.
   94 515, turned at 1.37e-12 44 174, `f64` at 1e-6 41 569 (ratios to 30:1
   before the time ran out), `Interval` 10 977, boxes of 1 and 100 ε 9 353,
   `Dual64` 18 221. **No wrong side, and no "on" past 2 ε.** The refusals stand near
-  edges, on the sphere as well. The whole spheroid refuses none at 1e-9.
+  edges, on the sphere as well. A whole spheroid
+  over a full turn refuses none at 1e-9.
 - **Sound bodies**, tier 3: 1e-9 all pass (`f64` 540, 432, 432 and 216,
   `Interval` 90, `Dual64` 135, `Sym<f64>` 27). 1e-6 all pass but 19 of the
   432 at small scales, which the first head refuses too, the same 19, in the
