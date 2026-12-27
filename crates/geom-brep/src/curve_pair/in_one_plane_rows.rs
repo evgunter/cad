@@ -2532,10 +2532,13 @@ fn an_arc_back_over_another_with_no_width_is_not_its_vertices_alone() {
     }
 }
 
+/// The ends that two spans share.
+type Shared<'a> = &'a [(SpanEnd, SpanEnd)];
+
 /// Every reading of `pair` in a sketch and on a record, in both orders and at `f64`
 /// and `Interval`: whether the carriers alone say that it meets at `vertices` and
 /// nowhere else, and whether the reader does.
-fn read_twice(pair: [Flat; 2], vertices: &[(SpanEnd, SpanEnd)]) -> Vec<(String, bool, bool)> {
+fn read_twice(pair: [Flat; 2], vertices: Shared<'_>) -> Vec<(String, bool, bool)> {
     fn both<T: StoresFoot>(
         pair: &InOnePlane<'_, T>,
         vertices: &[(SpanEnd, SpanEnd)],
@@ -2591,7 +2594,7 @@ fn spans_that_part_are_read_though_their_carriers_are_in_the_band() {
     let gap = |k: f64| k * IN_GAP;
     let corner = [(SpanEnd::Stop, SpanEnd::Start)];
     let near = |d: f64| Flat::Arc([-d, 0.0], 1.0 + d, 0.0, 0.9);
-    let cases: [(&str, [Flat; 2], &[(SpanEnd, SpanEnd)]); 4] = [
+    let cases: [(&str, [Flat; 2], Shared<'_>); 4] = [
         // An end in the gap both across the other's carrier and along it past its end,
         // so past the band of that end by the two together.
         (

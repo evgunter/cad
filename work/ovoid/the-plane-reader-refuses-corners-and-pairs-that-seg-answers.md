@@ -151,12 +151,12 @@ apart by name.
 |---|---|---|---|
 | `f64`: now answered, still refused | 195, 28 | 130, 11 | 112, 4 |
 | `Interval`, no width: still refused, of 6,000 | 3 | 3 | 2 |
-| `Interval`, 1e-3 ε each side: still refused, of 6,000 | 11 | 19 | 12 |
+| `Interval`, 1e-3 ε each side: still refused, of 6,000 | 10 | 18 | 10 |
 
 - **What is left at `f64` stands 10.0000 ε to 10.0004 ε apart**, a hair past the edge.
   The differential holds every such pair past 1.1 of the escalation to an answer.
 - Over a box most are within 10.01 ε. A few are long arcs almost parallel to each other,
-  up to 1e7 ε apart, that take more readings than the cap allows
+  up to 5e4 ε apart, that take more readings than the cap allows
   (`EdgePairPose::TouchSpread`).
 - Of 386,653 pairs at the three tolerances, none that was answered before is answered
   otherwise, at `f64` or `Interval`.

@@ -3037,10 +3037,7 @@ fn line_beside_conic<T: geom::StoresFoot>(
             let mut read = range.roots();
             if let Some(seen) = roots_from(k, &unit, known.iter().map(|c| c.point)) {
                 for (theta, point) in read.iter_mut().zip(seen) {
-                    // One angle, which either reading encloses where one name of it does.
-                    let about = theta.middle().map_or(*theta, |m| T::from_place(m));
-                    let seen = k.azimuth(point).near(about);
-                    if one_turn(seen, *theta) {
+                    if let Some(seen) = named_in(k.azimuth(point).near(*theta), *theta) {
                         // The carriers' own first, which a point scalar keeps: `seen`
                         // went through a point of the scene, whose rounding a thin
                         // ellipse's angle takes over its shorter semi-axis.
@@ -4829,14 +4826,19 @@ fn roots_from<T: Decide>(
     Some(if ahead { [other, near] } else { [near, other] })
 }
 
-/// **Whether two readings of one angle, each named to some whole turn, name it
-/// alike**: together they span less than a turn, so no two names of it are in them.
-/// A choice of a name and no reading of the angle, so it is read off the enclosures'
-/// ends.
-fn one_turn<T: Decide>(x: T, y: T) -> bool {
-    let ends = [x, y].map(|angle| angle.structure_ends());
-    matches!(ends, [Some(x), Some(y)]
-        if x.hi().max(y.hi()) - x.lo().min(y.lo()) < core::f64::consts::TAU)
+/// **`seen` by the name that `read` has it by**, two readings of one angle to a whole
+/// turn: the one of its names, a turn either way, that `read` meets. `None` where it
+/// meets several, or none. The angle is in both, so where one name alone meets `read`
+/// it is that one. A choice of a name and no reading of the angle, so it is made on the
+/// enclosures' ends.
+fn named_in<T: Decide>(seen: T, read: T) -> Option<T> {
+    let turn = geom::conic_period::<T>().length();
+    let held = read.structure_ends()?;
+    let mut names = [seen - turn, seen, seen + turn].into_iter().filter(|name| {
+        name.structure_ends()
+            .is_some_and(|name| name.lo() <= held.hi() && held.lo() <= name.hi())
+    });
+    names.next().filter(|_| names.next().is_none())
 }
 
 /// What the found meetings leave owed of a first harmonic's two roots.
