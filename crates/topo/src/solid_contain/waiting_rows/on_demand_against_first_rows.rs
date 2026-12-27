@@ -79,34 +79,37 @@ fn cylinder<T: Decide + crate::props::AtRestPolicy>(radius: T, top: T, tol: Tol)
     body
 }
 
-/// What one ray came to: its side, or the fault's kind and its text.
-type Came = Result<Option<Strict>, (&'static str, String)>;
+/// What one ray came to: the side its reader takes from it, or the fault's
+/// kind and its text.
+type Came = Result<Strict, (&'static str, String)>;
 
-/// The ray along `d` from `start` on its line through `q`, every place
-/// read before the count where `first`.
+/// A ray's fault, as its kind and its text.
+fn text(f: RayFault<PointInSolidError>) -> (&'static str, String) {
+    let kind = match f {
+        RayFault::Graze => "graze",
+        RayFault::Unread => "unread",
+        RayFault::Unsettled => "unsettled",
+        RayFault::InBand(_) => "in band",
+        RayFault::Blocked(_) => "blocked",
+        RayFault::Fatal(_) => "fatal",
+    };
+    (kind, format!("{f:?}"))
+}
+
+/// The count of the ray along `d` from `start` on its line through `q`, every
+/// place read before it where `first`.
 fn came<T: Decide + crate::props::AtRestPolicy, N: geom_core::decision::Names>(
     body: &Body<T>,
     (q, d, start): ([f64; 3], [f64; 3], f64),
     rows: RayRows<N>,
     first: bool,
     band: Band,
-) -> Came {
+) -> Result<Option<Strict>, (&'static str, String)> {
     let [x, y, z] = q.map(T::from_f64);
     let q = Point3::new(x, y, z);
     let [x, y, z] = d.map(T::from_f64);
     let d = UnitVec3::along(Vec3::new(x, y, z));
     let sel = SolidFaces::of_body(body).expect("the faces select");
-    let text = |f: RayFault<PointInSolidError>| {
-        let kind = match f {
-            RayFault::Graze => "graze",
-            RayFault::Unread => "unread",
-            RayFault::Unsettled => "unsettled",
-            RayFault::InBand(_) => "in band",
-            RayFault::Blocked(_) => "blocked",
-            RayFault::Fatal(_) => "fatal",
-        };
-        (kind, format!("{f:?}"))
-    };
     let geos: Vec<_> = sel
         .faces()
         .iter()
@@ -297,12 +300,22 @@ struct Tally {
 
 fn kind(c: &Came) -> String {
     match c {
-        Ok(side) => format!("{side:?}"),
+        Ok(side) => format!("Ok({side:?})"),
         Err((kind, _)) => (*kind).to_owned(),
     }
 }
 
+/// `body`, or the complement of its material where `without`.
+fn posed<T: Decide>(body: Body<T>, without: bool) -> Body<T> {
+    if without { body.reverted() } else { body }
+}
+
 /// Reads one ray, every place first or on demand.
+///
+/// **A count that sums to nothing says what its reader makes of it.** A
+/// point's ray then joins its start to infinity, and reads the side there
+/// ([`missed_side`]). An aimed one starts beyond the body, so it has said
+/// nothing, and is set aside ([`crate::side_reader::side_at_infinity`]).
 fn one_way<T: Decide + crate::props::AtRestPolicy>(
     body: &Body<T>,
     ray: ([f64; 3], [f64; 3], f64),
@@ -310,11 +323,17 @@ fn one_way<T: Decide + crate::props::AtRestPolicy>(
     first: bool,
     band: Band,
 ) -> Came {
-    if schedule {
-        came(body, ray, SCHEDULE_ROWS, first, band)
-    } else {
-        came(body, ray, AIMED_ROWS, first, band)
+    if !schedule {
+        let nothing = || ("nothing said", String::new());
+        return came(body, ray, AIMED_ROWS, first, band)?.ok_or_else(nothing);
     }
+    came(body, ray, SCHEDULE_ROWS, first, band)?.map_or_else(
+        || {
+            let sel = SolidFaces::of_body(body).expect("the faces select");
+            missed_side(&sel, band, Tol::witness(), &QueryInfinity::new()).map_err(text)
+        },
+        Ok,
+    )
 }
 
 /// Reads one ray both ways, tallied against the truth.
@@ -375,7 +394,7 @@ fn a_bodys_rays_read_on_demand_what_they_read_first() {
                 let got = tally(t, body, (q, d, start), schedule, band);
                 if let Ok(side) = got {
                     t.judged += 1;
-                    if (side == Some(Strict::In)) != inside {
+                    if (side == Strict::In) != inside {
                         t.wrong += 1;
                         let places = if truth {
                             format!("{stations:?} {turn:?}")
@@ -465,6 +484,10 @@ fn read_members<T: Decide + crate::props::AtRestPolicy>(
 /// reading every place first reads, where that reads one.
 /// Members are held to the body's exact side, and beside a box that leaves
 /// nothing open to their own reading by the same ray, a refusal counted.
+///
+/// Every other pair of bodies is read as the complement of its material, whose
+/// side at infinity is `In`. *Breaks if* a count that sums to nothing is taken
+/// for `Out`.
 #[test]
 fn a_side_read_over_a_box_is_every_members() {
     let tol = Tol::witness();
@@ -472,14 +495,15 @@ fn a_side_read_over_a_box_is_every_members() {
     let eps = band.zero();
     let mut rng = fuzz::start("on_demand_boxes");
     let (mut l, mut c) = (Tally::default(), Tally::default());
-    for _ in 0..fuzz::scaled(10) {
+    for round in 0..fuzz::scaled(10) {
+        let without = round % 2 == 1;
         let half = halves::<5>(&mut rng, eps);
         let turn = match rng.below(2) {
             0 => [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
             _ => any_turn(&mut rng),
         };
         boxes(MIDDLE, half, |stations| {
-            let body = ell(stations, turn, tol);
+            let body = posed(ell(stations, turn, tol), without);
             for k in 0..12 {
                 let schedule = k % 3 != 0;
                 let start = if schedule { 0.0 } else { -8.0 };
@@ -492,13 +516,14 @@ fn a_side_read_over_a_box_is_every_members() {
                 };
                 let members: Vec<_> = (0..4)
                     .map(|_| ell(member(&mut rng, MIDDLE, half), turn, tol))
+                    .map(|one| posed(one, without))
                     .collect();
                 read_members(&mut l, &body, &members, ((q, d, start), schedule), band);
                 for _ in 0..12 {
                     let (inside, off) = in_ell(member(&mut rng, MIDDLE, half), turn, from);
                     if off > 20.0 * eps {
                         l.judged += 1;
-                        l.wrong += usize::from((side == Some(Strict::In)) != inside);
+                        l.wrong += usize::from((side == Strict::In) != (inside != without));
                     }
                 }
             }
@@ -506,7 +531,7 @@ fn a_side_read_over_a_box_is_every_members() {
         let half = halves::<2>(&mut rng, eps);
         let middle = [1.0, 0.9];
         boxes(middle, half, |[r, h]| {
-            let body = cylinder(r, h, tol);
+            let body = posed(cylinder(r, h, tol), without);
             for k in 0..12 {
                 let schedule = k % 3 != 0;
                 let start = if schedule { 0.0 } else { -8.0 };
@@ -519,7 +544,7 @@ fn a_side_read_over_a_box_is_every_members() {
                 };
                 let members: Vec<_> = (0..4)
                     .map(|_| member(&mut rng, middle, half))
-                    .map(|[r, h]| cylinder(r, h, tol))
+                    .map(|[r, h]| posed(cylinder(r, h, tol), without))
                     .collect();
                 read_members(&mut c, &body, &members, ((q, d, start), schedule), band);
                 for _ in 0..12 {
@@ -527,7 +552,7 @@ fn a_side_read_over_a_box_is_every_members() {
                     let (inside, off) = in_drum((mr, mh), from);
                     if off > 20.0 * eps {
                         c.judged += 1;
-                        c.wrong += usize::from((side == Some(Strict::In)) != inside);
+                        c.wrong += usize::from((side == Strict::In) != (inside != without));
                     }
                 }
             }
@@ -546,12 +571,46 @@ fn a_side_read_over_a_box_is_every_members() {
             "{t:?} {}",
             fuzz::replay()
         );
-        let sides = |k: &str| k.matches("Some(").count() + k.matches("None").count();
+        let sides = |k: &str| k.matches("Ok(").count();
         assert!(
             !t.kinds.keys().any(|k| sides(k) == 2),
             "two sides: {t:?} {}",
             fuzz::replay()
         );
+    }
+}
+
+/// **One side, said by two counts**: a ray that enters a drum a hair inside its
+/// wall and leaves by its top. A member's count orders the two and turns, and
+/// the box's, whose lever has no end, sums them to nothing. The point's reader
+/// takes both for the side at infinity, over the drum and over its complement.
+#[test]
+fn a_box_that_sums_what_its_member_orders_reads_its_side() {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).unwrap();
+    let q = [
+        1.000_060_526_166_151,
+        -0.000_174_418_696_686_181_34,
+        -0.060_089_653_059_455_07,
+    ];
+    let d = [
+        -0.000_304_442_154_653_577_9,
+        0.000_877_312_920_544_579_5,
+        0.999_999_568_818_414,
+    ];
+    let ray = (q, d, 0.0);
+    for (without, side) in [(false, Strict::Out), (true, Strict::In)] {
+        let member = posed(cylinder(1.0, 0.9, tol), without);
+        let counted = came(&member, ray, SCHEDULE_ROWS, false, band);
+        assert_eq!(counted, Ok(Some(side)));
+        assert_eq!(one_way(&member, ray, true, false, band), Ok(side));
+        boxes([1.0, 0.9], [0.0, 0.02], |[r, h]| {
+            let over = posed(cylinder(r, h, tol), without);
+            let frame = Bracket::open();
+            assert_eq!(came(&over, ray, SCHEDULE_ROWS, false, band), Ok(None));
+            assert_eq!(one_way(&over, ray, true, false, band), Ok(side));
+            assert!(frame.finish().escalations.is_empty());
+        });
     }
 }
 
@@ -681,7 +740,7 @@ fn a_narrower_box_by_the_same_corner_answers() {
     let eps = Tol::witness().eps();
     let (middle, ray) = by_the_outer_corner(eps);
     let read = over_one(middle, (0, 0.01 * eps), ray);
-    assert_eq!(read, (Ok(Some(Strict::Out)), false));
+    assert_eq!(read, (Ok(Strict::Out), false));
 }
 
 /// **One ray by a corner of a thin plate, read over a box, is every

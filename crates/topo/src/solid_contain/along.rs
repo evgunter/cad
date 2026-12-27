@@ -30,6 +30,9 @@
 //! sine, and one whose lever is `R` is good to the headroom `(K − 1)·ε`. So
 //! two whose levers add up to no more than `R` are good to the headroom
 //! together, and a gap read past `K·ε` is past `ε` and on its own side.
+//! **An enclosure asks the lever too**, though its gap is a proof without
+//! it: a box may order by its advances only what its members do, or it
+//! answers by a ray that a member sets aside.
 //!
 //! **Off the carriers, where both places show it past the band.** Let a
 //! root's place be good to `δ` off its own carrier, the rounding of a
@@ -373,10 +376,11 @@ mod rows {
         at_the_carrier: T,
     }
 
-    /// `pose` as the walk reads it, `None` where its door offers no root by
-    /// the one meant.
+    /// `pose` as the walk reads it, its ray's origin off by `moved`; `None`
+    /// where its door offers no root by the one meant.
     fn orders<T: ScalarLanes<Value = T> + AtRestPolicy>(
         pose: &Pose,
+        moved: Vec3<T>,
         body: &crate::Body<T>,
     ) -> Option<Orders<T>> {
         let l = T::from_f64;
@@ -417,7 +421,7 @@ mod rows {
             .unwrap();
         }
         let line = geom::Line {
-            origin: place(pose.q),
+            origin: place(pose.q) + moved,
             dir: pose.d.fixture_at(l),
         };
         let axis = geom::Line {
@@ -537,7 +541,7 @@ mod rows {
             let (mut read, mut shown, mut advances, mut alone) = (0, 0, 0, 0);
             for i in 0..draws {
                 let pose = pose(&mut rng, i % KINDS.len());
-                let Some(got) = orders::<T>(&pose, &body) else {
+                let Some(got) = orders::<T>(&pose, Vec3::zero(), &body) else {
                     continue;
                 };
                 read += 1;
@@ -579,6 +583,53 @@ mod rows {
         let [read, shown, ..] = run::<Interval>(0xa10f, 2_000);
         println!("boxed: {read} pairs, {shown} shown");
         assert!(shown > 20, "{shown}");
+    }
+
+    /// **An order shown over a box is the exact one at each of its members**:
+    /// the pairs of the row above, each over a box of its ray's origin and at
+    /// members drawn from it. *Breaks if* a gap between two enclosures is
+    /// read as more than they hold.
+    #[test]
+    fn an_order_shown_over_a_box_is_every_members_exact_one() {
+        let mut rng = Rng::from_seed(0xa111);
+        let square = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
+        let body =
+            crate::test_support_fixtures::prism::<Interval>(&square, 1.0, Tol::witness()).body;
+        let (mut read, mut shown, mut judged) = (0, 0, 0);
+        for i in 0..3_000 {
+            let pose = pose(&mut rng, i % KINDS.len());
+            let half = band().escalate() * rng.log_uniform(1e-5, 1e2);
+            let wide = Interval::from_bounds(-half, half);
+            let Some(got) = orders(&pose, Vec3::new(wide, wide, wide), &body) else {
+                continue;
+            };
+            read += 1;
+            let said = got.margins.map(negative);
+            if said == [false; 2] {
+                continue;
+            }
+            shown += 1;
+            for _ in 0..8 {
+                let mut off = || half * [-1.0, 1.0, rng.range(-1.0, 1.0)][rng.below(3)];
+                let moved = Vec3::new(off(), off(), off());
+                // A rounding of the sum may leave the box by an ulp of `q`.
+                let q = pose.q + moved;
+                let held = |q: f64, from: f64| (q - from).abs() <= half;
+                if !(held(q.x, pose.q.x) && held(q.y, pose.q.y) && held(q.z, pose.q.z)) {
+                    continue;
+                }
+                let one = Pose { q, ..pose };
+                let carrier_first = match side_at_the_plane(&one) {
+                    Ordering::Greater => got.carrier.1,
+                    Ordering::Less => !got.carrier.1,
+                    Ordering::Equal => continue,
+                };
+                judged += 1;
+                assert_eq!(said, [carrier_first, !carrier_first], "{one:?} in {half}");
+            }
+        }
+        println!("{read} pairs over a box: {shown} shown, {judged} members");
+        assert!(shown > 40 && judged > 100, "{shown} and {judged}");
     }
 
     /// **The walk counts by the order the surfaces show**: from inside a
