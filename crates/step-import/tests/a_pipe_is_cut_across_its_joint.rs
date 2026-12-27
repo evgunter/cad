@@ -47,7 +47,7 @@ fn prism(at: Frame, outline: Outline, depth: f64) -> AtRestBody<f64> {
         Extrusion::Distance {
             depth,
             side: ExtrudeSide::Along,
-            slide: Vec2::new(0.0, 0.0),
+            slide: None,
         },
         tol(),
     )

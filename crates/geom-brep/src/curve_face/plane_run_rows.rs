@@ -13,12 +13,17 @@ use geom_core::{Band, Decide, Interval, Point3, Real, Size, Tol, Vec3};
 use test_utils::fuzz::{self, Rng};
 
 use super::carrier_distance::{
-    Between, EndRunRead, MedialDistance, Root, at_the_crests, between, walk_pieces,
+    Between, EndRunRead, MedialDistance, Nearest, Root, at_the_crests, between, walk_pieces,
 };
 use super::run_question_rows::{boxed, recorded};
 
 fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()
+}
+
+/// The nearest of a plane to `q`, which is `dist` off it along `normal`.
+fn off<T: Real>(q: Point3<T>, dist: T, normal: Vec3<T>) -> Option<Nearest<T>> {
+    Some(Nearest::at((dist, q - normal * dist, normal)))
 }
 
 /// A conic about the world's origin in the plane `x, y`, and a plane near it:
@@ -43,10 +48,10 @@ impl Pose {
     }
 
     /// The distance from the plane, which stands `moved` lower.
-    fn dist<T: Real>(&self, moved: T) -> impl Fn(Point3<T>) -> Option<(T, Vec3<T>)> {
+    fn dist<T: Real>(&self, moved: T) -> impl Fn(Point3<T>) -> Option<Nearest<T>> {
         let [x, y, z] = self.normal.map(T::from_f64);
         let (n, height) = (Vec3::new(x, y, z), T::from_f64(self.height) + moved);
-        move |q| Some(((q - Point3::origin()).dot(n) + height, n))
+        move |q| off(q, (q - Point3::origin()).dot(n) + height, n)
     }
 
     fn at_its_crests<T: Decide>(&self, moved: T, run: (T, T)) -> Between {
@@ -73,7 +78,7 @@ impl Pose {
         crests
             .filter(|t| (lo..=hi).contains(t))
             .chain(drawn)
-            .map(|t| dist(c.eval(t)).unwrap().0.abs())
+            .map(|t| dist(c.eval(t)).unwrap().most)
             .fold(0.0, f64::max)
     }
 
@@ -287,7 +292,7 @@ impl FarArc {
         let c = Curve3::Ellipse(geom::Ellipse::anchored_at(frame, semi, phase));
         let [x, y, z] = self.normal;
         let n = Vec3::new(x, y, z);
-        let dist = |at: Point3<f64>| Some(((at - Point3::origin()).dot(n) + self.rise, n));
+        let dist = |at: Point3<f64>| off(at, (at - Point3::origin()).dot(n) + self.rise, n);
         let semi = c.conic().unwrap().semi_diameters();
         [
             at_the_crests(dist, &c, semi, self.run, band()),
@@ -375,7 +380,7 @@ fn a_run_on_a_moving_plane_reads_as_on_a_still_one() {
                     let semi = [1.0, b].map(|x| Size::fixture(Boxed::from_f64(x)));
                     let c = Curve3::Ellipse(geom::Ellipse::new(frame, semi[0], semi[1]));
                     let dist = |q: Point3<Boxed>| {
-                        Some(((q - up(height)).dot(Vec3::unit_z()), Vec3::unit_z()))
+                        off(q, (q - up(height)).dot(Vec3::unit_z()), Vec3::unit_z())
                     };
                     let semi = c.conic().unwrap().semi_diameters();
                     [
@@ -434,7 +439,11 @@ fn a_box_about_the_parallel_pose_reads_as_its_members_do() {
                 (p - Boxed::from_f64(0.3)) * Boxed::from_f64(tilt * 1e3) + Boxed::from_f64(rest);
             let n = Vec3::new(by, by * Boxed::from_f64(0.5), Boxed::one());
             let dist = |q: Point3<Boxed>| {
-                Some(((q - Point3::origin()).dot(n) + Boxed::from_f64(height), n))
+                off(
+                    q,
+                    (q - Point3::origin()).dot(n) + Boxed::from_f64(height),
+                    n,
+                )
             };
             let semi = [1.0, b].map(|x| Size::fixture(Boxed::from_f64(x)));
             let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
@@ -533,7 +542,7 @@ fn an_open_bound_stands_beside_no_answer() {
         // Inside: whether the one piece's bound holds the run, at a member.
         let (circle, _, run) = posed::<f64>(tilt, long, 0.0);
         let semi = circle.conic().unwrap().semi_diameters();
-        let dist = |q: Point3<f64>| Some((q.z, Vec3::unit_z()));
+        let dist = |q: Point3<f64>| off(q, q.z, Vec3::unit_z());
         let (_, inside) = recorded(|| at_the_crests(dist, &circle, semi, run, band));
         let bound_held = (inside.0.iter())
             .any(|(name, sign, _)| *name == run_read && *sign == geom_core::Sign::Zero);
