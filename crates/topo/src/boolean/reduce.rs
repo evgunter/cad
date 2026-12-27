@@ -3487,7 +3487,7 @@ fn first_landing<T: Decide + crate::props::AtRestPolicy>(
             .map_err(|open| AskedReading::of_touch_place(open).raise())?;
         let at = match own {
             // question-mark: not-a-search — every touch is placed before any is acted on.
-            Some((_, own)) => landing(y, face, own, band)?,
+            Some(_) => landing(y, face, m.point, band)?,
             None => Landing::Unplaced,
         };
         placed.push((t, m.point, at));
