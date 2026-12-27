@@ -68,7 +68,9 @@ fn a_patch_raised_in_its_faces_hole_parts_nothing() {
     // hole's.
     let corner = Point3::new(0.0, 0.0, 0.0);
     let at_corner = |f: FaceKey| {
-        let mut ends = super::super::face_witnesses(&body, f).into_iter().flatten();
+        let mut ends = crate::carrier_pair::face_witnesses(&body, f)
+            .into_iter()
+            .flatten();
         ends.any(|p| (p - corner).norm() < 1e-3)
     };
     let others: Vec<_> = body.faces().map(|(f, _)| f).filter(|&f| f != up).collect();
