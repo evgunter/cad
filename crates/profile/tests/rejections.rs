@@ -46,7 +46,7 @@ const KNOWN: plane::Known = &[
         plane::Shows::These(&["SegEscalates"]),
     ),
     // A sound corner on two near circles, over a box
-    // (`work/ovoid/the-plane-reader-refuses-corners-and-pairs-that-seg-answers.md`).
+    // (`work/ovoid/a-boxed-corners-own-root-could-be-excused-by-the-depth-of-its-lobe.md`).
     (
         "a_joint_at_a_crossing_of_near_concentric_carriers_is_a_corner",
         plane::Shows::TheseAndFrom(&[], "InstanceRefuses geom_brep::MeetRead::PairGap", 1.4e-12),

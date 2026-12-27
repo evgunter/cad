@@ -5170,7 +5170,7 @@ mod ellipse_seg_tests {
     /// the joint. A box of a zero or more leaves open how far the curves' own
     /// crossing stands from the vertex, and the pair is then undecided and
     /// never named a meeting
-    /// (`work/ovoid/the-plane-reader-refuses-corners-and-pairs-that-seg-answers.md`).
+    /// (`work/ovoid/a-boxed-corners-own-root-could-be-excused-by-the-depth-of-its-lobe.md`).
     #[test]
     fn a_boxed_vertex_is_excused_by_its_name() {
         use crate::validate::{Meeting, meeting};

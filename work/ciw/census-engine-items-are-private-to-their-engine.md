@@ -163,3 +163,9 @@ order (`fuse.rs`) and the side of a plane a bound leaves into
 (`plane_side.rs`, with `PlaneSide` itself) (2026-12-27). `graft.rs` and `voids.rs` cite this row at
 each `BooleanError`: a graft refuses in the Boolean's type, which is public. The
 markers go with `engine-leaves.sh`.
+
+Cluster 6's `describe_edges` and `boundary_edges` are in `describe.rs`, and the
+join of two edges is in `edge_join.rs`, both at the root (2026-12-27). The join
+raises its own fault, which the Boolean words as its own (`From<JoinFault>`,
+`boolean/join_stage.rs`), so nothing outside the Boolean reads its refusal
+routes for it.

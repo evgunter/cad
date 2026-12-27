@@ -3795,9 +3795,11 @@ Notes (verified honest, kept for the design conversation):
   (`geom-brep/src/contact.rs` `bound_or_identity`), a contact that the turn
   bound reads instead (`contact_over`), a shorter road that does not answer
   (`curve_pair/pose.rs` `first_road`), the one-curve reading of a pair of
-  conics that is parted or not in one plane (`conic_conic`), a gap that
-  refutes nothing (`locus.rs` `definite_over_in_band`), and a parameter's
-  place that chooses a road (`curve_pair/walk.rs` `place_choosing`).
+  conics that is parted or not in one plane (`conic_conic`), a refusal of two
+  carriers whose spans are then read apart (`curve_pair/plane.rs`
+  `closed_or_parted`), a gap that refutes nothing (`locus.rs`
+  `definite_over_in_band`), and a parameter's place that chooses a road
+  (`curve_pair/walk.rs` `place_choosing`).
 
   **Kind: answer.** The answer is the reading's that is taken, by its own
   record, or, where `bound_or_identity` runs inside a question (`contact.rs`

@@ -1879,17 +1879,17 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
         ValidationError::ScaffoldAtRest { edge },
         ValidationError::JoinableVertexAtRest { vertex },
         ValidationError::JoinUndecidedAtRest {
-            undecided: crate::boolean::JoinUndecided {
+            undecided: crate::JoinUndecided {
                 vertex,
-                reading: crate::boolean::JoinReading::Regularity(diag()),
+                reading: crate::JoinReading::Regularity(diag()),
             },
         },
         ValidationError::JoinUndecidedAtRest {
-            undecided: crate::boolean::JoinUndecided {
+            undecided: crate::JoinUndecided {
                 vertex,
-                reading: crate::boolean::JoinReading::ChartClass(
-                    geom_brep::IsoFamilyRefusal::Undecided(diag()),
-                ),
+                reading: crate::JoinReading::ChartClass(geom_brep::IsoFamilyRefusal::Undecided(
+                    diag(),
+                )),
             },
         },
         ValidationError::MergeableFacesAtRest {
