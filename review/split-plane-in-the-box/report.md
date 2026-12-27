@@ -27,7 +27,7 @@ None reached zero in this draw. A tie is settled the same way every time, to the
 
 **3. The choice at `f64` cannot make an answer wrong: holds as far as I tested it.** I cut one block, 980 to 990 m along x and y and 900 m tall, by two planes 1e-15 to 1e-13 apart whose x and y components tie. They are stored at (915, 1000, 1000) and (1000, 915, 1000), 120 m apart. A union of the upper half of one with the lower half of the other gives the whole block at ε 1e-9: volume 90,000 and 6 faces, in all four draws, the same as with main's point. The least ε is below. By reading, no key or digest reads the stored point: a memo key hashes a node's inputs, and a second evaluation of one document makes the same choice. The choice is also the same for a plane and the same plane facing the other way.
 
-@@LEAST@@
+At ε 1.37e-12, three of the four pairs are refused (`Escalated`, `topo::ContainRead::Vertex`). The different points are not why. Worked in exact arithmetic, those three pairs of planes really stand 2.0e-12 to 3.6e-12 m apart at the block's corners, inside the band where nothing is decided. The fourth stands 1.2e-12 apart and joins. Five pairs stored on one line behave alike: apart by up to 1.7e-12 they join, and at 3.2e-12 they are refused. The stored points add at most 3.5e-13 m to those distances. Main cannot be compared here, since it refuses both splits.
 
 **4. Continuity: it jumps, and a selection sees it.** See MINOR 1. The largest jump is over 1 km, and up to 1,414 m in my draw.
 
@@ -59,7 +59,7 @@ The PR adds, in the next paragraph: "A plane's pose in the editor states no poin
 
 This is a design choice and not a detail. CLAUDE.md asks that a PR which changes a ratified decision waits for Ev, and the PR body does not mention the approval.
 
-I do not dispute the reason. My review of PR 11736 is where the point beside the body failed: it followed the drawing order. But that is an argument to put to Ev, with what it costs. One cost shows at the least ε. The block at 980 to 990 m splits now, with its cut face stored at (976, 1000), 24 m from the block's middle. Move one half by 3 m along x and y and it is refused (`PastRoundingReach`, 1.13 m over), though it still stands inside the box. The uncut block moves by 3, 5 and 9 m without trouble. A point beside the piece would travel with it. Main refuses the split itself, so nothing is lost against main.
+I do not dispute the reason. My review of PR 11736 is where the point beside the body failed: it followed the drawing order. But that is an argument to put to Ev, with what it costs. One cost shows at the least ε. The block at 980 to 990 m splits now, with its cut face stored at (976, 1000), 17 m from the block's middle. Move one half by 3 m along x and y and it is refused (`PastRoundingReach`, 1.13 m over), though it still stands inside the box. The uncut block moves by 3, 5 and 9 m without trouble. A point beside the piece would travel with it. Main refuses the split itself, so nothing is lost against main.
 
 **What would settle it:** ask Ev, by an `[ev]` in this PR's title and the one question at the top of its body; and make the first paragraph and the second agree.
 
@@ -92,7 +92,7 @@ What is true is narrower. Computed over a bracket of planes, the nearest point's
 
 `plane_of` is given the tool in the body's own frame, so the box asked is around the body's own origin. I chose the point in the space's coordinates and carried it back. For a block modelled at the origin and placed at (980, 980), the cut face's point moves from (5.9, 3.4) to (-3.7, 20). Both of the PR's rows stay green, since neither block is placed. A placed block with its face's origin asserted would hold it.
 
-@@FRAME@@
+I then ran `editor-core`'s other rows named `split` under this mutant, for seven minutes. 171 passed before I stopped it, and four failed: the flag and pivot row and three `m10_bulge` rows, which are on the PR's own list of reds. I ran the first again without the mutant and it fails the same way. So I found no row that pins the frame, though the run did not finish. **That run took in some of the slow rows that I was asked to leave alone**, because the filter was too wide. Its results stand nowhere else in this report.
 
 ### MINOR 4. The rows on a split do not test the new choice (sure, demonstrated)
 
@@ -102,7 +102,7 @@ The three mutants of the line's choice leave both editor rows green, and the PR 
 
 1. **"At least 1/√3" and "as sharp as the plane is" are said without the condition** (sure). `Rod`'s doc, the module doc and the README. True at the middle of the normal. Over a wide box of normals the divisor's least end falls (table under claim 2). In no draw was the point unbounded, so this is a sentence only. For narrow boxes the line's point is about three times as wide as the foot (17 against 5.7, in units of the plane's own offset), which "as sharp" passes over.
 2. **"Inside the session box" at `f64` is an observation** (likely). `left / over` rounds, and the row allows 1e-12 past, while the editor's row asserts none. I saw none past in 34,715. If one is, a STEP round trip would move it once.
-3. **The slow rows are open** (sure). The PR body lists seven failures and two unfinished rows, with the comparison to main not in. They should be in before the merge. I did not run them, as asked.
+3. **The slow rows are open** (sure). The PR body lists seven failures and two unfinished rows, with the comparison to main not in. They should be in before the merge. The flag and pivot row fails on this head for me too, at a rounded corner; I did not run it on main.
 4. **An improvement that the body could claim** (sure). The far block, cut and then driven over a toleranced corner of ±1e-6, ±1e-3 and ±0.1 m, certifies here in one leaf at the least ε, where main refuses to build it.
 
 ## Style
@@ -123,6 +123,6 @@ Run, on the frozen head with the scratch edits in `scratch_probes.patch`, each e
 - `cargo test -p geom-core --lib stored_point`: the five rows green, and four probes of mine.
 - `editor-core`'s two new rows at ε 1e-9 and 1.37e-12, and my probes in `probe_editor.rs`, at both.
 - The mutants above.
-- `scripts/work.py lint`: 0 problems.
+- On the clean head: `scripts/work.py lint` (0 problems), and the gates `bounds-allowlist`, `no-extra-real-bounds` and `sole-bounds`, all green.
 
-Only read: the import's code, the readers of the stored point, the keys, the PR body's own runs, and PR 11370's thread. Not run: the slow split and cut rows, `step-import`, clippy, and the gates.
+Only read: the import's code, the readers of the stored point, the keys, the PR body's own runs, and PR 11370's thread. Not run to the end: the slow split and cut rows (MINOR 3 says what I started by mistake). Not run at all: `step-import` and clippy.
