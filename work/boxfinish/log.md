@@ -8499,3 +8499,16 @@ are inside, now none.
   PR 11896 may have cured: it is run again on main.
 - **The turned cap's height** is held back: its hosted run moved four rows, and each is traced first.
 - Ledger numbers: F103 is OVOID's; F104 is taken by the two grooves' kernel part.
+
+## 2026-12-27T23:27Z
+
+- **PR 11962 merged**: a cavity that passes its gate leaves nothing on the record, so a shell certifies over a box.
+  Its slow rows were run on the lane's box and not hosted before the merge.
+- **PR 11874** is read whole and frozen; three of its rows go to the slow set by their hosted times.
+- **Two opposite germs**: a sine that was read zero is an answer and leaves nothing open (`star/order.rs`), in a
+  small PR of its own.
+- **The four drawn booleans that part with nothing open** have three causes: a section reading that runs at `f64`
+  alone, the ladder of reference rays in `link.rs`, and an arc's end that is read there or joined there. The first two
+  are cured in two PRs; for the third it is first shown that the two readings give one meeting.
+- **A round boss that touches a wall**: the two edges' own record names the touch, so the step asks
+  `curve_pair::meet` once a record.
