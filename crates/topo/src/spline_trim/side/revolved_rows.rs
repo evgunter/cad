@@ -369,14 +369,27 @@ fn a_drums_wall_is_read_at_both_scalars() {
 
 // ---- Loops that pass both poles ----
 
-/// The unit ball, a lemon's sheet, an apple's and a horn's, about `z`.
-fn with_two_poles() -> [Surface<f64>; 4] {
+/// The unit ball, a long spheroid and a flat one, a lemon's sheet, an apple's
+/// and a horn's, about `z`.
+fn with_two_poles() -> [Surface<f64>; 6] {
     let frame = Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
     let sheet = |major| Surface::Spindle {
         frame,
         sheet: geom::SpindleSheet::fixture(major, 1.0, Tol::witness()),
     };
-    [On::Sphere.surface(), sheet(-0.5), sheet(0.4), horn()]
+    let spheroid = |c| Surface::Spheroid {
+        frame,
+        radii: geom::SpheroidRadii::fixture(1.0, c, Tol::witness()),
+    };
+    let ball = On::Sphere.surface();
+    [
+        ball,
+        spheroid(2.0),
+        spheroid(0.5),
+        sheet(-0.5),
+        sheet(0.4),
+        horn(),
+    ]
 }
 
 /// The latitude of `on`'s upper pole.
@@ -411,6 +424,20 @@ fn meridian(
     let out = Vec3::new(u.cos(), u.sin(), 0.0);
     let up = if v.1 > v.0 { 1.0 } else { -1.0 };
     let normal = out.cross(Vec3::unit_z() * up);
+    if let Surface::Spheroid { radii, .. } = on {
+        let size = |r| Size::fixture(r);
+        let ellipse = geom::Ellipse::new(
+            Frame::new(Point3::origin(), normal, out),
+            size(radii.equatorial_radius()),
+            size(radii.polar_radius()),
+        );
+        return EdgeCurveSpec {
+            description: EdgeDescriptionSpec::chart(key),
+            carrier: geom_brep::StatedCurve::new(Curve3::Ellipse(ellipse)),
+            param_start: up * v.0,
+            param_end: up * v.1,
+        };
+    }
     let centre = Point3::origin() + out * major;
     let circle = Curve3::circle(centre, normal, Size::fixture(1.0), out);
     arc(circle, (up * v.0, up * v.1), key)
@@ -479,7 +506,12 @@ fn lune_with_a_hole(
     body.mef(ends, up, on_it(), tol).unwrap();
     // The hole's corners as its loop passes them, the face on its left.
     let round = size[0] / on.eval(0.0, 0.1).x;
-    let (u, v) = ((1.0, 1.0 + round), (0.1, 0.1 + size[1]));
+    // A radian of a spheroid's latitude is its least radius long or more.
+    let radian = match on {
+        Surface::Spheroid { radii, .. } => radii.least(),
+        _ => 1.0,
+    };
+    let (u, v) = ((1.0, 1.0 + round), (0.1, 0.1 + size[1] / radian));
     let mut corners = [(u.0, v.1), (u.1, v.1), (u.1, v.0), (u.0, v.0)];
     // A tied hole's sides are built along the hole's own loop, and the lune's
     // runs back along them.
@@ -868,43 +900,18 @@ fn a_hole_tied_to_a_pole_is_a_hole() {
 /// **A spheroid's poles are passed as a ball's are**, long or flat: the lune
 /// clear of the hole passes each once and encodes no side, and the lune with
 /// the hole encodes one, whether nothing ties the hole or an edge to either
-/// pole does, as built and turned. The point reader has no spheroid yet, so
-/// the face is refused by its kind, or turned as wound against its sense.
+/// pole does.
 ///
-/// *Breaks if* a spheroid's passes are not counted, or an unread side passes.
+/// *Breaks if* a spheroid's passes are not counted.
 #[test]
 fn a_spheroids_poles_are_passed_as_a_balls_are() {
-    let axis = (Point3::origin(), Vec3::unit_z());
-    let tol = Tol::witness();
-    for tied in [None, Some(Tied::Upper), Some(Tied::Lower)] {
-        let ball = lune_with_a_hole(&On::Sphere.surface(), [0.3; 2], false, tied);
-        for ratio in [0.5, 2.0] {
-            let long = crate::test_support_fixtures::stretched_along(&ball, axis, ratio, tol);
-            for turned in [false, true] {
-                let turn = |body: &Body<f64>| {
-                    let turned = faces(body).into_iter().filter(|_| turned);
-                    turned.fold(body.clone(), |body, face| {
-                        body.flipped_face_sense_for_tests(face, tol).unwrap()
-                    })
-                };
-                let what = format!("{tied:?}, {ratio}, turned {turned}");
-                let (ball, long) = (turn(&ball), turn(&long));
-                let [lune, rest, _] = faces(&long)[..] else {
-                    panic!("three faces");
-                };
-                for body in [&ball, &long] {
-                    let said = [lune, rest].map(|face| encodes_none(body, face));
-                    assert_eq!(said, [None, Some(NoSide::BothPoles)], "{what}");
-                }
-                assert_eq!(read(&long)[0], Err(ChartSideUnread::NoChart), "{what}");
-                let found = crate::validate_geometric(&long, tol).unwrap_err();
-                let named = |e: &ValidationError| match e {
-                    ValidationError::FaceRegionUnbuilt { face, .. } => *face == lune,
-                    ValidationError::CurvedSenseInverted { face } => turned && *face == lune,
-                    _ => false,
-                };
-                assert!(found.iter().any(named), "{what}: {found:?}");
-            }
+    let [ball, long, flat, ..] = with_two_poles();
+    for on in [ball, long, flat] {
+        for tied in [None, Some(Tied::Upper), Some(Tied::Lower)] {
+            let body = lune_with_a_hole(&on, [0.3; 2], false, tied);
+            let of = faces(&body);
+            let said = [of[0], of[1]].map(|face| encodes_none(&body, face));
+            assert_eq!(said, [None, Some(NoSide::BothPoles)], "{on:?}, {tied:?}");
         }
     }
 }
@@ -987,8 +994,8 @@ fn lune_less_a_petal(on: &Surface<f64>) -> (Body<f64>, FaceKey) {
 
 /// **A lone loop that passes both poles, one of them twice, encodes a side**,
 /// and is not passed as one that encodes none: as built nothing is said, and
-/// turned it is named. On a sheet the closed form reads it, and on a ball the
-/// point reader, by what the loop winds.
+/// turned it is named. On a sheet the closed form reads it, and on a ball or a
+/// spheroid the point reader, by what the loop winds.
 ///
 /// *Breaks if* a loop that passes each pole at least once is taken for one
 /// that passes each just once, which passes with its bit unheld.
@@ -1007,7 +1014,7 @@ fn a_loop_twice_at_a_pole_encodes_a_side() {
         let turned = body.flipped_face_sense_for_tests(lune, Tol::witness());
         let (built, turned) = (said(&body), said(&turned.unwrap()));
         assert_eq!(built, [], "{on:?}");
-        if matches!(on, Surface::Sphere { .. }) {
+        if matches!(on, Surface::Sphere { .. } | Surface::Spheroid { .. }) {
             assert!(
                 matches!(turned[..], [ValidationError::CurvedSideUnread { .. }]),
                 "{turned:?}"

@@ -10,9 +10,6 @@
 //! with the edge: [`carried_record`] says which record follows which
 //! move, and [`reauthor`] draws one again between an edge's moved ends.
 
-// census-origin: crates/topo/src/offset_axial.rs (a record drawn again
-// between moved ends, and the turn it keeps)
-
 use geom::Curve3;
 use geom_brep::{EdgeAuthority, EdgeDescription, EdgeDescriptionSpec, MappedCurve};
 use geom_core::k_stats::decide;
