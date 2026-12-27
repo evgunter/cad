@@ -291,6 +291,21 @@ impl<'r, 's, T: Decide> Read<'r, 's, T> {
             .map_or_else(|| self.hi(), SupSpeed::new)
     }
 
+    /// The most metres that the carrier runs from `u` to `v`.
+    fn along(&self, u: T, v: T) -> T {
+        let speed = self.hi_over(Piece::whole((u, v)));
+        Margin::metered_sup(u - v, speed).value().abs()
+    }
+
+    /// `u` where it is on the spline, and a turn on where it is shown past the seam.
+    fn round(&self, u: T) -> T {
+        match self.seam {
+            Some((lo, hi)) if shown_before(u, lo) => u + (hi - lo),
+            Some((lo, hi)) if shown_before(hi, u) => u - (hi - lo),
+            _ => u,
+        }
+    }
+
     /// A bound on `|C″|` over the piece `p`
     /// ([`geom::carrier_speed::accel_hi_over`]).
     fn accel_over(&self, p: Piece<T>) -> T {
@@ -374,9 +389,7 @@ impl<'r, 's, T: Decide> Read<'r, 's, T> {
         let inside = self.creases.iter().map(|&c| (c, c));
         let seam = self.seam.map(|(lo, hi)| (hi, lo));
         let across = |(below, above): (T, T)| {
-            let to = |k: T| self.hi_over(Piece::whole((u, k)));
-            let run = |k: T| Margin::metered_sup(u - k, to(k)).value().abs();
-            let reach = reach + run(below).min(run(above));
+            let reach = reach + self.along(u, below).min(self.along(u, above));
             let side = |k: T, side| {
                 let (p, d) = self.curve().ders1_from(k, side);
                 (
@@ -857,10 +870,12 @@ fn window_span<T: Decide>(
     (rb, pb, t): (&Read<'_, '_, T>, Piece<T>, T),
 ) -> T {
     let run = |r: &Read<'_, '_, T>, p: Piece<T>, u: T| {
-        Margin::metered_sup(u - p.mid(), r.hi_over(p.out_to(u)))
-            .value()
-            .abs()
-            + r.reach(p)
+        let (m, direct) = (p.mid(), r.along(u, p.mid()));
+        let round = |(lo, hi)| {
+            let over = |one: T, other: T| r.along(u, one) + r.along(other, m);
+            over(lo, hi).min(over(hi, lo))
+        };
+        r.seam.map_or(direct, |seam| direct.min(round(seam))) + r.reach(p)
     };
     run(ra, pa, s).max(run(rb, pb, t))
 }
@@ -2147,21 +2162,35 @@ fn walked<T: geom::StoresFoot>(
                 // piece at the other end, which stops there on its own.
                 let hold = |span: &Span<'_, T>| span.ended().then(|| span.params());
                 let slack = slack.without_tangent();
-                let polish = |holds| {
+                let polish = |from, holds| {
                     let keep = |m| step_taken(m, slack);
-                    super::tangent::placed(super::tangent::closest_pair(
-                        (a, b),
-                        (ma, mb),
-                        keep,
-                        holds,
-                    ))
+                    super::tangent::placed(super::tangent::closest_pair((a, b), from, keep, holds))
                 };
-                let mut polished = polish((hold(a), hold(b)));
-                // One that runs over a corner says nothing of its pieces' leg,
-                // whose nearest place can be that corner.
-                let (on_a, on_b) = (ra.leg(pa), rb.leg(pb));
-                if !(on_a.holds(polished[0]) && on_b.holds(polished[1])) {
-                    polished = polish((on_a.run(a), on_b.run(b)));
+                let legs = |pa, pb| (ra.leg(pa), rb.leg(pb));
+                let held = |(on_a, on_b): (Leg<T>, Leg<T>)| (on_a.run(a), on_b.run(b));
+                let mut polished = polish((ma, mb), (hold(a), hold(b)));
+                let on = legs(pa, pb);
+                if !(on.0.holds(polished[0]) && on.1.holds(polished[1])) {
+                    let [s, t] = [ra.round(polished[0]), rb.round(polished[1])];
+                    // On the leg that it ends on: past a seam it ran on the last
+                    // knot span's polynomial.
+                    let past = polish(
+                        (s, t),
+                        held(legs(Piece::whole((s, s)), Piece::whole((t, t)))),
+                    );
+                    let window = || window((&ra, pa, past[0]), (&rb, pb, past[1]), band);
+                    let one_stretch = geom_core::k_stats::step(
+                        "where the pair is polished to, and the pair is read there",
+                        || geom_core::is_finite_length(window().reach),
+                        |_| true,
+                    );
+                    // One that runs over a corner says nothing of its pieces' leg,
+                    // whose nearest place can be that corner.
+                    polished = if one_stretch {
+                        past
+                    } else {
+                        polish((ma, mb), held(on))
+                    };
                 }
                 #[cfg(test)]
                 stop_log::record(pa, pb, polished);
