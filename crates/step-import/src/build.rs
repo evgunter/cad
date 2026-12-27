@@ -2237,9 +2237,9 @@ fn plane_section(
     };
     let chord = p_end - p_start;
     let ends_apart = file.read(Reading::RecognizedClosure, chord.norm()) == Read::Apart;
-    let end_off = Margin::of(printed.get().dot(chord));
+    let end_off = printed.get().dot(chord);
     let holds_both =
-        decide(Reading::PrintedPlaneAtTheEnd, end_off, eps_band).is_ok_and(|side| side.is_zero());
+        FileBand::read_at(Reading::PrintedPlaneAtTheEnd, end_off, eps_band) == Read::Zero;
     let normal = if ends_apart && !holds_both {
         let along = printed.get().dot(chord) / chord.dot(chord);
         let within_plane = printed.get() - chord * along;
