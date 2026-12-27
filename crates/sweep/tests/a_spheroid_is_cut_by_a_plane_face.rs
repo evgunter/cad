@@ -164,12 +164,12 @@ fn a_thin_cap_comes_off_either_pole() {
     }
 }
 
-/// **A plane that leans by half the tolerance along the wall builds**, at the
-/// equator and near a pole. Near a pole, where the wall is nearly level, a
-/// plane that leans by less than the tolerance over its section meets it many
-/// tolerances from the parallel: that builds, or is undecided, or is an aslant
-/// cut, whose rim's image is not written yet. A cap no deeper than the band is
-/// left out.
+/// **A plane that leans by half the tolerance over its section builds**, at
+/// the equator and near a pole, where the wall is nearly level and such a
+/// plane can meet it many tolerances from the parallel. One that leans by
+/// nearly all of it builds, or is refused as undecided: the rim's certificate
+/// adds the lean to its other bounds. A cap no deeper than the band is left
+/// out.
 ///
 /// Mutant: the lean metered at the section's own radius, which ends in the
 /// refusal of a kernel's fault near a pole.
@@ -184,15 +184,8 @@ fn a_plane_square_within_the_tolerance_builds_or_is_undecided() {
                 continue;
             }
             let rim = a * f64::sqrt(1.0 - part * part);
-            // The wall's radius of curvature about the axis.
-            let along = rim.hypot(part * a * a / c);
-            for (steps, lever, placed) in [
-                (0.5, along, false),
-                (0.5, along, true),
-                (0.5, rim, false),
-                (0.95, rim, true),
-            ] {
-                let lean = steps * tol().eps() / lever;
+            for (steps, placed) in [(0.5, false), (0.95, true)] {
+                let lean = steps * tol().eps() / rim;
                 let turn = Affine3::translation(Vec3::new(0.0, c * part, 0.0))
                     * Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_z(), lean);
                 let rigid = geom_core::test_support::rigid(&turn, tol());
@@ -204,18 +197,16 @@ fn a_plane_square_within_the_tolerance_builds_or_is_undecided() {
                 } else {
                     (whole.clone(), half)
                 };
-                let at = format!("{radii:?} at {part}, {steps} ε over {lever}, moved {placed}");
+                let at = format!("{radii:?} at {part}, {steps} ε, moved {placed}");
                 if let Err(e) = topo::subtract(&pair.0, &pair.1, tol()) {
-                    let square = lean * along < 0.6 * tol().eps();
-                    let refused = match &e {
+                    let undecided = match &e {
                         BooleanError::Escalated { .. } => true,
                         BooleanError::ResultInvalid { .. } => {
-                            let e = format!("{e:?}");
-                            e.contains("gap: Unwritten") || e.contains("error: Escalated {")
+                            format!("{e:?}").contains("error: Escalated {")
                         }
                         _ => false,
                     };
-                    if square || !refused {
+                    if steps < 0.9 || !undecided {
                         odd.push(format!("{at}: {e:?}"));
                     }
                 }
