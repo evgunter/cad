@@ -53,11 +53,17 @@ impl ScrewNet {
     /// `None` where its curve is no line or a number is not finite.
     #[must_use]
     pub fn straight(&self) -> Option<StraightWall> {
-        let crate::Curve3::Line(line) = &self.of.curve else {
-            return None;
-        };
         let ((a, b), frame) = (self.of.span, &self.of.screw.frame);
-        let [(ax, ay, az), (bx, by, bz)] = [a, b].map(|t| frame.local(line.at(t)));
+        let axis = crate::Line {
+            origin: frame.origin(),
+            dir: frame.axis_unit(),
+        };
+        let region = (self.of.curve).cover_over(crate::cover::ParamWindow { lo: a, hi: b });
+        let reach = region.ok()?.farthest_from(&crate::cover::Site::Line(axis));
+        let [(ax, ay, az), (bx, by, bz)] = match &self.of.curve {
+            crate::Curve3::Line(line) => [a, b].map(|t| frame.local(line.at(t))),
+            _ => return None,
+        };
         let (across, along) = ((bx - ax, by - ay), bz - az);
         let (spans, width) = self.spans();
         let end = Interval::integer(spans) * point(width);
@@ -65,8 +71,6 @@ impl ScrewNet {
         let slope = geom_core::interval::middle_of(along / climb);
         let held = climb * point(slope);
         let size = |x: Interval, y: Interval| (x.powi(2) + y.powi(2)).sqrt();
-        // A line's farthest from the axis is at an end of it.
-        let reach = size(ax, ay).max(size(bx, by));
         let turn = (self.of.screw.rate() * climb).abs();
         let left = (self.of.screw.rate() * (held - along)).abs();
         let (step, two) = (size(across.0, across.1), Interval::integer(2));
