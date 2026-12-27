@@ -3019,7 +3019,11 @@ struct ChartRows {
 
 impl ChartRows {
     fn of<T: geom_core::CertifiedBounds>(pcurve: &NurbsCurve2<T>) -> Self {
-        let weights = pcurve.certified_weights();
+        let weights: Vec<Interval> = pcurve
+            .held_weights()
+            .iter()
+            .map(|&w| Interval::from_certified(w))
+            .collect();
         let coords = pcurve.certified_coords();
         let channels = [0, 1].map(|k: usize| {
             (coords[k].iter().zip(&weights))
