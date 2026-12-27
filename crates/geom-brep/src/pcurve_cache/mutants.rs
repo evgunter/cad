@@ -193,7 +193,7 @@ pub(super) fn fidelity<T: Real>(slots: &[Held<T>]) -> Option<Held<T>> {
 
 /// The cone's fidelity channels read as orthogonal.
 pub(super) fn fidelity_legs<T: Real>(surface: &Surface<T>, legs: FidelityLegs) -> FidelityLegs {
-    if matches!(surface, Surface::Cone { .. }) && on("fidelity-cone") {
+    if matches!(surface, Surface::Cone(_)) && on("fidelity-cone") {
         FidelityLegs::Orthogonal
     } else {
         legs

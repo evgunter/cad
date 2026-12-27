@@ -268,7 +268,7 @@ pub fn carrier_pair_relation<T: geom_brep::ScalarLanes>(
 /// records, and the reading the coincidence door runs on two cells'
 /// carriers in a replay at `Sym`, where the margin says whether the
 /// symbolic tier proved every Zero the verdict stands on
-/// ([`geom_core::MarginDiag::proven`]).
+/// ([`geom_core::MarginDiag::marked_proven`]).
 ///
 /// # Errors
 ///
@@ -346,7 +346,7 @@ pub(super) fn carrier_pair_decided_over<T: geom_brep::ScalarLanes>(
     fa: FaceKey,
     b: &Body<T>,
     fb: FaceKey,
-    moved: (super::Operand, &std::collections::BTreeSet<FaceKey>),
+    moved: (PairSide, &std::collections::BTreeSet<FaceKey>),
     band: Band,
 ) -> Result<Result<PairVerdict<T>, CarrierEqError>, PairUnread> {
     let over = Over::Moved(moved.0, moved.1);
@@ -364,21 +364,18 @@ pub(super) fn glue_extent<T: geom_brep::ScalarLanes>(
     fa: FaceKey,
     b: &Body<T>,
     fb: FaceKey,
-    (side, moved): (super::Operand, &std::collections::BTreeSet<FaceKey>),
+    (side, moved): (PairSide, &std::collections::BTreeSet<FaceKey>),
     band: Band,
 ) -> Result<PairExtent<T>, PairSide> {
     let PairExtent { reach, .. } = pair_extent(a, fa, b, fb, band)?;
-    let (body, blame) = match side {
-        super::Operand::A => (a, PairSide::First),
-        super::Operand::B => (b, PairSide::Second),
-    };
+    let body = side.of([a, b]);
     let mut parts = vec![reach];
     for &f in moved {
-        parts.push(face_ball(body, f, band).ok_or(blame)?);
+        parts.push(face_ball(body, f, band).ok_or(side)?);
     }
     let reach = ExtentBall::enclosing(&parts)
         .and_then(ExtentBall::readable)
-        .ok_or(blame)?;
+        .ok_or(side)?;
     Ok(PairExtent {
         reach,
         across: None,
