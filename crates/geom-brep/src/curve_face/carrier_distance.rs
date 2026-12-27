@@ -1192,7 +1192,7 @@ fn ends_then<T: Decide>(
             }
             (read, _) => read,
         },
-        |reading| *reading == RunReading::On,
+        |_| false,
     )
 }
 
