@@ -1,0 +1,102 @@
+diff --git a/crates/geom/src/chart_point.rs b/crates/geom/src/chart_point.rs
+index c33be4c7bec..d78c78c6df4 100644
+--- a/crates/geom/src/chart_point.rs
++++ b/crates/geom/src/chart_point.rs
+@@ -567,6 +567,12 @@ impl<T: Decide> Surface<T> {
+                 // leaves the format, and there is no foot.
+                 let (q, w) = about(frame.origin(), frame.axis_unit());
+                 let (_, rho) = w.checked_direction().ok()?;
++                match std::env::var("RV_FOOT").as_deref() {
++                    Ok("old") => return along(w).map(|r| q + r * radius.get()),
++                    Ok("nosq") => return Some(q + w * (radius.get() / rho)),
++                    Ok("short") => return along(w).map(|r| p - r * (rho - radius.get())),
++                    _ => {}
++                }
+                 let scale = (radius.get() / rho).powi(2).sqrt();
+                 is_finite_length(scale).then(|| q + w * scale)
+             }
+diff --git a/crates/topo/src/census/curved.rs b/crates/topo/src/census/curved.rs
+index 0e47068ca93..38aa1418606 100644
+--- a/crates/topo/src/census/curved.rs
++++ b/crates/topo/src/census/curved.rs
+@@ -63,7 +63,7 @@ struct Read<T: Real> {
+ impl<T: Real> Read<T> {
+     /// **A fixture's span no body holds**: `curve` over `span`, with no
+     /// stored ends, so it joins nothing ([`joined`]).
+-    #[cfg(test)]
++    #[cfg(any(test, feature = "test-support"))]
+     fn unheld(curve: Curve3<T>, span: (T, T)) -> Self {
+         Self {
+             edge: EdgeKey::default(),
+@@ -452,7 +452,7 @@ impl<T: Decide> EdgeSpan<T> {
+ 
+     /// A span of `curve` with its ends, owned by no edge
+     /// ([`Read::unheld`]).
+-    #[cfg(test)]
++    #[cfg(any(test, feature = "test-support"))]
+     pub(crate) fn of(curve: Curve3<T>, span: (T, T)) -> Self {
+         Self {
+             read: Read::unheld(curve, span),
+diff --git a/crates/topo/src/solid_contain.rs b/crates/topo/src/solid_contain.rs
+index 1999c1e0a3a..f9daf880251 100644
+--- a/crates/topo/src/solid_contain.rs
++++ b/crates/topo/src/solid_contain.rs
+@@ -6875,6 +6875,8 @@ mod body_material_rows {
+ mod r1_probes;
+ 
+ mod curved_edges;
++#[cfg(any(test, feature = "test-support"))]
++pub use curved_edges::rv_passes;
+ mod edge_gap;
+ use edge_gap::{Gap, Reach};
+ 
+diff --git a/crates/topo/src/solid_contain/curved_edges.rs b/crates/topo/src/solid_contain/curved_edges.rs
+index 0c29fd136e7..4c9e86cd4fa 100644
+--- a/crates/topo/src/solid_contain/curved_edges.rs
++++ b/crates/topo/src/solid_contain/curved_edges.rs
+@@ -411,14 +411,44 @@ fn passes<T: geom::StoresFoot>(
+         return Passes::Clear;
+     }
+     let passes = passes_nearest(span, ray, (seed, near), band);
++    let keep = match std::env::var("RV_PASSES").as_deref() {
++        Ok("old") => true,
++        Ok("drop") => false,
++        Ok("unread") => !matches!(
++            passes,
++            Passes::Clear | Passes::Unwalked | Passes::Inside(_, Err(_)) | Passes::End(_)
++        ),
++        _ => !matches!(passes, Passes::Clear),
++    };
+     if let Some(off) = off
+-        && !matches!(passes, Passes::Clear)
++        && keep
+     {
+         let _ = off.answers(SizedPass::Positive);
+     }
+     passes
+ }
+ 
++/// Review probe: [`passes`] on a span of `curve`, its answer and what it leaves undecided.
++#[cfg(any(test, feature = "test-support"))]
++pub fn rv_passes<T: geom::StoresFoot>(
++    curve: geom::Curve3<T>,
++    span: (T, T),
++    ray: &geom::Ray<T>,
++    seed: Point3<T>,
++    band: Band,
++) -> (&'static str, usize) {
++    let edge = crate::census::EdgeSpan::of(curve, span);
++    let frame = geom_core::k_stats::Bracket::open();
++    let says = match passes(&edge, ray, seed, band) {
++        Passes::Inside(_, Ok(_)) => "inside",
++        Passes::Inside(_, Err(_)) => "inside, unplaced",
++        Passes::End(_) => "end",
++        Passes::Clear => "clear",
++        Passes::Unwalked => "unwalked",
++    };
++    (says, frame.finish().escalations.len())
++}
++
+ /// **[`passes`] of a point not shown clear**: `seed` carried to the ray's
+ /// closest approach to the edge by alternate feet from the parameter
+ /// `near`, and read there.

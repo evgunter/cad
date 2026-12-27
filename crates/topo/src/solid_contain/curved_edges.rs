@@ -590,6 +590,98 @@ mod straddle_rows {
         }
     }
 
+    /// Review probe of claim 1, RED at b8d0befb5e4 and green where the
+    /// distance is always left: a box about two ε wide of a ray's crossing with
+    /// a curved carrier's face reads clear and leaves nothing, though the
+    /// members at its near end read the edge met, or unplaced. The nearest foot
+    /// on an ellipse or a spiric is one number, searched from the box's middle,
+    /// so what it reads past the band is not read at every member.
+    #[test]
+    fn a_box_read_clear_of_a_curved_edge_says_where_a_member_is_not() {
+        use geom_core::{Interval, Size, UnitVec3};
+        fn curve<T: geom::StoresFoot>(spiric: bool) -> geom::Curve3<T> {
+            let k = T::from_f64;
+            let (x, z) = (
+                Vec3::new(k(1.0), k(0.0), k(0.0)),
+                Vec3::new(k(0.0), k(0.0), k(1.0)),
+            );
+            let frame = geom::Frame::new(Point3::new(k(0.0), k(0.0), k(0.0)), z, x);
+            if spiric {
+                geom::Curve3::Spiric {
+                    frame,
+                    ring: geom::RingTorus::fixture(k(2.0), k(0.5), geom_core::Tol::witness()),
+                    offset: k(0.5),
+                }
+            } else {
+                let (a, b) = (Size::fixture(k(0.35)), Size::fixture(k(0.25)));
+                geom::Curve3::Ellipse(geom::Ellipse::new(frame, a, b))
+            }
+        }
+        fn read<T: geom::StoresFoot>(
+            (spiric, s, q, d): (bool, [f64; 2], [f64; 3], [f64; 3]),
+            at: T,
+        ) -> (bool, usize) {
+            let k = T::from_f64;
+            let edge = EdgeSpan::of(curve::<T>(spiric), (k(s[0]), k(s[1])));
+            let q = Point3::new(k(q[0]), k(q[1]), k(q[2]));
+            let ray = geom::Ray::new(q, UnitVec3::along(Vec3::new(k(d[0]), k(d[1]), k(d[2]))));
+            let seed = ray.line().origin + ray.line().dir.get() * at;
+            let band = Band::new(ZERO, 10.0 * ZERO).unwrap();
+            let bracket = geom_core::k_stats::Bracket::open();
+            let clear = matches!(passes(&edge, &ray, seed, band), Passes::Clear);
+            (clear, bracket.finish().escalations.len())
+        }
+        let mut silent = Vec::new();
+        for (what, case, mid, half) in [
+            (
+                "ellipse",
+                (
+                    false,
+                    [0.47214642966640985, 1.3660905651999582],
+                    [
+                        0.9838803014726314,
+                        -0.5170622168031973,
+                        -0.08134712290249894,
+                    ],
+                    [-0.7242527030878186, 0.6847194079807245, 0.08134712290249894],
+                ),
+                8.330810449141227e-8,
+                1.165990532205575e-9,
+            ),
+            (
+                "spiric",
+                (
+                    true,
+                    [-0.22411982850439638, 1.566776124404352],
+                    [0.5216168149143385, 2.7116387616294704, -0.8209864637087757],
+                    [
+                        -0.021616814716055543,
+                        -0.2820257933159855,
+                        0.9591632630715278,
+                    ],
+                ),
+                9.842819593859789e-11,
+                7.385821670122486e-10,
+            ),
+        ] {
+            let mid = 1.0 + mid;
+            let over = read(case, Interval::from_bounds(mid - half, mid + half));
+            let near = read(case, mid - half);
+            let far = read(case, mid + half);
+            assert!(
+                !near.0 && far == (true, 0),
+                "{what}: members {near:?} {far:?}"
+            );
+            if over == (true, 0) {
+                silent.push(what);
+            }
+        }
+        assert!(
+            silent.is_empty(),
+            "clear with nothing left over a member not clear: {silent:?}"
+        );
+    }
+
     /// **A straddle inside the span is unplaced, and past the span it is
     /// clear.** An ellipse bending tighter than the band (`b²/a = ε/100`)
     /// and a ray across its major axis `20ε` beyond the vertex, where

@@ -1,0 +1,28 @@
+[package]
+name = "rve2e"
+version = "0.0.0"
+edition = "2024"
+[workspace]
+[lib]
+path = "lib.rs"
+[dependencies]
+geom = { path = "/root/.local/share/cad-work/rv-11851/crates/geom", features = ["test-support"] }
+geom-core = { path = "/root/.local/share/cad-work/rv-11851/crates/geom-core", features = ["test-support"] }
+geom-brep = { path = "/root/.local/share/cad-work/rv-11851/crates/geom-brep", features = ["test-support"] }
+topo = { path = "/root/.local/share/cad-work/rv-11851/crates/topo", features = ["sweep-testing", "test-support"] }
+sweep = { path = "/root/.local/share/cad-work/rv-11851/crates/sweep", features = ["test-support"] }
+profile = { path = "/root/.local/share/cad-work/rv-11851/crates/profile", features = ["test-support"] }
+editor-core = { path = "/root/.local/share/cad-work/rv-11851/crates/editor-core", features = ["test-support"] }
+mesh = { path = "/root/.local/share/cad-work/rv-11851/crates/mesh" }
+quantity = { path = "/root/.local/share/cad-work/rv-11851/crates/quantity" }
+verbs = { path = "/root/.local/share/cad-work/rv-11851/crates/verbs" }
+bvh = { path = "/root/.local/share/cad-work/rv-11851/crates/bvh" }
+test-utils = { path = "/root/.local/share/cad-work/rv-11851/crates/test-utils" }
+serde_json = "1"
+serde = "1"
+sha2 = "*"
+libm = "*"
+rayon = "1"
+slotmap = "*"
+num-bigint = "*"
+proptest = "1"
