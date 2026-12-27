@@ -9005,25 +9005,15 @@ fn vacuous(
     surface: &Surface<Interval>,
     rect: ((f64, f64), (f64, f64)),
     outside: &[(Side, Interval, usize)],
-    beside: &[(Side, Interval, usize, bool)],
     band: Band,
     behind: impl Fn(Side, Interval) -> Option<Behind>,
 ) -> bool {
     let lines = Lines::of(surface, band);
     outside.iter().any(|&(side, line, ei)| {
-        let (held, axis) = (side.axis(), side.axis().other());
-        let same = same_side(side, outside.iter().map(|&(s, _, e)| (s, e)));
-        let c = Clip::line(side, line, run_through(&joints(b, lines, &same, held), ei));
-        let partners: Vec<Clip> = outside
-            .iter()
-            .copied()
-            .chain(beside.iter().map(|&(s, at, e, _)| (s, at, e)))
-            .filter(|&(s, _, _)| s.axis() != held)
-            .map(|(s, at, e)| Clip::line(s, at, vec![e]))
-            .collect();
-        run_on(b, lines, &c, &partners)
-            .is_some_and(|r| covered(axis.of(rect), &r, lines.periodic[axis.index()]))
-            && behind(side, line).is_some()
+        matches!(
+            reach_into(b, lines, &[ei], side.axis(), ei, rect),
+            Some(Reach::Certain)
+        ) && behind(side, line).is_some()
     })
 }
 
@@ -9233,10 +9223,10 @@ fn run_through(joints: &[(usize, usize, Cover)], ei: usize) -> Vec<usize> {
 /// Which bound of an end [`line_run`] runs an edge to.
 #[derive(Clone, Copy, PartialEq)]
 enum EndsAt {
-    /// The far bound of an end no wider than a joint concedes
-    /// ([`JointEnd`]), and the near bound of any other: what the edge
-    /// covers, the joint's part of it conceded.
-    Conceded,
+    /// The far bound of an end that is a joint, where what lies behind the line
+    /// there, over this range across it, is the joint's to give up
+    /// ([`Cover::edge`]); and the near bound of any other.
+    Behind((f64, f64)),
     /// Every end's near bound: what the edge certainly covers.
     Near,
 }
@@ -9259,17 +9249,13 @@ fn line_run(
     let joints = joints(b, lines, edges, held);
     let run = through.map(|ei| run_through(&joints, ei));
     let on = |e: &usize| run.as_ref().is_none_or(|run| run.contains(e));
+    let cut = match ends {
+        EndsAt::Behind(cut) => Some(cut),
+        EndsAt::Near => None,
+    };
     let conceded = |v: VertexKey, end: Point2<Interval>| {
-        (ends == EndsAt::Conceded)
-            .then(|| {
-                JointEnd::of(
-                    lines.surface,
-                    v,
-                    (span_of(end.x), span_of(end.y)),
-                    lines.band,
-                )
-            })
-            .flatten()
+        let end = (span_of(end.x), span_of(end.y));
+        cut.and_then(|_| JointEnd::of(lines.surface, v, end, lines.band))
     };
     let mut out = Vec::new();
     for &ei in run.as_deref().unwrap_or(edges) {
@@ -9295,7 +9281,13 @@ fn line_run(
                 at.ends()?;
                 Some((at, conceded(v, end)))
             };
-            out.push(Cover::edge(held.other(), read(low)?, read(high)?));
+            out.push(Cover::edge(
+                held.other(),
+                read(low)?,
+                read(high)?,
+                cut.unwrap_or_default(),
+                lines.periodic,
+            ));
         }
     }
     out.extend(
@@ -9307,9 +9299,16 @@ fn line_run(
     Some(out)
 }
 
-/// [`line_run`] at [`EndsAt::Conceded`]: what a cover is read against.
-fn line_ranges(b: &Boundary, lines: Lines<'_>, edges: &[usize], held: Axis) -> Option<Vec<Cover>> {
-    line_run(b, lines, edges, held, None, EndsAt::Conceded)
+/// [`line_run`] at [`EndsAt::Behind`]: what the cover of a side is read
+/// against, where a clip there cuts `cut` off the cell, across the line.
+fn line_ranges(
+    b: &Boundary,
+    lines: Lines<'_>,
+    edges: &[usize],
+    held: Axis,
+    cut: (f64, f64),
+) -> Option<Vec<Cover>> {
+    line_run(b, lines, edges, held, None, EndsAt::Behind(cut))
 }
 
 /// **How far a line's edges reach into a cell's span along it**, read
@@ -9443,6 +9442,7 @@ fn sides_are_the_faces(
     b: &Boundary,
     lines: Lines<'_>,
     merged: &[Clip],
+    whole: ChartRect,
     rect: ChartRect,
     cell: ChartRect,
 ) -> Option<Vec<bool>> {
@@ -9462,9 +9462,10 @@ fn sides_are_the_faces(
                 return Some(false);
             }
             let axis = c.side.axis().other();
-            let covers = run_on(b, lines, c, merged).is_some_and(|ranges| {
-                covered(axis.of(rect), &ranges, lines.periodic[axis.index()])
-            });
+            let covers =
+                run_on(b, lines, c, merged, cut_off(c.side, whole, rect)).is_some_and(|ranges| {
+                    covered(axis.of(rect), &ranges, lines.periodic[axis.index()])
+                });
             if covers {
                 Some(false)
             } else {
@@ -9514,6 +9515,17 @@ enum OnSide {
     Around,
 }
 
+/// What a clip on `side` cuts off `whole`, `rect` what the clips leave of it:
+/// its range across the line, with no width where the clip cuts nothing.
+fn cut_off(side: Side, whole: ChartRect, rect: ChartRect) -> (f64, f64) {
+    let (from, to) = (side.axis().of(whole), side.axis().of(rect));
+    if side.low() {
+        (from.0, to.0)
+    } else {
+        (to.1, from.1)
+    }
+}
+
 /// **A rectangle's side moved to a line**, its bound outward: where a
 /// clip, or a corner's line ([`rect_corners`]), puts it.
 fn move_side(x: &mut (f64, f64), y: &mut (f64, f64), side: Side, line: Interval) {
@@ -9553,10 +9565,16 @@ fn corners(b: &Boundary, c: &Clip, d: &Clip) -> BTreeSet<VertexKey> {
 /// that way, so it is run over its own span and no further. Read only
 /// by [`sides_are_the_faces`], beside the other line's coverage and
 /// [`convex`], and by [`vacuous`].
-fn run_on(b: &Boundary, lines: Lines<'_>, c: &Clip, merged: &[Clip]) -> Option<Vec<Cover>> {
+fn run_on(
+    b: &Boundary,
+    lines: Lines<'_>,
+    c: &Clip,
+    merged: &[Clip],
+    cut: (f64, f64),
+) -> Option<Vec<Cover>> {
     let held = c.side.axis();
     let periodic = lines.periodic[held.other().index()];
-    let mut out = line_ranges(b, lines, &c.edges, held)?;
+    let mut out = line_ranges(b, lines, &c.edges, held, cut)?;
     // The end `k` of the edge `ei`, run on to `d`'s line's far bound.
     let mut run = |ei: usize, k: usize, d: &Clip| -> Option<()> {
         let e = b.edges.get(ei)?;
@@ -9571,7 +9589,9 @@ fn run_on(b: &Boundary, lines: Lines<'_>, c: &Clip, merged: &[Clip]) -> Option<V
             } else {
                 end
             };
-            out.push(Cover::past_corner(end, d.side, d.at));
+            // Off the end, along the line.
+            let away = forward(u, iso)? * if k == 0 { 1.0 } else { -1.0 };
+            out.extend(Cover::past_corner(end, away, d.side, d.at));
         }
         Some(())
     };
@@ -9882,12 +9902,22 @@ fn present_chart<'a>(
                     clips.push(Clip::line(side, line, vec![ei]));
                 }
             }
-            // An edge the pair does not share has nothing to name there,
-            // and its cell may still be read empty.
-            Reach::Joint(ends) if clips_it && near_edges.contains(&ei) => {
-                at_a_joint.push((side, line, ei, ends));
+            // An edge that may end in the cell brings its vertex's other edge
+            // in with it, whose line is then read here itself. One whose end's
+            // enclosure spans the cell may run through it, with the face on one
+            // side of it: the cell is then not read empty, but where the cell is
+            // the joint's to give up. An edge the pair does not share has
+            // nothing to name there.
+            Reach::Joint(ends) => {
+                let along = side.axis().other();
+                inside |= ends.iter().any(|end| {
+                    end.spans(along, along.of(rect)) && end.gives_up(rect, lines.periodic).is_none()
+                });
+                if clips_it && near_edges.contains(&ei) {
+                    at_a_joint.push((side, line, ei, ends));
+                }
             }
-            Reach::Joint(_) | Reach::Nowhere => {}
+            Reach::Nowhere => {}
             // The face may be in the cell, so it is not read empty, and
             // the line neither clips it nor is named in it.
             Reach::Perhaps => inside = true,
@@ -9908,10 +9938,19 @@ fn present_chart<'a>(
             move_side(&mut mx, &mut my, c.side, c.at);
         }
         let span = along.of((mx, my));
-        let (hlo, hhi) = side.axis().of((x, y));
-        let straddles = hlo < certified_lo(line) && certified_hi(line) < hhi;
+        let (mut cx, mut cy) = (x, y);
+        move_side(&mut cx, &mut cy, side, line);
+        let cut = cut_off(side, (x, y), (cx, cy));
+        let part = match along {
+            Axis::U => (span, cut),
+            Axis::V => (cut, span),
+        };
         let own = Along::of(piece.surface, b, &[ei]).whole;
-        if own && !straddles && ends.iter().any(|end| end.holds(along, span)) {
+        if own
+            && ends
+                .iter()
+                .any(|end| end.gives_up(part, lines.periodic).is_some())
+        {
             inside = true;
             clips.push(Clip::line(side, line, vec![ei]));
         }
@@ -9922,7 +9961,7 @@ fn present_chart<'a>(
         Behind::of(side, line, rect, &facing)
     };
     if !inside && !outside.is_empty() {
-        return if vacuous(b, piece.surface, rect, &outside, &beside, band, behind) {
+        return if vacuous(b, piece.surface, rect, &outside, band, behind) {
             Ok(Presentation::Vacuous)
         } else {
             Err(Unpresented::Local(None))
@@ -10068,7 +10107,7 @@ fn present_chart<'a>(
     // Every clip's side must be the edges' own, run on past its corners,
     // and every corner convex ([`sides_are_the_faces`]).
     if !piece.whole {
-        let Some(open) = sides_are_the_faces(b, lines, &merged, (x, y), cell) else {
+        let Some(open) = sides_are_the_faces(b, lines, &merged, rect, (x, y), cell) else {
             return Err(Unpresented::Local(None));
         };
         for (c, open) in merged.iter_mut().zip(open) {
@@ -10082,7 +10121,7 @@ fn present_chart<'a>(
     let on_edges = |side: Side| {
         let held = side.axis();
         merged.iter().find(|c| c.side == side).is_some_and(|c| {
-            line_ranges(b, lines, &c.edges, held).is_some_and(|ranges| {
+            line_ranges(b, lines, &c.edges, held, (0.0, 0.0)).is_some_and(|ranges| {
                 covered(
                     held.other().of((x, y)),
                     &ranges,
@@ -32030,19 +32069,11 @@ mod presentation_rows {
         let outside: Vec<(Side, Interval, usize)> =
             vec![(Side::YHi, iv0(0.5), 2), (Side::XHi, iv0(1.0), 3)];
         assert!(
-            vacuous(
-                &b,
-                &s,
-                ((1.0, 2.0), (0.5, 1.0)),
-                &outside,
-                &[],
-                band(),
-                alone
-            ),
+            vacuous(&b, &s, ((1.0, 2.0), (0.5, 1.0)), &outside, band(), alone),
             "the clipped rectangle"
         );
         assert!(
-            !vacuous(&b, &s, cell, &outside, &[], band(), alone),
+            !vacuous(&b, &s, cell, &outside, band(), alone),
             "the raw cell, past both lines' edges"
         );
     }
@@ -34208,7 +34239,6 @@ mod presentation_rows {
                 &s,
                 BELOW,
                 &[(Side::YLo, line, 0), (Side::YLo, line, 1)],
-                &[],
                 band(),
                 alone
             ),
@@ -34219,7 +34249,6 @@ mod presentation_rows {
             &s,
             BELOW,
             &[(Side::YLo, line, 0), (Side::YHi, line, 1)],
-            &[],
             band(),
             alone
         ));
@@ -70187,7 +70216,7 @@ mod presentation_rows {
             let cell = (u, (0.25, 0.75));
             let rect = ((u.0, 0.5 + d), cell.1);
             let clips = [Clip::line(Side::XHi, line, vec![3])];
-            sides_are_the_faces(&b, Lines::of(&s, band()), &clips, rect, cell)
+            sides_are_the_faces(&b, Lines::of(&s, band()), &clips, cell, rect, cell)
         };
         for d in [1e-14, band().zero(), 1e-3] {
             assert_eq!(open(d, (0.5 - d, 0.5 + d / 2.0)), None, "inside ±{d:e}");
@@ -70451,6 +70480,8 @@ mod presentation_rows {
     mod cut_corner_rows;
     #[cfg(test)]
     mod cylinder_notch_rows;
+    #[cfg(test)]
+    mod presented_face_rows;
     #[cfg(test)]
     mod seam_rows;
     #[cfg(test)]

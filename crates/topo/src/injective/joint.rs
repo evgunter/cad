@@ -16,7 +16,7 @@
 
 use super::{
     Axis, Boundary, ChartRect, Clip, OnSide, Side, certified_hi, certified_lo, chart_ball,
-    line_on_side, span_of,
+    copies_near, line_on_side, span_of,
 };
 use crate::VertexKey;
 use geom::Surface;
@@ -55,12 +55,41 @@ impl JointEnd {
         conceded.then_some(Self { vertex, end })
     }
 
-    /// Whether `span`, on `axis`, lies whole inside the end's enclosure.
-    pub(super) fn holds(&self, axis: Axis, span: (f64, f64)) -> bool {
+    /// **What a reading gives up by a joint lies inside its box, both ways**:
+    /// the end, where it gives up `part` of a cell, a rectangle that may hold
+    /// some of the face or whose place on the face's boundary is not certain.
+    /// `None` where `part` runs past the end's box along either axis, or past
+    /// each copy of it a whole turn off on one that is `periodic`. A range of
+    /// `part` with no width gives up nothing across it.
+    ///
+    /// Asked of one axis alone this would give up a strip no wider than a joint
+    /// and as long as the cell, which is no meeting at the vertex.
+    pub(super) fn gives_up(self, part: ChartRect, periodic: [bool; 2]) -> Option<GivenUp> {
+        let holds = |axis: Axis| {
+            let (lo, hi) = axis.of(part);
+            lo >= hi
+                || copies_near(
+                    axis.of(self.end),
+                    geom::mid_param(lo, hi),
+                    periodic[axis.index()],
+                )
+                .any(|c| c.possible.0 <= lo && hi <= c.possible.1)
+        };
+        (holds(Axis::U) && holds(Axis::V)).then_some(GivenUp(self))
+    }
+
+    /// Whether the end's enclosure spans `span` on `axis`: an edge that ends
+    /// there and runs along `axis` may run through all of it.
+    pub(super) fn spans(&self, axis: Axis, span: (f64, f64)) -> bool {
         let (lo, hi) = axis.of(self.end);
         lo <= span.0 && span.1 <= hi
     }
 }
+
+/// **A joint and that what is given up by it lies in its box**, along both
+/// axes ([`JointEnd::gives_up`]): what each concession by a joint holds.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct GivenUp(JointEnd);
 
 /// **None of the face lies behind a line**: in a cell, on the side of the line
 /// away from the face, up to the line, for every value of it. What narrows a
@@ -153,10 +182,22 @@ impl Cover {
         along: Axis,
         (low, low_joint): (Interval, Option<JointEnd>),
         (high, high_joint): (Interval, Option<JointEnd>),
+        cut: (f64, f64),
+        periodic: [bool; 2],
     ) -> Self {
+        let far = |joint: Option<JointEnd>| {
+            let joint = joint?;
+            let over = along.of(joint.end);
+            let part = match along {
+                Axis::U => (over, cut),
+                Axis::V => (cut, over),
+            };
+            let GivenUp(held) = joint.gives_up(part, periodic)?;
+            Some(along.of(held.end))
+        };
         Self {
-            lo: low_joint.map_or(certified_hi(low), |j| along.of(j.end).0),
-            hi: high_joint.map_or(certified_lo(high), |j| along.of(j.end).1),
+            lo: far(low_joint).map_or(certified_hi(low), |end| end.0),
+            hi: far(high_joint).map_or(certified_lo(high), |end| end.1),
         }
     }
 
@@ -186,19 +227,26 @@ impl Cover {
     /// That the end and the line meet at one vertex is the key's,
     /// as in [`Self::across_vertex`]. What bounds the face there is `line`'s own edges, which the caller asks
     /// about apart ([`super::run_on`]).
-    pub(super) fn past_corner(end: Interval, side: Side, line: Interval) -> Self {
+    pub(super) fn past_corner(
+        end: Interval,
+        away: f64,
+        side: Side,
+        line: Interval,
+    ) -> Option<Self> {
         let (lo, hi) = span_of(end);
-        if side.low() {
-            Self {
-                lo: min_bound(lo, certified_lo(line)),
-                hi,
+        (if side.low() { away > 0.0 } else { away < 0.0 }).then(|| {
+            if side.low() {
+                Self {
+                    lo: min_bound(lo, certified_lo(line)),
+                    hi,
+                }
+            } else {
+                Self {
+                    lo,
+                    hi: max_bound(hi, certified_hi(line)),
+                }
             }
-        } else {
-            Self {
-                lo,
-                hi: max_bound(hi, certified_hi(line)),
-            }
-        }
+        })
     }
 
     /// Its two ends, the low one first where it covers any one place for
@@ -263,8 +311,10 @@ impl CornerAt {
         if everywhere {
             return Some(Self(vertex));
         }
-        JointEnd::of(surface, vertex, (span_of(u), span_of(v)), band)
-            .map(|joint| Self(joint.vertex))
+        // Its lines are placed on the rectangle's own copy.
+        let GivenUp(joint) = JointEnd::of(surface, vertex, (span_of(u), span_of(v)), band)?
+            .gives_up(rect, [false; 2])?;
+        Some(Self(joint.vertex))
     }
 
     /// The corner of a rectangle whose map is built at `vertex`'s own place, or
