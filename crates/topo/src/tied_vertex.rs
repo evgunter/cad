@@ -946,26 +946,26 @@ pub(crate) fn into_corner_errors<T: geom::StoresFoot + geom_brep::ScalarLanes>(
 
 /// **Whether `d`'s edge lies on `face`'s carrier**: a face of the edge,
 /// other than `face`, reads one carrier with it
-/// ([`crate::boolean::carrier_pair_relation`], decided `SameOriented` or
-/// `SameOpposite`). Such an edge lies on that carrier, so it bends off
-/// `face` by nothing: its bend there is the edge carrier's error alone (a
-/// fitted intersection curve's second derivative), never a side, and a
-/// face of the edge leaving it to one side ends on `face`'s carrier along
-/// the edge without passing through it. It is read as a bend reading Zero
-/// is ([`bend_off`]): no fact, no refusal. This is the case where two
-/// faces of one carrier meet at a vertex that a curve crosses, and one of
-/// them takes the rest of the carrier: the curve's piece along the other
-/// leaves into its corner, on its own carrier (two torus faces split by
-/// their seam, a rod's or a plane's curve across the seam, either turned).
-/// A pair the ladder leaves undecided, or does not read, is not one
-/// carrier here, and the side is read as before.
+/// ([`crate::census::one_carrier`]: one carrier by the ladder, either
+/// orientation, or a coincidence within the band). Such an edge lies on
+/// that carrier, so it bends off `face` by nothing (within the band): its
+/// bend there is the edge carrier's error alone (a fitted intersection
+/// curve's second derivative), never a side, and a face of the edge
+/// leaving it to one side ends on `face`'s carrier along the edge without
+/// passing through it. It is read as a bend reading Zero is
+/// ([`bend_off`]): no fact, no refusal. This is the case where two faces
+/// of one carrier meet at a vertex that a curve crosses, and one of them
+/// takes the rest of the carrier: the curve's piece along the other leaves
+/// into its corner, on its own carrier (two torus faces split by their
+/// seam, a rod's or a plane's curve across the seam, the faces turned). A
+/// pair read as two carriers, or not read, is not one carrier here, and
+/// the side is read as before.
 fn on_the_faces_carrier<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     d: &Leaving<T>,
     face: FaceKey,
     band: Band,
 ) -> bool {
-    use geom_brep::CarrierRelation;
     let halves = [Some(d.he), crate::validate::mate(body, d.he)];
     halves
         .into_iter()
@@ -974,10 +974,8 @@ fn on_the_faces_carrier<T: geom_brep::ScalarLanes>(
         .filter(|&g| g != face)
         .any(|g| {
             matches!(
-                crate::boolean::carrier_pair_relation(body, g, body, face, band),
-                Ok(Ok(Some(
-                    CarrierRelation::SameOriented | CarrierRelation::SameOpposite
-                )))
+                crate::census::one_carrier(body, g, face, band),
+                crate::census::OneCarrier::Same { .. }
             )
         })
 }
