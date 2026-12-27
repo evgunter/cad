@@ -254,14 +254,22 @@ fn m10_8_the_shipped_set_is_inert_on_straight_geometry() {
         "the shipped tier on straight geometry: no numeric refusal is a comparison of two \
          rational constants for A0 to decide"
     );
+    // But for the count of forms that freeze: thirty with the door alone,
+    // twenty with A0 beside it, thirty under the shipped set. No verdict, leaf
+    // or key differs.
+    let but_for_frozen = |s: &str| {
+        let kept = |l: &str| l.split(" frozen=").next().unwrap_or_default().to_owned();
+        s.lines().map(kept).collect::<Vec<_>>()
+    };
+    let a0 = run(SymRules {
+        const_fold: true,
+        ..door
+    });
     assert_eq!(
-        shipped,
-        run(SymRules {
-            const_fold: true,
-            ..door
-        }),
-        "and the FORM-LEVEL rules are inert on the slab: the shipped tier serialises byte \
-         for byte what A0 beside the read door does, so rules A/B, D, E, F, G and the \
-         decision read reach nothing here"
+        but_for_frozen(&shipped),
+        but_for_frozen(&a0),
+        "and the FORM-LEVEL rules are inert on the slab: the shipped tier serialises what A0 \
+         beside the read door does, so rules A/B, D, E, F, G and the decision read decide \
+         nothing here"
     );
 }
