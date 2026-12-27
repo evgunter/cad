@@ -490,7 +490,7 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
             let visits = if crate::q9_mutant() == 9 { 16 } else { PARTED_VISITS };
             parted_past_ends(a, b, &self.vertices, up, visits, band)
         };
-        if !(open && crate::q9_mutant() != 20 && first_road(true, || Ok(parted()))) {
+        if !(open && !matches!(crate::q9_mutant(), 20 | 25) && first_road(true, || Ok(parted()))) {
             return read.splice();
         }
         read.dropped_under("F84").or_else(|refusal| {

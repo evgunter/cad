@@ -3034,7 +3034,7 @@ fn line_beside_conic<T: geom::StoresFoot>(
             // first, which is the one behind along `û`.
             let mut read = range.roots();
             let seen = roots_from(k, &unit, known.iter().map(|c| c.point))
-                .filter(|_| crate::q9_mutant() != 5)
+                .filter(|_| !matches!(crate::q9_mutant(), 5 | 25))
                 .map(|[p, q]| if crate::q9_mutant() == 6 { [q, p] } else { [p, q] });
             if let Some(seen) = seen {
                 for (theta, point) in read.iter_mut().zip(seen) {

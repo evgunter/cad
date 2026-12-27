@@ -1,0 +1,11 @@
+== mutant 25: in_one_plane_rows
+test curve_pair::in_one_plane_rows::a_boxed_corner_of_a_short_line_is_the_corner_alone ... FAILED
+test curve_pair::in_one_plane_rows::spans_that_part_are_read_though_their_carriers_are_in_the_band ... FAILED
+test curve_pair::in_one_plane_rows::what_the_spans_answer_parts_for_good ... FAILED
+test result: FAILED. 47 passed; 3 failed; 0 ignored; 0 measured; 3866 filtered out; finished in 12.11s
+== mutant 5: in_one_plane_rows
+test result: ok. 50 passed; 0 failed; 0 ignored; 0 measured; 3866 filtered out; finished in 12.75s
+== mutant 20: in_one_plane_rows
+test curve_pair::in_one_plane_rows::spans_that_part_are_read_though_their_carriers_are_in_the_band ... FAILED
+test curve_pair::in_one_plane_rows::what_the_spans_answer_parts_for_good ... FAILED
+test result: FAILED. 48 passed; 2 failed; 0 ignored; 0 measured; 3866 filtered out; finished in 12.47s
