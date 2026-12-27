@@ -161,16 +161,6 @@ impl<T: geom_core::Real> LostRegions<T> {
         self.parts = (0..).zip(parts).filter(|(_, p)| !p.is_empty()).collect();
     }
 
-    /// The faces that the parts name, each as those `read` gives.
-    pub(super) fn rekey_parts(&mut self, read: impl Fn(MemberFace) -> Vec<MemberFace>) {
-        for parts in self.parts.values_mut() {
-            *parts = core::mem::take(parts)
-                .into_iter()
-                .flat_map(|(m, part)| read(m).into_iter().map(move |t| (t, part.clone())))
-                .collect();
-        }
-    }
-
     /// **The part of the region of discard row `row` that each operand face
     /// holds**, where several hold it between them; empty where one holds it
     /// whole.

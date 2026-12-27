@@ -48,7 +48,7 @@ use super::descent::FaceDescent;
 use super::discard::lost_parts;
 use super::holdings::{Held, HeldRefusal, Holdings};
 use super::ops::boolean_op_given;
-use super::overlap::{CarrierRegion, RegionCell, RegionMeets, region_meeting};
+use super::overlap::{CarrierRegion, RegionCell, RegionMeets};
 use super::solid_pairs::{PairStands, SolidPairs};
 use super::{
     BooleanBody, BooleanError, BooleanInputs, BooleanNaming, BooleanOp, BooleanResult,
@@ -1156,29 +1156,21 @@ fn lift<T: Decide + crate::AtRestPolicy>(
     // What `region` holds of `maybe`, besides `exact`.
     let read = |(mut exact, maybe): (BTreeSet<MemberFace>, BTreeSet<MemberFace>),
                 (region, how): (CarrierRegion<'_, T>, RegionMeets)| {
-        for m in maybe {
-            if exact.contains(&m) {
-                continue;
+        let member = |m: MemberFace| {
+            let turned = op.holds_turned(m.0);
+            CarrierRegion::new(members[m.0].body, RegionCell::Face(m.1), turned)
+        };
+        let open: Vec<MemberFace> = maybe.difference(&exact).copied().collect();
+        match super::descent::met_by(region, how, open, member, band) {
+            Ok(met) => {
+                exact.extend(met);
+                Held::Faces(exact)
             }
-            let member_face = CarrierRegion::new(
-                members[m.0].body,
-                RegionCell::Face(m.1),
-                op.holds_turned(m.0),
-            );
-            match region_meeting(region, member_face, band).and_then(|met| met.at_least(how)) {
-                Ok(true) => {
-                    exact.insert(m);
-                }
-                Ok(false) => {}
-                Err(refusal) => {
-                    return Held::Refused(HeldRefusal::Overlap {
-                        member_face: m,
-                        refusal,
-                    });
-                }
-            }
+            Err((member_face, refusal)) => Held::Refused(HeldRefusal::Overlap {
+                member_face,
+                refusal,
+            }),
         }
-        Held::Faces(exact)
     };
     // A refusal of the step's own, against operand face `(place, f)`.
     let restate = |r: &HeldRefusal| match r {
@@ -2006,7 +1998,7 @@ pub(super) fn cut_by_material<T: Decide + Bounds + AtRestPolicy>(
     let BooleanResult::Body(mut out) = cut else {
         return Ok(Some(cut));
     };
-    through.restate(&mut out, b)?;
+    through.restate(&mut out, [a, b], Band::linear(tol)?)?;
     Ok(Some(BooleanResult::Body(out)))
 }
 

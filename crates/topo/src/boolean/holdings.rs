@@ -292,6 +292,13 @@ impl Holdings {
         Self { faces, lost, uncut }
     }
 
+    /// These, with `lost` after what each discard row lost held: of rows
+    /// that a cut adds for what its tool's unions lost.
+    pub(super) fn with_lost(mut self, lost: Vec<Held>) -> Self {
+        self.lost.extend(lost);
+        self
+    }
+
     /// Every member face these holdings name, each once.
     pub(crate) fn named(&self) -> BTreeSet<MemberFace> {
         let mut out = BTreeSet::new();
