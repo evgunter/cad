@@ -62,7 +62,10 @@
 //! ([`crate::IntoCorner`]). A face of the edge that leaves it, at first
 //! order, to the other side of the face's tangent plane than the edge
 //! bends to passes through the face: a finding
-//! ([`IntoCornerRefused::Cross`]). A bend inside the band refuses naming
+//! ([`IntoCornerRefused::Cross`]), but for a face whose corner at the
+//! vertex is a horn with the edge ([`horns`]), which runs off the edge
+//! only one order down and is not read as crossing at first order: there
+//! the edge keeps no fact and refuses nothing. A bend inside the band refuses naming
 //! the edge and the face ([`IntoCornerRefused::InBand`]). No arm and no
 //! run is kept.
 //!
@@ -881,7 +884,8 @@ impl IntoCornerRefused {
 /// - `F`'s normal at the vertex and its normal section along the ray read.
 ///
 /// Any other side, and one whose reading of any of these escalates, keeps
-/// no fact and refuses nothing.
+/// no fact and refuses nothing; so does one whose only face read crossing
+/// `F` is a horn with it at the vertex ([`horns`]).
 pub(crate) fn into_corner_errors<T: geom::StoresFoot>(
     body: &Body<T>,
     band: Band,
@@ -906,7 +910,7 @@ pub(crate) fn into_corner_errors<T: geom::StoresFoot>(
                 if read.bounds(body, d) {
                     continue;
                 }
-                match read.side_of(body, at, d, band) {
+                match read.side_of(body, (at, &corners[vertex]), d, band) {
                     Some(Ok(side)) => facts.keep_into_corner(
                         vertex,
                         crate::IntoCorner {
@@ -978,10 +982,12 @@ impl<T: Decide> CornerFace<T> {
     }
 
     /// **The side `d` bends to off the face, where it leaves into this
-    /// corner**: `None` where it does not (it leaves off the tangent
-    /// plane, along a side of the corner, or outside it, or any of these
-    /// is undecided), where it lies along the face (its bend reads Zero),
-    /// or where the face's normal section does not read.
+    /// corner** ([`into_corner_side`]), and a face of `d`'s edge that
+    /// crosses the face beside the vertex ([`Self::crossing`]): `None`
+    /// where `d` does not leave into the corner, where it lies along the
+    /// face, where the face's normal section does not read, or where the
+    /// only face of `d`'s edge read crossing is a horn at the vertex
+    /// ([`horns`]).
     ///
     /// # Errors
     ///
@@ -990,54 +996,49 @@ impl<T: Decide> CornerFace<T> {
     fn side_of(
         &self,
         body: &Body<T>,
-        at: &[Leaving<T>],
+        (at, corners): (&[Leaving<T>], &[CornerAt]),
         d: &Leaving<T>,
         band: Band,
     ) -> Option<Result<Sign, IntoCornerRefused>> {
-        let n = self.normal;
-        let rise = crate::validate::decide(
-            TiedVertexRead::IntoCornerRise,
-            Margin::of(d.dir.dot(n) * d.extent.length()),
-            band,
-        );
-        if !matches!(rise, Ok(Sign::Zero)) {
-            return None;
-        }
         let bounds: Vec<&Leaving<T>> = at.iter().filter(|s| self.sides.contains(&s.he)).collect();
-        if bounds.len() != 2 || bounds.iter().any(|b| tied(d, b, band)) {
+        let [a, b] = bounds.as_slice() else {
             return None;
-        }
+        };
         let (_, _, leaving) = crate::validate::side(body, d.he)?;
-        let inside = crate::validate::wedge_holds_named(
-            &crate::rows::INTO_CORNER,
-            n,
-            self.wedge[0],
-            self.wedge[1],
-            crate::validate::WedgeSide::of(&leaving?),
+        let into = crate::validate::WedgeSide::of(&leaving?);
+        let side = match into_corner_side(
+            (self.normal, self.bend),
+            (self.wedge, [*a, *b]),
+            (d, into),
             band,
-        );
-        if !matches!(inside, Ok(true)) {
-            return None;
-        }
-        let side = match bend_off(n, self.bend, d, [bounds[0], bounds[1]], band)? {
+        )? {
             Ok(side) => side,
             Err(refused) => return Some(Err(refused)),
         };
-        Some(match self.crossing(body, d, side, band) {
-            Some(through) => Err(IntoCornerRefused::Cross(through)),
-            None => Ok(side),
-        })
+        match self.crossing(body, d, side, &horns(corners, at, d, band), band) {
+            Some(Off::Through(through)) => Some(Err(IntoCornerRefused::Cross(through))),
+            Some(Off::AtAHorn) => None,
+            None => Some(Ok(side)),
+        }
     }
 
     /// **A face of `d`'s edge that leaves it to the other side of the face
-    /// than `side`**, read at first order: its in-face direction off the
-    /// edge at the vertex, its outward normal there across the way its
-    /// loop runs the edge (the face lies left of its loop), along the
-    /// corner face's normal, levered at `d`'s extent. A face whose normal
-    /// does not read, or whose reading is Zero or undecided, crosses
-    /// nothing here: it leaves the edge in the corner face's tangent
-    /// plane, or near it, and the edge's own bend is all that is read.
-    fn crossing(&self, body: &Body<T>, d: &Leaving<T>, side: Sign, band: Band) -> Option<FaceKey> {
+    /// than `side`**, read at first order ([`crossed_by`]): its in-face
+    /// direction off the edge at the vertex, its outward normal there
+    /// across the way its loop runs the edge (the face lies left of its
+    /// loop), along the corner face's normal, levered at `d`'s extent. A
+    /// face whose normal does not read, or whose reading is Zero or
+    /// undecided, crosses nothing here: it leaves the edge in the corner
+    /// face's tangent plane, or near it, and the edge's own bend is all
+    /// that is read. A face in `horns` is read, and named a horn.
+    fn crossing(
+        &self,
+        body: &Body<T>,
+        d: &Leaving<T>,
+        side: Sign,
+        horns: &[FaceKey],
+        band: Band,
+    ) -> Option<Off> {
         let vertex = body.half_edges.get(d.he)?.start;
         let mate = crate::validate::mate(body, d.he)?;
         let faces = [(d.he, d.dir), (mate, -d.dir)]
@@ -1046,10 +1047,99 @@ impl<T: Decide> CornerFace<T> {
             .filter(|&(g, _)| g != self.face)
             .filter_map(|(g, travel)| {
                 let n_g = crate::validate::corner_normal(body, g, vertex, band).ok()??;
-                Some((g, n_g, travel))
+                Some((g, n_g, travel, horns.contains(&g)))
             });
         crossed_by(self.normal, side, d.extent, faces, band)
     }
+}
+
+/// **The side `d` bends to off a face whose corner it leaves into**, read
+/// against the face's outward unit normal `n` and its bend there, the
+/// corner's two sides `bounds` as wedge sides `wedge`, and `d` as the
+/// wedge side `into`. `None` unless every one of these holds:
+/// - `d`'s tangent's rise off the face's tangent plane, levered at its
+///   extent, reads Zero ([`TiedVertexRead::IntoCornerRise`]);
+/// - it is tied to neither of the corner's sides ([`tied`]): a side tied
+///   to one, whose angle off it is decided past the band at no lever
+///   short enough to hold it, is a tie's, read apart one order down by
+///   [`read_tie`]; the wedge reading below levers each bound at its own
+///   reach, so a short side within the band of a long bound's ray at its
+///   own extent can read strictly inside it there;
+/// - it lies strictly inside the corner at first order, about `n`
+///   ([`crate::validate::wedge_holds_named`]);
+/// - its bend off the face reads a side ([`bend_off`]).
+///
+/// # Errors
+///
+/// [`IntoCornerRefused::InBand`]: the bend in band, or at the two bounds
+/// apart.
+fn into_corner_side<T: Decide>(
+    (n, bend): (Vec3<T>, crate::bound_side::FaceBend<T>),
+    (wedge, bounds): ([crate::validate::WedgeSide<T>; 2], [&Leaving<T>; 2]),
+    (d, into): (&Leaving<T>, crate::validate::WedgeSide<T>),
+    band: Band,
+) -> Option<Result<Sign, IntoCornerRefused>> {
+    let rise = crate::validate::decide(
+        TiedVertexRead::IntoCornerRise,
+        Margin::of(d.dir.dot(n) * d.extent.length()),
+        band,
+    );
+    if !matches!(rise, Ok(Sign::Zero)) || bounds.iter().any(|b| tied(d, b, band)) {
+        return None;
+    }
+    let inside = crate::validate::wedge_holds_named(
+        &crate::rows::INTO_CORNER,
+        n,
+        wedge[0],
+        wedge[1],
+        into,
+        band,
+    );
+    if !matches!(inside, Ok(true)) {
+        return None;
+    }
+    bend_off(n, bend, d, bounds, band)
+}
+
+/// **The faces of `d`'s edge whose corner at the vertex is a horn with
+/// it**: each face among `corners` whose corner there holds `d`'s side
+/// and another side tied to it ([`tied`]). Such a face runs off `d`'s
+/// edge only one order down beside the vertex, as the edge leaves the
+/// face it leaves into one order down, so its first-order direction off
+/// the edge says nothing of which side of that face it lies
+/// ([`crossed_by`]).
+fn horns<T: Decide>(
+    corners: &[CornerAt],
+    at: &[Leaving<T>],
+    d: &Leaving<T>,
+    band: Band,
+) -> Vec<FaceKey> {
+    corners
+        .iter()
+        .filter_map(|&(g, out, back)| {
+            let other = if out == d.he {
+                back
+            } else if back == d.he {
+                out
+            } else {
+                return None;
+            };
+            let other = at.iter().find(|s| s.he == other)?;
+            tied(d, other, band).then_some(g)
+        })
+        .collect()
+}
+
+/// **What [`crossed_by`] read of the faces of an edge into a corner.**
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Off {
+    /// This face leaves the edge, at first order, to the other side of
+    /// the corner's face than the edge bends to, and is no horn there: it
+    /// passes through the corner's face beside the vertex.
+    Through(FaceKey),
+    /// Only a face that is a horn at the vertex reads so: no side is kept
+    /// and nothing is refused, the reading main's.
+    AtAHorn,
 }
 
 /// **The side `d` bends to off a face whose corner it leaves into, one
@@ -1102,24 +1192,35 @@ fn bend_off<T: Decide>(
 /// the edge's `extent`. A face whose reading is Zero or undecided crosses
 /// nothing here: it leaves the edge in the corner face's tangent plane, or
 /// near it, and the edge's own bend is all that is read.
+///
+/// A face flagged a horn at the vertex ([`horns`]) is not read as
+/// crossing from that direction alone: it runs off the edge one order
+/// down, as the edge runs off the corner's face, so whether it reaches
+/// that face is a race at second order this reading does not run.
+/// [`Off::Through`] where a face that is no horn reads so, whatever the
+/// horns read; else [`Off::AtAHorn`] where a horn reads so.
 fn crossed_by<T: Decide>(
     n: Vec3<T>,
     side: Sign,
     extent: Lever<T>,
-    faces: impl IntoIterator<Item = (FaceKey, Vec3<T>, Vec3<T>)>,
+    faces: impl IntoIterator<Item = (FaceKey, Vec3<T>, Vec3<T>, bool)>,
     band: Band,
-) -> Option<FaceKey> {
-    faces.into_iter().find_map(|(g, n_g, travel)| {
+) -> Option<Off> {
+    let mut at_a_horn = false;
+    for (g, n_g, travel, horn) in faces {
         let off = crate::validate::decide(
             TiedVertexRead::IntoCornerOff,
             Margin::of(n_g.cross(travel).dot(n) * extent.length()),
             band,
         );
-        match off {
-            Ok(s @ (Sign::Positive | Sign::Negative)) if s != side => Some(g),
-            _ => None,
+        if matches!(off, Ok(s @ (Sign::Positive | Sign::Negative)) if s != side) {
+            if !horn {
+                return Some(Off::Through(g));
+            }
+            at_a_horn = true;
         }
-    })
+    }
+    at_a_horn.then_some(Off::AtAHorn)
 }
 
 #[cfg(test)]
@@ -1720,7 +1821,7 @@ mod rows {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod into_corner_rows {
-    use super::{IntoCornerRefused, Leaving, bend_off, crossed_by};
+    use super::{IntoCornerRefused, Leaving, Off, bend_off, crossed_by, horns, into_corner_side};
     use crate::bound_side::FaceBend;
     use crate::entity::FaceKey;
     use geom_core::interval::Interval;
@@ -1976,14 +2077,196 @@ mod into_corner_rows {
                 };
                 let faces = |rise: Vec3<f64>| {
                     // `n_g × d = rise`: `n_g = d × rise`.
-                    [(g, n_g(d.cross(rise)), v(d))]
+                    [(g, n_g(d.cross(rise)), v(d), false)]
                 };
                 let arm = lever::<T>(0.83);
                 let read =
                     |rise: Vec3<f64>| crossed_by(v(n), Sign::Negative, arm, faces(rise), band());
-                assert_eq!(read(n), Some(g), "{what}, {pose}: rising crosses");
+                assert_eq!(
+                    read(n),
+                    Some(Off::Through(g)),
+                    "{what}, {pose}: rising crosses"
+                );
                 assert_eq!(read(-n), None, "{what}, {pose}: falling does not");
                 assert_eq!(read(across), None, "{what}, {pose}: in the plane");
+            }
+        }
+        at::<f64>("f64");
+        at::<Interval>("interval");
+    }
+
+    /// **A horn is not read as crossing from its first-order direction.**
+    /// The edge bends into the material (`Negative`), and a face of it
+    /// leaves it rising along the corner face's normal; where that face is
+    /// a horn at the vertex, no crossing is read, and the reading stands
+    /// down ([`Off::AtAHorn`]). With a second face of the edge, no horn,
+    /// rising too, that one crosses, whichever order the two come in. In
+    /// every pose, at both scalars. Red if a horn is read as crossing.
+    #[test]
+    fn a_horn_rising_off_the_edge_is_not_read_as_crossing() {
+        fn at<T: Decide>(what: &str) {
+            let (g, h): (FaceKey, FaceKey) = (
+                KeyData::from_ffi(9 | 1 << 32).into(),
+                KeyData::from_ffi(10 | 1 << 32).into(),
+            );
+            for (pose, map) in poses() {
+                let (d, n) = frame();
+                let reflects = map(n).dot(map(d).cross(map(n.cross(d)))) < 0.0;
+                let v = |x: Vec3<f64>| map(x).map(T::from_f64);
+                let rising = if reflects {
+                    -v(d.cross(n))
+                } else {
+                    v(d.cross(n))
+                };
+                let arm = lever::<T>(0.83);
+                let read = |faces: &[(FaceKey, bool)]| {
+                    let faces = faces.iter().map(|&(k, horn)| (k, rising, v(d), horn));
+                    crossed_by(v(n), Sign::Negative, arm, faces, band())
+                };
+                assert_eq!(
+                    read(&[(g, true)]),
+                    Some(Off::AtAHorn),
+                    "{what}, {pose}: a horn"
+                );
+                assert_eq!(
+                    read(&[(g, false)]),
+                    Some(Off::Through(g)),
+                    "{what}, {pose}: no horn"
+                );
+                for faces in [[(g, true), (h, false)], [(h, false), (g, true)]] {
+                    assert_eq!(
+                        read(&faces),
+                        Some(Off::Through(h)),
+                        "{what}, {pose}: {faces:?}"
+                    );
+                }
+            }
+        }
+        at::<f64>("f64");
+        at::<Interval>("interval");
+    }
+
+    /// **A face is a horn with the edge where its corner at the vertex
+    /// holds the edge's side and another side tied to it.** The edge's
+    /// side `d` leaves along the ray; face `g`'s corner there holds `d`
+    /// and a side leaving along the same ray (an arc tangent to it), so
+    /// `g` is a horn, whichever of the corner's two sides `d` is; face
+    /// `h`'s corner holds `d` and a side leaving at right angles, and is
+    /// none; a corner that does not hold `d` names no face. Red if the
+    /// corner's other side is not read, or is read untied.
+    #[test]
+    fn a_face_whose_corner_ties_the_edge_is_a_horn() {
+        let (d, n) = frame();
+        let g: FaceKey = KeyData::from_ffi(9 | 1 << 32).into();
+        let h: FaceKey = KeyData::from_ffi(10 | 1 << 32).into();
+        let edge = side::<f64>(1, d, Vec3::zero(), 0.83);
+        let arc = side::<f64>(2, d, n * 2.9, 0.83);
+        let square = side::<f64>(3, n.cross(d), Vec3::zero(), 0.83);
+        let far = side::<f64>(4, -d, Vec3::zero(), 0.83);
+        let at = [edge, arc, square, far];
+        for (out, back) in [(edge.he, arc.he), (arc.he, edge.he)] {
+            let corners = [
+                (g, out, back),
+                (h, square.he, edge.he),
+                (h, far.he, square.he),
+            ];
+            assert_eq!(
+                horns(&corners, &at, &edge, band()),
+                vec![g],
+                "{out:?} then {back:?}"
+            );
+        }
+    }
+
+    /// **`d`'s side off a face's corner** ([`into_corner_side`]): the
+    /// corner of a plane face whose outward normal is `n`, running from
+    /// its side along `sides[0]` to its side along `sides[1]` about `n`,
+    /// each `0.83` long, and the edge `d` along `dir`, `length` long, its
+    /// curvature vector `bend`; read in `pose` at the scalar `T`. A mirror
+    /// turns the face's loop, so the image's corner runs from the image of
+    /// `sides[1]` to that of `sides[0]`.
+    fn corner_side<T: Decide>(
+        pose: fn(Vec3<f64>) -> Vec3<f64>,
+        (dir, bend, length): (Vec3<f64>, Vec3<f64>, f64),
+        sides: [Vec3<f64>; 2],
+    ) -> Option<Result<Sign, IntoCornerRefused>> {
+        let (d, n) = frame();
+        let reflects = pose(n).dot(pose(d).cross(pose(n.cross(d)))) < 0.0;
+        let sides = if reflects {
+            [sides[1], sides[0]]
+        } else {
+            sides
+        };
+        let wedge = |v: Vec3<f64>, l: f64| {
+            crate::validate::WedgeSide::along(
+                geom_core::UnitVec3::along(pose(v.normalize()).map(T::from_f64)),
+                geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(T::from_f64(
+                    l,
+                ))),
+            )
+        };
+        let a = side::<T>(2, pose(sides[0]), Vec3::zero(), 0.83);
+        let b = side::<T>(3, pose(sides[1]), Vec3::zero(), 0.83);
+        let d = side::<T>(1, pose(dir), pose(bend), length);
+        into_corner_side(
+            (pose(n).map(T::from_f64), FaceBend::Plane),
+            ([wedge(sides[0], 0.83), wedge(sides[1], 0.83)], [&a, &b]),
+            (&d, wedge(dir, length)),
+            band(),
+        )
+    }
+
+    /// **An edge into a plane face's corner is read where it leaves into
+    /// it, and nowhere else.** The corner's sides lie along `d ± across`;
+    /// an arc of curvature `2.9` bending off the face:
+    /// - leaving along `d`, strictly inside, reads its bend's side;
+    /// - leaving `0.2` up off the tangent plane reads nothing;
+    /// - leaving along a side of the corner reads nothing (a tie's);
+    /// - leaving outside the corner, along `−d`, reads nothing.
+    ///
+    /// In every pose, at both scalars. Red if any of the rise, tie or
+    /// inside readings is dropped.
+    #[test]
+    fn an_edge_is_read_only_where_it_leaves_into_the_corner() {
+        fn at<T: Decide>(what: &str) {
+            let (d, n) = frame();
+            let across = n.cross(d);
+            let sides = [d * 0.5 - across, d * 0.5 + across];
+            for (pose, map) in poses() {
+                let read = |dir: Vec3<f64>| corner_side::<T>(map, (dir, n * 2.9, 0.83), sides);
+                assert_eq!(read(d), Some(Ok(Sign::Positive)), "{what}, {pose}: inside");
+                assert_eq!(
+                    read(d + n * 0.2),
+                    None,
+                    "{what}, {pose}: rising off the plane"
+                );
+                assert_eq!(read(sides[0]), None, "{what}, {pose}: along a side");
+                assert_eq!(read(-d), None, "{what}, {pose}: outside");
+            }
+        }
+        at::<f64>("f64");
+        at::<Interval>("interval");
+    }
+
+    /// **A short side tied to a long side of the corner is not read
+    /// against the corner.** The edge `d` leaves `4·escalate` off the
+    /// corner's side `b`, inside the corner, and is `0.1·zero/θ` long: at
+    /// its own extent its angle off `b` is within the band, so it is tied
+    /// to `b`, but the wedge reading levers `b` at its own `0.83` and
+    /// reads `d` strictly inside. It reads nothing, in every pose at both
+    /// scalars. Red without the tie guard: it would read a side (here its
+    /// bend at that extent is in band, refused).
+    #[test]
+    fn a_short_side_tied_to_a_long_bound_is_not_read() {
+        fn at<T: Decide>(what: &str) {
+            let (d, n) = frame();
+            let across = n.cross(d);
+            let theta = 4.0 * band().escalate();
+            let length = 0.1 * band().zero() / theta;
+            let dir = d * theta.cos() + across * theta.sin();
+            for (pose, map) in poses() {
+                let got = corner_side::<T>(map, (dir, n * 2.9, length), [d, d + across * 2.0]);
+                assert_eq!(got, None, "{what}, {pose}");
             }
         }
         at::<f64>("f64");
