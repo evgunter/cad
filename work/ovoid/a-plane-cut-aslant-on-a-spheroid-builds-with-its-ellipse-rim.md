@@ -81,7 +81,7 @@ second cut across an earlier rim among them. What each part became:
   sphere of the lesser radius, whose floor answers for "on"
   (`implicit::conic_spheroid_form`, `curve_face::conic_quadric`).
 - The curvature beside a cut is the least radius near its vertex and not of
-  the whole body (`curvature_arm::spheroid_radius_beside`), which refused
+  the whole body (`curvature_arm::BesideSpheroid`), which refused
   every cut at 1:100.
 - The loops' side is
   `a-spheroid-face-with-an-edge-aslant-has-no-loop-side`.
