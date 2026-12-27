@@ -629,7 +629,9 @@ fn a_screw_is_as_long_as_it_is_written() {
             other => panic!("a flat end, not {other:?}"),
         })
     };
-    for (climb, length) in [(0.7e-3, 1.0e-3), (-1.1e-3, 0.3e-3)] {
+    for (climb, length) in [(1.25e-3, 7.0e-3), (-0.7e-3, 0.4e-3)] {
+        let pitch = f64::abs(climb);
+        assert_ne!(pitch * (length / pitch), length, "climb {climb}");
         let long = screw_sweep(section(), climb, sweep::ScrewExtent::Length(length), tol());
         let long = long.unwrap();
         assert_eq!(ends(&long), [0.0, length], "climb {climb}");
