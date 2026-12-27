@@ -2,10 +2,12 @@
 id: a-turned-sphere-face-with-an-edge-that-is-no-circle-is-not-counted
 kind: issue
 title: The faces of one sphere, each turned round, pass tier 3 where the region has an edge that is no circle
-status: open
+status: closed
 opened: 2026-12-26
 priority: P1
 cost: M
+closed: 2026-12-27
+pr: 11763
 ---
 
 Check 6 counts how often the faces of a seam region claim their sphere
@@ -75,3 +77,10 @@ the sphere.
   areas would read it.
 - **Over a box** no Boolean builds such an edge: the cut refuses with
   `NoLane` at `Interval` and at `Sym`.
+
+## Closed
+
+PR 11763 counts such a region by its faces' areas, as a torus's is, so turned
+faces are refused. A sound ball with a slot in the band across its faces' seam is
+refused with them:
+`a-slot-in-the-band-across-a-seam-is-refused-since-the-count-cannot-tell-its-bits`.
