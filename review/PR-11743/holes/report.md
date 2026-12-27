@@ -251,8 +251,8 @@ compiles without a word, and I did not probe it.
 | 23 | the far end of `beside_a_wall`'s band × 1000 | **nothing** |
 | 24 | a reading in the band dropped | **nothing** |
 
-So of the PR's new unit rows, each has a mutant that turns it red but the split
-hole's (the PR names one of its own). Of the eight round trips, two were never
+Of the PR's new unit rows, two were turned red by none of mine: the branch an
+edge is on, and the split hole (for which the PR names a mutant of its own). Of the eight round trips, two were never
 turned red by a mutant of mine: `a_drilled_wall` and `a_countersunk_wall`.
 
 ## Style
