@@ -225,10 +225,16 @@ fn parted_by_lines<T: geom::StoresFoot>(
                 let ([near_a, far_a], [near_b, far_b]) =
                     (parts_at(a, x, share), parts_at(b, y, share));
                 if leave_apart((&near_a, x), (&near_b, y), band) {
+                    if std::env::var_os("D2_TRACE").is_some() {
+                        eprintln!("  parted at a share {share:?} of {:?} and {:?}; far a from b {}, far b from near a {}", stretch(a, a.params()), stretch(b, b.params()), apart(&far_a, b), apart(&far_b, &near_a));
+                    }
                     return (crate::d2_mut(21) || apart(&far_a, b)) && (crate::d2_mut(20) || apart(&far_b, &near_a));
                 }
                 let long = |span: &Span<'_, T>| halves(stretch(span, span.params()), e);
                 if !(long(&near_a) && long(&near_b)) {
+                    if std::env::var_os("D2_TRACE").is_some() {
+                        eprintln!("  no line down to a share {share:?} of {:?} and {:?}", stretch(a, a.params()), stretch(b, b.params()));
+                    }
                     return false;
                 }
                 share = share * half;

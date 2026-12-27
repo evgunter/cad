@@ -277,5 +277,43 @@ fn d2_replay() {
         }
     }
 }
+/// A smooth joint whose second arc is short: the longest one that is refused, of an
+/// ellipse's quarter `size` by `size·q` into the circle of its own end radius, and of a
+/// circle's 170 degrees into its own circle (both in the loop, and by the reader).
+#[test]
+#[ignore = "a probe"]
+fn d2_short() {
+    let eps = Tol::witness().eps();
+    let band = Band::linear(Tol::witness()).unwrap();
+    for size in [0.01, 0.1, 1.0, 10.0] {
+        for q in [1.0, 0.9, 0.5, 0.25, 0.1, 0.05, 0.03, 0.02, 0.01, 0.005] {
+            for share in [1.0, 1.0 + 1e-9, 0.9999, 0.99, 0.9] {
+                let radius = size * q * q * share;
+                let mut out = Vec::new();
+                for k in 0..90 {
+                    let long = eps * 11.0 * 1.12_f64.powi(k);
+                    if long > 1.5 * radius { break }
+                    let host = if q == 1.0 {
+                        let w = -170.0_f64.to_radians();
+                        ([-(w.cos()) * -size, -(w.sin()) * size], Segment::Arc(Arc2 { centre: pt([0.0; 2]), radius: size, sweep: w }))
+                    } else {
+                        ([0.0, size * q], Segment::Ellipse(Ellipse2 { centre: pt([0.0; 2]), principal: UnitVec2::of_angle(0.0), semi_u: size, semi_v: size * q, sweep: -PI / 2.0 }))
+                    };
+                    let w = -long / radius;
+                    let end = [size - radius + radius * w.cos(), radius * w.sin()];
+                    let lp = vec![host, ([size, 0.0], Segment::Arc(Arc2 { centre: pt([size - radius, 0.0]), radius, sweep: w })), (end, Segment::Line), ([size * 1.5, -2.0 * size], Segment::Line), ([-2.0 * size, -2.0 * size], Segment::Line)];
+                    let one = |k: usize| span(lp[k].0, lp[k + 1].0, &lp[k].1);
+                    let (Some(a), Some(b)) = (one(0), one(1)) else { continue };
+                    let read = InOnePlane::in_sketch(a, b).sharing(&[(SpanEnd::Stop, SpanEnd::Start)], band).meet(band).is_ok();
+                    out.push((long / eps, read, validate(&lp).map_or_else(|e| name(&e), |()| "ok".to_owned())));
+                }
+                let bad = out.iter().rev().find(|x| !x.1 && (env("D2_ALL", 0) == 1 || x.2.contains("Undecided")));
+                if let Some(b) = bad {
+                    println!("size {size} q {q} share {share} radius {radius:.3e}: refused up to a leg of {:.0} eps ({} of {}): the loop {}", b.0, out.iter().filter(|x| !x.1).count(), out.len(), b.2);
+                }
+            }
+        }
+    }
+}
 #[allow(unused)]
 fn unused(_: Interval) {}

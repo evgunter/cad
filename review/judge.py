@@ -88,8 +88,8 @@ def judge(A,B,ends,eps,n=500):
         inside=D<=e
         # refine the local minima
         f=lambda t: O.dist(S.at(np.clip(t,0,S.T)))
-        mins=[i for i in range(1,len(G)-1) if D[i]<=D[i-1] and D[i]<=D[i+1] and e*0.5<D[i]<1e4*e]
-        mins=sorted(mins,key=lambda i:D[i])[:6]
+        mins=[i for i in range(1,len(G)-1) if D[i]<=D[i-1] and D[i]<=D[i+1] and e*0.5<D[i]<max(1e4*e,3*hyp((P[i+1]-P[i-1])[None,:])[0])]
+        mins=sorted(mins,key=lambda i:D[i])[:12]
         low=[]
         for i in mins:
             v,t=refine(f,G[i-1],G[i],G[i+1]); low.append((v,i))
