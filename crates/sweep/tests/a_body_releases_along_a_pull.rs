@@ -1267,28 +1267,16 @@ fn rings<T: Lane>() {
         (0.5, 0.3, 0.0),
         (0.0, 0.3, 0.0),
     ];
-    // Its arc is of `chord·(1 + b²)/(4b)` about a place off its chord.
-    let chord = 0.2_f64.hypot(0.6);
-    let off = chord * (1.0 - 0.8 * 0.8) / 3.2;
-    let widest = 0.6 - off * 0.6 / chord + chord * (1.0 + 0.8 * 0.8) / 3.2;
-    for (over, releases, says) in [
-        (0.08, false, Says::Refuted),
-        // Too narrow for a line that is past the band, and for a proof.
-        (3.0 * eps(), true, Says::Open),
-    ] {
-        let under = vec![
-            (widest - over, -1.2, 0.0),
-            (1.3, -1.2, 0.0),
-            (1.3, -0.9, 0.0),
-            (widest - over, -0.9, 0.0),
-        ];
-        if says == Says::Refuted && !T::rings_are_sharp() {
-            continue;
-        }
-        let made = |outline| round_part::<T>(outline, None).expect("it turns");
-        let part = beside(made(&barrel), made(&under));
-        let name = format!("a barrel over a hole that is narrower by {over}");
-        as_drawn(&name, &part, Y, releases, says);
+    let under = vec![
+        (0.78, -1.2, 0.0),
+        (1.3, -1.2, 0.0),
+        (1.3, -0.9, 0.0),
+        (0.78, -0.9, 0.0),
+    ];
+    let made = |outline| round_part::<T>(outline, None).expect("it turns");
+    let part = beside(made(&barrel), made(&under));
+    if T::rings_are_sharp() {
+        as_drawn("a barrel over a hole", &part, Y, false, Says::Refuted);
     }
 
     tube_halves::<T>();

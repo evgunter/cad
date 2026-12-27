@@ -2297,6 +2297,26 @@ mod tests {
         }
     }
 
+    /// **The edges of a face say what its shadow is only of a plane**: a round
+    /// one can turn over between them.
+    #[test]
+    fn only_a_planes_shadow_is_read_by_its_edges() {
+        use crate::test_support_fixtures::{cone_cap, seamless_drum};
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let up = UnitVec3::along(Vec3::new(0.0, 0.0, 1.0));
+        let drum = seamless_drum::<f64>(0.7, 1.0, tol);
+        let (cone, _) = cone_cap(0.5, 1.0, tol);
+        for body in [&drum, &cone] {
+            let faces = leanings(body, up, band);
+            let scene = Scene::of(&faces, up, (band, tol));
+            for (i, at) in faces.iter().enumerate() {
+                let flat = matches!(at.shape, Some(Shape::Flat { .. }));
+                assert_eq!(scene.sides(i).is_some(), flat, "face {i}");
+            }
+        }
+    }
+
     /// **How far a face turns over past its edges is added to how far they
     /// come into the hull**, and the two are read together at ε.
     #[test]
