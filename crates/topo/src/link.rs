@@ -4361,7 +4361,8 @@ impl<T: Decide> Link<T> {
     /// ([`geom_core::k_stats::step`]): the least is the answer, and the places
     /// read for it are the route. A box reads no place that it loses, and its
     /// members read each. A refusal, or any reading in band, keeps the whole
-    /// record.
+    /// record. That a box so read has no member with one in band is an edge's
+    /// link's: a vertex's can have one (the same row).
     ///
     /// **Its derivative** is the envelope's ([`geom::StoresFoot::found`]).
     /// Each candidate is read with its root along the segment held fixed,
@@ -4447,6 +4448,8 @@ impl<T: Decide> Link<T> {
         let mut rays: Vec<RayPiece<T>> = Vec::new();
         // The segment's place at `t`, held to it. Its end is `x1`: `x0 + e` is
         // that a rounding off, and over a box as wide as both ends together.
+        // Of two places that tie, the rounding can say which one's tangent a
+        // dual takes: each is one side's slope.
         let on_segment = |t: T| {
             let t = t.max(T::zero()).min(T::one());
             if t.point_value() == Some(1.0) {
@@ -4464,6 +4467,7 @@ impl<T: Decide> Link<T> {
         let mut half_of: Vec<Option<usize>> = Vec::new();
         // Whether each ray only parts the wedges of one sector: the face
         // goes on past it, so it is nowhere nearer than the plane.
+        // `past_lost_roots` rests on it: a seam's lost root is not counted.
         let mut seams: Vec<bool> = Vec::new();
         // The wedges each ray bounds, as a point of the ray and the way from
         // it into the wedge.
@@ -4551,12 +4555,9 @@ impl<T: Decide> Link<T> {
         // segment, where it meets the piece within the band; `None` where
         // it stands decidedly off.
         //
-        // `None` too where that point has no place, since a distance there is
-        // no reading. At points the piece runs level with the segment and has
-        // no nearest one. Over a box some member may have it, and two things
-        // answer for it: the lost point is a [`LostRoot::Nearest`] of its own
-        // (`placeless`, below), and no tie is pruned by it, so each of the
-        // piece's ties is read, or is a [`LostRoot::Tie`].
+        // `None` too where that point has no place: a member's own is counted
+        // as lost (`placeless`), and no tie is pruned by it. At points the
+        // piece is level with the segment, and the ends read its distance.
         let nearest_t = |piece: TiePiece| match piece {
             TiePiece::TiedPlane(j) => -planes[j][1] / planes[j][0],
             TiePiece::TiedRay(k) => -rays[k].0[1] / (two * rays[k].0[0]),
@@ -4587,6 +4588,7 @@ impl<T: Decide> Link<T> {
             (Some(x), Some(y)) => !joined(Distance::apart(x, y)),
             _ => true,
         };
+        // Both ends are always read: `past_lost_roots` rests on it.
         let mut ts = vec![T::zero(), T::one()];
         // The roots a box leaves without a place ([`past_lost_roots`]); none
         // at a scalar that holds points, where a root with no place is no root.
@@ -4601,6 +4603,8 @@ impl<T: Decide> Link<T> {
         let over = |[a, b, c]: [T; 3]| c + span * (b + a * span);
         // The pieces that a lost nearest point is counted at: a line once, not
         // where it is a seam, and the apex where some edge ends there.
+        // `past_lost_roots` rests on no other being nearest. An edge that a seam
+        // runs on from is one, at a vertex alone ([`Link::lowest_on`]).
         let other_half = |k: usize| half_of.iter().position(|&h| h == Some(k));
         let counted = |piece: Option<TiePiece>| match piece {
             Some(TiePiece::TiedPlane(_)) => true,
@@ -4616,7 +4620,8 @@ impl<T: Decide> Link<T> {
                 .iter()
                 .any(|&(c, into)| (into.dot(x0 - c) + span * into.dot(e)).structure_positive())
         };
-        // The pieces that a lost tie is counted at.
+        // The pieces that a lost tie is counted at: `past_lost_roots` rests on a
+        // ray that is passed over being nowhere nearest.
         let tied = |piece: TiePiece| {
             counted(Some(piece))
                 && match piece {
@@ -5132,56 +5137,51 @@ type Owed = (Option<TiePiece>, bool);
 /// roots a member's least may be. No sign is decided here and no point read:
 /// the low end goes down by what the lost roots can hide, and nothing refuses.
 ///
-/// **It answers for every place that the box loses**, and [`Link::lowest_on`]
-/// leaves its places off the record on that word. A member's least is at an end
-/// of the segment, at a piece's nearest point, or at a tie. An end is always
-/// read. Outside the material a least at a lost nearest point is bounded by the
-/// second of the two bounds below, and inside it one at a lost tie by the first.
-/// The other two leasts there are not: outside, a tie is where the nearer of two
-/// pieces changes, so it is lowest only where a piece is; inside, a piece alone
-/// is deepest at no point but an end or a tie.
+/// **It answers for every place that the box of an edge's link loses**, and
+/// [`Link::lowest_on`] leaves its places off the record on that word. (A
+/// vertex's link has one that is not counted: `counted`, below.) A member's
+/// least is at an end of the segment, at a piece's nearest point, or at a tie.
+/// Outside the material it is at no tie alone, since there the nearer of two
+/// pieces changes, and inside it is at no piece's nearest point alone.
 ///
-/// Write `G` for the square of a member's distance from the boundary along
-/// the segment: the least over the wedges, each one's square convex and C1.
+/// What the two bounds rest on, each kept in [`Link::lowest_on`]'s reading
+/// (`least_along`) by the name given:
+///
+/// - both ends are read (`ts`);
+/// - every lost nearest point is in `lost`, but of a piece that is nowhere
+///   nearest (`counted`), and every lost tie, but of a ray that is passed over
+///   (`tied`);
+/// - a seam is nowhere nearer than its plane (`seams`), and a line's two halves
+///   are one function (`half_of`).
+///
+/// Write `G` for the square of a member's distance from the boundary along the
+/// segment, of length one in its parameter: the least over the wedges, each
+/// one's square convex and C1.
 ///
 /// **Inside, `G ≤ M² + Σ drop`**, `M` the depth read, 0 where none is. Walk
-/// from `G`'s greatest point towards an end. Between kinks `G` is one convex
-/// C1 wedge's, so its slope only grows. At a kink two pieces tie, and the slope
-/// falls by the difference of their runs; where more tie at once, by that of
-/// the steepest pair, whose one root pays for the whole fall. At a read tie the
-/// walk is done, with `G ≤ M²`; so it is at the segment's end, and at the
-/// boundary, where `G = 0`. Every kink before that, the greatest point's own
-/// included, is a lost root, passed once (pieces that tie twice have two
-/// roots). `G`'s slope starts no lower than that kink's fall, so it is nowhere
-/// under `−Σ drop`, and over a segment of length one `G` comes down by no more.
-/// No kink is lost uncounted: pieces of one wedge meet without one
-/// ([`Link::lowest_on`]), a seam's or a line's halves are one function, and a
-/// ray that is passed over is nowhere nearest.
+/// from `G`'s greatest point towards an end. Between kinks `G`'s slope only
+/// grows, and at a kink, a tie, it falls by the difference of the two runs (of
+/// the steepest pair, where more tie). The walk is done at a tie that is read,
+/// at the end and at the boundary, with `G ≤ M²`. Every kink before that is a
+/// lost tie, passed once. So the slope is nowhere under `−Σ drop`, and `G`
+/// comes down by no more. `G` is also at most the greatest `top` or `M²`, since
+/// its greatest point is a lost tie or a read place. A tie whose `top` is under
+/// `M²` is on no walk.
 ///
-/// `G` is also at most the greatest `top` or `M²`, since its greatest point is
-/// a lost tie or a read place. A tie whose `top` is under `M²` is on no walk.
+/// **Outside, `G ≥ least² − Σ bend`.** `G` is least at some piece's nearest
+/// point. Where that is lost, follow the piece's square to the segment's end,
+/// going on with a ray's square where a plane's foot leaves its wedge by that
+/// ray, and with the apex's where a ray's foot passes it, and never back. What
+/// is followed is smooth, never under `G`, and turns along each piece at twice
+/// its `bend`. So it rises by no more than `Σ bend`, up to an end or to a piece
+/// whose nearest point is read, which is then behind it and no farther. A piece
+/// that stays farther than `least` is on no walk, and one that stays nearer
+/// than the bound is nowhere nearest.
 ///
-/// **Outside, `G ≥ least² − Σ bend`.** `G` is least at the nearest point of
-/// some piece. Where that is lost, follow the piece's square to the segment's
-/// end. From a plane, where the plane's foot leaves the wedge, go on with the
-/// square of the ray that it leaves by, and from a ray, where the foot passes
-/// the apex, with the apex's. Never the other way: over the wedge again, a
-/// ray's square is still that of a point of the boundary, and so is the
-/// apex's. (A seam is no such ray, since the plane goes on, nor is a line's
-/// other half such an apex.) So what is followed is never under `G`. It is
-/// smooth, and along each piece it turns at twice that piece's `bend`. Over
-/// lost pieces it rises by no more than `Σ bend`, to the segment's end, which
-/// is read, or to a ray or the apex whose nearest point is read. It rises into
-/// that piece, so the point is behind it and no farther. (Where that point is a
-/// ray's behind the apex, the apex's own is no farther either, and is read, or
-/// lost at the cost of its `bend`.) A piece that stays farther than `least` is
-/// on no walk, and one that stays nearer than the bound is nowhere nearest.
-///
-/// Where the low ends of `least` and of `least² − Σ bend` are positive, each
-/// member is read outside and meets no boundary, so none has an inside, and
-/// that bound is the answer. Otherwise the inside's is given too. A scalar that
-/// holds points has no lost root and is given `least` back, so the choice is
-/// not one that a member could make otherwise.
+/// Where the low ends of `least` and of `least² − Σ bend` are positive, no
+/// member has an inside, and that bound is the answer. Otherwise the inside's is
+/// given too. A scalar that holds points has no lost root and is given `least`
+/// back, so the choice is not one that a member could make otherwise.
 fn past_lost_roots<T: Decide>(least: T, lost: &[LostRoot<T>]) -> (T, Vec<Owed>) {
     let square = least.powi(2);
     let below = |x: T, y: T| (y - x).structure_positive();

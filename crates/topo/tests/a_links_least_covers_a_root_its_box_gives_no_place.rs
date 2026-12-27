@@ -839,3 +839,22 @@ fn no_member_is_outside_the_least_about_a_lost_nearest_point() {
         bad[..bad.len().min(8)].join("\n")
     );
 }
+
+/// **A least that rests on a reading in band keeps its record**: a segment whose
+/// end stands three times the band's zero off a face, outside it, reads a value,
+/// and says that a side was not decided. So at a point as over a box. Red where
+/// the step drops whatever was read.
+#[test]
+fn a_least_read_in_band_leaves_what_was_open() {
+    let off = 3.0 * band().zero();
+    assert!(off < band().escalate(), "the pose stands in band");
+    let on = [[-1.0, off, -6.0], [-1.0, 0.5, -4.0]];
+    let point = kept(&link::<f64>(&SQUARE, true), (member(on[0]), member(on[1])));
+    let over = kept(
+        &link::<Interval>(&SQUARE, true),
+        (boxed(exact(on[0])), boxed(exact(on[1]))),
+    );
+    assert!(point.least.is_some(), "it reads at a point");
+    assert!(point.open && !point.empty, "and keeps the reading in band");
+    assert!(over.open && !over.empty, "and over a box");
+}
