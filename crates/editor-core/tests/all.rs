@@ -473,6 +473,8 @@ mod a_boxed_rectangle_certifies_over_its_box;
 mod a_cut_whose_seam_pairs_draw_equal_certifies_over_a_box;
 #[path = "a_groove_that_moves_parts_a_merged_face_over_its_box.rs"]
 mod a_groove_that_moves_parts_a_merged_face_over_its_box;
+#[path = "a_hole_beside_a_rounding_leaves_no_pair_unread.rs"]
+mod a_hole_beside_a_rounding_leaves_no_pair_unread;
 #[path = "a_hole_that_moves_or_grows_certifies_once_the_plate_is_cut.rs"]
 mod a_hole_that_moves_or_grows_certifies_once_the_plate_is_cut;
 #[path = "a_pipe_unions_with_its_elbow.rs"]

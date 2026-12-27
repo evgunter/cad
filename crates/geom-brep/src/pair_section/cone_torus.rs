@@ -402,7 +402,7 @@ pub(super) fn coaxial_touches<T: Decide>(
         AxisPose::Undecided(diag) => {
             return Err(SectionError::Escalated(crate::SectionMargin::pose(diag)));
         }
-        AxisPose::Parallel { .. } | AxisPose::Other => return Ok(none()),
+        AxisPose::Parallel { .. } | AxisPose::Other => return Ok(CoaxialTouches::of_no_axis()),
     }
     let below = lever(cone_axis.origin, ring.ball());
     let read: &[bool] = match nappes {
@@ -414,7 +414,7 @@ pub(super) fn coaxial_touches<T: Decide>(
     Ok(CoaxialTouches {
         meet_elsewhere: !section.crossing.is_empty() || rows.apex.is_some(),
         circles: section.tangent.into_iter().zip(touched_on).collect(),
-        on_axis: true,
+        axes: super::coaxial::Axes::One,
     })
 }
 
