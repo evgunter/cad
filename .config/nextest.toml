@@ -3691,8 +3691,8 @@ failure-output = "immediate-final"
 #    3.1 s  topo spline_trim::side::side_rows::a_loop_of_many_edges_is_read
 #    2.2 s  topo spline_trim::side::side_rows::a_bodys_face_reads_its_side_whatever_its_charts_knots
 #    1.6 s  topo spline_trim::side::side_rows::seeded_thin_faces_are_read
-#    1.3 s  topo spline_trim::side::side_rows::a_strip_that_only_a_crossed_image_reads_is_refused
 #    1.5 s  topo spline_trim::side::side_rows::a_strip_over_two_eps_wide_is_read
+#    1.3 s  topo spline_trim::side::side_rows::a_strip_that_only_a_crossed_image_reads_is_refused
 #    1.3 s  topo spline_trim::side::side_rows::a_strip_over_two_eps_wide_is_read_on_any_metric
 #    1.2 s  topo spline_trim::side::side_rows::a_strip_on_a_curved_rational_sheet_is_read
 #    1.3 s  topo spline_trim::side::side_rows::an_edge_off_the_sheet_is_measured_along_it

@@ -1173,13 +1173,16 @@ impl Bent {
                 .map(|j| Point3::new(x[j] - off * slope / l, y[j], k * z[j] + off / l))
                 .collect();
             let ends = [net[0], net[4]];
+            let up = Vec3::new(-slope / l, 0.0, 1.0 / l) * off;
+            // Some tens of roundings of a coordinate: no fit is made.
+            let rounded = 64.0 * f64::EPSILON * self.size();
             let carrier = NurbsCurve3::new(knots(&[0.0, 1.0], 4), net, vec![1.0; 5]).unwrap();
             for (j, t) in (0..4).flat_map(|j| [0.0, 0.3, 0.8].map(|t| (j, t))) {
                 let ([u, v], _) = super::bezier(&quarters[j].net, t);
                 let under = self.sheet.ders(u, v).point;
                 let over = carrier.eval((j as f64 + t) / 4.0);
-                let apart = (over - under).norm();
-                assert!(apart <= off.abs() + 0.02 * eps(), "{apart} off its image");
+                let apart = (over - under - up).norm();
+                assert!(apart <= rounded, "{apart} off its image, over {rounded}");
             }
             let first = pieces.len();
             pieces.extend(quarters);
@@ -1507,8 +1510,8 @@ fn seeded_thin_faces_are_read() {
 /// fiftyfold. A disc in it is `0.99·1.37e-12` at the widest.
 ///
 /// *Breaks if* [`Bent::face`] draws an image that is not under its edge: one
-/// 13 ε off, cut into 512 pieces, crossed the image of the other side, and
-/// the lobe past the crossing read `Negative`.
+/// some ε off crosses the image of the other side, and the face reads
+/// `Negative` or as no one region.
 #[test]
 fn a_strip_that_only_a_crossed_image_reads_is_refused() {
     let corners = [

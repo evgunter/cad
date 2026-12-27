@@ -1,62 +1,71 @@
 ---
 id: an-iso-images-meets-are-not-held-clear-of-the-point
 kind: issue
-title: An iso image's meets with its neighbours are not held clear of the point a spline face's side is read at
+title: The way from an iso image's end to its meet is not proved clear of the point a spline face's side is read at
 status: open
 opened: 2026-12-27
 priority: P3
 cost: M
-design: true
 ---
 
 `topo::spline_trim::side` counts a face's winding on the images of its edges,
-since each stands within ε of its edge at every parameter. **The chain it
-counts on is not quite those images.** An iso image is drawn as the segment
-between the meets of its line with its neighbours' (`image_pieces` in
-`crates/topo/src/spline_trim.rs`, `Lift::joint_point`). Each image's own end is
-within ε of its carrier's, and that within ε of the vertex, so on a square
-chart a meet may stand up to 4ε from the end that the image itself has.
-`Sheet::stands_clear` measures the carriers, the segments from them to the
-vertices, and what closes a joint. Here the joint is closed by the meet, and
-nothing measures the way there. The point may lie between.
+since each stands within ε of its edge at every parameter. An iso image is
+drawn from meet to meet of its line with its neighbours' (`image_pieces` in
+`crates/topo/src/spline_trim.rs`, `Lift::joint_point`), and not between its own
+ends. `Sheet::stands_clear` measures the carriers, the segments from them to
+the vertices, and the segments that close a joint. It does not measure the way
+from an image's own end to the meet, and the point read at may lie beside it.
+
+## What bounds it
+
+- **The way is ε at most.** Where a row meets a column, the joint's gap in each
+  channel is the way from one image's end to the meet. `spline_gap_closes`
+  (`crates/topo/src/pcurves/decision.rs`) holds each channel's gap within ε, in
+  metres, when a body is made and at rest. Its second reading, against the
+  fits' allowance, only names the refusal and passes nothing. A collapsed side's
+  own channel is not held, and there every value is one point in space. So a
+  meet is within 2ε of its carrier's end. PR 11873's review made bodies with
+  such gaps: 0.9ε is made, and 1.1, 1.5 and 1.9ε refuse
+  (`PcurveJointRead::Continuity`).
+- **An edge is longer than K·ε** (`IntervalSpan::Forward`): 10ε at the default
+  K, and over 2ε at any that is admitted.
 
 ## Measured
 
-By hand-stated loops on a plane, given to the reader: a rectangle of iso images
-with sides up to 3ε, its vertices up to 2ε off the meets in each channel, each carrier's ends
-half way between its image's own ends and the vertices, so that every distance
-is one that the certificates admit. Of 40,000 seeded ones (ε = 1e-9), 2,450 were
-answered:
+Loops of iso images stated by hand on a plane, by that review. The joint gap is
+held to ε but in the second row. A point *could mislead* where the loop drawn
+and the loop of the edges wind round it unlike.
 
-- in 4, the loop through the carriers and the vertices winds round the point
-  read at once, **the other way**;
-- in 1,356 it winds round it 0 times;
-- in 12, that loop is simple and turns the other way from the answer.
+| loops | how many | points that could mislead | read wrong |
+|---|---|---|---|
+| rectangles, edges of any length | 99,179 | 825 | 0 |
+| the same, the gap not held | 6,729 | not given | 4 |
+| rectangles, edges over 10ε | 22,364 | 0 | 0 |
+| two blocks joined by a neck, edges over 10ε | 19,134 | 1 | 0 |
+| the same necks, edges over 2.01ε | 18,850 | 6 | 0, and 2 refused as `NoOneRegion` |
 
-One of the 12, in ε, corner by corner: meets (0, 0), (−0.366, 0),
-(−0.366, −0.315), (0, −0.315); vertices (1.98, 1.77), (0.32, −1.98),
-(−2.35, −1.76), (−1.27, 1.33). It reads `Positive` and runs clockwise.
+**Not tried**: corridors like a comb, curved sheets, and loops that mix iso
+images with fitted ones.
 
-**Not measured**: a body. Each of these is a few ε either way with every fit
-off by a whole ε, and no verb is known to build one, so the row is P3 though
-`side`'s docs disclose it. On a larger face the meets move the loop by a few ε
-at its corners alone, which by reason, and not by a run, leaves its side.
+No wrong answer is known on a loop that a body can have, which is why the row
+is P3 though `side`'s docs and `docs/DESIGN.md` disclose the gap.
 
-`props::quad_lane` and the other readers that `Lift::joint_point` lists take
-the same meets. Whether one of them answers wrong on such a face was not
-looked for.
+## The other readers of a meet
 
-## The choice
+`props::quad_lane` charges the way to it (`joint_defect`). Not looked at:
+`clearance`, `chart_region`, `boolean::spline_known`, `spline_stops`,
+`replace_face` and `mesh::trimmed`.
 
-- **Draw the image between its own ends**, and let `close_gap` close each
-  joint with a segment, which is measured. The corner of two iso images is
-  then no longer one point to the last bit, and each joint with a gap costs the
-  sheet's Bézier cells.
-- **Keep the meets and measure the way there**: from each image's own end to
-  the meet, as a closing segment is. The same cost, asked only where the two
-  differ.
-- **Ask more of the point near a corner**, by the 4ε in metres. No cells, and
-  faces a few ε wide that read today would refuse.
+## What would close it
 
-**Done when** the way to a meet is held clear of the point, or shown to be, and
-the rectangle above reads `Negative` or refuses, in a row of its own.
+The likelier end is a proof that the side is right as it is read, from the ε at
+a joint and the K·ε of an edge. The proof is about the side and not each
+point, since a neck has points that the two loops wind round unlike.
+
+Where that fails, the way has to be measured: from each image's own end to its
+meet, as a segment that closes a joint is, at the cost of the sheet's Bézier
+cells wherever the two differ.
+
+**Done when** `side`'s docs prove that the way to a meet leaves the side as it
+is read, or the reader holds the point clear of that way; and both *Not yet*
+marks are gone.
