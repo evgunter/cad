@@ -41,4 +41,13 @@ the boundaries needs one surface.
 **Left by that cure:** two faces that no direction parts, and whose tangent line is not on both. A touch along an
 edge is a meeting and stays glued.
 
+**Built** as `census::one_carrier::stand_along`, asked wherever the glue door finds a tangency along a curve. What it
+leaves is `work/boxfinish/two-tangent-faces-that-no-direction-parts-are-glued-though-the-touch-lies-on-neither.md`.
+
+**The false glue also gave the crossing layer a one-sided cover**, by which an edge of one face was read off the
+other's carrier. Without it that edge is read off the face by its walk (`boolean::carrier_touch::off_face`), whose
+last pieces beside a tangency always read in band. They stayed on the record beside the answer, so nominals that had
+left nothing open left four to eight readings (`CarrierTouchRead::PieceClear`). A window shown off the face now rests on
+its clusters alone.
+
 **Closes when** the document above certifies, the rod in a rod unites, and each is held by a row.

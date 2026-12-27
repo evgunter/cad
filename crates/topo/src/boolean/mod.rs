@@ -11208,6 +11208,18 @@ pub(in crate::boolean) enum DistinctGlue<T: Real> {
     Junction(GluedJunction<T>),
 }
 
+impl<T: Real> DistinctGlue<T> {
+    /// The curve that a tangency was read along, with the stretch of it that
+    /// both faces' extents along it hold. `None` on a rim that both faces end
+    /// on, a junction's or a tangency's, where they meet by what they are.
+    pub(in crate::boolean) fn stretch(&self) -> Option<(crate::rim_wedge::Locus<T>, (T, T))> {
+        match self {
+            Self::Tangent(tangency) => tangency.curve.zip(tangency.overlap),
+            Self::Junction(_) => None,
+        }
+    }
+}
+
 /// **A rim junction the glue door glued** (C4's `Junction`): two faces
 /// that both END on one circle, the outward normals aligned and the two
 /// faces leaving it on opposite sides all round (the routing's π seam,

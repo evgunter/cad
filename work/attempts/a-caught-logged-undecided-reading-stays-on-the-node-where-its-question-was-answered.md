@@ -102,3 +102,10 @@ is ε, so the last one's margin is −ε and rounding says whether it is in band
 −2.00000000007e-12 at ε 2e-12. At the ten ε tried from 1e-6 to 1.4e-12 it was
 in band, and at 1.37e-12 it was not. The pair is clear at each of them. So of
 two runs that answer alike, one can hold this escalation and the other not.
+
+- 2026-12-27 — **`off_face`'s walk is settled.** Where a window is shown off the
+  face, what the walk read in band is superseded
+  (`boolean/carrier_touch.rs`): its pieces go into clusters, which hold every
+  meeting, and the answer rests on each cluster's own reading. The stretch
+  reading's pieces inside such a window go with them. Elsewhere `PieceClear`
+  stands as above. (BOXFINISH)
