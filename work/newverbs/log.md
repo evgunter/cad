@@ -813,3 +813,12 @@ take 1.7 s along the pull and 4.5 s off it, where the off-pull reading was 73 s.
 Its author looked for the same fault on main and found no wrong answer. The
 reviewer reads it again. PR 11786 (a screw's STEP file is read back) is in
 review too, after a wait on the account's limit of running sessions.
+
+**2026-12-27, the crest as a true cylinder: the trial** (`newverbs/crest-trial`,
+393c966a1c6, never merged). One lifted face for a crest of any number of turns,
+its helix edges split, passes every stage at 3 and 20 turns in both hands, and a
+shank of the crest's radius joins its end. Nothing came out wrong without a
+refusal. The cost at 20 turns: validation 5 s for 0.2, volume 5 s for 3 ms and a
+bracket of 0.09 % for 2e-8. The unit is cut in four; the first (the sweep states
+crest and root as cylinders) is dispatched on `newverbs/screw-crest`, and lands
+alone only if nothing served today refuses and the default volume is still met.
