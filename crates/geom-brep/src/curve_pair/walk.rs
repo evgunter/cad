@@ -844,34 +844,45 @@ pub(super) fn placed<T: Decide>(
 ///
 /// # Errors
 ///
-/// Whether a closest pair is proved, or whether the step closes, undecided.
+/// How far the place may stand from a member's closest pair, open: none is
+/// proved, so that one may lie anywhere in the region, or `K·off²/μ` is past
+/// the band's zero. A bound past the zero says nothing of the distance itself, so
+/// it straddles with nothing at all ([`geom_core::k_stats::straddle`]), and a
+/// smaller box may settle it.
 pub(super) fn own_meeting<T: Decide>(
     (a, b): (&Span<'_, T>, &Span<'_, T>),
     (s, t): (T, T),
     band: Band,
-) -> Result<Option<(T, Point3<T>)>, geom_core::Indeterminate> {
+) -> Result<(T, Point3<T>), geom_core::Indeterminate> {
     // Asked of the scalar and never of the pair: over a box two curves can turn
     // about points that stand still, a gap apart, and cross at a moving place.
     if matches!(T::WITNESS, geom_core::Witness::Inexact) {
-        return Ok(Some((s, a.carrier().eval(s))));
+        return Ok((s, a.carrier().eval(s)));
     }
     let (ra, rb) = (Read::of(a), Read::of(b));
     let pair = PairAt::of((&ra, s), (&rb, t));
     let (along, two) = (pair.along(), T::from_f64(2.0));
     let e = band.escalate_width().at::<T>();
     let span = T::from_f64(4.0) * along.excess(e) / along.sine();
-    let Some(off) = pair
+    let within = pair
         .beside(span)
         .map_err(geom_core::decision::Escalation::erased)?
-    else {
-        return Ok(None);
+        .map_or(span, |off| {
+            pair.curvature(span) * off.powi(2) * two.sqrt() / along.sine()
+        });
+    let row = super::PolishRead::Closed;
+    let settled = |distance: T| {
+        geom_core::k_stats::decide_reported(row, Margin::of(distance), band)
+            .map_err(geom_core::decision::Escalation::erased)
     };
-    let left = pair.curvature(span) * off.powi(2) * two.sqrt() / along.sine();
-    let closed = decide(super::PolishRead::Closed, Margin::of(left), band)
-        .map_err(geom_core::decision::Escalation::erased)?;
+    let most = settled(within)?;
+    if most.sign != Sign::Zero {
+        let least = settled(T::from_f64(0.0))?;
+        return Err(geom_core::k_stats::straddle(row, least, most, band).erased());
+    }
     let ([ds, _], _) = super::tangent::crossing(a, b, (s, t));
     let own = s + ds;
-    Ok((closed == Sign::Zero).then(|| (own, a.carrier().eval(own))))
+    Ok((own, a.carrier().eval(own)))
 }
 
 /// **A polished parameter at its span's end is that end**: where the

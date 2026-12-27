@@ -13,7 +13,8 @@
 //!
 //! A posed reading of [`Real`](crate::Real) (one that is more than one
 //! operation: `difference_dot`, `harmonic_belly`, `quartic_sign_algebra`,
-//! `sin_of_a_twelfth`, `nearest_rotation`, `nearest_unit`, `unit_along`) is a
+//! `sin_of_a_twelfth`, `nearest_rotation`, `nearest_unit`, `unit_along`,
+//! `cross_of_units`) is a
 //! [`SymOp::Reading`](crate::sym::SymOp::Reading) node: its payload names
 //! the reading ([`Posed`](crate::sym::scalar::Posed)), its one child is
 //! the plain formula's node (the real the algebra reads, so every walk
@@ -144,11 +145,14 @@ pub(super) enum Posed {
     /// [`Real::unit_along`]'s three entries over `v`: the first's payload,
     /// the others the two after it.
     UnitAlong = 34,
+    /// [`Real::cross_of_units`]'s three entries over `u` and `v` (six
+    /// operands): the first's payload, the others the two after it.
+    CrossOfUnits = 37,
 }
 
 impl Posed {
     /// Every reading, in the order of their payloads.
-    const ALL: [Self; 21] = [
+    const ALL: [Self; 22] = [
         Self::DifferenceDot,
         Self::HarmonicBelly,
         Self::QuarticDisc,
@@ -170,6 +174,7 @@ impl Posed {
         Self::SlopeSin,
         Self::SlopeCos,
         Self::UnitAlong,
+        Self::CrossOfUnits,
     ];
 
     /// The reading `payload` names, and which of its entries.
@@ -183,7 +188,7 @@ impl Posed {
     /// How many payloads the reading takes, one an entry.
     const fn entries(self) -> u64 {
         match self {
-            Self::NearestUnit | Self::UnitAlong => 3,
+            Self::NearestUnit | Self::UnitAlong | Self::CrossOfUnits => 3,
             Self::NearestRotation => 9,
             Self::DifferenceDot
             | Self::HarmonicBelly
@@ -296,6 +301,9 @@ pub(super) fn number<T: Real>(op: SymOp, payload: u64, x: &[T]) -> Option<T> {
             (Posed::SinOfATwelfth, _) => T::sin_of_a_twelfth(),
             (Posed::NearestUnit, r) => T::nearest_unit([x[0], x[1], x[2]])[r],
             (Posed::UnitAlong, r) => T::unit_along([x[0], x[1], x[2]])[r],
+            (Posed::CrossOfUnits, r) => {
+                T::cross_of_units([x[0], x[1], x[2]], [x[3], x[4], x[5]])[r]
+            }
             (Posed::NearestRotation, i) => {
                 let (a, b, c) = dot_of(x);
                 T::nearest_rotation([a, b, c])[i / 3][i % 3]
@@ -754,6 +762,22 @@ impl<T: Real> Sym<T> {
         })
     }
 
+    /// [`Real::cross_of_units`]: three readings over the plain cross's
+    /// components, so an expression in them is no longer than it was.
+    pub(super) fn posed_cross_of_units(u: [Self; 3], v: [Self; 3]) -> [Self; 3] {
+        let plain = crate::real::plain_cross(u, v);
+        let value = T::cross_of_units(u.map(|x| x.value), v.map(|x| x.value));
+        let operands = [u[0], u[1], u[2], v[0], v[1], v[2]];
+        core::array::from_fn(|r| {
+            let payload = Posed::CrossOfUnits as u64 + r as u64;
+            Self::minted(
+                Self::reading_node(payload, plain[r], &operands),
+                value[r],
+                &operands,
+            )
+        })
+    }
+
     /// [`Real::axis_foot`]: four readings over the plain formulas, all
     /// numbered by one call.
     pub(super) fn posed_axis_foot(
@@ -1031,7 +1055,7 @@ impl<T: Decide> Sym<T> {
 /// margin is read at one point of the box before the tier is asked**
 /// ([`point`](super::point)): an enclosure there that excludes 0 proves it no identity
 /// over the box, and the identity test is asked nothing. The read door
-/// below still reads such a margin over a box, its normal form included
+/// below still reads such a margin over a box, its forms included
 /// (a non-identity, whose sign is to be had); where it is shut or
 /// leaves the margin unsettled, the numeric reading is the answer
 /// (ERROR-DESIGN E12). A reading that holds 0, or declines, leaves the
@@ -1250,6 +1274,23 @@ pub(super) mod readings {
 
     pub(in crate::sym) fn read_unit_along<T: Real>(x: T, y: T) -> T {
         let [a, b, d] = T::unit_along(long(x, y));
+        a + b * c(4.0) + d * c(9.0)
+    }
+
+    /// Two unit vectors for the read of their cross.
+    fn units<T: Real>(x: T, y: T) -> [[T; 3]; 2] {
+        [long(x, y), long(y, x)].map(T::unit_along)
+    }
+
+    pub(in crate::sym) fn read_cross_of_units<T: Real>(x: T, y: T) -> T {
+        let [u, v] = units(x, y);
+        let [a, b, d] = T::cross_of_units(u, v);
+        a + b * c(4.0) + d * c(9.0)
+    }
+
+    pub(in crate::sym) fn plain_cross_of_units<T: Real>(x: T, y: T) -> T {
+        let [u, v] = units(x, y);
+        let [a, b, d] = crate::real::plain_cross(u, v);
         a + b * c(4.0) + d * c(9.0)
     }
 
