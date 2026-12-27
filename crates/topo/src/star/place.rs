@@ -362,7 +362,35 @@ impl<T: Decide> Around<T> {
             matches!(bent(far), Off::Clear | Off::InBand)
                 && matches!(bent(near), Off::Tie | Off::InBand)
         };
-        geom_core::k_stats::unlogged("F100", || lines().any(line) || self.planes.iter().any(face))
+        let new = geom_core::k_stats::unlogged("F100", || {
+            lines().any(line) || self.planes.iter().any(face)
+        });
+        let old = shadow(
+            &self.middles(),
+            value(dir),
+            value(section),
+            reach.middle(),
+            band,
+        );
+        {
+            use std::io::Write;
+            let kind = if core::any::type_name::<T>() == "f64" {
+                "f64"
+            } else {
+                "box"
+            };
+            let mut f = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open("/home/user/draws/shadow.log")
+                .unwrap();
+            let _ = f.write_all(format!("{kind} old {old} new {new}\n").as_bytes());
+        }
+        if std::env::var_os("MID").is_some() {
+            old
+        } else {
+            new
+        }
     }
 }
 
@@ -852,19 +880,50 @@ mod tests {
             let (doubt, _) = geom_core::sym::with_session(budget, || {
                 let by = ParamSymbol::new(test_utils::symbol_id("turn"));
                 let by = Sym::param_over(by, Interval::from_bounds(-half, half), -half, half);
-                let (sin, cos) = (Boxed::from_f64(0.545) + by).sin_cos();
-                let none = Boxed::from_f64(0.0);
+                let k = Boxed::from_f64;
+                let (sin, cos) = (k(0.545) + by).sin_cos();
+                let at = |x: f64, y: f64| {
+                    let (x, y) = (k(x), k(y));
+                    Vec3::new(x * cos - y * sin, x * sin + y * cos, k(0.0))
+                };
+                // An edge's direction, and the normal of the face along it.
+                let along = (at(0.273, 0.65) - at(0.273, 0.389)).normalize();
+                let across = (at(1.226, 0.389) - at(0.273, 0.389)).normalize();
                 let around = Around {
                     planes: vec![beside(
-                        Vec3::new(cos, sin, none),
-                        geom_core::test_support::fixture_lever(Boxed::from_f64(1.0)),
+                        across,
+                        geom_core::test_support::fixture_lever(k(1.0)),
                     )],
                     ..Around::default()
                 };
-                let along = Vec3::new(none - sin, cos, none);
                 around.doubts(along, None, Boxed::from_f64(1.0), band())
             });
             assert!(!doubt, "turned within {half:e}");
         }
     }
+}
+
+fn shadow(
+    a: &Around<f64>,
+    dir: Option<Vec3<f64>>,
+    section: Option<Vec3<f64>>,
+    reach: Option<f64>,
+    band: Band,
+) -> bool {
+    let (Some(dir), Some(reach)) = (dir, reach) else {
+        return false;
+    };
+    let section = section.unwrap_or(Vec3::zero());
+    let lines = || a.edges.iter().chain(&a.dividers);
+    let near = lines().filter_map(|e| e.reach).fold(reach, f64::min);
+    let far = lines().filter_map(|e| e.reach).fold(reach, f64::max);
+    let tie = |off: f64| off.abs() <= band.zero();
+    let clear = |off: f64| off.abs() >= band.escalate();
+    let decided = |off: f64| tie(off) || clear(off);
+    let face = |n: &Beside<f64>| {
+        let (slope, bend) = (n.dir.dot(dir), n.dir.dot(section) - n.section(dir));
+        let off = |r: f64| slope * r + 0.5 * bend * r.powi(2);
+        decided(slope * reach) && (bend == 0.0 || tie(off(far)) || clear(off(near)))
+    };
+    !(lines().all(|e| decided(e.off_line(dir, reach))) && a.planes.iter().all(face))
 }

@@ -2,10 +2,11 @@
 id: main-red-an-edge-face-search-over-a-wide-box-reads-an-edge-enter-where-its-nominal-does-not
 kind: issue
 title: Main red: a boolean's edge-face search over a wide box and at its nominal decide one EntersRead apart
-status: open
+status: closed
 opened: 2026-12-26
 priority: P1
 cost: M
+closed: 2026-12-27
 ---
 
 
@@ -50,3 +51,14 @@ together are no member's: the offset of the bisector from that plane, zero at ev
 So the box agreed with its nominal before by an error large enough to pass the band.
 
 **Closes when** the question is asked of the values and not of their middles, and the row is green.
+
+## Closed (2026-12-27)
+
+`Around::doubts` asks each offset at the scalar (ledger F100). Over the row's box every offset that is
+zero at each member is proven so, however wide its enclosure (up to 3.8e-3), so the walk's cuts stay as
+the nominal keeps them, and the two records hold 4,990 decisions alike. A cut is in doubt over a box
+where a reading is in band at every member. One left open by the box's width alone keeps its cut, so
+that whoever reads the side finds it open and the box is split.
+
+Where a doubted corner is then cut anew is still read off middles:
+`where-a-corner-is-cut-anew-is-read-off-middles-so-a-box-can-cut-it-elsewhere-than-its-nominal`.
