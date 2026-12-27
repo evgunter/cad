@@ -138,11 +138,11 @@ gates! {
     CarrierLineCircle => Sized(COINCIDENCE_RECOURSE), "whether a line and a circle cross, touch or miss";
     /// A point's lateral distance from a chord's line.
     ChordSide => Sized(COINCIDENCE_RECOURSE), "which side of a chord a point lies on";
-    /// A segment end's distance from a circle's centre less its radius, charged.
+    /// A segment end's distance from a circle's centre less its radius.
     CircleEndClear => Sized(COINCIDENCE_RECOURSE), "whether a segment's end lies definitely off a circle";
-    /// How far a computed extreme of an arc's circle lies off its span, charged.
+    /// How far along its circle an arc's end stands past the point nearest or farthest from another carrier.
     CircleExtremePastArc => Sized(COINCIDENCE_RECOURSE), "whether the point of an arc's circle nearest or farthest from another carrier lies off the arc";
-    /// How far a circle centre's computed foot lies off a segment's span, charged.
+    /// How far a circle centre's foot lies off a segment's span.
     CircleFootPastSegment => Sized(COINCIDENCE_RECOURSE), "whether a circle's centre's foot on a line lies off the line's segment";
     /// Which side of an arc's carrier circle a point lies on, as its distance from the centre less the radius.
     CircleSide => Sized(COINCIDENCE_RECOURSE), "which side of an arc's circle a point lies on";
