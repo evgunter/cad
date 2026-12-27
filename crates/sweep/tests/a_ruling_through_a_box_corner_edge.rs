@@ -15,8 +15,7 @@
 //! - `∪` and box `∖` wall lose the edge, and record nothing.
 //!
 //! A cone's ruling along a square prism's edge is the same pose on a
-//! carrier whose rulings are not parallel, and refuses at the crossing
-//! layer, before any record is carried.
+//! carrier whose rulings are not parallel, and is answered alike.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -243,22 +242,56 @@ fn cone_and_prism(az: f64, s: f64) -> (AtRestBody<f64>, AtRestBody<f64>) {
     )
 }
 
-/// **A prism edge along a cone's ruling refuses, typed, in every op and
-/// order**: the crossing layer has no lane for a line lying along a
-/// cone's generator, so the reduction refuses before any record is
-/// carried (`work/germ/a-line-parallel-to-a-cone-generator-has-no-root-lane.md`).
-/// When that lane lands, this pose owes what the cylinder's do: every op
-/// but `w ∖ b` built, and `w ∖ b` refusing the ring
-/// ([`refuses_the_ring`]) until the curved face measures it.
+/// **A prism edge along a cone's ruling builds what the cylinder's does**: every
+/// op in both orders but `w ∖ b`, which refuses the ring its edge would part
+/// into ([`refuses_the_ring`]). The common part is measured against a lattice of
+/// points placed by the frustum's radius and the prism's own frame, and the
+/// others against it.
 #[test]
-fn a_prism_edge_along_a_cone_ruling_refuses_at_the_crossing_layer() {
-    let (cone, prism) = cone_and_prism(0.7, 1.5);
+fn a_prism_edge_along_a_cones_ruling_builds_every_op_but_the_ring() {
+    let (azimuth, side) = (0.7, 1.5);
+    let (cone, prism) = cone_and_prism(azimuth, side);
+    let (vw, vb) = (
+        PI * 2.0 / 3.0 * 1.75,
+        side * side * (0.25_f64 * 0.25 + 1.0).sqrt(),
+    );
+    // The prism's corner edge and its two ways in, unit and square to it.
+    let (sin, cos) = azimuth.sin_cos();
+    let turn = |p: Vec3<f64>| Vec3::new(p.x * cos + p.z * sin, p.y, p.z * cos - p.x * sin);
+    let top = Point3::origin() + turn(Vec3::new(0.625, 1.5, 0.0));
+    let down = turn(Vec3::new(0.25, -1.0, 0.0));
+    let inward = turn(Vec3::new(-2.0, -0.5, 0.0)).normalize();
+    let across = turn(Vec3::new(0.0, 0.0, 1.0));
+    let ways = [inward + across, inward - across].map(Vec3::normalize);
+    let depth = |p: Point3<f64>| {
+        let q = p - top;
+        let along = q.dot(down.normalize());
+        let sides = ways.map(|w| q.dot(w).min(side - q.dot(w)));
+        let ends = along.min(down.norm() - along);
+        let wall = 1.0 - p.y / 4.0 - p.x.hypot(p.z);
+        sides[0].min(sides[1]).min(ends).min(wall)
+    };
+    let common = crate::common::solid_truth::grid_volume(
+        depth,
+        Point3::new(-1.0, 0.0, -1.0),
+        Point3::new(1.0, 2.0, 1.0),
+        160,
+    );
+    let mut measured = None;
     for (op, r) in six(&cone, &prism) {
-        assert!(
-            matches!(r, Err(BooleanError::CurvedPierceUnsupported { .. })),
-            "cone: {op}: {:?}",
-            r.map(|r| r.body().is_some())
-        );
+        if op == "w ∖ b" {
+            refuses_the_ring(op, r);
+            continue;
+        }
+        let got = checked(op, r);
+        let both = *measured.get_or_insert(got);
+        assert!((both - common).abs() < 1e-3, "{both} against {common}");
+        let want = match op {
+            "w ∩ b" | "b ∩ w" => both,
+            "w ∪ b" | "b ∪ w" => vw + vb - both,
+            _ => vb - both,
+        };
+        assert!((got - want).abs() < 1e-9, "{op}: {got} against {want}");
     }
 }
 

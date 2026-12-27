@@ -3,10 +3,10 @@
 //! PR body makes, by execution through public doors only.
 //!
 //! Attack map:
-//! - generator-parallel schedule rays (the `geom_brep::EdgeFacePose::ConeLead` Zero
-//!   site): a cone whose half-angle equals the angle between the first
-//!   TWO schedule members and its axis, so both graze and the third
-//!   answers — the retry recovers rather than answering wrong;
+//! - generator-parallel schedule rays: a cone whose half-angle equals the
+//!   angle between the first TWO schedule members and its axis, so each
+//!   crosses the cone once (`geom_brep::EdgeFacePose::ConeOneWay`) or runs
+//!   along it, and the verdicts are right either way;
 //! - lines through the apex (every such ray has an exactly zero
 //!   discriminant, since `G` restricted to the line is `A(t − t₀)²`);
 //! - rim-grazing rays (trim-boundary Zero on the slant window);
@@ -99,8 +99,8 @@ fn quarter_cone() -> Body<f64> {
 /// and the y-axis are generators, so schedule members [1,0,0] and
 /// [0,1,0] are both generator-PARALLEL — `A = (d·â)² − cos²α` is zero
 /// to f64 rounding, five-plus orders inside the band — and the arm must
-/// graze both and answer with the third member, never guess a parity
-/// from a degenerate quadratic.
+/// answer with the one root that each has, or graze where it runs along the
+/// wall, never guess a parity from a degenerate quadratic.
 fn tilted_cone() -> Body<f64> {
     // Profile in the XY sketch plane: apex (0,0) on the axis, (1,0) a
     // base-rim point (on the x-axis generator), (0.5,0.5) on the axis.
@@ -121,14 +121,12 @@ fn tilted_cone() -> Body<f64> {
         .into_body()
 }
 
-/// Generator-parallel leading coefficient: the first two schedule rays
-/// graze on the tilted cone, and the door still answers — through the
-/// third — on all three verdicts. This is the `geom_brep::EdgeFacePose::ConeLead`
-/// Zero site's reachability row: red if the degenerate quadratic is
-/// ANSWERED (a linear root would count one crossing where the arm
-/// cannot certify a pair) rather than retried.
+/// Generator-parallel leading coefficient: the first two schedule rays have
+/// one root each on the tilted cone, the double cone's other being at no
+/// finite place, and the door answers on all three verdicts. A ray along the
+/// wall grazes and the next answers.
 #[test]
-fn probe_generator_parallel_schedule_rays_graze_and_the_door_recovers() {
+fn probe_generator_parallel_schedule_rays_are_answered() {
     let body = tilted_cone();
     assert_all_tiers(&body);
 

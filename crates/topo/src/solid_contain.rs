@@ -145,11 +145,13 @@
 //!   Zero ⇒ a tangent ray — graze, retry; Negative ⇒ definite miss.
 //!   The outward sign at each root is read off the SAME decided
 //!   discriminant (`d·(p − c)/r = ±√disc/r`), never re-decided.
-//! - **`line_quadric_cone_{apex, apex_spread, lead, depth, root_slack}`**:
+//! - **`line_quadric_cone_{apex, apex_spread, one_way, lead, depth, root_slack}`**:
 //!   the line × cone door's rungs (`line_cone_roots`), the one reading
 //!   of a line against a cone, read over the run of the ray's line
-//!   inside the ball holding the face. A ray parallel to a generator, a
-//!   tangency or a root the meter cannot place grazes, retry; a run at
+//!   inside the ball holding the face. A run that goes one way across the
+//!   cone has one root there at most, parallel to a generator or not. A ray
+//!   along a generator, a tangency or a root the meter cannot place grazes,
+//!   retry; a run at
 //!   the apex has one double root there, read as any root is; a definite
 //!   miss is a miss.
 //! - **`SolidPointRead::RayConeNappe`**: the hit's height over the apex along
@@ -4647,13 +4649,14 @@ impl RayFault<PointInSolidError> {
 /// **A ray against a cone face's carrier**: the line × cone door
 /// ([`line_cone_roots`]) read over `run`, a window of the ray's line's
 /// parameter off which no point of the line is on the face.
-/// Its two roots, each with its slack, a definite miss, or the apex's
+/// Its two roots, or the one that can be on the run, each with its slack, a
+/// definite miss, or the apex's
 /// double root, where the cone has no tangent plane.
 ///
 /// # Errors
 ///
 /// A graze: a ray needs an outward side at each crossing, so what the
-/// door leaves undecided (a tangency, a generator-parallel line, a root
+/// door leaves undecided (a tangency, a line along a generator, a root
 /// the meter cannot place) grazes. A rung in band, escalated at `face`.
 fn cone_door<T: geom_brep::ScalarLanes>(
     ray: &geom::Ray<T>,
@@ -4682,9 +4685,9 @@ fn cone_door<T: geom_brep::ScalarLanes>(
 ///
 /// The cone arm: the line × cone door's roots on the double cone over
 /// the run inside the ball holding the face ([`cone_door`]); a ray
-/// parallel to a generator and a tangent one graze
-/// (`bool2_r1_probes::probe_generator_parallel_schedule_rays_graze_and_the_door_recovers`
-/// is the generator-parallel row). A ray through the apex has one double
+/// parallel to a generator crosses once
+/// (`bool2_r1_probes::probe_generator_parallel_schedule_rays_are_answered`),
+/// and one along a generator or tangent grazes. A ray through the apex has one double
 /// root there, a root as any other: no crossing where the face's region
 /// puts it outside, as at a frustum's missing apex, and sideless where the
 /// face holds it ([`root_outward`]). Both roots lie within two of the
