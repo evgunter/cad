@@ -172,6 +172,10 @@ fn a_cut_near_square_is_within_the_tolerance_of_both_surfaces() {
                 let bend = reach.hypot(part * radii.0 * radii.0 / radii.1);
                 let tilt = steps * eps() / bend;
                 let d = support(radii, tilt) * part;
+                if support(radii, tilt) - d.abs() < 100.0 * eps() {
+                    // Too near the tangent plane to be a cut.
+                    continue;
+                }
                 let at = format!("{radii:?} by {steps} ε at {part}");
                 let section = cut(radii, tilt, d).unwrap();
                 assert_eq!(
@@ -197,6 +201,9 @@ fn a_cut_near_square_is_within_the_tolerance_of_both_surfaces() {
                     );
                     let meets = met(radii, (tilt, d), TAU * f64::from(i) / 24.0);
                     let apart = to_circle(&k, meets);
+                    // A height's rounding parts them along the wall by
+                    // itself over the wall's steepness.
+                    let slack = slack + 1e-15 * bend / reach;
                     assert!(
                         apart.is_none_or(|by| by < 1.01 * slack),
                         "{at}: {apart:?} from where the surfaces meet"
@@ -258,7 +265,8 @@ fn a_plane_touches_where_it_is_tangent_and_is_undecided_beside_it() {
 }
 
 /// **The section at `Interval` holds the section at `f64`**, class and
-/// carrier, and is as narrow as the ratio allows.
+/// carrier, and is as narrow as the ratio allows. A square cut far up a flat
+/// spheroid is left out where the tolerance is no wider than its rounding.
 #[test]
 fn a_cut_over_a_box_holds_the_cut_at_a_point() {
     let lifted = |s: Surface<f64>| s.fixture_at(Stated(&<Interval as Real>::from_f64));
@@ -267,6 +275,12 @@ fn a_cut_over_a_box_holds_the_cut_at_a_point() {
             for part in [0.0, 0.5, -0.9] {
                 let at = format!("{radii:?} tilted {tilt} at {part}");
                 let d = support(radii, tilt) * part;
+                // A box of a normal's rounding, over the wall's bend about the
+                // axis, may be as wide as the tolerance: it shows no parallel.
+                let bend = radii.0.hypot(part * radii.0 * radii.0 / radii.1);
+                if tilt == 0.0 && 1e-15 * bend > eps() {
+                    continue;
+                }
                 let point = carrier(cut(radii, tilt, d).unwrap(), &at);
                 let boxed = plane_spheroid_section(
                     &lifted(plane(tilt, d)),
