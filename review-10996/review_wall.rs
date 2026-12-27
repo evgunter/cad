@@ -661,6 +661,7 @@ fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
     let (from, n): (u64, u64) = (a[1].parse().unwrap(), a[2].parse().unwrap());
     let tol = Tol::witness();
+    if a[0] == "slabs" { return slabs(tol) }
     if a[0] == "stacks" { return stacks(tol) }
     if a[0] == "corners" { return corners(tol) }
     if a[0] == "hidden_any" { return hidden_any(a[1].parse().unwrap(), a[2].parse().unwrap(), tol) }
@@ -674,4 +675,30 @@ fn main() {
         let run = std::panic::catch_unwind(|| if a[0] == "wall" { net(seed, tol) } else if a[0] == "near" { near(seed, tol) } else { boolean(seed, tol) });
         if let Err(e) = run { println!("CASE {seed} | PANIC {:.300}", e.downcast_ref::<String>().cloned().or_else(|| e.downcast_ref::<&str>().map(|s| (*s).to_owned())).unwrap_or_default()) }
     }
+}
+
+/// A slab whose face stands `k` epsilon off a barrel's belly, or off its top
+/// rim: the union and the difference, against the two apart.
+fn slabs(tol: Tol) {
+    let eps = tol.eps();
+    for arcs in [2, 3] { for start in [0.0, 0.7] {
+        let l = Loft { sides: [1.0, 1.3, 1.0].iter().map(|&r| vec![circle(r, (0.0, 0.0), start, arcs)]).collect(), zs: vec![0.0, 1.0, 2.0], deg: 2, text: String::new() };
+        let a = l.build(tol).unwrap().body;
+        let va = volume(&a, tol).unwrap().0;
+        for (what, phi, support) in [("belly", 0.0f64, 1.3), ("rim", 1.1f64, 1.1f64.cos() + 2.0 * 1.1f64.sin())] {
+            for k in [-1e4, -20.0, 0.0, 1.1, 3.0, 12.0, 30.0, 1e3, 1e6] {
+                let at = support + k * eps;
+                let slab = brick::<f64>((at, at + 1.0), (-3.0, 3.0), (-3.0, 3.0), tol);
+                let m = Affine3::rotation_about_axis(Point3::origin(), Vec3::new(0.0, -1.0, 0.0), phi);
+                let b = finished("slab", topo::transform_rigid(&slab, &geom_core::test_support::rigid(&m, tol)).unwrap(), tol);
+                let vb = volume(&b, tol).unwrap().0;
+                for op in ["U", "A-B"] {
+                    let t = std::time::Instant::now();
+                    let r = if op == "U" { topo::union(&a, &b, tol) } else { topo::subtract(&a, &b, tol) };
+                    let want = if op == "U" { va + vb } else { va };
+                    println!("SLAB {what} arcs {arcs} start {start} k {k} {op}: {:.150} | {}ms", match r { Ok(r) => r.body().map_or("empty".into(), |o| format!("builds off {:.1e} solids {}", volume(&o.body, tol).unwrap().0 - want, o.body.solids().count())), Err(e) => format!("ERR {e:?}") }, t.elapsed().as_millis());
+                }
+            }
+        }
+    } }
 }

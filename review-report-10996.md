@@ -300,3 +300,56 @@ the merge with PR 11775.
 ### Style
 
 Exercised by reading the delta: Q1 to Q8. No findings.
+
+## `6a1b263b19..707b85f978`: APPROVE
+
+Two losses mended. No false "clear", no false meeting, nothing that built before
+refuses. Both diffs were read in
+full. The rows of the two changed modules, 70 with the new ones, pass at the three ε.
+
+**1. A plane clear of a wall all over** (`wall_touch::stands_clear`).
+`review-10996-last/clear_rows.rs`: 600 random walls (degree to 4 by 3, weights 0.4 to
+1.6, inner knots) bulged toward the plane, tilted to a corner, or bulged away
+under a tilt, some rough, on planes turned at random. The wall's lowest height is
+found apart, by a refined lattice. Clear, of those at each gap:
+
+| Gap, ε | −20, 0, 0.3, 1.1, 3, 9, 12, 19 | 21 | 25 | 40 | 1e3, 1e5 |
+|---|---|---|---|---|---|
+| ε 1e-9 and 1e-6 | 0 of 392 | 43 of 43 | 43 of 43 | 34 of 34 | 88 of 88 |
+| ε 1.37e-12 | 0 of 392 | 38 of 43 | 38 of 43 | 32 of 34 | 88 of 88 |
+
+The same from either normal in all 1,800. What it misses goes to the reading it
+would have had. Trims: it reads the whole wall, so a trimmed face is clear where it
+says so. The net and the plane are the same pose's, moved together. It
+runs after the in-band refusal, which it cannot override.
+
+End to end, `review_wall slabs`: a slab off a barrel's belly, and off its rim alone,
+−1e4 to 1e6 ε, 2 and 3 arcs, turned or not, at the three ε (at 1.37e-12 the run was cut
+at 67 of 144). From 12 ε up all build apart at the sum of the volumes; at 1.1 and 3 ε
+all refuse; at 0 the rim, and half of the bellies, stand as a touch. `6a1b263b19`
+gives the same at 1e-9: these poses do not show the loss that was mended.
+
+**2. The walk halves on** (`curve_pair/walk.rs`, `reads_nothing`). It never drops a
+piece: it halves, or reads as before. `review-10996-last/pairs_rows.rs`, before and after:
+
+| Pairs | Changed |
+|---|---|
+| 1,440 straight uneven rows, three ε: end to end, apart, beside, crossing at 1e-6 to 1 rad, overlapping | 12, each one refusal for another. No crossing lost, no false meeting |
+| 1,800 pairs of pieces of the PR's own two rows, a few roundings off, cut anywhere | 73 of 900 joined pairs refused `Window` and now meet once, at the joint. 217 pairs 1 to 10 ε apart refuse and 683 farther read none, as before |
+
+It ends: each halving counts against `PIECE_BUDGET` (4,096), so the most a pair that never
+reads can cost is what any exhausted pair does. The dearest I found is 89 ms, against 108
+before; the totals are 16.7 and 16.5 s (opt-level 1, read-pins on).
+
+**Paired random Booleans**, `bool 40000` and `41000`, cut at the time limit: 112
+volumes on both, 23 refused on both, 4 empty on both, no pad moved, time 1.0.
+
+- **NOTE (sure).** `curve_pair` module doc (`walk.rs:62`): "every piece the walk does
+  not clear ends at such a pair" now has the halving before it; the sentence still
+  holds, on a line left unwrapped at some 100 characters.
+
+Not run: the loft set since the walk's change (nor did the lane), the STEP rows
+that the walk's change is for, the slab poses the tracker row names.
+
+Style: Q1 to Q8 read over the delta. `stands_clear` and `wall_touch` walk the chart by
+two loops of one shape (Q1, likely); no other finding.
