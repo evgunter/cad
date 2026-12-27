@@ -815,10 +815,11 @@ fn folded(round: bool, leg: Leg, hollow: f64) -> ProfileLoop<f64> {
 }
 
 /// **A neighbour that folds back, crosses and runs clear is no vertex's
-/// touch**, however little the hollow between the two: on an ellipse's arc
+/// touch, where the hollow between the two is past ε**: on an ellipse's arc
 /// as on a circle's, whichever kind the leg is. A deep one crosses. One in
-/// the band is a touch, or how it meets is not said; but `seg`'s closed forms
-/// name every crossing they read, at any depth.
+/// the band is a touch, or how it meets is not said. One within ε may be the
+/// corner's own; but `seg`'s closed forms name every crossing they read, at
+/// any depth.
 #[test]
 fn a_neighbour_that_folds_back_across_an_arc_does_not_validate() {
     let eps = Tol::witness().eps();
@@ -834,6 +835,10 @@ fn a_neighbour_that_folds_back_across_an_arc_does_not_validate() {
                             | ProfileError::MeetingUnread { .. }
                             | ProfileError::Escalated { .. })
                     );
+                    if got.is_ok() {
+                        assert!(hollow < 1.0 && !closed_forms, "{what}");
+                        continue;
+                    }
                     match said(&got) {
                         Some(Say::Crossing) => assert!(hollow > 1.0 || closed_forms, "{what}"),
                         Some(Say::Tangency) => assert!(hollow < 1.0, "{what}"),
@@ -889,10 +894,12 @@ fn from_a_corner_off(round: bool, leg: Leg, off: f64, turn: f64, length: f64) ->
     ])
 }
 
-/// **A crossing past a corner's band is the loop's own, though the corner
-/// stands off the arc.** A stored corner may miss its arc by up to ε. A leg
-/// from 0.9ε outside the arc, turned in, crosses it past the corner's band
-/// and runs hundreds of ε deep, so the two are no touch. From 0.9ε inside it
+/// **A crossing past a corner's band is refused, though the corner stands off
+/// the arc by less than ε, where the lobe is past what the reader certifies**
+/// (`ε/√2`). A stored corner may miss its arc by up to ε. A leg from 0.9ε
+/// outside the arc, turned in, crosses it past the corner's band. *Not yet*
+/// excused, as one from nearer is
+/// (`a_crossing_that_closes_a_lobe_within_the_zero_is_the_corners`). From 0.9ε inside it
 /// does not meet the arc again, and that loop validates, but that a box at
 /// the finest band may leave it undecided. An ellipse's arc and a circle's
 /// answer alike.
@@ -915,11 +922,37 @@ fn a_crossing_past_a_corner_off_its_arc_does_not_validate() {
     }
 }
 
+/// **A crossing beside a corner is the corner's own where the two part by less
+/// than ε before it**: the corner 0.1 to 0.7ε outside an ellipse's arc, and a
+/// leg back that crosses the arc past the corner's band and runs on inside it. A
+/// leg that parts from its arc by 1.2ε and crosses there does not validate.
+///
+/// *Not yet* of two ellipse arcs: the run between is read along a line or a circle
+/// alone, so that leg may be refused, as is one from 0.9ε off.
+#[test]
+fn a_crossing_that_closes_a_lobe_within_the_zero_is_the_corners() {
+    let eps = Tol::witness().eps();
+    let shallow = 30.0 * eps.sqrt();
+    for leg in [Leg::Line, Leg::Circle, Leg::Ellipse] {
+        let of =
+            |off: f64| validate::<f64>(&[from_a_corner_off(false, leg, off, -shallow, shallow)]);
+        for off in [0.1, 0.5, 0.7] {
+            let got = of(off * eps);
+            let read = !matches!(leg, Leg::Ellipse);
+            assert!(got.is_ok() || !read, "{leg:?}, {off}ε off: {got:?}");
+        }
+        let got = validate::<f64>(&[folded(false, leg, 1.2 * eps)]);
+        assert!(got.is_err(), "{leg:?}, 1.2ε deep");
+    }
+}
+
 /// **A corner known to a box hides no crossing that every point of the box
-/// has.** The leg of [`from_a_corner_off`], back over the ellipse's arc from
-/// a corner outside it that is a box a last digit wide. Each point of the box
-/// crosses the arc far past the corner's band, so the loop never validates,
-/// though it may be left undecided.
+/// has, but one that closes a lobe within ε.** The leg of
+/// [`from_a_corner_off`], back over the ellipse's arc from a corner outside it
+/// that is a box a last digit wide. Each point of the box crosses the arc far
+/// past the corner's band. From 0.5ε off the lobe is the corner's own. From
+/// 0.9ε the reader does not certify it so, and the loop never validates, though
+/// it may be left undecided.
 #[test]
 fn a_boxed_corner_hides_no_crossing_past_it() {
     let eps = Tol::witness().eps();
@@ -957,14 +990,18 @@ fn a_boxed_corner_hides_no_crossing_past_it() {
             }
         }
     }
-    assert!(hidden.is_empty(), "off by, turned by: {hidden:?}");
+    assert!(
+        hidden.iter().all(|&(off, _)| off < 0.71),
+        "off by, turned by: {hidden:?}"
+    );
 }
 
-/// **A crossing past a corner is refused at every scalar.** Eight loops at the
-/// finest tolerance, each an ellipse's arc from `first` to a corner up to ε off
-/// it, a line to `end`, and a line back. The line crosses the arc 12 to 6,276
-/// zeros from the corner. A box of no width leaves the crossing's distance from
-/// the corner undecided, which is no answer that there is none.
+/// **A crossing past a corner validates only where its lobe is within ε, at every
+/// scalar.** Eight loops at the finest tolerance, each an ellipse's arc from `first`
+/// to a corner up to ε off it, a line to `end`, and a line back. The line crosses the
+/// arc 12 to 6,276 zeros from the corner, and until then the two part by at most what
+/// the corner is off. A box of no width leaves the crossing's distance from the corner
+/// undecided, which is no answer that there is none.
 #[test]
 fn a_crossing_whose_distance_a_box_leaves_open_does_not_validate() {
     // The corners are off by a share of this ε, so at a coarser one they are
@@ -1043,8 +1080,15 @@ fn a_crossing_whose_distance_a_box_leaves_open_does_not_validate() {
         for start in [0, 1] {
             let mut table = table;
             table.rotate_left(start);
+            // How far off the ellipse the corner is, to first order.
+            let [x, y] = corner;
+            let rise = x * x + (y / semi_v).powi(2) - 1.0;
+            let off = rise.abs() / (2.0 * x).hypot(2.0 * y / (semi_v * semi_v));
             for (lane, got) in numeric_lanes(&[RawLoop::new(table)]) {
-                assert!(got.is_err(), "{lane}, from {start}, {first:?}");
+                assert!(
+                    got.is_err() || off < 0.71 * Tol::witness().eps(),
+                    "{lane}, from {start}, {first:?}: {off:e} off"
+                );
             }
         }
     }
