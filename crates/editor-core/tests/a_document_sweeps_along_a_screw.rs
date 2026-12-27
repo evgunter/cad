@@ -11,11 +11,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::f64::consts::{PI, TAU};
 
 use editor_core::{
-    AuthoredNode, CancelToken, CapEnd, DocEdit, EditError, EvalOptions, Evaluation, Formula,
-    LineMove, LoopProgram, Node, NodeErrorKind, Operand, OperandSlot, PieceRole, Pose2Def,
-    ProfileDoc, ProfileEdgeRef, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, RoleSeg,
-    ScrewStance, SketchAxis, SlotId, SlotValue, StableName, StepArg, SweepMotion, ValuePayload,
-    load, save, test_support::evaluate,
+    AuthoredNode, Bodies, BodyRead, CancelToken, CapEnd, DocEdit, EditError, EvalOptions,
+    Evaluation, Formula, LineMove, LoopProgram, Node, NodeErrorKind, Operand, OperandSlot,
+    PieceRole, Pose2Def, ProfileDoc, ProfileEdgeRef, ProfileProgram, ProgramStep, ProgramTarget,
+    RecipeNodeId, RoleSeg, ScrewStance, SketchAxis, SlotId, SlotValue, StableName, StepArg,
+    SweepMotion, ValuePayload, load, save, test_support::evaluate,
 };
 use geom_core::{Dual64, Interval, Tol};
 use sweep::ScrewSweepError;
@@ -287,7 +287,7 @@ fn a_disc_square_to_its_axis_cuts_a_rod() {
         doc,
         Node::Subtract {
             from: whole.screw.into(),
-            tool: disc.into(),
+            tool: Bodies::spelled(vec![BodyRead::plain(Operand::output(disc, 0))]),
         },
     );
     holds("cut", &eval(&doc), cut, 0.9 * rod_climb());
