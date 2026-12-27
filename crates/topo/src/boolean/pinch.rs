@@ -111,10 +111,10 @@ struct PassEnd<T: geom_core::Real> {
 }
 
 impl<T: geom_core::Real> PassEnd<T> {
-    /// Whether two that lie along one ray lie there as their face keeps them
-    /// ([`crate::link::Bound::kept_with`]): one edge, or two lines.
+    /// Whether two that lie along one ray lie there as their face keeps them,
+    /// and do not bend apart ([`crate::link::kept_along`]).
     fn kept_with(&self, other: &Self) -> bool {
-        self.edge == other.edge || (self.line && other.line)
+        crate::link::kept_along((self.edge, self.line), (other.edge, other.line))
     }
 }
 
@@ -152,8 +152,48 @@ pub(super) enum Holds {
     Here,
     /// Its ray is on no arc of the face, or on one that is another vertex's.
     Elsewhere,
-    /// Its ray is inside an arc whose ends are at these two vertices.
-    Between([VertexKey; 2]),
+    /// No one vertex's.
+    Unplaced(Unplaced),
+}
+
+/// A crossing at no one vertex, by the arc of an operand's face that its ray
+/// is on. It refuses where it survives the pair's reclassification
+/// ([`Unplaced::refusal`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Unplaced {
+    pub operand: Operand,
+    pub face: FaceKey,
+    /// The vertices that the arc's ends are at.
+    pub vertices: [VertexKey; 2],
+    /// The ray is the one that both of the arc's edges leave along and bend
+    /// apart off, and not inside the arc.
+    pub tied: bool,
+}
+
+impl Unplaced {
+    pub(super) fn refusal(self) -> BooleanError {
+        let Self {
+            operand,
+            face,
+            vertices,
+            tied,
+        } = self;
+        if tied {
+            BooleanError::SelfTouchUnread {
+                operand,
+                face,
+                vertices,
+                why: TouchUnread::Curved(CurvedUnread::Unreadable),
+                predicate: None,
+            }
+        } else {
+            BooleanError::RunBetweenVertices {
+                operand,
+                face,
+                vertices,
+            }
+        }
+    }
 }
 
 /// A vertex pair as it was read, for [`Pinches::run`].
@@ -188,9 +228,6 @@ impl<T: geom_core::Real> ReadPair<'_, T> {
         })
     }
 }
-
-/// A run between two vertices of one operand across one of its faces.
-pub(super) type Run = (Operand, FaceKey, [VertexKey; 2]);
 
 impl<T: Decide> Default for Pinches<T> {
     fn default() -> Self {
@@ -473,7 +510,7 @@ impl<T: Decide> Pinches<T> {
     /// there bounds, the face's own or the one across the edge. At the other
     /// the run may go on over a face that the two solids share. `None` where
     /// no arc answers so: the odd count is then no run's.
-    pub(super) fn run(&self, pairs: &[ReadPair<'_, T>]) -> Option<Run> {
+    pub(super) fn run(&self, pairs: &[ReadPair<'_, T>]) -> Option<Unplaced> {
         self.0.iter().find_map(|(&(operand, _, face), read)| {
             let FaceRead::Arcs(pinched) = &**read else {
                 return None;
@@ -492,7 +529,12 @@ impl<T: Decide> Pinches<T> {
                     && ends.iter().any(|end| end.2)
             };
             let arc = pinched.arcs.iter().find(run)?;
-            Some((operand, face, pinched.vertices(arc)))
+            Some(Unplaced {
+                operand,
+                face,
+                vertices: pinched.vertices(arc),
+                tied: false,
+            })
         })
     }
 
@@ -526,6 +568,14 @@ impl<T: Decide> Pinches<T> {
                 why,
                 predicate,
             };
+            let unplaced = |tied| {
+                Holds::Unplaced(Unplaced {
+                    operand,
+                    face: s.face,
+                    vertices: ends,
+                    tied,
+                })
+            };
             // question-mark: which — the arc that the ray lies on names whose vertex the crossing is.
             let cell = pinched.cell(arc).map_err(|why| unread(why, None))?;
             // A contradiction of the arc's readings is within the band too
@@ -535,13 +585,11 @@ impl<T: Decide> Pinches<T> {
                 .map_err(|why| unread(TouchUnread::InBand, why.predicate()))?;
             let held = match if falls { rays.falls } else { rays.rises } {
                 On::Off => continue,
-                On::Inside if ends[0] != ends[1] => return Ok(Holds::Between(ends)),
+                On::Inside if ends[0] != ends[1] => return Ok(unplaced(false)),
                 // Between two corners of one vertex: the first's.
                 On::Inside | On::Out => arc.out == k,
                 On::Back => arc.back == k,
-                On::Ends if pinched.bends_apart(arc) => {
-                    return Err(unread(TouchUnread::Curved(CurvedUnread::Unreadable), None));
-                }
+                On::Ends if pinched.bends_apart(arc) => return Ok(unplaced(true)),
                 On::Ends => true,
             };
             if held {

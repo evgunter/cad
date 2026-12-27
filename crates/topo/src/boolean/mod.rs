@@ -9602,18 +9602,14 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
             &tips,
         )?;
         line_touches.extend(touched.into_iter().map(|he| (i, he)));
-        // A crossing inside a face's arc from one vertex to another is minted
-        // at neither.
-        let between = records
+        // A crossing at no one vertex of a face that touches itself is minted
+        // nowhere.
+        if let Some(unplaced) = records
             .iter()
             .filter(|r| r.survives())
-            .find_map(|r| r.between);
-        if let Some((operand, face, vertices)) = between {
-            return Err(BooleanError::RunBetweenVertices {
-                operand,
-                face,
-                vertices,
-            });
+            .find_map(|r| r.unplaced)
+        {
+            return Err(unplaced.refusal());
         }
         classified.push((c, a_sectors, b_sectors, records, raw, sector_read));
     }
@@ -9627,12 +9623,8 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
             records,
         })
         .collect();
-    if let Some((operand, face, vertices)) = pair_stars.1.run(&pairs) {
-        return Err(BooleanError::RunBetweenVertices {
-            operand,
-            face,
-            vertices,
-        });
+    if let Some(run) = pair_stars.1.run(&pairs) {
+        return Err(run.refusal());
     }
     let mut read = Vec::with_capacity(touches.len() + paired.len());
     let own_point = |operand: Operand, vertex| match operand {

@@ -2213,7 +2213,7 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
         intersect: true,
         coincident: None,
         ray: None,
-        between: None,
+        unplaced: None,
     };
     Ok((EdgeEdge::Germ(germ), flank_read))
 }
@@ -2445,7 +2445,7 @@ fn resolve_edge_sector<T: crate::props::AtRestPolicy>(
         intersect: true,
         coincident: None,
         ray: None,
-        between: None,
+        unplaced: None,
     })))
 }
 
@@ -4036,7 +4036,7 @@ mod tests {
             intersect: true,
             coincident: None,
             ray: None,
-            between: None,
+            unplaced: None,
         }
     }
 

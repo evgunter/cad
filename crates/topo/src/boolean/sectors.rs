@@ -1945,10 +1945,9 @@ pub(super) struct PairRecord {
     /// germ read from the record's codes after reclassification is held
     /// to it (`insert::germ_dir`). `None` for any other record.
     pub ray: Option<bool>,
-    /// Where that ray lies inside an arc of a face whose two ends are at two
-    /// vertices of its operand ([`super::pinch`]): the operand, the face and
-    /// the two.
-    pub between: Option<(Operand, FaceKey, [VertexKey; 2])>,
+    /// Where that ray is at no one vertex of an operand whose face passes the
+    /// point at two ([`super::pinch`]): a crossing that survives so refuses.
+    pub unplaced: Option<super::pinch::Unplaced>,
 }
 
 impl PairRecord {
@@ -1968,7 +1967,7 @@ impl PairRecord {
             intersect: true,
             coincident: Some(by),
             ray: None,
-            between: None,
+            unplaced: None,
         }
     }
 
@@ -4625,7 +4624,7 @@ pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
             } else {
                 None
             };
-            let mut between = None;
+            let mut unplaced = None;
             if let Some(along) = ray {
                 use super::pinch::{Holds, falls};
                 let mut elsewhere = false;
@@ -4635,8 +4634,8 @@ pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
                     match pinches.crossing(site, s, n, falls(operand, along), band)? {
                         Holds::Here => {}
                         Holds::Elsewhere => elsewhere = true,
-                        Holds::Between(vertices) => {
-                            between.get_or_insert((operand, s.face, vertices));
+                        Holds::Unplaced(why) => {
+                            unplaced.get_or_insert(why);
                         }
                     }
                 }
@@ -4652,7 +4651,7 @@ pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
                 intersect: true,
                 coincident: None,
                 ray,
-                between,
+                unplaced,
             });
         }
     }

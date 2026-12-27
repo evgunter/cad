@@ -8,7 +8,7 @@
 
 use geom_core::{Band, Point3, Tol, Vec3};
 
-use super::{Holds, Overlap, Pinches};
+use super::{Holds, Overlap, Pinches, Unplaced};
 use crate::Body;
 use crate::boolean::Operand;
 use crate::boolean::sectors::BoolSector;
@@ -192,9 +192,12 @@ fn a_crossing_is_one_corners_or_runs_between_two() {
                 } else {
                     let arc = cap.over(angle).filter(|_| edge.is_none());
                     match arc.filter(|&(out, back)| out == k || back == k) {
-                        Some((out, back)) => {
-                            Holds::Between([out, back].map(|k| cap.corners[k].vertex))
-                        }
+                        Some((out, back)) => Holds::Unplaced(Unplaced {
+                            operand: Operand::A,
+                            face: corner.sectors[0].face,
+                            vertices: [out, back].map(|k| cap.corners[k].vertex),
+                            tied: false,
+                        }),
                         None => Holds::Elsewhere,
                     }
                 };

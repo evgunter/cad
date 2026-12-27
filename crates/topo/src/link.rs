@@ -1301,8 +1301,14 @@ impl<T: Real> Bound<T> {
     /// (`rest::kept_bound`, `second_order::one_circle`); a lens's pinch
     /// takes this alone.
     pub(crate) fn kept_with(self, other: Self) -> bool {
-        self.edge == other.edge || (self.line && other.line)
+        kept_along((self.edge, self.line), (other.edge, other.line))
     }
+}
+
+/// Whether two edges along one ray, each with whether it is a line, lie there
+/// as their faces keep them by structure ([`Bound::kept_with`]).
+pub(crate) fn kept_along((e, line): (EdgeKey, bool), (f, other): (EdgeKey, bool)) -> bool {
+    e == f || (line && other)
 }
 
 /// **Where a face meets the point, to first order** — the shape
