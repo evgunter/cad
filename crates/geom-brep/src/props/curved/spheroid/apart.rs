@@ -21,7 +21,8 @@
 //! given them.
 //!
 //! Two edges of a loop that share a vertex are on circles that meet at most
-//! once more, and are asked whether that is on both ([`Stretch::part_once`]).
+//! once more, and are asked whether that is on both ([`Stretch::part_once`]),
+//! or are asked by their pieces where the two circles all but agree.
 //! Two that share both of their vertices have nothing left to meet at.
 //!
 //! **In whose metres.** The least height of an arc over a plane is read on
@@ -128,7 +129,7 @@ impl<T: Real> Arc<T> {
 
     /// Its first quarter turn from an end, or as much as it has, and what is
     /// left of it, which may be the other end alone.
-    fn from_end(self, end: usize) -> [Self; 2] {
+    fn quarter_from(self, end: usize) -> [Self; 2] {
         let near = self.half.min(T::pi() * T::from_f64(0.25));
         let left = (self.half - near).max(T::zero());
         let inward = |turn: T| if end == 0 { turn } else { -turn };
@@ -370,7 +371,7 @@ impl<T: Decide> Stretch<T> {
         band: Band,
         pairs: &mut usize,
     ) -> Result<bool, PropsError> {
-        let ([near_p, far_p], [near_q, far_q]) = (p.from_end(i), q.from_end(j));
+        let ([near_p, far_p], [near_q, far_q]) = (p.quarter_from(i), q.quarter_from(j));
         // Each arc's way out through the vertex.
         let out = |arc: &Arc<T>, end: usize| arc.ends()[1 - end].n;
         let past = -out(p, i).dot(out(q, j)) * near_p.reach().min(near_q.reach());
