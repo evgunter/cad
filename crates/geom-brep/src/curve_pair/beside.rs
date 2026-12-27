@@ -317,6 +317,22 @@ fn way_apart<T: geom::StoresFoot>(
     };
     let d = (out(a, on_a) - out(b, on_b)).normalize();
     let own = |span: &Span<'_, T>, end: SpanEnd| span.carrier().eval(span.end(end).0);
+    if let (OwnEnds::Certified, Some(file)) = (own_ends, std::env::var_os("D2_CERT")) {
+        use std::io::Write as _;
+        #[allow(clippy::disallowed_methods)]
+        let held = |span: &Span<'_, T>, end: SpanEnd| {
+            let (p, q) = span.end_points();
+            let at = if end == SpanEnd::Start { p } else { q };
+            let off = (own(span, end) - at).norm();
+            let (read, _) = geom_core::k_stats::detached(|| geom_core::k_stats::decide(BesideRead::Joined, Margin::of(off), band).map_err(geom_core::Escalation::erased));
+            (matches!(read, Ok(Sign::Zero)), format!("{off:?}").chars().take(160).collect::<String>())
+        };
+        let (x, y) = (held(a, on_a), held(b, on_b));
+        let raw = (own(a, on_a) - own(b, on_b)).dot(d);
+        let low = raw.structure_ends().map_or(f64::NAN, |e| e.lo());
+        let line = format!("{} {} {} capped {} | {} | {} | {}\n", T::NAME, x.0, y.0, !(low >= -2.0 * band.zero()), if x.0 && y.0 { "" } else { &x.1 }, if x.0 && y.0 { "" } else { &y.1 }, std::thread::current().name().unwrap_or("?"));
+        let _ = std::fs::OpenOptions::new().append(true).create(true).open(file).and_then(|mut f| f.write_all(line.as_bytes()));
+    }
     let over = (own(a, on_a) - own(b, on_b)).dot(d);
     let over = match own_ends {
         OwnEnds::Certified => over.max(band.zero_width().at::<T>() * T::from_f64(if crate::d2_mut(31) { -1.0 } else if crate::d2_mut(32) { 0.0 } else if crate::d2_mut(33) { -4.0 } else { -2.0 })),
