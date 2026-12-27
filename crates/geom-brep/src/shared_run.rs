@@ -313,6 +313,10 @@ impl<T: Decide> FaceRun<T> {
     ///   covers stand over the whole locus, and the quarter turn wherever
     ///   they do not: each covered place's first exit is at most the far
     ///   edge of a box over it, so `hi` bounds it.
+    /// - Whether they stand over it is one length read in the scalar, what
+    ///   is left uncovered (`uncovered`). Where a box of the inputs holds it
+    ///   at zero and past it, `hi` holds both readings, and so the run is
+    ///   left open.
     /// - A step on the locus is no exit. The face lies to its left under
     ///   its sense; between its ends the other side is a boundary at Zero,
     ///   and a side such steps leave off along the whole locus reads Zero at

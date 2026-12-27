@@ -75,7 +75,9 @@ fn read<T: AtRestPolicy + Decide + Bounds>(v: T) -> [Read; 2] {
 /// other is refused.
 #[test]
 fn a_touch_is_read_alike_where_a_height_is_boxed() {
-    let half = 1e-6;
+    // A thousand times the tolerance, where that is the narrower: a margin
+    // that is quadratic in the box stays inside the band.
+    let half = (1e3 * Tol::witness().eps()).min(1e-6);
     let member = read(0.0);
     assert!(member.iter().all(|read| read.1 == 0), "nothing open");
     for v in [-half, half] {

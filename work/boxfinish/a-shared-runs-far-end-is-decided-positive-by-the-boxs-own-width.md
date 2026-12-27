@@ -2,8 +2,9 @@
 id: a-shared-runs-far-end-is-decided-positive-by-the-boxs-own-width
 kind: issue
 title: How far two faces both run beside a tangent line is decided by the box's own width, so a leaf parts or refuses with nothing open
-status: open
+status: closed
 opened: 2026-12-27
+closed: 2026-12-27
 priority: P1
 cost: M
 ---
@@ -41,4 +42,7 @@ block over [0, 1] x [1, 1.5], from z = 0 to 2.
 still part, by `LinkRead::Wedge`, which is
 `work/boxfinish/four-drawn-booleans-leaves-part-from-their-nominals-with-nothing-open.md`.
 
-**Closes when** the six certify or leave an opening that a split acts on, with a row for each of the two outcomes.
+**Closed by** `uncovered` in `crates/geom-brep/src/shared_run.rs`, whose rows hold each outcome: an edge that ends with
+the line covers it over a box, and a cover that only some members have leaves the run open. The row
+`crates/sweep/tests/a_touch_is_read_alike_where_a_height_is_boxed.rs` holds two scenes like 2843 and 4280 through the
+booleans, over the box and at three members.

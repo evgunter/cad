@@ -564,11 +564,9 @@ fn a_flared_body_unions_with_the_rod_off_the_origin() {
     }
 }
 
-/// **The ball's seam is read against the wall once.** It runs into the rim
-/// tangent to the wall, and the stretch beside the rim is walked over the
-/// wall's trim, which leaves two of its pieces open. Whether the seam lies on
-/// the wall is its pose's to say, and takes no walk. Red (four pieces) where
-/// a look ahead for a lying arc walks the stretch as well.
+/// **The ball's seam is read against the wall once.** Whether it lies on the
+/// wall is its pose's to say, and the pose settles it. Red (eight poses) where a
+/// look ahead for a lying arc crosses the seam with the wall as well.
 #[test]
 fn the_balls_seam_is_read_against_the_wall_once() {
     for (what, a, b) in [
@@ -577,13 +575,14 @@ fn the_balls_seam_is_read_against_the_wall_once() {
     ] {
         let bracket = geom_core::k_stats::Bracket::open();
         let built = topo::union(&a, &b, Tol::witness());
-        let open = bracket.finish().escalations;
+        let read = bracket.finish().verdicts;
         assert!(built.is_ok(), "{what}: {:?}", built.map(|_| ()));
-        let walks = open
+        // The last coefficient that a circle's pose against a wall reads.
+        let poses = read
             .iter()
-            .filter(|e| format!("{}", e.predicate()).ends_with("CarrierTouchRead::PieceClear"))
+            .filter(|v| format!("{}", v.predicate).ends_with("EdgeFacePose::SecondHarmonic"))
             .count();
-        assert!(walks <= 2, "{what}: {walks} pieces left open");
+        assert_eq!(poses, 7, "{what}: a pose for each circle and each wall");
     }
 }
 
