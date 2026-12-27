@@ -7,15 +7,16 @@
 //! of the face's boundary, that edge can lie in another face itself, and its
 //! record goes to the piece that lies there.
 //!
-//! Each result is held to a volume that adds up with the other operation's, and
-//! to one body in every turn of its own join's list, and of each earlier
-//! step's.
+//! Each result is held to its own records, which name every contact of its
+//! body and no other (tier 3′), to a volume that adds up with the other
+//! operation's, and to one body in every turn of its own join's list, and of
+//! each earlier step's.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::a_join_builds_one_body_in_every_order::{shape, tol};
 use geom_core::{Point2, Vec3};
-use sweep::test_support::{finished, prism_at};
+use sweep::test_support::{extruded, finished, prism_at, sketch_from_axes};
 use topo::test_support as fixtures;
 use topo::{AtRestBody, BooleanOp, BooleanResult, join_segments_in_order};
 
@@ -38,9 +39,24 @@ fn square((x, y): At, side: f64) -> [At; 4] {
     [(x, y), (x + side, y), (x + side, y + side), (x, y + side)]
 }
 
+/// The prism over `outline` of `(y, z)`, along `x` from `x.0` to `x.1`.
+fn along_x(outline: &[At], x: At) -> Solid {
+    let start = geom_core::Point3::new(x.0, 0.0, 0.0);
+    let plane = sketch_from_axes(start, Vec3::unit_y(), Vec3::unit_z(), tol());
+    let sides = outline.iter().map(|&(y, z)| (Point2::new(y, z), 0.0));
+    let outline = profile::test_support::bulge_loop(sides.collect());
+    let body = extruded(plane, vec![outline], x.1 - x.0, tol());
+    finished("a prism along x", body, tol())
+}
+
+/// `op`, whose body's records name every contact it holds.
 fn try_op(op: BooleanOp, a: &Solid, b: &Solid) -> Result<topo::BooleanBody<f64>, String> {
     match topo::boolean_op_with(op, a, b, topo::SweepStrategy::Realized, tol()) {
-        Ok(BooleanResult::Body(built)) => Ok(built),
+        Ok(BooleanResult::Body(built)) => {
+            let read = topo::validate_pseudomanifold(&built.body, built.contacts(), tol());
+            assert_eq!(read, Ok(()), "{op:?}: its own records");
+            Ok(built)
+        }
         other => Err(format!("{op:?}: {other:?}")),
     }
 }
@@ -248,8 +264,8 @@ fn a_block_with_two_grooves_is_trimmed_to_their_apexes() {
     }
 }
 
-// The review's plates that refused in one order, untilted, by their seeds in its
-// generator's `holes`.
+// Drawn plates less drawn holes, each of which refused in one order of the join
+// and built in another where a parting left the records as they were.
 
 #[test]
 fn plates_139_meet_in_every_order() {
@@ -376,8 +392,7 @@ fn slab_less(slab: &Solid, lump: &Solid) {
 
 /// **An edge whose end rests on a boundary edge that lies in another face**: a
 /// slab turned about a corner of the lump, whose face so holds an edge of the
-/// lump, with another edge of it standing on that one's middle. The two of the
-/// review's `tilt` 1067 and 5158.
+/// lump, with another edge of it standing on that one's middle.
 ///
 /// Red where the boundary edge's own record is refused and not read on its two
 /// pieces: `EdgeInFace`, `Unplaced`, in the turns that come to the standing edge
@@ -409,4 +424,66 @@ fn an_edge_standing_on_an_edge_that_lies_in_a_face_is_parted_in_every_order() {
         Vec3::new(0.5, 1.0, 0.0),
     );
     slab_less(&slab, &lump);
+}
+
+/// **Three edges in one side that end at one point are each recorded**: a plate
+/// less an upright prism that stands on its side at an edge, and a wedge along
+/// `x` whose edge in that side ends in the middle of the prism's. The partings of
+/// the first two put both ends of the third on the side's own loops, and drop the
+/// records that placed them there as structure; the third is recorded by what
+/// they cited (`boolean::slit`'s `Settled`). The body holds each of the three
+/// parted edges beside its twin, and what is united with it next builds.
+///
+/// Red where the third edge is read as lying there with nothing decided: two
+/// records, which tier 3′ refuses, and a union on the result that refuses.
+#[test]
+fn three_edges_in_a_side_that_share_an_end_are_each_recorded() {
+    let unite = |a: &Solid, b: &Solid| try_op(BooleanOp::Union, a, b).unwrap().body;
+    let plate = upright((&square((0.0, 0.0), 4.0), 0.0), (0.0, 1.0));
+    let prism = upright((&[(1.5, 0.0), (3.0, 0.5), (2.0, 1.5)], 0.0), (-1.0, 3.0));
+    let wedge = along_x(&[(0.0, 0.5), (1.0, 0.25), (1.0, 0.75)], (0.5, 1.5));
+    let tool = unite(&wedge, &prism);
+    let pair = (&plate, &tool);
+    assert!(one_body(BooleanOp::Subtract, pair) > 1);
+    let cut = try_op(BooleanOp::Subtract, pair.0, pair.1).unwrap();
+    assert_eq!(cut.contacts().edge_edge().count(), 3, "one of each edge");
+    let on_top = upright((&square((1.0, 0.0), 1.0), 0.0), (1.0, 2.0));
+    let both = unite(&cut.body, &on_top);
+    assert!((volume(&both) - volume(&cut.body) - 1.0).abs() < 1e-9);
+    // Cut in two steps, the wedge's edge ends on one the first cut parted.
+    let first = try_op(BooleanOp::Subtract, &plate, &prism).unwrap().body;
+    let steps = try_op(BooleanOp::Subtract, &first, &wedge).unwrap();
+    assert!((volume(&steps.body) - volume(&cut.body)).abs() < 1e-9);
+}
+
+/// **A record of a vertex on a face that a parting divides goes to the piece it
+/// lies on**: a plate less a groove from below whose apex runs along its top, and
+/// a pyramid whose tip is a point of the top beside it. The groove's parting
+/// divides the top, and the tip's record is read on both halves.
+///
+/// Red where a face a parting divides takes no record of another cell.
+#[test]
+fn a_tip_in_a_face_that_a_groove_divides_is_cut_in_every_order() {
+    let plate = upright((&square((0.0, 0.0), 4.0), 0.0), (0.0, 1.0));
+    let apex = |at: f64| [(at, 1.0), (at - 0.2, -0.5), (at + 0.2, -0.5)];
+    let groove = along_x(&apex(2.0), (-1.0, 5.0));
+    let across = {
+        // The same wedge along `y`, a quarter turn about `z` from one along `x`.
+        let turn = geom_core::Affine3::rotation_about_axis(
+            geom_core::Point3::origin(),
+            Vec3::unit_z(),
+            core::f64::consts::FRAC_PI_2,
+        );
+        let turn = geom_core::test_support::rigid(&turn, tol());
+        let wedge = topo::transform_rigid(&along_x(&apex(-2.0), (-1.0, 5.0)), &turn).unwrap();
+        finished("a wedge", wedge, tol())
+    };
+    let tip = try_op(
+        BooleanOp::Intersect,
+        &along_x(&apex(1.0), (-1.0, 5.0)),
+        &across,
+    );
+    let tool = try_op(BooleanOp::Union, &groove, &tip.unwrap().body).unwrap();
+    assert!(one_body(BooleanOp::Subtract, (&plate, &tool.body)) > 1);
+    adds_up(&plate, &tool.body, "the plate");
 }

@@ -13,7 +13,7 @@ cost: M
 Found in review of PR 8487 (`heldrecords/zip-stale`, 2026-12-06).
 `boolean::slit::part_riders` rewrites the result's records in two
 ways. A record naming a face a parting rode in goes through the one
-carry (`reread_on_parted` → `boolean::records::landings`). Every other
+carry (`read_on_pieces` → `boolean::records::landings`). Every other
 record is rewritten by hand, in the loop over `records.rows()`:
 
 - `settle`: a joined end's record becomes its kept vertex's; a record

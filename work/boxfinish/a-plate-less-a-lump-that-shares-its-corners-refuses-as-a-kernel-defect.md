@@ -48,3 +48,19 @@ at `EdgeInFace` before it on `b ∖ a`.
 **Not traced.** Not known: whether the two have one cause, and the least document.
 
 **Done when** the three build, with volumes that add up.
+
+## 2026-12-27 — the kin, traced by the review of PR 11874
+
+`holes` 5225's `b ∖ a` is a wrong body, which the gate is right to refuse. Near
+(2.25, 3) and (2.5, 2.75) the answer is three wedges that touch along lines, and the
+result holds one vertex where two wedges need one each, so the cap's outline runs
+from one wedge into the other across the empty side. It arises with one parting in
+a face, and no order of the join's list avoids it. A smaller document refuses in the
+same words on main in all 20 turns of its list:
+
+- `a` = `[0.5,4.5]²` less the square `[2,2.5] × [2.5,3]`, and the diamond on the
+  middles of that square's sides added;
+- `b` = `[0,4] × [1,5]` less the triangle (1.5, 2), (2.5, 2.5), (2, 3).
+
+The likely place, not confirmed, is `slit::part`, which joins an edge's two ends to
+the vertices of the face's loops there, one vertex for both wedges.
