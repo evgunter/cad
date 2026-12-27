@@ -1,7 +1,7 @@
 """Authoring a measurement, and reading the web back (LIB-B-MEASURES).
 
 The census family B-MEASURES chartered the AUTHORING half of
-ERROR-DESIGN E3/E10: `MeasurePrimitive`'s four verbs and `AssertionRelation`
+ERROR-DESIGN E3/E10: `MeasurePrimitive`'s verbs and `AssertionRelation`
 onto `Node.measure` / `Doc.measure` / `Node.assertion`, and the clearance
 requirement `Node.clearance`. Arithmetic
 over measured values is an ordinary formula over the measures' outputs:
@@ -38,6 +38,7 @@ import unittest
 import pncad
 from pncad import (
     AssertionRelation,
+    CurveKind,
     Doc,
     DocEdit,
     FreeVar,
@@ -172,6 +173,7 @@ class TestTheVerbVocabulary(unittest.TestCase):
             (MeasurePrimitive.distance(a, b), "distance", "length"),
             (MeasurePrimitive.angle(a, b), "angle", "angle"),
             (MeasurePrimitive.gap(a, b), "gap", "length"),
+            (MeasurePrimitive.diameter(a), "diameter", "length"),
         ]
         for prim, verb, dimension in rows:
             with self.subTest(verb=verb):
@@ -261,7 +263,7 @@ class TestTheArithmeticIsAFormula(unittest.TestCase):
 
 
 class TestTheClosedForms(unittest.TestCase):
-    """The four verbs against oracles the authoring fixes."""
+    """The verbs against oracles the authoring fixes."""
 
     def test_the_distance_between_two_walls_is_the_axis_separation(self):
         doc = Doc()
@@ -296,6 +298,68 @@ class TestTheClosedForms(unittest.TestCase):
         self.assertIsInstance(primitive.refs[0], PoseDef)
         node = doc.insert(Node.measure(primitive))
         self.assertAlmostEqual(measured(doc, node).value, 2 * offset, places=12)
+
+    def test_a_diameter_is_twice_the_drawn_radius(self):
+        """Read off the wall or off a rim, held by an assertion, and
+        kept through a save; a flat face has none and says so."""
+        doc = Doc()
+        rod = cylinder(doc, 0.30, 0.2)
+        ev = evaluate(doc)
+        rims = ev.select_where(
+            rod,
+            Selector.of(NamePat.of_kind(EntityKind.Edge)),
+            [GeomPred.curve_kind(CurveKind.Circle)],
+        )
+        self.assertTrue(rims)
+        for cell in [wall(ev, rod), *rims]:
+            primitive = MeasurePrimitive.diameter((rod, cell))
+            self.assertEqual(primitive.refs, ((rod, cell),))
+            node = doc.insert(Node.measure(primitive))
+            self.assertAlmostEqual(measured(doc, node).length.meters, 0.4, places=12)
+        for relation, status in (
+            (AssertionRelation.AtMost, "Holds"),
+            (AssertionRelation.AtLeast, "Violated"),
+        ):
+            held = doc.insert(Node.assertion(doc.output(node), relation, doc.parse_formula("401 mm")))
+            self.assertEqual(verdict(load(doc.save()), held).status, status)
+
+        flat = (rod, face_at_height(ev, rod, 0.5))
+        node = doc.insert(Node.measure(MeasurePrimitive.diameter(flat)))
+        with self.assertRaises(EvaluationError) as refused:
+            measured(doc, node)
+        self.assertEqual(refused.exception.kind, "measure_unsupported")
+        self.assertIn("a plane face has no diameter", str(refused.exception))
+
+    def test_a_diameter_is_read_on_a_revolves_body(self):
+        """It defines an axis beside its body, so its wall is named in the
+        body's output."""
+        doc = Doc()
+        outline = [(1, 0), (2, 0), (2, 1), (1, 1)]
+        half = doc.insert(Node.polygon([(x * mm, y * mm) for x, y in outline]))
+        washer = doc.insert(Node.revolve(half, Pose2Def.moved("y"), Formula.turn_over(1)))
+        body = doc.output(washer, 0)
+        faces = Selector.of(NamePat.of_kind(EntityKind.Face))
+        walls = evaluate(doc).select_where(body, faces, [GeomPred.surface_kind(SurfaceKind.Cylinder)])
+        read = [doc.insert(Node.measure(MeasurePrimitive.diameter((body, wall)))) for wall in walls]
+        self.assertEqual({round(measured(doc, node).value, 12) for node in read}, {2e-3, 4e-3})
+
+    def test_a_screws_wall_is_a_fit_and_has_no_diameter(self):
+        """A crest that runs along the axis is round, and its wall is
+        still built as a fit, so its size is not read off it."""
+        doc = Doc()
+        # A crest a quarter of the climb long, and two flanks.
+        climb = start((3 * mm, 0 * mm)).line_to((3 * mm, 0.25 * mm))
+        climb = climb.line_to((2.5 * mm, 0.625 * mm)).line_to((3 * mm, 1 * mm)).end()
+        screw = SweepMotion.screw(ScrewStance.around(Pose2Def.moved("y")), 1 * mm, 1.5)
+        body = doc.output(doc.insert(Node.sweep(doc.insert(Node.path(climb)), screw)), 0)
+        faces = Selector.of(NamePat.of_kind(EntityKind.Face))
+        walls = evaluate(doc).select_where(body, faces, [GeomPred.surface_kind(SurfaceKind.Approx)])
+        self.assertEqual(len(walls), 3)
+        node = doc.insert(Node.measure(MeasurePrimitive.diameter((body, walls[0]))))
+        with self.assertRaises(EvaluationError) as refused:
+            measured(doc, node)
+        self.assertEqual(refused.exception.kind, "measure_unsupported")
+        self.assertIn("a free-form face has no diameter", str(refused.exception))
 
     def test_a_cell_of_one_of_several_outputs_is_named_in_that_output(self):
         """A revolve and a screw define their axis beside their body, so

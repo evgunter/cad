@@ -945,7 +945,7 @@ fn pieces<T: Decide>(
 /// `max((a + r)·(b² + r²), (b + r)·(a² + r²))`: about `8R²r` on a box
 /// near the tube, and about `8R³` on one that reaches the axis. One on
 /// the plane.
-fn divisor<T: Decide>(meters: Meters<T>, points: impl Iterator<Item = [T; 3]>) -> T {
+pub(super) fn divisor<T: Decide>(meters: Meters<T>, points: impl Iterator<Item = [T; 3]>) -> T {
     // Each coordinate's least and greatest over the points.
     let mut lo = [T::zero(); 3];
     let mut hi = [T::zero(); 3];
@@ -969,6 +969,11 @@ fn divisor<T: Decide>(meters: Meters<T>, points: impl Iterator<Item = [T; 3]>) -
         Meters::Plane => T::one(),
         Meters::Cylinder { radius } => rho + radius,
         Meters::Sphere { radius } => norm + radius,
+        Meters::Spheroid { equatorial, polar } => {
+            let squash = equatorial / polar;
+            let s = (rho.powi(2) + (most(2) * squash).powi(2)).sqrt();
+            (s + equatorial) * T::one().max(squash)
+        }
         Meters::Cone { sin, cos, .. } => rho * cos + most(2) * sin,
         Meters::Torus { major, minor } | Meters::Spindle { major, minor } => {
             let z2 = most(2).powi(2);
@@ -1446,9 +1451,18 @@ pub(super) fn lever_length<T: Decide>(
     let constants = match meters {
         Meters::Plane | Meters::Cone { .. } => T::zero(),
         Meters::Cylinder { radius } | Meters::Sphere { radius } => radius.abs(),
-        Meters::Torus { major, minor } | Meters::Spindle { major, minor } => {
-            major.abs().max(minor.abs())
+        Meters::Spheroid {
+            equatorial: one,
+            polar: other,
         }
+        | Meters::Torus {
+            major: one,
+            minor: other,
+        }
+        | Meters::Spindle {
+            major: one,
+            minor: other,
+        } => one.abs().max(other.abs()),
     };
     written.max(constants)
 }

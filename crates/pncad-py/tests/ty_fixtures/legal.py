@@ -1017,12 +1017,14 @@ reach: MeasurePrimitive = MeasurePrimitive.distance((upright, cap_name), (uprigh
 which_verb: str = reach.verb
 which_refs: (
     tuple[
-        tuple[NodeId | IndexedRead, str] | PoseDef | Var,
-        tuple[NodeId | IndexedRead, str] | PoseDef | Var,
+        tuple[NodeId | Var | IndexedRead, str] | PoseDef | Var,
+        tuple[NodeId | Var | IndexedRead, str] | PoseDef | Var,
     ]
     | tuple[NodeId | Var | IndexedRead]
+    | tuple[tuple[NodeId | Var | IndexedRead, str] | Var]
 ) = reach.refs
 exists: MeasurePrimitive = MeasurePrimitive.solids(upright)
+wide: MeasurePrimitive = MeasurePrimitive.diameter((upright, cap_name))
 measured_kind: str = reach.dimension
 recorded: Measured = doc.measure([reach])
 spans: list[NodeId] = recorded.measures
