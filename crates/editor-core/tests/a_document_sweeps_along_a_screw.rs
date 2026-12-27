@@ -405,9 +405,7 @@ fn a_family_of_screws_is_read_whole() {
             from: lost,
             to: cap,
         };
-        let repaired = editor_core::resolve::apply_with_names(&doc, &repair, &ev, Tol::witness())
-            .expect("a repair")
-            .doc;
+        let repaired = doc.apply(&repair, Tol::witness()).expect("a repair").doc;
         let read = eval(&repaired).usable(measure).map(|v| v.payload.clone());
         assert!(
             matches!(read, Ok(ValuePayload::Measure { value, .. }) if value.abs() < 1e-12),

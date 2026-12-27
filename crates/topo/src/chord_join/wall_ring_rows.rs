@@ -36,7 +36,11 @@ pub(super) fn plain_readings(
     let mut said = Vec::new();
     for island in islands.iter().flatten() {
         for &p in &points {
-            match island.carrier.paths((p, island.q), band()) {
+            match island
+                .wall
+                .carrier
+                .paths((island.wall.point(p), island.q), band())
+            {
                 Ok(paths) => said.extend(paths.into_iter().map(|path| island.read(path, band()))),
                 Err(refusal) => said.push(Err(refusal)),
             }
@@ -67,8 +71,10 @@ pub(super) fn wall_side(
         {
             let guides = IslandReading::of_each_edge(body, newf, band())?;
             let guides = guides.iter().flatten().map(|guide| guide.q);
-            let detours = guides.flat_map(|q| island.carrier.detours((p, island.q), q, band()));
-            let paths = core::iter::once(island.carrier.paths((p, island.q), band()));
+            let p = island.wall.point(p);
+            let detours =
+                guides.flat_map(|q| island.wall.carrier.detours((p, island.q), q, band()));
+            let paths = core::iter::once(island.wall.carrier.paths((p, island.q), band()));
             for path in paths.chain(detours).flatten().flatten() {
                 let Ok(Some(sign)) = island.read(path, band()) else {
                     continue;

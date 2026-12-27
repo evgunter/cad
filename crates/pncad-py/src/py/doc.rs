@@ -3391,8 +3391,7 @@ impl Node {
     /// each, a straight extrude. The depth stays the distance between
     /// the two end planes, so a slide leans the body and changes neither
     /// plane nor the volume. A lean by an angle is a formula:
-    /// `depth * tan(lean)`. A leaning extrude takes a profile of straight
-    /// segments only: one holding an arc is refused at `evaluate`.
+    /// `depth * tan(lean)`.
     ///
     /// `DocEdit.set_param(node, "distance", expr)` is what moves the
     /// depth, and what makes it a named, editable number: a literal is

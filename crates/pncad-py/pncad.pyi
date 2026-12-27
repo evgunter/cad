@@ -2685,9 +2685,7 @@ class Node:
         along the profile's x and along its y, the node's `slide_x` and
         `slide_y` slots; left out, the extrude is straight. The depth
         stays the distance between the two end planes. A lean by an
-        angle is a formula, `depth * tan(lean)`. A leaning extrude
-        takes a profile of straight segments only: one holding an arc is
-        refused at `evaluate`.
+        angle is a formula, `depth * tan(lean)`.
 
         `DocEdit.set_param(node, "distance", expr)` moves the depth,
         and makes it a named, editable number: a literal is a new
