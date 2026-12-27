@@ -369,9 +369,10 @@ impl Axes {
 
     /// Of a ball or a rod and a torus, by the critical gap their pose
     /// decides.
-    const fn by_gap<T: Real>(on_axis: bool, gap: torus::TorusGap<T>) -> Self {
+    fn by_gap<T: Real>(on_axis: bool, gap: torus::TorusGap<T>) -> Self {
         match gap {
             _ if on_axis => Self::One,
+            torus::TorusGap::Transverse if torus::rv_mode() == 1 => Self::Unsaid,
             torus::TorusGap::Transverse => Self::Nowhere,
             torus::TorusGap::Tangent { .. } => Self::Unsaid,
         }

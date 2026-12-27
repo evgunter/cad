@@ -11387,6 +11387,7 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
                         geom_brep::CoaxialRead::OffAxis => {
                             return Err(match geom_brep::tangent_nowhere(&sa, &sb, band) {
                                 Ok(true) => NotTangent,
+                                Ok(false) if geom_brep::rv_mode() == 2 => NotTangent,
                                 Ok(false) | Err(_) => Unsupported,
                             });
                         }
@@ -11724,6 +11725,40 @@ pub fn rim_door<T: crate::props::AtRestPolicy>(
                 Err(TangencyFailure::Refused(e)) => RimDoor::Refused(e.kind()),
             };
             out.push((kinds, door));
+        }
+    }
+    out
+}
+
+/// Review instrument: every cross pair of faces with a torus through the glue
+/// door's own reading and record, boxes not asked.
+#[cfg(any(test, feature = "test-support"))]
+#[allow(clippy::panic, missing_docs, clippy::type_complexity)]
+pub fn rv_door<T: crate::props::AtRestPolicy>(
+    a: &crate::AtRestBody<T>,
+    b: &crate::AtRestBody<T>,
+    tol: geom_core::Tol,
+) -> Vec<([usize; 2], [geom::SurfaceKind; 2], String, geom_core::k_stats::Recorded)> {
+    let Ok(band) = Band::linear(tol) else { panic!("a band") };
+    let (a, b): (&Body<T>, &Body<T>) = (a, b);
+    let mut out = Vec::new();
+    for (i, fa) in a.face_views().map(|f| f.key()).collect::<Vec<_>>().into_iter().enumerate() {
+        for (j, fb) in b.face_views().map(|f| f.key()).collect::<Vec<_>>().into_iter().enumerate() {
+            let kinds = [a.proven_face(fa).expect_described().kind(), b.proven_face(fb).expect_described().kind()];
+            if !kinds.contains(&geom::SurfaceKind::Torus) {
+                continue;
+            }
+            if matches!(carrier_pair::carrier_pair_decided(a, fa, b, fb, band), Ok(Ok(PairVerdict::One(_)) | Err(_)) | Err(PairUnread::Extent(_))) {
+                continue;
+            }
+            let bracket = geom_core::k_stats::Bracket::open();
+            let word = geom_core::k_stats::read_candidate(glue::GLUE_PAIRS, [i, j], || {
+                match glue::distinct(a, fa, b, fb, band) {
+                    Ok((read, glue)) => (read, format!("{read:?} glued {}", glue.is_some())),
+                    Err(e) => (geom_core::k_stats::CandidateRead::Unread, format!("refused {:?}", e.kind())),
+                }
+            });
+            out.push(([i, j], kinds, word, bracket.finish()));
         }
     }
     out

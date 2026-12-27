@@ -527,7 +527,7 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// # Panics
 ///
 /// Where `fa` or `fb`, faces the glue door enumerated, does not resolve.
-fn distinct<T: Decide + crate::props::AtRestPolicy>(
+pub(in crate::boolean) fn distinct<T: Decide + crate::props::AtRestPolicy>(
     a: &Body<T>,
     fa: FaceKey,
     b: &Body<T>,
@@ -580,7 +580,7 @@ pub(super) fn overlapping_pairs<T: geom_brep::ScalarLanes>(
 }
 
 /// [`decided_glue`]'s face pairs.
-const GLUE_PAIRS: SearchSite = SearchSite::new(
+pub(in crate::boolean) const GLUE_PAIRS: SearchSite = SearchSite::new(
     "bool_glue_pairs",
     "the face pairs whose boxes meet, read for glue",
 );

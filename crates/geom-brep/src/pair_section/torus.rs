@@ -1128,6 +1128,20 @@ impl<T: Decide> CylinderTorusPose<T> {
     }
 }
 
+/// Review instrument: 0 the head, 1 main's readings, others mutants.
+pub static RV_MODE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(u32::MAX);
+/// The mode, from `RV_MODE` in the environment where none is set.
+pub fn rv_mode() -> u32 {
+    use std::sync::atomic::Ordering::Relaxed;
+    let m = RV_MODE.load(Relaxed);
+    if m != u32::MAX {
+        return m;
+    }
+    let m = std::env::var("RV_MODE").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
+    RV_MODE.store(m, Relaxed);
+    m
+}
+
 /// **Whether a ball or a rod is shown to touch a torus along no curve** by
 /// its radius and its place, before any reading of their gap. Not shown says
 /// nothing, and leaves nothing on the record; `false` for any other pair.
@@ -1148,6 +1162,9 @@ impl<T: Decide> CylinderTorusPose<T> {
 /// core's plane. Whichever fails shows it. A tilt that may be none rules
 /// nothing out by itself, since a coaxial rod touches along a parallel.
 pub fn shown_off_every_tube_circle<T: Decide>(a: &Surface<T>, b: &Surface<T>, band: Band) -> bool {
+    if rv_mode() == 1 {
+        return false;
+    }
     let (partner, ring) = match (Ring::of(a), Ring::of(b)) {
         (None, Some(ring)) => (a, ring),
         (Some(ring), None) => (b, ring),
@@ -1161,7 +1178,7 @@ pub fn shown_off_every_tube_circle<T: Decide>(a: &Surface<T>, b: &Surface<T>, ba
             let Some(line) = partner.axis_line() else {
                 return false;
             };
-            let at = line.foot(ring.center);
+            let at = if rv_mode() == 6 { line.origin } else { line.foot(ring.center) };
             let lean = Margin::levered(axis.dot(line.dir.get()), from(at));
             (radius.get(), at, Some(lean))
         }
@@ -1172,8 +1189,9 @@ pub fn shown_off_every_tube_circle<T: Decide>(a: &Surface<T>, b: &Surface<T>, ba
         geom_core::k_stats::decide(question, margin, band)
             .map(|sign| sign != Sign::Zero)
             .map_err(geom_core::Escalation::erased)
+            .or_else(|e| if rv_mode() == 4 { Ok(true) } else { Err(e) })
     };
-    let from_core = Vec2::new(rho - ring.big_r(), h).norm();
+    let from_core = if rv_mode() == 3 { (rho - ring.big_r()).abs() } else { Vec2::new(rho - ring.big_r(), h).norm() };
     let conditions = [
         Some((TorusPairRead::TubeRadius, Margin::of(radius - ring.r()))),
         Some((TorusPairRead::OnTheCore, Margin::of(from_core))),
@@ -1222,6 +1240,9 @@ pub fn tangent_nowhere<T: Decide>(
     b: &Surface<T>,
     band: Band,
 ) -> Result<bool, SectionError> {
+    if rv_mode() == 1 {
+        return Ok(false);
+    }
     let clear = |gap| matches!(gap, TorusGap::Transverse);
     geom_core::k_stats::asked_bare(TorusPairRead::NoCurve, || {
         if let Some(pose) = TorusTorusPose::decide(a, b, band) {
@@ -1230,7 +1251,7 @@ pub fn tangent_nowhere<T: Decide>(
         match super::ConeTorusPose::decide(a, b, band) {
             Some(pose) => Ok(match pose?.stance() {
                 super::KtStance::Apart(gap) => clear(gap),
-                super::KtStance::Coaxial { .. } | super::KtStance::Apex(_) => false,
+                super::KtStance::Coaxial { .. } | super::KtStance::Apex(_) => rv_mode() == 5,
             }),
             None => Ok(false),
         }

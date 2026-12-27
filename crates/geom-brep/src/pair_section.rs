@@ -169,7 +169,7 @@ pub use spline_pair::{KnownPair, KnownRow, SplinePairPose};
 pub use torus::{
     AxisPose, CtStance, CylinderTorusPose, Ring, SphereTorusPose, StStance, TorusGap,
     TorusPoseRefusal, TorusQuestion, TorusTorusPose, TtStance, Turn, axis_pose,
-    shown_off_every_tube_circle, tangent_nowhere,
+    shown_off_every_tube_circle, tangent_nowhere, RV_MODE, rv_mode,
 };
 pub use torus_arms::{Pinch, SquareWall, signs_across, signs_as};
 pub use torus_coincidence::{
