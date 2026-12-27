@@ -92,3 +92,9 @@ Rule 10's lines for single-reviewed units.
   centre is. A slow row was red on main from the merge. The review did not
   raise it, and the hosted runs left the slow set out. ATTEMPTS found it five
   hours later.
+- **2026-12-26, PR 11204** (SCALAR, M). It refused sound balls whose one loop
+  passes both poles and one of them twice: a hole on the revolve's seam, less a
+  wedge over both poles, until PR 11362. Of 2,537 results of 600 random scenes,
+  34 that built before it refused after. No row went red. The count of its own
+  that found nothing was over the faces of the fast sets, and no body there has
+  such a face. The review of PR 11306 met it the same day.
