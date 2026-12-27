@@ -59,7 +59,8 @@ A half-space whose plane leans by 0.1 to 0.95 ε over the section's radius is re
 the equator all of these build. At 0.99 and 0.9999 of the way to a pole many answer
 `JoinDesync { what: "a site lies on no component of its section" }`, whose text is "A/B lockstep
 invariant violated … (kernel bug or corrupt reduction)", for example (1, 1.5) at −0.9999 leaning by
-0.5 ε. Some at half height on longer shapes do too.
+0.5 ε. Some at half height on longer shapes do too. At ε 1.37e-12 the same words answer slabs that are square,
+10.5 to 20 ε below the pole, in most placements.
 
 The rim gate and the oracle agree that the circle is within ε of both surfaces, measured across them.
 A site is where the true plane meets the seam. Along the wall it stands off the circle by the same ε
@@ -99,13 +100,15 @@ BY-INSPECTION.
 - `crates/topo/src/boolean/reduce.rs`, `line_touch_inside` (about line 4744): "No other pair has
   this". A line's residual against a spheroid is convex too. The code is conservative.
 
-### NOTE 5. Two of my mutants survive every row that I ran
+### NOTE 5. Four of my mutants survive every row that I ran
 
 - The section's lever in `pair_section/conic_pairs.rs::plane_spheroid` read as the greatest radius of
   curvature and not the least. `least_spheroid_arm` has a unit row; its use here has none.
 - The graze's `bend` halved, or its `value` set to zero, in `pose.rs::discriminant`.
+- `splitting/neighborhood.rs:124` naming a spheroid as a sphere in the split's refusal.
 
-@@TOPO@@
+I ran the PR's rows and those of topo, geom-brep and sweep that name a spheroid, not the whole suites,
+so a row elsewhere may catch one. The body's 22 mutants are not these.
 
 ## The claims
 
@@ -113,7 +116,7 @@ BY-INSPECTION.
    off each; blocks beside the wall by a face or a corner, inside and out, 0 to ±1000 ε; two cuts in a
    row; planes along the axis; posts, bars and corners inside. Eight shapes from 1:100 to 100:1, sizes
    0.003 to 100, three placements, four ops, volumes against the closed form, at ε 1e-9. At 1e-6 and
-   1.37e-12 I read the slabs of the first four shapes. No panic. What builds within the band is a
+   1.37e-12 I read the slabs of the first three shapes. No panic. What builds within the band is a
    coincidence read as one. The rows my probe marked WRONG are the probe's: a block that did not cover
    the cap, and a slack with no area in it. Blocks clear by more than 10 ε, and planes through the
    axis, build and measure right. The operations type their result as at rest; I did not validate it a
@@ -143,8 +146,8 @@ BY-INSPECTION.
 10. **The tests can go red: mostly.** Of 17 mutants of mine, geom-brep's rows catch 2, 3, 4, 10, 11,
     12, 13, 14 and 17, and sweep's rows catch 21. Mutants 1 (the parallel's radius by the other form)
     and 5 (`u_ref` not projected again) also pass my oracle, so they are equivalent within the band.
-    18, 19 and 22 survive (NOTE 5). For 20 and 23 see the topo rows under "What I ran". The mutants
-    are in `review/mutants.patch`.
+    Topo's unit row catches 20 (the sector's normal read as a sphere's), which every sweep row passes,
+    and 21 too. 18, 19, 22 and 23 survive (NOTE 5). The mutants are in `review/mutants.patch`.
 
 ## Spec deviations
 
@@ -196,13 +199,12 @@ Exercised: Q1, Q2, Q3, Q4, Q5, Q6 and Q7. I did not exercise Q8. `*` marks what 
 
 Ran: the oracles on sections, lines and touches at ε 1e-6, 1e-9 and 1.37e-12; the boxed sections and
 lines; the base and head comparison; the boolean probes above; the PR's six sweep rows (at ε 1e-9, and
-at 1.37e-12) and the 29 rows of geom-brep that name a spheroid, clean and under mutants. The binaries
+at 1.37e-12), the 29 rows of geom-brep and the 21 unit rows of topo that name a spheroid, clean and
+under the mutants (topo's under 18 to 23 only). All pass clean. The binaries
 for all but the first oracles carry my mutants, switched off unless an environment variable is set.
 
-@@RAN@@
-
 Did not run: the whole suites, clippy, the doc gate, the slow set, and the boolean probes at ε 1e-6 and
-1.37e-12 beyond the slabs of the first four shapes. The chord-only reading of a line's run, which the
+1.37e-12 beyond the slabs of the first three shapes. The chord-only reading of a line's run, which the
 author filed, I did not measure.
 
 Two things about the run itself. The container restarted midway, which killed every process; the
