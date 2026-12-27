@@ -580,3 +580,78 @@ fn over_touch<T: Decide + crate::props::AtRestPolicy>(
     }
     Ok(kept)
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod rows {
+    use geom_core::k_stats::Bracket;
+    use geom_core::{Band, Decide, Interval, Point3, Tol};
+
+    use super::divide_at_touches;
+    use crate::boolean::{Cell, Cited, Contact, ContactRecords};
+    use crate::coincidence::Cites;
+    use crate::test_support::{FaceGeometry, prism_ops};
+    use crate::{Body, LoopTurnRead};
+
+    /// How many faces a prism's top comes apart into where its outline passes a
+    /// point twice, and whether a loop's turn is left open. One lobe of it is a
+    /// square's half and the other a dart `thick` over its middle either way, which
+    /// turns as an outline does where that is positive.
+    fn lobes<T: Decide + crate::AtRestPolicy>(thick: T) -> (usize, bool) {
+        let tol = Tol::witness();
+        let outline = [
+            (0.0, 0.0),
+            (2.0, -1.0),
+            (2.0, 1.0),
+            (0.0, 0.0),
+            (-2.0, 1.0),
+            (-4.0, 2.0),
+            (-2.0, 1.0),
+        ];
+        let mut body = Body::<T>::new();
+        let place = core::cell::Cell::new(0);
+        let at = |x: f64, y: f64, z: f64| {
+            // The dart's two corners over its middle, in the order drawn.
+            let nth = place.get();
+            place.set(nth + 1);
+            let off = match nth % outline.len() {
+                4 => thick,
+                6 => T::zero() - thick,
+                _ => T::zero(),
+            };
+            Point3::new(T::from_f64(x), T::from_f64(y) + off, T::from_f64(z))
+        };
+        let made = prism_ops(
+            &mut body,
+            &outline,
+            (0.0, 1.0),
+            at,
+            FaceGeometry::Certified,
+            tol,
+        );
+        let touch = [0, 3].map(|corner: usize| Cell::Vertex(made.struts[corner].vertex));
+        let mut records = ContactRecords::default();
+        let touch = Contact::new(&body, touch[0], touch[1]).unwrap();
+        records.push(Cited::new(touch, Cites::decided(0)));
+        let bracket = Bracket::open();
+        let band = Band::linear(tol).unwrap();
+        let (touches, left) = divide_at_touches(&mut body, records, band, tol).unwrap();
+        let open = bracket.finish().escalations;
+        let turn = LoopTurnRead::Turn.erased();
+        let open = open.iter().any(|e| e.predicate() == turn);
+        // The record is structure where the two vertices are one.
+        assert_eq!(left.rows().len(), 1 - touches.fused.rows().len());
+        (1 + touches.divided.len(), open)
+    }
+
+    /// **A turn that a box leaves in the band is left open on the record**, so the
+    /// box is no certificate: its members come apart there, or do not. Red where
+    /// the loop is left as it stands and the turn's escalation is dropped.
+    #[test]
+    fn a_box_whose_members_turn_either_way_is_left_open() {
+        let half = 1e-3;
+        assert_eq!(lobes(half), (2, false));
+        assert_eq!(lobes(-half), (1, false));
+        assert_eq!(lobes(Interval::from_bounds(-half, half)), (1, true));
+    }
+}
