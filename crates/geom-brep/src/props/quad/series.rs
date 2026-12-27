@@ -53,7 +53,7 @@ pub(super) const W_PANEL: usize = 66;
 
 /// The panels are settled where their remainders' widths come to at most this
 /// share of the integrand's magnitude ([`size`]).
-const SETTLED: f64 = 1.0 / (1u64 << 46) as f64;
+pub(super) const SETTLED: f64 = 1.0 / (1u64 << 46) as f64;
 
 /// The jet of `G/w³` over the piece `s` of `[0, 1]`, `None` where `w` is not
 /// certified positive there.

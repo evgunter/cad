@@ -147,7 +147,7 @@ fn strip_rows(
 }
 
 /// The Bernstein row of the derivative on `[0, 1]` of `row`'s polynomial.
-fn differences(row: &[Interval]) -> Vec<Interval> {
+pub(super) fn differences(row: &[Interval]) -> Vec<Interval> {
     #[allow(clippy::cast_precision_loss)]
     let degree = pt((row.len() - 1) as f64);
     row.windows(2).map(|w| (w[1] - w[0]) * degree).collect()

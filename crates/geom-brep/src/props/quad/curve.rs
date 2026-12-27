@@ -1,0 +1,547 @@
+//! **A trim image's pieces read along themselves** and not along their
+//! chords: `∫ G_f du` over a polynomial arc `(u(t), v(t))` in a chart whose
+//! weights stand still along `v`, where `G_f(u, v) = ∫_{v₀}^{v} f(u, s) ds` is
+//! the column that Green's theorem integrates. A straight rim is read by
+//! [`super::strip`]; this is for the curve that a cut leaves in a wall.
+//!
+//! # The arc of a piece
+//!
+//! A round cuts an image in a count of pieces that is its own, whatever knots
+//! the image is stored on. So a piece can span many of them and be no one
+//! polynomial, and what is integrated is a polynomial beside it, of the
+//! image's own degree, through points of it ([`Arc::beside`]). Any polynomial
+//! would do. What lies between the two is bounded and paid for, as the lune
+//! between a piece and its chord is: with `e` the piece less the arc, the
+//! straight-line homotopy between them sweeps at most
+//!
+//! ```text
+//! sup|e_v|·Var(u) + sup|e_u|·Var(v) + ½(sup|e_v|·Var(e_u) + sup|e_u|·Var(e_v))
+//! ```
+//!
+//! of the chart, the ends' connectors on its boundary, and each term is read
+//! off control points on the piece's own knots. On a smooth curve of degree
+//! `d` it falls as the piece's length to the `d + 1`, where a chord's falls as
+//! its square; and a piece of one span is its arc, but for rounding.
+//!
+//! # The integral along an arc
+//!
+//! On a cell of the chart, a span of `u` by one of `v`, let `x` and `y` run
+//! over `[0, 1]`. There `f = N/w³` with `w` a function of `u` alone, so
+//!
+//! ```text
+//! ∫ G_f du = ∫ H(x, y)/w(x)³ dx,   H(x, y) = H₀(x) + ∫₀^y N ds,
+//! N = ⟨A, A_x × A_y⟩,              H₀(x) = the whole spans of v below,
+//! ```
+//!
+//! and `H` is one polynomial in `x` and `y`, whose Bernstein coefficients are
+//! products and sums of the chart's own ([`Cell`]). Along the arc the
+//! integrand is a smooth function whose Taylor coefficients the jets carry,
+//! and it is integrated by them ([`crate::props::taylor`]): on a panel about
+//! `c`, the terms at `c` exactly, and the last coefficient, enclosed over the
+//! whole panel, as the remainder.
+//!
+//! **A panel lies in one cell of the chart**, where `H` is one polynomial. One
+//! that meets a knot line is halved. The last of them, where the arc crosses
+//! the line, is so short that `sup|G_f|` times how far `u` runs over it is a
+//! rounding of the whole, and that bounds it. An arc that runs along a knot
+//! line does not get there within the count of panels ([`PANELS`]), and has no
+//! answer: its piece takes its chord.
+
+use core::cell::OnceCell;
+
+use geom_core::interval::certification::Certification;
+use geom_core::interval::{Interval, certified_hi, certified_lo};
+use geom_core::spline::KnotVector;
+use geom_core::spline::derivative::grid_product;
+use geom_core::spline::pieces::binomials;
+
+use super::net::{PatchNet, widen};
+use super::series::SETTLED;
+use super::strip::{cell_of, differences};
+use crate::props::bernstein::{Place, TaylorRows};
+use crate::props::bracket::{mid, pt};
+use crate::props::taylor::{Jet, moments, on_a_piece};
+
+/// The Taylor coefficients carried, the remainder's last.
+// work-bound: unspendable — no loop: the coefficients of a jet, and how many panels a span takes turns on how many
+const CARRIED: usize = 9;
+
+/// The panels that one arc reads at most, the halved ones among them.
+// work-bound: construction — an arc that they do not settle has no answer here, and its piece takes its chord
+const PANELS: usize = 256;
+
+/// Weight of one panel, in the unit where ten are 9.1 µs.
+// work-bound: unspendable — no loop: what a panel is charged
+const W_PANEL: usize = 165;
+
+/// Weight of one arc, in the unit where ten are 9.1 µs: two panels, which is
+/// what a piece of a cut's image takes on a lofted wall.
+// work-bound: unspendable — no loop: what an arc is charged
+pub(super) const W_ARC: usize = 2 * W_PANEL;
+
+type Series = Jet<CARRIED>;
+
+/// **`H` on one cell of the chart, and `w³`'s root** (module docs): the
+/// Bernstein coefficients, each times its basis's binomials.
+struct Cell {
+    /// Row by row in `x`, `along_y` to a row.
+    h: Vec<Interval>,
+    along_y: usize,
+    /// In `x`; the one weight of a polynomial chart is one.
+    w: Vec<Interval>,
+}
+
+/// `x⁰ ..= xⁿ` and `(1 − x)⁰ ..= (1 − x)ⁿ`.
+struct Powers {
+    up: Vec<Series>,
+    down: Vec<Series>,
+}
+
+impl Powers {
+    fn of(x: Series, n: usize) -> Self {
+        let powers = |x: Series| {
+            core::iter::successors(Some(Jet::cst(Interval::one())), |&y| Some(y.mul(x)))
+                .take(n + 1)
+                .collect()
+        };
+        Self {
+            up: powers(x),
+            down: powers(Jet::cst(Interval::one()).sub(x)),
+        }
+    }
+
+    /// `xⁱ·(1 − x)ⁿ⁻ⁱ`.
+    fn basis(&self, n: usize, i: usize) -> Series {
+        self.up[i].mul(self.down[n - i])
+    }
+}
+
+impl Cell {
+    /// `H/w³` along `(x, y)`; `None` where `w` is not certified positive.
+    fn along(&self, x: Series, y: Series) -> Option<Series> {
+        let (n, m) = (self.h.len() / self.along_y - 1, self.along_y - 1);
+        let (in_x, in_y) = (Powers::of(x, n), Powers::of(y, m));
+        let by: Vec<Series> = (0..=m).map(|j| in_y.basis(m, j)).collect();
+        let none = Jet::cst(Interval::zero());
+        let mut h = none;
+        for (i, row) in self.h.chunks_exact(self.along_y).enumerate() {
+            let inner = (row.iter().zip(&by)).fold(none, |sum, (&c, b)| sum.add(b.scale(c)));
+            h = h.add(inner.mul(in_x.basis(n, i)));
+        }
+        if let [w] = self.w[..] {
+            let v = Interval::one() / w.powi(3);
+            return Some(h.scale(v));
+        }
+        let p = self.w.len() - 1;
+        let w = (self.w.iter().enumerate())
+            .fold(none, |sum, (i, &c)| sum.add(in_x.basis(p, i).scale(c)));
+        (w.0[0].is_certified() && certified_lo(w.0[0]) > 0.0).then(|| {
+            let v = w.recip();
+            h.mul(v.sqr().mul(v))
+        })
+    }
+}
+
+/// **A chart whose weights stand still along `v`, as an image is read over
+/// it**: its cells, each formed when an image first enters its `u` span.
+pub(super) struct Columns<'n> {
+    knots: (&'n KnotVector, &'n KnotVector),
+    breaks: (Vec<f64>, Vec<f64>),
+    /// Each channel of `A` by `u` index and then `v` span, its Bernstein row
+    /// along `v`.
+    rows: [Vec<Vec<Vec<Interval>>>; 3],
+    /// The weights along `u`; `None` on a polynomial chart.
+    weights: Option<Vec<Interval>>,
+    /// By `u` span and then `v` span.
+    cells: Vec<OnceCell<Option<Vec<Cell>>>>,
+}
+
+impl<'n> Columns<'n> {
+    /// `None` where the weights move along `v`, or a direction has no degree.
+    pub(super) fn of(net: &'n PatchNet<'_>) -> Option<Self> {
+        let (kv_u, kv_v) = (net.knots_u(), net.knots_v());
+        if !net.weights_constant_along_v() || kv_u.degree() == 0 || kv_v.degree() == 0 {
+            return None;
+        }
+        let a = if net.is_rational() {
+            net.homogeneous()
+        } else {
+            net.positions()
+        };
+        let (nu, nv) = (kv_u.control_count(), kv_v.control_count());
+        let row = |k: usize, i: usize| -> Option<Vec<Vec<Interval>>> {
+            let channels = a.channels();
+            let line: Vec<Interval> = (0..nv).map(|j| channels[k].net().get(i, j)).collect();
+            Some(
+                kv_v.with_coeffs(&line)?
+                    .bernstein_spans(&[])
+                    .spans()
+                    .to_vec(),
+            )
+        };
+        let channel = |k: usize| (0..nu).map(|i| row(k, i)).collect::<Option<Vec<_>>>();
+        let weights = net.is_rational().then(|| {
+            let w = net.weight_net();
+            let [w, ..] = w.channels();
+            (0..nu).map(|i| w.net().get(i, 0)).collect()
+        });
+        let breaks: (Vec<f64>, Vec<f64>) =
+            (kv_u.breakpoints().collect(), kv_v.breakpoints().collect());
+        Some(Self {
+            knots: (kv_u, kv_v),
+            cells: (1..breaks.0.len()).map(|_| OnceCell::new()).collect(),
+            breaks,
+            rows: [channel(0)?, channel(1)?, channel(2)?],
+            weights,
+        })
+    }
+
+    /// The cells over the `u` span `i`, by `v` span.
+    fn column(&self, i: usize) -> Option<&Vec<Cell>> {
+        self.cells[i].get_or_init(|| self.formed(i)).as_ref()
+    }
+
+    fn formed(&self, i: usize) -> Option<Vec<Cell>> {
+        let (kv_u, kv_v) = self.knots;
+        let (p, q) = (kv_u.degree(), kv_v.degree());
+        let (lo, hi) = (self.breaks.0[i], self.breaks.0[i + 1]);
+        let along_u = |line: &[Interval]| -> Option<Vec<Interval>> {
+            let spans = kv_u.with_coeffs(line)?.bernstein_spans_between(lo, hi);
+            spans.spans().first().cloned()
+        };
+        let scaled = |row: Vec<Interval>| -> Vec<Interval> {
+            let by = binomials::<Interval>(row.len() - 1);
+            row.into_iter().zip(by).map(|(c, n)| c * n).collect()
+        };
+        let w = match &self.weights {
+            None => vec![Interval::one()],
+            Some(w) => scaled(along_u(w)?),
+        };
+        // `H₀`'s row along `x`, of `N`'s degree there.
+        let mut below = vec![Interval::zero(); 3 * p];
+        let mut out = Vec::with_capacity(self.breaks.1.len() - 1);
+        for j in 0..self.breaks.1.len() - 1 {
+            // Each channel's grid on the cell, `y` innermost.
+            let grid = |k: usize| -> Option<Vec<Interval>> {
+                let columns = (0..=q)
+                    .map(|b| {
+                        let line: Vec<Interval> =
+                            self.rows[k].iter().map(|rows| rows[j][b]).collect();
+                        along_u(&line)
+                    })
+                    .collect::<Option<Vec<_>>>()?;
+                Some(
+                    (0..=p)
+                        .flat_map(|a| columns.iter().map(move |c| c[a]))
+                        .collect(),
+                )
+            };
+            let a = [grid(0)?, grid(1)?, grid(2)?];
+            let n = triple(&a, (p, q))?;
+            #[allow(clippy::cast_precision_loss)]
+            let share = pt((3 * q) as f64);
+            let mut h = Vec::with_capacity(3 * p * (3 * q + 1));
+            for (row, under) in n.chunks_exact(3 * q).zip(&mut below) {
+                h.push(*under);
+                for &c in row {
+                    *under = *under + c / share;
+                    h.push(*under);
+                }
+            }
+            let (in_x, in_y) = (
+                binomials::<Interval>(3 * p - 1),
+                binomials::<Interval>(3 * q),
+            );
+            for (row, nx) in h.chunks_exact_mut(3 * q + 1).zip(in_x) {
+                for (c, ny) in row.iter_mut().zip(&in_y) {
+                    *c = *c * (nx * *ny);
+                }
+            }
+            out.push(Cell {
+                h,
+                along_y: 3 * q + 1,
+                w: w.clone(),
+            });
+        }
+        Some(out)
+    }
+
+    /// **`∫ G_f du` along the polynomial arc of Bernstein rows `u` and `v`**.
+    /// `reach` bounds `|G_f|` wherever the arc runs. `None` where it does not
+    /// settle in [`PANELS`], and where a reading does not certify. Beside the
+    /// answer, the work that it took, answered or not.
+    pub(super) fn along(&self, arc: &Arc, reach: f64) -> (Option<Interval>, usize) {
+        let mut panels = 0;
+        let read = self.read(arc, reach, &mut panels);
+        (read, panels * W_PANEL)
+    }
+
+    fn read(&self, arc: &Arc, reach: f64, panels: &mut usize) -> Option<Interval> {
+        let (lo, hi) = self.knots.0.domain();
+        let unit = SETTLED * reach * (hi - lo);
+        let row = |row: &[f64]| -> Vec<Interval> { row.iter().map(|&x| pt(x)).collect() };
+        let span = Span::of(&row(&arc.u), &row(&arc.v));
+        let mut total = Interval::zero();
+        let mut open = vec![(0.5, 0.5)];
+        let mut left = PANELS;
+        while let Some((c, r)) = open.pop() {
+            if left == 0 {
+                return None;
+            }
+            left -= 1;
+            *panels += 1;
+            match self.panel(&span, (c, r))? {
+                Panel::Read(value, remainder) if remainder.width() <= unit * 2.0 * r => {
+                    total = total + value + remainder;
+                }
+                Panel::Across { run } if run * reach <= unit => {
+                    total = widen(total, run * reach);
+                }
+                _ => open.extend([(c + 0.5 * r, 0.5 * r), (c - 0.5 * r, 0.5 * r)]),
+            }
+        }
+        total.is_certified().then_some(total)
+    }
+
+    /// The panel about `c`, `r` to each side, of an image's span.
+    fn panel(&self, span: &Span, (c, r): (f64, f64)) -> Option<Panel> {
+        let whole = span.at(Interval::from_bounds(c - r, c + r));
+        let cell = |breaks: &[f64], x: Interval| {
+            let (lo, hi) = cell_of(breaks, mid(x));
+            let inside = lo <= certified_lo(x) && certified_hi(x) <= hi;
+            (inside, lo, hi)
+        };
+        let (u_in, u_lo, u_hi) = cell(&self.breaks.0, whole.u.0[0]);
+        let (v_in, v_lo, v_hi) = cell(&self.breaks.1, whole.v.0[0]);
+        if !(u_in && v_in) {
+            let run = certified_hi(pt(whole.du.0[0].mag()) * pt(2.0 * r));
+            return Some(Panel::Across { run });
+        }
+        let i = self.breaks.0.partition_point(|b| *b <= u_lo) - 1;
+        let j = self.breaks.1.partition_point(|b| *b <= v_lo) - 1;
+        let cell = self.column(i)?.get(j)?;
+        let (by_u, by_v) = (
+            Interval::one() / (pt(u_hi) - pt(u_lo)),
+            Interval::one() / (pt(v_hi) - pt(v_lo)),
+        );
+        let integrand = |at: &Along| {
+            let x = at.u.sub(Jet::cst(pt(u_lo))).scale(by_u);
+            let y = at.v.sub(Jet::cst(pt(v_lo))).scale(by_v);
+            Some(cell.along(x, y)?.mul(at.du.scale(by_u)))
+        };
+        let (at, over) = (integrand(&span.at(pt(c)))?, integrand(&whole)?);
+        let (value, remainder) = on_a_piece(&at, &over, &moments(pt(r), pt(-r)));
+        Some(Panel::Read(value, remainder))
+    }
+}
+
+/// What a panel reads.
+enum Panel {
+    /// In one cell of the chart: the terms, and the remainder.
+    Read(Interval, Interval),
+    /// Not in one cell, `u` running at most `run` over it.
+    Across { run: f64 },
+}
+
+/// One span of an image: `u`, `v` and `u′` over `[0, 1]`.
+struct Span {
+    u: TaylorRows<CARRIED>,
+    v: TaylorRows<CARRIED>,
+    du: TaylorRows<CARRIED>,
+}
+
+/// The three of them at a place, or over a piece.
+struct Along {
+    u: Series,
+    v: Series,
+    du: Series,
+}
+
+impl Span {
+    fn of(u: &[Interval], v: &[Interval]) -> Self {
+        let slope = differences(u);
+        let still = [Interval::zero()];
+        Self {
+            u: TaylorRows::of(u),
+            v: TaylorRows::of(v),
+            du: TaylorRows::of(if slope.is_empty() { &still } else { &slope }),
+        }
+    }
+
+    fn at(&self, s: Interval) -> Along {
+        let place = Place::of(s, self.u.degree());
+        Along {
+            u: Jet(self.u.over(&place)),
+            v: Jet(self.v.over(&place)),
+            du: Jet(self.du.over(&place)),
+        }
+    }
+}
+
+/// The grid of `⟨a, a_x × a_y⟩`, `a` three grids of bidegree `(p, q)`: of
+/// bidegree `(3p − 1, 3q − 1)`.
+fn triple(a: &[Vec<Interval>; 3], (p, q): (usize, usize)) -> Option<Vec<Interval>> {
+    let nv = q + 1;
+    #[allow(clippy::cast_precision_loss)]
+    let (by_p, by_q) = (pt(p as f64), pt(q as f64));
+    let a_x = a.each_ref().map(|g| -> Vec<Interval> {
+        (g.iter().zip(&g[nv..]))
+            .map(|(&x, &y)| (y - x) * by_p)
+            .collect()
+    });
+    let a_y = a.each_ref().map(|g| -> Vec<Interval> {
+        (g.chunks_exact(nv))
+            .flat_map(|row| row.windows(2).map(|w| (w[1] - w[0]) * by_q))
+            .collect()
+    });
+    let mut out: Option<Vec<Interval>> = None;
+    for (k, own) in a.iter().enumerate() {
+        let (i, j) = ((k + 1) % 3, (k + 2) % 3);
+        let x = grid_product((&a_x[i], nv), (&a_y[j], q))?;
+        let y = grid_product((&a_x[j], nv), (&a_y[i], q))?;
+        let cross: Vec<Interval> = x.into_iter().zip(y).map(|(x, y)| x - y).collect();
+        let term = grid_product((own, nv), (&cross, 2 * q))?;
+        out = Some(match out {
+            None => term,
+            Some(sum) => sum.into_iter().zip(term).map(|(s, t)| s + t).collect(),
+        });
+    }
+    out
+}
+
+/// **The arc that is read for a piece of an image** (module docs).
+pub(super) struct Arc {
+    /// Its Bernstein rows.
+    pub(super) u: Vec<f64>,
+    pub(super) v: Vec<f64>,
+    /// The chart area between it and the piece.
+    pub(super) beside: f64,
+}
+
+impl Arc {
+    /// The polynomial of the piece's degree from `a` to `b`, the piece's ends
+    /// as the walk holds them, through the middles of points of the piece
+    /// spread evenly between. The piece is its control points on `knots`,
+    /// clamped, in the walk's direction. `None` where its degree is past
+    /// [`MOST_POINTS`], or where the knots are no such vector.
+    pub(super) fn beside(
+        knots: &[f64],
+        control: &[(Interval, Interval)],
+        (a, b): ((f64, f64), (f64, f64)),
+    ) -> Option<Self> {
+        let d = knots.len().checked_sub(control.len() + 1)?;
+        if d == 0 || d > MOST_POINTS || control.len() <= d {
+            return None;
+        }
+        let (lo, hi) = (knots[0], knots[knots.len() - 1]);
+        let kv = KnotVector::clamped(knots.to_vec(), d).ok()?;
+        let axis = |of: fn(&(Interval, Interval)) -> Interval, (from, to): (f64, f64)| {
+            let own: Vec<Interval> = control.iter().map(of).collect();
+            let middles: Vec<f64> = own.iter().map(|&x| mid(x)).collect();
+            #[allow(clippy::cast_precision_loss)]
+            let through: Vec<f64> = (0..=d)
+                .map(|k| match k {
+                    0 => from,
+                    k if k == d => to,
+                    k => value(&kv, &middles, lo + (hi - lo) * (k as f64 / d as f64)),
+                })
+                .collect();
+            let row = bernstein_through(&through);
+            // The arc's control points on the piece's knots: its blossom at
+            // each run of `d` of them.
+            let at = |t: f64| (pt(t) - pt(lo)) / (pt(hi) - pt(lo));
+            let off: Vec<Interval> = (own.iter().enumerate())
+                .map(|(i, &x)| {
+                    let mut c: Vec<Interval> = row.iter().map(|&x| pt(x)).collect();
+                    for &t in &knots[i + 1..=i + d] {
+                        let s = at(t);
+                        c = c.windows(2).map(|w| w[0] + (w[1] - w[0]) * s).collect();
+                    }
+                    x - c[0]
+                })
+                .collect();
+            let most = off
+                .iter()
+                .fold(pt(0.0), |m, x| Interval::hull(m, pt(x.mag())));
+            let own: Vec<Interval> = row.iter().map(|&x| pt(x)).collect();
+            (row, most, variation(&own), variation(&off))
+        };
+        let (u, e_u, var_u, var_e_u) = axis(|p| p.0, (a.0, b.0));
+        let (v, e_v, var_v, var_e_v) = axis(|p| p.1, (a.1, b.1));
+        let half = pt(0.5);
+        let beside =
+            certified_hi(e_v * var_u + e_u * var_v + (e_v * var_e_u + e_u * var_e_v) * half);
+        beside.is_finite().then_some(Self { u, v, beside })
+    }
+}
+
+/// The highest degree of an image that an arc is put beside: past it the
+/// points it goes through, evenly spread, say its middle ill.
+// work-bound: construction — a piece of a higher degree takes its chord
+const MOST_POINTS: usize = 8;
+
+/// `Σ|Δ|`, an upper bound on how far the curve of these coefficients runs.
+fn variation(row: &[Interval]) -> Interval {
+    row.windows(2)
+        .fold(Interval::zero(), |sum, w| sum + pt((w[1] - w[0]).mag()))
+}
+
+/// The spline of coefficients `row` on `kv` at `t`, as a number: it says where
+/// the arc is put, and proves nothing.
+fn value(kv: &KnotVector, row: &[f64], t: f64) -> f64 {
+    let (p, knots) = (kv.degree(), kv.knots());
+    let span = (knots.partition_point(|k| *k <= t) - 1).clamp(p, row.len() - 1);
+    let mut d: Vec<f64> = row[span - p..=span].to_vec();
+    for r in 1..=p {
+        for j in (r..=p).rev() {
+            let (lo, hi) = (knots[span - p + j], knots[span + 1 + j - r]);
+            let s = if hi > lo { (t - lo) / (hi - lo) } else { 0.0 };
+            d[j] = d[j - 1] + (d[j] - d[j - 1]) * s;
+        }
+    }
+    d[p]
+}
+
+/// The Bernstein row of the polynomial with the values `through` at even
+/// steps of `[0, 1]`, as numbers; the first and the last are kept.
+fn bernstein_through(through: &[f64]) -> Vec<f64> {
+    let d = through.len() - 1;
+    if d < 2 {
+        return through.to_vec();
+    }
+    let binomials: Vec<f64> = binomials(d);
+    #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
+    #[allow(clippy::cast_possible_wrap)]
+    let basis = |k: usize, i: usize| {
+        let s = k as f64 / d as f64;
+        binomials[i] * s.powi(i as i32) * (1.0 - s).powi((d - i) as i32)
+    };
+    // Gauss's elimination on the inner points.
+    let mut rows: Vec<Vec<f64>> = (1..d)
+        .map(|k| {
+            let ends = basis(k, 0) * through[0] + basis(k, d) * through[d];
+            let mut row: Vec<f64> = (1..d).map(|i| basis(k, i)).collect();
+            row.push(through[k] - ends);
+            row
+        })
+        .collect();
+    let n = d - 1;
+    for i in 0..n {
+        let pivot = (i..n)
+            .max_by(|&a, &b| rows[a][i].abs().total_cmp(&rows[b][i].abs()))
+            .unwrap_or(i);
+        rows.swap(i, pivot);
+        for k in i + 1..n {
+            let by = rows[k][i] / rows[i][i];
+            for j in i..=n {
+                rows[k][j] -= by * rows[i][j];
+            }
+        }
+    }
+    let mut out = through.to_vec();
+    for i in (0..n).rev() {
+        let known: f64 = (i + 1..n).map(|j| rows[i][j] * out[j + 1]).sum();
+        out[i + 1] = (rows[i][n] - known) / rows[i][i];
+    }
+    out
+}
