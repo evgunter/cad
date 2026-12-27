@@ -10124,7 +10124,9 @@ fn door_one<'g, T: geom_brep::ScalarLanes + 'g>(
 /// notch or hole) are not shown so
 /// (`work/boxfinish/a-face-in-anothers-notch-is-not-shown-clear-of-it.md`).
 ///
-/// It leaves nothing on the record: what rests on it is the caller's.
+/// It leaves nothing on the record: what rests on it is the caller's. It is asked
+/// behind Door 1 and not ahead of it (`separating::unparted`'s order), since only a
+/// pair that Door 1 does not decide has to pay for it.
 ///
 /// # Errors
 ///
