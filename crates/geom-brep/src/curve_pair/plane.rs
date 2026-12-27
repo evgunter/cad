@@ -483,13 +483,14 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
         let open = read.look().as_ref().is_err_and(|refusal| {
             !matches!(refusal.fault.kind(), MeetKind::Fault { .. })
                 && refusal.beside.is_empty()
-                && !refusal.meets(|m| !at_vertex(m))
+                && (crate::q9_mutant() == 3 || !refusal.meets(|m| !at_vertex(m)))
         });
         let parted = || {
             let up = Some(Vec3::unit_z());
-            parted_past_ends(a, b, &self.vertices, up, PARTED_VISITS, band)
+            let visits = if crate::q9_mutant() == 9 { 16 } else { PARTED_VISITS };
+            parted_past_ends(a, b, &self.vertices, up, visits, band)
         };
-        if !(open && first_road(true, || Ok(parted()))) {
+        if !(open && crate::q9_mutant() != 20 && first_road(true, || Ok(parted()))) {
             return read.splice();
         }
         read.dropped_under("F84").or_else(|refusal| {

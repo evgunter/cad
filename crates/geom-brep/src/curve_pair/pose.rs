@@ -3033,9 +3033,23 @@ fn line_beside_conic<T: geom::StoresFoot>(
             // `n̂ × m = −û`, so of the two roots `range` reads the one past the crest
             // first, which is the one behind along `û`.
             let mut read = range.roots();
-            if let Some(seen) = roots_from(k, &unit, known.iter().map(|c| c.point)) {
+            let seen = roots_from(k, &unit, known.iter().map(|c| c.point))
+                .filter(|_| crate::q9_mutant() != 5)
+                .map(|[p, q]| if crate::q9_mutant() == 6 { [q, p] } else { [p, q] });
+            if let Some(seen) = seen {
                 for (theta, point) in read.iter_mut().zip(seen) {
-                    if let Some(seen) = named_in(k.azimuth(point).near(*theta), *theta) {
+                    let named = if crate::q9_mutant() == 7 {
+                        Some(k.azimuth(point).near(*theta))
+                    } else {
+                        named_in(k.azimuth(point).near(*theta), *theta)
+                    };
+                    if crate::q9_mutant() == 8 {
+                        if let Some(seen) = named {
+                            *theta = seen;
+                        }
+                        continue;
+                    }
+                    if let Some(seen) = named {
                         // The carriers' own first, which a point scalar keeps: `seen`
                         // went through a point of the scene, whose rounding a thin
                         // ellipse's angle takes over its shorter semi-axis.

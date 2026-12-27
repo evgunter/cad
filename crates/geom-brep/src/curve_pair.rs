@@ -2327,6 +2327,8 @@ mod found_meeting_rows;
 #[cfg(test)]
 mod in_one_plane_rows;
 #[cfg(test)]
+mod review_q9_probes;
+#[cfg(test)]
 mod joint_rows;
 #[cfg(test)]
 mod kind_rows;

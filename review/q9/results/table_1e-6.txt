@@ -1,0 +1,76 @@
+('corner', 'after', 'refused', 'back') 121
+('corner', 'after', 'refused', 'good') 13
+('corner', 'after', 'refused', 'never') 1256
+('corner', 'before', 'refused', 'back') 121
+('corner', 'before', 'refused', 'good') 93
+('corner', 'before', 'refused', 'never') 1256
+('corner', 'newly clear', 'seg clear') 80
+('corner', 'newly clear', 'seg not') 380
+('corner', 'seg clear') 16210
+('draw', 'newly clear', 'seg clear') 177
+('draw', 'newly clear', 'seg not') 414
+('draw', 'now answered') 177
+('draw', 'seg clear') 8317
+('draw', 'still refused') 42
+('rivals', 'newly clear', 'seg clear') 4
+('rivals', 'newly clear', 'seg not') 86
+('rivals', 'now answered') 4
+('rivals', 'seg clear') 9997
+moved (source, before, after): {('corner', 'refused', 'clear'): 460, ('draw', 'refused', 'clear'): 591, ('rivals', 'refused', 'clear'): 90}
+newly clear and wrong by the oracle: 0
+still refused, parting for good or apart: 55
+('corner4804', 10.001, 'refused:Escalated(Indeterminate{margin:MarginDiag(Value(6.52')
+('corner7396', 10.0045, 'refused:Escalated(Indeterminate{margin:MarginDiag(Value(9.05')
+('corner8692', 10.0107, 'refused:Escalated(Indeterminate{margin:MarginDiag(Value(6.98')
+('corner9776', 10.0088, 'refused:Escalated(Indeterminate{margin:MarginDiag(Value(6.73')
+('corner10468', 10.0149, 'refused:Escalated(Indeterminate{margin:MarginDiag(Value(8.54')
+('corner10514', 10.0076, 'refused:Escalated(Indeterminate{margin:MarginDiag(Value(5.69')
+('corner12398', 10.0184, 'refused:Escalated(Indeterminate{margin:MarginDiag(Value(7.94')
+('corner14002', 10.006, 'refused:Escalated(Indeterminate{margin:MarginDiag(Value(8.13')
+('corner18994', 10.0074, 'refused:Escalated(Indeterminate{margin:MarginDiag(Value(6.31')
+('corner21616', 10.0003, 'refused:Escalated(Indeterminate{margin:MarginDiag(Value(4.68')
+('corner21922', 10.0008, 'refused:Escalated(Indeterminate{margin:MarginDiag(Value(5.65')
+('corner23004', 10.0018, 'refused:Escalated(Indeterminate{margin:MarginDiag(Value(7.88')
+('corner34246', 10.0007, 'refused:Escalated(Indeterminate{margin:MarginDiag(Value(7.47')
+('draw1725', [10.0, 10.0], 'refused:Unsettled(Meter{row:"geom_brep::EdgePairPose::Offset')
+('draw1939', [10.0, 10.0], 'refused:Unsettled(Meter{row:"geom_brep::EdgePairPose::Offset')
+('draw1953', [9.9586, 9.9586], 'refused:Escalated(Indeterminate{margin:MarginDiag(Value(9.99')
+('draw2225', [118.9419, 10.0], 'refused:Escalated(Indeterminate{margin:MarginDiag(Value(9.99')
+('draw2382', [10.0, 10.0021], 'refused:Unsettled(Meter{row:"geom_brep::EdgePairPose::Offset')
+('draw2668', [10.1969, 10.0], 'refused:Escalated(Indeterminate{margin:MarginDiag(Value(9.99')
+('draw2890', [11.7755, 10.0], 'refused:Escalated(Indeterminate{margin:MarginDiag(Value(9.99')
+('draw2899', [10.0, 10.0], 'refused:Escalated(Indeterminate{margin:MarginDiag(Value(9.31')
+('draw2910', [10.0, 10.0], 'refused:Escalated(Indeterminate{margin:MarginDiag(Value(9.98')
+('draw6036', [9.9955, 9.9955], 'refused:Unsettled(Meter{row:"geom_brep::EdgePairPose::Offset')
+('draw6610', [10.0, 10.0], 'refused:Escalated(Indeterminate{margin:MarginDiag(Value(9.99')
+('draw7011', [10.0, 10.0], 'refused:Unsettled(Meter{row:"geom_brep::EdgePairPose::Offset')
+('draw8206', [10.0015, 9.9999], 'refused:Escalated(Indeterminate{margin:MarginDiag(Value(9.99')
+('draw8338', [10.0001, 10.0], 'refused:Unsettled(Meter{row:"geom_brep::EdgePairPose::Offset')
+('draw8659', [10.0, 10.0], 'refused:Escalated(Indeterminate{margin:MarginDiag(Value(9.99')
+('draw8957', [10.0, 10.0], 'refused:Escalated(Indeterminate{margin:MarginDiag(Value(9.75')
+('draw9776', [10.0, 10.0], 'refused:Escalated(Indeterminate{margin:MarginDiag(Value(7.69')
+('draw10582', [10.0008, 10.0], 'refused:Escalated(Indeterminate{margin:MarginDiag(Value(9.99')
+('draw12250', [10.0014, 10.0], 'refused:Unsettled(Meter{row:"geom_brep::EdgePairPose::Offset')
+('draw13512', [10.0009, 10.0], 'refused:Escalated(Indeterminate{margin:MarginDiag(Value(9.99')
+('draw13513', [10.0, 10.0], 'refused:Unsettled(Meter{row:"geom_brep::EdgePairPose::Offset')
+('draw14010', [10.0514, 10.0], 'refused:Escalated(Indeterminate{margin:MarginDiag(Value(9.99')
+('draw14916', [10.0133, 10.0], 'refused:Escalated(Indeterminate{margin:MarginDiag(Value(9.99')
+('draw15695', [10.0, 10.0364], 'refused:Unsettled(Meter{row:"geom_brep::EdgePairPose::Offset')
+('draw15889', [10.0019, 10.0], 'refused:Escalated(Indeterminate{margin:MarginDiag(Value(9.99')
+('draw18519', [10.0, 370.5347], 'refused:Escalated(Indeterminate{margin:MarginDiag(Value(9.99')
+('draw18533', [10.001, 10.0], 'refused:Escalated(Indeterminate{margin:MarginDiag(Value(9.99')
+('draw18545', [10.0, 10.0], 'refused:Unsettled(Meter{row:"geom_brep::EdgePairPose::Offset')
+('draw20186', [10.0028, 10.0], 'refused:Escalated(Indeterminate{margin:MarginDiag(Value(9.99')
+('draw21142', [10.0, 221.9844], 'refused:Unsettled(Meter{row:"geom_brep::EdgePairPose::Offset')
+('draw22794', [10.0, 10.3229], 'refused:Unsettled(Meter{row:"geom_brep::EdgePairPose::Offset')
+('draw24721', [10.0, 10.0], 'refused:Escalated(Indeterminate{margin:MarginDiag(Value(9.70')
+('draw25597', [10.0021, 10.0], 'refused:Escalated(Indeterminate{margin:MarginDiag(Value(9.99')
+('draw26565', [42.4836, 10.0], 'refused:Escalated(Indeterminate{margin:MarginDiag(Value(9.99')
+('draw27769', [10.0, 10.0003], 'refused:Unsettled(Meter{row:"geom_brep::EdgePairPose::Offset')
+('draw28343', [10.0, 10.0], 'refused:Unsettled(Meter{row:"geom_brep::EdgePairPose::Offset')
+('draw31996', [10.0, 10.0006], 'refused:Unsettled(Meter{row:"geom_brep::EdgePairPose::Offset')
+('draw33229', [10.0, 10.0], 'refused:Escalated(Indeterminate{margin:MarginDiag(Value(9.99')
+('draw33533', [10.0012, 10.0], 'refused:Escalated(Indeterminate{margin:MarginDiag(Value(9.99')
+('draw35096', [10.0001, 10.0], 'refused:Escalated(Indeterminate{margin:MarginDiag(Value(9.99')
+('draw35450', [156.4519, 10.0], 'refused:Escalated(Indeterminate{margin:MarginDiag(Value(9.99')
+('draw38213', [253.8897, 10.0], 'refused:Escalated(Indeterminate{margin:MarginDiag(Value(9.99')

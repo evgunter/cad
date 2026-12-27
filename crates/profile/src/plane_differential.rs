@@ -951,3 +951,102 @@ fn a_corner_that_is_refused_has_a_far_end_in_the_band() {
     }
     assert!(refused > fuzz::scaled(50), "{refused} refused");
 }
+
+/// REVIEW q9 (never merged): the pairs that `seg` clears, as this file's own sources
+/// draw them, with what the instance says of each, for an oracle outside.
+/// `Q9_DUMP` names the file, `Q9_DRAWS` how many a source.
+#[test]
+fn q9_dump_what_seg_clears() {
+    use std::io::Write as _;
+    let Ok(path) = std::env::var("Q9_DUMP") else {
+        return;
+    };
+    let n: usize = std::env::var("Q9_DRAWS").unwrap().parse().unwrap();
+    let mut out = std::io::BufWriter::new(std::fs::File::create(path).unwrap());
+    let t = Tol::witness().get();
+    let band = band();
+    let hx = |x: f64| format!("{:016x}", x.to_bits());
+    let words = |s: Shape| {
+        let [a, b] = s.ends();
+        let head = format!("{} {} {} {}", hx(a.0), hx(a.1), hx(b.0), hx(b.1));
+        match s {
+            Shape::Line { .. } => format!("L {head}"),
+            Shape::Arc { c, r, sweep, .. } => {
+                format!("A {head} {} {} {} {}", hx(c.0), hx(c.1), hx(r), hx(sweep))
+            }
+        }
+    };
+    for source in ["corner", "draw", "rivals"] {
+        let mut rng = fuzz::start(&format!("q9 dump {source}"));
+        for k in 0..n {
+            let (host, leg) = match source {
+                "corner" if k % 2 == 0 => {
+                    let (host, leg, _) = joint(&mut rng, t.eps, t.k);
+                    (host, leg)
+                }
+                "corner" => legs(&mut rng, t.eps),
+                "draw" => draw(&mut rng, t.eps, t.k),
+                _ => rivals(&mut rng, t.eps, t.k),
+            };
+            let (Some(p), Some(q)) = (built::<f64>(host, band), built::<f64>(leg, band)) else {
+                continue;
+            };
+            let corner = source == "corner";
+            let shared: &[SharedEnds] = if corner { &[SharedEnds::EndToStart] } else { &[] };
+            let Some(read) = PairAsRead::of(&p, &q, shared, band) else {
+                continue;
+            };
+            let clear = if corner {
+                let Some(third) = built::<f64>(host, band) else {
+                    continue;
+                };
+                let loops = [vec![p, q, third]];
+                crate::validate::judge_pair(&loops, (0, 0), (0, 1), band).is_ok()
+            } else {
+                let loops = [vec![p], vec![q]];
+                crate::validate::judge_pair(&loops, (0, 0), (1, 0), band).is_ok()
+            };
+            let vertices: &[(SpanEnd, SpanEnd)] = if corner {
+                &[(SpanEnd::Stop, SpanEnd::Start)]
+            } else {
+                &[]
+            };
+            let [one, two] = [0, 1].map(|k| reads::lowered(&read.pair[k]));
+            let met = InOnePlane::in_sketch(one, two)
+                .sharing(vertices, band)
+                .meet(band);
+            let at_vertex = |m: &Meeting<f64>| match (m.on_a, m.on_b) {
+                (Hit::End(x), Hit::End(y)) => vertices.contains(&(x, y)),
+                _ => false,
+            };
+            let said = match &met {
+                Ok(m)
+                    if m.shared.is_none()
+                        && m.took_in.is_empty()
+                        && m.beside.is_empty()
+                        && m.points.iter().all(at_vertex) =>
+                {
+                    "clear".to_owned()
+                }
+                Ok(_) => "meets".to_owned(),
+                Err(why) => {
+                    let mut why = format!("{:?}", why.fault);
+                    why.retain(|c| !c.is_whitespace());
+                    why.truncate(70);
+                    format!("refused:{why}")
+                }
+            };
+            writeln!(
+                out,
+                "{source}{k} {} {} {} {} | seg {} | reader {said}",
+                hx(t.eps),
+                if corner { "ES" } else { "-" },
+                words(host),
+                words(leg),
+                if clear { "clear" } else { "not" },
+            )
+            .unwrap();
+        }
+    }
+    out.flush().unwrap();
+}

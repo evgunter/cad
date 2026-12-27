@@ -446,3 +446,17 @@ pub use within_band::WithinBandRead;
 pub use within_band::{
     BandReading, BandRefusal, Reader, ScalarLanes, ValueLanes, distance_within, edge_operand,
 };
+
+/// REVIEW q9 ONLY (never merged): which mutant of PR 11796 runs, by `Q9_MUTANT`.
+/// Unset, the code is the PR's.
+#[doc(hidden)]
+#[must_use]
+pub fn q9_mutant() -> u32 {
+    static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *M.get_or_init(|| {
+        std::env::var("Q9_MUTANT")
+            .ok()
+            .and_then(|m| m.parse().ok())
+            .unwrap_or(0)
+    })
+}

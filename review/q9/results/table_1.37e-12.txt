@@ -1,0 +1,26 @@
+('corner', 'after', 'refused', 'back') 8
+('corner', 'after', 'refused', 'never') 845
+('corner', 'before', 'refused', 'back') 8
+('corner', 'before', 'refused', 'never') 845
+('corner', 'seg clear') 19022
+('draw', 'newly clear', 'seg clear') 107
+('draw', 'newly clear', 'seg not') 547
+('draw', 'now answered') 107
+('draw', 'seg clear') 10181
+('draw', 'still refused') 9
+('rivals', 'newly clear', 'seg clear') 1
+('rivals', 'newly clear', 'seg not') 90
+('rivals', 'now answered') 1
+('rivals', 'seg clear') 11863
+moved (source, before, after): {('draw', 'refused', 'clear'): 654, ('rivals', 'refused', 'clear'): 91}
+newly clear and wrong by the oracle: 0
+still refused, parting for good or apart: 9
+('draw3400', [10.0044, 10.0], 'refused:Escalated(Indeterminate{margin:MarginDiag(Value(1.31')
+('draw5894', [10.0, 10.0], 'refused:Escalated(Indeterminate{margin:MarginDiag(Value(1.36')
+('draw6610', [10.0, 10.0], 'refused:Escalated(Indeterminate{margin:MarginDiag(Value(1.36')
+('draw23402', [10.0, 10.0], 'refused:Escalated(Indeterminate{margin:MarginDiag(Value(1.36')
+('draw27005', [10.0, 10.0001], 'refused:Escalated(Indeterminate{margin:MarginDiag(Value(1.36')
+('draw28384', [10.0001, 10.0], 'refused:Escalated(Indeterminate{margin:MarginDiag(Value(1.36')
+('draw33229', [10.0, 10.0], 'refused:Escalated(Indeterminate{margin:MarginDiag(Value(1.36')
+('draw35055', [10.0005, 10.0003], 'refused:Escalated(Indeterminate{margin:MarginDiag(Value(1.36')
+('draw38468', [10.0, 10.0], 'refused:Escalated(Indeterminate{margin:MarginDiag(Value(1.36')

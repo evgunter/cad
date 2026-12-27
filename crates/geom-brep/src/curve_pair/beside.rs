@@ -149,10 +149,13 @@ pub(super) fn parted_past_ends<T: geom::StoresFoot>(
     visits: usize,
     band: Band,
 ) -> bool {
+    if crate::q9_mutant() == 4 {
+        return apart_past_ends(a, b, ends, plane, band);
+    }
     if ends.is_empty() {
         let ends_near = |a: &Span<'_, T>, b| {
             let (p, q) = a.end_points();
-            [p, q].into_iter().any(|p| in_reach(b, p, band))
+            crate::q9_mutant() == 12 || [p, q].into_iter().any(|p| in_reach(b, p, band))
         };
         return !ends_near(a, b) && !ends_near(b, a) && stand_apart(a, b, plane, visits, band);
     }
@@ -160,6 +163,7 @@ pub(super) fn parted_past_ends<T: geom::StoresFoot>(
         |a: &Span<'_, T>, b: &Span<'_, T>, on: fn(&(SpanEnd, SpanEnd)) -> SpanEnd| {
             [SpanEnd::Start, SpanEnd::Stop].into_iter().all(|which| {
                 ends.iter().any(|pair| on(pair) == which)
+                    || crate::q9_mutant() == 2
                     || point_clear(b, a.end(which).1, T::zero(), band)
             })
         };
@@ -311,7 +315,12 @@ fn leave_apart<T: geom::StoresFoot>(
             let (t0, t1) = span.params();
             let long = stretch(span, (t0, t1)) * T::from_f64(2.0);
             let near = far() * (band.escalate_width().at::<T>() / long);
-            shown(BesideRead::Joined, near + over)
+            match crate::q9_mutant() {
+                1 => true,
+                11 => shown(BesideRead::Joined, near - over),
+                14 => shown(BesideRead::Joined, near * T::from_f64(10.0) + over),
+                _ => shown(BesideRead::Joined, near + over),
+            }
         }
     };
     runs(a, on_a, d) && runs(b, on_b, -d)

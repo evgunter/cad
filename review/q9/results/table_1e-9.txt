@@ -1,0 +1,35 @@
+('corner', 'after', 'refused', 'back') 260
+('corner', 'after', 'refused', 'good') 1
+('corner', 'after', 'refused', 'never') 1467
+('corner', 'before', 'refused', 'back') 260
+('corner', 'before', 'refused', 'good') 1
+('corner', 'before', 'refused', 'never') 1467
+('corner', 'seg clear') 19978
+('draw', 'newly clear', 'seg clear') 138
+('draw', 'newly clear', 'seg not') 516
+('draw', 'now answered') 138
+('draw', 'seg clear') 10094
+('draw', 'still refused') 15
+('rivals', 'newly clear', 'seg clear') 4
+('rivals', 'newly clear', 'seg not') 86
+('rivals', 'now answered') 4
+('rivals', 'seg clear') 11370
+moved (source, before, after): {('draw', 'refused', 'clear'): 654, ('rivals', 'refused', 'clear'): 90}
+newly clear and wrong by the oracle: 0
+still refused, parting for good or apart: 16
+('corner9416', 10.0063, 'refused:Escalated(Indeterminate{margin:MarginDiag(Value(6.14')
+('draw1939', [10.0, 10.0], 'refused:Escalated(Indeterminate{margin:MarginDiag(Value(9.99')
+('draw2899', [10.0, 10.0], 'refused:Escalated(Indeterminate{margin:MarginDiag(Value(9.31')
+('draw2910', [10.0, 10.0], 'refused:Escalated(Indeterminate{margin:MarginDiag(Value(9.98')
+('draw6479', [10.0, 10.0], 'refused:Escalated(Indeterminate{margin:MarginDiag(Value(9.99')
+('draw7011', [10.0, 10.0], 'refused:Escalated(Indeterminate{margin:MarginDiag(Value(9.99')
+('draw8659', [10.0, 10.0], 'refused:Escalated(Indeterminate{margin:MarginDiag(Value(9.99')
+('draw10210', [10.0, 10.0], 'refused:Escalated(Indeterminate{margin:MarginDiag(Value(9.99')
+('draw13299', [10.0, 10.0], 'refused:Escalated(Indeterminate{margin:MarginDiag(Value(9.99')
+('draw17441', [10.0, 10.0], 'refused:Escalated(Indeterminate{margin:MarginDiag(Value(7.50')
+('draw27005', [10.0, 10.0], 'refused:Escalated(Indeterminate{margin:MarginDiag(Value(9.99')
+('draw30871', [10.0, 10.0], 'refused:Escalated(Indeterminate{margin:MarginDiag(Value(9.99')
+('draw32336', [10.0, 10.0], 'refused:Escalated(Indeterminate{margin:MarginDiag(Value(9.99')
+('draw32705', [10.0, 10.0], 'refused:Escalated(Indeterminate{margin:MarginDiag(Value(8.87')
+('draw34392', [10.0, 10.0], 'refused:Escalated(Indeterminate{margin:MarginDiag(Value(9.88')
+('draw38468', [10.0, 10.0], 'refused:Escalated(Indeterminate{margin:MarginDiag(Value(9.99')
