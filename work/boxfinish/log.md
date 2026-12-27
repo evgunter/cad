@@ -8094,3 +8094,24 @@ with no reading at all.
 
 PR 11904 (step 2b) is up, stacked on 11877: 480 edges read on the boundary that
 are inside, now none.
+
+## 2026-12-27 14:40Z — a vertex's gap from an edge covers its members; the shell's gate gets its cure
+
+- **PR 11903 is on main** (`a57d7ce9862`, P0): over a box, a link's wedge keeps
+  its plane where the side of a ray is open. Read by the orchestrator, no
+  reviewer; the gate's slow set held every slow `link::` row.
+- **The wall kind of a loft needs no design** (PR 11433): a revolve picks its
+  kinds by value too, and an undecided pick over a box escalates there. Run on
+  main: no false certificate. SECTARMS has the rule. A wall that is flat by value
+  at the nominal alone stays open, as a revolve's does.
+- **Every shell over a box parts from its nominal**, by reading:
+  `shell::CavityGate` asks at box scalars alone. It was left to EMBEDGATE's `f64`
+  switch. A gate that builds nothing and only refuses may leave nothing on the
+  record where it passes, which waits on none of that. #59's lane has it.
+- **The endless spline's seam**: PR 11002 does not help it, against what the last
+  entry says. A polish over a crease stands where its window across it is proved:
+  8 right answers lost of 6,000, from 421.
+- CIW's PR 11889 moved `boolean/carrier_pair` and `boolean/contact_verify` to
+  topo's root, and about 900 lines of `boolean/mod.rs` to `touch_at_rest.rs`. Our
+  open PRs merge with it without a text conflict; each is compiled before it is
+  marked ready.
