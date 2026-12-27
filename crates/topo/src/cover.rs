@@ -636,7 +636,7 @@ fn face_cover_in<T: geom_brep::ScalarLanes>(
                 .and_then(|h| Cover::wall(frame, radius.get(), h));
             and_proven(base, wall)
         }
-        Surface::Cone { frame, slope } => {
+        Surface::Cone(cone) => {
             let apex = if lifts && bounded && !cone_hull_may_miss_apex(body, face, surface, band) {
                 Apex::Off
             } else {
@@ -649,7 +649,7 @@ fn face_cover_in<T: geom_brep::ScalarLanes>(
             };
             let surface = boundary
                 .and_then(Result::ok)
-                .and_then(|b| Cover::cone(frame, *slope, &apex.with(frame, b)?));
+                .and_then(|b| Cover::cone(&cone.apex_frame(), cone.slope(), &apex.with(cone, b)?));
             and_proven(hull, surface)
         }
         Surface::Sphere { .. } | Surface::Torus { .. } | Surface::Spindle { .. } => {
@@ -1018,7 +1018,7 @@ fn carrier_crests<T: Decide>(surface: &Surface<T>, dirs: &[Vec3<T>]) -> Option<V
             Surface::Plane { .. }
             | Surface::Cylinder { .. }
             | Surface::EllipticCylinder { .. }
-            | Surface::Cone { .. }
+            | Surface::Cone(_)
             | Surface::Spheroid { .. }
             | Surface::Nurbs(_)
             | Surface::Approx(_) => return None,
@@ -1030,7 +1030,7 @@ fn carrier_crests<T: Decide>(surface: &Surface<T>, dirs: &[Vec3<T>]) -> Option<V
         })
     };
     let conical = match surface {
-        Surface::Cone { .. } | Surface::Spindle { .. } => {
+        Surface::Cone(_) | Surface::Spindle { .. } => {
             geom_brep::chart_singularity::singular_points(surface)
         }
         Surface::Plane { .. }
@@ -1346,24 +1346,14 @@ pub(crate) fn face_range_along<T: geom_brep::ScalarLanes>(
     Ok(face_cover(body, face, band)?.range_along(at, axis))
 }
 
-/// **How far `face` reaches from `at` either way along `axis`**:
-/// `(below, above)`, the farthest `−(x − at)·axis` and `(x − at)·axis`
-/// over the face ([`face_range_along`]), each at least zero, `at` being a
-/// point the reading is consumed from. They lever a tilt of `axis` read
-/// at `at`'s foot on it.
-///
-/// # Errors
-///
-/// [`FaceUncovered`], as [`face_cover`].
-pub(crate) fn face_axial_range<T: geom_brep::ScalarLanes>(
-    body: &Body<T>,
-    face: FaceKey,
-    at: Point3<T>,
-    axis: Vec3<T>,
-    band: Band,
-) -> Result<(T, T), FaceUncovered> {
-    let (lo, hi) = face_range_along(body, face, at, axis, band)?;
-    Ok(((T::zero() - lo).max(T::zero()), hi.max(T::zero())))
+/// **How far the region `cover` holds reaches from `at` either way along
+/// `axis`**: `(below, above)`, the farthest `−(x − at)·axis` and
+/// `(x − at)·axis` over it ([`Cover::range_along`]), each at least zero, `at`
+/// being a point the reading is consumed from. They lever a tilt of `axis`
+/// read at `at`'s foot on it.
+pub(crate) fn axial_range<T: Real>(cover: &Cover<T>, at: Point3<T>, axis: Vec3<T>) -> (T, T) {
+    let (lo, hi) = cover.range_along(at, axis);
+    ((T::zero() - lo).max(T::zero()), hi.max(T::zero()))
 }
 
 /// **A face as the plane×cone arm's reach** ([`geom_brep::Reach::Face`]),
@@ -1382,23 +1372,27 @@ pub(crate) fn cone_face_reach<T: geom_brep::ScalarLanes>(
     (cone, within): (&Surface<T>, Option<&Cover<T>>),
     band: Band,
 ) -> Result<geom_brep::Reach<T>, FaceUncovered> {
-    let &Surface::Cone {
-        frame: carrier_frame,
-        ..
-    } = cone
-    else {
+    let cover = face_cover(body, face, band)?;
+    let ball = geom_brep::ExtentBall::of_cover_from(Some(&cover), at);
+    Ok(cone_region_reach(&cover, at, (cone, within), ball.lever()))
+}
+
+/// [`cone_face_reach`] of the region `cover` holds, at the caller's `lever`:
+/// a read of the region from `at`, or of several faces' hull.
+pub(crate) fn cone_region_reach<T: Real>(
+    cover: &Cover<T>,
+    at: Point3<T>,
+    (cone, within): (&Surface<T>, Option<&Cover<T>>),
+    lever: geom_core::Lever<T>,
+) -> geom_brep::Reach<T> {
+    let &Surface::Cone(cone) = cone else {
         unreachable!("the plane×cone arm's reach is asked of a cone")
     };
-    let (apex, axis) = (carrier_frame.origin(), carrier_frame.axis());
-    let cover = face_cover(body, face, band)?;
+    let (apex, axis) = (cone.apex(), cone.axis());
     let region = within.map_or_else(|| cover.clone(), |w| cover.clone().meet(w.clone()));
     let (lo, hi) = region.range_along(apex, axis);
     let at_axis = (at - apex).dot(axis);
-    Ok(geom_brep::Reach::of_face(
-        at,
-        (carrier_frame.axis_unit(), (at_axis - lo, hi - at_axis)),
-        geom_brep::ExtentBall::of_cover_from(Some(&cover), at).lever(),
-    ))
+    geom_brep::Reach::of_face(at, (cone.axis_unit(), (at_axis - lo, hi - at_axis)), lever)
 }
 
 /// **Whether `face`'s apex may lie outside its boundary's hull**, on
@@ -1434,10 +1428,10 @@ pub(crate) fn cone_hull_may_miss_apex<T: geom_brep::ScalarLanes>(
     cone: &Surface<T>,
     band: Band,
 ) -> bool {
-    let Surface::Cone { frame, .. } = cone else {
+    let Surface::Cone(held_cone) = cone else {
         return true;
     };
-    let apex = frame.origin();
+    let apex = held_cone.apex();
     let Some(view) = body.face(face) else {
         return true;
     };
@@ -1965,7 +1959,7 @@ impl<T: Real> ChartChannels<T> {
                 ends: None,
             }),
             Surface::Plane { .. }
-            | Surface::Cone { .. }
+            | Surface::Cone(_)
             | Surface::Spheroid { .. }
             | Surface::Nurbs(_)
             | Surface::Approx(_) => None,
@@ -2467,6 +2461,13 @@ pub(crate) fn torus_face_normals<T: Decide>(
     Cover::patch(frame, (T::zero(), T::one()), u, v)
 }
 
+/// **The span of the tube that a face of a torus is on**, the window that
+/// [`torus_face_normals`] reads. `None` where it has none.
+pub(crate) fn torus_face_span<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<ParamWindow<T>> {
+    let window = bounded_chart_window(body, face, RowAllowance::as_stored())?;
+    Some(window.v?.window())
+}
+
 /// **A face's latitude window**, on a carrier whose latitudes end at two
 /// poles or apexes ([`ChartChannels::ends`]), for a face its outer loop
 /// does not bound in the chart: a cap or a zone whose loops wind, on one
@@ -2581,9 +2582,11 @@ pub(crate) fn face_ends<T: Decide + geom_brep::ScalarLanes>(
             along(frame, frame.u_ref())?,
             along(frame, frame.v_ref())?,
         ])),
-        Surface::Cylinder { frame, .. }
-        | Surface::Cone { frame, .. }
-        | Surface::Sphere { frame, .. } => Some(FaceEnds::Axial(along(frame, frame.axis())?)),
+        Surface::Cylinder { frame, .. } | Surface::Sphere { frame, .. } => {
+            Some(FaceEnds::Axial(along(frame, frame.axis())?))
+        }
+        // The heights are read from the apex.
+        Surface::Cone(cone) => Some(FaceEnds::Axial(along(&cone.apex_frame(), cone.axis())?)),
         Surface::Torus { .. } => {
             let angles = |allowance| {
                 let whole = (T::zero(), T::tau());
@@ -2750,7 +2753,7 @@ pub(crate) fn minted_face_cover<T: Decide>(
         Surface::Plane { .. } | Surface::Cylinder { .. } | Surface::EllipticCylinder { .. } => {
             ruled(None)
         }
-        Surface::Cone { frame, .. } => ruled(Some(frame.origin())),
+        Surface::Cone(cone) => ruled(Some(cone.apex())),
         Surface::Sphere { .. } | Surface::Torus { .. } => surface
             .cover()
             .ok()
