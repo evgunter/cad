@@ -1067,7 +1067,7 @@ pub enum ReplaceFaceError<T: Real> {
     /// Standing ([`Self::refusal`]): a payload that mixes classes: aborts until it is split.
     Join {
         /// Why the join refused.
-        refusal: crate::boolean::JoinRefusal,
+        refusal: crate::JoinRefusal,
     },
     /// The re-described clone is not a closed solid (tier 2), so it is
     /// discarded and the body is untouched.
@@ -2341,7 +2341,7 @@ pub fn offset_corner_arms_for_tests<T: Decide + crate::props::AtRestPolicy>(
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct OffsetOutcome {
     /// The joins, in the order made.
-    pub joins: Vec<crate::boolean::EdgeJoin>,
+    pub joins: Vec<crate::EdgeJoin>,
     /// The least work factor at which the door would have moved the body
     /// ([`WorkNeed`]).
     pub need: WorkNeed,
@@ -2373,11 +2373,11 @@ impl OffsetOutcome {
     /// As [`crate::ContactRecords::carried_through`].
     pub fn carry_contacts<T: crate::props::AtRestPolicy>(
         &self,
-        records: &crate::boolean::ContactRecords,
+        records: &crate::ContactRecords,
         result: &Body<T>,
         band: Band,
         region: Option<T::RegionLane>,
-    ) -> Result<crate::boolean::ContactRecords, crate::boolean::CarryRefusal> {
+    ) -> Result<crate::ContactRecords, crate::CarryRefusal> {
         records.carried_through(0, &self.lineage(), result, band, region)
     }
 
@@ -2398,7 +2398,7 @@ impl OffsetOutcome {
 #[derive(Debug)]
 pub(crate) struct StagedMove {
     /// The joins it ended with, in the order made.
-    pub(crate) joins: Vec<crate::boolean::EdgeJoin>,
+    pub(crate) joins: Vec<crate::EdgeJoin>,
     /// What its questions needed together.
     pub(crate) need: WorkNeed,
 }
@@ -2407,7 +2407,7 @@ impl StagedMove {
     /// A move that **asked no question the work factor reaches**, which
     /// the caller claims by calling this: a door that comes to ask one
     /// joins its need instead ([`WorkNeed::and`]).
-    pub(crate) fn asking_nothing_of_the_factor(joins: Vec<crate::boolean::EdgeJoin>) -> Self {
+    pub(crate) fn asking_nothing_of_the_factor(joins: Vec<crate::EdgeJoin>) -> Self {
         Self {
             joins,
             need: WorkNeed::ONE,
@@ -2426,7 +2426,7 @@ pub(crate) fn staged_join<T: Decide + crate::props::AtRestPolicy>(
     join: bool,
     tol: Tol,
     within: &dyn Fn(crate::VertexKey) -> bool,
-) -> Result<Vec<crate::boolean::EdgeJoin>, ReplaceFaceError<T>> {
+) -> Result<Vec<crate::EdgeJoin>, ReplaceFaceError<T>> {
     if !join {
         return Ok(Vec::new());
     }
@@ -2434,7 +2434,7 @@ pub(crate) fn staged_join<T: Decide + crate::props::AtRestPolicy>(
     staged
         .join_edges_within(band, tol, within)
         .map_err(|refusal| ReplaceFaceError::Join {
-            refusal: crate::boolean::JoinRefusal::of(&refusal),
+            refusal: crate::JoinRefusal::of(&refusal),
         })
 }
 

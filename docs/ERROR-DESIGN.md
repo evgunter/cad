@@ -75,8 +75,8 @@ the nominal, in its dimension, and a bounded form contains the nominal.
 ## E3 — A measurement is one operation
 
 **`Measure { primitive }` reads the bodies its references name and
-defines one quantity**, whose kind is the primitive's: `offset` and
-`distance` a length, `angle` an angle, `solids` a count. *Not built:* a
+defines one quantity**, whose kind is the primitive's: `offset`,
+`distance` and `diameter` a length, `angle` an angle, `solids` a count. *Not built:* a
 measurement of a mass property
 (`work/atrest/a-mass-property-cannot-be-measured-in-a-document.md`). It
 is an ordinary step, so it is persisted, named, cached and evaluated at

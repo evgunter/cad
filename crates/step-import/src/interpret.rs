@@ -110,6 +110,10 @@ geom_core::decisions! {
         /// a chord): Zero determines no candidate; in band and apart go on to
         /// the certificate, which does not rest on the answer.
         RecognizedConditioning,
+        /// How far an edge runs round a recognized kind past one whole turn, in
+        /// metres along it: Zero keeps the kind, whose chart has one period to
+        /// image the edge on.
+        RecognizedPeriod,
         /// Whether an edge's printed points fix a plane: the farthest that any
         /// stands off the line from its start to the farthest,
         /// read at the file's band. Only apart fixes one.
@@ -930,6 +934,20 @@ impl Refusal {
                 ..
             }
         )
+    }
+
+    /// The distance of such a miss, and what is said of the ε_in that reads
+    /// it as one.
+    pub(crate) fn printed_miss(&self) -> Option<(f64, AgreesAt)> {
+        match *self {
+            Self::EvidenceMiss {
+                miss, agrees_at, ..
+            }
+            | Self::MissInBand {
+                miss, agrees_at, ..
+            } if self.is_printed_miss() => Some((miss, agrees_at)),
+            _ => None,
+        }
     }
 
     /// The ε_in found for a miss, and what it stands before

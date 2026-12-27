@@ -25,8 +25,13 @@ use crate::fixture::len;
 /// A disc of radius 0.5 whose centre stands `y` along the second axis, extruded
 /// by `height`.
 fn disc(r: &mut Recorder, y: f64, height: Formula) -> RecipeNodeId {
+    prism(r, vec![LoopProgram::circle(0.0, y, 0.5).unwrap()], height)
+}
+
+/// The region `loops` bound, extruded by `height`.
+fn prism(r: &mut Recorder, loops: Vec<LoopProgram<Formula>>, height: Formula) -> RecipeNodeId {
     let profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::circle(0.0, y, 0.5).unwrap().into()],
+        loops: loops.into_iter().map(Into::into).collect(),
         ids: Vec::new(),
         on: None,
     }));
@@ -55,22 +60,35 @@ enum Tall {
 /// within `half` of its own.
 fn driven(half: f64, made: Made, tall: Tall) -> ProfileDoc {
     let mut r = Recorder::new();
-    let name = VarName::from_static("height");
-    r.push(DocEdit::DeclareVar {
-        name: name.clone(),
-        def: VarDecl::Free(FreeVar::continuous(
-            Dimension::Length,
-            if tall == Tall::First { 1.0 } else { 0.5 },
-        )),
-    });
-    let height = Formula::named(name, Dimension::Length);
+    let height = declared(&mut r, if tall == Tall::First { 1.0 } else { 0.5 });
     let (one, other) = match tall {
         Tall::First => (height, len(0.5)),
         Tall::Second => (len(1.0), height),
     };
     let first = disc(&mut r, 0.0, one);
     let second = disc(&mut r, 1.0, other);
-    let second = r.against(first, second, &shift([0.0, 0.0, 0.25]));
+    put(r, (first, second, 0.25), made, half)
+}
+
+/// A free length `height`, at `at`.
+fn declared(r: &mut Recorder, at: f64) -> Formula {
+    let name = VarName::from_static("height");
+    r.push(DocEdit::DeclareVar {
+        name: name.clone(),
+        def: VarDecl::Free(FreeVar::continuous(Dimension::Length, at)),
+    });
+    Formula::named(name, Dimension::Length)
+}
+
+/// `second`, lifted by `up`, put together with `first` as `made` says, the
+/// document's one variable within `half` of its own value.
+fn put(
+    mut r: Recorder,
+    (first, second, up): (RecipeNodeId, RecipeNodeId, f64),
+    made: Made,
+    half: f64,
+) -> ProfileDoc {
+    let second = r.against(first, second, &shift([0.0, 0.0, up]));
     r.insert(match made {
         Made::United => Node::Union {
             members: Bodies::spelled(vec![first.into(), second.into()]),
@@ -136,5 +154,25 @@ fn a_union_reads_alike_where_the_crossing_rim_moves() {
 /// the touch leaves a box's own verdicts on the record.
 #[test]
 fn a_disc_less_one_that_touches_it_certifies() {
-    certifies(1e-6, Made::FirstLessSecond);
+    certifies(1e-3, Made::FirstLessSecond);
+}
+
+/// **A cylinder less a plate whose hole's wall it touches reads alike on both
+/// lanes**, the cylinder's height the variable: the plate's hole is round and
+/// beside the cylinder, which stands in the plate's material.
+#[test]
+fn a_cylinder_less_a_plate_whose_hole_it_touches_reads_alike() {
+    let mut r = Recorder::new();
+    let height = declared(&mut r, 2.0);
+    let round = |y, radius| LoopProgram::circle(0.0, y, radius).unwrap();
+    let square = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)];
+    let square = LoopProgram::polygon(square).unwrap();
+    let cylinder = prism(&mut r, vec![round(0.0, 0.25)], height);
+    let plate = prism(&mut r, vec![square, round(0.375, 0.125)], len(0.5));
+    alike(&put(
+        r,
+        (cylinder, plate, 0.75),
+        Made::FirstLessSecond,
+        1e-6,
+    ));
 }

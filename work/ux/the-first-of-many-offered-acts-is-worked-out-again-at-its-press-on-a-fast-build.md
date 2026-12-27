@@ -40,3 +40,11 @@ Nothing in that needs the driver, so a person's press can lose the same race,
 and over a slow Boolean it costs the whole Boolean again. The rows on the inline
 seam never land a run part way, so they cannot see it. Holding the earlier
 state's trials until the new run is whole would close it.
+
+## Seen on an ordinary build
+
+2026-12-27, in the viewer job of a full `ci.yml` run on PR 11851's head
+c0a71497d2c (run 52133481983, job 161205858090): the same words, `recomputed` 2
+where the row wants 0, after 3.08 s. That PR touches no viewer code, and the
+job's other 2,846 tests passed. So it is not a matter of optimized libraries
+alone.
