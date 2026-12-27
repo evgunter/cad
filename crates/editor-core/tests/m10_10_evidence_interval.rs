@@ -410,6 +410,7 @@ fn rules_named(name: &str) -> SymRules {
         // The cost breakdown: rule D alone, and rules A/B per node alone.
         "d_only" => SymRules {
             trig_of_atan: true,
+            root_angles: true,
             ..SymRules::without_the_algebra()
         },
         "ab_only" => SymRules {
@@ -436,6 +437,7 @@ fn rules_named(name: &str) -> SymRules {
         // `d_top_only` (rule D with the top site, no per-node walk).
         "d_top_only" => SymRules {
             trig_of_atan: true,
+            root_angles: true,
             sqrt_square: true,
             pythagoras: true,
             ..SymRules::without_the_algebra()

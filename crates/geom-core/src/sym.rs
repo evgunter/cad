@@ -211,19 +211,25 @@
 //!
 //! # The form-level algebra (M10-10)
 //!
-//! **Rule D — trig of `atan`, exact** ([`SymRules::trig_of_atan`],
-//! `trig`): in the early walk a `sin`/`cos` node whose argument form is
-//! `q · atan(X)`, `q = k/2ᵐ`, rewrites to its closed form in `X` and the
-//! atom `sqrt(1 + X²)` — `cos φ = 1/S`, `sin φ = X/S`, halves on the
-//! positive branch (a theorem of `atan`'s RANGE: `φ/2ʲ ∈ (−π/4, π/4)`
-//! has a positive cosine, so `cos(θ/2) = +sqrt((1 + cos θ)/2)` and
-//! `sin(θ/2) = sin θ/(2·cos(θ/2))`, no sign read), multiples by angle
-//! addition; and, under the same dial (amendment A1), `atan2(Z, N)` of
-//! the zero form over a form non-negative BY SYNTAX (`sqrt`/`abs`
-//! atoms, even powers, positive coefficients, perfect squares, and
-//! their products, quotients and sums — `manifest::nonneg`) is
-//! the zero form, and `sin`/`cos` at an exact half-multiple of π is
-//! its constant. Nothing folds at any other argument shape. The two
+//! **Rule D — trig of `atan`, `asin` and `atan2`, exact** (`trig`, which has
+//! each argument), in the early walk:
+//!
+//! - `sin`/`cos` of `q · atan(X)`, `q = k/2ᵐ`, in closed form over
+//!   `sqrt(1 + X²)`: `cos φ = 1/S`, `sin φ = X/S`, multiples by angle
+//!   addition, halves on the positive branch, which `atan`'s RANGE fixes and
+//!   no sign read. Under the same dial ([`SymRules::trig_of_atan`]), `atan2`
+//!   of the zero form over a form non-negative BY SYNTAX
+//!   (`manifest::nonneg`) is the zero form, and `sin`/`cos` at an exact
+//!   half-multiple of π is its constant.
+//! - The same of `q · asin(X)` over `sqrt(1 − X²)`, and of an integer multiple
+//!   of `atan2(Y, X)` over `sqrt(X² + Y²)` where that is positive by its form
+//!   ([`Real::direction_angle`] writes one that is), each also as a term of a
+//!   sum; and `atan2(Y, 0)` is a quarter turn for a `Y` with a sign by its form
+//!   ([`SymRules::root_angles`]).
+//!
+//! Nothing folds at any other argument shape.
+//!
+//! The two
 //! spellings of an arc — the pushforward's `sin(s·θ)`, `−2·sin²(s·θ/2)`
 //! at `θ = 4·atan b` (the lowering's stored sweep) and the carrier's
 //! `cos t`, `sin t` at `t = (i/8)·σ·θ` (the span, the sweep signed by
@@ -998,8 +1004,8 @@ mod scalar;
 /// root, which reads no value.
 #[path = "sym/signed.rs"]
 mod signed;
-/// Rule D: trig of `atan`, exact — the closed forms of `sin`/`cos` at
-/// `q · atan(X)`.
+/// Rule D: trig of `atan`, `asin` and `atan2`, exact — the closed forms of
+/// `sin`/`cos` at a multiple of one, and `atan2`'s value along an axis.
 #[path = "sym/trig.rs"]
 mod trig;
 /// Rule H, angle sums: the canonical `sin`/`cos` argument and the
@@ -1660,10 +1666,30 @@ pub struct SymRules {
     /// multiples by angle addition, halves on the positive branch,
     /// which the RANGE of `atan` fixes ([`trig`] carries the argument).
     /// Unconditional: no value is read, and a zero reached through it
-    /// is a theorem. Nothing folds at any other argument shape. Needs
-    /// `early`; the `sqrt` atoms it mints are rule A's shape, so it
-    /// pays off with `early_ab`.
+    /// is a theorem. So do `atan2(0, N)`, zero for an `N` non-negative by its
+    /// form, and `sin`/`cos` at a half-multiple of π. The folds of `asin` and
+    /// of `atan2`'s own angle are [`Self::root_angles`]. Needs `early`; the
+    /// `sqrt` atoms it mints are rule A's shape, so it pays off with
+    /// `early_ab`.
     pub trig_of_atan: bool,
+    /// **D's folds of the angle a circle's root stands at** ([`trig`]): `sin`
+    /// and `cos` of `q · asin(X)` over `sqrt(1 − X²)`, and of an integer multiple
+    /// of a direction's angle whose length is positive by its form, each also as
+    /// a term of a sum; and `atan2(Y, 0) = ±π/2` for a `Y` with a sign by its
+    /// form. Read as a conjunction with [`Self::trig_of_atan`].
+    ///
+    /// A dial of its own, so that the kept-atom attempts run without them
+    /// ([`SymRetry::kept_atom`]): a closed form is wider than the atom it
+    /// replaces, and there it would be built twice more for each zero that no
+    /// attempt proves. The attempt at a wider ring keeps them: that one runs the
+    /// first attempt's rules and takes over its forms.
+    ///
+    /// **What that can lose**: a zero that main's first attempt proved without
+    /// them, and that needs an atom of rule A and one of rule G kept folded too.
+    /// Of 4,800 drawn identities (2026-12-27) no set of attempts lost one at 4,096,
+    /// 256 or 64 terms, and one at 24, which nothing runs at; 39, 34 and 32 were
+    /// gained.
+    pub root_angles: bool,
     /// **H — ANGLE SUMS, exact** ([`turn`]): in the early walk every
     /// `sin`/`cos` atom is minted over a canonical argument — its
     /// rational-turn part `q·π` split off by angle addition and read
@@ -1830,6 +1856,7 @@ impl SymRules {
             early: true,
             early_ab: true,
             trig_of_atan: true,
+            root_angles: true,
             angle_sum: true,
             manifest_sign: true,
             canonical_root: true,
@@ -1879,6 +1906,7 @@ impl SymRules {
             early: true,
             early_ab: true,
             trig_of_atan: true,
+            root_angles: true,
             angle_sum: true,
             manifest_sign: true,
             canonical_root: true,
@@ -1902,6 +1930,7 @@ impl SymRules {
             early: false,
             early_ab: false,
             trig_of_atan: false,
+            root_angles: false,
             angle_sum: false,
             manifest_sign: false,
             canonical_root: false,
@@ -1944,6 +1973,7 @@ impl SymRules {
             pythagoras: false,
             early_ab: false,
             trig_of_atan: false,
+            root_angles: false,
             angle_sum: false,
             manifest_sign: false,
             canonical_root: false,
@@ -2125,6 +2155,7 @@ impl SymRules {
             early: self.early && mask.early,
             early_ab: self.early_ab && mask.early_ab,
             trig_of_atan: self.trig_of_atan && mask.trig_of_atan,
+            root_angles: self.root_angles && mask.root_angles,
             angle_sum: self.angle_sum && mask.angle_sum,
             manifest_sign: self.manifest_sign && mask.manifest_sign,
             canonical_root: self.canonical_root && mask.canonical_root,
@@ -2189,9 +2220,11 @@ impl SymRules {
 /// discharge the frozen node gave. R1's boss loses ten decisions to an
 /// `abs` fold at 256 bits; R2's link lost sixteen theorems of one
 /// predicate to rule G until the normal form was in lowest terms.
-/// A ladder cannot lose one, because the first attempt has already
+/// Adding an attempt cannot lose one, because the first has already
 /// answered wherever it can and the second is asked only into its
-/// silence.
+/// silence. **Changing the first attempt's rules can**, and the ladder holds no
+/// attempt at the rules it had before: every one either folds a root's angle
+/// ([`SymRules::root_angles`]) or keeps an atom of rule A or rule G.
 ///
 /// **Each attempt is a sound discharge on its own terms.** The ring's
 /// bound is a COST and not a soundness condition — [`rational`]'s
@@ -2302,8 +2335,11 @@ impl SymRetry {
     ///
     /// The rule-G mask spells rule G's conjunct dials (`abs_square`,
     /// `root_magnitude`, `root_quotient`) shut with it, as every constructor that shuts
-    /// `canonical_root` does, so the attempt it runs is ONE `SymRules`
-    /// value — [`SymRules::without_canonical_root`] on the shipped set.
+    /// `canonical_root` does.
+    ///
+    /// Both shut rule D's folds of a root's angle ([`SymRules::root_angles`],
+    /// which carries why and what it costs). So a zero that needs one of those
+    /// folds and a kept atom together is not proved.
     #[must_use]
     pub const fn kept_atom() -> Self {
         Self {
@@ -2314,10 +2350,12 @@ impl SymRetry {
                     abs_square: false,
                     root_magnitude: false,
                     root_quotient: false,
+                    root_angles: false,
                     ..SymRules::all()
                 }),
                 Some(SymRules {
                     sqrt_square: false,
+                    root_angles: false,
                     ..SymRules::all()
                 }),
             ],
@@ -4239,9 +4277,9 @@ fn combine(node: &SymNode, kids: [&Form; 3], sess: &mut Session, early: bool) ->
         }
         // Rule H (early walk only): `sin`/`cos` over the canonical
         // argument, rule D's closed form asked of its rest; where it
-        // does not fit, rule D (early walk only): `sin`/`cos` of `q ·
-        // atan(X)` in closed form; any other argument shape keeps the
-        // atom.
+        // does not fit, rule D (early walk only): `sin`/`cos` of a
+        // multiple of an inverse in closed form (`trig`); any other
+        // argument shape keeps the atom.
         SymOp::Sin | SymOp::Cos
             if early && (sess.rules.angle_sum || sess.rules.trig_of_atan) && !a.poisoned =>
         {
@@ -4304,13 +4342,12 @@ fn combine(node: &SymNode, kids: [&Form; 3], sess: &mut Session, early: bool) ->
             }
             // min(0, 0) and max(0, 0) are zero; a one-sided zero says
             // nothing, so only the both-zero fold is taken.
-            // atan2(0, x) is 0 or π depending on the sign of x, so the
-            // fold below is taken ONLY where the sign is a fact of the
-            // form: atan2(0, N) with N non-negative BY SYNTAX is 0 —
-            // rule D's second fold (amendment A1), early walk only
-            // (`manifest::nonneg` carries the argument); a plain
-            // parameter, a non-zero first argument, or a value-only
-            // zero never folds, and every other atan2 stays an atom.
+            // atan2(0, x) is 0 or π depending on the sign of x, so it
+            // folds ONLY where the sign is a fact of the form: atan2(0, N)
+            // with N non-negative BY SYNTAX is 0 (`manifest::nonneg`),
+            // rule D's, early walk only. Never at a plain parameter or a
+            // zero in value alone. Its twin over the zero form is below;
+            // every other atan2 stays an atom.
             // **A0 at `min`/`max`**: two rational CONSTANTS compare
             // EXACTLY, so the node is one of them. It reads no value —
             // the comparison is arithmetic on the coefficient ring, the
@@ -4354,6 +4391,29 @@ fn combine(node: &SymNode, kids: [&Form; 3], sess: &mut Session, early: bool) ->
             };
             if folds {
                 return Some(Form::zero());
+            }
+            // atan2(Y, 0) is a quarter turn either way for a `Y` whose sign
+            // is a fact of its form: strictly, since atan2(0, 0) is none
+            // (`trig`'s module docs).
+            if early
+                && sess.rules.trig_of_atan
+                && sess.rules.root_angles
+                && node.op == SymOp::Atan2
+                && b.is_zero()
+            {
+                let half = if manifest::positive(a, sess) {
+                    1
+                } else if manifest::negative(a, sess) {
+                    -1
+                } else {
+                    0
+                };
+                if half != 0 {
+                    return Some(Form::poly(Poly::term(
+                        vec![(INDET_PI, 1)],
+                        Rat::new(half, 2, 0)?,
+                    )));
+                }
             }
             // **The decision read at `min`/`max`**, behind every fold
             // above that reads no value (`SymRules::decision_read`):
@@ -6282,6 +6342,10 @@ impl<T: Real> Real for Sym<T> {
     /// the node is `first`'s.
     fn meet_readings(first: Self, second: impl FnOnce() -> Self) -> Self {
         Sym::meeting(first, second)
+    }
+
+    fn direction_angle(self, x: Self) -> Self {
+        Self::posed_direction_angle(self, x)
     }
 
     fn atan2(self, x: Self) -> Self {
@@ -9053,9 +9117,417 @@ mod tests {
         }
     }
 
-    /// **Nothing folds at an argument that is not `q·atan(X)`**: an
-    /// `atan2`, an `atan` plus a constant, a non-dyadic multiple, a
-    /// product of two `atan`s — each a TRUE identity of the reals that
+    /// `asin X` at a point `x`, `X` a parameter.
+    fn asin_of(x: f64) -> (Sym<f64>, Sym<f64>) {
+        let x = p("sine", x);
+        (x, x.asin())
+    }
+
+    /// The closed forms of `sin` and `cos` at `k·asin x`, `k = 1..=4`, and at
+    /// its half, by hand.
+    fn asin_forms<T: Real>(x: T) -> [(f64, T, T); 5] {
+        let n = T::from_f64;
+        let one = T::one();
+        let c = (one - x * x).sqrt();
+        let half = ((one + c) / n(2.0)).sqrt();
+        [
+            (1.0, x, c),
+            (2.0, n(2.0) * x * c, one - n(2.0) * x * x),
+            (
+                3.0,
+                n(3.0) * x - n(4.0) * x * x * x,
+                (one - n(4.0) * x * x) * c,
+            ),
+            (
+                4.0,
+                n(4.0) * x * c * (one - n(2.0) * x * x),
+                one - n(8.0) * x * x * (one - x * x),
+            ),
+            (0.5, x / (n(2.0) * half), half),
+        ]
+    }
+
+    /// **Rule D decides `sin` and `cos` of a multiple of `asin X`** against
+    /// the closed forms, at drawn `X` and at both ends of the domain, and the
+    /// forms are the functions at `f64`. At an `X` past an end the angle has
+    /// no value and nothing is proven of it.
+    #[test]
+    fn rule_d_decides_the_multiples_of_an_arcsine() {
+        let mut rng = test_utils::fuzz::Rng::from_seed(0x0a5c_517e);
+        let drawn = (0..40).map(|_| 2.0 * rng.unit() - 1.0);
+        for xv in [1.0, -1.0, 0.0, 0.6, -0.35].into_iter().chain(drawn) {
+            for (k, sin, cos) in asin_forms(xv) {
+                let (s, c) = (k * xv.asin()).sin_cos();
+                assert!(
+                    (s - sin).abs() < 1e-14 && (c - cos).abs() < 1e-14,
+                    "{k} · asin {xv}: ({s}, {c}) against ({sin}, {cos})"
+                );
+            }
+            let (rows, counts) = with_session(budget(), || {
+                let (x, phi) = asin_of(xv);
+                asin_forms(x).map(|(k, sin, cos)| {
+                    let (s, c) = (Sym::from_f64(k) * phi).sin_cos();
+                    [how(s - sin), how(c - cos)]
+                })
+            });
+            assert_eq!(rows, [["proven"; 2]; 5], "at X = {xv}: {counts:?}");
+        }
+        for past in [1.0 + 1e-9, -1.5] {
+            let (rows, counts) = with_session(budget(), || {
+                let (x, phi) = asin_of(past);
+                let (s, c) = (Sym::from_f64(2.0) * phi).sin_cos();
+                let one = Sym::from_f64(1.0);
+                [
+                    how(phi.sin_cos().0 - x),
+                    how(c - (one - Sym::from_f64(2.0) * x * x)),
+                    how(s - s),
+                ]
+            });
+            assert_eq!(rows, ["numeric"; 3], "at X = {past}: {counts:?}");
+        }
+    }
+
+    /// **A circle's point where it meets a plane is on the plane**: with the
+    /// height `h + r·cos θ` and the root `θ = φ ± 2·asin √ρ`,
+    /// `ρ = (h + r)/(2r)`, the crest at `φ`, the height there is zero, and
+    /// the point's place along the plane is the half chord `√(r² − h²)`, here
+    /// `2r·√(ρ(1 − ρ))`, with `φ` a parameter's `atan2` and with it no angle at
+    /// all.
+    ///
+    /// Mutant: the doubled sine without its factor of two, red here alone.
+    #[test]
+    fn rule_d_puts_a_circles_root_on_its_plane() {
+        for (rv, hv) in [(0.5, 0.2), (0.5, -0.2), (2.0, 0.0), (1.0, 0.999)] {
+            let (rows, counts) = with_session(budget(), || {
+                let (r, h) = (p("r", rv), p("h", hv));
+                let (one, two) = (Sym::from_f64(1.0), Sym::from_f64(2.0));
+                let rho = (h + r) / (two * r);
+                let past = two * rho.sqrt().asin();
+                // The half chord over the radius.
+                let chord = two * (rho * (one - rho)).sqrt();
+                let about = p("y", 0.3).atan2(p("x", 0.7));
+                let (sb, cb) = about.sin_cos();
+                let mut rows = Vec::new();
+                for side in [1.0, -1.0] {
+                    // The trough's angle and the crest's: the height is
+                    // `h − r·cos` about the one it is measured from.
+                    let bare = (Sym::from_f64(side) * past).sin_cos();
+                    rows.push(how(h + r * bare.1));
+                    rows.push(how(bare.0 - Sym::from_f64(side) * chord));
+                    let (s, c) = (about + Sym::from_f64(side) * past).sin_cos();
+                    // The same point about the crest's own direction.
+                    rows.push(how(h + r * (c * cb + s * sb)));
+                    rows.push(how(s * cb - c * sb - Sym::from_f64(side) * chord));
+                }
+                rows
+            });
+            assert!(
+                rows.iter().all(|r| *r == "proven"),
+                "r = {rv}, h = {hv}: {rows:?} {counts:?}"
+            );
+        }
+    }
+
+    /// **Rule D decides `sin` and `cos` of a direction's angle**, in every
+    /// quadrant and on both axes: of [`Real::direction_angle`], whose
+    /// direction is a unit by its form, at each multiple, and as a term of a
+    /// sum; and of a bare `atan2` whose `X² + Y²` is positive by its form.
+    #[test]
+    fn rule_d_decides_the_angle_of_a_direction() {
+        for (yv, xv) in [
+            (0.3, 0.7),
+            (0.3, -0.7),
+            (-0.3, -0.7),
+            (-0.3, 0.7),
+            (0.0, -2.0),
+            (1.5, 0.0),
+        ] {
+            let (rows, counts) = with_session(budget(), || {
+                let (y, x) = (p("y", yv), p("x", xv));
+                let (one, two) = (Sym::from_f64(1.0), Sym::from_f64(2.0));
+                let square = x * x + y * y;
+                let rho = square.sqrt();
+                let phi = y.direction_angle(x);
+                let (s, c) = phi.sin_cos();
+                let (s2, c2) = (two * phi).sin_cos();
+                let other = p("t", 0.4).asin();
+                let (st, ct) = other.sin_cos();
+                let bare = y.atan2(one).sin_cos();
+                [
+                    how(s - y / rho),
+                    how(c - x / rho),
+                    how(s2 - two * x * y / square),
+                    how(c2 - (x * x - y * y) / square),
+                    how((phi - other).sin_cos().0 - (s * ct - c * st)),
+                    how(bare.0 - y / (one + y * y).sqrt()),
+                    how(bare.1 - one / (one + y * y).sqrt()),
+                ]
+            });
+            assert_eq!(rows, ["proven"; 7], "({yv}, {xv}): {counts:?}");
+        }
+    }
+
+    /// **A sum is split where an operand holds a sine itself, and where two
+    /// terms fold only together.** `sin(p + asin(½·cos p))`: the closed form holds
+    /// `cos p`, and the product rewrite takes it with the sum's own. A third of an
+    /// arcsine folds to nothing, nor do two, and the product of the two is of the
+    /// whole, which does. Each is proven, and beside it a false one is not.
+    ///
+    /// The arcsine's cosine is asked for and not written as its root: by hand
+    /// `cos p` squared is `½ + ½·cos 2p` under it, another atom.
+    #[test]
+    fn rule_d_splits_a_sum_whose_operand_holds_a_sine() {
+        for at in [0.0, 0.3, 1.0] {
+            let (rows, counts) = with_session(budget(), || {
+                let p = p("p", at);
+                let n = |x: f64| Sym::from_f64(x);
+                let (sp, cp) = p.sin_cos();
+                let x = n(0.5) * cp;
+                let (s, c) = (p + x.asin()).sin_cos();
+                let (_, root) = x.asin().sin_cos();
+                let (s1, c1) = (x.asin() / n(3.0)).sin_cos();
+                let (s2, c2) = (n(2.0) * x.asin() / n(3.0)).sin_cos();
+                [
+                    how(s - (sp * root + cp * x)),
+                    how(c - (cp * root - sp * x)),
+                    how(s1 * c2 + c1 * s2 - x),
+                    how(s - (sp * root - cp * x)),
+                    how(s1 * c2 - c1 * s2 - x),
+                ]
+            });
+            assert_eq!(rows[..3], ["proven"; 3], "p = {at}: {counts:?}");
+            assert_eq!(rows[3..], ["numeric"; 2], "p = {at}: {counts:?}");
+        }
+    }
+
+    /// **No angle at the origin is folded.** The square of
+    /// `cos(atan2(λ²b, λ²))` is `1/(1 + b²)` at every `λ` but `0`, where it is
+    /// `1`. Asked as a direction's angle that is proven, and at `λ = 0` has no
+    /// value to be proven of. A bare `atan2` states no length and stays an atom,
+    /// at `λ = 0` and beside it, and so does one of two parameters.
+    ///
+    /// Squared, since `√(λ⁴(1 + b²))` does not lose its `λ²`: the cosine itself
+    /// is proven of neither. Red with the length's premise dropped.
+    #[test]
+    fn rule_d_folds_no_angle_whose_direction_may_have_no_length() {
+        for at in [0.0, 1.0e-3, 0.5] {
+            let (rows, counts) = with_session(budget(), || {
+                let (l, b) = (p("lambda", at), p("b", 1.0e-4));
+                let one = Sym::from_f64(1.0);
+                let (y, x) = (l * l * b, l * l);
+                let off = |angle: Sym<f64>| how(angle.sin_cos().1.powi(2) - one / (one + b * b));
+                [
+                    off(y.atan2(x)),
+                    how(l.atan2(b).sin_cos().1 - b / (l * l + b * b).sqrt()),
+                    off(y.direction_angle(x)),
+                ]
+            });
+            let written = if at == 0.0 { "numeric" } else { "proven" };
+            assert_eq!(
+                rows,
+                ["numeric", "numeric", written],
+                "at λ = {at}: {counts:?}"
+            );
+        }
+    }
+
+    /// A drawn term of an angle: which function, of which operands, times
+    /// which multiple `k / 2ᵐ`.
+    #[derive(Clone, Copy, Debug)]
+    struct Term {
+        of: usize,
+        with: usize,
+        k: i32,
+        m: u32,
+    }
+
+    /// What a drawn closed form gets wrong.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    enum Broken {
+        Nothing,
+        /// A half's cosine with the other sign.
+        HalfSign,
+        /// An arcsine's cosine as `√(1 + X²)`.
+        WrongRoot,
+        /// The angle's own sign dropped from its sine.
+        Even,
+        /// `atan2`'s operands exchanged.
+        Exchanged,
+        /// The sine as the root of its square.
+        Unsigned,
+        /// One multiple too few.
+        Fewer,
+    }
+
+    /// The angle of `t` and its `(sin, cos)` by hand, over the parameters
+    /// `v`: every base the rule knows, a bare `atan2` of two parameters and
+    /// one of a direction that a parameter shrinks to no length, whose two
+    /// quotients are written with that parameter cancelled.
+    fn drawn_term<T: Real>(t: Term, v: [T; 3], broken: Broken) -> (T, (T, T)) {
+        let n = T::from_f64;
+        let one = T::one();
+        let [p, q, r] = v;
+        let x = [p, q, p * q, (one + p) / n(2.0), one - r * r][t.with % 5];
+        let root = |x: T| {
+            if broken == Broken::WrongRoot {
+                (one + x * x).sqrt()
+            } else {
+                (one - x * x).sqrt()
+            }
+        };
+        let turned = |s: T, c: T| match broken {
+            Broken::Exchanged => (c, s),
+            _ => (s, c),
+        };
+        let (angle, (s, c)) = match t.of % 6 {
+            0 => {
+                let h = (one + x * x).sqrt();
+                (x.atan(), (x / h, one / h))
+            }
+            1 => (x.asin(), (x, root(x))),
+            // A square root's: the half chord of a circle's root.
+            2 => {
+                let rho = x * x / (one + x * x);
+                (rho.sqrt().asin(), (rho.sqrt(), (one - rho).sqrt()))
+            }
+            3 => {
+                let h = (q * q + r * r).sqrt();
+                (q.direction_angle(r), turned(q / h, r / h))
+            }
+            4 => {
+                let h = (q * q + r * r).sqrt();
+                (q.atan2(r), turned(q / h, r / h))
+            }
+            _ => {
+                let h = (one + q * q).sqrt();
+                let l = r * r;
+                ((l * q).atan2(l), turned(q / h, one / h))
+            }
+        };
+        let (mut angle, mut s, mut c) = (angle, s, c);
+        for _ in 0..t.m {
+            let half = ((one + c) / n(2.0)).sqrt();
+            angle = angle / n(2.0);
+            s = s / (n(2.0) * half);
+            c = if broken == Broken::HalfSign {
+                -half
+            } else {
+                half
+            };
+        }
+        let (mut sk, mut ck) = (T::zero(), one);
+        for _ in u32::from(broken == Broken::Fewer)..t.k.unsigned_abs() {
+            (sk, ck) = (sk * c + ck * s, ck * c - sk * s);
+        }
+        if t.k < 0 && broken != Broken::Even {
+            sk = -sk;
+        }
+        if broken == Broken::Unsigned {
+            sk = (sk * sk).sqrt();
+        }
+        (angle * n(f64::from(t.k)), (sk, ck))
+    }
+
+    /// `sin` and `cos` of the drawn sum and a turn of `eighths·π/4`, less the
+    /// closed forms by hand.
+    fn drawn_gap<T: Real>(terms: &[Term], eighths: i32, v: [T; 3], broken: Broken) -> [T; 2] {
+        let turn = T::pi() * T::from_f64(f64::from(eighths) / 4.0);
+        let (mut angle, (mut s, mut c)) = (turn, turn.sin_cos());
+        for (i, &t) in terms.iter().enumerate() {
+            let broken = if i == 0 { broken } else { Broken::Nothing };
+            let (a, (st, ct)) = drawn_term(t, v, broken);
+            angle = angle + a;
+            (s, c) = (s * ct + c * st, c * ct - s * st);
+        }
+        let (sin, cos) = angle.sin_cos();
+        [sin - s, cos - c]
+    }
+
+    /// **No identity that a form proves fails at a member where it has a
+    /// value.** Drawn sums of the inverse functions' multiples and turns of
+    /// `π`, their sine and cosine against closed forms by hand, half of
+    /// them broken in one place. The question is put to the expression
+    /// ([`Expression::proves_zero`]), which reads no value, so a proof is a
+    /// claim of every member: each is enclosed at the origin, at `±1`,
+    /// beside both, and at drawn points, and a certified enclosure holds
+    /// the zero.
+    #[test]
+    fn rule_d_proves_no_drawn_identity_that_fails_at_a_member() {
+        use crate::real::Expression as _;
+        let mut rng = test_utils::fuzz::Rng::from_seed(test_utils::fuzz::seed());
+        let special = [0.0, 1.0, -1.0, 1e-9, -1e-9, 1.0 - 1e-9, -1.0 + 1e-9];
+        let broken = [
+            Broken::HalfSign,
+            Broken::WrongRoot,
+            Broken::Even,
+            Broken::Exchanged,
+            Broken::Unsigned,
+            Broken::Fewer,
+        ];
+        let (mut proven, mut kept) = ([0usize; 6], 0usize);
+        for _ in 0..test_utils::fuzz::scaled(600) {
+            let terms: Vec<Term> = (0..1 + rng.below(2))
+                .map(|_| Term {
+                    of: rng.below(6),
+                    with: rng.below(5),
+                    k: [1, 2, 3, -1, -2][rng.below(5)],
+                    m: [0, 0, 0, 1, 2][rng.below(5)],
+                })
+                .collect();
+            let eighths = i32::try_from(rng.below(8)).unwrap();
+            let how = if rng.below(2) == 0 {
+                Broken::Nothing
+            } else {
+                broken[rng.below(broken.len())]
+            };
+            let (claims, _) = with_session(budget(), || {
+                let v = [p("p", 0.3), p("q", 0.4), p("r", 0.5)];
+                drawn_gap(&terms, eighths, v, how)
+                    .map(|gap| gap.expression().and_then(|e| e.proves_zero()).is_some())
+            });
+            if let (Broken::Nothing, &[t]) = (how, terms.as_slice()) {
+                proven[t.of] += usize::from(claims == [true; 2]);
+                // A whole multiple meets the closed form, but for an even one
+                // of a root's arcsine, whose sine is one root and not two.
+                assert!(
+                    claims == [true; 2] || t.of > 3 || t.m > 0 || (t.of == 2 && t.k % 2 == 0),
+                    "{claims:?} of {t:?} + {eighths}·π/4"
+                );
+            }
+            if claims == [false; 2] {
+                kept += 1;
+                continue;
+            }
+            for at in 0..60 {
+                let mut draw = |i: usize| {
+                    if at < 40 && (at >> i) & 1 == 0 {
+                        special[rng.below(special.len())]
+                    } else {
+                        2.0 * rng.unit() - 1.0
+                    }
+                };
+                let v = [draw(0), draw(1), draw(2)];
+                let gap = drawn_gap(&terms, eighths, v.map(Interval::from_f64), how);
+                for (claimed, gap) in claims.into_iter().zip(gap) {
+                    let holds = |e: crate::Ends| e.lo() <= 0.0 && e.hi() >= 0.0;
+                    assert!(
+                        !claimed || gap.certified_bracket().is_none_or(holds),
+                        "proven zero and {gap:?} at {v:?}: {terms:?} + {eighths}·π/4, {how:?}"
+                    );
+                }
+            }
+        }
+        // Every base alone is proven somewhere, but the two whose direction
+        // may have no length.
+        assert!(
+            proven[..4].iter().all(|&n| n > 0) && proven[4..] == [0, 0],
+            "{proven:?}, {kept} kept"
+        );
+    }
+
+    /// **Nothing folds at an argument that rule D states no form for**: an
+    /// `atan2` of no decided length, an `atan` plus a constant, a non-dyadic
+    /// multiple, a product of two `atan`s — each a TRUE identity of the reals that
     /// rule D must leave to the numeric channel, because the closed
     /// form it states is not the one that holds there.
     #[test]
@@ -9066,8 +9538,8 @@ mod tests {
             let s = (one + x * x).sqrt();
             let c = Sym::from_f64(0.3);
             [
-                // atan2(X, 1) = atan X, but the op is `Atan2`.
-                how(x.atan2(one).sin_cos().0 - x / s),
+                // The direction `(X, X²)` has no length at `X = 0`.
+                how((x * x).atan2(x).sin_cos().0 - x * x / (x * x * x * x + x * x).sqrt()),
                 // sin(φ + c) = sin φ·cos c + cos φ·sin c: `c` is opaque.
                 how((phi + c).sin_cos().0 - (x / s * c.sin_cos().1 + one / s * c.sin_cos().0)),
                 // A non-dyadic multiple has no closed form here.
@@ -9076,7 +9548,10 @@ mod tests {
                 how((phi * phi).sin_cos().0 - (phi * phi).sin_cos().0),
             ]
         });
-        assert_eq!(rows[0], "numeric", "atan2 never folds: {counts:?}");
+        assert_eq!(
+            rows[0], "numeric",
+            "a direction of no decided length: {counts:?}"
+        );
         assert_eq!(
             rows[1], "numeric",
             "atan plus a constant never folds: {counts:?}"
@@ -9132,7 +9607,57 @@ mod tests {
         assert_eq!(rows, ["numeric"; 5]);
     }
 
-    /// **Rule D's third fold: `sin`/`cos` at an exact half-multiple of
+    /// **`atan2(Y, 0)` is a quarter turn where the form of `Y` has a sign**,
+    /// and so the lesser of it and a zero is the zero, which is how a
+    /// rounded corner's arc states its start. It folds nothing for a `Y`
+    /// that may vanish or be negative (a parameter, its square, a root), nor
+    /// for a second operand that is zero in value alone.
+    #[test]
+    fn rule_d_folds_atan2_over_the_zero_form_where_the_first_has_a_sign_and_nothing_else() {
+        let half_pi = || Sym::pi() / Sym::from_f64(2.0);
+        let (rows, counts) = with_session(budget(), || {
+            let x = p("x", 0.37);
+            let zero = Sym::zero();
+            let r = Sym::from_f64(0.2);
+            let y = x * x + Sym::from_f64(1.0);
+            [
+                how((r * r).atan2(zero) - half_pi()),
+                how(y.atan2(zero) - half_pi()),
+                how((zero - y).atan2(zero) + half_pi()),
+                how(y.sqrt().atan2(zero) - half_pi()),
+            ]
+        });
+        assert_eq!(rows, ["proven"; 4], "{counts:?}");
+        let (rows, _) = with_session(budget(), || {
+            let x = p("x", 0.37);
+            let x2 = p("x2", 0.37);
+            let zero = Sym::zero();
+            [
+                how(x.atan2(zero) - half_pi()),
+                how((x * x).atan2(zero) - half_pi()),
+                how(x.sqrt().atan2(zero) - half_pi()),
+                how((x * x + Sym::from_f64(1.0)).atan2(x - x2) - half_pi()),
+            ]
+        });
+        assert_eq!(rows, ["numeric"; 4]);
+        // Over a box the arc's start is read at its one arm: a zero that the
+        // tier proves.
+        let (proven, _) = with_session(budget(), || {
+            let x = over("x", 0.1, 0.4);
+            let y = x * x + Sym::from_f64(1.0);
+            // A `min` takes no arm before the session has decided.
+            let _ = y.sign_within(band());
+            let before = session_counts().expect("inside a session").symbolic;
+            let zero = Sym::zero();
+            let start = y.atan2(zero).min(zero.atan2(y.sqrt()));
+            let read = crate::k_stats::decide(SymAsked::SymTest, Margin::of(start), band());
+            let after = session_counts().expect("inside a session").symbolic;
+            (read, after - before)
+        });
+        assert_eq!(proven, (Ok(Sign::Zero), 1));
+    }
+
+    /// **Rule D's fold of `sin`/`cos` at an exact half-multiple of
     /// π** — `cos π = −1`, `sin π = 0`, `cos(π/2) = 0`, `sin(3π/2) =
     /// −1`, `cos(2π) = 1` decide as theorems. So does `cos(π/3) = 1/2`,
     /// by the fold of a rational multiple of π whose value is rational

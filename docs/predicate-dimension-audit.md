@@ -503,10 +503,14 @@ which is what actually moves the number.
 | pcurve_cache.rs (`run_spiric_checks`, check 1) | pcurve_spiric_sense | `\|sense\| − 1`, dimensionless, levered at `azimuth_lever` | m | OK (**`levered` door**, so the Zero window is `\|η\| ≤ ε/(R + r)`; Zero required, and the residue is metered into the envelope on BOTH channels — `v` at the chart's minor radius over the parameter reach, `u` at `R + r` over `atan2`'s own `π` range) |
 | pcurve_cache.rs (chart derivation, through `geom::Azimuth`: the decision itself is `stable_azimuth`'s, in `crates/geom/src/azimuth.rs`) | pcurve_chart_cut_side (the direction's signed distance across the principal window's cut line, `y·cos s − x·sin s` with `s` the window's start: which `atan2` formula keeps its cut off the direction; it was `pcurve_chart_azimuth_frame`, decided on `x`'s sign, a second cut at the landmark −π/2) / sphere_chart_pole_frame / polar & meridional rates | metres where the caller passes a radial at its length; dimensionless where it passes a unit direction (the Villarceau `t0`, the sphere meridian's `α`, the cylinder ruling, its radial offset over the chart's radius (`ruling_direction`), the cone ruling, whose F13 fallback is a UNIT radial's projection). Tie-break-only either way (N5: the trilean picks between two formulas identical mod τ — verdict-neutral), and that lane is F13-flagged one decision earlier. **Logged at the caller's band, not F31, because a window read rests on it:** the two formulas are equal modulo a turn, but `principal`'s answer is one copy in its window, and the decision fixes which. A direction within the band of the cut reads the window's closed end, the copy placement's tie-break takes (`placement_rows::a_direction_on_the_windows_cut_reads_its_closed_end_at_every_scalar`). Decided at `Band::least()`, such a direction reads either end by its rounding (measured 2026-11-06: that row reds at f64, reading `−1` for `τ − 1`, and nothing else in the workspace `ci` set moves at ε = 1e-9 or 1e-12). Which directions ask it, and what one of no length and a box about it read, is `principal`'s doc. `Azimuth::near` asks no such question, since it renames onto the reference, and is F31's | m (mixed on the F13 lane) | OK as tie-break (N5; row corrected at the clause-(i) fix pass, review MIN-1) |
 | props/curved.rs (`require_rim_incidence`; the iso parses) | props_rim_axis_parallel / props_rim_center_on_axis | sin×r_c; perpendicular offset | m | OK (the circle's deviation from the iso rim, not its distance from the surface, so a miss is the inventory's, `NotIsoRectangle`, on every kind: each parse decides incidence at the true distance first, the cylinder under `props_cylinder_circle_*` and the cone under `props_cone_circle_*`. Pinned in `tests/iso_parse_incidence.rs`) |
-| props/curved/spheroid.rs (`Stretch::edge`, a parallel; `Stretch::edges`) | props_rim_fit / props_sphere_loop_closed | a parallel's distance from its spheroid to first order: its image's stand-off from the sphere of radius `a` it is carried to, over the rate that grows at along the spheroid's normal (`Stretch::stand_off`); the gap between two edges as stored. The sphere's own reading of each on the image (`props_sphere_circle_on`, `props_sphere_circle_fit`, `props_sphere_loop_closed`, and the shape parse's `props_rim_fit` and `props_meridian_great`) is times `min(1, c/a)`, the least a carried length is of the face's own (`SphereMetre`) | m | OK (the first in the spheroid's own metres, the second no longer than it) |
+| props/curved/spheroid.rs (`Stretch::edge`, a parallel; `Stretch::edges`) | props_rim_fit / props_sphere_loop_closed | a parallel's distance from its spheroid to first order: its image's stand-off from the sphere of radius `a` it is carried to, over the rate that grows at along the spheroid's normal (`Stretch::stand_off`); the gap between two edges as stored. The sphere's own reading of a loop's closure on the images (`props_sphere_loop_closed`) is times `min(1, c/a)`, the least a carried length is of the face's own (`SphereMetre`); its readings of a circle are of one that lies on it, and the shape parse's of an exact iso circle (`IsoEdge`) | m | OK (the first in the spheroid's own metres, the second no longer than it) |
 | props/curved/spheroid.rs (`Stretch::edge`, a meridian) | props_meridian_great | the largest of four: its centre's distance from the spheroid's, its extent along the axis less `c`, its extent across less `a`, and `(up·across)/(high + wide)`, the most a section turned in its own plane stands off (`(c − a)·φ` at a turn of `φ`) | m | OK (each zero on a meridian and a distance off it) |
-| props/curved/spheroid.rs (`OnSphere::latitudes`) | props_rim_level | the chord between two latitudes on the spheroid's own meridian, `√((c·Δsin)² + (a·Δcos)²)`, signed by `Δsin` | m | OK |
-| props/curved/spheroid.rs (`OnSphere::measure`) | props_sphere_face_area | `2·A·min(1, w) / min(P, 2a)`, `A` its sphere face's area, `P` its carried loops' length and `w` the area element's stretch at the middle of the face's sines | m | OK (from below: `A·w` is at most an oblate face's area and its loops are no longer than `P`; a prolate stretch shortens nothing) |
+| props/curved/spheroid.rs (`IsoFace::latitudes`) | props_rim_level | the chord between two latitudes on the spheroid's own meridian, `√((c·Δsin)² + (a·Δcos)²)`, signed by `Δsin` | m | OK |
+| props/curved/spheroid.rs (`IsoFace::measure`) | props_sphere_face_area | `2·A·min(1, w) / min(P, 2a)`, `A` its sphere face's area, `P` its carried loops' length and `w` the area element's stretch at the mean of the face's sines (the middle one on an iso rectangle) | m | OK (from below: `A·w` is at most an oblate face's area and its loops are no longer than `P`; a prolate stretch shortens nothing) |
+| props/curved/spheroid/aslant.rs (`Stretch::distance`, any plane section) | props_rim_fit | the section's farthest stand from the spheroid, enclosed: `\|x\|² − 1` along its image on the unit sphere, times `a/2`, over the rate it grows at along the spheroid's normal, `√(1 − s² + (a·s/c)²)`; from below at the middles of the arcs it is read over, from above over each whole arc, the farthest halved until the two are within a thirty-second of each other, or 512 arcs | m | OK (to first order the distance, its upper side within a twentieth, held in `aslant.rs`'s `a_conics_distance_is_its_farthest_points`) |
+| props/curved/spheroid/aslant.rs (`spheroid_face_rounds`) | props_quad_face_extent | the enclosed area over the boundary's length at most, the quadrature lanes' own (`quad::run::face_extent`) | m | OK |
+| props/curved/spheroid/apart.rs (`Stretch::along`: two edges of a face that share no vertex, by the planes that part them, and two that share one, by how far short of the other's plane an end stops) | props_sphere_edges_apart | the height of an arc, or of its end, over a plane, read on the unit sphere, times `a` over the rate at which that height grows along the spheroid square to the plane's section: the distance from the plane along the spheroid, to first order, and at most `a` where the spheroid is level with the plane | m | OK |
+| props/curved/spheroid/apart.rs (`Stretch::far_apart`; `Stretch::part_once`, two arcs of one circle) | props_sphere_edges_apart | on the sphere, the distance between two arcs' middles less each one's reach, or the length of the circle that the two leave, times `min(1, c/a)`, the least that a length is stretched by | m | OK (from below) |
 | props/curved.rs (`cylinder_boundary`) | props_cylinder_circle_tilt / props_cylinder_circle_off_axis | the circle's TRUE distance from the cylinder, `props_rim_fit` and the definite axis class held: tilted by `θ` (`cos θ = \|n_c·â\|`), `r_c·(1 − cos θ)`; centre `o` off the axis, `o`. Both attained | m | OK (the cone's pair at `α = 0`. Refused as `OffSurface`; pinned in `tests/iso_parse_incidence.rs`) |
 | props/curved.rs (`require_on_cone`: the cone's flux lane and material sign, on every circle of every loop; the iso parse `cone_boundary`, before the iso pair) | props_cone_circle_tilt / props_cone_circle_off_axis | the circle's TRUE distance from the cone, the other two circle premises (`props_rim_fit`, the definite axis class) held: tilted by `θ` (`sin θ = ‖n_c × â‖`, `cos θ = \|n_c·â\|`), `r_c·(sin θ·sin α + (1 − cos θ)·cos α)`; centre `o` off the axis line, `o·cos α`. Both attained, by the point opposite the tilt and the point on the offset's side | m | OK (the lane reads a circle by its vector area alone, so it asks incidence, not whether the circle is the iso rim the iso parses' `props_rim_axis_parallel` / `props_rim_center_on_axis` read a level off. Those meter the deviation from that rim, `r·sin θ` and `o`, which the distance from the cone undershoots by `1/sin α` toward a needle and `1/cos α` toward the flat, and by the second-order `r·(1 − cos θ)` alone at the needle's limit, which a first-order `r·θ·sin α` would drop, admitting any tilt there. Refused as `OffSurface`; pinned at both ends of the half-angle range in `tests/props_cone_incidence.rs`) |
 | props/curved.rs (`require_cone_ellipse`, from `require_on_cone`, on every ellipse of every loop) | props_cone_ellipse_nappe | a lower bound on the arc's axial height `|h|` above the apex over its span, in 128 equal pieces: on each, the larger of the midpoint's `|h_m|` less what the turned axis vectors can move it (`|A·axis|·X + |B·axis|·Y`) and the whole carrier's least `|h_m − A·axis| − ‖(A·axis, B·axis)‖`; the least over the pieces | m | OK (decided `Positive` before the incidence bound divides by it: an ellipse on the cone lies on one nappe clear of the apex, so a carrier that reaches the apex's plane is off the cone, refused `OffSurface`) |
@@ -898,6 +902,7 @@ which is what actually moves the number.
 | curve_pair/span.rs (`Span::place`) | curve_pair_span_near / curve_pair_span_clear | a point's distance from a span: the band's escalation less it, a proof (`k_stats::prove_one_sided`) that the span is not past the band, on a line and a circle the distance in closed form and on the other kinds the gap at a foot over the span; and on a line and a circle the distance itself, past the band | m | OK |
 | curve_pair/span.rs (`place_nearest`) | curve_pair_arc_nearest / curve_pair_arc_no_angle | the reader door's question: where a circle's point nearest a given one lies against an arc's ends, the verdicts `Span::place`'s; and about the axis, where there is no angle to read, the point's distance from the circle, which the refusal states | m | OK |
 | curve_pair/pose.rs (`screened`, `route`) | EdgePairPose::StandsApart / EdgePairPose::EndToEnd / EdgePairPose::RunsLevel / EdgePairPose::StandsOff | the reader door's questions (`geom_core::k_stats::ask`), each Positive yes and Zero no, set out in the pose's module docs ("What the router records"); no margin, the readings' own rows (`EdgePairPose::Parallel`, `Gap`, `Tilt`, `Offset`) are the attempts' | — | OK |
+| curve_pair/pose.rs (`line_line`, `Laid::lie`) | EdgePairPose::LinesLie | one of the reader door's questions: how two lines lie, Positive along each other for a length, Zero on one line with no run shown, Negative neither, with `EdgePairPose::Sense` beside the first two; no margin, the readings along either line (`EdgePairPose::Overlap`, `Offset`, `Parallel`, `Tilt`) are the attempt's | — | OK |
 | chart_region.rs (`shared_area`) | chart_region_shared | the reader door's question (`geom_core::k_stats::read_in_turn`): whether two trims share an area, answered by the first of the matched rotations, the two outlines, the region walk and the interior witness that reads it. It carries no margin of its own; an escalation under it carries the first undecided reading's | — | OK |
 | geom-brep curve_pair.rs (`ringed_by`) | MeetRead::Ringed | the reader door's question (`geom_core::k_stats::ask`): whether a point is in the ring of any meeting already found, Positive in one; no margin, the readings' own rows are the attempt's | — | OK |
 | offset_nappe.rs (`group_nappe`) | OffsetNappeRead::GroupNappe | the reader door's question (`geom_core::k_stats::asked`): the one side of the apex a chart group's faces lie on, Positive the opening nappe, Negative the mirror; no margin, the readings' own rows are the attempt's | — | OK |
@@ -2670,9 +2675,9 @@ Flagged, NOT fixed here (dispositions):
   own, since it takes the pose of the two lines alone
   (`segments_share_a_run`) and the overlap chain where that refuses. Its
   refusal is the escalation that its caller returns, and is forwarded. An
-  answer over a box is every member's: a pose that is a crossing can pass
-  over an offset that some member reads zero, which is a run there, so
-  "no run" is taken only where `pose::run_left_open` finds nothing open.
+  answer over a box is every member's: a pose that poses a crossing or
+  offers no point refuses where some member may share a run
+  (`curve_pair::pose`, `Laid::run_left_open`).
   Rows: `topo` `census::segment_fuzz`
   `an_overlaps_reading_logs_its_escalation_and_no_verdict`,
   `a_box_and_its_members_read_one_overlap` and
@@ -2755,9 +2760,9 @@ Flagged, NOT fixed here (dispositions):
   as superseded, which rests on `curve_pair::meet`'s `Ok` meaning every
   meeting it reports is decided (for the two predicates measured above,
   `curve_carrier_piece_clear_by` and `curve_pair_walk_held_end`; the
-  general rule is CPAIR's row). *Not yet*, for two lines over a box: a
-  meeting can decide that there is no run where a member shares one
-  (`work/onecopy/a-meeting-over-a-box-decides-no-run-where-a-member-shares-one.md`).
+  general rule is CPAIR's row). For two lines over a box, "no run" is
+  every member's, since the pose refuses where one may share a run
+  (`curve_pair::no_run_over_a_box_rows`).
 
   **Tier 3's arm on two edges of one loop** drops a refusal's
   escalations where the refusal is about a point they share alone. Two edges
@@ -3551,6 +3556,29 @@ Flagged, NOT fixed here (dispositions):
 
   **Kind: search.** Where to ask is chosen off the log, and what is answered
   there is on it.
+
+- **F103** (added by OVOID's sketches over a box) whether a circle's arc stands
+  in for a profile's ellipse arc, where none does, in `profile/src/validate.rs`
+  `round_legs`: `Gate::EllipseRound`, `EllipseRoundEnds`, `EllipseRoundCorner`
+  and what those read of the joints beside the leg. Every row keeps its own
+  dimension.
+
+  **Kind: answer.** The choice is a lane choice (DESIGN
+  `[verdicts.consumers]`), and the ellipse arc's lane does not rest on it: the
+  arc is exact at every ratio of its semi-axes. The form is in the validation's
+  structure record, and a replay keeps an ellipse arc with nothing asked. A
+  replay that logged the question would be refused over a box that holds a
+  nearly round member, for a form that is right at each. Where the circle's arc
+  is taken its form rests on the answer: the readings are spliced whole, and
+  the replay asks them again.
+
+  **What a dropped question loses** is all it recorded: its verdicts, an
+  escalation it left open, and its K samples. The leaf asks nothing there, so
+  an open answer at the witness is no reason to refuse it.
+
+  **Carried as `k_stats::Sealed::dropped_under("F103")`.** Not a
+  `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Row, in
+  `profile/tests/round_leg.rs`: `a_choice_and_its_replay_log_alike`.
 
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a

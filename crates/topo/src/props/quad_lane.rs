@@ -564,6 +564,9 @@ fn cut_face_lane<T: Decide + Bounds + CertifiedEnclosure>(
     if matches!(surface, Surface::Plane { .. } | Surface::Cone(_)) {
         return rim_face(surface, loops, band, window, centre, accept);
     }
+    if let Surface::Spheroid { .. } = surface {
+        return spheroid_face(body, surface, sense, loops, band, window, centre, accept);
+    }
     let (face, area) = rotational_face(body, chart_of(surface)?, loops)?;
     let face = face.placed(sense.same_sense(), area.about(centre));
     quad::rotational_cut_face_rounds::<T>(&face, band, window, accept)
@@ -1013,6 +1016,62 @@ fn rim_face<T: Decide + geom_core::CertifiedBounds>(
         }
     };
     spiric::rim_face_rounds::<T>(&face, record, band, window, accept)
+}
+
+/// A spheroid's face with an edge aslant
+/// ([`geom_brep::props::spheroid_face_rounds`]), with the tips its loops'
+/// chart images drop, which its side reads.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
+// only through QuadLane::certified and never formed at a dual
+#[allow(clippy::too_many_arguments)]
+fn spheroid_face<T: Decide + geom_core::CertifiedBounds>(
+    body: &Body<T>,
+    surface: &Surface<T>,
+    sense: geom_brep::FaceSense,
+    loops: &[super::FlatLoop<T>],
+    band: Band,
+    window: RoundWindow,
+    centre: Option<Point3<Interval>>,
+    accept: &mut Accept<'_>,
+) -> Result<LaneRun, PropsError> {
+    let torn = PropsError::Defect {
+        what: "a measured spheroid face whose loops name no face of their body",
+    };
+    let face = loops
+        .first()
+        .and_then(|(_, halves)| halves.first())
+        .and_then(|&half| body.face_of_half_edge(half));
+    let held =
+        super::face_tips(body.proven_face(face.ok_or(torn)?)).map_err(|e| PropsError::Defect {
+            what: match e {
+                super::MassPropsError::Corrupt { what } => what,
+                super::MassPropsError::NoCarrierEdge { .. } => {
+                    "a measured spheroid face has a chart tip on an edge of no carrier"
+                }
+                super::MassPropsError::NoOutline(_) => "a measured spheroid face has no outline",
+                _ => "a measured spheroid face whose chart tips are refused, which its walk read",
+            },
+        })?;
+    let iv = Interval::from_certified;
+    let held: Vec<_> = held
+        .iter()
+        .map(|p| Point3::new(iv(p.x), iv(p.y), iv(p.z)))
+        .collect();
+    let edges: Vec<Vec<LoopEdge<Interval>>> = loops
+        .iter()
+        .map(|(edges, _)| edges.iter().map(certified_edge::<T>).collect())
+        .collect();
+    let edges: Vec<&[LoopEdge<Interval>]> = edges.iter().map(Vec::as_slice).collect();
+    geom_brep::props::spheroid_face_rounds::<T>(
+        &certified_surface(surface),
+        &edges,
+        &held,
+        sense,
+        centre.unwrap_or_else(Point3::origin),
+        band,
+        window,
+        accept,
+    )
 }
 
 /// A loop set's anchor ([`geom_brep::props::loops_anchor`]), the point
