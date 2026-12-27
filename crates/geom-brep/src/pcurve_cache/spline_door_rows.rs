@@ -229,7 +229,7 @@ fn stated<T: geom_core::Certifies>(place: Place, lanes: Lanes<T>) -> Result<(), 
 /// The edge certificate's door at one scalar that may certify.
 macro_rules! edge_at {
     ($name:ident, $t:ty) => {
-        fn $name(
+        pub(super) fn $name(
             spec: EdgeCurveSpec<$t>,
             (start, end): (Point3<$t>, Point3<$t>),
             table: &slotmap::SlotMap<SurfaceKey, Surface<$t>>,
