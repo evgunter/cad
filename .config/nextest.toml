@@ -5232,11 +5232,13 @@ failure-output = "immediate-final"
 #    0.39 s  geom-brep curve_pair::parted_fuzz::an_arc_by_the_end_of_a_long_span_is_about_its_touch (hosted gate, alone)
 #    0.54 s  geom-brep pair_section::spline_implicit::seam_rows::a_tubes_seam_is_one_line_from_end_to_end (hosted gate, alone)
 #    1.04 s  editor-core::all a_flush_pair_unions_over_a_box_interval::a_block_flush_inside_another_and_centred_on_it_does_too (hosted gate, alone)
+#    2.53 s  topo census::two_edges_fuzz::two_drawn_edges_are_read_over_a_box_as_at_its_members (hosted gate, alone)
 #    0.25 s  topo boolean::sectors::one_run_rows::ends_apart_records_what_every_member_records (hosted gate, alone)
 #    0.25 s  topo boolean::section_cert::section_cert_rows::a_small_notch_in_a_torus_face_reads_out_at_every_size (hosted gate, alone)
 #    0.25 s  topo boolean::vtxfac::vtxfac_tied_solids_rows::a_long_edge_at_a_tied_reflex_corner_is_classed_as_at_a_flush_one (hosted gate, alone)
 default-filter = """
 not (
+  (binary_id(topo) & test(=census::two_edges_fuzz::two_drawn_edges_are_read_over_a_box_as_at_its_members)) |
   (binary_id(topo) & test(=boolean::sectors::one_run_rows::ends_apart_records_what_every_member_records)) |
   (binary_id(topo) & test(=boolean::section_cert::section_cert_rows::a_small_notch_in_a_torus_face_reads_out_at_every_size)) |
   (binary_id(topo) & test(=boolean::vtxfac::vtxfac_tied_solids_rows::a_long_edge_at_a_tied_reflex_corner_is_classed_as_at_a_flush_one)) |
