@@ -747,3 +747,210 @@ fn bored_ball_times() {
         println!("turned by {by} in {turned:?}, asked in {:?}: {}", t.elapsed(), why(&r));
     }
 }
+
+// ---- The second reading. ----
+
+/// Inside an outline of straight sides and arcs, bulging either way: in the
+/// polygon of its corners, and turned over in each arc's cap.
+fn in_arcs(c: &[Corner], x: f64, y: f64) -> bool {
+    let mut is = false;
+    for i in 0..c.len() {
+        let ((ax, ay, b), (bx, by, _)) = (c[i], c[(i + 1) % c.len()]);
+        if (ay > y) != (by > y) && x < ax + (bx - ax) * (y - ay) / (by - ay) { is = !is; }
+        if b == 0.0 { continue; }
+        // The arc is to the right of the side where the bulge is above zero.
+        let (dx, dy) = (bx - ax, by - ay);
+        let off = (1.0 - b * b) / (4.0 * b);
+        let (cx, cy) = (0.5 * (ax + bx) - off * dy, 0.5 * (ay + by) + off * dx);
+        let right = (x - ax) * dy - (y - ay) * dx;
+        if right * b > 0.0 && (x - cx).hypot(y - cy) < (ax - cx).hypot(ay - cy) { is = !is; }
+    }
+    is
+}
+
+/// **Two thin plates one over another along an askew pull**, the lower with a
+/// hole, the upper that hole's outline changed by parts of ε, its corners
+/// joined by arcs of every turn, both ways. Asked at a wide band, as drawn and
+/// turned, and held to discs of lines.
+fn arc_draws<T: Lane>(seed: &str, want: usize) {
+    let mut rng = test_utils::fuzz::start(seed);
+    let mut tally = BTreeMap::<String, usize>::new();
+    let mut wrong = 0;
+    let eps = 0.004;
+    for _ in 0..want {
+        let n = 2 + rng.below(4) as usize;
+        let kinds = rng.below(3);
+        let hole: Vec<Corner> = (0..n).map(|i| {
+            let t = 2.0 * PI * (i as f64 + rng.range(-0.25, 0.25)) / n as f64;
+            let r = rng.range(0.25, 0.5);
+            let b = match rng.below(5) { 0 | 1 if n > 2 => 0.0, 2 if kinds == 1 => rng.range(1.0, 1.6), 3 if kinds == 2 => -rng.range(0.05, 0.6), _ => rng.range(0.05, 0.9) };
+            (r * t.cos(), r * t.sin(), b)
+        }).collect();
+        let mut hole = hole;
+        let convex = seed.contains("convex");
+        if convex {
+            // Each corner's turn shared out between its two arcs.
+            let way = |i: usize| (hole[(i + 1) % n].1 - hole[i % n].1).atan2(hole[(i + 1) % n].0 - hole[i % n].0);
+            let turn: Vec<f64> = (0..n).map(|i| (way(i) - way(i + n - 1)).rem_euclid(2.0 * PI)).collect();
+            if turn.iter().any(|&t| t < 0.05 || t > PI + 1e-9) { continue; }
+            let mut left = turn.clone();
+            for i in 0..n { let room = left[i].min(left[(i + 1) % n]); let half = if n > 2 && rng.below(3) == 0 { 0.0 } else if rng.below(3) == 0 { room - 0.01 } else { room * rng.range(0.1, 0.95) };
+                left[i] -= half; left[(i + 1) % n] -= half; hole[i].2 = (half.min(2.2) / 2.0).tan(); }
+        }
+        let size = if convex { [0.0, 0.1, 0.4, 0.8, 1.2][rng.below(5) as usize] } else { [0.0, 0.1, 0.3, 1.0, 3.0][rng.below(5) as usize] } * eps;
+        let one = rng.below(3);
+        let mut small = |on: bool| if on { size * rng.range(-1.0, 1.0) } else { 0.0 };
+        let shift = [small(one == 1), small(one == 1)];
+        let post: Vec<Corner> = hole.iter().map(|&(x, y, b)| (x + shift[0] + small(one != 1), y + shift[1] + small(one != 1), if b == 0.0 { 0.0 } else { b + small(one == 2) * 3.0 })).collect();
+        let lean = if convex { [0.0, 0.0, 0.0, 0.03, 0.1][rng.below(5) as usize] } else { [0.0, 0.0, 0.3, 0.8, 1.15][rng.below(5) as usize] };
+        let q = rng.range(0.0, 2.0 * PI);
+        let p = unit([lean * q.cos(), lean * q.sin(), 1.0]);
+        let tan = p[0].hypot(p[1]) / p[2];
+        let h = if tan == 0.0 { 0.1 } else { [0.02, 0.15][rng.below(2) as usize] * eps / tan };
+        let at = [p[0] / p[2], p[1] / p[2]];
+        let big = vec![(-1.5, -1.5, 0.0), (1.5, -1.5, 0.0), (1.5, 1.5, 0.0), (-1.5, 1.5, 0.0)];
+        let moved: Vec<Corner> = post.iter().map(|&(x, y, b)| (x + at[0], y + at[1], b)).collect();
+        let made = std::panic::catch_unwind(|| beside(vec![drawn::<T>(vec![lp(&big), lp(&hole)], (0.0, h)), drawn::<T>(vec![lp(&moved)], (1.0, 1.0 + h))]));
+        let Ok(body) = made else { *tally.entry("not built".into()).or_default() += 1; continue };
+        // Whether the line through `x` has both.
+        let two = |x: P| {
+            let on = |low: f64, c: &[Corner], out: bool| (0..=8).any(|k| { let z = low + h * k as f64 / 8.0; let y = plus(x, p, (z - x[2]) / p[2]); in_arcs(c, y[0], y[1]) != out });
+            on(0.0, &hole, true) && on(1.0, &moved, false)
+        };
+        let [u, v] = square_to(p);
+        let full = |x: P, r: f64, rings: usize, round: usize| two(x) && (1..=rings).rev().all(|k| (0..round).all(|j| { let t = 2.0 * PI * j as f64 / round as f64; let r = r * k as f64 / rings as f64; two(plus(plus(x, u, r * t.cos()), v, r * t.sin())) }));
+        // Beside each side and arc, in and out by parts of ε.
+        let mut worst = 0.0_f64;
+        for i in 0..n { let (a, b) = (hole[i], hole[(i + 1) % n]);
+            for k in 0..=60 { let t = k as f64 / 60.0;
+                let (dx, dy, bulge) = (b.0 - a.0, b.1 - a.1, a.2);
+                let (x, y) = if bulge == 0.0 { (a.0 + dx * t, a.1 + dy * t) } else {
+                    let off = (1.0 - bulge * bulge) / (4.0 * bulge);
+                    let (cx, cy) = (0.5 * (a.0 + b.0) - off * dy, 0.5 * (a.1 + b.1) + off * dx);
+                    let (sin, cos) = (4.0 * bulge.atan() * t).sin_cos();
+                    let (rx, ry) = (a.0 - cx, a.1 - cy);
+                    (cx + rx * cos - ry * sin, cy + rx * sin + ry * cos) };
+                for d in 0..24 { let g = 2.0 * PI * d as f64 / 24.0; for r in [0.5, 1.05, 1.6, 3.0, 8.0] {
+                    let c = [x + r * eps * g.cos(), y + r * eps * g.sin(), 0.0];
+                    for size in [0.3, 0.6, 1.02, 1.3, 3.0, 8.0] { if size <= worst { continue; } if full(c, size * eps, 2, 8) && full(c, size * eps, 6, 48) { worst = size; } else { break; } }
+                } } } }
+        let turn = unit([rng.range(-1.0, 1.0), rng.range(-1.0, 1.0), rng.range(-1.0, 1.0)]);
+        let by = rng.range(0.1, 6.0);
+        let m = RigidMotion::rotation(dir::<T>(turn), T::from_f64(by)).unwrap();
+        let spun = done::<T>(topo::transform_rigid(&raw::<T>(&body), &m).unwrap());
+        let name = || format!("p {p:?} h {h} hole {hole:?} post {post:?}; turned {by} about {turn:?}");
+        let mut said = Vec::new();
+        for (body, pull, back) in [(&body, dir::<T>(p), 0.0), (&spun, m.turn(dir::<T>(p)), by)] { for pull in [pull, -pull] {
+            let r = releases_along(body, pull, wide(eps), tol());
+            if matches!(r, Release::Proven) && worst > 1.0 { wrong += 1; println!("WRONG proven, {worst} eps: {}", name()); }
+            if let Release::Refuted(f) = &r {
+                let mid = |x: T| 0.5 * (x.lo() + x.hi());
+                let (a, b) = (f.from, f.to);
+                let x = spin([0.5 * (mid(a.x) + mid(b.x)), 0.5 * (mid(a.y) + mid(b.y)), 0.5 * (mid(a.z) + mid(b.z))], turn, -back);
+                if !full(x, 0.999 * mid(f.reach), 3, 48) { wrong += 1; println!("WRONG refuted: {f:?} {}", name()); }
+            }
+            said.push(why(&r));
+        } }
+        if said.iter().any(|x| x != &said[0]) { println!("APART {said:?} worst {worst}: {}", name()); *tally.entry(format!("apart {said:?}")).or_default() += 1; }
+        let kind = ["within a half turn", "over a half turn", "reflex"][kinds as usize];
+        let true_ = if worst == 0.0 { "releases" } else if worst < 1.02 { "within" } else { "overhangs" };
+        if said[0].starts_with("OPEN") && kinds == 0 && worst == 0.0 { println!("LEFT {} size {:.2}: {}", said[0], size / eps, name()); }
+        *tally.entry(format!("{kind}, lean {lean}, {true_}: {}", said[0])).or_default() += 1;
+    }
+    println!("{seed}: wrong {wrong}: {tally:#?}");
+    assert_eq!(wrong, 0);
+}
+#[test] fn arc_draws_f64() { arc_draws::<f64>("outline_arcs", draws()); }
+#[test] fn convex_arcs_f64() { arc_draws::<f64>("outline_convex_arcs", draws()); }
+#[test] fn convex_arcs_interval() { arc_draws::<Interval>("outline_convex_arcs", draws()); }
+#[test] fn arc_draws_interval() { arc_draws::<Interval>("outline_arcs", draws()); }
+
+/// **Round parts with their poles along the pull**, with a box, a tube or a
+/// frame over or under them, turned with the pull many ways, some onto
+/// directions of small whole numbers.
+fn poled_draws<T: Lane>(seed: &str, want: usize, turns: usize) {
+    let mut rng = test_utils::fuzz::start(seed);
+    let mut tally = BTreeMap::<String, usize>::new();
+    let mut wrong = 0;
+    for _ in 0..want {
+        let (r, a) = (rng.range(0.3, 0.7), rng.range(0.05, 0.25));
+        let what = rng.below(5);
+        // The half section, `x` out from the axis.
+        let half = (r * r - a * a).sqrt();
+        let arc = |x: f64, h: f64, r: f64| ((h / r).asin() / 2.0).tan();
+        let section: Option<Vec<Corner>> = match what {
+            0 => None,
+            1 => Some(vec![(a, -half, arc(a, half, r)), (a, half, 0.0)]),
+            2 => Some(vec![(0.0, -a, 0.0), (half, -a, arc(half, a, r)), (half, a, 0.0), (0.0, a, 0.0)]),
+            3 => Some(vec![(0.0, -a, 0.0), (r, -a, 0.3), (r, a, 0.0), (0.0, a, 0.0)]),
+            _ => Some(vec![(a, -a, 0.0), (r, -a, 0.5), (r, a, 0.0), (a, a, 0.0)]),
+        };
+        let holds: Box<dyn Fn(P) -> bool> = match section.clone() { None => Box::new(move |x| dot(x, x) < r * r), Some(s) => Box::new(move |[x, y, z]| in_arcs(&s, x.hypot(z), y)) };
+        let low = std::panic::catch_unwind(|| match &section { None => Some(ball_poled_y(T::from_f64(r), vec([0.0; 3]), tol())), Some(s) => turned(lp(s)) });
+        let (w, d) = (rng.range(0.1, 0.6), rng.range(0.1, 0.6));
+        let kind = match rng.below(4) { 0 => Kind::Tube(w, w + 0.2, 0.2), 1 => Kind::Frame(w, d, 0.2, 0.2), 2 => Kind::Frustum(w, d, 0.3), _ => Kind::Brick(w, 0.3, d) };
+        let far = if rng.below(3) == 0 { 0.0 } else { 1.0 };
+        let up = if rng.below(2) == 0 { 0.8 } else { -1.2 };
+        let over = Prim { kind, k: [0.0, 1.0, 0.0], th: 0.0, c: [far * rng.range(-0.9, 0.9), up, far * rng.range(-0.9, 0.9)] };
+        let (Ok(Some(low)), Some(top)) = (low, over.body::<T>()) else { *tally.entry("not built".into()).or_default() += 1; continue };
+        let body = beside(vec![low, top]);
+        let mut two = 0;
+        for i in -70..70 { for j in -70..70 { let (x, z) = ((i as f64 + 0.37) / 50.0, (j as f64 + 0.71) / 50.0);
+            if over.holds([x, over.c[1] + 0.1, z]) && (-70..70).any(|k| holds([x, k as f64 / 100.0 + 0.003, z])) { two += 1; } } }
+        let was = releases_along(&body, dir([0.0, 1.0, 0.0]), band(), tol());
+        let mut said = BTreeMap::<String, usize>::new();
+        for _ in 0..turns {
+            // Onto a drawn direction, or one of whole numbers.
+            let to = if rng.below(2) == 0 { unit([rng.range(-1.0, 1.0), rng.range(-1.0, 1.0), rng.range(-1.0, 1.0)]) } else { unit([rng.below(7) as f64 - 3.0, rng.below(7) as f64 - 3.0, rng.below(7) as f64 - 2.9]) };
+            let y = [0.0, 1.0, 0.0];
+            let axis = cross(y, to);
+            if dot(axis, axis) < 1e-6 { continue; }
+            let m = RigidMotion::rotation(dir::<T>(axis), T::from_f64(dot(y, to).clamp(-1.0, 1.0).acos())).unwrap();
+            let moved = done::<T>(topo::transform_rigid(&raw::<T>(&body), &m).unwrap());
+            for pull in [m.turn(dir::<T>(y)), dir::<T>(to)] {
+                let r = releases_along(&moved, pull, band(), tol());
+                // The doubled points are of a grid 0.02 apart, so ten are a wide overlap.
+                if matches!(r, Release::Proven) && two > 10 { wrong += 1; println!("WRONG proven {two}: r {r:?} {what} {section:?} {over:?} to {to:?}"); }
+                if matches!(r, Release::Refuted(_)) && two == 0 { println!("CHECK refuted {what} {section:?} {over:?} to {to:?}: {r:?}"); }
+                *said.entry(why(&r)).or_default() += 1;
+            }
+        }
+        for (k, v) in said { *tally.entry(format!("{} to {k}", why(&was))).or_default() += v; }
+    }
+    println!("{seed}: wrong {wrong}: {tally:#?}");
+    assert_eq!(wrong, 0);
+}
+#[test] fn poled_draws_f64() { poled_draws::<f64>("outline_poled", draws(), 40); }
+#[test] fn poled_draws_interval() { poled_draws::<Interval>("outline_poled", draws(), 6); }
+
+/// **Convex outlines of sides and arcs that are ordinary**, as a boss on both
+/// sides of a plate: polygons with their corners rounded, one corner rounded,
+/// a wedge of a disc, a disc with a flat.
+fn rounded_polygons<T: Lane>() {
+    let rounded = |c: &[(f64, f64)], r: f64, which: &dyn Fn(usize) -> bool| -> Vec<Corner> {
+        let n = c.len();
+        (0..n).flat_map(|i| {
+            let (a, b, d) = (c[(i + n - 1) % n], c[i], c[(i + 1) % n]);
+            if !which(i) { return vec![(b.0, b.1, 0.0)]; }
+            let (l, m) = ((b.0 - a.0).hypot(b.1 - a.1), (d.0 - b.0).hypot(d.1 - b.1));
+            let (u, v) = (((b.0 - a.0) / l, (b.1 - a.1) / l), ((d.0 - b.0) / m, (d.1 - b.1) / m));
+            let turn = (u.0 * v.1 - u.1 * v.0).atan2(u.0 * v.0 + u.1 * v.1);
+            let t = r * (turn / 2.0).tan();
+            vec![(b.0 - u.0 * t, b.1 - u.1 * t, (turn / 4.0).tan()), (b.0 + v.0 * t, b.1 + v.1 * t, 0.0)]
+        }).collect()
+    };
+    let gon = |n: usize| -> Vec<(f64, f64)> { (0..n).map(|i| { let t = 2.0 * PI * i as f64 / n as f64 + 0.1; (0.5 * t.cos(), 0.5 * t.sin()) }).collect() };
+    let mut all: Vec<(String, Vec<Corner>)> = Vec::new();
+    for n in [3, 4, 5, 6, 8] { for r in [0.03, 0.1, 0.2] { all.push((format!("{n} sides, corners of {r}"), rounded(&gon(n), r, &|_| true))); all.push((format!("{n} sides, one corner of {r}"), rounded(&gon(n), r, &|i| i == 0))); } }
+    all.push(("a trapezoid, corners of 0.05".into(), rounded(&[(-0.5, -0.2), (0.5, -0.2), (0.2, 0.2), (-0.2, 0.2)], 0.05, &|_| true)));
+    for turn in [90.0_f64, 150.0, 210.0, 270.0, 330.0] { let h = turn.to_radians() / 2.0; all.push((format!("a disc with a flat, {turn} degrees left"), vec![(0.5 * h.cos(), -0.5 * h.sin(), (h / 2.0).tan()), (0.5 * h.cos(), 0.5 * h.sin(), 0.0)])); }
+    for turn in [60.0_f64, 90.0, 150.0] { let h = turn.to_radians() / 2.0; all.push((format!("a wedge of a disc, {turn} degrees"), vec![(0.0, 0.0, 0.0), (0.5 * h.cos(), -0.5 * h.sin(), (h / 2.0).tan()), (0.5 * h.cos(), 0.5 * h.sin(), 0.0)])); }
+    for (name, outline) in all {
+        let plate = done(brick::<T>([(-1.0, 1.0), (-1.0, 1.0), (0.0, 0.3)]));
+        let boss = done(drawn::<T>(vec![lp(&outline)], (-0.4, 0.7)));
+        let body = both::<T>("+", &plate, &boss).unwrap();
+        show::<T>(&name, &body, [0.0, 0.0, 1.0]);
+    }
+}
+#[test] fn rounded_polygons_f64() { rounded_polygons::<f64>(); }
+#[test] fn rounded_polygons_interval() { rounded_polygons::<Interval>(); }

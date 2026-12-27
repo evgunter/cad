@@ -1,0 +1,73 @@
+diff --git a/crates/topo/src/release.rs b/crates/topo/src/release.rs
+index 4917871d8bc..d822e7529c8 100644
+--- a/crates/topo/src/release.rs
++++ b/crates/topo/src/release.rs
+@@ -330,6 +330,12 @@ impl core::fmt::Display for Unproven {
+     }
+ }
+ 
++/// REVIEW ONLY: which mutant runs.
++fn mu(k: u32) -> bool {
++    static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
++    *M.get_or_init(|| std::env::var("MUT").ok().and_then(|x| x.parse().ok()).unwrap_or(0)) == k
++}
++
+ /// One face and how it leans.
+ struct Leaning<'b, T: Real> {
+     face: FaceKey,
+@@ -465,7 +471,7 @@ fn past_edges<T: geom_brep::ScalarLanes>(
+     [(lean.with, pull), (lean.against, -pull)]
+         .into_iter()
+         .filter(|(run, e)| {
+-            within(run.above, band) && (T::from_f64(0.5) - steepest(*e)).structure_positive()
++            within(run.above, band) && (mu(202) || (T::from_f64(0.5) - steepest(*e)).structure_positive())
+         })
+         .map(|(run, _)| run.above)
+         .reduce(T::min)
+@@ -539,7 +545,7 @@ fn proven_with<T: CertifiedPolicy + CertifiedBounds>(
+         }
+         match at.crossed {
+             Crossed::Once(..) if !within(run.above * shares, band) => parted[i] = true,
+-            Crossed::Once(..) => reach = reach + two * run.above,
++            Crossed::Once(..) => reach = reach + if mu(201) && shares.point_value() == Some(1.0) { T::one() } else if mu(208) { T::one() } else { two } * run.above,
+             Crossed::Coaxial if within(run.above, band) => reach = reach + four * run.above,
+             Crossed::Coaxial | Crossed::More => {
+                 let face = at.face;
+@@ -578,8 +584,8 @@ fn proven_with<T: CertifiedPolicy + CertifiedBounds>(
+             match both {
+                 Some(both) if within(reach + both, band) => reach = reach + both,
+                 // It is not these two that take the most of it.
+-                Some(both) if within(both, band) => return Err(Unproven::Together),
+-                _ if small(i) || small(j) => return Err(Unproven::Together),
++                Some(both) if !mu(203) && within(both, band) => return Err(Unproven::Together),
++                _ if !mu(204) && (small(i) || small(j)) => return Err(Unproven::Together),
+                 _ => {
+                     let loose = [i, j].into_iter().find(|&k| !past(runs[k].below, band));
+                     return Err(match loose {
+@@ -987,7 +993,7 @@ impl<'a, T: CertifiedPolicy + CertifiedBounds> Scene<'a, T> {
+         };
+         // Along the scene's ways each face has been read once for all.
+         let scenes = own.iter().zip(others).take(2).map(|((way, a), (_, b))| {
+-            let (off, (lo, hi)) = ((*over - *from).dot(*way), *b);
++            let (off, (lo, hi)) = (if mu(205) { T::zero() } else { (*over - *from).dot(*way) }, *b);
+             depth(*a, (lo + off, hi + off)) * two / T::pi()
+         });
+         // An edge the two share parts them first, where one does.
+@@ -1075,7 +1081,7 @@ impl<'a, T: CertifiedPolicy + CertifiedBounds> Scene<'a, T> {
+                 return None;
+             }
+         }
+-        let most = most + past_edges;
++        let most = if mu(207) { most } else { most + past_edges };
+         if !within(most, self.band) {
+             return None;
+         }
+@@ -1438,7 +1444,7 @@ impl<T: CertifiedPolicy + CertifiedBounds> Search<'_, '_, T> {
+         });
+         pairs.find_map(|(&(edge, [a, a1]), &(over, [b, b1]))| {
+             // Beside an edge of both the two are one fold.
+-            if edge == over {
++            if edge == over && !mu(206) {
+                 return None;
+             }
+             let [u, v] = [a1 - a, b1 - b].map(|way| off_axis(pull, way));
