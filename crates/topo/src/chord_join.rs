@@ -126,10 +126,10 @@
 
 use crate::loop_winding::turn::Region;
 use crate::loop_winding::wall::{NoClosedForm, WallClosing, unrolled};
-use crate::ring_path::RingPathRead;
 use geom::Conic;
 use geom_brep::{EdgeCurveSpec, StatedCurve};
 use geom_core::decision::Escalation;
+use geom_core::k_stats::{AttemptEnd, Ended, read_in_turn};
 use geom_core::ladder::{Aborts, Refusal};
 use geom_core::ladder::{Answering, Climb, Rung, climb, climb_agreeing};
 use geom_core::{
@@ -149,7 +149,9 @@ use crate::loop_winding::LoopWinding;
 use crate::null::CurveGeom;
 #[cfg(test)]
 use crate::ring_path::path_parity;
-use crate::ring_path::{Carrier, CarrierPath, LoopArc, LoopSplit, PathRefusal, Quadric, SplineArc};
+use crate::ring_path::{
+    Carrier, CarrierPath, LoopArc, LoopSplit, PathRefusal, Quadric, RingPathRead, SplineArc,
+};
 use crate::unresolved::Unresolved;
 use crate::validate::decide;
 use geom_core::Tol;
@@ -1617,6 +1619,16 @@ impl ChordJoiner {
             }
         }
         Ok(())
+    }
+
+    /// Whether `he` stands on a ring that waits for its own join to place it
+    /// ([`Self::place_pending`]).
+    pub(crate) fn is_pending<T: Real>(
+        &self,
+        body: &Body<T>,
+        he: HalfEdgeKey,
+    ) -> Result<bool, JoinError> {
+        Ok(self.pending.contains_key(he_loop(body, he)?.0))
     }
 
     /// Places a pending ring before `h1` and `h2` are joined: the join
@@ -4711,14 +4723,22 @@ fn loop_points<T: Decide>(body: &Body<T>, l: LoopKey) -> Result<Vec<Point3<T>>, 
 /// holding none of the face's outer loop — the island, since the ring is
 /// a hole and the run's left is the face's side of it.
 ///
+/// **Which edge a path aims at is no part of the question**: the closed
+/// curve winds one way whichever segment closes it. The closing chord is
+/// aimed at first and then each edge of the run in turn, so a chord too
+/// short for any path to it to be read hands the question on. The record
+/// holds the answer once, under **`RingPathRead::Winds`**
+/// ([`geom_core::k_stats::read_in_turn`]), and a refusal is the closing
+/// chord's.
+///
 /// A path ([`Carrier::paths`]) runs from an outer-loop point `w` (a
-/// vertex, or an edge midpoint: [`outer_references`]) to the closing
-/// chord's midpoint `q`, where it arrives across the chord. Its
+/// vertex, or an edge midpoint: [`outer_references`]) to the midpoint `q`
+/// of the edge aimed at, where it arrives across it. Its
 /// crossings of the curve before `q` ([`CarrierPath::parity`])
 /// say whether `w` lies on the side it arrives from, and the arrival
 /// says which side that is: the left one exactly when the path arrives
-/// against the chord's left normal `N × t` (`N` the outward normal at
-/// `q`, `t` the chord's direction of travel), the lean
+/// against that edge's left normal `N × t` (`N` the outward normal at
+/// `q`, `t` the edge's direction of travel), the lean
 /// **`RingPathRead::Lean`** ([`CarrierPath::lean`]). CCW is `w` off
 /// the left.
 ///
@@ -4769,10 +4789,54 @@ pub(crate) fn path_island_winding_closed_by<T: geom_brep::ScalarLanes>(
         Ok(island) => island,
         Err(diag) => return Ok(Err(WindingMargin(diag))),
     };
-    match island.winding(body, face, band)? {
-        Ok(Some(sign)) => Ok(Ok(sign)),
-        Err(diag) => Ok(Err(WindingMargin(diag))),
-        Ok(None) => Err(JoinError::SectionInvariant {
+    // What an aim leaves where it does not answer: the reading's
+    // escalation, or nothing where every path to it passed.
+    let left = |diag: Option<Indeterminate>| Ended {
+        ending: diag.map_or(AttemptEnd::Unread, AttemptEnd::Undecided),
+        report: diag,
+    };
+    let edges = body.cycle_run(run.0, run.1).map_err(corrupt_he)?;
+    let aims = core::iter::once(None).chain(edges.iter().map(Some));
+    // The closing chord's refusal where no path to it was offered.
+    let mut unoffered = None;
+    let read = read_in_turn(
+        RingPathRead::Winds,
+        aims,
+        |aim| -> Result<Result<Sign, Ended<Option<Indeterminate>>>, JoinError> {
+            let wound = match aim {
+                None => island.winding(body, face, band),
+                Some(&he) => match island.aimed_at((body, face), (&edges, he), band)? {
+                    Some(island) => island.winding(body, face, band),
+                    None => return Ok(Err(left(None))),
+                },
+            };
+            // Whether a path is offered turns on the foot of the point
+            // aimed at, so an aim that none is offered to says nothing of
+            // the next.
+            if let Err(e @ JoinError::RingIslandUnread { .. }) = wound {
+                if aim.is_none() {
+                    unoffered = Some(e);
+                }
+                return Ok(Err(left(None)));
+            }
+            Ok(match wound? {
+                Ok(Some(sign)) => Ok(sign),
+                Ok(None) => Err(left(None)),
+                Err(diag) => Err(left(Some(diag))),
+            })
+        },
+    )?;
+    let unanswered = match read {
+        Ok(sign) => return Ok(Ok(sign)),
+        Err(unanswered) => unanswered,
+    };
+    if let Some(e) = unoffered {
+        return Err(e);
+    }
+    // reader_door: door — the closing chord's own reading refuses, where no aim answers
+    match unanswered.into_attempts().into_iter().next() {
+        Some((_, Some(diag))) => Ok(Err(WindingMargin(diag))),
+        _ => Err(JoinError::SectionInvariant {
             face,
             what: "no outer-loop point of a cylinder, sphere, cone, torus or spline face reads \
                    which side of a ring-lane island it is on (every path to the closing chord \
@@ -4782,9 +4846,10 @@ pub(crate) fn path_island_winding_closed_by<T: geom_brep::ScalarLanes>(
 }
 
 /// [`path_island_winding`]'s question, asked of one path at a time: the
-/// run's loop arcs closed by the chord, the chord's midpoint `q` the
-/// paths arrive at, and the face's sense and the chord's direction of
-/// travel there, which state its left normal.
+/// run's loop arcs closed by the chord, the point `q` that the paths
+/// arrive at, the middle of the chord or of one of the run's edges, and
+/// the face's sense and the curve's direction of travel there, which state
+/// its left normal.
 pub(crate) struct IslandReading<T: Real> {
     /// The face's surface, which `carrier` is of.
     surface: geom::Surface<T>,
@@ -4869,6 +4934,30 @@ impl<T: Decide> IslandReading<T> {
         arcs.push(chord);
         let on = arcs.len() - 1;
         Self::arriving(body, face, (carrier, arcs.into(), on), (q, travel), band)
+    }
+
+    /// This reading with its paths arriving at the middle of `he`'s edge,
+    /// `he` one of the half-edges `run` that it was made of
+    /// ([`Self::closed_by`]). `None` where no path can arrive there: a null
+    /// edge, or a middle not decided off a cone's apex or a torus's axis,
+    /// or with no foot on a spline wall.
+    fn aimed_at(
+        &self,
+        (body, face): (&Body<T>, FaceKey),
+        (run, he): (&[HalfEdgeKey], HalfEdgeKey),
+        band: Band,
+    ) -> Result<Option<Self>, JoinError> {
+        let Some(at) = Self::along(body, he, None)? else {
+            return Ok(None);
+        };
+        // The run's arcs come first in the curve, the closing chord's last.
+        let on = Self::arcs_before(body, run, he);
+        let curve = (self.carrier.clone(), std::sync::Arc::clone(&self.arcs), on);
+        match Self::arriving(body, face, curve, at, band) {
+            Ok(Ok(island)) => Ok(Some(island)),
+            Ok(Err(_)) | Err(JoinError::RingIslandUnread { .. }) => Ok(None),
+            Err(e) => Err(e),
+        }
     }
 
     /// `face`'s surface and the carrier the paths run on.
