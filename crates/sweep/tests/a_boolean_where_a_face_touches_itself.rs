@@ -13,7 +13,9 @@ use geom_core::k_stats::{Bracket, Recorded};
 use geom_core::sym::with_session;
 use geom_core::{Bounds, Decide, Interval, ParamSymbol, Point3, Sym, SymBudget, Tol};
 use topo::test_support::{self as fx, finished};
-use topo::{AtRestBody, Body, BooleanError, BooleanErrorKind, BooleanResult};
+use topo::{
+    AtRestBody, Body, BooleanError, BooleanErrorKind, BooleanOp, BooleanResult, EdgePieceClass,
+};
 
 type Out<T> = Result<BooleanResult<T>, BooleanError>;
 
@@ -202,10 +204,14 @@ fn a_run_between_the_two_vertices_is_a_limit() {
     );
 }
 
+/// What one operation of [`recorded`] came to.
+type Read = (Option<BooleanErrorKind>, Recorded, Vec<EdgePieceClass>);
+
 /// Each operation on a box that reaches `by` quarters past `x = 0.625`, its
-/// corner at the touching point (`y0 = 5`) or clear of it, with what it put on
-/// the record.
-fn recorded<T: Scalar>(y0: f64, by: T) -> Vec<(Option<BooleanErrorKind>, Recorded)> {
+/// corner at the touching point (`y0 = 5`) or clear of it: why it refused,
+/// what it put on the record, and the class of each edge beside a vertex that
+/// the two solids share.
+fn recorded<T: Scalar>(y0: f64, by: T) -> Vec<Read> {
     let a = touching::<T>(6.0, 3.0);
     let k = T::from_f64;
     let b = boxed((k(2.5) + by, k(4.0)), (y0, 6.0), (3.0, 4.0));
@@ -213,7 +219,13 @@ fn recorded<T: Scalar>(y0: f64, by: T) -> Vec<(Option<BooleanErrorKind>, Recorde
         .map(|op| {
             let bracket = Bracket::open();
             let refused = operate(op, &a, &b).err().map(|why| why.kind());
-            (refused, bracket.finish())
+            let log = bracket.finish();
+            let (x, y) = if OPS[op].1 { (&b, &a) } else { (&a, &b) };
+            let kind = [BooleanOp::Union, BooleanOp::Intersect, BooleanOp::Subtract][op / 2];
+            let classes = topo::boolean_reduce(kind, x, y, tol())
+                .unwrap()
+                .edge_classes;
+            (refused, log, classes)
         })
         .collect()
 }
@@ -221,7 +233,8 @@ fn recorded<T: Scalar>(y0: f64, by: T) -> Vec<(Option<BooleanErrorKind>, Recorde
 /// **A box of poses records what its members do**, at the touching point and
 /// clear of it: the box's far wall moves, which touches nothing. A record that
 /// a pair of vertices does not keep leaves its readings on the log, at a box
-/// and at each member alike. Red where a pair is held to the face's arcs by a
+/// and at each member alike. The box classes each edge as each member does.
+/// Red where a pair is held to the face's arcs by a
 /// reading that a box makes and a member does not.
 #[test]
 fn a_box_of_poses_records_what_its_members_do() {
