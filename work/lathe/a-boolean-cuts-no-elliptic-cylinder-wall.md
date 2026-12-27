@@ -59,3 +59,10 @@ A box subtracted from, united with and intersected with an elliptic post
 across its wall matches its closed-form volume, as does the post split by a
 square, a leaning and an axial plane. So do two oval posts that touch along one
 ruling and cross along two.
+
+**For whoever lands the cut** (from IMPORTGATE, 2026-12-27): an oval hole
+is then a body of ours, and has to come back from our own STEP file. In a
+flat wall, check it. In a spline wall it will refuse at import until
+`crates/geom-brep/src/ssi/enclose.rs` has an enclosure for an elliptic
+cylinder. Tried at 1e-9 and 1e-6: an imported oval post cut from a loft or
+from a block refuses `CurvedPairUnsupported`, so nothing is lost today.
