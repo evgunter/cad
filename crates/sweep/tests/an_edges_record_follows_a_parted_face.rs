@@ -100,14 +100,12 @@ fn volume(body: &Solid) -> f64 {
     fixtures::pinned_volume("the solid", body, tol()).volume
 }
 
-/// `op` is one body in every turn of its list, whose records cite the same
-/// decisions; how many segments its list has.
+/// `op` is one body in every turn of its list; how many segments its list has.
 fn one_body(op: BooleanOp, pair: (&Solid, &Solid)) -> usize {
-    let read = |built: &topo::BooleanBody<f64>| (shape(built), contacts(built));
-    let first = read(&try_op(op, pair.0, pair.1).unwrap());
+    let first = shape(&try_op(op, pair.0, pair.1).unwrap());
     let n = segments(op, pair);
     for by in 1..n {
-        assert_eq!(read(&turned(op, pair, (n, by))), first, "{op:?} by {by}");
+        assert_eq!(shape(&turned(op, pair, (n, by))), first, "{op:?} by {by}");
     }
     n
 }
@@ -605,5 +603,12 @@ fn each_half_of_a_parted_edge_cites_its_own_decisions_in_every_order() {
     let wedge = along_x(&[(0.0, 0.5), (1.0, 0.3), (1.0, 0.7)], (0.0, 1.5));
     let prism = upright((&[(1.5, 0.0), (1.1, 1.5), (0.3, 0.5)], 0.0), (-1.0, 3.0));
     let first = less(&less(&plate, &pocket), &wedge);
-    assert!(one_body(BooleanOp::Subtract, (&first, &prism)) > 1);
+    let pair = (&first, &prism);
+    let n = one_body(BooleanOp::Subtract, pair);
+    assert!(n > 1);
+    let cited = contacts(&try_op(BooleanOp::Subtract, pair.0, pair.1).unwrap());
+    for by in 1..n {
+        let again = contacts(&turned(BooleanOp::Subtract, pair, (n, by)));
+        assert_eq!(again, cited, "turned by {by}: what its records cite");
+    }
 }
