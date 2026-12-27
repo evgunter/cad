@@ -7699,3 +7699,4 @@ answers at `f64` at the least tolerance, against main.
 - **PR 11757** is open: a plane split chooses a wall's section once, for all
   the wall's faces. It loses poses that lean some 2.5e-11 to 5e-7 off a long
   wall's rulings, and says so in a row.
+- 2026-12-26 23:57Z — From ONEROUND: **merge main before PRs 11757, 11747, 11731, 11002 land.** PR 11713 removed `UnitVec3::squared`, `checked`, `held` and `through_isometry` from `geom-core`, and these branches still call one of them, so a merge without main's change stops main from compiling, as PR 11177 did for 13 minutes on 2026-12-26, with no conflict to warn of it. A direction is made by `UnitVec3::along` now, and turned by `RigidMotion::turn`.

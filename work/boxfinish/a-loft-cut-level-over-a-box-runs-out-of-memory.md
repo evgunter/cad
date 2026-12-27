@@ -2,10 +2,13 @@
 id: a-loft-cut-level-over-a-box-runs-out-of-memory
 kind: issue
 title: A loft cut by a level plane over a box runs past 6.5 GB, where f64 cuts it
-status: open
+status: closed
 opened: 2026-12-25
 priority: P1
 cost: M
+branch: boxfinish/a-search-over-a-box-holds-no-more-than-it-reads
+closed: 2026-12-26
+pr: 11731
 ---
 
 Row 5 of `a-loft-certifies-as-it-stands-and-nothing-cut-from-it-or-joined-to-it-does`, which has the harness.
@@ -74,3 +77,19 @@ at ±1e-3 and ±1e-5 in under a second and 130 MB, and refuse next on `NoMarch`:
 So that cure ends the memory and certifies no cut by itself.
 
 The frustum's walls are all flat, and two of the other document's are.
+
+## Closed (PR 11731)
+
+How far a span leaves its column's domain is added only where the span is not shown to lie in the domain, by one rule for each end
+(`pcurve_cache::escape`). The certificate then holds over the box, and the walk is not reached. Split at `z = 0.4` over ±1e-3, under a
+limit of 4 GB; ±1e-5 gives the same within 0.3 s and 1 MB, and the memory before within 100 MB:
+
+| the loft | before | after | what stops it now |
+| --- | --- | --- | --- |
+| square to a smaller square, all walls flat | out of memory in 19 s | 0.7 s, 126 MB | `WallSection`, `NoMarch`: the flat wall is stored as a spline (`a-lofts-flat-wall-is-a-spline-so-no-plane-cuts-it-over-a-box`) |
+| one corner drawn out, two walls flat and two twisted | out of memory in 23 s | 0.6 s, 119 MB | the same, and then `a-plane-does-not-march-against-a-curved-spline-wall-over-a-box` |
+| square to a turned square, all twisted | out of memory in 20 s | 1.0 s, 129 MB | `a-plane-does-not-march-against-a-curved-spline-wall-over-a-box` |
+| the last with its height the variable | refused in 0.9 s, 84 MB | as before | `a-spline-edges-crossing-that-moves-with-the-box-is-read-off-the-face` |
+
+No cut of a loft certifies yet. An edge that a spline wall refuses still reaches the walk
+(`an-edge-refused-on-its-spline-wall-is-then-walked-for-gigabytes-over-a-box`).
