@@ -1,22 +1,24 @@
 //! **What an edge's image on a spline wall leaves on the record**: a box of
 //! walls and one of them record alike, whichever feet each search came to.
 //! The feet leave where the image's certificate holds and stand where it, or
-//! the search, refuses (`carrier_image::Proposed`, ledger row F100).
+//! the search, refuses (`carrier_image::Proposed`, ledger row F100). Whether
+//! the wall closes stands beside every image.
 
 test_utils::gated_to!["crates/geom-brep/src/carrier_image.rs"];
 
+use std::f64::consts::FRAC_1_SQRT_2;
 use std::sync::Arc;
 
-use geom::{Curve3, NurbsCurve3, NurbsSurface, Surface};
-use geom_core::k_stats::{Bracket, Verdict};
+use geom::{Curve3, Frame, NurbsCurve3, NurbsSurface, Surface};
+use geom_core::k_stats::{Bracket, Mark, Verdict};
 use geom_core::spline::{KnotVector, Knots};
 use geom_core::sym::with_session_rules;
 use geom_core::{
-    Band, Certifies, Decide, Interval, ParamSymbol, Point3, Predicate, Sym, SymBudget, SymRules,
-    Vec3,
+    Band, Certifies, Decide, Interval, ParamSymbol, Point3, Predicate, Real, Sym, SymBudget,
+    SymRules, Vec3,
 };
 
-use super::PcurveCertifyError;
+use super::{ChartClosure, PcurveCertifyError};
 use crate::FittedLane;
 use crate::carrier_image::{WallFoot, WallImageStop, carrier_image};
 
@@ -24,10 +26,11 @@ fn band() -> Band {
     Band::new(1e-9, 1e-8).unwrap()
 }
 
-/// A run's verdicts whole, and what it left open.
-#[derive(Debug, PartialEq)]
+/// A run's record: its verdicts whole, its marks, and what it left open.
+#[derive(Clone, Debug, PartialEq)]
 struct Record {
     verdicts: Vec<Verdict>,
+    marks: Vec<Mark>,
     open: Vec<Predicate>,
 }
 
@@ -38,16 +41,25 @@ impl Record {
         let out = run();
         let log = bracket.finish();
         let open = log.escalations.iter().map(|e| e.predicate()).collect();
-        let verdicts = log.verdicts;
-        (out, Self { verdicts, open })
+        let (verdicts, marks) = (log.verdicts, log.marks);
+        let record = Self {
+            verdicts,
+            marks,
+            open,
+        };
+        (out, record)
     }
 
     /// The feet read on the wall for the image: decided, and left open.
     fn feet(&self) -> (usize, usize) {
-        let foot = WallFoot::Image.erased();
+        self.reads(WallFoot::Image.erased())
+    }
+
+    /// The readings under `name`: decided, and left open.
+    fn reads(&self, name: Predicate) -> (usize, usize) {
         (
-            self.verdicts.iter().filter(|v| v.predicate == foot).count(),
-            self.open.iter().filter(|&&p| p == foot).count(),
+            self.verdicts.iter().filter(|v| v.predicate == name).count(),
+            self.open.iter().filter(|&&p| p == name).count(),
         )
     }
 }
@@ -125,9 +137,11 @@ fn assert_alike(v: f64, (over_box, boxed): (Outcome, Record)) {
     assert!(!member.verdicts.is_empty(), "v {v}: its certificate stands");
 }
 
-/// The wall's foot, and up the wall, where a search over the box comes to 10
-/// feet and at one wall to 70: a height and a half width.
-const CERTIFIED: [(f64, f64); 2] = [(0.0, 1e-4), (0.4, 1e-13)];
+/// The wall's foot; up the wall, where a search over the box comes to 10 feet
+/// and at one wall to 70; and its far side, which a box's enclosure of the
+/// image leaves by a rounding and a member's does not: a height and a half
+/// width.
+const CERTIFIED: [(f64, f64); 3] = [(0.0, 1e-4), (0.4, 1e-13), (1.0, 1e-14)];
 
 /// **A certified image leaves no foot, over a box and at one wall alike**.
 /// Red against the mutant `feet-kept-on-a-certificate`.
@@ -143,7 +157,7 @@ fn a_certified_image_records_alike_over_a_box_and_at_one_wall() {
 /// symbolic scalar.
 #[test]
 fn a_certified_image_records_alike_at_the_symbolic_scalar() {
-    for (v, w) in CERTIFIED {
+    for (v, w) in [CERTIFIED[0], CERTIFIED[1]] {
         assert_alike(v, imaged_over_a_box(w, v, 0.0));
     }
 }
@@ -192,23 +206,170 @@ fn an_edge_off_its_wall_records_the_feet_that_show_it() {
     assert_eq!((decided, open), (member.verdicts.len(), member.open.len()));
 }
 
-/// **An open foot leaves with a certificate that holds, and stands beside
-/// one that refuses**, whatever the certificate read: the search is real and
-/// its feet are open, and the certificate is the row's own.
+/// The nine points of a closed ring of four parabolic arcs.
+const RING: [(f64, f64); 9] = [
+    (1.0, 0.0),
+    (1.1, 0.6),
+    (FRAC_1_SQRT_2, FRAC_1_SQRT_2),
+    (0.2, 1.3),
+    (-1.0, 0.1),
+    (-1.0, -0.6),
+    (-FRAC_1_SQRT_2, -FRAC_1_SQRT_2),
+    (0.4, -1.2),
+    (1.0, 0.0),
+];
+
+fn spline<T: Decide<Value = T>>(knots: &[f64], degree: usize) -> Knots<T> {
+    let knots = KnotVector::clamped(knots.to_vec(), degree).unwrap();
+    Knots::from(knots).fixture_at(T::from_f64)
+}
+
+/// A tube from [`RING`] at height 0 to 0.6 of it, turned by 0.3, at height 1.
+/// Its top is moved by `by` but at the seam, and its sides are apart by `gap`
+/// there: the wall, and its rows' ends.
+fn tube<T: Decide<Value = T>>(by: T, gap: T) -> (NurbsSurface<T>, Vec<(Point3<T>, Point3<T>)>) {
+    let (zero, one, at) = (T::zero(), T::one(), T::from_f64);
+    let (sin, cos) = at(0.3).sin_cos();
+    let row = |&(x, y): &(f64, f64)| {
+        let (x, y) = (at(x), at(y));
+        let top = Point3::new(x * cos - y * sin, x * sin + y * cos, one);
+        let top = Point3::new(at(0.6) * top.x, at(0.6) * top.y, one);
+        (Point3::new(x, y, zero), top)
+    };
+    let mut rows: Vec<_> = RING.iter().map(row).collect();
+    for (_, top) in &mut rows[1..8] {
+        *top = *top + Vec3::new(by, zero, zero);
+    }
+    rows[8].1 = rows[8].1 + Vec3::new(gap, zero, zero);
+    let net = rows.iter().flat_map(|&(foot, top)| [foot, top]).collect();
+    let around = [
+        0.0, 0.0, 0.0, 0.25, 0.25, 0.5, 0.5, 0.75, 0.75, 1.0, 1.0, 1.0,
+    ];
+    let up = [0.0, 0.0, 1.0, 1.0];
+    let wall = NurbsSurface::new(spline(&around, 2), spline(&up, 1), net, vec![one; 18]).unwrap();
+    (wall, rows)
+}
+
+/// The mint of the image of `edge` on `wall`, and its record.
+fn minted<T>(lane: FittedLane<T>, wall: NurbsSurface<T>, edge: NurbsCurve3<T>) -> (Outcome, Record)
+where
+    T: Decide<Value = T> + Certifies,
+{
+    let (wall, edge) = (
+        Surface::Nurbs(Arc::new(wall)),
+        Curve3::Nurbs(Arc::new(edge)),
+    );
+    Record::of(|| {
+        lane.general_image(&edge, (T::zero(), T::one()), &wall, band())
+            .map(drop)
+    })
+}
+
+/// The ruling along the seam of a tube whose sides part by `gap` at its top.
+fn along_the_seam<T>(lane: FittedLane<T>, gap: T) -> (Outcome, Record)
+where
+    T: Decide<Value = T> + Certifies,
+{
+    let (wall, rows) = tube(T::zero(), gap);
+    let ends = vec![rows[0].0, rows[0].1];
+    let edge = NurbsCurve3::new(spline(&[0.0, 0.0, 1.0, 1.0], 1), ends, vec![T::one(); 2]);
+    minted(lane, wall, edge.unwrap())
+}
+
+/// **Whether the wall closes stands on the record beside its image**: it
+/// decides on which lap the image lies. Over a box whose sides part by a
+/// length that is zero at some members and in the band at others the reading
+/// is open, though the image certifies, and no member that decides it is
+/// alike. Red where the search's reading leaves with the feet and nothing
+/// asks it again.
+#[test]
+fn whether_the_wall_closes_stands_beside_a_certified_image() {
+    let closed = |record: &Record| record.reads(ChartClosure::UClosed.erased());
+    for (gap, half) in [(1.2e-9, 9e-10), (1.8e-9, 3e-10)] {
+        let over = Interval::from_bounds(gap - half, gap + half);
+        let (certified, boxed) = along_the_seam(FittedLane::certified(), over);
+        assert_eq!(certified, Ok(()), "{gap:e}");
+        assert!(closed(&boxed).1 > 0, "{gap:e}: open over the box");
+    }
+    for gap in [0.0, 3e-10, 5e-10] {
+        let (certified, member) = along_the_seam(FittedLane::certified(), gap);
+        assert_eq!((certified, closed(&member)), (Ok(()), (2, 0)), "{gap:e}");
+    }
+}
+
+/// A closed tube whose top is moved by `by` away from its seam, and two arcs
+/// of its foot, just within the band of it.
+fn beside_the_foot<T: Decide<Value = T>>(by: T) -> (NurbsSurface<T>, NurbsCurve3<T>) {
+    let (wall, rows) = tube(by, T::zero());
+    let off = Vec3::new(T::zero(), T::from_f64(-9.9e-10), T::zero());
+    let points = rows[4..9].iter().map(|&(foot, _)| foot + off).collect();
+    let knots = spline(&[0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0], 2);
+    let edge = NurbsCurve3::new(knots, points, vec![T::one(); 5]).unwrap();
+    (wall, edge)
+}
+
+/// **A foot left open over a box leaves with a certificate that holds**: the
+/// certificate reads the image whole at every member, and no member's own
+/// image was placed any worse. Red against `feet-kept-on-a-certificate`.
 #[test]
 fn an_open_foot_goes_with_its_images_certificate() {
-    let (wall, edge) = wall_and_edge(0.6, 0.0, 3e-9);
-    let settled = |certificate: Result<(), ()>| {
-        Record::of(|| {
-            let proposed = carrier_image(&edge, (0.0, 1.0), &wall, band()).unwrap();
-            proposed.settle(|_| certificate).map(drop)
-        })
+    let (wall, edge) = beside_the_foot(Interval::from_bounds(-1e-5, 1e-5));
+    let carrier = Curve3::Nurbs(Arc::new(edge.clone()));
+    let span = (<Interval as Real>::zero(), <Interval as Real>::one());
+    let (_, searched) =
+        Record::of(|| carrier_image(&carrier, span, &wall, band()).map(|i| i.uncertified()));
+    assert!(searched.feet().1 > 0, "a foot is open");
+    let (certified, boxed) = minted(FittedLane::certified(), wall, edge);
+    assert_eq!((certified, boxed.feet()), (Ok(()), (0, 0)));
+    for by in [-1e-5, 0.0, 1e-5] {
+        let (wall, edge) = beside_the_foot(by);
+        let member = minted(FittedLane::certified(), wall, edge);
+        assert_eq!(member, (Ok(()), boxed.clone()), "moved by {by:e}");
+    }
+}
+
+/// The edge at 0.4 up the wall between it and the level plane there, read by
+/// the two doors that certify it beside a plane: incidence alone, and the
+/// three limbs.
+fn at_rest<T>(h: T) -> [(Result<(), String>, Record); 2]
+where
+    T: Decide<Value = T> + geom_core::CertifiedBounds,
+{
+    let (wall, edge) = wall_and_edge(h, 0.4, 0.0);
+    let span = (T::zero(), T::one());
+    let level = Surface::Plane {
+        frame: Frame::new(
+            Point3::new(T::zero(), T::zero(), T::from_f64(0.4)),
+            Vec3::unit_z(),
+            Vec3::unit_x(),
+        ),
     };
-    let (held, record) = settled(Ok(()));
-    assert_eq!(held, Ok(()));
-    assert_eq!((record.verdicts.len(), record.open.len()), (0, 0));
-    let (refused, record) = settled(Err(()));
-    assert_eq!(refused, Err(()));
-    let (decided, open) = record.feet();
-    assert!(decided > 0 && open > 0, "{decided} feet, {open} open");
+    let word = |refused| format!("{refused:?}");
+    let extent = geom_core::test_support::fixture_lever(T::from_f64(4.0));
+    let limbs = Record::of(|| {
+        crate::edge_nurbs::plane_nurbs_limbs(&edge, span, &level, &wall, extent, band())
+            .map_or_else(|e| Err(word(e)), |_| Ok(()))
+    });
+    let wall = Surface::Nurbs(Arc::new(wall));
+    let incidence = Record::of(|| {
+        crate::plane_nurbs_incidence(&edge, span, &level, &wall, None, band())
+            .map_or_else(|e| Err(word(e)), |_| Ok(()))
+    });
+    [incidence, limbs]
+}
+
+/// **An edge certified at rest leaves no foot, over a box and at its members
+/// alike**, by each door. Red where a door hands its image on without
+/// settling it (`Proposed::uncertified`).
+#[test]
+fn an_edge_at_rest_records_alike_over_a_box_and_at_its_members() {
+    let w = 1e-13;
+    let boxed = at_rest(Interval::from_bounds(0.6 - w, 0.6 + w));
+    for (certified, record) in &boxed {
+        assert_eq!((certified, record.feet()), (&Ok(()), (0, 0)));
+        assert!(!record.verdicts.is_empty(), "its certificate stands");
+    }
+    for h in [0.6 - w, 0.6, 0.6 + w] {
+        assert_eq!(at_rest(h), boxed, "{h}");
+    }
 }

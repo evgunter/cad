@@ -2249,7 +2249,7 @@ pub fn plane_nurbs_incidence<T: Decide + Bounds + geom_core::CertifiedEnclosure>
                 params,
                 &[
                     IncidenceOperand::Analytic(plane),
-                    IncidenceOperand::Chart(chart, pcurve),
+                    IncidenceOperand::chart(chart, pcurve, band),
                 ],
                 band,
                 &mut crate::ssi::certify::Refused::default(),
@@ -2426,7 +2426,9 @@ fn pair_limbs<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
                 _ => crate::ssi::certify::incidence_limbs(
                     carrier,
                     params,
-                    &[crate::ssi::certify::IncidenceOperand::Chart(chart, fitted)],
+                    &[crate::ssi::certify::IncidenceOperand::chart(
+                        chart, fitted, band,
+                    )],
                     band,
                     &mut crate::ssi::certify::Refused::default(),
                 )

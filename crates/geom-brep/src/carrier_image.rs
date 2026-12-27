@@ -734,23 +734,53 @@ fn mid<T: Decide>(x: T) -> f64 {
 }
 
 /// **An image proposed, sealed with the readings that placed it**: the feet
-/// a search came to on the wall ([`WallFoot::Image`]). How many it reads is
-/// its route, and differs between a box and a member, so by ERROR-DESIGN E6
-/// ("a reader that tries several sufficient readings owns its attempts")
-/// they leave nothing where the image's certificate holds: that proof is of
-/// every member, whatever placed the image. Where it refuses, the feet stand,
-/// one left open among them: the refusal is of the image that they placed,
-/// and another placing might have certified. A search that proposes no image
-/// has left them already ([`Self::of`]), being all that its refusal rests on.
+/// that a search came to on the wall ([`WallFoot::Image`]), and whether the
+/// wall closes where its path came to a side. How many it reads is its route,
+/// and differs between a box and a member, so by ERROR-DESIGN E6 ("a reader
+/// that tries several sufficient readings owns its attempts") they leave
+/// nothing where the image's certificate holds (ledger row F100 has the
+/// argument). That the wall closes decides on which lap the image lies, and
+/// the certificate asks it of both channels at every member
+/// (`chart_cover::laps::NetClosure`), so it stands on the record whatever the
+/// search asked. Where the certificate refuses, all of it stands. A search that
+/// proposes no image has left it already ([`Self::of`]), being all that its
+/// refusal rests on.
 ///
 /// **The image comes out by [`Self::settle`]**, with its certificate, or by
-/// [`Self::uncertified`], its feet on the record: a door that chooses neither
-/// holds no image.
+/// [`Self::uncertified`], what placed it on the record. Dropped with neither,
+/// that stands too, as `geom_core::k_stats::OpenRuns` does; it is not that
+/// holder, whose runs that are passed leave their verdicts.
 #[must_use = "an image and what placed it reach no caller until its certificate settles them"]
 #[derive(Debug)]
 pub(crate) struct Proposed<I> {
     image: I,
-    placed: geom_core::k_stats::Sealed<()>,
+    placed: Placed,
+}
+
+/// The run that placed an image, `None` once it is settled. Dropped before
+/// that, it stands, as `k_stats::OpenRuns` does.
+#[derive(Debug)]
+struct Placed(Option<geom_core::k_stats::Sealed<()>>);
+
+impl Placed {
+    /// The image's certificate holds at every member: what placed it leaves.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, dropped (ledger row F100): what placed an image leaves where its certificate holds, which asks again whether the wall closes"
+    )]
+    fn left(mut self) {
+        if let Some(run) = self.0.take() {
+            run.dropped_under("F100");
+        }
+    }
+}
+
+impl Drop for Placed {
+    fn drop(&mut self) {
+        if let Some(run) = self.0.take() {
+            run.splice();
+        }
+    }
 }
 
 impl<I> Proposed<I> {
@@ -767,7 +797,10 @@ impl<I> Proposed<I> {
         let mut found = None;
         let placed = geom_core::k_stats::sealed(|| found = Some(search()));
         match found {
-            Some(Ok(image)) => Ok(Self { image, placed }),
+            Some(Ok(image)) => Ok(Self {
+                image,
+                placed: Placed(Some(placed)),
+            }),
             Some(Err(refusal)) => {
                 placed.splice();
                 Err(refusal)
@@ -777,14 +810,10 @@ impl<I> Proposed<I> {
     }
 
     /// An image that no search placed, or none at all: it has no readings.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "reader door: an empty run, sealed so that every image settles one way"
-    )]
     pub(crate) fn unsearched(image: I) -> Self {
         Self {
             image,
-            placed: geom_core::k_stats::sealed(|| ()),
+            placed: Placed(None),
         }
     }
 
@@ -799,7 +828,6 @@ impl<I> Proposed<I> {
     /// The image alone, for a door that hands it on with no certificate:
     /// what placed it is on the record.
     pub(crate) fn uncertified(self) -> I {
-        self.placed.splice();
         self.image
     }
 
@@ -812,7 +840,7 @@ impl<I> Proposed<I> {
     /// `certify`'s refusal.
     #[expect(
         clippy::disallowed_methods,
-        reason = "reader door, dropped (ledger row F100): the feet that placed an image leave where its certificate holds at every member, and are spliced where it refuses"
+        reason = "reader door: the certificate's run, held until what placed the image has gone before it or left, and spliced whole"
     )]
     pub(crate) fn settle<R, E>(
         self,
@@ -824,9 +852,9 @@ impl<I> Proposed<I> {
         #[cfg(test)]
         let holds = crate::pcurve_cache::mutants::feet_leave(holds);
         if holds {
-            placed.dropped_under("F100");
+            placed.left();
         } else {
-            placed.splice();
+            drop(placed);
         }
         certified.splice().map(|r| (image, r))
     }
@@ -857,7 +885,7 @@ pub(crate) mod alone {
         super::carrier_images(carrier, params, walls, band).map(image)
     }
 
-    /// The image of a proposal, its readings dropped.
+    /// The image of a proposal, its readings on the record.
     pub(crate) fn image<I>(proposed: Proposed<I>) -> I {
         proposed.image
     }
