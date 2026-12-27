@@ -468,7 +468,7 @@ failure-output = "immediate-final"
 # Steps whose outline is not convex, on bodies and in the plane against the
 # widest disc found in both (this box, at opt-level 1, beside other builds):
 #   3.6 s  sweep::all a_body_releases_along_a_pull::hollow_steps_on_both_sides_f64
-#   27 s  sweep::all a_body_releases_along_a_pull::hollow_steps_on_both_sides_interval
+#   35 s  sweep::all a_body_releases_along_a_pull::hollow_steps_on_both_sides_interval
 #   8.1 s  topo shadow::tests::no_disc_in_both_is_wider_than_is_said
 #   3.7 s  topo shadow::tests::a_boss_in_its_own_hole_costs_next_to_nothing
 #   3.5 s  topo shadow::tests::a_boss_off_its_hole_costs_the_sides_it_goes_into

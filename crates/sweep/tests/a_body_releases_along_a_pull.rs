@@ -621,6 +621,18 @@ fn as_drawn<T: Lane>(name: &str, part: &Part<T>, p: P, releases: bool, want: Say
     along
 }
 
+/// Asks a part that releases where its enclosures may be too wide beside ε
+/// for a proof: it is never refuted.
+#[track_caller]
+fn never_refuted<T: Lane>(name: &str, part: &Part<T>, p: P) {
+    let counted = most_stretches(&*part.holds, part.middle, p, part.far);
+    assert!(counted <= 1, "{name}: {counted} stretches");
+    for got in asked_along(name, part, pulled(p)) {
+        println!("{name}: {:?}", said(&got));
+        assert_ne!(said(&got), Says::Refuted, "{name}: {got:?}");
+    }
+}
+
 /// [`as_drawn`], and where that is an answer the same `turns` times with the
 /// part and its pull turned together. Where a turn leaves the part's
 /// enclosures too wide beside ε, no answer will do there, and the other one
@@ -866,6 +878,7 @@ fn nearly_upright<T: Lane>() {
     for (by, says) in [(0.49, Says::Proven), (1.2, Says::Proven), (1.5, Says::Open)] {
         // Its boxes leave less of ε than its sides are enclosed by there.
         if by == 1.2 && !T::turns_are_sharp() {
+            never_refuted("a square boss off by 1.2 of ε", &through, askew(by));
             continue;
         }
         let name = format!("a square boss on both sides, off by {by} of ε");
@@ -1610,9 +1623,10 @@ fn torus_slivers<T: Lane>() {
     );
 }
 
-/// A boss and a pocket of this outline on both sides of a plate.
+/// A boss and a pocket of this outline on both sides of a plate, asked at
+/// this many turns; `None` where only a refutation would be wrong.
 #[track_caller]
-fn on_both_sides<T: Lane>(name: &str, outline: &Bulged, turns: usize) {
+fn on_both_sides<T: Lane>(name: &str, outline: &Bulged, turns: Option<usize>) {
     let square = [(-1.0, 1.0), (-1.0, 1.0)];
     let plate = block::<T>([square[0], square[1], (0.3, 0.6)]);
     let boss = whole::<T>(with::<T>(plate, bar::<T>(outline, (-0.1, 1.1))));
@@ -1621,7 +1635,10 @@ fn on_both_sides<T: Lane>(name: &str, outline: &Bulged, turns: usize) {
     let cut = whole::<T>(less::<T>(cut, bar::<T>(outline, (-0.5, 0.3))));
     for (how, part) in [("on", boss), ("cut in", cut)] {
         let name = format!("{name} {how} both sides");
-        row_at(&name, (&part, Z), (true, Says::Proven), turns);
+        match turns {
+            Some(turns) => drop(row_at(&name, (&part, Z), (true, Says::Proven), turns)),
+            None => never_refuted(&name, &part, Z),
+        }
     }
 }
 
@@ -1740,13 +1757,11 @@ fn hollow_steps<T: Lane>() {
         ("a comb", sharp(&comb), 1),
         ("a spiral", sharp(&spiral), 1),
     ] {
-        // The ends of an arc are enclosed by more there than a box may be
-        // wide by.
-        let round = outline.iter().any(|at| at.2 != 0.0);
-        if round && !T::turns_are_sharp() {
-            continue;
-        }
-        on_both_sides::<T>(name, &outline, turns);
+        // At the least ε intervals enclose the ends of an arc by more than a
+        // box may be wide by, and so with the places along many sides.
+        let few = outline.len() <= 12 && outline.iter().all(|at| at.2 == 0.0);
+        let sure = few || T::turns_are_sharp();
+        on_both_sides::<T>(name, &outline, sure.then_some(turns));
     }
 
     // A post over the hole of its shape, off it to one side: it goes over
@@ -1900,7 +1915,7 @@ fn round_steps<T: Lane>() {
         ),
     ];
     for (name, outline) in &steps {
-        on_both_sides::<T>(name, outline, T::TURNS);
+        on_both_sides::<T>(name, outline, Some(T::TURNS));
     }
     // Off to one side of each other by more than ε, the two bosses' step is
     // one part's overhang over the other.

@@ -944,8 +944,8 @@ mod tests {
                 let sides = 2.0 * (shape.len() + 4) as f64;
                 for (a, b) in [(&boss, &around), (&around, &boss)] {
                     let said = asked(name, a, b, &mut rng);
-                    let said = said.unwrap_or_else(|| panic!("{name} turned by {by}"));
-                    assert!(said <= 2.0 * sides * OUT, "{name} turned by {by}: {said}");
+                    let next_to_none = said.is_some_and(|said| said <= 2.0 * sides * OUT);
+                    assert!(next_to_none, "{name} turned by {by}: {said:?}");
                 }
             }
         }
@@ -987,7 +987,7 @@ mod tests {
         };
         let caps = (Interval::from_f64(CAP), Interval::from_f64(OUT));
         for (name, shape) in shapes() {
-            let (boss, around) = (wide(&[shape.clone()]), wide(&plate(&shape)));
+            let (boss, around) = (wide(std::slice::from_ref(&shape)), wide(&plate(&shape)));
             for (a, b) in [(&boss, &around), (&around, &boss)] {
                 assert!(covered(a, b, caps).is_some(), "{name}");
             }
