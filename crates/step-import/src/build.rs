@@ -5519,9 +5519,10 @@ mod tests {
             let knots = [vec![0.0; ends + 1], vec![1.0; ends + 1]].concat();
             KnotVector::clamped(knots, ends).unwrap()
         };
-        // `z = 100 (y² − 0.0025²)`, over `y` within 0.05 of 0.
-        let rows = [(-0.05, 0.25), (0.0, -0.25), (0.05, 0.25)];
-        let low = 100.0 * 0.0025 * 0.0025;
+        // `z = 400 (y² − 0.0025²)`, over `y` within 0.05 of 0: steep enough
+        // that each line is certified in a tube of its own at the file's band.
+        let rows = [(-0.05, 1.0), (0.0, -1.0), (0.05, 1.0)];
+        let low = 400.0 * 0.0025 * 0.0025;
         let control = [0.0, 1.0].into_iter();
         let control = control.flat_map(|x| rows.map(|(y, z)| Point3::new(x, y, z - low)));
         let wall = Surface::Nurbs(std::sync::Arc::new(
