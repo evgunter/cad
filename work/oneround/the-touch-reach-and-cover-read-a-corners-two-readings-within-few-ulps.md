@@ -2,13 +2,15 @@
 id: the-touch-reach-and-cover-read-a-corners-two-readings-within-few-ulps
 kind: issue
 title: The injective touch, reach, cover and periodic sheet overlap read two readings of one value within few_ulps, and two valid classes refuse without it
-status: open
+status: closed
 opened: 2026-12-11
 priority: P1
 cost: M
 parent: site-rounding-charges-owed-a-re-posing
 design: true
 refs: [9030, 9588]
+closed: 2026-12-27
+pr: 9588
 ---
 
 
@@ -89,3 +91,7 @@ Two designers weighed C1 and C2 under the design-fork protocol, over three round
 
 - The unit `the-injective-chart-reads-an-enclosure-against-a-cells-side-three-ways` builds on that bullet. It merges only after Ev answers.
 - Two follow-ups are filed as P3 rows: `a-value-moved-by-whole-turns-is-a-count-and-its-stored-value` and `is-one-value-per-line-at-rest-needed-by-any-reader`.
+
+## Closed by PR 9588
+
+The touch and the sheet's overlap read an enclosure as it is, and their allowances are gone. What the cover asks still allows a few roundings at each end, and has its own row: `work/embedchart/the-covers-want-is-taken-few-ulps-in-at-each-end.md`.
