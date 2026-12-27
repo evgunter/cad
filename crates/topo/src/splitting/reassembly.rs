@@ -92,7 +92,7 @@ pub(crate) fn reglue_pair<T: geom_core::Decide + crate::props::AtRestPolicy>(
     // certified again there, then a null joint and its kill.
     let start =
         |body: &Body<T>, he: crate::entity::HalfEdgeKey| body.get_half_edge(he).unwrap().start;
-    for j in crate::boolean::zip::fusion_order(n) {
+    for j in crate::fuse::fusion_order(n) {
         // Pair 0 joins the two loops (`mekr`), each later pair divides
         // the one they make (`mef`).
         let joint = crate::fuse::Joint::between(body, ob[j], rs[j]).unwrap();
