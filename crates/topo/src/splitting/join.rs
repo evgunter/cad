@@ -256,7 +256,12 @@ pub(super) fn split_connect<T: Decide + crate::props::AtRestPolicy>(
                 curve
             }
             None => {
-                let lane = JoinLane::Split(section, SectionSource::OfWall(wall.as_deref()));
+                let source = if crate::chord_join::rv() == 4 {
+                    SectionSource::OfChord
+                } else {
+                    SectionSource::OfWall(wall.as_deref())
+                };
+                let lane = JoinLane::Split(section, source);
                 joiner.segment_curve(&mut red.body, &plan, lane, leave)?
             }
         };
@@ -399,6 +404,15 @@ fn pair_crossings<T: geom_brep::ScalarLanes>(
         let view = body.face(face).ok_or_else(|| corrupt_face(face))?;
         let on_spline = view.expect_described().kind() == geom::SurfaceKind::Nurbs;
         let wall = walls.get(&view.record().surface);
+        let alone = match (crate::chord_join::rv(), wall) {
+            (3, Some(_)) => {
+                let at = body.get_half_edge(halves[0]).ok_or_else(|| corrupt_he(halves[0]))?.start;
+                Some(Rc::new(CutWall::of(body, view.expect_described(), (&[face], at), band)))
+            }
+            (31, Some(w)) => Some(Rc::new(w.again())),
+            _ => None,
+        };
+        let wall = alone.as_ref().or(wall);
         let pairs = match halves[..] {
             _ if on_spline => red.wall_runs.pairs_of(&halves),
             [_] => Vec::new(),
@@ -454,14 +468,17 @@ fn cut_walls<T: geom_brep::ScalarLanes>(
             Ok::<_, JoinError>(half.start)
         };
         let crossed = halves.iter().map(start).collect::<Result<Vec<_>, _>>()?;
-        let Some(&least) = crossed.iter().min() else {
+        let picked = if crate::chord_join::rv() == 2 { crossed.first() } else { crossed.iter().min() };
+        let Some(&least) = picked else {
             unreachable!("{face:?} is listed for a half the plane crosses it at")
         };
         let (_, all, at) = on
             .entry(view.record().surface)
             .or_insert_with(|| (surface, Vec::new(), least));
         all.push(*face);
-        *at = least.min(*at);
+        if crate::chord_join::rv() != 2 {
+            *at = least.min(*at);
+        }
     }
     let wall = |(key, (surface, all, at)): (_, OnOne<'_, T>)| {
         (key, Rc::new(CutWall::of(body, surface, (&all, at), band)))

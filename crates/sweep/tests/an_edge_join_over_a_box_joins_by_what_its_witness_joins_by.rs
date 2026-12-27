@@ -312,3 +312,77 @@ fn a_split_spline_edge_joins_back_over_a_box() {
         assert_eq!(read, 0, "over ±{half:e}");
     }
 }
+
+/// Review probe: a split edge at `f64`, its new piece's curve stated again with
+/// equal numbers (and once reversed), joined back.
+#[test]
+fn rv_apart() {
+    let tol = Tol::witness();
+    for kind in [CurveKind::Line, CurveKind::Circle, CurveKind::Nurbs] {
+        for turned in [false, true] {
+            let (mut body, edge) = if kind == CurveKind::Nurbs {
+                spline_rimmed(1.0_f64, tol)
+            } else {
+                let body: Body<f64> = (**cylinder(1.0_f64, tol)).clone();
+                let edge = first_on(&body, kind);
+                (body, edge)
+            };
+            let (t0, t1) = certified(&body, edge).params();
+            let split = body.split_edge(edge, t0 + 0.37 * (t1 - t0), tol).unwrap();
+            let mut spec = certified(&body, split.new_edge).restated_spec();
+            if turned {
+                spec.carrier = geom_brep::StatedCurve::new(spec.carrier.curve().reversed());
+                (spec.param_start, spec.param_end) = (-spec.param_start, -spec.param_end);
+            } else {
+                spec.carrier = geom_brep::StatedCurve::new(spec.carrier.curve().clone());
+            }
+            let desc = format!("{:?}", spec.description).chars().take(12).collect::<String>();
+            if let Err(e) = body.set_edge_curve(split.new_edge, spec, tol) {
+                println!("APART {kind:?} turned={turned}: not set {}", format!("{e:?}").chars().take(160).collect::<String>());
+                continue;
+            }
+            let record = Bracket::open();
+            let joins = body.join_edges(Band::linear(tol).unwrap(), tol);
+            let record = record.finish();
+            let out = match &joins {
+                Ok(j) => format!("joined {}", j.len()),
+                Err(e) => format!("REFUSED {e:?}").chars().take(300).collect(),
+            };
+            println!("APART {kind:?} {desc} turned={turned}: {out}; {} readings", walked(&record));
+        }
+    }
+}
+
+/// Review probe: a spline rim described as lying on its pair, split, and its
+/// new piece's curve stated again with equal numbers (`apart`), joined back.
+#[test]
+fn rv_apart_on_pair() {
+    let tol = Tol::witness();
+    for apart in [false, true] {
+        let (mut body, edge) = spline_rimmed(1.0_f64, tol);
+        let mut spec = certified(&body, edge).restated_spec();
+        let geom_brep::EdgeDescriptionSpec::Intersection { pair, .. } = spec.description else {
+            panic!()
+        };
+        spec.description = geom_brep::EdgeDescriptionSpec::OnPair { pair, declared: None };
+        if let Err(e) = body.set_edge_curve(edge, spec, tol) {
+            println!("ONPAIR not set {e:?}");
+            return;
+        }
+        let (t0, t1) = certified(&body, edge).params();
+        let split = body.split_edge(edge, t0 + 0.37 * (t1 - t0), tol).unwrap();
+        if apart {
+            let mut spec = certified(&body, split.new_edge).restated_spec();
+            spec.carrier = geom_brep::StatedCurve::new(spec.carrier.curve().clone());
+            body.set_edge_curve(split.new_edge, spec, tol).unwrap();
+        }
+        let how = [edge, split.new_edge]
+            .map(|e| format!("{:?} {:?};", certified(&body, e).description(), certified(&body, e).carrier().kind()));
+        let how = how.concat();
+        let out = match body.join_edges(Band::linear(tol).unwrap(), tol) {
+            Ok(j) => format!("joined {}", j.len()),
+            Err(e) => format!("REFUSED {e:?}"),
+        };
+        println!("ONPAIR apart={apart}: {out} {how}");
+    }
+}

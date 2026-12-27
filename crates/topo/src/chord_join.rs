@@ -3619,6 +3619,15 @@ impl<T: geom_brep::ScalarLanes> CutWall<T> {
 }
 
 impl<T: Decide> CutWall<T> {
+    /// Review probe: the wall with nothing chosen.
+    pub(crate) fn again(&self) -> Self {
+        Self {
+            surface: self.surface.clone(),
+            reach: self.reach.clone(),
+            section: core::cell::OnceCell::new(),
+        }
+    }
+
     /// What the plane through `origin` along `normal`, the split's, cuts this
     /// wall in: chosen on the first ask, by `face`, and held after.
     ///
@@ -3659,6 +3668,7 @@ fn wall_reach<T: geom_brep::ScalarLanes>(
     (faces, at): (&[FaceKey], VertexKey),
     band: Band,
 ) -> Result<SectionReach<T>, JoinError> {
+    let faces = if rv() == 1 { &faces[..1] } else { faces };
     let hull = || {
         let mut covers = faces.iter().map(|&face| {
             // cover-reader: two-sided — the section table's plane-cylinder and plane-cone arms read the wall's reach as the pose's lever, read on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner, a shorter one reads a decided tilt in band
@@ -3670,6 +3680,12 @@ fn wall_reach<T: geom_brep::ScalarLanes>(
         covers.try_fold(first, |all, cover| Ok(all.hull(cover?)))
     };
     reach_over(hull, body.resolve_vertex_point(at, Proven), (surface, None))
+}
+
+/// Review probe: which mutant runs.
+pub(crate) fn rv() -> u32 {
+    static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *M.get_or_init(|| std::env::var("RV_MUT").map_or(0, |s| s.parse().unwrap_or(0)))
 }
 
 /// Whether the section table has an arm for a plane against `wall`.
@@ -7670,6 +7686,8 @@ mod cone_ring_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod island_rows;
+#[cfg(test)]
+mod rv11757_rows;
 #[cfg(test)]
 mod ring_side_rows;
 #[cfg(test)]

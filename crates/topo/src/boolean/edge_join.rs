@@ -1169,6 +1169,9 @@ impl<'b, T: Decide> Piece<'b, T> {
     fn carried(&self, other: &Piece<'_, T>, band: Band) -> Result<Option<T>, Indeterminate> {
         let (kept, gone) = (self.carrier(), other.carrier());
         let at = (other.at_w, other.at_far);
+        if crate::chord_join::rv() == 6 && !kept.states_as(gone) {
+            return Ok(carried_by_bits(kept, self.at_w, self.starts_at_w, gone, at));
+        }
         carried_far(kept, self.at_w, self.starts_at_w, gone, at, band)
     }
 
@@ -1887,6 +1890,33 @@ fn carried_far<T: Decide>(
     let past = if backward { tw - far } else { far - tw };
     let pick = geom_core::k_stats::respell(EdgeJoinRead::CarriedFar, Margin::of(past), "F39");
     Ok(matches!(pick, geom_core::k_stats::Pick::Positive).then_some(far))
+}
+
+/// Review probe: the deleted carry by equal numbers.
+fn carried_by_bits<T: Decide>(
+    carrier: &geom::Curve3<T>,
+    tw: T,
+    backward: bool,
+    gone: &geom::Curve3<T>,
+    (gw, gx): (T, T),
+) -> Option<T> {
+    let at_tw = |gw: T| {
+        matches!(
+            (gw.plain_constant(), tw.plain_constant()),
+            (Some(x), Some(y)) if x == y
+        )
+    };
+    let run_back = || carrier.same_content(&gone.reversed());
+    let gx = if at_tw(gw) && carrier.same_content(gone) {
+        gx
+    } else if at_tw(-gw) && run_back() {
+        -gx
+    } else {
+        return None;
+    };
+    let past = if backward { tw - gx } else { gx - tw };
+    let pick = geom_core::k_stats::respell(EdgeJoinRead::CarriedFar, Margin::of(past), "F39");
+    matches!(pick, geom_core::k_stats::Pick::Positive).then_some(gx)
 }
 
 /// **The far parameter of a join that is not closed, short of a whole
