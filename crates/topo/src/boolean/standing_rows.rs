@@ -8,7 +8,9 @@
 use geom_core::ladder::{Aborts, Refusal};
 use geom_core::{Band, Indeterminate, MarginDiag};
 
-use super::{BooleanError, Coincide, DeclarationRead, EdgeInBand, LineUnread, Operand, SectorRead};
+use super::{
+    BooleanError, Coincide, DeclarationRead, EdgeInBand, LineUnread, Operand, SectorRead, ShellOpen,
+};
 use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, LoopKey, ShellKey, VertexKey};
 use crate::finish::standing_tests::{definite, in_band, narrow_zero};
 use crate::solid_contain::PointInSolidError;
@@ -107,8 +109,7 @@ fn each_class_and_each_delegate_reads_as_its_doc_states() {
                 shell: ShellKey::default(),
                 on_boundary: 0,
                 in_band: 0,
-                first_in_band: None,
-                parted: None,
+                open: ShellOpen::Witnesses(None),
             },
             Ok(Refusal::InBand),
         ),
@@ -348,8 +349,7 @@ fn each_class_and_each_delegate_reads_as_its_doc_states() {
             shell: ShellKey::default(),
             on_boundary: 0,
             in_band: 1,
-            first_in_band: Some(solid.clone()),
-            parted: None,
+            open: ShellOpen::Witnesses(Some(solid.clone())),
         }
         .refusal(),
         solid.refusal(),

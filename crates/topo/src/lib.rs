@@ -1981,7 +1981,7 @@ pub use boolean::{
     PartedRegions, PierceRingRecord, Placed, PlacedBooleanError, PoisonedDatum, ReductionContacts,
     RefusedRow, RegionCell, RegionMeeting, RegionMeets, RestUnread, RimChord, SectionUnbuilt,
     SectorRead, SectorRung, SelfCheck, SettleError, Settler, Settling, SharedRim, SharedStarts,
-    ShellOrientation, SideCode, SiteEntry, SlitFaceGap, SlitLineGap, SphereQuestion,
+    ShellOpen, ShellOrientation, SideCode, SiteEntry, SlitFaceGap, SlitLineGap, SphereQuestion,
     SplineFaceUnread, SubstitutedFace, SweepStrategy, TangentFaces, ToolFuseRefusal, TrimUnread,
     UncutFace, UnreadPartner, VfContact, VoidContainment, VoidEvidence, VoidInsertError,
     VoidInserted, VvContact, WallRung, boolean_op_with, boolean_placed, boolean_reduce,

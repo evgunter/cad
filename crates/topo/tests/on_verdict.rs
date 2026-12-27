@@ -15,8 +15,8 @@ use crate::common;
 use common::{brick, finished};
 use geom_core::Tol;
 use topo::{
-    AtRestBody, Body, BooleanError, BooleanResult, BooleanResultKind, Operand, ShellOrientation,
-    intersect, mass_properties, subtract, union,
+    AtRestBody, Body, BooleanError, BooleanResult, BooleanResultKind, intersect, mass_properties,
+    subtract, union,
 };
 
 /// `b`, finished.
@@ -167,12 +167,12 @@ fn a_lump_filling_a_void_lies_on_it_opposed() {
 /// top face's witness points. Under ∪ no crossing is found, every
 /// witness of X's shell lies on the pocketed body's boundary, and each
 /// of X's faces is settled with that body's matching face, but the
-/// pocket's faces pair with none of X's, so no shell covers X's back:
-/// a per-face check would call X `On` and keep one copy, where this
-/// refuses. Under ∩ and − the pocket's rim is a seam, and the answer
-/// is the pocketed body and the pocket.
+/// pocket's faces pair with none of X's, so X's shell is not `On` that
+/// body's. The pocket's rim says where it is: from the rim X's top runs
+/// out of the pocketed body. Under ∩ and − the rim is a seam, and the
+/// answer is the pocketed body and the pocket.
 #[test]
-fn a_shell_its_partner_does_not_cover_back_refuses() {
+fn a_shell_its_partner_does_not_cover_back_is_not_on_it() {
     let tol = Tol::witness();
     let x = unit_block();
     let pocket = finished(
@@ -184,16 +184,10 @@ fn a_shell_its_partner_does_not_cover_back_refuses() {
         panic!("X − pocket is not empty");
     };
     let pocketed = pocketed.body;
-    match union(&x, &pocketed, tol) {
-        Err(BooleanError::CoincidentShell {
-            operand: Operand::A,
-            orientation: ShellOrientation::Same,
-            ..
-        }) => {}
-        other => panic!("X ∪ pocketed: expected CoincidentShell on A's shell, got {other:?}"),
-    }
     let rim = 0.2 * 0.2 * 0.5;
     for (label, result, want) in [
+        ("X ∪ pocketed", union(&x, &pocketed, tol), 1.0),
+        ("pocketed ∪ X", union(&pocketed, &x, tol), 1.0),
         ("X ∩ pocketed", intersect(&x, &pocketed, tol), 1.0 - rim),
         ("X − pocketed", subtract(&x, &pocketed, tol), rim),
     ] {
@@ -250,6 +244,37 @@ fn an_uncut_component_of_a_seamed_boolean_lies_on_its_twin() {
             (shells, kind),
             (want.1, BooleanResultKind::Seamed),
             "{label}"
+        );
+    }
+}
+
+/// **A block standing on the mouth of its own hole**: a plate less the
+/// block's footprint, united with the block on top, which it meets along the
+/// four sides of the mouth. The block's whole shell lies on part of that
+/// solid's one shell, so it has no side, and the other shell does not lie
+/// back on it: refused typed
+/// (`work/boxfinish/a-shell-wholly-on-part-of-the-others-shell-refuses-coincident-shell.md`).
+#[test]
+fn a_shell_on_part_of_the_others_shell_refuses() {
+    let tol = Tol::witness();
+    let x = unit_block();
+    let body = |label, out: Result<BooleanResult<f64>, BooleanError>| match out {
+        Ok(BooleanResult::Body(out)) => out.body,
+        other => panic!("{label}: {other:?}"),
+    };
+    let plate = block(brick((-1.0, 2.0), (-1.0, 2.0), (-1.0, 0.0), tol));
+    let hole = block(brick((0.0, 1.0), (0.0, 1.0), (-2.0, 1.0), tol));
+    let plate = body("the plate's hole", subtract(&plate, &hole, tol));
+    let standing = body("the block on the mouth", union(&plate, &x, tol));
+    for (label, out) in [
+        ("standing ∪ X", union(&standing, &x, tol)),
+        ("X ∪ standing", union(&x, &standing, tol)),
+        ("standing − X", subtract(&standing, &x, tol)),
+        ("X − standing", subtract(&x, &standing, tol)),
+    ] {
+        assert!(
+            matches!(out, Err(BooleanError::CoincidentShell { .. })),
+            "{label}: {out:?}"
         );
     }
 }

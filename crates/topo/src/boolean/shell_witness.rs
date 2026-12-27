@@ -115,7 +115,7 @@ use geom_core::{Band, Decide, Tol};
 use std::collections::BTreeSet;
 
 use super::CarrierUse;
-use super::join::Across;
+use super::join::{Across, BesideLine};
 use super::{
     BooleanError, BooleanOp, EfContact, Operand, ReductionContacts, SettledPair, SideCode,
 };
@@ -231,28 +231,14 @@ pub(super) fn complex_side<T: Decide + crate::props::AtRestPolicy>(
         })
     };
     let read = k_stats::asked_bare(ShellWitnessRead::Side, || {
-        let (read, searched) =
-            k_stats::detached(|| ladder(body, faces, Route::Dropped, band, probe));
-        let t = match read {
-            Ok(Reading::Undecided(t)) => t,
-            read => {
-                k_stats::splice(searched);
-                let Reading::Side(side) = read.map_err(Unsided::Refused)? else {
-                    unreachable!("an undecided reading is taken above");
-                };
-                return Ok(Said(Some(side)));
-            }
+        let t = match ladder(body, faces, Route::Dropped, band, probe).map_err(Unsided::Refused)? {
+            Reading::Side(side) => return Ok(Said(Some(side))),
+            Reading::Undecided(t) => t,
         };
-        let (beside, asked) = k_stats::detached(|| match settled {
+        let beside = match settled {
             Some((_, settled)) => beside_edges(body, faces, (other, other_operand), settled, band),
             None => Ok(Beside::Along),
-        });
-        if matches!(beside, Ok(Beside::Side(_))) {
-            k_stats::splice_superseded(searched);
-        } else {
-            k_stats::splice(searched);
-        }
-        k_stats::splice(asked);
+        };
         match beside.map_err(Unsided::Refused)? {
             Beside::Side(side) => Ok(Said(Some(side))),
             Beside::Along if t.kept.is_empty() => Ok(Said(None)),
@@ -265,8 +251,7 @@ pub(super) fn complex_side<T: Decide + crate::props::AtRestPolicy>(
                 },
                 on_boundary: t.on_boundary,
                 in_band: t.in_band,
-                first_in_band: None,
-                parted: Some(edges),
+                open: ShellOpen::Parted(edges),
             })),
         }
     });
@@ -299,8 +284,8 @@ enum Beside {
     Along,
     /// No edge reads a side, and one was left undecided.
     Undecided,
-    /// These two read two sides.
-    Parted([EdgeKey; 2]),
+    /// These two read two sides, each an edge of its operand's working copy.
+    Parted([(Operand, EdgeKey); 2]),
 }
 
 /// **The side of `other` that the complex `faces` of `body` leaves a line on
@@ -360,7 +345,7 @@ fn beside_edges<T: Decide + crate::props::AtRestPolicy>(
         )
     };
     let sides = ridden.chain(own);
-    let same = |a: &Result<(SideCode, EdgeKey), _>, b: &Result<_, _>| matches!((a, b), (Ok((x, _)), Ok((y, _))) if x == y);
+    let same = |a: &Result<BesideLine, _>, b: &Result<_, _>| matches!((a, b), (Ok((x, _)), Ok((y, _))) if x == y);
     // any-climb: pin — two_squares_half_a_side_apart_meet_their_operand_again
     Ok(match climb_agreeing::<T, _, _, _>(sides, read, same) {
         Ok(Climb::Answered { answer, .. }) => match answer? {
@@ -428,6 +413,22 @@ pub(super) enum ShellVerdict {
     },
 }
 
+/// What left a shell's side open
+/// ([`BooleanError::ShellWitnessExhausted`]).
+#[derive(Clone, Debug, PartialEq)]
+pub enum ShellOpen {
+    /// No point of the shell reads a side: the first reading in band,
+    /// evidence about one witness and not the cause, which is that none
+    /// decided. `None` where what was left open is beside an edge of the
+    /// other operand.
+    Witnesses(Option<PointInSolidError>),
+    /// Two lines that read it on two sides ([`beside_edges`]). Nothing was
+    /// found to cross the shell, so the two differ by less than a crossing
+    /// is read at, and neither side is taken. Each is an edge of its
+    /// operand's working copy.
+    Parted([(Operand, EdgeKey); 2]),
+}
+
 /// What a shell's settled coincidence pairs say about its orientation
 /// against the other operand, where they do not certify it `On`
 /// ([`BooleanError::CoincidentShell`]).
@@ -492,14 +493,13 @@ pub(super) fn shell_verdict<T: Decide + crate::props::AtRestPolicy>(
         Against::NoSide => return on_verdict((shell, operand), faces, other, settled.pairs),
         Against::Undecided(t) => t,
     };
-    let exhausted = |first_in_band| {
+    let exhausted = |first| {
         Err(BooleanError::ShellWitnessExhausted {
             operand,
             shell,
             on_boundary: t.on_boundary,
             in_band: t.in_band,
-            first_in_band,
-            parted: None,
+            open: ShellOpen::Witnesses(first),
         })
     };
     match t.kept.ranked() {

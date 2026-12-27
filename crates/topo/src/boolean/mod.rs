@@ -375,7 +375,7 @@ pub use records::{CarryRefusal, Contact, ContactKind, ContactPairError, ContactR
 #[cfg(feature = "sweep-testing")]
 pub use reduce::PlantedDegradation;
 pub use reduce::SweepStrategy;
-pub use shell_witness::ShellOrientation;
+pub use shell_witness::{ShellOpen, ShellOrientation};
 pub use site::{NarySide, SiteEntry};
 pub use zip::Fusions;
 #[cfg(feature = "sweep-testing")]
@@ -6157,14 +6157,8 @@ pub enum BooleanError {
         on_boundary: usize,
         /// Witnesses whose reading was in-band.
         in_band: usize,
-        /// The first in-band reading: evidence about one witness, not
-        /// the cause, which is that none decided.
-        first_in_band: Option<PointInSolidError>,
-        /// Two edges of the other operand, in its working copy, that lie in
-        /// faces of the shell and read it on two sides. Nothing was found to
-        /// cross the shell, so the two differ by less than the readings
-        /// tell, and neither side is taken.
-        parted: Option<[EdgeKey; 2]>,
+        /// What left it open.
+        open: ShellOpen,
     },
     /// A shell every witness of which lies ON the other operand's
     /// boundary, which the settled coincidence pairs do not certify
@@ -6998,9 +6992,11 @@ impl BooleanError {
             },
             Self::JoinedRestUnread { why, .. } => why.refusal(),
             Self::ResultInvalid { findings } => findings.refusal(),
-            Self::ShellWitnessExhausted { first_in_band, .. } => first_in_band
-                .as_ref()
-                .map_or(Ok(Refusal::InBand), PointInSolidError::refusal),
+            Self::ShellWitnessExhausted {
+                open: ShellOpen::Witnesses(Some(first)),
+                ..
+            } => first.refusal(),
+            Self::ShellWitnessExhausted { .. } => Ok(Refusal::InBand),
             Self::JoinPartnersTied | Self::JoinPairsTied => Ok(Refusal::InBand),
             Self::JoinUndecided(u) => u.refusal(),
             Self::LineMaterialUnread { why, .. } => Ok(match why {
@@ -8248,14 +8244,14 @@ impl BooleanError {
             ),
             Self::ShellWitnessExhausted {
                 operand,
-                parted: Some(_),
+                open: ShellOpen::Parted(_),
                 ..
             } => write!(
                 f,
-                "the solids do not cross, and two edges of the {} solid that lie in the \
-                 other's faces put that other on opposite sides of it. Recourse: if \
-                 they nearly touch, move them clearly together or apart",
-                operand_word(operand.other())
+                "the solids do not cross, and two edges along which they touch put the {} \
+                 solid on opposite sides of the other. Recourse: if they nearly touch, \
+                 move them clearly together or apart",
+                operand_word(*operand)
             ),
             Self::ShellWitnessExhausted {
                 operand,
@@ -14893,8 +14889,7 @@ mod tests {
                 shell: ShellKey::default(),
                 on_boundary: 20,
                 in_band: 6,
-                first_in_band: None,
-                parted: None,
+                open: ShellOpen::Witnesses(None),
             },
             BooleanError::CoincidentShell {
                 operand: Operand::A,

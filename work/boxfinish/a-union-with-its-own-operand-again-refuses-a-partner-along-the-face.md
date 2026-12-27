@@ -43,7 +43,18 @@ lies on. The reduction then refuses (`boolean/mod.rs`, `along`) where any pair o
 four bounds on, as the two copies' faces do.
 
 **With the guard lifted, in a throwaway build, all 192 build and no volume is wrong.** Names were not compared.
+On drawn documents lifting it is not enough. On main 1,368 of 43,476 operations of lumps of small prisms with their own
+operands refuse so (`corners`, 1,500 documents), and 691 of 40,944 of plates with holes (`holes`). Of the 1,368:
+
+| with the guard lifted | |
+|---|---|
+| build, or are empty, with no volume wrong | 650 |
+| refuse `PartnerAlongFace` still, by `partner_side`'s own arms | 618 |
+| refuse as a broken invariant (`ClassificationInvariant`) | 54 |
+| refuse `LineWedges`, `ResultInvalid` or `SharedVertexCrossings` | 46 |
+
+`corners/171`, this row's pose, stops at `LineWedges` in one of its six operations. So the guard does hold something back.
 
 **It waits.** The pair that the guard asks of comes from `sectors::pair_search`, which is to be read on a point's true
-arcs (step 2 of `probe/briefs/design/what-a-point-holds-decision.md` on `boxfinish/briefs`). Whether the guard is
-owed is to be asked again on that.
+arcs (step 2 of `probe/briefs/design/what-a-point-holds-decision.md` on `boxfinish/briefs`). What the guard is
+owed for is to be asked again on that.

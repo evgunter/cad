@@ -6010,6 +6010,10 @@ fn held_side<T: crate::props::AtRestPolicy>(
     }
 }
 
+/// The side read beside a line, and the line, an edge of its operand's
+/// ([`beside_line`]).
+pub(super) type BesideLine = (SideCode, (Operand, EdgeKey));
+
 /// Which way across a line a face is read ([`beside_line`]): to the left of
 /// the line's own carrier about the face's outward normal, or to its right.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -6046,7 +6050,7 @@ pub(super) fn beside_line<T: crate::props::AtRestPolicy>(
     (body, face): (&Body<T>, FaceKey),
     way: Across,
     band: Band,
-) -> Rung<Result<(SideCode, EdgeKey), BooleanError>, ()> {
+) -> Rung<Result<BesideLine, BooleanError>, ()> {
     const GONE: &str = "a line of a shell's face no longer resolves";
     let refused = |why: HoldingUnread| {
         let rung = Rung::refused(why, HoldingUnread::refusal, |why| Err(why.aborted()));
@@ -6062,7 +6066,13 @@ pub(super) fn beside_line<T: crate::props::AtRestPolicy>(
     let tm = geom::mid_param(t0, t1);
     let (mid, d) = (curve.carrier().eval(tm), curve.carrier().deriv(tm));
     let len = (d.norm() * (t1 - t0).abs()).without_tangent();
-    if !core::ptr::eq(holder, body) {
+    let own = core::ptr::eq(holder, body);
+    let named = if own {
+        (other_is.other(), line)
+    } else {
+        (other_is, line)
+    };
+    if !own {
         match placed_in((body, other_is.other()), face, mid, band) {
             Ok(true) => {}
             Ok(false) => return Rung::Passes,
@@ -6080,8 +6090,8 @@ pub(super) fn beside_line<T: crate::props::AtRestPolicy>(
         Across::Right => -left,
     };
     match out_of_boundary((other, other_is), mid, (into, len), band) {
-        Ok(Rung::Answers(side)) => Rung::Answers(side.map(|side| (side, line))),
-        Ok(Rung::Aborts(side)) => Rung::Aborts(side.map(|side| (side, line))),
+        Ok(Rung::Answers(side)) => Rung::Answers(side.map(|side| (side, named))),
+        Ok(Rung::Aborts(side)) => Rung::Aborts(side.map(|side| (side, named))),
         Ok(Rung::InBand(())) => Rung::InBand(()),
         Ok(Rung::Unsettled(())) => Rung::Unsettled(()),
         Ok(Rung::Passes | Rung::Blocked(()) | Rung::Capped(())) => Rung::Passes,
@@ -6203,7 +6213,7 @@ fn holding_side<T: geom_brep::ScalarLanes>(
     other: (&Body<T>, Operand),
     q: Point3<T>,
     band: Band,
-) -> Result<Result<Option<Held<T::Value>>, HoldingUnread>, BooleanError> {
+) -> Result<HeldRead<Held<T::Value>>, BooleanError> {
     let one = |held: Option<Vec<_>>| held.and_then(|held| held.into_iter().next());
     let faces = other.0.faces().map(|(f, _)| f);
     sheets_at(other, faces, q, 1, band).map(|read| read.map(one))
@@ -6234,9 +6244,10 @@ fn placed_in<T: geom_brep::ScalarLanes>(
     }
 }
 
-/// What [`sheets_at`] read of the point: `None` where a corner stands there
-/// or more sheets hold it than were asked for, or the refusal carried.
-type HeldRead<V> = Result<Option<Vec<Held<V>>>, HoldingUnread>;
+/// What was read of a point on the boundary, as [`holding_side`] or
+/// [`sheets_at`] says: `None` where a corner stands there or more sheets hold
+/// it than were asked for, or the refusal carried.
+type HeldRead<R> = Result<Option<R>, HoldingUnread>;
 
 /// **Each sheet of `other`'s boundary that holds `q`**, no more than
 /// `most`, by `q`'s placement in each of `faces`, every face of `other` or
@@ -6267,7 +6278,7 @@ fn sheets_at<T: geom_brep::ScalarLanes>(
     q: Point3<T>,
     most: usize,
     band: Band,
-) -> Result<HeldRead<T::Value>, BooleanError> {
+) -> Result<HeldRead<Vec<Held<T::Value>>>, BooleanError> {
     use crate::contain::{CurvedPlacement, FaceContainment, PlacementError};
     let mut faces = Vec::new();
     let mut edges = Vec::new();

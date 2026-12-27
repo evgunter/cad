@@ -55,9 +55,13 @@ planar face (`crate::stands::ladder`). The middle of a square's side is a corner
 the boundary, though half of the side is inside. **The order of a join** says where a face's cycle starts, and so
 which of the face's points is asked first: this row's pose is one where some starts give a point on the boundary.
 
-**The cure.** Where no point finds a side, the shell is asked beside the other operand's edges that lie in its planar
-faces (`boolean::shell_witness`, `beside_edges`): square to such an edge the face runs into the other's material, out
-of it, or along its boundary. All 1,428 build. The pose of this row builds in every turn of the list of `a - a0`
-(`a_result_meets_its_own_operand_again`).
+**Round shapes refuse so more often.** A square plate with a disc, a half disc or a rounded block, met with its own
+operands: 3,237 of 38,808 operations.
+**No earlier result is needed**: a unit block united with the cylinder inscribed in it refused.
 
-**What it does not read**: an arc in the shell's face, and a curved face of the shell.
+**The cure.** Where no point finds a side, the shell is asked beside the lines along which it can leave the other
+boundary: the edges of the other's faces that rest on the shell's, and the shell's own (`boolean::shell_witness`,
+`beside_edges`). From such a line a face runs into the other's material, out of it, or along its boundary. The pose of
+this row builds in every turn of the list of `a - a0` (`a_result_meets_its_own_operand_again`).
+
+**What it does not read**: a face that leaves the boundary tangent to it, and a spline face.

@@ -126,7 +126,7 @@ fn a_face_over_a_rise_and_a_drop_takes_neither_side() {
         beside_edges(&slab, &[face], (&indexed, Operand::B), edges, band()).unwrap()
     };
     match read((0.5, 2.5)) {
-        Beside::Parted(edges) => assert_eq!(edges, [drop, rise]),
+        Beside::Parted(edges) => assert_eq!(edges, [drop, rise].map(|e| (Operand::B, e))),
         _ => panic!("over both"),
     }
     let side = |read| match read {

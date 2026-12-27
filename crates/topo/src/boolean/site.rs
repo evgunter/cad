@@ -394,13 +394,13 @@ macro_rules! each_cited {
             BooleanError::ShellWitnessExhausted {
                 operand,
                 shell,
-                parted,
+                open,
                 ..
             } => {
                 $c!(*operand, Shell, *shell);
-                if let Some([e, f]) = parted {
-                    $c!(operand.other(), Edge, *e);
-                    $c!(operand.other(), Edge, *f);
+                if let crate::boolean::ShellOpen::Parted([(x, e), (y, f)]) = open {
+                    $c!(*x, Edge, *e);
+                    $c!(*y, Edge, *f);
                 }
             }
             BooleanError::Revert { operand, source } => match source {
