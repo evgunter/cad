@@ -285,13 +285,9 @@ impl<T: Decide> Wall<T> {
             let size = (c.powi(2) + s.powi(2)).sqrt();
             // A rim that closes has no chord, and one whose ends are not shown
             // apart is read as if it did.
-            if reader
+            reader
                 .read(EllipticGapRead::Chord, size)
-                .prunes(SizedPass::Positive)
-                .is_none()
-            {
-                return None;
-            }
+                .prunes(SizedPass::Positive)?;
             let m = Turned(c / size, s / size);
             let run = face.cover.range_along(frame.origin(), m.dir(&frame));
             // The side that the face runs farther to from the chord. Either
@@ -443,9 +439,7 @@ impl<T: Decide> Wall<T> {
         let rise = (rise_u.powi(2) + rise_v.powi(2)).sqrt();
         let most = (hi - lo) * T::from_f64(FACES_LONG / 2.0) * m.dot(axis).abs();
         let shown = reader.read(EllipticGapRead::Shorter, most - rise);
-        if shown.prunes(SizedPass::Positive).is_none() {
-            return None;
-        }
+        shown.prunes(SizedPass::Positive)?;
         let gap = m.dot(origin - o) - height;
         let (centre, half) = geom_brep::oblique_section(&self.frame, self.semi, m, (origin, gap));
         Some(Rim { centre, half })

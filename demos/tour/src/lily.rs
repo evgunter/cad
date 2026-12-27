@@ -1613,19 +1613,14 @@ fn cone_station_circles<S: Scalar>(
 ) -> Vec<(pncad::topo::FaceKey, Circle)> {
     let mut out = Vec::new();
     for (k, _) in body.faces() {
-        let Ok(&pncad::geom::Surface::Cone {
-            frame: carrier_frame,
-            slope,
-            ..
-        }) = body.face_surface(k)
-        else {
+        let Ok(&pncad::geom::Surface::Cone(cone)) = body.face_surface(k) else {
             continue;
         };
-        let (apex, axis) = (carrier_frame.origin(), carrier_frame.axis());
+        let (apex, axis) = (cone.apex(), cone.axis());
         // Read back at `f64` once, where the narration starts.
         let a = apex.map(S::f);
         let d = axis.map(S::f);
-        let off = rho / slope.get().f();
+        let off = rho / cone.slope().get().f();
         for s in [1.0, -1.0] {
             out.push((
                 k,

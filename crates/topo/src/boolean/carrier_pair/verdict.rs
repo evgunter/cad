@@ -406,10 +406,7 @@ pub(super) enum Over<'a, 'b, T: ScalarLanes> {
     Held(&'a mut FaceBalls<'b, T>),
     /// The two faces and every face the verdict moves, on the moving
     /// side ([`glue_extent`]).
-    Moved(
-        crate::boolean::Operand,
-        &'a std::collections::BTreeSet<FaceKey>,
-    ),
+    Moved(geom_brep::PairSide, &'a std::collections::BTreeSet<FaceKey>),
 }
 
 /// **The face-pair reading**: the carrier ladder on the two faces'
@@ -455,7 +452,9 @@ pub(super) fn read<T: ScalarLanes>(
         },
     ];
     if let Over::Moved(side, moved) = over {
-        sides[side.index()].faces.extend(moved.iter().copied());
+        side.of(sides.each_mut())
+            .faces
+            .extend(moved.iter().copied());
     }
     let extent: PairExtent<T> = match over {
         Over::Pair => seated_extent((a, fa), (b, fb), band),

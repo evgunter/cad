@@ -60,10 +60,10 @@ fn ball(at: Vec3<f64>, radius: f64) -> Surface<f64> {
 }
 
 fn cone(apex: Vec3<f64>, axis: Vec3<f64>, half_angle: f64) -> Surface<f64> {
-    Surface::Cone {
-        frame: frame(apex, axis),
-        slope: ConeSlope::fixture_half_angle(half_angle),
-    }
+    Surface::Cone(geom::Cone::at_apex(
+        frame(apex, axis),
+        ConeSlope::fixture_half_angle(half_angle),
+    ))
 }
 
 fn torus(at: Vec3<f64>, axis: Vec3<f64>, ring: f64, tube: f64) -> Surface<f64> {

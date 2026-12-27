@@ -178,10 +178,7 @@ impl<T: geom_core::Real> ConeApex<T> {
 impl<T: Decide> ConeApex<T> {
     /// The cone as a surface, on the frame its surface holds.
     pub(crate) fn surface(&self) -> geom::Surface<T> {
-        geom::Surface::Cone {
-            frame: self.frame,
-            slope: self.slope,
-        }
+        geom::Surface::Cone(geom::Cone::at_apex(self.frame, self.slope))
     }
 
     /// The outward normal along the ruling `d` leaves the apex by: the
@@ -443,17 +440,9 @@ pub(crate) fn resolve<T: Decide>(
         // A cone's implicit gradient IS its chart normal, nappe sign
         // included, everywhere off its axis. On the axis it is `0/0`, and
         // the axis point of the surface is the apex, read as its rulings.
-        s @ &geom::Surface::Cone { frame, slope } => {
-            let (apex, axis) = (frame.origin(), frame.axis_unit());
+        s @ &geom::Surface::Cone(cone) => {
             let p = point();
-            match crate::face_normal::cone_point(
-                geom::Line {
-                    origin: apex,
-                    dir: axis,
-                },
-                p,
-                band,
-            ) {
+            match crate::face_normal::cone_point(&cone, p, band) {
                 Ok(ConePoint::OffAxis) => charted(
                     geom_brep::implicit_gradient(s, p).normalize(),
                     SectorCarrier::Cone,
@@ -469,8 +458,8 @@ pub(crate) fn resolve<T: Decide>(
                 Ok(ConePoint::Apex) => Ok(SectorFace {
                     face,
                     at_vertex: VertexFace::Apex(ConeApex {
-                        frame,
-                        slope,
+                        frame: cone.apex_frame(),
+                        slope: cone.slope(),
                         sense,
                     }),
                     carrier: SectorCarrier::Cone,
@@ -711,14 +700,14 @@ pub(crate) mod tests {
             body.set_face_surface(
                 face,
                 crate::construction::FaceSurface::New {
-                    surface: geom::Surface::Cone {
-                        frame: geom::Frame::new(
+                    surface: geom::Surface::Cone(geom::Cone::at_apex(
+                        geom::Frame::new(
                             at - g * along,
                             Vec3::new(0.0, 0.0, 1.0),
                             Vec3::new(1.0, 0.0, 0.0),
                         ),
-                        slope: geom::ConeSlope::fixture_half_angle(alpha),
-                    },
+                        geom::ConeSlope::fixture_half_angle(alpha),
+                    )),
                     sense: geom_brep::FaceSense::ALONG,
                 },
             )
