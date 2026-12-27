@@ -3,7 +3,7 @@ id: two-margin-doors-for-a-bound-are-told-apart-by-prose-alone
 kind: issue
 title: A bound that may only shrink with the box and one that may move either way enter a margin by two doors told apart by prose, so the wrong one compiles and ends a leaf that a split would decide
 status: closed
-closed: 2026-12-26
+closed: 2026-12-27
 branch: boxfinish/a-bound-that-can-be-final-says-so-by-its-type
 pr: 11677
 opened: 2026-12-25

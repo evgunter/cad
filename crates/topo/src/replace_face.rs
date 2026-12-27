@@ -5758,7 +5758,9 @@ fn solve_corners<T: geom_brep::ScalarLanes>(
                     points.push(point);
                     covered.extend(on);
                 }
-                let off = points.iter().map(|p| (p.0.distance(point.0), None));
+                let off = points
+                    .iter()
+                    .map(|p| (p.0.distance(point.0), Reach::both(p.1, point.1)));
                 if let Ok(Some((_, gap))) = gaps_apart(off, tol, band) {
                     return Err(ReplaceFaceError::VertexDisagreement { vertex, gap });
                 }
