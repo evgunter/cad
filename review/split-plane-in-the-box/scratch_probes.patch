@@ -1,0 +1,255 @@
+diff --git a/crates/editor-core/src/eval/wire.rs b/crates/editor-core/src/eval/wire.rs
+index a4d3fe5b3d9..12573e03a5e 100644
+--- a/crates/editor-core/src/eval/wire.rs
++++ b/crates/editor-core/src/eval/wire.rs
+@@ -4545,14 +4545,20 @@ fn wire_split<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
+         .holding()
+         .finished(tol)
+         .map_err(NodeErrorKind::unfinished(target))?;
++    // review mutant: the point chosen in the space's coordinates
++    let spaced = std::env::var("REVIEW_FRAME").is_ok().then(|| tool.clone().in_its_space(band(tol)?)).transpose()?;
+     let tool = &tool.read_into(operand.frame(), band(tol)?)?;
+-    let plane = crate::verbs::split::plane_of(tool).unwrap_or_else(|| {
++    let mut plane = crate::verbs::split::plane_of(tool).unwrap_or_else(|| {
+         unreachable!(
+             "the door admits a {} alone at a split's tool, not {}",
+             super::phrase::PLANE_POSE,
+             tool.kind()
+         )
+     });
++    if let Some(at) = spaced.as_ref().and_then(crate::verbs::split::plane_of) {
++        let map = operand.frame().relative(&super::Frame::Own).map_err(NodeErrorKind::Motion)?;
++        plane.origin = map.map_or(at.origin, |m| m.transform_point(at.origin));
++    }
+     let verbs::SplitOut {
+         above,
+         below,
+diff --git a/crates/editor-core/tests/all.rs b/crates/editor-core/tests/all.rs
+index 928304dc24c..dc7c01b273c 100644
+--- a/crates/editor-core/tests/all.rs
++++ b/crates/editor-core/tests/all.rs
+@@ -1044,6 +1044,8 @@ mod a_slot_is_written_as_an_insert_writes_it;
+ mod a_space_other_than_the_world_is_checked;
+ #[path = "a_split_names_alike_whichever_way_its_plane_faces.rs"]
+ mod a_split_names_alike_whichever_way_its_plane_faces;
++#[path = "review_split_plane.rs"]
++mod review_split_plane;
+ #[path = "a_split_stores_its_plane_in_the_box.rs"]
+ mod a_split_stores_its_plane_in_the_box;
+ #[path = "a_split_that_touches_a_rim_is_named.rs"]
+diff --git a/crates/geom-core/src/stored_point.rs b/crates/geom-core/src/stored_point.rs
+index 3bb74ab5125..fabcef5a342 100644
+--- a/crates/geom-core/src/stored_point.rs
++++ b/crates/geom-core/src/stored_point.rs
+@@ -189,7 +189,8 @@ impl Rod {
+     /// where it meets none, and so passes the box by.
+     fn nearest(n: &[Dyadic; 3], c: &Dyadic) -> Option<Self> {
+         let e = Dyadic::of(SESSION_BOX_EXTENT)?;
+-        let along = (0..3).rev().max_by_key(|&i| n[i].abs())?;
++        let mode = std::env::var("REVIEW_ROD").unwrap_or_default();
++        let along = if mode == "smallest" { (0..3).filter(|&i| !n[i].is_zero()).min_by_key(|&i| n[i].abs())? } else { (0..3).rev().max_by_key(|&i| n[i].abs())? };
+         let (a, b) = ((along + 1) % 3, (along + 2) % 3);
+         let stops = [Stop::Middle, Stop::High, Stop::Low];
+         let mut best: Option<(Dyadic, Self)> = None;
+@@ -200,7 +201,7 @@ impl Rod {
+             let mut rod = Self([None; 3]);
+             (rod.0[a], rod.0[b]) = (Some(at_a), Some(at_b));
+             let (left, over) = rod.meets(n, c)?;
+-            if left.abs() > e.times(&over) {
++            if mode != "outside" && left.abs() > e.times(&over) {
+                 continue;
+             }
+             // Its square distance from the origin, over the one denominator
+@@ -212,7 +213,7 @@ impl Rod {
+                     far = far.plus(&out.times(&out));
+                 }
+             }
+-            if best.as_ref().is_none_or(|(least, _)| far < *least) {
++            if best.as_ref().is_none_or(|(least, _)| if mode == "farthest" { far > *least } else { far < *least }) {
+                 best = Some((far, rod));
+             }
+         }
+@@ -263,6 +264,7 @@ pub fn plane_foot<T: Real>(normal: UnitVec3<T>, offset: T) -> Point3<T> {
+ // verdict reads which was taken
+ pub fn of_offset_plane<T: Bounds>(normal: UnitVec3<T>, offset: T) -> Point3<T> {
+     let foot = plane_foot(normal, offset);
++    if std::env::var("REVIEW_ROD").is_ok_and(|m| m == "main") { return foot; }
+     let Some(rod) = rod_under(foot, normal, offset) else {
+         return foot;
+     };
+@@ -499,3 +501,175 @@ mod rows {
+         assert_eq!(far, 200, "each point is stated outside the box");
+     }
+ }
++
++#[cfg(test)]
++#[allow(clippy::all, clippy::pedantic, clippy::unwrap_used, clippy::expect_used, clippy::panic, dead_code)]
++mod review_probe {
++    use super::*;
++    use crate::Interval;
++    const E: f64 = SESSION_BOX_EXTENT;
++fn old_plane_point(at: [f64; 3], normal: [f64; 3]) -> Option<Point3<f64>> {
++        let (o, n) = (exact(at)?, exact(normal)?);
++        let e = Dyadic::of(SESSION_BOX_EXTENT)?;
++        // The plane is `n·p = c`; below it is taken on `n`'s own side, `c ≥ 0`.
++        let c = dot(&n, &o);
++        let behind = c < Dyadic::zero();
++        let mut order = [0, 1, 2];
++        order.sort_by_key(|&i| std::cmp::Reverse(n[i].abs()));
++        let mut left = c.abs();
++        for on_faces in 0..3 {
++            let free = &order[on_faces..];
++            let square = free
++                .iter()
++                .fold(Dyadic::zero(), |sum, &i| sum.plus(&n[i].times(&n[i])));
++            if square.is_zero() {
++                return None;
++            }
++            // `λ = left / square`, and the greatest free coordinate is the
++            // first to pass the box.
++            let greatest = n[order[on_faces]].abs();
++            if left.times(&greatest) <= e.times(&square) {
++                let coordinate = |i: usize| {
++                    let along = if behind { n[i].negated() } else { n[i].clone() };
++                    if free.contains(&i) {
++                        nearest(&left.times(&along), &square)
++                    } else if along < Dyadic::zero() {
++                        Some(-SESSION_BOX_EXTENT)
++                    } else {
++                        Some(SESSION_BOX_EXTENT)
++                    }
++                };
++                return Some(Point3::new(coordinate(0)?, coordinate(1)?, coordinate(2)?));
++            }
++            left = left.minus(&greatest.times(&e));
++        }
++        None
++    }
++    
++    
++    fn arr(p: Point3<f64>) -> [f64; 3] { [p.x, p.y, p.z] }
++    fn v(v: [f64; 3]) -> Vec3<f64> { Vec3::new(v[0], v[1], v[2]) }
++    struct R(u64);
++    impl R { fn u(&mut self) -> f64 { let s = &mut self.0; *s ^= *s << 13; *s ^= *s >> 7; *s ^= *s << 17; (*s >> 11) as f64 / (1u64 << 53) as f64 * 2.0 - 1.0 } }
++    fn dist(a: [f64; 3], b: [f64; 3]) -> f64 { (0..3).map(|i| (a[i]-b[i]).powi(2)).sum::<f64>().sqrt() }
++
++    /// Exactly, whether the plane meets the box: |c| <= E * (|n| sum).
++    fn meets_box(n: &[Dyadic; 3], c: &Dyadic) -> bool {
++        let e = Dyadic::of(E).unwrap();
++        let l1 = n[0].abs().plus(&n[1].abs()).plus(&n[2].abs());
++        c.abs() <= l1.times(&e)
++    }
++
++    #[test]
++    fn probe_existence() {
++        let mut r = R(0x1234567);
++        let (mut found, mut missed, mut feet_out) = (0, 0, 0);
++        for i in 0..200_000 {
++            let mut n = [r.u(), r.u(), r.u()];
++            match i % 8 { 0 => n = [1.0, 1.0, 1.0], 1 => n[1] = n[0], 2 => { n[1] = -n[0]; n[2] = n[0].next_up(); }
++                3 => n[i / 8 % 3] = 0.0, 4 => { n[0] *= 1e-12; n[1] *= 1e-12; } 5 => { n = [n[0], 0.0, 0.0]; } 6 => { n[2] = 1e-300; } _ => {} }
++            if n == [0.0; 3] { continue; }
++            let s = |b: usize| if i >> b & 1 == 1 { E } else { -E };
++            // through a corner, an edge or a face of the box, or an ulp either side
++            let q = [s(4), if i % 3 == 0 { E * r.u() } else { s(5) }, if i % 5 == 0 { E * r.u() } else { s(6) }];
++            let ne = exact(n).unwrap();
++            let c = dot(&ne, &exact(q).unwrap());
++            let l1 = Dyadic::of(E * (n[0].abs() + n[1].abs() + n[2].abs())).unwrap();
++            let c = match i % 7 { 0 => c, 1 => l1, 2 => l1.negated(),
++                3 => ne[0].abs().plus(&ne[1].abs()).plus(&ne[2].abs()).times(&Dyadic::of(E).unwrap()),
++                4 => ne[0].abs().plus(&ne[1].abs()).plus(&ne[2].abs()).times(&Dyadic::of(E.next_up()).unwrap()),
++                5 => ne[0].abs().plus(&ne[1].abs()).plus(&ne[2].abs()).times(&Dyadic::of(E * (1.0 - 1e-15)).unwrap()),
++                _ => c };
++            let rod = Rod::nearest(&ne, &c);
++            assert_eq!(rod.is_some(), meets_box(&ne, &c), "{n:?} {c:?}");
++            if rod.is_some() { found += 1 } else { missed += 1 }
++            let sq = dot(&ne, &ne); if (0..3).any(|k| c.times(&ne[k]).abs() > sq.times(&Dyadic::of(E).unwrap())) { feet_out += 1; }
++        }
++        println!("PROBE existence: rod for {found}, none for {missed}, all as the box is met; feet out {feet_out}");
++    }
++
++    #[test]
++    fn probe_rounding_and_symmetry() {
++        let mut r = R(0x9876543);
++        let (mut rods, mut past, mut worst, mut worst_off, mut least) = (0, 0, 0.0f64, 0.0f64, 9.0f64);
++        for _ in 0..200_000 {
++            let n = UnitVec3::along(v([r.u(), r.u(), r.u()]));
++            let g = n.get();
++            let l1 = E * (g.x.abs() + g.y.abs() + g.z.abs());
++            let offset = l1 * r.u();
++            let at = of_offset_plane(n, offset);
++            let foot = Point3::origin() + g * offset;
++            if in_the_box(foot) { assert_eq!(arr(at).map(f64::to_bits), arr(foot).map(f64::to_bits)); continue; }
++            rods += 1;
++            least = least.min(g.x.abs().max(g.y.abs()).max(g.z.abs()));
++            let far = arr(at).iter().fold(0.0f64, |m, c| m.max(c.abs()));
++            if far > E { past += 1; worst = worst.max(far - E); }
++            worst_off = worst_off.max(((at - Point3::origin()).dot(g) - offset).abs());
++            let back = of_offset_plane(-n, -offset);
++            assert_eq!(arr(at), arr(back), "opposite facing");
++        }
++        println!("PROBE f64: {rods} rods, {past} past the box, by at most {worst:e}; off plane {worst_off:e}; least divisor {least}");
++    }
++
++    #[test]
++    fn probe_jumps() {
++        // a plane dragged along its normal, and one turned
++        for (what, n0, n1, o0, o1) in [
++            ("nearly along a face, over 1e-6 m", [1.0, 1e-6, 0.0], [1.0, 1e-6, 0.0], 999.9999995, 1000.0000015),
++            ("30 deg, dragged 1150..1160", [30f64.to_radians().cos(), 0.5, 0.0], [30f64.to_radians().cos(), 0.5, 0.0], 1150.0, 1160.0),
++            ("30 deg, dragged to the corner", [30f64.to_radians().cos(), 0.5, 0.0], [30f64.to_radians().cos(), 0.5, 0.0], 1150.0, 1366.0),
++            ("turned through 45 deg, z tilt", [1.0, 0.99, 0.5], [0.99, 1.0, 0.5], 1613.0, 1613.0),
++        ] {
++            let k = 20_000; let mut best = (0.0f64, [0.0; 3], [0.0; 3], 0.0f64, 0.0f64); let mut last: Option<([f64;3],[f64;3])> = None; let mut jumps = 0;
++            for i in 0..=k { let t = i as f64 / k as f64;
++                let n = UnitVec3::along(v([n0[0]+(n1[0]-n0[0])*t, n0[1]+(n1[1]-n0[1])*t, n0[2]+(n1[2]-n0[2])*t]));
++                let o = o0 + (o1 - o0) * t;
++                let at = arr(of_offset_plane(n, o));
++                let g = n.get();
++                let foot = arr(plane_foot(n, o));
++                let old = if in_the_box(plane_foot(n, o)) { foot } else { old_plane_point(foot, [g.x, g.y, g.z]).map_or(foot, arr) };
++                if let Some((a, b)) = last { let d = dist(a, at); if d > 10.0 { jumps += 1; } if d > best.0 { best = (d, a, at, o, best.4); } best.4 = best.4.max(dist(b, old)); }
++                last = Some((at, old));
++            }
++            println!("PROBE jump {what}: {jumps} jumps, largest {:.1} m, {:?} -> {:?} near offset {}; the nearest-in-box rule's largest step {:.4} m", best.0, best.1, best.2, best.3, best.4);
++        }
++        let mut r = R(0x55555); let mut worst = (0.0f64, [0.0;3], [0.0;3], [0.0;3]);
++        for _ in 0..400_000 {
++            let n = [r.u(), r.u(), r.u()]; let u = UnitVec3::along(v(n)); let g = u.get();
++            let l1 = E * (g.x.abs() + g.y.abs() + g.z.abs()); let o = l1 * r.u().abs();
++            let m = UnitVec3::along(v([g.x + 1e-3 * r.u(), g.y + 1e-3 * r.u(), g.z + 1e-3 * r.u()]));
++            let (a, b) = (arr(of_offset_plane(u, o)), arr(of_offset_plane(m, o)));
++            if a.iter().chain(&b).all(|c| c.abs() <= E + 1e-9) { let d = dist(a, b); if d > worst.0 { worst = (d, a, b, [g.x, g.y, g.z]); } }
++        }
++        println!("PROBE worst step for a turn of 1e-3: {worst:?}");
++    }
++
++    #[test]
++    fn probe_boxes_of_planes() {
++        // Width of the stored point against how far the plane itself moves in the box (offset width + E*l1 of normal widths).
++        let mut r = R(0x777); 
++        for w in [1e-9, 1e-6, 1e-3, 1e-2, 0.1, 0.3, 0.5] {
++            let (mut ratio, mut ratio_foot, mut empty, mut rods, mut least) = (0.0f64, 0.0f64, 0, 0, 9.0f64);
++            for _ in 0..4000 {
++                let n = UnitVec3::along(v([r.u(), r.u(), r.u()])).get();
++                let l1 = E * (n.x.abs() + n.y.abs() + n.z.abs());
++                let o = l1 * r.u();
++                let iv = |x: f64| Interval::from_bounds(x - w, x + w);
++                let ni = UnitVec3::along(Vec3::new(iv(n.x), iv(n.y), iv(n.z)));
++                let oi = Interval::from_bounds(o - E * w, o + E * w);
++                let foot = plane_foot(ni, oi);
++                let Some(rod) = rod_under(foot, ni, oi) else { continue };
++                rods += 1;
++                let k = rod.0.iter().position(|s| s.is_none()).unwrap();
++                let g = ni.get(); let c = [g.x, g.y, g.z][k];
++                if let Some(e) = c.ends() { least = least.min(if e.lo() > 0.0 { e.lo() } else if e.hi() < 0.0 { -e.hi() } else { 0.0 }); }
++                let at = of_offset_plane(ni, oi);
++                let wide = |p: Point3<Interval>| [p.x, p.y, p.z].iter().map(|c| c.ends().map_or(f64::INFINITY, |e| e.width())).fold(0.0, f64::max);
++                let (a, f) = (wide(at), wide(foot));
++                if !a.is_finite() { empty += 1; continue; }
++                ratio = ratio.max(a / (E * w)); ratio_foot = ratio_foot.max(f / (E * w));
++            }
++            println!("PROBE normal +-{w:e}: {rods} rods, unbounded {empty}, least divisor end {least:.4}, point's width / plane's {ratio:.2}, foot's {ratio_foot:.2}");
++        }
++    }
++}
