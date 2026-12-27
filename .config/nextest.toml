@@ -1524,6 +1524,9 @@ failure-output = "immediate-final"
 #    0.25 s  geom-brep curve_pair::arc_held_rows::a_circle_through_a_point_of_an_arc_held_ellipse_meets_it (run 51697289113)
 # Two conics read either way (this box, dev, opt 1, alone):
 #    5.8 s   geom-brep curve_pair::either_way_rows::a_box_with_nothing_open_records_as_its_members_by_either_way
+#    1.7 s   geom-brep curve_pair::either_way_rows::a_box_that_holds_a_crossing_is_not_answered_as_none_by_the_whole_question
+#    0.5 s   geom-brep curve_pair::either_way_rows::the_way_a_box_closes_by_closes_its_members
+#    4.2 s   geom-brep curve_pair::either_way_rows::fixed_draws_of_boxes_record_as_their_members_by_either_way
 #    1.7 s   geom-brep curve_pair::either_way_rows::a_turned_rim_and_its_meridian_leave_one_record_by_either_way
 #    0.25 s  geom::all r2_turn_probes::turn_defect_speeds_bound_the_speed_on_the_true_defect_at_f64_and_interval
 # The walk past a shared end, over boxes (this box, dev, opt 1):
@@ -5262,6 +5265,19 @@ failure-output = "immediate-final"
 #    0.26 s  geom-brep::all analytic_rung3_certificate::a_rational_carriers_tube_reads_its_whole_net
 #    0.25 s  geom-brep::all an_r3_edge_ends_at_a_node_only_within_eps::an_edge_ends_at_an_apex_only_within_eps_of_it
 #    0.32 s  geom curves::periodic_nurbs::tests::a_view_inside_the_two_turns_is_the_parted_opening_to_the_bit
+# A sketch with an arc, four documents (10.8 s beside other work on the same box):
+#    1.5 s  editor-core::all a_sketch_with_an_arc_certifies_whatever_digits_it_ends_on::a_sketch_with_an_arc_certifies_whatever_digits_it_ends_on
+# Drawn expressions, each form built twice (1.7 to 3.9 s alone on the same box):
+#    0.6 s  geom-core sym::ring_stop_rows::a_form_the_bound_did_not_stop_is_the_same_at_a_wider_ring
+# What an ask comes to at the wider ring, on drawn expressions and at the bound's edge (dev build):
+#    2.0 s  geom-core sym::ring_stop_rows::an_ask_comes_to_the_same_work_in_any_order
+#    5.2 s  geom-core sym::tests::an_ask_past_the_rings_work_is_open_in_either_order
+#    6.0 s  geom-core sym::tests::a_node_that_an_ask_gave_up_in_is_built_again
+#    6 s    geom-core sym::tests::a_registered_identity_opens_an_ask_past_the_rings_work_again (dev, beside others)
+#    6 s    geom-core sym::ring_stop_rows::a_part_that_stops_at_its_fold_costs_a_later_ask_nothing (the same)
+#    4.0 s  geom-core sym::tests::the_early_walk_and_the_doors_are_one_ask_to_the_ring
+# Turned by a typed sine (4.5 s alone where the still block's sides take 22.5 s):
+#    0.61 s  editor-core::all a_flush_union_certifies_over_a_corner_moving_along_its_edge_interval::a_flush_union_turned_by_a_typed_sine_certifies_over_its_far_side
 # The spiric's STEP spline against its certified bound, each fit at up to
 # 1024 intervals, and the bodies that write one (this box, opt 1, alone):
 #    4.6  s  step-export spiric::tests::the_bound_holds_the_sampled_distance
@@ -5276,6 +5292,12 @@ failure-output = "immediate-final"
 #    1.7 s  editor-core::all a_flush_union_certifies_over_a_corner_moving_along_its_edge_interval::a_turned_flush_union_certifies_over_the_same_moves
 # A pin on a ring's axis, assembled, under a union with a block that turns:
 #    2.5 s  editor-core::all a_pin_in_a_ring_certifies_over_a_box::a_pin_in_a_ring_under_a_union_certifies_over_a_box
+# A rod's rim and a flare's over a box on the radius they share, and the touch
+# there read over boxes (this box, opt 1, ε 1e-9):
+#    21 s   editor-core::all a_flared_rod_certifies_over_a_box_on_its_radius::a_rod_flared_from_its_rim_certifies_over_a_box_on_the_radius
+#    27 s  geom-brep::all a_touch_is_shown_by_its_two_distances::a_drawn_rim_reads_no_touch_that_its_members_do_not_have
+#    3.6 s  geom-brep::all a_touch_is_shown_by_its_two_distances::a_rim_of_a_boxed_radius_touches_by_its_two_distances
+#    3.3 s  geom-brep::all a_touch_is_shown_by_its_two_distances::two_distances_within_eps_whose_sum_is_past_it_show_no_touch
 #    0.51 s  editor-core::all a_groove_that_moves_parts_a_merged_face_over_its_box::a_moving_grooves_parted_merge_certifies_whole (hosted gate, alone)
 # Spans across a closed spline wall's seam, since PR 10909 (hosted, alone, scaled to the median runner, 2026-12-26):
 #    47.3 s  geom-brep curve_face::spline_face::closed_wall_rows::a_crossing_beside_a_seam_between_uneven_knot_spans_is_one_meeting
@@ -5356,8 +5378,12 @@ failure-output = "immediate-final"
 #   10.95 s  editor-core::all a_touch_beside_a_glued_ruling_certifies_interval::a_union_of_discs_that_touch_certifies (a 4-core cloud box, alone)
 #    1.63 s  editor-core::all a_touch_beside_a_glued_ruling_certifies_interval::a_union_reads_alike_where_the_crossing_rim_moves (a 4-core cloud box, alone)
 #    2.41 s  editor-core::all a_touch_beside_a_glued_ruling_certifies_interval::a_disc_less_one_that_touches_it_certifies (a 4-core cloud box, alone)
+#    0.42 s  editor-core::all a_flush_union_certifies_over_a_corner_moving_along_its_edge_interval::a_union_across_a_slanted_wall_certifies_over_a_corner_sliding_along_it (hosted gate, alone)
+#    0.39 s  editor-core::all a_flush_union_certifies_over_a_corner_moving_along_its_edge_interval::a_flush_union_certifies_over_a_side_moving_along_both_its_edges (hosted gate, alone)
 default-filter = """
 not (
+  (binary_id(editor-core::all) & test(=a_flush_union_certifies_over_a_corner_moving_along_its_edge_interval::a_union_across_a_slanted_wall_certifies_over_a_corner_sliding_along_it)) |
+  (binary_id(editor-core::all) & test(=a_flush_union_certifies_over_a_corner_moving_along_its_edge_interval::a_flush_union_certifies_over_a_side_moving_along_both_its_edges)) |
   (binary_id(geom-brep) & test(=pcurve_cache::respanned_image_rows::each_piece_of_a_split_spline_edge_certifies::on_every_round_wall_over_boxes)) |
   (binary_id(geom-brep) & test(=pcurve_cache::respanned_image_rows::a_loops_pieces_are_placed_on_their_own_views)) |
   (binary_id(sweep::all) & test(=a_spline_seam_on_a_round_wall_is_cut::a_slab_cuts_a_turning_seam_wherever_it_stands)) |
@@ -5483,6 +5509,8 @@ not (
   (binary_id(topo::all) & (test(=a_band_cut_at_its_hole_alone::a_cut_level_with_a_pockets_floor_runs_round_the_wall) | test(=a_band_cut_at_its_hole_alone::a_seamless_wall_crossed_at_its_pocket_alone_splits_either_way_up) | test(=a_band_cut_at_its_hole_alone::an_undecided_side_of_a_divided_ring_escalates_at_interval))) |
   (binary_id(editor-core::all) & test(=a_body_cut_twice_certifies_over_its_box::a_slab_cut_level_and_then_upright_certifies_whole_in_one_leaf)) |
   (binary_id(editor-core::all) & test(=a_pin_in_a_ring_certifies_over_a_box::a_pin_in_a_ring_under_a_union_certifies_over_a_box)) |
+  (binary_id(editor-core::all) & test(=a_flared_rod_certifies_over_a_box_on_its_radius::a_rod_flared_from_its_rim_certifies_over_a_box_on_the_radius)) |
+  (binary_id(geom-brep::all) & (test(=a_touch_is_shown_by_its_two_distances::a_drawn_rim_reads_no_touch_that_its_members_do_not_have) | test(=a_touch_is_shown_by_its_two_distances::a_rim_of_a_boxed_radius_touches_by_its_two_distances) | test(=a_touch_is_shown_by_its_two_distances::two_distances_within_eps_whose_sum_is_past_it_show_no_touch))) |
   (binary_id(topo::all) & test(=a_split_past_a_cut_certifies_over_the_height_of_its_plane::a_split_past_a_cut_certifies_over_the_height_of_its_plane)) |
   (binary_id(topo) & test(=splitting::still_edge_rows::a_straight_edge_leaves_its_corner_as_narrow_as_it_runs)) |
   (binary_id(topo::all) & test(=a_face_across_its_walls_seam_at_rest::a_plane_across_a_wall_closed_on_itself_refuses_the_split_by_name)) |
@@ -6045,7 +6073,7 @@ not (
   (binary_id(geom-brep) & test(=curve_pair::walk::tests::a_held_window_with_a_gap_reaches_its_overlap)) |
   (binary_id(geom-brep) & test(=curve_pair::parallel_margin_rows::the_parallel_argument_starts_at_the_offsets_own_threshold)) |
   (binary_id(geom-brep) & test(=curve_pair::joint_rows::a_wild_polished_place_leaves_a_refusal_or_the_pairs_own_meetings)) |
-  (binary_id(geom-brep) & (test(=curve_pair::either_way_rows::a_box_with_nothing_open_records_as_its_members_by_either_way) | test(=curve_pair::either_way_rows::a_turned_rim_and_its_meridian_leave_one_record_by_either_way))) |
+  (binary_id(geom-brep) & (test(=curve_pair::either_way_rows::a_box_with_nothing_open_records_as_its_members_by_either_way) | test(=curve_pair::either_way_rows::fixed_draws_of_boxes_record_as_their_members_by_either_way) | test(=curve_pair::either_way_rows::the_way_a_box_closes_by_closes_its_members) | test(=curve_pair::either_way_rows::a_box_that_holds_a_crossing_is_not_answered_as_none_by_the_whole_question) | test(=curve_pair::either_way_rows::a_turned_rim_and_its_meridian_leave_one_record_by_either_way))) |
   (binary_id(geom-brep) & test(=curve_pair::arc_held_rows::a_circle_through_a_point_of_an_arc_held_ellipse_meets_it)) |
   (binary_id(geom::all) & test(=r2_turn_probes::turn_defect_speeds_bound_the_speed_on_the_true_defect_at_f64_and_interval)) |
   (binary_id(geom::all) & test(=curves_anchored_resolution::a_point_near_the_anchor_holds_at_the_arcs_scale)) |
@@ -6157,7 +6185,8 @@ not (
   (binary_id(topo) & test(=loop_winding::wall_rows::an_island_a_movement_turns_over_refuses_naming_its_two_edges)) |
   (binary_id(geom-brep) & test(=contact::tests::two_walls_breakpoints_beside_each_other_are_read_either_way_round)) |
   (binary_id(geom-brep) & (test(=contact::tests::arc_rim_rows::two_copies_of_an_arc_read_one_class_over_a_box) | test(=contact::tests::arc_rim_rows::a_class_of_two_walls_along_an_arc_holds_about_it))) |
-  (binary_id(editor-core::all) & (test(=a_flush_union_certifies_over_a_corner_moving_along_its_edge_interval::a_block_flush_on_a_still_one_certifies_over_its_side_moving) | test(=a_flush_union_certifies_over_a_corner_moving_along_its_edge_interval::a_flush_union_certifies_over_a_corner_moving_along_its_edge) | test(=a_flush_union_certifies_over_a_corner_moving_along_its_edge_interval::a_turned_flush_union_certifies_over_the_same_moves))) |
+  (binary_id(geom-core) & (test(=sym::ring_stop_rows::a_form_the_bound_did_not_stop_is_the_same_at_a_wider_ring) | test(=sym::ring_stop_rows::an_ask_comes_to_the_same_work_in_any_order) | test(=sym::tests::an_ask_past_the_rings_work_is_open_in_either_order) | test(=sym::tests::the_early_walk_and_the_doors_are_one_ask_to_the_ring) | test(=sym::tests::a_node_that_an_ask_gave_up_in_is_built_again) | test(=sym::tests::a_registered_identity_opens_an_ask_past_the_rings_work_again) | test(=sym::ring_stop_rows::a_part_that_stops_at_its_fold_costs_a_later_ask_nothing))) |
+  (binary_id(editor-core::all) & (test(=a_flush_union_certifies_over_a_corner_moving_along_its_edge_interval::a_block_flush_on_a_still_one_certifies_over_its_side_moving) | test(=a_flush_union_certifies_over_a_corner_moving_along_its_edge_interval::a_flush_union_certifies_over_a_corner_moving_along_its_edge) | test(=a_flush_union_certifies_over_a_corner_moving_along_its_edge_interval::a_turned_flush_union_certifies_over_the_same_moves) | test(=a_flush_union_certifies_over_a_corner_moving_along_its_edge_interval::a_flush_union_turned_by_a_typed_sine_certifies_over_its_far_side) | test(=a_sketch_with_an_arc_certifies_whatever_digits_it_ends_on::a_sketch_with_an_arc_certifies_whatever_digits_it_ends_on))) |
   (binary_id(editor-core::all) & test(=a_gather_records_its_gate_once_at_every_taker::a_pin_slid_out_of_a_notch_turns_nothing)) |
   (binary_id(editor-core::all) & test(=a_gather_records_its_gate_once_at_every_taker::a_slab_sliding_across_an_angles_leg_certifies_past_the_angles_reach)) |
   (binary_id(geom) & test(=curves::fit::tests::the_banded_fit_reproduces_the_dense_solve_at_four_thousand_samples)) |
@@ -6721,7 +6750,7 @@ not (
   (binary_id(topo) & test(=boolean::reduce::inside_touch_rows::an_ellipse_near_a_circle_it_does_not_meet_refuses)) |
   (binary_id(topo) & (test(=boolean::shell_witness::complex_side_rows::a_brick_beside_a_brick_records_what_every_member_records) | test(=boolean::shell_witness::complex_side_rows::a_section_read_inside_records_what_every_member_records))) |
   (binary_id(editor-core::all) & (test(=a_hole_that_moves_or_grows_certifies_once_the_plate_is_cut::a_plate_whose_hole_moves_or_grows_certifies_whole_once_cut) | test(=a_hole_that_moves_or_grows_certifies_once_the_plate_is_cut::a_moved_pocket_in_the_corner_a_round_leaves_certifies_whole))) |
-  (binary_id(editor-core::all) & (test(=a_block_clear_of_a_cube_certifies_whole::a_block_clear_of_a_cube_certifies_whole) | test(=a_block_clear_of_a_cube_certifies_whole::a_box_that_reaches_the_gap_is_divided_and_its_clear_half_certifies) | test(=a_block_clear_of_a_cube_certifies_whole::a_box_whose_other_end_comes_to_lie_on_the_plane_certifies_from_there) | test(=a_block_clear_of_a_cube_certifies_whole::two_faces_that_stand_clear_certify_whatever_their_planes_do) | test(=a_block_clear_of_a_cube_certifies_whole::a_block_in_a_notch_certifies_outside_the_gap_alone) | test(=a_block_clear_of_a_cube_certifies_whole::a_box_is_divided_where_a_part_shows_the_faces_clear) | test(=a_block_clear_of_a_cube_certifies_whole::a_box_that_no_part_shows_clear_is_not_divided) | test(=a_block_clear_of_a_cube_certifies_whole::an_end_that_slides_out_of_the_gap_certifies_whole))) |
+  (binary_id(editor-core::all) & (test(=a_hole_beside_a_rounding_leaves_no_pair_unread::a_hole_that_touches_the_roundings_whole_torus_certifies) | test(=a_block_clear_of_a_cube_certifies_whole::a_block_clear_of_a_cube_certifies_whole) | test(=a_block_clear_of_a_cube_certifies_whole::a_box_that_reaches_the_gap_is_divided_and_its_clear_half_certifies) | test(=a_block_clear_of_a_cube_certifies_whole::a_box_whose_other_end_comes_to_lie_on_the_plane_certifies_from_there) | test(=a_block_clear_of_a_cube_certifies_whole::two_faces_that_stand_clear_certify_whatever_their_planes_do) | test(=a_block_clear_of_a_cube_certifies_whole::a_block_in_a_notch_certifies_outside_the_gap_alone) | test(=a_block_clear_of_a_cube_certifies_whole::a_box_is_divided_where_a_part_shows_the_faces_clear) | test(=a_block_clear_of_a_cube_certifies_whole::a_box_that_no_part_shows_clear_is_not_divided) | test(=a_block_clear_of_a_cube_certifies_whole::an_end_that_slides_out_of_the_gap_certifies_whole))) |
   (binary_id(editor-core::all) & test(=a_gather_records_its_gate_once_at_every_taker::a_block_slid_off_what_it_rests_on_turns_a_reading_and_is_not_parted)) |
   (binary_id(topo) & (test(=census::solids_apart_rows::a_box_that_leaves_the_pair_open_is_unread) | test(=census::solids_apart_rows::a_part_that_slides_through_flush_leaves_the_pair_nothing) | test(=census::solids_apart_rows::a_solid_of_several_shells_is_apart_where_each_of_them_is))) |
   (binary_id(editor-core::all) & (test(=a_block_clear_of_a_cube_certifies_whole::a_box_is_divided_where_a_part_shows_a_post_apart) | test(=a_block_clear_of_a_cube_certifies_whole::a_part_whose_top_slides_through_flush_certifies_on_both_sides) | test(=a_block_clear_of_a_cube_certifies_whole::a_post_beside_a_cut_cube_certifies_as_the_top_slides_through_its_foot) | test(=a_block_clear_of_a_cube_certifies_whole::a_ridge_that_crosses_a_tooth_is_not_shown_apart))) |

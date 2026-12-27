@@ -10006,7 +10006,7 @@ mod ruling_on_wall_rows {
                     )
                     .unwrap_or_else(|e| panic!("along {name}, radius {spelling}: {e:?}"));
                     assert_eq!(
-                        (d.sign, d.margin.proven()),
+                        (d.sign, d.margin.marked_proven()),
                         (Sign::Zero, true),
                         "along {name}, radius {spelling}"
                     );
@@ -10066,7 +10066,7 @@ mod ruling_on_wall_rows {
                     )
                     .unwrap_or_else(|e| panic!("{name}, radius {spelling}: {e:?}"));
                     assert_eq!(
-                        (d.sign, d.margin.proven()),
+                        (d.sign, d.margin.marked_proven()),
                         (Sign::Zero, true),
                         "{name}, radius {spelling}"
                     );

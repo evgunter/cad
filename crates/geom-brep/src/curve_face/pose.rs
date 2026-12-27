@@ -47,6 +47,7 @@ use geom_core::{
 use super::carrier_distance::Run;
 use super::{Door, Route, Undecided, route};
 use crate::ScalarLanes;
+use crate::circle_distance::{Axes, axes};
 use crate::curve_pair::{RootGap, RootUnplaced, Span};
 use crate::within_band::{BandReading, BandRefusal};
 
@@ -3168,7 +3169,7 @@ pub(crate) enum CircleTorus<T: Real> {
     /// Coaxial: its residual read as one value.
     Coaxial(Constant),
     /// Parallel to the axis, off it: the contour placements' to read.
-    Parallel(super::circle_torus::Axes<T>),
+    Parallel(Axes<T>),
     /// A meridian: its deviation in the zero band, at this margin.
     Meridian(MarginDiag),
     /// None of these, its meridian deviation definitely positive.
@@ -3203,7 +3204,7 @@ pub(crate) fn circle_torus_shape_as<N: geom_core::Names, T: Decide>(
     };
     let (major_radius, minor_radius) = (ring.major_radius(), ring.minor_radius());
     let (t_center, t_axis) = (frame.origin(), frame.axis_unit());
-    let axes = door::axes(circle, (t_center, t_axis));
+    let axes = axes(circle, (t_center, t_axis));
     if let Ok(tilted) = geom_core::k_stats::decide_reported(tilt, Margin::of(axes.tilt), band)
         && tilted.sign == Sign::Zero
     {
@@ -3264,7 +3265,7 @@ fn torus_parallel<T: Decide>(
     circle: &geom::Circle<T>,
     surface: &geom::Surface<T>,
     (major_radius, minor_radius): (T, T),
-    axes: &super::circle_torus::Axes<T>,
+    axes: &Axes<T>,
     band: Band,
 ) -> Result<Pose<T>, PoseRefusal> {
     use super::circle_torus::Band3;
