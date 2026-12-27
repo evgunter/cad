@@ -132,7 +132,7 @@ fn the_face_box_panics_on_a_torn_boundary_curve() {
     );
 }
 
-/// `ops.rs` `describe_edges`: a torn curve panics, where it read as an
+/// `describe.rs` `describe_edges`: a torn curve panics, where it read as an
 /// edge with no existing description and refused `NotWalkable`. Every
 /// edge of the cylinder sheet is smooth, and the smooth arm writes
 /// nothing before it reads the description.
@@ -143,13 +143,13 @@ fn describe_edges_panics_on_a_torn_curve() {
     let edge = body.get_half_edge(he).unwrap().edge;
     let tol = Tol::witness();
     let mut sound = body.clone();
-    super::ops::describe_edges(&mut sound, [edge], &[], band(), tol).unwrap();
+    crate::describe::describe_edges(&mut sound, [edge], &[], band(), tol).unwrap();
     let named = drop_curve(&mut body, he);
     assert_torn_op_panics(
         "describe_edges",
         &mut body,
         &[&named, ROW_FOUR, OPERATORS_KEEP_LINKS],
-        |b| super::ops::describe_edges(b, [edge], &[], band(), tol).is_ok(),
+        |b| crate::describe::describe_edges(b, [edge], &[], band(), tol).is_ok(),
     );
 }
 

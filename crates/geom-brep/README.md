@@ -340,8 +340,9 @@ returns. A curve that no route can image refuses where the body is made.
   general lane, nor has a curve on an elliptic cylinder that is no ruling
   and no plane cut
   (`work/lathe/a-general-curve-on-an-elliptic-cylinder-has-no-lane.md`),
-  and a curve on a spheroid has no lane of either kind
-  (`work/ovoid/a-spheroid-face-is-read-by-every-reader-at-rest.md`).
+  and a curve on a spheroid has an image only where it is a
+  parallel or a meridian of it
+  (`work/ovoid/a-plane-cut-aslant-on-a-spheroid-builds-with-its-ellipse-rim.md`).
 
 *Angles.* An angle comes back to where it started, so a value read off
 the geometry does not say which turn it is on.
@@ -397,8 +398,8 @@ close to a cone's apex refuses in the band
 *Which rung.* `intersect::route` is the table. It gives each pair of
 kinds its rung, and the pose then says whether a closed form serves.
 
-- **Rungs 1 and 2**: a plane with a plane, sphere, cylinder, elliptic
-  cylinder or cone, or with a torus, where the plane holds the axis, is square to it, or is
+- **Rungs 1 and 2**: a plane with a plane, sphere, spheroid, cylinder,
+  elliptic cylinder or cone, or with a torus, where the plane holds the axis, is square to it, or is
   parallel to it and nearer than the inner equator; two spheres; the
   coaxial pairs that cut circles; and two cylinders that are parallel,
   or equal with axes that meet.
@@ -406,9 +407,7 @@ kinds its rung, and the pose then says whether a closed form serves.
   anything.
 - *Not built*: a spindle torus with anything
   (`work/spiricarm/a-spindle-sheet-has-no-section-with-anything.md`);
-  a spheroid with a plane
-  (`work/ovoid/a-plane-cuts-a-spheroid-by-pulling-the-plane-back-through-the-stretch.md`)
-  or with a curved surface
+  a spheroid with a curved surface
   (`work/ovoid/a-spheroid-face-has-no-offset-blend-or-section-with-a-curved-face.md`);
   an elliptic cylinder with a curved surface
   (`work/lathe/an-elliptic-cylinder-has-no-section-with-a-curved-surface.md`);
@@ -564,9 +563,9 @@ it, and answers where they meet.
   and at a fine tolerance a shallow corner's own crossing is stored past the
   band of it, and is named or refused
   ([row](../../work/ovoid/a-shallow-corner-is-past-the-band-of-its-own-root-at-a-fine-tolerance.md));
-  and over a box a sound corner near a tangent, or of a short line, refuses,
-  where its root comes out wider than the band
-  ([row](../../work/ovoid/the-plane-reader-refuses-corners-and-pairs-that-seg-answers.md)).
+  and over a box a sound corner near a tangent refuses, where its root comes out
+  wider than the band
+  ([row](../../work/ovoid/a-boxed-corners-own-root-could-be-excused-by-the-depth-of-its-lobe.md)).
 - **A touch is an arc and not a point.** Two curves that touch stay
   within the band for a while. The answer gives a point and the arc.
   Whether the curves cross there, and on which side of each the other
@@ -595,7 +594,11 @@ it, and answers where they meet.
   each other where the search for their meetings gives out. It reads the
   spans' control nets, and walks along them only beside a shared end and
   on a spiric, which has no net. "Not shown" is no answer, and never says
-  that they touch.
+  that they touch. In one plane, a refusal that found no meeting but the
+  shared vertices is put to the same question by another reading
+  (`InOnePlane::meet`, `parted_past_ends`), since two carriers can be in the
+  band of each other where neither span is. That one walks beside no shared
+  end: two legs part at their corner by a line through it, or are refused.
 - **Two spans are proved apart from where each can lie, before a reading
   of their whole curves escalates.** Two circles may come within the
   band of touching at a place that neither arc holds, and that says
@@ -718,11 +721,11 @@ The fourth has one question and one answer, for every reader:
 
 - a `Spiric` against any face but a plane
   (`work/reachhold/spiric-operand-edges-reopen-with-their-first-producer.md`),
-  and any span against a spindle face
-  (`work/spiricarm/a-spindle-sheet-has-no-section-with-anything.md`) or a
-  spheroid face
-  (`work/ovoid/a-plane-cuts-a-spheroid-by-pulling-the-plane-back-through-the-stretch.md`),
-  and any span but a line's against an elliptic cylinder's face
+  any span against a spindle face
+  (`work/spiricarm/a-spindle-sheet-has-no-section-with-anything.md`), and
+  any but a line against a spheroid face
+  (`work/ovoid/a-plane-cut-aslant-on-a-spheroid-builds-with-its-ellipse-rim.md`)
+  or an elliptic cylinder's
   (`work/lathe/a-boolean-cuts-no-elliptic-cylinder-wall.md`);
 - a span on the surface from end to end is read as lying in it for a line
   on a plane and a circle on a torus. For the other pairs it still comes

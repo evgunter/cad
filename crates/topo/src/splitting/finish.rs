@@ -110,11 +110,11 @@ use slotmap::SecondaryMap;
 
 use super::join::{CompletedSection, LoopStartsFault, SectionKind, loop_points_of};
 use super::{KnifeEdge, KnifeEdgeSite, SplitReduction, section_loops};
+use crate::CarryRefusal;
 use crate::Cell;
 use crate::PlaneSide;
 use crate::attach::{Named, Rechart};
 use crate::body::Body;
-use crate::boolean::CarryRefusal;
 use crate::carve::{CarveError, NotOneSolid, carve, single_solid};
 use crate::containment::{LoopContainment, point_in_loop};
 use crate::entity::{EdgeKey, EntityId, FaceKey, ShellKey, SolidKey, VertexKey};
@@ -278,9 +278,9 @@ pub struct SplitResult<T: crate::props::AtRestPolicy> {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(in crate::splitting) struct SplitContacts {
     /// The records the above side holds.
-    pub above: crate::boolean::ContactRecords,
+    pub above: crate::ContactRecords,
     /// The records the below side holds.
-    pub below: crate::boolean::ContactRecords,
+    pub below: crate::ContactRecords,
 }
 
 /// **The split's two sides and its naming, before or after the gate**:
@@ -308,7 +308,7 @@ impl<T: crate::props::AtRestPolicy> Sides<'_, T> {
     /// As [`crate::ContactRecords::carried_through`].
     pub(in crate::splitting) fn carried_across(
         &self,
-        records: &crate::boolean::ContactRecords,
+        records: &crate::ContactRecords,
         band: geom_core::Band,
         region: Option<T::RegionLane>,
     ) -> Result<SplitContacts, CarryRefusal> {
@@ -630,8 +630,7 @@ impl<'a, T: Real> Sides<'a, T> {
         use crate::lineage::{Descent, Division, Fate, roots};
         let bodies: Vec<&Body<T>> = [above, below].into_iter().flatten().collect();
         let section = |f: FaceKey| naming.holds_section(f);
-        let joins: Vec<crate::boolean::EdgeJoin> =
-            naming.edge_joins.iter().map(|&(_, j)| j).collect();
+        let joins: Vec<crate::EdgeJoin> = naming.edge_joins.iter().map(|&(_, j)| j).collect();
         // Each copied vertex, and each root of the edge and face rows, is
         // stated once.
         let stated = |lineage: crate::Lineage, cell: Cell, fate: Fate| {
@@ -863,7 +862,7 @@ pub struct SplitNaming {
     /// the order made, with the side whose body they were made on: each
     /// row's `vertex` and `gone` edge are dead there, and `kept` holds
     /// them (`docs/DESIGN.md`, maximal edges).
-    pub edge_joins: Vec<(PlaneSide, crate::boolean::EdgeJoin)>,
+    pub edge_joins: Vec<(PlaneSide, crate::EdgeJoin)>,
     /// Killed edge → the edge it was split from, for each edge a side's
     /// merge or join killed that held a `SplitEdge` record: a kill takes its
     /// edge's birth record with it, and this is the lineage a joined
@@ -950,7 +949,7 @@ impl SplitNaming {
         &mut self,
         side: PlaneSide,
         split_from: &std::collections::BTreeMap<crate::entity::EdgeKey, crate::entity::EdgeKey>,
-        joins: Vec<crate::boolean::EdgeJoin>,
+        joins: Vec<crate::EdgeJoin>,
     ) {
         crate::lineage::record_killed_lineage(
             &mut self.joined_lineage,
@@ -1074,10 +1073,10 @@ pub(super) fn end_maximal<T: Decide + crate::props::AtRestPolicy>(
         }));
     }
     let skipped_faces = merged.skipped.iter().flat_map(|s| s.faces.iter().copied());
-    let boundary = crate::boolean::boundary_edges(body, skipped_faces);
+    let boundary = crate::describe::boundary_edges(body, skipped_faces);
     if !boundary.is_empty() {
         let band = geom_core::Band::linear(tol).map_err(SplitFinishError::Band)?;
-        crate::boolean::describe_edges(
+        crate::describe::describe_edges(
             body,
             boundary.iter().map(|&(_, e)| e),
             &merged.skipped,
@@ -1580,7 +1579,7 @@ pub enum SplitFinishError {
         /// The side whose join refused.
         side: PlaneSide,
         /// Why the join refused, typed and keyless.
-        refusal: crate::boolean::JoinRefusal,
+        refusal: crate::JoinRefusal,
     },
     /// The coplanar merge a side ends with ([`end_maximal`]) refused on
     /// that side's body.
@@ -1768,10 +1767,6 @@ impl SplitFinishError {
                     geom_brep::WedgeRung::Span => {
                         "whether a spline face along the cut meets its neighbour the same way \
                          between the points it is read at, which its normal bound does not carry there"
-                    }
-                    geom_brep::WedgeRung::Kind(_) => {
-                        "the angle between two faces along the cut, one of a kind whose \
-                         curvature the kernel does not yet read"
                     }
                     geom_brep::WedgeRung::Arm | geom_brep::WedgeRung::Wedge => {
                         "the angle between two faces along the cut"
@@ -2866,15 +2861,6 @@ pub(crate) fn describe_section_boundary<T: Decide + crate::props::AtRestPolicy>(
                 return Err(SplitFinishError::WedgeEscalated {
                     edge,
                     escalation: escalation.into(),
-                });
-            }
-            Err(crate::pcurves::SeamUnread::Kind(kind, diag)) => {
-                return Err(SplitFinishError::WedgeEscalated {
-                    edge,
-                    escalation: geom_brep::WedgeEscalation::at(
-                        geom_brep::WedgeRung::Kind(kind),
-                        diag,
-                    ),
                 });
             }
             Err(crate::pcurves::SeamUnread::Crease(_)) => {
@@ -4039,8 +4025,8 @@ mod joined_lineage_rows {
     use slotmap::SlotMap;
 
     use super::SplitNaming;
+    use crate::EdgeJoin;
     use crate::PlaneSide;
-    use crate::boolean::EdgeJoin;
     use crate::entity::{EdgeKey, VertexKey};
 
     /// **A side's joins may kill a split child before its parent.**

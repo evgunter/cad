@@ -1111,7 +1111,7 @@ fn with_a_record_of_its_ridge(
     });
     let pair = crate::Contact::new(&body, Cell::Edge(ridge.unwrap()), Cell::Face(top)).unwrap();
     let record = crate::Cited::new(pair, crate::Cites::decided(0));
-    let records: crate::boolean::ContactRecords = [record].into_iter().collect();
+    let records: crate::ContactRecords = [record].into_iter().collect();
     crate::finish(crate::Built::of(body).recording(records), tol)
 }
 

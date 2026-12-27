@@ -718,14 +718,14 @@ pub enum ShellError<T: Real> {
     /// refused on the assembled body.
     Join {
         /// Why the join refused, typed and keyless.
-        refusal: crate::boolean::JoinRefusal,
+        refusal: crate::JoinRefusal,
     },
     /// A contact record of the operand does not carry onto the thin
     /// solid through the shell's lineage
     /// ([`crate::ContactRecords::carried_through`]).
     Carry {
         /// The carry's refusal.
-        refusal: crate::boolean::CarryRefusal,
+        refusal: crate::CarryRefusal,
     },
     /// The assembled result is not a finished body
     /// ([`crate::AtRestPolicy::finish`]), or the moved cavity's rows do
@@ -2587,7 +2587,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
     naming.edge_joins = out_body
         .join_edges_within(band, tol, &|_| true)
         .map_err(|refusal| ShellError::Join {
-            refusal: crate::boolean::JoinRefusal::of(&refusal),
+            refusal: crate::JoinRefusal::of(&refusal),
         })?;
     #[cfg(debug_assertions)]
     record_rooted(body, &out_body, &naming);

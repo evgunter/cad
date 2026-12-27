@@ -2477,7 +2477,7 @@ impl Locus {
 /// # Errors
 ///
 /// [`chart_at`]'s on a cone; [`PcurveCertifyError::UnsupportedChart`]
-/// off an analytic chart, and on a spheroid, which no lane reads.
+/// off an analytic chart.
 pub(crate) fn face_locus<T: Decide>(
     surface: &Surface<T>,
     mid: impl FnOnce() -> T,
@@ -2488,14 +2488,14 @@ pub(crate) fn face_locus<T: Decide>(
         Surface::Plane { .. }
         | Surface::Cylinder { .. }
         | Surface::Sphere { .. }
+        | Surface::Spheroid { .. }
         | Surface::Torus { .. }
         | Surface::Spindle { .. } => Ok(Locus::Carrier),
-        Surface::EllipticCylinder { .. }
-        | Surface::Spheroid { .. }
-        | Surface::Nurbs(_)
-        | Surface::Approx(_) => Err(PcurveCertifyError::UnsupportedChart {
-            chart: surface.kind(),
-        }),
+        Surface::EllipticCylinder { .. } | Surface::Nurbs(_) | Surface::Approx(_) => {
+            Err(PcurveCertifyError::UnsupportedChart {
+                chart: surface.kind(),
+            })
+        }
     }
 }
 
@@ -2513,7 +2513,7 @@ pub(crate) fn face_locus<T: Decide>(
 /// edge.
 pub(crate) fn lane_of<T: Real>(carrier: &Curve3<T>, surface: &Surface<T>) -> Option<Lane<T>> {
     match (carrier, surface) {
-        _ if crate::edge_nurbs::unbuilt_kind(surface).is_some() => None,
+        _ if crate::edge_nurbs::unprojected(surface.kind()) => None,
         // An elliptic cylinder's closed forms are its lines' and conics', and
         // no general lane is built on it.
         (_, Surface::EllipticCylinder { .. }) => None,
@@ -3214,11 +3214,14 @@ impl Meters<geom_core::Interval> {
     /// `m·r/(r − m)`, read at the radius's low end, where it is greatest.
     ///
     /// A sheet's residual is of its whole meridian circle, both sheets', so
-    /// `m` there is only a bound its reader already holds as metres.
+    /// `m` there is only a bound its reader already holds as metres. So it
+    /// is on a spheroid, whose residual no reader decides alone.
     pub(crate) fn of_residual(self, m: geom_core::Interval) -> geom_core::Interval {
         use geom_core::{CertifiedEnclosure, Interval};
         let r = match self {
-            Self::Plane | Self::Cone { .. } | Self::Spindle { .. } => return m,
+            Self::Plane | Self::Cone { .. } | Self::Spheroid { .. } | Self::Spindle { .. } => {
+                return m;
+            }
             Self::Cylinder { radius } | Self::Sphere { radius } => radius,
             Self::Torus { minor, .. } => minor,
         };
@@ -3259,6 +3262,14 @@ impl Meters<geom_core::Interval> {
             Self::Plane => Interval::from_f64(1.0),
             Self::Cylinder { radius } => rho + radius,
             Self::Sphere { radius } => (rho.powi(2) + z.powi(2)).sqrt() + radius,
+            // `f = (s − a)(s + a)` (`divisor`'s), and scaling heights by
+            // `c/a` takes `|s − a|` to the distance times a factor between
+            // the least and the greatest stretch, `1` and `c/a`.
+            Self::Spheroid { equatorial, polar } => {
+                let one = Interval::from_f64(1.0);
+                let s = (rho.powi(2) + (z * (equatorial / polar)).powi(2)).sqrt();
+                (s + equatorial) / one.enclosure_hull(polar / equatorial)
+            }
             Self::Torus { major, minor } => {
                 let core = ((rho - major).powi(2) + z.powi(2)).sqrt();
                 (core + minor) * ((rho + major).powi(2) + z.powi(2) - minor.powi(2))
@@ -3555,13 +3566,14 @@ pub(crate) enum Meters<S, Sheet = S> {
     Plane,
     Cylinder { radius: S },
     Sphere { radius: S },
+    Spheroid { equatorial: S, polar: S },
     Cone { sin: S, cos: S, locus: Locus },
     Torus { major: S, minor: S },
     Spindle { major: Sheet, minor: Sheet },
 }
 
-/// [`Meters`] of a whole surface: a plane, cylinder, sphere, cone or
-/// torus, and never a spindle's sheet.
+/// [`Meters`] of a whole surface: a plane, cylinder, sphere, spheroid,
+/// cone or torus, and never a spindle's sheet.
 pub(crate) type WholeMeters<S> = Meters<S, core::convert::Infallible>;
 
 impl<S, Sheet> Meters<S, Sheet> {
@@ -3575,6 +3587,7 @@ impl<S, Sheet> Meters<S, Sheet> {
             Self::Plane => Meters::Plane,
             Self::Cylinder { radius } => Meters::Cylinder { radius },
             Self::Sphere { radius } => Meters::Sphere { radius },
+            Self::Spheroid { equatorial, polar } => Meters::Spheroid { equatorial, polar },
             Self::Cone { sin, cos, locus } => Meters::Cone { sin, cos, locus },
             Self::Torus { major, minor } => Meters::Torus { major, minor },
             Self::Spindle { major, minor } => Meters::Spindle {
@@ -3615,6 +3628,14 @@ impl<S: geom_core::Arithmetic> Meters<S> {
             Self::Cylinder { radius } | Self::Sphere { radius } => {
                 f / (radius + rho.max(radius - f / radius))
             }
+            // `|f|` is the sphere's of radius `a` at the point with its
+            // height scaled by `a/c`, whose `|ξ|` is no less than `ρ`
+            // either. Scaling heights back by `c/a` takes that sphere to
+            // the spheroid, and no length to more than `max(1, c/a)` of it.
+            Self::Spheroid { equatorial, polar } => {
+                f / (equatorial + rho.max(equatorial - f / equatorial))
+                    * (equatorial.max(polar) / equatorial)
+            }
             Self::Cone { sin, cos, .. } => f / positive(rho * cos + axial * sin)?,
             // The divisor is the area `(ρ + R)² − r²`; its sign is the
             // length `ρ + R − r`'s (`ρ + R + r > 0`), which is what is
@@ -3641,6 +3662,10 @@ impl<S: Copy> Meters<S> {
             Self::Sphere { radius } => Meters::Sphere {
                 radius: read(radius),
             },
+            Self::Spheroid { equatorial, polar } => Meters::Spheroid {
+                equatorial: read(equatorial),
+                polar: read(polar),
+            },
             Self::Cone { sin, cos, locus } => Meters::Cone {
                 sin: read(sin),
                 cos: read(cos),
@@ -3665,8 +3690,7 @@ impl<S: Real> Meters<S> {
     }
 
     /// The conversion for `twin`, its scalars crossed into `S` by
-    /// `cross`, on a cone against `locus`; `None` off an analytic chart, and
-    /// on a spheroid, whose form has no conversion yet. The
+    /// `cross`, on a cone against `locus`; `None` off an analytic chart. The
     /// cone's slope is crossed before its sine and cosine are taken, so at an
     /// enclosure `S` they enclose the stored slope's, never a lane scalar's
     /// rounding of them.
@@ -3703,10 +3727,13 @@ impl<S: Real> Meters<S> {
                     minor: cross(minor_radius),
                 }
             }
-            Surface::EllipticCylinder { .. }
-            | Surface::Spheroid { .. }
-            | Surface::Nurbs(_)
-            | Surface::Approx(_) => return None,
+            Surface::Spheroid { radii, .. } => Self::Spheroid {
+                equatorial: cross(radii.equatorial_radius()),
+                polar: cross(radii.polar_radius()),
+            },
+            Surface::EllipticCylinder { .. } | Surface::Nurbs(_) | Surface::Approx(_) => {
+                return None;
+            }
         })
     }
 
@@ -3719,6 +3746,9 @@ impl<S: Real> Meters<S> {
             Self::Plane => CanonicalSurface::Plane,
             Self::Cylinder { radius } => CanonicalSurface::Cylinder { radius },
             Self::Sphere { radius } => CanonicalSurface::Sphere { radius },
+            Self::Spheroid { equatorial, polar } => {
+                CanonicalSurface::Spheroid { equatorial, polar }
+            }
             Self::Cone { sin, cos, .. } => CanonicalSurface::Cone {
                 cos2: cos.powi(2),
                 sin2: sin.powi(2),
@@ -3748,12 +3778,22 @@ impl<S: Real> Meters<S> {
     /// which is the double cone's distance, and the other is at most
     /// `ρ cos α + |z| sin α`. Each surface lies in its form's zero set, so
     /// it is no nearer than that set.
+    ///
+    /// On the spheroid `|f| = |s − a|·(s + a)`, `s` the distance from the
+    /// centre once heights are scaled by `a/c`, and `|s − a|` is the
+    /// distance from the sphere that scaling takes the spheroid to, at most
+    /// `max(1, a/c)` times the distance from the spheroid.
     pub(crate) fn divisor(self, p: Vec3<S>) -> S {
         let rho = (p.x.powi(2) + p.y.powi(2)).sqrt();
         match self {
             Self::Plane => S::one(),
             Self::Cylinder { radius } => rho + radius,
             Self::Sphere { radius } => (p.x.powi(2) + p.y.powi(2) + p.z.powi(2)).sqrt() + radius,
+            Self::Spheroid { equatorial, polar } => {
+                let squash = equatorial / polar;
+                let s = (p.x.powi(2) + p.y.powi(2) + (p.z * squash).powi(2)).sqrt();
+                (s + equatorial) * S::one().max(squash)
+            }
             Self::Cone { sin, cos, .. } => rho * cos + p.z.abs() * sin,
             Self::Torus { major, minor } | Self::Spindle { major, minor, .. } => {
                 let (near, far) = (
@@ -5322,9 +5362,7 @@ pub(super) fn run_projected_checks<T: Decide>(
         why,
     };
     // ---- Check 1: the lane and the stored structure. ----
-    if !crate::edge_nurbs::is_analytic(surface)
-        || crate::edge_nurbs::unbuilt_kind(surface).is_some()
-    {
+    if !crate::edge_nurbs::is_analytic(surface) || crate::edge_nurbs::unprojected(surface.kind()) {
         return Err(PcurveCertifyError::UnsupportedChart {
             chart: surface.kind(),
         });

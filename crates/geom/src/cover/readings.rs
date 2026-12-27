@@ -96,9 +96,7 @@ impl<T: Real> Surface<T> {
     /// - A sphere's, a torus's or a spindle sheet's is its patch
     ///   ([`Cover::patch`]), whose support holds at either sign of the
     ///   radial factor: across a pole, or across a sheet's apex.
-    /// - A spheroid's is its whole carrier's ([`Self::cover`]): no piece
-    ///   reads a stretched patch, so it does not narrow with the
-    ///   rectangle.
+    /// - A spheroid's is its bands' ([`Cover::spheroid_patch`]).
     /// - A spline's is its whole control net, as [`Self::cover`]: a
     ///   restricted net is its chart's own reading
     ///   (`NurbsSurface::rect_net`).
@@ -158,7 +156,10 @@ impl<T: Real> Surface<T> {
                 u,
                 v,
             )),
-            Surface::Spheroid { .. } | Surface::Nurbs(_) | Surface::Approx(_) => self.cover(),
+            Surface::Spheroid { frame, radii } => {
+                finite(Cover::spheroid_patch(frame, *radii, u, v))
+            }
+            Surface::Nurbs(_) | Surface::Approx(_) => self.cover(),
         }
     }
 
