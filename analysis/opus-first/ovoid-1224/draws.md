@@ -219,3 +219,5 @@ PR 11789: R1 (n4) delivered 05:02Z, APPROVE-WITH-FIXES 0/5/9, 89094866af; 302,14
 PR 11789: R2 (h7) delivered 05:07Z, APPROVE-WITH-FIXES 0/3/5, 0b7d39b5df. Coding byte 110: A = n4, B = h7.
 
 Correction: h7 delivered at 05:25Z by its transcript, and not 05:07Z.
+
+PR 11769: fix pass frozen at bb647ecf62; R1 (r3) reads the fixes from 07:20Z.
