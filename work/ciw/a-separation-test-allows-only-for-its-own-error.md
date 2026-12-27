@@ -69,6 +69,14 @@ contact stale where the gap is past the band. A contact within ε whose faces ar
 each read up to 2ε off reads as at most 5ε, inside the band, so no true contact
 is called stale. It owes that sentence at the site, and no change.
 
+**The pad as a type, after 4 to 8 and not before.** A pad that only a reader
+that proposes pairs can be handed would keep this table from growing. Counted on
+the same main: about 77 calls ask for the pad, about 30 of them in tests, and
+about 81 lines in 15 files build a box with it. The box builders would take the
+type, and so would each caller. While 4 to 8 use the pad to show two things apart,
+each needs a named way out of the type, so they move first and the type then needs
+none. Whoever takes up 5 or 6 finds it here.
+
 None of the tests in geom-brep takes off `sweep_pad`: `EdgePairPose::Parallel`
 takes off its own drift, and the fit pads their fit's error.
 
