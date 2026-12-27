@@ -2453,9 +2453,9 @@ struct AtomInfo {
 ///   leaf of a drive.
 /// - **What the leaf read over the brackets**, forgotten where one
 ///   changes ([`Session::bracket`]): `over_brackets` and `reads`.
-/// - **The leaf's caches that read no bracket**: `trig_closed`,
-///   `constants` and `reductions`, functions of their keys, the dials
-///   and the atom records.
+/// - **The leaf's caches that read no bracket**: `trig_closed` and
+///   `reductions`, functions of their keys, the dials and the atom
+///   records.
 /// - **A node's** ([`NodeState`]), which opens with none of another
 ///   node's. Its `node_forms` were read over the brackets too, and are
 ///   forgotten with the leaf's.
@@ -2514,8 +2514,6 @@ struct Session {
     /// TWICE before this memo (R2's Q7). Keyed by the argument form's
     /// digest, per session like every other memo here.
     trig_closed: IndetMap<Vec<trig::Held>>,
-    /// What each function atom reads as a constant ([`signed::Constants`]).
-    constants: signed::Constants,
     /// **The per-node reduction's answers, by input form**
     /// ([`reduce_per_node`]): each bucket, under the input's digest,
     /// holds the forms reduced with that digest, compared WHOLE, beside
@@ -3353,7 +3351,6 @@ impl Session {
             atoms: warm.atoms,
             witness: None,
             trig_closed: IndetMap::default(),
-            constants: signed::Constants::default(),
             reductions: IndetMap::default(),
             reductions_held: 0,
             #[cfg(test)]
