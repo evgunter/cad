@@ -6141,7 +6141,7 @@ pub(super) fn material_beside<T: crate::props::AtRestPolicy>(
              band is passed only where the direction is decided outside its half, and no arc \
              short of the direction's own distance from it meets that half",
             || {
-                cone.one_side_of_all(probe, band)
+                None
                     .map_or_else(|| cone.reads_tied(probe, &[], band), Ok)
             },
             Result::is_ok,
