@@ -107,55 +107,71 @@ use super::Seat;
 
 use crate::names::{EntityKey, EntityRef};
 
-/// A carrier pair this unit has no closed form for, or one carrier with
-/// no diameter, named by what it was asked about (E3's honest refusal,
-/// never a guess).
+/// A measure this unit has no closed form for, named by what it was
+/// asked about (E3's honest refusal, never a guess).
 ///
-/// The pair CLASS is what the message carries — "a cone and a plane",
-/// not two arena keys — because that is the fact a reader can act on:
-/// the general pair is the clearance machinery's, and no rewording of
-/// the reference changes it.
+/// **Not carried to the façade's curated list, by decision**
+/// (`scripts/payload-rung-sweep.py`'s disposition row cites this): each
+/// arm ends on the one recourse of its verb, and its fields are words the
+/// sentence already says. The falsifier is a Python caller that must
+/// branch on a pair against a diameter; when the façade carries it, delete
+/// this paragraph and the row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct MeasureUnsupported {
-    /// Which primitive was asked.
-    pub verb: &'static str,
-    /// The first operand's carrier class.
-    pub a: &'static str,
-    /// The second operand's carrier class; `None` where the measure
-    /// reads one.
-    pub b: Option<&'static str>,
+pub enum MeasureUnsupported {
+    /// A measure between two carriers with no row for the pair.
+    ///
+    /// The pair CLASS is what the message carries — "a cone and a plane",
+    /// not two arena keys — because that is the fact a reader can act on:
+    /// the general pair is the clearance machinery's, and no rewording of
+    /// the reference changes it.
+    Pair {
+        /// Which primitive was asked.
+        verb: &'static str,
+        /// The first operand's carrier class.
+        a: &'static str,
+        /// The second operand's carrier class.
+        b: &'static str,
+    },
+    /// The diameter of a cell that is not round.
+    Diameter {
+        /// The cell's carrier class.
+        of: &'static str,
+    },
 }
 
 impl core::fmt::Display for MeasureUnsupported {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        let (article, verb) = (crate::sentence::article(self.verb), self.verb);
         let recourse = crate::sentence::Recourse(self.recourse());
-        match self.b {
-            Some(b) => write!(
-                f,
-                "{article} {verb} cannot be measured between {} and {b}. {recourse}",
-                self.a
-            ),
-            None => write!(f, "{} has no {verb}. {recourse}", self.a),
+        match self {
+            Self::Pair { verb, a, b } => {
+                let article = crate::sentence::article(verb);
+                write!(
+                    f,
+                    "{article} {verb} cannot be measured between {a} and {b}. {recourse}"
+                )
+            }
+            Self::Diameter { of } => write!(f, "{of} has no diameter. {recourse}"),
         }
     }
 }
 
 impl MeasureUnsupported {
     /// What to do instead, by the measure asked: what a `diameter` reads,
-    /// the pairs an `angle` reads, the `gap` that reads a pair a `distance` does not, or a
-    /// clearance, which reads any two faces.
+    /// the pairs an `angle` reads, the `gap` that reads a pair a
+    /// `distance` does not, or a clearance, which reads any two faces.
     fn recourse(&self) -> &'static str {
         use crate::measure::PairMeasure as P;
-        let Some(b) = self.b else {
-            return "pick a round face, of a cylinder or a sphere, or a circular edge";
-        };
-        if self.verb == P::Angle.verb() {
-            "pick two flat faces, or two straight edges"
-        } else if self.verb == P::Distance.verb() && a_gap_reads(self.a, b) {
-            "ask for a gap, which reads such a pair, or pick another pair"
-        } else {
-            "pick another pair, or require a clearance between two faces"
+        match *self {
+            Self::Diameter { .. } => {
+                "pick a round face, of a cylinder or a sphere, or a circular edge"
+            }
+            Self::Pair { verb, .. } if verb == P::Angle.verb() => {
+                "pick two flat faces, or two straight edges"
+            }
+            Self::Pair { verb, a, b } if verb == P::Distance.verb() && a_gap_reads(a, b) => {
+                "ask for a gap, which reads such a pair, or pick another pair"
+            }
+            Self::Pair { .. } => "pick another pair, or require a clearance between two faces",
         }
     }
 }
@@ -541,7 +557,7 @@ pub(crate) fn carrier_of<'b, T: geom_brep::ScalarLanes>(
                         round,
                     }
                 }
-                (Surface::Cone { .. }, _) => Carrier::Other("a cone face"),
+                (Surface::Cone(_), _) => Carrier::Other("a cone face"),
                 (Surface::EllipticCylinder { .. }, _) => {
                     Carrier::Other("an elliptic cylinder face")
                 }
@@ -569,7 +585,9 @@ pub(crate) fn carrier_of<'b, T: geom_brep::ScalarLanes>(
                     cell: CellOf::Edge(seat, k),
                 },
                 Some(Curve3::Circle(..)) => Carrier::Other("a circular edge"),
-                Some(_) => Carrier::Other("a curved edge"),
+                Some(Curve3::Ellipse(..)) => Carrier::Other("an elliptical edge"),
+                Some(Curve3::Nurbs(..) | Curve3::Periodic(..)) => Carrier::Other("a spline edge"),
+                Some(Curve3::Spiric { .. }) => Carrier::Other("an edge cut from a torus"),
                 None => Carrier::Other("an unreadable edge"),
             }
         }
@@ -657,11 +675,11 @@ pub(crate) fn diameter<T: geom_brep::ScalarLanes>(
     };
     match radius {
         Some(radius) => finite(radius + radius),
-        None => Err(PrimitiveRefusal::Unsupported(MeasureUnsupported {
-            verb: crate::MeasureVerb::Diameter.verb(),
-            a: carrier_of(seat, ent, band).class(),
-            b: None,
-        })),
+        None => Err(PrimitiveRefusal::Unsupported(
+            MeasureUnsupported::Diameter {
+                of: carrier_of(seat, ent, band).class(),
+            },
+        )),
     }
 }
 
@@ -689,10 +707,10 @@ fn unsupported_as<X>(
     a: &'static str,
     b: &'static str,
 ) -> Result<X, PrimitiveRefusal> {
-    Err(PrimitiveRefusal::Unsupported(MeasureUnsupported {
+    Err(PrimitiveRefusal::Unsupported(MeasureUnsupported::Pair {
         verb,
         a,
-        b: Some(b),
+        b,
     }))
 }
 
@@ -701,10 +719,10 @@ fn unsupported<T: geom_core::Real, X>(
     a: &Carrier<'_, T>,
     b: &Carrier<'_, T>,
 ) -> Result<X, PrimitiveRefusal> {
-    Err(PrimitiveRefusal::Unsupported(MeasureUnsupported {
+    Err(PrimitiveRefusal::Unsupported(MeasureUnsupported::Pair {
         verb,
         a: a.class(),
-        b: Some(b.class()),
+        b: b.class(),
     }))
 }
 
@@ -1415,10 +1433,10 @@ fn face_reads_edge<T: Decide>(
 /// scalar that moves it ([`topo::link::AtTheAxis`]): the distance from
 /// the axis has no derivative there, so the gap refuses, naming why.
 fn at_the_axis<T: geom_core::Real>(face: &Carrier<'_, T>, cell: &'static str) -> PrimitiveRefusal {
-    PrimitiveRefusal::Unsupported(MeasureUnsupported {
+    PrimitiveRefusal::Unsupported(MeasureUnsupported::Pair {
         verb: "gap",
         a: face.class(),
-        b: Some(cell),
+        b: cell,
     })
 }
 
@@ -1861,9 +1879,10 @@ mod tests {
                     let Err(PrimitiveRefusal::Unsupported(said)) = distance(a, b, band()) else {
                         continue;
                     };
-                    let no_row = MeasureUnsupported {
+                    let no_row = MeasureUnsupported::Pair {
                         verb: "gap",
-                        ..said
+                        a: a.class(),
+                        b: b.class(),
                     };
                     let reads = !matches!(
                         gap(a, b, band()),
@@ -2002,7 +2021,7 @@ mod tests {
         let tip = vertex(p(0.01, 0.5, -0.5));
         let refused =
             |outer: &Carrier<'_, f64>, inner: &Carrier<'_, f64>| match gap(outer, inner, band()) {
-                Err(PrimitiveRefusal::Unsupported(u)) => u.a,
+                Err(PrimitiveRefusal::Unsupported(MeasureUnsupported::Pair { a, .. })) => a,
                 other => panic!("refused typed: {other:?}"),
             };
         assert_eq!(refused(&edge, &tip), NO_WEDGE, "the edge reads the vertex");
@@ -2033,7 +2052,7 @@ mod tests {
         assert!(
             matches!(
                 gap(&bare(x), &bare(y), band()),
-                Err(PrimitiveRefusal::Unsupported(MeasureUnsupported {
+                Err(PrimitiveRefusal::Unsupported(MeasureUnsupported::Pair {
                     a: "a line edge whose ends do not read",
                     ..
                 }))

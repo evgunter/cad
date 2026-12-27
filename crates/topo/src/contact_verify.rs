@@ -68,12 +68,12 @@ use crate::contact::{
 };
 use crate::entity::FaceKey;
 
-use super::PairVerdict;
+use crate::carrier_pair::PairVerdict;
 use geom_brep::CarrierEqError;
 
 /// **The `Rest` contact door**: do these two faces rest on one
 /// carrier, opposed? The table (C4): one carrier through the face-pair
-/// door's reading ([`super::carrier_pair_decided`]), plus opposed
+/// door's reading ([`crate::carrier_pair::carrier_pair_decided`]), plus opposed
 /// senses. [`RestVerdict::Rest`] carries the margin the carrier was
 /// decided one on.
 ///
@@ -98,18 +98,18 @@ pub fn rest_pair_verdict<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<RestVerdict, ContactRefusal> {
     let outcome =
-        super::carrier_pair::carrier_pair_decided(a, fa, b, fb, band).map_err(|unread| {
+        crate::carrier_pair::carrier_pair_decided(a, fa, b, fb, band).map_err(|unread| {
             // A kind outside the inventory has no description to
             // compare: nothing is read. An extent that cannot be read is
             // a reading that failed.
             match unread {
-                super::carrier_pair::PairUnread::OutsideInventory => {
+                crate::carrier_pair::PairUnread::OutsideInventory => {
                     ContactRefusal::NotCertifiable {
                         what: geom_brep::carrier_eq::OUTSIDE_REST_INVENTORY,
                         reach: crate::contact::ContactReach::NoLane,
                     }
                 }
-                super::carrier_pair::PairUnread::Extent(_) => ContactRefusal::NotCertifiable {
+                crate::carrier_pair::PairUnread::Extent(_) => ContactRefusal::NotCertifiable {
                     what: crate::merge_faces::extent_unread!("a recorded face's"),
                     reach: crate::contact::ContactReach::Unread,
                 },
@@ -147,8 +147,8 @@ pub fn rest_pair_verdict<T: geom_brep::ScalarLanes>(
 ///
 /// - **must-verify-DEFINITE**: the two surfaces touch, their
 ///   separation along the shared normal within ε (`touching` at each
-///   sample, and between samples one signed reading of the separation on
-///   a partition both surfaces share); the witness lies within ε of each surface (`on_surface_at`
+///   sample, and between samples a bound of the separation over the
+///   whole span, [`geom_brep::TouchMargin`]); the witness lies within ε of each surface (`on_surface_at`
 ///   at each sample, C2's limb 2 between them); and the two outward normals are parallel
 ///   within the derived angle at lever arm `1/κ_rel`, the C7 threshold
 ///   verbatim, and definitely OPPOSED;
@@ -199,10 +199,10 @@ pub fn tangent_pair_relation<T: Decide + crate::props::AtRestPolicy>(
     );
     // The arms reach over the two faces' meet, as the glue door's and the
     // census's do; a face whose cover does not read refuses.
-    let faces =
-        crate::faces_meet::faces_meet((a, fa), (b, fb), band).map_err(|_| super::MEET_UNREAD)?;
-    let reach =
-        super::touch_reach_of(&faces, (carrier, (t0, t1)), band).map_err(|_| super::MEET_UNREAD)?;
+    let faces = crate::faces_meet::faces_meet((a, fa), (b, fb), band)
+        .map_err(|_| crate::touch_at_rest::MEET_UNREAD)?;
+    let reach = crate::touch_at_rest::touch_reach_of(&faces, (carrier, (t0, t1)), band)
+        .map_err(|_| crate::touch_at_rest::MEET_UNREAD)?;
     Ok(tangent_locus_relation_within(
         face_a.expect_described(),
         face_a.sense().same_sense(),
@@ -232,7 +232,7 @@ pub fn tangent_pair_relation<T: Decide + crate::props::AtRestPolicy>(
 /// both materials in the crescent between the walls). A definite
 /// overlap rules it out ([`TangentRow::Overlap`]).
 /// [`TangentVerdict::Touch`] carries the margin the touch was decided
-/// on: the signed separation's enclosure between samples
+/// on: a bound of the signed separation between samples
 /// (`ContactVerifyRead::Touch`), the margin a verified pair's row records.
 #[allow(clippy::too_many_arguments)]
 #[must_use]
@@ -254,7 +254,7 @@ pub fn tangent_locus_relation<T: Decide + crate::props::AtRestPolicy>(
 /// one: its diameter for every arm but the second order's, and its reach
 /// across the locus for that ([`table_extent`]).
 #[allow(clippy::too_many_arguments)]
-pub(in crate::boolean) fn tangent_locus_relation_within<T: Decide + crate::props::AtRestPolicy>(
+pub(crate) fn tangent_locus_relation_within<T: Decide + crate::props::AtRestPolicy>(
     s1: &geom::Surface<T>,
     sense1: bool,
     s2: &geom::Surface<T>,
@@ -271,7 +271,7 @@ pub(in crate::boolean) fn tangent_locus_relation_within<T: Decide + crate::props
         sense2,
         carrier,
         (t0, t1, reach),
-        Claim::Contact,
+        Claim::MaterialsOpposed,
         band,
     )
 }
@@ -309,14 +309,14 @@ pub(crate) fn tangency_reading<T: Decide + crate::props::AtRestPolicy>(
         sense2,
         carrier,
         (t0, t1, reach),
-        Claim::Tangency,
+        Claim::TangencyAlone,
         band,
     )
 }
 
 /// **The extent a face pair's touch along its locus is read over**
 /// (`crates/topo/README.md`, tier 3′): the two faces' meet, read two ways
-/// ([`super::touch_reach_of`], the one constructor). The readings that
+/// ([`crate::touch_at_rest::touch_reach_of`], the one constructor). The readings that
 /// move in every direction are levered at the meet's diameter. Along a
 /// line, and round a coaxial circle, the two carriers do not part, so the
 /// second order, a sagitta across the locus, is levered at how far both
@@ -324,11 +324,11 @@ pub(crate) fn tangency_reading<T: Decide + crate::props::AtRestPolicy>(
 #[derive(Clone, Copy, Debug)]
 pub struct TouchReach<T: geom_core::Real> {
     /// The meet's diameter.
-    pub(in crate::boolean) whole: geom_core::Lever<T>,
+    pub(crate) whole: geom_core::Lever<T>,
     /// How far both faces run off the locus, decided.
-    pub(in crate::boolean) across: geom_brep::SharedRun<T>,
+    pub(crate) across: geom_brep::SharedRun<T>,
     /// How far both run on each side of it, where the faces' runs read.
-    pub(in crate::boolean) sides: Option<super::RunSides<T>>,
+    pub(crate) sides: Option<crate::touch_at_rest::RunSides<T>>,
 }
 
 /// **The arm the table's second order reads at** ([`table_extent`]).
@@ -421,7 +421,7 @@ fn table_extent<T: Decide>(
 /// A rim's table names no reach, so its arm is the rim's own extent
 /// ([`table_extent`]).
 #[allow(clippy::too_many_arguments)]
-pub(in crate::boolean) fn bend_changes_sign<T: Decide>(
+pub(crate) fn bend_changes_sign<T: Decide>(
     in_band: &TangentInBand,
     s1: &geom::Surface<T>,
     s2: &geom::Surface<T>,
@@ -472,9 +472,9 @@ fn signs_both_ways(readings: impl IntoIterator<Item = Result<Sign, Indeterminate
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Claim {
     /// A contact: senses opposed and the crescent void (C4's `Tangent`).
-    Contact,
+    MaterialsOpposed,
     /// A tangency alone, claiming nothing of the materials.
-    Tangency,
+    TangencyAlone,
 }
 
 /// The C4 `Tangent` table along `carrier` over `[t0, t1]` under `claim`,
@@ -684,10 +684,10 @@ fn tangent_table_at<T: Decide + crate::props::AtRestPolicy>(
 
 /// **The witness and the touch between samples** (C7): C2's limb 2 of
 /// `carrier` against each surface over `params`, through the scalar's
-/// certification lane, then the touch, one signed reading of the pair's
-/// separation `ε₁d₁ + ε₂d₂` (each `dᵢ` the carrier's signed distance from
-/// its surface, `εᵢ` its face's side as `sides` gives it) on a partition
-/// both share, decided at ε (`ContactVerifyRead::Touch`, the edge
+/// certification lane, then the touch, the pair's separation `ε₁d₁ + ε₂d₂`
+/// (each `dᵢ` the carrier's signed distance from its surface, `εᵢ` its
+/// face's side as `sides` gives it) bounded over the span
+/// ([`geom_brep::TouchMargin`]) and decided at ε (`ContactVerifyRead::Touch`, the edge
 /// certifier's `geom_brep::CertifyRead::TangentGapHullSup`). Returns the touch's margin.
 ///
 /// A measured miss of the witness at a break of the composite rules the
@@ -952,7 +952,7 @@ fn tangent_pass<T: Decide>(
         // along the whole locus: two tangent samples whose normals agree
         // at one and oppose at the other are a definite crossing between
         // them.
-        if agree && claim == Claim::Contact {
+        if agree && claim == Claim::MaterialsOpposed {
             return Err(ruled(TangentRow::SensesAligned, senses));
         }
         match sides {
@@ -985,7 +985,7 @@ fn tangent_pass<T: Decide>(
             Ok(Decided {
                 sign: Sign::Positive,
                 ..
-            }) if claim == Claim::Contact => {
+            }) if claim == Claim::MaterialsOpposed => {
                 let Some(sag_arm) = sag_arm else {
                     unreachable!("a definite second order was levered at a run")
                 };
@@ -1243,14 +1243,14 @@ mod tests {
     /// tangency refuses typed rather than being sampled.
     #[test]
     fn outside_the_lane_refuses_typed_rather_than_sampling() {
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 Point3::new(0.0, 0.0, 2.0),
                 Vec3::new(0.0, 0.0, -1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(0.5),
-        };
+            geom::ConeSlope::fixture_half_angle(0.5),
+        ));
         let flat = plane([0.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
         let along = line([0.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
         assert!(matches!(
@@ -1915,7 +1915,7 @@ mod tests {
             (s2, true),
             (carrier, *t0, *t1),
             (geom_brep::edge_extent_sup(carrier, *t0, *t1), arm),
-            Claim::Tangency,
+            Claim::TangencyAlone,
             band(),
         )
     }

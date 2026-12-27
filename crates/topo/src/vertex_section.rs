@@ -404,20 +404,10 @@ fn read_kind<T: Decide>(body: &Body<T>, face: FaceKey, at: Point3<T>, band: Band
         return false;
     };
     match *surface {
-        geom::Surface::Cone { frame, .. } => {
-            let (apex, axis) = (frame.origin(), frame.axis_unit());
-            !matches!(
-                crate::face_normal::cone_point(
-                    geom::Line {
-                        origin: apex,
-                        dir: axis
-                    },
-                    at,
-                    band
-                ),
-                Ok(crate::face_normal::ConePoint::Apex | crate::face_normal::ConePoint::NearAxis)
-            )
-        }
+        geom::Surface::Cone(cone) => !matches!(
+            crate::face_normal::cone_point(&cone, at, band),
+            Ok(crate::face_normal::ConePoint::Apex | crate::face_normal::ConePoint::NearAxis)
+        ),
         geom::Surface::Cylinder { .. }
         | geom::Surface::Sphere { .. }
         | geom::Surface::Torus { .. } => true,
@@ -562,10 +552,10 @@ mod tests {
         body.set_face_surface(
             seed.face,
             FaceSurface::New {
-                surface: geom::Surface::Cone {
-                    frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                    slope: geom::ConeSlope::fixture_half_angle(alpha),
-                },
+                surface: geom::Surface::Cone(geom::Cone::at_apex(
+                    geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                    geom::ConeSlope::fixture_half_angle(alpha),
+                )),
                 sense: geom_brep::FaceSense::ALONG,
             },
         )
