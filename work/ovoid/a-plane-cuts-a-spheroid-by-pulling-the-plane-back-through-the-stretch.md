@@ -80,3 +80,4 @@ by that door, and if it grows past H, **stop and report**.
 - 2026-12-24 — Two facts from the spheroid kind (PR 10328), true off the surface, that this unit meets:
   - **The residual's size is no distance.** At the band it is the distance `δ` to first order. Farther outside it is between `δ/(a/c + c/a)` and `δ`. Farther inside it is at least `δ`, so as a clearance it is on the unsafe side.
   - **The inverse is no foot.** A point `δ` off the surface reads the place on its ray from the centre, up to `(a/c + c/a)/2 · δ` from it: 5δ at 10:1. So a point within ε can read a place outside ε. The azimuth is exact. A door that needs a foot brings its own.
+- 2026-12-27 — The fixtures `stretched_along` and `restate_on` (`crates/topo/src/test_support_fixtures.rs`) stand in for this cut in the measure's and the mesher's rows. They go when it lands, and the rows cut a spheroid itself.

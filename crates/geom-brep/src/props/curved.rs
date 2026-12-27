@@ -5492,7 +5492,9 @@ fn solid_angle<T: Decide>(center: Point3<T>, lp: &SphereLoop<T>, left: bool) -> 
         let delta = arc.third();
         let (d, fit) = arc.plane(center);
         // `1 − d`, accurate for either sign of `d`, and in two forms that
-        // are each smooth through zero.
+        // are each smooth through zero. No row would show a wrong slope
+        // there: `segment` takes this times `g`, and `f` times `d`, and
+        // each of those is nothing where `d` is.
         let one_less = |d: T| d.select_le_zero(fit + d.powi(2) - d, fit / (T::one() + d));
         // The side the stored axis points into is left of the stored
         // direction; the region's side of a traversed arc is that one

@@ -528,6 +528,28 @@ mod tests {
         }
     }
 
+    /// **Two arcs that go on nearly straight through their vertex are asked
+    /// past it**: along one circle, or on two whose planes stand no further
+    /// than the band from each other, apart where they leave some of the turn between their
+    /// far ends and refused where they lap.
+    ///
+    /// Mutant: what is left past their first quarters not asked.
+    #[test]
+    fn two_arcs_that_go_on_straight_are_asked_past_their_vertex() {
+        let (x, y, z) = (Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z());
+        for polar in [0.1, 1.0, 10.0] {
+            for lean in [0.0, 1e-10, 3e-9, 1e-8] {
+                let p = great(z, x, (0.0, 3.5));
+                let leans = (z + y * (lean / f64::max(1.0, polar))).normalize();
+                for (back, apart) in [(1.0, true), (2.7, true), (2.9, false)] {
+                    let q = great(leans, x, (-back, 0.0));
+                    let got = stretch(polar).part_once(&p, &q, [0, 1], band(), &mut 0);
+                    assert_eq!(got.is_ok(), apart, "{polar} {lean} {back}: {got:?}");
+                }
+            }
+        }
+    }
+
     /// **Two arcs far apart are so along the spheroid**: two of one meridian
     /// about a flat spheroid's equator, whose gap is a hundredth of what it
     /// is on the sphere.
