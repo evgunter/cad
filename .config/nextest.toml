@@ -1325,6 +1325,14 @@ failure-output = "immediate-final"
 #    1.2 s  viewer app::properties_pane_tests::the_overflow_line_does_not_depend_on_the_window_before
 # Unit rows of geom-brep's image and quadrature doors (hosted runner; the
 # starred ones read beside other rows, and not alone):
+# A spline seam on a round wall, cut (this box, dev, each alone):
+#    2.0 s  geom-brep pcurve_cache::respanned_image_rows::each_piece_of_a_split_spline_edge_certifies::on_every_round_wall_over_boxes
+#    0.5 s  geom-brep pcurve_cache::respanned_image_rows::a_loops_pieces_are_placed_on_their_own_views
+#    5.2 s  sweep::all a_spline_seam_on_a_round_wall_is_cut::a_slab_cuts_a_turning_seam_wherever_it_stands
+#    1.4 s  sweep::all a_spline_seam_on_a_round_wall_is_cut::a_block_along_the_pin_cuts_its_turning_seam
+#    1.1 s  sweep::all a_spline_seam_on_a_round_wall_is_cut::a_cut_seams_pieces_are_cut_again
+#    2.1 s  sweep::all a_spline_seam_on_a_round_wall_is_cut::a_mirrored_seam_states_its_image_in_its_own_turn
+#    0.25 s sweep::all a_spline_seam_on_a_round_wall_is_cut::a_turning_seam_splits_at_every_place_in_turn
 #    0.61 s  geom-brep pcurve_cache::carrier_image_rows::a_line_overrunning_an_open_side_is_pressed_against_it_within_the_band
 #    0.26 s  geom-brep pcurve_cache::speed_net_rows::a_rational_quarter_of_a_parallel_is_bounded_at_every_turn
 #    0.37 s  geom-brep props::quad::trimmed::tests::q12_a_knot_inside_the_old_sliver_guard_is_still_cut
@@ -5348,6 +5356,13 @@ failure-output = "immediate-final"
 #    2.41 s  editor-core::all a_touch_beside_a_glued_ruling_certifies_interval::a_disc_less_one_that_touches_it_certifies (a 4-core cloud box, alone)
 default-filter = """
 not (
+  (binary_id(geom-brep) & test(=pcurve_cache::respanned_image_rows::each_piece_of_a_split_spline_edge_certifies::on_every_round_wall_over_boxes)) |
+  (binary_id(geom-brep) & test(=pcurve_cache::respanned_image_rows::a_loops_pieces_are_placed_on_their_own_views)) |
+  (binary_id(sweep::all) & test(=a_spline_seam_on_a_round_wall_is_cut::a_slab_cuts_a_turning_seam_wherever_it_stands)) |
+  (binary_id(sweep::all) & test(=a_spline_seam_on_a_round_wall_is_cut::a_block_along_the_pin_cuts_its_turning_seam)) |
+  (binary_id(sweep::all) & test(=a_spline_seam_on_a_round_wall_is_cut::a_cut_seams_pieces_are_cut_again)) |
+  (binary_id(sweep::all) & test(=a_spline_seam_on_a_round_wall_is_cut::a_mirrored_seam_states_its_image_in_its_own_turn)) |
+  (binary_id(sweep::all) & test(=a_spline_seam_on_a_round_wall_is_cut::a_turning_seam_splits_at_every_place_in_turn)) |
   (binary_id(topo) & test(=boolean::shared_run_rows::a_bar_trimmed_twice_holds_turned_what_it_holds_upright)) |
   (binary_id(topo) & test(=boolean::shared_run_rows::a_strip_past_the_band_is_never_no_area)) |
   (binary_id(topo) & test(=boolean::shared_run_rows::a_run_of_a_boxed_length_answers_as_its_members)) |
