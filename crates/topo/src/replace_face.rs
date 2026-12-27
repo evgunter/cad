@@ -4269,7 +4269,7 @@ pub(crate) fn derive_edge<'w, 's, T: geom_brep::ScalarLanes>(
         on: continued.on.map(|on| on.map(Clone::clone)),
         pair: [new_surface.clone(), neighbour.clone()],
         extent,
-        by: crate::offset_derive::centre_moved(old, &carrier),
+        by: crate::offset_derive::centre_moved((old, (t0, t1)), &carrier),
     };
     let (t0, t1) = match (&carrier, over, &refused) {
         (_, Some(over), _) => over,

@@ -1138,28 +1138,72 @@ fn running_alike<T: Decide>(
 /// edge's points are carried by before their feet are read on the curve it
 /// became. A turned wall can carry a rim past its own half-width, and the
 /// feet of the points where they were then all stand on one side of it.
-/// Nothing where either has no centre.
-pub(crate) fn centre_moved<T: Decide>(old: &Curve3<T>, new: &Curve3<T>) -> Vec3<T> {
+///
+/// An arc of a marched loop is an open spline and holds no centre: its
+/// points are carried onto the stretch of `new` that runs as it does
+/// ([`carried_alike`]), `new` running with it already. Nothing for any other
+/// curve with no centre.
+pub(crate) fn centre_moved<T: Decide>(
+    (old, span): (&Curve3<T>, (T, T)),
+    new: &Curve3<T>,
+) -> Vec3<T> {
     /// How many of a closed curve's points stand for its centre: enough that
     /// where a march starts its loop does not show in it.
     // work-bound: construction — where the feet are looked for: another number carries them a little otherwise, and the curve they are read on is certified after
     const ABOUT: i64 = 32;
-    let centre = |c: &Curve3<T>| {
+    let around = |c: &Curve3<T>| {
         let step = c.period()?.length() / T::integer(ABOUT);
         let from = match c {
             Curve3::Periodic(turn) => turn.base_span_in().0,
             _ => T::zero(),
         };
+        Some((from, step))
+    };
+    let centre = |c: &Curve3<T>| {
+        let (from, step) = around(c)?;
         let first = c.eval(from);
         let sum = (1..ABOUT).fold(Vec3::zero(), |sum, k| {
             sum + (c.eval(from + step * T::integer(k)) - first)
         });
         Some(first + sum * (T::one() / T::integer(ABOUT)))
     };
+    if let (Curve3::Nurbs(_), Some((from, step))) = (old, around(new)) {
+        let whole = (from, from + step * T::integer(ABOUT));
+        return carried_alike((old, span), (new, whole), false);
+    }
     match (centre(old), centre(new)) {
         (Some(from), Some(to)) => to - from,
         _ => Vec3::zero(),
     }
+}
+
+/// **What an old arc's middle is carried by to the middle of the stretch of
+/// `new` that runs as it does there**, `new` read run `back` or not. A loop
+/// runs each way once, and one that only grew and slid runs so on the same
+/// side of it.
+fn carried_alike<T: Decide>(
+    (old, span): (&Curve3<T>, (T, T)),
+    (new, over): (&Curve3<T>, (T, T)),
+    back: bool,
+) -> Vec3<T> {
+    /// How many points of `new` stand for it.
+    // work-bound: construction — where the feet are looked for: another number carries them a little otherwise, and the curve they are read on is certified after
+    const ABOUT: i64 = 32;
+    /// How many times the share that a point runs alike by is squared: it
+    /// leaves a point that runs square to the arc a part in 65536 of one
+    /// that runs with it.
+    // work-bound: construction — where the feet are looked for: another number carries them a little otherwise, and the curve they are read on is certified after
+    const SHARPER: usize = 4;
+    let (mid, way) = old.ders1(geom::mid_param(span.0, span.1));
+    let way = if back { -way } else { way };
+    let step = (over.1 - over.0) / T::integer(ABOUT);
+    let (sum, share) = (0..ABOUT).fold((Vec3::zero(), T::zero()), |(sum, share), k| {
+        let (q, d) = new.ders1(over.0 + step * T::integer(k));
+        let alike = (T::one() + d.dot(way) / (d.norm() * way.norm())) / T::integer(2);
+        let alike = (0..SHARPER).fold(alike, |w, _| w * w);
+        (sum + (q - mid) * alike, share + alike)
+    });
+    sum * (T::one() / share)
 }
 
 /// **One closed-form carrier of a section**, and the span of it the
@@ -1732,16 +1776,23 @@ pub(crate) fn continuing_at<T: geom::StoresFoot>(
     };
     let mut passing = Vec::with_capacity(components.len());
     for (component, c) in components.iter().enumerate() {
-        let (_, gap) = passes_nearest(c.carrier(), c.span(), p, band);
-        // Its sense is read where the old point is once carried with it.
-        let carried = p + centre_moved(edge.carrier, c.carrier());
-        let (beside, _) = passes_nearest(c.carrier(), c.span(), carried, band);
-        let (q, tangent) = c.carrier().ders1(beside);
+        let (nearest, gap) = passes_nearest(c.carrier(), c.span(), p, band);
+        // Its turn is one all along it.
         // question-mark: not-a-search — every component's sense is needed.
-        let Some(now) = turn_about(pair, (q, tangent), band)? else {
+        let Some(now) = turn_about(pair, c.carrier().ders1(nearest), band)? else {
             return Ok(Err(SectionVerdict::Tangent));
         };
         let back = now != before;
+        // Its sense is read where the old point is once carried with it.
+        // One that the ball cut open has no centre, and its own run serves.
+        let was = (edge.carrier, edge.span);
+        let by = match edge.carrier {
+            Curve3::Nurbs(_) => carried_alike(was, (c.carrier(), c.span()), back),
+            _ => centre_moved(was, c.carrier()),
+        };
+        let carried = p + by;
+        let (beside, _) = passes_nearest(c.carrier(), c.span(), carried, band);
+        let tangent = c.carrier().deriv(beside);
         let cosine = along(if back { -tangent } else { tangent }, d);
         // Not decided with the old edge, it is a crossing beside it.
         // question-mark: not-a-search — every component's sense is needed.
@@ -1808,7 +1859,7 @@ fn feet_of_span<T: geom::StoresFoot>(
         Curve3::Periodic(turn) => turn.base_span_in(),
         _ => (T::zero(), T::zero()),
     };
-    let by = centre_moved(old, c);
+    let by = centre_moved((old, (t0, t1)), c);
     let foot = |t| passes_nearest(c, whole, old.eval(t) + by, band).0;
     let start = foot(t0);
     let mut last = start;
@@ -2250,7 +2301,9 @@ fn plane_conic_root<T: Decide>(
 /// found from the `seed`. It is [`analytic_root`]'s, where the carrier
 /// crosses `surface` there the way the old edge crossed the old surface at
 /// the old corner, whose sine is `was`; otherwise the first that does on
-/// the side of the seed that the sense says.
+/// the side of the seed that the sense says, or where that side has none,
+/// the first that does on the other: a thin hole that slides past its own
+/// width leaves both its crossings behind the seed.
 ///
 /// A line crosses a round wall twice, once into it and once out. As the
 /// wall grows the two crossings part, and the Newton from an old corner
@@ -2267,9 +2320,8 @@ fn plane_conic_root<T: Decide>(
 /// The crossings are the table's ([`geom_brep::curve_face::cross()`]), over
 /// the edge's reach from the seed, or the whole turn of a carrier that
 /// repeats. An edge that grows can have its corner past that reach, which
-/// is no root ([`CornerVerdict::NoRoot`]), as is a seed that a whole chord
-/// of the wall lies ahead of. The one taken is read again as a root of its
-/// own. Where `was` is no definite crossing (the corner stood at a touch)
+/// is no root ([`CornerVerdict::NoRoot`]). The one taken is read again as a
+/// root of its own. Where `was` is no definite crossing (the corner stood at a touch)
 /// the Newton's root is the answer.
 ///
 /// # Errors
@@ -2319,38 +2371,52 @@ pub(crate) fn kept_root<T: geom_brep::ScalarLanes>(
     let far = carrier
         .period()
         .map_or_else(|| arm_at(start).length(), geom_core::period::Period::length);
-    let stretch = if back {
-        (seed - far, seed)
-    } else {
-        (seed, seed + far)
-    };
-    let stretch = geom_brep::curve_pair::Span::new(carrier, stretch);
-    let read = match geom_brep::curve_face::cross(&stretch, surface, band) {
-        Ok(read) => read,
-        Err(refusal) => {
-            let Some(window) = refusal.windows.first() else {
-                unreachable!("a refused crossing reading names the window it refused over")
-            };
-            return match (window.why.fault(), window.why.diag()) {
-                (Some(what), _) => Ok(Err(CornerVerdict::Fault { what })),
-                (None, Some(diag)) => Err(diag),
-                (None, None) => Ok(Err(CornerVerdict::Unread { why: window.why })),
-            };
+    let crossing = |back: bool, own: bool| {
+        let stretch = if back {
+            (seed - far, seed)
+        } else {
+            (seed, seed + far)
+        };
+        let stretch = geom_brep::curve_pair::Span::new(carrier, stretch);
+        let read = match geom_brep::curve_face::cross(&stretch, surface, band) {
+            Ok(read) => read,
+            Err(refusal) => {
+                let Some(window) = refusal.windows.first() else {
+                    unreachable!("a refused crossing reading names the window it refused over")
+                };
+                return match (window.why.fault(), window.why.diag()) {
+                    (Some(what), _) => Ok(Err(CornerVerdict::Fault { what })),
+                    (None, Some(diag)) => Err(diag),
+                    (None, None) => Ok(Err(CornerVerdict::Unread { why: window.why })),
+                };
+            }
+        };
+        let crosses = |m: &&geom_brep::curve_face::Meeting<T>| matches!(m.kind, MeetingKind::Cross);
+        let mut places: Vec<_> = (read.meetings.iter().filter(crosses))
+            .map(|m| m.place.solved())
+            .collect();
+        if back {
+            places.reverse();
         }
+        // Outward from the seed they run one way and the other in turn, and
+        // on the far side the first is the way that the corner's is not.
+        // question-mark: not-a-search — the crossing taken is the first or the second, and is read again.
+        Ok(match places.into_iter().nth(usize::from(own)) {
+            Some(Some((t, _))) => Ok(t),
+            Some(None) => Err(CornerVerdict::Unsupported {
+                what: "the corner's own crossing of the moved surface is found by a search, \
+                       which this door does not place a corner by",
+            }),
+            None => Err(CornerVerdict::NoRoot),
+        })
     };
-    let crosses = |m: &&geom_brep::curve_face::Meeting<T>| matches!(m.kind, MeetingKind::Cross);
-    let first = if back {
-        read.meetings.iter().rev().find(crosses)
-    } else {
-        read.meetings.iter().find(crosses)
+    let kept = match crossing(back, false)? {
+        Err(CornerVerdict::NoRoot) => crossing(!back, true)?,
+        kept => kept,
     };
-    match first.map(|m| m.place.solved()) {
-        Some(Some((t, _))) => from(t),
-        Some(None) => Ok(Err(CornerVerdict::Unsupported {
-            what: "the corner's own crossing of the moved surface is found by a search, which \
-                   this door does not place a corner by",
-        })),
-        None => Ok(Err(CornerVerdict::NoRoot)),
+    match kept {
+        Ok(t) => from(t),
+        Err(verdict) => Ok(Err(verdict)),
     }
 }
 
@@ -4010,7 +4076,7 @@ mod graze_reach {
     /// outside the wall, the root is the one crossed as the old edge
     /// crossed (`was`), and where the old edge touched the wall it is
     /// the Newton's own. Outside the wall and past the other crossing,
-    /// the corner's own is not the first met, and it has no root.
+    /// the corner's own is the second met.
     #[test]
     fn a_corner_keeps_the_crossing_of_its_sense() {
         let band = Band::linear(geom_core::Tol::witness()).expect("the witness band");
@@ -4025,15 +4091,52 @@ mod graze_reach {
         for seed in [-1.6, -0.7, -0.2, 0.2, 0.7, 1.6] {
             for (was, want) in [(-0.4, -1.0), (0.4, 1.0), (0.0, f64::signum(seed))] {
                 let got = super::kept_root(&wall, &line, (seed, was), (-3.0, 3.0), band);
-                if f64::abs(seed) > 1.0 && seed * want < 0.0 {
-                    assert!(matches!(got, Ok(Err(CornerVerdict::NoRoot))), "{got:?}");
-                    continue;
-                }
                 let Ok(Ok(got)) = got else {
                     panic!("from {seed}, crossed at {was}: {got:?}")
                 };
                 assert!((got - want).abs() < 1e-9, "from {seed}, {was}: {got}");
             }
+        }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::expect_used)]
+mod carried_arcs {
+    use geom::{Curve3, NurbsCurve3};
+    use geom_core::{Point3, Vec3};
+
+    /// **An arc with no centre is carried to the side of a loop that runs as
+    /// it does**, though the loop slid past its own half-width: the lower
+    /// half of a loop about the origin, which runs along `x`, onto the
+    /// bottom of a wider one about `(0, 3, 0)`, or onto its top where that
+    /// one is run the other way.
+    #[test]
+    fn an_arc_is_carried_to_the_side_that_runs_as_it_does() {
+        let arc = NurbsCurve3::new(
+            geom_core::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).expect("clamped"),
+            vec![
+                Point3::new(-1.0, 0.0, 0.0),
+                Point3::new(0.0, -2.0, 0.0),
+                Point3::new(1.0, 0.0, 0.0),
+            ],
+            vec![1.0; 3],
+        )
+        .expect("an arc");
+        let arc = Curve3::Nurbs(std::sync::Arc::new(arc));
+        for (axis, y) in [(1.0, 1.5), (-1.0, 4.5)] {
+            let ring = Curve3::circle(
+                Point3::new(0.0, 3.0, 0.0),
+                Vec3::unit_z() * axis,
+                geom_core::Size::fixture(1.5),
+                Vec3::unit_x(),
+            );
+            let by = super::centre_moved((&arc, (0.0, 1.0)), &ring);
+            // The arc's middle is at `y = -1`.
+            assert!(
+                by.x.abs() < 1e-9 && (by.y - 1.0 - y).abs() < 0.2,
+                "about {axis}: {by:?}"
+            );
         }
     }
 }
