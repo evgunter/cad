@@ -24,14 +24,13 @@
 //! cannot name it rather than naming one of the cells it holds.
 
 use super::{
-    AskedReading, BooleanError, CarryRefusal, Cell, EndAtFace, NaryRefusal, Operand, RefusedRow,
+    AskedReading, BooleanError, CarryRefusal, EndAtFace, NaryRefusal, Operand, RefusedRow,
     SectorRead,
 };
 use super::{CarveStep, EdgeInBand, SharedStarts};
 use crate::carve::CarveError;
-use crate::entity::{
-    EdgeKey, EntityId, FaceKey, HalfEdgeKey, LoopKey, ShellKey, SolidKey, VertexKey,
-};
+use crate::entity::EntityId;
+use crate::keys_back::KeysBack;
 use crate::lineage::LineageRows;
 use crate::validate::ValidationError;
 use geom_core::Point3;
@@ -508,48 +507,6 @@ macro_rules! each_cited {
     };
 }
 
-/// A read-back of one body's keys to another's, per kind of cell: the key
-/// of the one cell of the second a cell of the first is, or the null key
-/// where it is several or none.
-pub(crate) trait ReadBack {
-    /// A face's key.
-    fn back_face(&self, f: FaceKey) -> FaceKey;
-    /// An edge's key.
-    fn back_edge(&self, e: EdgeKey) -> EdgeKey;
-    /// A vertex's key.
-    fn back_vertex(&self, v: VertexKey) -> VertexKey;
-    /// A solid's key.
-    fn back_solid(&self, s: SolidKey) -> SolidKey;
-    /// A shell's key.
-    fn back_shell(&self, s: ShellKey) -> ShellKey;
-    /// A loop's key.
-    fn back_loop(&self, l: LoopKey) -> LoopKey;
-    /// A half-edge's key.
-    fn back_half_edge(&self, h: HalfEdgeKey) -> HalfEdgeKey;
-
-    /// A cell's key.
-    fn back_cell(&self, cell: Cell) -> Cell {
-        match cell {
-            Cell::Face(f) => Cell::Face(self.back_face(f)),
-            Cell::Edge(e) => Cell::Edge(self.back_edge(e)),
-            Cell::Vertex(v) => Cell::Vertex(self.back_vertex(v)),
-        }
-    }
-
-    /// An entity's key.
-    fn back_entity(&self, entity: EntityId) -> EntityId {
-        match entity {
-            EntityId::Solid(s) => EntityId::Solid(self.back_solid(s)),
-            EntityId::Shell(s) => EntityId::Shell(self.back_shell(s)),
-            EntityId::Face(f) => EntityId::Face(self.back_face(f)),
-            EntityId::Loop(l) => EntityId::Loop(self.back_loop(l)),
-            EntityId::HalfEdge(h) => EntityId::HalfEdge(self.back_half_edge(h)),
-            EntityId::Edge(e) => EntityId::Edge(self.back_edge(e)),
-            EntityId::Vertex(v) => EntityId::Vertex(self.back_vertex(v)),
-        }
-    }
-}
-
 impl BooleanError {
     /// **The operand entities this refusal cites**, each with the
     /// operand whose working copy its key indexes, in the payload's
@@ -576,7 +533,7 @@ impl BooleanError {
     /// Every key this refusal cites on operand B, read back through
     /// `back`. One arm per kind the table cites, and no other, so a kind
     /// it comes to cite fails to compile here until it is read back.
-    pub(super) fn read_back_b(&mut self, back: &impl ReadBack) {
+    pub(super) fn read_back_b(&mut self, back: &impl KeysBack) {
         macro_rules! back {
             ($side:expr, Face, $p:expr) => {
                 if $side == Operand::B {

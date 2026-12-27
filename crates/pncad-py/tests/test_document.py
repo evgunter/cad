@@ -869,7 +869,8 @@ class TestStepExport(unittest.TestCase):
         the report says that they overlap."""
         doc = Doc()
         low = unit_box(doc, 1 * m, 1 * m, 1 * m)
-        high = unit_box(doc, 2 * m, 2 * m, 2 * m)
+        half = (0.5 * m, 2 * m)
+        high = slab(doc, half, half, half, on=low)
         both = doc.insert(Node.assemble([low, high]))
         report = import_step(evaluate(doc).step_string(both))
         self.assertEqual(len(report.instances), 2)

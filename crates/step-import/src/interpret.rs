@@ -697,6 +697,10 @@ pub enum AgreesAt {
     /// none is known, or the built edge runs out behind the printed one,
     /// which is its shape.
     NotOffered,
+    /// The miss is what is proved of the distance, and no ε_in is offered:
+    /// the printed curve leaves the edge that its two vertices bound, past one
+    /// of them or the other way round a loop.
+    LeavesItsEnds,
 }
 
 /// **What a miss with an ε_in is told in place of**, the edges read after it
@@ -865,7 +869,10 @@ pub enum Refusal {
 fn at_least(agrees_at: AgreesAt) -> &'static str {
     match agrees_at {
         AgreesAt::TheMiss => "",
-        AgreesAt::Found { .. } | AgreesAt::AsLongAsTheEdge | AgreesAt::NotOffered => "at least ",
+        AgreesAt::Found { .. }
+        | AgreesAt::AsLongAsTheEdge
+        | AgreesAt::NotOffered
+        | AgreesAt::LeavesItsEnds => "at least ",
     }
 }
 
@@ -1114,6 +1121,11 @@ impl Refusal {
                          the miss as one would reach the edge's own length"
                     ),
                     AgreesAt::NotOffered => format!("Recourse: {lever}"),
+                    AgreesAt::LeavesItsEnds => format!(
+                        "The printed curve runs past one of the edge's two vertices, or the other \
+                         way round between them. Recourse: {lever} with a curve that stays between \
+                         them"
+                    ),
                 }
             }
             Self::Ambiguous {

@@ -171,7 +171,8 @@ fn census_question(verdict: &str) -> bool {
 
 /// **The row's document, range-driven, certifies its leaves**: one leaf
 /// over `±0.01` rad; over `±0.1` one in the shipped drive, whose read
-/// door is open, and four with it shut; over `±0.3` four with it open and
+/// door is open, and two with it shut, where half the box shows two edges
+/// that meet at a corner not parallel; over `±0.3` four with it open and
 /// eight shut. Each holds the witness's record at the taker, none refused,
 /// and so do nine members built across the range at `f64`.
 /// Before, every leaf was refused as parted at the taker, which held the
@@ -180,7 +181,7 @@ fn census_question(verdict: &str) -> bool {
 /// and eight at `±0.3`); and with a span's length read between its
 /// two placed ends and not off its own line (`topo`'s `Span::extent`: a box
 /// makes that length possibly zero, so two edges at an angle read
-/// undecided, and with the door shut it takes eight leaves at `±0.1` and
+/// undecided, and with the door shut it takes four leaves at `±0.1` and
 /// sixteen at `±0.3`).
 #[test]
 fn the_gather_under_a_union_driven_certifies_its_leaves() {
@@ -190,7 +191,7 @@ fn the_gather_under_a_union_driven_certifies_its_leaves() {
         (true, 0.1, 1),
         (true, 0.3, 4),
         (false, 0.01, 1),
-        (false, 0.1, 4),
+        (false, 0.1, 2),
         (false, 0.3, 8),
     ] {
         let (doc, _, _) = gathered(united, half, 1);

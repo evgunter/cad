@@ -3,8 +3,8 @@
 use geom_core::Real;
 
 use crate::body::Body;
-use crate::boolean::site::ReadBack;
 use crate::entity::{EdgeKey, EntityId, FaceKey, SolidKey, VertexKey};
+use crate::keys_back::KeysBack;
 use crate::validate::{CensusContact, CensusSubject, ValidationError};
 
 /// **The two solids a census finding is about**, smaller key first: the pair
@@ -41,24 +41,11 @@ pub fn census_finding_solids<T: Real>(
             crate::census_entity_solid(body, *a)?,
             crate::census_entity_solid(body, *b)?,
         ),
-        // A pierce, or a crossing whose side test read `SameSide`, by
-        // its own cells: two solids', or one solid's crossing itself.
-        E::UnrecordedContact {
-            contact: crate::CensusContact::EdgeFacePierce { edge: e, face: f },
-            ..
-        } => (edge(*e)?, face(*f)?),
-        E::UnrecordedContact {
-            contact:
-                crate::CensusContact::EdgeEdgeCross {
-                    a,
-                    b,
-                    side: Some(crate::CrossingSideVerdict::SameSide),
-                },
-            ..
-        } => (edge(*a)?, edge(*b)?),
-        touch @ E::UnrecordedContact { .. } => {
-            let [x, y] = crate::census_contact_row(touch)?
-                .cells
+        // By its cells, whatever else it says: with a margin or none, and
+        // on whichever side a crossing was read, or read on none.
+        E::UnrecordedContact { contact, .. } => {
+            let [x, y] = contact
+                .cells()
                 .map(|cell| crate::census_cell_solid(body, cell));
             (x?, y?)
         }
@@ -220,7 +207,7 @@ pub fn census_finding_solids<T: Real>(
 /// **Every key of `finding` read back through `back`**, for each finding that
 /// [`census_finding_solids`] places, and one entity's own. Any other is about
 /// one body's own topology, and stands as it is.
-pub(crate) fn read_back(finding: &mut ValidationError, back: &impl ReadBack) {
+pub(crate) fn read_back(finding: &mut ValidationError, back: &impl KeysBack) {
     use ValidationError as E;
     let edge = |e: &mut EdgeKey| *e = back.back_edge(*e);
     let face = |f: &mut FaceKey| *f = back.back_face(*f);

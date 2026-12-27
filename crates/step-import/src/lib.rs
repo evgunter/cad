@@ -682,9 +682,15 @@ pub enum NormalizationKind {
         /// the printed carrier over the edge stands off the built
         /// carrier's locus, or, where that is more, a distance that a point
         /// of the built edge is proved to stand off the printed one (a bulb
-        /// of the wall whose neck the printed edge cuts across). **It is a
+        /// of the wall whose neck the printed edge cuts across). **It may be
+        /// many times ε_in**: an edge's printed curve is asked to lie
+        /// within ε_in of its two surfaces, and where they cross at a small
+        /// angle such a curve may stand off the built one by ε_in over the
+        /// angle's sine. There it bounds the distance of every point of each
+        /// from the other. **It is a
         /// bound, and may be loose**: never by more than the file band's
-        /// zero, which any bound here is within. Two splines on one basis
+        /// zero, or, at such an angle, than to ten times the distance it
+        /// bounds. Two splines on one basis
         /// are read by their farthest pair of controls, which can stand
         /// farther apart than the curves do; a pair with another closed form
         /// at rounding; any other within an eighth of the zero of the
