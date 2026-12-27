@@ -145,9 +145,8 @@ fn hunt(
     let surface_i = surface.fixture_at(geom_core::lift::Stated(&f));
     let line_i = Curve3::line(
         Point3::new(f(line.origin.x), f(line.origin.y), f(line.origin.z)),
-        // The direction lifted as a direction, its polar enclosure: a
-        // point box of a rounded unit vector encloses none, and `checked`
-        // would poison it.
+        // The direction lifted as a direction: a point box of a rounded
+        // unit vector encloses none.
         line.dir.fixture_at(f),
     );
     let at = |t: f64| distance(&surface_i, &line_i, t.clamp(t0, t1));
@@ -286,7 +285,7 @@ fn draw(rng: &mut fuzz::Rng, surface: &Surface<f64>, singular: &[Point3<f64>]) -
         // draw is still made so every later draw is the stream it was.
         dir: {
             let _unrepresentable_length = rng.log_uniform(0.25, 4.0);
-            geom_core::UnitVec3::squared(dir + tilt)
+            geom_core::UnitVec3::along(dir + tilt)
         },
     }
 }
@@ -359,7 +358,7 @@ fn on_unit(origin: Point3<f64>, dir: Vec3<f64>) -> UnitLine {
     (
         geom::Line {
             origin,
-            dir: geom_core::UnitVec3::squared(dir),
+            dir: geom_core::UnitVec3::along(dir),
         },
         dir.norm(),
     )
@@ -557,7 +556,7 @@ fn a_chord_across_a_cone_reads_its_deepest_point() {
         let (dir, length) = (b - a).direction_and_length();
         let line = geom::Line {
             origin: a,
-            dir: geom_core::UnitVec3::squared(dir),
+            dir: geom_core::UnitVec3::along(dir),
         };
         let span = (0.0, length);
         let hunted = hunt(&cone, &[], &line, span);

@@ -18,6 +18,8 @@
 //!    carrier point whose distance from the surface is decided past the
 //!    band's escalation `Kε` disproves "every point is within the band".
 //!    It answers *off* alone.
+//!    An elliptic cylinder has its own two stages
+//!    ([`crate::elliptic_wall`]), and no third.
 //! 3. **The enclosure**: limb 2's rounds
 //!    ([`crate::pcurve_cache::limb2_offset_sup`]) decided as the edge
 //!    certificate decides them ([`crate::edge_nurbs::limb2`]).
@@ -34,7 +36,7 @@
 
 use geom::{Curve3, Surface};
 use geom_core::decision::Escalation;
-use geom_core::k_stats::{Miss, decide_miss, decide_reported};
+use geom_core::k_stats::{Apart, decide_apart, decide_reported};
 use geom_core::{
     Band, Bounds, CertifiedEnclosure, Decide, Ends, Indeterminate, Interval, Margin, MarginDiag,
     Point3, Real, Sign, SpanLocate, Vec3,
@@ -76,6 +78,9 @@ geom_core::decisions! {
         ConeOnSurface,
         /// A measured point stands off the surface.
         Miss,
+        /// A line's or a conic's whole range of distances from an
+        /// elliptic cylinder.
+        EllipticRange,
         /// A line's end lies on the plane, by its height over it.
         LineEnd,
     }
@@ -202,6 +207,16 @@ fn stages<T: Decide + Bounds + CertifiedEnclosure>(
         T::from_f64(0.75),
     ]
     .map(|k| t0 + (t1 - t0) * k);
+    if let Some((frame, section)) = crate::elliptic_wall::elliptic_section(surface) {
+        use crate::elliptic_wall::{WallReading, wall_reading};
+        let points = shares.map(|t| carrier.eval(t));
+        match wall_reading(carrier, params, points, (&frame, section), band) {
+            Ok(Some(WallReading::Within(margin))) => return Ok(BandReading::Within { margin }),
+            Ok(Some(WallReading::Off(margin))) => return Ok(BandReading::Off { margin }),
+            Err(cause) => return Err(BandRefusal::Gap(cause)),
+            Ok(None) => {}
+        }
+    }
     let miss =
         MissMeter::of(surface).and_then(|m| m.first_miss(shares.map(|t| carrier.eval(t)), band));
     if let Some(margin) = miss {
@@ -581,10 +596,10 @@ impl<T: Bounds + CertifiedEnclosure> MissMeter<T> {
         predicate: N,
         floor: f64,
         band: Band,
-    ) -> Result<Miss, N::Escalation> {
-        decide_miss(
+    ) -> Result<Apart, N::Escalation> {
+        decide_apart(
             predicate,
-            Margin::of(Interval::from_bounds(floor, floor)),
+            geom_core::DistanceFloor::of(Interval::from_bounds(floor, floor)),
             band,
         )
     }
@@ -598,8 +613,8 @@ impl<T: Bounds + CertifiedEnclosure> MissMeter<T> {
     ) -> Option<MarginDiag> {
         points.into_iter().find_map(|p| {
             match Self::decide(WithinBandRead::Miss, self.floor(p)?, band) {
-                Ok(Miss::Shown(margin)) => Some(margin),
-                Ok(Miss::NotShown) | Err(_) => None,
+                Ok(Apart::Shown(margin)) => Some(margin),
+                Ok(Apart::NotShown(_)) | Err(_) => None,
             }
         })
     }
@@ -783,6 +798,10 @@ pub fn edge_operand<T: Decide + Bounds + CertifiedEnclosure>(
 #[must_use]
 pub fn distance_within(surface: &Surface<Interval>, zero: f64) -> Option<f64> {
     use crate::pcurve_cache::projected::{Locus, Meters};
+    // Its stage decides distances.
+    if surface.kind() == geom::SurfaceKind::EllipticCylinder {
+        return Some(zero);
+    }
     Meters::of(surface, Locus::Carrier, |x| x)?
         .of_residual(Interval::from_bounds(zero, zero))
         .certified_bracket()

@@ -295,7 +295,8 @@ pub(crate) fn carrier_desc_on<T: Decide>(
                 outward: outward.same_sense(),
             })
         }
-        geom::Surface::Spheroid { .. }
+        geom::Surface::EllipticCylinder { .. }
+        | geom::Surface::Spheroid { .. }
         | geom::Surface::Spindle { .. }
         | geom::Surface::Nurbs(_)
         | geom::Surface::Approx(_) => None,
@@ -530,6 +531,20 @@ pub(crate) fn face_outward_normal_or_why<T: Decide>(
                 }),
             }
         }
+        geom::Surface::EllipticCylinder { .. } => {
+            // Its form's level sets are not its parallel surfaces, so the
+            // gradient is the normal on the wall alone: the elevation is
+            // read as itself, a distance to first order.
+            let elevation = geom_brep::implicit_residual(surface, p);
+            match decide(FaceNormalRead::OnChart, Margin::of(elevation), band) {
+                Ok(Sign::Zero) => Ok(Ok(surface_outward_normal(surface, p, f.sense()))),
+                Ok(Sign::Positive | Sign::Negative) => Err(NormalAtError::OffSurface),
+                Err(diag) => Err(NormalAtError::Escalated {
+                    decision: NormalDecision::OnSurface,
+                    diag: diag.erased(),
+                }),
+            }
+        }
         geom::Surface::Cone { frame, slope, .. } => {
             let axis = frame.axis_line();
             let nappe = face_nappe_or_double(body, face, band);
@@ -674,9 +689,11 @@ pub(crate) fn face_outward_normal_at_foot<T: Decide>(
             let core = center + radial * (major_radius / radial.norm());
             clear(Margin::norm3(p - core))?;
         }
-        // Off a spheroid, its implicit gradient is not the normal at the
-        // foot: its level sets are not its parallel surfaces.
-        geom::Surface::Spheroid { .. }
+        // Off a spheroid or an elliptic cylinder, its implicit gradient is
+        // not the normal at the foot: its level sets are not its parallel
+        // surfaces.
+        geom::Surface::EllipticCylinder { .. }
+        | geom::Surface::Spheroid { .. }
         | geom::Surface::Spindle { .. }
         | geom::Surface::Nurbs(_)
         | geom::Surface::Approx(_) => {
@@ -952,7 +969,7 @@ mod tests {
         let diag = geom_core::Indeterminate {
             margin: geom_core::MarginDiag::value(5e-9),
             band: band(),
-            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         };
         let samples = [
@@ -998,7 +1015,7 @@ mod tests {
         let in_band = geom_core::Indeterminate {
             margin: geom_core::MarginDiag::value(5e-9),
             band: band(),
-            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         };
         let apex = NormalAtError::AtConeApex { band: band() };
@@ -1899,5 +1916,32 @@ mod tests {
             read(&stale, face),
             Err(SplineNormalError::StaleFace)
         ));
+    }
+
+    /// **An elliptic wall reads its normal at a point of it and refuses one
+    /// off it**, whichever semi-axis the point stands at the end of.
+    ///
+    /// Mutant: the on-surface reading skipped.
+    #[test]
+    fn an_elliptic_walls_normal_is_read_on_the_wall_alone() {
+        let (a, b) = (3.0, 0.3);
+        let wall = geom::Surface::EllipticCylinder {
+            frame: geom::Frame::new(Point3::new(0.5, -1.0, 2.0), Vec3::unit_z(), Vec3::unit_x()),
+            section: geom::SectionAxes::fixture(a, b, Tol::witness()),
+        };
+        let (body, face) = face_on(wall.clone());
+        for u in [0.0, 0.4, 1.0, core::f64::consts::FRAC_PI_2, 4.0] {
+            let (p, n) = (wall.eval(u, 0.7), wall.normal(u, 0.7));
+            let read = |p| face_outward_normal_at(&body, face, p, band());
+            let on = read(p).unwrap().unwrap();
+            assert!((on.vec() - n).norm() < 1e-12, "at {u}: {:?}", on.vec());
+            for off in [0.05, -0.05] {
+                let off = read(p + n * off);
+                assert!(
+                    matches!(off, Err(NormalAtError::OffSurface)),
+                    "at {u}: {off:?}"
+                );
+            }
+        }
     }
 }

@@ -176,7 +176,7 @@ impl<T: Real> Residual<T> {
 
 /// The radial and tangential directions of a frame at the angle `u0`.
 fn radial_pair<T: Real>(frame: &Frame<T>, u0: T) -> (Vec3<T>, Vec3<T>) {
-    (frame.radial(u0), frame.tangential(u0))
+    (frame.radial(u0).get(), frame.tangential(u0).get())
 }
 
 /// A closed form's structure read wrong: its own defect ending, never a
@@ -613,6 +613,19 @@ fn chart_image<T: Real>(
             Trig3::constant(origin - geom_core::Point3::origin())
                 .plus(&radial(frame)?.times(&Trig::constant(radius.get())))
                 .plus(&Trig3::along(&free(&v)?, axis))
+        }
+        Surface::EllipticCylinder { frame, section } => {
+            let (cos_u, sin_u) = angle(&u)?;
+            Trig3::constant(frame.origin() - geom_core::Point3::origin())
+                .plus(&Trig3::along(
+                    &cos_u.scaled(section.semi_u()),
+                    frame.u_ref(),
+                ))
+                .plus(&Trig3::along(
+                    &sin_u.scaled(section.semi_v()),
+                    frame.v_ref(),
+                ))
+                .plus(&Trig3::along(&free(&v)?, frame.axis()))
         }
         Surface::Cone { frame, slope } => {
             let (apex, axis) = (frame.origin(), frame.axis());

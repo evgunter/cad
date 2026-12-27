@@ -67,6 +67,12 @@ const CORPUS_EPS: f64 = 1e-9;
 // under the run's target certifies instead, and the pin stands down
 // (see `pin_floor`).
 //
+// The number is the flux enclosure's width over three times the area
+// enclosure's LOWER end (`mean_boundary_displacement`), so it bounds
+// the true length whatever the true area. The two widest carriers were
+// once pinned over the middle of the area, at 2.47e-6 and 1.59e5, and
+// neither was a bound: the square's own area of 1 m² gives 9.9e15.
+//
 // They are pinned because "it refused, typed" is a contract a broken
 // engine also satisfies: without a number, a refusal that got 10×
 // worse still reads as green.
@@ -80,18 +86,19 @@ const CORPUS_EPS: f64 = 1e-9;
 
 /// Möbius-reparameterized quarter cylinder (weight ratio 100), exact-v.
 const MOEBIUS_FLOOR: f64 = 1.451_877_376_029e-8;
-/// Warped bilinear with 1e-1/1e1 weights. Round 8's own width, read
-/// against the area pass's 32 cells a span: the meter divides the flux
-/// width by the area's midpoint, which that pass sets.
-const HYPAR_FLOOR: f64 = 2.470_462_025_577e-6;
+/// Warped bilinear with 1e-1/1e1 weights. Round 8's own width, 4.36e-5 m³
+/// of flux, at the least area that the area pass's 32 cells a span enclose:
+/// `[0.238, 11.5]` m².
+const HYPAR_FLOOR: f64 = 6.104_244_289_052e-5;
 /// Quarter torus, R = 2 m, r = 0.5 m. Its stopping width, measured at
 /// ε 1e-12 with the torus's composites posed per span
 /// (`geom_core::canonical_form::TorusPose`).
 const QUARTER_TORUS_FLOOR: f64 = 2.475_933_777_350e-8;
 /// Bilinear unit square with a 1e-3/1e3 weight spread: the enclosure
 /// is uselessly wide, but it is a WIDTH rather than a degeneracy (see
-/// the row for why). Round 8's own width.
-const SQUARE_FLOOR: f64 = 1.589_454_812_150e5;
+/// the row for why). Round 8's own width, 2.98e16 m³ of flux, at the least
+/// area enclosed: `[3.98e-6, 1.25e11]` m².
+const SQUARE_FLOOR: f64 = 2.493_670_766_062e21;
 /// Unit sphere octant (degenerate pole row). Round 7's own width.
 const SPHERE_OCTANT_FLOOR: f64 = 5.794_444_984_153e-8;
 /// Quarter cylinder at r = 1 km: the floor is a LENGTH, so it scales
