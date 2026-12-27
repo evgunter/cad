@@ -1706,7 +1706,7 @@ fn wedge_reads_zero_at_the_offer<N: geom_core::decision::Names, T: Decide>(
 /// `crate::certify` reaches it directly and through
 /// [`tangent_second_order`], the
 /// smooth-join constructors through [`must_carry_over_edge`], which
-/// composes it, and `topo::boolean::contact_verify` directly. The SSI
+/// composes it, and `topo::contact_verify` directly. The SSI
 /// point decisions do not read it: their arm is
 /// `crate::ssi::point_arm`'s, from the surfaces' largest principal
 /// curvature, which this fold's [`curvature_lever_arm`] is not on a

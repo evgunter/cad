@@ -8622,6 +8622,15 @@ impl Operand {
         }
     }
 
+    /// The operand on `side` of a pair given A then B ([`Self::of_pair`]'s
+    /// inverse).
+    pub(super) const fn of_side(side: geom_brep::PairSide) -> Self {
+        match side {
+            geom_brep::PairSide::First => Self::A,
+            geom_brep::PairSide::Second => Self::B,
+        }
+    }
+
     /// This operand's position among a boolean's inputs, as a row's
     /// [`crate::Backing::Carried`] cites it: [`Self::index`] as a `u32`.
     #[must_use]

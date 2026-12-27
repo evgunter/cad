@@ -8,7 +8,7 @@ use geom_core::{Band, Point3, RigidMotion, Tol, UnitVec3, Vec3};
 
 use crate::Seat;
 use crate::body::Body;
-use crate::boolean::{PairVerdict, SameCarrier, carrier_pair_decided};
+use crate::carrier_pair::{PairVerdict, SameCarrier, carrier_pair_decided};
 use crate::entity::FaceKey;
 use crate::test_support_fixtures::{brick, face_facing};
 
@@ -64,7 +64,7 @@ fn a_verdict_is_a_use_only_on_the_faces_it_read_and_the_records_they_wear() {
         [vec![top], vec![bottom]],
         "the verdict holds the two faces read over"
     );
-    let ball = crate::boolean::carrier_pair::pair_extent(&lower, top, &upper, bottom, band())
+    let ball = crate::carrier_pair::pair_extent(&lower, top, &upper, bottom, band())
         .unwrap()
         .reach;
     let region = verdict.region();
@@ -188,7 +188,7 @@ fn a_verdict_is_no_use_on_an_unread_face_that_wears_the_record_read() {
 #[test]
 fn a_given_glues_use_is_none_on_a_face_that_does_not_resolve() {
     let (lower, top, upper, bottom) = stacked();
-    let given = crate::boolean::OneCarrierGlue::<f64>::given(false);
+    let given = crate::carrier_pair::OneCarrierGlue::<f64>::given(false);
     let used = given.unread_use_on((&lower, top), (&upper, bottom));
     assert!(
         matches!(used, Some(u) if u.faces == [top, bottom] && !u.aligned()),
@@ -210,7 +210,7 @@ fn a_given_glues_use_is_none_on_a_face_that_does_not_resolve() {
         None,
         "no use where the second seat's face does not resolve"
     );
-    let read = crate::boolean::OneCarrierGlue::read(verdict_of(&lower, top, &upper, bottom));
+    let read = crate::carrier_pair::OneCarrierGlue::read(verdict_of(&lower, top, &upper, bottom));
     assert_eq!(
         read.unread_use_on((&lower, top), (&upper, bottom)),
         None,
@@ -364,7 +364,7 @@ fn every_one_the_door_reads_holds_every_sampled_face_point_in_band() {
             .unwrap()
             .compose(RigidMotion::rotation(up, spin).unwrap())
             .unwrap();
-        let read = crate::boolean::seated_pair_decided(
+        let read = crate::carrier_pair::seated_pair_decided(
             (Seat::own(&a.body), a.top_face),
             (Seat::at(&b.body, m), fb),
             band,
@@ -477,7 +477,7 @@ fn a_disc_rim_off_the_other_plane_is_not_one_at_the_door() {
             n2.dot(x - o2).abs()
         })
         .fold(0.0, f64::max);
-    let read = crate::boolean::seated_pair_decided(
+    let read = crate::carrier_pair::seated_pair_decided(
         (Seat::own(&a), disc),
         (Seat::at(&sq.body, m), sq.top_face),
         band,
@@ -547,7 +547,7 @@ fn glue_read(
     (a, fa): (&Body<f64>, FaceKey),
     (b, fb): (&Body<f64>, FaceKey),
     moved: FaceKey,
-) -> Result<Result<PairVerdict<f64>, geom_brep::CarrierEqError>, crate::boolean::PairUnread> {
+) -> Result<Result<PairVerdict<f64>, geom_brep::CarrierEqError>, crate::carrier_pair::PairUnread> {
     let moved = std::collections::BTreeSet::from([moved]);
     super::read(
         (Seat::own(a), fa),

@@ -181,6 +181,7 @@ pub mod body;
 pub mod boolean;
 pub(crate) mod bound_side;
 pub(crate) mod boxes;
+pub(crate) mod carrier_pair;
 pub(crate) mod carve;
 mod cell;
 pub mod cell_region;
@@ -196,6 +197,7 @@ pub mod clearance;
 pub mod coincidence;
 pub mod construction;
 pub mod contact;
+pub mod contact_verify;
 mod contain;
 mod contain_loop;
 pub mod containment;
@@ -256,6 +258,7 @@ pub(crate) mod tangent_line;
 pub(crate) mod tied_vertex;
 #[cfg(test)]
 mod tongue_rows;
+pub(crate) mod touch_at_rest;
 pub use loop_crossing::SelfMeetingUnread;
 pub use tied_vertex::{TieGap, TieRefused};
 
