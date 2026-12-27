@@ -365,6 +365,17 @@ fn the_export_corpus_obeys_the_exactness_frame_sense_and_nurbs_laws() {
                 "BREP_WITH_VOIDS",
             ],
         ),
+        // The spheroids: the schema names no such surface, so each is its
+        // half meridian revolved, and that is an exact rational spline.
+        ("spheroid", &["SURFACE_OF_REVOLUTION", "ELLIPSE"]),
+        (
+            "spheroid_wedge",
+            &["PLANE", "SURFACE_OF_REVOLUTION", "ELLIPSE", "LINE"],
+        ),
+        (
+            "spheroid_zone",
+            &["PLANE", "SURFACE_OF_REVOLUTION", "ELLIPSE", "CIRCLE"],
+        ),
     ];
 
     // THE one corpus build. INVARIANT: everything below reads THIS
@@ -448,6 +459,15 @@ fn the_export_corpus_obeys_the_exactness_frame_sense_and_nurbs_laws() {
                 )
             })
             .count();
+        let spheroid_faces = body
+            .faces()
+            .filter(|(fk, _)| {
+                matches!(
+                    body.face_surface(*fk).expect("surface resolves"),
+                    Surface::Spheroid { .. }
+                )
+            })
+            .count();
         // The three NURBS-walled documents — loft_prism and the #210
         // fold's two — each: 4 skinned walls, 4 seam carriers (the
         // wall–wall edges; the 8 cap rims stay exact placed lines).
@@ -464,7 +484,7 @@ fn the_export_corpus_obeys_the_exactness_frame_sense_and_nurbs_laws() {
         );
         assert_eq!(
             text.contains("B_SPLINE"),
-            want_faces + want_carriers > 0,
+            want_faces + want_carriers + spheroid_faces > 0,
             "CENSUS: {name}: B_SPLINE text tracks the kernel census exactly"
         );
 
@@ -497,8 +517,10 @@ fn the_export_corpus_obeys_the_exactness_frame_sense_and_nurbs_laws() {
         // (a writer converting splines to fitted analytics would be the
         // dual smuggle).
         if nurbs_faces == 0 {
-            assert!(
-                !text.contains("B_SPLINE"),
+            // A spheroid's one spline is its exact half meridian.
+            assert_eq!(
+                text.lines().filter(|l| l.contains("B_SPLINE")).count(),
+                spheroid_faces,
                 "NO-B-SPLINE: {name} must not smuggle a spline approximation of analytic \
                  geometry"
             );
@@ -650,10 +672,10 @@ fn the_export_corpus_obeys_the_exactness_frame_sense_and_nurbs_laws() {
                 Surface::EllipticCylinder { .. } => {
                     panic!("FRAME: {name}: no corpus body has an elliptic cylinder face")
                 }
+                // Its radii, axis and centre are read back out of the
+                // swept curve by `a_spheroid_writes_as_a_surface_of_revolution`.
                 Surface::Spheroid { .. } => {
-                    panic!(
-                        "FRAME: {name}: a spheroid's record is `a_spheroid_writes_as_a_surface_of_revolution`'s"
-                    )
+                    assert_eq!(kw, "SURFACE_OF_REVOLUTION", "FRAME: {name}");
                 }
                 Surface::Spindle { .. } => panic!("FRAME: {name}: export refuses a spindle face"),
             }
@@ -752,13 +774,14 @@ fn the_export_corpus_obeys_the_exactness_frame_sense_and_nurbs_laws() {
     // box adds 6: its cavity's six faces are sense-true in the kernel
     // (each plane's chart faces into the cavity, which is the material's
     // outside) and written reversed, `.F.`, under the void's
-    // ORIENTED_CLOSED_SHELL.
-    assert_eq!(reversed_seen, 56, "BOUND: the corpus's reversed faces");
+    // ORIENTED_CLOSED_SHELL. The spheroid zone adds 1, its lower disc, as
+    // the lily's lantern does.
+    assert_eq!(reversed_seen, 57, "BOUND: the corpus's reversed faces");
     assert_eq!(
-        chart_axis_checked, 53,
-        "CHART-AXIS: all 53 faces written `.F.` checked (4 original + die_pips' 21 + \
+        chart_axis_checked, 54,
+        "CHART-AXIS: all 54 faces written `.F.` checked (4 original + die_pips' 21 + \
          the composed die's 21 + the lily lantern's 1 + the hollow box's 6 cavity \
-         planes; loft_prism contributes 0 — every face sense-true, see pin A's \
+         planes + the spheroid zone's lower disc; loft_prism contributes 0 — every face sense-true, see pin A's \
          derivation). The kiss assembly's 3 are planar, outside the curved rows."
     );
 

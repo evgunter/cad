@@ -4774,7 +4774,8 @@ pub fn search_step<N: Names, R>(name: N, work: impl FnOnce() -> Option<R>) -> Op
 #[cfg(feature = "probe")]
 type SampleAt = Option<usize>;
 #[cfg(not(feature = "probe"))]
-type SampleAt = ();
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct SampleAt {}
 
 /// Where the last K sample is.
 #[cfg(feature = "probe")]
@@ -4782,7 +4783,9 @@ fn last_sample() -> SampleAt {
     sink_mark().and_then(|len| len.checked_sub(1))
 }
 #[cfg(not(feature = "probe"))]
-const fn last_sample() -> SampleAt {}
+const fn last_sample() -> SampleAt {
+    SampleAt {}
+}
 
 /// Where the next K sample will be.
 #[cfg(feature = "probe")]
@@ -4790,7 +4793,9 @@ fn next_sample() -> SampleAt {
     sink_mark()
 }
 #[cfg(not(feature = "probe"))]
-const fn next_sample() -> SampleAt {}
+const fn next_sample() -> SampleAt {
+    SampleAt {}
+}
 
 #[cfg(feature = "probe")]
 thread_local! {
@@ -4819,7 +4824,9 @@ fn sample_of(open: &Indeterminate, from: SampleAt) -> SampleAt {
     })
 }
 #[cfg(not(feature = "probe"))]
-const fn sample_of(_: &Indeterminate, (): SampleAt) -> SampleAt {}
+const fn sample_of(_: &Indeterminate, at: SampleAt) -> SampleAt {
+    at
+}
 
 /// **A reading that a search ends on is a judged sample again**, where
 /// [`search_step`] set it aside. One that was never set aside is judged
