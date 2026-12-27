@@ -1326,6 +1326,16 @@ mod rung_three_rows {
         assert!(open > 0, "the strip's search is open");
     }
 
+    /// Whether a record holds a search's candidate left unread.
+    fn left_unread(record: &k_stats::Recorded) -> bool {
+        (record.marks.iter()).any(|mark| {
+            matches!(
+                mark.item,
+                k_stats::MarkItem::Named(CandidateRead::Unread, _)
+            )
+        })
+    }
+
     /// Whether [`climb_cells`] over two faces read a side, and whether its
     /// question answers with nothing left open beside it. The first face's
     /// search is left open on no margin where `open`, and offers no point; the
@@ -1353,12 +1363,7 @@ mod rung_three_rows {
         );
         let record = log.finish();
         assert!(record.escalations.is_empty(), "nothing was in band");
-        let unread = record.marks.iter().any(|mark| {
-            matches!(
-                mark.item,
-                k_stats::MarkItem::Named(CandidateRead::Unread, _)
-            )
-        });
+        let unread = left_unread(&record);
         (matches!(read, Ok(Reading::Side(_))), !unread)
     }
 
@@ -1400,12 +1405,7 @@ mod rung_three_rows {
             |a, b| a == b,
         );
         let record = log.finish();
-        let unread = record.marks.iter().any(|mark| {
-            matches!(
-                mark.item,
-                k_stats::MarkItem::Named(CandidateRead::Unread, _)
-            )
-        });
+        let unread = left_unread(&record);
         (read.unwrap(), unread)
     }
 
@@ -1441,6 +1441,30 @@ mod rung_three_rows {
         assert!(matches!(read, Agreed::Side(Sign::Positive)) && !unread);
     }
 
+    /// **A face whose own search ran out leaves its agreeing ladder open on the
+    /// record**: a cap each point of which stands under a spline that outruns
+    /// its halving, and whose corners and edges stand on the probed surface.
+    /// Under a shorter spline it offers a point, and nothing is left. Red where
+    /// the ladder drops what a search left.
+    #[test]
+    fn a_cap_whose_search_ran_out_leaves_an_agreeing_ladder_open() {
+        fn unread<T: Decide + crate::props::AtRestPolicy + geom_core::SpanLocate>(
+            spans: u32,
+        ) -> bool {
+            let band = Band::linear(Tol::witness()).unwrap();
+            let (body, face) = crate::containment::spline_cap_rows::to_and_fro::<T>(spans, false);
+            let log = geom_core::k_stats::Bracket::open();
+            let on = |_| Ok::<Witness<()>, LadderRefusal>(Witness::On);
+            let read = ladder_agreeing(&body, &[face], band, on, |(), ()| true).unwrap();
+            assert!(matches!(read, Agreed::Undecided), "{read:?}");
+            let record = log.finish();
+            assert!(record.escalations.is_empty(), "no margin says so");
+            left_unread(&record)
+        }
+        assert!(!unread::<f64>(10) && !unread::<geom_core::Interval>(10));
+        assert!(unread::<f64>(1_002) && unread::<geom_core::Interval>(1_002));
+    }
+
     /// **A point a spline edge's pieces ran out on is undecided, and nothing
     /// else says so**: under a spline that runs to and fro over one segment a
     /// thousand times, and not under one that does ten times. No smaller box
@@ -1458,12 +1482,12 @@ mod rung_three_rows {
             let read = certified_in_face(&body, face, -Vec3::unit_z(), at, band).unwrap();
             (read, log.finish().escalations.len())
         }
-        assert_eq!(read(10, 0.0), (Some(true), 0), "placed");
+        assert_eq!(read(10, 0.0), (Some(false), 0), "placed");
         assert_eq!(read(1_000, 0.0), (None, 0));
         let height = 10.0 * Band::linear(Tol::witness()).unwrap().escalate();
         for wide in [0.0, 1e-3, 0.1] {
             let x = geom_core::Interval::from_bounds(-wide * height, wide * height);
-            assert_eq!(read(10, x), (Some(true), 0), "{wide}: placed");
+            assert_eq!(read(10, x), (Some(false), 0), "{wide}: placed");
             assert_eq!(read(1_000, x), (None, 0), "{wide}");
         }
     }
