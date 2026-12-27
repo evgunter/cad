@@ -53,7 +53,8 @@ geom_core::decisions! {
 /// **Reads a reach's bound from above** for [`ReachBounds::lazy`]: the
 /// farthest of what holds the faces, or `None` where nothing does.
 pub trait ReadAbove<T: Real> {
-    /// The bound from above.
+    /// The bound from above, to be handed on and not decided at: no definite
+    /// sign is taken at it (`ReachBounds::above`).
     fn above(&self) -> Option<Lever<T>>;
 }
 
@@ -218,7 +219,7 @@ impl<T: Decide> ReachBounds<'_, T> {
     /// (`ReachRead::FoldBinds`) the arm is the reach and no cover is read.
     /// `None` where neither bounds the reach.
     ///
-    /// **A Zero may be taken at it, and a definite sign may not**: how long it is
+    /// **A Zero may be taken at it, and a definite sign only to refuse**: how long it is
     /// depends on what its cover decided, which need not be on the record, and a
     /// sign definite at a longer bound may be in band at a member's. A sign is
     /// taken at the bound from below ([`decide_at_reach`], [`gate_at_reach`]).

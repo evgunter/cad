@@ -76,7 +76,7 @@ reach through `ReachBounds` is cured with it.
 - **What a cone's cover decides about its apex leaves nothing on a reach's record**, since a run
   whose arm is the nearer builds no cover. That needs that no definite sign is taken at the
   bound from above, and one reader took one: which side of a closed conic its disc is on
-  (`boolean/slit.rs`, `disc_loop`), now read at the bound from below. Five other readers of a cone's cover still part by
+  (`boolean/slit.rs`, `disc_loop`), which now reads a length of the conic's own and no reach. Five other readers of a cone's cover still part by
   it: `a-boxs-lever-off-a-cones-cover-parts-by-what-the-cover-decided-about-the-apex`.
 
 `a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node` lists both
