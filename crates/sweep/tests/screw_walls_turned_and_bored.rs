@@ -12,15 +12,70 @@ use topo::{AtRestBody, BooleanBody, BooleanError, PairRefusalSite};
 use super::screw_walls_cut_square::{Pose, bar_volume, holds_walls, made, stands_walls};
 use super::sections_swept_along_a_screw::{DEPTH, P, R, axis, m6_climb, outline, tol};
 
-/// What one climb of the thread holds inside a bar of `radius` about its
-/// axis, by Pappus: the section of [`super::sections_swept_along_a_screw::m6`]
-/// clipped at that radius, between its root and its crest.
+/// A thread of ISO's section, by the radius of its crest and its pitch, with
+/// a root as deep as [`super::sections_swept_along_a_screw::m6`]'s for its pitch.
+#[derive(Clone, Copy, Debug)]
+struct Size {
+    crest: f64,
+    pitch: f64,
+}
+
+const M6: Size = Size { crest: R, pitch: P };
+
+impl Size {
+    /// The thread of the diameter `d` and the pitch `p`, both in millimetres.
+    const fn of(d: f64, p: f64) -> Self {
+        Self {
+            crest: 0.5e-3 * d,
+            pitch: 1.0e-3 * p,
+        }
+    }
+
+    fn root(self) -> f64 {
+        self.crest - DEPTH / P * self.pitch
+    }
+
+    /// The radius that is `share` of the way from the crest in to the root.
+    fn at(self, share: f64) -> f64 {
+        self.crest - share * (self.crest - self.root())
+    }
+
+    /// What one climb holds inside a bar of `radius` about the axis, by
+    /// Pappus: the section clipped at that radius, between root and crest.
+    fn within(self, radius: f64) -> f64 {
+        let low = self.root();
+        let clipped = 0.3125 * (self.crest - radius) / (self.crest - low);
+        let flank = PI * (0.3125 - clipped) * (radius * radius + radius * low + low * low) / 3.0;
+        let flat = (0.125 + 2.0 * clipped) * radius * radius + 0.25 * low * low;
+        self.pitch * (PI * flat + 2.0 * flank)
+    }
+
+    /// `turns` of it from the axis' own zero, its crest starting `slide` of a
+    /// pitch up.
+    fn thread(self, pose: &Pose, (slide, hand): (f64, f64), turns: f64) -> AtRestBody<f64> {
+        let at = |r: f64, h: f64| (r, (slide + h) * self.pitch);
+        let (crest, root) = (self.crest, self.root());
+        let across = outline(&[
+            at(crest, 0.0),
+            at(crest, 0.125),
+            at(root, 0.4375),
+            at(root, 0.6875),
+            at(crest, 1.0),
+        ]);
+        let section = ScrewSection::Around {
+            outline: &across,
+            plane: pose.along(0.0),
+            axis: axis(0.0),
+        };
+        screw_sweep(section, hand * self.pitch, turns, tol())
+            .unwrap_or_else(|e| panic!("{self:?}: {e}"))
+            .body
+    }
+}
+
+/// [`Size::within`] of the M6 thread.
 fn climb_within(radius: f64) -> f64 {
-    let low = R - DEPTH;
-    let clipped = 0.3125 * (R - radius) / DEPTH;
-    let flank = PI * (0.3125 - clipped) * (radius * radius + radius * low + low * low) / 3.0;
-    let flat = (0.125 + 2.0 * clipped) * radius * radius + 0.25 * low * low;
-    P * (PI * flat + 2.0 * flank)
+    M6.within(radius)
 }
 
 /// A tube about the axis, from `within` out past the crest.
@@ -202,14 +257,15 @@ fn a_cylinder_may_stop_anywhere_along_the_thread() {
         let over = len - from;
         let around = ring(&pose, radius, (at, out));
         let turned = made(what, || topo::subtract(&thread, &around, tol()));
-        let walls = turned_walls(&turned);
+        // A wall is gone where the tool runs its whole length, and one that
+        // the radius cuts stays one face.
+        let walls = if from == 0.0 { 3 } else { 4 };
         let want = from * all + over * kept;
         stands_walls(&format!("{what}: turned"), &turned, want, walls);
 
         let bored = made(what, || {
             topo::subtract(&thread, &pose.bar(radius, (at, out)), tol())
         });
-        let walls = turned_walls(&bored);
         let want = len * all - over * kept;
         stands_walls(&format!("{what}: bored"), &bored, want, walls);
 
@@ -217,17 +273,9 @@ fn a_cylinder_may_stop_anywhere_along_the_thread() {
         let bolt = made(what, || {
             topo::union(&thread, &pose.bar(radius, (at, out)), tol())
         });
-        let walls = turned_walls(&bolt);
         let want = len * all + bar_volume(radius, out - at) - over * kept;
         stands_walls(&format!("{what}: shank"), &bolt, want, walls);
     }
-}
-
-/// How many walls of a screw a body has.
-fn turned_walls(made: &BooleanBody<f64>) -> usize {
-    (made.body.faces())
-        .filter(|&(f, _)| made.body.face_surface(f).unwrap().screw().is_some())
-        .count()
 }
 
 /// *Red where* a point straight out from the axis past the crest is read
@@ -292,7 +340,7 @@ fn a_cylinder_may_stop_at_a_round_part_of_a_turn() {
             let tool = pose.bar(radius, (from * P, (turns + 0.6) * P));
             let bored = made(&what, || topo::subtract(&thread, &tool, tol()));
             let want = turns * all - over * kept;
-            holds_walls(&what, &bored, want, turned_walls(&bored));
+            holds_walls(&what, &bored, want, 4);
 
             // A shank on a thread that ends at the knot.
             let short = pose.thread(start, (0.0, from * P));
@@ -302,6 +350,125 @@ fn a_cylinder_may_stop_at_a_round_part_of_a_turn() {
             holds_walls(&what, &bolt, want, 4);
         }
     }
+}
+
+/// **Threads of ISO's sizes**, coarse and fine, cut by or joined to a
+/// cylinder that runs through them, one whose ends lie in theirs, one that
+/// stops inside them, and one that lies inside them whole, from a start of the
+/// outline and in a stance that each size changes; and each result meshes.
+///
+/// *Red where* a column is placed off the wall's end by more than the band
+/// along its rim, or a wall's part that the tool leaves is not given back.
+fn sizes_are_cut(sizes: &[(f64, f64)]) {
+    let turns = 2.6;
+    for (n, &(d, p)) in sizes.iter().enumerate() {
+        let size = Size::of(d, p);
+        for (k, (pose, hand)) in [(Pose::upright(), 1.0), (Pose::leaning(), -1.0)]
+            .into_iter()
+            .enumerate()
+        {
+            let nth = 2 * n + k;
+            let slide = [0.05, 0.3, 0.44, 0.61, 0.93][nth % 5];
+            let radius = size.at([0.5, 0.15, 0.7, 0.33, 0.9, 0.25, 0.75][nth % 7]);
+            let thread = size.thread(&pose, (slide, hand), turns);
+            for (m, end) in ENDS.into_iter().enumerate() {
+                let what = format!("M{d} x {p} from {slide}, {}", end.0);
+                match (n + k + m) % 3 {
+                    0 => bored(&what, &thread, (size, &pose, radius, turns), end),
+                    1 => turned(&what, &thread, (size, &pose, radius, turns), end),
+                    _ => joined_to(&what, &thread, (size, &pose, radius, turns), end),
+                }
+            }
+        }
+    }
+}
+
+/// Where a tool's two ends stand against a thread of so many turns
+/// ([`tool_of`]), and how many walls a bore by it leaves: the crest and the
+/// flanks, and the root for each end that is inside the thread.
+type Ends = (&'static str, fn(f64) -> (f64, f64), usize);
+
+const ENDS: [Ends; 4] = [
+    ("through", |turns| (-0.6, turns + 0.6), 3),
+    ("flush", |turns| (0.0, turns), 3),
+    ("in from the start to a turn", |_| (-1.0, 2.0), 4),
+    ("inside", |_| (0.8, 2.25), 5),
+];
+
+/// A thread's size and stance, a radius between its root and its crest, and
+/// its turns.
+type Cut<'a> = (Size, &'a Pose, f64, f64);
+
+/// The tool with those ends, its volume, and what it holds of the thread.
+fn tool_of((size, pose, radius, turns): Cut<'_>, end: Ends) -> (AtRestBody<f64>, f64, f64) {
+    let (from, to) = end.1(turns);
+    let tool = pose.bar(radius, (from * size.pitch, to * size.pitch));
+    let over = to.min(turns) - from.max(0.0);
+    let bar = bar_volume(radius, (to - from) * size.pitch);
+    (tool, bar, over * size.within(radius))
+}
+
+/// The thread less the tool.
+fn bored(what: &str, thread: &AtRestBody<f64>, cut: Cut<'_>, end: Ends) {
+    let (tool, _, kept) = tool_of(cut, end);
+    let all = cut.3 * cut.0.within(cut.0.crest);
+    let left = made(what, || topo::subtract(thread, &tool, tol()));
+    stands_walls(what, &left, all - kept, end.2);
+}
+
+/// What the two share, either first.
+fn turned(what: &str, thread: &AtRestBody<f64>, cut: Cut<'_>, end: Ends) {
+    let (tool, _, kept) = tool_of(cut, end);
+    for (a, b) in [(thread, &tool), (&tool, thread)] {
+        let shared = made(what, || topo::intersect(a, b, tol()));
+        stands_walls(what, &shared, kept, 3);
+    }
+}
+
+/// The two as one, either first.
+fn joined_to(what: &str, thread: &AtRestBody<f64>, cut: Cut<'_>, end: Ends) {
+    let (tool, bar, kept) = tool_of(cut, end);
+    let all = cut.3 * cut.0.within(cut.0.crest);
+    for (a, b) in [(thread, &tool), (&tool, thread)] {
+        let one = made(what, || topo::union(a, b, tol()));
+        stands_walls(what, &one, all + bar - kept, end.2);
+    }
+}
+
+/// **A tool whose ends lie in the thread's own planes** meets each end in
+/// the row that the wall ends in, and its rim and the thread's rim meet at the
+/// wall's columns and nowhere else, whichever operand comes first.
+///
+/// *Red where* one reader of the two rims places their meeting where their
+/// curves say, and another at the column's end: the two stand more than the
+/// band apart along them.
+#[test]
+fn a_tool_flush_with_the_threads_ends_is_cut_either_way_round() {
+    let turns = 1.8;
+    for (pose, hand, slide, share) in [
+        (Pose::upright(), -1.0, 0.61, 0.37),
+        (Pose::leaning(), 1.0, 0.3, 0.8),
+    ] {
+        let thread = M6.thread(&pose, (slide, hand), turns);
+        let cut = (M6, &pose, M6.at(share), turns);
+        let what = format!("from {slide}, {share} of the way in");
+        bored(&what, &thread, cut, ENDS[1]);
+        turned(&what, &thread, cut, ENDS[1]);
+        joined_to(&what, &thread, cut, ENDS[1]);
+        let (tool, bar, kept) = tool_of(cut, ENDS[1]);
+        let rest = made(&what, || topo::subtract(&tool, &thread, tol()));
+        stands_walls(&what, &rest, bar - kept, 3);
+    }
+}
+
+#[test]
+fn threads_of_coarse_iso_sizes_are_cut() {
+    sizes_are_cut(&[(3.0, 0.5), (8.0, 1.25), (24.0, 3.0)]);
+}
+
+#[test]
+fn threads_of_fine_iso_sizes_are_cut() {
+    sizes_are_cut(&[(8.0, 1.0), (12.0, 1.0), (20.0, 1.5)]);
 }
 
 /// What a thread and a bar through it share, what each has alone, and what
@@ -367,10 +534,10 @@ fn a_coil_of_round_wire_is_turned_and_not_grazed() {
             let what = format!("{what} at {radius:e}");
             let past = wire_past((about, wire), radius);
             let bored = made(&what, || topo::subtract(&coil, &bar(radius), tol()));
-            holds_walls(&what, &bored, turns * past, turned_walls(&bored));
+            holds_walls(&what, &bored, turns * past, 2);
             let turned = made(&what, || topo::intersect(&coil, &bar(radius), tol()));
             let want = turns * (turn - past);
-            holds_walls(&what, &turned, want, turned_walls(&turned));
+            holds_walls(&what, &turned, want, 2);
         }
         for radius in [about + wire, about - wire] {
             let why = topo::subtract(&coil, &bar(radius), tol()).expect_err(what);
@@ -378,7 +545,7 @@ fn a_coil_of_round_wire_is_turned_and_not_grazed() {
                 matches!(
                     why,
                     BooleanError::CurvedPairUnsupported {
-                        site: PairRefusalSite::ScrewStand,
+                        site: PairRefusalSite::ScrewStand(_),
                         ..
                     }
                 ),

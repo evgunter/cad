@@ -5216,9 +5216,10 @@ impl<T: Decide> Leg<T> {
     /// that is read here (**`RingPathRead::OneCurve`**). Two carriers of one
     /// statement are one curve; two lines are read at `other`'s ends, two
     /// conics by [`geom::Conic::pairing_gap`], and two splines of one basis by
-    /// their poles ([`geom::NurbsCurve3::poles_apart`]), as a line of a screw's wall's
-    /// chart is stated once by the sweep that built it and once by a section
-    /// along it.
+    /// their poles ([`geom::NurbsCurve3::poles_apart`]), run the same way or one
+    /// of them reversed: a line of a screw's wall's chart is stated once by the
+    /// sweep that built it and once by a section along it, whose chord may run
+    /// against the edge.
     fn along(&self, other: &Self, band: Band) -> Result<Option<(T, T)>, Indeterminate> {
         let read = self.gap_and_run(other);
         let Some((gap, run)) = read else {
@@ -5254,7 +5255,12 @@ impl<T: Decide> Leg<T> {
             let named = |t| self.carrier.param_of(&other.carrier, t);
             (T::zero(), (named(t0)?, named(t1)?))
         } else if let (geom::Curve3::Nurbs(one), geom::Curve3::Nurbs(two)) = (one, two) {
-            (one.poles_apart(two)?, (t0, t1))
+            // A copy of an edge that runs against it is its curve reversed.
+            let as_stated = one.poles_apart(two).map(|gap| (gap, (t0, t1)));
+            as_stated.or_else(|| {
+                let gap = one.poles_apart(&two.reversed())?;
+                Some((gap, (T::zero() - t0, T::zero() - t1)))
+            })?
         } else {
             return None;
         };
@@ -7284,6 +7290,38 @@ mod spline_loop_row {
             };
             let held = super::loop_holds_outer(&body, face(old), old, walled, band);
             assert!(matches!(held, Ok(false)), "{held:?}");
+        }
+    }
+
+    /// **Two edges along one spline wall off a piece of no width, whichever
+    /// way the second states it**: a copy with its poles a rounding off, run
+    /// up the first as it is stated and run back on its own reversal. Beside a
+    /// spline of other poles the piece has width. Without the reversal, the
+    /// second reads as another curve.
+    #[test]
+    fn a_spline_and_its_copy_run_back_bound_no_width() {
+        use geom_core::spline::KnotVector;
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let curve = |lift: f64| {
+            let poles = [(0.0, 0.0), (1.0, 2.0), (3.0, 1.0), (4.0, 3.0)];
+            let poles = poles.map(|(x, y)| geom_core::Point3::new(x, y + lift, 0.0));
+            let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.4, 1.0, 1.0, 1.0], 2).unwrap();
+            geom::NurbsCurve3::new(knots, poles.to_vec(), vec![1.0; 4]).unwrap()
+        };
+        let leg = |edge, curve: geom::NurbsCurve3<f64>, params, forward| super::Leg {
+            edge: slotmap::KeyData::from_ffi(edge).into(),
+            carrier: geom_brep::StatedCurve::new(geom::Curve3::Nurbs(curve.into())),
+            params,
+            forward,
+        };
+        let there = || leg(1, curve(0.0), (0.2, 0.7), true);
+        for (off, thin) in [(1e-12, true), (0.1, false)] {
+            let stated = leg(2, curve(off), (0.2, 0.7), false);
+            let reversed = leg(2, curve(off).reversed(), (-0.7, -0.2), true);
+            for back in [stated, reversed] {
+                let width = super::LoopLegs(vec![there(), back]).sliver_width(band);
+                assert_eq!(width.unwrap().is_some(), thin, "{off:e} off");
+            }
         }
     }
 }

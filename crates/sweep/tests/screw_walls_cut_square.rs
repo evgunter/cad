@@ -502,7 +502,10 @@ fn a_block_just_past_the_end_takes_nothing() {
 /// crest or its root, and a plane in the band of the thread's own end.
 #[test]
 fn what_is_not_cut_square_is_refused() {
-    const WIDER: &str = "wider or thinner than the thread is at its crest and at its root";
+    use topo::ScrewMeets::{Along, Corner, Crosses};
+    // The walls at the crest or the root run along such a bar, and those
+    // beside them have a corner on it: the first that is read is named.
+    const WIDER: &str = "wider or thinner than it is by a hundredth of its radius";
     let eps = tol().eps();
     let pose = Pose::upright();
     let thread = pose.thread((0.1 * P, 1.0), (0.0, 2.0 * P));
@@ -515,31 +518,39 @@ fn what_is_not_cut_square_is_refused() {
         (
             "a plane that leans",
             leaning.plate((0.5 * P, 1.5 * P)),
+            &[Crosses][..],
             "are square to",
         ),
         (
             "a bore at the root",
             pose.bar(R - DEPTH, (-P, 3.0 * P)),
+            &[Along, Corner],
             WIDER,
         ),
-        ("a bore at the crest", pose.bar(R, (-P, 3.0 * P)), WIDER),
+        (
+            "a bore at the crest",
+            pose.bar(R, (-P, 3.0 * P)),
+            &[Along, Corner],
+            WIDER,
+        ),
         (
             "a shank at the crest",
             pose.bar(R, (2.0 * P, 3.0 * P)),
+            &[Along, Corner],
             WIDER,
         ),
     ];
-    for (what, tool, says) in crosses {
+    for (what, tool, meets, says) in crosses {
         let (refused, general) = general_routes_of(|| topo::subtract(&thread, &tool, tol()));
         assert!(none_but_a_ray(&general), "{what}: {general:?}");
         let why = refused.expect_err(what);
         assert!(
             matches!(
-                why,
+                &why,
                 BooleanError::CurvedPairUnsupported {
-                    site: topo::PairRefusalSite::ScrewStand,
+                    site: topo::PairRefusalSite::ScrewStand(met),
                     ..
-                }
+                } if meets.contains(met)
             ),
             "{what}: {why:?}"
         );

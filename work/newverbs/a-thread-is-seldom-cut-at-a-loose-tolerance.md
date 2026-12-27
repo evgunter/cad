@@ -1,12 +1,21 @@
 ---
 id: a-thread-is-seldom-cut-at-a-loose-tolerance
 kind: issue
-title: An M6 thread's flanks are not cut by a cylinder at a tolerance of 1e-7 or looser
+title: A fine thread's flanks, or any thread's at a loose tolerance, are not cut by a cylinder
 status: open
 opened: 2026-12-26
 priority: P1
 cost: M
 ---
+
+A cylinder between root and crest cuts a thread's flanks where the pitch
+squared over the radius is more than about 4e4 times the tolerance, and
+refuses below that. At the default 1e-9 every ISO coarse and fine size tried
+from M2 to M30 is cut, and a pitch of 0.5 mm is up to a diameter of 12 mm but
+not from 14 mm, and one of 0.75 mm up to 20 mm but not at 30 mm. A flank falls
+to the root over a third of a turn, so the finer the thread, the smaller the
+angle at which its end's edge meets the cylinder. The way through is a tighter
+tolerance.
 
 At a tolerance of 1e-7 a cylinder about an M6 x 1 thread's axis, between root
 and crest, does not cut its flanks: of 40 random booleans of 1 to 3 turns, the

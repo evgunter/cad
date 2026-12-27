@@ -5480,7 +5480,7 @@ fn row_meetings<T: Decide>(
         .into_iter()
         .filter_map(|h| x.face_of_half_edge(h))
         .find_map(|f| {
-            let wall = x.proven_face(f).expect_described();
+            let wall = x.proven_face(f).surface().ok()?;
             wall.screw()?;
             let row = chart_line_of((x, f), edge)
                 .filter(|line| line.axis == geom_brep::ssi::ChartAxis::V)?;
@@ -5495,6 +5495,26 @@ fn row_meetings<T: Decide>(
                 })
                 .collect()
         })
+}
+
+/// **Where an edge of each body meet, one a row of a screw's wall and the
+/// other on a cylinder about the screw's axis**: at that wall's columns there
+/// ([`row_meetings`]), whichever of the two is the row, since the other lies
+/// on the cylinder. `None` for any other two edges.
+fn rim_meetings<T: Decide>(
+    one: (&Body<T>, EdgeKey),
+    other: (&Body<T>, EdgeKey),
+    band: Band,
+) -> Option<Vec<Point3<T>>> {
+    let against = |row: (&Body<T>, EdgeKey), (b, edge): (&Body<T>, EdgeKey)| {
+        let of = b.proven_edge(edge);
+        [of.record().he_plus, of.record().he_minus]
+            .into_iter()
+            .filter_map(|h| b.face_of_half_edge(h))
+            .filter_map(|f| b.proven_face(f).surface().ok())
+            .find_map(|cylinder| row_meetings(row, cylinder, band))
+    };
+    against(one, other).or_else(|| against(other, one))
 }
 
 /// Whether `edge` of `wall`, a screw's face of `y`, is a column of its chart
@@ -5671,14 +5691,20 @@ fn spline_face<T: Decide + crate::props::AtRestPolicy>(
         return Ok(CurvedEvent::None);
     }
     let swept = Span::new(curve.carrier(), curve.params());
-    let elsewhere = |edge| match &screw {
-        Some(AgainstScrew::Columns(known)) => column_is_known((y, face), edge, known, band),
-        // A column climbs all along, so the edge past an end of the wall comes
-        // to it at its end alone, which the row there holds too.
-        Some(AgainstScrew::Boundary) => column_of((y, face), edge).is_some(),
-        Some(AgainstScrew::Clear) | None => false,
+    let known = |edge| {
+        let elsewhere = match &screw {
+            Some(AgainstScrew::Columns(known)) => column_is_known((y, face), edge, known, band),
+            // A column climbs all along, so the edge past an end of the wall
+            // comes to it at its end alone, which the row there holds too.
+            Some(AgainstScrew::Boundary) => column_of((y, face), edge).is_some(),
+            Some(AgainstScrew::Clear) | None => return None,
+        };
+        if elsewhere {
+            return Some(Vec::new());
+        }
+        rim_meetings((x, edge_key), (y, edge), band)
     };
-    match read_boundary(y, face, &swept, &elsewhere, band)? {
+    match read_boundary(y, face, &swept, &known, band)? {
         Some(Ok(HeldBoundary::Meets { t, held })) => {
             let p = curve.carrier().eval(t);
             match crate::contain::curved_boundary_containment(y, face, p, band)
@@ -6250,6 +6276,7 @@ fn interior<T: crate::props::AtRestPolicy>(
         face,
         curve.carrier(),
         curve.params(),
+        &|other| rim_meetings((x, edge_key), (y, other), band),
         band,
     )?;
     match (read, on_carrier) {
@@ -6602,6 +6629,7 @@ fn lying_on<T: Decide + crate::props::AtRestPolicy>(
             face,
             curve.carrier(),
             curve.params(),
+            &|other| rim_meetings((x, edge_key), (y, other), band),
             band,
         )? {
             BoundaryCrossing::At {

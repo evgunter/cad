@@ -9,7 +9,7 @@ cost: H
 ---
 
 A shank of the crest's own radius joined on the thread's end refuses
-(`PairRefusalSite::ScrewStand`), and so do a blank of that radius less a die
+(`PairRefusalSite::ScrewStand`, `ScrewMeets::Along`), and so do a blank of that radius less a die
 and a bore of the root's. It is the ordinary bolt, drawn by its nominal size.
 The way through that the refusal names works, and was run on M6 x 1: a shank
 2 um wider or thinner than the crest joins, and a blank as much wider cuts.
@@ -28,6 +28,12 @@ stays at its radius for a stretch, so there is no column to cut in. The gate
 (`boolean::reduce::first_unsupported_pair`) refuses it where the two touch at
 an end too, since the shank's rim then runs along the crest's end arc and the
 two walls meet smoothly there.
+
+A radius at any other corner of the section, a bend halfway up a flank, is
+refused by name too (`ScrewMeets::Corner`): there the edge that two walls share
+lies along the cylinder, and each wall's column is an end of its chart. A
+radius a micrometre off cuts, and a shank of the corner's own radius that only
+stands on the thread's end is joined.
 
 **What a try at it found.** The commit `dd05076dbfb`, whose parent chain is
 this branch's and which the next commit takes back, builds the joined shank.
