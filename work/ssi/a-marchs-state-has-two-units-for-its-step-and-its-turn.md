@@ -15,7 +15,7 @@ rungs read them too. A stretched chart weighs one direction against another. Bes
 touch that multiplies the ratio of the curvatures that the settle zigzags by, and the
 settle spends its count.
 
-**What it costs.** Of 432 rods grazing strips stretched 10 to 60 times, at ε 1e-9,
+**What it costs.** Of 432 rods grazing strips stretched 3, 10, 30 and 100 times, at ε 1e-9,
 286 give their one loop. With the settle's correction taken the shortest in metres
 318 do: 46 that nothing else answers, and 14 that it loses. (The review of PR 11815,
 `review/settle-idle-rule/report.md` at `519407401c`, M1 to M3, m1, m8, S5, S6.)

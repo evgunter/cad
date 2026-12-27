@@ -730,8 +730,9 @@ mod tests {
     /// **A point at the coincidence threshold itself is refused in band, for
     /// a few hundred pieces**: a straight run whose nearest point stands past
     /// the threshold by a part in 1e12, over enough of it that no halving
-    /// would clear it. Red with [`crate::pieced_arc`]'s `FINEST` at a quarter
-    /// of what it is.
+    /// would clear it. Red at 1e-9 and at the least ε with
+    /// [`crate::pieced_arc`]'s `FINEST` at a quarter of what it is; at 1e-6
+    /// that reads 491 pieces, within the row's bound.
     #[test]
     fn a_point_at_the_threshold_refuses_in_band() {
         let band = Band::linear(Tol::witness()).unwrap();
@@ -747,26 +748,43 @@ mod tests {
 
     /// **Over a box the halving stops where it gains nothing.** A hundred
     /// metres out a coordinate's own width is past the finest length at the
-    /// least ε, and no piece is ever shown to be that short. The run is
-    /// refused in band for a few hundred pieces there too, and a point well
-    /// within the threshold reads `On`.
+    /// least ε, and no piece is ever shown to be that short. A point a
+    /// hundredth of ε within the threshold of a curved arc is read or
+    /// refused there for a few hundred pieces too, and one a tenth within
+    /// reads `On`. Red at the least ε, each arc's walk past its budget, with
+    /// a halving that stops only at a piece shown shorter than
+    /// [`crate::pieced_arc`]'s `FINEST`; at 1e-6 and 1e-9 no width is past
+    /// it, and that stop reads as this one.
     #[test]
     fn a_box_far_out_is_not_halved_past_its_own_width() {
         let band = Band::linear(Tol::witness()).unwrap();
         let f = <Interval as geom_core::Real>::from_f64;
-        let q = Point3::new(f(100.0), f(0.0), f(Z));
-        let run = |frac: f64| {
-            let off = frac * band.zero();
-            let k = polyline::<Interval>(&[(99.69, off), (100.2, off)]);
-            Counted::read(k, q, band)
-        };
-        for frac in [0.9, 1.0 + 1.0e-12, 1.5] {
-            let (read, pieces) = run(frac);
-            assert!(pieces <= 1024, "{frac}: {pieces} pieces, {read:?}");
-            assert!(
-                matches!(read, Ok(ArcHit::On(_))) == (frac < 1.0) && read != Ok(ArcHit::Off),
-                "{frac}: {read:?}"
-            );
+        for (rise, t) in [(0.1, 0.21), (0.2, 0.21), (0.3, 0.61)] {
+            let arc = geom::NurbsCurve3::new(
+                geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2)
+                    .unwrap(),
+                [(99.7, 0.0), (100.0, rise), (100.3, 0.0)]
+                    .map(|(x, y)| Point3::new(x, y, Z))
+                    .to_vec(),
+                vec![1.0; 3],
+            )
+            .unwrap();
+            let (p, along) = (arc.eval(t), arc.deriv(t).normalize());
+            let lifted = Arc::new(arc.fixture_at(f));
+            for frac in [0.9, 0.99] {
+                let off = frac * band.zero();
+                let q = Point3::new(f(p.x - along.y * off), f(p.y + along.x * off), f(Z));
+                let k = SplineArc::new(&lifted, (f(0.0), f(1.0))).expect("a forward span");
+                let (read, pieces) = Counted::read(k, q, band);
+                assert!(
+                    pieces <= 512,
+                    "rise {rise}, {frac}: {pieces} pieces, {read:?}"
+                );
+                assert!(
+                    matches!(read, Ok(ArcHit::On(_))) || (frac > 0.9 && read != Ok(ArcHit::Off)),
+                    "rise {rise}, {frac}: {read:?}"
+                );
+            }
         }
     }
 

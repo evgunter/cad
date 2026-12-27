@@ -80,5 +80,7 @@ to `ssi/a-marchs-state-has-two-units-for-its-step-and-its-turn`.
 **Not done of what this row asked**: the cost before was not measured, and neither
 was how many settles ended on `Stall`. After, one that never reaches its target costs
 256 corrections, about 2.6 ms, and spent counts are about 0.1% of the time of the 363
-sweep tests that settle at all. That was measured with the settle's correction the
-shortest in metres, which is not what landed.
+sweep tests that settle at all, at ε 1e-9. That was measured with the settle's
+correction the shortest in metres, which is not what landed, and those tests hold no
+graze at the least ε, where two settles in five spend the count
+(`a-graze-at-the-least-epsilon-spends-the-settles-count-on-two-in-five`).

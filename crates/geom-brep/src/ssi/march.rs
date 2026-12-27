@@ -469,7 +469,10 @@ impl MarchTol {
 /// one lowest and the next, and where the surfaces come near and do not meet
 /// it does too. The corrections go up with the ratio of the two curvatures (in
 /// the state's own units), and from about 60 some settles beside a touch spend
-/// the count, their residual long within ε.
+/// the count, their residual long within ε. So do many at the least ε for
+/// another reason: the target lies near the rounding of the wall's own point,
+/// and a lowest state there need not reach it
+/// (`work/oneround/a-graze-at-the-least-epsilon-spends-the-settles-count-on-two-in-five.md`).
 // work-bound: construction — the state of least residual is the one handed back
 pub const SSI_NEWTON_ITERS: usize = 256;
 

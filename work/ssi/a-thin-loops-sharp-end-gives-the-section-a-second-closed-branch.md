@@ -16,14 +16,14 @@ it. The second passes the certificate, being within ε of both surfaces, and sta
 up to 41 ε off the curve.
 
 The review of PR 11815 found it (`review/settle-idle-rule/report.md` at
-`519407401c`, M1). Of its poses main does it on 36 of 384 at ε 1e-6 and 4 of 432 at
-1e-9. **Whether a body shows it is not known, and it is P0 if one does.**
+`519407401c`, M1; counts at `ddc76748ce`, N4). Of its strips main does it on 4 of 384
+at ε 1e-6, 3 of 432 at 1e-9 and 2 of 432 at the least ε, and on 2 of 96 walls at 1e-6. **Whether a body shows it is not known, and it is P0 if one does.**
 
 ## Its poses
 
 Two that main answers rightly, and that gave a second branch when the settle's
 correction was taken as the shortest in metres (`march.rs`, `settle`). Main's own
-poses are others and are not listed in the report: find them first, by its grid.
+are listed after the row.
 
 - A strip 2 m by 1/15 m with unit knots, a rod of radius 0.2 along `y`, 0.01 m deep,
   ε 1e-6: a second branch of 0.19 m, up to 15.6 ε off. The row below.
@@ -67,6 +67,22 @@ fn a_rod_grazing_a_long_strip_meets_it_in_one_loop() {
         .unwrap();
     assert_eq!(found.branches.len(), 1);
 }
+```
+
+**Main's own**, in the review's names: `k` the chart's stretch, `h` the bulge, `v` the
+long axis, then the rod's radius, its depth in ε and its axis, and the branches' lengths.
+The review did not trace each extra loop against the true curve.
+
+```
+1e-6  k30  h0.4  v r 0.02 depth 10000 y   0.112, 1.265 m
+1e-6  k30  h0.1  v r 0.2  depth 1000  y   5 loops, 0.170 to 0.800 m
+1e-6  k30  h0.1  v r 0.2  depth 10000 y   0.326, 2.535 m
+1e-6  k100 h0.02 v r 0.2  depth 1000  y   8 loops, 0.209 to 1.789 m
+1e-9  k30  h0.02 v r 0.02 depth 10000 y   0.005, 0.179 m
+1e-9  k100 h0.02 v r 0.02 depth 1000  y   0.004, 0.057 m
+1e-9  k100 h0.02 v r 0.2  depth 10000 y   4 loops, 0.013 to 0.179 m
+1e-6  wall 2 m square, v knots [0, 100], r 0.005 depth 1000 along x   5 loops
+1e-6  the same wall, r 0.02 depth 30 along x                          3 loops
 ```
 
 ## To find
