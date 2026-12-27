@@ -2,10 +2,12 @@
 id: circle-torus-root-slack-divides-by-a-spread-sine-read-off-its-cosine
 kind: issue
 title: The circle x torus root slack divides by sin_spread = sqrt(1 - c^2), whose own rounding floors at sqrt(2u) near a tangent root, where the acos linearisation it serves has already failed
-status: open
+status: closed
 opened: 2026-10-13
 priority: P2
 cost: E
+closed: 2026-12-26
+branch: oneround/conic-root-slacks
 ---
 
 Found by the review of PR 5004 (`pcert/cone-section-interval-beta`),
@@ -43,3 +45,10 @@ a tangent root showing the slack's verdict there.
 - Moved to HONEROOT (`work/honeroot/`) by `git mv`, id and body unchanged: whose charter is the boolean's root doors and sector readers and their margins. CLEAVE measured 270.5 budget points against 30 and split on its priority seam (Ev, in chat, 2026-10-26).
 
 Moved from HONEROOT to GERM on 2026-11-20, by `git mv`, when HONEROOT merged into GERM: HONEROOT held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one GERM carries.
+
+## Closed
+
+The slack is gone, and no root of the parallel arm is an `acos` of its
+quotient: each is placed on the torus's residual between two points the
+pose decided
+(`a-conic-walks-tangent-pose-reaches-to-the-rounding-reach-handed-down-from-a-tol`).
