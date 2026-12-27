@@ -19,9 +19,11 @@
 //!   area is its sphere face's times the mean over its own two latitudes
 //!   ([`mean_stretch`]), which keeps a narrow band's digits.
 //!
-//! **Which faces.** Those of any loops whose edges are parallels and
-//! meridians. A face with an edge aslant refuses by its kind. *Not yet*
-//! (`work/ovoid/a-spheroid-face-measures-with-any-loops.md`).
+//! **Which faces.** Those of any loops whose edges are plane sections. The
+//! closed form reads parallels and meridians. A face with any other is read
+//! by the certified quadrature ([`aslant`]), and refuses by its kind where
+//! no quadrature is held: *not yet* at a dual
+//! (`work/ovoid/a-spheroid-face-with-an-edge-aslant-is-not-measured-at-a-dual.md`).
 //!
 //! **Lengths.** The carry back multiplies a length by between `1`, across
 //! the axis, and `a/c`, along it. What says that a length is nothing (an
@@ -404,8 +406,9 @@ impl<T: Decide> OnSphere<T> {
     }
 
     /// **The face's two extreme latitudes, where it is an iso rectangle on
-    /// the side its bit says**, and `None` where it is not. A rim whose interior is above it bounds
-    /// the face from below, and one whose interior is below it from above.
+    /// the side its bit says**, and `None` where it is not. A rim whose
+    /// interior is above it bounds the face from below, and one whose
+    /// interior is below it from above.
     /// The face is a rectangle where the first are all at one latitude
     /// `lo`, the second at one latitude `hi`, and no edge leaves `[lo,
     /// hi]`. With none of the first the face runs to the south pole, and
