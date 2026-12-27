@@ -37,6 +37,7 @@ pub(super) struct Image<T: Real> {
 
 /// **The sphere's circle read for an edge**, over the sphere's radius: at
 /// `height` along its axis from the centre, with `radius² + height² = 1`.
+#[derive(Clone, Copy)]
 pub(super) struct Round<T: Real> {
     /// Its axes, about the sphere's centre.
     pub(super) frame: Frame<T>,
@@ -63,15 +64,19 @@ pub(super) struct Slack<T> {
 impl<T: Real> Round<T> {
     /// **The circle of the sphere that `image` is read as**, about
     /// `centre`: the plane circle of its own radius about the foot of its
-    /// centre on the axis that it is read about ([`Image::axis`]), carried
-    /// to the sphere along its radii. On a plane section it is the image.
-    /// Both methods read an edge by this one.
+    /// centre on `axis`, carried to the sphere along its radii. On a plane
+    /// section it is the image, about its plane's normal.
     #[expect(
         clippy::disallowed_methods,
         reason = "the image's axes, square to the band that the edge is on the spheroid to: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
     )]
-    pub(super) fn of(image: &Image<T>, centre: Point3<T>, radius: T) -> Self {
-        let frame = Frame::new(centre, image.axis(), image.p);
+    pub(super) fn about_axis(
+        image: &Image<T>,
+        axis: Vec3<T>,
+        centre: Point3<T>,
+        radius: T,
+    ) -> Self {
+        let frame = Frame::new(centre, axis, image.p);
         let height = image.c.dot(frame.axis());
         // Its reach from the centre is a radius but for `off`'s share, so
         // each is itself less what that takes, and rounds once.
@@ -85,6 +90,11 @@ impl<T: Real> Round<T> {
             radius: radius - radius * less,
             stray: outside.abs() + image.off_the_circle(&frame, height, radius),
         }
+    }
+
+    /// It about the axis that both methods read an edge by ([`Image::axis`]).
+    pub(super) fn of(image: &Image<T>, centre: Point3<T>, radius: T) -> Self {
+        Self::about_axis(image, image.axis(), centre, radius)
     }
 
     /// **The great circle that a meridian's `image` is read as.** Its radius
@@ -127,7 +137,7 @@ impl<T: Real> Image<T> {
     /// is read about its centre and a great one about its normal. The sum,
     /// `r²·m + h·c` where `r² + h²` is 1, is `m` and `h` times what the
     /// centre is off it.
-    fn axis(&self) -> Vec3<T> {
+    pub(super) fn axis(&self) -> Vec3<T> {
         let square = self.n.norm_squared();
         let along = self.c.dot(self.n);
         self.n + self.n.cross(self.c.cross(self.n)) * (along / square)
@@ -247,8 +257,8 @@ impl<T: Decide> Stretch<T> {
     ///
     /// The flux is the volume closed to the boundary itself, whichever way
     /// the strip is carried, to the second order: the cone over the strip
-    /// from `b` to `x`, on an arm of `2a` at most, which no face is known to
-    /// need more than half of.
+    /// from `b` to `x`, on an arm of `2a` at most. An edge that stands
+    /// off across itself needs `a`, and no face is known to need more.
     pub(super) fn slack(self, strips: T) -> Slack<T> {
         let (a, two) = (self.radius.get(), T::from_f64(2.0));
         let strips = a.powi(2) * strips;
@@ -333,10 +343,11 @@ mod tests {
     /// **What a strip is held at is what an edge off its spheroid adds**, to
     /// the second order: a parallel moved off the sphere across itself and
     /// along its radius, by as much as its own radius beside a pole, against
-    /// the area to its feet. The feet are Newton's, and the area between two
+    /// the area to its feet, and the volume that it is closed by. The feet are Newton's, and the area between two
     /// parallels is the closed form's.
     ///
-    /// Mutant: the strip's second order left out.
+    /// Mutants: the strip's second order left out; the flux's arm at a
+    /// quarter of its own.
     #[test]
     fn a_strip_is_held_to_its_second_order() {
         for polar in [0.3, 1.0, 1.5, 3.0] {
@@ -363,11 +374,20 @@ mod tests {
                     let middle = 0.5 * (h + sin);
                     let w = (square + (1.0 - square) * middle * middle).sqrt();
                     let moved = core::f64::consts::TAU * (w * rise).abs();
+                    // The cone over the strip from the circle to the image,
+                    // twice over: three volumes.
+                    let cone = core::f64::consts::PI * (2.0 * radius + off * out);
+                    let cone = polar * cone * (radius * z - x * sin).abs();
                     let held = by.slack(by.strip(pt(off), pt(radius), Interval::tau()));
                     assert!(
                         moved <= held.area.hi() * (1.0 + 1e-6),
                         "{polar} {radius} {turn}: {moved:e} past {:e}",
                         held.area.hi()
+                    );
+                    assert!(
+                        cone <= held.flux.hi() * (1.0 + 1e-6),
+                        "{polar} {radius} {turn}: a flux {cone:e} past {:e}",
+                        held.flux.hi()
                     );
                 }
             }

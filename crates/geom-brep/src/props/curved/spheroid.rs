@@ -191,7 +191,7 @@ impl<T: Decide> Stretch<T> {
         )?;
         let meridian = round == Sign::Zero;
         let image = self.image(conic);
-        let read = if meridian {
+        let (read, by_plane) = if meridian {
             // The section's extent along the axis and out from it, `c` and
             // `a` on a meridian; and `(c² − a²)·sin φ·cos φ` of one turned
             // by `φ`, whose points stand `(c − a)·φ` off at most.
@@ -216,7 +216,8 @@ impl<T: Decide> Stretch<T> {
                 Premise::Inventory,
             )?;
             // The stretch keeps a plane through the axis, to the band.
-            Round::great(&image, frame.turned_onto(image.p).with_origin(self.center))
+            let round = Round::great(&image, frame.turned_onto(image.p).with_origin(self.center));
+            (round, round)
         } else {
             let Curve3::Circle(circle) = e.carrier else {
                 return Err(other);
@@ -228,26 +229,33 @@ impl<T: Decide> Stretch<T> {
                 band,
                 Premise::OnSurface,
             )?;
-            Round::of(&image, self.center, circle.radius() / radius)
+            let of = |axis| Round::about_axis(&image, axis, self.center, circle.radius() / radius);
+            (of(image.axis()), of(image.n))
         };
         // The iso circle that it is decided to be: that one turned about the
         // centre, and moved along its axis.
         let axis = read.frame.axis();
-        let (iso, turned) = if meridian {
+        let axis_off = |read: &Round<T>| {
+            let axis = read.frame.axis();
+            if meridian {
+                axis.dot(k).abs() + read.height.abs()
+            } else {
+                axis.cross(k).norm()
+            }
+        };
+        let iso = if meridian {
             let across = axis - k * axis.dot(k);
             let about = Frame::new(self.center, across, read.frame.u_ref());
-            (
-                Round::great_about(about),
-                axis.dot(k).abs() + read.height.abs(),
-            )
+            Round::great_about(about)
         } else {
             let up = k * axis.dot(k).select_le_zero(-T::one(), T::one());
             let about = Frame::new(self.center, up, read.frame.u_ref());
-            (read.about(about), axis.cross(k).norm())
+            read.about(about)
         };
         Ok(IsoEdge {
             iso: self.placed(e, &iso)?,
-            carried: self.read_as(e, &read, turned)?,
+            carried: self.read_as(e, &read, axis_off(&read))?,
+            by_plane: self.read_as(e, &by_plane, axis_off(&by_plane))?,
         })
     }
 
@@ -294,18 +302,20 @@ impl<T: Decide> Stretch<T> {
         held: &[Point3<T>],
         band: Band,
     ) -> Result<IsoFace<T>, PropsError> {
-        let (mut iso, mut carried) = (Vec::new(), Vec::with_capacity(loops.len()));
+        let mut iso = Vec::new();
+        let (mut carried, mut by_plane) = (Vec::new(), Vec::new());
         for lp in loops {
-            let (own, images): (Vec<_>, Vec<_>) = self
-                .edges(lp, band)?
-                .into_iter()
-                .map(|e| (e.iso, e.carried))
-                .unzip();
-            iso.extend(own);
-            carried.push(images);
+            let (mut own, mut planes) = (Vec::new(), Vec::new());
+            for e in self.edges(lp, band)? {
+                iso.push(e.iso);
+                own.push(e.carried);
+                planes.push(e.by_plane);
+            }
+            carried.push(own);
+            by_plane.push(planes);
         }
-        let on = self.on_sphere(carried, held);
-        Ok(IsoFace { on, iso })
+        let [on, by_planes] = [carried, by_plane].map(|loops| self.on_sphere(loops, held));
+        Ok(IsoFace { on, by_planes, iso })
     }
 
     /// The face whose loops the sphere reads as these.
@@ -327,6 +337,8 @@ impl<T: Decide> Stretch<T> {
 /// **An edge decided a parallel or a meridian**, as the sphere reads it.
 struct IsoEdge<T: Real> {
     carried: Carried<T>,
+    /// It about its image's own plane's normal ([`IsoFace::by_planes`]).
+    by_plane: Carried<T>,
     /// The iso circle itself. What asks which family an edge is of, and at
     /// which latitude, reads this one: it is that exactly, so nothing on the
     /// sphere decides again, in other metres, what the spheroid's decided.
@@ -481,6 +493,11 @@ impl<T: Decide> OnSphere<T> {
 /// reads.
 pub(super) struct IsoFace<T: Real> {
     on: OnSphere<T>,
+    /// The same face, each edge about its image's own plane's normal. An
+    /// enclosure of that is the narrower one, and of an edge that leans in
+    /// the band the sphere may refuse it. So it decides nothing, and is met
+    /// where it answers.
+    by_planes: OnSphere<T>,
     /// Its edges as iso circles ([`IsoEdge::iso`]), over every loop.
     iso: Vec<LoopEdge<T>>,
 }
@@ -543,6 +560,7 @@ impl<T: Decide> IsoFace<T> {
     /// own area closes them.
     fn over_the_poles(
         &self,
+        on: &OnSphere<T>,
         b: &super::LinearBoundary<T, UnitLevel<T>>,
         region: &super::SphereRegion<T>,
         sense: crate::FaceSense,
@@ -555,7 +573,7 @@ impl<T: Decide> IsoFace<T> {
             .zip(&b.sides)
             .filter(|&(_, side)| *side == IsoFamily::V)
             .map(|(e, _)| e.t1 - e.t0);
-        let joins = self.on.joins(region).sum;
+        let joins = on.joins(region).sum;
         let sum = parallels.zip(&b.rims).fold(joins, |sum, (turn, rim)| {
             let turn = match rim.d_u_sign {
                 NonzeroSign::Positive => turn,
@@ -665,19 +683,50 @@ impl<T: Decide> IsoFace<T> {
         {
             return Err(PropsError::DegenerateFace);
         }
+        // No budget is held here, so what this reads is charged to none.
         self.on.edges_apart(band, &mut 0)?;
         let anchor = loops_anchor(loops).ok_or(PropsError::DegenerateFace)?;
         let vector_area = loops_vector_area(loops, anchor.lever)?;
-        let slack = by.slack(self.on.strips);
+        let about = anchor.from(Point3::origin()).dot(vector_area);
+        let of = |on: &OnSphere<T>, region: &super::SphereRegion<T>| {
+            let [bulk, area] = self.read_by(on, region, &b, rectangle, sense);
+            [about + bulk, area]
+        };
+        let [flux, area] = of(&self.on, &region);
+        let second = core::cell::OnceCell::new();
+        let second = || {
+            *second.get_or_init(|| {
+                let region = self.by_planes.region(sense, band).ok()?;
+                Some(of(&self.by_planes, &region))
+            })
+        };
+        Ok(FaceContribution {
+            flux: T::meet_readings(flux, || second().map_or(flux, |[flux, _]| flux)),
+            area: T::meet_readings(area, || second().map_or(area, |[_, area]| area)),
+        })
+    }
+
+    /// The face's flux about its anchor and its area, by the edges that `on`
+    /// reads and the region that they bound.
+    fn read_by(
+        &self,
+        on: &OnSphere<T>,
+        region: &super::SphereRegion<T>,
+        b: &super::LinearBoundary<T, UnitLevel<T>>,
+        rectangle: Option<[UnitLevel<T>; 2]>,
+        sense: crate::FaceSense,
+    ) -> [T; 2] {
+        let by = on.by;
+        let slack = by.slack(on.strips);
         // Read at every scalar, though only one that meets uses it on a
         // rectangle: it mints a name at a symbolic one.
-        let poles = self.over_the_poles(&b, &region, sense) + slack.area;
+        let poles = self.over_the_poles(on, b, region, sense) + slack.area;
         let area = match rectangle {
             Some([lo, hi]) => {
                 // A join moves a side of the rectangle over at most half a
                 // turn's length or a parallel's whole one, and the mean
                 // reads what that takes in at another latitude's element.
-                let aside = T::tau() * self.on.joins(&region).length;
+                let aside = T::tau() * on.joins(region).length;
                 let parts = (by.ratio() - T::one()).abs() * by.radius.get().powi(2);
                 let mean = mean_stretch(by.ratio(), lo, hi);
                 // Each holds the face with the edges' slack and not before
@@ -688,12 +737,7 @@ impl<T: Decide> IsoFace<T> {
             }
             None => poles,
         };
-        Ok(FaceContribution {
-            flux: anchor.from(Point3::origin()).dot(vector_area)
-                + by.ratio() * region.shape_term
-                + slack.flux,
-            area,
-        })
+        [by.ratio() * region.shape_term + slack.flux, area]
     }
 }
 

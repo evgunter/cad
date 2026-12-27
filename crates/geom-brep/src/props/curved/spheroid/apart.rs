@@ -126,6 +126,18 @@ impl<T: Real> Arc<T> {
         (0..PIECES).map(move |i| self.over(from + half * T::integer(2 * i + 1), half))
     }
 
+    /// Its first quarter turn from an end, or as much as it has, and what is
+    /// left of it, which may be the other end alone.
+    fn from_end(self, end: usize) -> [Self; 2] {
+        let near = self.half.min(T::pi() * T::from_f64(0.25));
+        let left = (self.half - near).max(T::zero());
+        let inward = |turn: T| if end == 0 { turn } else { -turn };
+        [
+            self.over(self.mid - inward(self.half - near), near),
+            self.over(self.mid + inward(near), left),
+        ]
+    }
+
     /// How far a point of it is from its middle, at most.
     fn reach(&self) -> T {
         T::from_f64(2.0) * self.radius * (self.half * T::from_f64(0.5)).sin()
@@ -310,15 +322,16 @@ impl<T: Decide> Stretch<T> {
     /// either, since what one bends to the one side the other bends to the
     /// other.
     ///
-    /// Two arcs along one circle have no such side. They go on from each
-    /// other, a turn back being a cusp ([`super::super::require_cusps_free`]),
-    /// and are apart where they leave some of the circle's turn.
+    /// That is a distance to a plane, and so nothing where the planes all but
+    /// agree: two arcs along one circle, or that go on nearly straight. Those
+    /// are asked by their pieces ([`Self::go_on`]).
     fn part_once(
         self,
         p: &Arc<T>,
         q: &Arc<T>,
         [i, j]: [usize; 2],
         band: Band,
+        pairs: &mut usize,
     ) -> Result<(), PropsError> {
         // The way in from the vertex, along the parameter or against it.
         let inward = |end: usize, x: T| if end == 0 { x } else { -x };
@@ -334,26 +347,41 @@ impl<T: Decide> Stretch<T> {
         match read {
             Ok(Sign::Positive) => return Ok(()),
             Ok(Sign::Negative) => return Err(MEET),
-            // discard: not-a-search — held in `read`, and the answer unless the
-            // two are along one circle
+            // discard: not-a-search — held in `read`, and the answer where the
+            // pieces show nothing
             Ok(Sign::Zero) | Err(_) => {}
         }
-        let on = |arc: &Arc<T>, other: &Arc<T>| {
-            let plane = other.plane();
-            arc.pieces().all(|piece| {
-                let [over, under] = piece.clear_of(plane);
-                let most = (-over).max(-under);
-                self.beside(&piece, plane.n, most, band) != Ok(true)
-            })
-        };
-        if on(p, q) || on(q, p) {
-            let left = T::tau() - (p.half + q.half) * T::from_f64(2.0);
-            let least = self.radius.get() * self.ratio().min(T::one());
-            if self.side_of(left * p.radius.min(q.radius) * least, band)? == Sign::Positive {
-                return Ok(());
-            }
+        if self.go_on(p, q, [i, j], band, pairs)? {
+            return Ok(());
         }
         read.and(Err(MEET))
+    }
+
+    /// **Whether two arcs from one vertex are seen to go on from each other
+    /// there and to stay apart.** A quarter turn's chords are within an eighth
+    /// of a turn of where the arc leaves for. So where the two leave at over
+    /// a right angle, their first quarters meet at the vertex alone, and what
+    /// is left of each is apart from the other as any pair is.
+    fn go_on(
+        self,
+        p: &Arc<T>,
+        q: &Arc<T>,
+        [i, j]: [usize; 2],
+        band: Band,
+        pairs: &mut usize,
+    ) -> Result<bool, PropsError> {
+        let ([near_p, far_p], [near_q, far_q]) = (p.from_end(i), q.from_end(j));
+        // Each arc's way out through the vertex.
+        let out = |arc: &Arc<T>, end: usize| arc.ends()[1 - end].n;
+        let past = -out(p, i).dot(out(q, j)) * near_p.reach().min(near_q.reach());
+        let least = self.radius.get() * self.ratio().min(T::one());
+        if self.side_of(past * least, band) != Ok(Sign::Positive) {
+            return Ok(false);
+        }
+        for (p, q) in [(near_p, far_q), (far_p, near_q), (far_p, far_q)] {
+            self.pair_apart(&p, &q, band, pairs)?;
+        }
+        Ok(true)
     }
 
     /// Whether a plane shows the two apart. An escalation is kept in
@@ -431,7 +459,7 @@ impl<T: Decide> OnSphere<T> {
                     if i != *j || !joined {
                         by.pair_apart(p, q, band, pairs)?;
                     } else if let Some(at) = shared(e.tags, other.tags) {
-                        by.part_once(p, q, at, band)?;
+                        by.part_once(p, q, at, band, pairs)?;
                     }
                 }
                 edges.push((i, e));

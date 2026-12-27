@@ -462,9 +462,11 @@ fn an_interval_reading_holds_the_closed_form() {
     });
     // The widest is the thin strip of the spheroid ten times as wide as high,
     // far and tilted: the stretch takes the rounding of its edges' planes
-    // tenfold, and both the axis that an edge is read about and its height
-    // along it carry that.
-    assert!(worst.iter().all(|&width| width <= 7e3), "{worst:?}");
+    // over `c/a`, here tenfold and more on a flatter one. It is that wide
+    // with each edge about its own plane's normal, which the sphere refuses
+    // for some that lean in the band, and nearly twice as wide about the
+    // axis that both methods read.
+    assert!(worst.iter().all(|&width| width <= 4e3), "{worst:?}");
 }
 
 /// **A dual carries the derivative in the polar radius**, through equal
@@ -1416,6 +1418,57 @@ fn a_face_whose_edges_meet_has_no_measure() {
                             assert_eq!(met, over > 0.0, "{name}");
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+/// **A sector from a pole is measured at every turn**, by both methods and
+/// from each of its edges first: over half a turn, where the parallel passes
+/// a meridian's own circle again, and at half a turn to within any part of
+/// the band and past it, where the two meridians go on nearly straight
+/// through the pole and their planes tell neither from the other.
+///
+/// Mutants: two edges asked of one far end alone, either of them; two that go
+/// on nearly straight not asked by their pieces.
+#[test]
+fn a_sector_from_a_pole_is_measured_at_every_turn() {
+    let nearly = [0.0, 1e-10, 1e-9, 2e-9, 5e-9, 1e-8, 2e-8, 1e-7, 1e-5];
+    let turns = (nearly.iter()).flat_map(|x| [PI + x, PI - x]).chain([5.0]);
+    let turns: Vec<f64> = turns.collect();
+    for polar in [0.01, 0.1, 1.0, 1.5, 10.0, 100.0] {
+        let at = places()[0];
+        let (s, boxed) = (f64_at((1.0, polar), at), interval_at((1.0, polar), at));
+        for v in [-1.43, -0.3, 0.0, 1.1] {
+            let cap = s.measure(&s.face((South, At(v)), None), FaceSense::ALONG);
+            let cap = cap.unwrap().area / TAU;
+            for (i, &turn) in turns.iter().enumerate() {
+                let name = format!("{polar} {v} {turn}");
+                let corners = [(turn, At(v)), (0.0, At(v)), (0.0, South), (turn, South)];
+                for first in 0..4 {
+                    let mut corners = corners;
+                    corners.rotate_left(first);
+                    let got = s.measure(&[s.polygon(&corners)], FaceSense::ALONG);
+                    let got = got.unwrap_or_else(|e| panic!("{name}: {e}")).area;
+                    assert!((got - cap * turn).abs() <= 1e-11 * cap, "{name}: {got}");
+                }
+                let lp = boxed.polygon(&corners);
+                let got = boxed.measure(std::slice::from_ref(&lp), FaceSense::ALONG);
+                assert!(got.is_ok(), "{name}, boxed: {got:?}");
+                // The quadrature asks the same, and is the row's cost.
+                if i % 6 == 0 && v == -1.43 {
+                    let run = spheroid_face_rounds::<f64>(
+                        &boxed.surface(),
+                        &[&lp],
+                        &[],
+                        FaceSense::ALONG,
+                        geom_core::Point3::origin(),
+                        band(),
+                        RoundWindow::at(0),
+                        &mut |_, _| Ok(true),
+                    );
+                    assert!(run.is_ok(), "{name}, by quadrature: {:?}", run.err());
                 }
             }
         }
