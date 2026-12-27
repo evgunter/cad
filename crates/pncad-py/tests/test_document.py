@@ -874,9 +874,12 @@ class TestStepExport(unittest.TestCase):
         both = doc.insert(Node.assemble([low, high]))
         report = import_step(evaluate(doc).step_string(both))
         self.assertEqual(len(report.instances), 2)
+        self.assertEqual([row.index for row in report.instances], [0, 1])
         self.assertNotEqual(report.findings, [])
         for finding in report.findings:
             self.assertIsInstance(finding, pncad.ValidationFinding)
+            self.assertEqual(finding.solids, (0, 1))
+            self.assertIn("solids=(0, 1))", repr(finding))
 
     def test_what_the_import_did_not_read_is_on_the_report(self):
         """A plane of construction geometry beside the box changes

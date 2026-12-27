@@ -91,5 +91,5 @@ by hand, 102.7 + 2.05625π cm³ (`r1_dm1_probe`).
 - **The other files** are in
   `third-party-files-that-refused-at-the-assembled-gate-are-not-read-again`.
 
-The part called the l-bracket above and in `r1_dm1_probe` is brep `#503`, which
-is the bolt: the file's bracket is `#1136`, of 12 faces and 96.9 cm³.
+The part called the l-bracket above is brep `#503`, which is the bolt
+(`r1_dm1_probe::the_bolt_alone_adopts_its_reversed_slit` now): the file's bracket is `#1136`, of 12 faces and 96.9 cm³.
