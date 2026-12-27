@@ -469,6 +469,8 @@ mod a_wall_against_itself_at_its_collapsed_side;
 mod a_wall_beside_a_pinched_cap;
 #[path = "a_wall_drilled_through_its_seam.rs"]
 mod a_wall_drilled_through_its_seam;
+#[path = "a_wall_in_two_stretches_is_cut_as_one.rs"]
+mod a_wall_in_two_stretches_is_cut_as_one;
 #[path = "a_wall_row_read_in_band_takes_the_lane_a_miss_takes.rs"]
 mod a_wall_row_read_in_band_takes_the_lane_a_miss_takes;
 #[path = "a_wall_seam_takes_the_column_it_lies_on.rs"]
