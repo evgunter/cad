@@ -5837,7 +5837,7 @@ fn end_residual<N: geom_core::decision::Names, T: geom_core::Certifies>(
 ) -> Result<crate::Recorded<T>, CertifyError> {
     *max_residual = max_residual.max(residual.abs());
     let sought = geom_core::k_stats::decide_keeping_proof(name, Margin::of(residual), band)
-        .map_err(|open| residual_open(check, sample, open.erased()))?;
+        .map_err(|open| residual_open(check, sample, N::erase(open)))?;
     residual_zero(check, sample, sought.decided())?;
     Ok(crate::Recorded::of(residual, sought))
 }
