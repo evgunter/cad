@@ -3911,8 +3911,8 @@ fn resolve_selection<K: names::interrogate::Denoted>(
     })
 }
 
-/// **A measurement** (E3): read the primitive's two references, read
-/// the carriers they sit on, run the closed form, hand back a typed F1
+/// **A measurement** (E3): read the primitive's references, read the
+/// carriers they sit on, run the closed form, hand back a typed F1
 /// quantity. No body in, no body out.
 ///
 /// # What a reference reads
@@ -3941,6 +3941,10 @@ fn wire_measure<'r, T: Decide + topo::AtRestPolicy + crate::mate::SolveScalar>(
                     names::empty(),
                 )
             });
+        }
+        crate::measure::MeasureReads::Diameter { of } => {
+            return diameter_of(doc, results_at(0), *of, params, tol)
+                .map(|value| OpOut::plain(ValuePayload::Measure { value, dim }, names::empty()));
         }
         crate::measure::MeasureReads::Pair { measure, refs } => (measure, refs),
     };
@@ -4101,8 +4105,15 @@ fn measured<T: geom_brep::ScalarLanes>(
     b: &super::measure::Carrier<'_, T>,
     band: geom_core::Band,
 ) -> Result<T, NodeErrorKind> {
-    let read = super::measure::primitive(measure, a, b, band).and_then(super::measure::finite);
-    read.map_err(|refusal| match refusal {
+    super::measure::primitive(measure, a, b, band)
+        .and_then(super::measure::finite)
+        .map_err(unmeasured)
+}
+
+/// The refusal a measure's node fails with where its closed form has no
+/// value.
+fn unmeasured(refusal: super::measure::PrimitiveRefusal) -> NodeErrorKind {
+    match refusal {
         super::measure::PrimitiveRefusal::Unsupported(u) => NodeErrorKind::MeasureUnsupported(u),
         super::measure::PrimitiveRefusal::Escalated(source) => {
             NodeErrorKind::MeasureEscalated { source }
@@ -4122,7 +4133,24 @@ fn measured<T: geom_brep::ScalarLanes>(
             b,
             predicate,
         },
-    })
+    }
+}
+
+/// **The diameter of the face or the edge `of` selects**
+/// ([`crate::measure::MeasurePrimitive::Diameter`]), in its own body: a
+/// motion keeps it, so no frame is asked for.
+fn diameter_of<T: Decide + topo::AtRestPolicy>(
+    doc: &crate::doc::Doc<ProfileProgram>,
+    results: &View<'_, T>,
+    of: crate::VarId,
+    params: &crate::expr::VarEnv<T>,
+    tol: Tol,
+) -> Result<T, NodeErrorKind> {
+    let slot = crate::OperandSlot::Measured(crate::MeasureVerb::Diameter, 0);
+    let (at, ent) = select_one(doc, results, slot, of, params)?;
+    let body = reference_body(doc, results, slot, of, (at, ent))?;
+    let seat = body.seat(body).map_err(NodeErrorKind::Motion)?;
+    super::measure::diameter(seat, ent, band(tol)?).map_err(unmeasured)
 }
 
 /// **What `measure` reads between two entities, each in its own body**,

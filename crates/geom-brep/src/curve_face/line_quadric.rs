@@ -827,8 +827,7 @@ pub fn line_spheroid_roots<T: Decide>(
     band: Band,
 ) -> Result<WallRoots<T>, geom_core::Indeterminate> {
     let onto = geom::ToSphere::of(frame, radii);
-    let image = (onto.offset(line.origin), onto.vector(line.dir.get()));
-    ball_roots(image, onto.radius(), band)
+    ball_roots(onto.line(line), onto.radius(), band)
 }
 
 /// The roots of a line against a sphere, stated from its centre
@@ -1574,7 +1573,7 @@ mod wall_root_rows {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, clippy::panic)]
 mod line_spheroid_rows {
     use super::*;
     use geom_core::{Point3, Tol};
@@ -1613,6 +1612,38 @@ mod line_spheroid_rows {
             }
         }
         assert!(crossed > 0 && missed > 0 && refused > 0);
+    }
+
+    /// **A line's roots near the pole of a long body, wherever it lies**, are
+    /// the crossings to the rounding of the body's lesser radius: a height's
+    /// rounding, of the greater, is not in them.
+    ///
+    /// Mutant: the line's image taken in world coordinates, eight times past
+    /// the bound.
+    #[test]
+    fn a_lines_roots_near_a_moved_pole_keep_the_heights_rounding_out() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let axis = Vec3::new(2.0 / 7.0, 3.0 / 7.0, 6.0 / 7.0);
+        let across = Vec3::new(3.0 / 7.0, -6.0 / 7.0, 2.0 / 7.0);
+        let frame = geom::Frame::new(Point3::new(3.0, -2.0, 5.0), axis, across);
+        let radii = geom::SpheroidRadii::fixture(1.0, 100.0, tol);
+        let deep = 1e-4_f64;
+        let half = (deep * (2.0 - deep)).sqrt();
+        for step in 0..200 {
+            let turn = f64::from(step) * 0.031;
+            let way = frame.u_ref() * turn.cos() + frame.v_ref() * turn.sin();
+            let line = geom::Line {
+                origin: frame.origin() + frame.axis() * (100.0 * (1.0 - deep)) - way * 3.0,
+                dir: geom_core::UnitVec3::along(way),
+            };
+            let read = line_spheroid_roots(line, (frame, radii), band);
+            let Ok(WallRoots::Two([near, far])) = read else {
+                panic!("turned {turn}: {read:?}");
+            };
+            let off = (0.5 * (far - near) - half).abs();
+            assert!(off < 2e-13, "turned {turn}: {off:e} off");
+        }
     }
 }
 
