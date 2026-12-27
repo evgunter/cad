@@ -9477,10 +9477,15 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
             (Operand::A, c.a, &a_sectors, &b_sectors, c.b, b_at, a_at),
             (Operand::B, c.b, &b_sectors, &a_sectors, c.a, a_at, b_at),
         ] {
+            // What the partner's faces hold: a corner that its face leaves for
+            // another vertex's edge ends there.
             let pair = vtxfac::Partner {
                 vertex: partner,
                 at,
-                sectors: other.clone(),
+                sectors: pair_stars
+                    .1
+                    .held(operand.other(), partner, other, band)
+                    .map_err(|why| why.refusal(vertex, own[0].he))?,
             };
             match touches.get_mut(&(operand, vertex)) {
                 Some(touch) => {

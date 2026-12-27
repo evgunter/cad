@@ -69,16 +69,14 @@ and the table does not read it.
 operand's vertices to the arcs of a face that passes the point at both: it
 keeps a crossing where its ray is on an arc, and a coincidence where the two
 faces' arcs overlap, at the vertex that the arc ends at. A kept edge cuts the
-dropped face only where it runs inside an arc of it.
+dropped face only where it runs inside an arc of it. The cone that an edge is
+classed by ends each corner where its arc does (`vtxfac::cone_classes`).
 
 *Not yet*:
 
 - a crossing that runs from an edge at one vertex to an edge at the other is
   refused, `RunBetweenVertices`
   ([row](../../../../work/boxfinish/a-run-between-two-vertices-at-one-point-is-refused.md));
-- an edge's class beside such a face is read by the whole corner
-  (`vtxfac::cone_classes`,
-  [row](../../../../work/boxfinish/a-boolean-at-a-point-where-a-face-touches-itself-refuses-most-operations.md));
 - the check cuts its sectors at every ray of the link, and reads two of the
   pieces at a time (`rest::crosses`).
 

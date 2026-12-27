@@ -2,8 +2,9 @@
 id: a-boolean-at-a-point-where-a-face-touches-itself-refuses-most-operations
 kind: issue
 title: A pair whose corner meets a point where the other's face touches itself refuses four of its six operations
-status: dispatched
+status: closed
 opened: 2026-12-27
+closed: 2026-12-27
 priority: P1
 cost: H
 branch: boxfinish/the-arcs-of-a-face-at-a-point
@@ -120,8 +121,12 @@ the same to the byte. What still refuses:
   [a run between two vertices](a-run-between-two-vertices-at-one-point-is-refused.md);
 - 30 in all six: [not traced](some-operations-at-a-self-touching-face-refuse-for-causes-not-traced.md).
 
-**Left here**: `vtxfac::cone_classes`, which classes an edge by the whole
-corner.
+## Closed (2026-12-27): an edge's class is read by arcs too
 
-**Done when** `cone_classes` reads the arcs too, and the count of edges read
-`On` that are `In` is none.
+`vtxfac::cone_classes` gathers the other operand's corners as its faces hold
+them. Over the 3,782 documents in all six operations, 480 edges beside a shared
+vertex were read `On` where the other solid holds them inside, of 19,846 at a
+vertex with several partners. None is now, and no other class moves (805,104 at
+a vertex with one). Every answer is as it was.
+
+What still refuses has its rows, above.
