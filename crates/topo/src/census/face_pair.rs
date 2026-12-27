@@ -11,7 +11,7 @@
 
 use geom_core::{Band, BandWidth};
 
-use super::{depth_gap, in_plane};
+use super::{depth_gap, elliptic_gap, in_plane};
 use crate::body::Body;
 use crate::entity::FaceKey;
 
@@ -43,6 +43,9 @@ use crate::entity::FaceKey;
 /// - a gap in depth about an axis, a centre or a circle, or off a cone's
 ///   line, either face proposes ([`depth_gap::apart_in_depth`]), which clears a nested
 ///   pair no direction separates;
+/// - where one of the two lies on an elliptic cylinder, a gap about its
+///   wall ([`elliptic_gap::apart_from_a_wall`]): the wall goes round the
+///   other face, or stands off it, whole or in slabs along a rim;
 /// - for two planar faces, a gap where one meets the other's plane
 ///   ([`in_plane::apart_in_plane`]).
 ///
@@ -292,6 +295,11 @@ fn parted_allowing<T: geom_brep::ScalarLanes>(
     // A face with no cover was read along no direction.
     let (rx, ry) = reads.as_ref()?;
     if depth_gap::apart_in_depth((x, fa, rx), (y, fb, ry), allowed, band) {
+        return Some(true);
+    }
+    if let (Ok(sx), Ok(sy)) = (x.proven_face(fa).surface(), y.proven_face(fb).surface())
+        && elliptic_gap::apart_from_a_wall((sx, rx), (sy, ry), band)
+    {
         return Some(true);
     }
     let within = if planar(x, fa) && planar(y, fb) {

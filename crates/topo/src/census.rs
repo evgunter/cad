@@ -13197,6 +13197,9 @@ mod face_pair;
 pub(crate) use face_pair::{face_own_error, faces_apart, faces_parted, faces_stand_apart};
 #[cfg(test)]
 mod depth_gap_fuzz;
+mod elliptic_gap;
+#[cfg(test)]
+mod elliptic_gap_fuzz;
 mod in_plane;
 #[cfg(test)]
 mod link_fuzz;

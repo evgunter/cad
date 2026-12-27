@@ -225,9 +225,8 @@ fn a_slide_is_written_as_the_depth_is() {
     is_the_prism("written", &eval(&doc), node, [0.0, 0.75, 1.0], |p| p);
 }
 
-/// The disc of radius ½, extruded by `distance` and slid by `slide`: its
-/// refusal.
-fn disc_refuses(distance: f64, slide: [f64; 2]) -> (NodeErrorKind, String) {
+/// The disc of radius ½, extruded by `distance` and slid by `slide`.
+fn disc(distance: f64, slide: [f64; 2]) -> (ProfileDoc, RecipeNodeId) {
     let disc = Node::Profile(ProfileProgram {
         loops: vec![
             LoopProgram::Circle {
@@ -240,50 +239,37 @@ fn disc_refuses(distance: f64, slide: [f64; 2]) -> (NodeErrorKind, String) {
         on: None,
     });
     let (doc, profile) = fixture::insert(empty(), disc);
-    let (doc, node) = fixture::insert(
+    fixture::insert(
         doc,
         Node::Extrude {
             profile: profile.into(),
             distance: len(distance),
             slide: len2(slide),
         },
-    );
-    let kind = eval(&doc)
-        .node_error(node)
-        .expect("it refuses")
-        .kind
-        .clone();
-    let said = kind.to_string();
-    (kind, said)
+    )
 }
 
-/// **A leaning extrude that refuses says which number to change** in the
-/// document's words: a disc's slide, definite or in the band, and a depth
-/// of nothing, which no slide makes up for.
+/// **A disc leans as far as its slide says**, a slide in the band included, and
+/// one that refuses says which number to change in the document's words: a
+/// depth of nothing, which no slide makes up for.
 #[test]
-fn a_leaning_extrude_that_refuses_names_its_slide_or_its_depth() {
+fn a_leaning_disc_builds_and_refuses_for_its_depth_alone() {
     use sweep::ExtrudeError as E;
-    let (kind, said) = disc_refuses(-1.0, [0.5, 0.0]);
-    assert!(
-        matches!(kind, NodeErrorKind::Extrude(E::ObliqueExtrusion)),
-        "{kind:?}"
-    );
-    assert!(
-        said.contains("this one holds an arc") && said.contains("slide of 0"),
-        "{said}"
-    );
-    let in_band = 3.0 * Tol::witness().eps();
-    let (kind, said) = disc_refuses(1.0, [0.0, in_band]);
-    assert!(
-        matches!(kind, NodeErrorKind::Extrude(E::ExtrusionEscalated { .. })),
-        "{kind:?}"
-    );
-    assert!(said.contains("slide leans it"), "{said}");
-    let (kind, said) = disc_refuses(0.0, [0.5, 0.0]);
+    for slide in [[0.5, 0.0], [0.0, 3.0 * Tol::witness().eps()], [0.0; 2]] {
+        for depth in [1.0, -1.0] {
+            let (doc, node) = disc(depth, slide);
+            let ev = eval(&doc);
+            assert!(ev.node_error(node).is_none(), "{depth}, {slide:?}");
+        }
+    }
+    let (doc, node) = disc(0.0, [0.5, 0.0]);
+    let ev = eval(&doc);
+    let kind = &ev.node_error(node).expect("it refuses").kind;
     assert!(
         matches!(kind, NodeErrorKind::Extrude(E::DegenerateExtrusion)),
         "{kind:?}"
     );
+    let said = kind.to_string();
     assert!(said.contains("no definite depth"), "{said}");
 }
 

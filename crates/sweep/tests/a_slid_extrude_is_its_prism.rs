@@ -199,22 +199,59 @@ fn a_slides_tangent_moves_the_far_end_alone() {
     }
 }
 
-/// **An arc's wall stands upright alone**: a definite slide refuses, a
-/// zero one builds.
+/// **A profile that holds an arc takes a slide as it takes the vector that the
+/// depth and the slide come to**: one body, wall for wall, by volume, kinds and
+/// the names of what sweeps each. The arcs' walls lean into elliptic cylinders,
+/// and a slide of nothing leaves them circular.
 #[test]
-fn a_slid_disc_refuses() {
-    let at = |x| {
-        extrude(
-            &a_disc::<f64>(),
-            Extrusion::Distance {
-                depth: 1.0,
-                side: ExtrudeSide::Along,
-                slide: Vec2::new(x, 0.0),
-            },
-            Tol::witness(),
-        )
-        .map(|_| ())
+fn a_slid_disc_is_its_leaned_twin() {
+    let tol = Tol::witness();
+    let vp = a_disc::<f64>();
+    let read = |by| {
+        let built = extrude(&vp, by, tol).unwrap();
+        let walls: Vec<_> = built
+            .walls
+            .iter()
+            .flatten()
+            .map(|w| built.body.face_surface(w.face).unwrap().clone())
+            .collect();
+        let kinds: Vec<_> = built
+            .body
+            .faces()
+            .map(|(f, _)| built.body.face_surface(f).unwrap().kind())
+            .collect();
+        let volume = topo::test_support::pinned_volume("a slid disc", &built.body, tol).volume;
+        (walls, kinds, volume)
     };
-    assert_eq!(at(0.5), Err(ExtrudeError::ObliqueExtrusion));
-    assert_eq!(at(0.0), Ok(()));
+    for (depth, side, slide) in [
+        (1.0, ExtrudeSide::Along, (0.5, 0.0)),
+        (0.4, ExtrudeSide::Against, (-0.3, 1.2)),
+        (2.0, ExtrudeSide::Along, (0.0, 0.0)),
+    ] {
+        let rise = if side == ExtrudeSide::Along {
+            depth
+        } else {
+            -depth
+        };
+        let (slid, kinds, volume) = read(Extrusion::Distance {
+            depth,
+            side,
+            slide: Vec2::new(slide.0, slide.1),
+        });
+        let (leaned, twins, twin) = read(Extrusion::Vector(Vec3::new(slide.0, slide.1, rise)));
+        let want = if slide == (0.0, 0.0) {
+            geom::SurfaceKind::Cylinder
+        } else {
+            geom::SurfaceKind::EllipticCylinder
+        };
+        assert!(slid.iter().all(|wall| wall.kind() == want), "{slide:?}");
+        assert_eq!(kinds, twins, "{slide:?}");
+        assert_eq!(format!("{slid:?}"), format!("{leaned:?}"), "{slide:?}");
+        near(
+            "the slid volume",
+            volume,
+            core::f64::consts::PI / 4.0 * depth,
+        );
+        near("its twin's", twin, volume);
+    }
 }

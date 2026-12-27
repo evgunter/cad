@@ -498,9 +498,9 @@ fn sym_9_the_drive_writes_the_ladders_receipt() {
     // `Zero` by the tier, and some of its forms freeze on the way
     // (`frozen` 104 -> 108, measured with the identity on and off); no
     // verdict moves.
-    // Two are the pad's two extrudes of a profile that holds an arc, each
-    // asked whether it leans (`ExtrusionRead::Obliquity`) and proved not
-    // to: main at `9d5bc579cf` reads 1598 without them, the fall from 1638
+    // Two are the pad's two extrudes of a profile that holds an arc, whose
+    // walls are asked whether they are round (`geom::CylinderForm::Round`)
+    // and proved so: main at `9d5bc579cf` reads 1598 without them, the fall from 1638
     // unnamed and that row's.
     // Seven are gone where a line × arc pair of the pad's profile is shown
     // clear before it is asked how the carriers meet (`profile::seg`'s
@@ -686,9 +686,9 @@ fn sym_9_the_brackets_leaf_needs_no_rung() {
 /// moves. 86 of `numeric` are the stored extent's reading
 /// (`SessionBoxRead::StoredReach`), one for each edge certified, at every
 /// ε; what else moved since is `work/green/`'s `sym_9` row's.
-/// An extrude's slides add 3 to `symbolic`: each extrude whose profile
-/// holds an arc is asked whether it leans (`ExtrusionRead::Obliquity`),
-/// and a straight one's constant slides prove that it does not. The screens
+/// An extrude's slides add 3 to `symbolic`: an arc's wall is asked whether
+/// it is round (`geom::CylinderForm::Round`), and a straight extrude's
+/// constant slides prove that it is. The screens
 /// of the profile's line × arc pairs, read before how the carriers meet
 /// (`profile::seg`'s `line_arc`), add 2 to `symbolic` and 4 to `numeric`.
 const BRACKET_LEAF: [(usize, [u64; 4]); 2] = [

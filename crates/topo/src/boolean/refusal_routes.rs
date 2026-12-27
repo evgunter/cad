@@ -2484,7 +2484,7 @@ const fn roots(
     use geom::SurfaceKind;
     use geom_brep::curve_face::PoseRung;
     match (line, on) {
-        (true, SurfaceKind::Cylinder) => {
+        (true, SurfaceKind::Cylinder | SurfaceKind::EllipticCylinder) => {
             BooleanDecision::WallRoots(if matches!(rung, Some(PoseRung::AxisParallel)) {
                 WallRung::AxisParallel
             } else {
@@ -2495,7 +2495,9 @@ const fn roots(
         (true, SurfaceKind::Torus) => BooleanDecision::TorusRoots,
         (true, _) => BooleanDecision::ConeRoots,
         (false, SurfaceKind::Sphere) => BooleanDecision::ArcSphereRoots,
-        (false, SurfaceKind::Cylinder) => BooleanDecision::ArcCylinderRoots,
+        (false, SurfaceKind::Cylinder | SurfaceKind::EllipticCylinder) => {
+            BooleanDecision::ArcCylinderRoots
+        }
         (false, SurfaceKind::Torus) => BooleanDecision::ArcTorusRoots,
         (false, _) => BooleanDecision::ArcConeRoots,
     }

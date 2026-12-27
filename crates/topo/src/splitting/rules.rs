@@ -312,7 +312,7 @@ pub(super) fn apply_rule_a<T: geom_brep::ScalarLanes>(
                                 }
                                 geom_brep::WallBendError::Indefinite(kind) => unreachable!(
                                     "a {kind:?} wall reached rule (a)'s bend, which only a \
-                                     cylinder or a cone reaches"
+                                     cylinder, round or elliptic, or a cone reaches"
                                 ),
                                 geom_brep::WallBendError::Lever(escalation) => {
                                     sliver(escalation.diag())

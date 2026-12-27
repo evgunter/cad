@@ -34,8 +34,8 @@ geom_core::decisions! {
 /// the gate retires per arm, never wholesale).
 ///
 /// A face passes if the split pipeline executes its `(kind × plane)`
-/// arm — `Plane`, `Cylinder`, `Cone` and `Nurbs` ([`armed`]). A face of any
-/// other kind (`Sphere`, `Torus`, `Spindle`, `Approx`) refuses typed only when the
+/// arm — `Plane`, `Cylinder`, `EllipticCylinder`, `Cone` and `Nurbs`
+/// ([`armed`]). A face of any other kind refuses typed only when the
 /// plane MAY meet it: when its padded reach along the plane's normal
 /// (`census::face_reach_toward`, the face's cover at this body's
 /// scalar, met with the face's own support along the normal) is not
@@ -96,7 +96,7 @@ pub(super) fn carrier_gate<T: geom_brep::ScalarLanes>(
 }
 
 /// **Whether the split executes a face's `(kind × plane)` arm**: a
-/// plane, a cylinder, a cone or a spline wall, which [`carrier_gate`]
+/// plane, a cylinder of either section, a cone or a spline wall, which [`carrier_gate`]
 /// lets the plane cut. Every other kind passes the gate only clear of the
 /// plane.
 ///
@@ -107,10 +107,10 @@ pub(super) const fn armed(kind: geom::SurfaceKind) -> bool {
     match kind {
         geom::SurfaceKind::Plane
         | geom::SurfaceKind::Cylinder
+        | geom::SurfaceKind::EllipticCylinder
         | geom::SurfaceKind::Cone
         | geom::SurfaceKind::Nurbs => true,
         geom::SurfaceKind::Sphere
-        | geom::SurfaceKind::EllipticCylinder
         | geom::SurfaceKind::Spheroid
         | geom::SurfaceKind::Torus
         | geom::SurfaceKind::Spindle

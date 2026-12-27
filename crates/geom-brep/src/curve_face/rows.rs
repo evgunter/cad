@@ -77,6 +77,7 @@ fn every_kind_pair_routes_to_its_door() {
                 (_, Spindle) => (Door::Sheet, false),
                 (_, Spheroid) => (Door::Spheroid, false),
                 (Line, EllipticCylinder) => (Door::LineRoots, true),
+                (Circle | Ellipse, EllipticCylinder) => (Door::EllipticCylinder, true),
                 (_, EllipticCylinder) => (Door::EllipticCylinder, false),
                 (Spiric, SurfaceKind::Nurbs | Approx) => (Door::SplineFace, false),
                 (_, SurfaceKind::Nurbs | Approx) => (Door::SplineFace, true),

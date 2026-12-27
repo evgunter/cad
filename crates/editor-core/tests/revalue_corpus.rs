@@ -1001,9 +1001,8 @@ fn holds_until_parting(
 /// box, of each edge and of each carrier's stored extent
 /// (`geom_brep::SessionBoxRead`), and among the checks the reader of a
 /// loop's turn: one for each loop tier 3 asks it of, and a second for each
-/// that runs clockwise (`topo`'s `loop_winding::turn`). One decision is
-/// whether the plate, whose holes are arcs, leans
-/// (`sweep::ExtrusionRead::Obliquity`). What settles a pair of the
+/// that runs clockwise (`topo`'s `loop_winding::turn`). Each hole's
+/// wall is asked whether it is round (`geom::CylinderForm::Round`). What settles a pair of the
 /// profile's segments is among the steps, and the pair's answer among the
 /// choices (`profile::Gate::SegmentsMeet`).
 #[test]
@@ -1061,8 +1060,8 @@ fn revalue_plate_param_apart_to_its_parting() {
 /// builds read other axes from the first merge that turns. A
 /// merge is off the record, which goes on in step past it to where one build
 /// asks for a chart incidence and the other does not. One of the decisions
-/// in step is whether the boss, whose profile is a circle, leans
-/// (`sweep::ExtrusionRead::Obliquity`).
+/// in step is whether the boss's wall is round
+/// (`geom::CylinderForm::Round`).
 #[test]
 fn revalue_boss_union_apart_to_its_parting() {
     holds_until_parting(

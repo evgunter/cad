@@ -8,7 +8,11 @@
 //! a sphere's or a cylinder's radius, a ring torus's `min(r, R − r)`, and
 //! no bound on a plane. A cone's shrinks to nothing at its apex, so its
 //! distance is read by a reader that knows its run ([`foot`],
-//! [`reach_over`]). Within ρ of the carrier the distance is smooth,
+//! [`reach_over`]). An elliptic cylinder's distance has no closed form.
+//! [`foot`] finds it near the wall, and ρ is there the depth that it is
+//! found to ([`crate::elliptic_wall::found_within`]), under the distance to
+//! the medial axis. Farther off it answers a length under the distance and
+//! one over it, each by its own name ([`Nearest`]). Within ρ of the carrier the distance is smooth,
 //! and its second derivative along any unit direction is at most
 //! `1/(ρ − |dist|)`.
 //!
@@ -92,8 +96,8 @@ geom_core::decisions! {
     }
 }
 
-/// A carrier's reach ρ, the distance from it to its medial axis (module
-/// docs).
+/// A carrier's reach ρ, no greater than the distance from it to its medial
+/// axis (module docs).
 #[derive(Clone, Copy, Debug)]
 pub enum MedialDistance<T> {
     /// The distance to the medial axis.
@@ -102,7 +106,8 @@ pub enum MedialDistance<T> {
     Unbounded,
 }
 
-/// The carrier's reach; `None` for a kind with no distance here.
+/// The carrier's reach; `None` for a kind whose reach is no one length or
+/// is not written.
 pub fn reach<T: Real>(surface: &geom::Surface<T>) -> Option<MedialDistance<T>> {
     match *surface {
         geom::Surface::Sphere { radius, .. } | geom::Surface::Cylinder { radius, .. } => {
@@ -122,7 +127,9 @@ pub fn reach<T: Real>(surface: &geom::Surface<T>) -> Option<MedialDistance<T>> {
         | geom::Surface::Spheroid { .. }
         | geom::Surface::Spindle { .. }
         | geom::Surface::Nurbs(_)
-        | geom::Surface::Approx(_) => None,
+        | geom::Surface::Approx(_) => crate::elliptic_wall::elliptic_section(surface)
+            .map(|(_, section)| crate::elliptic_wall::found_within(section))
+            .map(MedialDistance::Bounded),
     }
 }
 
@@ -174,7 +181,8 @@ pub fn distance<T: Real>(
 }
 
 /// **A bound on the second derivative of the distance along a curve,
-/// over a piece** ([`piece_range`]'s `curl`): `1/(ρ − |dist(m)| − ℓ)` for
+/// over a piece** ([`piece_range`]'s `curl`), its middle `most` from the
+/// surface ([`Nearest::most`]): `1/(ρ − most − ℓ)` for
 /// the surface's level sets, where `off_axis` reads that gap decided
 /// positive (the piece keeps clear of the medial axis), plus the curve's
 /// own curvature `bend`; on a plane, whose level sets are flat, `bend`
@@ -183,7 +191,7 @@ pub fn distance<T: Real>(
 pub fn piece_curl<T: Real>(
     rho: MedialDistance<T>,
     bend: T,
-    dist: T,
+    most: T,
     ell: T,
     off_axis: impl FnOnce(T) -> bool,
 ) -> Option<T> {
@@ -191,7 +199,7 @@ pub fn piece_curl<T: Real>(
         _ if !geom_core::is_finite_length(bend) => None,
         MedialDistance::Unbounded => Some(bend),
         MedialDistance::Bounded(rho) => {
-            let axis_gap = rho - dist.abs() - ell;
+            let axis_gap = rho - most - ell;
             off_axis(axis_gap).then(|| T::one() / axis_gap + bend)
         }
     }
@@ -203,28 +211,59 @@ pub fn slope_along<T: Real>(normal: UnitVec3<T>, tangent: UnitVec3<T>) -> T {
     normal.get().dot(tangent.get()).abs()
 }
 
-/// **The range of `|dist|` over a piece of a curve**, the least it can be
+/// **What a surface has nearest a point** ([`foot`]). Its two lengths are the
+/// one distance within the surface's reach. Past the reach of an elliptic
+/// cylinder ([`crate::elliptic_wall::found_within`]) they part, and neither
+/// stands for the distance: each says which side of it it is on.
+#[derive(Clone, Copy, Debug)]
+pub struct Nearest<T: Real> {
+    /// The signed distance, positive on the normal's side, or past the reach a
+    /// length under it on the same side. What is off the surface by this is off
+    /// it, and nothing of the surface is nearer than its size.
+    pub least: T,
+    /// The length from the point to `foot`: the distance's size, or past the
+    /// reach a length over it. A ball of it about `foot` holds the point.
+    pub most: T,
+    /// The surface's point nearest, and past the reach a point of the surface.
+    pub foot: Point3<T>,
+    /// The unit normal at `foot`.
+    pub normal: Vec3<T>,
+}
+
+impl<T: Real> Nearest<T> {
+    /// A point at the signed distance `dist` along `normal` from `foot`.
+    fn at((dist, foot, normal): (T, Point3<T>, Vec3<T>)) -> Self {
+        Self {
+            least: dist,
+            most: dist.abs(),
+            foot,
+            normal,
+        }
+    }
+}
+
+/// **The range of the distance over a piece of a curve**, the least it can be
 /// and the greatest: the one home of the bound, read below by a reader
 /// that clears a piece past a width and above by one that certifies a
 /// piece within one. The piece reaches at most `ell` metres along the
-/// curve from its middle, where the distance is `dist` and its
-/// derivative along the curve `slope` ([`slope_along`]). Two bounds, the
-/// tighter taken at each end:
+/// curve from its middle, whose distance `at` holds and has the derivative
+/// `slope` along the curve ([`slope_along`]). Two bounds, the tighter taken at
+/// each end:
 ///
-/// - `|dist| ∓ ell`, since the distance is 1-Lipschitz;
+/// - `|least| − ell` and `most + ell`, since the distance is 1-Lipschitz and
+///   lies between the two;
 /// - with `curl` a bound on the distance's second derivative along the
-///   curve over the piece ([`piece_curl`]), `|dist| ∓ (ell·slope +
-///   ell²·curl/2)`.
+///   curve over the piece ([`piece_curl`], which has one only within ρ,
+///   where the two are the distance `d`), `d ∓ (ell·slope + ell²·curl/2)`.
 ///
 /// At `Interval`, a `curl` unbounded above leaves the second bound
 /// unbounded, which the tighter-of drops.
-pub fn piece_range<T: Real>(dist: T, slope: T, ell: T, curl: Option<T>) -> (T, T) {
-    let at = dist.abs();
-    let (lo, hi) = (at - ell, at + ell);
+pub fn piece_range<T: Real>(at: &Nearest<T>, slope: T, ell: T, curl: Option<T>) -> (T, T) {
+    let (lo, hi) = (at.least.abs() - ell, at.most + ell);
     match curl {
         Some(curl) => {
             let swing = ell * slope + ell.powi(2) * curl * T::from_f64(0.5);
-            (lo.max(at - swing), hi.min(at + swing))
+            (lo.max(at.most - swing), hi.min(at.most + swing))
         }
         None => (lo, hi),
     }
@@ -251,7 +290,7 @@ impl<T: Real> Run<T> {
 /// The most pieces [`walk_pieces`] reads of a run before it answers with
 /// what it found. No line's run on a plane, a cylinder, a sphere or a cone
 /// reaches that walk ([`ConvexLine`]). A conic's or a spline's does, and a
-/// line's on a torus.
+/// line's on a torus or an elliptic cylinder.
 ///
 /// A cap: a run that spends it reads [`RunReading::Uncertified`], and the
 /// end rule and [`departure`] refuse on it.
@@ -390,7 +429,7 @@ fn reading<T: Decide>(
         return RunReading::Unread;
     }
     let line = ConvexLine::of(surface, carrier);
-    let dist = |q| height(surface, q);
+    let dist = |q| foot(surface, q);
     let read_root = !(root == Root::Held && line.is_some());
     let ends = (run.end, read_root.then_some(run.root));
     let pieces = || {
@@ -416,7 +455,7 @@ fn between_ends<T: Decide>(
 
 /// [`walk_pieces`] where the surface has a reach, undecided where not.
 fn walk_within<T: Decide>(
-    dist: impl Fn(Point3<T>) -> Option<(T, Vec3<T>)>,
+    dist: impl Fn(Point3<T>) -> Option<Nearest<T>>,
     rho: Option<MedialDistance<T>>,
     carrier: &geom::Curve3<T>,
     run: Run<T>,
@@ -432,7 +471,9 @@ fn walk_within<T: Decide>(
 /// convex along it**, or on a cone along each side of its apex
 /// ([`ConeLine::run`]): over a run that distance is greatest at an end, and
 /// least at one point ([`Stretch`]).
-/// [`ConvexLine::of`] is the one list of the surfaces.
+/// [`ConvexLine::of`] is the one list of the surfaces. An elliptic
+/// cylinder's is convex too and is not on it, since where it is least has no
+/// closed form.
 #[derive(Clone, Copy)]
 enum ConvexLine<T: Real> {
     /// Affine off a plane: least at an end too.
@@ -862,7 +903,7 @@ pub(super) fn end_reading<T: Decide>(
             let from_plane = [line.origin - frame.origin(), line.dir.get(), frame.axis()];
             Some(crate::within_band::line_height(from_plane, t))
         }
-        _ => height(surface, carrier.eval(t)).map(|(dist, _)| dist),
+        _ => foot(surface, carrier.eval(t)).map(|at| at.least),
     };
     dist.map_or(RunReading::Unread, |dist| end_at(dist, band))
 }
@@ -884,7 +925,10 @@ pub(crate) fn run_on_plane<T: Decide>(
     run: Run<T>,
     band: Band,
 ) -> bool {
-    let dist = |q: Point3<T>| Some(((q - origin).dot(normal), normal));
+    let dist = |q: Point3<T>| {
+        let dist = (q - origin).dot(normal);
+        Some(Nearest::at((dist, q - normal * dist, normal)))
+    };
     let line = ConvexLine::on_plane(carrier);
     let rho = MedialDistance::Unbounded;
     let pieces = || walk_pieces(dist, rho, carrier, run.ascending(), JOIN_BUDGET, band);
@@ -1128,7 +1172,7 @@ pub fn run_on_curve<T: Decide>(
 /// `Undecided` [`RunReading::Uncertified`] with the same diagnosis. So
 /// [`RunReading::Off`] is a point decided off and nothing else.
 pub fn run_within_reading<T: Decide>(
-    dist: impl Fn(Point3<T>) -> Option<(T, Vec3<T>)>,
+    dist: impl Fn(Point3<T>) -> Option<Nearest<T>>,
     rho: MedialDistance<T>,
     carrier: &geom::Curve3<T>,
     run: Run<T>,
@@ -1145,7 +1189,7 @@ pub fn run_within_reading<T: Decide>(
 /// gap where there is one: [`Run::end`] and the root, `None` where the
 /// reader holds that on the surface.
 fn ends_then<T: Decide>(
-    dist: impl Fn(Point3<T>) -> Option<(T, Vec3<T>)>,
+    dist: impl Fn(Point3<T>) -> Option<Nearest<T>>,
     carrier: &geom::Curve3<T>,
     (end, root): (T, Option<T>),
     pieces: impl FnOnce(Option<geom_core::Indeterminate>) -> Between,
@@ -1158,7 +1202,7 @@ fn ends_then<T: Decide>(
     // way).
     let ended = |ending| Err(Ended { ending, report: () });
     let off = k_stats::read_in_turn(EndRunRead::Off, [end].into_iter().chain(root), |t| {
-        let read = dist(carrier.eval(t)).map(|(dist, _)| end_at(dist, band));
+        let read = dist(carrier.eval(t)).map(|at| end_at(at.least, band));
         Ok::<_, core::convert::Infallible>(match read {
             Some(RunReading::Off) => Ok(Sign::Positive),
             Some(RunReading::EndInGap(diag)) => ended(AttemptEnd::Undecided(diag)),
@@ -1231,7 +1275,7 @@ fn ends_then<T: Decide>(
 /// widest level that has one, which may depend on the carrier's
 /// direction, or with none.
 fn walk_pieces<T: Decide>(
-    dist: impl Fn(Point3<T>) -> Option<(T, Vec3<T>)>,
+    dist: impl Fn(Point3<T>) -> Option<Nearest<T>>,
     rho: MedialDistance<T>,
     carrier: &geom::Curve3<T>,
     run: (T, T),
@@ -1257,17 +1301,17 @@ fn walk_pieces<T: Decide>(
         let mut level_gap = None;
         let walk = bisect_within(level, &mut budget, |(a, b): (T, T)| {
             let mid = geom::mid_param(a, b);
-            let Some((at, normal)) = dist(carrier.eval(mid)) else {
+            let Some(at) = dist(carrier.eval(mid)) else {
                 return Step::Stop(Between::Undecided(None));
             };
-            let gap = match run_point(at, band) {
+            let gap = match run_point(at.least, band) {
                 Ok(Sign::Positive | Sign::Negative) => return Step::Stop(Between::Leaves),
                 Err(diag) => Some(diag),
                 Ok(Sign::Zero) => None,
             };
             level_gap = level_gap.or(gap);
             let ell = geom_core::bisect::reach(speed, (a, b));
-            let bound = run_piece_bound(rho, bend, (at, normal), carrier.deriv(mid), ell, band);
+            let bound = run_piece_bound(rho, bend, &at, carrier.deriv(mid), ell, band);
             let settles = match gap {
                 None => run_piece_within(bound, band),
                 Some(_) => run_piece_within(bound * to_zero, band),
@@ -1302,29 +1346,24 @@ fn recorded_run<R>(walk: impl FnOnce() -> R, rests: impl FnOnce(&R) -> bool) -> 
 }
 
 /// The upper end of a piece's [`piece_range`], with [`piece_curl`] asked
-/// whether the piece is clear of the medial axis: `at` its middle's distance
-/// and normal, `velocity` the carrier's there, `ell` its half length.
+/// whether the piece is clear of the medial axis: `at` what is nearest its
+/// middle, `velocity` the carrier's there, `ell` its half length.
 fn run_piece_bound<T: Decide>(
     rho: MedialDistance<T>,
     bend: T,
-    (dist, normal): (T, Vec3<T>),
+    at: &Nearest<T>,
     velocity: Vec3<T>,
     ell: T,
     band: Band,
 ) -> T {
-    let curl = piece_curl(rho, bend, dist, ell, |axis_gap| {
+    let curl = piece_curl(rho, bend, at.most, ell, |axis_gap| {
         matches!(
             decide(EndRunRead::OffAxis, Margin::of(axis_gap), band),
             Ok(Sign::Positive)
         )
     });
-    piece_range(
-        dist,
-        slope_along(UnitVec3::along(normal), UnitVec3::along(velocity)),
-        ell,
-        curl,
-    )
-    .1
+    let slope = slope_along(UnitVec3::along(at.normal), UnitVec3::along(velocity));
+    piece_range(at, slope, ell, curl).1
 }
 
 /// Whether a piece whose distance from the surface is at most `bound` is
@@ -1346,8 +1385,11 @@ fn run_point<T: Decide>(dist: T, band: Band) -> Result<Sign, geom_core::Indeterm
 /// Whether a point is decided off the surface, as [`between`] reads one:
 /// never on a surface with no distance here.
 pub(super) fn off<T: Decide>(surface: &geom::Surface<T>, q: Point3<T>, band: Band) -> bool {
-    height(surface, q).is_some_and(|(dist, _)| {
-        matches!(run_point(dist, band), Ok(Sign::Positive | Sign::Negative))
+    foot(surface, q).is_some_and(|at| {
+        matches!(
+            run_point(at.least, band),
+            Ok(Sign::Positive | Sign::Negative)
+        )
     })
 }
 
@@ -1400,9 +1442,9 @@ pub(super) fn between<T: Decide>(
     band: Band,
 ) -> Between {
     let run = Run { root, end };
-    let dist = |q| height(surface, q);
+    let dist = |q| foot(surface, q);
     let walk = || {
-        let read = |t| dist(carrier.eval(t)).map(|(at, _)| run_point(at, band));
+        let read = |t| dist(carrier.eval(t)).map(|at| run_point(at.least, band));
         // Both ends are read, so the record is alike from either end.
         let ends = [read(root), read(end)];
         let off = |read: &Option<_>| matches!(read, Some(Ok(Sign::Positive | Sign::Negative)));
@@ -1422,25 +1464,27 @@ pub(super) fn between<T: Decide>(
     recorded_run(walk, |read| matches!(read, Between::Undecided(_)))
 }
 
-/// [`foot`]'s distance and normal.
-fn height<T: Real>(surface: &geom::Surface<T>, q: Point3<T>) -> Option<(T, Vec3<T>)> {
-    foot(surface, q).map(|(dist, _, normal)| (dist, normal))
-}
-
-/// **A point's signed distance from the surface, its foot and the unit
-/// normal there, for a reader that stays within the surface's reach**
-/// ([`reach_over`]): [`distance`]'s, and a cone's, whose implicit residual
-/// is its elevation, the distance itself ([`crate::cone_elevation`]). A
-/// cone's foot is on the nappe the point is nearer, whichever a face holds.
-/// `None` on a spindle's sheet and a spline.
-pub fn foot<T: Real>(surface: &geom::Surface<T>, q: Point3<T>) -> Option<(T, Point3<T>, Vec3<T>)> {
-    distance(surface, q).or_else(|| {
-        (surface.kind() == geom::SurfaceKind::Cone).then(|| {
-            let dist = crate::implicit_residual(surface, q);
-            let normal = crate::implicit_gradient(surface, q);
-            (dist, q - normal * dist, normal)
+/// **What the surface has nearest `q`** ([`Nearest`]): [`distance`]'s, and a
+/// cone's, whose implicit residual is its elevation, the distance itself
+/// ([`crate::cone_elevation`]). A cone's foot is on the nappe the point is
+/// nearer, whichever a face holds. An elliptic cylinder's is found and not
+/// solved for ([`crate::elliptic_wall::nearest`]), so past the depth it is found
+/// to its lengths are two bounds, and [`distance`] has none. `None` on a
+/// spheroid, a spindle's sheet and a spline.
+pub fn foot<T: Decide>(surface: &geom::Surface<T>, q: Point3<T>) -> Option<Nearest<T>> {
+    distance(surface, q)
+        .map(Nearest::at)
+        .or_else(|| {
+            (surface.kind() == geom::SurfaceKind::Cone).then(|| {
+                let dist = crate::implicit_residual(surface, q);
+                let normal = crate::implicit_gradient(surface, q);
+                Nearest::at((dist, q - normal * dist, normal))
+            })
         })
-    })
+        .or_else(|| {
+            crate::elliptic_wall::elliptic_section(surface)
+                .map(|(frame, section)| crate::elliptic_wall::nearest(&frame, section, q))
+        })
 }
 
 /// **A surface's reach over a run of `carrier`**: a length no greater than
@@ -1486,11 +1530,11 @@ fn cone_reach<T: Decide>(
 }
 
 /// **Which side of a surface a span leaves one of its ends to**
-/// ([`departure`]), by the surface's [`distance`]: along its normal, or
+/// ([`departure`]), by its distance from it ([`foot`]): along its normal, or
 /// against it, or on it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Leaves {
-    /// Along the normal at the foot: `distance` positive.
+    /// Along the normal at the foot: the distance positive.
     Above,
     /// Against it.
     Below,
@@ -1501,7 +1545,7 @@ pub enum Leaves {
 /// Why [`departure`] read no side.
 #[derive(Clone, Copy, Debug)]
 pub enum DepartureRefusal<E> {
-    /// The surface has no [`distance`] here (a cone, a spline).
+    /// The surface has no one [`reach`] here (a cone, a spline).
     Unread,
     /// The crossing reading refused: its leading window's why
     /// ([`super::CrossRefusal::leading`]).
@@ -1523,7 +1567,7 @@ pub enum DepartureRefusal<E> {
 /// the span's from the far end of that run (or the end itself) to the
 /// next meeting along the span (or the other end). No meeting lies inside
 /// it, so the side is that of any point of it decided off the surface
-/// by its [`distance`] (`name`, the caller's reading): its far end where that
+/// by its distance ([`foot`]; `name`, the caller's reading): its far end where that
 /// is the span's end and no meeting, else its middle. A span the pose
 /// reads lying on the surface leaves [`Leaves::On`], and so does a
 /// stretch read within the band's zero where the run reading certifies
@@ -1730,10 +1774,10 @@ where
     };
     let mut in_band = None;
     for t in samples {
-        let Some((dist, _, _)) = distance(&on, carrier.eval(t)) else {
+        let Some(at) = foot(&on, carrier.eval(t)) else {
             return Err(DepartureRefusal::Unread);
         };
-        match decide(name, Margin::of(dist), band) {
+        match decide(name, Margin::of(at.least), band) {
             Ok(Sign::Positive) => return past(Leaves::Above, Some(Sign::Positive)),
             Ok(Sign::Negative) => return past(Leaves::Below, Some(Sign::Negative)),
             Ok(Sign::Zero) => {}
