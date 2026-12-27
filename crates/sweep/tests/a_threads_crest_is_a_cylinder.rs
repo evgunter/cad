@@ -10,10 +10,11 @@ use core::f64::consts::{PI, TAU};
 use geom::Surface;
 use geom::surfaces::screw::general_routes_of;
 use geom_brep::FaceSense;
+use geom_brep::recourse::Reading;
 use geom_core::Point3;
 use profile::PlanarChain;
-use sweep::{ScrewSeam, ScrewSection, ScrewSwept, screw_sweep};
-use topo::{AtRestBody, BooleanDecision, BooleanError, BooleanResult, Coincide};
+use sweep::{ScrewSeam, ScrewSection, ScrewSweepError, ScrewSwept, screw_sweep};
+use topo::{AtRestBody, BooleanBody, BooleanDecision, BooleanError, BooleanResult, Coincide};
 
 use super::screw_walls_cut_square::{Pose, bar_volume, holds_walls, made, stands_walls};
 use super::screw_walls_turned_and_bored::{M6, Size};
@@ -23,6 +24,16 @@ use super::sections_swept_along_a_screw::{
 
 /// The screw of `section` about `pose`'s axis, with no general reading.
 fn wound(pose: &Pose, section: &PlanarChain<f64>, climb: f64, turns: f64) -> ScrewSwept<f64> {
+    try_wound(pose, section, climb, turns).unwrap_or_else(|e| panic!("{e}"))
+}
+
+/// [`wound`], or why not.
+fn try_wound(
+    pose: &Pose,
+    section: &PlanarChain<f64>,
+    climb: f64,
+    turns: f64,
+) -> Result<ScrewSwept<f64>, ScrewSweepError> {
     let section = ScrewSection::Around {
         outline: section,
         plane: pose.along(0.0),
@@ -30,7 +41,7 @@ fn wound(pose: &Pose, section: &PlanarChain<f64>, climb: f64, turns: f64) -> Scr
     };
     let (swept, general) = general_routes_of(|| screw_sweep(section, climb, turns, tol()));
     assert!(none_but_a_ray(&general), "{general:?}");
-    swept.unwrap_or_else(|e| panic!("{e}"))
+    swept
 }
 
 /// The radius of each wall that is a cylinder, and whether its material is
@@ -53,6 +64,35 @@ fn cylinders(swept: &ScrewSwept<f64>) -> Vec<Option<(f64, bool)>> {
         .collect()
 }
 
+/// `thread` and a bar of its crest's own radius on its end, as one body.
+///
+/// `None` at a tolerance of 1e-7 and looser, where it refuses: the flanks are
+/// fits, and each is off its screw by more than such a tolerance beside the
+/// crest, so whether the bar meets it is undecided, or by which side an edge
+/// of it leaves the bar
+/// (`work/newverbs/a-thread-is-seldom-cut-at-a-loose-tolerance.md`).
+fn shanked(
+    what: &str,
+    thread: &AtRestBody<f64>,
+    shank: &AtRestBody<f64>,
+) -> Option<BooleanBody<f64>> {
+    let join = || topo::union(thread, shank, tol());
+    if tol().eps() < 1.0e-7 {
+        return Some(made(what, join));
+    }
+    match join() {
+        Err(BooleanError::Escalated(asked) | BooleanError::CurvedPierceEscalated { asked, .. })
+            if matches!(
+                asked.decision(),
+                BooleanDecision::ScrewStand | BooleanDecision::PierceCurvature
+            ) =>
+        {
+            None
+        }
+        other => panic!("{what}: {other:?}"),
+    }
+}
+
 /// **A bolt**: a thread, a shank of the crest's own radius on its end, and a
 /// head on that. The shank and the crest lie on one cylinder.
 ///
@@ -62,7 +102,9 @@ fn bolted(what: &str, size: Size, pose: &Pose, (slide, hand): (f64, f64), turns:
     let (len, crest) = (turns * size.pitch, size.crest);
     let (foot, top) = (len + 0.7 * crest, len + 1.1 * crest);
     let shank = pose.bar(crest, (len, foot));
-    let shanked = made(what, || topo::union(&thread, &shank, tol()));
+    let Some(shanked) = shanked(what, &thread, &shank) else {
+        return;
+    };
     let held = turns * size.within(crest) + bar_volume(crest, foot - len);
     stands_walls(&format!("{what}: shank"), &shanked, held, 2);
 
@@ -107,7 +149,9 @@ fn a_bolt_of_twenty_turns() {
     let thread = M6.thread(&pose, (0.3, 1.0), turns);
     let (len, more) = (turns * P, 2.0e-3);
     let shank = pose.bar(R, (len, len + more));
-    let bolt = made("long", || topo::union(&thread, &shank, tol()));
+    let Some(bolt) = shanked("long", &thread, &shank) else {
+        return;
+    };
     let want = turns * M6.within(R) + bar_volume(R, more);
     holds_walls("long", &bolt, want, 2);
 }
@@ -179,7 +223,18 @@ fn a_side_that_only_measures_as_parallel_keeps_its_fit() {
         ("split", &split, &[false, false, true, false, false]),
         ("sharp", &sharp, &[true, false, false]),
     ] {
-        let swept = wound(&pose, section, P, 1.2);
+        let swept = match try_wound(&pose, section, P, 1.2) {
+            Ok(swept) => swept,
+            // `work/newverbs/a-crest-in-two-halves-refuses-at-a-tight-tolerance.md`
+            Err(why) if what == "split" && tol().eps() < 1.0e-10 => {
+                assert!(
+                    why.to_string().contains("curve apart there is undecided"),
+                    "{why}"
+                );
+                continue;
+            }
+            Err(why) => panic!("{what}: {why}"),
+        };
         let round: Vec<_> = cylinders(&swept).iter().map(Option::is_some).collect();
         assert_eq!(round, want, "{what}");
     }
@@ -194,10 +249,10 @@ fn an_edge_beside_a_cylinder_is_in_half_turns() {
     let thread = m6(0.1 * P);
     for (turns, pieces) in [
         (0.2, 1),
-        (0.55, 1),
-        (0.6, 2),
+        (0.7, 1),
+        (0.71, 2),
         (1.0, 2),
-        (1.7, 4),
+        (1.7, 3),
         (2.0, 4),
         (3.3, 7),
     ] {
@@ -343,7 +398,7 @@ fn a_thread_is_cut_at_every_simple_fraction_of_a_turn() {
                         }
                         // The gap itself is under some tolerances' band.
                         Err(why) => {
-                            assert!(gap * P < 20.0 * eps && of_a_vertex(&why), "{what}: {why:?}")
+                            assert!(gap * P < 11.0 * eps && of_a_vertex(&why), "{what}: {why:?}")
                         }
                         Ok(BooleanResult::Empty) => panic!("{what}: empty"),
                     }
@@ -364,9 +419,9 @@ fn of_a_vertex(why: &BooleanError) -> bool {
         )
     );
     asked
-        && why
-            .to_string()
-            .contains("move the face along the thread by three times the larger number of that band")
+        && why.render(Reading::Build).contains(
+            "move the face along the thread by three times the larger number of that band",
+        )
 }
 
 /// **A plane near a vertex of a crest's edge** cuts the thread rightly or is

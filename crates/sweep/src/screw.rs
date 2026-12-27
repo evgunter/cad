@@ -161,7 +161,8 @@ pub enum ScrewSeam {
     /// The edge beside a wall that is a cylinder about the axis, in pieces:
     /// the first is 0.451 of a turn long and each after it half a turn, so
     /// piece `k` starts at one place whatever the number of turns. The last
-    /// runs to the far end, and is up to three quarters of a turn long.
+    /// runs to the far end, and is from a quarter to three quarters of a turn
+    /// long.
     ByHalfTurns(Vec<EdgeKey>),
 }
 

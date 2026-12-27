@@ -35,6 +35,11 @@ stretch of it and charged over a reach that grows with the tolerance, until the
 charge is as large as the side that is read. A screw's wall has a bend that its screw and
 its section state at a point.
 
+A shank as wide as the crest, on the thread's end, is not joined at 1e-7 or
+looser, on any size tried, and is at 1e-9 and at 1.37e-12. It refuses as
+`BooleanDecision::ScrewStand`, or as `PierceCurvature` at a pitch of 0.5 mm:
+beside the crest a flank's fit is off its screw by more than such a tolerance.
+
 **A plane or a tool's end near a vertex of the crest's or the root's edge is
 refused**, where a thread of fits alone was cut. The edge is cut every half
 turn, and each cut leaves vertices at one height. A face within ten tolerances

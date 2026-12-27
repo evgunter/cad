@@ -683,7 +683,7 @@ fn a_rods_walls_are_its_outlines_legs() {
 /// to be cut names the one piece so too.
 #[test]
 fn a_rods_edges_are_named_by_their_half_turns() {
-    for (turns, ups) in [(0.25, vec![0, 250]), (1.7, vec![0, 451, 951, 1451, 1700])] {
+    for (turns, ups) in [(0.25, vec![0, 250]), (1.7, vec![0, 451, 951, 1700])] {
         let s = rod(turns);
         let ev = eval(&s.doc);
         for k in 1..=4 {
