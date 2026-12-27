@@ -4801,6 +4801,7 @@ fn carrier_roots<N: geom_core::decision::Names, T: geom_brep::ScalarLanes>(
                                 push(t, slack, RootSide::Cone);
                             }
                         }
+                        ConeRoots::One((t, slack)) => push(t, slack, RootSide::Cone),
                         ConeRoots::Miss => missed.push(face),
                         ConeRoots::Apex(t) => push(t, T::zero(), RootSide::Cone),
                     }
@@ -5822,7 +5823,8 @@ pub(crate) fn ray_crossings<N: geom_core::decision::Names, T: geom_brep::ScalarL
                     ball.range_along(ray.line().origin, ray.line().dir.get()),
                     band,
                 )? {
-                    ConeRoots::Two(ts) => ts,
+                    ConeRoots::Two(ts) => ts.to_vec(),
+                    ConeRoots::One(t) => vec![t],
                     ConeRoots::Miss => continue,
                     // No region says whether the face holds the apex.
                     ConeRoots::Apex(_) => return Err(RayFault::Graze),
