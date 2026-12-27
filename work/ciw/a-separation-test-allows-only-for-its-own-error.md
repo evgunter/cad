@@ -43,6 +43,7 @@ face (`census/face_pair.rs`, `face_own_error`).
 |---|---|---|
 | `SolidSeparation` | whether two solids of one operand stand apart, the first rung of `SolidPairs::read` | 11734 |
 | `Separation::apart` | which repeated members of a union cannot meet | 11746 |
+| the split's gate and its finish's half-space check, `reach_clears`, `reach_clears_on` | whether the plane misses a face | 11798 |
 
 A pair with a face of any other kind keeps the sweep's pad there
 (`the-solids-separation-keeps-the-sweeps-pad-on-a-cone-and-three-other-kinds`).
@@ -52,7 +53,6 @@ A pair with a face of any other kind keeps the sweep's pad there
 | | test | "not shown apart" then | worth it |
 |---|---|---|---|
 | 1 | the census's cross-solid backstop, `census.rs`, `sweep_cross_solid_backstop` | refuses the body, `CensusUndecidable`: two solids with a curved face between 14ε and 34ε apart are not a finished body | yes: a refusal a user sees |
-| 2 | the split's gate, `splitting/classify.rs`, `reach_clears`, and the finish's half-space check, `reach_clears_on` | refuses the split where a sphere, a torus or another kind with no arm is within 22ε of the plane; the plane is exact, so 12ε would do | yes: a refusal, and a small change |
 | 3 | the census's same-side pairs, `stand_clear` and `InteriorReading::Separation` | leaves the pair to other readings, and refuses where they do not answer | after 1, whose error it shares |
 | 4 | the Boolean's operand gate, `reduce.rs`, `first_unsupported_pair` | refuses the operation for a face kind with no arm | not yet: those kinds (a spheroid, a spindle, a fit) are the ones with no derived error |
 | 5 | the Boolean's edge sweep and section walk, `reduce.rs`, `ops.rs`, `walk_pairs` | reads the pair exactly | only for a pair whose exact reading refuses; needs an edge's own error too |

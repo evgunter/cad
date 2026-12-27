@@ -34,6 +34,10 @@ faces. What is owed for each:
   (`crates/geom-brep/README.md`, O3), so its face's error is one ε more than a
   net's.
 
+The split's gate and its finish read the same error
+(`crates/topo/src/splitting/classify.rs`, `face_error`), and keep the sweep's pad
+for a spindle, a spheroid, a fit and a net.
+
 The planes' own reading (`census/in_plane.rs`) keeps the sweep's pad too: its
 argument needs each pad to be wider than 2ε.
 

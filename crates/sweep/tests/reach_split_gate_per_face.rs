@@ -792,7 +792,14 @@ fn a_plane_splits_from_a_band_and_the_faces_own_error() {
     // The highest point's height along the normal, from the arc's centre.
     let cap = |phi: f64| 0.25 * phi.cos() + 1.25;
     let rounding = |phi: f64| 0.75 * phi.sin() + phi.cos() + 0.25;
-    let faces: [(&str, _, f64, SurfaceKind, &dyn Fn(f64) -> f64); 2] = [
+    type Face<'a> = (
+        &'a str,
+        AtRestBody<f64>,
+        f64,
+        SurfaceKind,
+        &'a dyn Fn(f64) -> f64,
+    );
+    let faces: [Face<'_>; 2] = [
         (
             "sphere",
             capped_cylinder(),

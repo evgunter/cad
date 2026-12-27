@@ -182,8 +182,8 @@ fn face_gaps<T: geom_brep::ScalarLanes>(
 /// - **The face.** A reach is a bound on the distance along the plane's normal,
 ///   a coordinate along a unit direction, which is what that error is argued
 ///   for. It rests on tier 3's local checks. The gate's operand is a finished
-///   body, and a face that the finish reads this way is one the gate cleared,
-///   which the split carries whole with its certificates.
+///   body, and a sphere or a torus face that the finish reads is one the gate
+///   cleared, which the split carries whole with its certificates.
 /// - **The plane.** It is the caller's own and stands for nothing else, so it
 ///   has no true position to be off from. Every later reading, which side a
 ///   vertex is on, where an edge crosses and which half is kept, is taken
