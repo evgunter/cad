@@ -79,6 +79,9 @@ where
     Self: Decide,
 {
     fn with_the_rate_of(closed: Self, rule: impl FnOnce() -> Self) -> Self {
+        // Its number moves as the area that the rule reads: the closed form
+        // is that area's at the value alone, and reads an edge that turns
+        // off its iso circle as it was.
         Self {
             value: closed.value,
             deriv: rule().deriv,
@@ -128,6 +131,8 @@ impl Branches {
     fn of(ratio: f64, (at, cos, sin): (f64, f64, f64)) -> Self {
         let bend = (ratio - 1.0) * (ratio + 1.0);
         let pole = ratio / bend.abs().sqrt();
+        // atan2: chart — the turn at which a circle's sine is greatest, at
+        // the f64 that a panel's length is chosen by
         let (reach, top) = (libm::hypot(cos, sin), geom_core::Real::atan2(sin, cos));
         let of = |sign: f64| {
             let (re, im) = if bend > 0.0 {
@@ -157,6 +162,8 @@ impl Branches {
     /// read. A round spheroid and a parallel have no branch, whose place is
     /// no number.
     fn clear(&self, x: f64, h: f64) -> bool {
+        // period: angle — an angle by construction at f64, where a panel's
+        // length is chosen and no value is read
         let turn = core::f64::consts::TAU;
         h <= LONGEST
             && !self.at.iter().any(|&(re, im)| {

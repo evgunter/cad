@@ -887,6 +887,20 @@ pub enum PropsError {
     ///
     /// Standing ([`Self::refusal`]): row 2, valid input the kernel has not built: a limit.
     WallCostly(crate::patch_bound::TooCostly),
+    /// A screw's wall that several loops bound: a cut took a window out of
+    /// it. The wall is measured from its flat section where one loop bounds
+    /// it, and no other lane reads a net of its degree.
+    ///
+    /// Standing ([`Self::refusal`]): row 2, valid input the kernel has not built: a limit.
+    ScrewWallHoled,
+}
+
+impl PropsError {
+    /// What [`Self::ScrewWallHoled`] says, and the way through it names.
+    pub const SCREW_WALL_HOLED: (&'static str, &'static str) = (
+        "a cut left a hole in a screw's wall, and the kernel cannot yet measure such a wall",
+        "Recourse: run the cut on past an end of the screw, so that the hole opens there",
+    );
 }
 
 /// **What a props decision was deciding** — the closed type a refusal's
@@ -1002,7 +1016,8 @@ impl PropsError {
             | Self::NotIsoRectangle { .. }
             | Self::NotOneChartBranch { .. }
             | Self::QuadratureUnsupported { .. }
-            | Self::WallCostly(_) => Ok(geom_core::ladder::Refusal::Limit),
+            | Self::WallCostly(_)
+            | Self::ScrewWallHoled => Ok(geom_core::ladder::Refusal::Limit),
             Self::NappeSpanning
             | Self::HolesExceedFace
             | Self::SenseContradicted
@@ -1162,6 +1177,10 @@ impl PropsError {
             ),
             Self::WallCostly(costly) => {
                 write!(f, "{costly} to measure. Recourse: {}", costly.recourse())
+            }
+            Self::ScrewWallHoled => {
+                let (what, way) = Self::SCREW_WALL_HOLED;
+                write!(f, "{what}. {way}")
             }
             Self::QuadratureUnsupported { what } => write!(
                 f,

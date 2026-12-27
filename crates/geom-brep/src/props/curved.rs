@@ -453,8 +453,9 @@ pub fn boundary_material_sign_holding<T: Decide>(
             let (origin, axis) = (frame.origin(), frame.axis_unit());
             cylinder_material_sign(origin, axis, radius.get(), loops, band)
         }
-        Surface::Cone { frame, slope, .. } => {
-            let (apex, axis) = (frame.origin(), frame.axis_unit());
+        Surface::Cone(cone) => {
+            let slope = cone.slope();
+            let (apex, axis) = (cone.apex(), cone.axis_unit());
             cone_material_sign(surface, apex, axis, slope, loops, band)
         }
         Surface::Sphere { frame, radius, .. } => {
@@ -666,8 +667,9 @@ pub fn iso_rectangle_sides<T: Decide>(
             linear_rims_at_extremes(&b, band)?;
             Ok(b.sides)
         }
-        Surface::Cone { frame, slope, .. } => {
-            let (apex, axis) = (frame.origin(), frame.axis_unit());
+        Surface::Cone(cone) => {
+            let slope = cone.slope();
+            let (apex, axis) = (cone.apex(), cone.axis_unit());
             let b = cone_boundary(apex, axis, slope, outer, band)?;
             linear_rims_at_extremes(&b, band)?;
             Ok(b.sides)
@@ -873,11 +875,11 @@ impl<T: Real> IsoChart<T> {
             Surface::Cylinder { frame, radius } => Some(Self::Ruled(RuledChart::Cylinder(
                 CylinderRecord::stored(frame.origin(), frame.axis_unit(), radius.get()),
             ))),
-            Surface::Cone { frame, slope } => {
-                let (sin_a, cos_a) = slope.sin_cos();
+            Surface::Cone(cone) => {
+                let (sin_a, cos_a) = cone.slope().sin_cos();
                 Some(Self::Ruled(RuledChart::Cone {
-                    apex: frame.origin(),
-                    axis: frame.axis(),
+                    apex: cone.apex(),
+                    axis: cone.axis(),
                     sin_a,
                     cos_a,
                 }))
@@ -1212,8 +1214,8 @@ pub fn require_one_chart_branch<T: Decide>(
                    singularity and no branch for an arc to leave)",
         }),
         Surface::Cylinder { .. } => Ok(()),
-        Surface::Cone { frame, .. } => {
-            let apex = frame.origin();
+        Surface::Cone(cone) => {
+            let apex = cone.apex();
             // A definite crossing anywhere refuses; an apex the band cannot
             // place answers with its cause only where none is definite, so
             // the door's `Ok` means decided on one branch.
@@ -2714,8 +2716,9 @@ fn curved_face_read<T: EdgeRule>(
             let (origin, axis) = (frame.origin(), frame.axis_unit());
             cylinder_face_about(origin, axis, radius.get(), loops, band, about)
         }
-        Surface::Cone { frame, slope, .. } => {
-            let (apex, axis) = (frame.origin(), frame.axis_unit());
+        Surface::Cone(cone) => {
+            let slope = cone.slope();
+            let (apex, axis) = (cone.apex(), cone.axis_unit());
             cone_face_contribution(surface, apex, axis, slope, loops, band)
         }
         Surface::Sphere { frame, radius, .. } => {
@@ -2818,7 +2821,7 @@ pub fn curved_face_about<T: EdgeRule>(
         ),
         Surface::Plane { .. }
         | Surface::EllipticCylinder { .. }
-        | Surface::Cone { .. }
+        | Surface::Cone(_)
         | Surface::Sphere { .. }
         | Surface::Spheroid { .. }
         | Surface::Nurbs(_)
@@ -2974,7 +2977,7 @@ pub fn closed_surface<T: Real>(
         Surface::Plane { .. }
         | Surface::Cylinder { .. }
         | Surface::EllipticCylinder { .. }
-        | Surface::Cone { .. } => None,
+        | Surface::Cone(_) => None,
         Surface::Spheroid { radii, .. } => Some(ClosedSurface::Spheroid {
             equatorial: radii.equatorial_radius(),
             polar: radii.polar_radius(),
