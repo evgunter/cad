@@ -59,22 +59,6 @@ fn volume(body: &AtRestBody<f64>) -> f64 {
         .volume
 }
 
-/// The kinds of finding the at-rest gate has on a body, each once: none
-/// where it validates.
-fn findings(body: &AtRestBody<f64>) -> Vec<core::mem::Discriminant<topo::ValidationError>> {
-    let mut kinds = Vec::new();
-    for finding in topo::validate_pseudomanifold(body, body.records(), tol())
-        .err()
-        .unwrap_or_default()
-    {
-        let kind = core::mem::discriminant(&finding);
-        if !kinds.contains(&kind) {
-            kinds.push(kind);
-        }
-    }
-    kinds
-}
-
 /// A U over the two bars, meeting each away from the seat.
 const U: Outline = &[
     (4.5, -0.5, 0.0),
@@ -602,7 +586,7 @@ fn a_union_that_joins_two_pieces_on_a_curved_seat_refuses() {
             "a ring in its groove",
             [groove(), ring(0.2)],
             hook(0.5, (0.05, 0.15)),
-            JoinedRestUnread,
+            TouchesItself,
         ),
         (
             "a cone in its seat",
@@ -681,12 +665,12 @@ fn a_dual_refuses_the_curved_seat_its_base_refuses() {
     assert_eq!(seated_inside::<Dual64>(), refused);
 }
 
-/// Two pieces that no area joins build: `clear` where they stand apart, and
-/// the result validates. Two that share a line or a point build the right
-/// material too, but the at-rest census records no such contact of a curved
-/// face, so what it says of the operand it says of the result.
+/// Two pieces that no area joins build where they stand apart (`clear`), and
+/// the result validates. Two that share a line or a point of a curved face
+/// refuse, since no record says so
+/// (`an_op_settles_how_the_pieces_it_joins_meet.rs`).
 #[test]
-fn a_union_that_joins_two_pieces_with_no_curved_area_between_them_builds() {
+fn a_union_that_joins_two_pieces_with_no_curved_area_between_them_builds_where_they_are_clear() {
     let short = 1e-6_f64.max(1e3 * tol().eps());
     let ball = |r, z| ball_poled_z(r, Vec3::new(0.0, 0.0, z), tol());
     // The plug's cone carried on above the countersink's rim.
@@ -779,6 +763,19 @@ fn a_union_that_joins_two_pieces_with_no_curved_area_between_them_builds() {
     ];
     for (what, pieces, clamp, clear) in scenes {
         let two = assembled(pieces);
+        if !clear {
+            for (side, a, b) in [
+                (topo::Operand::A, &two, &clamp),
+                (topo::Operand::B, &clamp, &two),
+            ] {
+                let refused = op(BooleanOp::Union, a, b).map(|_| ()).unwrap_err();
+                let BooleanError::JoinedTouchUnsettled { operand, .. } = refused else {
+                    panic!("{what}: {refused}")
+                };
+                assert_eq!(operand, side, "{what}");
+            }
+            continue;
+        }
         let shared = volume(&built(what, op(BooleanOp::Intersect, &two, &clamp)));
         let want = volume(&two) + volume(&clamp) - shared;
         for (a, b) in [(&two, &clamp), (&clamp, &two)] {
@@ -786,12 +783,7 @@ fn a_union_that_joins_two_pieces_with_no_curved_area_between_them_builds() {
             assert_eq!(out.solids().count(), 1, "{what}");
             let v = volume(&out);
             assert!((v - want).abs() < 1e-6, "{what}: {v} for {want}");
-            let (now, before) = (findings(&out), findings(&two));
-            assert_eq!(now.is_empty(), clear, "{what}: {now:?}");
-            assert!(
-                now.iter().all(|kind| before.contains(kind)),
-                "{what}: {now:?}"
-            );
+            topo::validate_pseudomanifold(&out, out.records(), tol()).unwrap();
         }
     }
 }

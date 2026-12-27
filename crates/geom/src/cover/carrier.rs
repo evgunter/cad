@@ -253,10 +253,10 @@ pub fn off_spheroid<T: Real>(radii: crate::SpheroidRadii<T>, rho_sq: T, h: T) ->
 /// curvature, at any ratio of the radii. The ray from `p` itself would not
 /// do: its offset is up to half of `a/c + c/a` times the distance.
 ///
-/// Where `p` or the step is less than a quarter of the way out from the centre to the
-/// spheroid, the point read to is the nearer of a pole and an equator's
-/// point, so the centre has a reading too. Those depths' points are at least
-/// half way out.
+/// Where `p` or the step is less than a quarter of the way out from the
+/// centre to the spheroid, the point read to is the nearer of a pole and an
+/// equator's point, so the centre has a reading too. Those depths' points are
+/// at least half way out.
 pub fn to_spheroid<T: Real>(
     frame: crate::Frame<T>,
     radii: crate::SpheroidRadii<T>,
@@ -506,8 +506,8 @@ mod tests {
                 core::f64::consts::FRAC_PI_2,
             ),
         ] {
-            let read = arc_forms(&flat, &arc, (0.0, span)).unwrap();
-            assert_eq!(read.len(), 1);
+            let read = arc_forms(&flat, &arc, (0.0, span)).unwrap_or_default();
+            assert_eq!(read.len(), 1, "{what}");
             let least = low_end(read[0]);
             assert!(least > 0.5e-3 && least < 1.001e-3, "{what}: {read:?}");
         }

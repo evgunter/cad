@@ -160,6 +160,8 @@ geom_core::decisions! {
         SameCircle,
         /// An edge in the path's plane stands off it.
         CoplanarApart,
+        /// Which way a ring's run and its chord wind about the face.
+        Winds,
         /// Two edges of a loop run along one curve.
         OneCurve,
         /// A section's image on a spheroid's sphere is a circle.

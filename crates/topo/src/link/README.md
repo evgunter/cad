@@ -84,10 +84,9 @@ at the first edge back that it meets (`ends_at_other`). Where the two edges
 are tangent it is the horn between them, read as a cusp corner's is.
 
 **A ring of horns** is a polygon in the cut. The other sectors by
-themselves have to bound one material. The other sectors by themselves
-have to bound one material. It must be convex, with its faces' normals
-all out of it (a *thorn* of material) or all into it (a *needle* of
-void).
+themselves have to bound one material. The polygon must be convex, with
+its faces' normals all out of it (a *thorn* of material) or all into it
+(a *needle* of void).
 
 - *At rest*: the other sectors read the ray decidedly outside their
   material for a thorn, and inside for a needle. The windings inside and
@@ -241,10 +240,9 @@ scale that its corner reaches.
   that plane only at `p`.
 - **`C` then lies in one region of the rest**, which has to be one
   material. The axis has to be outside it for a thorn, and inside for a
-  needle. With no other sector, a thorn rests and a needle refuses. With
-  no other sector, a thorn rests and a needle refuses. Decidedly the
-  other way is a crossing, as for a horn, and so is a whole plane with
-  rulings on both sides of it.
+  needle. With no other sector, a thorn rests and a needle refuses. Decidedly
+  the other way is a crossing, as for a horn, and so is a whole plane
+  with rulings on both sides of it.
 
 **Several nappes** are read two by two (`rest::rulings_against`). A
 point at angle `ψ` from the axis of `Cᵢ` is `l·sin(αᵢ − ψ)` inside it.

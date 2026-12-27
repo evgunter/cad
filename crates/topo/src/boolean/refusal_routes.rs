@@ -2215,26 +2215,6 @@ impl AskedReading {
         )
     }
 
-    /// A ring run's corner in band of the run's chord, where the run's
-    /// winding read nothing: the same check. `None` for the family's other
-    /// readings, which refuse as the join's desyncs.
-    pub(super) fn of_run_corner(
-        escalation: geom_core::Escalation<super::join::GermJoinUnraisedRead>,
-    ) -> Option<Self> {
-        use super::join::GermJoinUnraisedRead;
-        match escalation.decision() {
-            GermJoinUnraisedRead::RunCornerOnChord => Some(Self::new(
-                BooleanDecision::SelfCheck(SelfCheck::RingWinding),
-                escalation.erased(),
-            )),
-            GermJoinUnraisedRead::PlaneNormal
-            | GermJoinUnraisedRead::ConeApexPlane
-            | GermJoinUnraisedRead::SeamGermSide
-            | GermJoinUnraisedRead::SeamGermOnPlane
-            | GermJoinUnraisedRead::RingRunTurn => None,
-        }
-    }
-
     /// A cut-in's section in band.
     pub(super) fn of_cut_in_section(margin: &geom_brep::SectionMargin) -> Self {
         Self::cut_in(margin.reading())
