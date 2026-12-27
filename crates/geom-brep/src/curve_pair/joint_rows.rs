@@ -1042,20 +1042,23 @@ fn a_jump_of_the_speed_alone_at_a_seam_costs_nothing() {
     }
 }
 
-/// **A line that passes a bent joint clear of the band is no meeting**, in space: it
-/// goes by thirty zeros above the joint, whose bend is near what the bound bears. Red
-/// where the window about the joint, wide by the jump, ends the reading of the pieces.
+/// **A line that passes a bent joint clear of the band is no meeting**, in space: 15 to
+/// 100 zeros above the plane of the two cubic legs, whose bend is up to near what the
+/// bound bears. Red where the polish that ran on over the joint is the only one tried:
+/// the window about its pair is wide by the jump, and does not show the two apart.
 #[test]
 fn a_line_clear_of_a_bent_joint_is_no_meeting() {
     for turn in [0.3, 0.45, 0.58] {
-        for lean in [0.7, 1.0, 1.57] {
+        let bent = bent(3, turn);
+        for lean in [0.4, 1.0, 1.57, -0.66] {
             for up in [15.0, 30.0, 100.0] {
-                let bent = bent(1, turn);
-                let way = Vec3::new(f64::cos(lean), f64::sin(lean), 0.0);
-                let at = Point3::new(0.0, 0.0, up * Z);
-                let line = Curve3::line(at - way * 0.0473, UnitVec3::along(way));
-                let read = counts(&Span::new(&line, (0.0, 0.1)), &Span::new(&bent, (0.0, 2.0)));
-                assert_eq!(read, [Ok(0), Ok(0)], "{turn}, {lean}, {up} zeros");
+                for off in [0.0, 240.0] {
+                    let way = Vec3::new(f64::cos(lean), f64::sin(lean), 0.0);
+                    let at = Point3::new(off * Z, 0.0, up * Z);
+                    let line = Curve3::line(at - way * 0.0473, UnitVec3::along(way));
+                    let read = counts(&Span::new(&line, (0.0, 0.1)), &Span::new(&bent, (0.0, 2.0)));
+                    assert_eq!(read, [Ok(0), Ok(0)], "{turn}, {lean}, {up}, {off} zeros");
+                }
             }
         }
     }
