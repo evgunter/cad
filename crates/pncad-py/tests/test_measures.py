@@ -316,10 +316,10 @@ class TestTheClosedForms(unittest.TestCase):
             (AssertionRelation.AtMost, "Holds"),
             (AssertionRelation.AtLeast, "Violated"),
         ):
-            held = doc.insert(Node.assertion(doc.output(node), relation, 401 * mm))
+            held = doc.insert(Node.assertion(doc.output(node), relation, doc.parse_formula("401 mm")))
             self.assertEqual(verdict(load(doc.save()), held).status, status)
 
-        flat = (rod, face_at_height(ev, rod, 0.0))
+        flat = (rod, face_at_height(ev, rod, 0.5))
         node = doc.insert(Node.measure(MeasurePrimitive.diameter(flat)))
         with self.assertRaises(EvaluationError) as refused:
             measured(doc, node)
