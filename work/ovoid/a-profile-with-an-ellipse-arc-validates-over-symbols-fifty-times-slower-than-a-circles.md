@@ -29,6 +29,19 @@ The bud with an ellipse belly takes 0.12 ms at `f64` and 1.5 ms at
 0.4 ms in one symbolic session, and the ellipse's costs 135 ms and then
 158 ms. Ten in one session took 1.87 s.
 
+**Pairs that stand apart are no longer read** (`Regions`, `crates/profile/src/meeting.rs`).
+A bar with a scalloped edge, half ellipses with a line between two, one `Profile::validate`
+in ms, `opt-level` 1 with debug assertions on, so not to be set beside the table above:
+
+| segments | `f64` before, after | `Interval` | `Sym<Interval>` |
+|---|---|---|---|
+| 6 | 1.4, 0.18 | 36, 5.4 | 2,134, 335 |
+| 40 | 80, 1.4 | 1,488, 37 | killed for memory (15 GB), 6,778 |
+| 400 | not run, 21 | not run, 411 | not run, 33,493 |
+
+What is left is the pairs that share a vertex or come near each other, some 60 to 170 ms a
+segment over symbols, and that is this row's now.
+
 ## Why it matters
 
 A drive validates once for each leaf that runs the profile node: `wire_profile` calls

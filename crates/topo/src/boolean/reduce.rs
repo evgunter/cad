@@ -3264,9 +3264,8 @@ fn touch_inside<T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// ([`crate::tangent_line::ask_rims`]). Exactly they say one thing, but beside
 /// a rim the carriers part to second order, so a vertex within the zero of all
 /// three may be on one rim and `√ε` off the other: neither parent speaks for the
-/// other. *Not yet* over a box where one is left open: the crossing reading
-/// answers past it
-/// (`work/attempts/two-ladders-in-a-row-certify-past-a-rung-that-the-box-and-its-witness-both-leave-open.md`).
+/// other. Over a box where one is left open the crossing reading answers past
+/// it, and the name that the ladder leaves splits the leaf.
 ///
 /// # Errors
 ///
@@ -8624,6 +8623,15 @@ impl Operand {
         }
     }
 
+    /// The operand on `side` of a pair given A then B ([`Self::of_pair`]'s
+    /// inverse).
+    pub(super) const fn of_side(side: geom_brep::PairSide) -> Self {
+        match side {
+            geom_brep::PairSide::First => Self::A,
+            geom_brep::PairSide::Second => Self::B,
+        }
+    }
+
     /// This operand's position among a boolean's inputs, as a row's
     /// [`crate::Backing::Carried`] cites it: [`Self::index`] as a `u32`.
     #[must_use]
@@ -13002,7 +13010,7 @@ mod vertex_refusal_tests {
     /// fault the section reading raises at a vertex near a cone's axis is
     /// the Boolean's own [`BooleanError::VertexNearConeAxis`], naming the
     /// operand and the face, never a broken invariant (the split's half is
-    /// `vertex_section::tests::a_star_fault_in_the_section_reading_is_the_splits_own`).
+    /// `splitting::neighborhood::star_refusal_rows::a_star_fault_in_the_section_reading_is_the_splits_own`).
     #[test]
     fn a_star_fault_in_the_section_reading_is_the_booleans_own() {
         let band = Band::linear(geom_core::Tol::witness()).unwrap();

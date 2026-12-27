@@ -884,7 +884,7 @@ impl<T: Decide> Worst<T> {
 /// whole region ([`PlaneGap::at`]). The class reading reads a moved
 /// face's own plane against the kept one by them ([`worst_cell`]), and
 /// the face-pair door two planes' gap over the faces it decides
-/// ([`crate::boolean::carrier_pair_decided`]).
+/// ([`crate::carrier_pair::carrier_pair_decided`]).
 ///
 /// # Errors
 ///
