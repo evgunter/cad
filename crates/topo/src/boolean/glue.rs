@@ -389,8 +389,10 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
                 let (read, glue) = distinct(a, fa, b, fb, band)?;
                 let glue = glue.filter(|glue| !unglued(fa, fb, glue));
                 // Two carriers that touch say nothing of whether the two faces
-                // meet either. Shown apart, the pair is glued to nothing, and
-                // leaves what a pair does whose boxes miss.
+                // meet either. Shown apart, the pair is glued to nothing and
+                // keeps no fact, unlike two faces on one carrier: there an edge
+                // of either lies on the other's carrier all along, and here at
+                // the touch alone, so it is read off the face.
                 let along = glue.as_ref().and_then(super::DistinctGlue::stretch);
                 let stand = along.map(|(locus, stretch)| {
                     stand_along((a, fa), (b, fb), &locus.curve(), stretch, band)

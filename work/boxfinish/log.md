@@ -7932,3 +7932,46 @@ answers at `f64` at the least tolerance, against main.
   mutant probes at once, or several mutants in one run, and cancels a probe of
   its own once its head or its question is gone.
 - 2026-12-27 10:04Z (from IMPORTGATE's survey lane): **four cuts of a loft that built before PR 11156 refuse `RingIslandUnread` since**, found by building the same 2,600 drawn bodies on both mains; one that refused so before builds now. Row `a-loft-cut-by-a-leaning-rod-refuses-its-ring-since-pr-11156`, P1 proposed, with the poses. No cure is under way with us.
+
+## 2026-12-27, 10:32Z
+
+- **PR 11740 is on main**: a touch of a circle and a round wall is shown by its
+  two distances, so a rod joined to a flare certifies over a box on its radius.
+- **PR 11784 is on main**: an agreeing ladder says when a face's search for a
+  point was left open.
+- **PR 11156 took four cuts of a loft** (IMPORTGATE's note above). The row is P0
+  now, and goes to the lane that wrote the ring stack. What its counts did not
+  contain is the class: none of the drawn families that its body lists has a
+  spline wall.
+- **Dividers (step 3 of what a point holds)**: over 19,000 corners cut today are
+  flat corners in a flat face, and seven unit tests rest on one. Of 110 `sweep`
+  rows that rest on a divider's side at second order, 87 are crossing planes,
+  which first order answers, and 23 touch or are not told apart; each class has
+  an answer from the solid. The split goes first (PR A), with a reading of the
+  difference of two second forms.
+- **PR 11867 carries PR 11050 on** (ATTEMPTS'): a found meeting answers for a
+  polished pair only where every member's pair is its own. PR 11868 (seams, once
+  a line) is read and waits for PR 11849. PR 11871 (a rounded corner beside short
+  walls) is read and under review.
+- **PR 11845's fix**: whether a wall closes on itself is read once, by the
+  certificate that replays its limbs, and not by the search whose feet go.
+- **A bore's rim made of two half circles**: `atan 1` had no enclosure, so a gap
+  that is zero by form was not seen to be. One arm encloses a closed function
+  atom over an empty table of parameters, which reads no sign off the box.
+
+## 2026-12-27, 10:45Z
+
+- **PR 11227 is on main**: the drive's default ladder tries a second rung (two
+  kept atoms, 1,024 bits), and an answer that acts on a proof has to say so
+  where it asks.
+- **PR 11874 is open** (draft, under review): two edges of a result in one face
+  are parted whichever comes first. A record follows each parting as it is made,
+  so that it names the piece of a face that holds the edge.
+- **The glue door's tangent arm** glued faces that stand apart. It asks now
+  whether the two meet along the tangency. The cure is built and not up yet.
+  Two P1 rows come with it: a shared run's far end is decided by the box's own
+  width, and four drawn Booleans part from their nominals with nothing open.
+- **A walk that keeps too much**: with the folds of an arcsine, a ball less an
+  off-seam square tube at ±1e-3 goes from a refusal in 2 s to 4.6 GB. The walk
+  between two ends halves with no bound on what it keeps. Main does the same for
+  a ball and a rod. P1 row on the unit's branch.

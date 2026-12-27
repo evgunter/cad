@@ -47,7 +47,7 @@ leaves is `work/boxfinish/two-tangent-faces-that-no-direction-parts-are-glued-th
 **The false glue also gave the crossing layer a one-sided cover**, by which an edge of one face was read off the
 other's carrier. Without it that edge is read off the face by its walk (`boolean::carrier_touch::off_face`), whose
 last pieces beside a tangency always read in band. They stayed on the record beside the answer, so nominals that had
-left nothing open left four to eight readings (`CarrierTouchRead::PieceClear`). A window shown off the face now rests on
-its clusters alone.
+left nothing open left four to eight readings (`CarrierTouchRead::PieceClear`). A window shown off the face now
+leaves nothing of its walk: which pieces decided and which read in band differs from member to member.
 
 **Closes when** the document above certifies, the rod in a rod unites, and each is held by a row.

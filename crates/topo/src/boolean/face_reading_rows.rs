@@ -419,22 +419,16 @@ fn a_fault_window_fails_loud() {
 /// (radius about 2) passes the wall's reach `ρ = 1`; bisected, the pieces
 /// far from the wall hold no meeting (`curve_face_window_piece_clear`)
 /// and the cluster about its touch reads off the face by its ball, so
-/// the window is off the face. The pieces about the touch read in band, and
-/// the answer leaves none of them undecided on the record.
+/// the window is off the face.
 ///
-/// Mutants: the window read whole (no bisection), red; the walk's undecided
-/// pieces left beside the answer, red.
+/// Mutant: the window read whole (no bisection), red.
 #[test]
 fn a_long_window_off_the_face_is_read_by_its_pieces() {
     let (y, face) = wall_face();
     let line = line_along_y(-1.0 - band().zero() / 2.0, 0.5);
-    let frame = geom_core::k_stats::Bracket::open();
     let off = window_off_face(&y, face, &unit_wall(), &line, (-2.0, 2.0), band())
         .unwrap_or_else(|e| panic!("{e:?}"));
-    let record = frame.finish();
     assert!(off, "every piece of the window is off the face");
-    assert!(record.escalations.is_empty(), "{:?}", record.escalations);
-    assert!(!record.verdicts.is_empty(), "what was decided stays");
 }
 
 /// **A long window one of whose clusters reaches a boundary edge keeps
@@ -445,7 +439,7 @@ fn a_long_window_off_the_face_is_read_by_its_pieces() {
 /// window is held, and rests on the pieces that read in band.
 ///
 /// Mutants: a cluster whose ball does not clear read as off the face, red;
-/// the undecided pieces dropped beside a held window, red.
+/// the walk dropped beside a held window, red.
 #[test]
 fn a_tiled_window_whose_piece_reaches_the_boundary_is_held() {
     let (y, face) = wall_face();
