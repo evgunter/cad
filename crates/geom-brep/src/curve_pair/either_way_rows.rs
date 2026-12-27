@@ -178,6 +178,16 @@ impl Pair {
         !bracket.finish().escalations.is_empty()
     }
 
+    /// The pair in the other order. The parameter moves the arc that is first
+    /// now.
+    fn swapped(self) -> Self {
+        let [a, b] = self.arcs;
+        Self {
+            arcs: [b, a],
+            ..self
+        }
+    }
+
     /// [`Self::read`] over the symbolic box of `±w`, as the drive reads a leaf.
     fn over(&self, w: f64, how: By) -> Left {
         let budget = SymBudget {
@@ -409,7 +419,8 @@ const AN_ENDS_RUN: &str =
 /// **A member is held to its box by the way that the box answered by.** Where
 /// the box refuses by the first way and answers by the other, a member can
 /// answer by the first over a reading it leaves open, and is passed where by
-/// the other it answers alike and leaves nothing open
+/// the other it answers alike and leaves nothing open, its own verdicts the
+/// box's
 /// ([`the_way_a_box_closes_by_closes_its_members`]).
 ///
 /// Red where the readings of either way are on the record, and where an answer
@@ -422,14 +433,15 @@ fn a_box_with_nothing_open_records_as_its_members_by_either_way() {
     read.hold(&fuzz::replay());
 }
 
-/// **The same of two hundred fixed draws**, which a fresh one can miss: red
+/// **The same of four fixed draws**, each of which holds a box that is red
 /// where a window's turn that may reach the span is passed over
-/// (`PairWindowRead::Width`): four of these draws then answer that there is no
-/// meeting where members cross or refuse.
+/// (`PairWindowRead::Width`): it then answers that there is no meeting where
+/// members cross or refuse. A fresh draw misses such a box about every second
+/// time.
 #[test]
 fn fixed_draws_of_boxes_record_as_their_members_by_either_way() {
     let mut read = Boxes::default();
-    for seed in 2400..2600 {
+    for seed in [2498, 2529, 2531, 2590] {
         read.draw(&mut fuzz::Rng::from_seed(seed), 10);
     }
     read.hold("the seeds are fixed");
@@ -505,7 +517,10 @@ impl Boxes {
                         }
                         if bare.answer.is_none() {
                             let by_its_way = pair.read::<f64>(d, By::Alone { other: true });
-                            if by_its_way.open.is_empty() && by_its_way.answer == left.answer {
+                            if by_its_way.open.is_empty()
+                                && by_its_way.answer == left.answer
+                                && member.verdicts == left.verdicts
+                            {
                                 continue;
                             }
                         }
@@ -590,7 +605,8 @@ fn the_way_a_box_closes_by_closes_its_members() {
     let [first, other] = [false, true].map(|other| By::Alone { other });
     let one = Some((false, 1));
     assert_eq!(pair.read(over, first).answer, None);
-    for left in [pair.read(over, By::Meet), pair.read(over, other)] {
+    let whole = pair.read(over, By::Meet);
+    for left in [&whole, &pair.read(over, other)] {
         assert!(left.answer == one && left.open.is_empty(), "{left:?}");
     }
     for d in [-w, 0.0, w] {
@@ -602,19 +618,18 @@ fn the_way_a_box_closes_by_closes_its_members() {
         );
         let by_its_way = pair.read::<f64>(d, other);
         assert!(
-            by_its_way.answer == one && by_its_way.open.is_empty(),
+            by_its_way.answer == one
+                && by_its_way.open.is_empty()
+                && member.verdicts == whole.verdicts,
             "at {d:e}: {by_its_way:?}"
         );
     }
 }
 
-/// **A box that holds a crossing never answers that there is none.** Two unit
-/// circles that cross square at `(1, 0, 0)`, the first a short arc moved along
-/// its tangent there by up to `w`: over most of these boxes it is not decided
-/// whether the window's turn reaches that arc, and the turn is read all the
-/// same. Red where it is passed over.
-#[test]
-fn a_box_that_holds_a_crossing_is_not_answered_as_none() {
+/// Two unit circles that cross square at `(1, 0, 0)`, the first a short arc of
+/// `±len`, moved along its tangent there: they meet at the middle of any box
+/// about 0.
+fn square_crossing(len: f64) -> Pair {
     let (x, y, z) = (Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z());
     let arc = |c, n, span| Arc {
         c,
@@ -624,24 +639,42 @@ fn a_box_that_holds_a_crossing_is_not_answered_as_none() {
         b: None,
         span,
     };
-    let short = |len: f64| arc(Vec3::new(0.0, 0.0, 0.0), z, (-len, len));
-    let across = arc(x * 2.0, y, (PI - 1.0, PI + 1.0));
+    Pair {
+        arcs: [
+            arc(Vec3::new(0.0, 0.0, 0.0), z, (-len, len)),
+            arc(x * 2.0, y, (PI - 1.0, PI + 1.0)),
+        ],
+        way: y,
+    }
+}
+
+/// **A box that holds a crossing never answers that there is none**, in either
+/// order ([`square_crossing`]), by the way whose window it is: it is not
+/// decided whether the window's turn reaches the short arc, and the turn is
+/// read all the same. Red where it is passed over.
+#[test]
+fn a_box_that_holds_a_crossing_is_not_answered_as_none() {
+    let (one, w) = (square_crossing(0.01), 0.02);
+    for (pair, other) in [(one, false), (one.swapped(), true)] {
+        let left = pair.read(Interval::from_bounds(-w, w), By::Alone { other });
+        assert_ne!(left.answer, Some((false, 0)), "{left:?}");
+    }
+}
+
+/// **The same of the whole question, and at the drive's scalar**, which is
+/// read by the one way alone: there the other refuses, and takes seconds.
+#[test]
+fn a_box_that_holds_a_crossing_is_not_answered_as_none_by_the_whole_question() {
     for (len, w) in [(0.003, 1e-3), (0.1, 0.05)] {
-        for arcs in [[short(len), across], [across, short(len)]] {
-            let pair = Pair { arcs, way: y };
+        let one = square_crossing(len);
+        for pair in [one, one.swapped()] {
             let middle = pair.read::<f64>(0.0, By::Meet);
             assert_eq!(middle.answer, Some((false, 1)), "{len}: {middle:?}");
             let left = pair.read(Interval::from_bounds(-w, w), By::Meet);
             assert_ne!(left.answer, Some((false, 0)), "{len} by {w}: {left:?}");
         }
     }
-    // The drive's scalar, by the way whose window it is: the other refuses,
-    // and takes seconds.
-    let pair = Pair {
-        arcs: [short(0.01), across],
-        way: y,
-    };
-    let left = pair.over(0.15, By::Alone { other: false });
+    let left = square_crossing(0.01).over(0.15, By::Alone { other: false });
     assert_ne!(left.answer, Some((false, 0)), "{left:?}");
 }
 
