@@ -14,31 +14,13 @@ use crate::tangent_line::{LocusMeetings, span_on_locus, window};
 use crate::test_support_fixtures::{
     CylFrame, CylKey, brick, cyl_wall_sheet, cyl_wall_sheet_tilted, steep_rim_beside_a_walls_end,
 };
-use core::cell::{Cell, RefCell};
 use geom_core::k_stats::Verdict;
 use geom_core::{Band, Bounds, Decide, Interval, Point3, Sign, Tol, UnitVec3, Vec3};
 use std::collections::BTreeMap;
 use test_utils::fuzz::Rng;
 
-type Boxed = [(f64, f64); 3];
-thread_local! {
-    static MODE: Cell<Option<u8>> = const { Cell::new(None) };
-    static SEEN: RefCell<Vec<(Option<Boxed>, Boxed)>> = const { RefCell::new(Vec::new()) };
-}
-pub(super) fn mode() -> u8 {
-    MODE.get().unwrap_or_else(|| {
-        std::env::var("REVIEW_MODE").ok().and_then(|m| m.parse().ok()).unwrap_or(0)
-    })
-}
-fn boxed<T: Decide>(p: Point3<T>) -> Boxed {
-    [p.x, p.y, p.z].map(|x| {
-        x.structure_ends().map(geom_core::Ends::pair).unwrap_or((f64::NAN, f64::NAN))
-    })
-}
-pub(super) fn saw<T: Decide>(own: &Option<(T, Point3<T>)>, found: Point3<T>) {
-    let own = own.as_ref().map(|(_, p)| boxed(*p));
-    SEEN.with_borrow_mut(|s| s.push((own, boxed(found))));
-}
+use crate::tangent_line::review::{Boxed, MODE, SEEN};
+
 /// How far the box `a` reaches from the box `b`, at its nearest.
 fn gap(a: Boxed, b: Boxed) -> f64 {
     (0..3)
@@ -55,6 +37,8 @@ enum Pose {
     Ring { slope: f64, end: f64 },
     /// Circle edge, a line in its plane at the sine `s`.
     Arc { s: f64, end: f64 },
+    /// The same, the line turning by `p` about a point `gap` off the circle.
+    Turn { s: f64, end: f64, gap: f64 },
     /// Spline edge, a line at the sine `s`.
     Spline { s: f64, end: f64 },
 }
@@ -81,6 +65,7 @@ fn name<T: geom_core::Real>(e: &Result<CurvedEvent<T>, crate::boolean::BooleanEr
         Ok(CurvedEvent::Lies { recorded, .. }) => format!("Lies{recorded}"),
         Ok(CurvedEvent::Along { .. }) => "Along".into(),
         Ok(CurvedEvent::Recorded) => "Recorded".into(),
+        Ok(CurvedEvent::FaceFree { .. }) => "FaceFree".into(),
         Err(_) => "Err".into(),
     }
 }
@@ -95,8 +80,8 @@ fn direct<T: Decide + Bounds + AtRestPolicy>(
     let curve = super::certified(view)?;
     let span = geom_brep::curve_pair::Span::new(curve.carrier(), curve.params());
     match span_on_locus(&span, (locus, window(locus, a, view)), band)? {
-        LocusMeetings::Points { inside, ends } if ends.is_empty() && !inside.is_empty() => {
-            Ok(super::first_landing((a, edge), (b, face), locus, inside, band)?
+        LocusMeetings::Points(met) if met.ends.is_empty() && !met.inside.is_empty() => {
+            Ok(super::first_landing(&met, (b, face), band)?
                 .unwrap_or(CurvedEvent::Deferred))
         }
         _ => Ok(CurvedEvent::Deferred),
@@ -127,7 +112,7 @@ fn read<T: Decide + Bounds + AtRestPolicy>(p: T, pose: Pose, mode: u8) -> Got {
     let line = |o: Point3<T>, d: Vec3<T>| {
         geom::Curve3::Line(geom::Line { origin: o, dir: UnitVec3::along(d) })
     };
-    MODE.set(Some(mode));
+    MODE.set(mode);
     SEEN.take();
     let run = |f: &mut dyn FnMut() -> Result<CurvedEvent<T>, crate::boolean::BooleanError>| {
         let bracket = geom_core::k_stats::Bracket::open();
@@ -185,7 +170,7 @@ fn read<T: Decide + Bounds + AtRestPolicy>(p: T, pose: Pose, mode: u8) -> Got {
             );
             run(&mut || direct((&a, rim.unwrap()), (&b, f), &locus, band))
         }
-        Pose::Arc { s, end } => {
+        Pose::Arc { s, end } | Pose::Turn { s, end, .. } => {
             let mut a = Body::<T>::new();
             cyl_wall_sheet(&mut a, CylFrame::canonical(1.0), (-0.3, 0.3), (0.0, 1.0), tol);
             let rim = a.edges().map(|(e, _)| e).find(|&e| {
@@ -197,10 +182,18 @@ fn read<T: Decide + Bounds + AtRestPolicy>(p: T, pose: Pose, mode: u8) -> Got {
             });
             let b = brick::<T>((0.0, 2.0), (-1.0, end), (0.0, 1.0), tol);
             let f = face_on(&b, |p| p[2].abs() < 1e-3);
-            let locus = line(
-                Point3::new(k(1.0) + p, k(0.0), k(0.0)),
-                Vec3::new(k(s), k((1.0 - s * s).sqrt()), k(0.0)),
-            );
+            let locus = if let Pose::Turn { gap, .. } = pose {
+                let turn = k(s.asin()) + p;
+                line(
+                    Point3::new(k(1.0 + gap), k(0.0), k(0.0)),
+                    Vec3::new(turn.sin(), turn.cos(), k(0.0)),
+                )
+            } else {
+                line(
+                    Point3::new(k(1.0) + p, k(0.0), k(0.0)),
+                    Vec3::new(k(s), k((1.0 - s * s).sqrt()), k(0.0)),
+                )
+            };
             run(&mut || direct((&a, rim.unwrap()), (&b, f), &locus, band))
         }
         Pose::Spline { s, end } => {
@@ -243,7 +236,7 @@ fn read<T: Decide + Bounds + AtRestPolicy>(p: T, pose: Pose, mode: u8) -> Got {
             run(&mut || direct((&a, e), (&b, f), &locus, band))
         }
     };
-    MODE.set(None);
+    MODE.set(0);
     let open = rec.escalations.iter().map(|e| format!("{}", e.source.predicate)).collect();
     Got { lands, open, verdicts: rec.verdicts, seen: SEEN.take() }
 }
@@ -284,7 +277,7 @@ fn review_the_lanes_records() {
             point.lands, point.open, point.verdicts.len(), point.verdicts == main.verdicts
         );
         for w in [0.0, 1e-13, 1e-11, 2.5e-10] {
-            for mode in [1, 0, 7] {
+            for mode in [1, 0] {
                 let Some(b) = quiet(|| read(over(0.0, w), pose, mode)) else { continue };
                 let first = (b.verdicts.iter().zip(&point.verdicts)).position(|(a, b)| a != b);
                 let extra: Vec<_> = b.verdicts[point.verdicts.len().min(b.verdicts.len())..]
@@ -512,11 +505,15 @@ fn review_focused() {
     let mut bins: BTreeMap<String, [usize; 6]> = BTreeMap::new();
     let (mut pairs, mut outside, mut worst, mut found_off) = (0, 0, 0.0_f64, 0.0_f64);
     let (mut none, mut undecided, mut shown) = (0, 0, 0);
+    let mut panics: BTreeMap<String, usize> = BTreeMap::new();
+    let (mut like, mut unlike, mut far_found, mut asked) = ([0; 2], [0; 2], 0, 0);
     let mut why: BTreeMap<String, usize> = BTreeMap::new();
     while from.elapsed() < secs() {
         let s = rng.log_uniform(sine.0, sine.1);
         let sl = rng.log_uniform(slide.0, slide.1);
-        let w = sl * s;
+        let turn_gap = rng.range(-0.95, 0.95) * zero;
+        // Turning, a crossing at gap/s moves by gap/s^2 for each radian.
+        let w = if which == "turn" { rng.log_uniform(1e-3, 0.3) * s } else { sl * s };
         let side = if rng.below(2) == 0 { 1.0 } else { -1.0 };
         let c = rng.range(off.0, off.1 + 1e-300) * w;
         let d = rng.range(far.0, far.1);
@@ -525,16 +522,29 @@ fn review_focused() {
             "steep" => Pose::Steep { slope: 1.0 / s, top: end, vertex: true },
             "ring" => Pose::Ring { slope: s, end },
             "arc" => Pose::Arc { s, end: -end },
+            "turn" => Pose::Turn { s, end: -end, gap: turn_gap },
             _ => Pose::Spline { s, end: -end },
         };
         let (Some(head), Some(main)) =
             (quiet(|| read(over(c, w), pose, head_mode)), quiet(|| read(over(c, w), pose, 1)))
-        else { continue };
+        else {
+            let kinds = [head_mode, 1].map(|m| quiet(|| read(over(c, w), pose, m)).is_none());
+            *panics.entry(format!("head {} main {}", kinds[0], kinds[1])).or_insert(0) += 1;
+            continue;
+        };
         let mut us = vec![-1.0, -0.75, -0.5, 0.0, 0.5, 0.75, 1.0];
         us.extend((0..3).map(|_| rng.range(-1.0, 1.0)));
         let members: Vec<_> =
             us.iter().filter_map(|u| quiet(|| (*u, read(c + u * w, pose, 1)))).collect();
         let wrong = |b: &Got| b.closed() && members.iter().any(|(_, m)| m.closed() && m.lands != b.lands);
+        // The whole record, box against each member that lands as it does.
+        for (i, b) in [&head, &main].into_iter().enumerate() {
+            if b.closed() {
+                for (_, m) in members.iter().filter(|(_, m)| m.closed() && m.lands == b.lands) {
+                    if m.verdicts == b.verdicts { like[i] += 1 } else { unlike[i] += 1 }
+                }
+            }
+        }
         let step = (far.1 - far.0) / 8.0;
         let bin = bins.entry(format!("{:6.2}", far.0 + step * ((d - far.0) / step).floor())).or_default();
         bin[0] += 1;
@@ -555,7 +565,12 @@ fn review_focused() {
         if head.seen.is_empty() && main.closed() { undecided += 1; }
         for (own, found) in &head.seen {
             let Some(own) = own else { none += 1; continue };
+            asked += 1;
             found_off = found_off.max(gap(*found, *own));
+            if gap(*found, *own) > zero {
+                far_found += 1;
+                if far_found < 4 { println!("FOUND FAR {:e} {pose:?} c {c:e} w {w:e}", gap(*found, *own)); }
+            }
             for (_, m) in &members {
                 // Main's members see nothing: read the member's own place here.
                 let _ = m;
@@ -575,5 +590,45 @@ fn review_focused() {
     println!("end, slides off | boxes, head closed, head WRONG, main closed, main WRONG, right on main and open here");
     for (k, v) in bins { println!("{k} {v:?}"); }
     println!("members' own against the places asked: {pairs} pairs, {outside} outside by > eps, worst {worst:e}; found place off by {found_off:e}");
+    println!("records: head like its members {} unlike {}; main {} / {}", like[0], unlike[0], like[1], unlike[1]);
+    println!("places asked {asked}, found place > eps from them {far_found}; panics or no build {panics:?}");
     println!("no place proved {none}, undecided {undecided}; left open for {why:?}");
+}
+
+/// Claim 1 at the drive's own scalar, at the arm: `Sym<Interval>`, zero width
+/// included, against `f64` members.
+#[test]
+fn review_records_at_sym() {
+    type Boxed = geom_core::Sym<Interval>;
+    let poses = [
+        Pose::Steep { slope: 100.0, top: 2.5e-7, vertex: true },
+        Pose::Steep { slope: 100.0, top: -2.5e-7, vertex: true },
+        Pose::Steep { slope: 1.0, top: 0.1, vertex: false },
+        Pose::Steep { slope: 1.0, top: -0.1, vertex: false },
+        Pose::Steep { slope: 0.1, top: 0.1, vertex: false },
+        Pose::Arc { s: 0.5, end: 0.2 },
+        Pose::Arc { s: 0.05, end: 0.2 },
+    ];
+    for pose in poses {
+        for w in [0.0, 1e-13, 1e-11, 1e-10, 2.5e-10] {
+            let budget = geom_core::SymBudget { max_terms: 4096, max_degree: 128 };
+            for mode in [0, 1] {
+                let Some((b, _)) = quiet(|| {
+                    geom_core::sym::with_session(budget, || {
+                        let p = Boxed::param_over(
+                            geom_core::ParamSymbol::new(test_utils::symbol_id("review_p")),
+                            Interval::from_bounds(-w, w), -w, w,
+                        );
+                        read(p, pose, mode)
+                    })
+                }) else { println!("{pose:?} {w:e} mode {mode}: PANIC"); continue };
+                let same = [-1.0, -0.5, 0.0, 0.5, 1.0].map(|u| {
+                    let m = read(u * w, pose, 0);
+                    (m.lands == b.lands, m.verdicts == b.verdicts, m.open.is_empty())
+                });
+                println!("{pose:?} +-{w:e} mode {mode}: {} open {:?}; (lands, record, member closed) {same:?}",
+                    b.lands, b.open.first());
+            }
+        }
+    }
 }

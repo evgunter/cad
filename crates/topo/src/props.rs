@@ -7723,7 +7723,46 @@ fn torus_region_cover<T: AtRestPolicy>(
         return None;
     }
     let members: Vec<(FaceKey, bool)> = region.members.iter().copied().zip(senses).collect();
-    Some(lane?.torus_cover(body, surface, &members, band))
+    let closes = || rim_closes(body, &region.rim, band);
+    Some(lane?.torus_cover(body, surface, &members, &closes, band))
+}
+
+/// **Whether a region's `rim` runs back along itself**, `rim` the half-edges
+/// that lead off its members ([`SeamRegion::rim`]): each of their edges lies,
+/// over its whole length and within the band, along others that the members run
+/// the other way, and along none that they run its own way. Then nothing lies
+/// between the rim's sides, and the region is a whole surface. `false` too where
+/// a pair of the rim's edges, or how far one runs along the rest, is not decided.
+fn rim_closes<T: geom::StoresFoot>(body: &Body<T>, rim: &[HalfEdgeKey], band: Band) -> bool {
+    use crate::census::{MeetingAsked, edge_span, meet_unlogged, runs_along_whole};
+    use crate::{entity::EntityId, live::proven};
+    use geom_brep::curve_pair::Sense;
+    let read = |&he: &HalfEdgeKey| {
+        let edge = proven(&body.half_edges, he, EntityId::HalfEdge).edge;
+        let forward = proven(&body.edges, edge, EntityId::Edge).he_plus == he;
+        edge_span(body, edge, band).map(|span| (edge, forward, span))
+    };
+    let Some(rim) = rim.iter().map(read).collect::<Option<Vec<_>>>() else {
+        return false;
+    };
+    // The edges that run back along each.
+    let mut back = vec![Vec::new(); rim.len()];
+    for (i, (edge, forward, own)) in rim.iter().enumerate() {
+        for (k, (other, runs, theirs)) in rim.iter().enumerate().skip(i + 1) {
+            let (a, b) = own.joined_with(theirs, band);
+            match meet_unlogged(&a, &b, MeetingAsked::Whether, band) {
+                Ok(met) if !met.shares_a_run() => {}
+                Ok(met) if (forward == runs) == (met.shared == Some(Sense::Opposite)) => {
+                    back[i].push(*other);
+                    back[k].push(*edge);
+                }
+                Ok(_) | Err(_) => return false,
+            }
+        }
+    }
+    rim.iter()
+        .zip(&back)
+        .all(|((edge, ..), back)| !back.is_empty() && runs_along_whole(body, *edge, back, band))
 }
 
 /// **What the seam regions `faces` reach say of their members at the
@@ -7878,6 +7917,8 @@ pub(crate) struct SeamRegion<T: Real> {
     /// in `members` order.
     pub(crate) claims: Vec<(bool, core::ops::Range<usize>)>,
     pub(crate) boundary: Vec<Vec<geom_brep::props::LoopEdge<T>>>,
+    /// The half-edges that `boundary` chains, in no order of its.
+    pub(crate) rim: Vec<HalfEdgeKey>,
     /// Some boundary cycle passes through one vertex twice: the region
     /// touches itself there, and its boundary is no set of simple loops
     /// the side readers take. A face whose own loop passes a vertex twice
@@ -7952,16 +7993,20 @@ pub(crate) fn seam_region<T: Decide>(
     }
     let inside =
         |h: HalfEdgeKey| -> Result<bool, &'static str> { Ok(members.contains(&across(h)?)) };
-    let exits: Vec<HalfEdgeKey> = inside_of
+    let rim: Vec<HalfEdgeKey> = inside_of
         .iter()
         .filter(|(_, interior)| !interior)
         .map(|&(h, _)| h)
         .collect();
     let mut boundary = Vec::new();
     let mut pinched = false;
-    for cycle in
-        crate::surface_boundary::boundary_cycles(body, exits, half_edges.len(), inside, |_, _| {})?
-    {
+    for cycle in crate::surface_boundary::boundary_cycles(
+        body,
+        rim.clone(),
+        half_edges.len(),
+        inside,
+        |_, _| {},
+    )? {
         let mut starts = Vec::with_capacity(cycle.len());
         for &h in &cycle {
             starts.push(half_edge(h)?.start);
@@ -7980,6 +8025,7 @@ pub(crate) fn seam_region<T: Decide>(
         loops,
         claims,
         boundary,
+        rim,
         pinched,
     }))
 }
@@ -7991,10 +8037,12 @@ pub(crate) fn seam_region<T: Decide>(
 /// bounded by any trim its closed form does not read (that form reads
 /// lines and conics alone; the cap lane reads the rest through
 /// `geom_brep::props::require_cone_cap`'s gates, every spline's vector
-/// area enclosed), any other curved face trimmed by an ellipse, a spiric
-/// or a spline ([`trims`]), and a described spline face whatever bounds
-/// it. A spheroid's never is: its meridians are ellipses that its closed
-/// form reads, and no quadrature reads its chart. Structural, on the surface and carrier kinds,
+/// area enclosed), an elliptic cylinder likewise, whose closed form reads
+/// its rulings and every plane section of it, any other curved face
+/// trimmed by an ellipse, a spiric or a spline ([`trims`]), and a described
+/// spline face whatever bounds it. A spheroid's never is: its meridians are
+/// ellipses that its closed form reads, and no quadrature reads its chart.
+/// Structural, on the surface and carrier kinds,
 /// never a runtime fallback: [`face_flux_about`] dispatches on it and
 /// [`shell_reference`] reads it.
 fn takes_quadrature<'a, T: Decide + 'a>(
@@ -8004,7 +8052,10 @@ fn takes_quadrature<'a, T: Decide + 'a>(
     let carriers = || carriers.clone();
     match surface {
         Surface::Plane { .. } => carriers().any(curved_rim),
-        Surface::Cone { .. } => carriers().any(|c| trims(c) && c.conic().is_none()),
+        // Their closed forms read every line and conic.
+        Surface::Cone { .. } | Surface::EllipticCylinder { .. } => {
+            carriers().any(|c| trims(c) && c.conic().is_none())
+        }
         Surface::Spheroid { .. } => false,
         _ => surface.spline_chart().is_some() || carriers().any(trims),
     }
@@ -8206,7 +8257,8 @@ fn face_flux_about<T: Decide>(
         }
         _ => {
             // Which lanes read a ring: the cone's closed form (every
-            // loop's vector area, whatever trims it), the cylinder's, the
+            // loop's vector area, whatever trims it), the elliptic
+            // cylinder's (a Green form over every loop), the cylinder's, the
             // sphere's and the torus's closed forms and quadrature alike
             // (each a Green form, or Gauss–Bonnet, summed over every
             // loop), the spiric lane every loop of a spiric-bounded
@@ -8218,6 +8270,7 @@ fn face_flux_about<T: Decide>(
                 // of its face.
                 Surface::Cone { .. }
                 | Surface::Cylinder { .. }
+                | Surface::EllipticCylinder { .. }
                 | Surface::Plane { .. }
                 | Surface::Sphere { .. }
                 // A spheroid is read by its closed form alone.
@@ -9794,7 +9847,8 @@ pub struct QuadLane<T: geom_core::Certifies> {
     /// The cover census of a torus's seam region, and the members that were
     /// entered to read it — `quad_lane::torus_cover` (`wiring_rows`
     /// pins the pointer).
-    torus_cover: fn(&Body<T>, &Surface<T>, &[(FaceKey, bool)], Band) -> TorusCover<T>,
+    torus_cover:
+        fn(&Body<T>, &Surface<T>, &[(FaceKey, bool)], &dyn Fn() -> bool, Band) -> TorusCover<T>,
     /// The certified flux/area enclosures of a face `material_sign`
     /// entered, about a centre — `quad_lane::entered_face_rounds`
     /// (`wiring_rows` pins the pointer).
@@ -9955,6 +10009,7 @@ pub trait QuadLaneOf<T: Decide>: crate::lane_seal::Sealed + Copy + Send + Sync {
         body: &Body<T>,
         surface: &Surface<T>,
         members: &[(FaceKey, bool)],
+        rim_closes: &dyn Fn() -> bool,
         band: Band,
     ) -> TorusCover<T>;
     /// [`Self::cut_face_rounds`] of a face [`Self::material_sign`]
@@ -10060,9 +10115,10 @@ impl<T: geom_core::Certifies> QuadLaneOf<T> for QuadLane<T> {
         body: &Body<T>,
         surface: &Surface<T>,
         members: &[(FaceKey, bool)],
+        rim_closes: &dyn Fn() -> bool,
         band: Band,
     ) -> TorusCover<T> {
-        (self.torus_cover)(body, surface, members, band)
+        (self.torus_cover)(body, surface, members, rim_closes, band)
     }
     fn entered_face_rounds(
         self,
@@ -10166,6 +10222,7 @@ impl<T: Decide> QuadLaneOf<T> for geom_core::NoLane {
         _body: &Body<T>,
         _surface: &Surface<T>,
         _members: &[(FaceKey, bool)],
+        _rim_closes: &dyn Fn() -> bool,
         _band: Band,
     ) -> TorusCover<T> {
         match self {}
@@ -10468,7 +10525,7 @@ mod wiring_rows {
         }
         if !std::ptr::fn_addr_eq(
             QuadLane::<T>::certified().torus_cover,
-            quad_lane::torus_cover::<T> as fn(_, _, _, _) -> _,
+            quad_lane::torus_cover::<T> as fn(_, _, _, _, _) -> _,
         ) {
             return Err("torus_cover is not `quad_lane::torus_cover`");
         }
@@ -12903,6 +12960,8 @@ mod at_rest_policy_tests {
 /// consumer). Key-free math stays in `geom_brep::props::quad`; this
 /// module owns everything that needs half-edges and vertex points.
 mod quad_lane;
+#[cfg(test)]
+mod rim_rows;
 pub(crate) mod settle;
 #[cfg(test)]
 mod sum_beside_rows;

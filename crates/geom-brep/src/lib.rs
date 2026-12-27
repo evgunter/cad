@@ -82,6 +82,7 @@ mod door_margin;
 pub mod edge_crossing;
 pub mod edge_nurbs;
 pub mod edge_wedge;
+pub mod elliptic_wall;
 pub mod enters;
 #[cfg(test)]
 mod exact_dyadic;
@@ -159,10 +160,12 @@ pub mod roots;
 pub mod row_contact;
 pub mod rows;
 pub(crate) mod screw_contact;
+pub mod screw_stand;
 pub mod section_circle;
 pub mod sector_shape;
 pub mod session_box;
 pub(crate) mod shape_operator;
+pub mod shared_curves;
 pub mod shared_ruling;
 pub mod shared_run;
 mod shares;
@@ -197,7 +200,7 @@ pub use certify::{CertifyRead, IntervalSpan, SharedRowRead, StoredRootRead};
 pub use chart_cover::repeated::{ChartOver, chart_over};
 pub use chart_cover::{MEASURED_PARTS, by_lap, eval_in_cover, placed_on_net};
 pub use chart_singularity::ChartSingularityRead;
-pub use coaxial_cones::{CoaxialConesRead, coaxial_cones_circle};
+pub use coaxial_cones::CoaxialConesRead;
 pub use conic_bend::ConicBendRead;
 pub use conic_bend::{BendBounds, ConicBend, ConicDeparture, conic_bend_side, curvature_vector};
 pub use conic_distance::ConicDistanceRead;
@@ -241,16 +244,18 @@ pub use edge_nurbs::NurbsTransversality;
 pub use edge_nurbs::{
     AnalyticRung3Refusal, ArcRimRefusal, BoundStop, CARRIER_DOMAIN_RECOURSE, CarrierDomainFault,
     CarrierDomainRefusal, MeasuredLine, PlaneNurbsIncidence, PlaneNurbsLimbs, PlaneNurbsRefusal,
-    Rung3Limb, TouchMargin, analytic_edge_limbs, analytic_rung3, arc_rim_candidates,
-    arc_rim_measured, curved_nurbs_limbs, first_within, is_analytic, kind_unbuilt,
-    nurbs_pair_limbs, pick_arc_rim, plane_nurbs_incidence, plane_nurbs_limbs, probe_pick,
-    sub_arc_angle_at_fraction, sub_arc_at, sub_arc_fraction_at_angle, sub_arc_joint,
-    sub_arc_joint_part, sub_arc_tan_quarter, unbuilt_kind,
+    Rung3Limb, TouchMargin, analytic_edge_limbs, analytic_rung3, analytic_tube_radius,
+    arc_rim_candidates, arc_rim_measured, curved_nurbs_limbs, first_within, is_analytic,
+    kind_unbuilt, nurbs_pair_limbs, pick_arc_rim, plane_nurbs_incidence, plane_nurbs_limbs,
+    probe_pick, section_point_within, sub_arc_angle_at_fraction, sub_arc_at,
+    sub_arc_fraction_at_angle, sub_arc_joint, sub_arc_joint_part, sub_arc_tan_quarter,
+    unbuilt_kind,
 };
 pub use edge_wedge::{
     Bend, Change, ChangeKind, EdgeEnd, SideImage, WedgeClass, WedgeRefusal, WedgeVerdict,
-    WedgeWalk, edge_wedge_over, edge_wedge_over_as, rim_routing_wedge,
+    WedgeWalk, edge_wedge_over, edge_wedge_over_as, rim_routing_wedge, touches_throughout,
 };
+pub use elliptic_wall::{PlaneEllipticSection, RoundWall, plane_elliptic_section};
 pub use enters::EntersRead;
 pub use enters::{
     ENTERS_MATERIAL_ROWS, EntersMaterial, LeverEscalation, LeverRung, NormalAlignment,
@@ -279,11 +284,11 @@ pub use half_angle::HalfAngleRead;
 pub use implicit::{
     CircleSphereHarmonic, ConicForm, ConicTorusForm, SurfaceSide, circle_sphere_harmonic,
     cone_elevation, cone_gradient, conic_cone_form, conic_cone_residual, conic_cylinder_form,
-    conic_quadric_residual, conic_sphere_form, conic_torus_form, graph_acceleration,
-    implicit_gradient, implicit_graph_acceleration, implicit_hessian, implicit_hessian_form,
-    implicit_max_normal_curvature, implicit_outward_normal, implicit_residual,
-    implicit_section_acceleration, min_radius_of_curvature, min_radius_of_curvature_toward,
-    one_sheet_radius,
+    conic_quadric_residual, conic_sphere_form, conic_torus_form, elliptic_stand_off,
+    graph_acceleration, implicit_gradient, implicit_graph_acceleration, implicit_hessian,
+    implicit_hessian_form, implicit_max_normal_curvature, implicit_outward_normal,
+    implicit_residual, implicit_section_acceleration, min_radius_of_curvature,
+    min_radius_of_curvature_toward, one_sheet_radius,
 };
 #[cfg(any(test, feature = "test-support"))]
 pub use intersect::apex_ruling_miss;
@@ -293,18 +298,18 @@ pub use intersect::{
     ParallelAxes, PlaneConeSection, PlaneCylinderSection, PlanePlaneSection, PlaneSite,
     PlaneSphereSection, PlaneTorusSection, Rung, SectionError, SectionMargin, SectionPlane,
     SectionQuestion, SphereSphereSection, cone_cone_apex_meeting, cone_cylinder_section,
-    cone_plane_apex_extrema, cone_sphere_section, cone_torus_section, cylinder_axes_coplanar,
-    cylinder_axes_parallel, cylinder_cylinder_section, parallel_axes_at, plane_cone_apex_extrema,
-    plane_cone_section, plane_cylinder_section, plane_cylinder_section_read, plane_plane_section,
-    plane_sphere_section, plane_torus_axis_normal, plane_torus_section, route, route_pose,
-    sphere_sphere_section, tilted_section_major,
+    cone_plane_apex_extrema, cone_sphere_section, cone_torus_section, cylinder_axes_parallel,
+    cylinder_cylinder_section, parallel_axes_at, plane_cone_apex_extrema, plane_cone_section,
+    plane_cylinder_section, plane_cylinder_section_read, plane_plane_section, plane_sphere_section,
+    plane_torus_axis_normal, plane_torus_section, route, route_pose, sphere_sphere_section,
+    tilted_section_major,
 };
 pub use intersect::{ConicArcRead, SectionPoseRead};
 pub use keys::{CurveKey, PENDING_SURFACE, PointKey, SurfaceKey, SurfaceMiss, SurfacePair};
 pub use locus::LocusRead;
 pub use locus::{
-    Crossed, LocusMargin, TangentLocus, TangentLocusError, tangent_locus, tangent_locus_kinds,
-    tangent_locus_of_faces,
+    Crossed, LocusGap, LocusKinds, LocusMargin, TangentLocus, TangentLocusError, tangent_locus,
+    tangent_locus_kinds, tangent_locus_of_faces,
 };
 pub use locus_certificate::{Certified, LocusCertificate};
 pub use mapped::{
@@ -348,9 +353,9 @@ pub use pair_section::{
     SphereTorusPose, SplineImplicitPose, SplinePairPose, SquareWall, SsiLane, SsiLaneOf, StStance,
     TorusCoincidence, TorusCoincidenceRead, TorusData, TorusDatum, TorusDisplacement, TorusGap,
     TorusPoseRefusal, TorusQuestion, TorusTorusPose, TouchSite, TtStance, TubeBox, Turn, Winding,
-    WindsRefusal, ZeroKind, ZeroVerdict, axis_pose, coaxial_tangent, coaxial_tangent_circle_by,
-    coaxial_tangent_kinds, coaxial_touch_sites, line_tilt, pair_section, plane_torus_closed_form,
-    spline_pair_section, square_part, tori_coincide,
+    WindsRefusal, ZeroKind, ZeroVerdict, axis_pose, coaxial_tangent, coaxial_tangent_kinds,
+    coaxial_touch_sites, line_tilt, pair_section, plane_torus_closed_form, spline_pair_section,
+    square_part, tori_coincide,
 };
 /// [`CarryError`]'s and [`CarryRefusal`]'s compiler-derived kinds, for a
 /// roster that samples every arm.
@@ -406,13 +411,14 @@ pub use recorded::{DecidedBy, Recorded};
 pub use row_contact::{
     RowContact, analytic_row_contact, analytic_shared_row, row_reaches_a_singularity,
 };
-pub use section_circle::{
-    CircleMeeting, PlacedCircle, SectionCircleRead, joint_section_circles, section_circle_at,
-    shared_section_circle,
-};
+pub use section_circle::SectionCircleRead;
 pub use sector_shape::SectorRead;
 pub use session_box::SessionBoxRead;
-pub use shared_ruling::{SharedRulingRead, TouchingRuling, may_cross_on_a_ruling, shared_ruling};
+pub use shared_curves::{
+    Beside, CoaxialArm, CurveKind, CurveUnread, SharedCurve, SharedCurveTag, curve_kinds,
+    shared_curves,
+};
+pub use shared_ruling::{SharedRulingRead, may_cross_on_a_ruling};
 pub use shared_run::SharedRunRead;
 pub use shared_run::{
     AlongDomain, ChartBoundary, ChartPiece, ChartStep, FaceRun, RunLocus, RunUnread, SagittaArm,

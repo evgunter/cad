@@ -77,20 +77,24 @@ fn run(plate: bool, op: Op, second: bool) {
     println!("{what}: f64 {}", match ev.usable(out) { Ok(_) => "builds".into(), Err(_) => format!("{:?}", ev.node_error(out)).chars().take(300).collect::<String>() });
     if ev.usable(out).is_err() { return; }
     let var = doc.free_vars().next().unwrap().0;
-    for half in [1e-6, 1e-3, 0.05] {
+    let halves = std::env::var("DOC_HALVES").unwrap_or_else(|_| "1e-6 1e-3 0.05".into());
+    let only = std::env::var("DOC_ON").unwrap_or_default();
+    if only == (if second { "A" } else { "B" }) { return; }
+    for (i, half) in halves.split(' ').map(|h| h.parse::<f64>().unwrap()).enumerate() {
         let edit = DocEdit::SetVarDistribution {
             var: VarRef::Id(var),
             distribution: Some(Distribution::Band { lo: -half, hi: half }),
         };
         let doc = apply(&doc, &edit, Tol::witness()).unwrap().doc;
         let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
-        if half == 1e-6 {
+        if i == 0 {
             match lanes_at_the_nominal(&doc, &analyzed, &DriveConfig::default(), Tol::witness()) {
                 Ok(l) => println!("  zero width: vectors equal {}; first {:?}", l.vectors[0] == l.vectors[1],
                     l.first.map(|(_, c)| c.records.map(|r| r.first))),
                 Err(e) => println!("  zero width: {e:?}"),
             }
         }
+        if std::env::var_os("DOC_NO_DRIVE").is_some() { return; }
         match editor_core::drive(&doc, &analyzed, &DriveConfig::default(), &editor_core::Stop::default(), Tol::witness()) {
             Ok(v) => println!("  +-{half:e}: {} certified, {} refused: {}", v.certified().len(), v.refused().len(),
                 v.refused().first().map_or(String::new(), |r| format!("{r:?}").chars().take(420).collect())),

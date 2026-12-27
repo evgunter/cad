@@ -26,6 +26,10 @@ the rim where the edge passes, the crossing is the vertex's and no window is ask
 It was so before the landing was asked of the whole stretch too: on the branch of PR 11671, 105 such boxes of
 other widths and slopes were all open, most on the same readings.
 
+**The two curves alone show it**: an ellipse edge against the circle leaves `Recedes` and `OffSpan` open in
+`geom_brep::curve_pair::meet` itself, at zero width too, where `f64` leaves nothing. The review of PR 11788
+measured that, alike with and without the PR.
+
 **Not the cause of** `an-ends-run-is-left-open-over-a-box-whose-members-all-close`, which is the run from an
 end along the other curve. `work/sect/a-windows-condition-at-a-touch-asks-for-a-proof-that-is-not-found.md` is
 about the same window's `Recedes` at a touch, and what it costs.
@@ -33,7 +37,7 @@ about the same window's `Recedes` at a touch, and what it costs.
 **Not known**: whether it is so at `Sym<Interval>`, the scalar at which a leaf is certified, and whether a
 document meets it.
 
-**First step**: the same at `Sym<Interval>`.
+**First step**: the ellipse and the circle at zero width in `meet`, at `Interval` and at `Sym<Interval>`.
 
 **Closes when** such a box, its members with nothing open and the end well clear of the touch, closes, or is
 shown to be left open by a member too.

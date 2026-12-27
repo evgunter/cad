@@ -1322,7 +1322,9 @@ impl<T: Real> From<Undecided<T, CrossWhy>> for Standing<T> {
 /// **A crossing refusal whose windows still hold what they rest on.** Two
 /// doors open it, and neither shows a window and leaves its readings behind:
 /// the refusal stands ([`Self::rests`]), or a reader reads past its windows
-/// ([`Self::past`]).
+/// ([`Self::past`]). It is no [`geom_core::k_stats::OpenRuns`]: a window holds no
+/// run but the one escalation that it would leave ([`geom_core::k_stats::Wanting`]),
+/// and lets it go where a reader answers past it.
 #[must_use = "a refusal's windows hold readings that are not on the record yet"]
 pub(super) struct Unrested<T: Real> {
     found: Vec<Meeting<T>>,
@@ -1847,6 +1849,7 @@ fn met<T: crate::ScalarLanes>(
             | Door::SplineFace
             | Door::Spiric
             | Door::Sheet
+            | Door::EllipticCylinder
             | Door::Spheroid => desync(),
         },
         Pose::Isolated(form) => match door {
@@ -1874,7 +1877,7 @@ fn met<T: crate::ScalarLanes>(
             },
             Door::SplineComposite => super::composite::method(span, surface, band),
             Door::SplineFace => return line_patch_method(span, surface, pose, &on, band),
-            Door::Spiric | Door::Sheet | Door::Spheroid => desync(),
+            Door::Spiric | Door::Sheet | Door::EllipticCylinder | Door::Spheroid => desync(),
         },
     };
     *touched = walked.touched;
