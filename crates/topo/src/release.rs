@@ -1821,7 +1821,7 @@ mod tests {
             .collect();
         bowed.extend([(1.0, 1.0), (-1.0, 1.0)]);
         let square = slab(&[(-1.0, 0.0), (1.0, 0.0), (1.0, 1.0), (-1.0, 1.0)]);
-        let pull = UnitVec3::squared(Vec3::new(0.0, 1.0, sine));
+        let pull = UnitVec3::along(Vec3::new(0.0, 1.0, sine));
         let up = |at: &Leaning<'_, f64>| {
             let spot = at.shape.as_ref()?.under(Point3::new(0.0, 0.5, 0.0))?;
             Some(spot.normal.z * at.outward)
@@ -1848,7 +1848,7 @@ mod tests {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
         let eps = band.zero();
-        let pull = UnitVec3::squared(Vec3::new(0.0, 0.0, 1.0));
+        let pull = UnitVec3::along(Vec3::new(0.0, 0.0, 1.0));
         let left = slab(&[(-1.0, 0.0), (0.4 * eps, 0.0), (0.4 * eps, 1.0), (-1.0, 1.0)]);
         let right = slab(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]);
         let read = |past: f64| {
@@ -1881,7 +1881,7 @@ mod tests {
         let band = Band::linear(tol).unwrap();
         let body = seamless_drum::<f64>(0.7, 1.0, tol);
         for lean in [0.0, 0.1, 0.7, 1.4] {
-            let pull = UnitVec3::squared(Vec3::new(f64::sin(lean), 0.0, f64::cos(lean)));
+            let pull = UnitVec3::along(Vec3::new(f64::sin(lean), 0.0, f64::cos(lean)));
             let faces = leanings(&body, pull, band);
             let scene = Scene::of(&faces, pull, (band, tol));
             let mut read = 0;
