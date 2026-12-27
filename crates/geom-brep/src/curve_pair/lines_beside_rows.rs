@@ -96,10 +96,15 @@ fn word<T: geom_core::Real>(m: &Meetings<T>) -> Said {
 }
 
 /// `pair` reads as `want` in both orders, at `f64` and at `Interval`.
-fn reads(what: &str, (a, b): (Seg, Seg), eps: f64, want: Said) {
+fn reads(what: &str, pair: (Seg, Seg), eps: f64, want: Said) {
+    reads_in(what, pair, band(eps), want);
+}
+
+/// [`reads`], against `band`.
+fn reads_in(what: &str, (a, b): (Seg, Seg), band: Band, want: Said) {
     for (order, (a, b)) in [("as given", (a, b)), ("swapped", (b, a))] {
-        assert_eq!(said::<f64>(a, b, band(eps)), want, "{what}, {order}");
-        let boxed = said::<Interval>(a, b, band(eps));
+        assert_eq!(said::<f64>(a, b, band), want, "{what}, {order}");
+        let boxed = said::<Interval>(a, b, band);
         assert_eq!(boxed, want, "{what}, {order}, at Interval");
     }
 }
@@ -242,10 +247,8 @@ fn a_shallow_crossing_is_no_run() {
 /// to end are answered by their ends alone: the end reads in the band and
 /// the pair refuses.
 ///
-/// Swapped, the point is on the other line, past the zero from the end by
-/// its chord, so the pair answers only where the end itself is within the
-/// zero of that line
-/// (`work/onecopy/two-lines-meeting-beside-an-end-answer-in-one-order-and-refuse-in-the-other.md`).
+/// Whichever comes first: the point of the other line can stand past the zero
+/// from the end by its chord, and each line is asked with its own point.
 #[test]
 fn a_skew_meeting_beside_an_end_is_that_ends() {
     let eps = 1e-9;
@@ -265,19 +268,7 @@ fn a_skew_meeting_beside_an_end_is_that_ends() {
                 let along = [cos, sin, 0.0];
                 let b = (add(at, along, -0.5), add(at, along, 0.5));
                 let what = format!("{inside} ε inside, {above} ε above, {degrees}°, K {k}");
-                let swapped = if (inside * sin).hypot(above) < 1.0 {
-                    Said::Ends
-                } else {
-                    Said::Refused
-                };
-                for (order, (x, y), want) in [
-                    ("as given", (a, b), Said::Ends),
-                    ("swapped", (b, a), swapped),
-                ] {
-                    assert_eq!(said::<f64>(x, y, band), want, "{what}, {order}");
-                    let boxed = said::<Interval>(x, y, band);
-                    assert_eq!(boxed, want, "{what}, {order}, at Interval");
-                }
+                reads_in(&what, (a, b), band, Said::Ends);
             }
         }
     }
