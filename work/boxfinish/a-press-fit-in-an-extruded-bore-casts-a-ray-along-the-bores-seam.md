@@ -7,6 +7,7 @@ priority: P1
 cost: M
 status: closed
 closed: 2026-12-27
+pr: 11851
 ---
 
 A plate 1.5 × 1.5 × 0.2 with a hole of radius 0.25, and a pin 0.4 long that reads the same radius, both extruded, both placed

@@ -521,7 +521,9 @@ impl<T: Decide> Surface<T> {
     /// where every point of a circle, or the whole sphere, is a foot
     /// alike. At `f64` that is the exact zero vector, so a `p` there only
     /// to rounding reads one of those feet; at the interval scalar it is a
-    /// length whose enclosure holds zero.
+    /// length whose enclosure holds zero. `None` too for a `p` so near a
+    /// cylinder's axis, some 1e-154 of its radius, that the scale out to the
+    /// wall is past the format.
     ///
     /// `None` also for a spheroid, whose foot is a quartic's root, for a
     /// spindle sheet, whose meridian circles overlap across the axis, and
@@ -557,14 +559,9 @@ impl<T: Decide> Surface<T> {
                 )
             }
             Self::Cylinder { frame, radius, .. } => {
-                // `√((radius/ρ)²)` along the offset, whose length is `ρ`, and
-                // not `radius` along its direction. The two are one number,
-                // rounded as near. This one is 1 by its expression for a
-                // point on the wall, whose `ρ²` is `radius²`, so the foot of
-                // a point that the wall holds at every member of a box is
-                // the point itself, and not one the box's width off it.
-                // Nearer the axis than some 1e-154 of the radius the scale
-                // leaves the format, and there is no foot.
+                // Not `radius` along the offset's direction, the same number:
+                // this scale is 1 by its expression for a point on the wall,
+                // whose offset squared is `radius²` ([`Surface::foot`]'s table).
                 let (q, w) = about(frame.origin(), frame.axis_unit());
                 let (_, rho) = w.checked_direction().ok()?;
                 let scale = (radius.get() / rho).powi(2).sqrt();
