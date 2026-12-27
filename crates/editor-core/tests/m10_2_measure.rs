@@ -1190,7 +1190,7 @@ fn a_ball_has_a_diameter_and_a_cone_a_ring_and_an_ellipse_have_none() {
             slide: editor_core::straight(),
         },
     );
-    let tool = fixture::plane_on(&bar, whole, [0.0, 0.0, 0.5], [0.6, 0.0, 0.8]);
+    let tool = fixture::plane_on_frame(&bar, whole, [0.0, 0.0, 0.5], [0.6, 0.0, 0.8]);
     let aslant = Node::Split {
         target: whole.into(),
         tool,
