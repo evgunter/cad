@@ -1053,6 +1053,7 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
                 face,
                 vertices: [VertexKey::default(); 2],
                 why: topo::TouchUnread::InBand,
+                predicate: None,
             },
         ),
         (

@@ -34,6 +34,9 @@
 //!
 //! *Not yet*:
 //!
+//! - a crossing along the ray of two edges that bend apart, at two corners, is
+//!   refused ([`BooleanError::SelfTouchUnread`]): whether it passes between
+//!   them is read one order down;
 //! - a crossing inside an arc whose two ends are at two vertices belongs to
 //!   neither, and refuses ([`BooleanError::RunBetweenVertices`]): the null
 //!   edge there needs the two joined first
@@ -107,6 +110,14 @@ struct PassEnd<T: geom_core::Real> {
     bend: Option<Vec3<T>>,
 }
 
+impl<T: geom_core::Real> PassEnd<T> {
+    /// Whether two that lie along one ray lie there as their face keeps them
+    /// ([`crate::link::Bound::kept_with`]): one edge, or two lines.
+    fn kept_with(&self, other: &Self) -> bool {
+        self.edge == other.edge || (self.line && other.line)
+    }
+}
+
 /// A face with an arc between edges of two passes.
 #[derive(Clone, Debug)]
 struct Pinched<T: geom_core::Real> {
@@ -154,21 +165,27 @@ pub(super) struct ReadPair<'a, T: geom_core::Real> {
 }
 
 impl<T: geom_core::Real> ReadPair<'_, T> {
-    /// Whether the crossings here are odd in number, and one of them is of a
-    /// corner of `operand`'s that the edge of half-edge `he` bounds, on either
-    /// side of it.
+    /// The crossings that are left here.
+    fn left(&self) -> impl Iterator<Item = &PairRecord> {
+        self.records.iter().filter(|r| r.survives())
+    }
+
+    fn odd(&self) -> bool {
+        !self.left().count().is_multiple_of(2)
+    }
+
+    /// Whether a crossing here is of a corner of `operand`'s that the edge of
+    /// half-edge `he` bounds, on either side of it.
     fn left_along(&self, operand: Operand, he: HalfEdgeKey) -> bool {
-        let left = || self.records.iter().filter(|r| r.survives());
         let sectors = self.sectors[operand.index()];
-        !left().count().is_multiple_of(2)
-            && left().any(|r| {
-                // A corner's edge back is its own half-edge, and its edge out
-                // the next corner's.
-                let k = [r.a, r.b][operand.index()];
-                let own = sectors[k].he;
-                let mut on = sectors.iter().cycle().skip(k).take(sectors.len());
-                own == he || on.find(|s| s.he != own).is_some_and(|next| next.he == he)
-            })
+        self.left().any(|r| {
+            // A corner's edge back is its own half-edge, and its edge out the
+            // next corner's.
+            let k = [r.a, r.b][operand.index()];
+            let own = sectors[k].he;
+            let mut on = sectors.iter().cycle().skip(k).take(sectors.len());
+            own == he || on.find(|s| s.he != own).is_some_and(|next| next.he == he)
+        })
     }
 }
 
@@ -205,7 +222,7 @@ impl<T: Decide> Pinched<T> {
         let tie = |out: usize, back: usize| {
             let (leaves, comes) = (passes[out].ends[0], passes[back].ends[1]);
             let tip = out == back && passes[out].tip;
-            if tip || leaves.edge == comes.edge || (leaves.line && comes.line) {
+            if tip || leaves.kept_with(&comes) {
                 return Ok(Tie::FullTurn);
             }
             let (Some(k), Some(l)) = (leaves.bend, comes.bend) else {
@@ -226,6 +243,14 @@ impl<T: Decide> Pinched<T> {
             passes,
             arcs,
         }))
+    }
+
+    /// Whether the arc's two edges are two that bend apart off one ray: a
+    /// direction along that ray is on both to first order, and what the other
+    /// solid has there may pass between them.
+    fn bends_apart(&self, arc: &Arc) -> bool {
+        let (leaves, comes) = (self.passes[arc.out].ends[0], self.passes[arc.back].ends[1]);
+        arc.out != arc.back && arc.tie.is_some() && !leaves.kept_with(&comes)
     }
 
     /// The arcs with an end that is corner `k`'s own edge, where that corner
@@ -420,6 +445,7 @@ impl<T: Decide> Pinches<T> {
                     face: s.face,
                     vertices,
                     why,
+                    predicate: None,
                 });
             }
             Some(FaceRead::Arcs(pinched)) => pinched,
@@ -441,25 +467,29 @@ impl<T: Decide> Pinches<T> {
     }
 
     /// **The run between two vertices of one operand that leaves two of
-    /// `pairs` an odd count each**: it passes along the two edges that an arc
-    /// of a face ends at, one at each vertex, so each pair is left a crossing
-    /// of a corner that its edge bounds, the face's own or the one across the
-    /// edge. `None` where no arc's two edges answer so: the odd count is then
-    /// no run's.
+    /// `pairs` an odd count each**: it passes from one vertex to the other
+    /// along an arc of a face, so the pairs at the arc's two ends are both odd,
+    /// and at one of them a crossing is left of a corner that the arc's edge
+    /// there bounds, the face's own or the one across the edge. At the other
+    /// the run may go on over a face that the two solids share. `None` where
+    /// no arc answers so: the odd count is then no run's.
     pub(super) fn run(&self, pairs: &[ReadPair<'_, T>]) -> Option<Run> {
         self.0.iter().find_map(|(&(operand, _, face), read)| {
             let FaceRead::Arcs(pinched) = &**read else {
                 return None;
             };
             let run = |arc: &&Arc| {
-                let ends = [pinched.passes[arc.out], pinched.passes[arc.back]];
-                ends[0].vertex != ends[1].vertex
-                    && ends.iter().zip([0, 1]).all(|(pass, end)| {
-                        pairs.iter().any(|pair| {
-                            pair.vertices[operand.index()] == pass.vertex
-                                && pair.left_along(operand, pass.ends[end].he)
-                        })
-                    })
+                let ends = [(arc.out, 0), (arc.back, 1)].map(|(k, end)| {
+                    let pass = pinched.passes[k];
+                    let at =
+                        |pair: &&ReadPair<'_, T>| pair.vertices[operand.index()] == pass.vertex;
+                    let odd = || pairs.iter().filter(at).filter(|pair| pair.odd());
+                    let along = odd().any(|pair| pair.left_along(operand, pass.ends[end].he));
+                    (pass.vertex, odd().next().is_some(), along)
+                });
+                ends[0].0 != ends[1].0
+                    && ends.iter().all(|end| end.1)
+                    && ends.iter().any(|end| end.2)
             };
             let arc = pinched.arcs.iter().find(run)?;
             Some((operand, face, pinched.vertices(arc)))
@@ -489,25 +519,29 @@ impl<T: Decide> Pinches<T> {
         };
         for arc in pinched.of_corner(k) {
             let ends = pinched.vertices(arc);
-            let unread = |why| BooleanError::SelfTouchUnread {
+            let unread = |why, predicate| BooleanError::SelfTouchUnread {
                 operand,
                 face: s.face,
                 vertices: ends,
                 why,
+                predicate,
             };
             // question-mark: which — the arc that the ray lies on names whose vertex the crossing is.
-            let cell = pinched.cell(arc).map_err(unread)?;
+            let cell = pinched.cell(arc).map_err(|why| unread(why, None))?;
             // A contradiction of the arc's readings is within the band too
             // ([`arc::line_on`]).
             // question-mark: which — as the arc's rays above.
             let rays = arc::line_on(pinched.passes[arc.out].at, &cell, n, band)
-                .map_err(|_| unread(TouchUnread::InBand))?;
+                .map_err(|why| unread(TouchUnread::InBand, why.predicate()))?;
             let held = match if falls { rays.falls } else { rays.rises } {
                 On::Off => continue,
                 On::Inside if ends[0] != ends[1] => return Ok(Holds::Between(ends)),
                 // Between two corners of one vertex: the first's.
                 On::Inside | On::Out => arc.out == k,
                 On::Back => arc.back == k,
+                On::Ends if pinched.bends_apart(arc) => {
+                    return Err(unread(TouchUnread::Curved(CurvedUnread::Unreadable), None));
+                }
                 On::Ends => true,
             };
             if held {
@@ -543,6 +577,7 @@ impl<T: Decide> Pinches<T> {
                 face: s.face,
                 vertices: pinched.vertices(arc),
                 why,
+                predicate: None,
             };
             // question-mark: which — the ray as a direction, for the arc below.
             let ray = dir(ray).map_err(unread)?;
@@ -597,6 +632,7 @@ impl<T: Decide> Pinches<T> {
                 face,
                 vertices: arc.map_or([own; 2], |arc| pinched.vertices(arc)),
                 why,
+                predicate: None,
             }
         })
     }

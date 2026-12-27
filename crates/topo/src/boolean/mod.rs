@@ -5672,9 +5672,10 @@ pub enum BooleanError {
     },
     /// **A face of `operand` passes a point at two corners, and where it ends
     /// between them did not read**: a ray of an edge there, or of the other
-    /// solid's face, lies in band of another edge's, or two edges leave along
-    /// one tangent and their bends do not say which way the face turns between
-    /// them (`why`). What a corner spans is then not known to be the face.
+    /// solid's face, lies in band of another edge's; or two edges leave along
+    /// one tangent, and their bends do not say which way the face turns between
+    /// them, or the other solid's face meets this one along it (`why`). What a
+    /// corner spans is then not known to be the face.
     ///
     /// By `why`'s own standing: in band, or a limit where a bend has no
     /// reading.
@@ -5687,6 +5688,8 @@ pub enum BooleanError {
         vertices: [VertexKey; 2],
         /// What did not read.
         why: crate::link::TouchUnread,
+        /// The K row of the gate that refused, where one did.
+        predicate: Option<geom_core::Predicate>,
     },
     /// A classification invariant failed (e.g. a surviving record
     /// without one IN and one OUT code per side) — a kernel bug
@@ -8223,8 +8226,8 @@ impl BooleanError {
                  of the parts that meet at the point",
                 operand_word(*operand),
                 if why.curved_unread() {
-                    "two of its edges leave the point along one line with no reading of \
-                     which way they bend apart"
+                    "two of its edges leave the point along one line, with no reading of \
+                     what lies between them where they bend apart"
                 } else {
                     "an edge there lies too near another edge or face to be told from it"
                 }
@@ -14152,6 +14155,7 @@ mod tests {
                 face,
                 vertices: [VertexKey::default(); 2],
                 why: crate::link::TouchUnread::InBand,
+                predicate: None,
             },
             BooleanError::ClassificationInvariant {
                 what: "an invariant",
