@@ -2934,12 +2934,11 @@ pub(crate) fn tangent_touch_limb<T: Decide + Bounds + geom_core::CertifiedEnclos
         geom_core::Witness::Exact => {
             let surfaces = [operands[0].0, operands[1].0];
             let (lo, hi) = touch.ends().map_or((f64::NAN, f64::NAN), Ends::pair);
-            let of = |surface| crate::circle_distance::upper(carrier, surface);
             TouchMargin::Scalar {
                 enclosure: geom_core::Margin::between_with_identity(lo, hi, |free| {
                     free_residual(carrier, params, &surfaces, free)
                 }),
-                apart: of(surfaces[0]).zip(of(surfaces[1])).map(|(a, b)| a + b),
+                sum: NoFartherThan::of(carrier, surfaces),
             }
         }
         geom_core::Witness::Inexact => TouchMargin::Enclosure(touch),
@@ -2953,22 +2952,46 @@ pub(crate) fn tangent_touch_limb<T: Decide + Bounds + geom_core::CertifiedEnclos
 pub enum TouchMargin<T> {
     /// A point scalar's: the certified enclosure, decided as itself.
     Enclosure(geom_core::Interval),
-    /// An enclosure scalar's: two bounds of the one separation, each of
-    /// which may show the touch.
+    /// An enclosure scalar's: two bounds of the one separation.
     Scalar {
         /// The enclosure's two ends, carrying at `Sym` an identity about the
         /// operands (the carrier on both of them, its parameter free,
         /// [`free_residual`]), which the tier may decide `Zero` where the
         /// ends do not.
         enclosure: geom_core::Margin<T, geom_core::TwoEnds>,
-        /// `|d₁| + |d₂|`, each a bound on how far any point of the carrier
-        /// stands from its operand, at every member of a box
-        /// (`circle_distance::upper`). `|c₁d₁ + c₂d₂|` is no more, so
-        /// within the band it shows the touch. Past it it shows nothing: a
-        /// carrier off both surfaces to one side has no separation there.
-        /// `None` where a distance has no closed form.
-        apart: Option<T>,
+        /// The two distances' closed sum, `None` where one of them has none.
+        sum: Option<NoFartherThan<T>>,
     },
+}
+
+/// **`|d₁| + |d₂|`, each a bound on how far any point of the carrier stands
+/// from its operand**, at every member of a box (`circle_distance::upper`).
+/// `|c₁d₁ + c₂d₂|` is no more, so within the band it proves the touch. It
+/// refutes nothing: a carrier off both surfaces to one side has a sum and no
+/// separation. So it hands out no number, and is read here alone.
+#[derive(Debug, Clone, Copy)]
+pub struct NoFartherThan<T>(T);
+
+impl<T: Decide> NoFartherThan<T> {
+    /// The sum for `carrier` between two `surfaces`.
+    fn of(carrier: &Curve3<T>, surfaces: [&Surface<T>; 2]) -> Option<Self> {
+        let [first, second] = surfaces.map(|s| crate::circle_distance::upper(carrier, s));
+        Some(Self(first? + second?))
+    }
+
+    /// The touch, where the sum shows it.
+    fn proves<D: geom_core::decision::Decision>(
+        self,
+        name: D,
+        band: Band,
+    ) -> geom_core::ladder::Rung<Decided, Escalation<D>> {
+        use geom_core::ladder::Rung;
+        match geom_core::k_stats::decide_reported(name, geom_core::Margin::of(self.0), band) {
+            Ok(shown) if shown.sign == Sign::Zero => Rung::Answers(shown),
+            Ok(_) => Rung::Passes,
+            Err(open) => Rung::InBand(open),
+        }
+    }
 }
 
 /// The touch's answer to the reader door: the sign of the separation, with
@@ -2993,53 +3016,51 @@ impl<T: Decide> TouchMargin<T> {
     /// At an enclosure scalar it is **one question that either bound may
     /// answer**, and the record holds its answer alone: which bound gave it
     /// can differ between a box and its members. The enclosure answers with
-    /// what it decides. The closed sum answers only that the two touch, so
-    /// what is refused, and the margin a refusal quotes, is the enclosure's.
-    /// **A pair that truly parts past `ε` still refuses**: its sum is no less
-    /// than its separation, at every member, so it decides no zero.
+    /// what it decides, and the sum that the two touch
+    /// ([`NoFartherThan`]). **A pair that truly parts past `ε` still
+    /// refuses**: its sum is no less than its separation, at every member.
     ///
     /// # Errors
     ///
-    /// The enclosure's [`geom_core::Indeterminate`], where neither answers.
-    pub fn decide<N: geom_core::decision::Names>(
+    /// The enclosure's [`geom_core::Indeterminate`], where neither answers,
+    /// and final only where the sum's is too.
+    pub fn decide<D: geom_core::decision::Decision>(
         self,
-        name: N,
+        name: D,
         band: Band,
-    ) -> Result<geom_core::Decided, N::Escalation> {
-        use geom_core::k_stats::{Answered, asked, decide_reported};
+    ) -> Result<Decided, Escalation<D>> {
+        use geom_core::k_stats::{Answered, AttemptEnd, ask_of_several, decide_reported};
         use geom_core::ladder::{Answering, Climb, Rung, climb};
-        let (enclosure, apart) = match self {
+        let (enclosure, sum) = match self {
             Self::Enclosure(i) => return decide_reported(name, geom_core::Margin::of(i), band),
-            Self::Scalar { enclosure, apart } => (enclosure, apart),
+            Self::Scalar { enclosure, sum } => (enclosure, sum),
         };
         let by_enclosure = || match decide_reported(name, enclosure, band) {
             Ok(decided) => Rung::Answers(decided),
             Err(open) => Rung::InBand(open),
         };
-        let by_sum =
-            || match apart.map(|sum| decide_reported(name, geom_core::Margin::of(sum), band)) {
-                Some(Ok(shown)) if shown.sign == Sign::Zero => Rung::Answers(shown),
-                Some(Ok(_)) | None => Rung::Passes,
-                Some(Err(open)) => Rung::InBand(open),
-            };
-        let bounds: [&dyn Fn() -> Rung<Decided, N::Escalation>; 2] = [&by_enclosure, &by_sum];
-        let answered = asked(name, || {
+        let by_sum = || sum.map_or(Rung::Passes, |sum| sum.proves(name, band));
+        let bounds: [&dyn Fn() -> Rung<Decided, Escalation<D>>; 2] = [&by_enclosure, &by_sum];
+        let answered = ask_of_several(
+            name,
             // any-climb: pin — a_rim_of_a_boxed_radius_touches_by_its_two_distances
-            match climb(Answering::Any, bounds, |bound| bound()) {
+            || match climb(Answering::Any, bounds, |bound| bound()) {
                 Climb::Answered { answer, .. } => {
                     Ok(Answered::with(Separation(answer.sign), answer.margin))
                 }
                 Climb::Undecided(open) => Err(open),
                 Climb::Passed => unreachable!("the enclosure answers or is left open"),
-            }
-        })?;
+            },
+            |open| AttemptEnd::Undecided(open.erased()),
+            Escalation::a_split_may_decide,
+        )?;
         let (Separation(sign), Some(margin)) = (answered.answer, answered.value) else {
             unreachable!("a separation carries its margin")
         };
         Ok(Decided {
             sign,
             margin,
-            predicate: name.predicate(),
+            predicate: name.erased(),
         })
     }
 }
@@ -4417,6 +4438,53 @@ mod tests {
                 "roots in the {}: the touch decided Zero over roots of no real value",
                 if roots_in_the_line { "line" } else { "planes" }
             );
+        }
+    }
+
+    /// **What a refused touch tells its caller is what its record says**
+    /// ([`TouchMargin::decide`]): an enclosure wholly inside the band is final
+    /// alone, and beside a sum that a narrower box may decide it is not. The
+    /// margin quoted is the enclosure's. A sum that is no number leaves
+    /// nothing a box may decide it by, and one inside the band is final too.
+    /// Red where the caller is handed the enclosure's own bit.
+    #[test]
+    fn a_refused_touch_is_as_final_to_its_caller_as_on_its_record() {
+        use geom_core::{Interval, Margin};
+        let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
+        for (lo, hi, sum, is_final) in [
+            (2e-9, 3e-9, None, true),
+            (2e-9, 3e-9, Some((4e-9, 5e-9)), true),
+            (2e-9, 3e-9, Some((0.0, 1.0)), false),
+            (2e-9, 3e-9, Some((f64::NAN, f64::NAN)), false),
+            (0.0, 1.0, Some((2e-9, 3e-9)), false),
+        ] {
+            let at = format!("[{lo:e}, {hi:e}] beside {sum:?}");
+            let name = geom_core::test_support::StandIn::Reading;
+            let enclosure =
+                Margin::between_with_identity(lo, hi, |_| Interval::from_bounds(1.0, 1.0));
+            let alone = crate::dihedral::decide_reported(name, enclosure, band);
+            let alone = alone.expect_err(&at).erased();
+            let touch = TouchMargin::<Interval>::Scalar {
+                enclosure,
+                sum: sum.map(|(lo, hi)| NoFartherThan(Interval::from_bounds(lo, hi))),
+            };
+            let frame = geom_core::k_stats::Bracket::open();
+            let told = touch.decide(name, band);
+            let recorded = frame.finish();
+            let told = told.expect_err(&at).erased();
+            let [on_record] = recorded.escalations.as_slice() else {
+                panic!("{at}: {recorded:?}")
+            };
+            let want = if is_final {
+                alone
+            } else {
+                alone.a_split_may_decide()
+            };
+            assert_eq!(told, want, "{at}");
+            // The record says besides whether every bound left open was in band.
+            let (told, held) = (told.beside_unsettled(), on_record.source);
+            assert_eq!(held.beside_unsettled(), told, "{at}");
+            assert_eq!(held.terminal_sliver, is_final, "{at}");
         }
     }
 

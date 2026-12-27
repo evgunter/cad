@@ -38,6 +38,12 @@ nominal). A drive over ±1e-4 certifies whole in 32 leaves. Over ±1e-3 that mak
   (`the-default-ladder-has-no-wider-ring-to-try` widens those). Here the number decides, so the
   residual stops only where its second order passes ε.
 
-The three of the first line of the table were not traced to their expressions.
+- `EndRunRead::Off`, a run's end at a point turned by twice an arcsine: `r·sin(atan2(|r|, 0) ± 2·asin √½)`.
+- `SpanRead::EndChord`, of the same points: `√2·r·√(1 − cos(−atan2(|r|, 0) + 2·asin √½))`, and the
+  same a turn further on.
+- `WindowRead::Gap`: linear in the same angles, inside a min and a max.
+
+The first two are what `a-point-at-twice-an-arcsine-reads-off-its-plane-by-the-square-of-the-box`
+cures, by hand: no run has shown it. `Gap` it does not cure.
 
 **Closes when** a drive over `r = 1 ± 1e-3` certifies whole in under 100 leaves.

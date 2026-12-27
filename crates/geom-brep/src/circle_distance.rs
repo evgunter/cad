@@ -5,68 +5,95 @@
 //! It is a distance, and not a residual. The implicit forms agree with
 //! the distance to first order alone ([`crate::implicit_residual`]), and
 //! inside a wall `(ρ² − r²)/2r` is less than `r − ρ`; so a wall's distance
-//! is read as `|ρ − r|`, and a tube's as the residual's numerator over the
-//! sum of the two lengths whose squares it parts.
+//! is read as `|ρ − r|`, and a tube's or a ball's as a norm less a radius
+//! ([`geom_core::radius_gap`]).
 
 use geom::{Circle, Curve3, Surface};
-use geom_core::Real;
+use geom_core::{Point3, Real, UnitVec3, Vec2, Vec3};
+
+/// **A circle's placement against an axis**: the tilt of its own axis
+/// times its radius (the amplitude of its height along the axis), its
+/// centre's height along it, and its centre's offset across it.
+pub(crate) struct Axes<T: Real> {
+    pub(crate) tilt: T,
+    pub(crate) h0: T,
+    pub(crate) w_perp: Vec3<T>,
+    pub(crate) offset: T,
+}
+
+/// [`Axes`] of `circle` against the axis through `origin` along `dir`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a decision on the circle's stored centre, owed a reading through the position (work/curve/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+)]
+pub(crate) fn axes<T: Real>(
+    circle: &Circle<T>,
+    (origin, dir): (Point3<T>, UnitVec3<T>),
+) -> Axes<T> {
+    let tilt = circle.radius() * circle.axis().cross(dir.get()).norm();
+    let (h0, w_perp) = geom::Line { origin, dir }.param_and_offset(circle.frame().origin());
+    Axes {
+        tilt,
+        h0,
+        offset: w_perp.norm(),
+        w_perp,
+    }
+}
+
+impl<T: Real> Axes<T> {
+    /// **How far a point of the circle stands from the coaxial circle of its
+    /// radius at its centre's height**, at most: `offset + √2·tilt`. That is
+    /// a translation by the offset, then a turn of at most a right angle,
+    /// whose chord `2ρ·sin(α/2)` is at most `√2·ρ·sin α`.
+    pub(crate) fn from_coaxial(&self) -> T {
+        self.offset + T::from_f64(core::f64::consts::SQRT_2) * self.tilt
+    }
+}
 
 /// **An upper bound on the distance from `surface` of every point of
 /// `carrier`**, in metres, where `carrier` is a circle and `surface` a
 /// plane, a sphere, a cylinder, a cone or a torus. `None` for any other pair, which says
 /// nothing of it. It is of the whole circle, so of every span of it.
 ///
-/// Against a plane it is the centre's height and the circle's swing,
-/// `ρ|n̂ × â|`. Against a surface of revolution about `â` the circle is
-/// compared with the coaxial circle of its radius at its centre's height.
-/// Every point of the one stands within `δ` of the other: the centre's
-/// offset from the axis, and `√2·ρ|n̂ × â|` for the turn (a turn of at most
-/// a right angle, whose chord `2ρ·sin(α/2)` is at most `√2·ρ·sin α`). The
-/// coaxial circle has one distance from the surface, and a distance is
-/// 1-Lipschitz, so the bound is that distance and `δ`. A sphere has every
-/// axis, so it is read about the circle's own and nothing turns.
+/// Against a plane it is the centre's height and the circle's tilt. Against
+/// a surface of revolution the circle is compared with a coaxial one
+/// ([`Axes::from_coaxial`]), which has one distance from the surface; a
+/// distance is 1-Lipschitz, so the bound is that distance and how far the
+/// two circles part. A sphere has every axis, so it is read about the
+/// circle's own and nothing turns.
 ///
-/// It holds however the circle is posed: nothing is decided on the way.
-/// Over a box each term encloses its value at every member.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a circle is placed by the centre it stores: a circle's datum (work/curve/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
-)]
+/// It holds however the circle is posed, and **is of use only where the
+/// circle is coaxial or nearly so**: against a torus it says nothing worth
+/// having of the tube's own circle, which stands across the axis
+/// ([`crate::curve_face::circle_torus::meridian_deviation`] bounds that
+/// pose). Nothing is decided on the way, and over a box each term encloses
+/// its value at every member.
 pub(crate) fn upper<T: Real>(carrier: &Curve3<T>, surface: &Surface<T>) -> Option<T> {
     let Curve3::Circle(circle) = carrier else {
         return None;
     };
-    let (centre, rho) = (circle.frame().origin(), circle.radius());
-    // The centre's height along `axis` and its offset across it.
-    let placed = |axis: geom::Line<T>| {
-        let (h, across) = axis.param_and_offset(centre);
-        (h, across.norm())
-    };
+    let rho = circle.radius();
+    let about = |frame: geom::Frame<T>| axes(circle, (frame.origin(), frame.axis_unit()));
     Some(match *surface {
         Surface::Plane { frame } => {
-            geom::plane_offset(frame.origin(), frame.axis(), centre).abs()
-                + swing(circle, frame.axis())
+            let at = about(frame);
+            at.h0.abs() + at.tilt
         }
         Surface::Sphere { frame, radius } => {
-            let (h, off) = placed(geom::Line {
-                origin: frame.origin(),
-                dir: circle.frame().axis_unit(),
-            });
-            from_radius(rho, h, radius.get()) + off
+            let at = axes(circle, (frame.origin(), circle.frame().axis_unit()));
+            Vec2::new(rho, at.h0).radius_gap(radius.get()).abs() + at.offset
         }
         Surface::Cylinder { frame, radius } => {
-            let (_, off) = placed(frame.axis_line());
-            (rho - radius.get()).abs() + strays(circle, frame.axis(), off)
+            (rho - radius.get()).abs() + about(frame).from_coaxial()
         }
         Surface::Cone { frame, slope } => {
-            let (h, off) = placed(frame.axis_line());
-            crate::implicit::cone_offset(rho, h.abs(), slope).abs()
-                + strays(circle, frame.axis(), off)
+            let at = about(frame);
+            crate::implicit::cone_offset(rho, at.h0.abs(), slope).abs() + at.from_coaxial()
         }
         Surface::Torus { frame, ring } => {
-            let (major, minor) = (ring.major_radius(), ring.minor_radius());
-            let (h, off) = placed(frame.axis_line());
-            from_radius(rho - major, h, minor) + strays(circle, frame.axis(), off)
+            let at = about(frame);
+            let from_core = Vec2::new(rho - ring.major_radius(), at.h0);
+            from_core.radius_gap(ring.minor_radius()).abs() + at.from_coaxial()
         }
         // A spindle is one sheet of its revolved circle, and the nearest point
         // of the whole circle may be on the other.
@@ -77,30 +104,10 @@ pub(crate) fn upper<T: Real>(carrier: &Curve3<T>, surface: &Surface<T>) -> Optio
     })
 }
 
-/// `ρ|n̂ × â|`: how far the circle's height along `axis` swings either side
-/// of its centre's.
-fn swing<T: Real>(circle: &Circle<T>, axis: geom_core::Vec3<T>) -> T {
-    circle.radius() * circle.axis().cross(axis).norm()
-}
-
-/// [`upper`]'s `δ`: how far a point of `circle` stands from the coaxial
-/// circle it is compared with, its centre `off` the axis.
-fn strays<T: Real>(circle: &Circle<T>, axis: geom_core::Vec3<T>, off: T) -> T {
-    off + T::from_f64(core::f64::consts::SQRT_2) * swing(circle, axis)
-}
-
-/// `|√(x² + y²) − r|`, `r` a positive length, as `|x² + y² − r²|` over the
-/// sum of the two: a zero of the numerator is then seen as one where the
-/// root is a root.
-fn from_radius<T: Real>(x: T, y: T, r: T) -> T {
-    let squared = x.powi(2) + y.powi(2);
-    (squared - r.powi(2)).abs() / (squared.sqrt() + r)
-}
-
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
-    use geom_core::{Point3, Size, Tol, UnitVec3, Vec3};
+    use geom_core::{Size, Tol};
     use test_utils::fuzz::{self, Rng};
 
     use super::*;
