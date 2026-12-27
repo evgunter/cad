@@ -578,7 +578,7 @@ fn witness(class: C, tol: Tol) -> K {
         C::MeasureUnsupported => K::MeasureUnsupported(crate::eval::measure::MeasureUnsupported {
             verb: "distance",
             a: "cylinder",
-            b: "torus",
+            b: Some("torus"),
         }),
         C::PayloadExpr => K::PayloadExpr {
             what: "the assertion's value",

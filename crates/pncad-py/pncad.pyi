@@ -2508,11 +2508,12 @@ _MeasureRef: TypeAlias = tuple[NodeId | IndexedRead, str] | PoseDef | Var
 
 class MeasurePrimitive:
     """Which closed-form measurement a measure computes, and of which
-    two references.
+    references.
 
-    Four verbs: `distance` and `angle` are the geometric readings,
-    `gap` is CONTACT-DESIGN C5's signed mating gap, and `solids` counts
-    a body's solids. A clearance is not a measure but a requirement,
+    Five verbs: `distance` and `angle` are the geometric readings,
+    `gap` is CONTACT-DESIGN C5's signed mating gap, `diameter` is how
+    wide one round face or edge is, and `solids` counts a body's
+    solids. A clearance is not a measure but a requirement,
     `Node.clearance`.
 
     Each reference is a `(node, name)` pair: the entity's stable name
@@ -2568,10 +2569,19 @@ class MeasurePrimitive:
         inside a binder `solids(xs[k])` counts each member in turn. A
         reference that is no body refuses `slot_var_kind` at insert."""
 
+    @staticmethod
+    def diameter(of: tuple[NodeId | IndexedRead, str] | Var) -> MeasurePrimitive:
+        """The diameter of what is round — a `Length`: twice the radius
+        of a cylinder's or a sphere's face, or of a circular edge, whole
+        or a part of its turn. A face or an edge that is not round
+        refuses at `evaluate` (`measure_unsupported`), naming what it
+        is; a reference of another kind refuses `slot_var_kind` at
+        insert."""
+
     @property
     def verb(self) -> str:
-        """`distance`, `angle`, `gap` or `solids` — the same word this
-        primitive's refusals name themselves with."""
+        """`distance`, `angle`, `gap`, `solids` or `diameter` — the same
+        word this primitive's refusals name themselves with."""
 
     @property
     def dimension(self) -> str:
@@ -2580,10 +2590,14 @@ class MeasurePrimitive:
     @property
     def refs(
         self,
-    ) -> tuple[_MeasureRef, _MeasureRef] | tuple[NodeId | Var | IndexedRead]:
+    ) -> (
+        tuple[_MeasureRef, _MeasureRef]
+        | tuple[NodeId | Var | IndexedRead]
+        | tuple[_MeasureRef]
+    ):
         """The references, in ARGUMENT order and as they were passed
-        — a gap's pair reads `(outer, inner)` and is not re-sorted, and
-        a `solids` its one body."""
+        — a gap's pair reads `(outer, inner)` and is not re-sorted, a
+        `solids` its one body, and a `diameter` its one cell."""
 
     def __eq__(self, other: object) -> bool: ...
     def __hash__(self) -> int: ...

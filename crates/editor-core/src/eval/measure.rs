@@ -31,6 +31,7 @@
 //! | `gap` | line edge x line edge | the inner's lowest offset from the outer's link | `topo::link`'s door |
 //! | `gap` | plane pose (a split's tool; a frame as its xy plane) x point, either seat | the point's signed offset along the plane's normal | none |
 //! | `gap` | vertex x vertex | the inner's offset from the outer's link | `topo::link`'s door |
+//! | `diameter` | one cylinder or sphere face, or one circular edge, whole or a part of its turn | `2r`, `r` the carrier's own radius | none |
 //!
 //! A face pair reads the inner carrier's point that touches the outer
 //! at a tangency, along the outer's outward normal. Which point that is
@@ -106,8 +107,9 @@ use super::Seat;
 
 use crate::names::{EntityKey, EntityRef};
 
-/// A carrier pair this unit has no closed form for, named by the pair
-/// it was asked about (E3's honest refusal, never a guess).
+/// A carrier pair this unit has no closed form for, or one carrier with
+/// no diameter, named by what it was asked about (E3's honest refusal,
+/// never a guess).
 ///
 /// The pair CLASS is what the message carries — "a cone and a plane",
 /// not two arena keys — because that is the fact a reader can act on:
@@ -119,33 +121,38 @@ pub struct MeasureUnsupported {
     pub verb: &'static str,
     /// The first operand's carrier class.
     pub a: &'static str,
-    /// The second operand's carrier class.
-    pub b: &'static str,
+    /// The second operand's carrier class; `None` where the measure
+    /// reads one.
+    pub b: Option<&'static str>,
 }
 
 impl core::fmt::Display for MeasureUnsupported {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        write!(
-            f,
-            "{} {} cannot be measured between {} and {}. {}",
-            crate::sentence::article(self.verb),
-            self.verb,
-            self.a,
-            self.b,
-            crate::sentence::Recourse(self.recourse())
-        )
+        let (article, verb) = (crate::sentence::article(self.verb), self.verb);
+        let recourse = crate::sentence::Recourse(self.recourse());
+        match self.b {
+            Some(b) => write!(
+                f,
+                "{article} {verb} cannot be measured between {} and {b}. {recourse}",
+                self.a
+            ),
+            None => write!(f, "{} has no {verb}. {recourse}", self.a),
+        }
     }
 }
 
 impl MeasureUnsupported {
-    /// What to do instead, by the measure asked: the pairs an `angle`
-    /// reads, the `gap` that reads a pair a `distance` does not, or a
+    /// What to do instead, by the measure asked: what a `diameter` reads,
+    /// the pairs an `angle` reads, the `gap` that reads a pair a `distance` does not, or a
     /// clearance, which reads any two faces.
     fn recourse(&self) -> &'static str {
         use crate::measure::PairMeasure as P;
+        let Some(b) = self.b else {
+            return "pick a round face, of a cylinder or a sphere, or a circular edge";
+        };
         if self.verb == P::Angle.verb() {
             "pick two flat faces, or two straight edges"
-        } else if self.verb == P::Distance.verb() && a_gap_reads(self.a, self.b) {
+        } else if self.verb == P::Distance.verb() && a_gap_reads(self.a, b) {
             "ask for a gap, which reads such a pair, or pick another pair"
         } else {
             "pick another pair, or require a clearance between two faces"
@@ -623,6 +630,41 @@ pub(crate) fn primitive<T: geom_brep::ScalarLanes>(
     }
 }
 
+/// **The diameter of a round cell**: twice the radius its carrier states,
+/// the one length of it that a motion of its body keeps.
+pub(crate) fn diameter<T: geom_brep::ScalarLanes>(
+    seat: Seat<'_, T>,
+    ent: EntityRef,
+    band: Band,
+) -> Result<T, PrimitiveRefusal> {
+    let body = seat.body();
+    let radius = match ent.key {
+        EntityKey::Face(k) => match body.face_surface(k) {
+            Ok(Surface::Cylinder { radius, .. } | Surface::Sphere { radius, .. }) => {
+                Some(radius.get())
+            }
+            _ => None,
+        },
+        EntityKey::Edge(k) => match body
+            .edge(k)
+            .and_then(topo::EdgeView::certified)
+            .map(topo::EdgeCurve::carrier)
+        {
+            Some(Curve3::Circle(circle)) => Some(circle.radius()),
+            _ => None,
+        },
+        EntityKey::Vertex(_) | EntityKey::Body => None,
+    };
+    match radius {
+        Some(radius) => finite(radius + radius),
+        None => Err(PrimitiveRefusal::Unsupported(MeasureUnsupported {
+            verb: crate::MeasureVerb::Diameter.verb(),
+            a: carrier_of(seat, ent, band).class(),
+            b: None,
+        })),
+    }
+}
+
 /// The pair is in the table; the arm's parallelism precondition is
 /// not met. Names the tilt, not a missing feature (see
 /// [`PrimitiveRefusal::NotParallel`]).
@@ -650,7 +692,7 @@ fn unsupported_as<X>(
     Err(PrimitiveRefusal::Unsupported(MeasureUnsupported {
         verb,
         a,
-        b,
+        b: Some(b),
     }))
 }
 
@@ -1376,7 +1418,7 @@ fn at_the_axis<T: geom_core::Real>(face: &Carrier<'_, T>, cell: &'static str) ->
     PrimitiveRefusal::Unsupported(MeasureUnsupported {
         verb: "gap",
         a: face.class(),
-        b: cell,
+        b: Some(cell),
     })
 }
 
