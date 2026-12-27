@@ -21,3 +21,5 @@ First reports' tokens as the harness gives them: A 143,882; B 348,778.
 
 Dispatched 04:55Z to both, each shown the other's first report: `probe/briefs/design/what-a-point-holds-round-2.md` on
 `boxfinish/briefs` at b528aa13ed3 (the seven points that the reports leave open or say differently).
+
+**Round 2, B in** (05:01Z 2026-12-27): `B-2.md` as delivered; the harness reported 319,988 tokens and 942 s for the round. A is still out.
