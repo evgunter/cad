@@ -286,16 +286,8 @@ fn a_tap_a_die_a_bar_and_a_join_keep_their_screw() {
 /// whole turn, met at some angles and not at others, is what this is for.
 /// The census is not asked: it gives up on a thread of so many turns that
 /// nothing has cut.
-///
-/// At a tolerance under a hundredth of the default a body's rays take a
-/// minute, and the first angle stands for the rest.
 fn starts_at(angles: core::ops::Range<u8>) {
-    let most = if tol().eps() < 1.0e-11 {
-        1
-    } else {
-        angles.len()
-    };
-    for k in angles.take(most) {
+    for k in angles {
         let (pose, hand) = if k % 2 == 0 {
             (Pose::upright(), 1.0)
         } else {
