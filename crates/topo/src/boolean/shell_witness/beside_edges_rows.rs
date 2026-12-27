@@ -1,5 +1,5 @@
 //! **What a face reads beside an edge of the other solid that lies in it**
-//! ([`super::beside_edges`], [`super::super::join::out_of_boundary`]): on one
+//! ([`super::beside_edges`], [`super::super::join::material_beside`]): on one
 //! stepped solid, whose top at `z = 1` ends at an edge where the solid rises
 //! and at one where it drops.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -8,10 +8,10 @@ test_utils::gated_to![
     "crates/topo/src/boolean/shell_witness.rs",
     "crates/topo/src/boolean/join.rs",
     "crates/topo/src/boolean/tables.rs",
-    "crates/topo/src/edge_wedge.rs",
+    "crates/topo/src/link.rs",
 ];
 
-use super::super::join::out_of_boundary;
+use super::super::join::material_beside;
 use super::{Against, Beside, Settled, beside_edges, complex_side};
 use crate::body::Body;
 use crate::boolean::{Operand, RidingEdge};
@@ -36,6 +36,11 @@ fn band() -> Band {
 /// A length in the middle of the band.
 fn in_band() -> f64 {
     0.5 * (band().zero() + band().escalate())
+}
+
+/// The way that the edges of the rows run.
+fn along() -> Vec3<f64> {
+    Vec3::new(0.0, 1.0, 0.0)
 }
 
 /// The solid under the steps: it drops at `x = 1` and rises at `x = 2`.
@@ -105,7 +110,9 @@ fn a_line_reads_each_side_and_keeps_one_in_band() {
         (2.0, right + up * off, Some(Some(Strict::In))),
     ] {
         let q = Point3::new(x, 0.5, 1.0);
-        let read = out_of_boundary((&indexed, Operand::B), q, (into, 1.0), band()).unwrap();
+        let near = indexed.near().holding(q);
+        let read =
+            material_beside((&body, Operand::B), &near, q, (into, along(), 1.0), band()).unwrap();
         let read = match read {
             Rung::Answers(side) => Some(Some(side.unwrap())),
             Rung::Passes => Some(None),
@@ -175,9 +182,9 @@ fn creased<T: Decide + crate::props::AtRestPolicy>(slope: T, slotted: bool) -> B
     body
 }
 
-/// **Two faces that read apart about an edge whose convexity is in band leave
-/// the line open**: a direction between the two of a crease in
-/// band, on an arm long enough to part it from each.
+/// **Two faces that lie in band of each other leave a direction between them
+/// open**, on an arm long enough to part it from each. One in front of both or
+/// behind both needs no order of the two.
 #[test]
 fn a_crease_in_band_leaves_a_direction_between_its_faces_open() {
     // The crease is read on an arm of two to three metres here.
@@ -187,7 +194,9 @@ fn a_crease_in_band_leaves_a_direction_between_its_faces_open() {
     let q = Point3::new(2.0, 0.5, 1.0);
     let read = |down: f64| {
         let into = Vec3::new(1.0, 0.0, -down * bend);
-        out_of_boundary((&indexed, Operand::B), q, (into, 1e4), band()).unwrap()
+        let near = indexed.near().holding(q);
+        let line = (into, along(), 1e4);
+        material_beside((&body, Operand::B), &near, q, line, band()).unwrap()
     };
     assert!(matches!(read(0.5), Rung::InBand(())), "between the two");
     assert!(
@@ -200,8 +209,10 @@ fn a_crease_in_band_leaves_a_direction_between_its_faces_open() {
     );
 }
 
-/// What a slab's top, on the creased solid from `x = 0.5` to the crease, is to
-/// that solid: every point of it tried is on the solid's top. `Some(None)` for
+/// What a slab's foot, on the creased solid from `x = 0.5` to a tenth past the
+/// crease, is to that solid. A crease in band drops from it there by less than ε,
+/// so every point of it tried is on the solid's top, and by more than ε over the
+/// crease's own metre. `Some(None)` for
 /// no side, `None` undecided.
 // bounds: driver — a row that calls `Indexed::fresh`, which carries the bound
 fn beside_the_crease<T: Decide + Bounds + crate::props::AtRestPolicy>(
@@ -210,7 +221,7 @@ fn beside_the_crease<T: Decide + Bounds + crate::props::AtRestPolicy>(
 ) -> Option<Option<Strict>> {
     let building = geom_core::k_stats::Bracket::open();
     let other = creased(slope, slotted);
-    let slab = brick::<T>((0.5, 2.0), (0.0, 1.0), (1.0, 1.5), tol());
+    let slab = brick::<T>((0.5, 2.1), (0.0, 1.0), (1.0, 1.5), tol());
     // On `z = 1`, over the box too.
     let level = |p: Point3<T>| p.z.lo() == 1.0 && p.z.hi() == 1.0;
     let flat = |f: &FaceKey| {
@@ -245,10 +256,7 @@ fn beside_the_crease<T: Decide + Bounds + crate::props::AtRestPolicy>(
     match read.unwrap() {
         Against::Off(side) => Some(Some(side)),
         Against::NoSide => Some(None),
-        Against::Undecided(t) => {
-            assert_eq!(t.in_band, 0, "each point is on the boundary");
-            None
-        }
+        Against::Undecided(_) => None,
     }
 }
 

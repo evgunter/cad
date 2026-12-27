@@ -2477,6 +2477,29 @@ impl<T: Decide> Cone<T, Dir<T>> {
         self.reads_tied_departed(q, given, (&[], &[]), band)
     }
 
+    /// **What the direction to `q` lies in where it stands strictly on one side
+    /// of every sector's plane**: in the material behind all of them, out of it
+    /// in front of all. The shortest arc from `q` to a sector reaches it from
+    /// `q`'s side of its plane, since the plane is met nowhere before, so the
+    /// sector nearest to `q` says what `q` lies in and all of them would say the
+    /// same: no order of the sectors is read. `None` where two differ, or one is
+    /// not decided strictly to a side.
+    pub(crate) fn one_side_of_all(&self, q: Dir<T>, band: Band) -> Option<Material> {
+        let rd = ConeReading::ByApexes(band);
+        let mut sides = self
+            .sectors
+            .iter()
+            .map(|s| self.settle_side(s, q, rd).ok().filter(|&s| s != Sign::Zero));
+        let first = sides.next()??;
+        // question-mark: not-a-search — one sector that does not agree is the answer.
+        sides
+            .all(|side| side == Some(first))
+            .then_some(match first {
+                Sign::Negative => Material::In,
+                _ => Material::Out,
+            })
+    }
+
     /// [`Cone::reads_tied`], the sides of the sectors `departed` given
     /// by their bounds' departures ([`Cone::reads_given`]), and the
     /// sectors `unreferenced` no parity arc's reference sector.

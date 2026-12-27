@@ -169,15 +169,15 @@
 //! boolean intersection polygons are in general non-planar (§15.7);
 //! degenerate results are netted at the component stage instead.
 
-use geom_brep::SectionPick;
+use geom_brep::{LeverBounds, SectionPick};
 use geom_core::decision::Escalation;
-use geom_core::{Band, Decide, Margin, Point3, Real, Sign, UnitVec3, Vec3};
+use geom_core::{Band, Decide, Lever, Margin, Point3, Real, Sign, UnitVec3, Vec3};
 use slotmap::SecondaryMap;
 use std::collections::BTreeMap;
 
 use super::fan::FanRead;
 use super::refusal_routes::AskedReading;
-use super::shell_witness::{Against, ShellWitnessRead, complex_side};
+use super::shell_witness::{Against, complex_side};
 use super::{
     BooleanDecision, BooleanError, BooleanReduction, Coincide, DeclarationRead, HalfGerm, Operand,
     SectionUnbuilt, SideCode,
@@ -251,9 +251,9 @@ geom_core::decisions! {
         PlaneNormal,
         /// Two rulings span a plane.
         ConeApexPlane,
-        /// Which side of a face a seam's germ is on: undecided, the
-        /// chord says no side.
-        SeamGermSide,
+        /// What a solid holds beside a line of its boundary, in one direction
+        /// ([`material_beside`]): undecided, the line says no side.
+        MaterialBeside,
         /// A face holds the point of a line at which the material beside it is
         /// read, a section chord's or an edge's: undecided, the face's
         /// placement is carried unread.
@@ -5763,32 +5763,23 @@ fn sliver_along_a_slit<T: crate::props::AtRestPolicy>(
 }
 
 /// **The side a section loop's regions leave its seam on**, where no
-/// witness of theirs decides. A chord lies on the other boundary; where
-/// the point of its carrier at its mid-parameter lies strictly inside
-/// one face `F` of `other`, the material beside it is the half-space
-/// behind `F`, and the region face `R` the chord's mate bounds leaves
-/// the chord along its inward direction ([`crate::stands::inward`]):
-/// `R`'s outward normal there crossed with the carrier's tangent there,
-/// oriented along the mate. A line chord on a planar `R` reads so too,
-/// its tangent its direction and `R`'s normal its plane's. `R` crosses
-/// no surface of `other` (probing waits for quiescence), so near the
-/// chord it lies on the side of `F` that direction points to: Out where
-/// its dot with `F`'s outward normal is positive, In where negative,
-/// levered by the chord's extent along its carrier (exact for a line
-/// and a circle), so a long arc reads at its length and a closed chord,
-/// its two ends one point, reads as any other.
-///
-/// Where that point lies inside an edge of `other` instead (a cap laid on
-/// a cap, whose chords run along the other's rim), the material beside it
-/// is the edge's wedge, and the direction is read against both of the
-/// edge's faces with the edge's convexity ([`wedge_side`],
-/// [`crate::edge_wedge()`]).
+/// witness of theirs decides. A chord lies on the other boundary; at the
+/// point of its carrier at its mid-parameter, the region face `R` that the
+/// chord's mate bounds leaves the chord along its inward direction
+/// ([`crate::stands::inward`]): `R`'s outward normal there crossed with the
+/// carrier's tangent there, oriented along the mate. A line chord on a
+/// planar `R` reads so too, its tangent its direction and `R`'s normal its
+/// plane's. `R` crosses no surface of `other` (probing waits for
+/// quiescence), so near the chord it lies in what `other` holds that way
+/// ([`material_beside`]), levered by the chord's extent along its carrier
+/// (exact for a line and a circle), so a long arc reads at its length and a
+/// closed chord, its two ends one point, reads as any other.
 ///
 /// What reads nothing:
-/// - Zero, a region flush with `F` or tangent to it along the chord (a
-///   graze, whose side is the second order's);
-/// - a point at a corner of `other`, or that no one face or edge holds,
-///   or any margin in band;
+/// - a region flush with a face of `other` or tangent to it along the chord
+///   (a graze, whose side is the second order's);
+/// - a point at a corner of `other`, or that nothing of it holds, or any
+///   margin in band;
 /// - a null edge, a strut's scaffolding, which has no carrier and lies
 ///   on neither boundary;
 /// - a region normal the point's reading refuses (in band of its
@@ -5812,7 +5803,7 @@ fn sliver_along_a_slit<T: crate::props::AtRestPolicy>(
 /// a kernel defect; and where a chord's point reads definitely off the
 /// surface of the region it bounds. [`BooleanError::JoinDesync`] where
 /// the chord's edge, curve or region no longer resolves. And the walk's
-/// and [`holding_side`]'s own.
+/// and [`material_beside`]'s own.
 fn seam_germ_side<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     face: FaceKey,
@@ -5826,6 +5817,7 @@ fn seam_germ_side<T: crate::props::AtRestPolicy>(
     // normal or a germ in band, no face of `other` holding its point)
     // passes or is kept, and where none decides the loop is left to the
     // witness ladder.
+    let faces: Vec<FaceKey> = other.faces().map(|(f, _)| f).collect();
     let chord =
         |(mate, region): (HalfEdgeKey, FaceKey)| -> Rung<Result<SideCode, BooleanError>, ()> {
             let resolved = (|| {
@@ -5865,9 +5857,14 @@ fn seam_germ_side<T: crate::props::AtRestPolicy>(
                     return Rung::refused(why, HoldingUnread::refusal, |why| Err(why.aborted()))
                         .map_kept(|_| ());
                 }
-                Ok(Err(HoldingUnread::Placement { .. } | HoldingUnread::Trim)) => {
+                Ok(Err(
+                    HoldingUnread::Placement { .. }
+                    | HoldingUnread::Trim
+                    | HoldingUnread::Edge(_)
+                    | HoldingUnread::OffEdge,
+                )) => {
                     return Rung::Aborts(Err(BooleanError::ClassificationInvariant {
-                        what: "a region's normal reading answered as a placement",
+                        what: "a region's normal reading answered as a placement or an edge",
                     }));
                 }
                 Err(e) => return Rung::Aborts(Err(e)),
@@ -5889,23 +5886,20 @@ fn seam_germ_side<T: crate::props::AtRestPolicy>(
                 }
             };
             let into_region = crate::stands::inward(n_r, d.normalize());
-            let held = match holding_side((other, other_is), mid, band) {
-                Ok(Ok(Some(held))) => held,
-                Ok(Ok(None)) => return Rung::Passes,
-                Ok(Err(why)) => {
-                    return Rung::refused(why, HoldingUnread::refusal, |why| Err(why.aborted()))
-                        .map_kept(|_| ());
-                }
-                Err(e) => return Rung::Aborts(Err(e)),
-            };
-            held_side(
-                other,
-                held,
-                into_region.map(Real::without_tangent),
-                extent.without_tangent(),
+            match material_beside(
+                (other, other_is),
+                &faces,
+                mid,
+                (into_region, d, extent.without_tangent()),
                 band,
-            )
-            .map_or(Rung::Passes, |read| Rung::Answers(Ok(read)))
+            ) {
+                Ok(rung) => rung_of(rung, |side| match side {
+                    Strict::In => SideCode::In,
+                    Strict::Out => SideCode::Out,
+                }),
+                Err(why) => Rung::refused(why, HoldingUnread::refusal, |why| Err(why.aborted()))
+                    .map_kept(|_| ()),
+            }
         };
     let pairs = region_halves(body, face, l)?;
     let same = |a: &Result<SideCode, BooleanError>, b: &Result<SideCode, BooleanError>| matches!((a, b), (Ok(x), Ok(y)) if x == y);
@@ -5920,99 +5914,6 @@ fn seam_germ_side<T: crate::props::AtRestPolicy>(
         Err(_) => Err(BooleanError::ClassificationInvariant {
             what: "a section loop's chords read its regions on both sides of the other operand",
         }),
-    }
-}
-
-/// The side of a face of outward normal `n_f` a region leaves a chord
-/// of extent `len` to, along `into_region` ([`seam_germ_side`]): Out
-/// where their dot reads positive levered by that extent, In where
-/// negative, and nothing where it reads Zero (a region flush with the
-/// face or tangent to it along the chord) or in band.
-fn germ_side<T: Decide>(
-    into_region: Vec3<T>,
-    n_f: Vec3<T>,
-    len: T,
-    band: Band,
-) -> Option<SideCode> {
-    germ_read(
-        GermJoinUnraisedRead::SeamGermSide,
-        into_region,
-        n_f,
-        len,
-        band,
-    )
-    .ok()
-    .flatten()
-}
-
-/// The side of a face of outward normal `n_f` a direction `into` leaves
-/// it to, levered by `len`, under the caller's `name`: `None` along the
-/// face.
-///
-/// # Errors
-///
-/// The escalation of a side in band.
-fn germ_read<T: Decide, N: geom_core::decision::Names>(
-    name: N,
-    into: Vec3<T>,
-    n_f: Vec3<T>,
-    len: T,
-    band: Band,
-) -> Result<Option<SideCode>, N::Escalation> {
-    Ok(match decide(name, Margin::of(into.dot(n_f) * len), band)? {
-        Sign::Positive => Some(SideCode::Out),
-        Sign::Negative => Some(SideCode::In),
-        Sign::Zero => None,
-    })
-}
-
-/// **The side of a body a direction leaves a point of its edge to**, from
-/// the sides it leaves the edge's two faces to (`None`: a graze or a
-/// margin in band) and the edge's convexity, asked only where the two do
-/// not agree. To first order the material beside a convex edge is where
-/// both faces' insides meet, and beside a concave one where either lies.
-/// So at a convex edge one face's Out settles the direction and one
-/// face's In does not; at a concave edge one In settles it and one Out
-/// does not. An edge that is no decided crease (smooth, a cusp, in band)
-/// has only the sides both faces agree on.
-///
-/// The corner readings do not answer this one
-/// ([`crate::validate::wedge_holds_named`],
-/// [`crate::star::corner::corner_holds`]): they place a side among the
-/// edges leaving a vertex, turning in one face's plane about its normal,
-/// and here the material lies between two faces at a point with no vertex.
-fn wedge_side(
-    [a, b]: [Option<SideCode>; 2],
-    convexity: impl FnOnce() -> Option<geom_brep::Convexity>,
-) -> Option<SideCode> {
-    if a == b {
-        return a;
-    }
-    let settles = match convexity()? {
-        geom_brep::Convexity::Convex => SideCode::Out,
-        geom_brep::Convexity::Concave => SideCode::In,
-    };
-    [a, b].contains(&Some(settles)).then_some(settles)
-}
-
-/// The side of `other` a direction `into`, levered by `len`, leaves a
-/// point of its boundary to: against the one face holding the point
-/// ([`germ_side`]), or against the wedge of the edge holding it
-/// ([`wedge_side`]), whose convexity is the whole edge's
-/// ([`crate::edge_wedge()`]).
-fn held_side<T: crate::props::AtRestPolicy>(
-    other: &Body<T>,
-    held: Held<T::Value>,
-    into: Vec3<T::Value>,
-    len: T::Value,
-    band: Band,
-) -> Option<SideCode> {
-    let of_face = |n_f| germ_side(into, n_f, len, band);
-    match held {
-        Held::Face(n_f) => of_face(n_f),
-        Held::Edge { edge, normals } => {
-            wedge_side(normals.map(of_face), || convexity(other, edge, band))
-        }
     }
 }
 
@@ -6045,21 +5946,9 @@ pub(super) enum Line<'a, T: Real> {
 /// its extent along its carrier. A riding edge is read only where the face
 /// holds it.
 ///
-/// It is read against each sheet of `other` that holds the point
-/// ([`sheets_at`]): a solid that touches itself along the line holds it by two
-/// edges, or by an edge and a face, and its material there is what lies in
-/// any of them. So into one of them is in, out of each is out, and along one
-/// with none entered is along the boundary, which passes. So does a line that
-/// no sheet holds. The answer names `line`, so that two lines that differ are
-/// both named.
-///
-/// **The premise: the sheets' wedges of material are disjoint.** Two of a
-/// solid's own along one line are. A void's edge that lies in the outer face
-/// from within breaks it, since the face's inside holds the void's wedge. No
-/// answer rests on such a body today: a boolean builds none (it parts the face
-/// at the edge, or refuses [`BooleanError::LineWedges`]), and one that is
-/// handed in was seen to refuse before this is asked
-/// ([`BooleanError::PartnerAlongFace`], [`BooleanError::VertexReadTwice`]).
+/// What `other` holds that way is [`material_beside`]'s. A line that nothing of
+/// `other` holds passes, as one that the face runs along the boundary from. The
+/// answer names `line`, so that two lines that differ are both named.
 ///
 /// **The midpoint speaks for the line.** The sweep split each edge of either
 /// operand wherever it enters or leaves a face of the other, so between its
@@ -6072,9 +5961,8 @@ pub(super) enum Line<'a, T: Real> {
 ///
 /// **A reading with no bound passes**: a face with no normal at the point (a
 /// spline's), or a trim no door reads. Every member of a box meets it alike.
-/// Kept is what a member could read and is not read here: a sheet's side in
-/// band that the others do not settle, a placement in band, or a corner of
-/// `other` at the point.
+/// Kept is what a member could read and is not read here: the material beside
+/// the line in band, a placement in band, or a corner of `other` at the point.
 pub(super) fn beside_line<T: crate::props::AtRestPolicy>(
     (other, other_is): (&Indexed<'_, T>, Operand),
     line: Line<'_, T>,
@@ -6118,134 +6006,189 @@ pub(super) fn beside_line<T: crate::props::AtRestPolicy>(
         Across::Left => left,
         Across::Right => -left,
     };
-    match out_of_boundary((other, other_is), mid, (into, len), band) {
-        Ok(Rung::Answers(side)) => Rung::Answers(side.map(|side| (side, (of, edge)))),
-        Ok(Rung::Aborts(side)) => Rung::Aborts(side.map(|side| (side, (of, edge)))),
-        Ok(Rung::InBand(())) => Rung::InBand(()),
-        Ok(Rung::Unsettled(())) => Rung::Unsettled(()),
-        Ok(Rung::Passes | Rung::Blocked(()) | Rung::Capped(())) => Rung::Passes,
+    match material_beside(
+        (other, other_is),
+        &other.near().holding(mid),
+        mid,
+        (into, d, len),
+        band,
+    ) {
+        Ok(rung) => match rung_of(rung, |side| (side, (of, edge))) {
+            Rung::Blocked(()) | Rung::Capped(()) => Rung::Passes,
+            rung => rung,
+        },
         Err(why) => refused(why),
     }
 }
 
-/// The side of `other` that the direction `into` leaves the point `q` of its
-/// boundary to, levered by `len`, over every sheet that holds the point
-/// ([`beside_line`]).
-///
-/// # Errors
-///
-/// A placement or a normal refused ([`sheets_at`]).
-pub(super) fn out_of_boundary<T: crate::props::AtRestPolicy>(
-    (other, other_is): (&Indexed<'_, T>, Operand),
-    q: Point3<T>,
-    (into, len): (Vec3<T>, T::Value),
-    band: Band,
-) -> Result<Rung<Result<Strict, BooleanError>, ()>, HoldingUnread> {
-    let sheets = match sheets_at(
-        (other, other_is),
-        other.near().holding(q),
-        q,
-        usize::MAX,
-        band,
-    ) {
-        Ok(read) => read?,
-        Err(e) => return Ok(Rung::Aborts(Err(e))),
-    };
-    let Some(sheets) = sheets else {
-        return Ok(Rung::Unsettled(()));
-    };
-    let into = into.map(Real::without_tangent);
-    let read = |held| {
-        side_of((other, band), held, |n| {
-            germ_read(ShellWitnessRead::BesideLine, into, n, len, band).map_err(|_| ())
-        })
-    };
-    let sides: Vec<_> = sheets.into_iter().map(read).collect();
-    Ok(if sides.contains(&Ok(Some(SideCode::In))) {
-        Rung::Answers(Ok(Strict::In))
-    } else if sides.contains(&Err(())) {
-        Rung::InBand(())
-    } else if !sides.is_empty() && sides.iter().all(|s| *s == Ok(Some(SideCode::Out))) {
-        Rung::Answers(Ok(Strict::Out))
-    } else {
-        Rung::Passes
-    })
-}
-
-/// The side of one sheet of `other` a direction leaves it to, `of_face` its
-/// side of a face of the sheet by its normal: `None` along the sheet.
-///
-/// # Errors
-///
-/// Where a face's side is not read and the other face does not settle it, or
-/// the two read apart about an edge whose convexity is not.
-fn side_of<T: crate::props::AtRestPolicy>(
-    (other, band): (&Body<T>, Band),
-    held: Held<T::Value>,
-    of_face: impl Fn(Vec3<T::Value>) -> Result<Option<SideCode>, ()>,
-) -> Result<Option<SideCode>, ()> {
-    match held {
-        Held::Face(n) => of_face(n),
-        Held::Edge { edge, normals } => {
-            let read = normals.map(of_face);
-            let mut unread = read.contains(&Err(()));
-            let side = wedge_side(read.map(|r| r.ok().flatten()), || {
-                let read = convexity(other, edge, band);
-                unread |= read.is_none();
-                read
-            });
-            if side.is_none() && unread {
-                Err(())
-            } else {
-                Ok(side)
-            }
-        }
+/// `rung` with its answer read by `f`.
+fn rung_of<A, B, E>(
+    rung: Rung<Result<A, BooleanError>, E>,
+    f: impl Fn(A) -> B,
+) -> Rung<Result<B, BooleanError>, E> {
+    match rung {
+        Rung::Answers(side) => Rung::Answers(side.map(f)),
+        Rung::Aborts(side) => Rung::Aborts(side.map(f)),
+        Rung::InBand(e) => Rung::InBand(e),
+        Rung::Unsettled(e) => Rung::Unsettled(e),
+        Rung::Blocked(e) => Rung::Blocked(e),
+        Rung::Capped(e) => Rung::Capped(e),
+        Rung::Passes => Rung::Passes,
     }
 }
 
-/// Whether the material beside `edge` of `other` is where both its faces'
-/// insides meet or where either lies, the whole edge's
-/// ([`crate::edge_wedge()`]); `None` where it is no decided crease.
-fn convexity<T: crate::props::AtRestPolicy>(
-    other: &Body<T>,
-    edge: EdgeKey,
+/// What a solid holds in a direction from a point of its boundary
+/// ([`material_beside`]): in it, out of it, or neither, where the direction
+/// runs along the boundary or nothing of the boundary holds the point. Every
+/// reader passes the two alike.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Holds(Option<Strict>);
+
+impl geom_core::k_stats::Answer for Holds {
+    fn says(self) -> geom_core::k_stats::Says {
+        self.0.map_or(Sign::Zero, Strict::sign).says()
+    }
+}
+
+/// Why [`material_beside`] did not answer.
+enum NotHeld {
+    /// Which side is in band.
+    InBand,
+    /// A corner of the solid stands at the point.
+    Corner,
+    /// What holds the point was not read.
+    Unread(HoldingUnread),
+    /// A record does not resolve.
+    Fault(BooleanError),
+}
+
+/// **What `other` holds in the direction `into` from `q`, a point of its
+/// boundary on a line that leaves it along `along`**: `into` is square to
+/// `along`, and read as far out as `len`. A direction that runs along the
+/// boundary passes, and so does a point that nothing of it holds.
+///
+/// **It is the solid's link at `q` that answers** (`[one-way.places]`,
+/// [`crate::link::Cone::reads_tied`]), and not a sheet of it. About a line
+/// that link is half-planes: each half-edge that runs along the line gives the
+/// one on its left about its face's outward normal, and a face that holds `q`
+/// inside gives the two that `along` parts it into. What stands in `into` is
+/// the parity of the half-planes between it and one whose own side is known,
+/// and what every one says where they agree ([`crate::link::Cone::one_side_of_all`]).
+/// So any number of sheets may hold the line, in any order and of any
+/// convexity: two solids that touch along it, two that lie on each other along
+/// a wall, a void whose edge lies in the outer face from within.
+///
+/// It is one question, and the record holds its answer.
+///
+/// *Not yet*, and left open or passed, never given a side:
+/// - `into` along a sheet (tangent to it along the line), whose side is the
+///   second order's;
+/// - an edge at which the only sheets lie on each other to first order, a
+///   cusp: a knife's and a slit's look alike
+///   (`work/boxfinish/a-side-beside-a-line-is-read-to-first-order-alone.md`).
+///
+/// # Errors
+///
+/// A placement, a normal or an edge refused ([`sheets_at`]).
+pub(super) fn material_beside<T: crate::props::AtRestPolicy>(
+    other: (&Body<T>, Operand),
+    near: &[FaceKey],
+    q: Point3<T>,
+    (into, along, len): (Vec3<T>, Vec3<T>, T::Value),
     band: Band,
-) -> Option<geom_brep::Convexity> {
-    match crate::edge_wedge(other, edge, band) {
-        Some(geom_brep::WedgeVerdict::Crease { convexity, .. }) => Some(convexity),
-        _ => None,
+) -> Result<Rung<Result<Strict, BooleanError>, ()>, HoldingUnread> {
+    use crate::link::{Cone, Dir, Material};
+    let read = geom_core::k_stats::asked_bare(GermJoinUnraisedRead::MaterialBeside, || {
+        let sheets = sheets_at(other, near.iter().copied(), q, len, band)
+            .map_err(NotHeld::Fault)?
+            .map_err(NotHeld::Unread)?
+            .ok_or(NotHeld::Corner)?;
+        if sheets.is_empty() {
+            return Ok(Holds(None));
+        }
+        let along = along.normalize().map(Real::without_tangent);
+        // The rays are directions and the sheets all pass the point, so the
+        // cone stands at the origin.
+        let fans = sheets.iter().flat_map(|held| held.fans(along));
+        let cone = Cone::gathered(Point3::origin(), fans, [])
+            .unwrap_or_else(|_| unreachable!("a cone of the sheets that hold a point"));
+        let probe = Dir::at(
+            geom_core::UnitVec3::along(into.map(Real::without_tangent)),
+            LeverBounds::Exact(Lever::of_consumed_extent(len)),
+        );
+        // Sheets that lie on each other are in no order, and need none where
+        // the direction is on one side of every one.
+        let read = geom_core::k_stats::step(
+            "the half-planes about a line close, each edge the bound of its two, so every \
+             reference reads one material and the first to answer answers for all; a plane in \
+             band is passed only where the direction is decided outside its half, and no arc \
+             short of the direction's own distance from it meets that half",
+            || {
+                cone.one_side_of_all(probe, band)
+                    .map_or_else(|| cone.reads_tied(probe, &[], band), Ok)
+            },
+            Result::is_ok,
+        );
+        match read {
+            Ok(Material::In) => Ok(Holds(Some(Strict::In))),
+            Ok(Material::Out) => Ok(Holds(Some(Strict::Out))),
+            Ok(Material::On(_) | Material::Boundary) => Ok(Holds(None)),
+            Err(_) => Err(NotHeld::InBand),
+        }
+    });
+    match read {
+        Ok(Holds(Some(side))) => Ok(Rung::Answers(Ok(side))),
+        Ok(Holds(None)) => Ok(Rung::Passes),
+        Err(NotHeld::InBand) => Ok(Rung::InBand(())),
+        Err(NotHeld::Corner) => Ok(Rung::Unsettled(())),
+        Err(NotHeld::Unread(why)) => Err(why),
+        Err(NotHeld::Fault(e)) => Ok(Rung::Aborts(Err(e))),
     }
 }
 
 /// Where a point lies on a body's boundary, with the outward normals
-/// there at the scalar `V`.
+/// there at the scalar `V`, and how far the faces run from there: the
+/// farthest of their corners.
 #[derive(Clone, Copy, Debug)]
 enum Held<V: geom_core::Real> {
     /// Strictly inside one face.
-    Face(Vec3<V>),
+    Face { normal: Vec3<V>, runs: Lever<V> },
     /// Inside one edge, with its two faces' normals. Where one face has the
     /// edge on both its sides (a wrap edge), its one normal is read twice.
     Edge {
-        edge: EdgeKey,
+        /// The edge's direction there along its plus half.
+        along: Vec3<V>,
+        /// The plus half's face's, then the minus half's.
         normals: [Vec3<V>; 2],
+        runs: Lever<V>,
     },
 }
 
-/// What of `other`'s boundary holds `q`, where one sheet of it does
-/// ([`sheets_at`]): `Ok(None)` where nothing does, `q` is at a corner, or two
-/// sheets hold it, one of which does not say where its material is.
-///
-/// # Errors
-///
-/// As [`sheets_at`].
-fn holding_side<T: geom_brep::ScalarLanes>(
-    other: (&Body<T>, Operand),
-    q: Point3<T>,
-    band: Band,
-) -> Result<HeldRead<Held<T::Value>>, BooleanError> {
-    let one = |held: Option<Vec<_>>| held.and_then(|held| held.into_iter().next());
-    let faces = other.0.faces().map(|(f, _)| f);
-    sheets_at(other, faces, q, 1, band).map(|read| read.map(one))
+impl<V: Decide> Held<V> {
+    /// **Its two half-planes about the line through the point along
+    /// `along`**, a fan each: a ray one way along the line, the direction into
+    /// the face on that ray's left, and the ray back.
+    fn fans(self, along: Vec3<V>) -> [crate::link::Fan<V>; 2] {
+        let (along, normals, runs) = match self {
+            Self::Face { normal, runs } => (along, [normal; 2], runs),
+            Self::Edge {
+                along,
+                normals,
+                runs,
+            } => (along, normals, runs),
+        };
+        let ray = |v| crate::link::Dir::at(geom_core::UnitVec3::along(v), LeverBounds::Exact(runs));
+        let [plus, minus] = normals;
+        [(along, plus), (-along, minus)].map(|(ahead, outward)| crate::link::Fan {
+            outward,
+            apex: Point3::origin(),
+            rays: vec![
+                ray(ahead),
+                ray(crate::stands::inward(outward, ahead)),
+                ray(-ahead),
+            ],
+        })
+    }
 }
 
 /// Whether `face` of `body` holds `q` strictly inside.
@@ -6273,23 +6216,23 @@ fn placed_in<T: geom_brep::ScalarLanes>(
     }
 }
 
-/// What was read of a point on the boundary, as [`holding_side`] or
-/// [`sheets_at`] says: `None` where a corner stands there or more sheets hold
-/// it than were asked for, or the refusal carried.
+/// What was read of a point on the boundary, as [`sheets_at`] says: `None`
+/// where a corner stands there, or the refusal carried.
 type HeldRead<R> = Result<Option<R>, HoldingUnread>;
 
-/// **Each sheet of `other`'s boundary that holds `q`**, no more than
-/// `most`, by `q`'s placement in each of `faces`, every face of `other` or
+/// **Each sheet of `other`'s boundary that holds `q`**, a point of a line
+/// that runs `len`, by `q`'s placement in each of `near`, every face of `other` or
 /// those near `q` ([`crate::contain::face_placement_charted`]), with the outward normals
 /// there on the value channel, since they are read to decide a side
-/// ([`held_side`], [`beside_line`]):
+/// ([`material_beside`]):
 /// - each face that holds `q` strictly inside, a spline face's normal
 ///   read at the in-trim foot the placement found ([`spline_held_normal`]);
 /// - each edge whose interior holds `q`, with both its faces' normals
-///   there ([`held_normal`]);
-/// - `Ok(None)` where `q` is at a corner, or more than `most` hold it;
-/// - the refusal, carried ([`HoldingUnread`]), where a placement or a
-///   holding face's normal did not read.
+///   there ([`held_normal`]) and its direction
+///   ([`crate::census::edge_tangent_at`]);
+/// - `Ok(None)` where `q` is at a corner;
+/// - the refusal, carried ([`HoldingUnread`]), where a placement, a
+///   holding face's normal or a holding edge's direction did not read.
 ///
 /// # Errors
 ///
@@ -6305,7 +6248,7 @@ fn sheets_at<T: geom_brep::ScalarLanes>(
     (other, other_is): (&Body<T>, Operand),
     near: impl IntoIterator<Item = FaceKey>,
     q: Point3<T>,
-    most: usize,
+    len: T::Value,
     band: Band,
 ) -> Result<HeldRead<Vec<Held<T::Value>>>, BooleanError> {
     use crate::contain::{CurvedPlacement, FaceContainment, PlacementError};
@@ -6346,12 +6289,20 @@ fn sheets_at<T: geom_brep::ScalarLanes>(
                 }));
             }
         }
-        if faces.len() + edges.len() > most {
-            return Ok(Ok(None));
-        }
     }
+    let points = crate::wedge_reach::FacePoints::of(other);
+    let runs = |far: Lever<T>| Lever::of_consumed_extent(far.length().without_tangent());
     let mut held = Vec::with_capacity(faces.len() + edges.len());
     for edge in edges {
+        let along = match crate::census::edge_tangent_at(other, edge, q, band) {
+            Ok(Some(along)) => along.dir().map(Real::without_tangent),
+            Ok(None) => return Ok(Err(HoldingUnread::OffEdge)),
+            Err(why) => return Ok(Err(HoldingUnread::Edge(why))),
+        };
+        let reach = points
+            .edge(edge, band)
+            .ok_or(BooleanError::JoinDesync { what: HOLDER_GONE })?;
+        let runs = runs(reach.below());
         let sides = crate::readback::edge_sides(other, edge)
             .map_err(|_| BooleanError::JoinDesync { what: HOLDER_GONE })?;
         let mut normals = [Vec3::zero(); 2];
@@ -6362,7 +6313,11 @@ fn sheets_at<T: geom_brep::ScalarLanes>(
                 Err(why) => return Ok(Err(why)),
             }
         }
-        held.push(Held::Edge { edge, normals });
+        held.push(Held::Edge {
+            along,
+            normals,
+            runs,
+        });
     }
     for (face, uv) in faces {
         // question-mark: not-a-search — every sheet at the point is part of the answer.
@@ -6374,7 +6329,13 @@ fn sheets_at<T: geom_brep::ScalarLanes>(
             (n, _) => n.map(|n| n.map(Real::without_tangent)),
         };
         match normal {
-            Ok(n) => held.push(Held::Face(n)),
+            Ok(normal) => {
+                // The line lies in the face, which runs half of it at least.
+                let half = Lever::of_consumed_extent(len * T::Value::from_f64(0.5));
+                let far = geom_brep::points_lever_from(q, points.points(face).iter().copied());
+                let runs = runs(far).max(half);
+                held.push(Held::Face { normal, runs });
+            }
             Err(why) => return Ok(Err(why)),
         }
     }
@@ -6450,10 +6411,10 @@ fn held_normal<T: Decide>(
 const HOLDING_OFF_SURFACE: &str =
     "a face reads a point it holds off the surface the point was placed on";
 
-/// **Why [`holding_side`] read no holding face's normal**: a
-/// placement of the point in a face of the other operand, or that
-/// face's normal, refused; or a curved face's trim the door does not
-/// read.
+/// **Why [`sheets_at`] did not read what holds a point**: a placement of the
+/// point in a face of the other operand, that face's normal, or the direction
+/// of an edge that holds it, refused; or a curved face's trim the door does
+/// not read.
 #[derive(Debug)]
 pub(super) enum HoldingUnread {
     /// Placing the point in this face of this operand refused.
@@ -6479,6 +6440,12 @@ pub(super) enum HoldingUnread {
         /// The normal's refusal.
         why: NormalAtError,
     },
+    /// The direction there of an edge that holds the point refused, as the
+    /// edge's reading states it: in band by its margin, or a limit.
+    Edge(crate::census::EdgeUnread),
+    /// An edge that a face reads the point on reads it off itself: the two
+    /// readings part within the band.
+    OffEdge,
 }
 
 impl HoldingUnread {
@@ -6497,7 +6464,13 @@ impl HoldingUnread {
                 why: PlacementError::Door(e),
                 ..
             } => e.refusal(),
-            Self::Trim | Self::Spline => Ok(geom_core::ladder::Refusal::Limit),
+            Self::Edge(crate::census::EdgeUnread::Undecided(diag)) => {
+                Ok(geom_core::ladder::Refusal::Margin(*diag))
+            }
+            Self::OffEdge => Ok(geom_core::ladder::Refusal::InBand),
+            Self::Trim | Self::Spline | Self::Edge(crate::census::EdgeUnread::Refused(..)) => {
+                Ok(geom_core::ladder::Refusal::Limit)
+            }
             Self::Normal { why, .. } => why.refusal(),
         }
     }
@@ -6529,7 +6502,9 @@ impl HoldingUnread {
                 ..
             }
             | Self::Trim
-            | Self::Spline => BooleanError::ClassificationInvariant {
+            | Self::Spline
+            | Self::Edge(_)
+            | Self::OffEdge => BooleanError::ClassificationInvariant {
                 what: HOLDING_OFF_SURFACE,
             },
         }
@@ -6610,19 +6585,22 @@ mod holding_rows {
     use geom_core::{Band, Point3, Tol};
 
     use super::super::Operand as Side;
-    use super::{Held, HoldingUnread, held_normal, holding_side};
+    use super::{Held, HoldingUnread, held_normal, sheets_at};
     use crate::face_normal::NormalAtError;
 
-    /// [`holding_side`] of a point no edge holds: the holding face's normal.
+    /// [`sheets_at`] of a point that one face holds, or none: its normal.
     #[allow(clippy::type_complexity)]
     fn held_face(
         body: (&crate::Body<f64>, Side),
         q: Point3<f64>,
         band: Band,
     ) -> Result<Result<Option<geom_core::Vec3<f64>>, HoldingUnread>, super::BooleanError> {
-        Ok(holding_side(body, q, band)?.map(|held| {
-            held.map(|held| match held {
-                Held::Face(n) => n,
+        let faces = body.0.faces().map(|(f, _)| f);
+        Ok(sheets_at(body, faces, q, 1.0, band)?.map(|held| {
+            let held = held.expect("no corner stands at the point");
+            assert!(held.len() < 2, "one sheet at most: {held:?}");
+            held.first().map(|held| match held {
+                Held::Face { normal, .. } => *normal,
                 Held::Edge { .. } => panic!("the point is inside a face: {held:?}"),
             })
         }))
@@ -6634,7 +6612,7 @@ mod holding_rows {
     ///   (the region a chord bounds, under either `gone`): no normal arm,
     ///   a limit ([`HoldingUnread::Spline`]) the chord ladder passes. A
     ///   holding face is read at its placement's foot instead
-    ///   ([`super::holding_side`], the rows below);
+    ///   ([`super::sheets_at`], the rows below);
     /// - a face with no surface yet, and a key that resolves to no face
     ///   of the operand: a kernel defect (`JoinDesync`), saying which.
     ///
@@ -6700,7 +6678,7 @@ mod holding_rows {
 
     /// **A chord held strictly inside a spline face reads that face's
     /// outward normal at the in-trim foot its placement read**
-    /// ([`super::holding_side`], over
+    /// ([`super::sheets_at`], over
     /// [`crate::face_normal::spline_outward_normal_at`]): the dome's chart
     /// normal at `(¼, ½)`, square to both chart tangents there and leaning
     /// `−x`, away from the crown.
@@ -6966,267 +6944,8 @@ mod holding_rows {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-mod wedge_side_rows {
-    //! **A point on the other body's edge reads a direction against the
-    //! edge's wedge** ([`super::wedge_side`], [`super::holding_side`],
-    //! [`super::held_side`]), on an L-shaped prism: its corner `(2, 0)` is
-    //! convex and its corner `(1, 1)` concave, and both edges run along `z`.
-
-    use super::super::{Operand, SideCode};
-    use super::{Held, held_side, holding_side, wedge_side};
-    use crate::Body;
-    use geom_brep::Convexity;
-    use geom_core::{Band, Point3, Tol, Vec3};
-
-    const L: [(f64, f64); 6] = [
-        (0.0, 0.0),
-        (2.0, 0.0),
-        (2.0, 1.0),
-        (1.0, 1.0),
-        (1.0, 2.0),
-        (0.0, 2.0),
-    ];
-
-    fn band() -> Band {
-        Band::linear(Tol::witness()).unwrap()
-    }
-
-    fn ell() -> Body<f64> {
-        crate::test_support_fixtures::prism_z::<f64>(&L, 0.0, 1.0, Tol::witness()).body
-    }
-
-    /// What holds `q`, `None` too where the reading refuses.
-    fn held(body: &Body<f64>, q: Point3<f64>) -> Option<Held<f64>> {
-        holding_side((body, Operand::A), q, band()).unwrap().ok()?
-    }
-
-    fn side_at(body: &Body<f64>, q: Point3<f64>, into: (f64, f64)) -> Option<SideCode> {
-        let into = Vec3::new(into.0, into.1, 0.0).normalize();
-        held_side(body, held(body, q)?, into, 1.0, band())
-    }
-
-    /// At a convex edge one Out settles and one In does not; at a concave
-    /// one, the other way round. Two faces that agree need no convexity,
-    /// and an edge with none has only that.
-    #[test]
-    fn one_face_settles_a_side_only_as_the_edge_turns() {
-        use SideCode::{In, Out};
-        let (convex, concave) = (Some(Convexity::Convex), Some(Convexity::Concave));
-        for (sides, at_convex, at_concave, at_none) in [
-            ([Some(Out), Some(Out)], Some(Out), Some(Out), Some(Out)),
-            ([Some(In), Some(In)], Some(In), Some(In), Some(In)),
-            ([Some(Out), Some(In)], Some(Out), Some(In), None),
-            ([Some(Out), None], Some(Out), None, None),
-            ([Some(In), None], None, Some(In), None),
-            ([None, None], None, None, None),
-        ] {
-            let [a, b] = sides;
-            for order in [[a, b], [b, a]] {
-                assert_eq!(wedge_side(order, || convex), at_convex, "{order:?} convex");
-                assert_eq!(
-                    wedge_side(order, || concave),
-                    at_concave,
-                    "{order:?} concave"
-                );
-                assert_eq!(wedge_side(order, || None), at_none, "{order:?} no crease");
-            }
-        }
-    }
-
-    /// Directions all round each edge read the prism's own material: a
-    /// point a little along the direction is inside it or outside it. The
-    /// directions that graze one face read a side exactly where the other
-    /// face settles it, and nothing where they run along the prism's skin.
-    #[test]
-    fn a_direction_round_an_edge_reads_the_wedges_material() {
-        use SideCode::{In, Out};
-        let body = ell();
-        // The material of the L about a point, by its plan.
-        let inside =
-            |x: f64, y: f64| x > 0.0 && y > 0.0 && ((x < 2.0 && y < 1.0) || (x < 1.0 && y < 2.0));
-        for (x, y) in [(2.0, 0.0), (1.0, 1.0)] {
-            let q = Point3::new(x, y, 0.5);
-            assert!(matches!(held(&body, q), Some(Held::Edge { .. })));
-            for k in 0..24 {
-                let t = (f64::from(k) + 0.5) * core::f64::consts::PI / 12.0;
-                let want = if inside(x + 0.01 * t.cos(), y + 0.01 * t.sin()) {
-                    In
-                } else {
-                    Out
-                };
-                assert_eq!(
-                    side_at(&body, q, (t.cos(), t.sin())),
-                    Some(want),
-                    "({x}, {y}) at {t}"
-                );
-            }
-        }
-        let convex = Point3::new(2.0, 0.0, 0.5);
-        let concave = Point3::new(1.0, 1.0, 0.5);
-        for (q, into, want) in [
-            // Along one face's plane, past the edge.
-            (convex, (1.0, 0.0), Some(Out)),
-            (convex, (0.0, -1.0), Some(Out)),
-            (concave, (-1.0, 0.0), Some(In)),
-            (concave, (0.0, -1.0), Some(In)),
-            // Along a face itself.
-            (convex, (-1.0, 0.0), None),
-            (convex, (0.0, 1.0), None),
-            (concave, (1.0, 0.0), None),
-            (concave, (0.0, 1.0), None),
-        ] {
-            assert_eq!(side_at(&body, q, into), want, "{q:?} along {into:?}");
-        }
-    }
-
-    /// A point within ε of the edge is on it; past ε it is on the edge no
-    /// more, reads nothing while the edge is in band, and past the band is
-    /// inside the one face. A corner reads nothing.
-    #[test]
-    fn a_point_beside_an_edge_is_on_it_only_within_the_zero_band() {
-        let body = ell();
-        let zero = band().zero();
-        for (x, y, d) in [(2.0, 0.0, -1.0), (1.0, 1.0, 1.0)] {
-            for k in [0.0, 0.3, 0.9] {
-                let q = Point3::new(x + d * k * zero, y, 0.5);
-                assert!(
-                    matches!(held(&body, q), Some(Held::Edge { .. })),
-                    "{k} ε along a face from ({x}, {y})"
-                );
-            }
-            for k in [1.1, 3.0] {
-                let q = Point3::new(x + d * k * zero, y, 0.5);
-                assert!(held(&body, q).is_none(), "{k} ε from ({x}, {y})");
-            }
-            let q = Point3::new(x + d * 30.0 * zero, y, 0.5);
-            assert!(
-                matches!(held(&body, q), Some(Held::Face(_))),
-                "30 ε from ({x}, {y})"
-            );
-            assert!(held(&body, Point3::new(x, y, 1.0)).is_none(), "a corner");
-        }
-    }
-
-    /// Two blocks of one body that touch along an edge: the point is on
-    /// two edges, and one of them alone would call the other's material
-    /// outside.
-    #[test]
-    fn a_point_on_two_coincident_edges_reads_nothing() {
-        let tol = Tol::witness();
-        let block = |body: &mut Body<f64>, x: f64, y: f64| {
-            crate::test_support_fixtures::prism_ops(
-                body,
-                &[(x, y), (x + 1.0, y), (x + 1.0, y + 1.0), (x, y + 1.0)],
-                (0.0, 1.0),
-                Point3::new,
-                crate::test_support_fixtures::FaceGeometry::Certified,
-                tol,
-            );
-        };
-        let q = Point3::new(1.0, 1.0, 0.5);
-        let mut body = Body::new();
-        block(&mut body, 0.0, 0.0);
-        assert!(
-            matches!(held(&body, q), Some(Held::Edge { .. })),
-            "the first block alone holds the point on its edge"
-        );
-        block(&mut body, 1.0, 1.0);
-        assert!(held(&body, q).is_none(), "two edges hold the point");
-    }
-
-    /// A block and a second one of the same body whose corner, in plan,
-    /// touches it at `at`, the second standing on `z.0`.
-    fn touched_at(at: (f64, f64), z: (f64, f64)) -> Body<f64> {
-        let (x, y) = at;
-        let mut body = Body::new();
-        for (profile, z) in [
-            ([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)], (0.0, 1.0)),
-            (
-                [(x, y), (x + 1.0, y - 1.0), (x + 2.0, y), (x + 1.0, y + 1.0)],
-                z,
-            ),
-        ] {
-            crate::test_support_fixtures::prism_ops(
-                &mut body,
-                &profile,
-                z,
-                Point3::new,
-                crate::test_support_fixtures::FaceGeometry::Certified,
-                Tol::witness(),
-            );
-        }
-        body
-    }
-
-    /// Where one block's edge touches the other's face, the face alone
-    /// would call the material past it outside and the edge alone the
-    /// material behind it. Either block on its own is read.
-    #[test]
-    fn a_point_on_a_face_and_an_edge_reads_nothing() {
-        let body = touched_at((1.0, 0.5), (0.0, 1.0));
-        assert!(held(&body, Point3::new(1.0, 0.5, 0.5)).is_none());
-        let apart = touched_at((1.5, 0.5), (0.0, 1.0));
-        assert!(matches!(
-            held(&apart, Point3::new(1.0, 0.5, 0.5)),
-            Some(Held::Face(_))
-        ));
-        assert!(matches!(
-            held(&apart, Point3::new(1.5, 0.5, 0.5)),
-            Some(Held::Edge { .. })
-        ));
-    }
-
-    /// Where one block's corner touches the other's face or its edge, the
-    /// face or edge that holds the point does not say where the corner's
-    /// material is.
-    #[test]
-    fn a_point_on_a_vertex_reads_nothing_though_a_face_or_an_edge_holds_it() {
-        for y in [0.5, 1.0] {
-            let body = touched_at((1.0, y), (0.5, 1.5));
-            assert!(
-                held(&body, Point3::new(1.0, y, 0.5)).is_none(),
-                "a corner at (1, {y})"
-            );
-        }
-    }
-
-    /// An edge that turns by less than its faces' own extent decides is no
-    /// crease, so one face's Out does not settle the side: only a longer
-    /// lever reads it, and past the block's own faces that says nothing.
-    #[test]
-    fn an_edge_that_is_no_decided_crease_settles_nothing() {
-        let (small, turn) = (0.01, 30.0 * band().zero());
-        let body = crate::test_support_fixtures::prism_z::<f64>(
-            &[
-                (0.0, 0.0),
-                (small, 0.0),
-                (2.0 * small, small * turn),
-                (2.0 * small, 2.0 * small),
-                (0.0, 2.0 * small),
-            ],
-            0.0,
-            small,
-            Tol::witness(),
-        )
-        .body;
-        let q = Point3::new(small, 0.0, small / 2.0);
-        let Some(at @ Held::Edge { edge, normals }) = held(&body, q) else {
-            panic!("the edge holds the point");
-        };
-        assert!(!matches!(
-            crate::edge_wedge(&body, edge, band()),
-            Some(geom_brep::WedgeVerdict::Crease { .. })
-        ));
-        let into = Vec3::new(1.0, 0.0, 0.0);
-        let sides = normals.map(|n| super::germ_side(into, n, 1.0, band()));
-        assert!(
-            sides.contains(&None) && sides.contains(&Some(SideCode::Out)),
-            "{sides:?}"
-        );
-        assert_eq!(held_side(&body, at, into, 1.0, band()), None);
-    }
-}
+#[path = "join/material_beside_rows.rs"]
+mod material_beside_rows;
 
 /// The region faces flanking section loop `l` of null face `face`: the
 /// faces holding its half-edges' mates, each once, in loop order.
@@ -7280,89 +6999,6 @@ fn region_halves<T: Decide>(
         }
     }
     Ok(out)
-}
-
-/// **A region's germ at a seam chord, against the face holding the
-/// chord** ([`germ_side`]): a hemisphere leaving its equator into the
-/// face's side or out of it reads In or Out, and a region tangent to the
-/// face along the chord (a sphere resting on its tangent plane, its
-/// inward direction in that plane) reads nothing, as does a region flush
-/// with the face. The loop it bounds then stays undecided, which
-/// `loop_roles` refuses by name rather than guesses.
-#[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-mod germ_side_rows {
-    use super::super::SideCode;
-    use super::germ_side;
-    use geom_core::{Band, Tol, Vec3};
-
-    #[test]
-    fn a_transversal_germ_reads_its_side_and_a_graze_reads_nothing() {
-        let band = Band::linear(Tol::witness()).unwrap();
-        let up = Vec3::new(0.0, 0.0, 1.0);
-        // The unit sphere's equator chord through (1, 0, 0) along +y,
-        // read on each hemisphere: its outward normal there is +x, and
-        // the lower hemisphere walks the chord the other way.
-        let (n_r, t) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0));
-        let upper = crate::stands::inward(n_r, t);
-        let lower = crate::stands::inward(n_r, -t);
-        assert_eq!(
-            germ_side(upper, up, 2.0, band),
-            Some(SideCode::Out),
-            "into +z, the face's outside"
-        );
-        assert_eq!(
-            germ_side(lower, up, 2.0, band),
-            Some(SideCode::In),
-            "into −z, the face's inside"
-        );
-        // A sphere resting on the face's plane: at the touch its normal
-        // is the face's, so a chord there has its inward direction in
-        // the plane.
-        let (n_r, t) = (Vec3::new(0.0, 0.0, -1.0), Vec3::new(1.0, 0.0, 0.0));
-        let graze = crate::stands::inward(n_r, t);
-        assert_eq!(
-            germ_side(graze, up, 2.0, band),
-            None,
-            "a graze reads nothing"
-        );
-        // Tilted off the graze, the germ reads its side where the tilt,
-        // levered by the chord's extent, clears the band, and nothing
-        // where it does not: the same tilt reads on a long chord and
-        // not on a short one.
-        let tilted = |tilt: f64| (graze + up * tilt).normalize();
-        assert_eq!(
-            germ_side(tilted(1e-3), up, 2.0, band),
-            Some(SideCode::Out),
-            "a germ tilted up clears the band"
-        );
-        assert_eq!(
-            germ_side(tilted(-1e-3), up, 2.0, band),
-            Some(SideCode::In),
-            "a germ tilted down clears the band"
-        );
-        let (zero, escalate) = (band.zero(), band.escalate());
-        assert_eq!(
-            germ_side(tilted(zero * 1e-2), up, 2.0, band),
-            None,
-            "a tilt below the band at the chord's extent reads nothing"
-        );
-        assert_eq!(
-            germ_side(tilted(escalate), up, 1e3, band),
-            Some(SideCode::Out),
-            "a tilt of the band levered by a long extent reads"
-        );
-        assert_eq!(
-            germ_side(tilted(escalate), up, 1e-3, band),
-            None,
-            "and levered by a short one does not"
-        );
-        assert_eq!(
-            germ_side(Vec3::new(0.0, 0.0, 0.0), up, 2.0, band),
-            None,
-            "no germ reads nothing"
-        );
-    }
 }
 
 #[cfg(test)]

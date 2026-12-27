@@ -1,0 +1,286 @@
+//! **What a solid holds beside a line of its boundary, all round it**
+//! ([`super::material_beside`]): upright prisms, read about their upright
+//! edges and walls, against the material that their plans say.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+test_utils::gated_to![
+    "crates/topo/src/boolean/join.rs",
+    "crates/topo/src/link.rs",
+    "crates/topo/src/link/shared_run.rs",
+];
+
+use super::super::Operand;
+use super::material_beside;
+use crate::Body;
+use crate::entity::FaceKey;
+use crate::stands::Strict;
+use crate::test_support_fixtures::{FaceGeometry, prism_ops};
+use geom_core::ladder::Rung;
+use geom_core::{Band, Point3, Tol, Vec3};
+
+type Plan = Vec<(f64, f64)>;
+
+fn band() -> Band {
+    Band::linear(Tol::witness()).unwrap()
+}
+
+fn add(body: &mut Body<f64>, plan: &[(f64, f64)], z: (f64, f64)) {
+    let faces = FaceGeometry::Certified;
+    prism_ops(body, plan, z, Point3::new, faces, Tol::witness());
+}
+
+/// `solids` over `z` from 0 to 1, and each of `voids` with its faces turned,
+/// in one body, in the order given.
+fn scene(solids: &[Plan], voids: &[Plan]) -> Body<f64> {
+    let mut body = Body::new();
+    for plan in solids {
+        add(&mut body, plan, (0.0, 1.0));
+    }
+    for plan in voids {
+        let mut void = Body::new();
+        add(&mut void, plan, (0.0, 1.0));
+        crate::graft_disjoint_all_keyed(&mut body, &void.revert().unwrap()).unwrap();
+    }
+    body
+}
+
+/// Whether `(x, y)` lies in the convex or concave `plan`, by the crossings of
+/// a ray.
+fn within(plan: &[(f64, f64)], (x, y): (f64, f64)) -> bool {
+    let next = plan.iter().cycle().skip(1);
+    let crossed = plan.iter().zip(next).filter(|&(&(ax, ay), &(bx, by))| {
+        (ay > y) != (by > y) && x < ax + (y - ay) / (by - ay) * (bx - ax)
+    });
+    crossed.count() % 2 == 1
+}
+
+/// What is read in the direction `into` from `(x, y)` about the upright line
+/// there, read as far out as `len`: a side, along the boundary, or `None`
+/// where it is left open. The faces are read in arena order and in its
+/// reverse, which must answer alike.
+fn read(body: &Body<f64>, (x, y): (f64, f64), into: Vec3<f64>, len: f64) -> Option<Option<Strict>> {
+    let faces: Vec<FaceKey> = body.faces().map(|(f, _)| f).collect();
+    let mut turned = faces.clone();
+    turned.reverse();
+    let up = Vec3::new(0.0, 0.0, 1.0);
+    let q = Point3::new(x, y, 0.5);
+    let [first, second] = [faces, turned].map(|near| {
+        match material_beside((body, Operand::A), &near, q, (into, up, len), band()) {
+            Ok(Rung::Answers(side)) => Some(Some(side.unwrap())),
+            Ok(Rung::Passes) => Some(None),
+            Ok(Rung::InBand(()) | Rung::Unsettled(())) | Err(_) => None,
+            Ok(other) => panic!("{other:?}"),
+        }
+    });
+    assert_eq!(first, second, "whichever face comes first");
+    first
+}
+
+fn at(t: f64) -> Vec3<f64> {
+    Vec3::new(t.cos(), t.sin(), 0.0)
+}
+
+fn ell() -> Plan {
+    vec![
+        (0.0, 0.0),
+        (2.0, 0.0),
+        (2.0, 1.0),
+        (1.0, 1.0),
+        (1.0, 2.0),
+        (0.0, 2.0),
+    ]
+}
+
+fn block(x: (f64, f64), y: (f64, f64)) -> Plan {
+    vec![(x.0, y.0), (x.1, y.0), (x.1, y.1), (x.0, y.1)]
+}
+
+/// **All round a line, each direction reads the material that lies there**,
+/// whatever holds the line: an edge that turns either way, two solids that
+/// touch along it by their edges or by an edge and a face, two that lie on
+/// each other along a wall that ends there, a void whose edge lies in the
+/// outer wall from within, and one whose edge lies in the outer edge. The
+/// solids are met in both orders. Red where a sheet that the direction goes
+/// into is taken for the material, or one that it goes out of for none.
+#[test]
+fn each_direction_round_a_line_reads_the_material_there() {
+    let square = block((0.0, 1.0), (0.0, 1.0));
+    let diamond = vec![(1.0, 0.5), (2.0, -0.5), (3.0, 0.5), (2.0, 1.5)];
+    // An apex at `(1, 1)`, opening down.
+    let vee = |half: f64| vec![(1.0, 1.0), (1.0 - half, 0.5), (1.0 + half, 0.5)];
+    let wide = block((0.0, 2.0), (0.0, 1.0));
+    let rows: [(&str, Vec<Plan>, Vec<Plan>, (f64, f64)); 8] = [
+        ("a convex edge", vec![ell()], vec![], (2.0, 0.0)),
+        ("a concave edge", vec![ell()], vec![], (1.0, 1.0)),
+        (
+            "two edges",
+            vec![square.clone(), block((1.0, 2.0), (1.0, 2.0))],
+            vec![],
+            (1.0, 1.0),
+        ),
+        (
+            "an edge and a face",
+            vec![square.clone(), diamond],
+            vec![],
+            (1.0, 0.5),
+        ),
+        (
+            "two solids along a wall that ends",
+            vec![square.clone(), block((1.0, 2.0), (0.0, 1.0))],
+            vec![],
+            (1.0, 0.0),
+        ),
+        (
+            "two along a wall that ends in one of them",
+            vec![square.clone(), block((1.0, 2.0), (0.5, 2.0))],
+            vec![],
+            (1.0, 0.5),
+        ),
+        (
+            "a void under a face",
+            vec![wide],
+            vec![vee(0.5)],
+            (1.0, 1.0),
+        ),
+        (
+            "a void in an edge",
+            vec![vec![(1.0, 1.0), (0.0, 0.0), (2.0, 0.0)]],
+            vec![vee(0.2)],
+            (1.0, 1.0),
+        ),
+    ];
+    for (what, solids, voids, line) in rows {
+        let mut turned = solids.clone();
+        turned.reverse();
+        for solids in [solids, turned] {
+            let body = scene(&solids, &voids);
+            // Off every wall of the rows, whose directions are multiples of
+            // an eighth turn and of `atan 2` and `atan 2.5`.
+            for k in 0..32 {
+                let t = (f64::from(k) + 0.3) * core::f64::consts::PI / 16.0;
+                let to = (line.0 + 0.01 * t.cos(), line.1 + 0.01 * t.sin());
+                let inside =
+                    solids.iter().any(|p| within(p, to)) && !voids.iter().any(|p| within(p, to));
+                assert_eq!(
+                    read(&body, line, at(t), 1.0),
+                    Some(Some(Strict::of_inside(inside))),
+                    "{what}, at {t}"
+                );
+            }
+        }
+    }
+}
+
+/// A direction along one face's plane past the edge reads the side that the
+/// other face says, and one along a face itself runs along the boundary.
+#[test]
+fn a_direction_along_a_face_passes_and_past_its_edge_reads() {
+    use Strict::{In, Out};
+    let body = scene(&[ell()], &[]);
+    let (convex, concave) = ((2.0, 0.0), (1.0, 1.0));
+    for (line, into, want) in [
+        (convex, (1.0, 0.0), Some(Out)),
+        (convex, (0.0, -1.0), Some(Out)),
+        (concave, (-1.0, 0.0), Some(In)),
+        (concave, (0.0, -1.0), Some(In)),
+        (convex, (-1.0, 0.0), None),
+        (convex, (0.0, 1.0), None),
+        (concave, (1.0, 0.0), None),
+        (concave, (0.0, 1.0), None),
+    ] {
+        let into_ = Vec3::new(into.0, into.1, 0.0);
+        assert_eq!(
+            read(&body, line, into_, 1.0),
+            Some(want),
+            "{line:?} along {into:?}"
+        );
+    }
+    // Nothing of the solid holds the line.
+    assert_eq!(read(&body, (5.0, 5.0), at(0.0), 1.0), Some(None));
+}
+
+/// A point within ε of the edge is on it; past ε, while the edge is in band,
+/// the line is open; past the band it is inside the one face. A corner is
+/// open, whatever else holds the point.
+#[test]
+fn a_line_beside_an_edge_is_on_it_only_within_the_zero_band() {
+    let body = scene(&[ell()], &[]);
+    let zero = band().zero();
+    // Along the face, and out of or into the material past its edge.
+    for (x, y, d, past) in [(2.0, 0.0, -1.0, Strict::Out), (1.0, 1.0, 1.0, Strict::In)] {
+        // Under the face's plane at the convex edge, over it at the concave.
+        let along = Vec3::new(-d, 0.0, 0.0);
+        for k in [0.0, 0.3, 0.9] {
+            let q = (x + d * k * zero, y);
+            assert_eq!(read(&body, q, along, 1.0), Some(Some(past)), "{k} ε");
+        }
+        for k in [1.1, 3.0] {
+            assert_eq!(
+                read(&body, (x + d * k * zero, y), along, 1.0),
+                None,
+                "{k} ε"
+            );
+        }
+        let q = (x + d * 30.0 * zero, y);
+        assert_eq!(read(&body, q, along, 1.0), Some(None), "30 ε");
+    }
+    // A second block stands on `z = 0.5`, its corner at the block's wall and
+    // at its edge.
+    for y in [0.5, 1.0] {
+        let mut body = scene(&[block((0.0, 1.0), (0.0, 1.0))], &[]);
+        let diamond = [(1.0, y), (2.0, y - 1.0), (3.0, y), (2.0, y + 1.0)];
+        add(&mut body, &diamond, (0.5, 1.5));
+        assert_eq!(read(&body, (1.0, y), at(-0.3), 1.0), None, "at (1, {y})");
+    }
+}
+
+/// **A side is read as far out as the line runs**, so one tilt off a wall
+/// reads on a long line and is open on a short one, and square to nothing.
+#[test]
+fn a_tilt_reads_as_far_out_as_the_line_runs() {
+    let body = scene(&[block((0.0, 1.0), (0.0, 1.0))], &[]);
+    let wall = (0.5, 1.0);
+    let tilted = |tilt: f64| Vec3::new(1.0, tilt, 0.0);
+    assert_eq!(
+        read(&body, wall, tilted(1e-3), 2.0),
+        Some(Some(Strict::Out))
+    );
+    assert_eq!(
+        read(&body, wall, tilted(-1e-3), 2.0),
+        Some(Some(Strict::In))
+    );
+    let tilt = band().escalate();
+    assert_eq!(
+        read(&body, wall, tilted(tilt), 2.0),
+        Some(Some(Strict::Out))
+    );
+    assert_eq!(read(&body, wall, tilted(tilt), 0.5), None, "in band");
+    assert_eq!(read(&body, wall, tilted(tilt), 1e-3), Some(None), "along");
+}
+
+/// **Two sheets that lie on each other as far as they run order nothing**, and
+/// a direction that no third sheet settles is left open: an edge that turns by
+/// less than its faces' own extent decides, and a wall at which two solids lie
+/// on each other. A longer lever would read the first, past the faces' ends.
+#[test]
+fn sheets_that_lie_on_each_other_alone_leave_the_line_open() {
+    let (small, turn) = (0.01, 30.0 * band().zero());
+    let mut body = Body::new();
+    let bent = [
+        (0.0, 0.0),
+        (small, 0.0),
+        (2.0 * small, small * turn),
+        (2.0 * small, 2.0 * small),
+        (0.0, 2.0 * small),
+    ];
+    let faces = FaceGeometry::Certified;
+    let tol = Tol::witness();
+    prism_ops(&mut body, &bent, (0.0, 1.0), Point3::new, faces, tol);
+    assert_eq!(read(&body, (small, 0.0), at(0.0), 1.0), None);
+
+    let walls = [block((0.0, 1.0), (0.0, 1.0)), block((1.0, 2.0), (0.0, 1.0))];
+    let body = scene(&walls, &[]);
+    for into in [at(0.3), at(2.5)] {
+        assert_eq!(read(&body, (1.0, 0.5), into, 1.0), None, "{into:?}");
+    }
+}

@@ -280,7 +280,7 @@ pub(super) fn tangent_on_interior<T: geom::StoresFoot>(
 /// An edge's unit tangent at a point, along its plus half
 /// ([`edge_tangent_at`]).
 #[derive(Clone, Copy, Debug)]
-pub(super) enum EdgeTangent<T: Real> {
+pub(crate) enum EdgeTangent<T: Real> {
     /// A straight edge's direction: its course's
     /// ([`crate::straight_edge::course`]), the same at every point.
     Straight(geom_core::Vec3<T>),
@@ -299,7 +299,7 @@ pub(super) enum EdgeTangent<T: Real> {
 
 impl<T: Real> EdgeTangent<T> {
     /// The unit direction, either way.
-    pub(super) fn dir(self) -> geom_core::Vec3<T> {
+    pub(crate) fn dir(self) -> geom_core::Vec3<T> {
         match self {
             Self::Straight(dir) | Self::Curved { dir, .. } => dir,
         }
@@ -328,7 +328,7 @@ impl<T: Real> EdgeTangent<T> {
 /// # Errors
 ///
 /// A decision that escalated, or an edge that is not read.
-pub(super) fn edge_tangent_at<T: geom::StoresFoot>(
+pub(crate) fn edge_tangent_at<T: geom::StoresFoot>(
     body: &Body<T>,
     e: EdgeKey,
     q: Point3<T>,

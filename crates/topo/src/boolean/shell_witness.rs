@@ -149,10 +149,6 @@ geom_core::decisions! {
         /// Which side of the other operand's boundary the complex lies on,
         /// or that no witness read one ([`Against::NoSide`]).
         Side,
-        /// Which side of a face of one operand another face leaves an edge
-        /// of it to, where the edge lies in that other face
-        /// ([`super::join::beside_line`]).
-        BesideLine,
         /// Whether the shell lies on a shell of the other operand, and which
         /// way the two face ([`on_verdict`]).
         On,
