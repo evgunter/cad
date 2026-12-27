@@ -2,7 +2,7 @@
 # unread-carrier-use.sh — counts the production call sites of the one
 # mint of a one-carrier use no verdict was read for,
 # `OneCarrierGlue::unread_use_on`
-# (`crates/topo/src/boolean/carrier_pair/verdict.rs`). ONE home; ci.yml's
+# (`crates/topo/src/carrier_pair/verdict.rs`). ONE home; ci.yml's
 # `lint` job runs every gate in this directory.
 #
 # THE RULE it serves (`docs/DESIGN.md` `[coincidence.door]`: "a verdict

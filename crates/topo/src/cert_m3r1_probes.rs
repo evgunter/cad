@@ -28,7 +28,7 @@
 )]
 
 use crate::Body;
-use crate::boolean::ContactRecords;
+use crate::ContactRecords;
 use crate::construction::FaceSurface;
 use crate::test_support_fixtures::{describe_as_intersections, geometric_cube};
 use crate::validate::{self, ValidationError};
