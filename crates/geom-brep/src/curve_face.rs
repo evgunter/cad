@@ -953,6 +953,8 @@ mod clear_run_rows;
 #[cfg(test)]
 mod cone_end_rows;
 #[cfg(test)]
+mod cone_one_way_rows;
+#[cfg(test)]
 mod cone_run_rows;
 pub mod conic_elliptic;
 #[cfg(test)]

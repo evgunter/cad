@@ -1248,8 +1248,11 @@ fn cone_roots_read<T: Decide>(
 }
 
 /// The root `t` off `disc`, its slack ([`ConeCharge::slack_at`]), and whether
-/// that, less the root's distance outside the run, reads definitely inside the
-/// band.
+/// that reads definitely inside the band past the root's distance outside the
+/// run. A root outside by its slack or more has none past it, which is read as
+/// zero: over a box that moves the root across the run's end, the difference
+/// itself runs from nothing to far below it, and would read undecided where
+/// every member's is held.
 fn root_held<T: Decide>(
     centred: &Centred<T>,
     charge: &ConeCharge<T>,
@@ -1262,10 +1265,10 @@ fn root_held<T: Decide>(
     let held = matches!(
         decide(
             LineQuadricRead::ConeRootSlack,
-            Margin::of(slack - outside),
+            Margin::of((slack - outside).max(T::zero())),
             band
         ),
-        Ok(Sign::Zero | Sign::Negative)
+        Ok(Sign::Zero)
     );
     (t, slack, held)
 }
@@ -1873,9 +1876,8 @@ mod line_cone_rows {
     /// **A miss, a graze and a ruling.** A line outside the cone that
     /// keeps clear of it is a `Miss`. A line tangent to the cone along a
     /// generator's tangent plane, moved off by a fraction of the zero
-    /// band, is not a miss and not two roots: a tangency. A line parallel
-    /// to a generator degenerates the quadratic, and the lane does not
-    /// answer.
+    /// band, is not a miss and not two roots: a tangency. A generator
+    /// degenerates the quadratic, and the lane does not answer.
     #[test]
     fn a_miss_a_graze_and_a_ruling() {
         let b = band();
@@ -1898,10 +1900,10 @@ mod line_cone_rows {
             "a graze within the band, got {graze:?}"
         );
         let s = core::f64::consts::FRAC_1_SQRT_2;
-        let ruling = roots([0.5, 0.0, 0.0], [s, 0.0, s], (0.0, 2.0));
+        let ruling = roots([0.5, 0.0, 0.5], [s, 0.0, s], (0.0, 2.0));
         assert!(
             matches!(ruling, Err(Unsettled::Degenerate)),
-            "a line parallel to a generator, got {ruling:?}"
+            "a generator, got {ruling:?}"
         );
     }
 

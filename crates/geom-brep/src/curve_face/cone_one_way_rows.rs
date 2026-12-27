@@ -1,0 +1,333 @@
+//! **A line that goes one way across a cone over its run**
+//! (`EdgeFacePose::ConeOneWay`, `line_quadric::one_way`), parallel to a
+//! generator or not: its one root against the cone's quadric form in exact
+//! arithmetic, and over a box against its members.
+
+#![allow(clippy::unwrap_used, clippy::panic)]
+
+use geom_core::test_support::RawEnds;
+use geom_core::test_support::members::{Tally, trial};
+use geom_core::{Band, Interval, Point3, Tol, UnitVec3, Vec3};
+
+use super::line_quadric::{ConeRoots, line_cone_roots};
+use crate::exact_q::Q;
+use crate::roots::Unsettled;
+
+/// A pose of the one question: a line, a cone and a run.
+#[derive(Clone, Copy, Debug)]
+struct Asked {
+    line: geom::Line<f64>,
+    cone: geom::Line<f64>,
+    slope: f64,
+    run: (f64, f64),
+}
+
+impl Asked {
+    fn read(&self, band: Band) -> Option<Result<ConeRoots<f64>, Unsettled>> {
+        let slope = geom::ConeSlope::fixture(self.slope);
+        line_cone_roots(self.line, (self.cone, slope), self.run, band).ok()
+    }
+
+    /// Whether the cone's quadric form, `(w·k)²(1 + s²) − |w|²|k|²` for the
+    /// offset `w` from the apex, the axis `k` and the slope `s`, is positive at
+    /// the parameter `t`: inside either nappe. In exact arithmetic on the
+    /// numbers held, so nothing rounds.
+    fn inside(&self, t: f64) -> bool {
+        let q = |v: [f64; 3]| v.map(Q::of);
+        let (from, along) = (
+            q(self.line.origin.to_array()),
+            q(self.line.dir.get().to_array()),
+        );
+        let (apex, k) = (
+            q(self.cone.origin.to_array()),
+            q(self.cone.dir.get().to_array()),
+        );
+        let t = Q::of(t);
+        let w = [0, 1, 2].map(|i| from[i].add(&along[i].mul(&t)).sub(&apex[i]));
+        let dot = |a: &[Q; 3], b: &[Q; 3]| {
+            let by = |i: usize| a[i].mul(&b[i]);
+            by(0).add(&by(1)).add(&by(2))
+        };
+        let s = Q::of(self.slope);
+        let wk = dot(&w, &k);
+        let along = wk.mul(&wk).mul(&Q::of(1.0).add(&s.mul(&s)));
+        let whole = dot(&w, &w).mul(&dot(&k, &k));
+        !along.le(&whole)
+    }
+}
+
+/// The band of half-width `eps`, `K = 10`.
+fn band(eps: f64) -> Band {
+    Band::new(eps, 10.0 * eps).unwrap()
+}
+
+/// The line through the point of the cone `slope` about `axis` at the
+/// `slant` along the generator at azimuth 0, its direction the generator's at
+/// `azimuth`, turned `off` radians from it toward the axis. At `off = 0` it is
+/// parallel to that generator, and the quadratic's lead is zero. Parameter 0 is
+/// the point.
+fn across(
+    (apex, axis): (Point3<f64>, Vec3<f64>),
+    slope: f64,
+    (slant, azimuth, off): (f64, f64, f64),
+) -> geom::Line<f64> {
+    let (u, v) = axis.orthonormal_basis();
+    let half = slope.atan();
+    let generator = |azimuth: f64, half: f64| {
+        axis * half.cos() + (u * azimuth.cos() + v * azimuth.sin()) * half.sin()
+    };
+    geom::Line {
+        origin: apex + generator(0.0, half) * slant,
+        dir: UnitVec3::along(generator(azimuth, half - off)),
+    }
+}
+
+/// **The one root of a drawn run is where the exact form changes sign**: cones
+/// from a needle to a nearly flat one, at sizes from a millimetre to a thousand
+/// kilometres, on either nappe, by lines whose lead runs from nothing past the
+/// band's edge to either side, at the three ε. The form changes sign within the
+/// slack that the root is read with, and an end of the run that the root is past
+/// has the sign of the other end.
+///
+/// Mutants: the root read off the far arm; the root divided by the lead; the
+/// slack a hundredth of its own.
+#[test]
+fn the_one_root_of_a_drawn_run_is_where_the_exact_form_changes_sign() {
+    let mut r = test_utils::fuzz::start("the one root of a line across a cone");
+    let (mut one, mut on_the_run, mut past, mut parallel) = (0, 0, 0, 0);
+    for n in 0..test_utils::fuzz::scaled(6000) {
+        let eps = [1e-6, 1e-9, 1.37e-12][n % 3];
+        let size = r.log_uniform(1e-3, 1e6);
+        let slope = r.log_uniform(1e-2, 1e2);
+        let axis = UnitVec3::along(Vec3::new(
+            r.range(-1.0, 1.0),
+            r.range(-1.0, 1.0),
+            r.range(0.1, 1.0),
+        ));
+        let apex = Point3::new(r.range(-1.0, 1.0), r.range(-1.0, 1.0), r.range(-1.0, 1.0));
+        let length = size * r.log_uniform(1e-2, 3.0);
+        // The lead over the run in multiples of the zero, or a turn of no small
+        // size.
+        let off = match r.below(4) {
+            0 => 0.0,
+            1 => r.range(-12.0, 12.0) * eps / length,
+            2 => r.range(-1e3, 1e3) * eps / length,
+            _ => r.range(-0.2, 0.2),
+        };
+        let slant = if r.below(3) == 0 { -size } else { size };
+        let azimuth = r.range(0.05, core::f64::consts::PI);
+        let from = -length * r.range(-0.4, 1.4);
+        let asked = Asked {
+            line: across((apex, axis.get()), slope, (slant, azimuth, off)),
+            cone: geom::Line {
+                origin: apex,
+                dir: axis,
+            },
+            slope,
+            run: (from, from + length),
+        };
+        let Some(Ok(ConeRoots::One((t, slack)))) = asked.read(band(eps)) else {
+            continue;
+        };
+        one += 1;
+        parallel += usize::from(off == 0.0);
+        let label = format!("{asked:?} ε {eps}: root {t}, slack {slack:e}");
+        let (lo, hi) = asked.run;
+        assert!(slack >= 0.0, "{label}");
+        // A slack under the parameter's own spacing rounds away.
+        let by = slack.max(2.0 * f64::EPSILON * t.abs());
+        if t > lo - slack && t < hi + slack {
+            on_the_run += 1;
+            assert_ne!(asked.inside(t - by), asked.inside(t + by), "{label}");
+        } else {
+            past += 1;
+            assert_eq!(asked.inside(lo), asked.inside(hi), "{label}");
+        }
+    }
+    let floor = test_utils::fuzz::scaled(6000) / 20;
+    assert!(
+        one > 8 * floor && on_the_run > 4 * floor && past > floor && parallel > floor,
+        "{one} one-way runs, {on_the_run} with the root on them, {past} past an end, {parallel} \
+         parallel to a generator"
+    );
+}
+
+/// The right cone about `+z` from the origin.
+const RIGHT: f64 = 1.0;
+
+fn upright() -> geom::Line<f64> {
+    geom::Line {
+        origin: Point3::origin(),
+        dir: UnitVec3::exact_z(),
+    }
+}
+
+fn segment(origin: [f64; 3], dir: [f64; 3], run: (f64, f64), slope: f64) -> Asked {
+    Asked {
+        line: geom::Line {
+            origin: Point3::from_array(origin),
+            dir: UnitVec3::along(Vec3::from_array(dir)),
+        },
+        cone: upright(),
+        slope,
+        run,
+    }
+}
+
+/// **Where a parallel line's one root is, and where it has none.** The line
+/// `(1/2 + z, 0, z)` is parallel to the right cone's generator and crosses the
+/// double cone once, at `z = −1/4`, on the nappe below the apex:
+///
+/// - over a run that holds the place, the root is there: which nappe it is on is
+///   the reader's to ask of the point;
+/// - over the runs beside it, the root is past the run's end, by as far as it is;
+/// - over a run from the place on, it is at the run's end;
+/// - a parallel line in the generator's own tangent plane, off the cone, goes no
+///   way across it, and is not answered;
+/// - a generator itself is not answered either.
+#[test]
+fn a_line_parallel_to_a_generator_crosses_the_double_cone_once() {
+    let b = Band::linear(Tol::witness()).unwrap();
+    let s = core::f64::consts::FRAC_1_SQRT_2;
+    let at = -0.25 / s;
+    for run in [
+        (-2.0, 2.0),
+        (0.0, 2.0),
+        (-3.0, -1.0),
+        (at, 1.0),
+        (-1.0, at),
+        (-1e3, 1e3),
+    ] {
+        let got = segment([0.5, 0.0, 0.0], [1.0, 0.0, 1.0], run, RIGHT).read(b);
+        let Some(Ok(ConeRoots::One((t, _)))) = got else {
+            panic!("over {run:?}: {got:?}");
+        };
+        assert!((t - at).abs() < 1e-12, "over {run:?}: {t}, not {at}");
+    }
+    for (what, from) in [
+        ("beside its generator", [0.0, 0.5, 0.0]),
+        ("a generator", [1.0, 0.0, 1.0]),
+    ] {
+        let got = segment(from, [1.0, 0.0, 1.0], (0.0, 2.0), RIGHT).read(b);
+        assert!(
+            matches!(got, Some(Err(Unsettled::Degenerate))),
+            "{what}: {got:?}"
+        );
+    }
+}
+
+/// **A run past a cone that the line turns back from has no root on it**: a line
+/// square to the axis beside the cone, read over a run past its nearest, where
+/// it goes one way and never meets the cone, so the discriminant is negative.
+/// The root answered is past the run's near end. Red where the root is read off
+/// the discriminant with no floor, where it is no number's.
+#[test]
+fn a_run_past_a_miss_has_its_root_past_its_end() {
+    let b = Band::linear(Tol::witness()).unwrap();
+    // Nearest the cone at parameter 0, a tenth outside it, and going away.
+    let asked = segment([0.0, 1.1, 1.0], [1.0, 0.0, 0.0], (1.0, 1.2), RIGHT);
+    let got = asked.read(b);
+    let Some(Ok(ConeRoots::One((t, _)))) = got else {
+        panic!("{got:?}");
+    };
+    assert!(t < 1.0 - 1e-3, "{t}");
+    assert!(!asked.inside(1.0) && !asked.inside(1.2) && !asked.inside(0.0));
+}
+
+/// **A short edge is not taken for a parallel one**: tenth-millimetre edges
+/// across a cone of a millimetre's size at `ε = 10⁻⁶`, turned up to 15° off a
+/// generator, where the lead over so short a run is in the band. Each has its
+/// one root, at the place it was drawn through.
+#[test]
+fn a_short_edge_near_a_generators_direction_has_its_root() {
+    let b = band(1e-6);
+    let (mut asked, mut leads) = (0, 0);
+    for azimuth in [1.6, 2.4, 3.1] {
+        for step in -15..=15 {
+            let off = f64::from(step).to_radians();
+            let line = across(
+                (Point3::origin(), Vec3::unit_z()),
+                RIGHT,
+                (1e-3, azimuth, off),
+            );
+            let pose = Asked {
+                line,
+                cone: upright(),
+                slope: RIGHT,
+                run: (-4e-5, 6e-5),
+            };
+            let lead = (line.dir.get().z.powi(2) - 0.5).abs() * 6e-5;
+            leads += usize::from(lead < 1e-5);
+            asked += 1;
+            let got = pose.read(b);
+            let Some(Ok(ConeRoots::One((t, _)))) = got else {
+                panic!("azimuth {azimuth}, {step}° off: {got:?}");
+            };
+            assert!(t.abs() < 1e-15, "azimuth {azimuth}, {step}° off: {t:e}");
+        }
+    }
+    assert!(leads > asked / 2, "{leads} of {asked} leads in the band");
+}
+
+/// **A box answers as its members do, with their record**: the plate's cone
+/// `1.1 − 0.1 z` and a ruling of the disc's, `0.9 + 0.1 z`, from the bottom to
+/// the circle where they meet, whose lead is zero, with a radius, a slope or a
+/// height moving by a thousandth and by a millionth, and by the band. Every root
+/// a member reads is in the box's. Red where the lead is read first: it is
+/// undecided over the box and decided at its ends.
+#[test]
+fn a_box_about_a_parallel_line_reads_as_its_members() {
+    fn read<T: crate::ScalarLanes>(p: T, moves: usize) -> Option<ConeRoots<T>> {
+        let f = T::from_f64;
+        let by = |k: usize| if k == moves { p } else { T::zero() };
+        // The cone of slope `s` down from its apex at height 11, and the line
+        // up from radius 0.9 at the bottom to 1 at the top.
+        let slope = geom::ConeSlope::fixture(f(0.1) + by(0));
+        let foot = Point3::new(f(0.9) + by(1), T::zero(), T::zero());
+        let top = Point3::new(f(1.0) + by(2), T::zero(), f(1.0) + by(3));
+        let along = top - foot;
+        let line = geom::Line {
+            origin: foot,
+            dir: UnitVec3::along(along),
+        };
+        let cone = geom::Line {
+            origin: Point3::new(T::zero(), T::zero(), f(11.0) + by(4)),
+            dir: UnitVec3::exact_z(),
+        };
+        let band = Band::linear(Tol::witness()).unwrap();
+        line_cone_roots(line, (cone, slope), (T::zero(), along.norm()), band)
+            .ok()?
+            .ok()
+    }
+    let tol = Tol::witness();
+    let mut tally = Tally::default();
+    for moves in 0..5 {
+        for half in [1e-3, 1e-6, 10.0 * tol.eps(), tol.eps()] {
+            let held = core::cell::Cell::new(None);
+            trial(
+                &mut tally,
+                (half, tol),
+                |p| match read(p, moves)? {
+                    ConeRoots::One((t, _)) => {
+                        held.set(Some(t));
+                        Some("one")
+                    }
+                    ConeRoots::Two(_) => Some("two"),
+                    ConeRoots::Miss => Some("miss"),
+                    ConeRoots::Apex(_) => Some("apex"),
+                },
+                |p| {
+                    let ConeRoots::One((t, _)) = read(p, moves)? else {
+                        return Some("another");
+                    };
+                    let over: Interval = held.get().unwrap();
+                    let (lo, hi) = (over.lo(), over.hi());
+                    assert!(lo <= t && t <= hi, "{moves} at {p:e}: {t} off [{lo}, {hi}]");
+                    Some("one")
+                },
+                || format!("the {moves}th length ±{half:e}"),
+            );
+        }
+    }
+    tally.holds("a line across a cone over a box", 20);
+}
