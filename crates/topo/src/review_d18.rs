@@ -3621,7 +3621,7 @@ fn read_every_key(body: &Body<f64>, capture: &PanicCapture) -> Exposure {
     let sound = crate::test_support_fixtures::geometric_cube::<f64>(Tol::witness()).body;
     let sound_face = sound.faces().next().map(|(k, _)| k).unwrap();
     for (face, data) in body.faces() {
-        use crate::boolean::{
+        use crate::carrier_pair::{
             PairUnread, carrier_pair_decided, carrier_pair_relation, flush_pair_relation,
         };
         use crate::face_normal::face_carrier_desc;
