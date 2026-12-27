@@ -716,7 +716,7 @@ fn a_bar_askew_to_the_pull_or_the_neutral_plane_refuses() {
         (-1.0, 1.0),
     ));
     let outside = round(&bar);
-    let askew = geom_core::UnitVec3::squared(Vec3::new(0.1, 0.0, 1.0));
+    let askew = geom_core::UnitVec3::along(Vec3::new(0.1, 0.0, 1.0));
     let straight = from_level::<f64>(0.0, TWO);
     let pulled = Draft {
         pull: askew,

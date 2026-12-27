@@ -1175,7 +1175,7 @@ impl<T: Real> Taper<T> {
         let up = self.pull * cos - outward * sin;
         geom::Line {
             origin,
-            dir: UnitVec3::squared(up * (climb / climb.abs())),
+            dir: UnitVec3::along(up * (climb / climb.abs())),
         }
     }
 
@@ -1840,7 +1840,7 @@ fn tapered<T: geom_brep::ScalarLanes>(
         geom::Surface::Cone {
             frame: geom::Frame::of_motion(&RigidMotion::squared_about_stated(
                 foot + p * (side * radius / tan),
-                UnitVec3::squared(opens),
+                UnitVec3::along(opens),
                 frame.u_ref(),
             )),
             slope,
