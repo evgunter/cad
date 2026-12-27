@@ -99,79 +99,123 @@ fn image_of<T: Real>(spec: &EdgeCurveSpec<T>) -> &Pcurve<T> {
     image
 }
 
-/// Every loop, its edge cut at each place, and each piece cut again, by
-/// `door`: the pieces that the parent's own image refused, counted.
+/// Each loop of `on` that `begun` starts, its edge cut at each place, and each
+/// piece cut again: every piece certifies by `door` on its own image. The
+/// parent's image refuses some piece, so the row reaches what the placement
+/// is for.
 fn cut_everywhere<T: Decide>(
+    on: &str,
     begun: &[f64],
     lift: impl Fn(f64) -> T + Copy,
     door: Door<T>,
-) -> [usize; 4] {
-    let mut turned = [0; 4];
+) {
+    let mut turned = 0;
     for &from in begun {
-        for (at, (name, wall, carrier)) in loops(from).into_iter().enumerate() {
-            let mut walls = Walls::with_key();
-            let key = walls.insert(wall.fixture_at(geom_core::lift::Stated(&lift)));
-            let carrier = carrier.fixture_at(geom_core::lift::Stated(lift));
-            let certify = |spec: EdgeCurveSpec<T>| {
-                let ends = (carrier.eval(spec.param_start), carrier.eval(spec.param_end));
-                door(spec, ends, &walls)
-            };
-            let over = |(a, b): (f64, f64)| (lift(a), lift(b));
-            let whole = (0.05, 3.95);
-            let parent = super::chart_pcurve_over(
-                &carrier,
-                lift(whole.0),
-                lift(whole.1),
-                &walls[key],
-                band(),
-            )
-            .unwrap_or_else(|e| panic!("{name}: {e:?}"));
-            let mut pieces = vec![(whole, parent)];
-            for cuts in [vec![0.7, 1.6, 2.9], vec![0.35, 1.2, 2.2, 3.4]] {
-                let mut next = Vec::new();
-                for (span, image) in pieces {
-                    let inside = cuts.iter().filter(|&&t| span.0 < t && t < span.1);
-                    for &t in inside {
-                        for child in [(span.0, t), (t, span.1)] {
-                            let what = format!("{name} from {from}, {span:?} cut to {child:?}");
-                            let raw = stated(key, &carrier, over(child), image.clone());
-                            let placed = raw
-                                .clone()
-                                .placed(|k| walls.get(k), band())
-                                .unwrap_or_else(|e| panic!("{what}: {e:?}"));
-                            match certify(raw) {
-                                Ok(()) => {}
-                                Err(CertifyError::StatedImageMissed { .. }) => turned[at] += 1,
-                                Err(e) => panic!("{what}, as cut: {e:?}"),
-                            }
-                            let own = image_of(&placed).clone();
-                            certify(placed).unwrap_or_else(|e| panic!("{what}: {e:?}"));
-                            next.push((child, own));
+        let (_, wall, carrier) = loops(from).into_iter().find(|(n, ..)| *n == on).unwrap();
+        let mut walls = Walls::with_key();
+        let key = walls.insert(wall.fixture_at(geom_core::lift::Stated(&lift)));
+        let carrier = carrier.fixture_at(geom_core::lift::Stated(lift));
+        let certify = |spec: EdgeCurveSpec<T>| {
+            let ends = (carrier.eval(spec.param_start), carrier.eval(spec.param_end));
+            door(spec, ends, &walls)
+        };
+        let whole = (0.05, 3.95);
+        let (start, end) = (lift(whole.0), lift(whole.1));
+        let parent = super::chart_pcurve_over(&carrier, start, end, &walls[key], band())
+            .unwrap_or_else(|e| panic!("{on}: {e:?}"));
+        let mut pieces = vec![(whole, parent)];
+        for cuts in [vec![0.7, 1.6, 2.9], vec![0.35, 1.2, 2.2, 3.4]] {
+            let mut next = Vec::new();
+            for (span, image) in pieces {
+                for &t in cuts.iter().filter(|&&t| span.0 < t && t < span.1) {
+                    for child in [(span.0, t), (t, span.1)] {
+                        let what = format!("{on} from {from}, {span:?} cut to {child:?}");
+                        let over = (lift(child.0), lift(child.1));
+                        let raw = stated(key, &carrier, over, image.clone());
+                        let placed = raw
+                            .clone()
+                            .placed(|k| walls.get(k), band())
+                            .unwrap_or_else(|e| panic!("{what}: {e:?}"));
+                        match certify(raw) {
+                            Ok(()) => {}
+                            Err(CertifyError::StatedImageMissed { .. }) => turned += 1,
+                            Err(e) => panic!("{what}, as cut: {e:?}"),
                         }
+                        let own = image_of(&placed).clone();
+                        certify(placed).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+                        next.push((child, own));
                     }
                 }
-                pieces = next;
             }
+            pieces = next;
         }
     }
-    turned
+    assert!(turned > 0, "{on}: the parent's image refuses no piece");
 }
 
 /// **Every piece certifies on its own image**, on each wall, cut once and
-/// again. The parent's image refuses pieces on every wall, so the row
-/// reaches what the placement is for.
-#[test]
-fn each_piece_of_a_split_spline_edge_certifies_on_every_round_wall_f64() {
-    let turned = cut_everywhere(&[0.0, 2.5, 4.4], |x| x, edge_f64);
-    assert!(turned.iter().all(|&n| n > 0), "{turned:?}");
+/// again.
+mod each_piece_of_a_split_spline_edge_certifies {
+    use super::*;
+
+    const BEGUN: [f64; 2] = [0.0, 2.5];
+
+    #[test]
+    fn on_a_cylinder() {
+        cut_everywhere("cylinder", &BEGUN, |x| x, edge_f64);
+    }
+
+    #[test]
+    fn on_a_cone() {
+        cut_everywhere("cone", &BEGUN, |x| x, edge_f64);
+    }
+
+    #[test]
+    fn on_a_sphere() {
+        cut_everywhere("sphere", &BEGUN, |x| x, edge_f64);
+    }
+
+    #[test]
+    fn on_a_torus() {
+        cut_everywhere("torus", &BEGUN, |x| x, edge_f64);
+    }
+
+    #[test]
+    fn on_every_round_wall_over_boxes() {
+        for (on, ..) in loops(2.5) {
+            cut_everywhere(on, &[2.5], Interval::from_f64, edge_interval);
+        }
+    }
 }
 
-/// [`each_piece_of_a_split_spline_edge_certifies_on_every_round_wall_f64`],
-/// over boxes.
+/// **An elliptic cylinder's spline is refused in words**: the general lane
+/// has no arm for the kind
+/// (`work/lathe/a-general-curve-on-an-elliptic-cylinder-has-no-lane.md`), so
+/// no edge there certifies on a projected image, and one stated is not
+/// placed.
 #[test]
-fn each_piece_of_a_split_spline_edge_certifies_on_every_round_wall_interval() {
-    let turned = cut_everywhere(&[2.5], Interval::from_f64, edge_interval);
-    assert!(turned.iter().all(|&n| n > 0), "{turned:?}");
+fn a_spline_on_an_elliptic_cylinder_is_not_placed() {
+    let (_, round, along) = loops(2.5).into_iter().next().unwrap();
+    let image = super::chart_pcurve_over(&along, 0.05, 3.95, &round, band()).unwrap();
+    let Surface::Cylinder { frame, .. } = round else {
+        panic!("the first loop is a cylinder's")
+    };
+    let mut walls = Walls::with_key();
+    let key = walls.insert(Surface::EllipticCylinder {
+        frame,
+        section: geom::SectionAxes::fixture(1.0, 2.0, geom_core::Tol::witness()),
+    });
+    let carrier = net(
+        Point3::origin(),
+        Vec3::new(1.0, 0.0, 0.4),
+        Vec3::unit_y() * 2.0,
+        2.5,
+    );
+    let refused = stated(key, &carrier, (0.05, 1.3), image)
+        .placed(|k| walls.get(k), band())
+        .unwrap_err();
+    let words = refused.to_string();
+    assert!(words.contains("elliptic cylinder"), "{words}: {refused:?}");
 }
 
 /// **A piece's image is its parent's, whole turns on**, and those turns

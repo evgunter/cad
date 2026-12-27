@@ -1913,16 +1913,15 @@ impl<T: Real> Pcurve<T> {
         }
     }
 
-    /// **Whether this image, stated as an edge's own chart image, is read
-    /// for the turn it names**: a projected image is certified as a row is,
-    /// against the image the mint places over the edge's span (C4), so its
-    /// certificate refuses a copy a whole turn away. A closed form is bounded
-    /// by its residual in space, which a turn does not move, and a net's
-    /// image is named again by its certificate ([`crate::placed_on_net`]).
-    /// The doors that map or re-span an edge place such an image again
-    /// ([`Pcurve::placed_again`]).
+    /// **Whether this is a projected image.** Stated as an edge's own chart
+    /// image, it is the one kind certified as a row is, against the image
+    /// the mint places over the edge's span (C4), so its certificate refuses
+    /// a copy a whole turn away. A closed form is bounded by its residual in
+    /// space, which a turn does not move, and a net's image is named again
+    /// by its certificate ([`crate::placed_on_net`]). The doors that map or
+    /// re-span an edge derive such an image again ([`Pcurve::placed_again`]).
     #[must_use]
-    pub fn names_a_turn(&self) -> bool {
+    pub fn is_projected(&self) -> bool {
         match self {
             Pcurve::Projected(_) => true,
             Pcurve::Harmonic { .. }

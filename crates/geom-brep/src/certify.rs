@@ -5110,20 +5110,24 @@ impl<T: SpanLocate> EdgeCurve<T> {
 
 impl<T: Decide> EdgeCurveSpec<T> {
     /// **This spec with the images it states placed over its own interval**
-    /// (C4), for a spec restated from an edge over another interval of its
-    /// carrier.
+    /// (C4), for a spec restated from a certified edge over another interval
+    /// of its carrier.
     ///
-    /// An image that names a turn is certified against the placement over
-    /// the edge's own span: a shared row on each wall, as that wall's row is,
-    /// and a chart image that is projected
-    /// ([`crate::Pcurve::names_a_turn`]). The image of the edge it was cut
-    /// from is a whole turn off that wherever this span's middle lies past
-    /// the chart's window, which is a lifted copy, and the certificate
-    /// refuses it. A door that moves an edge's interval has to place the
-    /// images before it certifies: the split, the join and the re-anchors do.
-    /// The image is derived from the carrier the edge was certified on, and
-    /// its turn is the one [`Placement`](crate::pcurve_cache) decides for
-    /// every stored row.
+    /// A shared row's image on each wall, and a chart image that is projected
+    /// ([`crate::Pcurve::is_projected`]), are certified against the placement
+    /// over the edge's own span. The image of the edge it was cut from is a
+    /// whole turn off that wherever this span's middle lies past the chart's
+    /// window, which is a lifted copy, and the certificate refuses it.
+    ///
+    /// **The stated image is replaced and not turned**: what comes back is
+    /// derived from the carrier over this span ([`crate::Pcurve::placed_again`]),
+    /// in the turn that [`Placement`](crate::pcurve_cache) decides for every
+    /// stored row, and of the stated one only its kind and the singular ends
+    /// it is read off are asked. So an image that misses its carrier
+    /// certifies after this door, and the miss is not reported. A caller
+    /// hands it only what a certified edge states: the split, the join and
+    /// the re-anchored neighbours of a replaced face. A spec from elsewhere
+    /// goes to the certificate as it is.
     ///
     /// Every other image comes back as it is: an iso row has no turn to
     /// choose, a chart image in closed form is read by its miss in space
@@ -5174,7 +5178,7 @@ impl<T: Decide> EdgeCurveSpec<T> {
                 surface: key,
                 image: Some(image),
                 ..
-            } if image.names_a_turn() => {
+            } if image.is_projected() => {
                 if let Some(chart) = surface(*key) {
                     **image =
                         place(image, chart)?.map_err(|e| mint_refusal(e, chart, &self.carrier))?;

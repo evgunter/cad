@@ -1,21 +1,21 @@
 //! **A spline that runs round a cylinder is cut where it stands in any turn
 //! of the wall's chart** (geom-brep's C4): a pin whose one seam winds about
-//! it takes every op that cuts, moves or joins that seam, and the parts'
+//! it takes every op that cuts, joins or mirrors that seam, and the parts'
 //! volumes are the closed form's and sum to the pin's.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::{PI, TAU};
 use std::sync::Arc;
 
-use geom::{Curve3, NurbsCurve3};
+use geom::{Curve3, NurbsCurve3, PeriodicNurbs3};
 use geom_brep::{EdgeCurveSpec, EdgeDescription, EdgeDescriptionSpec, Pcurve, StatedCurve};
 use geom_core::spline::KnotVector;
 use geom_core::{Arc2, Point2, Point3, Tol, Vec2, Vec3};
 use profile::{Profile, RawLoop, Segment, SketchPlane};
 use sweep::test_support::{brick, finished};
 use sweep::{Extrusion, extrude};
-use topo::construction::Construct;
-use topo::{AtRestBody, Body, BooleanResult, EdgeKey};
+use topo::construction::{Construct, FaceSurface, MefSite};
+use topo::{AtRestBody, Body, BooleanResult, EdgeKey, Reflection, mirror_body};
 
 const R: f64 = 0.5;
 const H: f64 = 1.2;
@@ -47,9 +47,9 @@ fn round(from: f64, right: bool, rises: bool) -> Curve3<f64> {
     Curve3::Nurbs(Arc::new(net.unwrap()))
 }
 
-/// The pin of radius [`R`] and height [`H`] whose one seam is [`round`], and
-/// that seam.
-fn pin(from: f64, right: bool) -> (Body<f64>, EdgeKey) {
+/// The pin of radius [`R`] and height [`H`] whose one seam is the ruling at
+/// the angle `from`, and that seam.
+fn straight(from: f64) -> (Body<f64>, EdgeKey) {
     let tol = Tol::witness();
     let centre = Point2::new(0.0, 0.0);
     let disc = RawLoop::new([(
@@ -63,10 +63,25 @@ fn pin(from: f64, right: bool) -> (Body<f64>, EdgeKey) {
     let disc = Profile::new(SketchPlane::xy(), vec![disc]);
     let disc = disc.validate(tol).unwrap();
     let built = extrude(&disc, Extrusion::Vector(Vec3::new(0.0, 0.0, H)), tol).unwrap();
-    let wall = &built.walls[0][0];
-    let mut body = built.body.clone().into_body();
-    let surface = body.get_face(wall.face).unwrap().surface;
-    let strut = body.edge(wall.strut).unwrap().certified().unwrap();
+    let seam = built.walls[0][0].strut;
+    (built.body.into_body(), seam)
+}
+
+/// The wall that an edge states itself on.
+fn wall_of(body: &Body<f64>, edge: EdgeKey) -> geom_brep::SurfaceKey {
+    let held = body.edge(edge).unwrap().certified().unwrap();
+    let EdgeDescription::Chart(chart) = held.description() else {
+        panic!("the seam is a curve of the wall")
+    };
+    chart.surface
+}
+
+/// The pin of [`straight`] with its seam laid along [`round`].
+fn pin(from: f64, right: bool) -> (Body<f64>, EdgeKey) {
+    let tol = Tol::witness();
+    let (mut body, seam) = straight(from);
+    let surface = wall_of(&body, seam);
+    let strut = body.edge(seam).unwrap().certified().unwrap();
     let up = strut.carrier().eval(strut.params().0).z.abs() < 0.5 * H;
     let spec = EdgeCurveSpec {
         description: EdgeDescriptionSpec::wrap(surface),
@@ -74,8 +89,8 @@ fn pin(from: f64, right: bool) -> (Body<f64>, EdgeKey) {
         param_start: 0.0,
         param_end: 1.0,
     };
-    body.set_edge_curve(wall.strut, spec, tol).unwrap();
-    (body, wall.strut)
+    body.set_edge_curve(seam, spec, tol).unwrap();
+    (body, seam)
 }
 
 fn volume(what: &str, body: &AtRestBody<f64>, want: f64) {
@@ -203,6 +218,78 @@ fn a_turning_seam_splits_at_every_place_in_turn() {
             turned += usize::from(turns.round() != 0.0);
         }
         assert!(turned > 0 && turned < edges.len(), "{turned}");
+    }
+}
+
+/// A pin whose wall is parted by one loop round it: a periodic cubic with no
+/// start, but for the vertex it is an edge at. A body in construction, since
+/// the gate at rest asks for the two parts as one face; a mirror takes it.
+fn looped(from: f64) -> Body<f64> {
+    let tol = Tol::witness();
+    let (mut body, strut) = straight(from);
+    let (a, b) = body.edge(strut).unwrap().certified().unwrap().params();
+    let cut = body.split_edge(strut, f64::midpoint(a, b), tol).unwrap();
+    // An interpolant's miss is `h⁴/384` of the radius, a tenth of the band.
+    let n = (TAU / (38.4 * tol.eps()).powf(0.25)).ceil();
+    let points: Vec<_> = (0..n as u32)
+        .map(|i| {
+            let round = TAU * f64::from(i) / n;
+            let (s, c) = (from + round).sin_cos();
+            Point3::new(R * c, R * s, 0.5 * H + 0.1 * round.sin())
+        })
+        .collect();
+    let ring = Arc::new(PeriodicNurbs3::interpolate(&points).unwrap());
+    let ends: Vec<_> = body
+        .half_edges()
+        .filter(|(_, h)| h.start == cut.vertex)
+        .map(|(k, _)| k)
+        .collect();
+    let spec = EdgeCurveSpec {
+        description: EdgeDescriptionSpec::wrap(wall_of(&body, strut)),
+        carrier: StatedCurve::new(Curve3::Periodic(ring)),
+        param_start: 0.0,
+        param_end: 1.0,
+    };
+    let site = MefSite::Chords {
+        he1: ends[1],
+        he2: ends[0],
+    };
+    body.mef(site, spec, FaceSurface::Inherit, tol).unwrap();
+    body
+}
+
+/// **A mirrored seam states the image its span places**: the reflection turns
+/// a chart's angle about, out of its window, and every edge of the mirrored
+/// pin certifies again on what it states, over a clamped seam and over a loop
+/// with no start.
+#[test]
+fn a_mirrored_seam_states_its_image_in_its_own_turn() {
+    let tol = Tol::witness();
+    let across = Reflection::across(Point3::new(0.1, -0.2, 0.3), Vec3::new(1.0, 2.0, 3.0), tol);
+    let across = across.unwrap();
+    for (what, body, at_rest) in [
+        ("a turning seam", pin(0.3, true).0, true),
+        ("a turning seam, left-handed", pin(2.0, false).0, true),
+        ("a loop", looped(0.3), false),
+        ("a loop further round", looped(2.0), false),
+    ] {
+        let mut image =
+            mirror_body(&body, &across, tol).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+        let edges: Vec<_> = image.edges().map(|(k, _)| k).collect();
+        for edge in edges {
+            let spec = image
+                .edge(edge)
+                .unwrap()
+                .certified()
+                .unwrap()
+                .restated_spec();
+            image
+                .set_edge_curve(edge, spec, tol)
+                .unwrap_or_else(|e| panic!("{what}, {edge:?}: {e:?}"));
+        }
+        if at_rest {
+            volume(what, &finished(what, image, tol), PI * R * R * H);
+        }
     }
 }
 

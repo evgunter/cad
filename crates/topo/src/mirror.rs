@@ -137,7 +137,7 @@ fn place_stated_images<T: Decide>(body: &mut Body<T>, band: Band) -> Result<(), 
             |surface, image| match body.get_surface(surface) {
                 Ok(s)
                     if OrientationClass::of(s) == OrientationClass::Analytic
-                        && (row || image.names_a_turn()) =>
+                        && (row || image.is_projected()) =>
                 {
                     image
                         .placed_again(held.carrier(), held.params(), s, band)

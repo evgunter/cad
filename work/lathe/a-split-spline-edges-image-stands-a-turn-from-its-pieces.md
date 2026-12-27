@@ -41,14 +41,20 @@ so of a projected image.
 ## Closed
 
 `EdgeCurveSpec::placed` places a projected chart image too
-(`Pcurve::names_a_turn`), by the derivation that the piece's rows and its
-certificate use. The certificate is unchanged, and still refuses an image that
-misses and a lifted copy. The same 360 ops: 360 built, none refused, none
+(`Pcurve::is_projected`): it replaces the image by the one derived over the
+piece's span, which is how the piece's rows and its certificate have it, in the
+turn that `Placement::turns` decides. The stated image is not checked first, so
+the doors that call it hand it a certified edge's. The certificate is
+unchanged, and still refuses an image that misses and a lifted copy. The same 360 ops: 360 built, none refused, none
 wrong.
 
 An edge on a periodic cubic has its image drawn on the clamped view of its own
 interval, so `placed` derives on that view, for a shared row as well. On the
-stored loop the derivation has no lane and is a panic.
+stored loop the derivation has no lane and refuses (`ImageMismatch`).
+
+A spline on an elliptic cylinder has no projected image yet, so no edge there
+states one, and one handed to `placed` refuses `NoGeneralLane` by the wall's
+kind (`work/lathe/a-general-curve-on-an-elliptic-cylinder-has-no-lane.md`).
 
 **The doors:**
 
@@ -57,7 +63,7 @@ stored loop the derivation has no lane and is a panic.
 | `Body::split_edge`, and through it the Boolean's crossings | places both pieces |
 | a Boolean's join, a moved face's re-anchored neighbours | places what they state; no projected image reaches either today, since the join takes images of an iso family alone, and a spline seam's face refuses the move first (`VertexDisagreement`) |
 | the shell's rim (`re_anchored`, `shell.rs`) | not changed: a spline seam refuses the shell first (`TogetherAxialEdge`) |
-| the mirror | placed them already, by the same test |
+| the mirror | placed a clamped seam's image already, but derived on the stored carrier, so a pin with a periodic cubic round its wall refused (`Unplaced`, `ImageMismatch`); it derives on the view now |
 
 Rows: `crates/geom-brep/src/pcurve_cache/respanned_image_rows.rs` (cylinder,
 cone, sphere and torus, at `f64` and `Interval`, and the turns at a dual) and
