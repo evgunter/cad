@@ -300,7 +300,8 @@ class TestTheClosedForms(unittest.TestCase):
     def test_a_cell_of_one_of_several_outputs_is_named_in_that_output(self):
         """A revolve and a screw define their axis beside their body, so
         their cells are named in the body's output, as the refusal of
-        the node alone says; a member of a family of them likewise."""
+        the node alone says."""
+
         def washer(doc):
             half = doc.insert(Node.polygon([(x * mm, y * mm) for x, y in ((1, 0), (2, 0), (2, 1), (1, 1))]))
             return doc.insert(Node.revolve(half, Pose2Def.moved("y"), Formula.turn_over(1)))
@@ -333,9 +334,17 @@ class TestTheClosedForms(unittest.TestCase):
     def test_a_family_of_revolves_is_read_whole(self):
         doc = Doc()
         half = doc.insert(Node.polygon([(x * mm, y * mm) for x, y in ((1, 0), (2, 0), (2, 1), (1, 1))]))
-        angle = lambda k: doc.parse_formula("90 deg + scalar(k) * 10 deg")
-        family = doc.each(2, lambda k: doc.insert(Node.revolve(half, Pose2Def.moved("y"), angle(k))))
+
+        def turned(k):
+            return doc.insert(Node.revolve(half, Pose2Def.moved("y"), doc.parse_formula("90 deg + scalar(k) * 10 deg")))
+
+        family = doc.each(2, turned)
         ev = evaluate(doc)
+        one = doc.output(family, 0)[1]
+        walls = Selector.of(NamePat.of_kind(EntityKind.Face)), [GeomPred.surface_kind(SurfaceKind.Cylinder)]
+        a, b = ev.select_where(one, *walls)
+        thick = doc.insert(Node.measure(MeasurePrimitive.gap((one, a), (one, b))))
+        self.assertAlmostEqual(abs(measured(doc, thick).value), 1e-3, places=12)
         faces = ev.all_faces(family)
         self.assertEqual(len(faces), 12)
         self.assertEqual(ev.all_faces(doc.output(family, 0)), faces)
