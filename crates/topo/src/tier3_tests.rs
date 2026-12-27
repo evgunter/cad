@@ -1381,7 +1381,7 @@ fn a_grafted_arc_past_a_turn_is_a_kernel_bug() {
     let mut dst = src.clone();
     let solid = dst.solids().next().unwrap().0;
     panics_as_a_kernel_bug_at(KernelSite::Graft, || {
-        let _ = crate::boolean::combine::graft_solid(&mut dst, solid, &src, tol);
+        let _ = crate::graft::graft_solid(&mut dst, solid, &src, tol);
     });
 }
 
