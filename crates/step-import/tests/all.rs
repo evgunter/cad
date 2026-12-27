@@ -123,6 +123,8 @@ mod a_straight_seam_on_a_retimed_column_imports;
 mod a_surface_curve_is_read_as_its_3d_curve;
 #[path = "a_swept_bar_round_trips.rs"]
 mod a_swept_bar_round_trips;
+#[path = "a_threads_flank_is_stated_in_patches.rs"]
+mod a_threads_flank_is_stated_in_patches;
 #[path = "a_turned_blend_beside_a_cone_or_another_blend_imports_as_built.rs"]
 mod a_turned_blend_beside_a_cone_or_another_blend_imports_as_built;
 #[path = "a_turned_seam_round_trips.rs"]
