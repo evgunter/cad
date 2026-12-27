@@ -1,0 +1,21 @@
+test a_run_between_the_two_vertices_is_a_limit ... ok
+test a_crossing_is_read_at_the_one_vertex_whose_face_holds_its_ray ... ok
+test a_corner_over_what_the_face_does_not_hold_neither_crosses_nor_coincides ... ok
+test a_box_of_poses_records_what_its_members_do ... ok
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.51s
+   Compiling probe v0.0.0 (/tmp/claude-0/s/898844252632/scratchpad/probe-merged)
+250 |             let mut pt = |d: &mut Draw| (pu + d.of(&off), pv + d.of(&off));
+    Finished `test` profile [optimized] target(s) in 2.08s
+     Running tests/arcs_oracle.rs (/tmp/claude-0/s/898844252632/scratchpad/tgt-merged/debug/deps/arcs_oracle-937f3fceebdf1054)
+running 1 test
+least: 344 faces by arcs, 0 wrong
+tall: 344 faces by arcs, 0 wrong
+three-late: 340 faces by arcs, 0 wrong
+wide-arc: 0 faces by arcs, 0 wrong
+half-turn: 0 faces by arcs, 0 wrong
+hole-on-outer: 0 faces by arcs, 0 wrong
+operations 3636; faces read by arcs 1028, by corners 972, unread {}; arcs between two vertices 2056; passes {2: 2000}
+arc widths (degrees: count) {18: 356, 27: 1000, 90: 700}
+wrong: 0
+test the_arcs_are_what_the_face_holds ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 47.95s

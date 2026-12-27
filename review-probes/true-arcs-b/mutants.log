@@ -1,0 +1,43 @@
+MUTANT crossing-elsewhere-kept:
+test a_crossing_is_read_at_the_one_vertex_whose_face_holds_its_ray ... FAILED
+test a_run_between_the_two_vertices_is_a_limit ... FAILED
+test a_corner_over_what_the_face_does_not_hold_neither_crosses_nor_coincides ... FAILED
+test a_box_of_poses_records_what_its_members_do ... ok
+test result: FAILED. 1 passed; 3 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.47s
+error: test failed, to rerun pass `--test pr_rows`
+MUTANT overlap-as-read:
+test a_corner_over_what_the_face_does_not_hold_neither_crosses_nor_coincides ... FAILED
+test a_run_between_the_two_vertices_is_a_limit ... FAILED
+test a_crossing_is_read_at_the_one_vertex_whose_face_holds_its_ray ... ok
+test a_box_of_poses_records_what_its_members_do ... FAILED
+internal error: entered unreachable code: a dropped B face FaceKey(19v1) is held by kept face FaceKey(1v1), whose operand face (0, FaceKey(1v1)) the result holds no piece of, though the boolean keeps every kept face
+test result: FAILED. 1 passed; 3 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.70s
+error: test failed, to rerun pass `--test pr_rows`
+MUTANT read-point-reads-nothing:
+test a_crossing_is_read_at_the_one_vertex_whose_face_holds_its_ray ... FAILED
+test a_corner_over_what_the_face_does_not_hold_neither_crosses_nor_coincides ... FAILED
+test a_run_between_the_two_vertices_is_a_limit ... FAILED
+test a_box_of_poses_records_what_its_members_do ... ok
+test result: FAILED. 1 passed; 3 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.13s
+error: test failed, to rerun pass `--test pr_rows`
+MUTANT runs-inside-always:
+test a_run_between_the_two_vertices_is_a_limit ... FAILED
+test a_corner_over_what_the_face_does_not_hold_neither_crosses_nor_coincides ... ok
+test a_crossing_is_read_at_the_one_vertex_whose_face_holds_its_ray ... ok
+test a_box_of_poses_records_what_its_members_do ... ok
+test result: FAILED. 3 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.85s
+error: test failed, to rerun pass `--test pr_rows`
+MUTANT inside-between-minted:
+test a_run_between_the_two_vertices_is_a_limit ... ok
+test a_corner_over_what_the_face_does_not_hold_neither_crosses_nor_coincides ... ok
+test a_crossing_is_read_at_the_one_vertex_whose_face_holds_its_ray ... ok
+test a_box_of_poses_records_what_its_members_do ... ok
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.09s
+MUTANT odd-count-not-a-limit:
+test a_run_between_the_two_vertices_is_a_limit ... FAILED
+test a_corner_over_what_the_face_does_not_hold_neither_crosses_nor_coincides ... ok
+test a_crossing_is_read_at_the_one_vertex_whose_face_holds_its_ray ... ok
+test a_box_of_poses_records_what_its_members_do ... ok
+test result: FAILED. 3 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.81s
+error: test failed, to rerun pass `--test pr_rows`
+ALL DONE

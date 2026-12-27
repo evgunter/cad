@@ -1,0 +1,47 @@
+diff --git a/crates/topo/src/boolean/pinch.rs b/crates/topo/src/boolean/pinch.rs
+index e7fd4e517df..f17aaaaa897 100644
+--- a/crates/topo/src/boolean/pinch.rs
++++ b/crates/topo/src/boolean/pinch.rs
+@@ -261,7 +261,42 @@ impl<T: crate::props::AtRestPolicy> Pinches<T> {
+                 continue;
+             }
+             let vertices: Vec<_> = passes.iter().map(|pass| pass.vertex).collect();
++            let dumped = passes.clone();
+             let read = Pinched::of(normal, passes, band);
++            // REVIEW INSTRUMENTATION (scratch only): what was read, to a file.
++            if let Ok(path) = std::env::var("PINCH_DUMP") {
++                use std::io::Write as _;
++                let mut line = format!(
++                    "PINCH|{operand:?}|{face:?}|{:?}|{:?}|{}|",
++                    dumped[0].at,
++                    normal.get(),
++                    dumped.len()
++                );
++                match &read {
++                    Ok(Some(p)) => {
++                        line.push_str("ok|");
++                        for arc in &p.arcs {
++                            line.push_str(&format!(
++                                "{:?};{:?};{:?};{}#",
++                                p.passes[arc.out].ends[0].0,
++                                p.passes[arc.back].ends[1].0,
++                                arc.tie,
++                                p.passes[arc.out].vertex != p.passes[arc.back].vertex
++                            ));
++                        }
++                    }
++                    Ok(None) => {
++                        line.push_str("corners|");
++                        for pass in &dumped {
++                            line.push_str(&format!("{:?};{:?};None;false#", pass.ends[0].0, pass.ends[1].0));
++                        }
++                    }
++                    Err(why) => line.push_str(&format!("unread:{why:?}|")),
++                }
++                if let Ok(mut f) = std::fs::OpenOptions::new().append(true).create(true).open(path) {
++                    let _ = writeln!(f, "{line}");
++                }
++            }
+             let Ok(Some(pinched)) = read else { continue };
+             let pinched = std::sync::Arc::new(pinched);
+             for vertex in vertices {
