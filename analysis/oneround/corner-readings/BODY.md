@@ -188,8 +188,8 @@ In `injective::presentation_rows`, unless marked `clearance`.
 | `a_window_takes_exactly_its_dials_halvings`, `an_axis_the_window_does_not_span_counts_whole`, `the_budget_is_read_before_the_grid`, `the_splits_past_the_budget_run_out_as_the_budget` (`clearance`) | the depth budget is read one cut late |
 | `the_walk_probes_a_pair_with_a_cell_at_the_budget` (`clearance`) | a cut is not counted |
 
-Some changes show at bodies alone. An edge covering only to its near bound
-where the end is a joint's reds no unit row, and loses five bodies' rows at the
+Some changes show most at bodies. An edge covering only to its near bound
+where the end is a joint's loses five bodies' rows at the
 default ε: the bar on the meridian plane at `Interval`, the notched half donut
 at `f64`, the node of one shared arc, and the wedge through a collar beside the
 seam and at other scales. At the least ε (`1.37e-12`) six of the eight rows of
@@ -286,52 +286,61 @@ its crown, which main refuses with the same words.
 
 ### What ran, and on which head
 
-Main is merged at `e75c82f958` (and before that at `8199263fc2`, main below).
+Main is merged at `de161046d5`, with the exact cone. One file conflicted,
+`crates/sweep/tests/self_intersection_proves_injectivity.rs`, in the cone top's
+pin of a refusal; the row asks for `Embedded` at every ε, as above.
 
-On `af61d020a6`, the last head that changes what the code does. `8e951ab6e6`
-after it adds rows alone, and what follows that is comments and this text:
+On `cad823e66d`, the last commit that changes what the code does. After
+it, `fbe0be3f28` wraps two lines of comment and README and adds a tracker row,
+and the last adds the comment that one gate asks of `NARROWINGS`.
 
 - The unit's rows (`presentation_rows`, the reflex-corner bodies, the cone
   top, the node bodies) at the default ε, 1e-6 and the least ε
-  (`1.37e-12`): 714 of 714 at each.
+  (`1.37e-12`): 727 of 727 at each.
+- The body suite, the slow rows of `clearance`, `injective` and
+  `self_intersection_proves_injectivity`: 248 of 248 at the default ε. At the
+  least ε 236 of 248, and the 12 that fail all failed on main `e75c82f958` too.
+- 19 changes planted one at a time against `presentation_rows` and the random
+  check over 60,000 faces, 18 of them red. The other lets a joint be named with
+  no door asked, which changes nothing that a stored face can show.
+
+On `fbe0be3f28`:
+
 - Fast sets of `geom-core`, `topo`, `sweep` and `editor-core`, default ε:
-  15,990 of 15,990.
-- The slow rows of `clearance`, `injective` and
-  `self_intersection_proves_injectivity`, default ε: 245 of 245. At the
-  least ε: 232 of 245. The 13 that fail there fail on main `e75c82f958` too.
-  Main fails 14: the fourteenth is the cone top's row, whose pin of a refusal
-  is gone here.
-
-On `8e951ab6e6`:
-
-- Fast `topo` lib rows, default ε: 5,929 of 5,929.
+  16,315 of 16,315.
 - Clippy with `-D warnings`: the four crates with all targets and features,
-  and each `--lib` with default features. `rustdoc` on `topo`, `geom-core` and
-  `sweep` with the doc gate's lints. Format, `work.py lint`,
-  `check-gate-features.py --members`, and the 85 gates against `e75c82f958`.
+  and `topo` and `geom-core` with `--lib` and default features. `rustdoc` on
+  `topo` and `geom-core` with the doc gate's lints. Format, `work.py lint`,
+  `check-gate-features.py --members`, and the 87 gates against `de161046d5`:
+  86 clean, and the one that asked for that comment clean with it.
 
-On `bcc8ae5d8b`, before `Behind`, and not again since:
+On older heads, and not again since:
 
-- The two soundness rows, random rods through a tube and every poked
-  crown, default ε: both pass.
-
-On `e3fd64ad0a`, before the claims took their types, and not again since:
-
-- The two soundness rows at the least ε: both pass. The rods take an hour and
-  forty minutes there; main's nightly stops them at its thirty at 1e-12.
-- The rods tangent to a cone's side, default ε: 10 of 11.
+- The two soundness rows, random rods through a tube and every poked crown:
+  at the default ε on `bcc8ae5d8b`, before `Behind`, and at the least ε on
+  `e3fd64ad0a`, before the claims took their types. All pass. The rods take an
+  hour and forty minutes at the least ε; main's nightly stops them at its thirty
+  at 1e-12.
+- On `e3fd64ad0a`, the rods tangent to a cone's side, default ε: 10 of 11.
   `a_rod_crossing_near_the_cones_base_rim_refuses_in_every_order` fails, and
   fails on main with the same words and the same margin
   (`work/green/main-red-the-rod-by-a-cones-base-rim-refuses-at-a-minted-edges-start.md`).
   At the least ε all 11 pass, with
-  `a_rod_turned_in_the_tangent_plane_builds_in_every_order` run apart: 4,346 s
-  here and 4,340 s on main.
+  `a_rod_turned_in_the_tangent_plane_builds_in_every_order` run apart.
+- The other changes behind the table above, each made alone on `af61d020a6`
+  against the fast `topo` lib rows: 56 changes, 55 of them red, five by rows
+  added since. The last is the edge covering only to its near bound, which a row
+  now shows as well.
 
-The changes behind the table above were each made alone on `af61d020a6`,
-against the fast `topo` lib rows: 55 changes, 50 of them red. Four more are red
-by the rows that `8e951ab6e6` adds, and a 56th, made there, by the row on an
-edge's end inside a joint. The last is the edge covering only to its
-near bound, which loses the bodies named under the table (planted on
-`031a9c6c82`).
+The random check draws faces that wind the turn and corners that two edges read
+up to `4ε` apart. Its gate row asks for more than 20 cells read empty where it
+asked for 40, because of those draws: at 1e-6 it counted 33 before the stretch
+was asked to be longer than two joints. That length takes 112 of some 31,300
+cells read empty over 60,000 faces at 1e-9, 127 of some 29,100 at 1e-6 and 71 of
+some 27,400 at the least ε. None held any of the face, and nine in ten have a side
+of `8ε` or less. They are cut again instead.
+
+A bend notched at half its turn is refused in every pose at `Interval` and the
+least ε, here and on main, and has a row on EMBED.
 
 The commits of this branch carry the harness's co-author trailer.

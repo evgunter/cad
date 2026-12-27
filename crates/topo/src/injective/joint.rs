@@ -235,6 +235,7 @@ impl Stretch {
 
 /// How many stretches [`Stretch::holds_the_edge`] asks, each a quarter of the one
 /// before: from a whole turn down to a third of a degree.
+// work-bound: cap — the stretch is not shown long enough, so the cell is not read as empty and is cut again
 const NARROWINGS: usize = 6;
 
 /// How far apart in metres, in `ε`, two readings of one vertex may lie.
