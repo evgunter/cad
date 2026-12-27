@@ -5639,32 +5639,21 @@ pub(crate) fn walls_cross<T: Decide>(
         Sign::Zero | Sign::Negative => return Ok(None),
     }
     let d = UnitVec3::along(cross);
-    // A corner of both faces is on both planes, and so on `L`, which is run
-    // through one where there is one. Read off the planes instead, `L` runs
-    // beside it by the corner's stand-off over the planes' sine.
+    // A corner of both faces is on both planes, and so on `L`, whatever is
+    // read of it: it stands off the planes by up to the band, and so beside
+    // `L` by that over the planes' sine.
     let shared: Vec<VertexKey> = a
         .vertices
         .iter()
         .copied()
         .filter(|v| b.vertices.contains(v))
         .collect();
-    let corner = a
-        .edges
-        .iter()
-        .map(|e| e.start)
-        .find(|(v, _)| shared.contains(v));
-    let through = corner.map_or_else(
-        || {
-            // The point of `L` nearest `a`'s box centre, so every side
-            // and position below is a short difference.
-            let q = a.lo.mid(a.hi);
-            let off = |w: &MovedWall<T>| w.normal.get().dot(w.origin - q);
-            q + UnitVec3::meet([a.normal, b.normal, d], [off(a), off(b), T::zero()])
-        },
-        |(_, at)| at,
-    );
+    // The point of `L` nearest `a`'s box centre, so every side and
+    // position below is a short difference.
+    let q = a.lo.mid(a.hi);
+    let off = |w: &MovedWall<T>| w.normal.get().dot(w.origin - q);
     let line = geom::Line {
-        origin: through,
+        origin: q + UnitVec3::meet([a.normal, b.normal, d], [off(a), off(b), T::zero()]),
         dir: d,
     };
     let on_a = a.cut(line, &shared, band)?;
@@ -6863,6 +6852,59 @@ mod tests {
                 Point3::new(x, 0.0, z)
             }),
         )
+    }
+
+    /// **Two walls that share an edge do not cross at it, however their corners
+    /// there stand off them**: the second plane is stored 0.45ε above one corner
+    /// and as much below the other, so it meets the first in a line that passes
+    /// each corner at that over the planes' sine, in the band at a tenth and
+    /// metres off just past parallel. Red where a shared corner is read against
+    /// that line.
+    #[test]
+    fn two_walls_do_not_cross_at_an_edge_whose_corners_stand_off_them() {
+        use geom_core::{Point3, Vec3};
+        let eps = Tol::witness().eps();
+        let band = Band::linear(Tol::witness()).unwrap();
+        let key = |n: u64| -> VertexKey { slotmap::KeyData::from_ffi((1u64 << 32) | n).into() };
+        let ekey = |n: u64| -> EdgeKey { slotmap::KeyData::from_ffi((1u64 << 32) | n).into() };
+        for bend in [40.0 * eps, 0.05, 0.1, 0.2, 0.4] {
+            for off in [0.45 * eps, -0.45 * eps] {
+                // Each wall runs one metre from the ridge, on the x axis' own
+                // side, and one metre up.
+                let wall = |x: f64, n: Vec3<f64>, far: [u64; 2]| {
+                    let y = if x > 0.0 { x * bend } else { 0.0 };
+                    let ring = [
+                        (key(0), Point3::new(0.0, 0.0, 0.0), ekey(0)),
+                        (key(1), Point3::new(0.0, 0.0, 1.0), ekey(far[0])),
+                        (key(far[0]), Point3::new(x, y, 1.0), ekey(far[1])),
+                        (key(far[1]), Point3::new(x, y, 0.0), ekey(far[1] + 10)),
+                    ];
+                    MovedWall {
+                        face: FaceKey::default(),
+                        solid: SolidKey::default(),
+                        origin: Point3::new(0.0, 0.0, 0.5),
+                        normal: UnitVec3::along(n),
+                        edges: (0..4)
+                            .map(|i| BoundaryEdge {
+                                edge: ring[i].2,
+                                start: (ring[i].0, ring[i].1),
+                                end: (ring[(i + 1) % 4].0, ring[(i + 1) % 4].1),
+                                curve: EdgeArc::Line,
+                            })
+                            .collect(),
+                        vertices: ring.iter().map(|r| r.0).collect(),
+                        lo: Point3::new(x.min(0.0), 0.0, 0.0),
+                        hi: Point3::new(x.max(0.0), y, 1.0),
+                    }
+                };
+                let a = wall(-1.0, Vec3::unit_y(), [2, 3]);
+                let b = wall(1.0, Vec3::new(-bend, 1.0, 2.0 * off), [4, 5]);
+                for (first, second) in [(&a, &b), (&b, &a)] {
+                    let got = walls_cross(first, second, band);
+                    assert!(matches!(got, Ok(None)), "bend {bend:e}, {off:e}: {got:?}");
+                }
+            }
+        }
     }
 
     /// **An adjacent pair is read less its common edge.** Two walls

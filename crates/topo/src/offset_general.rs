@@ -36,8 +36,8 @@
 //!
 //! # Its closed forms
 //!
-//! [`crate::offset_planes_together`] (every face a plane: Cramer at each
-//! corner, each edge its line translated) and
+//! [`crate::offset_planes_together`] (every face a plane: each corner
+//! where its planes meet, each edge the line its two planes meet in) and
 //! [`crate::offset_charts_together`] (an axial solid: each corner in the
 //! meridian half-plane) are this door's closed-form arms, and they stay
 //! separate doors. Each is exact arithmetic on its own family, carries

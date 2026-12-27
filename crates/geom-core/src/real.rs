@@ -1234,8 +1234,8 @@ pub trait Real:
     #[must_use]
     fn cross_of_units(u: [Self; 3], v: [Self; 3]) -> [Self; 3];
 
-    /// **The point where three planes meet, posed so it is on all three at
-    /// any angle between them** ([`UnitVec3::meet`](crate::UnitVec3::meet)):
+    /// **The point where three planes meet, posed so it is on all three where
+    /// two are near parallel** ([`UnitVec3::meet`](crate::UnitVec3::meet)):
     /// the `x` with `normals[i] · x = sides[i]`, the normals unit. By
     /// Cramer's rule each term is as long as its side and their sum is
     /// divided by the determinant, so between two near-parallel planes the
@@ -1243,8 +1243,9 @@ pub trait Real:
     ///
     /// At a value scalar the two planes at the narrowest angle are read one
     /// against the other, by the short vector between their normals. So the
-    /// point is on each plane, and is placed along them, to some roundoffs of
-    /// its own distance and of the sides.
+    /// point is on each plane to some roundoffs of its own distance and of the
+    /// sides. Where the third nearly holds the line of those two, the sine at
+    /// which the line meets it divides them, as it does by Cramer's rule.
     /// At an enclosure it is Cramer's rule as written, which encloses it. A
     /// scalar that carries `T`'s value channel computes it through `T`'s own,
     /// and its derivative or form is the plain formula's. There is no

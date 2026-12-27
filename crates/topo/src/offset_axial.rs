@@ -147,7 +147,9 @@
 //!
 //! **Every other carrier keeps the OLD carrier's kind and conventional
 //! frame with its position re-solved** — a line keeps its direction
-//! and moves perpendicular to itself, a latitude circle (a rim between
+//! and moves perpendicular to itself (between two planes that hold their
+//! line too loosely for that, it runs from corner to corner:
+//! `offset_together::line_of_two_planes`), a latitude circle (a rim between
 //! two charts, or a full tube's equator seam) keeps its normal and
 //! `u_ref` and takes the corner's own station and radius, a sphere
 //! seam's great circle keeps its centre and plane and takes the

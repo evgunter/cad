@@ -862,8 +862,8 @@ pub enum ReplaceFaceError<T: Real> {
     /// than three distinct planes meet there, or every triple of them
     /// is singular, or — the valence-past-3 shape — the planes do not
     /// concur after the offset, so no point satisfies them all. Refused
-    /// rather than solved on a subset and hoped over: a corner placed
-    /// off one of its own planes is a wrong body no tier catches.
+    /// here, by name, rather than solved on a subset for tier 3 to find
+    /// the corner off one of its own planes.
     ///
     /// Standing ([`Self::refusal`]): row 1(a), an invalid input: aborts.
     TogetherCorner {
@@ -903,8 +903,8 @@ pub enum ReplaceFaceError<T: Real> {
     /// per-face door's finding about one corner's candidates. This one
     /// is the axial door's verification net over every edge it
     /// re-derives, and TWO meters raise it — one about an endpoint, one
-    /// about the carrier itself. (The planar door runs an edge through its
-    /// two corners, so it has none to disagree.)
+    /// about the carrier itself. (The planar door runs an edge through
+    /// its two corners, so it has none to disagree.)
     ///
     /// - `OffsetAxialRead::EdgeAgreement` (`param_on`):
     ///   a moved endpoint, solved independently, read onto the minted

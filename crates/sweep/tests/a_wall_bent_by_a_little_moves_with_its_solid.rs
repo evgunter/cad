@@ -154,10 +154,9 @@ fn volume(body: &topo::AtRestBody<f64>) -> f64 {
 /// cavity whose five sides are the prism's moved in by the thickness. Red
 /// where the corner between the bend's walls is placed by a quotient by their
 /// sine and then read against the walls ("the planes meeting here do not
-/// concur"), where its two corners are asked to keep the edge's stored
-/// direction (`TogetherEdgeDisagreement`), or where the walls are read against
-/// each other beside the corners they share (`MovedWallSide` in the band). The
-/// bored ones go through the door that moves curved walls.
+/// concur"), or where its two corners are asked to keep the edge's stored
+/// direction (`TogetherEdgeDisagreement`). The bored ones go through the door
+/// that moves curved walls.
 #[test]
 fn a_bent_prism_shells_square_or_turned() {
     let tol = Tol::witness();
@@ -209,14 +208,16 @@ fn a_thin_shell_does_not_slide_a_corner_by_its_stand_off() {
     }
 }
 
-/// **A draft holds the corners that its walls turn about**: both walls of the
-/// bend drafted from the floor, whose two corners of the bend stay. Red where
-/// the corner is moved onto the turned planes from where it stands, which
-/// slides it along the wall by the stand-off over the bend's sine.
+/// **A draft holds the corners that its walls turn about, at any angle**: both
+/// walls of the bend drafted from the floor, whose corner of the bend stays. Red
+/// where the corner is moved onto the turned planes from where it stands, which
+/// slides it along the wall by the stand-off over the bend's sine, or is asked
+/// to stand off the turned wall as it stood off it before, which slides it by a
+/// part of that that grows with the angle.
 #[test]
 fn a_draft_does_not_slide_a_corner_on_its_pivot_by_its_stand_off() {
     let tol = Tol::witness();
-    for bent in every(0.45).filter(|bent| bent.long == 1.0) {
+    for bent in every(0.45) {
         let operand = bent.body();
         let floor = bent.floor();
         let up = floor.transform_vec(Vec3::unit_z());
@@ -229,24 +230,29 @@ fn a_draft_does_not_slide_a_corner_on_its_pivot_by_its_stand_off() {
             })
             .collect();
         assert_eq!(walls.len(), 2, "{bent:?}");
-        let draft = topo::Draft {
-            neutral: topo::NeutralPlane {
-                origin: floor.transform_point(Point3::origin()),
-                normal: UnitVec3::along(up),
-            },
-            pull: UnitVec3::along(up),
-            angle: geom_core::Angle::radians(0.03),
-        };
-        let drafted = topo::draft_faces(&operand, &walls, draft, tol)
-            .unwrap_or_else(|e| panic!("{bent:?}: {e:?}"));
-        let ridge = bent.ridge(&drafted.body, 0.0);
-        let &(along, height) = ridge
-            .first()
-            .unwrap_or_else(|| panic!("{bent:?}: the bend has a corner on the floor"));
-        assert!(height.abs() < 1e-9, "{bent:?}: {ridge:?}");
-        assert!(
-            along.abs() < 1e-2 * bent.off / bent.bands + 4.0 * tol.eps(),
-            "{bent:?}: {along:e} along the wall"
-        );
+        let stood = bent.ridge(&operand, 0.0)[0].0;
+        for angle in [1e-3, 0.03, 0.1, 0.3, 0.5, -0.3] {
+            let draft = topo::Draft {
+                neutral: topo::NeutralPlane {
+                    origin: floor.transform_point(Point3::origin()),
+                    normal: UnitVec3::along(up),
+                },
+                pull: UnitVec3::along(up),
+                angle: geom_core::Angle::radians(angle),
+            };
+            let drafted = topo::draft_faces(&operand, &walls, draft, tol)
+                .unwrap_or_else(|e| panic!("{bent:?} by {angle}: {e:?}"));
+            let ridge = bent.ridge(&drafted.body, 0.0);
+            let &(along, height) = ridge
+                .first()
+                .unwrap_or_else(|| panic!("{bent:?}: the bend has a corner on the floor"));
+            // It is on the neutral plane, so nothing is asked of it: what is
+            // left is the rounding of its coordinates, some 1e-16 of the size.
+            let moved = [along - stood, height].map(|by| by.abs() / bent.long);
+            assert!(
+                moved.iter().all(|&by| by < 1e-14),
+                "{bent:?} by {angle}: {moved:?}"
+            );
+        }
     }
 }

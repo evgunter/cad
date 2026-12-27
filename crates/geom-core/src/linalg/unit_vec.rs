@@ -408,12 +408,16 @@ impl<T: Real> UnitVec3<T> {
     }
 
     /// **The vector that stands `sides[i]` along each of `normals`**: where
-    /// three planes meet, each at its side from one common origin. On each
-    /// plane to a few roundoffs of its own length and of the sides, at any
-    /// angle between them; poison where they share no one point.
+    /// three planes meet, each at its side from one common origin; poison
+    /// where they share no one point.
     ///
-    /// It is posed ([`Real::meet_of_planes`]): Cramer's rule leaves the
-    /// planes by a roundoff over the sine of two that are near parallel.
+    /// **Two of them, or all three, may be near parallel**: it is on each plane
+    /// to a few roundoffs of its own length and of the sides. It is posed for
+    /// that ([`Real::meet_of_planes`]): Cramer's rule leaves the planes by a
+    /// roundoff over the sine of two that are near parallel. A third plane that
+    /// nearly holds the line of the other two is the case it does not better:
+    /// there it leaves them by those roundoffs over the sine at which the line
+    /// meets the plane.
     #[must_use]
     pub fn meet(normals: [Self; 3], sides: [T; 3]) -> Vec3<T> {
         let normals = normals.map(|Self(v)| [v.x, v.y, v.z]);
@@ -803,9 +807,11 @@ mod tests {
         }
     }
 
-    /// Three directions whose first two, or all three, lean off one line by
-    /// `least` to 1.
-    fn three_leaning(rng: &mut test_utils::fuzz::Rng, least: f64) -> [UnitVec3<f64>; 3] {
+    /// Three directions whose first two, or all three, lean off one line or
+    /// off one plane by `least` to 1, and the sine at which the line of two
+    /// planes square to the first two meets one square to the third (1 where
+    /// all three planes are near parallel).
+    fn three_leaning(rng: &mut test_utils::fuzz::Rng, least: f64) -> ([UnitVec3<f64>; 3], f64) {
         let mut unit = || {
             let v = [0; 3].map(|_| rng.range(-1.0, 1.0));
             UnitVec3::along(Vec3::new(v[0], v[1], v[2]))
@@ -815,36 +821,62 @@ mod tests {
         let beside = u.get().cross(across);
         let lean = rng.log_uniform(least, 1.0);
         let second = UnitVec3::along(u.get() + across * lean);
-        match rng.below(3) {
-            0 => [u, second, third],
-            1 => [u, UnitVec3::along(u.get() * -1.0 + across * lean), third],
-            _ => [u, second, UnitVec3::along(u.get() + beside * lean)],
+        // The line of the first two runs along `beside`.
+        let crossed = third.get().dot(beside).abs();
+        match rng.below(4) {
+            0 => ([u, second, third], crossed),
+            1 => {
+                let back = UnitVec3::along(u.get() * -1.0 + across * lean);
+                ([u, back, third], crossed)
+            }
+            2 => {
+                let third = UnitVec3::along(u.get() + beside * lean);
+                ([u, second, third], 1.0)
+            }
+            // Each two wide apart, and all three square to one line but for
+            // `lean`.
+            _ => {
+                let round = |turn: f64| {
+                    let side = across * libm::cos(turn) + beside * libm::sin(turn);
+                    UnitVec3::along(side + u.get() * lean)
+                };
+                ([0.0, 2.1, 4.2].map(round), lean)
+            }
         }
     }
 
     /// **Where three planes meet is on all three however near parallel they
     /// are**, to a few roundoffs of its distance and the sides, against the
     /// stored numbers in exact arithmetic, whichever plane is named first; and
-    /// two of the orders place one point. Red by Cramer's rule, which leaves
-    /// the planes by a roundoff over the sine, and slides along them by as
-    /// much.
+    /// two of the orders place one point, but where the sides were rounded off
+    /// a point as near, which slides along near-parallel planes by that over
+    /// their sine. Where a plane nearly holds the line of the other two, it is
+    /// over the sine at which that line meets it. Red by Cramer's rule, which
+    /// leaves near-parallel planes by a roundoff over their sine, and slides
+    /// along them by as much.
     #[test]
     fn three_planes_meet_on_all_three_however_near_parallel() {
         use crate::test_support::exact;
         let mut rng = test_utils::fuzz::start("three_planes_meet");
         for _ in 0..test_utils::fuzz::scaled(20_000) {
-            let normals = three_leaning(&mut rng, 1e-12);
-            // Moved alike, as an offset moves them, or each its own way.
+            let (normals, over) = three_leaning(&mut rng, 1e-12);
+            // Moved alike, as an offset moves them, each its own way, or to a
+            // point as near.
             let own = [0; 3].map(|_| rng.range(-1.0, 1.0));
-            let sides = if rng.below(2) == 0 { [own[0]; 3] } else { own };
+            let way = rng.below(3);
+            let sides = match way {
+                0 => [own[0]; 3],
+                1 => own,
+                _ => normals.map(|n| n.get().dot(Vec3::new(own[0], own[1], own[2]))),
+            };
             let mut placed: Option<Vec3<f64>> = None;
             for k in 0..3 {
                 let of = [0, 1, 2].map(|i| (i + k) % 3);
                 let at = UnitVec3::meet(of.map(|i| normals[i]), of.map(|i| sides[i]));
-                let allowed = 64.0 * crate::UNIT_ROUNDOFF * (at.norm() + 1.0);
+                let allowed = 64.0 * crate::UNIT_ROUNDOFF * (at.norm() + 1.0) / over;
                 let first = *placed.get_or_insert(at);
                 assert!(
-                    (at - first).norm() <= 4.0 * allowed,
+                    way == 2 || (at - first).norm() <= 4.0 * allowed,
                     "{normals:?} at {sides:?}: {at:?} and {first:?}: {}",
                     test_utils::fuzz::replay()
                 );
@@ -893,7 +925,7 @@ mod tests {
         use crate::Dual;
         let mut rng = test_utils::fuzz::start("dual_three_planes_meet");
         for _ in 0..test_utils::fuzz::scaled(2_000) {
-            let normals = three_leaning(&mut rng, 1e-2);
+            let (normals, _) = three_leaning(&mut rng, 1e-2);
             let [sides, moves] = [0; 2].map(|_| [0; 3].map(|_| rng.range(-1.0, 1.0)));
             let turns = normals.map(|n| {
                 let by = [0; 3].map(|_| rng.range(-1.0, 1.0));
