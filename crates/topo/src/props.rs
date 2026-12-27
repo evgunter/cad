@@ -8037,10 +8037,12 @@ pub(crate) fn seam_region<T: Decide>(
 /// bounded by any trim its closed form does not read (that form reads
 /// lines and conics alone; the cap lane reads the rest through
 /// `geom_brep::props::require_cone_cap`'s gates, every spline's vector
-/// area enclosed), any other curved face trimmed by an ellipse, a spiric
-/// or a spline ([`trims`]), and a described spline face whatever bounds
-/// it. A spheroid's never is: its meridians are ellipses that its closed
-/// form reads, and no quadrature reads its chart. Structural, on the surface and carrier kinds,
+/// area enclosed), an elliptic cylinder likewise, whose closed form reads
+/// its rulings and every plane section of it, any other curved face
+/// trimmed by an ellipse, a spiric or a spline ([`trims`]), and a described
+/// spline face whatever bounds it. A spheroid's never is: its meridians are
+/// ellipses that its closed form reads, and no quadrature reads its chart.
+/// Structural, on the surface and carrier kinds,
 /// never a runtime fallback: [`face_flux_about`] dispatches on it and
 /// [`shell_reference`] reads it.
 fn takes_quadrature<'a, T: Decide + 'a>(
@@ -8050,7 +8052,10 @@ fn takes_quadrature<'a, T: Decide + 'a>(
     let carriers = || carriers.clone();
     match surface {
         Surface::Plane { .. } => carriers().any(curved_rim),
-        Surface::Cone { .. } => carriers().any(|c| trims(c) && c.conic().is_none()),
+        // Their closed forms read every line and conic.
+        Surface::Cone { .. } | Surface::EllipticCylinder { .. } => {
+            carriers().any(|c| trims(c) && c.conic().is_none())
+        }
         Surface::Spheroid { .. } => false,
         _ => surface.spline_chart().is_some() || carriers().any(trims),
     }
@@ -8252,7 +8257,8 @@ fn face_flux_about<T: Decide>(
         }
         _ => {
             // Which lanes read a ring: the cone's closed form (every
-            // loop's vector area, whatever trims it), the cylinder's, the
+            // loop's vector area, whatever trims it), the elliptic
+            // cylinder's (a Green form over every loop), the cylinder's, the
             // sphere's and the torus's closed forms and quadrature alike
             // (each a Green form, or Gauss–Bonnet, summed over every
             // loop), the spiric lane every loop of a spiric-bounded
@@ -8264,6 +8270,7 @@ fn face_flux_about<T: Decide>(
                 // of its face.
                 Surface::Cone { .. }
                 | Surface::Cylinder { .. }
+                | Surface::EllipticCylinder { .. }
                 | Surface::Plane { .. }
                 | Surface::Sphere { .. }
                 // A spheroid is read by its closed form alone.
