@@ -303,54 +303,54 @@ fn a_bar_twists_about_an_axis_across_its_section() {
     holds("bar", &eval(&s.doc), s.screw, 64.0e-6 * 0.02);
 }
 
-/// **A screw written by its length is that long whatever it climbs**, and
-/// is the screw of as many turns as go into it; the form that was written
-/// is the one kept, and is in the key. A length that is not positive
-/// refuses in its own words.
+/// **A screw written by its length is that long whatever it climbs**; the
+/// form that was written is the one kept, and is in the key. A length that
+/// is not positive refuses in its own words. The wire is thin and near its
+/// axis, since each number needs a body of its own.
 #[test]
 fn a_screw_is_written_by_its_length_along_the_axis() {
-    let s = spring(2.0 * P, 0.25);
-    let long = |climb: f64, length: f64| {
-        let axis = upright(0.0).into();
-        let mut node = screw(s.section, ScrewStance::Beside { axis }, climb, 1.0);
-        let Node::Sweep {
-            motion: SweepMotion::Screw { extent, .. },
-            ..
-        } = &mut node
-        else {
-            panic!("a screw");
-        };
-        *extent = ScrewExtent::Length(len(length));
-        insert(s.doc.clone(), node)
-    };
-    let volume = |turns: f64| P * P * TAU * 5.0e-3 * turns;
-    let (doc, at) = long(2.0 * P, 0.5 * P);
-    let ev = eval(&doc);
-    holds("by length", &ev, at, volume(0.25));
-    let key = |ev: &Evaluation<f64>, at| ev.value(at).expect("a value").content_key;
+    let (a, b, h) = (1.4e-3, 1.6e-3, 0.1e-3);
+    let square = program(&[(a, -h), (b, -h), (b, h), (a, h)], true);
+    let (doc, wire) = insert(empty(), Node::Profile(square));
     // One number, read as turns and read as metres.
-    let (one, written) = long(0.1, 0.02);
-    let axis = upright(0.0).into();
-    let turned = screw(s.section, ScrewStance::Beside { axis }, 0.1, 0.02);
-    let (one, turned) = insert(one, turned);
-    let one = eval(&one);
-    assert_ne!(
-        key(&one, written),
-        key(&one, turned),
-        "the form is in the key"
-    );
+    let node = |extent| Node::Sweep {
+        section: wire.into(),
+        motion: SweepMotion::Screw {
+            stance: ScrewStance::Beside {
+                axis: upright(0.0).into(),
+            },
+            climb: len(0.05),
+            extent,
+        },
+    };
+    let (doc, turned) = insert(doc, node(ScrewExtent::Turns(scl(0.004))));
+    let (doc, at) = insert(doc, node(ScrewExtent::Length(len(0.004))));
+    let ev = eval(&doc);
+    let key = |node| ev.value(node).expect("a value").content_key;
+    assert_ne!(key(at), key(turned), "the form is in the key");
+    let stands = |what: &str, ev: &Evaluation<f64>, node, want: f64| {
+        let body = body(ev, node);
+        let up = |v| topo::readback::vertex_point(&body, v).expect("live").y;
+        let top = body.vertices().map(|(v, _)| up(v)).fold(0.0, f64::max);
+        assert!((top - want).abs() < 1e-12, "{what}: {top} for {want}");
+    };
+    stands("turns", &ev, turned, 0.05 * 0.004);
+    stands("length", &ev, at, 0.004);
     assert_eq!(doc.slot(at, SlotId::Turns), None);
     let text = save(&doc, Tol::witness()).expect("it saves");
     let back = load(&text, Tol::witness()).expect("it loads");
     assert_eq!(back.node(at), doc.node(at));
 
-    let steep = set(&doc, at, SlotId::Climb, len(4.0 * P));
-    rebuilt("steeper", &ev, &steep, at);
-    holds("steeper", &eval(&steep), at, volume(0.125));
-    let longer = set(&steep, at, SlotId::ScrewLength, len(1.0 * P));
-    holds("longer", &eval(&longer), at, volume(0.25));
-    let (left, at) = long(-2.0 * P, 0.5 * P);
-    holds("left", &eval(&left), at, volume(0.25));
+    // Over the run before, so an edit that no key holds is red.
+    let again = |doc: &ProfileDoc, prior| {
+        let (token, opts) = (CancelToken::new(), EvalOptions::default());
+        evaluate::<f64>(doc, Some(prior), &token, &opts, Tol::witness())
+    };
+    let left = set(&doc, at, SlotId::Climb, len(-0.03));
+    let turned_over = again(&left, &ev);
+    stands("another climb", &turned_over, at, 0.004);
+    let short = set(&left, at, SlotId::ScrewLength, len(0.002));
+    stands("shorter", &again(&short, &turned_over), at, 0.002);
 
     for length in [0.0, -P] {
         let doc = set(&left, at, SlotId::ScrewLength, len(length));
