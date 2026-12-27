@@ -1215,7 +1215,8 @@ fn a_ball_has_a_diameter_and_a_cone_a_ring_and_an_ellipse_have_none() {
             Face => all_faces(&ev, node),
             _ => all_edges(&ev, node),
         };
-        assert!(!names.is_empty());
+        let failed = crate::fixture::own_failure(&ev, node).map(|e| e.kind.to_string());
+        assert!(!names.is_empty(), "no cells for {want:?}: {failed:?}");
         let mut got = Vec::new();
         for name in names {
             let of = Operand::select(body.clone(), vec![name]);
