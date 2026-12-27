@@ -86,14 +86,17 @@
 //! Three named Q1 trileans, never raw comparisons (C3):
 //!
 //! - **`MarchRead::ClosureReturn`** — "the trace returned to its start": the
-//!   margin is `h − ‖x − x₀‖` in meters, so closure means *the next
-//!   step would step over the seed*. Armed only after the trace has
-//!   left a three-step neighborhood of its seed (a structural latch,
-//!   not a decision). `Zero` is a return, and so is a margin in the
-//!   escalation band: where a sample falls is the stepper's choice, not
-//!   the geometry's, so the band has nothing to escalate, and the
-//!   closure tangent still reads every return. Only a poisoned margin
-//!   escalates.
+//!   seed lies on the arc of the step just taken. The margin is how far
+//!   the seed stands off that arc across the locus, times the sine of the
+//!   surfaces' angle, in meters (`seed_off_the_step`). A sample within a step of the
+//!   seed is not enough: a thin loop's other side passes as near, and where
+//!   the loop's end turns, at any angle. Armed only after the trace has
+//!   left a three-step neighborhood of its seed, and asked only of a
+//!   step that ends within its own length of it (structural latches,
+//!   not decisions). `Zero` is a return, and so is a margin in the
+//!   escalation band: the two states it compares are each settled within
+//!   the tolerance, and the closure tangent still reads every return.
+//!   Only a poisoned margin escalates.
 //! - **`MarchRead::ClosureTangent`** — "this branch closed, it did not merely
 //!   arrive somewhere": the margin is `cos φ · arc`, `φ` the angle
 //!   between the returning tangent and the seed tangent, `arc` the
@@ -1703,7 +1706,7 @@ where
         // ---- 4.–6. the step ----
         let mut halved = 0usize;
         let mut out_of_budget = false;
-        let (dx, h_meters, bound) = match mode {
+        let (jet, h, h_meters, bound) = match mode {
             StepperMode::Idealized => {
                 // The spec: a tangent line of fixed tiny length.
                 let idealized = (SSI_IDEALIZED_STEP * ctx.extent) / speed;
@@ -1712,7 +1715,7 @@ where
                 } else {
                     (idealized, StepCap::Idealized)
                 };
-                (scale(&d1, h), h * speed, StepBound::Cap(held))
+                ([d1, [0.0; N], [0.0; N]], h, h * speed, StepBound::Cap(held))
             }
             StepperMode::Realized => {
                 let b2 = sys.rhs2(&x, &d1);
@@ -1784,11 +1787,8 @@ where
                 //     the locus instead. Otherwise halve, down to the
                 //     band, where the step guard below speaks.
                 let reach = ctx.tol.meters() + x_residual;
-                let predict = |h: f64| -> [f64; N] {
-                    core::array::from_fn(|i| {
-                        h * d1[i] + 0.5 * h * h * d2[i] + (h * h * h / 6.0) * d3[i]
-                    })
-                };
+                let jet = [d1, d2, d3];
+                let predict = |h: f64| advance(&jet, h);
                 let on_locus = |at: &[f64; N]| {
                     exit.holds(at, &ctx) && sys.residual(at).iter().all(|r| r.abs() <= reach)
                 };
@@ -1835,7 +1835,7 @@ where
                 } else {
                     StepBound::Cap(StepCap::Diagonal)
                 };
-                (predict(h), h * speed, bound)
+                (jet, h, h * speed, bound)
             }
         };
 
@@ -1862,10 +1862,8 @@ where
         // the state's resolution. Either way no ε would help, so the
         // refusal names the speed. Asked after `MarchRead::StepProgress`, so
         // a poisoned κ still escalates there.
-        let mut next = x;
-        for (i, v) in next.iter_mut().enumerate() {
-            *v += dx[i];
-        }
+        let dx = advance(&jet, h);
+        let mut next = add(&x, &dx);
         if !dx.iter().all(|d| d.is_finite()) {
             return Err(unusable(StepFault::NotFinite));
         }
@@ -1921,12 +1919,18 @@ where
         if !left_start && back > 3.0 * h_meters {
             left_start = true;
         }
-        // question-mark: not-a-search — the return is read once per step, on the sample it just
-        // placed, and only a poisoned margin refuses it.
-        if left_start && returned(h_meters - back, band)? {
-            // Returned. Is it a closure or a crossing?
-            let t0 = seed_tangent.unwrap_or(d1);
-            let cos_phi = dot(&d1, &t0).clamp(-1.0, 1.0);
+        // question-mark: not-a-search — the return is read once per step, on the arc it just
+        // walked, and only a poisoned margin refuses it.
+        if left_start
+            && back <= h_meters
+            && let Some(off) = seed_off_the_step(sys, &x, (&jet, h, speed), &seed_state, ctx.tol)
+            && returned(off, band)?
+        {
+            // Returned. Is it a closure or a crossing? The two directions in
+            // metres: a chart's own units weigh one of its axes against
+            // another, and two opposite directions may read as alike in them.
+            let cos_phi =
+                headings_cosine(sys, (&x, &d1), (&seed_state, &seed_tangent.unwrap_or(d1)));
             let arc = arc_length(sys, &states);
             // Unsourced lever: the marched polyline's length, a measure of the march's
             // own output rather than a reach of consumed geometry from a pivot.
@@ -1984,24 +1988,96 @@ where
     })
 }
 
-/// **`MarchRead::ClosureReturn`** (module docs) on its margin `h − ‖x − x₀‖`:
-/// whether the trace is back at its seed. `Zero` is a return, and so is
-/// a margin the band cannot sign: it is the march's own sampling, not the
-/// geometry's, and the seed lies within a step and the band of the
-/// sample, where the closure tangent then tells a closure from a
-/// crossing. [`geom_core::k_stats::steer`] reads a choice on that
-/// argument too, but cannot report a poisoned margin, which this must.
+/// The state-space displacement of the step's approximant `[d₁, d₂, d₃]` at
+/// the length `h`, in state units.
+fn advance<const N: usize>([d1, d2, d3]: &[[f64; N]; 3], h: f64) -> [f64; N] {
+    core::array::from_fn(|i| h * d1[i] + 0.5 * h * h * d2[i] + (h * h * h / 6.0) * d3[i])
+}
+
+/// How often [`seed_off_the_step`] moves its foot along the step towards the seed.
+/// Each move leaves a fraction of the one before it, the step's turn times
+/// how far off the foot is, and a step turns by a fraction of a radian.
+// work-bound: construction — a foot left short of the seed moves along the locus, which the margin does not read
+const SEED_FEET: usize = 6;
+
+/// How far past its end a step still looks for the seed, as a fraction of
+/// its length: a seed at the join of two steps is found by one of them.
+const SEED_PAST_THE_STEP: f64 = 0.1;
+
+/// **How far the seed stands off the arc that the step from `x` walked**,
+/// the approximant `jet` over `[0, h]`, in metres: the margin of
+/// `MarchRead::ClosureReturn` (module docs).
+///
+/// The arc's nearest point to the seed is settled onto the locus. The margin
+/// is how far the seed stands from it across the locus, times the sine of the
+/// surfaces' angle there: about how far off the surfaces the seed would be,
+/// were it on this side of them. Two sides of a loop as near as `w` stand
+/// `w²` times half the surfaces' relative curvature apart by it, four times
+/// the loop's depth, however thin the loop is.
+///
+/// `None` where that point will not settle, or falls off the step. It is no
+/// return: the march goes on, and a branch that never reads its return
+/// spends the march's budget and refuses.
+fn seed_off_the_step<const M: usize, const N: usize, S>(
+    sys: &S,
+    x: &[f64; N],
+    (jet, h, speed): (&[[f64; N]; 3], f64, f64),
+    seed: &[f64; N],
+    tol: MarchTol,
+) -> Option<f64>
+where
+    S: LocalSystem<M, N> + TransversalityData<N>,
+{
+    let at = sys.point(seed);
+    let walked = (sys.point(&add(x, &advance(jet, h))) - sys.point(x)) / (h * speed);
+    let mut s = 0.0;
+    for _ in 0..SEED_FEET {
+        s += (at - sys.point(&add(x, &advance(jet, s)))).dot(walked) / speed;
+    }
+    if s < 0.0 || s > (1.0 + SEED_PAST_THE_STEP) * h {
+        return None;
+    }
+    let foot = newton_refine(sys, add(x, &advance(jet, s)), tol)
+        .ok()?
+        .state;
+    let (n1, n2) = sys.normals(&foot);
+    // Along the locus, as long as the sine of the angle.
+    let along = n1.cross(n2) / (n1.norm() * n2.norm());
+    Some((at - sys.point(&foot)).cross(along).norm())
+}
+
+/// **`MarchRead::ClosureReturn`** (module docs) on the margin of
+/// [`seed_off_the_step`]: whether the trace is back at its seed. `Zero` is a
+/// return, and so is a margin the band cannot sign: the seed and the point it
+/// is compared with are each settled within the tolerance, so one point of
+/// the locus can read as far as twice it from itself. The closure tangent
+/// then reads every return.
 ///
 /// # Errors
 ///
 /// [`SsiError::Escalated`] on a poisoned margin.
 fn returned(margin: f64, band: Band) -> Result<bool, SsiError> {
     match decide(MarchRead::ClosureReturn, Margin::of(margin), band) {
-        Ok(Sign::Positive | Sign::Zero) => Ok(true),
-        Ok(Sign::Negative) => Ok(false),
+        Ok(sign) => Ok(sign == Sign::Zero),
         Err(diag) if !diag.source().margin.is_invalid() => Ok(true),
         Err(diag) => Err(TraceDecision::ClosureReturn.escalated(diag.erased())),
     }
+}
+
+/// The cosine between the traced point's directions at two states, each with
+/// its state-space tangent: read in metres, on the carrier.
+fn headings_cosine<const M: usize, const N: usize, S>(
+    sys: &S,
+    (x, dx): (&[f64; N], &[f64; N]),
+    (y, dy): (&[f64; N], &[f64; N]),
+) -> f64
+where
+    S: LocalSystem<M, N>,
+{
+    let still = [0.0; N];
+    let [a, ..] = sys.carrier_jet(x, dx, &still, &still);
+    let [b, ..] = sys.carrier_jet(y, dy, &still, &still);
+    (a.dot(b) / (a.norm() * b.norm())).clamp(-1.0, 1.0)
 }
 
 /// The largest magnitude of `f`'s components, or NaN where one is not
@@ -3870,17 +3946,12 @@ pub(crate) mod tests {
     }
 
     /// The return reads `Zero` and a margin in the band alike as a return,
-    /// a step still away as none, and escalates a poisoned margin alone.
+    /// a seed clear of the step as none, and escalates a poisoned margin
+    /// alone.
     #[test]
     fn a_return_in_the_band_is_a_return() {
         let band = Band::new(1.0e-6, 1.0e-5).unwrap();
-        for (margin, back) in [
-            (1.0e-3, true),
-            (0.0, true),
-            (5.0e-6, true),
-            (-4.5e-6, true),
-            (-1.0e-3, false),
-        ] {
+        for (margin, back) in [(0.0, true), (1.0e-6, true), (5.0e-6, true), (1.0e-3, false)] {
             assert_eq!(
                 super::returned(margin, band).unwrap(),
                 back,

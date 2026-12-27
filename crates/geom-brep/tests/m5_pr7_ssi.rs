@@ -2412,23 +2412,16 @@ fn ssi_transversality_trio() {
 
 #[test]
 fn ssi_closure_return_trio() {
-    // Margin is `h − ‖x − x₀‖`: Positive ⇒ the next step would step
-    // over the seed (returned); Negative ⇒ still away. The predicate
-    // decides Zero and escalates in the band, and the march reads both
-    // as a return: where a sample lands is the stepper's, the closure
-    // tangent reads every return, and the certificate the loop it
-    // closes. Only a poisoned margin escalates the march.
+    // Margin is how far the seed stands off the arc of the step just
+    // taken, a magnitude: Positive ⇒ another part of the locus, and the
+    // march goes on. The predicate decides Zero and escalates in the
+    // band, and the march reads both as a return: each of the two states
+    // compared is settled within the tolerance, and the closure tangent
+    // reads every return. Only a poisoned margin escalates the march.
     let (d, z, e) = trio(geom_brep::MarchRead::ClosureReturn);
     assert_eq!(d, geom_core::Sign::Positive);
     assert_eq!(z, geom_core::Sign::Zero);
     assert!(e, "the predicate escalates in the band");
-    let neg = geom_core::k_stats::decide(
-        geom_brep::MarchRead::ClosureReturn,
-        Margin::of(-definitely_positive()),
-        band(),
-    )
-    .unwrap();
-    assert_eq!(neg, geom_core::Sign::Negative, "still away from the seed");
 }
 
 #[test]

@@ -106,6 +106,8 @@ mod a_tangency_the_region_does_not_reach_is_no_verdict;
 mod a_tangent_circle_the_region_is_clear_of_is_not_listed;
 #[path = "a_thin_lemons_volume_keeps_its_digits.rs"]
 mod a_thin_lemons_volume_keeps_its_digits;
+#[path = "a_thin_loop_is_one_branch.rs"]
+mod a_thin_loop_is_one_branch;
 #[path = "a_touch_identity_is_zero_only_where_every_member_is_on_both_operands.rs"]
 mod a_touch_identity_is_zero_only_where_every_member_is_on_both_operands;
 #[path = "a_touch_is_shown_by_its_two_distances.rs"]
