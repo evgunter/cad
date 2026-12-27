@@ -1109,7 +1109,7 @@ fn one_description_per_class<T: Decide + AtRestPolicy>(
 /// through `prev`, the accumulation's. A face of the joining member holds
 /// that face; an accumulation face holds what `prev` says it does where
 /// that is one member face, and otherwise those of them the region in
-/// question meets in area ([`region_meeting`]): the finished face's own, or a
+/// question meets in area ([`super::descent::met_by`]): the finished face's own, or a
 /// discarded face's ([`super::LostRegion`]). A line a face was parted
 /// along holds no area, and is held by every one of them it runs in or along.
 /// A refusal in `prev`, or in the step's own holdings, carries to every
