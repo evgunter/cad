@@ -109,9 +109,8 @@ fn comes_back(what: &str, body: &AtRestBody<f64>) {
 /// Whether the run's ε is one that the long screws are asked at. An import
 /// checks that the body it built is not inside out, which measures the area
 /// of each spline wall to a width that goes by ε: at the least ε that takes
-/// seven times as long as at 1e-9 (116 s for 16 s, one turn), and a few turns
-/// more than the nightly
-/// allows a test. Nothing that is asked of a long screw goes by ε but the
+/// seven times as long as at 1e-9 (116 s for 16 s, one turn), and ten turns
+/// more than the nightly allows a test. Nothing that is asked of a long screw goes by ε but the
 /// bands, and a rod of one and of two turns and a spring of two are asked of
 /// those at every ε.
 fn long_ones() -> bool {
