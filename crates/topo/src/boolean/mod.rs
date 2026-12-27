@@ -4091,8 +4091,6 @@ pub(in crate::boolean) struct RidingEdge {
     pub(in crate::boolean) of: Operand,
     /// The edge, in its operand's working copy.
     pub(in crate::boolean) edge: EdgeKey,
-    /// The face of its own operand that it bounds.
-    pub(in crate::boolean) bounds: FaceKey,
     /// The other operand's face.
     pub(in crate::boolean) face: FaceKey,
 }
@@ -9891,7 +9889,6 @@ fn riding_edges<T: Decide>([a, b]: [&Body<T>; 2], settled: &[SettledPair]) -> Ve
         edges.into_iter().map(move |edge| RidingEdge {
             of: x_is,
             edge,
-            bounds: bounded,
             face,
         })
     };

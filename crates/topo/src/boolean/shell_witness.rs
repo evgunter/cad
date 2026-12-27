@@ -319,7 +319,7 @@ enum Beside {
 /// [`super::join::beside_line`]:
 ///
 /// - every edge of a face of `other` settled one carrier with a face of the
-///   complex that it shares area with ([`covers`]), to both sides of it in that face, where the face holds it: a
+///   complex, to both sides of it in that face, where the face holds it: a
 ///   face that lies on the boundary in part leaves it along one;
 /// - every edge of the complex's faces, into its face: a face that lies on
 ///   none of the boundary, on one carrier with a face of `other` or not, is
@@ -339,27 +339,11 @@ fn beside_edges<T: Decide + crate::props::AtRestPolicy>(
     band: Band,
 ) -> Result<Beside, BooleanError> {
     let Settled {
-        pairs,
-        riding,
-        working,
+        riding, working, ..
     } = settled;
     let of_shell: BTreeSet<FaceKey> = faces.iter().copied().collect();
-    // A pair that shares no area rides nowhere inside the face, so its lines
-    // are not asked: many faces of one plane would ask the square of them.
-    let touching: BTreeSet<_> = (pairs.iter())
-        .map(|p| match other_operand {
-            Operand::A => (p.b, p.a, p.verdict),
-            Operand::B => (p.a, p.b, p.verdict),
-        })
-        .filter(|&(face, its, verdict)| {
-            of_shell.contains(&face)
-                && matches!(covers((body, face), (other, its), verdict, band), Ok(false))
-        })
-        .map(|(face, its, _)| (face, its))
-        .collect();
     let ridden = (riding.iter())
         .filter(|line| line.of == other_operand && of_shell.contains(&line.face))
-        .filter(|line| !touching.contains(&(line.face, line.bounds)))
         .flat_map(|&RidingEdge { edge, face, .. }| {
             [Across::Left, Across::Right].map(|way| (Line::Riding(working, edge), face, way))
         });

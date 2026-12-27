@@ -133,7 +133,6 @@ fn a_face_over_a_rise_and_a_drop_takes_neither_side() {
         let riding = [drop, rise].map(|edge| RidingEdge {
             of: Operand::B,
             edge,
-            bounds: FaceKey::default(),
             face,
         });
         let edges = Settled {
@@ -224,7 +223,6 @@ fn beside_the_crease<T: Decide + Bounds + crate::props::AtRestPolicy>(
     let riding: Vec<_> = (edges.map(|edge| RidingEdge {
         of: Operand::B,
         edge,
-        bounds: FaceKey::default(),
         face,
     }))
     .filter(|line| {
