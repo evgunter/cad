@@ -2828,9 +2828,9 @@ impl<T: Real> HoldsBy<'_, T> {
 /// net has no residual. No other kind's residual is read against its cover
 /// here, so a point of one that the cover leaves undecided stands so.
 ///
-/// **The two ways do not decide opposite ways.** Both are lengths, and with
-/// `e` the point's signed distance from the surface, the cover's is `|e|`
-/// where the point is between the ends, and the residual is
+/// **A point the residual reads held is one that the cover does not stand
+/// off.** Both are lengths. With `e` the point's signed distance from the
+/// surface, the residual is
 ///
 /// - `e + e²/2r` of a cylinder and a sphere of radius `r` and of a torus of
 ///   tube radius `r` (`((e + r)² − r²)/2r`);
@@ -2839,9 +2839,17 @@ impl<T: Real> HoldsBy<'_, T> {
 /// Inside, `e ≥ −r`, so the residual is at least half the distance, and
 /// outside it is no less than it. A point that stands off by the escalation is
 /// so read at least half of it off, which is past the band's zero for a `K`
-/// over 2 (it is 10 unless a run sets it): it is never read on. A point within the zero is read at most `1 + zero/2r` of it
-/// off, short of the escalation at any radius past the band: it is never read
-/// off. So where one decides, the other agrees or is undecided.
+/// over 2 (it is 10 unless a run sets it). The cover stands no farther off the
+/// point than the part of the surface it holds, so it is not off where the
+/// residual is zero: no bound is taken that a member's cover refuses.
+///
+/// **The other way they may differ, and only a bound is lost.** A cover may
+/// hold more than its surface: a frustum's distance is that of the slab about
+/// it, so a point well off a cone may be held by its cover, and be read off
+/// where the cover leaves it open. Then nothing bounds the reach by that
+/// cover, which refuses a Zero and never grants one. A cylinder's, a sphere's
+/// and a torus's distance is `|e|` between their ends, and there the two agree
+/// wherever both decide.
 fn part_of<T: Real>(surface: &Surface<T>) -> Option<HoldsBy<'_, T>> {
     match surface {
         Surface::Cylinder { .. }

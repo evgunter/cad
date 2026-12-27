@@ -307,15 +307,16 @@ fn a_point_of_a_wall_with_a_tolerance_is_held_and_one_that_may_stand_off_it_is_o
     assert_eq!((off.0, off.1.off, off.2), (false, 1, 0), "a centimetre off");
 }
 
-/// **A cover's distance and its surface's residual never decide opposite
-/// ways**, on each kind whose cover is a part of it: drawn points of a wall, a
-/// frustum, a sphere and a torus, their radii from a hundred escalations to
-/// ten metres, moved off along the normal either way, about the band's zero,
-/// about its escalation, between them and well past. Off the two edges, both
-/// decide and agree. Red where either is read in another unit, or to a side
-/// alone.
+/// **A point its surface's residual reads held is never off the cover**, on
+/// each kind whose cover is a part of it: drawn points of a wall, a frustum, a
+/// sphere and a torus, their radii from a hundred escalations to ten metres,
+/// moved off along the normal either way, about the band's zero, about its
+/// escalation, between them and well past. Off the two edges the residual
+/// decides every kind, and on all but the cone, whose cover holds the slab
+/// about it, the cover decides too and they agree. Red where either is read in
+/// another unit, or to a side alone.
 #[test]
-fn a_covers_distance_and_its_surfaces_residual_never_decide_opposite_ways() {
+fn a_point_its_surfaces_residual_reads_held_is_never_off_the_cover() {
     use geom::Surface;
     use geom::cover::Cover;
     use geom_core::{Margin, Sign};
@@ -334,7 +335,7 @@ fn a_covers_distance_and_its_surfaces_residual_never_decide_opposite_ways() {
         3.0 * escalate,
     ];
     let mut rng = fuzz::start("a cover's distance and its surface's residual");
-    let (mut agreed, mut one_alone) = ([0_usize; 4], 0_usize);
+    let (mut decided, mut loose) = ([0_usize; 4], 0_usize);
     for round in 0..400 {
         let r = rng.log_uniform(100.0 * escalate, 10.0);
         let radius = geom::Radius::fixture(r, tol);
@@ -397,21 +398,28 @@ fn a_covers_distance_and_its_surfaces_residual_never_decide_opposite_ways() {
                     "{}, round {round}, kind {kind}, r {r:e}, {e:e} · {side}",
                     fuzz::replay()
                 );
-                match both {
-                    (Some(a), Some(b)) => {
-                        assert_eq!(a, b, "{what}: the two decide opposite ways");
-                        agreed[kind] += 1;
-                    }
-                    (None, None) => {}
-                    _ => one_alone += 1,
+                assert_ne!(
+                    both,
+                    (Some(false), Some(true)),
+                    "{what}: held, and off its cover"
+                );
+                // A frustum's cover holds the slab about it.
+                let tight = !matches!(surface, Surface::Cone { .. });
+                if tight && let (Some(a), Some(b)) = both {
+                    assert_eq!(a, b, "{what}: the two decide opposite ways");
                 }
-                let clear = e <= 0.5 * zero || e >= 3.0 * escalate;
-                let want = clear.then_some(e <= zero);
-                if want.is_some() {
-                    assert_eq!(both, (want, want), "{what}");
+                loose += usize::from(!tight && both == (Some(true), Some(false)));
+                if e <= 0.5 * zero || e >= 3.0 * escalate {
+                    let want = Some(e <= zero);
+                    assert_eq!(both.1, want, "{what}: the residual");
+                    if tight {
+                        assert_eq!(both.0, want, "{what}: the cover");
+                    }
+                    decided[kind] += 1;
                 }
             }
         }
     }
-    assert!(agreed.iter().all(|&n| n > 1000), "{agreed:?}, {one_alone}");
+    assert_eq!(decided, [2400; 4]);
+    assert!(loose > 0, "a cone's cover holds points off it");
 }
