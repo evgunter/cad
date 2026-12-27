@@ -433,20 +433,15 @@ mod solid_pairs_rows {
     use crate::test_support::meeting::{Pose, posed_boxes};
 
     type Spans = [(f64, f64); 3];
+    /// The pairs that a record names, with what each came to.
+    type Names = Vec<(CandidateRead, [u32; 2])>;
     const UNIT: (f64, f64) = (0.0, 1.0);
 
     /// What [`refuse_overlaps`] of `solids` answers where the other operand reaches
     /// the span `x`, what it records, and the pairs it names. The bricks are
     /// turned about z, so that two that share a side have boxes that share more
     /// than a sheet.
-    fn asked(
-        solids: &[Spans],
-        x: (f64, f64),
-    ) -> (
-        Result<(), BooleanError>,
-        Recorded,
-        Vec<(CandidateRead, [u32; 2])>,
-    ) {
+    fn asked(solids: &[Spans], x: (f64, f64)) -> (Result<(), BooleanError>, Recorded, Names) {
         let tol = Tol::witness();
         let turned = Pose::turn("turned", [0.0, 0.0, 1.0], 0.65, [0.0; 3]);
         let body = posed_boxes("bricks", solids, &turned, tol);
