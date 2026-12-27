@@ -103,7 +103,7 @@ fn a_pair_across_bodies_names_each_face_with_its_side() {
         at_depth.to_string(),
         "face FaceKey(null) of the first side and face FaceKey(null) of the second side touch \
          through face FaceKey(null), and the monotone certificate did not discharge them with a \
-         cell at 2^-40 of its window's area, the depth budget",
+         cell cut 40 times, the depth budget",
         "a pair the depth budget stopped says so"
     );
     assert_eq!(
@@ -196,8 +196,7 @@ fn a_budget_a_sliver_and_a_declined_witness_name_their_two_faces() {
     assert_eq!(
         budget(CellBudget::Depth { max_cell_depth: 40 }).to_string(),
         "a cell pair of face FaceKey(null) of the first side and face FaceKey(null) of the \
-         second side is still undecided with a cell at 2^-40 of its window's area, the depth \
-         budget"
+         second side is still undecided with a cell cut 40 times, the depth budget"
     );
     assert_eq!(
         budget(CellBudget::Pairs { max_cell_pairs: 7 }).to_string(),
@@ -336,7 +335,7 @@ fn a_bracket_at_the_band_or_its_budget_names_its_two_faces() {
         "the least distance between face FaceKey(null) of the first side and face \
          FaceKey(null) of the second side, which share nothing, lies in [5e-9, 5e-2] m, across \
          the edge of topo::ClearanceRead::SelfGap's ambiguity band, still undecided \
-         with a cell at 2^-40 of its window's area, the depth budget"
+         with a cell cut 40 times, the depth budget"
     );
     assert_eq!(
         deep.payload(),
