@@ -97,3 +97,9 @@ and a rigid motion changes no parameter"), at the same ε:
   many moves, not these), so each is to be pinned with a P2 on ONEROUND;
 - **still passing**, so the move is after PR 11713: the rod-cap sector, the
   bored triangle, the loft-cut brick, `p3`.
+
+The two that PR 11713 turned red are pinned at main's stop (the torus lens at
+every ε, the plate's moving hole at 1e-6), each citing a P2 row on ONEROUND:
+`oneround/a-torus-lens-refuses-its-ring-winding-after-a-direction-became-unit`
+and `oneround/a-plate-whose-round-hole-moves-and-grows-splits-into-four-leaves-at-1e-6`.
+The other ten are being bisected together on main's first parents.
