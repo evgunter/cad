@@ -367,6 +367,26 @@ pub enum SsiTube {
     WholeChart,
 }
 
+impl SsiTube {
+    /// The one radius, metres, that the tube holds about every point of its
+    /// carrier; `None` beside a node, where it is narrower, and for a tube
+    /// in a chart, whose pads are no metres.
+    #[must_use]
+    pub fn radius(&self) -> Option<f64> {
+        match *self {
+            Self::Spatial {
+                radius,
+                nodes: [None, None],
+                ..
+            } => Some(radius),
+            Self::Spatial { .. }
+            | Self::Chart { .. }
+            | Self::TwoChart { .. }
+            | Self::WholeChart => None,
+        }
+    }
+}
+
 /// **The narrowest rung of the ladder whose own cover of a carrier,
 /// each box padded by it (or less beside a node), is proved one arc**
 /// (C2): a second claim

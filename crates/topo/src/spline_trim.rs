@@ -90,10 +90,12 @@ use std::num::NonZeroUsize;
 use std::ops::Range;
 use std::sync::Arc;
 
+use geom_core::k_stats::OpenRuns;
+
 use crate::body::Body;
 use crate::chain_parity::{
-    ChainPiece, ChainSideStop, ChainSideUnread, Gap, Pending, PieceBox, RayQuery, Side, gap,
-    ray_parity_as, read_side,
+    ChainPiece, ChainSideStop, ChainSideUnread, Gap, PieceBox, RayQuery, Side, gap, in_band,
+    ray_parity_as, read_side, stops,
 };
 use crate::entity::{FaceKey, LoopKey};
 use crate::joint::Deck;
@@ -2031,12 +2033,12 @@ impl<S: Decide<Value = S>> Trim<S> {
             }
         };
         let reach = (room(su, du), room(sv, dv));
-        let mut pending = Pending::default();
+        let mut pending = OpenRuns::default();
         // The narrowest first, since each reads the cells it overlaps.
         for window in self.windows(q, reach).rev() {
             // Off the chart, a wider one may reach it.
             let Some(window) = window else { continue };
-            let arms = pending.read(
+            let arms = pending.hold_on(
                 || self.arms_over(cells, window, chart),
                 |arms| arms.as_ref().err().copied().flatten(),
             );
@@ -2047,21 +2049,21 @@ impl<S: Decide<Value = S>> Trim<S> {
             // way out long, so every piece's clearance is at most that:
             // it is decided past the band once, here. A wider window has a
             // longer way out, and is asked only where this one's is not.
-            let out = pending.read(
+            let out = pending.hold_on(
                 || self.exits_clear(q, window, arms, clear),
                 |out| out.err().flatten(),
             );
             if out.is_err() {
                 continue;
             }
-            pending.past();
+            pending.passed("this window's arms and its way out are decided");
             return if copies {
                 self.copies(at, arms, clear)
             } else {
                 self.copy(at, arms, clear)
             };
         }
-        pending.stops(ChainSideStop::NoWindow)
+        stops(pending, ChainSideStop::NoWindow)
     }
 
     /// `q`'s copy whose centre lies in the domain, a whole number of
@@ -2230,10 +2232,10 @@ impl<S: Decide<Value = S>> Trim<S> {
         // A copy in band is decided past where another reads in: one copy in
         // is in, whatever the others read. The first in band is reported,
         // ahead of any stop.
-        let (mut pending, mut stopped) = (Pending::default(), None);
+        let (mut pending, mut stopped) = (OpenRuns::default(), None);
         for &du in &us {
             for &dv in &vs {
-                let side = pending.read(
+                let side = pending.hold_on(
                     || self.copy(q.shifted(du, dv), arms, band),
                     |side| match side {
                         Side::Near(why) => why.in_band(),
@@ -2242,7 +2244,7 @@ impl<S: Decide<Value = S>> Trim<S> {
                 );
                 match side {
                     Side::In => {
-                        pending.past();
+                        pending.passed("a copy reads in, whatever the others read");
                         return Side::In;
                     }
                     Side::Near(ChainSideUnread::Stopped(stop)) => {
@@ -2252,7 +2254,7 @@ impl<S: Decide<Value = S>> Trim<S> {
                 }
             }
         }
-        pending.in_band().unwrap_or(match stopped {
+        in_band(pending).unwrap_or(match stopped {
             Some(stop) => Side::Near(ChainSideUnread::Stopped(stop)),
             None => Side::Out,
         })

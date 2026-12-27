@@ -2,10 +2,11 @@
 id: a-line-that-two-turned-faces-share-is-left-open-between-its-two-copies
 kind: issue
 title: Whether two faces of one plane share more than a line is left open once the body is turned, and the piece beside the line refuses its holdings
-status: open
+status: dispatched
 opened: 2026-12-26
 priority: P1
 cost: M
+branch: boxfinish/a-shared-run-is-not-asked-past-its-ends
 ---
 
 
