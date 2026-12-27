@@ -8481,3 +8481,21 @@ are inside, now none.
   `a-line-parallel-to-a-cone-generator-has-no-root-lane`, which we took over (PR 11956). It also cures funnels
   and tapered tubes that do not unite. A row's cause that was only read is run before a unit is built on it.
 - **PR 11942's review**: no MAJOR, small fixes out (`probe/briefs/11942/findings.md`).
+
+2026-12-27T23:08Z
+- **Open now**: PR 11958 (the far end of a run that two lines share), PR 11960 (a face whose outlines touch is
+  divided there), PR 11962 (a shell certifies over a box), PR 11963 (a circle's run on a plane by a closed form).
+- **A round boss that touches a flat wall** has two halves. Standing on a plate it is a unit after PR 11960, with
+  the pocket's own reader of the touch. Cut out of a plate it leaves two cusp edges on one line, which is TANG's
+  `a-material-crescent-tangent-line-builds-two-coincident-cusp-edges`.
+- **The round shell's memory** holds one identity and not two: the presented face's image of the edge lies on the
+  other face's surface. It proves for a cylinder and a sphere, for a torus in part, and not for a cone.
+- **The cone's missing root** is under way with the monotone form: over the run the quadratic has at most one root
+  where its middle term is decided past its first term's reach, and the root is had without dividing by it.
+- **`tool_parts`**: whether a tool's two overlapping solids are joined hung on boxes near the target, which gave a
+  certificate over members with other names. The join becomes a fact of the tool alone.
+- **The moving pierce**: of 91 refusals, 34 are circles square to a cylinder, whose crossing has a closed form, and
+  57 circles on a torus, 44 of them in a meridian plane. Behind the pierce stands the chord's limb reading, which
+  PR 11896 may have cured: it is run again on main.
+- **The turned cap's height** is held back: its hosted run moved four rows, and each is traced first.
+- Ledger numbers: F103 is OVOID's; F104 is taken by the two grooves' kernel part.
