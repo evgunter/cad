@@ -52,9 +52,13 @@ fn read<T: geom_brep::ScalarLanes + geom::StoresFoot + crate::props::AtRestPolic
 #[test]
 #[ignore = "review probe"]
 fn rev2_body() {
-    for (len, w) in [(0.1, 0.02), (0.1, 0.05), (0.1, 0.01), (0.3, 0.05)] {
-        read::<Interval>(&format!("Interval len {len} w {w}"), Interval::from_bounds(-w, w), len);
+    use geom_core::sym::{ParamSymbol, with_session_retry}; use geom_core::{Sym, SymBudget, SymRetry, SymRules};
+    for (len, w) in [(0.01, 0.02), (0.01, 0.05), (0.003, 0.02), (0.03, 0.05), (0.1, 0.1)] {
+        let budget = SymBudget { max_terms: 4096, max_degree: 128 };
+        with_session_retry(budget, SymRules::shipped(), SymRetry::kept_atom(), || {
+            read::<Sym<Interval>>(&format!("Sym<Interval> len {len} w {w}"), Sym::param_over(ParamSymbol::new(1), Interval::from_bounds(-w, w), -w, w), len)
+        });
         read::<f64>("the member at 0", 0.0, len);
-        read::<f64>("the member at w/2", w / 2.0, len);
+        read::<f64>("the member at len/2", len / 2.0, len);
     }
 }

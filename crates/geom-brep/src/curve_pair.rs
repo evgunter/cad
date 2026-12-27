@@ -1539,6 +1539,7 @@ impl<T: Decide> Found<T> {
             (a, b, at.tb)
         };
         let read = || {
+            if pose::window::rev_m() == 4 { let _ = own.own_end(end, band); }
             let on_other = other.contact(at.point, near, band);
             on_other.map_err(|r| r.refused()).map(|on_other| {
                 on_other.map(|on_other| match (own.own_end(end, band), of_second) {

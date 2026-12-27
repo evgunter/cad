@@ -1772,7 +1772,7 @@ pub(super) fn end_candidates<T: geom::StoresFoot>(
         ends.filter(move |&(end, _)| !named(end))
             .map(move |(end, (own, point))| {
                 let far = foot(other, point, band);
-                let (ta, tb) = if of_second { (far, own) } else { (own, far) };
+                let (ta, tb) = if of_second != (window::rev_m() == 5) { (far, own) } else { (own, far) };
                 EndCandidate {
                     of_second,
                     end,

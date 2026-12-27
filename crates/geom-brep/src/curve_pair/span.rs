@@ -2162,7 +2162,11 @@ impl<'a, T: Decide> Span<'a, T> {
     pub(super) fn own_end(&self, which: SpanEnd, band: Band) -> Hit<T> {
         if which == SpanEnd::Stop {
             let chord = Margin::norm3(self.ends.1 - self.ends.0);
-            let read = decide_reported(SpanRead::EndChord, chord, band);
+            let m = super::pose::window::rev_m();
+            let ask = || decide_reported(SpanRead::EndChord, chord, band);
+            let read = if m == 1 { let (read, open) = geom_core::k_stats::detached(ask); drop(open); read } else { ask() };
+            if m == 2 { return Hit::End(which); }
+            if m == 3 && read.is_err() { return Hit::End(SpanEnd::Start); }
             if read.is_ok_and(|read| read.sign == Sign::Zero) {
                 return Hit::End(SpanEnd::Start);
             }

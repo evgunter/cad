@@ -235,6 +235,7 @@ fn reaches<N: geom_core::decision::Names, T: Decide>(row: N, x: T) -> bool {
 
 /// Review switch: the window as it was before the mend.
 pub static OLD_WINDOW: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+pub fn rev_m() -> u32 { static E: std::sync::OnceLock<u32> = std::sync::OnceLock::new(); *E.get_or_init(|| std::env::var("REV_M").ok().and_then(|v| v.parse().ok()).unwrap_or(0)) }
 fn old_window() -> bool { static E: std::sync::OnceLock<bool> = std::sync::OnceLock::new(); *E.get_or_init(|| std::env::var_os("REV_OLD").is_some()) || OLD_WINDOW.load(core::sync::atomic::Ordering::Relaxed) }
 
 /// Whether `x` and `y` are definitely of the sign `away` names

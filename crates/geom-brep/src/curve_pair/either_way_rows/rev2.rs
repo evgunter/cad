@@ -151,6 +151,23 @@ fn rev2_population() {
             let n = c[&k];
             if n <= 3 { ex.insert(format!("{k} #{n}"), format!("i {i} w {w:e} {} {:?}\n   {pair:?}", new.fault, new.open)); }
         }
+        if lane == 0 && old.clean() && !new.clean() && env("P_SPLIT", 0.0) > 0.0 {
+            // What splitting makes of a box that the mend opened.
+            let (mut todo, mut leaves, mut left) = (vec![(-w, w, 0u32)], 0usize, 0.0f64);
+            let (mut other, mut deep) = (false, 0);
+            while let Some((lo, hi, k)) = todo.pop() {
+                let r = rich::<Interval>(&pair, Interval::from_bounds(lo, hi), By::Meet);
+                leaves += 1;
+                if r.clean() { other |= r.said != old.said; continue; }
+                deep = deep.max(k);
+                if k == 8 { left += (hi - lo) / (2.0 * w); continue; }
+                let m = 0.5 * (lo + hi); todo.push((lo, m, k + 1)); todo.push((m, hi, k + 1));
+            }
+            let k = if left == 0.0 { format!("D split: all closes, {}", if other { "a part otherwise" } else { "all as the old box" }) } else { format!("D split 8 deep: {} left open{}", if left < 0.02 { "under 2%" } else if left < 0.2 { "under 20%" } else { "over 20%" }, if other { ", a part otherwise" } else { ", the rest as the old box" }) };
+            *c.entry(k.clone()).or_default() += 1;
+            *c.entry("D reads in all".into()).or_default() += leaves;
+            ex.entry(k).or_insert_with(|| format!("i {i} w {w:e} {pair:?}"));
+        }
         if lane == 1 && i % 20 == 0 { println!("at {i} {c:?}"); }
     }
     for (k, v) in &c { println!("{v:7} {k}"); }
@@ -236,3 +253,59 @@ fn rev2_seeds() {
     }
     println!("{} of {} seeds red: {red:?}; {:?}", red.len(), to - from, t.elapsed());
 }
+
+/// The pinned pair that closes by the other way: all that box and members say.
+#[test]
+#[ignore = "review probe"]
+fn rev2_pinned() {
+    let p = pinned_pair();
+    let w = 5.881340155059655e-11;
+    let over = Interval::from_bounds(-w, w);
+    println!("BOX {:?}", rich::<Interval>(&p, over, By::Meet));
+    for d in [-w, 0.0, w, 0.3 * w] {
+        println!("own {:?}", rich::<f64>(&p, d, By::Meet));
+        println!("by its way {:?}", rich::<f64>(&p, d, By::Alone { other: true }));
+        println!("other first {:?}", rich::<f64>(&p, d, By::OtherFirst));
+    }
+}
+fn pinned_pair() -> Pair { let v = Vec3::new; Pair {
+        arcs: [
+            Arc {
+                c: v(
+                    0.24357627519830957,
+                    -0.011134953022711776,
+                    0.10712680514219025,
+                ),
+                n: v(
+                    0.40460018012170723,
+                    -0.6997514854065802,
+                    -0.5887669767546128,
+                ),
+                u: v(
+                    -0.6898572448239688,
+                    0.18909771902924358,
+                    -0.6988125889119483,
+                ),
+                a: 0.03647749109710205,
+                b: Some(7.400185720793447e-6),
+                span: (3.1051162067298974, 9.388301513909484),
+            },
+            Arc {
+                c: v(-1.5075522832209074, 0.4089172331355367, -0.5591821574252305),
+                n: v(-0.3963115708898297, -0.7143863511233152, 0.5767055402088234),
+                u: v(
+                    -0.9089056301578381,
+                    0.21652600428944352,
+                    -0.3563804777675553,
+                ),
+                a: 2.326137838407334,
+                b: Some(0.010995996435535265),
+                span: (1.0375228035108939, 3.801277238693377),
+            },
+        ],
+        way: v(
+            0.00040489043844032103,
+            0.7391335698827992,
+            -0.6735587590819692,
+        ),
+    } }
