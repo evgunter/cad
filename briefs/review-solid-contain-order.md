@@ -1,10 +1,10 @@
-(ONEROUND orchestrator) You are the REVIEWER of `oneround/solid-contain-quotients` in `evgunter/cad`, draft PR @PR@: which of two crossings a ray makes first is read off the surfaces, and `solid_contain`'s last two charges that divide by what may vanish go. A FULL review. Review the FROZEN head `@HEAD@` and nothing later, against `origin/main` at its merge base `@BASE@`.
+(ONEROUND orchestrator) You are the REVIEWER of `oneround/solid-contain-quotients` in `evgunter/cad`, draft PR 11880: which of two crossings a ray makes first is read off the surfaces, and `solid_contain`'s last two charges that divide by what may vanish go. A FULL review. Review the FROZEN head `41a5e69c0b624bbbb210f36a57ad11f51f31d51f` and nothing later, against `origin/main` at its merge base `bc19e36a7bc0c3e2ec39dcfd13cdc5c13600a2ba`.
 
 **What a mistake here costs.** `point_in_solid` decides by a ray's crossings whether a point is inside a body. Booleans, splits and every check of a finished body stand on it, and a wrong answer is silent: a block vanishes from a union. A ray set aside costs only another ray. So the claims that end in an answer are the ones to spend your time on, and one point answered wrongly outweighs everything else you could find.
 
 READ FIRST, in full:
 - `CLAUDE.md`, and `docs/prompts/reviewer-style-lane.md`. The second is binding.
-- The PR's body (`gh api repos/evgunter/cad/pulls/@PR@`), and each row under `work/` that the diff touches, with `work/oneround/a-ray-orders-two-crossings-by-advances-that-its-incidence-rounds.md`.
+- The PR's body (`gh api repos/evgunter/cad/pulls/11880`), and each row under `work/` that the diff touches, with `work/oneround/a-ray-orders-two-crossings-by-advances-that-its-incidence-rounds.md`.
 - `crates/geom-core/README.md`, "Float rounding" and "What an enclosure lets a reader claim". At `f64` nothing holds, combines or decides a rounding bound: a chain is short enough for the admission floor (`32·u·D`), or it is re-posed.
 - `crates/topo/src/ray_walk.rs`: `OnRay`, `Crossings::first_count_as`, `first_cluster`. `crates/topo/src/solid_contain/along.rs` and `torus_ray.rs`, whole. `solid_contain.rs`: `ray_crossings`, `reach_margin`, `pair_as`, and what the diff touches with its callers. `side_reader.rs` as a caller of the count. `geom-brep`'s `implicit.rs` and `quartic.rs` where the diff touches them.
 
