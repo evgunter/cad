@@ -220,7 +220,9 @@ pub fn own_size<T: Real>(surface: &Surface<T>) -> Option<T> {
 ///
 /// Two quotients have no value at the centre. `|∇|` is taken with
 /// `(1 − σ)/m` more, and `|s|²` as `|p|² + M²·(1 − σ²)`, both no less than
-/// they are, equal on the surface, and defined everywhere.
+/// they are, equal on the surface, and defined everywhere. The first is at
+/// least `1/M`, as `|∇| ≥ σ/M`, which is stated so that a box about the
+/// centre does not lose it.
 pub fn off_spheroid<T: Real>(radii: crate::SpheroidRadii<T>, rho_sq: T, h: T) -> T {
     let (one, two) = (T::one(), T::from_f64(2.0));
     let (a, c) = (radii.equatorial_radius(), radii.polar_radius());
@@ -232,7 +234,8 @@ pub fn off_spheroid<T: Real>(radii: crate::SpheroidRadii<T>, rho_sq: T, h: T) ->
     // `1 − σ`, and what of it is inside.
     let inward = short / (one + scale);
     let deep = inward.max(T::zero());
-    let slope = (across / a.powi(2) + along / c.powi(2)).sqrt() + deep / least;
+    let slope =
+        ((across / a.powi(2) + along / c.powi(2)).sqrt() + deep / least).max(one / greatest);
     let ball = inward * least;
     let radius = radii.least_curvature_radius();
     let reach_sq = rho_sq + h.powi(2) + greatest.powi(2) * short.max(T::zero());
@@ -411,8 +414,8 @@ pub fn arc_forms(
 
 #[cfg(test)]
 mod tests {
-    use super::least_magnitude;
-    use geom_core::{Interval, Real as _};
+    use super::{arc_forms, least_magnitude, low_end};
+    use geom_core::{Interval, Point3, Real as _, Size, Tol, Vec3};
 
     /// **A least magnitude is finite**, on either side of zero, where the
     /// quantity overflows and where it is no number.
@@ -421,6 +424,48 @@ mod tests {
         let big = Interval::from_f64(f64::MAX);
         for x in [big * big, -(big * big), Interval::from_f64(f64::INFINITY)] {
             assert!(least_magnitude(x).is_finite(), "{x:?}");
+        }
+    }
+
+    /// **Each of an arc's two readings off a spheroid is needed where the
+    /// other is lost**, and the greater holds at least half the arc's own
+    /// distance on both: over a parallel's whole turn just outside a flat
+    /// spheroid's equator the scale's reading is a tenth of the distance,
+    /// and over a quarter turn of a meridian of a spheroid a little larger
+    /// the place's reading, whose height and radius are apart, is nothing.
+    ///
+    /// Mutants: either reading alone.
+    #[test]
+    fn an_arc_beside_a_spheroid_is_read_off_it_over_its_whole_span() {
+        use crate::{Circle, Curve3, Ellipse, Frame, SpheroidRadii, Surface};
+        let size = |r: f64| Size::fixture(Interval::from_f64(r));
+        let (o, x) = (Point3::origin(), Vec3::unit_x());
+        let upright = Frame::new(o, Vec3::unit_z(), x);
+        let (a, c) = (10.0, 1.0);
+        let flat = Surface::Spheroid {
+            frame: upright,
+            radii: SpheroidRadii::fixture_at(a, c, Tol::witness()),
+        };
+        let equator = Circle::new(upright, size(a + 1e-3));
+        let meridian = Ellipse::new(
+            Frame::new(o, -Vec3::<Interval>::unit_y(), x),
+            size(a * 1.001),
+            size(c * 1.001),
+        );
+        for (what, arc, span) in [
+            ("equator", Curve3::Circle(equator), core::f64::consts::TAU),
+            (
+                "meridian",
+                Curve3::Ellipse(meridian),
+                core::f64::consts::FRAC_PI_2,
+            ),
+        ] {
+            let read = arc_forms(&flat, &arc, (0.0, span)).unwrap();
+            let [off] = read[..] else {
+                panic!("one form: {read:?}");
+            };
+            let least = low_end(off);
+            assert!(least > 0.5e-3 && least < 1.001e-3, "{what}: {off:?}");
         }
     }
 }
