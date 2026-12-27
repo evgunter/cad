@@ -350,6 +350,80 @@ fn two_rings_that_touch_along_a_circle_of_the_tube_are_unread() {
     }
 }
 
+/// The solid of `outline` turned about `y`; each corner comes with the bulge of
+/// the side that leaves it.
+fn turned(outline: &[(f64, f64, f64)]) -> AtRestBody<f64> {
+    let outline = outline
+        .iter()
+        .map(|&(x, y, bulge)| (Point2::new(x, y), bulge));
+    let body = revolved_about_y(outline.collect(), sweep::Revolution::Full, tol());
+    finished("a turned solid", body, tol())
+}
+
+/// What the glue door leaves unread of a union, in either order alike.
+fn unread_by_the_glue(a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> usize {
+    let [one, other] = [(a, b), (b, a)].map(|(a, b)| {
+        let [_, unread] = named(|| {
+            let _ = topo::union(a, b, tol());
+        });
+        unread.get("bool_glue_pairs").map_or(0, Vec::len)
+    });
+    assert_eq!(one, other, "the order of the operands");
+    one
+}
+
+/// **A block along a cone's side is clear of it a tenth off, and unread where
+/// it touches it along a ruling**: the plane that holds the ruling holds the
+/// cone's apex, which nothing else there says. Red where the kinds alone
+/// answer the touch, and where nothing answers the gap.
+#[test]
+fn a_block_along_a_cones_side_is_unread_only_where_the_apex_is_on_it() {
+    let cone = turned(&[
+        (0.0, 0.0, 0.0),
+        (1.0, 0.0, 0.0),
+        (0.4, 0.8, 0.0),
+        (0.0, 0.8, 0.0),
+    ]);
+    // `up` along the side from its foot, and `out` square to it.
+    let at = |up: f64, out: f64| (1.0 - 0.6 * up + 0.8 * out, 0.8 * up + 0.6 * out);
+    let beside = |gap: f64| {
+        let sides = [at(0.2, gap), at(0.2, 0.5), at(0.8, 0.5), at(0.8, gap)];
+        let plane = sketch_from_axes(
+            Point3::new(0.0, 0.0, -0.5),
+            Vec3::unit_x(),
+            Vec3::unit_y(),
+            tol(),
+        );
+        let body = prism_on(plane, corners(&sides), 1.0, tol());
+        unread_by_the_glue(&cone, &finished("a block", body, tol()))
+    };
+    assert_eq!(beside(0.1), 0, "a tenth off it");
+    assert!(beside(0.0) > 0, "touching it");
+}
+
+/// **Two walls that end on one circle and are not tangent there are read for a
+/// touch elsewhere**: a frustum on a rod's rim is clear of the rod, its apex
+/// being off it, and a lemon's end there is unread. Red where the reading of
+/// the rim answers for the two walls.
+#[test]
+fn a_rim_that_is_no_touch_answers_for_no_other_curve() {
+    let rod = turned(&[
+        (0.0, -1.0, 0.0),
+        (0.5, -1.0, 0.0),
+        (0.5, 0.0, 0.0),
+        (0.0, 0.0, 0.0),
+    ]);
+    let frustum = turned(&[
+        (0.0, 0.0, 0.0),
+        (0.5, 0.0, 0.0),
+        (0.2, 0.4, 0.0),
+        (0.0, 0.4, 0.0),
+    ]);
+    let lemon = turned(&[(0.0, 0.0, 0.0), (0.5, 0.0, 0.1), (0.0, 0.8, 0.0)]);
+    assert_eq!(unread_by_the_glue(&rod, &frustum), 0, "a frustum");
+    assert!(unread_by_the_glue(&rod, &lemon) > 0, "a lemon");
+}
+
 /// **A touch that the band does not decide is unread in the search for
 /// point touches**: a ball over a face at a gap between the band's zero and
 /// its escalation. What was asked is superseded there, so no escalation
