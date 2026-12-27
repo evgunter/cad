@@ -2649,7 +2649,7 @@ pub(super) fn material_sign<T: Decide + geom_core::CertifiedBounds>(
 /// and for one whose loops do not flatten; the lane's own refusals.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
 // only through QuadLane::certified and never formed at a dual
-pub(super) fn region_cover<T: Decide + geom_core::CertifiedBounds>(
+pub(super) fn region_cover<T: geom_brep::props::EdgeRule + geom_core::CertifiedBounds>(
     body: &Body<T>,
     surface: &Surface<T>,
     members: &[(crate::entity::FaceKey, bool)],
@@ -2719,7 +2719,7 @@ pub(super) fn region_cover<T: Decide + geom_core::CertifiedBounds>(
 /// which is then the lane's to enter.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
 // only through QuadLane::certified and never formed at a dual
-pub(super) fn closed_claim<T: Decide + geom_core::CertifiedBounds>(
+pub(super) fn closed_claim<T: geom_brep::props::EdgeRule + geom_core::CertifiedBounds>(
     surface: &Surface<T>,
     loops: &[super::FlatLoop<T>],
     held: &[Point3<T>],

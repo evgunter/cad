@@ -14784,7 +14784,7 @@ struct CertifiedLanes<T: geom_core::Certifies> {
 impl<T: geom_core::Certifies + geom_core::CertifiedBounds> CertifiedLanes<T> {
     fn held() -> Self
     where
-        T: geom_brep::ScalarLanes,
+        T: geom_brep::props::EdgeRule + geom_brep::ScalarLanes,
     {
         Self {
             quad: crate::props::QuadLane::certified(),

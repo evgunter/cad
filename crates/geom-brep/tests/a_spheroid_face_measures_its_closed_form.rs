@@ -19,16 +19,15 @@ use geom::{Curve3, Ellipse, Frame, SpheroidRadii, Surface, SurfaceKind};
 use geom_brep::FaceSense;
 use geom_brep::props::quad::RoundWindow;
 use geom_brep::props::{
-    FaceContribution, LoopEdge, PropsError, boundary_material_sign, boundary_material_sign_holding,
-    curved_face_holding, curved_face_loops, reads_by_quadrature, require_iso_rectangle,
-    require_one_chart_branch, seam_loops, sphere_region_cover, sphere_region_material_sign,
-    spheroid_face_rounds, state_vertex_points,
+    EdgeRule, FaceContribution, LoopEdge, PropsError, boundary_material_sign,
+    boundary_material_sign_holding, curved_face_holding, curved_face_loops, reads_by_quadrature,
+    require_iso_rectangle, require_one_chart_branch, seam_loops, sphere_region_cover,
+    sphere_region_material_sign, spheroid_face_rounds, state_vertex_points,
 };
 use geom_core::scalar_map::Reads as _;
 use geom_core::test_support::RawEnds as _;
 use geom_core::{
-    Band, Decide, Dual64, DualInterval, Interval, ParamSymbol, Real, Size, Sym, SymBudget, Tol,
-    Vec3,
+    Band, Dual64, DualInterval, Interval, ParamSymbol, Real, Size, Sym, SymBudget, Tol, Vec3,
 };
 
 fn band() -> Band {
@@ -215,7 +214,7 @@ fn lift<T: Real>(v: Vec3<f64>) -> Vec3<T> {
     v3(v.x, v.y, v.z)
 }
 
-impl<T: Decide> Spheroid<T> {
+impl<T: EdgeRule> Spheroid<T> {
     fn surface(&self) -> Surface<T> {
         Surface::Spheroid {
             frame: Frame::new(self.centre(), lift(self.at.k), lift(self.at.x)),
@@ -321,7 +320,7 @@ impl<T: Decide> Spheroid<T> {
     }
 }
 
-fn stated<T: Decide>(edges: Vec<LoopEdge<T>>) -> Vec<LoopEdge<T>> {
+fn stated<T: EdgeRule>(edges: Vec<LoopEdge<T>>) -> Vec<LoopEdge<T>> {
     let points = edges.iter().map(LoopEdge::traversal_start).collect();
     state_vertex_points(edges, points).expect("a vertex per edge")
 }
@@ -576,7 +575,7 @@ fn a_whole_spheroid_is_its_volume_thrice() {
 /// sphere's states no distance of its edges from it, and a spheroid's does.
 #[test]
 fn a_round_spheroid_reads_as_its_sphere() {
-    fn both<T: Decide>(s: &Spheroid<T>, loops: &[Vec<LoopEdge<T>>]) -> [FaceContribution<T>; 2] {
+    fn both<T: EdgeRule>(s: &Spheroid<T>, loops: &[Vec<LoopEdge<T>>]) -> [FaceContribution<T>; 2] {
         let Surface::Spheroid { frame, .. } = s.surface() else {
             unreachable!()
         };
@@ -643,7 +642,7 @@ type Pieced<T> = (
     Vec<Rectangle>,
 );
 
-fn pieced<T: Decide>(s: &Spheroid<T>) -> Vec<Pieced<T>> {
+fn pieced<T: EdgeRule>(s: &Spheroid<T>) -> Vec<Pieced<T>> {
     let (lo, mid, hi) = (At(-0.3), At(0.2), At(0.7));
     let whole = (0.0, TAU);
     let pole = |up: f64| s.centre() + lift::<T>(s.at.k) * (s.radii.1 * T::from_f64(up));
@@ -741,7 +740,7 @@ type Floored = (&'static str, Vec<(f64, Lat)>, f64);
 /// faces are of the three sizes that the sphere has a form of its own for:
 /// over a steradian, short of a radius across, and a thin one that is
 /// neither.
-fn a_parallel_carries_its_derivative<T: Decide>(
+fn a_parallel_carries_its_derivative<T: EdgeRule>(
     moving: impl Fn(f64) -> T,
     read: impl Fn(T) -> (f64, f64),
 ) {
@@ -1317,7 +1316,7 @@ fn a_face_of_parallels_and_meridians_is_the_sum_of_its_rectangles() {
 /// are that far past it where it is positive: a window at its zone's rim, a
 /// notch in one loop at its band's other end, and two windows of one height,
 /// one beside the other.
-fn nearly_met<T: Decide>(s: &Spheroid<T>, polar: f64, long: f64) -> [Vec<Vec<LoopEdge<T>>>; 3] {
+fn nearly_met<T: EdgeRule>(s: &Spheroid<T>, polar: f64, long: f64) -> [Vec<Vec<LoopEdge<T>>>; 3] {
     // The angle along the meridian that `long` is at `v`.
     let past = |v: f64| long / v.sin().hypot(polar * v.cos());
     let (top, low) = (At(1.1 + past(1.1)), At(0.4 - past(0.4)));
@@ -1359,7 +1358,7 @@ fn nearly_met<T: Decide>(s: &Spheroid<T>, polar: f64, long: f64) -> [Vec<Vec<Loo
 /// planes alone.
 #[test]
 fn a_face_whose_edges_meet_has_no_measure() {
-    fn read<T: Decide>(s: &Spheroid<T>, loops: &[Vec<LoopEdge<T>>]) -> Result<(), PropsError> {
+    fn read<T: EdgeRule>(s: &Spheroid<T>, loops: &[Vec<LoopEdge<T>>]) -> Result<(), PropsError> {
         s.measure(loops, FaceSense::ALONG).map(|_| ())
     }
     for polar in [0.01, 0.1, 1.0, 1.5, 10.0, 100.0] {

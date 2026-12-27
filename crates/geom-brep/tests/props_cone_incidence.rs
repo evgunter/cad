@@ -212,7 +212,10 @@ fn build<T: Real>(spec: &Spec) -> Vec<LoopEdge<T>> {
         .collect()
 }
 
-fn measure<T: Decide>(c: &Cone, spec: &Spec) -> Result<(), PropsError> {
+fn measure<T: Decide + geom_brep::props::EdgeRule>(
+    c: &Cone,
+    spec: &Spec,
+) -> Result<(), PropsError> {
     let edges = build::<T>(spec);
     curved_face_loops(
         &c.surface::<T>(),
@@ -769,11 +772,20 @@ mod between_samples {
         }))
     }
 
-    fn verdict<T: Decide>(e: &El, t0: f64, t1: f64) -> Result<(), PropsError> {
+    fn verdict<T: Decide + geom_brep::props::EdgeRule>(
+        e: &El,
+        t0: f64,
+        t1: f64,
+    ) -> Result<(), PropsError> {
         verdict_at::<T>(ALPHA, e, t0, t1)
     }
 
-    fn verdict_at<T: Decide>(alpha: f64, e: &El, t0: f64, t1: f64) -> Result<(), PropsError> {
+    fn verdict_at<T: Decide + geom_brep::props::EdgeRule>(
+        alpha: f64,
+        e: &El,
+        t0: f64,
+        t1: f64,
+    ) -> Result<(), PropsError> {
         let edges: Vec<LoopEdge<T>> = vec![topo::edge(e.curve::<T>(), t0, t1, 0, 0)];
         let s: Surface<T> = Surface::Cone(geom::Cone::at_apex(
             geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),

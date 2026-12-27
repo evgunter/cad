@@ -252,7 +252,9 @@ fn four_winding_rims_bound_no_single_face() {
             })
             .collect()
     }
-    fn measure<T: geom_core::Decide>(senses: [bool; 4]) -> Result<(), PropsError> {
+    fn measure<T: geom_core::Decide + geom_brep::props::EdgeRule>(
+        senses: [bool; 4],
+    ) -> Result<(), PropsError> {
         let loops = rims::<T>(senses);
         let refs: Vec<&[LoopEdge<T>]> = loops.iter().map(Vec::as_slice).collect();
         let s = Surface::Cylinder {
@@ -330,7 +332,9 @@ fn a_loop_of_many_rulings_turns_by_their_own_turns() {
             0,
         )
     }
-    fn measure<T: geom_core::Decide>(with_rim: Option<bool>) -> Result<(), PropsError> {
+    fn measure<T: geom_core::Decide + geom_brep::props::EdgeRule>(
+        with_rim: Option<bool>,
+    ) -> Result<(), PropsError> {
         let radius = 100.0 * eps();
         let (zig, turned) = zig::<T>(radius);
         assert!(turned > 3.5, "the rulings turn {turned} rad between them");
@@ -462,7 +466,7 @@ fn arc_chain<T: geom_core::Decide>(
 /// turn.
 #[test]
 fn rims_in_many_arcs_off_the_axis_measure() {
-    fn band_face<T: geom_core::Decide>(
+    fn band_face<T: geom_core::Decide + geom_brep::props::EdgeRule>(
         radius: f64,
         n: usize,
         gap: f64,
@@ -478,7 +482,7 @@ fn rims_in_many_arcs_off_the_axis_measure() {
         )
         .map(|_| ())
     }
-    fn rect_face<T: geom_core::Decide>(
+    fn rect_face<T: geom_core::Decide + geom_brep::props::EdgeRule>(
         radius: f64,
         n: usize,
         gap: f64,
@@ -547,7 +551,11 @@ fn rims_in_many_arcs_off_the_axis_measure() {
 /// from refusing as winding.
 #[test]
 fn a_seam_cut_wall_with_arcs_off_the_axis_measures() {
-    fn wall<T: geom_core::Decide>(n: usize, off: f64, tilt: f64) -> Result<(), PropsError> {
+    fn wall<T: geom_core::Decide + geom_brep::props::EdgeRule>(
+        n: usize,
+        off: f64,
+        tilt: f64,
+    ) -> Result<(), PropsError> {
         let radius = 1.0;
         let step = TAU / n as f64;
         let at = |u: f64, z: f64| [radius * u.cos(), radius * u.sin(), z];
@@ -646,7 +654,9 @@ fn a_torus_loop_of_many_meridians_turns_by_their_own_turns() {
             0,
         )
     }
-    fn measure<T: geom_core::Decide>(with_parallel: Option<bool>) -> Result<(), PropsError> {
+    fn measure<T: geom_core::Decide + geom_brep::props::EdgeRule>(
+        with_parallel: Option<bool>,
+    ) -> Result<(), PropsError> {
         let (rr, r0) = (100.0 * eps(), 50.0 * eps());
         let lateral = 0.9 * eps();
         let alpha = (lateral / r0).asin();
@@ -778,7 +788,7 @@ fn a_torus_loop_of_many_parallels_turns_by_their_own_turns() {
         })
         .collect();
     let v_end = v_start + n as f64 * step;
-    fn measure<T: geom_core::Decide>(
+    fn measure<T: geom_core::Decide + geom_brep::props::EdgeRule>(
         arcs: &[(P, P, f64, P, f64)],
         (rr, r0): (f64, f64),
         (v_start, v_end): (f64, f64),
@@ -866,7 +876,7 @@ fn a_torus_loop_of_many_parallels_turns_by_their_own_turns() {
 /// left their loop past a whole turn's slack.
 #[test]
 fn torus_chains_of_arcs_off_centre_measure() {
-    fn face<T: geom_core::Decide>(
+    fn face<T: geom_core::Decide + geom_brep::props::EdgeRule>(
         (big, r): (f64, f64),
         vc: f64,
         n: usize,
@@ -985,7 +995,9 @@ fn circles_just_past_the_axis_class_threshold_measure() {
     fn rim<T: geom_core::Decide>(radius: f64, z: f64, ends: (f64, f64)) -> LoopEdge<T> {
         off_arc::<T>(radius, [0.0, 0.0], 0.0, z, ends)
     }
-    fn cylinder_faces<T: geom_core::Decide + geom_core::CertifiedEnclosure>(
+    fn cylinder_faces<
+        T: geom_core::Decide + geom_core::CertifiedEnclosure + geom_brep::props::EdgeRule,
+    >(
         radius: f64,
     ) -> [Result<(), PropsError>; 2] {
         let at = |u: f64, z: f64| [radius * u.cos(), radius * u.sin(), z];
@@ -1011,7 +1023,9 @@ fn circles_just_past_the_axis_class_threshold_measure() {
             ),
         ]
     }
-    fn torus_rect<T: geom_core::Decide + geom_core::CertifiedEnclosure>(
+    fn torus_rect<
+        T: geom_core::Decide + geom_core::CertifiedEnclosure + geom_brep::props::EdgeRule,
+    >(
         (big, r): (f64, f64),
         (v0, v1): (f64, f64),
     ) -> Result<(), PropsError> {
@@ -1074,7 +1088,7 @@ fn circles_just_past_the_axis_class_threshold_measure() {
             want,
         )
     }
-    fn faces<T: geom_core::Decide + geom_core::CertifiedEnclosure>(
+    fn faces<T: geom_core::Decide + geom_core::CertifiedEnclosure + geom_brep::props::EdgeRule>(
         rho: f64,
     ) -> Vec<(String, Result<(), PropsError>)> {
         let [rect, whole] = cylinder_faces::<T>(rho);
@@ -1162,7 +1176,7 @@ fn kgen<T: geom_core::Real>(u: f64, v0: f64, v1: f64) -> LoopEdge<T> {
 fn the_cone_decides_closure_as_the_periodic_charts_do() {
     /// The face's area, its bracket's midpoint after checking the
     /// bracket is within `10⁻⁹` of it.
-    fn face<T: geom_core::Decide + geom_core::CertifiedEnclosure>(
+    fn face<T: geom_core::Decide + geom_core::CertifiedEnclosure + geom_brep::props::EdgeRule>(
         loops: &[Vec<LoopEdge<T>>],
     ) -> Result<f64, PropsError> {
         let refs: Vec<&[LoopEdge<T>]> = loops.iter().map(Vec::as_slice).collect();
@@ -1176,7 +1190,9 @@ fn the_cone_decides_closure_as_the_periodic_charts_do() {
             0.5 * (lo + hi)
         })
     }
-    fn rows<T: geom_core::Decide + geom_core::CertifiedEnclosure>(scalar: &str) {
+    fn rows<T: geom_core::Decide + geom_core::CertifiedEnclosure + geom_brep::props::EdgeRule>(
+        scalar: &str,
+    ) {
         let sa = 0.5_f64.sin();
         let rect = |gap: f64| {
             vec![vec![
@@ -1236,7 +1252,11 @@ fn the_cone_decides_closure_as_the_periodic_charts_do() {
 /// turn about its own centre is carried to the axis at its ends.
 #[test]
 fn a_cone_rim_in_many_arcs_off_the_axis_measures() {
-    fn band_face<T: geom_core::Decide>(n: usize, gap: f64, off: f64) -> Result<(), PropsError> {
+    fn band_face<T: geom_core::Decide + geom_brep::props::EdgeRule>(
+        n: usize,
+        gap: f64,
+        off: f64,
+    ) -> Result<(), PropsError> {
         let (s, c) = 0.5_f64.sin_cos();
         let lower = arc_chain::<T>(s, n, TAU / n as f64, c, (gap, off, 1.0), true);
         let upper = vec![kim::<T>(2.0, TAU, 0.0)];
@@ -1366,14 +1386,14 @@ impl SkewCone {
 
 /// A cone face's area and flux, their brackets' midpoints after checking
 /// each bracket is within `10⁻⁹` of it.
-fn skew_face<T: geom_core::Decide + geom_core::CertifiedEnclosure>(
+fn skew_face<T: geom_core::Decide + geom_core::CertifiedEnclosure + geom_brep::props::EdgeRule>(
     loops: &[Vec<LoopEdge<T>>],
 ) -> Result<(f64, f64), PropsError> {
     face_on(&SkewCone::new(), loops)
 }
 
 /// [`skew_face`] on the cone `c`.
-fn face_on<T: geom_core::Decide + geom_core::CertifiedEnclosure>(
+fn face_on<T: geom_core::Decide + geom_core::CertifiedEnclosure + geom_brep::props::EdgeRule>(
     c: &SkewCone,
     loops: &[Vec<LoopEdge<T>>],
 ) -> Result<(f64, f64), PropsError> {
@@ -1407,7 +1427,9 @@ fn face_on<T: geom_core::Decide + geom_core::CertifiedEnclosure>(
 /// a period off, over `[τ, 2τ]`, measure the same.
 #[test]
 fn a_cone_band_measures_its_frustum_as_its_seamed_rectangle_does() {
-    fn rows<T: geom_core::Decide + geom_core::CertifiedEnclosure>(scalar: &str) {
+    fn rows<T: geom_core::Decide + geom_core::CertifiedEnclosure + geom_brep::props::EdgeRule>(
+        scalar: &str,
+    ) {
         let c = SkewCone::new();
         let (v0, v1) = (1.0, 2.0);
         let sa = 0.5_f64.sin();
@@ -1464,7 +1486,9 @@ fn a_cone_band_measures_its_frustum_as_its_seamed_rectangle_does() {
 /// interval scalar, on the skew cone.
 #[test]
 fn an_apex_cap_with_a_hole_holds_the_apex() {
-    fn rows<T: geom_core::Decide + geom_core::CertifiedEnclosure>(scalar: &str) {
+    fn rows<T: geom_core::Decide + geom_core::CertifiedEnclosure + geom_brep::props::EdgeRule>(
+        scalar: &str,
+    ) {
         let c = SkewCone::new();
         let sa = 0.5_f64.sin();
         let cap = vec![c.rim::<T>(2.0, 0.0, TAU)];
@@ -1531,7 +1555,7 @@ fn reversed<T: geom_core::Real>(l: Vec<LoopEdge<T>>) -> Vec<LoopEdge<T>> {
 
 /// A face of the skew cone at both doors, the flux lane and the material
 /// sign: its area, or the refusal both doors give alike.
-fn skew_doors<T: geom_core::Decide + geom_core::CertifiedEnclosure>(
+fn skew_doors<T: geom_core::Decide + geom_core::CertifiedEnclosure + geom_brep::props::EdgeRule>(
     loops: &[Vec<LoopEdge<T>>],
 ) -> Result<f64, PropsError> {
     let refs: Vec<&[LoopEdge<T>]> = loops.iter().map(Vec::as_slice).collect();
@@ -1558,7 +1582,9 @@ fn skew_doors<T: geom_core::Decide + geom_core::CertifiedEnclosure>(
 ///   wound with it, [`PropsError::RingWoundWithFace`].
 #[test]
 fn a_bands_holes_are_wound_against_it_and_inside_it() {
-    fn rows<T: geom_core::Decide + geom_core::CertifiedEnclosure>(scalar: &str) {
+    fn rows<T: geom_core::Decide + geom_core::CertifiedEnclosure + geom_brep::props::EdgeRule>(
+        scalar: &str,
+    ) {
         let c = SkewCone::new();
         let sa = 0.5_f64.sin();
         let band = || {
@@ -1613,7 +1639,9 @@ fn a_bands_holes_are_wound_against_it_and_inside_it() {
 /// winds, and refuses the rest rather than read them.
 #[test]
 fn a_winding_rim_beside_a_loop_through_the_apex_refuses() {
-    fn rows<T: geom_core::Decide + geom_core::CertifiedEnclosure>(scalar: &str) {
+    fn rows<T: geom_core::Decide + geom_core::CertifiedEnclosure + geom_brep::props::EdgeRule>(
+        scalar: &str,
+    ) {
         let c = SkewCone::new();
         let slit = vec![
             c.generator::<T>(0.0, 0.0, 1.0),
@@ -1648,7 +1676,9 @@ fn a_winding_rim_beside_a_loop_through_the_apex_refuses() {
 /// widest, the interval scalar would escalate.
 #[test]
 fn a_window_from_near_the_apex_measures_its_closed_form() {
-    fn rows<T: geom_core::Decide + geom_core::CertifiedEnclosure>(scalar: &str) {
+    fn rows<T: geom_core::Decide + geom_core::CertifiedEnclosure + geom_brep::props::EdgeRule>(
+        scalar: &str,
+    ) {
         let c = SkewCone::new();
         let sa = 0.5_f64.sin();
         for k in [10.5, 30.0, 100.0] {
@@ -1676,7 +1706,7 @@ fn a_window_from_near_the_apex_measures_its_closed_form() {
 /// interval scalar.
 #[test]
 fn a_metre_spindle_torus_near_its_axis_measures_its_closed_form() {
-    fn face<T: geom_core::Decide + geom_core::CertifiedEnclosure>(
+    fn face<T: geom_core::Decide + geom_core::CertifiedEnclosure + geom_brep::props::EdgeRule>(
         o: [f64; 3],
         (big, r): (f64, f64),
         (v0, v1): (f64, f64),
@@ -1734,7 +1764,9 @@ fn a_metre_spindle_torus_near_its_axis_measures_its_closed_form() {
             0.5 * (lo + hi)
         })
     }
-    fn rows<T: geom_core::Decide + geom_core::CertifiedEnclosure>(scalar: &str) {
+    fn rows<T: geom_core::Decide + geom_core::CertifiedEnclosure + geom_brep::props::EdgeRule>(
+        scalar: &str,
+    ) {
         let (o, big, r) = ([0.3, -0.2, 0.5], 0.8, 1.0);
         for k in [10.5, 11.5, 100.0] {
             let v1 = ((k * eps() - big) / r).acos();
@@ -1769,7 +1801,9 @@ fn a_metre_spindle_torus_near_its_axis_measures_its_closed_form() {
 ///   carried turn read back against the very ends they were read off.
 #[test]
 fn a_steep_wide_frustum_wall_off_the_origin_measures_at_every_eps() {
-    fn rows<T: geom_core::Decide + geom_core::CertifiedEnclosure>(scalar: &str) {
+    fn rows<T: geom_core::Decide + geom_core::CertifiedEnclosure + geom_brep::props::EdgeRule>(
+        scalar: &str,
+    ) {
         let alpha = 1.3_f64;
         let c = SkewCone::posed(alpha, [480.0, -320.0, 1200.0]);
         let sa = alpha.sin();

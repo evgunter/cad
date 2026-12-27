@@ -2,7 +2,7 @@
 id: a-spheroid-face-with-an-edge-aslant-is-not-measured-at-a-dual
 kind: issue
 title: A spheroid face with an edge aslant is not measured at a dual
-status: open
+status: dispatched
 opened: 2026-12-26
 priority: P2
 cost: M

@@ -414,7 +414,7 @@ fn skew_sector<T: Real>() -> (Surface<T>, Vec<LoopEdge<T>>) {
 /// flux lane, at `f64` and at the interval scalar.
 #[test]
 fn a_cone_sector_through_its_apex_measures() {
-    fn both<T: Decide>(scalar: &str) {
+    fn both<T: Decide + geom_brep::props::EdgeRule>(scalar: &str) {
         let (surface, edges) = skew_sector::<T>();
         assert_eq!(
             require_iso_rectangle(&surface, &edges, band()),

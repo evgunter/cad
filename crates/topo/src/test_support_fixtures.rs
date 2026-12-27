@@ -2675,7 +2675,7 @@ pub fn restate_geometry<T: Real>(body: &mut Body<T>, map: impl Fn(Stored, T) -> 
 pub fn stretched_along<T: geom_core::Decide>(
     body: &Body<T>,
     (o, k): (Point3<f64>, Vec3<f64>),
-    ratio: f64,
+    ratio: T,
     tol: Tol,
 ) -> Body<T> {
     use geom::Curve3;
@@ -2683,7 +2683,6 @@ pub fn stretched_along<T: geom_core::Decide>(
     let at = geom_core::test_support::fixture::<T>;
     let o = Point3::new(at(o.x), at(o.y), at(o.z));
     let k = Vec3::new(at(k.x), at(k.y), at(k.z));
-    let ratio = at(ratio);
     let mut out = body.clone();
     let lift = |p: Point3<T>| k * ((ratio - T::one()) * (p - o).dot(k));
     let off = |x: T, at: f64| (x.lo().abs() - at).abs().max((x.hi().abs() - at).abs());
