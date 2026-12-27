@@ -1,0 +1,15 @@
+# Drawn documents at a face that touches itself (never merged)
+
+The counts of PR 11877 and of the tracker rows about it. A crate outside the
+workspace, over the public API of the tree that it stands in: put this
+directory into a checkout of the tree to measure, copy that tree's
+`Cargo.lock` in, and build with `cargo build --bins`.
+
+- `subst_hunt six 0 4000`: 3,782 documents of boxes and wedges, 194 of them with
+  such a face (`SELF`). `cmp6.py old new` compares two trees' output.
+- `hunt <cone|shear|pair|three|twice|spin> 0 300` and
+  `curved <horn|through|thrice|layer|wall|wall2> 0 400` (review A's families):
+  sort the output into `<tag>-<family>.txt`, and `cmpA.py <old tag> <new tag>
+  <family>..` compares.
+- `boxes`: review A's boxes of poses against their members.
+- `mut.py`: the mutants that the rows were seen red under, by `PINCH_MUTANT`.
