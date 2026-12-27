@@ -31,7 +31,7 @@ use profile::{Profile, ProfileLoop, SketchPlane};
 use revolve_common::*;
 use sweep::test_support::finished;
 use sweep::{Extrusion, Revolution, RevolveAxis, extrude, revolve};
-use topo::{Body, PointInSolidError, SolidContainment, point_in_solid};
+use topo::{Body, SolidContainment, point_in_solid};
 
 fn pis(body: &Body<f64>, q: Point3<f64>) -> SolidContainment {
     point_in_solid(body, q, band(), Tol::witness()).unwrap()

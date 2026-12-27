@@ -344,7 +344,7 @@ fn a_cone_severed_by_a_ball_reads_back() {
     let native = less(&cone, &ball);
     assert_eq!(native.solids().count(), 2, "a tip and a base");
     let Ok(StepImport::Solid { body, .. }) =
-        import_step(&written(&native), &ImportOptions::default(), tol())
+        import_step(written(&native), &ImportOptions::default(), tol())
     else {
         panic!("the severed cone imports");
     };
