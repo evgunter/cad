@@ -1452,6 +1452,7 @@ failure-output = "immediate-final"
 #    0.48 s  mesh::all a_filleted_rods_cap_meshes::a_filleted_rod_meshes_whole_and_pierced
 # Threads swept and meshed at one or two δ (a local dev run, 4 vCPUs, beside
 # other rows):
+#    1.2 s   mesh::all a_threads_mesh_runs_along_its_flank::a_cut_thread_closes_against_what_cuts_it (opt 1)
 #    2.0 s   mesh::all a_threads_mesh_runs_along_its_flank::a_flank_closes_against_a_rounded_root
 #    2.3 s   mesh::all a_threads_mesh_runs_along_its_flank::a_rod_of_twenty_turns_is_meshed_at_a_viewers_cost
 #    2.9 s   mesh::all a_threads_mesh_runs_along_its_flank::a_thread_takes_a_thousand_triangles_a_turn
@@ -5743,7 +5744,7 @@ not (
   (binary_id(mesh::all) & test(=a_ring_outside_its_face_refuses::a_pocket_in_a_caps_rim_chords_lens_beside_a_torus_meshes)) |
   (binary_id(mesh::all) & test(=m5_pr11_trimmed::a_wide_tilted_cylinder_meshes_at_every_delta)) |
   (binary_id(mesh::all) & (test(=a_cut_beside_a_bound_cell_meshes::a_barrel_cut_on_a_line_of_its_bound_meshes) | test(=a_cut_beside_a_bound_cell_meshes::a_barrel_cut_a_hair_past_a_line_of_its_bound_meshes_below) | test(=a_cut_beside_a_bound_cell_meshes::a_barrel_cut_a_hair_past_a_line_of_its_bound_meshes_above) | test(=a_cut_beside_a_bound_cell_meshes::a_loft_cut_at_its_own_knot_meshes) | test(=a_cut_beside_a_bound_cell_meshes::a_strip_at_each_end_and_one_along_part_of_a_wall_mesh) | test(=a_cut_beside_a_bound_cell_meshes::a_lattice_past_the_cap_refuses_typed))) |
-  (binary_id(mesh::all) & (test(=a_threads_mesh_runs_along_its_flank::a_flank_closes_against_a_rounded_root) | test(=a_threads_mesh_runs_along_its_flank::a_rod_of_twenty_turns_is_meshed_at_a_viewers_cost) | test(=a_threads_mesh_runs_along_its_flank::a_thread_takes_a_thousand_triangles_a_turn) | test(=a_threads_mesh_runs_along_its_flank::a_threads_mesh_is_within_delta_of_the_thread) | test(=a_threads_mesh_runs_along_its_flank::a_threads_triangles_are_well_shaped))) |
+  (binary_id(mesh::all) & (test(=a_threads_mesh_runs_along_its_flank::a_cut_thread_closes_against_what_cuts_it) | test(=a_threads_mesh_runs_along_its_flank::a_flank_closes_against_a_rounded_root) | test(=a_threads_mesh_runs_along_its_flank::a_rod_of_twenty_turns_is_meshed_at_a_viewers_cost) | test(=a_threads_mesh_runs_along_its_flank::a_thread_takes_a_thousand_triangles_a_turn) | test(=a_threads_mesh_runs_along_its_flank::a_threads_mesh_is_within_delta_of_the_thread) | test(=a_threads_mesh_runs_along_its_flank::a_threads_triangles_are_well_shaped))) |
   (binary_id(mesh::all) & (test(=a_filleted_rods_cap_meshes::a_filleted_tee_meshes) | test(=a_filleted_rods_cap_meshes::a_filleted_rod_meshes_whole_and_pierced))) |
   (binary_id(mesh) & (test(=lens::tests::forty_holes_in_one_lens_clear_in_four_rounds) | test(=lens::tests::the_lens_budget_refuses_typed_when_it_is_spent))) |
   (binary_id(sweep::all) & test(=a_moved_cap_beside_a_tapered_wall_is_the_walls_iso::a_moved_cap_beside_a_tapered_wall_is_the_walls_iso)) |
