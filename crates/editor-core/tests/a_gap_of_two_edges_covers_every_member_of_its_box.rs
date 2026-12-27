@@ -15,12 +15,12 @@ use std::sync::Arc;
 use crate::fixture::{self, Recorder, ename, len, piece, vpiece};
 
 use editor_core::analysis::{BoxAxis, ParamBox};
-use editor_core::drive::assertion_at;
+use editor_core::drive::{SymbolicDials, assertion_at};
 use editor_core::{
     AssertionRelation, AssertionVerdict, CancelToken, CapEnd, Claim, Dimension, Distribution,
     DocEdit, EvalOptions, Evaluation, Formula, FreeVar, LoopProgram, MeasurePrimitive, Node,
-    ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, RoleSeg, SitedRef, Stop,
-    SymbolicDials, UnitSym, ValuePayload, VarDecl, VarName,
+    ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, RoleSeg, SitedRef, Stop, UnitSym,
+    ValuePayload, VarDecl, VarName,
 };
 use geom_core::test_support::RawEnds as _;
 use geom_core::{Interval, Sym, Tol, Turns};

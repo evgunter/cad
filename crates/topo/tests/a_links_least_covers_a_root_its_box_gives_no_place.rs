@@ -252,16 +252,18 @@ fn a_long_edge_beside_a_long_edge_keeps_its_least_and_its_derivative() {
             (x, y)
         })
         .collect();
-    let poses: [(&str, P); 5] = [
-        ("inside", [-0.1, -0.2, -9.0]),
-        ("in the bisector plane", [-0.1, -0.1, -9.0]),
-        ("over a face", [-0.5, 0.01, -9.0]),
-        ("in a face", [-0.5, 0.0, -9.0]),
-        ("past the edge", [0.01, 0.02, -9.0]),
+    // Each pose, and what its derivative along x is between: the nearest
+    // face's normal's, or of two faces or the edge that tie, theirs.
+    let poses: [(&str, P, [f64; 2]); 5] = [
+        ("inside", [-0.1, -0.2, -9.0], [0.8, 0.8]),
+        ("in the bisector plane", [-0.1, -0.1, -9.0], [-0.6, 0.8]),
+        ("over a face", [-0.5, 0.01, -9.0], [-0.6, -0.6]),
+        ("in a face", [-0.5, 0.0, -9.0], [-0.6, 0.6]),
+        ("past the edge", [0.01, 0.02, -9.0], [-0.18, 0.0]),
     ];
     let over = link::<Dual<Interval>>(&profile, false);
     let point = link::<f64>(&profile, false);
-    for (what, a) in poses {
+    for (what, a, [least, most]) in poses {
         let (a, b) = (turned(a), turned([a[0], a[1], -1.0]));
         let want = point.lowest_on((member(a), member(b)), band()).unwrap();
         for w in [0.0, 1e-9, 1e-6] {
@@ -286,11 +288,31 @@ fn a_long_edge_beside_a_long_edge_keeps_its_least_and_its_derivative() {
                 value.hi()
             );
             assert!(
-                slope.lo() >= -1.01 && slope.hi() <= 1.01,
+                slope.lo() >= least - 0.01 && slope.hi() <= most + 0.01,
                 "{what}, {w:e}: the derivative [{:e}, {:e}]",
                 slope.lo(),
                 slope.hi()
             );
         }
+    }
+}
+
+/// **A seam costs nothing**: an edge's faces are held as two wedges each, and
+/// the ray between them is no edge. A segment in a face, along that ray, its
+/// divisors zero but for the box.
+#[test]
+fn a_segment_along_a_seam_keeps_its_least() {
+    let over = link::<Interval>(&SQUARE, true);
+    for w in [1e-9, 1e-6] {
+        let of = |p: P| boxed(p.map(|c| (c - w, c + w)));
+        let got = over
+            .lowest_on((of([-4.0, 0.0, -5.0]), of([-2.0, 0.0, -5.0])), band())
+            .unwrap();
+        assert!(
+            got.lo() >= -16.0 * w && got.lo() <= -w && got.hi() >= w,
+            "{w:e}: [{:e}, {:e}]",
+            got.lo(),
+            got.hi()
+        );
     }
 }
