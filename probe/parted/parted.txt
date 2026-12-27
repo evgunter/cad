@@ -1,0 +1,327 @@
+WS c1609/ [0, 1, 2, 3, 4] [(180.0, 225.0, 0.6086, 0.6581, (0.875, 2.125)), (225.0, 270.0, 0.8429, 0.5039, (1.875, 2.0)), (0.0, 90.0, 0.6957, 0.6667, (0.875, 2.125)), (90.0, 135.0, 0.3205, 0.3174, (1.25, 2.375)), (90.0, 180.0, 0.2636, 0.2801, (1.875, 2.25))]
+c1609/+1 Union BODY 38d39737/66cc430d n9 f11 r0
+c1609/+2 Union BODY 8013c1de/47d58eba n10 f16 r0
+c1609/+3 Union BODY 183ad49a/0399a51c n14 f21 r0
+c1609/+4 Union BODY 3d093815/aacfdd18 n16 f25 r0
+PARTS c1609/ 1 ok
+c1609/ls Union ERR Escalated(AskedReading { decision: Coincidence(Sectors, Moot), diag: Indeterminate { margin: MarginDiag(Value(#.#, Some(Rejection { sign: Some(Zero), passes: NonZero }), ZeroWord(#))), terminal_sliver: false, band: Band { zero: #e-#, escalate: #e-# }, predicat
+c1609/sl Union BODY 6acf74ce vol Ok(54.33748307750172)
+c1609/ls Intersect BODY 2ec11bdf vol Ok(0.19577726924807715)
+c1609/sl Intersect BODY 0c23b2b1 vol Ok(0.19577726924807715)
+ORDER c1609/sl Intersect [0, 1, 7, 6, 2, 4, 5, 3] of BODY 0c23b2b1 vol Ok(0.19577726924807715) gives BODY 0c23b2b1 vol Ok(0.19577726924807712)
+ORDER c1609/sl Intersect [7, 3, 6, 4, 2, 5, 0, 1] of BODY 0c23b2b1 vol Ok(0.19577726924807715) gives BODY 0c23b2b1 vol Ok(0.19577726924807712)
+ORDER c1609/sl Intersect [3, 6, 4, 0, 5, 1, 2, 7] of BODY 0c23b2b1 vol Ok(0.19577726924807715) gives BODY 0c23b2b1 vol Ok(0.19577726924807712)
+ORDER c1609/sl Intersect [4, 6, 2, 5, 1, 7, 3, 0] of BODY 0c23b2b1 vol Ok(0.19577726924807715) gives BODY 0c23b2b1 vol Ok(0.19577726924807712)
+ORDER c1609/sl Intersect [5, 3, 2, 0, 6, 4, 1, 7] of BODY 0c23b2b1 vol Ok(0.19577726924807715) gives BODY 0c23b2b1 vol Ok(0.19577726924807712)
+ORDER c1609/sl Intersect [2, 5, 0, 6, 4, 1, 7, 3] of BODY 0c23b2b1 vol Ok(0.19577726924807715) gives BODY 0c23b2b1 vol Ok(0.19577726924807712)
+ORDER c1609/sl Intersect [3, 4, 7, 6, 2, 5, 1, 0] of BODY 0c23b2b1 vol Ok(0.19577726924807715) gives BODY 0c23b2b1 vol Ok(0.19577726924807712)
+ORDER c1609/sl Intersect [6, 3, 2, 4, 5, 0, 7, 1] of BODY 0c23b2b1 vol Ok(0.19577726924807715) gives BODY 0c23b2b1 vol Ok(0.19577726924807712)
+ORDER c1609/sl Intersect [5, 0, 1, 4, 2, 3, 7, 6] of BODY 0c23b2b1 vol Ok(0.19577726924807715) gives BODY 0c23b2b1 vol Ok(0.19577726924807712)
+ORDER c1609/sl Intersect [3, 1, 6, 4, 7, 0, 5, 2] of BODY 0c23b2b1 vol Ok(0.19577726924807715) gives BODY 0c23b2b1 vol Ok(0.19577726924807712)
+ORDER c1609/sl Intersect [2, 5, 7, 0, 4, 1, 6, 3] of BODY 0c23b2b1 vol Ok(0.19577726924807715) gives BODY 0c23b2b1 vol Ok(0.19577726924807712)
+ORDER c1609/sl Intersect [6, 1, 3, 2, 4, 5, 7, 0] of BODY 0c23b2b1 vol Ok(0.19577726924807715) gives BODY 0c23b2b1 vol Ok(0.19577726924807712)
+ORDER c1609/sl Intersect [6, 3, 5, 4, 7, 2, 1, 0] of BODY 0c23b2b1 vol Ok(0.19577726924807715) gives BODY 0c23b2b1 vol Ok(0.19577726924807712)
+ORDER c1609/sl Intersect [7, 5, 2, 6, 1, 4, 0, 3] of BODY 0c23b2b1 vol Ok(0.19577726924807715) gives BODY 0c23b2b1 vol Ok(0.19577726924807712)
+ORDER c1609/sl Intersect [1, 3, 7, 5, 2, 6, 0, 4] of BODY 0c23b2b1 vol Ok(0.19577726924807715) gives BODY 0c23b2b1 vol Ok(0.19577726924807712)
+ORDER c1609/sl Intersect [0, 4, 3, 6, 2, 5, 1, 7] of BODY 0c23b2b1 vol Ok(0.19577726924807715) gives BODY 0c23b2b1 vol Ok(0.19577726924807712)
+ORDER c1609/sl Intersect [3, 1, 0, 6, 7, 5, 4, 2] of BODY 0c23b2b1 vol Ok(0.19577726924807715) gives BODY 0c23b2b1 vol Ok(0.19577726924807712)
+ORDER c1609/sl Intersect [7, 0, 5, 6, 3, 2, 4, 1] of BODY 0c23b2b1 vol Ok(0.19577726924807715) gives BODY 0c23b2b1 vol Ok(0.19577726924807712)
+ORDER c1609/sl Intersect [3, 6, 4, 5, 0, 2, 1, 7] of BODY 0c23b2b1 vol Ok(0.19577726924807715) gives BODY 0c23b2b1 vol Ok(0.19577726924807712)
+ORDER c1609/sl Intersect [4, 6, 5, 2, 3, 1, 0, 7] of BODY 0c23b2b1 vol Ok(0.19577726924807715) gives BODY 0c23b2b1 vol Ok(0.19577726924807712)
+ORDER c1609/sl Intersect [4, 2, 0, 3, 5, 7, 6, 1] of BODY 0c23b2b1 vol Ok(0.19577726924807715) gives BODY 0c23b2b1 vol Ok(0.19577726924807712)
+ORDER c1609/sl Intersect [3, 2, 0, 6, 4, 7, 1, 5] of BODY 0c23b2b1 vol Ok(0.19577726924807715) gives BODY 0c23b2b1 vol Ok(0.19577726924807712)
+ORDER c1609/sl Intersect [0, 2, 4, 7, 1, 3, 5, 6] of BODY 0c23b2b1 vol Ok(0.19577726924807715) gives BODY 0c23b2b1 vol Ok(0.19577726924807712)
+ORDER c1609/sl Intersect [6, 0, 1, 4, 2, 3, 7, 5] of BODY 0c23b2b1 vol Ok(0.19577726924807715) gives BODY 0c23b2b1 vol Ok(0.19577726924807712)
+ORDER c1609/sl Intersect [5, 4, 3, 2, 7, 1, 6, 0] of BODY 0c23b2b1 vol Ok(0.19577726924807715) gives BODY 0c23b2b1 vol Ok(0.19577726924807712)
+c1609/ls Subtract BODY fbe67c26 vol Ok(0.33748307750171413)
+c1609/sl Subtract BODY b303a2bf vol Ok(53.80422273075192)
+WS c623/ [0, 1, 2, 3, 4] [(90.0, 180.0, 0.6928, 0.6954, (1.0, 2.25)), (270.0, 360.0, 0.3244, 0.6109, (0.75, 1.125)), (0.0, 90.0, 0.7801, 0.5404, (1.25, 1.75)), (135.0, 225.0, 0.2893, 0.6999, (2.0, 2.875)), (315.0, 360.0, 0.3596, 0.5627, (1.625, 2.25))]
+c623/+1 Union BODY 4e253326/435a69cc n8 f10 r0
+c623/+2 Union BODY 52bea0d2/736c90a6 n11 f13 r0
+c623/+3 Union BODY 8d265e6d/94b42642 n16 f18 r0
+c623/+4 Union BODY 14ad1185/e65135b5 n18 f23 r0
+PARTS c623/ 3 ok
+c623/ls Union ERR Escalated(AskedReading { decision: Coincidence(Sectors, Moot), diag: Indeterminate { margin: MarginDiag(Value(#.#, Some(Rejection { sign: Some(Zero), passes: NonZero }), ZeroWord(#))), terminal_sliver: false, band: Band { zero: #e-#, escalate: #e-# }, predicat
+c623/sl Union BODY 66e41202 vol Ok(54.42500512269175)
+c623/ls Intersect BODY 8d24a7c2 vol Ok(0.14454865763285432)
+ORDER c623/ls Intersect [7, 2, 8, 5, 6, 3, 4, 0, 9, 1] of BODY 8d24a7c2 vol Ok(0.14454865763285432) gives BODY 8d24a7c2 vol Ok(0.1445486576328543)
+ORDER c623/ls Intersect [9, 8, 3, 2, 5, 7, 0, 1, 4, 6] of BODY 8d24a7c2 vol Ok(0.14454865763285432) gives BODY 8d24a7c2 vol Ok(0.1445486576328543)
+ORDER c623/ls Intersect [6, 2, 4, 8, 1, 9, 7, 5, 3, 0] of BODY 8d24a7c2 vol Ok(0.14454865763285432) gives BODY 8d24a7c2 vol Ok(0.1445486576328543)
+ORDER c623/ls Intersect [8, 6, 5, 1, 4, 9, 3, 7, 2, 0] of BODY 8d24a7c2 vol Ok(0.14454865763285432) gives BODY 8d24a7c2 vol Ok(0.1445486576328543)
+ORDER c623/ls Intersect [7, 5, 6, 4, 0, 1, 2, 8, 9, 3] of BODY 8d24a7c2 vol Ok(0.14454865763285432) gives BODY 8d24a7c2 vol Ok(0.1445486576328543)
+ORDER c623/ls Intersect [7, 1, 4, 9, 5, 2, 3, 6, 0, 8] of BODY 8d24a7c2 vol Ok(0.14454865763285432) gives BODY 8d24a7c2 vol Ok(0.1445486576328543)
+ORDER c623/ls Intersect [3, 6, 9, 0, 8, 1, 2, 7, 5, 4] of BODY 8d24a7c2 vol Ok(0.14454865763285432) gives BODY 8d24a7c2 vol Ok(0.1445486576328543)
+c623/sl Intersect BODY 54ce5360 vol Ok(0.14454865763285432)
+ORDER c623/sl Intersect [14, 15, 16, 11, 3, 7, 13, 17, 2, 8, 5, 0, 4, 6, 10, 1, 9, 12] of BODY 54ce5360 vol Ok(0.14454865763285432) gives BODY 54ce5360 vol Ok(0.1445486576328543)
+ORDER c623/sl Intersect [14, 9, 3, 4, 1, 5, 13, 6, 7, 8, 11, 2, 16, 10, 0, 12, 17, 15] of BODY 54ce5360 vol Ok(0.14454865763285432) gives BODY 54ce5360 vol Ok(0.1445486576328543)
+ORDER c623/sl Intersect [14, 2, 0, 15, 12, 17, 8, 1, 4, 13, 9, 5, 11, 3, 7, 10, 6, 16] of BODY 54ce5360 vol Ok(0.14454865763285432) gives BODY 54ce5360 vol Ok(0.1445486576328543)
+ORDER c623/sl Intersect [14, 12, 3, 4, 9, 5, 15, 0, 8, 2, 17, 6, 11, 16, 13, 1, 10, 7] of BODY 54ce5360 vol Ok(0.14454865763285432) gives BODY 54ce5360 vol Ok(0.1445486576328543)
+ORDER c623/sl Intersect [17, 6, 12, 11, 15, 1, 2, 5, 4, 3, 16, 10, 9, 7, 0, 14, 13, 8] of BODY 54ce5360 vol Ok(0.14454865763285432) gives BODY 54ce5360 vol Ok(0.1445486576328543)
+ORDER c623/sl Intersect [3, 8, 11, 17, 2, 16, 0, 1, 10, 6, 5, 9, 4, 7, 15, 13, 14, 12] of BODY 54ce5360 vol Ok(0.14454865763285432) gives BODY 54ce5360 vol Ok(0.1445486576328543)
+ORDER c623/sl Intersect [13, 17, 11, 12, 9, 6, 7, 2, 4, 16, 15, 8, 3, 5, 14, 1, 10, 0] of BODY 54ce5360 vol Ok(0.14454865763285432) gives BODY 54ce5360 vol Ok(0.1445486576328543)
+ORDER c623/sl Intersect [13, 10, 12, 8, 9, 0, 16, 17, 1, 15, 11, 5, 2, 7, 3, 6, 14, 4] of BODY 54ce5360 vol Ok(0.14454865763285432) gives BODY 54ce5360 vol Ok(0.1445486576328543)
+ORDER c623/sl Intersect [11, 12, 1, 14, 3, 5, 7, 17, 2, 15, 4, 13, 8, 10, 6, 0, 16, 9] of BODY 54ce5360 vol Ok(0.14454865763285432) gives BODY 54ce5360 vol Ok(0.1445486576328543)
+ORDER c623/sl Intersect [13, 14, 15, 4, 10, 1, 17, 8, 12, 9, 16, 5, 3, 0, 2, 7, 11, 6] of BODY 54ce5360 vol Ok(0.14454865763285432) gives BODY 54ce5360 vol Ok(0.1445486576328543)
+ORDER c623/sl Intersect [3, 1, 12, 6, 0, 13, 5, 7, 16, 17, 11, 15, 10, 2, 8, 14, 4, 9] of BODY 54ce5360 vol Ok(0.14454865763285432) gives BODY 54ce5360 vol Ok(0.1445486576328543)
+ORDER c623/sl Intersect [5, 4, 15, 8, 1, 16, 10, 9, 2, 3, 0, 6, 12, 7, 17, 13, 11, 14] of BODY 54ce5360 vol Ok(0.14454865763285432) gives BODY 54ce5360 vol Ok(0.1445486576328543)
+ORDER c623/sl Intersect [10, 6, 4, 16, 11, 1, 5, 3, 12, 14, 2, 8, 9, 7, 13, 17, 15, 0] of BODY 54ce5360 vol Ok(0.14454865763285432) gives BODY 54ce5360 vol Ok(0.1445486576328543)
+c623/ls Subtract BODY 298ad512 vol Ok(0.4250051226917586)
+ORDER c623/ls Subtract [6, 2, 9, 0, 4, 7, 8, 1, 3, 5] of BODY 298ad512 vol Ok(0.4250051226917586) gives BODY 298ad512 vol Ok(0.42500512269175855)
+ORDER c623/ls Subtract [5, 6, 4, 1, 8, 9, 2, 3, 7, 0] of BODY 298ad512 vol Ok(0.4250051226917586) gives BODY 298ad512 vol Ok(0.42500512269175855)
+ORDER c623/ls Subtract [9, 8, 1, 0, 6, 4, 3, 5, 2, 7] of BODY 298ad512 vol Ok(0.4250051226917586) gives BODY 298ad512 vol Ok(0.42500512269175855)
+ORDER c623/ls Subtract [2, 3, 5, 0, 1, 4, 7, 8, 9, 6] of BODY 298ad512 vol Ok(0.4250051226917586) gives BODY 298ad512 vol Ok(0.42500512269175855)
+ORDER c623/ls Subtract [3, 7, 4, 1, 2, 9, 0, 5, 6, 8] of BODY 298ad512 vol Ok(0.4250051226917586) gives BODY 298ad512 vol Ok(0.42500512269175855)
+ORDER c623/ls Subtract [2, 7, 5, 6, 1, 3, 8, 9, 4, 0] of BODY 298ad512 vol Ok(0.4250051226917586) gives BODY 298ad512 vol Ok(0.42500512269175855)
+ORDER c623/ls Subtract [6, 2, 1, 5, 7, 8, 0, 9, 4, 3] of BODY 298ad512 vol Ok(0.4250051226917586) gives BODY 298ad512 vol Ok(0.42500512269175855)
+ORDER c623/ls Subtract [1, 2, 0, 3, 6, 4, 5, 7, 8, 9] of BODY 298ad512 vol Ok(0.4250051226917586) gives BODY 298ad512 vol Ok(0.42500512269175855)
+ORDER c623/ls Subtract [8, 2, 9, 3, 1, 6, 0, 7, 4, 5] of BODY 298ad512 vol Ok(0.4250051226917586) gives BODY 298ad512 vol Ok(0.42500512269175855)
+ORDER c623/ls Subtract [2, 9, 8, 1, 6, 7, 0, 3, 4, 5] of BODY 298ad512 vol Ok(0.4250051226917586) gives BODY 298ad512 vol Ok(0.42500512269175855)
+ORDER c623/ls Subtract [1, 6, 7, 8, 2, 3, 9, 0, 5, 4] of BODY 298ad512 vol Ok(0.4250051226917586) gives BODY 298ad512 vol Ok(0.42500512269175855)
+ORDER c623/ls Subtract [7, 3, 6, 0, 8, 4, 9, 1, 2, 5] of BODY 298ad512 vol Ok(0.4250051226917586) gives BODY 298ad512 vol Ok(0.42500512269175855)
+ORDER c623/ls Subtract [2, 0, 6, 4, 9, 1, 3, 8, 5, 7] of BODY 298ad512 vol Ok(0.4250051226917586) gives BODY 298ad512 vol Ok(0.42500512269175855)
+ORDER c623/ls Subtract [7, 1, 4, 6, 8, 0, 3, 5, 2, 9] of BODY 298ad512 vol Ok(0.4250051226917586) gives BODY 298ad512 vol Ok(0.42500512269175855)
+ORDER c623/ls Subtract [8, 7, 5, 2, 4, 3, 1, 0, 9, 6] of BODY 298ad512 vol Ok(0.4250051226917586) gives BODY 298ad512 vol Ok(0.42500512269175855)
+ORDER c623/ls Subtract [9, 2, 4, 1, 0, 8, 6, 5, 3, 7] of BODY 298ad512 vol Ok(0.4250051226917586) gives BODY 298ad512 vol Ok(0.42500512269175855)
+ORDER c623/ls Subtract [6, 5, 7, 9, 0, 8, 2, 4, 3, 1] of BODY 298ad512 vol Ok(0.4250051226917586) gives BODY 298ad512 vol Ok(0.42500512269175855)
+ORDER c623/ls Subtract [1, 6, 2, 3, 9, 8, 7, 4, 0, 5] of BODY 298ad512 vol Ok(0.4250051226917586) gives BODY 298ad512 vol Ok(0.42500512269175855)
+ORDER c623/ls Subtract [2, 4, 1, 9, 0, 6, 8, 7, 5, 3] of BODY 298ad512 vol Ok(0.4250051226917586) gives BODY 298ad512 vol Ok(0.42500512269175855)
+ORDER c623/ls Subtract [3, 6, 5, 7, 2, 8, 1, 0, 4, 9] of BODY 298ad512 vol Ok(0.4250051226917586) gives BODY 298ad512 vol Ok(0.42500512269175855)
+c623/sl Subtract BODY 59de58e9 vol Ok(53.85545134236714)
+frame Subtract BODY 34dbacd9/3a9f7f13 n10 f10 r2
+fp lump Union BODY b3d67a02/0260fd36 n14 f16 r2
+fp stands lump-plate Union ERR ResultInvalid { findings: NotFinished { findings: [RingMeetsOuter { face: FaceKey(#v#), ring: LoopKey(#v#), contact: VertexOnEdge { ring_vertex: VertexKey(#v#), outer_edge: EdgeKey(#v#) } }] } }
+fp stands plate-lump Union ERR ResultInvalid { findings: NotFinished { findings: [RingMeetsOuter { face: FaceKey(#v#), ring: LoopKey(#v#), contact: VertexOnEdge { ring_vertex: VertexKey(#v#), outer_edge: EdgeKey(#v#) } }] } }
+fp stands lump-plate Intersect EMPTY
+fp stands plate-lump Intersect EMPTY
+fp stands lump-plate Subtract BODY 5b3ab0f0/0260fd36 n14 f16 r2
+fp stands plate-lump Subtract BODY dadc9fec/e9a0141c n6 f6 r0
+fp flush lump-plate Union BODY 836c4eb7/e9a0141c n6 f6 r0
+fp flush plate-lump Union BODY cee91edf/e9a0141c n6 f6 r0
+fp flush lump-plate Intersect BODY 9c1aedcc/0260fd36 n14 f16 r2
+fp flush plate-lump Intersect BODY d14bbbf2/0260fd36 n14 f16 r2
+fp flush lump-plate Subtract EMPTY
+fp flush plate-lump Subtract ERR ResultInvalid { findings: NotFinished { findings: [RingMeetsOuter { face: FaceKey(#v#), ring: LoopKey(#v#), contact: Vertex { ring_vertex: VertexKey(#v#), outer_vertex: VertexKey(#v#) } }] } }
+pf lump Union BODY e04c813f/0260fd36 n14 f16 r2
+pf stands lump-plate Union ERR ResultInvalid { findings: NotFinished { findings: [RingMeetsOuter { face: FaceKey(#v#), ring: LoopKey(#v#), contact: VertexOnEdge { ring_vertex: VertexKey(#v#), outer_edge: EdgeKey(#v#) } }] } }
+pf stands plate-lump Union ERR ResultInvalid { findings: NotFinished { findings: [RingMeetsOuter { face: FaceKey(#v#), ring: LoopKey(#v#), contact: VertexOnEdge { ring_vertex: VertexKey(#v#), outer_edge: EdgeKey(#v#) } }] } }
+pf stands lump-plate Intersect EMPTY
+pf stands plate-lump Intersect EMPTY
+pf stands lump-plate Subtract BODY 5b3ab0f0/0260fd36 n14 f16 r2
+pf stands plate-lump Subtract BODY dadc9fec/e9a0141c n6 f6 r0
+pf flush lump-plate Union BODY 836c4eb7/e9a0141c n6 f6 r0
+pf flush plate-lump Union BODY cee91edf/e9a0141c n6 f6 r0
+pf flush lump-plate Intersect BODY 9c1aedcc/0260fd36 n14 f16 r2
+pf flush plate-lump Intersect BODY d14bbbf2/0260fd36 n14 f16 r2
+pf flush lump-plate Subtract EMPTY
+pf flush plate-lump Subtract ERR ResultInvalid { findings: NotFinished { findings: [RingMeetsOuter { face: FaceKey(#v#), ring: LoopKey(#v#), contact: Vertex { ring_vertex: VertexKey(#v#), outer_vertex: VertexKey(#v#) } }] } }
+WS wlong/461/ [0, 1, 2, 3, 4, 5, 6] [(270.0, 360.0, 0.38364441521333503, 0.6103787299394627, (0.5, 1.875)), (0.0, 45.0, 0.4823135083808968, 0.7097435026851233, (1.625, 2.375)), (315.0, 405.0, 0.5829275515641821, 0.8208216616879944, (1.625, 2.25)), (135.0, 225.0, 0.5975042715841088, 0.472872661981389, (1.0, 2.125)), (225.0, 270.0, 0.5224578133604934, 0.6462274212227703, (1.5, 2.75)), (180.0, 225.0, 0.3503196312229106, 0.580280470771342, (1.375, 2.25)), (0.0, 45.0, 0.8282083171077838, 0.5782211196448532, (1.875, 2.5))]
+wlong/461/+1 Union BODY 3af79a03/2c3651ba n9 f10 r0
+wlong/461/+2 Union BODY 646de62f/f7c1c704 n12 f17 r0
+wlong/461/+3 Union BODY ce1ac862/7bed5222 n15 f22 r0
+wlong/461/+4 Union BODY e118d1d1/62a88c62 n18 f27 r0
+wlong/461/+5 Union BODY 1af80331/45e6f2f0 n20 f31 r0
+wlong/461/+6 Union BODY 9391b975/f2bc5f4b n22 f35 r0
+PARTS wlong/461/ 4 ok
+wlong/461/ls Union ERR Escalated(AskedReading { decision: Coincidence(Sectors, Moot), diag: Indeterminate { margin: MarginDiag(Value(#.#, Some(Rejection { sign: Some(Zero), passes: NonZero }), ZeroWord(#))), terminal_sliver: false, band: Band { zero: #e-#, escalate: #e-# }, predicat
+wlong/461/sl Union BODY f3f60599 vol Ok(54.23826700472801)
+wlong/461/ls Intersect ERR ResultInvalid { findings: NotFinished { findings: [UnrecordedContact { contact: EdgeEdgeOverlap { a: EdgeKey(#v#), b: EdgeKey(#v#) }, witness: "(#.#, #.#, #.#)", margin: None }, UnrecordedContact { contact: VertexOnEdge { vertex: VertexKey(#v#), edge: EdgeKey(
+wlong/461/sl Intersect ERR Escalated(AskedReading { decision: Coincidence(Sectors, Moot), diag: Indeterminate { margin: MarginDiag(Value(#.#, Some(Rejection { sign: Some(Zero), passes: NonZero }), ZeroWord(#))), terminal_sliver: false, band: Band { zero: #e-#, escalate: #e-# }, predicat
+wlong/461/ls Subtract BODY 013f0ea1 vol Ok(0.2382670047280203)
+ORDER wlong/461/ls Subtract [6, 3, 10, 8, 7, 9, 2, 5, 4, 0, 11, 13, 12, 1] of BODY 013f0ea1 vol Ok(0.2382670047280203) gives BODY 013f0ea1 vol Ok(0.23826700472802032)
+ORDER wlong/461/ls Subtract [13, 0, 11, 7, 9, 10, 5, 8, 12, 1, 6, 4, 3, 2] of BODY 013f0ea1 vol Ok(0.2382670047280203) gives BODY 013f0ea1 vol Ok(0.23826700472802032)
+ORDER wlong/461/ls Subtract [13, 6, 9, 11, 8, 1, 3, 7, 0, 10, 4, 2, 12, 5] of BODY 013f0ea1 vol Ok(0.2382670047280203) gives BODY 013f0ea1 vol Ok(0.23826700472802034)
+ORDER wlong/461/ls Subtract [8, 2, 12, 5, 13, 1, 6, 10, 0, 3, 7, 11, 4, 9] of BODY 013f0ea1 vol Ok(0.2382670047280203) gives BODY 013f0ea1 vol Ok(0.23826700472802032)
+ORDER wlong/461/ls Subtract [7, 0, 4, 5, 2, 10, 12, 9, 1, 6, 13, 11, 3, 8] of BODY 013f0ea1 vol Ok(0.2382670047280203) gives BODY 013f0ea1 vol Ok(0.23826700472802032)
+ORDER wlong/461/ls Subtract [7, 11, 13, 9, 0, 3, 4, 1, 8, 12, 5, 2, 10, 6] of BODY 013f0ea1 vol Ok(0.2382670047280203) gives BODY 013f0ea1 vol Ok(0.23826700472802032)
+wlong/461/sl Subtract ERR Escalated(AskedReading { decision: Coincidence(Sectors, Moot), diag: Indeterminate { margin: MarginDiag(Value(#.#, Some(Rejection { sign: Some(Zero), passes: NonZero }), ZeroWord(#))), terminal_sliver: false, band: Band { zero: #e-#, escalate: #e-# }, predicat
+WS wlong/818/ [0, 1, 2, 3, 4] [(270.0, 315.0, 0.2556539473980678, 0.6679465529222963, (1.125, 2.0)), (45.0, 90.0, 0.4696276567390911, 0.5045268924709172, (1.5, 1.875)), (0.0, 90.0, 0.337938590031939, 0.30604735292140456, (1.625, 2.25)), (180.0, 270.0, 0.28292710917203384, 0.30769008272100895, (1.125, 2.25)), (90.0, 180.0, 0.7777457271523355, 0.5642116385276373, (0.625, 1.75))]
+wlong/818/+1 Union BODY ecc5ba3a/23f683f8 n9 f10 r0
+wlong/818/+2 Union BODY 544e1d53/52c24bfc n13 f14 r0
+wlong/818/+3 Union BODY a0d23253/daad20b3 n14 f17 r0
+wlong/818/+4 Union BODY da0a78ad/a2af64f3 n17 f22 r0
+PARTS wlong/818/ 1 ok
+wlong/818/ls Union ERR Escalated(AskedReading { decision: Coincidence(Sectors, Moot), diag: Indeterminate { margin: MarginDiag(Value(#.#, Some(Rejection { sign: Some(Zero), passes: NonZero }), ZeroWord(#))), terminal_sliver: false, band: Band { zero: #e-#, escalate: #e-# }, predicat
+wlong/818/sl Union BODY 1a1ea2ee vol Ok(54.30442290808221)
+wlong/818/ls Intersect BODY c0c411b4 vol Ok(0.10179496083721178)
+wlong/818/sl Intersect BODY 6b7d7495 vol Ok(0.10179496083721178)
+ORDER wlong/818/sl Intersect [4, 0, 3, 6, 5, 8, 1, 7, 2] of BODY 6b7d7495 vol Ok(0.10179496083721178) gives BODY 6b7d7495 vol Ok(0.10179496083721179)
+ORDER wlong/818/sl Intersect [5, 3, 8, 7, 0, 1, 4, 2, 6] of BODY 6b7d7495 vol Ok(0.10179496083721178) gives BODY 6b7d7495 vol Ok(0.10179496083721179)
+ORDER wlong/818/sl Intersect [2, 0, 8, 1, 6, 7, 5, 3, 4] of BODY 6b7d7495 vol Ok(0.10179496083721178) gives BODY 6b7d7495 vol Ok(0.10179496083721179)
+ORDER wlong/818/sl Intersect [5, 8, 7, 1, 0, 6, 3, 2, 4] of BODY 6b7d7495 vol Ok(0.10179496083721178) gives BODY 6b7d7495 vol Ok(0.10179496083721179)
+ORDER wlong/818/sl Intersect [4, 5, 2, 8, 7, 0, 1, 3, 6] of BODY 6b7d7495 vol Ok(0.10179496083721178) gives BODY 6b7d7495 vol Ok(0.10179496083721179)
+ORDER wlong/818/sl Intersect [1, 3, 2, 7, 5, 0, 8, 4, 6] of BODY 6b7d7495 vol Ok(0.10179496083721178) gives BODY 6b7d7495 vol Ok(0.10179496083721179)
+ORDER wlong/818/sl Intersect [1, 2, 4, 3, 8, 0, 7, 6, 5] of BODY 6b7d7495 vol Ok(0.10179496083721178) gives BODY 6b7d7495 vol Ok(0.10179496083721179)
+ORDER wlong/818/sl Intersect [3, 2, 1, 0, 5, 7, 4, 6, 8] of BODY 6b7d7495 vol Ok(0.10179496083721178) gives BODY 6b7d7495 vol Ok(0.10179496083721179)
+ORDER wlong/818/sl Intersect [8, 6, 7, 5, 0, 1, 2, 4, 3] of BODY 6b7d7495 vol Ok(0.10179496083721178) gives BODY 6b7d7495 vol Ok(0.10179496083721179)
+ORDER wlong/818/sl Intersect [7, 4, 3, 0, 2, 6, 5, 1, 8] of BODY 6b7d7495 vol Ok(0.10179496083721178) gives BODY 6b7d7495 vol Ok(0.10179496083721179)
+wlong/818/ls Subtract BODY d0008330 vol Ok(0.3044229080821924)
+wlong/818/sl Subtract BODY 641a2b11 vol Ok(53.89820503916278)
+WS wlong/1449/ [0, 1, 2, 3, 4, 5, 6] [(180.0, 225.0, 0.4463952148127006, 0.31639934551320664, (0.5, 1.25)), (90.0, 135.0, 0.748106784301565, 0.281691176229295, (1.875, 3.25)), (225.0, 315.0, 0.4912561221956872, 0.5543726689467785, (1.5, 2.625)), (315.0, 360.0, 0.6917866655756526, 0.47129362859202506, (0.5, 1.75)), (180.0, 225.0, 0.44369104583938457, 0.458524265042598, (1.25, 1.375)), (0.0, 90.0, 0.409557785729899, 0.5594475004266214, (0.625, 1.5)), (180.0, 225.0, 0.3922678683359193, 0.6350560116842394, (0.875, 2.125))]
+wlong/1449/+1 Union BODY 48faae8b/a453df74 n10 f10 r0
+wlong/1449/+2 Union BODY 3d465ead/53be9771 n14 f15 r0
+wlong/1449/+3 Union BODY 3b6b95f9/ef2a5cf1 n16 f20 r0
+wlong/1449/+4 Union BODY 6cf0cca9/e882455a n18 f23 r0
+wlong/1449/+5 Union BODY 2319db3a/ea99a0e0 n21 f27 r0
+wlong/1449/+6 Union BODY 125b14b0/9d445a20 n23 f29 r0
+PARTS wlong/1449/ 4 ok
+wlong/1449/ls Union ERR Escalated(AskedReading { decision: Coincidence(Sectors, Moot), diag: Indeterminate { margin: MarginDiag(Value(#.#, Some(Rejection { sign: Some(Zero), passes: NonZero }), ZeroWord(#))), terminal_sliver: false, band: Band { zero: #e-#, escalate: #e-# }, predicat
+wlong/1449/sl Union BODY a5adc0ae vol Ok(54.20268855011159)
+wlong/1449/ls Intersect BODY b4dbcd76 vol Ok(0.42692151515064997)
+wlong/1449/sl Intersect ERR Escalated(AskedReading { decision: Coincidence(Sectors, Moot), diag: Indeterminate { margin: MarginDiag(Value(#.#, Some(Rejection { sign: Some(Zero), passes: NonZero }), ZeroWord(#))), terminal_sliver: false, band: Band { zero: #e-#, escalate: #e-# }, predicat
+wlong/1449/ls Subtract BODY 758ee84e vol Ok(0.20268855011160092)
+wlong/1449/sl Subtract ERR Escalated(AskedReading { decision: Coincidence(Sectors, Moot), diag: Indeterminate { margin: MarginDiag(Value(#.#, Some(Rejection { sign: Some(Zero), passes: NonZero }), ZeroWord(#))), terminal_sliver: false, band: Band { zero: #e-#, escalate: #e-# }, predicat
+WS wlong/1682/ [0, 1, 2, 3, 4, 5] [(90.0, 135.0, 0.3001062119628496, 0.27299329176513787, (1.5, 2.5)), (315.0, 405.0, 0.5664670481530947, 0.8442081696372401, (0.75, 1.5)), (225.0, 315.0, 0.396360375159136, 0.7081157279952326, (1.25, 2.375)), (270.0, 360.0, 0.6408720694230108, 0.3279812779598095, (0.75, 1.0)), (315.0, 360.0, 0.5090867858183814, 0.7002183496826068, (0.75, 1.0)), (180.0, 225.0, 0.35620067446438297, 0.6106770616879413, (0.75, 1.75))]
+wlong/1682/+1 Union BODY 0df63f1e/435a6bcc n8 f10 r0
+wlong/1682/+2 Union BODY 62305211/1c075686 n11 f14 r0
+wlong/1682/+3 Union BODY 4d67fffb/8e21dcfa n14 f17 r0
+wlong/1682/+4 Union BODY 135d7301/ee21f544 n16 f20 r0
+wlong/1682/+5 Union BODY 899f005a/c12e5162 n19 f26 r0
+PARTS wlong/1682/ 3 ok
+wlong/1682/ls Union ERR Escalated(AskedReading { decision: Coincidence(Sectors, Moot), diag: Indeterminate { margin: MarginDiag(Value(#.#, Some(Rejection { sign: Some(Zero), passes: NonZero }), ZeroWord(#))), terminal_sliver: false, band: Band { zero: #e-#, escalate: #e-# }, predicat
+wlong/1682/sl Union BODY a1a0d0d6 vol Ok(54.13628490018885)
+wlong/1682/ls Intersect ERR ResultInvalid { findings: NotFinished { findings: [UnrecordedContact { contact: EdgeEdgeOverlap { a: EdgeKey(#v#), b: EdgeKey(#v#) }, witness: "(#.#, #.#, #.#)", margin: None }] } }
+wlong/1682/sl Intersect ERR Escalated(AskedReading { decision: Coincidence(Sectors, Moot), diag: Indeterminate { margin: MarginDiag(Value(#.#, Some(Rejection { sign: Some(Zero), passes: NonZero }), ZeroWord(#))), terminal_sliver: false, band: Band { zero: #e-#, escalate: #e-# }, predicat
+wlong/1682/ls Subtract BODY 7af4c2ec vol Ok(0.13628490018884723)
+wlong/1682/sl Subtract ERR Escalated(AskedReading { decision: Coincidence(Sectors, Moot), diag: Indeterminate { margin: MarginDiag(Value(#.#, Some(Rejection { sign: Some(Zero), passes: NonZero }), ZeroWord(#))), terminal_sliver: false, band: Band { zero: #e-#, escalate: #e-# }, predicat
+WS wlong/1979/ [0, 1, 2, 3, 4, 5, 6] [(180.0, 225.0, 0.5510826533371878, 0.5059928105373568, (1.0, 1.125)), (225.0, 270.0, 0.46321477230107266, 0.3598630316361861, (1.375, 2.75)), (315.0, 360.0, 0.4092996437672921, 0.4757028651774308, (0.75, 1.25)), (315.0, 405.0, 0.46658774360414257, 0.41631745533345854, (1.25, 2.125)), (180.0, 225.0, 0.3977610985344402, 0.7121570857163557, (0.75, 1.5)), (225.0, 270.0, 0.2717597388338913, 0.4322456206438018, (1.375, 2.125)), (270.0, 315.0, 0.4986715696929171, 0.7446161725115156, (0.625, 1.5))]
+wlong/1979/+1 Union BODY 9aba415a/a453df74 n10 f10 r0
+wlong/1979/+2 Union BODY b8e0f217/53be9771 n14 f15 r0
+wlong/1979/+3 Union BODY 059cf67c/ef2a5cf1 n16 f20 r0
+wlong/1979/+4 Union BODY b4836547/cdc9e8fc n17 f23 r0
+wlong/1979/+5 Union BODY 75b5cbf8/a38d9d44 n18 f25 r0
+wlong/1979/+6 Union BODY 793ce66e/0f0f0bf2 n20 f30 r0
+PARTS wlong/1979/ 2 ok
+wlong/1979/ls Union ERR Escalated(AskedReading { decision: Coincidence(Sectors, Moot), diag: Indeterminate { margin: MarginDiag(Value(#.#, Some(Rejection { sign: Some(Zero), passes: NonZero }), ZeroWord(#))), terminal_sliver: false, band: Band { zero: #e-#, escalate: #e-# }, predicat
+wlong/1979/sl Union BODY 59616cd1 vol Ok(54.040072510409715)
+wlong/1979/ls Intersect BODY 471a0b49 vol Ok(0.35401570113434616)
+wlong/1979/sl Intersect ERR Escalated(AskedReading { decision: Coincidence(Sectors, Moot), diag: Indeterminate { margin: MarginDiag(Value(#.#, Some(Rejection { sign: Some(Zero), passes: NonZero }), ZeroWord(#))), terminal_sliver: false, band: Band { zero: #e-#, escalate: #e-# }, predicat
+wlong/1979/ls Subtract BODY 1e4b7806 vol Ok(0.0400725104097141)
+wlong/1979/sl Subtract ERR Escalated(AskedReading { decision: Coincidence(Sectors, Moot), diag: Indeterminate { margin: MarginDiag(Value(#.#, Some(Rejection { sign: Some(Zero), passes: NonZero }), ZeroWord(#))), terminal_sliver: false, band: Band { zero: #e-#, escalate: #e-# }, predicat
+WS wlong/10023/ [0, 1, 2, 3, 4, 5, 6] [(135.0, 225.0, 0.665180387926052, 0.3000079701040053, (1.125, 1.25)), (225.0, 270.0, 0.7848557063425339, 0.5492601178706233, (1.375, 1.5)), (180.0, 225.0, 0.5645221349963798, 0.7506386487920762, (1.25, 2.25)), (315.0, 360.0, 0.595116877901642, 0.46986178427615033, (1.25, 2.625)), (315.0, 405.0, 0.7937599041860398, 0.44077405950905657, (1.375, 2.625)), (315.0, 360.0, 0.7006258110655498, 0.5157593169141337, (0.875, 2.125)), (270.0, 360.0, 0.25294714952714226, 0.34993579432560457, (1.125, 1.875))]
+wlong/10023/+1 Union BODY a7239a8f/a453df74 n10 f10 r0
+wlong/10023/+2 Union BODY ca784a76/35d311e9 n12 f15 r0
+wlong/10023/+3 Union BODY d59c3877/a6d20718 n14 f20 r0
+wlong/10023/+4 Union BODY dd3c068a/f4800e8a n15 f25 r0
+wlong/10023/+5 Union BODY 119fb391/57197193 n18 f27 r0
+wlong/10023/+6 Union BODY 562ddf69/b0218c4e n20 f32 r0
+PARTS wlong/10023/ 3 ok
+wlong/10023/ls Union ERR Escalated(AskedReading { decision: Coincidence(Sectors, Moot), diag: Indeterminate { margin: MarginDiag(Value(#.#, Some(Rejection { sign: Some(Zero), passes: NonZero }), ZeroWord(#))), terminal_sliver: false, band: Band { zero: #e-#, escalate: #e-# }, predicat
+wlong/10023/sl Union BODY 5e3bf2cf vol Ok(54.08666818558814)
+wlong/10023/ls Intersect ERR ResultInvalid { findings: NotFinished { findings: [UnrecordedContact { contact: EdgeEdgeOverlap { a: EdgeKey(#v#), b: EdgeKey(#v#) }, witness: "(#.#, #.#, #.#)", margin: None }, UnrecordedContact { contact: VertexOnEdge { vertex: VertexKey(#v#), edge: EdgeKey(
+wlong/10023/sl Intersect ERR Escalated(AskedReading { decision: Coincidence(Sectors, Moot), diag: Indeterminate { margin: MarginDiag(Value(#.#, Some(Rejection { sign: Some(Zero), passes: NonZero }), ZeroWord(#))), terminal_sliver: false, band: Band { zero: #e-#, escalate: #e-# }, predicat
+wlong/10023/ls Subtract BODY 52e825da vol Ok(0.08666818558813368)
+wlong/10023/sl Subtract ERR Escalated(AskedReading { decision: Coincidence(Sectors, Moot), diag: Indeterminate { margin: MarginDiag(Value(#.#, Some(Rejection { sign: Some(Zero), passes: NonZero }), ZeroWord(#))), terminal_sliver: false, band: Band { zero: #e-#, escalate: #e-# }, predicat
+WS wlong/10048/ [0, 1, 2, 3, 4] [(225.0, 315.0, 0.6558073878486863, 0.6018023285922187, (1.125, 1.25)), (315.0, 360.0, 0.6115131591269589, 0.8083690115401261, (1.375, 2.125)), (0.0, 45.0, 0.3847017167148848, 0.7936202963644681, (1.125, 1.5)), (315.0, 360.0, 0.374467462055254, 0.29917471920005106, (0.625, 1.875)), (135.0, 225.0, 0.7135189228362971, 0.36967562389837305, (0.875, 2.125))]
+wlong/10048/+1 Union BODY 7b4472f4/a453df74 n10 f10 r0
+wlong/10048/+2 Union BODY 20db5e21/78bdf774 n12 f15 r0
+wlong/10048/+3 Union BODY 8521fedd/6c351f83 n13 f18 r0
+wlong/10048/+4 Union BODY 07f9d2c7/728e0a3c n15 f25 r0
+PARTS wlong/10048/ 2 ok
+wlong/10048/ls Union ERR Escalated(AskedReading { decision: Coincidence(Sectors, Moot), diag: Indeterminate { margin: MarginDiag(Value(#.#, Some(Rejection { sign: Some(Zero), passes: NonZero }), ZeroWord(#))), terminal_sliver: false, band: Band { zero: #e-#, escalate: #e-# }, predicat
+wlong/10048/sl Union BODY 3546fd27 vol Ok(54.149072265618976)
+wlong/10048/ls Intersect ERR ResultInvalid { findings: NotFinished { findings: [UnrecordedContact { contact: VertexOnEdge { vertex: VertexKey(#v#), edge: EdgeKey(#v#) }, witness: "(#.#, #.#, #.#)", margin: None }, UnrecordedContact { contact: EdgeEdgeOverlap { a: EdgeKey(#v#), b: EdgeKey(
+wlong/10048/sl Intersect ERR Escalated(AskedReading { decision: Coincidence(Sectors, Moot), diag: Indeterminate { margin: MarginDiag(Value(#.#, Some(Rejection { sign: Some(Zero), passes: NonZero }), ZeroWord(#))), terminal_sliver: false, band: Band { zero: #e-#, escalate: #e-# }, predicat
+wlong/10048/ls Subtract BODY 222d8e81 vol Ok(0.1490722656189811)
+wlong/10048/sl Subtract ERR Escalated(AskedReading { decision: Coincidence(Sectors, Moot), diag: Indeterminate { margin: MarginDiag(Value(#.#, Some(Rejection { sign: Some(Zero), passes: NonZero }), ZeroWord(#))), terminal_sliver: false, band: Band { zero: #e-#, escalate: #e-# }, predicat
+WS wlong/10277/ [0, 1, 2, 3, 4, 5] [(315.0, 360.0, 0.47749775877884904, 0.8148460470231149, (0.75, 0.875)), (0.0, 45.0, 0.8410132273279551, 0.7336776297213474, (0.5, 1.25)), (225.0, 315.0, 0.4509347659844705, 0.42733098367548483, (1.625, 3.0)), (180.0, 225.0, 0.47064601825722807, 0.30143231826838046, (1.0, 2.25)), (180.0, 270.0, 0.5137050224119892, 0.7560966982265085, (0.875, 1.125)), (315.0, 405.0, 0.5359939961086828, 0.78056320916416, (0.875, 2.125))]
+wlong/10277/+1 Union BODY 5c5a4cfb/c1b11d11 n9 f9 r0
+wlong/10277/+2 Union BODY f03b2362/23b674d1 n14 f14 r0
+wlong/10277/+3 Union BODY 4418a444/32e88a36 n16 f19 r0
+wlong/10277/+4 Union BODY a22e38b0/1da60501 n18 f22 r0
+wlong/10277/+5 Union BODY db50d4cd/c37e0f7c n19 f26 r0
+PARTS wlong/10277/ 1 ok
+wlong/10277/ls Union ERR Escalated(AskedReading { decision: Coincidence(Sectors, Moot), diag: Indeterminate { margin: MarginDiag(Value(#.#, Some(Rejection { sign: Some(Zero), passes: NonZero }), ZeroWord(#))), terminal_sliver: false, band: Band { zero: #e-#, escalate: #e-# }, predicat
+wlong/10277/sl Union BODY c71ae8f6 vol Ok(54.27247376465854)
+wlong/10277/ls Intersect ERR ResultInvalid { findings: NotFinished { findings: [UnrecordedContact { contact: EdgeEdgeOverlap { a: EdgeKey(#v#), b: EdgeKey(#v#) }, witness: "(#.#, #.#, #.#)", margin: None }] } }
+wlong/10277/sl Intersect ERR Escalated(AskedReading { decision: Coincidence(Sectors, Moot), diag: Indeterminate { margin: MarginDiag(Value(#.#, Some(Rejection { sign: Some(Zero), passes: NonZero }), ZeroWord(#))), terminal_sliver: false, band: Band { zero: #e-#, escalate: #e-# }, predicat
+wlong/10277/ls Subtract BODY 36cbc8a7 vol Ok(0.2724737646585433)
+wlong/10277/sl Subtract ERR Escalated(AskedReading { decision: Coincidence(Sectors, Moot), diag: Indeterminate { margin: MarginDiag(Value(#.#, Some(Rejection { sign: Some(Zero), passes: NonZero }), ZeroWord(#))), terminal_sliver: false, band: Band { zero: #e-#, escalate: #e-# }, predicat
+WS wlong/11101/ [0, 1, 2, 3, 4, 5, 6] [(270.0, 360.0, 0.8451221910511904, 0.5542489198551677, (1.5, 2.375)), (0.0, 90.0, 0.509535423638485, 0.45064778815781337, (0.875, 1.875)), (225.0, 315.0, 0.808680536714364, 0.7035642465864361, (0.625, 1.875)), (90.0, 135.0, 0.272650961606958, 0.704832933917387, (0.5, 1.0)), (180.0, 225.0, 0.5765431875470428, 0.6425456098369451, (0.875, 1.875)), (225.0, 270.0, 0.3911873283418721, 0.45017154597445974, (0.5, 0.625)), (0.0, 90.0, 0.7088943844490696, 0.6681755866752341, (1.875, 2.375))]
+wlong/11101/+1 Union BODY 907c7be9/77667c6d n8 f9 r0
+wlong/11101/+2 Union BODY 78a4cb86/0168cac3 n12 f17 r0
+wlong/11101/+3 Union BODY 18276f2c/3d1ca5be n15 f22 r0
+wlong/11101/+4 Union BODY 1416d70a/c4beafdb n16 f25 r0
+wlong/11101/+5 Union BODY eb218661/63fc1d8b n17 f28 r0
+wlong/11101/+6 Union BODY af38d379/222d8e49 n18 f29 r0
+PARTS wlong/11101/ 2 ok
+wlong/11101/ls Union ERR Escalated(AskedReading { decision: Coincidence(Sectors, Moot), diag: Indeterminate { margin: MarginDiag(Value(#.#, Some(Rejection { sign: Some(Zero), passes: NonZero }), ZeroWord(#))), terminal_sliver: false, band: Band { zero: #e-#, escalate: #e-# }, predicat
+wlong/11101/sl Union BODY 117892e6 vol Ok(54.26719876067664)
+wlong/11101/ls Intersect BODY 7fa3f80f vol Ok(0.6588710683955837)
+wlong/11101/sl Intersect BODY e4604b31 vol Ok(0.6588710683955836)
+ORDER wlong/11101/sl Intersect [2, 7, 4, 6, 10, 1, 9, 5, 8, 3, 0] of BODY e4604b31 vol Ok(0.6588710683955836) gives BODY e4604b31 vol Ok(0.6588710683955837)
+ORDER wlong/11101/sl Intersect [1, 5, 9, 3, 2, 10, 7, 8, 0, 4, 6] of BODY e4604b31 vol Ok(0.6588710683955836) gives BODY e4604b31 vol Ok(0.6588710683955835)
+ORDER wlong/11101/sl Intersect [2, 3, 6, 5, 7, 1, 9, 8, 4, 0, 10] of BODY e4604b31 vol Ok(0.6588710683955836) gives BODY e4604b31 vol Ok(0.6588710683955835)
+ORDER wlong/11101/sl Intersect [7, 4, 8, 5, 1, 0, 9, 10, 3, 2, 6] of BODY e4604b31 vol Ok(0.6588710683955836) gives BODY e4604b31 vol Ok(0.6588710683955835)
+ORDER wlong/11101/sl Intersect [0, 1, 10, 8, 3, 4, 2, 9, 7, 6, 5] of BODY e4604b31 vol Ok(0.6588710683955836) gives BODY e4604b31 vol Ok(0.6588710683955835)
+ORDER wlong/11101/sl Intersect [7, 8, 2, 0, 10, 1, 3, 9, 6, 4, 5] of BODY e4604b31 vol Ok(0.6588710683955836) gives BODY e4604b31 vol Ok(0.6588710683955835)
+wlong/11101/ls Subtract BODY a5c0284c vol Ok(0.26719876067664167)
+wlong/11101/sl Subtract BODY ece27acc vol Ok(53.3411289316044)
+WS wlong/11388/ [0, 1, 2, 3, 4, 5] [(0.0, 90.0, 0.3127525821265337, 0.46174126086215284, (1.125, 2.0)), (0.0, 45.0, 0.31572472257533457, 0.74992969889792, (1.5, 2.5)), (315.0, 360.0, 0.6395648004234729, 0.8149057874540098, (1.25, 1.5)), (90.0, 180.0, 0.644781135628967, 0.7538827102677071, (1.5, 1.75)), (180.0, 225.0, 0.36494711489459936, 0.5351887170798717, (1.125, 2.125)), (270.0, 315.0, 0.7843751739271755, 0.5614462761215706, (1.75, 2.25))]
+wlong/11388/+1 Union BODY 317ed454/53bde234 n9 f9 r0
+wlong/11388/+2 Union BODY ae1bb678/35d313e9 n12 f15 r0
+wlong/11388/+3 Union BODY 9aaeb78a/989a582d n14 f20 r0
+wlong/11388/+4 Union BODY 73b45797/d8dd806b n16 f27 r0
+wlong/11388/+5 Union BODY 2e6bd939/10f7fc85 n19 f32 r0
+PARTS wlong/11388/ 7 ok
+wlong/11388/ls Union ERR Escalated(AskedReading { decision: Coincidence(Sectors, Moot), diag: Indeterminate { margin: MarginDiag(Value(#.#, Some(Rejection { sign: Some(Zero), passes: NonZero }), ZeroWord(#))), terminal_sliver: false, band: Band { zero: #e-#, escalate: #e-# }, predicat
+wlong/11388/sl Union BODY aae1860e vol Ok(54.19307336826537)
+wlong/11388/ls Intersect BODY ac2bad31 vol Ok(0.19297089114235857)
+wlong/11388/sl Intersect ERR Escalated(AskedReading { decision: Coincidence(Sectors, Moot), diag: Indeterminate { margin: MarginDiag(Value(#.#, Some(Rejection { sign: Some(Zero), passes: NonZero }), ZeroWord(#))), terminal_sliver: false, band: Band { zero: #e-#, escalate: #e-# }, predicat
+wlong/11388/ls Subtract BODY f08d2a7b vol Ok(0.1930733682653691)
+wlong/11388/sl Subtract ERR Escalated(AskedReading { decision: Coincidence(Sectors, Moot), diag: Indeterminate { margin: MarginDiag(Value(#.#, Some(Rejection { sign: Some(Zero), passes: NonZero }), ZeroWord(#))), terminal_sliver: false, band: Band { zero: #e-#, escalate: #e-# }, predicat
+WS wlong/11429/ [0, 1, 2, 3, 4, 5, 6] [(135.0, 180.0, 0.7741349137018371, 0.2539693582785911, (0.875, 1.625)), (45.0, 135.0, 0.673900670888876, 0.36008056861101867, (0.75, 1.375)), (0.0, 45.0, 0.8383283687741803, 0.3717293851458521, (1.625, 2.625)), (270.0, 360.0, 0.5674400016611079, 0.751661937465436, (0.5, 1.375)), (270.0, 315.0, 0.3966315789909328, 0.5516613358750693, (0.875, 1.375)), (270.0, 360.0, 0.6423047804002548, 0.5907368899326408, (1.125, 2.125)), (0.0, 90.0, 0.3777189094417201, 0.47532913401322274, (0.5, 1.125))]
+wlong/11429/+1 Union BODY 1f6d3c5b/2c3651ba n9 f10 r0
+wlong/11429/+2 Union BODY 849a36d7/78bdf574 n12 f15 r0
+wlong/11429/+3 Union BODY 12f30deb/19b3ddae n15 f20 r0
+wlong/11429/+4 Union BODY 055be181/c265c482 n16 f23 r0
+wlong/11429/+5 Union BODY f3913aae/8057f963 n19 f26 r0
+wlong/11429/+6 Union BODY d37dd938/466ea114 n21 f30 r0
+PARTS wlong/11429/ 1 ok
+wlong/11429/ls Union ERR Escalated(AskedReading { decision: Coincidence(Sectors, Moot), diag: Indeterminate { margin: MarginDiag(Value(#.#, Some(Rejection { sign: Some(Zero), passes: NonZero }), ZeroWord(#))), terminal_sliver: false, band: Band { zero: #e-#, escalate: #e-# }, predicat
+wlong/11429/sl Union BODY aa1b9202 vol Ok(54.277960607349286)
+wlong/11429/ls Intersect BODY 6e1a206b vol Ok(0.33369100441471905)
+ORDER wlong/11429/ls Intersect [1, 5, 0, 8, 2, 6, 9, 7, 3, 4] of BODY 6e1a206b vol Ok(0.33369100441471905) gives BODY 6e1a206b vol Ok(0.33369100441471916)
+ORDER wlong/11429/ls Intersect [6, 9, 0, 7, 5, 4, 3, 8, 1, 2] of BODY 6e1a206b vol Ok(0.33369100441471905) gives BODY 6e1a206b vol Ok(0.33369100441471916)
+ORDER wlong/11429/ls Intersect [5, 8, 7, 6, 2, 1, 0, 4, 3, 9] of BODY 6e1a206b vol Ok(0.33369100441471905) gives BODY 6e1a206b vol Ok(0.33369100441471916)
+ORDER wlong/11429/ls Intersect [5, 4, 7, 8, 9, 3, 6, 2, 0, 1] of BODY 6e1a206b vol Ok(0.33369100441471905) gives BODY 6e1a206b vol Ok(0.33369100441471916)
+ORDER wlong/11429/ls Intersect [8, 6, 2, 5, 0, 9, 7, 4, 1, 3] of BODY 6e1a206b vol Ok(0.33369100441471905) gives BODY 6e1a206b vol Ok(0.33369100441471916)
+ORDER wlong/11429/ls Intersect [1, 4, 2, 0, 3, 5, 9, 7, 8, 6] of BODY 6e1a206b vol Ok(0.33369100441471905) gives BODY 6e1a206b vol Ok(0.33369100441471916)
+ORDER wlong/11429/ls Intersect [8, 7, 2, 9, 6, 0, 4, 3, 5, 1] of BODY 6e1a206b vol Ok(0.33369100441471905) gives BODY 6e1a206b vol Ok(0.33369100441471916)
+ORDER wlong/11429/ls Intersect [0, 5, 3, 9, 1, 7, 8, 4, 2, 6] of BODY 6e1a206b vol Ok(0.33369100441471905) gives BODY 6e1a206b vol Ok(0.33369100441471916)
+wlong/11429/sl Intersect BODY b96aa06b vol Ok(0.33369100441471905)
+wlong/11429/ls Subtract BODY 53bd426e vol Ok(0.2779606073492947)
+wlong/11429/sl Subtract BODY b698c533 vol Ok(53.66630899558529)
+WS wlong/11841/ [0, 1, 2, 3, 4] [(135.0, 225.0, 0.5930145538226121, 0.7652356852181836, (0.875, 1.875)), (0.0, 90.0, 0.7676465834498415, 0.3333761939130001, (1.25, 2.5)), (180.0, 270.0, 0.5075838985161288, 0.29909368140658976, (1.875, 2.5)), (315.0, 360.0, 0.45213488842479677, 0.45065967692246167, (0.875, 2.25)), (90.0, 135.0, 0.2775034848783575, 0.4146089124235869, (1.375, 2.625))]
+wlong/11841/+1 Union BODY c8b88c08/a453dc74 n10 f10 r0
+wlong/11841/+2 Union BODY 453a763d/782e041e n11 f17 r0
+wlong/11841/+3 Union BODY 7eaf5a67/db1698a0 n13 f22 r0
+wlong/11841/+4 Union BODY 619593aa/c33b63f1 n16 f26 r0
+PARTS wlong/11841/ 2 ok
+wlong/11841/ls Union ERR Escalated(AskedReading { decision: Coincidence(Sectors, Moot), diag: Indeterminate { margin: MarginDiag(Value(#.#, Some(Rejection { sign: Some(Zero), passes: NonZero }), ZeroWord(#))), terminal_sliver: false, band: Band { zero: #e-#, escalate: #e-# }, predicat
+wlong/11841/sl Union BODY 48962396 vol Ok(54.30985878878189)
+wlong/11841/ls Intersect BODY 543faba5 vol Ok(0.2743306665056477)
+ORDER wlong/11841/ls Intersect [8, 0, 7, 1, 9, 3, 2, 5, 4, 6] of BODY 543faba5 vol Ok(0.2743306665056477) gives BODY 543faba5 vol Ok(0.27433066650564775)
+ORDER wlong/11841/ls Intersect [6, 0, 4, 2, 1, 7, 8, 5, 9, 3] of BODY 543faba5 vol Ok(0.2743306665056477) gives BODY 543faba5 vol Ok(0.27433066650564775)
+ORDER wlong/11841/ls Intersect [6, 8, 7, 4, 1, 5, 3, 0, 2, 9] of BODY 543faba5 vol Ok(0.2743306665056477) gives BODY 543faba5 vol Ok(0.27433066650564775)
+ORDER wlong/11841/ls Intersect [9, 8, 6, 5, 7, 1, 4, 2, 3, 0] of BODY 543faba5 vol Ok(0.2743306665056477) gives BODY 543faba5 vol Ok(0.27433066650564775)
+ORDER wlong/11841/ls Intersect [3, 7, 0, 4, 2, 9, 6, 1, 5, 8] of BODY 543faba5 vol Ok(0.2743306665056477) gives BODY 543faba5 vol Ok(0.27433066650564775)
+ORDER wlong/11841/ls Intersect [8, 7, 4, 0, 5, 9, 1, 6, 2, 3] of BODY 543faba5 vol Ok(0.2743306665056477) gives BODY 543faba5 vol Ok(0.27433066650564775)
+ORDER wlong/11841/ls Intersect [3, 6, 0, 8, 7, 2, 1, 5, 4, 9] of BODY 543faba5 vol Ok(0.2743306665056477) gives BODY 543faba5 vol Ok(0.27433066650564775)
+ORDER wlong/11841/ls Intersect [7, 8, 5, 0, 2, 1, 9, 3, 4, 6] of BODY 543faba5 vol Ok(0.2743306665056477) gives BODY 543faba5 vol Ok(0.27433066650564775)
+ORDER wlong/11841/ls Intersect [2, 5, 1, 4, 8, 9, 7, 3, 0, 6] of BODY 543faba5 vol Ok(0.2743306665056477) gives BODY 543faba5 vol Ok(0.27433066650564775)
+wlong/11841/sl Intersect ERR Escalated(AskedReading { decision: Coincidence(Sectors, Moot), diag: Indeterminate { margin: MarginDiag(Value(#.#, Some(Rejection { sign: Some(Zero), passes: NonZero }), ZeroWord(#))), terminal_sliver: false, band: Band { zero: #e-#, escalate: #e-# }, predicat
+wlong/11841/ls Subtract BODY 250bc8d8 vol Ok(0.3098587887818835)
+wlong/11841/sl Subtract ERR Escalated(AskedReading { decision: Coincidence(Sectors, Moot), diag: Indeterminate { margin: MarginDiag(Value(#.#, Some(Rejection { sign: Some(Zero), passes: NonZero }), ZeroWord(#))), terminal_sliver: false, band: Band { zero: #e-#, escalate: #e-# }, predicat
+WS wlong/11967/ [0, 1, 2, 3, 4, 5] [(0.0, 45.0, 0.4063234194715514, 0.38079376731428444, (1.375, 2.0)), (135.0, 180.0, 0.7805013590619612, 0.6649739412635207, (0.75, 2.0)), (315.0, 360.0, 0.5258171331927592, 0.25570909615561377, (1.25, 2.0)), (180.0, 225.0, 0.48162335907117554, 0.5366533827794888, (1.25, 2.0)), (0.0, 45.0, 0.4888182283898235, 0.8082941112617676, (1.375, 1.75)), (45.0, 135.0, 0.5155930069237877, 0.6431765396079107, (1.5, 2.875))]
+wlong/11967/+1 Union BODY 794cb741/435a69cc n8 f10 r0
+wlong/11967/+2 Union BODY 9f84d233/4ed6a1b7 n10 f14 r0
+wlong/11967/+3 Union BODY 89d714d8/146a483c n11 f17 r0
+wlong/11967/+4 Union BODY 4cf80782/72b3eeaa n13 f19 r0
+wlong/11967/+5 Union BODY a90d2983/372cfc44 n16 f24 r0
+PARTS wlong/11967/ 1 ok
+wlong/11967/ls Union ERR Escalated(AskedReading { decision: Coincidence(Sectors, Moot), diag: Indeterminate { margin: MarginDiag(Value(#.#, Some(Rejection { sign: Some(Zero), passes: NonZero }), ZeroWord(#))), terminal_sliver: false, band: Band { zero: #e-#, escalate: #e-# }, predicat
+wlong/11967/sl Union BODY 256cc8e6 vol Ok(54.523420906054504)
+wlong/11967/ls Intersect BODY c8db6c8e vol Ok(0.1041889214606198)
+wlong/11967/sl Intersect ERR Escalated(AskedReading { decision: Coincidence(Sectors, Moot), diag: Indeterminate { margin: MarginDiag(Value(#.#, Some(Rejection { sign: Some(Zero), passes: NonZero }), ZeroWord(#))), terminal_sliver: false, band: Band { zero: #e-#, escalate: #e-# }, predicat
+wlong/11967/ls Subtract BODY e42ffbd1 vol Ok(0.5234209060545225)
+wlong/11967/sl Subtract ERR Escalated(AskedReading { decision: Coincidence(Sectors, Moot), diag: Indeterminate { margin: MarginDiag(Value(#.#, Some(Rejection { sign: Some(Zero), passes: NonZero }), ZeroWord(#))), terminal_sliver: false, band: Band { zero: #e-#, escalate: #e-# }, predicat
