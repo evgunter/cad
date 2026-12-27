@@ -880,4 +880,121 @@ mod tests {
             "the split's: {split:?}"
         );
     }
+
+    /// `surface`'s one face, holding one edge: the arc of the circle about
+    /// `about`, along `axis` of its plane, from the point `(2, 0, 0)` over a
+    /// half radian. The corner there is a whole turn. Whether the plane through
+    /// the point of unit normal `n` enters it.
+    fn enters(
+        surface: geom::Surface<f64>,
+        (about, axis): (Point3<f64>, Vec3<f64>),
+        n: Vec3<f64>,
+    ) -> Result<bool, VertexRefusal<VertexSectionRead>> {
+        let tol = Tol::witness();
+        let at = Point3::new(2.0, 0.0, 0.0);
+        let out = at - about;
+        let circle = geom::Curve3::circle(
+            about,
+            axis,
+            geom_core::Size::fixture(out.norm()),
+            out.normalize(),
+        );
+        let arc = geom_brep::EdgeCurveSpec::arc_of_circle(
+            geom_brep::StatedCurve::new(circle.clone()),
+            0.0,
+            0.5,
+        )
+        .unwrap();
+        let mut body = Body::<f64>::new();
+        let seed = body.mvfs(at, geom_brep::FaceSense::ALONG).unwrap();
+        body.set_face_surface(
+            seed.face,
+            FaceSurface::New {
+                surface,
+                sense: geom_brep::FaceSense::ALONG,
+            },
+        )
+        .unwrap();
+        let lone = MevSite::Lone {
+            r#loop: seed.r#loop,
+        };
+        body.mev(lone, circle.eval(0.5), arc, tol).unwrap();
+        let band = Band::linear(tol).unwrap();
+        let plane = SectionPlane {
+            origin: at,
+            normal: UnitVec3::new(n, geom_core::test_support::StandIn::Reading, band).unwrap(),
+            reference: ReferenceNormal::of_split_plane(n),
+        };
+        let far = |_| -> Result<PlaneSide, _> { panic!("no line edge leaves the vertex") };
+        let tips = SlitTips::of(&body);
+        entered_faces((&body, &tips), (seed.vertex, at), plane, &far, band)
+            .map(|faces| faces == [seed.face])
+    }
+
+    /// **A plane tangent to a wall at a vertex is taken to enter it where the
+    /// wall leaves the plane both ways, and nowhere else**: on the inner side of
+    /// a ring, whichever way its one edge there bends, and not on its outer side,
+    /// a ball or a rod, which stay on one side. Either normal of the plane reads
+    /// alike. A plane that crosses the wall enters it, the edge along their line
+    /// or off it. Red where the wall's two bends are read as one, or the corner's
+    /// width is not asked.
+    #[test]
+    fn a_tangent_plane_enters_a_wall_that_leaves_it_both_ways() {
+        let tol = Tol::witness();
+        let (x, y, z) = (Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z());
+        let o = Point3::origin();
+        let frame = |at| geom::Frame::new(at, z, x);
+        let ring = |at, major| geom::Surface::Torus {
+            frame: frame(at),
+            ring: geom::RingTorus::fixture(major, 1.0, tol),
+        };
+        let radius = geom::Radius::fixture(2.0, tol);
+        let ball = geom::Surface::Sphere {
+            frame: frame(o),
+            radius,
+        };
+        let rod = geom::Surface::Cylinder {
+            frame: frame(o),
+            radius,
+        };
+        // The equator, and the tube's circle through the point.
+        let equator = (o, z);
+        let tube = |x| (Point3::new(x, 0.0, 0.0), y);
+        // About the origin with a tube of radius 1 the point is on the inner side
+        // of a ring of radius 3; of one about `(-1, 0, 0)` of radius 2, the outer.
+        let away = (Point3::new(-1.0, 0.0, 0.0), z);
+        let rows = [
+            ("a ring's inner side, along it", ring(o, 3.0), equator, true),
+            (
+                "a ring's inner side, round it",
+                ring(o, 3.0),
+                tube(3.0),
+                true,
+            ),
+            (
+                "a ring's outer side, along it",
+                ring(away.0, 2.0),
+                away,
+                false,
+            ),
+            (
+                "a ring's outer side, round it",
+                ring(away.0, 2.0),
+                tube(1.0),
+                false,
+            ),
+            ("a ball", ball, equator, false),
+            ("a rod", rod, equator, false),
+        ];
+        for (name, wall, edge, tangent) in rows {
+            for sign in [1.0, -1.0] {
+                let read = |n: Vec3<f64>| enters(wall.clone(), edge, n.normalize() * sign);
+                let got = read(x).unwrap();
+                assert_eq!(got, tangent, "{name}, tangent, {sign}");
+                for n in [x + y, x + z, x - z, y + z] {
+                    assert!(read(n).unwrap(), "{name}, across along {n:?}, {sign}");
+                }
+            }
+        }
+    }
 }
