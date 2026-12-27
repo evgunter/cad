@@ -1019,6 +1019,14 @@ impl Band {
         BandWidth(crate::tolerance::stored_extent_bound(self.zero, self.k()))
     }
 
+    /// **The run's rounding reach** at this band's `(ε, K)`
+    /// ([`crate::tolerance::rounding_reach`], the one formula): for a door
+    /// that is handed its band and no [`Tol`].
+    #[must_use]
+    pub fn rounding_reach(self) -> crate::RoundingReach {
+        crate::RoundingReach::of_band(self)
+    }
+
     /// **The band read about a point known only within `pad` metres** of
     /// the one the reading is about: both thresholds moved out by `pad`,
     /// so a length that moves by at most `pad` with the point decides
