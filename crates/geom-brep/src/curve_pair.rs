@@ -887,6 +887,19 @@ fn said<T: geom_core::Real>(
     }
 }
 
+/// **The meeting of two spans at each end that they share**, which are one vertex.
+fn at_vertices<T: geom::StoresFoot>(
+    (a, b): (&Span<'_, T>, &Span<'_, T>),
+    vertices: &[(SpanEnd, SpanEnd)],
+    band: Band,
+) -> Vec<Meeting<T>> {
+    let met = |&(on_a, on_b): &(SpanEnd, SpanEnd)| {
+        let at = (a.end(on_a).1, Hit::End(on_a), Hit::End(on_b));
+        tangent::meeting((a, b), Root::Own, at, band)
+    };
+    vertices.iter().map(met).collect()
+}
+
 /// [`meet`] for a closed-form arm: each span's ends read against the other,
 /// and then the pose given what they met ([`posed_meetings`]). Two conics
 /// that say nothing of their planes can be read two ways from there, and are
@@ -902,13 +915,10 @@ fn closed<T: geom::StoresFoot>(
     vertices: &[(SpanEnd, SpanEnd)],
     band: Band,
 ) -> Result<Meetings<T>, MeetRefusal<T>> {
-    let mut found = Found::default();
-    for &(on_a, on_b) in vertices {
-        let at = (a.end(on_a).1, Hit::End(on_a), Hit::End(on_b));
-        found
-            .points
-            .push(tangent::meeting((a, b), Root::Own, at, band));
-    }
+    let mut found = Found {
+        points: at_vertices((a, b), vertices, band),
+        ..Found::default()
+    };
     let ends = pose::end_candidates(a, b, vertices, band);
     for end in &ends {
         found.read_end(a, b, end, band);

@@ -94,7 +94,7 @@ use geom_core::{
 use super::beside::parted_past_ends;
 use super::on_surface::Charted;
 use super::pose::{
-    Coplanarity, conic_of, one_curve_gap, read_first, shown_first, whether_one_left_open,
+    Coplanarity, conic_of, one_curve_gap, read_first, shown_first, shown_two_curves, whether_one_left_open,
 };
 use super::span::OwnEnd;
 use super::{
@@ -628,6 +628,26 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
     where
         T: StoresFoot,
     {
+        let vertices: Vec<_> = self.vertices.iter().map(|&(x, y)| (y, x)).collect();
+        let parted = || {
+            let up = Some(Vec3::unit_z());
+            let parted =
+                |(a, b), vertices: &[_]| parted_past_ends(a, b, vertices, up, PARTED_VISITS, band);
+            parted((a, b), &self.vertices) || parted((b, a), &vertices)
+        };
+        let why = "a member shown apart has no meeting, and its box is asked of the carriers";
+        let spans_first = !self.vertices.is_empty()
+            && spans_are_cheaper::<T>(a.carrier().kind(), b.carrier().kind())
+            && shown_two_curves((a, b), band);
+        if spans_first && read_first(why, true, parted) {
+            return Ok(Meetings {
+                shared: None,
+                points: super::at_vertices((a, b), &self.vertices, band),
+                beside: Box::default(),
+                undecided: None,
+                took_in: Box::default(),
+            });
+        }
         let read = geom_core::k_stats::sealed(|| {
             super::closed(arm, (a, b), Coplanarity::Given, &self.vertices, band)
         });
@@ -640,13 +660,6 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
                 && refusal.beside.is_empty()
                 && !refusal.meets(|m| !at_vertex(m))
         });
-        let vertices: Vec<_> = self.vertices.iter().map(|&(x, y)| (y, x)).collect();
-        let parted = || {
-            let up = Some(Vec3::unit_z());
-            let parted =
-                |(a, b), vertices: &[_]| parted_past_ends(a, b, vertices, up, PARTED_VISITS, band);
-            parted((a, b), &self.vertices) || parted((b, a), &vertices)
-        };
         // Two circles' meetings are placed on the first and looked for on the second, so
         // over a box either can be read where the other is not. Two conics that the
         // subdivision reads are not asked again: one reading can take a minute.
@@ -664,7 +677,7 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
                 })
         };
         let why = "a member shown apart has no meeting, and its box refuses. Whether the two are said to be one curve is asked by itself";
-        if !(open && read_first(why, true, || other_way() || parted())) {
+        if spans_first || !(open && read_first(why, true, || other_way() || parted())) {
             return read.splice();
         }
         read.dropped_under("F84").or_else(|refusal| {
@@ -705,6 +718,15 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
         };
         Meeting { point, kind, ..m }
     }
+}
+
+/// **Whether a corner is asked of the two spans before the carriers**: at a scalar that
+/// can hold a box, of an ellipse and another conic. There the carriers' roots are looked
+/// for piece by piece all the way round, and take some hundred times as long to read.
+fn spans_are_cheaper<T: Real>(arm: super::Arm) -> bool {
+    use super::Arm::{CircleEllipse, EllipseCircle, EllipseEllipse};
+    matches!(T::WITNESS, geom_core::Witness::Exact)
+        && matches!(arm, CircleEllipse | EllipseCircle | EllipseEllipse)
 }
 
 /// **A point at `p`, for a chart to stand at**: `p` itself at a point

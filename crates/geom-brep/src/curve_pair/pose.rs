@@ -4163,6 +4163,24 @@ pub(super) fn whether_one_left_open<T: Decide>(
     Ok(())
 }
 
+/// **Whether two spans are shown to be of two curves**: a line and a conic always are, and
+/// two conics where the one-curve reading ([`one_curve`]) says so. Two lines are not asked.
+pub(super) fn shown_two_curves<T: Decide>(
+    (a, b): (&Span<'_, T>, &Span<'_, T>),
+    band: Band,
+) -> bool {
+    match (a.carrier().as_line(), b.carrier().as_line()) {
+        (None, None) => {
+            let why = "a member may read the two as one curve, which the carriers say of it";
+            read_first(why, Some(false), || {
+                let (ka, kb) = (conic_of(a.carrier()).ok()?, conic_of(b.carrier()).ok()?);
+                one_curve(&ka, &kb, band).ok()
+            })
+        }
+        (one, other) => one.is_some() != other.is_some(),
+    }
+}
+
 /// The one-curve reading ([`one_curve`]), sealed with its record.
 type OneLook = geom_core::k_stats::Sealed<Result<bool, MeetFault>>;
 
