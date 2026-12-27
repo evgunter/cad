@@ -97,6 +97,12 @@ geom_core::decisions! {
         /// How far a corner's walk along a held edge goes back through the
         /// old plane.
         CornerReturn,
+        /// An edge's curve lies in a plane through a cone's axis.
+        ConeMeridian,
+        /// A cone's corner is on the nappe that it was on.
+        ConeNappe,
+        /// How deep a line goes into a cone between its two crossings.
+        ConeDepth,
         /// A corner found is on its surfaces.
         CornerOnSurface,
         /// An edge crosses the third face the way it did before the move.
@@ -2425,6 +2431,9 @@ pub(crate) fn kept_root<T: geom_brep::ScalarLanes>(
 ) -> Result<Result<T, CornerVerdict<T>>, Indeterminate> {
     use geom_brep::curve_face::MeetingKind;
     let from = |at| analytic_root(surface, carrier, at, (carrier, span), band);
+    if let Some(root) = meridian_root(surface, carrier, (seed, was), span, band)? {
+        return Ok(root);
+    }
     let found = match from(seed)? {
         Ok(found) => found,
         refused => return Ok(refused),
@@ -2514,6 +2523,107 @@ pub(crate) fn kept_root<T: geom_brep::ScalarLanes>(
     }
 }
 
+/// **A cone's root along a curve in a plane through its axis, in closed
+/// form.** In that plane the cone is two of its rulings, and the corner stays
+/// on the one on its own side of the axis. The plane that touches the cone
+/// along that ruling cuts the curve where the ruling does: a line once, and a
+/// circle twice, of which the corner is the one of its own sense, `was`. A dome
+/// or a point about a cone's own axis ends its seam so.
+///
+/// The Newton of [`analytic_root`] steps past the crossing where a dome is
+/// steep, and the table finds the crossing by a search, which places no
+/// corner.
+///
+/// `None` where the curve is not shown to lie in such a plane or to cross the
+/// ruling there, and the Newton is asked. A crossing on the cone's other nappe
+/// is no root ([`CornerVerdict::NoRoot`]): the wall comes to its apex first.
+fn meridian_root<T: Decide>(
+    surface: &Surface<T>,
+    carrier: &Curve3<T>,
+    (seed, was): (T, T),
+    span: (T, T),
+    band: Band,
+) -> Result<Option<Result<T, CornerVerdict<T>>>, Indeterminate> {
+    let Surface::Cone { frame, slope } = surface else {
+        return Ok(None);
+    };
+    let quarters = |k: i64| carrier.eval(T::pi() * T::from_f64(0.5) * T::integer(k));
+    let along: Vec<Point3<T>> = match carrier {
+        Curve3::Line(_) => vec![carrier.eval(span.0), carrier.eval(span.1)],
+        Curve3::Circle { .. } => (0..4).map(quarters).collect(),
+        _ => return Ok(None),
+    };
+    let apex = frame.origin();
+    let from = carrier.eval(seed) - apex;
+    // Into the nappe that the corner is on, whichever way the cone is stored.
+    let axis = frame.axis().turned_toward(from);
+    let out = (from - axis * from.dot(axis)).normalize();
+    let across = axis.cross(out);
+    let off = (along.iter())
+        .map(|&p| (p - apex).dot(across).abs())
+        .fold(T::zero(), T::max);
+    let arm = geom_brep::edge_extent_inf(carrier, span.0, span.1);
+    let shown = |read, margin, sign: Sign| {
+        geom_core::k_stats::step(
+            "the answer rests on the Newton's own readings where the closed form is not shown to serve",
+            || decide(read, margin, band),
+            |read| !matches!(read, Ok(s) if *s == sign),
+        )
+        .is_ok_and(|s| s == sign)
+    };
+    if !shown(OffsetDeriveRead::ConeMeridian, Margin::of(off), Sign::Zero)
+        || !shown(
+            OffsetDeriveRead::CornerGraze,
+            Margin::levered(was.abs(), arm),
+            Sign::Positive,
+        )
+    {
+        return Ok(None);
+    }
+    let outward = geom_core::UnitVec3::along(out - axis * slope.get());
+    let touching = Surface::Plane {
+        frame: geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+            apex, outward, across,
+        )),
+    };
+    let root = match carrier {
+        Curve3::Line(line) => {
+            Some((apex - line.origin).dot(outward.get()) / line.dir.get().dot(outward.get()))
+        }
+        _ => {
+            let leaving = shown(
+                OffsetDeriveRead::CornerSense,
+                Margin::levered(was, arm),
+                Sign::Positive,
+            );
+            let way = if leaving {
+                Sign::Positive
+            } else {
+                Sign::Negative
+            };
+            plane_conic_root(&touching, carrier, (seed, way))
+        }
+    };
+    let Some(root) = root.filter(|&t| geom_core::is_finite_length(t)) else {
+        return Ok(None);
+    };
+    let (at, d) = carrier.ders1(root);
+    let sine = sine_between(&touching, at, d).abs();
+    if !shown(
+        OffsetDeriveRead::CornerGraze,
+        Margin::levered(sine, arm),
+        Sign::Positive,
+    ) {
+        return Ok(None);
+    }
+    let height = Margin::of((at - apex).dot(axis));
+    let nappe = decide(OffsetDeriveRead::ConeNappe, height, band).map_err(Escalation::erased)?;
+    Ok(Some(match nappe {
+        Sign::Positive => Ok(root),
+        Sign::Zero | Sign::Negative => Err(CornerVerdict::NoRoot),
+    }))
+}
+
 /// **Where a corner goes on a conic as the plane across it moves**: from
 /// `seed`, its place on the old plane, to `found`, a place on the new one by
 /// any whole number of turns, named on the turn that it moved in. The plane
@@ -2574,7 +2684,38 @@ fn touches_about<T: geom_brep::ScalarLanes>(
         || geom_brep::curve_face::pose(&about, surface, band),
         |read| !touch(read),
     );
-    touch(&read)
+    touch(&read) || line_touches_cone(surface, carrier, at, band)
+}
+
+/// **Whether a line touches a cone where a Newton ended**: how deep the line
+/// goes between its two crossings there, nothing. The pose of a line and a
+/// cone reads that depth against rounding from the apex, which is far off on a
+/// slim cone, and leaves it undecided at a small ε. Then the rounding of one
+/// touch is two crossings, about its square root apart. The depth at the root
+/// is read off the line's slope there, `σ`, and how fast it bends from the
+/// surface, `κ`: `σ² / 2κ`.
+fn line_touches_cone<T: Decide>(
+    surface: &Surface<T>,
+    carrier: &Curve3<T>,
+    at: T,
+    band: Band,
+) -> bool {
+    let (Surface::Cone { frame, slope }, Curve3::Line(line)) = (surface, carrier) else {
+        return false;
+    };
+    let axis = frame.axis();
+    let across = |v: Vec3<T>| v - axis * v.dot(axis);
+    let (p, d) = carrier.ders1(at);
+    let (out, radius) = across(p - frame.origin()).direction_and_length();
+    let run = across(line.dir.get());
+    let bend = slope.cos() * (run.norm_squared() - run.dot(out).powi(2)) / radius;
+    let depth = sine_between(surface, p, d).powi(2) / (bend + bend);
+    geom_core::k_stats::step(
+        "the answer rests on the Newton's own readings where the depth is something",
+        || decide(OffsetDeriveRead::ConeDepth, Margin::of(depth), band),
+        |read| !matches!(read, Ok(Sign::Zero)),
+    )
+    .is_ok_and(|s| s == Sign::Zero)
 }
 
 /// **Where a carrier crosses a line**, nearest `seed`: the root along the

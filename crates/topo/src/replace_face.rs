@@ -1996,6 +1996,30 @@ struct Asked<T: Real> {
     by: geom_core::Vec3<T>,
 }
 
+impl<T: Real> EdgePlan<T> {
+    /// The plan of an edge whose new curve the caller states: its ends
+    /// are its corners', read on that curve once they are solved.
+    pub(crate) fn stated(
+        (edge, start, end, sides): (EdgeKey, VertexKey, VertexKey, [SurfaceKey; 2]),
+        spec: EdgeCurveSpec<T>,
+    ) -> Self {
+        Self {
+            edge,
+            spec,
+            start,
+            end,
+            ends: None,
+            hold: None,
+            sides,
+            refused: None,
+            apex_pair: None,
+            read_over: None,
+            asked: None,
+            marched: false,
+        }
+    }
+}
+
 /// Replaces `face`'s surface with its certified offset at signed
 /// distance `d` and re-describes the face's boundary against the moved
 /// chart (module docs).
@@ -3314,6 +3338,17 @@ fn iso_row_span<T: Decide>(
     (a, b)
 }
 
+/// The region about an edge that holds `corners` too, where it has any.
+pub(crate) fn with_corners<T: Decide>(
+    cover: geom::cover::Cover<T>,
+    corners: &[Point3<T>],
+) -> geom::cover::Cover<T> {
+    match geom::cover::Cover::points(corners.to_vec()) {
+        Some(points) => cover.hull(points),
+        None => cover,
+    }
+}
+
 /// One boundary edge's re-derivation: the description re-stated against
 /// the moved chart, the carrier transported, the endpoints read off the
 /// transported carrier — or, between two distinct moved charts,
@@ -3336,11 +3371,6 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
     let moved_slot = |key: SurfaceKey| walls.and_then(|w| w.moved(*slots.get(&key)?));
     let moved_of = |key: SurfaceKey| slots.get(&key).and_then(|&slot| charts.get(slot));
     let edge_data = body.proven_edge(edge);
-    let with_corners =
-        |cover: geom::cover::Cover<T>| match geom::cover::Cover::points(corners.to_vec()) {
-            Some(points) => cover.hull(points),
-            None => cover,
-        };
     let sides = edge_side_keys(body, edge, edge_data.record());
     let he_plus = edge_data.record().he_plus;
     let start = linked(
@@ -3367,7 +3397,8 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
                     curve,
                     region_reach(
                         edge,
-                        crate::cover::edge_cover_linked(body, edge_data).map(with_corners),
+                        crate::cover::edge_cover_linked(body, edge_data)
+                            .map(|cover| with_corners(cover, corners)),
                     ),
                 ),
                 crate::wedge_reach(
@@ -3582,7 +3613,8 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
                 // cover-reader: two-sided — the old edge's cover is the region the moved pair's pose is read over (Reach::Region), which pivots and levers the C5 arms' angular margins, read on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner, a shorter one serves a pose the edge reads in band; no cover refuses the edge typed
                 region_reach(
                     edge,
-                    crate::cover::edge_cover_linked(body, edge_data).map(with_corners),
+                    crate::cover::edge_cover_linked(body, edge_data)
+                        .map(|cover| with_corners(cover, corners)),
                 ),
                 (old_key, other_key, new_surface, held),
                 (
@@ -7086,7 +7118,7 @@ fn inside_its_reading<T: Decide>(
 ///
 /// [`ReplaceFaceError::Escalated`] for a corner within the band of the
 /// ball's edge.
-fn past_its_reading<T: Decide>(
+pub(crate) fn past_its_reading<T: Decide>(
     plan: &EdgePlan<T>,
     moved: &BTreeMap<VertexKey, Point3<T>>,
     band: Band,

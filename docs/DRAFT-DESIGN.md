@@ -1,21 +1,26 @@
 # Draft (DRAFT-DESIGN DR1–DR6)
 
 Ratified (Ev, PR 908). The kernel verb is `topo::draft_faces`
-(`crates/topo/src/draft.rs`), which drafts plane walls, whose neighbours
-may be planes or curved faces that they cross (DR1, DR2, DR4, DR5). The angle that it takes is the wall's own
-angle with the pull direction afterwards, whatever the wall leaned by
-before. In a document it is `Node::Draft`, in Python `Node.draft`, and in
-the viewer the draft tool (`crates/viewer/src/drafttool.rs`). What the page
-asks for beyond them:
+(`crates/topo/src/draft.rs`), which drafts plane walls, and cylinders
+whose axis runs along the pull, whose neighbours may be planes or
+curved faces that they cross (DR1, DR2, DR4, DR5). A wall that runs
+smoothly into a round is drafted with it. The angle that it takes is
+the wall's own angle with the pull direction afterwards, whatever the
+wall leaned by before. In a document it is `Node::Draft`, in Python
+`Node.draft`, and in the viewer the draft tool
+(`crates/viewer/src/drafttool.rs`). What the page asks for beyond
+them:
 
 | *Not yet* | row |
 |---|---|
-| a drafted cylinder, and so a wall that runs smoothly into a fillet, which has to be drafted with it (DR1) | [a cylinder wall drafts into a cone](../work/newverbs/a-cylinder-wall-drafts-into-a-cone.md) |
-| any other curved wall (DR1) | [a cone or spline wall](../work/newverbs/a-cone-or-spline-wall-cannot-be-drafted.md) |
-| a plane wall that would cut a cone in a parabola or a hyperbola, or uncover the pole of a ball (DR1) | [an open cut of a cone](../work/newverbs/a-drafted-wall-cannot-cut-a-cone-in-an-open-curve.md) |
-| a plane wall that crosses a cone which another face cuts in a hyperbola, as a conical groove in the top (DR1) | [a cone that another face cuts open](../work/newverbs/a-wall-beside-a-cone-that-another-face-cuts-open-cannot-be-drafted.md) |
+| any other curved wall, and a cylinder that leans from the pull or that the neutral plane cuts askew (DR1) | [a cone or spline wall](../work/newverbs/a-cone-or-spline-wall-cannot-be-drafted.md) |
+| a drafted wall and the face beside it that would meet in a parabola or a hyperbola, such as a drafted cylinder and a flat on its side, and a plane wall that would uncover the pole of a ball (DR1) | [an open cut of a cone](../work/newverbs/a-drafted-wall-cannot-cut-a-cone-in-an-open-curve.md) |
+| a wall that the neutral plane misses, flat or round, such as a boss's that stands above the parting plane: it refuses, though its hinge is as well defined (DR2, DR4) | [a wall that the neutral plane misses](../work/newverbs/a-wall-that-the-neutral-plane-misses-cannot-be-drafted.md) |
+| a wall that crosses a cone which another face cuts in a hyperbola, as a conical groove in the top (DR1) | [a cone that another face cuts open](../work/newverbs/a-wall-beside-a-cone-that-another-face-cuts-open-cannot-be-drafted.md) |
 | a wall whose rim, or a corner of it, would move across a ball's or a cylinder's seam (DR2) | [a rim across a seam](../work/newverbs/a-drafted-rim-cannot-cross-a-seam.md) |
 | a wall that crosses a torus or a spline face, at `Interval`, and about one pose in four of a torus at `f64`, which is left undecided (DR1) | [a torus or a spline at Interval](../work/newverbs/a-draft-beside-a-torus-or-a-spline-refuses-at-interval.md) |
+| a round wall that meets a cone that holds, or a hole across it, at `Interval` (DR1) | [two cones about one axis](../work/sectcone/a-coaxial-cone-pairs-circle-is-marched.md), and [a torus or a spline at Interval](../work/newverbs/a-draft-beside-a-torus-or-a-spline-refuses-at-interval.md) for the hole |
+| a thin hole across a drafted bar at an ε of 1e-6, which is left undecided, and a chamfered or cross-bored bar in less than some tens of seconds (DR1) | [the time on a cone's pairs](../work/newverbs/a-draft-of-a-bar-spends-its-time-on-the-cones-pairs.md) |
 | a recorded touch, or a corner on a point two vertices share, on a face the draft changes (DR2) | [a draft that moves a recorded touch](../work/newverbs/a-draft-that-moves-a-recorded-touch-refuses.md) |
 | an imported body in a document (DR2): `topo::draft_faces` drafts one, and no document operation of any kind holds one | [a document cannot hold an imported body](../work/export/a-document-cannot-hold-an-imported-body.md) |
 | a corner of four faces or more that the draft would split, where the topology does change (DR2) | [a draft that splits a corner](../work/newverbs/a-draft-that-would-split-a-corner-of-four-faces-refuses.md) |
@@ -33,9 +38,9 @@ plane is a plane, a drafted cylinder is a cone, and any other drafted
 wall is a ruled surface.
 
 **DR1 — It starts with plane walls, and refuses the rest by kind.**
-Everything a plane wall needs exists. A drafted cylinder mints a cone,
-and a cone meeting a tilted plane is where consumers run out: the
-section is exact in every case (`crates/geom-brep/README.md` C1), but no
+A cylinder whose axis runs along the pull is served beside them, as a
+cone, and any other wall is refused by its kind. A cone meeting a tilted
+plane is where consumers run out: the section is exact in every case (`crates/geom-brep/README.md` C1), but no
 consumer certifies a parabolic or hyperbolic arc on a cone yet, and no
 fillet serves that crease. That is work to build, not a decision to
 reopen.

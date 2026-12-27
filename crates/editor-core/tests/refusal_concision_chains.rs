@@ -1007,8 +1007,8 @@ mod kernel {
     test_utils::f6_variants! {
         /// `DraftError`'s arms, for the `Draft/` rows.
         pub(super) const DRAFT_ERROR: DraftError = [
-            Band, NoWalls, WallStale, WallRepeated, NotPlanar, NeighbourTangent,
-            LeavesNeighbour, NeighbourUnserved, Angle,
+            Band, NoWalls, WallStale, WallRepeated, WallKind, NeighbourTangent,
+            RoundLeans, RunsOut, LeavesNeighbour, NeighbourUnserved, Angle,
             ParallelToNeutral, PivotMissesWall, FacesPull, TooSteep, MeetsNeutral, WallInPart,
             Corner, SweptPast, Interfere, Passes, PassEachOther, InterferenceUncertified,
             BoundaryUnread, PassUnread, RecordedTouch, SharedPoint, Undecided, Restate, Carry, NotValid,
@@ -1299,8 +1299,10 @@ fn forward(kind: &NodeErrorKind) -> Forward {
                 | D::NoWalls
                 | D::WallStale { .. }
                 | D::WallRepeated { .. }
-                | D::NotPlanar { .. }
+                | D::WallKind { .. }
                 | D::NeighbourTangent { .. }
+                | D::RoundLeans { .. }
+                | D::RunsOut { .. }
                 | D::LeavesNeighbour { .. }
                 | D::NeighbourUnserved { .. }
                 | D::Angle { .. }
@@ -7559,10 +7561,10 @@ fn draft() -> Vec<(String, NodeErrorKind)> {
             ("WallStale", D::WallStale { wall }),
             ("WallRepeated", D::WallRepeated { wall }),
             (
-                "NotPlanar",
-                D::NotPlanar {
+                "WallKind",
+                D::WallKind {
                     wall,
-                    kind: geom::SurfaceKind::Cylinder,
+                    kind: geom::SurfaceKind::Torus,
                 },
             ),
             (
@@ -7571,6 +7573,21 @@ fn draft() -> Vec<(String, NodeErrorKind)> {
                     wall,
                     neighbour: other,
                     kind: geom::SurfaceKind::Cylinder,
+                    can_turn: true,
+                },
+            ),
+            (
+                "RoundLeans",
+                D::RoundLeans {
+                    wall,
+                    lean: topo::RoundLean::Neutral,
+                },
+            ),
+            (
+                "RunsOut",
+                D::RunsOut {
+                    wall,
+                    height: 0.057,
                 },
             ),
             (
@@ -7587,6 +7604,7 @@ fn draft() -> Vec<(String, NodeErrorKind)> {
                     wall,
                     neighbour: other,
                     kind: geom::SurfaceKind::Cone,
+                    leave_out: topo::LeaveOut::Nothing,
                     why: topo::NeighbourLimit::Section(topo::SectionVerdict::OpenConic {
                         conic: geom_brep::OpenConic::Hyperbola,
                     }),

@@ -125,16 +125,25 @@ pub(super) fn from_level<T: Lane>(z0: f64, angle: f64) -> Draft<T> {
 }
 
 /// The body's volume holds `want`, to the rounding the fixture's own
-/// dimensions carry.
+/// dimensions carry, and to the run's ε where an edge is a marched fit.
 #[track_caller]
 pub(super) fn volume_is<T: Lane>(body: &Done<T>, want: f64) {
     let v = topo::mass_properties(body, tol(), topo::test_support::pinned_resolution(tol()))
         .expect("the drafted body measures")
         .enclosure
         .volume_bracket();
-    let slack = 1e-10;
+    let marched = body.edges().any(|(_, e)| {
+        (body.get_curve_geom(e.curve))
+            .and_then(|c| c.certified())
+            .is_some_and(|c| matches!(c.carrier(), geom::Curve3::Nurbs(_)))
+    });
+    let (slack, wide) = if marched {
+        (1e-10 + tol().eps(), 1e-4)
+    } else {
+        (1e-10, 1e-6)
+    };
     assert!(
-        v.lo() - slack <= want && want <= v.hi() + slack && v.hi() - v.lo() <= 1e-6,
+        v.lo() - slack <= want && want <= v.hi() + slack && v.hi() - v.lo() <= wide,
         "volume [{}, {}], closed form {want}",
         v.lo(),
         v.hi()
@@ -557,43 +566,6 @@ fn bored() -> Body<f64> {
         2.0,
         tol(),
     )
-}
-
-/// A cylinder wall refuses naming its kind, and so does a plane wall that
-/// meets one.
-#[test]
-fn a_curved_wall_and_a_curved_neighbour_refuse_naming_the_kind() {
-    let operand = at_rest(bored());
-    let round = operand
-        .faces()
-        .map(|(f, _)| f)
-        .find(|&f| topo::face_normal::face_plane(&operand, f).is_none())
-        .unwrap();
-    assert!(matches!(
-        draft_faces(&operand, &[round], from_level(0.0, TWO), tol()),
-        Err(DraftError::NotPlanar { wall, kind: geom::SurfaceKind::Cylinder }) if wall == round
-    ));
-    // A quarter-round on one upright edge: its two walls meet a cylinder.
-    let plain = at_rest(block::<f64>());
-    let edge = plain
-        .edges()
-        .map(|(e, _)| e)
-        .find(|&e| {
-            topo::edge_faces(&plain, e)
-                .iter()
-                .all(|&f| normal_of::<f64>(&plain, f).unwrap()[2].abs() < 0.5)
-        })
-        .unwrap();
-    let rounded = fillet_edges(&plain, &[edge], 0.2, tol())
-        .map_err(|e| e.error)
-        .unwrap()
-        .body;
-    let beside = topo::edge_faces(&plain, edge)[0];
-    assert!(matches!(
-        draft_faces(&rounded, &[beside], from_level(0.0, TWO), tol()),
-        Err(DraftError::NeighbourTangent { wall, kind: geom::SurfaceKind::Cylinder, .. })
-            if wall == beside
-    ));
 }
 
 /// **A curved face that no drafted wall meets is no obstacle**: the bored

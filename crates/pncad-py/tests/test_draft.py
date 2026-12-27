@@ -1,4 +1,4 @@
-"""`Node.draft`: tilting plane walls for a mould, through the public
+"""`Node.draft`: tilting walls for a mould, through the public
 Python doors only. The Python mirror of
 `crates/editor-core/tests/a_draft_is_a_document_node.rs`.
 
@@ -167,6 +167,37 @@ class TestDraft(unittest.TestCase):
         lean = math.tan(math.radians(5))
         hole = math.pi * 0.25 * (4 - 1.2 * lean)
         self.assertAlmostEqual(volume(doc, node), 24 - 6 * lean - hole, delta=1e-5)
+
+    def test_a_box_is_drafted_with_the_rounds_on_its_edges(self):
+        """Each round loses as much radius as the walls move in. Without
+        the rounds the draft refuses, and says to select them."""
+        doc = Doc()
+        box = block(doc)
+        ev = evaluate(doc)
+        edges = [e for e in ev.all_edges(box) if abs(ev.edge_frame(box, e).axis[2]) > 0.5]
+        self.assertEqual(len(edges), 4)
+        part = doc.insert(Node.fillet(box, Formula.length_in(0.5, m), edges))
+        ev = evaluate(doc)
+        rounds = [
+            f
+            for f in ev.all_faces(part)
+            if ev.face_carrier_kind(part, f) == SurfaceKind.Cylinder
+        ]
+        flat = [
+            f
+            for f in ev.all_faces(part)
+            if f not in rounds and abs(normal(ev, part, f)[2]) < 0.5
+        ]
+        self.assertEqual((len(rounds), len(flat)), (4, 4))
+        node = draft(doc, part, flat + rounds, 0.0, 2 * deg)
+        lean = math.tan(math.radians(2))
+        # The integral over the height of (0.5 - z lean)^2.
+        squares = (0.5**3 - (0.5 - 2 * lean) ** 3) / (3 * lean)
+        want = box_volume(0.0, 2) - (4 - math.pi) * squares
+        self.assertAlmostEqual(volume(doc, node), want, delta=1e-5)
+        refused = self.refusal(doc, draft(doc, part, flat, 0.0, 2 * deg))
+        self.assertEqual((refused.kind, refused.inner_kind), ("draft", "neighbour_tangent"))
+        self.assertIn("select it too", str(refused))
 
     def test_a_box_with_a_pocket_saves_loads_and_replays_its_angle(self):
         doc = Doc()
