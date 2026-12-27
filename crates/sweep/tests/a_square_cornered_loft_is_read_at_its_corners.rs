@@ -313,10 +313,13 @@ fn measure_the_pin() {
         let body = built(what, r);
         let bitten = what.contains("bitten");
         let as_built = body.clone().into_body();
-        let bite: Vec<_> = BITE
-            .iter()
-            .map(|&(ends, plane)| bite_edge(&as_built, ends, plane))
-            .collect();
+        let bite: Vec<_> = if bitten {
+            BITE.iter()
+                .map(|&(ends, plane)| bite_edge(&as_built, ends, plane))
+                .collect()
+        } else {
+            Vec::new()
+        };
         for (pose, posed) in poses(&body) {
             let of = topo::geometric(&posed, tol())
                 .unwrap_or_else(|findings| panic!("{what}: tier 3 passes it: {findings:?}"));
