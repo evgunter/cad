@@ -502,7 +502,12 @@ pub(in crate::pair_section) fn read(
         Some(Ok(ScrewStand::Clear)) => return FacesRead::Clear(ChartReach::default()),
         // The section is one row of the chart, which closes nowhere in it.
         Some(Ok(ScrewStand::Row { end, .. })) => {
-            return FacesRead::Clear(super::square_row::rims(end));
+            return FacesRead::Clear(super::known_lines::rims(ChartAxis::V, end));
+        }
+        // Nor does a column.
+        Some(Ok(ScrewStand::Columns(columns))) => {
+            let rims = (columns.iter()).map(|c| super::known_lines::rims(ChartAxis::U, c.end));
+            return FacesRead::Clear(rims.fold(ChartReach::default(), ChartReach::or));
         }
         Some(_) => {
             geom::surfaces::screw::screw_took_general_route(&pose.wall, "a loop inside two faces");

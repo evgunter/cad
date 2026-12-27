@@ -484,6 +484,74 @@ fn seamless_band_on_cone(
     (body, seed.face)
 }
 
+/// **A seamless band between two circles about `z`**, on `carrier`, a
+/// surface of revolution about it: one face on two closed rims, the first
+/// its ring or its outline as the kernel leaves them, each rim `(radius, z)`
+/// from the first below to the second above.
+///
+/// # Panics
+///
+/// Where the fixture's own construction refuses (a kernel bug).
+pub fn seamless_round_band_in<T: geom_core::Decide + crate::props::AtRestPolicy>(
+    carrier: Surface<T>,
+    rims: [(T, T); 2],
+    sense: geom_brep::FaceSense,
+    tol: Tol,
+) -> (Body<T>, FaceKey) {
+    let (o, unit_x) = (T::from_f64(0.0), Vec3::<T>::unit_x());
+    let mut body = Body::<T>::new();
+    let starts = rims.map(|(r, z)| Point3::new(r, o, z));
+    let seed = body.mvfs(starts[0], geom_brep::FaceSense::ALONG).unwrap();
+    let wall = FaceSurface::New {
+        surface: carrier,
+        sense,
+    };
+    let wall = body.set_face_surface(seed.face, wall).unwrap();
+    let rim = |body: &mut Body<T>, end: usize| {
+        let (r, z) = rims[end];
+        let normal = [-Vec3::<T>::unit_z(), Vec3::unit_z()][end];
+        let frame = |axis| geom::Frame::new(Point3::new(o, o, z), axis, unit_x);
+        let plane = body.add_surface(Surface::Plane {
+            frame: frame(normal),
+        });
+        let spec = EdgeCurveSpec {
+            description: EdgeDescriptionSpec::Intersection {
+                pair: SurfacePair::new(wall, plane),
+                selector: geom_brep::CurveSelector::Witness(Point3::new(-r, o, z)),
+            },
+            carrier: geom_brep::StatedCurve::new(Curve3::Circle(geom::Circle::new(
+                frame(-normal),
+                geom_core::Size::fixture(r),
+            ))),
+            param_start: o,
+            param_end: T::tau(),
+        };
+        let cap = FaceSurface::Shared {
+            key: plane,
+            sense: geom_brep::FaceSense::ALONG,
+        };
+        (spec, cap)
+    };
+    let (spec, cap) = rim(&mut body, 0);
+    let lone = MefSite::Lone {
+        r#loop: seed.r#loop,
+    };
+    let below = body.mef(lone, spec, cap, tol).unwrap();
+    let fan = MevSite::Fan {
+        he1: below.he_plus,
+        he2: below.he_plus,
+    };
+    let strut = body.mev_line(fan, starts[1], tol).unwrap();
+    let (spec, cap) = rim(&mut body, 1);
+    let chords = MefSite::Chords {
+        he1: strut.he_minus,
+        he2: strut.he_minus,
+    };
+    body.mef(chords, spec, cap, tol).unwrap();
+    body.kemr(strut.he_plus, strut.he_minus).unwrap();
+    (body, seed.face)
+}
+
 /// **A sphere cap**: the face on the unit sphere about the origin
 /// (axis `+z`) bounded by its one circle at height `z`, two half-circle
 /// edges with no seam, built as [`cone_cap`] builds its cap: the rim

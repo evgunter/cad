@@ -207,9 +207,8 @@ re-posing that empties a file lowers or drops its row in the same change.
 
 ## Not this row
 
-- `geom_brep::carrier_resolution` and `profile::seg::resolution_headroom`
-  (with `BelowSceneResolution`), which guard a carrier stored far from the
-  arc it serves: they wait on
+- `geom_brep::carrier_resolution`, which guards a carrier stored far from the
+  arc it serves: it waits on
   `work/oneround/a-conics-point-is-evaluated-from-its-far-centre-not-its-vertex.md`.
 - The gate's `far-centre` rows, which wait on the same row:
   `topo::ring_path` (`resolution`'s spread about the reading's own point,
@@ -299,7 +298,7 @@ their ratio or `tol.eps()` (`scripts/gates/from-f64-sites.tsv`, 37
 occurrences in 21 files), each followed to its use, for a band threshold
 multiplied into (or used as the arm of) a reading decided in that same
 band. Three have the shape, all precision-headroom gates this row
-already holds: `profile::seg::resolution_headroom`,
+already holds: `profile::seg::resolution_headroom` (removed since, with U10),
 `profile::sugar::offset_circles`' least lever, and
 `topo::census::span_charge` (`pm_census_span_precision`, of the span
 family above, not named there before; removed since with the span
@@ -394,7 +393,6 @@ when it is dispatched; until then it lives in `units.md`.
 | U13 | the injective chart's slack | 25 | M | filed: `chart-turns-are-read-off-stored-ends-and-the-injective-slack-goes` |
 | U14 | pcurve incidence | 20 | M | Q8 |
 | U16 | mass properties | 10 | M | Q11 |
-| U10 | profile arcs, and since PR 11024 (2026-12-25) `profile::seg`'s `span_excludes`, `arc_clear_of_carrier` and `end_clear_of_circle`, charged for arcs of 1e5 m and more, whose rows are red without them | 7 + 3 | M | filed: `a-profile-arc-is-read-from-its-far-centre-and-charges-the-rounding` |
 | U3b | the torus walk | 35 | H | Q5 |
 | U8 | the conic's running point, and carrier resolution | 26 | H | Q10 |
 | U7 | the apex gap on a needle cone | 9 | M | Q1 |
@@ -426,9 +424,7 @@ answered and their last caller is re-posed.
 `kernel_limit_ending` is `recourse::kernel_limit_end`;
 `section_cert::ruling`'s `shrunk` is gone; `end_slack` is in
 `geom_brep::props::quad::rotational`; `over_root_slope` and `charged`
-are in `curve_face::line_quadric`; `profile::seg::resolution_headroom`
-does not wait on the far-centre row (closed by PR 7203; `Arc2` is a 2D
-form of its own, U10); `pair_section::gap`'s list also holds
+are in `curve_face::line_quadric`; `pair_section::gap`'s list also holds
 `turning`'s `toward_zero`; `geom::plane_offset_rounded` (the plain
 `(q − origin)·n` with a first-order bound on its rounding, U5) has a
 third reader the census does not list, `topo::splitting::classify`
