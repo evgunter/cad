@@ -22,7 +22,8 @@ use sweep::test_support::{
     CircleAt, Within, assert_circle_census, assert_closed_circle, face_edges,
 };
 use sweep::{Extrusion, extrude};
-use topo::splitting::{PlaneSide, SplitPart, split};
+use topo::PlaneSide;
+use topo::splitting::{SplitPart, split};
 use topo::{Body, validate, validate_closed, validate_geometric};
 
 /// The disc profile: two half-circle arcs (bulge 1), radius 0.5 about

@@ -267,13 +267,9 @@ pub(super) fn translated_surface<T: Decide>(
             frame: carrier_frame.with_origin(shift(carrier_frame.origin())),
             radius,
         },
-        Surface::Cone {
-            frame: carrier_frame,
-            slope,
-        } => Surface::Cone {
-            frame: carrier_frame.with_origin(shift(carrier_frame.origin())),
-            slope,
-        },
+        Surface::Cone(cone) => {
+            Surface::Cone(cone.placed(cone.held_frame().with_origin(shift(cone.held_point()))))
+        }
         Surface::Sphere {
             frame: carrier_frame,
             radius,
@@ -565,7 +561,7 @@ fn cut_face_lane<T: Decide + Bounds + CertifiedEnclosure>(
     // spiric or a rational spline rim is on its boundary, a cone when a
     // trim its closed form does not read is ([`super::takes_quadrature`]).
     // A torus wall a spiric bounds is the rotational lane's, below.
-    if matches!(surface, Surface::Plane { .. } | Surface::Cone { .. }) {
+    if matches!(surface, Surface::Plane { .. } | Surface::Cone(_)) {
         return rim_face(surface, loops, band, window, centre, accept);
     }
     let (face, area) = rotational_face(body, chart_of(surface)?, loops)?;
@@ -639,6 +635,11 @@ fn chart_of<T: Decide + geom_core::CertifiedBounds>(
             },
             poles: None,
         },
+        Surface::Spheroid { .. } => {
+            return Err(PropsError::KindUnbuilt {
+                kind: geom::SurfaceKind::Spheroid,
+            });
+        }
         _ => {
             return Err(PropsError::QuadratureUnsupported {
                 what: "a trimmed face with no volume lane on its chart — a cone face is \
@@ -956,14 +957,15 @@ fn rim_face<T: Decide + geom_core::CertifiedBounds>(
                 centre,
             )?
         }
-        Surface::Cone { frame, slope, .. } => {
+        Surface::Cone(cone) => {
+            let slope = cone.slope();
             let edges: Vec<&[LoopEdge<T>]> = loops.iter().map(|(e, _)| e.as_slice()).collect();
             geom_brep::props::require_cone_cap(
-                (frame.origin(), frame.axis_unit(), *slope),
+                (cone.apex(), cone.axis_unit(), slope),
                 &edges,
                 band,
             )?;
-            let (apex, axis) = (frame.origin(), frame.axis());
+            let (apex, axis) = (cone.apex(), cone.axis());
             let loops: Vec<Vec<LoopEdge<Interval>>> = loops
                 .iter()
                 .map(|(edges, _)| edges.iter().map(lift).collect())
@@ -971,7 +973,7 @@ fn rim_face<T: Decide + geom_core::CertifiedBounds>(
             let apex = Point3::new(iv(apex.x), iv(apex.y), iv(apex.z));
             let axis = geom_core::Vec3::new(iv(axis.x), iv(axis.y), iv(axis.z));
             let axis = axis / (axis.x.sqr() + axis.y.sqr() + axis.z.sqr()).sqrt();
-            let (sin_a, _) = geom_brep::implicit::cone_sin_cos(*slope, Interval::from_certified);
+            let (sin_a, _) = geom_brep::implicit::cone_sin_cos(slope, Interval::from_certified);
             let face = cap_about(&loops, apex, apex - centre)?;
             return spiric::cone_cap_rounds::<T>(&face, (rv(axis), sin_a), band, window, accept);
         }
@@ -2373,35 +2375,33 @@ pub(super) fn material_sign<T: Decide + geom_core::CertifiedBounds>(
     }
 }
 
-/// **The cover census of a torus's seam region**
-/// ([`quad::torus_region_cover`]) over what its members' fluxes are read
-/// from: the closed form where it reads a member ([`torus_claim`]), else the
+/// **The cover census of a seam region by its members' areas**
+/// ([`quad::region_cover_by_area`]) over what their fluxes are read
+/// from: the closed form where it reads a member ([`closed_claim`]), else the
 /// chart images, with each such member as it was entered to read it.
 /// `rim_closes` is [`super::rim_closes`]'s answer, where the areas ask it.
 ///
 /// # Errors
 ///
-/// [`PropsError::QuadratureUnsupported`] on any other kind, and for a member
-/// whose loops do not flatten; the lane's own refusals.
+/// [`PropsError::DegenerateFace`] on a surface that does not close;
+/// [`PropsError::QuadratureUnsupported`] for a member that neither reads,
+/// and for one whose loops do not flatten; the lane's own refusals.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
 // only through QuadLane::certified and never formed at a dual
-pub(super) fn torus_cover<T: Decide + geom_core::CertifiedBounds>(
+pub(super) fn region_cover<T: Decide + geom_core::CertifiedBounds>(
     body: &Body<T>,
     surface: &Surface<T>,
     members: &[(crate::entity::FaceKey, bool)],
     rim_closes: &dyn Fn() -> bool,
     band: Band,
-) -> super::TorusCover<T> {
+) -> super::RegionCover<T> {
     // The member across a half-edge, by its place among them.
     let across = |he: &crate::entity::HalfEdgeKey| {
         let beside = body.mate(*he).and_then(|m| body.face_of_half_edge(m));
         members.iter().position(|&(key, _)| Some(key) == beside)
     };
-    let quad::RotationalChartQ::Torus { major, minor, .. } = chart_of(surface)?.chart else {
-        return Err(PropsError::QuadratureUnsupported {
-            what: "a torus's cover census over another surface",
-        });
-    };
+    let certified = certified_surface(surface);
+    let whole = geom_brep::props::whole_surface(&certified, geom_brep::FaceSense::ALONG)?.area;
     let mut entered: Vec<(crate::entity::FaceKey, super::EnteredFace<T>)> = Vec::new();
     // Each member's claim, or its place among the entered.
     let mut claims = Vec::with_capacity(members.len());
@@ -2409,11 +2409,11 @@ pub(super) fn torus_cover<T: Decide + geom_core::CertifiedBounds>(
     for &(key, _) in members {
         let face = body.proven_face(key);
         let loops = super::flat_loops(face).map_err(|_| PropsError::QuadratureUnsupported {
-            what: "a torus's cover census over a face whose loops do not flatten",
+            what: "a cover census over a face whose loops do not flatten",
         })?;
         let claim = super::face_tips(face)
             .ok()
-            .and_then(|held| torus_claim(surface, &loops, &held, face.sense(), band));
+            .and_then(|held| closed_claim(surface, &loops, &held, face.sense(), band));
         claims.push(match claim {
             Some(claim) => Ok(claim),
             None => {
@@ -2436,21 +2436,21 @@ pub(super) fn torus_cover<T: Decide + geom_core::CertifiedBounds>(
                 .collect(),
         );
     }
-    let read: Vec<quad::TorusMemberQ<'_>> = members
+    let read: Vec<quad::RegionMemberQ<'_>> = members
         .iter()
         .zip(claims)
         .zip(beside)
-        .map(|((&(_, sense), claim), across)| quad::TorusMemberQ {
+        .map(|((&(_, sense), claim), across)| quad::RegionMemberQ {
             sense,
-            face: claim.unwrap_or_else(|at| quad::TorusClaimQ::Entered(&entered[at].1.entered)),
+            face: claim.unwrap_or_else(|at| quad::RegionClaimQ::Entered(&entered[at].1.entered)),
             across,
         })
         .collect();
-    let cover = quad::torus_region_cover::<T>((major, minor), &read, rim_closes, band)?;
+    let cover = quad::region_cover_by_area::<T>(whole, &read, rim_closes, band)?;
     Ok((cover, entered))
 }
 
-/// **What a torus face claims, by its closed form**: its area under its bit,
+/// **What a face of a closed surface claims, by its closed form**: its area under its bit,
 /// enclosed as a volume's sign is read ([`super::sums_enclose`]). Where the
 /// walk's sums are enclosures it is the walk's own; where they round, the
 /// closed form run again at the interval scalar over the stored geometry
@@ -2458,13 +2458,13 @@ pub(super) fn torus_cover<T: Decide + geom_core::CertifiedBounds>(
 /// which is then the lane's to enter.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
 // only through QuadLane::certified and never formed at a dual
-pub(super) fn torus_claim<T: Decide + geom_core::CertifiedBounds>(
+pub(super) fn closed_claim<T: Decide + geom_core::CertifiedBounds>(
     surface: &Surface<T>,
     loops: &[super::FlatLoop<T>],
     held: &[Point3<T>],
     sense: geom_brep::FaceSense,
     band: Band,
-) -> Option<quad::TorusClaimQ<'static>> {
+) -> Option<quad::RegionClaimQ<'static>> {
     let edges = || loops.iter().flat_map(|(edges, _)| edges);
     if super::takes_quadrature(surface, edges().map(|e| &e.carrier)) {
         return None;
@@ -2485,7 +2485,7 @@ pub(super) fn torus_claim<T: Decide + geom_core::CertifiedBounds>(
             Some((e.carrier.conic()?.speed_hi() * (e.t1 - e.t0)).mag())
         })
         .collect::<Option<_>>()?;
-    Some(quad::TorusClaimQ::Measured { area, lengths })
+    Some(quad::RegionClaimQ::Measured { area, lengths })
 }
 
 /// Which of `chart`'s poles, north first, are among `held`, the wrap

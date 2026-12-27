@@ -4,7 +4,7 @@
 //!
 //! That answer is of the carriers. Two carriers of one kind read apart by a
 //! sign levered over a ball round both faces, and two of two kinds compare
-//! nothing ([`crate::boolean::PairVerdict`]), so both hold of two faces that
+//! nothing ([`crate::carrier_pair::PairVerdict`]), so both hold of two faces that
 //! stay within the band of each other over all they span: a short coin
 //! turned a few `ε` in its bore, or a washer in a slow taper, whose apex is
 //! far off and moves by the rounding of its radii. Two faces that rest so
@@ -171,7 +171,7 @@ fn stand_off<T: Decide>(surface: &Surface<T>, p: Point3<T>) -> Option<T> {
     let axis = surface.axis_line();
     let off_axis = axis.map(|axis| axis.distance(p));
     Some(match *surface {
-        Surface::Plane { .. } | Surface::Cone { .. } => geom_brep::implicit_residual(surface, p),
+        Surface::Plane { .. } | Surface::Cone(_) => geom_brep::implicit_residual(surface, p),
         Surface::Sphere { frame, radius, .. } => (p - frame.origin()).norm() - radius.get(),
         Surface::Cylinder { radius, .. } => off_axis? - radius.get(),
         Surface::EllipticCylinder { frame, section } => {

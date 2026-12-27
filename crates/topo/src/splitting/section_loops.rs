@@ -16,7 +16,7 @@
 use geom_brep::curve_pair::Span;
 use geom_core::{Decide, Point3, Real, RigidMotion, UnitVec3, Vec3};
 
-use super::PlaneSide;
+use crate::PlaneSide;
 use crate::body::Body;
 use crate::chord_join::ring_representative;
 use crate::containment::{LoopContainment, point_in_loop};

@@ -401,7 +401,7 @@ impl<T: geom_core::Decide + AtRestPolicy> Assembling<T> {
 #[derive(Debug)]
 pub enum AssembleError {
     /// It did not graft: its placed image refused, or the graft did.
-    Graft(crate::boolean::PlacedGraftError),
+    Graft(crate::graft::PlacedGraftError),
     /// A record it holds has no image through the graft's key bridge:
     /// the bridge's defect, since a graft maps every cell of its source.
     Carry(crate::CarryRefusal),
@@ -514,7 +514,7 @@ impl<T: geom_core::Decide + AtRestPolicy> Assembled<T> {
             .map(|m| arrival.placed_image(&m, tol))
             .transpose()
             // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
-            .map_err(|e| AssembleError::Graft(crate::boolean::PlacedGraftError::Move(e)))?;
+            .map_err(|e| AssembleError::Graft(crate::graft::PlacedGraftError::Move(e)))?;
         let verdict = arrival.kept_verdict(KernelOnly(()));
         let keys = self.graft(
             image.as_ref().unwrap_or(&**arrival),
@@ -572,7 +572,7 @@ impl<T: geom_core::Decide + AtRestPolicy> Assembled<T> {
         use crate::Cell;
         let keys = crate::graft_disjoint_all_keyed(&mut self.body, body)
             // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
-            .map_err(|e| AssembleError::Graft(crate::boolean::PlacedGraftError::Graft(e)))?;
+            .map_err(|e| AssembleError::Graft(crate::graft::PlacedGraftError::Graft(e)))?;
         let arrival = self.arrivals.parts.arrive(verdict);
         let carried = records
             .carried_from(arrival)

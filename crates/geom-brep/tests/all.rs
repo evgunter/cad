@@ -98,10 +98,14 @@ mod a_spheroid_face_measures_its_closed_form;
 mod a_spheroid_refuses_at_every_unbuilt_door;
 #[path = "a_tangency_the_region_does_not_reach_is_no_verdict.rs"]
 mod a_tangency_the_region_does_not_reach_is_no_verdict;
+#[path = "a_tangent_circle_the_region_is_clear_of_is_not_listed.rs"]
+mod a_tangent_circle_the_region_is_clear_of_is_not_listed;
 #[path = "a_thin_lemons_volume_keeps_its_digits.rs"]
 mod a_thin_lemons_volume_keeps_its_digits;
 #[path = "a_touch_identity_is_zero_only_where_every_member_is_on_both_operands.rs"]
 mod a_touch_identity_is_zero_only_where_every_member_is_on_both_operands;
+#[path = "a_touch_is_shown_by_its_two_distances.rs"]
+mod a_touch_is_shown_by_its_two_distances;
 #[path = "a_touch_over_a_box_is_its_members_touches.rs"]
 mod a_touch_over_a_box_is_its_members_touches;
 #[path = "an_edge_off_its_spline_wall_ends_as_its_incidence_read.rs"]

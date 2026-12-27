@@ -109,8 +109,9 @@ use geom_core::{Decide, Real, UnitVec3, Vec3};
 use slotmap::SecondaryMap;
 
 use super::join::{CompletedSection, LoopStartsFault, SectionKind, loop_points_of};
-use super::{KnifeEdge, KnifeEdgeSite, PlaneSide, SplitReduction, section_loops};
+use super::{KnifeEdge, KnifeEdgeSite, SplitReduction, section_loops};
 use crate::Cell;
+use crate::PlaneSide;
 use crate::attach::{Named, Rechart};
 use crate::body::Body;
 use crate::boolean::CarryRefusal;
@@ -3244,8 +3245,7 @@ fn held_in_half_space<T: crate::props::AtRestPolicy>(
         {
             continue;
         }
-        let reach = crate::census::face_reach_toward(body, key, plane.origin, plane.normal, band);
-        if !super::classify::reach_clears_on(reach, side, band) {
+        if !super::classify::reach_clears_on(body, key, plane, side, band) {
             return Err((EntityId::Face(key), HalfSpaceReading::Reach));
         }
     }
@@ -4038,7 +4038,8 @@ mod joined_lineage_rows {
 
     use slotmap::SlotMap;
 
-    use super::{PlaneSide, SplitNaming};
+    use super::SplitNaming;
+    use crate::PlaneSide;
     use crate::boolean::EdgeJoin;
     use crate::entity::{EdgeKey, VertexKey};
 
@@ -4090,9 +4091,9 @@ mod whole_body_side_rows {
     use slotmap::SecondaryMap;
 
     use super::{RawPart, SplitFinishError, classify_shell, whole_body_side};
+    use crate::PlaneSide;
     use crate::body::Body;
     use crate::entity::VertexKey;
-    use crate::splitting::PlaneSide;
     use crate::splitting::SplitPlane;
     use crate::test_support_fixtures::{CylFrame, cyl_wall_sheet, split_plane};
 
@@ -4275,9 +4276,10 @@ mod desync_rows {
     use slotmap::SecondaryMap;
 
     use super::{
-        CompletedSection, FinishDesync, PlaneSide, SectionKind, SplitFinishError,
-        below_chord_frame, classify_shell, whole_body_side,
+        CompletedSection, FinishDesync, SectionKind, SplitFinishError, below_chord_frame,
+        classify_shell, whole_body_side,
     };
+    use crate::PlaneSide;
     use crate::body::Body;
     use crate::entity::{EntityId, FaceKey, LoopKey, ShellKey, SolidKey, VertexKey};
     use crate::test_support_fixtures::{brick, split_plane};
@@ -4573,10 +4575,10 @@ mod half_space_rows {
     use slotmap::SecondaryMap;
 
     use super::{HalfSpaceReading, RawPart, SplitFinishError, edge_held, held_in_half_spaces};
+    use crate::PlaneSide;
     use crate::body::Body;
     use crate::carve::carve;
     use crate::entity::{EntityId, VertexKey};
-    use crate::splitting::PlaneSide;
     use crate::test_support_fixtures::{
         CylFrame, cube_into, cube_topped_by, cyl_wall_sheet, raised_top, sphere_cap, split_plane,
     };
@@ -4610,7 +4612,7 @@ mod half_space_rows {
 
     /// **A face whose gap from the plane lies in the band is not held on its
     /// side.** The unit ball's south cap, its reach's gap above a level plane
-    /// less the pad between ε and Kε: the postcondition refuses the cap by its
+    /// less its error between ε and Kε: the postcondition refuses the cap by its
     /// reach, and no escalation is left. Past the band the body holds. Red
     /// where a gap in the band holds a face.
     #[test]

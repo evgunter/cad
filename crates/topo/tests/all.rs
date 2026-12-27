@@ -495,6 +495,10 @@ mod a_fused_tip_rests_on_a_face_its_seam_leaves_alone;
 mod a_gap_in_band_is_not_shown_apart;
 #[path = "a_gather_carries_its_finished_members_verdicts.rs"]
 mod a_gather_carries_its_finished_members_verdicts;
+#[path = "a_leafs_take_relogs_what_its_finish_records.rs"]
+mod a_leafs_take_relogs_what_its_finish_records;
+#[path = "a_links_least_covers_a_root_its_box_gives_no_place.rs"]
+mod a_links_least_covers_a_root_its_box_gives_no_place;
 #[path = "a_meridian_witness_contradicts_only_off_its_locus.rs"]
 mod a_meridian_witness_contradicts_only_off_its_locus;
 #[path = "a_reflex_corner_pierced_through_a_plate.rs"]
