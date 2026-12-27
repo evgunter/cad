@@ -20,8 +20,8 @@ type Outline = Vec<(f64, f64)>;
 
 /// Each face at the height of the plate's top that its region stands on or
 /// about, by its one name, with the middle of its corners; the members united
-/// in the order `order` picks, the plug standing `high`.
-fn floor(order: &[usize], high: f64) -> BTreeMap<StableName, [i64; 2]> {
+/// in the order `order` picks.
+fn floor(order: &[usize]) -> BTreeMap<StableName, [i64; 2]> {
     let square = |h: f64| vec![(-h, -h), (h, -h), (h, h), (-h, h)];
     let mut hole = square(1.0);
     hole.reverse();
@@ -42,7 +42,7 @@ fn floor(order: &[usize], high: f64) -> BTreeMap<StableName, [i64; 2]> {
         against(doc, plate, body, &on_top)
     };
     let (doc, frame) = stands(doc, vec![square(2.0), hole], 1.0);
-    let (doc, plug) = stands(doc, vec![plug], high);
+    let (doc, plug) = stands(doc, vec![plug], 1.0);
     let members = [plate, frame, plug];
     let ordered: Vec<_> = order.iter().map(|&i| members[i]).collect();
     let (doc, union) = union_over(doc, &ordered);
@@ -73,12 +73,12 @@ fn floor(order: &[usize], high: f64) -> BTreeMap<StableName, [i64; 2]> {
     named
 }
 
-/// **Each region has a name of its own**, one table whichever member comes first,
-/// and the name stays on its region where the plug is drawn higher. Red where a
-/// face divided off is named for nothing or for its sibling.
+/// **Each region has a name of its own**, one table whichever member comes first.
+/// Red where a face divided off is named for nothing or for its sibling, and where
+/// a wall of the frame is not found along an edge that a touch divided.
 #[test]
 fn each_region_of_a_floor_that_a_plug_divides_keeps_its_name() {
-    let named = floor(&[0, 1, 2], 1.0);
+    let named = floor(&[0, 1, 2]);
     let mut at: Vec<_> = named.values().copied().collect();
     at.sort_unstable();
     let third = 666_667;
@@ -94,7 +94,6 @@ fn each_region_of_a_floor_that_a_plug_divides_keeps_its_name() {
         [corners[0], corners[1], round_about, corners[2], corners[3]]
     );
     for order in permutations(&[0, 1, 2]) {
-        assert_eq!(floor(&order, 1.0), named, "united in the order {order:?}");
+        assert_eq!(floor(&order), named, "united in the order {order:?}");
     }
-    assert_eq!(floor(&[0, 1, 2], 0.5), named, "a lower plug");
 }

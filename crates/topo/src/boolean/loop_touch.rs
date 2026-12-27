@@ -36,8 +36,9 @@
 //! same pieces are left.
 //!
 //! **What is left as it stands**, for the gate to refuse where it is no body: a
-//! touch on a curved face, one of a loop whose turn has no reader, and one of
-//! several corners no two of which are read to overlap.
+//! touch on a curved face, one of a loop whose turn has no reader or is in the band, and one of
+//! several corners no two of which are read to overlap. A slit that hangs on a
+//! corner stands too: it bounds no area ([`is_a_slit`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -199,8 +200,8 @@ enum Vertices {
 ///
 /// # Errors
 ///
-/// [`BooleanError::Escalated`] where a cycle's turn, or the pass of a loop that
-/// a corner stands in, is in band; [`super::slit::rest_on_boundary`]'s, the
+/// [`BooleanError::Escalated`] where the pass of a loop that a corner stands in is
+/// in band; [`super::slit::rest_on_boundary`]'s, the
 /// Euler operators', the rehoming's ([`super::fate::rehome`]) and the carry's.
 pub(super) fn divide_at_touches<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
@@ -236,7 +237,7 @@ pub(super) fn divide_at_touches<T: Decide + crate::props::AtRestPolicy>(
                 let before: BTreeSet<VertexKey> = partners(&records, v).collect();
                 let on_edge = partners(&read, v).find(|w| !before.contains(w));
                 let comes = match on_edge {
-                    Some(w) => comes_to(&tried, face, [v, w], band)?,
+                    Some(w) => comes_to(&tried, &read, face, [v, w], band)?,
                     None => Comes::Stands,
                 };
                 let (Some(w), Comes::Linked(_)) = (on_edge, comes) else {
@@ -253,7 +254,7 @@ pub(super) fn divide_at_touches<T: Decide + crate::props::AtRestPolicy>(
             }
             _ => unreachable!("a touch is of two vertices, or of a vertex and an edge"),
         };
-        let Comes::Linked(joint) = comes_to(body, face, [v, w], band)? else {
+        let Comes::Linked(joint) = comes_to(body, &records, face, [v, w], band)? else {
             stands.insert(touch);
             continue;
         };
@@ -405,6 +406,7 @@ fn faces_at<T: Decide>(body: &Body<T>, v: VertexKey) -> BTreeSet<FaceKey> {
 /// `face`'s loops, or one that they pass more than once (module docs).
 fn comes_to<T: Decide + crate::props::AtRestPolicy>(
     body: &Body<T>,
+    records: &ContactRecords,
     face: FaceKey,
     [v, w]: [VertexKey; 2],
     band: Band,
@@ -450,12 +452,14 @@ fn comes_to<T: Decide + crate::props::AtRestPolicy>(
     // back at the other turns as an outline does.
     let outline = |from: HalfEdgeKey, to: HalfEdgeKey| -> Result<Option<bool>, BooleanError> {
         let last = body.get_half_edge(to).map(|h| h.prev).ok_or_else(desync)?;
+        if is_a_slit(body, records, (from, to))? {
+            return Ok(None);
+        }
         let read = body.planar_run_winding((from, last), RunClosing::Straight, normal.vec(), band);
         match read.map_err(|_| desync())? {
             LoopWinding::Wound(Ok(turn)) => Ok(Some(turn == NonzeroSign::Positive)),
-            LoopWinding::Wound(Err(unread)) => {
-                Err(super::refusal_routes::loop_turn_refused(unread))
-            }
+            // reader_door: answered — a turn in the band leaves the loop as it stands, for the gate, and its escalation on the node, so a box is not certified by it
+            LoopWinding::Wound(Err(_)) => Ok(None),
             LoopWinding::EnclosesNothing | LoopWinding::Unsupported(_) => Ok(None),
         }
     };
@@ -470,6 +474,29 @@ fn comes_to<T: Decide + crate::props::AtRestPolicy>(
         }
         _ => Comes::Stands,
     })
+}
+
+/// **Whether the cycle from `from` to where the loop comes back at `to` is a
+/// slit's**, out along one of two edges on one line and back along the other: a
+/// record names each of its edges with another of them. It bounds no area, and
+/// its turn, read, would be in the band.
+fn is_a_slit<T: Decide>(
+    body: &Body<T>,
+    records: &ContactRecords,
+    (from, to): (HalfEdgeKey, HalfEdgeKey),
+) -> Result<bool, BooleanError> {
+    let mut edges = BTreeSet::new();
+    let mut at = from;
+    while at != to {
+        let half = body.get_half_edge(at).ok_or_else(desync)?;
+        edges.insert(half.edge);
+        at = half.next;
+    }
+    let pairs = records
+        .edge_edge()
+        .filter(|(a, b)| edges.contains(a) && edges.contains(b));
+    let paired: BTreeSet<EdgeKey> = pairs.flat_map(|(a, b)| [a, b]).collect();
+    Ok(paired == edges)
 }
 
 /// **Whether `face`'s corners at the half-edges `pair` overlap**, both leaving
