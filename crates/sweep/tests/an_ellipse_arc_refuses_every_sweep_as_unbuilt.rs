@@ -159,7 +159,7 @@ fn a_screw_refuses_however_its_section_stands() {
     };
     let (clear, centred) = (validated(oval(0.1)), validated(oval(0.0)));
     for section in [beside(&clear), beside(&centred), across(&centred)] {
-        let got = sweep::screw_sweep(section, 0.1, 1.0, Tol::witness());
+        let got = sweep::screw_sweep(section, 0.1, sweep::ScrewExtent::Turns(1.0), Tol::witness());
         let Err(refused) = got else {
             panic!("an ellipse has no wall along a screw");
         };
@@ -203,7 +203,7 @@ fn a_screw_refuses_however_its_section_stands() {
             dir: Vec2::new(0.0, 1.0),
         },
     };
-    let refused = sweep::screw_sweep(around, 0.05, 1.0, tol)
+    let refused = sweep::screw_sweep(around, 0.05, sweep::ScrewExtent::Turns(1.0), tol)
         .map(drop)
         .unwrap_err();
     assert!(

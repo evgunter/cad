@@ -184,7 +184,7 @@ impl<T: geom_core::Real> LostRegions<T> {
     /// ([`DiscardRow::united`]).
     pub(super) fn push_united(&mut self, region: LostRegion<T>) -> u32 {
         self.united.push(region);
-        super::reduce::index(self.united.len() - 1)
+        crate::coincidence::index(self.united.len() - 1)
     }
 
     /// The region that `row`, a discard row of the same boolean, lost.

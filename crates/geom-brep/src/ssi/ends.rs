@@ -703,22 +703,22 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
     /// the same way by it have another between them, and are told apart
     /// where the cubic across is read ([`ARC_SAMPLES`]) and there alone.
     ///
-    /// Three walls pass the filter with another end than the branch's own,
-    /// and the certificate refuses it on each:
+    /// Two walls pass the filter with another end than the branch's own, and
+    /// the certificate refuses it on each:
     ///
     /// - one within ε of the partner at every sample between two branches
     ///   that run the same way, wherever the one between them stands: a
     ///   slow rise and a drop just before the far branch, or just after
     ///   the near one. The far one's end is matched where the branch's own
     ///   is missing;
-    /// - one that the locus leaves far over a side, to come back within
-    ///   the step. The follow to where it comes back is cut on the bulge,
-    ///   off the wall, and does not settle, so where the first exit is
-    ///   missing the next is matched;
     /// - a saddle that passes the partner by less than ε, whose ground
     ///   between two arms is within ε of the locus and runs the same way.
     ///   The other arm's end can be met before the branch's own, though
     ///   that is listed.
+    ///
+    /// A cut of the follow that does not settle passes a crossing over too, so
+    /// a far one can be met first where a near one was not seen: another end
+    /// that the certificate refuses.
     ///
     /// The crossings are read nearest first, and none is read that stands
     /// farther than the first one met runs. So a direction that the band
@@ -844,8 +844,7 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
     /// piece has to leave the one for the other, and no cut puts that
     /// piece on the locus. A piece is not followed that a cut does not
     /// shorten or is too short to cut, and neither is one whose cut does not
-    /// settle: between two branches near a touch it often does not. The
-    /// loop is bounded, for each crossing of its own, by the steps one
+    /// settle. The loop is bounded, for each crossing of its own, by the steps one
     /// march is given.
     ///
     /// # Errors
@@ -2222,13 +2221,19 @@ mod tests {
     /// **What passes the follow's filter is refused by the certificate**,
     /// on each of the walls that [`super::Ends::match_exit`] names:
     /// [`slow_rise`]'s first arm ended at its third's crossing, at 0.95
-    /// and 1.5 ε; a circle that goes a tenth of a millimetre over the side
-    /// of a wall a millimetre wide, ended where it comes back in and where
-    /// it next leaves, which is what the match takes where the exit is
-    /// missing, passing over the nearer one; and a saddle half an ε from the plane, one arm ended
-    /// at both of the other's. The first two are certified ended at their
-    /// own crossings. The saddle is refused there too, its arms being
+    /// and 1.5 ε; and a saddle half an ε from the plane, one arm ended
+    /// at both of the other's. The first is certified ended at its own
+    /// crossing. The saddle is refused there too, its arms being
     /// within ε of a crossing of themselves.
+    ///
+    /// **A circle that goes a tenth of a millimetre over the side of a wall a
+    /// millimetre wide does not pass it.** With its exit missing, the follow
+    /// is cut on the bulge, off the wall, and settles there, so it meets first
+    /// where the circle comes back in, which is no exit, and nothing is
+    /// matched. The certificate refuses the branch ended there, and where the
+    /// circle next leaves. Red
+    /// with the settle ended at two corrections in a row that find no new
+    /// lowest: the cut does not settle, and the next exit is matched.
     #[test]
     fn what_passes_the_filter_is_refused_by_the_certificate() {
         use geom_core::spline::KnotVector;
@@ -2288,7 +2293,10 @@ mod tests {
         let all = [last, back, [cx + half, 1.0]];
         let on = (&circle, &flat);
         assert_eq!(matched(on, step, &all, &[false; 3]), Some(2));
-        assert_eq!(matched(on, step, &all[..2], &[false; 2]), Some(0));
+        assert!(matches!(
+            matching(on, step, &all[..2], &[false; 2]),
+            Err(SsiError::CrossingUnmatched { .. })
+        ));
         for other in [back, last] {
             let refused = ended(&circle, &flat, &states, other);
             assert!(

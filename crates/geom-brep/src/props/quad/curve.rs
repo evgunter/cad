@@ -64,11 +64,10 @@ use geom_core::spline::derivative::grid_product;
 use geom_core::spline::pieces::binomials;
 
 use super::net::{PatchNet, widen};
-use super::series::SETTLED;
 use super::strip::{cell_of, differences};
 use crate::props::bernstein::{Place, TaylorRows};
 use crate::props::bracket::{mid, pt};
-use crate::props::taylor::{Jet, moments, on_a_piece};
+use crate::props::taylor::{Jet, SETTLED, moments, on_a_piece, settled};
 
 /// The Taylor coefficients carried, the remainder's last.
 // work-bound: unspendable — no loop: the coefficients of a jet, and how many panels a span takes turns on how many
@@ -289,26 +288,25 @@ impl<'n> Columns<'n> {
         let unit = SETTLED * reach * (hi - lo);
         let row = |row: &[f64]| -> Vec<Interval> { row.iter().map(|&x| pt(x)).collect() };
         let span = Span::of(&row(&arc.u), &row(&arc.v));
-        let mut total = Interval::zero();
-        let mut open = vec![(0.5, 0.5)];
-        let mut left = PANELS;
-        while let Some((c, r)) = open.pop() {
-            if left == 0 {
-                return None;
+        let piece = |at| match self.panel(&span, at)? {
+            Panel::Read(value, remainder) => Some((value, remainder)),
+            // So short that what the arc could add there is settled.
+            Panel::Across { run } if run * reach <= unit => {
+                let none = Interval::zero();
+                Some((widen(none, run * reach), none))
             }
-            left -= 1;
-            *panels += 1;
-            match self.panel(&span, (c, r)) {
-                Some(Panel::Read(value, remainder)) if remainder.width() <= unit * 2.0 * r => {
-                    total = total + value + remainder;
-                }
-                Some(Panel::Across { run }) if run * reach <= unit => {
-                    total = widen(total, run * reach);
-                }
-                _ => open.extend([(c + 0.5 * r, 0.5 * r), (c - 0.5 * r, 0.5 * r)]),
-            }
-        }
-        total.is_certified().then_some(total)
+            Panel::Across { .. } => None,
+        };
+        let halves = |(c, r): (f64, f64)| [(c + 0.5 * r, 0.5 * r), (c - 0.5 * r, 0.5 * r)];
+        let whole = vec![(0.5, 0.5)];
+        settled(
+            whole,
+            (PANELS, panels),
+            unit,
+            piece,
+            |(_, r)| 2.0 * r,
+            halves,
+        )
     }
 
     /// The panel about `c`, `r` to each side, of an image's span; `None` where

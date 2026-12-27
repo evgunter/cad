@@ -149,14 +149,14 @@ fn rows() -> Vec<Row> {
             rod(O, Z, 0.25),
             oval(X * 0.75, 0.5, 0.25),
             straight(X * 0.25, Z),
-            SidedBeside,
+            Sided,
         ),
         row(
             "a rod in an oval bore",
             rod(O, Z, 0.25),
             oval(X * -0.75, 1.0, 0.8),
             straight(X * 0.25, Z),
-            SidedBeside,
+            Sided,
         ),
         row(
             "a rod that an oval one touches and runs out through",
@@ -170,7 +170,7 @@ fn rows() -> Vec<Row> {
             oval(O, 0.25, 0.5),
             oval(X * 0.75, 0.5, 0.25),
             straight(X * 0.25, Z),
-            SidedBeside,
+            Sided,
         ),
         row(
             "a ball in a bore",

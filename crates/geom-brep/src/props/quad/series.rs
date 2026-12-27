@@ -19,7 +19,7 @@
 //! greatest coefficient, so it is certified positive where they are.
 //!
 //! `q_16` over a panel falls as its length to the sixteenth, so a panel is
-//! halved until its remainder is of the integrand's rounding ([`SETTLED`]),
+//! halved until its remainder is of the integrand's rounding ([`settled`]),
 //! within a count ([`PANELS`]). Where the weights of a span lie so far apart
 //! that the count does not do, there is no answer, and the caller keeps its
 //! own rule.
@@ -36,7 +36,7 @@ use geom_core::interval::{Interval, certified_lo, max_bound};
 
 use crate::props::bernstein::{Place, TaylorRows};
 use crate::props::bracket::pt;
-use crate::props::taylor::{Jet, moments, on_a_piece};
+use crate::props::taylor::{Jet, SETTLED, moments, on_a_piece, settled};
 
 /// The Taylor coefficients carried, the remainder's last.
 // work-bound: unspendable — no loop: the coefficients of a jet, and how many panels a span takes turns on how many
@@ -50,10 +50,6 @@ const PANELS: usize = 128;
 /// any degree, in the unit where ten are 9.1 µs.
 // work-bound: unspendable — no loop: what a panel is charged
 pub(super) const W_PANEL: usize = 66;
-
-/// The panels are settled where their remainders' widths come to at most this
-/// share of the integrand's magnitude ([`size`]).
-pub(super) const SETTLED: f64 = 1.0 / (1u64 << 46) as f64;
 
 /// The jet of `G/w³` over the piece `s` of `[0, 1]`, `None` where `w` is not
 /// certified positive there.
@@ -110,28 +106,21 @@ pub(super) fn integral(g: &[Interval], w: &[Interval], read: &mut usize) -> Opti
     #[allow(clippy::cast_precision_loss)]
     let r = 0.5 / start as f64;
     #[allow(clippy::cast_precision_loss)]
-    let mut open: Vec<(f64, f64)> = (0..start)
+    let open: Vec<(f64, f64)> = (0..start)
         .rev()
         .map(|k| ((2 * k + 1) as f64 * r, r))
         .collect();
-    let settled = SETTLED * size(&g, &w);
-    let mut total = Interval::zero();
-    let mut left = PANELS;
-    while let Some((c, r)) = open.pop() {
-        if left == 0 {
-            return None;
-        }
-        left -= 1;
-        *read += 1;
-        match panel(&g, &w, (c, r)) {
-            // The panel's share, by its length.
-            Some((value, remainder)) if remainder.width() <= settled * 2.0 * r => {
-                total = total + value + remainder;
-            }
-            _ => open.extend([(c + 0.5 * r, 0.5 * r), (c - 0.5 * r, 0.5 * r)]),
-        }
-    }
-    total.is_certified().then_some(total)
+    let settle = SETTLED * size(&g, &w);
+    let halves = |(c, r): (f64, f64)| [(c + 0.5 * r, 0.5 * r), (c - 0.5 * r, 0.5 * r)];
+    let piece = |at| panel(&g, &w, at);
+    settled(
+        open,
+        (PANELS, read),
+        settle,
+        piece,
+        |(_, r)| 2.0 * r,
+        halves,
+    )
 }
 
 #[cfg(test)]

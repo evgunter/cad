@@ -215,6 +215,6 @@ pub use surfaces::{
     SpheroidMiss, SpheroidRadii, SpindleEnd, SpindleMiss, SpindleSheet, SpineMiss, SpineRegular,
     Surface, SurfaceData, SurfaceDatum, SurfaceDescription, SurfaceInversion,
     SurfaceInversionRefusal, SurfaceJet, SurfaceJet3, SurfaceKind, SurfacePairing,
-    SurfaceProjection, SurfaceProjectionRun, SurfaceSpec, SurfaceWindow, SweptByScrew,
+    SurfaceProjection, SurfaceProjectionRun, SurfaceSpec, SurfaceWindow, SweptByScrew, ToSphere,
     meridian_side, sheet_apex, sheet_distance,
 };

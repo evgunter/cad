@@ -48,8 +48,7 @@ use std::collections::VecDeque;
 /// before answering refuses and the row that expected its answer reds.
 /// Over the `topo` and `sweep`
 /// suites at ε 1e-9 a walk that answered read at most 117 pieces in
-/// `half_angle`, 249 in `carrier_touch`, 271 in `spiric_arc`'s point
-/// and ray readings and 367 in `census::curved`. Two rows run a walk past
+/// `half_angle`, 249 in `carrier_touch` and 367 in `census::curved`. Two rows run a walk past
 /// it by construction, each a reading with no answer outside the band:
 /// `sweep`'s `a_ruling_in_band_of_the_wall_but_not_on_it_is_not_on`
 /// (`carrier_touch`) and `a_spiric_bounded_face_answers_off_its_spiric_edge`

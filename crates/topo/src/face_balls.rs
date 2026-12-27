@@ -35,7 +35,7 @@ pub(crate) fn face_ball<T: ScalarLanes>(
 /// sweep that meets a face in many pairs. A search, whose pairs come and go
 /// with their boxes, takes them with every asker's log whole
 /// ([`Self::of_a_search`]). `pub` for the engine door that
-/// takes it ([`crate::boolean::held_pair_decided`]; `[topo.homes]`), and
+/// takes it ([`crate::carrier_pair::held_pair_decided`]; `[topo.homes]`), and
 /// made only in this crate.
 #[derive(Debug)]
 pub struct FaceBalls<'b, T: ScalarLanes> {

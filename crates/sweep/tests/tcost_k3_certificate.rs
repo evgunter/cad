@@ -250,7 +250,8 @@ fn the_arc_prism_whose_net_alone_is_past_the_box_refuses_as_a_limit() {
     if tol.eps() <= test_utils::least_eps() {
         let got = try_arc_prism(s).map(|_| ());
         assert!(
-            format!("{got:?}").contains("PastRoundingReach { past: PastReach { what: Centre"),
+            format!("{got:?}")
+                .contains("PastRoundingReach { past: PastReach { what: Extent(Centre)"),
             "the least ε: an arc's centre is refused by its extent: {got:?}"
         );
         return;
