@@ -83,6 +83,8 @@ mod a_check_carries_the_assertion_that_quiets_it;
 mod a_chord_that_runs_on_along_an_edge_is_a_chord;
 #[path = "a_containment_ray_set_aside_over_a_box_leaves_no_record.rs"]
 mod a_containment_ray_set_aside_over_a_box_leaves_no_record;
+#[path = "a_corner_rounded_to_a_tolerance_certifies_over_its_box.rs"]
+mod a_corner_rounded_to_a_tolerance_certifies_over_its_box;
 #[path = "a_cut_makes_a_finer_pose.rs"]
 mod a_cut_makes_a_finer_pose;
 #[path = "a_document_sweeps_along_a_screw.rs"]
@@ -119,6 +121,8 @@ mod a_keel_on_the_floor_names_its_two_edges;
 mod a_node_failure_carries_its_site;
 #[path = "a_node_starts_once_what_it_reads_has_settled.rs"]
 mod a_node_starts_once_what_it_reads_has_settled;
+#[path = "a_parted_merge_names_each_half.rs"]
+mod a_parted_merge_names_each_half;
 #[path = "a_path_node.rs"]
 mod a_path_node;
 #[path = "a_pin_in_a_ring_certifies_over_a_box.rs"]
