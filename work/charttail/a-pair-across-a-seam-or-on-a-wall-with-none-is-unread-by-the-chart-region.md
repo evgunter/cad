@@ -8,6 +8,7 @@ closed: 2026-12-26
 priority: P1
 cost: M
 branch: charttail/a-copy-a-period-over
+pr: 11781
 ---
 
 
