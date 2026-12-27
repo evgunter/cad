@@ -1,0 +1,41 @@
+---
+id: a-run-between-two-ends-is-halved-over-a-box-until-memory-runs-out
+kind: issue
+title: A run between two ends, neither read off, is halved over a box until memory runs out, where giving the leaf up would do
+status: open
+opened: 2026-12-27
+priority: P1
+cost: M
+---
+
+Two bisections over a box build an exact form for every piece they read and keep it, and halve on where the box is
+what is wide and not the piece. A leaf that such a reading cannot settle is better refused at once and split.
+
+**Measured** at ε 1e-9, `Sym<Interval>`, release, a drive of one leaf, under a limit of 4.6 GB on the address space. The ball
+has radius 1, its centre at the origin. What passes through it lies along x, 3 long, its axis 0.3 above the centre.
+
+| pose | on | box | ends |
+|---|---|---|---|
+| the ball and a square tube, 0.4 outside, the half side of its bore boxed about 0.1; −, ∩ and ∪ | main `6526a75adc7` | ±1e-3 | refused in 1.9 s, `SectionSiteRead::SiteFootAlong` |
+| the same | that main with the closed forms of an arcsine | ±1e-3 | out of memory after 94 to 98 s |
+| the ball and a rod of radius 0.25, its height boxed about 0.3; −, ∩ and ∪ | main `6526a75adc7` | ±1e-3 | out of memory after 36 s |
+| the same | with the closed forms | ±1e-3 | out of memory after 37 to 38 s |
+
+**Where each goes**, by stack samples, five of the tube's and three of the rod's:
+
+- **The tube, all five**: `ChordJoiner::rehome_rings` → `side_by_paths` → `IslandReading::read` → `path_parity` → `plane_roots` →
+  `cross::place_by_runs` → `carrier_distance::reading` → `between_ends` → `bisect::walk`, each time inside one symbolic discharge. It grew by
+  about 45 MB a second.
+- **The rod, two of three** (the first fell before it, in the `f64` build): `read_vertex_on_face` → `departure_code` →
+  `carrier_distance::departure` → `cross` → `conic_quadric_method` → `conic_distance::walk` → `certified_subdivision_past` → `bisect::bisect`,
+  inside the read door.
+
+**Read, and not counted.** `carrier_distance::walk_pieces` cuts every piece it does not settle, level by level, and stops only where its
+count is spent. A piece's distance is as wide as the box makes it at its middle, however short the piece. That the closed forms take the
+tube past `SiteFootAlong` to a walk main never starts is inferred from the two ends.
+
+**What such a walk wants**: to stop where halving cannot help, a piece whose own reach is already less than the width that its middle reads
+over the box; and to drop a piece's forms with the piece. The first has been done for two others
+(`a-search-past-a-shared-end-cuts-one-piece-thousands-of-times-over-a-box`, `an-edge-refused-on-its-spline-wall-is-then-walked-for-gigabytes-over-a-box`).
+
+**Done** when both poses end at ±1e-3 in seconds within 1 GB, refused or not, and no pair that either walk settles today is lost.
