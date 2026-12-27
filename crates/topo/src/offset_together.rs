@@ -1441,7 +1441,7 @@ mod scope_walks {
 mod corner_solve {
     #![allow(clippy::expect_used, clippy::panic)]
 
-    use super::{CornerMiss, solve_planar_corner};
+    use super::{CornerMiss, line_of_two_planes, solve_planar_corner};
     use geom_core::{Band, Point3, Tol, UnitVec3, Vec3};
 
     /// Two walls bent by `lean`, turned off the axes, and a cap: their unit
@@ -1487,6 +1487,50 @@ mod corner_solve {
                     matches!(solve(&planes), Err(CornerMiss::NotConcurrent)),
                     "lean {lean:e}, turn {turn}: it does not"
                 );
+            }
+        }
+    }
+    /// **An edge whose corners pass each other runs backwards on its new line
+    /// too**, for the doors to refuse
+    /// ([`crate::replace_face::corners_in_order`]): with the far corner a
+    /// thousand bands beside the carried line, the line goes through both
+    /// corners, and the far one is ahead of the near one only where it is so
+    /// along the old edge. Where a corner is not known to be on both planes, or
+    /// the far one is on the carried line, that line is kept, its direction to
+    /// the bit. Red where the new line is run from one corner to the other
+    /// whichever way that goes.
+    #[test]
+    fn an_edge_whose_corners_pass_runs_backwards_on_its_new_line() {
+        let eps = Tol::witness().eps();
+        let band = Band::linear(Tol::witness()).expect("the witness band");
+        let old = geom::Line {
+            origin: Point3::new(1.0, 2.0, 3.0),
+            dir: UnitVec3::along(Vec3::new(0.3, -0.5, 0.7)),
+        };
+        let (side, _) = old.dir.get().orthonormal_basis();
+        let from = old.origin + old.dir.get() * 0.2 + side * 0.1;
+        for run in [0.4, 1e-3, -1e-3, -0.4] {
+            for aside in [0.0, 1e4 * eps] {
+                let to = from + old.dir.get() * run + side * aside;
+                for held in [true, false] {
+                    let at = old.origin;
+                    let new = line_of_two_planes(old, at, (from, to), || held, band);
+                    let what = format!("run {run}, aside {aside:e}, held {held}");
+                    let ahead = new.param(to) - new.param(from);
+                    assert!((ahead > 0.0) == (run > 0.0), "{what}: {ahead:e}");
+                    assert!(new.foot(from).distance(from) < 1e-14, "{what}");
+                    let off = new.foot(to).distance(to);
+                    if held {
+                        assert!(off < 1e-14, "{what}: {off:e}");
+                    }
+                    if !held || aside == 0.0 {
+                        assert_eq!(
+                            new.dir.get().x.to_bits(),
+                            old.dir.get().x.to_bits(),
+                            "{what}"
+                        );
+                    }
+                }
             }
         }
     }
