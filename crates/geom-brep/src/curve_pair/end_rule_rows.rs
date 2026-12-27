@@ -15,6 +15,7 @@
 use geom::Curve3;
 use geom_core::{Band, Interval, Point3, Tol, UnitVec3, Vec3};
 
+use super::span::SpanRead;
 use super::{Hit, MeetFault, MeetRefusal, Span, SpanEnd, meet};
 
 fn band() -> Band {
@@ -255,7 +256,9 @@ fn two_ends_apart_in_one_ring_refuse_on_the_one_in_the_gap() {
 /// escalations, or lies where the gap is. Boxed from just past the escalation
 /// to ten times that, the arc's middle may lie farther from the line's than
 /// the two ends are apart, as far as the enclosures tell. Red where that is
-/// read as a run along the arc.
+/// read as a run along the arc. The two meet once there, as at every member:
+/// at the end of whichever is read first, the other's end taken into the
+/// meeting, and that the gap may be over the escalation's stays open.
 #[test]
 fn a_gap_is_read_over_a_box_and_an_open_one_joins_nothing() {
     let f = <Interval as geom_core::Real>::from_f64;
@@ -293,7 +296,111 @@ fn a_gap_is_read_over_a_box_and_an_open_one_joins_nothing() {
         assert_eq!(read((lo, hi), true), ([Some(2); 2], false), "from {lo}");
         assert_eq!(read((lo, hi), false), ([Some(1); 2], true), "from {lo}");
     }
-    assert_eq!(read((1.2, 12.0), false), ([None; 2], false), "left open");
+    assert_eq!(
+        read((1.2, 12.0), false),
+        ([Some(1); 2], false),
+        "over the box"
+    );
+}
+
+/// **The stop of an arc that all but closes is its start where the two are
+/// within the zero, and is itself past that**, a chord in the band's gap
+/// included, which stays on the record. A line crosses the arc at its stop or
+/// beside it, and the arc's start is in the gap from that line, so the stop
+/// alone is read on it.
+#[test]
+fn a_stop_is_the_start_only_within_the_zero_of_it() {
+    let c = Curve3::circle(
+        Point3::origin(),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(R),
+        Vec3::unit_x(),
+    );
+    // The gap and the line's place below the start, in zeros.
+    for (gap, below, end) in [(0.8, 1.5, SpanEnd::Start), (3.0, 3.0, SpanEnd::Stop)] {
+        let arc = Span::new(&c, (0.0, core::f64::consts::TAU - gap * eps() / R));
+        let l = Curve3::line(Point3::new(0.0, -below * eps(), 0.0), UnitVec3::exact_x());
+        let line = Span::new(&l, (0.5, 1.5));
+        let met = |a, b| {
+            let bracket = geom_core::k_stats::Bracket::open();
+            let points = meet(a, b, band()).unwrap().points;
+            let left = bracket.finish().escalations;
+            let chords = left
+                .iter()
+                .filter(|e| e.predicate() == SpanRead::EndChord.erased());
+            assert_eq!(chords.count(), usize::from(gap > 1.0), "{gap}: {left:?}");
+            points
+        };
+        let (first, second) = (met(&arc, &line), met(&line, &arc));
+        let hits: Vec<_> = first.iter().map(|m| m.on_a).collect();
+        assert!(
+            matches!(hits[..], [Hit::End(e)] if e == end),
+            "{gap}: {hits:?}"
+        );
+        let hits: Vec<_> = second.iter().map(|m| m.on_b).collect();
+        assert!(
+            matches!(hits[..], [Hit::End(e)] if e == end),
+            "{gap}: {hits:?}"
+        );
+    }
+}
+
+/// **A line clear of an arc leaves nothing open over a box as wide as the line
+/// is long**: which of its ends an end is matters to no answer off the other
+/// span. Red where the chord between a span's own ends is asked there.
+#[test]
+fn an_end_off_the_other_span_is_not_asked_which_it_is() {
+    let f = <Interval as geom_core::Real>::from_f64;
+    let c = Curve3::circle(
+        Point3::new(f(0.0), f(0.0), f(0.0)),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(f(R)),
+        Vec3::unit_x(),
+    );
+    let arc = Span::new(&c, (f(0.0), f(1.0)));
+    let l = Curve3::line(Point3::new(f(3.0), f(0.5), f(0.0)), UnitVec3::exact_x());
+    let line = Span::new(&l, (f(0.0), Interval::from_bounds(0.0, 0.1)));
+    for (a, b) in [(&arc, &line), (&line, &arc)] {
+        let bracket = geom_core::k_stats::Bracket::open();
+        let met = meet(a, b, band()).unwrap();
+        let left = bracket.finish().escalations;
+        assert!(met.points.is_empty() && left.is_empty(), "{left:?}");
+    }
+}
+
+/// **An end is offered at its own parameter on its span and at its foot's on
+/// the other**, under its own name, whichever span holds it.
+#[test]
+fn an_end_is_offered_at_its_own_parameter_and_its_foot() {
+    let c = Curve3::circle(
+        Point3::origin(),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(R),
+        Vec3::unit_x(),
+    );
+    let l = Curve3::line(Point3::new(2.0, 0.0, 0.0), UnitVec3::exact_y());
+    let (arc, line) = (Span::new(&c, (0.3, 1.1)), Span::new(&l, (-0.7, 0.4)));
+    for (a, b) in [(&arc, &line), (&line, &arc)] {
+        let ends = super::pose::end_candidates(a, b, &[], band());
+        let named: Vec<_> = ends.iter().map(|e| (e.of_second, e.end)).collect();
+        let (start, stop) = (SpanEnd::Start, SpanEnd::Stop);
+        assert_eq!(
+            named,
+            [(false, start), (false, stop), (true, start), (true, stop)]
+        );
+        for e in &ends {
+            let (own, other, at, foot) = if e.of_second {
+                (b, a, e.at.tb, e.at.ta)
+            } else {
+                (a, b, e.at.ta, e.at.tb)
+            };
+            let (t, point) = own.end(e.end);
+            assert!(at == t && e.at.point.equals_exactly(point), "{e:?}");
+            let off = point - other.carrier().eval(foot);
+            let along = off.dot(other.carrier().deriv(foot));
+            assert!(along.abs() < 1e-12, "no foot: {e:?}");
+        }
+    }
 }
 
 /// A circle or a line that touches the circle of radius `R` about the origin
