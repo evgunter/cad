@@ -564,9 +564,9 @@ it, and answers where they meet.
   and at a fine tolerance a shallow corner's own crossing is stored past the
   band of it, and is named or refused
   ([row](../../work/ovoid/a-shallow-corner-is-past-the-band-of-its-own-root-at-a-fine-tolerance.md));
-  and over a box a sound corner near a tangent, or of a short line, refuses,
-  where its root comes out wider than the band
-  ([row](../../work/ovoid/the-plane-reader-refuses-corners-and-pairs-that-seg-answers.md)).
+  and over a box a sound corner near a tangent refuses, where its root comes out
+  wider than the band
+  ([row](../../work/ovoid/a-boxed-corners-own-root-could-be-excused-by-the-depth-of-its-lobe.md)).
 - **A touch is an arc and not a point.** Two curves that touch stay
   within the band for a while. The answer gives a point and the arc.
   Whether the curves cross there, and on which side of each the other
@@ -595,7 +595,11 @@ it, and answers where they meet.
   each other where the search for their meetings gives out. It reads the
   spans' control nets, and walks along them only beside a shared end and
   on a spiric, which has no net. "Not shown" is no answer, and never says
-  that they touch.
+  that they touch. In one plane, a refusal that found no meeting but the
+  shared vertices is put to the same question by another reading
+  (`InOnePlane::meet`, `parted_past_ends`), since two carriers can be in the
+  band of each other where neither span is. That one walks beside no shared
+  end: two legs part at their corner by a line through it, or are refused.
 - **Two spans are proved apart from where each can lie, before a reading
   of their whole curves escalates.** Two circles may come within the
   band of touching at a place that neither arc holds, and that says
