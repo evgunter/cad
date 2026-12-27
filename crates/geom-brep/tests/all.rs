@@ -94,6 +94,8 @@ mod a_thin_lemons_volume_keeps_its_digits;
 mod a_touch_identity_is_zero_only_where_every_member_is_on_both_operands;
 #[path = "a_touch_over_a_box_is_its_members_touches.rs"]
 mod a_touch_over_a_box_is_its_members_touches;
+#[path = "an_elliptic_cylinder_beside_a_parallel_one.rs"]
+mod an_elliptic_cylinder_beside_a_parallel_one;
 #[path = "an_elliptic_cylinder_crosses_a_cylinder.rs"]
 mod an_elliptic_cylinder_crosses_a_cylinder;
 #[path = "an_elliptic_cylinder_face.rs"]

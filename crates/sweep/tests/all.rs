@@ -1912,6 +1912,8 @@ mod shell_rounded_box;
 mod the_walk_cuts_where_its_cells_read;
 #[path = "two_curved_rims_tangent_at_a_vertex_alone.rs"]
 mod two_curved_rims_tangent_at_a_vertex_alone;
+#[path = "two_walls_leaned_one_way_combine.rs"]
+mod two_walls_leaned_one_way_combine;
 #[path = "walls_of_one_solid_that_cross.rs"]
 mod walls_of_one_solid_that_cross;
 

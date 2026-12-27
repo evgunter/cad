@@ -126,6 +126,7 @@ use crate::intersect::{SectionError, route};
 use crate::locus_certificate::LocusCertificate;
 use crate::ssi::{BranchEnd, SsiCertificate, SsiDomain, SsiError};
 
+mod abreast;
 pub mod closed_door;
 pub mod cone_torus;
 pub mod cones;

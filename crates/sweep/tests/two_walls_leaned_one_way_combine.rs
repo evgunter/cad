@@ -1,0 +1,153 @@
+//! **Two bodies leaned along one vector combine in all four ways**: their walls
+//! meet in rulings, and what the two share is the common area of their sections
+//! by the height that both fill.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use core::f64::consts::PI;
+
+use crate::a_box_and_a_leaned_wall_combine_as_their_twins::{OPS, combine, encloses, four, same};
+use crate::a_plane_splits_a_leaned_wall::{LEAN, tol, volume};
+use crate::a_round_wall_clear_of_a_leaned_one_combines::{Loop, disc, slab, solid};
+use geom_core::Interval;
+use topo::BooleanError;
+
+/// The area that circles of radii `r` and `s`, `d` apart, share.
+fn lens(r: f64, s: f64, d: f64) -> f64 {
+    if d >= r + s {
+        return 0.0;
+    }
+    if d <= (r - s).abs() {
+        return PI * r.min(s).powi(2);
+    }
+    let x = (d * d + r * r - s * s) / (2.0 * d);
+    let segment = |r: f64, x: f64| r * r * (x / r).acos() - x * (r * r - x * x).sqrt();
+    segment(r, x) + segment(s, d - x)
+}
+
+/// `v` cut to the height `h`.
+fn along(h: f64) -> [f64; 3] {
+    LEAN.map(|c| c * h / LEAN[2])
+}
+
+/// `loops` leaned along [`LEAN`] between two heights, placed as if they stood at
+/// height zero.
+fn leaned<T: geom_core::Decide + topo::AtRestPolicy>(
+    loops: &[Loop],
+    (lo, hi): (f64, f64),
+) -> std::sync::Arc<T::Finished> {
+    let by = along(lo);
+    let loops: Vec<Loop> = loops
+        .iter()
+        .map(|l| {
+            l.iter()
+                .map(|&(x, y, b)| (x + by[0], y + by[1], b))
+                .collect()
+        })
+        .collect();
+    solid::<T>(&loops, lo, along(hi - lo))
+}
+
+/// The heights of the first body and of the second: one through the other, and
+/// one that ends inside it.
+const HEIGHTS: [(f64, f64); 2] = [(-0.5, 2.5), (0.6, 1.4)];
+
+/// **A post of radius one, and a slab that it bores, against a second post
+/// leaned with it**, across its flank, inside it, about it and clear of it.
+///
+/// Mutant: the rulings listed off the second body's foot at another height.
+#[test]
+fn two_leaned_posts_combine() {
+    let tall = (0.0, 2.0);
+    let post = leaned::<f64>(&[disc(0.0, 0.0, 1.0)], tall);
+    let bored = leaned::<f64>(&[slab(), disc(0.0, 0.0, 1.0)], tall);
+    for (r, x, y) in [
+        (0.6, 0.9, 0.3),
+        (0.3, 0.2, -0.1),
+        (1.5, 0.2, 0.1),
+        (0.4, 1.6, 0.2),
+    ] {
+        let area = lens(1.0, r, f64::hypot(x, y));
+        for heights in HEIGHTS {
+            let tool = leaned::<f64>(&[disc(x, y, r)], heights);
+            let both = heights.1.min(tall.1) - heights.0.max(tall.0);
+            let whole = PI * r * r * (heights.1 - heights.0);
+            for (what, body, shared) in [
+                ("the post", &post, area * both),
+                ("the bore", &bored, (PI * r * r - area) * both),
+            ] {
+                let what = format!("{what} and one of {r} at {x}, {y} over {heights:?}");
+                let of = volume(&what, body).0;
+                let want = [of + whole - shared, shared, of - shared, whole - shared];
+                for (op, (got, want)) in four(&what, body, &tool).iter().zip(want).enumerate() {
+                    same(&format!("{what}, {}", OPS[op]), got.volume, (want, 0.0));
+                }
+            }
+        }
+    }
+}
+
+/// **An obround and a post leaned one way** meet across the end arc, where a flat
+/// side runs into it.
+#[test]
+fn a_leaned_obround_and_a_post_along_it_combine() {
+    let slot = |r: f64| {
+        vec![
+            (-1.0, -r, 0.0),
+            (1.0, -r, 1.0),
+            (1.0, r, 0.0),
+            (-1.0, r, 1.0),
+        ]
+    };
+    let obround = leaned::<f64>(&[slot(0.5)], (0.0, 2.0));
+    let whole = (PI * 0.25 + 2.0) * 2.0;
+    // The post stands within the flat sides, so past `x = 1` and short of it
+    // alike it is in the obround where it is in the end arc's circle.
+    let (r, x) = (0.4, 1.3);
+    let tool = leaned::<f64>(&[disc(x, 0.0, r)], (-0.5, 2.5));
+    let inside = lens(0.5, r, x - 1.0) * 2.0;
+    let disc = PI * r * r * 3.0;
+    let want = [whole + disc - inside, inside, whole - inside, disc - inside];
+    for (op, (got, want)) in four("the end", &obround, &tool)
+        .iter()
+        .zip(want)
+        .enumerate()
+    {
+        same(&format!("the end, {}", OPS[op]), got.volume, (want, 0.0));
+    }
+}
+
+/// **At the enclosure scalar the meet holds the one at `f64`.**
+#[test]
+fn two_leaned_posts_combine_at_the_enclosure_scalar() {
+    let pair = |r, x, y| ([disc(0.0, 0.0, 1.0)], [disc(x, y, r)]);
+    let (one, two) = pair(0.6, 0.9, 0.3);
+    let at = four(
+        "at f64",
+        &leaned::<f64>(&one, (0.0, 2.0)),
+        &leaned::<f64>(&two, HEIGHTS[0]),
+    );
+    let (a, b) = (
+        leaned::<Interval>(&one, (0.0, 2.0)),
+        leaned::<Interval>(&two, HEIGHTS[0]),
+    );
+    for (op, at) in at.iter().enumerate() {
+        let wide = combine(op, &a, &b).unwrap_or_else(|e| panic!("{}: {e}", OPS[op]));
+        encloses(OPS[op], &wide, at);
+    }
+}
+
+/// **Two that touch along a ruling refuse**, from outside and from inside.
+#[test]
+fn two_leaned_posts_that_touch_refuse() {
+    let post = leaned::<f64>(&[disc(0.0, 0.0, 1.0)], (0.0, 2.0));
+    for (r, x) in [(0.5, 1.5), (0.5, 0.5)] {
+        let tool = leaned::<f64>(&[disc(x, 0.0, r)], HEIGHTS[0]);
+        for (op, name) in OPS.iter().enumerate() {
+            let got = combine(op, &post, &tool);
+            assert!(got.is_err(), "{r} at {x}, {name}: {got:?}");
+            let bug = matches!(got, Err(BooleanError::JoinDesync { .. }));
+            assert!(!bug, "{r} at {x}, {name}: {got:?}");
+        }
+    }
+}

@@ -2396,6 +2396,11 @@ pub fn cylinder_cylinder_section<T: Decide>(
         CcStance::Parallel { .. } => {
             unreachable!("a parallel pose's section is its closed form, answered above")
         }
+        CcStance::Abreast { .. } => Err(SectionError::RoutesToGeneralRung {
+            pair: "elliptic cylinder×cylinder",
+            why: "the section value lists the rulings of an elliptic cylinder and a cylinder on \
+                  parallel axes",
+        }),
         CcStance::Crossing { .. } => Err(SectionError::RoutesToGeneralRung {
             pair: "cylinder×cylinder",
             why: "crossing axes outside the bisector pose have no conic section; the \

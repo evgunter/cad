@@ -21,9 +21,9 @@
 //! perpendicular ([`Silhouette`]) in place of their radii: seen along it
 //! each wall is a strip, and the walls stand clear, cross in one loop or
 //! cross in two as the strips do, whatever the sections. With an elliptic
-//! wall the inner level's equal half-widths on meeting axes, and parallel
-//! axes, have no reading yet and refuse by name (*Not yet*:
-//! `work/lathe/two-elliptic-cylinders-on-parallel-axes-have-no-section.md`,
+//! wall parallel axes are read by the two sections in the plane square to
+//! them (`super::abreast`), and the inner level's equal half-widths on meeting
+//! axes have no reading yet and refuse by name (*Not yet*:
 //! `work/lathe/an-elliptic-wall-of-its-partners-width-has-no-bisector.md`).
 
 use geom::{Curve3, Surface};
@@ -65,6 +65,18 @@ geom_core::decisions! {
         /// [`CcDecision::ParallelNest`]'s reading across the
         /// swing, from below.
         ParallelNestFloor,
+        /// Parallel, an elliptic wall among the two: the farthest that a
+        /// point of one section can stand from the other, whose `Zero` is one
+        /// surface.
+        ParallelOval,
+        /// So too, how far one section stands from the other wall: at a point
+        /// of the turn, and on the arc between two meetings.
+        ParallelTurn,
+        /// [`CcDecision::ParallelTurn`]'s reading across the
+        /// swing, from below.
+        ParallelTurnFloor,
+        /// So too, how far a meeting of the sections stands from either wall.
+        ParallelRuling,
         /// Crossing, `e − (r₁ + r₂)`, each `r` a radius or an elliptic
         /// wall's half-width along the common perpendicular.
         CrossingGap,
@@ -88,6 +100,7 @@ impl CcDecision {
             Self::Coaxial => Self::CoaxialFloor,
             Self::ParallelGap => Self::ParallelGapFloor,
             Self::ParallelNest => Self::ParallelNestFloor,
+            Self::ParallelTurn => Self::ParallelTurnFloor,
             other => other,
         }
     }
@@ -95,7 +108,8 @@ impl CcDecision {
 
 impl SectionError {
     /// **Whether this is two parallel walls' gap or nest read in band**
-    /// ([`CcDecision::ParallelGap`], [`CcDecision::ParallelNest`]), or the
+    /// ([`CcDecision::ParallelGap`], [`CcDecision::ParallelNest`], and an
+    /// elliptic wall's [`CcDecision::ParallelTurn`]), or the
     /// gap of a plane parallel to a cylinder's axis (`SectionPoseRead::PlaneCylinderGap`):
     /// the surfaces meet in rulings, a tangent ruling or nothing, so every
     /// component the section could have is a line.
@@ -105,9 +119,13 @@ impl SectionError {
             return false;
         };
         diag.predicate.is_some_and(|p| {
-            [CcDecision::ParallelGap, CcDecision::ParallelNest]
-                .into_iter()
-                .any(|d| p == d.erased() || p == d.floor().erased())
+            [
+                CcDecision::ParallelGap,
+                CcDecision::ParallelNest,
+                CcDecision::ParallelTurn,
+            ]
+            .into_iter()
+            .any(|d| p == d.erased() || p == d.floor().erased())
                 || crate::intersect::PC_PARALLEL_GAP
                     .into_iter()
                     .any(|d| p == d.erased())
@@ -208,6 +226,20 @@ impl<T: Real> Section<T> {
         Some((axis, section))
     }
 
+    /// The section of `wall` through the point `foot` of its axis, in its own
+    /// frame's plane.
+    fn cut(wall: &Surface<T>, foot: Point3<T>) -> Box<dyn geom::Conic<T>> {
+        match *wall {
+            Surface::Cylinder { frame, radius } => {
+                Box::new(geom::Circle::new(frame.with_origin(foot), radius.size()))
+            }
+            Surface::EllipticCylinder { frame, section } => {
+                Box::new(section.ellipse(&frame.with_origin(foot)))
+            }
+            _ => unreachable!("a cylinder pair's wall is a cylinder, round or elliptic"),
+        }
+    }
+
     /// Its radius, where it is round.
     fn round(self) -> Option<geom_core::Size<T>> {
         match self {
@@ -278,6 +310,13 @@ pub enum CcStance<T: Real> {
         /// `CcDecision::ParallelNest`, where the gap is positive.
         nest: Option<Decided>,
     },
+    /// Parallel axes, an elliptic wall among the two: the section is the
+    /// rulings through the common points of the two sections
+    /// ([`CylinderCylinderPose::rulings`]), four at most.
+    Abreast {
+        /// [`CcDecision::Parallel`], as [`CcStance::Parallel`]'s.
+        parallel: Decided,
+    },
     /// Crossing axes.
     Crossing {
         /// The common perpendicular's foot on the first axis.
@@ -313,7 +352,13 @@ pub struct CylinderCylinderPose<T: Real> {
     region: ExtentBall<T>,
     stance: CcStance<T>,
     placed: RegionPlacement,
+    /// A point of each ruling of [`CcStance::Abreast`].
+    rulings: Vec<Point3<T>>,
 }
+
+/// A decided stance, where the pair's ball stands against the region, and the
+/// points of [`CylinderCylinderPose::rulings`].
+type Stood<T> = (CcStance<T>, RegionPlacement, Vec<Point3<T>>);
 
 /// `Ok` where the margin decides, the predicate named.
 fn read<T: Decide>(decision: CcDecision, value: T, band: Band) -> Result<Decided, SectionError> {
@@ -358,35 +403,47 @@ impl<T: Decide> CylinderCylinderPose<T> {
         let (lines, sections) = ([l1, l2], [s1, s2]);
         let region = reach.ball();
         Some(
-            Self::decide_stance(lines, sections, reach, band).map(|(stance, placed)| Self {
-                first: a.clone(),
-                second: b.clone(),
-                lines,
-                sections,
-                region,
-                stance,
-                placed,
+            Self::decide_stance([a, b], (lines, sections), reach, band).map(|stood| {
+                let (stance, placed, rulings) = stood;
+                Self {
+                    first: a.clone(),
+                    second: b.clone(),
+                    lines,
+                    sections,
+                    region,
+                    stance,
+                    placed,
+                    rulings,
+                }
             }),
         )
     }
 
     fn decide_stance(
-        [l1, l2]: [geom::Line<T>; 2],
-        [s1, s2]: [Section<T>; 2],
+        walls: [&Surface<T>; 2],
+        ([l1, l2], [s1, s2]): ([geom::Line<T>; 2], [Section<T>; 2]),
         reach: &Reach<T>,
         band: Band,
-    ) -> Result<(CcStance<T>, RegionPlacement), SectionError> {
+    ) -> Result<Stood<T>, SectionError> {
         let parallel = cylinder_axes_parallel_reported(reach, l1, l2, band)
             .map_err(SectionError::axes_undecided)?;
         if parallel.sign == Sign::Zero {
+            let at = parallel_axes_at(reach, l1, l2);
+            let swing = parallel_swing(reach, l1, l2, at.d);
             let Some((r1, r2)) = s1.round().zip(s2.round()) else {
-                return Err(oval_unread(
-                    "an elliptic cylinder and a cylinder on parallel axes have no section yet",
+                // The two feet in one plane square to the first axis.
+                let feet = [at.foot1, at.foot1 + at.d_vec];
+                let [one, two] = [(walls[0], feet[0]), (walls[1], feet[1])]
+                    .map(|(wall, foot)| Section::cut(wall, foot));
+                let rulings =
+                    super::abreast::rulings((&*one, walls[0]), (&*two, walls[1]), swing, band)?;
+                return Ok((
+                    CcStance::Abreast { parallel },
+                    RegionPlacement::Straddles,
+                    rulings,
                 ));
             };
             let (r1, r2) = (r1.get(), r2.get());
-            let at = parallel_axes_at(reach, l1, l2);
-            let swing = parallel_swing(reach, l1, l2, at.d);
             let across = |decision: CcDecision, value: T| {
                 decide_across_reported([decision, decision.floor()], value, swing, band)
                     .map(|(sign, margin)| Decided { sign, margin })
@@ -420,7 +477,7 @@ impl<T: Decide> CylinderCylinderPose<T> {
                 gap,
                 nest,
             };
-            return Ok((stance, RegionPlacement::Straddles));
+            return Ok((stance, RegionPlacement::Straddles, Vec::new()));
         }
         // The common perpendicular and the pair's ball, read together.
         let (
@@ -489,7 +546,14 @@ impl<T: Decide> CylinderCylinderPose<T> {
             thinner,
         };
         let placed = placement(Occupant::ball(ball), reach.ball(), band);
-        Ok((stance, placed))
+        Ok((stance, placed, Vec::new()))
+    }
+
+    /// **A point of each ruling the walls meet in**, an elliptic wall among
+    /// the two on parallel axes; empty in every other pose.
+    #[must_use]
+    pub fn rulings(&self) -> &[Point3<T>] {
+        &self.rulings
     }
 
     /// The two surfaces in the order the pose was asked of.
@@ -649,6 +713,7 @@ impl<T: Decide> CylinderCylinderPose<T> {
         match self.stance {
             CcStance::Parallel { gap, nest, .. } => zero(CcDecision::ParallelGap, gap)
                 .or_else(|| nest.and_then(|n| zero(CcDecision::ParallelNest, n))),
+            CcStance::Abreast { .. } => None,
             CcStance::Crossing { reach, nest, .. } => zero(CcDecision::CrossingGap, reach)
                 .or_else(|| nest.and_then(|n| zero(CcDecision::CrossingNest, n))),
         }
@@ -1064,19 +1129,27 @@ pub(super) fn cylinder_cylinder<T: Decide>(
     };
     let mut set_winds = [false, false];
     let mut nodes = Vec::new();
+    let along = |p: Point3<T>, parallel: MarginDiag| {
+        ruling(p, parallel).map(|(curve, span, witness)| {
+            component(
+                cut,
+                [false, false],
+                Some(witness),
+                ClassCarrier::Span { curve, span },
+            )
+        })
+    };
     let components = match pose.stance {
+        CcStance::Abreast { parallel } => Components::Counted(
+            pose.rulings
+                .iter()
+                .filter_map(|&p| along(p, parallel.margin))
+                .collect(),
+        ),
         CcStance::Parallel { .. } => Components::Counted(match pose.parallel_section() {
             Some((ParallelSection::Rulings(points), parallel)) => points
                 .into_iter()
-                .filter_map(|p| ruling(p, parallel))
-                .map(|(curve, span, witness)| {
-                    component(
-                        cut,
-                        [false, false],
-                        Some(witness),
-                        ClassCarrier::Span { curve, span },
-                    )
-                })
+                .filter_map(|p| along(p, parallel))
                 .collect(),
             Some((ParallelSection::Tangent(p), parallel)) => ruling(p, parallel)
                 .map(|(_, _, witness)| {
@@ -1253,7 +1326,7 @@ pub(super) fn cylinder_cylinder<T: Decide>(
             node: Some(CcNode::Bisector { .. }),
             ..
         } => !nodes.is_empty(),
-        CcStance::Parallel { .. } | CcStance::Crossing { .. } => {
+        CcStance::Parallel { .. } | CcStance::Abreast { .. } | CcStance::Crossing { .. } => {
             !matches!(&components, Components::Counted(listed) if listed.is_empty())
         }
     };

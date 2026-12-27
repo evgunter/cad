@@ -292,23 +292,18 @@ fn walls_that_touch_name_the_point() {
     assert!(section.tangency().is_none() && section.counted().unwrap().is_empty());
 }
 
-/// **The poses with no reading refuse by name**: parallel axes, and axes
-/// that meet with the walls as wide as each other across them.
+/// **The pose with no reading refuses by name**: axes that meet with the walls
+/// as wide as each other across them.
 #[test]
-fn the_poses_with_no_reading_refuse() {
-    let post = post();
-    let along = Vec3::new(0.3, 0.1, 1.0);
-    let beside = rod(Point3::new(0.4, 0.0, 0.0), along, 0.2);
+fn the_pose_with_no_reading_refuses() {
     let axis = Vec3::new(0.3, 1.0, 0.2);
     let (_, half) = at_gap(axis, 0.1, |_| 0.0);
     let (level, _) = at_gap(axis, half, |_| 0.0);
-    for (what, wall) in [("parallel", beside), ("level", level)] {
-        let got = read(&wall, &post, whole());
-        assert!(
-            matches!(got, Err(SectionError::RoutesToGeneralRung { .. })),
-            "{what}: {got:?}"
-        );
-    }
+    let got = read(&level, &post(), whole());
+    assert!(
+        matches!(got, Err(SectionError::RoutesToGeneralRung { .. })),
+        "{got:?}"
+    );
 }
 
 /// **A rod nearly as wide as the post, its axis nearly meeting the post's, is

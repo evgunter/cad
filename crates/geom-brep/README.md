@@ -372,7 +372,10 @@ kinds its rung, and the pose then says whether a closed form serves.
   anything. Two cylinders whose axes cross, round or elliptic, are read by
   how wide each is along the common perpendicular: seen along it each is a
   strip, and the strips say whether the walls are clear, cross in one loop
-  or cross in two (`CylinderCylinderPose`). An elliptic cylinder and a sphere
+  or cross in two (`CylinderCylinderPose`). On parallel axes, one of them
+  elliptic, they meet in the rulings through the common points of their
+  sections, which the certified walk of the one section on the other wall counts
+  (`CcStance::Abreast`). An elliptic cylinder and a sphere
   or a torus are marched whole over the ball that holds the bounded one, with
   no tangency decided ahead: a pair that touches is left to the march, which
   refuses what it cannot account for (`EllipticMarchedPose`). A cone's
@@ -387,9 +390,9 @@ kinds its rung, and the pose then says whether a closed form serves.
   (`work/ovoid/a-spheroid-face-has-no-offset-blend-or-section-with-a-curved-face.md`);
   an elliptic cylinder with a spline
   (`work/lathe/an-elliptic-cylinder-has-no-section-with-a-curved-surface.md`),
-  and with a cylinder of either kind on a parallel axis
-  (`work/lathe/two-elliptic-cylinders-on-parallel-axes-have-no-section.md`)
-  or of its own width across axes that meet
+  with a cylinder of either kind on a parallel axis that it touches
+  (`work/lathe/two-elliptic-cylinders-on-parallel-axes-have-no-section.md`),
+  or with one of its own width across axes that meet
   (`work/lathe/an-elliptic-wall-of-its-partners-width-has-no-bisector.md`);
   and two cones through one apex, and a cone whose apex touches a torus
   that it is not coaxial with
