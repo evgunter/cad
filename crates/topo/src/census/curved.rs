@@ -1,6 +1,6 @@
 //! The confirm lanes for records on **curved edges**: a `(vertex,
 //! edge)` record whose edge is not a line, and an edge-edge record with
-//! a curved side. The join writes both (`boolean::edge_join`): a
+//! a curved side. The join writes both (`edge_join`): a
 //! vertex a record named that the join took, or a conventional vertex,
 //! reads as the joined edge's interior, whatever its carrier.
 //!
