@@ -61,7 +61,9 @@
 //!    its square. The form is read from its memo where the identity test
 //!    built it, and else built: a margin that the point reading refutes
 //!    (`point::refutes`), as a constant past the band is refuted, was
-//!    asked no identity test.
+//!    asked no identity test. Here it is an enclosure and no more: a meet
+//!    inside the zero band is a measured zero, as after the other two
+//!    methods, and never an identity.
 //!
 //! # Soundness
 //!
