@@ -2663,3 +2663,6 @@ mod decided_frame_rows {
         }
     }
 }
+
+#[cfg(test)]
+mod probe_rv;
