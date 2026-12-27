@@ -573,7 +573,7 @@ fn what_is_not_cut_square_is_refused() {
                 matches!(asked.decision(), topo::BooleanDecision::ScrewStand),
                 "{what}: {why:?}"
             );
-            assert!(!meets.contains(&Crosses), "{what}: {why:?}");
+            assert!(!matches!(meets, Crosses), "{what}: {why:?}");
             continue;
         }
         assert!(
