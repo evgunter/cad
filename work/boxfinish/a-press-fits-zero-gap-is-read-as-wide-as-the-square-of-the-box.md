@@ -38,7 +38,7 @@ radius's offset: `-2·pad − |r| + max(max(A, 0), |r|)`, r = 1/4 + x. The two |
 
 The wider ring of PR 11227 reaches neither (measured on its branch, 2026-12-25: the same table).
 
-A bore that is extruded, and not revolved as this one is, stays open by a cause of its own:
-`boxfinish/a-press-fit-in-an-extruded-bore-casts-a-ray-along-the-bores-seam`.
+A bore that is extruded, and not revolved as this one is, stays open by a cause of its own, a ray from the pin's own
+seam along the bore's, which a PR of its own takes.
 
 **Done when** the corpus row that takes the assembly at its own node is in, and `pin_in_bore`'s bore certifies in it in one leaf at ± 1e-3 of its radius, at ε 1e-9, 1e-6 and 1.37e-12.

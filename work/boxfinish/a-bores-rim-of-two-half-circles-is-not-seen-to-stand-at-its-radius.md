@@ -24,7 +24,7 @@ revolved from its rectangle stands at `|r|` by identity
 
 **What it costs**: no document is known to turn on it. A plate with an extruded hole and a pin of the same radius was the
 candidate, and it is held open by another question
-(`boxfinish/a-press-fit-in-an-extruded-bore-casts-a-ray-along-the-bores-seam`); no depth gap of it is open.
+(a ray from the pin's own seam along the bore's, which a PR of its own takes); no depth gap of it is open.
 
 **Ways**, neither tried. First: a circle's own axis stands at the radius from every arc of it, and how the rim was built
 says that the line is its axis, so an arc's distance from it is the whole circle's, with nothing measured. Second, and more

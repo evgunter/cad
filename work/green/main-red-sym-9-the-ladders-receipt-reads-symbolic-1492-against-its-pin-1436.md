@@ -88,9 +88,10 @@ settings of the ladder, against `[1437, 2166, 0, 4]` and
 Seen again on 2026-12-24 with main's `crates/topo/src` in the tree (PR
 10591's lane): the row now reads `symbolic: 1598` against a pin of 1638.
 
-**2026-12-27 (BOXFINISH, PR 11768): both rows are red on main again, each
-proving more than its pin.** On main of about 2026-12-26 23:00Z, at ε 1e-9:
-the bracket's leaf reads `[1464, 2270, 0, 4]` against `[1462, 2272, 0, 4]`, two
-decisions that were numeric now proved, and the ladder's receipt 1597
-theorems against 1593. The numbers are the same with that PR's change in the
-tree and with it switched off. Which merge moved them is not traced.
+**2026-12-26 (BOXFINISH, PR 11677's lane), on main at d08eb4fd771, the default
+ε: both rows are red.** The bracket's leaf reads `[1464, 2270, 0, 4]` at the
+default budget against `[1462, 2272, 0, 4]`, and the row stops there. The
+ladder's receipt reads `SymCounts { symbolic: 1597, numeric: 2592, retried: 4,
+frozen: 38 }` against a pin of 1593. The PR's branch reads the same. Not
+bisected. PR 11768's lane read the same numbers the same day, with its change in
+the tree and with it switched off.
