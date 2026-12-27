@@ -3801,9 +3801,6 @@ pub struct SteepRim<T: Real> {
 /// azimuth `0.4 + p` and ending at the height `top`. The rim crosses that ruling
 /// at the height `slope·p`. Where `vertex`, the outer wall's end has a vertex
 /// where the rim passes it at `p = 0`.
-// pcurve-posture: Mints — `mint_pcurves` on each wall after its sheet is grown
-// tier1: survives — a test-support fixture builder: grows both sheets through the sheet builders
-// above, and moves, splits and mints through asserting doors
 pub fn steep_rim_beside_a_walls_end<T: geom_core::Decide + crate::props::AtRestPolicy>(
     p: T,
     slope: f64,
@@ -3811,6 +3808,7 @@ pub fn steep_rim_beside_a_walls_end<T: geom_core::Decide + crate::props::AtRestP
     vertex: bool,
     tol: Tol,
 ) -> SteepRim<T> {
+    use geom_core::test_support::fixture;
     let (mid, half) = (0.6_f64, 0.3_f64);
     let tilt = slope / 0.2_f64.sin();
     // The rim passes height zero at azimuth 0.4.
@@ -3841,11 +3839,11 @@ pub fn steep_rim_beside_a_walls_end<T: geom_core::Decide + crate::props::AtRestP
         crate::pcurves::mint_pcurves(&mut round, tol).expect("the outer wall's images");
         // The same way along the two walls is half the azimuth on the outer,
         // whose end's parameter runs back from its last azimuth, 0.8.
-        let along = T::from_f64(0.8 - (0.4 + 0.5 * top / slope));
+        let along: T = fixture(0.8 - (0.4 + 0.5 * top / slope));
         let ends = |e: EdgeKey| {
             let curve = round.proven_edge(e).certified().expect("a sheet's edge");
             let at = curve.carrier().eval(along);
-            let high = (at.z - T::from_f64(top)).middle();
+            let high = (at.z - fixture(top)).middle();
             curve.carrier().is_curved() && high.is_some_and(|off| off.abs() < 1.0)
         };
         let end = (round.edges().map(|(e, _)| e)).find(|&e| ends(e));

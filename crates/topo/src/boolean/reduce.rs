@@ -3482,11 +3482,9 @@ fn first_landing<T: Decide + crate::props::AtRestPolicy>(
     );
     let mut placed = Vec::with_capacity(touches.len());
     for (t, m) in touches {
-        // question-mark: not-a-search — every touch is placed before any is acted on.
         let own = own_meeting(spans, &m, band)
             .map_err(|open| AskedReading::of_touch_place(open).raise())?;
         let at = match own {
-            // question-mark: not-a-search — every touch is placed before any is acted on.
             Some((_, own)) => landing(y, face, own, band)?,
             None => Landing::Unplaced,
         };
