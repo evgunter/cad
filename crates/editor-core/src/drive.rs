@@ -80,13 +80,14 @@
 //! another member may answer it, so a leaf that holds one is split, whatever
 //! the witness holds. A witness that holds one refuses the drive before any
 //! leaf ([`crate::drive::DriveRefusal::WitnessDoesNotBuild`]), and one in band
-//! leaves that to the leaves. A node that no axis of the box moves is asked
-//! neither: its build takes nothing from the box, so it is the same build at
-//! every member, as a part's is, which runs at its own document's values.
-//! *Not yet* of a question that ran out inside an
-//! attempt that answers, or under a candidate read clear: it is on no record
-//! (`work/boxfinish/what-a-record-leaves-undecided-is-read-in-four-places-that-disagree.md`),
-//! nor of an agreeing ladder that passes a face whose search was left open
+//! leaves that to the leaves. A node that no axis of the box moves may leave
+//! any: its build takes nothing from the box, so it is the same build at every
+//! member. A part's is too, as it runs at its own document's values. *Not yet*
+//! of a question that ran out inside an attempt that answers, or under a
+//! candidate read clear: it is on no record
+//! (`work/boxfinish/a-records-open-questions-are-worked-out-in-many-places-that-differ.md`,
+//! 1 and 2), nor of an agreeing ladder that passes a face whose search was left
+//! open
 //! (`work/attempts/an-agreeing-ladder-passes-a-face-whose-search-for-a-point-was-left-open.md`).
 //!
 //! A leaf that is fully definite on a DIFFERENT vector is not a
@@ -4411,7 +4412,11 @@ mod tests {
     #[test]
     fn a_build_that_failed_is_named_before_a_question_left_open() {
         let slab = crate::test_support::measured_slab("drive-two-blocks", 1.0, Tol::witness());
-        let twin = (slab.doc.node(slab.block).expect("the block")).clone();
+        let twin = Node::Extrude {
+            profile: slab.profile.into(),
+            distance: crate::Formula::var(slab.depth, crate::Dimension::Length),
+            slide: crate::straight(),
+        };
         let inserted = crate::apply(
             &slab.doc,
             &crate::DocEdit::InsertNode {
