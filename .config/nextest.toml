@@ -5320,6 +5320,9 @@ failure-output = "immediate-final"
 #    0.91 s  topo boolean::shared_run_rows::a_run_of_a_boxed_length_answers_as_its_members (hosted gate, alone)
 #    0.78 s  topo boolean::shared_run_rows::a_plug_shares_nothing_with_its_ring (hosted gate, alone)
 #    0.33 s  topo boolean::shared_run_rows::two_faces_on_one_side_of_their_lines_share_area (hosted gate, alone)
+#    1.59 s  topo boolean::tool_region_rows::a_tower_holds_the_box_over_it_and_not_the_next (a hosted probe, beside others)
+#    1.46 s  topo boolean::tool_region_rows::each_half_beside_a_grooves_apex_holds_the_box_over_it (a hosted probe, beside others)
+#    1.33 s  topo boolean::tool_region_rows::a_block_under_both_boxes_holds_both (a hosted probe, beside others)
 #   10.95 s  editor-core::all a_touch_beside_a_glued_ruling_certifies_interval::a_union_of_discs_that_touch_certifies (a 4-core cloud box, alone)
 #    1.63 s  editor-core::all a_touch_beside_a_glued_ruling_certifies_interval::a_union_reads_alike_where_the_crossing_rim_moves (a 4-core cloud box, alone)
 #    2.41 s  editor-core::all a_touch_beside_a_glued_ruling_certifies_interval::a_disc_less_one_that_touches_it_certifies (a 4-core cloud box, alone)
@@ -5330,6 +5333,9 @@ not (
   (binary_id(topo) & test(=boolean::shared_run_rows::a_run_of_a_boxed_length_answers_as_its_members)) |
   (binary_id(topo) & test(=boolean::shared_run_rows::a_plug_shares_nothing_with_its_ring)) |
   (binary_id(topo) & test(=boolean::shared_run_rows::two_faces_on_one_side_of_their_lines_share_area)) |
+  (binary_id(topo) & test(=boolean::tool_region_rows::a_tower_holds_the_box_over_it_and_not_the_next)) |
+  (binary_id(topo) & test(=boolean::tool_region_rows::each_half_beside_a_grooves_apex_holds_the_box_over_it)) |
+  (binary_id(topo) & test(=boolean::tool_region_rows::a_block_under_both_boxes_holds_both)) |
   (binary_id(editor-core::all) & (test(=a_touch_beside_a_glued_ruling_certifies_interval::a_union_of_discs_that_touch_certifies) | test(=a_touch_beside_a_glued_ruling_certifies_interval::a_union_reads_alike_where_the_crossing_rim_moves) | test(=a_touch_beside_a_glued_ruling_certifies_interval::a_disc_less_one_that_touches_it_certifies))) |
   (binary_id(topo) & test(=census::two_edges_fuzz::two_drawn_edges_are_read_over_a_box_as_at_its_members)) |
   (binary_id(topo) & test(=boolean::sectors::one_run_rows::ends_apart_records_what_every_member_records)) |

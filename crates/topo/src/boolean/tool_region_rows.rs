@@ -124,8 +124,12 @@ fn still_and_turned() -> impl Iterator<Item = Pose> {
 const LEFT: [(f64, f64); 4] = [(0.0, 0.0), (2.0, 0.0), (2.0, 1.5), (0.0, 1.5)];
 const RIGHT: [(f64, f64); 4] = [(3.0, 0.0), (5.0, 0.0), (5.0, 1.5), (3.0, 1.5)];
 
-/// The two boxes, that over the left first, and the other way about.
-const EITHER_WAY: [([(f64, f64); 2], [usize; 2]); 2] = [
+/// Two boxes by their spans in y, and which is over the left and which over the
+/// right.
+type Boxes = ([(f64, f64); 2], [usize; 2]);
+
+/// The box over the left first, and the other way about.
+const EITHER_WAY: [Boxes; 2] = [
     ([(-1.0, 2.5), (2.5, 6.0)], [0, 1]),
     ([(2.5, 6.0), (-1.0, 2.5)], [1, 0]),
 ];

@@ -100,11 +100,13 @@ pub enum HeldRefusal {
         member_face: MemberFace,
     },
     /// The region an [`UncutFace`](super::UncutFace) row's dropped face
-    /// lost is no face the fold step cut, so where the dropped face held
+    /// lost is no face the step cut, so where the dropped face held
     /// several member faces, which of them that region held is not read:
-    /// the dropped face, in the accumulation's keys.
+    /// the dropped face, in the accumulation's keys. A cut by a tool whose
+    /// solids were united has the like, the dropped face in the tool's keys,
+    /// the first of those that it held.
     UncutRemainder {
-        /// The accumulation face.
+        /// The dropped face.
         face: FaceKey,
     },
 }

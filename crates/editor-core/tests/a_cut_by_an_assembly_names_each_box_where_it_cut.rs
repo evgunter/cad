@@ -145,22 +145,27 @@ fn cites(run: &Evaluation<f64>, boxes: [RecipeNodeId; 2], name: &StableName) -> 
     })
 }
 
-/// **Each tower's top cites the box over it and not the next**, from an
-/// assembly of the boxes as from a list of them, in either order.
+/// **Each tower's top cites the box over it and not the next**, with the boxes
+/// assembled in either order.
 #[test]
 fn a_towers_top_cites_the_box_over_it_alone() {
-    for assembled in [true, false] {
-        for swapped in [false, true] {
-            let made = towers(assembled, swapped);
-            let run = run(&made.doc);
-            for (y, over) in [((0.0, 2.0), [true, false]), ((3.0, 5.0), [false, true])] {
-                let top = at_the_trim(&run, made.cut, y, true);
-                let cited = cites(&run, made.boxes, &top);
-                assert_eq!(
-                    cited, over,
-                    "assembled {assembled}, swapped {swapped}, over {y:?}: {top:?}"
-                );
-            }
+    each_top_cites_its_box(true);
+}
+
+/// The same with the boxes listed.
+#[test]
+fn a_towers_top_cites_the_box_over_it_alone_from_a_list() {
+    each_top_cites_its_box(false);
+}
+
+fn each_top_cites_its_box(assembled: bool) {
+    for swapped in [false, true] {
+        let made = towers(assembled, swapped);
+        let run = run(&made.doc);
+        for (y, over) in [((0.0, 2.0), [true, false]), ((3.0, 5.0), [false, true])] {
+            let top = at_the_trim(&run, made.cut, y, true);
+            let cited = cites(&run, made.boxes, &top);
+            assert_eq!(cited, over, "swapped {swapped}, over {y:?}: {top:?}");
         }
     }
 }
