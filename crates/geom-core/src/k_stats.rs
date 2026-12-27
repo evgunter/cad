@@ -1768,12 +1768,21 @@ pub fn rests_undecided<R>(work: impl FnOnce() -> R) -> (R, bool) {
 /// ([`Wanting::reading`]). `keeps`, handed the run's value and whether it rests
 /// on anything undecided ([`rests_undecided`]), says whether the answer rests on
 /// the test as well. Where it does, the test's reading stands ahead of all that
-/// the run left undecided, as it was asked: a record's reader may go by the first
-/// alone, which says whether a smaller box may decide. So it does where the run
+/// the run left undecided, as it was asked. So it does where the run
 /// rests on a shared reading that an earlier run left already and adds nothing
 /// of its own: the test stands after that reading and where it was asked. A run
 /// behind a test inside another keeps the outer order, each test ahead of its
 /// own run.
+///
+/// **What the order gives.** The subdivision driver goes by the first opening
+/// alone, which says whether a smaller box may decide. So a test that a split may
+/// settle is not hidden behind a sliver of the run's own.
+///
+/// *Not yet*: the test and the run are two ways to one answer, so what they leave
+/// open is final only where both are, as [`read_in_turn`] has it of several
+/// attempts. A test that is a sliver stands ahead of a run that a smaller box may
+/// settle, and the leaf is refused whole
+/// (`work/boxfinish/a-sliver-asked-first-refuses-a-leaf-that-the-reading-behind-it-would-settle.md`).
 ///
 /// The run is read in the frame open now and not in one of its own, which would
 /// leave a reading that two such runs share once for each ([`leave_once`]). With
