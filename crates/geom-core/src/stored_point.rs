@@ -29,7 +29,7 @@
 
 use crate::exact::{Dyadic, dot};
 use crate::tolerance::SESSION_BOX_EXTENT;
-use crate::{Bounds, Point3, Real, UnitVec3, Vec3, lit};
+use crate::{Bounds, Point3, Real, UnitVec3, Vec3, lit, mid_param};
 
 /// Whether the session box holds `p`.
 fn in_the_box(p: Point3<f64>) -> bool {
@@ -282,7 +282,7 @@ pub fn of_offset_plane<T: Bounds>(normal: UnitVec3<T>, offset: T) -> Point3<T> {
 /// plane's `foot`.
 // sole-bounds: selection — as `of_offset_plane`, whose choice this is
 fn rod_under<T: Bounds>(foot: Point3<T>, normal: UnitVec3<T>, offset: T) -> Option<Rod> {
-    let middle = |x: T| x.ends().map(|e| 0.5 * e.lo() + 0.5 * e.hi());
+    let middle = |x: T| x.ends().map(|e| mid_param(e.lo(), e.hi()));
     let foot = Point3::new(middle(foot.x)?, middle(foot.y)?, middle(foot.z)?);
     if in_the_box(foot) {
         return None;
