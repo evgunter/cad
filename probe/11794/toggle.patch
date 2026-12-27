@@ -25,7 +25,7 @@ index df570452c6..8ba6b58f66 100644
  pub(crate) use walk::{Bound, Corner, Datum, Orbit, Star, StarFace, StarFault};
  
 diff --git a/crates/topo/src/star/place.rs b/crates/topo/src/star/place.rs
-index fdb8a65c7d..aca0904c55 100644
+index fdb8a65c7d..ee29c98a4c 100644
 --- a/crates/topo/src/star/place.rs
 +++ b/crates/topo/src/star/place.rs
 @@ -247,6 +247,15 @@ enum Off {
@@ -55,10 +55,11 @@ index fdb8a65c7d..aca0904c55 100644
          }
      }
  }
-@@ -349,11 +358,47 @@ impl<T: Decide> Around<T> {
+@@ -349,11 +358,48 @@ impl<T: Decide> Around<T> {
          reach: T,
          band: Band,
      ) -> bool {
++        if mode() == 6 { return true; }
 +        let answer = if mode() == 1 { self.old_doubts(dir, section, reach, band) } else { self.new_doubts(dir, section, reach, band) };
 +        if PROBE_SAY.load(std::sync::atomic::Ordering::Relaxed) {
 +            let m = |v: Vec3<T>| value(v);
@@ -103,7 +104,7 @@ index fdb8a65c7d..aca0904c55 100644
          let line = |e: &Beside<T>| {
              Off::of(DividerRead::OffLine, e.off_line(dir, reach), band) == Off::InBand
          };
-@@ -361,7 +406,7 @@ impl<T: Decide> Around<T> {
+@@ -361,7 +407,7 @@ impl<T: Decide> Around<T> {
              let read = |off: T| Off::of(DividerRead::OffFace, off, band);
              let (slope, bend) = (n.dir.dot(dir), n.dir.dot(section) - n.section(dir));
              let flat = read(slope * reach);
@@ -112,7 +113,7 @@ index fdb8a65c7d..aca0904c55 100644
                  return flat == Off::InBand;
              }
              let half = T::from_f64(0.5);
-@@ -508,9 +553,8 @@ fn widest(beside: &[f64], lo: f64, hi: f64) -> (f64, f64) {
+@@ -508,9 +554,8 @@ fn widest(beside: &[f64], lo: f64, hi: f64) -> (f64, f64) {
          .unwrap_or((lo, 0.0))
  }
  
@@ -124,7 +125,7 @@ index fdb8a65c7d..aca0904c55 100644
  
      use super::*;
  
-@@ -544,7 +588,6 @@ mod tests {
+@@ -544,7 +589,6 @@ mod tests {
  
      /// With nothing beside it a straight corner is cut square to its
      /// edges, a reflex one at its bisector and a whole turn in quarters.
@@ -132,7 +133,7 @@ index fdb8a65c7d..aca0904c55 100644
      fn a_corner_beside_nothing_is_cut_evenly() {
          for (end, want) in [
              (PI, vec![0.5 * PI]),
-@@ -563,7 +606,6 @@ mod tests {
+@@ -563,7 +607,6 @@ mod tests {
      /// is under a half turn**, over corners from a half turn to a whole
      /// one, an edge and a plane beside them at every place: clear by a
      /// share of the turn that falls only with how much is beside it.
@@ -140,7 +141,7 @@ index fdb8a65c7d..aca0904c55 100644
      fn a_divider_stands_clear_and_leaves_convex_pieces() {
          for i in 0..=40 {
              let end = PI * (1.0 + f64::from(i) / 40.0);
-@@ -594,7 +636,6 @@ mod tests {
+@@ -594,7 +637,6 @@ mod tests {
  
      /// Two gaps as wide as each other are picked between by rounding, and
      /// either pick stands as clear.
@@ -148,7 +149,7 @@ index fdb8a65c7d..aca0904c55 100644
      fn two_equal_gaps_leave_either_pick_as_clear() {
          for nudge in [-1e-15, 0.0, 1e-15] {
              let trace = Vec3::new(-1.0, nudge, 0.0);
-@@ -610,7 +651,6 @@ mod tests {
+@@ -610,7 +652,6 @@ mod tests {
      /// corners turn opposite ways, as two solids' faces that meet do, at
      /// every angle to each other, either first, with an edge beside them
      /// that makes two gaps equal or none.
@@ -156,7 +157,7 @@ index fdb8a65c7d..aca0904c55 100644
      fn two_coplanar_corners_are_cut_at_one_place_or_apart() {
          let back = |t: f64| ray(-t);
          for i in 0..720 {
-@@ -645,7 +685,6 @@ mod tests {
+@@ -645,7 +686,6 @@ mod tests {
      /// **Where a corner is cut does not hang on the order its surroundings
      /// are read in**, so not on which of the corners in one plane is cut
      /// first: every rotation of the set, and its reverse, cuts at one place.
@@ -164,7 +165,7 @@ index fdb8a65c7d..aca0904c55 100644
      fn a_corner_is_cut_at_one_place_in_every_order_around() {
          for i in 0..90 {
              let turn = f64::from(i) * TAU / 90.0 + 0.013;
-@@ -673,7 +712,6 @@ mod tests {
+@@ -673,7 +713,6 @@ mod tests {
      /// was, and so is one beside an edge or a plane as short**: a plane
      /// square to it at its middle leaves no divider that reads more than
      /// the sine of an eighth of a turn.
@@ -172,7 +173,7 @@ index fdb8a65c7d..aca0904c55 100644
      fn a_corner_too_short_to_read_clear_is_left_alone() {
          let trace = around(&[], &[Vec3::unit_x()]);
          let cut = |reach| dividers(&trace, ray, ray(PI), (reach * band().escalate(), band()));
-@@ -698,7 +736,6 @@ mod tests {
+@@ -698,7 +737,6 @@ mod tests {
      /// Two directions beside each other within the band count as one: the
      /// gap between them is never the one a divider stands in, nor does
      /// the second move it by more than their distance.
@@ -180,7 +181,7 @@ index fdb8a65c7d..aca0904c55 100644
      fn two_directions_within_the_band_count_as_one() {
          for t in [0.3, 0.5 * PI, 2.0] {
              let place = |edges: &[f64]| {
-@@ -715,7 +752,6 @@ mod tests {
+@@ -715,7 +753,6 @@ mod tests {
  
      /// A plane along the corner's own has no trace in it: rounding turns
      /// no divider.
@@ -188,7 +189,7 @@ index fdb8a65c7d..aca0904c55 100644
      fn a_plane_along_the_corners_own_turns_no_divider() {
          let along = Vec3::new(3e-17, -2e-17, 1.0);
          let got = dividers(&around(&[], &[along]), ray, ray(PI), unit()).unwrap_or_default();
-@@ -727,7 +763,6 @@ mod tests {
+@@ -727,7 +764,6 @@ mod tests {
  
      /// An edge square to the corner's plane, but for less than the band,
      /// turns no divider: which way it leans is no direction in the plane.
@@ -196,7 +197,7 @@ index fdb8a65c7d..aca0904c55 100644
      fn an_edge_square_to_the_corner_turns_no_divider() {
          let edge = Vec3::new(0.0, 0.5 * band().zero(), 1.0);
          let around = Around {
-@@ -745,7 +780,6 @@ mod tests {
+@@ -745,7 +781,6 @@ mod tests {
      /// reach its reader reads it at**: an edge's or another divider's at the
      /// shorter of the two, whichever way along its line it leaves, and a
      /// face's at the divider's own, however short the face's corner is.
@@ -204,7 +205,7 @@ index fdb8a65c7d..aca0904c55 100644
      fn a_divider_is_in_doubt_where_a_side_of_it_reads_in_band() {
          let (zero, clear) = (band().zero(), band().escalate());
          let doubts = |around: Around<f64>, section: Option<Vec3<f64>>| {
-@@ -811,7 +845,6 @@ mod tests {
+@@ -811,7 +846,6 @@ mod tests {
      /// stands clear of it, and in doubt where each is in band of it. Where the
      /// box alone leaves it open the cut stays, whatever its middle reads: the
      /// box is astride the band's zero, and its middle is in band.
@@ -212,7 +213,7 @@ index fdb8a65c7d..aca0904c55 100644
      fn a_divider_is_in_doubt_over_a_box_where_every_member_is_in_band() {
          use geom_core::{Interval, ParamSymbol, Sym, SymBudget};
          type Boxed = Sym<Interval>;
-@@ -829,7 +862,7 @@ mod tests {
+@@ -829,7 +863,7 @@ mod tests {
              };
              let (doubt, _) = geom_core::sym::with_session(budget, || {
                  let k = Boxed::from_f64;
@@ -221,7 +222,7 @@ index fdb8a65c7d..aca0904c55 100644
                  let by = Sym::param_over(by, Interval::from_bounds(lo, hi), lo, hi);
                  let around = Around {
                      planes: vec![beside(
-@@ -849,7 +882,6 @@ mod tests {
+@@ -849,7 +883,6 @@ mod tests {
      /// box**: both turned by one parameter, each coordinate as wide as the box.
      /// Red where the doubt is read off the middles, which are no member's: over
      /// some width they stand in band of each other.
@@ -229,7 +230,7 @@ index fdb8a65c7d..aca0904c55 100644
      fn a_divider_that_turns_with_its_face_is_in_no_doubt() {
          use geom_core::{Interval, ParamSymbol, Sym, SymBudget};
          type Boxed = Sym<Interval>;
-@@ -860,7 +892,7 @@ mod tests {
+@@ -860,7 +893,7 @@ mod tests {
                  max_degree: 16,
              };
              let (doubt, _) = geom_core::sym::with_session(budget, || {
@@ -238,7 +239,7 @@ index fdb8a65c7d..aca0904c55 100644
                  let by = Sym::param_over(by, Interval::from_bounds(-half, half), -half, half);
                  let k = Boxed::from_f64;
                  let (sin, cos) = (k(0.545) + by).sin_cos();
-@@ -883,4 +915,65 @@ mod tests {
+@@ -883,4 +916,65 @@ mod tests {
              assert!(!doubt, "turned within {half:e}");
          }
      }

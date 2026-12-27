@@ -8,3 +8,5 @@ Probes of PR 11794 at 93dcecb74a. Never merged.
 - `rows.rs`: runs place.rs's unit rows, and two probes in `toggle.patch`, off the library.
   `PLACE_MODE=<0..5>` picks the doubt, `CAD_TOLERANCE_EPS` the epsilon. Mode 5 passes every row.
   Build it as a topo-only crate: it needs no editor-core.
+- Mode 6: every divided corner is cut anew. `anew.rs <seed> <seconds>` holds it against the head over
+  poses on a tenth's grid. `members.rs`: which members of a box read as the nominal. `off.rs`: boxes off centre.
