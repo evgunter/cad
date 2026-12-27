@@ -2454,34 +2454,31 @@ pub fn revolve_about(
 /// two that asks the plate's shell refuses `CoincidentShell` on it
 /// (`work/boxfinish/a-shell-that-leaves-the-other-boundary-tangent-to-it-refuses-coincident-shell.md`).
 pub fn turned_plates(mut doc: ProfileDoc, s: f64) -> (ProfileDoc, [RecipeNodeId; 2]) {
-    use profile::{ArcData, Step, Target};
-    let at = |x: f64, y: f64| Target::Point(geom_core::Point2::new(s * x, s * y));
-    let line = |x, y| Step::LineTo(at(x, y));
-    // A quarter turn's bulge.
-    let b = core::f64::consts::FRAC_PI_8.tan();
-    let round = |x, y| {
-        Step::ArcTo(ArcData::Bulge {
-            target: at(x, y),
-            b,
-        })
+    use editor_core::{ProgramStep as Step, ProgramTarget as Target};
+    let at = |x: f64, y: f64| [len(s * x), len(s * y)];
+    let line = |x, y| Step::LineTo(Target::Point(at(x, y)));
+    let toward = |dx: f64, dy: f64| Step::Toward {
+        dx: scl(dx),
+        dy: scl(dy),
     };
-    let start = || Step::Start(geom_core::Point2::new(0.0, 0.0));
-    let plate = vec![start(), line(1.0, 0.0), line(1.0, 1.0), line(0.0, 1.0)];
-    let grooved = vec![
-        start(),
-        line(1.0, 0.0),
-        line(1.0, 1.0),
-        line(0.7, 1.0),
-        round(0.6, 0.9),
-        line(0.6, 0.8),
+    let start = || vec![Step::Start(at(0.0, 0.0)), line(1.0, 0.0), line(1.0, 1.0)];
+    let mut plate = start();
+    plate.push(line(0.0, 1.0));
+    let mut grooved = start();
+    grooved.extend([
+        toward(-1.0, 0.0),
+        Step::Fillet(len(0.1 * s)),
+        toward(0.0, -1.0),
+        Step::FarEndTo(at(0.6, 0.8)),
         line(0.4, 0.8),
-        line(0.4, 0.9),
-        round(0.3, 1.0),
-        line(0.0, 1.0),
-    ];
+        toward(0.0, 1.0),
+        Step::Fillet(len(0.1 * s)),
+        toward(-1.0, 0.0),
+        Step::FarEndTo(at(0.0, 1.0)),
+    ]);
     let made = [plate, grooved].map(|mut steps| {
         steps.push(Step::LineTo(Target::Start));
-        let outline = LoopProgram::from_recorded(&steps).expect("the outline lifts");
+        let outline = LoopProgram::Chain(steps);
         let profile = ProfileProgram {
             loops: vec![outline.into()],
             ids: Vec::new(),
