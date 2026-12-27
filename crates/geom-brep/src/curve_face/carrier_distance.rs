@@ -2210,7 +2210,7 @@ mod end_window_rows {
 #[cfg(all(test, feature = "probe"))]
 #[allow(clippy::unwrap_used)]
 mod step_rows {
-    use super::{Between, EndRunRead, MedialDistance, walk_pieces};
+    use super::{Between, EndRunRead, MedialDistance, Nearest, walk_pieces};
     use geom_core::decision::Decision as _;
     use geom_core::k_stats::{Probe, SampleOutcome, start_recording, take_samples};
     use geom_core::{Band, Point3, Real as _, Sign, Vec3};
@@ -2232,7 +2232,7 @@ mod step_rows {
         let read = |zeros, most| {
             start_recording();
             let run = (p(0.0), p(zeros * zero));
-            let on = |_| Some((p(0.0), x));
+            let on = |q| Some(Nearest::at((p(0.0), q, x)));
             let got = walk_pieces(on, MedialDistance::Unbounded, &line, run, most, band);
             let outcomes: Vec<_> = take_samples()
                 .into_iter()
