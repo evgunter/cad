@@ -5359,10 +5359,12 @@ failure-output = "immediate-final"
 #   10.95 s  editor-core::all a_touch_beside_a_glued_ruling_certifies_interval::a_union_of_discs_that_touch_certifies (a 4-core cloud box, alone)
 #    1.63 s  editor-core::all a_touch_beside_a_glued_ruling_certifies_interval::a_union_reads_alike_where_the_crossing_rim_moves (a 4-core cloud box, alone)
 #    2.41 s  editor-core::all a_touch_beside_a_glued_ruling_certifies_interval::a_disc_less_one_that_touches_it_certifies (a 4-core cloud box, alone)
+#    1.40 s  sweep::all a_flat_ring_stands_from_its_axis_by_its_bores_radius::an_extruded_rings_least_from_its_axis_is_its_bores_radius_over_a_box (a 4-core cloud box, alone)
 default-filter = """
 not (
   (binary_id(geom-brep) & test(=pcurve_cache::respanned_image_rows::each_piece_of_a_split_spline_edge_certifies::on_every_round_wall_over_boxes)) |
   (binary_id(geom-brep) & test(=pcurve_cache::respanned_image_rows::a_loops_pieces_are_placed_on_their_own_views)) |
+  (binary_id(sweep::all) & test(=a_flat_ring_stands_from_its_axis_by_its_bores_radius::an_extruded_rings_least_from_its_axis_is_its_bores_radius_over_a_box)) |
   (binary_id(sweep::all) & test(=a_spline_seam_on_a_round_wall_is_cut::a_slab_cuts_a_turning_seam_wherever_it_stands)) |
   (binary_id(sweep::all) & test(=a_spline_seam_on_a_round_wall_is_cut::a_block_along_the_pin_cuts_its_turning_seam)) |
   (binary_id(sweep::all) & test(=a_spline_seam_on_a_round_wall_is_cut::a_cut_seams_pieces_are_cut_again)) |

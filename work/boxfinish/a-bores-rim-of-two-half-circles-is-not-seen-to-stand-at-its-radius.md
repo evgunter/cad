@@ -2,10 +2,11 @@
 id: a-bores-rim-of-two-half-circles-is-not-seen-to-stand-at-its-radius
 kind: issue
 title: A bore's rim of two half circles is not seen to stand from its axis at its radius over a box: each half's crest is asked where the axis has no azimuth
-status: open
+status: closed
 opened: 2026-12-26
 priority: P2
 cost: E
+closed: 2026-12-27
 ---
 
 Every point of a circle stands from the circle's own axis at its radius. Where the rim is one closed edge, as a revolve
@@ -32,3 +33,18 @@ general: a `select` whose two arms have one form is that form. That drops a deci
 so it needs the argument for why no member's own answer is lost.
 
 **Done when** the extruded ring of that test stands at its bore's radius by identity as the revolved one does.
+
+## What was done
+
+**A decision's enclosure enters a function atom that is a constant** (`enclose_indet` in
+`crates/geom-core/src/sym/signed.rs`). Neither way above was taken. The question kept here was
+`select(min(π − 2·|atan 1|, 0), r, r)`: a circle's half turn is written `4·atan 1`, and no enclosure entered an `atan`,
+so the `min` stayed open and the `select` with it. An argument that reaches a parameter still declines, so no sign of a
+function comes off the box. Both rings now stand at their bore's radius by identity, at 2.5e-4 and at 1e-6
+(`an_extruded_rings_least_from_its_axis_is_its_bores_radius_over_a_box`).
+
+**What it costs**: a drive of a document with extruded bores takes 8 to 15% longer (a pin in a ring under a union 2.9 to
+3.3 s, a press fit's refused drive 121 to 134 s). By a count of instructions on the first, three quarters of the rise is
+the reduction of the forms that the taken arms carry into their parents, and a tenth is the enclosing. Keeping each
+constant's enclosure for the leaf saved no time, so none is kept. The plate, the annulus, the link, the bracket and the
+rounded pad take what they took. No document is known to certify on it that did not.
