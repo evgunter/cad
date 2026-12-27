@@ -320,7 +320,7 @@ fn a_crest_whole_beside_flanks_in_patches_is_a_cylinder() {
     let (_, volume, pad) = read(&body);
     let text = step_export::step_string(&body, &step_export::StepOptions::default(), tol).unwrap();
     let StepImport::Solid { body: back, .. } =
-        import_step(&in_patches(&text), &ImportOptions::default(), tol)
+        import_step(in_patches(&text), &ImportOptions::default(), tol)
             .unwrap_or_else(|e| panic!("{}", e.render()))
     else {
         panic!("one solid")
