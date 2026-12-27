@@ -3773,8 +3773,8 @@ fn octagon<T: Real, R: Copy>(
     wedges
 }
 
-/// **A cylinder or cone face along a line edge of it, at `p` inside
-/// the edge**: what [`FaceSector::chord`] reads it by.
+/// **A cylinder, elliptic cylinder or cone face along a line edge of it,
+/// at `p` inside the edge**: what [`FaceSector::chord`] reads it by.
 pub(crate) struct Ruled<T: Real> {
     /// The face's carrier.
     pub(crate) surface: geom::Surface<T>,
@@ -3880,7 +3880,7 @@ pub(crate) struct RuledChord<T: Real> {
 }
 
 impl<T: Decide> FaceSector<T> {
-    /// **A cylinder or cone face whose ruling is a line edge, read across
+    /// **A cylinder, elliptic cylinder or cone face whose ruling is a line edge, read across
     /// the edge by its chord**, at `p`, the middle of the cell read
     /// inside the edge, against the plane through `p` of unit normal
     /// `plane` (the face the edge lies in).
@@ -3898,6 +3898,13 @@ impl<T: Decide> FaceSector<T> {
     /// ball is the distance from `p` to the carrier's ruling through `q`,
     /// inside which the face lies between its two rulings: the radius the
     /// stand-in answers for, which the fan's own chords stand past.
+    /// **An elliptic cylinder's parallel is an ellipse**, and the reading
+    /// takes no more of a circle than it has: it is convex, so between `p`
+    /// and `q` it lies in the lens between its tangent and its chord. The
+    /// circle's radius is there the section's sharpest, so the arc turns
+    /// less than a radian, and `q` stands about `ℓ` off
+    /// ([`geom_brep::round_section`]), which the ball reads as it is.
+    ///
     /// The argument is `src/link/README.md`'s (the chord reading); it needs
     /// every other sheet of the edge outside the lens between the arc and
     /// the chord, which [`chords_clear`] reads before
@@ -3919,7 +3926,7 @@ impl<T: Decide> FaceSector<T> {
     ) -> Result<RuledChord<T>, TouchUnread> {
         use Sign::{Negative, Positive, Zero};
         let apex = match face.surface {
-            geom::Surface::Cylinder { .. } => None,
+            geom::Surface::Cylinder { .. } | geom::Surface::EllipticCylinder { .. } => None,
             geom::Surface::Cone(cone) => {
                 let apex = cone.apex();
                 Some(apex)
@@ -3928,11 +3935,19 @@ impl<T: Decide> FaceSector<T> {
         };
         let line = face
             .surface
-            .axis_line()
-            .ok_or(TouchUnread::Curved(CurvedUnread::Unreadable))?;
-        let (centre, axis) = (line.foot(p), line.dir);
+            .frame()
+            .ok_or(TouchUnread::Curved(CurvedUnread::Unreadable))?
+            .axis_line();
+        let axis = line.dir;
         let (along, m0) = (face.along, face.outward);
-        let radial = p - centre;
+        // Out of the parallel at `p` along its normal, as long as the
+        // radius that the lever is held under.
+        let radial = match face.surface {
+            geom::Surface::EllipticCylinder { section, .. } => {
+                geom_brep::implicit_gradient(&face.surface, p).normalize() * section.sharpest()
+            }
+            _ => p - line.foot(p),
+        };
         let rho = radial.norm();
         let lever = reach.lever(
             face.clear.min(rho),
@@ -3980,13 +3995,19 @@ impl<T: Decide> FaceSector<T> {
                 _ => return Err(TouchUnread::Curved(CurvedUnread::Unreadable)),
             }
         }
-        // The parallel circle's point at chord `lever` from `p`: it rises
-        // `lever²/2ρ` toward the axis, read off `p` rather than the axis.
-        let half = lever / (rho * T::from_f64(2.0));
-        let bend = centre - p;
-        let q = p
-            + bend * (half.powi(2) * T::from_f64(2.0))
-            + around * (lever * (T::one() - half.powi(2)).sqrt());
+        let bend = -radial;
+        let q = match face.surface {
+            geom::Surface::EllipticCylinder { frame, section } => {
+                geom_brep::round_section(&frame, section, p, (around, lever))
+            }
+            // The parallel circle's point at chord `lever` from `p`: it rises
+            // `lever²/2ρ` toward the axis, read off `p` rather than the axis.
+            _ => {
+                let half = lever / (rho * T::from_f64(2.0));
+                p + bend * (half.powi(2) * T::from_f64(2.0))
+                    + around * (lever * (T::one() - half.powi(2)).sqrt())
+            }
+        };
         let side = |x: Point3<T>| metric::sign_as(LinkRead::Plane, Distance::of(x, p, plane), band);
         match (side(p + h * lever), side(q)) {
             (Some(a @ (Positive | Negative)), Some(b)) if a == b => {}
@@ -4321,7 +4342,10 @@ impl<T: Decide> Link<T> {
     ///   offsets equal and opposed;
     /// - where a ray and a plane it does not lie in, or two rays, stand
     ///   equally far, every root in `[0, 1]` of their squared distances
-    ///   equated, each in both of its forms so that one is stable.
+    ///   equated, each in both of its forms so that one is stable. A line
+    ///   counts once, and a seam, a ray that only parts one face's wedges,
+    ///   not at all: it is nowhere nearer than its plane, and over a box its
+    ///   ties would be read over the whole of a wide place.
     ///
     /// Two pieces of one wedge are never paired: the apex with anything
     /// (it is a point of every wedge, and nearer than none of them), and
@@ -4626,17 +4650,24 @@ impl<T: Decide> Link<T> {
                 pairs.push((TiePiece::TiedPlane(i), TiePiece::TiedPlane(j), false));
             }
         }
+        // The rays that tie: a line once, by its first half, and not where the
+        // whole of it is a seam, which is nowhere nearer than its plane.
+        let ties: Vec<usize> = (0..rays.len())
+            .filter(|&k| half_of[k].is_none())
+            .filter(|&k| !(seams[k] && other_half(k).is_none_or(|h| seams[h])))
+            .collect();
         let mut quadratics: Vec<(TiePiece, TiePiece)> = Vec::new();
         for j in 0..planes.len() {
-            for (k, (_, lies_in)) in rays.iter().enumerate() {
+            for &k in &ties {
+                let lies_in = &rays[k].1;
                 let (p, q) = (TiePiece::TiedPlane(j), TiePiece::TiedRay(k));
                 if !lies_in.contains(&j) && apart(met_at(p), met_at(q)) {
                     quadratics.push((p, q));
                 }
             }
         }
-        for i in 0..rays.len() {
-            for k in i + 1..rays.len() {
+        for (n, &i) in ties.iter().enumerate() {
+            for &k in &ties[n + 1..] {
                 let (p, q) = (TiePiece::TiedRay(i), TiePiece::TiedRay(k));
                 if apart(met_at(p), met_at(q)) {
                     quadratics.push((p, q));
@@ -4923,7 +4954,9 @@ impl<T: Decide> Link<T> {
     /// under half a turn ahead, and otherwise it stands within the band of
     /// the ray itself, where the two branches differ by at most the band: a
     /// point scalar takes the plane, and an enclosure takes both
-    /// ([`either`]). The plane is taken outright in every tie, so a
+    /// ([`either`]). An enclosure whose side is open stands in no band of the
+    /// line: some of its members can be over a wedge wider than a right angle
+    /// and behind its ray's apex, so it takes both there too. The plane is taken outright in every tie, so a
     /// derivative at contact is a face's one-sided one.
     fn wedge(
         &self,
@@ -4941,11 +4974,11 @@ impl<T: Decide> Link<T> {
             (q - ray.foot_from(q, T::zero())).norm()
         };
         let side = |r: Point3<T>, inner: Sign| match wedge_side(c, m, r, q, rd) {
-            Some(Sign::Zero) | None => match ahead(c, r, q, rd) {
-                Some(Sign::Negative) => Some(false),
+            Some(sign @ (Sign::Positive | Sign::Negative)) => Some(sign == inner),
+            on_line => match ahead(c, r, q, rd) {
+                Some(Sign::Negative) if on_line.is_some() || !holds_a_box::<T>() => Some(false),
                 _ => None,
             },
-            Some(sign) => Some(sign == inner),
         };
         let rays = ray(a).min(ray(b));
         let plane = m.dot(q - c).abs();
@@ -5204,6 +5237,11 @@ fn either<T: Decide>(lo: T, hi: T) -> T {
     } else {
         both
     }
+}
+
+/// Whether the scalar holds a box of values, and not one: a hull is a number.
+fn holds_a_box<T: Decide>() -> bool {
+    !T::zero().enclosure_hull(T::one()).is_poison()
 }
 
 /// **Why a link's reading of a point refused**.
@@ -7919,7 +7957,7 @@ mod tests {
     ///   where an enclosure has no bounded least, and a point scalar then
     ///   reading its ends), in `Round::reach_from_axis`
     ///   (a point exactly on the axis, and whether the scalar moves it),
-    ///   in `either` (a hull where the scalar holds one), in
+    ///   in `either` and `holds_a_box` (a hull where the scalar holds one), in
     ///   `Distance::clearance` (a segment whose length may be zero), and
     ///   in `Distance::of_dirs` (a lesser reach exactly zero, and one
     ///   that may be);
@@ -8019,6 +8057,7 @@ mod tests {
         );
         let past_lost_roots = body("\nfn past_lost_roots<");
         let either = body("\nfn either<");
+        let holds_a_box = body("\nfn holds_a_box<");
         let reach_from_axis = body("\n    fn reach_from_axis(");
         let clearance = body("\n        pub(crate) fn clearance(");
         let of_dirs = body("\n        pub(crate) fn of_dirs(");
@@ -8143,6 +8182,10 @@ mod tests {
                 "if parts.iter().all(|c| c.plain_constant() == Some(0.0)) {",
             ),
             (&either, "let both = lo.enclosure_hull(hi);"),
+            (
+                &holds_a_box,
+                "!T::zero().enclosure_hull(T::one()).is_poison()",
+            ),
             (&either, "if both.is_poison() && !hi.is_poison() {"),
             (
                 &clearance,

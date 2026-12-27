@@ -2699,31 +2699,24 @@ const EXACT_TUBE_NEEDS_A_POLYLINE: &str = "the tube about an exact arc-rim image
 
 /// Whether `surface` is an analytic operand: one with an implicit form
 /// and a chart frame, which the analytic rung-3 certificate reads
-/// ([`analytic_rung3`]). It does not say that a lane reads the kind: that
-/// is [`unbuilt_kind`]'s question. A spline operand's pair is the plane ×
+/// ([`analytic_rung3`]). It does not say that a general carrier has an
+/// image on its chart: that is [`unprojected`]'s question. A spline operand's pair is the plane ×
 /// NURBS lane's ([`plane_nurbs_limbs`]).
 #[must_use]
 pub fn is_analytic<T: Real>(surface: &Surface<T>) -> bool {
     !matches!(surface, Surface::Nurbs(_) | Surface::Approx(_))
 }
 
-/// **The analytic kind whose closed forms are not built, where `surface`
-/// is of one**: it has an implicit form and a chart ([`is_analytic`]), and
-/// no edge certificate, chart image or wedge is written on it. A measure
-/// may be, and answers for itself ([`crate::props`]).
-/// A door that reads any of those asks this before it reads a margin, so
-/// its refusal names the kind and not a reading that nothing took. `None`
-/// for a spline, which the spline lanes read.
+/// **Whether `kind` is an analytic kind on whose chart no general carrier
+/// has an image yet**: its parallels and its meridians are imaged in closed
+/// form, and the projected lane, which any other carrier needs, is not
+/// written on it. The lane's doors ask this before they read a margin, so
+/// their refusal names the kind. `false` for a spline, which the spline
+/// lanes read, and for an elliptic cylinder, whose carriers with no image
+/// refuse by themselves (`pcurve_cache::projected`'s `lane_of`). Matched
+/// exhaustively so a new kind decides here.
 #[must_use]
-pub fn unbuilt_kind<T: Real>(surface: &Surface<T>) -> Option<geom::SurfaceKind> {
-    let kind = surface.kind();
-    kind_unbuilt(kind).then_some(kind)
-}
-
-/// [`unbuilt_kind`]'s question of a kind alone, for a refusal that carries
-/// one. Matched exhaustively so a new kind decides here.
-#[must_use]
-pub const fn kind_unbuilt(kind: geom::SurfaceKind) -> bool {
+pub const fn unprojected(kind: geom::SurfaceKind) -> bool {
     match kind {
         geom::SurfaceKind::Spheroid => true,
         geom::SurfaceKind::Plane

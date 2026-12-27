@@ -39,7 +39,7 @@ use super::super::refusal_routes::AskedReading;
 use super::super::section_cert::Refusal as SectionRefusal;
 use super::super::section_table::SectionTable;
 use super::super::{BooleanDecision, SphereQuestion};
-use super::{CutSection, PairVerdict, SphereCutIn};
+use super::{CutSection, PairOutcome, SphereCutIn};
 use crate::body::Body;
 use crate::entity::FaceKey;
 use crate::props::AtRestPolicy;
@@ -104,7 +104,7 @@ type Undecided = Escalation<InteriorCutRead>;
 pub(super) fn cut_ins<T: Decide + AtRestPolicy>(
     a: &Body<T>,
     b: &Body<T>,
-    pairs: &[PairVerdict],
+    pairs: &[PairOutcome],
     sections: &SectionTable<T>,
     band: Band,
 ) -> Result<Option<Vec<SphereCutIn<T>>>, BooleanError> {

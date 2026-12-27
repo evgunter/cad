@@ -74,8 +74,8 @@ says nothing about a tilted frame. Two examples:
 - `a_point_on_a_circles_axis_names_no_nearest_parameter_at_every_scalar`
   (PR 9222).
 
-`geom-brep` `chart_singularity::axis_rows::a_point_on_a_tilted_circles_axis_answers_alike_at_both_lanes`
-holds what does hold there: the answer.
+`geom-brep` `chart_singularity::axis_rows::a_point_on_a_tilted_circles_axis_reads_alike_at_both_lanes`
+holds the record too, at the one reader that is cured.
 
 **The question for OVOID.** Does parity at a direction's rounding shell
 need a change to C6? For example, `f64` would read a rounding band at

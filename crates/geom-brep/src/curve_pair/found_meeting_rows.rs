@@ -57,7 +57,7 @@ fn line<T: Real>(origin: Point3<T>, dir: [f64; 3]) -> Curve3<T> {
 }
 
 /// `f` at `c ± h`, in a session at the drive's shipped dials.
-fn over_a_box<R>(c: f64, h: f64, f: impl FnOnce(Boxed) -> R) -> R {
+pub(super) fn over_a_box<R>(c: f64, h: f64, f: impl FnOnce(Boxed) -> R) -> R {
     let budget = SymBudget {
         max_terms: 4096,
         max_degree: 128,

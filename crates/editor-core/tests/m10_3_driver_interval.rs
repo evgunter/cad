@@ -1910,7 +1910,7 @@ fn a_witness_that_does_not_build_refuses_up_front() {
     );
     assert!(
         err.to_string().starts_with(&format!(
-            "the witness build refuses at {node}: {cause} — ",
+            "the witness build gives no answer at {node}: {cause} — ",
             node = editor_core::test_support::node_text(node)
         )),
         "{err}"

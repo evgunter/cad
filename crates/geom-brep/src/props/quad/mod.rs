@@ -33,6 +33,10 @@
 //!   its weights are constant along `v` (or, transposed, along `u`), by
 //!   a composite inner rule where they vary both ways.
 //!
+//! A spheroid's face takes none of them: it is read on its sphere
+//! ([`super::spheroid_face_rounds`]), and `spheroid_rim` is what an edge
+//! of it adds to its area.
+//!
 //! What they share has its own homes: [`run`] (the rounds, the stop and
 //! the answer, [`Run`]), [`net`] (the patch substrate, [`PatchNet`]),
 //! [`cells`] (the composite's cells and the rational lane's hull
@@ -78,6 +82,7 @@ mod rotational;
 mod run;
 pub use run::QuadRead;
 mod series;
+pub(super) mod spheroid_rim;
 mod strip;
 mod trimmed;
 

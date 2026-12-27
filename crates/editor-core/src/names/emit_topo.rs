@@ -10,7 +10,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use geom_core::k_stats::decide;
 use geom_core::{Decide, Margin, Point3, Sign, Vec3};
-use topo::splitting::{PlaneSide, SplitNaming};
+use topo::PlaneSide;
+use topo::splitting::SplitNaming;
 use topo::{Body, EdgeKey, FaceKey, Provenance, VertexKey};
 
 use super::borders::Obstacles;

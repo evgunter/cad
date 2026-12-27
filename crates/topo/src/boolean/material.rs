@@ -994,7 +994,7 @@ impl<T: geom_core::Real> Through<T> {
                 places.push(vec![c.record]);
                 super::CarriedRecord {
                     contact: c.contact,
-                    record: super::reduce::index(places.len() - 1),
+                    record: crate::coincidence::index(places.len() - 1),
                 }
             })
             .collect();
@@ -1112,7 +1112,7 @@ impl<T: geom_core::Real> Through<T> {
         }));
         let base = self.records.len();
         self.records.extend(tool_records);
-        let at = |r: u32| super::reduce::index(base + r as usize);
+        let at = |r: u32| crate::coincidence::index(base + r as usize);
         let face = |f| keys.face(f).ok_or_else(unread);
         let edge = |e| keys.edge(e).ok_or_else(unread);
         let vertex = |v| keys.vertex(v).ok_or_else(unread);
@@ -1124,7 +1124,7 @@ impl<T: geom_core::Real> Through<T> {
         for c in carried.rows() {
             let [x, y] = c.contact.cells();
             records.push(super::CarriedRecord {
-                contact: super::Contact::of(cell(x)?, cell(y)?).map_err(|_| unread())?,
+                contact: crate::Contact::of(cell(x)?, cell(y)?).map_err(|_| unread())?,
                 record: at(c.record),
             });
         }
@@ -1167,7 +1167,7 @@ impl<T: geom_core::Real> Through<T> {
                 let image = cell(c)?;
                 self.whole((tool, c), (fused, image)).then_some(image)
             });
-            match x.zip(y).and_then(|(a, b)| super::Contact::of(a, b).ok()) {
+            match x.zip(y).and_then(|(a, b)| crate::Contact::of(a, b).ok()) {
                 Some(contact) => out.push(self.cited(contact, vec![row.record])),
                 None => moved.push(row),
             }
@@ -1205,11 +1205,11 @@ impl<T: geom_core::Real> Through<T> {
     }
 
     /// A record of the material that carries the tool's records `tool`.
-    fn cited(&mut self, contact: super::Contact, tool: Vec<u32>) -> super::CarriedRecord {
+    fn cited(&mut self, contact: crate::Contact, tool: Vec<u32>) -> super::CarriedRecord {
         self.records.push(tool);
         super::CarriedRecord {
             contact,
-            record: super::reduce::index(self.records.len() - 1),
+            record: crate::coincidence::index(self.records.len() - 1),
         }
     }
 
