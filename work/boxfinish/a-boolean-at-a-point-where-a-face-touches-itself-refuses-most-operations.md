@@ -2,11 +2,11 @@
 id: a-boolean-at-a-point-where-a-face-touches-itself-refuses-most-operations
 kind: issue
 title: A pair whose corner meets a point where the other's face touches itself refuses four of its six operations
-status: dispatched
+status: open
 opened: 2026-12-27
 priority: P1
 cost: H
-branch: boxfinish/a-substitution-names-a-face-it-meets
+design: true
 ---
 
 The pose is that of
@@ -27,5 +27,86 @@ quarter grid:
 In the family `chain`, 31 of the 206 operations with such a face in an operand
 refuse (15 %), and 371 of the other 9,694 (4 %).
 
-**Not traced.** That it is one cause is a guess: a site reads each corner of `a`
-at the point by itself, where `a`'s material there is that of all of them.
+## The trace
+
+Main at 9a91e0df635, with a trial patch, thrown away. The least document: `a`
+is the box x 1–1.25, y 1–1.5, z 0.75–1, with the wedge x 1–1.25 over (y, z)
+(0.75, 0.5), (1.25, 0.5), (1.25, 0.75) and the wedge x 0.75–1 over (0.25, 0),
+(1.5, 0), (1.5, 1), united in that order. `b` is the box x 0.75–1, y 1.25–1.5,
+z 0.75–1. The point is P = (1, 1.25, 0.75).
+
+**`a` has two vertices at P**: the corner of its face in x = 1 (297° there), and
+one that the reduction puts on that same face's edge where it passes P (180°).
+The face is what both corners hold: 117°, in two parts. Each vertex is paired with `b`'s
+corner and read by itself.
+
+**The false belief, one in every reader: a face holds about a point what its
+corner at one vertex spans.** `b`'s face in x = 1 lies wholly inside `a`'s
+material at P, over a part of the 297° that is no face:
+
+| Reader | What it reads | What comes of it |
+|---|---|---|
+| `recl::recl_sectors` | `b`'s sector coincident with the 297° corner, so Eq. 15.3 lumps it | `a ∩ b`, `a − b`, `b ∪ a`: 2 crossings at P where none is, so `UnpairedLooseEnds { count: 2 }` |
+| the same, its fates | `a`'s face dropped or kept under `b`'s sector | `b ∩ a`: `ClassificationInvariant` at the fate cut. `a ∪ b`: the lost names |
+| `sectors::pair_search` | a crossing along a direction where the face is not (elsewhere in the draw, seed 212) | two pairs cross where one does |
+| `vtxfac::cone_classes` | `b`'s edge `On` where it is `In` | 138 edges of 6,142 at a vertex with several partners, and none of 240,333 at a vertex with one (sampled against the solid, 1,200 seeds) |
+
+`b − a` builds rightly on the least document only because the lump's false code
+folds as the true one does.
+
+**No operation builds a wrong body.** 3,782 drawn documents, 194 of them with
+such a face, all six operations, each volume held against an exact one: none
+wrong. `b − a` is empty in 24 of the 194, and empty is right in each.
+
+**The trial**: a coincident pair asks the whole solid whether it lies there, and
+where it does not, takes that side and writes no fate. Right answers of the 194:
+
+| | `a ∪ b` | `b ∪ a` | `a ∩ b` | `b ∩ a` | `a − b` | `b − a` |
+|---|---|---|---|---|---|---|
+| main | 141 (84 without names) | 39 | 43 | 47 | 36 | 147 |
+| trial | 141 (all named) | 124 | 124 | 130 | 36 | 143 |
+
+The 3,588 documents without such a face answer as before, to the byte. In
+`a − b` the refusal moves on to `LineWedges`, `Overlap`: the right result has
+four sheets on a line there, which is
+[a row of its own](../cleavetail/a-difference-whose-partner-ends-inside-a-slit-overlaps-its-wedges.md).
+Four documents lose three empty answers that main had by luck: the trial mends
+the coincident pairs alone, and not the crossing ones.
+
+**What is left after the trial**, 71 of the 194:
+
+- 37 read as the same belief in records that are not coincidences (seeds 212
+  and 1 traced, the others taken by their refusal). 6 more refuse
+  `VertexReadTwice`: `b`'s vertex pierces the passing face, and is paired with
+  the corner.
+- 16 refuse `Escalated` on a straight corner in all six operations, and 12 are
+  `JoinDesync`, `UnpairedLooseEnds` or single cases. Not traced. In seed 925
+  nothing crosses at the self-touch, so its cause is elsewhere.
+
+## The question
+
+**Does a site of the Boolean belong to a point, with all the corners of both
+solids there, or to a pair of vertices?** What bears on it:
+
+- *Trimming each corner to the face's real part does not by itself keep the pair
+  sound.* In seed 1 (`b` the box x 0.5–1, y 1.25–1.5, z 0.5–1.25), where the
+  operation keeps `a`'s copy of the shared face, the run at P goes from −z to +y. The −z edge is the corner's, the +y edge
+  the other vertex's. Read truly, each pair then holds one crossing, and a pair
+  must hold an even number. The one run has its ends at two vertices of `a`.
+  (Read by hand, and not tried.)
+- *The stars are gathered by point already* (`sectors::PairStars::of`), and then
+  handed out by pair.
+- *The census reads a face over all its holds at the point*
+  (`census::gather`, `census::tangent_sectors`, `link::FaceSector::of_face`):
+  corners, edges run through, and the face's inside, each pass ending at the
+  first incoming ray of any pass. That is the true part of the face. It is one
+  solid's reading, of a body at rest; the Boolean would ask it of each operand
+  in the middle of the operation.
+- *`link::Cone::gathered` is not that reading.* It takes every partner's fan
+  whole, which is how `cone_classes` comes to read `On`.
+- *A site by point would touch* `sectors::pair_search`, `recl`, `vtxfac`, the
+  fates' corners (`fate`), `insert::reconcile_shared` (whose premise, that the
+  other operand's curves at a point are disjoint, is stated of pairs), and the
+  join's pairing of ends, which takes a run's two ends at one pair.
+- The [names' row](a-substitution-row-names-a-kept-face-the-dropped-one-does-not-meet.md)
+  asks the same question, and falls out of either answer.
