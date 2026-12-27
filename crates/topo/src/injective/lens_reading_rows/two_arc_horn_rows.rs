@@ -5,7 +5,9 @@
 //! back along its own ray from tier 3's tie, one order up, so the
 //! shared arc is read alone; its reflex twin (the face all round the
 //! two), a horn tied the other way, one whose arcs bend alike to second
-//! order, and one whose other arc recrosses inside the cell, are not.
+//! order, one leaning onto the shared arc's far side, and one whose depth
+//! beside `V` is past ε, are refused as an untied horn is, and one whose
+//! other arc recrosses inside the cell is left to a smaller cell.
 
 use super::super::margin_rows::{band, iv0, key, v3};
 use super::*;
@@ -31,6 +33,16 @@ enum Kept {
     None,
 }
 
+/// Which edge tier 3's tie in [`two_arc_horn`] stores first: its parting
+/// runs from the first to the second.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Stored {
+    /// `E` first, so the parting is `O`'s past `E`.
+    EFirst,
+    /// `O` first, so the parting is `E`'s past `O`.
+    OFirst,
+}
+
 /// The other arc `O`'s carrier in [`two_arc_horn`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Other {
@@ -42,8 +54,14 @@ enum Other {
     Osculating,
     /// The circle of the given radius turned about `V` by the given
     /// angle toward the bend's other side: it leaves `V` leaning onto
-    /// `E`'s far side, and crosses `E` only past the cell.
+    /// `E`'s far side, and crosses back over `E` about as far from `V` as
+    /// the lean, inside every cell it is asked in.
     Leaning(f64),
+    /// The circle of the given radius, its parameter at `V` conceded over
+    /// the given span, its point there so within ε of `V`: its height's
+    /// rate at `V` holds zero over a width of the span's, its depth beside
+    /// `V` that width squared over twice its bend.
+    WideStart(f64),
     /// An ellipse through `V` tangent to the ray off its axes, bending at
     /// `V` more than `E` toward `E`'s centre but flattening along the
     /// ray, so it recrosses `E` a few hundredths from `V`.
@@ -120,7 +138,7 @@ fn two_arc_horn(
     shared: Shared,
     other: Other,
     between: bool,
-    kept: Kept,
+    (kept, stored): (Kept, Stored),
     (s, w): ((f64, f64), (f64, f64)),
 ) -> Result<Zero, Option<Unpresented>> {
     let Pose { theta, bend, at: o } = pose;
@@ -157,6 +175,10 @@ fn two_arc_horn(
     let r_o = if shared == Shared::Outer { small } else { big };
     let (o_arc, o_far) = match other {
         Other::Circle => (o_circle, o_far),
+        Other::WideStart(dt) => {
+            let (c, (_, t1)) = o_circle;
+            ((c, (Interval::from_bounds(0.0, dt), t1)), o_far)
+        }
         Other::Leaning(lean) => {
             let turn = |(x, y): (f64, f64)| {
                 let (sn, cs) = (-lean).sin_cos();
@@ -208,10 +230,14 @@ fn two_arc_horn(
         Kept::None => Vec::new(),
         Kept::True | Kept::Away => {
             let parting = toward(if kept == Kept::True { 1.0 } else { -1.0 });
+            let (edges, parting) = match stored {
+                Stored::EFirst => ([2, 1], parting),
+                Stored::OFirst => ([1, 2], parting * at(-1.0)),
+            };
             vec![(
                 11,
                 Tie {
-                    edges: [2, 1].map(key),
+                    edges: edges.map(key),
                     ends: [End::Start; 2],
                     ray: v3(along.0, along.1, 0.0),
                     parting,
@@ -320,49 +346,52 @@ fn read_alone(read: &Result<Zero, Option<Unpresented>>) -> bool {
     matches!(read, Ok(Zero::Curve(_, c)) if c.along.edges == [key(2)] && c.run.is_none())
 }
 
+/// What a read is, to compare two reads exactly: the zero, or the refusal
+/// with its kind and its vertex.
+fn verdict(read: &Result<Zero, Option<Unpresented>>) -> String {
+    format!("{read:?}")
+}
+
+/// Whether the read is the refusal `Structural`, which no cell reads.
+fn structural(read: &Result<Zero, Option<Unpresented>>) -> bool {
+    matches!(read, Err(Some(Unpresented::Structural(_))))
+}
+
+/// Whether the read is `Local`, left to a smaller cell.
+fn local(read: &Result<Zero, Option<Unpresented>>) -> bool {
+    matches!(read, Err(Some(Unpresented::Local(_))))
+}
+
+/// Both orders tier 3 may store a tie in.
+const STORED: [Stored; 2] = [Stored::EFirst, Stored::OFirst];
+
 /// **A plane's horn of two arcs, one shared, is read from its tie in
 /// every pose** ([`two_arc_horn`] at the [`RADII`], each in its cell,
-/// either arc shared, in each pose of [`poses`]):
-/// the crescent between them, tier 3's tie true to it, is read from the
-/// shared arc alone. Red if the tie's reading is dropped
+/// either arc shared, the tie stored either way, in each pose of
+/// [`poses`]): the crescent between them, tier 3's tie true to it, is read
+/// from the shared arc alone. Red if the tie's reading is dropped
 /// ([`horn_tied`]): the other arc then leaves back along the ray, which
-/// [`curve_onward`] refuses as `Structural`.
+/// [`curve_onward`] refuses as `Structural`; and red, for a tie stored `O`
+/// first, if its parting is not turned to `O`'s ([`LensVertex::parting`]).
 #[test]
 fn a_plane_horn_of_two_arcs_shared_along_one_is_read_in_every_pose() {
     for pose in poses() {
         for (radii, cell) in RADII {
             for shared in [Shared::Outer, Shared::Inner] {
-                let read = two_arc_horn(pose, radii, shared, Other::Circle, true, Kept::True, cell);
-                assert!(
-                    read_alone(&read),
-                    "{pose:?}, radii {radii:?}, {shared:?} shared: read alone: {read:?}"
-                );
-            }
-        }
-    }
-}
-
-/// **A two-arc horn's reflex twin, or one tied away or not at all, is
-/// not read** ([`two_arc_horn`] in each pose): the same arcs with the
-/// face all round them, tier 3's tie true; and the crescent with its tie
-/// parting the other way, or with none. Red if the tie's side is not
-/// read against the shared arc's face side ([`horn_tied`]'s sign), or a
-/// horn is read with no tie.
-#[test]
-fn a_two_arc_horns_reflex_twin_or_untied_horn_is_not_read() {
-    for pose in poses() {
-        for (radii, cell) in RADII {
-            for shared in [Shared::Outer, Shared::Inner] {
-                for (between, kept, what) in [
-                    (false, Kept::True, "the reflex twin"),
-                    (true, Kept::Away, "tied away"),
-                    (true, Kept::None, "untied"),
-                ] {
-                    let read =
-                        two_arc_horn(pose, radii, shared, Other::Circle, between, kept, cell);
+                for stored in STORED {
+                    let read = two_arc_horn(
+                        pose,
+                        radii,
+                        shared,
+                        Other::Circle,
+                        true,
+                        (Kept::True, stored),
+                        cell,
+                    );
                     assert!(
-                        !read_alone(&read),
-                        "{pose:?}, radii {radii:?}, {shared:?} shared, {what}: not read: {read:?}"
+                        read_alone(&read),
+                        "{pose:?}, radii {radii:?}, {shared:?} shared, {stored:?}: read alone: \
+                         {read:?}"
                     );
                 }
             }
@@ -370,33 +399,179 @@ fn a_two_arc_horns_reflex_twin_or_untied_horn_is_not_read() {
     }
 }
 
-/// **A horn whose arcs part only past second order, or recross inside
-/// the cell, is not read** ([`two_arc_horn`] in each pose): `O` an
-/// ellipse osculating `E` at `V` (equal curvature, parting at fourth
-/// order), and `O` an ellipse bending past `E` at `V` but recrossing it
-/// within the cell, each under a tie that puts it on `E`'s face side.
-/// Red if the bend over the walked piece is not decided strictly
-/// ([`bends_onto_face`]), so a tie carries what the arcs do not.
+/// **A two-arc horn's reflex twin, or one tied away or not at all, is
+/// refused as an untied horn is** ([`two_arc_horn`] in each pose, the tie
+/// stored either way): the same arcs with the face all round them, tier
+/// 3's tie true; and the crescent with its tie parting the other way. Each
+/// is read exactly as the same face with no tie, which is `Structural`
+/// ([`curve_onward`], the other arc leaving back along the ray) but in the
+/// two poses along `±x`, where it is `Local`. Red if the tie's side is not read against the shared arc's
+/// face side ([`horn_tied`]'s sign), or, for a tie stored `O` first, if
+/// its parting is not turned to `O`'s.
 #[test]
-fn a_horn_parting_past_second_order_or_recrossing_is_not_read() {
+fn a_two_arc_horns_reflex_twin_or_untied_horn_is_refused_as_untied() {
+    for pose in poses() {
+        for (radii, cell) in RADII {
+            for shared in [Shared::Outer, Shared::Inner] {
+                for between in [true, false] {
+                    let untied = two_arc_horn(
+                        pose,
+                        radii,
+                        shared,
+                        Other::Circle,
+                        between,
+                        (Kept::None, Stored::EFirst),
+                        cell,
+                    );
+                    assert!(
+                        if pose.theta == 0.0 {
+                            local(&untied)
+                        } else {
+                            structural(&untied)
+                        },
+                        "{pose:?}, radii {radii:?}, {shared:?} shared, between {between}: \
+                         untied refused: {untied:?}"
+                    );
+                    let tied: &[Kept] = if between {
+                        &[Kept::Away]
+                    } else {
+                        &[Kept::True]
+                    };
+                    for &kept in tied {
+                        for stored in STORED {
+                            let read = two_arc_horn(
+                                pose,
+                                radii,
+                                shared,
+                                Other::Circle,
+                                between,
+                                (kept, stored),
+                                cell,
+                            );
+                            assert_eq!(
+                                verdict(&read),
+                                verdict(&untied),
+                                "{pose:?}, radii {radii:?}, {shared:?} shared, between \
+                                 {between}, {kept:?} {stored:?}: as untied"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// **A horn whose arcs part only past second order, or whose other arc
+/// leans onto the shared one's far side, is refused as an untied horn is;
+/// one recrossing inside the cell is left to a smaller cell**
+/// ([`two_arc_horn`] in each pose over [`AT_V`], each under a tie that
+/// puts `O` on `E`'s face side): `O` an ellipse osculating `E` at `V`
+/// (equal curvature, parting at fourth order), and `O` leaning onto `E`'s
+/// far side by `1e-3` and by `1e-9`, are read exactly as with no tie: the
+/// first order's decided sign stands against the tie, and no cell reads
+/// curves bending alike ([`smaller_cell_reads`]). `O` an ellipse bending
+/// past `E` at `V` and recrossing it inside [`AT_V`] is `Local`: the
+/// bend over the stretch from `V` turns there, and [`AT_TIP`], which the
+/// crossing is past, reads it. Red
+/// if the tie overrides a decided reflex, or a horn no cell reads is left
+/// to a smaller one.
+#[test]
+fn a_horn_parting_past_second_order_or_leaning_is_refused_as_untied() {
     for pose in poses() {
         for (other, what) in [
             (Other::Osculating, "osculating"),
-            (Other::Recrossing, "recrossing"),
             (Other::Leaning(1e-3), "leaning 1e-3 onto E's far side"),
             (Other::Leaning(1e-9), "leaning 1e-9 onto E's far side"),
+            (Other::Recrossing, "recrossing"),
         ] {
-            let read = two_arc_horn(
+            let read_with = |kept| {
+                two_arc_horn(
+                    pose,
+                    (0.5, 0.25),
+                    Shared::Outer,
+                    other,
+                    true,
+                    (kept, Stored::EFirst),
+                    AT_V,
+                )
+            };
+            let read = read_with(Kept::True);
+            if other == Other::Recrossing {
+                assert!(local(&read), "{pose:?}, {what}: Local: {read:?}");
+                let tip = two_arc_horn(
+                    pose,
+                    (0.5, 0.25),
+                    Shared::Outer,
+                    other,
+                    true,
+                    (Kept::True, Stored::EFirst),
+                    AT_TIP,
+                );
+                assert!(
+                    read_alone(&tip),
+                    "{pose:?}, {what}: read at the tip: {tip:?}"
+                );
+            } else {
+                assert!(
+                    matches!(read, Err(Some(_))),
+                    "{pose:?}, {what}: refused: {read:?}"
+                );
+                assert_eq!(
+                    verdict(&read),
+                    verdict(&read_with(Kept::None)),
+                    "{pose:?}, {what}: as untied"
+                );
+            }
+        }
+    }
+}
+
+/// **A horn whose depth beside `V` is past ε is refused as an untied horn
+/// is** ([`two_arc_horn`] in each pose): arcs whose curvatures are a
+/// fiftieth of ε apart, read over a cell sixty ε across, `O`'s parameter
+/// at `V` conceded over a span that puts its point within ε of `V`
+/// ([`Other::WideStart`]). Its height's rate at `V` then holds zero over
+/// a width of about half ε, so the depth `η′²/(2·η″)` is many ε. In the
+/// poses along `±x` the same arcs with an exact start are read alone, so
+/// there only the depth refuses; in the others no cell decides a bend
+/// that small, and the exact start is refused for good too. Red, along
+/// `±x`, if the reading from the vertex asks no depth within ε
+/// ([`bends_onto_face`]).
+#[test]
+fn a_horn_whose_depth_beside_the_vertex_is_past_eps_is_refused_as_untied() {
+    let eps = geom_core::Tol::witness().eps();
+    let (big, small) = (0.5, 0.5 * (1.0 - 0.02 * eps));
+    let cell = ((-10.0 * eps, 50.0 * eps), (-10.0 * eps, 10.0 * eps));
+    let dt = 1.2 * eps;
+    for pose in poses() {
+        let read_with = |other, kept| {
+            two_arc_horn(
                 pose,
-                (0.5, 0.25),
+                (big, small),
                 Shared::Outer,
                 other,
                 true,
-                Kept::True,
-                AT_V,
-            );
-            assert!(!read_alone(&read), "{pose:?}, {what}: not read: {read:?}");
-        }
+                (kept, Stored::EFirst),
+                cell,
+            )
+        };
+        let read = read_with(Other::WideStart(dt), Kept::True);
+        assert!(matches!(read, Err(Some(_))), "{pose:?}: refused: {read:?}");
+        assert_eq!(
+            verdict(&read),
+            verdict(&read_with(Other::WideStart(dt), Kept::None)),
+            "{pose:?}: as untied"
+        );
+        let exact = read_with(Other::Circle, Kept::True);
+        assert!(
+            if pose.theta == 0.0 {
+                read_alone(&exact)
+            } else {
+                structural(&exact)
+            },
+            "{pose:?}: exact start read alone, or refused for good: {exact:?}"
+        );
     }
 }
 
@@ -404,9 +579,11 @@ fn a_horn_parting_past_second_order_or_recrossing_is_not_read() {
 /// not refused for good** ([`two_arc_horn`] at radii `0.5005` and `0.5`
 /// over [`AT_V`], in each pose): the bend's enclosure over `R` is not
 /// decided there, and the corner is `Local`, so the walk splits to
-/// [`AT_TIP`]'s size, where it is read. Red if the undecided bend were
-/// typed `Structural`, which no depth reads: the reading at a straight
-/// angle's exit, [`curve_onward`], refuses the two as one run.
+/// [`AT_TIP`]'s size, where the same arcs are read alone. Red if the
+/// undecided bend were typed `Structural`, which no depth reads: the
+/// reading at a straight angle's exit, [`curve_onward`], refuses the two
+/// as one run; or if a smaller cell were not asked whether it reads the
+/// horn ([`smaller_cell_reads`]).
 #[test]
 fn a_horn_of_nearly_equal_arcs_is_left_to_a_smaller_cell() {
     for pose in poses() {
@@ -417,12 +594,25 @@ fn a_horn_of_nearly_equal_arcs_is_left_to_a_smaller_cell() {
                 shared,
                 Other::Circle,
                 true,
-                Kept::True,
+                (Kept::True, Stored::EFirst),
                 AT_V,
             );
             assert!(
-                matches!(read, Err(Some(Unpresented::Local(_)))),
+                local(&read),
                 "{pose:?}, {shared:?} shared: Local over the wide cell: {read:?}"
+            );
+            let tip = two_arc_horn(
+                pose,
+                (0.5005, 0.5),
+                shared,
+                Other::Circle,
+                true,
+                (Kept::True, Stored::EFirst),
+                AT_TIP,
+            );
+            assert!(
+                read_alone(&tip),
+                "{pose:?}, {shared:?} shared: read alone at the tip: {tip:?}"
             );
         }
     }

@@ -820,7 +820,7 @@ pub const DEFAULT_MAX_CELL_DEPTH: u32 = 40;
 /// sixteen is the next power of two. A wider bound loses certificates
 /// (`near_run_bodies`' corner of 40ε at 64). Nothing here pins it from
 /// below: at 4 the same bodies were certified.
-const FINE_CELL: f64 = 16.0;
+pub(crate) const FINE_CELL: f64 = 16.0;
 
 /// **How many splits past the depth budget one injectivity question
 /// takes**: a bound on how fine it reads, beside the one cap on its work,
