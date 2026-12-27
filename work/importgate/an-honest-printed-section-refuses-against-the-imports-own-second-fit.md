@@ -34,6 +34,10 @@ Both files are within what they declare. Seed 48 and seed 9 refuse with the
 same numbers on `importgate/section-past-the-edge` merged with PR 11743
 (`2dd39a55f9`), so PR 11498 does not mend it.
 
+How often: of 63 lofts and sweeps with one or two pockets or bosses, exported
+and read back (the review's survey, seeds 0–29 at ε 1e-9, 0–23 at 1e-6, 40–55
+at 1.37e-12), three refuse, all for this: seeds 9 and 29 (1.034e-9 m) and 48.
+
 Refused the same way, and not measured against the exact section: a spline wall
 less a shallow cylinder, 1.047e-9 m at ε 1e-9 and 1.093e-6 m at ε 1e-6; and a
 loft of 20 sections less three posts, 1.026e-9 m. It is any marched section's,
