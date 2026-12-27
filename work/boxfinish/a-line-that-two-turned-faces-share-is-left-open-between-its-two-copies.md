@@ -22,9 +22,7 @@ closed: 2026-12-27
 - Main before PR 11693 built each of the review's 236 and named each wrongly, so no right name is lost.
 - No document meets it yet: after the first cut the apex runs on under the block that still stands, and the names of that node refuse already. A cure of that brings these documents here.
 
-**Kin.** ATREST's six `inset` documents get the same answer at a **corner**, where a substitution row's face meets the kept one (`which-operand-faces-a-booleans-face-holds-follows-how-the-operand-was-written`, boxfinish). Here it is along an edge. `a-vertex-inside-a-kisss-arc-leaves-the-overlap-unread` is of two curved edges.
-
-**Not traced.** The answer comes from `touch_arc::reads`, which the piece's middle is given to where it lies on the other face's boundary.
+**Kin.** ATREST's six `inset` documents get the same answer (`which-operand-faces-a-booleans-face-holds-follows-how-the-operand-was-written`, boxfinish), and it is the same case: the two faces there meet along edges, two copies of one line. `a-vertex-inside-a-kisss-arc-leaves-the-overlap-unread` is of two curved edges, and is not.
 
 **Done when** two faces on either side of one line read as sharing no area at any turn of the body, and the shape above is a row at a tilt.
 
@@ -36,4 +34,4 @@ closed: 2026-12-27
 
 The shape is `shared_run_rows::a_bar_trimmed_twice_holds_turned_what_it_holds_upright`. A strip between the two edges, a plug in its ring and a length over a box are the other rows there.
 
-**ATREST's six `inset` documents are the same case, and answer.** They meet along edges, not at a corner alone. `a-vertex-inside-a-kisss-arc-leaves-the-overlap-unread` is another: there the pass itself leaves the meeting open.
+**ATREST's six `inset` documents build with it.** `a-vertex-inside-a-kisss-arc-leaves-the-overlap-unread` stays open: there the pass itself leaves the meeting unread.
