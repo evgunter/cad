@@ -2858,10 +2858,11 @@ impl<T: Real> HoldsBy<'_, T> {
 }
 
 /// `surface` where a face's cover is a part of it, between its boundary's
-/// ends: a wall, a frustum, a sphere, a torus. A plane face's cover is the
-/// hull of its boundary, which a point of the plane may stand off, and a
-/// net has no residual. No other kind's residual is read against its cover
-/// here, so a point of one that the cover leaves undecided stands so.
+/// ends: a wall, a frustum, a sphere, a torus. A plane face's cover and an
+/// elliptic wall's are the hull of the boundary, which a point of the surface
+/// may stand off, and a net has no residual. A spheroid's residual and a
+/// spindle's are not read against their covers here. On each of those a point
+/// that the cover leaves undecided stands so.
 ///
 /// **A point the residual reads held is one that the cover does not stand
 /// off.** Both are lengths. With `e` the point's signed distance from the
@@ -2891,7 +2892,12 @@ fn part_of<T: Real>(surface: &Surface<T>) -> Option<HoldsBy<'_, T>> {
         | Surface::Cone { .. }
         | Surface::Sphere { .. }
         | Surface::Torus { .. } => Some(HoldsBy::Surface(surface)),
-        _ => None,
+        Surface::Plane { .. }
+        | Surface::EllipticCylinder { .. }
+        | Surface::Spheroid { .. }
+        | Surface::Spindle { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => None,
     }
 }
 
