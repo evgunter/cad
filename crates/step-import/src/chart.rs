@@ -316,6 +316,7 @@ fn periods(surface: &Surface<f64>, band: Band) -> Periods {
         Surface::Cylinder { .. }
         | Surface::Cone { .. }
         | Surface::Sphere { .. }
+        | Surface::EllipticCylinder { .. }
         | Surface::Spheroid { .. }
         | Surface::Spindle { .. } => [turn, None],
         Surface::Torus { .. } => [turn, turn],

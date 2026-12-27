@@ -2203,6 +2203,10 @@ pub(crate) fn chart_frame<T: Real>(surface: &Surface<T>) -> Option<(Point3<T>, [
             frame: carrier_frame,
             ..
         }
+        | Surface::EllipticCylinder {
+            frame: carrier_frame,
+            ..
+        }
         | Surface::Spheroid {
             frame: carrier_frame,
             ..
@@ -2422,7 +2426,8 @@ pub(crate) fn chart_at<T: Decide>(
             let nappe = nappe_of(mid(), band)?;
             ProjectedChart::Cone { sin, cos, nappe }
         }
-        Surface::Spheroid { .. }
+        Surface::EllipticCylinder { .. }
+        | Surface::Spheroid { .. }
         | Surface::Spindle { .. }
         | Surface::Nurbs(_)
         | Surface::Approx(_) => {
@@ -2490,11 +2495,12 @@ pub(crate) fn face_locus<T: Decide>(
         | Surface::Sphere { .. }
         | Surface::Torus { .. }
         | Surface::Spindle { .. } => Ok(Locus::Carrier),
-        Surface::Spheroid { .. } | Surface::Nurbs(_) | Surface::Approx(_) => {
-            Err(PcurveCertifyError::UnsupportedChart {
-                chart: surface.kind(),
-            })
-        }
+        Surface::EllipticCylinder { .. }
+        | Surface::Spheroid { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => Err(PcurveCertifyError::UnsupportedChart {
+            chart: surface.kind(),
+        }),
     }
 }
 
@@ -2513,6 +2519,9 @@ pub(crate) fn face_locus<T: Decide>(
 pub(crate) fn lane_of<T: Real>(carrier: &Curve3<T>, surface: &Surface<T>) -> Option<Lane<T>> {
     match (carrier, surface) {
         _ if crate::edge_nurbs::unbuilt_kind(surface).is_some() => None,
+        // An elliptic cylinder's closed forms are its lines' and conics', and
+        // no general lane is built on it.
+        (_, Surface::EllipticCylinder { .. }) => None,
         (Curve3::Nurbs(_), _) if crate::edge_nurbs::is_analytic(surface) => Some(Lane::Net),
         (
             Curve3::Circle(..) | Curve3::Ellipse(..),
@@ -3698,7 +3707,10 @@ impl<S: Real> Meters<S> {
                     minor: cross(minor_radius),
                 }
             }
-            Surface::Spheroid { .. } | Surface::Nurbs(_) | Surface::Approx(_) => return None,
+            Surface::EllipticCylinder { .. }
+            | Surface::Spheroid { .. }
+            | Surface::Nurbs(_)
+            | Surface::Approx(_) => return None,
         })
     }
 
@@ -4893,7 +4905,9 @@ pub(super) fn projected_envelope<T: Decide>(
         terms.add(EnvelopeTerm::Incidence, sup);
         return Ok((terms, super::ImageName::Derived));
     }
-    if let Surface::Spheroid { .. } | Surface::Spindle { .. } = surface {
+    if let Surface::EllipticCylinder { .. } | Surface::Spheroid { .. } | Surface::Spindle { .. } =
+        surface
+    {
         return Err(PcurveCertifyError::UnsupportedChart {
             chart: surface.kind(),
         });
@@ -5069,6 +5083,7 @@ pub(super) fn projected_envelope<T: Decide>(
     let (zero, one) = (Held::read(T::zero()), Held::read(T::one()));
     let (u_arm, v_arm) = match *surface {
         Surface::Plane { .. }
+        | Surface::EllipticCylinder { .. }
         | Surface::Spheroid { .. }
         | Surface::Spindle { .. }
         | Surface::Nurbs(_)
@@ -5122,6 +5137,7 @@ pub(super) fn projected_envelope<T: Decide>(
                 + minor_radius / reach(minor_radius - incidence - d)?
         }
         Surface::Plane { .. }
+        | Surface::EllipticCylinder { .. }
         | Surface::Spheroid { .. }
         | Surface::Spindle { .. }
         | Surface::Nurbs(_)

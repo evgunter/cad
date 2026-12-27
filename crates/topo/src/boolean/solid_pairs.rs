@@ -204,10 +204,44 @@ impl<'b, T: Decide + Bounds + AtRestPolicy> SolidPairs<'b, T> {
     ///
     /// [`Self::read`]'s.
     pub(super) fn read_of(&self, pair: [SolidKey; 2]) -> Result<PairStands, BooleanError> {
-        self.read(pair.map(|solid| {
-            let place = self.solids.iter().position(|&k| k == solid);
-            place.unwrap_or_else(|| unreachable!("{solid:?} is a solid of the body read"))
-        }))
+        self.read(pair.map(|solid| self.place(solid)))
+    }
+
+    /// The place of `solid`, one of the body's.
+    fn place(&self, solid: SolidKey) -> usize {
+        let place = self.solids.iter().position(|&k| k == solid);
+        place.unwrap_or_else(|| unreachable!("{solid:?} is a solid of the body read"))
+    }
+
+    /// **Whether the union of the two solids `pair`, each an operand, ends
+    /// without a refusal and records no meeting**
+    /// ([`super::nary::judged_read`]). The census of a finished body reads two
+    /// curved faces of two solids no further than their boxes, and a Boolean
+    /// reads each face of one operand against the other's. `false` says
+    /// nothing: a run that refuses leaves the pair as open as it was.
+    ///
+    /// The run's operands hold one solid each, so it joins no two solids of an
+    /// operand and never asks this again.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::part`].
+    pub(super) fn a_union_reads_apart(&self, pair: [SolidKey; 2]) -> Result<bool, BooleanError> {
+        let [i, j] = pair.map(|solid| self.place(solid));
+        let (p, records_a) = self.part(&[i])?;
+        let (q, records_b) = self.part(&[j])?;
+        let inputs = BooleanInputs {
+            records_a,
+            records_b,
+        };
+        let union = BooleanOp::Union;
+        let run = boolean_op_given::<T>(union, &p, &q, &inputs, None, self.strategy, self.tol);
+        Ok(match run {
+            Ok(BooleanResult::Body(out)) => {
+                super::nary::judged_read(union, &out) == geom_core::k_stats::CandidateRead::Clear
+            }
+            Ok(BooleanResult::Empty) | Err(_) => false,
+        })
     }
 
     fn census(&self) -> &[([SolidKey; 2], bool)] {

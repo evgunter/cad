@@ -18,6 +18,12 @@ the pair in both orders. At ±1e-5 it is 50 and 5,693. At `f64` the longest such
 
 A cap shared by the walks would lose the answer. Stopping where a part's own middle is not clear saves one part in a hundred.
 
+**Why a touching line and arc come here at all.** Their closed form is left open over a box first (`EdgePairPose::LevelArc`): the extreme
+of the arc's distance from the line is zero at every member, and over the box it reads as wide as the box's width squared (±1.6e-5 over a
+radius of 0.2 ± 1e-3, ±1.8e-3 over ± 1e-2). So the tangency is not heard as an identity past first order, and the search is asked. A line
+through the shared corner answers most such pairs before this walk; the pair above is one that it did not. Heard as an identity, no such
+pair would need either.
+
 **What may cure it**, not tried: the span's own distance from the point in closed form, for a line and a conic.
 
 **Done** when that pair is read apart over ±1e-3 in a number of readings that does not grow with the box.

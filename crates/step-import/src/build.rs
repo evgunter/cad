@@ -1674,7 +1674,7 @@ impl<'a> SharedBeside<'a> {
             CurveKind::ConeRuling if cross_there(self.walls, band) => {
                 of_the_file().unwrap_or_else(|| escalated(file, id, source))
             }
-            CurveKind::Ruling | CurveKind::Parallel(_) => {
+            CurveKind::Ruling | CurveKind::EllipticRuling | CurveKind::Parallel(_) => {
                 of_the_file().unwrap_or_else(|| untouched(file, id, source))
             }
             // Read finer, these only stand further apart: touching alone
@@ -1706,9 +1706,11 @@ impl<'a> SharedBeside<'a> {
         let own = self.on_its_own();
         // Of a kind that walls are only ever tangent along.
         let touches = |c: &&Candidate<'_>| match c.curve.kind() {
-            CurveKind::Ruling | CurveKind::Parallel(_) | CurveKind::Leg | CurveKind::ConeRuling => {
-                true
-            }
+            CurveKind::Ruling
+            | CurveKind::EllipticRuling
+            | CurveKind::Parallel(_)
+            | CurveKind::Leg
+            | CurveKind::ConeRuling => true,
             CurveKind::Joint | CurveKind::ConesCircle => false,
         };
         let nearest = self.off.iter().find(touches).filter(|_| !own);
@@ -2173,6 +2175,7 @@ fn one_surface(
     let deferred = match surface {
         Surface::Plane { .. } => Deferred::Segment,
         Surface::Cylinder { .. }
+        | Surface::EllipticCylinder { .. }
         | Surface::Cone { .. }
         | Surface::Sphere { .. }
         | Surface::Torus { .. }
@@ -2181,6 +2184,7 @@ fn one_surface(
             Deferred::Seam
         }
         Surface::Cylinder { .. }
+        | Surface::EllipticCylinder { .. }
         | Surface::Cone { .. }
         | Surface::Sphere { .. }
         | Surface::Torus { .. } => Deferred::Generator,
@@ -2325,7 +2329,7 @@ fn deferred_carrier(
 /// **A round surface's own generators through `p`**: its chart's two isos
 /// there, the column at the azimuth of `p` (a ruling, a meridian or a tube
 /// circle) and the row at its station (the parallel, a circle about the
-/// axis). Every kind has both, and this is the one place that says which
+/// axis, or an oval wall's section). Every kind has both, and this is the one place that says which
 /// they are. None where `p` stands on the axis, where no azimuth is read, or
 /// on a surface with no axis. A parallel whose radius is no size
 /// ([`geom_core::Size::new`]: a sphere's at a pole, where the station's
@@ -2403,6 +2407,17 @@ fn generators_through(surface: &Surface<f64>, p: Point3<f64>) -> [Option<Curve3<
             ));
             let row = (major_radius + minor_radius * tube.x, minor_radius * tube.y);
             (Some(tube_circle), row)
+        }
+        // The ruling at `p`'s own eccentric anomaly: the point of the wall
+        // on its ray from the axis. The row is the section at `p`'s height.
+        Surface::EllipticCylinder { section, .. } => {
+            let (x, y) = section.unit_of(&frame, across);
+            let column = ruling(
+                frame.origin() + across / libm::hypot(x, y),
+                frame.axis_unit(),
+            );
+            let at = frame.with_origin(frame.origin() + axis * along);
+            return [Some(column), Some(Curve3::Ellipse(section.ellipse(&at)))];
         }
         Surface::Plane { .. }
         | Surface::Spheroid { .. }
