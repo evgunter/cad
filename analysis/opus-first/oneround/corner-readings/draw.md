@@ -32,3 +32,9 @@ Both reviewers read the fix pass at `83a679031f` from one brief (`briefs/review-
 - R1: NOT-MERGEABLE-AS-IS; 1 MAJOR (DEMONSTRATED at the departure: `rect_corners` names a shared vertex in an enclosure of any width), 1 MINOR, 3 NOTE, 6 style. Report `add7072035`.
 - R2: APPROVE-WITH-FIXES; 0 MAJOR, 3 MINOR, 3 NOTE. Report `b27e92ee75`.
 - The MAJOR is unilateral, R1's. R2's R3 and R5 name other readers of the same class (`vacuous`, `joints`, `run_on`) at lower severity, and not `rect_corners`. TAKEN.
+
+## The reads of the answer to L1 and N1 (2026-12-27)
+
+Asked 12:23Z, each in its own session, on `git diff c97e00794a 19a9f62f46` alone. The two briefs differ in the reader's own finding and in one question on N2, so nothing here is counted.
+
+- R2: report 13:55Z, `bd693036a6` (`cure.md`). NOT-MERGEABLE-AS-IS; 1 MAJOR (DEMONSTRATED, on a face made by hand: `vacuous` empties a cell from the gap between two readings of one vertex), 1 MINOR, 2 NOTE. N1 cured. TAKEN, all four. About 91 minutes as the reviewer states it, tokens missing in the report; Opus 5.6 as its session reports it.
