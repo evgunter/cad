@@ -227,6 +227,11 @@ fn a_slide_is_written_as_the_depth_is() {
 
 /// The disc of radius ½, extruded by `distance` and slid by `slide`.
 fn disc(distance: f64, slide: [f64; 2]) -> (ProfileDoc, RecipeNodeId) {
+    disc_slid(empty(), distance, len2(slide))
+}
+
+/// [`disc`] with its slide written as `slide`, in `doc`.
+fn disc_slid(doc: ProfileDoc, distance: f64, slide: [Formula; 2]) -> (ProfileDoc, RecipeNodeId) {
     let disc = Node::Profile(ProfileProgram {
         loops: vec![
             LoopProgram::Circle {
@@ -238,13 +243,13 @@ fn disc(distance: f64, slide: [f64; 2]) -> (ProfileDoc, RecipeNodeId) {
         ids: Vec::new(),
         on: None,
     });
-    let (doc, profile) = fixture::insert(empty(), disc);
+    let (doc, profile) = fixture::insert(doc, disc);
     fixture::insert(
         doc,
         Node::Extrude {
             profile: profile.into(),
             distance: len(distance),
-            slide: len2(slide),
+            slide,
         },
     )
 }
@@ -318,6 +323,52 @@ fn a_slide_through_zero_keeps_every_name() {
                 let off = (p[0] - q[0] - by).abs() + (p[1] - q[1]).abs() + (p[2] - q[2]).abs();
                 assert!(off < 1e-12, "at {s}: {p:?} from {q:?}");
             }
+        }
+    }
+}
+
+/// **A disc's slide passing through zero keeps its body's cells and names, and
+/// at zero is the straight extrude, bit for bit**, though a variable states it.
+/// What changes there is the kind that stores the wall: circular within ε of
+/// upright, where a circular cylinder holds the wall and its rims, and elliptic
+/// past it.
+#[test]
+fn a_discs_slide_through_zero_is_the_straight_disc_there() {
+    use geom::SurfaceKind::{Cylinder, EllipticCylinder};
+    let zero = || Formula::zero(Dimension::Length);
+    for depth in [1.0, -1.0] {
+        let doc = declare(empty(), "s", Dimension::Length, 0.0);
+        let (doc, node) = disc_slid(doc, depth, [named("s", Dimension::Length), zero()]);
+        let read = |doc: &ProfileDoc, node| {
+            let ev = eval(doc);
+            let names = (
+                all_faces(&ev, node),
+                all_edges(&ev, node),
+                all_vertices(&ev, node),
+            );
+            let built = ev.value(node).expect("it builds");
+            let body = built.payload.output_body(0).expect("one body").body();
+            let surfaces: Vec<_> = body
+                .faces()
+                .map(|(f, _)| body.face_surface(f).unwrap().clone())
+                .collect();
+            let points: Vec<_> = body
+                .vertices()
+                .map(|(_, v)| *body.get_point(v.point).unwrap())
+                .collect();
+            let round = surfaces.iter().any(|s| s.kind() == Cylinder);
+            let oval = surfaces.iter().any(|s| s.kind() == EllipticCylinder);
+            (names, format!("{surfaces:?} {points:?}"), (round, oval))
+        };
+        let (names, still, form) = read(&doc, node);
+        assert_eq!(form, (true, false), "upright");
+        let (straight, at) = disc(depth, [0.0, 0.0]);
+        assert_eq!(still, read(&straight, at).1, "the straight disc's body");
+        for s in [-0.75, -1e-3, 1e-3, 0.75, 0.0] {
+            let (n, body, form) = read(&set(doc.clone(), "s", s), node);
+            assert_eq!(n, names, "at {s}");
+            assert_eq!(form, (s == 0.0, s != 0.0), "at {s}");
+            assert_eq!(body == still, s == 0.0, "at {s}");
         }
     }
 }
