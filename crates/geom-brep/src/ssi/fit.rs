@@ -48,7 +48,13 @@ use super::{Fitted, SSI_FIT_DEGREE, SsiError};
 /// (D9): well inside ε, so that what the certificate's enclosures
 /// over-read is room it has, and above what the samples themselves are
 /// settled to ([`super::march::SSI_NEWTON_TOL`]).
-pub(super) const FIT_MISS: f64 = 1.0 / 16.0;
+///
+/// Chosen from what a share costs over 130 random pairs, in time and in
+/// spans beside a sixteenth's: a sixty-fourth 3 % and 17 % at ε 1e-6, 15 %
+/// and 36 % at 1e-9; a 256th 10 % and 47 %, 31 % and 89 %. At a sixteenth
+/// the miss carries a reading that stands a hundredth of ε inside the band
+/// out of it (a body cut again by its tool, moved 0.99 ε).
+pub(super) const FIT_MISS: f64 = 1.0 / 64.0;
 
 /// The share of a span's miss that its halves' must fall within for them
 /// to be halved again, once they miss by less than ε (D9). A quintic's
