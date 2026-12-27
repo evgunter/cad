@@ -45,6 +45,11 @@
 //! wrong by many bands, so a decided reading beside one in band shows
 //! nothing, and neither do two that contradict each other.
 //!
+//! **Either means is a proof by itself**, of the order on the carriers as
+//! they are stored, so the two cannot show a pair in both orders. Where one
+//! did, or either were wrong, `rows::an_order_that_is_shown_is_the_exact_one`
+//! goes red: it holds both orders of each drawn pair to exact arithmetic.
+//!
 //! **An order not shown is no refusal**: the count sums the two, and the
 //! sum is the same in either order
 //! ([`crate::ray_walk::Crossings::first_count_as`]).
@@ -515,7 +520,7 @@ mod rows {
         )
     }
 
-    /// **An order both surfaces show is the exact one**, of a crossing met
+    /// **An order that is shown is the exact one**, of a crossing met
     /// at down to a millionth of a sine beside a plane's steep one, up to a
     /// kilometre from the ray's origin.
     ///
@@ -524,7 +529,7 @@ mod rows {
     /// off the plane alone, on the wrong side of it past the band. *Breaks
     /// if* either stands for the pair.
     #[test]
-    fn an_order_both_surfaces_show_is_the_exact_one() {
+    fn an_order_that_is_shown_is_the_exact_one() {
         fn run<T: ScalarLanes<Value = T> + AtRestPolicy>(seed: u64, draws: usize) -> [usize; 4] {
             let mut rng = Rng::from_seed(seed);
             let square = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
@@ -545,7 +550,10 @@ mod rows {
                     Ordering::Equal => continue,
                 };
                 let [right, wrong] = if carrier_first { [0, 1] } else { [1, 0] };
-                assert!(!negative(got.margins[wrong]), "{pose:?}");
+                assert!(
+                    !negative(got.margins[wrong]),
+                    "the order that is not: {pose:?}"
+                );
                 let ordered = negative(got.margins[right]);
                 shown += usize::from(ordered);
                 let past = [t - got.plane, got.plane - t].map(Margin::of);

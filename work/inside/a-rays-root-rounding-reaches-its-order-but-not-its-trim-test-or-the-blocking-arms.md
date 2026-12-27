@@ -67,3 +67,4 @@ and `curved_edges`' `hi − lo` premise at `Interval`, which is not a
 rounding charge.
 
 - 2026-12-24 — P3, cost M, where it had no band: latent, about a nanometre at a grazing root, and no wrong answer is known. DESIGN `[simple.conditioned]` rules out adding a charge, so the fix is to re-pose each reading, not to carry the slack further.
+- 2026-12-27 — **The order no longer rests on a root's place along the ray** (`oneround/solid-contain-quotients`): which of two crossings comes first is read off the two carriers (`solid_contain/along.rs`), and a torus's roots are placed between the turns of its quartic, with no charge. The trim test and the partial arms' reach, which are this row's, read the root as before.
