@@ -373,14 +373,24 @@ pub struct WithEdge<T: geom_core::Real> {
     /// What the two do at each point where they meet, the span first. Of
     /// two on one curve, at those beside the run that they share.
     pub kinds: Vec<crate::curve_pair::MeetingKind<T>>,
-    /// Whether `kinds` is known to be all of them: the edge was read, and
-    /// beside a run no end is left undecided.
+    /// Whether `kinds` is known to hold every touch of the two. Two on one
+    /// curve touch over no arc, so an end left undecided beside their run is
+    /// none: what it leaves open is a meeting at that end.
     pub settled: bool,
     /// Whether the two read as one curve ([`BoundaryReading::shared`]).
-    pub one_curve: bool,
-    /// Whether they share a run of positive length
-    /// ([`BoundaryReading::shared`]).
-    pub shares_a_run: bool,
+    pub curve: OneCurve,
+}
+
+/// Whether a span and an edge of the boundary read as one curve.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OneCurve {
+    /// They do not.
+    No,
+    /// They do, and share points of it at most.
+    Points,
+    /// They do, and share a run of positive length, decided
+    /// ([`crate::curve_pair::Meetings::shares_a_run`]).
+    Run,
 }
 
 /// **The boundary pass**: `span` read against a face's boundary, given
@@ -462,11 +472,16 @@ impl<T: Decide> Located<T> {
             OnBoundary::Edge(i, _) if i == edge => m.kind,
             OnBoundary::Edge(..) | OnBoundary::Vertex(_) | OnBoundary::Lone(_) => None,
         };
+        let shared = |run| self.reading.shared.contains(&(edge, run));
+        let curve = match (shared(true), shared(false)) {
+            (true, _) => OneCurve::Run,
+            (false, true) => OneCurve::Points,
+            (false, false) => OneCurve::No,
+        };
         WithEdge {
             kinds: self.reading.meetings.iter().filter_map(of_edge).collect(),
-            settled: !self.unsettled.contains(&edge),
-            one_curve: self.reading.shared.iter().any(|&(i, _)| i == edge),
-            shares_a_run: self.reading.shared.contains(&(edge, true)),
+            settled: curve != OneCurve::No || !self.unsettled.contains(&edge),
+            curve,
         }
     }
 

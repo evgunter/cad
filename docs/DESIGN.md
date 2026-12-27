@@ -1393,10 +1393,7 @@ rather than guessing.
    ([assertions]). A touch is decided from values, since no imported cell
    is a construction of the document's variables, so it is an
    `unproven-coincidence` finding ([coincidence]), quieted by asserting
-   the gap is zero at the site. *Not yet:* a file refuses for anything
-   but a decided touch between two of its solids
-   (`work/importgate/a-pressed-assembly-we-export-is-refused-at-import.md`),
-   until an op answers for the pieces it joins ([topology.tiers]).
+   the gap is zero at the site.
 
 **Records follow the file.** A surface entity the file states is one
 surface record, worn by every face of one shell that cites it, and a
