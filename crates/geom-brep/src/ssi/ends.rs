@@ -1127,10 +1127,18 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
                         BranchEnd::Closed => fitted.clone().carrier(),
                         _ => Curve3::Nurbs(std::sync::Arc::new(carrier)),
                     };
-                    let settled = images.settle(|(pa, pb)| {
+                    let read = |(pa, pb): &Pcurves| {
                         let lane = self.operands.lane(pa.as_ref(), pb.as_ref())?;
                         branch_limbs(carrier, lane, self.ctx.extent, self.band, limbs)
-                    });
+                    };
+                    let settled = match limbs {
+                        certify::Limbs::All => images.settle(read),
+                        // Limb 3 alone certifies no image.
+                        certify::Limbs::Tube => {
+                            let images = images.uncertified();
+                            read(&images).map(|locus| (images, locus))
+                        }
+                    };
                     match settled {
                         Ok(((pa, pb), locus)) => return Ok((pa, pb, locus)),
                         Err(certify::Located { error, .. })
