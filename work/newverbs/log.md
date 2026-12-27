@@ -839,3 +839,10 @@ wall stated longer than a turn, which main reads, is refused; and the round
 trips cannot finish at 1.37e-12 in the nightly. Both go back to the author.
 PR 11650 is ready, with its gate running on db980e39e3c.
 - 2026-12-26 23:57Z — From ONEROUND: **merge main before PRs 11600, 11577, 10724 land.** PR 11713 removed `UnitVec3::squared`, `checked`, `held` and `through_isometry` from `geom-core`, and these branches still call one of them, so a merge without main's change stops main from compiling, as PR 11177 did for 13 minutes on 2026-12-26, with no conflict to warn of it. A direction is made by `UnitVec3::along` now, and turned by `RigidMotion::turn`.
+
+**2026-12-27, a release proved by parting shadows** (PR 11650, on main,
+a15d4b1d5c3, gate green). The row stays open for what is left: parts rounded at
+both ends (built, `newverbs/release-rounds`), and a step on both sides whose
+outline is not convex (design agreed: a box along each edge of one shadow, with
+every side of the boxes tested or paid for). PR 11577 has its last fixes in at
+34dec28ae85, with its long runs going.
