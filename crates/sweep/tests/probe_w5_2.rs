@@ -291,3 +291,21 @@ fn thin_bowls() {
 /// Least radii of curvature down to a few tens of ε at 1e-6.
 #[test]
 fn pip_small() { points::<f64>("small", &[(0.1, 0.003), (0.003, 0.1), (1.0, 0.01), (0.01, 1.0), (0.05, 0.001), (0.001, 0.05), (0.002, 0.002)], 200, |x, _| x, 0.0); }
+/// One cylinder, a cavity on its axis grown through its wall: a sphere's, and
+/// spheroids' beside it, cavity heights apart. What each answers.
+#[test]
+fn cavity_through_one_wall() {
+    let p = |x: f64, y: f64| Point2::new(x, y);
+    for squash in [1.0, 1.001, 0.999, 1.7, 0.5] {
+        let i = (0.31, 0.31 * squash);
+        let l = RawLoop::new([(p(0.0, -2.0), Segment::Line), (p(1.0, -2.0), Segment::Line), (p(1.0, 2.0), Segment::Line), (p(0.0, 2.0), Segment::Line), (p(0.0, i.1), arc(i, -PI)), (p(0.0, -i.1), Segment::Line)]);
+        let vp = Profile::new(SketchPlane::xy(), vec![l]).validate(tol()).unwrap();
+        let b = sweep::revolve(&vp, RevolveAxis { origin: p(0.0, 0.0), dir: Vec2::new(0.0, 1.0) }, Revolution::Full, tol()).unwrap().body.into_body();
+        print!("ONEWALL c/a {squash}:");
+        for r in [0.9, 1.0001, 1.01, 1.05, 1.1, 1.13] {
+            let m = told(&b, &[(i.0, r), (-i.0, -r), (i.1, r * squash), (-i.1, -r * squash)]);
+            print!(" {r}: {};", topo::validate_geometric(&m, tol()).err().map_or("PASSES".into(), |e| e.iter().map(|e| format!("{e:?}").split([' ', '{', '(']).next().unwrap().to_owned()).collect::<Vec<_>>().join("+")));
+        }
+        println!();
+    }
+}
