@@ -1,7 +1,8 @@
 //! **A pair drawn across a seam is read on its copies, and answers
 //! right.** Random pairs of rectangles of one wall's chart, on a cylinder,
-//! a cone, a sphere zone, a torus, and spline nets closed one way and both
-//! ways, each rectangle drawn on a branch of its own, read by
+//! a cone, a cone to its apex, a sphere zone, a ball to its poles, a torus,
+//! and spline nets closed one way and both ways, each rectangle drawn on a
+//! branch of its own, read by
 //! [`overlap_of_uv`] at `f64` and at [`Interval`], in both orders, at ε
 //! default, 1e-6 and 1e-12.
 //!
@@ -13,8 +14,8 @@
 //!
 //! The log counts, per wall, the pairs that share an area, those drawn
 //! across a seam (that no one period-wide window holds as drawn), how many
-//! of those answer, and how many reading the pair as drawn would have
-//! called right ([`as_drawn`]).
+//! of those answer, how many reading the pair as drawn would have called
+//! right ([`as_drawn`]), and how many of those answer here.
 
 test_utils::gated_to![
     "crates/topo/src/chart_region.rs",
@@ -66,6 +67,14 @@ fn wall(name: &str) -> (Surface<f64>, [Channel; 2]) {
             sphere(2.0),
             [Channel::Closed(tau), Channel::Open(-1.2, 1.2)],
         ),
+        "ball" => {
+            let pole = core::f64::consts::FRAC_PI_2;
+            (
+                sphere(2.0),
+                [Channel::Closed(tau), Channel::Open(-pole, pole)],
+            )
+        }
+        "cone to its apex" => (cone(0.5), [Channel::Closed(tau), Channel::Open(0.0, 3.0)]),
         "torus" => (
             torus(3.0, 1.0),
             [Channel::Closed(tau), Channel::Closed(tau)],
@@ -152,6 +161,7 @@ fn face_at<T: Decide>(channels: [Channel; 2], cells: [Cells; 2]) -> FaceUv<T> {
 /// **The pair read where it is drawn**, its seam not asked: what the
 /// region door answered for a pair that fits one window, and the reading
 /// a pair across a seam would have had.
+// bounds: chart-region — M9-2 PR-1, carries the bound to the chart-region overlap predicate
 fn as_drawn<T: Decide + Bounds>(
     surface: &Surface<T>,
     a: &FaceUv<T>,
@@ -176,6 +186,8 @@ struct Tally {
     /// Across a seam, as drawn: an area where one is shared, none where
     /// none is, and none where one is.
     drawn: [usize; 3],
+    /// Of the first two, those read on the copies with the same answer.
+    kept: [usize; 2],
     refused: BTreeMap<String, usize>,
     /// Refusals of pairs that share a cell, or stand a cell apart, drawn
     /// across a seam and not.
@@ -184,6 +196,7 @@ struct Tally {
 
 /// One pair at one scalar and band, in both orders: the wrong answers, with
 /// what each was.
+// bounds: chart-region — M9-2 PR-1, carries the bound to the chart-region overlap predicate
 fn read_pair<T: Decide + Bounds>(
     surface: &Surface<T>,
     (a, b): (&FaceUv<T>, &FaceUv<T>),
@@ -217,6 +230,9 @@ fn read_pair<T: Decide + Bounds>(
             };
             if let Some(slot) = slot {
                 tally.drawn[slot] += 1;
+                if slot < 2 {
+                    tally.kept[slot] += usize::from(read.is_ok());
+                }
             }
         }
         let wrong_answer = match read {
@@ -264,8 +280,8 @@ fn answers_right_on_its_copies(name: &str) {
     }
     println!(
         "{name}: {} readings, {} sharing; {} across a seam, {} of them sharing, {} answered; \
-         as drawn, {} areas and {} apart right, {} apart wrong; refused {:?}, of them sharing a cell \
-         or a cell apart {:?} (across a seam, not)",
+         as drawn, {} areas and {} apart right ({:?} of them answered here), {} apart wrong; \
+         refused {:?}, of them sharing a cell or a cell apart {:?} (across a seam, not)",
         tally.readings,
         tally.sharing,
         tally.across,
@@ -273,6 +289,7 @@ fn answers_right_on_its_copies(name: &str) {
         tally.across_answered,
         tally.drawn[0],
         tally.drawn[1],
+        tally.kept,
         tally.drawn[2],
         tally.refused,
         tally.refused_clear,
@@ -293,6 +310,16 @@ fn on_a_cone() {
 #[test]
 fn on_a_sphere_zone() {
     answers_right_on_its_copies("sphere zone");
+}
+
+#[test]
+fn on_a_ball() {
+    answers_right_on_its_copies("ball");
+}
+
+#[test]
+fn on_a_cone_to_its_apex() {
+    answers_right_on_its_copies("cone to its apex");
 }
 
 #[test]

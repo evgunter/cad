@@ -137,13 +137,14 @@
 //!
 //! # Seam branches
 //!
-//! A periodic chart's loops are minted on a pinned branch. A pair
-//! whose loops cannot sit inside ONE period-wide window of each channel
-//! the chart closes in (an azimuth, a torus's minor angle, a closed
-//! spline's knot domain) has no common-branch region representation ([`geom_brep::ChartWindow::hull`]
-//! is branchless min/max), and refuses
-//! [`ChartRegionError::SeamBranch`] — branch normalization is a
-//! possible later rung, not this unit's.
+//! A periodic chart's loops are minted on a pinned branch, so two faces
+//! may be drawn whole periods apart in a channel the chart closes in (an
+//! azimuth, a torus's minor angle, a closed spline's knot domain). Where
+//! the pair does not fit one period-wide window, one face is read against
+//! the copies of the other moved by the whole periods at which their hulls
+//! meet ([`seam_gate`]): they share an area where one copy does, and none
+//! only where every copy is apart. A face whose own loop is over a period
+//! refuses [`ChartRegionError::SeamBranch`].
 //!
 //! A loop that itself runs round the surface (a rim of a wall with no
 //! seam) closes on no branch: its image is an open chain, which bounds no
@@ -392,9 +393,9 @@ pub enum ChartRegionError {
         /// The chart's kind.
         kind: geom::SurfaceKind,
     },
-    /// The pair's loops do not fit one period-wide window of a channel
-    /// the chart closes in — no common-branch region representation
-    /// exists (module docs).
+    /// A face's outer loop is over one period of a channel the chart
+    /// closes in, so no one period of the chart draws it, or the copies of
+    /// the other face that its hull meets are not counted ([`seam_gate`]).
     SeamBranch {
         /// The channel whose seam the pair is drawn across.
         seam: SeamChannel,
@@ -746,11 +747,10 @@ impl ChartRegionError {
             ),
             Self::SeamBranch { .. } => write!(
                 f,
-                "chart-region: the pair's loops do not fit one period-wide window \
-                 of the chart — different periodic branches have no common region \
-                 representation (branch normalization is a later rung). Re-seat the \
-                 trims so both loops fall inside one branch, or split the pair at \
-                 the seam and ask about each half"
+                "chart-region: a face's loop spans more than one period-wide window \
+                 of the chart, so no one period draws it. Re-seat its trims so the \
+                 loop falls inside one period, or split the face at the seam and ask \
+                 about each half"
             ),
             Self::RestOfSurface { face } => write!(
                 f,
@@ -1616,18 +1616,18 @@ fn overlap_of_uv<T: Decide + Bounds>(
         };
         let a = ScaledFace::build(face_a, uv_a, arms, sides, band)?;
         let b = ScaledFace::build(face_b, uv_b, arms, sides, band)?;
+        // The witness reads the pair as drawn.
+        let witness = witness.filter(|_| shift == [0, 0]);
         shared_area(&a, &b, same_face, witness, band)
     };
     across_copies(copies.into_iter().map(read))
 }
 
 /// **A pair's answer from its copies' answers** ([`seam_gate`]): an area
-/// where one copy shares one, since a region of the chart that two copies
-/// share is one of the surface; [`ChartOverlap::Empty`] only where every
-/// copy is apart, since those are every place the two can meet. Otherwise
-/// the first refusal of a copy, taken over a shared boundary, since a
-/// copy that shares only a boundary decides no more than that and another
-/// that is undecided may share an area.
+/// where one copy shares one, and [`ChartOverlap::Empty`] only where every
+/// copy is apart. Otherwise a copy's refusal: the first that is not a
+/// shared boundary, where there is one, since a copy that only touches A
+/// says nothing of another that is undecided.
 fn across_copies(
     reads: impl Iterator<Item = Result<ChartOverlap, ChartRegionError>>,
 ) -> Result<ChartOverlap, ChartRegionError> {
@@ -2023,13 +2023,10 @@ fn cyl_frame<T: Decide>(
 /// witness rescue. It therefore DECLINES on decidable geometry in
 /// three named places, each typed:
 ///
-/// - a pair whose folded windows cannot co-inhabit one period-wide
-///   window ([`ChartRegionError::SeamBranch`] via [`seam_gate`]) even
-///   when the quotient overlap is decidable — e.g. two full-period
-///   walls whose seams disagree by more than ε (the full-wrap BAND
-///   fast path below retires the rectangular sub-class; the rest
-///   stands as the stated residue, branch normalization being a later
-///   rung);
+/// - a face whose own folded loop is over one period-wide window
+///   ([`ChartRegionError::SeamBranch`] via [`seam_gate`]) even when
+///   the quotient overlap is decidable; a pair that fits no one window
+///   only together is read on the copies a period over;
 /// - a cylinder seat sharing trim boundary
 ///   ([`ChartRegionError::TouchingBoundary`]): the interior-witness
 ///   rung does not run here at all;
@@ -2239,8 +2236,7 @@ fn cylinder_pair_overlap<T: geom_brep::ScalarLanes + Bounds>(
     //     both branches and kept only where the two agree.
     let overlap_at = |shift: T| {
         let folded = uv_b.mapped(|p| Point2::new(p.x + shift, p.y));
-        // The shared pipeline, in A's chart (arms (r_a, 1); the seam
-        // gate is the window-fit decline the doc names).
+        // The shared pipeline, in A's chart (arms (r_a, 1)).
         overlap_of_uv(
             body_a, face_a, body_b, face_b, &surface_a, &uv_a, &folded, None, band,
         )
@@ -3201,12 +3197,13 @@ impl<T: Decide> FaceUv<T> {
     }
 
     /// **The copy moved by `shift[c]` whole periods of each channel `c`**
-    /// that closes ([`wrapping_periods`]), by [`Period::moved`]: at an
-    /// enclosure scalar the period's enclosure is added outward, so the
-    /// copy holds every member's own coordinate, and at `f64` the sum of a
-    /// coordinate and at most a few periods is well posed and taken as
-    /// exact, as every `f64` coordinate is. An end of a spline's domain
-    /// moved one period is the other end's own value.
+    /// that closes ([`wrapping_periods`]), by the chart's own period
+    /// ([`Period::moved`]). At an enclosure scalar the sum is rounded
+    /// outward, so the copy holds each member's coordinate moved by each
+    /// member of the period. At `f64` it is a posed reading, a coordinate
+    /// and a few periods of the chart's own scale, taken as exact as every
+    /// `f64` coordinate is (DESIGN `[simple.conditioned]`). An end of a
+    /// spline's domain moved one period is the other end's own value.
     fn moved(&self, periods: &[Option<(SeamChannel, Period<T>)>; 2], shift: [i32; 2]) -> Self {
         let along = |x: T, channel: usize| match periods[channel] {
             Some((_, period)) if shift[channel] != 0 => period.moved(x, shift[channel]),
@@ -3806,16 +3803,18 @@ enum LoopSides {
 /// ([`wrapping_periods`]), and the [`LoopSides`] of the surface, which
 /// [`ScaledFace::build`] asks for.
 ///
-/// The outers are compared where they are drawn, and inside one
-/// period-wide window no two points of the chart but its two ends are one
-/// point of the surface. A ring is read as the area it takes away, wherever
-/// it is drawn ([`ScaledFace`]), so only the outers are asked here. Each copy of B is another drawing of it, and what
-/// A shares with B is what it shares with any copy; it is apart from B only
-/// where it is apart from every copy. In each closed channel B is read:
-/// - as drawn, where the pair fits one such window (a hull of exactly a
-///   period is the full wall);
-/// - otherwise moved to the one copy that fits a window with A, where there
-///   is one: every other copy is then apart from A but for a line;
+/// Every copy of B is a drawing of B, and the chart maps it onto the
+/// surface as it maps B: what A shares with a copy, it shares with B, and
+/// a point the two share is in A's drawing and in some copy. So A shares an
+/// area with B where it shares one with a copy, and none where it is apart
+/// from every copy whose outer's hull meets its own ([`across_copies`]).
+/// A ring is read by the area it takes away, wherever it is drawn
+/// ([`ScaledFace`]), so only the outers are asked. In each closed channel
+/// B is read:
+/// - as drawn, where the pair fits one period-wide window (a hull of
+///   exactly a period is the full wall);
+/// - otherwise moved to the one copy that fits a window with A, where
+///   there is one: every other copy then meets A at most along a line;
 /// - otherwise as every copy near A ([`copies_near`]).
 ///
 /// **A face whose own outer is definitely over a period refuses**
@@ -3843,11 +3842,14 @@ fn seam_gate<T: Decide + Bounds>(
     band: Band,
 ) -> Result<(LoopSides, Vec<[i32; 2]>), ChartRegionError> {
     let periods = wrapping_periods(surface, band);
+    if periods.iter().all(Option::is_none) {
+        return Ok((LoopSides::Inside, vec![[0, 0]]));
+    }
     // A sphere's, a spheroid's and a spindle sheet's other channel ends at
     // two points.
     let closed = periods.iter().all(Option::is_some)
-        || (periods.iter().any(Option::is_some)
-            && (surface.closes_over_poles() || matches!(surface, Surface::Spindle { .. })));
+        || surface.closes_over_poles()
+        || matches!(surface, Surface::Spindle { .. });
     let sides = if closed {
         LoopSides::InsideAndRest
     } else {
@@ -3903,9 +3905,9 @@ fn seam_gate<T: Decide + Bounds>(
 }
 
 /// **The copies of B near A in `channel`**: every whole number of periods
-/// `k` that brings the hull of B's outer there within half a period of A's. A copy left
-/// out is half a period or more from A in that channel, so the two are
-/// apart. The count is read off the hulls' ends at `f64` by
+/// `k` that brings the hull of B's outer there within half a period of
+/// A's. A copy left out is half a period or more from A in that channel,
+/// so the two are apart. The count is read off the hulls' ends at `f64` by
 /// [`Period::turn_from`], which decides nothing: half a period is the
 /// slack, and no rounding of the count crosses it. At least one copy is
 /// near, since the span of `k` is at least one.
@@ -5136,7 +5138,6 @@ mod far_fold_rows;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-#[path = "chart_region_seam_fuzz.rs"]
 mod seam_fuzz;
 
 #[cfg(test)]
