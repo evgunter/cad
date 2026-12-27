@@ -880,7 +880,8 @@ mod kernel {
         /// `ProfileError`'s arms, for the `Profile/` rows.
         pub(super) const PROFILE_ERROR: ProfileError = [
             Band, PlaneNotFinite, EmptyLoop, DegenerateSegment,
-            NearFullArc, InconsistentArc, ArcBelowSceneResolution, InconsistentEllipse,
+            NearFullArc, ArcPastRoundingReach, InconsistentArc, ArcBelowSceneResolution,
+            InconsistentEllipse,
             EllipseBelowSceneResolution, MeetingUndecided,
             MeetingUnread, EllipseContainmentUnbuilt, NonSimple,
             TangentialContact, TangentJointOutOfRange, TangentJointOnFullTurn,
@@ -5355,6 +5356,18 @@ fn profile() -> Vec<(String, NodeErrorKind)> {
         ),
         ("NearFullArc", E::NearFullArc(a)),
         (
+            "ArcPastRoundingReach",
+            E::ArcPastRoundingReach {
+                at: a,
+                past: geom_brep::session_box::PastReach {
+                    what: geom_brep::session_box::Kept::Radius,
+                    margin: geom_core::MarginDiag::value(-1.0e5),
+                    bound: 7.31e5,
+                    admitted_from: Some(1.14e-9),
+                },
+            },
+        ),
+        (
             "InconsistentEllipse",
             E::InconsistentEllipse {
                 at: a,
@@ -5676,7 +5689,6 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
                 turn: a(0.5),
                 radius: gl(1e-9),
                 scale: l(10.0),
-                resolution: l(1e-8),
                 gate: profile::Gate::PathJunctionTurn,
                 margin: l(1e-12),
             },
@@ -5847,7 +5859,6 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
                 point: Point2::new(-2.7, 2.7e-4),
                 miss: l(3.4e-8),
                 scale: l(1.36e4),
-                resolution: l(4.8e-11),
                 turn: a(6.2),
                 authored: None,
             },
@@ -5864,7 +5875,6 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
                 point: Point2::new(0.0, 2.74e8),
                 miss: l(3.0e-8),
                 scale: l(2.74e8),
-                resolution: l(4.9e-7),
                 turn: a(6.2),
                 authored: None,
             },
@@ -6126,7 +6136,6 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
                     turn: a(0.5),
                     radius: gl(1e-9),
                     scale: l(10.0),
-                    resolution: l(1e-8),
                     gate: profile::Gate::PathJunctionTurn,
                     margin: l(1e-12),
                 }),

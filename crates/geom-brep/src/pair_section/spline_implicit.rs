@@ -194,6 +194,7 @@ geom_core::decisions! {
 pub(super) mod carry_rows;
 mod curved;
 mod faces;
+mod known_lines;
 #[cfg(test)]
 mod node_rows;
 #[cfg(test)]
@@ -207,7 +208,6 @@ mod seam_rows;
 #[cfg(test)]
 mod side_rows;
 mod sides;
-mod square_row;
 mod sweep;
 pub use curved::CurvedPartnerRead;
 pub use sweep::CellRead;
@@ -232,10 +232,22 @@ pub struct SplineImplicitPose<T: Real> {
     /// for a pose as the section was asked of, and the pair's own point
     /// for the pose a reading runs on ([`SplineImplicitPose::posed`]).
     grid: Anchor,
-    /// The row of a screw's wall that the classification decided is the
-    /// whole section, and the end of the chart that it is, if one
-    /// ([`ScrewStand::Row`]).
-    row: Option<(T, Option<crate::ssi::ChartEnd>)>,
+    /// The lines of a screw's wall's chart that the classification decided
+    /// are the whole section ([`ScrewStand::Row`], [`ScrewStand::Columns`]).
+    known: Vec<KnownAt<T>>,
+}
+
+/// A line of a chart that a pair is known to meet in.
+#[derive(Clone, Copy, Debug)]
+struct KnownAt<T> {
+    /// The parameter that it holds, and where.
+    at: (crate::ssi::ChartAxis, T),
+    /// The end of the chart that it is, where it is one.
+    end: Option<crate::ssi::ChartEnd>,
+    /// A column's sine across the partner
+    /// ([`crate::screw_stand::ScrewColumn::across`]); none for a row, whose
+    /// certificate reads it off the net.
+    across: Option<f64>,
 }
 
 impl<T: Real> SplineImplicitPose<T> {
@@ -258,7 +270,7 @@ impl<T: Real> SplineImplicitPose<T> {
             net: wall.spline_chart()?.clone(),
             partner_first,
             pass: None,
-            row: None,
+            known: Vec::new(),
             grid: Anchor::WORLD,
         })
     }
@@ -531,7 +543,7 @@ impl SplineImplicitPose<f64> {
             net,
             partner_first: self.partner_first,
             pass: self.pass.clone(),
-            row: self.row,
+            known: self.known.clone(),
             grid: anchor,
         })
     }
@@ -876,11 +888,26 @@ pub(super) fn classified<T: Decide>(
             return Ok(pose.section(Components::Counted(Vec::new())));
         }
         Some(Ok(ScrewStand::Row { v, end })) => {
-            pose.row = Some((v, end));
+            pose.known = vec![KnownAt {
+                at: (crate::ssi::ChartAxis::V, v),
+                end,
+                across: None,
+            }];
             let lane = lane.ok_or(SectionError::NoMarch { scalar: T::NAME })?;
             return lane.spline(pose, band);
         }
-        Some(Ok(ScrewStand::Crosses | ScrewStand::Untold)) => {
+        Some(Ok(ScrewStand::Columns(columns))) => {
+            pose.known = (columns.iter())
+                .map(|column| KnownAt {
+                    at: (crate::ssi::ChartAxis::U, column.u),
+                    end: column.end,
+                    across: Some(column.across),
+                })
+                .collect();
+            let lane = lane.ok_or(SectionError::NoMarch { scalar: T::NAME })?;
+            return lane.spline(pose, band);
+        }
+        Some(Ok(ScrewStand::Along | ScrewStand::Crosses | ScrewStand::Untold)) => {
             geom::surfaces::screw::screw_took_general_route(&pose.wall, "the section of a pair");
         }
     }
@@ -920,8 +947,8 @@ pub(super) fn section(
     band: Band,
 ) -> Result<PairSection<f64>, SectionError> {
     // Nothing is searched, so there is nothing to read about an anchor.
-    if let Some(row) = pose.row {
-        return square_row::section(pose, row, band);
+    if !pose.known.is_empty() {
+        return known_lines::section(pose, band);
     }
     match pose.posed() {
         Some(posed) => {

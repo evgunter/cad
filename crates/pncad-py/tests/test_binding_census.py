@@ -3453,6 +3453,10 @@ NOT_BOUND = {
     # as its tag word plus prose, and the guard's prose is its own
     # sentence, so a Python caller reads the site in the message.
     "PairRefusalSite": INTERIOR,
+    # `PairRefusalSite::ScrewStand`'s payload, how a screw's wall stands to
+    # the face: carried and interior as the site is, and each has its own
+    # clause in the message.
+    "ScrewMeets": INTERIOR,
     # `BooleanError::EdgeCarrierUnsupported`'s SITE: which lane met the
     # spiric or spline edge (the sweep's planar or curved crossing arm,
     # the join's germ frame or ring run). Carried in Rust so a consumer

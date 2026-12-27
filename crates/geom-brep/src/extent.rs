@@ -1969,8 +1969,11 @@ pub fn span_gap_from_below<T: geom_core::Decide>(
             let to_ends = (q - ends[0]).norm().min((q - ends[1]).norm());
             let to_b = match b.nearest(q, b0) {
                 geom::Nearest::At(t) => {
-                    let t = b.period().map_or(t, |p| p.at_or_above(t, b0));
-                    (t - b1).select_le_zero((q - b.eval(t)).norm().min(to_ends), to_ends)
+                    let turn = b.period();
+                    let t = turn.map_or(t, |p| p.at_or_above(t, b0));
+                    // Its place in the span is read on every copy, and the point is one on each.
+                    let past = turn.map_or(t, |p| p.copies_from(t, b0)) - b1;
+                    past.select_le_zero((q - b.eval(t)).norm().min(to_ends), to_ends)
                 }
                 // Every point of the circle is as near as its clearance, a
                 // bound from below, the side this reading is taken from.
@@ -5354,6 +5357,54 @@ mod geometry_door_rows {
 
     fn segment(a: Point3<f64>, b: Point3<f64>) -> Reach<f64> {
         Reach::Region(Cover::segment(a, b).expect("a segment's cover"))
+    }
+
+    /// **A gap read over a box is past no member's**: three drawn boxes of a
+    /// point about an arc of the unit circle, each wide enough that its foot is
+    /// named past the arc's start by a turn, while members' feet lie inside the
+    /// arc. Red where the foot is read on the one copy that the box is named on:
+    /// every member is then taken for past the arc and read to its ends.
+    #[test]
+    fn a_span_gap_over_a_box_is_past_no_members() {
+        use geom_core::Interval;
+        use geom_core::test_support::RawEnds as _;
+        fn gap<T: geom_core::Decide>(x: T, y: T, (b0, b1): (f64, f64)) -> T {
+            let k = T::from_f64;
+            let post = Curve3::line(Point3::new(x, y, k(0.0)), geom_core::UnitVec3::exact_z());
+            let circle = Curve3::circle(
+                Point3::origin(),
+                Vec3::unit_z(),
+                geom_core::Size::fixture(k(1.0)),
+                Vec3::unit_x(),
+            );
+            let beside = k(1e-3);
+            span_gap_from_below(&post, (k(0.0), beside), &circle, (k(b0), k(b1)), beside).gap
+        }
+        let half = 0.4;
+        for ((x, y), arc) in [
+            (
+                (0.475_479_914_975_817_4, -0.231_947_885_668_608_2),
+                (4.757_771_764_616_491, 5.843_558_148_352_663),
+            ),
+            (
+                (0.506_276_787_404_894_9, -0.205_799_996_577_204_5),
+                (-2.590_165_925_235_835_3, -0.312_209_484_694_178_3),
+            ),
+            (
+                (0.471_626_985_259_668_8, -0.396_243_881_980_300_9),
+                (4.374_863_255_976_029, 6.225_939_889_683_438),
+            ),
+        ] {
+            let over = |c: f64| Interval::from_bounds(c - half, c + half);
+            let least = gap(over(x), over(y), arc).lo();
+            for i in 0..=20 {
+                for j in 0..=20 {
+                    let at = |c: f64, k: i32| c + half * (f64::from(k) / 10.0 - 1.0);
+                    let member = gap(at(x, i), at(y, j), arc);
+                    assert!(least <= member + 1e-12, "{arc:?}: {least} over {member}");
+                }
+            }
+        }
     }
 
     /// **A point's stand-off is read from the ball's own centre and

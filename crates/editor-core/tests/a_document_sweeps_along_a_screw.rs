@@ -378,12 +378,15 @@ fn a_family_of_screws_is_read_whole() {
         );
         let offers = editor_core::resolve::rebind_suggestions(&ev, &lost);
         assert!(offers.is_empty(), "{what}: none is made of it: {offers:?}");
-        // An end of the first member, by its name in the family.
-        let first = |name: &&StableName| {
-            matches!(name.path.as_slice(), [RoleSeg::Member { of, at }]
-                if of.path == [RoleSeg::Cap(CapEnd::Start)] && at[0].1 == 0)
+        // An end of the first member, by the name a read of that member
+        // calls it.
+        let end = |name: &StableName| match name.path.as_slice() {
+            [RoleSeg::Member { of, .. }] if of.path == [RoleSeg::Cap(CapEnd::Start)] => {
+                Some(StableName::clone(of))
+            }
+            _ => None,
         };
-        let cap = faces.iter().find(first).expect("a member's end").clone();
+        let cap = faces.iter().find_map(end).expect("a member's end");
         let mut lost = cap.clone();
         lost.path.push(RoleSeg::SubArc(7));
         let face = |name: &StableName| {
@@ -794,11 +797,12 @@ fn a_disc_is_mated_onto_a_rods_axis() {
 
 /// **A screw written by its length is that long whatever it climbs**; the
 /// form that was written is the one kept, and is in the key. A length that
-/// is not positive refuses in its own words. The wires are thin and turn
-/// little, since each number needs a body of its own.
+/// is not positive refuses in its own words. The wires turn little, since
+/// each number needs a body of its own, and stand well out from the axis:
+/// a section drawn in the axis's plane is thin across a steep screw.
 #[test]
 fn a_screw_is_written_by_its_length_along_the_axis() {
-    let (a, b, h) = (1.4e-3, 1.6e-3, 0.1e-3);
+    let (a, b, h) = (14.0e-3, 16.0e-3, 1.0e-3);
     let wire = program(&[(a, -h), (b, 0.0), (a, h)], true);
     let (doc, wire) = insert(empty(), Node::Profile(wire));
     // One number, read as turns and read as metres.
