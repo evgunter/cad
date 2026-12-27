@@ -233,6 +233,10 @@ fn reaches<N: geom_core::decision::Names, T: Decide>(row: N, x: T) -> bool {
     )
 }
 
+/// Review switch: the window as it was before the mend.
+pub static OLD_WINDOW: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+fn old_window() -> bool { static E: std::sync::OnceLock<bool> = std::sync::OnceLock::new(); *E.get_or_init(|| std::env::var_os("REV_OLD").is_some()) || OLD_WINDOW.load(core::sync::atomic::Ordering::Relaxed) }
+
 /// Whether `x` and `y` are definitely of the sign `away` names
 /// (`true` for positive) when multiplied.
 fn same_way<N: geom_core::decision::Names, T: Decide>(row: N, x: T, y: T, away: bool) -> bool {
@@ -634,7 +638,7 @@ impl<T: Decide> Window<'_, T> {
         let copies = |t: T, reach: T| -> Option<Vec<T>> {
             let mut at = turn.near(t, t0);
             let mut out = Vec::new();
-            while reaches(PairWindowRead::Width, t1 - (at - reach)) {
+            while if old_window() { positive(PairWindowRead::Width, t1 - (at - reach)) } else { reaches(PairWindowRead::Width, t1 - (at - reach)) } {
                 if out.len() == MAX_TURNS {
                     return None;
                 }

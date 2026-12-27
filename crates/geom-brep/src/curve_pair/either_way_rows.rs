@@ -936,3 +936,5 @@ fn a_pair_refused_on_no_margin_records_the_meeting_at_its_ends() {
     ];
     assert!(left.verdicts.ends_with(&says.map(String::from)), "{left:?}");
 }
+
+mod rev2;

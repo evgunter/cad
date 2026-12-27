@@ -1215,7 +1215,7 @@
 //! [`Unsettled::Meter`], but at a height's extreme in the gap, which
 //! escalates. No escalation prunes a candidate.
 
-mod window;
+pub(in crate::curve_pair) mod window;
 pub use window::PairWindowRead;
 
 use geom::{Azimuth, Curve3, CurveKind};
