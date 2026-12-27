@@ -152,6 +152,9 @@ In `injective::presentation_rows`, unless marked `clearance`.
 | `a_corner_enclosed_wider_than_a_joint_is_named_nowhere_in_it` | a rectangle's corner names the vertex whatever the enclosure's width, or nowhere inside one |
 | `a_side_inside_a_lines_enclosure_is_not_open` | a side is open inside a line's enclosure |
 | `a_cell_off_a_line_is_empty_only_with_nothing_facing_it_between` | a line facing the one a cell is past, or clipped by, is not looked for outside the cell's list |
+| `past_an_edges_joint_end_the_other_edge_says_what_is_behind` | past an edge's end inside a joint, a cell is read empty by the edge's line alone, or a corner's convexity is not asked |
+| `an_edge_off_the_way_to_a_line_leaves_the_cell_empty` | a facing line counts wherever its edge runs, or a curved edge anywhere does, or none does |
+| `a_cell_inside_two_facing_lines_is_presented_whole` | a line that cuts nothing off the cell is asked too |
 | `a_facing_line_is_asked_at_every_copy` | only a facing line's copy nearest the cell is asked |
 | `a_clip_drops_no_face_beside_an_unread_edge` | an edge left unread at a wide end, or at a joint, is not asked before a clip cuts |
 | `faces_that_cross_along_a_thin_line_are_not_certified` | a side is open inside a line's enclosure |
@@ -172,6 +175,21 @@ seam and at other scales. At the least ε (`1.37e-12`) six of the eight rows of
 `a_reflex_corner_on_a_cells_side` also red without `line_cut`, and
 `the_bar_on_the_meridian_plane_at_f64` with the side of a shared line read the
 wrong way round.
+
+### Rows restated in the last pass
+
+| row | asked before | asks now |
+|---|---|---|
+| `a_cell_past_one_side_of_a_slot_is_read_by_the_other` | a cell apart from the one line it lies past is not decided | it is empty, with nothing facing the line between |
+| `a_cell_past_a_reflex_corners_cut_at_the_convex_corner_its_edge_ends_on_is_vacuous` | the edge a tenth short refuses, with the notch's other line, apart from the cell, in the list | the same, with that line left out of the list: it covers the cell and reads it empty |
+| `a_touching_edge_is_not_run_on_past_a_reflex_corner` | the cell refuses, with the edge `v = 1/2` below it in the list | the same, with that edge left out, for the same reason |
+| `a_line_touches_a_cell_by_every_value_or_a_joints_width` | the widths and gaps a touch allowed | replaced by `a_cell_off_a_line_is_empty_only_with_nothing_facing_it_between` |
+| `a_side_inside_a_wide_lines_enclosure_is_not_open` | a side is open inside a line up to `4ε` wide | it is open inside none; renamed `a_side_inside_a_lines_enclosure_is_not_open` |
+| `a_straddling_cell_inside_the_joint_names_nothing` | the cell between two lines enclosed about it is presented | the same with its other line exact: with both enclosed, the cell now refuses |
+
+The helper of `a_corner_enclosed_wider_than_a_joint_is_named_nowhere_in_it` is
+split in two, so that `faces_that_cross_along_a_thin_line_are_not_certified`
+uses the half that sets the plane. What the row asks is as it was.
 
 ### What newly holds
 
@@ -282,3 +300,5 @@ The changes behind the table above were each made alone on `bcc8ae5d8b`: 49
 changes against the fast `topo` lib rows, which are 5,923 of 5,923 green
 without them. 48 are red. The other is the edge covering only to its near
 bound, which loses the bodies named under the table.
+
+The commits of this branch carry the harness's co-author trailer.

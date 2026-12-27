@@ -32108,6 +32108,122 @@ mod presentation_rows {
         }
     }
 
+    /// **Past an edge's end inside a joint, the vertex's other edge says what is
+    /// behind the line** ([`Behind`]): `V`'s ruling is enclosed `½..½ + 2ε`, the
+    /// edge on `v = ½` runs from `V` to `u = 1` with the face above it, and the
+    /// cell below it starts at `u = ½`, so a way up in its first `2ε` may miss
+    /// the edge. Convex, the other edge leaves `V` upward, and the cell is
+    /// empty. Reflex, it leaves downward with the face on its left, so the
+    /// strip is the face's: the cell is presented by it, and not read empty.
+    /// The cell across the line as well is not presented in either, as a corner
+    /// that is not convex. Red if the cell is read empty by the line alone, or a
+    /// corner's convexity is not asked.
+    #[test]
+    fn past_an_edges_joint_end_the_other_edge_says_what_is_behind() {
+        let wide = 0.5 + 2.0 * band().zero();
+        let line = Interval::from_bounds(0.5, wide);
+        let face = |pts: &[(f64, f64)]| {
+            let mut b = staircase(pts);
+            for e in &mut b.edges {
+                let on = &mut e.uses[0];
+                let iso = on.iso.as_mut().unwrap();
+                if iso.held == Axis::U && iso.at.lo() == 0.5 {
+                    iso.at = line;
+                }
+                on.image = on.image.map(|image| {
+                    image.map(|p| {
+                        if p.x.lo() == 0.5 {
+                            Point2::new(line, p.y)
+                        } else {
+                            p
+                        }
+                    })
+                });
+            }
+            b.extent = Some([(0.0, 1.0), (0.0, 1.0)]);
+            b
+        };
+        let (below, across) = ((0.25, 0.5), (0.25, 0.75));
+        let read = |b: &Boundary, near: &[usize], v| chart(&cylinder(), b, near, (0.5, 0.7), v);
+        let convex = face(&[(0.5, 0.5), (1.0, 0.5), (1.0, 1.0), (0.5, 1.0)]);
+        assert_eq!(read(&convex, &[0, 3], below), Read::Vacuous, "convex");
+        let reflex = face(&[
+            (0.0, 0.0),
+            (0.5, 0.0),
+            (0.5, 0.5),
+            (1.0, 0.5),
+            (1.0, 1.0),
+            (0.0, 1.0),
+        ]);
+        assert_eq!(
+            read(&reflex, &[1, 2], below),
+            Read::Of((0.5, wide), below),
+            "reflex: the strip"
+        );
+        assert_eq!(
+            read(&reflex, &[1, 2], across),
+            Read::Local,
+            "reflex, across"
+        );
+    }
+
+    /// **What else stands on the way to a line past the cell** ([`beyond`]), the
+    /// slot of [`side_slot`] a tenth high over the cell and its upper line
+    /// enclosed from the cell's side up. A facing line that stops short of the
+    /// cell's span is not on the way. An edge that is no line of the chart is
+    /// not read: the cell refuses where it runs there, and is empty where it
+    /// is clear of it. Red if a facing line counts wherever its edge runs, or a
+    /// curved edge does, or none does.
+    #[test]
+    fn an_edge_off_the_way_to_a_line_leaves_the_cell_empty() {
+        let s = cylinder();
+        let cell = ((0.6, 0.7), (0.4, 0.5));
+        let mut b = staircase(&[
+            (0.0, 0.0),
+            (1.0, 0.0),
+            (1.0, 0.2),
+            (0.5, 0.2),
+            (0.5, 0.52),
+            (0.3, 0.52),
+            (0.3, 0.75),
+            (1.0, 0.75),
+            (1.0, 1.0),
+            (0.0, 1.0),
+        ]);
+        b.edges[6].uses[0].iso.as_mut().unwrap().at = Interval::from_bounds(0.5, 0.55);
+        b.extent = Some([(0.0, 1.0), (0.0, 1.0)]);
+        assert_eq!(chart(&s, &b, &[6], cell.0, cell.1), Read::Vacuous, "a step");
+        for (at, want) in [(0.65, Read::Local), (3.0, Read::Vacuous)] {
+            let mut b = side_slot(-0.2, (0.0, 0.05));
+            let mut curved = rim(9, [9, 10], Axis::U, at, (at, 0.51), (at, 0.53));
+            curved.uses[0].iso = None;
+            curved.arc = Some(RunEdge::new(
+                Curve3::line(s.eval(iv0(at), iv0(0.51)), geom_core::UnitVec3::exact_z()),
+                (iv0(0.0), iv0(0.02)),
+            ));
+            b.edges.push(curved);
+            assert_eq!(chart(&s, &b, &[4], cell.0, cell.1), want, "curved at {at}");
+        }
+    }
+
+    /// **A line that cuts nothing off a cell needs nothing of the line facing
+    /// it** ([`Behind`]): a rectangle a tenth high, its low side enclosed
+    /// `0..0.2` and its high one `0..0.3`, in a cell inside both. Neither can be
+    /// told to lie past the other, and the whole cell is presented. Red if a
+    /// line that cuts nothing is asked, which refuses such a cell at any depth.
+    #[test]
+    fn a_cell_inside_two_facing_lines_is_presented_whole() {
+        let mut b = staircase(&[(0.0, 0.0), (1.0, 0.0), (1.0, 0.1), (0.0, 0.1)]);
+        for (e, high) in [(0, 0.2), (2, 0.3)] {
+            b.edges[e].uses[0].iso.as_mut().unwrap().at = Interval::from_bounds(0.0, high);
+        }
+        b.extent = Some([(0.0, 1.0), (0.0, 0.3)]);
+        assert_eq!(
+            chart(&cylinder(), &b, &[0, 2], (0.25, 0.75), (0.0, 0.2)),
+            Read::Of((0.25, 0.75), (0.0, 0.3))
+        );
+    }
+
     /// **A line facing another is asked at every copy of it** ([`beyond`]): a
     /// face all round a cylinder but for a slot, its low side `u = 3` enclosed
     /// to `3.4` and its high one `u = 3.12`. The cell about `u = 0` lists the
