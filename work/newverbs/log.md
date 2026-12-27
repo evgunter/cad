@@ -871,3 +871,5 @@ The merge cancelled the gate of the merged head, so that head's tests run as two
 - 2026-12-27: PR 11837 is on main, its gate green in every job. Parts rounded at both ends release along their axis.
 
 - 2026-12-27: PR 11786 reads MERGEABLE at 10eb0f43da8: some 390 written files, none read wrong. One test, some words and a merge of main come before it lands.
+
+- 2026-12-27: PR 11527 does not merge yet. Its third reading found offsets that finish a body crossing itself, where main refused: a wall moved out past the place where two bores cross. Drafts and shells held. The author gives the offset the pair check that the draft already has (REPORT-3.md on newverbs/review-draft-curved-probes, 39c03c154af).
