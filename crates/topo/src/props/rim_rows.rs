@@ -3,7 +3,7 @@
 #![allow(clippy::unwrap_used)]
 
 use super::*;
-use crate::construction::{Construct, FaceSurface, MefSite, MevSite};
+use crate::construction::{FaceSurface, MefSite, MevSite};
 use geom_brep::{EdgeCurveSpec, FaceSense, StatedCurve};
 use geom_core::{Size, Tol, Vec3};
 use std::f64::consts::TAU;
