@@ -1,6 +1,6 @@
 # Review of PR 11600 at ec0b4df93d, over b2e7e53df1 (FULL, letter H)
 
-**Verdict: APPROVE-WITH-FIXES.** I found no draft that answers with a wrong body: 460 served drafts were checked against a formula (380 at f64, 80 at `Interval`). What fails is the other side of the promise. Two shapes that the PR body says draft are refused in ordinary poses, some refusals give a false reason or a way through that does not work, and the page's *Not yet* table is not whole. M1 and M2 need a fix, or a row and an honest table.
+**Verdict: APPROVE-WITH-FIXES.** I found no draft that answers with a wrong body: 360 served drafts from a fuzzer were checked against a formula (280 at f64, 80 at `Interval`), and the named shapes besides. What fails is the other side of the promise. Two shapes that the PR body says draft are refused in ordinary poses, some refusals give a false reason or a way through that does not work, and the page's *Not yet* table is not whole. M1 and M2 need a fix, or a row and an honest table.
 
 Probes: `crates/sweep/tests/probes/` on `newverbs/review-draft-cone-probes` (binary `cone_probes`, opt 1). "Demonstrated" means that I ran it. ε is 1e-9 unless given.
 
@@ -41,7 +41,7 @@ The table says that a ball about the axis "drafts at f64". Pin of radius 0.5, he
 - 4°, 7°: `SweptPast`, "has no length, or runs backwards".
 - 5°, 8°: `Corner`, "the vertex would split. Recourse: draft every wall at that corner or none of them".
 
-A bar of radius 1, height 2, rise 0.618 fails the same way at 12° and 15°. The author's dome (radius 0.5, height 1, rise 0.2) serves from −20° to 15°, so the fixture was a lucky proportion. The neutral plane at the rim serves, and only the `Corner` text says so.
+A bar of radius 1, height 2, rise 0.618 fails the same way at 12° and 15°. The author's dome (radius 0.5, height 1, rise 0.2) serves from −20° to 15°, so the fixture was a lucky proportion. With the neutral plane at the rim, 3° and 5° serve. The `SweptPast` and `Corner` texts point that way; the first text says to leave the wall out.
 Related: a pointed or domed end whose cone runs out between the rim and the tip refuses rightly, but as `Corner`/`Splits`. The true reason is `RunsOut`, whose check (`draft.rs:1819`) reads the wall's old height only.
 
 ## MINOR
@@ -50,7 +50,7 @@ Related: a pointed or domed end whose cone runs out between the rim and the tip 
 
 **N2. "Select it too" is offered where the round cannot be drafted.** Demonstrated. `can_turn`, `draft.rs:1498`, asks the axis against the pull and not against the neutral plane. Rounded block, neutral plane tilted by 0.1, flats selected: "select it too". Done, that gives `RoundLeans`, "leave that wall out", which is the first refusal again.
 
-**N3. A round wall in an odd pose is sometimes undecided, after up to three minutes.** Demonstrated. Of 120 plain bars and rounded blocks turned at random, 2 refuse, the same 2 at all three ε. A bar of radius 0.01 at −2° takes 188 s at 1e-6, over the two halves of its own cone. Upright parts always served. The fuzzer agrees: 4 of 192, 5 of 143 and 7 of 145 sound drafts were `InterferenceUncertified`. No row holds this, and the PR body says only "slower and can be undecided".
+**N3. A round wall in an odd pose is sometimes undecided, after up to three minutes.** Demonstrated. Of 120 plain bars and rounded blocks turned at random, 2 refuse, the same 2 at all three ε. A bar of radius 0.01 at −2° takes 188 s at 1e-6, over the two halves of its own cone. Upright parts always served. The fuzzer agrees. Of 192, 143 and 145 tries (1e-9, 1e-6, 1.37e-12), 4, 5 and 7 were sound by the formula and came back `InterferenceUncertified`. Besides those, 2 sound ones were undecided in band at 1e-6, and 3 were `NotValid` at 1.37e-12 ("a stored boundary edge may not lie on its own face's surface"), as was 1 at `Interval`. No row holds this, and the PR body says only "slower and can be undecided".
 
 **N4. "Leave the round wall out" does not always work.** Demonstrated. `ROUND_OUT`, `draft.rs:759`.
 - An outline whose arc is tangent to one side and crosses the other: all selected gives this text. Leaving the round out gives `NeighbourTangent`, "select it too". Leaving the tangent side out as well does serve, and nothing says so.
@@ -89,7 +89,7 @@ No refusal test in the file checks *which* wall or neighbour is named, though `n
 - The Python docstring lists what is refused, without a bar that leans or one that runs out.
 
 ## Scores
-- **Structure 3/5**: `Turn`, `Taper` and `ruling` are the right shape; the opening of `tapered` is a drifted copy of `turned`.
+- **Structure 4/5**: `Turn`, `Taper` and `ruling` are the right shape; the opening of `tapered` is a drifted copy of `turned`.
 - **Test quality 3/5**: the closed forms are strong and at both scalars; the fixtures share lucky proportions, and interference of a round wall is untested.
 - **Honesty of docs 3/5**: plain and mostly true; two table lines promise more than is served, and the *Not yet* table is short.
 
