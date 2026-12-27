@@ -1,5 +1,5 @@
 //! **An edge's iso family is read over its own span.** The joinable
-//! vertex check (`topo::boolean::edge_join`) asks for the family of each
+//! vertex check (`topo::edge_join`) asks for the family of each
 //! edge's carrier over the edge's interval, which a spindle sheet needs
 //! (its meridian circle leaves the sheet past its apexes). Every other
 //! kind's family is the carrier's whatever part of it an edge holds, so
