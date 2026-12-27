@@ -458,6 +458,7 @@ which is what actually moves the number.
 | dihedral_side.rs (`chart_station_jets`, an edge running along a line: which side its loop's material lies on; through `dihedral::decide_nonzero`) | wedge_chart_loop_side | `±b · ‖S_y‖ · reach/‖τ‖`, the loop's left across the line (the tangent's along-line component rotated, signed by the half-edge's walk), metered and levered as the crossing | m | OK (a signed length on the nonzero door: its sign and the face's sense pick the span the face lies in; zero, in band, or a walk whose half-edge is unknown escalates at `WedgeRung::Normal`) |
 | edge_wedge.rs (`StationStop::escalation`, a spline face given no image of a station on its chart) | wedge_chart_image | none: the kernel holds no value, so an unreadable margin goes through `dihedral::decide_positive` (`dihedral_side::unread`), which logs it and never classifies it positive | — | OK (nothing is decided: the fold escalates at `WedgeRung::Image`, which check 4 reports as a limit of the kernel) |
 | edge_wedge.rs (`WedgeWalk::covers`, a crease every station beside a spline face agrees on, its sign carried across each span) | wedge_chart_span | `Margin::levered(max over the span's stations s of (x_s·(1 − Θ²/2) − w⊥_s·Θ) − (Δn₊ + Δn₋), arm)`: one station at an edge's end span, two between stations; `x_s` the station's `|(n̂₊ × n̂₋)·τ̂|` and `w⊥_s` the part of `n̂₊ × n̂₋` square to `τ̂`, the least and greatest over its reads, dimensionless; `Θ = κ·L` the carrier's curvature bound (1/m) times its length bound over the span (m), the angle its tangent turns, dimensionless; `Δn` how far each face's unit normal turns over the span in radians (a spline chart's shape-operator norm in 1/m times the path its image's boxes carry in m; an analytic face's `L/(ρ − ε)`), dimensionless; levered at the stations' least folded arm, metres. Unreadable where a face has no bound over the span (`dihedral_side::unread`), and for a seam or a wedge end beside a spline face, which no span carries | m | OK (decided positive through `dihedral::decide_positive`: the crease's sign carries over the span; otherwise the fold escalates at `WedgeRung::Span` with this margin, which check 4 reads as an unmarked edge with no class and no finding) |
+| contact.rs (`touch`) | ContactRead::Touch / ContactRead::TouchStraddle | the reader door's question (`geom_core::k_stats::asked_bare`), under the first name alone: whether a sine's magnitude over a stretch is zero at the reach, Zero yes and Positive no, answered by its bound at the reach's two bounds (`decide_at_reach`, which decides under the same name) or by its form's identity (F84). The margin is the attempt's: the sine, dimensionless, levered at a bound of the reach, metres. An escalation keeps the attempt's margin and finality; one whose two bounds disagree goes to the caller as `TouchStraddle` | m | OK (an angle times its lever arm) |
 | contact.rs (`PosedRow::of`, which way an edge runs along the row of a spline wall it shares; through `dihedral::decide_nonzero`) | contact_row_way | `Σⱼ (clampⱼ(u₁) − clampⱼ(u₀)) · sⱼ` over the row's knot spans `j`: `u₀`, `u₁` the row's parameters at the edge's two ends, `clampⱼ` to the span, `sⱼ` the row's greatest speed over it (`span_speed_upper_bounds`, metres a parameter) | m | OK (a signed length, a bound from above on the length the edge runs: its sign is the way along the row; zero or in band escalates) |
 | contact.rs (`EdgeSpans::place`, two breakpoints' places on an edge, of the edge's curve, of either wall's row, or an end of the edge; through `dihedral::decide`) | contact_row_span | `Σⱼ (clampⱼ(b) − clampⱼ(a)) · sⱼ` over the edge's knot spans `j`, `a` and `b` the two parameters, `sⱼ` the edge's greatest speed over the span (metres a parameter) | m | OK (a signed length, bounded from above: positive puts them apart, zero makes them one place, and in band the cut between them is open and is read in every order) |
 | contact.rs (`spans_within`, that the edge runs past the band along its spline carrier; through `dihedral::decide`) | contact_row_span | the same stretches summed over every span; which of the stretches at its ends are read is a choice, flag F68 | m | OK (a length no less than zero, bounded from above: positive reads the carrier; zero or in band escalates) |
@@ -632,8 +633,8 @@ which is what actually moves the number.
 | boolean/reduce.rs (`bool_conic_curved_clearance`'s ARC half) | bool_conic_curved_clearance | `geom_brep::conic_arc_residual_range`: a hull of `implicit_residual` samples (m) widened by the chord-dip charge `f2·h²/8`, `f2` in **m/rad²** and `h` in rad — a residual's second derivative with respect to an ANGLE, so the product is a length and the comparand stays a length | m | OK |
 | geom-brep/implicit.rs (`circle_residual_curvature_bound`, `circle_arc_residual_range`) | — (no funnel call; the comparand is built here and decided at the row above) | `f2` is `|(d²)″|/2r`: `(d²)″` is m²/rad² over the `2r` linearization, giving **m/rad²**; the returned range is m | m/rad² and m | OK |
 | geom-brep curve_face/conic_quadric.rs (`conic_quadric_roots`, the arm switch) | curve_face_pose_second_harmonic | `A₂ = \|(c₂, s₂)\|`, the second harmonic's amplitude of the `/2r` residual (`geom_brep::ConicHarmonics`); on a circle against a wall `(ρ·sin α)²/4r` | m | OK |
-| geom-brep curve_face/conic_quadric.rs (first-harmonic arm, through `circle_roots::first_harmonic_roots`; not a circle against a sphere) | curve_face_pose_noise / _coaxial / _first_extreme / _first_root_slack | the harmonics are the `/2r` residual itself (`geom_brep::conic_cylinder_harmonics`, `conic_sphere_harmonics`): noise = rounding of the m² term bound over `2r`, plus the dropped second harmonic `A₂` (m); `A₁`; the extremes `c₀ ∓ A₁`, and a constant residual's `c ∓ s` with its spread `s = A₁ + noise` (`constant_residual_roots`); the root's arc slack `speed_hi·noise/√(A₁² − c₀²)`, m·m/m | m | OK |
-| geom-brep curve_face/conic_quadric.rs (first-harmonic arm, a circle against a sphere, `A₂ ≡ 0`) | curve_face_pose_noise / _coaxial / _first_extreme / _first_root_slack | the extremes are the `/2r` residual's own (`geom_brep::circle_sphere_harmonic`): noise = the larger of the extremes' error bounds, each a running rounding bound plus the frame's orthonormality charge `(|e|² + ρ²)·‖GᵀG − I‖/2r` (m); `A₁ = (hi − lo)/2`; the factored extremes `(D∓ − r)(D∓ + r)/2r`, and a constant residual's `c ∓ s` with `s = A₁ + noise`; the root's arc slack `ρ·(δR/√(−lo·hi) + δφ + τ·NOISE_ULPS·u/2)`, `δR = (hi·δlo − lo·δhi)/(hi − lo)` (m) and `δφ` the phase's error (rad) | m | OK |
+| geom-brep curve_face/conic_quadric.rs (first-harmonic arm, through `circle_roots::roots_between_extremes`; not a circle against a sphere) | curve_face_pose_noise / _coaxial / _first_extreme / conic_quadric_sub_side | the harmonics are the `/2r` residual itself (`geom_brep::conic_cylinder_harmonics`, `conic_sphere_harmonics`): noise = rounding of the m² term bound over `2r`, plus the dropped second harmonic `A₂` (m); `A₁`; the extremes `c₀ ∓ A₁`, and a constant residual's `c ∓ s` with its spread `s = A₁ + noise` (`constant_residual_roots`); side: the surface's `implicit_residual` at the placed root (m) | m | OK |
+| geom-brep curve_face/conic_quadric.rs (first-harmonic arm, a circle against a sphere, `A₂ ≡ 0`) | curve_face_pose_noise / _coaxial / _first_extreme | the extremes are the `/2r` residual's own (`geom_brep::circle_sphere_harmonic`): noise = the larger of the extremes' error bounds, each a running rounding bound plus the frame's orthonormality charge `(|e|² + ρ²)·‖GᵀG − I‖/2r` (m); `A₁ = (hi − lo)/2`; the factored extremes `(D∓ − r)(D∓ + r)/2r`, and a constant residual's `c ∓ s` with `s = A₁ + noise` | m | OK |
 | geom-brep curve_face/conic_quadric.rs (ladder, through `geom_brep::half_angle::half_angle_roots_past`) | conic_quadric_ladder_noise / _pole / _pole_conditioning / _sub_clear / _sub_monotone / _sub_side / _sub_width | `noise / f_per_metre` with `F` the residual itself (`f_per_metre = 1`); the residual at the pole; `b·(\|F(pole)\| − κA)/A`, the semi-minor speed times a ratio of residuals; the subdivision's residual bounds and piece widths at the top speed (m) | m | OK |
 | geom-brep curve_face/conic_quadric.rs (ladder's quartic, `geom_brep::quartic::depressed_quartic_roots`) | conic_quadric_disc / _shape / _depth / _odd / _split / _split_lead | the ladder's coefficients in the root variable `τ = 2b·t` (a length; a circle's `2ρ·t`), each over the power of the lever `2b` that makes it a length (`Δ`/lever¹¹, `p`/lever, `D`/lever³, `q̂`/lever², factor discriminants/lever) | m | OK |
 | geom-brep curve_face/circle_torus.rs (coaxial arm, through `circle_roots::constant_residual_roots`) | curve_face_pose_torus_constant | the torus `implicit_residual` at `θ = 0`, `(g² − r²)/2r`, `∓` its spread `2δ(g₀ + 2δ)/r` with `δ = offset + √2·tilt` (both m), a length times a ratio of lengths | m | OK |
@@ -3755,14 +3756,19 @@ Notes (verified honest, kept for the design conversation):
   (`geom-brep/src/contact.rs` `bound_or_identity`), a contact that the turn
   bound reads instead (`contact_over`), a shorter road that does not answer
   (`curve_pair/pose.rs` `first_road`), the one-curve reading of a pair of
-  conics that is parted or not in one plane (`conic_conic`), and a gap that
-  refutes nothing (`locus.rs` `definite_over_in_band`).
+  conics that is parted or not in one plane (`conic_conic`), a gap that
+  refutes nothing (`locus.rs` `definite_over_in_band`), and a parameter's
+  place that chooses a road (`curve_pair/walk.rs` `place_choosing`).
 
   **Kind: answer.** The answer is the reading's that is taken, by its own
-  record. The one left was undecided, or does not bear on it. That rests on
+  record, or, where `bound_or_identity` runs inside a question (`contact.rs`
+  `touch`), by the question's. The one left was undecided, or does not bear on it. That rests on
   another being taken, in each of these: every caller of `first_road` goes
-  on to a longer reading, and whatever is read after a contact not taken is
-  recorded by itself.
+  on to a longer reading, whatever is read after a contact not taken is
+  recorded by itself, and the road that a place chooses reads its own: a
+  shared run's witness reads its two places again, two spans that share none
+  are walked, and a part of one is read by whether it leaves its cut
+  (`leaves`) or by where it comes back to it (`returns`).
 
   **Carried as `k_stats::Sealed::dropped_under("F84")`.**
 
@@ -3989,3 +3995,34 @@ Notes (verified honest, kept for the design conversation):
   **Carried as `k_stats::unlogged("F97", ..)`**, one scope a face; its K
   samples reach the sink under their own names. Not a `decide_flagged` site;
   `LEDGER_FLAGGED_SITES` does not move.
+
+- **F98** (added by BOXFINISH's reading of a loft's edge that a plane cuts)
+  `geom-brep/src/pcurve_cache.rs` `escape`, under `IsoImageRead::Inside`:
+  whether a gap past an end is written as zero or as `max(gap, 0)`. It is
+  zero where the gap is shown closed, which holds at every member of a box.
+  A gap not shown closed keeps the `max`, which is zero at each member whose
+  own gap is closed. Whether the escape is within the band is decided after
+  it, on the record (`IsoImageRead::Domain`, `ArcSpan`), and reads one
+  number either way.
+
+  **Kind: spelling.** The two are one number wherever a member could take
+  either.
+
+  **Carried as `k_stats::respell(.., "F98")`.** Not a `decide_flagged` site;
+  `LEDGER_FLAGGED_SITES` does not move.
+
+- **F99** (added by BOXFINISH's reading of a tangent contact over a box)
+  `topo/src/boolean/contact_verify.rs` `at_both_ends`: the tangent table at the
+  near end of a run that is an enclosure, where the far end's answers alike and
+  records the same verdicts and marks. Logged, the box would hold two tables
+  where each member holds one, and no width of box would agree with it.
+
+  **Kind: answer.** The far end's table stands on the record whole, with what it
+  left in band, and says what the dropped one said, name for name and sign for
+  sign. A longer run moves every reading that the run levers one way, so a member
+  whose run lies between the two records that table too. Where the two answer
+  alike and record apart, nothing is dropped.
+
+  **Carried as `k_stats::Sealed::dropped_under("F99")`**; the dropped run's K
+  samples go with it. Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does
+  not move.
