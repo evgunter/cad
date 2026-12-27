@@ -142,7 +142,7 @@ fn show_all(what: &str, doc: &ProfileDoc, ev: &Evaluation<f64>, at: RecipeNodeId
     eprintln!("== {what} (node {at:?})");
     for (n, k) in faces(ev, at) {
         let a = about(doc, at, &n);
-        let s = match &a { Ok(c) => match &c.origin { Origin::Pose(v, r) => format!("AXIS {v:?} {r:?} maps {:?}", c.maps), Origin::Minted(_) => "own".into(), }, Err(e) => e.clone() };
+        let s = match &a { Ok(c) => match &c.origin { Origin::Pose(v, r) => format!("AXIS {v:?} {r:?} maps {:?}", c.maps), Origin::Minted(_) => "own".into(), other => format!("{other:?}") }, Err(e) => e.clone() };
         if s != "own" || k == EntityKind::Face { eprintln!("  {k:?} {:?} -> {s}", n.path); }
     }
 }
@@ -176,7 +176,7 @@ fn p2_who_has_an_axis() {
     let (doc, cut) = insert(doc, Node::Subtract { from: cr.into(), tool: cd.into() });
     show_all("cut", &doc, &eval(&doc), cut);
     let (doc, far) = fixture::in_world(doc, Operand::output(disc, 0), &editor_core::test_support::shift([9e-3, 0.0, 0.0]));
-    let (doc, un) = insert(doc, Node::Union { members: Bodies::spelled(vec![BodyRead::plain(cut.into()), BodyRead::plain(far.into())]) });
+    let (doc, un) = insert(doc, Node::Union { members: Bodies::spelled(vec![BodyRead::plain(Operand::from(cut)), BodyRead::plain(Operand::from(far))]) });
     show_all("union", &doc, &eval(&doc), un);
 }
 
@@ -202,4 +202,138 @@ fn p3_members_and_copies_are_told_apart() {
         let r = std::panic::catch_unwind(|| insert(doc.clone(), Node::Mirror { body: Operand::output(rod, 0).into(), plane: editor_core::pose::RoleRead::through(Operand::Var(own), role) }));
         match r { Ok((doc, m)) => show_all(&format!("mirror {role:?}"), &doc, &eval(&doc), m), Err(_) => eprintln!("mirror {role:?} refused") }
     }
+}
+
+/// A section drawn on a frame turned and moved in the world, in the stances a
+/// profile has: the axis output is as far from every corner as was drawn, at both ends.
+#[test]
+fn p4_on_a_turned_and_moved_frame() {
+    let mut bad = 0;
+    for hand in [1.0, -1.0] {
+        for across in [false, true] {
+            let doc = empty();
+            let at = [(Coord::slide(TargetAxis::X), len(0.31)), (Coord::slide(TargetAxis::Y), len(-0.17)), (Coord::spin(TargetAxis::X), ang(0.7)), (Coord::spin(TargetAxis::Z), ang(-0.4))];
+            let bundle = Placed::of(&doc, Vec::new(), at.to_vec()).bundle();
+            let (doc, datum) = insert(doc, Node::datum(Operand::Var(VarId::WORLD), bundle));
+            let turned = Operand::output(datum, 0);
+            let mut prog = program(&[(4.5e-3, -5e-4), (5.5e-3, -5e-4), (5.5e-3, 5e-4), (4.5e-3, 5e-4)], true);
+            prog.on = Some(DrawnOn { frame: turned, faces: Vec::new() });
+            let (doc, s) = insert(doc, Node::Profile(prog));
+            let (stance, climb, at) = if across {
+                (ScrewStance::Across { at: len2([1e-3, 2e-3]) }, 0.08 * hand, (1e-3, 2e-3))
+            } else {
+                (ScrewStance::Beside { axis: line(SketchAxis::Y, 0.3e-3, 0.0, 0.2).into() }, 2e-3 * hand, (0.3e-3, 0.0))
+            };
+            let (doc, w) = insert(doc, sweep(s, stance, climb, ScrewExtent::Turns(scl(0.3))));
+            let ev = eval(&doc);
+            if let Some(e) = fixture::own_failure(&ev, w) { eprintln!("hand {hand} across {across}: {e}"); bad += 1; continue; }
+            let axis = Operand::output(w, 1);
+            let corners: Vec<StableName> = fixture::table(&ev, w).iter().map(|(n, _)| n.clone()).filter(|n| matches!(n.path.as_slice(), [RoleSeg::CapVertex(..)])).collect();
+            let mut d = doc; let mut ms = vec![];
+            for c in &corners {
+                let (n, r) = fixture::step(d, DocEdit::InsertNode { node: Box::new(Node::Measure { primitive: MeasurePrimitive::Distance { a: axis.clone(), b: SitedRef::new(w, c.clone()).into() } }), fresh: Vec::new() });
+                d = n; ms.push((c.clone(), r.unwrap()));
+            }
+            let ev = eval(&d);
+            let mut got: Vec<(String, f64)> = ms.iter().map(|(c, m)| (format!("{:?}", c.path), match &ev.value(*m).unwrap_or_else(|| panic!("{:?}", fixture::own_failure(&ev, *m).map(|e| e.to_string()))).payload { ValuePayload::Measure { value, .. } => *value, _ => f64::NAN })).collect();
+            got.sort_by(|a, b| a.1.total_cmp(&b.1));
+            let u = (-(0.2f64).sin(), (0.2f64).cos());
+            let mut want: Vec<f64> = [(4.5e-3, -5e-4), (5.5e-3, -5e-4), (5.5e-3, 5e-4), (4.5e-3, 5e-4)].iter().map(|&(x, y): &(f64, f64)| {
+                let (dx, dy) = (x - at.0, y - at.1);
+                if across { dx.hypot(dy) } else { (dx * u.1 - dy * u.0).abs() }
+            }).flat_map(|v| [v, v]).collect();
+            want.sort_by(f64::total_cmp);
+            let off = got.iter().zip(&want).map(|(g, w)| (g.1 - w).abs()).fold(0.0, f64::max);
+            eprintln!("hand {hand} across {across}: worst {off:e} of {} corners", got.len());
+            if off > 5e-9 || got.len() != 8 { bad += 1; eprintln!("  BAD {got:?} want {want:?}"); }
+        }
+    }
+    assert_eq!(bad, 0);
+}
+
+fn with_disc(axis: Pose2Def<Formula>) -> (ProfileDoc, RecipeNodeId, RecipeNodeId, RecipeNodeId, RecipeNodeId) {
+    let low = 2.459e-3;
+    let pts = [(3e-3, 0.0), (3e-3, 0.125 * P), (low, 0.4375 * P), (low, 0.6875 * P), (3e-3, P)];
+    let (doc, s) = insert(empty(), Node::Path(program(&pts, false)));
+    let (doc, rod) = insert(doc, sweep(s, ScrewStance::Around { axis: axis.into() }, P, ScrewExtent::Length(len(1.5 * P))));
+    let half = program(&[(7e-3, 0.9 * P), (12e-3, 0.9 * P), (12e-3, 2.0 * P), (7e-3, 2.0 * P)], true);
+    let (doc, p) = insert(doc, Node::Profile(half));
+    let (doc, disc) = insert(doc, Node::Revolve { profile: p.into(), axis: line(SketchAxis::Y, 7e-3, 0.0, 0.0).into(), angle: ang(TAU) });
+    let space = doc.operand_space(&Operand::output(rod, 0)).unwrap();
+    let placed = Placed { mates: vec![fixture::same(Operand::output(disc, 1), Operand::output(rod, 1))],
+        values: vec![(Coord::SLIDE, Formula::zero(Dimension::Length)), (Coord::SPIN, Formula::zero(Dimension::Angle))] };
+    let (doc, copy) = insert(doc, Node::place(BodyRead::plain(Operand::output(disc, 0)), Operand::Var(space), placed.bundle()));
+    let (doc, cut) = insert(doc, Node::Subtract { from: Operand::output(rod, 0).into(), tool: Operand::output(copy, 0).into() });
+    (doc, s, rod, copy, cut)
+}
+fn vol(ev: &Evaluation<f64>, at: RecipeNodeId) -> f64 {
+    if let Some(e) = fixture::own_failure(ev, at) { eprintln!("   fails: {e}"); return f64::NAN; }
+    let tol = Tol::witness();
+    let body = topo::test_support::finished("v", crate::corpus::body_of(ev, at), tol);
+    topo::mass_properties(&body, tol, topo::test_support::pinned_resolution(tol)).unwrap().enclosure.volume
+}
+fn verts(ev: &Evaluation<f64>, at: RecipeNodeId) -> Vec<[u64; 3]> {
+    if fixture::own_failure(ev, at).is_some() { return vec![] }
+    let body = crate::corpus::body_of(ev, at);
+    let t = fixture::table(ev, at);
+    let mut v: Vec<_> = t.iter().filter(|(n, _)| n.kind == EntityKind::Vertex).map(|(n, _)| fixture::key_of(t, "v", n)).filter_map(|k| match k { EntityKey::Vertex(v) => Some(topo::readback::vertex_point(&body, v).unwrap()), _ => None }).map(|p| [p.x.to_bits(), p.y.to_bits(), p.z.to_bits()]).collect();
+    v.sort(); v
+}
+/// The mated disc after an edit, over a prior run, stands where a fresh run puts it.
+#[test]
+fn p5_an_edit_over_a_prior_run_moves_what_reads_the_axis() {
+    let (doc, _s, rod, copy, cut) = with_disc(line(SketchAxis::Y, 0.0, 0.0, 0.0));
+    let ev = eval(&doc);
+    eprintln!("cut {:e}", vol(&ev, cut));
+    for (what, slot, value) in [
+        ("slide x", SlotId::AxisLine(LineMove::SlideX), len(0.05e-3)),
+        ("slide y", SlotId::AxisLine(LineMove::SlideY), len(0.4e-3)),
+        ("length", SlotId::ScrewLength, len(1.7 * P)),
+        ("climb", SlotId::Climb, len(-P)),
+    ] {
+        let d = fixture::step(doc.clone(), DocEdit::SetParam { node: rod, slot, value: SlotValue::Formula(value), fresh: vec![] }).0;
+        let fresh = eval(&d);
+        let memo = fixture::run_with_prior(&d, &ev);
+        let back = load(&save(&d, Tol::witness()).unwrap(), Tol::witness()).unwrap();
+        for at in [rod, copy, cut] {
+            assert_eq!(verts(&fresh, at), verts(&memo, at), "{what} {at:?}");
+            assert_eq!(verts(&fresh, at), verts(&eval(&back), at), "{what} {at:?} saved");
+        }
+        eprintln!("{what}: rod {:e} cut {:e} disc moved {}", vol(&fresh, rod), vol(&fresh, cut), verts(&fresh, copy) != verts(&ev, copy));
+    }
+}
+
+/// Rows that two walls share an axis, asked of the door, and whether it proves them.
+#[test]
+fn p6_false_rows_of_one_axis() {
+    let coax = |a: (VarId, StableName), b: (VarId, StableName)| NamedCoincidence {
+        cells: vec![NamedCell::Entity { input: a.0, name: a.1 }, NamedCell::Entity { input: b.0, name: b.1 }],
+        origin: RowOrigin::Node, relation: topo::Relation::Coaxial, site: topo::DecisionSite::CarrierLadder,
+        margin: geom_core::MarginDiag::value(0.0), discharge: topo::Discharge::Numeric };
+    let wall = |ev: &Evaluation<f64>, at| fixture::table(ev, at).iter().map(|(n, _)| n.clone()).filter(|n| n.kind == EntityKind::Face && format!("{:?}", n.path).contains("Lateral")).collect::<Vec<_>>();
+    // Two rods, one about y and one a millimetre off; then on one written line.
+    for dx in [1e-3, 0.0] {
+        let (doc, a) = thread(empty());
+        let low = 2.459e-3;
+        let pts: Vec<_> = [(3e-3, 0.0), (3e-3, 0.125 * P), (low, 0.4375 * P), (low, 0.6875 * P), (3e-3, P)].iter().map(|&(r, y)| (r + dx, y)).collect();
+        let (doc, s) = insert(doc, Node::Path(program(&pts, false)));
+        let (doc, b) = insert(doc, sweep(s, ScrewStance::Around { axis: line(SketchAxis::Y, dx, 0.0, 0.0).into() }, P, ScrewExtent::Turns(scl(1.5))));
+        let (doc, ca) = fixture::place(doc, a);
+        let (doc, cb) = fixture::place(doc, b);
+        let (doc, un) = insert(doc, Node::Union { members: Bodies::spelled(vec![BodyRead::plain(Operand::from(ca)), BodyRead::plain(Operand::from(cb))]) });
+        let ev = eval(&doc);
+        let rows = [coax((fixture::out(&doc, ca), wall(&ev, a)[0].clone()), (fixture::out(&doc, cb), wall(&ev, b)[0].clone()))];
+        eprintln!("two rods {dx}: {:?}", crate::coincidence_door::proofs(&doc, un, &rows).iter().map(|p| matches!(p, Proof::Structural(_))).collect::<Vec<_>>());
+    }
+    // Two members of a row, and one member with itself.
+    let (doc, rod) = thread(empty());
+    let (doc, k, row) = fixture::linear(doc, rod, [1.0, 0.0, 0.0], 9e-3, 2);
+    let ev = eval(&doc);
+    let w = wall(&ev, rod)[0].clone();
+    let (doc, un) = insert(doc, Node::Union { members: Bodies::spelled(vec![BodyRead::plain(Operand::from(row))]) });
+    let input = fixture::out(&doc, row);
+    let at = |i| (input, fixture::in_copy(row, k, i, w.clone()));
+    let p = crate::coincidence_door::proofs(&doc, un, &[coax(at(0), at(1)), coax(at(0), at(0))]);
+    eprintln!("members 0-1, 0-0: {:?}", p.iter().map(|p| matches!(p, Proof::Structural(_))).collect::<Vec<_>>());
+    assert!(!matches!(p[0], Proof::Structural(_)), "two members of a row stand nine millimetres apart");
 }
