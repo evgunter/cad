@@ -185,3 +185,5 @@ PR 11769: byte 207, 2026-12-27T00:24Z, arm OF. Protocol 1a8bbd3642. Both run as 
 PR 11774 (a spheroid face of any loops, volume and area): letter H, tier **dual**, as its dispatch said (2026-12-26T22:10Z); logged 2026-12-27T01:11:42Z, before any draw. Frozen head 68ea8f08d9, base main.
 
 PR 11774: byte 111, 2026-12-27T01:11:43Z. Protocol 1a8bbd3642.
+
+PR 11774: g5 (R1, Opus) created and started 01:12Z as a cloud session; z2 (R2, Fable) created 01:12Z, refused a machine (container limit), asked again 01:21Z.
