@@ -309,6 +309,10 @@ fn read_back(kind: &ReplayErrorKind<f64>) -> Option<bool> {
     }
 }
 
+/// What a sound landing read rounds to, in ulps of its magnitude: this
+/// row's oracle. The rounding reach is where that many reach `(K − 1)·ε`.
+const LANDING_ULPS: f64 = 16.0;
+
 /// **No arc mode's sound arc is refused by the read-back where the
 /// scene resolves it**: drawn arcs up to four times the magnitude at
 /// which a landing read's 16 ulps reach ε, by every mode. A defect
@@ -320,7 +324,7 @@ fn read_back(kind: &ReplayErrorKind<f64>) -> Option<bool> {
 fn the_read_back_refuses_no_sound_arc_the_scene_resolves() {
     let mut rng = test_utils::fuzz::start("arc_read_back_sweep");
     let eps = tol().get().eps;
-    let resolved = eps / (profile::READ_BACK_LANDING_ULPS * ULP);
+    let resolved = eps / (LANDING_ULPS * ULP);
     let mut tally: std::collections::BTreeMap<&str, [usize; 3]> = Default::default();
     let mut found: Vec<String> = Vec::new();
     for _ in 0..test_utils::fuzz::scaled(40) {
@@ -358,13 +362,11 @@ fn the_read_back_refuses_no_sound_arc_the_scene_resolves() {
                     "{}: the read-back found a defect: {refusal}",
                     what()
                 )),
-                Some(false) if profile::READ_BACK_LANDING_ULPS * arc.magnitude() * ULP <= eps => {
-                    found.push(format!(
-                        "{}: a scene that resolves the read (magnitude {:e}) refused: {refusal}",
-                        what(),
-                        arc.magnitude()
-                    ))
-                }
+                Some(false) if LANDING_ULPS * arc.magnitude() * ULP <= eps => found.push(format!(
+                    "{}: a scene that resolves the read (magnitude {:e}) refused: {refusal}",
+                    what(),
+                    arc.magnitude()
+                )),
                 Some(false) => row[1] += 1,
             }
         }

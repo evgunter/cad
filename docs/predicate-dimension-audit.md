@@ -1622,11 +1622,9 @@ Flagged, NOT fixed here (dispositions):
   - an ellipse arc (`read_back_ellipse`) reads the same start, landing
     and branch under the same names: the start off the ellipse in
     metres, and ΔE levered by the greater semi-axis;
-  - and, behind a read that is off, `<read>_resolution`: the lesser of
-    the authored data's headroom `K·ε/(ulps·2⁻⁵²) − scale` and the
-    miss's clearance `miss − ulps·2⁻⁵²·scale` of the read's own
-    rounding at its stored magnitude (16 ulps for every read; the rim
-    reads' derivation is at `seg::READ_BACK_RIM_ULPS`).
+  - and, behind a read that is off, `<read>_resolution`: the run's
+    rounding reach less the magnitude the read was taken at
+    (`seg::reach_headroom`), metres. It names the refusal alone.
 
   A `Bulge` leg's authored bulge is first asked validation's own
   `segment_straightness` question (the signed sagitta,

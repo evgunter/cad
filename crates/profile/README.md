@@ -304,10 +304,34 @@ where the loop came from, and its type says that.
     the carrier it is, since the other lands exactly as well.
 
   A miss is called a kernel defect (`ArcMissesAuthoredPoint`) only where
-  the data's magnitude resolves the read and the miss clears the read's
-  own rounding. Any other is `ArcMissBelowSceneResolution`, with its
-  recourse, so a sound arc is never called a defect. Where an inline
+  the magnitude it was read at, the data's or the stored carrier's, is
+  inside the run's rounding reach. Any other is
+  `ArcMissBelowSceneResolution`, with its recourse, so a sound arc is never
+  called a defect. Where an inline
   decision already admitted a distance, the read-back leaves it out.
+
+**An arc's radius is one that the kernel reads at this tolerance**, or
+validation refuses it by name (`ArcPastRoundingReach`), wherever the loop
+came from and before anything reads its circle. The bound is the
+half-extent that the body's own carriers are held to (`crates/geom-core`'s
+README, "Stored lengths"), asked of the radius alone: no placement mends a
+radius, and nothing builds from one past it. It is 1.0 km at the least ε
+and 731 km at 1e-9, so a 1 m chord bowed by under 0.2 µm is past it at
+1e-9, and an arc whose bow is within ε is read as a line first.
+
+- **Within the bound a circle is read from its centre**, and a distance
+  off it rounds inside the band's headroom, so no reading here charges for
+  its size.
+- **Where a shallow crossing lies is not so well read.** A line or an arc
+  that meets a circle at a small angle crosses it at a place that rounds to
+  the distance's rounding over that angle. So validation may refuse, as
+  crossing its own neighbour, a loop that does not
+  ([the row](../../work/profile/a-line-arc-near-tangent-crossing-resolves-coarser-than-eps.md)).
+  It never admits one that crosses itself by more than the band for it.
+- **Which side of an arc's end a nearest point lies on is read from how
+  the distance changes at the two ends** (`seg::misses_nearest`), with no
+  division, since an arc's middle is read ever worse from its chord as the
+  arc nears a full turn.
 
 **An ellipse arc's facts are decided all at once, before anything reads
 its shape** (`seg::check_ellipse`): how flat it is says nothing of where

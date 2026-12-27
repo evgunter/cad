@@ -51,6 +51,14 @@ pub const STORED_POINT_RECOURSE: &str = concat!(
     geom_core::kernel_limit_last_resort!()
 );
 
+/// [`STORED_REACH_RECOURSE`] where a radius was asked alone, so no placement
+/// shortens it.
+pub const STORED_RADIUS_RECOURSE: &str = concat!(
+    "Recourse: draw the arc with a shorter radius, or as a straight line; or loosen the \
+     tolerance, ",
+    geom_core::kernel_limit_last_resort!()
+);
+
 /// The box's one recourse: the box bounds the model, not the tolerance,
 /// so the geometry moves.
 pub const SESSION_BOX_RECOURSE: &str =
@@ -172,8 +180,11 @@ impl PastReach {
     /// where the point keeps some.
     #[must_use]
     pub const fn recourse(&self) -> &'static str {
-        use geom::StoredPoint::{Anchor, AxisPoint, Centre, LineOrigin, PlaneOrigin, SpiricPlane};
+        use geom::StoredPoint::{
+            Anchor, AxisPoint, Centre, LineOrigin, PlaneOrigin, Radius, SpiricPlane,
+        };
         match self.what {
+            Radius => STORED_RADIUS_RECOURSE,
             Centre | AxisPoint => STORED_REACH_RECOURSE,
             PlaneOrigin | LineOrigin | Anchor | SpiricPlane => STORED_POINT_RECOURSE,
         }

@@ -39,6 +39,8 @@ pub enum StoredPoint {
     LineOrigin,
     /// The point an ellipse held on its arc is held about.
     Anchor,
+    /// No point, but a circle's radius asked alone, wherever its centre is.
+    Radius,
     /// The foot of a spiric's plane from its torus's centre: the centre
     /// moved along the plane's normal by the plane's stored stand-off.
     SpiricPlane,
@@ -51,6 +53,7 @@ impl core::fmt::Display for StoredPoint {
             Self::AxisPoint => "an axis point",
             Self::PlaneOrigin => "a plane's origin",
             Self::LineOrigin => "a line's origin",
+            Self::Radius => "a radius",
             Self::Anchor => "an ellipse's anchor",
             Self::SpiricPlane => "a spiric's plane",
         })

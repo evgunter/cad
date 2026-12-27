@@ -268,6 +268,7 @@ pub(crate) const ARC_READ_BACK_UNDECIDED_RECOURSE: &str = "move the profile near
      it as a possible kernel defect";
 
 use geom::StoresFoot;
+use geom_brep::session_box::PastReach;
 
 use crate::meeting::{MEET_ENDING, PairUnread};
 use crate::seg::{
@@ -639,6 +640,15 @@ pub enum ProfileError {
     /// review fix). Split the arc at another vertex, or close it as a
     /// full circle: one arc at one vertex (D1's full turn).
     NearFullArc(SegmentRef),
+    /// An arc's radius is past what the kernel reads at this tolerance: no
+    /// placement of the profile brings its circle within the bound that a
+    /// body's faces and edges are held to, so nothing would build from it.
+    ArcPastRoundingReach {
+        /// The offending segment.
+        at: SegmentRef,
+        /// How far past, and the ε that would read it.
+        past: PastReach,
+    },
     /// A stored arc disagrees with its own vertices: one of the three
     /// consistency checks ([`ArcCheck`]) decided it definitely off. The
     /// stored form is redundant and validation verifies it rather than
@@ -875,6 +885,7 @@ impl ProfileError {
         match self {
             Self::DegenerateSegment(at)
             | Self::NearFullArc(at)
+            | Self::ArcPastRoundingReach { at, .. }
             | Self::InconsistentArc { at, .. }
             | Self::ArcBelowSceneResolution { at, .. }
             | Self::InconsistentEllipse { at, .. }
@@ -927,6 +938,7 @@ impl ProfileError {
             | Self::EmptyLoop { .. }
             | Self::DegenerateSegment(_)
             | Self::NearFullArc(_)
+            | Self::ArcPastRoundingReach { .. }
             | Self::InconsistentArc { .. }
             | Self::ArcBelowSceneResolution { .. }
             | Self::InconsistentEllipse { .. }
@@ -955,6 +967,7 @@ impl ProfileError {
         match &mut self {
             Self::DegenerateSegment(s)
             | Self::NearFullArc(s)
+            | Self::ArcPastRoundingReach { at: s, .. }
             | Self::InconsistentArc { at: s, .. }
             | Self::ArcBelowSceneResolution { at: s, .. }
             | Self::InconsistentEllipse { at: s, .. }
@@ -1028,6 +1041,9 @@ impl fmt::Display for ProfileError {
                 "{s} is within tolerance of a full circle — split the arc at another \
                  vertex, or write the full circle as one arc at one vertex"
             ),
+            Self::ArcPastRoundingReach { at, past } => {
+                write!(f, "{at} cannot be read: {past}. {}", past.recourse())
+            }
             Self::ArcBelowSceneResolution {
                 at,
                 check,
@@ -2621,6 +2637,7 @@ fn seg_refusal<T: Real>(
         }
         SegIssue::Shape(ShapeIssue::NearFull { .. }) => ProfileError::NearFullArc(at),
         SegIssue::Shape(ShapeIssue::Escalated(source)) => escalated(source),
+        SegIssue::PastRoundingReach(past) => ProfileError::ArcPastRoundingReach { at, past },
         SegIssue::Inconsistent { check } => ProfileError::InconsistentArc { at, check },
         SegIssue::BelowSceneResolution {
             check,
@@ -2714,13 +2731,11 @@ impl Answer for Meeting {
 /// line may overlap along the one and touch along the other, and a member
 /// may read the other. Both refuse.
 ///
-/// Either order of the two segments gives one answer, but where an arc's
-/// radius is tens of kilometres or more and its turn nearly full: how such
-/// an arc's carrier meets another is read uncharged, and the two orders may
-/// round it to a crossing, a touch or nothing
-/// (`work/profile/a-near-full-arc-of-a-far-centre-reads-a-crossing-clear-one-way-round.md`).
-/// Over a box, one order may leave a reading undecided that the other does
-/// not take.
+/// Neither order of the two segments reads clear what the other reads a
+/// meeting: an arc whose carrier would round apart by more than the band is
+/// refused before it comes here (`seg::radius_within_reach`). At the band's
+/// very edge the two orders may name the kind of a meeting differently, and
+/// one may leave undecided what the other answers, as over a box.
 pub(crate) fn judge_pair<T: StoresFoot>(
     loop_segs: &[Vec<Seg<T>>],
     (li, si): (usize, usize),
@@ -3786,7 +3801,7 @@ mod pair_question_rows {
         assert_eq!(geom_core::test_support::first_parting(&all), None);
     }
 
-    /// The least admitted band, where a far centre's rounding passes it.
+    /// The least admitted band: its bound on a radius is 1,002 m.
     fn least_band() -> Band {
         let eps = test_utils::least_eps();
         Band::new(eps, 10.0 * eps).unwrap()
@@ -3949,62 +3964,63 @@ mod pair_question_rows {
         );
     }
 
-    /// **A line that crosses an arc of a far centre is no clear pair**: the
-    /// radius is 8·10⁵ m, whose rounding is ten times the least band, read here, and the
-    /// line crosses 50 nm from the arc's end, off its circle there by less
-    /// than that rounding.
+    /// **Two nearly concentric arcs are told apart by the few ε that part
+    /// them**, at the least band and up to its bound on a radius. The centres
+    /// stand `apart` from each other and the radii differ by `wider`, both in
+    /// ε. Where `wider` is the more, the circles are nested and part by the
+    /// difference; where it is the less they cross twice, both times on these
+    /// arcs, each of which turns nearly all the way round.
     ///
-    /// Red with the sides' readings uncharged
-    /// (`seg::arc_clear_of_carrier`).
+    /// Read both ways round and with either arc turned back.
     #[test]
-    fn a_crossing_near_a_far_centred_arcs_end_is_not_clear() {
-        let band = least_band();
-        let arc = Segment::Arc(Arc2 {
-            centre: Point2::new(-27_625.440_045_011_88, -802_446.866_719_368_1),
-            radius: 802_305.097_236_096_4,
-            sweep: -3.681_756_046_720_016e-8,
-        });
-        let a = (311.558_219_035_909_13, -628.312_943_629_804_1);
-        let b = (311.587_740_039_049_1, -628.313_972_202_362_5);
-        let line = (
-            (314.811_776_585_433_7, -628.424_482_325_178_4),
-            (289.664_572_977_628_2, -627.562_384_070_599_8),
-        );
-        let (got, _) = judged(
-            seg(a, b, arc, band),
-            seg(line.0, line.1, Segment::Line, band),
-            band,
-        );
-        assert!(got.is_err(), "{got:?}");
-    }
-
-    /// **Nor is a line whose own end is read beside such an arc's circle**:
-    /// it crosses the arc 11 mm inside both, the radius 10⁶ m, and starts
-    /// off the circle by less than reading its distance from the centre
-    /// rounds at.
-    ///
-    /// Red with an end's distance from a circle uncharged
-    /// (`seg::end_clear_of_circle`).
-    #[test]
-    fn a_line_that_ends_beside_a_far_centred_arc_it_crosses_is_not_clear() {
-        let band = least_band();
-        let arc = Segment::Arc(Arc2 {
-            centre: Point2::new(21_456.866_226_188_446, 986_372.231_727_422_4),
-            radius: 985_719.094_557_891_4,
-            sweep: 9.928_611_851_947_718e-8,
-        });
-        let a = (602.620_593_837_498_7, 873.762_010_125_094_1);
-        let b = (602.718_440_155_818_8, 873.759_939_592_797_3);
-        let line = (
-            (602.691_014_795_873_6, 873.760_519_939_185_8),
-            (602.620_593_837_499_4, 873.762_010_125_125_9),
-        );
-        let (got, _) = judged(
-            seg(a, b, arc, band),
-            seg(line.0, line.1, Segment::Line, band),
-            band,
-        );
-        assert!(got.is_err(), "{got:?}");
+    fn nearly_concentric_arcs_are_told_apart_by_a_few_eps() {
+        let (band, eps) = (least_band(), least_band().zero());
+        for r in [1.0, 100.0, 1000.0] {
+            for (apart, wider) in [
+                (5.0, 25.0),
+                (0.0, 13.0),
+                (25.0, 1e6),
+                (40.0, 3.0),
+                (60.0, 30.0),
+                (1e6, 5.0),
+            ] {
+                let arc = |c: (f64, f64), r: f64, from: f64, turn: f64| {
+                    let at = |t: f64| (c.0 + r * t.cos(), c.1 + r * t.sin());
+                    let centre = Point2::new(c.0, c.1);
+                    let kind = Segment::Arc(Arc2 {
+                        centre,
+                        radius: r,
+                        sweep: turn,
+                    });
+                    (at(from), at(from + turn), kind)
+                };
+                let one = arc((3.0, -2.0), r, 0.3, 5.9);
+                let two = arc((3.0 + apart * eps, -2.0), r + wider * eps, 0.2, 5.9);
+                let back = |(a, b, kind): ((f64, f64), (f64, f64), Segment<f64>)| match kind {
+                    Segment::Arc(arc) => (
+                        b,
+                        a,
+                        Segment::Arc(Arc2 {
+                            sweep: -arc.sweep,
+                            ..arc
+                        }),
+                    ),
+                    other => (a, b, other),
+                };
+                for (x, y) in [
+                    (one, two),
+                    (back(one), two),
+                    (one, back(two)),
+                    (back(one), back(two)),
+                ] {
+                    for (x, y) in [(x, y), (y, x)] {
+                        let (got, _) =
+                            judged(seg(x.0, x.1, x.2, band), seg(y.0, y.1, y.2, band), band);
+                        assert_eq!(got.is_ok(), wider > apart, "{r} {apart} {wider}: {got:?}");
+                    }
+                }
+            }
+        }
     }
 
     /// **What a pair leaves open is kept, or a box answers for a member that
@@ -4060,8 +4076,19 @@ mod pair_question_rows {
         ];
         for ends in [drawn, short(2e-4), short(5e-4)] {
             let both = read::<Interval>(ends, band).zip(read::<f64>(ends, band));
-            // A turn so near a full one is refused as it is built at a wide ε.
-            assert!(both.is_some() || band.zero() > 1e-9, "{ends:?}");
+            // A turn so near a full one is refused as it is built: at a wide ε
+            // for its gap, and at the least for its radius.
+            let radius = |i: usize| {
+                let (((x, y), turn), ((u, v), _)) = (ends[i], ends[1 - i]);
+                let turned = if turn == 0.0 {
+                    1.0
+                } else {
+                    (turn / 2.0).sin().abs()
+                };
+                (x - u).hypot(y - v) * 0.5 / turned
+            };
+            let past = radius(0).max(radius(1)) > band.stored_extent_width().get();
+            assert!(both.is_some() || past || band.zero() > 1e-9, "{ends:?}");
             let Some(((said, open), (own, _))) = both else {
                 test_utils::vacuity::stood_down(
                     "the loops of two",
