@@ -37,7 +37,8 @@ A revolved bore's rim is one whole circle, and its fit does not meet this.
 
 ## The cure
 
-Two changes, and neither alone is enough: the first alone certifies nothing over ± 1e-3, the second alone takes 16 leaves.
+Two changes, and neither alone is enough: with either one alone a union of the assembly certifies 0 of 4 leaves over ± 1e-3 at
+ε 1e-9, on main with PR 11768 in it.
 
 - **`passes`** (`topo/src/solid_contain/curved_edges.rs`) keeps the distance from the seam's line only where the longer reading,
   at the ray's closest approach, does not find the edge clear as well. Where it does, every member reads clear, one way or
@@ -46,4 +47,4 @@ Two changes, and neither alone is enough: the first alone certifies nothing over
   as wide as the box's square.
 
 A union takes the assembly in one leaf over ± 1e-3 (`a_press_fit_in_an_extruded_bore_certifies_over_the_radius_its_parts_share`,
-`editor-core`), where it certified nothing.
+`editor-core`), where main certifies nothing at ε 1e-9 and 1.37e-12, and at 1e-6 the whole in two leaves.
