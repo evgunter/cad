@@ -23,3 +23,5 @@ Dispatched 04:55Z to both, each shown the other's first report: `probe/briefs/de
 `boxfinish/briefs` at b528aa13ed3 (the seven points that the reports leave open or say differently).
 
 **Round 2, B in** (05:01Z 2026-12-27): `B-2.md` as delivered; the harness reported 319,988 tokens and 942 s for the round. A is still out.
+
+**Round 2, A in** (05:03Z 2026-12-27): `A-2.md` as delivered. Neither had seen the other's round 2.
