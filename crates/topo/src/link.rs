@@ -227,13 +227,6 @@ pub(crate) mod metric {
             Self((u.get() - w.get()).norm() * arm.length())
         }
 
-        /// **How far two planes through one point stand apart at an arm**:
-        /// the sine `lean` between them times the arm, never negative
-        /// ([`super::arc::meet`]).
-        pub(crate) fn leaning(lean: T, arm: geom_core::Lever<T>) -> Self {
-            Self(lean * arm.length())
-        }
-
         /// **A direction's offset from the plane through the cone's point
         /// of unit normal `n`, at its own extent** ([`super::Dir`]), its
         /// reaches at `side`: `Σ wᵢ(ûᵢ·n) / Σ(wᵢ / lᵢ)`, the base's point on
@@ -866,7 +859,7 @@ pub(crate) mod metric {
     }
 }
 
-use arc::{Back, Tie, Turn, first_back, turn_from, turn_order};
+use arc::{Back, Coming, Tie, Turn, first_back, turn_from, turn_order};
 use metric::{ConeReading, Distance, Reading};
 use picture::Picture;
 use shared_run::ArcEnd;
@@ -1291,7 +1284,7 @@ pub(crate) struct Bound<T: Real> {
     pub(crate) bend: Vec3<T>,
 }
 
-pub(crate) mod arc;
+mod arc;
 mod dir;
 pub(crate) use dir::Dir;
 
@@ -1806,8 +1799,15 @@ pub(crate) fn face_piece<T: Decide>(
                 })
                 .collect();
             let slit = |_| Ok::<_, TouchUnread>(Tie::FullTurn);
-            match first_back(p, m, start, backs.iter().copied(), slit, rd)? {
-                Back::At(k) => Some(backs[k]),
+            match first_back(
+                p,
+                m,
+                start,
+                backs.iter().copied().map(Coming::Along),
+                slit,
+                rd,
+            )? {
+                Back::At(k, _) => Some(backs[k]),
                 Back::FullTurn => None,
             }
         }
@@ -3619,7 +3619,7 @@ fn in_plane<T: Decide>(
 /// of its loops leaves `p`, with its edge's bend, and `back` the way the
 /// other's edge runs back from `p`, against its pass, with that edge's bend.
 /// The face lies left of `out`, about its outward unit normal `m`, as far as
-/// the first edge back it meets. Its own pass's is at half a turn, so the
+/// the first edge back it meets ([`arc::first_back`]). Its own pass's is at half a turn, so the
 /// other's comes first where it lies left of `out`; along `out` itself, where
 /// the two edges are tangent, it comes first where it bends to the left of
 /// `out`'s ([`second_order::cusp`]), the face then the horn between them.
@@ -3637,17 +3637,23 @@ pub(crate) fn ends_at_other<T: Decide>(
     (back, other): (Dir<T>, Vec3<T>),
     band: Band,
 ) -> Result<bool, TouchUnread> {
-    let rd = Reading::plain(band);
-    match Picture::turn(out, p, m, back, rd.into()).ok() {
-        Some(Sign::Positive) => Ok(true),
-        Some(Sign::Negative) => Ok(false),
-        Some(Sign::Zero) => match Picture::ahead(out, p, back, rd.into()).ok() {
-            Some(Sign::Positive) => second_order::cusp(m, (out, back), [bend, other], band)
-                .map(|cusp| matches!(cusp, second_order::Cusp::Horn)),
-            Some(_) => Err(TouchUnread::Curved(CurvedUnread::Unreadable)),
-            None => Err(TouchUnread::InBand),
-        },
-        None => Err(TouchUnread::InBand),
+    let unread = || TouchUnread::Curved(CurvedUnread::Unreadable);
+    let cusp = |_| {
+        second_order::cusp(m, (out, back), [bend, other], band).map(|cusp| match cusp {
+            second_order::Cusp::Horn => Tie::AtStart,
+            second_order::Cusp::Whole => Tie::FullTurn,
+        })
+    };
+    // The other's ray first, so that it stands for both where the two lie
+    // along each other.
+    let backs = [Coming::Along(back), Coming::Straight];
+    match first_back(p, m, out, backs, cusp, Reading::plain(band).into()) {
+        Ok(Back::At(0, Turn::Back)) => Err(unread()),
+        Ok(Back::At(0, _)) => Ok(true),
+        Ok(Back::At(..)) => Ok(false),
+        Ok(Back::FullTurn) => unreachable!("the pass's own ray back is straight back"),
+        Err(TouchUnread::PieceInBand) => Err(TouchUnread::InBand),
+        Err(why) => Err(why),
     }
 }
 
