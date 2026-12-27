@@ -13,6 +13,9 @@ use profile::{ConstructedProfile, SketchPlane};
 use step_import::{ImportOptions, StepImport, StepImportError};
 use topo::{AtRestBody, Built};
 
+/// A control point in the plane square to the rod, and its weight.
+type Pole = ([f64; 2], f64);
+
 /// A rod of radius 1 along `z` from 0 to 1, with a pocket in its wall or
 /// not, and what a file of it says.
 fn rod(pocket: bool) -> (AtRestBody<f64>, String) {
@@ -37,7 +40,7 @@ fn rod(pocket: bool) -> (AtRestBody<f64>, String) {
 
 /// The poles of a unit circle's rational arc from `from` over `sweep`, in
 /// `spans` spans: each its place, and its weight.
-fn arc(from: f64, sweep: f64, spans: u32) -> Vec<([f64; 2], f64)> {
+fn arc(from: f64, sweep: f64, spans: u32) -> Vec<Pole> {
     let half = sweep / f64::from(spans) / 2.0;
     (0..=2 * spans)
         .map(|i| {
@@ -68,7 +71,7 @@ fn printed(points: &[[f64; 3]], id: u32, out: &mut String) -> Vec<String> {
 
 /// The unit cylinder from `z` -0.5 to 1.5 as the rational surface `name`,
 /// over `arc`.
-fn band(name: &str, id: u32, arc: &[([f64; 2], f64)]) -> String {
+fn band(name: &str, id: u32, arc: &[Pole]) -> String {
     let mut out = String::new();
     let points = arc
         .iter()
@@ -90,7 +93,7 @@ fn band(name: &str, id: u32, arc: &[([f64; 2], f64)]) -> String {
 }
 
 /// `text` with every cylinder stated as the spline over `arc` instead.
-fn walled(text: &str, arc: &[([f64; 2], f64)]) -> String {
+fn walled(text: &str, arc: &[Pole]) -> String {
     let mut out = String::new();
     let mut id = 900_000;
     for line in text.lines() {
@@ -112,7 +115,7 @@ fn import(text: &str) -> Result<StepImport, StepImportError> {
 
 /// The bands: from a quarter's start or beside it, a turn, a turn and a
 /// hair in and past the file's band, and five to eight quarters.
-fn bands() -> Vec<(String, Vec<([f64; 2], f64)>)> {
+fn bands() -> Vec<(String, Vec<Pole>)> {
     let zero = Tol::witness().eps();
     [
         (0.0, TAU, 4),
@@ -173,7 +176,7 @@ fn a_rod_is_read_off_a_wall_wound_past_a_turn() {
 
 /// A rational spline through `poles` at the heights `at` gives, as the
 /// record `name`, its points from `#id` on.
-fn curve(name: &str, id: u32, poles: &[([f64; 2], f64)], at: impl Fn(u32) -> f64) -> String {
+fn curve(name: &str, id: u32, poles: &[Pole], at: impl Fn(u32) -> f64) -> String {
     let mut out = String::new();
     let points: Vec<_> = (0..)
         .zip(poles)

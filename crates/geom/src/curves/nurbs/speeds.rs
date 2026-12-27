@@ -89,9 +89,7 @@ impl<T: SpanLocate> SpeedsBySpan<T> {
     /// states no bound.
     #[must_use]
     pub fn met(&self, (a, b): (T, T)) -> usize {
-        spans_met(&self.0, |&(ends, _)| ends, (a.min(b), a.max(b)))
-            .iter()
-            .count()
+        spans_met(&self.0, |&(ends, _)| ends, (a.min(b), a.max(b))).len()
     }
 }
 
