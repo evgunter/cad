@@ -165,7 +165,7 @@ impl<T: ScalarLanes> SameCarrier<T> {
     /// checked against theirs. Its callers hand it the operands the glue
     /// read, or their carved clones.
     #[must_use]
-    pub(in crate::boolean) fn used_on(
+    pub(crate) fn used_on(
         &self,
         (a, fa): (&Body<T>, FaceKey),
         (b, fb): (&Body<T>, FaceKey),
@@ -191,7 +191,7 @@ impl<T: ScalarLanes> SameCarrier<T> {
 /// a given glue's are minted by [`Self::unread_use_on`] alone, whose call
 /// sites are counted (`scripts/gates/unread-carrier-use.sh`).
 #[derive(Clone, Debug)]
-pub(in crate::boolean) struct OneCarrierGlue<T: ScalarLanes>(Grounds<T>);
+pub(crate) struct OneCarrierGlue<T: ScalarLanes>(Grounds<T>);
 
 /// What a one-carrier glue stands on.
 #[derive(Clone, Debug)]
@@ -204,7 +204,7 @@ enum Grounds<T: ScalarLanes> {
 
 impl<T: ScalarLanes> OneCarrierGlue<T> {
     /// The face-pair door's verdict, as the glue records it.
-    pub(in crate::boolean) fn read(verdict: SameCarrier<T>) -> Self {
+    pub(crate) fn read(verdict: SameCarrier<T>) -> Self {
         Self(Grounds::Read(verdict))
     }
 
@@ -213,12 +213,12 @@ impl<T: ScalarLanes> OneCarrierGlue<T> {
     /// faces the deciding reading enclosed
     /// (`work/onedoor/a-given-one-carrier-verdict-is-used-over-faces-it-was-not-read-over.md`).
     /// Its uses are minted by [`Self::unread_use_on`] alone.
-    pub(in crate::boolean) fn given(aligned: bool) -> Self {
+    pub(crate) fn given(aligned: bool) -> Self {
         Self(Grounds::Given { aligned })
     }
 
     /// Whether the two faces' outward normals agree.
-    pub(in crate::boolean) fn aligned(&self) -> bool {
+    pub(crate) fn aligned(&self) -> bool {
         match &self.0 {
             Grounds::Read(verdict) => verdict.aligned(),
             Grounds::Given { aligned } => *aligned,
@@ -226,7 +226,7 @@ impl<T: ScalarLanes> OneCarrierGlue<T> {
     }
 
     /// The verdict a read glue holds; none for a given one.
-    pub(in crate::boolean) fn verdict(&self) -> Option<&SameCarrier<T>> {
+    pub(crate) fn verdict(&self) -> Option<&SameCarrier<T>> {
         match &self.0 {
             Grounds::Read(verdict) => Some(verdict),
             Grounds::Given { .. } => None,
@@ -239,7 +239,7 @@ impl<T: ScalarLanes> OneCarrierGlue<T> {
     /// read for; its call sites are counted
     /// (`scripts/gates/unread-carrier-use.sh`). None for a read glue,
     /// whose uses are its verdict's, and where a face does not resolve.
-    pub(in crate::boolean) fn unread_use_on(
+    pub(crate) fn unread_use_on(
         &self,
         (a, fa): (&Body<T>, FaceKey),
         (b, fb): (&Body<T>, FaceKey),
@@ -263,7 +263,7 @@ impl<T: ScalarLanes> OneCarrierGlue<T> {
 /// ([`OneCarrierGlue::unread_use_on`]); no code outside the Boolean engine
 /// names it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(in crate::boolean) struct CarrierUse {
+pub(crate) struct CarrierUse {
     aligned: bool,
     faces: [FaceKey; 2],
 }
@@ -272,7 +272,7 @@ impl CarrierUse {
     /// Whether the two faces' outward normals agree (a continuation);
     /// opposed, they rest on each other.
     #[must_use]
-    pub(in crate::boolean) const fn aligned(self) -> bool {
+    pub(crate) const fn aligned(self) -> bool {
         self.aligned
     }
 
@@ -287,7 +287,7 @@ impl CarrierUse {
     /// that call it are handed the use minted on the keys they act on
     /// (`fan::meeting`, the coincidence lump in `recl`).
     #[track_caller]
-    pub(in crate::boolean) fn on(self, fa: FaceKey, fb: FaceKey) -> Self {
+    pub(crate) fn on(self, fa: FaceKey, fb: FaceKey) -> Self {
         if self.faces != [fa, fb] {
             unreachable!(
                 "a one-carrier use checked on {:?} is acted on {:?}",
@@ -304,10 +304,7 @@ impl CarrierUse {
     ///
     /// On `Distinct`, which is no one carrier.
     #[cfg(test)]
-    pub(in crate::boolean) fn fixture_between(
-        relation: CarrierRelation,
-        faces: [FaceKey; 2],
-    ) -> Self {
+    pub(crate) fn fixture_between(relation: CarrierRelation, faces: [FaceKey; 2]) -> Self {
         Self {
             faces,
             ..Self::fixture(relation)
@@ -321,7 +318,7 @@ impl CarrierUse {
     /// On `Distinct`, which is no one carrier.
     #[cfg(test)]
     #[allow(clippy::panic)]
-    pub(in crate::boolean) fn fixture(relation: CarrierRelation) -> Self {
+    pub(crate) fn fixture(relation: CarrierRelation) -> Self {
         let aligned = match relation {
             CarrierRelation::SameOriented => true,
             CarrierRelation::SameOpposite => false,
@@ -344,6 +341,8 @@ pub enum PairVerdict<T: ScalarLanes> {
     /// Two carriers of one kind read apart at the ball's lever, with that
     /// reading. A definite sign, not shown of the two faces (module
     /// docs).
+    // The Boolean has another `Apart`, which this is not.
+    // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
     Apart(Decided),
     /// Two carriers of two kinds, which no reading compares.
     TwoKinds,
@@ -406,10 +405,7 @@ pub(super) enum Over<'a, 'b, T: ScalarLanes> {
     Held(&'a mut FaceBalls<'b, T>),
     /// The two faces and every face the verdict moves, on the moving
     /// side ([`glue_extent`]).
-    Moved(
-        crate::boolean::Operand,
-        &'a std::collections::BTreeSet<FaceKey>,
-    ),
+    Moved(geom_brep::PairSide, &'a std::collections::BTreeSet<FaceKey>),
 }
 
 /// **The face-pair reading**: the carrier ladder on the two faces'
@@ -450,7 +446,9 @@ pub(super) fn read<T: ScalarLanes>(
         },
     ];
     if let Over::Moved(side, moved) = over {
-        sides[side.index()].faces.extend(moved.iter().copied());
+        side.of(sides.each_mut())
+            .faces
+            .extend(moved.iter().copied());
     }
     let extent: PairExtent<T> = match over {
         Over::Pair => seated_extent((a, fa), (b, fb), band),
@@ -709,4 +707,4 @@ impl Answer for SplinePair {
 
 #[cfg(test)]
 #[path = "verdict_rows.rs"]
-mod rows;
+pub(super) mod rows;
