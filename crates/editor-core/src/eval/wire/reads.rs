@@ -280,7 +280,7 @@ pub(crate) fn seen_reads<'v, T: topo::AtRestPolicy + Decide>(
         .flat_map(|read| axis_profiles(doc, read).map(|profile| (read.seat, profile)))
         .map(|(seat, profile)| {
             let Some(stands) = beneath(profile) else {
-                unreachable!("a revolve that stands has its profiles in the results")
+                unreachable!("what turns a section stands on it, so the results hold it")
             };
             (seat, profile, stands)
         })
@@ -291,7 +291,8 @@ pub(crate) fn seen_reads<'v, T: topo::AtRestPolicy + Decide>(
     }
 }
 
-/// **The profiles under a read of a revolve's axis** (its port 1), which
+/// **The sections under a read of the axis a revolve or a screw turns
+/// about** (its port 1), which
 /// the axis is read off ([`super::pose`]'s `output`): the one it turns,
 /// and the one its line is of where that is another on the same frame.
 /// None for any other read.
@@ -300,8 +301,9 @@ fn axis_profiles<T: topo::AtRestPolicy + Decide>(
     read: &SeenRead<'_, T>,
 ) -> impl Iterator<Item = RecipeNodeId> {
     let (turned, drawing) = match doc.node(read.at) {
-        Some(node @ Node::Revolve { profile, .. }) if read.port == 1 => (
-            crate::eval::read_at(doc, crate::OperandSlot::Profile, *profile).ok(),
+        Some(node) if read.port == 1 && node.axis_section().is_some() => (
+            node.axis_section()
+                .and_then(|(seat, section)| crate::eval::read_at(doc, seat, *section).ok()),
             doc.axis_line(node)
                 .and_then(|(_, line)| doc.profile_of_step(line.piece()?.step)),
         ),
