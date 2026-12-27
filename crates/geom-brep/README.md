@@ -372,14 +372,17 @@ kinds its rung, and the pose then says whether a closed form serves.
   anything. Two cylinders whose axes cross, round or elliptic, are read by
   how wide each is along the common perpendicular: seen along it each is a
   strip, and the strips say whether the walls are clear, cross in one loop
-  or cross in two (`CylinderCylinderPose`).
+  or cross in two (`CylinderCylinderPose`). An elliptic cylinder and a sphere
+  or a torus are marched whole over the ball that holds the bounded one, with
+  no tangency decided ahead: a pair that touches is left to the march, which
+  refuses what it cannot account for (`EllipticMarchedPose`).
 - *Not built*: a spindle torus with anything
   (`work/spiricarm/a-spindle-sheet-has-no-section-with-anything.md`);
   a spheroid with a plane
   (`work/ovoid/a-plane-cuts-a-spheroid-by-pulling-the-plane-back-through-the-stretch.md`)
   or with a curved surface
   (`work/ovoid/a-spheroid-face-has-no-offset-blend-or-section-with-a-curved-face.md`);
-  an elliptic cylinder with a curved surface that is not a cylinder
+  an elliptic cylinder with a cone or a spline
   (`work/lathe/an-elliptic-cylinder-has-no-section-with-a-curved-surface.md`),
   and with a cylinder of either kind on a parallel axis
   (`work/lathe/two-elliptic-cylinders-on-parallel-axes-have-no-section.md`)

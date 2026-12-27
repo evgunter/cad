@@ -443,7 +443,11 @@ fn the_unbuilt_doors_refuse_the_kind() {
                 geom_brep::route(x, y).implemented,
                 matches!(
                     other,
-                    SurfaceKind::Plane | SurfaceKind::Cylinder | SurfaceKind::EllipticCylinder
+                    SurfaceKind::Plane
+                        | SurfaceKind::Cylinder
+                        | SurfaceKind::EllipticCylinder
+                        | SurfaceKind::Sphere
+                        | SurfaceKind::Torus
                 ),
                 "{x:?} × {y:?}"
             );

@@ -3626,7 +3626,8 @@ fn rides_carried<T: crate::props::AtRestPolicy>(
             | P::PlaneSphere(_)
             | P::SphereSphere(_)
             | P::PlaneCylinder(_)
-            | P::PlaneElliptic(_) => true,
+            | P::PlaneElliptic(_)
+            | P::EllipticMarched(_) => true,
             // A cone pair the value reads elsewhere, listed through its
             // door: its open conic carries nothing, and the carry refuses
             // it by name (`GermSectionOpenConic`), with no plane wall lane

@@ -132,6 +132,7 @@ pub mod cones;
 pub mod conic_pairs;
 pub mod cylinders;
 pub mod door_value;
+pub mod elliptic_marched;
 pub mod gap;
 pub mod plane_cone;
 pub mod plane_torus;
@@ -151,6 +152,7 @@ pub use cylinders::{
     CcDecision, CcNode, CcStance, CylinderCylinderPose, RegionPlacement, Silhouette,
 };
 pub use door_value::{DoorForm, DoorPose};
+pub use elliptic_marched::EllipticMarchedPose;
 pub use gap::Gap;
 pub use plane_cone::PlaneConePose;
 pub use plane_torus::{
@@ -1423,6 +1425,8 @@ pub enum PairPose<T: Real> {
     PlaneCylinder(PlaneCylinderPose<T>),
     /// Plane × elliptic cylinder.
     PlaneElliptic(PlaneEllipticPose<T>),
+    /// Elliptic cylinder × sphere or torus.
+    EllipticMarched(EllipticMarchedPose<T>),
     /// Plane × cone.
     PlaneCone(PlaneConePose<T>),
     /// A cone pair the value reads elsewhere, listed through its door
@@ -1451,6 +1455,7 @@ impl<T: Real> PairPose<T> {
             | Self::SphereSphere(_)
             | Self::PlaneCylinder(_)
             | Self::PlaneElliptic(_)
+            | Self::EllipticMarched(_)
             | Self::PlaneCone(_)
             | Self::Door(_) => None,
         }
@@ -1495,6 +1500,7 @@ impl<T: Decide> PairPose<T> {
             Self::SphereSphere(p) => p.operands(),
             Self::PlaneCylinder(p) => p.operands(),
             Self::PlaneElliptic(p) => p.operands(),
+            Self::EllipticMarched(p) => p.operands(),
             Self::PlaneCone(p) => p.operands(),
             Self::Door(p) => p.operands(),
         }
@@ -1532,6 +1538,7 @@ impl<T: Decide> PairPose<T> {
             Self::SphereSphere(p) => p.ball(),
             Self::PlaneCylinder(p) => p.region(),
             Self::PlaneElliptic(p) => p.region(),
+            Self::EllipticMarched(p) => p.ball(),
             Self::PlaneCone(p) => p.region(),
             Self::Door(p) => p.ball(),
         }
@@ -1558,6 +1565,7 @@ impl<T: Decide> PairPose<T> {
             | Self::SphereSphere(_)
             | Self::PlaneCylinder(_)
             | Self::PlaneElliptic(_)
+            | Self::EllipticMarched(_)
             | Self::PlaneCone(_)
             | Self::Door(_) => false,
         }
@@ -1790,6 +1798,10 @@ pub fn pair_section<T: Decide>(
                 None => wrong("a plane and an elliptic cylinder"),
             }
         }
+        Arm::EllipticMarched => match EllipticMarchedPose::of(a, b) {
+            Some(pose) => Ok(SectionRead::Built(elliptic_marched::elliptic_marched(pose))),
+            None => wrong("an elliptic cylinder and a sphere or a torus"),
+        },
         Arm::SplineImplicit => {
             spline_implicit::classified(a, b, lane, band).map(SectionRead::Built)
         }
@@ -1838,6 +1850,7 @@ enum Arm {
     SphereSphere,
     PlaneCylinder,
     PlaneElliptic,
+    EllipticMarched,
     SplineImplicit,
     SplinePair,
     /// Two planes, the value's door elsewhere ([`ClosedDoor::PlanePlane`]).
@@ -1876,8 +1889,11 @@ fn arm(ka: SurfaceKind, kb: SurfaceKind) -> Arm {
             Arm::Unlaned("spindle×any")
         }
         (Plane, EllipticCylinder) | (EllipticCylinder, Plane) => Arm::PlaneElliptic,
-        (EllipticCylinder, Cone | Sphere | Spheroid | Torus | Spindle | Nurbs | Approx)
-        | (Cone | Sphere | Spheroid | Torus | Spindle | Nurbs | Approx, EllipticCylinder) => {
+        (EllipticCylinder, Sphere | Torus) | (Sphere | Torus, EllipticCylinder) => {
+            Arm::EllipticMarched
+        }
+        (EllipticCylinder, Cone | Spheroid | Spindle | Nurbs | Approx)
+        | (Cone | Spheroid | Spindle | Nurbs | Approx, EllipticCylinder) => {
             Arm::Unlaned("elliptic cylinder×curved")
         }
         (
@@ -1937,6 +1953,7 @@ pub fn serves(a: SurfaceKind, b: SurfaceKind) -> bool {
         | Arm::SphereSphere
         | Arm::PlaneCylinder
         | Arm::PlaneElliptic
+        | Arm::EllipticMarched
         | Arm::PlaneCone
         | Arm::ConeRuled
         | Arm::ConeSphere => true,
@@ -1968,6 +1985,7 @@ pub fn reads_region(a: SurfaceKind, b: SurfaceKind) -> bool {
         | Arm::TorusTorus
         | Arm::ConeTorus
         | Arm::PlaneTorus
+        | Arm::EllipticMarched
         | Arm::ConeSphere
         | Arm::PlaneSphere
         | Arm::SphereSphere
@@ -3544,6 +3562,7 @@ fn march_over_the_ball(
             crate::ssi::march_cylinder_torus(p, domain, band).map(branches)
         }
         PairPose::TorusTorus(p) => crate::ssi::march_torus_torus(p, domain, band).map(branches),
+        PairPose::EllipticMarched(p) => crate::ssi::march_elliptic(p, domain, band).map(branches),
         PairPose::ConeTorus(p) => crate::ssi::march_cone_torus(p, domain, band).map(branches),
         PairPose::PlaneTorus(p) => crate::ssi::march_plane_torus(p, domain, band).map(branches),
         PairPose::CylinderCylinder(p) => {

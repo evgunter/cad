@@ -586,15 +586,19 @@ pub fn route(a: SurfaceKind, b: SurfaceKind) -> PairRoute {
                        axes, and equal half-widths on meeting ones, have no section yet",
             }
         }
-        (EllipticCylinder, Cone | Sphere | Spheroid | Torus | Spindle | Nurbs | Approx)
-        | (Cone | Sphere | Spheroid | Torus | Spindle | Nurbs | Approx, EllipticCylinder) => {
-            PairRoute {
-                rung: Rung::General,
-                implemented: false,
-                note: "an elliptic cylinder has a section lane against a plane or another \
-                   cylinder alone",
-            }
-        }
+        (EllipticCylinder, Sphere | Torus) | (Sphere | Torus, EllipticCylinder) => PairRoute {
+            rung: Rung::General,
+            implemented: true,
+            note: "marched on the section value (pair_section) as the implicit pair in ℝ³, \
+                   seeded and accounted over the bounded side's ball",
+        },
+        (EllipticCylinder, Cone | Spheroid | Spindle | Nurbs | Approx)
+        | (Cone | Spheroid | Spindle | Nurbs | Approx, EllipticCylinder) => PairRoute {
+            rung: Rung::General,
+            implemented: false,
+            note: "an elliptic cylinder has no section lane against a cone, a spheroid, a \
+                   spindle sheet or a spline yet",
+        },
         // ---- A spheroid: no section lane yet. ----
         (
             Spheroid,

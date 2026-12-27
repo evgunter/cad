@@ -98,6 +98,8 @@ mod a_touch_over_a_box_is_its_members_touches;
 mod an_elliptic_cylinder_crosses_a_cylinder;
 #[path = "an_elliptic_cylinder_face.rs"]
 mod an_elliptic_cylinder_face;
+#[path = "an_elliptic_cylinder_meets_a_ball_and_a_ring.rs"]
+mod an_elliptic_cylinder_meets_a_ball_and_a_ring;
 #[path = "an_elliptic_cylinder_wall.rs"]
 mod an_elliptic_cylinder_wall;
 #[path = "an_iso_family_reads_the_edges_span.rs"]

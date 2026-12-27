@@ -125,7 +125,7 @@ fn a_round_wall_clear_of_a_leaned_one_combines() {
 }
 
 /// A sketch loop turned once about its y-axis, which is stood upright.
-fn turned(loop_: &[(f64, f64, f64)]) -> AtRestBody<f64> {
+pub(crate) fn turned(loop_: &[(f64, f64, f64)]) -> AtRestBody<f64> {
     let verts = loop_
         .iter()
         .map(|&(x, y, bulge)| (Point2::new(x, y), bulge))

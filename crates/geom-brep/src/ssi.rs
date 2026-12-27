@@ -4031,6 +4031,24 @@ pub fn march_torus_torus(
     )
 }
 
+/// **The ℝ³ march of an elliptic cylinder against a sphere or a torus** over
+/// `domain`, the cube about the bounded side's ball, in the order the pose was
+/// asked of. No reading decides a tangency ahead of it, so a pair that touches
+/// refuses here, by the cells the accounting cannot settle.
+///
+/// # Errors
+///
+/// The door's checks, and [`implicit_pair_r3`]'s.
+pub(crate) fn march_elliptic(
+    pose: &crate::EllipticMarchedPose<f64>,
+    domain: SsiDomain,
+    band: Band,
+) -> Result<SsiOutcome, SsiError> {
+    let (a, b) = pose.operands();
+    checked([("first operand", a), ("second operand", b)], domain)?;
+    implicit_pair_r3(a, b, domain, band)
+}
+
 /// **cone × torus** — the ℝ³ implicit-pair arm, as
 /// [`sphere_torus_ssi`]: the pose decided once
 /// ([`crate::ConeTorusPose::decide`]), the cone read as the double cone

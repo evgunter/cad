@@ -18,14 +18,22 @@ poses have rows of their own: parallel axes
 as each other across axes that meet
 (`an-elliptic-wall-of-its-partners-width-has-no-bisector`).
 
-**What is left is a cone, a sphere, a torus and a spline.**
+**A sphere and a torus are marched** over the ball that holds them
+(`EllipticMarchedPose`, `crates/geom-brep/src/pair_section/elliptic_marched.rs`),
+and a ball in a leaned post's flank and a ring through one hold their volumes
+(`crates/sweep/tests/a_ball_and_a_ring_cross_a_leaned_post.rs`). *Not yet*: a
+touch of the two has no name, and refuses as the march's own reading, where a
+round wall's is read ahead of the march. The wall's rulings against a sphere are
+a quadratic whose discriminant is a trigonometric polynomial of degree two in the
+wall's angle, where a round wall's is of degree one, so its double roots are the
+touches.
+
+**What is left is a cone and a spline.**
 `geom_brep::intersect::route` (`crates/geom-brep/src/intersect.rs`) and
 `pair_section`'s `arm` (`crates/geom-brep/src/pair_section.rs`) refuse them as
 not built. The wall's enclosures, its one-point Hessian and its path series
 are there for the march (`crates/geom-brep/src/ssi/enclose.rs`, `jet.rs`), so
-what each wants is its pose and its count. The wall's rulings against a sphere
-are a quadratic whose discriminant is a trigonometric polynomial of degree two
-in the wall's angle, where a round wall's is of degree one; a cone's rulings
+what each wants is its pose and its count. A cone's rulings
 against the wall take the form that `RuledCone` reads, with a third coefficient
 (`pair_section/ruling.rs`, `Form`). A node end of a cone's apex on the wall is
 read in metres from above (`implicit_reach`), since the wall's form reads a
