@@ -3,6 +3,9 @@
 //! corner on a spline edge ([`crate::offset_derive`]) and a vertex that an
 //! import builds ([`crossing_along`]) share.
 
+// census-origin: crates/topo/src/offset_derive.rs (the curve × face table's
+// reading, which the import's vertices share)
+
 use geom::{Curve3, Surface};
 use geom_brep::curve_face::{CrossWhy, Undecided};
 use geom_brep::curve_pair::MeetFault;

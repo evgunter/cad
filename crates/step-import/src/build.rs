@@ -1172,7 +1172,10 @@ fn beside_a_wall(
     extent: geom_core::Lever<f64>,
     file: FileBand,
 ) -> Option<Stands> {
-    let (Curve3::Nurbs(printed), Curve3::Nurbs(section)) = (&spec.carrier, built) else {
+    let Curve3::Nurbs(printed) = &spec.carrier else {
+        return None;
+    };
+    let Curve3::Nurbs(section) = built else {
         return None;
     };
     let off = lies_within(spec, built, printed_on(spec, built, file))?;
@@ -3719,6 +3722,7 @@ fn build_vertices(
                         None => {
                             let around = (edges.as_slice(), faces.as_slice());
                             let at = (v, printed);
+                            // question-mark: not-a-search — every vertex is placed, and a crossing's refusal is its own vertex's.
                             match crossed(solid, sides, chosen, around, at, (file, eps_band))? {
                                 Some(point) => Some(point),
                                 None => return Err(unrooted(file, v, &what, out)),
@@ -4054,14 +4058,10 @@ fn rooted(
     })
 }
 
-/// The kinds of carrier [`crossed`] takes a vertex along: a tangency's, then
-/// the most exact first.
+/// The kinds of carrier [`crossed`] takes a vertex along, the most exact
+/// first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum CarrierKind {
-    /// The edge two surfaces touch along. Any other carrier through a vertex
-    /// on it grazes one of the two there, and a crossing at a graze is within
-    /// ε of both surfaces far along itself from the vertex.
-    Tangency,
     /// An analytic curve.
     Exact,
     /// A wall's own iso.
@@ -4073,12 +4073,9 @@ enum CarrierKind {
 }
 
 impl CarrierKind {
-    const ORDER: [Self; 4] = [Self::Tangency, Self::Exact, Self::Iso, Self::Fitted];
+    const ORDER: [Self; 3] = [Self::Exact, Self::Iso, Self::Fitted];
 
     fn of(c: &Chosen, carrier: &Curve3<f64>) -> Self {
-        if matches!(c.description, Description::Tangent) {
-            return Self::Tangency;
-        }
         match carrier {
             Curve3::Nurbs(_) | Curve3::Periodic(_)
                 if matches!(c.description, Description::Iso { .. }) =>
@@ -6644,6 +6641,137 @@ mod tests {
             matches!(coarse, Err(StepImportError::Interpretation { .. })),
             "{coarse:?}"
         );
+    }
+
+    /// **A root far along a graze gives way to the crossing the file agrees
+    /// with**: where a flat side runs smoothly into a rounded corner, a drill's
+    /// section with the corner touches the side's plane, so its fit, within ε
+    /// of the corner, crosses that plane some √ε from the vertex. The edge the
+    /// side and the corner share places the vertex. The numbers are a drilled
+    /// loft's at ε 1e-9, whose root is 2.1e-5 m off; at another ε the fit is
+    /// another, and its root may read as none.
+    ///
+    /// Mutant: a root that the file contradicts taken.
+    #[test]
+    fn a_root_at_a_graze_gives_way_to_the_edge_two_walls_touch_along() {
+        let tol = Tol::witness();
+        let p = |x: f64, y: f64, z: f64| Point3::new(x, y, z);
+        let k = |degree: usize| {
+            let knots = [vec![0.0; degree + 1], vec![1.0; degree + 1]].concat();
+            KnotVector::clamped(knots, degree).unwrap()
+        };
+        let net = vec![
+            p(0.2819564154973866, 0.5809800499817037, -0.35929167185314337),
+            p(
+                0.05746513830376487,
+                0.6183790090449879,
+                -0.40849683382170915,
+            ),
+            p(
+                0.27721394946192657,
+                0.6128312422206571,
+                -0.39072430726380764,
+            ),
+            p(0.061356919948823196, 0.65263376256725, -0.4374185539772644),
+            p(0.2940135308083125, 0.5848017620360509, -0.4216617006117763),
+            p(0.07815650129520912, 0.624604282382644, -0.46835594732523306),
+        ];
+        let half = core::f64::consts::FRAC_1_SQRT_2;
+        let along = geom::NurbsCurve3::new(k(1), vec![net[4], net[5]], vec![1.0; 2]).unwrap();
+        let shared = Curve3::Nurbs(std::sync::Arc::new(along));
+        let weights = vec![1.0, 1.0, half, half, 1.0, 1.0];
+        let corner = geom::NurbsSurface::new(k(2), k(1), net, weights).unwrap();
+        let corner = Surface::Nurbs(std::sync::Arc::new(corner));
+        let v = |x: f64, y: f64, z: f64| Vec3::new(x, y, z);
+        let drill = Surface::Cylinder {
+            frame: geom::Frame::new(
+                p(
+                    -0.032814514357990876,
+                    -0.22818723178775058,
+                    -0.19081169660250144,
+                ),
+                v(0.24494445729209186, 0.9336725453204573, -0.2612619202193484),
+                v(0.3017002491286172, -0.3294940361457226, -0.8946567161879084),
+            ),
+            radius: geom::Radius::fixture(0.021111415606057716, tol),
+        };
+        let side = Surface::Plane {
+            frame: geom::Frame::new(
+                p(
+                    0.21130063798676113,
+                    0.5626316895495214,
+                    -0.49144483914245385,
+                ),
+                v(0.26613326474174404, 0.7818351050491437, -0.5638323810412942),
+                v(
+                    0.37332402991968733,
+                    -0.6228773374356922,
+                    -0.6874976299548584,
+                ),
+            ),
+        };
+        let at = p(0.18342438050168952, 0.605193624719979, -0.4455843733173948);
+        let over = p(0.1826443204920326, 0.6116556751056896, -0.4041634510316054);
+        let section = fitted_section(&corner, &drill, over);
+        let start = |c: &Curve3<f64>| {
+            let band = geom_core::Band::new(1e-6, 1e-5).unwrap();
+            param_at(c, at, band).unwrap().expect("the vertex is on it")
+        };
+        let end = |c: &Curve3<f64>, p: Point3<f64>| {
+            let Curve3::Nurbs(n) = c else {
+                unreachable!("a spline")
+            };
+            n.project(p).best.unwrap().t
+        };
+        let edges = [
+            (
+                Description::Tangent,
+                end(&shared, p(0.078, 0.625, -0.468)),
+                shared,
+                (0, 2),
+            ),
+            (
+                Description::Intersection,
+                end(&section, over),
+                section,
+                (1, 2),
+            ),
+        ];
+        let mut solid = SolidSpec {
+            id: 1,
+            faces: (0..3)
+                .map(|k| FaceSpec {
+                    id: 10 + k,
+                    record: 20 + k,
+                    sense: true,
+                    loops: Vec::new(),
+                })
+                .collect(),
+            edges: BTreeMap::new(),
+            vertices: BTreeMap::from([(1, at)]),
+            surfaces: crate::entities::records_of([(20, side), (21, drill), (22, corner)]),
+            made: crate::origin::Made::default(),
+        };
+        let (mut sides, mut chosen) = (BTreeMap::new(), BTreeMap::new());
+        for (id, (description, t1, carrier, faces)) in (1..).zip(edges) {
+            let spec = EdgeSpec {
+                start: 1,
+                end: 1 + id,
+                carrier: carrier.clone(),
+                t0: start(&carrier),
+                t1,
+                reversed: false,
+                curve: None,
+            };
+            solid.vertices.insert(1 + id, carrier.eval(t1));
+            solid.edges.insert(id, spec);
+            sides.insert(id, faces);
+            chosen.insert(id, Chosen::built(description, carrier));
+        }
+        let file = FileBand::test(tol.eps());
+        let built = build_vertices(&solid, &sides, &mut chosen, tol, file, &mut Vec::new());
+        let built = built.unwrap_or_else(|e| panic!("{}", e.render()))[&1];
+        assert!(built.distance(at) <= tol.eps(), "{built:?}");
     }
 
     /// Two unit discs folded by `fold` along a chord `2w` long that each
