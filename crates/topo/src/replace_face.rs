@@ -236,12 +236,12 @@ use geom::SurfaceKind;
 use geom::{Curve3, NurbsCurve3, NurbsSurface, Surface};
 use geom_brep::{EdgeCurveSpec, EdgeDescription, EdgeDescriptionSpec, Nappe, SurfacePair};
 use geom_core::decision::Escalation;
-use geom_core::k_stats::{decide, decide_reported, decide_whether_negative};
-use geom_core::ladder::{Answering, Climb, Kept, Rung, climb, decided};
+use geom_core::k_stats::{Kept, decide, decide_bound_reaching, decide_reported};
+use geom_core::ladder::{Answering, Climb, Kept as KeptReading, Rung, climb, decided};
 use geom_core::scalar_map::resting_on;
 use geom_core::solved::Reach;
 use geom_core::{
-    Band, BandError, COINCIDENCE_RECOURSE, Decide, Decided, Indeterminate, KERNEL_DEFECT_ENDING,
+    Band, BandError, COINCIDENCE_RECOURSE, Decide, Indeterminate, KERNEL_DEFECT_ENDING,
     KERNEL_OR_FILE_DEFECT_ENDING, MOVE_RECOURSE, Margin, MarginDiag, NOT_YET_ENDING, Point3, Real,
     Sign, Tol, Vec3, WorkAllowance, WorkNeed,
 };
@@ -4063,7 +4063,7 @@ fn carried_alike<T: Decide>(
     // Alike at every sample: any sample decided past ε answers "not
     // alike", whatever an earlier sample read ([`gaps_apart`]).
     let samples = [t0, tm, t1].map(|t| on_a.0.eval(t).distance(on_b.eval(t)));
-    match gaps_apart(&samples, tol, band) {
+    match gaps_apart(samples.map(|gap| (gap, None)), tol, band) {
         Ok(Some(_)) => Ok(None),
         Ok(None) => Ok(Some(on_a)),
         Err(source) => Err(ReplaceFaceError::Escalated { source }),
@@ -4911,14 +4911,8 @@ pub(crate) fn corner_arm<T: Decide>(carrier: &Curve3<T>, t0: T, t1: T) -> geom_c
     geom_brep::edge_extent_inf(carrier, t0, t1)
 }
 
-/// [`gap_within_eps_along`]'s sign test, the file's one spelling of it: the
-/// margin `ε − gap` decided negative is a gap past ε.
-fn past_eps(d: &Decided) -> bool {
-    d.sign == Sign::Negative
-}
-
-/// **Whether every gap of `gaps` is within ε**, the file's one reading
-/// of "every gap within ε": any gap decided past ε is the disagreement,
+/// **Whether every gap of `gaps` is within ε**, each with how far along
+/// another candidate for it lies ([`within_eps_along`]): any gap decided past ε is the disagreement,
 /// whatever an earlier gap read ([`climb`], [`Answering::Any`]; a gap
 /// in band is kept). `Some` of that gap and its index where one is past
 /// ε, `None` where every gap is within it.
@@ -4936,20 +4930,18 @@ fn past_eps(d: &Decided) -> bool {
 ///
 /// The kept reading, where no gap is past ε and one is in band.
 fn gaps_apart<T: Decide>(
-    gaps: &[T],
+    gaps: impl IntoIterator<Item = (T, Option<Reach>)>,
     tol: Tol,
     band: Band,
 ) -> Result<Option<(usize, T)>, Indeterminate> {
     // any-climb: pin — a_pair_past_eps_answers_past_a_pair_in_band
     climb(
         Answering::Any,
-        gaps.iter().copied().enumerate(),
-        |(at, gap)| {
-            Rung::decide(
-                ReplaceFaceRead::VertexAgreement,
-                gap_within_eps_margin(gap, tol),
-                band,
-                |d| past_eps(&d).then_some((at, gap)),
+        gaps.into_iter().enumerate(),
+        |(at, (gap, along))| {
+            Rung::of_reading(
+                within_eps_along(gap, along, tol, band)
+                    .map(|within| (!within).then_some((at, gap))),
             )
         },
     )
@@ -4992,40 +4984,20 @@ fn corner_apart<T: Decide>(
     tol: Tol,
     band: Band,
 ) -> Result<Option<T>, Indeterminate> {
-    let pairs: Vec<(T, Option<Reach>)> = points
-        .iter()
-        .enumerate()
-        .flat_map(|(i, a)| {
-            points[i + 1..]
-                .iter()
-                .map(move |b| (a.0.distance(b.0), Reach::both(a.1, b.1)))
-        })
-        .collect();
-    if pairs.iter().all(|(_, along)| along.is_none()) {
-        let gaps: Vec<T> = pairs.iter().map(|(gap, _)| *gap).collect();
-        return gaps_apart(&gaps, tol, band).map(|apart| apart.map(|(_, gap)| gap));
-    }
-    // Any pair past ε is the disagreement, whatever an earlier pair read;
-    // the first pair that does not decide is kept.
-    let mut kept = None;
-    for (gap, along) in pairs {
-        match within_eps_along(gap, along, tol, band) {
-            Ok(false) => return Ok(Some(gap)),
-            Ok(true) => {}
-            Err(diag) => {
-                kept.get_or_insert(diag);
-            }
-        }
-    }
-    kept.map_or(Ok(None), Err)
+    let pairs = points.iter().enumerate().flat_map(|(i, a)| {
+        points[i + 1..]
+            .iter()
+            .map(move |b| (a.0.distance(b.0), Reach::both(a.1, b.1)))
+    });
+    gaps_apart(pairs, tol, band).map(|apart| apart.map(|(_, gap)| gap))
 }
 
 /// **Whether a distance `gap` read at one candidate is within ε for every
 /// candidate within `along` of it** (metres; a stored crossing's reach):
 /// within where `gap + along` is, past where `gap − along` is, and
 /// otherwise undecided over the two, one decision under
-/// `ReplaceFaceRead::VertexAgreement`. With no reach it is
-/// [`gap_within_eps_along`]'s reading.
+/// `ReplaceFaceRead::VertexAgreement`. With no reach the gap is read as
+/// itself. The file's one reading of "within ε".
 ///
 /// # Errors
 ///
@@ -5037,25 +5009,22 @@ fn within_eps_along<T: Decide>(
     band: Band,
 ) -> Result<bool, Indeterminate> {
     let source = |kept| {
-        let (Kept::InBand(source) | Kept::Blocked(source)) = kept;
+        let (KeptReading::InBand(source) | KeptReading::Blocked(source)) = kept;
         source
     };
     let margin = gap_within_eps_margin(gap, tol);
-    // With no reach, or a margin that is no finite number, the one reading
-    // is the ladder's funnel's, which keeps a margin it cannot read rather
-    // than decide it maximally past.
-    let along = match along {
-        Some(along) if geom_core::is_finite_length(margin.value()) => along,
-        _ => {
-            return decided(ReplaceFaceRead::VertexAgreement, margin, band)
-                .map(|d| !past_eps(&d))
-                .map_err(source);
-        }
-    };
-    // `ε − gap` is negative where the gap is past ε, and it is never past ε
-    // itself, so whether it is negative is the whole question.
-    decide_whether_negative(ReplaceFaceRead::VertexAgreement, margin, Some(along), band)
-        .map(|past| !past)
+    let row = ReplaceFaceRead::VertexAgreement;
+    // A margin that is no finite number is the ladder's funnel's, which keeps
+    // one that it cannot read rather than decide it maximally past.
+    if !geom_core::is_finite_length(margin.value()) {
+        return decided(row, margin, band)
+            .map(|d| d.sign != Sign::Negative)
+            .map_err(source);
+    }
+    // The claim `gap ≤ ε`, whose `within` is `ε − gap`. It holds up to the
+    // band's zero past ε, a gap of 2ε, and fails from its escalation past.
+    decide_bound_reaching(row, margin, along, band)
+        .map(|kept| kept == Kept::Holds)
         .map_err(Escalation::erased)
 }
 
@@ -5419,7 +5388,7 @@ fn corner_of_two_moves<T: geom_brep::ScalarLanes>(
         // The section is new, and may have more than one component: the walk
         // is on the one that holds the old corner.
         let (from, off) = passes_nearest(&path, span, corner, band);
-        let apart = gaps_apart(&[off], rooting.tol, band).map_err(esc)?;
+        let apart = gaps_apart([(off, None)], rooting.tol, band).map_err(esc)?;
         Ok(Some(match apart {
             None => Ok((path, span, from)),
             Some(_) => Err(CornerVerdict::PathUnread {
@@ -5796,8 +5765,10 @@ fn solve_corners<T: geom_brep::ScalarLanes>(
                     points.push(point);
                     covered.extend(on);
                 }
-                let off: Vec<T> = points.iter().map(|p| p.0.distance(point.0)).collect();
-                if let Ok(Some((_, gap))) = gaps_apart(&off, tol, band) {
+                let off = points
+                    .iter()
+                    .map(|p| (p.0.distance(point.0), Reach::both(p.1, point.1)));
+                if let Ok(Some((_, gap))) = gaps_apart(off, tol, band) {
                     return Err(ReplaceFaceError::VertexDisagreement { vertex, gap });
                 }
             }
@@ -6258,8 +6229,8 @@ fn read_ends<T: Decide + geom::StoresFoot>(
         corner_beyond_range(vertex, [(carrier.eval(t), point)])?;
     }
     let gaps = ends.map(|(_, point, t)| carrier.eval(t).distance(point));
-    if let Some((at, gap)) =
-        gaps_apart(&gaps, tol, band).map_err(|source| ReplaceFaceError::Escalated { source })?
+    if let Some((at, gap)) = gaps_apart(gaps.map(|gap| (gap, None)), tol, band)
+        .map_err(|source| ReplaceFaceError::Escalated { source })?
     {
         let (vertex, ..) = ends[at];
         return Err(ReplaceFaceError::VertexDisagreement { vertex, gap });
@@ -10202,7 +10173,7 @@ mod corner_rows {
         // itself over a fine geometric sweep (the file reads ε once).
         let in_band = (0..2000)
             .map(|k| 1e-14 * 1.01f64.powi(k))
-            .find(|&g| gaps_apart(&[g], tol, band).is_err())
+            .find(|&g| gaps_apart([(g, None)], tol, band).is_err())
             .expect("some gap between ε and its band's edge reads in band");
         let points = [
             (Point3::new(0.0, 0.0, 0.0), None),
@@ -10303,11 +10274,42 @@ mod corner_rows {
         );
     }
 
-    /// **A corner's disagreement under a reach is final where its gap alone is
-    /// between ε and the band's edge, and split where it is within ε**: a gap
+    /// **A gap keeps to ε up to 2ε, and does not from ε and the band's
+    /// escalation on**, with no reach, under a small one and at an enclosure;
+    /// one between is undecided. Red where the claim is read against another
+    /// bound than ε.
+    #[test]
+    fn a_gap_keeps_to_eps_up_to_two_and_not_past_the_bands_edge() {
+        use super::within_eps_along;
+        use geom_core::solved::Reach;
+        use geom_core::{Decide, Interval, Real as _};
+        fn reads<T: Decide>(at: impl Fn(f64) -> T) {
+            let (tol, band) = (Tol::witness(), Band::linear(Tol::witness()).unwrap());
+            let (eps, past) = (band.zero(), band.zero() + band.escalate());
+            for reach in [None, Some(Reach::metres(1e-3 * eps))] {
+                let read = |gap: f64| within_eps_along(at(gap), reach, tol, band).ok();
+                for (gap, want) in [
+                    (0.0, Some(true)),
+                    (1.99 * eps, Some(true)),
+                    (2.01 * eps, None),
+                    (0.99 * past, None),
+                    (1.01 * past, Some(false)),
+                    (1e3 * past, Some(false)),
+                ] {
+                    assert_eq!(read(gap), want, "{gap:e} under {reach:?}");
+                }
+            }
+        }
+        reads::<f64>(|x| x);
+        reads(Interval::from_f64);
+    }
+
+    /// **A corner's disagreement under a reach is final where every gap within
+    /// it is between ε and the band's edge, and split where one is not**: a gap
     /// of half ε within three of it may stand past ε, and within one it does
-    /// not. A gap in between is undecided under any reach. Red where every
-    /// refusal is final, and where none is.
+    /// not. A gap of four is in between wherever it is drawn within one, and
+    /// within three it may be drawn within ε. Red where every refusal is final,
+    /// and where none is.
     #[test]
     fn a_gap_within_eps_is_split_for_its_reach_and_one_between_is_a_sliver() {
         use super::within_eps_along;
@@ -10322,8 +10324,8 @@ mod corner_rows {
         };
         assert_eq!(read(0.5, 3.0), Err(false));
         assert_eq!(read(0.5, 1.0), Ok(true));
-        assert_eq!(read(4.0, 3.0), Err(true));
-        assert_eq!(read(4.0, 30.0), Err(true));
+        assert_eq!(read(4.0, 1.0), Err(true));
+        assert_eq!(read(4.0, 3.0), Err(false));
     }
 
     /// **Two ends of a corner's reach that are decided apart are its

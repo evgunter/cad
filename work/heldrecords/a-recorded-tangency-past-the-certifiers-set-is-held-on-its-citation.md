@@ -142,7 +142,7 @@ kind for good. Neither reviewer could construct a record at either.
   (`union_fold_face_face_touch::a_tangency_recorded_over_a_merged_face_confirms_at_tier_3_prime`).
 - **A plane across a cylinder's axis** (a cap against a wall, in a
   bore, in a notch, at a ruling's end) is tangent to it nowhere: the
-  lane's own tilt row decided nonzero (`geom_brep::carriers_crossed`)
+  lane's own tilt row decided nonzero (`TangentLocusError::Unsupported`, `crossed`)
   contradicts the record.
 - **Two cylinders on skew axes** are read as a point touch on the axes'
   common perpendicular (`census::point::skew_cylinders`): apart or
