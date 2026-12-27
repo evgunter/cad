@@ -21,7 +21,7 @@ fn axis() -> RevolveAxis<f64> {
 
 /// An M6 rod: a crest an eighth of the pitch wide, a root a quarter, and
 /// the two flanks between them.
-fn rod(pitch: f64, turns: f64) -> AtRestBody<f64> {
+pub(super) fn rod(pitch: f64, turns: f64) -> AtRestBody<f64> {
     let tol = Tol::witness();
     let (crest, root) = (3e-3, 3e-3 - 0.541e-3);
     let p = |radius: f64, along: f64| Point2::new(radius, along * pitch.abs());
@@ -72,7 +72,7 @@ fn spring(pitch: f64, turns: f64) -> AtRestBody<f64> {
 /// micrometre: a wall that came back is a spline, and reading one turn of a
 /// rod to 1024 of the least ε takes over half an hour, where the import is
 /// seconds and is what these rows ask about.
-fn read(body: &AtRestBody<f64>) -> ([usize; 3], f64, f64) {
+pub(super) fn read(body: &AtRestBody<f64>) -> ([usize; 3], f64, f64) {
     let tol = Tol::witness();
     let cells = [
         body.faces().count(),
@@ -107,15 +107,21 @@ fn comes_back(what: &str, body: &AtRestBody<f64>) -> AtRestBody<f64> {
     body
 }
 
-/// Whether the run's ε is one that the long screws are asked at. An import
-/// checks that the body it built is not inside out, which measures the area
-/// of each spline wall to a width that goes by ε: at the least ε that takes
-/// seven times as long as at 1e-9 (116 s for 16 s, one turn), and ten turns
-/// more than the nightly allows a test. Nothing that is asked of a long screw goes by ε but the
+/// Whether the run's ε is one that the long screws are asked at; `what` is
+/// said to be left out where it is not. An import checks that the body it
+/// built is not inside out, which measures the area of each spline wall to a
+/// width that goes by ε: at the least ε that takes seven times as long as at
+/// 1e-9 (116 s for 16 s, one turn), and ten turns more than the nightly
+/// allows a test. Nothing that is asked of a long screw goes by ε but the
 /// bands, and a rod of one and of two turns and a spring of two are asked of
 /// those at every ε.
-fn long_ones() -> bool {
-    Tol::witness().eps() > 1e-10
+fn long_ones(what: &str) -> bool {
+    let eps = Tol::witness().eps();
+    let asked = eps > 1e-10;
+    if !asked {
+        println!("{what}: not asked at ε {eps:e}, where its import takes too long");
+    }
+    asked
 }
 
 /// The rod that comes back has no screw, so its walls are meshed on their
@@ -138,7 +144,11 @@ fn a_rod_of_one_turn_comes_back() {
 #[test]
 fn a_rod_comes_back_at_whole_turns_and_beside_them() {
     let rods = [(1e-3, 2.0), (-1e-3, 3.0), (1e-3, 1.999), (-1e-3, 2.5)];
-    let asked = if long_ones() { rods.len() } else { 1 };
+    let asked = if long_ones("the rods of 3, 1.999 and 2.5 turns") {
+        rods.len()
+    } else {
+        1
+    };
     for (pitch, turns) in rods.into_iter().take(asked) {
         comes_back(
             &format!("a rod of {turns} turns, {pitch} m each"),
@@ -154,14 +164,14 @@ fn a_spring_of_two_turns_comes_back() {
 
 #[test]
 fn a_rod_of_twenty_turns_comes_back() {
-    if long_ones() {
+    if long_ones("the rod of twenty turns") {
         comes_back("a rod of twenty turns", &rod(1e-3, 20.0));
     }
 }
 
 #[test]
 fn a_spring_of_eight_turns_comes_back() {
-    if long_ones() {
+    if long_ones("the spring of eight turns") {
         comes_back("a spring of eight turns", &spring(-2e-3, 8.0));
     }
 }

@@ -479,6 +479,8 @@ mod a_boxed_rectangle_certifies_over_its_box;
 mod a_cut_whose_seam_pairs_draw_equal_certifies_over_a_box;
 #[path = "a_groove_that_moves_parts_a_merged_face_over_its_box.rs"]
 mod a_groove_that_moves_parts_a_merged_face_over_its_box;
+#[path = "a_hole_beside_a_rounding_leaves_no_pair_unread.rs"]
+mod a_hole_beside_a_rounding_leaves_no_pair_unread;
 #[path = "a_hole_that_moves_or_grows_certifies_once_the_plate_is_cut.rs"]
 mod a_hole_that_moves_or_grows_certifies_once_the_plate_is_cut;
 #[path = "a_pipe_unions_with_its_elbow.rs"]
@@ -1243,6 +1245,8 @@ mod vessel_cavity_interval;
 mod a_claim_is_in_doubt_only_past_its_bound_interval;
 #[path = "a_held_marched_section_is_the_one_derived_again.rs"]
 mod a_held_marched_section_is_the_one_derived_again;
+#[path = "a_kept_edge_laid_along_its_face_is_read_over_a_box.rs"]
+mod a_kept_edge_laid_along_its_face_is_read_over_a_box;
 #[path = "a_leaning_extrude.rs"]
 mod a_leaning_extrude;
 #[path = "a_pick_is_placed_by_every_copy_it_stands_in.rs"]
