@@ -7,6 +7,7 @@ opened: 2026-12-25
 priority: P1
 branch: boxfinish/a-foots-reading-is-recorded-once
 closed: 2026-12-26
+pr: 11757
 ---
 
 

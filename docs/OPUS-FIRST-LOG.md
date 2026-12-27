@@ -116,3 +116,17 @@ Rule 10's lines for single-reviewed units.
   orchestrator read the fix and did not raise it. The author's own count over
   topo's fast set, run after the merge, found it the same day: 4 readings of
   1,049.
+- **2026-12-27, PR 11693** (BOXFINISH, M). It newly refused `wlong/41`, which
+  main built under a wrong name, and refused `wlong/1405`, which its own head
+  had built before the fix pass. The review asked that a parted line belong to
+  the faces that it runs in or along, and not to those that it only touches,
+  and nobody asked what that says at a corner where the line ends: the corner's
+  copies had nothing left to divide them. Another lane's run of the 2,100 wedge
+  documents saw it the same day.
+- **2026-12-27, PR 11156** (BOXFINISH, no letter logged). Four of 2,600 drawn
+  bodies that built before it refuse `RingIslandUnread` since, each a cut
+  through a loft's spline wall, and one that refused builds
+  (`a-loft-cut-by-a-leaning-rod-refuses-its-ring-since-pr-11156`, found by
+  IMPORTGATE's survey). The review did not raise it: of the families that the
+  body lists for its draws (over 100,000 operations) none has a spline wall, and
+  the body said that no row pins an aim that such a wall offers no path to.
