@@ -53,8 +53,8 @@ and `edge_join::past` on it. `decide_reaching_signed` and `within_eps_along`
 are on it now.
 
 Two readings are no one sign over both ends: whether a gap is past ε, and
-whether a place is short of a leg's open end. They ask for one sign against
-the rest, `k_stats::decide_whether_negative` and `decide_whether_positive`.
+whether a place is past a leg's open end. They are claims
+(`k_stats::decide_bound`), read over the same margin.
 
 **"Final where the reading alone lies in the band" is too wide for those.** A
 landing 3 nm past a leg's open end, within 4.5 nm, may be on the leg or off it,
