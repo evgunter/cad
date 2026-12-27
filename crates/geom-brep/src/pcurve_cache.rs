@@ -19660,7 +19660,7 @@ mod tests {
                     band(),
                 )
                 .unwrap();
-                (d.sign, d.margin.proven())
+                (d.sign, d.margin.marked_proven())
             };
             (theorem(&held), theorem(&frozen))
         });

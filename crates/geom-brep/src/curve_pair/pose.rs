@@ -3647,7 +3647,7 @@ fn conics_in_one_plane<T: geom::StoresFoot>(
 }
 
 /// **Whether two conics read in one plane are one curve** (module docs):
-/// a gap proven zero ([`geom_core::MarginDiag::proven`]) is one curve, and
+/// a gap proven zero ([`geom_core::k_stats::ProofSought`]) is one curve, and
 /// any other is read with its rounding charged ([`one_curve_gap`]).
 ///
 /// The proof is sound whatever the semi-axes are: it says that the gap the
@@ -3667,8 +3667,8 @@ pub(super) fn one_curve<T: Decide>(
 ) -> Result<bool, MeetFault> {
     let proven = first_road(true, || {
         let gap = Margin::of(e.pairing_gap(f));
-        geom_core::k_stats::decide_reported(EdgePairPose::OneCurve, gap, band)
-            .map(|read| read.margin.proven())
+        geom_core::k_stats::decide_keeping_proof(EdgePairPose::OneCurve, gap, band)
+            .map(geom_core::k_stats::ProofSought::proven)
             .map_err(geom_core::decision::Escalation::erased)
     });
     if proven {

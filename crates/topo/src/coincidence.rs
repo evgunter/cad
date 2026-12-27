@@ -281,10 +281,10 @@ pub enum Discharge {
 
 impl Discharge {
     /// How `margin`'s Zero was discharged, as its decision stamped it
-    /// ([`MarginDiag::proven`]).
+    /// ([`MarginDiag::marked_proven`]).
     #[must_use]
     pub const fn of(margin: MarginDiag) -> Self {
-        if margin.proven() {
+        if margin.marked_proven() {
             Self::Proven
         } else {
             Self::Numeric

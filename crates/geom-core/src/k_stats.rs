@@ -3077,7 +3077,7 @@ fn pick_off_the_record<T: Decide, A: MarginTerms>(
 /// it picks nothing. The reading's sign, or that it did not decide, is not
 /// handed out, so nothing can turn on it; an undecided one is quoted like
 /// any other. What the margin does carry is whether the symbolic tier
-/// proved it zero ([`MarginDiag::proven`]), which only a classification
+/// proved it zero ([`MarginDiag::marked_proven`]), which only a classification
 /// says. Its K samples still reach the sink under `name`.
 #[expect(
     clippy::disallowed_methods,
@@ -3121,7 +3121,7 @@ pub fn decide_reported<T: Decide, A: MarginTerms, N: Names>(
 /// doors that ask so ([`decide_keeping_proof`],
 /// [`decide_measured_keeping_proof`]) and nowhere else, so what keeps or
 /// answers otherwise for a proof can take this and be sure that one was
-/// sought. Any other decision's [`MarginDiag::proven`] is to be told and
+/// sought. Any other decision's [`MarginDiag::marked_proven`] is to be told and
 /// recorded: over a narrow box its number may be a zero, and the dearest
 /// attempt is then not made.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -3137,7 +3137,7 @@ impl ProofSought {
     /// Whether the margin was proved zero.
     #[must_use]
     pub const fn proven(self) -> bool {
-        self.0.margin.proven()
+        self.0.margin.marked_proven()
     }
 }
 

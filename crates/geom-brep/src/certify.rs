@@ -11306,7 +11306,7 @@ mod tests {
         );
         let verdict = Refused::rejected(&proved).unwrap();
         assert!(
-            matches!(verdict, Refused::Zero(Classified { margin, .. }) if margin.proven()),
+            matches!(verdict, Refused::Zero(Classified { margin, .. }) if margin.marked_proven()),
             "the fixture is a proved zero: {verdict:?}"
         );
         let span = CertifyError::IntervalNotForward { verdict };
@@ -13175,7 +13175,7 @@ mod tests {
         );
         let proved = Refused::rejected(&proved).unwrap();
         assert!(
-            matches!(proved, Refused::Zero(Classified { margin, .. }) if margin.proven()),
+            matches!(proved, Refused::Zero(Classified { margin, .. }) if margin.marked_proven()),
             "the fixture is a proved zero: {proved:?}"
         );
         let forward = |verdict| CertifyError::IntervalNotForward { verdict };
@@ -13331,7 +13331,7 @@ mod tests {
                 arm => panic!("every row is a refused verdict: {arm:?}"),
             };
             // An exact or proved zero shows no size, so its ending says so.
-            if shown == none || shown.proven() {
+            if shown == none || shown.marked_proven() {
                 continue;
             }
             for reading in [Reading::Build, Reading::AtRest] {

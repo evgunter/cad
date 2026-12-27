@@ -6959,7 +6959,7 @@ mod tests {
                         };
                         let decided = decided.expect("zero, by its number or by the ring");
                         assert_eq!(decided.sign, Sign::Zero);
-                        decided.margin.proven()
+                        decided.margin.marked_proven()
                     });
                 let asked = open || keeps;
                 assert_eq!(
@@ -8453,7 +8453,7 @@ mod tests {
             );
             let residual = n - r;
             let decided = residual.sign_within(band()).unwrap();
-            assert!(decided.margin.proven(), "the door proves the pair");
+            assert!(decided.margin.marked_proven(), "the door proves the pair");
             assert!(
                 residual
                     .expression()

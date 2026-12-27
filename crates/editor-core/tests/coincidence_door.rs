@@ -1824,7 +1824,7 @@ fn two_variables_typed_equal_are_one_constant_to_the_analysis_lane_and_two_symbo
         let decided = (value(&metres[0]) + value(&metres[1]))
             .sign_within(band)
             .expect("a difference of nothing decides");
-        (decided.sign, decided.margin.proven())
+        (decided.sign, decided.margin.marked_proven())
     };
     let budget = SymBudget {
         max_terms: editor_core::drive::DEFAULT_SYM_MAX_TERMS,
@@ -2007,7 +2007,10 @@ fn a_ratio_evaluates_exactly_at_sym() {
                     .expect("in range")
                     .eval::<Sym<f64>>()
                 - whole.eval::<Sym<f64>>();
-            back.sign_within(band).expect("decides").margin.proven()
+            back.sign_within(band)
+                .expect("decides")
+                .margin
+                .marked_proven()
         })
     });
     assert_eq!(theorems, [true; 3]);
@@ -2346,7 +2349,7 @@ fn two_documents_variables_are_two_symbols() {
         };
         let proven = |x: Sym<f64>| {
             let d = x.sign_within(band).expect("a difference decides");
-            (d.sign, d.margin.proven())
+            (d.sign, d.margin.marked_proven())
         };
         let pinned = |pin: u8| {
             var_env_symbolic_pinned::<Sym<f64>, _>(&a, Some(&ContentPin([pin; 32])))

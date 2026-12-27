@@ -21,7 +21,7 @@ use geom_core::{Band, Certifies, Real, Sign, Witness};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DecidedBy {
     /// The symbolic tier proved the residual identically zero
-    /// ([`geom_core::MarginDiag::proven`]): it counts nothing.
+    /// ([`geom_core::MarginDiag::marked_proven`]): it counts nothing.
     Identity,
     /// An enclosure scalar read it ([`Witness::Exact`]): the value is an
     /// enclosure of the exact residual at every member, and counts as
