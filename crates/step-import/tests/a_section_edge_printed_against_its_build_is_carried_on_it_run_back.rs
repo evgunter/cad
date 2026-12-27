@@ -54,10 +54,13 @@ fn section(a: f64) -> ([f64; 3], [f64; 3]) {
 /// The section from azimuth `from` to `to` as a C¹ cubic through its
 /// own points and tangents, stated `past` spans on at each end. Past an
 /// end, the first knot in from the spline's own is of full multiplicity:
-/// a crease by structure, off the edge.
-fn section_spline(t: &mut Text, from: f64, to: f64, past: usize) -> usize {
+/// a crease by structure, off the edge. The whole spline is slid `slide` mm
+/// along the section, which at one span past sets a crease that far from
+/// each end.
+fn section_spline(t: &mut Text, (from, to): (f64, f64), (past, slide): (usize, f64)) -> usize {
     #[allow(clippy::cast_precision_loss)]
     let h = (to - from) / SPANS as f64;
+    let from = from + slide / section(from).1.map(|d| d * d).iter().sum::<f64>().sqrt();
     #[allow(clippy::cast_precision_loss)]
     let at = |k: usize| section(from + h * (k as f64 - past as f64));
     let spans = SPANS + 2 * past;
@@ -92,13 +95,14 @@ fn section_spline(t: &mut Text, from: f64, to: f64, past: usize) -> usize {
 /// The wedge between the planes `x = x(TO)` and `y = y(FROM)`, from the
 /// drum's wall out to `z = TOP`, or, `inside`, down to `z = 0`; its
 /// section arc printed against the peg's azimuth where `against`, on a
-/// spline that runs `past` spans past the arc at each end.
+/// spline that runs `past.0` spans past the arc at each end, slid `past.1` mm
+/// along it.
 ///
 /// Both are the same six vertices and nine edges up to where the flat
 /// end lies. The wedge inside sees each face's boundary from the other
 /// side, so its loops are turned round, its struts run down, and its two
 /// horizontal faces look the other way.
-fn wedge(inside: bool, against: bool, past: usize) -> String {
+fn wedge(inside: bool, against: bool, past: (usize, f64)) -> String {
     let mut t = Text::default();
     let (x, z) = ([1.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
     let (mx, my, mz) = ([-1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, -1.0]);
@@ -125,10 +129,10 @@ fn wedge(inside: bool, against: bool, past: usize) -> String {
         t.edge(low[i], high[i], line)
     });
     let arc = if against {
-        let spline = section_spline(&mut t, TO, FROM, past);
+        let spline = section_spline(&mut t, (TO, FROM), past);
         t.edge(low[1], low[0], spline)
     } else {
-        let spline = section_spline(&mut t, FROM, TO, past);
+        let spline = section_spline(&mut t, (FROM, TO), past);
         t.edge(low[0], low[1], spline)
     };
     // The drum's own circle and ruling on the two side planes.
@@ -244,7 +248,7 @@ fn a_section_edge_imports_in_either_sense() {
             if against { "against" } else { "along" }
         );
         let want = volume_mm3(inside);
-        let body = imported(&what, &wedge(inside, against, 0), want);
+        let body = imported(&what, &wedge(inside, against, (0, 0.0)), want);
 
         let splines: Vec<_> = body
             .edges()
@@ -292,6 +296,22 @@ fn a_section_edge_imports_in_either_sense() {
 fn a_section_edge_inside_its_printed_spline_imports() {
     for (inside, against) in [(false, false), (true, true)] {
         let what = format!("inside {inside}, against {against}, stated past its ends");
-        let _ = imported(&what, &wedge(inside, against, 2), volume_mm3(inside));
+        let _ = imported(&what, &wedge(inside, against, (2, 0.0)), volume_mm3(inside));
+    }
+}
+
+/// **A crease of a printed arc splits no edge between two analytic faces**,
+/// however near a vertex it stands: the arc is carried on the faces' own
+/// section, which has no crease. A cut there would leave a sliver as short as
+/// the crease is near, from a tenth of the file's uncertainty to a thousand
+/// of it, and the band at its vertex would read it.
+#[test]
+fn a_crease_beside_a_section_edges_end_splits_nothing() {
+    for (inside, against) in [(false, false), (true, true)] {
+        for slide in [1e-6, 1e-4, 5e-4, 1e-2, -1e-4, -3e-4] {
+            let what = format!("inside {inside}, against {against}, creases {slide} mm off");
+            let text = wedge(inside, against, (1, slide));
+            let _ = imported(&what, &text, volume_mm3(inside));
+        }
     }
 }

@@ -23,7 +23,8 @@
 //! **Where a ball leaves a cell undecided the next wider one is asked**
 //! ([`read_widening`]), and so it is where a carrier's cut falls within a
 //! span of its fit of the edge ([`clears_its_cuts`]). The sphere is not
-//! geometry, so neither reading says anything about the section. That is no retry: each ball is another
+//! geometry, so neither reading says anything about the section. Where no
+//! wider ball answers, the edge's own does ([`read_past_an_edge`]). That is no retry: each ball is another
 //! question, whose answer is proved whole on its own, and neither a refusal
 //! that a ball does decide nor a miss of the printed edge is asked again. `geom-brep`'s "nothing is
 //! retried" is about the locus certificate, which halves its spans until
@@ -153,6 +154,8 @@ pub enum Width {
     /// A wider one, read because a narrower one's answer is cut beside what
     /// is asked for ([`Standing::Cut`]).
     PastACut,
+    /// The edge's own, read last ([`read_past_an_edge`]).
+    Own,
 }
 
 /// What a caller makes of one ball's reading ([`read_widening`]).
@@ -204,6 +207,32 @@ pub fn read_widening<T: Real, R>(
         (Climb::Passed, None) => {
             unreachable!("a reading answers or is kept, and there is a width")
         }
+    }
+}
+
+/// **A section near an edge, read past the edge** ([`read_widening`] over
+/// [`widths_past_an_edge`]), and over the edge's own ball where no wider one
+/// answers. That ball holds the edge and least besides, so what refuses a
+/// wider one can lie past the edge: two walls that run toward a tangency
+/// there, whose branch does not certify. The section it cuts at the edge's
+/// end is then the answer there is, and the caller's own checks hold it.
+pub fn read_past_an_edge<T: Real, R>(
+    mut read: impl FnMut(T) -> R,
+    standing: impl Fn(Width, &R) -> Standing,
+) -> R {
+    let stood = core::cell::Cell::new(false);
+    let got = read_widening(&widths_past_an_edge(), &mut read, |width, got| {
+        let stands = standing(width, got);
+        stood.set(stood.get() || stands != Standing::PassedOver);
+        stands
+    });
+    if stood.get() {
+        return got;
+    }
+    let own = read(T::one());
+    match standing(Width::Own, &own) {
+        Standing::PassedOver => got,
+        Standing::Answers | Standing::Cut => own,
     }
 }
 
@@ -316,12 +345,12 @@ mod tests {
     /// What a section's marched carriers over one ball are.
     type Read = Result<Vec<Curve3<f64>>, SectionError>;
 
+    /// A loop, and what it reads as over each width.
+    type LoopRead = (Curve3<f64>, Vec<(f64, Read)>);
+
     /// Each loop of `(a, b)`'s section, and its readings over its own ball
     /// and wider ones.
-    fn loops_read(
-        (a, b): (&Surface<f64>, &Surface<f64>),
-        band: Band,
-    ) -> Vec<(Curve3<f64>, Vec<(f64, Read)>)> {
+    fn loops_read((a, b): (&Surface<f64>, &Surface<f64>), band: Band) -> Vec<LoopRead> {
         let whole = ExtentBall::fixture(Point3::origin(), 2.0);
         let read = |region, domain| carriers((a, b), (region, domain), band);
         let loops = read(whole, whole.into()).unwrap();
@@ -366,10 +395,9 @@ mod tests {
         }
     }
 
-    /// **Which width answers**, so that a change of [`section_widths`]
-    /// shows: two rods' loops are read over their own balls at a fine band,
-    /// and one of two tapers' only over a wider one, the first that is asked
-    /// of a section near an edge ([`widths_past_an_edge`]).
+    /// **Which width answers first**: a loop's own ball for some, and only a
+    /// wider one, the first that is asked of a section near an edge
+    /// ([`widths_past_an_edge`]), for others.
     #[test]
     fn a_wider_ball_answers_where_a_loop_runs_along_its_own() {
         let band = Band::new(1e-8, 1e-7).unwrap();
@@ -379,9 +407,7 @@ mod tests {
                 .map(|(_, read)| read.into_iter().find(|(_, got)| got.is_ok()).map(|r| r.0))
                 .collect::<Vec<_>>()
         };
-        let [rods, _, tapers] = &walls();
-        assert_eq!(answering(rods), [Some(1.0), Some(1.0)]);
-        assert_eq!(answering(tapers), [Some(1.0), Some(1.25)]);
+        assert_eq!(answering(&walls()[0]), [Some(1.25), Some(1.0)]);
     }
 
     /// The width a ladder settles on, and the widths it asked, where each
@@ -427,6 +453,32 @@ mod tests {
         assert_eq!(climbed(|_| Cut), (3.0, all.clone()));
         let cut_once = |wide| if wide == 1.25 { Cut } else { PassedOver };
         assert_eq!(climbed(cut_once), (1.25, all));
+    }
+
+    /// **The edge's own ball is asked last, and only where no wider one
+    /// answers**; where it does not either, the first reading is what is
+    /// reported.
+    #[test]
+    fn the_edges_own_ball_is_asked_where_no_wider_one_answers() {
+        use Standing::{Answers, Cut, PassedOver};
+        let asked = |stands: &dyn Fn(f64) -> Standing| {
+            let mut asked = Vec::new();
+            let read = |wide: f64| {
+                asked.push(wide);
+                wide
+            };
+            let got = read_past_an_edge(read, |width, wide| {
+                assert_eq!(width == Width::Own, *wide == 1.0);
+                stands(*wide)
+            });
+            (got, asked)
+        };
+        assert_eq!(asked(&|_| Answers), (1.25, vec![1.25]));
+        assert_eq!(asked(&|_| Cut), (3.0, vec![1.25, 1.75, 3.0]));
+        let whole = vec![1.25, 1.75, 3.0, 1.0];
+        let own = |wide| if wide == 1.0 { Cut } else { PassedOver };
+        assert_eq!(asked(&own), (1.0, whole.clone()));
+        assert_eq!(asked(&|_| PassedOver), (1.25, whole));
     }
 
     /// **A branch stands clear of its cuts where a whole span of its fit

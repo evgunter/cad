@@ -48,7 +48,7 @@ use std::collections::BTreeMap;
 
 use geom::{Curve3, Surface};
 use geom_brep::section_domain::{
-    Standing, Width, clears_its_cuts, read_widening, reads_the_domain, widths_past_an_edge,
+    Standing, Width, clears_its_cuts, read_past_an_edge, reads_the_domain,
 };
 use geom_brep::{ChartLine, Pcurve, SectionDomain};
 use geom_core::interval::max_bound;
@@ -960,7 +960,6 @@ fn read_section(
     } else {
         (&spec.carrier, (spec.t0, spec.t1))
     };
-    let widths = widths_past_an_edge();
     let near = |wide| {
         let domain = SectionDomain::wider(region.ball(), wide);
         let over = topo::SectionOver { region, domain };
@@ -968,7 +967,7 @@ fn read_section(
         topo::section_near(lane, (sa, sb), seed, over, extent, band)
     };
     // A verdict answers: it is the section's own, and `served_pair` reads it.
-    let section = read_widening(&widths, near, |width, got| match got {
+    let section = read_past_an_edge(near, |width, got| match got {
         Err(source) if width != Width::First || reads_the_domain(source) => Standing::PassedOver,
         Ok(_) | Err(_) => Standing::Answers,
     })?;
@@ -1429,7 +1428,6 @@ fn served_pair(
     (file, eps_band): (FileBand, geom_core::Band),
     elsewhere: impl FnOnce(geom_brep::ClosedDoor) -> Result<Chosen, StepImportError>,
 ) -> Result<Chosen, StepImportError> {
-    let widths = widths_past_an_edge();
     let lane = || Some(geom_brep::SsiLane::marched());
     let over = |wide, band| {
         let ball = region.ball();
@@ -1478,8 +1476,7 @@ fn served_pair(
             )),
         }
     };
-    let section = read_widening(
-        &widths,
+    let section = read_past_an_edge(
         |wide| over(wide, file.band()),
         |width, got| {
             got.as_ref()
@@ -1506,8 +1503,7 @@ fn served_pair(
             ),
             Ok(geom_brep::SiteReading::AtNode(_)) | Err(_) => None,
         };
-    let (section, carried) = read_widening(
-        &widths,
+    let (section, carried) = read_past_an_edge(
         |wide| {
             let section = over(wide, eps_band);
             let carried = match &section {
@@ -1526,8 +1522,12 @@ fn served_pair(
                 true => Standing::Cut,
                 false => Standing::Answers,
             },
-            (Ok(_), _) if width == Width::PastACut => Standing::PassedOver,
-            (Ok(_), _) => Standing::Answers,
+            // A branch that does not certify can fail past the edge.
+            (Ok(_), Some((Err(_), None))) => Standing::PassedOver,
+            (Ok(_), _) if width == Width::First || (width == Width::Wider && tangency) => {
+                Standing::Answers
+            }
+            (Ok(_), _) => Standing::PassedOver,
         },
     );
     let (geom_brep::SectionRead::Built(_), Some((carried, on_it))) =

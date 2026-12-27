@@ -579,8 +579,10 @@ pub enum NormalizationKind {
     /// **An edge carrier split at its interior C⁰ knots** (Ev's PR 5913
     /// ruling; `docs/DESIGN.md` `[topology]`): a B-spline carrier with an
     /// interior knot run of multiplicity at least its degree has no
-    /// derivative there by its structure, so the edge is cut into its
-    /// sub-arcs, a vertex at each knot. Exact: each sub-arc is a
+    /// derivative there by its structure, so an edge beside a spline face
+    /// is cut into its sub-arcs, a vertex at each knot; between analytic
+    /// faces the edge is carried on their section, which has no such knot,
+    /// and is not cut. Exact: each sub-arc is a
     /// partition of the carrier's own net. One record per split edge,
     /// keyed by the least `ADVANCED_FACE` it bounds; its census pair is
     /// the edge, become `n` edges and the `n − 1` vertices between them.
