@@ -150,3 +150,7 @@ New since: `held_pair_decided`, `tangent_table_along`,
 
 `carrier_pair` no longer takes the boolean's `Operand`: the side whose faces a
 verdict moves is a `geom_brep::PairSide`.
+
+Cluster 2's readings of two faces at rest are at the crate root
+(`touch_at_rest.rs`, `carrier_pair.rs`, `contact_verify.rs`). Left of it:
+`edge_join::is_conventional_vertex`.
