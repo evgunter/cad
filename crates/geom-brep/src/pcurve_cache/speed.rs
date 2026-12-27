@@ -354,22 +354,25 @@ pub(super) fn projected_speeds(
     params: (f64, f64),
 ) -> Result<(f64, f64), NoSpeedBound> {
     let read = levers_read(image);
+    let heights = heights_scaled(read);
     let stretches = match image.carrier() {
         FramedCarrier::Conic {
             centre: c, a, b, ..
         } => vec![Stretch {
             speed: conic_speed(*a, *b)?,
-            levers: conic_levers(*c, *a, *b, params),
+            levers: conic_levers(*c, *a, *b, params, heights),
         }],
         FramedCarrier::Line { point, dir, .. } => vec![Stretch {
             speed: line_speed(*dir)?,
+            // No line is imaged on a chart that scales its heights
+            // (`projected::lane_of`).
             levers: line_levers(*point, *dir, params),
         }],
         FramedCarrier::Net(net) => net_stretches(image, net, params, read)?,
     };
     let speed = stretches.iter().fold(0.0_f64, |s, x| s.max(x.speed));
     let channel = |lever: Option<Lever>| lever.map_or(Ok(speed), |arm| over(&stretches, arm));
-    let u = if image.pole().is_some() && matches!(image.chart(), ProjectedChart::Sphere) {
+    let u = if image.pole().is_some() && image.chart().has_poles() {
         pole_azimuth_speed(image)?
     } else {
         channel(read[0])?
@@ -387,10 +390,25 @@ fn levers_read(image: &ProjectedImage<f64>) -> [Option<Lever>; 2] {
     match *image.chart() {
         ProjectedChart::Plane => [None, None],
         ProjectedChart::Cylinder | ProjectedChart::Cone { .. } => [Some(Lever::Axis), None],
-        ProjectedChart::Sphere if image.pole().is_some() => [None, Some(Lever::Origin)],
-        ProjectedChart::Sphere => [Some(Lever::Axis), Some(Lever::Origin)],
+        ProjectedChart::Sphere => [
+            image.pole().is_none().then_some(Lever::Axis),
+            Some(Lever::Origin),
+        ],
+        ProjectedChart::Spheroid { unstretch } => [
+            image.pole().is_none().then_some(Lever::Axis),
+            Some(Lever::Latitude { unstretch }),
+        ],
         ProjectedChart::Torus { major } => [Some(Lever::Axis), Some(Lever::Core { major })],
     }
+}
+
+/// The `k` that a chart's latitude scales its heights by, where it does
+/// ([`Lever::Latitude`]), which [`Levers::norm`] is then read with.
+fn heights_scaled(read: [Option<Lever>; 2]) -> Option<f64> {
+    read.into_iter().flatten().find_map(|lever| match lever {
+        Lever::Latitude { unstretch } => Some(unstretch),
+        Lever::Axis | Lever::Origin | Lever::Core { .. } => None,
+    })
 }
 
 /// One stretch of a carrier: a bound on `|C′|` over it, and its levers.
@@ -406,7 +424,15 @@ struct Stretch {
 enum Lever {
     Axis,
     Origin,
-    Core { major: f64 },
+    /// A spheroid's latitude `v = atan2(k·z, ρ)`, `k = a/c`:
+    /// `|∇v| = k·|p|/s²` at `p`, `s = |(ρ, k·z)|`, and `k·|p| ≤ max(1, k)·s`,
+    /// so its arm is `s·min(1, 1/k)`.
+    Latitude {
+        unstretch: f64,
+    },
+    Core {
+        major: f64,
+    },
 }
 
 /// The largest over `stretches` of a stretch's speed over its own lever:
@@ -418,6 +444,9 @@ fn over(stretches: &[Stretch], lever: Lever) -> Result<f64, NoSpeedBound> {
         let arm = match lever {
             Lever::Axis => s.levers.rho,
             Lever::Origin => s.levers.norm,
+            Lever::Latitude { unstretch } => {
+                certified_lo(Interval::point(s.levers.norm) / Interval::point(unstretch.max(1.0)))
+            }
             Lever::Core { major } => s.levers.tube(major),
         };
         if arm > 0.0 {
@@ -575,7 +604,14 @@ fn part_stretches(
     let mut read = 0_usize;
     while let Some((part, depth)) = open.pop() {
         read += 1;
-        let levers = hull_levers(&piece_controls(inet, part))?;
+        let mut controls = piece_controls(inet, part);
+        let mut levers = hull_levers(&controls)?;
+        if let Some(k) = heights_scaled(arms) {
+            for (p, _) in &mut controls {
+                p.z = p.z * Interval::point(k);
+            }
+            levers.norm = hull_levers(&controls)?.norm;
+        }
         let (a, b) = (part.start(), part.end());
         let mid = geom::bracket_mid((a, b));
         let wide = arms.iter().flatten().any(|&arm| levers.wide_against(arm));
@@ -736,7 +772,9 @@ struct Levers {
     /// An upper bound on the distance from the chart axis. Of a net's
     /// part: the box's far corner.
     rho_hi: f64,
-    /// A lower bound on the distance from the chart origin. Of a net's
+    /// A lower bound on the distance from the chart origin, with heights
+    /// scaled first where the chart's latitude scales them
+    /// ([`heights_scaled`]). Of a net's
     /// part: the larger of the box's (on `rho` above) and the hull's in
     /// space.
     norm: f64,
@@ -775,7 +813,7 @@ impl Levers {
         match lever {
             Lever::Axis => self.rho_hi > HALVE_PAST * self.rho,
             Lever::Core { major } => self.tube_far(major) > HALVE_PAST * self.tube(major),
-            Lever::Origin => false,
+            Lever::Origin | Lever::Latitude { .. } => false,
         }
     }
 
@@ -817,24 +855,37 @@ impl Levers {
 /// second is a difference of two near-equal squares, so every term is
 /// read in outward-rounded interval arithmetic, whose lower end holds
 /// where an `f64` difference does not.
-fn conic_levers(c: Vec3<f64>, a: Vec3<f64>, b: Vec3<f64>, params: (f64, f64)) -> Levers {
+fn conic_levers(
+    c: Vec3<f64>,
+    a: Vec3<f64>,
+    b: Vec3<f64>,
+    params: (f64, f64),
+    heights: Option<f64>,
+) -> Levers {
     let i = Interval::point;
-    let quadratic = |c: Vec3<f64>, a: Vec3<f64>, b: Vec3<f64>| {
+    let quadratic = |c: Vec3<f64>, a: Vec3<f64>, b: Vec3<f64>, heights: Option<f64>| {
+        let dot = |u: Vec3<f64>, v: Vec3<f64>| match heights {
+            None => dot(u, v),
+            Some(k) => dot(in_frame(radial_of(u)), v) + i(k).sqr() * i(u.z) * i(v.z),
+        };
         let (aa, bb, ab) = (dot(a, a), dot(b, b), dot(a, b));
         let k = i(0.5) * (aa + bb) + dot(c, c);
         let swing = i(2.0) * hyp(dot(c, a), dot(c, b)) + hyp(i(0.5) * (aa - bb), ab);
         (k - swing, k + swing)
     };
     let flat = |v: Vec3<f64>| in_frame(radial_of(v));
-    let (p_sq_min, p_sq_max) = quadratic(c, a, b);
-    let (xy_sq_min, xy_sq_max) = quadratic(flat(c), flat(a), flat(b));
+    let (p_sq_min, p_sq_max) = quadratic(c, a, b, None);
+    let (xy_sq_min, xy_sq_max) = quadratic(flat(c), flat(a), flat(b), None);
     let z = harmonic_enclosure(c.z, a.z, b.z, params);
     let z_sq = i(z.0.abs().max(z.1.abs())).sqr();
     let rho_sq = certified_lo(p_sq_min - z_sq).max(certified_lo(xy_sq_min));
     Levers {
         rho: root_down(rho_sq),
         rho_hi: root_up(min_bound(certified_hi(xy_sq_max), certified_hi(p_sq_max))),
-        norm: root_down(certified_lo(p_sq_min)),
+        norm: root_down(certified_lo(match heights {
+            None => p_sq_min,
+            Some(_) => quadratic(c, a, b, heights).0,
+        })),
         z,
     }
 }
@@ -1054,6 +1105,7 @@ pub(super) fn finite_input(image: &super::Pcurve<f64>) -> bool {
             let chart = match *p.chart() {
                 ProjectedChart::Cone { sin, cos, .. } => all(&[sin, cos]),
                 ProjectedChart::Torus { major } => major.is_finite(),
+                ProjectedChart::Spheroid { unstretch } => unstretch.is_finite(),
                 ProjectedChart::Plane | ProjectedChart::Cylinder | ProjectedChart::Sphere => true,
             };
             let v3 = |v: Vec3<f64>| all(&[v.x, v.y, v.z]);

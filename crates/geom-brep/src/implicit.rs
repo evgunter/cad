@@ -110,7 +110,7 @@
 //! honestly escalates).
 
 use geom::{Conic, Surface};
-use geom_core::canonical_form::{self, Unweighted};
+use geom_core::canonical_form::{self, FormTerm, Unweighted};
 use geom_core::{Mat3, Point3, Real, Rounded, Vec3};
 
 use crate::enters::OutwardNormal;
@@ -813,6 +813,29 @@ pub fn conic_sphere_form<T: Real>(
     quadric_form(conic, s_center, s_radius, None)
 }
 
+/// The form of `conic` along the spheroid of `radii` about `(centre,
+/// axis)`: `(|⊥q|² + (a/c)²·(q·â)² − a²)/2a`, `q = C(θ) − centre`, the
+/// residual of the sphere of radius `a` at the point with its height
+/// scaled by `a/c`. It is not the spheroid's [`implicit_residual`], and
+/// how the two compare is not stated, so [`ConicForm::floor`] is not
+/// answered here and the form is for this file's sup alone.
+fn conic_spheroid_form<T: Real>(
+    conic: &dyn Conic<T>,
+    (centre, axis): (Point3<T>, geom_core::UnitVec3<T>),
+    radii: geom::SpheroidRadii<T>,
+) -> (geom::ConicPoly<T>, T) {
+    let (a, c) = (radii.equatorial_radius(), radii.polar_radius());
+    let per = T::from_f64(2.0) * a;
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
+    let a = Rounded::exact(a);
+    let position = conic.position();
+    let across = position.squared_distance(centre, Some(axis));
+    let along = position.height(centre, axis.get()).square();
+    let square = FormTerm::plus(&across, &FormTerm::scaled(&along, a.div_exact(c).square()));
+    let f = canonical_form::round(a.square(), &square, &Unweighted).divided(per);
+    (f, per)
+}
+
 /// [`ConicForm`] of `conic` against the cone `(apex, c_axis,
 /// slope)`: its quadric form `Q = cos²α·|⊥q|² − sin²α·(q·â)²`,
 /// `q = C(θ) − apex`, over the carrier's reach from the apex
@@ -857,7 +880,8 @@ pub fn conic_cone_form<T: Real>(
 /// **A bound on a conic's chart form `|f|` over its whole turn**, in the
 /// form's own units, which the projected row converts to metres
 /// (`pcurve_cache::projected::Meters`): on a sphere or a wall
-/// `|⊥(p − o)|² − r²` (m²), on a cone `cos²α·|⊥q|² − sin²α·(q·â)²` (m²),
+/// `|⊥(p − o)|² − r²` (m²), on a spheroid the sphere's of radius `a` with
+/// heights scaled by `a/c` (m², [`conic_spheroid_form`]), on a cone `cos²α·|⊥q|² − sin²α·(q·â)²` (m²),
 /// on a torus `F` (m⁴, [`ConicTorusForm`]). Each is the form's range over
 /// the turn ([`geom::ConicPoly::range_over_turn`]), which holds every
 /// coefficient's rounding and the evaluation's: on a quadric times
@@ -865,7 +889,7 @@ pub fn conic_cone_form<T: Real>(
 /// [`conic_cone_form`]), on a torus as it stands ([`conic_torus_form`]).
 /// The charge is what makes the bound hold at `f64`: the torus's
 /// degree-four form cancels to `R⁴·ε` of its terms, which is `R²·ε/r`
-/// in metres. `None` off those four kinds.
+/// in metres. `None` off those kinds.
 #[must_use]
 pub(crate) fn conic_form_sup<T: Real>(surface: &Surface<T>, conic: &dyn Conic<T>) -> Option<T> {
     let sup = |f: &geom::ConicPoly<T>| {
@@ -877,6 +901,10 @@ pub(crate) fn conic_form_sup<T: Real>(surface: &Surface<T>, conic: &dyn Conic<T>
         Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
             quadric(conic_sphere_form(conic, center, radius.get()))
+        }
+        Surface::Spheroid { frame, radii } => {
+            let (f, per) = conic_spheroid_form(conic, (frame.origin(), frame.axis_unit()), radii);
+            sup(&f) * per
         }
         Surface::Cylinder { frame, radius, .. } => {
             let origin = frame.origin();
@@ -914,7 +942,6 @@ pub(crate) fn conic_form_sup<T: Real>(surface: &Surface<T>, conic: &dyn Conic<T>
             sup(&h.f)
         }
         Surface::Plane { .. }
-        | Surface::Spheroid { .. }
         | Surface::Spindle { .. }
         | Surface::Nurbs(_)
         | Surface::Approx(_) => {

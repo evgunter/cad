@@ -3240,12 +3240,6 @@ impl PcurveCertifyError {
     /// ([`PcurveCertifyError::render`]).
     fn write_payload(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            Self::UnsupportedChart { chart } if crate::edge_nurbs::unprojected(*chart) => write!(
-                f,
-                "pcurve certification: only a parallel or a meridian is imaged on a {} chart \
-                 yet; the geometry is valid",
-                chart.name()
-            ),
             Self::UnsupportedChart { chart } => write!(
                 f,
                 "pcurve certification: no {}-chart lane covers this pcurve — every \
@@ -4388,6 +4382,9 @@ pub(crate) fn projected_hull_lane<T: Decide + geom_core::Bounds + geom_core::Cer
         ProjectedChart::Plane => ProjectedChart::Plane,
         ProjectedChart::Cylinder => ProjectedChart::Cylinder,
         ProjectedChart::Sphere => ProjectedChart::Sphere,
+        ProjectedChart::Spheroid { unstretch } => ProjectedChart::Spheroid {
+            unstretch: cross(unstretch),
+        },
         ProjectedChart::Cone { sin, cos, nappe } => ProjectedChart::Cone {
             sin: cross(sin),
             cos: cross(cos),
@@ -17512,6 +17509,9 @@ mod speed_net_rows;
     clippy::panic
 )]
 mod speed_net_search;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod spheroid_lane_rows;
 pub use allowance::FitAllowance;
 pub use lifted::LiftedImage;
 

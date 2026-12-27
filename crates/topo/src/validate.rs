@@ -5092,18 +5092,6 @@ fn classify_pcurve(
             // Why it refused, worded for a body at rest; its ending is the
             // refusal's own at `at` (`PcurveCertifyError::ending`).
             let why: &'static str = match error {
-                C::UnsupportedChart { chart } if geom_brep::unprojected(*chart) => {
-                    return (
-                        format!(
-                            "the kernel cannot yet map a boundary of a face on a {} that is \
-                             neither a parallel nor a meridian of it",
-                            chart.word()
-                        )
-                        .into(),
-                        error.ending(at).into(),
-                        error.standing(at),
-                    );
-                }
                 C::UnsupportedChart { .. }
                 | C::IsoUnsupported { .. }
                 | C::ChartWindingUnsupported
