@@ -226,11 +226,11 @@ fn d2_closed() {
                 if (j + 1) % n == i { ends.push((SpanEnd::Start, SpanEnd::Stop)) }
                 let one = |k: usize| span(lp[k].0, lp[(k + 1) % n].0, &lp[k].1).unwrap();
                 let met = InOnePlane::in_sketch(one(i), one(j)).sharing(&ends, band).meet(band);
-                let clear = met.as_ref().is_ok_and(|m| m.shared.is_none() && m.took_in.is_empty()
+                let clear = met.as_ref().is_ok_and(|m| !m.shares_a_run() && m.took_in.is_empty()
                     && m.points.iter().all(|m| matches!((m.on_a, m.on_b), (Hit::End(x), Hit::End(y)) if ends.contains(&(x, y)))));
                 let key = format!("{n}: a pair {}", if clear { "clear" } else if met.is_ok() { "MEETS" } else { "REFUSED" });
                 *tally.entry(key).or_default() += 1;
-                if !clear {
+                if met.is_err() {
                     dump(&mut out, "OK", &lp, eps, &format!("{i} {j}"));
                     shown += 1;
                     if shown <= 12 {
@@ -242,6 +242,40 @@ fn d2_closed() {
         }
     }
     println!("eps {eps:e} {tally:#?}");
+}
+/// Reads loops back (`D2_IN`, the tags of `D2_TAG`): each pair of each loop, by the reader.
+#[test]
+#[ignore = "a probe"]
+fn d2_replay() {
+    let band = Band::linear(Tol::witness()).unwrap();
+    let h = |x: &str| f64::from_bits(u64::from_str_radix(x, 16).unwrap());
+    let text = std::fs::read_to_string(env("D2_IN", String::new())).unwrap();
+    for (row, l) in text.lines().enumerate().take(env("D2_N", 50usize)) {
+        let f: Vec<&str> = l.split('|').collect();
+        let lp: Vec<(P, Segment<f64>)> = f[2].split(';').map(|s| {
+            let w: Vec<&str> = s.split(' ').collect();
+            let x: Vec<f64> = w[1..].iter().map(|x| h(x)).collect();
+            let seg = match w[0] {
+                "L" => Segment::Line,
+                "A" => Segment::Arc(Arc2 { centre: pt([x[4], x[5]]), radius: x[6], sweep: x[7] }),
+                _ => Segment::Ellipse(Ellipse2 { centre: pt([x[4], x[5]]), principal: UnitVec2::of_angle(x[6]), semi_u: x[7], semi_v: x[8], sweep: x[9] }),
+            };
+            ([x[0], x[1]], seg)
+        }).collect();
+        let n = lp.len();
+        println!("{row}: {}", validate(&lp).map_or_else(|e| format!("{e:?}").chars().take(400).collect::<String>(), |()| "ok".to_owned()));
+        for i in 0..n {
+            for j in i + 1..n {
+                let mut ends = Vec::new();
+                if (i + 1) % n == j { ends.push((SpanEnd::Stop, SpanEnd::Start)) }
+                if (j + 1) % n == i { ends.push((SpanEnd::Start, SpanEnd::Stop)) }
+                let one = |k: usize| span(lp[k].0, lp[(k + 1) % n].0, &lp[k].1).unwrap();
+                let asked = InOnePlane::in_sketch(one(i), one(j)).sharing(&ends, band);
+                let what = |m: Result<_, _>| match m { Ok(m) => { let m: geom_brep::curve_pair::Meetings<f64> = m; format!("{} points, took in {}, stretch {}", m.points.len(), m.took_in.len(), m.shared.is_some()) } Err(r) => { let r: geom_brep::curve_pair::MeetRefusal<f64> = r; format!("{:?}, {} points", r.fault, r.found.len()).chars().take(200).collect() } };
+                println!("   {i} {j}: {}", what(asked.meet(band)));
+            }
+        }
+    }
 }
 #[allow(unused)]
 fn unused(_: Interval) {}

@@ -431,6 +431,17 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
         Ok([a.span(band)?, b.span(band)?])
     }
 
+    /// A probe's: whether the spans are read apart, whatever the carriers said.
+    #[doc(hidden)]
+    pub fn d2_parted(&self, band: Band) -> Option<bool>
+    where
+        T: StoresFoot,
+    {
+        let [a, b] = self.d2_spans(band).ok()?;
+        let up = Some(Vec3::unit_z());
+        Some(parted_past_ends(&a, &b, &self.vertices, up, PARTED_VISITS, band))
+    }
+
     /// The answer that `read` has for the two spans, as their holder has it.
     fn meet_by(
         &self,

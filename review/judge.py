@@ -19,7 +19,10 @@ class Span:
             s.s=(a-v)+(s.r-n)*s.u; s.size=s.r
         else:
             c=np.array(x[4:6]); s.phi,s.p,s.q,w=x[6:10]; l=rot(-s.phi,a-c); s.g=np.sign(w); s.T=abs(w)
-            s.t0=np.arctan2(l[1]/s.q,l[0]/s.p); s.c=c-v; s.s=s.c+rot(s.phi,np.array([s.p*np.cos(s.t0),s.q*np.sin(s.t0)])); s.size=max(s.p,s.q)
+            vx,vy=l[0]/s.p,l[1]/s.q; n=np.hypot(vx,vy); rise=(n-1)*n; k=s.p/s.q
+            # `Ellipse2::phase_at`, one step along the normal; and the carrier is anchored at `a`
+            vx,vy=vx*(1-min(rise/(vx**2+(vy*k)**2),.5)),vy*(1-min(rise/(vy**2+(vx/k)**2),.5))
+            s.t0=np.arctan2(vy,vx); s.s=a-v; s.c=s.s-rot(s.phi,np.array([s.p*np.cos(s.t0),s.q*np.sin(s.t0)])); s.size=max(s.p,s.q)
             s.cs,s.sn=np.cos(s.phi),np.sin(s.phi)
     def at(s,t):
         t=np.asarray(t,float)
@@ -160,6 +163,7 @@ if __name__=='__main__':
     for l in open(sys.argv[1]):
         c=parse(l)
         if c['tag'] not in tags: continue
+        if max(abs(x) for _,y in c['sh'] for x in y)>1e4: T['too large to judge']+=1; continue
         k+=1
         if k>lim: break
         kinds=''.join(sorted(s[0] for s in c['sh'])); new=c['new'].split()[0]
@@ -173,4 +177,4 @@ if __name__=='__main__':
         if bad:
             sk=(c['tag'],c['label'],what); shown[sk]+=1
             if shown[sk]<=6: print('BAD' if new=='clear' else 'REF',what,kinds,'worst %.4f'%worst,[(a,round(float(b),4)) for a,b in allr][:4],c['old'][:60],'->',c['new'][:75],'\n   ',c['raw'][:0]+c['raw'])
-    for a,b in sorted(T.items()): print(b,a)
+    for a,b in sorted(T.items(),key=str): print(b,a)

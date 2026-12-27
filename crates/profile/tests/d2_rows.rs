@@ -634,3 +634,41 @@ fn d2_slow() {
         println!("{k}: {v} readings in {s} searches, {:.1} ms and {:.1} ms by the carriers: {l}", t1 * 1e3, t0 * 1e3);
     }
 }
+
+/// Reads pairs back (`D2_IN`): what each answers, the readings that it took, and what the
+/// carriers had found.
+#[test]
+#[ignore = "a probe"]
+fn d2_pairs() {
+    let h = |x: &str| f64::from_bits(u64::from_str_radix(x, 16).unwrap());
+    let text = std::fs::read_to_string(env("D2_IN", String::new())).unwrap();
+    let mut tally: BTreeMap<String, usize> = BTreeMap::new();
+    for (row, l) in text.lines().enumerate().take(env("D2_N", 60usize)) {
+        let f: Vec<&str> = l.trim().split('|').collect();
+        let eps = h(f[2]);
+        let band = Band::new(eps, 10.0 * eps).unwrap();
+        let s = |t: &str| {
+            let w: Vec<&str> = t.split(' ').collect();
+            let x: Vec<f64> = w[1..].iter().map(|x| h(x)).collect();
+            let (a, b) = ([x[0], x[1]], [x[2], x[3]]);
+            match w[0] {
+                "L" => S::L { a, b },
+                "A" => S::A { a, b, c: [x[4], x[5]], r: x[6], w: x[7] },
+                _ => S::E { a, b, c: [x[4], x[5]], phi: x[6], p: x[7], q: x[8], w: x[9] },
+            }
+        };
+        let e = |c: &str| if c == "1" { SpanEnd::Stop } else { SpanEnd::Start };
+        let ends = f[4].split(',').filter(|x| !x.is_empty()).map(|x| (e(&x[..1]), e(&x[1..]))).collect();
+        let c = Case { pair: [s(f[5]), s(f[6])], ends, label: "replay" };
+        for v in &geom_brep::D2_VISITS { v.store(0, std::sync::atomic::Ordering::Relaxed); }
+        let Some(pair) = build(&c, &|x: f64| x, band) else { println!("{row}: unbuilt"); continue };
+        let said = match pair.meet(band) {
+            Ok(m) => format!("{} {}", class(&Ok(m.clone()), &c.ends), m.points.len()),
+            Err(r) => format!("{:?}; found {:?}; beside {}; unplaced {}; shared {:?}", r.fault, r.found.iter().map(|m| (m.on_a, m.on_b)).collect::<Vec<_>>(), r.beside.len(), r.unplaced, r.shared).chars().take(420).collect(),
+        };
+        let v: Vec<_> = geom_brep::D2_VISITS.iter().map(|v| v.load(std::sync::atomic::Ordering::Relaxed)).collect();
+        println!("{row} {}: visits {v:?}, spans {:?}, {said}", f[1], pair.d2_parted(band));
+        *tally.entry(format!("{} {}", f[7], &said[..said.len().min(5)])).or_default() += 1;
+    }
+    println!("{tally:#?}");
+}
