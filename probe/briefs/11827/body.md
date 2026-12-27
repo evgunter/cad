@@ -159,8 +159,7 @@ On `9955a9d780e` or its code at `11e15a674db`, main `7db57b43af5` merged, **befo
 - `geom-brep`, `topo` and `sweep` at the ci profile: 15,205 of 15,205 pass. `topo`'s census with its slow rows: 640 of 640.
 - **Corpus documents**, each variable moved alone by ± 1e-3 over one leaf, cut off at 150 seconds a document: 462 variables were reached on both sides, 243 certify on each, and every answer and reason is the same. 17 of 38 documents were cut off on main and 16 here, so their later variables are not compared. `corpus_finish_count` passes on both.
 
-
-The doc gate is red on `font-reader`'s ambiguous `line` link alone, which is main's (`the-doc-gate-rejects-the-font-readers-ambiguous-line-link`).
+- The doc gate was red there on `font-reader`'s ambiguous `line` link alone, which was main's (`the-doc-gate-rejects-the-font-readers-ambiguous-line-link`).
 
 **Filed:** the three rows named above, `a-decided-meeting-passes-an-open-same-by-arguments-that-no-row-holds` (P2), `a-meetings-ring-is-centred-on-the-first-edges-end-so-an-open-end-is-answered-for-in-one-order` (P2) and `a-meeting-that-refuses-after-placing-a-point-reads-as-no-run` (P3).
 
