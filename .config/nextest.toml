@@ -195,6 +195,9 @@ failure-output = "immediate-final"
 #   4.1 s  editor-core::all a_flush_pair_unions_over_a_box_interval::a_disc_standing_on_another_unions_over_a_box_on_its_turn
 #   0.37 s  editor-core::all a_kept_edge_laid_along_its_face_is_read_over_a_box::a_wedge_sliding_along_another_on_a_slabs_top_certifies_whole
 #   0.33 s  editor-core::all a_kept_edge_laid_along_its_face_is_read_over_a_box::a_wedge_past_a_gap_certifies_whole_as_it_leaves_the_line
+#    4.47 s  editor-core::all two_solids_are_read_for_an_overlap_over_a_box_interval::a_box_leaves_each_members_record_where_no_member_overlaps_in_reach (a 4-core cloud box, alone)
+#    0.84 s  editor-core::all two_solids_are_read_for_an_overlap_over_a_box_interval::a_box_that_holds_an_overlap_in_reach_does_not_build (a 4-core cloud box, alone)
+#    1.95 s  editor-core::all a_kept_edge_laid_along_its_face_is_read_over_a_box::two_wedges_certify_whole_where_the_line_that_they_touch_on_moves (a 4-core cloud box, alone)
 # The font readers' tests that compile a reader or run it many times (the hosted
 # gate, alone, scaled to the median runner):
 #   0.53 s  text-outlines tests::a_damaged_font_never_panics
@@ -4478,6 +4481,21 @@ failure-output = "immediate-final"
 #    0.50 s  sweep::all a_body_cut_in_two_unites_again::a_cone_inside_a_half_ball_on_its_base_reads_the_half_balls_wedge
 #    0.35 s  sweep::all a_body_cut_in_two_unites_again::a_ball_less_a_body_touching_it_at_a_rim_refuses_by_the_rim
 #    0.25 s  sweep::all a_body_cut_in_two_unites_again::a_cap_inside_a_drum_on_its_base_reads_the_drums_wedge
+#
+# The result of a boolean met with an operand again (hosted, beside the whole set):
+#    3.5  s  topo::all a_result_meets_its_own_operand_again::a_plates_difference_meets_the_plate_again_in_every_turn_of_its_cut
+#    2.5  s  topo::all a_result_meets_its_own_operand_again::a_square_less_its_diamond_meets_the_square_again
+#    2.0  s  topo::all a_result_meets_its_own_operand_again::a_square_beside_a_moving_one_is_read_over_a_box_as_at_its_members
+#    0.36 s  topo::all a_result_meets_its_own_operand_again::two_triangles_meet_their_operand_again
+#    0.3  s  topo::all a_result_meets_its_own_operand_again::two_squares_half_a_side_apart_meet_their_operand_again
+#    0.29 s  topo::all on_verdict::a_shell_beside_faces_that_only_touch_it_refuses
+#    0.33 s  topo boolean::shell_witness::beside_edges_rows::a_line_open_beside_one_that_answers_is_open_over_a_box_and_not_at_a_point
+#    0.25 s  sweep::all a_round_result_meets_its_own_operand_again::a_block_and_its_inscribed_cylinder_build
+#    8    s  sweep::all a_round_result_meets_its_own_operand_again::a_moving_drill_is_read_over_a_box_as_at_its_members
+#    0.84 s  sweep::all a_round_result_meets_its_own_operand_again::a_plate_and_a_disc_across_its_side_meet_again
+#    0.59 s  sweep::all a_body_cut_in_two_unites_again::halves_with_the_rim_alone_share_nothing
+#    0.55 s  sweep::all a_round_result_meets_its_own_operand_again::a_plate_and_a_disc_about_a_point_of_its_side_meet_again
+#    0.52 s  sweep::all a_round_result_meets_its_own_operand_again::a_drilled_plate_meets_its_plate_and_its_drill_again
 #   1.2 s  sweep::all a_rim_arc_on_a_cylinder_beside_a_spline_wall::the_tubes_walls_stand_past_the_cylinders_face
 #   62 s  geom-brep pair_section::spline_implicit::faces::rows::the_hard_loops_that_finish_decline_and_their_twins_clear
 #   31 s  geom-brep pair_section::spline_implicit::faces::rows::the_hard_loops_beside_the_edge_decline
@@ -4862,12 +4880,36 @@ failure-output = "immediate-final"
 #    2.0 s  sweep::all screw_walls_cut_square::a_stand_holds_of_the_walls_own_points
 #    1.0 s  sweep::all screw_walls_cut_square::either_operand_comes_first
 #    0.5 s  sweep::all screw_walls_cut_square::a_step_beside_the_thread_is_not_met
+# A screw's walls turned, bored and joined about its axis (this box, opt 1,
+# three at a time):
+#  176.0 s  sweep::all screw_walls_turned_and_bored::twenty_turns_are_turned_at_any_angle_of_the_second_quarter
+#  157.9 s  sweep::all screw_walls_turned_and_bored::twenty_turns_are_turned_at_any_angle_of_the_last_quarter
+#  157.6 s  sweep::all screw_walls_turned_and_bored::twenty_turns_are_turned_at_any_angle_of_the_third_quarter
+#  120.3 s  sweep::all screw_walls_turned_and_bored::twenty_turns_are_turned_at_any_angle_of_the_first_quarter
+#   29.4 s  sweep::all screw_walls_turned_and_bored::a_cylinder_may_stop_anywhere_along_the_thread
+#   22.5 s  sweep::all screw_walls_turned_and_bored::a_point_beside_a_long_thread_is_read_past_its_turns
+#   12.1 s  sweep::all screw_walls_turned_and_bored::a_thread_is_turned_bored_and_joined_between_root_and_crest
+#    7.8 s  sweep::all screw_walls_turned_and_bored::a_shank_nearly_as_wide_as_the_crest_or_the_root_is_joined
+#    4.9 s  sweep::all screw_walls_turned_and_bored::a_column_beside_a_knot_of_the_section_is_cut
+#   11.0 s  sweep::all screw_walls_turned_and_bored::a_cylinder_may_stop_at_a_round_part_of_a_turn
+#   20.7 s  sweep::all screw_walls_turned_and_bored::a_coil_of_round_wire_is_turned_and_not_grazed
+#  110.7 s  sweep::all screw_walls_turned_and_bored::threads_of_fine_iso_sizes_are_cut
+#  101.0 s  sweep::all screw_walls_turned_and_bored::threads_of_coarse_iso_sizes_are_cut
+#   17.2 s  sweep::all screw_walls_turned_and_bored::a_tool_flush_with_the_threads_ends_is_cut_either_way_round
+#    4.5 s  sweep::all screw_walls_turned_and_bored::a_square_thread_is_turned_bored_and_joined
+#    2.9 s  sweep::all screw_walls_turned_and_bored::a_cylinder_and_a_thread_agree_either_way_round
+#    1.5 s  sweep::all screw_walls_turned_and_bored::a_bar_on_a_coils_end_only_touches_it_there
+# The same, on this box at opt 0, alone:
+#   18.7 s  sweep::all screw_walls_turned_and_bored::a_twisted_bar_is_cut_just_off_a_flat_side
+#   16.0 s  sweep::all screw_walls_turned_and_bored::a_window_cut_in_a_wall_is_refused_by_its_way_through
+#   11.3 s  sweep::all screw_walls_cut_square::a_bar_as_wide_as_a_bend_of_the_section_is_refused_for_the_corner
 # Timed on a hosted runner, alone:
 #    4.2 s  sweep::all screw_walls_cut_square::a_thread_cut_at_a_whole_or_half_turn_is_meshed
 #    0.3 s  sweep::all screw_walls_cut_square::a_block_just_past_the_end_takes_nothing
 #    0.25 s  topo boolean::section_cert::section_cert_rows::a_refused_certificate_leaves_the_test_open_ahead_of_it
 # A screw's wall and its net (this box, opt 1, alone):
 #    4.7 s  geom surfaces::screw_fit::tests::a_net_off_its_product_is_still_enclosed
+#    1.2 s  geom surfaces::screw_fit::tests::a_wall_bends_no_more_than_its_bound
 #    1.1 s  geom surfaces::screw_fit::tests::a_wall_measures_what_its_net_does
 #    0.4 s  geom surfaces::screw_fit::tests::a_fit_keeps_to_its_screw_and_the_certificate_says_by_how_much
 #    0.4 s  geom surfaces::screw_fit::tests::one_span_bounds_every_span
@@ -5467,6 +5509,8 @@ failure-output = "immediate-final"
 #    0.33 s  topo boolean::shared_run_rows::two_faces_on_one_side_of_their_lines_share_area (hosted gate, alone)
 #   10.95 s  editor-core::all a_touch_beside_a_glued_ruling_certifies_interval::a_union_of_discs_that_touch_certifies (a 4-core cloud box, alone)
 #    1.63 s  editor-core::all a_touch_beside_a_glued_ruling_certifies_interval::a_union_reads_alike_where_the_crossing_rim_moves (a 4-core cloud box, alone)
+#   22.8 s  geom-brep curve_pair::end_run_rows::a_drawn_run_about_an_end_is_answered_as_every_members (a 4-core cloud box, beside others)
+#   42.9 s  geom-brep curve_face::run_question_rows::a_drawn_run_on_a_wall_is_answered_as_every_members (a 4-core cloud box, alone)
 #    2.63 s  editor-core::all a_touch_beside_a_glued_ruling_certifies_interval::a_disc_less_one_that_touches_it_certifies (a 4-core cloud box, alone)
 #    2.59 s  editor-core::all a_touch_beside_a_glued_ruling_certifies_interval::a_cylinder_less_a_plate_whose_hole_it_touches_reads_alike (a 4-core cloud box, alone)
 #    0.42 s  editor-core::all a_flush_union_certifies_over_a_corner_moving_along_its_edge_interval::a_union_across_a_slanted_wall_certifies_over_a_corner_sliding_along_it (hosted gate, alone)
@@ -5486,14 +5530,16 @@ failure-output = "immediate-final"
 #    0.347 s  topo census::face_pair::face_parted_rows::a_depth_that_clears_leaves_no_other_depth_open (hosted gate, alone)
 #    0.406 s  sweep::all a_touching_pair_is_asked_no_gap_over_a_box::a_touching_pair_is_asked_no_gap_over_a_box (hosted gate, alone)
 #    4.3 s  profile passed_over_rows::a_pair_is_passed_over_past_the_escalation_and_the_reader_names_no_meeting_of_it (hosted closure run, alone)
-#    4.47 s  editor-core::all two_solids_are_read_for_an_overlap_over_a_box_interval::a_box_leaves_each_members_record_where_no_member_overlaps_in_reach (a 4-core cloud box, alone)
-#    0.84 s  editor-core::all two_solids_are_read_for_an_overlap_over_a_box_interval::a_box_that_holds_an_overlap_in_reach_does_not_build (a 4-core cloud box, alone)
-#    1.95 s  editor-core::all a_kept_edge_laid_along_its_face_is_read_over_a_box::two_wedges_certify_whole_where_the_line_that_they_touch_on_moves (a 4-core cloud box, alone)
+#    0.50 s  geom-brep curve_face::composite::rows::the_divisor_is_a_pointwise_factor_of_the_form (hosted gate, alone)
+#    0.32 s  geom-brep curve_face::review_rows::a_spline_along_the_rim_refuses (hosted gate, alone)
+#    1.35 s  geom-brep ssi::ends::tests::an_exit_on_a_wall_a_kilometre_across_is_matched_at_the_least_tolerance (hosted gate, alone)
 default-filter = """
 not (
-  (binary_id(editor-core::all) & test(=two_solids_are_read_for_an_overlap_over_a_box_interval::a_box_leaves_each_members_record_where_no_member_overlaps_in_reach)) |
-  (binary_id(editor-core::all) & test(=two_solids_are_read_for_an_overlap_over_a_box_interval::a_box_that_holds_an_overlap_in_reach_does_not_build)) |
-  (binary_id(editor-core::all) & test(=a_kept_edge_laid_along_its_face_is_read_over_a_box::two_wedges_certify_whole_where_the_line_that_they_touch_on_moves)) |
+  (binary_id(sweep::all) & (test(=screw_walls_turned_and_bored::a_twisted_bar_is_cut_just_off_a_flat_side) | test(=screw_walls_turned_and_bored::a_window_cut_in_a_wall_is_refused_by_its_way_through) | test(=screw_walls_cut_square::a_bar_as_wide_as_a_bend_of_the_section_is_refused_for_the_corner) | test(=screw_walls_turned_and_bored::twenty_turns_are_turned_at_any_angle_of_the_second_quarter) | test(=screw_walls_turned_and_bored::twenty_turns_are_turned_at_any_angle_of_the_last_quarter) | test(=screw_walls_turned_and_bored::twenty_turns_are_turned_at_any_angle_of_the_third_quarter) | test(=screw_walls_turned_and_bored::twenty_turns_are_turned_at_any_angle_of_the_first_quarter) | test(=screw_walls_turned_and_bored::a_cylinder_may_stop_anywhere_along_the_thread) | test(=screw_walls_turned_and_bored::a_point_beside_a_long_thread_is_read_past_its_turns) | test(=screw_walls_turned_and_bored::a_thread_is_turned_bored_and_joined_between_root_and_crest) | test(=screw_walls_turned_and_bored::a_shank_nearly_as_wide_as_the_crest_or_the_root_is_joined) | test(=screw_walls_turned_and_bored::a_column_beside_a_knot_of_the_section_is_cut) | test(=screw_walls_turned_and_bored::a_cylinder_may_stop_at_a_round_part_of_a_turn) | test(=screw_walls_turned_and_bored::a_coil_of_round_wire_is_turned_and_not_grazed) | test(=screw_walls_turned_and_bored::a_square_thread_is_turned_bored_and_joined) | test(=screw_walls_turned_and_bored::threads_of_fine_iso_sizes_are_cut) | test(=screw_walls_turned_and_bored::threads_of_coarse_iso_sizes_are_cut) | test(=screw_walls_turned_and_bored::a_tool_flush_with_the_threads_ends_is_cut_either_way_round) | test(=screw_walls_turned_and_bored::a_cylinder_and_a_thread_agree_either_way_round) | test(=screw_walls_turned_and_bored::a_bar_on_a_coils_end_only_touches_it_there))) |
+  (binary_id(geom-brep) & test(=curve_face::composite::rows::the_divisor_is_a_pointwise_factor_of_the_form)) |
+  (binary_id(geom-brep) & test(=curve_face::review_rows::a_spline_along_the_rim_refuses)) |
+  (binary_id(geom-brep) & test(=ssi::ends::tests::an_exit_on_a_wall_a_kilometre_across_is_matched_at_the_least_tolerance)) |
+  (binary_id(geom-brep) & (test(=curve_pair::end_run_rows::a_drawn_run_about_an_end_is_answered_as_every_members) | test(=curve_face::run_question_rows::a_drawn_run_on_a_wall_is_answered_as_every_members))) |
   (binary_id(topo) & test(=census::face_pair::face_parted_rows::a_final_offset_beside_a_wide_gap_asks_for_a_smaller_box)) |
   (binary_id(topo) & test(=census::face_pair::face_parted_rows::a_pair_that_its_depth_clears_leaves_no_direction_open)) |
   (binary_id(topo) & test(=census::face_pair::face_parted_rows::a_depth_that_clears_leaves_no_other_depth_open)) |
@@ -5514,6 +5560,9 @@ not (
   (binary_id(sweep::all) & test(=a_spline_seam_on_a_round_wall_is_cut::a_slab_cuts_a_turning_seam_wherever_it_stands)) |
   (binary_id(sweep::all) & test(=a_spline_seam_on_a_round_wall_is_cut::a_block_along_the_pin_cuts_its_turning_seam)) |
   (binary_id(sweep::all) & test(=a_spline_seam_on_a_round_wall_is_cut::a_cut_seams_pieces_are_cut_again)) |
+  (binary_id(editor-core::all) & test(=two_solids_are_read_for_an_overlap_over_a_box_interval::a_box_leaves_each_members_record_where_no_member_overlaps_in_reach)) |
+  (binary_id(editor-core::all) & test(=two_solids_are_read_for_an_overlap_over_a_box_interval::a_box_that_holds_an_overlap_in_reach_does_not_build)) |
+  (binary_id(editor-core::all) & test(=a_kept_edge_laid_along_its_face_is_read_over_a_box::two_wedges_certify_whole_where_the_line_that_they_touch_on_moves)) |
   (binary_id(sweep::all) & test(=a_spline_seam_on_a_round_wall_is_cut::a_mirrored_seam_states_its_image_in_its_own_turn)) |
   (binary_id(sweep::all) & test(=a_spline_seam_on_a_round_wall_is_cut::a_turning_seam_splits_at_every_place_in_turn)) |
   (binary_id(topo) & test(=boolean::shared_run_rows::a_bar_trimmed_twice_holds_turned_what_it_holds_upright)) |
@@ -5550,7 +5599,7 @@ not (
   (binary_id(sweep::all) & (test(=bodies_flush_at_the_size_of_the_box::a_large_disc_flush_in_a_plate_is_cut_from_it) | test(=bodies_flush_at_the_size_of_the_box::two_halves_of_the_box_unite) | test(=bodies_flush_at_the_size_of_the_box::a_block_flush_with_a_long_wall_unites) | test(=bodies_flush_at_the_size_of_the_box::two_turned_blocks_unite) | test(=bodies_flush_at_the_size_of_the_box::two_large_frusta_of_one_cone_unite) | test(=bodies_flush_at_the_size_of_the_box::a_large_ring_flush_with_a_slab_at_its_equator_is_halved))) |
   (binary_id(topo) & (test(=solid_contain::per_solid_entry_tests::a_ray_reads_a_crossing_at_the_farthest_point_of_its_selection) | test(=spline_trim::side::side_rows::a_gear_reads_whichever_corner_it_is_stated_from) | test(=spline_trim::side::side_rows::a_segment_that_closes_a_joint_is_held_clear) | test(=spline_trim::side::side_rows::a_corner_that_a_level_passes_over_is_looked_from_later) | test(=spline_trim::side::side_rows::a_face_of_more_edges_than_the_cap_is_read))) |
   (binary_id(mesh) & (test(=nurbs_cert::tests::a_strip_lattice_off_row_sliver_stays_inside_the_box_bound))) |
-  (binary_id(geom) & (test(=surfaces::screw_fit::tests::a_net_off_its_product_is_still_enclosed) | test(=surfaces::screw_fit::tests::a_wall_measures_what_its_net_does) | test(=surfaces::screw_fit::tests::a_fit_keeps_to_its_screw_and_the_certificate_says_by_how_much) | test(=surfaces::screw_fit::tests::one_span_bounds_every_span))) |
+  (binary_id(geom) & (test(=surfaces::screw_fit::tests::a_wall_bends_no_more_than_its_bound) | test(=surfaces::screw_fit::tests::a_net_off_its_product_is_still_enclosed) | test(=surfaces::screw_fit::tests::a_wall_measures_what_its_net_does) | test(=surfaces::screw_fit::tests::a_fit_keeps_to_its_screw_and_the_certificate_says_by_how_much) | test(=surfaces::screw_fit::tests::one_span_bounds_every_span))) |
   (binary_id(sweep::all) & (test(=sections_swept_along_a_screw::a_long_rod_says_what_it_holds) | test(=sections_swept_along_a_screw::a_long_spring_says_what_it_holds) | test(=sections_swept_along_a_screw::a_long_rod_stands_through_every_stage) | test(=sections_swept_along_a_screw::a_long_spring_stands_through_every_stage) | test(=sections_swept_along_a_screw::a_rod_of_twenty_turns_starts_at_any_angle_of_the_first_third) | test(=sections_swept_along_a_screw::a_rod_of_twenty_turns_starts_at_any_angle_of_the_second_third) | test(=sections_swept_along_a_screw::a_rod_of_twenty_turns_starts_at_any_angle_of_the_last_third) | test(=sections_swept_along_a_screw::either_hand_and_either_side_of_a_leaning_axis) | test(=sections_swept_along_a_screw::a_section_of_arcs_is_swept) | test(=sections_swept_along_a_screw::a_spring_builds_at_every_scalar_that_certifies) | test(=sections_swept_along_a_screw::a_rod_and_a_spring_of_a_turn_stand_through_every_stage) | test(=sections_swept_along_a_screw::an_outline_starts_anywhere_on_its_thread) | test(=sections_swept_along_a_screw::a_bar_twists_about_an_axis_across_it) | test(=sections_swept_along_a_screw::a_longer_screw_is_decided_by_no_more_questions) | test(=sections_swept_along_a_screw::what_is_no_screw_is_refused) | test(=sections_swept_along_a_screw::a_screw_body_moves_and_mirrors) | test(=sections_swept_along_a_screw::turns_that_stand_nearer_than_the_section_shows_are_refused) | test(=sections_swept_along_a_screw::turns_that_touch_at_a_corner_meet) | test(=sections_swept_along_a_screw::close_turns_of_a_shallow_screw_are_served))) |
   (binary_id(editor-core::all) & (test(=refusal_concision::a_block_across_a_cones_wall_unions_through_the_document))) |
   (binary_id(sweep::all) & (test(=cone_operand_rows::the_bite_builds_its_union) | test(=cone_operand_rows::the_bite_builds_its_intersection) | test(=cone_operand_rows::the_cone_less_the_bite_builds) | test(=cone_operand_rows::the_bite_less_the_cone_builds) | test(=cone_operand_rows::a_bite_of_two_lumps_builds_its_intersection) | test(=cone_join_lane::a_cut_near_a_cones_axis_builds_as_one_far_from_it_does) | test(=cone_join_lane::a_parabola_near_the_apex_builds) | test(=cone_join_lane::an_open_conics_cut_builds_moved_and_turned) | test(=cone_operand_rows::the_apex_pin_builds_its_true_bodies) | test(=a_cone_apex_meets_a_vertex::a_box_whose_side_holds_the_80_degree_wrap_seam_builds_every_op) | test(=verbs_germarms::a_cone_wall_cut_along_its_axis_builds_on_its_hyperbolas) | test(=cone_join_lane::a_cut_along_the_axis_builds_across_the_whole_wall) | test(=cone_join_lane::a_cut_along_the_axis_builds_over_the_hyperbolas_vertex) | test(=cone_join_lane::a_brick_through_the_wall_builds_on_hyperbolas_and_circles) | test(=cone_join_lane::a_cut_parallel_to_a_generator_builds_on_its_parabola) | test(=cone_join_lane::a_hex_nuts_chamfer_builds_on_six_hyperbolas) | test(=operand_gate_pose::a_bar_through_the_cone_wall_builds_at_every_pose))) |
@@ -5647,6 +5696,9 @@ not (
   (binary_id(geom-brep) & (test(=pair_section::spline_implicit::faces::rows::the_hard_loops_that_finish_decline_and_their_twins_clear) | test(=pair_section::spline_implicit::faces::rows::the_hard_loops_that_run_long_decline) | test(=pair_section::spline_implicit::faces::rows::the_hard_loops_beside_the_edge_decline) | test(=pair_section::spline_implicit::faces::rows::a_loop_with_its_waist_at_the_end_declines) | test(=pair_section::spline_implicit::faces::rows::a_loop_on_the_edge_is_the_edges_to_answer_across_the_band) | test(=pair_section::spline_implicit::faces::rows::a_loop_at_a_pole_a_crown_or_an_apex_declines) | test(=pair_section::spline_implicit::faces::rows::a_torus_face_reaches_to_the_angles_that_hold_it) | test(=pair_section::spline_implicit::faces::rows::a_loop_past_an_end_of_the_partners_face_clears) | test(=pair_section::spline_implicit::faces::rows::a_torus_face_is_read_by_its_angles) | test(=one_net::rows::nets_apart_read_by_the_farthest_pair))) |
   (binary_id(sweep::all) & (test(=the_two_faces_asked_first::a_hole_tangent_at_a_half_balls_rim_clears_and_one_two_eps_past_it_does_not) | test(=the_two_faces_asked_first::a_wall_going_on_at_a_tangent_from_the_rim_is_the_rims_to_answer) | test(=the_two_faces_asked_first::a_graze_past_the_end_of_a_torus_faces_turn_clears) | test(=the_two_faces_asked_first::a_graze_past_the_end_of_a_torus_faces_tube_clears) | test(=the_two_faces_asked_first::a_graze_past_the_end_of_a_spheres_face_clears) | test(=the_two_faces_asked_first::a_graze_past_the_end_of_a_cones_face_clears) | test(=the_two_faces_asked_first::a_graze_past_the_end_of_a_cylinders_face_clears) | test(=the_two_faces_asked_first::a_graze_past_the_end_of_a_planes_face_clears) | test(=the_two_faces_asked_first::a_loop_or_a_touch_on_the_rim_is_refused_by_the_rim) | test(=a_rim_arc_on_a_cylinder_beside_a_spline_wall::the_tubes_walls_stand_past_the_cylinders_face))) |
   (binary_id(sweep::all) & (test(=a_body_cut_in_two_unites_again::halves_that_stand_off_the_rim_share_nothing) | test(=a_body_cut_in_two_unites_again::a_bite_with_a_rim_of_several_arcs_unites_again) | test(=a_body_cut_in_two_unites_again::a_wedge_driven_into_a_cone_unites_again) | test(=a_body_cut_in_two_unites_again::a_wedge_driven_into_a_drum_unites_again) | test(=a_body_cut_in_two_unites_again::a_ball_cut_beside_its_poles_axis_unites_again) | test(=a_body_cut_in_two_unites_again::a_bite_out_of_a_torus_unites_again) | test(=a_body_cut_in_two_unites_again::a_cap_and_a_cone_on_its_rim_keep_the_circle_they_cross_in) | test(=a_body_cut_in_two_unites_again::two_lenses_on_one_rim_read_each_others_wedge) | test(=a_body_cut_in_two_unites_again::a_ball_cut_in_three_unites_again) | test(=a_body_cut_in_two_unites_again::a_cone_inside_a_half_ball_on_its_base_reads_the_half_balls_wedge) | test(=a_body_cut_in_two_unites_again::a_ball_less_a_body_touching_it_at_a_rim_refuses_by_the_rim) | test(=a_body_cut_in_two_unites_again::a_cap_inside_a_drum_on_its_base_reads_the_drums_wedge))) |
+  (binary_id(topo) & (test(=boolean::shell_witness::beside_edges_rows::a_line_open_beside_one_that_answers_is_open_over_a_box_and_not_at_a_point))) |
+  (binary_id(topo::all) & (test(=a_result_meets_its_own_operand_again::a_plates_difference_meets_the_plate_again_in_every_turn_of_its_cut) | test(=a_result_meets_its_own_operand_again::a_square_less_its_diamond_meets_the_square_again) | test(=a_result_meets_its_own_operand_again::a_square_beside_a_moving_one_is_read_over_a_box_as_at_its_members) | test(=a_result_meets_its_own_operand_again::two_triangles_meet_their_operand_again) | test(=a_result_meets_its_own_operand_again::two_squares_half_a_side_apart_meet_their_operand_again) | test(=on_verdict::a_shell_beside_faces_that_only_touch_it_refuses))) |
+  (binary_id(sweep::all) & (test(=a_round_result_meets_its_own_operand_again::a_moving_drill_is_read_over_a_box_as_at_its_members) | test(=a_round_result_meets_its_own_operand_again::a_plate_and_a_disc_across_its_side_meet_again) | test(=a_round_result_meets_its_own_operand_again::a_block_and_its_inscribed_cylinder_build) | test(=a_body_cut_in_two_unites_again::halves_with_the_rim_alone_share_nothing) | test(=a_round_result_meets_its_own_operand_again::a_plate_and_a_disc_about_a_point_of_its_side_meet_again) | test(=a_round_result_meets_its_own_operand_again::a_drilled_plate_meets_its_plate_and_its_drill_again))) |
   (binary_id(editor-core::all) & test(=a_rod_cut_on_a_slant_and_reunited_leaves_nothing_undecided::a_rod_cut_on_a_slant_and_reunited_leaves_nothing_undecided)) |
   (binary_id(sweep::all) & (test(=a_wall_against_itself_at_its_collapsed_side::a_lune_turned_3_5_is_embedded) | test(=a_wall_against_itself_at_its_collapsed_side::a_lune_turned_4_5_is_embedded) | test(=a_wall_against_itself_at_its_collapsed_side::a_lune_turned_6_2_is_embedded) | test(=a_wall_against_itself_at_its_collapsed_side::a_lune_turned_6_0_through_six_sections_is_embedded) | test(=a_wall_against_itself_at_its_collapsed_side::a_pinned_square_turned_6_0_is_embedded) | test(=a_wall_against_itself_at_its_collapsed_side::a_pinned_square_turned_6_2_is_embedded))) |
   (binary_id(sweep::all) & test(=a_cross_drilled_rod_is_embedded::a_small_cross_drilled_rod_is_embedded_turned)) |
