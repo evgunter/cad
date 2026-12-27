@@ -369,7 +369,7 @@ fn a_family_of_screws_is_read_whole() {
             "{what}: {found:?}"
         );
         let offers = editor_core::resolve::rebind_suggestions(&ev, &lost);
-        assert!(offers.contains(held), "{what}: {offers:?}");
+        assert!(offers.is_empty(), "{what}: none is made of it: {offers:?}");
         let face = |name: &StableName| {
             let member = editor_core::BodyRead::member(outputs[0], &[0]);
             Operand::select(member, vec![name.clone()])
