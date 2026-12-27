@@ -7,7 +7,7 @@
 use core::f64::consts::{FRAC_PI_2, PI};
 
 use geom_brep::{CurveSelector, EdgeDescription, Structural};
-use geom_core::{Point2, Point3, RigidMotion, Tol, UnitVec3, Vec2, WorkAllowance};
+use geom_core::{Band, Point2, Point3, RigidMotion, Tol, UnitVec3, Vec2, WorkAllowance};
 use profile::test_support::bulge_loop;
 use profile::{Profile, SketchPlane, ValidatedProfile};
 use step_import::{StepImport, import_step};
@@ -416,9 +416,10 @@ fn shared_rows(body: &Body<f64>) -> Vec<EdgeKey> {
 }
 
 /// **A joint splits anywhere along it**, and again where a piece of it
-/// was split, each piece a row of both walls: two bends opposed and two
-/// bends one way, and a straight between, round and with a flat, whose
-/// arc runs well past half a turn.
+/// was split, each piece a row of both walls, **and its pieces join back
+/// into it**, though two bends touch along a tangency that has no
+/// certificate: two bends opposed and two bends one way, and a straight
+/// between, round and with a flat, whose arc runs well past half a turn.
 #[test]
 fn a_joint_splits_anywhere_along_it() {
     let bend = |c: f64| PathLeg::Turn {
@@ -443,6 +444,7 @@ fn a_joint_splits_anywhere_along_it() {
         for (split, outline) in rounds.into_iter().chain(flats) {
             let section = drawn(Frame::world(), outline);
             let body = path_sweep(&section, &legs, tol()).unwrap().body.into_body();
+            let whole = body.edges().count();
             for edge in shared_rows(&body) {
                 let (t0, t1) = body.stored_curve(edge).unwrap().params();
                 for part in [0.02, 0.3, 0.5, 0.71, 0.98] {
@@ -454,10 +456,68 @@ fn a_joint_splits_anywhere_along_it() {
                     let (t0, t1) = body.stored_curve(made.new_edge).unwrap().params();
                     body.split_edge(made.new_edge, 0.5 * (t0 + t1), tol())
                         .unwrap_or_else(|e| panic!("{name}, again: {e}"));
+                    let cut = topo::validate_geometric(&body, tol()).unwrap_err();
+                    let two = |e: &topo::ValidationError| {
+                        matches!(e, topo::ValidationError::JoinableVertexAtRest { .. })
+                    };
+                    assert!(cut.len() == 2 && cut.iter().all(two), "{name}: {cut:?}");
+                    let joins = body
+                        .join_edges(Band::linear(tol()).unwrap(), tol())
+                        .unwrap_or_else(|e| panic!("{name}: joins: {e}"));
+                    assert_eq!((joins.len(), body.edges().count()), (2, whole), "{name}");
                     assert_eq!(topo::validate_geometric(&body, tol()), Ok(()), "{name}");
                 }
             }
         }
+    }
+}
+
+/// **A square bar swept straight and round a bend is itself again** when it
+/// is cut lengthwise and united with what was cut out: the joints across its
+/// flats, smooth rows of a plane and a cylinder, are cut by the first and
+/// whole after the second. Each reads as a tangent joint of its loop.
+#[test]
+fn a_square_bar_cut_and_united_is_the_bar_again() {
+    let square = [(-0.2, -0.2), (0.2, -0.2), (0.2, 0.2), (-0.2, 0.2)];
+    let outline = square.map(|(x, y)| (Point2::new(x, y), 0.0)).to_vec();
+    let turn = PathLeg::Turn {
+        axis: RevolveAxis {
+            origin: Point2::new(0.9, 0.0),
+            dir: Vec2::new(0.0, 1.0),
+        },
+        angle: 1.2,
+    };
+    let legs = [PathLeg::Line { length: 0.8 }, turn];
+    let bar = path_sweep(&drawn(Frame::world(), outline), &legs, tol())
+        .unwrap()
+        .body;
+    let side = [(-3.0, 0.03), (3.0, 0.03), (3.0, 3.0), (-3.0, 3.0)];
+    let side = side.map(|(x, y)| (Point2::new(x, y), 0.0)).to_vec();
+    let tool = prism(shift(0.0, 0.0, -3.0), side, 6.0);
+    let built = |r: Result<BooleanResult<f64>, topo::BooleanError>| match r.unwrap() {
+        BooleanResult::Body(b) => b.body,
+        BooleanResult::Empty => panic!("the bar is on both sides of the cut"),
+    };
+    let cut = built(topo::subtract(&bar, &tool, tol()));
+    let met = built(topo::intersect(&bar, &tool, tol()));
+    let census = |b: &AtRestBody<f64>| (b.faces().count(), b.edges().count(), b.vertices().count());
+    for (order, whole) in [
+        ("as swept", bar.clone()),
+        ("cut first", built(topo::union(&cut, &met, tol()))),
+        ("cut last", built(topo::union(&met, &cut, tol()))),
+    ] {
+        assert_eq!(census(&whole), census(&bar), "{order}");
+        let rows = shared_rows(&whole);
+        let joints: Vec<_> = whole
+            .faces()
+            .flat_map(|(f, _)| {
+                topo::face_loop_joints(&whole, f, Band::linear(tol()).unwrap()).unwrap()
+            })
+            .flat_map(|of_loop| of_loop.joints)
+            .filter(|joint| rows.contains(&joint.between))
+            .map(|joint| joint.kind)
+            .collect();
+        assert_eq!(joints, [topo::LoopJointKind::Tangent; 4], "{order}");
     }
 }
 

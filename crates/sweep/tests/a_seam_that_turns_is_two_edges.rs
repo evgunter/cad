@@ -502,6 +502,54 @@ fn a_body_with_a_turned_seam_is_cut_and_measured() {
     );
 }
 
+/// **A cut across a turned seam is undone by a union**, and the turns stay
+/// vertices: the pieces of one iso curve on the two sides of a turn are two
+/// edges, though the walls touch where they meet. A straight-sided loft
+/// whose one corner goes from out to in, and the rectangle to the circle.
+#[test]
+fn a_body_with_a_turned_seam_is_cut_and_united() {
+    let tol = Tol::witness();
+    let far = 60.0;
+    let kinked = |out: f64| {
+        let corners = [
+            (-1.0, -1.0),
+            (0.0, -1.0 - out),
+            (1.0, -1.0),
+            (1.0, 1.0),
+            (-1.0, 1.0),
+        ];
+        let corners = corners.map(|(x, y)| (Point2::new(x, y), 0.0));
+        vec![bulge_loop(corners.to_vec())]
+    };
+    let kink = loft_body::<f64>(
+        &[kinked(0.3), kinked(-0.3)],
+        &stacked_at(&[0.0, 2.0]),
+        &LoftMatch::InOrder,
+        1,
+        tol,
+    );
+    let count = |b: &AtRestBody<f64>| (b.faces().count(), b.edges().count(), b.vertices().count());
+    for (name, loft, cut, volume) in [
+        ("kinked", kink, 0.5, 8.0),
+        ("round", lofted(-30.0), 3.0, volume_below(-30.0, 1.0)),
+    ] {
+        let whole = finished(name, &loft.expect("it builds"));
+        let tool = topo::test_support::brick::<f64>((-far, far), (-far, far), (-far, cut), tol);
+        let tool = topo::test_support::finished("a brick", tool, tol);
+        let built = |r: Result<BooleanResult<f64>, topo::BooleanError>| match r {
+            Ok(BooleanResult::Body(b)) => b.body,
+            other => panic!("{name}: {other:?}"),
+        };
+        let above = built(topo::subtract(&whole, &tool, tol));
+        let below = built(topo::intersect(&whole, &tool, tol));
+        for (a, b) in [(&above, &below), (&below, &above)] {
+            let united = built(topo::union(a, b, tol));
+            assert_eq!(count(&united), count(&whole), "{name}");
+            holds(name, &united, volume);
+        }
+    }
+}
+
 /// **A fillet of one piece refuses, typed, and names no defect**: its band
 /// would stop at the turn, where the crease closes.
 #[test]

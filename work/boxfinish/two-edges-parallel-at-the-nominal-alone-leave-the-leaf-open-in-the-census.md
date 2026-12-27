@@ -68,4 +68,4 @@ undecided, and a member may be tilted enough to cross. "Nowhere" is a proof at a
 the gap over the run is definite. Where the projections share only a point it is none: two edges that cross square read so too.
 
 That main is from before PR 11208, whose question gives this answer: a definite gap says "nowhere" and leaves nothing of the screen.
-The three are run again with it by the lofts' lane.
+With it the three certify in one leaf at ±0.05, ±1e-3 and ±1e-7.

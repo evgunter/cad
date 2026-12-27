@@ -4031,6 +4031,7 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
                 | Door::SpiricPlane
                 | Door::Spiric
                 | Door::Sheet
+                | Door::EllipticCylinder
                 | Door::Spheroid,
                 _,
             ) => Err(StoreRefusal::Desync),
@@ -5115,8 +5116,9 @@ impl<T: Decide> EdgeCurveSpec<T> {
     /// the placement over the edge's own span. The row of the edge it was cut
     /// from is a whole turn off that wherever this span's middle lies past
     /// the chart's window, which is a lifted copy, and the certificate
-    /// refuses it. So every door that moves an edge's interval places the
-    /// row before it certifies. An iso row has no turn to choose and stands.
+    /// refuses it. A door that moves an edge's interval has to place the row
+    /// before it certifies: the split, the join and the re-anchor do. An iso
+    /// row has no turn to choose and stands.
     ///
     /// Every other description comes back as it is: a chart image names a
     /// curve on its surface, which every copy of the image names, and the
