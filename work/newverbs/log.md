@@ -782,3 +782,11 @@ fail, and a cone that also meets a face in a hyperbola needs a row. The branch
 moved by one commit during the reading (20e97279827); I read that diff myself
 with the fixes. PR 11600 (a cylinder drafts into a cone) is with a reviewer of
 its own, at ec0b4df93.
+
+**2026-12-27, the review of a cylinder drafted into a cone** (PR 11600, at
+ec0b4df93). Approve with fixes: no wrong body in 360 fuzzed drafts, but a
+rounded block under a leaning top refuses in 4 poses of 10 and a bar with a
+steep dome from 2.5 degrees, both of which the PR's table served. No row had a
+round wall that touches anything; one mutant there ships a body that crosses
+itself. It also found that a plate with held holes takes 370 s at 286 faces,
+which is PR 11527's, and is to be profiled before that merge.
