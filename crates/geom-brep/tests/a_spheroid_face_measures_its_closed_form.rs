@@ -735,12 +735,15 @@ type Floored = (&'static str, Vec<(f64, Lat)>, f64);
 /// a dual: the parallel sweeps `turn`, so the area's is `turn·cos v·w(sin v)`
 /// and the flux's `turn·κ·cos v`. It is on the equator, beside it on either
 /// side to a rounding, and far off it, to 100:1 both ways, where the edges
-/// about it move with it. A round face is read on a `Sphere` as well.
+/// about it move with it. A round face is read on a `Sphere` as well. The
+/// faces are of the three sizes that the sphere has a form of its own for:
+/// over a steradian, short of a radius across, and a thin one that is
+/// neither.
 fn a_parallel_carries_its_derivative<T: Decide>(
     moving: impl Fn(f64) -> T,
     read: impl Fn(T) -> (f64, f64),
 ) {
-    for polar in [0.01, 0.1, 0.5, 1.0, 1.5, 1.6551, 3.0, 10.0, 100.0] {
+    for polar in [0.01, 1.0, 1.6551, 100.0] {
         let s = Spheroid::<T> {
             at: places()[0],
             radii: (T::one(), T::from_f64(polar)),
@@ -750,9 +753,10 @@ fn a_parallel_carries_its_derivative<T: Decide>(
             frame: Frame::new(s.centre(), lift(s.at.k), lift(s.at.x)),
             radius: geom::Radius::fixture(T::one(), Tol::witness()),
         };
-        for (lo, hi) in [(-0.5, 0.7), (-0.279, 0.665)] {
-            for v in [-0.2, -1e-9, -1e-16, 0.0, 1e-300, 1e-16, 1e-9, 0.1, 0.6] {
+        for (lo, hi, wide) in [(-0.5, 0.7, 1.0), (-0.279, 0.665, 0.4), (-0.1, 0.12, 2.0)] {
+            for v in [-0.06, -1e-16, 0.0, 1e-300, 1e-9] {
                 let floor = At(v);
+                let corner = |(u, at): (f64, Lat)| (u * wide, at);
                 let faces: [Floored; 3] = [
                     (
                         "a notch",
@@ -787,6 +791,8 @@ fn a_parallel_carries_its_derivative<T: Decide>(
                     ),
                 ];
                 for (name, corners, turn) in faces {
+                    let corners: Vec<_> = corners.into_iter().map(corner).collect();
+                    let turn = turn * wide;
                     let mut lp = s.polygon(&corners);
                     let v_moving = moving(v);
                     let by = v_moving - T::from_f64(v);
@@ -809,7 +815,7 @@ fn a_parallel_carries_its_derivative<T: Decide>(
                     let surfaces = [(s.surface(), "spheroid"), (ball.clone(), "sphere")];
                     let kinds = if polar == 1.0 { 2 } else { 1 };
                     for (surface, kind) in surfaces.into_iter().take(kinds) {
-                        let name = format!("{polar} {lo} {v:e} {name} on a {kind}");
+                        let name = format!("{polar} {lo} {v:e} {name} by {wide} on a {kind}");
                         let got = curved_face_loops(&surface, &[&lp], FaceSense::ALONG, band())
                             .unwrap_or_else(|e| panic!("{name}: {e}"));
                         let (sin, cos) = v.sin_cos();
@@ -819,7 +825,7 @@ fn a_parallel_carries_its_derivative<T: Decide>(
                             let above = turn * (rise(v) - rise(hi));
                             above
                                 + if turn > 0.0 {
-                                    1.5 * (rise(hi) - rise(lo))
+                                    1.5 * wide * (rise(hi) - rise(lo))
                                 } else {
                                     0.0
                                 }
@@ -848,7 +854,8 @@ fn a_parallel_carries_its_derivative<T: Decide>(
 ///
 /// Mutants, each a sign times an even form, whose rate at the equator is the
 /// other hemisphere's: the edge sum's odd term; the segment between a
-/// parallel and its chords, in the sphere's own curvature.
+/// parallel and its chords, in the sphere's own curvature; the sphere's area
+/// over a parallel's plane, by its solid angle.
 #[test]
 fn a_dual_carries_the_derivative_of_a_parallel_through_the_equator() {
     a_parallel_carries_its_derivative(Dual64::variable, |x| (x.value, x.deriv));
@@ -930,6 +937,51 @@ fn a_gap_in_a_loop_is_closed_by_its_join() {
                     }
                 }
             }
+        }
+    }
+}
+
+/// **A rectangle's side in two arcs a gap apart is held by its enclosure**:
+/// one rim in two parallels that are decided one latitude, the longer of
+/// them most of a turn, on a spheroid whose element there is far from its
+/// mean. The rectangle reads the second arc's strip at its mean.
+///
+/// Mutant: what a join moves a rectangle by, taken for an arc of one radian.
+#[test]
+fn a_side_in_two_arcs_a_gap_apart_is_held() {
+    for polar in [0.01, 0.1, 10.0, 100.0] {
+        for by in [3e-10, -3e-10] {
+            let s = interval_at((1.0, polar), places()[0]);
+            // The rim's height over the equator, in metres and in radians.
+            let up = by / polar;
+            let (first, all, hi) = (0.1, 6.0, 1.2);
+            let corners = [
+                (0.0, At(0.0)),
+                (first, At(0.0)),
+                (all, At(0.0)),
+                (all, At(hi)),
+                (0.0, At(hi)),
+            ];
+            let mut lp = s.polygon(&corners);
+            let f = Interval::from_f64;
+            lp[1].carrier = Curve3::circle(
+                s.centre() + lift::<Interval>(s.at.k) * (s.radii.1 * f(up).sin()),
+                lift(s.at.k),
+                Size::fixture(f(up).cos()),
+                lift(s.at.x),
+            );
+            lp[2].t0 = lp[2].t0 + f(up);
+            let got = curved_face_loops(&s.surface(), &[&lp], FaceSense::ALONG, band())
+                .unwrap_or_else(|e| panic!("{polar} {by:e}: {e}"))
+                .area;
+            let risen = |v: f64| risen(polar, v.sin());
+            let area = all * risen(hi) - (all - first) * risen(up);
+            let room = 4.0 * rounding((1.0, polar), places()[0])[0];
+            assert!(
+                got.lo() - room <= area && area <= got.hi() + room,
+                "{polar} {by:e}: {got:?} misses {area} by {:e}",
+                (got.lo() - area).max(area - got.hi())
+            );
         }
     }
 }

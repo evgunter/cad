@@ -24,8 +24,8 @@ it, or changes either radius is read right: rows in
 
 **It is a wrong derivative and nothing refuses**, on main since the iso
 rectangle's form. It is not refused in the meantime. A refusal would have to
-ask whether the tilt has a rate, which is to decide on a tangent, and DESIGN
-says that tangents decide nothing (`[one-way]`). To refuse every dual instead
+ask whether the tilt has a rate, which is to decide on a tangent, and a
+dual decides on its value alone (`PartialOrd` in `crates/geom-core/src/dual.rs`). To refuse every dual instead
 would take away the rates that are read right, of every parameter but this
 one.
 
