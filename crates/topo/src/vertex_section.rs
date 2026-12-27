@@ -539,7 +539,6 @@ fn section_sine<T: geom_brep::ScalarLanes>(
 mod tests {
     use super::*;
     use crate::construction::{FaceSurface, MevSite};
-    use crate::star::StarFault;
     use geom_core::Tol;
 
     /// A needle cone's one face, of half-angle 0.01 about `+z` from the

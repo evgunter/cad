@@ -24,17 +24,17 @@
 //! `dir(he_i)`** — the corner between the loop's incoming direction
 //! reversed and its outgoing direction.
 
-use geom_core::{Band, Decide, Indeterminate};
+use geom_core::{Band, Decide};
 use slotmap::SecondaryMap;
 
 use super::rules;
 use super::{PlaneSide, SectorReading, SplitPlane, SplitReduceError};
 use crate::body::Body;
 use crate::entity::{HalfEdgeKey, VertexKey};
-use crate::plane_side_of::{EntryFault, bound_reading, bound_side};
+use crate::plane_side_of::{EntryFault, bound_reading};
 use crate::sector_face::{SectorCarrier, SectorFaceError};
 use crate::sector_shape::SlitTips;
-use crate::star::{Around, Bound, Datum, Star, StarFault};
+use crate::star::{Around, Datum, Star, StarFault};
 use geom_brep::sector_shape::SectorFault;
 
 impl SectorFaceError {
@@ -156,7 +156,7 @@ pub struct BoundClass {
 }
 
 /// Builds and fully classifies ON vertex `vertex`'s neighbourhood: its
-/// star against the plane, each bound's side ([`bound_side`]), then rule
+/// star against the plane, each bound's side ([`crate::plane_side_of::bound_side`]), then rule
 /// (a) and rule (b) ([`rules`]). Public so tests and the joining step
 /// can inspect classification independently of insertion.
 ///
