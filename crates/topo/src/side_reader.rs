@@ -1583,7 +1583,7 @@ mod pre_filter_tests {
                 .err()
         };
         assert_eq!(ends(10), None, "aimed at");
-        assert_eq!(ends(1_002), Some(AttemptEnd::Unsettled));
+        assert_eq!(ends(202), Some(AttemptEnd::Unsettled));
     }
 
     /// **A sheet's two faces cancel on every aimed ray**: the faces of a

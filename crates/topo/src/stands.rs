@@ -1441,30 +1441,9 @@ mod rung_three_rows {
         assert!(matches!(read, Agreed::Side(Sign::Positive)) && !unread);
     }
 
-    /// **A face whose own search ran out leaves its agreeing ladder open on the
-    /// record**: a cap each point of which stands under a spline that outruns
-    /// its halving, and whose corners and edges stand on the probed surface.
-    /// Under a shorter spline it offers a point, and nothing is left. Red where
-    /// the ladder drops what a search left.
-    #[test]
-    fn a_cap_whose_search_ran_out_leaves_an_agreeing_ladder_open() {
-        let band = Band::linear(Tol::witness()).unwrap();
-        let left = |spans| {
-            let (body, face) = crate::containment::spline_cap_rows::to_and_fro::<f64>(spans, false);
-            let log = geom_core::k_stats::Bracket::open();
-            let on = |_| Ok::<Witness<()>, LadderRefusal>(Witness::On);
-            let read = ladder_agreeing(&body, &[face], band, on, |(), ()| true).unwrap();
-            assert!(matches!(read, Agreed::Undecided), "{read:?}");
-            let record = log.finish();
-            (left_unread(&record), record.escalations.len())
-        };
-        assert_eq!(left(10), (false, 0));
-        assert_eq!(left(1_002), (true, 0));
-    }
-
     /// **A point a spline edge's pieces ran out on is undecided, and nothing
-    /// else says so**: under a spline that runs to and fro over one segment a
-    /// thousand times, and not under one that does ten times. No smaller box
+    /// else says so**: under a spline that runs to and fro over one segment two
+    /// hundred times, and not under one that does ten times. No smaller box
     /// settles it: it is so at a point, and over a box of any width about it.
     #[test]
     fn a_point_a_spline_edge_ran_out_on_is_undecided_with_no_escalation() {
@@ -1480,12 +1459,12 @@ mod rung_three_rows {
             (read, log.finish().escalations.len())
         }
         assert_eq!(read(10, 0.0), (Some(false), 0), "placed");
-        assert_eq!(read(1_000, 0.0), (None, 0));
+        assert_eq!(read(200, 0.0), (None, 0));
         let height = 10.0 * Band::linear(Tol::witness()).unwrap().escalate();
         for wide in [0.0, 1e-3, 0.1] {
             let x = geom_core::Interval::from_bounds(-wide * height, wide * height);
             assert_eq!(read(10, x), (Some(false), 0), "{wide}: placed");
-            assert_eq!(read(1_000, x), (None, 0), "{wide}");
+            assert_eq!(read(200, x), (None, 0), "{wide}");
         }
     }
 

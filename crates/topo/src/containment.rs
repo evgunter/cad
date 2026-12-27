@@ -3982,8 +3982,8 @@ pub(crate) mod spline_cap_rows {
     }
 
     /// A plane cap under a spline that runs to and fro `spans` times over one
-    /// segment, ten times the band's top over the origin: a thousand times
-    /// outruns the halving's budget there, and ten does not. The segment's
+    /// segment, ten times the band's top over the origin: two hundred
+    /// times outruns the halving's budget there, and ten does not. The segment's
     /// length is a multiple of that height, so that the halving meets the band
     /// at no ε. The cap's chord is as far under the origin, or, where `deep`, as
     /// far as the segment is long.

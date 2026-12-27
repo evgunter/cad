@@ -46,7 +46,7 @@ By reader:
   fails.
 
 **Not every such search is settled by a smaller box.** A spline that runs to and fro over one segment
-a thousand times runs out at a point and over a box of any width about it
+two hundred times runs out at a point and over a box of any width about it
 (`a_point_a_spline_edge_ran_out_on_is_undecided_with_no_escalation`), so a drive that asks there
 splits to its budget. None of the corpus's documents and none that `sym_9_retry_interval` names
 gets as far as a face in this ladder, or searches a face for an aim.
