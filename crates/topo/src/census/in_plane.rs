@@ -16,7 +16,7 @@
 //!
 //! - **`B` on `P`**: the carrier reading decides the two planes one
 //!   carrier, a margin decided Zero, either sense (the planar face-pair
-//!   arm's Door 1, [`crate::boolean::carrier_pair_decided`]),
+//!   arm's Door 1, [`crate::carrier_pair::carrier_pair_decided`]),
 //!   which the census reads as one plane wherever it decides it. The two
 //!   are apart where every edge pair is, and one point of every loop of
 //!   either face is placed `Out` of the other: the boundary argument of
@@ -148,7 +148,7 @@ pub(super) fn apart_in_plane<T: geom_brep::ScalarLanes>(
             band,
         )
     };
-    let one_plane = crate::boolean::carrier_pair_decided(x, a, y, b, band)
+    let one_plane = crate::carrier_pair::carrier_pair_decided(x, a, y, b, band)
         .is_ok_and(|reading| reading.is_ok_and(|verdict| verdict.one().is_some()));
     if one_plane {
         let points = (la.iter().map(|l| outside(y, b, l.point, band)))

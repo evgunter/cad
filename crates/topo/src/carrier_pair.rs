@@ -19,7 +19,9 @@ use crate::live::BoundaryMember;
 
 mod verdict;
 use verdict::Over;
-pub(in crate::boolean) use verdict::{CarrierUse, OneCarrierGlue};
+#[cfg(test)]
+pub(crate) use verdict::rows::{band, cap, over_the_square, tol, two_patches};
+pub(crate) use verdict::{CarrierUse, OneCarrierGlue};
 pub use verdict::{PairVerdict, SameCarrier};
 
 geom_core::decisions! {
@@ -155,7 +157,7 @@ pub(crate) fn face_witnesses<T: Decide>(body: &Body<T>, face: FaceKey) -> Option
 /// **A face pair's consumed extent** ([`geom_brep::ConsumedExtent`]), as
 /// the carrier doors read it: one ball enclosing both faces
 /// ([`pair_extent`]) for a verdict consumed on each, or, for a touch, the
-/// ball about the two faces' meet ([`super::tangent_extent`]).
+/// ball about the two faces' meet (`boolean::tangent_extent`).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct PairExtent<T: geom_core::Real> {
     /// The ball the verdict is read over.
@@ -163,7 +165,7 @@ pub(crate) struct PairExtent<T: geom_core::Real> {
     /// A glued tangency's shared run off its kept locus, the arm its
     /// second order is levered at ([`geom_brep::shared_run()`]); `None`
     /// for every other pair.
-    pub(in crate::boolean) across: Option<super::GluedRun<T>>,
+    pub(crate) across: Option<crate::touch_at_rest::GluedRun<T>>,
 }
 
 impl<T: geom_core::Real> PairExtent<T> {
@@ -176,7 +178,7 @@ impl<T: geom_core::Real> PairExtent<T> {
 /// [`PairExtent`] of `fa` on `a` and `fb` on `b`. Read on the operands
 /// at rest: mid-operation, a face whose boundary carries null
 /// scaffolding has no box to read, and the sites there take a glued
-/// pair's extent from [`super::GluedPairs::reach_of`].
+/// pair's extent from `boolean::GluedPairs::reach_of`.
 ///
 /// # Errors
 ///
@@ -268,7 +270,7 @@ pub fn carrier_pair_relation<T: geom_brep::ScalarLanes>(
 /// records, and the reading the coincidence door runs on two cells'
 /// carriers in a replay at `Sym`, where the margin says whether the
 /// symbolic tier proved every Zero the verdict stands on
-/// ([`geom_core::MarginDiag::proven`]).
+/// ([`geom_core::MarginDiag::marked_proven`]).
 ///
 /// # Errors
 ///
@@ -331,7 +333,7 @@ pub fn held_pair_decided<T: geom_brep::ScalarLanes>(
 /// over the faces the verdict moves as well as the two it decides
 /// ([`glue_extent`]), so it is read once over everything it acts on
 /// (`[coincidence.door]`). `moved` is the moving side and its faces
-/// ([`super::glue::GlueCensus`]).
+/// (`boolean::glue::GlueCensus`).
 ///
 /// # Errors
 ///
@@ -341,12 +343,12 @@ pub fn held_pair_decided<T: geom_brep::ScalarLanes>(
 /// # Panics
 ///
 /// As [`carrier_pair_decided`].
-pub(super) fn carrier_pair_decided_over<T: geom_brep::ScalarLanes>(
+pub(crate) fn carrier_pair_decided_over<T: geom_brep::ScalarLanes>(
     a: &Body<T>,
     fa: FaceKey,
     b: &Body<T>,
     fb: FaceKey,
-    moved: (super::Operand, &std::collections::BTreeSet<FaceKey>),
+    moved: (PairSide, &std::collections::BTreeSet<FaceKey>),
     band: Band,
 ) -> Result<Result<PairVerdict<T>, CarrierEqError>, PairUnread> {
     let over = Over::Moved(moved.0, moved.1);
@@ -359,26 +361,23 @@ pub(super) fn carrier_pair_decided_over<T: geom_brep::ScalarLanes>(
 /// # Errors
 ///
 /// The side whose face's extent cannot be read.
-pub(super) fn glue_extent<T: geom_brep::ScalarLanes>(
+pub(crate) fn glue_extent<T: geom_brep::ScalarLanes>(
     a: &Body<T>,
     fa: FaceKey,
     b: &Body<T>,
     fb: FaceKey,
-    (side, moved): (super::Operand, &std::collections::BTreeSet<FaceKey>),
+    (side, moved): (PairSide, &std::collections::BTreeSet<FaceKey>),
     band: Band,
 ) -> Result<PairExtent<T>, PairSide> {
     let PairExtent { reach, .. } = pair_extent(a, fa, b, fb, band)?;
-    let (body, blame) = match side {
-        super::Operand::A => (a, PairSide::First),
-        super::Operand::B => (b, PairSide::Second),
-    };
+    let body = side.of([a, b]);
     let mut parts = vec![reach];
     for &f in moved {
-        parts.push(face_ball(body, f, band).ok_or(blame)?);
+        parts.push(face_ball(body, f, band).ok_or(side)?);
     }
     let reach = ExtentBall::enclosing(&parts)
         .and_then(ExtentBall::readable)
-        .ok_or(blame)?;
+        .ok_or(side)?;
     Ok(PairExtent {
         reach,
         across: None,
@@ -722,7 +721,7 @@ mod lever_rows {
         b: &Body<f64>,
         fb: FaceKey,
     ) -> Result<crate::contact::RestVerdict, ContactRefusal> {
-        crate::boolean::rest_pair_verdict(a, fa, b, fb, band())
+        crate::contact_verify::rest_pair_verdict(a, fa, b, fb, band())
     }
 
     /// Two carriers, on the datum decided apart.
@@ -1275,7 +1274,7 @@ mod lever_rows {
             })) => diag,
             other => panic!("the face-pair door: {other:?}"),
         };
-        match crate::boolean::rest_pair_verdict(a, fa, b, fb, band) {
+        match crate::contact_verify::rest_pair_verdict(a, fa, b, fb, band) {
             Err(ContactRefusal::Escalated { diag }) => (at_door, diag),
             other => panic!("the contact door: {other:?}"),
         }

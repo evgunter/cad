@@ -482,14 +482,14 @@ pub(crate) fn cone_patch_turned(turn: f64) -> Result<Body<f64>, super::PcurveMin
         .set_face_surface(
             seed.face,
             FaceSurface::New {
-                surface: Surface::Cone {
-                    frame: geom::Frame::new(
+                surface: Surface::Cone(geom::Cone::at_apex(
+                    geom::Frame::new(
                         Point3::new(0.0, 0.0, 0.0),
                         Vec3::unit_z(),
                         Vec3::new(turn.cos(), turn.sin(), 0.0),
                     ),
-                    slope: geom::ConeSlope::fixture_half_angle(alpha),
-                },
+                    geom::ConeSlope::fixture_half_angle(alpha),
+                )),
                 sense: geom_brep::FaceSense::ALONG,
             },
         )
