@@ -1,0 +1,51 @@
+== 1e-9 12 g9/24.step
+24-0.step OK 1/1/15/35/22 vertices equal
+24-1.step OK 1/1/15/35/22 vertices differ by 7.2e-12
+24-2.step OK 1/1/15/35/22 vertices differ by 3.5e-12
+24-3.step OK 1/1/15/35/22 vertices differ by 3.5e-12
+24-4.step OK 1/1/15/35/22 vertices differ by 4.4e-16
+24-5.step OK 1/1/15/35/22 vertices differ by 7.2e-12
+24-6.step OK 1/1/15/35/22 vertices differ by 3.5e-12
+24-7.step OK 1/1/15/35/22 vertices differ by 7.2e-12
+24-8.step OK 1/1/15/35/22 vertices differ by 3.5e-12
+24-9.step OK 1/1/15/35/22 vertices differ by 7.2e-12
+24-10.step OK 1/1/15/35/22 vertices differ by 7.2e-12
+24-11.step OK 1/1/15/35/22 vertices differ by 9.9e-13
+== 1e-9 8 v9/24-u6.step
+24-u6-0.step OK 1/1/15/35/22 vertices equal
+24-u6-1.step OK 1/1/15/35/22 vertices differ by 7.2e-12
+24-u6-2.step OK 1/1/15/35/22 vertices differ by 3.5e-12
+24-u6-3.step OK 1/1/15/35/22 vertices differ by 3.5e-12
+24-u6-4.step OK 1/1/15/35/22 vertices differ by 4.4e-16
+24-u6-5.step OK 1/1/15/35/22 vertices differ by 7.2e-12
+24-u6-6.step OK 1/1/15/35/22 vertices differ by 3.5e-12
+24-u6-7.step OK 1/1/15/35/22 vertices differ by 7.2e-12
+== 1e-6 6 g6/24.step
+24-0.step OK 1/1/15/35/22 vertices equal
+24-1.step OK 1/1/15/35/22 vertices differ by 8.8e-10
+24-2.step OK 1/1/15/35/22 vertices differ by 1.1e-08
+24-3.step OK 1/1/15/35/22 vertices differ by 1.1e-08
+24-4.step OK 1/1/15/35/22 vertices differ by 1.1e-08
+24-5.step OK 1/1/15/35/22 vertices differ by 1.4e-08
+== 1e-9 4 g9/16.step g9/21.step g9/38.step c9/18-n8.step c9/7-n7.step
+16-0.step OK 1/1/15/36/23 vertices equal
+16-1.step OK 1/1/15/36/23 vertices equal
+16-2.step OK 1/1/15/36/23 vertices differ by 7.9e-17
+16-3.step OK 1/1/15/36/23 vertices differ by 7.9e-17
+21-0.step OK 1/1/12/28/18 vertices equal
+21-1.step OK 1/1/12/28/18 vertices differ by 2.1e-13
+21-2.step OK 1/1/12/28/18 vertices differ by 2.1e-13
+21-3.step OK 1/1/12/28/18 vertices equal
+38-0.step OK 1/1/8/18/12 vertices equal
+38-1.step OK 1/1/8/18/12 vertices differ by 9.9e-13
+38-2.step OK 1/1/8/18/12 vertices differ by 9.9e-13
+38-3.step OK 1/1/8/18/12 vertices equal
+18-n8-0.step OK 1/1/8/18/12 vertices equal
+18-n8-1.step OK 1/1/8/18/12 vertices equal
+18-n8-2.step ERR entity #1060: the file's statements miss each other by 1.0346884220942874e-7 m (step_import::Reading::VertexBuilt), in the band it is read at (its declared coincidence distance 
+18-n8-3.step OK 1/1/8/18/12 vertices differ by 2.1e-12
+7-n7-0.step OK 1/1/8/18/12 vertices equal
+7-n7-1.step OK 1/1/8/18/12 vertices differ by 2.2e-16
+7-n7-2.step OK 1/1/8/18/12 vertices differ by 6.7e-08
+7-n7-3.step OK 1/1/8/18/12 vertices differ by 1.2e-16
+done

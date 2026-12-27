@@ -1,0 +1,12 @@
+g9/18.step 882 same     off surfaces [0.006, 0.152]  OK		1/1/8/18/12	0.00000000000000000e0	0.000e0	2.91s
+g9/18.step 882 middle   off surfaces [0.6, 0.599] sine 0.44 ERR		1.14s	step import: entity #882: the file's statements miss each other by at least 2.0043943535692708e-9 m (step_import::Reading::EdgeOnDescriptio
+g9/18.step 882 beside   off surfaces [0.599, 0.598] sine 0.44 OK		1/1/8/18/12	0.00000000000000000e0	0.000e0	3.11s
+g9/18.step 882 beside'  off surfaces [0.6, 0.601] sine 0.44 OK		1/1/8/18/12	0.00000000000000000e0	0.000e0	3.28s
+g9/18.step 1767 same     off surfaces [0.0, 0.015]  OK		1/1/8/18/12	0.00000000000000000e0	0.000e0	2.89s
+g9/18.step 1767 middle   off surfaces [0.6, 0.601] sine 0.91 ERR		1.57s	step import: entity #1767: the file's statements miss each other by at least 1.1155503651866535e-9 m (step_import::Reading::EdgeOnDescripti
+g9/16.step 2201 same     off surfaces [0.014, 0.039]  OK		1/1/15/36/23	0.00000000000000000e0	0.000e0	3.48s
+g9/16.step 2201 middle   off surfaces [0.6, 0.6] sine 0.89 ERR		2.43s	step import: entity #2201: the file's statements miss each other by at least 1.0046070561232276e-9 m (step_import::Reading::EdgeOnDescripti
+g9/16.step 2201 beside   off surfaces [0.6, 0.6] sine 0.89 OK		1/1/15/36/23	0.00000000000000000e0	0.000e0	4.04s
+g9/16.step 2201 beside'  off surfaces [0.601, 0.6] sine 0.89 OK		1/1/15/36/23	0.00000000000000000e0	0.000e0	3.64s
+g9/1.step 1025 same     off surfaces [0.003, 0.009]  OK		1/1/9/17/11	0.00000000000000000e0	0.000e0	2.94s
+g9/1.step 1025 middle   off surfaces [0.602, 0.605] sine 0.98 OK		1/1/9/17/11	0.00000000000000000e0	0.000e0	3.05s

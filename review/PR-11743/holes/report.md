@@ -5,6 +5,9 @@ a vertex only a spline wall or a spline edge fixes, a printed section against
 the import's own fit, the change to `spline_trim`, and the table moved to
 `topo::carrier_crossing`. Left out: PR 11562 and the first unit.
 
+> **Corrected in `report-2.md`:** seed 3 has no whole loop. Its edge #2011 is an open
+> arc on a flat spline wall, so M1's "none at an open arc" is not the whole story.
+
 ## Verdict: APPROVE-WITH-FIXES
 
 - **No wrong body comes in by this PR**, and nothing that main reads is lost.
