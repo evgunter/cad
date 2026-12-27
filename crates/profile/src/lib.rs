@@ -176,6 +176,10 @@ mod pair_question_fuzz;
 // The pairs that the planar reader is spared, against what it would say.
 #[cfg(test)]
 mod passed_over_rows;
+#[cfg(test)]
+mod rev_t4;
+#[cfg(test)]
+mod rev_t4_profiles;
 pub mod structure;
 mod sugar;
 #[cfg(any(test, feature = "test-support"))]
@@ -1074,6 +1078,10 @@ impl<T: Real> ProfileLoop<T> {
     /// doors, `Self::fixture_at` and the lift's re-seaming all build
     /// through it; none of them derives a segment from its vertices
     /// here.
+    #[cfg(test)]
+    pub(crate) fn rev_new(vertices: Vec<Point2<T>>, segments: Vec<Segment<T>>) -> Self {
+        Self { vertices, segments }
+    }
     pub(crate) fn from_chain(chain: impl IntoIterator<Item = Link<T, Segment<T>>>) -> Self {
         let (vertices, segments) = chain.into_iter().unzip();
         Self { vertices, segments }

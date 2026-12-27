@@ -1,0 +1,95 @@
+diff --git a/crates/editor-core/src/drive.rs b/crates/editor-core/src/drive.rs
+index 91242bac693..5144dda7eea 100644
+--- a/crates/editor-core/src/drive.rs
++++ b/crates/editor-core/src/drive.rs
+@@ -2455,6 +2455,18 @@ fn difference<T: topo::AtRestPolicy + geom_core::Decide>(
+     let mut parted = None;
+     for node in witness_vector.differing(vector) {
+         let compared = compare_at(witness, leaf, node);
++        if std::env::var_os("REV_REC").is_some()
++            && let (Some(w), Some(l)) = (witness.value(node), leaf.value(node))
++        {
++            let (w, l) = (&w.verdicts, &l.verdicts);
++            let k = w.iter().zip(l.iter()).position(|(a, b)| a != b).unwrap_or(w.len().min(l.len()));
++            eprintln!("REC lens {} {} differ at {k}", w.len(), l.len());
++            for i in k.saturating_sub(3)..k + 5 {
++                eprintln!("  {i}: w {:?} | l {:?}", w.get(i), l.get(i));
++            }
++            let count = |v: &[geom_core::k_stats::Verdict]| v.iter().filter(|v| format!("{:?}", v.predicate).contains("SegmentsMeet") || v.predicate.to_string().contains("SegmentsMeet")).count();
++            eprintln!("  SegmentsMeet rows: witness {} leaf {}", count(w), count(l));
++        }
+         let (a, b) = compared.standings;
+         if a != b {
+             standings.insert(node, (a, b));
+diff --git a/crates/profile/src/meeting.rs b/crates/profile/src/meeting.rs
+index 35f233c9652..26396ec949f 100644
+--- a/crates/profile/src/meeting.rs
++++ b/crates/profile/src/meeting.rs
+@@ -86,7 +86,7 @@ impl PairUnread {
+ /// **`seg` as a span of its plane**, its vertices verbatim: the one
+ /// lowering, by the kind the segment was classified as. A full turn has no
+ /// ends, its vertex joining the carrier to itself.
+-fn span<T: Decide>(seg: &Seg<T>) -> Result<SketchSpan<T>, PairRefusal> {
++pub(crate) fn span<T: Decide>(seg: &Seg<T>) -> Result<SketchSpan<T>, PairRefusal> {
+     let (a, b) = (seg.a, seg.b);
+     let (span, whole) = match &seg.kind {
+         // `Gate::VertexSeparation` decided the chord a length, so it has a
+@@ -114,6 +114,9 @@ fn span<T: Decide>(seg: &Seg<T>) -> Result<SketchSpan<T>, PairRefusal> {
+ /// leave it open for a touch of the two whole carriers. It is not a reading, and
+ /// leaves nothing on the log. Where the segments lie leaves what an ellipse arc's frame
+ /// rests on, once an arc.
++// Review probe: the screen off, and a trace of it.
++pub(crate) static OFF: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
++static TRACE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+ pub(crate) struct Regions(Vec<Vec<Place>>);
+ 
+ /// Where one segment can lie, `None` where it is no span, and whether its pairs all
+@@ -130,6 +133,10 @@ impl Regions {
+         if !loops.iter().flatten().any(read) {
+             return Self(Vec::new());
+         }
++        if std::env::var_os("REV_TRACE").is_some() {
++            eprintln!("REGIONS at {}", std::any::type_name::<T>());
++            for s in loops.iter().flatten() { eprintln!("  {:?}", span(s).ok().map(|s| s.region())); }
++        }
+         let place = |s: &Seg<T>| Place {
+             region: span(s).ok().map(|s| s.region()),
+             read: read(s),
+@@ -145,7 +152,20 @@ impl Regions {
+     /// **Whether a pair is passed over**: one that comes to the planar reader and
+     /// stands apart ([`SpanRegion::parts_from`]).
+     pub(crate) fn part(&self, one: (usize, usize), two: (usize, usize), band: Band) -> bool {
++        static ENV: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++        if OFF.load(std::sync::atomic::Ordering::Relaxed)
++            || *ENV.get_or_init(|| std::env::var_os("REV_OFF").is_some())
++        {
++            return false;
++        }
+         let at = |(l, s): (usize, usize)| self.0.get(l)?.get(s);
++        if TRACE.get_or_init(|| std::env::var_os("REV_TRACE").is_some()) == &true {
++            let r = |p| at(p).and_then(|x| x.region);
++            if let (Some(a), Some(b)) = (r(one), r(two)) {
++                let read = at(one).unwrap().read || at(two).unwrap().read;
++                if read { eprintln!("PART {one:?} {two:?} {}", a.parts_from(&b, band)); }
++            }
++        }
+         at(one).zip(at(two)).is_some_and(|(a, b)| {
+             (a.read || b.read)
+                 && a.region
+diff --git a/crates/profile/src/round_leg.rs b/crates/profile/src/round_leg.rs
+index 1a32fbdd02f..63cad88e835 100644
+--- a/crates/profile/src/round_leg.rs
++++ b/crates/profile/src/round_leg.rs
+@@ -157,7 +157,11 @@ fn nearly_round<T: Decide>(
+ ) -> Result<Option<Arc2<T>>, Escalation> {
+     let apart = ellipse.semi_u - ellipse.semi_v;
+     let twice = Margin::of((apart + apart).abs());
+-    let read = decide_reported(Gate::EllipseRound, twice, band)?;
++    let read = if std::env::var_os("REV_ROUND").is_some() {
++        geom_core::k_stats::unlogged("review probe", || decide_reported(Gate::EllipseRound, twice, band))?
++    } else {
++        decide_reported(Gate::EllipseRound, twice, band)?
++    };
+     Ok((read.sign == Sign::Zero)
+         .then(|| slope_resting_on(&resting_on(&mean_circle(ellipse), read.margin), apart)))
+ }
