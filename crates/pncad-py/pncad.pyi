@@ -2578,7 +2578,7 @@ class MeasurePrimitive:
         reference that is no body refuses `slot_var_kind` at insert."""
 
     @staticmethod
-    def diameter(of: tuple[NodeId | IndexedRead, str] | Var) -> MeasurePrimitive:
+    def diameter(of: _CellRef | Var) -> MeasurePrimitive:
         """The diameter of what is round — a `Length`: twice the radius
         of a cylinder's or a sphere's face, or of a circular edge, whole
         or a part of its turn. A face or an edge that is not round
