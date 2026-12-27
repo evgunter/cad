@@ -25,8 +25,13 @@ The pose: turned about y by 2.056383600217816, then about (0.3, 0.4, 0.866)
 by 1.1097355726775016, then moved by (1.1871655900989286, 1.06672005206075,
 1.444354320363724); the cutter is turned about y by 0.7 before it.
 
-Not traced. The native body and the imported one are one description, so
-what differs is a number that import re-derives.
+**Cause** (2026-12-26): the two gates ask different questions, and import
+re-derives nothing that matters. Import's (`topo::finish_assembled`) runs the
+census, and the Boolean's own (`topo::finish`) does not
+(`work/reachhold/boolean-door-runs-the-census-over-its-result.md`). Asked by
+the census at 1e-6, the native body gets the same finding: two edges
+9.976e-6 m apart, where the band ends at 1e-5 (9.975e-6 in the imported
+body). At 1e-9 the native body has none.
 
 ## Done when
 

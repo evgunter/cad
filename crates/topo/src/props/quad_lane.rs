@@ -2378,6 +2378,7 @@ pub(super) fn material_sign<T: Decide + geom_core::CertifiedBounds>(
 /// ([`quad::region_cover_by_area`]) over what their fluxes are read
 /// from: the closed form where it reads a member ([`closed_claim`]), else the
 /// chart images, with each such member as it was entered to read it.
+/// `rim_closes` is [`super::rim_closes`]'s answer, where the areas ask it.
 ///
 /// # Errors
 ///
@@ -2390,6 +2391,7 @@ pub(super) fn region_cover<T: Decide + geom_core::CertifiedBounds>(
     body: &Body<T>,
     surface: &Surface<T>,
     members: &[(crate::entity::FaceKey, bool)],
+    rim_closes: &dyn Fn() -> bool,
     band: Band,
 ) -> super::RegionCover<T> {
     // The member across a half-edge, by its place among them.
@@ -2443,7 +2445,7 @@ pub(super) fn region_cover<T: Decide + geom_core::CertifiedBounds>(
             across,
         })
         .collect();
-    let cover = quad::region_cover_by_area::<T>(whole, &read, band)?;
+    let cover = quad::region_cover_by_area::<T>(whole, &read, rim_closes, band)?;
     Ok((cover, entered))
 }
 
