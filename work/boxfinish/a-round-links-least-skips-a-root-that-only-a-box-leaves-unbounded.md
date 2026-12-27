@@ -2,9 +2,10 @@
 id: a-round-links-least-skips-a-root-that-only-a-box-leaves-unbounded
 kind: issue
 title: A link's least offset along a segment skips a root that only a box leaves unbounded, and says nothing of it
-status: open
+status: dispatched
 opened: 2026-12-25
 priority: P0
+branch: boxfinish/a-lost-root-is-bounded
 cost: M
 ---
 
@@ -60,7 +61,15 @@ cheapest pose, since it needs one quotient).
 edge x = y = 0, read at (0, 0, -5). The segment runs from (-0.1, -0.1-h, -4) to (-0.1+[-h/2, 3h/2], -0.1, -3). The answer
 over the box misses a member's by h/3, for h from 1e-2 to 1e-5. In an aimed search 56 of 38,190 boxes miss at the edge
 link and 590 of 31,208 at a vertex link, by up to h/2. It took a segment that runs partly along the block's edge, away
-from the point that the link is read at. No document is known yet whose assertion certifies falsely by it.
+from the point that the link is read at. 
+
+**A document whose assertion holds falsely** (same main). A block, `[-2, 0]²` by 10, and an extruded triangle turned
+249/1000 about x and placed at (0, -0.1-h, 6), h = sin(2π/1000). One parameter s moves one sketch vertex, to
+(-0.1 + s, 1), s in [-h/2, 3h/2]. The gap from the block's edge at the origin to the triangle's start-cap edge is
+asserted to be at least -(0.1 + h/4) = -0.101570786. Over the box the gap reads -0.1, and `drive::assertion_at` answers
+`Holds`. At the low end of s it is -0.102094381, and the answer there is `Violated`. No drive's certificate has been shown false:
+a leaf would have to hold both the s at which the quotient's denominator vanishes and an s below zero, and the splits
+part those.
 
 **The cure**: what a lost root can be worth is bounded, and the answer is widened by it. No new point is read, and no
 new question asked. Being built on `boxfinish/a-lost-root-is-bounded`.

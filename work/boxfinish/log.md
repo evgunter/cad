@@ -7779,3 +7779,12 @@ answers at `f64` at the least tolerance, against main.
   breakpoints wider than a point (8), on a march that is not made (7), on a
   crossing held at one parameter while each member's slides (5), on edges
   parallel at the nominal alone (3), and at f64 (2).
+- **`Link::lowest_on` gives a false answer to a user (P0):** one document's
+  assertion on a gap answers `Holds` over its box and `Violated` at the box's
+  low end. No drive's certificate is shown false. The cure is being built.
+- **One more blocker for deleting the shortcut:** a pin off its hole's axis by
+  a variable that crosses zero. With the deletion 14 of 16 leaves certify, and
+  the two at zero never do (`DepthGapRead::Across`, `SeparatingRead::Apart`).
+- **A plane and a curved wall along a conic edge** (339 chords of sweep's fast
+  suite) read their section for each chord, though the operation holds it. The
+  unit starts with the question which statement ought to win along an edge.
