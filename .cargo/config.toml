@@ -20,3 +20,6 @@ debug = "line-tables-only"
 
 [profile.test]
 debug = "line-tables-only"
+
+[env]
+CAD_FUZZ_SEED = "0x0000035757e8c20b"
