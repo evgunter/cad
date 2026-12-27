@@ -8432,3 +8432,24 @@ are inside, now none.
   holds that PR's merge.
 - **A review pair's brief has to ask for the rubric's three scores by name**: PR 11877's did not get them, and
   both reviewers were asked afterwards.
+
+## 2026-12-27 21:29Z — PRs 11855 and 11920 merged; a false certificate found
+
+- **PR 11855 merged** (79ba21b649f): a corner at a sphere's pole reads its place on the boundary in one search.
+- **PR 11920 merged** (d26d40dbe1e): a closed edge divides its disc off a face that has rings. Before it, main
+  could build a body one solid short.
+- **A hosted run on `topo` holds none of the crates that depend on it.** PR 11874 lost an operation that main
+  builds (an imported solid that rests on itself is parted), and only a `step-import` test says so. A lane that
+  changes `topo` now runs step-import, step-export, verbs and mesh too. PR 11920 passed them, 1,218 of 1,218.
+- **PR 11874's cure**: a parting that nothing cites states a row of its own for the line that it cuts along.
+- **A false certificate on main (P0)**: a tool of two overlapping solids is united only where boxes say that the
+  target comes near the overlap. So one leaf can certify over members whose faces and edges have other names.
+  Whether they are joined becomes a fact of the tool alone
+  (`a-cut-by-a-tool-of-two-solids-that-touch-short-of-the-target-parts-over-a-box`).
+- **A cap that turns about its own axis** was read at a height as wide as the turn: the rotation's diagonal named
+  the cosine twice. The form that names it once is a small PR of its own.
+- **The round shell's memory**: its certificate measures which side of a shared rim the wall is on, though tier 3
+  has decided that the rim lies on it. EMBEDGATE's PR 10438 looks like the cure, and is being measured.
+- **The moving pierce has a row**, by OVOID: `two-discs-that-overlap-union-over-no-box`. It names a road for a
+  circle square to a cylinder, whose crossing is a closed form, as DL5.2 allows. That is tried before a designer
+  is asked. A *line's* moving crossing is held already.
