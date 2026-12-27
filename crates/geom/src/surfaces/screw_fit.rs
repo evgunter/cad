@@ -1829,14 +1829,25 @@ mod tests {
     }
 
     /// **A line's wall is straight along `u` on its leaning chart, and turns
-    /// along `w` as the bounds say.** Against the described wall, differenced:
+    /// along `w` as the bounds say**, and the product of the two ways is what it
+    /// says. Against the described wall, differenced:
     /// each bound is above what is found at every place and at most a
     /// hundredth over the most that is, the run along `u` is straight to
     /// rounding, and the fit is within the stray. An arc's wall has no such
     /// chart. Red where the lean, a bound's factor or the hand is wrong.
     #[test]
     fn a_lines_wall_is_straight_along_its_leaning_chart() {
-        for (name, s) in cases() {
+        // Every section there lies in a half-plane of the axis. A bar's side
+        // lies in none: its line passes the axis on one side or the other.
+        let bar = cases().into_iter().filter(|(name, _)| *name == "flank");
+        let bar = bar.map(|(_, s)| {
+            let at = |y: f64, z: f64| s.screw.frame.at_local((2.0e-3, y, z));
+            let (a, b) = (at(-1.0e-3, 0.0), at(1.5e-3, 0.2e-3));
+            let curve = Curve3::line(a, UnitVec3::along(b - a));
+            let span = (0.0, long(b - a));
+            ("bar", SweptByScrew { curve, span, ..s })
+        });
+        for (name, s) in cases().into_iter().chain(bar) {
             let s = SweptByScrew {
                 rise: s.screw.climb.abs() * 1.7,
                 ..s
