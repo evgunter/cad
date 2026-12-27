@@ -69,6 +69,50 @@ pub(crate) struct Seg<T: Real> {
     /// Line or arc (circular or elliptic), decided by the
     /// `Gate::SegmentStraightness` predicate.
     pub kind: SegKind<T>,
+    /// How far the segment's own ends stand from `a` and `b`, where a check has said.
+    pub landed: Option<Landed>,
+}
+
+/// **That a segment's own ends stand at its vertices**: its start and its stop, as its
+/// carrier and its sweep place them, each within so many of the band's zeros of the
+/// vertex stored there, at every member of a box.
+///
+/// Only the checks that show it make one, so a segment that holds one has passed them:
+/// an arc's ([`check_carrier`], [`check_ellipse_ends`], [`crate::round_leg::circle_for`]),
+/// and the construction's own ([`Consistency::ByConstruction`]). The pair pass hands it
+/// to the reader of two spans in one plane (`crate::meeting`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Landed([u8; 2]);
+
+impl Landed {
+    /// A line runs from the one vertex to the other, and has no other ends.
+    const LINE: Self = Self([0, 0]);
+
+    /// **An arc's whose start is on its carrier and which lands on its end, each to one
+    /// zero.** Its own start is its start vertex's foot, one zero from it at most. It
+    /// lands as far from its own stop as it starts from its own start, so that stop is
+    /// two from its end vertex: the start's miss and the landing's.
+    const ARC: Self = Self([1, 2]);
+
+    /// The start's and the stop's.
+    pub(crate) fn zeros(self) -> [u8; 2] {
+        self.0
+    }
+
+    /// **What the construction of an arc shows of it**: [`Self::ARC`] at an exact
+    /// witness, where each end is on the carrier by an identity or by the construction's
+    /// own decision at every member. At a point scalar the door's read-back leaves out
+    /// what that decision admitted ([`read_back_arc`]), and there is no box whose width
+    /// this would answer, so nothing is said.
+    fn constructed<T: Decide>() -> Option<Self> {
+        (T::WITNESS == geom_core::Witness::Exact).then_some(Self::ARC)
+    }
+
+    /// The circle's arc that [`crate::round_leg::circle_for`] has read against both of
+    /// its leg's vertices, either way round, by the landing it decided `within` ε.
+    pub(crate) fn round(within: Sign) -> Option<Self> {
+        (within == Sign::Zero).then_some(Self::ARC)
+    }
 }
 
 /// A segment's classified carrier kind.
@@ -262,7 +306,12 @@ impl<T: Real> ChordFrame<T> {
     }
 
     /// The segment a → b of this frame, of kind `kind`.
-    fn seg(self, a: Point2<T>, b: Point2<T>, kind: SegKind<T>) -> Seg<T> {
+    fn seg(
+        self,
+        a: Point2<T>,
+        b: Point2<T>,
+        (kind, landed): (SegKind<T>, Option<Landed>),
+    ) -> Seg<T> {
         Seg {
             a,
             b,
@@ -270,6 +319,7 @@ impl<T: Real> ChordFrame<T> {
             len: self.len,
             unit: self.unit,
             kind,
+            landed,
         }
     }
 }
@@ -550,6 +600,8 @@ fn full_turn_seg<T: Real>(a: Point2<T>, kind: SegKind<T>) -> Seg<T> {
         len: T::zero(),
         unit: heading,
         kind,
+        // A full turn has no ends.
+        landed: None,
     }
 }
 
@@ -578,9 +630,9 @@ pub(crate) fn build_constructed_seg<T: Decide>(
         band,
         ArcChecks {
             range: |_| Ok(()),
-            carrier: |_| Ok(()),
+            carrier: |_| Ok(Landed::constructed::<T>()),
         },
-        |_| Ok(()),
+        |_| Ok(Landed::constructed::<T>()),
     )
 }
 
@@ -600,8 +652,11 @@ fn classify<T: Decide, E: From<ShapeIssue<T>>>(
     b: Point2<T>,
     segment: Segment<T>,
     band: Band,
-    checks: ArcChecks<impl FnOnce(Arc2<T>) -> Result<(), E>, impl FnOnce(Arc2<T>) -> Result<(), E>>,
-    ellipse_check: impl FnOnce(Ellipse2<T>) -> Result<(), E>,
+    checks: ArcChecks<
+        impl FnOnce(Arc2<T>) -> Result<(), E>,
+        impl FnOnce(Arc2<T>) -> Result<Option<Landed>, E>,
+    >,
+    ellipse_check: impl FnOnce(Ellipse2<T>) -> Result<Option<Landed>, E>,
 ) -> Result<Seg<T>, E> {
     let escalated = |source| E::from(ShapeIssue::Escalated(source));
     let frame = ChordFrame::of(a, b);
@@ -622,20 +677,23 @@ fn classify<T: Decide, E: From<ShapeIssue<T>>>(
             (Some(arc), arc.quarter_tan())
         }
         Segment::Ellipse(ellipse) => {
-            ellipse_check(ellipse)?;
-            let kind = classify_ellipse(a, ellipse, band)?;
-            return Ok(frame.seg(a, b, kind));
+            let landed = ellipse_check(ellipse)?;
+            let landed = match classify_ellipse(a, ellipse, band)? {
+                SegKind::Line => (SegKind::Line, Some(Landed::LINE)),
+                kind => (kind, landed),
+            };
+            return Ok(frame.seg(a, b, landed));
         }
     };
     let straightness =
         decide(Gate::SegmentStraightness, sagitta(bow, len), band).map_err(escalated)?;
     // A stored arc whose straightness reads Zero is a line.
     let turn = crate::sugar::turn_sense(straightness);
-    let kind = match (arc, turn) {
-        (None, _) | (Some(_), None) => SegKind::Line,
+    let landed = match (arc, turn) {
+        (None, _) | (Some(_), None) => (SegKind::Line, Some(Landed::LINE)),
         (Some(arc), Some(turn)) => {
             let span = arc.angle_swept(turn);
-            (checks.carrier)(arc)?;
+            let landed = (checks.carrier)(arc)?;
             let apex = arc.apex(a, b);
             let span_chord = a.distance(apex);
             // 2r − |a − apex| with |a − apex| = 2r·sin(|Δθ|/4), spelled
@@ -654,14 +712,15 @@ fn classify<T: Decide, E: From<ShapeIssue<T>>>(
                     return Err(ShapeIssue::NearFull { margin: clearance }.into());
                 }
             }
-            SegKind::Arc(ArcGeom {
+            let kind = SegKind::Arc(ArcGeom {
                 arc,
                 span: ArcSpan::Chord { apex, span_chord },
                 turn,
-            })
+            });
+            (kind, landed)
         }
     };
-    Ok(frame.seg(a, b, kind))
+    Ok(frame.seg(a, b, landed))
 }
 
 /// **An ellipse arc between two vertices, classified**: a line where its
@@ -824,7 +883,7 @@ fn check_ellipse<T: Decide>(
     b: Point2<T>,
     range: Range,
     band: Band,
-) -> Result<(), SegIssue<T>> {
+) -> Result<Option<Landed>, SegIssue<T>> {
     check_semi_axes(ellipse, band)?;
     ellipse_sweep_range(ellipse, range, band)?;
     check_ellipse_ends(ellipse, a, b, band)
@@ -860,7 +919,7 @@ fn check_ellipse_ends<T: Decide>(
     a: Point2<T>,
     b: Point2<T>,
     band: Band,
-) -> Result<(), SegIssue<T>> {
+) -> Result<Option<Landed>, SegIssue<T>> {
     let scale = (ellipse.semi_max())
         .max(reach(ellipse.centre))
         .max(reach(a))
@@ -901,7 +960,7 @@ fn check_ellipse_ends<T: Decide>(
             band,
         ));
     }
-    Ok(())
+    Ok(Some(Landed::ARC))
 }
 
 /// The refusal of an ellipse arc's definite difference `margin`, read at
@@ -972,7 +1031,7 @@ fn check_carrier<T: Decide>(
     a: Point2<T>,
     b: Point2<T>,
     band: Band,
-) -> Result<(), SegIssue<T>> {
+) -> Result<Option<Landed>, SegIssue<T>> {
     let refuse = |check: ArcCheck| Err(SegIssue::Inconsistent { check });
     // A difference check's definite answer is a statement about the
     // input only where the scene's `f64` can read a difference that
@@ -1011,7 +1070,17 @@ fn check_carrier<T: Decide>(
             return refuse(ArcCheck::Landing);
         }
     }
-    Ok(())
+    Ok(Some(Landed::ARC))
+}
+
+/// **The direction of `w`, no zero vector, and its length**: the axis it lies along
+/// where that is proved and which way is decided ([`axis_of`]), and otherwise `w` over
+/// its length.
+pub(crate) fn direction_of<T: Decide>(w: Vec2<T>) -> (UnitVec2<T>, T) {
+    match axis_of(w) {
+        Ok(Some(along)) => along,
+        Ok(None) | Err(_) => UnitVec2::chord(w),
+    }
 }
 
 /// **The axis the vector `w` lies along, with `w`'s length along it**,

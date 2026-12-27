@@ -9,9 +9,9 @@ use geom_brep::curve_pair::{
     Hit, InOnePlane, MeetFault, MeetKind, MeetUnread, Meeting as Met, MeetingKind, SketchSpan,
     SketchSpanRefusal, SpanEnd,
 };
-use geom_core::{Band, Decide, UnitVec2};
+use geom_core::{Band, Decide};
 
-use crate::seg::{ArcSpan, PairRefusal, Seg, SegKind, SharedEnds};
+use crate::seg::{ArcSpan, PairRefusal, Seg, SegKind, SharedEnds, direction_of};
 use crate::validate::Meeting;
 
 /// **Why how two segments meet was not read**, and no margin says how far
@@ -84,7 +84,8 @@ impl PairUnread {
 }
 
 /// **`seg` as a span of its plane**, its vertices verbatim: the one
-/// lowering, by the kind the segment was classified as. A full turn has no
+/// lowering, by the kind the segment was classified as, with what the segment's checks
+/// showed of its own ends ([`crate::seg::Landed`]). A full turn has no
 /// ends, its vertex joining the carrier to itself.
 fn span<T: Decide>(seg: &Seg<T>) -> Result<SketchSpan<T>, PairRefusal> {
     let (a, b) = (seg.a, seg.b);
@@ -92,18 +93,24 @@ fn span<T: Decide>(seg: &Seg<T>) -> Result<SketchSpan<T>, PairRefusal> {
         // `Gate::VertexSeparation` decided the chord a length, so it has a
         // direction.
         SegKind::Line => {
-            let (director, length) = UnitVec2::chord(seg.chord);
+            let (director, length) = direction_of(seg.chord);
             let line = SketchLine::along(a, director, length);
             (Ok(SketchSpan::line(&line, b)), false)
         }
         SegKind::Arc(g) => (
-            SketchSpan::arc(a, b, g.arc),
+            SketchSpan::arc_seamed(a, b, g.arc, direction_of(a - g.arc.centre).0),
             matches!(g.span, ArcSpan::FullTurn),
         ),
         SegKind::Ellipse(g) => (SketchSpan::ellipse(a, b, g.ellipse), g.full_turn),
     };
     let span = span.map_err(|why| PairRefusal::Unread(PairUnread::Span(why)))?;
-    Ok(if whole { span.endless() } else { span })
+    if whole {
+        return Ok(span.endless());
+    }
+    Ok(match seg.landed {
+        Some(landed) => span.landing_within(landed.zeros()),
+        None => span,
+    })
 }
 
 /// The end of the first segment and the end of the second that are one

@@ -269,6 +269,17 @@ pub(super) fn halves<T: Decide>(piece: T, reach: T) -> bool {
     }
 }
 
+/// **What is known of how far a carrier's own end stands from the point that its span
+/// names there**, at every member of a box.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum OwnEnd {
+    /// Within this many of the band's zeros, by a check that whoever named the point
+    /// holds: one where a body's endpoint certificate says so ([`Span::joined`]).
+    Within(u8),
+    /// What the numbers say, which over a box is as wide as the box.
+    AsRead,
+}
+
 /// A carrier and a parameter interval on it (module docs).
 #[derive(Clone, Copy)]
 pub struct Span<'a, T: Real> {
@@ -278,6 +289,9 @@ pub struct Span<'a, T: Real> {
     /// The points of the ends at `t0` and `t1`: the carrier's, evaluated
     /// once, or the vertex a caller names ([`Span::joined`]).
     ends: (Point3<T>, Point3<T>),
+    /// How far the carrier's own end at each may stand from that point
+    /// ([`Span::own_within`]).
+    own: (OwnEnd, OwnEnd),
     ended: bool,
     /// The carrier's greatest speed.
     hi: SupSpeed<T>,
@@ -826,6 +840,7 @@ impl<'a, T: Decide> Span<'a, T> {
             t0,
             t1,
             ends: (carrier.eval(t0), carrier.eval(t1)),
+            own: (OwnEnd::AsRead, OwnEnd::AsRead),
             ended: true,
             hi: geom::carrier_speed::speed_sup(carrier),
         }
@@ -841,6 +856,7 @@ impl<'a, T: Decide> Span<'a, T> {
             t0: T::zero() - self.t1,
             t1: T::zero() - self.t0,
             ends: (self.ends.1, self.ends.0),
+            own: (self.own.1, self.own.0),
             ended: self.ended,
             hi: self.hi,
         }
@@ -877,11 +893,26 @@ impl<'a, T: Decide> Span<'a, T> {
                 .is_none_or(|off| off <= band.escalate()),
             "{which:?} end named off its carrier's end"
         );
-        let ends = match which {
-            SpanEnd::Start => (point, self.ends.1),
-            SpanEnd::Stop => (self.ends.0, point),
+        self.named(which, point, OwnEnd::Within(1))
+    }
+
+    /// The same span with `which` end's point named `point`, the carrier's own
+    /// end known to stand from it as `own` says.
+    pub(super) fn named(self, which: SpanEnd, point: Point3<T>, own: OwnEnd) -> Self {
+        let (ends, own) = match which {
+            SpanEnd::Start => ((point, self.ends.1), (own, self.own.1)),
+            SpanEnd::Stop => ((self.ends.0, point), (self.own.0, own)),
         };
-        Self { ends, ..self }
+        Self { ends, own, ..self }
+    }
+
+    /// What is known of how far the carrier's own `which` end stands from the point
+    /// the span names there.
+    pub(super) fn own_within(&self, which: SpanEnd) -> OwnEnd {
+        match which {
+            SpanEnd::Start => self.own.0,
+            SpanEnd::Stop => self.own.1,
+        }
     }
 
     /// **The part of the span from its `keep` end to its parameter `at`**:
@@ -893,11 +924,13 @@ impl<'a, T: Decide> Span<'a, T> {
             SpanEnd::Start => Self {
                 t1: at,
                 ends: (self.ends.0, p),
+                own: (self.own.0, OwnEnd::AsRead),
                 ..*self
             },
             SpanEnd::Stop => Self {
                 t0: at,
                 ends: (p, self.ends.1),
+                own: (OwnEnd::AsRead, self.own.1),
                 ..*self
             },
         }
