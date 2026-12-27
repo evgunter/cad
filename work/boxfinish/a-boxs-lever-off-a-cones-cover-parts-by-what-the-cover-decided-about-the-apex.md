@@ -18,7 +18,8 @@ record (`cover.rs`, `constraint`). The two records differ with nothing open, so 
 refused as `Parted` and no smaller box is tried for that reason.
 
 **A wedge's reach no longer parts by it** (`WedgeReach::cover_read`): a definite sign is taken
-there at the bound from below, which reads no cover. **Five readers lever a sign of either side
+there at the bound from below, which reads no cover. A reach's bound from above is read in
+`geom-brep` alone, and there only a Zero is taken at it. **Five readers lever a sign of either side
 at the cover itself**, and keep the verdicts, since without them a box could read a definite
 sign at its longer arm where a member is in band at its own, on one record:
 

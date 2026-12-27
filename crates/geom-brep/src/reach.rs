@@ -222,12 +222,13 @@ impl<T: Decide> ReachBounds<'_, T> {
     /// depends on what its cover decided, which need not be on the record, and a
     /// sign definite at a longer bound may be in band at a member's. A sign is
     /// taken at the bound from below ([`decide_at_reach`], [`gate_at_reach`]).
+    /// So it is read in this crate alone, and a caller outside it has those doors.
     ///
     /// Only a definite `FoldBinds` is used, and any other reading reads the
     /// cover, so at `Sym` no proof of a zero is asked
     /// ([`Margin::zero_as_read`]).
     #[must_use]
-    pub fn above(self, band: Band) -> Option<Lever<T>> {
+    pub(crate) fn above(self, band: Band) -> Option<Lever<T>> {
         let cover = |above| match above {
             Above::Exact => Some(self.points),
             Above::Lazy(read) => read.above(),
@@ -263,6 +264,13 @@ impl<T: Decide> ReachBounds<'_, T> {
             return Some(cap);
         }
         Some(cover(self.above).map_or(cap, |read| read.min(cap)))
+    }
+
+    /// The bound from above, for a row that reads how long it is.
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn above_for_tests(self, band: Band) -> Option<Lever<T>> {
+        self.above(band)
     }
 
     fn is_exact(self) -> bool {
