@@ -899,13 +899,13 @@ impl crate::spoken::Say for NamingError {
                     Some(_) => "a face of the boolean",
                     None => "a region the boolean discarded",
                 };
-                match refusal.in_band() {
-                    Some(read) => write!(
+                // reads-at: build — the reading is the Boolean's, at the build that names it
+                let build = geom_brep::recourse::Reading::Build;
+                match refusal.in_band().and_then(|read| read.undecided(build)) {
+                    Some(undecided) => write!(
                         f,
-                        "whether {held} meets a member face in area is undecided, and it is named \
-                         for those it meets: {}",
-                        // reads-at: build — the reading is the Boolean's, at the build that names it
-                        read.render(geom_brep::recourse::Reading::Build)
+                        "{held} is named for the member faces that it meets in area, and \
+                         {undecided}"
                     ),
                     None => write!(
                         f,
@@ -915,21 +915,25 @@ impl crate::spoken::Say for NamingError {
                     ),
                 }
             }
-            Self::LostRegionsUnread(refusal) if refusal.in_band() => write!(
-                f,
-                "whether two regions the boolean discarded from one face touch is undecided, and \
-                 it decides which walls a piece of the face is named by: {}",
+            Self::LostRegionsUnread(refusal) => {
                 // reads-at: build — the regions are the Boolean's, read at the build that names it
-                refusal.render(geom_brep::recourse::Reading::Build)
-            ),
-            Self::LostRegionsUnread(refusal) => write!(
-                f,
-                "{UNRULED_FRAMING}: whether two regions the boolean discarded from one face \
-                 touch could not be read, and it decides which walls a piece of the face is \
-                 named by ({})",
-                // reads-at: build — the regions are the Boolean's, read at the build that names it
-                refusal.render(geom_brep::recourse::Reading::Build)
-            ),
+                let build = geom_brep::recourse::Reading::Build;
+                match refusal.undecided(build) {
+                    Some(undecided) => write!(
+                        f,
+                        "a piece of a face is named by whether two discarded regions beside it \
+                         touch, and {undecided}"
+                    ),
+                    None => write!(
+                        f,
+                        "{UNRULED_FRAMING}: whether two regions the boolean discarded from one face \
+                         touch could not be read, and it decides which walls a piece of the face is \
+                         named by ({})",
+                        // reads-at: build — the regions are the Boolean's, read at the build that names it
+                        refusal.render(geom_brep::recourse::Reading::Build)
+                    ),
+                }
+            }
             Self::Band(error) => write!(
                 f,
                 "the naming band could not be built from the ambient tolerance, so no \
@@ -2600,11 +2604,13 @@ mod display_tests {
                     face: Some(pair.0),
                     refusal,
                 },
-                "a face of the boolean meets a member face in area is undecided".to_owned(),
+                "a face of the boolean is named for the member faces that it meets in area, and \
+                 whether a corner of the one lies on an edge of the other is undecided"
+                    .to_owned(),
             ),
             (
                 NamingError::LostRegionsUnread(in_band()),
-                "discarded from one face touch is undecided".to_owned(),
+                "two discarded regions beside it touch, and whether a corner".to_owned(),
             ),
         ]);
         for (err, _) in &every_shape {
