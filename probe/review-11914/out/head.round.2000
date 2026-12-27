@@ -1,0 +1,36 @@
+MAKING 8
+MAKING 2
+MAKING 7
+MAKING 8
+MAKING 5
+MAKING 7
+MAKING 1
+MAKING 0
+MAKING 8
+MAKING 2
+MAKING 1
+MAKING 8
+MAKING 6
+MAKING 8
+MAKING 7
+MAKING 8
+MAKING 1
+MAKING 8
+MAKING 3
+MAKING 2
+MAKING 6
+MAKING 8
+MAKING 3
+MAKING 7
+MAKING 4
+MAKING 6
+MAKING 2
+MAKING 2
+MAKING 7
+MAKING 6
+MAKING 6
+MAKING 2
+MAKING 2
+MAKING 7
+SUM round 76.2s Tally { drawn: 34, no_input: 0, refused: 14, built: 20, fused: 14, faces: 574, merged: 0, round: 0, wrong: 0, left: 0, unread: 0, uncut: 0, lost: 456, lost_wrong: 0, lost_left: 0, parts_bad: 0, parts_err: 0, curved_faces: 54, several: 29, descent: 0 }
+  {"EdgeInFace: edge v of the result lies in face v, and the edge's faces leave the line on opposite sides of the face. There is no way through: this is a kernel defect; report it": 3, "TouchesItself: the result would be one solid touching itself over an area, where pieces of the second solid rest on each other and the operation joins them elsewhere; the Boolean cannot yet hold that. Recourse: do the operation with one of those pieces at a time, or keep what joins them off one of them": 3, "VertexReadTwice: a corner of the first solid lands where the other solid touches itself (two of its faces meet there), and the Boolean cannot yet classify one corner against both. Recourse: apply the operation to each piece of the other solid that touches there, then combine the results": 8}

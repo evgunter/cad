@@ -1,0 +1,35 @@
+LAP 2 of 3
+LAP 3 of 3
+WRONG lapround/1001: FaceKey(20v3) Cylinder holds solids [0, 1, 2], not met [1, 2]
+WRONG lapround/1001: FaceKey(42v3) Cylinder holds solids [0, 1, 2], not met [1, 2]
+WRONG lapround/1001: FaceKey(46v7) Cylinder holds solids [0, 1, 2], not met [0, 2]
+WRONG lapround/1001: FaceKey(50v5) Cylinder holds solids [0, 1, 2], not met [1, 2]
+PARTS lapround/1001: row 12 united None holds {(1, FaceKey(3v1)), (1, FaceKey(8v1)), (1, FaceKey(13v1))} parts {}
+LOST-WRONG lapround/1001: row 12 united None {FaceKey(3v1), FaceKey(13v1)}
+PARTS lapround/1001: row 27 united None holds {(1, FaceKey(3v1)), (1, FaceKey(8v1)), (1, FaceKey(13v1))} parts {}
+LAP 2 of 2
+WRONG lapround/1002: FaceKey(14v3) Sphere holds solids [0, 1], not met [1]
+WRONG lapround/1002: FaceKey(74v7) Sphere holds solids [0, 1], not met [0]
+WRONG lapround/1002: FaceKey(80v5) Sphere holds solids [0, 1], not met [1]
+WRONG lapround/1002: FaceKey(90v5) Sphere holds solids [0, 1], not met [0]
+PARTS lapround/1002: row 25 united None holds {(1, FaceKey(3v1)), (1, FaceKey(6v1))} parts {}
+LAP 2 of 2
+PARTS lapround/1003: row 14 united None holds {(1, FaceKey(3v1)), (1, FaceKey(6v1))} parts {}
+PARTS lapround/1003: row 17 united None holds {(1, FaceKey(3v1)), (1, FaceKey(6v1))} parts {}
+LAP 2 of 2
+WRONG lapround/1004: FaceKey(35v5) Sphere holds solids [0, 1], not met [1]
+WRONG lapround/1004: FaceKey(37v7) Sphere holds solids [0, 1], not met [0]
+PARTS lapround/1004: row 10 united None holds {(1, FaceKey(3v1)), (1, FaceKey(6v1))} parts {}
+PARTS lapround/1004: row 12 united None holds {(1, FaceKey(3v1)), (1, FaceKey(6v1))} parts {}
+LAP 3 of 3
+WRONG lapround/1005: FaceKey(49v3) Cylinder holds solids [0, 1, 2], not met [0, 2]
+WRONG lapround/1005: FaceKey(74v3) Cylinder holds solids [0, 1, 2], not met [0]
+WRONG lapround/1005: FaceKey(77v7) Cylinder holds solids [0, 1, 2], not met [0, 2]
+WRONG lapround/1005: FaceKey(79v7) Cylinder holds solids [0, 1, 2], not met [0]
+WRONG lapround/1005: FaceKey(83v3) Cylinder holds solids [0, 1, 2], not met [0]
+WRONG lapround/1005: FaceKey(88v3) Cylinder holds solids [0, 1, 2], not met [0, 1]
+WRONG lapround/1005: FaceKey(100v3) Cylinder holds solids [0, 1, 2], not met [2]
+WRONG lapround/1005: FaceKey(110v3) Cylinder holds solids [0, 1, 2], not met [0, 2]
+PARTS lapround/1005: row 29 united None holds {(1, FaceKey(3v1)), (1, FaceKey(8v1)), (1, FaceKey(13v1))} parts {}
+SUM lapround 95.1s Tally { drawn: 6, no_input: 0, refused: 1, built: 5, fused: 5, faces: 307, merged: 0, round: 0, wrong: 18, left: 0, unread: 0, uncut: 0, lost: 153, lost_wrong: 1, lost_left: 0, parts_bad: 8, parts_err: 0, curved_faces: 28, several: 28, descent: 0 }
+  {"ToolFuseRefused: fusing the cut's tool pieces into one material refused: the two solids' spheres touch within the tolerance, the smaller inside the larger, and where they meet lies off every edge of both solids, so the Boolean finds no crossing to join them along": 1}

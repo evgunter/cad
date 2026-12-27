@@ -1,0 +1,79 @@
+diff --git a/crates/topo/src/boolean/material.rs b/crates/topo/src/boolean/material.rs
+index 475c0360a6c..f0c5a2e7550 100644
+--- a/crates/topo/src/boolean/material.rs
++++ b/crates/topo/src/boolean/material.rs
+@@ -1585,13 +1585,13 @@ impl<T: geom_core::Real> Through<T> {
+         out.holdings = held.with_lost(held_lost);
+         // The parts that the cut read are the material's faces'.
+         let discards = &out.naming.discards;
+-        out.lost.read_parts(
++        if std::env::var("RV_MUT").as_deref() != Ok("parts-unread") { out.lost.read_parts(
+             super::BooleanOp::Subtract,
+             discards,
+             &out.holdings,
+             [kept, tool],
+             band,
+-        );
++        ); }
+         if out
+             .holdings
+             .named()
+@@ -1708,9 +1708,11 @@ impl<T: geom_core::Real> Through<T> {
+     where
+         T: AtRestPolicy,
+     {
++        let mutant = std::env::var("RV_MUT").unwrap_or_default();
++        let mutant = mutant.as_str();
+         let descent = FaceDescent::of(&out.naming);
+         let standing = |t| {
+-            let turned = super::BooleanOp::Subtract.holds_turned(Operand::B);
++            let turned = super::BooleanOp::Subtract.holds_turned(Operand::B) && mutant != "unturned";
+             CarrierRegion::new(tool, RegionCell::Face(t), turned)
+         };
+         let tool_faces = |s: FaceSource| match (s.operand, self.held.get(&s.root)) {
+@@ -1741,6 +1743,12 @@ impl<T: geom_core::Real> Through<T> {
+                         refusal,
+                     }
+                 })?;
++                let met = match mutant {
++                    "all" => among.iter().map(|s| s.root).collect(),
++                    "first" => met.into_iter().take(1).collect(),
++                    "last" => met.into_iter().rev().take(1).collect(),
++                    _ => met,
++                };
+                 if met.is_empty() {
+                     return Err(HeldRefusal::NotUnder { member_face: first });
+                 }
+@@ -1771,7 +1779,8 @@ impl<T: geom_core::Real> Through<T> {
+         for (f, held) in out.holdings.faces() {
+             let read = |held| read(CarrierRegion::face(&out.body, f), RegionMeets::Area, held);
+             faces.insert(f, stated(read(sources(held))));
+-            made_of.push((f, (all(&descent.among(f)), read(descent.held(f)))));
++            let by_key = if mutant == "descent-all" { Ok(all(&descent.among(f))) } else { read(descent.held(f)) };
++            made_of.push((f, (all(&descent.among(f)), by_key)));
+         }
+         let (mut lost, mut lost_by) = (Vec::new(), Vec::new());
+         for (place, (row, held)) in (out.naming.discards.iter())
+@@ -1781,10 +1790,12 @@ impl<T: geom_core::Real> Through<T> {
+             let region = out.lost.of(row);
+             let how = match row.region {
+                 RegionCell::Face(_) => RegionMeets::Area,
++                RegionCell::Line(_) if mutant == "line-area" => RegionMeets::Area,
+                 RegionCell::Line(_) => RegionMeets::Edges,
+             };
+             let read = |held| read(region.region(), how, held);
+-            lost.push(stated(read(sources(held))));
++            let whole = mutant == "lost-all" && matches!(row.region, RegionCell::Face(_));
++            lost.push(stated(if whole { sources(held).map(|h| all(&h)) } else { read(sources(held)) }));
+             lost_by.push((
+                 place,
+                 (all(&descent.lost_among(place)), read(descent.lost(place))),
+@@ -1795,7 +1806,7 @@ impl<T: geom_core::Real> Through<T> {
+             .map(|(row, held)| {
+                 stated(sources(held).map_err(|why| back(&why)).and_then(|held| {
+                     let of: BTreeSet<FaceSource> = all(&held);
+-                    if of.len() > held.len() {
++                    if of.len() > held.len() && mutant != "uncut-all" {
+                         return Err(HeldRefusal::UncutRemainder {
+                             face: self.face(row.face),
+                         });

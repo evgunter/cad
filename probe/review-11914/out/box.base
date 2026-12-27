@@ -1,0 +1,8 @@
+BOX seat 2.5±1e-9 assembled=true 13.8s: certified 1 refused 0 None
+BOX seat 2.5±1e-9 assembled=false 9.8s: certified 1 refused 0 None
+BOX seat 2.5±1e-7 assembled=true 12.7s: certified 1 refused 0 None
+BOX seat 2.5±1e-7 assembled=false 8.7s: certified 1 refused 0 None
+BOX seat 2.5±1e-6 assembled=true 12.9s: certified 1 refused 0 None
+BOX seat 2.5±1e-6 assembled=false 8.8s: certified 1 refused 0 None
+BOX seat 2.5±1e-5 assembled=true 12.8s: certified 1 refused 0 None
+BOX seat 2.5±1e-5 assembled=false 8.7s: certified 1 refused 0 None

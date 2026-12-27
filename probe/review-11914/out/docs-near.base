@@ -1,0 +1,60 @@
+seat 2.0+0.0eps ASSEMBLY swap=false: ok names=51 ["top@0.00:[0, 1]", "top@3.00:[0, 1]"]
+seat 2.0+0.0eps ASSEMBLY swap=true: ok names=51 ["top@0.00:[0, 1]", "top@3.00:[0, 1]"]
+seat 2.0+0.0eps LIST     swap=false: ok names=51 ["top@0.00:[0]", "top@3.00:[1]"]
+seat 2.0+0.0eps LIST     swap=true: ok names=51 ["top@0.00:[0]", "top@3.00:[1]"]
+seat 2.0-0.0eps ASSEMBLY swap=false: ok names=51 ["top@0.00:[0, 1]", "top@3.00:[0, 1]"]
+seat 2.0-0.0eps ASSEMBLY swap=true: ok names=51 ["top@0.00:[0, 1]", "top@3.00:[0, 1]"]
+seat 2.0-0.0eps LIST     swap=false: ok names=51 ["top@0.00:[0]", "top@3.00:[1]"]
+seat 2.0-0.0eps LIST     swap=true: ok names=51 ["top@0.00:[0]", "top@3.00:[1]"]
+seat 2.0+0.5eps ASSEMBLY swap=false: ok names=51 ["top@0.00:[0, 1]", "top@3.00:[0, 1]"]
+seat 2.0+0.5eps ASSEMBLY swap=true: ok names=51 ["top@0.00:[0, 1]", "top@3.00:[0, 1]"]
+seat 2.0+0.5eps LIST     swap=false: ok names=51 ["top@0.00:[0]", "top@3.00:[1]"]
+seat 2.0+0.5eps LIST     swap=true: ok names=51 ["top@0.00:[0]", "top@3.00:[1]"]
+seat 2.0-0.5eps ASSEMBLY swap=false: ok names=51 ["top@0.00:[0, 1]", "top@3.00:[0, 1]"]
+seat 2.0-0.5eps ASSEMBLY swap=true: ok names=51 ["top@0.00:[0, 1]", "top@3.00:[0, 1]"]
+seat 2.0-0.5eps LIST     swap=false: ok names=51 ["top@0.00:[0]", "top@3.00:[1]"]
+seat 2.0-0.5eps LIST     swap=true: ok names=51 ["top@0.00:[0]", "top@3.00:[1]"]
+seat 2.0+1.5eps ASSEMBLY swap=false: ok names=51 ["top@0.00:[0, 1]", "top@3.00:[0, 1]"]
+seat 2.0+1.5eps ASSEMBLY swap=true: ok names=51 ["top@0.00:[0, 1]", "top@3.00:[0, 1]"]
+seat 2.0+1.5eps LIST     swap=false: REFUSED ["Escalated"] Some(NodeError { node: RecipeNodeId(MintId { ordinal: 112, digest: 16442674187486985812 }), kind: Boolean { error: Escalated(AskedReading { d
+seat 2.0+1.5eps LIST     swap=true: REFUSED ["Escalated"] Some(NodeError { node: RecipeNodeId(MintId { ordinal: 112, digest: 11859537713405143452 }), kind: Boolean { error: Escalated(AskedReading { de
+seat 2.0-1.5eps ASSEMBLY swap=false: ok names=51 ["top@0.00:[0, 1]", "top@3.00:[0, 1]"]
+seat 2.0-1.5eps ASSEMBLY swap=true: ok names=51 ["top@0.00:[0, 1]", "top@3.00:[0, 1]"]
+seat 2.0-1.5eps LIST     swap=false: REFUSED ["Escalated"] Some(NodeError { node: RecipeNodeId(MintId { ordinal: 112, digest: 17382335814176325264 }), kind: Boolean { error: Escalated(AskedReading { d
+seat 2.0-1.5eps LIST     swap=true: REFUSED ["Escalated"] Some(NodeError { node: RecipeNodeId(MintId { ordinal: 112, digest: 16193458221419880856 }), kind: Boolean { error: Escalated(AskedReading { de
+seat 2.0+3.0eps ASSEMBLY swap=false: ok names=51 ["top@0.00:[0, 1]", "top@3.00:[0, 1]"]
+seat 2.0+3.0eps ASSEMBLY swap=true: ok names=51 ["top@0.00:[0, 1]", "top@3.00:[0, 1]"]
+seat 2.0+3.0eps LIST     swap=false: REFUSED ["Escalated"] Some(NodeError { node: RecipeNodeId(MintId { ordinal: 112, digest: 13071959880347545943 }), kind: Boolean { error: Escalated(AskedReading { d
+seat 2.0+3.0eps LIST     swap=true: REFUSED ["Escalated"] Some(NodeError { node: RecipeNodeId(MintId { ordinal: 112, digest: 9367321474584111598 }), kind: Boolean { error: Escalated(AskedReading { dec
+seat 2.0-3.0eps ASSEMBLY swap=false: ok names=51 ["top@0.00:[0, 1]", "top@3.00:[0, 1]"]
+seat 2.0-3.0eps ASSEMBLY swap=true: ok names=51 ["top@0.00:[0, 1]", "top@3.00:[0, 1]"]
+seat 2.0-3.0eps LIST     swap=false: REFUSED ["Escalated"] Some(NodeError { node: RecipeNodeId(MintId { ordinal: 112, digest: 15217945618691561938 }), kind: Boolean { error: Escalated(AskedReading { d
+seat 2.0-3.0eps LIST     swap=true: REFUSED ["Escalated"] Some(NodeError { node: RecipeNodeId(MintId { ordinal: 112, digest: 12158543124307749175 }), kind: Boolean { error: Escalated(AskedReading { de
+seat 2.0+9.0eps ASSEMBLY swap=false: ok names=51 ["top@0.00:[0, 1]", "top@3.00:[0, 1]"]
+seat 2.0+9.0eps ASSEMBLY swap=true: ok names=51 ["top@0.00:[0, 1]", "top@3.00:[0, 1]"]
+seat 2.0+9.0eps LIST     swap=false: REFUSED ["Escalated"] Some(NodeError { node: RecipeNodeId(MintId { ordinal: 112, digest: 6968916304875213978 }), kind: Boolean { error: Escalated(AskedReading { de
+seat 2.0+9.0eps LIST     swap=true: REFUSED ["Escalated"] Some(NodeError { node: RecipeNodeId(MintId { ordinal: 112, digest: 11175643072994117386 }), kind: Boolean { error: Escalated(AskedReading { de
+seat 2.0-9.0eps ASSEMBLY swap=false: ok names=51 ["top@0.00:[0, 1]", "top@3.00:[0, 1]"]
+seat 2.0-9.0eps ASSEMBLY swap=true: ok names=51 ["top@0.00:[0, 1]", "top@3.00:[0, 1]"]
+seat 2.0-9.0eps LIST     swap=false: REFUSED ["Escalated"] Some(NodeError { node: RecipeNodeId(MintId { ordinal: 112, digest: 7850678215598039905 }), kind: Boolean { error: Escalated(AskedReading { de
+seat 2.0-9.0eps LIST     swap=true: REFUSED ["Escalated"] Some(NodeError { node: RecipeNodeId(MintId { ordinal: 112, digest: 18001044527462661010 }), kind: Boolean { error: Escalated(AskedReading { de
+seat 2.0+11.0eps ASSEMBLY swap=false: ok names=51 ["top@0.00:[0, 1]", "top@3.00:[0, 1]"]
+seat 2.0+11.0eps ASSEMBLY swap=true: ok names=51 ["top@0.00:[0, 1]", "top@3.00:[0, 1]"]
+seat 2.0+11.0eps LIST     swap=false: ok names=51 ["top@0.00:[0]", "top@3.00:[1]"]
+seat 2.0+11.0eps LIST     swap=true: ok names=51 ["top@0.00:[0]", "top@3.00:[1]"]
+seat 2.0-11.0eps ASSEMBLY swap=false: ok names=51 ["top@0.00:[0, 1]", "top@3.00:[0, 1]"]
+seat 2.0-11.0eps ASSEMBLY swap=true: ok names=51 ["top@0.00:[0, 1]", "top@3.00:[0, 1]"]
+seat 2.0-11.0eps LIST     swap=false: ok names=51 ["top@0.00:[0, 1]", "top@3.00:[1]"]
+seat 2.0-11.0eps LIST     swap=true: REFUSED ["Escalated"] Some(NodeError { node: RecipeNodeId(MintId { ordinal: 112, digest: 11089587990514450337 }), kind: FoldStep { member: 2, read: VarId(MintId { 
+seat 2.0+100.0eps ASSEMBLY swap=false: ok names=51 ["top@0.00:[0, 1]", "top@3.00:[0, 1]"]
+seat 2.0+100.0eps ASSEMBLY swap=true: ok names=51 ["top@0.00:[0, 1]", "top@3.00:[0, 1]"]
+seat 2.0+100.0eps LIST     swap=false: ok names=51 ["top@0.00:[0]", "top@3.00:[1]"]
+seat 2.0+100.0eps LIST     swap=true: ok names=51 ["top@0.00:[0]", "top@3.00:[1]"]
+seat 2.0-100.0eps ASSEMBLY swap=false: ok names=51 ["top@0.00:[0, 1]", "top@3.00:[0, 1]"]
+seat 2.0-100.0eps ASSEMBLY swap=true: ok names=51 ["top@0.00:[0, 1]", "top@3.00:[0, 1]"]
+seat 2.0-100.0eps LIST     swap=false: ok names=51 ["top@0.00:[0, 1]", "top@3.00:[1]"]
+seat 2.0-100.0eps LIST     swap=true: ok names=51 ["top@0.00:[0, 1]", "top@3.00:[1]"]
+three, seat 3.0+3eps assembled=true: ok names=51 ["top@0.00:[0, 1, 2]", "top@3.00:[0, 1, 2]"]
+three, seat 3.0+3eps assembled=false: REFUSED ["Escalated"] Some(NodeError { node: RecipeNodeId(MintId { ordinal: 151, digest: 13315690299809648518 }), kind: Boolean { error: Escalated(AskedReading { 
+three, seat 3.0-3eps assembled=true: ok names=51 ["top@0.00:[0, 1, 2]", "top@3.00:[0, 1, 2]"]
+three, seat 3.0-3eps assembled=false: REFUSED ["Escalated"] Some(NodeError { node: RecipeNodeId(MintId { ordinal: 151, digest: 11568404742177499217 }), kind: Boolean { error: Escalated(AskedReading { 

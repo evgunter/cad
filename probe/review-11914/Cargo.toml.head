@@ -1,0 +1,27 @@
+[package]
+name = "rv-hunt-head"
+version = "0.0.0"
+edition = "2024"
+publish = false
+[[bin]]
+name = "docs-head"
+path = "/home/user/rv-hunt/src/docs.rs"
+[lib]
+path = "src/lib.rs"
+[[bin]]
+name = "hunt-head"
+path = "/home/user/rv-hunt/src/hunt.rs"
+[dependencies]
+test-utils = { path = "/home/user/rv-mut/crates/test-utils" }
+topo = { path = "/home/user/rv-mut/crates/topo", features = ["test-support", "sweep-testing"] }
+sweep = { path = "/home/user/rv-mut/crates/sweep", features = ["test-support"] }
+geom = { path = "/home/user/rv-mut/crates/geom" }
+geom-core = { path = "/home/user/rv-mut/crates/geom-core", features = ["test-support"] }
+editor-core = { path = "/home/user/rv-mut/crates/editor-core", features = ["test-support"] }
+[workspace]
+[profile.dev]
+opt-level = 0
+debug = 0
+incremental = false
+[profile.dev.build-override]
+debug = false

@@ -1,0 +1,1 @@
+BOX seat 2±1e-6 assembled=true 102.7s: certified 0 refused 4 Some(("Budget { kind: Leaves { max_leaves: 4 }, stopped_on: Some(Deciding { node: RecipeNodeId(MintId { ordinal: 111, digest: 1447699438494053654 }), unsettled: Undecided }) }", 2))
