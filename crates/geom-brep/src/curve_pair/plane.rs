@@ -72,8 +72,9 @@
 //! no meeting but the shared vertices is put to the spans: whether they stand past
 //! the escalation of each other everywhere but at those, the legs of a corner on
 //! two sides of a line through it (`parted_past_ends`, by its line alone).
-//! It says that or nothing. So it changes no answer and names no meeting, and two
-//! that meet, or stay in the band of each other, are refused as before.
+//! It says that or nothing. So a refusal becomes "no meeting but those" or stands, no
+//! answer of the carriers' moves, and two that meet, or stay in the band of each
+//! other, are refused as before.
 //!
 //! **Lines, circles and ellipses only.** A plane record can also bound a
 //! spline or a spiric, for which the table has no in-plane arm. Such a pair
@@ -100,10 +101,10 @@ use crate::{SketchLine, placed_ellipse};
 /// How many pairs of pieces a refusal may cost to read again from the spans, for
 /// each two parts of them that are read by their nets. Two long arcs side by side
 /// just past the escalation take the most: at 1024, one pair in some 250,000 drawn at
-/// the band's edge was not shown apart. At this many a refusal costs up to about 30 ms
-/// in an optimised build, and a millisecond at most of them.
+/// the band's edge was not shown apart. At this many the dearest refusal of those costs
+/// about 30 ms in an optimised build, and most cost under a millisecond.
 // work-bound: cap — the spans are not shown apart, and the carriers' refusal stands
-const PARTED_VISITS: usize = 1 << 12;
+pub(super) const PARTED_VISITS: usize = 1 << 12;
 
 /// **Two spans in one plane** (module docs), held in the plane's
 /// coordinates.

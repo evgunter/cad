@@ -26,6 +26,7 @@ use test_utils::fuzz;
 
 use super::either_way_rows::by_the_picks_way;
 use super::on_surface::Charted;
+use super::plane::PARTED_VISITS;
 use super::pose::{Candidate, Coplanarity, EdgePairPose, Pose, Root};
 use super::{
     Flank, Found, Hit, InOnePlane, MeetFault, MeetRead, MeetRefusal, Meeting, MeetingKind,
@@ -2774,8 +2775,54 @@ fn legs_that_start_past_each_other_are_not_parted_by_a_line() {
             b.joined(SpanEnd::Start, vertex, band()),
         );
         let up = Some(Vec3::unit_z());
-        let got = super::beside::parted_past_ends(&a, &b, &corner, up, 1 << 8, band());
+        let got = super::beside::parted_past_ends(&a, &b, &corner, up, PARTED_VISITS, band());
         assert_eq!(got, parted, "{over:e} over the vertex");
+    }
+}
+
+/// **A leg's far end is read where its holder has it**: a leg that turns away by 20°,
+/// whose carrier ends 10.3 zeros off the corner, past the escalation, and whose stored end
+/// is 9.5 zeros off it. The next span starts at that end.
+///
+/// Red where the stored ends are not read first: the line and the nets are the carriers'
+/// alone.
+#[test]
+fn a_far_end_is_read_where_it_is_stored() {
+    let corner = [(SpanEnd::Stop, SpanEnd::Start)];
+    let (sin, cos) = (PI / 9.0).sin_cos();
+    let along = |far: f64| [far * cos, far * sin];
+    let drawn = [
+        Flat::Line([-1.0, 0.0], [0.0, 0.0]),
+        Flat::Line([0.0, 0.0], along(10.3 * Z)),
+    ];
+    let placed = drawn.map(|flat| flat.placed(&Place::Flat.frame()));
+    for (far, parted) in [(10.3 * Z, true), (9.5 * Z, false)] {
+        let [a, b] = [0, 1].map(|k| Span::new(&placed[k].0, placed[k].1));
+        let [x, y] = along(far);
+        let b = b.joined(SpanEnd::Stop, Point3::new(x, y, 0.0), band());
+        let normal = Some(Vec3::unit_z());
+        let got = super::beside::parted_past_ends(&a, &b, &corner, normal, PARTED_VISITS, band());
+        assert_eq!(got, parted, "stored {far:e} off");
+    }
+}
+
+/// **Two arcs side by side just past the escalation are read apart within what a
+/// refusal may cost** ([`PARTED_VISITS`]): 10.2 zeros at their nearest, over some
+/// 800,000 zeros of length, where their circles cross off both.
+///
+/// Red where it may cost half as much.
+#[test]
+fn two_arcs_just_past_the_escalation_are_read_apart_within_the_cap() {
+    let off = 10.2 * Z / 1.0_f64.cos();
+    let pair = [[0.0, 0.0], [off, 0.0]].map(|centre| Flat::Arc(centre, 4e5 * Z, -1.0, 2.0));
+    let placed = pair.map(|flat| flat.placed(&Place::Flat.frame()));
+    let [a, b] = [0, 1].map(|k| Span::new(&placed[k].0, placed[k].1));
+    let up = Some(Vec3::unit_z());
+    for (a, b) in [(&a, &b), (&b, &a)] {
+        let read = |visits| super::beside::parted_past_ends(a, b, &[], up, visits, band());
+        assert!(read(PARTED_VISITS));
+        // So the row says whether the cap has slack.
+        assert!(!read(PARTED_VISITS / 2));
     }
 }
 
@@ -2812,7 +2859,7 @@ fn a_far_part_is_read_against_the_near_part_of_the_other_leg() {
             let placed = pair.map(|flat| flat.placed(&Place::Flat.frame()));
             let [a, b] = [0, 1].map(|k| Span::new(&placed[k].0, placed[k].1));
             let up = Some(Vec3::unit_z());
-            let got = super::beside::parted_past_ends(&a, &b, ends, up, 1 << 12, band());
+            let got = super::beside::parted_past_ends(&a, &b, ends, up, PARTED_VISITS, band());
             assert!(!got, "{label}: read as their shared ends alone");
         }
     }

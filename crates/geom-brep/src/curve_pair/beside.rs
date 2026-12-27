@@ -139,8 +139,9 @@ pub fn apart_past_ends<T: geom::StoresFoot>(
 /// stretch"). Two that it shows apart meet at the ends they share and nowhere
 /// else. `visits` is what each reading of two nets may cost.
 ///
-/// An end that is not shared is read first, where one is: one in the band of the
-/// other span settles it, and is the cheaper thing to find.
+/// **An end that is not shared is read first, where its holder has it**: it can stand
+/// up to the zero off its carrier's own, which is all that the lines and nets read. One
+/// that is not past the escalation settles it, and is the cheaper thing to find.
 pub(super) fn parted_past_ends<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,

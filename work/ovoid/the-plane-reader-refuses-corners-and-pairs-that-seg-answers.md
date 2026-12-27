@@ -175,6 +175,14 @@ it with one reading. Else the spans' nets are read, at most 4,096 pairs of piece
 pairs of the draws are read whole within 1 ms at 1e-6 and 5 ms at 1.37e-12, and the worst
 of 250,000 took 33 ms.
 
+**The census shares the reading of a corner** (`apart_past_ends`), which asks since here
+that two legs have run past what their starts are off by. Where a plane is given it then
+falls to its walk. Where none is, the walk has no side to read, and the pair is not shown
+apart: of 14,693 drawn corners at 1e-6 with no plane, 60 went so, and of the 58 of those
+that a review judged 26 do cross, and 32 part for good. In `topo` only
+`edges_apart` can give no plane, for two edges on a curved face. **On bodies none moved**:
+@@CENSUS@@
+
 ## Closed (2026-12-27)
 
 The reader answers the clear pairs, and each corner at `f64` that it still refuses has a
