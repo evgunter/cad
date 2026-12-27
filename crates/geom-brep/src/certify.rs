@@ -5872,12 +5872,10 @@ fn end_residual<N: geom_core::decision::Names, T: geom_core::Certifies>(
     max_residual: &mut T,
 ) -> Result<crate::Recorded<T>, CertifyError> {
     *max_residual = max_residual.max(residual.abs());
-    let decided = residual_verdict(
-        check,
-        sample,
-        decide_reported(name, Margin::of(residual), band).map_err(N::erase),
-    )?;
-    Ok(crate::Recorded::of(residual, &decided))
+    let sought = geom_core::k_stats::decide_keeping_proof(name, Margin::of(residual), band)
+        .map_err(|open| residual_open(check, sample, N::erase(open)))?;
+    residual_zero(check, sample, sought.decided())?;
+    Ok(crate::Recorded::of(residual, sought))
 }
 
 fn check_residual<N: geom_core::decision::Names, T: Decide>(
@@ -5907,33 +5905,39 @@ fn decide_residual<N: geom_core::decision::Names, T: Decide>(
         sample,
         decide_reported(name, residual, band).map_err(N::erase),
     )
-    .map(drop)
 }
 
 /// [`decide_residual`]'s verdict on a residual already decided: `Zero`
-/// passes, with its decision, a sign is the residual exceeded, and an
-/// undecided one escalates.
+/// passes, a sign is the residual exceeded, and an undecided one escalates.
 fn residual_verdict(
     check: CertCheck,
     sample: u32,
-    decided: Result<Decided, geom_core::Indeterminate>,
-) -> Result<Decided, CertifyError> {
+    read: Result<Decided, geom_core::Indeterminate>,
+) -> Result<(), CertifyError> {
+    let decided = read.map_err(|open| residual_open(check, sample, open))?;
+    residual_zero(check, sample, decided)
+}
+
+/// [`residual_verdict`] of a decided residual.
+fn residual_zero(check: CertCheck, sample: u32, decided: Decided) -> Result<(), CertifyError> {
     match decided {
-        Ok(
-            decided @ Decided {
-                sign: Sign::Zero, ..
-            },
-        ) => Ok(decided),
-        Ok(Decided { margin, .. }) => Err(CertifyError::ResidualExceeded {
+        Decided {
+            sign: Sign::Zero, ..
+        } => Ok(()),
+        Decided { margin, .. } => Err(CertifyError::ResidualExceeded {
             check: crate::pcurve_cache::general(check),
             sample,
             margin,
         }),
-        Err(cause) => Err(CertifyError::Escalated {
-            check: crate::pcurve_cache::general(check),
-            sample,
-            cause,
-        }),
+    }
+}
+
+/// A residual left undecided on `cause`.
+fn residual_open(check: CertCheck, sample: u32, cause: geom_core::Indeterminate) -> CertifyError {
+    CertifyError::Escalated {
+        check: crate::pcurve_cache::general(check),
+        sample,
+        cause,
     }
 }
 
@@ -11389,7 +11393,7 @@ mod tests {
         );
         let verdict = Refused::rejected(&proved).unwrap();
         assert!(
-            matches!(verdict, Refused::Zero(Classified { margin, .. }) if margin.proven()),
+            matches!(verdict, Refused::Zero(Classified { margin, .. }) if margin.marked_proven()),
             "the fixture is a proved zero: {verdict:?}"
         );
         let span = CertifyError::IntervalNotForward { verdict };
@@ -13258,7 +13262,7 @@ mod tests {
         );
         let proved = Refused::rejected(&proved).unwrap();
         assert!(
-            matches!(proved, Refused::Zero(Classified { margin, .. }) if margin.proven()),
+            matches!(proved, Refused::Zero(Classified { margin, .. }) if margin.marked_proven()),
             "the fixture is a proved zero: {proved:?}"
         );
         let forward = |verdict| CertifyError::IntervalNotForward { verdict };
@@ -13414,7 +13418,7 @@ mod tests {
                 arm => panic!("every row is a refused verdict: {arm:?}"),
             };
             // An exact or proved zero shows no size, so its ending says so.
-            if shown == none || shown.proven() {
+            if shown == none || shown.marked_proven() {
                 continue;
             }
             for reading in [Reading::Build, Reading::AtRest] {

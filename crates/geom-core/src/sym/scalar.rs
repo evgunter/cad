@@ -1104,6 +1104,8 @@ impl<T: Decide> Decide for Sym<T> {
         let against = against.into();
         let asks = if against.asks_a_pick() {
             super::Asks::Pick
+        } else if against.keeps_the_proof() {
+            super::Asks::KeptProof
         } else {
             super::Asks::Value
         };
