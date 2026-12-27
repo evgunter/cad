@@ -12,6 +12,10 @@ workspace = true
 name = "review"
 path = "tests/review/main.rs"
 
+[[test]]
+name = "dump"
+path = "tests/review/dump.rs"
+
 [features]
 # Test-only reach for other crates' rows, enabled through `topo`'s
 # `test-support` alone. Two kinds: rosters (a companion discriminant

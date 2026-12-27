@@ -234,3 +234,29 @@ fn p8_on_surface_band() {
         }
     }
 }
+
+/// A parallel moved 3e-10 along the axis: the enclosure against the area inside
+/// the edge's radial image, which `Stretch::slack` says it holds.
+#[test]
+fn p10_slack_on_a_cap() {
+    let o = Point3::origin();
+    for k in [0.5, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 3.0, 100.0] {
+        let s = at(o, k);
+        for d in [0.3f64, 0.6, 0.72, 0.8, 0.85, 0.88, 0.9, 0.93, 0.95, 0.99] {
+            let del = 3e-10; let r = (1.0 - d * d).sqrt();
+            let c = Curve3::circle(o + v(0., 0., k * (d + del)), v(0., 0., 1.), Size::fixture(r), v(1., 0., 0.));
+            let lp = stated(vec![edge(c, 0.0, TAU, 0, 0)]);
+            let base = stated(vec![par(o, k, d, 0.0, TAU, (0, 0))]);
+            // s' - d, and the area's change to first order, off the exact cap's enclosure.
+            let ds = del * r * r;
+            let w = (k * k + (1.0 - k * k) * d * d).sqrt();
+            for (how, get) in [("closed-iv", true), ("lane", false)] {
+                let read = |lp: &Vec<LoopEdge<f64>>| if get { closed_iv(&s, &[lp.clone()], &[], FaceSense::ALONG).unwrap() } else { lane(&s, &[lp.clone()], &[], FaceSense::ALONG).unwrap().bounds };
+                let (g, b) = (read(&lp).area, read(&base).area);
+                let want = 0.5 * (b.lo() + b.hi()) - TAU * w * ds;
+                let m = (g.lo() - want).max(want - g.hi());
+                println!("P10 k={k} d={d} {how}: width {:.2e}, truth is {:.2} half-widths from the middle{}", g.width(), (want - 0.5 * (g.lo() + g.hi())).abs() / (0.5 * g.width()), if m > 1e-14 * k { "  MISS" } else { "" });
+            }
+        }
+    }
+}
