@@ -902,6 +902,7 @@ which is what actually moves the number.
 | curve_pair/span.rs (`Span::place`) | curve_pair_span_near / curve_pair_span_clear | a point's distance from a span: the band's escalation less it, a proof (`k_stats::prove_one_sided`) that the span is not past the band, on a line and a circle the distance in closed form and on the other kinds the gap at a foot over the span; and on a line and a circle the distance itself, past the band | m | OK |
 | curve_pair/span.rs (`place_nearest`) | curve_pair_arc_nearest / curve_pair_arc_no_angle | the reader door's question: where a circle's point nearest a given one lies against an arc's ends, the verdicts `Span::place`'s; and about the axis, where there is no angle to read, the point's distance from the circle, which the refusal states | m | OK |
 | curve_pair/pose.rs (`screened`, `route`) | EdgePairPose::StandsApart / EdgePairPose::EndToEnd / EdgePairPose::RunsLevel / EdgePairPose::StandsOff | the reader door's questions (`geom_core::k_stats::ask`), each Positive yes and Zero no, set out in the pose's module docs ("What the router records"); no margin, the readings' own rows (`EdgePairPose::Parallel`, `Gap`, `Tilt`, `Offset`) are the attempts' | — | OK |
+| curve_pair/pose.rs (`line_line`, `Laid::lie`) | EdgePairPose::LinesLie | one of the reader door's questions: how two lines lie, Positive along each other for a length, Zero on one line with no run shown, Negative neither, with `EdgePairPose::Sense` beside the first two; no margin, the readings along either line (`EdgePairPose::Overlap`, `Offset`, `Parallel`, `Tilt`) are the attempt's | — | OK |
 | chart_region.rs (`shared_area`) | chart_region_shared | the reader door's question (`geom_core::k_stats::read_in_turn`): whether two trims share an area, answered by the first of the matched rotations, the two outlines, the region walk and the interior witness that reads it. It carries no margin of its own; an escalation under it carries the first undecided reading's | — | OK |
 | geom-brep curve_pair.rs (`ringed_by`) | MeetRead::Ringed | the reader door's question (`geom_core::k_stats::ask`): whether a point is in the ring of any meeting already found, Positive in one; no margin, the readings' own rows are the attempt's | — | OK |
 | offset_nappe.rs (`group_nappe`) | OffsetNappeRead::GroupNappe | the reader door's question (`geom_core::k_stats::asked`): the one side of the apex a chart group's faces lie on, Positive the opening nappe, Negative the mirror; no margin, the readings' own rows are the attempt's | — | OK |
@@ -2674,9 +2675,9 @@ Flagged, NOT fixed here (dispositions):
   own, since it takes the pose of the two lines alone
   (`segments_share_a_run`) and the overlap chain where that refuses. Its
   refusal is the escalation that its caller returns, and is forwarded. An
-  answer over a box is every member's: a pose that is a crossing can pass
-  over an offset that some member reads zero, which is a run there, so
-  "no run" is taken only where `pose::run_left_open` finds nothing open.
+  answer over a box is every member's: a pose that poses a crossing or
+  offers no point refuses where some member may share a run
+  (`curve_pair::pose`, `Laid::run_left_open`).
   Rows: `topo` `census::segment_fuzz`
   `an_overlaps_reading_logs_its_escalation_and_no_verdict`,
   `a_box_and_its_members_read_one_overlap` and
@@ -2759,9 +2760,9 @@ Flagged, NOT fixed here (dispositions):
   as superseded, which rests on `curve_pair::meet`'s `Ok` meaning every
   meeting it reports is decided (for the two predicates measured above,
   `curve_carrier_piece_clear_by` and `curve_pair_walk_held_end`; the
-  general rule is CPAIR's row). *Not yet*, for two lines over a box: a
-  meeting can decide that there is no run where a member shares one
-  (`work/onecopy/a-meeting-over-a-box-decides-no-run-where-a-member-shares-one.md`).
+  general rule is CPAIR's row). For two lines over a box, "no run" is
+  every member's, since the pose refuses where one may share a run
+  (`curve_pair::no_run_over_a_box_rows`).
 
   **Tier 3's arm on two edges of one loop** drops a refusal's
   escalations where the refusal is about a point they share alone. Two edges
@@ -3555,6 +3556,29 @@ Flagged, NOT fixed here (dispositions):
 
   **Kind: search.** Where to ask is chosen off the log, and what is answered
   there is on it.
+
+- **F103** (added by OVOID's sketches over a box) whether a circle's arc stands
+  in for a profile's ellipse arc, where none does, in `profile/src/validate.rs`
+  `round_legs`: `Gate::EllipseRound`, `EllipseRoundEnds`, `EllipseRoundCorner`
+  and what those read of the joints beside the leg. Every row keeps its own
+  dimension.
+
+  **Kind: answer.** The choice is a lane choice (DESIGN
+  `[verdicts.consumers]`), and the ellipse arc's lane does not rest on it: the
+  arc is exact at every ratio of its semi-axes. The form is in the validation's
+  structure record, and a replay keeps an ellipse arc with nothing asked. A
+  replay that logged the question would be refused over a box that holds a
+  nearly round member, for a form that is right at each. Where the circle's arc
+  is taken its form rests on the answer: the readings are spliced whole, and
+  the replay asks them again.
+
+  **What a dropped question loses** is all it recorded: its verdicts, an
+  escalation it left open, and its K samples. The leaf asks nothing there, so
+  an open answer at the witness is no reason to refuse it.
+
+  **Carried as `k_stats::Sealed::dropped_under("F103")`.** Not a
+  `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Row, in
+  `profile/tests/round_leg.rs`: `a_choice_and_its_replay_log_alike`.
 
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a

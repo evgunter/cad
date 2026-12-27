@@ -147,7 +147,8 @@ pub enum TangentLocusError {
 ///   along the plane's normal, and its line the ruling the plane touches;
 /// - **two walls on parallel axes, one elliptic**, read the axes row and then
 ///   where their coplanar sections meet: a touch of the two conics is the
-///   line, a crossing none;
+///   line, a crossing none, and a touch beside a crossing `Unread`, since
+///   it is a tangency that the contract below does not hold of;
 /// - **parallel cylinders** read [`crate::cylinder_cylinder_section`]'s
 ///   rows at `reach` as it does, in either order:
 ///   `CcDecision::Parallel`, then `CcDecision::ParallelGap`, the external margin
@@ -445,7 +446,7 @@ fn closed_form_locus<T: geom::StoresFoot>(
         }
         // Two walls, one of them elliptic: two round ones are pending.
         None if a.section_radii().is_some() && b.section_radii().is_some() => {
-            elliptic_walls_locus(a, b, reach, band)
+            elliptic_walls_locus(a, b, reach, band).and_then(WallsTouch::separating)
         }
         None => Err(TangentLocusError::Unsupported {
             what: "the closed-form tangent-locus lane holds a plane and a cylinder, round or \
@@ -566,6 +567,39 @@ pub(crate) fn touches_as_placed<T: Decide>(
         .map_err(geom_core::Escalation::erased)
 }
 
+/// The line that two walls touch along, one of them elliptic, and whether they
+/// cross along others.
+pub(crate) struct WallsTouch<T: Real> {
+    pub(crate) locus: TangentLocus<T>,
+    pub(crate) crosses: bool,
+}
+
+impl<T: Real> WallsTouch<T> {
+    /// [`tangent_locus`]'s answer: where the walls cross too, neither lies on
+    /// one side of the other, which that lane's contract promises of every
+    /// line that it states.
+    fn separating(self) -> Result<TangentLocus<T>, TangentLocusError> {
+        if self.crosses {
+            return Err(TangentLocusError::Unread {
+                what: "two walls that touch along one line and cross along others",
+            });
+        }
+        Ok(self.locus)
+    }
+}
+
+/// **The touch of two walls of which one is elliptic**, also where they cross
+/// along other rulings: what an edge printed on the touch asks, and no
+/// separation of the two ([`tangent_locus`]).
+pub(crate) fn walls_touch<T: geom::StoresFoot>(
+    a: &Surface<T>,
+    b: &Surface<T>,
+    reach: ExtentBall<T>,
+    band: Band,
+) -> Result<WallsTouch<T>, TangentLocusError> {
+    elliptic_walls_locus(a, b, &Reach::Ball(reach), band)
+}
+
 /// **Two walls on parallel axes, one of them elliptic**: tangent along the
 /// ruling through the point where their sections touch. The axes row is the
 /// cylinder pair's; the sections are two coplanar conics, whose meetings the
@@ -580,7 +614,7 @@ fn elliptic_walls_locus<T: geom::StoresFoot>(
     b: &geom::Surface<T>,
     reach: &Reach<T>,
     band: Band,
-) -> Result<TangentLocus<T>, TangentLocusError> {
+) -> Result<WallsTouch<T>, TangentLocusError> {
     use crate::curve_pair::{MeetFault, Span, meet};
     let unread = |what| Err(TangentLocusError::Unread { what });
     let axis = |s: &geom::Surface<T>| s.frame().map(|f| f.axis_line());
@@ -655,12 +689,15 @@ fn elliptic_walls_locus<T: geom::StoresFoot>(
         }
     }
     match (touch, crossed) {
-        (Some((origin, gap)), _) => Ok(TangentLocus::Line {
-            line: geom::Line {
-                origin,
-                dir: line1.dir,
+        (Some((origin, gap)), crossed) => Ok(WallsTouch {
+            locus: TangentLocus::Line {
+                line: geom::Line {
+                    origin,
+                    dir: line1.dir,
+                },
+                gap: gap.jointly(parallel),
             },
-            gap: gap.jointly(parallel),
+            crosses: crossed.is_some(),
         }),
         (None, Some(decided)) => Err(TangentLocusError::NotTangent {
             apart: false,

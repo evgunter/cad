@@ -221,7 +221,7 @@ fn trimmed(short: f64) -> topo::AtRestBody<f64> {
         sweep::Extrusion::Distance {
             depth: 1.0 + top - short,
             side: sweep::ExtrudeSide::Along,
-            slide: geom_core::Vec2::new(0.0, 0.0),
+            slide: None,
         },
         Tol::witness(),
     )
