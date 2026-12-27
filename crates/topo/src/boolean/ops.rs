@@ -292,7 +292,7 @@ pub struct JoinedPieces {
 #[derive(Clone, Copy, Debug)]
 struct UnpartedFaces {
     faces: [FaceKey; 2],
-    /// [`crate::census::Unparted::stated`].
+    /// [`crate::census::UnpartedPair::stated`].
     stated: bool,
 }
 

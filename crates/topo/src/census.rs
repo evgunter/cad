@@ -10408,7 +10408,7 @@ pub(crate) fn joined_rest<T: Decide + crate::props::AtRestPolicy + Bounds>(
 }
 
 /// Two faces that end in one solid and that no reading parts ([`unparted`]).
-pub(crate) struct Unparted {
+pub(crate) struct UnpartedPair {
     pub(crate) faces: [FaceKey; 2],
     /// Whether a tie states that they meet ([`tied`]).
     pub(crate) stated: bool,
@@ -10426,7 +10426,7 @@ pub(crate) fn unparted<T: Decide + crate::props::AtRestPolicy + Bounds>(
     records: &ContactRecords,
     asked: impl Fn(FaceKey, FaceKey) -> bool + Copy,
     band: Band,
-) -> Vec<Unparted> {
+) -> Vec<UnpartedPair> {
     let pad = sweep_pad(band);
     let keys: Vec<FaceKey> = body.faces.keys().collect();
     let boxes = (keys.iter())
@@ -10437,7 +10437,7 @@ pub(crate) fn unparted<T: Decide + crate::props::AtRestPolicy + Bounds>(
     meeting_pairs(&keys, &faces, JOINED_FACE_PAIRS, asked)
         .map(|at| at.map(|k| *candidate(&keys, k)))
         .filter(|&[x, y]| !faces_apart((body, x), (body, y), &[], pad, band))
-        .map(|faces| Unparted {
+        .map(|faces| UnpartedPair {
             faces,
             stated: tied(body, records, faces),
         })

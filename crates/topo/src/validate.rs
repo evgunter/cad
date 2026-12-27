@@ -3284,8 +3284,8 @@ pub enum CensusContact {
 
 impl CensusContact {
     /// The two cells that meet.
-    pub(crate) fn cells(&self) -> [crate::Cell; 2] {
-        use crate::Cell::{Edge, Face, Vertex};
+    pub(crate) fn cells(&self) -> [crate::cell::Cell; 2] {
+        use crate::cell::Cell::{Edge, Face, Vertex};
         match *self {
             Self::VertexVertex { a, b } => [Vertex(a), Vertex(b)],
             Self::VertexOnFace { vertex, face } => [Vertex(vertex), Face(face)],

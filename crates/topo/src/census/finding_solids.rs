@@ -3,8 +3,8 @@
 use geom_core::Real;
 
 use crate::body::Body;
-use crate::boolean::site::ReadBack;
 use crate::entity::{EdgeKey, EntityId, FaceKey, SolidKey, VertexKey};
+use crate::keys_back::KeysBack;
 use crate::validate::{CensusContact, CensusSubject, ValidationError};
 
 /// **The two solids a census finding is about**, smaller key first: the pair
@@ -220,7 +220,7 @@ pub fn census_finding_solids<T: Real>(
 /// **Every key of `finding` read back through `back`**, for each finding that
 /// [`census_finding_solids`] places, and one entity's own. Any other is about
 /// one body's own topology, and stands as it is.
-pub(crate) fn read_back(finding: &mut ValidationError, back: &impl ReadBack) {
+pub(crate) fn read_back(finding: &mut ValidationError, back: &impl KeysBack) {
     use ValidationError as E;
     let edge = |e: &mut EdgeKey| *e = back.back_edge(*e);
     let face = |f: &mut FaceKey| *f = back.back_face(*f);

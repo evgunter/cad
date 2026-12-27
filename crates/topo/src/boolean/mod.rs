@@ -284,7 +284,7 @@ pub use refusal_routes::{
 };
 pub(crate) mod sectors;
 mod shell_witness;
-pub(crate) mod site;
+mod site;
 mod slit;
 mod solid_pairs;
 pub use slit::EdgeInFaceGap;
