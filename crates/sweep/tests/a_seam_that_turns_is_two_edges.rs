@@ -533,7 +533,7 @@ fn a_body_with_a_turned_seam_is_cut_and_united() {
             let what = format!("{phase}, {name}");
             let (Ok(BooleanResult::Body(rest)), Ok(BooleanResult::Body(piece))) = (topo::subtract(&body, &tool, tol), topo::intersect(&body, &tool, tol)) else { println!("{what}: not cut"); continue };
             for (a, b) in [(&rest.body, &piece.body), (&piece.body, &rest.body)] {
-                match topo::unite(a, b, tol) {
+                match topo::union(a, b, tol) {
                     Ok(BooleanResult::Body(u)) => { let n = |b: &AtRestBody<f64>| (b.faces().count(), b.edges().count(), b.vertices().count()); println!("{what}: {:?} of {:?}", n(&u.body), n(&body)); holds(&what, &u.body, whole); }
                     other => println!("{what}: {}", format!("{other:?}").chars().take(260).collect::<String>()),
                 }
