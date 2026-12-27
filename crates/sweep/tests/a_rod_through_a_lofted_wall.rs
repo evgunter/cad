@@ -771,7 +771,7 @@ fn a_loop_beside_the_balls_pole_is_undecided() {
     );
 }
 
-/// What an operation answers on a rod 30 ε into the barrel's bulge.
+/// What an operation answers on a rod a few ε into the barrel's bulge.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ThinGraze {
     /// It builds, at its volume.
@@ -781,6 +781,8 @@ enum ThinGraze {
     SignUnresolved,
     /// The rod's seam crosses the wall under the crossing search's floor.
     CrossingUnsettled,
+    /// Where the rod's seam crosses the wall is read in band.
+    Escalated,
 }
 
 impl ThinGraze {
@@ -789,7 +791,8 @@ impl ThinGraze {
     fn is<B>(self, got: &Result<B, BooleanError>) -> bool {
         match (self, got) {
             (Self::Builds, Ok(_))
-            | (Self::CrossingUnsettled, Err(BooleanError::SplineCrossingUnsettled { .. })) => true,
+            | (Self::CrossingUnsettled, Err(BooleanError::SplineCrossingUnsettled { .. }))
+            | (Self::Escalated, Err(BooleanError::Escalated(_))) => true,
             (Self::SignUnresolved, Err(BooleanError::ResultInvalid { findings })) => matches!(
                 findings.as_slice(),
                 [topo::ValidationError::VolumeSignUnresolved { .. }]
@@ -865,36 +868,49 @@ fn a_rod_grazing_the_bulge_builds() {
 /// **A rod far thinner than the wall it grazes**: 1000 ε into the bulge, of a
 /// radius of 0.01 and 0.02, where the bulge bends to a radius of 0.42. The
 /// march's settles start beside a touch of unlike curvatures and zigzag across
-/// the flatter direction for many corrections before they land. What the two
-/// share is too thin to hold here, and the row above holds a thin lens. Red
-/// with the settle ended at a correction that finds no new lowest
+/// the flatter direction for many corrections before they land. Red with the
+/// settle ended at a correction that finds no new lowest
 /// (`SSI_MARCH_MUTANT=settle-ends-at-a-rise`), at 1e-9.
 ///
+/// The row states what each operation answers at each ε ([`ThinGraze`]). The
+/// union and the difference build at 1e-6 and 1e-9. What the two share builds
+/// at 1e-6, and at 1e-9 it is too thin for the finish to decide its volume's
+/// sign (`work/quad/a-thin-lens-of-a-lofted-wall-misses-its-resolution.md`).
 /// At the least ε each refuses in band, by where the rod's seam crosses the
 /// wall.
 #[test]
 fn a_thin_rod_grazing_the_bulge_builds() {
     let t = Tol::witness();
     let host = BARREL.host(t);
+    let row = test_utils::eps_row(t.eps());
     for r in [0.01, 0.02] {
         let rod = grazing(r, 1e3 * t.eps(), t);
         let what = format!("barrel, a rod of radius {r}, 1000 ε deep");
-        let met = run(BooleanOp::Intersect, (&host.body, &rod.body), t);
-        println!("INTERSECT {r}: {:?}", met.map(|_| "it builds"));
-        for (op, want) in [
-            (BooleanOp::Union, host.volume + rod.volume - rod.shared),
-            (BooleanOp::Subtract, host.volume - rod.shared),
+        let operands = (&host.body, &rod.body);
+        let thick = (VOLUME_WIDTH, 2e-3);
+        for (op, want, asked) in [
+            (
+                BooleanOp::Union,
+                host.volume + rod.volume - rod.shared,
+                thick,
+            ),
+            (BooleanOp::Intersect, rod.shared, (1e-6, 1e-2)),
+            (BooleanOp::Subtract, host.volume - rod.shared, thick),
         ] {
-            let operands = (&host.body, &rod.body);
-            if test_utils::eps_row(t.eps()) == "least" {
-                let got = run(op, operands, t).map(|_| "it builds");
-                assert!(
-                    matches!(got, Err(BooleanError::Escalated(_))),
-                    "{what}, {op:?}: got {got:?}"
-                );
+            let answers = match row.as_str() {
+                "1e-9" if op == BooleanOp::Intersect => ThinGraze::SignUnresolved,
+                "least" => ThinGraze::Escalated,
+                _ => ThinGraze::Builds,
+            };
+            if answers == ThinGraze::Builds {
+                builds_at(asked, &what, op, operands, want, t);
                 continue;
             }
-            builds(&what, op, operands, want, t);
+            let got = run(op, operands, t).map(|_| "it builds");
+            assert!(
+                answers.is(&got),
+                "{what}, {op:?}: {answers:?} is stated, got {got:?}"
+            );
         }
     }
 }
