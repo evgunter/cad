@@ -1808,7 +1808,7 @@ fn dispatched<T: Decide>(
             }
         }
         Arm::PlaneElliptic => {
-            let region = region_of("plane×elliptic cylinder")?;
+            let (region, _) = region_of("plane×elliptic cylinder")?;
             match PlaneEllipticPose::decide(a, b, region, band) {
                 Some(pose) => Ok(SectionRead::Built(conic_pairs::plane_elliptic(pose?, band))),
                 None => wrong("a plane and an elliptic cylinder"),

@@ -220,7 +220,7 @@ fn eps_in_rows_for(rel: &str) -> &'static [(&'static str, Option<f64>)] {
 ///   precondition read the two walls' angle at the 1.6e-6 m edge's own
 ///   length, where they read as one ("tangent planes coincide"); at the
 ///   walls' extent they cross clearly.
-const EPS_ROWS: [(&str, &str, &str, Disposition); 39] = [
+const EPS_ROWS: [(&str, &str, &str, Disposition); 36] = [
     // -- tests/fixtures/cert1-r1/nearpolar_*.step ---------------------
     // The AMBIENT sweep only, at the files' own ε_in (they state
     // themselves to full double precision). At ambient 1e-6 both
@@ -340,7 +340,8 @@ const EPS_ROWS: [(&str, &str, &str, Disposition); 39] = [
     // -- the custom shaft's 0.1 mm hole --------------------------------
     // At ambient 1e-6 the hole is a hundred bands across, and its loop runs
     // within the band along the sphere of its own ball, so its section is
-    // read over a wider one (`geom_brep::section_domain`). At the finer ones its holes' edges are printed past ten times the
+    // read over a wider one (`geom_brep::section_domain`). At the finer ones
+    // its holes' edges are printed past ten times the
     // 1e-8 m it declares off their cylinders; it imports at the ε_in that
     // refusal names (`wild.rs`'s
     // `a_file_less_exact_than_it_declares_names_the_uncertainty_that_reads_it`).
