@@ -173,6 +173,14 @@
 //!   that disagrees with the certified count
 //!   ([`Unsettled::CountDisagrees`]) blocks the ray, carrying both
 //!   counts ([`PointInSolidError::RootCountDisagrees`]).
+//! - **`SolidPointRead::RayTorusTurn`**: the ray's elevation off the tube
+//!   (`torus_elevation`, metres) at each place where the quartic turns.
+//!   In band ⇒ a touch, graze, retry. The sides there are the count of
+//!   crossings read on the surface; one unlike the ladder's blocks the
+//!   ray in the same words.
+//! - **`SolidPointRead::RayTorusSide`**: the same elevation at an end of a
+//!   crossing's bracket, whose length is what the crossing may lie off by
+//!   along the ray ([`TorusRay`]).
 //! - **`SolidPointRead::RayTorusIncidence`**: `d·n̂` at a torus hit, levered by
 //!   the tube radius.
 //! - A torus face outside a closed group is read from its boundary
@@ -242,10 +250,9 @@ use crate::stands::Strict;
 use crate::validate::decide;
 use geom_brep::PlaneDesc;
 use geom_brep::curve_face::line_quadric::{
-    ConeRoots, WallRoots, line_cone_roots, line_sphere_roots, line_torus_roots, line_wall_roots,
+    ConeRoots, WallRoots, line_cone_roots, line_sphere_roots, line_wall_roots,
 };
-use geom_brep::quartic::QuarticRoots;
-use geom_brep::roots::{Found, RootRefusal, Roots, Unsettled};
+use geom_brep::roots::{RootRefusal, Unsettled};
 
 use crate::chain_parity::{ChainSideUnread, Side};
 use crate::pcurves::PIECE_VISITS;
@@ -286,6 +293,11 @@ geom_core::decisions! {
         RayConeIncidence,
         /// Which way a ray crosses a torus.
         RayTorusIncidence,
+        /// Which side of a torus a ray is on where its distance off the
+        /// tube turns.
+        RayTorusTurn,
+        /// Which side of a torus a ray is on beside a crossing.
+        RayTorusSide,
         /// A crossing is ahead along the ray.
         Advance,
         /// The ray crosses a face's plane.
@@ -571,7 +583,8 @@ pub enum PointInSolidError {
         face: FaceKey,
         /// The count the sign ladder certified.
         certified: usize,
-        /// The count the factorization built.
+        /// The count the factorization built, or the surface's own at the
+        /// quartic's turns.
         constructed: usize,
     },
     /// [`point_in_solid_of`] was asked about a solid the body does not
@@ -3113,32 +3126,38 @@ const fn oriented(sign: Sign, sense: geom_brep::FaceSense) -> Sign {
     }
 }
 
-/// **What the torus arm reads off a ray's quartic** ([`line_torus_roots`]):
-/// `None` a certified miss, `Some` the certified crossings. An uncertain
-/// count grazes; a constructed count that disagrees with the certified
-/// one blocks this ray ([`PointInSolidError::RootCountDisagrees`]): its
-/// quartic is read wrong, and another ray's is another computation.
+/// **A ray's crossings of torus `face`**, as its walk reads them
+/// ([`TorusRay::crossings`]); none is a definite miss. A touch grazes, and
+/// so does a finder's fault
+/// (`work/splitdoor/ray-lanes-graze-on-a-root-finders-fault.md`). Two
+/// counts of the crossings that disagree block this ray
+/// ([`PointInSolidError::RootCountDisagrees`]): another ray's is another
+/// computation.
 ///
 /// # Errors
 ///
-/// [`RayFault::Graze`] and [`RayFault::Blocked`], as above.
+/// [`RayFault::Graze`] and [`RayFault::Blocked`], as above, and
+/// [`RayFault::InBand`] for a decision in band.
 fn torus_crossings<T: Decide>(
     face: FaceKey,
-    roots: Result<QuarticRoots<T>, Unsettled>,
-) -> Result<Option<Found<T, 4>>, RayFault<PointInSolidError>> {
-    match roots {
-        Ok(Roots::Miss) => Ok(None),
-        Ok(Roots::Certified(found)) => Ok(Some(found)),
-        Err(Unsettled::CountDisagrees {
+    read: Result<Vec<torus_ray::Crossing<T>>, RootRefusal>,
+) -> Result<Vec<torus_ray::Crossing<T>>, RayFault<PointInSolidError>> {
+    read.map_err(|why| match why {
+        RootRefusal::Unsettled(Unsettled::CountDisagrees {
             certified,
             constructed,
-        }) => Err(RayFault::Blocked(PointInSolidError::RootCountDisagrees {
+        }) => RayFault::Blocked(PointInSolidError::RootCountDisagrees {
             face,
             certified,
             constructed,
-        })),
-        Err(_) => Err(RayFault::Graze),
-    }
+        }),
+        RootRefusal::Escalated(diag) => {
+            RayFault::InBand(PointInSolidError::Escalated { face, diag })
+        }
+        RootRefusal::Unsettled(_) | RootRefusal::Touch(_) | RootRefusal::Fault(_) => {
+            RayFault::Graze
+        }
+    })
 }
 
 /// Is `q`, at elevation `elev` off `face`'s carrier, definitely further
@@ -4450,8 +4469,8 @@ fn cone_door<T: geom_brep::ScalarLanes>(
 /// is the generator-parallel row).
 ///
 /// The sphere patch: [`line_sphere_roots`], the near root entering the
-/// ball and the far one leaving it. The torus patch: [`line_torus_roots`]
-/// on a certified count ([`torus_crossings`]).
+/// ball and the far one leaving it. The torus patch: its crossings, each
+/// placed on the surface ([`TorusRay::crossings`]).
 ///
 /// # Errors
 ///
@@ -4565,26 +4584,18 @@ fn carrier_roots<N: geom_core::decision::Names, T: geom_brep::ScalarLanes>(
                     minor_radius,
                     ..
                 } => {
-                    let found =
-                        match line_torus_roots(ray.line(), torus, major_radius, minor_radius, band)
-                        {
-                            Ok(roots) => Ok(roots),
-                            Err(RootRefusal::Unsettled(why)) => Err(why),
-                            Err(RootRefusal::Escalated(diag)) => return Err(escalate(diag)),
-                            // A touch of the ray is this ray's; a fault grazes too
-                            // (`work/splitdoor/ray-lanes-graze-on-a-root-finders-fault.md`).
-                            Err(RootRefusal::Touch(_) | RootRefusal::Fault(_)) => {
-                                return Err(RayFault::Graze);
-                            }
-                        };
-                    match torus_crossings(face, found)? {
-                        Some(found) => {
-                            for &t in found.roots() {
-                                // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-                                push(t, geom_core::rounding_charge(t.abs()), RootSide::Torus);
-                            }
-                        }
-                        None => missed.push(face),
+                    let ray = TorusRay {
+                        line: ray.line(),
+                        torus,
+                        major_radius,
+                        minor_radius,
+                    };
+                    let found = torus_crossings(face, ray.crossings(band))?;
+                    if found.is_empty() {
+                        missed.push(face);
+                    }
+                    for torus_ray::Crossing { t, slack } in found {
+                        push(t, slack, RootSide::Torus);
                     }
                 }
                 FaceGeo::Spline {
@@ -5633,8 +5644,8 @@ pub(crate) fn ray_crossings<N: geom_core::decision::Names, T: geom_brep::ScalarL
                     offer_root(face, (lower(t), Value::<T>::zero()), outward, None)?;
                 }
             }
-            // The closed torus group: every root of the tube's quartic,
-            // for its representative ([`carrier_roots`] reads a trimmed
+            // The closed torus group: every crossing of the tube, for its
+            // representative ([`carrier_roots`] reads a trimmed
             // torus face's).
             FaceGeo::Torus {
                 axis: torus,
@@ -5646,26 +5657,19 @@ pub(crate) fn ray_crossings<N: geom_core::decision::Names, T: geom_brep::ScalarL
                 if face != representative {
                     continue;
                 }
-                let roots =
-                    match line_torus_roots(ray.line(), torus, major_radius, minor_radius, band) {
-                        Ok(roots) => Ok(roots),
-                        Err(RootRefusal::Unsettled(why)) => Err(why),
-                        Err(RootRefusal::Escalated(diag)) => return Err(escalate(diag)),
-                        // A touch of the ray is this ray's; a fault grazes too
-                        // (`work/splitdoor/ray-lanes-graze-on-a-root-finders-fault.md`).
-                        Err(RootRefusal::Touch(_) | RootRefusal::Fault(_)) => {
-                            return Err(RayFault::Graze);
-                        }
-                    };
-                let Some(found) = torus_crossings(face, roots)? else {
-                    continue;
+                let through = TorusRay {
+                    line: ray.line(),
+                    torus,
+                    major_radius,
+                    minor_radius,
                 };
-                for &t in found.roots() {
+                for torus_ray::Crossing { t, slack } in
+                    torus_crossings(face, through.crossings(band))?
+                {
                     let root = RootCross {
                         face,
                         t: lower(t),
-                        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-                        slack: lower(geom_core::rounding_charge(t.abs())),
+                        slack: lower(slack),
                         solved: Some((t, q + d.get() * t)),
                         side: RootSide::Torus,
                         ordinal: 0,
@@ -6838,7 +6842,9 @@ mod r1_probes;
 
 mod curved_edges;
 mod edge_gap;
+mod torus_ray;
 use edge_gap::{Gap, Reach};
+use torus_ray::TorusRay;
 
 #[cfg(test)]
 mod r1_generic_poses;
