@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 
 use geom::NurbsCurve3;
-use geom_core::spline::KnotVector;
+use geom_core::spline::{KnotVector, Knots};
 use geom_core::{Point3, Tol};
 use step_import::{ImportOptions, StepImport, import_step};
 
@@ -60,16 +60,9 @@ fn knots(many: &str, values: &str) -> KnotVector {
 }
 
 /// What a file states of `knots`: the multiplicities and the values.
-fn stated(knots: &KnotVector) -> (String, String) {
-    let mut runs: Vec<(f64, usize)> = Vec::new();
-    for &k in knots.knots() {
-        match runs.last_mut() {
-            Some((last, many)) if last.to_bits() == k.to_bits() => *many += 1,
-            _ => runs.push((k, 1)),
-        }
-    }
-    let many: Vec<_> = runs.iter().map(|(_, m)| m.to_string()).collect();
-    let values: Vec<_> = runs.iter().map(|(v, _)| format!("{v:?}")).collect();
+fn stated(knots: &Knots<f64>) -> (String, String) {
+    let many: Vec<_> = knots.runs().map(|(_, m)| m.to_string()).collect();
+    let values: Vec<_> = knots.runs().map(|(v, _)| format!("{v:?}")).collect();
     (many.join(", "), values.join(", "))
 }
 
@@ -154,12 +147,12 @@ impl Records {
         joined(&ids)
     }
 
-    fn edge(&mut self, (from, to): (u32, u32), knots: &KnotVector, on: &[Point3<f64>]) -> u32 {
+    fn edge(&mut self, (from, to): (u32, u32), knots: &Knots<f64>, on: &[Point3<f64>]) -> u32 {
         let (points, (many, values)) = (self.points(on), stated(knots));
         let curve = self.add(format!(
             "B_SPLINE_CURVE_WITH_KNOTS('', {}, ({points}), .UNSPECIFIED., .F., .F., \
              ({many}), ({values}), .UNSPECIFIED.)",
-            knots.degree()
+            knots.structure().degree()
         ));
         self.add(format!("EDGE_CURVE('', #{from}, #{to}, #{curve}, .T.)"))
     }
@@ -175,7 +168,7 @@ impl Records {
         let middle = self.add(format!("VERTEX_POINT('', {at})"));
         let edges = [((a, middle), low), ((middle, b), high)];
         Cut {
-            edges: edges.map(|(ends, on)| self.edge(ends, on.knots_f64_interim(), on.control())),
+            edges: edges.map(|(ends, on)| self.edge(ends, on.knot_values(), on.control())),
             middle: (middle, point),
         }
     }
@@ -201,7 +194,7 @@ impl Records {
     fn patches(&mut self, surface: u32, uses: &[Use], cuts: &BTreeMap<u32, Cut>) -> [u32; 2] {
         let rows: Vec<_> = self.rows(surface).iter().map(halves).collect();
         let lists = lists(&self.of[&surface]);
-        let across = knots(lists[lists.len() - 4], lists[lists.len() - 2]);
+        let across = Knots::from(knots(lists[lists.len() - 4], lists[lists.len() - 2]));
         let foot = first(&rows[0][0]).x;
         // The edge between the patches runs as the rows are counted.
         let ends = [&rows[0], &rows[rows.len() - 1]].map(|row| {
@@ -233,13 +226,13 @@ impl Records {
             let net: Vec<_> = (rows.iter())
                 .map(|row| format!("({})", self.points(row[half].control())))
                 .collect();
-            let along = rows[0][half].knots_f64_interim();
+            let along = rows[0][half].knot_values();
             let ((mu, u), (mv, v)) = (stated(&across), stated(along));
             let surface = self.add(format!(
                 "B_SPLINE_SURFACE_WITH_KNOTS('', {}, {}, ({}), .UNSPECIFIED., .F., .F., .F., \
                  ({mu}), ({mv}), ({u}), ({v}), .UNSPECIFIED.)",
-                across.degree(),
-                along.degree(),
+                across.structure().degree(),
+                along.structure().degree(),
                 net.join(", ")
             ));
             self.add(format!("ADVANCED_FACE('', (#{bound}), #{surface}, .T.)"))
