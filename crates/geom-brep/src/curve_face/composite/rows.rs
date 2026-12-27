@@ -418,6 +418,13 @@ fn spheroid_form_and_distance((a, c): (f64, f64), rho: f64, z: f64) -> (f64, f64
 /// foot that leaves the hull charges nothing. Read on a grid of points
 /// in and well past each surface's band, against the closed-form
 /// distances.
+///
+/// So is the walk's own divisor, read over a box, at least each of its
+/// points' own; and on the convex kinds the distance that a part's form is
+/// read back to (`Meters::over_at`) is at least the point's.
+///
+/// Mutants, on a spheroid: the walk's divisor without the squash, and the
+/// distance read back without the stretch.
 #[test]
 fn the_divisor_is_a_pointwise_factor_of_the_form() {
     use crate::pcurve_cache::projected::Meters;
@@ -489,6 +496,24 @@ fn the_divisor_is_a_pointwise_factor_of_the_form() {
                     "{name} at (ρ {rho}, z {z}): |f| {} > d {d} · divisor {divisor}",
                     f.abs()
                 );
+                let corners = [[rho, 0.0, z], [0.5 * rho, 0.0, z - 0.3]];
+                let over = super::walk::divisor(meters, corners.into_iter());
+                assert!(
+                    over >= divisor * (1.0 - 1e-12),
+                    "{name} at (ρ {rho}, z {z}): the box's {over} under {divisor}"
+                );
+                if matches!(
+                    meters,
+                    Meters::Cylinder { .. } | Meters::Sphere { .. } | Meters::Spheroid { .. }
+                ) {
+                    let Ok::<_, core::convert::Infallible>(read) =
+                        meters.over_at(f.abs(), rho, z, Ok);
+                    // The searched distance is over by its steps' half.
+                    assert!(
+                        read >= d * (1.0 - 1e-5) - 1e-5,
+                        "{name} at (ρ {rho}, z {z}): {read} under the distance {d}"
+                    );
+                }
             }
         }
     }
@@ -583,7 +608,7 @@ fn a_stored_crossing_is_admitted_by_its_check_at_interval() {
     // against a looser band would admit this family.
     let spread = settled(&rising_family(3.0 * ZERO), 0.5);
     assert!(
-        matches!(spread, Err(Unadmitted::Undecided(d)) if d.predicate == Some(CompositeRead::RootOn.erased())),
+        matches!(spread, Err(Unadmitted::Undecided(d)) if d.predicate == CompositeRead::RootOn.erased()),
         "a family spread 3·zero about the candidate refuses at the door, named: {spread:?}"
     );
     let wide = settled(&rising_family(1e-6), 0.5);

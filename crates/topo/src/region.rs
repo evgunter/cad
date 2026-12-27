@@ -2605,10 +2605,10 @@ pub(crate) fn fixture_spline_of_conic(
 #[cfg(test)]
 pub(crate) fn refusal_class(
     r: Result<Option<bool>, RegionRefusal>,
-) -> Result<Option<bool>, Option<geom_core::Predicate>> {
+) -> Result<Option<bool>, geom_core::Predicate> {
     r.map_err(|e| match e {
         RegionRefusal::Escalated(diag) => diag.predicate,
-        _ => Some(geom_core::UNNAMED_PREDICATE),
+        _ => geom_core::UNNAMED_PREDICATE,
     })
 }
 
@@ -2667,7 +2667,7 @@ mod tests {
                 geom::Circle::new(geom::Frame::new(o, axis, u), geom_core::Size::fixture(r));
             let line = geom::Line {
                 origin: o + axis * r,
-                dir: geom_core::UnitVec3::squared(out),
+                dir: geom_core::UnitVec3::along(out),
             };
             for lean in [0.0_f64, 0.8, core::f64::consts::FRAC_PI_2] {
                 for (zeros, passes) in [(0.0, true), (0.5, true), (5.0, false), (40.0, false)] {
@@ -3478,7 +3478,7 @@ mod tests {
         Indeterminate {
             margin: geom_core::MarginDiag::value(5e-9),
             band: b(),
-            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         }
     }
@@ -3551,7 +3551,7 @@ mod standing_rows {
         let diag = Indeterminate {
             margin: MarginDiag::value(5e-9),
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         };
         let every = [

@@ -319,18 +319,18 @@ impl Interval {
     /// computation behind it.
     #[must_use]
     pub fn from_certified<T: CertifiedBounds>(x: T) -> Self {
-        let cap = if x.certified_bracket().is_some() {
-            Decoration::Def
-        } else {
-            Decoration::Trv
-        };
+        // Asked once where it certifies: a symbolic value's ends cost a
+        // read of its expression.
+        if let Some(e) = x.certified_bracket() {
+            return Self::at_most_defined(e.lo(), e.hi());
+        }
         #[expect(
             clippy::disallowed_methods,
             reason = "carried: the enclosure is capped below `Def`, so the refusal stays on it"
         )]
         let ends = x.unasked_ends();
         let (lo, hi) = ends.unwrap_or((f64::NAN, f64::NAN));
-        Self(DInterval::from_bounds(lo, hi).with_dec_capped(cap))
+        Self(DInterval::from_bounds(lo, hi).with_dec_capped(Decoration::Trv))
     }
 
     /// `[lo, hi]` decorated `Def`: the conversion from
@@ -534,6 +534,12 @@ impl Neg for Interval {
 impl Real for Interval {
     fn same_value(self, other: Self) -> bool {
         self.same_enclosure(other)
+    }
+
+    // owed(equal-wide-enclosures-are-read-as-one-value-by-six-readers) — Real::same_number at
+    //   Interval: an enclosure wider than a point is read as its copy's, and another real may hold it
+    fn same_number(self, other: Self) -> bool {
+        self.ends() == other.ends()
     }
 
     /// **EXACT**: the value channel is a CERTIFIED enclosure of the
@@ -928,6 +934,34 @@ impl Real for Interval {
     /// `v`, which encloses the unit vector.
     fn nearest_unit(v: [Self; 3]) -> [Self; 3] {
         v
+    }
+
+    /// Each component's range over the box, found at two corners.
+    fn unit_along(v: [Self; 3]) -> [Self; 3] {
+        let squares = v.map(|x| x.powi(2));
+        let square = squares[0] + squares[1] + squares[2];
+        // Outside these the squares leave the format, or the box may hold
+        // the zero vector.
+        let in_range = |x: f64| (2f64.powi(-1000)..=2f64.powi(1000)).contains(&x);
+        if !(square.is_certified() && in_range(square.0.lo()) && in_range(square.0.hi())) {
+            return crate::real::plain_unit_along(v);
+        }
+        let point = |x: f64| Self::from_bounds(x, x);
+        let at = |x: f64, q: f64| {
+            if x == 0.0 || q == 0.0 {
+                // On its own axis, or square to it: exact.
+                return point(if x == 0.0 { x } else { x.signum() });
+            }
+            point(x) / (point(x).powi(2) + point(q)).sqrt()
+        };
+        core::array::from_fn(|i| {
+            let q = squares[(i + 1) % 3] + squares[(i + 2) % 3];
+            let (ql, qh) = (q.0.lo(), q.0.hi());
+            let (lo, hi) = (v[i].0.lo(), v[i].0.hi());
+            let least = at(lo, if lo < 0.0 { ql } else { qh }).0.lo().max(-1.0);
+            let most = at(hi, if hi > 0.0 { ql } else { qh }).0.hi().min(1.0);
+            Self(DInterval::from_bounds(least, most).with_dec_capped(square.0.decoration()))
+        })
     }
 
     /// **The exact foot at the inputs' middles, and each input's width once.**
@@ -1571,13 +1605,6 @@ impl crate::real::CertifiedEnclosure for Interval {
         self
     }
 
-    const DOOR: bool = false;
-
-    /// No door: the enclosure is its read.
-    fn door_bracket(self) -> Option<(f64, f64)> {
-        None
-    }
-
     fn certified_bracket(self) -> Option<crate::Ends> {
         self.ends()
     }
@@ -1721,6 +1748,18 @@ impl crate::spline::SpanLocate for Interval {
 
     fn plain_constant(self) -> Option<f64> {
         self.point_value()
+    }
+
+    fn read_exactly<const N: usize>(exact: [Self; N], _: impl FnOnce() -> [Self; N]) -> [Self; N] {
+        exact
+    }
+
+    fn moving_as<const N: usize>(
+        exact: [Self; N],
+        _: &[Self],
+        _: impl FnOnce() -> [Self; N],
+    ) -> [Self; N] {
+        exact
     }
 
     fn split_projective<A: crate::spline::ProjectiveSplit<Self>>(arm: A) -> A::Out {
@@ -2000,6 +2039,17 @@ impl KinkJacobian for Interval {
             DInterval::from_bounds(0.0, 0.0),
             self.0.decoration(),
         ))
+    }
+
+    /// NaI unless the gap's slot is the certified point zero. Not the
+    /// entire line, which a zero factor takes back to a clean zero: what
+    /// the slope is unknown of is the form, not this one number.
+    fn known_while_still(self, gap: Self) -> Self {
+        if gap.is_certified() && gap.0.lo() == 0.0 && gap.0.hi() == 0.0 {
+            self
+        } else {
+            Self(DInterval::nai())
+        }
     }
 
     /// Sign-definite `sign` scales by `±abs_sign_factor(self)` (σ applied

@@ -269,7 +269,7 @@ fn on_chart(s: &mut fuzz::Rng, class: Class) -> (Surface<f64>, Curve3<f64>) {
                 chart,
                 Curve3::line(
                     at + r * radius + axis * v0,
-                    geom_core::UnitVec3::squared(axis * s.range(-3.0, 3.0)),
+                    geom_core::UnitVec3::along(axis * s.range(-3.0, 3.0)),
                 ),
             )
         }
@@ -316,7 +316,7 @@ fn on_chart(s: &mut fuzz::Rng, class: Class) -> (Surface<f64>, Curve3<f64>) {
                 chart,
                 Curve3::line(
                     at + generator * v0,
-                    geom_core::UnitVec3::squared(generator * (sign(s) * s.range(0.2, 3.0))),
+                    geom_core::UnitVec3::along(generator * (sign(s) * s.range(0.2, 3.0))),
                 ),
             )
         }
@@ -644,7 +644,7 @@ fn perturbed(s: &mut fuzz::Rng, carrier: &Curve3<f64>, delta: f64) -> Curve3<f64
     match *carrier {
         Curve3::Line(geom::Line { origin, dir }) => Curve3::line(
             origin + nudge(s, 1),
-            geom_core::UnitVec3::squared(dir.get() + nudge(s, 3) * dir.get().norm()),
+            geom_core::UnitVec3::along(dir.get() + nudge(s, 3) * dir.get().norm()),
         ),
         Curve3::Circle(conic_k) => {
             let (center, axis, u_ref) = (
@@ -1794,7 +1794,7 @@ fn the_incidence_terms_read_the_carriers_departure() {
             EnvelopeTerm::Line,
             Curve3::line(
                 Point3::new(1.0, 0.0, 0.0),
-                geom_core::UnitVec3::squared(Vec3::new(d, 0.0, 1.0)),
+                geom_core::UnitVec3::along(Vec3::new(d, 0.0, 1.0)),
             ),
             (0.0, 1.0),
         ),
@@ -2159,10 +2159,7 @@ fn the_closed_form_tables_compose_back_to_the_carrier() {
 /// turned off its axis: the stretch of the unit sphere's great circle turned
 /// by `tilt`, which stands `sin tilt` off the axis at its farthest. And what
 /// the derivation reads of it.
-fn tilted_meridian(
-    polar: f64,
-    tilt: f64,
-) -> Result<(Pcurve<f64>, Derivation), PcurveCertifyError> {
+fn tilted_meridian(polar: f64, tilt: f64) -> Result<(Pcurve<f64>, Derivation), PcurveCertifyError> {
     let (at, axis, u_ref) = (
         Point3::new(0.4, -0.7, 0.3),
         Vec3::new(0.0, 0.0, 1.0),

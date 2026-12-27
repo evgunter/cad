@@ -652,6 +652,10 @@ fn polished_feet<T: geom::StoresFoot>(
 ) -> Result<Vec<T>, geom_core::bisect::Exhausted> {
     let mut out: Vec<T> = Vec::new();
     for seed in feet(r, q, band)? {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a foot's seed: where a place lies along the carrier, past the span too; `read_both` starts there and reads the span's certificate"
+        )]
         let t = r.curve().foot(q, seed, band).seed();
         if !out.iter().any(|&u| same(u, t)) {
             out.push(t);
@@ -818,6 +822,49 @@ pub(super) fn placed<T: Decide>(
         }));
     };
     super::pose::spread_held(two * off, band)
+}
+
+/// **Each member's own meeting, of the pair `(s, t)`** ([`super::own_meeting`]).
+///
+/// The region is [`crosses`]'s `r = 4(σ + e)/g`, which every pair in the
+/// band beside this one lies within. In it the closest pair is within `off`
+/// of this one ([`PairAt::beside`]), and the step of its two equations from
+/// here leaves at most `K·off²/μ`, decided within the band's zero on
+/// `PolishRead::Closed`. `μ = g/√2` is the least stretch of the equations.
+/// `K` sums over the carriers a bound on `|C″|/|C′|²` within the region
+/// (`Read::curvature_near`), and not on the curvature alone: the step is
+/// taken in the parameters, so a speed that varies along a carrier counts.
+///
+/// # Errors
+///
+/// Whether a closest pair is proved, or whether the step closes, undecided.
+pub(super) fn own_meeting<T: Decide>(
+    (a, b): (&Span<'_, T>, &Span<'_, T>),
+    (s, t): (T, T),
+    band: Band,
+) -> Result<Option<(T, Point3<T>)>, geom_core::Indeterminate> {
+    // Asked of the scalar and never of the pair: over a box two curves can turn
+    // about points that stand still, a gap apart, and cross at a moving place.
+    if matches!(T::WITNESS, geom_core::Witness::Inexact) {
+        return Ok(Some((s, a.carrier().eval(s))));
+    }
+    let (ra, rb) = (Read::of(a), Read::of(b));
+    let pair = PairAt::of((&ra, s), (&rb, t));
+    let (along, two) = (pair.along(), T::from_f64(2.0));
+    let e = band.escalate_width().at::<T>();
+    let span = T::from_f64(4.0) * along.excess(e) / along.sine();
+    let Some(off) = pair
+        .beside(span)
+        .map_err(geom_core::decision::Escalation::erased)?
+    else {
+        return Ok(None);
+    };
+    let left = pair.curvature(span) * off.powi(2) * two.sqrt() / along.sine();
+    let closed = decide(super::PolishRead::Closed, Margin::of(left), band)
+        .map_err(geom_core::decision::Escalation::erased)?;
+    let ([ds, _], _) = super::tangent::crossing(a, b, (s, t));
+    let own = s + ds;
+    Ok((closed == Sign::Zero).then(|| (own, a.carrier().eval(own))))
 }
 
 /// **A polished parameter at its span's end is that end**: where the
@@ -1618,7 +1665,9 @@ fn one_spline_run_back<T: geom::StoresFoot>(
             shared: turned(met.shared),
             points: all(met.points),
             beside: all(met.beside.into()).into(),
-            joined: (met.joined.iter()).map(|&(k, m)| (k, forward(m))).collect(),
+            took_in: (met.took_in.iter())
+                .map(|&(k, m)| (k, forward(m)))
+                .collect(),
             undecided: met.undecided,
         })),
         Err(refusal) => Err(MeetRefusal {
@@ -2140,7 +2189,7 @@ mod tests {
         ));
         let under = Curve3::Line(geom::Line {
             origin: Point3::new(Dual::variable(0.0), c(-5e-10), c(0.0)),
-            dir: geom_core::UnitVec3::squared(Vec3::unit_x()),
+            dir: geom_core::UnitVec3::along(Vec3::unit_x()),
         });
         let (a, b) = (
             Span::new(&bow, (c(0.0), c(1.0))),

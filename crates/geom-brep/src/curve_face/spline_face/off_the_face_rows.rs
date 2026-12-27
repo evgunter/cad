@@ -8,7 +8,7 @@ use geom::{Curve3, NurbsSurface};
 use geom_core::spline::KnotVector;
 use geom_core::{Band, Point3, Tol, UnitVec3, Vec3};
 
-use super::{ASK_PAST, SpanCarrier, SplineFaceRefusal, isolate_asking};
+use super::{ASK_PAST, ClosedIn, SpanCarrier, SplineFaceRefusal, isolate_asking};
 use crate::roots::Unsettled;
 
 fn band() -> Band {
@@ -37,6 +37,7 @@ fn met(
         &SpanCarrier::of(carrier),
         params,
         &flat(),
+        ClosedIn::of(&flat(), band()),
         band(),
         past.map(|past| (&off as super::OffTheFace<'_>, past)),
     )?;
@@ -82,7 +83,7 @@ fn a_meeting_of_the_face_is_read_whenever_the_walk_asks() {
 fn an_unprovable_meeting_off_the_face_is_none_of_its() {
     let through = Curve3::line(
         Point3::new(1.0, 0.3, -0.4),
-        UnitVec3::checked(Vec3::new(0.0, 0.6, 0.8)),
+        UnitVec3::along(Vec3::new(0.0, 0.6, 0.8)),
     );
     let lying = Curve3::line(Point3::new(0.75, 0.1, 0.0), UnitVec3::exact_y());
     for (name, carrier, params) in [("edge", through, (0.0, 0.9)), ("lying", lying, (0.0, 0.8))] {

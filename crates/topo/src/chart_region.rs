@@ -179,8 +179,8 @@ use geom_core::interval::certified_lo;
 use geom_core::k_stats::{AttemptEnd, Ended, Magnitude, decide_magnitude, read_in_turn_after};
 use geom_core::period::{Exact, Extent, NotForward, Period, TurnRows};
 use geom_core::{
-    Band, Bounds, CertifiedBounds, Decide, Ends, Indeterminate, InfSpeed, Margin, NonzeroSign,
-    Point2, Point3, Real, Sign, SupSpeed, UnitVec3, Vec2, Vec3, is_underflowed_length,
+    Band, Bounds, CertifiedBounds, Decide, Indeterminate, InfSpeed, Margin, NonzeroSign, Point2,
+    Point3, Real, Sign, SupSpeed, UnitVec3, Vec2, Vec3, is_underflowed_length,
 };
 
 use crate::body::Body;
@@ -3079,14 +3079,17 @@ fn one_key<T: Decide>(
     ))
 }
 
-/// Exact-bit equality of two scalars through their brackets: both
-/// point brackets, equal, finite (the C6 comparator, so NaN never equals and a non-point enclosure never
+/// Exact-bit equality of two scalars' own numbers: both
+/// points, equal, finite (the C6 comparator, so NaN never equals and a non-point enclosure never
 /// verifies; both are the conservative direction, a typed divergence).
+/// Read by [`geom_core::SpanLocate::point_value`], the numbers the
+/// build computed with: over a box, the ends of a moving value enclose its
+/// real, and two reals' equal ends are no one number.
 // sole-bounds: selection — two descriptions' bit-identity: an exact-f64 structure read, which
 // is locally constant by construction
 fn exact_pair<T: Bounds>(a: T, b: T) -> bool {
-    let point = |x: T| x.ends()?.point();
-    point(a).is_some_and(|x| x.is_finite() && point(b) == Some(x))
+    a.point_value()
+        .is_some_and(|x| x.is_finite() && b.point_value() == Some(x))
 }
 
 /// Bit-identity of two surface DESCRIPTIONS, read structurally: the
@@ -3136,12 +3139,13 @@ impl<T: Decide> FaceUv<T> {
 
 /// Exact-`f64`-structure read of a `T` scalar being EXACTLY zero: a
 /// point bracket at `0.0` (the C6 pattern, `props.rs` precedent).
-/// This is structure read as structure — a nearly-zero value is
+/// This is structure read as structure, off the number the build
+/// computed with ([`exact_pair`]) — a nearly-zero value is
 /// simply `false` here, and the caller refuses typed; no scalar
 /// zero-test on `T` ever runs.
 // sole-bounds: selection — the C6 inventory gate's `is the trig channel exactly 0.0` read
 fn exact_zero<T: Bounds>(x: T) -> bool {
-    x.ends().and_then(Ends::point) == Some(0.0)
+    x.point_value() == Some(0.0)
 }
 
 /// The entry vertex of one boundary half-edge's chart image, gated on
@@ -5036,7 +5040,7 @@ mod tests {
         let diag = Indeterminate {
             margin: geom_core::MarginDiag::value(5e-9),
             band: band(),
-            predicate: Some(ChartRegionRead::Area.erased()),
+            predicate: ChartRegionRead::Area.erased(),
             terminal_sliver: false,
         };
         match kind {
@@ -5165,7 +5169,7 @@ mod tests {
         let diag = Indeterminate {
             margin: geom_core::MarginDiag::value(5e-10),
             band: band(),
-            predicate: Some(geom_brep::ChartIncidence::Plane.erased()),
+            predicate: geom_brep::ChartIncidence::Plane.erased(),
             terminal_sliver: false,
         };
         let trim = |read| ChartRegionError::TrimOffFace {
@@ -5230,7 +5234,7 @@ mod tests {
         let diag = |margin| Indeterminate {
             margin,
             band: band(),
-            predicate: Some(ChartRegionRead::CylinderAxisSense.erased()),
+            predicate: ChartRegionRead::CylinderAxisSense.erased(),
             terminal_sliver: false,
         };
         let poisoned = ChartRegionError::Escalated(diag(geom_core::MarginDiag::INVALID));
@@ -5439,7 +5443,7 @@ mod tests {
         let Err(ChartRegionError::Escalated(diag)) = got else {
             panic!("{what}: a gate's rejection escalates, got {got:?}")
         };
-        assert_eq!(diag.predicate, Some(predicate), "{what}");
+        assert_eq!(diag.predicate, predicate, "{what}");
         assert_eq!(
             diag.margin.rejected_sign(),
             Some(sign),
@@ -8118,7 +8122,7 @@ mod lane_rows {
     type Asked = (
         Result<ChartOverlap, ChartRegionError>,
         Vec<String>,
-        Vec<Option<geom_core::Predicate>>,
+        Vec<geom_core::Predicate>,
     );
 
     // bounds: chart-region — the door under test, at its own bound
@@ -8295,7 +8299,7 @@ mod lane_rows {
             );
             assert_eq!(
                 escalated,
-                [Some(ChartRegionRead::Shared.erased())],
+                [ChartRegionRead::Shared.erased()],
                 "{what}: {log:?}"
             );
         }
@@ -8525,7 +8529,7 @@ mod lane_rows {
                 );
                 assert_eq!(
                     escalated,
-                    [Some(ChartRegionRead::Shared.erased())],
+                    [ChartRegionRead::Shared.erased()],
                     "start {start}, {first} first: {log:?}"
                 );
             }

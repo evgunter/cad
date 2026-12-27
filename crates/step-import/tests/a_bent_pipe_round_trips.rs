@@ -265,7 +265,7 @@ fn wall(
     faces: &mut Vec<usize>,
 ) -> (f64, [End; 2]) {
     let o = Point3::origin();
-    let (mut c, mut u, mut w) = (start.origin() - o, start.u().get(), start.w().get());
+    let (mut c, mut u, mut w) = (start.origin() - o, start.linear().c0, start.linear().c2);
     let mut r = R * scale;
     let mut volume = 0.0;
     let flipped = |i: usize| off.flip && off.leg == i;
@@ -417,7 +417,7 @@ fn wall(
 pub(super) fn askew() -> RigidMotion<f64> {
     RigidMotion::rotation_about_axis(
         Point3::new(100.0, -200.0, 50.0),
-        UnitVec3::squared(Vec3::new(1.0, 2.0, 3.0)),
+        UnitVec3::along(Vec3::new(1.0, 2.0, 3.0)),
         1.1,
     )
     .unwrap()
@@ -803,7 +803,7 @@ fn a_wall_off_its_neighbours_section_circle_refuses() {
     let clear = 1e3 * tol().eps().max(1e-9);
     match moved(&into_a_straight(), OUT, 3.0 * tol().eps()) {
         Err(e @ StepImportError::BuildEscalated { source, .. }) => {
-            assert_eq!(source.predicate, Some(SectionCircleRead::Circles.erased()));
+            assert_eq!(source.predicate, SectionCircleRead::Circles.erased());
             let told = e.render();
             assert!(
                 told.contains("so they touch along it") && !told.contains("tolerance below"),
@@ -944,7 +944,7 @@ fn a_taper_off_the_section_circle_refuses_in_band() {
     let legs = [turn(1000.0, 0.7, 1.0), taper(150.0)];
     match moved(&legs, WIDE, 3.0 * tol().eps()) {
         Err(e @ StepImportError::BuildEscalated { source, .. }) => {
-            assert_eq!(source.predicate, Some(SectionCircleRead::Circles.erased()));
+            assert_eq!(source.predicate, SectionCircleRead::Circles.erased());
             let told = e.render();
             assert!(
                 told.contains("meet along the circle") && !told.contains("tolerance below"),
@@ -1103,7 +1103,7 @@ fn a_flare_off_the_section_circle_refuses_in_band() {
     ] {
         match moved(&[turn(1000.0, 0.7, 1.0), flare], unit, 3.0 * tol().eps()) {
             Err(e @ StepImportError::BuildEscalated { source, .. }) => {
-                assert_eq!(source.predicate, Some(asked.erased()), "{name}");
+                assert_eq!(source.predicate, asked.erased(), "{name}");
                 let told = e.render();
                 assert!(told.contains(sentence), "{name}: {told}");
                 assert_eq!(told.contains("tolerance below"), smaller, "{name}: {told}");

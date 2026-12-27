@@ -328,8 +328,8 @@ pub fn at_rest<T: topo::AtRestPolicy>(body: &Body<T>, tol: Tol) -> T::Finished {
 /// If the profile door refuses the construction, a fixture bug.
 #[must_use]
 pub fn lune(tol: Tol) -> ProfileLoop<f64> {
-    use profile::{Open, Start};
-    Open.at(Point2::new(0.0, 4.0))
+    use profile::{Start, start};
+    start(Point2::new(0.0, 4.0))
         .angle(-core::f64::consts::FRAC_PI_2, tol)
         .unwrap()
         .line(2.0, tol)
@@ -1936,6 +1936,10 @@ pub use rims::{
 /// integral of closed forms with its error stated: the lens a cut-in's
 /// rows check their volumes against, from the `sweep` and `mesh` suites.
 pub mod lens;
+
+/// A rod drilled at a slant and its insets' volume, for the shell's rows
+/// here and on a body read back from STEP.
+pub mod slanted_hole;
 
 /// **Pappus pieces for a meridian-plane fill or cut**: `(area, ∫x dA)`
 /// of the elementary regions a fillet's cross-section decomposes into,

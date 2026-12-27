@@ -80,17 +80,22 @@ pub enum Difference {
     /// end of which is a joint. `seg` is right, and its pass refuses either
     /// way (`work/ovoid/the-other-root-of-a-shallow-chord-has-no-kind.md`).
     KindLeftOpen,
+    /// One meeting, a touch as `seg` has it, and the instance leaves its kind
+    /// open: the carriers are so large that their rounding is wider than the
+    /// band's zero. Neither is wrong, and `seg`'s pass refuses either way. A run
+    /// admits no such carrier (`crates/geom-core/README.md`, "Stored lengths").
+    TouchLeftOpenPastTheReach,
     /// One meeting, an end's as the instance has it, and `seg` reads a
     /// crossing or a tangency inside both segments. The instance is right: an
     /// end is within the band's zero of the other segment there, so it owns
     /// the stretch (C5's end rule).
     AnEndOwnsTheMeeting,
-    /// One meeting, a crossing as the instance has it, and `seg` reads a
-    /// touch at an end. The instance is right: no end is within the band's zero
+    /// One meeting, a crossing or a tangency inside both segments as the instance
+    /// has it, and `seg` reads a touch at an end. The instance is right: no end is within the band's zero
     /// of the other segment all the way to it. `seg`'s margin along an arc near a
     /// full turn takes a place well inside the arc for its end, as for
     /// [`Self::SegTouchesPastAnArcsEnd`].
-    SegCallsACrossingATouch,
+    SegReadsAnEndThere,
     /// `seg` escalates and the instance answers, as the referee has it. The
     /// instance is right: it reads a question that `seg` left in the band.
     SegEscalates,
@@ -104,19 +109,19 @@ pub enum Difference {
     /// the arc's end (its doc), so the band there reaches further.
     SegTouchesPastAnArcsEnd,
     /// Each reads one meeting, at places that the segments stay within the band
-    /// between, and no crossing stands apart from the instance's
-    /// ([`a_crossing_apart`]). Neither is wrong: it is one stretch, and each
+    /// between, and `seg`'s is no crossing, or one that is the rounding's
+    /// ([`crosses_by_rounding`]), or that is on the arc of the instance's touch. Neither is wrong: it is one stretch, and each
     /// names a point of it, `seg` the carriers' and the instance the end that is
     /// on it.
     OneStretchNamedElsewhere,
     /// `seg` reads an overlap, or a crossing in a stretch where the instance has
     /// a meeting that is not at it, and the instance names what that meeting's
-    /// stretch took in (`Meetings::joined`). Neither is wrong, and a pass that
+    /// stretch took in (`Meetings::took_in`). Neither is wrong, and a pass that
     /// excuses the meeting reads that it excuses more.
     StretchNamesWhatItTookIn,
-    /// `seg` reads an overlap, or a crossing in a stretch where the instance
-    /// has a meeting that is not at it, and says no more of. `seg` is right: the run is longer than a
-    /// point, or the segments cross in it, and the meeting does not say so
+    /// `seg` reads an overlap where the instance has a meeting, and says no more
+    /// of. `seg` is right: the run is longer than a point, and the meeting does not
+    /// say so
     /// (`work/ovoid/a-meeting-does-not-say-how-far-its-stretch-runs.md`).
     StretchAsAPoint,
     /// The instance reads a meeting of two segments that are apart. `seg`
@@ -126,9 +131,10 @@ pub enum Difference {
     MeetsPastAFineBand,
     /// The two overlap for longer than the escalation, and `seg` gives the
     /// overlap's ends as touches, or one of them: its charge for rounding, at
-    /// ends that stand far from the origin, is longer than the overlap. The
-    /// instance is right, and `seg`'s pass refuses either way: two neighbours'
-    /// shared end is one point to the instance, and no overlap.
+    /// ends that stand far from the origin, is longer than the overlap, or the two
+    /// are arcs near a full turn, and by its margin there each one's end is on the
+    /// other. The instance is right, and `seg`'s pass refuses either way: two
+    /// neighbours' shared end is one point to the instance, and no overlap.
     SegTouchesAtTheEndsOfARun,
     /// The two overlap for longer than the escalation, and `seg` reads them
     /// apart. The instance is right: `seg` reads the side of an end that
@@ -236,7 +242,7 @@ fn by_the_instance<T: Lane>(
         .meet(band)
     {
         Err(refusal) => Said::Undecided(match refusal.fault {
-            MeetFault::Escalated(why) => why.predicate,
+            MeetFault::Escalated(why) => Some(why.predicate),
             _ => None,
         }),
         Ok(met) if met.shares_a_run() => Said::Run,
@@ -245,7 +251,7 @@ fn by_the_instance<T: Lane>(
             let points = points
                 .map(|m| ((m.point.x.mid(), m.point.y.mid()), m.kind.into()))
                 .collect();
-            if met.joined.is_empty() {
+            if met.took_in.is_empty() {
                 Said::Points(points)
             } else {
                 Said::Beside(points)
@@ -332,6 +338,25 @@ impl Shape {
                     ends[1]
                 }
             }
+        }
+    }
+
+    /// Its radius, and none for a line.
+    fn radius(self) -> f64 {
+        match self {
+            Self::Line(..) => 0.0,
+            Self::Arc { r, .. } => r,
+        }
+    }
+
+    /// How far `q` is from its carrier.
+    fn off(self, q: P) -> f64 {
+        match self {
+            Self::Line(a, b) => {
+                let (u, w) = (less(b, a), less(q, a));
+                (u.0 * w.1 - u.1 * w.0).abs() / far(a, b)
+            }
+            Self::Arc { c, r, .. } => (far(q, c) - r).abs(),
         }
     }
 
@@ -445,6 +470,33 @@ fn stays_within(s: Shape, o: Shape, [p, q]: [P; 2], reach: f64) -> bool {
     })
 }
 
+/// **Whether `p` and `q` are one crossing of the carriers, solved for twice**: the
+/// two stand no farther apart between them than `rounding` ([`stored_apart`]), which over
+/// a shallow angle is a long way along. It asks the carriers, since an end that `q`
+/// is at may stand a zero off the other segment's.
+fn one_root(s: Shape, o: Shape, [p, q]: [P; 2], rounding: f64) -> bool {
+    let [from, to] = [p, q].map(|p| s.share(s.foot(p)));
+    (0..=16).all(|k| o.off(s.along(from + (to - from) * f64::from(k) / 16.0)) <= rounding)
+}
+
+/// **How far two carriers of these radii are off each other by the rounding of their
+/// stored numbers alone**, beside a vertex `far` from the origin: what every judge
+/// here allows a crossing.
+///
+/// In half-units of the three sizes' sum, 18. A centre is a product, a quotient and a
+/// sum to each coordinate, `3√2` on the plane, and a radius and the vertex are a
+/// rounding each: `3√2 + 2` for each carrier, 12.5 for the two. A judge's own reading
+/// of the depth is four more. The last 1.5 is the reader's own reading of it, which
+/// is a rounding for each radius and one for the vertex off what a judge reads: it
+/// charges 16 half-units of the radii to an extreme that it has computed, so a judge
+/// that allowed only the 16.5 would fault it at the edge of that.
+///
+/// It is a bound and not what drawing makes: the most seen on drawn corners is 1.6. So
+/// a crossing of 2 to 18 half-units is allowed though no rounding made it.
+pub fn stored_apart(radii: [f64; 2], far: f64) -> f64 {
+    18.0 * f64::EPSILON / 2.0 * (radii[0] + radii[1] + far)
+}
+
 /// The two ends of the segments' overlap, where it is longer than `escalate`
 /// and they stay within `zero` of each other over it.
 fn overlap([s, o]: [Shape; 2], (escalate, zero): (f64, f64)) -> Option<[P; 2]> {
@@ -478,23 +530,25 @@ fn overlap([s, o]: [Shape; 2], (escalate, zero): (f64, f64)) -> Option<[P; 2]> {
 /// thousandth is the second order of the two lengths.
 const SEG_REACHES: f64 = 2.002;
 
-/// **Whether a crossing `chord` from a meeting stands apart from it**: past
-/// `zero` from the tangent there of the flatter of the two, `chord²/2r`. Short
-/// of that the two are one, a chord too shallow to be told from a touch; and so
-/// is any beside a line, which is its own tangent. Two circles that touch from
-/// inside to their own rounding, `slack`, do not cross, wherever the root of
-/// that rounding puts it.
-fn a_crossing_apart(pair: [Shape; 2], chord: f64, (zero, slack): (f64, f64)) -> bool {
-    if let [Shape::Arc { c, r, .. }, Shape::Arc { c: d, r: q, .. }] = pair
-        && (far(c, d) - (r - q).abs()).abs() <= slack
-    {
-        return false;
-    }
-    let bend = pair.map(|s| match s {
-        Shape::Line(..) => 0.0,
-        Shape::Arc { r, .. } => 1.0 / r,
-    });
-    chord * chord / 2.0 * bend[0].min(bend[1]) > zero
+/// **Whether the two carriers cross only by the `rounding` of their numbers**
+/// ([`stored_apart`]):
+/// the extreme of their distance that comes nearest passes zero by no more. Two
+/// circles drawn to touch are stored so, and where their bends are near each other
+/// the crossings that the rounding makes stand centimetres from the touch.
+fn crosses_by_rounding(pair: [Shape; 2], rounding: f64) -> bool {
+    let passes = match pair {
+        [Shape::Line(..), Shape::Line(..)] => return false,
+        [Shape::Line(a, b), Shape::Arc { c, r, .. }]
+        | [Shape::Arc { c, r, .. }, Shape::Line(a, b)] => {
+            let (u, w) = (less(b, a), less(c, a));
+            r - (u.0 * w.1 - u.1 * w.0).abs() / far(a, b)
+        }
+        [Shape::Arc { c, r, .. }, Shape::Arc { c: d, r: q, .. }] => {
+            let between = far(c, d);
+            (r + q - between).abs().min((between - (r - q).abs()).abs())
+        }
+    };
+    passes.abs() <= rounding
 }
 
 /// How much of a distance past an arc's end `seg`'s span margin keeps.
@@ -512,28 +566,34 @@ fn judge_kind(
     [s, o]: [Shape; 2],
     m: P,
     (read, kind): (&[Kind], Kind),
-    (zero, slack): (f64, f64),
+    (zero, slack, stored): (f64, f64, f64),
 ) -> Option<Difference> {
     let mut ends = [(s, o), (o, s)]
         .into_iter()
         .flat_map(|(s, o)| s.ends().map(|e| (s, o, e)));
     match kind {
-        // An end stands there, within the zero of the other segment.
+        // An end stands there, within the zero of the other segment. A root that
+        // is within the zero of the end is the end's, and keeps its own place.
         Kind::AtEnd => ends
-            .any(|(_, o, e)| far(e, m) <= slack && far(e, o.foot(e)) <= zero + slack)
+            .any(|(_, o, e)| far(e, m) <= zero + slack && far(e, o.foot(e)) <= zero + slack)
             .then_some(Difference::AnEndOwnsTheMeeting),
-        // By `seg`'s margin along the arc an end is there. None is within the
+        // By `seg`'s margin along the arc an end is there ([`SEG_REACHES`]). None is within the
         // zero of the other segment all the way from here, as one that owned
-        // the meeting would be.
-        Kind::Crossing | Kind::Open if read == [Kind::AtEnd] => {
+        // the meeting would be. `seg` reads the margin off the points as they are
+        // stored, so it is off by their rounding.
+        Kind::Crossing | Kind::Open | Kind::Touch
+            if read.iter().all(|&kind| kind == Kind::AtEnd) =>
+        {
             let mut near = ends
-                .filter(|&(s, _, e)| far(e, m) * kept(s) <= zero * 1.001 + slack)
+                .filter(|&(s, _, e)| far(e, m) * kept(s) <= SEG_REACHES * zero + slack + stored)
                 .peekable();
             let owned = |(s, o, e)| stays_within(s, o, [e, m], zero - slack);
-            (near.peek().is_some() && !near.any(owned))
-                .then_some(Difference::SegCallsACrossingATouch)
+            (near.peek().is_some() && !near.any(owned)).then_some(Difference::SegReadsAnEndThere)
         }
         Kind::Open if read.contains(&Kind::Crossing) => Some(Difference::KindLeftOpen),
+        Kind::Open if read == [Kind::Touch] && slack > zero => {
+            Some(Difference::TouchLeftOpenPastTheReach)
+        }
         Kind::Crossing | Kind::Open | Kind::Touch => None,
     }
 }
@@ -561,7 +621,13 @@ pub fn judge_pair<T: Lane>(p: &PairAsRead<T>, band: Band) -> Result<Option<Diffe
         Err(why) => Said::Undecided(*why),
         Ok(None) => Said::Run,
         Ok(Some(contacts)) => {
-            Said::Points(contacts.iter().map(|&(c, k)| (at(c), k.into())).collect())
+            // It reads past a shared vertex, and does not list it.
+            let vertices = p.vertices.iter().map(|&[end, _]| {
+                let vertex = at(p.pair[0].ends[end]);
+                (vertex, Kind::AtEnd)
+            });
+            let contacts = contacts.iter().map(|&(c, k)| (at(c), k.into()));
+            Said::Points(contacts.chain(vertices).collect())
         }
     };
     // About how finely the points are stored where they stand.
@@ -618,7 +684,9 @@ pub fn judge_pair<T: Lane>(p: &PairAsRead<T>, band: Band) -> Result<Option<Diffe
                     "the instance reads a run, and the two overlap no further than a point",
                 );
             };
-            let at_an_end = |&p: &P| ends.iter().any(|&e| far(e, p) <= zero + slack);
+            // An arc's end just past the run's is there by `seg`'s margin.
+            let at_an_end =
+                |&p: &P| (ends.iter()).any(|&e| far(e, p) * kept <= SEG_REACHES * zero + slack);
             match &points(&c)[..] {
                 [] if stored_to > zero => Ok(Some(Difference::SegMissesARun)),
                 [] => wrong("the instance reads a run and seg reads the two apart"),
@@ -650,7 +718,7 @@ pub fn judge_pair<T: Lane>(p: &PairAsRead<T>, band: Band) -> Result<Option<Diffe
                     if read.is_empty() || read.contains(&kind) {
                         continue;
                     }
-                    match judge_kind([s, o], at, (&read, kind), (zero, slack)) {
+                    match judge_kind([s, o], at, (&read, kind), (zero, slack, stored_to / 4.0)) {
                         Some(found) => differ = differ.max(Some(found)),
                         None => return wrong(&format!("seg reads {read:?} at {at:?}, a {kind:?}")),
                     }
@@ -659,8 +727,15 @@ pub fn judge_pair<T: Lane>(p: &PairAsRead<T>, band: Band) -> Result<Option<Diffe
                     .filter(|(_, kind)| *kind == Kind::Crossing)
                     .map(|&(p, _)| less(p, origin))
                     .collect();
+                let touches: Vec<P> = (m.iter())
+                    .filter(|(_, kind)| *kind == Kind::Touch)
+                    .map(|&(p, _)| less(p, origin))
+                    .collect();
                 let (c, m) = (points(&c), points(&m));
                 let held = |p: P, q: P| stays_within(s, o, [p, q], escalate + slack);
+                let ends = p.pair.iter().flat_map(|s| s.ends).map(at);
+                let farthest = ends.fold(0.0, |most: f64, p| most.max(p.0.hypot(p.1)));
+                let rounding = stored_apart([s, o].map(Shape::radius), farthest);
                 // A place `seg` reads past an arc's end by its margin there.
                 let off = |p: P| far(p, s.foot(p)).max(far(p, o.foot(p)));
                 let past = |p| off(p) > zero - slack && off(p) * kept <= escalate + slack;
@@ -672,11 +747,20 @@ pub fn judge_pair<T: Lane>(p: &PairAsRead<T>, band: Band) -> Result<Option<Diffe
                             continue;
                         }
                         let found = if other.iter().any(|&q| held(p, q)) {
-                            let crosses = seg_alone && crosses.contains(&p);
-                            if crosses && a_crossing_apart([s, o], nearest, (zero + slack, slack)) {
-                                stretch
-                            } else {
-                                Difference::OneStretchNamedElsewhere
+                            let twice = |&q: &P| one_root(s, o, [p, q], rounding);
+                            let crosses = seg_alone
+                                && crosses.contains(&p)
+                                && !other.iter().any(twice)
+                                && !touches.iter().any(|&q| held(p, q))
+                                && !crosses_by_rounding([s, o], rounding);
+                            match stretch {
+                                Difference::StretchNamesWhatItTookIn if crosses => stretch,
+                                _ if crosses => {
+                                    return wrong(&format!(
+                                        "the instance leaves out a crossing at {p:?}, of {m:?}"
+                                    ));
+                                }
+                                _ => Difference::OneStretchNamedElsewhere,
                             }
                         } else if nearest * kept <= 2.0 * escalate + slack || (seg_alone && past(p))
                         {
@@ -868,4 +952,19 @@ pub fn still_there(known: Known, case: &'static str, run: fn()) {
     if let Some(listed) = listed(known, case) {
         assert_eq!(shown, listed, "{case}: shown against listed");
     }
+}
+
+/// **Asserts that `named` is every test in `source`** but the one that asks, so that
+/// a new row is compared in full too. A test is a `#[test]` and the next `fn`.
+pub fn names_every_test(source: &str, named: &[&str]) {
+    let tests = source.split("#[test]\n").skip(1).filter_map(|after| {
+        let (_, from) = after.split_once("fn ")?;
+        from.split_once('(').map(|(name, _)| name)
+    });
+    let missing: Vec<_> = tests
+        .filter(|&name| {
+            name != "every_row_shows_the_differences_it_lists" && !named.contains(&name)
+        })
+        .collect();
+    assert!(missing.is_empty(), "not in the list of rows: {missing:?}");
 }

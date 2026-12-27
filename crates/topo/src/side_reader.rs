@@ -478,7 +478,10 @@ fn aim_at<T: geom_brep::ScalarLanes>(
                 chart.knot_values_v().domain(),
             );
             let jet = chart.ders((u0 + u1) / two, (v0 + v1) / two);
-            let normal = geom_brep::OutwardNormal::from_chart(jet.du.cross(jet.dv), f.sense());
+            // The chart's normal is as long as its partials' area, and the
+            // incidence is about a unit one.
+            let normal =
+                geom_brep::OutwardNormal::from_chart(jet.du.cross(jet.dv).normalize(), f.sense());
             return Ok(Some((jet.point, normal.vec())));
         }
         _ => return Ok(None),
@@ -935,9 +938,7 @@ fn aimed_ray<T: geom_brep::ScalarLanes>(
     let out = normal * T::lit(geom_core::lit!(AIM_INCIDENCE.0))
         + tangent * T::lit(geom_core::lit!(AIM_INCIDENCE.1));
     let ball = query.ball(aim)?;
-    // The aim squared: the face's normal is unit only to its carrier's
-    // convention, and the ray's advance is in metres.
-    let dir = -UnitVec3::squared(out);
+    let dir = -UnitVec3::along(out);
     // A radius before the ball's near end along the line through `aim`.
     let start = ball.radius() * T::from_f64(-2.0);
     let read = query
@@ -1603,7 +1604,7 @@ mod mark_kind_rows {
         Indeterminate {
             margin: geom_core::MarginDiag::value(5e-10),
             band: Band::new(1e-9, 1e-8).unwrap_or_else(|_| unreachable!("a valid band")),
-            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         }
     }
