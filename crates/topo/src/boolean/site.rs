@@ -297,6 +297,12 @@ macro_rules! each_cited {
                 operand,
                 face,
                 vertices: [v, w],
+            }
+            | BooleanError::SelfTouchUnread {
+                operand,
+                face,
+                vertices: [v, w],
+                ..
             } => {
                 $c!(*operand, Face, *face);
                 $c!(*operand, Vertex, *v);

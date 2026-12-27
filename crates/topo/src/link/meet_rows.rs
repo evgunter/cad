@@ -10,7 +10,7 @@ use geom_core::k_stats::{Bracket, Recorded};
 use geom_core::test_support::fixture_lever;
 use geom_core::{Band, Decide, Interval, Point3, UnitVec3, Vec3};
 
-use super::arc::{Arc, ArcsUnread, Cell, On, Tie, arcs, common, line_on};
+use super::arc::{Arc, ArcsUnread, Cell, On, Tie, arcs, common, line_on, middle};
 use super::arc_rows::{Draw, DrawnFace, bands, dir, drawn_face};
 use super::metric::Reading;
 use super::{Dir, LinkRead, Unsettled, second_order};
@@ -453,7 +453,28 @@ fn part_of(band: Band, arcs: &[(f64, f64, f64)]) -> Result<Option<[f64; 2]>, sup
             .rem_euclid(360.0)
             .round()
     };
-    Ok(part.map(|part| part.map(degrees)))
+    Ok(part.map(|(from, to, _)| [from, to].map(degrees)))
+}
+
+/// **The direction midway round an arc is midway at every width**, half a turn
+/// and past it among them. Red where it is the sum of the arc's two rays,
+/// which points out of an arc over half a turn.
+#[test]
+fn the_middle_of_an_arc_is_midway_whatever_its_width() {
+    let frame = wall();
+    let ray = |deg: f64| dir(frame, deg.to_radians(), 1.0);
+    for (start, width) in (0..12).flat_map(|k| (1..36).map(move |w| (k * 30, w * 10))) {
+        let (start, width) = (f64::from(start), f64::from(width));
+        let ends = (ray(start), ray(start + width), None);
+        let got = middle(frame[2], ends).unwrap();
+        let want = ray(start + width / 2.0).unit().get();
+        assert!((got - want).norm() < 1e-12, "{width}° from {start}°");
+    }
+    let whole = (ray(20.0), ray(20.0), Some(Tie::FullTurn));
+    let across = middle(frame[2], whole).unwrap() - ray(200.0).unit().get();
+    assert!(across.norm() < 1e-12);
+    let horn = (ray(20.0), ray(20.0), Some(Tie::AtStart));
+    assert!(middle(frame[2], horn).is_none());
 }
 
 /// **Arcs that lie over each other are found past a start in band**: three

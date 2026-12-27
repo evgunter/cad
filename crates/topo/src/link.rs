@@ -3650,12 +3650,7 @@ pub(crate) fn ends_at_other<T: Decide>(
     band: Band,
 ) -> Result<bool, TouchUnread> {
     let unread = || TouchUnread::Curved(CurvedUnread::Unreadable);
-    let cusp = |_| {
-        second_order::cusp(m, (out, back), [bend, other], band).map(|cusp| match cusp {
-            second_order::Cusp::Horn => Tie::AtStart,
-            second_order::Cusp::Whole => Tie::FullTurn,
-        })
-    };
+    let cusp = |_| tied(m, (out, bend), (back, other), band);
     // The other's ray first, so that it stands for both where the two lie
     // along each other.
     let backs = [Coming::Along(back), Coming::Straight];
@@ -3667,6 +3662,26 @@ pub(crate) fn ends_at_other<T: Decide>(
         Err(TouchUnread::PieceInBand) => Err(TouchUnread::InBand),
         Err(why) => Err(why),
     }
+}
+
+/// **How a face that leaves a point along `out` and comes back along `back`,
+/// the two on one ray, turns between them**, by the two edges' bends
+/// ([`second_order::cusp`]), about its outward unit normal `m`.
+///
+/// # Errors
+///
+/// [`second_order::cusp`]'s.
+pub(crate) fn tied<T: Decide>(
+    m: Vec3<T>,
+    (out, bend): (Dir<T>, Vec3<T>),
+    (back, other): (Dir<T>, Vec3<T>),
+    band: Band,
+) -> Result<Tie, TouchUnread> {
+    let cusp = second_order::cusp(m, (out, back), [bend, other], band)?;
+    Ok(match cusp {
+        second_order::Cusp::Horn => Tie::AtStart,
+        second_order::Cusp::Whole => Tie::FullTurn,
+    })
 }
 
 /// **A corner's fan** about `apex` in the plane of unit normal `m`, from

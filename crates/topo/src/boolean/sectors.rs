@@ -678,11 +678,15 @@ impl<T: crate::props::AtRestPolicy> PairStars<T> {
     /// The stars of `pairs`' vertices, each an A vertex and a B vertex of
     /// `bodies`. A vertex whose walk refuses is kept as its refusal, which
     /// the first pair to read it hands on.
+    ///
+    /// # Errors
+    ///
+    /// [`super::pinch::Pinches::read_point`]'s, a kernel's fault.
     pub(super) fn of(
         bodies: [(&Body<T>, &SlitTips); 2],
         pairs: &[(VertexKey, VertexKey)],
         band: Band,
-    ) -> Self {
+    ) -> Result<Self, BooleanError> {
         let mut stars = BTreeMap::new();
         let mut pinches = super::pinch::Pinches::default();
         // The points: the vertices joined by pairs, in the pairs' order.
@@ -711,10 +715,10 @@ impl<T: crate::props::AtRestPolicy> PairStars<T> {
                 })
                 .collect();
             crate::star::place(&mut read, Around::default(), band);
-            pinches.read_point(bodies, &walked, band);
+            pinches.read_point(bodies, &walked, band)?;
             stars.extend(walked);
         }
-        Self(stars, pinches)
+        Ok(Self(stars, pinches))
     }
 
     /// **A vertex–vertex pair's sectors**: each vertex's star refined
@@ -4537,10 +4541,6 @@ pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
         sector,
     };
     let site = |k: usize| Some((bodies[k], vertices[k]));
-    let in_band = |why: super::pinch::ArcInBand, sa: &BoolSector<T>, sb: &BoolSector<T>| {
-        let k = why.operand.other().index();
-        why.refusal(vertices[k], [sa.he, sb.he][k])
-    };
     for (i, sa) in sectors[0].iter().enumerate() {
         for (j, sb) in sectors[1].iter().enumerate() {
             // Parallel normals at the shorter arm make the pair a
@@ -4572,9 +4572,7 @@ pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
                     let part = match by {
                         super::fan::Coincident::Glued(verdict) if overlap => {
                             let aligned = verdict.on(sa.face, sb.face).aligned();
-                            pinches
-                                .overlap(vertices, [sa, sb], aligned, band)
-                                .map_err(|why| in_band(why, sa, sb))?
+                            pinches.overlap(vertices, [sa, sb], aligned, band)?
                         }
                         _ => super::pinch::Overlap::AsRead,
                     };
@@ -4634,10 +4632,7 @@ pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
                 for (operand, s, other) in [(Operand::A, sa, sb), (Operand::B, sb, sa)] {
                     let site = (operand, vertices[operand.index()]);
                     let n = other.tangent().vec();
-                    match pinches
-                        .crossing(site, s, n, falls(operand, along), band)
-                        .map_err(|why| in_band(why, sa, sb))?
-                    {
+                    match pinches.crossing(site, s, n, falls(operand, along), band)? {
                         Holds::Here => {}
                         Holds::Elsewhere => elsewhere = true,
                         Holds::Between(vertices) => {
@@ -9161,6 +9156,7 @@ mod edge_on_carrier_rows {
         let read = |one: &dyn Fn(FaceKey, FaceKey) -> bool| {
             let pair = (corner(&lower), corner(&upper));
             PairStars::of([(&lower, &tips), (&upper, &tips)], &[pair], band())
+                .unwrap()
                 .sectors([&lower, &upper], pair, one, |_, _, _| None, band())
                 .unwrap()
         };
@@ -9236,7 +9232,7 @@ mod edge_on_carrier_rows {
         let tips = SlitTips::of_pairs([]);
         let read = |glued: Option<(FaceKey, FaceKey)>| {
             let pair = (corner(&lower), corner(&upper));
-            let stars = PairStars::of([(&lower, &tips), (&upper, &tips)], &[pair], band());
+            let stars = PairStars::of([(&lower, &tips), (&upper, &tips)], &[pair], band()).unwrap();
             let beside = |whose, own, partner| {
                 (whose == Operand::A && Some((own, partner)) == glued)
                     .then(|| (rim_at(0.0), Sign::Positive))
