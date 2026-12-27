@@ -7877,3 +7877,17 @@ answers at `f64` at the least tolerance, against main.
   boxes of 60,000 gained, 328 that spend the budget for nothing, and no document.
 - **The arcsine's folds** buy the box and ball 1e-7 of width. What stops it is a read door
   that looks only at the expression as built, which PR 11768 ends. Measured again with it.
+
+2026-12-27, 04:40Z
+- **PR 11247 is on main** (whether a shared run is the pair's whole meeting is asked behind
+  the separating gap; the rod with a bell). Its lint found a new type name that an engine
+  had already declared: `engine-leaves.sh` compares with a base, so a lane runs the gates as
+  `GATE_BASE=$(git merge-base origin/main HEAD)`, and without it they count nothing.
+- **PR 11208 certifies three lofts more** (30 of 52 at every width tried, none lost).
+- **PR 11794's doubt is out.** Its reviewer has a document that main certifies and it
+  refuses for good: a divider in doubt only through another divider. A choice of construction
+  read off a verdict that nobody reads again parts a box from its members. The rule without
+  the choice in the band (always cut anew) has to pass the reviewer's hunts.
+- **PR 11788 loses a document** that main certifies up to ±5 cm: what is read at a box alone
+  stands on its record as verdicts. Whether main's `own_place` (PR 11671) does the same is
+  being measured.
