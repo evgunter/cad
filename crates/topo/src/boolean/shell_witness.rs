@@ -325,7 +325,7 @@ fn beside_edges<T: Decide + crate::props::AtRestPolicy>(
     let ridden = (riding.iter())
         .filter(|(of, piece)| *of == other_operand && of_shell.contains(&piece.face))
         .flat_map(|&(_, EfContact { edge, face })| {
-            [Across::Left, Across::Right].map(|way| (working, edge, face, way))
+            [Across::Left].map(|way| (working, edge, face, way))
         });
     let own = faces.iter().flat_map(|&face| {
         let members = body.proven_face(face).boundary();
