@@ -880,9 +880,9 @@ pub(super) fn culled<T: Decide>(
             let (_, rho) = split(frame.origin(), frame.axis_unit());
             (rho - radius.get(), T::one())
         }
-        geom::Surface::Cone { frame, slope, .. } => {
-            let (h, rho) = split(frame.origin(), frame.axis_unit());
-            let (sin, cos) = slope.sin_cos();
+        geom::Surface::Cone(cone) => {
+            let (h, rho) = split(cone.apex(), cone.axis_unit());
+            let (sin, cos) = cone.slope().sin_cos();
             (
                 rho * cos - h.abs() * sin,
                 (sin.powi(2) + cos.powi(2)).sqrt(),
@@ -1066,7 +1066,9 @@ pub(crate) fn within_reach<T: ScalarLanes>(
     let Some(frame) = surface.frame() else {
         return Ok(());
     };
-    let lever = crate::extent::cover_far(span.carrier(), span.params(), frame.origin());
+    // The conic doors read a cone about its apex.
+    let origin = surface.cone().map_or(frame.origin(), geom::Cone::apex);
+    let lever = crate::extent::cover_far(span.carrier(), span.params(), origin);
     let reach = T::from_f64(STORED_FRAME_REACH);
     match geom_core::k_stats::prove(EdgeFacePose::StoredFrameReach, Margin::of(reach - lever)) {
         Ok(Sign::Positive | Sign::Zero) => Ok(()),
@@ -1387,7 +1389,7 @@ fn spline_composite<T: Decide>(
 geom_core::decisions! {
     /// Whether a spline's span lies in a plane, read off its cover
     /// ([`lies_in_plane`]).
-    enum SplinePlaneRead {
+    pub(super) enum SplinePlaneRead {
         /// The question.
         InPlane,
         /// Its one reading: the cover's farthest support stands off the
@@ -1396,21 +1398,29 @@ geom_core::decisions! {
     }
 }
 
-/// The answer of [`lies_in_plane`]'s question, the one it has.
+/// The answer of [`lies_in_plane`]'s question: where the cover stands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct InPlane;
+enum CoverStands {
+    /// Within the band's zero of the plane, all of it.
+    InPlane,
+    /// Past the band off it, somewhere. It says nothing of the curve.
+    Off,
+}
 
-impl Answer for InPlane {
+impl Answer for CoverStands {
     fn says(self) -> Says {
         Says {
-            sign: Sign::Zero,
+            sign: match self {
+                Self::InPlane => Sign::Zero,
+                Self::Off => Sign::Positive,
+            },
             beside: [None, None],
         }
     }
 
-    /// The margin it was decided by.
+    /// The margin the cover lies in the plane by.
     fn carries(self) -> bool {
-        true
+        self == Self::InPlane
     }
 }
 
@@ -1422,7 +1432,10 @@ impl Answer for InPlane {
 /// so none stands off the plane by more than the cover's farthest support
 /// does. The converse does not hold (a net may stand off a plane its curve
 /// comes near), so a cover that is not decided within the band's zero
-/// claims nothing, and refuses nothing of its own.
+/// claims nothing, and refuses nothing of its own. One decided off the plane
+/// is an answer of the cover at every member of a box, so the record holds it
+/// as one: a question left without an answer there would be one that every
+/// spline across a plane leaves.
 fn lies_in_plane<T: Decide>(
     span: &Span<'_, T>,
     (origin, n): (Point3<T>, geom_core::Vec3<T>),
@@ -1440,10 +1453,10 @@ fn lies_in_plane<T: Decide>(
         || {
             let read = k_stats::decide_reported(SplinePlaneRead::Cover, Margin::of(farthest), band)
                 .map_err(|e| AttemptEnd::Undecided(e.erased()))?;
-            match read.sign {
-                Sign::Zero => Ok(Answered::with(InPlane, read.margin)),
-                Sign::Positive | Sign::Negative => Err(AttemptEnd::Unread),
-            }
+            Ok::<_, AttemptEnd>(match read.sign {
+                Sign::Zero => Answered::with(CoverStands::InPlane, read.margin),
+                Sign::Positive | Sign::Negative => Answered::bare(CoverStands::Off),
+            })
         },
         |&ending| ending,
     )
@@ -1972,8 +1985,9 @@ fn line<T: ScalarLanes>(
             let center = frame.origin();
             line_sphere(span, on, line, (center, radius.get()), surface, band)
         }
-        geom::Surface::Cone { frame, slope, .. } => {
-            let (apex, axis) = (frame.origin(), frame.axis_unit());
+        geom::Surface::Cone(cone) => {
+            let slope = cone.slope();
+            let (apex, axis) = (cone.apex(), cone.axis_unit());
             line_cone(
                 span,
                 on,
@@ -2623,14 +2637,11 @@ fn conic_quadric<T: ScalarLanes>(
             first_harmonic(span, on, &conic, first, None, surface, band)
         }
         QuadricHarmonics::Lane { h, cone } => {
-            if let &geom::Surface::Cone {
-                frame: cone_frame,
-                slope,
-                ..
-            } = surface
-            {
-                let (apex, axis) = (cone_frame.origin(), cone_frame.axis_unit());
-                if let Some(through) = conic_apex(span, &conic, (apex, axis, slope), &h, band)? {
+            if let &geom::Surface::Cone(cone) = surface {
+                let (apex, axis) = (cone.apex(), cone.axis_unit());
+                if let Some(through) =
+                    conic_apex(span, &conic, (apex, axis, cone.slope()), &h, band)?
+                {
                     return Ok(through);
                 }
             }
@@ -2672,16 +2683,9 @@ pub(crate) fn quadric_harmonics<T: Decide>(
                 ..
             },
         ) => QuadricHarmonics::First(sphere_first(&circle, sphere_frame.origin(), s_radius.get())),
-        (
-            _,
-            &geom::Surface::Cone {
-                frame: cone_frame,
-                slope,
-                ..
-            },
-        ) => {
-            let (apex, axis) = (cone_frame.origin(), cone_frame.axis_unit());
-            let h = door::cone_form(conic, (apex, axis, slope));
+        (_, &geom::Surface::Cone(cone)) => {
+            let (apex, axis) = (cone.apex(), cone.axis_unit());
+            let h = door::cone_form(conic, (apex, axis, cone.slope()));
             let floor = h.floor;
             QuadricHarmonics::Lane {
                 h,
@@ -2741,8 +2745,8 @@ pub fn conic_quadric_noise<T: Decide>(span: &Span<'_, T>, surface: &geom::Surfac
         (&geom::Curve3::Circle(circle), &geom::Surface::Sphere { frame, radius, .. }) => {
             Some(sphere_first(&circle, frame.origin(), radius.get()).noise())
         }
-        (_, &geom::Surface::Cone { frame, slope, .. }) => {
-            let h = door::cone_form(&conic, (frame.origin(), frame.axis_unit(), slope));
+        (_, &geom::Surface::Cone(cone)) => {
+            let h = door::cone_form(&conic, (cone.apex(), cone.axis_unit(), cone.slope()));
             Some(lane_noise(&h))
         }
         (_, geom::Surface::Sphere { .. } | geom::Surface::Cylinder { .. }) => {

@@ -39,6 +39,8 @@
 //! that no reading decides leaves the question undecided, and on the record
 //! as undecided, whether it stopped on a margin or on a limit.
 
+use core::iter::once;
+
 use geom_core::k_stats::{AttemptEnd, Earlier, Ended, read_in_turn_after, rests_undecided, step};
 use geom_core::{Band, Indeterminate, MarginDiag, Point3, Sign};
 
@@ -218,6 +220,31 @@ fn may_cross_itself(kind: geom::SurfaceKind) -> bool {
     }
 }
 
+/// Whether a direction parts the two faces ([`super::faces_parted`]). A reading
+/// that was refused on the way leaves the question undecided: it says nothing of
+/// them, where directions that part nothing were all read.
+fn parted_by_a_direction<T: geom_brep::ScalarLanes>(
+    x: (&Body<T>, FaceKey),
+    y: (&Body<T>, FaceKey),
+    band: Band,
+) -> Result<Sign, Ended<Report>> {
+    match super::faces_parted(x, y, &[], sweep_pad(band), band) {
+        Some(true) => Ok(Sign::Positive),
+        Some(false) => Err(clear(Report::Nothing)),
+        None => Err(open(Report::Nothing)),
+    }
+}
+
+/// How the two faces stand, by what the door read of their being apart.
+fn stood<E>(read: Result<Result<Sign, E>, core::convert::Infallible>) -> Stand {
+    match read {
+        Ok(Ok(Sign::Positive)) => Stand::Parted,
+        Ok(Ok(Sign::Zero | Sign::Negative)) => Stand::Meet,
+        Ok(Err(_)) => Stand::Unread,
+        Err(never) => match never {},
+    }
+}
+
 /// **Whether the faces `fa` and `fb`, decided on one carrier, meet**
 /// (module docs). One question, read in turn and recorded once.
 pub(crate) fn stand<T: geom_brep::ScalarLanes>(
@@ -311,44 +338,40 @@ pub(crate) fn stand<T: geom_brep::ScalarLanes>(
                     Err(clear(Report::Nothing))
                 }
             }
-            Probe::Directions => {
-                if super::faces_apart((a, fa), (b, fb), &[], pad, band) {
-                    Ok(Sign::Positive)
-                } else {
-                    Err(clear(Report::Nothing))
-                }
-            }
+            Probe::Directions => parted_by_a_direction((a, fa), (b, fb), band),
             Probe::Limit => Err(stopped_on_a_limit(OneCarrierRead::Apart, &earlier, band)),
         })
     });
-    match read {
-        Ok(Ok(Sign::Positive)) => Stand::Parted,
-        Ok(Ok(Sign::Zero | Sign::Negative)) => Stand::Meet,
-        Ok(Err(_)) => Stand::Unread,
-        Err(never) => match never {},
-    }
+    stood(read)
 }
 
 /// The points of a curve's stretch that [`stand_along`] places in both faces,
-/// in quarters of it: its middle, its ends, and halfway to each.
-// work-bound: cap — no point asked is in both, so a direction is asked to part the faces, and where none does the pair is unread and stays glued
-const STATIONS: [u32; 5] = [2, 0, 4, 1, 3];
+/// in quarters of it: its middle, and then halfway to each end and the ends.
+/// A circle's stretch is its whole turn, whose two ends are one point.
+// work-bound: unspendable — one point of a stretch, by its place
+const MIDDLE: u32 = 2;
+// work-bound: cap — no point asked is in both and no direction parts the faces, so the pair is unread and stays glued
+const OTHER_POINTS: [u32; 4] = [1, 3, 0, 4];
 
 /// **Whether the faces `fa` and `fb` meet, whose carriers touch along
-/// `curve`**, over the stretch `(t0, t1)` of it that both faces' extents along
-/// it hold. One question, read in turn and recorded once.
+/// `curve`**, over the stretch `(t0, t1)` of it: of a line, where both faces'
+/// extents along it meet, and of a circle its whole turn, round which no extent
+/// is read. One question, read in turn and recorded once.
 ///
-/// - *They meet* where a point of the stretch is placed in both, or on the
-///   boundary of either ([`placement_unheld`]), with nothing left undecided on
-///   the way. This is asked first: of two
-///   faces that do meet, no direction parts them, and one that a box leaves
-///   undecided would say nothing of them.
-/// - *They are apart* where a direction parts them ([`super::faces_apart`]).
+/// - *They meet* where one point of the stretch is placed in both, or on the
+///   boundary ([`placement_unheld`]).
+/// - *They are apart* where a direction parts them ([`super::faces_parted`]).
 ///
-/// The extents say nothing across the curve, so a stretch can be there and lie
-/// on neither face. *Not yet*: two faces that no direction parts, and that hold
-/// none of the points asked, are left unread, though the whole stretch may lie
-/// off one of them.
+/// Each is a proof by itself, and the door drops an attempt that a later one
+/// answers past, so the order is a price and nothing else. The middle comes
+/// first, which most faces that meet both hold. The directions come next: they
+/// cost less than a point does, and where the two extents meet at one point
+/// every point asked is that one.
+///
+/// *Not yet*: two faces that no direction parts, and that hold none of the
+/// points asked, are left unread, though the whole stretch may lie off one of
+/// them, or on both between two of the points
+/// (`work/boxfinish/two-tangent-faces-that-no-direction-parts-are-glued-though-the-touch-lies-on-neither.md`).
 pub(crate) fn stand_along<T: geom_brep::ScalarLanes>(
     (a, fa): (&Body<T>, FaceKey),
     (b, fb): (&Body<T>, FaceKey),
@@ -362,10 +385,14 @@ pub(crate) fn stand_along<T: geom_brep::ScalarLanes>(
         Limit,
     }
     let asked = OneCarrierRead::ApartAlong;
-    let readings = STATIONS
-        .map(Along::Station)
-        .into_iter()
-        .chain([Along::Directions, Along::Limit]);
+    let points = match curve.kind() {
+        geom::CurveKind::Circle => OTHER_POINTS.len() - 1,
+        _ => OTHER_POINTS.len(),
+    };
+    let readings = once(Along::Station(MIDDLE))
+        .chain(once(Along::Directions))
+        .chain((OTHER_POINTS.into_iter().take(points)).map(Along::Station))
+        .chain(once(Along::Limit));
     let read = read_in_turn_after(asked, readings, |reading, earlier| {
         Ok::<_, core::convert::Infallible>(match reading {
             Along::Station(quarter) => {
@@ -378,8 +405,10 @@ pub(crate) fn stand_along<T: geom_brep::ScalarLanes>(
                         }
                     })
                 };
-                // A placement can answer and leave a reading of its own open.
-                // The next point may answer with none.
+                // A placement may answer and leave a reading of its own open,
+                // and a member may then read it otherwise: such a point answers
+                // nothing, and the next is asked. In the drawn rows below no
+                // point that both faces place leaves one.
                 match rests_undecided(placed) {
                     (at, false) if at.contains(&Some(FaceContainment::Out)) => {
                         Err(clear(Report::Nothing))
@@ -388,22 +417,11 @@ pub(crate) fn stand_along<T: geom_brep::ScalarLanes>(
                     _ => Err(open(Report::Nothing)),
                 }
             }
-            Along::Directions => {
-                if super::faces_apart((a, fa), (b, fb), &[], sweep_pad(band), band) {
-                    Ok(Sign::Positive)
-                } else {
-                    Err(clear(Report::Nothing))
-                }
-            }
+            Along::Directions => parted_by_a_direction((a, fa), (b, fb), band),
             Along::Limit => Err(stopped_on_a_limit(asked, &earlier, band)),
         })
     });
-    match read {
-        Ok(Ok(Sign::Positive)) => Stand::Parted,
-        Ok(Ok(Sign::Zero | Sign::Negative)) => Stand::Meet,
-        Ok(Err(_)) => Stand::Unread,
-        Err(never) => match never {},
-    }
+    stood(read)
 }
 
 #[cfg(test)]
@@ -557,5 +575,171 @@ mod rows {
         for (x, y) in [((&a, fa), (&b, fb)), ((&b, fb), (&a, fa))] {
             assert_eq!(super::stand(x, y, band), super::Stand::Unread);
         }
+    }
+
+    /// A wall of the unit cylinder over azimuth `us` and height `vs`, and a
+    /// block standing off x = 1 whose face there is `outline`, in (y, z).
+    fn wall_and_flat<T: geom_core::Decide + crate::props::AtRestPolicy>(
+        (us, vs): ((f64, f64), (f64, f64)),
+        outline: &[(f64, f64)],
+        by: (T, T),
+    ) -> [(crate::Body<T>, crate::FaceKey); 2] {
+        use crate::test_support_fixtures::{CylFrame, cyl_wall_sheet, prism_z, set_sheet_sense};
+        let tol = geom_core::Tol::witness();
+        let mut wall = crate::Body::<T>::new();
+        let face = cyl_wall_sheet(&mut wall, CylFrame::canonical(1.0), us, vs, tol);
+        set_sheet_sense(&mut wall, face, geom_brep::FaceSense::ALONG, tol);
+        let flat = prism_z::<T>(outline, 1.0, 2.0, tol);
+        let at = geom_core::Point3::new(T::zero(), by.0, by.1);
+        let laid = geom_core::RigidMotion::axes_yz(at);
+        let block = crate::transform_rigid(&flat.body, &laid).unwrap();
+        [(wall, face), (block, flat.bottom_face)]
+    }
+
+    /// **Whether a wall and a flat that touch along x = 1, y = 0 meet, a box
+    /// against its members**, the flat's end moved about the band's edges across
+    /// the line and along it. Each answer at a member is held to the shape's own.
+    #[test]
+    fn a_wall_and_a_flat_stand_alike_over_a_box_and_at_its_members() {
+        use geom_core::test_support::members::{Draw, Tally, band as of, off, trial};
+        use geom_core::{Interval, Point3, Real as _, Tol, Vec3};
+        let tol = Tol::witness();
+        let eps = tol.eps();
+        let mut draw = Draw(11907);
+        let mut tally = Tally::default();
+        let bad = core::cell::RefCell::new(Vec::new());
+        for _ in 0..80 {
+            let us = draw.pick(&[
+                (0.0, 1.5),
+                (-1.5, 0.0),
+                (-0.8, 0.9),
+                (0.4, 1.5),
+                (0.01, 1.0),
+            ]);
+            let vs = draw.pick(&[(0.0, 1.0), (0.0, 1.0), (0.4, 0.45)]);
+            // Each ends at y = 0 or at z = 1 or runs past it.
+            let outline: &[(f64, f64)] = match draw.pick(&[0, 1, 2, 3, 4, 5, 6]) {
+                0 => &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
+                1 => &[(-1.0, 1.0), (1.0, 1.0), (1.0, 2.0), (-1.0, 2.0)],
+                2 => &[(0.0, 1.0), (1.0, 1.0), (1.0, 2.0), (0.0, 2.0)],
+                // A wedge with a corner on the line, between two stations.
+                3 => &[(0.0, 0.35), (1.0, 0.0), (1.0, 1.0)],
+                // A tab over the line between two stations.
+                4 => &[
+                    (0.5, 0.0),
+                    (1.0, 0.0),
+                    (1.0, 1.0),
+                    (0.5, 1.0),
+                    (0.5, 0.4),
+                    (-0.5, 0.4),
+                    (-0.5, 0.3),
+                    (0.5, 0.3),
+                ],
+                // The line runs in a slot, off both arms.
+                5 => &[
+                    (-1.0, 0.0),
+                    (1.0, 0.0),
+                    (1.0, 1.0),
+                    (0.3, 1.0),
+                    (0.3, 0.01),
+                    (-0.3, 0.01),
+                    (-0.3, 1.0),
+                    (-1.0, 1.0),
+                ],
+                _ => &[(-0.5, 0.0), (0.0, 0.5), (-0.5, 1.0)],
+            };
+            let by = [draw.moved(0.0, tol), draw.moved(0.0, tol)];
+            let half = draw.half(tol).min(1e-3);
+            macro_rules! read {
+                ($p:expr, $t:ty) => {{
+                    let k = <$t>::from_f64;
+                    let (dy, dz) = (off($p, by[0]), off($p, by[1]));
+                    let [a, b] = wall_and_flat::<$t>((us, vs), outline, (dy, dz));
+                    let lo = outline.iter().map(|q| q.1).fold(f64::MAX, f64::min);
+                    let hi = outline.iter().map(|q| q.1).fold(f64::MIN, f64::max);
+                    let stretch = ((k(lo) + dz).max(k(vs.0)), (k(hi) + dz).min(k(vs.1)));
+                    let curve = geom::Curve3::line(
+                        Point3::new(k(1.0), k(0.0), k(0.0)),
+                        geom_core::UnitVec3::along(Vec3::unit_z()),
+                    );
+                    Some(super::stand_along(
+                        (&a.0, a.1),
+                        (&b.0, b.1),
+                        &curve,
+                        stretch,
+                        of(tol),
+                    ))
+                }};
+            }
+            // How near the line's part in the wall comes to the outline, sampled.
+            let truth = |p: f64| {
+                let (dy, dz) = (off(p, by[0]), off(p, by[1]));
+                let out = (us.0.max(0.0)).max(-us.1.min(0.0)) > 0.0;
+                let holds = |y: f64, z: f64| {
+                    let mut n = false;
+                    for (k, a) in outline.iter().enumerate() {
+                        let b = outline[(k + 1) % outline.len()];
+                        if (a.1 > z) != (b.1 > z) && y < a.0 + (z - a.1) / (b.1 - a.1) * (b.0 - a.0)
+                        {
+                            n = !n;
+                        }
+                    }
+                    n
+                };
+                let (mut deep, mut near) = (false, false);
+                for i in 0..=2000 {
+                    let z = vs.0 + (vs.1 - vs.0) * f64::from(i) / 2000.0 - dz;
+                    let g = 40.0 * eps;
+                    let at = [(0.0, 0.0), (g, 0.0), (-g, 0.0), (0.0, g), (0.0, -g)]
+                        .map(|(a, b)| holds(a - dy, z + b));
+                    deep |= !out && at.iter().all(|&x| x) && i > 0 && i < 2000;
+                    near |= !out && at.iter().any(|&x| x);
+                }
+                (deep, near)
+            };
+            let seen = |p: f64| {
+                let got = read!(p, f64);
+                let (deep, near) = truth(p);
+                let wrong = match got {
+                    Some(super::Stand::Parted) => deep,
+                    // A meeting beside the line, within the band of it, is none here.
+                    Some(super::Stand::Meet) => !near,
+                    _ => false,
+                };
+                if wrong {
+                    bad.borrow_mut()
+                        .push(format!("{us:?} {vs:?} {outline:?} {by:?} {p:e} {got:?}"));
+                }
+                got
+            };
+            let what = || format!("{us:?} {vs:?} {outline:?} {by:?} ±{half:e}");
+            trial(&mut tally, (half, tol), |p| read!(p, Interval), seen, what);
+        }
+        let bad = bad.into_inner();
+        assert!(bad.is_empty(), "against the shape: {bad:#?}");
+        tally.holds("stand_along", 60);
+    }
+
+    /// **A pair that no point asked shows to meet, and no direction parts, is
+    /// unread**: a tab of the flat holds the line between two of the points.
+    #[test]
+    fn a_flat_that_holds_the_line_between_two_points_is_unread() {
+        let tab = [
+            (0.5, 0.0),
+            (1.0, 0.0),
+            (1.0, 1.0),
+            (0.5, 1.0),
+            (0.5, 0.4),
+            (-0.5, 0.4),
+            (-0.5, 0.3),
+            (0.5, 0.3),
+        ];
+        let [a, b] = wall_and_flat::<f64>(((-0.8, 0.9), (0.0, 1.0)), &tab, (0.0, 0.0));
+        let line = geom::Curve3::line(
+            geom_core::Point3::new(1.0, 0.0, 0.0),
+            geom_core::UnitVec3::along(geom_core::Vec3::unit_z()),
+        );
+        let stand = super::stand_along((&a.0, a.1), (&b.0, b.1), &line, (0.0, 1.0), band());
+        assert_eq!(stand, super::Stand::Unread);
     }
 }

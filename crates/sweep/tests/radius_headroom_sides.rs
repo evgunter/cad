@@ -248,9 +248,7 @@ fn the_table<T: Decide + Bounds + AtRestPolicy>(band: Band) {
     // A cone at ρ = 0.75: the circumferential bend turns toward the
     // axis (the ρ bound), the generator is straight.
     let f = frustum::<T>();
-    let cone = face_where(&f, "the frustum's wall", |s| {
-        matches!(s, Surface::Cone { .. })
-    });
+    let cone = face_where(&f, "the frustum's wall", |s| matches!(s, Surface::Cone(_)));
     judge(
         &f,
         cone,

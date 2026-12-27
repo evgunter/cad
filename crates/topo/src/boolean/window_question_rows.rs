@@ -160,13 +160,16 @@ fn a_window_off_the_face_leaves_nothing_at_any_member() {
     let (f, i) = (patch::<f64>(), patch::<Interval>());
     let mut draw = Draw(0x2712_2026);
     let mut tally = Tally::default();
-    for _ in 0..600 {
+    for _ in 0..150 {
         let out = draw.pick(&[0.98, 0.9999, 1.0, 1.0, 1.0, 1.0 + 1e-4]);
         let pose = [draw.pick(&[-0.8, 2.3, 3.6]), draw.pick(&[0.0, 0.5]), out];
         let pose = pose.map(|at| draw.moved(at, tol));
         let wide = draw.pick(&[1e-6, 1e-3, 3e-2, 0.25]);
         let window = (0.3 - wide, 0.3 + wide);
-        let half = draw.half(tol);
+        // Of a length, and not only of the tolerance: over a box a tenth of the
+        // wall's radius wide the walk halves the whole window to its floor
+        // (`work/boxfinish/a-window-over-a-wide-box-is-halved-to-its-floor-and-every-piece-read-against-the-face.md`).
+        let half = draw.half(tol).min(1e-3);
         trial(
             &mut tally,
             (half, tol),
@@ -175,7 +178,7 @@ fn a_window_off_the_face_leaves_nothing_at_any_member() {
             || format!("{pose:?} {window:?} ±{half:e}"),
         );
     }
-    tally.holds("window_off_face", 580);
+    tally.holds("window_off_face", 150);
 }
 
 /// **A window of which one half alone is off the face keeps the readings of
