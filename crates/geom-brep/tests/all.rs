@@ -98,8 +98,15 @@ mod a_shared_row_is_certified_per_wall;
 mod a_sphere_face_reads_no_datum_at_a_lever;
 #[path = "a_spheroid_face_measures_its_closed_form.rs"]
 mod a_spheroid_face_measures_its_closed_form;
+<<<<<<< d6b21e8220
 #[path = "a_spheroid_is_read_or_refused_as_unbuilt.rs"]
 mod a_spheroid_is_read_or_refused_as_unbuilt;
+=======
+#[path = "a_spheroid_face_with_an_edge_aslant.rs"]
+mod a_spheroid_face_with_an_edge_aslant;
+#[path = "a_spheroid_refuses_at_every_unbuilt_door.rs"]
+mod a_spheroid_refuses_at_every_unbuilt_door;
+>>>>>>> 092923ff2f
 #[path = "a_tangency_the_region_does_not_reach_is_no_verdict.rs"]
 mod a_tangency_the_region_does_not_reach_is_no_verdict;
 #[path = "a_thin_lemons_volume_keeps_its_digits.rs"]
