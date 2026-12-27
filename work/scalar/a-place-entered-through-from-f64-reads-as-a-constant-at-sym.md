@@ -77,6 +77,6 @@ what lets the identity test prove a zero through the number.
   Any turn it could pick divides the corner, so a re-valuation may keep it
   while the corner still holds it.
 
-**2026-12-25 (PR 10418):** one more site, `topo/src/chord_join.rs`
-`cut_arc`: the shift of a chord's end onto a knot a rounding away, a
+**2026-12-25 (PR 10418):** one more site, `geom::NurbsCurve3::cut_to`
+(which `topo`'s chords and STEP import cut by): the shift of an end onto a knot a rounding away, a
 difference of two `f64` parameters.

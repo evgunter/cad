@@ -14,7 +14,8 @@
 //!   own cells, inside the knot rectangle: an image that crosses a seam is
 //!   cut there and each piece laid in its own lap ([`between_seams`]);
 //! - the edge lanes' transversality sweep, which reads the wall's partials
-//!   at the image's chart points ([`named`]).
+//!   at the image's chart points ([`named`]);
+//! - [`super::by_lap`], which numbers the ends of a coordinate's enclosure.
 
 use geom::{NurbsCurve2, NurbsSurface};
 use geom_core::interval::{certified_hi, max_bound, middle_of as mid};
@@ -37,26 +38,13 @@ impl Laps {
     /// The value of seam line `n`: the domain's low end at `0`, its high end
     /// at `1`, each to the bit.
     pub(crate) fn line(self, n: i32) -> f64 {
-        match n {
-            0 => self.lo,
-            1 => self.hi,
-            _ => self.lo + f64::from(n) * (self.hi - self.lo),
-        }
+        line((self.lo, self.hi), n)
     }
 
     /// The lap holding `x`: the one between lines `n` and `n + 1`, a seam
     /// line itself in the lap above it. Zero for what is no number.
     pub(crate) fn lap(self, x: f64) -> i32 {
-        #[allow(clippy::cast_possible_truncation)]
-        let n = ((x - self.lo) / (self.hi - self.lo)).floor() as i32;
-        // The quotient is rounded; the lines are what holds `x`.
-        if x < self.line(n) {
-            n - 1
-        } else if x >= self.line(n + 1) {
-            n + 1
-        } else {
-            n
-        }
+        lap((self.lo, self.hi), x)
     }
 
     /// `x` of lap `n` in the knot domain, put on it where it stands past.
@@ -92,6 +80,30 @@ impl Laps {
         } else {
             self.line(at + n) + (x - self.line(at))
         }
+    }
+}
+
+/// [`Laps::line`] of the domain `(lo, hi)`.
+fn line((lo, hi): (f64, f64), n: i32) -> f64 {
+    match n {
+        0 => lo,
+        1 => hi,
+        _ => lo + f64::from(n) * (hi - lo),
+    }
+}
+
+/// [`Laps::lap`] of the domain `(lo, hi)`, for a reader that has decided the
+/// closing and reads no seam's gap ([`super::by_lap`]).
+pub(super) fn lap((lo, hi): (f64, f64), x: f64) -> i32 {
+    #[allow(clippy::cast_possible_truncation)]
+    let n = ((x - lo) / (hi - lo)).floor() as i32;
+    // The quotient is rounded; the lines are what holds `x`.
+    if x < line((lo, hi), n) {
+        n - 1
+    } else if x >= line((lo, hi), n + 1) {
+        n + 1
+    } else {
+        n
     }
 }
 

@@ -105,7 +105,7 @@ pub(crate) fn crescents<T: Decide>(
     let (dir, length) = (ends[1].point - ends[0].point).direction_and_length();
     let carrier = Curve3::Line(geom::Line {
         origin: ends[0].point,
-        dir: UnitVec3::squared(dir),
+        dir: UnitVec3::along(dir),
     });
     let read = |crescent| -> Result<CrescentRead<T>, BlendError> {
         Ok(CrescentRead {

@@ -664,9 +664,9 @@ fn bits(f: &pncad::geom_core::RigidMotion<f64>) -> Vec<u64> {
     let o = f.origin();
     let xyz = |v: pncad::geom_core::Vec3<f64>| [v.x, v.y, v.z];
     [
-        xyz(f.u().get()),
-        xyz(f.v().get()),
-        xyz(f.w().get()),
+        xyz(f.linear().c0),
+        xyz(f.linear().c1),
+        xyz(f.linear().c2),
         [o.x, o.y, o.z],
     ]
     .concat()
