@@ -1180,7 +1180,10 @@ fn beside_a_wall(
         geom_core::Band::new(max_bound(off, file.band().zero()), file.band().escalate()).ok()?;
     let trim = (spec.t0, spec.t1);
     let middle = spec.carrier.mid_point(spec.t0, spec.t1);
-    let stretch = span_on(built, (&spec.carrier, trim), file.band()).ok()??;
+    // Which stretch is only where the built curve is certified, so its ends
+    // are read as widely as the edge's cover is.
+    let feet = geom_core::Band::new(own.escalate(), 2.0 * own.escalate()).ok()?;
+    let stretch = span_on(built, (&spec.carrier, trim), feet).ok()??;
     let curves = [(printed.as_ref(), trim), (section.as_ref(), stretch)];
     let on = |wall: &geom::NurbsSurface<f64>| wall_domain(wall, middle, extent);
     let chart = geom_brep::ChartedNurbs::mint;
@@ -2643,7 +2646,7 @@ fn between_vertices(
             None => return whole,
         }
     };
-    if runs_again(spec, &left, (built, (b0, b1)), past) {
+    if runs_again(&spec.carrier, &left, (built, (b0, b1)), past) {
         return whole;
     }
     read
@@ -2654,8 +2657,8 @@ fn between_vertices(
 /// third and two thirds along the edge both stand within `past` of it. One
 /// point alone may be where a curve crosses itself. An edge too short for
 /// the two to stand clear of its vertices is not asked.
-fn runs_again(
-    spec: &EdgeSpec,
+pub(crate) fn runs_again(
+    printed: &Curve3<f64>,
     left: &[(f64, f64)],
     (built, (b0, b1)): crate::stand_off::Trim<'_>,
     past: f64,
@@ -2669,7 +2672,7 @@ fn runs_again(
     let mut left: Vec<geom::NearestOn> = left
         .iter()
         .filter(|(lo, hi)| lo < hi)
-        .map(|&stretch| geom::NearestOn::over(&spec.carrier, stretch))
+        .map(|&stretch| geom::NearestOn::over(printed, stretch))
         .collect();
     inner.into_iter().all(|p| {
         left.iter_mut().any(|on| {
@@ -5287,10 +5290,10 @@ mod tests {
     }
 
     /// **Of a hole's loop on a spline wall, split at two vertices, each edge
-    /// is the arc its printed curve runs**, the long one printed to step back
-    /// at its middle among them. Red if a built edge is asked only to lie near
-    /// its printed one, or its sense is read from the printed middle's
-    /// tangent.
+    /// is the arc its printed curve runs**, whichever way it runs. The long one
+    /// printed to step back at its middle refuses: the edge's sense is read off
+    /// the printed middle, so the arc built for it is the short one. Red if a
+    /// built edge is asked only to lie near its printed one.
     #[test]
     fn a_split_hole_in_a_spline_wall_is_its_two_arcs_and_neither_the_other() {
         let tol = Tol::witness();
@@ -5362,15 +5365,20 @@ mod tests {
             cover_each_other(7, &through(printed), (&built, (t0, t1)), None, file)
         };
         let turned = |shares: &[f64]| shares.iter().rev().copied().collect::<Vec<_>>();
-        for shares in [&short, &long, &folded] {
+        for shares in [&short, &long] {
             for shares in [shares.clone(), turned(shares)] {
                 let read = covered(&shares, &shares);
                 assert!(read.is_ok(), "{:?}", read.map_err(|e| e.render()));
             }
         }
         // The two arcs share both ends, so each read as the other's refuses.
-        for (built, printed) in [(&short, &long), (&long, &short), (&folded, &short)] {
-            let refused = covered(built, &turned(printed)).unwrap_err().render();
+        let others = [(&short, turned(&long)), (&long, turned(&short))];
+        let stepped = [
+            (&folded, folded.clone()),
+            (&turned(&folded), turned(&folded)),
+        ];
+        for (built, printed) in others.into_iter().chain(stepped) {
+            let refused = covered(built, &printed).unwrap_err().render();
             assert!(refused.contains("EdgeOnDescription"), "{refused}");
         }
     }
@@ -5462,7 +5470,7 @@ mod tests {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
                 radius: geom::Radius::fixture(0.4, tol),
             },
-            bulged(|x, y, z| Point3::new(0.3 + 0.1 * z, x, y)),
+            bulged(|x, y, z| Point3::new(0.3 + 0.1 * z, 1.2 * x, 1.3 * y)),
         ];
         for other in &others {
             let built = fitted_section(&wall, other, Point3::new(0.4, 0.0, 0.3));
@@ -5471,8 +5479,9 @@ mod tests {
             };
             let (lo, hi) = n.domain();
             let at = lo + 0.45 * (hi - lo);
-            // The walls cross near square, so a step between their normals
-            // leaves each by some 0.7 of itself.
+            // The walls cross near square, so a step midway between their
+            // normals, or a normal and the other turned round where the two
+            // lean together, leaves each by at most 0.71 of itself.
             let p = built.eval(at);
             let normal = |s: &Surface<f64>| match s {
                 Surface::Nurbs(net) => {
@@ -5482,7 +5491,8 @@ mod tests {
                 Surface::Cylinder { .. } => Vec3::new(p.x, p.y, 0.0).normalize(),
                 _ => Vec3::unit_x(),
             };
-            let between = (normal(&wall) + normal(other)).normalize();
+            let (a, b) = (normal(&wall), normal(other));
+            let between = if a.dot(b) > 0.0 { a - b } else { a + b }.normalize();
             let read = |by: f64| {
                 let spec = moved_stretch(&built, at, between * by);
                 let extent = geom_core::Lever::curvature_radius(1.0);

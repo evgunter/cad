@@ -76,9 +76,11 @@ pub(crate) fn trim_within(
 /// its own band does, each vertex has its own end of the domain, and a miss is
 /// the file's to answer for, which takes a distance proved.
 ///
-/// An edge that runs through a closed curve's own start covers no one stretch
-/// of its parameters, and is answered the whole curve: the built edge is read
-/// against it across that start (`crate::build::cover_each_other`).
+/// Two edges are answered the whole curve, which the built edge is then read
+/// against (`crate::build::cover_each_other`): one that runs through a closed
+/// curve's own start, which covers no one stretch of its parameters, and one
+/// whose curve runs the stretch again outside it, as a print that goes round
+/// its circle twice, which names no one stretch.
 ///
 /// # Errors
 ///
@@ -109,7 +111,10 @@ pub(crate) fn spline_trim(
     };
     let (t0, t1) = (place(p_start, lo)?, place(p_end, hi)?);
     if t0 < t1 {
-        return Ok((t0, t1));
+        let printed = Curve3::Nurbs(std::sync::Arc::clone(n));
+        let (left, own) = ([(lo, t0), (t1, hi)], (&printed, (t0, t1)));
+        let again = crate::build::runs_again(&printed, &left, own, file.band().escalate());
+        return Ok(if again { (lo, hi) } else { (t0, t1) });
     }
     if at_end(n.eval(lo), n.eval(hi)) {
         return Ok((lo, hi));
