@@ -224,10 +224,13 @@ fn spline<T: Decide<Value = T>>(knots: &[f64], degree: usize) -> Knots<T> {
     Knots::from(knots).fixture_at(T::from_f64)
 }
 
+/// The ends of a tube's rulings at its control points, foot first.
+type Rulings<T> = Vec<(Point3<T>, Point3<T>)>;
+
 /// A tube from [`RING`] at height 0 to 0.6 of it, turned by 0.3, at height 1.
 /// Its top is moved by `by` but at the seam, and its sides are apart by `gap`
-/// there: the wall, and its rows' ends.
-fn tube<T: Decide<Value = T>>(by: T, gap: T) -> (NurbsSurface<T>, Vec<(Point3<T>, Point3<T>)>) {
+/// there: the wall, and its rulings.
+fn tube<T: Decide<Value = T>>(by: T, gap: T) -> (NurbsSurface<T>, Rulings<T>) {
     let (zero, one, at) = (T::zero(), T::one(), T::from_f64);
     let (sin, cos) = at(0.3).sin_cos();
     let row = |&(x, y): &(f64, f64)| {
