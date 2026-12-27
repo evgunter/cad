@@ -5441,6 +5441,9 @@ failure-output = "immediate-final"
 #    0.83 s step-import::all each_length_is_read_in_its_own_contexts_unit::an_assembly_that_doubles_at_every_level_is_laid_out_or_refused_by_its_count
 # Its turned twin (11.9 s alone on a box where the two above take 21.4 s and 9.8 s):
 #    1.7 s  editor-core::all a_flush_union_certifies_over_a_corner_moving_along_its_edge_interval::a_turned_flush_union_certifies_over_the_same_moves
+# A shelled block four ways, and a shelled rod, each driven over its box in one leaf:
+#    1.6 s  editor-core::all a_shell_certifies_over_a_box::a_shelled_block_certifies_whole
+#    4.2 s  editor-core::all a_shell_certifies_over_a_box::a_shelled_rod_certifies_whole
 # A pin on a ring's axis, assembled, under a union with a block that turns:
 #    2.5 s  editor-core::all a_pin_in_a_ring_certifies_over_a_box::a_pin_in_a_ring_under_a_union_certifies_over_a_box
 # A revolved fit shown apart by its depth, assembled under a union:
@@ -5775,7 +5778,7 @@ not (
   (binary_id(topo::all) & (test(=a_band_cut_at_its_hole_alone::a_cut_level_with_a_pockets_floor_runs_round_the_wall) | test(=a_band_cut_at_its_hole_alone::a_seamless_wall_crossed_at_its_pocket_alone_splits_either_way_up) | test(=a_band_cut_at_its_hole_alone::an_undecided_side_of_a_divided_ring_escalates_at_interval))) |
   (binary_id(editor-core::all) & test(=a_body_cut_twice_certifies_over_its_box::a_slab_cut_level_and_then_upright_certifies_whole_in_one_leaf)) |
   (binary_id(editor-core::all) & test(=a_fit_is_shown_apart_by_its_depth_over_a_box::a_revolved_clearance_fit_certifies_in_one_leaf)) |
-  (binary_id(editor-core::all) & (test(=a_pin_in_a_ring_certifies_over_a_box::a_pin_in_a_ring_under_a_union_certifies_over_a_box) | test(=a_pin_in_a_ring_certifies_over_a_box::a_press_fit_in_an_extruded_bore_certifies_over_the_radius_its_parts_share) | test(=a_pin_in_a_ring_certifies_over_a_box::a_pin_that_slides_across_a_wider_bore_certifies_in_one_leaf))) |
+  (binary_id(editor-core::all) & (test(=a_pin_in_a_ring_certifies_over_a_box::a_pin_in_a_ring_under_a_union_certifies_over_a_box) | test(=a_shell_certifies_over_a_box::a_shelled_block_certifies_whole) | test(=a_shell_certifies_over_a_box::a_shelled_rod_certifies_whole) | test(=a_pin_in_a_ring_certifies_over_a_box::a_press_fit_in_an_extruded_bore_certifies_over_the_radius_its_parts_share) | test(=a_pin_in_a_ring_certifies_over_a_box::a_pin_that_slides_across_a_wider_bore_certifies_in_one_leaf))) |
   (binary_id(editor-core::all) & test(=a_flared_rod_certifies_over_a_box_on_its_radius::a_rod_flared_from_its_rim_certifies_over_a_box_on_the_radius)) |
   (binary_id(geom-brep::all) & (test(=a_touch_is_shown_by_its_two_distances::a_drawn_rim_reads_no_touch_that_its_members_do_not_have) | test(=a_touch_is_shown_by_its_two_distances::a_rim_of_a_boxed_radius_touches_by_its_two_distances) | test(=a_touch_is_shown_by_its_two_distances::two_distances_within_eps_whose_sum_is_past_it_show_no_touch))) |
   (binary_id(topo::all) & test(=a_split_past_a_cut_certifies_over_the_height_of_its_plane::a_split_past_a_cut_certifies_over_the_height_of_its_plane)) |
