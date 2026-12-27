@@ -57,10 +57,11 @@ per, over = defaultdict(list), defaultdict(lambda: [0, 0, 0, 0.0])
 for k in same:
     q = runs[1][k]
     if q.cap and q.spent and q.cap < 1 << 40: per[k[2]].append(count(q.leaf) / q.spent)
+mid = {n: np.median(x) for n, x in per.items()}
 for k in same:
     q = runs[1][k]
     if k[2] in per and q.cap < 1 << 40:
-        cap = q.cap * np.median(per[k[2]])
+        cap = q.cap * mid[k[2]]
         c = [count(r[k].leaf) for r in runs]
         o = over[k[2]]
         o[0] += 1
