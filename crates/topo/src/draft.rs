@@ -125,8 +125,9 @@
 //!    compared off what the faces share on that line. Taking off a shared
 //!    edge hides nothing, since by 1 nothing else of either face's
 //!    boundary reaches its inside. A pair with a curved face in it goes to
-//!    the clearance engine, unless what the walls swept cannot reach it
-//!    (`stood_apart`). A pair of faces that both hold is asked too: one of
+//!    the clearance engine, unless the edges that they share leave them
+//!    nowhere else to meet (`meet_in_their_edges`) or what the walls swept
+//!    cannot reach it (`stood_apart`). A pair of faces that both hold is asked too: one of
 //!    them can grow into the other where no wall touches either;
 //! 4. **every two shells stand to each other as they stood.** By 3 their
 //!    surfaces are apart, so one vertex of each says whether either is
@@ -2311,8 +2312,8 @@ impl<T: geom_brep::ScalarLanes + crate::props::AtRestPolicy> Plan<T> {
     }
 }
 
-/// **What the draft derives beside the curved faces its walls cross**, by
-/// the steps an offset derives an edge between a moved surface and a held
+/// **What the draft derives where a wall meets a face in a curve**, a flat wall
+/// beside a curved face or a round one beside any, by the steps an offset derives an edge between a moved surface and a held
 /// one with (`crate::replace_face`): the edge is the section of the two,
 /// a corner is where a surface there cuts an edge there, and an edge
 /// between two faces that hold keeps its carrier.
@@ -3150,15 +3151,29 @@ fn patch_of<T: Real>(body: &Body<T>, face: FaceKey) -> Option<Patch> {
 /// A plane that cuts a cylinder or a cone in a closed conic crosses each
 /// ruling once, and meets the surface in that conic alone. So an arc of one
 /// runs one way round, and a patch between two rulings holds points of the
-/// rulings between them only. Two pairs follow:
+/// rulings between them only. Three pairs follow:
 ///
 /// - **a flat face and a patch that share one of its arcs** meet inside that
 ///   arc's conic, and of the conic the patch's rulings hold the arc alone;
+/// - **a flat face and a patch that run smoothly on from each other along one
+///   of its rulings** meet in that line alone, as a plane that touches a
+///   cylinder or a cone does, and of the line the patch holds the ruling;
 /// - **two patches of one surface that share both rulings**, as a bar's two
 ///   halves do, are each on the other side of them.
 fn meet_in_their_edges<T: Real>(staged: &Body<T>, [a, b]: [FaceKey; 2]) -> bool {
     let beside = |edges: [EdgeKey; 2], face| {
         edges.map(|edge| crate::edge_faces(staged, edge).contains(&face))
+    };
+    let against_flat = |patch: &Patch, flat| {
+        let smooth = |edge| {
+            matches!(
+                curve_of(staged.proven_edge(edge)).description(),
+                geom_brep::EdgeDescription::TangentIntersection { .. }
+            )
+        };
+        let touches =
+            |edge: EdgeKey| smooth(edge) && crate::edge_faces(staged, edge).contains(&flat);
+        beside(patch.arcs, flat).contains(&true) || patch.rulings.into_iter().any(touches)
     };
     match (patch_of(staged, a), patch_of(staged, b)) {
         (Some(patch), Some(_)) => {
@@ -3167,8 +3182,8 @@ fn meet_in_their_edges<T: Real>(staged: &Body<T>, [a, b]: [FaceKey; 2]) -> bool 
                 && one.sense == other.sense
                 && beside(patch.rulings, b) == [true; 2]
         }
-        (Some(patch), None) if is_flat(staged, b) => beside(patch.arcs, b).contains(&true),
-        (None, Some(patch)) if is_flat(staged, a) => beside(patch.arcs, a).contains(&true),
+        (Some(patch), None) if is_flat(staged, b) => against_flat(&patch, b),
+        (None, Some(patch)) if is_flat(staged, a) => against_flat(&patch, a),
         _ => false,
     }
 }

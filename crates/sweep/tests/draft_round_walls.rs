@@ -610,6 +610,24 @@ fn a_rounded_block_under_a_leaning_top_drafts_at_interval() {
     ]);
 }
 
+/// A bar with a point on its end, whose cone opens down: the corner's root is
+/// on that cone's own nappe, whichever way the cone is stored.
+#[test]
+fn a_bar_meets_a_point_that_holds() {
+    let body = turned::<f64>(&[
+        (0.0, 0.0, 0.0),
+        (1.0, 0.0, 0.0),
+        (1.0, 2.0, 0.0),
+        (0.0, 2.618, 0.0),
+    ]);
+    let bar = of_kind(&body, geom::SurfaceKind::Cylinder);
+    let (t, steep) = (1.0_f64 / 2.65, 1.0 / 0.618);
+    let meet = (2.618 * steep - 1.0) / (steep - t);
+    let want = over((0.0, meet), |z| PI * (1.0 - z * t).powi(2))
+        + over((meet, 2.618), |z| PI * ((2.618 - z) * steep).powi(2));
+    drafts_to(body, &bar, 0.0, t.atan(), want);
+}
+
 /// A bar whose top leans: the cone meets it in an ellipse.
 fn a_leaning_top<T: Lane>(r: f64, turns: &[(f64, f64)]) {
     let (h, lean) = (1.0, 0.3);

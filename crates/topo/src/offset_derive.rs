@@ -2553,8 +2553,10 @@ fn meridian_root<T: Decide>(
         Curve3::Circle { .. } => (0..4).map(quarters).collect(),
         _ => return Ok(None),
     };
-    let (apex, axis) = (frame.origin(), frame.axis());
+    let apex = frame.origin();
     let from = carrier.eval(seed) - apex;
+    // Into the nappe that the corner is on, whichever way the cone is stored.
+    let axis = frame.axis().turned_toward(from);
     let out = (from - axis * from.dot(axis)).normalize();
     let across = axis.cross(out);
     let off = (along.iter())

@@ -23,7 +23,9 @@ another suite, of the whole row in `draft_round_walls`
 | `a_bar_keeps_the_slanted_hole_through_it`, two drafts | 384 | 172, 8 pairs | 26, 2 pairs | 20, 2 pairs | 16, 8 pairs |
 | `a_bar_meets_a_flare_that_holds`, one draft | 81 | | 17, 1 pair | | 2, 1 pair |
 
-The cone × cone pair is the bar's own two halves, or in the last row the
+The figures are from before `meet_in_their_edges` answered a bar's two
+halves, and a flat end or a flat wall beside a round, off their edges alone. The
+cone × cone pair was the bar's own two halves, or in the last row the
 bar and the flare, which also spends 6 s on the flare against a plane.
 The rest of each row, from 40 to 70 per cent, is outside the engine: the
 marched sections, the checks of the finished body and the row's own measure of
@@ -36,6 +38,13 @@ which `draft::stood_apart` now answers. That reading does not serve here,
 since both faces of the pair changed. What might: the two faces meet along
 their shared rim only, and away from it a cone within the wedge of its turn
 is as far from the cylinder as the old wall was, less its travel.
+
+A bar with a chamfer that holds is the same: 21 s and 113 s for one part of
+five faces, by a slope of 0.02 and of 0.049, at opt 1 beside other work. Its rim
+is traced too
+([two cones about one axis](../sectcone/a-coaxial-cone-pairs-circle-is-marched.md)),
+though it is a circle. A cross-bored bar took 24 to 35 s in the review of PR
+11600.
 
 ## The same pair is undecided at a coarse ε
 
