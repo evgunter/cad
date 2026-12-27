@@ -1,0 +1,43 @@
+976a977,979
+> fn rv(k: u32) -> bool {
+>     std::env::var("RV_MUT").is_ok_and(|v| v == k.to_string())
+> }
+977a981,983
+>     if rv(1) || (rv(5) && site == EDGES_ON_LOOP) {
+>         return near();
+>     }
+1003a1010
+>             Self::On { .. } if rv(10) => CandidateRead::Clear,
+1065c1072
+<     if matches!(near.look(), Near::Off) {
+---
+>     if !rv(3) && matches!(near.look(), Near::Off) {
+1072a1080,1089
+>     let turned = rv(11)
+>         && ends.look()[1] == Some(false)
+>         && e.carrier.period().is_some_and(|p| !below(t, t0 + p.length()));
+>     if turned {
+>         // What a cure would leave open: here by the distance alone.
+>         return match near.splice() {
+>             Near::InBand { cause, distance } => Near::InBand { cause, distance },
+>             _ => Near::Unsettled(CarrierUnread::Floor),
+>         };
+>     }
+1074c1091
+<         near.superseded();
+---
+>         if rv(2) { near.splice(); } else { near.superseded(); }
+1078a1096,1099
+>     if rv(7) && ends.look().contains(&None) {
+>         ends.superseded();
+>         return Near::Off;
+>     }
+1516a1538,1545
+>                 if rv(4) {
+>                     let at = decide_near(e.t0, (e.traversal_ends().0 - x).norm(), band);
+>                     return !matches!(at, Near::Off)
+>                         || !matches!(asked(EDGES_ON_LOOP, [i, k], || nearest_on_edge(e, x, band)), Near::Off);
+>                 }
+>                 if rv(6) {
+>                     return !matches!(asked(EDGES_ON_LOOP, [i, k], || nearest_on_edge(e, x, band)), Near::Off);
+>                 }

@@ -1,0 +1,442 @@
+
+/// Review probe (PR 11855): whole records, a box against its members.
+#[cfg(test)]
+#[allow(clippy::all, clippy::pedantic, clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::print_stdout)]
+mod rv_hunt {
+    use super::*;
+    use geom_core::interval::Interval;
+    use geom_core::k_stats::Recorded;
+    use geom_core::{Point3, Size, Vec3};
+    use std::collections::BTreeMap;
+
+    fn band() -> Band { Band::new(1e-9, 1e-8).unwrap() }
+
+    struct Rng(u64);
+    impl Rng {
+        fn u(&mut self) -> f64 {
+            self.0 = self.0.wrapping_add(0x9E3779B97F4A7C15);
+            let mut z = self.0;
+            z = (z ^ (z >> 30)).wrapping_mul(0xBF58476D1CE4E5B9);
+            z = (z ^ (z >> 27)).wrapping_mul(0x94D049BB133111EB);
+            ((z ^ (z >> 31)) >> 11) as f64 / (1u64 << 53) as f64
+        }
+        fn r(&mut self, a: f64, b: f64) -> f64 { a + (b - a) * self.u() }
+        fn n(&mut self, k: usize) -> usize { ((self.u() * k as f64) as usize).min(k - 1) }
+        fn dir(&mut self) -> Vec3<f64> {
+            loop {
+                let v = Vec3::new(self.r(-1.0, 1.0), self.r(-1.0, 1.0), self.r(-1.0, 1.0));
+                let n = v.norm();
+                if n > 0.1 && n < 1.0 { return v / n; }
+            }
+        }
+    }
+
+    /// One edge, its centre or origin the only thing a box moves.
+    #[derive(Clone, Debug)]
+    enum Kind {
+        Line { o: Point3<f64>, d: Vec3<f64> },
+        Circle { o: Point3<f64>, axis: Vec3<f64>, u: Vec3<f64>, r: f64 },
+        Ellipse { o: Point3<f64>, axis: Vec3<f64>, u: Vec3<f64>, a: f64, b: f64 },
+        Spline { c: Vec<Point3<f64>> },
+    }
+    #[derive(Clone, Debug)]
+    struct Spec { kind: Kind, t0: f64, t1: f64, fwd: bool }
+
+    fn k<T: Real>(x: f64) -> T { T::from_f64(x) }
+    fn kv<T: Real>(v: Vec3<f64>) -> Vec3<T> { Vec3::new(k(v.x), k(v.y), k(v.z)) }
+    fn kp<T: Real>(v: Point3<f64>) -> Point3<T> { Point3::new(k(v.x), k(v.y), k(v.z)) }
+
+    fn edge<T: Decide>(s: &Spec, by: Vec3<T>) -> LoopEdge<T> {
+        let c: Curve3<T> = match &s.kind {
+            Kind::Line { o, d } => Curve3::line(kp::<T>(*o) + by, geom_core::UnitVec3::along(kv(*d))),
+            Kind::Circle { o, axis, u, r } => Curve3::circle(
+                kp::<T>(*o) + by, kv(*axis), Size::<f64>::fixture(*r).rv_lift(), kv(*u)),
+            Kind::Ellipse { o, axis, u, a, b } => Curve3::ellipse(
+                kp::<T>(*o) + by, kv(*axis), Size::<f64>::fixture(*a).rv_lift(),
+                Size::<f64>::fixture(*b).rv_lift(), kv(*u)).ok().unwrap(),
+            Kind::Spline { c } => {
+                let net = geom::NurbsCurve3::new(
+                    geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
+                    c.clone(),
+                    vec![1.0; 3],
+                ).unwrap();
+                Curve3::Nurbs(std::sync::Arc::new(net.fixture_at(|x: f64| T::from_f64(x))))
+            }
+        };
+        LoopEdge::hand_built(c, k(s.t0), k(s.t1), s.fwd, 0, 1)
+    }
+    trait RvLift<T: Real> { fn rv_lift(self) -> Size<T>; }
+    impl<T: Real> RvLift<T> for Size<f64> {
+        fn rv_lift(self) -> Size<T> { Size::fixture(T::from_f64(self.get())) }
+    }
+
+    /// An edge from `a` to `b` of a drawn kind.
+    fn join(g: &mut Rng, a: Point3<f64>, b: Point3<f64>, coord: bool) -> Spec {
+        let d = b - a;
+        let len = d.norm();
+        let which = g.n(10);
+        if which < 2 {
+            return Spec { kind: Kind::Line { o: a, d: d / len }, t0: 0.0, t1: len, fwd: true };
+        }
+        if which == 2 {
+            let m = a + d * 0.5 + g.dir() * (len * g.r(0.1, 1.0));
+            return Spec { kind: Kind::Spline { c: vec![a, m, b] }, t0: 0.0, t1: 1.0, fwd: true };
+        }
+        // A circle through both: the centre on the bisector plane.
+        let w = if coord { Vec3::unit_z() } else { g.dir() };
+        let e = d / len;
+        let side = e.cross(w);
+        let side = side / side.norm();
+        let h = len * g.r(0.0, 1.2) * if g.u() < 0.5 { -1.0 } else { 1.0 };
+        let o = a + d * 0.5 + side * h;
+        let axis = e.cross(side);
+        let axis = axis / axis.norm() * if g.u() < 0.5 { -1.0 } else { 1.0 };
+        let r = (a - o).norm();
+        // The seam anywhere, or at the start.
+        let ua = (a - o) / r;
+        let va = axis.cross(ua);
+        let phase = if g.u() < 0.5 { 0.0 } else { g.r(-3.1, 3.1) };
+        let u = ua * phase.cos() - va * phase.sin();
+        let q = b - o;
+        let mut sweep = q.dot(va).atan2(q.dot(ua));
+        if sweep <= 0.0 { sweep += core::f64::consts::TAU; }
+        let turn = [0.0, 0.0, core::f64::consts::TAU, -core::f64::consts::TAU][g.n(4)];
+        let (t0, t1) = (phase + turn, phase + turn + sweep);
+        if which == 3 {
+            // An ellipse on the same centre, its ends not the loop's points.
+            return Spec { kind: Kind::Ellipse { o, axis, u, a: r, b: r * g.r(0.4, 0.95) }, t0, t1, fwd: true };
+        }
+        Spec { kind: Kind::Circle { o, axis, u, r }, t0, t1, fwd: true }
+    }
+
+    fn flip(g: &mut Rng, s: Spec) -> Spec {
+        // The same edge run backwards: only a circle, by its other axis.
+        if let (Kind::Circle { o, axis, u, r }, true) = (&s.kind, g.u() < 0.4) {
+            return Spec { kind: Kind::Circle { o: *o, axis: -*axis, u: *u, r: *r }, t0: -s.t1, t1: -s.t0, fwd: false };
+        }
+        s
+    }
+
+    fn draw_loop(g: &mut Rng, coord: bool, far: f64) -> Vec<Spec> {
+        let c = Point3::new(far, -far, far);
+        if g.u() < 0.08 {
+            // One edge closed on itself, or a hair short of a turn with a chord.
+            let axis = if coord { Vec3::unit_z() } else { g.dir() };
+            let w = g.dir();
+            let u = axis.cross(w); let u = u / u.norm();
+            let r = g.r(0.3, 3.0);
+            let t0 = g.r(-3.0, 3.0);
+            let gap = [0.0, 1e-7, 1e-3][g.n(3)];
+            let s = Spec { kind: Kind::Circle { o: c, axis, u, r }, t0, t1: t0 + core::f64::consts::TAU - gap, fwd: true };
+            if gap == 0.0 { return vec![s]; }
+            let e = edge::<f64>(&s, Vec3::new(0.0, 0.0, 0.0));
+            let (a, b) = (e.carrier.eval(s.t0), e.carrier.eval(s.t1));
+            let len = (a - b).norm();
+            return vec![s, Spec { kind: Kind::Line { o: b, d: (a - b) / len }, t0: 0.0, t1: len, fwd: true }];
+        }
+        let n = 2 + g.n(3);
+        let v: Vec<_> = (0..n).map(|_| c + g.dir() * g.r(0.3, 2.0)).collect();
+        (0..n).map(|i| { let s = join(g, v[i], v[(i + 1) % n], coord); flip(g, s) }).collect()
+    }
+
+    fn draw_point(g: &mut Rng, lp: &[Spec]) -> (usize, Point3<f64>) {
+        let s = &lp[g.n(lp.len())];
+        let e = edge::<f64>(s, Vec3::new(0.0, 0.0, 0.0));
+        let near = [0.0, 1e-16, 2e-10, 1e-9, 3e-9, 9e-9, 1.1e-8, 1e-7, 1e-5];
+        let off = near[g.n(near.len())];
+        let by = g.dir() * off;
+        let pick = g.n(7);
+        match (pick, &s.kind) {
+            (0, Kind::Circle { o, axis, .. } | Kind::Ellipse { o, axis, .. }) => {
+                let h = [0.0, 1e-9, 0.5, -2.0, 4.0][g.n(5)];
+                (0, *o + *axis * h + by)
+            }
+            (1, Kind::Circle { .. } | Kind::Ellipse { .. }) => {
+                // On the carrier past an end.
+                let past = [1e-9, 5e-9, 2e-8, 1e-6, 1e-2, 1.0][g.n(6)];
+                let t = if g.u() < 0.5 { s.t1 + past } else { s.t0 - past };
+                (1, e.carrier.eval(t) + by)
+            }
+            (2, _) => (2, e.carrier.eval(if g.u() < 0.5 { s.t0 } else { s.t1 }) + by),
+            (3, _) => {
+                let past = [1e-9, 5e-9, 2e-8, 1e-6, 1e-2][g.n(5)];
+                let t = if g.u() < 0.5 { s.t1 - past } else { s.t0 + past };
+                (3, e.carrier.eval(t) + by)
+            }
+            (4 | 5, _) => (4, e.carrier.eval(g.r(s.t0, s.t1)) + by),
+            _ => (6, e.carrier.eval(g.r(s.t0, s.t1)) + g.dir() * g.r(0.0, 1.0)),
+        }
+    }
+
+    /// The answer and the record of each reader.
+    fn run<T: Decide>(which: usize, lp: &[Spec], by: Vec3<T>, x: Point3<T>) -> (String, Recorded) {
+        let edges: Vec<_> = lp.iter().map(|s| edge::<T>(s, by)).collect();
+        if which == 0 {
+            let corners: Vec<_> = edges.iter().flat_map(|e| { let (a, b) = e.traversal_ends(); [a, b] }).collect();
+            let loops = [FaceLoop { edges: &edges, corners: &corners }];
+            let (r, rec) = geom_core::k_stats::detached(|| place_on_boundary(&loops, (Singularity::Apex, x), band()));
+            let name = match r {
+                Ok(None) => "off".into(),
+                Ok(Some(Lies::AtVertex { edge, .. })) => format!("vertex {edge}"),
+                Ok(Some(Lies::InsideEdge { edge, .. })) => format!("inside {edge}"),
+                Ok(Some(_)) => "?".into(),
+                Err(Unread::Boundary { .. }) => "inband".into(),
+                Err(Unread::Carrier { edge, why, .. }) => format!("carrier {edge} {:?}", core::mem::discriminant(&why)),
+                Err(Unread::EveryPoint { edge, .. }) => format!("every {edge}"),
+                Err(_) => "unread".into(),
+            };
+            (name, rec.recorded().clone())
+        } else {
+            // A spheroid far off: no sample is singular, and the walk ends at its shape.
+            let ball = geom::Surface::<T>::Spheroid {
+                frame: geom::Frame::new(kp(Point3::new(37.0, 1e9, 41.0)), Vec3::unit_z(), Vec3::unit_x()),
+                radii: geom::SpheroidRadii::<f64>::fixture(2.0, 0.5, geom_core::Tol::witness()).rv(),
+            };
+            let chart = ChartInverse::of(&ball).ok().unwrap();
+            let (r, rec) = geom_core::k_stats::detached(|| walk_loop(&chart, &[(Singularity::North, x)], &edges, band()));
+            (format!("{}", r.is_some()), rec.recorded().clone())
+        }
+    }
+    trait Rv<T: Real> { fn rv(self) -> geom::SpheroidRadii<T>; }
+    impl<T: Decide> Rv<T> for geom::SpheroidRadii<f64> {
+        fn rv(self) -> geom::SpheroidRadii<T> { geom::SpheroidRadii::<T>::fixture(k(2.0), k(0.5), geom_core::Tol::witness()) }
+    }
+
+    fn over(c: f64, w: f64) -> Interval { if w == 0.0 { Interval::from_f64(c) } else { Interval::from_bounds(c - w, c + w) } }
+
+    /// A box is open where an escalation stands, or a name says unread.
+    fn open(r: &Recorded) -> bool {
+        !r.escalations.is_empty() || r.marks.iter().any(|m| m.candidate().is_some_and(|(c, _)| !c.answered()))
+    }
+
+    #[test]
+    fn rv_hunt_boxes_against_members() {
+        let n: usize = std::env::var("RV_N").ok().and_then(|s| s.parse().ok()).unwrap_or(3000);
+        let seed: u64 = std::env::var("RV_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(1);
+        let mut g = Rng(seed);
+        let widths = [0.0, 1e-12, 1e-9, 1e-8, 1e-5, 1e-2, 0.3];
+        let mut tally: BTreeMap<(usize, usize, &'static str), usize> = BTreeMap::new();
+        let mut kinds: BTreeMap<(usize, usize, usize), usize> = BTreeMap::new();
+        let mut shown = 0;
+        for i in 0..n {
+            let coord = g.u() < 0.3;
+            let far = [0.0, 0.0, 1e3, 1e6][g.n(4)];
+            let lp = draw_loop(&mut g, coord, far);
+            let (kind, x) = draw_point(&mut g, &lp);
+            for (wi, &w) in widths.iter().enumerate() {
+                for which in 0..2 {
+                    // The point's box, or the loop's, or both, each coordinate or one.
+                    let mode = g.n(3);
+                    let only = g.n(4);
+                    let wide = |c: usize, on: bool| if on && (only == 3 || only == c) { w } else { 0.0 };
+                    let mode = if lp.iter().any(|s| matches!(s.kind, Kind::Spline { .. })) { 0 } else { mode };
+                    let (px, pl) = (mode != 1, mode != 0);
+                    let bx = Point3::new(over(x.x, wide(0, px)), over(x.y, wide(1, px)), over(x.z, wide(2, px)));
+                    let bl = Vec3::new(over(0.0, wide(0, pl)), over(0.0, wide(1, pl)), over(0.0, wide(2, pl)));
+                    let (ans, rec) = run::<Interval>(which, &lp, bl, bx);
+                    let is_open = open(&rec);
+                    *tally.entry((which, wi, if is_open { "open" } else { "shut" })).or_default() += 1;
+                    let mut bad = false;
+                    let mut wrong = false;
+                    let mut memopen = false;
+                    let tries = if w == 0.0 { 1 } else { 9 };
+                    let mut parts = String::new();
+                    for m in 0..tries {
+                        let mut s = |g: &mut Rng, w: f64| if m == 0 { 0.0 } else if m < 5 { if g.u() < 0.5 { -w } else { w } } else { g.r(-w, w) };
+                        let mx = Point3::new(x.x + s(&mut g, wide(0, px)), x.y + s(&mut g, wide(1, px)), x.z + s(&mut g, wide(2, px)));
+                        let ml = Vec3::new(s(&mut g, wide(0, pl)), s(&mut g, wide(1, pl)), s(&mut g, wide(2, pl)));
+                        let (a, r) = run::<f64>(which, &lp, ml, mx);
+                        memopen |= open(&r);
+                        if !is_open {
+                            if r.verdicts != rec.verdicts || r.marks != rec.marks || open(&r) {
+                                bad = true;
+                                if parts.is_empty() {
+                                    let at = r.verdicts.iter().zip(&rec.verdicts).position(|(p, q)| p != q);
+                                    let one = |r: &Recorded| at.and_then(|i| r.verdicts.get(i)).map(|v| format!("{:?} {:?}", v.predicate, v.sign));
+                                    let names = |r: &Recorded| r.marks.iter().filter_map(|m| m.candidate()).collect::<Vec<_>>();
+                                    parts = format!("m{m} {a} at {mx:?} {ml:?}\n   first parting {at:?} f64 {:?} box {:?}; lens {} {}; names {:?} {:?} open {}", one(&r), one(&rec), r.verdicts.len(), rec.verdicts.len(), names(&r), names(&rec), open(&r));
+                                }
+                            }
+                            wrong |= a != ans;
+                        }
+                    }
+                    if bad { *tally.entry((which, wi, "shut-parts")).or_default() += 1; *kinds.entry((which, wi, kind)).or_default() += 1; }
+                    if wrong && w > 0.0 && shown < 40 { shown += 1; println!("ANSWER i{i} which{which} w{w:e} box={ans}"); }
+                    if wrong { *tally.entry((which, wi, "shut-answer-parts")).or_default() += 1; }
+                    if is_open && !memopen { *tally.entry((which, wi, "open-members-shut")).or_default() += 1; }
+                    if bad && shown < std::env::var("RV_SHOW").ok().and_then(|s| s.parse().ok()).unwrap_or(4) {
+                        shown += 1;
+                        println!("PART i{i} which{which} w{w:e} kind{kind} box={ans} far{far:e} mode{mode} only{only}\n  x {x:?}\n  {lp:?}\n  {parts}");
+                    }
+                }
+            }
+        }
+        for (key, v) in &tally { println!("TALLY {key:?} {v}"); }
+        for (key, v) in &kinds { println!("KIND {key:?} {v}"); }
+    }
+
+    /// The f64 answers alone, for a digest compared across heads.
+    #[test]
+    fn rv_f64_answers() {
+        use std::hash::{Hash, Hasher};
+        let n: usize = std::env::var("RV_N").ok().and_then(|s| s.parse().ok()).unwrap_or(20000);
+        let mut g = Rng(77);
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        let mut tally: BTreeMap<String, usize> = BTreeMap::new();
+        for i in 0..n {
+            let coord = g.u() < 0.3;
+            let far = [0.0, 0.0, 1e3, 1e6][g.n(4)];
+            let lp = draw_loop(&mut g, coord, far);
+            let (_, x) = draw_point(&mut g, &lp);
+            let edges: Vec<_> = lp.iter().map(|s| edge::<f64>(s, Vec3::new(0.0, 0.0, 0.0))).collect();
+            let corners: Vec<_> = edges.iter().flat_map(|e| { let (a, b) = e.traversal_ends(); [a, b] }).collect();
+            let r = place_on_boundary(&[FaceLoop { edges: &edges, corners: &corners }], (Singularity::Apex, x), band());
+            let text = format!("{r:?}");
+            (i, &text).hash(&mut h);
+            *tally.entry(text.chars().take(22).collect()).or_default() += 1;
+        }
+        println!("DIGEST {:x} {tally:?}", h.finish());
+    }
+
+    /// A point standing exactly at a loop's vertex, and one beside it off every
+    /// edge: what each reader leaves open over a box of no width.
+    #[test]
+    fn rv_a_point_at_a_vertex() {
+        let mut g = Rng(5);
+        let mut t: BTreeMap<String, usize> = BTreeMap::new();
+        for _ in 0..2000 {
+            let n = 2 + g.n(3);
+            let v: Vec<_> = (0..n).map(|_| Point3::origin() + g.dir() * g.r(0.3, 2.0)).collect();
+            let lp: Vec<_> = (0..n).map(|i| { let s = join(&mut g, v[i], v[(i + 1) % n], false); flip(&mut g, s) }).collect();
+            if lp.iter().any(|s| matches!(s.kind, Kind::Spline { .. } | Kind::Ellipse { .. })) { continue; }
+            let at = g.n(n);
+            let zero = Vec3::new(0.0, 0.0, 0.0);
+            let thin = Point3::new(over(v[at].x, 0.0), over(v[at].y, 0.0), over(v[at].z, 0.0));
+            let tz = Vec3::new(over(0.0, 0.0), over(0.0, 0.0), over(0.0, 0.0));
+            for which in 0..2 {
+                let (_, f) = run::<f64>(which, &lp, zero, v[at]);
+                let (_, b) = run::<Interval>(which, &lp, tz, thin);
+                let key = format!("which{which} at{} f64open={} boxopen={} same={}", usize::from(at > 0), open(&f), open(&b), f.verdicts == b.verdicts && f.marks == b.marks);
+                *t.entry(key).or_default() += 1;
+            }
+        }
+        for (k, n) in t { println!("VERTEX {k} {n}"); }
+    }
+
+    /// A spline or an ellipse that a point is off, read at `f64`: whether a span
+    /// in band leaves an open reading under an answer that is off.
+    #[test]
+    fn rv_off_a_sampled_edge_over_an_open_span() {
+        let mut g = Rng(9);
+        let mut t: BTreeMap<String, usize> = BTreeMap::new();
+        for _ in 0..20000 {
+            let lp = draw_loop(&mut g, false, 0.0);
+            let lp: Vec<_> = lp.into_iter().filter(|s| matches!(s.kind, Kind::Spline { .. } | Kind::Ellipse { .. })).take(1).collect();
+            if lp.is_empty() { continue; }
+            let e = edge::<f64>(&lp[0], Vec3::new(0.0, 0.0, 0.0));
+            let off = [2e-8, 5e-8, 1e-7, 1e-6, 1e-4, 1e-2, 1.0][g.n(7)];
+            let x = e.carrier.eval(g.r(lp[0].t0, lp[0].t1)) + g.dir() * off;
+            let (a, r) = run::<f64>(0, &lp, Vec3::new(0.0, 0.0, 0.0), x);
+            let names: Vec<_> = r.marks.iter().filter_map(|m| m.candidate()).map(|c| c.0).collect();
+            *t.entry(format!("off={off:e} {a} esc={} names={names:?}", r.escalations.len().min(1))).or_default() += 1;
+        }
+        for (k, n) in t { println!("SAMPLED {k} {n}"); }
+    }
+
+    /// The counterexample drawn at seed 1, case 9851: a box that reads the point off an arc
+    /// that its middle member stands on.
+    fn drawn() -> (Spec, Point3<f64>) {
+        let e = Spec { kind: Kind::Circle {
+            o: Point3::new(0.5919366876430088, 0.026103753577751132, 0.3088440368859355),
+            axis: Vec3::new(-0.21536090654257348, -0.7124096279528958, -0.66790134146682),
+            u: Vec3::new(-0.2598960116130459, -0.6174693165136167, 0.7424188213615269),
+            r: 0.6376131468587161 }, t0: -8.514103621686612, t1: -6.486703631513446, fwd: false };
+        (e, Point3::new(0.9019653044434701, -0.40196899506300454, 0.6654762054747965))
+    }
+    #[test]
+    fn rv_drawn_9851() {
+        let (s, x) = drawn();
+        let e = edge::<f64>(&s, Vec3::new(0.0, 0.0, 0.0));
+        let Nearest::At(t) = foot(&e.carrier, x, e.t0) else { panic!() };
+        println!("DRAWN member t {t} in ({}, {}) distance {:e}", e.t0, e.t1, (e.carrier.eval(t) - x).norm());
+        for w in [0.3, 0.29, 0.25, 0.2, 0.1, 0.01] {
+            let by = Vec3::new(over(0.0, w), over(0.0, 0.0), over(0.0, 0.0));
+            let bx = Point3::new(over(x.x, w), over(x.y, 0.0), over(x.z, 0.0));
+            let ei = edge::<Interval>(&s, by);
+            let raw = match ei.carrier.nearest(bx, ei.t0) { Nearest::At(t) => format!("At {t:?}"), Nearest::Every { clearance } => format!("Every {clearance:?}"), _ => "unread".into() };
+            let lifted = match foot(&ei.carrier, bx, ei.t0) { Nearest::At(t) => format!("At {t:?} d {:?}", (ei.carrier.eval(t) - bx).norm()), _ => "-".into() };
+            let (mut lo, mut hi) = (f64::MAX, f64::MIN);
+            let mut on = 0;
+            let mut g = Rng(3);
+            for _ in 0..4000 {
+                let m = edge::<f64>(&s, Vec3::new(g.r(-w, w), 0.0, 0.0));
+                let q = Point3::new(x.x + g.r(-w, w), x.y, x.z);
+                if let Nearest::At(t) = foot(&m.carrier, q, m.t0) { lo = lo.min(t); hi = hi.max(t); on += usize::from(t > m.t0 && t < m.t1); }
+            }
+            for which in 0..2 {
+                let (a, r) = run::<Interval>(which, core::slice::from_ref(&s), by, bx);
+                println!("DRAWN w{w} which{which} {a} open {} esc {} raw {raw} lifted {lifted} members [{lo}, {hi}] inside {on}/4000 names {:?}", open(&r), r.escalations.len(), r.marks.iter().filter_map(|m| m.candidate()).collect::<Vec<_>>());
+            }
+        }
+    }
+
+    /// The same arc, the box's middle member a little off its circle: nothing is open, the middle
+    /// member's record is the box's, and a member of the box stands on the arc.
+    #[test]
+    fn rv_a_box_certifies_a_point_off_an_arc_that_a_member_stands_on() {
+        let (s, on) = drawn();
+        let zero = Vec3::new(0.0, 0.0, 0.0);
+        for aside in [0.0, 0.02, 0.05] {
+            let mid = Point3::new(on.x + aside, on.y, on.z);
+            let w = 0.3;
+            let by = Vec3::new(over(0.0, w), over(0.0, 0.0), over(0.0, 0.0));
+            let bx = Point3::new(over(mid.x, w), over(mid.y, 0.0), over(mid.z, 0.0));
+            for which in 0..2 {
+                let lp = core::slice::from_ref(&s);
+                let (ab, b) = run::<Interval>(which, lp, by, bx);
+                let (am, m) = run::<f64>(which, lp, zero, mid);
+                let (ao, o) = run::<f64>(which, lp, zero, on);
+                let same = |p: &Recorded, q: &Recorded| p.verdicts == q.verdicts && p.marks == q.marks;
+                println!("CERT aside {aside} which{which}: box {ab} open {} | witness {am} same as box {} | member {ao} same as box {}", open(&b), same(&m, &b), same(&o, &b));
+            }
+        }
+    }
+
+    /// Wide boxes about one arc: what a leaf that would certify (nothing open, the middle member's
+    /// record the box's) holds of members that record otherwise.
+    #[test]
+    fn rv_wide_boxes_about_an_arc() {
+        let n: usize = std::env::var("RV_N").ok().and_then(|s| s.parse().ok()).unwrap_or(40000);
+        let mut g = Rng(11);
+        let mut t: BTreeMap<(String, &'static str), usize> = BTreeMap::new();
+        for _ in 0..n {
+            let axis = g.dir();
+            let u = axis.cross(g.dir()); let u = u / u.norm();
+            let t0 = g.r(-6.0, 6.0);
+            let sweep = g.r(0.3, 6.2);
+            let s = Spec { kind: Kind::Circle { o: Point3::origin(), axis, u, r: 1.0 }, t0, t1: t0 + sweep, fwd: true };
+            let e = edge::<f64>(&s, Vec3::new(0.0, 0.0, 0.0));
+            let mid = e.carrier.eval(g.r(t0, t0 + sweep)) + g.dir() * g.r(0.0, 0.5);
+            let w = [0.01, 0.03, 0.1, 0.2, 0.3, 0.5][g.n(6)];
+            let bx = Point3::new(over(mid.x, w), over(mid.y, w), over(mid.z, w));
+            let z = Vec3::new(over(0.0, 0.0), over(0.0, 0.0), over(0.0, 0.0));
+            let lp = core::slice::from_ref(&s);
+            let (_, b) = run::<Interval>(0, lp, z, bx);
+            let key = format!("{w}");
+            if open(&b) { *t.entry((key, "open")).or_default() += 1; continue; }
+            *t.entry((key.clone(), "shut")).or_default() += 1;
+            let zf = Vec3::new(0.0, 0.0, 0.0);
+            let (_, m) = run::<f64>(0, lp, zf, mid);
+            let would = m.verdicts == b.verdicts && m.marks == b.marks;
+            if would { *t.entry((key.clone(), "certifies")).or_default() += 1; }
+            // Members on the arc itself that the box holds.
+            let mut held = false;
+            for k in 1..400 {
+                let q = e.carrier.eval(t0 + sweep * f64::from(k) / 400.0);
+                if (q.x - mid.x).abs() < w && (q.y - mid.y).abs() < w && (q.z - mid.z).abs() < w { held = true; break; }
+            }
+            if held { *t.entry((key.clone(), if would { "certifies-over-a-member-on-the-arc" } else { "shut-over-a-member-on-the-arc" })).or_default() += 1; }
+        }
+        for (k, n) in t { println!("WIDE {k:?} {n}"); }
+    }
+}
