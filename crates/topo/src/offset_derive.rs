@@ -1263,7 +1263,7 @@ fn carried_alike<T: Decide>(
     let (sum, share) = (0..ABOUT).fold((Vec3::zero(), T::zero()), |(sum, share), k| {
         let (q, d) = new.ders1(over.0 + step * T::integer(k));
         let alike = (T::one() + d.dot(way) / (d.norm() * way.norm())) / T::integer(2);
-        let alike = (0..SHARPER).fold(alike, |w, _| w * w);
+        let alike = (0..SHARPER).fold(alike, |w, _| w.powi(2));
         (sum + (q - mid) * alike, share + alike)
     });
     sum * (T::one() / share)
@@ -2463,7 +2463,6 @@ pub(crate) fn kept_root<T: geom_brep::ScalarLanes>(
         }
         // Outward from the seed they run one way and the other in turn, and
         // on the far side the first is the way that the corner's is not.
-        // question-mark: not-a-search — the crossing taken is the first or the second, and is read again.
         Ok(match places.into_iter().nth(usize::from(own)) {
             Some(Some((t, _))) => Ok(t),
             Some(None) => Err(CornerVerdict::Unsupported {
