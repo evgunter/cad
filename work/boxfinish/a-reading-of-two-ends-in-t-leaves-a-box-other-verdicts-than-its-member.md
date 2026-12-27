@@ -28,7 +28,7 @@ leaf as `Parted`. It costs certified mass, and no wrong answer.
 both ends have one sign, which every member's ends then have too.
 
 **Done** when each leaves its answer once, as `Margin::either_way` and
-`k_stats::decide_whether_negative` do, or a row shows that box and member cannot
+`k_stats::decide_bound` do, or a row shows that box and member cannot
 part.
 
 Found by PR 11211's review.
