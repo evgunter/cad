@@ -21,5 +21,6 @@ documents of `a-corner-typed-in-rounded-coordinates-reads-off-its-line-by-the-sq
 leave nothing open, and the box at ±1e-4 leaves three of these beside the undecided meeting (main `a052cc0092d`). The
 way there is by reading; the window itself was not printed.
 
-**The next step**: a pair of faces where a piece beside such a window would show area. If there is one, put a window's
+**What would show the loss, and the next step**: a pair of faces with a line's end in an undecided window, where a
+piece beside the window answers. If there is one, put a window's
 own two ends in order as the window gives them, and ask the band only of cuts that come from two places.

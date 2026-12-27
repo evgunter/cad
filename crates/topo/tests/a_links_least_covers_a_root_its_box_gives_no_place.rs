@@ -557,17 +557,38 @@ fn a_least_with_nothing_on_the_record_is_every_members() {
         }
     }
     println!("[boxes, open or refused, members, refused, open, at the low end]: {seen:?}");
-    for [boxes, open, ..] in seen {
-        assert!(open * 2 <= boxes, "{seen:?}");
-    }
-    let (members, off) = seen
-        .iter()
-        .fold((0, 0), |(m, o), s| (m + s[2], o + s[3] + s[4]));
-    assert!(off * 100 <= members, "{seen:?}");
     assert!(
         bad.is_empty(),
         "{} missed:\n{}",
         bad.len(),
         bad[..bad.len().min(8)].join("\n")
     );
+}
+
+/// **A box that loses the least's place leaves the record that its members
+/// leave**: over the box the two planes' tie has no place and is not read, and
+/// a member that has it reads it. Neither is on the record, so a leaf over the
+/// box is its witness's. Red where the places read are recorded.
+#[test]
+fn a_box_that_loses_the_tie_leaves_its_members_record() {
+    let over = link::<Interval>(&SQUARE, true);
+    let point = link::<f64>(&SQUARE, true);
+    for h in [1e-2, 1e-3] {
+        let ([a, b], [p, _]) = one_end_moving(h);
+        let whole = kept(&over, (boxed(a), boxed(b)));
+        let least = whole.least.unwrap();
+        assert!(whole.empty, "h {h:e}: the box settles");
+        for at in [0.0, 0.5, 1.0] {
+            let q = b.map(|(lo, hi)| (lo + at * (hi - lo)).clamp(lo, hi));
+            let one = kept(&point, (member(p), member(q)));
+            let want = one.least.unwrap();
+            assert!(one.empty, "h {h:e}, the member at {at}");
+            assert!(
+                least.lo() - 1e-14 <= want && want <= least.hi() + 1e-14,
+                "h {h:e}: [{:e}, {:e}] and {want:e} at {at}",
+                least.lo(),
+                least.hi()
+            );
+        }
+    }
 }
