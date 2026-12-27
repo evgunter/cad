@@ -6977,7 +6977,7 @@ fn document_arms() -> Vec<(String, NodeErrorKind)> {
             NodeErrorKind::MeasureUnsupported(editor_core::eval::measure::MeasureUnsupported {
                 verb: "distance",
                 a: "cylinder",
-                b: "torus",
+                b: Some("torus"),
             }),
         ),
     ];

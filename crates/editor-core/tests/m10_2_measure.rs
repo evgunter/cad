@@ -1039,6 +1039,94 @@ fn a_whole_body_is_no_distance_reference() {
     );
 }
 
+/// **A diameter is twice the drawn radius**, off a hole's wall, each of its
+/// rims and each half of either, and follows an edit of the radius; a flat
+/// face or a straight edge has none and says so, and a body is refused at
+/// the door.
+#[test]
+fn a_diameter_is_read_off_a_round_face_or_a_circular_edge() {
+    use editor_core::{
+        CurveKindSet, EntityKind, GeomPred, MeasureVerb, NamePat, Selector, select_where,
+    };
+    let (doc, body, holes) = plate();
+    let ev = eval(&doc);
+    let edges = |node, kind| {
+        let found = select_where(
+            &ev,
+            node,
+            &Selector::of(NamePat::of_kind(EntityKind::Edge)),
+            &[GeomPred::CurveKind(CurveKindSet::just(kind))],
+            &no_params(),
+            Tol::witness(),
+        )
+        .expect("the curve-kind atom is exact and never refuses");
+        found.into_iter().map(move |name| SitedRef::new(node, name))
+    };
+    let of = |doc: &ProfileDoc, at: SitedRef| {
+        crate::fixture::measure_node(doc, MeasurePrimitive::Diameter { of: 0 }, vec![at])
+    };
+
+    let mut round = faces_of_kind(&ev, holes[0], geom::SurfaceKind::Cylinder);
+    let walls = round.len();
+    round.extend(edges(holes[0], geom::CurveKind::Circle));
+    assert!(round.len() >= walls + 2, "a rim at each end");
+    let mut all = doc.clone();
+    let mut measures = Vec::new();
+    for at in round {
+        let (next, measure) = of(&all, at);
+        all = next;
+        measures.push(measure);
+    }
+    let wider = push(
+        &all,
+        &DocEdit::SetVarValue {
+            var: VarName::from_static(HOLE_R).into(),
+            value: FreeValue::Continuous(0.25),
+        },
+    );
+    for (doc, want) in [(&all, 0.4), (&wider, 0.5)] {
+        let ev = eval(doc);
+        for &measure in &measures {
+            assert_eq!(measured(&ev, measure), (want, Dimension::Length));
+        }
+    }
+
+    let flat = faces_of_kind(&ev, body, geom::SurfaceKind::Plane).remove(0);
+    let straight = edges(body, geom::CurveKind::Line)
+        .next()
+        .expect("a plate has straight edges");
+    for (at, said) in [
+        (flat, "a plane face has no diameter"),
+        (straight, "a line edge has no diameter"),
+    ] {
+        let (doc, measure) = of(&doc, at);
+        let ev = eval(&doc);
+        let err = failed_kind(&ev, measure);
+        assert!(
+            matches!(err, NodeErrorKind::MeasureUnsupported(_)),
+            "{err:?}"
+        );
+        let sentence = err.to_string();
+        assert!(sentence.contains(said), "{sentence}");
+        assert!(sentence.contains("circular edge"), "{sentence}");
+    }
+    assert_eq!(MeasureVerb::Diameter.admitted(), "a face or an edge");
+    let refused = editor_core::measure(
+        &doc,
+        &[MeasurePrimitive::Diameter {
+            of: editor_core::Operand::from(body),
+        }],
+        Tol::witness(),
+    );
+    assert!(matches!(
+        refused,
+        Err(editor_core::EditError::SlotVarKind {
+            found: editor_core::VarKind::Body,
+            ..
+        })
+    ));
+}
+
 /// A measure with an unsupported MIXED pair: a plane face against a
 /// cylinder face has no v1 closed form.
 #[test]
