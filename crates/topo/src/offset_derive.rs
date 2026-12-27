@@ -2322,16 +2322,16 @@ fn round_line_root<T: Decide>(surface: &Surface<T>, carrier: &Curve3<T>, way: Si
 
 /// The chord a plane cuts a circle or an ellipse in, by the conic's own
 /// parameter.
-struct Chord<T: Real> {
+struct CutArc<T: Real> {
     /// The direction of the middle of the arc on the plane's normal side.
     middle: geom::Azimuth<T>,
     /// Half of what that arc turns by. NaN where the plane misses the conic.
     half: T,
 }
 
-/// The [`Chord`] of a plane `surface` over a circle or an ellipse. `None` for
+/// The [`CutArc`] of a plane `surface` over a circle or an ellipse. `None` for
 /// any other pair.
-fn chord_over<T: Decide>(surface: &Surface<T>, carrier: &Curve3<T>) -> Option<Chord<T>> {
+fn chord_over<T: Decide>(surface: &Surface<T>, carrier: &Curve3<T>) -> Option<CutArc<T>> {
     use geom::{CurveKind, SurfaceKind};
     if surface.kind() != SurfaceKind::Plane
         || !matches!(carrier.kind(), CurveKind::Circle | CurveKind::Ellipse)
@@ -2346,7 +2346,7 @@ fn chord_over<T: Decide>(surface: &Surface<T>, carrier: &Curve3<T>) -> Option<Ch
     let (east, north, west, south) = (off(0), off(1), off(2), off(3));
     let (a, b) = ((east - west) * half, (north - south) * half);
     let k = T::zero() - (east + west) * half;
-    Some(Chord {
+    Some(CutArc {
         middle: geom::Azimuth::of(b, a),
         // atan2: upper-half — of a square root, so clear of the cut
         half: (a.powi(2) + b.powi(2) - k.powi(2)).sqrt().atan2(k),
