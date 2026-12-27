@@ -29,7 +29,7 @@ pub(crate) fn recorded<R>(read: impl FnOnce() -> R) -> (R, Record) {
     let bracket = Bracket::open();
     let out = read();
     let left = bracket.finish();
-    let verdicts = left.record.0.iter();
+    let verdicts = left.verdicts.iter();
     let verdicts = verdicts.map(|v| (v.predicate, v.sign, v.role)).collect();
     let open = left.escalations.iter().map(|e| e.predicate()).collect();
     (out, (verdicts, open))
