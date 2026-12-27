@@ -95,13 +95,13 @@ pub(crate) fn contacts(result: &topo::BooleanBody<f64>) -> Vec<([String; 2], Vec
             let mut cites: Vec<_> = row
                 .cites
                 .iter()
-                .map(|cited| match *cited {
+                .map(|cited| match cited {
                     Backing::Decided(row) => {
                         let row = &result.coincidences[row as usize];
                         let of = (&row.cells, &row.more, row.relation, row.site);
                         format!("{of:?}")
                     }
-                    ref carried => format!("{carried:?}"),
+                    carried @ Backing::Carried { .. } => format!("{carried:?}"),
                 })
                 .collect();
             cites.sort();

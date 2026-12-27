@@ -714,15 +714,15 @@ where
         };
         let backed = if crate::census::edge_is_line(body, edge) && !curved_floor {
             match line_backing(&records, edge, face, &ends) {
-                LineBacking::Cited(cites) => Backed::Ends {
+                Placing::Cited(cites) => Backed::Ends {
                     cites,
                     along: Cites::of(
                         naming(&records, Cell::Edge(edge), Cell::Face(face))
                             .flat_map(|r| r.cites.iter()),
                     ),
                 },
-                LineBacking::OwnRow => own()?,
-                LineBacking::Undecided => return Err(refused(EdgeInFaceGap::Unbacked)),
+                Placing::Uncited => own()?,
+                Placing::Undecided => return Err(refused(EdgeInFaceGap::Unbacked)),
             }
         } else {
             own()?
@@ -753,14 +753,15 @@ where
         };
         // An end that no decision of its own puts on the face lies there by the
         // edge's, and one that is the face's own vertex by none.
-        settled.over(
-            &p.parted,
-            floor,
-            ends.map(|(decided, own)| own.or_else(|| along.clone().filter(|_| !decided))),
-        );
+        let placed = ends.map(|end| match end {
+            Placing::Cited(own) => Some(own),
+            Placing::Uncited => None,
+            Placing::Undecided => along.clone(),
+        });
         coincident.push((kept, p.parted.minted, face, cites));
         fused.extend(&p.parted.fused)?;
-        records = over_parting(body, &records, &p.parted, band)?;
+        (records, settled) =
+            over_parting(body, (&records, &settled), (&p.parted, floor, placed), band)?;
         parted.push(p.parted);
     }
     // A slit or a zero-area ring in a curved face is not measured
@@ -880,44 +881,16 @@ fn floors<T: Decide>(
 /// record's or the parting's own row's; and never by the other end's. A vertex that
 /// was the face's own has no entry: no decision put it there.
 #[derive(Default)]
-struct Settled(Vec<(VertexKey, crate::geometry::SurfaceKey, Cites)>);
+struct Settled(Vec<(Cell, crate::geometry::SurfaceKey, Cites)>);
 
 impl Settled {
     /// The decisions that put `v` on the loops of a face of `surface`.
     fn on(&self, v: VertexKey, surface: crate::geometry::SurfaceKey) -> Vec<&Cites> {
         self.0
             .iter()
-            .filter(|&&(w, s, _)| (w, s) == (v, surface))
+            .filter(|&&(w, s, _)| (w, s) == (Cell::Vertex(v), surface))
             .map(|(.., cites)| cites)
             .collect()
-    }
-
-    /// After `parted`, which put its two ends on the loops of a face of
-    /// `surface` by the decisions `placed`, an end each, `None` for one that was
-    /// the face's own: a vertex the
-    /// parting joined to another is the one it joined, and a copy of an end
-    /// stands wherever the end does.
-    fn over(
-        &mut self,
-        parted: &Parted,
-        surface: crate::geometry::SurfaceKey,
-        placed: [Option<Cites>; 2],
-    ) {
-        for (v, ..) in &mut self.0 {
-            *v = parted.fused.survivor(*v);
-        }
-        for (v, cites) in [parted.ends.0, parted.ends.1].into_iter().zip(placed) {
-            self.0.extend(cites.map(|cites| (v, surface, cites)));
-        }
-        for &(copy, of) in &parted.copies {
-            let copied: Vec<_> = self
-                .0
-                .iter()
-                .filter(|&&(v, ..)| v == of)
-                .map(|(_, s, cites)| (copy, *s, cites.clone()))
-                .collect();
-            self.0.extend(copied);
-        }
     }
 }
 
@@ -942,7 +915,7 @@ fn end_backing(
     joined: &[(VertexKey, VertexKey)],
     on_loops: impl Fn(VertexKey) -> bool,
     settled: &[&Cites],
-) -> (bool, Option<Cites>) {
+) -> Placing {
     let on_face = |v: VertexKey| naming(records, Cell::Vertex(v), Cell::Face(face));
     let tied = joined
         .iter()
@@ -955,8 +928,11 @@ fn end_backing(
         .map(|r| &r.cites)
         .chain(settled.iter().copied())
         .flat_map(Cites::iter);
-    let cites = Cites::of(cites);
-    (own || cites.is_some(), cites)
+    match Cites::of(cites) {
+        Some(cites) => Placing::Cited(cites),
+        None if own => Placing::Uncited,
+        None => Placing::Undecided,
+    }
 }
 
 /// **What decides line `edge` in plane face `face`**, `ends` what decides
@@ -967,7 +943,7 @@ fn end_backing(
 /// the face's boundary ([`Settled`]).
 ///
 /// **Where both ends are vertices of the face's own loops and nothing is cited,
-/// the parting decides the line itself** ([`LineBacking::OwnRow`]): the operand
+/// the parting decides the line itself** ([`Placing::Uncited`]): the operand
 /// came in with the touch and with no record of it. A record is made by the
 /// operation that decides a touch, and a body read from a STEP file was decided by
 /// none; the gate at rest lets such a touch by where the edge's ends lie on the
@@ -976,30 +952,43 @@ fn line_backing(
     records: &ContactRecords,
     edge: EdgeKey,
     face: FaceKey,
-    ends: &[(bool, Option<Cites>); 2],
-) -> LineBacking {
+    ends: &[Placing; 2],
+) -> Placing {
     let mut line = naming(records, Cell::Edge(edge), Cell::Face(face)).peekable();
-    if line.peek().is_none() && !ends.iter().all(|(decided, _)| *decided) {
-        return LineBacking::Undecided;
+    if line.peek().is_none() && ends.contains(&Placing::Undecided) {
+        return Placing::Undecided;
     }
-    let ends = ends.iter().filter_map(|(_, cites)| cites.as_ref());
+    let ends = ends.iter().filter_map(Placing::cites);
     Cites::of(line.map(|r| &r.cites).chain(ends).flat_map(Cites::iter))
-        .map_or(LineBacking::OwnRow, LineBacking::Cited)
+        .map_or(Placing::Uncited, Placing::Cited)
 }
 
-/// What decides a line in a plane face ([`line_backing`]).
+/// **What puts an end of a line on a plane face ([`end_backing`]), or the line in
+/// it ([`line_backing`]).**
 #[derive(Clone, Debug, PartialEq)]
-enum LineBacking {
-    /// The decisions that its record, or its ends' placements, cite.
+enum Placing {
+    /// These decisions.
     Cited(Cites),
-    /// Both its ends are the face's own vertices, and nothing cites a decision
-    /// of it: the parting's own row ([`edge_on_face`]).
-    OwnRow,
-    /// An end is neither on the face's loops nor put on the face by a record.
+    /// The operand's own structure, which cites no decision: the end is a vertex
+    /// of the face's own loops, and the line has two such ends. The parting then
+    /// decides the line itself ([`edge_on_face`]).
+    Uncited,
+    /// Nothing.
     Undecided,
 }
 
-/// **`records` carried over one parting** (`[topology.records]`'s carry),
+impl Placing {
+    /// The decisions, where there are any.
+    fn cites(&self) -> Option<&Cites> {
+        match self {
+            Self::Cited(cites) => Some(cites),
+            Self::Uncited | Self::Undecided => None,
+        }
+    }
+}
+
+/// **`records`, and what earlier partings settled, carried over one parting**
+/// (`[topology.records]`'s carry),
 /// made before the next edge is read: a record is read by the keys it
 /// names, and a parting leaves the face's key on one of its pieces, its
 /// outline's order saying which, so a record that still named the key
@@ -1018,6 +1007,10 @@ enum LineBacking {
 /// - A record naming the edge or a divided end goes to its twin too, by
 ///   hand, at one point or along one line
 ///   (`work/heldrecords/the-parting-carries-its-twins-and-joined-ends-by-hand.md`).
+/// - What is settled of a vertex ([`Settled`]) follows the same joints and goes to
+///   the same twins, and the parting's two ends on the loops of a face of
+///   `surface` are settled by `placed`, an end each: `None` for one that was the
+///   face's own.
 ///
 /// # Errors
 ///
@@ -1026,10 +1019,10 @@ enum LineBacking {
 /// [`EdgeInFaceGap::TwinIncident`] for a twin's contact that is none.
 fn over_parting<T: Decide + crate::props::AtRestPolicy>(
     body: &Body<T>,
-    records: &ContactRecords,
-    parted: &Parted,
+    (records, settled): (&ContactRecords, &Settled),
+    (parted, surface, placed): (&Parted, crate::geometry::SurfaceKey, [Option<Cites>; 2]),
     band: Band,
-) -> Result<ContactRecords, BooleanError> {
+) -> Result<(ContactRecords, Settled), BooleanError> {
     let (edge, face) = (parted.kept, parted.face);
     let (start, end) = parted.ends;
     let own = [Cell::Vertex(start), Cell::Vertex(end), Cell::Edge(edge)];
@@ -1045,6 +1038,19 @@ fn over_parting<T: Decide + crate::props::AtRestPolicy>(
         Cell::Vertex(v) => Cell::Vertex(parted.fused.survivor(v)),
         c => c,
     };
+    let ends = own.iter().zip(placed);
+    let ends = ends.filter_map(|(&end, cites)| Some((end, surface, cites?)));
+    let earlier = settled.0.iter().cloned();
+    let mut follows: Vec<_> = earlier
+        .map(|(v, on, cites)| (settle(v), on, cites))
+        .chain(ends)
+        .collect();
+    for &(of, twin) in &twins {
+        let copied = follows.iter().filter(|(v, ..)| *v == of);
+        let copied: Vec<_> = copied.map(|(_, on, c)| (twin, *on, c.clone())).collect();
+        follows.extend(copied);
+    }
+    let settled = Settled(follows);
     let mut kept = ContactRecords::default();
     let mut reread: Vec<([Cell; 2], usize)> = Vec::new();
     for (index, row) in records.rows().iter().enumerate() {
@@ -1086,7 +1092,7 @@ fn over_parting<T: Decide + crate::props::AtRestPolicy>(
         }
     }
     if reread.is_empty() {
-        return Ok(kept);
+        return Ok((kept, settled));
     }
     let minted: BTreeSet<Cell> = own
         .into_iter()
@@ -1100,7 +1106,7 @@ fn over_parting<T: Decide + crate::props::AtRestPolicy>(
     for row in read_on_pieces(body, records, divided, &reread, band)? {
         kept.push(row);
     }
-    Ok(kept)
+    Ok((kept, settled))
 }
 
 /// **The records `rows` of `records` that name `cell`, read on what
@@ -3311,7 +3317,7 @@ struct Parting {
 
 /// **The row of an edge lying in a face it does not bound**, an arc on
 /// any floor, or a line (`line`) on a curved one or on a plane where nothing
-/// else decided it ([`LineBacking::OwnRow`]), added to `rows`, the
+/// else decided it ([`Placing::Uncited`]), added to `rows`, the
 /// operation's own: [`holding`]'s reading of the edge's carrier on the
 /// face's surface over its span, at its margin `lies`, which covers the
 /// edge's interior
@@ -6904,7 +6910,7 @@ mod parting_order_rows {
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod line_backing_rows {
-    use super::{LineBacking, end_backing};
+    use super::{Placing, end_backing};
     use crate::Cell;
     use crate::coincidence::{Cited, Cites};
     use crate::contact_records::{Contact, ContactRecords};
@@ -6955,14 +6961,14 @@ mod line_backing_rows {
         f: FaceKey,
         joined: &[(VertexKey, VertexKey)],
         on_loops: impl Fn(VertexKey) -> bool,
-    ) -> LineBacking {
+    ) -> Placing {
         let ends = ends.map(|v| end_backing(records, v, f, joined, &on_loops, &[]));
         super::line_backing(records, e, f, &ends)
     }
 
-    fn cited(rows: &[u32]) -> LineBacking {
+    fn cited(rows: &[u32]) -> Placing {
         let rows = rows.iter().map(|&r| crate::Backing::Decided(r));
-        LineBacking::Cited(Cites::of(rows).unwrap())
+        Placing::Cited(Cites::of(rows).unwrap())
     }
 
     /// **Each case reads as its decisions say**: an edge-on-face record
@@ -6985,7 +6991,7 @@ mod line_backing_rows {
             &'a str,
             Vec<(Cell, Cell)>,
             Vec<(VertexKey, VertexKey)>,
-            LineBacking,
+            Placing,
         );
         let cases: Vec<Case> = vec![
             ("edge on face", vec![(edge, face)], vec![], cited(&[0])),
@@ -7005,7 +7011,7 @@ mod line_backing_rows {
                 "one end on face",
                 vec![(v(s), face)],
                 vec![],
-                LineBacking::Undecided,
+                Placing::Undecided,
             ),
             (
                 "one end joined to a loop vertex, the other on face",
@@ -7017,15 +7023,15 @@ mod line_backing_rows {
                 "one end joined to a loop vertex, the other undecided",
                 vec![(v(s), v(w))],
                 vec![(s, w)],
-                LineBacking::Undecided,
+                Placing::Undecided,
             ),
             (
                 "one end tied to a vertex off the face, the other on face",
                 vec![(v(s), v(x)), (v(t), face)],
                 vec![(s, x)],
-                LineBacking::Undecided,
+                Placing::Undecided,
             ),
-            ("nothing", vec![], vec![], LineBacking::Undecided),
+            ("nothing", vec![], vec![], Placing::Undecided),
         ];
         for (what, rows, joined, want) in cases {
             let got = line_backing(&records(&rows), e, [s, t], f, &joined, on_loops);
@@ -7037,11 +7043,7 @@ mod line_backing_rows {
         let got = line_backing(&records(&[(v(t), face)]), e, [w, t], f, &[], on_loops);
         assert_eq!(got, cited(&[0]), "one end a loop vertex, the other on face");
         let got = line_backing(&ContactRecords::default(), e, [w, w], f, &[], on_loops);
-        assert_eq!(
-            got,
-            LineBacking::OwnRow,
-            "both ends loop vertices, no record"
-        );
+        assert_eq!(got, Placing::Uncited, "both ends loop vertices, no record");
         // An end that an earlier parting put there is decided by what put it
         // there: red where the reading takes it for structure.
         let put = Cites::decided(7);
@@ -7049,13 +7051,13 @@ mod line_backing_rows {
             .map(|by| end_backing(&ContactRecords::default(), w, f, &[], on_loops, by));
         assert_eq!(
             super::line_backing(&ContactRecords::default(), e, f, &ends),
-            LineBacking::Cited(put.clone()),
+            Placing::Cited(put.clone()),
             "both ends loop vertices, one put there by a decision"
         );
         // A vertex of another face's loops on the one surface: what put it there
         // does not put it on this face. Red where the surface alone answers.
         let read = end_backing(&ContactRecords::default(), x, f, &[], on_loops, &[&put]);
-        assert_eq!(read, (false, None), "a vertex off this face's loops");
+        assert_eq!(read, Placing::Undecided, "a vertex off this face's loops");
     }
 }
 
