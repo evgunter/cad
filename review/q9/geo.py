@@ -92,7 +92,7 @@ class Seg:
     def reversed(self):
         if self.kind == 'L':
             return Seg('L', self.v[2:4] + self.v[0:2])
-        v = list(self.v); e = self.end('E'); v[0:2] = [e[0], e[1]]; v[2:4] = self.v[0:2]; v[-1] = -v[-1]
+        v = list(self.v); v[0:2] = self.v[2:4]; v[2:4] = self.v[0:2]; v[-1] = -v[-1]
         return Seg(self.kind, v)
     def moved(self, rot=0.0, shift=(0.0, 0.0), mirror=False):
         def pt(x, y):
@@ -157,3 +157,65 @@ def judge(a, b, shared, eps, n=3000, edge=9.9):
                 if far > 10.0:
                     wrong.append(('crosses-in-stretch', far, float(abs(seg[big]).max() / eps)))
     return wrong, info
+
+
+
+def crossings(a, b, shared, eps, n=4000):
+    """Where one span changes side of the other, anywhere along it: for samples of one
+    whose nearest point of the other is inside it, a change of the sign of the other's
+    carrier between two samples that both stand clear of rounding. Each as (how far
+    from the nearest shared corner, the most the one stood off the other between that
+    corner and the change), in eps; a change within ten eps of a shared corner is the
+    corner. `judge` alone looks for a change of side only beside a corner."""
+    out = []
+    for (one, other, mine) in [(a, b, [x for x, _ in shared]), (b, a, [y for _, y in shared])]:
+        s = shares(n)
+        P = one.pts(s)
+        g = other.dist(P)
+        e0, e1 = other.end('S'), other.end('E')
+        ends = np.minimum(np.hypot(*(P - e0).T), np.hypot(*(P - e1).T))
+        on = g < ends * (1 - 1e-9)
+        F = np.sign(other.implicit(P))
+        scale = float(max(np.abs(P).max(), max(abs(x) for x in other.v[:-1] if other.kind != 'L') if other.kind != 'L' else 0.0, 1e-300))
+        thr = max(0.02 * eps, 64 * 2.2e-16 * scale)
+        big = np.nonzero(on & (g > thr))[0]
+        corners = [one.end(x) for x in mine]
+        for i, j in zip(big[:-1], big[1:]):
+            if F[i] == F[j] or not on[i:j + 1].all():
+                continue
+            # the change is across the span itself, and not across its carrier elsewhere:
+            # the span is then no further from either sample than the two are apart
+            step = float(np.hypot(*(P[j] - P[i])))
+            if max(g[i], g[j]) > 1.01 * step + thr:
+                continue
+            # halve between the two samples: a crossing of the span brings the one onto
+            # it; a pass round the span's end, or noise, does not
+            lo_s, hi_s, f_lo = s[i], s[j], F[i]
+            met = False
+            for _ in range(60):
+                mid = 0.5 * (lo_s + hi_s)
+                p = one.pts([mid])
+                gm = float(other.dist(p)[0])
+                em = min(float(np.hypot(*(p[0] - e0))), float(np.hypot(*(p[0] - e1))))
+                if gm <= max(thr, 0.25 * eps):
+                    met = gm < em * (1 - 1e-9) or em > 10 * eps
+                    break
+                if not gm < em * (1 - 1e-9):
+                    break
+                if np.sign(other.implicit(p))[0] == f_lo: lo_s = mid
+                else: hi_s = mid
+            if not met:
+                continue
+            x = P[j]
+            if corners:
+                d = [float(np.hypot(*(x - c))) for c in corners]
+                k = int(np.argmin(d)); far = d[k] / eps
+                c = corners[k]
+                # the samples between that corner and the change
+                idx = np.arange(0, i + 1) if np.hypot(*(P[0] - c)) <= np.hypot(*(P[-1] - c)) else np.arange(j, len(s))
+                depth = float(g[idx].max() / eps) if len(idx) else 0.0
+            else:
+                far, depth = float('inf'), float('inf')
+            if far > 10.0:
+                out.append((far, depth))
+    return out

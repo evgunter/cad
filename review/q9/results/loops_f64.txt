@@ -1,0 +1,221 @@
+== eps 1e-9 250 loops; 0 that my oracle faults
+ lane f64
+    ('folds back', 'A', 'oracle clean', 'ok', '->', 'ok') 16
+    ('folds back', 'E', 'oracle clean', 'err:NonSimple:0', '->', 'err:NonSimple:0') 2
+    ('folds back', 'E', 'oracle clean', 'ok', '->', 'ok') 18
+    ('folds back', 'L', 'oracle clean', 'ok', '->', 'ok') 8
+    ('same way', 'A', 'oracle clean', 'err:MeetingUndecided:1', '->', 'err:NonSimple:0') 9
+    ('same way', 'A', 'oracle clean', 'err:MeetingUndecided:1', '->', 'ok') 26
+    ('same way', 'A', 'oracle clean', 'err:MeetingUnread:0', '->', 'ok') 1
+    ('same way', 'A', 'oracle clean', 'err:NonSimple:0', '->', 'err:NonSimple:0') 3
+    ('same way', 'A', 'oracle clean', 'ok', '->', 'ok') 4
+    ('same way', 'E', 'oracle clean', 'err:MeetingUndecided:1', '->', 'err:MeetingUndecided:1') 1
+    ('same way', 'E', 'oracle clean', 'err:MeetingUndecided:1', '->', 'err:NonSimple:0') 4
+    ('same way', 'E', 'oracle clean', 'err:MeetingUndecided:1', '->', 'ok') 12
+    ('same way', 'E', 'oracle clean', 'err:NonSimple:0', '->', 'err:NonSimple:0') 3
+    ('same way', 'E', 'oracle clean', 'ok', '->', 'ok') 5
+    ('same way', 'L', 'oracle clean', 'ok', '->', 'ok') 24
+ lane Interval
+    ('folds back', 'A', 'oracle clean', '-', '->', '-') 11
+    ('folds back', 'A', 'oracle clean', 'ok', '->', '-') 5
+    ('folds back', 'E', 'oracle clean', '-', '->', '-') 14
+    ('folds back', 'E', 'oracle clean', 'ok', '->', '-') 6
+    ('folds back', 'L', 'oracle clean', '-', '->', '-') 5
+    ('folds back', 'L', 'oracle clean', 'ok', '->', '-') 3
+    ('same way', 'A', 'oracle clean', '-', '->', '-') 30
+    ('same way', 'A', 'oracle clean', 'err:MeetingUndecided:1', '->', '-') 11
+    ('same way', 'A', 'oracle clean', 'err:NonSimple:0', '->', '-') 1
+    ('same way', 'A', 'oracle clean', 'ok', '->', '-') 1
+    ('same way', 'E', 'oracle clean', '-', '->', '-') 14
+    ('same way', 'E', 'oracle clean', 'err:MeetingUndecided:1', '->', '-') 5
+    ('same way', 'E', 'oracle clean', 'err:NonSimple:0', '->', '-') 2
+    ('same way', 'E', 'oracle clean', 'ok', '->', '-') 4
+    ('same way', 'L', 'oracle clean', '-', '->', '-') 15
+    ('same way', 'L', 'oracle clean', 'ok', '->', '-') 9
+ lane Dual64
+    ('folds back', 'A', 'oracle clean', '-', '->', '-') 11
+    ('folds back', 'A', 'oracle clean', 'ok', '->', '-') 5
+    ('folds back', 'E', 'oracle clean', '-', '->', '-') 14
+    ('folds back', 'E', 'oracle clean', 'ok', '->', '-') 6
+    ('folds back', 'L', 'oracle clean', '-', '->', '-') 5
+    ('folds back', 'L', 'oracle clean', 'ok', '->', '-') 3
+    ('same way', 'A', 'oracle clean', '-', '->', '-') 30
+    ('same way', 'A', 'oracle clean', '60', '->', '-') 1
+    ('same way', 'A', 'oracle clean', 'err:MeetingUndecided:1', '->', '-') 10
+    ('same way', 'A', 'oracle clean', 'err:NonSimple:0', '->', '-') 1
+    ('same way', 'A', 'oracle clean', 'ok', '->', '-') 1
+    ('same way', 'E', 'oracle clean', '-', '->', '-') 14
+    ('same way', 'E', 'oracle clean', 'err:MeetingUndecided:1', '->', '-') 5
+    ('same way', 'E', 'oracle clean', 'err:NonSimple:0', '->', '-') 2
+    ('same way', 'E', 'oracle clean', 'ok', '->', '-') 4
+    ('same way', 'L', 'oracle clean', '-', '->', '-') 15
+    ('same way', 'L', 'oracle clean', 'ok', '->', '-') 9
+ lane Sym<Interval>
+    ('folds back', 'A', 'oracle clean', '-', '->', '-') 11
+    ('folds back', 'A', 'oracle clean', 'ok', '->', '-') 5
+    ('folds back', 'E', 'oracle clean', '-', '->', '-') 14
+    ('folds back', 'E', 'oracle clean', 'ok', '->', '-') 6
+    ('folds back', 'L', 'oracle clean', '-', '->', '-') 5
+    ('folds back', 'L', 'oracle clean', 'ok', '->', '-') 3
+    ('same way', 'A', 'oracle clean', '-', '->', '-') 30
+    ('same way', 'A', 'oracle clean', 'err:MeetingUndecided:1', '->', '-') 10
+    ('same way', 'A', 'oracle clean', 'err:NonSimple:0', '->', '-') 1
+    ('same way', 'A', 'oracle clean', 'ok', '->', '-') 2
+    ('same way', 'E', 'oracle clean', '-', '->', '-') 14
+    ('same way', 'E', 'oracle clean', 'err:MeetingUndecided:1', '->', '-') 5
+    ('same way', 'E', 'oracle clean', 'err:NonSimple:0', '->', '-') 2
+    ('same way', 'E', 'oracle clean', 'ok', '->', '-') 4
+    ('same way', 'L', 'oracle clean', '-', '->', '-') 15
+    ('same way', 'L', 'oracle clean', 'ok', '->', '-') 9
+ lanes disagree on ok/err at head: 216
+    ('l0', ['ok', '-', '-', '-']) {'kind': 'L', 'share': 1.7462867183790296, 'way': -1.0, 'q': 0.25, 'endr': 0.007534166562708137, 'bad': []}
+    ('l2', ['ok', '-', '-', '-']) {'kind': 'L', 'share': 1.2027254912564573, 'way': 1.0, 'q': 0.25, 'endr': 0.0493076145869094, 'bad': []}
+    ('l3', ['ok', '-', '-', '-']) {'kind': 'E', 'share': 0.5582420446563385, 'way': 1.0, 'q': 0.7655445718668272, 'endr': 4.201558117959744, 'bad': []}
+    ('l5', ['ok', '-', '-', '-']) {'kind': 'L', 'share': 1.0, 'way': 1.0, 'q': 0.1, 'endr': 2.3161659997302855, 'bad': []}
+    ('l7', ['ok', '-', '-', '-']) {'kind': 'A', 'share': 1.0, 'way': 1.0, 'q': 0.6733821932646431, 'endr': 1.81655994207516, 'bad': []}
+    ('l8', ['ok', '-', '-', '-']) {'kind': 'A', 'share': 1.0000000014039114, 'way': 1.0, 'q': 0.10000000000000002, 'endr': 27.69691892799118, 'bad': []}
+    ('l9', ['ok', '-', '-', '-']) {'kind': 'L', 'share': 0.9999999997877727, 'way': 1.0, 'q': 0.25, 'endr': 0.7337625437743444, 'bad': []}
+    ('l10', ['ok', '-', '-', '-']) {'kind': 'E', 'share': 1.0196441082784737, 'way': 1.0, 'q': 0.7500000000000001, 'endr': 0.062120637365395054, 'bad': []}
+    ('l11', ['ok', '-', '-', '-']) {'kind': 'A', 'share': 1.0, 'way': 1.0, 'q': 0.0514901706798033, 'endr': 0.006600711000873536, 'bad': []}
+    ('l12', ['ok', '-', '-', '-']) {'kind': 'E', 'share': 2.9813226740237675, 'way': 1.0, 'q': 0.9, 'endr': 3.1781772600549423, 'bad': []}
+    ('l13', ['ok', '-', '-', '-']) {'kind': 'E', 'share': 1.0, 'way': 1.0, 'q': 0.25, 'endr': 13.568842135306395, 'bad': []}
+    ('l14', ['ok', '-', '-', '-']) {'kind': 'L', 'share': 1.0, 'way': 1.0, 'q': 0.5, 'endr': 1.2810033324227958, 'bad': []}
+ f64 refusals with smooth: true:
+    ('same way', 'A', 'share 1', 'endr/eps 8e+08') 1
+    ('same way', 'E', 'share 1', 'endr/eps 4e+08') 1
+== eps 1e-6 250 loops; 9 that my oracle faults
+ lane f64
+    ('folds back', 'A', 'oracle clean', 'err:Escalated:0', '->', 'err:Escalated:0') 3
+    ('folds back', 'A', 'oracle clean', 'ok', '->', 'ok') 32
+    ('folds back', 'A', 'oracle faults', 'err:Escalated:0', '->', 'err:Escalated:0') 1
+    ('folds back', 'E', 'oracle clean', 'err:Escalated:0', '->', 'err:Escalated:0') 1
+    ('folds back', 'E', 'oracle clean', 'err:NonSimple:0', '->', 'err:NonSimple:0') 1
+    ('folds back', 'E', 'oracle clean', 'ok', '->', 'ok') 26
+    ('folds back', 'E', 'oracle faults', 'err:NonSimple:0', '->', 'err:NonSimple:0') 1
+    ('folds back', 'L', 'oracle clean', 'ok', '->', 'ok') 14
+    ('same way', 'A', 'oracle clean', 'err:Escalated:0', '->', 'err:Escalated:0') 18
+    ('same way', 'A', 'oracle clean', 'err:MeetingUndecided:1', '->', 'err:MeetingUndecided:1') 1
+    ('same way', 'A', 'oracle clean', 'err:MeetingUndecided:1', '->', 'err:NonSimple:0') 9
+    ('same way', 'A', 'oracle clean', 'err:MeetingUndecided:1', '->', 'ok') 35
+    ('same way', 'A', 'oracle clean', 'err:NonSimple:0', '->', 'err:NonSimple:0') 2
+    ('same way', 'A', 'oracle clean', 'ok', '->', 'ok') 13
+    ('same way', 'A', 'oracle faults', 'err:MeetingUndecided:1', '->', 'err:MeetingUnread:0') 1
+    ('same way', 'A', 'oracle faults', 'err:MeetingUndecided:1', '->', 'err:NonSimple:0') 3
+    ('same way', 'E', 'oracle clean', 'err:Escalated:0', '->', 'err:Escalated:0') 3
+    ('same way', 'E', 'oracle clean', 'err:MeetingUndecided:1', '->', 'err:MeetingUndecided:1') 2
+    ('same way', 'E', 'oracle clean', 'err:MeetingUndecided:1', '->', 'err:NonSimple:0') 7
+    ('same way', 'E', 'oracle clean', 'err:MeetingUndecided:1', '->', 'ok') 27
+    ('same way', 'E', 'oracle clean', 'err:MeetingUnread:0', '->', 'ok') 1
+    ('same way', 'E', 'oracle clean', 'err:NonSimple:0', '->', 'err:NonSimple:0') 3
+    ('same way', 'E', 'oracle clean', 'ok', '->', 'ok') 6
+    ('same way', 'E', 'oracle faults', 'err:MeetingUndecided:1', '->', 'err:MeetingUndecided:0') 1
+    ('same way', 'E', 'oracle faults', 'err:MeetingUndecided:1', '->', 'err:NonSimple:0') 1
+    ('same way', 'E', 'oracle faults', 'err:MeetingUnread:0', '->', 'err:NonSimple:0') 1
+    ('same way', 'L', 'oracle clean', 'err:Escalated:0', '->', 'err:Escalated:0') 1
+    ('same way', 'L', 'oracle clean', 'ok', '->', 'ok') 36
+ lane Interval
+    ('folds back', 'A', 'oracle clean', '-', '->', '-') 35
+    ('folds back', 'A', 'oracle faults', '-', '->', '-') 1
+    ('folds back', 'E', 'oracle clean', '-', '->', '-') 28
+    ('folds back', 'E', 'oracle faults', '-', '->', '-') 1
+    ('folds back', 'L', 'oracle clean', '-', '->', '-') 14
+    ('same way', 'A', 'oracle clean', '-', '->', '-') 78
+    ('same way', 'A', 'oracle faults', '-', '->', '-') 4
+    ('same way', 'E', 'oracle clean', '-', '->', '-') 49
+    ('same way', 'E', 'oracle faults', '-', '->', '-') 3
+    ('same way', 'L', 'oracle clean', '-', '->', '-') 37
+ lane Dual64
+    ('folds back', 'A', 'oracle clean', '-', '->', '-') 35
+    ('folds back', 'A', 'oracle faults', '-', '->', '-') 1
+    ('folds back', 'E', 'oracle clean', '-', '->', '-') 28
+    ('folds back', 'E', 'oracle faults', '-', '->', '-') 1
+    ('folds back', 'L', 'oracle clean', '-', '->', '-') 14
+    ('same way', 'A', 'oracle clean', '-', '->', '-') 78
+    ('same way', 'A', 'oracle faults', '-', '->', '-') 4
+    ('same way', 'E', 'oracle clean', '-', '->', '-') 49
+    ('same way', 'E', 'oracle faults', '-', '->', '-') 3
+    ('same way', 'L', 'oracle clean', '-', '->', '-') 37
+ lane Sym<Interval>
+    ('folds back', 'A', 'oracle clean', '-', '->', '-') 35
+    ('folds back', 'A', 'oracle faults', '-', '->', '-') 1
+    ('folds back', 'E', 'oracle clean', '-', '->', '-') 28
+    ('folds back', 'E', 'oracle faults', '-', '->', '-') 1
+    ('folds back', 'L', 'oracle clean', '-', '->', '-') 14
+    ('same way', 'A', 'oracle clean', '-', '->', '-') 78
+    ('same way', 'A', 'oracle faults', '-', '->', '-') 4
+    ('same way', 'E', 'oracle clean', '-', '->', '-') 49
+    ('same way', 'E', 'oracle faults', '-', '->', '-') 3
+    ('same way', 'L', 'oracle clean', '-', '->', '-') 37
+ lanes disagree on ok/err at head: 190
+    ('l0', ['ok', '-', '-', '-']) {'kind': 'L', 'share': 1.7462867183790296, 'way': -1.0, 'q': 0.25, 'endr': 0.007534166562708137, 'bad': []}
+    ('l2', ['ok', '-', '-', '-']) {'kind': 'L', 'share': 1.2027254912564573, 'way': 1.0, 'q': 0.25, 'endr': 0.0493076145869094, 'bad': []}
+    ('l3', ['ok', '-', '-', '-']) {'kind': 'E', 'share': 0.5582420446563385, 'way': 1.0, 'q': 0.7655445718668272, 'endr': 4.201558117959744, 'bad': []}
+    ('l5', ['ok', '-', '-', '-']) {'kind': 'L', 'share': 1.0, 'way': 1.0, 'q': 0.1, 'endr': 2.3161659997302855, 'bad': []}
+    ('l8', ['ok', '-', '-', '-']) {'kind': 'A', 'share': 1.0000000014039114, 'way': 1.0, 'q': 0.10000000000000002, 'endr': 27.69691892799118, 'bad': []}
+    ('l9', ['ok', '-', '-', '-']) {'kind': 'L', 'share': 0.9999999997877727, 'way': 1.0, 'q': 0.25, 'endr': 0.7337625437743444, 'bad': []}
+    ('l10', ['ok', '-', '-', '-']) {'kind': 'E', 'share': 1.0196441082784737, 'way': 1.0, 'q': 0.7500000000000001, 'endr': 0.062120637365395054, 'bad': []}
+    ('l12', ['ok', '-', '-', '-']) {'kind': 'E', 'share': 2.9813226740237675, 'way': 1.0, 'q': 0.9, 'endr': 3.1781772600549423, 'bad': []}
+    ('l13', ['ok', '-', '-', '-']) {'kind': 'E', 'share': 1.0, 'way': 1.0, 'q': 0.25, 'endr': 13.568842135306395, 'bad': []}
+    ('l14', ['ok', '-', '-', '-']) {'kind': 'L', 'share': 1.0, 'way': 1.0, 'q': 0.5, 'endr': 1.2810033324227958, 'bad': []}
+    ('l15', ['ok', '-', '-', '-']) {'kind': 'A', 'share': 1.0, 'way': 1.0, 'q': 0.5, 'endr': 0.04207534514773016, 'bad': []}
+    ('l16', ['ok', '-', '-', '-']) {'kind': 'A', 'share': 2.4244831334821524, 'way': -1.0, 'q': 0.9, 'endr': 0.4455128393018511, 'bad': []}
+ f64 refusals with smooth: true:
+    ('same way', 'A', 'share 1', 'endr/eps 8e+05') 1
+    ('same way', 'E', 'share 1', 'endr/eps 4e+05') 1
+    ('same way', 'E', 'share-1 6e-01', 'endr/eps 7e+03') 1
+== eps 1.37e-12 250 loops; 0 that my oracle faults
+ lane f64
+    ('folds back', 'A', 'oracle clean', 'ok', '->', 'ok') 36
+    ('folds back', 'E', 'oracle clean', 'err:NonSimple:0', '->', 'err:NonSimple:0') 2
+    ('folds back', 'E', 'oracle clean', 'ok', '->', 'ok') 27
+    ('folds back', 'L', 'oracle clean', 'ok', '->', 'ok') 14
+    ('same way', 'A', 'oracle clean', 'err:MeetingUndecided:1', '->', 'err:MeetingUndecided:1') 1
+    ('same way', 'A', 'oracle clean', 'err:MeetingUndecided:1', '->', 'err:NonSimple:0') 12
+    ('same way', 'A', 'oracle clean', 'err:MeetingUndecided:1', '->', 'ok') 46
+    ('same way', 'A', 'oracle clean', 'err:MeetingUnread:0', '->', 'ok') 1
+    ('same way', 'A', 'oracle clean', 'err:NonSimple:0', '->', 'err:NonSimple:0') 3
+    ('same way', 'A', 'oracle clean', 'ok', '->', 'ok') 19
+    ('same way', 'E', 'oracle clean', 'err:Escalated:0', '->', 'err:Escalated:0') 1
+    ('same way', 'E', 'oracle clean', 'err:MeetingUndecided:1', '->', 'err:MeetingUndecided:1') 1
+    ('same way', 'E', 'oracle clean', 'err:MeetingUndecided:1', '->', 'err:NonSimple:0') 7
+    ('same way', 'E', 'oracle clean', 'err:MeetingUndecided:1', '->', 'ok') 27
+    ('same way', 'E', 'oracle clean', 'err:NonSimple:0', '->', 'err:NonSimple:0') 6
+    ('same way', 'E', 'oracle clean', 'ok', '->', 'ok') 10
+    ('same way', 'L', 'oracle clean', 'ok', '->', 'ok') 37
+ lane Interval
+    ('folds back', 'A', 'oracle clean', '-', '->', '-') 36
+    ('folds back', 'E', 'oracle clean', '-', '->', '-') 29
+    ('folds back', 'L', 'oracle clean', '-', '->', '-') 14
+    ('same way', 'A', 'oracle clean', '-', '->', '-') 82
+    ('same way', 'E', 'oracle clean', '-', '->', '-') 52
+    ('same way', 'L', 'oracle clean', '-', '->', '-') 37
+ lane Dual64
+    ('folds back', 'A', 'oracle clean', '-', '->', '-') 36
+    ('folds back', 'E', 'oracle clean', '-', '->', '-') 29
+    ('folds back', 'L', 'oracle clean', '-', '->', '-') 14
+    ('same way', 'A', 'oracle clean', '-', '->', '-') 82
+    ('same way', 'E', 'oracle clean', '-', '->', '-') 52
+    ('same way', 'L', 'oracle clean', '-', '->', '-') 37
+ lane Sym<Interval>
+    ('folds back', 'A', 'oracle clean', '-', '->', '-') 36
+    ('folds back', 'E', 'oracle clean', '-', '->', '-') 29
+    ('folds back', 'L', 'oracle clean', '-', '->', '-') 14
+    ('same way', 'A', 'oracle clean', '-', '->', '-') 82
+    ('same way', 'E', 'oracle clean', '-', '->', '-') 52
+    ('same way', 'L', 'oracle clean', '-', '->', '-') 37
+ lanes disagree on ok/err at head: 217
+    ('l0', ['ok', '-', '-', '-']) {'kind': 'L', 'share': 1.7462867183790296, 'way': -1.0, 'q': 0.25, 'endr': 0.007534166562708137, 'bad': []}
+    ('l2', ['ok', '-', '-', '-']) {'kind': 'L', 'share': 1.2027254912564573, 'way': 1.0, 'q': 0.25, 'endr': 0.0493076145869094, 'bad': []}
+    ('l3', ['ok', '-', '-', '-']) {'kind': 'E', 'share': 0.5582420446563385, 'way': 1.0, 'q': 0.7655445718668272, 'endr': 4.201558117959744, 'bad': []}
+    ('l5', ['ok', '-', '-', '-']) {'kind': 'L', 'share': 1.0, 'way': 1.0, 'q': 0.1, 'endr': 2.3161659997302855, 'bad': []}
+    ('l7', ['ok', '-', '-', '-']) {'kind': 'A', 'share': 1.0, 'way': 1.0, 'q': 0.6733821932646431, 'endr': 1.81655994207516, 'bad': []}
+    ('l8', ['ok', '-', '-', '-']) {'kind': 'A', 'share': 1.0000000014039114, 'way': 1.0, 'q': 0.10000000000000002, 'endr': 27.69691892799118, 'bad': []}
+    ('l9', ['ok', '-', '-', '-']) {'kind': 'L', 'share': 0.9999999997877727, 'way': 1.0, 'q': 0.25, 'endr': 0.7337625437743444, 'bad': []}
+    ('l10', ['ok', '-', '-', '-']) {'kind': 'E', 'share': 1.0196441082784737, 'way': 1.0, 'q': 0.7500000000000001, 'endr': 0.062120637365395054, 'bad': []}
+    ('l11', ['ok', '-', '-', '-']) {'kind': 'A', 'share': 1.0, 'way': 1.0, 'q': 0.0514901706798033, 'endr': 0.006600711000873536, 'bad': []}
+    ('l12', ['ok', '-', '-', '-']) {'kind': 'E', 'share': 2.9813226740237675, 'way': 1.0, 'q': 0.9, 'endr': 3.1781772600549423, 'bad': []}
+    ('l13', ['ok', '-', '-', '-']) {'kind': 'E', 'share': 1.0, 'way': 1.0, 'q': 0.25, 'endr': 13.568842135306395, 'bad': []}
+    ('l14', ['ok', '-', '-', '-']) {'kind': 'L', 'share': 1.0, 'way': 1.0, 'q': 0.5, 'endr': 1.2810033324227958, 'bad': []}
+ f64 refusals with smooth: true:
+    ('same way', 'A', 'share 1', 'endr/eps 6e+11') 1
+    ('same way', 'E', 'share 1', 'endr/eps 3e+11') 1

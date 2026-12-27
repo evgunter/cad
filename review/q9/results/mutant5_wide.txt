@@ -1,0 +1,7 @@
+== mutant 5, geom-brep curve_pair:: (all of it)
+test curve_pair::arc_held_rows::two_arc_held_ellipses_through_one_point_meet ... FAILED
+test result: FAILED. 691 passed; 1 failed; 0 ignored; 0 measured; 3224 filtered out; finished in 187.40s
+rc 101
+== mutant 5, profile lib (all of it)
+test result: ok. 140 passed; 0 failed; 1 ignored; 0 measured; 1 filtered out; finished in 36.47s
+rc 0

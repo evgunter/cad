@@ -1,0 +1,9 @@
+== eps 1e-6
+test result: ok. 107 passed; 0 failed; 0 ignored; 0 measured; 3809 filtered out; finished in 97.14s
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 131 filtered out; finished in 64.26s
+test result: ok. 106 passed; 0 failed; 0 ignored; 0 measured; 855 filtered out; finished in 33.81s
+== eps 1.37e-12
+test result: ok. 107 passed; 0 failed; 0 ignored; 0 measured; 3809 filtered out; finished in 97.80s
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 131 filtered out; finished in 68.21s
+test result: ok. 106 passed; 0 failed; 0 ignored; 0 measured; 855 filtered out; finished in 33.42s
+finished

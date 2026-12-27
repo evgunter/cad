@@ -2,7 +2,7 @@
 usage: table.py <dump-before> <dump-after>"""
 import sys, struct, collections, json
 import numpy as np
-from geo import Seg, judge, shares
+from geo import Seg, judge, shares, crossings
 
 def unhx(w): return struct.unpack('>d', bytes.fromhex(w))[0]
 def parse(line):
@@ -44,7 +44,8 @@ for line in open(sys.argv[2]):
         sh = [('E', 'S')] if shared == 'ES' else []
         w, info = judge(segs[0], segs[1], sh, eps)
         tab[(src, 'newly clear', 'seg ' + seg)] += 1
-        if w: wrong.append((cid, seg, w))
+        xs = [x for x in crossings(segs[0], segs[1], sh, eps) if x[1] > 1.0]
+        if w or xs: wrong.append((cid, seg, w, xs[:3]))
     if seg == 'clear' and shared == 'ES':
         for when, r in (('before', was), ('after', now)):
             if r == 'refused':

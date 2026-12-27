@@ -1,0 +1,50 @@
+== loops_1e-9 250 loops
+   ('crosses', 'folds back', 'err:NonSimple:0', '->', 'err:NonSimple:0') 2
+   ('crosses', 'same way', 'err:MeetingUndecided:1', '->', 'err:MeetingUndecided:1') 2
+   ('crosses', 'same way', 'err:MeetingUndecided:1', '->', 'err:MeetingUnread:0') 1
+   ('crosses', 'same way', 'err:MeetingUndecided:1', '->', 'err:NonSimple:0') 19
+   ('crosses', 'same way', 'err:NonSimple:0', '->', 'err:NonSimple:0') 9
+   ('simple', 'folds back', 'err:Escalated:0', '->', 'err:Escalated:0') 1
+   ('simple', 'folds back', 'ok', '->', 'ok') 76
+   ('simple', 'same way', 'err:MeetingUndecided:1', '->', 'ok') 74
+   ('simple', 'same way', 'err:MeetingUnread:0', '->', 'ok') 2
+   ('simple', 'same way', 'ok', '->', 'ok') 64
+  ! ('l148', 'simple', 'folds back', 'A', 'share 2.96118952934 q 0.25 endr/eps 3.92e+06', 'err:Escalated:0', '->', 'err:Escalated:0:between loop 0 segment 0 and loop 0 segment 1, whether the path turns at this junction is undecided: margin 2.3386666806390585e-9 lies', [])
+== loops_1e-6 250 loops
+   ('crosses', 'same way', 'err:MeetingUndecided:1', '->', 'err:MeetingUndecided:0') 1
+   ('crosses', 'same way', 'err:MeetingUndecided:1', '->', 'err:MeetingUndecided:1') 3
+   ('crosses', 'same way', 'err:MeetingUndecided:1', '->', 'err:NonSimple:0') 10
+   ('crosses', 'same way', 'err:NonSimple:0', '->', 'err:NonSimple:0') 3
+   ('simple', 'folds back', 'err:Escalated:0', '->', 'err:Escalated:0') 2
+   ('simple', 'folds back', 'ok', '->', 'ok') 37
+   ('simple', 'same way', 'err:Escalated:0', '->', 'err:Escalated:0') 15
+   ('simple', 'same way', 'err:MeetingUndecided:1', '->', 'ok') 39
+   ('simple', 'same way', 'err:MeetingUnread:0', '->', 'ok') 1
+   ('simple', 'same way', 'ok', '->', 'ok') 33
+  ! ('l7', 'simple', 'same way', 'A', 'share 1 q 0.673 endr/eps 1.82e+06', 'err:Escalated:0', '->', 'err:Escalated:0:between loop 0 segment 0 and loop 0 segment 1, whether the path turns at this junction is undecided: margin 1.2306081031508803e-6 lies', [])
+  ! ('l11', 'simple', 'same way', 'A', 'share 1 q 0.0515 endr/eps 6.6e+03', 'err:Escalated:0', '->', 'err:Escalated:0:between loop 0 segment 1 and loop 0 segment 2, whether the path turns at this junction is undecided: margin 6.436707603632636e-6 lies ', [])
+  ! ('l17', 'simple', 'same way', 'E', 'share 1.87816382692 q 0.75 endr/eps 2.21e+04', 'err:Escalated:0', '->', 'err:Escalated:0:at loop 0 segment 1, whether a segment is straight or an arc is undecided: margin -2.460791663897376e-6 lies inside the ambiguity band', [])
+  ! ('l41', 'simple', 'same way', 'A', 'share 1 q 0.5 endr/eps 9.7e+03', 'err:Escalated:0', '->', 'err:Escalated:0:between loop 0 segment 0 and loop 0 segment 1, whether the path turns at this junction is undecided: margin 3.15309311029764e-6 lies i', [])
+  ! ('l68', 'simple', 'same way', 'A', 'share 0.999991729642 q 0.75 endr/eps 2.79e+06', 'err:Escalated:0', '->', 'err:Escalated:0:between loop 0 segment 0 and loop 0 segment 1, whether the path turns at this junction is undecided: margin 3.1031496939185388e-6 lies', [])
+  ! ('l73', 'simple', 'folds back', 'A', 'share 1 q 0.75 endr/eps 3.66e+04', 'err:Escalated:0', '->', 'err:Escalated:0:at loop 0 segment 1, whether a segment is straight or an arc is undecided: margin 5.477694210519891e-6 lies inside the ambiguity band ', [])
+  ! ('l75', 'simple', 'same way', 'A', 'share 1 q 0.25 endr/eps 1.03e+05', 'err:Escalated:0', '->', 'err:Escalated:0:at loop 0 segment 1, whether a segment is straight or an arc is undecided: margin -4.647239141684199e-6 lies inside the ambiguity band', [])
+  ! ('l79', 'simple', 'same way', 'A', 'share 0.966450391747 q 0.25 endr/eps 4.84e+05', 'err:Escalated:0', '->', 'err:Escalated:0:between loop 0 segment 0 and loop 0 segment 1, whether the path turns at this junction is undecided: margin 3.2450428611085864e-6 lies', [])
+  ! ('l82', 'simple', 'same way', 'A', 'share 0.966659982026 q 0.75 endr/eps 3.35e+05', 'err:Escalated:0', '->', 'err:Escalated:0:between loop 0 segment 0 and loop 0 segment 1, whether the path turns at this junction is undecided: margin 1.10021336939061e-6 lies i', [])
+  ! ('l95', 'simple', 'same way', 'A', 'share 1.16463615103 q 0.1 endr/eps 1.64e+06', 'err:Escalated:0', '->', 'err:Escalated:0:between loop 0 segment 0 and loop 0 segment 1, whether the path turns at this junction is undecided: margin 2.695424467230139e-6 lies ', [])
+  ! ('l98', 'simple', 'same way', 'A', 'share 1.19029651959 q 0.75 endr/eps 6.46e+04', 'err:Escalated:0', '->', 'err:Escalated:0:between loop 0 segment 1 and loop 0 segment 2, whether the path turns at this junction is undecided: margin 7.249969673032009e-6 lies ', [])
+  ! ('l106', 'simple', 'same way', 'A', 'share 1 q 0.25 endr/eps 2.59e+04', 'err:Escalated:0', '->', 'err:Escalated:0:at loop 0 segment 1, whether a segment is straight or an arc is undecided: margin -1.902827318754092e-6 lies inside the ambiguity band', [])
+  ! ('l111', 'simple', 'same way', 'A', 'share 1 q 0.5 endr/eps 5.96e+05', 'err:Escalated:0', '->', 'err:Escalated:0:at loop 0 segment 1, whether a segment is straight or an arc is undecided: margin 5.794850192490329e-6 lies inside the ambiguity band ', [])
+  ! ('l124', 'simple', 'same way', 'A', 'share 1 q 0.75 endr/eps 4.38e+05', 'err:Escalated:0', '->', 'err:Escalated:0:at loop 0 segment 1, whether a segment is straight or an arc is undecided: margin 1.8834178499055933e-6 lies inside the ambiguity band', [])
+  ! ('l126', 'simple', 'folds back', 'A', 'share 1 q 0.25 endr/eps 5.46e+05', 'err:Escalated:0', '->', 'err:Escalated:0:at loop 0 segment 1, whether a segment is straight or an arc is undecided: margin 2.9857845350414476e-6 lies inside the ambiguity band', [])
+  ! ('l127', 'simple', 'same way', 'A', 'share 1.00000120211 q 0.9 endr/eps 7.52e+04', 'err:Escalated:0', '->', 'err:Escalated:0:at loop 0 segment 1, whether a segment is straight or an arc is undecided: margin -1.672504456160126e-6 lies inside the ambiguity band', [])
+  ! ('l139', 'simple', 'same way', 'L', 'share 0.967773417949 q 0.00937 endr/eps 1.84e+07', 'err:Escalated:0', '->', 'err:Escalated:0:between loop 0 segment 1 and loop 0 segment 2, whether the path turns at this junction is undecided: margin 1.9700808276634983e-6 lies', [])
+== loops_1.37e-12 250 loops
+   ('crosses', 'folds back', 'err:NonSimple:0', '->', 'err:NonSimple:0') 2
+   ('crosses', 'same way', 'err:Escalated:0', '->', 'err:Escalated:0') 1
+   ('crosses', 'same way', 'err:MeetingUndecided:1', '->', 'err:MeetingUndecided:1') 2
+   ('crosses', 'same way', 'err:MeetingUndecided:1', '->', 'err:NonSimple:0') 19
+   ('crosses', 'same way', 'err:NonSimple:0', '->', 'err:NonSimple:0') 9
+   ('simple', 'folds back', 'ok', '->', 'ok') 77
+   ('simple', 'same way', 'err:MeetingUndecided:1', '->', 'ok') 73
+   ('simple', 'same way', 'err:MeetingUnread:0', '->', 'ok') 1
+   ('simple', 'same way', 'ok', '->', 'ok') 66
