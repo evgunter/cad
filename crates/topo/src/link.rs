@@ -7827,6 +7827,98 @@ mod tests {
         );
     }
 
+    /// **Each term of the bound on lost roots** ([`past_lost_roots`]), given
+    /// the roots by hand: a nearest point outside takes the square down by its
+    /// `bend`, a tie inside takes it up by its `drop` and to no more than its
+    /// `top`, a root that no member's least can be at gives nothing, and where
+    /// a nearest point may reach the boundary the ties inside count too. No
+    /// segment is known whose enclosure needs `bend`: its far end is read as
+    /// `x0 + (x1 − x0)`, wide enough to cover it, which this does not rest on.
+    #[test]
+    fn each_lost_root_takes_the_least_down_by_its_own_term() {
+        use geom_core::Interval;
+        use geom_core::test_support::RawEnds as _;
+        let of = |lo: f64, hi: f64| Interval::from_bounds(lo, hi);
+        let near = |bend: f64, lo: f64, hi: f64| LostRoot::Nearest {
+            piece: None,
+            bend: of(0.0, bend),
+            range: of(lo, hi),
+        };
+        let tie = |drop: f64, top: f64| LostRoot::Tie {
+            pieces: (TiePiece::TiedPlane(0), TiePiece::TiedPlane(1)),
+            drop: of(0.0, drop),
+            top: of(0.0, top),
+        };
+        let (out, inside, level) = (of(0.5, 0.6), of(-0.6, -0.5), of(-0.1, 0.1));
+        for (what, least, lost, low, owed) in [
+            ("none", out, vec![], 0.5, 0),
+            ("a nearest point", out, vec![near(0.09, 0.0, 1.0)], 0.4, 1),
+            (
+                "two of them",
+                out,
+                vec![near(0.05, 0.0, 1.0), near(0.04, 0.0, 1.0)],
+                0.4,
+                2,
+            ),
+            ("one farther off", out, vec![near(0.09, 0.5, 1.0)], 0.5, 0),
+            (
+                "one nearer than any",
+                out,
+                vec![near(0.09, 0.0, 0.1)],
+                0.5,
+                0,
+            ),
+            ("a tie, read outside", out, vec![tie(0.13, 1.0)], 0.5, 0),
+            (
+                "a nearest point that may meet the boundary, and a tie",
+                out,
+                vec![near(0.3, 0.0, 1.0), tie(0.04, 1.0)],
+                -0.2,
+                3,
+            ),
+            ("a tie", inside, vec![tie(0.13, 1.0)], -0.7, 2),
+            (
+                "two of them",
+                inside,
+                vec![tie(0.1, 1.0), tie(0.03, 1.0)],
+                -0.7,
+                4,
+            ),
+            (
+                "a tie under its top",
+                inside,
+                vec![tie(0.13, 0.4225)],
+                -0.65,
+                2,
+            ),
+            ("a tie less deep", inside, vec![tie(0.13, 0.2)], -0.6, 0),
+            (
+                "a nearest point, inside",
+                inside,
+                vec![near(0.09, 0.0, 1.0)],
+                -0.6,
+                0,
+            ),
+            (
+                "a tie, at the boundary",
+                level,
+                vec![tie(0.03, 1.0)],
+                -0.2,
+                2,
+            ),
+        ] {
+            let (got, pieces) = past_lost_roots(least, &lost);
+            assert!(
+                (got.lo() - low).abs() < 1e-12 && got.hi() == least.hi(),
+                "{what}: [{}, {}], not [{low}, {}]",
+                got.lo(),
+                got.hi(),
+                least.hi()
+            );
+            assert_eq!(pieces.len(), owed, "{what}: the pieces owed");
+        }
+    }
+
     /// **The link decides only through its doors** (S4 of `CONTACT-7`'s
     /// design). A levered reading of directions decides a verdict right
     /// wherever it is definite and wrong where its Zero is taken as one:
