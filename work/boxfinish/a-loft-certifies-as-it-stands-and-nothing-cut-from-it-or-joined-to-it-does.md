@@ -37,6 +37,8 @@ out of a 5 GB limit. The other 28:
 
 ## Run again (2026-12-27, main `86874631adc`)
 
+**With PR 11208, 30 of the 52 certify at every width tried, and 22 at none.** The table is from just before it.
+
 The 28, at ±1e-3 and ±1e-7 with 16 leaves, and what each needs. The other 24 certify at ±1e-3. The causes are the same at both widths but
 where it says so. "11433" is SECTARMS' PR 11433, a loft's flat wall stored as a plane, merged into that main in a throwaway tree.
 
@@ -44,7 +46,7 @@ where it says so. "11433" is SECTARMS' PR 11433, a loft's flat wall stored as a 
 |---|---|---|---|---|
 | 2 | top width in line with the section below (1) | certifies | certifies | |
 | 7 | the L (2) | certifies (PR 11024) | certifies | |
-| 2 | a corner square at the nominal alone (2), a spin about zero (1) | `CensusRead::EdgesParallel` open | the same | **that alone: closed by a trial, the three certify in one leaf on main.** **Certify since PR 11208** (main `047cc094a5f`), one leaf, ±1e-3 and ±1e-7. With 11433 they then part: see below |
+| 2 | a corner square at the nominal alone (2), a spin about zero (1) | `CensusRead::EdgesParallel` open | the same | **that alone: closed by a trial, the three certify in one leaf on main.** Closed by PR 11208: the three certify in one leaf at ±0.05, ±1e-3 and ±1e-7. With 11433 they then part: see below |
 | 3, 9 | an arc in a section (7), five sections (1) | a weight or a knot wider than a point | not run | INLANE's |
 | 1, 6 | the frustum: a block flush under, through the side, cut out (3) | `NoMarch`; `SplineFaceRead::RootOn` | certify, one leaf | 11433 |
 | 8 | the frustum on a slant (1) | `CompositeRead::RootOn` | certifies, one leaf | 11433 |
