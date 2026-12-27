@@ -5266,8 +5266,18 @@ failure-output = "immediate-final"
 #    0.25 s  topo boolean::sectors::one_run_rows::ends_apart_records_what_every_member_records (hosted gate, alone)
 #    0.25 s  topo boolean::section_cert::section_cert_rows::a_small_notch_in_a_torus_face_reads_out_at_every_size (hosted gate, alone)
 #    0.25 s  topo boolean::vtxfac::vtxfac_tied_solids_rows::a_long_edge_at_a_tied_reflex_corner_is_classed_as_at_a_flush_one (hosted gate, alone)
+#    1.93 s  topo boolean::shared_run_rows::a_bar_trimmed_twice_holds_turned_what_it_holds_upright (hosted gate, alone)
+#    1.34 s  topo boolean::shared_run_rows::a_strip_past_the_band_is_never_no_area (hosted gate, alone)
+#    0.91 s  topo boolean::shared_run_rows::a_run_of_a_boxed_length_answers_as_its_members (hosted gate, alone)
+#    0.78 s  topo boolean::shared_run_rows::a_plug_shares_nothing_with_its_ring (hosted gate, alone)
+#    0.33 s  topo boolean::shared_run_rows::two_faces_on_one_side_of_their_lines_share_area (hosted gate, alone)
 default-filter = """
 not (
+  (binary_id(topo) & test(=boolean::shared_run_rows::a_bar_trimmed_twice_holds_turned_what_it_holds_upright)) |
+  (binary_id(topo) & test(=boolean::shared_run_rows::a_strip_past_the_band_is_never_no_area)) |
+  (binary_id(topo) & test(=boolean::shared_run_rows::a_run_of_a_boxed_length_answers_as_its_members)) |
+  (binary_id(topo) & test(=boolean::shared_run_rows::a_plug_shares_nothing_with_its_ring)) |
+  (binary_id(topo) & test(=boolean::shared_run_rows::two_faces_on_one_side_of_their_lines_share_area)) |
   (binary_id(topo) & test(=census::two_edges_fuzz::two_drawn_edges_are_read_over_a_box_as_at_its_members)) |
   (binary_id(topo) & test(=boolean::sectors::one_run_rows::ends_apart_records_what_every_member_records)) |
   (binary_id(topo) & test(=boolean::section_cert::section_cert_rows::a_small_notch_in_a_torus_face_reads_out_at_every_size)) |
