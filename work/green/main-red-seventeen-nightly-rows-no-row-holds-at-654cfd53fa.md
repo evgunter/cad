@@ -74,3 +74,15 @@ Each run alone at the ε the nightly failed it, locally.
 
 None of these is bisected yet. The 12-26 nightly (`8ac85a28f17`) passed each,
 so the move is among the merges between the two nightlies.
+
+**Bracketing (round 13, partial).** On `44d334ab7a0` (#11753, the merge
+before ONEROUND's PR 11713, index 375 of the 441 merges between the
+nightlies), run alone at the ε above:
+
+- passes, so the move is at or after it: the rod-cap sector, the bored
+  triangle, the loft-cut brick, the torus lens, `p3`, the plate's moving hole;
+- fails already, so the move is between the 12-26 nightly and it: the clipped
+  belly, the tipped rod, the leaning piece, the hair-off wall, the cone pair's
+  lobes, the near-half-turn heading.
+
+The first six are next tried on PR 11713 itself (`57c015e2e1b`).
