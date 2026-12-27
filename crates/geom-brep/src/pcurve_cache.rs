@@ -16238,7 +16238,7 @@ const INCIDENCE_SAMPLES: u32 = 64;
 /// form is the distance from the sheet's whole revolved circle, which
 /// holds the sheet, so it bounds the sheet's from below: the one-sided
 /// reading [`incidence_over_span_as`] decides. A spheroid's is the
-/// distance to one of its points ([`crate::implicit::spheroid_distance_above`]), since a
+/// distance to one of its points ([`geom::cover::to_spheroid`]), since a
 /// carrier is read on the chart by it: from above by a thirtieth at most,
 /// at depths to half the least radius of curvature.
 fn chart_distance<T: Real>(surface: &Surface<T>, p: Point3<T>) -> T {
@@ -16273,9 +16273,7 @@ fn chart_distance<T: Real>(surface: &Surface<T>, p: Point3<T>) -> T {
             let (_, w) = crate::implicit::axial_radial(p, origin, axis);
             wall_gap(radius.get(), w)
         }
-        Surface::Spheroid { frame, radii } => {
-            crate::implicit::spheroid_distance_above(frame, radii, p)
-        }
+        Surface::Spheroid { frame, radii } => geom::cover::to_spheroid(frame, radii, p),
         Surface::Nurbs(_) | Surface::Approx(_) => {
             unreachable!("chart_distance: the incidence test reads a chart with a distance")
         }

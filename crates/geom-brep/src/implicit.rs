@@ -275,19 +275,6 @@ impl<T: Real> SpheroidForm<T> {
     }
 }
 
-/// **A point's distance from a spheroid, from above**
-/// ([`geom::cover::to_spheroid`]): what a point is read on the spheroid by.
-/// The distance itself may be less, by a thirtieth of it at most at depths to
-/// half the least radius of curvature.
-pub fn spheroid_distance_above<T: Real>(
-    frame: geom::Frame<T>,
-    radii: geom::SpheroidRadii<T>,
-    p: Point3<T>,
-) -> T {
-    let (h, w) = axial_radial(p, frame.origin(), frame.axis());
-    geom::cover::to_spheroid(radii, w.norm(), h)
-}
-
 /// The linearized implicit residual of `p` against `s`, in meters (the
 /// module-doc table). Zero on the surface; agrees with the signed
 /// distance to first order near it. Total: poison in, poison out; a
@@ -2021,7 +2008,7 @@ mod tests {
             let (least, most) = (a.min(c), a.max(c));
             let at = |rho: f64, z: f64| {
                 let p = frame.origin() + frame.u_ref() * rho + frame.axis() * z;
-                spheroid_distance_above(frame, radii, p)
+                geom::cover::to_spheroid(frame, radii, p)
             };
             assert!((at(0.0, 0.0) - least).abs() <= 1e-14 * most, "({a}, {c})");
             for i in 0..=8 {
@@ -2040,7 +2027,7 @@ mod tests {
             for v in latitudes() {
                 for share in [-0.5, -0.1, -1e-3, 1e-3, 0.1, 0.5] {
                     let d = share * bend;
-                    let got = spheroid_distance_above(
+                    let got = geom::cover::to_spheroid(
                         frame,
                         radii,
                         s.eval(0.7, v) + s.normal(0.7, v) * d,

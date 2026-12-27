@@ -78,6 +78,7 @@
 //!
 //! Its home follows `[topo.homes]` (`crates/topo/README.md`).
 
+use geom::cover::to_spheroid;
 use geom_brep::{CarrierDesc, OutwardNormal, PlaneDesc};
 use geom_core::decision::Escalation;
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, Vec3};
@@ -533,7 +534,7 @@ pub(crate) fn face_outward_normal_or_why<T: Decide>(
         // Its gradient off the surface is no measure of the way to it, so its
         // distance is asked, from above.
         &geom::Surface::Spheroid { frame, radii } => {
-            let off = Margin::of(geom_brep::spheroid_distance_above(frame, radii, p));
+            let off = Margin::of(to_spheroid(frame, radii, p));
             match decide(FaceNormalRead::OnChart, off, band) {
                 Ok(Sign::Zero) => Ok(Ok(geom_brep::implicit_outward_normal(
                     surface,

@@ -197,7 +197,7 @@ impl<T: Decide> SpheroidFaceRegion<T> {
         let q = self.onto.point(p);
         match self.image.contains_beside(q, &placed, band)? {
             Some(inside) => Ok(Some(inside)),
-            None => Err(self.image_on_an_edge(q, band)),
+            None => self.image_on_an_edge(q, band),
         }
     }
 
@@ -270,7 +270,7 @@ impl<T: Decide> SpheroidFaceRegion<T> {
     /// The refusal of a point clear of every edge whose image `q` is read on
     /// the images' boundary: how near the images come to it, which is less
     /// than the edges come to the point, and in the band.
-    fn image_on_an_edge(&self, q: Point3<T>, band: Band) -> RegionRefusal
+    fn image_on_an_edge(&self, q: Point3<T>, band: Band) -> Result<Option<bool>, RegionRefusal>
     where
         T: geom::StoresFoot,
     {
@@ -280,11 +280,10 @@ impl<T: Decide> SpheroidFaceRegion<T> {
         };
         let least = self.image.edges().iter().map(near).reduce(T::min);
         let margin = Margin::of(least.unwrap_or_else(T::zero));
-        match decide_positive(SphereRegionRead::ImageClear, margin, band) {
-            Err(diag) => RegionRefusal::Escalated(diag.erased()),
-            // The image reader's boundary and this distance part by rounding.
-            Ok(()) => RegionRefusal::RayExhausted,
-        }
+        decide_positive(SphereRegionRead::ImageClear, margin, band)
+            .map_err(|diag| RegionRefusal::Escalated(diag.erased()))?;
+        // The image reader's boundary and this distance part by rounding.
+        Err(RegionRefusal::RayExhausted)
     }
 
     /// A point of the face, or near it, that a ray may be aimed at: the image

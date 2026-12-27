@@ -245,8 +245,6 @@ pub fn off_spheroid<T: Real>(radii: crate::SpheroidRadii<T>, rho_sq: T, h: T) ->
 
 /// **A point's distance from a spheroid of `radii`, from above**: its
 /// distance to one of the spheroid's points, by which it is no farther.
-/// `rho` is its distance from the axis and `h` its height along it from the
-/// centre.
 ///
 /// The point read to is a foot by one step. With `G = (ρ²/a² + h²/c² − 1)/2`,
 /// the step `p − ∇G·G/|∇G|²` lands within the second order of the foot, and
@@ -259,7 +257,14 @@ pub fn off_spheroid<T: Real>(radii: crate::SpheroidRadii<T>, rho_sq: T, h: T) ->
 /// spheroid, the point read to is the nearer of a pole and an equator's
 /// point, so the centre has a reading too. Those depths' points are at least
 /// half way out.
-pub fn to_spheroid<T: Real>(radii: crate::SpheroidRadii<T>, rho: T, h: T) -> T {
+pub fn to_spheroid<T: Real>(
+    frame: crate::Frame<T>,
+    radii: crate::SpheroidRadii<T>,
+    p: Point3<T>,
+) -> T {
+    let (q, axis) = (p - frame.origin(), frame.axis());
+    let h = q.dot(axis);
+    let rho = (q - axis * h).norm();
     let (one, half, least_out) = (T::one(), T::from_f64(0.5), T::from_f64(0.25));
     let (a, c) = (radii.equatorial_radius(), radii.polar_radius());
     // How far out from the centre, the spheroid at one.

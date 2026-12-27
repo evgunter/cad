@@ -14,6 +14,7 @@
 //! chord, a circle or ellipse arc is crossed on its conic, and a spiric
 //! or spline arc piece by piece on its own carrier.
 
+use geom::cover::to_spheroid;
 use geom_brep::recourse::{LeverOnly, Reading, RefusedArm};
 use geom_core::k_stats::{Magnitude, decide_magnitude_reported};
 use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, Point3, Sign, Vec3};
@@ -1417,7 +1418,7 @@ fn curved_interior_placement<T: geom_brep::ScalarLanes>(
         // From above: a point is on the spheroid where one of its points is
         // within the band.
         geom::Surface::Spheroid { frame, radii } => {
-            let elevation = geom_brep::spheroid_distance_above(frame, radii, q);
+            let elevation = to_spheroid(frame, radii, q);
             ruled_face_containment(body, face, elevation, q, band, asked)
         }
         geom::Surface::Torus { .. } | geom::Surface::Spindle { .. } => {

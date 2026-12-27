@@ -5136,16 +5136,6 @@ fn globe(surface: &Surface<Interval>) -> bool {
     matches!(surface, Surface::Sphere { .. } | Surface::Spheroid { .. })
 }
 
-/// **The most that a radian of a [`globe`]'s chart moves a point**: a
-/// sphere's radius, a spheroid's greater one.
-fn turn_lever<T: Real>(surface: &Surface<T>) -> Option<T> {
-    match surface {
-        Surface::Sphere { radius, .. } => Some(radius.get()),
-        Surface::Spheroid { radii, .. } => Some(radii.greatest()),
-        _ => None,
-    }
-}
-
 /// **How far from its pole a [`globe`]'s cap reaches**, its reach read as
 /// `outset` by [`cover::ChartChannels::of`]: on a spheroid that is the reach
 /// on the sphere of its lesser radius, which it is a stretch of by at most
@@ -5206,7 +5196,11 @@ fn one_sphere<T: Real>(
     // `LocalMemo::frontier` checks the kind too, for its reader's domain,
     // so either check alone declines; this one is what the argument rests
     // on.
-    let Some(radius) = turn_lever(&x.surface) else {
+    if !globe(&x.surface) {
+        return false;
+    }
+    // The most that a radian of the chart moves a point.
+    let Some(radius) = geom::cover::own_size(&x.surface) else {
         return false;
     };
     let (Some(fa), Some(fb)) = (
@@ -11026,7 +11020,7 @@ mod buried_rows {
     }
 
     /// **A spheroid's chart levers hold its lengths**: a step of the chart
-    /// moves a point by no more than [`super::turn_lever`] of it, and each
+    /// moves a point by no more than its [`geom::cover::own_size`], and each
     /// point as far from the pole as a cap's rim, on the sphere of its lesser
     /// radius, is within [`super::cap_outset`] of the pole, long and flat.
     ///
@@ -11039,7 +11033,7 @@ mod buried_rows {
                 frame,
                 radii: geom::SpheroidRadii::fixture(a, c, tol()),
             };
-            let lever = super::turn_lever(&surface).unwrap();
+            let lever = geom::cover::own_size(&surface).unwrap();
             let least = a.min(c);
             for i in -8..=8 {
                 let v = f64::from(i) * core::f64::consts::FRAC_PI_2 / 8.0;
