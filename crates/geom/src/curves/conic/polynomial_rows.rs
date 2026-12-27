@@ -46,7 +46,7 @@ fn beside(k: &dyn Conic<f64>) -> (Point3<f64>, UnitVec3<f64>) {
     let p = k.point_at(0.0);
     (
         p + Vec3::new(0.31, -0.22, 0.17),
-        UnitVec3::squared(Vec3::new(0.2, 0.9, -0.4)),
+        UnitVec3::along(Vec3::new(0.2, 0.9, -0.4)),
     )
 }
 

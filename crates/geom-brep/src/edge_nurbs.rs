@@ -96,7 +96,7 @@ use crate::{ChartAxis, ChartLine};
 use geom::{Curve3, NurbsCurve2, NurbsCurve3};
 use geom::{NurbsSurface, Surface};
 use geom_core::decision::Escalation;
-use geom_core::k_stats::{Miss, decide_miss};
+use geom_core::k_stats::{Apart, decide_apart};
 use geom_core::solved::NetLift;
 use geom_core::spline::{KnotVector, SpanLocate, SplineError};
 use geom_core::{
@@ -3176,25 +3176,27 @@ pub(crate) fn end_undecided<T: Decide>(
 }
 
 /// Limb 2's measured miss at a break: a certified floor on the
-/// carrier's distance from the operand, asked whether it shows a miss.
+/// carrier's distance from the operand, asked whether it shows a miss. One
+/// that shows none and lies past ε leaves nothing for the upper bound to
+/// show, and refuses on the measured value.
 fn measured_miss<T: Decide>(
     operand: geom::SurfaceKind,
     floor: f64,
     band: Band,
 ) -> Result<(), AnalyticRung3Refusal> {
-    match decide_miss(
-        SectionLimbRead::HullValue,
-        geom_core::Margin::<T>::floor(floor),
-        band,
-    ) {
-        Ok(Miss::NotShown) => Ok(()),
-        Ok(Miss::Shown(margin)) => Err(AnalyticRung3Refusal::Limb { operand, margin }),
-        Err(cause) => Err(AnalyticRung3Refusal::Escalated {
+    let floor = geom_core::DistanceFloor::<T, _>::bound(floor);
+    let cause = match decide_apart(SectionLimbRead::HullValue, floor, band) {
+        Ok(Apart::Shown(margin)) => return Err(AnalyticRung3Refusal::Limb { operand, margin }),
+        Ok(Apart::NotShown(short)) => short.escalate_past_zero(),
+        Err(cause) => Some(cause.erased()),
+    };
+    cause.map_or(Ok(()), |cause| {
+        Err(AnalyticRung3Refusal::Escalated {
             operand: Some(operand),
             limb: Rung3Limb::HullValue,
-            cause: cause.erased(),
-        }),
-    }
+            cause,
+        })
+    })
 }
 
 /// Limb 2's upper bound over the edge's interval: it clears the band, or
@@ -5303,7 +5305,7 @@ mod tests {
             };
             let line = geom::Curve3::line(
                 point(0.0, 0.0, a),
-                geom_core::UnitVec3::checked(direction(1.0, 0.0, 0.0)),
+                geom_core::UnitVec3::along(direction(1.0, 0.0, 0.0)),
             );
             analytic_edge_limbs(&line, (lit(0.0), lit(1.0)), &floor, &wall(), band)
         });
@@ -5387,7 +5389,7 @@ mod tests {
             };
             let line = geom::Curve3::line(
                 point(0.0, 0.0, a),
-                geom_core::UnitVec3::checked(direction(1.0, 0.0, 0.0)),
+                geom_core::UnitVec3::along(direction(1.0, 0.0, 0.0)),
             );
             analytic_edge_limbs(&line, (lit(0.0), lit(1.0)), &floor, &wall(), band)
         });
@@ -5440,17 +5442,17 @@ mod tests {
                 ]
                 .map(at);
                 let sides = [corners[1] - corners[0], corners[2] - corners[0]];
-                let face = geom_core::UnitVec3::squared(sides[0].cross(sides[1]));
+                let face = geom_core::UnitVec3::along(sides[0].cross(sides[1]));
                 let lean = at([
                     0.324_717_957_244_746,
                     0.259_921_049_894_873_2,
                     0.902_585_092_994_045_7,
                 ]);
-                let cut = geom_core::UnitVec3::squared(lean - geom_core::Point3::origin());
+                let cut = geom_core::UnitVec3::along(lean - geom_core::Point3::origin());
                 let through = corners[0] + geom_core::Vec3::unit_z() * $a;
                 let [near, far] = [0, 1].map(|i| (corners[i] - through).dot(cut.get()));
                 let start = corners[0] + sides[0] * (near / (near - far));
-                let along = geom_core::UnitVec3::squared(face.get().cross(cut.get()));
+                let along = geom_core::UnitVec3::along(face.get().cross(cut.get()));
                 let planes =
                     [(corners[0], face), (through, cut)].map(|(o, n)| geom::Surface::Plane {
                         frame: geom::Frame::new(o, n.get(), along.get()),
@@ -5507,7 +5509,7 @@ mod tests {
                 };
                 let start = geom_core::Point3::new(lit(0.8) * a, lit(0.6) * a, lit(0.0));
                 let dir = direction(0.8 + 0.6 * slope, 0.6 - 0.8 * slope, 0.0);
-                let line = geom::Curve3::line(start, geom_core::UnitVec3::checked(dir));
+                let line = geom::Curve3::line(start, geom_core::UnitVec3::along(dir));
                 analytic_edge_limbs(&line, (lit(from), lit(to)), &plane, &plane, band)
             });
             result

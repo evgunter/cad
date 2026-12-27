@@ -1237,7 +1237,7 @@ type BladeFrame<S> = (Vec3<S>, Vec3<S>, Vec3<S>);
 /// [`axis_frame`] keeps the tangent and yields `up` to it.
 fn blade_frame<S: Scalar>(dir: Vec3<S>, up: Vec3<S>, tol: Tol) -> BladeFrame<S> {
     let f = axis_frame(Point3::origin(), dir, up, tol);
-    let (d, v) = (f.w().get(), f.u().get());
+    let (d, v) = (f.linear().c2, f.linear().c0);
     (d, v, v.cross(d))
 }
 

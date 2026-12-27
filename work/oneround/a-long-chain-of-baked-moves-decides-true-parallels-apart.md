@@ -6,7 +6,7 @@ status: open
 opened: 2026-12-11
 priority: P3
 cost: M
-refs: [8299]
+refs: [8299, 9965]
 ---
 
 
@@ -34,3 +34,37 @@ against holding it as a placement (`Framed`'s map), and whether any
 workflow reaches hundreds of baked moves. Banded P3: a wrong decision
 that needs a long chain at the smallest admitted tolerance over the
 largest arm.
+
+## One motion repeated refuses its own lines (2026-12-26)
+
+A line's direction is a unit vector after every move and its span never
+changes (`crates/geom-core/README.md`, "A stored direction"), while its
+vertices take the few roundings by which the motion's matrix is off a
+rotation. A chain of drawn motions averages those out. One motion
+repeated adds them up, and the line's end leaves its vertex.
+
+Measured by the review of `oneround/stored-direction`: bricks 3 m × 2 m
+by the length given, each turned by one drawn rotation again and again,
+30 rotations. "Before" rescaled a line's span by the length that its
+direction's image was divided by, so the line took the stretch too.
+
+| ε (m) | Brick | Moves | Worst end off its vertex, before / with the rule (m) | Valid of 30, before / with |
+|---|---|---|---|---|
+| 1.37e-12 | 200 m | 300 | 7.6e-13 / 3.2e-12 | 30 / 16 |
+| 1.37e-12 | 600 m | 100 | 1.2e-12 / 6.3e-12 | 29 / 7 |
+| 1.37e-12 | 1000 m | 30 | 1.0e-12 / 1.9e-12 | 30 / 20 |
+| 1.37e-12 | 1000 m | 100 | 1.9e-12 / 6.3e-12 | 19 / 2 |
+| 1.37e-12 | cube, 1132 m | 30 | 1.4e-12 / 2.7e-12 | 28 / 19 |
+| 1e-11 | 600 m | 300 | 2.0e-12 / 1.8e-11 | 30 / 25 |
+| 1e-11 | 1000 m | 300 | 2.9e-12 / 1.9e-11 | 30 / 18 |
+| 1e-11 | cube, 1132 m | 300 | 5.0e-12 / 3.2e-11 | 30 / 21 |
+
+At ε = 1e-9 and 1e-6 no verdict moves: six bricks in five rotations each
+are valid after 10,000 moves, their worst end 5.2e-10 m off. A finished 1 km
+beam with a notch cut out of it, turned at the least ε, still finishes in
+13 of 20 poses after 30 moves (20 before) and in 0 after 100 (11 before).
+
+A wrong refusal, never a wrong answer, and only from a long chain of one
+motion near the least ε. A row holds the drift to the moves times the
+length times half an ulp; the worst it reads is two thirds of that
+(`a_brick_moved_by_one_motion_many_times_keeps_its_ends`).

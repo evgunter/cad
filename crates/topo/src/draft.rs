@@ -1493,7 +1493,7 @@ fn turned<T: geom_brep::ScalarLanes>(
         return Err(DraftError::MeetsNeutral { wall });
     }
 
-    let outward = UnitVec3::checked(after);
+    let outward = UnitVec3::along(after);
     let axis = if record.sense.same_sense() {
         outward
     } else {
@@ -2212,7 +2212,10 @@ impl<'b, T: geom_brep::ScalarLanes + crate::props::AtRestPolicy> Beside<'b, T> {
                 },
                 V::Undecided { source } => undecided(source),
                 V::Fault { what } | V::Unsupported { what } => self.unserved(cell, L::Method(what)),
-                V::Unread { .. } | V::Unstored { .. } => self.unserved(
+                V::Unread { .. }
+                | V::Unstored { .. }
+                | V::PathUnread { .. }
+                | V::ReturnUnread { .. } => self.unserved(
                     cell,
                     L::Method("where a corner of it lands could not be read"),
                 ),
