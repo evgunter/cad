@@ -5918,6 +5918,10 @@ impl<T: Real> Real for Sym<T> {
         Self::posed_unit_along(v)
     }
 
+    fn cross_of_units(u: [Self; 3], v: [Self; 3]) -> [Self; 3] {
+        Self::posed_cross_of_units(u, v)
+    }
+
     fn quartic_sign_algebra(p: Self, q_hat: Self, s: Self) -> [Self; 2] {
         Self::posed_quartic(p, q_hat, s)
     }
@@ -9038,6 +9042,13 @@ mod reading_rows {
                     Sym::unit_along(q)
                         .into_iter()
                         .zip(crate::real::plain_unit_along(q))
+                        .all(|(r, m)| proven_zero(r - m)),
+                ),
+                (
+                    "cross_of_units",
+                    Sym::cross_of_units(turn[0], turn[1])
+                        .into_iter()
+                        .zip(crate::real::plain_cross(turn[0], turn[1]))
                         .all(|(r, m)| proven_zero(r - m)),
                 ),
                 (
