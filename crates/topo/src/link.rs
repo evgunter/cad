@@ -1384,7 +1384,7 @@ pub(crate) struct Cone<T: Real, R = Point3<T>> {
 /// half a turn apart, each a direction with the extent it is read over
 /// at both bounds ([`Dir`]): a bound's own, or for a line cone's
 /// opposite ray the extent of the ray it mirrors
-/// ([`crate::boolean::sectors::line_fans`]) — what a [`Sector`] is built
+/// (`crate::boolean::sectors::line_fans`) — what a [`Sector`] is built
 /// from by [`Cone::gathered`].
 #[derive(geom_core::MapScalar)]
 pub(crate) struct Fan<T: Real> {

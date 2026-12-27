@@ -3774,8 +3774,23 @@ fn read_every_key(body: &Body<f64>, capture: &PanicCapture) -> Exposure {
             }
         });
     }
+    // The split takes a finished body and reads its cells alone, so the torn
+    // one stands in a finished one's place.
+    thread_local! {
+        static FINISHED: crate::AtRestBody<f64> = crate::test_support::finished(
+            "a brick",
+            crate::test_support_fixtures::brick::<f64>(
+                (0.0, 1.0),
+                (0.0, 1.0),
+                (0.0, 1.0),
+                Tol::witness(),
+            ),
+            Tol::witness(),
+        );
+    }
+    let torn = FINISHED.with(|b| crate::validate::unconfirmed::restated(b, body.clone()));
     judge_read(capture, &mut census, "split_reduce", || {
-        Ok(crate::splitting::reduce(body, &plane, Tol::witness()).is_ok())
+        Ok(crate::split_reduce(&torn, &plane, Tol::witness()).is_ok())
     });
     census
 }
