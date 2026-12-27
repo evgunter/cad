@@ -545,14 +545,17 @@ impl<T: Real> PoleEnd<T> {
     /// How far `[t0, t1]` reaches past the turn on which the sine keeps
     /// [`Self::sign`]: `[t_p, t_p + 2π]` leaving, `[t_p − 2π, t_p]`
     /// arriving.
-    fn reach_past(self, (t0, t1): (T, T)) -> T {
+    fn reach_past(self, (t0, t1): (T, T)) -> T
+    where
+        T: Decide,
+    {
         let turn = super::Period::<T>::angle().length();
         let (lo, hi) = if self.leaves {
             (self.at, self.at + turn)
         } else {
             (self.at - turn, self.at)
         };
-        (lo - t0).max(T::zero()) + (t1 - hi).max(T::zero())
+        super::escape(lo - t0) + super::escape(t1 - hi)
     }
 
     /// The pole's parameter.
@@ -1209,7 +1212,7 @@ pub(super) fn held_param<T: SpanLocate>(knots: &geom_core::spline::Knots<T>, v: 
 /// knot it is the span starting there, whose closure holds the point.
 pub fn piece_controls<T: SpanLocate>(net: &NurbsCurve3<T>, piece: ParamRange) -> Vec<(Vec3<T>, T)> {
     let homogeneous = |i: usize| {
-        let (c, w) = (net.control()[i], net.weights()[i]);
+        let (c, w) = (net.control()[i], net.held_weights()[i]);
         [c.x * w, c.y * w, c.z * w, w]
     };
     net_controls_over(net.knot_values(), piece, homogeneous)
@@ -1228,7 +1231,7 @@ pub(crate) fn image_controls_over<T: SpanLocate>(
     range: ParamRange,
 ) -> Option<Vec<Point2<T>>> {
     let homogeneous = |i: usize| {
-        let (c, w) = (image.control()[i], image.weights()[i]);
+        let (c, w) = (image.control()[i], image.held_weights()[i]);
         [c.x * w, c.y * w, w]
     };
     Some(
@@ -2034,7 +2037,7 @@ impl<T: SpanLocate> ProjectedImage<T> {
                     })
                 } else {
                     let homogeneous = |i: usize| {
-                        let (c, w) = (net.control()[i], net.weights()[i]);
+                        let (c, w) = (net.control()[i], net.held_weights()[i]);
                         [c.x * w, c.y * w, c.z * w, w]
                     };
                     let stretches = net_stretches_over(net.knot_values(), part, homogeneous)
@@ -4235,7 +4238,7 @@ fn apex_reading<T: Decide>(
         fidelity = fidelity.max((Held::read(T::one()) + part * s) * d);
     }
     // ---- The pole term: the apex controls' radial parts. ----
-    let w = net.weights();
+    let w = net.held_weights();
     let w_min = w[1..].iter().fold(w[0], |m, &x| m.min(x));
     let controls = net.control();
     let ends = [
@@ -4979,7 +4982,7 @@ pub(super) fn projected_envelope<T: Decide>(
                     // `e[2]`, the chart's frame axis, as the witness it is.
                     dir: surface
                         .frame()
-                        .map_or_else(|| UnitVec3::squared(e[2]), |f| f.axis_unit()),
+                        .map_or_else(|| UnitVec3::along(e[2]), |f| f.axis_unit()),
                 },
             ));
             let rho_floor = (rho_twin - d).max(T::zero());
@@ -5337,9 +5340,12 @@ pub(super) fn run_projected_checks<T: Decide>(
             // The structure is the carrier's, exactly (C6): one knot
             // vector and one weight vector, so the stored net and the
             // carrier's differ control point for control point.
-            if net.knots_f64_interim() != c.knots_f64_interim()
-                || net.weights_f64_interim() != c.weights_f64_interim()
-            {
+            // Weights that are not numbers are not shown to be one vector.
+            let one_vector = match (net.point_weights(), c.point_weights()) {
+                (Some(net), Some(c)) => net == c,
+                _ => false,
+            };
+            if net.knots_f64_interim() != c.knots_f64_interim() || !one_vector {
                 return Err(refuse(
                     "the stored net's knots or weights are not the carrier's",
                 ));

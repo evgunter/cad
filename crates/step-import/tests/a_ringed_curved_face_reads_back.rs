@@ -587,10 +587,8 @@ fn rod_about_y(r: f64, h: f64) -> AtRestBody<f64> {
 /// parameter of the spline it stores where the loop runs that spline back:
 /// the cut then lands inside the edge.
 ///
-/// At a coarse ε the bodies refuse at a section read in the band
-/// (`an-edges-section-is-cut-at-the-edges-own-end-and-refuses-at-some-bands`),
-/// and the refusal is what is held there. At a finer one the marches of the
-/// kernel's own booleans take many minutes, and nothing is read.
+/// At an ε below 1e-9 the marches of the kernel's own booleans take many
+/// minutes, and nothing is read.
 #[test]
 fn a_split_marched_loop_reads_back_in_either_sense() {
     if tol().get().eps < 1e-9 {
@@ -612,15 +610,6 @@ fn a_split_marched_loop_reads_back_in_either_sense() {
         ("a slotted rod bored", cut(&thick, &slotted)),
     ] {
         let text = exported(&native);
-        if tol().get().eps > 1e-9 {
-            let said = read(&text).expect_err(what);
-            assert!(
-                said.contains("(step_import::Reading::EdgeSection) lies in the band")
-                    && said.contains("much smaller"),
-                "{what}: {said}"
-            );
-            continue;
-        }
         let read = reads_back_counted(what, &native, &text);
         holds_the_volume(what, &read, &native);
     }
@@ -671,7 +660,7 @@ fn holds_the_volume(what: &str, read: &Body<f64>, native: &Body<f64>) {
 
 /// **A pipe pocketed at its bend**: a ring in a torus wall whose ends are
 /// the circles it shares with the straight legs' walls, tangent along them
-/// ([`geom_brep::shared_section_circle`]). The tool turns about the bend's
+/// ([`geom_brep::CurveKind::Leg`]). The tool turns about the bend's
 /// own axis, so the ring is circles.
 #[test]
 fn a_pocketed_bend_of_a_pipe_reads_back() {

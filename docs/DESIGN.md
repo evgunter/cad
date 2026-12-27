@@ -304,7 +304,8 @@ them is a defect.
 | What a decision may do with its answer | lane choice or structural act | [verdicts.consumers] |
 | A refusal's recourse | one per decision, carried by the failure as data; its words are rendered from that | [tolerance.recourse] |
 | Topology construction | the Euler operators | [topology.operators] |
-| A vertex's neighbourhood cut by a surface | `topo::star` | [one-way] |
+| What a solid holds at a point, and how two solids meet there | the solid's link, `topo::link` | [intrinsic.meaning], [one-way] |
+| The walk round one vertex, and the null edges minted there | `topo::star` | [one-way] |
 | A cavity's birth | `topo::insert_void` | [topology.conventions] |
 | A body's at-rest validity | the scalar's `finish`, for native and imported bodies alike | [topology.tiers], [import] |
 | Contact records across an op | one lineage, one carry | [topology.records] |
@@ -324,6 +325,18 @@ them is a defect.
 | Which document a held value is of | the identity it carries, never its node ids | [assemblies.pairing] |
 | A document's validity | `persist::check::validate_document`, at save and at load | [engineering] |
 | The frontier | refusals whose standing is `Refusal::Unbuilt` | [failure] |
+
+**What a solid holds at a point is read whole, and from the solid
+alone.** It is the solid's *link* there: which directions from the point
+lead into its material, which lie in each of its faces, and which run
+along its edges. It is the same however many vertices stand at the point,
+and no direction that the kernel chose has a part in it. Today a face's
+part of a link is a set of arcs, each from one of the face's edges to the
+next. *Not yet in the operations*, which read a face by its corner at one
+vertex
+(`work/boxfinish/a-boolean-at-a-point-where-a-face-touches-itself-refuses-most-operations.md`),
+and cut a corner of half a turn or more
+(`work/boxfinish/a-corner-is-divided-by-a-direction-that-the-kernel-draws.md`).
 
 **A body is finished once.** A door takes finished bodies and returns
 one, and nothing downstream gates it again. What a finish has shown is a
@@ -519,6 +532,15 @@ decided wherever it holds.
   and definite answer differently, as whether there is a gap at all,
   keeps the whole band. A claim on a volume states a tolerance of its
   own, and [tolerance.measure] says how it is read.
+- **The sliver band is counted once.** `[verdicts.apart]` The band alone
+  says how near is too near to tell, so no allowance taken off a distance
+  repeats it. A test of whether two things are apart works from a lower
+  bound on their distance. It takes off only the error by which what it
+  read may differ from the true geometry, which the test names and
+  derives, and asks whether the rest is past the band. It answers *shown
+  apart* or *not shown*. A lower bound never shows that things touch or
+  overlap, so *not shown* says nothing of the geometry, and at a point it
+  is an answer and no refusal.
 - **A structural decision in the band refuses typed**
   ([verdicts.consumers]). At `f64` the refusal reaches the user with its
   decision's recourse ([tolerance.recourse]). At a box scalar it unwinds
@@ -1041,9 +1063,10 @@ tier 3 kept takes the bundle, never the bare body.
   joined them**, and so is every meeting inside it. Where the pieces
   meet, a tie states it. What the operand left unsettled between them is
   settled there, by a record or by reading them apart, or the op refuses
-  and names the pieces. *Not yet:* a Boolean can finish such a solid
-  with a touch at a line or a point that nothing states
-  (`work/embedgate/the-at-rest-gate-certifies-embedding.md`).
+  and names the pieces. *Not yet:* two curved faces of such a solid that
+  a record says meet at one place can touch at another that nothing
+  states
+  (`work/importgate/two-joined-faces-recorded-at-one-place-may-touch-unsaid-at-another.md`).
 - **Its verdict is a fact of the shape**, up to isometry. The session
   box is not, being about where the body lies; nor is which finding the
   embedding question meets first, since it stops there. The refusal

@@ -545,7 +545,7 @@ mod tests {
             below: geom_core::test_support::fixture_lever(1.0),
             above: geom_core::test_support::fixture_lever(10.0),
         });
-        let ruling = |u: f64| UnitVec3::squared(Vec3::new(u.cos(), u.sin(), 1.0));
+        let ruling = |u: f64| UnitVec3::along(Vec3::new(u.cos(), u.sin(), 1.0));
         // The chord `2·sin(w/2)·sin α ≈ w/√2`: 7e-10 at 1, 7e-9 at 10.
         let w = 1e-9;
         let straddle = apex_corner_shape(
@@ -557,7 +557,7 @@ mod tests {
         )
         .expect_err("a straddle is no whole turn");
         assert!(
-            matches!(straddle, SectorFault::Rung { rung: SectorRung::Straight { .. }, diag } if diag.predicate == Some(ApexSectorRead::WindowStraddle.erased())),
+            matches!(straddle, SectorFault::Rung { rung: SectorRung::Straight { .. }, diag } if diag.predicate == ApexSectorRead::WindowStraddle.erased()),
             "refused as the window's straddle: {straddle:?}"
         );
         let turn = apex_corner_shape(
@@ -582,7 +582,7 @@ mod tests {
         )
         .expect_err("the tilt straddles");
         assert!(
-            matches!(refused, SectorFault::Rung { diag, .. } if diag.predicate == Some(ApexSectorRead::TiltStraddle.erased())),
+            matches!(refused, SectorFault::Rung { diag, .. } if diag.predicate == ApexSectorRead::TiltStraddle.erased()),
             "{refused:?}"
         );
     }

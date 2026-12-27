@@ -4,7 +4,7 @@ kind: issue
 title: step-import: a curved face refuses where no straight seam clears its rings, on a tube band, and on a spline wall
 status: open
 opened: 2026-12-23
-priority: P3
+priority: P1
 cost: M
 ---
 
@@ -40,3 +40,16 @@ is a face a sound file may state, and each refuses typed. No file of the
 - **A face with more than one bound on a spline surface** that recognition
   makes no analytic kind: which bound is outer is not read on a spline's
   chart.
+
+## Three of our own bodies reach the last bullet (2026-12-26)
+
+The STEP round-trip survey met a hole through one spline wall, which leaves a
+ring in it, on three swept or lofted bodies at ε 1e-9. One refuses as the last
+bullet says. Two refuse one step before, `RecognitionAmbiguous`: a face with
+several bounds has to be promoted to a plane or a cylinder, and the cylinder
+estimator is ill-conditioned on a wall that is nearly flat
+(`exch/step-surface-promotion-in-band-ends-without-a-lever` is about that
+refusal's form). Reading which bound is outer on a spline's own chart cures all
+three. The kernel makes these, so the band is P1. Most holes in a spline wall
+stop sooner, at the edge's own section
+(`an-imported-edge-on-a-pair-the-c5-table-does-not-build-refuses`).

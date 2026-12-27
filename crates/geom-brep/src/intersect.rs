@@ -391,7 +391,7 @@ pub fn route(a: SurfaceKind, b: SurfaceKind) -> PairRoute {
                    parallel-but-OFFSET one both cut a QUARTIC, classified on the sweep \
                    along the cone's rulings \
                    over the operation's region and marched in ℝ³ on the IMPLICIT PAIR \
-                   from the count's witnesses (geom_brep::ssi::cone_ruled_ssi), the cone \
+                   from the count's witnesses (geom_brep::PairSection::carry), the cone \
                    read as the double cone through its elevation; an arc that ends at a \
                    node (the apex on the cylinder, or a crossing tangency) is classified \
                    and not marched",
@@ -423,7 +423,7 @@ pub fn route(a: SurfaceKind, b: SurfaceKind) -> PairRoute {
                    sweep along one cone's rulings over the operation's region, its \
                    tangency the sweep's double root decided on the rulings' clearance \
                    ceiling, and marched in ℝ³ on the IMPLICIT PAIR from the count's \
-                   witnesses (geom_brep::ssi::cone_ruled_ssi), both cones read through \
+                   witnesses (geom_brep::PairSection::carry), both cones read through \
                    their elevations; an arc that ends at a node (one apex on the other \
                    cone, or a crossing tangency) is classified and not marched; two \
                    cones through one apex are not classified here, and two of one \
@@ -438,7 +438,7 @@ pub fn route(a: SurfaceKind, b: SurfaceKind) -> PairRoute {
                    tangencies decided in closed form first (the centre's distance from \
                    each of the cone's lines in its meridian plane against the radius), \
                    and marched in ℝ³ on the IMPLICIT PAIR from the count's witnesses \
-                   (geom_brep::ssi::cone_ruled_ssi); an apex on the sphere is \
+                   (geom_brep::PairSection::carry); an apex on the sphere is \
                    classified, a node or a touch, and not marched; the coaxial pose is \
                    the closed form's (cone_sphere_section)",
         },
@@ -1831,7 +1831,7 @@ pub fn plane_plane_section<T: Decide>(
     {
         return Ok(PlanePlaneSection::Parallel);
     }
-    let dir = UnitVec3::squared(n1.cross(n2));
+    let dir = UnitVec3::along(n1.cross(n2));
     // Solved for the offset `x` from `at`: the third plane, across the
     // line through `at`, has a zero right-hand side.
     let d = dir.get();
@@ -2212,8 +2212,8 @@ fn frame_seam<N: geom_core::decision::Names, T: Decide>(
 /// a sphere section's seam ([`frame_seam`]) or a torus meridian's axis,
 /// which `SectionPoseRead::PlaneTorusAxisIn` decided in the plane, so the pair is square
 /// to rounding and nothing is left to degenerate. The frame is the one the pair states
-/// about `w` held as the section's unit
-/// ([`UnitVec3::held`](geom_core::UnitVec3::held),
+/// about `w`
+/// ([`UnitVec3::along`](geom_core::UnitVec3::along),
 /// [`RigidMotion::squared_about_stated`](geom_core::RigidMotion::squared_about_stated)).
 fn section_circle<T: Real>(
     center: Point3<T>,
@@ -2223,7 +2223,7 @@ fn section_circle<T: Real>(
     Curve3::Circle(geom::Circle::new(
         Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
             center,
-            geom_core::UnitVec3::held(w),
+            geom_core::UnitVec3::along(w),
             u,
         )),
         radius,
@@ -2440,54 +2440,6 @@ fn separation_swing<T: Real>(
     (greatest - d).abs().max((d - least).abs())
 }
 
-/// `CcDecision::AxesMeet`: whether two crossing cylinder axes `oᵢ + s·aᵢ`
-/// (`aᵢ` unit) meet, the margin their signed gap along the common
-/// perpendicular, `w·(a1×a2)/‖a1×a2‖`, `w` between their feet at `reach`
-/// (`axes_feet`). Zero ⇒ they meet; definite ⇒ skew.
-///
-/// Sliding either point along its axis leaves the gap unchanged, so the
-/// feet name the same gap as any stored origins, with less of the
-/// rounding a far-stored origin's coordinates carry. The division by
-/// `‖a1×a2‖` makes the margin the axis-to-axis LENGTH the band is
-/// denominated in.
-///
-/// The ONE reading, as [`cylinder_axes_parallel`] is: the section
-/// table's step 5 and topo's germ frame ask it here.
-///
-/// # Errors
-///
-/// The trilean's diagnostics where it lands in the band or poisons.
-pub fn cylinder_axes_coplanar<T: Decide>(
-    reach: &Reach<T>,
-    line1: geom::Line<T>,
-    line2: geom::Line<T>,
-    band: Band,
-) -> Result<Sign, Indeterminate> {
-    cylinder_axes_coplanar_reported(reach, line1, line2, band).map(|d| d.sign)
-}
-
-/// [`cylinder_axes_coplanar`], keeping the margin it decided on.
-///
-/// # Errors
-///
-/// As [`cylinder_axes_coplanar`].
-pub fn cylinder_axes_coplanar_reported<T: Decide>(
-    reach: &Reach<T>,
-    line1: geom::Line<T>,
-    line2: geom::Line<T>,
-    band: Band,
-) -> Result<Decided, Indeterminate> {
-    let (foot1, foot2) = axes_feet(reach, line1, line2);
-    let w = foot2 - foot1;
-    let cross = line1.dir.get().cross(line2.dir.get());
-    decide_reported(
-        CcDecision::AxesMeet,
-        Margin::of(w.dot(cross) / cross.norm()),
-        band,
-    )
-    .map_err(Escalation::erased)
-}
-
 /// The feet of `reach` on two axes `oᵢ + s·aᵢ` ([`Reach::foot_on`]),
 /// each read on its own axis alone. The one place the cylinder pair's
 /// rows read where its axes stand.
@@ -2670,7 +2622,7 @@ impl<T: Real> ApexFan<T> {
         // column; at `Interval` the enclosure of it, its inclusion),
         // weighted by one angle's sine and cosine: unit to rounding, and
         // at `Interval` an enclosure of a unit vector.
-        UnitVec3::checked(self.a * self.cos_a + (self.u * c + self.v * s) * self.sin_a)
+        UnitVec3::along(self.a * self.cos_a + (self.u * c + self.v * s) * self.sin_a)
     }
 }
 
@@ -3216,7 +3168,7 @@ pub(crate) fn plane_cone_section_read<T: Decide>(
             origin: apex + a * t,
             // The square frame's axis, `a/|a|`: a normalization, so in
             // interval arithmetic it encloses the unit axis.
-            dir: UnitVec3::checked(a),
+            dir: UnitVec3::along(a),
         },
         radius: rim_r,
     })
@@ -4078,7 +4030,7 @@ fn coaxial_cone_sphere<T: Decide>(
         origin: apex,
         // The square frame's axis, `a/|a|`: a normalization, so in
         // interval arithmetic it encloses the unit axis.
-        dir: UnitVec3::checked(a),
+        dir: UnitVec3::along(a),
     };
     let coaxial = decide_reported(
         SectionPoseRead::ConeSphereCoaxial,
@@ -4092,7 +4044,7 @@ fn coaxial_cone_sphere<T: Decide>(
             return Err(SectionError::RoutesToGeneralRung {
                 pair: "cone×sphere",
                 why: "a sphere whose centre is off the cone's axis cuts a QUARTIC, which \
-                      the general rung marches (ssi::cone_ruled_ssi)",
+                      the general rung marches (PairSection::carry)",
             });
         }
     }
@@ -4279,7 +4231,7 @@ fn coaxial_cone_torus<T: Decide>(
         origin: apex,
         // The square frame's axis, `a/|a|`: a normalization, so in
         // interval arithmetic it encloses the unit axis.
-        dir: UnitVec3::checked(a),
+        dir: UnitVec3::along(a),
     };
     let off_axis = [
         decide_reported(
@@ -4531,7 +4483,7 @@ pub fn cone_cylinder_section<T: Decide>(
             origin: apex,
             // The square frame's axis, `a/|a|`: a normalization, so in
             // interval arithmetic it encloses the unit axis.
-            dir: UnitVec3::checked(a),
+            dir: UnitVec3::along(a),
         },
         geom::Line { origin: o, dir: b },
     );
@@ -5139,7 +5091,7 @@ mod plane_pair_rows {
         let got = plane_plane_section(&floor, &tilted, arm, Point3::origin(), band());
         assert!(
             matches!(&got, Err(SectionError::Escalated(d)) if d.predicate
-                == Some(crate::carrier_pose::PoseRead::PlanesParallel.erased())),
+                == crate::carrier_pose::PoseRead::PlanesParallel.erased()),
             "a tilt in band escalates on the pose's parallelism, got {got:?}"
         );
     }

@@ -155,7 +155,7 @@ pub(crate) fn certified_frame(frame: &geom::Frame<f64>) -> (Vec3<Interval>, [Vec
     let o = motion.origin();
     (
         Vec3::new(o.x, o.y, o.z),
-        [motion.u().get(), motion.v().get(), motion.w().get()],
+        [motion.linear().c0, motion.linear().c1, motion.linear().c2],
     )
 }
 
@@ -649,7 +649,7 @@ impl<'a> ImplicitWall<'a> {
         let speed = charted.speeds().max();
         let floor = super::exhaust::SweepFloor::chart(
             root,
-            domain.floor(band),
+            domain.scale().floor(band),
             speed,
             super::exhaust::FloorKind::Accounting,
         )?;
@@ -709,7 +709,7 @@ impl<'a> ImplicitWall<'a> {
             speeds: self.charted.speeds(),
             partner: form,
             tol: self.tol,
-            floor: self.domain.floor(self.band),
+            floor: self.domain.scale().floor(self.band),
             extent: self.domain.extent,
             band: self.band,
         }
@@ -731,7 +731,7 @@ pub(crate) mod polar_truth {
     /// The stored motion's columns `u`, `v`, `w`.
     fn columns(frame: &geom::Frame<f64>) -> [[f64; 3]; 3] {
         let m = frame.motion();
-        [m.u().get(), m.v().get(), m.w().get()].map(|c| [c.x, c.y, c.z])
+        [m.linear().c0, m.linear().c1, m.linear().c2].map(|c| [c.x, c.y, c.z])
     }
 
     /// The polar factor's column `j`, in double-double.

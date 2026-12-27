@@ -73,21 +73,6 @@ fn listed<D: fmt::Display>(items: impl Iterator<Item = D> + Clone) -> impl fmt::
 pub(crate) const BUILD_SUBJECT: &str =
     "where an edge's surfaces meet, read while building its carrier or its ends";
 
-/// What [`BuildQuestion::SectionExit`] asks.
-pub(crate) const SECTION_EXIT_SUBJECT: &str = "whether the march of the section of an edge's surfaces has gone past the \
-     edge's own end";
-
-/// **Whether a section's march has left the edge's own ball, read at the
-/// run's band**. Where a step of the march lands is the march's own, no size
-/// of the geometry, and it moves with the band: another tolerance usually
-/// decides it, and no tolerance is known to, a smaller one included. So it
-/// ends in that and in no value.
-const SECTION_EXIT_READING: LeverOnly = LeverOnly {
-    lever: "import at another tolerance: where the march's steps land beside the edge's end \
-            moves with it, so most decide this and neither a smaller nor a larger one is sure \
-            to (`work/importgate/an-edges-section-is-cut-at-the-edges-own-end-and-refuses-at-some-bands.md`)",
-};
-
 /// **Where an edge's surfaces meet, read at the run's band**, the build's
 /// sized decision of it: a reading of the run's ε that the band does not
 /// call (two surfaces nearly tangent, an end nearly at a third surface)
@@ -102,8 +87,7 @@ pub(crate) const BUILD_READING: SizedDecision = SizedDecision {
 };
 
 /// What [`BuildQuestion::Tangency`] asks.
-pub(crate) const TANGENCY_SUBJECT: &str =
-    "whether an edge's surfaces, tangent at the file's precision, touch along it";
+pub(crate) const TANGENCY_SUBJECT: &str = "whether an edge's surfaces touch along it";
 
 /// **Whether an edge's surfaces touch along it**, read at the run's band:
 /// it passes only where they do, so no tolerance keeps a distance between
@@ -145,13 +129,9 @@ pub enum BuildQuestion {
     /// Where the surfaces meet: a smaller tolerance that calls the
     /// reading answers it.
     Meeting,
-    /// Whether the surfaces of an edge the file's band reads tangent
-    /// touch along it: only their touching answers it.
+    /// Whether an edge's surfaces touch along it: only their touching
+    /// answers it.
     Tangency,
-    /// Whether the march of the section of the edge's surfaces has left the
-    /// ball it is marched in, which ends at the edge's own ends: another
-    /// tolerance may answer it, and none is sure to.
-    SectionExit,
     /// Whether an edge's surfaces meet along the circle it is an arc of, to
     /// cross or to touch there: only their meeting answers it.
     SharedCircle,
@@ -164,7 +144,6 @@ impl BuildQuestion {
             Self::Meeting => BUILD_SUBJECT,
             Self::Tangency => TANGENCY_SUBJECT,
             Self::SharedCircle => SHARED_CIRCLE_SUBJECT,
-            Self::SectionExit => SECTION_EXIT_SUBJECT,
         }
     }
 
@@ -174,7 +153,6 @@ impl BuildQuestion {
             Self::Meeting => BUILD_READING.recourse(arm, at),
             Self::Tangency => TANGENCY_READING.recourse(arm, at),
             Self::SharedCircle => SHARED_CIRCLE_READING.recourse(arm, at),
-            Self::SectionExit => SECTION_EXIT_READING.recourse(arm, at),
         }
     }
 }
@@ -667,6 +645,21 @@ pub enum StepImportError {
         /// The representation it is placed into.
         holder: u64,
     },
+    /// **The file uses a part more often than it places it.** Each
+    /// `NEXT_ASSEMBLY_USAGE_OCCURRENCE` is one use, or as many as the
+    /// quantity that it states, and one that no
+    /// placement is stated for has nowhere to stand. A placement that the
+    /// file links to another use is that one's, however many it has.
+    UsesUnplaced {
+        /// The first occurrence that no placement answers for.
+        id: u64,
+        /// The product definition that it uses.
+        part: u64,
+        /// The uses that the file's occurrences make of the part.
+        uses: usize,
+        /// Those of them that no placement answers for.
+        unplaced: usize,
+    },
     /// **A cap of the kernel's was reached before the file's assembly was
     /// laid out**: it asks for more copies than one import makes, or for
     /// more placements composed on the way to them. Placements multiply, so
@@ -921,6 +914,17 @@ impl StepImportError {
                  read each way the pair places the part at another place, and nothing in the file \
                  says which it means"
             ),
+            Self::UsesUnplaced {
+                id,
+                part,
+                uses,
+                unplaced,
+            } => write!(
+                f,
+                "step import: the assembly uses part #{part} {uses} times, and {unplaced} of \
+                 those uses have no place, the first being occurrence #{id} — each needs a \
+                 placement of its own, and one that is linked to another use is that one's"
+            ),
             Self::AssemblySpent { id, out } => {
                 write!(
                     f,
@@ -1117,7 +1121,7 @@ mod join_text {
         let diag = Indeterminate {
             margin,
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some(geom_brep::WedgeRead::Arm.erased()),
+            predicate: geom_brep::WedgeRead::Arm.erased(),
             terminal_sliver: false,
         };
         let error = StepImportError::Join {
@@ -1260,7 +1264,7 @@ mod nested_at_the_door {
                 cause: geom_core::Indeterminate {
                     margin: geom_core::MarginDiag::value(5e-9),
                     band: geom_core::Band::new(1e-9, 1e-8).unwrap(),
-                    predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+                    predicate: geom_core::test_support::StandIn::Reading.erased(),
                     terminal_sliver: false,
                 },
             },

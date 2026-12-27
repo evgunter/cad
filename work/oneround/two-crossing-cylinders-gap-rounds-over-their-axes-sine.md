@@ -2,11 +2,14 @@
 id: two-crossing-cylinders-gap-rounds-over-their-axes-sine
 kind: issue
 title: Two crossing cylinders' gap is divided by their axes' sine and read uncharged, so near parallel its rounding passes the admission floor
-status: open
+status: closed
 opened: 2026-12-24
 priority: P1
 cost: M
 parent: site-rounding-charges-owed-a-re-posing
+closed: 2026-12-26
+branch: oneround/crossing-axes-gap
+pr: 11804
 ---
 
 
@@ -55,3 +58,16 @@ The gap read in a form whose rounding does not grow with the sine (`w`'s
 part along `a₁` taken off first, so that what is left is short beside the
 crossing), or the near-parallel pose decided first; then `crossing_gap`
 held.
+
+## Closed
+
+Read by `UnitVec3::cross`: at a point scalar `(u + v) × (v − u) / 2`, which
+is `u × v` over the reals and cancels nothing between unit vectors, so the
+common normal is good to a few roundoffs at any angle. The gap is read
+between the axes' stored origins. `crossing_gap` is held against exact
+arithmetic, with the directions apart and down to the least admitted sine: at
+most 5 u·D of 32.
+
+The defect was in the session box too, and not only past it. The row
+`a_nest_at_a_small_sine_is_read_on_its_side` pins one such pose: the walls
+read nested by 236ε where they stand clear of nesting by 31ε.

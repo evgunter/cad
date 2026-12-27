@@ -469,13 +469,6 @@ fn vector_stands(v: Vec3<f64>, normal: Vec3<f64>, eps: f64) -> f64 {
     stands(Some(v.cross(normal).norm()), v.norm(), eps)
 }
 
-fn hull(a: Rect, b: Rect) -> Rect {
-    Rect {
-        u: (a.u.0.min(b.u.0), a.u.1.max(b.u.1)),
-        v: (a.v.0.min(b.v.0), a.v.1.max(b.v.1)),
-    }
-}
-
 impl<'a, P> Boxed<'a, P> {
     /// `pieces`, boxed; `None` where one has no box, or there is none.
     fn of<S>(pieces: &'a [P]) -> Option<Self>
@@ -506,7 +499,7 @@ impl<'a, P> Boxed<'a, P> {
             let half = of.start + of.len() / 2;
             let first = self.boxed::<S>(of.start..half)?;
             self.runs[at].second = Some(self.runs.len());
-            hull(first, self.boxed::<S>(half..of.end)?)
+            first.hull(self.boxed::<S>(half..of.end)?)
         };
         self.runs[at].rect = rect;
         Some(rect)
@@ -651,7 +644,7 @@ impl<'a, S: Decide<Value = S>, C: Chart<S>> Sheet<'a, S, C> {
             }
         }
         let boxes = sheet.chains.iter().map(|c| c.runs[0].rect);
-        sheet.reach = boxes.reduce(hull).ok_or(SideUnread::NoBox)?;
+        sheet.reach = boxes.reduce(Rect::hull).ok_or(SideUnread::NoBox)?;
         let mut points = sheet.edges.iter().flat_map(|e| &e.at).map(|&(_, p)| p);
         if let Some(first) = points.next() {
             sheet.across = 2.0 * points.map(|p| (p - first).norm()).fold(0.0, f64::max);

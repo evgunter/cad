@@ -1661,14 +1661,13 @@ fn the_kite_moats_subtract_names_its_edges_where_its_result_stands() {
         square(1.5, 2.5),
         vec![(2.0, 0.8), (3.2, 2.0), (2.0, 3.5), (0.8, 2.0)],
     );
-    // Re-cut at main's reading after two moves on 2026-12-25: BOXFINISH
-    // PR 10682 (a split pairs its crossings face by face, the merge that
-    // moved seat 7's and seat 8's split digests), and PERF PR 10961 (a
-    // cut passes on the names of what it keeps), whose own re-pin was
-    // taken on a main without 10682.
+    // Re-cut for ONEROUND PR 11713 (a stored direction is a unit vector):
+    // one straight section edge's direction moved by one unit in the last
+    // place in each of its two parts that are not zero, and is now nearer
+    // length one. Nothing else the digest reads moved, no name among it.
     assert_eq!(
         fixture::digest::digest(&ev),
-        0x8b82_e7fb_1450_0e38,
+        0x5ab2_7b9e_5544_e7e4,
         "the kite moat's evaluation, bodies and name tables"
     );
 }

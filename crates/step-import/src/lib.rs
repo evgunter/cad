@@ -32,9 +32,8 @@
 //!    each AP214 record is read as the kernel description it is evidence
 //!    of, at the file's band ([`interpret::file_band`]). A placement is
 //!    built from its ratio vectors by `build_axes`, which keeps a frame
-//!    that it brings no nearer square as the file states it, and its move
-//!    is reported where it is beyond rounding
-//!    ([`NormalizationKind::PlacementReMinted`]); a cone placed at its base circle is moved to its apex; a NURBS
+//!    that it brings no nearer square as the file states it; a
+//!    cone placed at its base circle is moved to its apex; a NURBS
 //!    surface or carrier whose residual reads Zero is promoted; two
 //!    surface records of one locus become one
 //!    ([`NormalizationKind::OneRecord`]); a relation between two
@@ -233,7 +232,11 @@
 //!   two representations list the other way round and that places a part
 //!   apart when it is read so ([`StepImportError::PlacementsCrossed`]) and a file whose placements ask
 //!   for more copies than one import makes
-//!   ([`StepImportError::AssemblySpent`]).
+//!   ([`StepImportError::AssemblySpent`]), and one that uses a part more
+//!   often than it places it ([`StepImportError::UsesUnplaced`]).
+//! - **What is not read is said**: a surface, a tessellated body or one more
+//!   copy of a part, stated beside the shapes that are read, refuses. What
+//!   is not known to make the shape returned wrong is reported ([`PassedOver`]).
 //! - **Edge sense**: `EDGE_CURVE` `same_sense` `.F.` composes into the
 //!   half-edge direction; no carrier is ever reversed.
 //!
@@ -367,12 +370,14 @@ pub struct PlacedInstance {
     /// the one occurrence. [`Self::copy`] is one instance's alone.
     pub within: Vec<HeldBy>,
     /// The rigid map actually applied to this copy, through
-    /// [`topo::transform_rigid`]. `None` is the identity — the file
-    /// stated a placement that is the identity at ε_in, or stated
-    /// none; either way nothing moved, and recording the map as
-    /// applied (rather than as stated) is what makes the record
-    /// re-adoptable without re-deciding anything.
-    pub placement: Option<geom_core::Affine3<f64>>,
+    /// [`topo::transform_rigid`]. `None` is the identity: the file
+    /// stated none, or one that is the identity at ε_in, whose distance
+    /// from it the ledger holds
+    /// ([`NormalizationKind::PlacementSnappedToIdentity`]). The copy
+    /// itself was not moved, and recording the map as applied (rather than
+    /// as stated) is what makes the record re-adoptable without
+    /// re-deciding anything.
+    pub placement: Option<geom_core::RigidMotion<f64>>,
     /// The ε_in this copy's solid was read at, in metres: the caller's
     /// override if given, else the uncertainty the solid's own
     /// representation context declares. An assembly's parts may each
@@ -574,8 +579,10 @@ pub enum NormalizationKind {
     /// **An edge carrier split at its interior C⁰ knots** (Ev's PR 5913
     /// ruling; `docs/DESIGN.md` `[topology]`): a B-spline carrier with an
     /// interior knot run of multiplicity at least its degree has no
-    /// derivative there by its structure, so the edge is cut into its
-    /// sub-arcs, a vertex at each knot. Exact: each sub-arc is a
+    /// derivative there by its structure, so an edge beside a face whose own
+    /// chart has such a knot is cut into its sub-arcs, a vertex at each
+    /// knot. Between other faces the edge is carried on a curve built of
+    /// them, which has no such knot, and is not cut. Exact: each sub-arc is a
     /// partition of the carrier's own net. One record per split edge,
     /// keyed by the least `ADVANCED_FACE` it bounds; its census pair is
     /// the edge, become `n` edges and the `n − 1` vertices between them.
@@ -588,30 +595,36 @@ pub enum NormalizationKind {
     /// own splits) and the faces it became with every edge and vertex
     /// they use.
     FaceSplitAtC0Knot,
-    /// **A placement whose stated fields `build_axes` moved** (`[import]`,
-    /// `[tolerance.boundary]`): a placement frame whose fields as stated
-    /// are no rigid frame within their own rounding is built from its
-    /// ratio vectors by ISO 10303-42's `build_axes` (the axis normalized,
-    /// the reference direction projected perpendicular and normalized).
-    /// A STEP `direction` is a ratio vector, so normalizing one is its
-    /// meaning and moves nothing: `moved_by` is measured from the frame
-    /// of the two directions normalized (its columns the reference, the
-    /// axis crossed with it and the axis) to the built frame, as the
-    /// farthest a point of the session box moves. Keyed by the
-    /// `AXIS2_PLACEMENT_3D` of a surface's or curve's placement, or by an
-    /// assembly's `ITEM_DEFINED_TRANSFORMATION`, whose one entry sums its
-    /// two frames' moves and, where the pair reads as the identity at the
-    /// file's band, the snap to it. A file's ε_in bounds no such move
-    /// (`work/onehome/a-step-files-input-tolerance-has-no-bound-the-ratified-text-states.md`).
-    /// Keyed by that record's instance id, not a face; its census
-    /// pair is empty, since no face, edge or vertex changes.
-    PlacementReMinted {
-        /// The `AXIS2_PLACEMENT_3D` or `ITEM_DEFINED_TRANSFORMATION` whose
-        /// frames were moved.
+    /// **An assembly's placement read as the identity** (`[import]`,
+    /// `[tolerance.boundary]`): the pair of frames an
+    /// `ITEM_DEFINED_TRANSFORMATION` states moves no point of the session
+    /// box by a distance the file's band reads off zero, so the component
+    /// takes no motion, and some point moves for it. Keyed by that
+    /// record's instance id, not a face; its census pair is empty, since
+    /// no face, edge or vertex changes.
+    PlacementSnappedToIdentity {
+        /// The `ITEM_DEFINED_TRANSFORMATION` read as the identity.
         transform: u64,
-        /// The move (metres): over the session box, the farthest a point
-        /// moves between a frame normalized and built, summed over a
-        /// pair's frames and its snap to the identity.
+        /// The move (metres): the farthest a point of the session box
+        /// stands from where the stated pair would put it, by the farther
+        /// reading where two units read the pair.
+        moved_by: f64,
+    },
+    /// **An assembly's pair of placements listed crosswise, read as its
+    /// record states it** (`[import]`, `[tolerance.boundary]`): each of the
+    /// two representations lists the other's placement, so the lists state
+    /// the inverse motion. The file's band does not tell the two motions
+    /// apart, so the import took the record's, and some point of the
+    /// session box still moves by the choice. Two that the band tells apart refuse
+    /// ([`StepImportError::PlacementsCrossed`]). Keyed as
+    /// [`Self::PlacementSnappedToIdentity`] is, with an empty census pair;
+    /// a pair may have both rows.
+    PlacementReadAsStated {
+        /// The `ITEM_DEFINED_TRANSFORMATION` whose pair it is.
+        transform: u64,
+        /// The move (metres): the farthest a point of the session box
+        /// stands from where the lists' reading would put it, by the
+        /// farther reading where two units read the pair.
         moved_by: f64,
     },
     /// **Two surface records of one locus, made one** (`[import]`,
@@ -669,9 +682,15 @@ pub enum NormalizationKind {
         /// the printed carrier over the edge stands off the built
         /// carrier's locus, or, where that is more, a distance that a point
         /// of the built edge is proved to stand off the printed one (a bulb
-        /// of the wall whose neck the printed edge cuts across). **It is a
+        /// of the wall whose neck the printed edge cuts across). **It may be
+        /// many times ε_in**: an edge's printed curve is asked to lie
+        /// within ε_in of its two surfaces, and where they cross at a small
+        /// angle such a curve may stand off the built one by ε_in over the
+        /// angle's sine. There it bounds the distance of every point of each
+        /// from the other. **It is a
         /// bound, and may be loose**: never by more than the file band's
-        /// zero, which any bound here is within. Two splines on one basis
+        /// zero, or, at such an angle, than to ten times the distance it
+        /// bounds. Two splines on one basis
         /// are read by their farthest pair of controls, which can stand
         /// farther apart than the curves do; a pair with another closed form
         /// at rounding; any other within an eighth of the zero of the
@@ -758,6 +777,10 @@ pub enum SingularityFound {
 /// ([`StepImport::normalizations`]): something interpretation re-minted
 /// or moved beyond rounding, said as data, never silently.
 ///
+/// **A placement read as its two directions state it is no move**, and has
+/// no row: a reference that leans off square to its axis is ISO 10303-42's
+/// way to state the direction square to it.
+///
 /// Two families share the row. A **structure normalization** (D7
 /// stage-3 repair, in its letter: the face kinds) re-mints a
 /// tessellation the file's locus fully explains but whose boundary
@@ -766,17 +789,20 @@ pub enum SingularityFound {
 /// vertices, the census pair being the mapping a reader needs to
 /// reconcile the file's counts with the body's. An **interpretation
 /// move** ([`NormalizationKind::OneRecord`],
-/// [`NormalizationKind::PlacementReMinted`],
+/// [`NormalizationKind::PlacementSnappedToIdentity`],
+/// [`NormalizationKind::PlacementReadAsStated`],
 /// [`NormalizationKind::CurvePromoted`]) changes what the file's
 /// statements are read as, by at most the distance it reports (a face
-/// carried onto another record, a frame built, a carrier promoted
-/// within its certified residual), so the body differs from the stated
+/// carried onto another record, a placement read as the identity, a
+/// carrier promoted within its certified residual), so the body differs from the stated
 /// geometry by that bound; its census pair is [`FaceCensus::EMPTY`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct StructureNormalization {
     /// The `ADVANCED_FACE` entity instance the file states; where the
-    /// kind names no face, the entity it does: an `AXIS2_PLACEMENT_3D` or
-    /// `ITEM_DEFINED_TRANSFORMATION` ([`NormalizationKind::PlacementReMinted`]),
+    /// kind names no face, the entity it does: an
+    /// `ITEM_DEFINED_TRANSFORMATION`
+    /// ([`NormalizationKind::PlacementSnappedToIdentity`],
+    /// [`NormalizationKind::PlacementReadAsStated`]),
     /// a curve ([`NormalizationKind::CurvePromoted`]). The ledger's own row
     /// type is filed
     /// (`work/importgate/the-move-ledger-wants-its-own-row-type.md`).
@@ -902,7 +928,7 @@ impl WireframeCurve {
     }
 
     /// The copy of this curve that `instance` places.
-    fn placed(&self, instance: &entities::Instanced, eps_in: f64) -> Result<Self, StepImportError> {
+    fn placed(&self, instance: &entities::Instanced) -> Result<Self, StepImportError> {
         let Some(entities::Placed {
             map: Some(motion),
             transform,
@@ -911,16 +937,10 @@ impl WireframeCurve {
         else {
             return Ok(self.clone());
         };
-        let (carrier, stretch) =
-            topo::transform::carrier_at(&motion, &self.carrier).map_err(|source| {
-                StepImportError::Placement {
-                    transform,
-                    source,
-                    file: geom_core::FileCoincidence::new(eps_in),
-                }
-            })?;
-        let span = self.span.map(|(from, to)| (stretch * from, stretch * to));
-        let moved = Self { carrier, span };
+        let moved = Self {
+            carrier: topo::transform::carrier_at(&motion, &self.carrier),
+            span: self.span,
+        };
         if !moved.is_finite() {
             return Err(StepImportError::Structure {
                 id: transform,
@@ -930,6 +950,56 @@ impl WireframeCurve {
         }
         Ok(moved)
     }
+}
+
+/// **One thing that a file states and the import did not read**, and why the
+/// shape was returned without it. What is known to make that shape wrong
+/// refuses instead.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PassedOver {
+    /// The record passed over.
+    pub id: u64,
+    /// Its type, as the file spells it.
+    pub keyword: String,
+    /// The representation that holds it, for an item of one.
+    pub representation: Option<u64>,
+    /// Why the shape was returned without it.
+    pub why: PassedOverWhy,
+}
+
+/// Why the shape was returned without a [`PassedOver`] record.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PassedOverWhy {
+    /// It states over again a shape that was read, where that stands: it is
+    /// made of the same records, or maps the part onto itself.
+    Restated,
+    /// It is a tessellation that the file links to a shape that was read.
+    /// The link was read, and the triangles were not compared with it.
+    Linked,
+    /// It bounds no material: a curve, a point or an annotation.
+    NoMaterial,
+    /// The representation that holds it is of something other than the
+    /// part's shape: construction geometry, a drawing, a mechanism.
+    NotThePartsShape,
+    /// A surface or a single face, which encloses nothing, that no
+    /// representation holds.
+    Unheld,
+    /// The one use that an assembly makes of a part, with no placement
+    /// stated: the part is returned where its own representation has it.
+    StatesNoPlace,
+    /// A use of a part that no shape read is known to be of, as of one whose
+    /// shape is in a file of its own: the shape returned is then without
+    /// that part. Where the file has the shape and says whose it is in a way
+    /// that this importer does not follow, the shape returned may have fewer
+    /// copies of it than the file uses.
+    NoShapeRead,
+    /// A use that more placements are linked to than it is uses. Each
+    /// placement came back as a copy, so the shape returned has more copies
+    /// of the part than the file's uses say.
+    PlacedMoreOften,
+    /// It is of a kind that this importer does not know, so whether the
+    /// shape returned is right without it is not known either.
+    Unknown,
 }
 
 /// Per-call import options (D7's ε_in override door).
@@ -1023,6 +1093,12 @@ pub enum StepImport {
         /// document's variables, so each is an `unproven-coincidence`
         /// finding where a document reads it (D7, D10).
         coincidences: Vec<topo::OwnRow>,
+        /// What the file states beside its shape that this import did not
+        /// read ([`PassedOver`]), each with why, and that is not known to make what
+        /// is returned wrong; empty where it was all read. The reasons
+        /// [`PassedOverWhy::NoShapeRead`], [`PassedOverWhy::PlacedMoreOften`] and
+        /// [`PassedOverWhy::Unknown`] leave open whether it is right.
+        passed_over: Vec<PassedOver>,
     },
     /// The file carried a `GEOMETRIC_CURVE_SET` wireframe and no
     /// solid: the reconstructed carriers, exact. **No body is
@@ -1052,6 +1128,8 @@ pub enum StepImport {
         /// (#327), by ascending curve entity id, and the placements
         /// their frames were built from where the build moved them.
         normalizations: Vec<StructureNormalization>,
+        /// As [`StepImport::Solid::passed_over`].
+        passed_over: Vec<PassedOver>,
     },
 }
 
@@ -1068,6 +1146,7 @@ impl StepImport {
     /// moved beyond rounding or re-minted, naming the entity, what moved
     /// and a bound in metres: every curve promotion first, by ascending
     /// curve entity id, then the rest in the order the import made them.
+    /// What it leaves out is on [`StructureNormalization`].
     pub fn normalizations(&self) -> &[StructureNormalization] {
         match self {
             Self::Solid { normalizations, .. } | Self::Wireframe { normalizations, .. } => {
@@ -1331,7 +1410,7 @@ fn import_bytes(
                         .placed
                         .as_mut()
                         .map_or_else(Vec::new, |p| std::mem::take(&mut p.within)),
-                    placement: motion.map(|(m, _)| m.to_affine()),
+                    placement: motion.map(|(m, _)| m),
                     eps_in: part_eps_in,
                 });
             }
@@ -1389,16 +1468,18 @@ fn import_bytes(
                 instances: record,
                 origins,
                 coincidences,
+                passed_over: model.passed_over,
             })
         }
         entities::Shape::Wireframe(ref curves) => Ok(StepImport::Wireframe {
             curves: model
                 .instances
                 .iter()
-                .map(|instance| curves[instance.item].placed(instance, eps_in))
+                .map(|instance| curves[instance.item].placed(instance))
                 .collect::<Result<_, _>>()?,
             eps_in,
             normalizations: ledger(&model),
+            passed_over: model.passed_over.clone(),
         }),
     }
 }

@@ -2,8 +2,9 @@
 id: which-closed-form-curve-two-walls-share-is-read-in-five-places-in-an-order-kept-by-hand
 kind: issue
 title: Which closed-form curve two walls share is read by six functions, and import asks them in an order kept by hand
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-26
 priority: P1
 cost: H
 ---
@@ -53,6 +54,30 @@ candidate is returned beside the others, and does not end the search.
 
 ## Done when
 
-One place says which closed-form curves a pair of kinds can share. Import's
-order among readings is gone, or is the tag's. The three faults above cannot
-be written.
+One place says which closed-form curves a tangent pair and a pair on one axis
+can share, of every pair of kinds. Import's order among those readings is
+gone, or is the tag's. The three faults above cannot be written.
+
+A section of any other pose stays the section readings'
+(`topo::section_near`), and is asked after them. It answers another question,
+where the two walls meet near a printed curve, and may march; the curves here
+are the ones that a section reading either pinches on or does not say the kind
+of. Folding it in would make one function of two questions.
+
+## Closed
+
+`geom_brep::shared_curves` (`crates/geom-brep/src/shared_curves.rs`) lists
+the curves of a pair, each placed and not read, and each says at a band what
+it is: a tangency that gives each whole wall a side, one that gives a side
+beside the curve, one that gives none, or a crossing. `curve_kinds` is the
+table over the pair of kinds, with no arm for the rest, and the kinds that
+the Boolean and the coaxial poses ask about are read from it.
+
+Import (`SharedBeside`, `crates/step-import/src/build.rs`) asks the printed
+carrier which of them the edge lies on, takes the first that the run reads,
+and keeps an undecided one only where no other is read. The arcs of one
+printed circle choose alike, since the whole circle is what is measured.
+
+A plane's ruling with a cylinder is `Sided` and with a cone is not: a cone's
+two nappes are on opposite sides of the plane
+(`a-plane-that-touches-a-cone-says-nothing-of-the-side-each-nappe-is-on`).
