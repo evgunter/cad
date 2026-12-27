@@ -1,7 +1,7 @@
 ---
 id: a-plane-cut-aslant-on-a-spheroid-builds-with-its-ellipse-rim
 kind: unit
-title: A plane cut aslant on a spheroid builds: its ellipse rim is imaged, the face it bounds is measured, and a brick crosses the wall
+title: A plane cut aslant on a spheroid builds: its ellipse rim is imaged, and a brick crosses the wall
 status: parked
 opened: 2026-12-26
 priority: P1
@@ -23,15 +23,13 @@ unit lands the section, and the cuts whose rim is a parallel.
   `PcurveCertifyError::UnsupportedChart` for it go, and
   `an_edge_aslant_on_a_spheroid_is_refused_as_unbuilt` (`sweep`) turns
   into a row that builds.
-- **The face it bounds is measured**, holes and all. Its volume is its
-  sphere face's times `c/a`. Its area is an elliptic integral with no
-  closed form, so it is read by a certified quadrature over its loops.
 - **The join and the ring read it**: `KindArm`'s plane-and-wall rows, the
   chord's section (`chord_join::wall_section`, `plane_wall_case`), the
   sector's span (`sectors::section_span`), the plane's trace at a vertex
   (`vertex_section::read_kind`) and the ring's path (`ring_path::Quadric`).
 - **Whether a conic lies on a spheroid is decided** (`EdgeInFace`'s
-  `CarrierUnread`), which a brick through the whole wall asks for.
+  `CarrierUnread`), which a brick through the whole wall asks for, and a
+  conic's crossings of one are read (`curve_face::Door::Spheroid`).
 - Through the public boolean, ∪, both ∖ and ∩ of a full prolate and a
   full oblate spheroid build, at rest, and measure inside their certified
   bounds, with a brick across the wall at the equator (off the seam, and
@@ -61,7 +59,9 @@ unit lands the section, and the cuts whose rim is a parallel.
 With a stand-in at each door, at `f64`, the default tolerance and the
 radii (1, 1.5) and (1.5, 1): all of the poses above built and passed
 tier 3 except the spheroid less the brick through its wall, which stops at
-`EdgeInFace`. The volumes added up. The area was a placeholder.
+`EdgeInFace`. The volumes added up. The area was a placeholder: the face
+that an aslant rim bounds is measured by
+`a-spheroid-face-with-a-hole-has-no-measure`, which these bodies need
+before they rest.
 
-Review: **dual**. Difficulty **H**. If it is too large, the area's
-quadrature goes first, on its own.
+Review: **dual**. Difficulty **H**.

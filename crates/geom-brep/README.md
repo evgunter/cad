@@ -672,10 +672,10 @@ The fourth has one question and one answer, for every reader:
 
 - a `Spiric` against any face but a plane
   (`work/reachhold/spiric-operand-edges-reopen-with-their-first-producer.md`),
-  and any span against a spindle face
-  (`work/spiricarm/a-spindle-sheet-has-no-section-with-anything.md`) or a
-  spheroid face
-  (`work/ovoid/a-plane-cuts-a-spheroid-by-pulling-the-plane-back-through-the-stretch.md`);
+  any span against a spindle face
+  (`work/spiricarm/a-spindle-sheet-has-no-section-with-anything.md`), and
+  any but a line against a spheroid face
+  (`work/ovoid/a-plane-cut-aslant-on-a-spheroid-builds-with-its-ellipse-rim.md`);
 - a span on the surface from end to end is read as lying in it for a line
   on a plane and a circle on a torus. For the other pairs it still comes
   back as a crossing or a refusal, and a boundary meeting past the root is
@@ -686,7 +686,9 @@ The fourth has one question and one answer, for every reader:
   `work/germ/a-spline-crossing-at-a-dual-is-not-built.md`);
 - a conic's or a spline's run on a cone, whose end is read by its chord
   alone
-  (`work/oneround/a-conics-run-on-a-cone-is-read-by-its-chord-alone.md`);
+  (`work/oneround/a-conics-run-on-a-cone-is-read-by-its-chord-alone.md`),
+  and a line's on a spheroid, the same
+  (`work/ovoid/a-lines-run-on-a-spheroid-is-read-by-its-chord-alone.md`);
 - a reader that still places a root that a run joins to an end by a rule
   of its own
   (`work/splice/the-junction-window-gives-an-ends-root-to-a-declared-junction-ahead-of-cross.md`).
