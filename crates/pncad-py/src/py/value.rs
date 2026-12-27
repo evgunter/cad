@@ -3292,6 +3292,7 @@ pub(crate) struct ImportReport {
     promotions: Vec<CurvePromotion>,
     instances: Vec<PlacedInstance>,
     passed_over: Vec<PassedOver>,
+    findings: Vec<ValidationFinding>,
 }
 
 #[pymethods]
@@ -3341,12 +3342,22 @@ impl ImportReport {
         self.passed_over.clone()
     }
 
+    /// What the at-rest census found between two solids of `body` and did
+    /// not record: an overlap, or a pair it could not read, with every
+    /// touch between those two. Reported and never raised; empty where
+    /// each meeting of two solids is recorded.
+    #[getter]
+    fn findings(&self) -> Vec<ValidationFinding> {
+        self.findings.clone()
+    }
+
     fn __repr__(&self) -> String {
         format!(
-            "ImportReport({} normalization(s), {} promotion(s), {} instance(s))",
+            "ImportReport({} normalization(s), {} promotion(s), {} instance(s), {} finding(s))",
             self.normalizations.len(),
             self.promotions.len(),
-            self.instances.len()
+            self.instances.len(),
+            self.findings.len()
         )
     }
 }
@@ -3438,6 +3449,7 @@ pub(crate) fn import_step(
             // decisions, which no document reads through this door.
             coincidences: _,
             passed_over,
+            findings,
         }) => Ok(ImportReport {
             body: Body::plain(Body::host(pncad::document::Held::Finished(Arc::new(
                 body.clone(),
@@ -3451,6 +3463,10 @@ pub(crate) fn import_step(
             promotions: curve_promotions.into_iter().map(CurvePromotion).collect(),
             instances: instances.into_iter().map(PlacedInstance).collect(),
             passed_over: passed_over.into_iter().map(PassedOver).collect(),
+            findings: findings
+                .iter()
+                .map(|finding| ValidationFinding(validation::project(finding)))
+                .collect(),
         }),
         // Not a refusal variant: the import SUCCEEDED and produced
         // the other arm of `StepImport`, which this door does not

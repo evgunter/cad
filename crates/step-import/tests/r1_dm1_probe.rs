@@ -18,13 +18,10 @@
 //!    occurrence structure, counted from the text, is what the resolver
 //!    walks (3 component representations, 7 relationships, each naming
 //!    one of them);
-//! 3. **the placement layer is BEHIND the geometry** — dm1's refusal
-//!    is reachable only once every instance's frame was read and
-//!    applied: every component adopts and mints its pcurves (the
-//!    l-bracket witness below imports alone), and what refuses is the
-//!    assembled body's at-rest gate, on the touches between instances.
-//!    This probe pins where the frontier actually is, so a claim that
-//!    it moved has to be executable too.
+//! 3. **the file imports**: seven solids, whose volume is the one the
+//!    file's own numbers give by hand. The bolts and nuts sit on the
+//!    bracket, and the touches that the census finds there and does not
+//!    record are reported beside the body, as at a `⊔`.
 //!
 //! Per-instance placement CORRECTNESS (each frame on its own component
 //! and no other) is pinned where a file that IMPORTS can carry it:
@@ -35,20 +32,14 @@
 //! (the l-bracket witness below imports its pruned single-component
 //! subset, a second dm1-derived import with its own, cheaper text).
 //! Importing dm1 costs ~30× the rest of the wild refusal corpus put
-//! together, so the rows that used to re-import it for a WEAKER
-//! statement now point here instead:
-//! `wild::wild_refusals_are_typed_and_name_their_class` skips it (its
-//! entity-naming check moved into the `TierInvalid` arm below), and
-//! `review_probes_m7_3`'s V6 first-refusal-site probe is retired — it
-//! asserted a strict subset of this row. `tier_gate.rs` still sweeps
-//! the file at three ambient bands and pins all three cells' message
-//! fragments there; they are one fragment now, the aggregate gate's
-//! unrecorded contact between instances.
+//! together, so `wild.rs` lists the file and points here, and
+//! `review_probes_m7_3`'s V6 first-refusal-site probe is retired. `tier_gate.rs`
+//! still imports the file at three ambient bands and pins its census.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::Tol;
 use std::path::PathBuf;
-use step_import::{ImportOptions, StepImportError, import_step};
+use step_import::{ImportOptions, StepImport, StepImportError, import_step};
 
 fn dm1() -> String {
     let path: PathBuf = [
@@ -78,9 +69,7 @@ fn dm1_no_longer_refuses_at_the_instancing_gate() {
     assert_eq!(transforms, 7, "one per occurrence");
     assert_eq!(breps, 3, "three component representations, seven instances");
 
-    // (1) and (3): the disposition — ONE cell at every ambient band
-    // since check 7 stopped selecting a frontier by precision: the
-    // at-rest arm below.
+    // (1) and (3).
     match import_step(&text, &ImportOptions::default(), Tol::witness()) {
         Err(StepImportError::Structure { id, what }) => {
             panic!("the assembly layer must not refuse dm1 any more: #{id} {what}")
@@ -103,49 +92,39 @@ fn dm1_no_longer_refuses_at_the_instancing_gate() {
                  the polyline gap): #{id}, {attempt:?}"
             )
         }
-        // **The frontier: the aggregate gate, on the instances' touches.**
-        // The bolts and nuts sit on the bracket, so vertices of two
-        // instances share a position, and the assembled body's at-rest
-        // gate finds those contacts unrecorded. The gate reads the
-        // whole assembly, so it names no one `MANIFOLD_SOLID_BREP`
-        // (`work/importgate/dm1s-touching-instances-refuse-at-the-aggregate-gate-unrecorded.md`).
-        // The contacts are a vertex of one instance on an EDGE of
-        // another: the bracket's two walls are exact cylinders that
-        // promote whole, so no C⁰-knot split mints vertices along their
-        // rims for a bolt's vertex to land on.
-        Err(StepImportError::TierInvalid {
-            solid,
-            errors,
-            file,
-        }) => {
+        Ok(StepImport::Solid { body, findings, .. }) => {
+            // In cm: the bracket is an L of two plates 1 thick, 100 cm³, less
+            // four holes of radius 0.5 through a plate. A bolt is a shank of
+            // radius 0.5 and length 3.7 under a head of radius 0.75 and height
+            // 0.3. A nut is a block 1.5 by 2 by 0.3 with a hole of radius 0.5.
+            let pi = core::f64::consts::PI;
+            let bracket = 100.0 - 4.0 * 0.25 * pi;
+            let bolt = (0.25 * 3.7 + 0.5625 * 0.3) * pi;
+            let nut = (3.0 - 0.25 * pi) * 0.3;
+            let by_hand = (bracket + 3.0 * bolt + 3.0 * nut) * 1e-6;
+            let volume = topo::test_support::pinned_volume("dm1", &body, Tol::witness()).volume;
             assert!(
-                solid.is_none() && !errors.is_empty(),
-                "dm1's frontier is the aggregate gate: solid {solid:?}, verdicts {errors:?}"
+                (volume - by_hand).abs() <= 1e-9 * by_hand,
+                "{volume:e} m³, by hand {by_hand:e}"
             );
+
+            assert_eq!(body.solids().count(), 7, "a bracket, 3 bolts, 3 nuts");
             assert!(
-                errors.iter().any(|v| matches!(
+                findings.iter().any(|v| matches!(
                     v,
                     topo::ValidationError::UnrecordedContact {
                         contact: topo::CensusContact::VertexOnEdge { .. },
                         ..
                     }
                 )),
-                "the aggregate gate reads one instance's vertex on another's edge as \
-                 unrecorded: {errors:?}"
+                "a vertex of one instance on another's edge: {findings:?}"
             );
-            let shown = StepImportError::TierInvalid {
-                solid,
-                errors,
-                file,
+            for finding in &findings {
+                let (a, b) = topo::census_finding_solids(&body, finding).unwrap();
+                assert_ne!(a, b, "{finding:?}");
             }
-            .render();
-            assert!(
-                !shown.contains("this tolerance targets"),
-                "a BUDGET refusal at the at-rest gate is check 7 back to consuming a \
-                 precision, which is what the sign level removed: {shown}"
-            );
         }
-        other => panic!("dm1's refusal has moved out of the at-rest gate; got {other:?}"),
+        other => panic!("dm1 imports; got {other:?}"),
     }
 }
 
