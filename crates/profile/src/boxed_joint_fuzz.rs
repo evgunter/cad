@@ -546,8 +546,8 @@ fn uncleared(path: &Outline, band: Band) -> Vec<String> {
 
 /// **The outlines that people draw are cleared over a box**, along the axes and turned.
 ///
-/// The first size is about 1.4 m, the second about 0.6 m, each known to the box. Those
-/// marked `±0.1` are cleared to a tenth of a metre too.
+/// The first size is about 1.4 m, the second about 0.6 m, each known to none, to a
+/// millimetre, and to the width that the row says.
 ///
 /// Red where no segment's checks are told to the reader (every outline but a slot),
 /// where a line's roots at a smooth joint are read apart (the slot turned, at ±0.1),
@@ -557,8 +557,11 @@ fn uncleared(path: &Outline, band: Band) -> Vec<String> {
 #[test]
 fn an_outline_known_to_a_box_is_its_joints_alone() {
     let band = band();
+    // A turn's cosine and sine are doubles, so the turned sizes are off by a rounding of
+    // the box: at the finest zero that is past the escalation of a tenth of a metre.
+    let turned_slot = if band.zero() < 1e-9 { 0.01 } else { 0.1 };
     for (name, sizes, wides) in [
-        ("slot", (1.4, 0.6), [(0.0, 0.1), (0.4, 0.1)]),
+        ("slot", (1.4, 0.6), [(0.0, 0.1), (0.4, turned_slot)]),
         ("D", (1.4, 0.6), [(0.0, 0.1), (0.4, 0.01)]),
         ("D", (1.8, 0.29), [(0.0, 0.1), (0.4, 0.01)]),
         (

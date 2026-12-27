@@ -21,5 +21,11 @@ beside either takes a tenth of a second on average.
   take 10 s a validation. An outline of that kind is a sketch.
 
 `a_joint_of_an_ellipse_arc_and_an_arc_cleared_over_a_box_crosses_nowhere_else`
-(`crates/profile/src/boxed_joint_fuzz.rs`) draws them. Which search spends the time has not
-been looked at.
+(`crates/profile/src/boxed_joint_fuzz.rs`) draws them.
+
+**Where the time goes.** Of 14 stacks sampled over 40 s of those draws, 10 were in the
+subdivision that offers two conics' roots (`half_angle.rs`, `certified_subdivision_touching`)
+and 3 in a foot's search. So it is mostly not the cause of
+`a-moving-foots-bracket-is-found-by-trying-every-width-from-one-unit-up`, and curing
+that one leaves most of this. Over a box, nearly every step of the subdivision near the
+vertex is undecided, which is a guess and not measured.
