@@ -12,4 +12,5 @@ directory into a checkout of the tree to measure, copy that tree's
   sort the output into `<tag>-<family>.txt`, and `cmpA.py <old tag> <new tag>
   <family>..` compares.
 - `boxes`: review A's boxes of poses against their members.
-- `mut.py`: the mutants that the rows were seen red under, by `PINCH_MUTANT`.
+- `mut.py`, `dump.py`: the mutants (`PINCH_MUTANT`) and a trace of the pairs (`RUNDUMP`) that the rows and `spin2.py` were run with; both edit the tree in place, by path.
+- `spin2.py`: the crossings recorded at the point against those of the two solids.
