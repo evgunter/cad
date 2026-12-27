@@ -7877,3 +7877,25 @@ answers at `f64` at the least tolerance, against main.
   boxes of 60,000 gained, 328 that spend the budget for nothing, and no document.
 - **The arcsine's folds** buy the box and ball 1e-7 of width. What stops it is a read door
   that looks only at the expression as built, which PR 11768 ends. Measured again with it.
+
+2026-12-27, 04:40Z
+- **PR 11247 is on main** (whether a shared run is the pair's whole meeting is asked behind
+  the separating gap; the rod with a bell). Its lint found a new type name that an engine
+  had already declared: `engine-leaves.sh` compares with a base, so a lane runs the gates as
+  `GATE_BASE=$(git merge-base origin/main HEAD)`, and without it they count nothing.
+- **PR 11208 certifies three lofts more** (30 of 52 at every width tried, none lost).
+- **PR 11794's doubt is out.** Its reviewer has a document that main certifies and it
+  refuses for good: a divider in doubt only through another divider. A choice of construction
+  read off a verdict that nobody reads again parts a box from its members. The rule without
+  the choice in the band (always cut anew) has to pass the reviewer's hunts.
+- **PR 11788 loses a document** that main certifies up to ±5 cm: what is read at a box alone
+  stands on its record as verdicts. Whether main's `own_place` (PR 11671) does the same is
+  being measured.
+
+- 2026-12-27 04:50Z — **What an operation reads about two solids at one point is with two designers** (brief `probe/briefs/design/what-a-point-holds.md` on `boxfinish/briefs`). Two faults led there. PR 11794 is held: three rules for where a corner's divider stands were tried, and each parts a box from its members with nothing open, so the question is what a direction that no user drew may put on the record. And a Boolean hands a point out by pair of vertices, so a face that touches itself there is read by one of its two corners (`a-boolean-at-a-point-where-a-face-touches-itself-refuses-most-operations`, traced: 194 of 3,782 drawn documents, no wrong body, most operations refuse). **PR 11788 reviewed: not mergeable**, by a fault that main has from PR 11671: what `own_meeting` reads to place a touch stands on the record over a box and not at `f64`, so no leaf certifies. A union of two discs is lost on main by it; a small PR cures main first. **PR 11768 is held by its own lane**: three slow rows move, one of them perhaps a loss. A wall image's feet leave the record where the certificate of that image holds, and nowhere else. PR 11247 landed (`defc1d09c3f`).
+- 2026-12-27 05:06Z: **What a point holds is decided.** Two designers, two rounds, agreed: a solid at a point is its link, a face's part of it is a set of arcs between real edges, and no corner is ever cut by a direction that the kernel draws. Decision, steps and both reports: `probe/briefs/design/what-a-point-holds-decision.md` on `boxfinish/briefs` at 606c565d19e. Steps 1 and 2 (the arc; the Boolean's readers) and step 3 (undivided corners) are dispatched, as three PRs; steps 2 and 3 are letter H, dual, since they change what every Boolean and split reads at a vertex. PR 11794, which placed the cut better, is superseded. Only DESIGN's row for `topo::star` asks Ev.
+- 2026-12-27 05:06Z: **A regression of ours, P0**: since PR 11671 the union of two discs certifies at no leaf over the first one's height, where it certified whole before (measured by PR 11788's reviewer, by switching the readings back). `own_meeting` leaves verdicts on the record at a box alone. A small PR from main goes first.
+- 2026-12-27 05:06Z: asked on PR 11050 whether ATTEMPTS is at work on it (still since 12-26 11:35Z; PR 11002 waits for it). With no answer by 07:00Z a lane of ours finishes it from a copy.
+- 2026-12-27 05:09Z: the ring stack's open rows are traced: `an-edge-in-a-face-is-parted-or-refused-by-the-order-…` is dispatched (a divided face's records are read again on both halves at every parting), the slit tip follows PR 11747. **The class**: an operation may return the same faces in another key order, and a later reader depends on which half of a face kept the key. Three rows of ours are this (the edge in a face, the slit tip's ring, `a-difference-taken-in-another-order-…`, the last not traced).
+- PR 11819 (`[ev]`): what a solid holds at a point is read from the solid alone. PR 11820: a divider's turn is a share of the whole turn.
+- 2026-12-27 05:33Z: PR 11820 is on main. **PR 11794 closes unmerged**, superseded by the decision on what a point holds. Kept from it: who needs a corner under half a turn, and the poses that step 3 is measured on (`a-corner-is-divided-by-a-direction-that-the-kernel-draws`). Its cure of main's wide-box red goes with it, so that row is parked on step 3. Under "always cut anew" editor-core has 3 reds of 3,892 at each of three ε, and two documents that main certifies are lost. PR 11811 is reviewed (approve with fixes). **PR 11768 loses no leaf**: the slow row that went red lost its mark of proof, and its answer stands.

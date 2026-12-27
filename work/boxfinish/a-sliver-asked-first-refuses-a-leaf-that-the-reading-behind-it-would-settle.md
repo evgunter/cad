@@ -27,12 +27,27 @@ sliver. So neither order is the rule.
 place (`topo::separating::NotShownApart::read`). No scene is known. It is no worse than before PR 11247, where the
 test always stood first.
 
-**The rule exists already** at the reader door: several attempts at one question leave one opening, final only
-where every attempt is (`read_in_turn_with`, `Wanting::rests`). To see first is whether the two callers can hand
-that door their two attempts, so that no rule about positions stands beside it.
+**What the rule buys and costs.** On the same 60,000 conics, each box bisected to depth 6 and refused only where
+every opening is a sliver:
 
-**To count before a cure:** how often the reading behind may be decided by a smaller box and yet settles
-nothing. Such a leaf is refused at once today, and would be split to the budget.
+| the sliver first on the record | boxes | refused at once, as today | split, and some certifies | split, slivers before depth 6 | split to depth 6, nothing certifies |
+|---|---|---|---|---|---|
+| `EdgeFacePose::Clearance` | 1,150 | 824 | 33 | 91 | 202 |
+| `WindowRead::Gap` | 213 | 10 | 70 | 7 | 126 |
+| any other kind | 4,660 | 3,609 | 0 | 200 | 851 |
+
+The clearance's 326 split boxes end in 8,239 leaves, and the gap's 203 in 8,999. So the rule belongs at the doors
+that hold a test and the reading behind it, and not in the drive: for every other sliver it buys nothing. **It is
+*not yet* built on that count**: 103 boxes gain, 328 spend the budget for nothing, and no document is known.
+
+**The form, by reading.** The rule exists at the reader door: several attempts at one question leave one opening,
+final only where every attempt is. `read_in_turn_with` does not fit: it runs each attempt in a frame of its own and
+drops an ended one's record, and a pair read whole records in the open frame, so that a reading that two pairs share
+is left once. `Wanting` does: `read_behind` would leave the test's opening where it stands, final only where the test
+and all that the run left open are, and `past_a_clearance` would call it. No rule about positions stands beside that.
+
+**`cross`'s windows need a step more.** Their gaps to the span are read by `finish`, after what the walk went
+without and apart from it, so the two are in no one door's hands. How they come to be is not worked out.
 
 **Closes when** a leaf is refused for a test and the reading behind it only where both are final, at each such
 site, with a row.
