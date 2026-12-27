@@ -5532,6 +5532,8 @@ failure-output = "immediate-final"
 #    0.50 s  geom-brep curve_face::composite::rows::the_divisor_is_a_pointwise_factor_of_the_form (hosted gate, alone)
 #    0.32 s  geom-brep curve_face::review_rows::a_spline_along_the_rim_refuses (hosted gate, alone)
 #    1.35 s  geom-brep ssi::ends::tests::an_exit_on_a_wall_a_kilometre_across_is_matched_at_the_least_tolerance (hosted gate, alone)
+# Joints and outlines over a box, read by the plane's reader (this box, opt 1, four at a time):
+#    ~20 s  profile boxed_joint_fuzz (three rows, the ellipse arcs' longer by the seed)
 default-filter = """
 not (
   (binary_id(profile) & (test(=boxed_joint_fuzz::a_joint_cleared_over_a_box_crosses_nowhere_else_at_any_member) | test(=boxed_joint_fuzz::a_joint_of_an_ellipse_arc_and_an_arc_cleared_over_a_box_crosses_nowhere_else) | test(=boxed_joint_fuzz::an_outline_known_to_a_box_is_its_joints_alone))) |
