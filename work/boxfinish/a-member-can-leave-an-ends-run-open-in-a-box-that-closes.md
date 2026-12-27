@@ -42,6 +42,15 @@ plane:
 The first moves along `(-0.9006560294549043, -0.19449178896774494, -0.38857645403530644)` by
 ±4.69087374603983e-10.
 
+**A second kind, whose cause is known: the box closes by the other way.** Two conics across
+planes are read by a first way, and by the other where it refuses (`curve_pair::by_either_way`).
+A box can refuse by the first and close by the other, where each member answers by the first and
+leaves `PairWindowRead::On` open. Read by the box's way, the member answers alike and leaves
+nothing open, so the box is right. `either_way_rows::the_way_a_box_closes_by_closes_its_members`
+holds one, and the drawn row passes such a member. A member's own build still has the open
+reading, since an answer over one does not send the reader on to the other way. The pose above
+is not of this kind: main leaves it open where one way alone is read.
+
 **Not known:** why the box decides the run and the member does not.
 
 **Closes when** the pose above leaves nothing open at its middle, or its box is open with it.

@@ -83,7 +83,10 @@ fn what_within_bounds_is_a_distance() {
         );
     }
     let slope = geom::ConeSlope::fixture_half_angle(0.7);
-    for surface in [Surface::Plane { frame }, Surface::Cone { frame, slope }] {
+    for surface in [
+        Surface::Plane { frame },
+        Surface::Cone(geom::Cone::at_apex(frame, slope)),
+    ] {
         assert_eq!(super::distance_within(&lift(&surface), eps), Some(eps));
     }
 }
@@ -521,8 +524,10 @@ fn enclosure<T: geom_core::Decide + geom_core::Bounds + geom_core::CertifiedEncl
 /// **A measured miss is asked one question at a point scalar and at an
 /// enclosure**: whether the distance measured at a break shows a miss
 /// (`SectionLimbRead::HullValue`), and nothing of the bound over the
-/// span. The two records are one, so an `f64` witness and its replay on
-/// the zero-width box at its point do not part here.
+/// span. Where the miss is shown the two records are one, so an `f64` witness
+/// and its replay on the zero-width box at its point do not part here. In the
+/// gap neither is a witness: both escalate on the value, and the point scalar's
+/// record holds beside it that the floor showed no miss.
 ///
 /// A polyline zigzags off the plane `z = 0`, on it at every eighth and
 /// `h` off it halfway between, so that no fixed point of the reader's
@@ -614,9 +619,39 @@ fn a_measured_miss_states_one_decision_at_both_scalars() {
             let asked: Vec<_> = (log.verdicts.iter().map(|v| v.predicate))
                 .chain(log.escalations.iter().map(|e| e.predicate()))
                 .collect();
-            assert_eq!(asked, [value], "{tag}");
+            // At a point the floor is asked whether it shows a miss, and one in
+            // the gap that shows none escalates on itself: its answer and its
+            // escalation. An enclosure is asked for one sign.
+            let short = scalar == "f64" && ending == "gap";
+            let want: &[_] = if short { &[value, value] } else { &[value] };
+            assert_eq!(asked, want, "{tag}");
+            if ending == "gap" {
+                assert_eq!(log.escalations.len(), 1, "{tag}");
+            }
         }
-        assert_eq!(point.2.verdicts, enclosure.2.verdicts, "{h:e} off");
+        if ending == "gap" {
+            let read = crate::pcurve_cache::limb2_offset_sup(
+                &c,
+                (0.0, 1.0),
+                &plane,
+                Limb2Locus::Carrier,
+                band,
+            );
+            let got = crate::edge_nurbs::limb2(&c, (0.0, 1.0), &plane, read, band);
+            let Err(AnalyticRung3Refusal::Escalated { cause, .. }) = got else {
+                unreachable!("told as the gap above: {got:?}");
+            };
+            assert!(cause.in_band() && !cause.may_be_zero(), "{cause:?}");
+            assert!(
+                matches!(
+                    cause.margin.diagnostic_f64_for_error_text(),
+                    geom_core::ErrorTextReading::Value(at) if (at - h).abs() <= 1e-6 * h
+                ),
+                "the escalation reads {h:e}: {cause:?}"
+            );
+        } else {
+            assert_eq!(point.2.verdicts, enclosure.2.verdicts, "{h:e} off");
+        }
     }
 }
 

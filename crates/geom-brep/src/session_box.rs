@@ -853,10 +853,10 @@ mod tests {
     /// read. *Breaks if* the door asks the apex.
     #[test]
     fn a_cones_apex_is_not_asked() {
-        let cone = geom::Surface::Cone {
-            frame: frame(out(10.0 * bound())),
-            slope: geom::ConeSlope::fixture_half_angle(0.3),
-        };
+        let cone = geom::Surface::Cone(geom::Cone::at_apex(
+            frame(out(10.0 * bound())),
+            geom::ConeSlope::fixture_half_angle(0.3),
+        ));
         assert_eq!(past(cone.stored_extent()), None);
     }
 
@@ -909,20 +909,26 @@ mod tests {
     }
 
     /// **A straight edge's cover is no wider than its vertices**: an edge a
-    /// metre and a half long whose far end is a box 1e-4 wide along it, read at
-    /// a point 7e-5 past that box, is clear of the point. Red with the stored
-    /// line's own far end in the cover, three times as wide as the vertex.
+    /// metre and a half long, along no axis, whose far end is a box 1e-4 wide,
+    /// read at a point 3e-5 past that box, is clear of the point. Red with the
+    /// stored line's own far end in the cover, twice as wide as the vertex.
     /// `kitchen_sink#v18` is the document that needs it.
     #[test]
     fn a_straight_edges_cover_is_no_wider_than_its_vertices() {
         use geom_core::{Interval, Real as _, test_support::RawEnds as _};
-        let at = |x| Point3::new(x, Interval::from_f64(0.0), Interval::from_f64(0.0));
+        let at = |x, y| Point3::new(x, y, Interval::from_f64(0.0));
         let ends = (
-            at(Interval::from_f64(0.0)),
-            at(Interval::from_bounds(1.5 - 5e-5, 1.5 + 5e-5)),
+            at(Interval::from_f64(0.0), Interval::from_f64(0.0)),
+            at(
+                Interval::from_bounds(0.9 - 3e-5, 0.9 + 3e-5),
+                Interval::from_bounds(1.2 - 4e-5, 1.2 + 4e-5),
+            ),
         );
         let (line, length) = geom::Line::chord(ends.0, ends.1);
-        let past = at(Interval::from_f64(1.5 + 1.2e-4));
+        let past = at(
+            Interval::from_f64(0.9 + 5.5e-5),
+            Interval::from_f64(1.2 + 6e-5),
+        );
         assert!(
             (line.at(length) - past).norm().lo() == 0.0,
             "the premise: the line's own far end reaches the point"
@@ -934,7 +940,7 @@ mod tests {
         )
         .unwrap();
         let (near, _) = cover.distance_range(&geom::cover::Site::Point(past));
-        assert!(near.lo() > 6e-5, "{near:?}");
+        assert!(near.lo() > 3e-5, "{near:?}");
     }
 
     /// **An edge is read with its ends, its carrier over its span, and
@@ -1136,7 +1142,6 @@ mod tests {
                 Point3::new(2e3, 0.0, 0.0),
                 geom_core::UnitVec3::exact_x(),
             )),
-            1.0,
             home.description().clone(),
             home.authority(),
         );
@@ -1491,7 +1496,7 @@ mod tests {
         let radius = 2.0 * bound();
         let centre = Point3::new(0.0, -radius, 0.0);
         // The circle's parameter 0 at the origin, so the arc (0, 1/radius)
-        // is the held edge's span `(0, 1)` stretched by `1/radius`.
+        // is the held edge's own span.
         let circle = Curve3::Circle(geom::Circle::new(
             geom::Frame::new(centre, Vec3::unit_z(), Vec3::unit_y()),
             size(radius),
@@ -1500,19 +1505,20 @@ mod tests {
         let turn = 1.0 / radius;
         let (t0, t1) = (0.0, turn);
         let (a, b) = (circle.eval(t0), circle.eval(t1));
+        // Certified at a band of its own: at a coarse ε the arc's span, read
+        // as this line's length, is within the run's band of zero.
         let home = EdgeCurve::certify(
-            EdgeCurveSpec::line_between(o, Point3::new(1.0, 0.0, 0.0)),
+            EdgeCurveSpec::line_between(o, Point3::new(turn, 0.0, 0.0)),
             o,
-            Point3::new(1.0, 0.0, 0.0),
+            Point3::new(turn, 0.0, 0.0),
             |_| Err(crate::SurfaceMiss::Stale),
             crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
-            band(),
+            geom_core::test_support::default_k_band(turn / 100.0),
             crate::NurbsLane::certified(),
         )
         .unwrap();
         let held = home.carried(
             crate::StatedCurve::new(circle.clone()),
-            turn,
             home.description().clone(),
             home.authority(),
         );

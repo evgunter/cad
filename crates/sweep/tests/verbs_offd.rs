@@ -84,7 +84,7 @@ fn cone_face_with_tan(body: &Body<f64>, tan_a: f64) -> FaceKey {
         .find(|(fk, _)| {
             matches!(
                 body.face_surface(*fk),
-                Ok(Surface::Cone { slope, .. }) if (slope.get() - tan_a).abs() < 1e-9
+                Ok(Surface::Cone(cone)) if (cone.slope().get() - tan_a).abs() < 1e-9
             )
         })
         .map(|(k, _)| k)
@@ -114,7 +114,7 @@ fn plane_face(body: &Body<f64>, y: f64) -> FaceKey {
 /// The body's one cone face.
 fn cone_face(body: &Body<f64>) -> FaceKey {
     body.faces()
-        .find(|(fk, _)| matches!(body.face_surface(*fk), Ok(Surface::Cone { .. })))
+        .find(|(fk, _)| matches!(body.face_surface(*fk), Ok(Surface::Cone(_))))
         .map(|(k, _)| k)
         .expect("the fixture has a cone face")
 }
@@ -369,14 +369,14 @@ fn the_routed_cone_reaches_past_c5_and_its_rims_stay_on_the_cylinders() {
     )
     .expect("the cone moves between its untouched cylinders");
     let cone = body.face_surface(face).cloned().expect("the moved cone");
-    let geom::Surface::Cone { frame, slope, .. } = cone else {
+    let geom::Surface::Cone(cone) = cone else {
         panic!("the moved face is a cone")
     };
-    let (apex, axis) = (frame.origin(), frame.axis());
+    let (apex, axis) = (cone.apex(), cone.axis());
     let on_cone = |p: geom_core::Point3<f64>| {
         let w = p - apex;
         let h = w.dot(axis);
-        ((w - axis * h).norm() - h.abs() * slope.get()).abs() < 1e-9
+        ((w - axis * h).norm() - h.abs() * cone.slope().get()).abs() < 1e-9
     };
     let cylinders: Vec<f64> = body
         .faces()
@@ -669,7 +669,7 @@ fn an_offset_keeps_the_same_rows_on_a_turned_body() {
             for k in 0..8 {
                 let turn = geom_core::RigidMotion::rotation_about_axis(
                     geom_core::Point3::new(0.3, -1.2, 0.7),
-                    geom_core::UnitVec3::squared(geom_core::Vec3::new(
+                    geom_core::UnitVec3::along(geom_core::Vec3::new(
                         0.3,
                         -0.7,
                         0.2 + 0.1 * f64::from(k),

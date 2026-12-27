@@ -155,7 +155,7 @@ pub(crate) fn certified_frame(frame: &geom::Frame<f64>) -> (Vec3<Interval>, [Vec
     let o = motion.origin();
     (
         Vec3::new(o.x, o.y, o.z),
-        [motion.u().get(), motion.v().get(), motion.w().get()],
+        [motion.linear().c0, motion.linear().c1, motion.linear().c2],
     )
 }
 
@@ -176,7 +176,8 @@ impl ImplicitForm {
             SurfaceKind::Cone => Some("cone"),
             SurfaceKind::Sphere => Some("sphere"),
             SurfaceKind::Torus => Some("torus"),
-            SurfaceKind::Spheroid
+            SurfaceKind::EllipticCylinder
+            | SurfaceKind::Spheroid
             | SurfaceKind::Spindle
             | SurfaceKind::Nurbs
             | SurfaceKind::Approx => None,
@@ -200,7 +201,12 @@ impl ImplicitForm {
         let stored = surface
             .frame()
             .ok_or("only an analytic surface has a chart frame")?;
-        let (origin, frame) = certified_frame(&stored);
+        let (held, frame) = certified_frame(&stored);
+        // A cone's canonical form stands about its apex, derived on the
+        // enclosure: at `f64` its rounding would go unbounded.
+        let origin = geom_core::scalar_map::Included::included::<Interval>(surface)
+            .cone()
+            .map_or(held, |cone| cone.apex() - geom_core::Point3::origin());
         if !frame
             .iter()
             .all(|v| v.x.is_certified() && v.y.is_certified() && v.z.is_certified())
@@ -731,7 +737,7 @@ pub(crate) mod polar_truth {
     /// The stored motion's columns `u`, `v`, `w`.
     fn columns(frame: &geom::Frame<f64>) -> [[f64; 3]; 3] {
         let m = frame.motion();
-        [m.u().get(), m.v().get(), m.w().get()].map(|c| [c.x, c.y, c.z])
+        [m.linear().c0, m.linear().c1, m.linear().c2].map(|c| [c.x, c.y, c.z])
     }
 
     /// The polar factor's column `j`, in double-double.
@@ -972,10 +978,10 @@ mod tests {
                     round(tube, h),
                 ),
                 (
-                    Surface::Cone {
+                    Surface::Cone(geom::Cone::at_apex(
                         frame,
-                        slope: geom::ConeSlope::fixture_half_angle(half),
-                    },
+                        geom::ConeSlope::fixture_half_angle(half),
+                    )),
                     round(tube, small / half.tan()),
                 ),
                 (
@@ -1098,10 +1104,10 @@ mod tests {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         );
-        let cone = ImplicitForm::of(&Surface::Cone {
+        let cone = ImplicitForm::of(&Surface::Cone(geom::Cone::at_apex(
             frame,
-            slope: geom::ConeSlope::fixture_half_angle(0.15),
-        })
+            geom::ConeSlope::fixture_half_angle(0.15),
+        )))
         .expect("a cone");
         let rod = ImplicitForm::of(&Surface::Cylinder {
             frame,
@@ -1159,14 +1165,14 @@ mod tests {
         };
         let mut at_apex = 0;
         for half in [0.1f64, 0.7, 1.4] {
-            let cone = Surface::Cone {
-                frame: geom::Frame::new(
+            let cone = Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(
                     Point3::new(0.0, 0.0, 0.0),
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                slope: geom::ConeSlope::fixture_half_angle(half),
-            };
+                geom::ConeSlope::fixture_half_angle(half),
+            ));
             let form = ImplicitForm::of(&cone).expect("a cone is a partner");
             let (sin, cos) = half.sin_cos();
             for case in 0..600 {

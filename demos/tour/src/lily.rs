@@ -92,7 +92,7 @@ use core::f64::consts::PI;
 use pncad::sweep::ExtrudeSide;
 use pncad::topo::LeafBody as _;
 
-use pncad::geom_core::{Affine3, Mat3, Point3, RigidMotion, RigidMotionError, UnitVec3, Vec3};
+use pncad::geom_core::{Affine3, Mat3, Point3, RigidMotion, UnitVec3, Vec3};
 use pncad::prelude::{Start, SurfaceKind, SurfaceKindSet, query, start};
 use pncad::profile::{ArcSweep, Center, ConstructedLoop, SketchPlane, Via};
 use pncad::sweep::blend::fillet_edges;
@@ -1237,7 +1237,7 @@ type BladeFrame<S> = (Vec3<S>, Vec3<S>, Vec3<S>);
 /// [`axis_frame`] keeps the tangent and yields `up` to it.
 fn blade_frame<S: Scalar>(dir: Vec3<S>, up: Vec3<S>, tol: Tol) -> BladeFrame<S> {
     let f = axis_frame(Point3::origin(), dir, up, tol);
-    let (d, v) = (f.w().get(), f.u().get());
+    let (d, v) = (f.linear().c2, f.linear().c0);
     (d, v, v.cross(d))
 }
 
@@ -1613,19 +1613,14 @@ fn cone_station_circles<S: Scalar>(
 ) -> Vec<(pncad::topo::FaceKey, Circle)> {
     let mut out = Vec::new();
     for (k, _) in body.faces() {
-        let Ok(&pncad::geom::Surface::Cone {
-            frame: carrier_frame,
-            slope,
-            ..
-        }) = body.face_surface(k)
-        else {
+        let Ok(&pncad::geom::Surface::Cone(cone)) = body.face_surface(k) else {
             continue;
         };
-        let (apex, axis) = (carrier_frame.origin(), carrier_frame.axis());
+        let (apex, axis) = (cone.apex(), cone.axis());
         // Read back at `f64` once, where the narration starts.
         let a = apex.map(S::f);
         let d = axis.map(S::f);
-        let off = rho / slope.get().f();
+        let off = rho / cone.slope().get().f();
         for s in [1.0, -1.0] {
             out.push((
                 k,
@@ -2055,25 +2050,12 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
         "let a sketch profile lean out of its plane in one step",
     );
 
-    // 4. A bud is an OVOID, not a ball: a sphere scaled along its own
-    //    axis. No feature makes a spheroid, and there is no non-uniform map —
-    //    a body moves only by a `RigidMotion`, and a matrix becomes one
-    //    only through the door that decides its rigidity.
-    let stretch = Affine3::from_parts(
-        Mat3::from_cols(v3(1.0, 0.0, 0.0), v3(0.0, 1.0, 0.0), v3(0.0, 0.0, 1.6)),
-        v3(0.0, 0.0, 0.0),
-    );
-    wall(
-        4,
-        "stretch a lantern into an ovoid bud (non-uniform scale)",
-        // The door is `f64`'s: a matrix becomes a motion there or nowhere,
-        // so a stretch refused there reaches no lane's body door.
-        RigidMotion::check_rigid(&stretch).map(|_| lant),
-        // The NAMED predicate matters: a unit-norm failure on the
-        // scaled column, not a determinant or orthogonality failure.
-        |e| matches!(e, RigidMotionError::NotRigid { check } if *check == pncad::geom_core::RigidCheck::Col2Unit),
-        "model buds as spheroids",
-    );
+    // Wall 4 — an ABSENCE rather than a refusal. A bud is an OVOID, not a
+    //    ball: a sphere scaled along its own axis. No feature makes a
+    //    spheroid, and there is no non-uniform map: a body moves only by a
+    //    `RigidMotion`, which no constructor makes of a stretch, so there
+    //    is nothing to call and nothing to refuse.
+    println!("   (wall 4 — a lantern stretched into an ovoid bud — has no spelling to refuse)");
 
     // Wall 5 — RETIRED, kept live. A leaf mirrored across the plant's
     //    plane is a body at rest. The scene mirrors its short swept leaf

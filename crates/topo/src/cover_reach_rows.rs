@@ -1,7 +1,7 @@
 //! **The face reaches read the face's cover**: rows a reading of the
 //! boundary alone fails ([`super::face_reach_from`],
-//! [`super::face_range_along`], [`super::face_axial_range`],
-//! [`super::cone_face_reach`]), and a ruled face with no bounding loop.
+//! [`super::face_range_along`], [`super::axial_range`],
+//! [`super::cone_region_reach`]), and a ruled face with no bounding loop.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -81,8 +81,11 @@ fn a_sphere_caps_axial_range_runs_from_its_rim_to_its_pole() {
     for z in [-0.5_f64, 0.5] {
         let (body, face) = crate::test_support_fixtures::sphere_cap(z, Tol::witness());
         let rim = Point3::new((1.0 - z.powi(2)).sqrt(), 0.0, z);
-        let (below, above) =
-            super::face_axial_range(&body, face, rim, Vec3::unit_z(), band()).unwrap();
+        let (below, above) = super::axial_range(
+            &super::face_cover(&body, face, band()).unwrap(),
+            rim,
+            Vec3::unit_z(),
+        );
         let slack = 1e-12 + 8.0 * Tol::witness().eps();
         assert!(
             (below - (z + 1.0)).abs() <= 1e-12 && (0.0..=slack).contains(&above),
@@ -106,8 +109,10 @@ fn a_cone_cap_holding_its_apex_reaches_it_along_the_axis() {
         "the cap's window from its apex is [{lo}, {hi}], not [0, 1]"
     );
     let rim = Point3::new(0.5_f64.tan(), 0.0, 1.0);
+    let cover = super::face_cover(&body, face, band()).unwrap();
+    let lever = geom_brep::ExtentBall::of_cover_from(Some(&cover), rim).lever();
     let geom_brep::Reach::Face { below, .. } =
-        super::cone_face_reach(&body, face, rim, (&cone, None), band()).unwrap()
+        super::cone_region_reach(&cover, rim, (&cone, None), lever)
     else {
         panic!("a cone face's reach is a face's")
     };
@@ -128,6 +133,39 @@ fn minted_near(
     cover.nearest_from(&geom::cover::Site::Point(p))
 }
 
+/// **A minted elliptic wall's cover holds the wall between its rims**: a
+/// quarter wall's middle, far up its ruling from both rims, is in the hull
+/// of its boundary alone.
+#[test]
+fn a_minted_elliptic_walls_cover_holds_its_rulings() {
+    use core::f64::consts::FRAC_PI_2;
+    use geom_core::UnitVec3;
+    let tol = geom_core::Tol::witness();
+    let wall = geom::Surface::EllipticCylinder {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        section: geom::SectionAxes::fixture(3.0, 1.0, tol),
+    };
+    let rim = |z: f64| {
+        geom::Curve3::Ellipse(geom::Ellipse::new(
+            geom::Frame::new(Point3::new(0.0, 0.0, z), Vec3::unit_z(), Vec3::unit_x()),
+            geom_core::Size::fixture(3.0),
+            geom_core::Size::fixture(1.0),
+        ))
+    };
+    let ruling = |u: f64| geom::Curve3::line(wall.eval(u, 0.0), UnitVec3::exact_z());
+    let boundary = [
+        (rim(0.0), 0.0, FRAC_PI_2),
+        (ruling(FRAC_PI_2), 0.0, 4.0),
+        (rim(4.0), 0.0, FRAC_PI_2),
+        (ruling(0.0), 0.0, 4.0),
+    ];
+    let points = [wall.eval(0.0, 0.0), wall.eval(FRAC_PI_2, 4.0)];
+    for v in [0.5, 2.0, 3.5] {
+        let near = minted_near(&wall, &boundary, &points, wall.eval(0.8, v));
+        assert!(near <= 1e-12, "the wall at {v} stands {near} off its cover");
+    }
+}
+
 /// **A minted plane face's cover holds the face**: a unit square's
 /// centre, in none of its four edges' covers, is in their convex hull.
 /// A cover of the first edge alone, or the union of the four, misses it.
@@ -143,7 +181,7 @@ fn a_minted_plane_faces_cover_holds_its_interior() {
     let boundary: Vec<_> = (0..4)
         .map(|i| {
             let (a, b) = (corners[i], corners[(i + 1) % 4]);
-            (geom::Curve3::line(a, UnitVec3::checked(b - a)), 0.0, 1.0)
+            (geom::Curve3::line(a, UnitVec3::along(b - a)), 0.0, 1.0)
         })
         .collect();
     let plane = geom::Surface::Plane {
@@ -194,10 +232,10 @@ fn a_minted_cone_faces_cover_holds_its_apex() {
         0.0,
         core::f64::consts::TAU,
     );
-    let cone = geom::Surface::Cone {
-        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        slope: geom::ConeSlope::fixture_half_angle(half),
-    };
+    let cone = geom::Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        geom::ConeSlope::fixture_half_angle(half),
+    ));
     let near = minted_near(&cone, &[rim], &[Point3::new(r, 0.0, h)], Point3::origin());
     assert!(
         near <= 1e-12,

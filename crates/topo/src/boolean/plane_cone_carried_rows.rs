@@ -78,7 +78,7 @@ fn apex_pair_faces(
             .find(|&k| keep(body.proven_face(k).surface().unwrap()))
             .unwrap()
     };
-    let cone = face_of(cone_body, &|s| matches!(s, geom::Surface::Cone { .. }));
+    let cone = face_of(cone_body, &|s| matches!(s, geom::Surface::Cone(_)));
     let plane = face_of(plane_body, &|s| {
         matches!(s, geom::Surface::Plane { frame, .. }
             if frame.axis().cross(x).norm() < 1e-9 && (frame.origin() - Point3::origin()).dot(x).abs() < 1e-9)
@@ -240,10 +240,10 @@ fn placed_plane(placed: Placed, at: Point3<f64>, normal: Vec3<f64>) -> geom::Sur
 /// [`cone_about_z`], placed.
 fn cone_placed(at: Placed) -> geom::Surface<f64> {
     let axis = at.vec(Vec3::unit_z());
-    geom::Surface::Cone {
-        frame: geom::Frame::new(at.point(Point3::origin()), axis, at.vec(Vec3::unit_x())),
-        slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-    }
+    geom::Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(at.point(Point3::origin()), axis, at.vec(Vec3::unit_x())),
+        geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+    ))
 }
 
 /// A lone face on `surface`, of a body of its own: a vertex on the

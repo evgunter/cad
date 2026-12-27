@@ -47,6 +47,7 @@ use geom_core::{
     Vec3,
 };
 
+use super::coaxial::Axes;
 use super::gap::{Core, Gap, GapRefusal, GapRows, Spine, critical_gap};
 use super::torus_arms::{self, ArmRefusal, Pinch, SphereMeridian, SphereParts, SquareWall};
 use super::torus_coincidence::{TorusCoincidence, TorusData, tori_coincide};
@@ -113,6 +114,19 @@ geom_core::decisions! {
         TubeNestFloor,
         /// Which torus's ball is the smaller.
         SmallerBall,
+        /// A pair touches along no curve.
+        NoCurve,
+        /// A ball's centre, or the foot of the torus's on a rod's axis, is on
+        /// the torus's axis.
+        FootOffAxis,
+        /// A ball or a rod is not as a touch along a circle of the tube takes.
+        NoTubeCircle,
+        /// Its radius is the tube's.
+        TubeRadius,
+        /// That centre or foot is on the core circle.
+        OnTheCore,
+        /// A rod's axis lies in the core's plane.
+        CorePlane,
     }
 }
 
@@ -306,7 +320,7 @@ impl<T: Real> Ring<T> {
         else {
             return None;
         };
-        // The frame's own axis, the witness it holds: not squared again.
+        // The frame's own axis, the witness it holds.
         Some(Self {
             frame: carrier_frame,
             center: carrier_frame.origin(),
@@ -1114,6 +1128,112 @@ impl<T: Decide> CylinderTorusPose<T> {
     }
 }
 
+/// **Whether a ball or a rod is shown to touch a torus along no curve** by
+/// its radius and its place, with no reading of their gap. Not shown says
+/// nothing, and leaves nothing on the record; `false` for any other pair.
+///
+/// Along a curve of tangency an offset of one length, `|r_s − r|` or
+/// `r_s + r`, stands square to the core circle and to the ball's centre or the
+/// rod's axis. If its foot on the core moves, an arc of the circle, and so all
+/// of it, stands at one distance from the centre or the axis, and the pair is
+/// coaxial. So off a common axis the foot is one point and the curve is the
+/// tube's circle about it: the radius is the tube's, the centre is on the core,
+/// and a rod runs along the core's tangent there. Any of these that fails shows
+/// it, once the centre, or the rod's point nearest the torus's centre, is
+/// decided off the torus's axis. A rod's tilt alone shows nothing before that,
+/// since a coaxial rod touches along a parallel.
+pub fn shown_off_every_tube_circle<T: Decide>(a: &Surface<T>, b: &Surface<T>, band: Band) -> bool {
+    let (partner, ring) = match (Ring::of(a), Ring::of(b)) {
+        (None, Some(ring)) => (a, ring),
+        (Some(ring), None) => (b, ring),
+        _ => return false,
+    };
+    let axis = ring.axis.get();
+    let from = |at| lever(at, ring.ball());
+    let (radius, at, lean) = match *partner {
+        Surface::Sphere { frame, radius } => (radius.get(), frame.origin(), None),
+        Surface::Cylinder { radius, .. } => {
+            let Some(line) = partner.axis_line() else {
+                return false;
+            };
+            let at = line.foot(ring.center);
+            let lean = Margin::levered(axis.dot(line.dir.get()), from(at));
+            (radius.get(), at, Some(lean))
+        }
+        _ => return false,
+    };
+    let (_, rho, h) = off_the_core(at, ring.center, axis);
+    let nonzero = |question, margin| {
+        geom_core::k_stats::decide(question, margin, band)
+            .map(|sign| sign != Sign::Zero)
+            .map_err(geom_core::Escalation::erased)
+    };
+    let from_core = Vec2::new(rho - ring.big_r(), h).norm();
+    let conditions = [
+        Some((TorusPairRead::TubeRadius, Margin::of(radius - ring.r()))),
+        Some((TorusPairRead::OnTheCore, Margin::of(from_core))),
+        lean.map(|lean| (TorusPairRead::CorePlane, lean)),
+    ];
+    let read = || {
+        Ok::<_, Indeterminate>(
+            nonzero(TorusPairRead::FootOffAxis, Margin::of(rho))?
+                // any-climb: pin — a_condition_that_fails_answers_past_one_in_band
+                && geom_core::ladder::climb_any(
+                    TorusPairRead::NoTubeCircle,
+                    conditions.into_iter().flatten(),
+                    |(question, margin)| nonzero(question, margin),
+                    |cause| Ok(geom_core::ladder::Refusal::Margin(*cause)),
+                )?,
+        )
+    };
+    let shown = |read: &Result<bool, Indeterminate>| matches!(read, Ok(true));
+    let read = geom_core::k_stats::step(
+        "not shown is no answer: the pair's gap is read next, and the answer rests on that",
+        || geom_core::k_stats::asked_bare(TorusPairRead::NoCurve, read),
+        |read| !shown(read),
+    );
+    shown(&read)
+}
+
+/// **Whether a torus and another torus or a cone are shown to touch along no
+/// curve** by the pair's critical gap ([`TorusGap::Transverse`]): `false` where
+/// the gap closes, which does not say along what they touch, and of any other
+/// pair.
+///
+/// A tangency is a critical point of the distance between the cores at one of
+/// its two levels, the sum of the tubes and their difference, and a clear gap has
+/// every critical value past the band from both. So the two carriers are tangent
+/// at no point, at every member of a box that decides it and however their axes
+/// stand. They may still cross, or be linked.
+///
+/// A cone's apex on the torus answers `false`: the two may meet there at a
+/// point, but the gap, which says so of every other point, is not read
+/// ([`super::KtStance::Apex`]). So does a pair on one axis, whose parallels are
+/// [`super::coaxial_tangent`]'s.
+///
+/// # Errors
+///
+/// The gap is undecided, or its sweep spent the cells it may read.
+pub fn tangent_nowhere<T: Decide>(
+    a: &Surface<T>,
+    b: &Surface<T>,
+    band: Band,
+) -> Result<bool, SectionError> {
+    let clear = |gap| matches!(gap, TorusGap::Transverse);
+    geom_core::k_stats::asked_bare(TorusPairRead::NoCurve, || {
+        if let Some(pose) = TorusTorusPose::decide(a, b, band) {
+            return Ok(clear(pose?.gap()));
+        }
+        match super::ConeTorusPose::decide(a, b, band) {
+            Some(pose) => Ok(match pose?.stance() {
+                super::KtStance::Apart(gap) => clear(gap),
+                super::KtStance::Coaxial { .. } | super::KtStance::Apex(_) => false,
+            }),
+            None => Ok(false),
+        }
+    })
+}
+
 /// The cylinder × torus section over its decided pose.
 pub(super) fn cylinder_torus<T: Decide>(
     pose: CylinderTorusPose<T>,
@@ -1376,11 +1496,14 @@ fn tori_tangent_parallel<T: Decide>(rings: [Ring<T>; 2]) -> Result<Curve3<T>, Se
     Ok(rings[0].parallel(rho, p.y))
 }
 
+/// The parallel a pair is tangent along, with the margins that decided it.
+type Touch<T> = Option<(Curve3<T>, MarginDiag)>;
+
 /// **The parallel two coaxial tori are tangent along**, with the margins
 /// that decided it, the coaxiality's and the tube row's jointly; `None`
 /// for tori in any other pose, for two records of one torus, and for a
-/// pair that is not two tori. Off a common axis it reads no gap between
-/// the tubes, so an undecided one refuses nothing here.
+/// pair that is not two tori. Beside it, how their axes stand. Off a common axis
+/// it reads no gap between the tubes, so an undecided one refuses nothing here.
 ///
 /// # Errors
 ///
@@ -1389,24 +1512,22 @@ pub(super) fn coaxial_tori_tangent<T: Decide>(
     a: &Surface<T>,
     b: &Surface<T>,
     band: Band,
-) -> Result<Option<(Curve3<T>, MarginDiag)>, SectionError> {
+) -> Result<(Touch<T>, Axes), SectionError> {
     let read = match ToriAxes::read(a, b, band) {
-        None | Some(Err(TorusPoseRefusal::Coincident)) => return Ok(None),
+        None | Some(Err(TorusPoseRefusal::Coincident)) => return Ok((None, Axes::Unsaid)),
         Some(read) => read?,
     };
     match read.axes {
         AxisPose::Coaxial { slack, margin } => {
             let (_, (sign, tube)) = coaxial_tube_rows(read.rings, slack, band)?;
             if sign != Sign::Zero {
-                return Ok(None);
+                return Ok((None, Axes::One));
             }
-            Ok(Some((
-                tori_tangent_parallel(read.rings)?,
-                margin.jointly(tube),
-            )))
+            let circle = tori_tangent_parallel(read.rings)?;
+            Ok((Some((circle, margin.jointly(tube))), Axes::One))
         }
         AxisPose::Undecided(diag) => Err(SectionError::Escalated(crate::SectionMargin::pose(diag))),
-        AxisPose::Parallel { .. } | AxisPose::Other => Ok(None),
+        AxisPose::Parallel { .. } | AxisPose::Other => Ok((None, Axes::Two)),
     }
 }
 
@@ -1516,15 +1637,31 @@ fn floor_of(row: TorusPairRead) -> TorusPairRead {
 /// of the distance between two core circles are the same whichever is
 /// swept, so each sweep's verdict is a certificate of the pair's, and
 /// the two never disagree. The first core is swept against the second;
-/// where that escalates, the second against the first, and only both
-/// escalating escalates (on the first's reading). The verdict therefore
-/// does not depend on the order the pair was asked in: an order whose
-/// first sweep decides finds what the other order's sweeps find, one of
-/// them deciding.
+/// where that does not answer, the second against the first, and only where
+/// neither answers does the gap refuse. The verdict therefore does not depend
+/// on the order the pair was asked in: an order whose first sweep decides finds
+/// what the other order's sweeps find, one of them deciding.
+///
+/// The record says so too: where the second answers, the first leaves nothing,
+/// since a box may take the second where its members take the first. Where
+/// neither does, both leave what they read.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, whole: one core's sweep is spliced whole unless the other core answers the same gap (ledger row F85)"
+)]
 fn torus_gap<T: Decide>([a, b]: [Ring<T>; 2], band: Band) -> Result<TorusGap<T>, TorusPoseRefusal> {
-    swept(a, circle(b), [a.r(), b.r()], &TT_GAP, band).or_else(|first| {
-        swept(b, circle(a), [b.r(), a.r()], &TT_GAP, band).map_err(|second| said(first, second))
-    })
+    let on = |a: Ring<T>, b: Ring<T>| swept(a, circle(b), [a.r(), b.r()], &TT_GAP, band);
+    let first = geom_core::k_stats::sealed(|| on(a, b));
+    if first.look().is_ok() {
+        return first.splice();
+    }
+    let second = geom_core::k_stats::sealed(|| on(b, a));
+    if second.look().is_ok() {
+        let _unanswered = first.dropped_under("F85");
+        return second.splice();
+    }
+    let (first, second) = (first.splice(), second.splice());
+    first.or_else(|first| second.map_err(|second| said(first, second)))
 }
 
 /// What two walks of one question that both stopped say: the first's

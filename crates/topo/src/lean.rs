@@ -180,6 +180,17 @@ pub fn face_lean<T: geom_brep::ScalarLanes>(
 
 /// `v`'s part off the unit `axis`, as a double cross product: `v` less
 /// its part along the axis would cancel where the two are near parallel.
+/// What it returns is square to `axis` whatever `v` is, though of a `v`
+/// along the axis which way it goes there is rounding.
+///
+/// **The second product is no noise**, as it would be of a first one that
+/// went along the axis `a`: rounding can't turn `w = v × a` that way.
+/// Rounding keeps order, so `w.x > 0` only where truly `v.y·a.z > v.z·a.y`,
+/// and so for `y` and `z`. Along an axis with every part above zero, all
+/// three would say `v.y/a.y > v.z/a.z > v.x/a.x > v.y/a.y`, and against it
+/// or with other signs the same with the order or a sign turned over. Where
+/// a part of the axis is near zero, that part of what `w` has along the axis
+/// is as much smaller.
 pub(crate) fn off_axis<T: Real>(axis: Vec3<T>, v: Vec3<T>) -> Vec3<T> {
     axis.cross(v.cross(axis))
 }
@@ -204,6 +215,43 @@ pub(crate) fn quotient<T: geom_brep::ScalarLanes>(of: T, over: T) -> Option<T> {
 /// The direction of `v`, where it is certain to have one.
 pub(crate) fn direction<T: geom_brep::ScalarLanes>(v: Vec3<T>) -> Option<Vec3<T>> {
     quotient(T::one(), v.norm()).map(|by| v * by)
+}
+
+/// **A direction square to a unit axis**, and the one a quarter turn on
+/// about it. Only [`Self::of`] makes one, so that nothing else has to hold
+/// that the two are square to it: one cross product of a unit axis with a
+/// `way` along it is rounding, and made a unit it points along the axis as
+/// soon as anywhere else.
+#[derive(Clone, Copy)]
+pub(crate) struct Square<T: Real> {
+    along: Vec3<T>,
+    aside: Vec3<T>,
+}
+
+impl<T: geom_brep::ScalarLanes> Square<T> {
+    /// **The part of `way` square to `axis`**; `None` where there may be
+    /// none. It is square to the axis whatever `way` is, rounded as both
+    /// products are ([`off_axis`]). Of a `way` that is along the axis but for
+    /// rounding, which way it goes there is no reading of `way`: whoever uses
+    /// it proposes a direction, and proves by it what holds of every
+    /// direction square to the axis.
+    pub(crate) fn of(axis: Vec3<T>, way: Vec3<T>) -> Option<Self> {
+        let along = direction(off_axis(axis, way))?;
+        Some(Self {
+            along,
+            aside: axis.cross(along),
+        })
+    }
+
+    /// The way that `way` goes, seen along the axis.
+    pub(crate) fn along(self) -> Vec3<T> {
+        self.along
+    }
+
+    /// `axis × along`: square to the axis and to `way`.
+    pub(crate) fn aside(self) -> Vec3<T> {
+        self.aside
+    }
 }
 
 /// `x` where it is a number, else zero: the bound from below that says
@@ -264,11 +312,11 @@ impl<T: geom_brep::ScalarLanes> Shape<T> {
                 cos: T::one(),
                 cone: false,
             }),
-            Surface::Cone { frame, slope } => {
-                let (sin, cos) = slope.sin_cos();
+            Surface::Cone(held_cone) => {
+                let (sin, cos) = held_cone.slope().sin_cos();
                 Self::Ruled(Ruled {
-                    base: frame.origin(),
-                    axis: frame.axis(),
+                    base: held_cone.apex(),
+                    axis: held_cone.axis(),
                     radius: T::zero(),
                     sin,
                     cos,
@@ -284,7 +332,8 @@ impl<T: geom_brep::ScalarLanes> Shape<T> {
                 major: ring.major_radius(),
                 minor: ring.minor_radius(),
             },
-            Surface::Spheroid { .. }
+            Surface::EllipticCylinder { .. }
+            | Surface::Spheroid { .. }
             | Surface::Spindle { .. }
             | Surface::Nurbs(_)
             | Surface::Approx(_) => return None,
@@ -337,7 +386,11 @@ impl<T: geom_brep::ScalarLanes> Shape<T> {
             } => {
                 let out = direction(off_axis(frame.axis(), y - frame.origin()))?;
                 let spine = frame.origin() + out * *major;
-                let normal = direction(y - spine)?;
+                // In the plane of the axis, which what is left of a `y` on the
+                // spine is not.
+                let off = y - spine;
+                let axis = frame.axis();
+                let normal = direction(out * off.dot(out) + axis * off.dot(axis))?;
                 Spot {
                     at: spine + normal * *minor,
                     normal,
@@ -432,6 +485,53 @@ struct Side<T: Real> {
     ball: (Point3<T>, T),
     /// Its ends, where it is straight.
     ends: Option<[Point3<T>; 2]>,
+    /// Which side of it a plane's face is on.
+    inner: Option<Inner<T>>,
+}
+
+/// **Which side of an edge a plane's face is on.**
+enum Inner<T: Real> {
+    /// Of a line through `at`, the side that `way` goes to.
+    Line { at: Point3<T>, way: Vec3<T> },
+    /// Of a circle, the inside or the outside.
+    Circle { centre: Point3<T>, inside: bool },
+}
+
+impl<T: geom_brep::ScalarLanes> Inner<T> {
+    /// Beside `curve`, which a face with the outward normal `outward` on its
+    /// left goes along where `forward`. `None` on any other carrier.
+    fn of(curve: &Curve3<T>, outward: Vec3<T>, forward: bool) -> Option<Self> {
+        let sign = if forward { T::one() } else { -T::one() };
+        match curve {
+            Curve3::Line(line) => Some(Self::Line {
+                at: line.origin,
+                way: outward.cross(line.dir.get()) * sign,
+            }),
+            Curve3::Circle(circle) => {
+                let round = circle.axis().dot(outward) * sign;
+                Some(Self::Circle {
+                    // Half way between two points half a turn apart.
+                    centre: curve.eval(T::zero()).mid(curve.eval(T::pi())),
+                    inside: round.structure_positive(),
+                })
+            }
+            _ => None,
+        }
+    }
+
+    /// Whether `x`, a point of the plane, is on the other side of the edge
+    /// that `cover` holds.
+    fn leaves_out(&self, x: Point3<T>, cover: &Cover<T>) -> bool {
+        let past = match self {
+            Self::Line { at, way } => (*at - x).dot(*way),
+            Self::Circle { centre, inside } => {
+                let off = (x - *centre).norm();
+                let (least, most) = cover.distance_range(&Site::Point(*centre));
+                if *inside { off - most } else { least - off }
+            }
+        };
+        past.structure_positive()
+    }
 }
 
 /// **No more than the distance from `x` to the nearest of `sides`**; `None`
@@ -503,6 +603,12 @@ impl<'a, T: geom_brep::ScalarLanes> Below<'a, T> {
         for member in view.edges() {
             // A closed face's seam bounds it twice, and is one edge.
             if !keys.insert(member.edge) {
+                let twice = edges
+                    .iter_mut()
+                    .find(|side: &&mut Side<T>| side.key == member.edge);
+                if let Some(twice) = twice {
+                    twice.inner = None;
+                }
                 continue;
             }
             let edge = body.proven_edge(member.edge);
@@ -515,8 +621,21 @@ impl<'a, T: geom_brep::ScalarLanes> Below<'a, T> {
             let straight = matches!(curve.carrier(), Curve3::Line(_));
             let (t0, t1) = curve.params();
             let ends = straight.then(|| [t0, t1].map(|t| curve.carrier().eval(t)));
+            let forward = edge.record().he_plus == member.half;
+            let inner = match shape {
+                Shape::Flat { normal, .. } => {
+                    let sign = if view.sense().same_sense() {
+                        T::one()
+                    } else {
+                        -T::one()
+                    };
+                    Inner::of(curve.carrier(), *normal * sign, forward)
+                }
+                _ => None,
+            };
             curves.push(curve);
             edges.push(Side {
+                inner,
                 key: member.edge,
                 ball: cover.ball(),
                 cover,
@@ -536,7 +655,8 @@ impl<'a, T: geom_brep::ScalarLanes> Below<'a, T> {
                 let Some(spot) = shape.under(at) else {
                     continue;
                 };
-                if let Some(inward) = direction(spot.normal.cross(along)) {
+                if let Some(square) = Square::of(spot.normal, along) {
+                    let inward = square.aside();
                     below.rim.push(Rim { spot, inward, edge });
                 }
             }
@@ -616,7 +736,31 @@ impl<'a, T: geom_brep::ScalarLanes> Below<'a, T> {
     pub(crate) fn holds(&self, x: Point3<T>) -> bool {
         // cover-reader: refuses — a point that is not decided inside is no
         // site, and a bound from below with fewer sites is lower.
-        is_finite(x) && inside_face(self.body, self.face, x, self.band)
+        is_finite(x) && !self.leaves_out(x) && inside_face(self.body, self.face, x, self.band)
+    }
+
+    /// **Whether a plane's face is on the other side of the edge nearest to
+    /// `x`**, which is then outside it: a sort that costs a distance an edge
+    /// and settles nothing, before what walks the whole boundary. Of edges as
+    /// near as the nearest, as at a corner, one that holds `x` is enough.
+    fn leaves_out(&self, x: Point3<T>) -> bool {
+        let Some(near) = nearest(x, &self.edges) else {
+            return false;
+        };
+        let near = near * T::from_f64(1.000_001);
+        let nearest = self.edges.iter().filter(|side| {
+            let (middle, radius) = side.ball;
+            let farther = |far: T| (far - near).structure_positive();
+            !farther((x - middle).norm() - radius)
+                && !farther(side.cover.distance_range(&Site::Point(x)).0)
+        });
+        nearest
+            .map(|side| {
+                let inner = side.inner.as_ref();
+                inner.is_some_and(|inner| inner.leaves_out(x, &side.cover))
+            })
+            .reduce(|a, b| a && b)
+            .unwrap_or(false)
     }
 
     /// No more than the distance from `x`, on the edge `on`, to any other
@@ -1138,6 +1282,43 @@ mod tests {
         (to.sin() - from.sin()).max(0.0)
     }
 
+    /// **What a [`Square`] holds is square to the axis however near the axis
+    /// the way it was made from is**, one along it but for rounding included,
+    /// on `f64` and on intervals, where such a way may make none.
+    #[test]
+    fn a_square_is_square_to_its_axis() {
+        use geom_core::{Interval, test_support::RawEnds as _};
+        let mut rng = test_utils::fuzz::start("a square to its axis");
+        let (mut made, mut enclosed) = (0, 0);
+        for _ in 0..4000 {
+            let mut drawn = || Vec3::from_array([(); 3].map(|()| rng.range(-1.0, 1.0)));
+            let (axis, off) = (drawn(), drawn());
+            let axis = axis * (1.0 / axis.norm());
+            for aside in [0.0, 1e-16, 1e-12, 1e-3] {
+                let way = axis * 0.7 + off * aside;
+                if let Some(square) = Square::of(axis, way) {
+                    for v in [square.along(), square.aside()] {
+                        assert!(v.dot(axis).abs() < 1e-9, "{v:?} of {way:?} about {axis:?}");
+                        assert!((v.norm() - 1.0).abs() < 1e-9, "{v:?}");
+                    }
+                    made += 1;
+                }
+                let [axis, way] = [axis, way].map(|v| v.map(Interval::from_f64));
+                if let Some(square) = Square::of(axis, way) {
+                    for v in [square.along(), square.aside()] {
+                        let along = v.dot(axis);
+                        assert!(
+                            along.lo() <= 0.0 && along.hi() >= 0.0,
+                            "{v:?} about {axis:?}"
+                        );
+                    }
+                    enclosed += 1;
+                }
+            }
+        }
+        assert!(made > 8000 && enclosed > 4000, "{made} and {enclosed}");
+    }
+
     /// **The bound from below holds on a circle, whichever way the longer
     /// arm goes**, over arms either side of the crest and the silhouette,
     /// and is no less than a third of what the arc runs where both arms end
@@ -1189,7 +1370,7 @@ mod tests {
             let (near, far) = (at(10_000).z, at(0).z);
             let chord = Curve3::Line(geom::Line {
                 origin: Point3::new(near * gamma.tan(), 0.0, near),
-                dir: UnitVec3::squared(Vec3::new(gamma.sin(), 0.0, gamma.cos())),
+                dir: UnitVec3::along(Vec3::new(gamma.sin(), 0.0, gamma.cos())),
             });
             let long = (far - near) / gamma.cos();
             let band = chord.cover_over(ParamWindow::new(0.0, long)).unwrap();
@@ -1232,7 +1413,7 @@ mod tests {
                     let (a, b) = (on(gamma, from, turn), on(gamma, to, turn + 0.4));
                     let chord = Curve3::Line(geom::Line {
                         origin: a,
-                        dir: UnitVec3::squared(b - a),
+                        dir: UnitVec3::along(b - a),
                     });
                     let region = chord.cover_over(ParamWindow::new(0.0, (b - a).norm()));
                     let region = region.unwrap();

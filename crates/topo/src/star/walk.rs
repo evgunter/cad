@@ -272,9 +272,13 @@ impl<T: Decide> Sector<T> {
     ) -> Option<Vec<Vec3<T>>> {
         let reach = self.seam.length().middle()?;
         let ray = |angle: f64| {
+            // A share of the whole turn, so that a quarter or an eighth of it is one exactly. At
+            // `Sym` the tier knows their sine and cosine, and knows nothing of those of `f64`'s
+            // π/2.
             // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
             //   place: the turn a divider was placed at, any of which divides the corner
-            let angle = T::from_f64(angle);
+            // period: angle — the whole turn the share is of, at f64 as `place` writes it
+            let angle = T::tau() * T::from_f64(angle / core::f64::consts::TAU);
             match self.at {
                 StarFace::Tangent(normal) => {
                     start * angle.cos() + normal.vec().cross(start) * angle.sin()
@@ -398,7 +402,7 @@ impl<T: Decide> Orbit<T> {
             .outside_the_arm()
             .min(next.reach().outside_the_arm());
         let mut divide = |dir: Vec3<T>, n: Option<Vec3<T>>, run, at| {
-            let dir = UnitVec3::squared(dir);
+            let dir = UnitVec3::along(dir);
             let reach = match n {
                 Some(_) => DividerReach::Over(turned),
                 None => DividerReach::Without(NoReach::ApexRuling),
@@ -562,7 +566,7 @@ impl<T: Decide> Star<T> {
                             StarFace::Apex(_) => None,
                         };
                         let bound = |dir: Vec3<T>| {
-                            let unit = UnitVec3::squared(dir);
+                            let unit = UnitVec3::along(dir);
                             let run = n
                                 .and_then(|n| face_run(body, (sector.face, n), vertex, unit.get()));
                             let read = (was.reach, run);
@@ -640,7 +644,7 @@ impl<T: Decide> Star<T> {
                 k + 1,
                 Bound {
                     he,
-                    dir: UnitVec3::squared(dir),
+                    dir: UnitVec3::along(dir),
                     leaves: Leaves::Divider(Divider::of(false, &s, dir, n, reach)),
                 },
             );
@@ -746,10 +750,10 @@ mod tests {
         body.set_face_surface(
             seed.face,
             FaceSurface::New {
-                surface: geom::Surface::Cone {
-                    frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                    slope: geom::ConeSlope::fixture_half_angle(alpha),
-                },
+                surface: geom::Surface::Cone(geom::Cone::at_apex(
+                    geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                    geom::ConeSlope::fixture_half_angle(alpha),
+                )),
                 sense: geom_brep::FaceSense::ALONG,
             },
         )
@@ -863,6 +867,45 @@ mod tests {
         assert!(star.dividers().all(|(_, cut)| cut.clear()), "{star:?}");
     }
 
+    /// **A straight corner cut again is cut square to its edges by
+    /// identity**, not by value alone: the end face of a prism over symbolic
+    /// scalars, at a vertex part way along a slanted side, with nothing
+    /// beside it.
+    #[test]
+    fn a_straight_corner_is_cut_square_to_its_edges_as_an_identity() {
+        use geom_core::{Expression as _, Interval, Real as _, Sym, sym};
+        type S = Sym<Interval>;
+        let zero = |x: S| x.expression().and_then(|e| e.proves_zero()).is_some();
+        let outline = [(-3.0, -4.0), (0.0, 0.0), (6.0, 8.0), (-10.0, 8.0)];
+        let budget = sym::SymBudget {
+            max_terms: 4096,
+            max_degree: 64,
+        };
+        let (square, _) = sym::with_session(budget, || {
+            let body = crate::test_support::prism_z::<S>(&outline, 0.0, 1.0, Tol::witness()).body;
+            let on_the_side = body
+                .vertices()
+                .map(|(v, _)| v)
+                .find(|&v| {
+                    let p = body.resolve_vertex_point(v, Proven);
+                    [p.x, p.y, p.z].into_iter().all(zero)
+                })
+                .unwrap();
+            let star = Star::walk(&body, on_the_side, &SlitTips::of(&body), band()).unwrap();
+            let (corner, _) = star.dividers().next().unwrap();
+            let edge = |k: usize| star.bounds[k % star.bounds.len()].dir.get();
+            // The corner's own divider stands between its two edges.
+            let (end, start) = (edge(corner), edge(corner + 2));
+            star.sectors[corner]
+                .divided(end, start, &Around::default(), band())
+                .unwrap()
+                .into_iter()
+                .map(|cut| (zero(cut.dot(end)), zero(cut.dot(start))))
+                .collect::<Vec<_>>()
+        });
+        assert_eq!(square, [(true, true)]);
+    }
+
     /// **Every sector is convex, and every datum's side is monotone across
     /// it after refinement.** Two rulings at an apex three quarter-turns
     /// apart, alone and against a tilted plane (the wider corner's window
@@ -898,7 +941,7 @@ mod tests {
         let partner = |axis: Vec3<f64>| {
             ConeApex::stated(
                 Point3::origin(),
-                geom_core::UnitVec3::checked(axis),
+                geom_core::UnitVec3::along(axis),
                 0.3,
                 axis.cross(Vec3::unit_x()).normalize(),
                 geom_brep::FaceSense::ALONG,
@@ -1081,7 +1124,7 @@ mod tests {
             let axis = n.normalize();
             let partner = ConeApex::stated(
                 at,
-                geom_core::UnitVec3::checked(axis),
+                geom_core::UnitVec3::along(axis),
                 0.3,
                 axis.cross(Vec3::unit_y()).normalize(),
                 geom_brep::FaceSense::ALONG,
@@ -1184,7 +1227,7 @@ mod tests {
         let axis = Vec3::new(1.0, 2.0, 3.0).normalize();
         let partner = ConeApex::stated(
             Point3::origin(),
-            geom_core::UnitVec3::checked(axis),
+            geom_core::UnitVec3::along(axis),
             0.3,
             axis.cross(Vec3::unit_x()).normalize(),
             geom_brep::FaceSense::ALONG,
