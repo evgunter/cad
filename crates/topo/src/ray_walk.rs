@@ -524,6 +524,20 @@ impl<T: Decide, H, W> Crossings<T, H, W> {
     /// lies definitely after every crossing inside it. `None` where every
     /// cluster sums to zero.
     ///
+    /// **What a sum hides is no side.** The gap after a cluster is behind
+    /// every crossing in it and before every other, so the running count there
+    /// is the boundary's net crossing from the start, in whatever order the
+    /// members lie. A closed boundary is left once more than it is entered
+    /// before such a gap where the start is inside and the gap is outside, and
+    /// the other way about where the two are exchanged. So:
+    /// - at zero the gap is on the start's side, and the count goes on from it
+    ///   with that cluster gone. Each turn of the loop takes a crossing or a
+    ///   waiting place, so it ends;
+    /// - at one either way the gap is on the other side, which says the
+    ///   start's. A sum that passed over an earlier gap on that other side has
+    ///   lost nothing: the count there would have been the same one;
+    /// - at more no closed boundary was crossed, and the ray is set aside.
+    ///
     /// **A waiting place is read only where the count reaches it**
     /// ([`Self::push_waiting`]): `read` says what mark it is, `None` where
     /// the ray is clear of it. A cluster holds crossings and marks already

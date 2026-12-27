@@ -729,59 +729,69 @@ fn wedge((w, h): (f64, f64), turn: Turn, to: [f64; 3], tol: Tol) -> Body<f64> {
     body
 }
 
-/// **How `draws` points whose first ray runs nearly along a thin wedge's
-/// sharp edge read**, a corner of it up to `far` metres from the origin along
-/// each axis: `[right, refused, wrong]`. The ray passes the edge 11 ε to
-/// 100 ε off, 0.2 m to 2 m along, at a sine from 12 ε.
-fn past_a_wedges_edge(seed: u64, draws: usize, far: f64) -> [usize; 3] {
+/// **A thin wedge and a point whose first ray runs nearly along its sharp
+/// edge**, a corner of it up to `far` metres from the origin along each
+/// axis: the body, the point, and how far outside it is, negative inside.
+/// The ray passes the edge 11 ε to 100 ε off, 0.2 m to 2 m along, at a sine
+/// from 12 ε.
+pub(crate) fn past_a_wedges_edge(
+    rng: &mut test_utils::fuzz::Rng,
+    far: f64,
+    tol: Tol,
+) -> (Body<f64>, [f64; 3], f64) {
+    let eps = tol.eps();
+    let (w, h) = (rng.log_uniform(40.0 * eps, 1e-1), rng.range(0.5, 2.0));
+    let lean = rng.log_uniform(12.0 * eps, 3e-2);
+    let azimuth = rng.range(0.0, core::f64::consts::TAU);
+    let up = Vec3::<f64>::unit_z();
+    let round = Vec3::new(azimuth.cos(), azimuth.sin(), 0.0);
+    let d = round * lean + up * (1.0 - lean * lean).sqrt();
+    let across = d.cross(up).normalize();
+    let off = across * (rng.log_uniform(11.0, 100.0) * eps);
+    let at = Vec3::new(0.0, 0.0, rng.range(0.1, 0.9) * h);
+    let q = at + off - d * rng.range(0.2, 2.0);
+    // `d` turned onto the schedule's first ray, about it anyhow.
+    let along = SCHEDULE[0].normalize();
+    let (from, onto) = (d.orthonormal_basis(), along.orthonormal_basis());
+    let (from, onto) = ([from.0, from.1, d], [onto.0, onto.1, along]);
+    let of = |v: Vec3<f64>| [v.x, v.y, v.z];
+    let turn: Turn = core::array::from_fn(|i| {
+        core::array::from_fn(|j| (0..3).map(|k| of(onto[k])[i] * of(from[k])[j]).sum())
+    });
+    let to: [f64; 3] = core::array::from_fn(|_| far * rng.range(-1.0, 1.0));
+    let steep = (1.0 + w * w).sqrt();
+    let outside = [
+        -q.z,
+        q.z - h,
+        q.x - 1.0,
+        (q.y - w * q.x) / steep,
+        (-q.y - w * q.x) / steep,
+    ]
+    .into_iter()
+    .fold(f64::NEG_INFINITY, f64::max);
+    let q = turned(turn, of(q));
+    let q = core::array::from_fn(|k| q[k] + to[k]);
+    (wedge((w, h), turn, to, tol), q, outside)
+}
+
+/// How `draws` such points read, those clear of the boundary: `[right,
+/// refused, wrong]`.
+fn sides_past_a_wedges_edge(seed: u64, draws: usize, far: f64) -> [usize; 3] {
     let tol = Tol::witness();
     let band = Band::linear(tol).unwrap();
-    let eps = band.zero();
     let mut rng = test_utils::fuzz::Rng::from_seed(seed);
     let mut read = [0; 3];
     for _ in 0..draws {
-        let (w, h) = (rng.log_uniform(40.0 * eps, 1e-1), rng.range(0.5, 2.0));
-        let lean = rng.log_uniform(12.0 * eps, 3e-2);
-        let azimuth = rng.range(0.0, core::f64::consts::TAU);
-        let up = Vec3::<f64>::unit_z();
-        let round = Vec3::new(azimuth.cos(), azimuth.sin(), 0.0);
-        let d = round * lean + up * (1.0 - lean * lean).sqrt();
-        let across = d.cross(up).normalize();
-        let off = across * (rng.log_uniform(11.0, 100.0) * eps);
-        let at = Vec3::new(0.0, 0.0, rng.range(0.1, 0.9) * h);
-        let q = at + off - d * rng.range(0.2, 2.0);
-        // `d` turned onto the schedule's first ray, about it anyhow.
-        let along = SCHEDULE[0].normalize();
-        let (from, onto) = (d.orthonormal_basis(), along.orthonormal_basis());
-        let (from, onto) = ([from.0, from.1, d], [onto.0, onto.1, along]);
-        let cell = |r: fn(Vec3<f64>) -> f64, c: fn(Vec3<f64>) -> f64| {
-            (0..3).map(|k| r(onto[k]) * c(from[k])).sum::<f64>()
-        };
-        let row = |r: fn(Vec3<f64>) -> f64| [cell(r, |v| v.x), cell(r, |v| v.y), cell(r, |v| v.z)];
-        let turn = [row(|v| v.x), row(|v| v.y), row(|v| v.z)];
-        let to = core::array::from_fn(|_| far * rng.range(-1.0, 1.0));
-        // The five sides' own distances, positive outside.
-        let steep = (1.0 + w * w).sqrt();
-        let sides = [
-            -q.z,
-            q.z - h,
-            q.x - 1.0,
-            (q.y - w * q.x) / steep,
-            (-q.y - w * q.x) / steep,
-        ];
-        let outside = sides.into_iter().fold(f64::NEG_INFINITY, f64::max);
-        if outside.abs() < 11.0 * eps {
+        let (body, [x, y, z], outside) = past_a_wedges_edge(&mut rng, far, tol);
+        if outside.abs() < 11.0 * band.zero() {
             continue;
         }
-        let body = wedge((w, h), turn, to, tol);
-        let [x, y, z] = turned(turn, [q.x, q.y, q.z]);
-        let q = Point3::new(x + to[0], y + to[1], z + to[2]);
         let truth = if outside > 0.0 {
             SolidContainment::Out
         } else {
             SolidContainment::In
         };
-        read[match point_in_solid(&body, q, band, tol) {
+        read[match point_in_solid(&body, Point3::new(x, y, z), band, tol) {
             Ok(got) if got == truth => 0,
             Err(_) => 1,
             Ok(_) => 2,
@@ -798,7 +808,7 @@ fn past_a_wedges_edge(seed: u64, draws: usize, far: f64) -> [usize; 3] {
 #[test]
 fn a_ray_past_a_thin_wedges_edge_does_not_order_its_faces_by_rounding() {
     for (seed, far) in [(3, 0.0), (4, 300.0)] {
-        let [right, refused, wrong] = past_a_wedges_edge(seed, 1_000, far);
+        let [right, refused, wrong] = sides_past_a_wedges_edge(seed, 1_000, far);
         println!("out to {far} m: {right} right, {refused} refused, {wrong} wrong");
         assert_eq!(wrong, 0, "out to {far} m");
         assert!(
