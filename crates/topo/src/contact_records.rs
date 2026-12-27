@@ -1380,6 +1380,7 @@ impl FromIterator<Cited<Contact>> for ContactRecords {
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::{Cell, Contact, ContactKind, ContactPairError, ContactRecords};
+    // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
     use crate::boolean::CarriedRecord;
     use crate::coincidence::{Backing, Cited, Cites};
     use crate::test_support_fixtures::prism_z;
@@ -1519,6 +1520,7 @@ mod tests {
             [0, 1]
                 .map(|record| {
                     vec![Backing::Carried {
+                        // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
                         input: crate::Operand::B.input(),
                         record,
                     }]
@@ -1563,6 +1565,7 @@ mod tests {
             ));
         }
         let carried = records.carried();
+        // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
         let filed = |k: usize, x, y| CarriedRecord {
             contact: Contact::new(&p.body, x, y).unwrap(),
             record: u32::try_from(k).unwrap(),
@@ -1819,6 +1822,7 @@ mod tests {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod a_moves_bar_rows {
     use crate::Bar;
+    // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
     use crate::boolean::{BooleanResult, union};
     use crate::test_support_fixtures::brick;
     use geom_core::Tol;
@@ -1845,6 +1849,7 @@ mod a_moves_bar_rows {
             .unwrap()
         };
         let (a, b) = (cube(0.0), cube(1.0));
+        // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
         let BooleanResult::Body(kiss) = union(&a, &b, tol).unwrap() else {
             panic!("the kiss is empty");
         };
