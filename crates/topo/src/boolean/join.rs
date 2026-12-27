@@ -6195,7 +6195,7 @@ impl<V: Decide> Held<V> {
         };
         let ray = |v| crate::link::Dir::at(geom_core::UnitVec3::along(v), LeverBounds::Exact(runs));
         let [plus, minus] = normals;
-        [(along, plus), (-along, minus)].map(|(ahead, outward)| crate::link::Fan {
+        [(along, minus), (-along, plus)].map(|(ahead, outward)| crate::link::Fan {
             outward,
             apex: Point3::origin(),
             rays: vec![
