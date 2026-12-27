@@ -4215,7 +4215,7 @@ impl<T: Decide> PassedEnvelope<T> {
         if decided.sign != Sign::Zero {
             return Ok(Err(decided.margin));
         }
-        let cap = if sought.proven() { 0.0 } else { band.zero() };
+        let cap = if sought.proven() && std::env::var_os("RV_NO_CAP").is_none() { 0.0 } else { band.zero() };
         Ok(Ok(Self { envelope, cap }))
     }
 }

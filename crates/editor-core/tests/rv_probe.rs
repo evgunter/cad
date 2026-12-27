@@ -211,7 +211,7 @@ fn told(doc: &ProfileDoc, retry: SymRetry) -> (String, f64) {
             Err(e) => format!("NODRIVE {e:?}").chars().take(110).collect::<String>(),
             Ok(v) => {
                 let d = v.decisions();
-                let why = v.refused().first().map(|l| format!("{:?}", l.reason).chars().take(230).collect::<String>()).unwrap_or_default();
+                let why = v.refused().first().map(|l| format!("{:?}", l.reason).chars().take(900).collect::<String>()).unwrap_or_default();
                 format!("certified {} symbolic {} numeric {} retried {} {why}", v.receipt().certified, d.symbolic, d.numeric, d.retried)
             }
         }
@@ -250,7 +250,18 @@ fn rv_draws() {
         g.u();
         let drawn = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| draw(kind, &mut h, half)));
         let Ok((what, doc)) = drawn else { println!("DRAW {kind} {i} not a document"); continue };
-        let out = [SymRetry::kept_atom(), DEFAULT_SYM_RETRY].map(|r| told(&doc, r));
+        if std::env::var_os("RV_ONLY").is_some() && env("RV_ONLY", 0.0) as usize != i { continue; }
+        if std::env::var("RV_SKIP").is_ok_and(|w| w.split('|').any(|w| what.contains(w))) { continue; }
+        let arm = env("RV_ARM", 2.0) as usize;
+        println!("DRAW {kind} {i} {what} half {half:.1e} begins");
+        let mut k = 0;
+        let out = [SymRetry::kept_atom(), DEFAULT_SYM_RETRY].map(|r| {
+            k += 1;
+            if arm != 2 && arm + 1 != k { return ("not run".to_owned(), 0.0); }
+            let out = told(&doc, r);
+            println!("  arm {}: {:.2} s", k - 1, out.1);
+            out
+        });
         for k in 0..2 {
             sums[k] += out[k].1;
             certs[k] += usize::from(out[k].0.starts_with("certified 1"));

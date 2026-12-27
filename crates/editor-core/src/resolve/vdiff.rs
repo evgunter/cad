@@ -475,6 +475,9 @@ pub struct FirstDifference {
 /// not, a check stands elsewhere against the choices: no walk parts, and
 /// [`Comparison::parted`] names it [`PartedAt::Moved`]. So records that
 /// differ turn, part in one walk, or hold a moved check.
+fn env_n(k: &str, d: usize) -> usize {
+    std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d)
+}
 #[must_use]
 pub fn compare(old: Path<'_>, new: Path<'_>) -> Comparison {
     let (old, new) = (old.walk(), new.walk());
@@ -494,6 +497,13 @@ pub fn compare(old: Path<'_>, new: Path<'_>) -> Comparison {
             .collect()
     };
     let (branch, at) = first_of(&choices(&old), &choices(&new));
+    if std::env::var_os("RV_PART").is_some() && matches!(branch, FirstTurn::Parted(_)) {
+        let (a, b) = (choices(&old), choices(&new));
+        let k = at.unwrap_or(0);
+        for i in k.saturating_sub(env_n("RV_BEFORE", 4))..k + env_n("RV_AFTER", 3) {
+            println!("PART {i}: {:?}\n   || {:?}", a.get(i), b.get(i));
+        }
+    }
     // A run's checks, each beside its index along the whole record, before
     // its `at`-th choice step; every check where the branch agrees.
     let stretch = |walk: &[RecordStep]| -> (Vec<usize>, Vec<RecordStep>) {

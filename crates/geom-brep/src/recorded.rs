@@ -68,7 +68,7 @@ impl<T: Certifies> Recorded<T> {
                 decided.sign
             );
         }
-        let by = if sought.proven() {
+        let by = if sought.proven() && std::env::var_os("RV_NO_REC").is_none() {
             DecidedBy::Identity
         } else {
             match T::WITNESS {

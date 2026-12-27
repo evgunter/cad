@@ -3666,7 +3666,12 @@ pub(super) fn one_curve<T: Decide>(
     let proven = first_road(true, || {
         let gap = Margin::of(e.pairing_gap(f));
         geom_core::k_stats::decide_keeping_proof(EdgePairPose::OneCurve, gap, band)
-            .map(geom_core::k_stats::ProofSought::proven)
+            .map(|sought| {
+                if std::env::var_os("RV_ONE").is_some() {
+                    println!("ONE proven {} {:?}", sought.proven(), sought.decided());
+                }
+                sought.proven() && std::env::var_os("RV_NO_ONE").is_none()
+            })
             .map_err(geom_core::decision::Escalation::erased)
     });
     if proven {
