@@ -8055,3 +8055,28 @@ answers at `f64` at the least tolerance, against main.
 - **An end's run over a box (`carrier_distance`) lands though no document gains by it.** The rule is that a cure no document reaches is parked. This one closes two rows on a box and its members that differ on main, it is written, and the walk's cure stands on the same function.
 - **The endless spline's seam**: asking for a crease costs 568 of 568 right answers near a smooth seam. So the tangent's jump at a knot of full multiplicity becomes a term of the walk's bound, and no question.
 - **A slab less two wedges** refuses since the join cuts the slab's top once along each wedge, and the two section edges overlap with no common vertex. They are to be parted at each other's ends in the join. The cases whose remainder is two runs are CLEAVETAIL's.
+
+## 2026-12-27 14:16Z — an analytic kind picked by value, and what a box that straddles the pick must say
+
+- **PR 11898 is on main** (`d1e9289c4ce`): whether a loft's image ends at a
+  critical value is asked first as "is the distance to the node past the band",
+  which a box can answer. No answer moves. Read by the orchestrator, no reviewer.
+- **PR 11902 is open** (the third blocker of the switch's deletion): any one
+  test that parts two faces answers for the pair, and what the others left
+  undecided is on no record. In review.
+- **A false certificate on SECTARMS' PR 11433, not on main.** `plane_or_net` asks
+  "is this wall a plane" and falls back to "net", which needs no reading, through
+  `read_in_turn`. Over a box that holds a flat member and bent ones the first is
+  undecided, the fallback answers, and the undecided reading leaves the record:
+  the box certifies as nets over a member that stores planes. Told on their PR.
+  **The class: a fallback that answers without a reading, asked in turn behind a
+  reading that a box leaves undecided, turns "not known" into "no".** Every
+  place that picks a construction by such a turn is suspect; the revolve's
+  cylinder or cone is looked at first (#59's lane).
+- **PR 11872's review**: no MAJOR. ∪ still refuses where ∩ and − now build, since
+  the join has its own reader for "which side of the body lies beside this line".
+  The two become one reader in a unit of its own, and it reads the sheets about
+  the line in their order: "into any sheet is in" is right for wedges of material
+  and wrong for a void whose edge lies in the outer face.
+- **PR 11002 lands before the endless spline's seam**: a found meeting that
+  answers for its stretch is what the seam's cure lacks at 421 of 6,000 crossings.
