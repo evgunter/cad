@@ -208,8 +208,8 @@ use super::refusal_routes::AskedReading;
 use super::{BooleanDecision, BooleanError, Coincide, DeclarationRead};
 use crate::Cell;
 use crate::body::Body;
-use crate::boolean::records::{Contact, ContactKind, ContactPairError, ContactRecords};
 use crate::coincidence::{Cited, Cites};
+use crate::contact_records::{Contact, ContactKind, ContactPairError, ContactRecords};
 use crate::contain::ContainError;
 use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
 use crate::euler::{FaceSurface, MefSite, MevSite};
@@ -255,7 +255,7 @@ pub enum EdgeInFaceGap {
     CurvedFace,
     /// Which side of a closed edge inside the face the disc it parts off
     /// lies on is not read: a side reads zero within the band (an edge
-    /// whose reach is the band's order, or an outline vertex on the
+    /// no larger than the band's order, or an outline vertex on the
     /// edge's plane), or the face is a torus, which the edge's plane cuts
     /// in more than the edge ([`disc_loop`]).
     DiscSide,
@@ -1012,7 +1012,7 @@ fn line_backing(
 ///
 /// [`BooleanError::CarryRefused`] ([`super::RefusedRow::PartingReread`]) for a
 /// record the carry refuses, a stale one among them, and, as
-/// [`super::CarryRefusal::MintedMeeting`], for a landing on two cells
+/// [`crate::CarryRefusal::MintedMeeting`], for a landing on two cells
 /// partings minted that meet at a point (each rode face's kept edge and
 /// its twin, or an end): the re-read decides no meeting, and no one cut
 /// made both.
@@ -1064,11 +1064,11 @@ fn reread_on_parted<T: Decide + crate::props::AtRestPolicy>(
             .unwrap_or_else(|e| unreachable!("each face is stated once: {e:?}"));
     }
     let cells: Vec<[Cell; 2]> = rows.iter().map(|(record, _)| record.cells()).collect();
-    let landed = super::records::landings(
+    let landed = crate::contact_records::landings(
         &cells,
         &lineage,
         (&[body], None),
-        &mut super::records::Confirms::new(1),
+        &mut crate::contact_records::Confirms::new(1),
         band,
         T::region_lane(),
     )
@@ -1076,7 +1076,7 @@ fn reread_on_parted<T: Decide + crate::props::AtRestPolicy>(
         let index = rows[refusal.record() as usize].1;
         BooleanError::CarryRefused {
             row: super::RefusedRow::PartingReread,
-            refusal: refusal.renumbered(super::reduce::index(index)),
+            refusal: refusal.renumbered(crate::coincidence::index(index)),
         }
     })?;
     landed
@@ -1086,8 +1086,8 @@ fn reread_on_parted<T: Decide + crate::props::AtRestPolicy>(
             if l.minted {
                 return Err(BooleanError::CarryRefused {
                     row: super::RefusedRow::PartingReread,
-                    refusal: super::CarryRefusal::MintedMeeting {
-                        record: super::reduce::index(index),
+                    refusal: crate::CarryRefusal::MintedMeeting {
+                        record: crate::coincidence::index(index),
                         cells: l.pair.cells(),
                     },
                 });
@@ -2025,6 +2025,11 @@ fn holding<T: crate::props::AtRestPolicy>(
         face: f,
         gap: EdgeInFaceGap::Unread(why),
     };
+    // A screw's section says that the two cross, where a search of a wall
+    // that they come to at a slant may not tell it.
+    if super::reduce::crosses_by_the_section((body, e), f, band) {
+        return Ok(None);
+    }
     let on = match carrier_on_surface(body, &carrier, (t0, t1), f, band) {
         Ok(Placed::On(lies)) => Ok(Some(lies)),
         Ok(Placed::Off) => Ok(None),
@@ -3273,7 +3278,7 @@ fn edge_on_face(
         margin: lies,
         discharge: crate::Discharge::of(lies),
     });
-    super::reduce::index(rows.len() - 1)
+    crate::coincidence::index(rows.len() - 1)
 }
 
 /// **What backs a parting's two coincident edges** ([`part_riders`]): a
@@ -3560,28 +3565,38 @@ fn divide_closed<T: Decide + crate::props::AtRestPolicy>(
 /// **Whether ring `ring` of face `face`, one closed conic, bounds the
 /// disc it parts off `face`**: `face`'s region lies on the ring's left,
 /// the unit outward normal crossed with the ring's unit heading, at the
-/// conic's midpoint. Each side is read on a signed length against the
-/// band:
+/// conic's midpoint.
 ///
-/// - on a plane the disc is the conic's inside: the left's projection
-///   of the way to the conic's centre;
-/// - on a sphere, a cylinder or a cone, which the conic's plane cuts in
+/// - On a plane the disc is the conic's inside, so the ring bounds it
+///   where it turns about the face's outward normal.
+/// - On a sphere, a cylinder or a cone, which the conic's plane cuts in
 ///   the conic alone, the two pieces of the surface it parts are the
 ///   plane's two sides, and the disc is the side `face`'s outline is not
-///   on: the left's rise off the plane, levered by the conic's reach,
-///   against each outline vertex's height over the plane. The outline,
-///   one loop, connected, meets no point of the conic, so every vertex
-///   of it lies on one side.
+///   on: the left's side of the plane against each outline vertex's height
+///   over it. The outline, one loop, connected, meets no point of the
+///   conic, so every vertex of it lies on one side.
+///
+/// **The left's side is read as how the ring turns about its centre**, a
+/// length that is the conic's own ([`turn_about_centre`]). With `a` the
+/// conic's axis, `h` its heading and `n` the chart normal at `p`,
+/// `(n × h)·a` is `(m × h)·a` for `m` the part of `n` square to `a`. The
+/// chart normal points away from the axis or the centre, on both nappes of
+/// a cone ([`geom_brep::implicit_gradient`]), so out of the convex solid
+/// that the plane cuts in the conic's inside; so `m` is the conic's outer
+/// normal in its plane. `p` less the centre is a positive multiple of `m`
+/// and some multiple of `h`, so `((p − c) × h)·a` has the sign of
+/// `(n × h)·a`, and the face's sense turns both. This needs the conic to be
+/// the whole section of that surface by its plane, which is why a torus and a
+/// spline stay refused.
 ///
 /// # Errors
 ///
 /// [`BooleanError::EdgeInFace`] ([`EdgeInFaceGap::DiscSide`]) where a
 /// side reads zero in the band, an outline vertex on the conic's plane
 /// among them, or the surface is another kind (a torus, which a plane
-/// cuts in more than the conic); ([`EdgeInFaceGap::NoNormal`]) where
-/// `face` has no normal at the midpoint;
+/// cuts in more than the conic);
 /// [`BooleanError::Escalated`] ([`BooleanDecision::ClosedDisc`]) where a
-/// side, or the normal, is in band past the zero;
+/// side is in band past the zero;
 /// [`BooleanError::ClassificationInvariant`] where two outline vertices
 /// read on the plane's two sides; [`BooleanError::JoinDesync`] where the
 /// ring is no closed conic.
@@ -3613,49 +3628,30 @@ fn disc_loop<T: geom_brep::ScalarLanes>(
     };
     let (t0, t1) = curve.params();
     let mid = geom::mid_param(t0, t1);
-    let p = curve.carrier().eval(mid);
     let heading = if he == edge.record().he_plus {
-        curve.carrier().deriv(mid)
+        conic.derivative_at(mid)
     } else {
-        -curve.carrier().deriv(mid)
+        -conic.derivative_at(mid)
     };
-    let normal = normal_read(
-        crate::face_normal::face_outward_normal_at(body, face, p, band),
-        (
-            || refused(EdgeInFaceGap::NoNormal),
-            || refused(EdgeInFaceGap::NoNormal),
-        ),
-        "a closed edge's midpoint reads off the surface of the face it lies in",
-    )?;
-    let left = normal.normalize().cross(heading.normalize());
+    let turn = turn_about_centre(conic, mid, heading);
     let side = |margin: Margin<T>| match crate::validate::decide(SlitRead::ClosedDisc, margin, band)
     {
         Ok(Sign::Zero) => Err(refused(EdgeInFaceGap::DiscSide)),
         Ok(sign) => Ok(sign),
         Err(undecided) => Err(undecided.into()),
     };
-    // A conic's second derivative in its angle is the centre less the
-    // point (`p = c + a cos θ u + b sin θ v`).
-    let (centre, axis) = (
-        p + conic.second_derivative_at(mid),
-        conic.axis().normalize(),
-    );
-    // The axis's tilt off the face, levered at the cover's reach from
-    // above; none bounding it, the side is not read.
-    let reach_read = crate::wedge_reach(body, [face, face], curve.carrier(), (t0, t1), band);
-    let tilt = |x: T| {
-        reach_read
-            .bounds()
-            .above(band)
-            .map(|lever| Margin::levered(x, lever))
-            .ok_or_else(|| refused(EdgeInFaceGap::DiscSide))
-    };
     match body.proven_face(face).expect_described() {
         geom::Surface::Plane { .. } => {
-            Ok(side(Margin::of(left.dot(centre - p)))? == Sign::Positive)
+            let outward = crate::face_normal::face_outward_normal(body, face)
+                .ok_or_else(|| desync("a divided face on a plane has no normal"))?;
+            Ok(side(Margin::of(outward.vec().dot(turn)))? == Sign::Positive)
         }
         geom::Surface::Sphere { .. } | geom::Surface::Cylinder { .. } | geom::Surface::Cone(_) => {
-            let disc_side = side(tilt(left.dot(axis))?)?;
+            // The centre is the point plus its second derivative.
+            let centre = conic.point_at(mid) + conic.second_derivative_at(mid);
+            let axis = conic.axis().normalize();
+            let sense = body.proven_face(face).record().sense;
+            let disc_side = side(Margin::of(sense.signed(turn.dot(axis))))?;
             let outer = body
                 .get_face(face)
                 .ok_or_else(|| desync("a divided face is lost"))?
@@ -3682,6 +3678,19 @@ fn disc_loop<T: geom_brep::ScalarLanes>(
         }
         _ => Err(refused(EdgeInFaceGap::DiscSide)),
     }
+}
+
+/// **How a conic run along `heading` at its parameter `t` turns about its
+/// centre**: `(p − c) × h`, `h` the unit heading, along the axis it turns
+/// about. As long as the centre stands from the tangent at `p`, so never
+/// shorter than the lesser half axis. `p − c` is the conic's second
+/// derivative negated.
+fn turn_about_centre<T: Real>(
+    conic: &dyn geom::Conic<T>,
+    t: T,
+    heading: geom_core::Vec3<T>,
+) -> geom_core::Vec3<T> {
+    heading.normalize().cross(conic.second_derivative_at(t))
 }
 
 /// What [`divide`] left: the edge's pieces, the edge's key holding the
@@ -4822,9 +4831,10 @@ mod spline_rider {
         rest_on_boundary, riders,
     };
     use crate::Body;
-    use crate::boolean::{BooleanError, Cell, Contact, ContactRecords};
+    use crate::boolean::{BooleanError, Cell};
     use crate::coincidence::{Cited, Cites};
     use crate::entity::{EdgeKey, FaceKey};
+    use crate::{Contact, ContactRecords};
     use geom_core::{Band, Point3, Tol, Vec3};
     use std::collections::BTreeSet;
 
@@ -5712,6 +5722,22 @@ mod curved_carrier_rows {
     }
 
     const UNREAD: Placed = Placed::Unread(EdgeInFaceGap::CarrierUnread);
+
+    /// **Which side of a closed conic its disc is on reads no cover**: no
+    /// lever, so none that a box and its members may read at two lengths.
+    #[test]
+    fn a_closed_conics_disc_reads_no_cover() {
+        let (body, face) =
+            crate::test_support_fixtures::seamless_cone_band(1.0, 2.0, Tol::witness());
+        let ring = body.get_face(face).unwrap().rings[0];
+        let (covers, disc) =
+            crate::cover::face_covers_during(|| super::disc_loop(&body, face, ring, band()));
+        assert_eq!(
+            (covers, disc.unwrap()),
+            (0, false),
+            "the band is the ring's"
+        );
+    }
 
     /// The spindle sheet of datums `(R, r)` (`R < r`) on `frame`: the
     /// circle a non-ring torus would revolve, its own kind.
@@ -6773,8 +6799,8 @@ mod parting_order_rows {
 mod line_backing_rows {
     use super::{LineBacking, line_backing};
     use crate::Cell;
-    use crate::boolean::records::{Contact, ContactRecords};
     use crate::coincidence::{Cited, Cites};
+    use crate::contact_records::{Contact, ContactRecords};
     use crate::entity::{EdgeKey, FaceKey, VertexKey};
 
     fn key(n: u64) -> slotmap::KeyData {
@@ -6899,3 +6925,7 @@ mod line_backing_rows {
 #[cfg(test)]
 #[path = "edge_in_face_question_rows.rs"]
 mod edge_in_face_question_rows;
+
+#[cfg(test)]
+#[path = "closed_disc_rows.rs"]
+mod closed_disc_rows;

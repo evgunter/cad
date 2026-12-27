@@ -197,6 +197,7 @@ pub mod clearance;
 pub mod coincidence;
 pub mod construction;
 pub mod contact;
+pub(crate) mod contact_records;
 pub mod contact_verify;
 mod contain;
 mod contain_loop;
@@ -375,6 +376,7 @@ pub(crate) mod session_box;
 pub mod shell;
 pub(crate) mod side_reader;
 pub(crate) mod sphere_region;
+pub(crate) mod spheroid_region;
 pub(crate) mod spiric_arc;
 pub(crate) mod spiric_oval;
 pub(crate) mod spline_arc;
@@ -1978,19 +1980,19 @@ pub use body::Body;
 pub use boolean::{
     AimedPair, AlongFace, Apart, AskedReading, BoolNullEdgeRecord, BooleanBody, BooleanDecision,
     BooleanError, BooleanErrorKind, BooleanJoin, BooleanMerge, BooleanNaming, BooleanOp,
-    BooleanReduction, BooleanResult, BooleanResultKind, CarriedRecord, CarrierRegion, CarryRefusal,
-    Coincide, CompletedPolygonPair, Contact, ContactKind, ContactPairError, ContactRecords,
-    DeclarationRead, DiscardRow, EdgeCarrierSite, EdgeInBand, EdgeInFaceGap, EdgePieceClass,
-    EeContact, EfContact, EndAtFace, FaceDescent, FaceSource, FusedTool, Fusions, GlueVerdict,
-    Held, HeldPart, HeldRefusal, HeldStretch, Holdings, JoinedPieces, JudgedRow, JunctionEndGap,
-    KilledSplits, LeverArm, LineUnread, LineWedgeFault, LostParts, LostRegion, LostRegions,
-    LostStretch, MemberFace, NaryEnd, NaryJudgement, NaryMember, NaryOp, NaryPlaced, NaryPlacedRun,
-    NaryRefusal, NaryRun, NarySide, NaryStep, NaryTaken, NodeWhy, NullEdgePairRecord, Operand,
-    OperandEdge, OperandKeys, OperandRecords, OverlapRefusal, PairRefusalSite, PairSite, PairTaken,
-    PairUnread, PartedRegions, PierceRingRecord, Placed, PlacedBooleanError, PoisonedDatum,
-    ReductionContacts, RefusedRow, RegionCell, RegionMeeting, RegionMeets, RestUnread, RimChord,
-    SectionUnbuilt, SectorRead, SectorRung, SelfCheck, SettleError, Settler, Settling, SharedRim,
-    SharedStarts, ShellOrientation, SideCode, SiteEntry, SlitFaceGap, SlitLineGap, SphereQuestion,
+    BooleanReduction, BooleanResult, BooleanResultKind, CarriedRecord, CarrierRegion, Coincide,
+    CompletedPolygonPair, DeclarationRead, DiscardRow, EdgeCarrierSite, EdgeInBand, EdgeInFaceGap,
+    EdgePieceClass, EeContact, EfContact, EndAtFace, FaceDescent, FaceSource, FusedTool, Fusions,
+    GlueVerdict, Held, HeldPart, HeldRefusal, HeldStretch, Holdings, JoinedPieces, JudgedRow,
+    JunctionEndGap, KilledSplits, LeverArm, LineUnread, LineWedgeFault, LostParts, LostRegion,
+    LostRegions, LostStretch, MemberFace, NaryEnd, NaryJudgement, NaryMember, NaryOp, NaryPlaced,
+    NaryPlacedRun, NaryRefusal, NaryRun, NarySide, NaryStep, NaryTaken, NodeWhy,
+    NullEdgePairRecord, Operand, OperandEdge, OperandKeys, OperandRecords, OverlapRefusal,
+    PairRefusalSite, PairSite, PairTaken, PairUnread, PartedRegions, PierceRingRecord, Placed,
+    PlacedBooleanError, PoisonedDatum, ReductionContacts, RefusedRow, RegionCell, RegionMeeting,
+    RegionMeets, RestUnread, RimChord, ScrewMeets, SectionUnbuilt, SectorRead, SectorRung,
+    SelfCheck, SettleError, Settler, Settling, SharedRim, SharedStarts, ShellOpen,
+    ShellOrientation, SideCode, SiteEntry, SlitFaceGap, SlitLineGap, SphereQuestion,
     SubstitutedFace, SweepStrategy, TangentFaces, ToolFuseRefusal, TrimUnread, UncutFace,
     UnreadPartner, VfContact, VvContact, WallRung, boolean_op_with, boolean_placed, boolean_reduce,
     decision_words, flush_pair_relation, intersect, nary_boolean, nary_boolean_apart, nary_placed,
@@ -2174,6 +2176,7 @@ pub use chord_join::{
     ApexSectionReading, ConicCrossingsCase, JoinError, SectionEndReading, SectionPinMiss,
 };
 pub use clearance::ClearanceRead;
+pub use contact_records::{CarryRefusal, Contact, ContactKind, ContactPairError, ContactRecords};
 pub use contain::ContainRead;
 pub use containment::LoopRead;
 pub use containment::{

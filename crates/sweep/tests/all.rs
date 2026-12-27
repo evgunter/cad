@@ -395,8 +395,10 @@ mod a_sliver_is_halved_across_before_its_length;
 mod a_sphere_moved_across_a_sphere_and_its_bore;
 #[path = "a_sphere_or_spindle_cover_holds_its_face.rs"]
 mod a_sphere_or_spindle_cover_holds_its_face;
-#[path = "a_spheroid_face_refuses_by_its_kind_at_rest.rs"]
-mod a_spheroid_face_refuses_by_its_kind_at_rest;
+#[path = "a_spheroid_face_is_read_at_rest_as_its_spheres.rs"]
+mod a_spheroid_face_is_read_at_rest_as_its_spheres;
+#[path = "a_spheroid_is_cut_by_a_plane_face.rs"]
+mod a_spheroid_is_cut_by_a_plane_face;
 #[path = "a_spheroids_body_measures_its_closed_form.rs"]
 mod a_spheroids_body_measures_its_closed_form;
 #[path = "a_spiric_cut_far_off_and_turned_reads_as_at_home.rs"]
@@ -1941,6 +1943,8 @@ mod a_boxed_plates_volume_holds_every_members_exact_volume;
 mod a_corner_past_a_grooves_middle_keeps_its_side;
 #[path = "a_curved_pinned_wall_cut_at_its_rim_holds_its_volume.rs"]
 mod a_curved_pinned_wall_cut_at_its_rim_holds_its_volume;
+#[path = "a_cut_spheroids_body_is_measured.rs"]
+mod a_cut_spheroids_body_is_measured;
 #[path = "a_finished_body_reads_no_cover_short_of_its_points.rs"]
 mod a_finished_body_reads_no_cover_short_of_its_points;
 #[path = "a_loop_round_its_wall_bounds_no_chart_region.rs"]
@@ -1991,6 +1995,8 @@ mod completion_keeps_what_a_face_stores;
 mod completion_refuses_a_stale_row;
 #[path = "screw_walls_cut_square.rs"]
 mod screw_walls_cut_square;
+#[path = "screw_walls_turned_and_bored.rs"]
+mod screw_walls_turned_and_bored;
 #[path = "sections_swept_along_a_screw.rs"]
 mod sections_swept_along_a_screw;
 #[path = "separation_reads_turned_directions.rs"]
@@ -2007,12 +2013,16 @@ mod shell_rounded_box;
 mod the_walk_cuts_where_its_cells_read;
 #[path = "two_curved_rims_tangent_at_a_vertex_alone.rs"]
 mod two_curved_rims_tangent_at_a_vertex_alone;
+#[path = "two_faces_on_carriers_that_touch_glue_only_where_they_meet.rs"]
+mod two_faces_on_carriers_that_touch_glue_only_where_they_meet;
 #[path = "walls_of_one_solid_that_cross.rs"]
 mod walls_of_one_solid_that_cross;
 
 #[path = "review_pair_walk_names.rs"]
 mod review_pair_walk_names;
 
+#[path = "a_round_result_meets_its_own_operand_again.rs"]
+mod a_round_result_meets_its_own_operand_again;
 #[path = "bodies_flush_at_the_size_of_the_box.rs"]
 mod bodies_flush_at_the_size_of_the_box;
 #[path = "what_a_band_adds_is_read_whole.rs"]
