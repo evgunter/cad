@@ -96,7 +96,7 @@ use crate::{ChartAxis, ChartLine};
 use geom::{Curve3, NurbsCurve2, NurbsCurve3};
 use geom::{NurbsSurface, Surface};
 use geom_core::decision::Escalation;
-use geom_core::k_stats::{Miss, decide_miss};
+use geom_core::k_stats::{Apart, decide_apart};
 use geom_core::solved::NetLift;
 use geom_core::spline::{KnotVector, SpanLocate, SplineError};
 use geom_core::{
@@ -3176,25 +3176,27 @@ pub(crate) fn end_undecided<T: Decide>(
 }
 
 /// Limb 2's measured miss at a break: a certified floor on the
-/// carrier's distance from the operand, asked whether it shows a miss.
+/// carrier's distance from the operand, asked whether it shows a miss. One
+/// that shows none and lies past ε leaves nothing for the upper bound to
+/// show, and refuses on the measured value.
 fn measured_miss<T: Decide>(
     operand: geom::SurfaceKind,
     floor: f64,
     band: Band,
 ) -> Result<(), AnalyticRung3Refusal> {
-    match decide_miss(
-        SectionLimbRead::HullValue,
-        geom_core::Margin::<T>::floor(floor),
-        band,
-    ) {
-        Ok(Miss::NotShown) => Ok(()),
-        Ok(Miss::Shown(margin)) => Err(AnalyticRung3Refusal::Limb { operand, margin }),
-        Err(cause) => Err(AnalyticRung3Refusal::Escalated {
+    let floor = geom_core::DistanceFloor::<T, _>::bound(floor);
+    let cause = match decide_apart(SectionLimbRead::HullValue, floor, band) {
+        Ok(Apart::Shown(margin)) => return Err(AnalyticRung3Refusal::Limb { operand, margin }),
+        Ok(Apart::NotShown(short)) => short.escalate_past_zero(),
+        Err(cause) => Some(cause.erased()),
+    };
+    cause.map_or(Ok(()), |cause| {
+        Err(AnalyticRung3Refusal::Escalated {
             operand: Some(operand),
             limb: Rung3Limb::HullValue,
-            cause: cause.erased(),
-        }),
-    }
+            cause,
+        })
+    })
 }
 
 /// Limb 2's upper bound over the edge's interval: it clears the band, or

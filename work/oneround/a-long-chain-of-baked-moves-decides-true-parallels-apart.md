@@ -59,7 +59,8 @@ direction's image was divided by, so the line took the stretch too.
 | 1e-11 | 1000 m | 300 | 2.9e-12 / 1.9e-11 | 30 / 18 |
 | 1e-11 | cube, 1132 m | 300 | 5.0e-12 / 3.2e-11 | 30 / 21 |
 
-At ε = 1e-9 and 1e-6 no verdict moves up to 300 moves. A finished 1 km
+At ε = 1e-9 and 1e-6 no verdict moves: six bricks in five rotations each
+are valid after 10,000 moves, their worst end 5.2e-10 m off. A finished 1 km
 beam with a notch cut out of it, turned at the least ε, still finishes in
 13 of 20 poses after 30 moves (20 before) and in 0 after 100 (11 before).
 

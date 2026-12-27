@@ -34,7 +34,7 @@
 
 use geom::{Curve3, Surface};
 use geom_core::decision::Escalation;
-use geom_core::k_stats::{Miss, decide_miss, decide_reported};
+use geom_core::k_stats::{Apart, decide_apart, decide_reported};
 use geom_core::{
     Band, Bounds, CertifiedEnclosure, Decide, Ends, Indeterminate, Interval, Margin, MarginDiag,
     Point3, Real, Sign, SpanLocate, Vec3,
@@ -579,10 +579,10 @@ impl<T: Bounds + CertifiedEnclosure> MissMeter<T> {
         predicate: N,
         floor: f64,
         band: Band,
-    ) -> Result<Miss, N::Escalation> {
-        decide_miss(
+    ) -> Result<Apart, N::Escalation> {
+        decide_apart(
             predicate,
-            Margin::of(Interval::from_bounds(floor, floor)),
+            geom_core::DistanceFloor::of(Interval::from_bounds(floor, floor)),
             band,
         )
     }
@@ -596,8 +596,8 @@ impl<T: Bounds + CertifiedEnclosure> MissMeter<T> {
     ) -> Option<MarginDiag> {
         points.into_iter().find_map(|p| {
             match Self::decide(WithinBandRead::Miss, self.floor(p)?, band) {
-                Ok(Miss::Shown(margin)) => Some(margin),
-                Ok(Miss::NotShown) | Err(_) => None,
+                Ok(Apart::Shown(margin)) => Some(margin),
+                Ok(Apart::NotShown(_)) | Err(_) => None,
             }
         })
     }

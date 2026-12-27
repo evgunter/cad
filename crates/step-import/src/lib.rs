@@ -232,7 +232,11 @@
 //!   two representations list the other way round and that places a part
 //!   apart when it is read so ([`StepImportError::PlacementsCrossed`]) and a file whose placements ask
 //!   for more copies than one import makes
-//!   ([`StepImportError::AssemblySpent`]).
+//!   ([`StepImportError::AssemblySpent`]), and one that uses a part more
+//!   often than it places it ([`StepImportError::UsesUnplaced`]).
+//! - **What is not read is said**: a surface, a tessellated body or one more
+//!   copy of a part, stated beside the shapes that are read, refuses. What
+//!   is not known to make the shape returned wrong is reported ([`PassedOver`]).
 //! - **Edge sense**: `EDGE_CURVE` `same_sense` `.F.` composes into the
 //!   half-edge direction; no carrier is ever reversed.
 //!
@@ -940,6 +944,56 @@ impl WireframeCurve {
     }
 }
 
+/// **One thing that a file states and the import did not read**, and why the
+/// shape was returned without it. What is known to make that shape wrong
+/// refuses instead.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PassedOver {
+    /// The record passed over.
+    pub id: u64,
+    /// Its type, as the file spells it.
+    pub keyword: String,
+    /// The representation that holds it, for an item of one.
+    pub representation: Option<u64>,
+    /// Why the shape was returned without it.
+    pub why: PassedOverWhy,
+}
+
+/// Why the shape was returned without a [`PassedOver`] record.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PassedOverWhy {
+    /// It states over again a shape that was read, where that stands: it is
+    /// made of the same records, or maps the part onto itself.
+    Restated,
+    /// It is a tessellation that the file links to a shape that was read.
+    /// The link was read, and the triangles were not compared with it.
+    Linked,
+    /// It bounds no material: a curve, a point or an annotation.
+    NoMaterial,
+    /// The representation that holds it is of something other than the
+    /// part's shape: construction geometry, a drawing, a mechanism.
+    NotThePartsShape,
+    /// A surface or a single face, which encloses nothing, that no
+    /// representation holds.
+    Unheld,
+    /// The one use that an assembly makes of a part, with no placement
+    /// stated: the part is returned where its own representation has it.
+    StatesNoPlace,
+    /// A use of a part that no shape read is known to be of, as of one whose
+    /// shape is in a file of its own: the shape returned is then without
+    /// that part. Where the file has the shape and says whose it is in a way
+    /// that this importer does not follow, the shape returned may have fewer
+    /// copies of it than the file uses.
+    NoShapeRead,
+    /// A use that more placements are linked to than it is uses. Each
+    /// placement came back as a copy, so the shape returned has more copies
+    /// of the part than the file's uses say.
+    PlacedMoreOften,
+    /// It is of a kind that this importer does not know, so whether the
+    /// shape returned is right without it is not known either.
+    Unknown,
+}
+
 /// Per-call import options (D7's ε_in override door).
 #[derive(Clone, Debug, Default)]
 pub struct ImportOptions {
@@ -1031,6 +1085,12 @@ pub enum StepImport {
         /// document's variables, so each is an `unproven-coincidence`
         /// finding where a document reads it (D7, D10).
         coincidences: Vec<topo::OwnRow>,
+        /// What the file states beside its shape that this import did not
+        /// read ([`PassedOver`]), each with why, and that is not known to make what
+        /// is returned wrong; empty where it was all read. The reasons
+        /// [`PassedOverWhy::NoShapeRead`], [`PassedOverWhy::PlacedMoreOften`] and
+        /// [`PassedOverWhy::Unknown`] leave open whether it is right.
+        passed_over: Vec<PassedOver>,
     },
     /// The file carried a `GEOMETRIC_CURVE_SET` wireframe and no
     /// solid: the reconstructed carriers, exact. **No body is
@@ -1060,6 +1120,8 @@ pub enum StepImport {
         /// (#327), by ascending curve entity id, and the placements
         /// their frames were built from where the build moved them.
         normalizations: Vec<StructureNormalization>,
+        /// As [`StepImport::Solid::passed_over`].
+        passed_over: Vec<PassedOver>,
     },
 }
 
@@ -1398,6 +1460,7 @@ fn import_bytes(
                 instances: record,
                 origins,
                 coincidences,
+                passed_over: model.passed_over,
             })
         }
         entities::Shape::Wireframe(ref curves) => Ok(StepImport::Wireframe {
@@ -1408,6 +1471,7 @@ fn import_bytes(
                 .collect::<Result<_, _>>()?,
             eps_in,
             normalizations: ledger(&model),
+            passed_over: model.passed_over.clone(),
         }),
     }
 }

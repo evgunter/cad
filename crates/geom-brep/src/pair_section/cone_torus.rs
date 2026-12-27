@@ -393,7 +393,7 @@ pub(super) fn coaxial_touches<T: Decide>(
     nappes: Nappes,
     band: Band,
 ) -> Result<CoaxialTouches<T>, SectionError> {
-    let none = CoaxialTouches::none;
+    let none = CoaxialTouches::off_axis;
     let (Some(held), Some(ring)) = (cone.cone(), Ring::of(torus)) else {
         return Ok(none());
     };
@@ -415,6 +415,7 @@ pub(super) fn coaxial_touches<T: Decide>(
     Ok(CoaxialTouches {
         meet_elsewhere: !section.crossing.is_empty() || rows.apex.is_some(),
         circles: section.tangent.into_iter().zip(touched_on).collect(),
+        on_axis: true,
     })
 }
 

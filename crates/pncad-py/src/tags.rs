@@ -140,8 +140,8 @@ use pncad::select::{
     ResolveIndeterminate, RimShare, SeamSidesShape, SeamVertexShape, UnionNameShape, WayShape,
 };
 use pncad::step_import::{
-    NormalizationKind, PromotedCurveKind, PromotedKind, SingularityFound, SnapRelation,
-    StepImportError,
+    NormalizationKind, PassedOverWhy, PromotedCurveKind, PromotedKind, SingularityFound,
+    SnapRelation, StepImportError,
 };
 use pncad::sweep::blend::{BlendError, UnbuiltEnd};
 use pncad::sweep::{
@@ -1488,7 +1488,8 @@ pub fn profile_error_tag(err: &ProfileError) -> &'static str {
         ProfileError::ArcBelowSceneResolution { .. } => "arc_below_scene_resolution",
         ProfileError::InconsistentEllipse { .. } => "inconsistent_ellipse",
         ProfileError::EllipseBelowSceneResolution { .. } => "ellipse_below_scene_resolution",
-        ProfileError::EllipsePairUnbuilt { .. } => "ellipse_pair_unbuilt",
+        ProfileError::MeetingUndecided { .. } => "meeting_undecided",
+        ProfileError::MeetingUnread { .. } => "meeting_unread",
         ProfileError::EllipseContainmentUnbuilt { .. } => "ellipse_containment_unbuilt",
         ProfileError::NonSimple { .. } => "non_simple",
         ProfileError::TangentialContact { .. } => "tangential_contact",
@@ -2672,6 +2673,7 @@ pub fn step_import_error_tag(err: &StepImportError) -> &'static str {
         StepImportError::BuildEscalated { .. } => "build_escalated",
         StepImportError::BuildSpent { .. } => "build_spent",
         StepImportError::PlacementsCrossed { .. } => "placements_crossed",
+        StepImportError::UsesUnplaced { .. } => "uses_unplaced",
         StepImportError::AssemblySpent { .. } => "assembly_spent",
         StepImportError::TierInvalid { .. } => "tier_invalid",
     }
@@ -2789,6 +2791,22 @@ pub fn promoted_curve_kind_tag(kind: &PromotedCurveKind) -> &'static str {
     match kind {
         PromotedCurveKind::Circle => "circle",
         PromotedCurveKind::Line => "line",
+    }
+}
+
+/// The stable tag for why a shape was returned without a record that the
+/// import passed over (`PassedOver::why`).
+pub fn passed_over_tag(why: PassedOverWhy) -> &'static str {
+    match why {
+        PassedOverWhy::Restated => "restated",
+        PassedOverWhy::Linked => "linked",
+        PassedOverWhy::NoMaterial => "no_material",
+        PassedOverWhy::NotThePartsShape => "not_the_parts_shape",
+        PassedOverWhy::Unheld => "unheld",
+        PassedOverWhy::StatesNoPlace => "states_no_place",
+        PassedOverWhy::NoShapeRead => "no_shape_read",
+        PassedOverWhy::PlacedMoreOften => "placed_more_often",
+        PassedOverWhy::Unknown => "unknown",
     }
 }
 

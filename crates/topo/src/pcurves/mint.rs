@@ -363,12 +363,13 @@ impl PcurveMintError {
             ),
             Self::LoopDiscontinuity { half_edge } => write!(
                 f,
-                "the pcurve of half-edge {half_edge} does not meet its predecessor's in \
-                 its face's chart{}",
+                "the pcurve of half-edge {half_edge} does not meet its predecessor's on \
+                 its face's surface, as where a closed surface's two sides part along its \
+                 seam{}",
                 builders(
                     "Recourse: drop the face's rows if it was edited after they were stored, \
                      for the finish to derive them again; if that derivation refuses too, repair \
-                     the face's boundary"
+                     the face's boundary, or its surface where that is torn along its seam"
                 )
             ),
             Self::FitGap { half_edge } => write!(

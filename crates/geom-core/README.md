@@ -28,6 +28,7 @@ topology.
 | Allowed work | `work.rs`, the cap, its counter and the call's factor; `descent.rs`, the stop rule of a loop that refines, and what a reached cap claims: the claim is no literal, and that it came of the loop's own rounds is a rule that no type holds |
 | Refusal text | `told.rs`; `readable.rs`, for text that must read back exactly |
 | Exact arithmetic | `exact.rs`, and `exact/`: double-double, dyadic, and the ring of exact predicates |
+| Where a plane or a line is stored | `stored_point.rs` |
 | Linear algebra | `linalg.rs`, `linalg/` |
 | The planar arc, and two coplanar circles | `arc.rs`, `arc/pair.rs` |
 | B-splines: knots, knot algebra, evaluation, hulls | `spline/` |
@@ -62,7 +63,7 @@ by what it is:
 
 | The `f64` is | What the code does with it |
 |---|---|
-| **a bound** to decide against: a floor, a lever arm, a hull bound | stays a bound, and so does what is computed from it: it is decided, or kept as an `f64`, and never becomes a `T`. It answers only on the side that it bounds: an upper bound past the band shows nothing. *Today's means:* a decision on a bound by itself holds the two ends of the quantity (`Margin::at_most`, `at_least`, `between`, `between_with_identity`, `less_between`, and `levered_between` for an arm over a box), answers the sign on which both agree, and is otherwise undecided over the ends, for good where both lie in one sliver of the band; a floor asked only for a miss is `Margin::floor` (`k_stats::decide_miss`) where it is an `f64`, and where it is computed in `T` it is decided with its zero as read (`Margin::zero_as_read`: no proof is asked of a zero its number reads, and the record is what it would be without the mark), and a bound beside a distance that can be measured at one place is one decision of the two (`k_stats::decide_measured`); a bound that was computed in `Held<T>` is decided from its one side (`Margin::upper_bound`, `lower_bound`); a margin carries one as its allowance, or in `Held<T>` where it meets several readings; a kept one is that value's end, read through the read door. *Not yet:* [a reading less one bound](../../work/scalar/a-margin-less-a-bound-answers-the-side-the-bound-does-not-show.md) (`Margin::less`), [a volume's ends](../../work/scalar/volume-bracket-ends-are-t-fields-built-from-f64-bounds.md), [a clearance's chart window](../../work/scalar/a-measured-chart-window-is-widened-at-t-by-an-f64-bound.md) |
+| **a bound** to decide against: a floor, a lever arm, a hull bound | stays a bound, and so does what is computed from it: it is decided, or kept as an `f64`, and never becomes a `T`. It answers only on the side that it bounds: an upper bound past the band shows nothing. *Today's means:* a decision on a bound by itself holds the two ends of the quantity (`Margin::at_most`, `at_least`, `between`, `between_with_identity`, `less_between`, and `levered_between` for an arm over a box), answers the sign on which both agree, and is otherwise undecided over the ends, for good where both lie in one sliver of the band; a lower bound asked only whether it shows two things apart is a `DistanceFloor` (`k_stats::decide_apart`, `[verdicts.apart]`), an `f64` or computed in `T`, less the error it names, and a floor in `T` read for one definite sign is decided with its zero as read (`Margin::zero_as_read`: no proof is asked of a zero its number reads, and the record is what it would be without the mark), and a bound beside a distance that can be measured at one place is one decision of the two (`k_stats::decide_measured`); a bound that was computed in `Held<T>` is decided from its one side (`Margin::upper_bound`, `lower_bound`); a margin carries one as its allowance, or in `Held<T>` where it meets several readings; a kept one is that value's end, read through the read door. *Not yet:* [a reading less one bound](../../work/scalar/a-margin-less-a-bound-answers-the-side-the-bound-does-not-show.md) (`Margin::less`), [a volume's ends](../../work/scalar/volume-bracket-ends-are-t-fields-built-from-f64-bounds.md), [a clearance's chart window](../../work/scalar/a-measured-chart-window-is-widened-at-t-by-an-f64-bound.md) |
 | **a place** the code chose to evaluate at: a sample, a station, a point to subdivide at | hands it to the evaluator as an `f64`, and gets the point back on the value channel |
 | **data** the model determines, built whole: a wall skinned through its sections, a profile's arcs | builds it at `T`. The construction defines the data, so a copy lifted from `f64` would have nothing to be checked against |
 | **a proposal**: a number searched for because nothing else will do | enters by the door that checks it, below |
@@ -183,13 +184,13 @@ re-posed.
 How far along another candidate lies has one type, `solved::Reach`, which
 every such reading takes. It is a bound, so only a margin's term reads its
 number. A place with no other candidate has none, which is not a reach of
-zero: over a bound no margin is proved zero. It may shrink with the box, so
-a refusal under it is final only where the reading alone is undecided. A
-reading over a reach is one decision over both its ends: `Margin::within` and
-`either_way` for a sign, which is undecided alone on either side of the band;
-`k_stats::decide_whether_negative` and `decide_whether_positive` for one sign
-against the rest, which is so on that sign's side only. Those two leave the
-answer on the record and not the sign.
+zero: over a bound no margin is proved zero. A
+reading over a reach is one decision over both its ends (`Margin::within`,
+`either_way`), whatever is asked: a sign, or a claim
+(`k_stats::decide_bound_reaching`). A smaller box has a shorter reach and draws
+its place anew, anywhere within this one. So a refusal under a reach is final
+only where every reading within it leaves the question open: in one side of the
+band, and for a claim in the side past its bound.
 
 **Where a crossing stands against a feature** (an end, a trim edge,
 another root), its root searched or in closed form, is asked in a form
@@ -556,7 +557,10 @@ far from unit they are. One type serves every direction that is stored
 or moved.
 
 Today a direction is made unit where it is made and where it is moved,
-and no read divides. At `f64` a vector is divided by its length for as
+and taking its numbers never divides. *Not yet*: some formulas measure
+the length of a direction they were handed and divide or multiply by it
+([tracker row](../../work/oneround/formulas-measure-a-unit-directions-length-again.md)).
+At `f64` a vector is divided by its length for as
 long as that brings the length nearer one. The comparison only picks a
 form: no decision reads it and nothing keeps it. So a direction that was
 made or turned, made again from its own numbers, keeps every bit, which
@@ -603,7 +607,9 @@ they are one is decided, and never read off their numbers.
 A file's own point is kept where the session box holds it. Otherwise the
 import moves it along the carrier into the box, before anything is
 stored in the chart. *Today's means*: to the point nearest the world's
-origin, of those the box holds, which reads the carrier alone.
+origin, of those the box holds, which reads the carrier alone. It is computed
+exactly from the carrier that the import built, and rounded once
+(`stored_point.rs`).
 
 A cone is held at a point of its axis, with its radius there and its
 slope, and, where no point is stated, at its apex if the piece that it
@@ -616,8 +622,8 @@ only by a reading over a region that reaches it.
   nearly parallel to its axis. So no apex is asked its stored extent,
   and a reading from a far one is outside what "Stored lengths" promises
   (`work/oneround/a-cone-is-stored-in-steps-form-with-its-apex-derived.md`);
-- an import moves the point of a line alone, and the plane of a split
-  drawn in the editor is held at its point nearest the world's origin
+- the plane of a split drawn in the editor is held at its point nearest
+  the world's origin, which can be outside the box
   (`work/oneround/a-planes-lines-and-cylinder-axes-are-anchored-at-their-point-nearest-the-box-centre.md`).
 
 ## The recourse rules at each door

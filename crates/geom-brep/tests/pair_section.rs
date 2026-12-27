@@ -1562,6 +1562,7 @@ fn a_coaxial_tangencys_margin_is_proved_only_where_its_coaxiality_is() {
                 band(),
             )
             .expect("the pose reads")
+            .along()
             .expect("a tangent circle")
             .margin
         });
@@ -1634,6 +1635,7 @@ fn a_coaxial_tangency_on_a_torus_reads_its_coaxialitys_margin() {
                 band(),
             )
             .expect("the pose reads")
+            .along()
             .expect("a tangent circle")
             .margin;
             assert_eq!(

@@ -59,8 +59,14 @@ mod a_carrier_the_kernel_builds_is_reported_where_it_is_not_the_printed_one;
 mod a_certified_body_measures_only_itself;
 #[path = "a_closed_rim_promotes_whatever_its_spline_form.rs"]
 mod a_closed_rim_promotes_whatever_its_spline_form;
+#[path = "a_cone_split_along_an_open_conic_reads_back.rs"]
+mod a_cone_split_along_an_open_conic_reads_back;
 #[path = "a_conic_quarter_torus_measures_a_bracket_at_the_wall.rs"]
 mod a_conic_quarter_torus_measures_a_bracket_at_the_wall;
+#[path = "a_drilled_rod_read_back_shells.rs"]
+mod a_drilled_rod_read_back_shells;
+#[path = "a_far_plane_or_axis_is_held_in_the_box.rs"]
+mod a_far_plane_or_axis_is_held_in_the_box;
 #[path = "a_foreign_carrier_splits_at_each_c0_knot.rs"]
 mod a_foreign_carrier_splits_at_each_c0_knot;
 #[path = "a_line_beside_a_straight_spline_joins.rs"]
@@ -113,6 +119,8 @@ mod a_turned_blend_beside_a_cone_or_another_blend_imports_as_built;
 mod a_turned_seam_round_trips;
 #[path = "a_vertex_its_description_fixes_is_built_where_its_surfaces_meet.rs"]
 mod a_vertex_its_description_fixes_is_built_where_its_surfaces_meet;
+#[path = "a_wall_torn_by_its_weights_does_not_import.rs"]
+mod a_wall_torn_by_its_weights_does_not_import;
 #[path = "a_wide_hole_reaches_each_pole_however_its_edges_split.rs"]
 mod a_wide_hole_reaches_each_pole_however_its_edges_split;
 #[path = "an_edge_against_a_decimal_knot_column_is_carried_on_the_column_run_back.rs"]
@@ -127,12 +135,16 @@ mod an_off_iso_line_on_a_spline_wall_imports_its_general_row;
 mod an_offset_carries_an_imported_record;
 #[path = "an_open_arc_trims_inside_what_its_spline_covers.rs"]
 mod an_open_arc_trims_inside_what_its_spline_covers;
+#[path = "bands_of_one_round_wall_come_back.rs"]
+mod bands_of_one_round_wall_come_back;
 #[path = "cert1_r1_import_probes.rs"]
 mod cert1_r1_import_probes;
 #[path = "cert_n2r2_consumer_probes.rs"]
 mod cert_n2r2_consumer_probes;
 #[path = "chart_singularity_vertex.rs"]
 mod chart_singularity_vertex;
+#[path = "conic_cut_cones_read_back.rs"]
+mod conic_cut_cones_read_back;
 #[path = "corpus_fold.rs"]
 mod corpus_fold;
 #[path = "curve_promotion_report.rs"]
@@ -244,6 +256,8 @@ mod two_records_of_one_round_surface_become_one;
 mod verbs_chamfer_roundtrip;
 #[path = "wall_column_structure.rs"]
 mod wall_column_structure;
+#[path = "what_is_not_read_is_refused_or_said.rs"]
+mod what_is_not_read_is_refused_or_said;
 #[path = "whole_torus_one_face.rs"]
 mod whole_torus_one_face;
 #[path = "wild.rs"]

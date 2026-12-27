@@ -471,8 +471,12 @@ impl<T: Decide> Quadric<T> {
     ///   cone).
     ///
     /// A path is asked only where the piece it arrives along has a length,
-    /// so its arrival is a direction it travels; its first piece may have
-    /// none, and is kept so the pieces meet exactly. Each turn is placed on the parallel the next
+    /// so its arrival is a direction it travels. On a cylinder a turn read as
+    /// none is no piece of the path that ends along `to`'s ruling, which then runs
+    /// from `from` itself: an arc of no length goes no way round, so over a box
+    /// that holds both ways its plane's normal is no direction, and every reading
+    /// against it is open. Any other first piece may have no length, and is kept so
+    /// the pieces meet exactly. Each turn is placed on the parallel the next
     /// piece runs round, at that parallel's own radius, so the pieces meet
     /// exactly: the ends lie on the carrier only up to the band, and a
     /// turn at the carrier's ratio would leave a gap of that offset at
@@ -536,14 +540,21 @@ impl<T: Decide> Quadric<T> {
             });
         }
         if rise != Sign::Zero {
-            let round = parallel(
-                (base + axis.get() * hf, axis.get()),
-                rf,
-                (from, below),
-                band,
-            )?;
+            // On a cone the turn is read at `to`'s radius, which says nothing of
+            // the arc's length at `from`'s.
+            let pieces = if turn == Sign::Zero && matches!(self, Self::Cylinder { .. }) {
+                vec![piece(from, to, to)]
+            } else {
+                let round = parallel(
+                    (base + axis.get() * hf, axis.get()),
+                    rf,
+                    (from, below),
+                    band,
+                )?;
+                vec![Piece::Arc(round), piece(below, to, to)]
+            };
             paths.push(Path {
-                pieces: vec![Piece::Arc(round), piece(below, to, to)],
+                pieces,
                 arrival: if rise == Sign::Positive {
                     ruling_at_to.get()
                 } else {
@@ -2902,6 +2913,86 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// **Two points a hair apart round a cylinder are joined straight up the
+    /// ruling**, and each edge of the square is read: up through its foot, or
+    /// through both its foot and its top, `turn` round by a drawn part of the
+    /// band's zero either way. Every parity is decided, and is the oracle's.
+    #[test]
+    fn a_path_up_a_ruling_a_hair_round_reads_the_square_it_crosses() {
+        let cylinder = geom::Surface::Cylinder {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+        };
+        let quadric = Quadric::of(&cylinder).unwrap();
+        let (arcs, _, inside) = cylinder_square(false);
+        let at = |u: f64, z: f64| Point3::new(u.cos(), u.sin(), z);
+        let mut rng = test_utils::fuzz::start("ring_path::a_hair_round");
+        for _ in 0..test_utils::fuzz::scaled(200) {
+            let (u, by) = (rng.range(0.0, 1.5), rng.range(-0.9, 0.9) * band().zero());
+            if [0.5, 1.0].iter().any(|edge: &f64| (u - edge).abs() < 0.01) {
+                continue;
+            }
+            for (low, high) in [(0.0, 0.5), (0.0, 1.0), (0.4, 0.6), (0.5, 1.0)] {
+                for (from, to) in [(low, high), (high, low)] {
+                    let (from, to) = (at(u, from), at(u + by, to));
+                    let paths = quadric.paths((from, to), band()).unwrap();
+                    assert_eq!(paths.len(), 1, "the turn is none");
+                    let got = path_parity(&paths[0], &arcs, None, band()).unwrap();
+                    let want = Some(inside(from) != inside(to));
+                    assert_eq!(
+                        got,
+                        want,
+                        "{from:?} to {to:?}; {}",
+                        test_utils::fuzz::replay()
+                    );
+                }
+            }
+        }
+    }
+
+    /// **A path up a ruling is read over a box that turns it either way**: its two
+    /// ends on one ruling to a part of the band's zero, past a straight edge a
+    /// radian round. Red where the turn of no length is kept as an arc: whether it
+    /// runs across the edge is left open.
+    #[test]
+    fn a_path_up_a_ruling_is_read_over_a_box_that_turns_it_either_way() {
+        use geom_core::{Interval, ParamSymbol, Real, Sym, SymBudget};
+        type Boxed = Sym<Interval>;
+        let budget = SymBudget {
+            max_terms: 64,
+            max_degree: 8,
+        };
+        geom_core::sym::with_session(budget, || {
+            let k = Boxed::from_f64;
+            let half = 0.1 * band().zero();
+            let by = Sym::param_over(
+                ParamSymbol::new(test_utils::symbol_id("a_hair_round")),
+                Interval::from_bounds(-half, half),
+                -half,
+                half,
+            );
+            let quadric = Quadric::of(&geom::Surface::Cylinder {
+                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                radius: geom::Radius::fixture(k(1.0), geom_core::Tol::witness()),
+            })
+            .unwrap();
+            let at = |u: f64, by: Boxed, z: f64| {
+                let (cos, sin) = (k(u.cos()), k(u.sin()));
+                Point3::new(cos - sin * by, sin + cos * by, k(z))
+            };
+            let none = k(0.0);
+            let edge = [LoopArc::segment(at(1.0, none, -1.0), at(1.0, none, 1.0))];
+            for z in [0.2, -0.2] {
+                let paths = quadric
+                    .paths((at(2.0, none, 0.0), at(2.0, by, z)), band())
+                    .unwrap();
+                assert_eq!(paths.len(), 1, "the turn is none");
+                let got = path_parity(&paths[0], &edge, None, band());
+                assert_eq!(got.unwrap(), Some(false), "up to {z}");
+            }
+        });
     }
 
     /// **A segment from a point on an arc's plane, off the arc, meets
