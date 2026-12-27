@@ -532,11 +532,11 @@ pub enum SsiError {
         /// The residual the step's settle stopped at, on the band.
         unsettled: Unsettled,
     },
-    /// The trace arrived back at its seed running the **wrong way** —
-    /// perpendicular to, or reversed from, the direction it left in.
-    /// That is a cusp or a self-crossing of the candidate locus, which
-    /// is a degenerate operand pair, not a loop to close.
-    SelfCrossingLocus {
+    /// The trace came back within the band of its seed running **another
+    /// way**: perpendicular to, or reversed from, the direction it left in.
+    /// Two stretches of the locus stand nearer than the tolerance tells
+    /// apart: the two sides of a loop that thin, a cusp, or a crossing.
+    LocusNearItself {
         /// The cosine of the angle between the returning and seed
         /// tangents (≈ +1 for a genuine closure).
         cos_phi: f64,
@@ -1099,14 +1099,15 @@ impl core::fmt::Display for SsiError {
                  not settle back onto the surface pair, so the march lost the branch it \
                  was tracing: {unsettled}"
             ),
-            Self::SelfCrossingLocus {
+            Self::LocusNearItself {
                 cos_phi,
                 arc_length,
             } => write!(
                 f,
-                "ssi: the trace returned to its start running the wrong way \
-                 (cos φ = {cos_phi:e} over {arc_length:e} m of arc) — the candidate \
-                 locus cusps or crosses itself, which is a degenerate operand pair"
+                "ssi: the trace came back within the tolerance of its start, running \
+                 another way (cos φ = {cos_phi:e} over {arc_length:e} m of arc) — two \
+                 stretches of the intersection stand nearer than the tolerance tells \
+                 apart: a loop that thin, a cusp or a crossing"
             ),
             Self::CertificateLimb { limb, margin } => match limb {
                 // The chart arm's label says it reads through the pcurve.
@@ -1718,9 +1719,7 @@ impl SsiError {
             // The search's one lever ([`OneArcRefusal::ending`]).
             Self::TubeNotOneArc { cause, .. } => cause.end(OneArcDoor::Search),
             Self::TubeStraddles { verdict, .. } => SsiLimb::Tube.check().end(verdict.arm()),
-            Self::SelfCrossingLocus { .. } => {
-                End::Sized(SELF_CROSSING, RefusedArm::SignCertain(None))
-            }
+            Self::LocusNearItself { .. } => End::Sized(NEAR_ITSELF, RefusedArm::SignCertain(None)),
             // Only a certifying door edited to march at another tolerance
             // reaches it.
             Self::MarchTolMismatch { .. } => End::Defect,
@@ -3066,7 +3065,7 @@ pub enum TraceDecision {
     /// poisoned one escalates.
     ClosureReturn,
     /// `MarchRead::ClosureTangent`: it came back running the way it left
-    /// ([`SsiError::SelfCrossingLocus`] is its verdict).
+    /// ([`SsiError::LocusNearItself`] is its verdict).
     ClosureTangent,
     /// `CsDecision::WallReach`, `CsDecision::NearReach`, `CsDecision::FarReach`: the cylinder ×
     /// sphere pose's reach past a tangent pose ([`SsiError::PairTangent`]
@@ -3194,7 +3193,7 @@ impl TraceDecision {
     ///   length, as the edge certifier's does.
     /// - The step and the closure angle are the march's own, no size a
     ///   caller intends, so they end in their lever alone, as
-    ///   [`SsiError::StepCollapsed`] and [`SsiError::SelfCrossingLocus`] do.
+    ///   [`SsiError::StepCollapsed`] and [`SsiError::LocusNearItself`] do.
     /// - The open end passes on every definite sign, so only a marched
     ///   state, or the settled seed, landing within the band of the
     ///   domain's boundary refuses it: moving the boundary, or the
@@ -3239,7 +3238,7 @@ impl TraceDecision {
                 End::Defect
             }
             Self::StepProgress => End::Sized(STEP_SCALE, RefusedArm::SignCertain(None)),
-            Self::ClosureTangent => End::Sized(SELF_CROSSING, RefusedArm::SignCertain(None)),
+            Self::ClosureTangent => End::Sized(NEAR_ITSELF, RefusedArm::SignCertain(None)),
             Self::BranchOpenEnd => End::Sized(OPEN_END, RefusedArm::SignCertain(None)),
             // The march reads every readable margin of the return, so
             // only a poisoned one escalates.
@@ -3397,11 +3396,11 @@ impl OneArcRefusal {
 }
 
 /// The closure's tangent decision (`MarchRead::ClosureTangent`), refused when
-/// the trace comes back across or against the way it left: the locus
-/// cusps or crosses itself. Read on its sign-certain arm alone, since
+/// the trace comes back across or against the way it left: two stretches of
+/// the locus stand in the band. Read on its sign-certain arm alone, since
 /// the closure angle is the march's own.
-const SELF_CROSSING: SizedDecision = SizedDecision {
-    lever: "move the surfaces so their intersection does not cusp or cross itself",
+const NEAR_ITSELF: SizedDecision = SizedDecision {
+    lever: "move the surfaces so that no two stretches of their intersection stand that near",
     size: "closure angle",
     passes: SizedPass::Positive,
     side: RefusedSide::Lever,
@@ -5485,7 +5484,7 @@ mod ending_tests {
     ///   [`CertCheck::TransversalityArm`];
     /// - the pair's tangency escalation ends as its verdict does;
     /// - the step and the closure angle end exactly as their decided
-    ///   refusals (`StepCollapsed`, `SelfCrossingLocus`);
+    ///   refusals (`StepCollapsed`, `LocusNearItself`);
     /// - the open end names the slab;
     /// - the return, which the march escalates on a poisoned margin
     ///   alone, and the boundary section end in the defect ending.
@@ -5550,7 +5549,7 @@ mod ending_tests {
             step_meters: 5e-9,
             speed: 1.0,
         };
-        let crossing = SsiError::SelfCrossingLocus {
+        let crossing = SsiError::LocusNearItself {
             cos_phi: -1.0,
             arc_length: 1.0,
         };
@@ -6132,7 +6131,7 @@ mod ending_tests {
             SsiError::StepUnusable { .. } => 8,
             SsiError::SeedRefinementFailed { .. } => 9,
             SsiError::StepRefinementFailed { .. } => 10,
-            SsiError::SelfCrossingLocus { .. } => 11,
+            SsiError::LocusNearItself { .. } => 11,
             SsiError::CertificateLimb { .. } => 12,
             SsiError::TubeLadderEmpty { .. } => 13,
             SsiError::TubeProbeSilent { .. } => 14,
@@ -6429,7 +6428,7 @@ mod ending_tests {
             ),
             (
                 "self crossing",
-                SsiError::SelfCrossingLocus {
+                SsiError::LocusNearItself {
                     cos_phi: -1.0,
                     arc_length: 1.0,
                 },

@@ -2438,12 +2438,10 @@ fn ssi_tube_transversality_trio() {
 #[test]
 fn the_closure_tangent_arm_that_refuses_a_cusp_or_crossing() {
     // `geom_brep::MarchRead::ClosureTangent`'s margin is `cos φ · arc`, and its
-    // Zero/Negative arm is the one no end-to-end fixture reaches: from
-    // the kinds this PR retires (cylinder × sphere) every closed
-    // component is a smooth loop, so the trace always returns running
-    // the way it left. The arm is exercised at the predicate, and the
-    // refusal it produces is pinned by its payload and message — which
-    // is what a consumer actually sees.
+    // Zero/Negative arm is exercised here at the predicate, and the
+    // refusal it produces is pinned by its payload and message, which is
+    // what a consumer sees. The march reaches it at the tip of a thin loop
+    // (`a_thin_loop_closes_once_round_from_anywhere_on_it`).
     let b = band();
     let closed = geom_core::k_stats::decide(
         geom_brep::MarchRead::ClosureTangent,
@@ -2462,15 +2460,22 @@ fn the_closure_tangent_arm_that_refuses_a_cusp_or_crossing() {
         b,
     )
     .unwrap();
-    assert_eq!(reversed, geom_core::Sign::Negative, "a cusp / retrace");
+    assert_eq!(
+        reversed,
+        geom_core::Sign::Negative,
+        "another side, or a cusp"
+    );
     // Both non-Positive arms produce this refusal, and it says so.
-    let err = SsiError::SelfCrossingLocus {
+    let err = SsiError::LocusNearItself {
         cos_phi: -0.87,
         arc_length: 0.42,
     };
     let msg = format!("{err}");
-    assert!(msg.contains("wrong way"), "{msg}");
-    assert!(msg.contains("cusps or crosses itself"), "{msg}");
+    assert!(msg.contains("another way"), "{msg}");
+    assert!(
+        msg.contains("a loop that thin, a cusp or a crossing"),
+        "{msg}"
+    );
 }
 
 #[test]

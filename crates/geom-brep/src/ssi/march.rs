@@ -88,23 +88,27 @@
 //! - **`MarchRead::ClosureReturn`** — "the trace returned to its start": the
 //!   seed lies on the arc of the step just taken. The margin is how far
 //!   the seed stands off that arc across the locus, times the sine of the
-//!   surfaces' angle, in meters (`seed_off_the_step`). A sample within a step of the
-//!   seed is not enough: a thin loop's other side passes as near, and where
-//!   the loop's end turns, at any angle. Armed only after the trace has
-//!   left a three-step neighborhood of its seed, and asked only of a
-//!   step that ends within its own length of it (structural latches,
-//!   not decisions). `Zero` is a return, and so is a margin in the
-//!   escalation band: the two states it compares are each settled within
-//!   the tolerance, and the closure tangent still reads every return.
-//!   Only a poisoned margin escalates.
+//!   surfaces' angle, in meters (`seed_off_the_step`). A sample within a
+//!   step of the seed is not enough: a thin loop's other side passes as
+//!   near. Armed only after the trace has left a three-step neighborhood of
+//!   its seed, and asked only of a step that ends within its own length of
+//!   it (structural latches, not decisions). `Zero` is a return, and so is a
+//!   margin in the escalation band: the two states it compares are each
+//!   settled within the tolerance, so one point of the locus can read twice
+//!   it from itself. A loop so thin that its other side stands in the band
+//!   reads as a return there too, and the closure tangent tells the two
+//!   apart. Only a poisoned margin escalates.
 //! - **`MarchRead::ClosureTangent`** — "this branch closed, it did not merely
 //!   arrive somewhere": the margin is `cos φ · arc`, `φ` the angle
-//!   between the returning tangent and the seed tangent, `arc` the
+//!   between the returning tangent and the seed tangent, both in meters
+//!   (a chart's units weigh one of its axes against the other), `arc` the
 //!   branch's own arc length as the lever arm. `Positive` is the
 //!   affirmative (the trace came back running the same way it left);
 //!   `Zero` means the two directions are perpendicular to within the
-//!   band and `Negative` means it came back *reversed* — a cusp or a
-//!   retrace, either way not a loop, and both refuse.
+//!   band and `Negative` that it came back *reversed*. Either way two
+//!   stretches of the locus stand within the band of each other, at a
+//!   cusp, at a crossing or across a loop that thin, and both refuse
+//!   ([`SsiError::LocusNearItself`]).
 //!
 //!   The margin is deliberately **not** `sin φ · arc`. A discretely
 //!   marched loop closes at a point a step away from its seed, so its
@@ -1625,7 +1629,7 @@ pub(crate) fn decide_transversality<const N: usize>(
 ///
 /// [`SsiError::TransversalityBand`] in the σ₂ sliver band (toward C7),
 /// [`SsiError::StepCollapsed`], [`SsiError::StepBudget`],
-/// [`SsiError::SelfCrossingLocus`], [`SsiError::Escalated`] for any
+/// [`SsiError::LocusNearItself`], [`SsiError::Escalated`] for any
 /// other in-band trilean, [`SsiError::StepUnusable`] when the step
 /// minted from the march speed cannot be taken,
 /// [`SsiError::SeedRefinementFailed`] when the seed will not settle
@@ -1926,9 +1930,7 @@ where
             && let Some(off) = seed_off_the_step(sys, &x, (&jet, h, speed), &seed_state, ctx.tol)
             && returned(off, band)?
         {
-            // Returned. Is it a closure or a crossing? The two directions in
-            // metres: a chart's own units weigh one of its axes against
-            // another, and two opposite directions may read as alike in them.
+            // Returned. Is it a closure, or another stretch in the band?
             let cos_phi =
                 headings_cosine(sys, (&x, &d1), (&seed_state, &seed_tangent.unwrap_or(d1)));
             let arc = arc_length(sys, &states);
@@ -1966,7 +1968,7 @@ where
                     });
                 }
                 Ok(Sign::Zero | Sign::Negative) => {
-                    return Err(SsiError::SelfCrossingLocus {
+                    return Err(SsiError::LocusNearItself {
                         cos_phi,
                         arc_length: arc,
                     });
@@ -2001,7 +2003,10 @@ fn advance<const N: usize>([d1, d2, d3]: &[[f64; N]; 3], h: f64) -> [f64; N] {
 const SEED_FEET: usize = 6;
 
 /// How far past its end a step still looks for the seed, as a fraction of
-/// its length: a seed at the join of two steps is found by one of them.
+/// its length. Two steps meet at a state that each has settled to within
+/// the tolerance, and turn there, so a seed at the join can lie past the
+/// end of one and before the start of the next. By how much is a part of
+/// the tolerance, and a step is longer than the band.
 const SEED_PAST_THE_STEP: f64 = 0.1;
 
 /// **How far the seed stands off the arc that the step from `x` walked**,
@@ -2015,9 +2020,12 @@ const SEED_PAST_THE_STEP: f64 = 0.1;
 /// `w²` times half the surfaces' relative curvature apart by it, four times
 /// the loop's depth, however thin the loop is.
 ///
-/// `None` where that point will not settle, or falls off the step. It is no
-/// return: the march goes on, and a branch that never reads its return
-/// spends the march's budget and refuses.
+/// `None` where the step does not pass the seed: the nearest point falls off
+/// the step, or will not settle, or settles across the loop, onto the side
+/// that the seed is on. `n₁ × n₂` runs along the locus, and the two sides of
+/// a loop run opposite ways by it, so a settled point where it runs against
+/// the step is not on the arc that the step walked. The march goes on, and a
+/// branch that never reads its return spends the march's budget and refuses.
 fn seed_off_the_step<const M: usize, const N: usize, S>(
     sys: &S,
     x: &[f64; N],
@@ -2040,10 +2048,17 @@ where
     let foot = newton_refine(sys, add(x, &advance(jet, s)), tol)
         .ok()?
         .state;
-    let (n1, n2) = sys.normals(&foot);
-    // Along the locus, as long as the sine of the angle.
-    let along = n1.cross(n2) / (n1.norm() * n2.norm());
-    Some((at - sys.point(&foot)).cross(along).norm())
+    // Along the locus, as long as the sine of the surfaces' angle.
+    let along = |x: &[f64; N]| {
+        let (n1, n2) = sys.normals(x);
+        n1.cross(n2) / (n1.norm() * n2.norm())
+    };
+    let [d1, d2, d3] = jet;
+    let heading = core::array::from_fn(|i| d1[i] + s * d2[i] + 0.5 * s * s * d3[i]);
+    if along(x).dot(velocity(sys, x, d1)) * along(&foot).dot(velocity(sys, &foot, &heading)) < 0.0 {
+        return None;
+    }
+    Some((at - sys.point(&foot)).cross(along(&foot)).norm())
 }
 
 /// **`MarchRead::ClosureReturn`** (module docs) on the margin of
@@ -2074,10 +2089,18 @@ fn headings_cosine<const M: usize, const N: usize, S>(
 where
     S: LocalSystem<M, N>,
 {
-    let still = [0.0; N];
-    let [a, ..] = sys.carrier_jet(x, dx, &still, &still);
-    let [b, ..] = sys.carrier_jet(y, dy, &still, &still);
+    let (a, b) = (velocity(sys, x, dx), velocity(sys, y, dy));
     (a.dot(b) / (a.norm() * b.norm())).clamp(-1.0, 1.0)
+}
+
+/// The traced point's velocity at the state `x` moving at `dx`.
+fn velocity<const M: usize, const N: usize, S>(sys: &S, x: &[f64; N], dx: &[f64; N]) -> Vec3<f64>
+where
+    S: LocalSystem<M, N>,
+{
+    let still = [0.0; N];
+    let [v, ..] = sys.carrier_jet(x, dx, &still, &still);
+    v
 }
 
 /// The largest magnitude of `f`'s components, or NaN where one is not
@@ -2249,14 +2272,6 @@ fn neg<const N: usize>(a: &[f64; N]) -> [f64; N] {
 
 fn add<const N: usize>(a: &[f64; N], b: &[f64; N]) -> [f64; N] {
     core::array::from_fn(|i| a[i] + b[i])
-}
-
-fn scale<const N: usize>(a: &[f64; N], k: f64) -> [f64; N] {
-    let mut o = *a;
-    for v in o.iter_mut() {
-        *v *= k;
-    }
-    o
 }
 
 /// Distance between two states, in meters, through the coordinate
@@ -3968,5 +3983,206 @@ pub(crate) mod tests {
             ),
             "a poisoned margin escalates"
         );
+    }
+
+    /// A strip `side` to either side and 2 long, risen `0.1` at its middle and
+    /// `0` at its edges.
+    fn long_strip(side: f64) -> geom::NurbsSurface<f64> {
+        let k = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2);
+        let k = k.unwrap();
+        let control = (0..9)
+            .map(|n| {
+                let (i, j) = (f64::from(n / 3), f64::from(n % 3));
+                Point3::new((1.0 - j) * side, i - 1.0, if n == 4 { 0.4 } else { 0.0 })
+            })
+            .collect();
+        geom::NurbsSurface::new(k.clone(), k, control, vec![1.0; 9]).unwrap()
+    }
+
+    /// The rod of radius `r` along the strip, `depth` into its top.
+    fn rod_into_the_strip(r: f64, depth: f64) -> geom::Surface<f64> {
+        geom::Surface::Cylinder {
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.1 + r - depth),
+                Vec3::unit_y(),
+                Vec3::unit_z(),
+            ),
+            radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
+        }
+    }
+
+    /// Half the width, on the strip's chart, of its loop with
+    /// [`rod_into_the_strip`]: the strip falls away from its middle by
+    /// `0.1·(x / side)²` and the rod by `x² / 2r`, to `depth` together.
+    fn half_the_loops_width(side: f64, r: f64, depth: f64) -> f64 {
+        0.5 / side * (depth / (0.1 / (side * side) + 0.5 / r)).sqrt()
+    }
+
+    /// The whole chart, at a unit extent.
+    fn whole_chart(band: Band) -> MarchContext<2> {
+        MarchContext {
+            domain: [[0.0, 1.0], [0.0, 1.0]],
+            extent: 1.0,
+            tol: MarchTol::of(band),
+            max_steps: 4096,
+            spent: Default::default(),
+        }
+    }
+
+    /// **A thin loop closes once round, wherever on it the march starts.**
+    /// The rod meets the strip in a loop some hundred times as long as
+    /// it is wide, whose two sides stand within a step of each other. A march
+    /// from any state of it goes once round, but for one that starts so near
+    /// a tip that the other side stands in the band there, which refuses.
+    ///
+    /// Red against: a sample within a step of the seed read as a return.
+    #[test]
+    fn a_thin_loop_closes_once_round_from_anywhere_on_it() {
+        use super::{RectEnd, RectExit};
+        let eps = 1.0e-9;
+        let band = Band::new(eps, 10.0 * eps).unwrap();
+        let (side, r, depth) = (0.01, 0.02, 1.0e3 * eps);
+        let (wall, rod) = (long_strip(side), rod_into_the_strip(r, depth));
+        let sys = crate::ssi::system::ImplicitChartR2::new(&rod, &wall);
+        let ctx = whole_chart(band);
+        let run = |seed, way| {
+            march(
+                &sys,
+                &RectExit::chart_with(&[]),
+                seed,
+                ctx,
+                StepperMode::Realized,
+                way,
+                band,
+            )
+        };
+        // The loop's ends, half a chart unit to a metre from the middle.
+        let reach = (depth / 0.1).sqrt();
+        // How far off the surfaces the other side stands from `x`.
+        let apart = |x: &[f64; 2]| {
+            let along = (2.0 * x[0] - 1.0) / reach;
+            4.0 * depth * (1.0 - along * along)
+        };
+        let round = |states: &[[f64; 2]]| {
+            let of = |x: &[f64; 2]| sys.point(x);
+            (states.windows(2).map(|w| (of(&w[1]) - of(&w[0])).norm())).sum::<f64>()
+        };
+        let half = half_the_loops_width(side, r, depth);
+        let first = run([0.5, 0.5 + half], 1.0).unwrap();
+        assert!(matches!(first.end, RectEnd::Closed));
+        let mut closed = 0;
+        for seed in &first.states {
+            for way in [1.0, -1.0] {
+                match run(*seed, way) {
+                    Ok(trace) => {
+                        assert!(matches!(trace.end, RectEnd::Closed), "{seed:?}");
+                        let length = round(&trace.states);
+                        assert!(
+                            (length / (4.0 * reach) - 1.0).abs() < 0.01,
+                            "from {seed:?} the loop is {length} m round"
+                        );
+                        closed += 1;
+                    }
+                    Err(SsiError::LocusNearItself { cos_phi, .. }) => {
+                        assert!(
+                            cos_phi < 0.0 && apart(seed) < 1.2 * band.escalate(),
+                            "{seed:?}"
+                        );
+                    }
+                    Err(e) => panic!("from {seed:?}: {e}"),
+                }
+            }
+        }
+        assert!(closed > 20, "{closed} close");
+    }
+
+    /// **A loop whose other side stands in the band all along refuses**: two
+    /// ε deep, eight ε from side to side, the march comes back past its seed
+    /// running the other way.
+    ///
+    /// Red against: every return closed, whichever way it runs.
+    #[test]
+    fn a_loop_as_thin_as_the_band_refuses() {
+        let eps = 1.0e-9;
+        let band = Band::new(eps, 10.0 * eps).unwrap();
+        let (side, r, depth) = (1.0, 0.02, 2.0 * eps);
+        let (wall, rod) = (long_strip(side), rod_into_the_strip(r, depth));
+        let sys = crate::ssi::system::ImplicitChartR2::new(&rod, &wall);
+        let traced = march(
+            &sys,
+            &super::RectExit::chart_with(&[]),
+            [0.5, 0.5 + half_the_loops_width(side, r, depth)],
+            whole_chart(band),
+            StepperMode::Realized,
+            1.0,
+            band,
+        );
+        match traced {
+            Err(SsiError::LocusNearItself { cos_phi, .. }) => assert!(cos_phi < -0.99),
+            Err(e) => panic!("{e}"),
+            Ok(trace) => panic!("closed after {} steps", trace.steps),
+        }
+    }
+
+    /// **A seed at the join of two steps is found by one of them**, past the
+    /// end of the first by as much as the tolerance, before it, or on it: down
+    /// to the shortest step a march takes.
+    #[test]
+    fn a_seed_at_the_join_of_two_steps_is_found() {
+        let eps = 1.0e-9;
+        let band = Band::new(eps, 10.0 * eps).unwrap();
+        let sys = FixedSpeedR3::at_speed(1.0);
+        let straight = [[1.0, 0.0, 0.0], [0.0; 3], [0.0; 3]];
+        for h in [10.1 * eps, 1.0e-6, 1.0e-2] {
+            for past in [-1.0, -0.1, 0.0, 0.1, 1.0] {
+                let seed = [past * eps, 0.0, 0.0];
+                let off = |x| {
+                    super::seed_off_the_step(
+                        &sys,
+                        &[x, 0.0, 0.0],
+                        (&straight, h, 1.0),
+                        &seed,
+                        MarchTol::of(band),
+                    )
+                };
+                let found = off(-h);
+                assert!(
+                    found.is_some_and(|off| off <= eps),
+                    "{past} ε past a step of {h:e} m: {found:?}"
+                );
+                // Clear of both steps.
+                assert_eq!(off(2.0 * eps), None);
+                assert_eq!(off(-1.2 * h), None);
+            }
+        }
+    }
+
+    /// **A step along one side of a thin loop does not pass a seed on the
+    /// other**, though the step's own point nearest the seed settles there.
+    ///
+    /// Red against: the settled point's side unread.
+    #[test]
+    fn a_point_that_settles_across_a_thin_loop_is_no_return() {
+        let eps = 1.0e-9;
+        let band = Band::new(eps, 10.0 * eps).unwrap();
+        let tol = MarchTol::of(band);
+        let (side, r, depth) = (0.01, 0.02, 1.0e3 * eps);
+        let (wall, rod) = (long_strip(side), rod_into_the_strip(r, depth));
+        let sys = crate::ssi::system::ImplicitChartR2::new(&rod, &wall);
+        let half = half_the_loops_width(side, r, depth);
+        let on = |u: f64, v: f64| super::newton_refine(&sys, [u, v], tol).unwrap().state;
+        let (seed, x) = (on(0.5, 0.5 + half), on(0.4995, 0.5 - half));
+        let off = |to: [f64; 2]| {
+            let step = [to[0] - x[0], to[1] - x[1]];
+            let h = super::norm(&step);
+            let jet = [step.map(|c| c / h), [0.0; 2], [0.0; 2]];
+            let speed = sys.tangent_speed(&x, &jet[0]);
+            super::seed_off_the_step(&sys, &x, (&jet, h, speed), &seed, tol)
+        };
+        // Along its own side, the seed stands four times the depth off.
+        let own = off([0.5005, 0.5 - half]).unwrap();
+        assert!((own / (4.0 * depth) - 1.0).abs() < 0.01, "{own:e}");
+        // Drifting past the middle, its nearest point settles on the seed's.
+        assert_eq!(off([0.5005, 0.5 + 2.4 * half]), None);
     }
 }
