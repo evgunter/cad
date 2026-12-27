@@ -146,7 +146,7 @@ fn a_block_and_a_ball_sunk_in_its_top_meet_and_unite_over_the_balls_height() {
 #[test]
 fn a_block_less_a_sunk_ball_is_refused_with_the_closed_forms_off() {
     let without = SymRules {
-        trig_of_asin: false,
+        root_angles: false,
         ..SymbolicDials::default().rules
     };
     assert_eq!(certified(Op::Subtract, without), 0);
