@@ -412,6 +412,10 @@ macro_rules! each_cited {
                     $c!(*x, Edge, *e);
                     $c!(*y, Edge, *f);
                 }
+                if let crate::boolean::ShellOpen::Pair { face, other, .. } = open {
+                    $c!(*operand, Face, *face);
+                    $c!(operand.other(), Face, *other);
+                }
             }
             BooleanError::Revert { operand, source } => match source {
                 crate::revert::RevertError::CoincidentEdges { edges: [e, f], .. }

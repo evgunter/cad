@@ -1537,6 +1537,11 @@ impl Real for Interval {
         Self(self.0.atan2(x.0))
     }
 
+    /// `atan2`, which answers a box that holds the origin uncertified.
+    fn direction_angle(self, x: Self) -> Self {
+        self.atan2(x)
+    }
+
     /// The interval **envelope** minimum `[min(a.lo, b.lo),
     /// min(a.hi, b.hi)]` — the tight enclosure of `min(x, y)` over the
     /// operand enclosures, the lattice-operation reading of [`Real::min`]
