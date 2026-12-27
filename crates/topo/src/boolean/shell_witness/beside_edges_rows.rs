@@ -11,7 +11,7 @@ test_utils::gated_to![
     "crates/topo/src/link.rs",
 ];
 
-use super::super::join::material_beside;
+use super::super::join::{LineAt, material_beside};
 use super::{Against, Beside, Settled, beside_edges, complex_side};
 use crate::body::Body;
 use crate::boolean::{Operand, RidingEdge};
@@ -38,9 +38,15 @@ fn in_band() -> f64 {
     0.5 * (band().zero() + band().escalate())
 }
 
-/// The way that the edges of the rows run.
-fn along() -> Vec3<f64> {
-    Vec3::new(0.0, 1.0, 0.0)
+/// The edge of the rows at `(x, 1)`, along `y`, read as far out as `len`.
+fn edge_line(x: f64, len: f64) -> LineAt<f64> {
+    let at = |y| Point3::new(x, y, 1.0);
+    LineAt {
+        at: at(0.5),
+        along: Vec3::new(0.0, 1.0, 0.0),
+        extent: geom_core::test_support::fixture_lever(len),
+        ends: [at(0.0), at(1.0)],
+    }
 }
 
 /// The solid under the steps: it drops at `x = 1` and rises at `x = 2`.
@@ -109,10 +115,9 @@ fn a_line_reads_each_side_and_keeps_one_in_band() {
         (1.0, left - up * off, Some(Some(Strict::Out))),
         (2.0, right + up * off, Some(Some(Strict::In))),
     ] {
-        let q = Point3::new(x, 0.5, 1.0);
-        let near = indexed.near().holding(q);
-        let read =
-            material_beside((&body, Operand::B), &near, q, (into, along(), 1.0), band()).unwrap();
+        let line = edge_line(x, 1.0);
+        let near = indexed.near().holding(line.at);
+        let read = material_beside((&body, Operand::B), &near, &line, into, band()).unwrap();
         let read = match read {
             Rung::Answers(side) => Some(Some(side.unwrap())),
             Rung::Passes => Some(None),
@@ -191,12 +196,11 @@ fn a_crease_in_band_leaves_a_direction_between_its_faces_open() {
     let bend = in_band() / 2.5;
     let body = creased(bend, false);
     let indexed = Indexed::fresh(&body, band());
-    let q = Point3::new(2.0, 0.5, 1.0);
+    let line = edge_line(2.0, 1e4);
     let read = |down: f64| {
         let into = Vec3::new(1.0, 0.0, -down * bend);
-        let near = indexed.near().holding(q);
-        let line = (into, along(), 1e4);
-        material_beside((&body, Operand::B), &near, q, line, band()).unwrap()
+        let near = indexed.near().holding(line.at);
+        material_beside((&body, Operand::B), &near, &line, into, band()).unwrap()
     };
     assert!(matches!(read(0.5), Rung::InBand(())), "between the two");
     assert!(

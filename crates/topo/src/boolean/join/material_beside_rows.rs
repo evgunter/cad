@@ -10,7 +10,7 @@ test_utils::gated_to![
 ];
 
 use super::super::Operand;
-use super::material_beside;
+use super::{LineAt, material_beside};
 use crate::Body;
 use crate::entity::FaceKey;
 use crate::stands::Strict;
@@ -21,6 +21,17 @@ use geom_core::{
 };
 
 type Plan = Vec<(f64, f64)>;
+
+/// The upright line through `(x, y)` at half the height, read as far out as `len`.
+fn upright<T: Decide>((x, y): (f64, f64), len: f64) -> LineAt<T> {
+    let at = |z| Point3::new(x, y, z).map(T::from_f64);
+    LineAt {
+        at: at(0.5),
+        along: Vec3::new(0.0, 0.0, 1.0).map(T::from_f64),
+        extent: geom_core::test_support::fixture_lever(T::from_f64(len)),
+        ends: [at(0.0), at(1.0)],
+    }
+}
 
 fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()
@@ -64,10 +75,9 @@ fn read(body: &Body<f64>, (x, y): (f64, f64), into: Vec3<f64>, len: f64) -> Opti
     let faces: Vec<FaceKey> = body.faces().map(|(f, _)| f).collect();
     let mut turned = faces.clone();
     turned.reverse();
-    let up = Vec3::new(0.0, 0.0, 1.0);
-    let q = Point3::new(x, y, 0.5);
+    let line = upright((x, y), len);
     let [first, second] = [faces, turned].map(|near| {
-        match material_beside((body, Operand::A), &near, q, (into, up, len), band()) {
+        match material_beside((body, Operand::A), &near, &line, into, band()) {
             Ok(Rung::Answers(side)) => Some(Some(side.unwrap())),
             Ok(Rung::Passes) => Some(None),
             Ok(Rung::InBand(()) | Rung::Unsettled(())) | Err(_) => None,
@@ -306,13 +316,11 @@ fn round_two_edges<T: Decide + Bounds + crate::props::AtRestPolicy>(
         prism_ops(&mut body, &plan, (0.0, 1.0), map, faces, Tol::witness());
     }
     let near: Vec<FaceKey> = body.faces().map(|(f, _)| f).collect();
-    let up = Vec3::new(0.0, 0.0, 1.0).map(k);
-    let q = Point3::new(k(1.0), k(1.0), k(0.5));
+    let line = upright((1.0, 1.0), 1.0);
     let read = |angle: f64| {
         let into = at(angle).map(k);
-        let line = (into, up, T::one().without_tangent());
         let (read, run) = geom_core::k_stats::detached(|| {
-            material_beside((&body, Operand::A), &near, q, line, band()).unwrap()
+            material_beside((&body, Operand::A), &near, &line, into, band()).unwrap()
         });
         let side = match read {
             Rung::Answers(side) => Some(side.unwrap()),

@@ -5838,16 +5838,13 @@ fn seam_germ_side<T: crate::props::AtRestPolicy>(
             let Some(curve) = curve else {
                 return Rung::Passes;
             };
-            let (t0, t1) = curve.params();
-            let tm = geom::mid_param(t0, t1);
-            let mid = curve.carrier().eval(tm);
-            let d = curve.carrier().deriv(tm);
-            let d = if mate == he_plus { d } else { -d };
-            // The chord's extent along its carrier, exact for a line and a
-            // circle: the lever its germ is read at. A closed chord, its two
-            // ends one point, reads by it as any other.
-            let extent = d.norm() * (t1 - t0).abs();
-            let n_r = match held_normal(body, region, mid, band, REGION_GONE) {
+            let line = LineAt::middle_of(curve);
+            let d = if mate == he_plus {
+                line.along
+            } else {
+                -line.along
+            };
+            let n_r = match held_normal(body, region, line.at, band, REGION_GONE) {
                 Ok(Ok(n_r)) => n_r,
                 // A region on a spline sheet has no normal arm at a point,
                 // and the chord lies on its boundary, where a placement
@@ -5886,13 +5883,7 @@ fn seam_germ_side<T: crate::props::AtRestPolicy>(
                 }
             };
             let into_region = crate::stands::inward(n_r, d.normalize());
-            match material_beside(
-                (other, other_is),
-                &faces,
-                mid,
-                (into_region, d, extent.without_tangent()),
-                band,
-            ) {
+            match material_beside((other, other_is), &faces, &line, into_region, band) {
                 Ok(rung) => rung_of(rung, |side| match side {
                     Strict::In => SideCode::In,
                     Strict::Out => SideCode::Out,
@@ -5985,32 +5976,29 @@ pub(super) fn beside_line<T: crate::props::AtRestPolicy>(
     let Some(curve) = holder.edge(edge).and_then(|e| e.certified()) else {
         return Rung::Aborts(Err(BooleanError::JoinDesync { what: GONE }));
     };
-    let (t0, t1) = curve.params();
-    let tm = geom::mid_param(t0, t1);
-    let (mid, d) = (curve.carrier().eval(tm), curve.carrier().deriv(tm));
-    let len = (d.norm() * (t1 - t0).abs()).without_tangent();
+    let place = LineAt::middle_of(curve);
     if matches!(line, Line::Riding(..)) {
-        match placed_in((body, other_is.other()), face, mid, band) {
+        match placed_in((body, other_is.other()), face, place.at, band) {
             Ok(true) => {}
             Ok(false) => return Rung::Passes,
             Err(why) => return refused(why),
         }
     }
-    let normal = match held_normal(body, face, mid, band, GONE) {
+    let normal = match held_normal(body, face, place.at, band, GONE) {
         Ok(Ok(n)) => n,
         Ok(Err(why)) => return refused(why),
         Err(e) => return Rung::Aborts(Err(e)),
     };
-    let left = crate::stands::inward(normal, d.normalize());
+    let left = crate::stands::inward(normal, place.along.normalize());
     let into = match way {
         Across::Left => left,
         Across::Right => -left,
     };
     match material_beside(
         (other, other_is),
-        &other.near().holding(mid),
-        mid,
-        (into, d, len),
+        &other.near().holding(place.at),
+        &place,
+        into,
         band,
     ) {
         Ok(rung) => match rung_of(rung, |side| (side, (of, edge))) {
@@ -6034,6 +6022,32 @@ fn rung_of<A, B, E>(
         Rung::Blocked(e) => Rung::Blocked(e),
         Rung::Capped(e) => Rung::Capped(e),
         Rung::Passes => Rung::Passes,
+    }
+}
+
+/// A line of a solid's boundary, and the point of it that speaks for it.
+pub(super) struct LineAt<T: Real> {
+    /// The point.
+    pub at: Point3<T>,
+    /// The line's direction there, of any length.
+    pub along: Vec3<T>,
+    /// Its extent: how far out what lies beside it is read.
+    pub extent: Lever<T>,
+    /// Its two ends.
+    pub ends: [Point3<T>; 2],
+}
+
+impl<T: geom_core::spline::SpanLocate> LineAt<T> {
+    /// `curve` at its middle, its direction its carrier's.
+    fn middle_of(curve: &geom_brep::EdgeCurve<T>) -> Self {
+        let (carrier, (t0, t1)) = (curve.carrier(), curve.params());
+        let tm = geom::mid_param(t0, t1);
+        Self {
+            at: carrier.eval(tm),
+            along: carrier.deriv(tm),
+            extent: geom_brep::edge_extent_inf(carrier, t0, t1),
+            ends: [t0, t1].map(|t| carrier.eval(t)),
+        }
     }
 }
 
@@ -6062,16 +6076,16 @@ enum NotHeld {
     Fault(BooleanError),
 }
 
-/// **What `other` holds in the direction `into` from `q`, a point of its
-/// boundary on a line that leaves it along `along`**: `into` is square to
-/// `along`, and read as far out as `len`. A direction that runs along the
+/// **What `other` holds in the direction `into` from `line`, a line of its
+/// boundary**, at the line's point: `into` is square to the line there, and read
+/// as far out as the line's extent. A direction that runs along the
 /// boundary passes, and so does a point that nothing of it holds.
 ///
-/// **It is the solid's link at `q` that answers** (`[one-way.places]`,
+/// **It is the solid's link at that point that answers** (`[one-way.places]`,
 /// [`crate::link::Cone::reads_tied`]), and not a sheet of it. About a line
 /// that link is half-planes: each half-edge that runs along the line gives the
-/// one on its left about its face's outward normal, and a face that holds `q`
-/// inside gives the two that `along` parts it into. What stands in `into` is
+/// one on its left about its face's outward normal, and a face that holds
+/// the point inside gives the two that the line parts it into. What stands in `into` is
 /// the parity of the half-planes between it and one whose own side is known,
 /// and what every one says where they agree ([`crate::link::Cone::one_side_of_all`]).
 /// So any number of sheets may hold the line, in any order and of any
@@ -6093,20 +6107,21 @@ enum NotHeld {
 pub(super) fn material_beside<T: crate::props::AtRestPolicy>(
     other: (&Body<T>, Operand),
     near: &[FaceKey],
-    q: Point3<T>,
-    (into, along, len): (Vec3<T>, Vec3<T>, T::Value),
+    line: &LineAt<T>,
+    into: Vec3<T>,
     band: Band,
 ) -> Result<Rung<Result<Strict, BooleanError>, ()>, HoldingUnread> {
     use crate::link::{Cone, Dir, Material};
+    use geom_core::scalar_map::MapScalar as _;
     let read = geom_core::k_stats::asked_bare(GermJoinUnraisedRead::MaterialBeside, || {
-        let sheets = sheets_at(other, near.iter().copied(), q, len, band)
+        let sheets = sheets_at(other, near.iter().copied(), line, band)
             .map_err(NotHeld::Fault)?
             .map_err(NotHeld::Unread)?
             .ok_or(NotHeld::Corner)?;
         if sheets.is_empty() {
             return Ok(Holds(None));
         }
-        let along = along.normalize().map(Real::without_tangent);
+        let along = line.along.normalize().map(Real::without_tangent);
         // The rays are directions and the sheets all pass the point, so the
         // cone stands at the origin.
         let fans = sheets.iter().flat_map(|held| held.fans(along));
@@ -6114,7 +6129,7 @@ pub(super) fn material_beside<T: crate::props::AtRestPolicy>(
             .unwrap_or_else(|_| unreachable!("a cone of the sheets that hold a point"));
         let probe = Dir::at(
             geom_core::UnitVec3::along(into.map(Real::without_tangent)),
-            LeverBounds::Exact(Lever::of_consumed_extent(len)),
+            LeverBounds::Exact(line.extent.projected()),
         );
         // Sheets that lie on each other are in no order, and need none where
         // the direction is on one side of every one.
@@ -6220,8 +6235,8 @@ fn placed_in<T: geom_brep::ScalarLanes>(
 /// where a corner stands there, or the refusal carried.
 type HeldRead<R> = Result<Option<R>, HoldingUnread>;
 
-/// **Each sheet of `other`'s boundary that holds `q`**, a point of a line
-/// that runs `len`, by `q`'s placement in each of `near`, every face of `other` or
+/// **Each sheet of `other`'s boundary that holds the point of `line`**, `q`, by
+/// its placement in each of `near`, every face of `other` or
 /// those near `q` ([`crate::contain::face_placement_charted`]), with the outward normals
 /// there on the value channel, since they are read to decide a side
 /// ([`material_beside`]):
@@ -6247,11 +6262,12 @@ type HeldRead<R> = Result<Option<R>, HoldingUnread>;
 fn sheets_at<T: geom_brep::ScalarLanes>(
     (other, other_is): (&Body<T>, Operand),
     near: impl IntoIterator<Item = FaceKey>,
-    q: Point3<T>,
-    len: T::Value,
+    line: &LineAt<T>,
     band: Band,
 ) -> Result<HeldRead<Vec<Held<T::Value>>>, BooleanError> {
     use crate::contain::{CurvedPlacement, FaceContainment, PlacementError};
+    use geom_core::scalar_map::MapScalar as _;
+    let q = line.at;
     let mut faces = Vec::new();
     let mut edges = Vec::new();
     for f in near {
@@ -6291,7 +6307,6 @@ fn sheets_at<T: geom_brep::ScalarLanes>(
         }
     }
     let points = crate::wedge_reach::FacePoints::of(other);
-    let runs = |far: Lever<T>| Lever::of_consumed_extent(far.length().without_tangent());
     let mut held = Vec::with_capacity(faces.len() + edges.len());
     for edge in edges {
         let along = match crate::census::edge_tangent_at(other, edge, q, band) {
@@ -6302,7 +6317,7 @@ fn sheets_at<T: geom_brep::ScalarLanes>(
         let reach = points
             .edge(edge, band)
             .ok_or(BooleanError::JoinDesync { what: HOLDER_GONE })?;
-        let runs = runs(reach.below());
+        let runs = reach.below().projected();
         let sides = crate::readback::edge_sides(other, edge)
             .map_err(|_| BooleanError::JoinDesync { what: HOLDER_GONE })?;
         let mut normals = [Vec3::zero(); 2];
@@ -6330,10 +6345,14 @@ fn sheets_at<T: geom_brep::ScalarLanes>(
         };
         match normal {
             Ok(normal) => {
-                // The line lies in the face, which runs half of it at least.
-                let half = Lever::of_consumed_extent(len * T::Value::from_f64(0.5));
-                let far = geom_brep::points_lever_from(q, points.points(face).iter().copied());
-                let runs = runs(far).max(half);
+                // The line lies in the face, so the face runs to its ends too.
+                let far = points
+                    .points(face)
+                    .iter()
+                    .copied()
+                    .chain(line.ends)
+                    .collect::<Vec<_>>();
+                let runs = crate::wedge_reach::reach_from_vertex(q, far).projected();
                 held.push(Held::Face { normal, runs });
             }
             Err(why) => return Ok(Err(why)),
@@ -6596,7 +6615,14 @@ mod holding_rows {
         band: Band,
     ) -> Result<Result<Option<geom_core::Vec3<f64>>, HoldingUnread>, super::BooleanError> {
         let faces = body.0.faces().map(|(f, _)| f);
-        Ok(sheets_at(body, faces, q, 1.0, band)?.map(|held| {
+        let along = geom_core::Vec3::new(1.0, 0.0, 0.0);
+        let line = super::LineAt {
+            at: q,
+            along,
+            extent: geom_core::test_support::fixture_lever(1.0),
+            ends: [q - along, q + along],
+        };
+        Ok(sheets_at(body, faces, &line, band)?.map(|held| {
             let held = held.expect("no corner stands at the point");
             assert!(held.len() < 2, "one sheet at most: {held:?}");
             held.first().map(|held| match held {
@@ -6944,7 +6970,6 @@ mod holding_rows {
 }
 
 #[cfg(test)]
-#[path = "join/material_beside_rows.rs"]
 mod material_beside_rows;
 
 /// The region faces flanking section loop `l` of null face `face`: the

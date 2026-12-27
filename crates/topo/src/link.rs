@@ -2490,14 +2490,12 @@ impl<T: Decide> Cone<T, Dir<T>> {
             .sectors
             .iter()
             .map(|s| self.settle_side(s, q, rd).ok().filter(|&s| s != Sign::Zero));
-        let first = sides.next()??;
-        // question-mark: not-a-search — one sector that does not agree is the answer.
-        sides
-            .all(|side| side == Some(first))
-            .then_some(match first {
-                Sign::Negative => Material::In,
-                _ => Material::Out,
-            })
+        let first = sides.next().flatten();
+        let one = sides.all(|side| side == first);
+        first.filter(|_| one).map(|first| match first {
+            Sign::Negative => Material::In,
+            _ => Material::Out,
+        })
     }
 
     /// [`Cone::reads_tied`], the sides of the sectors `departed` given
