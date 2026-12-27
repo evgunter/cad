@@ -1410,3 +1410,631 @@ fn a_section_plane_through_a_countersunk_holes_virtual_apex_builds_every_op() {
         }
     }
 }
+
+// ---------------------------------------------------------------------
+// Review probe (review-11236-r1): mutants and pose batteries. Not for merge.
+// ---------------------------------------------------------------------
+
+type ReviewGot = Result<topo::BooleanResult<f64>, topo::BooleanError>;
+
+/// Whether `row` goes red under mutant `m`.
+fn review_killed(m: u8, row: fn()) -> bool {
+    geom_brep::REVIEW_MUTANT.store(m, std::sync::atomic::Ordering::SeqCst);
+    let r = std::panic::catch_unwind(row);
+    geom_brep::REVIEW_MUTANT.store(0, std::sync::atomic::Ordering::SeqCst);
+    r.is_err()
+}
+
+#[test]
+fn review_probe_m1_through() {
+    assert!(
+        review_killed(1, a_box_face_through_a_virtual_apex_builds_every_op),
+        "mutant survived"
+    );
+}
+#[test]
+fn review_probe_m1_moved() {
+    assert!(
+        review_killed(
+            1,
+            a_box_face_moved_within_eps_of_a_virtual_apex_builds_every_op
+        ),
+        "mutant survived"
+    );
+}
+#[test]
+fn review_probe_m1_near_rim() {
+    assert!(
+        review_killed(
+            1,
+            a_frustum_whose_near_rim_stands_near_its_virtual_apex_builds_every_op
+        ),
+        "mutant survived"
+    );
+}
+#[test]
+fn review_probe_m1_countersink() {
+    assert!(
+        review_killed(
+            1,
+            a_section_plane_through_a_countersunk_holes_virtual_apex_builds_every_op
+        ),
+        "mutant survived"
+    );
+}
+#[test]
+fn review_probe_m5_countersink() {
+    assert!(
+        review_killed(
+            5,
+            a_section_plane_through_a_countersunk_holes_virtual_apex_builds_every_op
+        ),
+        "mutant survived"
+    );
+}
+#[test]
+fn review_probe_m3_moved() {
+    assert!(
+        review_killed(
+            3,
+            a_box_face_moved_within_eps_of_a_virtual_apex_builds_every_op
+        ),
+        "mutant survived"
+    );
+}
+#[test]
+fn review_probe_m4_moved() {
+    assert!(
+        review_killed(
+            4,
+            a_box_face_moved_within_eps_of_a_virtual_apex_builds_every_op
+        ),
+        "mutant survived"
+    );
+}
+#[test]
+fn review_probe_m2_near_rim() {
+    assert!(
+        review_killed(
+            2,
+            a_frustum_whose_near_rim_stands_near_its_virtual_apex_builds_every_op
+        ),
+        "mutant survived"
+    );
+}
+#[test]
+fn review_probe_m0_baseline_rows() {
+    assert!(!review_killed(
+        0,
+        a_box_face_through_a_virtual_apex_builds_every_op
+    ));
+    assert!(!review_killed(
+        0,
+        a_box_face_moved_within_eps_of_a_virtual_apex_builds_every_op
+    ));
+    assert!(!review_killed(
+        0,
+        a_frustum_whose_near_rim_stands_near_its_virtual_apex_builds_every_op
+    ));
+}
+
+fn review_panic_text(e: &(dyn std::any::Any + Send)) -> String {
+    let s = e
+        .downcast_ref::<String>()
+        .cloned()
+        .or_else(|| e.downcast_ref::<&str>().map(|s| (*s).to_string()))
+        .unwrap_or_default();
+    s.chars().take(300).collect()
+}
+
+/// One op's outcome, read against its truth: `ok`, `refused <error>`,
+/// `WRONG <check>` or `PANIC <message>`.
+fn review_outcome(
+    label: &str,
+    run: impl FnOnce() -> Result<topo::BooleanResult<f64>, topo::BooleanError>,
+    v: f64,
+    band: f64,
+    truth: &Truth<'_>,
+    points: &[Point3<f64>],
+) -> String {
+    let got = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)) {
+        Err(e) => return format!("PANIC {}", review_panic_text(&*e)),
+        Ok(got) => got,
+    };
+    match &got {
+        Err(e) => {
+            let s = format!("{e:?}");
+            format!("refused {}", s.chars().take(220).collect::<String>())
+        }
+        Ok(_) => {
+            let pinned_pad = match &got {
+                Ok(topo::BooleanResult::Body(b)) => {
+                    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                        topo::test_support::pinned_volume(label, &b.body, Tol::witness()).volume_pad
+                    }))
+                    .unwrap_or(0.0)
+                }
+                _ => 0.0,
+            };
+            match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                solid_truth::assert_is(
+                    label,
+                    &got,
+                    Want::Body(v, band + pinned_pad),
+                    truth,
+                    &[],
+                    points,
+                )
+            })) {
+                Ok(_) => "ok".to_string(),
+                Err(e) => format!("WRONG {}", review_panic_text(&*e)),
+            }
+        }
+    }
+}
+
+/// The frustum-sliver volumes of [`every_op_builds`] over `[ya, yb]`.
+fn review_slivers(apex_y: f64, w: f64, (ya, yb): (f64, f64)) -> (f64, f64) {
+    let (t, tp) = (FRAC_PI_6.tan(), (FRAC_PI_6 - w).tan());
+    let n = 20000;
+    let vi = (0..n)
+        .map(|i| {
+            let y = ya + (yb - ya) * (i as f64 + 0.5) / n as f64;
+            let (r, h) = ((y - apex_y) * t, (y - apex_y) * (t - tp));
+            r * r * ((r - h) / r).acos() - (r - h) * (2.0 * r * h - h * h).sqrt()
+        })
+        .sum::<f64>()
+        * (yb - ya)
+        / n as f64;
+    let vf = PI * t * t * ((yb - apex_y).powi(3) - (ya - apex_y).powi(3)) / 3.0;
+    (vf, vi)
+}
+
+/// Every op of `frustum` (truth `sf`, its `ranges` of `y`) against the
+/// box (truth `sb`), both orders, as outcome lines.
+#[allow(clippy::too_many_arguments)]
+fn review_frustum_ops(
+    label: &str,
+    (frustum, sf): (&AtRestBody<f64>, &Solid),
+    (boxed, sb): (&AtRestBody<f64>, &Solid),
+    apex_y: f64,
+    w: f64,
+    ranges: &[(f64, f64)],
+    pose: &Affine3<f64>,
+    slack: f64,
+) -> Vec<String> {
+    let tol = Tol::witness();
+    let (mut vf, mut vi) = (0.0, 0.0);
+    for &r in ranges {
+        let (f, i) = review_slivers(apex_y, w, r);
+        vf += f;
+        vi += i;
+    }
+    let vb = 32.0;
+    let y0 = ranges[0].0;
+    let points: Vec<_> = solid_truth::grid(p(-0.7, y0 - 0.05, -0.7), p(0.7, 1.05, 0.7), 7)
+        .into_iter()
+        .map(|q| pose.transform_point(q))
+        .collect();
+    let mut out = Vec::new();
+    let ops: [(&str, &dyn Fn() -> ReviewGot, f64, Op, bool); 6] = [
+        (
+            "F∪B",
+            &|| topo::union(frustum, boxed, tol),
+            vf + vb - vi,
+            Op::Union,
+            false,
+        ),
+        (
+            "B∪F",
+            &|| topo::union(boxed, frustum, tol),
+            vf + vb - vi,
+            Op::Union,
+            false,
+        ),
+        (
+            "F∩B",
+            &|| topo::intersect(frustum, boxed, tol),
+            vi,
+            Op::Intersect,
+            false,
+        ),
+        (
+            "B∩F",
+            &|| topo::intersect(boxed, frustum, tol),
+            vi,
+            Op::Intersect,
+            false,
+        ),
+        (
+            "F∖B",
+            &|| topo::subtract(frustum, boxed, tol),
+            vf - vi,
+            Op::Subtract,
+            false,
+        ),
+        (
+            "B∖F",
+            &|| topo::subtract(boxed, frustum, tol),
+            vb - vi,
+            Op::Subtract,
+            true,
+        ),
+    ];
+    for (name, run, v, op, swap) in ops {
+        let what = format!("{label}, {name}");
+        let truth = |q: Point3<f64>| {
+            if swap {
+                op.depth(sb, sf, q)
+            } else {
+                op.depth(sf, sb, q)
+            }
+        };
+        let o = review_outcome(&what, run, v, 1e-9 * v.max(1.0) + slack, &truth, &points);
+        out.push(format!("{what}: {o}"));
+    }
+    out
+}
+
+fn review_report(lines: Vec<String>) -> ! {
+    let bad = lines
+        .iter()
+        .any(|l| l.contains(": WRONG") || l.contains(": PANIC"));
+    panic!(
+        "REVIEW-REPORT {} at eps {:e}\n{}",
+        if bad { "BAD" } else { "CLEAN" },
+        Tol::witness().eps(),
+        lines.join("\n")
+    );
+}
+
+fn review_oblique2() -> Affine3<f64> {
+    Affine3::translation(Vec3::new(-0.4, 0.25, 0.15))
+        * Affine3::rotation_about_axis(Point3::origin(), Vec3::new(-2.0, 1.0, 0.5).normalize(), 1.1)
+}
+
+/// Pose facts of a frustum and its box: the face nearest the apex, its
+/// gap, the far branch's start and the pair's miss over `(lo, hi)`.
+fn review_pose_facts(
+    frustum: &AtRestBody<f64>,
+    boxed: &AtRestBody<f64>,
+    y_range: (f64, f64),
+    pose: &Affine3<f64>,
+) -> String {
+    let cone = cone_of(frustum);
+    let Surface::Cone(held_cone) = cone else {
+        unreachable!("a cone")
+    };
+    let (apex, axis) = (held_cone.apex(), held_cone.held_frame().axis());
+    let (origin, normal) = boxed
+        .faces()
+        .filter_map(|(f, _)| match surface_of(boxed, f) {
+            Surface::Plane { frame, .. } => Some((frame.origin(), frame.axis())),
+            _ => None,
+        })
+        .min_by(|x, y| {
+            let gap = |(o, n): &(Point3<f64>, Vec3<f64>)| (apex - *o).dot(*n).abs();
+            gap(x).total_cmp(&gap(y))
+        })
+        .unwrap();
+    let eps = Tol::witness().eps();
+    let gap = (apex - origin).dot(normal);
+    let (_, _, far) = nappe_starts(&cone, origin, normal);
+    let rims =
+        [y_range.0, y_range.1].map(|y| (pose.transform_point(p(0.0, y, 0.0)) - apex).dot(axis));
+    let miss = pair_miss(
+        &cone,
+        (origin, normal),
+        (rims[0].min(rims[1]), rims[0].max(rims[1])),
+    );
+    format!(
+        "gap {:.3}ε, far start {:.3}ε, pair miss {:.3}ε ({:?})",
+        gap / eps,
+        far / eps,
+        miss / eps,
+        start_class(miss)
+    )
+}
+
+/// **Claim 4, the item rows' poses moved and on the axes.**
+#[test]
+fn review_probe_item_poses_moved() {
+    let eps = Tol::witness().eps();
+    let mut lines = Vec::new();
+    for (pname, pose) in [
+        ("axes", Affine3::identity()),
+        ("oblique2", review_oblique2()),
+    ] {
+        for apex_y in [-0.3, -0.17] {
+            for (w, off) in [
+                (0.05, 0.3),
+                (0.2, -0.7),
+                (0.5, 0.45),
+                (0.1, 0.5),
+                (1e-3, 0.0),
+            ] {
+                let label = format!("{pname}, apex {apex_y}, w {w}, off {off}ε");
+                let built = std::panic::catch_unwind(|| {
+                    frustum_and_virtual_apex_box((apex_y, 0.25), &pose, (w, off * eps))
+                });
+                let Ok([(frustum, sf), (boxed, sb)]) = built else {
+                    lines.push(format!("{label}: FIXTURE PANIC"));
+                    continue;
+                };
+                lines.push(format!(
+                    "{label}: {}",
+                    review_pose_facts(&frustum, &boxed, (0.25, 1.0), &pose)
+                ));
+                lines.extend(review_frustum_ops(
+                    &label,
+                    (&frustum, &sf),
+                    (&boxed, &sb),
+                    apex_y,
+                    w,
+                    &[(0.25, 1.0)],
+                    &pose,
+                    4.0 * eps,
+                ));
+            }
+        }
+    }
+    review_report(lines);
+}
+
+/// **Claim 4, a frustum whose near rim is within ε of its apex**, and
+/// just past it.
+#[test]
+fn review_probe_near_rim_within_eps() {
+    let eps = Tol::witness().eps();
+    let pose = Affine3::translation(Vec3::new(0.3, 0.1, 0.2))
+        * Affine3::rotation_about_axis(Point3::origin(), Vec3::new(1.0, 2.0, 3.0).normalize(), 0.3);
+    let mut lines = Vec::new();
+    let apex_y = -0.3;
+    for d in [0.5 * eps, 3.0 * eps, 30.0 * eps, 1e-7, 1e-6] {
+        for (w, off) in [(0.1, 0.5), (0.3, -0.5)] {
+            let y0 = apex_y + d;
+            let label = format!("near rim {d:e}, w {w}, off {off}ε");
+            let built = std::panic::catch_unwind(|| {
+                frustum_and_virtual_apex_box((apex_y, y0), &pose, (w, off * eps))
+            });
+            let Ok([(frustum, sf), (boxed, sb)]) = built else {
+                lines.push(format!("{label}: FIXTURE PANIC"));
+                continue;
+            };
+            lines.push(format!(
+                "{label}: {}",
+                review_pose_facts(&frustum, &boxed, (y0, 1.0), &pose)
+            ));
+            lines.extend(review_frustum_ops(
+                &label,
+                (&frustum, &sf),
+                (&boxed, &sb),
+                apex_y,
+                w,
+                &[(y0, 1.0)],
+                &pose,
+                4.0 * eps,
+            ));
+        }
+    }
+    review_report(lines);
+}
+
+/// Two lumps on one cone carrier: the frustum of
+/// [`frustum_and_virtual_apex_box`] from `y0` to 1 less the slab
+/// `y ∈ [ya, yb]`, and its box.
+fn review_two_lumps(
+    (apex_y, y0): (f64, f64),
+    (ya, yb): (f64, f64),
+    pose: &Affine3<f64>,
+    (w, shift): (f64, f64),
+) -> Result<(AtRestBody<f64>, Solid, AtRestBody<f64>, Solid, String), String> {
+    let tol = Tol::witness();
+    let t = FRAC_PI_6.tan();
+    let [(frustum, _), (boxed, sb)] = frustum_and_virtual_apex_box((apex_y, y0), pose, (w, shift));
+    let slab = finished(
+        "the slab",
+        topo::transform_rigid(
+            &brick((-2.0, 2.0), (ya, yb), (-2.0, 2.0), tol),
+            &geom_core::test_support::rigid(pose, tol),
+        )
+        .unwrap(),
+        tol,
+    );
+    let lumps = match topo::subtract(&frustum, &slab, tol) {
+        Ok(topo::BooleanResult::Body(b)) => b.body,
+        other => return Err(format!("the slab cut: {:?}", other.map(|_| ()))),
+    };
+    let cones: Vec<_> = lumps
+        .faces()
+        .filter(|(f, _)| matches!(surface_of(&lumps, *f), Surface::Cone(_)))
+        .map(|(_, face)| face.surface)
+        .collect();
+    let mut keys = Vec::new();
+    for k in &cones {
+        if !keys.contains(k) {
+            keys.push(*k);
+        }
+    }
+    let facts = format!("{} cone faces on {} surface keys", cones.len(), keys.len());
+    let sf = Solid::Lumps(vec![
+        Solid::Revolved {
+            y0,
+            y1: ya,
+            r0: (y0 - apex_y) * t,
+            k: t,
+            window: None,
+        },
+        Solid::Revolved {
+            y0: yb,
+            y1: 1.0,
+            r0: (yb - apex_y) * t,
+            k: t,
+            window: None,
+        },
+    ])
+    .posed(*pose);
+    Ok((lumps, sf, boxed, sb, facts))
+}
+
+fn review_two_faces_lines() -> Vec<String> {
+    let eps = Tol::witness().eps();
+    let pose = Affine3::translation(Vec3::new(0.3, 0.1, 0.2))
+        * Affine3::rotation_about_axis(Point3::origin(), Vec3::new(1.0, 2.0, 3.0).normalize(), 0.3);
+    let apex_y = -0.3;
+    let (ya, yb) = (0.0, 0.25);
+    let mut lines = Vec::new();
+    for dn in [0.2, 1e-4, 1e-6, 1e-8] {
+        for (w, off) in [(0.1, 0.5), (0.3, -0.5)] {
+            let y0 = apex_y + dn;
+            let label = format!("two lumps, near rim {dn:e}, w {w}, off {off}ε");
+            let built = std::panic::catch_unwind(|| {
+                review_two_lumps((apex_y, y0), (ya, yb), &pose, (w, off * eps))
+            });
+            let (lumps, sf, boxed, sb, facts) = match built {
+                Err(e) => {
+                    lines.push(format!("{label}: FIXTURE PANIC {}", review_panic_text(&*e)));
+                    continue;
+                }
+                Ok(Err(e)) => {
+                    lines.push(format!("{label}: FIXTURE {e}"));
+                    continue;
+                }
+                Ok(Ok(x)) => x,
+            };
+            lines.push(format!(
+                "{label}: {facts}; near {}; far {}",
+                review_pose_facts(&lumps, &boxed, (y0, ya), &pose),
+                review_pose_facts(&lumps, &boxed, (yb, 1.0), &pose)
+            ));
+            lines.extend(review_frustum_ops(
+                &label,
+                (&lumps, &sf),
+                (&boxed, &sb),
+                apex_y,
+                w,
+                &[(y0, ya), (yb, 1.0)],
+                &pose,
+                4.0 * eps,
+            ));
+        }
+    }
+    lines
+}
+
+/// **Claim 4, two faces on one cone carrier**, one near the apex and one
+/// far.
+#[test]
+fn review_probe_two_faces_on_one_carrier() {
+    review_report(review_two_faces_lines());
+}
+
+/// The same under mutant 7 (the region is the first face pair's meet).
+#[test]
+fn review_probe_two_faces_on_one_carrier_m7() {
+    geom_brep::REVIEW_MUTANT.store(7, std::sync::atomic::Ordering::SeqCst);
+    review_report(review_two_faces_lines());
+}
+
+/// **Claim 4, the countersink moved**: the seam on the section plane, other
+/// poses and shifts.
+#[test]
+fn review_probe_countersink_variants() {
+    let tol = Tol::witness();
+    let eps = tol.eps();
+    let sink_foot = H - (R - RH);
+    let apex_y = H - R;
+    let alpha = core::f64::consts::FRAC_PI_4;
+    let meridian_area = (1.0 - RH) * H - (R - RH).powi(2) / 2.0;
+    let sink = (R - RH) * PI / 3.0 * (RH * RH + RH * R + R * R);
+    let vp = PI * H - PI * RH * RH * sink_foot - sink;
+    let vb = 3.0 * 6.0 * 6.0;
+    let mut lines = Vec::new();
+    for (what, pose) in [
+        ("axes", Affine3::identity()),
+        ("oblique2", review_oblique2()),
+    ] {
+        for spin in [0.0, FRAC_PI_2] {
+            for (w, off) in [(alpha, 0.0), (alpha, 0.4), (0.2, -0.4), (0.6, 0.3)] {
+                let shift = off * eps;
+                let label = format!("countersink {what}, spin {spin:.3}, w {w:.3}, off {off}ε");
+                let built = std::panic::catch_unwind(|| countersunk_plate(&pose, spin));
+                let Ok((plate, [disc, void])) = built else {
+                    lines.push(format!("{label}: FIXTURE PANIC"));
+                    continue;
+                };
+                let bx = [(0.0, 3.0), (-3.0, 3.0), (-3.0, 3.0)];
+                let apex_local = p(0.0, apex_y, 0.0);
+                let local =
+                    Affine3::rotation_about_axis(apex_local, Vec3::new(0.0, 0.0, 1.0), w - alpha)
+                        * Affine3::translation(
+                            (apex_local - Point3::origin()) + Vec3::new(shift, 0.0, 0.0),
+                        );
+                let turn = pose * local;
+                let boxed = finished(
+                    "the box",
+                    topo::transform_rigid(
+                        &brick(bx[0], bx[1], bx[2], tol),
+                        &geom_core::test_support::rigid(&turn, tol),
+                    )
+                    .unwrap(),
+                    tol,
+                );
+                let sb = Solid::Brick(bx).posed(turn);
+                let plate_depth = |q: Point3<f64>| Op::Subtract.depth(&disc, &void, q);
+                let vi = countersunk_cut_volume(w - alpha, shift);
+                let slack = 4.0 * eps * meridian_area / w.sin();
+                let points: Vec<_> =
+                    solid_truth::grid(p(-1.1, -0.05, -1.1), p(1.1, H + 0.05, 1.1), 8)
+                        .into_iter()
+                        .map(|q| pose.transform_point(q))
+                        .collect();
+                let ops: [(&str, &dyn Fn() -> ReviewGot, f64, &Truth<'_>); 6] = [
+                    (
+                        "P∪B",
+                        &|| topo::union(&plate, &boxed, tol),
+                        vp + vb - vi,
+                        &|q| plate_depth(q).max(sb.depth(q)),
+                    ),
+                    (
+                        "B∪P",
+                        &|| topo::union(&boxed, &plate, tol),
+                        vp + vb - vi,
+                        &|q| plate_depth(q).max(sb.depth(q)),
+                    ),
+                    (
+                        "P∩B",
+                        &|| topo::intersect(&plate, &boxed, tol),
+                        vi,
+                        &|q| plate_depth(q).min(sb.depth(q)),
+                    ),
+                    (
+                        "B∩P",
+                        &|| topo::intersect(&boxed, &plate, tol),
+                        vi,
+                        &|q| plate_depth(q).min(sb.depth(q)),
+                    ),
+                    (
+                        "P∖B",
+                        &|| topo::subtract(&plate, &boxed, tol),
+                        vp - vi,
+                        &|q| plate_depth(q).min(-sb.depth(q)),
+                    ),
+                    (
+                        "B∖P",
+                        &|| topo::subtract(&boxed, &plate, tol),
+                        vb - vi,
+                        &|q| sb.depth(q).min(-plate_depth(q)),
+                    ),
+                ];
+                for (name, run, v, truth) in ops {
+                    let what = format!("{label}, {name}");
+                    let o =
+                        review_outcome(&what, run, v, 1e-9 * v.max(1.0) + slack, truth, &points);
+                    lines.push(format!("{what}: {o}"));
+                }
+            }
+        }
+    }
+    review_report(lines);
+}

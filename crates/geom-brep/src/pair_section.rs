@@ -2106,7 +2106,7 @@ pub fn traced_in_r3(a: SurfaceKind, b: SurfaceKind) -> bool {
 /// name.
 #[must_use]
 pub fn reads_its_own_region(a: SurfaceKind, b: SurfaceKind) -> bool {
-    matches!(arm(a, b), Arm::PlaneCone)
+    matches!(arm(a, b), Arm::PlaneCone) || (crate::review_mutant(6) && traced_in_r3(a, b))
 }
 
 impl<T: Decide> CylinderSpherePose<T> {

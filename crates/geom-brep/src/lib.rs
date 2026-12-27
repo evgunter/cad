@@ -362,6 +362,15 @@ pub use pair_section::{
 /// roster that samples every arm.
 #[cfg(any(test, feature = "test-support"))]
 pub use pair_section::{CarryErrorKind, CarryRefusalKind};
+/// Review probe only: the mutant switched on in this test process.
+#[doc(hidden)]
+pub static REVIEW_MUTANT: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(0);
+/// Review probe only: whether mutant `n` is switched on.
+#[doc(hidden)]
+#[must_use]
+pub fn review_mutant(n: u8) -> bool {
+    REVIEW_MUTANT.load(core::sync::atomic::Ordering::SeqCst) == n
+}
 pub use pair_section::{
     CellRead, ConeDecision, ConeTorusRead, CurvedPartnerRead, GapSweepRead, NurbsSectionRead,
     PlaneTorusRead, RulingRead, SectionSiteRead, TorusArmRead, TorusPairRead,

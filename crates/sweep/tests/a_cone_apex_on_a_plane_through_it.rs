@@ -756,3 +756,12 @@ fn a_wedge_of_the_cone_cut_through_its_apex_holds_its_closed_form() {
         }
     }
 }
+
+/// Review probe (review-11236-r1): whether the cylinder row goes red
+/// under mutant 6 (every traced pair read over its own region).
+#[test]
+fn review_probe_m6_cylinder() {
+    geom_brep::REVIEW_MUTANT.store(6, std::sync::atomic::Ordering::SeqCst);
+    let r = std::panic::catch_unwind(a_cylinder_resting_on_a_cone_apex_refuses_its_curved_wall);
+    assert!(r.is_err(), "mutant survived");
+}

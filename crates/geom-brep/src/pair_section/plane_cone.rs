@@ -188,6 +188,9 @@ fn holds<T: Decide>(pose: &PlaneConePose<T>, p: Point3<T>, band: Band) -> bool {
     if placement(Occupant::point(p), pose.region, band) == RegionPlacement::Outside {
         return false;
     }
+    if crate::review_mutant(3) {
+        return true;
+    }
     // A ball's reach, or a caller's measured one, is read by its ball alone.
     let Reach::Region(cover) = &pose.reach else {
         return true;
@@ -209,6 +212,9 @@ fn holds<T: Decide>(pose: &PlaneConePose<T>, p: Point3<T>, band: Band) -> bool {
 /// narrowed span is decided empty.
 fn span_in<T: Decide>(pose: &PlaneConePose<T>, line: geom::Line<T>, band: Band) -> Option<(T, T)> {
     let (lo, hi) = region_span(pose.region, line, band)?;
+    if crate::review_mutant(4) {
+        return Some((lo, hi));
+    }
     // A ball's reach, or a caller's measured one, is read by its ball alone.
     let Reach::Region(cover) = &pose.reach else {
         return Some((lo, hi));

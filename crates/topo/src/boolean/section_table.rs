@@ -305,7 +305,7 @@ impl<T: crate::props::AtRestPolicy> SectionReader<T> {
         domain: Option<geom::cover::Cover<T>>,
     ) -> Option<&Result<PairSection<T>, SectionError>> {
         let traced = geom_brep::pair_section::traced_in_r3(sa.kind(), sb.kind());
-        let domain = domain.filter(|_| traced);
+        let domain = domain.filter(|_| traced && !geom_brep::review_mutant(1));
         let region = match &domain {
             Some(cover) => Some(ExtentBall::of_cover(cover)),
             None => self.table.region_for(sa, sb),

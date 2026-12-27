@@ -759,7 +759,9 @@ fn pair_domains<T: geom_brep::ScalarLanes>(
         hulls
             .entry((key(a, fa), key(b, fb)))
             .and_modify(|hull| {
-                *hull = hull.take().zip(meet.clone()).map(|(h, m)| h.hull(m));
+                if !geom_brep::review_mutant(7) {
+                    *hull = hull.take().zip(meet.clone()).map(|(h, m)| h.hull(m));
+                }
             })
             .or_insert(meet);
     }
@@ -767,11 +769,21 @@ fn pair_domains<T: geom_brep::ScalarLanes>(
         .into_iter()
         .map(|(k, hull)| {
             let met = match (hull, operands.clone()) {
+                (Some(_), Some(o)) if geom_brep::review_mutant(5) => Some(o),
                 (Some(h), Some(o)) => Some(h.meet(o)),
                 (Some(h), None) => Some(h),
                 (None, _) => None,
             };
-            (k, met.map(|c| c.within(tolerance.at::<T>())))
+            (
+                k,
+                met.map(|c| {
+                    if geom_brep::review_mutant(2) {
+                        c
+                    } else {
+                        c.within(tolerance.at::<T>())
+                    }
+                }),
+            )
         })
         .collect()
 }
@@ -1086,6 +1098,47 @@ mod region_rows {
                 }
             }
         }
+    }
+
+    /// Review probe: whether the glue row goes red under mutant `m`.
+    fn review_killed(m: u8) -> bool {
+        geom_brep::REVIEW_MUTANT.store(m, std::sync::atomic::Ordering::SeqCst);
+        let r = std::panic::catch_unwind(a_pair_is_read_over_where_its_faces_meet_within_the_band);
+        geom_brep::REVIEW_MUTANT.store(0, std::sync::atomic::Ordering::SeqCst);
+        r.is_err()
+    }
+
+    #[test]
+    fn review_probe_glue_m1_region_ball_again() {
+        assert!(review_killed(1), "mutant survived");
+    }
+    #[test]
+    fn review_probe_glue_m2_no_band_pad() {
+        assert!(review_killed(2), "mutant survived");
+    }
+    #[test]
+    fn review_probe_glue_m3_holds_ignores_cover() {
+        assert!(review_killed(3), "mutant survived");
+    }
+    #[test]
+    fn review_probe_glue_m4_span_not_narrowed() {
+        assert!(review_killed(4), "mutant survived");
+    }
+    #[test]
+    fn review_probe_glue_m5_operands_only() {
+        assert!(review_killed(5), "mutant survived");
+    }
+    #[test]
+    fn review_probe_glue_m6_every_pair_own_region() {
+        assert!(review_killed(6), "mutant survived");
+    }
+    #[test]
+    fn review_probe_glue_m7_first_face_pair_only() {
+        assert!(review_killed(7), "mutant survived");
+    }
+    #[test]
+    fn review_probe_glue_m0_baseline() {
+        assert!(!review_killed(0), "the row is red with no mutant");
     }
 }
 
