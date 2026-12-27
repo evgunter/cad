@@ -3422,9 +3422,10 @@ fn a_carried_loop_winds_as_its_claim_on_both_carriers() {
 /// the node the walls are nearly tangent, and a state settled on both stands
 /// off the arcs by its rounding over their sine: `6e-10` at `3e-8` from it.
 ///
-/// Mutant: the samples halved there as if that were the cubic's miss
-/// (`placed_to` in `ssi::refine` read as zero). One arc's end tangent turns
-/// 0.2 rad off its ray, and the rod first at `2.002` down refuses as a desync.
+/// Mutant: the gaps by which an arc leaves its node measured as any other
+/// (`graded_out` in `ssi::refine` read as one gap). One arc's end tangent
+/// turns 0.2 rad off its ray, and the rod first at `2.002` down refuses as a
+/// desync.
 #[test]
 fn a_crossings_arcs_carry_their_nodes_rays_in_either_order() {
     let band = Band::linear_at(Tol::witness(), 1e-9).unwrap();

@@ -683,8 +683,7 @@ struct Gap<const N: usize> {
 /// **Samples close enough for the cubic through them to follow the
 /// branch between them**: `states`, with every gap halved in whose middle
 /// the cubic stands off the branch by more than [`SSI_STEP_DEVIATION`] of
-/// ε, and by more than the middle itself is placed to ([`placed_to`]). The
-/// march spaces its steps for that share by the curvature, taking
+/// ε. The march spaces its steps for that share by the curvature, taking
 /// the fourth derivative for its cube, and where the curvature swings a
 /// step is too long by far: what the cubic misses there the fit misses
 /// too, and no miss read at a sample shows it. So it is measured.
@@ -697,8 +696,9 @@ struct Gap<const N: usize> {
 /// not is let pass: where the branch bends unevenly the miss changes sign
 /// inside a gap, and its middle can read none of it. Where the midpoint does
 /// not settle, or the budget of steps would be passed, the samples stand as
-/// they are and the certificate judges them. A gap at a node is left: the
-/// fit's grading lays its own spans there (`super::ends::node_grades`).
+/// they are and the certificate judges them. The gaps a branch leaves a node
+/// by are left ([`graded_out`]): the fit's grading lays its own spans there
+/// (`super::ends::node_grades`).
 ///
 /// # Errors
 ///
@@ -722,11 +722,18 @@ where
         states.len() - 1
     ];
     if let BranchEnd::Node { from, to } = end {
-        let last = gaps.len() - 1;
-        for (tip, i) in [(from, 0), (to, last)] {
-            if matches!(tip, BranchTip::Node(_)) {
-                gaps[i].mid = Some(None);
-            }
+        let mut chords: Vec<f64> = (states.windows(2))
+            .map(|pair| sys.point(&pair[0]).distance(sys.point(&pair[1])))
+            .collect();
+        for tip in [from, to] {
+            let left = graded_out(&chords, tip);
+            gaps[..left].fill(Gap {
+                mid: Some(None),
+                least: f64::INFINITY,
+                idle: false,
+            });
+            gaps.reverse();
+            chords.reverse();
         }
     }
     loop {
@@ -743,8 +750,7 @@ where
             let halved = mid.and_then(|mid| {
                 let off = followed.off_in_gap(i, sys.point(&mid));
                 let falls = off <= 0.5 * gap.least;
-                let share = SSI_STEP_DEVIATION * band.zero();
-                let halve = off > share.max(placed_to(sys, &mid, ctx.extent))
+                let halve = off > SSI_STEP_DEVIATION * band.zero()
                     && (falls || !gap.idle || off > band.zero());
                 halve.then_some((mid, off, falls))
             });
@@ -766,6 +772,25 @@ where
         }
         (states, gaps) = (finer, next);
     }
+}
+
+/// How many of the gaps from `tip` on, as long as `chords`, are the march's
+/// steps out of a node: none where `tip` is no node, else the first and those
+/// after it while a gap among the next four is four times as long or more. The
+/// march doubles its step out of a node, so such a step is a quarter or less
+/// of one it went on to take, and a cubic's miss goes as its fourth power. Nor
+/// could a miss be read there. Beside a node the surfaces' sine falls to
+/// nothing, and a state settled on both stands off the branch by its rounding
+/// over the sine: taken for the cubic's miss, that turns the carrier's end off
+/// the ray it leaves the node along.
+fn graded_out(chords: &[f64], tip: BranchTip) -> usize {
+    if !matches!(tip, BranchTip::Node(_)) {
+        return 0;
+    }
+    let grows = |i: &usize| {
+        *i == 0 || (chords.iter().skip(i + 1).take(4)).any(|on| *on >= 4.0 * chords[*i])
+    };
+    (0..chords.len()).take_while(grows).count()
 }
 
 /// A gap's reading kept for [`SsiError::MarchShortOfFit`]: the first
@@ -795,24 +820,6 @@ enum Halving<const N: usize> {
     Tangent(SsiError),
     /// The midpoint settled outside the domain, or onto an end.
     OffDomain,
-}
-
-/// How far across the branch the settled state `x` may stand from it: what
-/// is left of its residual, or the rounding of its place where that is more,
-/// over the sine the surfaces cross at there. A miss no larger is not known
-/// to be the cubic's. Beside a node the sine falls to nothing, and states
-/// taken closer there than they are placed turn the carrier's end off the ray
-/// it leaves the node along.
-fn placed_to<const M: usize, const N: usize, S>(sys: &S, x: &[f64; N], extent: f64) -> f64
-where
-    S: LocalSystem<M, N> + TransversalityData<N>,
-{
-    let left = (sys.residual(x).iter()).fold(0.0_f64, |most, r| most.max(r.abs()));
-    let p = sys.point(x);
-    let size = p.x.abs().max(p.y.abs()).max(p.z.abs()) + extent;
-    let (n1, n2) = sys.normals(x);
-    let sine = n1.cross(n2).norm() / (n1.norm() * n2.norm());
-    left.max(f64::EPSILON * size) / sine
 }
 
 /// The midpoint of the gap from `a` to `b`, settled onto the locus,
