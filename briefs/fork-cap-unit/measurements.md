@@ -102,3 +102,23 @@ The volume in millions of operations, at the suites' pinned resolution and at a 
 - **The loft, the tour, the corpus and `geom-brep`'s `tests/all` ran warm only**, so point 1 was not checked on them.
 - **Failures**: `geom-brep`'s and `sweep`'s known ones, two that want a process of their own or pin a count that emptied stores change (`REPORT.md`), and none else.
 - **An earlier build of this recorder told stores apart by an address that is not stable**, so one store was seen as several. A test caught it; every number here is from the build after that.
+
+## Added 2026-12-27 09:45Z, from the same logs
+
+**The seven operations over 1.5 billion** (36 s), and the share of the dearest question in each, by what a user would name, then by outermost search or first reading:
+
+| operation | billions | named | outermost |
+|---|---|---|---|
+| `mass_properties`, `projectbox` | 13.4 | 100%, itself the volume | 82%, refining |
+| `shell`, the loft at factor 2 | 13.1 | 43%, the validity check | 14%, a first reading |
+| `mass_properties`, `budfillet` | 3.5 | 100% | 98%, refining |
+| `nary_placed`, `teapot` | 2.6 | 8.7%, validity | 7.7%, a first reading |
+| `sweep_body`, `projectbox` | 2.4 | 97%, validity | 97%, a first reading |
+| `finish`, `projectbox` | 2.4 | 100%, validity | 99.9%, a first reading |
+| `union`, `budfillet` | 2.1 | 9.9%, a section | 17%, `exhaust.rs:920` |
+
+**The dearest operation that builds a body** (the loft's `shell`, 13.1 billion, at factor 2; in the tour `teapot`'s 2.6) **over the dearest question that answers**: a validity check of 5.6 billion, 2.3 times; an embedding of 1.05, 12 times; the dearest innermost question but volumes, 0.36, 37 times. The dearest question of all is `projectbox`'s volume, which is an operation too.
+
+**"The same entry"** is told by content in the certification memos and the degree table, and by object for the readings held on curves and surfaces, where a clone is another object. So two equal surfaces built apart are paid for twice there today.
+
+**Being measured**: searching over reading by operation and by number of faces, and the plates of 25 to 600 holes.
