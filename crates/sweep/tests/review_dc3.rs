@@ -445,6 +445,34 @@ fn sliding(rng: &mut Rng, make: usize) -> (Solid, Vec<Do>, &'static str) {
     does.push(Do::Shell(half.min(0.25) * rng.range(0.3, 1.0)));
     (Solid::slab([4.0, 3.0, 2.0], more), does, name)
 }
+/// A notch in the wall's top edge that leans along it, and a small hole or
+/// notch beside it that does not lean: the wall moves out until the first
+/// has passed wholly over the second, and their bores cross on the way.
+fn overtaking(rng: &mut Rng, make: usize) -> (Solid, Vec<Do>, &'static str) {
+    let r = rng.range(0.08, 0.2);
+    let small = r * rng.range(0.15, 0.4);
+    let lean = rng.range(0.8, 2.5);
+    let gap = (r + small) * 1.15 * (1.0 + lean * lean).sqrt();
+    let c = [4.0, 1.2, 2.0 + r * rng.range(-0.3, 0.3)];
+    let w = unit([1.0, lean, 0.0]);
+    let bar = |c: V, w: V, r: f64| Sh::P(Prim::Cyl { from: sub(c, mul(w, 0.3)), to: add(c, mul(w, 5.0)), r });
+    let (z, name) = match make % 3 {
+        0 => (c[2] - r * 0.6 - small * 1.2, "over a hole"),
+        1 => (2.0, "over a notch"),
+        // Clear below it: the bores do not cross.
+        _ => (c[2] - r - small * 1.3, "past a hole"),
+    };
+    let z = if make % 3 == 0 { z.min(2.0 - small * 1.2) } else { z };
+    let other = bar([4.0, 1.2 + gap, z], [1.0, 0.0, 0.0], small);
+    let mut does = vec![];
+    for k in [1.0, 1.6, 2.0, 2.4, 3.0] { does.push(Do::Flat(0, gap * k / lean)); }
+    for k in [1.0, 2.0, 2.6] { does.push(Do::Draft(vec![0], 0.0, -(gap * k / lean / 2.0).atan() / DEG)); }
+    (Solid::slab([4.0, 3.0, 2.0], vec![(Op::Sub, bar(c, w, r)), (Op::Sub, other)]), does, name)
+}
+#[test]
+#[ignore = "a review probe"]
+fn review3_overtaking_f64() { sweep3::<f64>("overtaking", 3, 45, ROOM, overtaking); }
+
 /// A ring that the wall cuts in two places by its top edge: the edge crosses
 /// the one surface four times, and the wall's move slides all four.
 fn ringed(rng: &mut Rng, _: usize) -> (Solid, Vec<Do>, &'static str) {
