@@ -432,7 +432,7 @@ pub(crate) fn split(
             ea,
             eb,
         );
-        let point = surface.eval(m[0], m[1]);
+        let point = row.point(surface, (m[0], m[1]));
         if read_only {
             return match landing(face, (a, b), positions, triangles, point)? {
                 Some(_) => Err(TessellateError::Triangulation { face }),

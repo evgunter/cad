@@ -227,7 +227,10 @@ impl NurbsFaceBound {
     /// The `(h_u, h_v)` UV grid steps for sizing target `budget` —
     /// [`Self::split_steps`] without the constraint-activity flag.
     /// `f64::INFINITY` for a direction nothing constrains
-    /// ([`crate::sizing::ceil_count`] turns that into one cell).
+    /// ([`crate::sizing::ceil_count`] turns that into one cell). The lane
+    /// takes its steps through the grid ([`NurbsCellGrid::steps`]), which
+    /// knows the chart it is on.
+    #[cfg(test)]
     pub(crate) fn grid_steps(&self, budget: f64) -> (f64, f64) {
         let s = self.split_steps(budget);
         (s.hu, s.hv)
@@ -309,6 +312,11 @@ impl NurbsFaceBound {
     ///   a face that is degenerate as geometry, chosen over refusing
     ///   because the certificate still holds at any chosen point.
     pub(crate) fn split_steps(&self, budget: f64) -> SplitSteps {
+        self.split_under(ASPECT_CAP, budget)
+    }
+
+    /// [`Self::split_steps`] at the aspect cap `aspect`.
+    fn split_under(&self, aspect: f64, budget: f64) -> SplitSteps {
         let (muu, muv, mvv) = (self.muu, self.muv, self.mvv);
         if muu == 0.0 && mvv == 0.0 && muv == 0.0 {
             return SplitSteps {
@@ -329,7 +337,7 @@ impl NurbsFaceBound {
             (self.mu1 > 0.0 && self.mv1 > 0.0 && self.mu1.is_finite() && self.mv1.is_finite())
                 .then(|| self.mv1 / self.mu1)
                 .filter(|r| r.is_finite() && *r > 0.0);
-        let window = rho.map(|r| (r / ASPECT_CAP, r * ASPECT_CAP));
+        let window = rho.map(|r| (r / aspect, r * aspect));
         // The chosen parameter aspect and whether the cap chose it.
         let (t, cap) = if muu > 0.0 && mvv > 0.0 {
             let t_star = (mvv / muu).sqrt();
@@ -362,6 +370,39 @@ impl NurbsFaceBound {
             hu: t * hv,
             hv,
             cap,
+        }
+    }
+}
+
+impl NurbsFaceBound {
+    /// **The split selection on a leaning chart** ([`Lean`]), whose one
+    /// column is `width` wide: [`Self::split_steps`] under two bounds of its
+    /// own.
+    ///
+    /// - Its cells are at most [`true_aspect`] long for their breadth, either
+    ///   way.
+    /// - No cell is wider than the chart. A step past it buys no column
+    ///   fewer, and the budget it is charged comes out of the other step. So
+    ///   `h_u` stops at the width, and `h_v` is what the certified ellipse
+    ///   leaves there.
+    pub(crate) fn leaning_steps(&self, width: f64, budget: f64) -> SplitSteps {
+        let free = self.split_under(true_aspect(), budget);
+        // A step that is not a number passes as it is, to be refused where
+        // it is counted.
+        if free.hu.is_nan() || free.hu <= width {
+            return free;
+        }
+        // The greater root of `mvv·h² + 2·(muv·width)·h = left`, in the form
+        // that subtracts nothing and holds at `mvv = 0`. The free point is on
+        // the ellipse at a greater `h_u`, so `left` is at least 0.
+        let left = self.muu.mul_add(-width.powi(2), budget);
+        let half = self.muv * width;
+        let hv = left / (half + half.mul_add(half, self.mvv * left).sqrt());
+        let most = true_aspect() * width * self.mu1 / self.mv1;
+        SplitSteps {
+            hu: width,
+            hv: hv.min(most),
+            cap: hv > most,
         }
     }
 }
@@ -414,6 +455,17 @@ pub(crate) struct SplitSteps {
 /// re-measured register for the emitted lattice is the budget CSV's
 /// `realized_aspect` column (raw-UV parameter aspect).
 pub(crate) const ASPECT_CAP: f64 = 16.0;
+
+/// **How long a leaning chart's cell may be for its breadth**, on the wall:
+/// `√`[`MAX_RESIDUAL_SQ`], the line that a band's residual aspect is held to
+/// over the lattice metric. Such a chart's triangulation runs in the plane
+/// that shows the wall in its true shape ([`true_plane`]), which squares no
+/// cell, so there the whole of a cell's aspect is residual. It is under
+/// [`ASPECT_CAP`], and the wall pays little for it: most of its bound is
+/// `muv`'s, which charges a cell by its area whatever its shape.
+pub(crate) fn true_aspect() -> f64 {
+    MAX_RESIDUAL_SQ.sqrt()
+}
 
 fn max3(a: f64, b: f64, c: f64) -> f64 {
     a.max(b).max(c)
@@ -520,6 +572,36 @@ fn screw_cell_bounds(
     };
     let cells = cells.map_err(|e| face_err(fk, e))?;
     Ok(Some(cells.iter().map(CellBound::of).collect()))
+}
+
+/// **The grid of a wall that is straight along a lean of its chart**: a
+/// screw's, of a straight section
+/// ([`geom::surfaces::screw_fit::StraightWall`]). It is laid on that chart
+/// ([`Lean`]) in one cell, whose bounds are the same at every height; `None`
+/// on every other surface.
+pub(crate) fn straight_grid(surface: &geom::Surface<f64>) -> Option<NurbsCellGrid> {
+    let wall = surface.approx()?.screw_net()?.straight()?;
+    let ((mu1, mv1), (muu, muv, mvv)) = (wall.first, wall.second);
+    let cell = CellBound {
+        u: (0.0, 1.0),
+        // What `v - slope·u` runs over on the chart.
+        v: ((-wall.slope).min(0.0), wall.end + (-wall.slope).max(0.0)),
+        bound: NurbsFaceBound {
+            muu,
+            muv,
+            mvv,
+            mu1,
+            mv1,
+        },
+    };
+    Some(NurbsCellGrid {
+        lean: Lean {
+            slope: wall.slope,
+            stray: wall.stray,
+            plane: Some(true_plane(wall.first, wall.across)?),
+        },
+        ..NurbsCellGrid::from_cells(&[cell], (Vec::new(), Vec::new()))
+    })
 }
 
 impl CellBound {
@@ -744,16 +826,24 @@ pub(crate) fn face_bound(
             // A face past a seam is bounded lap by lap by its chart's own
             // cells: no bound reads a net across the crease at the seam.
             let laid = memo.covers.get(&fk).map(|l| (&l.chart, &l.over));
-            let one = match laid {
-                None => screw_cell_bounds(surface, fk)?,
+            let straight = match laid {
+                None => straight_grid(surface),
                 Some(_) => None,
             };
-            e.insert(match one {
-                Some(cells) => {
+            let one = match (laid, &straight) {
+                (None, None) => screw_cell_bounds(surface, fk)?,
+                _ => None,
+            };
+            e.insert(match (straight, one) {
+                (Some(grid), _) => {
+                    crate::budget::note_assembly();
+                    grid
+                }
+                (None, Some(cells)) => {
                     crate::budget::note_assembly();
                     cell_grid(payload, &cells, fk)?
                 }
-                None => {
+                (None, None) => {
                     geom::surfaces::screw::screw_took_general_route(surface, "the cells of a mesh");
                     nurbs_cell_grid(payload, laid, fk)?
                 }
@@ -848,7 +938,7 @@ impl BandCounts {
 pub(crate) const LATTICE_SHARE: f64 = 0.5;
 
 /// The NURBS lane's lattice budget for chordal tolerance `delta`
-/// ([`LATTICE_SHARE`]): what [`NurbsFaceBound::grid_steps`] is sized
+/// ([`LATTICE_SHARE`]): what [`NurbsCellGrid::steps`] is sized
 /// on, in the lane and in the chord pass's tightening alike.
 pub(crate) fn lattice_budget(delta: f64) -> f64 {
     delta * LATTICE_SHARE
@@ -1004,6 +1094,76 @@ pub(crate) struct NurbsCellGrid {
     creases_u: Vec<f64>,
     /// The face's C⁰ creases in `v`, as [`Self::creases_u`].
     creases_v: Vec<f64>,
+    /// The chart that the cells are on.
+    lean: Lean,
+}
+
+/// **The chart a spline face is laid on**: `(u, v − slope·u)`, where `(u, v)`
+/// is the surface's own. A wall that is straight along such a lean, and
+/// along neither of its chart's axes, is laid with one of its lattice's
+/// directions along itself, so that direction pays for no curvature
+/// (`crates/mesh/README.md`, "The sizing rule"). Every other face is laid on
+/// its surface's own chart, at slope 0.
+///
+/// Everything a face's lane holds in the chart is on this one: its trim
+/// polygon, its lattice, its creases and its triangles' corners. The two
+/// doors are [`Self::laid`], in, and [`Self::own`], out to the surface.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Lean {
+    /// How far `v` runs for each unit of `u` along the straight way.
+    slope: f64,
+    /// How far, in metres, the surface may be from the one that the cells
+    /// bound: 0 where they are its own.
+    stray: f64,
+    /// The plane its triangulation runs in ([`true_plane`]), where that is
+    /// not the lattice metric's.
+    plane: Option<(f64, f64)>,
+}
+
+/// **The plane that shows a wall in its true shape**: `(k, c)` for which
+/// `(u, w) → (u/k + c·w, w)` is, to one scale, the wall rolled flat, whose
+/// partials have the lengths `first` and the product `across`. `None` where
+/// they are along one line.
+///
+/// Delaunay takes the widest angles of the plane it runs in, so in this one
+/// it takes the wall's: of a cell's two diagonals the shorter one in space,
+/// which on the lattice metric's plane is a tie.
+fn true_plane((su, sw): (f64, f64), across: f64) -> Option<(f64, f64)> {
+    let along = across / su;
+    let height = (sw.powi(2) - along.powi(2)).sqrt();
+    let (k, c) = (height / su, along / height);
+    (k.is_finite() && k > 0.0 && c.is_finite()).then_some((k, c))
+}
+
+impl Lean {
+    /// The surface's chart point `(u, v)` on this chart.
+    pub(crate) fn laid(self, (u, v): (f64, f64)) -> (f64, f64) {
+        (u, v - self.slope * u)
+    }
+
+    /// The surface's chart point that `(u, w)` of this chart is.
+    pub(crate) fn own(self, (u, w): (f64, f64)) -> (f64, f64) {
+        (u, w + self.slope * u)
+    }
+
+    /// The plane the face's triangulation runs in ([`true_plane`]), `None`
+    /// for the lattice metric's.
+    pub(crate) fn plane(self) -> Option<(f64, f64)> {
+        self.plane
+    }
+
+    /// The per-axis speed bound on this chart of an image whose own chart's
+    /// is `(s_u, s_v)`.
+    pub(crate) fn speeds(self, (su, sv): (f64, f64)) -> (f64, f64) {
+        (su, sv + self.slope.abs() * su)
+    }
+
+    /// What a triangle's bound on this chart is charged for the surface
+    /// being off the one bounded: at its corners, which are the surface's,
+    /// and between them, where the surface is what it is compared with.
+    fn charged(self, bound: f64) -> f64 {
+        bound + 2.0 * self.stray
+    }
 }
 
 impl NurbsCellGrid {
@@ -1173,7 +1333,31 @@ impl NurbsCellGrid {
             bounds,
             creases_u,
             creases_v,
+            lean: Lean::default(),
         }
+    }
+
+    /// The split selection for `bound`, one of this grid's: on a leaning
+    /// chart, whose one column is the whole width, within that width
+    /// ([`NurbsFaceBound::leaning_steps`]).
+    pub(crate) fn split(&self, bound: &NurbsFaceBound, budget: f64) -> SplitSteps {
+        if self.lean.plane.is_none() {
+            return bound.split_steps(budget);
+        }
+        let width = self.u_cuts[self.u_cuts.len() - 1] - self.u_cuts[0];
+        bound.leaning_steps(width, budget)
+    }
+
+    /// The `(h_u, h_v)` steps of the whole patch at `budget`: what its
+    /// boundary is chorded to.
+    pub(crate) fn steps(&self, budget: f64) -> (f64, f64) {
+        let s = self.split(&self.patch(), budget);
+        (s.hu, s.hv)
+    }
+
+    /// The chart that the cells, and so the face's lattice, are on.
+    pub(crate) fn lean(&self) -> Lean {
+        self.lean
     }
 
     /// The face's C⁰ creases, `(u, v)`: the lines the chart lane
@@ -1333,7 +1517,7 @@ impl NurbsCellGrid {
             // The band is found by the slab midpoint — strictly inside
             // one band, since no interior cut crosses a slab.
             let bound = self.row_bound(self.row_of(geom::mid_param(va, vb)));
-            let steps = bound.split_steps(budget);
+            let steps = self.split(&bound, budget);
             let nuc = crate::sizing::ceil_count(du, steps.hu)?;
             let nvc = crate::sizing::ceil_count(vb - va, steps.hv)?;
             bands.push(BandCounts {
@@ -1473,7 +1657,7 @@ impl NurbsCellGrid {
                 m.mvv = m.mvv.max(b.mvv);
             }
         }
-        m.cert(uv)
+        self.lean.charged(m.cert(uv))
     }
 
     /// **The certificate of a triangle on a cone over a curve**: a patch

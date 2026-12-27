@@ -370,7 +370,7 @@ use crate::cert;
 use crate::chart_table::{AnalyticRow, ChartRow, RowEnd, SingularPoint, at_a_singular_point};
 use crate::chords::ChordPass;
 use crate::division::FaceDivision;
-use crate::nurbs_cert::{FaceBounds, NurbsCellGrid};
+use crate::nurbs_cert::{FaceBounds, Lean, NurbsCellGrid};
 use crate::planar::{Pinches, Walk};
 use crate::region::{Sides, classify_faces};
 use crate::sizing::{SizingTols, ceil_count};
@@ -908,7 +908,7 @@ pub(crate) fn tessellate_trimmed(
             mvv: patch.mvv,
             mu1: patch.mu1,
             mv1: patch.mv1,
-            patch_steps: patch.grid_steps(budget),
+            patch_steps: grid.steps(budget),
             cells: grid
                 .cells()
                 .map(|c| crate::budget::CellMeasure {
@@ -919,7 +919,10 @@ pub(crate) fn tessellate_trimmed(
                     mvv: c.bound.mvv,
                     mu1: c.bound.mu1,
                     mv1: c.bound.mv1,
-                    steps: c.bound.grid_steps(budget),
+                    steps: {
+                        let s = grid.split(&c.bound, budget);
+                        (s.hu, s.hv)
+                    },
                 })
                 .collect(),
             worst_cert: measure.verdict.worst(),
@@ -1107,7 +1110,9 @@ impl TrimmedFace<'_> {
         apex: [bool; 3],
     ) -> (f64, f64) {
         match plane {
-            CdtPlane::Lattice { .. } => crate::correction::chart_centroid(uv),
+            CdtPlane::Lattice { .. } | CdtPlane::True { .. } => {
+                crate::correction::chart_centroid(uv)
+            }
             CdtPlane::Development {
                 sin_alpha,
                 nappe,
@@ -1138,10 +1143,11 @@ impl TrimmedFace<'_> {
     /// [`Self::inside_point`] reads a developed point back: of the
     /// triangle that is the middle three times, at the azimuth of the
     /// side's end that is no apex. Three constraint sides take
-    /// [`Self::inside_point`].
+    /// [`Self::inside_point`]. `on` is the surface's point there
+    /// ([`ChartRow::point`]).
     fn correction_point(
         plane: CdtPlane,
-        surface: &Surface<f64>,
+        on: impl Fn((f64, f64)) -> Point3<f64>,
         uv: &[[f64; 2]; 3],
         at: [SpadePoint<f64>; 3],
         apex: [bool; 3],
@@ -1151,7 +1157,9 @@ impl TrimmedFace<'_> {
         let middle = |k: usize| {
             let j = (k + 1) % 3;
             match plane {
-                CdtPlane::Lattice { .. } => crate::correction::chart_middle(uv, k),
+                CdtPlane::Lattice { .. } | CdtPlane::True { .. } => {
+                    crate::correction::chart_middle(uv, k)
+                }
                 CdtPlane::Development { .. } => {
                     let m = SpadePoint::new(
                         geom::mid_param(at[k].x, at[j].x),
@@ -1162,7 +1170,7 @@ impl TrimmedFace<'_> {
                 }
             }
         };
-        crate::correction::point(surface, p, free, middle, || {
+        crate::correction::point(on, p, free, middle, || {
             Self::inside_point(plane, uv, at, apex)
         })
     }
@@ -1555,7 +1563,7 @@ impl TrimmedFace<'_> {
             let (u, v) = candidates[k];
             #[allow(clippy::cast_possible_truncation)]
             let id = PatchVertex::Local(interior.len() as u32);
-            interior.push(surface.eval(u, v));
+            interior.push(self.row.point(surface, (u, v)));
             grid_ids[k] = Some(id);
         }
         // Pass 2: emit and certify.
@@ -1657,7 +1665,15 @@ impl TrimmedFace<'_> {
                         !cdt.exists_constraint(vs[k].fix(), vs[(k + 1) % 3].fix())
                     });
                     let p = corners.map(|c| c.id.position(shared, interior));
-                    Self::correction_point(plane, surface, &uv, developed, apex, p, free)
+                    Self::correction_point(
+                        plane,
+                        |uv| self.row.point(surface, uv),
+                        &uv,
+                        developed,
+                        apex,
+                        p,
+                        free,
+                    )
                 }
             };
             let mut a_fold = false;
@@ -1774,7 +1790,7 @@ impl TrimmedFace<'_> {
                                 }
                                 _ => u,
                             };
-                            let s = surface.eval(u, v);
+                            let s = self.row.point(surface, (u, v));
                             let pi = Point3::new(
                                 b0 * tri[0].x + b1 * tri[1].x + b2 * tri[2].x,
                                 b0 * tri[0].y + b1 * tri[1].y + b2 * tri[2].y,
@@ -1943,6 +1959,10 @@ impl Corner {
 /// - **The chart** ([`CdtPlane::Lattice`]): in the lattice metric
 ///   ([`crate::cdt::lattice_point`]; module docs, "The lattice metric",
 ///   on what that scale does and does not leave unchanged).
+/// - **A leaning chart** ([`CdtPlane::True`]): on the wall rolled flat, then
+///   floored. That rounds. Two chart points it puts at one place are at one
+///   `v` and an ulp apart in `u`, and share a vertex as two that the floor
+///   merges do.
 /// - **The cone's development** ([`CdtPlane::Development`], module
 ///   docs, "The development"): every copy of the apex at the origin, any
 ///   other point at [`developed`], then floored. The development rounds,
@@ -1954,6 +1974,7 @@ impl Corner {
 fn cdt_point(plane: CdtPlane, u: f64, v: f64, singular: bool) -> SpadePoint<f64> {
     match plane {
         CdtPlane::Lattice { metric } => crate::cdt::lattice_point(u, v, metric),
+        CdtPlane::True { metric, lean } => crate::cdt::spade_point(u / metric + lean * v, v),
         CdtPlane::Development { .. } if singular => crate::cdt::spade_point(0.0, 0.0),
         CdtPlane::Development {
             sin_alpha,
@@ -2259,7 +2280,7 @@ impl Side {
         singular: &HashSet<u32>,
     ) -> Self {
         match plane {
-            CdtPlane::Lattice { .. } => Self::Chart {
+            CdtPlane::Lattice { .. } | CdtPlane::True { .. } => Self::Chart {
                 a: (a.0, a.1),
                 b: (b.0, b.1),
             },
@@ -2399,6 +2420,9 @@ enum CdtPlane {
     /// The chart in the lattice metric `k` (module docs, "The lattice
     /// metric").
     Lattice { metric: f64 },
+    /// A leaning chart in the plane that shows its wall in its true shape
+    /// ([`Lean::plane`]).
+    True { metric: f64, lean: f64 },
     /// The cone's development (module docs, "The development"):
     /// `sin α`, the face's nappe `σ = ±1` ([`nappe`]), and the `v` of the
     /// apex, from which the slant length is measured: zero on a cone, the
@@ -2441,7 +2465,10 @@ impl CdtPlane {
                         apex,
                     }
                 }
-                None => Self::Lattice { metric },
+                None => match row.lean().plane() {
+                    Some((metric, lean)) => Self::True { metric, lean },
+                    None => Self::Lattice { metric },
+                },
             },
         }
     }
@@ -2570,7 +2597,7 @@ fn developed_runs(
     singular: &HashSet<u32>,
     straight: &dyn Fn(usize) -> bool,
 ) -> Result<Vec<Run>, usize> {
-    if let CdtPlane::Lattice { .. } = plane {
+    if let CdtPlane::Lattice { .. } | CdtPlane::True { .. } = plane {
         return Ok(Vec::new());
     }
     let polygon = &trim.points;
@@ -2889,7 +2916,15 @@ fn face_polygon(
         ChartRow::Analytic(_) | ChartRow::Spline { .. } => SidePoints::default(),
     };
     let spline = matches!(row, ChartRow::Spline { .. });
-    let mut polygon = trim_polygon(body, fk, lift, chords, spline, creases, (&singular, &walk))?;
+    let mut polygon = trim_polygon(
+        body,
+        fk,
+        lift,
+        chords,
+        (spline, row.lean()),
+        creases,
+        (&singular, &walk),
+    )?;
     if let ChartRow::Analytic(ref a) = row {
         on_their_rows(&mut polygon, &singular, a.singular_points());
     }
@@ -3439,6 +3474,9 @@ pub(crate) fn every_loop(lift: &FaceLift<f64>) -> impl Iterator<Item = &Lift<f64
 /// is a NURBS chart), so every "NURBS chart" below means "NURBS or
 /// approximating chart".
 ///
+/// Every point is on the chart the face is laid on, `lean`
+/// ([`Lean::laid`]).
+///
 /// Beside each point, the edge its traversal walks: a refusal of the
 /// polygon's shape names the edge that shows it.
 fn trim_polygon(
@@ -3446,7 +3484,7 @@ fn trim_polygon(
     fk: FaceKey,
     lift: &FaceLift<f64>,
     chords: &ChordPass,
-    nurbs_chart: bool,
+    (nurbs_chart, lean): (bool, Lean),
     creases: Option<&Creases>,
     (singular, walk): (&HashSet<u32>, &SidePoints),
 ) -> Result<TrimPolygon, TessellateError> {
@@ -3456,7 +3494,7 @@ fn trim_polygon(
             fk,
             lift,
             chords,
-            nurbs_chart,
+            (nurbs_chart, lean),
             creases,
             singular,
         )?)
@@ -3475,7 +3513,7 @@ fn loop_polygon(
     fk: FaceKey,
     lift: &Lift<f64>,
     chords: &ChordPass,
-    nurbs_chart: bool,
+    (nurbs_chart, lean): (bool, Lean),
     creases: Option<&Creases>,
     singular: &HashSet<u32>,
 ) -> Result<LoopPoints, TessellateError> {
@@ -3595,7 +3633,8 @@ fn loop_polygon(
                 } else {
                     image.eval(ts[if forward { k } else { n - 1 - k }])
                 };
-                creases.map_or((uv.x, uv.y), |c| c.snap((uv.x, uv.y)))
+                let uv = lean.laid((uv.x, uv.y));
+                creases.map_or(uv, |c| c.snap(uv))
             })
             .collect();
         // A boundary chord crossing a crease between its points leaves
@@ -6343,7 +6382,7 @@ pub(super) mod tests {
                 fk,
                 &lift,
                 &chords,
-                false,
+                (false, crate::nurbs_cert::Lean::default()),
                 None,
                 (&singular, &super::SidePoints::default()),
             )
@@ -8368,7 +8407,7 @@ pub(super) mod tests {
                     fk,
                     &lift,
                     &chords,
-                    false,
+                    (false, crate::nurbs_cert::Lean::default()),
                     None,
                     (&singular, &super::super::SidePoints::default()),
                 )

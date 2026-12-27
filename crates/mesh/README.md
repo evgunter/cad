@@ -186,6 +186,37 @@ a boundary has a chord point where it crosses one. *Not yet*: a trim edge
 close beside a crease can leave it no point inside
 (`work/tesslane/a-trim-edge-close-beside-a-crease-leaves-it-no-mesh-point.md`).
 
+**A wall may name the chart that it is laid on.** A lattice's two
+directions are its chart's, and each pays for how the wall bends along it.
+A thread's flank is straight, but along neither direction of its fit's
+chart: a row there is a cut square to the axis, and it runs round the
+thread. So a wall that a straight section sweeps along a screw is laid on
+the chart `(u, v − σu)`, `σ` how far the section climbs for its width,
+whose `u` runs along the line that was swept
+(`geom::surfaces::screw_fit::StraightWall`). Everything the lane holds in
+the chart is on that one, and two doors lead in and out of it
+(`nurbs_cert::Lean`).
+
+- **The bound is the screw's, in closed form, and covers its fit.** The
+  mesh's points are the fit's, and the wall is the screw. The certificate
+  is charged twice what the fit's own certificate says that the two are
+  apart, so δ holds from the mesh to either.
+- **No step is wider than the wall.** One past it buys no column fewer,
+  and the error it is charged would come out of the other step.
+- **It is triangulated as it is.** The CDT runs in the plane that shows the
+  wall rolled flat, so of a cell's two diagonals it takes the shorter one
+  in space. That plane squares no cell, so a cell is held to the aspect
+  that `MAX_RESIDUAL_SQ` allows a band over the lattice metric, computed
+  from it, which is under `ASPECT_CAP`.
+- **Its neighbours need not lean.** An edge is chorded to the finer of
+  what its two faces ask, each on its own chart.
+
+At a tenth of a millimetre an M6 thread takes 1,420 triangles a turn, where
+its fit's chart takes 26,000. **A wall that names no screw keeps its fit's
+chart**, and so that count: one with a curved section, and any wall read
+from a STEP file, which has no screw to state
+(`crates/step-import/tests/a_screw_round_trips.rs`).
+
 ## Where a body touches itself
 
 `[mesh.ties]`

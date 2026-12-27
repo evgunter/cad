@@ -84,7 +84,7 @@ use geom_core::Bounds;
 use topo::{Body, EdgeKey, FaceKey};
 
 use crate::chart_table::ChartRow;
-use crate::nurbs_cert::{FaceBounds, face_bound};
+use crate::nurbs_cert::{FaceBounds, Lean, face_bound};
 use crate::sizing::{
     ceil_count, curvature_step, ellipse_step, sagitta_step, spiric_step, turn_count,
 };
@@ -577,6 +577,7 @@ fn rule_sides<'a>(
             span: (t0, t1),
             speeds: ask.speeds,
             image: ask.image,
+            lean: lattice.lean,
         });
     }
     Ok((sides, joints, cuts))
@@ -596,6 +597,9 @@ struct Side<'a> {
     span: (f64, f64),
     speeds: (f64, f64),
     image: Option<&'a Pcurve<f64>>,
+    /// The chart that the face is laid on, which the steps are along and
+    /// `speeds` are read on; `image` is on the surface's own.
+    lean: Lean,
 }
 
 impl Side<'_> {
@@ -612,7 +616,7 @@ impl Side<'_> {
     fn over(&self, a: f64, b: f64) -> SideAsk {
         let speeds = match self.image {
             Some(image) => match image.speed_bound(a, b) {
-                Ok(speeds) => speeds,
+                Ok(speeds) => self.lean.speeds(speeds),
                 Err(_) => return Ok((f64::INFINITY, 0.0)),
             },
             None => self.speeds,
@@ -645,8 +649,12 @@ impl Side<'_> {
         let floor = match self.image {
             None => share(su * (b - a), hu).max(share(sv * (b - a), hv)),
             Some(image) => {
-                let (p, q) = (image.eval(a), image.eval(b));
-                share((q.x - p.x).abs(), hu).max(share((q.y - p.y).abs(), hv))
+                let at = |t: f64| {
+                    let p = image.eval(t);
+                    self.lean.laid((p.x, p.y))
+                };
+                let (p, q) = (at(a), at(b));
+                share((q.0 - p.0).abs(), hu).max(share((q.1 - p.1).abs(), hv))
             }
         };
         Ok((ask, floor))
@@ -840,6 +848,8 @@ struct FaceLattice {
     /// [`axis_count`] refuses it on the piece it was asked of.
     widths: (f64, f64),
     reads: Reads,
+    /// The chart that those steps are along ([`ChartRow::lean`]).
+    lean: Lean,
 }
 
 /// Which image of a half-edge a face's lane reads.
@@ -888,6 +898,7 @@ impl FaceLattice {
                 Some(Self {
                     widths: steps,
                     reads: Reads::SplineRows,
+                    lean: row.lean(),
                 })
             }
             ChartRow::Analytic(row) if row.chorded_to_lattice() => {
@@ -897,6 +908,7 @@ impl FaceLattice {
                     reads: Reads::ChartRows {
                         singular: !row.singular_points().is_empty(),
                     },
+                    lean: Lean::default(),
                 })
             }
             ChartRow::Analytic(_) => None,
@@ -950,7 +962,9 @@ impl FaceLattice {
             (e, _) => refuse(no_speed_note(e)),
         };
         let image = cache.pcurve();
-        let speeds = image.speed_bound(t0, t1).map_err(unbounded)?;
+        let speeds = self
+            .lean
+            .speeds(image.speed_bound(t0, t1).map_err(unbounded)?);
         let image = reads_the_span(image).then_some(image);
         Ok(Ask {
             speeds,
@@ -1291,6 +1305,7 @@ pub(crate) mod tests {
             span: (0.0, 1.0),
             speeds,
             image: None,
+            lean: Lean::default(),
         }
     }
 
@@ -1350,6 +1365,7 @@ pub(crate) mod tests {
             span: (0.0, 1.0),
             speeds,
             image: None,
+            lean: Lean::default(),
         };
         for step in [f64::NAN, -0.0, -1.0, f64::NEG_INFINITY] {
             for steps in [(step, 1.0), (1.0, step)] {
@@ -2185,6 +2201,7 @@ pub(crate) mod tests {
             span: (0.0, 1.0),
             speeds,
             image: Some(&image),
+            lean: Lean::default(),
         };
         let past = side.over(0.5, 1.5).unwrap();
         assert!(

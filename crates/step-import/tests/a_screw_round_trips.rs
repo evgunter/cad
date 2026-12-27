@@ -83,7 +83,7 @@ fn read(body: &AtRestBody<f64>) -> ([usize; 3], f64, f64) {
 
 /// `body` out to a file and back: its cells the ones that went out, and its
 /// volume theirs within the two pads.
-fn comes_back(what: &str, body: &AtRestBody<f64>) {
+fn comes_back(what: &str, body: &AtRestBody<f64>) -> AtRestBody<f64> {
     let tol = Tol::witness();
     let (cells, volume, pad) = read(body);
     let text = step_export::step_string(body, &step_export::StepOptions::default(), tol)
@@ -99,11 +99,24 @@ fn comes_back(what: &str, body: &AtRestBody<f64>) {
         (measured - volume).abs() <= pad + back_pad,
         "{what}: {measured} ± {back_pad} is {volume} ± {pad}"
     );
+    body
 }
 
+/// The rod that comes back has no screw, so its walls are meshed on their
+/// fits' own chart: at a tenth of a millimetre in some fifteen times the
+/// triangles that the rod sent out takes
+/// (`crates/mesh/README.md`, "The sizing rule").
 #[test]
 fn a_rod_of_one_turn_comes_back() {
-    comes_back("a rod of one turn", &rod(1e-3, 1.0));
+    let sent = rod(1e-3, 1.0);
+    let back = comes_back("a rod of one turn", &sent);
+    let count = |body: &AtRestBody<f64>| -> usize {
+        let mesh = mesh::tessellate(body, 1e-4, Tol::witness()).unwrap();
+        mesh.patches.iter().map(|p| p.triangles.len()).sum()
+    };
+    let (sent, back) = (count(&sent), count(&back));
+    assert!(sent <= 2_700, "{sent}");
+    assert!((20_000..=30_000).contains(&back), "{back}");
 }
 
 #[test]

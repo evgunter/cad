@@ -22,8 +22,8 @@
 //! it is off by turns the line by `ω·(k·σ − d)` along it, which each bound
 //! is charged.
 
-use geom_core::{Interval, Real};
 use geom_core::interval::certified_hi;
+use geom_core::{Interval, Real};
 
 use super::{ScrewNet, point, up};
 
@@ -39,6 +39,9 @@ pub struct StraightWall {
     pub end: f64,
     /// Above `|S_u|` and `|S_w|`.
     pub first: (f64, f64),
+    /// `S_u·S_w`, which is the same at every point of the wall: the middle of
+    /// what encloses it, so a bound on nothing.
+    pub across: f64,
     /// Above `|S_uu|`, `|S_uw|` and `|S_ww|`.
     pub second: (f64, f64, f64),
     /// Above how far the fit is from the described wall, in metres.
@@ -75,6 +78,11 @@ impl ScrewNet {
             slope,
             end: certified_hi(end),
             first: (hi(size(round, held)), hi(size(turn * reach, climb))),
+            // The turn carries `a + u·(b − a)` square to itself, and
+            // `a × (b − a) = a × b` whatever the `u`.
+            across: geom_core::interval::middle_of(
+                self.of.screw.rate() * climb * (ax * by - ay * bx) + climb * held,
+            ),
             second: (
                 hi(two * left * step + left.powi(2) * reach),
                 hi(turn * round),
@@ -83,8 +91,8 @@ impl ScrewNet {
             stray: self.strays().ok()?.hull_sup,
         };
         let (p, q) = (wall.first, wall.second);
-        [slope, wall.end, p.0, p.1, q.0, q.1, q.2, wall.stray]
-            .iter()
+        let read = [slope, wall.end, p.0, p.1, wall.across];
+        (read.iter().chain(&[q.0, q.1, q.2, wall.stray]))
             .all(|x| x.is_finite())
             .then_some(wall)
     }
