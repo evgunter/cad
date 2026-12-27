@@ -1,7 +1,8 @@
 //! **A solid spheroid cut by planes that are not square to its axis,
 //! through the public boolean**: a brick across the wall, a brick through
-//! the whole body, a half-space and a second cut of a cut body, at ratios
-//! from a hundredth to a hundred, each measured against its closed form.
+//! the whole body, a half-space, a slab and a second cut of a cut body, at
+//! ratios from a hundredth to a hundred, each measured against its closed
+//! form.
 //!
 //! The closed forms are a unit ball's. The map that scales the axis by
 //! `1/c` and across it by `1/a` takes the spheroid to the unit ball and each
@@ -9,7 +10,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::{FRAC_PI_2, PI};
-use geom_core::{Affine3, Decide, Interval, Point3, Tol, Vec3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Affine3, Decide, Interval, Point3, Real as _, Tol, Vec3};
 use sweep::Revolution;
 use sweep::test_support::{brick, finished, spheroid_zone};
 use topo::{AtRestBody, BooleanError, BooleanResult};
@@ -19,10 +21,8 @@ fn tol() -> Tol {
 }
 
 /// Prolate and oblate, near a sphere and far from one; the widest only
-/// where a coordinate's rounding stays under ε, and the far ones only where ε
-/// is fine beside their least bend: a wall that an edge crosses a hundredth
-/// of a radian off it is read by its bend there, and a coarse band holds that.
-fn radii() -> impl Iterator<Item = (f64, f64)> {
+/// where a coordinate's rounding stays under ε.
+fn planed() -> impl Iterator<Item = (f64, f64)> {
     [
         (1.0, 1.5),
         (1.5, 1.0),
@@ -32,10 +32,45 @@ fn radii() -> impl Iterator<Item = (f64, f64)> {
         (100.0, 1.0),
     ]
     .into_iter()
-    .filter(|&(a, c): &(f64, f64)| {
+    .filter(|&(a, c): &(f64, f64)| tol().eps() > 1e-10 || a.max(c) < 10.0)
+}
+
+/// [`planed`] that a brick's corner may cross: the far ones only where ε is
+/// fine beside their least bend. A corner's side of the wall is read over the
+/// wall's bend there, whatever its edges' angles, and a coarse band holds
+/// that.
+fn radii() -> impl Iterator<Item = (f64, f64)> {
+    planed().filter(|&(a, c)| {
         let (least, most) = (a.min(c), a.max(c));
-        (tol().eps() > 1e-10 || most < 10.0) && least * least / most > 2e4 * tol().eps()
+        least * least / most > 2e4 * tol().eps()
     })
+}
+
+/// A fixed sequence of numbers in the unit interval (SplitMix64).
+struct Draws(u64);
+
+impl Draws {
+    fn unit(&mut self) -> f64 {
+        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        #[expect(clippy::cast_precision_loss, reason = "53 bits, which an f64 holds")]
+        let top = ((z ^ (z >> 31)) >> 11) as f64;
+        top / 2.0_f64.powi(53)
+    }
+
+    fn between(&mut self, lo: f64, hi: f64) -> f64 {
+        lo + (hi - lo) * self.unit()
+    }
+
+    /// A direction, each as likely as another.
+    fn way(&mut self) -> Vec3<f64> {
+        let z = self.between(-1.0, 1.0);
+        let (s, c) = self.between(0.0, 2.0 * PI).sin_cos();
+        let across = (1.0 - z * z).sqrt();
+        Vec3::new(across * c, z, across * s)
+    }
 }
 
 fn egg<T: Decide + topo::AtRestPolicy<Finished = AtRestBody<T>>>(
@@ -210,81 +245,285 @@ fn a_brick_across_the_wall_builds_where_it_is_moved() {
     }
 }
 
-/// The half-space whose plane passes `level·c` up the axis, its normal
-/// turned `tilt` off it, as a brick past the body on every other side; and
-/// the share of the unit ball past the plane.
-fn half_space((a, c): (f64, f64), tilt: f64, level: f64) -> (AtRestBody<f64>, f64) {
-    let far = 3.0 * a.max(c);
-    let about = Vec3::new(1.0, 0.0, 0.7).normalize();
-    let turn = Affine3::translation(Vec3::new(0.0, level * c, 0.0))
-        * Affine3::rotation_about_axis(Point3::origin(), about, tilt);
-    let half = brick::<f64>((-far, far), (0.0, far), (-far, far), tol());
-    let rigid = geom_core::test_support::rigid(&turn, tol());
-    let half = finished("half", topo::transform_rigid(&half, &rigid).unwrap(), tol());
-    // The plane's height over the ball's centre: its normal stretched back.
-    let (s, k) = tilt.sin_cos();
-    let height = level * c * k / (a * s).hypot(c * k);
-    let cap = PI * (2.0 - 3.0 * height + height.powi(3)) / 3.0;
-    (half, cap)
+/// The share of the unit ball past a plane `height` from its centre.
+fn cap(height: f64) -> f64 {
+    PI * (2.0 - 3.0 * height + height.powi(3)) / 3.0
 }
 
-/// **An oblique half-space builds at every ratio**, however slight its
-/// slope is past the band.
+/// The brick `high` from the plane of unit normal `n`, `off` along it from
+/// the centre, on, and past the body on every other side.
+fn past((a, c): (f64, f64), n: Vec3<f64>, off: f64, high: f64) -> AtRestBody<f64> {
+    let far = 3.0 * a.max(c);
+    let up = Vec3::unit_y();
+    let square = up.cross(n);
+    let turn = Affine3::rotation_about_axis(
+        Point3::origin(),
+        square.normalize(),
+        square.norm().atan2(up.dot(n)),
+    );
+    let turn = Affine3::translation(n * off) * turn;
+    let half = brick::<f64>((-far, far), (0.0, high), (-far, far), tol());
+    let rigid = geom_core::test_support::rigid(&turn, tol());
+    finished("half", topo::transform_rigid(&half, &rigid).unwrap(), tol())
+}
+
+/// How far the tangent plane of normal `n` stands from the centre.
+fn support((a, c): (f64, f64), n: Vec3<f64>) -> f64 {
+    (n.x * a).hypot(n.z * a).hypot(n.y * c)
+}
+
+/// The volumes of the spheroid, the brick [`past`] the plane of normal `n`
+/// `height` of the way to its tangent plane, and what the two share.
+fn halved((a, c): (f64, f64), n: Vec3<f64>, height: f64) -> (AtRestBody<f64>, Volumes) {
+    let far = 3.0 * a.max(c);
+    let unit = a * a * c;
+    let half = past((a, c), n, height * support((a, c), n), far);
+    let v = Volumes {
+        egg: 4.0 / 3.0 * PI * unit,
+        other: 4.0 * far.powi(3),
+        shared: cap(height) * unit,
+    };
+    (half, v)
+}
+
+/// The unit normal `tilt` off the axis, towards the azimuth `about`.
+fn leant(tilt: f64, about: f64) -> Vec3<f64> {
+    let ((s, c), (sin, cos)) = (tilt.sin_cos(), about.sin_cos());
+    Vec3::new(s * cos, c, s * sin)
+}
+
+/// **An oblique half-space builds at every ratio**, under every op, where its
+/// plane crosses the axis inside the body. A lean by which the section's two
+/// semi-axes differ by about ε is among them: the section is the ellipse it
+/// is there too, and not a circle beside the wall.
 ///
-/// Mutant: an aslant section read as the parallel beside it.
+/// Mutants: an aslant section read as the parallel beside it; one whose
+/// semi-axes are within the band of each other read as a circle.
 #[test]
 fn an_oblique_half_space_builds_at_every_ratio() {
-    for radii in radii() {
-        let unit = radii.0 * radii.0 * radii.1;
-        let solid = 4.0 / 3.0 * PI * unit;
-        for (tilt, level) in [(0.5, 0.3), (1.2, 0.1), (1e-2, -0.4)] {
-            let (half, cap) = half_space(radii, tilt, level);
+    for radii in planed() {
+        let e = egg(radii);
+        let slight = |times: f64| (times * tol().eps() / radii.0).sqrt();
+        for (tilt, level) in [
+            (0.5, 0.3),
+            (1.2, 0.1),
+            (1e-2, -0.4),
+            (slight(0.5), 0.2),
+            (slight(1.5), 0.2),
+            (slight(5.0), 0.2),
+            (slight(20.0), 0.2),
+        ] {
+            let n = leant(tilt, 0.6);
+            let height = level * radii.1 * n.y / support(radii, n);
+            let (half, v) = halved(radii, n, height);
             let at = format!("{radii:?}, tilted {tilt} at {level}");
-            let e = egg(radii);
-            let rest = solid - cap * unit;
-            let _made = measures(&at, topo::subtract, (&e, &half), (rest, solid));
-            let _made = measures(&at, topo::intersect, (&e, &half), (cap * unit, solid));
-            let (e, half) = (moved(&e), moved(&half));
-            let at = format!("{at}, moved");
-            let _made = measures(&at, topo::subtract, (&e, &half), (rest, solid));
+            every_op(&at, (&e, &half), v);
+            let of = (&moved(&e), &moved(&half));
+            let want = (v.egg - v.shared, v.egg);
+            let _made = measures(&format!("{at}, moved"), topo::subtract, of, want);
         }
     }
 }
 
+/// **A half-space at any lean, azimuth and height builds**, whether or not its
+/// section meets the body's seam or goes round its axis: directions drawn at
+/// random, some nearly along the axis and some nearly square to it.
+///
+/// Mutant: a section wholly inside a face not cut in.
+#[test]
+fn a_half_space_drawn_at_random_builds_at_every_ratio() {
+    let mut draws = Draws(11);
+    for radii in planed() {
+        let e = egg(radii);
+        for k in 0..12 {
+            let about = draws.between(0.0, 2.0 * PI);
+            let slight = 10.0_f64.powf(draws.between(-4.0, -1.0));
+            let n = match k % 3 {
+                0 => leant(slight, about),
+                1 => leant(FRAC_PI_2 - slight, about),
+                _ => draws.way(),
+            };
+            let height = draws.between(-0.95, 0.95);
+            let (half, v) = halved(radii, n, height);
+            let at = format!("{radii:?}, along {n:?} at {height}");
+            for (op, want) in [
+                (topo::subtract as Op, v.egg - v.shared),
+                (topo::intersect as Op, v.shared),
+            ] {
+                let _made = measures(&at, op, (&e, &half), (want, v.egg));
+            }
+        }
+    }
+}
+
+/// **A slab that leans across the wall's side away from the seam builds**.
+/// Both sections lie inside the wall, and the ring of it between them holds
+/// neither pole and no part of the seam.
+///
+/// Mutant: the pole beyond a section read the equator's radius up the axis,
+/// which on a flat spheroid is past the nearer plane.
+#[test]
+fn a_leaning_slab_away_from_the_seam_builds() {
+    let (near, away) = (0.5, 0.8);
+    for radii @ (a, c) in planed() {
+        let e = egg(radii);
+        for lean in [0.4_f64, -0.4] {
+            // The normal of the plane that the unit ball's `lean` up from the
+            // equator, opposite the seam, goes to.
+            let n = Vec3::new(-lean.cos() / a, lean.sin() / c, 0.0).normalize();
+            let support = support(radii, n);
+            let high = (away - near) * support;
+            let v = Volumes {
+                egg: 4.0 / 3.0 * PI * a * a * c,
+                other: 36.0 * a.max(c).powi(2) * high,
+                shared: (cap(near) - cap(away)) * a * a * c,
+            };
+            let slab = past(radii, n, near * support, high);
+            every_op(&format!("{radii:?}, a slab at {lean}"), (&e, &slab), v);
+        }
+    }
+}
+
+/// A refusal by the bend that a wall charges a corner's side of it.
+fn charged_in_band(e: &BooleanError) -> bool {
+    let told = format!("{e:?}");
+    told.contains("SectorSideCurved")
+        && (told.starts_with("CurvedSectorSideUnsupported") || told.starts_with("Escalated"))
+}
+
+/// **A brick turned any way builds**, its corners off the wall and its base
+/// inside the body or past it. A few are refused, and more at a coarse band, as
+/// they are on a sphere: a corner's side of the wall is charged the wall's
+/// bend, and is left in the band.
+///
+/// Mutants: a ring path's travel not mapped onto the image; a section wholly
+/// inside a face not cut in.
+#[test]
+fn a_turned_brick_builds_at_every_ratio() {
+    let mut draws = Draws(5);
+    let (mut asked, mut charged) = (0, 0);
+    for radii @ (a, c) in radii() {
+        let e = egg(radii);
+        let unit = a * a * c;
+        // A body's vector or point as the unit ball's.
+        let image = |v: Vec3<f64>| Vec3::new(v.x / a, v.y / c, v.z / a);
+        for k in 0..6 {
+            // Every line along the brick through its base meets the body: the
+            // base's points are within 0.65 of the centre on the ball.
+            let (x, about) = (draws.way(), draws.between(0.0, 2.0 * PI));
+            let y = x.cross(draws.way()).normalize();
+            let z = x.cross(y);
+            let mid = draws.way() * draws.between(0.05, 0.25);
+            let mid = Vec3::new(mid.x * a, mid.y * c, mid.z * a);
+            let half = |way: Vec3<f64>, share: f64| share / image(way).norm();
+            let (h, w) = (
+                half(y, draws.between(0.1, 0.2)),
+                half(z, draws.between(0.1, 0.2)),
+            );
+            let far = 3.0 / image(x).norm();
+            let through = k % 2 == 1;
+            let near = if through { -far } else { 0.0 };
+            let block = brick::<f64>((near, far), (-h, h), (-w, w), tol());
+            let frame = geom_core::Mat3::from_cols(x, y, z);
+            let rigid = geom_core::test_support::rigid(&Affine3::from_parts(frame, mid), tol());
+            let block = finished(
+                "block",
+                topo::transform_rigid(&block, &rigid).unwrap(),
+                tol(),
+            );
+            // Along `mid + y·v + z·w + x·t` the ball's form is a quadratic.
+            let reach = |v: f64, w: f64| {
+                let (o, d) = (image(mid + y * v + z * w), image(x));
+                let (half, square) = (o.dot(d), d.norm_squared());
+                let root = (half * half - square * (o.norm_squared() - 1.0)).sqrt();
+                let t = |sign: f64| (sign * root - half) / square;
+                t(1.0) - if through { t(-1.0) } else { 0.0 }
+            };
+            let v = Volumes {
+                egg: 4.0 / 3.0 * PI * unit,
+                other: (far - near) * 4.0 * h * w,
+                shared: over((-h, h), (-w, w), reach),
+            };
+            let at = format!("{radii:?}, brick {k}, {about}");
+            asked += 1;
+            let union = topo::union(&e, &block, tol());
+            if union.as_ref().is_err_and(charged_in_band) {
+                charged += 1;
+                continue;
+            }
+            every_op(&at, (&e, &block), v);
+        }
+    }
+    let most = if tol().eps() > 1e-8 {
+        asked / 2
+    } else {
+        asked / 10
+    };
+    assert!(charged <= most, "{charged} of {asked}");
+}
+
+/// **A brick whose side cuts a loop out of the wall builds**, where its
+/// corners cross the wall elsewhere: the four volumes add up.
+///
+/// Mutant: a section wholly inside a face not cut in, which leaves the brick
+/// less the spheroid inside out.
+#[test]
+fn a_bricks_side_inside_the_wall_builds_beside_its_corners() {
+    let radii = (1.0, 10.0);
+    let e = egg(radii);
+    let sides = [(-2.851, 1.375), (-0.4943, 0.4183), (-0.5927, -0.1593)];
+    let block = block(radii, sides);
+    let volume = |op: Op, (x, y): (&AtRestBody<f64>, &AtRestBody<f64>)| {
+        let made = op(x, y, tol()).unwrap_or_else(|e| panic!("{e:?}"));
+        let made = finished("made", made.body().unwrap().body.clone(), tol());
+        let at = topo::test_support::pinned_resolution(tol());
+        let read = topo::mass_properties(&made, tol(), at).unwrap();
+        read.enclosure.volume
+    };
+    let v = volumes(radii, sides, 0.0);
+    let shared = volume(topo::intersect, (&e, &block));
+    for (got, want) in [
+        (volume(topo::subtract, (&e, &block)), v.egg - shared),
+        (volume(topo::subtract, (&block, &e)), v.other - shared),
+        (volume(topo::union, (&e, &block)), v.egg + v.other - shared),
+    ] {
+        assert!(
+            (got - want).abs() < 1e-11 * (v.egg + v.other),
+            "{got} {want}"
+        );
+    }
+}
+
 /// **A body cut once is cut again**, where the second plane crosses the
-/// first cut's rim: the rim is read against the other's faces.
+/// first cut's rim: the rim is read against the other's faces. Both planes
+/// hold the centre, so each piece is the share of the ball between two
+/// planes of it, as the angle between them is of a turn.
 #[test]
 fn a_cut_spheroid_is_cut_again_across_its_rim() {
-    let across = bricks()[0].2;
-    for radii in radii() {
-        let unit = radii.0 * radii.0 * radii.1;
-        let solid = 4.0 / 3.0 * PI * unit;
-        let (half, cap) = half_space(radii, 0.5, 0.3);
+    for radii @ (a, c) in planed() {
         let e = egg(radii);
-        let rest = solid - cap * unit;
-        let once = measures("once", topo::subtract, (&e, &half), (rest, solid));
-        // The other side of the same plane is the cut's cap: the two make
-        // the spheroid again.
-        let taken = measures("taken", topo::intersect, (&e, &half), (cap * unit, solid));
-        let brick = block(radii, [(-2.0, -0.5), Y, Z]);
-        let share = |of: &AtRestBody<f64>, what: &str| {
-            let made = topo::intersect(of, &brick, tol())
-                .unwrap_or_else(|e| panic!("{radii:?}, {what}: {e:?}"));
-            made.body().map_or(0.0, |made| {
-                let made = finished(what, made.body.clone(), tol());
-                let at = topo::test_support::pinned_resolution(tol());
-                topo::mass_properties(&made, tol(), at)
-                    .unwrap()
-                    .enclosure
-                    .volume
-            })
-        };
-        let (below, above) = (share(&once, "below"), share(&taken, "above"));
-        let want = across * unit;
-        assert!(
-            (below + above - want).abs() < 1e-12 * solid,
-            "{radii:?}: {below} and {above} against {want}"
+        let solid = 4.0 / 3.0 * PI * a * a * c;
+        // The planes' normals on the ball, and on the body.
+        let (first, second) = (
+            Vec3::new(0.5, 0.7, -0.2).normalize(),
+            Vec3::new(-0.3, 0.6, 0.8).normalize(),
         );
+        let on = |n: Vec3<f64>| Vec3::new(n.x / a, n.y / c, n.z / a).normalize();
+        let (one, _) = halved(radii, on(first), 0.0);
+        let (two, _) = halved(radii, on(second), 0.0);
+        let apart = first.dot(second).acos() / (2.0 * PI);
+        let half = (0.5 * solid, solid);
+        let once = measures("once", topo::subtract, (&e, &one), half);
+        let taken = measures("taken", topo::intersect, (&e, &one), half);
+        for (name, op, of, share) in [
+            ("off both", topo::subtract as Op, &once, 0.5 - apart),
+            ("past the second alone", topo::intersect, &once, apart),
+            ("past the first alone", topo::subtract, &taken, apart),
+            ("past both", topo::intersect, &taken, 0.5 - apart),
+        ] {
+            let at = format!("{radii:?}, {name}");
+            let _made = measures(&at, op, (of, &two), (share * solid, solid));
+        }
     }
 }
 
@@ -308,6 +547,52 @@ fn a_brick_across_the_wall_builds_at_interval() {
                 let made = made.body().unwrap_or_else(|| panic!("{at}: empty"));
                 let _at_rest = finished(&at, made.body.clone(), tol());
             }
+        }
+    }
+}
+
+/// **A cut body's measure over a box of plane heights holds every member's
+/// volume.**
+#[test]
+fn a_half_space_is_measured_over_a_box_of_its_heights() {
+    let iv = Interval::from_f64;
+    // At the finest tolerance a far body's coordinates are as wide as it.
+    for radii @ (a, c) in planed().take(if tol().eps() > 1e-10 { 6 } else { 2 }) {
+        let far = 3.0 * a.max(c);
+        let (tilt, level) = (0.5, 0.3);
+        let width = 1e-3 * tol().eps();
+        let half = brick::<Interval>((-far, far), (0.0, far), (-far, far), tol());
+        // The turn takes the axis to [`leant`] at the azimuth of `x`.
+        let rigid = geom_core::RigidMotion::<Interval>::rotation_about_axis(
+            Point3::origin(),
+            geom_core::UnitVec3::along(Vec3::new(iv(0.0), iv(0.0), iv(-1.0))),
+            iv(tilt),
+        )
+        .unwrap()
+        .translated(Vec3::new(
+            iv(0.0),
+            Interval::from_bounds(level * c - width, level * c + width),
+            iv(0.0),
+        ))
+        .unwrap();
+        let half = topo::transform_rigid(&half, &rigid).unwrap();
+        let half = finished("half", half, tol());
+        let made = topo::subtract(&egg::<Interval>(radii), &half, tol())
+            .unwrap_or_else(|e| panic!("{radii:?}: {e:?}"));
+        let made = finished("made", made.body().unwrap().body.clone(), tol());
+        let at = topo::test_support::pinned_resolution(tol());
+        let read = topo::mass_properties(&made, tol(), at).unwrap().enclosure;
+        let n = leant(tilt, 0.0);
+        let unit = a * a * c;
+        for share in [-1.0, 0.0, 1.0] {
+            let up = level * c + share * width;
+            let height = up * n.y / support(radii, n);
+            let want = 4.0 / 3.0 * PI * unit - cap(height) * unit;
+            assert!(
+                read.volume.lo() - read.volume_pad <= want
+                    && want <= read.volume.hi() + read.volume_pad,
+                "{radii:?}, {share}: {read:?} against {want}"
+            );
         }
     }
 }

@@ -142,7 +142,7 @@ impl Spheroid {
     ) -> LoopEdge<f64> {
         let (n, long, short) = (p.cross(q), p.norm(), q.norm());
         let size = Size::fixture;
-        // As the plane cut mints it: a circle where the two read as one.
+        // Equal semi-diameters are a circle's.
         if (long - short).abs() <= 1e-10 * long {
             return edge(Curve3::circle(centre + c, n, size(long), p), t0, t1, 0, 0);
         }
@@ -153,6 +153,24 @@ impl Spheroid {
         };
         let carrier = Curve3::Ellipse(Ellipse::new(frame, size(long), size(short)));
         edge(carrier, t0 - from, t1 - from, 0, 0)
+    }
+
+    /// How far the conic of this centre and these semi-diameters stands off
+    /// the spheroid at its furthest, to first order.
+    fn stands_off(&self, [c, p, q]: [Vec3<f64>; 3]) -> f64 {
+        let (_, _, k) = axes();
+        let (a, polar) = (self.scale, self.scale * self.polar);
+        (0..720)
+            .map(|i| {
+                let (sin, cos) = (TAU * f64::from(i) / 720.0).sin_cos();
+                let d = c + p * cos + q * sin;
+                let up = d.dot(k);
+                let out = (d.norm_squared() - up * up).max(0.0).sqrt();
+                let form = (out / a).powi(2) + (up / polar).powi(2) - 1.0;
+                let slope = 2.0 * (out / a.powi(2)).hypot(up / polar.powi(2));
+                (form / slope).abs()
+            })
+            .fold(0.0, f64::max)
     }
 
     fn rim(&self, section: Section) -> Vec<LoopEdge<f64>> {
@@ -994,7 +1012,7 @@ fn the_side_of_loops_with_an_aslant_edge_is_their_spheres() {
             }
             point
         };
-    let mut read = 0;
+    let (mut read, mut missed) = (0, 0);
     for (polar, rows) in CAPS {
         for (s, ball) in places(polar).into_iter().zip(places(1.0)) {
             let (x, _, k) = axes();
@@ -1026,17 +1044,41 @@ fn the_side_of_loops_with_an_aslant_edge_is_their_spheres() {
                     }
                 }
             }
-            let [c, p, q] = s.section((0.8, 0.717));
-            let wide = [c, p * (1.0 + 1e-6), q * (1.0 + 1e-6)];
-            let wide = stated(vec![Spheroid::conic(wide, s.centre, (0.0, TAU))]);
-            let got = sides(&s, &s.surface(), &wide, &[]);
-            assert!(
-                matches!(got, Err(PropsError::OffSurface { .. })),
-                "{polar}: {got:?}"
-            );
+            // An edge that stands off the spheroid anywhere by more than the
+            // band encodes none, however near its image stands to the sphere.
+            for section in [(0.8, 0.717), (0.7, 0.3), (0.05, 0.4)] {
+                let [c, p, q] = s.section(section);
+                let n = p.cross(q).normalize();
+                for by in [1.5 * band().escalate(), 1e-6] {
+                    for (how, off) in [
+                        ("moved", [c + n * by, p, q]),
+                        (
+                            "wider",
+                            [c, p * (1.0 + by / p.norm()), q * (1.0 + by / q.norm())],
+                        ),
+                        ("leant", [c, p + n * by, q]),
+                    ] {
+                        let furthest = s.stands_off(off);
+                        let off = stated(vec![Spheroid::conic(off, s.centre, (0.0, TAU))]);
+                        let got = sides(&s, &s.surface(), &off, &[]);
+                        let at = format!("{polar}, {section:?}, {how} by {by:e}");
+                        if furthest > band().escalate() {
+                            missed += 1;
+                            assert!(got.is_err(), "{at}: {got:?}, {furthest:e} off");
+                        }
+                        if how == "wider" && by == 1e-6 && section.0 == 0.8 {
+                            assert!(
+                                matches!(got, Err(PropsError::OffSurface { .. })),
+                                "{at}: {got:?}"
+                            );
+                        }
+                    }
+                }
+            }
         }
     }
     assert!(read >= 150, "{read} read a side");
+    assert!(missed >= 150, "{missed} stood off");
 }
 
 /// The whole spheroid's area, by polar radius ([`CAPS`]' order).

@@ -282,15 +282,18 @@ fn the_envelope_covers_an_image_read_past_its_pole() {
     assert!(tightest < 3.0, "the tightest is {tightest} times its miss");
 }
 
-/// **An aslant section's image moves no faster than its bound**, and near a
-/// long body's tip, where the point is far from the centre and its image on
-/// the sphere is not, the latitude's is reached.
+/// **An aslant section's image moves no faster than its bound**, on each
+/// short piece of its turn: on a flat body it climbs at the equator by the
+/// ratio, and near a long body's tip its point is far from the centre and the
+/// point's image on the sphere is not. At every ratio most of some piece's
+/// bound is reached.
 ///
-/// Mutant: the latitude's lever read with its heights unscaled.
+/// Mutants: the latitude's lever read with its heights unscaled; and not
+/// divided by the ratio of a flat body.
 #[test]
 fn an_aslant_sections_image_is_no_faster_than_its_bound() {
-    let mut reached = 0.0_f64;
     for radii in radii() {
+        let mut reached = 0.0_f64;
         for (turn, at) in CUTS.into_iter().chain([(0.1, (0.0, 0.98))]) {
             let carrier = section(radii, turn, at);
             let (Ok(image), _) =
@@ -298,17 +301,18 @@ fn an_aslant_sections_image_is_no_faster_than_its_bound() {
             else {
                 panic!("{radii:?}, {turn}: derives")
             };
-            let what = format!("{radii:?}, cut {turn} at {at:?}");
-            let bound = image.speed_bound(0.0, TAU).unwrap();
-            let moves = super::speed_rows::sampled(&image, (0.0, TAU), 16_000, (true, false));
-            let (_, rv) = super::speed_rows::dominates(&what, moves, bound);
-            if radii.1 > radii.0 {
+            for k in 0..64 {
+                let span = (TAU * f64::from(k) / 64.0, TAU * f64::from(k + 1) / 64.0);
+                let what = format!("{radii:?}, cut {turn} at {at:?}, over {span:?}");
+                let bound = image.speed_bound(span.0, span.1).unwrap();
+                let moves = super::speed_rows::sampled(&image, span, 250, (true, false));
+                let (_, rv) = super::speed_rows::dominates(&what, moves, bound);
                 reached = reached.max(rv);
             }
         }
+        assert!(
+            reached > 0.5,
+            "{radii:?}: the latitude's bound is reached to {reached}"
+        );
     }
-    assert!(
-        reached > 0.05,
-        "the latitude's bound is reached to {reached}"
-    );
 }

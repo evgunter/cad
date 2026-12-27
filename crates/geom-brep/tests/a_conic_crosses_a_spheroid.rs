@@ -169,9 +169,11 @@ fn a_conics_crossings_are_the_sign_changes_of_the_form() {
 
 /// **A circle in a tangent plane touches where it passes the point**: moved
 /// out past `Kε` it clears, moved in past it crosses, and within `ε`
-/// it is never read clear or crossing. Where the radii differ much a touch
-/// may be refused: its depth on the image is far less than its own, and only
-/// the image's is read.
+/// it is read to touch or is refused, and never read on it, clear or crossing.
+/// Between them it is refused or read clear. Every touch here is refused: the
+/// circle's image is an ellipse, whose double root is not told from two near
+/// ones. At a pole it is a circle, and
+/// [`a_conic_off_the_wall_is_not_read_on_it_by_its_image`] reads the touch.
 ///
 /// Mutant: the circle's clearance read from its offset on the body and not on
 /// the image.
@@ -204,11 +206,8 @@ fn a_circle_touches_a_spheroid_only_within_the_band() {
                 }
                 for off in [1.2 * zero, 0.8 * k] {
                     let (got, case) = at(off);
-                    assert_ne!(got, Read::Touch, "{case}");
-                    assert!(
-                        !matches!(&got, Read::At(t) if !t.is_empty()),
-                        "{case}: {got:?}"
-                    );
+                    let clear = matches!(&got, Read::At(met) if met.is_empty());
+                    assert!(clear || got == Read::Refused, "{case}: {got:?}");
                 }
                 let far = (1e-3 * a.min(c)).max(1.2 * k * a.max(c) / a.min(c));
                 let (got, case) = at(far);
@@ -229,4 +228,62 @@ fn a_circle_touches_a_spheroid_only_within_the_band() {
         }
     }
     assert!(crossed >= 30, "{crossed} of 48 cross");
+}
+
+/// **A parallel moved along the axis lies on the spheroid by its distance
+/// from it**, and a circle that touches a pole from outside does by its own:
+/// on it well within `ε`, and past `Kε` neither, though its image on a long
+/// body's sphere is still within `ε` there.
+///
+/// Mutants: a constant read on the image alone, and a graze; the form over
+/// twice the equator's radius.
+#[test]
+fn a_conic_off_the_wall_is_not_read_on_it_by_its_image() {
+    let (zero, k) = (band().zero(), band().escalate());
+    let axis = (frame().axis(), frame().u_ref());
+    for (a, c) in RADII {
+        // The form's rounding is charged over the ratio.
+        if zero < 1e-10 && f64::max(a / c, c / a) > 10.0 {
+            continue;
+        }
+        let s = spheroid((a, c));
+        let (least, most) = (a.min(c), a.max(c));
+        let both = |curve: &Curve3<f64>| [read::<f64>(curve, &s), read::<Interval>(curve, &s)];
+        for v in [0.3_f64, 1.2, 1.5, 1.57] {
+            let r = a * v.cos();
+            let parallel = |off: f64| {
+                let at = frame().origin() + frame().axis() * (c * v.sin() + off);
+                both(&conic(at, axis, (r, r)))
+            };
+            let near = 0.5 * zero * least / most;
+            for off in [0.0, near, -near] {
+                assert_eq!(
+                    parallel(off),
+                    [Read::On, Read::On],
+                    "({a}, {c}), {v}, {off:e}"
+                );
+            }
+            // The axis meets the wall there at this share of its unit.
+            let share = v.sin() * a / (v.sin() * a).hypot(v.cos() * c);
+            for off in [1.2 * k / share, -1.2 * k / share] {
+                let got = parallel(off);
+                let on = |r: &Read| matches!(r, Read::On | Read::Touch);
+                assert!(!got.iter().any(on), "({a}, {c}), {v}, {off:e}: {got:?}");
+            }
+        }
+        let past_the_pole = |off: f64| {
+            let r = 0.3 * least * least / most;
+            let at = frame().origin() + frame().axis() * (c + off) + frame().u_ref() * r;
+            both(&conic(at, axis, (r, r)))
+        };
+        for got in past_the_pole(0.0) {
+            // On a far body so small a circle keeps nearly within the band.
+            let far = most > 10.0 * least && matches!(got, Read::Refused | Read::On);
+            assert!(far || got == Read::Touch, "({a}, {c}): {got:?}");
+        }
+        for got in past_the_pole(1.2 * k) {
+            let clear = matches!(&got, Read::At(met) if met.is_empty());
+            assert!(clear || got == Read::Refused, "({a}, {c}): {got:?}");
+        }
+    }
 }
