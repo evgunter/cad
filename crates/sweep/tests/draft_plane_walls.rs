@@ -125,16 +125,25 @@ pub(super) fn from_level<T: Lane>(z0: f64, angle: f64) -> Draft<T> {
 }
 
 /// The body's volume holds `want`, to the rounding the fixture's own
-/// dimensions carry.
+/// dimensions carry, and to the run's ε where an edge is a marched fit.
 #[track_caller]
 pub(super) fn volume_is<T: Lane>(body: &Done<T>, want: f64) {
     let v = topo::mass_properties(body, tol(), topo::test_support::pinned_resolution(tol()))
         .expect("the drafted body measures")
         .enclosure
         .volume_bracket();
-    let slack = 1e-10;
+    let marched = body.edges().any(|(_, e)| {
+        (body.get_curve_geom(e.curve))
+            .and_then(|c| c.certified())
+            .is_some_and(|c| matches!(c.carrier(), geom::Curve3::Nurbs(_)))
+    });
+    let (slack, wide) = if marched {
+        (1e-10 + tol().eps(), 1e-4)
+    } else {
+        (1e-10, 1e-6)
+    };
     assert!(
-        v.lo() - slack <= want && want <= v.hi() + slack && v.hi() - v.lo() <= 1e-6,
+        v.lo() - slack <= want && want <= v.hi() + slack && v.hi() - v.lo() <= wide,
         "volume [{}, {}], closed form {want}",
         v.lo(),
         v.hi()

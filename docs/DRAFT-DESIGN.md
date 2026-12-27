@@ -19,6 +19,8 @@ them:
 | a wall that crosses a cone which another face cuts in a hyperbola, as a conical groove in the top (DR1) | [a cone that another face cuts open](../work/newverbs/a-wall-beside-a-cone-that-another-face-cuts-open-cannot-be-drafted.md) |
 | a wall whose rim, or a corner of it, would move across a ball's or a cylinder's seam (DR2) | [a rim across a seam](../work/newverbs/a-drafted-rim-cannot-cross-a-seam.md) |
 | a wall that crosses a torus or a spline face, at `Interval`, and about one pose in four of a torus at `f64`, which is left undecided (DR1) | [a torus or a spline at Interval](../work/newverbs/a-draft-beside-a-torus-or-a-spline-refuses-at-interval.md) |
+| a round wall that meets a cone that holds, or a hole across it, at `Interval` (DR1) | [two cones about one axis](../work/sectcone/a-coaxial-cone-pairs-circle-is-marched.md), and [a torus or a spline at Interval](../work/newverbs/a-draft-beside-a-torus-or-a-spline-refuses-at-interval.md) for the hole |
+| a thin hole across a drafted bar at an ε of 1e-6, which is left undecided, and a chamfered or cross-bored bar in less than some tens of seconds (DR1) | [the time on a cone's pairs](../work/newverbs/a-draft-of-a-bar-spends-its-time-on-the-cones-pairs.md) |
 | a recorded touch, or a corner on a point two vertices share, on a face the draft changes (DR2) | [a draft that moves a recorded touch](../work/newverbs/a-draft-that-moves-a-recorded-touch-refuses.md) |
 | an imported body in a document (DR2): `topo::draft_faces` drafts one, and no document operation of any kind holds one | [a document cannot hold an imported body](../work/export/a-document-cannot-hold-an-imported-body.md) |
 | a corner of four faces or more that the draft would split, where the topology does change (DR2) | [a draft that splits a corner](../work/newverbs/a-draft-that-would-split-a-corner-of-four-faces-refuses.md) |
@@ -36,9 +38,9 @@ plane is a plane, a drafted cylinder is a cone, and any other drafted
 wall is a ruled surface.
 
 **DR1 — It starts with plane walls, and refuses the rest by kind.**
-Everything a plane wall needs exists. A drafted cylinder mints a cone,
-and a cone meeting a tilted plane is where consumers run out: the
-section is exact in every case (`crates/geom-brep/README.md` C1), but no
+A cylinder whose axis runs along the pull is served beside them, as a
+cone, and any other wall is refused by its kind. A cone meeting a tilted
+plane is where consumers run out: the section is exact in every case (`crates/geom-brep/README.md` C1), but no
 consumer certifies a parabolic or hyperbolic arc on a cone yet, and no
 fillet serves that crease. That is work to build, not a decision to
 reopen.

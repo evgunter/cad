@@ -20,9 +20,9 @@ use topo::{
     RoundLean, draft_faces,
 };
 
-use super::draft_curved_neighbours::{bar, with};
+use super::draft_curved_neighbours::{bar, drafts_to, with};
 use super::draft_plane_walls::{
-    DEG, Done, Lane, TWO, at_rest, block, from_level, keys, less, normal_of, tol,
+    DEG, Done, Lane, TWO, at_rest, block, from_level, less, normal_of, tol,
 };
 
 /// The slab over the loops of `(x, y, bulge)`, from `z.0` to `z.1`.
@@ -73,36 +73,6 @@ fn walls<T: Lane>(body: &Body<T>) -> Vec<FaceKey> {
 /// `∫ f` over `z`, exact for the quadratics below.
 fn over(z: (f64, f64), f: impl Fn(f64) -> f64) -> f64 {
     (z.1 - z.0) / 6.0 * (f(z.0) + 4.0 * f(0.5 * (z.0 + z.1)) + f(z.1))
-}
-
-/// Drafts `walls` and holds the result to `want` and the operand's keys.
-#[track_caller]
-fn drafts_to<T: Lane>(body: Body<T>, walls: &[FaceKey], z0: f64, angle: f64, want: f64) -> Done<T> {
-    let operand = at_rest(body);
-    let out = draft_faces(&operand, walls, from_level(z0, angle), tol())
-        .unwrap_or_else(|e| panic!("z0 = {z0}, {angle}: {e}\n{e:?}"));
-    let v = topo::mass_properties(
-        &out.body,
-        tol(),
-        topo::test_support::pinned_resolution(tol()),
-    )
-    .expect("the drafted body measures")
-    .enclosure
-    .volume_bracket();
-    // A marched rim is a fit, which the body holds within the run's ε.
-    let marched = out.body.edges().any(|(_, e)| {
-        (out.body.get_curve_geom(e.curve))
-            .and_then(|c| c.certified())
-            .is_some_and(|c| matches!(c.carrier(), geom::Curve3::Nurbs(_)))
-    });
-    let slack = 1e-10 + if marched { tol().eps() } else { 0.0 };
-    let (lo, hi) = (v.lo() - slack, v.hi() + slack);
-    assert!(
-        lo <= want && want <= hi && hi - lo <= 1e-4,
-        "volume [{lo}, {hi}], closed form {want}"
-    );
-    assert_eq!(keys::<T>(&operand), keys::<T>(&out.body));
-    out.body
 }
 
 /// A block with its four upright edges rounded, every wall drafted.

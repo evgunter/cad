@@ -15,7 +15,9 @@ form, so the section is traced (`section_marches`,
 `Interval` the draft refuses as `DraftError::NeighbourUnserved` with
 `NeighbourLimit::Scalar` and offers `f64`
 (`draft_curved_neighbours::a_ring_shaped_groove_refuses_at_interval_by_the_scalar`,
-`crates/sweep/tests/`). An offset has the same limit.
+`crates/sweep/tests/`). An offset has the same limit. So has a round wall,
+drafted into a cone, where a round hole crosses it: a cone and a cylinder on
+two axes are traced too.
 
 **At `f64` a torus is not always decided.** The review of PR 11527 drafted a
 wall across a torus in 22 sound poses, and 5 refused as

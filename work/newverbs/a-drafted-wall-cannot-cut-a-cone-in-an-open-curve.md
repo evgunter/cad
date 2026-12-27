@@ -23,9 +23,11 @@ and a cylinder into a cone, with three exceptions that a user can meet (`DraftEr
 - **a drafted cylinder and an upright wall that it crosses**, such as the
   flat of a D-shaped boss, or a second round wall. The cylinder becomes a
   cone, and the flat meets it in a hyperbola, or a parabola where it is
-  drafted too. Two cones of one angle meet in an open conic as well. The
-  refusal offers leaving the round wall out, since a cylinder that holds
-  meets the turned flat in an ellipse;
+  drafted too. Two cones of one angle meet in an open conic as well. Where
+  other walls are selected the refusal offers leaving the round one out, with
+  those that have to go with it (`LeaveOut`), since a cylinder that holds
+  meets the turned flat in an ellipse. Where nothing would be left to draft it
+  says that this is not built;
 - **a pole or an apex that the wall uncovers.** A ball whose pole is on
   the old wall has it inside its face after the draft, where the gate
   asks for a vertex. The draft adds no vertex, since it changes no

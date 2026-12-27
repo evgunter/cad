@@ -26,9 +26,10 @@
 //!
 //! A flat wall drafts and so does a cylinder (DR1), and only a flat face
 //! has a plane. The landed evaluation knows each kind, so any other curved
-//! face is not taken and the tool says so ([`DraftEvent::Curved`]). What the kernel alone can judge, such as
-//! a wall that runs into a fillet or an edge that would turn, is the node's
-//! failure, drawn where it stands as every node's is.
+//! face is not taken and the tool says so ([`DraftEvent::Curved`]). What the
+//! kernel alone can judge, such as a wall that runs into a fillet or an edge
+//! that would turn, is the node's failure, drawn where it stands as every
+//! node's is.
 //!
 //! The walls freeze as a fillet's edges do (#217, [`FREEZE_NOTE`]).
 //!

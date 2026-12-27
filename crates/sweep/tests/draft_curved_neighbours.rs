@@ -98,7 +98,13 @@ fn volume_within<T: Lane>(body: &Done<T>, want: f64, width: f64) -> f64 {
 
 /// Drafts `walls` and holds the result to `want` and the operand's keys.
 #[track_caller]
-fn drafts_to<T: Lane>(body: Body<T>, walls: &[FaceKey], z0: f64, angle: f64, want: f64) -> Done<T> {
+pub(super) fn drafts_to<T: Lane>(
+    body: Body<T>,
+    walls: &[FaceKey],
+    z0: f64,
+    angle: f64,
+    want: f64,
+) -> Done<T> {
     let operand = at_rest(body);
     let out = draft_faces(&operand, walls, from_level(z0, angle), tol())
         .unwrap_or_else(|e| panic!("z0 = {z0}, {angle}: {e}\n{e:?}"));
