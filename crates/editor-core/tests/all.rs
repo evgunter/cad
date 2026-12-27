@@ -59,12 +59,16 @@ mod fixture;
 // one is not, because its subject is `serde_json`.
 mod wire;
 
+#[path = "a_bell_on_a_rod_interval.rs"]
+mod a_bell_on_a_rod_interval;
 #[path = "a_blend_refusal_names_its_edge.rs"]
 mod a_blend_refusal_names_its_edge;
 #[path = "a_blends_remedy_is_one_that_works.rs"]
 mod a_blends_remedy_is_one_that_works;
 #[path = "a_blends_remedy_reviewed.rs"]
 mod a_blends_remedy_reviewed;
+#[path = "a_block_beside_a_rod_interval.rs"]
+mod a_block_beside_a_rod_interval;
 #[path = "a_bore_taken_alone_is_smooth_at_its_seams_interval.rs"]
 mod a_bore_taken_alone_is_smooth_at_its_seams_interval;
 #[path = "a_boxed_lofts_copies_census_as_at_the_nominal.rs"]
@@ -83,6 +87,8 @@ mod a_check_carries_the_assertion_that_quiets_it;
 mod a_chord_that_runs_on_along_an_edge_is_a_chord;
 #[path = "a_containment_ray_set_aside_over_a_box_leaves_no_record.rs"]
 mod a_containment_ray_set_aside_over_a_box_leaves_no_record;
+#[path = "a_corner_rounded_to_a_tolerance_certifies_over_its_box.rs"]
+mod a_corner_rounded_to_a_tolerance_certifies_over_its_box;
 #[path = "a_cut_makes_a_finer_pose.rs"]
 mod a_cut_makes_a_finer_pose;
 #[path = "a_document_sweeps_along_a_screw.rs"]
@@ -119,6 +125,8 @@ mod a_keel_on_the_floor_names_its_two_edges;
 mod a_node_failure_carries_its_site;
 #[path = "a_node_starts_once_what_it_reads_has_settled.rs"]
 mod a_node_starts_once_what_it_reads_has_settled;
+#[path = "a_parted_merge_names_each_half.rs"]
+mod a_parted_merge_names_each_half;
 #[path = "a_path_node.rs"]
 mod a_path_node;
 #[path = "a_pin_in_a_ring_certifies_over_a_box.rs"]
@@ -141,6 +149,8 @@ mod a_side_read_past_an_edge_in_band_certifies_interval;
 mod a_sweep_follows_a_path_whose_joints_are_checked;
 #[path = "a_symbolic_nodes_key_is_its_expression_and_its_number.rs"]
 mod a_symbolic_nodes_key_is_its_expression_and_its_number;
+#[path = "a_tangent_arc_whose_radius_has_a_tolerance_builds_over_its_box.rs"]
+mod a_tangent_arc_whose_radius_has_a_tolerance_builds_over_its_box;
 #[path = "a_tilted_cut_is_read_through_the_door_interval.rs"]
 mod a_tilted_cut_is_read_through_the_door_interval;
 #[path = "a_tilted_cut_with_a_pocket_parts_nowhere.rs"]
@@ -461,6 +471,8 @@ mod a_body_cut_twice_certifies_over_its_box;
 mod a_boxed_rectangle_certifies_over_its_box;
 #[path = "a_cut_whose_seam_pairs_draw_equal_certifies_over_a_box.rs"]
 mod a_cut_whose_seam_pairs_draw_equal_certifies_over_a_box;
+#[path = "a_groove_that_moves_parts_a_merged_face_over_its_box.rs"]
+mod a_groove_that_moves_parts_a_merged_face_over_its_box;
 #[path = "a_hole_that_moves_or_grows_certifies_once_the_plate_is_cut.rs"]
 mod a_hole_that_moves_or_grows_certifies_once_the_plate_is_cut;
 #[path = "a_pipe_unions_with_its_elbow.rs"]
@@ -942,6 +954,8 @@ mod a_draft_is_a_document_node;
 mod a_drive_serves_a_node_result_once;
 #[path = "a_nodes_result_at_the_symbolic_scalar_is_its_keys.rs"]
 mod a_nodes_result_at_the_symbolic_scalar_is_its_keys;
+#[path = "a_pick_is_its_own_clearance_seat.rs"]
+mod a_pick_is_its_own_clearance_seat;
 #[path = "a_pick_of_a_pick_reaches_the_copy_it_reads.rs"]
 mod a_pick_of_a_pick_reaches_the_copy_it_reads;
 #[path = "sym_9_retry_interval.rs"]
@@ -1020,6 +1034,8 @@ mod a_list_leaves_out_members;
 mod a_mate_on_a_full_turn_bore_names;
 #[path = "a_mirror_is_a_construction.rs"]
 mod a_mirror_is_a_construction;
+#[path = "a_random_cuts_certified_leaves_hold_no_change.rs"]
+mod a_random_cuts_certified_leaves_hold_no_change;
 #[path = "a_range_stated_is_a_range_that_builds.rs"]
 mod a_range_stated_is_a_range_that_builds;
 #[path = "a_refusals_record_is_its_own_sizes.rs"]
@@ -1217,6 +1233,8 @@ mod vessel_cavity_interval;
 
 #[path = "a_claim_is_in_doubt_only_past_its_bound_interval.rs"]
 mod a_claim_is_in_doubt_only_past_its_bound_interval;
+#[path = "a_held_marched_section_is_the_one_derived_again.rs"]
+mod a_held_marched_section_is_the_one_derived_again;
 #[path = "a_kept_edge_laid_along_its_face_is_read_over_a_box.rs"]
 mod a_kept_edge_laid_along_its_face_is_read_over_a_box;
 #[path = "a_leaning_extrude.rs"]

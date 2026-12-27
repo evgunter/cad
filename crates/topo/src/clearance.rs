@@ -7628,11 +7628,12 @@ pub(crate) fn window_rims_for_rows<T: geom_core::Certifies + CertifiedBounds>(
 /// its carrier's ends at `t0` and `t1`, each chart coordinate
 /// `(p − origin)·u_ref`, `·v_ref` computed in the body's scalar, so a
 /// parameter the point and the plane's origin both carry enters the
-/// coordinate once, and read through the read door
-/// ([`geom_core::CertifiedEnclosure::door_bracket`]). A coordinate that
-/// does not move over the box reads `None`, and the lifted carrier's
-/// chart image is its read; at a scalar with no door
-/// ([`geom_core::CertifiedEnclosure::DOOR`]) nothing is computed.
+/// coordinate once, and read at its certified ends
+/// ([`geom_core::Bounds::ends`]): over a box, its expression's. `None`
+/// where those do not certify, and for every coordinate at a scalar that
+/// rounds ([`geom_core::Witness`]), whose computed number does not
+/// enclose the coordinate; the lifted carrier's chart image is the read
+/// there.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door,
 // reading a chart coordinate over a box through E12's read door (Ev, PR 8421: a lift at the pair
 // reads the door's bracket); the bracket is an enclosure the lift meets, and decides nothing here
@@ -7641,14 +7642,12 @@ fn pair_chart<T: Decide + CertifiedBounds>(
     carrier: &geom::Curve3<T>,
     (t0, t1): (T, T),
 ) -> [[Option<Interval>; 2]; 2] {
-    let Some(frame) = plane.filter(|_| T::DOOR && !carrier.is_curved()) else {
+    let encloses = matches!(T::WITNESS, geom_core::Witness::Exact);
+    let Some(frame) = plane.filter(|_| encloses && !carrier.is_curved()) else {
         return Default::default();
     };
     let (origin, u_ref, v_ref) = (frame.origin(), frame.u_ref(), frame.v_ref());
-    let read = |x: T| {
-        x.door_bracket()
-            .map(|(lo, hi)| Interval::from_bounds(lo, hi))
-    };
+    let read = |x: T| x.ends().map(Interval::from);
     let chart = |t: T| {
         let d = carrier.eval(t) - origin;
         [read(d.dot(u_ref)), read(d.dot(v_ref))]
@@ -8727,10 +8726,9 @@ fn part_support(
 /// ([`depth_gap::gaps_in_depth`]). At `Interval` the carried site encloses each enclosed
 /// motion's image; at `f64` it and the motion are read as real
 /// numbers, and no rounding is charged (`[simple.conditioned]`). Each
-/// gap is less the pads [`depth_gap`] takes off it: a tolerance for
-/// each face's placement misread within the band and its boundary's
-/// vertices within ε of it, taken as the census takes it and not
-/// derived again for this reader.
+/// gap is less the census's pads ([`depth_gap::swept`]), a tolerance that
+/// holds each face's boundary vertices within ε of it and is not derived for
+/// this reader.
 /// `lift` crosses a gap to the bracket it is compared in; a gap that
 /// does not certify clears nothing, since the funnel refuses its
 /// margin. It is the caller's, which holds the certification bound
@@ -8747,8 +8745,14 @@ fn parted_in_depth<T: geom_brep::ScalarLanes>(
     let (Some(rx), Some(ry)) = (read(x), read(y)) else {
         return false;
     };
-    depth_gap::gaps_in_depth((x.seat(), x.face, &rx), (y.seat(), y.face, &ry), band)
-        .any(|gap| ask.cleared_from_below(ClearanceRead::DepthGap, lift(gap), band))
+    let allowed = depth_gap::swept(band);
+    depth_gap::gaps_in_depth(
+        (x.seat(), x.face, &rx),
+        (y.seat(), y.face, &ry),
+        allowed,
+        band,
+    )
+    .any(|gap| ask.cleared_from_below(ClearanceRead::DepthGap, lift(gap), band))
 }
 
 /// **A window's face as the depth gap reads it** ([`parted_in_depth`]).

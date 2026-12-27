@@ -88,12 +88,22 @@ fn gathered(
     half: f64,
     takers: usize,
 ) -> (ProfileDoc, RecipeNodeId, Vec<RecipeNodeId>) {
+    gathered_at(member, 0.0, half, takers)
+}
+
+/// [`gathered`] with `theta` at `at`, the document's member there.
+fn gathered_at(
+    member: fn(&mut Recorder) -> RecipeNodeId,
+    at: f64,
+    half: f64,
+    takers: usize,
+) -> (ProfileDoc, RecipeNodeId, Vec<RecipeNodeId>) {
     let mut r = Recorder::new();
     r.push(DocEdit::DeclareVar {
         name: VarName::from_static("theta"),
         def: editor_core::VarDecl::Free(FreeVar::Continuous {
             dim: Dimension::Angle,
-            value: 0.0,
+            value: at,
             display_unit: UnitSym::canonical_for(Dimension::Angle),
             distribution: Some(editor_core::Distribution::Uniform {
                 lo: -half,
@@ -160,24 +170,29 @@ fn census_question(verdict: &str) -> bool {
 }
 
 /// **The row's document, range-driven, certifies its leaves**: one leaf
-/// over `±0.01` rad; over `±0.1` two in the shipped drive, whose read
-/// door is open, and four with it shut; over `±0.3` eight either way.
-/// Each holds the witness's record at the taker, none refused. Before,
-/// every leaf was refused as parted at the taker, which held the gather's
-/// census twice. Red with the read door shut in the shipped drive (four
-/// leaves at `±0.1`), and with a span's length read between its two placed
-/// ends and not off its own line (`topo`'s `Span::extent`: a box makes that
-/// length possibly zero, so two edges at an angle read undecided, and with
-/// the door shut it takes eight leaves at `±0.1` and sixteen at `±0.3`).
+/// over `±0.01` rad; over `±0.1` one in the shipped drive, whose read
+/// door is open, and two with it shut, where half the box shows two edges
+/// that meet at a corner not parallel; over `±0.3` one with it open
+/// (four without its third method, the early form's enclosure) and
+/// eight shut. Each holds the witness's record at the taker, none refused,
+/// and so do nine members built across the range at `f64`.
+/// Before, every leaf was refused as parted at the taker, which held the
+/// gather's census twice. Red with the read door shut in the shipped drive;
+/// where a moving value's ends are its own number's (two leaves at `±0.1`
+/// and eight at `±0.3`); and with a span's length read between its
+/// two placed ends and not off its own line (`topo`'s `Span::extent`: a box
+/// makes that length possibly zero, so two edges at an angle read
+/// undecided, and with the door shut it takes four leaves at `±0.1` and
+/// sixteen at `±0.3`).
 #[test]
 fn the_gather_under_a_union_driven_certifies_its_leaves() {
     let tol = Tol::witness();
     for (door, half, leaves) in [
         (true, 0.01, 1),
-        (true, 0.1, 2),
-        (true, 0.3, 8),
+        (true, 0.1, 1),
+        (true, 0.3, 1),
         (false, 0.01, 1),
-        (false, 0.1, 4),
+        (false, 0.1, 2),
         (false, 0.3, 8),
     ] {
         let (doc, _, _) = gathered(united, half, 1);
@@ -199,6 +214,23 @@ fn the_gather_under_a_union_driven_certifies_its_leaves() {
             "door {door}, ±{half} rad: every leaf certifies, in {leaves}: {}",
             verdict.serialize()
         );
+    }
+    let half = 0.3;
+    let member = |at: f64| {
+        let (doc, _, takers) = gathered_at(united, at, half, 1);
+        let ev: Evaluation<f64> = evaluate(
+            &doc,
+            None,
+            &CancelToken::new(),
+            &EvalOptions::default(),
+            tol,
+        );
+        record(&ev, takers[0])
+    };
+    let witness = member(0.0);
+    for k in 0..=8 {
+        let at = half * (f64::from(k) / 4.0 - 1.0);
+        assert_eq!(member(at), witness, "the member at {at} rad");
     }
 }
 
@@ -598,29 +630,25 @@ fn leaf_beside_witness(
 }
 
 /// **A leaf on which a pair no longer stands names the turn** (ERROR-DESIGN
-/// E6). A pin hangs in the notch of one of two angles, touching nothing,
-/// and is slid along x towards the other's. At the witness it lies inside
-/// the first angle's reach, so the census's gate on the two solids stands;
-/// over the leaf it is decided outside both. Both bodies are valid, so the
-/// leaf took a decision the other way, and the comparison says which: the
-/// pair of solids stands at the witness and is clear over the leaf. No leaf
-/// of the drive over the whole slide is parted, which E6 calls a kernel
-/// defect.
+/// E6). A block rests on another and is slid along x until it is off it, over
+/// nothing. At the witness the two faces that rest stand; over the leaf the
+/// two are decided apart. Both bodies are valid, so the leaf took a decision
+/// the other way, and the comparison says which. No leaf of the drive over
+/// the whole slide is parted, which E6 calls a kernel defect.
 ///
 /// Red where a pair decided clear leaves nothing and one that stands has no
 /// name to miss.
 #[test]
-fn a_pin_slid_out_of_a_notch_turns_a_reading_and_is_not_parted() {
+fn a_block_slid_off_what_it_rests_on_turns_a_reading_and_is_not_parted() {
     use editor_core::drive::{RefusalReason, Turn};
     use editor_core::resolve::FirstTurn;
     use geom_core::k_stats::CandidateRead::{Clear, Stands};
     let parts = [
-        (angle(), 0.01, [0.0; 3]),
-        (angle(), 0.01, [0.04, 0.0, 0.0]),
-        (square(0.0, 0.0, 0.004), 0.006, [0.02, 0.02, 0.002]),
+        (square(0.0, 0.0, 0.015), 0.01, [0.0; 3]),
+        (square(0.0, 0.0, 0.004), 0.006, [0.0, 0.002, 0.01]),
     ];
-    let (doc, taker) = slid(&parts, TargetAxis::X, 0.02, (0.0, 0.045));
-    let (read, _) = leaf_beside_witness(&doc, taker, OUT_OF_THE_NOTCH);
+    let (doc, taker) = slid(&parts, TargetAxis::X, 0.005, (0.0, 0.03));
+    let (read, _) = leaf_beside_witness(&doc, taker, (0.02, 0.024));
     let turns: Vec<_> = [read.branch, read.checks]
         .into_iter()
         .filter_map(|part| match part {
@@ -630,17 +658,11 @@ fn a_pin_slid_out_of_a_notch_turns_a_reading_and_is_not_parted() {
         .collect();
     assert_eq!(
         turns,
-        [("census_backstop_solids", Stands, Clear)],
+        [("census_planar_face_pairs", Stands, Clear)],
         "{read:?}"
     );
 
-    let config = DriveConfig {
-        max_leaves: 16,
-        ..DriveConfig::default()
-    };
-    let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
-    let stop = editor_core::Stop::default();
-    let verdict = drive(&doc, &analyzed, &config, &stop, Tol::witness()).expect("it builds");
+    let verdict = driven(&doc);
     let mut pairs = 0;
     for leaf in verdict.refused() {
         match &leaf.reason {
@@ -655,6 +677,41 @@ fn a_pin_slid_out_of_a_notch_turns_a_reading_and_is_not_parted() {
         }
     }
     assert!(pairs > 0, "a leaf names its pair: {}", verdict.serialize());
+}
+
+/// The verdict of a drive of `doc` over its box, in at most 16 leaves.
+fn driven(doc: &ProfileDoc) -> editor_core::drive::ParamBoxVerdict {
+    let config = DriveConfig {
+        max_leaves: 16,
+        ..DriveConfig::default()
+    };
+    let analyzed = analyzed_box(doc, &AnalysisPolicy::default());
+    let stop = editor_core::Stop::default();
+    drive(doc, &analyzed, &config, &stop, Tol::witness()).expect("it builds")
+}
+
+/// **A pin slid out of a notch turns nothing.** It hangs in the notch of one
+/// of two angles, touching nothing, and is slid along x towards the other's.
+/// At the witness its corners are in the box of the first angle and over the
+/// leaf they are not. The two are apart either way, by the census's probe of
+/// the corners or by its gate on the boxes, and the two runs hold one record.
+/// The whole slide, which ends short of the other angle, certifies.
+///
+/// Red where the gate's answer names the pair of solids.
+#[test]
+fn a_pin_slid_out_of_a_notch_turns_nothing() {
+    let parts = [
+        (angle(), 0.01, [0.0; 3]),
+        (angle(), 0.01, [0.04, 0.0, 0.0]),
+        (square(0.0, 0.0, 0.004), 0.006, [0.02, 0.02, 0.002]),
+    ];
+    let (doc, taker) = slid(&parts, TargetAxis::X, 0.02, (0.0, 0.0125));
+    let (read, one) = leaf_beside_witness(&doc, taker, OUT_OF_THE_NOTCH);
+    assert!(one, "{read:?}");
+
+    let verdict = driven(&doc);
+    let receipt = verdict.receipt();
+    assert_eq!(receipt.refused, 0, "{}", verdict.serialize());
 }
 
 /// The pin's slides, offset from the witness, that part it from the first

@@ -34,3 +34,5 @@ the new widths would accept the loss, so the cause comes first.
 
 Replay: `cargo test -p geom-brep --test all probe_extreme_weight -- --include-ignored`.
 Found by SECTARMS while running geom-brep's slow set.
+
+Still red on main `39e90ddc6f2` (2026-12-26): 6.104e-5 and 2.494e21, the figures of the last column.

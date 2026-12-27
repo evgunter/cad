@@ -90,7 +90,7 @@ fn filleted() -> LoopProgram<Formula> {
         dy: scl(dy),
     };
     LoopProgram::Chain(vec![
-        ProgramStep::At([at(k(0.0)), at(k(0.0))]),
+        ProgramStep::Start([at(k(0.0)), at(k(0.0))]),
         to(k(2.0), k(0.0)),
         to(k(2.0), k(1.0)),
         toward(-1.0, 0.0),

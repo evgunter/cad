@@ -24,8 +24,8 @@ use test_utils::fuzz::{self, Rng};
 
 use super::pose::EdgePairPose;
 use super::{
-    Candidate, Found, Hit, MeetRefusal, Meeting, Meetings, Ring, Span, WindowBound, WindowSpans,
-    meet, posed, ring,
+    Candidate, Found, Hit, MeetRefusal, Meeting, Meetings, PlaceRead, Ring, Span, WindowBound,
+    WindowSpans, meet, posed, ring,
 };
 
 type Boxed = Sym<Interval>;
@@ -53,7 +53,7 @@ fn circle<T: Real>(x: T, y: T, r: T) -> Curve3<T> {
 }
 
 fn line<T: Real>(origin: Point3<T>, dir: [f64; 3]) -> Curve3<T> {
-    Curve3::line(origin, UnitVec3::squared(v(dir)))
+    Curve3::line(origin, UnitVec3::along(v(dir)))
 }
 
 /// `f` at `c ± h`, in a session at the drive's shipped dials.
@@ -233,7 +233,7 @@ fn a_box_from_a_tangent_to_a_crossing_is_refused() {
         let k = Boxed::from_f64;
         let (sin, cos) = t.sin_cos();
         let from = Point3::new(k(0.5), k(0.0), k(0.0));
-        let dir = UnitVec3::squared(Vec3::new(k(0.0) - sin, cos, k(0.0)));
+        let dir = UnitVec3::along(Vec3::new(k(0.0) - sin, cos, k(0.0)));
         let (c, l) = (circle(k(0.0), k(0.0), k(0.5)), Curve3::line(from, dir));
         for (met, open) in both(
             &Span::new(&c, (k(0.0), k(3.0))),
@@ -560,6 +560,48 @@ fn an_open_ring_passed_leaves_no_escalation() {
     assert_eq!(left(1.0, Some(0.5)), (0, 0), "its window clears it");
 }
 
+/// **A candidate in a found meeting's ring leaves one record, windowed or
+/// not**: the ring answers for both, and passes over the two places read before
+/// it. Red where the places of one with no window go off the record in silence.
+/// Only a row meets it: the one caller of [`Found::read_pair`] with no window
+/// (`walk::one_spline_run`) has found nothing yet.
+#[test]
+fn a_candidate_in_a_found_ring_leaves_its_places_windowed_or_not() {
+    let left = |windowed: bool| {
+        let k = Boxed::from_f64;
+        let x = line(Point3::origin(), [1.0, 0.0, 0.0]);
+        let y = line(Point3::origin(), [0.0, 1.0, 0.0]);
+        // At the start of each, where a place takes a decision.
+        let from = (k(0.0), k(1.0));
+        let (a, b) = (Span::new(&x, from), Span::new(&y, from));
+        let mut found = found_at_the_origin();
+        let c = Candidate {
+            point: Point3::origin(),
+            ta: k(0.0),
+            tb: k(0.0),
+            bound: windowed.then(|| WindowBound {
+                floor: k(f64::NEG_INFINITY),
+                reach: k(f64::INFINITY),
+                bend: k(f64::INFINITY),
+                spans: WindowSpans::Held,
+            }),
+            root: crate::curve_pair::Root::Own,
+        };
+        let bracket = Bracket::open();
+        let places = [&a, &b].map(|span| PlaceRead::of(span, k(0.0), band()));
+        found.read_pair(&a, &b, c, places.into(), band());
+        assert_eq!(
+            (found.points.len(), found.held.len()),
+            (1, 0),
+            "in the ring"
+        );
+        bracket.finish()
+    };
+    let point = left(false);
+    assert!(point.verdicts.len() > 1, "the places are on it: {point:?}");
+    assert_eq!(point, left(true));
+}
+
 /// Whether `row` answered `sign` for the line through the conic's vertex
 /// `(at, 0)`, `turn` in the plane off the tangent and `tilt` out of it.
 fn answered(
@@ -651,7 +693,7 @@ fn both_runs_leave_one_record_beside_the_crossings_threshold() {
         let k = T::from_f64;
         let from = Point3::new(k(0.5), k(0.0), k(0.0));
         let dir = Vec3::new(k(0.0), (k(1.0) - tilt.powi(2)).sqrt(), tilt);
-        let l = Curve3::line(from, UnitVec3::squared(dir));
+        let l = Curve3::line(from, UnitVec3::along(dir));
         let c = circle(k(0.0), k(0.0), k(0.5));
         let (arc, run) = ((k(0.0), k(1.5)), (k(0.0), k(0.5)));
         let bracket = Bracket::open();
@@ -908,7 +950,7 @@ fn a_root_of_an_open_side_is_offered_over_a_box() {
         let c = circle(f(0.0), f(0.0), f(r));
         let dir = Vec3::new(T::zero() - turn.sin(), turn.cos(), T::zero());
         let o = Point3::new(f(r), T::zero(), T::zero());
-        let l = Curve3::line(o, UnitVec3::squared(dir));
+        let l = Curve3::line(o, UnitVec3::along(dir));
         let half = 15e-9 / r;
         let arc = Span::new(&c, (f(half), f(core::f64::consts::TAU - half)));
         both(&arc, &Span::new(&l, (f(-0.2), f(0.2))))

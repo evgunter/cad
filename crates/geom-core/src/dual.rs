@@ -908,6 +908,12 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
         self.value.told_reading()
     }
 
+    /// The value channel's: the derivative takes no part (DUAL-DESIGN
+    /// DL3).
+    fn same_number(self, other: Self) -> bool {
+        self.value.same_number(other.value)
+    }
+
     /// `(0, 0)`.
     fn zero() -> Self {
         Self::still(T::zero())
@@ -982,6 +988,28 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
         core::array::from_fn(|r| Self {
             value: value[r],
             ..v[r]
+        })
+    }
+
+    /// The value `T`'s ([`Real::unit_along`]); the derivative the
+    /// quotient's own.
+    fn unit_along(v: [Self; 3]) -> [Self; 3] {
+        let plain = crate::real::plain_unit_along(v);
+        let value = T::unit_along(v.map(|x| x.value));
+        core::array::from_fn(|r| Self {
+            value: value[r],
+            ..plain[r]
+        })
+    }
+
+    /// The value `T`'s ([`Real::cross_of_units`]); the derivative the plain
+    /// cross's own.
+    fn cross_of_units(u: [Self; 3], v: [Self; 3]) -> [Self; 3] {
+        let plain = crate::real::plain_cross(u, v);
+        let value = T::cross_of_units(u.map(|x| x.value), v.map(|x| x.value));
+        core::array::from_fn(|r| Self {
+            value: value[r],
+            ..plain[r]
         })
     }
 
