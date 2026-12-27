@@ -79,7 +79,7 @@
 //! know for the root of their product. The price is the other
 //! spelling: `2·sin φ·cos φ` is that product and does not meet it.
 //!
-//! **A sum with such a term is split** ([`split`]): `sin(ω + q·asin X)`
+//! **A sum with such a term is split** ([`split`](trig::split)): `sin(ω + q·asin X)`
 //! and its cosine by angle addition, the arcsine's part in closed form
 //! and `ω`'s asked of the rules again. A root's angle is such a sum, its
 //! crest's angle and the half chord's, and no rule sees into an atom
