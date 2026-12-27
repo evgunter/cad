@@ -738,7 +738,6 @@ mod tests {
         let off = band.zero() * (1.0 + 1.0e-12);
         let k = polyline::<f64>(&[(-0.31, off), (0.2, off)]);
         let (read, pieces) = Counted::read(k, Point3::new(0.0, 0.0, Z), band);
-        println!("COUNT at the threshold: {pieces}");
         assert!(
             matches!(read, Err(crate::pieced_arc::ArcRefusal::Escalated(_))),
             "{read:?}"
@@ -763,7 +762,6 @@ mod tests {
         };
         for frac in [0.9, 1.0 + 1.0e-12, 1.5] {
             let (read, pieces) = run(frac);
-            println!("COUNT {frac} over a box: {pieces} {read:?}");
             assert!(pieces <= 1024, "{frac}: {pieces} pieces, {read:?}");
             assert!(
                 matches!(read, Ok(ArcHit::On(_))) == (frac < 1.0) && read != Ok(ArcHit::Off),
