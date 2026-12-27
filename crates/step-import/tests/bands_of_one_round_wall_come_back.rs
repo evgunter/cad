@@ -239,7 +239,6 @@ fn a_wall_cut_on_a_slant_comes_in_from_a_file_that_rounds() {
             let coarse = rounded(&text, digits);
             let options = ImportOptions {
                 eps_in: Some(uncertainty),
-                ..ImportOptions::default()
             };
             let import = import_step(&coarse, &options, tol);
             let back = match import {
