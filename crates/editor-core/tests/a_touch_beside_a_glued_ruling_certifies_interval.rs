@@ -4,9 +4,9 @@
 //! reads. So a leaf holds only where that reading leaves no verdict on its
 //! record.
 //!
-//! Two discs of radius 0.5, their axes 1 apart, the one as tall as the variable
-//! and the other half as tall and lifted a quarter, so that its rims cross the
-//! ruling within the first's wall. Their union carries the touch to the census
+//! Two discs of radius 0.5, their axes 1 apart, the one 1 tall and the other half
+//! as tall and lifted a quarter, so that its rims cross the ruling within the
+//! first's wall. One of the two heights is the variable. Their union carries the touch to the census
 //! (`topo`'s `census::point::edge_on_tangent_line`), and the first less the
 //! second reads it in the boolean (`boolean::reduce::first_landing`).
 #![allow(clippy::unwrap_used)]
@@ -44,17 +44,32 @@ enum Made {
     FirstLessSecond,
 }
 
-/// The two discs put together as `made` says, the first's height a variable
-/// within `half` of 1.
-fn driven(half: f64, made: Made) -> ProfileDoc {
+/// Whose height is the variable.
+#[derive(Clone, Copy, PartialEq)]
+enum Tall {
+    First,
+    Second,
+}
+
+/// The two discs put together as `made` says, the height of `tall` a variable
+/// within `half` of its own.
+fn driven(half: f64, made: Made, tall: Tall) -> ProfileDoc {
     let mut r = Recorder::new();
     let name = VarName::from_static("height");
     r.push(DocEdit::DeclareVar {
         name: name.clone(),
-        def: VarDecl::Free(FreeVar::continuous(Dimension::Length, 1.0)),
+        def: VarDecl::Free(FreeVar::continuous(
+            Dimension::Length,
+            if tall == Tall::First { 1.0 } else { 0.5 },
+        )),
     });
-    let first = disc(&mut r, 0.0, Formula::named(name, Dimension::Length));
-    let second = disc(&mut r, 1.0, len(0.5));
+    let height = Formula::named(name, Dimension::Length);
+    let (one, other) = match tall {
+        Tall::First => (height, len(0.5)),
+        Tall::Second => (len(1.0), height),
+    };
+    let first = disc(&mut r, 0.0, one);
+    let second = disc(&mut r, 1.0, other);
     let second = r.against(first, second, &shift([0.0, 0.0, 0.25]));
     r.insert(match made {
         Made::United => Node::Union {
@@ -76,34 +91,49 @@ fn driven(half: f64, made: Made) -> ProfileDoc {
     apply(&r.doc, &band, Tol::witness()).unwrap().doc
 }
 
-/// The two lanes record alike at the nominal, and every leaf of the drive
-/// certifies.
-fn certifies(made: Made) {
-    let (config, tol) = (DriveConfig::default(), Tol::witness());
-    let doc = driven(1e-3, made);
-    let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
-    let lanes = lanes_at_the_nominal(&doc, &analyzed, &config, tol).unwrap();
+/// The two lanes record alike at the nominal.
+fn alike(doc: &ProfileDoc) {
+    let analyzed = analyzed_box(doc, &AnalysisPolicy::default());
+    let lanes =
+        lanes_at_the_nominal(doc, &analyzed, &DriveConfig::default(), Tol::witness()).unwrap();
     assert!(
         lanes.vectors[0] == lanes.vectors[1],
         "the two lanes part at the nominal: {:?}",
         lanes.first
     );
+}
+
+/// The lanes are [`alike`], and every leaf of the drive certifies.
+fn certifies(half: f64, made: Made) {
+    let (config, tol) = (DriveConfig::default(), Tol::witness());
+    let doc = driven(half, made, Tall::First);
+    alike(&doc);
+    let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
     let verdict = drive(&doc, &analyzed, &config, &Stop::default(), tol).unwrap();
     let refused = verdict.refused().first();
     assert!(refused.is_none(), "a leaf is refused: {refused:?}");
     assert!(!verdict.certified().is_empty(), "the drive has a leaf");
 }
 
-/// **Their union certifies.** Red where the census's reading of the touch
-/// leaves a box's own verdicts on the record.
+/// **Their union certifies**, within 1e-6 of the height and within 1e-3. Red
+/// where the census's reading of the touch leaves a box's own verdicts on the
+/// record.
 #[test]
 fn a_union_of_discs_that_touch_certifies() {
-    certifies(Made::United);
+    certifies(1e-6, Made::United);
+    certifies(1e-3, Made::United);
+}
+
+/// **The union reads alike on both lanes with the second's height the
+/// variable**, whose rim is the edge that crosses the ruling.
+#[test]
+fn a_union_reads_alike_where_the_crossing_rim_moves() {
+    alike(&driven(1e-6, Made::United, Tall::Second));
 }
 
 /// **The first less the second certifies.** Red where the boolean's reading of
-/// the touch does.
+/// the touch leaves a box's own verdicts on the record.
 #[test]
 fn a_disc_less_one_that_touches_it_certifies() {
-    certifies(Made::FirstLessSecond);
+    certifies(1e-6, Made::FirstLessSecond);
 }
