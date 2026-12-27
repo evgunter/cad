@@ -533,7 +533,7 @@ fn a_posed_readings_value_meets_its_formulas_enclosure() {
         fn(S, S) -> S,
         fn(Interval, Interval) -> Interval,
     );
-    let rows: [Row; 8] = [
+    let rows: [Row; 9] = [
         (
             "difference_dot",
             r::difference_dot::<S>,
@@ -569,6 +569,11 @@ fn a_posed_readings_value_meets_its_formulas_enclosure() {
             "unit_along",
             r::read_unit_along::<S>,
             r::read_unit_along::<Interval>,
+        ),
+        (
+            "cross_of_units",
+            r::read_cross_of_units::<S>,
+            r::read_cross_of_units::<Interval>,
         ),
     ];
     let mut checked = 0;

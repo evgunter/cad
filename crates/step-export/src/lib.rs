@@ -66,6 +66,7 @@
 //! |---|---|---|
 //! | `Plane` | `PLANE` | yes, identity |
 //! | `Cylinder` | `CYLINDRICAL_SURFACE` | yes, identity |
+//! | `EllipticCylinder` | `SURFACE_OF_LINEAR_EXTRUSION` of its section `ELLIPSE` along its unit axis | yes, identity |
 //! | `Cone` | `CONICAL_SURFACE` (apex placement, `radius = 0`) | yes as a LOCUS; `v` differs by the fixed factor cos α (STEP's `v` is axial, the kernel's is slant arc length) — invisible without pcurves |
 //! | `Sphere` | `SPHERICAL_SURFACE` | yes, identity |
 //! | `Spheroid` | `SURFACE_OF_REVOLUTION` of its half meridian, a rational cubic `B_SPLINE_CURVE_WITH_KNOTS` | yes as a LOCUS, to the rounding of the control points and weights; `u` is the kernel's and `v` is the spline's parameter on `[0, 1]`, not the latitude — invisible without pcurves |
