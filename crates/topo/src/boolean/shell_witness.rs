@@ -350,7 +350,7 @@ fn beside_edges<T: Decide + crate::props::AtRestPolicy>(
             band,
         )
     };
-    let sides = ridden.chain(own);
+    let sides = ridden.take(0).chain(own);
     let same = |a: &Result<BesideLine, _>, b: &Result<_, _>| matches!((a, b), (Ok((x, _)), Ok((y, _))) if x == y);
     // any-climb: pin — two_squares_half_a_side_apart_meet_their_operand_again
     Ok(match climb_agreeing::<T, _, _, _>(sides, read, same) {
