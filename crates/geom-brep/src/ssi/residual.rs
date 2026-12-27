@@ -283,7 +283,10 @@ impl ImplicitForm {
         let axis = match self.whole() {
             Meters::Plane => return None,
             Meters::Sphere { .. } => None,
-            Meters::Cylinder { .. } | Meters::Cone { .. } | Meters::Torus { .. } => Some(axis),
+            Meters::Cylinder { .. }
+            | Meters::Cone { .. }
+            | Meters::Spheroid { .. }
+            | Meters::Torus { .. } => Some(axis),
         };
         Some(Turns {
             centre: [self.origin.x, self.origin.y, self.origin.z],
@@ -336,6 +339,7 @@ impl ImplicitForm {
             Meters::Cylinder { .. } => "cylinder",
             Meters::Cone { .. } => "cone",
             Meters::Sphere { .. } => "sphere",
+            Meters::Spheroid { .. } => "spheroid",
             Meters::Torus { .. } => "torus",
         }
     }
@@ -423,6 +427,10 @@ impl ImplicitForm {
             Meters::Sphere { radius } => {
                 round(within2(radius), &compensated::dot(&g, &g), &Unweighted)
             }
+            Meters::Spheroid { equatorial, polar } => {
+                let squashed = z.squared().scaled(within2(equatorial / polar));
+                round(within2(equatorial), &radial().plus(&squashed), &Unweighted)
+            }
             Meters::Torus { major, minor } => {
                 let (major2, radial) = (within2(major), radial());
                 torus_by_centre(
@@ -464,6 +472,10 @@ impl ImplicitForm {
                 [[across, o, o], [o, across, o], [o, o, along]]
             }
             Meters::Sphere { .. } => [[two, o, o], [o, two, o], [o, o, two]],
+            Meters::Spheroid { equatorial, polar } => {
+                let along = two * (equatorial / polar).sqr();
+                [[two, o, o], [o, two, o], [o, o, along]]
+            }
             Meters::Torus { major, minor } => {
                 // f = s² − 4R²(x² + y²), s = |q|² + R² − r²: ∇²f is
                 // 4s·I + 8·q qᵀ − 8R²·diag(1, 1, 0).
@@ -500,6 +512,7 @@ impl ImplicitForm {
             Meters::Cylinder { .. }
             | Meters::Cone { .. }
             | Meters::Sphere { .. }
+            | Meters::Spheroid { .. }
             | Meters::Torus { .. } => None,
         }
     }

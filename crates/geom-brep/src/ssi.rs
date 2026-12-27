@@ -5981,9 +5981,9 @@ mod ending_tests {
             predicate: geom_core::test_support::StandIn::Reading.erased(),
         });
         let in_band = cause(MarginDiag::value(5e-9));
-        let stalled = || {
+        let undecided = || {
             super::march::MarchTol::of(band())
-                .unsettled(3.0 * band().zero(), super::SettleStop::Stall)
+                .unsettled(3.0 * band().zero(), super::SettleStop::Cap)
         };
         let missed = || {
             super::march::MarchTol::of(band())
@@ -6163,7 +6163,7 @@ mod ending_tests {
                 "seed",
                 SsiError::SeedRefinementFailed {
                     mode: super::StepperMode::Idealized.name(),
-                    unsettled: stalled(),
+                    unsettled: undecided(),
                 },
             ),
             (
@@ -6201,7 +6201,7 @@ mod ending_tests {
                 SsiError::StepRefinementFailed {
                     mode: super::StepperMode::Realized.name(),
                     step_meters: 1e-3,
-                    unsettled: stalled(),
+                    unsettled: undecided(),
                 },
             ),
             (
@@ -6434,7 +6434,7 @@ mod ending_tests {
                 SsiError::EndNotOnLocus {
                     side: bottom,
                     bracket: (0.25, 0.25 + 1e-9),
-                    unsettled: stalled(),
+                    unsettled: undecided(),
                 },
             ),
             (
@@ -6487,7 +6487,7 @@ mod ending_tests {
                     in_band: 0,
                     unsettled: 1,
                     off_domain: 0,
-                    reading: Some(stalled().verdict),
+                    reading: Some(undecided().verdict),
                 },
             ),
             (
