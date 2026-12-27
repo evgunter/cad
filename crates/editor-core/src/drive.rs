@@ -584,10 +584,9 @@ impl Default for DriveConfig {
 /// [`crate::resolve::RunStatus::NotAsked`]: [`drive`] asks for whole runs.
 /// [`drive`] refuses [`DriveRefusal::Stopped`] for any run of its that
 /// stopped short, and [`DriveRefusal::WitnessDoesNotBuild`] unless every
-/// node it keeps of the witness's `order` is `Ok` and left no question
-/// unanswered, so no row it reads this from
-/// is of a prefix. A consumer that takes
-/// [`VerdictVector::of`] over some other evaluation can see either.
+/// node it keeps of the witness's `order` is `Ok`, so no row it reads this
+/// from is of a prefix. A consumer that takes [`VerdictVector::of`] over some
+/// other evaluation can see either.
 ///
 /// # Errors
 ///
@@ -1526,8 +1525,9 @@ pub(crate) fn witness_build(
 /// [`DriveRefusal::WitnessDoesNotBuild`] for a finished `f64` build
 /// with a node that is not usable, naming the first in evaluation
 /// order ([`first_unusable`]), or else one with a question that no
-/// reading answers ([`OpenQuestion::ends_the_drive`]) at a node that a certificate reads
-/// ([`certifies`]) and that an axis of the box moves (`varies`, [`moves`]):
+/// reading answers ([`OpenQuestion::ends_the_drive`]) at a node that a
+/// certificate reads ([`certifies`]) and that an axis of the box moves
+/// (`varies`, [`moves`]):
 /// no leaf certifies over such a node, so the drive says so once, before any.
 /// `None` where there is neither.
 pub(crate) fn does_not_build(
@@ -4276,10 +4276,11 @@ mod tests {
     /// with one verdict of its own, and the block built over the leaf or
     /// failing there on the witness's record. Unread over the leaf it is a
     /// question left undecided, as an escalation is, and the leaf is split,
-    /// whatever the witness holds; a block that failed says why instead. Answered alike in both runs it is no
-    /// difference. Answered over the leaf and otherwise at the witness it
-    /// turned, unread at the witness included: a split cannot change the
-    /// witness, so that leaf is refused, naming the pair.
+    /// whatever the witness holds; a block that failed says why instead.
+    /// Answered alike in both runs it is no difference. Answered over the leaf
+    /// and otherwise at the witness it turned, unread at the witness included:
+    /// a split cannot change the witness, so that leaf is refused, naming the
+    /// pair.
     ///
     /// Red with an unread candidate read as one that stands (the split
     /// leaves are refused as flips), with a witness's unread one split, and

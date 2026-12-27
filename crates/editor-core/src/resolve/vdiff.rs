@@ -345,7 +345,8 @@ impl Comparison {
     /// **Where the records part, where nothing turned**
     /// ([`Self::turned`]): the branch's parting, else the checks', else a
     /// moved check; `None` where a decision turned, one part first
-    /// differs at a candidate that the new run left unread, or the two records are equal.
+    /// differs at a candidate that the new run left unread, or the two records
+    /// are equal.
     #[must_use]
     pub fn parted(&self) -> Option<PartedAt> {
         match (self.branch, self.checks) {
