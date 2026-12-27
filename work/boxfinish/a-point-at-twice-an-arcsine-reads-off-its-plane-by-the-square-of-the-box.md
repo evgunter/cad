@@ -51,9 +51,8 @@ stopper of nine poses at ±1e-3 or five at ±1e-6.
    with its premise written by the construction and read off no box.
 
 They land together: none certifies a document measured here alone. The prototypes of the three certify the
-box and the ball over ±1e-6 for −, ∩ and ∪, with the premise written and no value read. Main certifies − over ±5e-7 already,
-and the prototypes leave it undecided at ±1e-5 (measured with the premise read over the box), so what they buy there
-is a factor of between 2 and 20 in width.
+box and the ball over ±1e-6 for −, ∩ and ∪, with the premise written and no value read. What they buy there, and on a
+second document, is in the tables of 2026-12-27 below.
 
 **Review: DUAL tier, letter M.** A wrong fold is a false certificate in every document that reaches it.
 
@@ -88,3 +87,28 @@ a fold and a kept atom together is not proved.
 **A quarter turn came in beside them**: `atan2(Y, 0) = ±π/2` for a `Y` with a sign by its form. A lane that searches
 over a box traced a rounded corner whose arc starts at `min(atan2(r², 0), 0)` and found nothing to fold it. A radius
 that is boxed itself has no sign in its form and stays as it was.
+
+## What the folds buy (2026-12-27)
+
+**Measured** at ε 1e-9, one leaf, release, on main as of PR 11768's head `9f0db1fcd5d` with PR 11740 at `12686d20248` and
+the folds; "off" is the dial `trig_of_asin` shut, and nothing else.
+
+| ± | box and ball, −, folds on | off | flared rod, folds on | off |
+|---|---|---|---|---|
+| 6e-7, 7e-7 | certifies | refused | not run | not run |
+| 1e-6 | certifies | refused | certifies | certifies |
+| 2e-6, 3e-6 | refused at 2e-6 | refused at 2e-6 | certifies | certifies |
+| 4e-6, 5e-6 | not run | not run | certifies | refused |
+| 7e-6 | not run | not run | refused | refused |
+| 1e-5 | refused | refused | refused | refused |
+
+∩ and ∪ of the box and the ball answer as − does, at 6e-7, 7e-7, 1e-6, 2e-6, 1e-5, 1e-4 and 1e-3. The rod is the document
+of `a_flared_rod_certifies_over_a_box_on_its_radius`: a rod of radius 1 ± and length 2 with a 60° flare of tube radius 0.5.
+
+**The box and ball need the read door's third method too, or did on the main before.** PR 10478 places a corner's divider
+beside the ball at an eighth of a turn, and with the folds the margin that is left is `u − |u|`, `u` positive over the
+whole box. That is no identity and the tier may not prove it. The read door's first two methods read the expression as it
+was built and its plain form, and neither is that short. PR 11768 reads the early form.
+
+**An eighth of a turn's cosine, read as `√2/2` where rule H reads `sin(π/6)`,** was needed on that earlier main and moves
+none of the widths above on this one, so it is not in the unit.

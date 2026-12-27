@@ -40,7 +40,7 @@ distance between the two axes. A joint's line is placed from the line
 through the two axes, which turns freely as they near each other. The pipe
 of two nearly equal bends refused by the same loss, until PR 10588, in the
 section circle's reading. Here it is in `geom_brep::tangent_locus`, for
-the square's cylinders, and in `geom_brep::shared_ruling`, for the
+the square's cylinders, and in `geom_brep`'s `shared_ruling`, for the
 hexagon's cones. PR 10588 changes neither.
 
 ## A corner just past the band
@@ -71,8 +71,8 @@ alike to within the certificate's own width.
 ## What would close it
 
 Readings that are well posed there. The joint of two walls that nearly
-coincide is placed where the edge is, as `geom_brep::section_circle_at`
-does for a pipe (PR 10588), and the at-rest gate reads the imported
+coincide is placed where the edge is, as a pipe's is: `geom_brep::shared_curves`
+lists its circle at the printed place (`SharedCurve::as_printed`, PR 10588), and the at-rest gate reads the imported
 body as it read the native one. The three may be split.
 
 Done when each body above re-imports with its volume at its ε, and the

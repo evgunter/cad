@@ -2,11 +2,12 @@
 id: two-crossing-cylinders-gap-rounds-over-their-axes-sine
 kind: issue
 title: Two crossing cylinders' gap is divided by their axes' sine and read uncharged, so near parallel its rounding passes the admission floor
-status: open
+status: dispatched
 opened: 2026-12-24
 priority: P1
 cost: M
 parent: site-rounding-charges-owed-a-re-posing
+branch: oneround/crossing-lines-gap
 ---
 
 

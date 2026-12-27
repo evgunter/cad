@@ -112,7 +112,7 @@ pub use gap::GapSweepRead;
 use geom::{Curve3, NurbsCurve3, Surface, SurfaceKind};
 use geom_core::k_stats::{Pick, steer, steer_at};
 use geom_core::scalar_map::MapScalar as _;
-use geom_core::solved::Reach;
+use geom_core::solved::{Reach, Room};
 use geom_core::{
     Band, Decide, Decided, Indeterminate, Margin, MarginDiag, Point3, Real, Sign, Vec3,
 };
@@ -148,7 +148,7 @@ pub mod winds;
 
 pub use closed_door::{ClosedDoor, ClosedSection, DoorReach};
 pub use coaxial::{
-    CoaxialTangent, TouchSite, coaxial_tangent, coaxial_tangent_circle_by, coaxial_tangent_kinds,
+    CoaxialRead, CoaxialTangent, TouchSite, coaxial_tangent, coaxial_tangent_kinds,
     coaxial_touch_sites,
 };
 pub use cone_torus::{ApexContact, ConeTorusPose, ConeTorusRefusal, KtQuestion, KtStance};
@@ -4884,6 +4884,9 @@ impl<T: Decide> CarriedComponent<T> {
             // The arc to the foot in metres: the residual, a projection
             // onto the unit tangent, lengthened by the pure number
             // `1 / fall ≥ 1`. A length scaled by a dimensionless factor.
+            // Another candidate's differs by the reach to first order alone,
+            // since its fall is another too: in the band, by some 1e-8 of the
+            // reach at a metre's radius.
             let to_foot = geom_core::solved::decide_lengthened(
                 SectionSiteRead::SiteFootAlong,
                 Margin::of(along.abs() / fall),
@@ -4999,7 +5002,9 @@ impl<T: Decide> CarriedComponent<T> {
             // `foot_along` decides what it reads there.
             Err(_) => return Ok(witness),
         };
-        let window = self.pad + band.escalate();
+        // A smaller box may have a shorter pad: a steer refuses nothing, so
+        // whether its refusal is final is not read.
+        let window = Room::at_every_box(self.pad + band.escalate());
         // Either place is read by `foot_along`, so which one is no reading.
         let pick = foot.read_by(|at, along| {
             let moved = Margin::of(-(self.carrier.eval(at) - self.carrier.eval(t)).norm());
@@ -5474,7 +5479,9 @@ fn clear_of<T: Decide>(
     }
     // The foot the witness stands for lies within twice the zero of it, and
     // the foot's own candidates within their reach of that.
-    let of_witness = 2.0 * band.zero();
+    let of_witness = Room::at_every_box(2.0 * band.zero());
+    // Metered at the greatest speed over the gap, a gap moves by the reach to
+    // first order alone: in the band, some 1e-8 of it more at a metre's radius.
     let past = |meter| span.end_gap(t, end, meter).plus_reach_in(of_witness, along);
     let far = decide_nonzero_reported(SectionSiteRead::SiteInSpanPast, past(GapMeter::Clear), band)
         .map_err(|e| SiteRefusal::undecided(e.erased()))?;
@@ -6117,7 +6124,7 @@ mod wiring {
             let read = shared.site(site, band());
             assert!(
                 matches!(&read, Err(SiteRefusal::Escalated(e))
-                    if e.predicate == Some(super::SectionSiteRead::SiteAtNode.erased())),
+                    if e.predicate == super::SectionSiteRead::SiteAtNode.erased()),
                 "{order:?}: between two arcs of one node: {read:?}"
             );
             let at = shared.site(Point3::origin(), band());
@@ -6171,7 +6178,7 @@ mod wiring {
         };
         let got = component.reads(Point3::new(2000.5, 0.0, 0.0), band());
         assert!(
-            matches!(&got, Err(super::SiteRefusal::Escalated(d)) if d.predicate == Some(crate::pair_section::SectionSiteRead::SiteFootAlong.erased())),
+            matches!(&got, Err(super::SiteRefusal::Escalated(d)) if d.predicate == crate::pair_section::SectionSiteRead::SiteFootAlong.erased()),
             "{got:?}"
         );
     }
@@ -6311,7 +6318,7 @@ mod wiring {
             band(),
         );
         assert!(
-            matches!(&got, Err(super::SiteRefusal::Escalated(d)) if d.predicate == Some(crate::pair_section::SectionSiteRead::SiteFootAlong.erased())),
+            matches!(&got, Err(super::SiteRefusal::Escalated(d)) if d.predicate == crate::pair_section::SectionSiteRead::SiteFootAlong.erased()),
             "{got:?}: the foot at {t} (reach {along:e})"
         );
     }
@@ -6467,7 +6474,7 @@ mod wiring {
         for w in [1e-3, 1e-1] {
             assert_eq!(
                 placed(w, Some(geom_core::solved::Reach::metres(0.0))),
-                Err(Some(super::SectionSiteRead::SiteFootAlong.erased())),
+                Err(super::SectionSiteRead::SiteFootAlong.erased()),
                 "±{w:e}, a reach of zero"
             );
         }
@@ -6507,7 +6514,7 @@ mod wiring {
         component.span = (t - 0.5 * along, 1.0);
         let got = component.within_span(t, Some(geom_core::solved::Reach::metres(along)), band());
         assert!(
-            matches!(&got, Err(super::SiteRefusal::Escalated(d)) if d.predicate == Some(crate::pair_section::SectionSiteRead::SiteInSpanPastStraddle.erased())),
+            matches!(&got, Err(super::SiteRefusal::Escalated(d)) if d.predicate == crate::pair_section::SectionSiteRead::SiteInSpanPastStraddle.erased()),
             "{got:?}: the foot at {t} (reach {along:e})"
         );
     }

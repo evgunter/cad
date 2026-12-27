@@ -721,7 +721,7 @@ fn line_drifting_off_a_walls_axis(drift: f64) -> Result<(), BooleanError> {
     };
     let line = geom::Curve3::Line(geom::Line {
         origin: Point3::new(1.0, 0.0, 0.0),
-        dir: geom_core::UnitVec3::squared(Vec3::new(drift, 0.0, 1.0)),
+        dir: geom_core::UnitVec3::along(Vec3::new(drift, 0.0, 1.0)),
     });
     crate::boolean::reduce::crossing_mapped(&line, (0.0, 1.0), &wall, band()).map(|_| ())
 }
@@ -2171,6 +2171,7 @@ fn quoting(kind: BooleanErrorKind, diag: Indeterminate) -> Vec<BooleanError> {
         | BooleanErrorKind::TouchesItself
         | BooleanErrorKind::SolidsOverlap
         | BooleanErrorKind::JoinedRestUnread
+        | BooleanErrorKind::JoinedTouchUnsettled
         | BooleanErrorKind::ToolSeatUnread
         | BooleanErrorKind::ToolFuseRefused
         | BooleanErrorKind::ClassificationInvariant
@@ -2235,7 +2236,7 @@ fn offering_arms() -> std::collections::BTreeSet<(String, bool)> {
             let diag = Indeterminate {
                 margin: MarginDiag::value(m),
                 band,
-                predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
                 terminal_sliver: false,
             };
             for err in quoting(kind, diag) {

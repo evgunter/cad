@@ -13,7 +13,7 @@
 //!
 //! A posed reading of [`Real`](crate::Real) (one that is more than one
 //! operation: `difference_dot`, `harmonic_belly`, `quartic_sign_algebra`,
-//! `sin_of_a_twelfth`, `nearest_rotation`, `nearest_unit`) is a
+//! `sin_of_a_twelfth`, `nearest_rotation`, `nearest_unit`, `unit_along`) is a
 //! [`SymOp::Reading`](crate::sym::SymOp::Reading) node: its payload names
 //! the reading ([`Posed`](crate::sym::scalar::Posed)), its one child is
 //! the plain formula's node (the real the algebra reads, so every walk
@@ -33,11 +33,12 @@ use crate::spline::SpanLocate;
 ///
 /// Each [`Real`] operation numbers its node by the function `T`'s own
 /// run calls, so a `Sym<T>` run's numbers are a `T` run's bit for bit.
-/// Only its decisions ([`crate::Decide`]) behave differently: a margin
-/// whose expression is identically zero answers `Zero` without
-/// consulting the enclosure, and over a box a margin the value leaves
-/// undecided, or reads as invalid, is read on the value's enclosure met
-/// with its expression's (the read door, [`super::read`]; E12).
+/// What is read of a value differs, in two ways (E12): a margin whose
+/// expression is identically zero answers `Zero` without consulting the
+/// enclosure, and over a box a value that moves is read through its
+/// expression (the read door, [`super::read`]): its ends and its
+/// validity are its number's enclosure met with its expression's, and a
+/// margin the number leaves undecided or reads as invalid is read there.
 ///
 /// The fields are private to this module, so a node is paired only with
 /// the number [`number`] makes for it, an input's, or one of the named
@@ -142,11 +143,14 @@ pub(super) enum Posed {
     SlopeSin = 32,
     /// [`Real::slope_sin_cos`]'s cosine, over the slope.
     SlopeCos = 33,
+    /// [`Real::unit_along`]'s three entries over `v`: the first's payload,
+    /// the others the two after it.
+    UnitAlong = 34,
 }
 
 impl Posed {
     /// Every reading, in the order of their payloads.
-    const ALL: [Self; 21] = [
+    const ALL: [Self; 22] = [
         Self::DifferenceDot,
         Self::HarmonicBelly,
         Self::QuarticDisc,
@@ -168,6 +172,7 @@ impl Posed {
         Self::NearestRotation,
         Self::SlopeSin,
         Self::SlopeCos,
+        Self::UnitAlong,
     ];
 
     /// The reading `payload` names, and which of its entries.
@@ -181,7 +186,7 @@ impl Posed {
     /// How many payloads the reading takes, one an entry.
     const fn entries(self) -> u64 {
         match self {
-            Self::NearestUnit => 3,
+            Self::NearestUnit | Self::UnitAlong => 3,
             Self::NearestRotation => 9,
             Self::DifferenceDot
             | Self::HarmonicBelly
@@ -294,6 +299,7 @@ pub(super) fn number<T: Real>(op: SymOp, payload: u64, x: &[T]) -> Option<T> {
             (Posed::QuarticDepth, _) => pair(Pair::Quartic, x)[1],
             (Posed::SinOfATwelfth, _) => T::sin_of_a_twelfth(),
             (Posed::NearestUnit, r) => T::nearest_unit([x[0], x[1], x[2]])[r],
+            (Posed::UnitAlong, r) => T::unit_along([x[0], x[1], x[2]])[r],
             (Posed::NearestRotation, i) => {
                 let (a, b, c) = dot_of(x);
                 T::nearest_rotation([a, b, c])[i / 3][i % 3]
@@ -750,6 +756,17 @@ impl<T: Real> Sym<T> {
         })
     }
 
+    /// [`Real::unit_along`]: three readings over the plain quotient's
+    /// entries, all numbered by one call.
+    pub(super) fn posed_unit_along(v: [Self; 3]) -> [Self; 3] {
+        let plain = crate::real::plain_unit_along(v);
+        let value = T::unit_along(v.map(|x| x.value));
+        core::array::from_fn(|r| {
+            let payload = Posed::UnitAlong as u64 + r as u64;
+            Self::minted(Self::reading_node(payload, plain[r], &v), value[r], &v)
+        })
+    }
+
     /// [`Real::axis_foot`]: four readings over the plain formulas, all
     /// numbered by one call.
     pub(super) fn posed_axis_foot(
@@ -1056,13 +1073,7 @@ impl<T: Decide> Decide for Sym<T> {
     /// door (E12); the number's own where the value does not move or the
     /// door gives none.
     fn reach_over(self) -> crate::solved::Reach {
-        self.over_its_box()
-            .and_then(|over| super::read::bracket(self.node(), over))
-            .and_then(crate::Bounds::ends)
-            .map_or_else(
-                || self.own_number().reach_over(),
-                |ends| crate::solved::Reach::metres(ends.hi()),
-            )
+        self.read_as(Decide::reach_over, Decide::reach_over)
     }
 
     fn sign_within(self, against: impl Into<Against>) -> Result<SettledSign, OpenSign> {
@@ -1243,6 +1254,16 @@ pub(super) mod readings {
 
     pub(in crate::sym) fn plain_unit<T: Real>(x: T, y: T) -> T {
         x + y * c(4.0) + x * y * c(9.0)
+    }
+
+    /// A vector of any length for the read of a direction.
+    fn long<T: Real>(x: T, y: T) -> [T; 3] {
+        [x + c(2.0), y, x * y]
+    }
+
+    pub(in crate::sym) fn read_unit_along<T: Real>(x: T, y: T) -> T {
+        let [a, b, d] = T::unit_along(long(x, y));
+        a + b * c(4.0) + d * c(9.0)
     }
 
     /// `τ`, which a `Sym` spells `2·π`: exact, so no reading.
