@@ -17,11 +17,12 @@
 //! Every classifying door — [`decide`], [`decide_reported`],
 //! [`decide_flagged`], [`decide_magnitude`], the
 //! gates ([`decide_positive`], [`decide_negative`], [`decide_nonzero`]),
-//! the one-sided doors ([`decide_bound`], [`decide_bound_flagged`]), the
-//! band's own ([`decide_past`]), a lower bound's ([`decide_apart`]), and
+//! the one-sided doors ([`decide_bound`], [`decide_bound_reaching`],
+//! [`decide_bound_flagged`]), the band's own ([`decide_past`]), a lower
+//! bound's ([`decide_apart`]), and
 //! the least-band doors [`prove`] (a proof's inequality, logged) and
 //! [`respell`] and [`steer`] (a pick off the record, unlogged) —
-//! delegates to one private body, `classify_as`. The name write and the verdict
+//! delegates to one private body, `classify_saying`. The name write and the verdict
 //! push therefore happen in exactly one place, so no door can carry one
 //! channel and miss the other, and the doors classify identically
 //! because they are the same code and not because several bodies are
@@ -252,7 +253,7 @@ use core::mem::ManuallyDrop;
 use crate::decision::{Mint, Names, Predicate};
 use crate::predicate::{
     Against, Band, Decide, Decided, DistanceFloor, FloorTerms, Indeterminate, Margin, MarginDiag,
-    MarginTerms, OneSign, OpenSign, SettledSign, Sign, SizedPass, UpperBound,
+    MarginTerms, OpenSign, SettledSign, Sign, SizedPass, UpperBound,
 };
 use crate::real::Real;
 // Only `Probe`'s impls name this.
@@ -648,15 +649,9 @@ impl Drop for Named {
     }
 }
 
-/// The one classification body, and the one place a door reads a margin.
-/// [`classify`] is this with the escalation left as classified,
-/// [`classify_bound`] with the band read as a claim's and [`decide_past`]
-/// with it read for its far edge; a row whose
-/// refusal quotes another reading of the same decision
-/// ([`decide_across`]'s far row, which quotes the bracket's floor) has it
-/// minted as `quote` restates it. `quote` keeps the predicate, the band
-/// and the classifier's verdict on subdivision, and the verdict channel
-/// never sees it.
+/// **One margin read as itself**: [`classify_as`] over the margin's own
+/// decision, which most doors are. [`classify`] is this with the escalation
+/// left as classified ([`classify_saying`] says which door reads by which).
 fn classify_quoting<T: Decide, A: MarginTerms>(
     name: Predicate,
     margin: Margin<T, A>,
@@ -666,12 +661,38 @@ fn classify_quoting<T: Decide, A: MarginTerms>(
     classify_as(name, || margin.sign_within(against), quote)
 }
 
-/// [`classify_quoting`]'s body, over the reading `read` of the decision's
-/// margin.
+/// [`classify_saying`], its verdict the reading's own sign.
 fn classify_as(
     name: Predicate,
     read: impl FnOnce() -> Result<SettledSign, OpenSign>,
     quote: impl FnOnce(Indeterminate) -> Indeterminate,
+) -> Result<Decided, Indeterminate> {
+    classify_saying(name, read, quote, |decided| decided.sign)
+}
+
+/// **The one classification body**: every door's name, record and outcome
+/// are written here.
+///
+/// A door comes by one of three ways, each the next with one thing fixed:
+///
+/// - [`classify_quoting`], for a door that reads one margin and records its
+///   sign;
+/// - [`classify_as`], for one whose reading is more than a margin's
+///   ([`decide_past`], [`decide_measured`]) and whose verdict is still its
+///   sign;
+/// - this, for one whose verdict is an answer and not the margin's sign
+///   ([`classify_bound`]'s claim).
+///
+/// `read` is the reading. `quote` restates the refusal where a row's quotes
+/// another reading of the same decision ([`decide_across`]'s far row, which
+/// quotes the bracket's floor): it keeps the predicate, the band and the
+/// classifier's verdict on subdivision, and the verdict channel never sees
+/// it. `said` is the sign that the record holds for what was decided.
+fn classify_saying(
+    name: Predicate,
+    read: impl FnOnce() -> Result<SettledSign, OpenSign>,
+    quote: impl FnOnce(Indeterminate) -> Indeterminate,
+    said: impl FnOnce(&Decided) -> Sign,
 ) -> Result<Decided, Indeterminate> {
     // The name is SCOPED to this classification: it is restored on the
     // way out, so a decision taken outside any named door (a bare
@@ -715,7 +736,7 @@ fn classify_as(
         Ok(decided) => {
             record_verdict(Verdict {
                 predicate: name,
-                sign: decided.sign,
+                sign: said(&decided),
                 role: current_role(),
             });
             Ok(decided)
@@ -2415,9 +2436,9 @@ pub fn asked_bare<A: Answer, E>(
 /// recorder, classifies `margin` against `band`, and names any
 /// indeterminate outcome. Every deciding crate routes its predicates
 /// through this function (directly or via a thin crate-local wrapper).
-/// Outside [`Probe`] a margin's sign is read inside the one private
-/// `classify_quoting` these doors delegate to, and nowhere else. That is
-/// what makes the funnel greppable.
+/// Outside [`Probe`] a margin's sign is read inside the one private body
+/// that these doors delegate to (`classify_saying`), and nowhere else. That
+/// is what makes the funnel greppable.
 ///
 /// The margin is a [`Margin<T>`] **by signature** (D4's margin
 /// dimensional convention, clause (i)): the caller states its
@@ -2496,10 +2517,11 @@ pub enum Kept {
 /// **How it reads.** Once, by each scalar's one classifier, against the
 /// band with its allowed side read as Zero
 /// ([`Against`]), and by no comparison of this
-/// door's. Where [`decide`] would answer, the sign is `decide`'s; where
-/// the claim holds and `decide` would not answer, it is `Zero`; what stays
-/// undecided is `decide`'s own refusal, whose
-/// [`Indeterminate::terminal_sliver`] is then a sliver past the bound.
+/// door's. Where [`decide`] would answer, this answers as its sign says:
+/// `Negative` fails, and the other two hold. Where `decide` would not and the
+/// claim holds, this answers besides. What stays undecided is `decide`'s own
+/// refusal, whose [`Indeterminate::terminal_sliver`] is then a sliver past
+/// the bound.
 ///
 /// **What it leaves** is what one decision leaves at every instrument: one
 /// verdict or one escalation under `name`, one sample at a probe build,
@@ -2511,10 +2533,15 @@ pub enum Kept {
 /// tally of how much of ε a zero uses, and `margin_watch` reads it as
 /// one hit at that margin.
 ///
-/// **So `Holds` is logged by either sign**, and a node that places
-/// something and read this door would part from its witness
-/// (ERROR-DESIGN E6) over a box that reaches the bound; a claim checks
-/// and places nothing, and is not in that comparison.
+/// **The verdict is the answer**: `Zero` where the claim holds, and
+/// `Negative` where it fails. So a box that reaches the bound leaves what its
+/// members leave, on whichever side of it they stand.
+///
+/// It takes a length read at the scalar alone. One read at a solved place is
+/// [`decide_bound_reaching`]'s. No other bound's margin is taken, since none
+/// is read rightly here: one that says no more than a side of a length
+/// (`Margin::at_most`, `Margin::at_least`) shows a claim by one end, and a
+/// decision over two ends asks both.
 ///
 /// # Errors
 ///
@@ -2528,9 +2555,29 @@ pub fn decide_bound<T: Decide, N: Names>(
     classify_bound(name.predicate(), within, band).map_err(|e| name.escalation(e, Mint(())))
 }
 
+/// **[`decide_bound`] of a length read at a solved place, at every candidate
+/// within `reach` of it** ([`Margin::either_way`]): the claim holds, or
+/// fails, where it does at all of them. The refusal is final only where every
+/// length within the reach of this one is a sliver past the bound. `None` is
+/// a place with no other candidate, read as itself.
+///
+/// # Errors
+///
+/// [`decide_bound`]'s, over the two ends of the reach.
+pub fn decide_bound_reaching<T: Decide, N: Names>(
+    name: N,
+    within: Margin<T>,
+    reach: Option<crate::solved::Reach>,
+    band: Band,
+) -> Result<Kept, N::Escalation> {
+    classify_bound(name.predicate(), within.either_way(reach), band)
+        .map_err(|e| name.escalation(e, Mint(())))
+}
+
 /// [`decide_bound`] on the finding lane: for a comparand whose ledger row
 /// says that no construction door fits it, as [`decide_flagged`] is
-/// [`decide`]'s. The obligation is [`decide_flagged`]'s.
+/// [`decide`]'s. It takes the bare length for that reason: a margin is what
+/// a construction door makes. The obligation is [`decide_flagged`]'s.
 ///
 /// # Errors
 ///
@@ -2547,16 +2594,21 @@ pub fn decide_bound_flagged<T: Decide, N: Names>(
 }
 
 /// The one-sided doors' body, over the one classification body.
-fn classify_bound<T: Decide>(
+fn classify_bound<T: Decide, A: MarginTerms>(
     name: Predicate,
-    within: Margin<T>,
+    within: Margin<T, A>,
     band: Band,
 ) -> Result<Kept, Indeterminate> {
-    let claim = Against::a_claim(band);
-    classify_quoting(name, within, claim, |source| source).map(|decided| match decided.sign {
+    let kept = |decided: &Decided| match decided.sign {
         Sign::Positive | Sign::Zero => Kept::Holds,
         Sign::Negative => Kept::Fails,
-    })
+    };
+    let said = |decided: &Decided| match kept(decided) {
+        Kept::Holds => Sign::Zero,
+        Kept::Fails => Sign::Negative,
+    };
+    let read = || within.sign_within(Against::a_claim(band));
+    classify_saying(name, read, |source| source, said).map(|decided| kept(&decided))
 }
 
 /// **Which side of the band's far edge a length lies on** ([`decide_past`]).
@@ -2780,58 +2832,6 @@ pub fn decide_apart<T: Decide, A: FloorTerms, N: Names>(
             })
         }
     })
-}
-
-/// **Whether a signed length is negative, for every candidate within `reach`
-/// of the one it was read at**, against zero and positive together: decided
-/// and logged under `name` as [`decide`] logs, `Zero` for the rest. `None` is
-/// a length with no other candidate, read once.
-///
-/// It answers where the sign would not be told: a length on the other side of
-/// zero is not negative, in the band or past it.
-///
-/// # Errors
-///
-/// The band's escalation, over the two ends where the candidates do not
-/// answer alike. It is final exactly where the length alone lies in the
-/// negative side of the band.
-pub fn decide_whether_negative<T: Decide, N: Names>(
-    name: N,
-    length: Margin<T>,
-    reach: Option<crate::solved::Reach>,
-    band: Band,
-) -> Result<bool, N::Escalation> {
-    decide_one_sign(name, length, reach, OneSign::Negative, band)
-}
-
-/// **Whether a signed length is positive, for every candidate within `reach`
-/// of the one it was read at**, against zero and negative together:
-/// [`decide_whether_negative`]'s mirror. [`decide_positive`] is a gate, which
-/// refuses what is not positive; here that is an answer.
-///
-/// # Errors
-///
-/// As [`decide_whether_negative`]'s, on the positive side.
-pub fn decide_whether_positive<T: Decide, N: Names>(
-    name: N,
-    length: Margin<T>,
-    reach: Option<crate::solved::Reach>,
-    band: Band,
-) -> Result<bool, N::Escalation> {
-    decide_one_sign(name, length, reach, OneSign::Positive, band)
-}
-
-fn decide_one_sign<T: Decide, N: Names>(
-    name: N,
-    length: Margin<T>,
-    reach: Option<crate::solved::Reach>,
-    asked: OneSign,
-    band: Band,
-) -> Result<bool, N::Escalation> {
-    let read = || length.of_one_sign(asked, reach, band.into());
-    classify_as(name.predicate(), read, |source| source)
-        .map(|decided| decided.sign == asked.sign())
-        .map_err(|e| name.escalation(e, Mint(())))
 }
 
 /// **Whether a distance is zero, held from above and measured below**: the
@@ -5044,9 +5044,7 @@ pub enum SampleOutcome {
     /// **Short of the band's escalation**, asked for nothing else
     /// ([`decide_past`]): a zero, or in the sliver band, where the length
     /// answers and its sign would not. The threshold it was read against is
-    /// the escalation, so it is evidence about K. So is a length in the band
-    /// on the side that a question of one sign does not ask for
-    /// ([`decide_whether_negative`]).
+    /// the escalation, so it is evidence about K.
     Within,
     /// **A lower bound on a distance that is not past the band**
     /// ([`decide_apart`]), wherever short of it: an answer that rests on no
@@ -5253,12 +5251,9 @@ pub(crate) fn one_sample(
             && let Some(sink) = s.borrow_mut().as_mut()
             && let Some(mut kept) = sink.get(mark + rests_on).copied()
         {
-            kept.outcome = match &outcome {
-                Err(e) => SampleOutcome::of_undecided(e),
-                // An answer that rests on a margin in the band.
-                Ok(_) if kept.outcome == SampleOutcome::Indeterminate => SampleOutcome::Within,
-                Ok(_) => kept.outcome,
-            };
+            if let Err(e) = &outcome {
+                kept.outcome = SampleOutcome::of_undecided(e);
+            }
             sink.truncate(mark);
             sink.push(kept);
         }
@@ -5978,9 +5973,10 @@ mod tests {
         );
     }
 
-    /// **A claim logs one decision**, under its site's name: the sign the
-    /// margin has, `Zero` where it holds with no sign of its own, and an
-    /// escalation where the claim is undecided.
+    /// **A claim logs one decision**, under its site's name: its answer,
+    /// `Zero` where it holds on whichever side of the bound and `Negative`
+    /// where it fails, and an escalation where it is undecided. Red where the
+    /// margin's own sign is logged.
     #[test]
     fn a_claim_logs_one_decision() {
         let eps = Tol::witness().eps();
@@ -5993,7 +5989,7 @@ mod tests {
         };
         assert_eq!(
             log(40.0),
-            (vec![(StatsAsked::Claim.erased(), Sign::Positive)], 0)
+            (vec![(StatsAsked::Claim.erased(), Sign::Zero)], 0)
         );
         assert_eq!(
             log(3.0),
