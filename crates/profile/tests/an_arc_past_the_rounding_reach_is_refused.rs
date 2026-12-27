@@ -235,6 +235,70 @@ fn a_tolerance_is_named_only_where_it_would_read_the_arc() {
     }
 }
 
+/// **A length past the bound is the cause named, whatever else is read of the
+/// arc**: a table's ellipse arc with one end 5ε off it is undecided within the
+/// bound, and past the bound it is refused for its length, a full turn too.
+#[test]
+fn an_ellipse_arcs_length_is_named_ahead_of_its_ends() {
+    let (bound, _) = bound();
+    let off = 5.0 * tol().eps();
+    let read = |r: f64, sweep: f64| {
+        let (u, v) = (r / 2.0, r);
+        let arc = Segment::Ellipse(Ellipse2 {
+            centre: Point2::new(0.0, 0.0),
+            principal: UnitVec2::exact_x(),
+            semi_u: u,
+            semi_v: v,
+            sweep,
+        });
+        let start = (Point2::new(u + off, 0.0), arc);
+        let rest = [
+            (Point2::new(0.0, v), Segment::Line),
+            (Point2::new(0.0, 0.0), Segment::Line),
+        ];
+        let whole = sweep > 6.0;
+        let loop_ = core::iter::once(start).chain(rest.into_iter().filter(|_| !whole));
+        table(<ProfileLoop<f64> as RawLoop<f64>>::new(loop_))
+    };
+    for sweep in [core::f64::consts::FRAC_PI_2, core::f64::consts::TAU] {
+        let within = read(0.9 * bound, sweep);
+        assert!(
+            matches!(within, Err(ProfileError::Escalated { .. })),
+            "within the bound: {within:?}"
+        );
+        let past = read(1.5 * bound, sweep);
+        assert!(
+            matches!(&past, Err(ProfileError::ArcPastRoundingReach { past, .. })
+                if past.what == Kept::SemiAxis),
+            "past the bound: {past:?}"
+        );
+    }
+}
+
+/// **A negative radius is refused by name**, a full turn's as a partial arc's.
+/// Breaks if a full turn's sense, read over that radius, is held against its
+/// sweep's before the radius is known positive.
+#[test]
+fn a_negative_radius_is_refused_by_name() {
+    let (a, b) = (Point2::new(1.0, 0.0), Point2::new(0.0, 1.0));
+    let arc = |sweep: f64| {
+        Segment::Arc(Arc2 {
+            centre: Point2::new(0.0, 0.0),
+            radius: -1.0,
+            sweep,
+        })
+    };
+    let quarter = vec![(a, arc(core::f64::consts::FRAC_PI_2)), (b, Segment::Line)];
+    let whole = vec![(a, arc(core::f64::consts::TAU))];
+    for lp in [quarter, whole] {
+        let got = table(<ProfileLoop<f64> as RawLoop<f64>>::new(lp));
+        assert!(
+            matches!(got, Err(ProfileError::InconsistentArc { .. })),
+            "{got:?}"
+        );
+    }
+}
+
 /// **A radius that is no finite number is refused too**, though it is no
 /// length to compare with the bound: an arc's by the checks of its circle, and
 /// a full turn's by its diameter. Breaks if the bound lets one through to a

@@ -317,7 +317,8 @@ validation refuses it by name (`ArcPastRoundingReach`). It is asked where a
 segment is made an arc (`seg::length_within_reach`), so wherever the loop
 came from, a nearly round ellipse arc stored as a circle's included, and
 before anything reads its circle. An ellipse arc's longer semi-axis is asked
-the same. The bound is the
+the same, and is the refusal's cause where the arc's own facts are not met
+past it either. The bound is the
 half-extent that the body's own carriers are held to (`crates/geom-core`'s
 README, "Stored lengths"), asked of the radius alone: no placement mends a
 radius, and nothing builds from one past it. It is 1.0 km at the least ε

@@ -444,7 +444,8 @@ fn classify_loop_seg<T: Decide, S: StoredSegment<T>>(
         },
         Segment::Ellipse(ellipse) if crate::validate::is_full_turn(segments) => match consistency {
             Consistency::Decide => {
-                check_ellipse(ellipse, a, a, Range::FullTurn, band)?;
+                check_ellipse(ellipse, a, a, Range::FullTurn, band)
+                    .map_err(|refusal| past_reach_or(refusal, ellipse, &[], band))?;
                 full_turn_ellipse(a, ellipse, band).map_err(SegIssue::Shape)
             }
             // `ellipse` writes one from an axis end of its own ellipse
@@ -498,9 +499,11 @@ pub(crate) fn full_turn<T: Decide, E: From<ShapeIssue<T>>>(
     check: impl FnOnce(Arc2<T>) -> Result<(), E>,
 ) -> Result<Seg<T>, E> {
     let turn = full_turn_sense(arc.sweep, arc.radius, band)?;
-    arc.debug_assert_turn(turn);
     length_within_reach(Kept::Radius, arc.radius, &[], band)?;
     check(arc)?;
+    // A table's radius is known positive only past its check, and the turn is
+    // the sweep's sign only over a positive one.
+    arc.debug_assert_turn(turn);
     Ok(full_turn_seg(
         a,
         SegKind::Arc(ArcGeom {
@@ -633,7 +636,13 @@ fn classify<T: Decide, E: From<ShapeIssue<T>>>(
             (Some(arc), arc.quarter_tan())
         }
         Segment::Ellipse(ellipse) => {
-            ellipse_check(ellipse)?;
+            ellipse_check(ellipse).map_err(|refusal| {
+                let shape = [
+                    (Gate::VertexSeparation, len),
+                    (Gate::SegmentStraightness, off_chord(a, ellipse)),
+                ];
+                past_reach_or(refusal, ellipse, &shape, band)
+            })?;
             let kind = classify_ellipse(a, len, ellipse, band)?;
             return Ok(frame.seg(a, b, kind));
         }
@@ -715,12 +724,7 @@ fn classify_ellipse<T: Decide>(
     ellipse: Ellipse2<T>,
     band: Band,
 ) -> Result<SegKind<T>, ShapeIssue<T>> {
-    let half = T::from_f64(0.5);
-    let apex = ellipse.phase_from(ellipse.phase_at(a), half);
-    let quarter = (ellipse.sweep * T::from_f64(0.25)).sin();
-    let deviation = (ellipse.on_phase(apex) - ellipse.centre).norm()
-        * (quarter * quarter.abs())
-        * T::from_f64(2.0);
+    let deviation = off_chord(a, ellipse);
     let straightness = decide(Gate::SegmentStraightness, Margin::of(deviation), band)
         .map_err(ShapeIssue::Escalated)?;
     let Some(turn) = crate::sugar::turn_sense(straightness) else {
@@ -737,6 +741,29 @@ fn classify_ellipse<T: Decide>(
         turn,
         full_turn: false,
     }))
+}
+
+/// [`classify_ellipse`]'s signed deviation, of an arc that starts at `a`.
+fn off_chord<T: Decide>(a: Point2<T>, ellipse: Ellipse2<T>) -> T {
+    let half = T::from_f64(0.5);
+    let apex = ellipse.phase_from(ellipse.phase_at(a), half);
+    let quarter = (ellipse.sweep * T::from_f64(0.25)).sin();
+    (ellipse.on_phase(apex) - ellipse.centre).norm() * (quarter * quarter.abs()) * T::from_f64(2.0)
+}
+
+/// **A table ellipse arc's `refusal`, or that its longer semi-axis is past
+/// what is read** ([`length_within_reach`], with its `shape`): past it the
+/// arc's facts are read no better than its rounding, so what they say is no
+/// cause to name. It is asked of a refusal and not ahead of the facts, since
+/// they decide whether the arc is a line, which no length refuses.
+fn past_reach_or<T: Decide, E: From<ShapeIssue<T>>>(
+    refusal: E,
+    ellipse: Ellipse2<T>,
+    shape: &[(Gate, T)],
+    band: Band,
+) -> E {
+    length_within_reach(Kept::SemiAxis, ellipse.semi_max(), shape, band)
+        .map_or_else(E::from, |()| refusal)
 }
 
 /// **An arc's radius, or an ellipse arc's longer semi-axis, is one that the
@@ -2882,7 +2909,11 @@ fn shows<T: Decide>(gate: Gate, margin: T, sign: Sign, band: Band) -> bool {
 /// that far to its wrong side changes the least distance by about `δ²/2r`
 /// where it is a line's. Where it is a centre's, `d` from the arc's own and
 /// `|r − d|` from the arc, that is `(d/|r − d|)·δ²/2r`, and never more than
-/// `δ`: nothing at any radius that a profile admits. So nothing is charged
+/// `δ`: nothing at any radius that a profile admits. As two centres near one
+/// another the direction between them is good only to a rounding over `d`,
+/// so `u` can be anything up to one; the distance then varies by at most `2d`
+/// round the whole circle, and a direction wrong by `u` costs `d·u²/2`, which
+/// is no more than the rounding. So nothing is charged
 /// for `δ`. It says nothing of **where** the nearest point is, so a reader
 /// that wants the place may not use this.
 fn misses_nearest<T: Decide>(g: &ArcGeom<T>, (start, end): (T, T), band: Band) -> bool {

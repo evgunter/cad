@@ -220,8 +220,8 @@ fn draw(rng: &mut fuzz::Rng, p: P, heading: f64, bound: f64, eps: f64) -> (Drawn
     (arc, far && nearly_full)
 }
 
-/// Red with an arc's radius unasked, and read at 30 times the bound: at 3 times it no draw
-/// is read wrong.
+/// Red with an arc's radius unasked, and read at 30 times the bound: at 3 times
+/// it no draw is read wrong.
 #[test]
 fn no_crossing_at_the_longest_radius_is_read_clear() {
     let mut rng = fuzz::start("no_crossing_at_the_longest_radius_is_read_clear");

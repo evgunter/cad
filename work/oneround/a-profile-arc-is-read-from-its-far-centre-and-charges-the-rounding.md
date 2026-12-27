@@ -34,5 +34,6 @@ may still refuse the pair.
 The sixth site, the ellipse's, has the same bound in its charge's place, asked
 of the longer semi-axis. Nothing on main builds from an ellipse arc past it:
 extruded, revolved, lofted and swept, at half the bound to 10 times it and
-three ε, all were refused, each because the kernel builds no wall from an
-ellipse arc of that kind yet.
+three ε, all were refused: a long one because the kernel builds no wall from
+an ellipse arc of that kind yet, and a nearly round one, which is stored as a
+circle's arc and does build below the bound, for its stored lengths.
