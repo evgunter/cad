@@ -882,3 +882,5 @@ The merge cancelled the gate of the merged head, so that head's tests run as two
 - 2026-12-27: three small PRs before the thread by size are out: 11897 (a screw defines its axis), 11899 (a screw by its length), 11900 (a measured diameter), with one reviewer. The words that they change on ratified pages ([sweep.screw], E3) are description: the forms of a motion and the kinds of a measure stand as ruled. They land with the code, and Ev is told in chat.
 
 - 2026-12-27: PR 11786 is on main, every job of its gate green. A screw sweep of any number of turns comes back from STEP. The mesh unit follows on the same branch.
+
+- 2026-12-27: PRs 11897, 11899 and 11900 reviewed as one: APPROVE-WITH-FIXES each, no wrong value or body, and no false "same axis". 11897 has a panic on a family of screws (and of revolves on main) and a reference that Python cannot write; both are mended there. The order is 11900, 11899, 11897. Report on newverbs/review-three-tudqcp-probes.
