@@ -1,6 +1,6 @@
 # Review of PR 11837 (release-rounds), head eb38306e88f, base a15d4b1d5c3
 
-**Verdict: APPROVE-WITH-FIXES.** I found no wrong `Proven` and no wrong `Refuted`. Nothing that main decides is lost. The fixes are two missing rows (each shown by a part that a one-word slip turns into a wrong `Proven`) and four sentences that are not true.
+**Verdict: APPROVE-WITH-FIXES.** I found no wrong `Proven` and no wrong `Refuted`. No answer of main's was lost in what I asked. The fixes are two missing rows (each shown by a part that a one-word slip turns into a wrong `Proven`) and four sentences that are not true or leave a case out.
 
 **The gate has not run on this head.** The PR is a draft: "gate ok" is green with every lint and test job skipped. The body's long runs and mutations are from before main was merged in. I ran the PR's own release suite on this head (below). Its lint and the rest of `topo` have no run.
 
@@ -10,7 +10,7 @@ My oracle is outlines turned about an axis, as signed distances. A line is follo
 
 1. **A line enters at most once: HELD.** I checked steps 1 to 4 by hand and each follows. They hold for the whole torus, so for any leaning part, either half, partial spans, either sense and either way of the axis. Demonstrated by a count of my own (roots of the quartic, 60,000 lines at each of 7 tilts, holes of 0.001 to 30 tube radii): no line meets a torus more than twice at 0.5 to 0.999 of the limit, nor at 1.2, 1.5 and 2 times it. The first that do are at 3 times it, so the limits are safe by about two.
 2. **Distances off the span of the tube: HELD.** Demonstrated on 10,866 readings at f64 and 675 on intervals (241 by 96 points a face, R/r 1.03 to 33, spans of 0.01 to 6.2 and whole tubes, over seams, partial turns, tube cut out of a box, middles off the axis, tilts to 0.99 of the limit). Never on the wrong side by more than 8e-16 of R.
-3. **Which half leans: a part decides it.** The author's belief that no row can is wrong. `which_half_leans`: a disc whose rim (R 1, r 0.5) runs from 0.5 or 1 rad below its widest to its top, under a separate ring whose shadow is from 1.05 to 1.42 or 1.25 from the axis. The code refutes all 8 poses. With the half taken the same for an axis turned over, 4 of 8 are `Proven`. In drawn parts that mutant gave 18 wrong proofs in 644. The unit row `a_torus_leans_only_in_the_spans_said` does kill it (run here), which the body left open. The sweep suite does not.
+3. **Which half leans: a part decides it.** `which_half_leans`: a disc whose rim (R 1, r 0.5) runs from 0.5 or 1 rad below its widest to its top, under a separate ring whose shadow is from 1.05 to 1.42 or 1.25 from the axis. The code refutes all 8 poses. With the half taken the same for an axis turned over, 4 of 8 are `Proven`. In drawn parts that mutant gave 18 wrong proofs in 644. The unit row `a_torus_leans_only_in_the_spans_said` does kill it (run here), which the body left open. The sweep suite does not.
 4. **The charges: HELD, the four by argument only.** No `Proven` had an overhang of ε or more: the most measured was under 0.4ε (my search measures from below), over parts drawn with -1 to 3ε. Two for four gave no wrong answer in 1,050 parts, and I expect no row can: each sliver is a band no wider than its run, so a disc in it is half that at most.
 5. **`roots_about`: HELD, but it is no bisection.** 300,000 lines at f64 and 20,000 on intervals, scales 1e-3 to 1e3, near tangent (to 1e-14), near the axis, through the hole, tilts of 0 to the limit: no root lost, none invented. It iterates `z = ±√(r² − w(z)²)` to a fixed point (MINOR 4).
 6. **Undecided is honest: HELD where tried.** The PR's table held at ε = 1e-6, 1e-9 and 1.37e-12, f64 and intervals, turned with its pull. Intervals never answered other than f64: 749 parts at a wide ε all alike, and 95 to 96 at each of the three ε, where intervals only left some undecided. One reason is worded too narrowly (NOTE 2).
@@ -65,7 +65,7 @@ No MAJOR.
 
 - **Structure 4**: one new kind of parted surface that fits the scheme, and one door in `cover.rs`. The `Leaning` record collects torus-only fields.
 - **Test quality 4**: independent oracle, both senses, turned, three ε, and a unit row per lemma. The two gaps above are on the unsafe side.
-- **Honesty of docs 3**: the argument is right and complete, and survivors are disclosed. Four sentences are untrue, and the runs quoted are of an older head.
+- **Honesty of docs 3**: the argument is right and complete, and survivors are disclosed. Four sentences are untrue or leave a case out, and the runs quoted are of an older head.
 
 ## Style
 
