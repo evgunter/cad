@@ -37,6 +37,9 @@
 //! - a crossing, or a kept edge, along the ray of two edges that bend apart, at
 //!   two corners, is refused ([`BooleanError::SelfTouchUnread`]): whether it
 //!   passes between them is read one order down;
+//! - an overlap over such a horn is read as over the whole corner: whether the
+//!   other solid's face reaches between its two edges is read one order down
+//!   too (`work/boxfinish/some-operations-at-a-self-touching-face-refuse-for-causes-not-traced.md`);
 //! - a crossing inside an arc whose two ends are at two vertices belongs to
 //!   neither, and refuses ([`BooleanError::RunBetweenVertices`]): the null
 //!   edge there needs the two joined first

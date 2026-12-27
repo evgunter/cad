@@ -83,5 +83,5 @@ arcs did not read at first and the corners stood for it: 27 operations on
 2,647 documents drawn beside arcs and slanted prisms lost their names on main, so
 or as above. The two edges are now ordered by their bends, and the row is
 `a_boolean_where_a_face_touches_itself::a_union_beside_a_horn_keeps_its_names`.
-One of the 27 is left, where the other solid's edge leaves by the horn's own ray
+What is left is where the other solid's edge leaves by the horn's own ray
 ([its row](some-operations-at-a-self-touching-face-refuse-for-causes-not-traced.md)).

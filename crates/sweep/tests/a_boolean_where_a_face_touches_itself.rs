@@ -404,21 +404,51 @@ fn a_union_beside_a_horn_keeps_its_names() {
     );
 }
 
-/// **A crossing along the ray that a horn's two edges leave by refuses where it
+/// **What meets the ray that a horn's two edges leave by refuses where it
 /// survives**: `b`'s edge leaves by that ray too, and first order does not say
-/// whether it passes between the two. Where the crossing is dropped with its
-/// faces, the operation builds. Red where it is kept at each vertex, which
-/// leaves one an odd count, and where it refuses whether it survives or not.
+/// whether it passes between the two. A crossing refuses, and so does the kept
+/// edge of `b ∩ a`. In `b − a` neither is left, and it builds. So does `a ∪ b`,
+/// with a face unnamed, which is wrong
+/// (`work/boxfinish/some-operations-at-a-self-touching-face-refuse-for-causes-not-traced.md`).
+/// Red where the crossing is kept at each vertex, which leaves one an odd
+/// count; where the edge is taken to run into the face, which ends in a broken
+/// invariant; and where either refuses whether it survives or not.
 #[test]
-fn a_crossing_along_a_horns_ray_refuses_where_it_survives() {
-    let (a, b) = beside_an_arc(
-        corner([225.0, 360.0], [0.0, 30.0], 0.5),
-        corner([0.0, 180.0], [60.0, 60.0], 0.45),
-    );
-    let unread = Refuses(BooleanErrorKind::SelfTouchUnread);
-    assert_eq!(said(operate(2, &a, &b)), unread, "a ∩ b");
-    // `b` lies in `a`.
-    assert_eq!(said(operate(5, &a, &b)), Builds(0.0), "b − a");
+fn what_meets_a_horns_own_ray_refuses_where_it_survives() {
+    let unread = || Refuses(BooleanErrorKind::SelfTouchUnread);
+    let poses = [
+        // `b` lies in `a`.
+        (
+            corner([225.0, 360.0], [0.0, 30.0], 0.5),
+            corner([0.0, 180.0], [60.0, 60.0], 0.45),
+            None,
+        ),
+        (
+            corner([180.0, 315.0], [0.0, 0.0], 0.5),
+            corner([180.0, 225.0], [20.0, 20.0], 0.45),
+            // Summed over `a`'s three pieces.
+            Some(0.025_641_211_852_592_594),
+        ),
+    ];
+    for (other, own, both) in poses {
+        let (a, b) = beside_an_arc(other, own);
+        let vb = volume(&b);
+        let both = both.unwrap_or(vb);
+        let Ok(BooleanResult::Body(union)) = operate(0, &a, &b) else {
+            panic!("a ∪ b builds")
+        };
+        let mut faces = union.holdings.faces();
+        assert!(faces.any(|(_, held)| held.faces().is_none()), "a ∪ b");
+        assert!((volume(&union.body) - (volume(&a) + vb - both)).abs() < 1e-9);
+        let rest = [unread(), unread(), unread(), unread(), Builds(vb - both)];
+        for (k, want) in (1..).zip(rest) {
+            let same = match (said(operate(k, &a, &b)), &want) {
+                (Builds(x), Builds(y)) => (x - y).abs() < 1e-9,
+                (got, want) => got == *want,
+            };
+            assert!(same, "{}: want {want:?}", OPS[k].0);
+        }
+    }
 }
 
 /// **Where a corner's own edge ends the face, what the edges do one order down
