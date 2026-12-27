@@ -423,12 +423,13 @@ The door is `screw_sweep`, and its steps, stances and refusals are
 
 **A sweep carries a section by a motion, and the motion can be stated in
 more than one form.** One form is a path. Another is a screw: an axis,
-the climb for each turn (its sign is the hand), how many turns, and how
-the section stands to the axis. A form is kept as it was written. A
-constant turn about a straight axis is written as a screw and never as a
-path with a roll, so there is one way to say it. A path whose section
-rolls by a stated rule is a further form, and until it exists a path
-sweep keeps `[sweep.frame]`'s law.
+the climb for each turn (its sign is the hand), how far it goes (so many
+turns, or so long along the axis), and how the section stands to the
+axis. A form is kept as it was written. A constant turn about a straight
+axis is written as a screw and never as a path with a roll, so there is
+one way to say it. A path whose section rolls by a stated rule is a
+further form, and until it exists a path sweep keeps `[sweep.frame]`'s
+law.
 
 **What is known of a screw is used, and not searched for.** Its wall
 carries the motion and the curve that it moves, and is a fit certified
