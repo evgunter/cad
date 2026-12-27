@@ -1578,9 +1578,9 @@ fn implicit_turn<T: Decide>(
             let off = band.zero_width().at::<T>();
             Some(length / (radius - off).max(T::zero()))
         }
-        Surface::Cone { frame, slope, .. } => {
-            let (_, c_a) = slope.sin_cos();
-            let (_, w) = crate::implicit::axial_radial(at, frame.origin(), frame.axis());
+        Surface::Cone(cone) => {
+            let (_, c_a) = cone.slope().sin_cos();
+            let (_, w) = crate::implicit::axial_radial(at, cone.held_point(), cone.axis());
             let off = band.zero_width().at::<T>();
             let apart = w.norm() - length - off / c_a;
             Some(c_a * length / apart.max(T::zero()))
@@ -3216,10 +3216,10 @@ mod tests {
             implicit_turn(&flat, Point3::new(0.0, 0.0, 0.0), 5.0, band()),
             Some(0.0)
         );
-        let cone = Surface::Cone {
+        let cone = Surface::Cone(geom::Cone::at_apex(
             frame,
-            slope: geom::ConeSlope::fixture_half_angle(0.5),
-        };
+            geom::ConeSlope::fixture_half_angle(0.5),
+        ));
         // The cone's normal turns `cos α` per radian of azimuth: a
         // quarter-metre of carrier three metres from the axis turns it by
         // at most `cos α·¼/(3 − ¼ − δ/cos α)`, and a metre from one
@@ -4503,10 +4503,10 @@ mod cone_ruling_rows {
     }
 
     fn cone() -> Surface<f64> {
-        Surface::Cone {
-            frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(ALPHA),
-        }
+        Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(ALPHA),
+        ))
     }
 
     /// The cone's ruling in the `xz` plane, from its apex.

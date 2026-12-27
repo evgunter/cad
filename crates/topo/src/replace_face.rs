@@ -1063,7 +1063,7 @@ pub enum ReplaceFaceError<T: Real> {
     /// Standing ([`Self::refusal`]): a payload that mixes classes: aborts until it is split.
     Join {
         /// Why the join refused.
-        refusal: crate::boolean::JoinRefusal,
+        refusal: crate::JoinRefusal,
     },
     /// The re-described clone is not a closed solid (tier 2), so it is
     /// discarded and the body is untouched.
@@ -1735,25 +1735,15 @@ fn transport_curve<T: Decide>(
                 Curve3::Ellipse(..) | Curve3::Spiric { .. } => None,
             }
         }
-        Surface::Cone {
-            frame: carrier_frame,
-            slope,
-            ..
-        } => {
-            let (apex, axis) = (carrier_frame.origin(), carrier_frame.axis_unit());
+        Surface::Cone(cone) => {
+            let slope = cone.slope();
+            let (apex, axis) = (cone.apex(), cone.axis_unit());
             // ONE derivation, read from `geom_brep`: the apex slide,
             // the parameter shift and the pointwise displacement are
             // three faces of the mint's own action, and this door reads
             // all three rather than re-deriving any (the drift that
             // costs is a second copy, not a second call).
-            let action = geom_brep::ConeOffset::new(
-                geom::Line {
-                    origin: apex,
-                    dir: axis,
-                },
-                *slope,
-                d,
-            );
+            let action = geom_brep::ConeOffset::new(*cone, d);
             let (sin_a, cos_a) = slope.sin_cos();
             match curve {
                 // A chart line is a generator, and the action's
@@ -2189,7 +2179,7 @@ fn planned_charts<T: Decide + crate::props::AtRestPolicy>(
             let old_key = view.record().surface;
             let old_surface = view.surface().expect("the face is described").clone();
             assert!(
-                !matches!(old_surface, Surface::Cone { .. }),
+                !matches!(old_surface, Surface::Cone(_)),
                 "a cone's nappe and apex window are the door's"
             );
             let (new_slot, _) = mint_offset(
@@ -2347,7 +2337,7 @@ pub fn offset_corner_arms_for_tests<T: Decide + crate::props::AtRestPolicy>(
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct OffsetOutcome {
     /// The joins, in the order made.
-    pub joins: Vec<crate::boolean::EdgeJoin>,
+    pub joins: Vec<crate::EdgeJoin>,
     /// The least work factor at which the door would have moved the body
     /// ([`WorkNeed`]).
     pub need: WorkNeed,
@@ -2404,7 +2394,7 @@ impl OffsetOutcome {
 #[derive(Debug)]
 pub(crate) struct StagedMove {
     /// The joins it ended with, in the order made.
-    pub(crate) joins: Vec<crate::boolean::EdgeJoin>,
+    pub(crate) joins: Vec<crate::EdgeJoin>,
     /// What its questions needed together.
     pub(crate) need: WorkNeed,
 }
@@ -2413,7 +2403,7 @@ impl StagedMove {
     /// A move that **asked no question the work factor reaches**, which
     /// the caller claims by calling this: a door that comes to ask one
     /// joins its need instead ([`WorkNeed::and`]).
-    pub(crate) fn asking_nothing_of_the_factor(joins: Vec<crate::boolean::EdgeJoin>) -> Self {
+    pub(crate) fn asking_nothing_of_the_factor(joins: Vec<crate::EdgeJoin>) -> Self {
         Self {
             joins,
             need: WorkNeed::ONE,
@@ -2432,7 +2422,7 @@ pub(crate) fn staged_join<T: Decide + crate::props::AtRestPolicy>(
     join: bool,
     tol: Tol,
     within: &dyn Fn(crate::VertexKey) -> bool,
-) -> Result<Vec<crate::boolean::EdgeJoin>, ReplaceFaceError<T>> {
+) -> Result<Vec<crate::EdgeJoin>, ReplaceFaceError<T>> {
     if !join {
         return Ok(Vec::new());
     }
@@ -2440,7 +2430,7 @@ pub(crate) fn staged_join<T: Decide + crate::props::AtRestPolicy>(
     staged
         .join_edges_within(band, tol, within)
         .map_err(|refusal| ReplaceFaceError::Join {
-            refusal: crate::boolean::JoinRefusal::of(&refusal),
+            refusal: crate::JoinRefusal::of(&refusal),
         })
 }
 
@@ -2680,7 +2670,7 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
         //
         // Below this line `d` is the mint's own convention, not the door's.
         let nappe = match old_surface {
-            Surface::Cone { .. } => crate::offset_nappe::group_nappe(body, faces, band)?,
+            Surface::Cone(_) => crate::offset_nappe::group_nappe(body, faces, band)?,
             _ => Nappe::Opening,
         };
         let d = nappe.turn(d);
@@ -2697,8 +2687,8 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
 
         // ---- Decide: the apex window (cones only). ----
         let shift = apex_shift(&old_surface, d);
-        if let Surface::Cone { frame, slope, .. } = old_surface {
-            let (apex, axis) = (frame.origin(), frame.axis_unit());
+        if let Surface::Cone(cone) = old_surface {
+            let (apex, axis) = (cone.apex(), cone.axis_unit());
             let (v_min, v_max) = group_cone_v_window(
                 body,
                 faces,
@@ -2706,7 +2696,7 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
                     origin: apex,
                     dir: axis,
                 },
-                slope.cos(),
+                cone.slope().cos(),
             )
             .ok_or(ReplaceFaceError::ApexWindowUnknown { face })?;
             // The nappe decides which end of the window is the one
@@ -2850,10 +2840,10 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
     // so the window is read again off the moved cone and the carriers
     // the face now has: its near end must still clear the moved apex.
     for chart in &charts {
-        let Surface::Cone { frame, slope, .. } = chart.new_surface() else {
+        let Surface::Cone(cone) = chart.new_surface() else {
             continue;
         };
-        let (apex, axis) = (frame.origin(), frame.axis_unit());
+        let (apex, axis) = (cone.apex(), cone.axis_unit());
         let face = chart.faces[0];
         let own = group_boundary(body, chart.faces);
         let mut window: Option<(T, T)> = None;
@@ -2866,7 +2856,7 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
                     origin: apex,
                     dir: axis,
                 },
-                slope.cos(),
+                cone.slope().cos(),
             );
             window = Some(match window {
                 None => (lo, hi),
@@ -3096,18 +3086,7 @@ pub(crate) fn region_reach<T: Real>(
 /// other chart's parameterization moves under offset).
 fn apex_shift<T: Real>(old: &Surface<T>, d: T) -> T {
     match old {
-        Surface::Cone { frame, slope, .. } => {
-            let (apex, axis) = (frame.origin(), frame.axis_unit());
-            geom_brep::ConeOffset::new(
-                geom::Line {
-                    origin: apex,
-                    dir: axis,
-                },
-                *slope,
-                d,
-            )
-            .shift()
-        }
+        Surface::Cone(cone) => geom_brep::ConeOffset::new(*cone, d).shift(),
         _ => T::zero(),
     }
 }
@@ -4012,7 +3991,7 @@ fn carried_alike<T: Decide>(
         | Surface::EllipticCylinder { .. }
         | Surface::Spheroid { .. }
         | Surface::Spindle { .. } => false,
-        Surface::Cylinder { .. } | Surface::Cone { .. } => !matches!(old, Curve3::Nurbs(_)),
+        Surface::Cylinder { .. } | Surface::Cone(_) => !matches!(old, Curve3::Nurbs(_)),
         Surface::Plane { .. } | Surface::Sphere { .. } | Surface::Torus { .. } => true,
     };
     if !exact(a) || !exact(b) {
@@ -4238,8 +4217,8 @@ fn derive_edge<'w, 's, T: geom_brep::ScalarLanes>(
     // read over the old edge's span; the new edge's is read once its ends
     // are known.
     let apex_pair = match (&carrier, &refused, new_surface, neighbour) {
-        (Curve3::Line(_), None, plane @ Surface::Plane { .. }, cone @ Surface::Cone { .. })
-        | (Curve3::Line(_), None, cone @ Surface::Cone { .. }, plane @ Surface::Plane { .. }) => {
+        (Curve3::Line(_), None, plane @ Surface::Plane { .. }, cone @ Surface::Cone(_))
+        | (Curve3::Line(_), None, cone @ Surface::Cone(_), plane @ Surface::Plane { .. }) => {
             Some((plane.clone(), cone.clone()))
         }
         _ => None,
@@ -7150,14 +7129,14 @@ mod pose_reach_rows {
     fn a_line_edges_pose_is_read_at_its_endpoints_not_its_ball() {
         let eps = band().zero();
         let alpha: f64 = 0.5;
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 Point3::new(0.0, 0.0, 0.0),
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(alpha),
-        };
+            geom::ConeSlope::fixture_half_angle(alpha),
+        ));
         let edge = Curve3::line(
             Point3::new(2.0, -2.0, 0.0),
             geom::stated_direction(Vec3::new(0.0, 1.0, 0.0)),
@@ -7272,10 +7251,10 @@ mod pose_reach_rows {
     /// off-axis refusal is not the value's answer.
     #[test]
     fn a_cone_torus_neighbour_is_served_and_derived_coaxial_alone() {
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+        ));
         let torus = |x: f64| Surface::Torus {
             frame: geom::Frame::new(Point3::new(x, 0.0, 2.0), Vec3::unit_z(), Vec3::unit_x()),
             ring: geom::RingTorus::fixture(2.0, 1.0, geom_core::Tol::witness()),
@@ -7410,9 +7389,11 @@ mod pose_reach_rows {
             frame: geom::Frame::new(Point3::origin(), z, x),
             ring: geom::RingTorus::fixture(2.0 * CM, r * CM, Tol::witness()),
         };
-        let cone = |at: f64| Surface::Cone {
-            frame: geom::Frame::new(Point3::new(0.0, 0.0, at * CM), z, x),
-            slope: geom::ConeSlope::fixture_half_angle(0.2),
+        let cone = |at: f64| {
+            Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(Point3::new(0.0, 0.0, at * CM), z, x),
+                geom::ConeSlope::fixture_half_angle(0.2),
+            ))
         };
         let sphere = |r: f64| Surface::Sphere {
             frame: geom::Frame::new(Point3::origin(), z, x),
@@ -8430,9 +8411,11 @@ mod pose_reach_rows {
     /// classifies.
     #[test]
     fn two_cones_through_one_apex_are_served_by_no_reading() {
-        let cone = |axis: Vec3<f64>, u: Vec3<f64>, half: f64| Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), axis, u),
-            slope: geom::ConeSlope::fixture_half_angle(half),
+        let cone = |axis: Vec3<f64>, u: Vec3<f64>, half: f64| {
+            Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(Point3::origin(), axis, u),
+                geom::ConeSlope::fixture_half_angle(half),
+            ))
         };
         let (a, b) = (
             cone(Vec3::unit_z(), Vec3::unit_x(), 0.5),
@@ -8481,10 +8464,10 @@ mod pose_reach_rows {
     #[test]
     fn a_cone_cylinder_pose_is_read_at_the_apex() {
         let theta: f64 = 0.5 * band().zero() / 1.5;
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(0.5),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(0.5),
+        ));
         let cylinder = |origin, axis| Surface::Cylinder {
             frame: geom::Frame::new(origin, axis, Vec3::unit_y()),
             radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
@@ -8562,10 +8545,10 @@ mod pose_reach_rows {
     fn a_cone_cylinder_tilt_is_levered_at_the_edges_distance_from_the_apex() {
         let edge = Curve3::line(Point3::new(1.0, 0.0, 1.0), geom_core::UnitVec3::exact_z());
         let lever = (Point3::new(1.0, 0.0, 1.1_f64) - Point3::origin()).norm();
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(0.5),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(0.5),
+        ));
         for (k, serves) in [(0.8, true), (1.3, false)] {
             let theta: f64 = k * band().zero() / lever;
             let axis = Vec3::new(theta.sin(), 0.0, theta.cos());
@@ -9111,10 +9094,10 @@ mod pair_over_its_span_rows {
         let band = Band::linear(tol).unwrap();
         let eps = band.zero();
         let alpha = (1.0_f64 / 64.0).asin();
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(alpha),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(alpha),
+        ));
         let plane = Surface::Plane {
             frame: geom::Frame::new(
                 Point3::new(-0.4 * eps, 0.0, 0.0),
@@ -9196,10 +9179,10 @@ mod pair_over_its_span_rows {
         let band = Band::linear(tol).unwrap();
         let eps = band.zero();
         let alpha = core::f64::consts::PI / 12.0;
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(alpha),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(alpha),
+        ));
         let lean = (-1.0_f64 / 512.0).acos() - alpha;
         let n = Vec3::new(lean.sin(), 0.0, lean.cos());
         // `δ = (apex − origin)·n`: the `+z` nappe is the near one where
@@ -10534,10 +10517,10 @@ mod moved_radius_rows {
     /// before the mint reads it; a move by `−1` is the control.
     #[test]
     fn a_cone_parallel_moved_onto_the_apex_collapses() {
-        let cone = Surface::Cone {
-            frame: frame_at(0.0),
-            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            frame_at(0.0),
+            geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+        ));
         assert_eq!(
             moved(&cone, -core::f64::consts::SQRT_2, 1.0, 1.0),
             COLLAPSES,
@@ -10629,10 +10612,10 @@ mod moved_radius_rows {
         };
         assert!(beyond_at_interval(&torus, max, 1.25, 0.0), "torus parallel");
         // A parallel of the 45° cone at height 1: radius 1.
-        let cone = Surface::Cone {
-            frame: frame_at(0.0),
-            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            frame_at(0.0),
+            geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+        ));
         assert!(beyond_at_interval(&cone, max, 1.0, 1.0), "cone parallel");
         let iv = Interval::from_f64;
         let control = moved_at(

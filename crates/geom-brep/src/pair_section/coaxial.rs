@@ -1,8 +1,9 @@
 //! **Coaxial carriers that touch along a parallel**: the pairs that can
 //! ([`coaxial_tangent_kinds`]), where they would ([`coaxial_touch_sites`],
-//! nothing decided), and where they do ([`coaxial_tangent`]).
+//! nothing decided), and where they do ([`coaxial_tangent`]). Whether a pair
+//! touches along any curve at all is [`tangent_curve`]'s to say.
 //!
-//! Every reading is of the pair's two profiles in the meridian half-plane
+//! Every reading of a parallel is of the pair's two profiles in the meridian half-plane
 //! of the shared axis ([`Meridian`]), where a point is its distance from
 //! the axis and its height along it.
 
@@ -63,8 +64,8 @@ pub struct CoaxialTangent<T: Real> {
     pub parting: T,
 }
 
-/// **What the coaxial reading says of where two carriers are tangent along
-/// a curve** ([`coaxial_tangent`]).
+/// **What is read of where two carriers are tangent along a curve**
+/// ([`tangent_curve`], and of a common axis alone [`coaxial_tangent`]).
 #[derive(Clone, Copy, Debug)]
 pub enum CoaxialRead<C> {
     /// Along this circle, and they meet nowhere else.
@@ -73,8 +74,8 @@ pub enum CoaxialRead<C> {
     /// of a box that decides them. They may cross, or touch at points.
     NoCurve,
     /// No reading says: the pair has no arm, it touches or meets in more
-    /// than one place, or it stands off a common axis where its kinds may
-    /// touch along another curve ([`parallels_alone`]).
+    /// than one place, or it is not on one axis and its kinds may touch along
+    /// another curve ([`parallels_alone`]).
     Unread,
 }
 
@@ -185,7 +186,9 @@ pub fn coaxial_touch_sites<T: Decide>(a: &Surface<T>, b: &Surface<T>) -> Vec<Tou
 /// one of [`shared_curves`](crate::shared_curves())'s.
 ///
 /// Where it is no such pose, [`CoaxialRead`] says whether that is an answer
-/// for every curve. A pair of kinds with no arm is `Unread`. Of the pairs of
+/// for every curve, as far as a common axis goes: two tori, or a cone and a
+/// torus, on two axes are `Unread` here, and [`tangent_curve`] asks further.
+/// A pair of kinds with no arm is `Unread`. Of the pairs of
 /// analytic kinds not named above, none is tangent along a parallel: two planes,
 /// cylinders, cones or spheres, a plane and a cylinder, a cylinder and a
 /// cone, and a plane against a cone or a sphere on one axis meet
@@ -201,33 +204,92 @@ pub fn coaxial_tangent<T: Decide>(
     extent: geom_core::Lever<T>,
     band: Band,
 ) -> Result<CoaxialRead<CoaxialTangent<T>>, SectionError> {
+    coaxial_read(a, b, extent, band).map(|(read, _)| read)
+}
+
+/// **Whether two carriers touch along a curve, and along which**: the one
+/// question, whatever answers it. In turn:
+///
+/// 1. a ball or a rod beside a torus, by its radius and its place, which
+///    costs no reading of their gap
+///    ([`torus::shown_off_every_tube_circle`]);
+/// 2. the parallels of a common axis ([`coaxial_tangent`]);
+/// 3. two tori, or a cone and a torus, on two axes, by the pair's critical
+///    gap ([`torus::tangent_nowhere`]). One that closes, or is not decided,
+///    leaves the pair [`CoaxialRead::Unread`].
+///
+/// **What it leaves on the record.** That a torus and another curved carrier
+/// touch along no curve has one proof by each of the three, and a box may take
+/// another of them than its members do: a tilt of the axes that the box leaves
+/// open is no matter to a gap that is clear however they stand. So the record
+/// holds that answer alone. Any other answer, and a refusal, leaves what it read.
+///
+/// # Errors
+///
+/// As [`coaxial_tangent`]. A gap left undecided is no refusal: the pair is
+/// `Unread`, and the escalation is on the record.
+pub fn tangent_curve<T: Decide>(
+    a: &Surface<T>,
+    b: &Surface<T>,
+    extent: geom_core::Lever<T>,
+    band: Band,
+) -> Result<CoaxialRead<CoaxialTangent<T>>, SectionError> {
+    if torus::shown_off_every_tube_circle(a, b, band) {
+        return Ok(CoaxialRead::NoCurve);
+    }
+    let many_proofs = coaxial_arm(a.kind(), b.kind()).is_some_and(|arm| !parallels_alone(arm));
+    let alone = |read: &Result<_, _>| many_proofs && matches!(read, Ok(CoaxialRead::NoCurve));
+    let read = geom_core::k_stats::step(
+        "the carriers touch along no curve by a proof that holds however their axes stand",
+        || {
+            let (read, axes) = coaxial_read(a, b, extent, band)?;
+            let nowhere =
+                matches!(axes, Axes::Two) && matches!(torus::tangent_nowhere(a, b, band), Ok(true));
+            Ok(if nowhere { CoaxialRead::NoCurve } else { read })
+        },
+        alone,
+    );
+    if alone(&read) {
+        geom_core::k_stats::answered(torus::TorusPairRead::NoCurve, Sign::Positive);
+    }
+    read
+}
+
+/// [`coaxial_tangent`], and how the pair's axes stand.
+fn coaxial_read<T: Decide>(
+    a: &Surface<T>,
+    b: &Surface<T>,
+    extent: geom_core::Lever<T>,
+    band: Band,
+) -> Result<(CoaxialRead<CoaxialTangent<T>>, Axes), SectionError> {
     let CoaxialTouches {
         mut circles,
         meet_elsewhere,
-        on_axis,
+        axes,
     } = coaxial_touches(a, b, Nappes::Both, extent, band)?;
     if circles.is_empty() {
-        let every_curve = on_axis || coaxial_arm(a.kind(), b.kind()).is_some_and(parallels_alone);
-        return Ok(if every_curve {
+        let alone = coaxial_arm(a.kind(), b.kind()).is_some_and(parallels_alone);
+        let none = alone || matches!(axes, Axes::One | Axes::Nowhere);
+        let read = if none {
             CoaxialRead::NoCurve
         } else {
             CoaxialRead::Unread
-        });
+        };
+        return Ok((read, axes));
     }
     if meet_elsewhere || circles.len() > 1 {
-        return Ok(CoaxialRead::Unread);
+        return Ok((CoaxialRead::Unread, axes));
     }
     let parting = Meridian::of(a, b).map(|m| m.parting());
     let along = circles.pop().zip(parting);
-    Ok(
-        along.map_or(CoaxialRead::Unread, |((circle, margin), parting)| {
-            CoaxialRead::Along(CoaxialTangent {
-                circle,
-                margin,
-                parting,
-            })
-        }),
-    )
+    let read = along.map_or(CoaxialRead::Unread, |((circle, margin), parting)| {
+        CoaxialRead::Along(CoaxialTangent {
+            circle,
+            margin,
+            parting,
+        })
+    });
+    Ok((read, axes))
 }
 
 /// **A parallel that a coaxial pair is tangent along if it is along any
@@ -336,23 +398,60 @@ pub(super) struct CoaxialTouches<T: Real> {
     /// The two surfaces meet off those circles as well, on the nappes
     /// read.
     pub(super) meet_elsewhere: bool,
-    /// The two are decided on one axis, so that they touch along these
-    /// circles and no other curve.
-    pub(super) on_axis: bool,
+    /// What is read of the pair's axes.
+    pub(super) axes: Axes,
+}
+
+/// What a coaxial reading says of a pair's axes.
+#[derive(Clone, Copy, Debug)]
+pub(super) enum Axes {
+    /// Decided on one, so that the two touch along parallels and no other
+    /// curve.
+    One,
+    /// Two tori, or a cone and a torus, not decided on one: a tilt may be
+    /// undecided.
+    Two,
+    /// Not on one, and by the pair's critical gap tangent nowhere, however
+    /// they stand ([`torus::TorusGap::Transverse`]).
+    Nowhere,
+    /// Nothing that says of every curve.
+    Unsaid,
+}
+
+impl Axes {
+    /// One where `on_axis`, and otherwise not said.
+    const fn one(on_axis: bool) -> Self {
+        if on_axis { Self::One } else { Self::Unsaid }
+    }
+
+    /// Of a ball or a rod and a torus, by the critical gap their pose
+    /// decides.
+    const fn by_gap<T: Real>(on_axis: bool, gap: torus::TorusGap<T>) -> Self {
+        match (on_axis, gap) {
+            (true, _) => Self::One,
+            (false, torus::TorusGap::Transverse) => Self::Nowhere,
+            (false, torus::TorusGap::Tangent { .. }) => Self::Unsaid,
+        }
+    }
 }
 
 impl<T: Real> CoaxialTouches<T> {
-    /// None, of a pair not decided on one axis.
-    pub(super) fn off_axis() -> Self {
-        Self::alone(None, false)
+    /// None, and nothing said of the pair's axes ([`Axes::Unsaid`]).
+    pub(super) fn unsaid() -> Self {
+        Self::alone(None, Axes::Unsaid)
+    }
+
+    /// None, of a pair on two axes ([`Axes::Two`]).
+    pub(super) fn on_two_axes() -> Self {
+        Self::alone(None, Axes::Two)
     }
 
     /// The one circle, which is all of where the two meet.
-    fn alone(circle: Option<(Curve3<T>, MarginDiag)>, on_axis: bool) -> Self {
+    fn alone(circle: Option<(Curve3<T>, MarginDiag)>, axes: Axes) -> Self {
         Self {
             circles: circle.into_iter().collect(),
             meet_elsewhere: false,
-            on_axis,
+            axes,
         }
     }
 }
@@ -366,37 +465,42 @@ fn coaxial_touches<T: Decide>(
 ) -> Result<CoaxialTouches<T>, SectionError> {
     // The pair with the side of kind `first` first.
     let from = |first| if a.kind() == first { (a, b) } else { (b, a) };
-    let (one, on_axis) = match coaxial_arm(a.kind(), b.kind()) {
+    let (one, axes) = match coaxial_arm(a.kind(), b.kind()) {
         Some(CoaxialArm::CylinderSphere) => match CylinderSpherePose::decide(a, b, band) {
             Some(pose) => {
                 let p = pose?;
                 let on_axis = matches!(p.stance(), CsStance::Coaxial { .. });
-                (p.tangent_circle().zip(p.tangent_margin()), on_axis)
+                (
+                    p.tangent_circle().zip(p.tangent_margin()),
+                    Axes::one(on_axis),
+                )
             }
-            None => (None, false),
+            None => (None, Axes::Unsaid),
         },
         Some(CoaxialArm::SphereTorus) => match SphereTorusPose::decide(a, b, band) {
             Some(pose) => {
                 let p = pose?;
                 let on_axis = matches!(p.stance(), StStance::Coaxial { .. });
-                (p.tangent_parallel()?.zip(p.tangent_margin()), on_axis)
+                let axes = Axes::by_gap(on_axis, p.gap());
+                (p.tangent_parallel()?.zip(p.tangent_margin()), axes)
             }
-            None => (None, false),
+            None => (None, Axes::Unsaid),
         },
         Some(CoaxialArm::CylinderTorus) => match CylinderTorusPose::decide(a, b, band) {
             Some(pose) => {
                 let p = pose?;
                 let on_axis = matches!(p.stance(), CtStance::Coaxial { .. });
-                (p.tangent_parallel().zip(p.tangent_margin()), on_axis)
+                let axes = Axes::by_gap(on_axis, p.gap());
+                (p.tangent_parallel().zip(p.tangent_margin()), axes)
             }
-            None => (None, false),
+            None => (None, Axes::Unsaid),
         },
         Some(CoaxialArm::TorusTorus) => torus::coaxial_tori_tangent(a, b, band)?,
         Some(CoaxialArm::PlaneTorus) => {
             let (plane, torus) = from(SurfaceKind::Plane);
             let circle = plane_torus_tangent_circle(plane, torus, extent, band)?;
-            let on_axis = circle.is_some();
-            (circle, on_axis)
+            let axes = Axes::one(circle.is_some());
+            (circle, axes)
         }
         Some(arm @ (CoaxialArm::ConeSphere | CoaxialArm::ConeTorus)) => {
             let (cone, other) = from(SurfaceKind::Cone);
@@ -407,13 +511,13 @@ fn coaxial_touches<T: Decide>(
             return match read {
                 // Off the cone's axis: a section with no closed form, and no
                 // circle to touch along.
-                Err(SectionError::RoutesToGeneralRung { .. }) => Ok(CoaxialTouches::off_axis()),
+                Err(SectionError::RoutesToGeneralRung { .. }) => Ok(CoaxialTouches::unsaid()),
                 read => read,
             };
         }
-        None => (None, false),
+        None => (None, Axes::Unsaid),
     };
-    Ok(CoaxialTouches::alone(one, on_axis))
+    Ok(CoaxialTouches::alone(one, axes))
 }
 
 /// **The circle a sphere on a cone's axis touches it along**, and, of both
@@ -435,16 +539,16 @@ fn cone_sphere_touches<T: Decide>(
         Surface::Sphere { frame, radius } => Some((frame.origin(), radius.get())),
         _ => None,
     };
-    let (Some(axis), Some((center, radius))) = (cone.axis_line(), round) else {
-        return Ok(CoaxialTouches::off_axis());
+    let (Some(apex), Some((center, radius))) = (cone.cone().map(geom::Cone::apex), round) else {
+        return Ok(CoaxialTouches::unsaid());
     };
-    let below = side_ball(sphere).twice_lever_from(axis.origin);
+    let below = side_ball(sphere).twice_lever_from(apex);
     let (section, rows) = cone_sphere_section_read(cone, sphere, below, band)?;
     let ConeSphereSection::TangentCircle(circle) = section else {
-        return Ok(CoaxialTouches::alone(None, true));
+        return Ok(CoaxialTouches::alone(None, Axes::One));
     };
     let meet_elsewhere = nappes == Nappes::Both && {
-        let to_apex = center.distance(axis.origin);
+        let to_apex = center.distance(apex);
         let reached = decide_reported(
             SectionPoseRead::ConeSphereReach,
             Margin::of(radius - to_apex),
@@ -457,7 +561,7 @@ fn cone_sphere_touches<T: Decide>(
     Ok(CoaxialTouches {
         circles: vec![(circle, margin)],
         meet_elsewhere,
-        on_axis: true,
+        axes: Axes::One,
     })
 }
 
@@ -519,13 +623,13 @@ impl<T: Decide> Meridian<T> {
             Surface::Plane { frame } => Some(Straight::Level {
                 height: height(frame.origin()),
             }),
-            Surface::Cone { frame, slope } => {
-                let (sin, cos) = slope.sin_cos();
+            Surface::Cone(cone) => {
+                let (sin, cos) = cone.slope().sin_cos();
                 // The ray that opens along the cone's own axis, which may
                 // run against the pair's.
-                let cos = axis.dir.get().dot(frame.axis()).select_le_zero(-cos, cos);
+                let cos = axis.dir.get().dot(cone.axis()).select_le_zero(-cos, cos);
                 Some(Straight::Rays {
-                    apex: height(frame.origin()),
+                    apex: height(cone.apex()),
                     sin,
                     cos,
                 })

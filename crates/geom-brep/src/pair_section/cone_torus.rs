@@ -32,7 +32,8 @@
 //!
 //! # The section
 //!
-//! A tangent pose lists one tangent component. A transverse one has no
+//! A tangent pose lists one tangent component, where the operation's
+//! region is not decided clear of the torus's ball. A transverse one has no
 //! closed-form count of its components: they are the march's
 //! ([`Components::Marched`]), the general rung's, marched over the
 //! torus's ball, which holds the whole section. An apex on the torus is
@@ -212,11 +213,11 @@ impl<T: Decide> ConeTorusPose<T> {
         band: Band,
     ) -> Option<Result<Self, ConeTorusRefusal>> {
         let (cone, torus, cone_first, slope) = match (a, b) {
-            (&Surface::Cone { slope, .. }, Surface::Torus { .. }) => (a, b, true, slope),
-            (Surface::Torus { .. }, &Surface::Cone { slope, .. }) => (b, a, false, slope),
+            (&Surface::Cone(cone), Surface::Torus { .. }) => (a, b, true, cone.slope()),
+            (Surface::Torus { .. }, &Surface::Cone(cone)) => (b, a, false, cone.slope()),
             _ => return None,
         };
-        let cone_axis = cone.axis_line()?;
+        let cone_axis = cone.cone()?.apex_frame().axis_line();
         let ring = Ring::of(torus)?;
         Some((|| {
             let apex = cone_axis.origin;
@@ -393,16 +394,17 @@ pub(super) fn coaxial_touches<T: Decide>(
     nappes: Nappes,
     band: Band,
 ) -> Result<CoaxialTouches<T>, SectionError> {
-    let none = CoaxialTouches::off_axis;
-    let (Some(cone_axis), Some(ring)) = (cone.axis_line(), Ring::of(torus)) else {
+    let none = CoaxialTouches::unsaid;
+    let (Some(held), Some(ring)) = (cone.cone(), Ring::of(torus)) else {
         return Ok(none());
     };
+    let cone_axis = held.apex_frame().axis_line();
     match axes(ring, cone_axis, band) {
         AxisPose::Coaxial { .. } => {}
         AxisPose::Undecided(diag) => {
             return Err(SectionError::Escalated(crate::SectionMargin::pose(diag)));
         }
-        AxisPose::Parallel { .. } | AxisPose::Other => return Ok(none()),
+        AxisPose::Parallel { .. } | AxisPose::Other => return Ok(CoaxialTouches::on_two_axes()),
     }
     let below = lever(cone_axis.origin, ring.ball());
     let read: &[bool] = match nappes {
@@ -414,7 +416,7 @@ pub(super) fn coaxial_touches<T: Decide>(
     Ok(CoaxialTouches {
         meet_elsewhere: !section.crossing.is_empty() || rows.apex.is_some(),
         circles: section.tangent.into_iter().zip(touched_on).collect(),
-        on_axis: true,
+        axes: super::coaxial::Axes::One,
     })
 }
 
@@ -476,14 +478,23 @@ fn apex_on_torus<T: Decide>(
     }
 }
 
-/// The cone × torus section over its decided pose, off the axis.
+/// The cone × torus section over its decided pose, off the axis. A
+/// tangent pose's component is listed, and its tangency stands among the
+/// verdicts, only where `region` (the operation's, `None` for none) is
+/// not decided clear of the torus's ball: the sweep that decides the
+/// tangency names no point of it, and the torus's ball holds the whole
+/// section ([`super::locus_listed`], [`PairSection::decided`]).
 ///
 /// # Errors
 ///
 /// [`SectionError::RoutesToGeneralRung`] where the apex lies on the
 /// torus: a node or a touch, which no march here ends a branch at or
 /// accounts.
-pub fn cone_torus<T: Decide>(pose: ConeTorusPose<T>) -> Result<PairSection<T>, SectionError> {
+pub fn cone_torus<T: Decide>(
+    pose: ConeTorusPose<T>,
+    region: Option<ExtentBall<T>>,
+    band: Band,
+) -> Result<PairSection<T>, SectionError> {
     match pose.unmarched() {
         Some(Unmarched::Coaxial(expected)) => return Err(SectionError::WrongLane { expected }),
         Some(Unmarched::Apex(why)) => {
@@ -494,18 +505,23 @@ pub fn cone_torus<T: Decide>(pose: ConeTorusPose<T>) -> Result<PairSection<T>, S
         }
         None => {}
     }
-    let components = match pose.stance {
+    let (components, listed) = match pose.stance {
         KtStance::Coaxial { .. } | KtStance::Apex(_) => {
             unreachable!("`unmarched` answers every pose but an apart one")
         }
         KtStance::Apart(TorusGap::Tangent { .. }) => {
-            Components::Counted(vec![super::torus::tangent_component(None, [false, false])])
+            let (listing, listed) = super::listed_locus(region, pose.ball(), band, || {
+                super::torus::tangent_component(None, [false, false])
+            });
+            (Components::Counted(listing), listed)
         }
-        KtStance::Apart(TorusGap::Transverse) => Components::Marched,
+        KtStance::Apart(TorusGap::Transverse) => (Components::Marched, true),
     };
     Ok(PairSection {
         lever: crate::uniform_curvature_arm(&pose.torus),
-        decided: pose.tangency().into_iter().collect(),
+        decided: super::where_reached(pose.tangency(), listed)
+            .into_iter()
+            .collect(),
         pose: PairPose::ConeTorus(pose),
         components,
         nodes: Vec::new(),

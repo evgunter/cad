@@ -31,10 +31,10 @@ fn carriers() -> [(&'static str, Surface<f64>, Chart); 4] {
         ("cylinder", Surface::Cylinder { frame, radius }, (0.7, 1.2)),
         (
             "cone",
-            Surface::Cone {
+            Surface::Cone(geom::Cone::at_apex(
                 frame,
-                slope: geom::ConeSlope::fixture_half_angle(0.6),
-            },
+                geom::ConeSlope::fixture_half_angle(0.6),
+            )),
             (0.7, 1.7),
         ),
         ("sphere", Surface::Sphere { frame, radius }, (0.7, 0.3)),
@@ -89,7 +89,7 @@ fn stood_off(
         let (u, v) = (a.0 + (b.0 - a.0) * s, a.1 + (b.1 - a.1) * s);
         surface.eval(u, v) + surface.normal(u, v) * off
     };
-    let ruled = matches!(surface, Surface::Cylinder { .. } | Surface::Cone { .. });
+    let ruled = matches!(surface, Surface::Cylinder { .. } | Surface::Cone(_));
     let (carrier, (t0, t1), forward) = if !fitted && a.1 == b.1 {
         let p = at(0.0);
         let circle = Curve3::circle(
