@@ -183,7 +183,8 @@ fn a_wall_slotted_from_its_side_reads_back() {
 /// The step's two rims stand at different levels and run the same way
 /// round, so neither is the wall's lower rim nor its upper one: the wall
 /// is above both where the tip points up its axis, and below both where
-/// it points down.
+/// it points down. A side of the step runs along the tip's seam, which
+/// else would end inside one of the rims and make it two.
 #[test]
 fn a_cone_tip_with_a_stepped_base_reads_back() {
     for (what, tip, (low, high)) in [
@@ -200,7 +201,7 @@ fn a_cone_tip_with_a_stepped_base_reads_back() {
     ] {
         let tip = turned(&tip, 0.0, Revolution::Full);
         let slab = [(0.0, low), (2.0, low), (2.0, high), (0.0, high)];
-        let step = turned(&slab, 0.4, Revolution::Partial(2.8));
+        let step = turned(&slab, 0.0, Revolution::Partial(2.8));
         let native = match topo::subtract(&tip, &step, tol()).unwrap() {
             BooleanResult::Body(r) => (*r.body).clone(),
             other => panic!("{what}: a step leaves a body: {other:?}"),
