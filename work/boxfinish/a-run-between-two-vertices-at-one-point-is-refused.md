@@ -45,3 +45,9 @@ Of the 194 drawn documents with a face that touches itself:
   holds the edges of the other. The two vertices have to become one at the
   output, or the face two. The row is
   `a_crossing_is_read_at_the_one_vertex_whose_face_holds_its_ray`.
+
+**How the limit is told from a broken invariant.** A run along an edge at each
+vertex leaves each of two pairs an odd count of crossings. The one left at
+either is of the face across the edge, and not of the face that touches itself:
+the two are found by the edges that one of its arcs ends at
+(`Pinches::run`). An odd count with no such arc stays an invariant's error.

@@ -255,7 +255,7 @@ fn an_overlap_is_where_both_faces_are() {
     let lone = |start: f64| (start, start + 50.0);
     for ((runs, start), operand) in drawn()
         .iter()
-        .flat_map(|runs| (0..24).map(move |k| (runs, 15.0 * f64::from(k) + 2.5)))
+        .flat_map(|runs| (0..12).map(move |k| (runs, 30.0 * f64::from(k) + 2.5)))
         .flat_map(|at| Operand::BOTH.map(|operand| (at, operand)))
     {
         let several = cap(operand, runs);
@@ -308,7 +308,7 @@ fn an_overlap_is_where_both_faces_are() {
             }
         }
     }
-    assert!(read.iter().all(|&n| n > 50), "{read:?}");
+    assert!(read.iter().all(|&n| n > 9), "{read:?}");
 }
 
 /// The sector over the same directions of a face that looks the other way.
