@@ -227,13 +227,11 @@ impl<T: Decide> Stretch<T> {
             )?;
         }
         let image = self.image(conic);
-        // The stretch keeps the plane of either, and across the axis its
-        // directions too.
         let read = match e.carrier {
             Curve3::Circle(circle) if !meridian => {
-                let across = circle.radius() / radius;
-                Round::of(&image, frame.with_origin(self.center), across)
+                Round::of(&image, self.center, circle.radius() / radius)
             }
+            // The stretch keeps a plane through the axis, to the band.
             _ => Round::great(&image, frame.turned_onto(image.p).with_origin(self.center)),
         };
         // The iso circle that it is decided to be: that one turned about the
@@ -662,7 +660,7 @@ impl<T: Decide> IsoFace<T> {
         {
             return Err(PropsError::DegenerateFace);
         }
-        self.on.edges_apart(band)?;
+        self.on.edges_apart(band, &mut 0)?;
         let anchor = loops_anchor(loops).ok_or(PropsError::DegenerateFace)?;
         let vector_area = loops_vector_area(loops, anchor.lever)?;
         let slack = by.slack(self.on.strips);

@@ -20,14 +20,16 @@
 //! integral, so the closed form can hold it and not read it.
 
 use geom::{Circle, Curve3, Frame};
-use geom_core::{Decide, Real, Size, Vec3};
+use geom_core::{Decide, Point3, Real, Size, Vec3};
 
 use super::Stretch;
 use crate::props::{LoopEdge, PropsError};
 
 /// **A conic edge's image** over the sphere's radius: its centre's offset
-/// from the sphere's and its semi-diameters.
+/// from the sphere's, its semi-diameters and its plane's normal, of no
+/// stated length.
 pub(super) struct Image<T: Real> {
+    pub(super) n: Vec3<T>,
     pub(super) c: Vec3<T>,
     pub(super) p: Vec3<T>,
     pub(super) q: Vec3<T>,
@@ -59,12 +61,13 @@ pub(super) struct Slack<T> {
 }
 
 impl<T: Real> Round<T> {
-    /// **The circle of the sphere that `image` is read as**, in the plane of
-    /// `frame`, which is about the sphere's centre: the plane circle of this
-    /// `radius` about the foot of the image's centre on the frame's axis,
-    /// carried to the sphere along its radii. On a plane section it is the
-    /// image.
-    pub(super) fn of(image: &Image<T>, frame: Frame<T>, radius: T) -> Self {
+    /// **The circle of the sphere that `image` is read as**, about
+    /// `centre`: the plane circle of its own radius about the foot of its
+    /// centre on the axis that it is read about ([`Image::axis`]), carried
+    /// to the sphere along its radii. On a plane section it is the image.
+    /// Both methods read an edge by this one.
+    pub(super) fn of(image: &Image<T>, centre: Point3<T>, radius: T) -> Self {
+        let frame = Frame::new(centre, image.axis(), image.p);
         let height = image.c.dot(frame.axis());
         // Its reach from the centre is a radius but for `off`'s share, so
         // each is itself less what that takes, and rounds once.
@@ -110,6 +113,22 @@ impl<T: Real> Round<T> {
 }
 
 impl<T: Real> Image<T> {
+    /// **The axis that it is read about.** A plane section's centre is on
+    /// its plane's normal `m`, at `h`, and off one by the band the two
+    /// differ. The circle about an axis that leans off `m` turns about its
+    /// own centre, by its radius times that, and one about an axis that
+    /// leans off the centre moves whole, by its height times that. So the
+    /// two directions are weighed by the squares of `r` and `h`, which
+    /// stands the circle no further off than either alone: a small circle
+    /// is read about its centre and a great one about its normal. The sum,
+    /// `r²·m + h·c` where `r² + h²` is 1, is `m` and `h` times what the
+    /// centre is off it.
+    fn axis(&self) -> Vec3<T> {
+        let square = self.n.norm_squared();
+        let along = self.c.dot(self.n);
+        self.n + self.n.cross(self.c.cross(self.n)) * (along / square)
+    }
+
     /// The radius of the circle nearest it: its semi-diameters' mean in the
     /// square.
     pub(super) fn radius(&self) -> T {
@@ -138,7 +157,12 @@ impl<T: Decide> Stretch<T> {
     pub(super) fn image(self, conic: &dyn geom::Conic<T>) -> Image<T> {
         let a = self.radius.get();
         let (first, second) = conic.semi_diameters();
+        // The plane `x·n = h` is `x·(n stretched) = h` before the stretch,
+        // which over the ratio is `n` and what it leans off the axis.
+        let (n, k) = (conic.frame().axis(), self.axis.get());
+        let lean = k.cross(n.cross(k));
         Image {
+            n: n + lean * ((T::one() - self.ratio()) / self.ratio()),
             c: self.back(conic.frame().origin() - self.center) / a,
             p: self.back(first) / a,
             q: self.back(second) / a,

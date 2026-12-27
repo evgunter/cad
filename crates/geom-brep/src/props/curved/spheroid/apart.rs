@@ -6,18 +6,22 @@
 //! or beside each other, whole. Which of the two they are is the
 //! validator's to read, at a vertex of each (`topo`'s `one_region`), and
 //! with this one vertex tells it. Edges of one loop are asked alike, since
-//! a face of one loop has nothing else to be read against. Two that share a
-//! vertex are not: past it they part or not as [`super::sphere_loops`]
-//! reads their turn.
+//! a face of one loop has nothing else to be read against. Edges of two loops
+//! that share a vertex meet at it, and refuse.
 //!
 //! **How.** Each edge is a circle's arc on the sphere ([`super::carried`]).
-//! Two arcs are apart where a plane has them on its two sides, or one of
+//! Two whose reaches about their middles leave a distance between them are
+//! apart. Otherwise two arcs are apart where a plane has them on its two sides, or one of
 //! them in it and the other on a side. The planes asked are the two arcs'
 //! own circles', and those that stand square to an arc at its two ends, which
 //! part two arcs of one circle. Where none does it, the arcs are halved in turn.
 //! Arcs that are apart are straighter by halves and come to such a plane.
-//! Arcs that meet never do, so those run out of the pairs that are given them
-//! and refuse.
+//! Arcs that meet never do. They refuse where one is seen to pass through the
+//! other, or where they run out of the pairs that are given them.
+//!
+//! Two edges of a loop that share a vertex are on circles that meet at most
+//! once more, and are asked whether that is on both ([`Stretch::part_once`]).
+//! Two that share both of their vertices have nothing left to meet at.
 //!
 //! **In whose metres.** The least height of an arc over a plane is read on
 //! the sphere, exactly, so its sign is the arc's side. Over the rate at
@@ -41,6 +45,11 @@ const PAIRS: usize = 256;
 /// turn, so each is on one side of a plane square to it at an end.
 // work-bound: construction — how finely an edge is first cut
 const PIECES: u32 = 4;
+
+/// The refusal of two edges that meet.
+const MEET: PropsError = PropsError::SphereLoop {
+    what: SphereFaceRead::EdgesApart.key(),
+};
 
 /// A circle's arc on the unit sphere.
 #[derive(Clone, Copy)]
@@ -85,7 +94,30 @@ impl<T: Real> Arc<T> {
 
     /// Its middle.
     fn middle(&self) -> Vec3<T> {
-        self.n * self.height + self.out * self.radius
+        self.at(self.out)
+    }
+
+    /// Its circle's point in the direction `out` from the axis.
+    fn at(&self, out: Vec3<T>) -> Vec3<T> {
+        self.n * self.height + out * self.radius
+    }
+
+    /// Its two ends, the lesser parameter's first.
+    fn tips(&self) -> [Vec3<T>; 2] {
+        let (cos, sin) = (self.half.cos(), self.half.sin());
+        [-sin, sin].map(|sin| self.at(self.out * cos + self.on * sin))
+    }
+
+    /// It in so many pieces of one turn that each is a quarter's at most.
+    fn pieces(self) -> impl Iterator<Item = Self> {
+        let half = self.half / T::integer(PIECES);
+        let from = self.mid - self.half;
+        (0..PIECES).map(move |i| self.over(from + half * T::integer(2 * i + 1), half))
+    }
+
+    /// How far a point of it is from its middle, at most.
+    fn reach(&self) -> T {
+        T::from_f64(2.0) * self.radius * (self.half * T::from_f64(0.5)).sin()
     }
 
     /// Its circle's plane.
@@ -126,14 +158,37 @@ impl<T: Real> Arc<T> {
     }
 }
 
+impl<T: Real> Plane<T> {
+    /// How far `x` is over it.
+    fn under(&self, x: Vec3<T>) -> T {
+        x.dot(self.n) - self.at
+    }
+}
+
+/// An edge's arc, and its vertices' tags in the order of its parameter.
+struct Edge<T: Real> {
+    arc: Arc<T>,
+    tags: [u32; 2],
+}
+
+/// **The vertex that two edges of a loop share alone**: which end of each it
+/// is.
+fn shared(p: [u32; 2], q: [u32; 2]) -> Option<[usize; 2]> {
+    let at = |v: u32| q.iter().position(|&w| w == v);
+    match (at(p[0]), at(p[1])) {
+        (Some(_), Some(_)) if p[0] != p[1] => None,
+        (Some(j), _) => Some([0, j]),
+        (None, j) => j.map(|j| [1, j]),
+    }
+}
+
 impl<T: Decide> Stretch<T> {
-    /// An edge that the sphere reads, over the sphere's radius, in its first
-    /// pieces.
+    /// An edge that the sphere reads, over the sphere's radius.
     #[expect(
         clippy::disallowed_methods,
         reason = "a carried circle's centre and axes, about the sphere's own centre: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
     )]
-    fn arcs(self, e: &LoopEdge<T>) -> Result<impl Iterator<Item = Arc<T>>, PropsError> {
+    fn arc(self, e: &LoopEdge<T>) -> Result<Edge<T>, PropsError> {
         let conic = e.carrier.conic().ok_or(PropsError::Defect {
             what: "a spheroid's edge carried back as no circle",
         })?;
@@ -149,14 +204,38 @@ impl<T: Decide> Stretch<T> {
             out: frame.u_ref(),
             on: frame.v_ref(),
         };
-        let half = (e.t1 - e.t0) / T::integer(2 * PIECES);
-        let from = e.t0;
-        Ok((0..PIECES).map(move |i| whole.over(from + half * T::integer(2 * i + 1), half)))
+        let half = (e.t1 - e.t0) * T::from_f64(0.5);
+        Ok(Edge {
+            arc: whole.over(e.t0 + half, half),
+            tags: if e.forward {
+                [e.start, e.end]
+            } else {
+                [e.end, e.start]
+            },
+        })
+    }
+
+    /// The height `over` a plane of this normal as a distance on the
+    /// spheroid, the rate read at `at`: at most `a`, since the rate is
+    /// nothing where the spheroid is level with the plane, farthest from it.
+    fn along(self, over: T, normal: Vec3<T>, at: Vec3<T>) -> T {
+        let (normal, at) = (self.back(normal), self.back(at));
+        let rate = normal.cross(at).norm() / at.norm();
+        over * self.radius.get() / rate.max(over.abs())
+    }
+
+    /// The side of zero that a distance on the spheroid is on.
+    fn side_of(self, distance: T, band: Band) -> Result<Sign, PropsError> {
+        classify_as(
+            SphereFaceRead::EdgesApart,
+            Margin::of(distance),
+            band,
+            PropsCheck::Inventory,
+        )
     }
 
     /// Whether `arc`, which clears a plane of this normal by `clear`, is on
-    /// one side of it: by a distance on the spheroid, the rate read at the
-    /// arc's middle.
+    /// one side of it.
     fn beside(
         self,
         arc: &Arc<T>,
@@ -164,15 +243,87 @@ impl<T: Decide> Stretch<T> {
         clear: T,
         band: Band,
     ) -> Result<bool, PropsError> {
-        let (normal, at) = (self.back(normal), self.back(arc.middle()));
-        let rate = normal.cross(at).norm() / at.norm();
-        let sign = classify_as(
-            SphereFaceRead::EdgesApart,
-            Margin::of(clear * self.radius.get() / rate),
-            band,
-            PropsCheck::Inventory,
-        )?;
-        Ok(sign == Sign::Positive)
+        let clear = self.along(clear, normal, arc.middle());
+        Ok(self.side_of(clear, band)? == Sign::Positive)
+    }
+
+    /// Whether the two edges' reaches about their middles leave a distance
+    /// between them. The stretch shortens no chord by more than `min(1, κ)`.
+    fn far_apart(self, p: &Arc<T>, q: &Arc<T>, band: Band) -> bool {
+        let between = (p.middle() - q.middle()).norm() - p.reach() - q.reach();
+        let least = self.radius.get() * self.ratio().min(T::one());
+        self.side_of(between * least, band) == Ok(Sign::Positive)
+    }
+
+    /// Whether `p` is seen to pass through `q`: from one side of `q`'s plane
+    /// to the other, and between the planes at `q`'s ends all the way.
+    fn passes(self, p: &Arc<T>, q: &Arc<T>, band: Band) -> bool {
+        let plane = q.plane();
+        let [from, to] = p.tips().map(|x| {
+            let over = self.along(plane.under(x), plane.n, x);
+            self.side_of(over, band).unwrap_or(Sign::Zero)
+        });
+        from != Sign::Zero
+            && to != Sign::Zero
+            && from != to
+            && (q.ends().into_iter())
+                .all(|end| self.beside(p, end.n, p.clear_of(end)[1], band) == Ok(true))
+    }
+
+    /// **Two edges of a loop that share one vertex meet nowhere else**, or
+    /// the refusal. `at` is which end of each the vertex is.
+    ///
+    /// Their circles meet at it and at most once more. From the vertex on,
+    /// an arc is on the side of the other's plane that it leaves for, until
+    /// it passes that second point: so it holds the point where its far end
+    /// is on the other side, and the two meet there where both hold it. Each
+    /// leaves by the one triple product of the vertex and the two normals.
+    /// At a smooth junction that is of no sign, and the arcs are apart by
+    /// either, since what one bends to the one side the other bends to the
+    /// other.
+    ///
+    /// Two arcs along one circle have no such side. They go on from each
+    /// other, a turn back being a cusp ([`super::super::require_cusps_free`]),
+    /// and are apart where they leave some of the circle's turn.
+    fn part_once(
+        self,
+        p: &Arc<T>,
+        q: &Arc<T>,
+        [i, j]: [usize; 2],
+        band: Band,
+    ) -> Result<(), PropsError> {
+        // The way in from the vertex, along the parameter or against it.
+        let inward = |end: usize, x: T| if end == 0 { x } else { -x };
+        let far = |arc: &Arc<T>, end: usize, other: &Arc<T>| {
+            let (x, plane) = (arc.tips()[1 - end], other.plane());
+            self.along(plane.under(x), plane.n, x)
+        };
+        let vertex = p.tips()[i];
+        let leaves = vertex.dot(p.n.cross(q.n));
+        let (by_q, by_p) = (inward(j, far(q, j, p)), -inward(i, far(p, i, q)));
+        let short = leaves.select_le_zero((-by_q).max(-by_p), by_q.max(by_p));
+        let read = self.side_of(short, band);
+        match read {
+            Ok(Sign::Positive) => return Ok(()),
+            Ok(Sign::Negative) => return Err(MEET),
+            Ok(Sign::Zero) | Err(_) => {}
+        }
+        let on = |arc: &Arc<T>, other: &Arc<T>| {
+            let plane = other.plane();
+            arc.pieces().all(|piece| {
+                let [over, under] = piece.clear_of(plane);
+                let most = (-over).max(-under);
+                self.beside(&piece, plane.n, most, band) != Ok(true)
+            })
+        };
+        if on(p, q) || on(q, p) {
+            let left = T::tau() - (p.half + q.half) * T::from_f64(2.0);
+            let least = self.radius.get() * self.ratio().min(T::one());
+            if self.side_of(left * p.radius.min(q.radius) * least, band)? == Sign::Positive {
+                return Ok(());
+            }
+        }
+        read.and(Err(MEET))
     }
 
     /// Whether a plane shows the two apart. An escalation is kept in
@@ -192,50 +343,65 @@ impl<T: Decide> Stretch<T> {
         })
     }
 
-    /// The two edges shown apart, or the refusal.
-    fn pair_apart(self, p: &LoopEdge<T>, q: &LoopEdge<T>, band: Band) -> Result<(), PropsError> {
-        let others: Vec<_> = self.arcs(q)?.collect();
-        let mut left: Vec<_> = self
-            .arcs(p)?
-            .flat_map(|p| others.iter().map(move |&q| (p, q)))
+    /// The two edges shown apart, or the refusal. The pairs of pieces read
+    /// are counted.
+    fn pair_apart(
+        self,
+        p: &Arc<T>,
+        q: &Arc<T>,
+        band: Band,
+        pairs: &mut usize,
+    ) -> Result<(), PropsError> {
+        *pairs += 1;
+        if self.far_apart(p, q, band) {
+            return Ok(());
+        }
+        let mut left: Vec<_> = (p.pieces())
+            .flat_map(|p| q.pieces().map(move |q| (p, q)))
             .collect();
         let mut banded = None;
         for _ in 0..PAIRS {
             let Some((p, q)) = left.pop() else {
                 return Ok(());
             };
+            *pairs += 1;
             if self.parted(&p, &q, band, &mut banded) {
                 continue;
+            }
+            if self.passes(&p, &q, band) || self.passes(&q, &p, band) {
+                return Err(MEET);
             }
             // In turn: the pair comes back with the other one first.
             left.extend(q.halves().map(|q| (q, p)));
         }
-        Err(banded.unwrap_or(PropsError::SphereLoop {
-            what: SphereFaceRead::EdgesApart.key(),
-        }))
+        Err(banded.unwrap_or(MEET))
     }
 }
 
 impl<T: Decide> OnSphere<T> {
-    /// **Every two edges that share no vertex shown apart** (the module
-    /// docs).
+    /// **Every two edges shown to meet at no point but a vertex of their
+    /// loop** (the module docs). `pairs` counts the pairs of pieces read.
     ///
     /// # Errors
     ///
-    /// [`PropsError::SphereLoop`] for two that are not, and
+    /// [`PropsError::SphereLoop`] for two that meet, and
     /// [`PropsError::Escalated`] for two within the band of each other.
-    pub(super) fn edges_apart(&self, band: Band) -> Result<(), PropsError> {
-        let edges: Vec<_> = (self.loops.iter().enumerate())
-            .flat_map(|(i, lp)| lp.iter().map(move |e| (i, e)))
-            .collect();
-        for (k, &(i, p)) in edges.iter().enumerate() {
-            for &(j, q) in &edges[..k] {
-                let joined = [q.start, q.end]
-                    .iter()
-                    .any(|v| [p.start, p.end].contains(v));
-                if i != j || !joined {
-                    self.by.pair_apart(p, q, band)?;
+    pub(super) fn edges_apart(&self, band: Band, pairs: &mut usize) -> Result<(), PropsError> {
+        let by = self.by;
+        let mut edges: Vec<(usize, Edge<T>)> = Vec::new();
+        for (i, lp) in self.loops.iter().enumerate() {
+            for e in lp {
+                let e = by.arc(e)?;
+                for (j, other) in &edges {
+                    let (p, q) = (&e.arc, &other.arc);
+                    let joined = other.tags.iter().any(|v| e.tags.contains(v));
+                    if i != *j || !joined {
+                        by.pair_apart(p, q, band, pairs)?;
+                    } else if let Some(at) = shared(e.tags, other.tags) {
+                        by.part_once(p, q, at, band)?;
+                    }
                 }
+                edges.push((i, e));
             }
         }
         Ok(())

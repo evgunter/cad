@@ -9,7 +9,7 @@
 //! method and never of its measure. What an edge off the spheroid adds is
 //! held as the closed form's is ([`super::carried`]).
 
-use geom::{Frame, Surface};
+use geom::Surface;
 use geom_core::interval::Interval;
 use geom_core::{Band, Decide, Margin, Point3, Real};
 
@@ -36,6 +36,11 @@ const PANELS: usize = 1024;
 /// beside a pole.
 // work-bound: unspendable — no loop: what a panel is charged
 const W_PANEL: usize = 236;
+
+/// Weight of one pair of pieces that two edges are shown apart by, in the
+/// same unit.
+// work-bound: unspendable — no loop: what a pair is charged
+const W_PAIR: usize = 14;
 
 /// The arcs that an edge's distance from its spheroid is read over at most
 /// ([`Stretch::distance`]).
@@ -104,8 +109,7 @@ impl Stretch<Interval> {
             band,
             Premise::OnSurface,
         )?;
-        let frame = Frame::new(self.center, image.p.cross(image.q), image.p);
-        let round = Round::of(&image, frame, image.radius());
+        let round = Round::of(&image, self.center, image.radius());
         let (d, r, k) = (round.height, round.radius, self.axis.get());
         let along = [round.frame.axis(), round.frame.u_ref(), round.frame.v_ref()];
         let [n, u, v] = along.map(|axis| axis.dot(k));
@@ -139,7 +143,7 @@ impl Stretch<Interval> {
     /// farthest halved until it is within a thirty-second of the lower, or is
     /// of rounding.
     fn distance(self, image: &Image<Interval>) -> (f64, f64) {
-        let Image { c, p, q } = *image;
+        let Image { c, p, q, .. } = *image;
         let (one, two, k) = (pt(1.0), pt(2.0), self.axis.get());
         let steep = (one / self.ratio()).powi(2);
         let (pp, qq) = (p.norm_squared(), q.norm_squared());
@@ -270,7 +274,10 @@ pub fn spheroid_face_rounds<T: Decide>(
     let carried = |lp: Vec<Section>| lp.into_iter().map(|s| s.carried).collect();
     let image = by.on_sphere(sections.into_iter().map(carried).collect(), held);
     let region = image.region(sense, band)?;
-    image.edges_apart(band)?;
+    let mut pairs = 0;
+    let apart = image.edges_apart(band, &mut pairs);
+    run.charge_entry(pairs * W_PAIR);
+    apart?;
     let sum = sum + image.joins(&region).sum;
     let slack = by.slack(image.strips);
     let area =
@@ -295,6 +302,7 @@ pub fn spheroid_face_rounds<T: Decide>(
 mod tests {
     use super::*;
     use geom::Curve3;
+    use geom::Frame;
     use geom_core::test_support::RawEnds as _;
     use geom_core::{Size, Tol, Vec3};
 
@@ -323,6 +331,7 @@ mod tests {
                 let ((sin, cos), r) = (tilt.sin_cos(), (1.0 - d * d).sqrt());
                 let up = d * cos + off / polar;
                 let image = Image {
+                    n: Vec3::zero(),
                     c: x * pt(d * sin) + z * pt(up),
                     p: x * pt(r * cos) - z * pt(r * sin),
                     q: y * pt(r),
