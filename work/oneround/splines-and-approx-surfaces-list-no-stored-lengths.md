@@ -34,6 +34,15 @@ keeps such a loop off a finished body. Nothing keeps out a face inside the
 box whose own net reaches that far past it, since the chart's coordinates
 round at the net's extent and not at the face's.
 
+**What builds on it today (2026-12-27, the profile far-arcs unit).** An
+arc's own radius is asked against the bound by a profile and by a body's
+faces and edges, but a rail is not: `sweep_body` along
+`segment_curve(Arc)` builds at every radius tried, half to 1,000 times the
+bound, at ε 1.37e-12, 1e-9 and 1e-6. The arc reaches the sweep as a spline
+rail, which lists no stored lengths. The same arc in a profile, extruded,
+lofted, revolved or swept, builds at half the bound and is refused from
+the bound up.
+
 ## What would close it
 
 Either list the lengths these carriers store (each control point's

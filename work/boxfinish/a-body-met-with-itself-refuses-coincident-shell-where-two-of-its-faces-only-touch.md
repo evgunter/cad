@@ -2,15 +2,17 @@
 id: a-body-met-with-itself-refuses-coincident-shell-where-two-of-its-faces-only-touch
 kind: issue
 title: A body met with itself refuses CoincidentShell where two of its faces lie on one plane and only touch
-status: open
+status: closed
 opened: 2026-12-27
+closed: 2026-12-27
 priority: P0
 cost: M
+pr: 11935
 ---
 
 
 **The documents**, both prisms over `z` 0 to 1, pinned by
-`crates/topo/tests/on_verdict.rs` `a_shell_beside_faces_that_only_touch_it_refuses`:
+`crates/topo/tests/on_verdict.rs` `a_shell_beside_faces_that_only_touch_it_lies_on_its_twin`:
 
 - *A frame met with itself.* The union of the outlines `(-1,0) (1,0) (1,1) (0,1) (0,3) (-1,3)` and
   `(0,2) (1,2) (1,1) (2,1) (2,3) (0,3)`: one shell of 12 faces that touches itself along the line at `(1, 1)`.
@@ -41,3 +43,11 @@ and was not.
 face. A shell is `On` the one shell, at the one orientation, that every such line of it names.
 
 **Done when** the two documents answer, and the four drawn ones.
+
+## Closed: a pair covers by the area it shares
+
+Each settled pair of the shell is asked how its two faces meet (`shell_witness::covers`), by the reader that asks it
+wherever a verdict put two faces on one carrier (`boolean::overlap`, `region_meeting`), and a pair that only touches is
+dropped. One in band leaves the question open, and the refusal names the two faces. Both documents answer, and the 24
+operations of the four drawn ones. A pair of spline faces is not read yet
+(`a-pair-of-spline-faces-that-only-touch-is-taken-for-one-that-covers`).

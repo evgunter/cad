@@ -4755,6 +4755,10 @@ pub(crate) fn classify_mass_props(
                 NOT_YET_ENDING.into(),
                 Ok(Refusal::Limit),
             ),
+            P::ScrewWallHoled => {
+                let (what, way) = P::SCREW_WALL_HOLED;
+                reading(what, way.into(), Ok(Refusal::Limit))
+            }
             P::WallCostly(costly) => reading(
                 "a rational spline face's degrees and knot spans take too long to measure",
                 format!("Recourse: {}", costly.recourse()).into(),
