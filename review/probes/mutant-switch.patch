@@ -1,0 +1,125 @@
+diff --git a/crates/geom-brep/src/curve_face/line_quadric.rs b/crates/geom-brep/src/curve_face/line_quadric.rs
+index 84b796f387d..853d9f543d2 100644
+--- a/crates/geom-brep/src/curve_face/line_quadric.rs
++++ b/crates/geom-brep/src/curve_face/line_quadric.rs
+@@ -766,7 +766,7 @@ pub fn line_spheroid_roots<T: Decide>(
+     band: Band,
+ ) -> Result<WallRoots<T>, geom_core::Indeterminate> {
+     let onto = geom::ToSphere::of(frame, radii);
+-    ball_roots(onto.line(line), onto.radius(), band)
++    ball_roots((if (std::env::var("N4_MUT").as_deref() == Ok("ray_world")) { (onto.offset(line.origin), onto.vector(line.dir.get())) } else { onto.line(line) }), onto.radius(), band)
+ }
+ 
+ /// The roots of a line against a sphere, stated from its centre
+diff --git a/crates/geom-brep/src/curve_face/pose.rs b/crates/geom-brep/src/curve_face/pose.rs
+index 2453e75f9dc..525721631ee 100644
+--- a/crates/geom-brep/src/curve_face/pose.rs
++++ b/crates/geom-brep/src/curve_face/pose.rs
+@@ -2174,11 +2174,11 @@ pub(super) fn line_spheroid_read<T: Decide>(
+     let [a, b, _] = centred.coeffs;
+     let vertex = centred.shift - b / a;
+     // The radius that makes the image's depth the spheroid's.
+-    let radius = onto.radius() * onto.depth_factor(w0 + d * vertex);
++    let radius = onto.radius() * (if (std::env::var("N4_MUT").as_deref() == Ok("depth_at_origin")) { onto.depth_factor(w0) } else { onto.depth_factor(w0 + d * vertex) });
+     // Half the spheroid's chord through its centre along the line.
+-    let scale = onto.radius() * line.dir.get().norm() / a.sqrt();
++    let scale = (if (std::env::var("N4_MUT").as_deref() == Ok("touch_scale")) { onto.radius() } else { onto.radius() * line.dir.get().norm() / a.sqrt() });
+     let on = |at, depth| {
+-        let above = geom::cover::to_spheroid(frame, radii, line.at(at));
++        let above = (if (std::env::var("N4_MUT").as_deref() == Ok("confirm_none")) { T::zero() } else { geom::cover::to_spheroid(frame, radii, line.at(at)) });
+         match decide(EdgeFacePose::SpheroidGraze, Margin::of(above), band) {
+             Ok(Sign::Zero) => Ok(()),
+             Ok(Sign::Positive | Sign::Negative) => Err(zero_band(
+@@ -2187,6 +2187,7 @@ pub(super) fn line_spheroid_read<T: Decide>(
+                 depth,
+                 band,
+             )),
++            Err(_) if (std::env::var("N4_MUT").as_deref() == Ok("confirm_band")) => Ok(()),
+             Err(diag) => Err(PoseRefusal::in_band(PoseRung::Discriminant)(diag.erased())),
+         }
+     };
+diff --git a/crates/geom-brep/src/intersect.rs b/crates/geom-brep/src/intersect.rs
+index 1add0e8d765..430c5202f54 100644
+--- a/crates/geom-brep/src/intersect.rs
++++ b/crates/geom-brep/src/intersect.rs
+@@ -2050,8 +2050,8 @@ pub fn plane_spheroid_section_read<T: Decide>(
+     // axis's own.
+     let centre = || {
+         let climb = axis - n * up;
+-        let climb = climb - n * climb.dot(n);
+-        o + n * d + climb * ((c - a) * (c + a) * up * d / h.powi(2))
++        let climb = (if (std::env::var("N4_MUT").as_deref() == Ok("climb_once")) { climb } else { climb - n * climb.dot(n) });
++        o + n * d + climb * ((if (std::env::var("N4_MUT").as_deref() == Ok("centre_foot")) { T::zero() } else { (c - a) * (c + a) * up * d / h.powi(2) }))
+     };
+     let section = match gap.sign {
+         Sign::Positive => {
+@@ -2060,14 +2060,14 @@ pub fn plane_spheroid_section_read<T: Decide>(
+             let level = a * k;
+             let rim = closed_form_shown(
+                 SectionPoseRead::PlaneSpheroidRim,
+-                Margin::of(across.norm() * level),
++                Margin::of(across.norm() * level * T::from_f64((if (std::env::var("N4_MUT").as_deref() == Ok("rim_loose")) { 0.11 } else { 1.0 })*(if (std::env::var("N4_MUT").as_deref() == Ok("rim_tight")) { 1.1 } else { 1.0 })*(if (std::env::var("N4_MUT").as_deref() == Ok("rim_unlevered")) { 1.0 } else { 1.0 }))),
+                 band,
+             )
+             .map_err(SectionError::undecided)?;
+             if let Some(square) = rim {
+                 let z = d / up;
+                 let radius = section_size(
+-                    a * ((c - z.abs()) * (c + z.abs())).sqrt() / c,
++                    (if (std::env::var("N4_MUT").as_deref() == Ok("radius_level")) { level } else { a * ((c - z.abs()) * (c + z.abs())).sqrt() / c }),
+                     "parallel's radius",
+                 )?;
+                 let rim = geom::Circle::new(frame.with_origin(o + axis * z), radius);
+@@ -2075,11 +2075,11 @@ pub fn plane_spheroid_section_read<T: Decide>(
+             } else {
+                 // Square to the axis, brought back onto the plane before it
+                 // is normalized ([`tilted_section_major`]).
+-                let u_ref = (across - n * across.dot(n)).normalize();
++                let u_ref = (if (std::env::var("N4_MUT").as_deref() == Ok("uref_raw")) { across.normalize() } else { (across - n * across.dot(n)).normalize() });
+                 let semi = section_size(level, "aslant section's semi-axis")?;
+                 let steep = section_size(level * c / h, "aslant section's semi-axis")?;
+                 // `a·k·(1 − c/h)`, with no difference taken of near lengths.
+-                let longer = level * (a - c) * (a + c) * across.norm_squared() / (h * (h + c));
++                let longer = (if (std::env::var("N4_MUT").as_deref() == Ok("shape_half")) { level * (a - c) * (a + c) * across.norm_squared() / (h * h * T::from_f64(2.0)) } else { level * (a - c) * (a + c) * across.norm_squared() / (h * (h + c)) }) * T::from_f64((if (std::env::var("N4_MUT").as_deref() == Ok("shape_loose")) { 0.2 } else { 1.0 }));
+                 let round = closed_form_shown(
+                     SectionPoseRead::PlaneSpheroidShape,
+                     Margin::of(longer),
+diff --git a/crates/geom-brep/src/pair_section/conic_pairs.rs b/crates/geom-brep/src/pair_section/conic_pairs.rs
+index cd3b558f97e..c54dc4c1f90 100644
+--- a/crates/geom-brep/src/pair_section/conic_pairs.rs
++++ b/crates/geom-brep/src/pair_section/conic_pairs.rs
+@@ -336,7 +336,7 @@ pub(super) fn plane_spheroid<T: Decide>(pose: PlaneSpheroidPose<T>) -> PairSecti
+         PlaneSpheroidSection::Empty => (Vec::new(), None),
+     };
+     PairSection {
+-        lever: crate::curvature_arm::least_spheroid_arm(pose.radii),
++        lever: (if (std::env::var("N4_MUT").as_deref() == Ok("lever_greatest")) { geom_core::Lever::curvature_radius(pose.radii.greatest()) } else { crate::curvature_arm::least_spheroid_arm(pose.radii) }),
+         pose: PairPose::PlaneSpheroid(pose),
+         decided: decided.into_iter().collect(),
+         components: Components::Counted(components),
+diff --git a/crates/geom/src/surfaces/spheroid.rs b/crates/geom/src/surfaces/spheroid.rs
+index 1e41094e440..30cd2313253 100644
+--- a/crates/geom/src/surfaces/spheroid.rs
++++ b/crates/geom/src/surfaces/spheroid.rs
+@@ -404,7 +404,7 @@ impl<T: Real> ToSphere<T> {
+     /// leaves of any. At the sphere it is exact at first order.
+     #[must_use]
+     pub fn depth_factor(&self, w: Vec3<T>) -> T {
+-        (self.scaled_locally(w).norm() / self.radius()).max(self.across.min(self.along))
++        (self.scaled_locally(w).norm() / self.radius()).max((if (std::env::var("N4_MUT").as_deref() == Ok("floor_none")) { T::zero() } else { self.across.min(self.along) }))
+     }
+ 
+     /// The image of a point.
+diff --git a/crates/topo/src/sector_face.rs b/crates/topo/src/sector_face.rs
+index 5088f544da0..5659fb1adc1 100644
+--- a/crates/topo/src/sector_face.rs
++++ b/crates/topo/src/sector_face.rs
+@@ -427,7 +427,7 @@ pub(crate) fn resolve<T: Decide>(
+         // `(ρ/a², z/c²)` in the meridian's plane, never zero on the
+         // surface.
+         s @ geom::Surface::Spheroid { .. } => charted(
+-            geom_brep::implicit_gradient(s, point()).normalize(),
++            geom_brep::implicit_gradient(s, point()).normalize() * T::from_f64(if std::env::var("N4_MUT").as_deref() == Ok("sector_flip") { -1.0 } else { 1.0 }),
+             SectorCarrier::Spheroid,
+         ),
+         // The chart normal of a ring torus at `p` is `p` minus its foot

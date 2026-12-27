@@ -54,6 +54,10 @@ mod shared;
 
 #[path = "a_blend_section_is_a_shared_row_of_its_bands.rs"]
 mod a_blend_section_is_a_shared_row_of_its_bands;
+#[path = "review_n4_same.rs"]
+mod review_n4_same;
+#[path = "review_n4_probe.rs"]
+mod review_n4_probe;
 #[path = "a_cap_reached.rs"]
 mod a_cap_reached;
 #[path = "a_coaxial_pair_touches_along_its_meridians_tangent_points.rs"]
