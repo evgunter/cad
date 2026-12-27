@@ -19,5 +19,5 @@ Base is a5d7e28391a, the main that the PR last merged, built with the same probe
 4. **My sweeps: HELD.** Lone pocket 162 of 162 right, at f64 and at Interval. General fuzzer, seed 51, 420 cases: no wrong body and no panic, about 360 served; the cone grooves are refused as before.
 
 ## Not done
-The offset and shell suites of `sweep` were not run again. A probe of short arcs on a waisted loop (`review3_waisted_f64`) and a rounder notch input are on the branch, but were not run at this head: the last rebuild timed out twice on the shared machine.
+The offset and shell suites of `sweep` were not run again. A probe of short arcs on a waisted loop (`review3_waisted_f64`) and a rounder notch input are on the branch, but were not run at this head: the last rebuild ran out of its slot on the shared machine.
 Probes: `crates/sweep/tests/review_dc3.rs` (`review3_overtaking_f64`, `review3_named_f64`, `review3_sliding_f64`, `review3_passing_f64`).
