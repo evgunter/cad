@@ -6,6 +6,7 @@ status: dispatched
 opened: 2026-12-27
 priority: P0
 cost: M
+branch: boxfinish/an-edge-of-a-wall-gives-its-arc
 ---
 
 

@@ -8065,7 +8065,7 @@ fn takes_quadrature<'a, T: Decide + 'a>(
     match surface {
         Surface::Plane { .. } => carriers().any(curved_rim),
         // Their closed forms read every line and conic.
-        Surface::Cone { .. } | Surface::EllipticCylinder { .. } => {
+        Surface::Cone(_) | Surface::EllipticCylinder { .. } => {
             carriers().any(|c| trims(c) && c.conic().is_none())
         }
         Surface::Spheroid { .. } => false,
@@ -8280,7 +8280,7 @@ fn face_flux_about<T: Decide>(
                 // A plane reaches this arm only bounded by a spiric or a
                 // rational spline rim, and the plane cap reads every loop
                 // of its face.
-                Surface::Cone { .. }
+                Surface::Cone(_)
                 | Surface::Cylinder { .. }
                 | Surface::EllipticCylinder { .. }
                 | Surface::Plane { .. }

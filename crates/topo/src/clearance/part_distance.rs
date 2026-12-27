@@ -4303,10 +4303,10 @@ pub(super) mod rows {
             ),
             (
                 "cone",
-                Surface::Cone {
-                    frame: frame(),
-                    slope: geom::ConeSlope::fixture_half_angle(0.4),
-                },
+                Surface::Cone(geom::Cone::at_apex(
+                    frame(),
+                    geom::ConeSlope::fixture_half_angle(0.4),
+                )),
             ),
             (
                 "torus",
@@ -4467,7 +4467,7 @@ pub(super) mod rows {
                 let end = (-major / minor).acos();
                 of(u, (-end, end))
             }
-            Surface::Cone { .. } => of(u, (0.0, 8.0)).min(of(u + PI, (-8.0, 0.0))),
+            Surface::Cone(_) => of(u, (0.0, 8.0)).min(of(u + PI, (-8.0, 0.0))),
             Surface::Cylinder { .. } => of(u, (-8.0, 8.0)),
             _ => unreachable!("a surface of revolution"),
         }
