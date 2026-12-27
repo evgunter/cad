@@ -851,3 +851,5 @@ every side of the boxes tested or paid for). PR 11577 has its last fixes in at
 
 - 2026-12-27: PR 11799 (a screw wall cut square) is on main. Its gate at 0b536ff01d1 had eight reds, each on main already (the square-wall seed 0x83d55e0ffb12b884 replayed on plain main); two merges of main and an arm for the elliptic cylinder came after that run, compiled and not run whole. PR 11577 goes to main now.
 The merge cancelled the gate of the merged head, so that head's tests run as two probes instead (probe.yml, on the unit's branch and on this one).
+
+- 2026-12-27: the crest unit may land its first step with a loss: a helix edge is cut every half turn from 0.309 of a turn, and a plane within about 20 tolerances of such a cut refuses, typed. Asked: no k/n of a turn (n to 24) refuses, the band tested, a lever in the refusal, and a look at threads already cut and at two threads of one start.
