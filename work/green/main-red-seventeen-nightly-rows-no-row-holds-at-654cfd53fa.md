@@ -36,3 +36,41 @@ and least (1.37e-12).
 Done when: each is green on main, re-blessed with the merge that moved it,
 pinned at main's reading with a P2 on its owner, or held on its owner's row
 (a timeout or memory blow-up).
+
+## On main `8f146354bcb` (GREEN, lane A, round 13, 2026-12-27)
+
+Each run alone at the ε the nightly failed it, locally.
+
+**Settled on main (five):**
+
+- `a_cone_less_a_ball_a_millimetre_from_its_apex` passes at the default ε and
+  1e-6: ONEROUND's PR 11853 ("a cone less a ball ten microns from its tip is
+  pinned as the body it builds", `ec1711d722a`) re-pinned the row, its ray
+  refusal now also explained by the ray's discriminant.
+- `a_spheroids_body_is_crossed_and_compared_by_no_door_yet` is gone, and both
+  `a_spheroids_body_measures_its_closed_form` rows pass at 1e-6 and 1.37e-12:
+  OVOID's PR 11690 ("a body with a spheroid face is at rest", `d3c2320bac5`)
+  retired the file that pinned the door shut and re-wrote the measure rows.
+- `at_the_pair_the_census_between_carried_members_finds_the_overlap_in_one_place_and_none_apart`
+  passes at every ε: BOXFINISH's PR 11829 ("two slow rows re-pinned: a stored
+  direction is a unit vector", `aaf184d809f`).
+
+**Still red on main (twelve), the same stop as the nightly's unless said:**
+
+| Test | ε | Main's stop |
+|---|---|---|
+| `a_sector_with_its_corner_off_the_rim_refuses_a_half_ball_off_it_the_other_way` | all three | `Escalated` on `Coincidence(VertexOnCoveredFace, Spent(Junction))`, margin twice the corner's offset |
+| `a_bored_triangle_through_a_ball_is_one_solid_in_every_order` | 1e-6 | `CurvedSectorSideUnsupported`, margin 2.11e-7 in `[1e-6, 1e-5]` |
+| `an_upright_edge_through_the_corner_meets_it_where_it_is_still_there` | default, 1e-6 | `RingIslandUnread` on a NURBS face, at `Kept { x: 9, z: 9 }` |
+| `a_clipped_belly_thins_to_nothing` | least | `DescriptionUncertified`, `ResidualExceeded` at `EndpointStart`, 1.37e-8 wide |
+| `the_lens_holds_in_every_pose` | all three | `Escalated` on `SelfCheck(RingWinding)`, margin `Invalid` |
+| `a_rod_tipped_off_parallel_over_a_long_wall_is_read_as_skew` | 1e-6 | the union builds a body, where a refusal is wanted (tipped 2e-6, half-length 50) |
+| `p3_a_nested_touch_just_off_tangent` | least | `Escalated` on `Coincidence(Section, Moot)`, margin 2.08e-12 |
+| `a_leaning_piece_beside_a_fill_is_said_as_its_points_say` | 1e-6 | `Escalated` on `PierceCurvature`, margin 1.72e-6 |
+| `a_wall_a_hair_off_a_strip_overlaps_nothing` | 1e-6 | `Clear` where `Overlap` is pinned (round false, −1 × 1e-6) |
+| `cone_pair_section::a_crossings_lobes_are_carried_to_it` | least | the carry refused, `Desync` on a marched arc's end |
+| `a_plate_whose_hole_moves_or_grows_certifies_whole_once_cut` | 1e-6 | the round hole certifies in 4 leaves with 3 splits, where the row asks one |
+| `a_heading_near_half_a_turn_places_its_leg` | 1e-6 | the leg at 179.99999992 deg runs to y 1.3e-9 m "and starts there already" |
+
+None of these is bisected yet. The 12-26 nightly (`8ac85a28f17`) passed each,
+so the move is among the merges between the two nightlies.
