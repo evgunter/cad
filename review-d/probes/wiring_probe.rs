@@ -1,4 +1,3 @@
-
 /// Reviewer probe: a component's tubes dropped, told as missed or as short.
 #[test]
 fn rd_lost() {
