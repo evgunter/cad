@@ -3671,7 +3671,7 @@ fn conics_in_one_plane<T: geom::StoresFoot>(
 }
 
 /// **Whether two conics read in one plane are one curve** (module docs):
-/// a gap proven zero ([`geom_core::MarginDiag::proven`]) is one curve, and
+/// a gap proven zero ([`geom_core::k_stats::ProofSought`]) is one curve, and
 /// any other is read with its rounding charged ([`one_curve_gap`]).
 ///
 /// The proof is sound whatever the semi-axes are: it says that the gap the
@@ -3691,8 +3691,8 @@ pub(super) fn one_curve<T: Decide>(
 ) -> Result<bool, MeetFault> {
     let proven = first_road(true, || {
         let gap = Margin::of(e.pairing_gap(f));
-        geom_core::k_stats::decide_reported(EdgePairPose::OneCurve, gap, band)
-            .map(|read| read.margin.proven())
+        geom_core::k_stats::decide_keeping_proof(EdgePairPose::OneCurve, gap, band)
+            .map(one_by_identity)
             .map_err(geom_core::decision::Escalation::erased)
     });
     if proven {
@@ -3700,6 +3700,12 @@ pub(super) fn one_curve<T: Decide>(
     }
     let gap = Margin::of(one_curve_gap(e, f));
     Ok(!definite_as(EdgePairPose::OneCurve, gap, band)?)
+}
+
+/// Whether the bare `gap` of two conics is proved zero, by a decision that
+/// sought the proof: one that did not may leave a narrow box's unsaid.
+fn one_by_identity(gap: geom_core::k_stats::ProofSought) -> bool {
+    gap.proven()
 }
 
 /// **The one-curve reading's margin** (module docs): the conics' bound

@@ -23,9 +23,10 @@ geom_core::decisions! {
     }
 }
 
+/// A cone's frame at its apex, and its slope.
 fn cone<T: Real>(s: &Surface<T>) -> Option<(Frame<T>, ConeSlope<T>)> {
     match *s {
-        Surface::Cone { frame, slope } => Some((frame, slope)),
+        Surface::Cone(cone) => Some((cone.apex_frame(), cone.slope())),
         _ => None,
     }
 }
@@ -127,14 +128,14 @@ mod tests {
     /// The cone of slope `slope` with its apex at `apex`, along `axis`.
     fn cone(apex: (f64, f64, f64), axis: Vec3<f64>, slope: f64) -> Surface<f64> {
         let axis = UnitVec3::along(axis);
-        Surface::Cone {
-            frame: Frame::of_motion(&RigidMotion::squared_about_stated(
+        Surface::Cone(geom::Cone::at_apex(
+            Frame::of_motion(&RigidMotion::squared_about_stated(
                 Point3::new(apex.0, apex.1, apex.2),
                 axis,
                 axis.orthonormal_basis().0,
             )),
-            slope: ConeSlope::fixture(slope),
-        }
+            ConeSlope::fixture(slope),
+        ))
     }
 
     fn circle(
