@@ -82,6 +82,7 @@ use slotmap::SecondaryMap;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
+use super::parallel_face::{FaceAlignment, FaceReach, face_alignment};
 use super::{NullEdgeRecord, SplitPlane, SplitReduction};
 use crate::body::Body;
 use crate::chord_join::{
@@ -102,8 +103,6 @@ use geom_core::Tol;
 geom_core::decisions! {
     /// How a split pairs the ends of its section.
     pub enum SplitJoinRead {
-        /// A pair is on one face's line.
-        FaceLine,
         /// A crossing leaves along a ruling.
         RulingGerm,
         /// Which side of the apex a crossing is on.
@@ -511,7 +510,7 @@ fn pairs_along_section<T: geom_brep::ScalarLanes>(
         });
     }
     if let geom::Surface::Plane { frame, .. } = *wall {
-        return line_pairs(red, face, frame.axis(), &crossings, band);
+        return line_pairs(red, face, (frame.axis(), view.sense()), &crossings, band);
     }
     let Some(cut) = cut else {
         return Err(JoinError::SectionInvariant {
@@ -629,38 +628,43 @@ fn crossing_reach<T: Decide>(crossings: &[Crossing<T>], from: Point3<T>) -> geom
 /// ordered by [`super::order::sort_along_line`], each taking the first
 /// unpaired one before it of opposite sense.
 ///
-/// **A face within the band of the plane has no line to pair along**
-/// (**`SplitJoinRead::FaceLine`**: `|d|` levered by the crossings' spread
-/// is Zero): its crossings are the plane's contact with it, and none is
-/// paired.
+/// **A face within the band of the plane has no line to pair along**: its
+/// crossings are the plane's contact with it, and none is paired. That is
+/// asked as rule (a) asks it, over the face
+/// ([`super::parallel_face::face_alignment`]), and not over how far apart the
+/// crossings stand: a face can be crossed along a short side of it and stand
+/// off the plane only far from there.
 ///
 /// # Errors
 ///
-/// [`JoinError::Escalated`] naming the face, where its line or
-/// the order of two of its crossings along it is undecided.
-fn line_pairs<T: Decide>(
+/// [`JoinError::Escalated`] naming the face, where whether it has a line or
+/// the order of two of its crossings along it is undecided;
+/// [`JoinError::SectionInvariant`] where it has no reach, which rule (a) read.
+fn line_pairs<T: geom_brep::ScalarLanes>(
     red: &SplitReduction<T>,
     face: FaceKey,
-    normal: geom_core::Vec3<T>,
+    (normal, sense): (geom_core::Vec3<T>, geom_brep::FaceSense),
     crossings: &[Crossing<T>],
     band: Band,
 ) -> Result<Vec<(HalfEdgeKey, HalfEdgeKey)>, JoinError> {
-    let spread = crossing_reach(crossings, crossings[0].point);
-    let d = normal.cross(red.plane.normal.get());
-    match decide(
-        SplitJoinRead::FaceLine,
-        Margin::levered(d.norm(), spread),
-        band,
-    ) {
-        Ok(Sign::Positive) => {}
-        Ok(_) => return Ok(Vec::new()),
-        Err(diag) => {
-            return Err(JoinError::Escalated {
-                face,
-                diag: diag.erased(),
-            });
+    let outward = geom_brep::OutwardNormal::from_chart(normal, sense);
+    let half = crossings[0].half;
+    let half = red
+        .body
+        .get_half_edge(half)
+        .ok_or_else(|| corrupt_he(half))?;
+    let reach = FaceReach::of(&red.body, half.start, (face, outward), band).map_err(|_| {
+        JoinError::SectionInvariant {
+            face,
+            what: "a plane face that a split crosses has no reach from its crossing",
         }
+    })?;
+    match face_alignment(&reach, red.plane.normal, band) {
+        Ok(FaceAlignment::Oblique(_)) => {}
+        Ok(FaceAlignment::Parallel(_)) => return Ok(Vec::new()),
+        Err(diag) => return Err(JoinError::Escalated { face, diag }),
     }
+    let d = normal.cross(red.plane.normal.get());
     let along: Vec<&Crossing<T>> = crossings.iter().collect();
     let line = geom::Line {
         origin: red.plane.origin,

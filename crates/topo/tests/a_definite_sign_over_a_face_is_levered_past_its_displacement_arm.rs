@@ -69,9 +69,9 @@ fn hinged_split(
 /// Of the slab 2 along its side and 100 deep the face does stand `50ε` off, and
 /// a corner whose edges run along the hinge is read across at the face's reach.
 /// Turned away from the plane the slab is whole below it, touching it along the
-/// side. Turned into it, the plane cuts a wedge `50ε` thick off the top, and the
-/// join does not pair the section's ends along the hinge
-/// (`work/splitdoor/a-face-hinged-on-the-plane-along-a-side-refuses-on-consecutive-on-sectors.md`).
+/// side. Turned into it, the plane cuts a wedge `50ε` thick off the top. Red
+/// where a corner is read no farther out than its edges, or the join pairs the
+/// section's ends on a face by how far apart they stand.
 #[test]
 fn a_strip_within_the_band_of_the_plane_over_its_whole_top_refuses_the_split() {
     let tol = Tol::witness();
@@ -97,12 +97,10 @@ fn a_strip_within_the_band_of_the_plane_over_its_whole_top_refuses_the_split() {
                     &got,
                     Ok(r) if matches!((&r.above, &r.below), (SplitPart::Empty, SplitPart::Body(_)))
                 ),
-                (true, false) => {
-                    matches!(
-                        got,
-                        Err(SplitError::Join(JoinError::UnpairedCrossings { .. }))
-                    )
-                }
+                (true, false) => matches!(
+                    &got,
+                    Ok(r) if matches!((&r.above, &r.below), (SplitPart::Body(_), SplitPart::Body(_)))
+                ),
             };
             assert!(as_held, "{name}, {k}·ε per unit: {got:?}");
         }
