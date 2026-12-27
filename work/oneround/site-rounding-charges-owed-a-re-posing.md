@@ -49,11 +49,6 @@ re-posing that empties a file lowers or drops its row in the same change.
   beside them are re-posed and charge nothing. These two are not
   re-posable by reading them plainly
   (`a-quotient-by-a-decided-sine-rounds-past-the-floor-on-the-definite-arm`).
-- `profile::seg`'s `on_one_line_charged`: the one-line reading of
-  `gaps_apart` and the collinear arm, charged at the spans' lengths,
-  because `profile` bounds no coordinate by the session box
-  (`crates/profile/src/lib.rs`), so the admission floor does not hold its
-  readings.
 - `topo::solid_contain`: the ray–plane crossing's `slack`, over
   `denom` (a near-grazing ray), the wall roots' `over_root_slope`, and the
   torus roots' slack.
@@ -66,7 +61,17 @@ re-posing that empties a file lowers or drops its row in the same change.
   and `lane`'s first-harmonic extremes, each within the harmonics'
   noise plus the second harmonic's amplitude (`extreme`).
 - `geom_brep::pair_section::gap` (`e_r1`, `e_r2` over `rho`) and
-  `pair_section::ruling` (`tilt`).
+  `pair_section::ruling` (`tilt`). Two crossing cylinders' charge there is
+  sized by how far off their common perpendicular's foot stands, and is
+  needed near parallel: the foot is good to a roundoff of that distance,
+  which divides by the axes' sine. It stood off its axis by up to 2e-8 m at
+  a sine of 1e-8 between axes 1 m apart, and 7e-8 m at 1e-6 in a box of
+  300 m (300 poses each, against exact arithmetic). The ruled side's
+  region reading takes both that foot and the gap: a meeting's place along
+  the ruling comes of the gap, from a frame that stands at the foot. So past
+  the parallel band it is the foot's rounding that it can refuse by. A
+  re-posing would read the meetings from a point of the axis near the
+  region.
 
 ## Squared forms and cancelling sums (a distance form, or the Interval lane)
 
@@ -586,5 +591,5 @@ charge added (`pose::one_curve`).
   whether `K` is an exact parabola's zero, read at `8u·m²`. A `K` left at its
   rounding gives a weight wider than a point at an enclosure, which a carrier
   does not hold.
-- `topo::chord_join`, `cut_arc` (`re-pose`): whether a chord's end is at a
-  knot of its arc. A site that stated the knot it stands on would need none.
+- `geom::NurbsCurve3::cut_to` (`re-pose`): whether the end a spline is cut
+  at (a chord's, or an imported edge's) is at one of its knots. A site that stated the knot it stands on would need none.

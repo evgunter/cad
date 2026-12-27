@@ -533,9 +533,11 @@
 //! refuses on that row's meter ([`Unsettled::Meter`]).
 //! - **The subdivision**: `θ*` is a bisection midpoint on `F′`, and
 //!   `G″ ≥ c` on the piece, read, so it lies within `(|G′(θ*)| + e₁)/c`
-//!   of the extremum; at the carrier's top speed that is its spread
-//!   ([`crate::half_angle::Touch`]), and two readings of one `F` lie
-//!   within twice that.
+//!   of the extremum: its spread ([`crate::half_angle::Touch`]). Two
+//!   readings of one `F` lie within twice that, taken to metres at the
+//!   carrier's top speed over the stretch they can lie on. A flat
+//!   ellipse's tip is slow, and its top speed anywhere would charge the
+//!   touch there for the ratio of its semi-axes.
 //! - **The closed forms**: the touch is `C(θ_hi)`, `θ_hi` the angle of the
 //!   first harmonic's coefficients, a well-conditioned reading of them.
 //!   At a point scalar it is exact by `[simple.conditioned]`, so two
@@ -645,9 +647,10 @@
 //! two have parted. So a point is placed in a touch's arc by those ends and
 //! never by its distance from the reported point; the spread is for the
 //! readers that match the point itself. A meeting read as a pair carries no
-//! such arc. The ends are the angles where the residual reads twice the escalation
-//! either side, solved in closed form by the first harmonics and bisected on
-//! the convex piece by the subdivision.
+//! such arc. The ends stand twice the escalation off, each solved on its own
+//! curve: in closed form for a line, a circle beside a circle and a conic
+//! beside a line, and searched for along each of two conics not both circles
+//! (`super::parted`).
 //!
 //! # Across planes: the closest pair
 //!
@@ -958,8 +961,9 @@
 //! **Two ellipses, and an ellipse and a circle, divide nothing out**: the
 //! subdivision offers every root, whatever the ends found. A touch whose crossings
 //! are not at it is offered as those ([`cut_deep`]), in either order of the pair.
-//! Which pairs refuse still depends on the order, since the subdivision runs on the first one's angle
-//! (`EdgePairPose::CoplanarSubTouch`, `EdgePairPose::CoplanarSubSide`).
+//! Which pairs refuse still depends on the order, since the subdivision runs on the
+//! first one's angle (`EdgePairPose::CoplanarSubTouch`,
+//! `EdgePairPose::CoplanarSubSide`).
 //!
 //! An offered place on both spans is a meeting beside the found one. Where a run
 //! joins it to that, the meeting says that its stretch took the place in
@@ -972,8 +976,9 @@
 //! Between, the pair refuses, unless the root is decided off a span.
 //!
 //! *Not yet*: over a box a root comes out as wide as the rounding over the angle that
-//! the curves cross at, and a sound corner near a tangent refuses, most of all at a
-//! fine tolerance
+//! the curves cross at, and beside a short line as its direction's width over the
+//! arc's radius. So a sound corner near a tangent refuses, and one of a short line at
+//! any angle, most of all at a fine tolerance
 //! (`work/ovoid/the-plane-reader-refuses-corners-and-pairs-that-seg-answers.md`).
 //!
 //! **All of this is of a pair given in one plane.** One read as in one plane
@@ -1215,16 +1220,21 @@ pub use window::PairWindowRead;
 use geom::{Azimuth, Curve3, CurveKind};
 use geom_core::UnitVec3;
 use geom_core::k_stats::{
-    Answer, Answered, AttemptEnd, Pick, Says, ask, decide, steer, step, straddle,
+    Answer, Answered, Apart, AttemptEnd, Pick, Says, ask, decide, decide_apart, steer, step,
+    straddle,
 };
 use geom_core::one_line::{OnOneLine, on_one_line};
-use geom_core::{Band, Decide, Indeterminate, Lever, Margin, MarginDiag, Point3, Sign, Vec3};
+use geom_core::{
+    Band, Decide, DistanceFloor, Indeterminate, Lever, Margin, MarginDiag, Point3, Sign, Vec3,
+};
 
+use super::parted::RunsBeside;
 use super::runs_along::Length;
 use super::span::{Span, SpanEnd};
 use super::{Arm, BandEdge, Flank, MeetFault, Method, OpenDistance, Parting};
 use crate::half_angle::{
     Local, SubdivisionFrame, SubdivisionRows, Terms, TouchRows, certified_subdivision_touching,
+    clear_of_a_touch,
 };
 use crate::roots::{Roots, Unsettled};
 use geom::cover::{Around, ParamWindow};
@@ -1314,6 +1324,9 @@ geom_core::decisions! {
         TouchSpread,
         /// Two touching curves run the same way at the touch.
         TouchAlike,
+        /// A curve that touches another stands clear of it where the touch's
+        /// arc ends.
+        Parted,
         /// A found meeting's arc stays off the band's far edge.
         FoundRun,
         /// A found meeting is the only one on its stretch.
@@ -2239,11 +2252,29 @@ fn past_less<T: Decide>(
     less: T,
     band: Band,
 ) -> Result<bool, Indeterminate> {
-    let past = |margin: T| stands(row, Margin::of(margin), BandEdge::Far, band);
-    past(reading - less).or_else(|open| match past(reading) {
-        Ok(false) => Ok(false),
-        _ => Err(open),
+    let floor = DistanceFloor::of(reading);
+    shown_apart(row, floor.less(less), band).or_else(|open| {
+        match shown_apart(row, DistanceFloor::of(reading), band) {
+            Ok(false) => Ok(false),
+            _ => Err(open),
+        }
     })
+}
+
+/// **Whether `floor` shows two curves apart** ([`decide_apart`]), on `row`.
+///
+/// # Errors
+///
+/// The reading, where some member may stand on each side of the band's far
+/// edge, a poisoned one among them.
+fn shown_apart<T: Decide>(
+    row: EdgePairPose,
+    floor: DistanceFloor<T>,
+    band: Band,
+) -> Result<bool, Indeterminate> {
+    decide_apart(row, floor, band)
+        .map(|read| matches!(read, Apart::Shown(_)))
+        .map_err(geom_core::Escalation::erased)
 }
 
 /// How far past the overlap a parallel argument holds the pair apart: the
@@ -2450,7 +2481,8 @@ fn beside<T: Decide>(rate: T, laid: &Laid<T>, end_to_end: bool, band: Band) -> B
         let (read, kept) = geom_core::k_stats::detached(read);
         (read == Ok(Sign::Positive), kept)
     };
-    let (read, record) = geom_core::k_stats::detached(|| {
+    let mut open = geom_core::k_stats::OpenRuns::default();
+    let read = open.hold(|| {
         // A no needs no charge, as for [`past_less`], and an overlap is
         // claimed on the charged length. The record keeps the reading that
         // answered, with its sign, so here the bare one is asked first: a box
@@ -2483,12 +2515,9 @@ fn beside<T: Decide>(rate: T, laid: &Laid<T>, end_to_end: bool, band: Band) -> B
         })
     });
     match read {
-        Err(first) => Beside::Open(Some(OpenDistance {
-            first,
-            records: vec![record],
-        })),
+        Err(first) => Beside::Open(Some(OpenDistance { first, open })),
         Ok(read) => {
-            geom_core::k_stats::splice_superseded(record);
+            open.passed("the overlap and its ends' offsets answer, or the tilt does");
             read
         }
     }
@@ -2508,10 +2537,9 @@ fn beside<T: Decide>(rate: T, laid: &Laid<T>, end_to_end: bool, band: Band) -> B
 fn held_off<T: Decide>(rate: T, [lo, hi]: [Vec3<T>; 2], noise: T, band: Band) -> bool {
     let toward = (lo + hi).normalize();
     let least = lo.dot(toward).min(hi.dot(toward));
-    let margin = Margin::of(least - rate.abs() * screen_pad(noise, band));
-    first_road(Sign::Positive, || {
-        decide(EdgePairPose::Parallel, margin, band).map_err(geom_core::Escalation::erased)
-    })
+    let drift = rate.abs() * screen_pad(noise, band);
+    let floor = DistanceFloor::of(least).less(drift);
+    first_road(true, || shown_apart(EdgePairPose::Parallel, floor, band))
 }
 
 /// Two lines as their arm reads them, and where the second's span lies along
@@ -2534,7 +2562,7 @@ struct Laid<T: geom_core::Real> {
 impl<T: Decide> Laid<T> {
     fn of(a: &Span<'_, T>, b: &Span<'_, T>) -> Result<Self, MeetFault> {
         let (la, lb) = (line_of(a.carrier())?, line_of(b.carrier())?);
-        let units = [la, lb].map(|l| UnitVec3::squared(l.dir.get()));
+        let units = [la, lb].map(|l| l.dir);
         let ends = [line_ends(a)?, line_ends(b)?];
         // How each end was evaluated: `origin + dir·t` rounds at
         // `|origin| + |dir|·|t|`, which a far origin makes far larger than the
@@ -2773,7 +2801,7 @@ fn line_line<T: Decide>(
     ) {
         (Ok(Route::Crossing), held) => {
             if let Some(held) = held {
-                held.passed();
+                held.passed("the tilt crosses, whatever the offset");
             }
             Ok(crossing())
         }
@@ -2821,9 +2849,8 @@ fn line_conic<T: geom::StoresFoot>(
 ) -> Result<Pose<T>, MeetFault> {
     let line = line_of(a.carrier())?;
     let k = conic_of(b.carrier())?;
-    let geom::Line { origin: o, dir: d } = line;
-    let u = UnitVec3::squared(d.get());
-    let unit = geom::Line { origin: o, dir: u };
+    let geom::Line { origin: o, dir: u } = line;
+    let unit = line;
     let e = band.escalate_width().at::<T>();
     let n = k.axis();
     // Where they can meet (module docs): the line's span and the conic's
@@ -2905,7 +2932,7 @@ fn line_beside_conic<T: geom::StoresFoot>(
     band: Band,
 ) -> Result<Pose<T>, MeetFault> {
     let o = line.origin;
-    let u = UnitVec3::squared(line.dir.get());
+    let u = line.dir;
     let unit = geom::Line { origin: o, dir: u };
     let n = k.axis();
     // The line's cosine with the conic's axis: none in one plane.
@@ -3022,29 +3049,17 @@ fn line_beside_conic<T: geom::StoresFoot>(
                 Extreme::Trough => (Flank::Left, Flank::Right),
                 Extreme::Crest => (Flank::Right, Flank::Right),
             };
-            // Each curve's ends are its own: where a slanted ellipse stands
-            // clear of the line, its feet can both lie past the touch.
+            // The conic swings past the escalation (`EdgePairPose::Swing`) and
+            // the line runs on for ever, so each gets clear.
             let [before, after] = extreme.about(big_r.roots(extreme.clear_level(band)));
             let foot = o + u.get() * unit.param(k.point_at(theta));
-            let [enters, leaves] = line_clear_of(
-                k,
-                (foot, u.get()),
-                crate::half_angle::clear_of_a_touch(band),
-            )
-            .map(|x| line.param(foot + u.get() * x));
-            // In the order the line runs, which is the conic's where the
-            // two run alike.
-            let ends = if of_first == of_second {
-                [(enters, after), (leaves, before)]
-            } else {
-                [(enters, before), (leaves, after)]
-            };
-            let parting = Root::Contact(Parting {
-                normal: n,
-                of_first,
-                of_second,
-                ends,
-            });
+            let [enters, leaves] = line_clear_of(k, (foot, u.get()), clear_of_a_touch(band))
+                .map(|x| line.param(foot + u.get() * x));
+            let parting = Root::Contact(Parting::of_sides(
+                n,
+                (of_first, of_second),
+                ([enters, leaves], [before, after]),
+            ));
             match place(theta, parting)? {
                 Some(c) => {
                     spread_held(angle_spread(k.speed_hi(), c.tb), band)?;
@@ -3899,10 +3914,14 @@ fn coplanar_circles<T: Decide>(
     // `excess` is how far it stands past `rim²` at an extreme, with no root
     // taken, and `metres` is that over a divisor which makes it the distance
     // past `rim`; only its scale away from zero is the divisor's.
-    let (near, far) = ((ra - d).abs(), ra + d);
-    let swing = T::from_f64(4.0) * ra * d;
-    let past = |level: T, at_hi: T| {
-        let rim = rb + level;
+    let past = |(r, other): (T, T), level: T, at_hi: T| {
+        let (near, far) = ((r - d).abs(), r + d);
+        let swing = T::from_f64(4.0) * r * d;
+        // Within a circle smaller than the level, no place is so far inside: a
+        // negative radius would be squared into a circle that is not there. The
+        // centres stand more than the escalation apart, which keeps an exact
+        // touch off that one, and not a touch that crosses within the zero.
+        let rim = (other + level).max(T::zero());
         let excess = |x: T| (x - rim) * (x + rim) + along.powi(2);
         let metres = |x: T| excess(x) / ((x.powi(2) + along.powi(2)).sqrt() + rim);
         Range {
@@ -3915,12 +3934,12 @@ fn coplanar_circles<T: Decide>(
             },
         }
     };
-    let toward = Azimuth::of(
-        across.dot(ka.plane_basis().1),
-        across.dot(ka.plane_basis().0),
-    )
-    .principal_as(EdgePairPose::Branch, Band::least());
-    let range = past(T::zero(), toward);
+    let toward = |k: &dyn Conic<T>, w: Vec3<T>| {
+        let (u, v) = k.plane_basis();
+        Azimuth::of(w.dot(v), w.dot(u)).principal_as(EdgePairPose::Branch, Band::least())
+    };
+    let at_hi = toward(ka, across);
+    let range = past((ra, rb), T::zero(), at_hi);
     // How far a root stands from the flatter circle's tangent at an extreme, from
     // the chord between them on the first (module docs, "A root at a found
     // meeting").
@@ -3951,8 +3970,37 @@ fn coplanar_circles<T: Decide>(
         Harmonic::Apart => Pose::Apart,
         Harmonic::Touch(theta, extreme) => {
             spread_held(angle_spread(ra, theta), band)?;
-            let ends = extreme.about(past(extreme.clear_level(band), toward).roots());
-            Pose::Tangent(contact((ka, kb), theta, extreme.of_second(), ends, place))
+            let clear = |rims, at_hi, extreme: Extreme| {
+                extreme.about(past(rims, extreme.clear_level(band), at_hi).roots())
+            };
+            let c = place(theta, Root::Unread);
+            let touch = Touching::read((ka, kb), &c, matches!(extreme, Extreme::Trough));
+            let parting = touch.and_then(|touch| {
+                // Each leaves the band on its side of the other, or lies in it.
+                let far = |(r, other): (T, T), outside: bool| {
+                    let off = if outside {
+                        r + d - other
+                    } else {
+                        other - (r - d).abs()
+                    };
+                    geom_core::k_stats::proved(
+                        EdgePairPose::Parted,
+                        Margin::of(off - band.escalate_width().at::<T>()),
+                        "the touch is undecided",
+                    )
+                };
+                let second = Extreme::of_a_conic(touch.second_outside);
+                (far((ra, rb), touch.first_outside) && far((rb, ra), touch.second_outside)).then(
+                    || {
+                        let ends = (
+                            clear((ra, rb), at_hi, extreme),
+                            clear((rb, ra), toward(kb, -across), second),
+                        );
+                        touch.parted(kb.axis(), ends)
+                    },
+                )
+            });
+            Pose::Tangent(contact(c, parting))
         }
         Harmonic::Cross(thetas) => {
             Pose::Generic(thetas.into_iter().map(|t| place(t, crossed)).collect())
@@ -3960,28 +4008,77 @@ fn coplanar_circles<T: Decide>(
     })
 }
 
-/// **A touch at the first conic's angle `theta`**, the first on the second's
-/// side `of_second`, the two clear at the first's angles `ends`
-/// ([`Parting`]), each place paired with its foot on the second as `place`
-/// finds it. Where the two's ways round do not read, over a box, the
-/// candidate says that nothing was decided ([`Root::Unread`]).
-fn contact<T: Decide>(
-    (ka, kb): (&dyn Conic<T>, &dyn Conic<T>),
-    theta: T,
-    of_second: Flank,
-    ends: [T; 2],
-    place: &impl Fn(T, Root<T>) -> Candidate<T>,
-) -> Candidate<T> {
-    let at = |theta: T| {
-        let c = place(theta, Root::Own);
-        (c.ta, c.tb)
-    };
-    let c = place(theta, Root::Unread);
-    let runs = (ka.derivative_at(c.ta), kb.derivative_at(c.tb));
-    let parting = Parting::read(kb.axis(), of_second, runs, ends.map(at));
+/// How two conics stand to each other at a touch.
+#[derive(Clone, Copy)]
+struct Touching {
+    /// Whether the first runs outside the second.
+    first_outside: bool,
+    /// Whether the second runs outside the first.
+    second_outside: bool,
+    /// Whether the two turn the same way there.
+    alike: bool,
+}
+
+impl Touching {
+    /// At the candidate `c`, the first outside the second or inside it as
+    /// `first_outside` says. `None` where the two's ways round do not read,
+    /// over a box.
+    fn read<T: Decide>(
+        (ka, kb): (&dyn Conic<T>, &dyn Conic<T>),
+        c: &Candidate<T>,
+        first_outside: bool,
+    ) -> Option<Self> {
+        let (da, db) = (ka.derivative_at(c.ta), kb.derivative_at(c.tb));
+        // A conic turns left about its axis, so its outside is on its right.
+        // Two that touch face each other or one way: each outside the other,
+        // or one inside.
+        let one_way = same_way(da.cross(ka.axis()), db.cross(kb.axis()))?;
+        Some(Self {
+            first_outside,
+            second_outside: !(one_way && first_outside),
+            alike: same_way(da, db)?,
+        })
+    }
+
+    /// The touch's parting in the plane of `normal`, the second's axis, each
+    /// conic clear at its own `ends`.
+    fn parted<T: Decide>(self, normal: Vec3<T>, ends: ([T; 2], [T; 2])) -> Parting<T> {
+        let of_second = if self.first_outside {
+            Flank::Right
+        } else {
+            Flank::Left
+        };
+        let of_first = if self.alike {
+            of_second.other()
+        } else {
+            of_second
+        };
+        Parting::of_sides(normal, (of_first, of_second), ends)
+    }
+}
+
+/// **`c` as a touch that parts as `parting` says**, and where nothing says how,
+/// as a candidate that nothing was decided of ([`Root::Unread`]).
+fn contact<T: Decide>(c: Candidate<T>, parting: Option<Parting<T>>) -> Candidate<T> {
     Candidate {
         root: parting.map_or(Root::Unread, Root::Contact),
         ..c
+    }
+}
+
+/// Whether two directions on one line run the same way
+/// (`EdgePairPose::TouchAlike`): `None` where a box is too wide to say.
+fn same_way<T: Decide>(da: Vec3<T>, db: Vec3<T>) -> Option<bool> {
+    // `±1` at a touch, so the sign is a proof's and claims no length.
+    let cosine = da.normalize().dot(db.normalize());
+    let positive = |cosine: T| {
+        let sign = Margin::sign_of(cosine);
+        geom_core::k_stats::proved(EdgePairPose::TouchAlike, sign, "the other way is asked")
+    };
+    if positive(cosine) {
+        Some(true)
+    } else {
+        positive(-cosine).then_some(false)
     }
 }
 
@@ -4007,42 +4104,64 @@ fn subdivided<T: Decide>(
         &COPLANAR_TOUCH,
         band,
     )?;
-    // The residual is positive outside the second.
-    let touch = |t: &crate::half_angle::Touch<T>| {
-        let of_second = if t.above { Flank::Right } else { Flank::Left };
-        let (before, after) = t.clear;
-        contact(conics, t.at, of_second, [before, after], place)
-    };
     let roots: &[T] = match &found.roots {
         Roots::Miss => &[],
         Roots::Certified(r) => r.roots(),
         Roots::On(never) => match *never {},
     };
+    let (ka, kb) = conics;
+    let touch = |(i, t): (usize, &crate::half_angle::Touch<T>)| {
+        let c = place(t.at, Root::Unread);
+        // The residual is positive outside the second.
+        let parting = Touching::read(conics, &c, t.above).and_then(|touch| {
+            let touches = found.touches.iter().enumerate();
+            let touches = touches.filter(|&(j, _)| j != i).map(|(_, t)| t.at);
+            let candidates = roots.iter().copied().chain(touches);
+            let (on_a, on_b): (Vec<T>, Vec<T>) = candidates
+                .map(|theta| place(theta, Root::Unread))
+                .map(|c| (c.ta, c.tb))
+                .unzip();
+            let beside = |along, other, outside| RunsBeside {
+                along,
+                other,
+                outside,
+            };
+            let first = beside(ka, kb, touch.first_outside);
+            let second = beside(kb, ka, touch.second_outside);
+            let ends = (
+                first.clear_about(c.ta, &on_a, band)?,
+                second.clear_about(c.tb, &on_b, band)?,
+            );
+            Some(touch.parted(kb.axis(), ends))
+        });
+        contact(c, parting)
+    };
     for touch in &found.touches {
-        spread_held(touch.spread + touch.spread, band)?;
+        let apart = touch.spread + touch.spread;
+        let stretch = (touch.at - apart, touch.at + apart);
+        spread_held(conics.0.speed_over(stretch) * apart, band)?;
     }
     let cut = |t: &crate::half_angle::Touch<T>| match planes {
         Coplanarity::Read => None,
         Coplanarity::Given => cut_deep(conics, t, residual, place, band),
     };
-    Ok(match (roots, &found.touches[..]) {
+    let mut touches: Vec<_> = found
+        .touches
+        .iter()
+        .enumerate()
+        .flat_map(|(i, t)| cut(t).map_or_else(|| vec![touch((i, t))], |two| two.into()))
+        .collect();
+    // Of one stretch of the band the first offered stands for the rest
+    // (`Found::offer`). The far flank of an ellipse thinner than the band is
+    // read as facing the other way and proves no arc, so what does comes first.
+    touches.sort_by_key(|c| !matches!(c.root, Root::Contact(_)));
+    Ok(match (roots, &touches[..]) {
         ([], []) if found.whole => Pose::Apart,
-        ([], [one]) if found.whole => cut(one).map_or_else(
-            || Pose::Tangent(touch(one)),
-            |two| Pose::Generic(two.into()),
-        ),
-        _ => Pose::Generic(
-            roots
-                .iter()
-                .map(|&t| place(t, Root::Crossing))
-                .chain(
-                    found
-                        .touches
-                        .iter()
-                        .flat_map(|t| cut(t).map_or_else(|| vec![touch(t)], |two| two.into())),
-                )
-                .collect(),
-        ),
+        ([], &[one]) if found.whole => Pose::Tangent(one),
+        _ => {
+            let crossings = roots.iter().map(|&t| place(t, Root::Crossing));
+            Pose::Generic(crossings.chain(touches).collect())
+        }
     })
 }
 
@@ -4562,9 +4681,9 @@ enum Extreme {
 
 impl Extreme {
     /// The residual where the two are clear of the touch
-    /// ([`crate::half_angle::clear_of_a_touch`]), on the side it lies.
+    /// ([`clear_of_a_touch`]), on the side it lies.
     fn clear_level<T: Decide>(self, band: Band) -> T {
-        let level = crate::half_angle::clear_of_a_touch::<T>(band);
+        let level = clear_of_a_touch::<T>(band);
         match self {
             Self::Crest => T::zero() - level,
             Self::Trough => level,
@@ -4580,13 +4699,10 @@ impl Extreme {
         }
     }
 
-    /// The side of a conic the other curve runs on, the residual positive
-    /// outside the conic.
-    fn of_second(self) -> Flank {
-        match self {
-            Self::Crest => Flank::Left,
-            Self::Trough => Flank::Right,
-        }
+    /// The extreme at which a conic touches another that it runs outside of,
+    /// or inside, the residual its distance from the other's outline.
+    fn of_a_conic(outside: bool) -> Self {
+        if outside { Self::Trough } else { Self::Crest }
     }
 }
 
@@ -4637,7 +4753,7 @@ fn reflected<T: Decide>(
     let ring = e / k.speed_hi();
     let angle = geom_core::k_stats::param_order(EdgePairPose::ReflectionFar, least, ring);
     match (open, angle.is_ok()) {
-        (Some(open), true) => open.passed(),
+        (Some(open), true) => open.passed("the angle says which branch the ring is on"),
         (Some(open), false) => {
             open.stands();
         }
@@ -5163,7 +5279,7 @@ mod one_line_rows {
         let b = (p(0.0, 3e-9), p(1.0, 1.0 + 3e-9));
         let lb = geom::Line {
             origin: b.0,
-            dir: geom_core::UnitVec3::squared(b.1 - b.0),
+            dir: geom_core::UnitVec3::along(b.1 - b.0),
         };
         let first = lb.distance(a.0);
         assert!(
@@ -5234,7 +5350,7 @@ mod root_rows {
         ));
         let line = Curve3::Line(geom::Line {
             origin: at,
-            dir: geom_core::UnitVec3::squared(along),
+            dir: geom_core::UnitVec3::along(along),
         });
         let (l, k) = (
             Span::new(&line, (-half, half)),

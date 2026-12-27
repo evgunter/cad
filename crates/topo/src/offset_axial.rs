@@ -3749,7 +3749,7 @@ fn param_on<T: Decide>(
         Curve3::Circle(the_circle @ geom::Circle { .. }) => {
             let frame = the_circle.frame();
             let (center, axis) = (frame.origin(), frame.axis());
-            let n = UnitVec3::squared(axis);
+            let n = UnitVec3::along(axis);
             let axis_line = geom::Line {
                 origin: center,
                 dir: n,
@@ -3881,11 +3881,14 @@ fn surface_residual<T: Real>(surface: &Surface<T>, p: Point3<T>, frame: &Frame<T
             let h = frame.station(p) - frame.station(center);
             Vec3::new(rho - major_radius, h, T::zero()).norm() - minor_radius
         }
-        // No edge is moved with a spindle sheet or a spheroid (the offset
-        // door mints neither), and the meter answers poison rather than a
-        // zero that would certify an edge it never measured.
-        Surface::Spindle { .. } | Surface::Spheroid { .. } => geom_core::poison(),
-        Surface::Nurbs(_) | Surface::Approx(_) => T::zero(),
+        // No edge is moved with a face of these kinds (the offset doors
+        // mint none), and the meter answers poison rather than a zero that
+        // would certify an edge it never measured.
+        Surface::EllipticCylinder { .. }
+        | Surface::Spheroid { .. }
+        | Surface::Spindle { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => geom_core::poison(),
     }
 }
 
@@ -4994,7 +4997,7 @@ mod frame_extent_rows {
     fn tilted_axis(center: Point3<f64>, theta: f64) -> geom::Line<f64> {
         geom::Line {
             origin: center,
-            dir: geom_core::UnitVec3::checked(Vec3::new(theta, 0.0, (1.0 - theta * theta).sqrt())),
+            dir: geom_core::UnitVec3::along(Vec3::new(theta, 0.0, (1.0 - theta * theta).sqrt())),
         }
     }
 
@@ -5178,10 +5181,10 @@ mod latitude_radius_rows {
         )
     }
 
-    /// **How far a point stands off a spheroid is not read**, neither as
-    /// zero, which is on it, nor as a sphere's distance.
+    /// **How far a point stands off a spheroid or an elliptic cylinder is not
+    /// read**, neither as zero, which is on it, nor as a round one's distance.
     #[test]
-    fn a_spheroid_has_no_radial_residual() {
+    fn a_spheroid_and_an_elliptic_wall_have_no_radial_residual() {
         let frame = Frame {
             axis: geom::Line {
                 origin: Point3::origin(),
@@ -5192,11 +5195,18 @@ mod latitude_radius_rows {
                 vertices: Vec::new(),
             },
         };
-        let s: Surface<f64> = Surface::Spheroid {
-            frame: geom::Frame::of_motion(&geom_core::RigidMotion::world()),
+        let at = geom::Frame::of_motion(&geom_core::RigidMotion::world());
+        let spheroid: Surface<f64> = Surface::Spheroid {
+            frame: at,
             radii: geom::SpheroidRadii::fixture(2.0, 0.5, Tol::witness()),
         };
-        assert!(surface_residual(&s, Point3::new(1.0, 0.0, 3.0), &frame).is_nan());
+        let wall = Surface::EllipticCylinder {
+            frame: at,
+            section: geom::SectionAxes::fixture(2.0, 0.5, Tol::witness()),
+        };
+        for s in [spheroid, wall] {
+            assert!(surface_residual(&s, Point3::new(1.0, 0.0, 3.0), &frame).is_nan());
+        }
     }
 
     /// **A latitude past the float range refuses as one, typed**: its

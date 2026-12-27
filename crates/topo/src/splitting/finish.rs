@@ -3256,7 +3256,10 @@ fn held_in_half_space<T: crate::props::AtRestPolicy>(
 /// from a plane ([`held_in_half_spaces`]).
 const fn ruled(kind: geom::SurfaceKind) -> bool {
     match kind {
-        geom::SurfaceKind::Plane | geom::SurfaceKind::Cylinder | geom::SurfaceKind::Cone => true,
+        geom::SurfaceKind::Plane
+        | geom::SurfaceKind::Cylinder
+        | geom::SurfaceKind::EllipticCylinder
+        | geom::SurfaceKind::Cone => true,
         geom::SurfaceKind::Sphere
         | geom::SurfaceKind::Spheroid
         | geom::SurfaceKind::Torus
@@ -4221,7 +4224,7 @@ mod whole_body_side_rows {
         fn side<T: Decide>(body: &Body<T>, p: T, depths: [Off; 2]) -> Option<Option<PlaneSide>> {
             let [low, high] = depths.map(|d| off(p, d));
             // Its offset at `(0, 1, 0)` is the one and at `(0, 1, 1)` the other.
-            let normal = UnitVec3::squared(Vec3::new(T::zero(), T::one(), high - low));
+            let normal = UnitVec3::along(Vec3::new(T::zero(), T::one(), high - low));
             let middle = Point3::new(T::zero(), T::one(), T::zero());
             let plane = SplitPlane {
                 origin: middle - normal.get() * low,
@@ -4602,6 +4605,36 @@ mod half_space_rows {
                 reading,
             }) => (side, cell, reading),
             other => panic!("the side's cell refuses as CellOffItsSide: {other:?}"),
+        }
+    }
+
+    /// **A face whose gap from the plane lies in the band is not held on its
+    /// side.** The unit ball's south cap, its reach's gap above a level plane
+    /// less the pad between ε and Kε: the postcondition refuses the cap by its
+    /// reach, and no escalation is left. Past the band the body holds. Red
+    /// where a gap in the band holds a face.
+    #[test]
+    fn a_gap_in_the_band_does_not_hold_a_face_on_its_side() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let (eps, far) = (band.zero(), band.escalate());
+        let (body, cap) = sphere_cap(0.3, tol);
+        let sides = verdicts(&body);
+        for (gap, holds) in [((eps * far).sqrt(), false), (4.0 * far, true)] {
+            let (plane, read) = crate::splitting::classify::plane_under(&body, cap, gap, tol);
+            assert!((read - gap).abs() < 0.1 * gap, "a gap of {gap:e}: {read:e}");
+            let run = geom_core::k_stats::Bracket::open();
+            let got = super::held_in_half_space(&body, PlaneSide::Above, &sides, &plane, band);
+            let left = run.finish();
+            assert!(left.escalations.is_empty(), "{:?}", left.escalations);
+            match got {
+                Ok(()) => assert!(holds, "a gap of {gap:e} holds"),
+                Err((cell, HalfSpaceReading::Reach)) => assert!(
+                    !holds && cell == EntityId::Face(cap),
+                    "a gap of {gap:e} refuses {cell:?}"
+                ),
+                other => panic!("a gap of {gap:e}: {other:?}"),
+            }
         }
     }
 

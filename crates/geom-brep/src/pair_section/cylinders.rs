@@ -456,9 +456,8 @@ impl<T: Decide> CylinderCylinderPose<T> {
         // axes by its construction: squared about the axis, nothing
         // decided.
         // The picked axis is one of the two the cylinders' frames hold (a
-        // hull of both where the pick is open, which holds each): taken as
-        // held, not squared again.
-        let held = geom_core::UnitVec3::checked(axis);
+        // hull of both where the pick is open, which holds each).
+        let held = geom_core::UnitVec3::along(axis);
         debug_assert!(
             geom_core::RigidMotion::square_to_rounding(held, normal),
             "the common perpendicular is square to the picked axis"
@@ -1116,9 +1115,48 @@ pub(super) fn cylinder_cylinder<T: Decide>(
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, clippy::panic)]
 mod tests {
     use super::*;
+
+    /// **Two walls a small angle apart are nested or not by their stored
+    /// numbers.** Their axes' sine is about 1e-7, and in exact arithmetic
+    /// their gap passes the radii's difference by 31ε. Red where the common
+    /// normal is the plain cross product's, tilted by a roundoff over the
+    /// sine: the walls then read nested by 236ε.
+    #[test]
+    fn a_nest_at_a_small_sine_is_read_on_its_side() {
+        let lean = 1e-7;
+        let wall = |[x, y, z]: [f64; 3], axis: Vec3<f64>, radius| Surface::Cylinder {
+            frame: geom::Frame::new(Point3::new(x, y, z), axis, axis.orthonormal_basis().0),
+            radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
+        };
+        let a = wall([97.0, -200.0, -298.0], Vec3::new(-4.0, -5.0, 1.0), 3.0);
+        let b = wall(
+            [117.0, -111.0, 247.0],
+            Vec3::new(-4.0 - 3.0 * lean, -5.0 - 4.0 * lean, 1.0),
+            73.209_582,
+        );
+        let reach = Reach::Ball(ExtentBall::fixture(Point3::origin(), 600.0));
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        for (x, y) in [(&a, &b), (&b, &a)] {
+            let pose = CylinderCylinderPose::decide(x, y, &reach, band)
+                .unwrap()
+                .unwrap();
+            let line = |of: usize| {
+                let (o, d) = (pose.lines[of].origin, pose.lines[of].dir.get());
+                ([o.x, o.y, o.z], [d.x, d.y, d.z])
+            };
+            let [(lo, hi), ..] = geom_core::test_support::exact_pass(line(0), line(1), 0.0);
+            let past = lo.abs().min(hi.abs()) - (73.209_582 - 3.0);
+            assert!(past > 2.0 * band.escalate(), "{past:e}");
+            let CcStance::Crossing { nest, .. } = pose.stance() else {
+                panic!("crossing axes");
+            };
+            let nest = nest.unwrap();
+            assert_eq!(nest.sign, Sign::Positive, "{:?}", nest.margin);
+        }
+    }
 
     /// **A point stands against a region as a ball of no radius does**:
     /// inside the unit ball at half its radius, outside at twice, and

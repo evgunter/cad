@@ -32,7 +32,7 @@ the header of the module that meets it.
 | C5 curve against face | `src/curve_face.rs` (`route`, `boundary`, `pose`, `cross`), `src/curve_face/`; `crates/topo/src/boolean/{face_reading,stretch_reading}.rs`, `crates/topo/src/spline_region.rs` |
 | C6 structure and values | `crates/geom-core/src/spline/`, `crates/geom/src/curves/fit.rs` |
 | Whether two faces have one carrier | `src/carrier_eq.rs`, `src/plane_eq.rs`; asked of two faces by `crates/topo/src/boolean/carrier_pair.rs` |
-| C7 tangency | `src/tangent.rs`, `contact.rs`, `edge_wedge.rs`, `enters.rs`, `conic_bend.rs`, `locus.rs`, `section_circle.rs`, `shared_ruling.rs`; a spline wall on a plane at one point, `wall_touch.rs`; marks in `crates/topo/src/validate.rs` (`ContactMark`) |
+| C7 tangency | `src/tangent.rs`, `contact.rs`, `edge_wedge.rs`, `enters.rs`, `conic_bend.rs`, `locus.rs`; the closed-form curves two walls share, `shared_curves.rs` (`curve_kinds`), read in `locus.rs`, `pair_section/coaxial.rs`, `section_circle.rs`, `shared_ruling.rs`, `coaxial_cones.rs`; a spline wall on a plane at one point, `wall_touch.rs`; marks in `crates/topo/src/validate.rs` (`ContactMark`) |
 | C8 fillets | `crates/sweep/src/blend/` (see `crates/sweep/README.md`) |
 | C9 certification arithmetic | `crates/geom-core/src/interval/certification.rs`, `interval.rs`, `spline/hull.rs`, `spline/compose/`; who may use it is in `scripts/gates/certification-doors.sh` |
 | C10 BVH | `crates/bvh` |
@@ -325,8 +325,11 @@ returns. A curve that no route can image refuses where the body is made.
   (`work/pcert/a-line-within-the-band-of-a-sphere-or-torus-has-no-general-image.md`),
   and any curve on a spindle torus
   (`work/spiricarm/a-spindle-chart-has-no-pcurve-lane.md`), have no
-  general lane, and a curve on a spheroid has no lane of either kind
-  (`work/ovoid/the-revolve-mints-a-spheroid-from-an-ellipse-arc-centred-on-its-axis.md`).
+  general lane, nor has a curve on an elliptic cylinder that is no ruling
+  and no plane cut
+  (`work/lathe/a-general-curve-on-an-elliptic-cylinder-has-no-lane.md`),
+  and a curve on a spheroid has no lane of either kind
+  (`work/ovoid/a-spheroid-face-is-read-by-every-reader-at-rest.md`).
 
 *Angles.* An angle comes back to where it started, so a value read off
 the geometry does not say which turn it is on.
@@ -382,8 +385,8 @@ close to a cone's apex refuses in the band
 *Which rung.* `intersect::route` is the table. It gives each pair of
 kinds its rung, and the pose then says whether a closed form serves.
 
-- **Rungs 1 and 2**: a plane with a plane, sphere, cylinder or cone, or
-  with a torus, where the plane holds the axis, is square to it, or is
+- **Rungs 1 and 2**: a plane with a plane, sphere, cylinder, elliptic
+  cylinder or cone, or with a torus, where the plane holds the axis, is square to it, or is
   parallel to it and nearer than the inner equator; two spheres; the
   coaxial pairs that cut circles; and two cylinders that are parallel,
   or equal with axes that meet.
@@ -395,6 +398,8 @@ kinds its rung, and the pose then says whether a closed form serves.
   (`work/ovoid/a-plane-cuts-a-spheroid-by-pulling-the-plane-back-through-the-stretch.md`)
   or with a curved surface
   (`work/ovoid/a-spheroid-face-has-no-offset-blend-or-section-with-a-curved-face.md`);
+  an elliptic cylinder with a curved surface
+  (`work/lathe/an-elliptic-cylinder-has-no-section-with-a-curved-surface.md`);
   and two cones through one apex, and a cone whose apex touches a torus
   that it is not coaxial with
   (`work/sectcone/three-cone-poses-have-no-section.md`). Two cones of one
@@ -407,8 +412,7 @@ kinds its rung, and the pose then says whether a closed form serves.
   unsettled
   (`work/sectcone/a-cone-seam-parallel-to-the-partners-generator-pierces-unsettled.md`).
   Import asks for one line or circle that a swept bar's cones share, and
-  not for their section, so it reads `src/shared_ruling.rs` and
-  `src/coaxial_cones.rs` there.
+  not for their section, so it reads `src/shared_curves.rs` there.
 
 `Surface::Approx` (O2) is met through its fit. Its distance from what it
 approximates is the face's claim (O3, O5), and is not added to the
@@ -548,8 +552,8 @@ it, and answers where they meet.
   and at a fine tolerance a shallow corner's own crossing is stored past the
   band of it, and is named or refused
   ([row](../../work/ovoid/a-shallow-corner-is-past-the-band-of-its-own-root-at-a-fine-tolerance.md));
-  and over a box a sound corner near a tangent refuses, where its root comes out
-  wider than the band
+  and over a box a sound corner near a tangent, or of a short line, refuses,
+  where its root comes out wider than the band
   ([row](../../work/ovoid/the-plane-reader-refuses-corners-and-pairs-that-seg-answers.md)).
 - **A touch is an arc and not a point.** Two curves that touch stay
   within the band for a while. The answer gives a point and the arc.
@@ -564,9 +568,6 @@ it, and answers where they meet.
   only the census and the overlap ask it at an edge's end. The cut's fate,
   the slit, the split's cones and the link read the directions there
   ([row](../../work/lever/a-corner-in-a-touchs-arc-is-read-by-tangents-outside-the-census.md)).
-  *Not yet*: of two conics the second's ends are the feet of the first's,
-  and can fall short of clear
-  ([row](../../work/ovoid/of-two-conics-the-seconds-arc-about-a-touch-is-the-feet-of-the-firsts.md)).
 - **The ends come first**, each read against the other span.
 - **The table is given points and no topology.** Two edges that share a
   vertex are found to meet there because their ends do. A caller that
@@ -708,7 +709,9 @@ The fourth has one question and one answer, for every reader:
   and any span against a spindle face
   (`work/spiricarm/a-spindle-sheet-has-no-section-with-anything.md`) or a
   spheroid face
-  (`work/ovoid/a-plane-cuts-a-spheroid-by-pulling-the-plane-back-through-the-stretch.md`);
+  (`work/ovoid/a-plane-cuts-a-spheroid-by-pulling-the-plane-back-through-the-stretch.md`),
+  and any span but a line's against an elliptic cylinder's face
+  (`work/lathe/a-boolean-cuts-no-elliptic-cylinder-wall.md`);
 - a span on the surface from end to end is read as lying in it for a line
   on a plane and a circle on a torus. For the other pairs it still comes
   back as a crossing or a refusal, and a boundary meeting past the root is
@@ -717,9 +720,6 @@ The fourth has one question and one answer, for every reader:
 - a line's crossing of a spline chart, stored at a dual
   (`StoreRefusal::NotBuilt`;
   `work/germ/a-spline-crossing-at-a-dual-is-not-built.md`);
-- a conic's or a spline's run on a cone, whose end is read by its chord
-  alone
-  (`work/oneround/a-conics-run-on-a-cone-is-read-by-its-chord-alone.md`);
 - a reader that still places a root that a run joins to an end by a rule
   of its own
   (`work/splice/the-junction-window-gives-an-ends-root-to-a-declared-junction-ahead-of-cross.md`).
@@ -1180,6 +1180,10 @@ loop, so the rest of the torus does not have it. From this:
   whole number of tori, and tier 3 and the measurement refuse any number
   but zero. *Not yet* across two regions of one surface that share no edge
   (`work/scalar/two-regions-of-one-surface-that-share-no-edge-are-not-counted-together.md`).
+  *Not yet* told: two faces that close the torus across a rim that only touches
+  it are claimed once whichever way their bits are, so they are refused, right
+  or turned
+  (`work/scalar/two-torus-faces-that-close-across-a-touching-rim-are-refused.md`).
 
 The arithmetic of the count is with the code
 (`src/props/quad/rotational/torus_cover.rs`).
@@ -1315,8 +1319,10 @@ torus's radius grows by `d`, and a cone's apex slides along its axis by
 (`work/shell/an-offset-cannot-be-trimmed-or-solved-for-its-distance.md`),
 the offset of a spindle torus
 (`work/shell/an-outward-ring-offset-past-the-spine-could-mint-a-spindle-sheet.md`),
-and the offset of a spheroid
-(`work/ovoid/a-spheroid-face-has-no-offset-blend-or-section-with-a-curved-face.md`).
+the offset of a spheroid
+(`work/ovoid/a-spheroid-face-has-no-offset-blend-or-section-with-a-curved-face.md`),
+and the offset of an elliptic cylinder
+(`work/lathe/an-elliptic-cylinder-face-has-no-offset-blend-or-distance.md`).
 
 **O2 — A spline's offset is fitted, and says what it approximates.**
 Making the normal a unit vector takes a square root, so the offset of a

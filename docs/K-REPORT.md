@@ -4156,3 +4156,32 @@ end, each piece's run), and with them the `link_plane`, `link_wedge` and
 The names' other samples are unmoved. A pool of `link_offset_tie` across
 this date is not one population: the old one holds the runs of pieces that
 nobody differentiates.
+
+## Census note (2026-12-26): a lower bound that shows nothing apart is recorded as `not_shown`
+
+**Roster: no name joins or leaves, and no era is cut.** A test of whether a
+lower bound on a distance shows two things apart (DESIGN `[verdicts.apart]`)
+now asks one door, `k_stats::decide_apart`. A bound past the band is
+`positive`, as before. One short of it was `zero` or `negative`, or
+`indeterminate` where it lay between ε and Kε. It is now `not_shown`, which
+no rule of k-lint judges. One that is no number is still `invalid`.
+
+| names | what else they ask, recorded as before |
+|---|---|
+| `SectionLimbRead::{HullValue, HullValueChart}` | |
+| `SeparatingRead::Gap` | whether one item lies no higher than another |
+| `DepthGapRead::Gap`, `SplitClassifyRead::GateBoxSide`, `SolidPointRead::PastEveryReach` | |
+| `SplitClassifyRead::SideFaceReach` | whether a reach runs across the plane |
+| `EdgePairPose::{Parallel, Gap, Overlap}` | the router's other readings under these names, and `Overlap` of two arcs |
+| `TouchLocusRead::OffTouch` | |
+
+`SectionLimbRead::OnLocus` and `WithinBandRead::Miss` ask the door too, always
+at `Interval`, which leaves no sample.
+
+`TouchLocusRead::OffTouch` differs: it recorded every bound short of Kε as
+`within`. Its bound was also held at zero from below, and its margin is now the
+bound itself, so it can be negative. No other margin moves.
+
+A count of outcomes under these names, or of k-lint's flags on them,
+splits at this date: the samples between ε and Kε leave `indeterminate`, and
+`OffTouch`'s leave `within`.

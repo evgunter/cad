@@ -1644,8 +1644,9 @@ class Stretched(Generic[_T]):
     """`Stretched(c, along, factor, winding, p)` — `ellipse_to`'s spec:
     the circle about `c` through the tip, stretched by `factor` along
     `along`, a direction of any length, ending at `p`. `p` must lie on that ellipse, and
-    is checked, never moved. A factor may be as near 1 as you like, and 1
-    draws a circle's arc."""
+    is checked, never moved. One that passes slightly off it can still
+    refuse at validation, where the next leg leaves at a shallow angle. A
+    factor may be as near 1 as you like, and 1 draws a circle's arc."""
 
     def __init__(
         self,
@@ -6054,6 +6055,7 @@ class SurfaceKind:
 
     Plane: Final[SurfaceKind]
     Cylinder: Final[SurfaceKind]
+    EllipticCylinder: Final[SurfaceKind]
     Cone: Final[SurfaceKind]
     Sphere: Final[SurfaceKind]
     Spheroid: Final[SurfaceKind]

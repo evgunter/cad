@@ -19,7 +19,9 @@ use geom_core::k_stats::{Magnitude, decide_magnitude_reported};
 use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, Point3, Sign, Vec3};
 
 use crate::body::Body;
-use crate::containment::{BoundaryRows, OffLoop, OnEdge, OnLoop, carrier_loop, carrier_loop_side};
+use crate::containment::{
+    BoundaryRows, EdgeContact, OffLoop, OnEdge, OnLoop, carrier_loop, carrier_loop_side,
+};
 use crate::entity::{EdgeKey, FaceKey, LoopKey, VertexKey};
 use crate::live::{AreaCycle, AreaLoops, CycleLoop, PointRing};
 use crate::read_as::AsValue;
@@ -810,6 +812,100 @@ fn cycles_pre_pass<T: geom_brep::ScalarLanes>(
     Ok(PrePass::Off(read))
 }
 
+/// Every cell of a face's boundary that holds a point ([`face_cells_at`]).
+#[derive(Default)]
+pub(crate) struct CellsAt {
+    /// The vertices, each once, those of a lone-vertex loop among them.
+    pub(crate) vertices: Vec<VertexKey>,
+    /// The edges that hold it between their ends, each once: none with an end
+    /// among [`Self::vertices`].
+    pub(crate) edges: Vec<EdgeKey>,
+}
+
+/// **Every cell of `face`'s boundary that holds `q`**, where a placement
+/// ([`boundary_pre_pass`]) names the first that it meets. A face can hold a
+/// point in several: a corner of it on another of its own edges, two of its
+/// edges that touch, two vertices at one place.
+///
+/// Read by the pre-pass's own rows, so the cell that it names is among them.
+/// `at` is a cell that the caller holds `q` in, taken as read, and so is a
+/// vertex on the same [`crate::PointKey`] as one: a posed box is no point apart
+/// from itself by its values. An edge with an end among the vertices is not
+/// asked: it bounds the face there by that end.
+///
+/// `census::solid_cells_at` gathers the same of a solid. It stays apart: it is
+/// asked of edges and not of loops, keeps no reason of a refusal, and is
+/// recorded under the census's own reads.
+///
+/// # Errors
+///
+/// As the pre-pass: a cell read in band refuses, since it may hold the point.
+/// `None` where an edge's own reading does not place the point.
+pub(crate) fn face_cells_at<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    (face, at): (FaceKey, FaceContainment),
+    q: Point3<T>,
+    band: Band,
+) -> Result<Option<CellsAt>, ContainError> {
+    let key = |v| body.get_vertex(v).map(|v| v.point);
+    let known = |u| matches!(at, FaceContainment::OnVertex(v) if u == v || key(u) == key(v));
+    let q = q.map(T::without_tangent);
+    let boundary = |why: Indeterminate| ContainError::on(LoopDecision::Boundary, why);
+    let loops = face_loops(body, face)?;
+    let cycles: Vec<AreaCycle<'_, T>> = loops.cycles().map(|(lp, _)| lp).collect();
+    let mut cells = CellsAt::default();
+    let vertices = (cycles.iter())
+        .flat_map(|&lp| loop_cycle_points(lp.cycle_loop()))
+        .map(|(v, _, p)| (v, p))
+        .chain(
+            (loops.point_rings().iter())
+                .flat_map(|ring| ring.vertices.iter().map(|&v| (v, ring.point))),
+        );
+    for (v, p) in vertices {
+        if cells.vertices.contains(&v) {
+            continue;
+        }
+        if known(v)
+            || one_vertex_at(ContainRead::Vertex, q, p.map(T::without_tangent), band)
+                .map_err(|why| boundary(why.erased()))?
+                .is_some()
+        {
+            cells.vertices.push(v);
+        }
+    }
+    for &cycle in &cycles {
+        let ends = loop_cycle_points(cycle.cycle_loop());
+        let n = ends.len();
+        let held = |i: usize| cells.vertices.contains(&ends[i % n].0);
+        if (0..n).all(|i| held(i) || held(i + 1)) {
+            continue;
+        }
+        // question-mark: not-a-search — a loop left unread may hold the point in a cell not named.
+        let lp = carrier_loop::<AsValue, _, _>(cycle, ROWS.conic(), band)?;
+        for (i, edge) in lp.edges.iter().enumerate() {
+            if held(i) || held(i + 1) || cells.edges.contains(&lp.keys[i]) {
+                continue;
+            }
+            let on = at == FaceContainment::OnEdge(lp.keys[i])
+                || match edge
+                    .contact((lp.verts[i], lp.verts[(i + 1) % n]), q, ROWS, band)
+                    .map_err(|e| ContainError::Escalated {
+                        decision: Some(LoopDecision::Boundary.into()),
+                        escalation: e.escalation,
+                        diag: e.diag,
+                    })? {
+                    EdgeContact::Off => false,
+                    EdgeContact::On(_) => true,
+                    EdgeContact::End | EdgeContact::Unread => return Ok(None),
+                };
+            if on {
+                cells.edges.push(lp.keys[i]);
+            }
+        }
+    }
+    Ok(Some(cells))
+}
+
 /// What [`boundary_pre_pass`] found: a boundary verdict, or every loop
 /// read on its carriers — with `q` definitely off each of their edges —
 /// for the walk that follows.
@@ -1318,7 +1414,11 @@ fn curved_interior_placement<T: geom_brep::ScalarLanes>(
             };
             sphere_face_containment(body, face, carrier, q, band, asked)
         }
-        // No region reader takes a spheroid yet.
+        geom::Surface::EllipticCylinder { frame, section } => {
+            let elevation = crate::solid_contain::elliptic_elevation(&frame, section, q);
+            ruled_face_containment(body, face, elevation, q, band, asked)
+        }
+        // No region reader takes one yet.
         geom::Surface::Spheroid { .. } => Err(ContainError::Curved(
             crate::solid_contain::PointInSolidError::KindUnsupported {
                 face,
@@ -1383,7 +1483,7 @@ fn trimmed<T: geom_brep::ScalarLanes>(
     q: Point3<T::Value>,
     band: Band,
 ) -> Result<CurvedPlacement, ContainError> {
-    match FaceRegion::of(body, face).map_err(solid_err)? {
+    match FaceRegion::of(body, face, band).map_err(solid_err)? {
         Some(region) => region_placement(face, region.contains_beside(q, &[], band)),
         None => Ok(CurvedPlacement::Trim(None)),
     }
@@ -1591,6 +1691,7 @@ impl<T: geom_brep::ScalarLanes> FaceRegion<T> {
     fn of<S: geom_brep::ScalarLanes<Value = T>>(
         body: &Body<S>,
         face: FaceKey,
+        band: Band,
     ) -> Result<Option<Self>, crate::solid_contain::PointInSolidError> {
         use crate::{ruled_region, sphere_region, torus_region};
         let surface = body
@@ -1598,8 +1699,10 @@ impl<T: geom_brep::ScalarLanes> FaceRegion<T> {
             .surface()
             .map_err(|_| crate::solid_contain::PointInSolidError::PendingFace { face })?;
         Ok(match surface {
-            geom::Surface::Cylinder { .. } | geom::Surface::Cone { .. } => {
-                ruled_region::ruled_face_region_as::<AsValue, _>(body, face)?.map(Self::Ruled)
+            geom::Surface::Cylinder { .. }
+            | geom::Surface::EllipticCylinder { .. }
+            | geom::Surface::Cone { .. } => {
+                ruled_region::ruled_face_region_as::<AsValue, _>(body, face, band)?.map(Self::Ruled)
             }
             geom::Surface::Sphere { .. } => {
                 sphere_region::sphere_face_region_as::<AsValue, _>(body, face)?.map(Self::Sphere)
@@ -1658,8 +1761,12 @@ impl<T: geom_brep::ScalarLanes> CycleSides<T> {
     /// # Errors
     ///
     /// As [`FaceRegion::of`]'s.
-    pub(crate) fn of(body: &Body<T>, face: FaceKey) -> Result<Option<Self>, ContainError> {
-        let region = FaceRegion::of(body, face).map_err(solid_err)?;
+    pub(crate) fn of(
+        body: &Body<T>,
+        face: FaceKey,
+        band: Band,
+    ) -> Result<Option<Self>, ContainError> {
+        let region = FaceRegion::of(body, face, band).map_err(solid_err)?;
         Ok(region.map(|region| Self {
             face,
             region,

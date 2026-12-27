@@ -578,6 +578,14 @@ fn off_the_surface<T: Decide>(
                     band,
                 ))
             }
+            (&geom::Curve3::Line(line), &geom::Surface::EllipticCylinder { frame, section }) => {
+                Some(off_the_elliptic_wall(
+                    line,
+                    (&frame, section),
+                    span.params(),
+                    band,
+                ))
+            }
             _ => None,
         },
         Door::SpiricPlane => off_the_plane(span, surface, band),
@@ -624,9 +632,32 @@ impl<T: Decide> WallOffset<T> {
         }
     }
 
-    /// The most the run's distance from the axis parts from its middle's.
+    /// [`Self::of`] an elliptic cylinder's wall. `at_mid` is no more in
+    /// size than how far the middle stands from the wall
+    /// ([`crate::elliptic_stand_off`]).
+    fn of_elliptic(
+        line: geom::Line<T>,
+        (frame, section): (&geom::Frame<T>, geom::SectionAxes<T>),
+        (t0, t1): (T, T),
+    ) -> Self {
+        let at = line.at(geom::mid_param(t0, t1));
+        Self {
+            at_mid: crate::elliptic_stand_off(*frame, section, at),
+            speed: line.dir.get().cross(frame.axis()).norm(),
+            run: (t1 - t0).abs(),
+        }
+    }
+
+    /// The most the run's distance from the axis, or from an elliptic wall,
+    /// parts from its middle's.
     fn half_drift(&self) -> T {
         self.speed * self.run / T::from_f64(2.0)
+    }
+
+    /// Whether the run keeps its side of the wall however it leans: by at
+    /// least its middle's distance less half the drift.
+    fn stands_off(&self, band: Band) -> geom_core::k_stats::OneSided {
+        stands_off(self.at_mid.abs() - self.half_drift(), band)
     }
 }
 
@@ -640,9 +671,19 @@ pub(super) fn off_the_wall<T: Decide>(
     run: (T, T),
     band: Band,
 ) -> geom_core::k_stats::OneSided {
-    let offset = WallOffset::of(line, wall, run);
-    let by = offset.at_mid.abs() - offset.half_drift();
-    stands_off(by, band)
+    WallOffset::of(line, wall, run).stands_off(band)
+}
+
+/// [`off_the_wall`] of an elliptic cylinder's wall, whose distance from a
+/// line changes along it no faster than the line leaves the axis's
+/// direction either.
+pub(super) fn off_the_elliptic_wall<T: Decide>(
+    line: geom::Line<T>,
+    wall: (&geom::Frame<T>, geom::SectionAxes<T>),
+    run: (T, T),
+    band: Band,
+) -> geom_core::k_stats::OneSided {
+    WallOffset::of_elliptic(line, wall, run).stands_off(band)
 }
 
 /// **Whether a spiric section stands clear of a plane** ([`off_the_surface`]): its
@@ -722,7 +763,9 @@ pub(super) fn arm<T: ScalarLanes>(
                 Ok(Pose::Isolated(Form(Formed::LinePatch)))
             }
             Door::SplineFace => Err(PoseRefusal::Unbuilt(CONIC_OR_SPLINE_ON_A_SPLINE_FACE).into()),
-            Door::Spiric | Door::Sheet | Door::Spheroid => Err(PoseRefusal::Unbuilt(way).into()),
+            Door::Spiric | Door::Sheet | Door::EllipticCylinder | Door::Spheroid => {
+                Err(PoseRefusal::Unbuilt(way).into())
+            }
         }
     } else {
         Err(PoseRefusal::Unbuilt(way).into())
@@ -1842,8 +1885,8 @@ fn spiric_plane<T: ScalarLanes>(
         line: geom::Line {
             origin: foot - across * to_line,
             // `(a·α − m·β)/s` over the orthonormal `a`, `m` with
-            // `s = √(α² + β²)`: unit by its construction, checked.
-            dir: geom_core::UnitVec3::checked(along),
+            // `s = √(α² + β²)`: unit by its construction.
+            dir: geom_core::UnitVec3::along(along),
         },
         across,
         sine: s,
@@ -1918,6 +1961,11 @@ fn line<T: ScalarLanes>(
                 surface,
                 band,
             )
+        }
+        geom::Surface::EllipticCylinder { frame, section } => {
+            line_elliptic_read(line, (&frame, section), span.params(), span.params(), band)
+                .map_err(PoseRefusal::in_band(PoseRung::AxisParallel))?
+                .pose(span, on, surface, band)
         }
         geom::Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
@@ -2084,6 +2132,22 @@ pub(super) fn line_wall_read<T: Decide>(
     let d = line.dir;
     let dp = d.get() - wall.dir.get() * d.get().dot(wall.dir.get());
     let offset = WallOffset::of(line, (wall, radius), (t0, t1));
+    line_ruled_read(&offset, band, || {
+        let centred = super::line_quadric::wall_quadratic(line, (wall, radius), clamp);
+        discriminant(&centred, (dp.norm_squared(), radius), band)
+    })
+}
+
+/// **The axis-parallel rung on a ruled wall**, then the `disc`riminant.
+///
+/// # Errors
+///
+/// As [`line_wall_read`].
+fn line_ruled_read<T: Decide>(
+    offset: &WallOffset<T>,
+    band: Band,
+    disc: impl FnOnce() -> LineQuadric<T>,
+) -> Result<LineQuadric<T>, Indeterminate> {
     let drift = Margin::metered(offset.run, geom_core::InfSpeed::new(offset.speed));
     if axis_drift(drift, band)? {
         return Ok(LineQuadric::Parallel {
@@ -2091,8 +2155,41 @@ pub(super) fn line_wall_read<T: Decide>(
             half_drift: offset.half_drift(),
         });
     }
-    let centred = super::line_quadric::wall_quadratic(line, (wall, radius), clamp);
-    Ok(discriminant(&centred, (dp.norm_squared(), radius), band))
+    Ok(disc())
+}
+
+/// **[`line_wall_read`] on an elliptic cylinder's wall**, its quadratic
+/// read about the line's deepest point held to `clamp`.
+///
+/// Every line across the axis has two parallel tangents of the section,
+/// `h` from the axis, `h` the section's support along the line's normal
+/// ([`super::line_quadric::elliptic_quadratic`]). The wall pulled back to
+/// the circular cylinder of radius `h` keeps the line's roots and, along
+/// that normal, its distances: `h` less the line's distance from the axis
+/// is the depth the line reaches inside its tangent. So the circular
+/// wall's margins read here in metres with `h` for the radius.
+///
+/// The mid-run distance of the axis-parallel rung is a floor on the
+/// distance and that distance to first order beside the wall
+/// ([`WallOffset::of_elliptic`]), so a line read apart is, and one read on
+/// the wall goes to the within-band reader.
+///
+/// # Errors
+///
+/// As [`line_wall_read`].
+pub(super) fn line_elliptic_read<T: Decide>(
+    line: geom::Line<T>,
+    (frame, section): (&geom::Frame<T>, geom::SectionAxes<T>),
+    run: (T, T),
+    clamp: (T, T),
+    band: Band,
+) -> Result<LineQuadric<T>, Indeterminate> {
+    let offset = WallOffset::of_elliptic(line, (frame, section), run);
+    line_ruled_read(&offset, band, || {
+        let (centred, support) =
+            super::line_quadric::elliptic_quadratic(line, (frame, section), clamp);
+        discriminant(&centred, (centred.coeffs[0], support), band)
+    })
 }
 
 /// **A line against a sphere**: the discriminant alone ([`discriminant`]):
@@ -2613,8 +2710,6 @@ fn sphere_first<T: Decide>(
         hi: h.hi,
         cos_part: h.e_u,
         sin_part: h.e_v,
-        phase_noise: h.phase_error,
-        posed: None,
     }
 }
 
@@ -2709,8 +2804,6 @@ pub(crate) fn lane_first_as<N: geom_core::decision::Names, T: Decide>(
                 hi: hi.with_charge(rest),
                 cos_part,
                 sin_part,
-                phase_noise: T::zero(),
-                posed: Some(first),
             })
         }
         Sign::Zero | Sign::Positive | Sign::Negative => None,

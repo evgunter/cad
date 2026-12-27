@@ -701,6 +701,59 @@ pub fn exact(x: f64) -> crate::exact::Dyadic {
     crate::exact::Dyadic::of(x).unwrap_or_else(|| panic!("a fixture's value is finite: {x}"))
 }
 
+/// **How the line through `p` along `a` passes the one through `q` along
+/// `b`**, by the stored numbers in exact arithmetic: `f64` bounds, signed, on
+/// the lines' gap along `a × b`, on how far `p` stands off the second line
+/// and on how far the second's point at `t` stands off the first, each across
+/// the common normal and positive on the crossing's side of a line that runs
+/// away from it.
+///
+/// It is the oracle where an enclosure is none: a stored direction read at
+/// [`Interval`](crate::Interval) is every unit vector within a roundoff of
+/// it, and near parallel their gaps spread by a roundoff over the sine.
+///
+/// # Panics
+///
+/// Where a number is not finite or the directions are parallel.
+#[must_use]
+#[allow(clippy::expect_used)]
+pub fn exact_pass(
+    (p, a): ([f64; 3], [f64; 3]),
+    (q, b): ([f64; 3], [f64; 3]),
+    t: f64,
+) -> [(f64, f64); 3] {
+    use crate::exact::Dyadic;
+    type W = [Dyadic; 3];
+    let cross = |a: &W, b: &W| -> W {
+        [(1, 2), (2, 0), (0, 1)].map(|(i, j)| a[i].times(&b[j]).minus(&a[j].times(&b[i])))
+    };
+    let dot = |a: &W, b: &W| {
+        let [x, y, z] = [0, 1, 2].map(|i| a[i].times(&b[i]));
+        x.plus(&y).plus(&z)
+    };
+    // `w`'s part along `m`, in metres.
+    let along = |w: &W, m: &W| {
+        let part = dot(w, m);
+        let (lo, hi) = Dyadic::ratio_bounds(&part.times(&part), &dot(m, m)).expect("not parallel");
+        let (lo, hi) = (lo.sqrt().next_down().max(0.0), hi.sqrt().next_up());
+        if part.sign().is_lt() {
+            (-hi, -lo)
+        } else {
+            (lo, hi)
+        }
+    };
+    let (p, a, q, b) = (p.map(exact), a.map(exact), q.map(exact), b.map(exact));
+    let t = exact(t);
+    let w = [0, 1, 2].map(|i| q[i].minus(&p[i]));
+    let end = [0, 1, 2].map(|i| w[i].plus(&b[i].times(&t)));
+    let n = cross(&a, &b);
+    [
+        along(&w, &n),
+        along(&w, &cross(&b, &n)),
+        along(&end, &cross(&a, &n)),
+    ]
+}
+
 /// **The belly of a stored first harmonic across a plane, decided
 /// exactly** ([`crate::Real::harmonic_belly`]'s oracle). The terms are
 /// formed here from the stored data alone, and not by the body that both
@@ -801,7 +854,7 @@ pub fn polar_distance(m: &RigidMotion<f64>) -> (f64, f64) {
 #[must_use]
 pub fn polar_distances(m: &RigidMotion<f64>) -> [f64; 3] {
     use crate::exact::Expansion;
-    let columns = [m.u().get(), m.v().get(), m.w().get()];
+    let columns = [m.linear().c0, m.linear().c1, m.linear().c2];
     let gram = |i: usize, j: usize| {
         let (x, y) = (columns[i], columns[j]);
         let mut e = Expansion::product(x.x, y.x);

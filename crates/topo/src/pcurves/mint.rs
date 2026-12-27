@@ -363,12 +363,13 @@ impl PcurveMintError {
             ),
             Self::LoopDiscontinuity { half_edge } => write!(
                 f,
-                "the pcurve of half-edge {half_edge} does not meet its predecessor's in \
-                 its face's chart{}",
+                "the pcurve of half-edge {half_edge} does not meet its predecessor's on \
+                 its face's surface, as where a closed surface's two sides part along its \
+                 seam{}",
                 builders(
                     "Recourse: drop the face's rows if it was edited after they were stored, \
                      for the finish to derive them again; if that derivation refuses too, repair \
-                     the face's boundary"
+                     the face's boundary, or its surface where that is torn along its seam"
                 )
             ),
             Self::FitGap { half_edge } => write!(
@@ -499,7 +500,7 @@ impl<'a, T: Real> DescribedChart<'a, T> {
 /// matched — adding a kind is a compiler-guided edit (D3).
 fn chart_mints<T: Real>(chart: DescribedChart<'_, T>) -> bool {
     match chart.surface() {
-        Surface::Cylinder { .. } => true,
+        Surface::Cylinder { .. } | Surface::EllipticCylinder { .. } => true,
         // Planar faces keep M2's derive-on-demand status (C4 verbatim).
         Surface::Plane { .. } => false,
         // The analytic-chart completion (M6-3, walk row 4): cone,
@@ -2164,6 +2165,7 @@ pub(super) fn polar_arm<T: Real>(surface: &Surface<T>) -> Option<T> {
         // rate actually is.
         Surface::Plane { .. }
         | Surface::Cylinder { .. }
+        | Surface::EllipticCylinder { .. }
         | Surface::Cone { .. }
         | Surface::Nurbs(_)
         | Surface::Approx(_) => None,
@@ -2182,6 +2184,7 @@ pub(super) fn polar_arm_inf<T: Real>(surface: &Surface<T>) -> Option<T> {
         | Surface::Spindle { .. }
         | Surface::Plane { .. }
         | Surface::Cylinder { .. }
+        | Surface::EllipticCylinder { .. }
         | Surface::Cone { .. }
         | Surface::Nurbs(_)
         | Surface::Approx(_) => polar_arm(surface),

@@ -65,12 +65,20 @@ mod a_cone_split_along_an_open_conic_reads_back;
 mod a_conic_quarter_torus_measures_a_bracket_at_the_wall;
 #[path = "a_drilled_rod_read_back_shells.rs"]
 mod a_drilled_rod_read_back_shells;
+#[path = "a_far_plane_or_axis_is_held_in_the_box.rs"]
+mod a_far_plane_or_axis_is_held_in_the_box;
+#[path = "a_folded_printed_edge_reads_back.rs"]
+mod a_folded_printed_edge_reads_back;
 #[path = "a_foreign_carrier_splits_at_each_c0_knot.rs"]
 mod a_foreign_carrier_splits_at_each_c0_knot;
 #[path = "a_line_beside_a_straight_spline_joins.rs"]
 mod a_line_beside_a_straight_spline_joins;
 #[path = "a_line_two_planes_meet_in_is_stored_in_the_box.rs"]
 mod a_line_two_planes_meet_in_is_stored_in_the_box;
+#[path = "a_lofts_cap_rim_is_its_walls_row.rs"]
+mod a_lofts_cap_rim_is_its_walls_row;
+#[path = "a_pipe_is_cut_across_its_joint.rs"]
+mod a_pipe_is_cut_across_its_joint;
 #[path = "a_printed_curve_that_bulges_between_samples_is_measured.rs"]
 mod a_printed_curve_that_bulges_between_samples_is_measured;
 #[path = "a_printed_rim_is_read_on_its_own_stretch.rs"]
@@ -117,12 +125,18 @@ mod a_turned_blend_beside_a_cone_or_another_blend_imports_as_built;
 mod a_turned_seam_round_trips;
 #[path = "a_vertex_its_description_fixes_is_built_where_its_surfaces_meet.rs"]
 mod a_vertex_its_description_fixes_is_built_where_its_surfaces_meet;
+#[path = "a_wall_torn_by_its_weights_does_not_import.rs"]
+mod a_wall_torn_by_its_weights_does_not_import;
 #[path = "a_wide_hole_reaches_each_pole_however_its_edges_split.rs"]
 mod a_wide_hole_reaches_each_pole_however_its_edges_split;
 #[path = "an_edge_against_a_decimal_knot_column_is_carried_on_the_column_run_back.rs"]
 mod an_edge_against_a_decimal_knot_column_is_carried_on_the_column_run_back;
 #[path = "an_edge_is_read_on_its_description_whatever_recognition_says.rs"]
 mod an_edge_is_read_on_its_description_whatever_recognition_says;
+#[path = "an_elliptic_cylinder_crosses_the_wire.rs"]
+mod an_elliptic_cylinder_crosses_the_wire;
+#[path = "an_elliptic_wall_is_read_where_a_round_one_is.rs"]
+mod an_elliptic_wall_is_read_where_a_round_one_is;
 #[path = "an_imported_solid_resting_on_itself_is_parted.rs"]
 mod an_imported_solid_resting_on_itself_is_parted;
 #[path = "an_off_iso_line_on_a_spline_wall_imports_its_general_row.rs"]
@@ -139,6 +153,8 @@ mod cert1_r1_import_probes;
 mod cert_n2r2_consumer_probes;
 #[path = "chart_singularity_vertex.rs"]
 mod chart_singularity_vertex;
+#[path = "conic_cut_cones_read_back.rs"]
+mod conic_cut_cones_read_back;
 #[path = "corpus_fold.rs"]
 mod corpus_fold;
 #[path = "curve_promotion_report.rs"]
@@ -225,6 +241,8 @@ mod review_probes;
 mod review_probes_m7_3;
 #[path = "review_r1_tier_gate_probes.rs"]
 mod review_r1_tier_gate_probes;
+#[path = "rods_of_nearly_one_radius_read_back.rs"]
+mod rods_of_nearly_one_radius_read_back;
 #[path = "roundtrip.rs"]
 mod roundtrip;
 #[path = "rw2_probes.rs"]
