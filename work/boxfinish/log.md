@@ -7495,6 +7495,13 @@ answers at `f64` at the least tolerance, against main.
 - **A tilted overlap leaves no record of which pair of ends settled it.** The crossing's own record is what a member shares, and the way to "no run" is a route.
 - *A new row over a box is timed alone before the PR is marked ready*: PR 11697's took 0.42 s against the gate's 0.25 s, and only the gate said so.
 
+## 2026-12-26 22:10Z — A kept edge is laid along its dropped face (the touching end, P0)
+
+- **One walk, for every place that a kept edge stands in on the face's division.** It goes along the division's edges where they run with it and draws a chord for what is left. An edge of the division that it ends inside is broken there, on the one side; the discard is told, since it alone reads both. Of 824 refusals in 4,000 drawn lumps 749 build; 75 come to four other refusals, each with a row and a least document.
+- **Two conditions of the walk were taken out again:** no document of 72,000 operations turned on them. *A condition that no mutant needs is looked for before the review, and not by it.*
+- **The three holdings that differed by the operands' order** were a parted merge's, which PR 11693 cures: with its head merged in none is left.
+- **A pierced corner had the same want**, and closes with it: a piece that passes a point twice named one of its two vertices there, which one by the join's order. Each vertex comes with its null-edge copies now, to every reader.
+- **Over a box both new questions are read as at the nominal** where a wedge slides along the line. Where the line itself moves, `solid_pair_within_reach` parts, on what was there before as well (`two-solids-reach-for-each-other-is-parted-where-the-line-they-touch-on-moves`).
 ## 2026-12-26 (19:05Z)
 
 - **Two coaxial tori: PR 11704 merged.** Rows only: PR 10471's arm in `coaxial_tangent` answers all
