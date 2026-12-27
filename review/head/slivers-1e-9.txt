@@ -1,0 +1,48 @@
+== slivers at eps 1e-9
+rod 0.1 turn | 1e-3 | 140 tris, 4 walls 86 | screw 0.023δ fit 0.023δ corner 2.2e-11 | least 3.05° | vol 2.280822357e-9 | 19 ms | 
+rod 0.1 turn | 1e-4 | 496 tris, 4 walls 314 | screw 0.053δ fit 0.053δ corner 3.3e-11 | least 2.89° | vol 2.293786374e-9 | 21 ms | 
+rod 0.1 turn | 1e-5 | 2000 tris, 4 walls 1426 | screw 0.062δ fit 0.062δ corner 3.4e-11 | least 2.21° | vol 2.295483794e-9 | 24 ms | 
+rod 0.1 turn | 1e-6 | 10806 tris, 4 walls 8986 | screw 0.088δ fit 0.088δ corner 3.4e-11 | least 2.12° | vol 2.295695215e-9 | 68 ms | 
+rod 0.1 turn | 1e-7 | 81022 tris, 4 walls 75266 | screw 0.085δ fit 0.085δ corner 3.3e-11 | least 2.13° | vol 2.295717460e-9 | 309 ms | 
+rod 0.01 turn | 1e-3 | 112 tris, 4 walls 58 | screw 0.023δ fit 0.023δ corner 2.2e-11 | least 1.05° | vol 2.278588263e-10 | 12 ms | 
+rod 0.01 turn | 1e-4 | 376 tris, 4 walls 194 | screw 0.053δ fit 0.053δ corner 3.4e-11 | least 1.48° | vol 2.293578918e-10 | 11 ms | 
+rod 0.01 turn | 1e-5 | 1192 tris, 4 walls 618 | screw 0.062δ fit 0.062δ corner 3.5e-11 | least 2.05° | vol 2.295478454e-10 | 21 ms | 
+rod 0.01 turn | 1e-6 | 4170 tris, 4 walls 2350 | screw 0.062δ fit 0.062δ corner 3.5e-11 | least 2.09° | vol 2.295694571e-10 | 58 ms | 
+rod 0.01 turn | 1e-7 | 17830 tris, 4 walls 12074 | screw 0.067δ fit 0.067δ corner 3.4e-11 | least 2.08° | vol 2.295717582e-10 | 267 ms | 
+rod 0.001 turn | 1e-3 | 112 tris, 4 walls 58 | screw 0.023δ fit 0.023δ corner 2.2e-11 | least 0.09° | vol 2.275123444e-11 | 5 ms | 
+rod 0.001 turn | 1e-4 | 368 tris, 4 walls 186 | screw 0.053δ fit 0.053δ corner 3.4e-11 | least 0.25° | vol 2.293095619e-11 | 7 ms | 
+rod 0.001 turn | 1e-5 | 1152 tris, 4 walls 578 | screw 0.062δ fit 0.062δ corner 3.5e-11 | least 0.61° | vol 2.295447703e-11 | 27 ms | 
+rod 0.001 turn | 1e-6 | 3652 tris, 4 walls 1832 | screw 0.062δ fit 0.062δ corner 3.5e-11 | least 0.99° | vol 2.295695156e-11 | 62 ms | 
+rod 0.001 turn | 1e-7 | 11588 tris, 4 walls 5832 | screw 0.062δ fit 0.062δ corner 3.5e-11 | least 1.91° | vol 2.295717896e-11 | 255 ms | 
+rod 0.0001 turn | 1e-3 | 112 tris, 4 walls 58 | screw 0.023δ fit 0.023δ corner 2.2e-11 | least 0.01° | vol 2.274643305e-12 | 4 ms | 
+rod 0.0001 turn | 1e-4 | 368 tris, 4 walls 186 | screw 0.053δ fit 0.053δ corner 3.4e-11 | least 0.02° | vol 2.292940604e-12 | 7 ms | 
+rod 0.0001 turn | 1e-5 | 1152 tris, 4 walls 578 | screw 0.062δ fit 0.062δ corner 3.5e-11 | least 0.05° | vol 2.295406050e-12 | 23 ms | 
+rod 0.0001 turn | 1e-6 | 3644 tris, 4 walls 1824 | screw 0.062δ fit 0.062δ corner 3.5e-11 | least 0.16° | vol 2.295689614e-12 | 72 ms | 
+rod 0.0001 turn | 1e-7 | 11516 tris, 4 walls 5760 | screw 0.062δ fit 0.062δ corner 3.5e-11 | least 0.56° | vol 2.295717603e-12 | 248 ms | 
+rod 0.00001 turn | NOT BUILT the swept body is not a finished body: faces meet badly at an edge (4): two edges that meet at a vertex stay within the tolerance of each other along the shorter of them, and are not read as one curve
+crest 0.01 wide | 1e-3 | 3386 tris, 3 walls 3324 | screw 0.026δ fit 0.026δ corner 5.2e-11 | least 0.44° | vol 2.753713155e-8 | 24 ms | 
+crest 0.01 wide | 1e-4 | 4472 tris, 3 walls 4236 | screw 0.048δ fit 0.048δ corner 5.8e-11 | least 1.20° | vol 2.765071705e-8 | 22 ms | 
+crest 0.01 wide | 1e-5 | 13988 tris, 3 walls 13268 | screw 0.049δ fit 0.049δ corner 5.9e-11 | least 3.04° | vol 2.765768468e-8 | 26 ms | 
+crest 0.01 wide | 1e-6 | 98998 tris, 3 walls 96754 | screw 0.055δ fit 0.055δ corner 5.8e-11 | least 3.04° | vol 2.765892220e-8 | 129 ms | 
+step 0.01 deep | 1e-3 | REFUSED tessellate: a face's boundary passes several vertices at one point, and a triangle there lies in a sector no single pass of the boundary bounds: the boundary crosses itse | 11ms
+step 0.01 deep | 1e-4 | 2332 tris, 4 walls 2232 | screw 0.059δ fit 0.059δ corner 5.0e-11 | least 1.20° | vol 3.357207396e-8 | 8 ms | 
+step 0.01 deep | 1e-5 | 3468 tris, 4 walls 3160 | screw 0.078δ fit 0.078δ corner 5.1e-11 | least 3.06° | vol 3.358548756e-8 | 21 ms | 
+step 0.01 deep | 1e-6 | 20712 tris, 4 walls 19738 | screw 0.100δ fit 0.100δ corner 5.1e-11 | least 2.94° | vol 3.359084978e-8 | 81 ms | 
+crest 0.001 wide | 1e-3 | 32218 tris, 3 walls 32156 | screw 0.021δ fit 0.021δ corner 5.5e-11 | least 0.04° | vol 2.747768254e-8 | 459 ms | 
+crest 0.001 wide | 1e-4 | 33306 tris, 3 walls 33068 | screw 0.038δ fit 0.038δ corner 6.0e-11 | least 0.10° | vol 2.759370371e-8 | 453 ms | 
+crest 0.001 wide | 1e-5 | 42818 tris, 3 walls 42094 | screw 0.049δ fit 0.049δ corner 6.2e-11 | least 0.29° | vol 2.760068708e-8 | 487 ms | 
+crest 0.001 wide | 1e-6 | 125502 tris, 3 walls 123240 | screw 0.055δ fit 0.055δ corner 6.1e-11 | least 0.98° | vol 2.760192615e-8 | 477 ms | 
+step 0.001 deep | 1e-3 | REFUSED tessellate: a face's patch holds a triangle whose winding is inside the f64 rounding of its own corner positions, so its normal would be rounding noise and the face is re | 87ms
+step 0.001 deep | 1e-4 | REFUSED tessellate: a face's patch holds a triangle whose winding is inside the f64 rounding of its own corner positions, so its normal would be rounding noise and the face is re | 85ms
+step 0.001 deep | 1e-5 | 22692 tris, 4 walls 22384 | screw 0.062δ fit 0.062δ corner 5.1e-11 | least 0.24° | vol 3.389074739e-8 | 100 ms | 
+step 0.001 deep | 1e-6 | 32556 tris, 4 walls 31580 | screw 0.089δ fit 0.089δ corner 5.1e-11 | least 0.86° | vol 3.389455800e-8 | 195 ms | 
+crest 0.0001 wide | 1e-3 | 320522 tris, 3 walls 320460 | screw 0.022δ fit 0.022δ corner 5.5e-11 | least 0.00° | vol 2.747165639e-8 | 28713 ms | 
+crest 0.0001 wide | 1e-4 | 321610 tris, 3 walls 321372 | screw 0.048δ fit 0.048δ corner 6.1e-11 | least 0.01° | vol 2.758798169e-8 | 29649 ms | 
+crest 0.0001 wide | 1e-5 | 331118 tris, 3 walls 330394 | screw 0.049δ fit 0.049δ corner 6.2e-11 | least 0.03° | vol 2.759501347e-8 | 28961 ms | 
+crest 0.0001 wide | 1e-6 | 413806 tris, 3 walls 411544 | screw 0.055δ fit 0.055δ corner 6.1e-11 | least 0.08° | vol 2.759622610e-8 | 28233 ms | 
+step 0.0001 deep | 1e-3 | REFUSED tessellate: the chord pass's lens read still finds a boundary point between a chord of its face and the chord's arc once its cut rounds are spent | 173s
+step 0.0001 deep | 1e-4 | REFUSED tessellate: the chord pass's lens read still finds a boundary point between a chord of its face and the chord's arc once its cut rounds are spent | 177s
+step 0.0001 deep | 1e-5 | REFUSED tessellate: the chord pass's lens read still finds a boundary point between a chord of its face and the chord's arc once its cut rounds are spent | 200s
+step 0.0001 deep | 1e-6 | 224764 tris, 4 walls 223788 | screw 0.103δ fit 0.103δ corner 5.1e-11 | least 0.07° | vol 3.392508391e-8 | 3097 ms | 
+crest 0.00001 wide | NOT BUILT whether the path turns at this junction is undecided: margin 7.682275765075616e-9 lies inside the ambiguity band (1e-9, 1e-8). Recourse: if the angle is real, lengthen the shorter leg (or grow an arc'
+exit 124

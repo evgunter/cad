@@ -1,0 +1,146 @@
+== cuts at eps 1e-9
+plate 0.6..1.6 1e-3 | certified volume 7.704279600e-8 ± 2.4e-17
+plate 0.6..1.6 1e-3 | 1e-3 | 436 tris, 4 walls 362 | screw 0.028δ fit 0.028δ corner 3.6e-11 | least 3.04° | vol 7.718632780e-8 | 7 ms | 
+plate 0.6..1.6 1e-3 | 1e-4 | 1800 tris, 4 walls 1598 | screw 0.053δ fit 0.053δ corner 6.4e-11 | least 2.93° | vol 7.705348397e-8 | 11 ms | 
+plate 0.6..1.6 1e-3 | 1e-5 | 10100 tris, 4 walls 9506 | screw 0.062δ fit 0.062δ corner 6.5e-11 | least 2.26° | vol 7.704403644e-8 | 29 ms | 
+die 0.6..1.6 1e-3 | 1e-4 | 1848 tris, 4 walls 1598 | screw 0.053δ fit 0.053δ corner 6.4e-11 | least 2.93° | vol 2.603696332e-8 | 15 ms | 
+die 0.6..1.6 1e-3 | 1e-5 | 10268 tris, 4 walls 9506 | screw 0.062δ fit 0.062δ corner 6.5e-11 | least 2.26° | vol 2.715336331e-8 | 29 ms | 
+common 0.6..1.6 1e-3 | certified volume 2.295720400e-8 ± 2.4e-17
+common 0.6..1.6 1e-3 | 1e-3 | 416 tris, 4 walls 362 | screw 0.028δ fit 0.028δ corner 3.6e-11 | least 3.04° | vol 2.281367220e-8 | 5 ms | 
+common 0.6..1.6 1e-3 | 1e-4 | 1780 tris, 4 walls 1598 | screw 0.053δ fit 0.053δ corner 6.4e-11 | least 2.93° | vol 2.294651603e-8 | 8 ms | 
+common 0.6..1.6 1e-3 | 1e-5 | 10080 tris, 4 walls 9506 | screw 0.062δ fit 0.062δ corner 6.5e-11 | least 2.26° | vol 2.295596356e-8 | 20 ms | 
+plate 0.5..1.5 1e-3 | certified volume 7.704279599e-8 ± 2.4e-17
+plate 0.5..1.5 1e-3 | 1e-3 | 436 tris, 4 walls 362 | screw 0.028δ fit 0.028δ corner 5.1e-11 | least 3.04° | vol 7.718632728e-8 | 5 ms | 
+plate 0.5..1.5 1e-3 | 1e-4 | 1800 tris, 4 walls 1598 | screw 0.053δ fit 0.053δ corner 5.0e-11 | least 2.93° | vol 7.705348390e-8 | 7 ms | 
+plate 0.5..1.5 1e-3 | 1e-5 | 10100 tris, 4 walls 9506 | screw 0.062δ fit 0.062δ corner 5.1e-11 | least 2.26° | vol 7.704403639e-8 | 20 ms | 
+die 0.5..1.5 1e-3 | 1e-4 | 1848 tris, 4 walls 1598 | screw 0.053δ fit 0.053δ corner 5.0e-11 | least 2.93° | vol 2.603696324e-8 | 8 ms | 
+die 0.5..1.5 1e-3 | 1e-5 | 10268 tris, 4 walls 9506 | screw 0.062δ fit 0.062δ corner 5.1e-11 | least 2.26° | vol 2.715336326e-8 | 40 ms | 
+common 0.5..1.5 1e-3 | certified volume 2.295720401e-8 ± 2.4e-17
+common 0.5..1.5 1e-3 | 1e-3 | 416 tris, 4 walls 362 | screw 0.028δ fit 0.028δ corner 5.1e-11 | least 3.04° | vol 2.281367272e-8 | 4 ms | 
+common 0.5..1.5 1e-3 | 1e-4 | 1780 tris, 4 walls 1598 | screw 0.053δ fit 0.053δ corner 5.0e-11 | least 2.93° | vol 2.294651610e-8 | 8 ms | 
+common 0.5..1.5 1e-3 | 1e-5 | 10080 tris, 4 walls 9506 | screw 0.062δ fit 0.062δ corner 5.1e-11 | least 2.26° | vol 2.295596361e-8 | 20 ms | 
+plate 0.25..0.7501 1e-3 | certified volume 3.852910228e-8 ± 1.1e-17
+plate 0.25..0.7501 1e-3 | 1e-3 | 280 tris, 4 walls 206 | screw 0.028δ fit 0.028δ corner 5.2e-11 | least 3.04° | vol 3.860403844e-8 | 4 ms | 
+plate 0.25..0.7501 1e-3 | 1e-4 | 1092 tris, 4 walls 890 | screw 0.053δ fit 0.053δ corner 5.1e-11 | least 2.89° | vol 3.853485614e-8 | 7 ms | 
+plate 0.25..0.7501 1e-3 | 1e-5 | 5612 tris, 4 walls 5018 | screw 0.062δ fit 0.062δ corner 5.2e-11 | least 2.25° | vol 3.852982660e-8 | 18 ms | 
+die 0.25..0.7501 1e-3 | 1e-4 | 1140 tris, 4 walls 890 | screw 0.053δ fit 0.053δ corner 5.1e-11 | least 2.89° | vol 1.302149416e-8 | 10 ms | 
+die 0.25..0.7501 1e-3 | 1e-5 | 5780 tris, 4 walls 5018 | screw 0.062δ fit 0.062δ corner 5.2e-11 | least 2.25° | vol 1.357950097e-8 | 23 ms | 
+common 0.25..0.7501 1e-3 | certified volume 1.148089772e-8 ± 1.1e-17
+common 0.25..0.7501 1e-3 | 1e-3 | 260 tris, 4 walls 206 | screw 0.028δ fit 0.028δ corner 5.2e-11 | least 3.04° | vol 1.140596156e-8 | 6 ms | 
+common 0.25..0.7501 1e-3 | 1e-4 | 1072 tris, 4 walls 890 | screw 0.053δ fit 0.053δ corner 5.1e-11 | least 2.89° | vol 1.147514386e-8 | 9 ms | 
+common 0.25..0.7501 1e-3 | 1e-5 | 5592 tris, 4 walls 5018 | screw 0.062δ fit 0.062δ corner 5.2e-11 | least 2.25° | vol 1.148017340e-8 | 17 ms | 
+plate 0.637..0.638 1e-3 | certified volume 7.704279630e-11 ± 2.1e-20
+plate 0.637..0.638 1e-3 | 1e-3 | 132 tris, 4 walls 58 | screw 0.023δ fit 0.023δ corner 2.9e-11 | least 0.09° | vol 7.724876587e-11 | 13 ms | 
+plate 0.637..0.638 1e-3 | 1e-4 | 388 tris, 4 walls 186 | screw 0.053δ fit 0.053δ corner 5.6e-11 | least 0.25° | vol 7.706904412e-11 | 20 ms | 
+plate 0.637..0.638 1e-3 | 1e-5 | 1172 tris, 4 walls 578 | screw 0.062δ fit 0.062δ corner 5.7e-11 | least 0.61° | vol 7.704552329e-11 | 36 ms | 
+die 0.637..0.638 1e-3 | 1e-4 | 436 tris, 4 walls 186 | screw 0.053δ fit 0.053δ corner 5.6e-11 | least 0.25° | vol 2.605252347e-11 | 16 ms | 
+die 0.637..0.638 1e-3 | 1e-5 | 1340 tris, 4 walls 578 | screw 0.062δ fit 0.062δ corner 5.7e-11 | least 0.61° | vol 2.715485015e-11 | 33 ms | 
+common 0.637..0.638 1e-3 | certified volume 2.295720370e-11 ± 2.1e-20
+common 0.637..0.638 1e-3 | 1e-3 | 112 tris, 4 walls 58 | screw 0.023δ fit 0.023δ corner 2.9e-11 | least 0.09° | vol 2.275123413e-11 | 5 ms | 
+common 0.637..0.638 1e-3 | 1e-4 | 368 tris, 4 walls 186 | screw 0.053δ fit 0.053δ corner 5.6e-11 | least 0.25° | vol 2.293095588e-11 | 8 ms | 
+common 0.637..0.638 1e-3 | 1e-5 | 1152 tris, 4 walls 578 | screw 0.062δ fit 0.062δ corner 5.7e-11 | least 0.61° | vol 2.295447671e-11 | 15 ms | 
+plate 1..2 1e-3 | certified volume 7.704279599e-8 ± 2.4e-17
+plate 1..2 1e-3 | 1e-3 | 436 tris, 4 walls 362 | screw 0.028δ fit 0.028δ corner 4.8e-11 | least 3.04° | vol 7.718632733e-8 | 9 ms | 
+plate 1..2 1e-3 | 1e-4 | 1800 tris, 4 walls 1598 | screw 0.053δ fit 0.053δ corner 5.0e-11 | least 2.93° | vol 7.705348390e-8 | 15 ms | 
+plate 1..2 1e-3 | 1e-5 | 10100 tris, 4 walls 9506 | screw 0.062δ fit 0.062δ corner 5.0e-11 | least 2.26° | vol 7.704403640e-8 | 55 ms | 
+die 1..2 1e-3 | 1e-4 | 1848 tris, 4 walls 1598 | screw 0.053δ fit 0.053δ corner 5.0e-11 | least 2.93° | vol 2.603696325e-8 | 11 ms | 
+die 1..2 1e-3 | 1e-5 | 10268 tris, 4 walls 9506 | screw 0.062δ fit 0.062δ corner 5.0e-11 | least 2.26° | vol 2.715336327e-8 | 30 ms | 
+common 1..2 1e-3 | certified volume 2.295720401e-8 ± 2.4e-17
+common 1..2 1e-3 | 1e-3 | 416 tris, 4 walls 362 | screw 0.028δ fit 0.028δ corner 4.8e-11 | least 3.04° | vol 2.281367267e-8 | 4 ms | 
+common 1..2 1e-3 | 1e-4 | 1780 tris, 4 walls 1598 | screw 0.053δ fit 0.053δ corner 5.0e-11 | least 2.93° | vol 2.294651610e-8 | 12 ms | 
+common 1..2 1e-3 | 1e-5 | 10080 tris, 4 walls 9506 | screw 0.062δ fit 0.062δ corner 5.0e-11 | least 2.26° | vol 2.295596360e-8 | 20 ms | 
+plate 0.9999..1.0003 1e-3 | certified volume 3.081711823e-11 ± 8.2e-21
+plate 0.9999..1.0003 1e-3 | 1e-3 | 132 tris, 4 walls 58 | screw 0.023δ fit 0.023δ corner 4.8e-11 | least 0.04° | vol 3.090077566e-11 | 6 ms | 
+plate 0.9999..1.0003 1e-3 | 1e-4 | 388 tris, 4 walls 186 | screw 0.053δ fit 0.053δ corner 4.7e-11 | least 0.10° | vol 3.082801987e-11 | 15 ms | 
+plate 0.9999..1.0003 1e-3 | 1e-5 | 1172 tris, 4 walls 578 | screw 0.062δ fit 0.062δ corner 4.8e-11 | least 0.22° | vol 3.081830923e-11 | 25 ms | 
+die 0.9999..1.0003 1e-3 | 1e-4 | 436 tris, 4 walls 186 | screw 0.053δ fit 0.053δ corner 4.7e-11 | least 0.10° | vol 1.042141161e-11 | 6 ms | 
+die 0.9999..1.0003 1e-3 | 1e-5 | 1340 tris, 4 walls 578 | screw 0.062δ fit 0.062δ corner 4.8e-11 | least 0.22° | vol 1.086203998e-11 | 13 ms | 
+common 0.9999..1.0003 1e-3 | certified volume 9.182881765e-12 ± 8.2e-21
+common 0.9999..1.0003 1e-3 | 1e-3 | 112 tris, 4 walls 58 | screw 0.023δ fit 0.023δ corner 4.8e-11 | least 0.04° | vol 9.099224344e-12 | 9 ms | 
+common 0.9999..1.0003 1e-3 | 1e-4 | 368 tris, 4 walls 186 | screw 0.053δ fit 0.053δ corner 4.7e-11 | least 0.10° | vol 9.171980126e-12 | 11 ms | 
+common 0.9999..1.0003 1e-3 | 1e-5 | 1152 tris, 4 walls 578 | screw 0.062δ fit 0.062δ corner 4.8e-11 | least 0.22° | vol 9.181690771e-12 | 23 ms | 
+plate 0.3..1.9999 1e-3 | certified volume 1.309650489e-7 ± 4.5e-17
+plate 0.3..1.9999 1e-3 | 1e-3 | 652 tris, 4 walls 578 | screw 0.029δ fit 0.029δ corner 3.5e-11 | least 3.04° | vol 1.311994194e-7 | 7 ms | 
+plate 0.3..1.9999 1e-3 | 1e-4 | 2796 tris, 4 walls 2594 | screw 0.053δ fit 0.053δ corner 5.0e-11 | least 2.93° | vol 1.309829845e-7 | 24 ms | 
+plate 0.3..1.9999 1e-3 | 1e-5 | 16380 tris, 4 walls 15786 | screw 0.062δ fit 0.062δ corner 5.0e-11 | least 2.27° | vol 1.309671668e-7 | 42 ms | 
+die 0.3..1.9999 1e-3 | 1e-4 | 2844 tris, 4 walls 2594 | screw 0.053δ fit 0.053δ corner 5.0e-11 | least 2.93° | vol 4.426000103e-8 | 12 ms | 
+die 0.3..1.9999 1e-3 | 1e-5 | 16548 tris, 4 walls 15786 | screw 0.062δ fit 0.062δ corner 5.0e-11 | least 2.27° | vol 4.615801158e-8 | 41 ms | 
+common 0.3..1.9999 1e-3 | certified volume 3.902495109e-8 ± 4.5e-17
+common 0.3..1.9999 1e-3 | 1e-3 | 632 tris, 4 walls 578 | screw 0.029δ fit 0.029δ corner 3.5e-11 | least 3.04° | vol 3.879058061e-8 | 7 ms | 
+common 0.3..1.9999 1e-3 | 1e-4 | 2776 tris, 4 walls 2594 | screw 0.053δ fit 0.053δ corner 5.0e-11 | least 2.93° | vol 3.900701550e-8 | 16 ms | 
+common 0.3..1.9999 1e-3 | 1e-5 | 16360 tris, 4 walls 15786 | screw 0.062δ fit 0.062δ corner 5.0e-11 | least 2.27° | vol 3.902283316e-8 | 50 ms | 
+stud 1e-3 | certified volume 1.084203895e-7 ± 3.2e-17
+stud 1e-3 | 1e-3 | 564 tris, 4 walls 478 | screw 0.028δ fit 0.028δ corner 5.2e-11 | least 3.04° | vol 1.005548218e-7 | 11 ms | 
+stud 1e-3 | 1e-4 | 2360 tris, 4 walls 2122 | screw 0.053δ fit 0.053δ corner 5.1e-11 | least 2.93° | vol 1.058486377e-7 | 16 ms | 
+stud 1e-3 | 1e-5 | 13576 tris, 4 walls 12834 | screw 0.062δ fit 0.062δ corner 5.2e-11 | least 2.27° | vol 1.081318507e-7 | 52 ms | 
+shank below 1e-3 | certified volume 5.658411072e-8 ± 3.5e-17
+shank below 1e-3 | 1e-3 | 564 tris, 4 walls 478 | screw 0.028δ fit 0.028δ corner 5.2e-11 | least 3.04° | vol 5.388577429e-8 | 10 ms | 
+shank below 1e-3 | 1e-4 | 2344 tris, 4 walls 2122 | screw 0.053δ fit 0.053δ corner 5.1e-11 | least 2.93° | vol 5.494898657e-8 | 11 ms | 
+shank below 1e-3 | 1e-5 | 13536 tris, 4 walls 12834 | screw 0.062δ fit 0.062δ corner 5.2e-11 | least 2.27° | vol 5.642116594e-8 | 35 ms | 
+turned down 1e-3 | NOT BUILT a screw's wall of the first operand may meet the second operand's cylinder face, and the Boolean can only cut such a wall square to the screw's axis so far. Recourse: draw a shank or a hole about the 
+plate 0.6..1.6 -1e-3 | 1e-3 | 436 tris, 4 walls 362 | screw 0.028δ fit 0.028δ corner 3.6e-11 | least 3.04° | vol 7.718632780e-8 | 7 ms | 
+plate 0.6..1.6 -1e-3 | 1e-4 | 1800 tris, 4 walls 1598 | screw 0.053δ fit 0.053δ corner 6.4e-11 | least 2.93° | vol 7.705348397e-8 | 11 ms | 
+plate 0.6..1.6 -1e-3 | 1e-5 | 10100 tris, 4 walls 9506 | screw 0.062δ fit 0.062δ corner 6.5e-11 | least 2.26° | vol 7.704403644e-8 | 28 ms | 
+die 0.6..1.6 -1e-3 | 1e-4 | 1848 tris, 4 walls 1598 | screw 0.053δ fit 0.053δ corner 6.4e-11 | least 2.93° | vol 2.603696332e-8 | 11 ms | 
+die 0.6..1.6 -1e-3 | 1e-5 | 10268 tris, 4 walls 9506 | screw 0.062δ fit 0.062δ corner 6.5e-11 | least 2.26° | vol 2.715336331e-8 | 29 ms | 
+common 0.6..1.6 -1e-3 | 1e-3 | 416 tris, 4 walls 362 | screw 0.028δ fit 0.028δ corner 3.6e-11 | least 3.04° | vol 2.281367220e-8 | 11 ms | 
+common 0.6..1.6 -1e-3 | 1e-4 | 1780 tris, 4 walls 1598 | screw 0.053δ fit 0.053δ corner 6.4e-11 | least 2.93° | vol 2.294651603e-8 | 15 ms | 
+common 0.6..1.6 -1e-3 | 1e-5 | 10080 tris, 4 walls 9506 | screw 0.062δ fit 0.062δ corner 6.5e-11 | least 2.26° | vol 2.295596356e-8 | 39 ms | 
+plate 0.5..1.5 -1e-3 | 1e-3 | 436 tris, 4 walls 362 | screw 0.028δ fit 0.028δ corner 5.1e-11 | least 3.04° | vol 7.718632728e-8 | 7 ms | 
+plate 0.5..1.5 -1e-3 | 1e-4 | 1800 tris, 4 walls 1598 | screw 0.053δ fit 0.053δ corner 5.0e-11 | least 2.93° | vol 7.705348390e-8 | 10 ms | 
+plate 0.5..1.5 -1e-3 | 1e-5 | 10100 tris, 4 walls 9506 | screw 0.062δ fit 0.062δ corner 5.1e-11 | least 2.26° | vol 7.704403639e-8 | 27 ms | 
+die 0.5..1.5 -1e-3 | 1e-4 | 1848 tris, 4 walls 1598 | screw 0.053δ fit 0.053δ corner 5.0e-11 | least 2.93° | vol 2.603696324e-8 | 11 ms | 
+die 0.5..1.5 -1e-3 | 1e-5 | 10268 tris, 4 walls 9506 | screw 0.062δ fit 0.062δ corner 5.1e-11 | least 2.26° | vol 2.715336326e-8 | 29 ms | 
+common 0.5..1.5 -1e-3 | 1e-3 | 416 tris, 4 walls 362 | screw 0.028δ fit 0.028δ corner 5.1e-11 | least 3.04° | vol 2.281367272e-8 | 7 ms | 
+common 0.5..1.5 -1e-3 | 1e-4 | 1780 tris, 4 walls 1598 | screw 0.053δ fit 0.053δ corner 5.0e-11 | least 2.93° | vol 2.294651610e-8 | 10 ms | 
+common 0.5..1.5 -1e-3 | 1e-5 | 10080 tris, 4 walls 9506 | screw 0.062δ fit 0.062δ corner 5.1e-11 | least 2.26° | vol 2.295596361e-8 | 28 ms | 
+plate 0.25..0.7501 -1e-3 | 1e-3 | 280 tris, 4 walls 206 | screw 0.028δ fit 0.028δ corner 5.2e-11 | least 3.04° | vol 3.860403844e-8 | 6 ms | 
+plate 0.25..0.7501 -1e-3 | 1e-4 | 1092 tris, 4 walls 890 | screw 0.053δ fit 0.053δ corner 5.1e-11 | least 2.89° | vol 3.853485614e-8 | 9 ms | 
+plate 0.25..0.7501 -1e-3 | 1e-5 | 5612 tris, 4 walls 5018 | screw 0.062δ fit 0.062δ corner 5.2e-11 | least 2.25° | vol 3.852982660e-8 | 21 ms | 
+die 0.25..0.7501 -1e-3 | 1e-4 | 1140 tris, 4 walls 890 | screw 0.053δ fit 0.053δ corner 5.1e-11 | least 2.89° | vol 1.302149416e-8 | 9 ms | 
+die 0.25..0.7501 -1e-3 | 1e-5 | 5780 tris, 4 walls 5018 | screw 0.062δ fit 0.062δ corner 5.2e-11 | least 2.25° | vol 1.357950097e-8 | 22 ms | 
+common 0.25..0.7501 -1e-3 | 1e-3 | 260 tris, 4 walls 206 | screw 0.028δ fit 0.028δ corner 5.2e-11 | least 3.04° | vol 1.140596156e-8 | 19 ms | 
+common 0.25..0.7501 -1e-3 | 1e-4 | 1072 tris, 4 walls 890 | screw 0.053δ fit 0.053δ corner 5.1e-11 | least 2.89° | vol 1.147514386e-8 | 20 ms | 
+common 0.25..0.7501 -1e-3 | 1e-5 | 5592 tris, 4 walls 5018 | screw 0.062δ fit 0.062δ corner 5.2e-11 | least 2.25° | vol 1.148017340e-8 | 45 ms | 
+plate 0.637..0.638 -1e-3 | 1e-3 | 132 tris, 4 walls 58 | screw 0.023δ fit 0.023δ corner 2.9e-11 | least 0.09° | vol 7.724876587e-11 | 6 ms | 
+plate 0.637..0.638 -1e-3 | 1e-4 | 388 tris, 4 walls 186 | screw 0.053δ fit 0.053δ corner 5.6e-11 | least 0.25° | vol 7.706904412e-11 | 8 ms | 
+plate 0.637..0.638 -1e-3 | 1e-5 | 1172 tris, 4 walls 578 | screw 0.062δ fit 0.062δ corner 5.7e-11 | least 0.61° | vol 7.704552329e-11 | 18 ms | 
+die 0.637..0.638 -1e-3 | 1e-4 | 436 tris, 4 walls 186 | screw 0.053δ fit 0.053δ corner 5.6e-11 | least 0.25° | vol 2.605252347e-11 | 9 ms | 
+die 0.637..0.638 -1e-3 | 1e-5 | 1340 tris, 4 walls 578 | screw 0.062δ fit 0.062δ corner 5.7e-11 | least 0.61° | vol 2.715485015e-11 | 19 ms | 
+common 0.637..0.638 -1e-3 | 1e-3 | 112 tris, 4 walls 58 | screw 0.023δ fit 0.023δ corner 2.9e-11 | least 0.09° | vol 2.275123413e-11 | 10 ms | 
+common 0.637..0.638 -1e-3 | 1e-4 | 368 tris, 4 walls 186 | screw 0.053δ fit 0.053δ corner 5.6e-11 | least 0.25° | vol 2.293095588e-11 | 11 ms | 
+common 0.637..0.638 -1e-3 | 1e-5 | 1152 tris, 4 walls 578 | screw 0.062δ fit 0.062δ corner 5.7e-11 | least 0.61° | vol 2.295447671e-11 | 24 ms | 
+plate 1..2 -1e-3 | 1e-3 | 436 tris, 4 walls 362 | screw 0.028δ fit 0.028δ corner 4.8e-11 | least 3.04° | vol 7.718632733e-8 | 6 ms | 
+plate 1..2 -1e-3 | 1e-4 | 1800 tris, 4 walls 1598 | screw 0.053δ fit 0.053δ corner 5.0e-11 | least 2.93° | vol 7.705348390e-8 | 11 ms | 
+plate 1..2 -1e-3 | 1e-5 | 10100 tris, 4 walls 9506 | screw 0.062δ fit 0.062δ corner 5.0e-11 | least 2.26° | vol 7.704403640e-8 | 28 ms | 
+die 1..2 -1e-3 | 1e-4 | 1848 tris, 4 walls 1598 | screw 0.053δ fit 0.053δ corner 5.0e-11 | least 2.93° | vol 2.603696325e-8 | 24 ms | 
+die 1..2 -1e-3 | 1e-5 | 10268 tris, 4 walls 9506 | screw 0.062δ fit 0.062δ corner 5.0e-11 | least 2.26° | vol 2.715336327e-8 | 25 ms | 
+common 1..2 -1e-3 | 1e-3 | 416 tris, 4 walls 362 | screw 0.028δ fit 0.028δ corner 4.8e-11 | least 3.04° | vol 2.281367267e-8 | 11 ms | 
+common 1..2 -1e-3 | 1e-4 | 1780 tris, 4 walls 1598 | screw 0.053δ fit 0.053δ corner 5.0e-11 | least 2.93° | vol 2.294651610e-8 | 20 ms | 
+common 1..2 -1e-3 | 1e-5 | 10080 tris, 4 walls 9506 | screw 0.062δ fit 0.062δ corner 5.0e-11 | least 2.26° | vol 2.295596360e-8 | 37 ms | 
+plate 0.9999..1.0003 -1e-3 | 1e-3 | 132 tris, 4 walls 58 | screw 0.023δ fit 0.023δ corner 4.8e-11 | least 0.04° | vol 3.090077566e-11 | 5 ms | 
+plate 0.9999..1.0003 -1e-3 | 1e-4 | 388 tris, 4 walls 186 | screw 0.053δ fit 0.053δ corner 4.7e-11 | least 0.10° | vol 3.082801987e-11 | 8 ms | 
+plate 0.9999..1.0003 -1e-3 | 1e-5 | 1172 tris, 4 walls 578 | screw 0.062δ fit 0.062δ corner 4.8e-11 | least 0.22° | vol 3.081830923e-11 | 16 ms | 
+die 0.9999..1.0003 -1e-3 | 1e-4 | 436 tris, 4 walls 186 | screw 0.053δ fit 0.053δ corner 4.7e-11 | least 0.10° | vol 1.042141161e-11 | 8 ms | 
+die 0.9999..1.0003 -1e-3 | 1e-5 | 1340 tris, 4 walls 578 | screw 0.062δ fit 0.062δ corner 4.8e-11 | least 0.22° | vol 1.086203998e-11 | 17 ms | 
+common 0.9999..1.0003 -1e-3 | 1e-3 | 112 tris, 4 walls 58 | screw 0.023δ fit 0.023δ corner 4.8e-11 | least 0.04° | vol 9.099224344e-12 | 8 ms | 
+common 0.9999..1.0003 -1e-3 | 1e-4 | 368 tris, 4 walls 186 | screw 0.053δ fit 0.053δ corner 4.7e-11 | least 0.10° | vol 9.171980126e-12 | 10 ms | 
+common 0.9999..1.0003 -1e-3 | 1e-5 | 1152 tris, 4 walls 578 | screw 0.062δ fit 0.062δ corner 4.8e-11 | least 0.22° | vol 9.181690771e-12 | 25 ms | 
+plate 0.3..1.9999 -1e-3 | 1e-3 | 652 tris, 4 walls 578 | screw 0.029δ fit 0.029δ corner 3.5e-11 | least 3.04° | vol 1.311994194e-7 | 10 ms | 
+plate 0.3..1.9999 -1e-3 | 1e-4 | 2796 tris, 4 walls 2594 | screw 0.053δ fit 0.053δ corner 5.0e-11 | least 2.93° | vol 1.309829845e-7 | 15 ms | 
+plate 0.3..1.9999 -1e-3 | 1e-5 | 16380 tris, 4 walls 15786 | screw 0.062δ fit 0.062δ corner 5.0e-11 | least 2.27° | vol 1.309671668e-7 | 81 ms | 
+die 0.3..1.9999 -1e-3 | 1e-4 | 2844 tris, 4 walls 2594 | screw 0.053δ fit 0.053δ corner 5.0e-11 | least 2.93° | vol 4.426000103e-8 | 14 ms | 
+die 0.3..1.9999 -1e-3 | 1e-5 | 16548 tris, 4 walls 15786 | screw 0.062δ fit 0.062δ corner 5.0e-11 | least 2.27° | vol 4.615801158e-8 | 39 ms | 
+common 0.3..1.9999 -1e-3 | 1e-3 | 632 tris, 4 walls 578 | screw 0.029δ fit 0.029δ corner 3.5e-11 | least 3.04° | vol 3.879058061e-8 | 11 ms | 
+common 0.3..1.9999 -1e-3 | 1e-4 | 2776 tris, 4 walls 2594 | screw 0.053δ fit 0.053δ corner 5.0e-11 | least 2.93° | vol 3.900701550e-8 | 25 ms | 
+common 0.3..1.9999 -1e-3 | 1e-5 | 16360 tris, 4 walls 15786 | screw 0.062δ fit 0.062δ corner 5.0e-11 | least 2.27° | vol 3.902283316e-8 | 43 ms | 
+stud -1e-3 | certified volume 1.084203895e-7 ± 3.5e-17
+stud -1e-3 | 1e-3 | 564 tris, 4 walls 478 | screw 0.028δ fit 0.028δ corner 5.2e-11 | least 3.04° | vol 1.005548218e-7 | 12 ms | 
+stud -1e-3 | 1e-4 | 2360 tris, 4 walls 2122 | screw 0.053δ fit 0.053δ corner 5.1e-11 | least 2.93° | vol 1.058486377e-7 | 20 ms | 
+stud -1e-3 | 1e-5 | 13576 tris, 4 walls 12834 | screw 0.062δ fit 0.062δ corner 5.2e-11 | least 2.27° | vol 1.081318507e-7 | 45 ms | 
+shank below -1e-3 | certified volume 5.658411072e-8 ± 3.5e-17
+shank below -1e-3 | 1e-3 | 564 tris, 4 walls 478 | screw 0.028δ fit 0.028δ corner 5.2e-11 | least 3.04° | vol 5.388577429e-8 | 6 ms | 
+shank below -1e-3 | 1e-4 | 2344 tris, 4 walls 2122 | screw 0.053δ fit 0.053δ corner 5.1e-11 | least 2.93° | vol 5.494898657e-8 | 21 ms | 
+shank below -1e-3 | 1e-5 | 13536 tris, 4 walls 12834 | screw 0.062δ fit 0.062δ corner 5.2e-11 | least 2.27° | vol 5.642116594e-8 | 44 ms | 
+turned down -1e-3 | NOT BUILT a screw's wall of the first operand may meet the second operand's cylinder face, and the Boolean can only cut such a wall square to the screw's axis so far. Recourse: draw a shank or a hole about the 
+exit 0

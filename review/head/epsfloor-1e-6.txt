@@ -1,0 +1,2 @@
+== epsfloor at eps 1e-6
+sliver by eps | NOT BUILT whether the screw's turns rise by any height is undecided: margin 4e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6). Recourse: move the geometry, or, if this size is intended, tighten t

@@ -1,0 +1,36 @@
+== cuts at eps 1e-6
+plate 0.6..1.6 1e-3 | certified volume 7.704279600e-8 ± 2.4e-17
+plate 0.6..1.6 1e-3 | 1e-3 | 436 tris, 4 walls 362 | screw 0.028δ fit 0.028δ corner 3.6e-11 | least 3.04° | vol 7.718632780e-8 | 6 ms | 
+plate 0.6..1.6 1e-3 | 1e-4 | 1800 tris, 4 walls 1598 | screw 0.053δ fit 0.053δ corner 6.4e-11 | least 2.93° | vol 7.705348397e-8 | 12 ms | 
+plate 0.6..1.6 1e-3 | 1e-5 | 10100 tris, 4 walls 9506 | screw 0.062δ fit 0.062δ corner 6.5e-11 | least 2.26° | vol 7.704403644e-8 | 25 ms | 
+die 0.6..1.6 1e-3 | 1e-4 | 1848 tris, 4 walls 1598 | screw 0.053δ fit 0.053δ corner 6.4e-11 | least 2.93° | vol 2.603696332e-8 | 11 ms | 
+die 0.6..1.6 1e-3 | 1e-5 | 10268 tris, 4 walls 9506 | screw 0.062δ fit 0.062δ corner 6.5e-11 | least 2.26° | vol 2.715336331e-8 | 33 ms | 
+common 0.6..1.6 1e-3 | certified volume 2.295720400e-8 ± 2.4e-17
+common 0.6..1.6 1e-3 | 1e-3 | 416 tris, 4 walls 362 | screw 0.028δ fit 0.028δ corner 3.6e-11 | least 3.04° | vol 2.281367220e-8 | 6 ms | 
+common 0.6..1.6 1e-3 | 1e-4 | 1780 tris, 4 walls 1598 | screw 0.053δ fit 0.053δ corner 6.4e-11 | least 2.93° | vol 2.294651603e-8 | 11 ms | 
+common 0.6..1.6 1e-3 | 1e-5 | 10080 tris, 4 walls 9506 | screw 0.062δ fit 0.062δ corner 6.5e-11 | least 2.26° | vol 2.295596356e-8 | 30 ms | 
+plate 0.5..1.5 1e-3 | certified volume 7.704279599e-8 ± 2.4e-17
+plate 0.5..1.5 1e-3 | 1e-3 | 436 tris, 4 walls 362 | screw 0.028δ fit 0.028δ corner 5.1e-11 | least 3.04° | vol 7.718632728e-8 | 7 ms | 
+plate 0.5..1.5 1e-3 | 1e-4 | 1800 tris, 4 walls 1598 | screw 0.053δ fit 0.053δ corner 5.0e-11 | least 2.93° | vol 7.705348390e-8 | 11 ms | 
+plate 0.5..1.5 1e-3 | 1e-5 | 10100 tris, 4 walls 9506 | screw 0.062δ fit 0.062δ corner 5.1e-11 | least 2.26° | vol 7.704403639e-8 | 29 ms | 
+die 0.5..1.5 1e-3 | 1e-4 | 1848 tris, 4 walls 1598 | screw 0.053δ fit 0.053δ corner 5.0e-11 | least 2.93° | vol 2.603696324e-8 | 22 ms | 
+die 0.5..1.5 1e-3 | 1e-5 | 10268 tris, 4 walls 9506 | screw 0.062δ fit 0.062δ corner 5.1e-11 | least 2.26° | vol 2.715336326e-8 | 44 ms | 
+common 0.5..1.5 1e-3 | certified volume 2.295720401e-8 ± 2.4e-17
+common 0.5..1.5 1e-3 | 1e-3 | 416 tris, 4 walls 362 | screw 0.028δ fit 0.028δ corner 5.1e-11 | least 3.04° | vol 2.281367272e-8 | 6 ms | 
+common 0.5..1.5 1e-3 | 1e-4 | 1780 tris, 4 walls 1598 | screw 0.053δ fit 0.053δ corner 5.0e-11 | least 2.93° | vol 2.294651610e-8 | 10 ms | 
+common 0.5..1.5 1e-3 | 1e-5 | 10080 tris, 4 walls 9506 | screw 0.062δ fit 0.062δ corner 5.1e-11 | least 2.26° | vol 2.295596361e-8 | 28 ms | 
+plate 0.25..0.7501 1e-3 | certified volume 3.852910228e-8 ± 1.1e-17
+plate 0.25..0.7501 1e-3 | 1e-3 | 280 tris, 4 walls 206 | screw 0.028δ fit 0.028δ corner 5.2e-11 | least 3.04° | vol 3.860403844e-8 | 6 ms | 
+plate 0.25..0.7501 1e-3 | 1e-4 | 1092 tris, 4 walls 890 | screw 0.053δ fit 0.053δ corner 5.1e-11 | least 2.89° | vol 3.853485614e-8 | 18 ms | 
+plate 0.25..0.7501 1e-3 | 1e-5 | 5612 tris, 4 walls 5018 | screw 0.062δ fit 0.062δ corner 5.2e-11 | least 2.25° | vol 3.852982660e-8 | 47 ms | 
+die 0.25..0.7501 1e-3 | 1e-4 | 1140 tris, 4 walls 890 | screw 0.053δ fit 0.053δ corner 5.1e-11 | least 2.89° | vol 1.302149416e-8 | 10 ms | 
+die 0.25..0.7501 1e-3 | 1e-5 | 5780 tris, 4 walls 5018 | screw 0.062δ fit 0.062δ corner 5.2e-11 | least 2.25° | vol 1.357950097e-8 | 22 ms | 
+common 0.25..0.7501 1e-3 | certified volume 1.148089772e-8 ± 1.1e-17
+common 0.25..0.7501 1e-3 | 1e-3 | 260 tris, 4 walls 206 | screw 0.028δ fit 0.028δ corner 5.2e-11 | least 3.04° | vol 1.140596156e-8 | 6 ms | 
+common 0.25..0.7501 1e-3 | 1e-4 | 1072 tris, 4 walls 890 | screw 0.053δ fit 0.053δ corner 5.1e-11 | least 2.89° | vol 1.147514386e-8 | 9 ms | 
+common 0.25..0.7501 1e-3 | 1e-5 | 5592 tris, 4 walls 5018 | screw 0.062δ fit 0.062δ corner 5.2e-11 | least 2.25° | vol 1.148017340e-8 | 22 ms | 
+
+thread 'main' (32001) panicked at crates/mesh/examples/thread_probe.rs:59:122:
+called `Result::unwrap()` on an `Err` value: ExtrusionEscalated { source: Indeterminate { margin: MarginDiag(Value(1.0000000000000243e-6, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-6, escalate: 9.999999999999999e-6 }, predicate: "sweep::ExtrusionRead::NormalComponent" } }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+exit 101

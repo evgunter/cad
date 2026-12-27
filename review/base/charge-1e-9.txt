@@ -1,0 +1,2 @@
+== charge at eps 1e-9
+coil at 0.5: stray 1.906e-11 = 0.019 eps

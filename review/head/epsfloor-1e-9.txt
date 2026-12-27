@@ -1,0 +1,10 @@
+== epsfloor at eps 1e-9
+stray 3.984e-11 = 0.040 eps
+stray 1.662e-11 = 0.017 eps
+stray 3.984e-11 = 0.040 eps
+stray 2.356e-12 = 0.002 eps
+sliver by eps | 1.0000000000000002e-6 | 3740 tris, 4 walls 1920 | screw 0.062δ fit 0.062δ corner 3.5e-11 | least 1.95° | vol 9.182770988e-11 | 82 ms | 
+sliver by eps | 1.0000000000000001e-7 | 13618 tris, 4 walls 7862 | screw 0.062δ fit 0.062δ corner 3.5e-11 | least 2.13° | vol 9.182871045e-11 | 696 ms | 
+sliver by eps | 1e-8 | 61896 tris, 4 walls 43690 | screw 0.073δ fit 0.073δ corner 3.5e-11 | least 2.08° | vol 9.182880507e-11 | 3134 ms | 
+sliver by eps | 3.0000000000000004e-9 | 154298 tris, 4 walls 121060 | screw 0.089δ fit 0.088δ corner 3.5e-11 | least 2.10° | vol 9.182881245e-11 | 14627 ms | 
+sliver by eps | 1e-9 | 383694 tris, 4 walls 326126 | screw 0.085δ fit 0.074δ corner 3.5e-11 | least 2.12° | vol 9.182881480e-11 | 30317 ms | 

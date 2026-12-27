@@ -1,0 +1,21 @@
+== slivers at eps 1e-6
+rod 0.1 turn | 1e-3 | 408 tris, 4 walls 342 | screw 0.035δ fit 0.035δ corner 2.0e-11 | least 1.81° | vol 2.277143717e-9 | 56 ms | 
+rod 0.1 turn | 1e-4 | 3456 tris, 4 walls 3242 | screw 0.043δ fit 0.043δ corner 3.5e-11 | least 1.22° | vol 2.293759577e-9 | 69 ms | 
+rod 0.1 turn | 1e-5 | 25498 tris, 4 walls 24824 | screw 0.050δ fit 0.050δ corner 3.5e-11 | least 1.57° | vol 2.295473624e-9 | 57 ms | 
+rod 0.1 turn | 1e-6 | 237144 tris, 4 walls 235020 | screw 0.051δ fit 0.051δ corner 3.5e-11 | least 1.49° | vol 2.295694539e-9 | 350 ms | 
+rod 0.1 turn | 1e-7 | 2311036 tris, 4 walls 2304320 | screw 0.052δ fit 0.052δ corner 3.5e-11 | least 1.45° | vol 2.295717764e-9 | 4010 ms | 
+rod 0.01 turn | NOT BUILT the swept body is not a finished body: faces meet badly at an edge (4): two edges that meet at a vertex stay within the tolerance of each other along the shorter of them, and are not read as one curve
+rod 0.001 turn | NOT BUILT the screw's turns are not a positive number that rises by a height at tolerance. Recourse: give a positive number of turns; the climb's sign is the hand
+rod 0.0001 turn | NOT BUILT the screw's turns are not a positive number that rises by a height at tolerance. Recourse: give a positive number of turns; the climb's sign is the hand
+rod 0.00001 turn | NOT BUILT the screw's turns are not a positive number that rises by a height at tolerance. Recourse: give a positive number of turns; the climb's sign is the hand
+crest 0.01 wide | NOT BUILT whether the path turns at this junction is undecided: margin 7.745321275866414e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6). Recourse: if the angle is real, lengthen the shorter leg 
+step 0.01 deep | 1e-3 | 4998 tris, 4 walls 4924 | screw 0.034δ fit 0.034δ corner 5.1e-11 | least 2.11° | vol 3.334080429e-8 | 57 ms | 
+step 0.01 deep | 1e-4 | 35444 tris, 4 walls 35216 | screw 0.043δ fit 0.043δ corner 5.5e-11 | least 0.85° | vol 3.355974162e-8 | 100 ms | 
+step 0.01 deep | 1e-5 | 342506 tris, 4 walls 341784 | screw 0.042δ fit 0.042δ corner 6.0e-11 | least 0.61° | vol 3.358843924e-8 | 474 ms | 
+step 0.01 deep | 1e-6 | 3225198 tris, 4 walls 3222922 | screw 0.045δ fit 0.044δ corner 6.0e-11 | least 0.57° | vol 3.359127378e-8 | 6916 ms | 
+crest 0.001 wide | NOT BUILT this junction's turn, sin φ = 0.7689 (cos φ = 0.6394) over the shorter leg's arm of 1e-6 m, is zero at tolerance. Recourse: if the angle is real, lengthen the shorter leg (or grow an arc's radius); if
+step 0.001 deep | NOT BUILT whether the path turns at this junction is undecided: margin 2.9999999999999645e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6). Recourse: if the angle is real, lengthen the shorter leg
+crest 0.0001 wide | NOT BUILT this junction's turn, sin φ = 0.7683 (cos φ = 0.6401) over the shorter leg's arm of 1e-7 m, is zero at tolerance. Recourse: if the angle is real, lengthen the shorter leg (or grow an arc's radius); if
+step 0.0001 deep | NOT BUILT this junction's turn, sin φ = 1 (cos φ = 0) over the shorter leg's arm of 3e-7 m, is zero at tolerance. Recourse: if the angle is real, lengthen the shorter leg (or grow an arc's radius); if smooth, c
+crest 0.00001 wide | NOT BUILT this junction's turn, sin φ = 0.7682 (cos φ = 0.6402) over the shorter leg's arm of 1e-8 m, is zero at tolerance. Recourse: if the angle is real, lengthen the shorter leg (or grow an arc's radius); if
+step 0.00001 deep | NOT BUILT this junction's turn, sin φ = 1 (cos φ = 0) over the shorter leg's arm of 3e-8 m, is zero at tolerance. Recourse: if the angle is real, lengthen the shorter leg (or grow an arc's radius); if smooth, c

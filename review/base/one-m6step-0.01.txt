@@ -1,0 +1,5 @@
+== one at eps 1e-9
+3:0,3:0.5,2.99:0.5,2.99:1,3:1 climb 1 mm, 1.2 turns | 1e-3 | REFUSED tessellate: a face's patch holds a triangle whose winding is inside the f64 rounding of its own corner positions, so its normal would be rounding noise and the face is re | 41ms
+3:0,3:0.5,2.99:0.5,2.99:1,3:1 climb 1 mm, 1.2 turns | 3e-4 | 12844 tris, 4 walls 12712 | screw 0.041δ fit 0.041δ corner 5.1e-11 | least 1.24° | vol 3.372426337e-8 | 38 ms | 
+3:0,3:0.5,2.99:0.5,2.99:1,3:1 climb 1 mm, 1.2 turns | 1e-4 | 35444 tris, 4 walls 35216 | screw 0.043δ fit 0.043δ corner 5.5e-11 | least 0.85° | vol 3.378421520e-8 | 55 ms | 
+3:0,3:0.5,2.99:0.5,2.99:1,3:1 climb 1 mm, 1.2 turns | 1e-5 | 342506 tris, 4 walls 341784 | screw 0.042δ fit 0.042δ corner 6.0e-11 | least 0.61° | vol 3.381310470e-8 | 386 ms | 

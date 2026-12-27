@@ -1,0 +1,23 @@
+== slivers at eps 1e-9
+rod 0.1 turn | 1e-3 | 408 tris, 4 walls 342 | screw 0.035δ fit 0.035δ corner 2.0e-11 | least 1.81° | vol 2.277143717e-9 | 53 ms | 
+rod 0.1 turn | 1e-4 | 3456 tris, 4 walls 3242 | screw 0.043δ fit 0.043δ corner 3.5e-11 | least 1.22° | vol 2.293759577e-9 | 65 ms | 
+rod 0.1 turn | 1e-5 | 25498 tris, 4 walls 24824 | screw 0.050δ fit 0.050δ corner 3.5e-11 | least 1.57° | vol 2.295473624e-9 | 44 ms | 
+rod 0.1 turn | 1e-6 | 237144 tris, 4 walls 235020 | screw 0.051δ fit 0.051δ corner 3.5e-11 | least 1.49° | vol 2.295694539e-9 | 463 ms | 
+rod 0.1 turn | 1e-7 | 2311036 tris, 4 walls 2304320 | screw 0.052δ fit 0.052δ corner 3.5e-11 | least 1.45° | vol 2.295717764e-9 | 3869 ms | 
+rod 0.01 turn | 1e-3 | 384 tris, 4 walls 318 | screw 0.018δ fit 0.018δ corner 2.1e-11 | least 0.18° | vol 2.282885987e-10 | 39 ms | 
+rod 0.01 turn | 1e-4 | 1268 tris, 4 walls 1056 | screw 0.022δ fit 0.022δ corner 3.5e-11 | least 0.58° | vol 2.294344411e-10 | 45 ms | 
+rod 0.01 turn | 1e-5 | 4008 tris, 4 walls 3342 | screw 0.037δ fit 0.037δ corner 3.4e-11 | least 1.27° | vol 2.295523924e-10 | 61 ms | 
+rod 0.01 turn | 1e-6 | 33792 tris, 4 walls 31682 | screw 0.039δ fit 0.039δ corner 3.5e-11 | least 1.14° | vol 2.295700017e-10 | 138 ms | 
+rod 0.01 turn | 1e-7 | 250926 tris, 4 walls 244260 | screw 0.051δ fit 0.051δ corner 3.5e-11 | least 1.46° | vol 2.295717887e-10 | 430 ms | 
+rod 0.001 turn | 1e-3 | 384 tris, 4 walls 318 | screw 0.013δ fit 0.013δ corner 2.1e-11 | least 0.02° | vol 2.283263567e-11 | 40 ms | 
+rod 0.001 turn | 1e-4 | 1260 tris, 4 walls 1048 | screw 0.014δ fit 0.014δ corner 3.5e-11 | least 0.07° | vol 2.294410810e-11 | 46 ms | 
+rod 0.001 turn | 1e-5 | 3984 tris, 4 walls 3318 | screw 0.019δ fit 0.019δ corner 3.4e-11 | least 0.15° | vol 2.295583424e-11 | 51 ms | 
+rod 0.001 turn | 1e-6 | 12632 tris, 4 walls 10526 | screw 0.023δ fit 0.023δ corner 3.5e-11 | least 0.44° | vol 2.295706075e-11 | 216 ms | 
+rod 0.001 turn | 1e-7 | 39984 tris, 4 walls 33322 | screw 0.037δ fit 0.037δ corner 3.5e-11 | least 1.22° | vol 2.295718423e-11 | 388 ms | 
+rod 0.0001 turn | 1e-3 | 384 tris, 4 walls 318 | screw 0.012δ fit 0.012δ corner 2.1e-11 | least 0.00° | vol 2.283283659e-12 | 52 ms | 
+rod 0.0001 turn | 1e-4 | 1260 tris, 4 walls 1048 | screw 0.013δ fit 0.013δ corner 3.5e-11 | least 0.01° | vol 2.294413775e-12 | 157 ms | 
+rod 0.0001 turn | 1e-5 | 3984 tris, 4 walls 3318 | screw 0.014δ fit 0.014δ corner 3.4e-11 | least 0.02° | vol 2.295584367e-12 | 104 ms | 
+rod 0.0001 turn | 1e-6 | 12624 tris, 4 walls 10518 | screw 0.015δ fit 0.015δ corner 3.5e-11 | least 0.06° | vol 2.295706681e-12 | 103 ms | 
+rod 0.0001 turn | 1e-7 | 39948 tris, 4 walls 33288 | screw 0.019δ fit 0.019δ corner 3.5e-11 | least 0.15° | vol 2.295719020e-12 | 288 ms | 
+rod 0.00001 turn | NOT BUILT the swept body is not a finished body: faces meet badly at an edge (4): two edges that meet at a vertex stay within the tolerance of each other along the shorter of them, and are not read as one curve
+crest 0.01 wide | 1e-3 | 4276 tris, 3 walls 4206 | screw 0.039δ fit 0.039δ corner 5.9e-11 | least 1.07° | vol 2.744254699e-8 | 82 ms | 

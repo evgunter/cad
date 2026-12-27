@@ -1,0 +1,7 @@
+== epsfloor at eps 1.37e-12
+stray 2.783e-14 = 0.020 eps
+stray 4.451e-14 = 0.032 eps
+stray 3.069e-14 = 0.022 eps
+stray 4.118e-14 = 0.030 eps
+sliver by eps | 1.37e-9 | 293810 tris, 4 walls 244630 | screw 0.109δ fit 0.109δ corner 3.8e-14 | least 2.12° | vol 9.182881455e-11 | 27400 ms | 
+sliver by eps | 1.37e-10 | REFUSED tessellate: δ is so small that one edge or face would need 3.7805088e7 chords or grid divisions, past the ~2²⁴ sanity cap — refused before allocating; ask for a coarser δ | 44s

@@ -1,0 +1,4 @@
+== one at eps 1e-9
+50:0,50:0.5,49.9:0.5,49.9:1,50:1 climb 2 mm, 1.2 turns | 1e-3 | 61176 tris, 4 walls 60896 | screw 0.041δ fit 0.041δ corner 2.5e-11 | least 0.44° | vol 1.880151947e-5 | 117 ms | 
+50:0,50:0.5,49.9:0.5,49.9:1,50:1 climb 2 mm, 1.2 turns | 3e-4 | 191792 tris, 4 walls 191280 | screw 0.043δ fit 0.043δ corner 2.5e-11 | least 0.28° | vol 1.880867124e-5 | 220 ms | 
+50:0,50:0.5,49.9:0.5,49.9:1,50:1 climb 2 mm, 1.2 turns | 1e-4 | 515268 tris, 4 walls 514384 | screw 0.047δ fit 0.047δ corner 2.7e-11 | least 0.17° | vol 1.881071872e-5 | 589 ms | 

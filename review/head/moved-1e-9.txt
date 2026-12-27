@@ -1,0 +1,29 @@
+== moved at eps 1e-9
+M6 still | 1e-3 | 532 tris, 4 walls 478 | screw 0.028δ fit 0.028δ corner 5.2e-11 | least 3.04° | vol 3.125835729e-8 | 11 ms | 
+M6 still | 1e-4 | 2304 tris, 4 walls 2122 | screw 0.053δ fit 0.053δ corner 5.1e-11 | least 2.93° | vol 3.143757648e-8 | 21 ms | 
+M6 still | 1e-5 | 13408 tris, 4 walls 12834 | screw 0.062δ fit 0.062δ corner 5.2e-11 | least 2.27° | vol 3.144960472e-8 | 46 ms | 
+M6 moved | 1e-3 | 532 tris, 4 walls 478 | screw 0.028δ fit 0.028δ corner 5.2e-11 | least 3.04° | vol 3.125835729e-8 | 7 ms | 
+M6 moved | 1e-4 | 2304 tris, 4 walls 2122 | screw 0.053δ fit 0.053δ corner 5.1e-11 | least 2.93° | vol 3.143757648e-8 | 12 ms | 
+M6 moved | 1e-5 | 13408 tris, 4 walls 12834 | screw 0.062δ fit 0.062δ corner 5.2e-11 | least 2.27° | vol 3.144960472e-8 | 34 ms | 
+M6 mirrored | 1e-3 | 532 tris, 4 walls 478 | screw 0.028δ fit 0.028δ corner 5.2e-11 | least 3.04° | vol 3.125835729e-8 | 7 ms | 
+M6 mirrored | 1e-4 | 2304 tris, 4 walls 2122 | screw 0.053δ fit 0.053δ corner 5.1e-11 | least 2.93° | vol 3.143757648e-8 | 12 ms | 
+M6 mirrored | 1e-5 | 13408 tris, 4 walls 12834 | screw 0.062δ fit 0.062δ corner 5.2e-11 | least 2.27° | vol 3.144960472e-8 | 30 ms | 
+M6 left still | 1e-3 | 532 tris, 4 walls 478 | screw 0.028δ fit 0.028δ corner 5.2e-11 | least 3.04° | vol 3.125835729e-8 | 5 ms | 
+M6 left still | 1e-4 | 2304 tris, 4 walls 2122 | screw 0.053δ fit 0.053δ corner 5.1e-11 | least 2.93° | vol 3.143757648e-8 | 10 ms | 
+M6 left still | 1e-5 | 13408 tris, 4 walls 12834 | screw 0.062δ fit 0.062δ corner 5.2e-11 | least 2.27° | vol 3.144960472e-8 | 23 ms | 
+M6 left moved | 1e-3 | 532 tris, 4 walls 478 | screw 0.028δ fit 0.028δ corner 5.2e-11 | least 3.04° | vol 3.125835729e-8 | 7 ms | 
+M6 left moved | 1e-4 | 2304 tris, 4 walls 2122 | screw 0.053δ fit 0.053δ corner 5.1e-11 | least 2.93° | vol 3.143757648e-8 | 10 ms | 
+M6 left moved | 1e-5 | 13408 tris, 4 walls 12834 | screw 0.062δ fit 0.062δ corner 5.2e-11 | least 2.27° | vol 3.144960472e-8 | 24 ms | 
+M6 left mirrored | 1e-3 | 532 tris, 4 walls 478 | screw 0.028δ fit 0.028δ corner 5.2e-11 | least 3.04° | vol 3.125835729e-8 | 11 ms | 
+M6 left mirrored | 1e-4 | 2304 tris, 4 walls 2122 | screw 0.053δ fit 0.053δ corner 5.1e-11 | least 2.93° | vol 3.143757648e-8 | 11 ms | 
+M6 left mirrored | 1e-5 | 13408 tris, 4 walls 12834 | screw 0.062δ fit 0.062δ corner 5.2e-11 | least 2.27° | vol 3.144960472e-8 | 28 ms | 
+steep still | 1e-3 | 428 tris, 4 walls 392 | screw 0.153δ fit 0.153δ corner 5.0e-11 | least 20.57° | vol 3.625163794e-7 | 4 ms | 
+steep still | 1e-4 | 2856 tris, 4 walls 2734 | screw 0.301δ fit 0.301δ corner 5.0e-11 | least 10.74° | vol 3.755316536e-7 | 7 ms | 
+steep still | 1e-5 | 21202 tris, 4 walls 20824 | screw 0.378δ fit 0.378δ corner 5.9e-11 | least 13.08° | vol 3.771817018e-7 | 20 ms | 
+steep moved | 1e-3 | 428 tris, 4 walls 392 | screw 0.153δ fit 0.153δ corner 5.0e-11 | least 20.57° | vol 3.625163794e-7 | 6 ms | 
+steep moved | 1e-4 | 2856 tris, 4 walls 2734 | screw 0.301δ fit 0.301δ corner 5.0e-11 | least 10.74° | vol 3.755316536e-7 | 7 ms | 
+steep moved | 1e-5 | 21202 tris, 4 walls 20824 | screw 0.378δ fit 0.378δ corner 5.9e-11 | least 13.08° | vol 3.771817018e-7 | 22 ms | 
+steep mirrored | 1e-3 | 428 tris, 4 walls 392 | screw 0.153δ fit 0.153δ corner 5.0e-11 | least 20.57° | vol 3.625163794e-7 | 5 ms | 
+steep mirrored | 1e-4 | 2856 tris, 4 walls 2734 | screw 0.301δ fit 0.301δ corner 5.0e-11 | least 10.74° | vol 3.755316536e-7 | 7 ms | 
+steep mirrored | 1e-5 | 21202 tris, 4 walls 20824 | screw 0.378δ fit 0.378δ corner 5.9e-11 | least 13.08° | vol 3.771817018e-7 | 27 ms | 
+exit 0

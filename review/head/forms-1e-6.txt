@@ -1,0 +1,119 @@
+== forms at eps 1e-6
+square climb 2e-3 | certified volume 1.674468882e-7 ± 1.8e-16
+square climb 2e-3 | 1e-3 | 448 tris, 4 walls 410 | screw 0.062δ fit 0.062δ corner 7.3e-11 | least 5.43° | vol 1.663276037e-7 | 7 ms | 
+square climb 2e-3 | 1e-4 | 2776 tris, 4 walls 2650 | screw 0.060δ fit 0.060δ corner 7.9e-11 | least 2.62° | vol 1.673628195e-7 | 12 ms | 
+square climb 2e-3 | 1e-5 | 21400 tris, 4 walls 21002 | screw 0.089δ fit 0.089δ corner 8.0e-11 | least 2.35° | vol 1.674263330e-7 | 30 ms | 
+square climb -2e-3 | 1e-3 | 448 tris, 4 walls 410 | screw 0.062δ fit 0.062δ corner 7.3e-11 | least 5.43° | vol 1.663307922e-7 | 5 ms | 
+square climb -2e-3 | 1e-4 | 2776 tris, 4 walls 2650 | screw 0.060δ fit 0.060δ corner 7.9e-11 | least 2.62° | vol 1.673628195e-7 | 8 ms | 
+square climb -2e-3 | 1e-5 | 21400 tris, 4 walls 21002 | screw 0.089δ fit 0.089δ corner 8.0e-11 | least 2.35° | vol 1.674263330e-7 | 24 ms | 
+square climb 2.4e-2 | 1e-3 | 640 tris, 4 walls 602 | screw 0.285δ fit 0.285δ corner 7.3e-11 | least 14.34° | vol 1.925780420e-6 | 7 ms | 
+square climb 2.4e-2 | 1e-4 | 4900 tris, 4 walls 4774 | screw 0.409δ fit 0.409δ corner 7.9e-11 | least 8.43° | vol 1.998113196e-6 | 19 ms | 
+square climb 2.4e-2 | 1e-5 | 41912 tris, 4 walls 41514 | screw 0.416δ fit 0.416δ corner 8.6e-11 | least 8.39° | vol 2.008247828e-6 | 43 ms | 
+square climb -7e-4 | 1e-3 | 488 tris, 4 walls 430 | screw 0.047δ fit 0.047δ corner 7.7e-11 | least 1.43° | vol 5.831693227e-8 | 5 ms | 
+square climb -7e-4 | 1e-4 | 2776 tris, 4 walls 2650 | screw 0.060δ fit 0.060δ corner 7.9e-11 | least 1.39° | vol 5.857990187e-8 | 8 ms | 
+square climb -7e-4 | 1e-5 | 19448 tris, 4 walls 19050 | screw 0.062δ fit 0.062δ corner 8.0e-11 | least 0.89° | vol 5.860379388e-8 | 21 ms | 
+square climb 2e-1 | 1e-3 | 1756 tris, 4 walls 1718 | screw 0.479δ fit 0.479δ corner 7.9e-11 | least 12.49° | vol 1.526411750e-5 | 9 ms | 
+square climb 2e-1 | 1e-4 | 14304 tris, 4 walls 14182 | screw 0.499δ fit 0.499δ corner 8.6e-11 | least 10.44° | vol 1.663429388e-5 | 75 ms | 
+square climb 2e-1 | 1e-5 | 129214 tris, 4 walls 128828 | screw 0.498δ fit 0.498δ corner 9.0e-11 | least 7.79° | vol 1.673294385e-5 | 351 ms | 
+buttress climb 2e-3 | certified volume 1.610485112e-7 ± 1.7e-16
+buttress climb 2e-3 | 1e-3 | 608 tris, 4 walls 542 | screw 0.049δ fit 0.049δ corner 8.6e-11 | least 3.65° | vol 1.604855129e-7 | 5 ms | 
+buttress climb 2e-3 | 1e-4 | 3100 tris, 4 walls 2878 | screw 0.062δ fit 0.062δ corner 8.7e-11 | least 2.89° | vol 1.609940220e-7 | 9 ms | 
+buttress climb 2e-3 | 1e-5 | 21112 tris, 4 walls 20420 | screw 0.062δ fit 0.062δ corner 8.7e-11 | least 2.36° | vol 1.610400377e-7 | 27 ms | 
+buttress climb -2e-3 | 1e-3 | 608 tris, 4 walls 542 | screw 0.049δ fit 0.049δ corner 8.6e-11 | least 3.65° | vol 1.604855129e-7 | 8 ms | 
+buttress climb -2e-3 | 1e-4 | 3100 tris, 4 walls 2878 | screw 0.062δ fit 0.062δ corner 8.7e-11 | least 2.89° | vol 1.609940220e-7 | 14 ms | 
+buttress climb -2e-3 | 1e-5 | 21112 tris, 4 walls 20420 | screw 0.062δ fit 0.062δ corner 8.6e-11 | least 2.36° | vol 1.610400377e-7 | 38 ms | 
+buttress climb 2.4e-2 | 1e-3 | 634 tris, 4 walls 590 | screw 0.223δ fit 0.223δ corner 8.7e-11 | least 20.06° | vol 1.880447354e-6 | 7 ms | 
+buttress climb 2.4e-2 | 1e-4 | 4626 tris, 4 walls 4476 | screw 0.397δ fit 0.397δ corner 8.8e-11 | least 11.47° | vol 1.925187607e-6 | 11 ms | 
+buttress climb 2.4e-2 | 1e-5 | 38174 tris, 4 walls 37708 | screw 0.478δ fit 0.478δ corner 1.1e-10 | least 10.13° | vol 1.931780227e-6 | 44 ms | 
+buttress climb -7e-4 | 1e-3 | 1296 tris, 4 walls 1194 | screw 0.032δ fit 0.032δ corner 8.6e-11 | least 1.28° | vol 5.627731338e-8 | 6 ms | 
+buttress climb -7e-4 | 1e-4 | 3004 tris, 4 walls 2740 | screw 0.062δ fit 0.062δ corner 8.6e-11 | least 1.28° | vol 5.635449807e-8 | 11 ms | 
+buttress climb -7e-4 | 1e-5 | 21118 tris, 4 walls 20344 | screw 0.062δ fit 0.062δ corner 8.7e-11 | least 0.89° | vol 5.636527740e-8 | 35 ms | 
+buttress climb 2e-1 | 1e-3 | 1038 tris, 4 walls 996 | screw 0.470δ fit 0.470δ corner 8.8e-11 | least 7.14° | vol 1.481948865e-5 | 9 ms | 
+buttress climb 2e-1 | 1e-4 | 12582 tris, 4 walls 12440 | screw 0.495δ fit 0.495δ corner 1.1e-10 | least 8.64° | vol 1.596745394e-5 | 25 ms | 
+buttress climb 2e-1 | 1e-5 | 81026 tris, 4 walls 80582 | screw 0.497δ fit 0.497δ corner 1.0e-10 | least 7.38° | vol 1.609141092e-5 | 207 ms | 
+trapezoid climb 2e-3 | certified volume 1.589639334e-7 ± 1.5e-16
+trapezoid climb 2e-3 | 1e-3 | 528 tris, 4 walls 478 | screw 0.052δ fit 0.052δ corner 7.8e-11 | least 5.34° | vol 1.582947702e-7 | 7 ms | 
+trapezoid climb 2e-3 | 1e-4 | 3680 tris, 4 walls 3510 | screw 0.062δ fit 0.062δ corner 9.2e-11 | least 2.59° | vol 1.589005229e-7 | 13 ms | 
+trapezoid climb 2e-3 | 1e-5 | 25786 tris, 4 walls 25242 | screw 0.069δ fit 0.069δ corner 9.3e-11 | least 2.38° | vol 1.589504800e-7 | 31 ms | 
+trapezoid climb -2e-3 | 1e-3 | 528 tris, 4 walls 478 | screw 0.052δ fit 0.052δ corner 7.8e-11 | least 5.34° | vol 1.582947702e-7 | 5 ms | 
+trapezoid climb -2e-3 | 1e-4 | 3680 tris, 4 walls 3510 | screw 0.062δ fit 0.062δ corner 9.2e-11 | least 2.59° | vol 1.589005229e-7 | 9 ms | 
+trapezoid climb -2e-3 | 1e-5 | 25786 tris, 4 walls 25242 | screw 0.069δ fit 0.069δ corner 9.3e-11 | least 2.38° | vol 1.589504800e-7 | 25 ms | 
+trapezoid climb 2.4e-2 | 1e-3 | 778 tris, 4 walls 728 | screw 0.320δ fit 0.320δ corner 9.3e-11 | least 15.15° | vol 1.840445090e-6 | 6 ms | 
+trapezoid climb 2.4e-2 | 1e-4 | 4736 tris, 4 walls 4590 | screw 0.374δ fit 0.374δ corner 9.2e-11 | least 12.91° | vol 1.898581576e-6 | 9 ms | 
+trapezoid climb 2.4e-2 | 1e-5 | 47006 tris, 4 walls 46534 | screw 0.466δ fit 0.466δ corner 1.1e-10 | least 12.47° | vol 1.906782323e-6 | 47 ms | 
+trapezoid climb -7e-4 | 1e-3 | 592 tris, 4 walls 516 | screw 0.047δ fit 0.047δ corner 9.0e-11 | least 1.28° | vol 5.545864297e-8 | 7 ms | 
+trapezoid climb -7e-4 | 1e-4 | 3704 tris, 4 walls 3534 | screw 0.062δ fit 0.062δ corner 9.2e-11 | least 1.37° | vol 5.561590753e-8 | 13 ms | 
+trapezoid climb -7e-4 | 1e-5 | 25036 tris, 4 walls 24492 | screw 0.062δ fit 0.062δ corner 9.3e-11 | least 0.89° | vol 5.563512872e-8 | 39 ms | 
+trapezoid climb 2e-1 | 1e-3 | 1370 tris, 4 walls 1324 | screw 0.488δ fit 0.488δ corner 9.3e-11 | least 6.58° | vol 1.483283255e-5 | 6 ms | 
+trapezoid climb 2e-1 | 1e-4 | 13768 tris, 4 walls 13630 | screw 0.499δ fit 0.499δ corner 1.1e-10 | least 7.26° | vol 1.577633543e-5 | 29 ms | 
+trapezoid climb 2e-1 | 1e-5 | 148204 tris, 4 walls 147760 | screw 0.490δ fit 0.490δ corner 1.1e-10 | least 7.61° | vol 1.588392492e-5 | 302 ms | 
+nearly square flank climb 2e-3 | certified volume 1.674539672e-7 ± 1.7e-16
+nearly square flank climb 2e-3 | 1e-3 | 448 tris, 4 walls 410 | screw 0.062δ fit 0.062δ corner 8.1e-11 | least 5.43° | vol 1.664126334e-7 | 5 ms | 
+nearly square flank climb 2e-3 | 1e-4 | 2776 tris, 4 walls 2650 | screw 0.060δ fit 0.060δ corner 8.0e-11 | least 2.62° | vol 1.673786467e-7 | 7 ms | 
+nearly square flank climb 2e-3 | 1e-5 | 21400 tris, 4 walls 21002 | screw 0.089δ fit 0.089δ corner 8.1e-11 | least 2.35° | vol 1.674331327e-7 | 26 ms | 
+nearly square flank climb -2e-3 | 1e-3 | 448 tris, 4 walls 410 | screw 0.062δ fit 0.062δ corner 8.1e-11 | least 5.43° | vol 1.664126334e-7 | 5 ms | 
+nearly square flank climb -2e-3 | 1e-4 | 2776 tris, 4 walls 2650 | screw 0.060δ fit 0.060δ corner 8.0e-11 | least 2.62° | vol 1.673786467e-7 | 8 ms | 
+nearly square flank climb -2e-3 | 1e-5 | 21400 tris, 4 walls 21002 | screw 0.089δ fit 0.089δ corner 8.1e-11 | least 2.35° | vol 1.674331327e-7 | 26 ms | 
+nearly square flank climb 2.4e-2 | 1e-3 | 640 tris, 4 walls 602 | screw 0.285δ fit 0.285δ corner 8.1e-11 | least 14.34° | vol 1.926836929e-6 | 5 ms | 
+nearly square flank climb 2.4e-2 | 1e-4 | 4900 tris, 4 walls 4774 | screw 0.410δ fit 0.410δ corner 8.0e-11 | least 8.44° | vol 1.998257913e-6 | 11 ms | 
+nearly square flank climb 2.4e-2 | 1e-5 | 41932 tris, 4 walls 41534 | screw 0.416δ fit 0.416δ corner 9.5e-11 | least 8.40° | vol 2.008326454e-6 | 48 ms | 
+nearly square flank climb -7e-4 | 1e-3 | 488 tris, 4 walls 430 | screw 0.046δ fit 0.046δ corner 7.7e-11 | least 1.43° | vol 5.834561368e-8 | 7 ms | 
+nearly square flank climb -7e-4 | 1e-4 | 2776 tris, 4 walls 2650 | screw 0.060δ fit 0.060δ corner 8.0e-11 | least 1.39° | vol 5.858518247e-8 | 12 ms | 
+nearly square flank climb -7e-4 | 1e-5 | 19448 tris, 4 walls 19050 | screw 0.062δ fit 0.062δ corner 8.1e-11 | least 0.89° | vol 5.860616440e-8 | 20 ms | 
+nearly square flank climb 2e-1 | 1e-3 | 1752 tris, 4 walls 1714 | screw 0.479δ fit 0.479δ corner 8.1e-11 | least 12.46° | vol 1.526846386e-5 | 11 ms | 
+nearly square flank climb 2e-1 | 1e-4 | 14304 tris, 4 walls 14182 | screw 0.498δ fit 0.498δ corner 8.6e-11 | least 10.44° | vol 1.663600625e-5 | 54 ms | 
+nearly square flank climb 2e-1 | 1e-5 | 129210 tris, 4 walls 128824 | screw 0.472δ fit 0.472δ corner 1.0e-10 | least 7.76° | vol 1.673364029e-5 | 365 ms | 
+undercut climb 2e-3 | certified volume 1.815369312e-7 ± 2.0e-16
+undercut climb 2e-3 | 1e-3 | 428 tris, 4 walls 376 | screw 0.062δ fit 0.062δ corner 8.9e-11 | least 4.91° | vol 1.802131475e-7 | 8 ms | 
+undercut climb 2e-3 | 1e-4 | 2856 tris, 4 walls 2672 | screw 0.062δ fit 0.062δ corner 8.8e-11 | least 2.64° | vol 1.814483923e-7 | 13 ms | 
+undercut climb 2e-3 | 1e-5 | 18410 tris, 4 walls 17822 | screw 0.107δ fit 0.107δ corner 8.9e-11 | least 2.41° | vol 1.815171848e-7 | 34 ms | 
+undercut climb -2e-3 | 1e-3 | 428 tris, 4 walls 376 | screw 0.062δ fit 0.062δ corner 8.9e-11 | least 4.91° | vol 1.802131475e-7 | 10 ms | 
+undercut climb -2e-3 | 1e-4 | 2856 tris, 4 walls 2672 | screw 0.062δ fit 0.062δ corner 8.8e-11 | least 2.64° | vol 1.814483923e-7 | 16 ms | 
+undercut climb -2e-3 | 1e-5 | 18410 tris, 4 walls 17822 | screw 0.107δ fit 0.107δ corner 8.9e-11 | least 2.41° | vol 1.815171848e-7 | 30 ms | 
+undercut climb 2.4e-2 | 1e-3 | 574 tris, 4 walls 522 | screw 0.355δ fit 0.355δ corner 8.9e-11 | least 16.44° | vol 2.075595049e-6 | 6 ms | 
+undercut climb 2.4e-2 | 1e-4 | 4700 tris, 4 walls 4532 | screw 0.382δ fit 0.382δ corner 8.9e-11 | least 13.53° | vol 2.167100078e-6 | 11 ms | 
+undercut climb 2.4e-2 | 1e-5 | 38468 tris, 4 walls 37940 | screw 0.414δ fit 0.414δ corner 9.9e-11 | least 10.89° | vol 2.177282456e-6 | 39 ms | 
+undercut climb -7e-4 | 1e-3 | 480 tris, 4 walls 408 | screw 0.042δ fit 0.042δ corner 8.2e-11 | least 1.51° | vol 6.317706196e-8 | 8 ms | 
+undercut climb -7e-4 | 1e-4 | 2900 tris, 4 walls 2712 | screw 0.062δ fit 0.062δ corner 8.8e-11 | least 1.38° | vol 6.350912496e-8 | 10 ms | 
+undercut climb -7e-4 | 1e-5 | 17140 tris, 4 walls 16548 | screw 0.062δ fit 0.062δ corner 8.9e-11 | least 0.89° | vol 6.353500980e-8 | 39 ms | 
+undercut climb 2e-1 | 1e-3 | 1448 tris, 4 walls 1396 | screw 0.490δ fit 0.490δ corner 8.9e-11 | least 10.83° | vol 1.668529063e-5 | 11 ms | BOUNDS Winding { at: [0.183562570077564, -0.00390964280146916, -0.0025827485367475493], winding: -1, faces: [FaceKey(5v1), FaceKey(6v1)] }
+undercut climb 2e-1 | 1e-4 | 18204 tris, 4 walls 18044 | screw 0.486δ fit 0.486δ corner 1.0e-10 | least 9.92° | vol 1.800803096e-5 | 71 ms | 
+undercut climb 2e-1 | 1e-5 | 129880 tris, 4 walls 129372 | screw 0.491δ fit 0.491δ corner 1.1e-10 | least 7.62° | vol 1.814167249e-5 | 341 ms | 
+shallow climb 2e-3 | NOT BUILT whether the path turns at this junction is undecided: margin -9.999875002343295e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6). Recourse: if the angle is real, lengthen the shorter leg
+shallow climb -2e-3 | NOT BUILT whether the path turns at this junction is undecided: margin -9.999875002343295e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6). Recourse: if the angle is real, lengthen the shorter leg
+shallow climb 2.4e-2 | NOT BUILT whether the path turns at this junction is undecided: margin -9.99999913194415e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6). Recourse: if the angle is real, lengthen the shorter leg 
+shallow climb -7e-4 | NOT BUILT whether the path turns at this junction is undecided: margin -9.998979747994693e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6). Recourse: if the angle is real, lengthen the shorter leg
+shallow climb 2e-1 | NOT BUILT whether the path turns at this junction is undecided: margin -9.999999987499592e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6). Recourse: if the angle is real, lengthen the shorter leg
+two starts climb 2e-3 | certified volume 1.822584504e-7 ± 2.0e-16
+two starts climb 2e-3 | 1e-3 | 1564 tris, 8 walls 1480 | screw 0.025δ fit 0.025δ corner 5.6e-11 | least 3.65° | vol 1.818775716e-7 | 8 ms | 
+two starts climb 2e-3 | 1e-4 | 5212 tris, 8 walls 4960 | screw 0.050δ fit 0.050δ corner 5.6e-11 | least 3.39° | vol 1.822116722e-7 | 22 ms | 
+two starts climb 2e-3 | 1e-5 | 26284 tris, 8 walls 25532 | screw 0.062δ fit 0.062δ corner 5.6e-11 | least 2.65° | vol 1.822530923e-7 | 41 ms | 
+two starts climb -2e-3 | 1e-3 | 1564 tris, 8 walls 1480 | screw 0.025δ fit 0.025δ corner 5.6e-11 | least 3.65° | vol 1.818775716e-7 | 21 ms | 
+two starts climb -2e-3 | 1e-4 | 5212 tris, 8 walls 4960 | screw 0.050δ fit 0.050δ corner 5.6e-11 | least 3.39° | vol 1.822116722e-7 | 33 ms | 
+two starts climb -2e-3 | 1e-5 | 26284 tris, 8 walls 25532 | screw 0.062δ fit 0.062δ corner 5.6e-11 | least 2.65° | vol 1.822530923e-7 | 64 ms | 
+two starts climb 2.4e-2 | 1e-3 | 676 tris, 8 walls 620 | screw 0.192δ fit 0.192δ corner 5.6e-11 | least 16.90° | vol 2.117299885e-6 | 13 ms | 
+two starts climb 2.4e-2 | 1e-4 | 5164 tris, 8 walls 5008 | screw 0.340δ fit 0.340δ corner 5.5e-11 | least 14.92° | vol 2.179948190e-6 | 26 ms | 
+two starts climb 2.4e-2 | 1e-5 | 39400 tris, 8 walls 38904 | screw 0.366δ fit 0.366δ corner 6.3e-11 | least 12.53° | vol 2.186310916e-6 | 68 ms | 
+two starts climb -7e-4 | 1e-3 | 4300 tris, 8 walls 4140 | screw 0.025δ fit 0.025δ corner 5.6e-11 | least 0.84° | vol 6.376157332e-8 | 37 ms | 
+two starts climb -7e-4 | 1e-4 | 4964 tris, 8 walls 4644 | screw 0.042δ fit 0.042δ corner 5.6e-11 | least 1.28° | vol 6.378005861e-8 | 37 ms | 
+two starts climb -7e-4 | 1e-5 | 22676 tris, 8 walls 21868 | screw 0.060δ fit 0.060δ corner 5.6e-11 | least 0.93° | vol 6.378893498e-8 | 61 ms | 
+two starts climb 2e-1 | 1e-3 | 868 tris, 8 walls 820 | screw 0.316δ fit 0.316δ corner 5.5e-11 | least 6.77° | vol 1.753397102e-5 | 22 ms | 
+two starts climb 2e-1 | 1e-4 | 11680 tris, 8 walls 11532 | screw 0.494δ fit 0.494δ corner 6.3e-11 | least 8.36° | vol 1.810298823e-5 | 62 ms | 
+two starts climb 2e-1 | 1e-5 | 79920 tris, 8 walls 79464 | screw 0.491δ fit 0.491δ corner 6.1e-11 | least 8.12° | vol 1.821182202e-5 | 427 ms | 
+near the axis climb 2e-3 | certified volume 6.945642447e-8 ± 1.4e-16
+near the axis climb 2e-3 | 1e-3 | 988 tris, 2 walls 888 | screw 0.055δ fit 0.055δ corner 8.7e-11 | least 1.36° | vol 6.927842967e-8 | 10 ms | 
+near the axis climb 2e-3 | 1e-4 | 8988 tris, 2 walls 8668 | screw 0.057δ fit 0.057δ corner 8.3e-11 | least 1.45° | vol 6.941226915e-8 | 28 ms | 
+near the axis climb 2e-3 | 1e-5 | 78640 tris, 2 walls 77624 | screw 0.056δ fit 0.056δ corner 1.2e-10 | least 1.34° | vol 6.945076484e-8 | 125 ms | 
+near the axis climb -2e-3 | 1e-3 | 988 tris, 2 walls 888 | screw 0.055δ fit 0.055δ corner 8.7e-11 | least 1.36° | vol 6.927842967e-8 | 7 ms | 
+near the axis climb -2e-3 | 1e-4 | 8988 tris, 2 walls 8668 | screw 0.058δ fit 0.058δ corner 8.8e-11 | least 1.45° | vol 6.941226915e-8 | 36 ms | 
+near the axis climb -2e-3 | 1e-5 | 78640 tris, 2 walls 77624 | screw 0.058δ fit 0.058δ corner 1.2e-10 | least 1.34° | vol 6.945076484e-8 | 198 ms | 
+near the axis climb 2.4e-2 | 1e-3 | 1144 tris, 2 walls 1068 | screw 0.112δ fit 0.112δ corner 8.2e-11 | least 6.69° | vol 8.105913813e-7 | 11 ms | 
+near the axis climb 2.4e-2 | 1e-4 | 9272 tris, 2 walls 9032 | screw 0.160δ fit 0.160δ corner 8.8e-11 | least 6.38° | vol 8.310489227e-7 | 30 ms | 
+near the axis climb 2.4e-2 | 1e-5 | 90844 tris, 2 walls 90084 | screw 0.120δ fit 0.120δ corner 1.2e-10 | least 5.45° | vol 8.332281021e-7 | 195 ms | 
+near the axis climb -7e-4 | 1e-3 | 996 tris, 2 walls 896 | screw 0.053δ fit 0.053δ corner 8.7e-11 | least 0.64° | vol 2.415560373e-8 | 11 ms | 
+near the axis climb -7e-4 | 1e-4 | 8204 tris, 2 walls 7884 | screw 0.053δ fit 0.053δ corner 8.8e-11 | least 0.61° | vol 2.429558571e-8 | 37 ms | 
+near the axis climb -7e-4 | 1e-5 | 79152 tris, 2 walls 78128 | screw 0.053δ fit 0.053δ corner 1.2e-10 | least 0.62° | vol 2.430782323e-8 | 185 ms | 
+near the axis climb 2e-1 | 1e-3 | 1892 tris, 2 walls 1828 | screw 0.300δ fit 0.300δ corner 8.2e-11 | least 2.60° | vol 6.452990581e-6 | 13 ms | 
+near the axis climb 2e-1 | 1e-4 | 20428 tris, 2 walls 20220 | screw 0.289δ fit 0.289δ corner 9.3e-11 | least 3.94° | vol 6.895403794e-6 | 64 ms | 
+near the axis climb 2e-1 | 1e-5 | 101300 tris, 2 walls 100640 | screw 0.254δ fit 0.254δ corner 1.2e-10 | least 2.73° | vol 6.941050598e-6 | 219 ms | 
+exit 0
