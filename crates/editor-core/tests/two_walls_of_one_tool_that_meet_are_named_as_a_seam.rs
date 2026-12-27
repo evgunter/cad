@@ -14,6 +14,7 @@ use crate::corpus::body_of;
 use crate::emit_boolean_vertex_keys::named_geometry;
 use crate::fixture::{self, Recorder, len, run};
 use crate::m10_3_driver_interval::uniform;
+use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
 use editor_core::names::{EntityKey, Entry};
 use editor_core::resolve::VerdictVector;
 use editor_core::{
@@ -334,7 +335,12 @@ fn a_crest_keeps_its_names_and_its_record_as_the_wedges_grow() {
     }
     for along in [(1.0, 2.0), (1.0, 7.0)] {
         let cut = cut(ONE_SLAB, &[(CROSS, along), (FLUSH, along)], Op::Less, HALF);
-        let over = fixture::run_over(&cut.doc, &EvalOptions::default());
+        let analyzed = analyzed_box(&cut.doc, &AnalysisPolicy::default());
+        let options = EvalOptions {
+            param_box: Some(std::sync::Arc::new(ParamBox::of(&analyzed))),
+            ..EvalOptions::default()
+        };
+        let over = fixture::run_over(&cut.doc, &options);
         let (names, record) = read(&over, cut.out);
         for value in [-HALF, HALF / 3.0, HALF] {
             let edit = DocEdit::SetVarValue {
