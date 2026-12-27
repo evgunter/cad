@@ -10,11 +10,12 @@
 use crate::shared::tol::band;
 use geom::{ConeSlope, Frame, Radius, RingTorus, Surface};
 use geom_brep::{
-    CoaxialRead, Crossed, ExtentBall, TangentLocus, TangentLocusError, coaxial_tangent,
-    shown_off_every_tube_circle, tangent_locus, tangent_nowhere,
+    CoaxialRead, Crossed, ExtentBall, TangentLocus, TangentLocusError, TorusTorusPose,
+    coaxial_tangent, shown_off_every_tube_circle, tangent_curve, tangent_locus,
 };
+use geom_core::k_stats::{Bracket, Recorded};
 use geom_core::test_support::fixture_lever;
-use geom_core::{Interval, Point3, Real, Tol, Vec3};
+use geom_core::{Band, Interval, Point3, Real, Tol, Vec3};
 
 fn lit<T: Real>(x: f64) -> T {
     T::from_f64(x)
@@ -52,14 +53,13 @@ fn ball_of<T: geom_core::Decide>([x, z]: [T; 2], r: T) -> Surface<T> {
 }
 
 /// The rod of radius `r` down the core's tangent at `(1, 0, 0)`, raised by
-/// `up` and leaning out of the core's plane by `lean`.
+/// `up` and leaning out of the core's plane by `lean`. Its frame stands two
+/// along it, so that nothing but its line says where it passes the ring.
 fn rod_along_tube<T: geom_core::Decide>([up, lean]: [T; 2], r: T) -> Surface<T> {
     let (zero, one) = (T::zero(), T::one());
-    let down = Frame::new(
-        Point3::new(one, zero, up),
-        Vec3::new(zero, lean.cos(), lean.sin()),
-        Vec3::new(one, zero, zero),
-    );
+    let along = Vec3::new(zero, lean.cos(), lean.sin());
+    let from = Point3::new(one, zero, up) + along * lit(2.0);
+    let down = Frame::new(from, along, Vec3::new(one, zero, zero));
     rod_of(down, r)
 }
 
@@ -124,16 +124,21 @@ fn beside<T: geom_core::Decide>(pair: Pair, x: T) -> Surface<T> {
     }
 }
 
-/// Whether [`tangent_nowhere`] says so, as a word.
-fn by_the_gap<T: geom_core::Decide>(a: &Surface<T>, b: &Surface<T>) -> Said {
-    match tangent_nowhere(a, b, band()) {
-        Ok(true) => Said::None,
-        Ok(false) => Said::Unread,
-        Err(_) => Said::Undecided,
-    }
+/// What [`tangent_curve`] says, as a word, in either order.
+fn by_the_door<T: geom_core::Decide>(a: &Surface<T>, b: &Surface<T>) -> Said {
+    let both = [(a, b), (b, a)].map(|(a, b)| {
+        match tangent_curve(a, b, fixture_lever(lit(10.0)), band()) {
+            Ok(CoaxialRead::Along(_)) => Said::Along,
+            Ok(CoaxialRead::NoCurve) => Said::None,
+            Ok(CoaxialRead::Unread) => Said::Unread,
+            Err(_) => Said::Undecided,
+        }
+    });
+    assert_eq!(both[0], both[1], "in either order: {a:?}, {b:?}");
+    both[0]
 }
 
-fn said<T: geom_core::Decide>(pair: Pair, x: T) -> Said {
+fn said<T: geom::StoresFoot>(pair: Pair, x: T) -> Said {
     let (zero, one) = (T::zero(), T::one());
     let line = |a: &Surface<T>, b: &Surface<T>| {
         let reach = ExtentBall::fixture(Point3::origin(), lit(2.0));
@@ -143,24 +148,17 @@ fn said<T: geom_core::Decide>(pair: Pair, x: T) -> Said {
                 crossed: Some(Crossed::Tilted(_) | Crossed::Skew),
                 ..
             })
-            | Err(TangentLocusError::NotTangent { .. }) => Said::None,
-            Err(TangentLocusError::Unsupported { crossed: None, .. }) => Said::Unread,
+            | Err(TangentLocusError::NotTangent { .. } | TangentLocusError::NoMeeting) => {
+                Said::None
+            }
+            Err(
+                TangentLocusError::Unsupported { crossed: None, .. }
+                | TangentLocusError::Unread { .. },
+            ) => Said::Unread,
             Err(TangentLocusError::Escalated(_)) => Said::Undecided,
         }
     };
-    let circle = |a: &Surface<T>, b: &Surface<T>| {
-        let both = [(a, b), (b, a)].map(|(a, b)| {
-            match coaxial_tangent(a, b, fixture_lever(lit(10.0)), band()) {
-                Ok(CoaxialRead::Along(_)) => Said::Along,
-                Ok(CoaxialRead::NoCurve) => Said::None,
-                Ok(CoaxialRead::OffAxis) => by_the_gap(a, b),
-                Ok(CoaxialRead::Unread) => Said::Unread,
-                Err(_) => Said::Undecided,
-            }
-        });
-        assert_eq!(both[0], both[1], "{pair:?} in either order");
-        both[0]
-    };
+    let circle = by_the_door::<T>;
     match pair {
         Pair::PlaneAcrossRod => {
             // Its normal along x where it does not lean.
@@ -351,20 +349,28 @@ fn a_clear_gap_is_no_touch_whatever_the_pair() {
                 };
                 (ring(one + x), large)
             }
+            "rings on one circle of the tube" => {
+                let frame = upright(x + lit(2.0), zero);
+                let ring = RingTorus::fixture(one, lit(0.25), Tol::witness());
+                (bend(), Surface::Torus { frame, ring })
+            }
+            "a cone's apex on the ring" => {
+                let (frame, slope) = (upright(one, lit(0.25)), T::pi() / lit(6.0));
+                let slope = ConeSlope::fixture_half_angle(slope);
+                (Surface::Cone { frame, slope }, bend())
+            }
             "a cone off the axis" => (cone, bend()),
             _ => panic!("no pair {what}"),
         }
     }
     fn read<T: geom_core::Decide>(what: &str, x: T) -> Said {
         let (a, b) = pair(what, x);
-        let lever = fixture_lever(lit(10.0));
-        let both = [(&a, &b), (&b, &a)].map(|(a, b)| {
-            let read = coaxial_tangent(a, b, lever, band()).expect("the axes are read");
-            assert!(matches!(read, CoaxialRead::OffAxis), "{what}: {read:?}");
-            by_the_gap(a, b)
-        });
-        assert_eq!(both[0], both[1], "{what} in either order");
-        both[0]
+        let coaxial = coaxial_tangent(&a, &b, fixture_lever(lit(10.0)), band());
+        assert!(
+            matches!(coaxial, Ok(CoaxialRead::Unread)),
+            "{what}: {coaxial:?}"
+        );
+        by_the_door(&a, &b)
     }
     for (what, at) in [
         ("links", 0.0),
@@ -377,5 +383,90 @@ fn a_clear_gap_is_no_touch_whatever_the_pair() {
             assert_eq!(read(what, x), Said::None, "{what} at {x}");
         }
     }
-    assert_ne!(read("a ring that fills a hole", 0.0), Said::None);
+    for what in [
+        "a ring that fills a hole",
+        "rings on one circle of the tube",
+        "a cone's apex on the ring",
+    ] {
+        assert_eq!(read(what, 0.0), Said::Unread, "{what}");
+    }
+}
+
+/// **A clear gap leaves its answer alone on the record**, over a box as at its
+/// members, whichever way it is shown: two rings some 11 nm off a tangency,
+/// where one core's sweep ends on a cell that the box does not decide and the
+/// other core's is clear, and two rings on one axis, whose box of tilts leaves
+/// open whether they are. The door says one word for each. The first stands
+/// that far off by its digits, so the band is the row's own and not the run's.
+/// Red where the core that did not answer, or the open
+/// tilt, stays beside the answer, or where a shared axis is told on the record.
+#[test]
+fn a_clear_gap_leaves_its_answer_alone() {
+    fn ring<T: geom_core::Decide>(frame: Frame<T>, [big, tube]: [f64; 2]) -> Surface<T> {
+        let ring = RingTorus::fixture(lit(big), lit(tube), Tol::witness());
+        Surface::Torus { frame, ring }
+    }
+    fn row_band() -> Band {
+        Band::linear_at(Tol::witness(), 1e-9).unwrap()
+    }
+    fn beside<T: geom_core::Decide>(x: T) -> [Surface<T>; 2] {
+        let (zero, half) = (T::zero(), T::pi() * lit(0.5));
+        [
+            ring(upright(zero, zero), [40.0, 38.0]),
+            ring(
+                frame([lit::<T>(22.1748795) + x, lit(-21.87928999), zero], half),
+                [46.74417104, 34.68511005],
+            ),
+        ]
+    }
+    fn turned<T: geom_core::Decide>([a, b]: [Surface<T>; 2]) -> [Surface<T>; 2] {
+        [b, a]
+    }
+    fn above<T: geom_core::Decide>(lean: T) -> [Surface<T>; 2] {
+        let zero = T::zero();
+        [
+            bend(),
+            ring(frame([zero, zero, lit(1.0)], lean), [1.0, 0.25]),
+        ]
+    }
+    fn left<R>(work: impl FnOnce() -> R) -> (R, Recorded) {
+        let bracket = Bracket::open();
+        let out = work();
+        (out, bracket.finish())
+    }
+    fn door<T: geom_core::Decide>([a, b]: [&Surface<T>; 2]) -> Recorded {
+        let lever = fixture_lever(lit(10.0));
+        let (read, record) = left(|| tangent_curve(a, b, lever, row_band()));
+        assert!(matches!(read, Ok(CoaxialRead::NoCurve)), "{read:?}");
+        record
+    }
+    fn pose<T: geom_core::Decide>([a, b]: [&Surface<T>; 2]) -> Recorded {
+        let (read, record) = left(|| TorusTorusPose::decide(a, b, row_band()));
+        assert!(matches!(read, Some(Ok(_))), "{read:?}");
+        record
+    }
+    let said = door(beside(0.0).each_ref());
+    assert_eq!((said.verdicts.len(), said.escalations.len()), (1, 0));
+    let w = 1e-9;
+    let over = Interval::from_bounds(-w, w);
+    for order in [false, true] {
+        let boxed = if order {
+            beside(over)
+        } else {
+            turned(beside(over))
+        };
+        let whole = pose(boxed.each_ref());
+        assert_eq!(whole.escalations, [], "the pose, {order}");
+        assert_eq!(door(boxed.each_ref()), said, "{order}");
+        for x in [-w, 0.0, w] {
+            let member = if order { beside(x) } else { turned(beside(x)) };
+            assert_eq!(pose(member.each_ref()), whole, "{order} at {x:e}");
+            assert_eq!(door(member.each_ref()), said, "{order} at {x:e}");
+        }
+    }
+    let leans = Interval::from_bounds(0.0, 0.1);
+    assert_eq!(door(above(leans).each_ref()), said, "over a box of tilts");
+    for lean in [0.0, 0.05, 0.1] {
+        assert_eq!(door(above(lean).each_ref()), said, "leaning {lean}");
+    }
 }

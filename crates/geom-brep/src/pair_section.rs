@@ -85,8 +85,8 @@
 //! [`plane_torus`]), two cylinders ([`cylinders`]),
 //! which have no bounded side and are read over the operation's region,
 //! and the closed-form conic pairs ([`conic_pairs`]): plane × sphere and
-//! sphere × sphere, read over a sphere's ball, and plane × cylinder, read
-//! over the region; and, through the march door, a plane,
+//! sphere × sphere, read over a sphere's ball, and a plane against a
+//! cylinder of either kind, read over the region; and, through the march door, a plane,
 //! cylinder, cone, sphere or torus against a NURBS or approximating surface
 //! ([`spline_implicit`],
 //! [`SplineImplicitPose`], whose whole reading the section certificate
@@ -149,11 +149,11 @@ pub mod winds;
 pub use closed_door::{ClosedDoor, ClosedSection, DoorReach};
 pub use coaxial::{
     CoaxialRead, CoaxialTangent, TouchSite, coaxial_tangent, coaxial_tangent_kinds,
-    coaxial_touch_sites,
+    coaxial_touch_sites, tangent_curve,
 };
 pub use cone_torus::{ApexContact, ConeTorusPose, ConeTorusRefusal, KtQuestion, KtStance};
 pub use cones::{ConeDecision, ConeRead, ConeRuledPose, ConeStance};
-pub use conic_pairs::{PlaneCylinderPose, PlaneSpherePose, SphereSpherePose};
+pub use conic_pairs::{PlaneCylinderPose, PlaneEllipticPose, PlaneSpherePose, SphereSpherePose};
 pub use cylinders::{CcDecision, CcNode, CcStance, CylinderCylinderPose, RegionPlacement};
 pub use door_value::{DoorForm, DoorPose};
 pub use gap::Gap;
@@ -169,8 +169,9 @@ pub use spline_pair::{KnownPair, KnownRow, SplinePairPose};
 pub use torus::{
     AxisPose, CtStance, CylinderTorusPose, Ring, SphereTorusPose, StStance, TorusGap,
     TorusPoseRefusal, TorusQuestion, TorusTorusPose, TtStance, Turn, axis_pose,
-    shown_off_every_tube_circle, tangent_nowhere,
 };
+#[cfg(any(test, feature = "test-support"))]
+pub use torus::{shown_off_every_tube_circle, tangent_nowhere};
 pub use torus_arms::{Pinch, SquareWall, signs_across, signs_as};
 pub use torus_coincidence::{
     TorusCoincidence, TorusCoincidenceRead, TorusData, TorusDatum, TorusDisplacement, tori_coincide,
@@ -1454,6 +1455,8 @@ pub enum PairPose<T: Real> {
     SphereSphere(SphereSpherePose<T>),
     /// Plane × cylinder.
     PlaneCylinder(PlaneCylinderPose<T>),
+    /// Plane × elliptic cylinder.
+    PlaneElliptic(PlaneEllipticPose<T>),
     /// Plane × cone.
     PlaneCone(PlaneConePose<T>),
     /// A cone pair the value reads elsewhere, listed through its door
@@ -1481,6 +1484,7 @@ impl<T: Real> PairPose<T> {
             | Self::PlaneSphere(_)
             | Self::SphereSphere(_)
             | Self::PlaneCylinder(_)
+            | Self::PlaneElliptic(_)
             | Self::PlaneCone(_)
             | Self::Door(_) => None,
         }
@@ -1525,6 +1529,7 @@ impl<T: Decide> PairPose<T> {
             Self::PlaneSphere(p) => p.operands(),
             Self::SphereSphere(p) => p.operands(),
             Self::PlaneCylinder(p) => p.operands(),
+            Self::PlaneElliptic(p) => p.operands(),
             Self::PlaneCone(p) => p.operands(),
             Self::Door(p) => p.operands(),
         }
@@ -1561,6 +1566,7 @@ impl<T: Decide> PairPose<T> {
             Self::PlaneSphere(p) => p.ball(),
             Self::SphereSphere(p) => p.ball(),
             Self::PlaneCylinder(p) => p.region(),
+            Self::PlaneElliptic(p) => p.region(),
             Self::PlaneCone(p) => p.region(),
             Self::Door(p) => p.ball(),
         }
@@ -1586,6 +1592,7 @@ impl<T: Decide> PairPose<T> {
             | Self::PlaneSphere(_)
             | Self::SphereSphere(_)
             | Self::PlaneCylinder(_)
+            | Self::PlaneElliptic(_)
             | Self::PlaneCone(_)
             | Self::Door(_) => false,
         }
@@ -1811,6 +1818,13 @@ pub fn pair_section<T: Decide>(
                 None => wrong("a plane and a cylinder"),
             }
         }
+        Arm::PlaneElliptic => {
+            let region = region_of("plane×elliptic cylinder")?;
+            match PlaneEllipticPose::decide(a, b, region, band) {
+                Some(pose) => Ok(SectionRead::Built(conic_pairs::plane_elliptic(pose?, band))),
+                None => wrong("a plane and an elliptic cylinder"),
+            }
+        }
         Arm::SplineImplicit => {
             spline_implicit::classified(a, b, lane, band).map(SectionRead::Built)
         }
@@ -1858,6 +1872,7 @@ enum Arm {
     PlaneSphere,
     SphereSphere,
     PlaneCylinder,
+    PlaneElliptic,
     SplineImplicit,
     SplinePair,
     /// Two planes, the value's door elsewhere ([`ClosedDoor::PlanePlane`]).
@@ -1870,7 +1885,9 @@ enum Arm {
 /// [`Arm`] by kinds, exhaustive with no wildcard arm, so a kind added to
 /// [`SurfaceKind`] is a compile-time visit here as it is at [`route`].
 fn arm(ka: SurfaceKind, kb: SurfaceKind) -> Arm {
-    use SurfaceKind::{Approx, Cone, Cylinder, Nurbs, Plane, Sphere, Spheroid, Spindle, Torus};
+    use SurfaceKind::{
+        Approx, Cone, Cylinder, EllipticCylinder, Nurbs, Plane, Sphere, Spheroid, Spindle, Torus,
+    };
     match (ka, kb) {
         (Cylinder, Sphere) | (Sphere, Cylinder) => Arm::CylinderSphere,
         (Sphere, Torus) | (Torus, Sphere) => Arm::SphereTorus,
@@ -1893,6 +1910,16 @@ fn arm(ka: SurfaceKind, kb: SurfaceKind) -> Arm {
         | (Plane | Cylinder | Cone | Sphere | Torus | Nurbs | Approx, Spindle) => {
             Arm::Unlaned("spindle×any")
         }
+        (Plane, EllipticCylinder) | (EllipticCylinder, Plane) => Arm::PlaneElliptic,
+        (
+            EllipticCylinder,
+            Cylinder | EllipticCylinder | Cone | Sphere | Spheroid | Torus | Spindle | Nurbs
+            | Approx,
+        )
+        | (
+            Cylinder | Cone | Sphere | Spheroid | Torus | Spindle | Nurbs | Approx,
+            EllipticCylinder,
+        ) => Arm::Unlaned("elliptic cylinder×curved"),
         (
             Spheroid,
             Plane | Cylinder | Cone | Sphere | Spheroid | Torus | Spindle | Nurbs | Approx,
@@ -1949,6 +1976,7 @@ pub fn serves(a: SurfaceKind, b: SurfaceKind) -> bool {
         | Arm::PlaneSphere
         | Arm::SphereSphere
         | Arm::PlaneCylinder
+        | Arm::PlaneElliptic
         | Arm::PlaneCone
         | Arm::ConeRuled
         | Arm::ConeSphere => true,
@@ -1967,9 +1995,13 @@ pub fn reads_region(a: SurfaceKind, b: SurfaceKind) -> bool {
     match arm(a, b) {
         // Kept by hand beside the dispatch it mirrors: the arms that ask
         // `region_of` in `pair_section` (cylinder×cylinder, a cone against
-        // a cylinder or a cone, plane×cylinder, plane×cone). An arm that
+        // a cylinder or a cone, plane×cylinder of either kind, plane×cone). An arm that
         // starts or stops reading the region changes its row here.
-        Arm::CylinderCylinder | Arm::ConeRuled | Arm::PlaneCylinder | Arm::PlaneCone => true,
+        Arm::CylinderCylinder
+        | Arm::ConeRuled
+        | Arm::PlaneCylinder
+        | Arm::PlaneElliptic
+        | Arm::PlaneCone => true,
         Arm::CylinderSphere
         | Arm::SphereTorus
         | Arm::CylinderTorus
@@ -3431,6 +3463,7 @@ fn march_over_the_ball(
         PairPose::PlaneSphere(_)
         | PairPose::SphereSphere(_)
         | PairPose::PlaneCylinder(_)
+        | PairPose::PlaneElliptic(_)
         | PairPose::PlaneCone(_)
         | PairPose::Door(_) => {
             return Err(CarryError::Desync(
@@ -6412,19 +6445,23 @@ mod wiring {
         assert_eq!(got, Ok(true), "at the start, no reach");
     }
 
-    /// **A site that moves along its arc is placed where its foot has no
-    /// reach, and not under a reach of zero**
+    /// **A site that moves along its arc is placed over the whole of its
+    /// box, where its foot has no reach and under a reach of zero alike**
     /// ([`super::CarriedComponent::foot_along`],
     /// `SectionSiteRead::SiteFootAlong`): a unit circle's arc and a site turned
     /// round it with its foot, by an angle in a box. The residual along
-    /// the circle is zero by `sin² + cos² = 1`, which the identity test
-    /// proves at any width where it is read alone. Under a bound nothing
-    /// is proved, and its enclosure is second order in the box.
+    /// the circle is zero by `sin² + cos² = 1`. Read alone, the identity test
+    /// proves it at any width. Under a bound nothing is proved, and the
+    /// answer is a measured zero: the residual's early form is zero, and so
+    /// is that form's enclosure (`geom_core`'s `sym::read`, its third method).
     ///
-    /// Red against: no reach read as a reach of zero
-    /// (`decide_lengthened`), over the wider boxes.
+    /// Red against: the read door without its third method, whose enclosures
+    /// of the residual are second order in the box, under the reach of zero.
+    /// The two answers still part where only a retry's form is zero
+    /// (`geom_core`'s
+    /// `a_zero_that_only_a_retry_shows_is_no_answer_under_a_reach`).
     #[test]
-    fn a_site_turned_along_its_arc_is_placed_only_by_a_foot_with_no_reach() {
+    fn a_site_turned_along_its_arc_is_placed_over_its_whole_box() {
         use geom_core::sym::with_session;
         use geom_core::{Interval, ParamSymbol, Point3, Real, Size, Sym, SymBudget, Vec3};
         type Boxed = Sym<Interval>;
@@ -6471,13 +6508,8 @@ mod wiring {
         };
         for w in [1e-6, 1e-3, 1e-1] {
             assert_eq!(placed(w, None), Ok(()), "±{w:e}, no reach");
-        }
-        for w in [1e-3, 1e-1] {
-            assert_eq!(
-                placed(w, Some(geom_core::solved::Reach::metres(0.0))),
-                Err(super::SectionSiteRead::SiteFootAlong.erased()),
-                "±{w:e}, a reach of zero"
-            );
+            let zero = Some(geom_core::solved::Reach::metres(0.0));
+            assert_eq!(placed(w, zero), Ok(()), "±{w:e}, a reach of zero");
         }
     }
 
