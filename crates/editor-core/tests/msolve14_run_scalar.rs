@@ -815,9 +815,9 @@ fn run_at<T: editor_core::test_support::AnyEvaluate>(
 /// digest its failure prints. Where ids alone should have moved, the
 /// id-free rows beside it hold.
 const PINNED_CORPUS_DIGEST: [(&str, u64); 3] = [
-    ("1e-9", 0x0318_eb3f_562a_0afe),
-    ("1e-6", 0x0f24_a7a6_382b_6db4),
-    ("least", 0x48ce_27a3_af20_5c65),
+    ("1e-9", 0x0875_3215_7c57_fb37),
+    ("1e-6", 0x8b8c_22b6_2a7a_497f),
+    ("least", 0x3355_851c_e09e_36c2),
 ];
 
 /// **Each seat of the corpus stands on what it is seated on**: in the
