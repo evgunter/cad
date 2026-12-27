@@ -4017,6 +4017,13 @@ pub struct BooleanReduction<T: crate::props::AtRestPolicy> {
     /// deduplicated. The whole-shell `On` verdict reads these
     /// (`shell_witness::on_verdict`).
     pub(crate) coincident: Vec<SettledPair>,
+    /// **Each piece of a line edge that bounds a face settled one carrier
+    /// with a planar face of the other operand, and that face**, the edge's
+    /// operand first. It lies in the face's plane, and whether in the face
+    /// is not read here. It is no contact of its own, since the two faces'
+    /// overlap holds it: these say where that overlap can end, which an
+    /// uncut shell on the other's boundary is asked (`shell_witness`).
+    pub(crate) riding: Vec<(Operand, EfContact)>,
     /// Every vertex the reduction minted off its operands' cells, both
     /// clones ([`Mints`]).
     pub(crate) mints: Mints,
@@ -8999,6 +9006,7 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
         [None, None],
         tol,
     )?;
+    let riding = acc.riding();
     let mut mints = core::mem::take(&mut acc.splits);
     let node_tags = acc.take_nodes();
     let line_sides = acc.take_line_sides();
@@ -9706,6 +9714,7 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
         junction_contacts,
         point_touches,
         coincident,
+        riding,
         mints,
         edge_classes,
         shared_rims,

@@ -323,6 +323,9 @@ pub(super) struct ContactAcc {
     /// whose pieces the face holds are recorded once both directions
     /// have split it ([`settle_in_face`]).
     in_face: Vec<InFace>,
+    /// Every line edge the sweep read by its ends in a planar face's plane
+    /// that bounds a face settled one carrier with that face.
+    riding: Vec<InFace>,
     /// The bisector plane each vertex the sweep placed on an equal
     /// cylinder pair's partner wall lies on ([`factored_crossing`]), by
     /// its operand and its index in `node::bisectors`' order: the pierce
@@ -476,6 +479,20 @@ impl PendingRow {
 }
 
 impl ContactAcc {
+    /// The pieces of the line edges that ride a planar face
+    /// ([`super::BooleanReduction::riding`]), as every split so far has cut
+    /// them, in sweep order.
+    pub(super) fn riding(&self) -> Vec<(Operand, EfContact)> {
+        let pieces = |lie: &InFace| {
+            let (x_is, face) = (lie.x_is, lie.face);
+            let (pieces, _) = self.splits.pieces_since(x_is, lie.fragment, lie.mark);
+            pieces
+                .into_iter()
+                .map(move |edge| (x_is, EfContact { edge, face }))
+        };
+        self.riding.iter().flat_map(pieces).collect()
+    }
+
     /// The citation of `row`: the row already pending for the same
     /// question, or `row` as the next.
     fn decide(&mut self, row: PendingRow) -> Cites {
@@ -1936,15 +1953,20 @@ fn examine_pair<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 if (za, zb) == (Sign::Zero, Sign::Zero) {
                     lying_in.push((place, LyingIn::Plane(face)));
                     // An edge that rides the face lies in it as part of the
-                    // two faces' overlap, which the glue records.
-                    if !rides {
-                        contacts.in_face.push(InFace {
-                            place,
-                            x_is,
-                            fragment: edge_key,
-                            mark: contacts.splits.mark(x_is),
-                            face,
-                        });
+                    // two faces' overlap, which the glue records: it is no
+                    // contact, and kept apart for the one reader that asks
+                    // where the overlap ends ([`ContactAcc::riding`]).
+                    let lie = InFace {
+                        place,
+                        x_is,
+                        fragment: edge_key,
+                        mark: contacts.splits.mark(x_is),
+                        face,
+                    };
+                    if rides {
+                        contacts.riding.push(lie);
+                    } else {
+                        contacts.in_face.push(lie);
                     }
                 }
                 // An end on the plane: the line leaves it toward

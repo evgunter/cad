@@ -177,7 +177,7 @@ use std::collections::BTreeMap;
 
 use super::fan::FanRead;
 use super::refusal_routes::AskedReading;
-use super::shell_witness::{Against, complex_side};
+use super::shell_witness::{Against, ShellWitnessRead, complex_side};
 use super::{
     BooleanDecision, BooleanError, BooleanReduction, Coincide, DeclarationRead, HalfGerm, Operand,
     SectionUnbuilt, SideCode,
@@ -5689,6 +5689,7 @@ fn resolve_roles_geometric<T: Decide + crate::props::AtRestPolicy>(
             body,
             &region_faces(body, face, l)?,
             (other_pristine, side.other()),
+            None,
             band,
             tol,
         )
@@ -5927,15 +5928,36 @@ fn germ_side<T: Decide>(
     len: T,
     band: Band,
 ) -> Option<SideCode> {
-    match decide(
+    germ_read(
         GermJoinUnraisedRead::SeamGermSide,
-        Margin::of(into_region.dot(n_f) * len),
+        into_region,
+        n_f,
+        len,
         band,
-    ) {
-        Ok(Sign::Positive) => Some(SideCode::Out),
-        Ok(Sign::Negative) => Some(SideCode::In),
-        Ok(Sign::Zero) | Err(_) => None,
-    }
+    )
+    .ok()
+    .flatten()
+}
+
+/// The side of a face of outward normal `n_f` a direction `into` leaves
+/// it to, levered by `len`, under the caller's `name`: `None` along the
+/// face.
+///
+/// # Errors
+///
+/// The escalation of a side in band.
+fn germ_read<T: Decide, N: geom_core::decision::Names>(
+    name: N,
+    into: Vec3<T>,
+    n_f: Vec3<T>,
+    len: T,
+    band: Band,
+) -> Result<Option<SideCode>, N::Escalation> {
+    Ok(match decide(name, Margin::of(into.dot(n_f) * len), band)? {
+        Sign::Positive => Some(SideCode::Out),
+        Sign::Negative => Some(SideCode::In),
+        Sign::Zero => None,
+    })
 }
 
 /// **The side of a body a direction leaves a point of its edge to**, from
@@ -5983,13 +6005,115 @@ fn held_side<T: crate::props::AtRestPolicy>(
     match held {
         Held::Face(n_f) => of_face(n_f),
         Held::Edge { edge, normals } => {
-            wedge_side(normals.map(of_face), || {
-                match crate::edge_wedge(other, edge, band) {
-                    Some(geom_brep::WedgeVerdict::Crease { convexity, .. }) => Some(convexity),
-                    _ => None,
-                }
-            })
+            wedge_side(normals.map(of_face), || convexity(other, edge, band))
         }
+    }
+}
+
+/// **The side of `other` that a face leaves a line of its boundary to**, as
+/// a rung: along `into`, square to `line` in the face, from `line`'s midpoint,
+/// levered by its extent along its carrier. `line` is a piece of an edge of
+/// `other` that lies in the face
+/// ([`super::ReductionContacts::lying_in`]), an edge of `body`.
+///
+/// It is read against each sheet of `other` that holds the point
+/// ([`sheets_at`]): a solid that touches itself along the line holds it by two
+/// edges, or by an edge and a face, and its material there is what lies in
+/// any of them. So into one of them is in, out of each is out, and along one
+/// with none entered is along the boundary, which passes.
+///
+/// Kept where a member of a box could read a side and none is read here: a
+/// sheet's side is in band and the others do not settle it, a sheet has no
+/// normal at the point, or a corner of `other` stands there.
+pub(super) fn beside_line<T: crate::props::AtRestPolicy>(
+    (other, other_is): (&Body<T>, Operand),
+    (body, line): (&Body<T>, EdgeKey),
+    into: impl FnOnce(Vec3<T>) -> Vec3<T>,
+    band: Band,
+) -> Rung<Result<SideCode, BooleanError>, ()> {
+    let Some(curve) = body.edge(line).and_then(|e| e.certified()) else {
+        return Rung::Aborts(Err(BooleanError::JoinDesync {
+            what: "an edge lying in the other operand's face no longer resolves",
+        }));
+    };
+    let (t0, t1) = curve.params();
+    let tm = geom::mid_param(t0, t1);
+    let d = curve.carrier().deriv(tm);
+    let len = (d.norm() * (t1 - t0).abs()).without_tangent();
+    let sheets = match sheets_at(
+        (other, other_is),
+        curve.carrier().eval(tm),
+        usize::MAX,
+        band,
+    ) {
+        Ok(Ok(Some(sheets))) => sheets,
+        Ok(Ok(None)) => return Rung::Unsettled(()),
+        Ok(Err(why)) => {
+            return Rung::refused(why, HoldingUnread::refusal, |why| Err(why.aborted()))
+                .map_kept(|_| ());
+        }
+        Err(e) => return Rung::Aborts(Err(e)),
+    };
+    let into = into(d.normalize()).map(Real::without_tangent);
+    let read = |held| {
+        side_of((other, band), held, |n| {
+            germ_read(ShellWitnessRead::BesideLine, into, n, len, band).map_err(|_| ())
+        })
+    };
+    let sides: Vec<_> = sheets.into_iter().map(read).collect();
+    if sides.contains(&Ok(Some(SideCode::In))) {
+        Rung::Answers(Ok(SideCode::In))
+    } else if sides.contains(&Err(())) {
+        Rung::InBand(())
+    } else if !sides.is_empty() && sides.iter().all(|s| *s == Ok(Some(SideCode::Out))) {
+        Rung::Answers(Ok(SideCode::Out))
+    } else {
+        Rung::Passes
+    }
+}
+
+/// The side of one sheet of `other` a direction leaves it to, `of_face` its
+/// side of a face of the sheet by its normal: `None` along the sheet.
+///
+/// # Errors
+///
+/// Where a face's side is not read and the other face does not settle it, or
+/// the two read apart about an edge whose convexity is not.
+fn side_of<T: crate::props::AtRestPolicy>(
+    (other, band): (&Body<T>, Band),
+    held: Held<T::Value>,
+    of_face: impl Fn(Vec3<T::Value>) -> Result<Option<SideCode>, ()>,
+) -> Result<Option<SideCode>, ()> {
+    match held {
+        Held::Face(n) => of_face(n),
+        Held::Edge { edge, normals } => {
+            let read = normals.map(of_face);
+            let mut unread = read.contains(&Err(()));
+            let side = wedge_side(read.map(|r| r.ok().flatten()), || {
+                let read = convexity(other, edge, band);
+                unread |= read.is_none();
+                read
+            });
+            if side.is_none() && unread {
+                Err(())
+            } else {
+                Ok(side)
+            }
+        }
+    }
+}
+
+/// Whether the material beside `edge` of `other` is where both its faces'
+/// insides meet or where either lies, the whole edge's
+/// ([`crate::edge_wedge()`]); `None` where it is no decided crease.
+fn convexity<T: crate::props::AtRestPolicy>(
+    other: &Body<T>,
+    edge: EdgeKey,
+    band: Band,
+) -> Option<geom_brep::Convexity> {
+    match crate::edge_wedge(other, edge, band) {
+        Some(geom_brep::WedgeVerdict::Crease { convexity, .. }) => Some(convexity),
+        _ => None,
     }
 }
 
@@ -6007,22 +6131,36 @@ enum Held<V: geom_core::Real> {
     },
 }
 
-/// What [`holding_side`] read of the point: `None` where neither one
-/// face nor one edge holds it, or the refusal carried.
-type HeldRead<V> = Result<Option<Held<V>>, HoldingUnread>;
+/// What of `other`'s boundary holds `q`, where one sheet of it does
+/// ([`sheets_at`]): `Ok(None)` where nothing does, `q` is at a corner, or two
+/// sheets hold it, one of which does not say where its material is.
+///
+/// # Errors
+///
+/// As [`sheets_at`].
+fn holding_side<T: geom_brep::ScalarLanes>(
+    other: (&Body<T>, Operand),
+    q: Point3<T>,
+    band: Band,
+) -> Result<Result<Option<Held<T::Value>>, HoldingUnread>, BooleanError> {
+    let one = |held: Option<Vec<_>>| held.and_then(|held| held.into_iter().next());
+    sheets_at(other, q, 1, band).map(|read| read.map(one))
+}
 
-/// What of `other`'s boundary holds `q`, by its placement in every face
+/// What [`sheets_at`] read of the point: `None` where a corner stands there
+/// or more sheets hold it than were asked for, or the refusal carried.
+type HeldRead<V> = Result<Option<Vec<Held<V>>>, HoldingUnread>;
+
+/// **Each sheet of `other`'s boundary that holds `q`**, no more than
+/// `most`, by `q`'s placement in every face
 /// ([`crate::contain::face_placement_charted`]), with the outward normals
 /// there on the value channel, since they are read to decide a side
-/// ([`held_side`]):
-/// - the one face that holds `q` strictly inside, a spline face's normal
+/// ([`held_side`], [`beside_line`]):
+/// - each face that holds `q` strictly inside, a spline face's normal
 ///   read at the in-trim foot the placement found ([`spline_held_normal`]);
-/// - the one edge whose interior holds `q`, with both its faces' normals
+/// - each edge whose interior holds `q`, with both its faces' normals
 ///   there ([`held_normal`]);
-/// - `Ok(None)` where nothing does, or `q` is at a corner, or two faces,
-///   two edges, or a face and an edge hold it: such a point is on two
-///   sheets of `other`, and one of them does not say where its material
-///   is;
+/// - `Ok(None)` where `q` is at a corner, or more than `most` hold it;
 /// - the refusal, carried ([`HoldingUnread`]), where a placement or a
 ///   holding face's normal did not read.
 ///
@@ -6036,14 +6174,15 @@ type HeldRead<V> = Result<Option<Held<V>>, HoldingUnread>;
 ///
 /// Where the placement door answers that a face of `other` it walks is
 /// stale, as [`super::ops::place_witness`] does.
-fn holding_side<T: geom_brep::ScalarLanes>(
+fn sheets_at<T: geom_brep::ScalarLanes>(
     (other, other_is): (&Body<T>, Operand),
     q: Point3<T>,
+    most: usize,
     band: Band,
 ) -> Result<HeldRead<T::Value>, BooleanError> {
     use crate::contain::{CurvedPlacement, FaceContainment, PlacementError};
-    let mut held = None;
-    let mut on_edge = None;
+    let mut faces = Vec::new();
+    let mut edges = Vec::new();
     for (f, _) in other.faces() {
         match crate::contain::face_placement_charted(
             other,
@@ -6052,20 +6191,16 @@ fn holding_side<T: geom_brep::ScalarLanes>(
             band,
             GermJoinUnraisedRead::SeamGermOnPlane,
         ) {
-            Ok((CurvedPlacement::Trim(Some(FaceContainment::In)), uv)) => {
-                if held.replace((f, uv)).is_some() {
-                    return Ok(Ok(None));
-                }
-            }
+            Ok((CurvedPlacement::Trim(Some(FaceContainment::In)), uv)) => faces.push((f, uv)),
             Ok((
                 CurvedPlacement::OffCarrier | CurvedPlacement::Trim(Some(FaceContainment::Out)),
                 _,
             )) => {}
             // Every face is asked, so two edges that coincide, whose
-            // bodies' wedges are two, are seen and read nothing.
+            // bodies' wedges are two, are both seen.
             Ok((CurvedPlacement::Trim(Some(FaceContainment::OnEdge(edge))), _)) => {
-                if on_edge.replace(edge).is_some_and(|before| before != edge) {
-                    return Ok(Ok(None));
+                if !edges.contains(&edge) {
+                    edges.push(edge);
                 }
             }
             Ok((CurvedPlacement::Trim(Some(FaceContainment::OnVertex(_))), _)) => {
@@ -6083,29 +6218,36 @@ fn holding_side<T: geom_brep::ScalarLanes>(
                 }));
             }
         }
-    }
-    let (held, uv) = match (held, on_edge) {
-        (Some(face), None) => face,
-        (None, Some(edge)) => {
-            let sides = crate::readback::edge_sides(other, edge)
-                .map_err(|_| BooleanError::JoinDesync { what: HOLDER_GONE })?;
-            let mut normals = [Vec3::zero(); 2];
-            for (n, side) in normals.iter_mut().zip([sides.plus, sides.minus]) {
-                // question-mark: not-a-search — an edge's two faces: the wedge needs both normals.
-                match held_normal(other, side.face, q, band, HOLDER_GONE)? {
-                    Ok(read) => *n = read.map(Real::without_tangent),
-                    Err(why) => return Ok(Err(why)),
-                }
-            }
-            return Ok(Ok(Some(Held::Edge { edge, normals })));
+        if faces.len() + edges.len() > most {
+            return Ok(Ok(None));
         }
-        (Some(_), Some(_)) | (None, None) => return Ok(Ok(None)),
-    };
-    let normal = match (held_normal(other, held, q, band, HOLDER_GONE)?, uv) {
-        (Err(HoldingUnread::Spline), Some(uv)) => spline_held_normal(other, held, uv, q, band)?,
-        (n, _) => n.map(|n| n.map(Real::without_tangent)),
-    };
-    Ok(normal.map(|n| Some(Held::Face(n))))
+    }
+    let mut held = Vec::with_capacity(faces.len() + edges.len());
+    for edge in edges {
+        let sides = crate::readback::edge_sides(other, edge)
+            .map_err(|_| BooleanError::JoinDesync { what: HOLDER_GONE })?;
+        let mut normals = [Vec3::zero(); 2];
+        for (n, side) in normals.iter_mut().zip([sides.plus, sides.minus]) {
+            // question-mark: not-a-search — an edge's two faces: the wedge needs both normals.
+            match held_normal(other, side.face, q, band, HOLDER_GONE)? {
+                Ok(read) => *n = read.map(Real::without_tangent),
+                Err(why) => return Ok(Err(why)),
+            }
+        }
+        held.push(Held::Edge { edge, normals });
+    }
+    for (face, uv) in faces {
+        // question-mark: not-a-search — every sheet at the point is part of the answer.
+        let normal = match (held_normal(other, face, q, band, HOLDER_GONE)?, uv) {
+            (Err(HoldingUnread::Spline), Some(uv)) => spline_held_normal(other, face, uv, q, band)?,
+            (n, _) => n.map(|n| n.map(Real::without_tangent)),
+        };
+        match normal {
+            Ok(n) => held.push(Held::Face(n)),
+            Err(why) => return Ok(Err(why)),
+        }
+    }
+    Ok(Ok(Some(held)))
 }
 
 /// **A spline holding face's outward normal at the in-trim foot `uv`
