@@ -1969,10 +1969,11 @@ pub fn span_gap_from_below<T: geom_core::Decide>(
             let to_ends = (q - ends[0]).norm().min((q - ends[1]).norm());
             let to_b = match b.nearest(q, b0) {
                 geom::Nearest::At(t) => {
-                    let t = b
-                        .period()
-                        .map_or(t, |p| p.copies_from(p.at_or_above(t, b0), b0));
-                    (t - b1).select_le_zero((q - b.eval(t)).norm().min(to_ends), to_ends)
+                    let turn = b.period();
+                    let t = turn.map_or(t, |p| p.at_or_above(t, b0));
+                    // Its place in the span is read on every copy, and the point is one on each.
+                    let past = turn.map_or(t, |p| p.copies_from(t, b0)) - b1;
+                    past.select_le_zero((q - b.eval(t)).norm().min(to_ends), to_ends)
                 }
                 // Every point of the circle is as near as its clearance, a
                 // bound from below, the side this reading is taken from.
