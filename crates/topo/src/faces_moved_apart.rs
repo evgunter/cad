@@ -147,12 +147,7 @@ pub(crate) fn faces_moved_apart<T: crate::props::CertifiedPolicy + geom_core::Ce
                 Ok(None) => {}
                 // The overlap is not negative, or it would clear. In the
                 // band it is a touch.
-                Ok(Some(overlap))
-                    if crossing
-                        && !matches!(
-                            decide(MovedRead::Overlap, Margin::of(overlap), band),
-                            Ok(Sign::Positive)
-                        ) => {}
+                Ok(Some(overlap)) if crossing && !overlaps(overlap, band) => {}
                 Ok(Some(_)) => return refused(a.face, b.face, HowFacesMeet::Meet),
                 Err(_) if crossing => {}
                 Err(source) => return refused(a.face, b.face, HowFacesMeet::Undecided(source)),
@@ -230,19 +225,38 @@ pub(crate) fn faces_moved_apart<T: crate::props::CertifiedPolicy + geom_core::Ce
 fn one_touches<T: geom_brep::ScalarLanes>(body: &Body<T>, pair: [FaceKey; 2], band: Band) -> bool {
     let [a, b] = pair;
     [(a, b), (b, a)].into_iter().any(|(flat, other)| {
-        let Surface::Plane { frame } = body.proven_face(flat).expect_described() else {
+        let Some(plane) = crate::face_normal::face_plane(body, flat) else {
             return false;
         };
-        let (at, up) = (frame.origin(), frame.axis());
+        let (at, up) = (plane.origin, plane.normal);
         [up, -up].into_iter().any(|n| {
-            crate::cover::face_support_along(body, other, at, n, band).is_some_and(|past| {
-                matches!(
-                    decide(MovedRead::Past, Margin::of(past), band),
-                    Ok(Sign::Zero | Sign::Negative)
-                )
-            })
+            // cover-reader: refuses — how far the whole face reaches past the plane, from above: a bigger cover reaches past it, and the pair refuses
+            crate::cover::face_support_along(body, other, at, n, band)
+                .is_some_and(|past| stays_within(past, band))
         })
     })
+}
+
+/// Whether two flat faces' overlap is shown to be one.
+fn overlaps(overlap: impl Decide, band: Band) -> bool {
+    let shown = |read: &Result<Sign, _>| matches!(read, Ok(Sign::Positive));
+    let read = geom_core::k_stats::step(
+        "an overlap that is not shown is passed by",
+        || decide(MovedRead::Overlap, Margin::of(overlap), band),
+        |read| !shown(read),
+    );
+    shown(&read)
+}
+
+/// Whether a reach past a plane is shown to be none.
+fn stays_within(past: impl Decide, band: Band) -> bool {
+    let shown = |read: &Result<Sign, _>| matches!(read, Ok(Sign::Zero | Sign::Negative));
+    let read = geom_core::k_stats::step(
+        "the pair is refused on the engine's witness where the reach is not shown to be none",
+        || decide(MovedRead::Past, Margin::of(past), band),
+        |read| !shown(read),
+    );
+    shown(&read)
 }
 
 fn is_spline<T: Real>(body: &Body<T>, face: FaceKey) -> bool {
