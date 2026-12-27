@@ -2,10 +2,11 @@
 id: a-loft-cut-by-a-leaning-rod-refuses-its-ring-since-pr-11156
 kind: issue
 title: A loft cut by a leaning rod built before PR 11156 and refuses RingIslandUnread since
-status: open
+status: dispatched
 opened: 2026-12-27
-priority: P1
+priority: P0
 cost: M
+branch: boxfinish/an-edge-of-a-wall-gives-its-arc
 ---
 
 
@@ -70,7 +71,8 @@ both, for an undecided coincidence.
   ε = 1e-6 nothing was lost there.
 
 `SURVEY_SEED`, `SURVEY_FAMILY=pair-sweep`, `SURVEY_ONLY` and `SURVEY_N` (60 for
-seed 1, 40 for seed 2) name one to `survey_round_trips` on that branch.
+seed 1, 40 for seed 2) name one to `survey_round_trips`, a test
+that commit 12cff1c1a54 of that branch holds.
 
 ## One went the other way
 
@@ -80,7 +82,7 @@ changed which bodies meet it: one gained and four lost, of 2,600 drawn.
 
 ## Priority
 
-P1 is proposed: ordinary bodies that built before are refused, and no wrong
-body is made. PR 11156 says of an aim that a spline wall offers no path to that
-no row pins it, "since none builds such a wall"; whether that is what these
-meet was not looked at.
+P0: a plain cut that built is refused. No wrong body is made. PR 11156 says of
+an aim that a spline wall offers no path to that no row pins it, "since none
+builds such a wall"; whether that is what these meet is the first thing to look
+at.

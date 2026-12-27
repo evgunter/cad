@@ -222,10 +222,10 @@ fn a_measured_lever_reaches_the_pivots_distance() {
 #[test]
 fn cone_cylinder_reads_one_verdict_at_every_stored_origin() {
     let alpha: f64 = 0.5;
-    let cone = Surface::Cone {
-        frame: geom::Frame::new(Point3::origin(), Vec3::unit_x(), Vec3::unit_y()),
-        slope: geom::ConeSlope::fixture_half_angle(alpha),
-    };
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(Point3::origin(), Vec3::unit_x(), Vec3::unit_y()),
+        geom::ConeSlope::fixture_half_angle(alpha),
+    ));
     let axis = tilted(Vec3::unit_y());
     let big_r = 0.25;
     let station = big_r / alpha.tan();
@@ -400,10 +400,10 @@ fn stations_listed<T: Decide>(
 ) -> Result<[bool; 2], SectionError> {
     let v = |v: Vec3<f64>| v.map(T::from_f64);
     let p = |x: f64, y: f64| Point3::new(x, y, 0.0).map(T::from_f64);
-    let cone = Surface::Cone {
-        frame: geom::Frame::new(p(0.0, 0.0), v(Vec3::unit_x()), v(Vec3::unit_y())),
-        slope: geom::ConeSlope::fixture(T::from_f64(0.5 / station)),
-    };
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(p(0.0, 0.0), v(Vec3::unit_x()), v(Vec3::unit_y())),
+        geom::ConeSlope::fixture(T::from_f64(0.5 / station)),
+    ));
     let wall = Surface::Cylinder {
         frame: geom::Frame::new(
             p(0.0, off),

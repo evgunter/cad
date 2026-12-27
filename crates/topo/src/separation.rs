@@ -427,7 +427,7 @@ impl<'b, T: Decide + Bounds + AtRestPolicy> Separation<'b, T> {
                         moved.get(|| crate::transform::transform_rigid(self.proto, rel).ok());
                     let apart = moved.as_ref().and_then(|moved| {
                         let (x, y) = ((self.proto, self.faces[k]), (moved, *fj));
-                        faces_stand_apart(x, y, self.band)
+                        faces_stand_apart(x, y, &[], self.band)
                     });
                     (apart, apart)
                 })
@@ -871,7 +871,7 @@ impl<'b, T: Decide + Bounds + AtRestPolicy> SolidSeparation<'b, T> {
             hits.map(move |k| {
                 screen_candidate(SOLID_FACES, [i, k], || {
                     let (x, y) = ((body, *fx), (body, y.faces[k]));
-                    let apart = faces_stand_apart(x, y, self.band);
+                    let apart = faces_stand_apart(x, y, &[], self.band);
                     (apart, apart)
                 })
             })

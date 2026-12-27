@@ -43,10 +43,10 @@ fn band() -> Band {
 
 /// The cone of half-angle `alpha`, apex at the origin about `+z`.
 fn cone(alpha: f64) -> Surface<f64> {
-    Surface::Cone {
-        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        slope: geom::ConeSlope::fixture_half_angle(alpha),
-    }
+    Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        geom::ConeSlope::fixture_half_angle(alpha),
+    ))
 }
 
 /// The point at slant `v` on the generator along `+x`, moved `d` along
