@@ -43,6 +43,10 @@ struct Face<T> {
     /// The ratio's value, by which each section's longer axis is known.
     value: f64,
     planes: Vec<Plane<T>>,
+    /// How far short of its vertex the first edge ends, in its parameter,
+    /// and how far along the axis it stands off.
+    short: f64,
+    off: f64,
 }
 
 impl Face<f64> {
@@ -64,6 +68,8 @@ impl Face<f64> {
             ratio: by(1, self.ratio),
             value: self.value,
             planes: self.planes.iter().enumerate().map(plane).collect(),
+            short: self.short,
+            off: self.off,
         }
     }
 }
@@ -104,8 +110,8 @@ impl<T: EdgeRule> Face<T> {
         foot + m.cross(n) * ((one - foot.norm_squared()) / less).sqrt()
     }
 
-    /// The face's loop, counterclockwise about each plane's normal. Where a
-    /// plane may have `moved`, a parallel's carrier is an ellipse.
+    /// The face's loop, counterclockwise about each plane's normal. Where the
+    /// face may have `moved`, an edge that is a circle on it is an ellipse.
     fn edges(&self, moved: bool) -> Vec<LoopEdge<T>> {
         let n = self.planes.len();
         let edge = |i: usize| {
@@ -121,10 +127,12 @@ impl<T: EdgeRule> Face<T> {
                 let short = to.middle().unwrap() < from.middle().unwrap();
                 (from, if short { to + T::tau() } else { to })
             };
-            let centre = Self::centre() + self.stretched(normal * p.d);
+            let first = |x: f64| T::from_f64(if i == 0 { x } else { 0.0 });
+            let raised = Vec3::new(T::zero(), T::zero(), first(self.off));
+            let centre = Self::centre() + self.stretched(normal * p.d) + raised;
             let [u, v] = [level, up].map(|axis| self.stretched(axis * r));
             let [long, high] = [u, v].map(|v| Size::fixture(v.norm()));
-            let (carrier, from) = if p.round && !moved || self.value == 1.0 {
+            let (carrier, from) = if !moved && (p.round || self.value == 1.0) {
                 (Curve3::circle(centre, u.cross(v), long, u), T::zero())
             } else if v.norm().middle().unwrap() < u.norm().middle().unwrap() {
                 let frame = Frame::new(centre, u.cross(v), u);
@@ -138,7 +146,7 @@ impl<T: EdgeRule> Face<T> {
             LoopEdge::hand_built(
                 carrier,
                 ends.0 - from,
-                ends.1 - from,
+                ends.1 - from - first(self.short),
                 true,
                 tag(i),
                 tag(i + 1),
@@ -160,13 +168,12 @@ impl<T: EdgeRule> Face<T> {
     }
 }
 
-/// The certified area and flux, at their middles.
-fn certified(face: &Face<f64>, moved: bool) -> [f64; 2] {
-    let edges = face.edges(moved);
-    let edges: Vec<_> = edges.iter().map(LoopEdge::read_brackets).collect();
-    let run = spheroid_face_rounds::<f64>(
+/// The certified area and flux of the face that these edges bound, at their
+/// middles.
+fn enclosed(face: &Face<f64>, edges: &[LoopEdge<Interval>]) -> Result<[f64; 2], PropsError> {
+    spheroid_face_rounds::<f64>(
         &face.surface().read_brackets(),
-        &[&edges],
+        &[edges],
         &[],
         FaceSense::ALONG,
         Point3::origin(),
@@ -174,8 +181,14 @@ fn certified(face: &Face<f64>, moved: bool) -> [f64; 2] {
         RoundWindow::at(0),
         &mut |_, _| Ok(true),
     )
-    .unwrap_or_else(|e| panic!("the certified measure: {e}"));
-    [run.bounds.area, run.bounds.flux].map(|x: Interval| 0.5 * (x.lo() + x.hi()))
+    .map(|run| [run.bounds.area, run.bounds.flux].map(|x: Interval| 0.5 * (x.lo() + x.hi())))
+}
+
+/// A face's own ([`enclosed`]).
+fn certified(face: &Face<f64>, moved: bool) -> [f64; 2] {
+    let edges = face.edges(moved);
+    let edges: Vec<_> = edges.iter().map(LoopEdge::read_brackets).collect();
+    enclosed(face, &edges).unwrap_or_else(|e| panic!("the certified measure: {e}"))
 }
 
 fn plane(lean: f64, about: f64, d: f64) -> Plane<f64> {
@@ -245,7 +258,8 @@ const WEIGHTS: [f64; 4] = [4.0 / 5.0, -1.0 / 5.0, 4.0 / 105.0, -1.0 / 280.0];
 ///
 /// Mutants: the closed form's own rate kept, of a rectangle or of any face;
 /// a meridian's circle about the edge's axis and not its image's; the rule's
-/// nodes held at their places; its panels not halved; a parallel's rate read
+/// nodes held at their places; its panels not halved, or as long
+/// as the edge on a round one; a parallel's rate read
 /// about the iso circle.
 fn rates(value: f64) {
     for (name, planes) in faces() {
@@ -254,6 +268,8 @@ fn rates(value: f64) {
             ratio: value,
             value,
             planes,
+            short: 0.0,
+            off: 0.0,
         };
         let size = 1.3 * 1.3 * value.max(1.0);
         let sizes = [size, size * (10.0 + 1.3 * value.max(1.0))];
@@ -271,14 +287,10 @@ fn rates(value: f64) {
         };
         read(&face, false, true);
         for i in 0..face.numbers() {
-            // A round spheroid's carriers are circles at one ratio alone.
-            if value == 1.0 && i == 1 {
-                continue;
-            }
             let step = 2e-3 * value.min(1.0 / value) * if i == 1 { value } else { 1.0 };
             let at = |m: f64| {
                 let face = face.lifted(|j, x| if i == j { x + m * step } else { x });
-                read(&face, i >= 2, m == 4.0 && i % 3 == 2)
+                read(&face, i >= 1, m == 4.0 && i % 3 == 2)
             };
             let mut want = [0.0; 2];
             for (m, by) in (1..).map(f64::from).zip(WEIGHTS) {
@@ -288,6 +300,8 @@ fn rates(value: f64) {
                 }
             }
             let name = format!("{name} at {value}, number {i}");
+            // A round one's carriers are circles at that ratio alone.
+            let moved = value == 1.0 && i == 1;
             let dual = face.lifted(|j, x| {
                 if i == j {
                     Dual64::variable(x)
@@ -295,7 +309,7 @@ fn rates(value: f64) {
                     Dual64::constant(x)
                 }
             });
-            let got = dual.read(false).unwrap_or_else(|e| panic!("{name}: {e}"));
+            let got = dual.read(moved).unwrap_or_else(|e| panic!("{name}: {e}"));
             let boxed = face.lifted(|j, x| {
                 let x = Interval::from_f64(x);
                 if i == j {
@@ -304,7 +318,7 @@ fn rates(value: f64) {
                     DualInterval::constant(x)
                 }
             });
-            let boxed = boxed.read(false).unwrap_or_else(|e| panic!("{name}: {e}"));
+            let boxed = boxed.read(moved).unwrap_or_else(|e| panic!("{name}: {e}"));
             // The rate in the ratio is of an oblate one's own size.
             let per = if i == 1 { value.min(1.0) } else { 1.0 };
             for (k, (got, boxed)) in [(got.area, boxed.area), (got.flux, boxed.flux)]
@@ -368,6 +382,8 @@ fn a_meridians_tilt_has_its_own_rate() {
             ratio: value,
             value,
             planes: vec![above(0.2), west(2.0), east(0.3)],
+            short: 0.0,
+            off: 0.0,
         };
         let tilted = |ratio: f64| {
             let face = Face {
@@ -437,11 +453,76 @@ fn a_duals_value_is_the_closed_forms() {
                 ratio: value,
                 value,
                 planes,
+                short: 0.0,
+                off: 0.0,
             };
             let plain = face.read(false).unwrap();
             let dual = face.lifted(|_, x| Dual64::variable(x)).read(false).unwrap();
             assert_eq!(plain.area.to_bits(), dual.area.value.to_bits(), "{name}");
             assert_eq!(plain.flux.to_bits(), dual.flux.value.to_bits(), "{name}");
+        }
+    }
+}
+
+/// A face's area at a dual that carries no rate, and by the certified measure.
+fn both(face: &Face<f64>) -> [Result<f64, PropsError>; 2] {
+    let read = face.lifted(|_, x| Dual64::constant(x)).read(false);
+    let edges = face.edges(false);
+    let edges: Vec<_> = edges.iter().map(LoopEdge::read_brackets).collect();
+    [
+        read.map(|read| read.area.value),
+        enclosed(face, &edges).map(|[area, _]| area),
+    ]
+}
+
+/// **A gap that the band leaves in a loop is closed as the certified measure
+/// closes it**: an edge aslant ends short of its vertex, and the area is the
+/// certified one far within what the gap takes.
+///
+/// Mutant: the joins left out of the rule's sum.
+#[test]
+fn a_gap_beside_an_edge_aslant_is_closed() {
+    for value in [0.1, 10.0] {
+        let (_, planes) = faces().pop().unwrap();
+        let face = Face {
+            a: 1.0,
+            ratio: value,
+            value,
+            planes,
+            short: 0.0,
+            off: 0.0,
+        };
+        let [whole, _] = both(&face).map(Result::unwrap);
+        let short = 5e-10 / value.max(1.0);
+        let [got, want] = both(&Face { short, ..face }).map(Result::unwrap);
+        assert!((got - want).abs() <= 1e-13 * value.max(1.0), "{got} {want}");
+        assert!(
+            (got - whole).abs() <= 1e-9 * value.max(1.0),
+            "{got} {whole}"
+        );
+    }
+}
+
+/// **An edge aslant off its spheroid refuses at a dual** as it does by the
+/// certified quadrature.
+///
+/// Mutant: its place not asked.
+#[test]
+fn an_edge_aslant_off_its_spheroid_refuses_at_a_dual() {
+    for off in [1e-7, 1e-3] {
+        let face = Face {
+            a: 1.0,
+            ratio: 1.5,
+            value: 1.5,
+            planes: vec![plane(0.7, 0.3, 0.3)],
+            short: 0.0,
+            off,
+        };
+        for read in both(&face) {
+            assert!(
+                matches!(read, Err(PropsError::OffSurface { .. })),
+                "{off}: {read:?}"
+            );
         }
     }
 }

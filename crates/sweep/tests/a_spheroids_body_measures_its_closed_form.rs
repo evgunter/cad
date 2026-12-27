@@ -80,7 +80,7 @@ fn each_body<T: Decide + AtRestPolicy + Bounds>(
     let out = RigidMotion::translation(Vec3::new(at(600.0), at(-200.0), at(90.0))).unwrap();
     for (name, body, volume) in bodies::<T>() {
         for ratio in [1.0, 10.0, 0.1, 2.0, 0.5, 1.0 + 1e-8] {
-            let body = ts::stretched_along(&body, axis, ratio, tol());
+            let body = ts::stretched_along(&body, axis, T::from_f64(ratio), tol());
             let moved = topo::transform_rigid(&body, &away)
                 .and_then(|turned| topo::transform_rigid(&turned, &out))
                 .unwrap();

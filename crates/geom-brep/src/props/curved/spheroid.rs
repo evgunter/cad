@@ -22,9 +22,9 @@
 //!
 //! **Which faces.** Those of any loops whose edges are plane sections. The
 //! closed form reads parallels and meridians. A face with any other is read
-//! by the certified quadrature ([`aslant`]), and refuses by its kind where
-//! no quadrature is held: *not yet* at a dual
-//! (`work/ovoid/a-spheroid-face-with-an-edge-aslant-is-not-measured-at-a-dual.md`).
+//! by the certified quadrature ([`aslant`]), at a dual by the rule that its
+//! rates are read by ([`rule`]), and refuses by its kind at a scalar that
+//! certifies where no quadrature is held.
 //!
 //! **Lengths.** The carry back multiplies a length by between `1`, across
 //! the axis, and `a/c`, along it. What says that a length is nothing (an

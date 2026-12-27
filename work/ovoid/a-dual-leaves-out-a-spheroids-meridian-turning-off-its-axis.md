@@ -2,7 +2,7 @@
 id: a-dual-leaves-out-a-spheroids-meridian-turning-off-its-axis
 kind: issue
 title: A dual leaves out what a spheroid's meridian turning off its axis moves the area by
-status: open
+status: dispatched
 opened: 2026-12-27
 priority: P0
 cost: M
@@ -34,6 +34,19 @@ one.
 and the two are one piece of work. The rate needs the integral at the
 parameter's value alone, times the tilt's rate, and `|G| ≤ |κ − 1|` encloses
 it with no quadrature.
+
+**What the unit found.**
+
+- **The volume's rate was wrong too**, off by `c/a`. A meridian was read
+  about its ellipse's own axis, which the stretch does not keep: the image's
+  leans by `c/a` times as much. So the sentence above that the volume's
+  derivative is whole is false, on main.
+- **A parallel's rate was left out where its plane leans**, as a meridian's,
+  the closed form reading it as a circle round the axis.
+- `∫G dt` along a meridian is elementary and not elliptic: `sin·cos·G +
+  V(cos) − M·cos`, with `V(x) = ∫₀ˣ √(1 + (κ² − 1)x²)`. An offset's is
+  elliptic. One rule reads every edge (`spheroid/rule.rs`), and that form is
+  a test's reference.
 
 **True when done.** The rate is read, or the face refuses at a dual whose
 meridian's tilt or offset has one.
