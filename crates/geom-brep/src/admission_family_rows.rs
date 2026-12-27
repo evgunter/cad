@@ -429,6 +429,7 @@ fn each_site_reads_its_exact_pose() {
             cos: at(0.0),
             beta: at(1.0),
             lever: geom_core::Lever::<T>::session_box(),
+            lean: None,
         };
         let (disc, slope) = ruled.discriminant_reading(&Cell {
             lo: 0.0,

@@ -441,7 +441,10 @@ fn the_unbuilt_doors_refuse_the_kind() {
         ] {
             assert_eq!(
                 geom_brep::route(x, y).implemented,
-                other == SurfaceKind::Plane,
+                matches!(
+                    other,
+                    SurfaceKind::Plane | SurfaceKind::Cylinder | SurfaceKind::EllipticCylinder
+                ),
                 "{x:?} × {y:?}"
             );
         }
@@ -465,9 +468,11 @@ fn the_unbuilt_doors_refuse_the_kind() {
 }
 
 /// **The edge certificate reads a spline against the wall**: a ruling
-/// written as one lies on it, and what is not yet built is the tube that says
-/// the pair meets nowhere else beside it; pushed out along the wall's normal by
-/// a thousandth it is a measured miss of the wall.
+/// written as one certifies, its tube with it, which says that the pair meets
+/// nowhere else beside it; pushed out along the wall's normal by a thousandth it
+/// is a measured miss of the wall.
+///
+/// Mutant: the wall left off the enclosures' roster, where the ruling refuses.
 #[test]
 fn the_edge_certificate_reads_a_spline_against_the_wall() {
     let w = wall::<f64>(2.0, 1.25);
@@ -489,16 +494,7 @@ fn the_edge_certificate_reads_a_spline_against_the_wall() {
         geom_brep::analytic_edge_limbs(&net, (0.0, 1.0), &w, &along, band())
     };
     let on = limbs(0.0);
-    assert!(
-        matches!(
-            on,
-            Err(AnalyticRung3Refusal::NoTubeEnclosure {
-                operand: SurfaceKind::EllipticCylinder,
-                ..
-            })
-        ),
-        "{on:?}"
-    );
+    assert!(on.is_ok(), "{on:?}");
     for push in [1e-3, -1e-3] {
         let got = limbs(push);
         assert!(

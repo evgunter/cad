@@ -21,7 +21,7 @@ use sweep::test_support::shear::twins;
 use sweep::test_support::{ball_poled_z, finished, revolved_about_y};
 use topo::{AtRestBody, AtRestPolicy, BooleanError, BooleanResult};
 
-type Loop = Vec<(f64, f64, f64)>;
+pub(crate) type Loop = Vec<(f64, f64, f64)>;
 
 fn disc(x: f64, y: f64, r: f64) -> Loop {
     vec![(x + r, y, 1.0), (x - r, y, 1.0)]
@@ -37,7 +37,11 @@ fn slab() -> Loop {
 }
 
 /// `loops` from the height `lo`, along `v`.
-fn solid<T: Decide + AtRestPolicy>(loops: &[Loop], lo: f64, v: [f64; 3]) -> Arc<T::Finished> {
+pub(crate) fn solid<T: Decide + AtRestPolicy>(
+    loops: &[Loop],
+    lo: f64,
+    v: [f64; 3],
+) -> Arc<T::Finished> {
     let at = Point3::new(T::zero(), T::zero(), T::from_f64(lo));
     let loops: Vec<&'static [_]> = loops.iter().map(|l| &*l.clone().leak()).collect();
     let [body, _] = twins(&profile::<T>(SketchPlane::xy_at(at), &loops), v, tol());

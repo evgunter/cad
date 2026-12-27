@@ -4291,10 +4291,13 @@ impl<T: Decide> RingWall<'_, T> {
     }
 
     /// The loop arc of a spline curve of the face, by its evidence of
-    /// lying there: `None` on an elliptic wall, whose image the evidence
-    /// says nothing of.
-    fn spline_arc(&self, arc: Option<SplineArc<T>>) -> Option<LoopArc<T>> {
-        arc.filter(|_| self.shrunk.is_none()).map(LoopArc::Spline)
+    /// lying there: on an elliptic wall its image ([`SplineArc::shrunk`]).
+    fn spline_arc(&self, arc: Option<SplineArc<T>>, band: Band) -> Option<LoopArc<T>> {
+        let arc = match self.shrunk {
+            None => arc,
+            Some(wall) => arc?.shrunk(&wall, band),
+        };
+        arc.map(LoopArc::Spline)
     }
 
     /// The loop arc of a closed-form curve of the face over `params`
@@ -4380,7 +4383,7 @@ fn run_loop_arcs<T: Decide>(
             continue;
         };
         let arc = match curve.carrier() {
-            geom::Curve3::Nurbs(_) => wall.spline_arc(SplineArc::of_edge(curve, own)),
+            geom::Curve3::Nurbs(_) => wall.spline_arc(SplineArc::of_edge(curve, own), band),
             closed_form => wall
                 .closed_form_arc(closed_form, curve.params(), band)
                 .map_err(|diag| JoinError::Escalated { face, diag })?,
@@ -4570,7 +4573,7 @@ impl<T: Decide> IslandReading<T> {
                     // The chord's locus, read in either sense: the arc
                     // its evidence was taken on.
                     geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_) => {
-                        wall.spline_arc(arc.cloned())
+                        wall.spline_arc(arc.cloned(), band)
                     }
                     closed_form => wall
                         .closed_form_arc(closed_form, (t0, t1), band)

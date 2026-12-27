@@ -3541,7 +3541,10 @@ pub(super) fn cylinder_read<T: crate::props::AtRestPolicy>(
     b: (&Body<T>, FaceKey),
 ) -> Result<bool, BooleanError> {
     let wall = |(body, f): (&Body<T>, FaceKey)| {
-        matches!(keyed_surface(body, f).1, geom::Surface::Cylinder { .. })
+        matches!(
+            keyed_surface(body, f).1,
+            geom::Surface::Cylinder { .. } | geom::Surface::EllipticCylinder { .. }
+        )
     };
     if !(wall(a) && wall(b)) {
         return Ok(false);

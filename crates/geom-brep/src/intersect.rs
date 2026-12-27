@@ -569,26 +569,32 @@ pub fn route(a: SurfaceKind, b: SurfaceKind) -> PairRoute {
             implemented: false,
             note: "a spindle sheet operand has no section lane yet",
         },
-        // ---- An elliptic cylinder: its plane section is closed-form; no
-        // other section lane yet. ----
+        // ---- An elliptic cylinder: its plane section is closed-form, and
+        // one crossing another cylinder is marched; no other section lane
+        // yet. ----
         (Plane, EllipticCylinder) | (EllipticCylinder, Plane) => PairRoute {
             rung: Rung::Conic,
             implemented: true,
             note: "an ellipse, a circle or rulings (plane_elliptic_section)",
         },
-        (
-            EllipticCylinder,
-            Cylinder | EllipticCylinder | Cone | Sphere | Spheroid | Torus | Spindle | Nurbs
-            | Approx,
-        )
-        | (
-            Cylinder | Cone | Sphere | Spheroid | Torus | Spindle | Nurbs | Approx,
-            EllipticCylinder,
-        ) => PairRoute {
-            rung: Rung::General,
-            implemented: false,
-            note: "an elliptic cylinder has a section lane against a plane alone",
-        },
+        (EllipticCylinder, Cylinder | EllipticCylinder) | (Cylinder, EllipticCylinder) => {
+            PairRoute {
+                rung: Rung::General,
+                implemented: true,
+                note: "crossing axes on the section value (pair_section), marched as the \
+                       implicit pair in ℝ³ over the pair's ball cut by the region; parallel \
+                       axes, and equal half-widths on meeting ones, have no section yet",
+            }
+        }
+        (EllipticCylinder, Cone | Sphere | Spheroid | Torus | Spindle | Nurbs | Approx)
+        | (Cone | Sphere | Spheroid | Torus | Spindle | Nurbs | Approx, EllipticCylinder) => {
+            PairRoute {
+                rung: Rung::General,
+                implemented: false,
+                note: "an elliptic cylinder has a section lane against a plane or another \
+                   cylinder alone",
+            }
+        }
         // ---- A spheroid: no section lane yet. ----
         (
             Spheroid,
@@ -735,15 +741,8 @@ pub fn route_pose<T: Decide>(
         | (Torus, Cylinder | Torus)
         | (Spindle, Plane | Cylinder | Cone | Sphere | Torus | Spindle | Nurbs | Approx)
         | (Plane | Cylinder | Sphere | Torus | Nurbs | Approx, Spindle)
-        | (
-            EllipticCylinder,
-            Plane | Cylinder | EllipticCylinder | Cone | Sphere | Spheroid | Torus | Spindle
-            | Nurbs | Approx,
-        )
-        | (
-            Plane | Cylinder | Cone | Sphere | Spheroid | Torus | Spindle | Nurbs | Approx,
-            EllipticCylinder,
-        )
+        | (EllipticCylinder, Plane | Cone | Sphere | Spheroid | Torus | Spindle | Nurbs | Approx)
+        | (Plane | Cone | Sphere | Spheroid | Torus | Spindle | Nurbs | Approx, EllipticCylinder)
         | (
             Spheroid,
             Plane | Cylinder | Cone | Sphere | Spheroid | Torus | Spindle | Nurbs | Approx,
@@ -760,12 +759,16 @@ pub fn route_pose<T: Decide>(
                 }),
             }
         }
-        (Cylinder, Cylinder) => match crate::CylinderCylinderPose::decide(a, b, reach, band) {
-            Some(pose) => pose.map(drop),
-            None => Err(SectionError::WrongLane {
-                expected: "two cylinders",
-            }),
-        },
+        (Cylinder | EllipticCylinder, Cylinder)
+        | (Cylinder, EllipticCylinder)
+        | (EllipticCylinder, EllipticCylinder) => {
+            match crate::CylinderCylinderPose::decide(a, b, reach, band) {
+                Some(pose) => pose.map(drop),
+                None => Err(SectionError::WrongLane {
+                    expected: "two cylinders",
+                }),
+            }
+        }
         // Every pose served: the spline arms read their section whole
         // through the march door, which no pose decides ahead of.
         (Plane, Nurbs | Approx) | (Nurbs | Approx, Plane) | (Nurbs | Approx, Nurbs | Approx) => {
@@ -2367,7 +2370,10 @@ pub fn cylinder_cylinder_section<T: Decide>(
             node: Some(CcNode::Bisector { radii, meet }),
             ..
         } => {
-            let [e1, e2] = bisector_ellipses(foot, (a1.get(), a2.get()), pose.sizes()[0])?;
+            let [size, _] = pose
+                .sizes()
+                .unwrap_or_else(|| unreachable!("the bisector pose is two round walls'"));
+            let [e1, e2] = bisector_ellipses(foot, (a1.get(), a2.get()), size)?;
             let nodes = pose.nodes();
             Ok(EqualCylinderSection::TwoEllipses {
                 e1,

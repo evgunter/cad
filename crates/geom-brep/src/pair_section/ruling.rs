@@ -672,12 +672,22 @@ pub(crate) trait Ruled<T: Real> {
 /// `t = (ρ sin φ cos ± √(r² − x²))/β`. Its extremes over the turn are the
 /// pose's margins: `r + ρ − e` (the gap level, where `e ≥ ρ`) and
 /// `r − ρ − e` (the nest level).
+///
+/// **An elliptic wall** is read by the same two margins, `ρ` and `r` the
+/// walls' half-widths along `n`. A cylinder of any section is
+/// `foot + ρ cos φ·n + (p cos φ + q sin φ)·v + t·axis` in conjugate
+/// diameters of its section ([`Silhouette`](super::cylinders::Silhouette)),
+/// `p = 0` and `q = ρ` where it is round, and a point of the partner at the
+/// offset `x` stands `(p′/r)·x ± (q′/r)·√(r² − x²)` along `v′ = axis′ × n`.
+/// So the discriminant is the round pair's own, and the roots are
+/// `t = ((p cos φ + q sin φ)·cos − (p′/r)·x ± (q′/r)·√(r² − x²))/β`
+/// ([`Lean`]).
 #[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub(crate) struct RuledCylinders<T: Real> {
     /// The ruled wall's axis through the common perpendicular's foot on
     /// it, `u_ref` that perpendicular's unit direction.
     pub(crate) frame: geom::Frame<T>,
-    /// The ruled wall's radius.
+    /// The ruled wall's radius, or its half-width along `n`.
     pub(crate) rho: T,
     /// The partner's.
     pub(crate) r: T,
@@ -687,6 +697,21 @@ pub(crate) struct RuledCylinders<T: Real> {
     /// The ruled wall's curvature arm: the thinner wall's, the lesser
     /// of the two.
     pub(crate) lever: geom_core::Lever<T>,
+    /// What an elliptic wall adds; `None` for two round ones.
+    pub(crate) lean: Option<Lean<T>>,
+}
+
+/// **What an elliptic wall adds to a crossing pair's rulings**
+/// ([`RuledCylinders`]).
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
+pub(crate) struct Lean<T: Real> {
+    /// The ruled wall's `(p, q)`.
+    pub(crate) ruled: (T, T),
+    /// The partner's `(p′/r, q′/r)`.
+    pub(crate) partner: (T, T),
+    /// A bound on the size of either wall's section about its axis, the sum
+    /// of their greater semi-axes.
+    pub(crate) size: T,
 }
 
 impl<T: Real> RuledCylinders<T> {
@@ -716,6 +741,43 @@ impl<T: Real> RuledCylinders<T> {
         (x.abs().from(self.r), x.times(cell.sin))
     }
 
+    /// The ruled wall's offset along `v` over the cell.
+    fn across(&self, cell: &Cell<T>) -> Iv<T> {
+        match self.lean {
+            None => cell.sin.scale(self.rho),
+            Some(Lean { ruled: (p, q), .. }) => cell.cos.scale(p).plus(cell.sin.scale(q)),
+        }
+    }
+
+    /// The slope of [`Self::across`] along the angle.
+    fn across_slope(&self, cell: &Cell<T>) -> Iv<T> {
+        match self.lean {
+            None => cell.cos.scale(self.rho),
+            Some(Lean { ruled: (p, q), .. }) => {
+                cell.sin.scale(T::zero() - p).plus(cell.cos.scale(q))
+            }
+        }
+    }
+
+    /// The numerator of the root on `sheet`, `s` the square root there; and
+    /// its slope, `s` the root's own slope and the offsets their slopes.
+    fn numerator(&self, along: Iv<T>, offset: Iv<T>, s: Iv<T>, sheet: Sheet) -> Iv<T> {
+        match self.lean {
+            None => along.plus(s.scale(sheet.sign())),
+            Some(Lean {
+                partner: (p, q), ..
+            }) => along
+                .plus(offset.scale(T::zero() - p))
+                .plus(s.scale(sheet.sign::<T>() * q)),
+        }
+    }
+
+    /// The size of the two sections about their axes: `ρ + r`, or an
+    /// elliptic pair's own bound.
+    fn sections(&self) -> T {
+        self.lean.map_or(self.rho + self.r, |lean| lean.size)
+    }
+
     /// The `1/β` the roots are divided by.
     fn tilt(&self) -> T {
         T::one() / self.beta
@@ -726,10 +788,20 @@ impl<T: Real> RuledCylinders<T> {
     /// a root's numerator of `ρ + r`, divided by `β`; a ruling nearly
     /// parallel to the partner's axis levers both by `1/|β|`.
     fn charge(&self) -> (T, T) {
-        let size =
-            (self.frame.origin() - Point3::origin()).norm() + self.rho + self.r + self.gap.abs();
+        let sections = self.sections();
+        let size = match self.lean {
+            None => {
+                (self.frame.origin() - Point3::origin()).norm() + self.rho + self.r + self.gap.abs()
+            }
+            Some(_) => (self.frame.origin() - Point3::origin()).norm() + sections + self.gap.abs(),
+        };
+        // An elliptic partner's `p′` and `q′` stand over its half-width, so
+        // the numerator's terms are larger than the sections by that much.
+        let numerator = self.lean.map_or(self.rho + self.r, |lean| {
+            sections + (sections + self.gap.abs()) * (lean.partner.0.abs() + lean.partner.1.abs())
+        });
         // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-        let t = rounding_charge(size + self.rho + self.r) * self.tilt().abs();
+        let t = rounding_charge(size + numerator) * self.tilt().abs();
         // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         (rounding_charge(size), t)
     }
@@ -756,16 +828,18 @@ impl<T: Real> Ruled<T> for RuledCylinders<T> {
 
     fn meeting(&self, cell: &Cell<T>, sheet: Sheet) -> V3<T> {
         let (point, along) = self.charge();
-        let t = cell
-            .sin
-            .scale(self.rho * self.cos)
-            .plus(self.root(cell).scale(sheet.sign()))
+        let turned = match self.lean {
+            None => cell.sin.scale(self.rho * self.cos),
+            Some(_) => self.across(cell).scale(self.cos),
+        };
+        let t = self
+            .numerator(turned, self.x(cell), self.root(cell), sheet)
             .scale(self.tilt())
             .widen(along);
         let f = &self.frame;
         V3::at(f.origin())
             .plus(V3::along(f.u_ref(), cell.cos.scale(self.rho)))
-            .plus(V3::along(f.v_ref(), cell.sin.scale(self.rho)))
+            .plus(V3::along(f.v_ref(), self.across(cell)))
             .plus(V3::along(f.axis(), t))
             .widen(point)
     }
@@ -778,15 +852,18 @@ impl<T: Real> Ruled<T> for RuledCylinders<T> {
         // the root, which levers the numerator's rounding by `ρ/√(r² − x²)`
         // (`|x·sin φ| ≤ ρ + |gap|`, already in `along`'s size).
         let (_, along) = self.charge();
-        let dt = cell
-            .cos
-            .scale(self.rho * self.cos)
-            .plus(ds.scale(sheet.sign()))
+        let turned = match self.lean {
+            None => cell.cos.scale(self.rho * self.cos),
+            Some(_) => self.across_slope(cell).scale(self.cos),
+        };
+        let slid = cell.sin.scale(T::zero() - self.rho);
+        let dt = self
+            .numerator(turned, slid, ds, sheet)
             .scale(self.tilt())
             .widen(along * (T::one() + self.rho / root.lo));
         let f = &self.frame;
-        V3::along(f.u_ref(), cell.sin.scale(T::zero() - self.rho))
-            .plus(V3::along(f.v_ref(), cell.cos.scale(self.rho)))
+        V3::along(f.u_ref(), slid)
+            .plus(V3::along(f.v_ref(), self.across_slope(cell)))
             .plus(V3::along(f.axis(), dt))
     }
 }
@@ -3334,6 +3411,8 @@ pub(crate) const COVERAGE_CELLS_PER_BOX: usize = 1024;
 /// `At² + 2Bt + C` of a ruling `p + t·a`, roots `(−B ± √(B² − AC))/A`:
 /// against a cylinder's axis `(o′, a′)` of radius `r`, with `w = p − o′`,
 /// `A = |a × a′|²`, `B = (w × a′)·(a × a′)`, `C = |w × a′|² − r²`; against
+/// an elliptic one, with `D = diag(1/a, 1/b)` in its section's axes,
+/// `A = |Da|²`, `B = Da·Dw`, `C = |Dw|² − 1`; against
 /// a sphere about `c` of radius `R`, with `w = p − c`, `A = a·a`,
 /// `B = w·a`, `C = w·w − R²`; against a cone from `k` about `d` of
 /// half-angle `α`, with `w = p − k`, `A = (d·a)² − cos²α|a|²`,
@@ -3394,6 +3473,17 @@ pub(crate) fn coverage(
                 (p, along(a))
             })
         }
+        geom::Surface::EllipticCylinder { frame, section } => {
+            let frame = frame_at(frame);
+            let (o, a, u, v) = (frame.origin(), frame.axis(), frame.u_ref(), frame.v_ref());
+            let (semi_u, semi_v) = (lift(section.semi_u()), lift(section.semi_v()));
+            Box::new(move |cell| {
+                let p = V3::at(o)
+                    .plus(V3::along(u, cell.cos.scale(semi_u)))
+                    .plus(V3::along(v, cell.sin.scale(semi_v)));
+                (p, along(a))
+            })
+        }
         geom::Surface::Cone { frame, slope } => {
             let frame = frame_at(frame);
             let (apex, axis, n, m) = (frame.origin(), frame.axis(), frame.u_ref(), frame.v_ref());
@@ -3419,6 +3509,22 @@ pub(crate) fn coverage(
                 let (wb, ab) = (p.less(q).cross(b), a.cross(b));
                 let qc = wb.dot(wb).shift(Interval::zero() - r.powi(2));
                 [ab.dot(ab), wb.dot(ab), qc]
+            })
+        }
+        geom::Surface::EllipticCylinder { frame, section } => {
+            let frame = frame_at(frame);
+            let (q, u, v) = (frame.origin(), frame.u_ref(), frame.v_ref());
+            let [ku, kv] =
+                [section.semi_u(), section.semi_v()].map(|s| Interval::one() / lift(s).powi(2));
+            Box::new(move |p, a| {
+                let w = p.less(q);
+                let (wu, wv, au, av) = (w.toward(u), w.toward(v), a.toward(u), a.toward(v));
+                let form = |x: Iv<Interval>, y: Iv<Interval>| x.scale(ku).plus(y.scale(kv));
+                [
+                    form(au.square(), av.square()),
+                    form(wu.times(au), wv.times(av)),
+                    form(wu.square(), wv.square()).shift(Interval::zero() - Interval::one()),
+                ]
             })
         }
         geom::Surface::Sphere {

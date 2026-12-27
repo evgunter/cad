@@ -724,13 +724,15 @@ pub(in crate::boolean) fn index(k: usize) -> u32 {
 /// refusal it earns is pair-scoped like every other kind's, naming
 /// `SurfaceKind::Approx` in the germ pair.
 ///
-/// **An elliptic cylinder is on it against a plane alone.** Its section
-/// with a plane is a section value and a straight edge meets it by
-/// certified roots; its section with a curved surface
+/// **An elliptic cylinder is on it against a plane and a cylinder of
+/// either kind.** Those sections are section values, and a straight edge
+/// meets the wall by certified roots. A cylinder on a parallel axis has no
+/// section with it yet
+/// (`work/lathe/two-elliptic-cylinders-on-parallel-axes-have-no-section.md`),
+/// which the section table says of the pair. Its section with any other
+/// curved surface
 /// (`work/lathe/an-elliptic-cylinder-has-no-section-with-a-curved-surface.md`)
-/// and with another elliptic one
-/// (`work/lathe/two-elliptic-cylinders-on-parallel-axes-have-no-section.md`)
-/// is not built, so the pair refuses here and no later door is asked of
+/// is not built, so that pair refuses here and no later door is asked of
 /// it.
 ///
 /// The answer is the pair's, whichever kind is named first. Which of the two
@@ -745,7 +747,7 @@ pub(super) fn wants_an_arm(kind: geom::SurfaceKind, other: geom::SurfaceKind) ->
     use geom::SurfaceKind as K;
     match kind {
         K::Plane | K::Cylinder | K::Sphere | K::Torus | K::Cone | K::Nurbs => false,
-        K::EllipticCylinder => other != K::Plane,
+        K::EllipticCylinder => !matches!(other, K::Plane | K::Cylinder | K::EllipticCylinder),
         K::Spheroid | K::Spindle | K::Approx => true,
     }
 }

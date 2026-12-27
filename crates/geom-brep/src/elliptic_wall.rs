@@ -69,6 +69,19 @@ impl<S: Real> Wall<S> {
         (at_mid - slope, at_mid + slope + bend)
     }
 
+    /// **A lower bound on `p`'s distance from the wall**
+    /// ([`crate::implicit::elliptic_distance_floor`]).
+    pub(crate) fn point_floor(&self, p: Point3<S>) -> S {
+        let w = p - self.origin;
+        let [a, b] = self.semi_axes;
+        let [x, y] = [0, 1].map(|i| w.dot(self.axes[i]) / self.semi_axes[i]);
+        crate::implicit::elliptic_reach(
+            (x.powi(2) + y.powi(2) - S::one()).abs(),
+            (x / a).powi(2) + (y / b).powi(2),
+            a.min(b),
+        )
+    }
+
     /// The range of signed distances from the wall, positive outside, that
     /// a range of `Q` holds (module docs).
     fn distances(&self, (lo, hi): (S, S)) -> (S, S) {

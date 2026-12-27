@@ -147,7 +147,9 @@ pub use closed_door::{ClosedDoor, ClosedSection, DoorReach};
 pub use cone_torus::{ApexContact, ConeTorusPose, ConeTorusRefusal, KtQuestion, KtStance};
 pub use cones::{ConeDecision, ConeRead, ConeRuledPose, ConeStance};
 pub use conic_pairs::{PlaneCylinderPose, PlaneEllipticPose, PlaneSpherePose, SphereSpherePose};
-pub use cylinders::{CcDecision, CcNode, CcStance, CylinderCylinderPose, RegionPlacement};
+pub use cylinders::{
+    CcDecision, CcNode, CcStance, CylinderCylinderPose, RegionPlacement, Silhouette,
+};
 pub use door_value::{DoorForm, DoorPose};
 pub use gap::Gap;
 pub use plane_cone::PlaneConePose;
@@ -1401,7 +1403,7 @@ pub enum PairPose<T: Real> {
     ConeTorus(ConeTorusPose<T>),
     /// Plane × torus, tilted against the axis.
     PlaneTorus(PlaneTorusPose<T>),
-    /// Cylinder × cylinder.
+    /// Cylinder × cylinder, either of them round or elliptic.
     CylinderCylinder(CylinderCylinderPose<T>),
     /// A cone and a cylinder.
     ConeCylinder(ConeRuledPose<T>),
@@ -1858,7 +1860,7 @@ fn arm(ka: SurfaceKind, kb: SurfaceKind) -> Arm {
         (Torus, Torus) => Arm::TorusTorus,
         (Cone, Torus) | (Torus, Cone) => Arm::ConeTorus,
         (Plane, Torus) | (Torus, Plane) => Arm::PlaneTorus,
-        (Cylinder, Cylinder) => Arm::CylinderCylinder,
+        (Cylinder | EllipticCylinder, Cylinder | EllipticCylinder) => Arm::CylinderCylinder,
         (Cone, Cylinder | Cone) | (Cylinder, Cone) => Arm::ConeRuled,
         (Cone, Sphere) | (Sphere, Cone) => Arm::ConeSphere,
         (Plane, Sphere) | (Sphere, Plane) => Arm::PlaneSphere,
@@ -1874,15 +1876,10 @@ fn arm(ka: SurfaceKind, kb: SurfaceKind) -> Arm {
             Arm::Unlaned("spindle×any")
         }
         (Plane, EllipticCylinder) | (EllipticCylinder, Plane) => Arm::PlaneElliptic,
-        (
-            EllipticCylinder,
-            Cylinder | EllipticCylinder | Cone | Sphere | Spheroid | Torus | Spindle | Nurbs
-            | Approx,
-        )
-        | (
-            Cylinder | Cone | Sphere | Spheroid | Torus | Spindle | Nurbs | Approx,
-            EllipticCylinder,
-        ) => Arm::Unlaned("elliptic cylinder×curved"),
+        (EllipticCylinder, Cone | Sphere | Spheroid | Torus | Spindle | Nurbs | Approx)
+        | (Cone | Sphere | Spheroid | Torus | Spindle | Nurbs | Approx, EllipticCylinder) => {
+            Arm::Unlaned("elliptic cylinder×curved")
+        }
         (
             Spheroid,
             Plane | Cylinder | Cone | Sphere | Spheroid | Torus | Spindle | Nurbs | Approx,
@@ -1996,7 +1993,7 @@ pub fn builds(a: SurfaceKind, b: SurfaceKind) -> bool {
 /// side enters the section through its implicit residual where the ℝ³
 /// tube and exhaustion enclose it
 /// ([`crate::ssi::enclose::has_implicit_enclosure`]: a plane, a
-/// cylinder, a sphere, a cone, a torus), else through its chart. So
+/// cylinder of either kind, a sphere, a cone, a torus), else through its chart. So
 /// "traced in ℝ³" means exactly that both sides have a residual
 /// enclosure, and the roster is read from there rather than kept here:
 /// a kind gains the region the day it gains its enclosure, and not
