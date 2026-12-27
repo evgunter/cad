@@ -189,13 +189,13 @@ pub type MemberFace = (usize, FaceKey);
 /// whole group, held or not: a list that missed one that it holds would
 /// keep that member's verdict from the step.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct MemberLineage {
+pub(in crate::boolean) struct MemberLineage {
     faces: BTreeMap<FaceKey, BTreeSet<MemberFace>>,
 }
 
 impl MemberLineage {
     /// The lineage of member `member`'s own body: each face its own.
-    pub(crate) fn of_member<T: Real>(member: usize, body: &Body<T>) -> Self {
+    pub(in crate::boolean) fn of_member<T: Real>(member: usize, body: &Body<T>) -> Self {
         Self {
             faces: body
                 .faces()

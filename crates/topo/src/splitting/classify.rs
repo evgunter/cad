@@ -1080,7 +1080,6 @@ mod tests {
     /// Either side, either normal, over the ε a run at that K admits.
     #[test]
     fn a_graze_side_is_read_on_its_far_extreme_and_a_belly_in_the_gap_keeps_its_margin() {
-        use crate::boolean::refusal_routes::{BooleanDecision, DeclarationRead};
         let circle = |radius: f64, centre: f64| {
             geom::Curve3::Ellipse(geom::Ellipse::new(
                 geom::Frame::new(
@@ -1162,11 +1161,8 @@ mod tests {
                             .ends_with(&format!(". Recourse: {}", geom_core::SPLIT_PLANE_RECOURSE)),
                     "{label}: the split's lever: {split}"
                 );
-                let boolean = crate::BooleanError::escalated_on(
-                    BooleanDecision::of_plane_coincidence(DeclarationRead::Moot),
-                    diag,
-                )
-                .render(geom_brep::recourse::Reading::Build);
+                let boolean = crate::boolean::undecided_on_a_plane(diag)
+                    .render(geom_brep::recourse::Reading::Build);
                 assert!(
                     boolean.contains("if this gap is intended, tighten the tolerance below")
                         && !boolean.contains("unreadable"),

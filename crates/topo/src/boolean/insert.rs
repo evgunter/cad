@@ -263,7 +263,7 @@ impl<V: Copy + 'static> Drop for Restore<V> {
 /// and returns how many reductions inside [`ops_under_test`] held two
 /// crossing pairs at one vertex: what the results must not depend on.
 #[cfg(any(test, feature = "test-support"))]
-pub(crate) fn with_vertex_pairs_reversed<R>(f: impl FnOnce() -> R) -> (R, usize) {
+pub(in crate::boolean) fn with_vertex_pairs_reversed<R>(f: impl FnOnce() -> R) -> (R, usize) {
     let _restore = Restore {
         cell: &REVERSED,
         prior: REVERSED.replace(Some(0)),
@@ -275,7 +275,7 @@ pub(crate) fn with_vertex_pairs_reversed<R>(f: impl FnOnce() -> R) -> (R, usize)
 /// Runs `f` as the ops a row tests, apart from the booleans that built
 /// their operands: [`with_vertex_pairs_reversed`] counts only these.
 #[cfg(any(test, feature = "test-support"))]
-pub(crate) fn ops_under_test<R>(f: impl FnOnce() -> R) -> R {
+pub(in crate::boolean) fn ops_under_test<R>(f: impl FnOnce() -> R) -> R {
     let _restore = Restore {
         cell: &UNDER_TEST,
         prior: UNDER_TEST.replace(true),

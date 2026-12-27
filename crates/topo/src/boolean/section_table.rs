@@ -158,9 +158,9 @@ struct PairKey {
 /// A germ's place on its section: its site's foot, and whether it leaves
 /// that foot toward increasing parameter ([`SectionTable::germ_foot`]).
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct GermFoot<T: Real> {
-    pub(crate) foot: SiteFoot<T>,
-    pub(crate) up: bool,
+pub(in crate::boolean) struct GermFoot<T: Real> {
+    pub(in crate::boolean) foot: SiteFoot<T>,
+    pub(in crate::boolean) up: bool,
 }
 
 /// **Which lane read a germ's foot** ([`SectionTable::germ_foot`]): the
@@ -182,7 +182,7 @@ type HeldFoot<T> = (FootLane, Result<GermFoot<T>, FootRefusal>);
 
 /// Why a germ has no place on its section.
 #[derive(Clone, Debug)]
-pub(crate) enum FootRefusal {
+pub(in crate::boolean) enum FootRefusal {
     /// The site's own reading.
     Site(SiteRefusal),
     /// The germ's heading along its component, undecided.
@@ -237,7 +237,7 @@ pub(super) fn sectionless(why: &SectionError) -> CandidateRead {
 
 /// **The section table** (module docs).
 #[derive(Debug)]
-pub(crate) struct SectionTable<T: crate::props::AtRestPolicy> {
+pub(in crate::boolean) struct SectionTable<T: crate::props::AtRestPolicy> {
     pairs: BTreeMap<PairKey, Held<T>>,
     lane: Option<T::SsiLane>,
     region: Option<ExtentBall<T>>,
@@ -251,7 +251,7 @@ pub(crate) struct SectionTable<T: crate::props::AtRestPolicy> {
 /// it was made with, so one table holds one band
 /// ([`SectionTable::reader`]); [`Self::finish`] hands the table on.
 #[derive(Debug)]
-pub(crate) struct SectionReader<T: crate::props::AtRestPolicy> {
+pub(in crate::boolean) struct SectionReader<T: crate::props::AtRestPolicy> {
     table: SectionTable<T>,
     band: Band,
 }
@@ -278,7 +278,7 @@ impl<T: crate::props::AtRestPolicy> SectionReader<T> {
     /// corners they share handed in, which the guard reads and the table
     /// does not, and the guard refuses a held spline pair rather than
     /// read it.
-    pub(crate) fn read(
+    pub(in crate::boolean) fn read(
         &mut self,
         (ka, sa): (SurfaceKey, &geom::Surface<T>),
         (kb, sb): (SurfaceKey, &geom::Surface<T>),
@@ -312,7 +312,7 @@ impl<T: crate::props::AtRestPolicy> SectionReader<T> {
     }
 
     /// The table read.
-    pub(crate) fn finish(self) -> SectionTable<T> {
+    pub(in crate::boolean) fn finish(self) -> SectionTable<T> {
         self.table
     }
 }
@@ -320,7 +320,7 @@ impl<T: crate::props::AtRestPolicy> SectionReader<T> {
 impl<T: crate::props::AtRestPolicy> SectionTable<T> {
     /// The reader of a table that classifies every pair at `band`, the
     /// operation's, and carries through `lane`.
-    pub(crate) fn reader(
+    pub(in crate::boolean) fn reader(
         lane: Option<T::SsiLane>,
         region: Option<ExtentBall<T>>,
         band: Band,
@@ -339,7 +339,7 @@ impl<T: crate::props::AtRestPolicy> SectionTable<T> {
     /// **The region a pair of `sa` and `sb` is read over** (C3, C5): the
     /// operation's, for a pair traced in ℝ³
     /// ([`geom_brep::pair_section::traced_in_r3`]), and none otherwise.
-    pub(crate) fn region_for(
+    pub(in crate::boolean) fn region_for(
         &self,
         sa: &geom::Surface<T>,
         sb: &geom::Surface<T>,
@@ -354,7 +354,7 @@ impl<T: crate::props::AtRestPolicy> SectionTable<T> {
     /// meets and the table lacks is one the door never read; a
     /// sweep-only door's table (`Default`) reads none, and its pairs keep
     /// the routes that read their surfaces.
-    pub(crate) fn unheld_is_desync(&self) -> bool {
+    pub(in crate::boolean) fn unheld_is_desync(&self) -> bool {
         self.at_a_door
     }
 
@@ -371,7 +371,7 @@ impl<T: crate::props::AtRestPolicy> SectionTable<T> {
     /// The section held for A's face `fa` against B's `fb`, by their
     /// surfaces' keys in `a` and `b`. `None` where the table holds no
     /// section for the pair: its kinds are read elsewhere.
-    pub(crate) fn held(
+    pub(in crate::boolean) fn held(
         &self,
         a: (&Body<T>, FaceKey),
         b: (&Body<T>, FaceKey),
@@ -405,7 +405,7 @@ impl<T: crate::props::AtRestPolicy> SectionTable<T> {
     /// first read, at the band the pair was read at: `None` where the
     /// table holds no section for the pair, the section's own refusal
     /// beside the carrying's.
-    pub(crate) fn carried(
+    pub(in crate::boolean) fn carried(
         &self,
         a: (&Body<T>, FaceKey),
         b: (&Body<T>, FaceKey),
@@ -434,7 +434,7 @@ impl<T: crate::props::AtRestPolicy> SectionTable<T> {
     /// reads it once per component, from the section and its sites alone
     /// (`join::carried_seats`), before any chord is cut, so the seat held
     /// is the one every later ask names, whichever segment asks first.
-    pub(crate) fn seated(
+    pub(in crate::boolean) fn seated(
         &self,
         a: (&Body<T>, FaceKey),
         b: (&Body<T>, FaceKey),
@@ -531,7 +531,7 @@ impl<T: crate::props::AtRestPolicy> SectionTable<T> {
 /// Why a held pair's section is not carried: the section's own refusal,
 /// or the carrying's.
 #[derive(Clone, Copy, Debug)]
-pub(crate) enum Uncarried<'t> {
+pub(in crate::boolean) enum Uncarried<'t> {
     /// The pair's section refused at the glue door.
     Section(&'t SectionError),
     /// The section did not carry, or a component did not seat.

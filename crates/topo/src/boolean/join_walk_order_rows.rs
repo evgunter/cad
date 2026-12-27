@@ -3,7 +3,7 @@
 //! pair the section table carries by their foot parameters' travel along
 //! the carried component ([`along_facing`], through [`along_sign`]); the
 //! split pairs a curved face's crossings in walk order
-//! ([`crate::splitting::join::conic_pairs_of_sites`], the eccentric
+//! ([`crate::splitting::conic_pairs_of_sites`], the eccentric
 //! anomaly through `sort_along_runs`). Each row feeds one set of sites on
 //! one conic to both, walking it either way, and asks for one cyclic
 //! order. The conics are the section value's own: a circle on a sphere
@@ -170,8 +170,8 @@ fn lanes(
         })
         .collect();
     let split_conic = crate::chord_join::section_conic(conic.clone()).unwrap();
-    let split = crate::splitting::join::conic_pairs_of_sites(wall, &split_conic, &input, band())
-        .map(|pairs| {
+    let split =
+        crate::splitting::conic_pairs_of_sites(wall, &split_conic, &input, band()).map(|pairs| {
             let walked: Vec<usize> = pairs
                 .iter()
                 .flat_map(|&(a, b)| [slots[a], slots[b]])

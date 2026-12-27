@@ -217,7 +217,7 @@ mod glued_pair_rows;
 mod holdings;
 #[cfg(test)]
 mod holdings_rows;
-pub(crate) mod insert;
+pub(in crate::boolean) mod insert;
 mod join;
 mod join_stage;
 #[cfg(any(test, feature = "test-support"))]
@@ -231,7 +231,7 @@ mod overlap;
 #[cfg(test)]
 mod overlap_touch_rows;
 mod point_touch;
-pub(crate) mod section_cert;
+pub(in crate::boolean) mod section_cert;
 mod section_table;
 #[cfg(test)]
 mod section_unbuilt_rows;
@@ -241,9 +241,9 @@ mod shared_run_rows;
 mod spline_join_fixtures;
 mod spline_known;
 #[cfg(any(test, feature = "test-support"))]
-pub(crate) use ops::{ChartCache, section_report};
+pub(in crate::boolean) use ops::{ChartCache, section_report};
 #[cfg(any(test, feature = "test-support"))]
-pub(crate) use ops::{
+pub(in crate::boolean) use ops::{
     no_crossings_certificates, no_crossings_section_report, no_event_section_report,
 };
 mod material;
@@ -257,15 +257,20 @@ mod plane_cone_carried_rows;
 mod plane_torus_carried_rows;
 #[cfg(test)]
 mod r2_probes;
-pub(crate) mod recl;
-pub(crate) mod reduce;
-pub(crate) mod refusal_routes;
+pub(in crate::boolean) mod recl;
+pub(in crate::boolean) mod reduce;
+pub(in crate::boolean) mod refusal_routes;
+// Rows outside the engine read these.
 use refusal_routes::loop_turn_refused;
 pub use refusal_routes::{
     AskedReading, BooleanDecision, Coincide, CrossingDecision, DeclarationRead, EndAtFace,
     LeverArm, SectorRung, SelfCheck, Settling, SphereQuestion, WallRung,
 };
-pub(crate) mod sectors;
+#[cfg(test)]
+pub(crate) use refusal_routes::{corner_words, undecided_on_a_plane};
+#[cfg(test)]
+pub(crate) use section_cert::section_cert_rows::torus_sheet;
+pub(in crate::boolean) mod sectors;
 mod shell_witness;
 mod site;
 mod slit;
@@ -277,10 +282,10 @@ pub mod tables;
 #[cfg(test)]
 mod torn_hop_rows;
 pub mod trace;
-pub(crate) mod vtxfac;
+pub(in crate::boolean) mod vtxfac;
 #[cfg(test)]
 mod working_set_rows;
-pub(crate) mod zip;
+pub(in crate::boolean) mod zip;
 
 use geom_core::decision::Escalation;
 use geom_core::{
@@ -1551,7 +1556,7 @@ impl SideCode {
     /// The side of a face's plane the code reads, as a cone is given it
     /// ([`crate::link::Cone::reads_given`]): out of the material, in
     /// front of the face, positive.
-    pub(crate) fn plane_side(self) -> Sign {
+    pub(in crate::boolean) fn plane_side(self) -> Sign {
         match self {
             Self::In => Sign::Negative,
             Self::On => Sign::Zero,
@@ -1746,18 +1751,18 @@ pub struct TangentFaces {
 /// end. In split order, these rows are the lineage a carried
 /// `(vertex, edge)` record follows onto the piece it rests on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct EdgeSplit {
+pub(in crate::boolean) struct EdgeSplit {
     /// The operand whose clone was split.
-    pub(crate) operand: Operand,
+    pub(in crate::boolean) operand: Operand,
     /// The split edge, which keeps the leading piece.
-    pub(crate) parent: crate::entity::EdgeKey,
+    pub(in crate::boolean) parent: crate::entity::EdgeKey,
     /// The vertex the split minted.
-    pub(crate) vertex: VertexKey,
+    pub(in crate::boolean) vertex: VertexKey,
     /// The trailing piece.
-    pub(crate) child: crate::entity::EdgeKey,
+    pub(in crate::boolean) child: crate::entity::EdgeKey,
     /// The cell of the other operand's clone whose crossing minted
     /// `vertex`: the face, edge or vertex the split edge met there.
-    pub(crate) by: Cell,
+    pub(in crate::boolean) by: Cell,
 }
 
 /// **A vertex of one operand decided inside an edge of the other**
@@ -1780,7 +1785,7 @@ pub(in crate::boolean) struct Landed {
 /// its child, so the rows cannot cycle, and the walk from a piece back to
 /// the operand edge it lies on ([`Self::root`]) ends.
 #[derive(Clone, Debug)]
-pub(crate) struct Mints {
+pub(in crate::boolean) struct Mints {
     splits: [crate::lineage::EdgeSplits; 2],
     /// The cell of the other operand whose crossing minted each vertex a
     /// split minted on an operand's edge ([`EdgeSplit::by`]).
@@ -1792,7 +1797,7 @@ pub(crate) struct Mints {
 /// How many splits of one operand's clone [`Mints`] held at a moment
 /// ([`Mints::mark`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct SplitMark(usize);
+pub(in crate::boolean) struct SplitMark(usize);
 
 impl Default for Mints {
     fn default() -> Self {
@@ -1816,7 +1821,10 @@ impl Mints {
     ///
     /// The division list's refusal where `split`'s child is not one the
     /// split minted: an earlier split names it.
-    pub(crate) fn push(&mut self, split: EdgeSplit) -> Result<(), crate::lineage::RowRefusal> {
+    pub(in crate::boolean) fn push(
+        &mut self,
+        split: EdgeSplit,
+    ) -> Result<(), crate::lineage::RowRefusal> {
         let side = split.operand.index();
         self.splits[side].push((split.parent, split.vertex, split.child))?;
         self.by[side].insert(split.vertex, split.by);
@@ -1856,7 +1864,7 @@ impl Mints {
     /// The edge of `operand`'s input the piece `edge` of its clone lies
     /// on: read back through every split, each child to the parent it was
     /// split from. Total, since the rows cannot cycle.
-    pub(crate) fn root(
+    pub(in crate::boolean) fn root(
         &self,
         operand: Operand,
         edge: crate::entity::EdgeKey,
@@ -1875,12 +1883,17 @@ impl Mints {
     }
 
     /// Records `v`, minted inside face `face` of `operand`'s clone.
-    pub(crate) fn push_in_face(&mut self, operand: Operand, v: VertexKey, face: FaceKey) {
+    pub(in crate::boolean) fn push_in_face(
+        &mut self,
+        operand: Operand,
+        v: VertexKey,
+        face: FaceKey,
+    ) {
         self.in_faces[operand.index()].push((v, face));
     }
 
     /// The face of `operand`'s clone `v` was minted inside, where it was.
-    pub(crate) fn minted_in(&self, operand: Operand, v: VertexKey) -> Option<FaceKey> {
+    pub(in crate::boolean) fn minted_in(&self, operand: Operand, v: VertexKey) -> Option<FaceKey> {
         self.in_faces[operand.index()]
             .iter()
             .find(|&&(w, _)| w == v)
@@ -1888,7 +1901,7 @@ impl Mints {
     }
 
     /// The edge of `operand`'s clone a split minted `v` on, where one did.
-    pub(crate) fn minted_on(
+    pub(in crate::boolean) fn minted_on(
         &self,
         operand: Operand,
         v: VertexKey,
@@ -1900,20 +1913,20 @@ impl Mints {
 
     /// The cell of the other operand's clone whose crossing minted `v`
     /// on an edge of `operand`'s, where a split minted it.
-    pub(crate) fn minted_by(&self, operand: Operand, v: VertexKey) -> Option<Cell> {
+    pub(in crate::boolean) fn minted_by(&self, operand: Operand, v: VertexKey) -> Option<Cell> {
         self.by[operand.index()].get(&v).copied()
     }
 
     /// Where `operand`'s splits stand now: [`Self::pieces_since`] reads
     /// the splits made after it.
-    pub(crate) fn mark(&self, operand: Operand) -> SplitMark {
+    pub(in crate::boolean) fn mark(&self, operand: Operand) -> SplitMark {
         SplitMark(self.splits[operand.index()].rows().len())
     }
 
     /// The pieces of `edge` as it stood at `mark`, in order along it: the
     /// pieces `operand`'s splits made since cut it into, and the vertices
     /// they minted on it ([`crate::lineage::split_pieces`]).
-    pub(crate) fn pieces_since(
+    pub(in crate::boolean) fn pieces_since(
         &self,
         operand: Operand,
         edge: crate::entity::EdgeKey,
@@ -2509,7 +2522,7 @@ impl<T: Real> GivenDecision<T> {
     }
 
     /// The class the decision glues under.
-    pub(crate) fn class(&self) -> GlueClass {
+    pub(in crate::boolean) fn class(&self) -> GlueClass {
         match self {
             Self::Rest { .. } => GlueClass::Rest,
             Self::Continuation { .. } => GlueClass::Continuation,
@@ -2534,25 +2547,26 @@ impl<T: Real> GivenDecision<T> {
 /// pairs it was given (a fold step of [`nary`]), in arena keys, each
 /// pair under the class its relation makes it.
 #[derive(Clone, Debug)]
-pub(crate) struct Glue<T: geom_brep::ScalarLanes> {
+pub(in crate::boolean) struct Glue<T: geom_brep::ScalarLanes> {
     /// Cross-operand glued face pairs, each with its class:
     /// classification treats a `Rest` or continuation pair's carriers as
     /// the same carrier ([`mod@geom_brep::carrier_eq`] rung 2), and the result's
     /// merge stage glues the pair's surviving coplanar-adjacent
     /// material (N3 `Merged`).
-    pub(crate) pairs: Vec<GluedPair<T>>,
+    pub(in crate::boolean) pairs: Vec<GluedPair<T>>,
     /// Operand A's records, carried.
-    pub(crate) records_a: OperandRecords,
+    pub(in crate::boolean) records_a: OperandRecords,
     /// Operand B's records, carried.
-    pub(crate) records_b: OperandRecords,
+    pub(in crate::boolean) records_b: OperandRecords,
     /// Each operand's solids, A's then B's: the solid each face lies in,
     /// where the operand holds two or more, and nothing where it holds one.
     /// The pipeline reads an operand as one solid, so this is what says
     /// which of its pieces a face of the result came from ([`ops::CameFrom`]).
-    pub(crate) solids: [std::collections::BTreeMap<FaceKey, crate::entity::SolidKey>; 2],
+    pub(in crate::boolean) solids:
+        [std::collections::BTreeMap<FaceKey, crate::entity::SolidKey>; 2],
     /// Whether the operation decides its own coincidences or is given
     /// them ([`Verdicts`]).
-    pub(crate) verdicts: Verdicts,
+    pub(in crate::boolean) verdicts: Verdicts,
 }
 
 /// **Where a boolean's coincidence verdicts come from.** An operation
@@ -2562,7 +2576,7 @@ pub(crate) struct Glue<T: geom_brep::ScalarLanes> {
 /// (DM4), handed in ([`Verdicts::Given`]): a fold step decides no
 /// carrier pair again.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum Verdicts {
+pub(in crate::boolean) enum Verdicts {
     /// The operation decides its coincidences.
     #[default]
     Decided,
@@ -2585,7 +2599,7 @@ impl<T: geom_brep::ScalarLanes> Glue<T> {
     }
 
     /// Nothing glued and nothing carried.
-    pub(crate) fn none() -> Self {
+    pub(in crate::boolean) fn none() -> Self {
         Self {
             pairs: Vec::new(),
             records_a: OperandRecords::default(),
@@ -2676,11 +2690,11 @@ enum Origin<T: geom_brep::ScalarLanes> {
 /// ([`GlueVerdict::decision`]). Its class is its decision's
 /// ([`Self::class`]).
 #[derive(Clone, Debug)]
-pub(crate) struct GluedPair<T: geom_brep::ScalarLanes = f64> {
+pub(in crate::boolean) struct GluedPair<T: geom_brep::ScalarLanes = f64> {
     /// The A-operand face.
-    pub(crate) a: FaceKey,
+    pub(in crate::boolean) a: FaceKey,
     /// The B-operand face.
-    pub(crate) b: FaceKey,
+    pub(in crate::boolean) b: FaceKey,
     /// What decided the pair.
     origin: Origin<T>,
 }
@@ -2689,7 +2703,7 @@ impl<T: geom_brep::ScalarLanes> GluedPair<T> {
     /// A glued pair under `class` with no decision: an index row of a
     /// test the declaration door never reads.
     #[cfg(test)]
-    pub(crate) fn new(a: FaceKey, b: FaceKey, class: impl Into<GlueClass>) -> Self {
+    pub(in crate::boolean) fn new(a: FaceKey, b: FaceKey, class: impl Into<GlueClass>) -> Self {
         Self {
             a,
             b,
@@ -2698,7 +2712,7 @@ impl<T: geom_brep::ScalarLanes> GluedPair<T> {
     }
 
     /// The coincidence the pair glues as.
-    pub(crate) fn class(&self) -> GlueClass {
+    pub(in crate::boolean) fn class(&self) -> GlueClass {
         match self.origin {
             Origin::Decided(Glued::OneCarrier { ref verdict, .. } | Glued::Parted(ref verdict)) => {
                 GlueClass::one_carrier(verdict.aligned())
@@ -2779,7 +2793,7 @@ impl<T: geom_brep::ScalarLanes> GluedPair<T> {
     /// relation, or the witness lane does not certify the tangency.
     #[cfg(test)]
     #[allow(clippy::panic)]
-    pub(crate) fn read(
+    pub(in crate::boolean) fn read(
         (a, fa): (&Body<T>, FaceKey),
         (b, fb): (&Body<T>, FaceKey),
         class: GlueClass,
@@ -2818,7 +2832,7 @@ impl<T: geom_brep::ScalarLanes> GluedPair<T> {
 
     /// A one-carrier pair the glue door decided: the face-pair door's
     /// verdict on the two faces.
-    pub(crate) fn one_carrier(
+    pub(in crate::boolean) fn one_carrier(
         a: FaceKey,
         b: FaceKey,
         verdict: SameCarrier<T>,
@@ -2856,7 +2870,7 @@ impl<T: geom_brep::ScalarLanes> GluedPair<T> {
 
     /// Whether `row` restates this given pair's decision, as a fold step
     /// records it: its two faces, its class's relation, its margin.
-    pub(crate) fn restated_by(&self, row: &crate::Coincidence) -> bool {
+    pub(in crate::boolean) fn restated_by(&self, row: &crate::Coincidence) -> bool {
         self.given().is_some_and(|decision| {
             row.face_pair() == Some((self.a, self.b))
                 && row.relation == decision.class().relation()
@@ -2880,7 +2894,7 @@ impl<T: geom_brep::ScalarLanes> GluedPair<T> {
 /// become silent last-write-wins the day the op grew a second class
 /// arm.)
 #[derive(Debug)]
-pub(crate) struct GluedPairs<T: crate::props::AtRestPolicy> {
+pub(in crate::boolean) struct GluedPairs<T: crate::props::AtRestPolicy> {
     map: std::collections::BTreeMap<(FaceKey, FaceKey), GlueClass>,
     /// What the declaration door VERIFIED, `(A face, B face)`.
     verified: VerifiedGlue<T>,
@@ -2898,7 +2912,7 @@ pub(crate) struct GluedPairs<T: crate::props::AtRestPolicy> {
     /// ([`Self::build`]) refuses a pair whose extent does not read.
     extent: std::collections::BTreeMap<(FaceKey, FaceKey), carrier_pair::PairExtent<T>>,
     /// The operation's section table ([`section_table`]).
-    pub(crate) sections: section_table::SectionTable<T>,
+    pub(in crate::boolean) sections: section_table::SectionTable<T>,
 }
 
 impl<T: crate::props::AtRestPolicy> Default for GluedPairs<T> {
@@ -2916,7 +2930,7 @@ impl<T: crate::props::AtRestPolicy> Default for GluedPairs<T> {
 /// The refusal of a declared face whose consumed extent cannot be read
 /// ([`carrier_pair::PairUnread::Extent`]), at rest: an input condition, named
 /// by the operand whose face it is.
-pub(crate) fn unreadable_extent(face: geom_brep::PairSide) -> BooleanError {
+pub(in crate::boolean) fn unreadable_extent(face: geom_brep::PairSide) -> BooleanError {
     BooleanError::InvalidInput {
         operand: face.of(Operand::BOTH),
         what: crate::merge_faces::extent_unread!("a glued face's"),
@@ -2979,7 +2993,7 @@ fn unglued_corner(
 /// not finite. Every door of the Boolean that reads a
 /// [`CoincidenceMeasure`] takes poison through here.
 #[cfg(any(test, feature = "test-support", feature = "sweep-testing"))]
-pub(crate) fn readable_coincidence(
+pub(in crate::boolean) fn readable_coincidence(
     coincidence: CoincidenceMeasure,
     pair: [(Operand, FaceKey); 2],
 ) -> Result<Indeterminate, BooleanError> {
@@ -3086,7 +3100,7 @@ fn tangency_certifies_side(parent: geom::SurfaceKind, partner: geom::SurfaceKind
 /// against a target face's: which closed side of the target's implicit
 /// residual ([`geom_brep::implicit_residual`]) holds it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum CoverSide {
+pub(in crate::boolean) enum CoverSide {
     /// One carrier: the parent lies ON the target's carrier, residual ≡ 0.
     On,
     /// One closed side, of this sign: read off the parent face's
@@ -3102,7 +3116,7 @@ impl CoverSide {
     /// `sign` is consistent with the certificate: on the carrier always,
     /// off it only on the certified side. A point on the other side is a
     /// crossing the certificate rules out, so it keeps its door.
-    pub(crate) fn admits(self, sign: Sign) -> bool {
+    pub(in crate::boolean) fn admits(self, sign: Sign) -> bool {
         match (self, sign) {
             (_, Sign::Zero) => true,
             (Self::Off(side), sign) => side == sign,
@@ -3230,7 +3244,7 @@ fn side_of_all<T: Decide>(
 /// What [`verify_glued_contacts`] certified, per declared pair
 /// `(A face, B face)`: the certificates, not the claims.
 #[derive(Debug)]
-pub(crate) struct VerifiedGlue<T: geom_brep::ScalarLanes> {
+pub(in crate::boolean) struct VerifiedGlue<T: geom_brep::ScalarLanes> {
     /// `Rest` and continuation pairs the face-pair door decided ONE
     /// carrier, each with that verdict, and the pairs a fold step was
     /// given one carrier.
@@ -3238,7 +3252,7 @@ pub(crate) struct VerifiedGlue<T: geom_brep::ScalarLanes> {
         std::collections::BTreeMap<(FaceKey, FaceKey), OneCarrierGlue<T>>,
     /// Tangencies the witness lane verified, with what the cover reads
     /// of each.
-    pub(crate) tangent: std::collections::BTreeMap<(FaceKey, FaceKey), TangentCert>,
+    pub(in crate::boolean) tangent: std::collections::BTreeMap<(FaceKey, FaceKey), TangentCert>,
     /// Rim junctions the glue door glued, with what their readers read
     /// of each.
     pub(in crate::boolean) junction:
@@ -3246,7 +3260,7 @@ pub(crate) struct VerifiedGlue<T: geom_brep::ScalarLanes> {
     /// The verified tangencies whose locus runs through both faces'
     /// interiors: the reduction's face–face rows
     /// ([`OperandRecords::face_face`]).
-    pub(crate) touches: Vec<GluedTouch>,
+    pub(in crate::boolean) touches: Vec<GluedTouch>,
     /// The point touches the door decided ([`point_touch`]), each with
     /// where its point lies: the pairs the section certificates answer
     /// without their section. One both faces hold is a row of
@@ -3255,7 +3269,8 @@ pub(crate) struct VerifiedGlue<T: geom_brep::ScalarLanes> {
         std::collections::BTreeMap<(FaceKey, FaceKey), point_touch::Where>,
     /// The curve each tangency verified along a line or a coaxial circle
     /// was decided along ([`GlueVerdict`]).
-    pub(crate) loci: std::collections::BTreeMap<(FaceKey, FaceKey), crate::rim_wedge::Locus<T>>,
+    pub(in crate::boolean) loci:
+        std::collections::BTreeMap<(FaceKey, FaceKey), crate::rim_wedge::Locus<T>>,
     /// The span of each kept locus both faces' extents along it share,
     /// over which their shared run off it is read at rest
     /// ([`GluedPairs::shared_run`]).
@@ -3267,7 +3282,7 @@ pub(crate) struct VerifiedGlue<T: geom_brep::ScalarLanes> {
     /// declaration order: a declaration's verification is a value
     /// decision, so its glue is recorded like any other
     /// ([`crate::coincidence`]).
-    pub(crate) coincidences: Vec<crate::Coincidence>,
+    pub(in crate::boolean) coincidences: Vec<crate::Coincidence>,
 }
 
 impl<T: geom_brep::ScalarLanes> Default for VerifiedGlue<T> {
@@ -3291,11 +3306,11 @@ impl<T: geom_brep::ScalarLanes> Default for VerifiedGlue<T> {
 /// and the index of the row recording that decision in
 /// [`VerifiedGlue::coincidences`], which the face–face record cites.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct GluedTouch {
-    pub(crate) a: FaceKey,
-    pub(crate) b: FaceKey,
-    pub(crate) margin: MarginDiag,
-    pub(crate) row: usize,
+pub(in crate::boolean) struct GluedTouch {
+    pub(in crate::boolean) a: FaceKey,
+    pub(in crate::boolean) b: FaceKey,
+    pub(in crate::boolean) margin: MarginDiag,
+    pub(in crate::boolean) row: usize,
 }
 
 impl<T: crate::props::AtRestPolicy> GluedPairs<T> {
@@ -3310,7 +3325,7 @@ impl<T: crate::props::AtRestPolicy> GluedPairs<T> {
     ///
     /// [`unreadable_extent`] for a declared face whose extent does not
     /// read.
-    pub(crate) fn build(
+    pub(in crate::boolean) fn build(
         decls: &Glue<T>,
         verified: VerifiedGlue<T>,
         a: &Body<T>,
@@ -3364,7 +3379,7 @@ impl<T: crate::props::AtRestPolicy> GluedPairs<T> {
     /// Where a pair of the set is not declared under a one-carrier class.
     #[cfg(test)]
     #[allow(clippy::panic)]
-    pub(crate) fn of_one_carrier(
+    pub(in crate::boolean) fn of_one_carrier(
         decls: &Glue<T>,
         one_carrier: std::collections::BTreeSet<(FaceKey, FaceKey)>,
     ) -> Self {
@@ -3478,7 +3493,7 @@ impl<T: crate::props::AtRestPolicy> GluedPairs<T> {
     /// [`BooleanError::ClassificationInvariant`] for a pair with no
     /// measured extent: every declared pair has one, so a miss is a
     /// pair the caller took for declared that is not.
-    pub(crate) fn consumed(
+    pub(in crate::boolean) fn consumed(
         &self,
         o1: Operand,
         f1: FaceKey,
@@ -3497,7 +3512,7 @@ impl<T: crate::props::AtRestPolicy> GluedPairs<T> {
     /// # Errors
     ///
     /// As [`Self::consumed`].
-    pub(crate) fn reach_of(
+    pub(in crate::boolean) fn reach_of(
         &self,
         o1: Operand,
         f1: FaceKey,
@@ -3570,7 +3585,7 @@ impl<T: crate::props::AtRestPolicy> GluedPairs<T> {
     /// Whether the (operand-tagged) pair is a `Rest` or continuation
     /// declaration the door VERIFIED as one carrier — the certificate,
     /// not the claim.
-    pub(crate) fn verified_one_carrier(
+    pub(in crate::boolean) fn verified_one_carrier(
         &self,
         o1: Operand,
         f1: FaceKey,
@@ -3610,7 +3625,7 @@ impl<T: crate::props::AtRestPolicy> GluedPairs<T> {
     /// side is read off the
     /// parent's boundary once the certificate says one side holds it
     /// ([`CoverSide`]).
-    pub(crate) fn cover(
+    pub(in crate::boolean) fn cover(
         &self,
         o1: Operand,
         f1: FaceKey,
@@ -3680,7 +3695,7 @@ impl<T: crate::props::AtRestPolicy> GluedPairs<T> {
 
     /// The coincidence the (operand-tagged) face pair is declared under,
     /// if any.
-    pub(crate) fn class_of(
+    pub(in crate::boolean) fn class_of(
         &self,
         o1: Operand,
         f1: FaceKey,
@@ -3701,7 +3716,7 @@ impl<T: crate::props::AtRestPolicy> GluedPairs<T> {
     /// the glue reads a pair's verdict over its two faces on the
     /// operands it is handed, and nothing moves a record before the
     /// result's act, so a miss is a kernel defect.
-    pub(crate) fn settled<'s>(
+    pub(in crate::boolean) fn settled<'s>(
         &'s self,
         a: &'s Body<T>,
         b: &'s Body<T>,
@@ -3933,7 +3948,7 @@ pub struct PierceRingRecord {
 /// margin kept, beside a vertex-vertex record of that operand's
 /// (`ops::ledger`).
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct RingTie {
+pub(in crate::boolean) struct RingTie {
     /// The piercing operand.
     pub operand: Operand,
     pub a: VertexKey,
@@ -3958,7 +3973,7 @@ impl<T: crate::props::AtRestPolicy> BooleanReduction<T> {
 /// # Errors
 ///
 /// The band's escalation where a vertex sits in its gap.
-pub(crate) fn vertex_at<T: Decide>(
+pub(in crate::boolean) fn vertex_at<T: Decide>(
     body: &crate::body::Body<T>,
     p: Point3<T>,
     band: Band,
@@ -3980,7 +3995,7 @@ pub struct BooleanReduction<T: crate::props::AtRestPolicy> {
     pub op: BooleanOp,
     /// Each operand's slit and ring tips, A's then B's, read at rest
     /// ([`crate::sector_shape::SlitTips`]).
-    pub(crate) slit_tips: [crate::sector_shape::SlitTips; 2],
+    pub(in crate::boolean) slit_tips: [crate::sector_shape::SlitTips; 2],
     /// The annotated A clone (crossings split, null edges inserted).
     pub a: Body<T>,
     /// The annotated B clone.
@@ -3993,7 +4008,7 @@ pub struct BooleanReduction<T: crate::props::AtRestPolicy> {
     pub null_edges: Vec<BoolNullEdgeRecord<T>>,
     /// Each operand's null-edge copies, checked as each null edge was
     /// recorded ([`NullEdges::extend`]).
-    pub(crate) copies: [crate::lineage::NullEdgeCopies; 2],
+    pub(in crate::boolean) copies: [crate::lineage::NullEdgeCopies; 2],
     /// The cross-body correspondence pairs.
     pub null_pairs: Vec<NullEdgePairRecord>,
     /// Pierced-face ring insertions.
@@ -4006,12 +4021,12 @@ pub struct BooleanReduction<T: crate::props::AtRestPolicy> {
     /// What the covered pairs owe the dropped copies: the kept edges
     /// along which a dropped face's fate changes, and the dropped
     /// sectors held wholly ([`fate`]).
-    pub(crate) fates: fate::Fates<T>,
+    pub(in crate::boolean) fates: fate::Fates<T>,
     /// The `Rest` declarations `(A face, B face)` the declaration door
     /// verified one carrier with opposed senses: the REST-contact pairs
     /// the containment fallback's extent scans exempt, read rather than
     /// re-verified.
-    pub(crate) rest_contacts: Vec<(FaceKey, FaceKey)>,
+    pub(in crate::boolean) rest_contacts: Vec<(FaceKey, FaceKey)>,
     /// The rim junctions the glue door glued, `(A face, B face)`
     /// (C4's `Junction`): the pairs the no-crossings section pass
     /// answers by the junction's arm where the section is one tangent
@@ -4026,10 +4041,10 @@ pub struct BooleanReduction<T: crate::props::AtRestPolicy> {
     /// carrier on the operands at rest (rung 2), sorted and
     /// deduplicated. The whole-shell `On` verdict reads these
     /// (`shell_witness::on_verdict`).
-    pub(crate) coincident: Vec<SettledPair>,
+    pub(in crate::boolean) coincident: Vec<SettledPair>,
     /// Every vertex the reduction minted off its operands' cells, both
     /// clones ([`Mints`]).
-    pub(crate) mints: Mints,
+    pub(in crate::boolean) mints: Mints,
     /// Every operand edge piece the sector passes classified beside a
     /// vertex ([`EdgePieceClass`]), sorted.
     pub edge_classes: Vec<EdgePieceClass>,
@@ -4047,34 +4062,34 @@ pub struct BooleanReduction<T: crate::props::AtRestPolicy> {
     /// rows [`Self::contacts`] cite ([`crate::Backing::Decided`] names
     /// an index here), each one decided with a margin emitted into the
     /// result's coincidences ([`reduce::PendingRow`]).
-    pub(crate) pending: Vec<reduce::PendingRow>,
+    pub(in crate::boolean) pending: Vec<reduce::PendingRow>,
     /// Each face–face row's decision in [`Self::pending`], with the
     /// index in [`Self::coincidences`] of the row the glue door
     /// recorded for it: one decision, one row.
-    pub(crate) glued: Vec<(u32, u32)>,
+    pub(in crate::boolean) glued: Vec<(u32, u32)>,
     /// The line each glued tangency verified along a line was decided
     /// along, by its pair in operand keys ([`GlueVerdict::of_rows`]).
-    pub(crate) tangent_loci:
+    pub(in crate::boolean) tangent_loci:
         std::collections::BTreeMap<(FaceKey, FaceKey), crate::rim_wedge::Locus<T>>,
     /// The radius each glued coaxial circle's carriers part at, by its
     /// pair in operand keys ([`GlueVerdict::of_rows`]).
     pub(in crate::boolean) tangent_partings: std::collections::BTreeMap<(FaceKey, FaceKey), T>,
     /// Each pair of pierces one ring serves, decided one point
     /// ([`RingTie`]).
-    pub(crate) ring_ties: Vec<RingTie>,
+    pub(in crate::boolean) ring_ties: Vec<RingTie>,
     /// The operation's section table, built at the glue door
     /// ([`section_table`]).
-    pub(crate) sections: section_table::SectionTable<T>,
+    pub(in crate::boolean) sections: section_table::SectionTable<T>,
 }
 
 /// A cross-operand face pair the coincidence ladder settled one
 /// carrier, with its orientation ([`BooleanReduction`]'s `coincident`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct SettledPair {
+pub(in crate::boolean) struct SettledPair {
     /// The A face, in A's keys.
-    pub(crate) a: FaceKey,
+    pub(in crate::boolean) a: FaceKey,
     /// The B face, in B's keys.
-    pub(crate) b: FaceKey,
+    pub(in crate::boolean) b: FaceKey,
     /// A use of the one-carrier verdict the pair was glued on.
     pub(in crate::boolean) verdict: CarrierUse,
 }
@@ -4093,7 +4108,7 @@ impl<T: crate::props::AtRestPolicy> BooleanReduction<T> {
     /// makes the pair safe here is that the reduction is a local of
     /// the pipeline that opened it: a refusal on the way drops it, and
     /// no later call can reach a body a scope was left open on.
-    pub(crate) fn enter_join_surgery(&mut self) {
+    pub(in crate::boolean) fn enter_join_surgery(&mut self) {
         self.a.enter_surgery();
         self.b.enter_surgery();
     }
@@ -4103,7 +4118,7 @@ impl<T: crate::props::AtRestPolicy> BooleanReduction<T> {
     ///
     /// A refusal mid-join leaves a partially carved operand that no
     /// door undertook to certify, so the sweep is the success path's.
-    pub(crate) fn leave_join_surgery(&mut self, joined: bool) {
+    pub(in crate::boolean) fn leave_join_surgery(&mut self, joined: bool) {
         if joined {
             self.a.leave_surgery_and_sweep();
             self.b.leave_surgery_and_sweep();
@@ -5206,7 +5221,7 @@ pub enum BooleanError {
     /// nearly, at an offset in band. The maximal-faces gate compares
     /// faces of ONE operand, which no face-pair declaration names, so
     /// the refusal ends in the gate's own lever
-    /// ([`refusal_routes::NEIGHBOUR_OFFSET`]) and offers no declaration.
+    /// ([`crate::merge_faces::NEIGHBOUR_OFFSET`]) and offers no declaration.
     ///
     /// Ranked by its margin (row 1(b), in band): the offset.
     CoplanarNeighbours {
@@ -6818,7 +6833,7 @@ impl BooleanError {
 
     /// The refusal of a pierced face's outward normal at a pierce point
     /// (`face_normal::face_outward_normal_at`), in the Boolean's words.
-    pub(crate) fn of_pierced_normal(
+    pub(in crate::boolean) fn of_pierced_normal(
         refusal: crate::face_normal::NormalAtError,
         operand: Operand,
         face: FaceKey,
@@ -7824,7 +7839,7 @@ impl BooleanError {
                 "two neighbouring faces of the {} operand lie on one plane, or nearly ({}). {}",
                 operand_word(*operand),
                 offset.payload(),
-                refusal_routes::neighbour_ending(offset)
+                crate::merge_faces::neighbour_ending(offset)
             ),
             Self::PoisonedCarrierDatum {
                 pair: [(a, _), (b, _)],
@@ -8869,7 +8884,7 @@ pub fn sweep_records(
 ///
 /// The pipeline's refusal on the way to its join.
 #[cfg(any(test, feature = "test-support"))]
-pub(crate) fn through_the_join(
+pub(in crate::boolean) fn through_the_join(
     op: BooleanOp,
     a: &Body<f64>,
     b: &Body<f64>,
@@ -8909,7 +8924,7 @@ pub(crate) fn through_the_join(
 /// The gate's refusal; [`BooleanError::Band`] where `tol` yields no
 /// band.
 #[cfg(any(test, feature = "test-support"))]
-pub(crate) fn maximal_faces_gate<T: crate::props::AtRestPolicy>(
+pub(in crate::boolean) fn maximal_faces_gate<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     operand: Operand,
     tol: Tol,
@@ -8927,7 +8942,7 @@ pub(crate) fn maximal_faces_gate<T: crate::props::AtRestPolicy>(
 ///
 /// The reduction's refusal.
 #[cfg(any(test, feature = "test-support"))]
-pub(crate) fn join_refusal(
+pub(in crate::boolean) fn join_refusal(
     op: BooleanOp,
     a: &Body<f64>,
     b: &Body<f64>,
@@ -8952,7 +8967,7 @@ pub(crate) fn join_refusal(
 /// two germ sites, read on the A clone (a one-site loop's twice). `None` where the reduction
 /// registers no pair.
 #[cfg(any(test, feature = "test-support"))]
-pub(crate) fn section_segment_sites(
+pub(in crate::boolean) fn section_segment_sites(
     op: BooleanOp,
     a: &crate::AtRestBody<f64>,
     b: &crate::AtRestBody<f64>,
@@ -8989,7 +9004,9 @@ const NODE_PAIRS: geom_core::k_stats::SearchSite = geom_core::k_stats::SearchSit
 /// bit-equality. Reached via [`boolean_op_with`] for full ops.
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a door of the reduction, sweeping
 // through the certified face boxes the driver reads
-pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props::AtRestPolicy>(
+pub(in crate::boolean) fn boolean_reduce_declared_strategy<
+    T: Decide + Bounds + crate::props::AtRestPolicy,
+>(
     op: BooleanOp,
     a_indexed: &Indexed<'_, T>,
     b_indexed: &Indexed<'_, T>,
@@ -10397,7 +10414,7 @@ fn decided_site<T: Decide>(
 }
 
 /// **Why the door's tangency check did not certify a pair.**
-pub(crate) enum TangencyFailure {
+pub(in crate::boolean) enum TangencyFailure {
     /// A definite verdict that the pair is not tangent along its locus
     /// (apart, crossing, normals independent, sides mixed, a bad
     /// witness), or that no curve is there for it to be tangent along (a
@@ -10469,20 +10486,20 @@ pub enum JunctionEndGap {
 
 /// What the door's tangency check certified of a pair.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Tangency<T: Real> {
+pub(in crate::boolean) struct Tangency<T: Real> {
     /// The two carriers' kinds, A's first.
-    pub(crate) kinds: (geom::SurfaceKind, geom::SurfaceKind),
+    pub(in crate::boolean) kinds: (geom::SurfaceKind, geom::SurfaceKind),
     /// The margin that decided the touch (the pair's separation along
     /// the witness, `contact_verify`'s `ContactVerifyRead::Touch`),
     /// standing jointly for the locus it was read along (the line's gap,
     /// or the shared rim's identity).
-    pub(crate) margin: MarginDiag,
+    pub(in crate::boolean) margin: MarginDiag,
     /// The locus as decided, to be handed on: the witness lane's line or
     /// a coaxial pair's circle; none along a rim both faces end on.
-    pub(crate) curve: Option<crate::rim_wedge::Locus<T>>,
+    pub(in crate::boolean) curve: Option<crate::rim_wedge::Locus<T>>,
     /// Where both faces' extents along the locus meet (a circle's whole
     /// turn); none along a rim.
-    pub(crate) overlap: Option<(T, T)>,
+    pub(in crate::boolean) overlap: Option<(T, T)>,
     /// The radius a coaxial circle's carriers part at across it, read
     /// from above ([`geom_brep::CoaxialTangent::parting`]); none along a
     /// line or a rim.
@@ -10522,12 +10539,12 @@ impl<T: Real> JunctionCert<T> {
 /// and whether its locus is a line or a coaxial circle the section
 /// reading certifies, which is what the one-sided cover reads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct TangentCert {
+pub(in crate::boolean) struct TangentCert {
     /// The two carriers' kinds, A's first.
-    pub(crate) kinds: (geom::SurfaceKind, geom::SurfaceKind),
+    pub(in crate::boolean) kinds: (geom::SurfaceKind, geom::SurfaceKind),
     /// The locus is the witness lane's line or a coaxial pair's circle
     /// ([`crate::rim_wedge::Locus`]), not a rim both faces end on.
-    pub(crate) curve: bool,
+    pub(in crate::boolean) curve: bool,
 }
 
 /// **A glued tangency's consumed extent at rest: the two faces' meet**,
