@@ -80,7 +80,9 @@
 //! # The lattice metric
 //!
 //! No arm's CDT runs in raw UV: the cone arm's runs in its development
-//! (below), every other arm's in the lattice metric. Delaunay is not
+//! (below), a leaning chart's in the plane that shows its wall as it is
+//! (`crate::nurbs_cert::Lean::plane`), every other arm's in the lattice
+//! metric. Delaunay is not
 //! stretch-invariant, and a ruled wall's lattice is a strip whose
 //! columns are many times narrower than its rows (a lofted circle's
 //! wall: `s_u/s_v ≈ 0.03`; a cone's, square in 3-D at its widest
@@ -1960,9 +1962,8 @@ impl Corner {
 ///   ([`crate::cdt::lattice_point`]; module docs, "The lattice metric",
 ///   on what that scale does and does not leave unchanged).
 /// - **A leaning chart** ([`CdtPlane::True`]): on the wall rolled flat, then
-///   floored. That rounds. Two chart points it puts at one place are at one
-///   `v` and an ulp apart in `u`, and share a vertex as two that the floor
-///   merges do.
+///   floored. That rounds, and polygon points that it puts at one place
+///   refuse the face ([`developed_runs`]).
 /// - **The cone's development** ([`CdtPlane::Development`], module
 ///   docs, "The development"): every copy of the apex at the origin, any
 ///   other point at [`developed`], then floored. The development rounds,
@@ -2597,7 +2598,7 @@ fn developed_runs(
     singular: &HashSet<u32>,
     straight: &dyn Fn(usize) -> bool,
 ) -> Result<Vec<Run>, usize> {
-    if let CdtPlane::Lattice { .. } | CdtPlane::True { .. } = plane {
+    if let CdtPlane::Lattice { .. } = plane {
         return Ok(Vec::new());
     }
     let polygon = &trim.points;
@@ -2614,6 +2615,10 @@ fn developed_runs(
         if !(one_location || singular.contains(&id) && singular.contains(&wid)) {
             merged.push(i);
         }
+    }
+    if let CdtPlane::True { .. } = plane {
+        // It opens about no apex, so no points of it are a run.
+        return merged.first().map_or(Ok(Vec::new()), |&i| Err(i));
     }
     let mut runs: Vec<Run> = Vec::new();
     let mut seen: HashSet<(u64, u64)> = HashSet::new();
