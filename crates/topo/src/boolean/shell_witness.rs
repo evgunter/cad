@@ -669,8 +669,10 @@ enum Uncovered {
 /// [`super::region_meeting`], the other's sense turned where the two are
 /// opposed.
 ///
-/// *Not yet*: a pair that reader has no reading of, a spline wall's first, is
-/// taken to (module docs).
+/// *Not yet*: a pair that reader has no reading of is taken to (module docs): a
+/// spline wall's, one with no boundary edge, and one whose reading ends at a
+/// limit that no tolerance moves ([`Refusal::Limit`]). One that ends at a cap
+/// stays open.
 fn covers<T: crate::props::AtRestPolicy>(
     (body, face): (&Body<T>, FaceKey),
     (other, its): (&Body<T>, FaceKey),

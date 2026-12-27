@@ -45,12 +45,13 @@ fn world_block(
     common::world_copy(&doc, body, tol)
 }
 
-/// The block side, and a block `SIDE` square and `SIDE` tall at the
-/// origin, with a pocket sunk up into it from its bottom face by a box
-/// whose walls are splines, so that its rim says no side of that face: the
-/// document, the block and the pocketed block.
+/// The side of [`pocketed`]'s block.
 const SIDE: f64 = 0.02;
 
+/// A block [`SIDE`] square and [`SIDE`] tall at the origin, with a pocket
+/// sunk up into it from its bottom face by a box whose walls are splines,
+/// so that its rim says no side of that face: the document, the block and
+/// the pocketed block.
 fn pocketed(name: &str, tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId, RecipeNodeId) {
     let doc = Doc::empty_derived(name, tol);
     let (doc, block) = world_block(&doc, [0.0, 0.0], [SIDE, SIDE], SIDE, tol);
