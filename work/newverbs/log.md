@@ -875,3 +875,5 @@ The merge cancelled the gate of the merged head, so that head's tests run as two
 - 2026-12-27: PR 11527 does not merge yet. Its third reading found offsets that finish a body crossing itself, where main refused: a wall moved out past the place where two bores cross. Drafts and shells held. The author gives the offset the pair check that the draft already has (REPORT-3.md on newverbs/review-draft-curved-probes, 39c03c154af).
 
 - 2026-12-27: PR 11890 (a step round an L, a comb or a spiral on both sides releases) is out at eef190b5e38, letter H, with one full reviewer (newverbs/review-sides-probes). Argument first, then drawn bodies.
+
+- 2026-12-27: the regions session (PR 10225) lost its machine at 01:35Z, with nothing unpushed. It takes main in and runs a short list, not the whole battery again.
