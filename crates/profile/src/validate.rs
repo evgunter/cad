@@ -3526,8 +3526,9 @@ struct LoopPermutation {
 /// **`Gate::LoopOrientation`**: which way round a loop runs, by the sign of
 /// its arc-polygon area alone.
 ///
-/// The loop is simple by now, so it bounds a region and its area has a
-/// sign however thin the region is. A sign is no distance, so no
+/// The loop is simple by now, but for a lobe within ε that a corner's own crossing
+/// closes (`meeting::read`), so it bounds a region and its area has a sign however thin
+/// the region is. A sign is no distance, so no
 /// tolerance governs it (DESIGN `[tolerance.margins]`): it is read by
 /// its enclosure ([`Band::enclosure_sign`]), and only an enclosure
 /// holding zero is undecided. An area of exactly zero is one the

@@ -402,6 +402,7 @@ fn fold_offset_error<T: Real>(
         },
         O::NotClosedUnderOffset => O::NotClosedUnderOffset,
         O::ApproxNesting => O::ApproxNesting,
+        O::EllipticCylinder => O::EllipticCylinder,
         O::ScrewWall => O::ScrewWall,
         O::Spheroid => O::Spheroid,
         O::SpindleSheet => O::SpindleSheet,

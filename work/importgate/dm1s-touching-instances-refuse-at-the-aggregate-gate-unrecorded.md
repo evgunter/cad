@@ -2,8 +2,9 @@
 id: dm1s-touching-instances-refuse-at-the-aggregate-gate-unrecorded
 kind: issue
 title: dm1's bolts and nuts touch the l-bracket, and the assembled body's at-rest gate refuses their shared vertices as unrecorded contacts, naming no solid
-status: open
+status: closed
 opened: 2026-11-04
+closed: 2026-12-27
 priority: P3
 cost: M
 ---
@@ -75,3 +76,20 @@ solid with 24 undecided contacts, so it may be a different matter.
 - `usnistgov/engineering-design-models` @ `dc4ed1c352bf`, `models/Parasolid/NIST/Tom_Kramer/batman/batman.step` (EDS - UNIGRAPHICS 10.5; US-Gov PD as asserted by NIST; sha256 `b5e580057b05`)
 
 - 2026-12-25 — **`abstract_pca.step` imports (PR 11219).** Its round seats were left undecided for the curved walls about them, each of which touches the plane it stands on along the seat's rim alone. Arm 1 of the census reads those walls' heights over that plane now, so the seats are recorded and the body passes: 2 solids, 9 faces, 15 edges, 10 vertices (`tier_gate`), a volume that agrees with the oracle's, and the same body after a second trip (`wild`). Whether the other five files move was not measured.
+
+## Closed (2026-12-27): dm1 imports
+
+What lies between two solids of a file is reported and refuses nothing (PR
+11653, `[import]` step 5). dm1 comes in as seven solids at every ε, with 48
+findings between them. Its volume is the one that the file's own numbers give
+by hand, 102.7 + 2.05625π cm³ (`r1_dm1_probe`).
+
+- **Question 1.** The touches are found, and withheld from the record because
+  undecided pairs of curved faces lie between the same two solids. That is
+  `work/atrest/the-census-cannot-record-a-curved-seat-between-two-solids.md`.
+- **Question 2.** No refusal is left for dm1 to be named in.
+- **The other files** are in
+  `third-party-files-that-refused-at-the-assembled-gate-are-not-read-again`.
+
+The part called the l-bracket above is brep `#503`, which is the bolt
+(`r1_dm1_probe::the_bolt_alone_adopts_its_reversed_slit` now): the file's bracket is `#1136`, of 12 faces and 96.9 cm³.
