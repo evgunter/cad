@@ -898,3 +898,5 @@ The merge cancelled the gate of the merged head, so that head's tests run as two
 - 2026-12-27: the first gate runs of the two accepted PRs are red. PR 11577: seven slow reds, six of them main's and with rows, one its own (a suite listed without its `#[path]`), mended at f4fd649aeb8 with main merged in; its second run is going. PR 10225: five tests over the time bar, one of them main's, and no test failed; its session mends that.
 
 - 2026-12-27: **the mesh of a thread runs along its flank** (PR 11924 at 2a69adcdd4b): M6 at 20 turns and 0.1 mm goes from 522,002 triangles to 28,744, and from 283 to 35 ms. Single full review, whose first claim is that the tolerance holds at every point of the mesh. It gives way to PR 11638 (TESSLANE) where the two sizing rules meet.
+
+- 2026-12-27: **Ev decided the two questions on threads by size** (PR 11860, merged at 82d57db537c): a document may hold its table of threads ("sure"), and a formula may read a size's lengths ("yes of course"). `a-thread-is-written-by-its-standard-size` is unblocked, in two PRs: the table and the size as values, then the one call. The clearances by letter wait for a source that can be cited.
