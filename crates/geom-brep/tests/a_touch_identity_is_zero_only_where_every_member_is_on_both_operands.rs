@@ -178,7 +178,10 @@ fn decided_zero(row: &Row) -> Option<bool> {
                 band(),
             )
             .ok()?;
-        let geom_brep::TouchMargin::Scalar(margin) = touch else {
+        let geom_brep::TouchMargin::Scalar {
+            enclosure: margin, ..
+        } = touch
+        else {
             panic!(
                 "{}: an enclosure scalar's touch is its own margin",
                 row.name
@@ -284,7 +287,10 @@ fn a_boxed_touch_against_a_torus_decides_zero_over_its_minor_radius() {
                 band(),
             )
             .unwrap_or_else(|e| panic!("the touch reads: {e:?}"));
-        let geom_brep::TouchMargin::Scalar(margin) = touch else {
+        let geom_brep::TouchMargin::Scalar {
+            enclosure: margin, ..
+        } = touch
+        else {
             panic!("an enclosure scalar's touch is its own margin")
         };
         geom_core::k_stats::decide_magnitude_reported(
