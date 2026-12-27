@@ -223,6 +223,7 @@ fn stands(ev: &Evaluation<f64>, node: RecipeNodeId, name: &StableName) -> BTreeS
             .into_iter()
             .map(at)
             .collect(),
+        editor_core::names::EntityKey::Body => panic!("a body has no place"),
         editor_core::names::EntityKey::Edge(e) => {
             let edge = body.get_edge(e).expect("a live edge");
             [edge.he_plus, edge.he_minus]
