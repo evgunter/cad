@@ -3771,6 +3771,8 @@ fn build_vertices(
             }
             let corner = Corner {
                 solid,
+                chosen,
+                edges,
                 sides,
                 faces,
                 id: v,
@@ -3778,7 +3780,7 @@ fn build_vertices(
                 file,
                 band: eps_band,
             };
-            let fixed = match rooted(chosen, edges, &corner) {
+            let fixed = match rooted(&corner) {
                 // A root the file contradicts, or one off a surface around the
                 // vertex, may be one at a graze, far along its carrier; a
                 // crossing the file agrees with is better placed.
@@ -3788,7 +3790,7 @@ fn build_vertices(
                         true => None,
                         // A root the file agrees with is certified with its
                         // edges, so a crossing not read takes nothing from it.
-                        false => match crossed(chosen, edges, &corner) {
+                        false => match crossed(&corner) {
                             Err(refused) if !agreed => return Err(refused),
                             crossing => crossing.ok().flatten(),
                         },
@@ -3809,7 +3811,7 @@ fn build_vertices(
                         // The crossings are asked last, so a vertex another
                         // construction fixes is built as it is without them.
                         // question-mark: not-a-search — every vertex is placed, and a crossing's refusal is its own vertex's.
-                        None => match crossed(chosen, edges, &corner)? {
+                        None => match crossed(&corner)? {
                             Some(point) => Some(point),
                             None => return Err(unrooted(file, v, &what, out)),
                         },
@@ -4029,10 +4031,13 @@ fn end_at(ends: [Point3<f64>; 2], printed: Point3<f64>, file: FileBand) -> Optio
     }
 }
 
-/// **A vertex to place**: the surfaces around it and the point the file
-/// prints for it.
+/// **A vertex to place**: the surfaces and the edges around it, and the point
+/// the file prints for it.
 struct Corner<'a> {
     solid: &'a SolidSpec,
+    chosen: &'a BTreeMap<u64, Chosen>,
+    /// The edges ending at the vertex.
+    edges: &'a [u64],
     /// Each edge's two faces.
     sides: &'a BTreeMap<u64, (usize, usize)>,
     /// The faces around the vertex.
@@ -4068,6 +4073,26 @@ impl Corner<'_> {
     /// Whether `p` is proved within the run's ε of every surface around it.
     fn proves(&self, p: Point3<f64>) -> bool {
         self.farthest(p).0 <= self.band.zero()
+    }
+
+    /// The greatest distance read of `p` from a carrier built for an edge
+    /// ending at the vertex. Where two surfaces cross at almost no angle, a
+    /// point near both can stand far along one of their edges from another
+    /// one's carrier. It chooses between points and proves nothing of one: a
+    /// carrier is itself a fit.
+    fn off_carriers(&self, p: Point3<f64>) -> f64 {
+        let built = self.edges.iter().map(|e| &self.chosen[e]);
+        let built = built.filter(|c| c.intrinsic);
+        built
+            .filter_map(|c| c.carrier.as_ref())
+            .map(|carrier| {
+                let foot = match carrier {
+                    Curve3::Nurbs(n) => n.project(p).best.map(|foot| foot.t),
+                    _ => carrier.param_near(p, 0.0),
+                };
+                foot.map_or(f64::INFINITY, |t| carrier.eval(t).distance(p))
+            })
+            .fold(0.0, max_bound)
     }
 
     /// The faces whose surface edge `e` does not run on.
@@ -4109,12 +4134,13 @@ enum Rooted {
 }
 
 /// The root of a face's surface along a built intrinsic carrier ending at the
-/// vertex that the surface does not hold. The first, in edge then face order,
-/// that is proved within the run's ε of every surface around the vertex and
-/// that the file agrees with; where none is, one the file agrees with, or else
-/// one so proved, or else the one that stands least off them: a carrier
-/// that the surface crosses at almost no angle has its root far along it, and
-/// a second carrier may place the vertex.
+/// vertex that the surface does not hold. A carrier that the surface crosses
+/// at almost no angle has its root far along it, so the first root, in edge
+/// then face order, is taken where the file agrees with it and it is within the
+/// run's ε of every surface around the vertex, proved, and of every carrier
+/// built there. Where none is, every root is read, and the file's agreement,
+/// that proof, and then the least distance from the carriers choose, in that
+/// order.
 ///
 /// The vertex's tangent edges are asked first: any other carrier through a
 /// vertex on a tangency grazes one of its two surfaces there, where a root
@@ -4139,11 +4165,8 @@ enum Rooted {
 /// spline surface has no implicit form to read one from) says nothing:
 /// where every construction
 /// asked answers so, the vertex is [`Rooted::Unsupported`], never footed.
-fn rooted(
-    chosen: &BTreeMap<u64, Chosen>,
-    edges: &[u64],
-    corner: &Corner<'_>,
-) -> Result<Rooted, geom_core::Indeterminate> {
+fn rooted(corner: &Corner<'_>) -> Result<Rooted, geom_core::Indeterminate> {
+    let (chosen, edges) = (corner.chosen, corner.edges);
     let (printed, band) = (corner.printed, corner.band);
     let mut least: Option<((bool, bool, f64), Point3<f64>)> = None;
     let mut unsettled = None;
@@ -4183,14 +4206,15 @@ fn rooted(
             let read = root_read(root_on(surface, carrier, printed, edge, band), at);
             match levered(read, out, at) {
                 RootRead::At(point) => {
-                    let (agreed, (off, _)) = (corner.agrees(point), corner.farthest(point));
-                    let proved = off <= band.zero();
-                    if agreed && proved {
+                    let (agreed, proved) = (corner.agrees(point), corner.proves(point));
+                    let off = corner.off_carriers(point);
+                    if agreed && proved && off <= band.zero() {
                         return Ok(Rooted::At(point));
                     }
+                    // Agreed before not, and proved before not.
                     let nearer = least.is_none_or(|((agreed_was, proved_was, was), at)| {
-                        let agreed = agreed_was.cmp(&agreed);
-                        agreed
+                        agreed_was
+                            .cmp(&agreed)
                             .then(proved_was.cmp(&proved))
                             .then(off.total_cmp(&was))
                             .then_with(|| by_place(point, at))
@@ -4273,18 +4297,14 @@ impl CarrierKind {
 /// around the vertex is not proved to hold, a fault of the reading, and,
 /// where no crossing is read, the first one that was asked for and not read,
 /// with why.
-fn crossed(
-    chosen: &BTreeMap<u64, Chosen>,
-    edges: &[u64],
-    corner: &Corner<'_>,
-) -> Result<Option<Point3<f64>>, StepImportError> {
+fn crossed(corner: &Corner<'_>) -> Result<Option<Point3<f64>>, StepImportError> {
     let (file, band) = (corner.file, corner.band);
     let vertex = (BuiltEntity::Vertex, corner.id);
     let (mut unread, mut unproved, mut astray) = (None, None, None);
     for kind in CarrierKind::ORDER {
         let mut read = Vec::new();
-        for &e in edges {
-            let c = &chosen[&e];
+        for &e in corner.edges {
+            let c = &corner.chosen[&e];
             let Some(carrier) = c.carrier.as_ref().filter(|_| c.intrinsic) else {
                 continue;
             };
@@ -6784,8 +6804,11 @@ mod tests {
                 surfaces: crate::entities::records_of(stated),
                 made: crate::origin::Made::default(),
             };
+            let built = Chosen::built(Description::Intersection, carrier);
             let corner = Corner {
                 solid: &solid,
+                chosen: &BTreeMap::from([(1, built)]),
+                edges: &[1],
                 sides: &BTreeMap::from([(1, (0, 1))]),
                 faces: &[0, 1, 2],
                 id: 1,
@@ -6793,8 +6816,7 @@ mod tests {
                 file,
                 band,
             };
-            let built = Chosen::built(Description::Intersection, carrier);
-            crossed(&BTreeMap::from([(1, built)]), &[1], &corner)
+            crossed(&corner)
         };
         // Coarse enough to place the printed point on a section 3 ε off it.
         let file = FileBand::test((100.0 * eps).max(1e-6));
@@ -7730,13 +7752,15 @@ mod tests {
         let corner = Corner {
             solid: &solid,
             sides: &sides,
+            chosen: &chosen,
+            edges: &[1],
             faces: &[0, 1, 2],
             id: 1,
             printed: Point3::origin(),
             file: FileBand::test(1e-9),
             band,
         };
-        let got = rooted(&chosen, &[1], &corner);
+        let got = rooted(&corner);
         assert!(
             matches!(got, Ok(Rooted::Unfixed)),
             "levered on the line over [0, 1], the floor grazes and does not fix the vertex"
