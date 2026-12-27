@@ -1,0 +1,85 @@
+
+running 1 test
+pose 0 c=[0.0] h=1e-3: builds:closed builds:closed builds:closed builds:closed LineWedges:closed builds:closed
+pose 0 c=[0.0] h=1e-8: builds:closed builds:closed builds:closed builds:closed LineWedges:closed builds:closed
+pose 0 c=[0.002] h=1e-3: builds:closed builds:closed builds:closed builds:closed LineWedges:closed builds:closed
+pose 0 c=[-0.002] h=1e-3: builds:closed builds:closed builds:closed builds:closed LineWedges:closed builds:closed
+pose 0 c=[3e-6] h=1e-6: builds:closed builds:closed builds:closed builds:closed LineWedges:closed builds:closed
+pose 0 c=[-3e-6] h=1e-6: builds:closed builds:closed builds:closed builds:closed LineWedges:closed builds:closed
+pose 0 c=[0.5] h=1e-3: Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open
+pose 1 c=[0.0] h=1e-3: Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open
+pose 1 c=[0.0] h=1e-8: Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open
+pose 1 c=[0.002] h=1e-3: builds:closed builds:closed builds:closed builds:closed LineWedges:closed builds:open
+pose 1 c=[-0.002] h=1e-3: Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open
+pose 1 c=[3e-6] h=1e-6: builds:closed builds:closed builds:closed builds:closed LineWedges:closed builds:closed
+pose 1 c=[-3e-6] h=1e-6: Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open
+pose 1 c=[0.5] h=1e-3: builds:closed builds:closed builds:closed builds:closed LineWedges:closed builds:open
+pose 2 c=[0.0] h=1e-3: Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open
+pose 2 c=[0.0] h=1e-8: Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open
+pose 2 c=[0.002] h=1e-3: builds:closed builds:closed builds:closed builds:closed builds:closed builds:closed
+pose 2 c=[-0.002] h=1e-3: builds:open Escalated:open RunBetweenVertices:closed Escalated:open RunBetweenVertices:closed Escalated:open
+pose 2 c=[3e-6] h=1e-6: builds:closed builds:closed builds:closed builds:closed builds:closed builds:closed
+pose 2 c=[-3e-6] h=1e-6: builds:open Escalated:open RunBetweenVertices:closed Escalated:open RunBetweenVertices:closed Escalated:open
+pose 2 c=[0.5] h=1e-3: builds:closed builds:closed builds:closed builds:closed builds:closed builds:open
+pose 3 c=[0.0] h=1e-3: Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open
+pose 3 c=[0.0] h=1e-8: Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open
+pose 3 c=[0.002] h=1e-3: PartnerAlongFace:open VertexReadTwice:closed VertexReadTwice:closed PartnerAlongFace:closed VertexReadTwice:closed PartnerAlongFace:closed
+pose 3 c=[-0.002] h=1e-3: builds:open builds:open builds:open builds:open builds:open builds:open
+pose 3 c=[3e-6] h=1e-6: PartnerAlongFace:open VertexReadTwice:closed VertexReadTwice:closed PartnerAlongFace:closed VertexReadTwice:closed PartnerAlongFace:closed
+test boxes_against_members has been running for over 60 seconds
+pose 3 c=[-3e-6] h=1e-6: builds:open builds:open builds:open builds:open builds:open builds:open
+pose 3 c=[0.5] h=1e-3: PartnerAlongFace:closed VertexReadTwice:closed VertexReadTwice:closed PartnerAlongFace:closed VertexReadTwice:closed PartnerAlongFace:closed
+pose 5 c=[0.0] h=1e-3: Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open
+pose 5 c=[0.0] h=1e-8: Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open
+pose 5 c=[0.002] h=1e-3: builds:open builds:open builds:open builds:open EdgeInFace:open builds:open
+pose 5 c=[-0.002] h=1e-3: RunBetweenVertices:open Escalated:open RunBetweenVertices:open Escalated:open RunBetweenVertices:open Escalated:open
+pose 5 c=[3e-6] h=1e-6: builds:open builds:open builds:open builds:open EdgeInFace:open builds:open
+pose 5 c=[-3e-6] h=1e-6: Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open
+pose 5 c=[0.5] h=1e-3: Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open
+pose 6 c=[0.0] h=1e-3: Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open
+pose 6 c=[0.0] h=1e-8: Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open
+pose 6 c=[0.002] h=1e-3: Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open
+pose 6 c=[-0.002] h=1e-3: Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open
+pose 6 c=[3e-6] h=1e-6: Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open
+pose 6 c=[-3e-6] h=1e-6: Escalated:open Escalated:open builds:open builds:open ResultInvalid:open builds:open
+pose 6 c=[0.5] h=1e-3: RunBetweenVertices:closed RunBetweenVertices:closed RunBetweenVertices:closed RunBetweenVertices:closed RunBetweenVertices:closed RunBetweenVertices:closed
+pose 7 c=[0.0] h=1e-3: Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open
+pose 7 c=[0.0] h=1e-8: Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open
+pose 7 c=[0.002] h=1e-3: builds:closed builds:closed builds:closed builds:closed builds:closed builds:open
+pose 7 c=[-0.002] h=1e-3: Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open
+pose 7 c=[3e-6] h=1e-6: builds:closed builds:closed builds:closed builds:closed builds:closed builds:closed
+pose 7 c=[-3e-6] h=1e-6: Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open
+pose 7 c=[0.5] h=1e-3: builds:closed builds:closed builds:closed builds:closed builds:closed builds:open
+pose 9 c=[0.0] h=1e-3: Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open
+pose 9 c=[0.0] h=1e-8: Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open
+pose 9 c=[0.002] h=1e-3: Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open
+pose 9 c=[-0.002] h=1e-3: Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open
+pose 9 c=[3e-6] h=1e-6: Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open
+pose 9 c=[-3e-6] h=1e-6: Euler:open Escalated:open Euler:open Escalated:open Euler:open Escalated:open
+pose 9 c=[0.5] h=1e-3: builds:closed builds:closed builds:open builds:closed ResultInvalid:closed builds:closed
+pose 4 c=[0.0, 0.0] h=1e-3: Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open
+pose 4 c=[0.0, 0.0] h=1e-8: Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open
+pose 4 c=[0.002, 0.002] h=1e-3: builds:closed builds:closed builds:closed builds:closed builds:closed builds:open
+pose 4 c=[-0.002, 0.002] h=1e-3: builds:closed builds:closed builds:closed builds:closed builds:closed builds:open
+pose 4 c=[0.002, -0.002] h=1e-3: builds:closed Escalated:open builds:closed Escalated:open builds:closed Escalated:open
+pose 4 c=[-0.002, -0.002] h=1e-3: Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open
+pose 4 c=[0.0, 0.002] h=1e-3: builds:open builds:open builds:open builds:open builds:open builds:open
+pose 4 c=[0.002, 0.0] h=1e-3: Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open
+pose 4 c=[0.0, -0.002] h=1e-3: Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open
+pose 4 c=[-0.002, 0.0] h=1e-3: Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open
+pose 8 c=[0.0, 0.0] h=1e-3: Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open
+pose 8 c=[0.0, 0.0] h=1e-8: Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open
+pose 8 c=[0.002, 0.002] h=1e-3: Euler:open Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open
+pose 8 c=[-0.002, 0.002] h=1e-3: Escalated:open Euler:open Escalated:open Euler:open Escalated:open Euler:open
+pose 8 c=[0.002, -0.002] h=1e-3: Escalated:open EdgeUndescribed:open Escalated:open builds:open Escalated:open builds:open
+pose 8 c=[-0.002, -0.002] h=1e-3: Escalated:open EdgeUndescribed:open Escalated:open builds:open Escalated:open builds:open
+pose 8 c=[0.0, 0.002] h=1e-3: Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open
+pose 8 c=[0.002, 0.0] h=1e-3: Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open
+pose 8 c=[0.0, -0.002] h=1e-3: Escalated:open EdgeUndescribed:open Escalated:open builds:open Escalated:open builds:open
+pose 8 c=[-0.002, 0.0] h=1e-3: Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open Escalated:open
+closed operation-members: 800
+contradictions: 0
+test boxes_against_members ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 162.47s
+
