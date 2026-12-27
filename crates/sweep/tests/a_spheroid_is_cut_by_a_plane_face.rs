@@ -164,15 +164,15 @@ fn a_thin_cap_comes_off_either_pole() {
     }
 }
 
-/// **A plane that leans by less than the tolerance over its section builds,
-/// or is refused as an aslant cut or as undecided**, at the equator and near a
-/// pole, where the wall is nearly level and such a plane can meet it many
-/// tolerances from the parallel. None ends in the refusal of a kernel's fault.
+/// **A plane that leans by less than the tolerance over its section builds**,
+/// at the equator and near a pole, where the wall is nearly level and such a
+/// plane can meet it many tolerances from the parallel.
 ///
-/// Mutant: the lean metered at the section's own radius, which does.
+/// Mutant: the lean metered at the section's own radius, which ends in the
+/// refusal of a kernel's fault near a pole.
 #[test]
-fn a_plane_square_within_the_tolerance_builds_or_is_aslant() {
-    let (mut built, mut odd) = (0, Vec::new());
+fn a_plane_square_within_the_tolerance_builds() {
+    let mut odd = Vec::new();
     for radii in radii() {
         let (a, c) = radii;
         let whole = egg(radii);
@@ -192,27 +192,13 @@ fn a_plane_square_within_the_tolerance_builds_or_is_aslant() {
                     (whole.clone(), half)
                 };
                 let at = format!("{radii:?} at {part}, {steps} ε, moved {placed}");
-                match topo::subtract(&pair.0, &pair.1, tol()) {
-                    Ok(_) => built += 1,
-                    Err(
-                        BooleanError::GermFrameUnsupported { .. } | BooleanError::Escalated { .. },
-                    ) => {}
-                    // The aslant rim's image, which is not written yet, or
-                    // undecided on the chart.
-                    Err(e) => {
-                        let e = format!("{e:?}");
-                        let typed = e.contains("ResultInvalid")
-                            && (e.contains("gap: Unwritten") || e.contains("Escalated {"));
-                        if !typed {
-                            odd.push(format!("{at}: {e}"));
-                        }
-                    }
+                if let Err(e) = topo::subtract(&pair.0, &pair.1, tol()) {
+                    odd.push(format!("{at}: {e:?}"));
                 }
             }
         }
     }
     assert!(odd.is_empty(), "{}: {odd:#?}", odd.len());
-    assert!(built > 0, "a lean that no reading sees builds");
 }
 
 /// **A slab on a fresh cut's face builds**, narrower than the cut, and wider,
