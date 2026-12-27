@@ -1823,6 +1823,10 @@ pub(crate) struct CarriedCtx<T: Real> {
     /// The section's nodes ([`geom_brep::CarriedSection::nodes`]), which a
     /// chord's ends are read at first.
     pub(crate) nodes: Vec<geom_brep::SectionNode<T>>,
+    /// The places on the component that the chord's ends are known to
+    /// stand at, each by its vertex in this body: a foot its germ's mint
+    /// read. An end not among them is read from its vertex's point.
+    pub(crate) feet: Vec<(VertexKey, T)>,
 }
 
 /// The section conic — the curve both chord lanes take an arc
@@ -3938,18 +3942,23 @@ fn carried_chord_spec<T: geom::StoresFoot>(
     };
     // The section's reading of a site, asked of this component: at a
     // node, its arc's end there, which fixes the way it leaves; off every
-    // node, its foot.
-    let place =
-        |p: Point3<T>, ray: NodeRayOf<'_, T>| -> Result<geom_brep::ArcPlace<T>, JoinError> {
-            match component.place_leaving(&ctx.nodes, p, ray, band) {
-                Ok(geom_brep::ArcPlace::At(t)) => Ok(geom_brep::ArcPlace::At(match turn {
-                    Some(turn) => turn.at_or_above(t, lo),
-                    None => t,
-                })),
-                Ok(end) => Ok(end),
-                Err(refused) => Err((face, refused).into()),
-            }
-        };
+    // node, its foot, the one its germ's mint read where it is handed on.
+    let place = |(u, p): (VertexKey, Point3<T>),
+                 ray: NodeRayOf<'_, T>|
+     -> Result<geom_brep::ArcPlace<T>, JoinError> {
+        let handed = ctx.feet.iter().find(|f| f.0 == u).map(|f| f.1);
+        match handed.map_or_else(
+            || component.place_leaving(&ctx.nodes, p, ray, band),
+            |t| Ok(geom_brep::ArcPlace::At(t)),
+        ) {
+            Ok(geom_brep::ArcPlace::At(t)) => Ok(geom_brep::ArcPlace::At(match turn {
+                Some(turn) => turn.at_or_above(t, lo),
+                None => t,
+            })),
+            Ok(end) => Ok(end),
+            Err(refused) => Err((face, refused).into()),
+        }
+    };
     if leave.datum != Datum::Germ {
         return Err(invariant(
             "a carried chord's departure is not a germ's direction",
@@ -3967,7 +3976,7 @@ fn carried_chord_spec<T: geom::StoresFoot>(
             .map(|j| geom_brep::SectionNode::<T>::RAYS[j])),
         _ => Ok(None),
     };
-    let left = place(p1, &leaving)?;
+    let left = place((u1, p1), &leaving)?;
     let seat1 = at_seat(&left)?;
     let (from, at_end) = match left {
         geom_brep::ArcPlace::AtEnd { t, end } => (t, Some(end == geom_brep::SpanEnd::Start)),
@@ -4009,7 +4018,7 @@ fn carried_chord_spec<T: geom::StoresFoot>(
         let far = if up { ends.nodes.end } else { ends.nodes.start };
         Ok(far.filter(|e| e.node == n).map(|e| (e.line, e.sense)))
     };
-    let arrived = place(p2, &arriving)?;
+    let arrived = place((u2, p2), &arriving)?;
     let t2 = if at_seat(&arrived)? {
         stop
     } else {

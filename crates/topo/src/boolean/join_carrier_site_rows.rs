@@ -99,6 +99,7 @@ fn a_germ_along_a_curved_edge_refuses_at_the_germ_frame() {
             },
             dir: Vec3::new(1.0, 0.0, 0.0),
             branch: SectionPick::Only,
+            foot: None,
         };
         assert_site(
             germ_locus(
@@ -240,6 +241,7 @@ fn a_germ_along_conic_edges_naming_a_carried_component_is_a_desync() {
         b_locus: Locus::OnEdge(eb),
         dir: Vec3::new(0.0, 1.0, 0.0),
         branch,
+        foot: None,
     };
     let table = super::super::section_table::SectionTable::default();
     let read = |branch| germ_locus(&table, (&a, &b), &germ(branch), band());

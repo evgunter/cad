@@ -248,6 +248,7 @@ fn feet(
         b_locus: Locus::InFace(pillow.face_b),
         dir,
         branch: SectionPick::Component(component),
+        foot: None,
     };
     let from = germ(dir);
     partners
@@ -471,6 +472,7 @@ fn a_partner_on_a_torus_other_circle_never_faces() {
                     b_locus: Locus::InFace(pillow.face_b),
                     dir,
                     branch: SectionPick::Component(branch),
+                    foot: None,
                 };
                 let moved = |conic: &Curve3<f64>, t: f64| {
                     let (p, ahead) = at(conic, t, 1.0);

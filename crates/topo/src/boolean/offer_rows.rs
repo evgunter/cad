@@ -1477,6 +1477,7 @@ fn germ_facing(lean: f64) -> Result<(), BooleanError> {
         b_locus: super::super::Locus::InFace(crate::entity::FaceKey::default()),
         dir,
         branch: geom_brep::SectionPick::Only,
+        foot: None,
     };
     let (p1, p2) = (Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0));
     let g1 = germ(Vec3::new(lean, 1.0, 0.0).normalize());

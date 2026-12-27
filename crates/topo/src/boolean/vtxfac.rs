@@ -90,6 +90,7 @@
 //! it classes a vertex that touches what it gathers and writes nothing,
 //! while a crossing of a wall mints a strut run against each face's ring.
 
+use super::join::Ridden;
 use crate::boolean::reduce::VertexFaceRead;
 use geom_brep::{OutwardNormal, SectionPick};
 use geom_core::k_stats::{CandidateRead, SearchSite, mark_search, read_candidate};
@@ -1649,7 +1650,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
         // arc end).
         let (dir, branch) = if let Some(node) = apex_nodes[t] {
             let (branch, ray) = super::node::apex_arc(node, dir.dir, s.arm.projected(), band)?;
-            (Leaned::upright(ray), branch)
+            (Leaned::upright(ray), branch.into())
         } else {
             let branch = germ_branch(
                 &declared.sections,
@@ -1665,7 +1666,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
         // site reads on are one ellipse's: the datum is that plane's
         // normal, the arc's carrier lies in it.
         #[cfg(debug_assertions)]
-        if let (Some(datum), SectionPick::Component(k)) = (on_wall[t], branch) {
+        if let (Some(datum), SectionPick::Component(k)) = (on_wall[t], branch.pick) {
             let (body_a, body_b) = match piercing {
                 Operand::A => (orbit_body, pierced_body),
                 Operand::B => (pierced_body, orbit_body),
@@ -2312,12 +2313,12 @@ pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
         &dyn Fn(
             usize,
             (crate::entity::FaceKey, crate::entity::FaceKey),
-        ) -> Result<SectionPick, BooleanError>,
+        ) -> Result<Ridden<T>, BooleanError>,
         &dyn Fn(
             (crate::entity::FaceKey, crate::entity::FaceKey),
             (super::Locus, super::Locus),
             Point3<T>,
-        ) -> Result<SectionPick, BooleanError>,
+        ) -> Result<Ridden<T>, BooleanError>,
         (&super::reduce::LineSides, &super::Mints),
     ),
     arm: geom_core::Lever<T>,
@@ -2593,7 +2594,7 @@ pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
                 (
                     cells(faces),
                     Leaned::upright(dir.map(geom_core::Real::without_tangent)),
-                    SectionPick::Only,
+                    SectionPick::Only.into(),
                 )
             }
         };
@@ -3774,7 +3775,7 @@ struct HeldRead<T: geom_core::Real> {
         (crate::entity::FaceKey, crate::entity::FaceKey),
         (super::Locus, super::Locus),
     ),
-    branch: SectionPick,
+    branch: Ridden<T>,
     on: geom_core::MarginDiag,
 }
 
@@ -4556,7 +4557,7 @@ type Germ<T> = (
         (super::Locus, super::Locus),
     ),
     super::sectors::Leaned<<T as geom_core::Real>::Value>,
-    SectionPick,
+    Ridden<T>,
 );
 
 /// A pierce germ's branch ([`super::join::germ_branch`]), read at the
@@ -4571,7 +4572,7 @@ fn germ_branch<T: crate::props::AtRestPolicy>(
     ),
     p: geom_core::Point3<T>,
     band: Band,
-) -> Result<SectionPick, BooleanError> {
+) -> Result<Ridden<T>, BooleanError> {
     let (a, b) = match piercing {
         Operand::A => (piercing_body, pierced_body),
         Operand::B => (pierced_body, piercing_body),
@@ -4597,7 +4598,8 @@ fn half_germ<T: geom_core::Real>(
         a_locus: loci.0,
         b_locus: loci.1,
         dir: line.dir,
-        branch,
+        branch: branch.pick,
+        foot: branch.foot,
     }
 }
 

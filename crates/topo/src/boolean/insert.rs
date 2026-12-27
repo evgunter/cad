@@ -659,7 +659,7 @@ pub(super) fn plan_null_pairs<T: crate::props::AtRestPolicy>(
                     arm.projected(),
                     band,
                 )
-                .map(|(branch, _)| branch);
+                .map(|(branch, _)| branch.into());
             }
             super::join::germ_branch(&declared.sections, pair.0, pair.1, l, site, band)
         })
@@ -2075,7 +2075,7 @@ struct Germ<T: geom_core::Real> {
     /// Its cells.
     cells: Cells,
     /// Its branch.
-    branch: geom_brep::SectionPick,
+    branch: super::join::Ridden<T>,
 }
 
 impl<T: geom_core::Real> Germ<T> {
@@ -2083,7 +2083,7 @@ impl<T: geom_core::Real> Germ<T> {
         cut: Cut<T>,
         codes: (SideCode, SideCode),
         cells: Cells,
-        branch: geom_brep::SectionPick,
+        branch: super::join::Ridden<T>,
     ) -> Self {
         Self {
             cut,
@@ -3011,7 +3011,7 @@ fn mint_run<T: Decide>(
     from: usize,
     to: usize,
     run_side: SideCode,
-    germ_meta: [(Cells, Vec3<T>, geom_brep::SectionPick); 2],
+    germ_meta: [(Cells, Vec3<T>, super::join::Ridden<T>); 2],
     spike_from_first: bool,
     anchor: Option<HalfEdgeKey>,
 ) -> Result<(BoolNullEdgeRecord<T>, (VertexKey, HalfEdgeKey)), BooleanError> {
@@ -3067,7 +3067,8 @@ fn mint_run<T: Decide>(
             a_locus,
             b_locus,
             dir: dir.map(geom_core::Real::without_tangent),
-            branch,
+            branch: branch.pick,
+            foot: branch.foot,
         }
     };
     let germs = [germ(0, start_he), germ(1, end_he)];
