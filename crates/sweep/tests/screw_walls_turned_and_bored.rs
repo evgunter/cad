@@ -6,6 +6,7 @@
 
 use core::f64::consts::PI;
 
+use profile::{ConstructedProfile, Open, Start};
 use sweep::{ScrewSection, screw_sweep};
 use topo::{
     AtRestBody, BooleanBody, BooleanDecision, BooleanError, BooleanResult, Coincide,
@@ -13,7 +14,7 @@ use topo::{
 };
 
 use super::screw_walls_cut_square::{self as square, Pose, bar_volume, made};
-use super::sections_swept_along_a_screw::{DEPTH, P, R, axis, m6_climb, outline, tol};
+use super::sections_swept_along_a_screw::{DEPTH, P, R, axis, m6_climb, outline, p2, tol};
 
 /// A thread of ISO's section, by the radius of its crest and its pitch, with
 /// a root as deep as [`super::sections_swept_along_a_screw::m6`]'s for its pitch.
@@ -493,8 +494,10 @@ fn joined_to(what: &str, thread: &AtRestBody<f64>, cut: Cut<'_>, end: Ends) {
 /// wall's columns and nowhere else, whichever operand comes first.
 ///
 /// *Red where* one reader of the two rims places their meeting where their
-/// curves say, and another at the column's end: the two stand more than the
-/// band apart along them.
+/// curves say, and another at the column's end. The two stand apart along
+/// them by what the fit is off over the sine that the wall comes to the
+/// cylinder at: more than the band where the crest slopes gently, which the
+/// last scene's does, and less where a flank is cut.
 #[test]
 fn a_tool_flush_with_the_threads_ends_is_cut_either_way_round() {
     let turns = 1.8;
@@ -511,6 +514,116 @@ fn a_tool_flush_with_the_threads_ends_is_cut_either_way_round() {
         let (tool, bar, kept) = tool_of(cut, ENDS[1]);
         let rest = tried(&what, || topo::subtract(&tool, &thread, tol()));
         stands_walls(&what, &rest, bar - kept, 3);
+    }
+
+    // A crest that falls by 0.1 mm over half a climb of 1 mm, cut on it.
+    let (climb, turns, low) = (1.0e-3, 1.7, 2.4e-3);
+    let (crest, fallen, radius) = (3.0e-3, 2.9e-3, 2.957e-3);
+    let at = |r: f64, h: f64| (r, (0.1 + h) * climb);
+    let across = outline(&[
+        at(crest, 0.0),
+        at(fallen, 0.5),
+        at(low, 0.6),
+        at(low, 0.8),
+        at(crest, 1.0),
+    ]);
+    // What each stretch of the section holds inside the bar, a cone's frustum
+    // and where the bar cuts it a cylinder.
+    let kept = {
+        let frustum = |r: f64, s: f64, h: f64| PI * h * climb * (r * r + r * s + s * s) / 3.0;
+        let (down, up) = (
+            0.5 * (crest - radius) / (crest - fallen),
+            0.2 * (crest - radius) / (crest - low),
+        );
+        turns
+            * (frustum(radius, radius, down + up)
+                + frustum(radius, fallen, 0.5 - down)
+                + frustum(fallen, low, 0.1)
+                + frustum(low, low, 0.2)
+                + frustum(low, radius, 0.2 - up))
+    };
+    for (what, pose) in [
+        ("a gentle crest", Pose::upright()),
+        ("a gentle crest that leans", Pose::leaning()),
+    ] {
+        let section = ScrewSection::Around {
+            outline: &across,
+            plane: pose.along(0.0),
+            axis: axis(0.0),
+        };
+        let thread = screw_sweep(section, climb, turns, tol()).unwrap().body;
+        let tool = pose.bar(radius, (0.0, turns * climb));
+        let rest = tried(what, || topo::subtract(&tool, &thread, tol()));
+        stands_walls(what, &rest, bar_volume(radius, turns * climb) - kept, 4);
+        let shared = tried(what, || topo::intersect(&tool, &thread, tol()));
+        stands_walls(what, &shared, kept, 4);
+    }
+}
+
+/// What a square bar holds within a circle of `radius` about its axis, for
+/// each unit of its length, its sides `offs` from the axis: each corner is
+/// farther than the circle, and each side past it takes no segment of it.
+fn within_sides(radius: f64, offs: [f64; 4]) -> f64 {
+    let segment = |d: f64| {
+        let half = (d / radius).min(1.0).acos();
+        radius * radius * (half - half.sin() * half.cos())
+    };
+    PI * radius * radius - offs.into_iter().map(segment).sum::<f64>()
+}
+
+/// A bar of `length` twisted once in `climb`, whose sides stand `offs` from
+/// its axis: below it, to its right, above it and to its left.
+fn square_bar(
+    pose: &Pose,
+    (climb, length): (f64, f64),
+    [below, right, above, left]: [f64; 4],
+) -> AtRestBody<f64> {
+    let path = Open.at(p2(-left, -below));
+    let path = path.line_to(p2(right, -below), tol()).unwrap();
+    let path = path.line_to(p2(right, above), tol()).unwrap();
+    let path = path.line_to(p2(-left, above), tol()).unwrap();
+    let profile = path.line_to(Start, tol()).unwrap();
+    let profile = ConstructedProfile::new(pose.square(0.0), vec![profile.into()])
+        .validate(tol())
+        .unwrap();
+    let section = ScrewSection::Across {
+        profile: &profile,
+        at: p2(0.0, 0.0),
+    };
+    screw_sweep(section, climb, length / climb, tol())
+        .unwrap()
+        .body
+}
+
+/// **A twisted bar turned down until a flat side is all but whole**: the tool
+/// comes past the side's nearest line to the axis by as little as 0.2 µm, so
+/// the side's end meets the cylinder twice within 50 µm, and at a slant of
+/// under a degree.
+///
+/// *Red where* the edge that the tool's rim leaves there, or the piece of the
+/// side's end between the two, is searched for a stretch that lies in the
+/// other's face: the section says that they only cross.
+#[test]
+fn a_twisted_bar_is_cut_just_off_a_flat_side() {
+    let (climb, length) = (10.0e-3, 4.0e-3);
+    let (half, near, far) = (2.1e-3, 1.5e-3, 2.0e-3);
+    for (pose, over, to) in [
+        (Pose::upright(), 0.2e-6, length + 1.0e-3),
+        (Pose::upright(), 1.5e-6, 1.333e-3),
+        (Pose::leaning(), 1.5e-6, length + 1.0e-3),
+        (Pose::leaning(), 4.0e-6, 1.333e-3),
+    ] {
+        let bar = square_bar(&pose, (climb, length), [near, half, far, half]);
+        let radius = near + over;
+        let tool = pose.bar(radius, (-1.0e-3, to));
+        let what = format!("{over:e} past a side, up to {to:e}");
+        let shared = tried(&what, || topo::intersect(&bar, &tool, tol()));
+        let want = within_sides(radius, [near, half, far, half]) * to.min(length);
+        // The mesh's chords stand a tenth of a millimetre off a circle of
+        // 1.5 mm, which leaves out up to nine hundredths of it.
+        if let Some(shared) = &shared {
+            square::stands_meshed(&what, shared, want, 1, 0.09);
+        }
     }
 }
 
@@ -672,4 +785,28 @@ fn a_square_thread_is_turned_bored_and_joined() {
         let want = within(R) + bar_volume(radius, P);
         holds_walls(what, &bolt, want, 4);
     }
+}
+
+/// **A cut that takes a window out of a wall is refused with its way
+/// through**: a tool that begins and ends inside a twisted bar whose flat
+/// side comes nearer the axis than the tool is wide. The same tool run out of
+/// an end of the bar cuts it.
+#[test]
+fn a_window_cut_in_a_wall_is_refused_by_its_way_through() {
+    let pose = Pose::upright();
+    let bar = square_bar(&pose, (10.0e-3, 4.0e-3), [1.75e-3, 2.1e-3, 1.75e-3, 2.1e-3]);
+    let radius = 1.9e-3;
+    let inside = pose.bar(radius, (1.0e-3, 3.0e-3));
+    let why = topo::subtract(&bar, &inside, tol()).expect_err("a window");
+    assert!(matches!(why, BooleanError::ResultInvalid { .. }), "{why:?}");
+    let says = why.render(geom_brep::recourse::Reading::Build);
+    assert!(
+        says.contains("a hole in a screw's wall") && says.contains("run the cut on past an end"),
+        "{says}"
+    );
+    let out = pose.bar(radius, (1.0e-3, 5.0e-3));
+    let left = tried("run out", || topo::subtract(&bar, &out, tol()));
+    let sides = [1.75e-3, 2.1e-3, 1.75e-3, 2.1e-3];
+    let want = 4.0 * 1.75e-3 * 2.1e-3 * 4.0e-3 - within_sides(radius, sides) * 3.0e-3;
+    stands_walls("run out", &left, want, 4);
 }

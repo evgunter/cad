@@ -5255,7 +5255,12 @@ impl<T: Decide> Leg<T> {
             let named = |t| self.carrier.param_of(&other.carrier, t);
             (T::zero(), (named(t0)?, named(t1)?))
         } else if let (geom::Curve3::Nurbs(one), geom::Curve3::Nurbs(two)) = (one, two) {
-            // A copy of an edge that runs against it is its curve reversed.
+            // A copy of an edge that runs against it is its curve reversed. It
+            // is asked only where the two have no one basis as they stand. On
+            // knots even about nought both ways have one, and a copy run back
+            // is then read as far off: the piece it bounds is not called thin,
+            // and is kept. A screw's chart starts at nought, so none of its
+            // lines has such knots.
             let as_stated = one.poles_apart(two).map(|gap| (gap, (t0, t1)));
             as_stated.or_else(|| {
                 let gap = one.poles_apart(&two.reversed())?;

@@ -11,9 +11,10 @@ cost: M
 A wall that a cut leaves with a hole in it bounds its face with two loops.
 `topo::props::quad_lane`'s `stepped_wall` measures a screw's wall from its
 flat section where one loop bounds it in rows and columns, and is asked of a
-face of one loop alone. The holed wall goes on to the general quadrature,
-which refuses it, and the Boolean refuses its result with it
-(`BooleanError::ResultInvalid`, the volume not computed).
+face of one loop alone. The holed wall is refused by name
+(`PropsError::ScrewWallHoled`, whose words say the way through below), and the
+Boolean refuses its result with it (`BooleanError::ResultInvalid`, the volume
+not computed).
 
 **What it takes from a user.** A twisted bar, 4.2 mm by 3.5 mm with a climb
 of 10 mm, less a bar of radius 2.1 mm that begins and ends inside it, and

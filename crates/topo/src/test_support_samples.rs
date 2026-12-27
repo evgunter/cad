@@ -1254,6 +1254,7 @@ fn props_errors() -> Vec<PropsError> {
             degrees: (29, 29),
             spans: (2, 1),
         }),
+        PropsError::ScrewWallHoled,
     ]
 }
 

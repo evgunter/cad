@@ -129,7 +129,7 @@ pub(super) fn boundary_crossing<T: geom_brep::ScalarLanes>(
     face: FaceKey,
     carrier: &geom::Curve3<T>,
     (t0, t1): (T, T),
-    known: &Known<'_, T>,
+    known: &Known<'_>,
     band: Band,
 ) -> Result<BoundaryCrossing<T>, BooleanError> {
     let swept = Span::new(carrier, (t0, t1));
@@ -176,14 +176,13 @@ pub(super) fn boundary_crossing<T: geom_brep::ScalarLanes>(
 /// read such a face ([`crate::contain::curved_boundary_containment`]).
 /// Its clear, its run along an edge and its refusals stand as they are.
 ///
-/// An edge that is `known` is left out of the pass, and met at the points
-/// that it is known at alone ([`Known`]). Where one of them is not read
-/// against the two edges the answer is `None`.
+/// An edge that is `known` is left out of the pass ([`Known`]), so the answer
+/// says nothing of it.
 ///
 /// # Errors
 ///
 /// [`BooleanError::ClassificationInvariant`] where `face` does not
-/// resolve; a `known` point's own place on the two edges in band.
+/// resolve.
 ///
 /// # Panics
 ///
@@ -192,87 +191,35 @@ pub(super) fn read_boundary<T: geom::StoresFoot>(
     y: &Body<T>,
     face: FaceKey,
     swept: &Span<'_, T>,
-    known: &Known<'_, T>,
+    known: &Known<'_>,
     band: Band,
 ) -> Result<Option<Result<HeldBoundary<T>, BoundaryRefusal>>, BooleanError> {
     let Some(mut b) = face_boundary(y, face)? else {
         return Ok(None);
     };
-    let mut told = Vec::new();
-    b.edges.retain(|edge| match known(edge.key) {
-        Some(points) => {
-            told.push((edge.key, points));
-            false
-        }
-        None => true,
-    });
-    let read = {
-        let held = |boundary: Boundary<T>| match boundary {
-            Boundary::Meets { t, at, .. } => HeldBoundary::Meets {
-                t,
-                held: Held::of(&b, at),
-            },
-            Boundary::Along { .. } => HeldBoundary::Along,
-            Boundary::Clear => HeldBoundary::Clear,
-        };
+    b.edges.retain(|edge| !known(edge.key));
+    let held = |boundary: Boundary<T>| match boundary {
+        Boundary::Meets { t, at, .. } => HeldBoundary::Meets {
+            t,
+            held: Held::of(&b, at),
+        },
+        Boundary::Along { .. } => HeldBoundary::Along,
+        Boundary::Clear => HeldBoundary::Clear,
+    };
+    Ok(
         match curve_face::boundary(swept, &b.stored_spans(), &b.lone_points(), band) {
             Ok(Boundary::Meets { .. }) if !b.lone.is_empty() => None,
             answer => Some(answer.map(held)),
-        }
-    };
-    match read {
-        Some(Ok(HeldBoundary::Clear)) => known_meeting(y, swept, &told, band),
-        read => Ok(read),
-    }
+        },
+    )
 }
 
-/// **The points at which another reading placed an edge of the boundary and
-/// the swept curve**, and there are no others: the two meet there, and not
-/// where their curves say, since two readings of one place are two points.
-/// None at all for an edge that the caller reads itself. `None` for one that
-/// the pass is to read.
-pub(super) type Known<'a, T> = dyn Fn(EdgeKey) -> Option<Vec<Point3<T>>> + 'a;
-
-/// The first of the points `told`, each with the edge of `y` that it is on,
-/// that is strictly inside `swept` and on that edge, with the place it holds
-/// there; [`HeldBoundary::Clear`] where there is none, and `None` where one
-/// is not read against the two.
-///
-/// # Errors
-///
-/// A point's place on either in band.
-#[allow(clippy::type_complexity)]
-fn known_meeting<T: geom::StoresFoot>(
-    y: &Body<T>,
-    swept: &Span<'_, T>,
-    told: &[(EdgeKey, Vec<Point3<T>>)],
-    band: Band,
-) -> Result<Option<Result<HeldBoundary<T>, BoundaryRefusal>>, BooleanError> {
-    for (edge, points) in told {
-        let of = edge_span(y, *edge)?;
-        for &point in points {
-            let mut hits = [None, None];
-            for (hit, span) in hits.iter_mut().zip([swept, &of]) {
-                *hit = match span.contact(point, span.params().0, band) {
-                    Ok(hit) => hit,
-                    Err(refusal) => {
-                        let asked = AskedReading::of_division_point(&refusal);
-                        return asked.map_or(Ok(None), |asked| Err(asked.raise()));
-                    }
-                };
-            }
-            let [Some(Hit::On { t, .. }), Some(at)] = hits else {
-                continue;
-            };
-            let held = match at {
-                Hit::On { t, .. } => Some(Held { edge: *edge, t }),
-                Hit::End(_) => None,
-            };
-            return Ok(Some(Ok(HeldBoundary::Meets { t, held })));
-        }
-    }
-    Ok(Some(Ok(HeldBoundary::Clear)))
-}
+/// **Whether another reading of the reduction places a boundary edge's
+/// meetings with the swept curve**, so that the pass is not to: two readings
+/// of one place are two points, and each edge is split at the one that is
+/// read. The other reading may be the caller's own, or the other direction's
+/// sweep, which splits both edges where they meet.
+pub(super) type Known<'a> = dyn Fn(EdgeKey) -> bool + 'a;
 
 /// **A split parameter a meeting holds**: the parameter on a boundary
 /// edge's span where the meeting reading put the point strictly inside
@@ -462,7 +409,7 @@ mod crossing_rows {
                 face,
                 &ruling(u),
                 (0.2, 0.8),
-                &|_| None,
+                &|_| false,
                 band,
             )
             .unwrap()
@@ -543,7 +490,7 @@ mod crossing_rows {
             face,
             &tilted,
             (-0.5, 0.5),
-            &|_| None,
+            &|_| false,
             band,
         )
         .unwrap()
@@ -594,7 +541,7 @@ mod crossing_rows {
             face,
             &section,
             span,
-            &|_| None,
+            &|_| false,
             band,
         )
         .unwrap()
@@ -648,7 +595,7 @@ mod crossing_rows {
         let near = Curve3::circle(centre, Vec3::unit_z(), size, out);
         let told = |on_wall: bool| {
             let edge = (Operand::B, EdgeKey::default(), on_wall);
-            match boundary_crossing(&body, edge, face, &near, (-0.3, 0.3), &|_| None, band) {
+            match boundary_crossing(&body, edge, face, &near, (-0.3, 0.3), &|_| false, band) {
                 Err(e @ BooleanError::CurvedPierceEscalated { asked, .. }) => {
                     let text = e.render(geom_brep::recourse::Reading::Build);
                     (
@@ -712,7 +659,7 @@ mod crossing_rows {
                 face,
                 &section,
                 (theta - gap * z, theta + 0.01),
-                &|_| None,
+                &|_| false,
                 band,
             )
         };
@@ -791,7 +738,7 @@ mod crossing_rows {
                 face,
                 &section,
                 span,
-                &|_| None,
+                &|_| false,
                 band,
             )
             .unwrap()
@@ -865,7 +812,7 @@ mod crossing_rows {
             face,
             &along,
             (0.25, 0.75),
-            &|_| None,
+            &|_| false,
             band,
         )
         .unwrap()
@@ -916,7 +863,7 @@ mod crossing_rows {
                     face,
                     &tilted,
                     (-0.5, 0.5),
-                    &|_| None,
+                    &|_| false,
                     band
                 ),
                 Ok(BoundaryCrossing::At { .. })
@@ -933,7 +880,7 @@ mod crossing_rows {
                     face,
                     &tilted,
                     (-0.5, 0.5),
-                    &|_| None,
+                    &|_| false,
                     band
                 ),
                 Err(crate::boolean::BooleanError::ClassificationInvariant { .. })
@@ -953,7 +900,7 @@ mod crossing_rows {
                     face,
                     &tilted,
                     (-0.5, 0.5),
-                    &|_| None,
+                    &|_| false,
                     band,
                 )
             },
@@ -970,7 +917,7 @@ mod crossing_rows {
                     face,
                     &tilted,
                     clear,
-                    &|_| None,
+                    &|_| false,
                     band
                 ),
                 Ok(BoundaryCrossing::Clear)
@@ -992,7 +939,7 @@ mod crossing_rows {
                     face,
                     &tilted,
                     clear,
-                    &|_| None,
+                    &|_| false,
                     band,
                 )
             },
@@ -1019,7 +966,7 @@ mod crossing_rows {
                     face,
                     &tilted,
                     (-0.5, 0.5),
-                    &|_| None,
+                    &|_| false,
                     band,
                 )
             },

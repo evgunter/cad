@@ -15,7 +15,7 @@ use sweep::{ExtrudeSide, Extrusion, ScrewSection, screw_sweep};
 use topo::{AtRestBody, BooleanBody, BooleanError, BooleanResult};
 
 use super::sections_swept_along_a_screw::{
-    DEPTH, P, R, axis, m6, m6_climb, meshed_within, none_but_a_ray, p2, tol,
+    DEPTH, P, R, axis, m6, m6_climb, meshed_within, none_but_a_ray, outline, p2, tol,
 };
 
 /// Where a scene stands: its thread's axis runs along `w` from `o`.
@@ -218,13 +218,19 @@ fn stands(what: &str, made: &BooleanBody<f64>, want: f64) {
 
 /// [`stands`], for a body of `count` walls of a screw.
 pub(super) fn stands_walls(what: &str, made: &BooleanBody<f64>, want: f64, count: usize) {
+    stands_meshed(what, made, want, count, 0.05);
+}
+
+/// [`stands_walls`], for a body whose mesh strays from it by more: `by` of
+/// what it holds.
+pub(super) fn stands_meshed(what: &str, made: &BooleanBody<f64>, want: f64, count: usize, by: f64) {
     holds_walls(what, made, want, count);
     let ((), general) = general_routes_of(|| {
         if tol().eps() < 1.0e-7 {
             topo::validate_pseudomanifold(&made.body, made.contacts(), tol())
                 .unwrap_or_else(|e| panic!("{what}: {e:?}"));
         }
-        meshed_within(what, &made.body, want, 0.05 * want.max(m6_climb()));
+        meshed_within(what, &made.body, want, by * want.max(m6_climb()));
     });
     assert!(none_but_a_ray(&general), "{what}: {general:?}");
 }
@@ -566,6 +572,58 @@ fn what_is_not_cut_square_is_refused() {
         ),
         "{why:?}"
     );
+}
+
+/// **A bar as wide as a bend of the section is refused for that corner**, by
+/// name and whichever operand comes first: no wall of this thread runs along
+/// a bar, so nothing else of it can be named. A bar a thousandth of a
+/// millimetre wider cuts it.
+///
+/// *Red where* a wall that comes to the cylinder at the end of its chart goes
+/// on to the reduction, which refuses it by another name.
+#[test]
+fn a_bar_as_wide_as_a_bend_of_the_section_is_refused_for_the_corner() {
+    let bend = 2.75e-3;
+    let across = outline(
+        &[
+            (3.0, 0.0),
+            (2.95, 0.15),
+            (2.75, 0.3),
+            (2.4, 0.45),
+            (2.5, 0.7),
+            (3.0, 1.0),
+        ]
+        .map(|(r, h)| (r * 1.0e-3, (0.1 + h) * P)),
+    );
+    for pose in [Pose::upright(), Pose::leaning()] {
+        let section = ScrewSection::Around {
+            outline: &across,
+            plane: pose.along(0.0),
+            axis: axis(0.0),
+        };
+        let thread = screw_sweep(section, P, 1.6, tol()).unwrap().body;
+        let bar = pose.bar(bend, (-P, 2.6 * P));
+        for (what, one, other) in [
+            ("thread first", &thread, &bar),
+            ("bar first", &bar, &thread),
+        ] {
+            let why = topo::intersect(one, other, tol()).expect_err(what);
+            assert!(
+                matches!(
+                    why,
+                    BooleanError::CurvedPairUnsupported {
+                        site: topo::PairRefusalSite::ScrewStand(topo::ScrewMeets::Corner),
+                        ..
+                    }
+                ),
+                "{what}: {why:?}"
+            );
+        }
+        let wider = pose.bar(bend + 1.0e-6, (-P, 2.6 * P));
+        if tol().eps() < 1.0e-7 {
+            made("wider", || topo::intersect(&thread, &wider, tol()));
+        }
+    }
 }
 
 /// **How a wall stands to a plane, a bar and a point, from its flat

@@ -5497,24 +5497,62 @@ fn row_meetings<T: Decide>(
         })
 }
 
-/// **Where an edge of each body meet, one a row of a screw's wall and the
-/// other on a cylinder about the screw's axis**: at that wall's columns there
-/// ([`row_meetings`]), whichever of the two is the row, since the other lies
-/// on the cylinder. `None` for any other two edges.
-fn rim_meetings<T: Decide>(
+/// **Whether one of an edge of each body is a row of a screw's wall and the
+/// other lies on a cylinder about the screw's axis.** The two meet at that
+/// wall's columns, where the row is split as it is read against the
+/// cylinder's face ([`row_meetings`], [`on_known_points`]) and the other edge
+/// with it. Their curves say another place, so neither is read against the
+/// other's face boundary there.
+fn a_row_and_its_rim<T: Decide>(
     one: (&Body<T>, EdgeKey),
     other: (&Body<T>, EdgeKey),
     band: Band,
-) -> Option<Vec<Point3<T>>> {
+) -> bool {
     let against = |row: (&Body<T>, EdgeKey), (b, edge): (&Body<T>, EdgeKey)| {
         let of = b.proven_edge(edge);
         [of.record().he_plus, of.record().he_minus]
             .into_iter()
             .filter_map(|h| b.face_of_half_edge(h))
             .filter_map(|f| b.proven_face(f).surface().ok())
-            .find_map(|cylinder| row_meetings(row, cylinder, band))
+            .any(|cylinder| row_meetings(row, cylinder, band).is_some())
     };
-    against(one, other).or_else(|| against(other, one))
+    against(one, other) || against(other, one)
+}
+
+/// **Whether `edge` meets `face` at isolated points alone, as a screw's
+/// section says it**: the edge is a row of a screw's wall and the face lies on
+/// a cylinder about its axis ([`row_meetings`]), or the edge is a conic of such
+/// a cylinder and the face a screw's wall. The two surfaces meet in the wall's
+/// columns there and nowhere else, and a column turns all along: a row crosses
+/// it, and a plane curve meets it at isolated points. However near the
+/// section's nearest point the cylinder is, nothing is searched for it.
+pub(super) fn crosses_by_the_section<T: Decide>(
+    (body, edge): (&Body<T>, EdgeKey),
+    face: FaceKey,
+    band: Band,
+) -> bool {
+    use geom_brep::screw_stand::{ScrewStand, screw_stand};
+    let Ok(surface) = body.proven_face(face).surface() else {
+        return false;
+    };
+    if surface.screw().is_none() {
+        return row_meetings((body, edge), surface, band).is_some();
+    }
+    let of = body.proven_edge(edge);
+    let conic = of
+        .certified()
+        .is_some_and(|c| c.carrier().conic().is_some());
+    conic
+        && [of.record().he_plus, of.record().he_minus]
+            .into_iter()
+            .filter_map(|h| body.face_of_half_edge(h))
+            .filter_map(|f| body.proven_face(f).surface().ok())
+            .any(|on| {
+                matches!(
+                    screw_stand(surface, on, band),
+                    Some(Ok(ScrewStand::Columns(_)))
+                )
+            })
 }
 
 /// Whether `edge` of `wall`, a screw's face of `y`, is a column of its chart
@@ -5697,12 +5735,9 @@ fn spline_face<T: Decide + crate::props::AtRestPolicy>(
             // A column climbs all along, so the edge past an end of the wall
             // comes to it at its end alone, which the row there holds too.
             Some(AgainstScrew::Boundary) => column_of((y, face), edge).is_some(),
-            Some(AgainstScrew::Clear) | None => return None,
+            Some(AgainstScrew::Clear) | None => false,
         };
-        if elsewhere {
-            return Some(Vec::new());
-        }
-        rim_meetings((x, edge_key), (y, edge), band)
+        elsewhere || a_row_and_its_rim((x, edge_key), (y, edge), band)
     };
     match read_boundary(y, face, &swept, &known, band)? {
         Some(Ok(HeldBoundary::Meets { t, held })) => {
@@ -6276,7 +6311,7 @@ fn interior<T: crate::props::AtRestPolicy>(
         face,
         curve.carrier(),
         curve.params(),
-        &|other| rim_meetings((x, edge_key), (y, other), band),
+        &|other| a_row_and_its_rim((x, edge_key), (y, other), band),
         band,
     )?;
     match (read, on_carrier) {
@@ -6629,7 +6664,7 @@ fn lying_on<T: Decide + crate::props::AtRestPolicy>(
             face,
             curve.carrier(),
             curve.params(),
-            &|other| rim_meetings((x, edge_key), (y, other), band),
+            &|other| a_row_and_its_rim((x, edge_key), (y, other), band),
             band,
         )? {
             BoundaryCrossing::At {

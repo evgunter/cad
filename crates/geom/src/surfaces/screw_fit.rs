@@ -2242,6 +2242,22 @@ mod tests {
                         "{name}, {what}: {sum:e} shows nothing in {bare:?}"
                     );
                 }
+                // How far from the axis a point stands, read at its column.
+                let mut bare_holds = true;
+                for i in 0..=40 {
+                    for j in 0..=40 {
+                        let u = f64::from(i) / 40.0;
+                        let (x, y, _) = s.screw.frame.local(fit.eval(u, f64::from(j) / 40.0 * end));
+                        let r = x.hypot(y);
+                        let (off, _) = net.off_radius(u, r);
+                        assert!(off <= 1e-13, "{name}, at {u}: {r:e} is off by {off:e}");
+                        bare_holds &= clean.off_radius(u, r).0 <= 1e-13;
+                    }
+                }
+                assert!(
+                    noisy || !bare_holds,
+                    "{name}: no distance is off the clean net's"
+                );
                 let row = net.along_row(axis.map(Interval::from_f64)).expect("a row");
                 let bare = clean
                     .along_row(axis.map(Interval::from_f64))

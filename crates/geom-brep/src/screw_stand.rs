@@ -579,7 +579,12 @@ impl<T: Decide> Standing<'_, T> {
                 let past = Margin::of(Self::bound(past));
                 // question-mark: which — the side names whether the wall has this column.
                 match decide(ScrewStandRead::SectionEnd, past, self.band).map_err(|e| e.erased())? {
-                    // The wall stops short of the radius.
+                    // The wall stops short of the radius. No input is known
+                    // that comes here: a part whose distance is decided off the
+                    // radius is no column (`columns_at`, at this band's outer
+                    // edge), so this end is past that edge by less than its own
+                    // distance is wide. Kept, it would be a column where the
+                    // cylinder does not meet the wall.
                     Sign::Negative => continue,
                     Sign::Zero if high => (u, end) = (1.0, Some(ChartEnd::High)),
                     Sign::Zero => (u, end) = (0.0, Some(ChartEnd::Low)),

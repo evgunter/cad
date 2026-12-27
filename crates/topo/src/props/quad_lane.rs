@@ -1202,6 +1202,9 @@ fn nurbs_face<T: Decide + Bounds + CertifiedEnclosure>(
                     area: b.area,
                 }));
         }
+        if surface.screw().is_some() && loops.len() > 1 {
+            return Err(PropsError::ScrewWallHoled);
+        }
         screw_took_general_route(surface, "the measure of a trimmed face");
         return trimmed_face(body, payload, loops, band, (window, held), centre, accept);
     };

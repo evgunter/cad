@@ -1998,6 +1998,11 @@ fn holding<T: crate::props::AtRestPolicy>(
         face: f,
         gap: EdgeInFaceGap::Unread(why),
     };
+    // A screw's section says that the two cross, where a search of a wall
+    // that they come to at a slant may not tell it.
+    if super::reduce::crosses_by_the_section((body, e), f, band) {
+        return Ok(None);
+    }
     let on = match carrier_on_surface(body, &carrier, (t0, t1), f, band) {
         Ok(Placed::On(lies)) => Ok(Some(lies)),
         Ok(Placed::Off) => Ok(None),
