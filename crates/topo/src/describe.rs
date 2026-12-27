@@ -215,9 +215,6 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
         match crate::pcurves::seam_reading(faces, witness, Some(tangent), reach, band).map_err(
             |refusal| match refusal {
                 crate::pcurves::SeamUnread::Lever(e) => DescribeRefusal::undecided(edge, e.into()),
-                crate::pcurves::SeamUnread::Kind(kind, diag) => {
-                    DescribeRefusal::undecided(edge, unread_kind(kind, diag))
-                }
                 crate::pcurves::SeamUnread::Crease(_) => {
                     DescribeRefusal::failed(edge, EdgeDescribeFailure::Crease)
                 }
@@ -358,14 +355,6 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
         }
     }
     Ok(())
-}
-
-/// The must-carry rule's escalation at a face's kind.
-pub(crate) fn unread_kind(
-    kind: geom::SurfaceKind,
-    diag: geom_core::Indeterminate,
-) -> geom_brep::MustCarryEscalation {
-    geom_brep::MustCarryEscalation::at(geom_brep::MustCarryRung::Kind(kind), diag)
 }
 
 /// Why a seam smooth at its witness has no description: a station

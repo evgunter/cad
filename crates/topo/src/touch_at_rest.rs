@@ -33,9 +33,9 @@ geom_core::decisions! {
 }
 
 /// **The closed-form tangent line of two faces' carriers** (DEV-1,
-/// [`geom_brep::tangent_locus`]: plane × cylinder along a ruling,
-/// parallel cylinders) and both faces' extents along it: the one witness
-/// a glued tangency (`boolean::verify_distinct`) and a
+/// [`geom_brep::tangent_locus`]: plane × cylinder of either section along
+/// a ruling, parallel cylinders) and both faces' extents along it: the one
+/// witness a glued tangency (`boolean::verify_distinct`) and a
 /// face–face record on two carriers at rest ([`tangent_pair_at_rest`])
 /// are verified along.
 pub(crate) struct TangentLine<T: Real> {
@@ -542,7 +542,13 @@ fn chart_first_exit<T: geom_brep::ScalarLanes>(
     use geom_brep::RunUnread;
     let unread = |why| geom_brep::SharedRun::Unread(why);
     let frame = surface.frame().ok_or(unread(RunUnread::NoFrame))?;
-    let channels = crate::cover::ChartChannels::of(surface).ok_or(unread(RunUnread::Kind))?;
+    // A latitude is read off the point below as a circle's angle, which a
+    // spheroid's meridian is not.
+    let channels = match surface {
+        geom::Surface::Spheroid { .. } => None,
+        _ => crate::cover::ChartChannels::of(surface),
+    }
+    .ok_or(unread(RunUnread::Kind))?;
     let zero = band.zero_width().at::<T>();
     let (k, x) = (frame.axis_unit().get(), frame.u_ref());
     let d = at - frame.origin();

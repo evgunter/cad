@@ -28,8 +28,9 @@ They differ in what they return where nothing closes (`None`, the text's
 length, its last index) and in whether the index is the bracket's or the one
 past it, so a shared walk takes those as arguments and each caller's
 self-test holds its own answer. `rust_strip.matching` counts one kind;
-`cover_kind_match.scan_to` already walks all three by a regex, up to a set of
-stops, and is the shape to lift.
+The deleted `cover_kind_match.scan_to` walked all three by a regex, up to a set
+of stops, and is the shape to lift
+(`git show ea64486b4f9:scripts/gates/cover_kind_match.py`).
 
 What it is worth is one definition in place of twelve: none of the gates
 above costs more than 7 CPU seconds

@@ -807,6 +807,19 @@ macro_rules! nurbs_curve {
                 all_same(&self.knots, &other.knots, weights.0, weights.1, &same)
             }
 
+            /// **How far `other` lies from this curve at any one parameter**,
+            /// at most, where the two are on one basis
+            /// ([`Self::same_basis`]): as far as their poles do, of which each
+            /// point is the same mean on both. `None` on two.
+            #[must_use]
+            pub fn poles_apart(&self, other: &Self) -> Option<T> {
+                if !self.same_basis(other, T::same_value) {
+                    return None;
+                }
+                let gaps = self.control.iter().zip(&other.control);
+                gaps.map(|(&p, &q)| (p - q).norm()).reduce(T::max)
+            }
+
             /// The parameter domain (first knot at multiplicity
             /// `p + 1` to last), on the value channel.
             pub fn domain(&self) -> (f64, f64) {

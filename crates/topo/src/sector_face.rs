@@ -16,7 +16,8 @@
 //! 2. **Which way is out, HERE?** Sector predicates meter against the
 //!    face's outward normal **at the base vertex**, which for a charted
 //!    face is a local quantity: a plane hands back its stored normal, a
-//!    cylinder its chart-outward radial at the vertex point, a sphere
+//!    cylinder its chart-outward radial at the vertex point, an elliptic
+//!    cylinder its implicit gradient there, a sphere
 //!    the radial from its centre, a torus the offset from the vertex's
 //!    foot on its core circle, a cone its chart normal off the
 //!    generator through the vertex, a spline face its chart's
@@ -68,8 +69,13 @@ pub(crate) enum SectorCarrier {
     Plane,
     /// A cylinder: the normal is the chart-outward radial at the vertex.
     Cylinder,
+    /// An elliptic cylinder: the normal is the implicit gradient at the
+    /// vertex, which the way from the axis is not.
+    EllipticCylinder,
     /// A sphere: the normal is the radial from the centre.
     Sphere,
+    /// A spheroid: the normal is the outward gradient at the vertex.
+    Spheroid,
     /// A ring torus: the normal is the point minus its foot on the
     /// core circle.
     Torus,
@@ -415,10 +421,20 @@ pub(crate) fn resolve<T: Decide>(
                 SectorCarrier::Cylinder,
             )
         }
+        s @ geom::Surface::EllipticCylinder { .. } => charted(
+            geom_brep::implicit_gradient(s, point()).normalize(),
+            SectorCarrier::EllipticCylinder,
+        ),
         geom::Surface::Sphere { frame, .. } => {
             let center = frame.origin();
             charted((point() - center).normalize(), SectorCarrier::Sphere)
         }
+        // `(ρ/a², z/c²)` in the meridian's plane, never zero on the
+        // surface.
+        s @ geom::Surface::Spheroid { .. } => charted(
+            geom_brep::implicit_gradient(s, point()).normalize(),
+            SectorCarrier::Spheroid,
+        ),
         // The chart normal of a ring torus at `p` is `p` minus its foot
         // on the core circle, over `r` — the implicit gradient, read from
         // its one home rather than re-derived here. It is `0/0` only on
@@ -711,6 +727,49 @@ pub(crate) mod tests {
                 VertexFace::Tangent(_) => "off",
             };
             assert_eq!(read, want, "{along} along the generator");
+        }
+    }
+
+    /// **The spheroid arm answers the outward normal at the base vertex**,
+    /// at 1.5:1 and a hundred to one either way, with the face's sense
+    /// folded once: `(cos v/a, sin v/c)` in the meridian of a vertex at
+    /// chart latitude `v`, normalised.
+    ///
+    /// Mutant: the normal from the centre, a sphere's.
+    #[test]
+    fn the_spheroid_arm_reads_the_outward_normal_at_the_vertex() {
+        for (a, c) in [(1.0, 1.5), (1.5, 1.0), (1.0, 100.0), (100.0, 1.0)] {
+            for (sense, sign) in [
+                (geom_brep::FaceSense::ALONG, 1.0),
+                (geom_brep::FaceSense::AGAINST, -1.0),
+            ] {
+                let p = raw_prism(3, Tol::witness());
+                let face = p.face_side[0];
+                let mut body = p.body;
+                let vertex = corners(&body, face)[0];
+                let at = *body
+                    .get_point(body.get_vertex(vertex).unwrap().point)
+                    .unwrap();
+                let (sin, cos) = 0.6_f64.sin_cos();
+                let centre = at - Vec3::new(a * cos, 0.0, c * sin);
+                body.set_face_surface(
+                    face,
+                    crate::construction::FaceSurface::New {
+                        surface: geom::Surface::Spheroid {
+                            frame: geom::Frame::new(centre, Vec3::unit_z(), Vec3::unit_y()),
+                            radii: geom::SpheroidRadii::fixture(a, c, Tol::witness()),
+                        },
+                        sense,
+                    },
+                )
+                .unwrap();
+                let got = resolve(&body, vertex, sector_of(&body, vertex, face), band())
+                    .expect("the spheroid arm resolves");
+                assert_eq!(got.carrier, SectorCarrier::Spheroid);
+                let want = Vec3::new(cos / a, 0.0, sin / c).normalize() * sign;
+                let n = got.at_vertex.tangent();
+                assert!((n - want).norm() < 1e-12, "({a}, {c}), {sense:?}: {n:?}");
+            }
         }
     }
 

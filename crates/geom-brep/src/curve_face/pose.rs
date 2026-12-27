@@ -41,7 +41,7 @@ use geom_core::k_stats::{
     self, Answer, Answered, AttemptEnd, Says, decide, decide_nonzero, straddle,
 };
 use geom_core::{
-    Band, Decide, Indeterminate, Margin, MarginDiag, NonzeroSign, Point3, Real, Rounded, Sign,
+    Band, Decide, Indeterminate, Margin, MarginDiag, NonzeroSign, Point3, Real, Rounded, Sign, Vec3,
 };
 
 use super::carrier_distance::Run;
@@ -93,6 +93,8 @@ geom_core::decisions! {
         ConeDepth,
         /// A line touches the cone at its vertex.
         ConeGraze,
+        /// A line touches the spheroid at its vertex.
+        SpheroidGraze,
         /// The residual has a second harmonic.
         SecondHarmonic,
         /// The residual's rounding is within the band.
@@ -282,7 +284,8 @@ pub enum PoseRung {
     Noise,
     /// Whether a residual is constant along the carrier, and its value.
     Coaxial,
-    /// A first harmonic's extremes.
+    /// A first harmonic's extremes, and a round span's distance from an
+    /// elliptic wall.
     Extreme,
     /// The relative curvature across a double root.
     Kappa,
@@ -426,6 +429,13 @@ pub const CONIC_OR_SPLINE_ON_A_SPLINE_FACE: Route = Route {
 pub(super) struct Refused<T> {
     pub(super) why: PoseRefusal,
     window: Option<(T, T)>,
+}
+
+impl<T> Refused<T> {
+    /// `why`, over the stretch `window` of the span.
+    pub(super) const fn over(why: PoseRefusal, window: Option<(T, T)>) -> Self {
+        Self { why, window }
+    }
 }
 
 impl<T> From<PoseRefusal> for Refused<T> {
@@ -764,9 +774,8 @@ pub(super) fn arm<T: ScalarLanes>(
                 Ok(Pose::Isolated(Form(Formed::LinePatch)))
             }
             Door::SplineFace => Err(PoseRefusal::Unbuilt(CONIC_OR_SPLINE_ON_A_SPLINE_FACE).into()),
-            Door::Spiric | Door::Sheet | Door::EllipticCylinder | Door::Spheroid => {
-                Err(PoseRefusal::Unbuilt(way).into())
-            }
+            Door::EllipticCylinder => super::conic_elliptic::read(span, surface, band),
+            Door::Spiric | Door::Sheet | Door::Spheroid => Err(PoseRefusal::Unbuilt(way).into()),
         }
     } else {
         Err(PoseRefusal::Unbuilt(way).into())
@@ -1985,6 +1994,9 @@ fn line<T: ScalarLanes>(
             let center = frame.origin();
             line_sphere(span, on, line, (center, radius.get()), surface, band)
         }
+        geom::Surface::Spheroid { frame, radii } => {
+            line_spheroid_read(line, (frame, radii), band).pose(span, on, surface, band)
+        }
         geom::Surface::Cone(cone) => {
             let slope = cone.slope();
             let (apex, axis) = (cone.apex(), cone.axis_unit());
@@ -2041,8 +2053,8 @@ pub(super) enum LineQuadric<T: Real> {
         value: T,
         /// `|F″|` in the line's parameter.
         bend: T,
-        /// The wall's or the sphere's radius.
-        radius: T,
+        /// As [`LineQuadric::Graze`] states it.
+        scale: T,
     },
     /// A discriminant in the zero band: the vertex, the residual there,
     /// and the residual's second derivative in the line's parameter.
@@ -2053,8 +2065,12 @@ pub(super) enum LineQuadric<T: Real> {
         value: T,
         /// `|F″|` in the line's parameter.
         bend: T,
-        /// The wall's or the sphere's radius.
-        radius: T,
+        /// The surface's own scale at the touch: the wall's or the sphere's
+        /// radius, half the spheroid's width along the line.
+        scale: T,
+        /// Whether the vertex is on the surface, where the discriminant's
+        /// zero does not show it ([`line_spheroid_read`]).
+        confirm: Result<(), PoseRefusal>,
     },
 }
 
@@ -2071,17 +2087,16 @@ impl<T: Decide> LineQuadric<T> {
     where
         T: ScalarLanes,
     {
-        let graze = |at, value, bend, radius| Graze {
+        let graze = |at, value, bend, scale, confirm| Graze {
             // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
             at,
             form: Rounded::exact(value),
             bend,
             speed: span.speed_sup().get(),
-            // The wall's or the sphere's radius.
-            scale: radius,
+            scale,
             harmonic: false,
             turn: false,
-            confirm: Ok(()),
+            confirm,
         };
         match self {
             Self::Parallel { at_mid, half_drift } => Ok(axis_offset(at_mid, half_drift, band)?
@@ -2092,18 +2107,19 @@ impl<T: Decide> LineQuadric<T> {
                 at,
                 value,
                 bend,
-                radius,
-            } => kappa(span, on, graze(at, value, bend, radius), band),
+                scale,
+                confirm,
+            } => kappa(span, on, graze(at, value, bend, scale, confirm), band),
             Self::Undecided {
                 diag,
                 at,
                 value,
                 bend,
-                radius,
+                scale,
             } => graze_window(
                 span,
                 on,
-                graze(at, value, bend, radius),
+                graze(at, value, bend, scale, Ok(())),
                 PoseRefusal::in_band(PoseRung::Discriminant)(diag),
                 band,
             ),
@@ -2149,7 +2165,7 @@ pub(super) fn line_wall_read<T: Decide>(
     let offset = WallOffset::of(line, (wall, radius), (t0, t1));
     line_ruled_read(&offset, band, || {
         let centred = super::line_quadric::wall_quadratic(line, (wall, radius), clamp);
-        discriminant(&centred, (dp.norm_squared(), radius), band)
+        round_discriminant(&centred, (dp.norm_squared(), radius), band)
     })
 }
 
@@ -2203,7 +2219,7 @@ pub(super) fn line_elliptic_read<T: Decide>(
     line_ruled_read(&offset, band, || {
         let (centred, support) =
             super::line_quadric::elliptic_quadratic(line, (frame, section), clamp);
-        discriminant(&centred, (centred.coeffs[0], support), band)
+        round_discriminant(&centred, (centred.coeffs[0], support), band)
     })
 }
 
@@ -2217,28 +2233,100 @@ fn line_sphere<T: ScalarLanes>(
     surface: &geom::Surface<T>,
     band: Band,
 ) -> Result<Pose<T>, Refused<T>> {
-    line_sphere_read(line, sphere, band).pose(span, on, surface, band)
+    let (center, radius) = sphere;
+    line_sphere_read((line.origin - center, line.dir.get()), radius, band)
+        .pose(span, on, surface, band)
 }
 
-/// [`line_sphere`]'s span-free half.
+/// [`line_sphere`]'s span-free half, the line stated from the sphere's
+/// centre ([`super::line_quadric::sphere_quadratic`]).
 pub(super) fn line_sphere_read<T: Decide>(
-    line: geom::Line<T>,
-    (center, radius): (Point3<T>, T),
+    line: (Vec3<T>, Vec3<T>),
+    radius: T,
     band: Band,
 ) -> LineQuadric<T> {
-    let centred = super::line_quadric::sphere_quadratic(line, (center, radius));
-    discriminant(&centred, (line.dir.get().norm_squared(), radius), band)
+    let centred = super::line_quadric::sphere_quadratic(line, radius);
+    round_discriminant(&centred, (line.1.norm_squared(), radius), band)
+}
+
+/// **A line against a spheroid**, read on the sphere that
+/// [`geom::ToSphere`] maps it onto: the image is a line in the same
+/// parameter, so its two roots are the line's own. The depth is not the
+/// image's, which may be as little as the lesser radius over the greater of
+/// the body's own.
+///
+/// The depth decided (`EdgeFacePose::Disc`) is the line's below the tangent
+/// plane `P` of the spheroid on the ray from the centre to its vertex, the
+/// point whose image is nearest the centre. With `M` the map and `w` the
+/// vertex from the centre, `P` is square to `M·Mw` and the line runs along
+/// it, so the image's depth over `|M·Mw|/|Mw|` is its depth below `P`. Read
+/// here over `|M·Mw|/r`, `r` the sphere's radius, and over no less than the
+/// lesser radius over the greater, it has the depth's sign and is
+///
+/// - of a line outside, no more than its distance from the spheroid, which
+///   lies on the far side of `P`: a miss is certified;
+/// - of a line inside and no deeper than the lesser radius over the
+///   greater can read, no less than the depth of any of its points, since
+///   past `P` is outside: a zero is certified. A line through the depths
+///   may read shallower than it is, and is no zero either way;
+/// - equal to both at first order.
+///
+/// What it does not show is how far off a line outside is at most, which a
+/// touch needs: that is the vertex's distance, read from above
+/// ([`geom::cover::to_spheroid`], `EdgeFacePose::SpheroidGraze`).
+pub(super) fn line_spheroid_read<T: Decide>(
+    line: geom::Line<T>,
+    (frame, radii): (geom::Frame<T>, geom::SpheroidRadii<T>),
+    band: Band,
+) -> LineQuadric<T> {
+    let onto = geom::ToSphere::of(frame, radii);
+    let (w0, d) = onto.line(line);
+    let centred = super::line_quadric::sphere_quadratic((w0, d), onto.radius());
+    let [a, b, _] = centred.coeffs;
+    let vertex = centred.shift - b / a;
+    // The radius that makes the image's depth the spheroid's.
+    let radius = onto.radius() * onto.depth_factor((w0, d), vertex);
+    // Half the spheroid's chord through its centre along the line.
+    let scale = onto.radius() * line.dir.get().norm() / a.sqrt();
+    let on = |at, depth| {
+        let above = geom::cover::to_spheroid(frame, radii, line.at(at));
+        match decide(EdgeFacePose::SpheroidGraze, Margin::of(above), band) {
+            Ok(Sign::Zero) => Ok(()),
+            Ok(Sign::Positive | Sign::Negative) => Err(zero_band(
+                PoseRung::Discriminant,
+                EdgeFacePose::Disc,
+                depth,
+                band,
+            )),
+            Err(diag) => Err(PoseRefusal::in_band(PoseRung::Discriminant)(diag.erased())),
+        }
+    };
+    discriminant(&centred, (a, radius, scale), on, band)
+}
+
+/// [`discriminant`] of a surface whose curvature across the line is its
+/// radius's, where the discriminant's zero shows the vertex on it.
+fn round_discriminant<T: Decide>(
+    centred: &super::line_quadric::Centred<T>,
+    (a2, radius): (T, T),
+    band: Band,
+) -> LineQuadric<T> {
+    discriminant(centred, (a2, radius, radius), |_, _| Ok(()), band)
 }
 
 /// **The wall's and the sphere's discriminant** (`EdgeFacePose::Disc`):
 /// `disc/a` over `2r`, the depth the line reaches inside the circle
 /// across the axis or the sphere, a length. Positive: two roots; Zero: a
 /// graze at the vertex, its residual `(|w⊥|² − r²)/2r` exactly quadratic
-/// along the line with second derivative `a/r`; Negative: apart; in the
-/// gap, that graze undecided.
+/// along the line with second derivative `a/r`, `scale` the lever its
+/// curvature is read over and `confirm` whether the vertex is on the
+/// surface; Negative: apart; in the gap, that graze undecided. A
+/// spheroid's is its image sphere's, over a radius that makes the depth its
+/// own ([`line_spheroid_read`]).
 fn discriminant<T: Decide>(
     centred: &super::line_quadric::Centred<T>,
-    (a2, radius): (T, T),
+    (a2, radius, scale): (T, T, T),
+    confirm: impl FnOnce(T, geom_core::Decided) -> Result<(), PoseRefusal>,
     band: Band,
 ) -> LineQuadric<T> {
     let two_r = T::from_f64(2.0) * radius;
@@ -2249,25 +2337,27 @@ fn discriminant<T: Decide>(
         (c - b.powi(2) / a) / two_r,
         a / radius,
     );
-    match decide(
+    let depth = k_stats::decide_reported(
         EdgeFacePose::Disc,
         Margin::over_lever(disc / a2, two_r),
         band,
-    ) {
-        Ok(Sign::Positive) => LineQuadric::Two(centred.roots(disc)),
-        Ok(Sign::Negative) => LineQuadric::Apart,
-        Ok(Sign::Zero) => LineQuadric::Graze {
+    );
+    match depth.map(|read| (read.sign, read)) {
+        Ok((Sign::Positive, _)) => LineQuadric::Two(centred.roots(disc)),
+        Ok((Sign::Negative, _)) => LineQuadric::Apart,
+        Ok((Sign::Zero, read)) => LineQuadric::Graze {
             at,
             value,
             bend,
-            radius,
+            scale,
+            confirm: confirm(at, read),
         },
         Err(diag) => LineQuadric::Undecided {
             diag: diag.erased(),
             at,
             value,
             bend,
-            radius,
+            scale,
         },
     }
 }

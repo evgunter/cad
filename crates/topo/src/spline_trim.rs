@@ -976,9 +976,9 @@ impl<T: Decide> TrimChart<T> {
         })
     }
 
-    /// The chart of a cylinder, a cone, a sphere or a spindle sheet
-    /// (`side::revolved`): closed round the axis and open along it, a
-    /// sphere's between its poles and a sheet's between its apexes. `None`
+    /// The chart of a cylinder, a cone, a sphere, a spheroid or a
+    /// spindle sheet (`side::revolved`): closed round the axis and open along
+    /// it, a sphere's and a spheroid's between its poles and a sheet's between its apexes. `None`
     /// for any other surface. Its ends are a rounding off the angles' own;
     /// where a sheet's apex has no bracket its latitude is under a half turn.
     fn revolved(surface: &Surface<T>, band: Band) -> Option<Self> {
@@ -986,17 +986,16 @@ impl<T: Decide> TrimChart<T> {
         let turn: f64 = geom_core::period::Period::angle().length();
         let along = match surface {
             Surface::Cylinder { .. } | Surface::Cone(_) => f64::INFINITY,
-            Surface::Sphere { .. } => core::f64::consts::FRAC_PI_2,
+            Surface::Sphere { .. } | Surface::Spheroid { .. } => core::f64::consts::FRAC_PI_2,
             Surface::Spindle { sheet, .. } => {
                 let (major, minor) = sheet.radii();
                 let apex = geom::sheet_apex(major, minor).v.structure_ends();
                 apex.map_or(core::f64::consts::PI, |ends| ends.pair().1)
             }
-            // How far a point of an elliptic cylinder or a spheroid stands
-            // from an edge on it is not read yet, which its side rests on.
+            // How far a point of an elliptic cylinder stands from an edge on it
+            // is not read yet, which its side rests on.
             Surface::Plane { .. }
             | Surface::EllipticCylinder { .. }
-            | Surface::Spheroid { .. }
             | Surface::Torus { .. }
             | Surface::Nurbs(_)
             | Surface::Approx(_) => return None,

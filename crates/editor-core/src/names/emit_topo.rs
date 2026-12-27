@@ -4995,7 +4995,8 @@ enum OneOperand {
 ///   the walls left on either side of the line meet there. Two rims that both
 ///   hold the chord are two such edges, between faces that merged ones hold,
 ///   and neither is chosen: it is the seam of the merged faces.
-/// - One `untold` refuses there ([`SeamSidesShape::FusedToolEdge`]).
+/// - One `untold` refuses there ([`SeamSidesShape::FusedToolEdge`]), whether
+///   or not the faces share an edge elsewhere.
 /// - Pieces of one face (`shared`) lying off its rims are pieces the
 ///   output stage's merge left apart (a group it skipped,
 ///   `topo`'s `finish_output`), which a correct result holds and no rule
@@ -5019,12 +5020,16 @@ fn one_operand_chord<T: Decide>(
     match (pick, shared) {
         (RimPick::Holds(rim), _) => Ok(OneOperand::Rim(rim)),
         (RimPick::Escalated(err), _) => Err(err),
-        (RimPick::Off, None) if untold => Err(NamingError::UnsupportedSeamSides {
-            edge: chord,
-            shape: SeamSidesShape::FusedToolEdge,
-        }),
-        (RimPick::NoRim(err) | RimPick::Several(err), None) if untold => Err(err),
-        (RimPick::Off | RimPick::NoRim(_) | RimPick::Several(_), None) => Ok(OneOperand::Seam),
+        (RimPick::Off | RimPick::NoRim(_) | RimPick::Several(_), None) => {
+            if untold {
+                Err(NamingError::UnsupportedSeamSides {
+                    edge: chord,
+                    shape: SeamSidesShape::FusedToolEdge,
+                })
+            } else {
+                Ok(OneOperand::Seam)
+            }
+        }
         (RimPick::Off, Some(face)) => Err(NamingError::ChordOffRim {
             edge: chord,
             node: op.node,

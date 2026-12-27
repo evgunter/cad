@@ -4,24 +4,27 @@
 //! whether one's end lies on the other's edge, and short of its ends, reads
 //! over the box as it does at the nominal (`topo`'s `boolean::fate::part`). Two
 //! with a gap between them along the line certify where one slides off it: past
-//! the gap no line is asked for.
+//! the gap no line is asked for. And two whose line itself moves, whose boxes
+//! share more over the box than at any member (`topo`'s
+//! `boolean::solid_pairs`).
 //!
-//! **The slab less the two, a ridge left between them, certifies whole as well**,
-//! though the operation is done twice at every member: its gate decides for the
-//! whole box that the wedges' edges have to be parted (`topo`'s
+//! **The slab less the two, a ridge left between them, is read over the box as it is
+//! at each member**, though the operation is done twice there: its gate decides for
+//! the whole box that the wedges' edges have to be parted (`topo`'s
 //! `boolean::ops::boolean_door`).
 //!
-//! *Not yet* where the line itself moves
-//! (`work/boxfinish/two-solids-reach-for-each-other-is-parted-where-the-line-they-touch-on-moves.md`).
+//! *Not yet* certified
+//! (`work/boxfinish/three-wedges-touching-on-a-line-in-a-slabs-top-leave-the-germs-side-open-over-a-box.md`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use crate::fixture::{Recorder, len};
+use crate::fixture::{self, Recorder, len};
 use crate::m10_3_driver_interval::uniform;
 use editor_core::analysis::{AnalysisPolicy, analyzed_box};
 use editor_core::drive::{DriveConfig, drive};
+use editor_core::resolve::VerdictVector;
 use editor_core::{
-    Bodies, Dimension, DocEdit, Formula, FreeVar, LoopProgram, Node, ProfileProgram, RecipeNodeId,
-    UnitSym, VarDecl, VarName,
+    Bodies, Dimension, DocEdit, EvalOptions, Evaluation, Formula, FreeValue, FreeVar, LoopProgram,
+    Node, ProfileDoc, ProfileProgram, RecipeNodeId, StableName, UnitSym, VarDecl, VarName,
 };
 use geom_core::{RigidMotion, Tol, Vec3};
 
@@ -67,9 +70,8 @@ fn certifies_whole(wedges: [Wedge; 2]) {
     assert_eq!((certified, refused.len()), (1, 0), "{refused:?}");
 }
 
-/// What `done` with the lump of `wedges` and the slab comes to over `s = 0 ± half`,
-/// taken as one leaf: whether it certifies, and why not.
-fn in_one_leaf(wedges: &[Wedge; 2], done: Done, half: f64) -> (usize, Vec<String>) {
+/// `done` with the lump of `wedges` and the slab, `s` over `0 ± half`.
+fn document(wedges: &[Wedge; 2], done: Done, half: f64) -> (ProfileDoc, RecipeNodeId) {
     let mut r = Recorder::new();
     r.push(DocEdit::DeclareVar {
         name: VarName::from_static("s"),
@@ -90,7 +92,7 @@ fn in_one_leaf(wedges: &[Wedge; 2], done: Done, half: f64) -> (usize, Vec<String
     let lump = r.insert(Node::Union {
         members: Bodies::spelled(wedges.to_vec()),
     });
-    r.insert(match done {
+    let out = r.insert(match done {
         Done::Met => Node::Intersect {
             members: Bodies::spelled(vec![lump.into(), slab.into()]),
         },
@@ -99,9 +101,16 @@ fn in_one_leaf(wedges: &[Wedge; 2], done: Done, half: f64) -> (usize, Vec<String
             tool: Bodies::spelled(vec![lump.into()]),
         },
     });
+    (r.doc, out)
+}
+
+/// What `done` with the lump of `wedges` and the slab comes to over `s = 0 ± half`,
+/// taken as one leaf: whether it certifies, and why not.
+fn in_one_leaf(wedges: &[Wedge; 2], done: Done, half: f64) -> (usize, Vec<String>) {
+    let (doc, _) = document(wedges, done, half);
     let verdict = drive(
-        &r.doc,
-        &analyzed_box(&r.doc, &AnalysisPolicy::default()),
+        &doc,
+        &analyzed_box(&doc, &AnalysisPolicy::default()),
         &DriveConfig {
             max_leaves: 1,
             ..DriveConfig::default()
@@ -157,6 +166,33 @@ fn a_wedge_past_a_gap_certifies_whole_as_it_leaves_the_line() {
     ]);
 }
 
+/// Both wedges move by `s`, and the line that they touch on with them. Red where
+/// the box leaves what it decided of the two solids, whose boxes share a sheet at
+/// the nominal and are not read there.
+#[test]
+fn two_wedges_certify_whole_where_the_line_that_they_touch_on_moves() {
+    let moved = |corners: [(f64, f64); 3]| {
+        corners.map(|(x, y)| [Formula::add(len(x), s()).unwrap(), len(y)])
+    };
+    for first in [
+        [(2.0, 1.0), (1.25, 1.0), (1.5, 0.5)],
+        [(2.0, 1.0), (1.5, 1.5), (1.5, 0.5)],
+    ] {
+        certifies_whole([
+            Wedge {
+                corners: moved(first),
+                from: 0.0,
+                long: len(1.0),
+            },
+            Wedge {
+                corners: moved([(2.0, 1.0), (2.5, 0.5), (2.5, 1.0)]),
+                from: 0.25,
+                long: len(0.5),
+            },
+        ]);
+    }
+}
+
 /// Two wedges on one line, the first a metre long and through the slab's top, the
 /// second flush under it from a quarter of the first to `end + s`.
 fn grooves(end: f64) -> [Wedge; 2] {
@@ -174,12 +210,33 @@ fn grooves(end: f64) -> [Wedge; 2] {
     ]
 }
 
-/// Two grooves of two lengths, cut side by side, one's end sliding along the line.
+/// **Two grooves of two lengths, cut side by side, one's end sliding along the line:
+/// the box takes the decisions of its members**, that the operation is done again
+/// among them, and gives their names.
 #[test]
-fn a_ridge_between_two_grooves_certifies_whole() {
+fn a_ridge_between_two_grooves_is_read_over_a_box_as_at_its_members() {
+    fn read<T: topo::AtRestPolicy + geom_core::Decide>(
+        ev: &Evaluation<T>,
+        out: RecipeNodeId,
+    ) -> (Vec<StableName>, VerdictVector) {
+        let [table] = fixture::tables(ev, out)[..] else {
+            panic!("one body: {:?}", fixture::own_failure(ev, out));
+        };
+        let names = table.iter().map(|(name, _)| name.clone()).collect();
+        (names, VerdictVector::of(ev))
+    }
     for half in [1e-6, 1e-3] {
-        let (certified, refused) = in_one_leaf(&grooves(0.75), Done::Taken, half);
-        assert_eq!((certified, refused.len()), (1, 0), "{half:e}: {refused:?}");
+        let (doc, out) = document(&grooves(0.75), Done::Taken, half);
+        let over = fixture::run_over(&doc, &EvalOptions::default());
+        let (names, record) = read(&over, out);
+        let var = doc.var_named("s").expect("declared").into();
+        for value in [-half, half / 3.0, half] {
+            let value = FreeValue::Continuous(value);
+            let (doc, _) = fixture::step(doc.clone(), DocEdit::SetVarValue { var, value });
+            let member = read(&fixture::run(&doc, &EvalOptions::default()), out);
+            assert_eq!(member.0, names, "{half:e}, {value:?}");
+            assert!(member.1 == record, "{half:e}, {value:?}: another record");
+        }
     }
 }
 
