@@ -3,13 +3,13 @@
 //! coarse the file, and holds the edge to its wall there, so a line stands in
 //! for the section only where the two are one at the run's ε. The files are
 //! our own, of a slot through a corner of a bowed wall, with the uncertainty
-//! they state raised to 1e-5 m: the slot's end on the wall is 6 mm long and
-//! bows by some 5e-6 m.
+//! they state raised to 1e-5 m: the slot's end on the wall is 3 mm long and
+//! bows by some 1e-6 m.
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use crate::common::{arena_census, at_rest};
-use geom_core::{Point2, Point3, Tol};
+use geom_core::{Affine3, Point2, Point3, Tol, Vec3, test_support::rigid};
 use profile::{SketchPlane, test_support::bulge_loop};
 use step_import::{ImportOptions, StepImport, import_step};
 use sweep::test_support as ts;
@@ -55,7 +55,11 @@ fn read(what: &str, text: &str) -> AtRestBody<f64> {
 #[test]
 fn a_slot_in_a_bowed_wall_reads_back_from_a_coarse_file() {
     let tol = Tol::witness();
-    let slot = ts::brick((0.0, 3.0), (-2.0, -0.5), (0.8, 0.806), tol);
+    // Turned off the wall's own rows, so that its end is a section cut near
+    // the edge and no row of the wall, which would run the wall's height.
+    let slot = ts::brick((0.0, 3.0), (-2.0, -0.5), (0.8, 0.803), tol);
+    let turn = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_z(), 0.2);
+    let slot = topo::transform_rigid(&at_rest(&slot), &rigid(&turn, tol)).unwrap();
     let made = topo::subtract(&bowed_prism(), &at_rest(&slot), tol).unwrap();
     let BooleanResult::Body(made) = made else {
         panic!("a slot in a corner leaves one body")

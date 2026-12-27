@@ -10,7 +10,7 @@
 //! iso curves, double knot included. On the merge base both import and
 //! the mesher refuses them (the face at its crease, the edges at their
 //! kink). `seam_edge` states the knot on one edge carrier alone, where
-//! nothing else meets it; `half_cone` is a rational wall whose CIRCLE
+//! neither face has a break; `half_cone` is a rational wall whose CIRCLE
 //! rims carry no knot. `c_prism` and `half_ridge` lie under a smooth
 //! paraboloid stated with a double knot: a C-shaped trim the knot line
 //! crosses four times, and a face whose boundary runs along the curved
@@ -202,13 +202,12 @@ fn a_creased_wall_and_its_creased_edges_import_split_at_the_knot() {
     }
 }
 
-/// A knot on an edge carrier alone, where the curve is smooth: the edge
-/// is two sub-arcs meeting at a vertex no other edge meets, and the
-/// import's closing join keeps it, because the joined carrier would
-/// carry the knot again (Ev's PR 5913 ruling: the vertex is the one the
-/// knot structure puts there).
+/// A knot on an edge's printed curve alone: neither the front plane nor
+/// the wall has a break there, so the edge is carried on a curve of theirs
+/// that has none, it stays the one edge the file states, and the body is
+/// embedded at rest.
 #[test]
-fn a_knot_vertex_nothing_else_meets_survives_the_closing_join() {
+fn a_knot_of_one_edges_printed_curve_alone_cuts_nothing() {
     let tol = Tol::witness();
     let imported = import_step(fixture("seam_edge.step"), &ImportOptions::default(), tol)
         .unwrap_or_else(|e| panic!("the lone knot imports: {e_at}", e_at = e.render()));
@@ -224,23 +223,14 @@ fn a_knot_vertex_nothing_else_meets_survives_the_closing_join() {
     let b = &*body;
     assert_eq!(
         (b.faces().count(), b.edges().count(), b.vertices().count()),
-        (6, 13, 9),
-        "the file's 6 faces, 12 edges and 8 vertices, with the front edge two sub-arcs"
+        (6, 12, 8),
+        "the file's own 6 faces, 12 edges and 8 vertices"
     );
-    let kinds: Vec<_> = normalizations.iter().map(|n| n.kind).collect();
-    assert_eq!(
-        kinds,
-        [NormalizationKind::EdgeSplitAtC0Knot],
-        "one edge split and no join taking it back"
-    );
-    let knot_vertex = b
-        .points()
-        .map(|(_, p)| *p)
-        .filter(|p| p.x == 1.0 && p.y == 0.0 && p.z == 1.25)
-        .count();
-    assert_eq!(
-        knot_vertex, 1,
-        "a vertex at the front edge's knot point (1, 0, 1.25)"
+    assert!(
+        !normalizations
+            .iter()
+            .any(|n| matches!(n.kind, NormalizationKind::EdgeSplitAtC0Knot)),
+        "no edge is split: {normalizations:?}"
     );
     topo::validate_geometric(b, tol).unwrap_or_else(|e| panic!("tier 3: {e:?}"));
     let m = tessellate(
@@ -250,10 +240,6 @@ fn a_knot_vertex_nothing_else_meets_survives_the_closing_join() {
     )
     .unwrap_or_else(|e| panic!("seam_edge meshes: {e:?}"));
     check_mesh(&m).unwrap_or_else(|e| panic!("the mesh is watertight: {e:?}"));
-    // The two sub-arcs meet smoothly at the knot vertex, shared by the
-    // wall and the front plane: each face reads its corner there as one
-    // run, by the arcs' lean at the vertex, so the body reads embedded at
-    // rest.
     let faces: Vec<_> = b.faces().map(|(k, _)| k).collect();
     let at_rest = topo::finish(topo::Built::of(b.clone()), tol)
         .unwrap_or_else(|e| panic!("seam_edge finishes: {e:?}"));
