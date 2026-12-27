@@ -13778,7 +13778,7 @@ fn vertex_point<T: Real>(body: &Body<T>, vertex: VertexKey) -> Option<geom_core:
 /// for a face–face record). ASM R2-b
 /// consumes THIS gate (ASM-R2-SPEC-DRAFT:39-58): the records the
 /// at-rest census writes for the touches between copies land in the
-/// product body's [`crate::boolean::ContactRecords`] — same currency,
+/// product body's [`crate::ContactRecords`] — same currency,
 /// no adapter — and validate here.
 ///
 /// # Errors
@@ -13806,7 +13806,7 @@ fn vertex_point<T: Real>(body: &Body<T>, vertex: VertexKey) -> Option<geom_core:
 // or a pass those doors share
 pub fn validate_pseudomanifold<T: geom_core::CertifiedBounds + crate::props::CertifiedPolicy>(
     body: &Body<T>,
-    contacts: &crate::boolean::ContactRecords,
+    contacts: &crate::ContactRecords,
     tol: Tol,
 ) -> Result<(), Vec<ValidationError>> {
     validate_pseudomanifold_certificate(body, contacts, tol).map(|_| ())
@@ -13854,7 +13854,7 @@ pub fn validate_pseudomanifold_structural<
     T: geom_core::Decide + geom_core::Bounds + crate::props::AtRestPolicy,
 >(
     body: &Body<T>,
-    contacts: &crate::boolean::ContactRecords,
+    contacts: &crate::ContactRecords,
     tol: Tol,
 ) -> Result<(), Vec<ValidationError>> {
     validate_pseudomanifold_certificate_structural(body, contacts, tol).map(|_| ())
@@ -13892,7 +13892,7 @@ pub fn validate_pseudomanifold_certificate<
     T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds,
 >(
     body: &'b Body<T>,
-    contacts: &crate::boolean::ContactRecords,
+    contacts: &crate::ContactRecords,
     tol: Tol,
 ) -> Result<crate::props::SignCertificate<'b, T>, Vec<ValidationError>> {
     let lanes = CertifiedLanes::<T>::held();
@@ -13925,7 +13925,7 @@ pub fn validate_pseudomanifold_certificate_structural<
     T: geom_core::Decide + geom_core::Bounds + crate::props::AtRestPolicy,
 >(
     body: &'b Body<T>,
-    contacts: &crate::boolean::ContactRecords,
+    contacts: &crate::ContactRecords,
     tol: Tol,
 ) -> Result<crate::props::SignCertificate<'b, T>, Vec<ValidationError>> {
     pseudomanifold_certificate_via(body, contacts, tol, None, None)
@@ -14080,7 +14080,7 @@ impl Bar {
 #[derive(Clone)]
 pub struct AtRestBody<T: crate::props::AtRestPolicy> {
     body: Body<T>,
-    records: crate::boolean::ContactRecords,
+    records: crate::ContactRecords,
     bar: Bar,
     kept: crate::finish::KeptTier3<T>,
     held: Option<std::sync::Arc<geom_core::k_stats::Recorded>>,
@@ -14384,7 +14384,7 @@ impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
     /// **Its contact records**: the ones its gate confirmed
     /// ([`crate::FinishedBody::records`]).
     #[must_use]
-    pub fn records(&self) -> &crate::boolean::ContactRecords {
+    pub fn records(&self) -> &crate::ContactRecords {
         &self.records
     }
 
@@ -14598,7 +14598,7 @@ impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
     // roster, or a pass those doors share
     pub fn validate_pseudomanifold(
         &self,
-        contacts: &crate::boolean::ContactRecords,
+        contacts: &crate::ContactRecords,
         tol: Tol,
     ) -> Result<(), Vec<ValidationError>>
     where
@@ -14715,7 +14715,7 @@ fn pseudomanifold_certificate_via<
     T: geom_core::Decide + geom_core::Bounds + crate::props::AtRestPolicy,
 >(
     body: &'b Body<T>,
-    contacts: &crate::boolean::ContactRecords,
+    contacts: &crate::ContactRecords,
     tol: Tol,
     quad_lane: Option<T::QuadLane>,
     region: Option<T::RegionLane>,
@@ -14745,7 +14745,7 @@ fn pseudomanifold_certificate_via<
 // end in, reaching census::census_and_certify under 2026-07-29 (M5 PR 8), the driver amendment
 fn census_verdict<T: geom_core::Decide + crate::props::AtRestPolicy + geom_core::Bounds>(
     body: &Body<T>,
-    contacts: &crate::boolean::ContactRecords,
+    contacts: &crate::ContactRecords,
     band: Band,
     tol: Tol,
     region: Option<T::RegionLane>,
