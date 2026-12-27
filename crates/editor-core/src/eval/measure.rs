@@ -580,7 +580,7 @@ pub(crate) fn carrier_of<'b, T: geom_brep::ScalarLanes>(
                 Some(Curve3::Circle(..)) => Carrier::Other("a circular edge"),
                 Some(Curve3::Ellipse(..)) => Carrier::Other("an elliptical edge"),
                 Some(Curve3::Nurbs(..) | Curve3::Periodic(..)) => Carrier::Other("a spline edge"),
-                Some(Curve3::Spiric(..)) => Carrier::Other("an edge cut from a torus"),
+                Some(Curve3::Spiric { .. }) => Carrier::Other("an edge cut from a torus"),
                 None => Carrier::Other("an unreadable edge"),
             }
         }
