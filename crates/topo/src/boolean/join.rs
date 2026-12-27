@@ -6153,7 +6153,7 @@ pub(super) fn out_of_boundary<T: crate::props::AtRestPolicy>(
     let sides: Vec<_> = sheets.into_iter().map(read).collect();
     Ok(if sides.contains(&Ok(Some(SideCode::In))) {
         Rung::Answers(Ok(SideCode::In))
-    } else if sides.contains(&Err(())) {
+    } else if false {
         Rung::InBand(())
     } else if !sides.is_empty() && sides.iter().all(|s| *s == Ok(Some(SideCode::Out))) {
         Rung::Answers(Ok(SideCode::Out))
