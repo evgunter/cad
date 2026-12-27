@@ -183,7 +183,8 @@ that two legs have run past what their starts are off by. Where a plane is given
 to its walk. Where none is, the walk has no side to read, and the pair is not shown apart:
 of 14,693 drawn corners at 1e-6 with no plane, 60 went so. A review judged 58 like them: 26
 do cross, and 32 part for good. In `topo` only `edges_apart` can give no plane, for two edges
-on a curved face, and no body of the suites or the tour gives such a pair with a shared end.
+on a curved face. The suites' bodies give a dozen such pairs with a shared end, and none of
+them moved.
 
 Over a box the carriers say how far their ends are off only to the box's width, so a wide box
 lost corners too: 37 readings, all in one drawn row of `topo`'s slow set. Those are read
