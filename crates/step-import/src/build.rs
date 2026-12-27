@@ -5269,7 +5269,7 @@ mod tests {
         const R: f64 = 0.4;
         let tol = Tol::witness();
         let eps_band = geom_core::Band::linear(tol).unwrap();
-        let near = (100.0 * eps_band.zero()).max(1e-6);
+        let near = eps_band.zero().max(1e-6);
         let file = FileBand::test(near);
         let rod = Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
