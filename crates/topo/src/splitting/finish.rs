@@ -110,11 +110,11 @@ use slotmap::SecondaryMap;
 
 use super::join::{CompletedSection, LoopStartsFault, SectionKind, loop_points_of};
 use super::{KnifeEdge, KnifeEdgeSite, SplitReduction, section_loops};
+use crate::CarryRefusal;
 use crate::Cell;
 use crate::PlaneSide;
 use crate::attach::{Named, Rechart};
 use crate::body::Body;
-use crate::boolean::CarryRefusal;
 use crate::carve::{CarveError, NotOneSolid, carve, single_solid};
 use crate::containment::{LoopContainment, point_in_loop};
 use crate::entity::{EdgeKey, EntityId, FaceKey, ShellKey, SolidKey, VertexKey};
@@ -278,9 +278,9 @@ pub struct SplitResult<T: crate::props::AtRestPolicy> {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(in crate::splitting) struct SplitContacts {
     /// The records the above side holds.
-    pub above: crate::boolean::ContactRecords,
+    pub above: crate::ContactRecords,
     /// The records the below side holds.
-    pub below: crate::boolean::ContactRecords,
+    pub below: crate::ContactRecords,
 }
 
 /// **The split's two sides and its naming, before or after the gate**:
@@ -308,7 +308,7 @@ impl<T: crate::props::AtRestPolicy> Sides<'_, T> {
     /// As [`crate::ContactRecords::carried_through`].
     pub(in crate::splitting) fn carried_across(
         &self,
-        records: &crate::boolean::ContactRecords,
+        records: &crate::ContactRecords,
         band: geom_core::Band,
         region: Option<T::RegionLane>,
     ) -> Result<SplitContacts, CarryRefusal> {
