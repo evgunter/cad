@@ -5137,7 +5137,7 @@ fn globe(surface: &Surface<Interval>) -> bool {
 }
 
 /// **How far from its pole a [`globe`]'s cap reaches**, its reach read as
-/// `outset` by [`cover::ChartChannels::of`]: on a spheroid that is the reach
+/// `outset` by [`crate::cover::ChartChannels::of`]: on a spheroid that is the reach
 /// on the sphere of its lesser radius, which it is a stretch of by at most
 /// the quotient of the two.
 fn cap_outset<T: Real>(surface: &Surface<T>, outset: T) -> T {
