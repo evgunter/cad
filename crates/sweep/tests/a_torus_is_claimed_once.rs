@@ -847,25 +847,10 @@ fn a_keeled_torus_with_a_hole_is_claimed_once() {
     claimed_once("a drilled keel", &body, (3, &crossed), tol);
 }
 
-/// **A real opening too small to read beside the long rim leaves the count
-/// open**: a square blind pocket whose mouth is wider than the tolerance by
-/// far, and whose area over the rim's whole length is under it. The areas read
-/// as no opening, and that would take the turned faces, which claim the torus
-/// three times, for ones that claim it twice, and two such faces for one that
-/// is sound. So the sound cut is refused for it.
-#[test]
-fn a_keeled_torus_with_a_small_hole_is_undecided() {
-    let tol = Tol::witness();
-    let half = tol.eps().sqrt();
-    let p = |x: f64, y: f64| (Point2::new(x * half, y * half), 0.0);
-    let mouth = vec![p(-1.0, -1.0), p(1.0, -1.0), p(1.0, 1.0), p(-1.0, 1.0)];
-    let x = Vec3::new(1.0, 0.0, 0.0);
-    let along_y = Affine3::rotation_about_axis(Point3::origin(), x, -0.5 * PI);
-    let at = Affine3::translation(Vec3::new(1.2, 0.05, 0.3)) * along_y;
-    let pocket = prism(rigid_places(&[at], tol)[0], mouth, 4.0, tol);
-    let keeled = finished("the keeled donut", keeled(donut(tol), PI, tol), tol);
-    let pocket = finished("the pocket", pocket, tol);
-    let refused = topo::subtract(&keeled, &pocket, tol).unwrap_err();
+/// The cut of `b` from `a` is refused for one torus region whose count is open.
+fn undecided(a: Body<f64>, b: Body<f64>, tol: Tol) {
+    let (a, b) = (finished("a", a, tol), finished("b", b, tol));
+    let refused = topo::subtract(&a, &b, tol).unwrap_err();
     let topo::BooleanError::ResultInvalid { findings } = refused else {
         panic!("{refused:?}")
     };
@@ -878,12 +863,30 @@ fn a_keeled_torus_with_a_small_hole_is_undecided() {
     );
 }
 
-/// **Two faces that close the torus across a rim claim it once under either
-/// bit**, as two that nothing bounds do: a coin whose sharp rim touches the
-/// tube along a meridian. Turned, each face is all of the torus but what its
-/// loops of arcs hold, and is refused by that, and the count says nothing.
+/// **A real opening too small to read beside the long rim leaves the count
+/// open**: a square blind pocket whose mouth is wider than the tolerance by
+/// far, and whose area over the rim's whole length is under it. The areas read
+/// as no opening, and that would take the turned faces, which claim the torus
+/// three times, for ones that claim it twice. So the sound cut is refused.
 #[test]
-fn two_torus_faces_that_close_across_a_rim_are_claimed_once_either_way() {
+fn a_keeled_torus_with_a_small_hole_is_undecided() {
+    let tol = Tol::witness();
+    let half = tol.eps().sqrt();
+    let p = |x: f64, y: f64| (Point2::new(x * half, y * half), 0.0);
+    let mouth = vec![p(-1.0, -1.0), p(1.0, -1.0), p(1.0, 1.0), p(-1.0, 1.0)];
+    let x = Vec3::new(1.0, 0.0, 0.0);
+    let along_y = Affine3::rotation_about_axis(Point3::origin(), x, -0.5 * PI);
+    let at = Affine3::translation(Vec3::new(1.2, 0.05, 0.3)) * along_y;
+    let pocket = prism(rigid_places(&[at], tol)[0], mouth, 4.0, tol);
+    undecided(keeled(donut(tol), PI, tol), pocket, tol);
+}
+
+/// **Two faces that close the torus across a rim leave the count open**: a
+/// coin whose sharp rim touches the tube along a meridian. The two claim the
+/// torus once under either bit, and turned ones can be made that no other check
+/// sees, so the sound cut is refused for it.
+#[test]
+fn two_torus_faces_that_close_across_a_rim_are_undecided() {
     let tol = Tol::witness();
     let coin = [(0.0, -0.1), (MINOR, 0.0), (0.0, 0.1)].map(|(x, y)| (Point2::new(x, y), 0.0));
     let coin = revolved_about_y(coin.to_vec(), Revolution::Full, tol);
@@ -892,17 +895,5 @@ fn two_torus_faces_that_close_across_a_rim_are_claimed_once_either_way() {
     let to = Affine3::translation(Vec3::new(-MAJOR, 0.0, 0.0)) * upright;
     let to = geom_core::test_support::rigid(&to, tol);
     let coin = topo::transform_rigid(&coin, &to).unwrap();
-    let body = less(donut(tol), coin, tol);
-    assert_eq!(torus_faces(&body).len(), 2);
-    assert_eq!(topo::validate_geometric(&body, tol), Ok(()));
-    let found = topo::validate_geometric(&turned(&body, tol), tol).unwrap_err();
-    assert_eq!(names(&found)[..2], ARCS, "{found:?}");
-    let counted = |e: &ValidationError| {
-        matches!(
-            e,
-            ValidationError::SeamRegionOvercovered { .. }
-                | ValidationError::SeamRegionCoverUnresolved { .. }
-        )
-    };
-    assert!(!found.iter().any(counted), "{found:?}");
+    undecided(donut(tol), coin, tol);
 }

@@ -1888,7 +1888,8 @@ pub enum ValidationError {
     /// no region whose loops read reaches, by the slack
     /// `geom_brep::props::sphere_region_cover` states. On a torus the faces
     /// or the gap that would tell the side are too thin to have one, and the
-    /// region's rim is not shown to run back along itself with no gap
+    /// region's rim is not shown to run back along itself with no gap, or it
+    /// does beside two faces alone, whose count is one with their bits turned too
     /// (`geom_brep::props::quad::torus_region_cover`): a sound body whose region
     /// is one large face beside one sliver is refused so. Nothing else reads
     /// whether the region's faces overlap, so it refuses rather than pass a cover it

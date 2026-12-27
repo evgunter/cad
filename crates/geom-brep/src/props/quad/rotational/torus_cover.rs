@@ -155,9 +155,15 @@ pub fn torus_cover_by_count(senses: &[bool], bounded: bool) -> Option<SeamCover>
 /// curve. Where the whole rim runs back along itself (`rim_closes`), the
 /// region is the whole torus: `C_R` is `W` and `ΣC_f/W` is the count, as where
 /// nothing bounds it. It is read so where every face has a side, since a face
-/// left out could be what turned faces overlap on. As with two faces that
-/// nothing bounds, two that close the torus so claim it once whichever way
-/// their bits are, and the count does not tell which.
+/// left out could be what turned faces overlap on.
+///
+/// Such a count is given only where it tells the bits. `n` faces that claim
+/// the torus `k` times claim it `n − k` times with every bit turned, so two
+/// that close it claim it once either way, and are left
+/// [`SeamCover::Unresolved`], right or turned, since no other check is sure to
+/// see the turned ones
+/// (`work/scalar/two-torus-faces-that-close-across-a-touching-rim-are-refused.md`).
+/// Three or more claim it at least twice when turned.
 ///
 /// `rim_closes` says whether every edge that leads off the region runs, within
 /// the band and end to end, along others of them the other way. It is asked
@@ -359,12 +365,20 @@ fn told(
                 (count, Some((Sign::Negative, _))) => Some(count),
                 (count, Some((Sign::Positive, _))) => Some(count + 1.0),
                 // The areas leave the side open, and the rim itself says
-                // whether there is one.
+                // whether there is one. A rim closes within the band, so the
+                // sum is near a whole count and need not hold one; an
+                // enclosure too wide to say which it is near says nothing.
                 (count, Some((Sign::Zero, _)) | None) => {
                     let times = sum / whole;
                     let one = [lo_or_refuse(times), hi_or_refuse(times)];
                     let nearest = one.iter().all(|end| end.round() == count);
-                    (nearest && claims.iter().all(Option::is_some) && closes()).then_some(count)
+                    // With every bit turned, each claim is the rest of the
+                    // torus. Where both ways are once, the count does not say
+                    // which way the bits are.
+                    let turned = areas.len() as f64 - count;
+                    let tells = count != 1.0 || turned != 1.0;
+                    let read = nearest && tells && claims.iter().all(Option::is_some);
+                    (read && closes()).then_some(count)
                 }
             },
             // Nothing says a side, so the sum has to hold one whole count.
@@ -547,15 +561,52 @@ mod tests {
         }
     }
 
-    /// Faces whose rim runs back along itself are the whole torus, once or,
-    /// turned, one fewer than they are.
+    /// Three faces or more whose rim runs back along itself are the whole
+    /// torus, once or, turned, one fewer than they are.
     #[test]
     fn faces_that_meet_across_their_boundary_are_the_whole_torus() {
-        let once = Some(SeamCover::Once);
         let cover = |areas: &[f64]| cover_with(areas, true, true);
-        assert_eq!(cover(&[60.0, 40.0]), [once, once]);
         assert_eq!(cover(&[60.0, 20.0, 20.0]), told_apart(2));
         assert_eq!(cover(&[40.0, 30.0, 20.0, 10.0]), told_apart(3));
+    }
+
+    /// Two faces whose rim runs back along itself claim the torus once under
+    /// either bit, so they are undecided. Read as once, the turned faces of a
+    /// donut less a coin passed tier 3 with a wrong volume.
+    #[test]
+    fn two_faces_that_meet_across_their_boundary_are_undecided() {
+        for a in [60.0, 50.0, 1.0] {
+            for gap in [0.0, 0.1, 1.0].map(|by| by * thin()) {
+                let read = cover_with(&[a, WHOLE - gap - a], true, true);
+                assert_eq!(read, [None, None], "{a} {gap}");
+            }
+        }
+    }
+
+    /// A sum too wide to say which whole count it is near is no count, though
+    /// the rim closes and each face has a side.
+    #[test]
+    fn a_sum_that_may_be_near_two_counts_is_undecided() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let read = |wide: f64| {
+            let edges: Vec<Vec<Edge>> = (0..3)
+                .map(|i| {
+                    let others = (0..3).filter(|&j| j != i).map(Some);
+                    others.chain([None]).map(|a| (a, pt(10.0))).collect()
+                })
+                .collect();
+            let areas: Vec<(Interval, &[Edge])> = [60.0, 20.0, 20.0]
+                .iter()
+                .zip(&edges)
+                .map(|(&a, e)| (pt(a) + Interval::from_bounds(-wide, wide), e.as_slice()))
+                .collect();
+            match told(&areas, pt(WHOLE), &|| true, band).unwrap() {
+                Told::Cover(cover) => Some(cover),
+                Told::Open { .. } => None,
+            }
+        };
+        assert_eq!(read(1.0), Some(SeamCover::Once));
+        assert_eq!(read(18.0), None);
     }
 
     /// Turned, these claim the torus twice, and once without the face left

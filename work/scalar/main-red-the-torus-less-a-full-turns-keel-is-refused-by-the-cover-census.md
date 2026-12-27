@@ -46,7 +46,9 @@ The region is now the whole torus where its rim itself shows it: every edge that
 leads off the region runs, within the band and end to end, along others of them
 the other way (`rim_closes`, `crates/topo/src/props.rs`, by the reading that
 tier 3 tells a slit by, `census::runs_along_whole`). The sum over the torus is
-then the count. A zero remainder does not say it, since it is a mean width over
+then the count, for three faces or more: two claim the torus once under either
+bit, and stay refused
+(`two-torus-faces-that-close-across-a-touching-rim-are-refused`). A zero remainder does not say it, since it is a mean width over
 all of the rim: the first form of this mend took it so, and a turned body with
 two real holes of half a millimetre passed tier 3. Without such a rim, a
 remainder in the band or under it stays unresolved, so a sound body whose torus
