@@ -129,7 +129,8 @@ use super::refusal_routes::AskedReading;
 use super::section_cert::Refusal as SectionRefusal;
 use super::section_cert::Sheet;
 use super::shell_witness::{
-    ShellVerdict, check_mutual, debug_assert_contacts_undecisive, kept_shells, shell_verdict,
+    Settled, ShellVerdict, check_mutual, debug_assert_contacts_undecisive, kept_shells,
+    shell_verdict,
 };
 use super::zip::{Fusions, Seam, SeamCorrespondence, zip_seam, zip_split};
 use crate::face_boxes::Indexed;
@@ -10062,13 +10063,13 @@ fn classify_shells<T: Decide + crate::props::AtRestPolicy>(
     body: &Body<T>,
     other: &Indexed<'_, T>,
     operand: Operand,
-    coincident: &[super::SettledPair],
+    settled: Settled<'_, T>,
     band: Band,
     tol: Tol,
 ) -> Result<Vec<(ShellKey, ShellVerdict)>, BooleanError> {
     body.shells()
         .map(|(shell, _)| {
-            let verdict = shell_verdict((body, shell, operand), other, coincident, band, tol)?;
+            let verdict = shell_verdict((body, shell, operand), other, settled, band, tol)?;
             Ok((shell, verdict))
         })
         .collect()
@@ -10099,8 +10100,16 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
         band,
         tol,
     );
-    let a_sides = classify_shells(&red.a, b_pristine, Operand::A, &red.coincident, band, tol)?;
-    let b_sides = classify_shells(&red.b, a_pristine, Operand::B, &red.coincident, band, tol)?;
+    let settled = |working| {
+        let (pairs, riding) = (&red.coincident[..], &red.riding[..]);
+        Settled {
+            pairs,
+            riding,
+            working,
+        }
+    };
+    let a_sides = classify_shells(&red.a, b_pristine, Operand::A, settled(&red.b), band, tol)?;
+    let b_sides = classify_shells(&red.b, a_pristine, Operand::B, settled(&red.a), band, tol)?;
     check_mutual(
         [(&red.a, &a_sides), (&red.b, &b_sides)],
         [a_pristine, b_pristine],
