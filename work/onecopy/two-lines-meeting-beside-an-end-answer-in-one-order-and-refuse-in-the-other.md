@@ -39,7 +39,7 @@ the line whose end it is nearer to, as a choice between two sound readings
 
 ## Closed (2026-12-27)
 
-The crossing of two lines is read as their closest pair, a point on each, and
-each edge is asked with its own (`Found::read_placed`), so no line has to be
-chosen. Both orders of the five poses answer at the three angles, and at `K`
+The crossing of two lines is read as a point of one and its foot on the other,
+from the second line where the first leaves something open
+(`Found::read_crossing`), and an answer of either speaks for the pair. Both orders of the five poses answer at the three angles, and at `K`
 near 2, in the same row. On `boxfinish/an-on-carrier-gap-over-a-box`.
