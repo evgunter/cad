@@ -46,6 +46,12 @@ const PAIRS: usize = 256;
 // work-bound: construction — how finely an edge is first cut
 const PIECES: u32 = 4;
 
+/// What a pair that no plane parts is counted as, every plane having been
+/// asked of it and whether it is a crossing: some 18 µs at an enclosure,
+/// where most take two.
+// work-bound: unspendable — no loop: what a pair is counted as
+const HALVED: usize = 9;
+
 /// The refusal of two edges that meet.
 const MEET: PropsError = PropsError::SphereLoop {
     what: SphereFaceRead::EdgesApart.key(),
@@ -344,7 +350,7 @@ impl<T: Decide> Stretch<T> {
     }
 
     /// The two edges shown apart, or the refusal. The pairs of pieces read
-    /// are counted.
+    /// are counted, one that is halved as [`HALVED`].
     fn pair_apart(
         self,
         p: &Arc<T>,
@@ -373,6 +379,7 @@ impl<T: Decide> Stretch<T> {
             }
             // In turn: the pair comes back with the other one first.
             left.extend(q.halves().map(|q| (q, p)));
+            *pairs += HALVED - 1;
         }
         Err(banded.unwrap_or(MEET))
     }
@@ -384,8 +391,10 @@ impl<T: Decide> OnSphere<T> {
     ///
     /// # Errors
     ///
-    /// [`PropsError::SphereLoop`] for two that meet, and
-    /// [`PropsError::Escalated`] for two within the band of each other.
+    /// [`PropsError::SphereLoop`] for two that are seen to cross, and
+    /// [`PropsError::Escalated`] for two within the band of each other: a
+    /// corner on an edge, two along one circle, and a crossing by so little,
+    /// or at so small an angle, that no piece is past the band on both sides.
     pub(super) fn edges_apart(&self, band: Band, pairs: &mut usize) -> Result<(), PropsError> {
         let by = self.by;
         let mut edges: Vec<(usize, Edge<T>)> = Vec::new();

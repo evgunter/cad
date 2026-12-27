@@ -1246,7 +1246,8 @@ fn nearly_met<T: Decide>(s: &Spheroid<T>, polar: f64, long: f64) -> [Vec<Vec<Loo
 /// refused, and as far short the face is measured: in the spheroid's own
 /// metres, where a flat one's height is as little as a hundredth of that.
 ///
-/// Mutants: the question not asked, or by one method; asked of two loops'
+/// Mutants: a crossing past the band told as one in it; the question not
+/// asked, or by one method; asked of two loops'
 /// edges alone; of a height over a plane and not of a distance; an arc
 /// halved into one half; two arcs of one circle asked their own circles'
 /// planes alone.
@@ -1300,6 +1301,10 @@ fn a_face_whose_edges_meet_has_no_measure() {
                                 Err(PropsError::Escalated { cause, .. }) => {
                                     let asked = geom_brep::SphereFaceRead::EdgesApart.erased();
                                     assert_eq!(cause.predicate, asked, "{name}");
+                                    // Two windows of one height have
+                                    // a corner on each other's edge.
+                                    let corner = k == 2;
+                                    assert!(corner || far < 1000.0, "{name}: no band's");
                                     true
                                 }
                                 Err(e) => panic!("{name}: {e}"),
