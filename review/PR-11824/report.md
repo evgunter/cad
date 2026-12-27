@@ -53,8 +53,7 @@ because of a short one beside it** (ran, sure). Main refuses these too.
 - With both vertices 0.3 uncertainties off along the ruling, splits of 0.1 rad
   (1 mm) or less refuse. The same files with a circle come in.
 - With the printed normal used as it is (mutant 1), ten such files come in and
-  others refuse, so neither plane serves all. The doc comment gives only the
-  short arc's side.
+  others refuse, so neither plane serves all.
 
 **4. A small miss is told as a missing construction** (ran, sure). A print 1.5
 uncertainties off its section refuses `NotYetSupported` and points at the "no
@@ -66,23 +65,32 @@ plane cuts" row. `lies_on` (`build.rs:2264`) answers before `on_description`
 two faces that share a leaning circle now comes back: 30 of 36 files, against
 main's 6, and correctly. The other 6, at lean 1e-6, refuse typed.
 
+**6. An open conic whose print runs past its vertices refuses** (ran, sure;
+found by the author, and main refuses it). From 1e-5 mm of overrun, hyperbolas
+and parabolas refuse, and only the whole ellipse comes in. **Leaving it to
+`on_description` does not fix it:** without `lies_on` (mutant 4) no verdict of
+232 such files changes, since `on_description` measures the whole trim too, and
+then blames the file for a miss. **Taking both out is unsound:** the later check
+lets in prints that wave by 10 uncertainties between the vertices (mutant 6).
+The print has to be cut at its vertices and still held to the file's band.
+
 ## NOTE
 
-- **6. "The certificate then reads whether the second lies on it" is not so**
+- **7. "The certificate then reads whether the second lies on it" is not so**
   (ran, sure). Where the ends are in the band of each other, both checks read
   the printed curve and never the second built end. A second end off the plane
   is caught later: by the edge description's end residual, by the span, or at
   rest. All refuse typed, so it is sound. The PR body says the same.
-- **7. Short spline arcs refuse where the same `ELLIPSE` comes in** (ran, sure).
+- **8. Short spline arcs refuse where the same `ELLIPSE` comes in** (ran, sure).
   0.03 mm refuses and 0.1 mm comes in. The P3 row discloses it. With the width
   gate gone (mutant 8), 20 more come in, each within its print's uncertainty, so
   "the file's precision" is arguable (unsure).
-- **8. A generator that reads undecided is now passed over for the section**
+- **9. A generator that reads undecided is now passed over for the section**
   (read, likely), where main refused. `[surfaces]` supports it. Undisclosed.
-- **9. "Printed to 7 and to 8 digits come back" holds for the five bodies
+- **10. "Printed to 7 and to 8 digits come back" holds for the five bodies
   tested** (ran, sure). In my draw at 1e-9, 19 of 39 cut trips at 7 digits and 27
-  of 39 at 8 refuse, mostly at rest or at a drilled hole. Main refuses them too.
-- **10. The dispatch names `crates/step-import/README.md`,** which does not
+  of 39 at 8 refuse, mostly at rest or at a drilled hole. Main refuses them.
+- **11. The dispatch names `crates/step-import/README.md`,** which does not
   exist on main or on the head (sure).
 
 ## The dispatch's questions
@@ -94,8 +102,8 @@ main's 6, and correctly. The other 6, at lean 1e-6, refuse typed.
    uncertainties to 1 mm, an arc run twice, a back-and-forth print, the other arc
    and the ellipse turned round. Right, or refused typed: leans from 1e-7 to 1.565
    rad, arcs within 1e-6 of a half and a whole turn, parabola, hyperbola, near
-   the apex. A spline longer than its edge, or closed with its start inside the
-   edge, gives the right arc (76 files).
+   the apex. A spline longer than its ellipse, or closed with its start inside the
+   edge, gives the right arc (76 files). For open conics, see finding 6.
 2. **Lost? No** (ran). Volume, cells and face kinds, paired with main:
 
    | set | ε | trips | newly read | lost or changed |
@@ -106,7 +114,7 @@ main's 6, and correctly. The other 6, at lean 1e-6, refuse typed.
    | controls: slots, halves, balls | 1e-9 | 520 | 73 | 0 |
    | hand-written | 1e-9 | 493 | 238 | 0 |
 
-3. **Ends in one band:** finding 6. 4. **`printed_normal`:** 1 above, finding 7.
+3. **Ends in one band:** finding 7. 4. **`printed_normal`:** 1 above, finding 8.
 5. **Cost: no concern** (ran). Tubes cut 4, 8, 16 and 32 times, two ellipses to a
    cut, import whole in 0.04, 0.09, 0.20 and 0.63 s.
 6. **Rows:** P1, finding 1. P3 is true as far as tested. The closed row omits
@@ -136,15 +144,11 @@ Exercised: Q1 to Q7.
   `branch_at` and `arc_spline` is `topo::chord_join::open_conic_arc`, which is
   `pub(crate)`. `ConicBranch::arc` returns the `Curve3::Nurbs` wrapped by hand.
 - **`build.rs:2283`, its error type** (Q7, likely). `Result<Indeterminate,
-  String>` as an error holds a refusal in an `Ok`, which the reader has to decode
-  at the call.
+  String>` as an error holds a refusal in an `Ok`.
 - **`build.rs:2264`, `:2271`** (Q7, sure). Two measures of one print against one
   curve. The generator path has the pair because it chooses among candidates.
   Here there is one candidate.
-- **`build.rs:2209`** (Q2, Q5, sure). The comment of finding 6 describes a check
-  that the code below it does not make.
+- **`build.rs:2209`** (Q2, Q5, sure). Finding 7's comment describes no check here.
 - **`bands_of_one_round_wall_come_back.rs:186`** (Q3, Q4, sure). The test skips
   the windowed hyperbola for finding 1's wrong cause, so nothing covers a
   hyperbola inside a wall that a later cut trims.
-- **`printed_normal`'s area vector** (Q1, unsure) is Newell's method, as in
-  `geom_brep::newell`, which serves tests. `boolean/ops.rs` holds no repeat.
