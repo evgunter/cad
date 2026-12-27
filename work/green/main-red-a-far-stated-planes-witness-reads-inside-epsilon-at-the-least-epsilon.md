@@ -18,7 +18,8 @@ nothing of the refusal that it is about. The reading is a few ulps of rounding
 over `sin ψ`, so any change to how the plane's normal is rounded can move it.
 At 1e-9 the row passes, and at 1e-6 it lists no witness.
 
-Found by the gate of PR 11758 (run 52043713279). It is not that PR's: the
+Found by the gate of PR 11758 (run 52043713279). It is not that PR's: run on
+main at `e7b0488063c` it is red with the same reading to the last digit, and the
 gates of PR 11699, which changes no Rust (run 52032992201), and of
 `lathe/elliptic-cylinder` (run 52036875639) are red on it with the same two
 other rows, both filed (`main-red-a-chord-sites-fixed-offset-is-inside-the-band-at-1e-6`,
