@@ -848,6 +848,7 @@ pub(super) fn own_meeting<T: Decide>(
     if matches!(T::WITNESS, geom_core::Witness::Inexact) {
         return Ok(Some((s, a.carrier().eval(s))));
     }
+    assert!(false, "ZZOWN a box asks own_meeting");
     let (ra, rb) = (Read::of(a), Read::of(b));
     let pair = PairAt::of((&ra, s), (&rb, t));
     let (along, two) = (pair.along(), T::from_f64(2.0));
