@@ -2108,10 +2108,11 @@ impl<T: geom::StoresFoot> Polish<'_, T> {
         if let Some(side) = held_a {
             along = along.held_across(p - q, db, into(da, side));
         }
+        let turns = super::polish::Turns::smooth(curvature);
         let two_sided = super::polish::bound(
             (EdgePairPose::Basin, Some(self.lever)),
             along,
-            curvature,
+            turns,
             (e, span),
         );
         // The walk's fallback (`polish::two_or_one_sided`), differing from
@@ -2126,7 +2127,7 @@ impl<T: geom::StoresFoot> Polish<'_, T> {
             super::polish::bound(
                 (EdgePairPose::BasinHeld, None),
                 super::polish::Along::one_sided((p, into(da, side_a)), (q, into(db, side_b))),
-                curvature,
+                turns,
                 (e, span),
             )
         };
@@ -2137,7 +2138,7 @@ impl<T: geom::StoresFoot> Polish<'_, T> {
         };
         let bound = WindowBound {
             spans: WindowSpans::Held,
-            ..bound.over_members(along.members((q - p).norm(), curvature, span))
+            ..bound.over_members(along.members((q - p).norm(), turns, span))
         };
         // Named on each span's own turn, which the travel above is not
         // measured on: a pair found past a whole turn's seam is a turn off it.

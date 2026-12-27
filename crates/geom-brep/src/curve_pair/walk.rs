@@ -355,6 +355,50 @@ impl<'r, 's, T: Decide> Read<'r, 's, T> {
         }
     }
 
+    /// **How the tangent turns within `reach` metres of `u`**, on both sides of it.
+    /// Where a crease may lie in there no curvature bounds it
+    /// ([`Self::curvature_near`]). It turns by the curvature on each side of the
+    /// crease, over the arcs that reach as far past it, and at the crease by the
+    /// difference of its two one-sided tangents. A crease that the net is smooth
+    /// across adds the rounding of that, so nothing asks which it is. Across the seam
+    /// of an endless clamped spline the two sides are the spline's two ends.
+    ///
+    /// No bound is the answer where two creases may lie in there: the arcs about
+    /// either then hold the other.
+    fn turns_near(&self, u: T, reach: T) -> super::polish::Turns<T> {
+        let smooth = super::polish::Turns::smooth(self.curvature_near(u, reach, Arcs::Around));
+        if geom_core::is_finite_length(smooth.curvature) {
+            return smooth;
+        }
+        // The parameters that a crease ends the arcs below it at, and starts those above.
+        let inside = self.creases.iter().map(|&c| (c, c));
+        let seam = self.seam.map(|(lo, hi)| (hi, lo));
+        let across = |(below, above): (T, T)| {
+            let to = |k: T| self.hi_over(Piece::whole((u, k)));
+            let run = |k: T| Margin::metered_sup(u - k, to(k)).value().abs();
+            let reach = reach + run(below).min(run(above));
+            let side = |k: T, side| {
+                let (p, d) = self.curve().ders1_from(k, side);
+                (
+                    p,
+                    d.normalize(),
+                    self.curvature_near(k, reach, Arcs::Toward(side)),
+                )
+            };
+            let (p, d, one) = side(below, ParamSide::Below);
+            let (q, e, other) = side(above, ParamSide::Above);
+            super::polish::Turns {
+                curvature: one.max(other),
+                jump: (e - d).norm(),
+                apart: (q - p).norm(),
+            }
+        };
+        let bounded = |t: &super::polish::Turns<T>| geom_core::is_finite_length(t.curvature);
+        (seam.into_iter().chain(inside).map(across))
+            .find(bounded)
+            .unwrap_or(smooth)
+    }
+
     /// The speed at `u` against its change over `reach` metres of the arcs
     /// ([`Self::curvature_near`]).
     fn near(&self, u: T, reach: T, arcs: Arcs) -> NearSpeed<T> {
@@ -414,14 +458,22 @@ impl<'p, 'r, 's, T: Decide> PairAt<'p, 'r, 's, T> {
         ra.curvature_near(s, reach, Arcs::Around) + rb.curvature_near(t, reach, Arcs::Around)
     }
 
+    /// How the carriers' tangents turn within `reach` metres of the pair, together
+    /// (`Read::turns_near`).
+    fn turns(&self, reach: T) -> super::polish::Turns<T> {
+        let ((ra, s, _), (rb, t, _)) = (self.a, self.b);
+        ra.turns_near(s, reach).and(rb.turns_near(t, reach))
+    }
+
     /// How far the closest pair within `span` metres can lie from this one
-    /// ([`super::polish::Along::beside`]).
+    /// ([`super::polish::Along::beside`]), the carriers turning by `turns` there.
     fn beside(
         &self,
+        turns: super::polish::Turns<T>,
         span: T,
     ) -> Result<Option<T>, geom_core::decision::Escalation<super::PolishRead>> {
         let gap = (self.b.2.0 - self.a.2.0).norm();
-        self.along().beside(gap, self.curvature(span), span)
+        self.along().beside(gap, turns, span)
     }
 }
 
@@ -838,13 +890,8 @@ fn window<T: Decide>(
     let span = window_span((ra, pa, s), (rb, pb, t));
     let e = band.escalate_width().at::<T>();
     let pair = PairAt::of((ra, s), (rb, t));
-    let curvature = pair.curvature(span);
-    let two = super::polish::bound(
-        (PairWalkRead::Basin, None),
-        pair.along(),
-        curvature,
-        (e, span),
-    );
+    let turns = pair.turns(span);
+    let two = super::polish::bound((PairWalkRead::Basin, None), pair.along(), turns, (e, span));
     // A two-sided reading that bounds its reach stands; one whose basin
     // or move is not proved gives way to the one-sided reading where the
     // pair is held at an end of each span (`polish::two_or_one_sided`, the
@@ -867,13 +914,13 @@ fn window<T: Decide>(
         super::polish::bound(
             (PairWalkRead::BasinHeld, None),
             super::polish::Along::one_sided(into(ra, s, side_a), into(rb, t, side_b)),
-            curvature,
+            super::polish::Turns::smooth(curvature),
             (e, span),
         )
     };
     let bound = super::polish::two_or_one_sided(two, one).unwrap_or_else(super::polish::undecided);
     let gap = (pair.b.2.0 - pair.a.2.0).norm();
-    bound.over_members(pair.along().members(gap, curvature, span))
+    bound.over_members(pair.along().members(gap, turns, span))
 }
 
 /// **How far past their own turning two curves stand at an angle at the
@@ -891,7 +938,8 @@ pub(super) fn angle_past_turning<T: Decide>(
     let e = band.escalate_width().at::<T>();
     let (ra, rb) = (Read::of(a), Read::of(b));
     let pair = PairAt::of((&ra, s), (&rb, t));
-    pair.along().sine() - T::from_f64(2.0) * pair.curvature(e) * e
+    let turns = pair.turns(e);
+    pair.along().sine() - T::from_f64(2.0) * (turns.curvature * e + turns.jump)
 }
 
 /// **Whether two curves cross at the in-band pair `(s, t)`**, for a pair
@@ -917,13 +965,8 @@ pub(super) fn crosses<T: Decide>(
     let along = pair.along();
     let e = band.escalate_width().at::<T>();
     let r = T::from_f64(4.0) * along.excess(e) / along.sine();
-    super::polish::bound(
-        (PairWalkRead::Crosses, None),
-        along,
-        pair.curvature(r),
-        (e, r),
-    )
-    .is_some_and(|window| geom_core::is_finite_length(window.reach))
+    super::polish::bound((PairWalkRead::Crosses, None), along, pair.turns(r), (e, r))
+        .is_some_and(|window| geom_core::is_finite_length(window.reach))
 }
 
 /// **Whether the meeting `m` is placed within the band of every other
@@ -955,7 +998,7 @@ pub(super) fn placed<T: Decide>(
     let (ra, rb) = (Read::of(a), Read::of(b));
     let pair = PairAt::of((&ra, s), (&rb, t));
     let off = pair
-        .beside(span)
+        .beside(pair.turns(span), span)
         .map_err(|gap| MeetFault::Escalated(gap.erased()))?;
     let Some(off) = off else {
         return Err(MeetFault::Unsettled(Unsettled::Meter {
@@ -998,11 +1041,12 @@ pub(super) fn own_meeting<T: Decide>(
     let (along, two) = (pair.along(), T::from_f64(2.0));
     let e = band.escalate_width().at::<T>();
     let span = T::from_f64(4.0) * along.excess(e) / along.sine();
+    let curvature = pair.curvature(span);
     let within = pair
-        .beside(span)
+        .beside(super::polish::Turns::smooth(curvature), span)
         .map_err(geom_core::decision::Escalation::erased)?
         .map_or(span, |off| {
-            pair.curvature(span) * off.powi(2) * two.sqrt() / along.sine()
+            curvature * off.powi(2) * two.sqrt() / along.sine()
         });
     let row = super::PolishRead::Closed;
     let settled = |distance: T| {

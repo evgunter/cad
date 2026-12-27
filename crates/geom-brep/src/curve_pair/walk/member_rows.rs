@@ -221,7 +221,7 @@ impl Leaning {
         );
         let escalate = band(Tol::witness()).escalate_width().at::<T>();
         let span = k(4.0) * along.excess(escalate) / along.sine();
-        along.members(up.abs(), k(1.0 / self.r), span)
+        along.members(up.abs(), polish::Turns::smooth(k(1.0 / self.r)), span)
     }
 
     /// How far the member `p`'s does, along the two together: where the circle

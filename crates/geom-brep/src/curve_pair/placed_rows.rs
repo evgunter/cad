@@ -14,7 +14,7 @@ use geom_core::lift::Stated;
 use geom_core::spline::KnotVector;
 use geom_core::{Interval, Point3, Real, Size, Vec3};
 
-use super::polish::Along;
+use super::polish::{Along, Turns};
 use super::touch_spread_rows::{Expect, admitted, held};
 use super::walk::placed;
 use super::{Hit, MeetFault, Meeting, MeetingKind, PolishRead, Span, meet};
@@ -321,7 +321,8 @@ fn the_bound_beside_a_pair_holds_its_closest_pair() {
                     let q = Point3::new(0.0, 0.0, h) + v * beta;
                     let pair = Along::two_sided((p, u), (q, v));
                     let what = format!("φ {phi}, k {k}, h {h:e}, ({alpha:e}, {beta:e})");
-                    let Some(bound) = pair.beside((q - p).norm(), k, span).unwrap() else {
+                    let Some(bound) = pair.beside((q - p).norm(), Turns::smooth(k), span).unwrap()
+                    else {
                         assert!(k > 5.0 || phi < 0.1 && k > 0.0, "{what}: no bound");
                         continue;
                     };
@@ -352,13 +353,21 @@ fn a_closest_pair_elsewhere_in_the_box_leaves_no_bound() {
     let far = (up * (gap - k * span.powi(2) / 2.0) + (v - u) * span).norm();
     assert!(far < gap, "nearer at the box's corner: {far}");
     let pair = Along::two_sided((Point3::origin(), u), (Point3::origin() + up * gap, v));
-    assert_eq!(pair.beside(gap, k, span).unwrap(), None, "the gap's term");
+    assert_eq!(
+        pair.beside(gap, Turns::smooth(k), span).unwrap(),
+        None,
+        "the gap's term"
+    );
 
     // The unit circle at (1, 0), and the chord from there a radian on.
     let chord = Vec3::new(f64::cos(1.0) - 1.0, f64::sin(1.0), 0.0);
     let at = Point3::new(1.0, 0.0, 0.0);
     let pair = Along::two_sided((at, Vec3::unit_y()), (at, chord));
-    assert_eq!(pair.beside(0.0, 1.0, 1.1).unwrap(), None, "the turn's term");
+    assert_eq!(
+        pair.beside(0.0, Turns::smooth(1.0), 1.1).unwrap(),
+        None,
+        "the turn's term"
+    );
 }
 
 /// **At an exact touch the bound is decided not to be there**, and nothing
@@ -370,7 +379,11 @@ fn an_exact_touch_has_no_bound_and_no_escalation() {
     let at = Point3::origin();
     for k in [0.0, 1.0] {
         let pair = Along::two_sided((at, Vec3::unit_x()), (at, Vec3::unit_x()));
-        assert_eq!(pair.beside(0.0, k, 1e-3).unwrap(), None, "curvature {k}");
+        assert_eq!(
+            pair.beside(0.0, Turns::smooth(k), 1e-3).unwrap(),
+            None,
+            "curvature {k}"
+        );
     }
 }
 
