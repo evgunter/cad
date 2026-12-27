@@ -2401,7 +2401,9 @@ fn between_vertices(
 /// Answers how far the two stand apart: at an edge's own band, a certified
 /// bound on the distance of every point of each from the other; at the
 /// file's, a distance that a point of the built edge is proved to stand off
-/// the printed one, and no bound.
+/// the printed one, and no bound: zero where a closed form proves the two
+/// within the band ([`crate::on_built::one_kind_apart`]) or the printed curve
+/// repeats the built one.
 fn cover_each_other(
     id: u64,
     spec: &EdgeSpec,
@@ -2409,11 +2411,17 @@ fn cover_each_other(
     own: Option<geom_core::Band>,
     file: FileBand,
 ) -> Result<f64, StepImportError> {
+    let past = own.unwrap_or(file.band()).escalate();
+    // Two lines or two conics are read in one evaluation, and searched only
+    // where that settles nothing.
+    let whole = (&spec.carrier, (spec.t0, spec.t1));
+    if own.is_none() && crate::on_built::one_kind_apart(whole, built).is_some_and(|d| d <= past) {
+        return Ok(0.0);
+    }
     // Such a copy stands no farther off at any one parameter than the move
     // already certified, so only what it runs on past the built ends is left
     // to read.
     let copied = crate::on_built::repeats(spec, built, file.band().zero());
-    let past = own.unwrap_or(file.band()).escalate();
     let printed = (&spec.carrier, between_vertices(spec, built, past));
     let apart = |from: crate::stand_off::Trim<'_>,
                  to: crate::stand_off::Trim<'_>,
@@ -4175,6 +4183,41 @@ mod tests {
                 assert!(refused.contains("EdgeOnDescription"), "{refused}");
             }
         }
+    }
+
+    /// **Two arcs of one kind are read in one evaluation, and the other way
+    /// round is not taken for this one.** Red if the bound reads the circles
+    /// and not their arcs.
+    #[test]
+    fn two_arcs_or_two_segments_stand_apart_by_a_closed_bound() {
+        let circle = |radius: f64, normal: f64, z: f64| {
+            Curve3::circle(
+                Point3::new(0.0, 0.0, z),
+                Vec3::unit_z() * normal,
+                geom_core::Size::fixture(radius),
+                Vec3::unit_x(),
+            )
+        };
+        let read = |p: (&Curve3<f64>, (f64, f64)), q: (&Curve3<f64>, (f64, f64))| {
+            crate::on_built::one_kind_apart(p, q)
+        };
+        let turn = core::f64::consts::TAU;
+        let (on, back) = (circle(2.0, 1.0, 0.0), circle(2.0, -1.0, 0.0));
+        let arc = (&on, (0.0, 5.0));
+        assert!(read(arc, (&on, (0.0, 5.0))).unwrap() < 1e-14);
+        assert!(read(arc, (&back, (0.0, turn - 5.0))).unwrap() > 3.9);
+        let raised = circle(2.0 + 1e-3, 1.0, 1e-3);
+        let off = read(arc, (&raised, (0.0, 5.0 + 1e-3))).unwrap();
+        assert!((1e-3..1e-2).contains(&off), "{off:e}");
+        let line = |z: f64| {
+            Curve3::line(
+                Point3::new(0.0, 0.0, z),
+                geom_core::UnitVec3::stated(Vec3::unit_x()).unwrap(),
+            )
+        };
+        let off = read((&line(0.0), (0.0, 1.0)), (&line(1e-3), (0.0, 1.5))).unwrap();
+        assert!((0.5..0.51).contains(&off), "{off}");
+        assert!(read((&line(0.0), (0.0, 1.0)), arc).is_none());
     }
 
     /// **An edge's sense is read from its run and not from its middle's
