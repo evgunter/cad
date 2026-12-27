@@ -7670,6 +7670,8 @@ fn on_known_points<T: crate::props::AtRestPolicy>(
         };
         inside += 1;
         let p = carrier.eval(t);
+        // question-mark: which — each known point is placed, and one that is not decided may be the
+        // first that the face holds
         match place_crossing(y, face, p, None, band)? {
             Placed::Out | Placed::OffNappe => {}
             Placed::At(at, margin) if matches!(verdict, SpanVerdict::NoInterior) => {
