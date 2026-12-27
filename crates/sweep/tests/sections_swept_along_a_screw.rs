@@ -622,9 +622,10 @@ fn a_screw_is_as_long_as_it_is_written() {
         profile: &wire,
         axis: axis(0.0),
     };
+    // The axis of a section on the zx plane is the world's x.
     let ends = |swept: &ScrewSwept<f64>| {
         [swept.bottom, swept.top].map(|cap| match swept.body.face_surface(cap) {
-            Ok(geom::Surface::Plane { frame }) => frame.origin().z,
+            Ok(geom::Surface::Plane { frame }) => frame.origin().x,
             other => panic!("a flat end, not {other:?}"),
         })
     };
