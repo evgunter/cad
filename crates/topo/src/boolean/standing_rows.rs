@@ -113,9 +113,9 @@ fn each_class_and_each_delegate_reads_as_its_doc_states() {
         ),
         (
             "a join margin",
-            BooleanError::JoinUndecided(super::edge_join::JoinUndecided {
+            BooleanError::JoinUndecided(crate::edge_join::JoinUndecided {
                 vertex,
-                reading: super::edge_join::JoinReading::Regularity(diag()),
+                reading: crate::edge_join::JoinReading::Regularity(diag()),
             }),
             Ok(Refusal::Margin(diag())),
         ),
@@ -207,9 +207,9 @@ fn each_class_and_each_delegate_reads_as_its_doc_states() {
         ),
         (
             "a chart image that refused, not yet split",
-            BooleanError::JoinUndecided(super::edge_join::JoinUndecided {
+            BooleanError::JoinUndecided(crate::edge_join::JoinUndecided {
                 vertex,
-                reading: super::edge_join::JoinReading::ChartClass(
+                reading: crate::edge_join::JoinReading::ChartClass(
                     geom_brep::IsoFamilyRefusal::Image(
                         geom_brep::PcurveCertifyError::UnsupportedChart {
                             chart: geom::SurfaceKind::Torus,
