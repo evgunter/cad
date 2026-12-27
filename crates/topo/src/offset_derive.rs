@@ -4636,7 +4636,7 @@ mod graze_reach {
 }
 
 #[cfg(test)]
-#[allow(clippy::expect_used)]
+#[allow(clippy::expect_used, clippy::panic)]
 mod own_crossing_rows {
     use super::{
         CornerVerdict, OffsetDeriveRead, decide, kept_root, old_sense, own_crossing, sine_between,
@@ -4787,12 +4787,12 @@ mod own_crossing_rows {
     /// ring slid so, which asks the seed's side as well.
     #[test]
     fn the_crossing_kept_over_a_box_is_every_members() {
-        /// Whether the crossing kept lies ahead of `middle`.
-        fn kept<T: geom_brep::ScalarLanes + geom_core::Bounds>(
+        /// The crossing kept.
+        fn kept<T: geom_brep::ScalarLanes>(
             along: T,
-            (z, side, middle): (f64, f64, f64),
+            (z, side): (f64, f64),
             ring: bool,
-        ) -> Option<bool> {
+        ) -> Option<T> {
             let tol = Tol::witness();
             let f = fixture::<T>;
             let (mut wall, line) = over_a_wall(along, z);
@@ -4817,7 +4817,7 @@ mod own_crossing_rows {
             };
             let from = f(if ring { 3.0 } else { 0.0 } + side * (1.0 - z * z).sqrt());
             let got = own_crossing(&wall, &line, (from, f(1.9)), (was, &sense), band(tol));
-            Some(geom_core::Bounds::ends(got.ok()?.ok()?)?.lo() > middle)
+            got.ok()?.ok()
         }
         let tol = Tol::witness();
         let eps = tol.eps();
@@ -4834,18 +4834,21 @@ mod own_crossing_rows {
             let by = draw.pick(&[-2.4, -1.9, -1.3, -0.5, 0.5, 1.3, 1.9, 2.4]);
             let place = (by * (1.0 - z * z).sqrt(), 0.0, 1.0);
             let half = draw.pick(&[0.1, 1.0, 10.0, 1e3]) * eps;
-            let pose = (z, side, place.0 + if ring { 3.0 } else { 0.0 });
+            let pose = (z, side);
+            // Which of the two it is: ahead of the groove's middle, or behind.
+            let middle = place.0 + if ring { 3.0 } else { 0.0 };
             trial(
                 &mut tally,
                 (half, tol),
                 |p| {
                     let over = || {
                         let p = Sym::param_over(ParamSymbol::new(1), p, -half, half);
-                        kept::<Sym<Interval>>(off(p, place), pose, ring)
+                        let t = kept::<Sym<Interval>>(off(p, place), pose, ring)?;
+                        Some(geom_core::Bounds::ends(t)?.lo() > middle)
                     };
                     geom_core::sym::with_session_rules(budget, SymRules::shipped(), over).0
                 },
-                |p| kept(off(p, place), pose, ring),
+                |p| Some(kept(off(p, place), pose, ring)? > middle),
                 || format!("{pose:?}, a ring {ring}, by {by} ±{half:e}"),
             );
         }
