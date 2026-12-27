@@ -1169,24 +1169,31 @@ fn a_ball_has_a_diameter_and_a_cone_a_ring_and_an_ellipse_have_none() {
         window: TubeWindow::Full,
         minor_radius: len(0.5),
     };
-    let ellipse = ProfileProgram {
+    // A round bar cut aslant: the cut's rim is an ellipse.
+    let circle = ProfileProgram {
         loops: vec![
-            LoopProgram::Ellipse {
+            LoopProgram::Circle {
                 centre: len2([0.0, 0.0]),
-                along: [scl(1.0), scl(0.0)],
-                a: len(2.0),
-                b: len(1.0),
+                radius: len(0.25),
             }
             .into(),
         ],
         ids: Vec::new(),
         on: None,
     };
-    let (outline, drawn) = mint(&empty, Node::Profile(ellipse));
-    let oval = Node::Extrude {
-        profile: drawn.into(),
-        distance: len(1.0),
-        slide: editor_core::straight(),
+    let (outline, drawn) = mint(&empty, Node::Profile(circle));
+    let (bar, whole) = mint(
+        &outline,
+        Node::Extrude {
+            profile: drawn.into(),
+            distance: len(1.0),
+            slide: editor_core::straight(),
+        },
+    );
+    let tool = fixture::plane_on(&bar, whole, [0.0, 0.0, 0.5], [0.6, 0.0, 0.8]);
+    let aslant = Node::Split {
+        target: whole.into(),
+        tool,
     };
     let no = |of: &str| Err(format!("{of} has no diameter"));
     use EntityKind::{Edge, Face};
@@ -1199,21 +1206,17 @@ fn a_ball_has_a_diameter_and_a_cone_a_ring_and_an_ellipse_have_none() {
         ),
         (mint(&empty, donut), Face, vec![no("a torus face")]),
         (
-            mint(&outline, oval.clone()),
-            Face,
-            vec![no("a plane face"), no("an elliptic cylinder face")],
-        ),
-        (
-            mint(&outline, oval),
+            mint(&bar, aslant),
             Edge,
-            vec![no("a line edge"), no("an elliptical edge")],
+            vec![Ok(0.5), no("a line edge"), no("an elliptical edge")],
         ),
     ] {
         let body = Operand::output(node, 0);
+        let read = doc.output(node, 0).expect("a body");
         let ev = eval(&doc);
         let names = match kind {
-            Face => all_faces(&ev, node),
-            _ => all_edges(&ev, node),
+            Face => all_faces(&ev, read),
+            _ => all_edges(&ev, read),
         };
         let failed = crate::fixture::own_failure(&ev, node).map(|e| e.kind.to_string());
         assert!(!names.is_empty(), "no cells for {want:?}: {failed:?}");
