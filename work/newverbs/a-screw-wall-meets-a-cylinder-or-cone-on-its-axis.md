@@ -13,14 +13,9 @@ The prototype proves a coaxial cylinder clear and knows no crossing with one
 or with a cone, so a chamfered hole and a countersink were never tried.
 Where a screw meets either is a curve known in advance.
 
-<<<<<<< HEAD
-**The first case is the ordinary bolt**, which is why this is P0 (from
-PR 10724, 2026-12-24): a shank of the thread's own major radius, or of any
-between root and crest, joined on the thread's end, and a blank of that
-radius less a die. Both refuse, typed. The shank's rim runs along the
-crest's own arc in the end plane that they share, or crosses the section
-there. A shank wider than the crest or thinner than the root joins.
-=======
+**The first case is the ordinary bolt**, a shank of the thread's own major
+radius, which is why this is P0.
+
 **A cylinder as wide as the thread is one of these, and the common one.**
 Joining a bar on a thread's end works where the bar is wider than the crest
 or thinner than the root. A shank of the crest's own radius, or of one
@@ -57,6 +52,5 @@ root at 3.06 or 3.96 mm. A blank less an M6 die (crest 3.0 mm) refuses at
 - `chord_join::carried_chord_spec` states a chord as the wall's own row
   (`Pcurve::iso_row`), and `run_back` turns one round. A column is stated the
   same way.
->>>>>>> origin/main
 
 **Review: dual, letter H.**
