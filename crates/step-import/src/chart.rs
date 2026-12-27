@@ -945,9 +945,10 @@ fn beside_a_side(surface: &Surface<f64>, image: &Image, p: Point2<f64>) -> bool 
 
 /// **How far the point of `surface` at `p` stands from the polygon's
 /// boundary**, in metres: from the surface's point at the place of each side
-/// that is nearest `p` in the metric there. No nearer than the boundary where
-/// that metric holds between them, which is so of every side the file's band
-/// can reach.
+/// that is nearest `p` in the metric there. That is a point of the drawn
+/// boundary, so the gap is never shorter than the distance from it: one that
+/// reads Zero is proved, and one that reads apart is so to first order, as far
+/// as the metric at `p` holds.
 fn boundary_gap(surface: &Surface<f64>, poly: &[Point2<f64>], p: Point2<f64>) -> f64 {
     let flat = Flat::at(surface, p);
     let q = flat.draw(p);
