@@ -41,7 +41,27 @@ fn link<T>(profile: &[(f64, f64)], edge: bool) -> Link<T>
 where
     T: Decide + AtRestPolicy + geom_brep::ScalarLanes,
 {
-    let body: Body<T> = topo::test_support::prism_z(profile, -10.0, 0.0, Tol::witness()).body;
+    link_moved(profile, edge, |x, y| [T::from_f64(x), T::from_f64(y)])
+}
+
+/// [`link`], each corner of the profile where `corner` says.
+fn link_moved<T>(profile: &[(f64, f64)], edge: bool, corner: impl Fn(f64, f64) -> [T; 2]) -> Link<T>
+where
+    T: Decide + AtRestPolicy + geom_brep::ScalarLanes,
+{
+    let mut body = Body::<T>::new();
+    topo::test_support::prism_ops(
+        &mut body,
+        profile,
+        (-10.0, 0.0),
+        |x, y, z| {
+            let [x, y] = corner(x, y);
+            Point3::new(x, y, T::from_f64(z))
+        },
+        topo::test_support::FaceGeometry::Certified,
+        Tol::witness(),
+    );
+    topo::test_support::describe_as_intersections(&mut body, Tol::witness());
     let at = |v, z: f64| {
         let p = topo::readback::vertex_point(&body, v).unwrap();
         [p.x, p.y, p.z - T::from_f64(z)]
@@ -341,4 +361,213 @@ fn a_segment_along_a_seam_keeps_its_least() {
             got.hi()
         );
     }
+}
+
+/// What a reading of a least gave, and whether it left anything on the record.
+struct Kept<T> {
+    least: Option<T>,
+    open: bool,
+    empty: bool,
+}
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a run read for what it records, and dropped"
+)]
+fn kept<T>(link: &Link<T>, on: (Point3<T>, Point3<T>)) -> Kept<T>
+where
+    T: Decide + geom::StoresFoot,
+{
+    let (least, run) = geom_core::k_stats::detached(|| link.lowest_on(on, band()));
+    let kept = run.recorded();
+    Kept {
+        least: least.ok(),
+        open: !kept.escalations.is_empty(),
+        empty: kept.verdicts.is_empty() && kept.escalations.is_empty() && kept.marks.is_empty(),
+    }
+}
+
+/// **The least is every member's where its record is empty**, which nothing on
+/// the record says ([`Link::lowest_on`]): each member's least is in the box's,
+/// read at whatever places of its own.
+///
+/// An edge of a prism, right but for up to a thousandth, sharp, obtuse or
+/// reflex, and a segment inside or outside it, both ends boxed by `1e-9` to
+/// `1e-3`: along the edge or across it, the two planes' tie inside it for some
+/// members only or for none. At `Interval`, and at `Sym` with one corner of the
+/// prism moving as well.
+///
+/// A member that refuses, or leaves a reading open, under a box that is closed
+/// is counted by itself: the witness of a leaf that does so has a record that
+/// the box has not.
+///
+/// Red where a box answers with the places it read alone (`past_lost_roots`
+/// handing back `least`).
+#[test]
+fn a_least_with_nothing_on_the_record_is_every_members() {
+    let mut r = test_utils::fuzz::start("link_closed_leasts");
+    let mut bad = Vec::new();
+    let mut seen = [[0usize; 6]; 2];
+    for round in 0..test_utils::fuzz::scaled(120) {
+        let sym = round % 4 == 0;
+        let near = 10f64.powf(r.range(-9.0, -3.0));
+        let right = core::f64::consts::FRAC_PI_2;
+        let turn = match round % 5 {
+            0 | 1 => right + if r.unit() < 0.5 { near } else { -near },
+            2 => r.range(0.4, 1.3),
+            3 => r.range(1.8, 3.0),
+            _ => r.range(3.3, 5.5),
+        };
+        let start = r.range(0.0, core::f64::consts::TAU);
+        let way = |a: f64| [(start + a).cos(), (start + a).sin()];
+        let mut profile = vec![(0.0, 0.0)];
+        let steps = (turn / 1.2).ceil();
+        let mut k = 0.0;
+        while k <= steps {
+            let [c, s] = way(turn * k / steps);
+            profile.push((10.0 * c, 10.0 * s));
+            k += 1.0;
+        }
+        let h = 10f64.powf(r.range(-9.0, -3.0));
+        // The point at depth `p` under the first face and `q` under the last.
+        let ([a, b], [c, d]) = (way(0.0), way(turn));
+        let (n, m) = ([b, -a], [-d, c]);
+        let det = n[0] * m[1] - n[1] * m[0];
+        let under = |p: f64, q: f64| [(q * n[1] - p * m[1]) / det, (p * m[0] - q * n[0]) / det];
+        let deep = if r.unit() < 0.7 {
+            r.range(0.05, 1.0)
+        } else {
+            r.range(-1.0, -0.05)
+        };
+        let (x0, x1) = match round % 3 {
+            // About the tie, along the edge.
+            0 | 1 => (
+                under(deep, deep + r.range(-1.5, 1.5) * h),
+                under(deep + r.range(-1.5, 1.5) * h, deep),
+            ),
+            // Anywhere.
+            _ => (
+                under(deep, deep + r.range(-0.5, 0.5)),
+                under(deep + r.range(-0.5, 0.5), deep),
+            ),
+        };
+        let z = r.range(-7.0, -3.0);
+        let run = if r.unit() < 0.2 {
+            0.0
+        } else {
+            2.0 * 10f64.powf(r.range(-3.0, 0.0))
+        };
+        let mut wide = |[x, y]: [f64; 2], z: f64| {
+            [x, y, z].map(|c| {
+                let w = [0.0, r.unit(), 1.0][(r.unit() * 3.0) as usize % 3] * h;
+                (c - w, c + w)
+            })
+        };
+        let (x0, x1) = (wide(x0, z), wide(x1, z + run));
+        // At `Sym` the profile's second corner moves along y by `[-h, h]`.
+        let corner = |u: f64| {
+            let (cx, cy) = profile[1];
+            move |x: f64, y: f64| [x, if (x, y) == (cx, cy) { y + u } else { y }]
+        };
+        let (got, moves) = if sym {
+            let budget = SymBudget {
+                max_terms: 4096,
+                max_degree: 128,
+            };
+            let (got, _) = geom_core::sym::with_session(budget, || {
+                let param = |id: u64, lo: f64, hi: f64| -> Sym<Interval> {
+                    if lo == hi {
+                        geom_core::Real::from_f64(lo)
+                    } else {
+                        Sym::param_over(ParamSymbol::new(id), Interval::from_bounds(lo, hi), lo, hi)
+                    }
+                };
+                let u = param(7, -h, h);
+                let second = profile[1];
+                let over = link_moved::<Sym<Interval>>(&profile, true, |x, y| {
+                    let c = |v| geom_core::Real::from_f64(v);
+                    [c(x), if (x, y) == second { c(y) + u } else { c(y) }]
+                });
+                let of = |b: Box3, at: u64| {
+                    Point3::new(
+                        param(at, b[0].0, b[0].1),
+                        param(at + 1, b[1].0, b[1].1),
+                        param(at + 2, b[2].0, b[2].1),
+                    )
+                };
+                let got = kept(&over, (of(x0, 1), of(x1, 4)));
+                Kept {
+                    least: got.least.map(|v| Interval::from_bounds(v.lo(), v.hi())),
+                    open: got.open,
+                    empty: got.empty,
+                }
+            });
+            (got, h)
+        } else {
+            let over = link::<Interval>(&profile, true);
+            (kept(&over, (boxed(x0), boxed(x1))), 0.0)
+        };
+        let count = &mut seen[usize::from(sym)];
+        count[0] += 1;
+        let Some(least) = got.least.filter(|_| !got.open) else {
+            count[1] += 1;
+            continue;
+        };
+        assert!(got.empty, "a least that settles leaves nothing");
+        let mut members = 0;
+        let still = (moves == 0.0).then(|| link::<f64>(&profile, true));
+        while members < if sym { 3 } else { 16 } {
+            members += 1;
+            let ends = r.unit() < 0.6;
+            let mut pick = |(lo, hi): (f64, f64)| {
+                let u = r.unit();
+                (lo + if ends { u.round() } else { u } * (hi - lo)).clamp(lo, hi)
+            };
+            let u = pick((-moves, moves));
+            let (p, q) = (x0.map(&mut pick), x1.map(&mut pick));
+            let turned;
+            let point = match &still {
+                Some(link) => link,
+                None => {
+                    turned = link_moved::<f64>(&profile, true, corner(u));
+                    &turned
+                }
+            };
+            let one = kept(point, (member(p), member(q)));
+            count[2] += 1;
+            let Some(want) = one.least else {
+                count[3] += 1;
+                continue;
+            };
+            if one.open {
+                count[4] += 1;
+            } else {
+                assert!(one.empty, "a member's record is the box's, empty");
+            }
+            if want < least.lo() + 1e-3 * h && want < -0.01 {
+                count[5] += 1;
+            }
+            if !(least.lo() - 1e-14 <= want && want <= least.hi() + 1e-14) {
+                bad.push(format!(
+                    "sym {sym}, turn {turn}, h {h:e}: {x0:?} to {x1:?}, corner {u:e}: [{:e}, {:e}] misses {want:e} at {p:?} to {q:?}",
+                    least.lo(),
+                    least.hi()
+                ));
+            }
+        }
+    }
+    println!("[boxes, open or refused, members, refused, open, at the low end]: {seen:?}");
+    for [boxes, open, ..] in seen {
+        assert!(open * 2 <= boxes, "{seen:?}");
+    }
+    let (members, off) = seen
+        .iter()
+        .fold((0, 0), |(m, o), s| (m + s[2], o + s[3] + s[4]));
+    assert!(off * 100 <= members, "{seen:?}");
+    assert!(
+        bad.is_empty(),
+        "{} missed:\n{}",
+        bad.len(),
+        bad[..bad.len().min(8)].join("\n")
+    );
 }

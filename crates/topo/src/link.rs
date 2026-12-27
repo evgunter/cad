@@ -4357,6 +4357,12 @@ impl<T: Decide> Link<T> {
     /// far apart can be read as one (`joins`):
     /// `work/boxfinish/a-links-least-is-asked-of-an-edge-alone.md`.
     ///
+    /// **Its record is empty where it read nothing in band**
+    /// ([`geom_core::k_stats::step`]): the least is the answer, and the places
+    /// read for it are the route. A box reads no place that it loses, and its
+    /// members read each. A refusal, or any reading in band, keeps the whole
+    /// record.
+    ///
     /// **Its derivative** is the envelope's ([`geom::StoresFoot::found`]).
     /// Each candidate is read with its root along the segment held fixed,
     /// since moving the root of a least moves the least at second order
@@ -4400,7 +4406,20 @@ impl<T: Decide> Link<T> {
     ///
     /// A candidate's refusal of [`Link::offset`] that no nearer reading
     /// settles, or a link with no wedge.
-    pub fn lowest_on(&self, (x0, x1): (Point3<T>, Point3<T>), band: Band) -> Result<T, LinkRefusal>
+    pub fn lowest_on(&self, on: (Point3<T>, Point3<T>), band: Band) -> Result<T, LinkRefusal>
+    where
+        T: geom::StoresFoot,
+    {
+        let (least, _) = geom_core::k_stats::step(
+            LEAST_OF_EVERY_MEMBER,
+            || geom_core::k_stats::rests_undecided(|| self.least_along(on, band)),
+            |(least, undecided)| least.is_ok() && !undecided,
+        );
+        least
+    }
+
+    /// [`Link::lowest_on`]'s reading, every place it reads on the record.
+    fn least_along(&self, (x0, x1): (Point3<T>, Point3<T>), band: Band) -> Result<T, LinkRefusal>
     where
         T: geom::StoresFoot,
     {
@@ -5032,6 +5051,10 @@ fn off_ray<T: Decide>(q: Point3<T>, apex: Point3<T>, r: Point3<T>, band: Band) -
         band,
     )
 }
+
+/// Why [`Link::lowest_on`]'s answer rests on none of the places it reads.
+const LEAST_OF_EVERY_MEMBER: &str =
+    "the least encloses every member's, whichever places it is read at (`past_lost_roots`)";
 
 /// A candidate [`Link::lowest_on`] read.
 struct Candidate<T: Real> {
@@ -8029,8 +8052,9 @@ mod tests {
             open..balanced_end(module, open).expect("its closing brace")
         };
         let metric = body("\npub(crate) mod metric");
-        let lowest_on =
-            body("\n    pub fn lowest_on(&self, (x0, x1): (Point3<T>, Point3<T>), band: Band)");
+        let lowest_on = body(
+            "\n    fn least_along(\n        &self,\n        (x0, x1): (Point3<T>, Point3<T>),\n        band: Band,",
+        );
         let round_lowest = body(
             "\n    pub fn lowest_on(&self, (x0, x1): (Point3<T>, Point3<T>)) -> Result<T, AtTheAxis>",
         );
