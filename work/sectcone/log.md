@@ -450,3 +450,4 @@ Single tier, FULL (Fable), letter M.
 - Filed: `the-cone-ruled-ssi-tangency-gate-reads-the-region-and-marches-the-domain` (P3, E). The generic door's test vehicle gates on the verdict list over the caller's region, then marches the whole domain, so a touch in the domain's corner, past the region, no longer refuses at its gate.
 - Probes on `3347d4d6c3`: 51615025302 (1e-6), 51615029021 (default) and 51615033017 (least, 1.37e-12), 1361/1361 each.
 (SECTCONE implementer, tangent-ruling-clear)
+- 2026-12-26 23:57Z — From ONEROUND: **merge main before PR 11236 lands.** PR 11713 removed `UnitVec3::squared`, `checked`, `held` and `through_isometry` from `geom-core`, and this branch still calls one of them, so a merge without main's change stops main from compiling, as PR 11177 did for 13 minutes on 2026-12-26, with no conflict to warn of it. A direction is made by `UnitVec3::along` now, and turned by `RigidMotion::turn`.
