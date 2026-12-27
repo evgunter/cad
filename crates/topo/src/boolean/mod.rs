@@ -7635,7 +7635,8 @@ impl BooleanError {
                     | geom::SurfaceKind::Sphere
                     | geom::SurfaceKind::Spheroid
                     | geom::SurfaceKind::Torus
-                    | geom::SurfaceKind::Spindle =>
+                    | geom::SurfaceKind::Spindle
+                    | geom::SurfaceKind::EllipticCylinder =>
                         "end the thread short of that face, or keep the face clear of the \
                          thread's whole length",
                     geom::SurfaceKind::Nurbs | geom::SurfaceKind::Approx =>
