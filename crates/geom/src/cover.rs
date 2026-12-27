@@ -54,7 +54,10 @@ mod gauge;
 mod readings;
 pub mod stored;
 use carrier::off_meridian_line;
-pub use carrier::{Meridian, arc_forms, cone_lines, least_magnitude};
+pub use carrier::{
+    Meridian, arc_forms, beside_spheroid, cone_lines, least_magnitude, off_meridian, off_spheroid,
+    own_size, to_spheroid,
+};
 pub use gauge::EllipseGauge;
 pub(crate) use gauge::semi_axes;
 pub use readings::{Apex, SPLINE_PIECES, is_direction};
@@ -1141,6 +1144,65 @@ impl<T: Real> Cover<T> {
             Self::arc_on(&frame, (radius, radius), u.into())
         };
         Some(arc(ends[0])?.hull(arc(ends[1])?).convex())
+    }
+
+    /// **A spheroid's chart rectangle `u × v`**, its latitude zone where `u`
+    /// is the whole channel: the points
+    /// `centre + a·cos v·ρ(u) + c·sin v·axis`.
+    ///
+    /// `v` is cut in two. Over each half a meridian is an ellipse's arc, which
+    /// lies in the triangle of its two ends and the point its tangents there
+    /// meet at: `m` the half's middle and `w` its half width, the point of the
+    /// ellipse at `m` moved out from the centre by `1/cos w`. Revolved over
+    /// `u`, the triangle lies in the hull of the three arcs its corners run
+    /// ([`Cover::ruled`]). It is as tight in `v` as the arc's sagitta, met with
+    /// the whole carrier's slab, which a wide half's triangle leaves.
+    ///
+    /// The tangents meet only where `w` is under a quarter turn, and the
+    /// canonical sheet is half a turn long, so a `v` that is not told to be at
+    /// most `4` long takes the slab alone. `None` for a datum that is not a
+    /// finite number.
+    pub fn spheroid_patch(
+        frame: &Frame<T>,
+        radii: crate::SpheroidRadii<T>,
+        u: impl Into<CoverSpan<T>>,
+        v: ParamWindow<T>,
+    ) -> Option<Self> {
+        let (a, c) = (radii.equatorial_radius(), radii.polar_radius());
+        let u = u.into();
+        if !(u.finite() && v.finite()) {
+            return None;
+        }
+        let whole = Self::slab(
+            frame.origin(),
+            frame.axis_unit(),
+            a,
+            ParamWindow::new(T::zero() - c, c),
+        )?;
+        let long = v.hi - v.lo;
+        if geom_core::size::le_zero(long - T::from_f64(4.0)) != Some(true) {
+            return Some(whole);
+        }
+        let w = long * T::from_f64(0.25);
+        let at = |v: T, out: T| {
+            let (sin, cos) = v.sin_cos();
+            Self::arc_on(
+                &frame.translated(frame.axis() * (c * sin * out)),
+                (a * cos * out, a * cos * out),
+                u,
+            )
+        };
+        let half = |lo: T, hi: T| {
+            let meet = at(lo + w, T::one() / w.cos())?;
+            Some(
+                at(lo, T::one())?
+                    .hull(at(hi, T::one())?)
+                    .hull(meet)
+                    .convex(),
+            )
+        };
+        let middle = v.lo + w + w;
+        Some(half(v.lo, middle)?.hull(half(middle, v.hi)?).meet(whole))
     }
 
     /// **The whole circle** `core` names ([`Core`]): its turn's region,

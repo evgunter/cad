@@ -14,6 +14,7 @@
 //! chord, a circle or ellipse arc is crossed on its conic, and a spiric
 //! or spline arc piece by piece on its own carrier.
 
+use geom::cover::to_spheroid;
 use geom_brep::recourse::{LeverOnly, Reading, RefusedArm};
 use geom_core::k_stats::{Magnitude, decide_magnitude_reported};
 use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, Point3, Sign, Vec3};
@@ -1405,17 +1406,16 @@ fn curved_interior_placement<T: geom_brep::ScalarLanes>(
             };
             sphere_face_containment(body, face, carrier, q, band, asked)
         }
+        // From above: a point is on the spheroid where one of its points is
+        // within the band.
+        geom::Surface::Spheroid { frame, radii } => {
+            let elevation = to_spheroid(frame, radii, q);
+            ruled_face_containment(body, face, elevation, q, band, asked)
+        }
         geom::Surface::EllipticCylinder { frame, section } => {
             let elevation = crate::solid_contain::elliptic_elevation(&frame, section, q);
             ruled_face_containment(body, face, elevation, q, band, asked)
         }
-        // No region reader takes one yet.
-        geom::Surface::Spheroid { .. } => Err(ContainError::Curved(
-            crate::solid_contain::PointInSolidError::KindUnsupported {
-                face,
-                kind: surface.kind(),
-            },
-        )),
         geom::Surface::Torus { .. } | geom::Surface::Spindle { .. } => {
             let carrier = TorusCarrier::of(surface);
             torus_face_containment(body, face, carrier, q, band, asked)
@@ -1667,6 +1667,7 @@ const PLACED: usize = 4;
 #[derive(Clone)]
 enum FaceRegion<T: geom_core::Real> {
     Sphere(crate::sphere_region::SphereFaceRegion<T>),
+    Spheroid(crate::spheroid_region::SpheroidFaceRegion<T>),
     Torus(crate::torus_region::TorusFaceRegion<T>),
     Ruled(crate::ruled_region::RuledFaceRegion<T>),
 }
@@ -1684,7 +1685,7 @@ impl<T: geom_brep::ScalarLanes> FaceRegion<T> {
         face: FaceKey,
         band: Band,
     ) -> Result<Option<Self>, crate::solid_contain::PointInSolidError> {
-        use crate::{ruled_region, sphere_region, torus_region};
+        use crate::{ruled_region, sphere_region, spheroid_region, torus_region};
         let surface = body
             .proven_face(face)
             .surface()
@@ -1702,10 +1703,8 @@ impl<T: geom_brep::ScalarLanes> FaceRegion<T> {
                 torus_region::torus_face_region_as::<AsValue, _>(body, face)?.map(Self::Torus)
             }
             geom::Surface::Spheroid { .. } => {
-                return Err(crate::solid_contain::PointInSolidError::KindUnsupported {
-                    face,
-                    kind: surface.kind(),
-                });
+                spheroid_region::spheroid_face_region_as::<AsValue, _>(body, face)?
+                    .map(Self::Spheroid)
             }
             geom::Surface::Plane { .. } | geom::Surface::Nurbs(_) | geom::Surface::Approx(_) => {
                 None
@@ -1722,6 +1721,7 @@ impl<T: geom_brep::ScalarLanes> FaceRegion<T> {
     ) -> Result<Option<bool>, RegionRefusal> {
         match self {
             Self::Sphere(region) => region.contains_beside(q, placed, band),
+            Self::Spheroid(region) => region.contains_beside(q, placed, band),
             Self::Torus(region) => region.contains_beside(q, placed, band),
             Self::Ruled(region) => region.contains_beside(q, placed, band),
         }
@@ -1770,6 +1770,7 @@ impl<T: geom_brep::ScalarLanes> CycleSides<T> {
         use crate::region::Region as _;
         let region = match self.region.clone() {
             FaceRegion::Sphere(region) => FaceRegion::Sphere(region.keep_cycles(keep)),
+            FaceRegion::Spheroid(region) => FaceRegion::Spheroid(region.keep_cycles(keep)),
             FaceRegion::Torus(region) => FaceRegion::Torus(region.keep_cycles(keep)),
             FaceRegion::Ruled(region) => FaceRegion::Ruled(region.keep_cycles(keep)),
         };

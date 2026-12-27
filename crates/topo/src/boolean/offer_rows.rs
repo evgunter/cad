@@ -2189,7 +2189,6 @@ fn quoting(kind: BooleanErrorKind, diag: Indeterminate) -> Vec<BooleanError> {
         | BooleanErrorKind::EdgeUndescribed
         | BooleanErrorKind::MixedSeam
         | BooleanErrorKind::SeamUnspanned
-        | BooleanErrorKind::SeamKindUnbuilt
         | BooleanErrorKind::JoinCarrierUnsupported
         | BooleanErrorKind::TornComponent
         | BooleanErrorKind::ShellWitnessExhausted
