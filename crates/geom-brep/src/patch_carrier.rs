@@ -393,7 +393,7 @@ mod tests {
                 true,
             ),
         ];
-        // Each cone again, held at a circle.
+        // Each cone again, held at a circle: the bound is the apex's.
         let held: Vec<_> = cases
             .iter()
             .filter_map(|(what, patch, surface, on)| {
@@ -404,7 +404,18 @@ mod tests {
                     geom::Radius::fixture(up * cone.slope().get(), geom_core::Tol::witness()),
                     cone.slope(),
                 );
-                Some((*what, *patch, Surface::Cone(circle), *on))
+                let circle = Surface::Cone(circle);
+                let (one, other) = (
+                    patch_distance_sup(patch, surface),
+                    patch_distance_sup(patch, &circle),
+                );
+                assert!(
+                    one == other
+                        || (one - other).abs() <= 1e-12
+                        || (one.is_nan() && other.is_nan()),
+                    "{what}: {one:e} from the apex, {other:e} from a circle"
+                );
+                Some((*what, *patch, circle, *on))
             })
             .collect();
         assert_eq!(held.len(), 5);

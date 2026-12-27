@@ -51,9 +51,9 @@
 //! `r` is the cone's radius at the held point, zero on one held at its
 //! apex, and `σ = ±1` its nappe, the image's own (its carrier's middle,
 //! `chart_of`), where the point reading decides it on each point's height.
-//! The cone's `v` is the slant from the held circle of the perpendicular foot
-//! of the point on the generator through its azimuth, not its height (which is off by
-//! `1/cos α`).
+//! The cone's `v` is the slant from the held circle of the perpendicular
+//! foot of the point on the generator through its azimuth, not its height
+//! (which is off by `1/cos α`).
 //!
 //! **A cone is read by its axial part** `w = z·sin α + r·cos α`
 //! ([`cone_axial`]), wherever `z·sin α` would stand for one held at its
@@ -72,8 +72,8 @@
 //! - cylinder: `N(ξ) = (R·(x, y)/ρ, z)`; `|ξ − N(ξ)| = |ρ − R|`;
 //! - cone: `N(ξ) = σr·r̂ + v·(σ·sin α·r̂, cos α)` with
 //!   `v = (σρ − r)·sin α + z·cos α` the foot's slant from the held circle
-//!   on the generator in direction
-//!   `(σ sin α r̂, cos α)`; `|ξ − N(ξ)| = |ρ·cos α − σw|`;
+//!   on the generator in direction `(σ sin α r̂, cos α)`;
+//!   `|ξ − N(ξ)| = |ρ·cos α − σw|`;
 //! - sphere: `N(ξ) = r·ξ/|ξ|`; `|ξ − N(ξ)| = ||ξ| − r|`;
 //! - torus: `N(ξ) = R·r̂ + r·unit(ρ − R, z)` in the meridian half-plane;
 //!   `|ξ − N(ξ)| = |√((ρ − R)² + z²) − r|`.
