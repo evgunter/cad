@@ -83,7 +83,7 @@ use crate::offset_nappe::NappeRefusal;
 use crate::sector_shape::SlitTips;
 use crate::separating::Item;
 use crate::sweep_trace::SweepPairs;
-use crate::tangent_line::{LocusMeetings, span_on_locus, whole_turn, window};
+use crate::tangent_line::{LocusMeetings, span_on_locus, window};
 use crate::validate::decide;
 use crate::vertex_section::{Offset, SectionPlane, VertexRefusal};
 use geom_brep::PlaneDesc;
@@ -3211,7 +3211,7 @@ fn touch_inside<T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// ([`covered_ends`]). `None` where no parent answers: its crossing reading does.
 ///
 /// **An end on either parent's rim is on the rim**, so both are asked
-/// ([`geom_core::ladder::climb_agreeing`]). Exactly they say one thing, but beside
+/// ([`crate::tangent_line::ask_rims`]). Exactly they say one thing, but beside
 /// a rim the carriers part to second order, so a vertex within the zero of all
 /// three may be on one rim and `√ε` off the other: neither parent speaks for the
 /// other. *Not yet* over a box where one is left open: the crossing reading
@@ -3234,41 +3234,33 @@ fn off_the_rim<T: Decide + crate::props::AtRestPolicy>(
     frontier: impl Fn() -> BooleanError,
 ) -> Result<Option<CurvedEvent<T>>, BooleanError> {
     use geom_brep::curve_pair::SpanEnd;
-    use geom_core::ladder::{Climb, Rung, climb_agreeing};
     let curve = certified(x.proven_edge(edge_key))?;
     let span = geom_brep::curve_pair::Span::new(curve.carrier(), curve.params());
+    // A place is known to a face with no side.
     let rims = covering_parents(x, x_is, edge, face, declared).filter_map(|(f, cover)| {
         let rim = declared.junction(x_is, f, x_is.other(), face)?.alone()?;
-        Some((rim.circle(), cover))
+        Some((rim, cover))
     });
     let mut on_the_rim = Vec::new();
-    let clear_of = |(rim, cover): (geom::Curve3<T>, super::CoverSide)| match span_on_locus(
-        &span,
-        (&rim, whole_turn(&rim)),
-        band,
-    ) {
-        Ok(LocusMeetings::Points { inside, ends }) if inside.is_empty() => {
-            on_the_rim.extend(ends);
-            Rung::Answers(Ok(cover))
-        }
-        Ok(LocusMeetings::Points { .. } | LocusMeetings::Along) => Rung::Passes,
-        Ok(LocusMeetings::Unread) => Rung::InBand(()),
-        Err(fault) => Rung::Aborts(Err(fault)),
-    };
     let unread = super::CoverSide::Unread;
-    // any-climb: pin — a_face_whose_rim_is_in_band_leaves_the_edge_to_the_other
-    match climb_agreeing::<T, _, _, _>(rims, clear_of, |one, other| match (one, other) {
-        (Ok(one), Ok(other)) => one == other || *one == unread || *other == unread,
-        (Ok(_), Err(_)) | (Err(_), _) => false,
-    }) {
-        Ok(Climb::Answered { answer, .. }) => answer.map(drop)?,
-        Ok(Climb::Passed | Climb::Undecided(())) => return Ok(None),
-        Err(_) => {
-            return Err(BooleanError::ClassificationInvariant {
-                what: "an edge's two faces, each on one side of one face but at a rim, are on \
-                       opposite sides of it",
-            });
-        }
+    let answered = crate::tangent_line::ask_rims(
+        &span,
+        rims,
+        band,
+        |cover, inside, ends| {
+            Ok(inside.is_empty().then(|| {
+                on_the_rim.extend_from_slice(ends);
+                cover
+            }))
+        },
+        |one, other| one == other || *one == unread || *other == unread,
+        || BooleanError::ClassificationInvariant {
+            what: "an edge's two faces, each on one side of one face but at a rim, are on \
+                   opposite sides of it",
+        },
+    )?;
+    if answered.is_none() {
+        return Ok(None);
     }
     let [start, stop] = ends;
     let on_it = |at, end| on_the_rim.contains(&at).then_some(end);
@@ -4284,13 +4276,14 @@ fn past_the_window<T: geom_core::Real>(
 /// same arms as a line.** A circle or an ellipse against a sphere or a
 /// cylinder wall has a degree-2 trigonometric polynomial for its
 /// residual, in its eccentric anomaly, which one door decides
-/// ([`geom_brep::curve_face::conic_quadric`]): a first harmonic, with closed-form roots,
-/// wherever its second harmonic is in the zero band (a circle against a
-/// sphere, a circle square to a wall's axis), a quartic in the tangent
-/// half-angle otherwise. Against a cone the same door reads the cone's
-/// quadric form, of degree two along a conic: a carrier through the apex
-/// whole, its apex root answered as the double root there, and a root
-/// beside the apex the band cannot place refused.
+/// ([`geom_brep::curve_face::conic_quadric`]): a first harmonic wherever
+/// its second harmonic is in the zero band (a circle against a sphere,
+/// whose roots are in closed form, a circle square to a wall's axis, whose
+/// roots are bisected), a quartic in the tangent half-angle otherwise.
+/// Against a cone the same door reads the cone's quadric form, of degree
+/// two along a conic: a carrier through the apex whole, its apex root
+/// answered as the double root there, and a root beside the apex the band
+/// cannot place refused.
 /// Against a torus a circle's residual is of
 /// degree two ([`geom_brep::curve_face::circle_torus`]) and an ellipse's of degree four
 /// ([`geom_brep::curve_face::ellipse_torus`]). Every such door's

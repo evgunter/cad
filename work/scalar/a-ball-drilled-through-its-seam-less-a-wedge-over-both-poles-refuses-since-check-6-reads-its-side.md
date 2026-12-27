@@ -2,10 +2,12 @@
 id: a-ball-drilled-through-its-seam-less-a-wedge-over-both-poles-refuses-since-check-6-reads-its-side
 kind: issue
 title: A ball with a hole across its seam, less a wedge over both poles, refuses since PR 11204: its boundary passes both poles more than once
-status: open
+status: closed
 opened: 2026-12-26
 priority: P0
 cost: M
+closed: 2026-12-26
+pr: 11362
 ---
 
 
@@ -45,16 +47,20 @@ been: ball less wedge 3.933173461, `validate_geometric` and
 1`, `review-probes/ball-wedge-11306/` on
 `doors/lists-keep-their-entries-review`).
 
-## The cause, by reading
+## The cause
 
-The face that is left still has what the hole leaves of the seam, two edges that
-it has on both sides, each from a pole to the hole. So its one loop passes each
-pole twice: along the wedge's sides, and up and back along the seam. PR 11204's
-check reads the side of a loop that passes both poles only where it passes each
-once (`CurvedSideWhy::BothPoles`, `crates/topo/src/spline_trim.rs`).
+The merge takes one of the two pieces that the hole leaves of the seam, so the
+face that is left has one of them, an edge that it has on both sides, from a
+pole to the hole. Its one loop passes that pole twice, along the wedge's sides
+and up and back along the seam, and the other pole once. PR 11204's check read
+the side of a loop that passes both poles only where it passes each once
+(`CurvedSideWhy::BothPoles`, `crates/topo/src/spline_trim.rs`).
 
-An edge that a face has on both sides bounds no area, so the side can be read
-off the loop without it.
+An edge that a face has on both sides bounds no area. So the check counts the
+passes on the face's surface cycles (`crates/topo/src/surface_boundary.rs`), its
+loops with such edges left out, and a pole that only such an edge reaches is a
+point inside the face (`PoleCorners`). What then tells the face's bit is on
+`face_side` (`crates/topo/src/spline_trim.rs`).
 
 ## Done when
 
@@ -76,3 +82,10 @@ before `face_side` counts its loops, and it then likely leaves two loops here.
 check 6's curved arm (`crates/topo/src/validate.rs`): it runs only where
 neither the flattened loops nor the flux lane gave a side. So a loop passing
 each pole once is likely sided by those, and a fix in either would do too.
+
+## Closed by PR 11362
+
+The first row of the table builds in every op: 3.933159454, 5.923667512,
+0.232695068 and 10.089522034, what it built before PR 11204. The hole reaches
+into the wedge, which is its share. A ball notched and then built up again at a
+pole, whose face has two corners there, builds as well, drilled or not.

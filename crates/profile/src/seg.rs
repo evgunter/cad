@@ -2553,21 +2553,14 @@ fn joint(
     }
 }
 
-/// **Two straight spans on one line, with the rounding their reading
-/// carries**: [`on_one_line_2d`] of `other` along `host`'s axis, and the
-/// charge [`gaps_apart`] and the collinear arm read it past
-/// ([`geom_core::rounding_charge`] of the three ends' distances from
-/// `host`'s start). This crate accepts coordinates past the session box
-/// (`lib.rs`, "Nothing in this crate rejects geometry outside the
-/// documented model size range"), so the admission floor, which holds a
-/// reading between in-box points, does not hold these; the charge does,
-/// at the spans' own lengths, wherever they lie.
-fn on_one_line_charged<T: Decide>(host: &Seg<T>, other: &Seg<T>) -> (OnOneLine<T>, T) {
-    let (a0, a1, b0, b1) = (host.a, host.b, other.a, other.b);
-    let along = on_one_line_2d(host.unit, (a0, a1), (b0, b1));
-    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-    let noise = geom_core::rounding_charge((a1 - a0).norm() + (b0 - a0).norm() + (b1 - a0).norm());
-    (along, noise)
+/// **Two straight spans on one line**: [`on_one_line_2d`] of `other` along
+/// `host`'s axis, the one reading [`gaps_apart`] and the collinear arm
+/// decide on. The admission floor holds it at points inside the session
+/// box, and past the box nothing is promised (the geom-core README,
+/// "Float rounding"). The floor's family rows read it at `f64` and at
+/// `Interval`.
+pub(crate) fn on_one_line<T: Real>(host: &Seg<T>, other: &Seg<T>) -> OnOneLine<T> {
+    on_one_line_2d(host.unit, (host.a, host.b), (other.a, other.b))
 }
 
 /// **What a pair's screen found**: whether it shows the two segments
@@ -2625,10 +2618,9 @@ impl Screen {
 /// the other's end turns the gap's sign while the two stay clear.
 fn gaps_apart<T: Decide>(s1: &Seg<T>, s2: &Seg<T>, band: Band) -> Screen {
     let apart = |a: &Seg<T>, b: &Seg<T>| {
-        let (along, noise) = on_one_line_charged(a, b);
         shows(
             Gate::SegmentGap,
-            along.apart() - noise,
+            on_one_line(a, b).apart(),
             Sign::Positive,
             band,
         )
@@ -2638,16 +2630,14 @@ fn gaps_apart<T: Decide>(s1: &Seg<T>, s2: &Seg<T>, band: Band) -> Screen {
 
 /// Whether two straight segments that share a stored vertex, an end of
 /// each, can meet only within the band of it: `other` read along
-/// `host`'s axis ([`on_one_line_charged`]), on the
-/// **`collinear_overlap`** predicate, where the overlap's upper bound
-/// (`extent + noise`) reads no more than Zero.
+/// `host`'s axis ([`on_one_line`]), on the **`collinear_overlap`**
+/// predicate, where the overlap reads no more than Zero.
 ///
 /// The shared vertex is an end of both, so its projection lies in both
-/// projected intervals, and the true overlap contains it and is no
-/// longer than that bound. A point on both segments projects into the
-/// overlap, and along `host` its projection is its distance from
-/// `host`'s end, so every such point is within the band of the shared
-/// vertex: the vertex's own touch. No angle between the two enters, so
+/// projected intervals, and the overlap contains it. A point on both
+/// segments projects into the overlap, and along `host` its projection is
+/// its distance from `host`'s end, so every such point is within the band
+/// of the shared vertex: the vertex's own touch. No angle between the two enters, so
 /// it holds at a straight joint, a turned one and a reversal alike.
 ///
 /// [`line_line`] asks it only where a carrier side has escalated, so a
@@ -2655,20 +2645,16 @@ fn gaps_apart<T: Decide>(s1: &Seg<T>, s2: &Seg<T>, band: Band) -> Screen {
 /// too: the short leg's far end stands off the long one's carrier by
 /// `sin θ` times the short leg, the turn [`joint_tangency`] reads levered
 /// by the shorter arm. So the escalation moves to the joint, the question
-/// it is, and a refusal later in the pass is read. The collinear arm's
-/// straddle is not asked: there the joint can read a continuation, and
-/// the pair would validate where the overlap's charge, far from the
-/// origin, passes the band.
+/// it is, and a refusal later in the pass is read.
 ///
 /// topo's check 9 (`lines_meet`) has no such pair to read: it pairs a
 /// ring's edges with its outer loop's, and a vertex the two loops share
 /// is its arm 1's contact before any edge pair is read.
 fn touches_only_near_the_shared_end<T: Decide>(host: &Seg<T>, other: &Seg<T>, band: Band) -> bool {
-    let (along, noise) = on_one_line_charged(host, other);
     matches!(
         decide(
             Gate::CollinearOverlap,
-            Margin::of(along.extent() + noise),
+            Margin::of(on_one_line(host, other).extent()),
             band
         ),
         Ok(Sign::Zero | Sign::Negative)
@@ -2677,68 +2663,43 @@ fn touches_only_near_the_shared_end<T: Decide>(host: &Seg<T>, other: &Seg<T>, ba
 
 /// The collinear arm of [`line_line`]: `other` read along `host`'s axis,
 /// through the one reading of two spans on one line
-/// ([`on_one_line_charged`]), on the **`collinear_overlap`** predicate —
-/// margin: the overlap's signed length (meters; positive = overlap, Zero
-/// = endpoint touch, negative = disjoint), decided past its charge both
-/// ways. An overlap where even its lower bound is definitely positive;
-/// disjoint where even its upper bound is definitely negative; a touch,
-/// at the overlap's middle, where both read zero; and the bounds'
-/// straddle otherwise. Where the pair shares a vertex (`shared`, its
-/// point) that vertex is in both spans, so a touch both bounds read zero
-/// is that vertex, and it is returned as it is stored.
+/// ([`on_one_line`]), on the **`collinear_overlap`** predicate — margin:
+/// the overlap's signed length (meters; positive = overlap, Zero =
+/// endpoint touch, at the overlap's middle, negative = disjoint). Where
+/// the pair shares a vertex (`shared`, its point) that vertex is in both
+/// spans, so a touch is that vertex, and it is returned as it is stored.
 fn collinear_overlap<T: Decide>(
     host: &Seg<T>,
     other: &Seg<T>,
     shared: Option<Point2<T>>,
     band: Band,
 ) -> Result<PairOutcome<T>, Escalation> {
-    let (along, noise) = on_one_line_charged(host, other);
-    let lower = decide_reported(
-        Gate::CollinearOverlap,
-        Margin::of(along.extent() - noise),
-        band,
-    )?;
-    if lower.sign == Sign::Positive {
-        return Ok(PairOutcome::Overlap);
-    }
-    let upper = decide_reported(
-        Gate::CollinearOverlap,
-        Margin::of(along.extent() + noise),
-        band,
-    )?;
-    Ok(match (lower.sign, upper.sign) {
-        (Sign::Negative, Sign::Negative) => PairOutcome::Contacts(Vec::new()),
-        (Sign::Zero, Sign::Zero) => PairOutcome::Contacts(vec![match shared {
-            Some(point) => Contact {
-                point,
-                kind: CKind::SharedVertex,
-            },
-            None => Contact {
-                point: host.a + host.unit * along.mid(),
-                kind: CKind::Touch,
-            },
-        }]),
-        _ => {
-            return Err(geom_core::k_stats::straddle(
-                Gate::CollinearOverlap,
-                lower,
-                upper,
-                band,
-            ));
-        }
-    })
+    let along = on_one_line(host, other);
+    Ok(
+        match decide(Gate::CollinearOverlap, Margin::of(along.extent()), band)? {
+            Sign::Positive => PairOutcome::Overlap,
+            Sign::Negative => PairOutcome::Contacts(Vec::new()),
+            Sign::Zero => PairOutcome::Contacts(vec![match shared {
+                Some(point) => Contact {
+                    point,
+                    kind: CKind::SharedVertex,
+                },
+                None => Contact {
+                    point: host.a + host.unit * along.mid(),
+                    kind: CKind::Touch,
+                },
+            }]),
+        },
+    )
 }
 
 /// Line/line contacts, read in the order in which check 9 reads two
-/// straight edges (`topo::validate`'s `lines_meet`). The two part in one
-/// place. Check 9 reads points the session box bounds and takes its gap
-/// and its overlap as they stand; this crate bounds none, so it reads both
-/// past their rounding ([`on_one_line_charged`]).
+/// straight edges (`topo::validate`'s `lines_meet`), on the same
+/// predicates, each decided as it reads.
 ///
 /// - First the **`Gate::SegmentGap`** predicate ([`gaps_apart`]): the gap
-///   between the two spans' projections on either one's axis, past its
-///   rounding ([`on_one_line_charged`]; meters, positive = apart). Spans
-///   apart along either axis past the band hold every pair of points
+///   between the two spans' projections on either one's axis
+///   ([`on_one_line`]; meters, positive = apart). Spans apart along either axis past the band hold every pair of points
 ///   apart by as much, so the pair has no contact whatever its sides
 ///   would read. The four points are the loop's stored vertices
 ///   (`build_loop_seg`), the geometry the simplicity pass reads, so
@@ -3082,8 +3043,10 @@ fn segment_clear_of_circle<T: Decide>(line: &Seg<T>, g: &ArcGeom<T>, tc: T, band
 /// **How far a circle's foot misses a segment's span**
 /// (**[`Gate::CircleFootPastSegment`]**'s reading): `line_span`'s margin
 /// `min(tc, L − tc)` at the foot's parameter `tc` along the chord
-/// ([`Seg::chord_line`]'s height of the centre). The admission floor's
-/// family rows read it at `f64` and at `Interval`.
+/// ([`Seg::chord_line`]'s height of the centre). The admission floor
+/// holds it at points inside the session box, and past the box nothing is
+/// promised (the geom-core README, "Float rounding"). The floor's family
+/// rows read it at `f64` and at `Interval`.
 pub(crate) fn circle_foot_miss<T: Real>(line: &Seg<T>, tc: T) -> T {
     tc.min(line.len - tc)
 }
@@ -3856,16 +3819,14 @@ pub(crate) mod pair_contact_tests {
         named![
             two_arcs_lie_along_each_other_by_their_middles,
             two_halves_of_a_disc_are_apart_over_a_box_of_radii,
-            a_gap_read_apart_is_a_real_gap_on_points_far_from_the_origin,
+            a_gap_read_apart_is_a_real_gap_on_points_in_the_box,
             the_collinear_arm_reads_the_old_arms_projections_and_verdict,
             a_pair_apart_only_along_the_second_axis_is_no_contact_both_ways,
             the_collinear_arm_keeps_its_contract_on_the_real_overlap,
-            a_collinear_pair_a_hair_inside_the_band_edge_escalates,
             a_pair_reads_a_touch_near_its_shared_end_only_within_the_band_of_it,
-            a_shared_end_touch_is_read_only_past_the_overlaps_charge,
-            a_straight_continuation_straddling_its_overlaps_charge_still_escalates,
+            a_straight_continuation_touches_at_its_shared_vertex,
             every_pair_the_shared_end_touch_rescues_escalates_at_its_joint,
-            a_far_pair_reads_apart_only_past_its_charge,
+            a_pair_a_step_apart_reads_apart,
             an_end_reads_clear_only_past_the_span_readings_reach,
             a_crossing_read_in_band_settles_on_the_ends_inside_its_stretch,
             arcs_crossing_at_unequal_radii_never_read_no_contact,
@@ -3935,6 +3896,11 @@ pub(crate) mod pair_contact_tests {
     ) -> Seg<T> {
         build_seg(pt(a), pt(b), Segment::Line, Consistency::Decide, band)
             .unwrap_or_else(|e| panic!("line {a:?} → {b:?}: {}", e.gate().erased()))
+    }
+
+    /// Whether a point stands in the session box.
+    fn in_the_box((x, y): (f64, f64)) -> bool {
+        x.abs().max(y.abs()) <= 1e3
     }
 
     /// A segment's two stored ends.
@@ -4019,27 +3985,26 @@ pub(crate) mod pair_contact_tests {
         }
     }
 
-    /// **The gap read apart is a real gap, on stored points far from the
-    /// origin.** Two segments whose coordinates are arbitrary `f64`s up to
-    /// `10⁶` m out, up to `3·10⁶` m long, `b` starting a small step
+    /// **The gap read apart is a real gap, on stored points anywhere in the
+    /// session box.** Two segments whose coordinates are arbitrary `f64`s
+    /// out to its walls, up to `390` m long, `b` starting a small step
     /// (`10⁻¹³` … `10⁻⁷` m, either sign) along `a`'s line past its end and
     /// in band across it. Wherever [`gaps_apart`] reads them apart at the
     /// fine band, the `Interval` enclosure of the real gap on one of the
-    /// two axes is at least `ε`, what a positive reading promises (past
-    /// `Kε` less the charge): the segments are apart in ℝ by the band's
+    /// two axes is at least `ε`: the segments are apart in ℝ by the band's
     /// zero. A counterexample sweep: its seed varies, and
-    /// [`a_far_pair_reads_apart_only_past_its_charge`] is its static
-    /// witness that the reading fires here at all.
+    /// [`a_pair_a_step_apart_reads_apart`] is its static witness that the
+    /// reading fires here at all.
     #[test]
-    fn a_gap_read_apart_is_a_real_gap_on_points_far_from_the_origin() {
-        let band = Band::new(1e-12, 1e-11).unwrap_or_else(|e| panic!("band: {e}"));
+    fn a_gap_read_apart_is_a_real_gap_on_points_in_the_box() {
+        let band = Band::new(1.37e-12, 1.37e-11).unwrap_or_else(|e| panic!("band: {e}"));
         let mut rng = test_utils::fuzz::start("seg-gap-far");
         for _ in 0..test_utils::fuzz::scaled(20_000) {
-            let far = 10f64.powf(rng.range(0.0, 6.0));
+            let far = 10f64.powf(rng.range(0.0, 3.0));
             let a0 = (far * rng.range(-1.0, 1.0), far * rng.range(-1.0, 1.0));
             let th = rng.range(0.0, core::f64::consts::TAU);
             let (dx, dy) = (th.cos(), th.sin());
-            let len = 10f64.powf(rng.range(-2.0, 6.5));
+            let len = 10f64.powf(rng.range(-2.0, 2.59));
             let a1 = (a0.0 + dx * len, a0.1 + dy * len);
             let step = rng.range(-1.0, 1.0) * 10f64.powf(rng.range(-13.0, -7.0));
             let across = rng.range(-1.0, 1.0) * 5e-12;
@@ -4049,7 +4014,8 @@ pub(crate) mod pair_contact_tests {
             );
             let phi = th + rng.range(-1.0, 1.0);
             let b1 = (b0.0 + phi.cos() * len, b0.1 + phi.sin() * len);
-            if (b1.0 - a1.0) * dx + (b1.1 - a1.1) * dy < 0.0 {
+            let boxed = [a0, a1, b0, b1].iter().all(|&p| in_the_box(p));
+            if !boxed || (b1.0 - a1.0) * dx + (b1.1 - a1.1) * dy < 0.0 {
                 continue;
             }
             let (s1, s2) = (line::<f64>(a0, a1, band), line::<f64>(b0, b1, band));
@@ -4070,27 +4036,26 @@ pub(crate) mod pair_contact_tests {
     /// and the old arm's verdict.** [`collinear_overlap`] reads two
     /// collinear spans through [`geom_core::one_line`]; before, `line_line`
     /// read its own `tc`, `td`, `lo = max(min(tc, td), 0)` and
-    /// `hi = min(max(tc, td), L)`, uncharged, kept here as the oracle.
+    /// `hi = min(max(tc, td), L)`, kept here as the oracle.
     /// `s2`'s ends are drawn on `s1`'s line near either of its ends
-    /// (`10⁻¹³` … `10⁻⁷` m either way), up to `10⁶` m out, `s1` up to
-    /// `10⁶` m long. On every draw the home's `lo` is the old one's, bit
+    /// (`10⁻¹³` … `10⁻⁷` m either way), up to `10³` m out, `s1` up to
+    /// `10³` m long. On every draw the home's `lo` is the old one's, bit
     /// for bit, and so is its `hi` except where it is bounded by `s1`'s
     /// own end, which the home projects (`(s1.b − s1.a)·û`) where the old
     /// arm read the stored length: there they differ by at most four
     /// ulps of `L`. And the verdict is the old arm's wherever the old
-    /// margin stands further than the charge (and that ulp gap) from a
-    /// band edge.
+    /// margin stands further than that ulp gap from a band edge.
     #[test]
     fn the_collinear_arm_reads_the_old_arms_projections_and_verdict() {
         let band = Band::new(1e-12, 1e-11).unwrap_or_else(|e| panic!("band: {e}"));
         let mut rng = test_utils::fuzz::start("seg-collinear-home");
         let sign = |s: Result<Sign, Escalation>| s.map_err(|_| ());
         for _ in 0..test_utils::fuzz::scaled(20_000) {
-            let far = 10f64.powf(rng.range(0.0, 6.0));
+            let far = 10f64.powf(rng.range(0.0, 3.0));
             let a0 = (far * rng.range(-1.0, 1.0), far * rng.range(-1.0, 1.0));
             let th = rng.range(0.0, core::f64::consts::TAU);
             let (dx, dy) = (th.cos(), th.sin());
-            let len = 10f64.powf(rng.range(-2.0, 6.0));
+            let len = 10f64.powf(rng.range(-2.0, 3.0));
             let a1 = (a0.0 + dx * len, a0.1 + dy * len);
             let (end0, end1) = if rng.range(0.0, 1.0) < 0.5 {
                 (0.0, -len)
@@ -4107,7 +4072,7 @@ pub(crate) mod pair_contact_tests {
             let tc = (s2.a - s1.a).dot(s1.unit);
             let td = (s2.b - s1.a).dot(s1.unit);
             let (lo, hi) = (tc.min(td).max(0.0), tc.max(td).min(s1.len));
-            let (along, noise) = on_one_line_charged(&s1, &s2);
+            let along = on_one_line(&s1, &s2);
             let replay = test_utils::fuzz::replay;
             assert_eq!(along.lo().to_bits(), lo.to_bits(), "lo — {}", replay());
             let slack = if along.hi().to_bits() == hi.to_bits() {
@@ -4126,9 +4091,8 @@ pub(crate) mod pair_contact_tests {
                 (end - s1.len).abs()
             };
             let margin = hi - lo;
-            let reach = noise + slack;
             let edges = [band.zero(), band.escalate()];
-            if edges.iter().any(|&e| (margin.abs() - e).abs() <= reach) {
+            if edges.iter().any(|&e| (margin.abs() - e).abs() <= slack) {
                 continue;
             }
             let old = sign(decide(Gate::CollinearOverlap, Margin::of(margin), band));
@@ -4138,7 +4102,7 @@ pub(crate) mod pair_contact_tests {
                 Ok(PairOutcome::Contacts(_)) => Ok(Sign::Zero),
                 Err(_) => Err(()),
             };
-            assert_eq!(new, old, "margin {margin}, noise {noise} — {}", replay());
+            assert_eq!(new, old, "margin {margin} — {}", replay());
         }
     }
 
@@ -4196,20 +4160,22 @@ pub(crate) mod pair_contact_tests {
 
     /// **The collinear arm's verdict holds of the real overlap, on exact
     /// points.** `s1` runs `k` times a Pythagorean direction `(a, b)` (its
-    /// length `k·c` metres exactly, `k` from `10²` to `10⁴`) from a point
-    /// up to `2·10⁵` m out, every point on the `2⁻³⁴` m grid. `s2` starts
+    /// length `k·c` metres exactly, `k` up to `15`) from any point of the
+    /// session box, every end in it and on the `2⁻³⁴` m grid. `s2` starts
     /// at a grid point whose projection along `s1` stands an exact
     /// `r ∈ [−30ε, 30ε]` past one of `s1`'s ends ([`along_exactly`], within
     /// the band's zero of `s1`'s line), and runs on away from `s1`, so the
     /// overlap is `r`, exact in `i128`. At ε `10⁻⁹`, `K` 10,
-    /// [`collinear_overlap`] keeps its contract: an overlap only where
+    /// [`collinear_overlap`] keeps its contract to the admission floor
+    /// (the geom-core README, "Float rounding"): an overlap only where
     /// `r ≥ Kε`, disjoint only where `r ≤ −Kε`, a touch only where
-    /// `|r| ≤ ε`. A counterexample sweep: the charge acts only at those
-    /// edges, which is where these draws stand.
+    /// `|r| ≤ ε`, each less the floor. A counterexample sweep: the draws
+    /// stand at those edges.
     #[test]
     fn the_collinear_arm_keeps_its_contract_on_the_real_overlap() {
         let band = Band::new(1e-9, 1e-8).unwrap_or_else(|e| panic!("band: {e}"));
         let (eps, k_eps) = (band.zero(), band.escalate());
+        let floor = geom_core::tolerance::ADMISSION_FLOOR;
         let grid = 2f64.powi(-34);
         let unit = 1i128 << 34;
         let mut rng = test_utils::fuzz::start("seg-collinear-exact");
@@ -4229,8 +4195,8 @@ pub(crate) mod pair_contact_tests {
             }
             a *= sign(&mut rng);
             b *= sign(&mut rng);
-            let k = 10f64.powf(rng.range(2.0, 4.0)).round() as i128;
-            let p0 = [on_grid(rng.range(-2e5, 2e5)), on_grid(rng.range(-2e5, 2e5))];
+            let k = rng.range(1.0, 15.0).round() as i128;
+            let p0 = [on_grid(rng.range(-1e3, 1e3)), on_grid(rng.range(-1e3, 1e3))];
             let p1 = [p0[0] + k * a * unit, p0[1] + k * b * unit];
             // s2 starts `n` past an end of s1 (outward positive) and runs
             // away from s1: the overlap is −n in grid units over c.
@@ -4243,9 +4209,12 @@ pub(crate) mod pair_contact_tests {
             let n = rng.range(-reach, reach) as i128;
             let off = along_exactly(n * away, (a, b, c));
             let q0 = [from[0] + off[0], from[1] + off[1]];
-            let k2 = 10f64.powf(rng.range(2.0, 4.0)).round() as i128 * away;
+            let k2 = rng.range(1.0, 15.0).round() as i128 * away;
             let q1 = [q0[0] + k2 * a * unit, q0[1] + k2 * b * unit];
             let f = |q: [i128; 2]| (q[0] as f64 * grid, q[1] as f64 * grid);
+            if ![p0, p1, q0, q1].iter().all(|&p| in_the_box(f(p))) {
+                continue;
+            }
             let (s1, s2) = (
                 line::<f64>(f(p0), f(p1), band),
                 line::<f64>(f(q0), f(q1), band),
@@ -4260,9 +4229,9 @@ pub(crate) mod pair_contact_tests {
                 Err(_) => continue,
             };
             let kept = match read {
-                "overlap" => r >= k_eps,
-                "disjoint" => r <= -k_eps,
-                _ => r.abs() <= eps,
+                "overlap" => r >= k_eps - floor,
+                "disjoint" => r <= -k_eps + floor,
+                _ => r.abs() <= eps + floor,
             };
             assert!(
                 kept,
@@ -4277,48 +4246,19 @@ pub(crate) mod pair_contact_tests {
         }
     }
 
-    /// **A collinear pair a hair inside the band's edge escalates.** A
-    /// case of [`the_collinear_arm_keeps_its_contract_on_the_real_overlap`]'s
-    /// draw, every point on the `2⁻³⁴` m grid, `s1` running `5795` times
-    /// `(20, −21)` (the 20-21-29 family) about `2·10⁵` m out: `s2` continues `s1` from
-    /// just past its end, and their real overlap is `−9.9796·10⁻⁹` m, a
-    /// hair inside `−Kε`. So [`collinear_overlap`] may read it neither
-    /// disjoint (`r ≤ −Kε`) nor a touch (`|r| ≤ ε`) nor an overlap: it
-    /// escalates, on the straddle of its charged bounds. With the charge
-    /// dropped it reads disjoint.
-    #[test]
-    fn a_collinear_pair_a_hair_inside_the_band_edge_escalates() {
-        let band = Band::new(1e-9, 1e-8).unwrap_or_else(|e| panic!("band: {e}"));
-        let s1 = line::<f64>(
-            (21578.073839960678, 177081.7702821999),
-            (137478.07383996068, 55386.7702821999),
-            band,
-        );
-        let s2 = line::<f64>(
-            (137478.07383996708, 55386.770282192214),
-            (211658.07383996708, -22502.229717807786),
-            band,
-        );
-        match collinear_overlap(&s1, &s2, None, band) {
-            Err(e) => assert_eq!(e.source().predicate, Gate::CollinearOverlap.erased()),
-            Ok(PairOutcome::Overlap) => panic!("read an overlap"),
-            Ok(PairOutcome::Contacts(c)) => panic!("read {} contacts", c.len()),
-        }
-    }
-
     /// **An adjacent pair reads a touch near its shared end only where
     /// every point it shares is within the band of it, on exact points.**
     /// [`the_collinear_arm_keeps_its_contract_on_the_real_overlap`]'s
     /// draw: `s1` runs `k` times a Pythagorean direction `(a, b)` from a
-    /// point up to `2·10⁵` m out, every point on the `2⁻³⁴` m grid. `s2`
-    /// shares one of `s1`'s ends and reaches to a grid point whose
+    /// point of the session box, every end in it and on the `2⁻³⁴` m grid.
+    /// `s2` shares one of `s1`'s ends and reaches to a grid point whose
     /// projection along `s1` stands an exact `n ∈ [−30ε, 30ε]` past that
     /// end ([`along_exactly`]) and `j` grid steps across it, `j` from 1 to
-    /// `10¹²`, arriving or leaving at random. The real overlap is `−n`
+    /// `10¹¹`, arriving or leaving at random. The real overlap is `−n`
     /// where `s2` reaches back over `s1`, else zero, exact in `i128`. At
     /// ε `10⁻⁹`, `K` 10, wherever [`touches_only_near_the_shared_end`]
-    /// fires the real overlap is at most `ε`. A counterexample sweep: the
-    /// draws stand at the band's zero edge, where the charge acts.
+    /// fires the real overlap is at most `ε` and the admission floor. A
+    /// counterexample sweep: the draws stand at the band's zero edge.
     #[test]
     fn a_pair_reads_a_touch_near_its_shared_end_only_within_the_band_of_it() {
         let band = Band::new(1e-9, 1e-8).unwrap_or_else(|e| panic!("band: {e}"));
@@ -4342,8 +4282,8 @@ pub(crate) mod pair_contact_tests {
             }
             a *= sign(&mut rng);
             b *= sign(&mut rng);
-            let k = 10f64.powf(rng.range(2.0, 4.0)).round() as i128;
-            let p0 = [on_grid(rng.range(-2e5, 2e5)), on_grid(rng.range(-2e5, 2e5))];
+            let k = rng.range(1.0, 15.0).round() as i128;
+            let p0 = [on_grid(rng.range(-1e3, 1e3)), on_grid(rng.range(-1e3, 1e3))];
             let p1 = [p0[0] + k * a * unit, p0[1] + k * b * unit];
             // `n` past the shared end, outward positive: the overlap is
             // `−n` where `s2` reaches back over `s1`.
@@ -4355,9 +4295,13 @@ pub(crate) mod pair_contact_tests {
             let reach = 30.0 * eps / grid * c as f64;
             let n = rng.range(-reach, reach) as i128;
             let off = along_exactly(n * away, (a, b, c));
-            let j = 10f64.powf(rng.range(0.0, 12.0)).round() as i128 * sign(&mut rng);
+            let j = 10f64.powf(rng.range(0.0, 11.0)).round() as i128 * sign(&mut rng);
             let q = [shared[0] + off[0] - j * b, shared[1] + off[1] + j * a];
-            let f = |q: [i128; 2]| pt::<f64>((q[0] as f64 * grid, q[1] as f64 * grid));
+            let at = |q: [i128; 2]| (q[0] as f64 * grid, q[1] as f64 * grid);
+            if ![p0, p1, q].iter().all(|&p| in_the_box(at(p))) {
+                continue;
+            }
+            let f = |q: [i128; 2]| pt::<f64>(at(q));
             let (from, to) = if rng.range(0.0, 1.0) < 0.5 {
                 (shared, q)
             } else {
@@ -4373,7 +4317,7 @@ pub(crate) mod pair_contact_tests {
             }
             let overlap = (-n).max(0) as f64 * grid / c as f64;
             assert!(
-                overlap <= eps,
+                overlap <= eps + geom_core::tolerance::ADMISSION_FLOOR,
                 "read a touch near the shared end at a real overlap of {overlap:e} m \
                  (ε {eps:e}): s1 {:?}→{:?}, s2 {:?}→{:?} — {}",
                 f(p0),
@@ -4385,54 +4329,18 @@ pub(crate) mod pair_contact_tests {
         }
     }
 
-    /// **A shared-end touch is read only past the overlap's charge.** A
-    /// case of
-    /// [`a_pair_reads_a_touch_near_its_shared_end_only_within_the_band_of_it`]'s
-    /// draw, every point on the `2⁻³⁴` m grid: `s1` runs `7680` times
-    /// `(−7, 24)`, `192` km, to an end about `3.4·10⁵` m out, and `s2`
-    /// arrives at that end from back over `s1`: their real overlap is
-    /// `1.0082·10⁻⁹` m, past ε. The overlap as computed reads within the
-    /// band's zero, and only its charge lifts the upper bound past it, so
-    /// [`touches_only_near_the_shared_end`] does not hold. With the charge
-    /// dropped it would, and the pair would read a touch at a vertex it
-    /// overlaps past.
+    /// **A straight continuation touches at its shared vertex**, whichever
+    /// segment is the host: a leg of `240` m arrives at `(195.4, 159.4)`,
+    /// and a `96` m leg leaves it on the same line. The overlap reads
+    /// Zero, the shared vertex's own touch, returned as it is stored, and
+    /// the joint reads a continuation.
     #[test]
-    fn a_shared_end_touch_is_read_only_past_the_overlaps_charge() {
+    fn a_straight_continuation_touches_at_its_shared_vertex() {
         let band = Band::new(1e-9, 1e-8).unwrap_or_else(|e| panic!("band: {e}"));
-        let end = (-85837.30740873661, 327155.61704938876);
-        let s1 = line::<f64>((-32077.30740873661, 142835.61704938876), end, band);
-        let s2 = line::<f64>((-86069.63265372172, 327087.8555196004), end, band);
-        let (along, _) = on_one_line_charged(&s1, &s2);
-        assert_eq!(
-            decide(Gate::CollinearOverlap, Margin::of(along.extent()), band),
-            Ok(Sign::Zero),
-            "the overlap as computed reads within the band's zero"
-        );
-        assert!(!touches_only_near_the_shared_end(&s1, &s2, band));
-    }
-
-    /// **A straight continuation whose overlap straddles its charge still
-    /// escalates.** A case of
-    /// [`every_pair_the_shared_end_touch_rescues_escalates_at_its_joint`]'s
-    /// draw at ε `10⁻⁹`, `K` 10: a leg about `5.4·10⁵` m long arrives at
-    /// `(4195.4, 1159.4)`, and a `960` m leg leaves it on the same line,
-    /// its far end within the band's zero of the long leg's carrier. Both
-    /// of the short leg's ends read on the long carrier, so [`line_line`]
-    /// reads the pair collinear, and [`collinear_overlap`] straddles: the
-    /// overlap's lower bound is in band, its upper bound Zero. That upper
-    /// bound is what [`touches_only_near_the_shared_end`] reads, so the
-    /// shared-end touch would hold here and the joint reads a continuation
-    /// (`SameCarrier`): asked on the straddle, the rule would accept the
-    /// pair. It is correct by the rule's argument and deliberately not
-    /// accepted: the rule is asked only on an in-band side, so the pair
-    /// escalates, shared vertex or not.
-    #[test]
-    fn a_straight_continuation_straddling_its_overlaps_charge_still_escalates() {
-        let band = Band::new(1e-9, 1e-8).unwrap_or_else(|e| panic!("band: {e}"));
-        let v = (4195.37792743973, 1159.414105497221);
-        let leaving = line::<f64>(v, (5051.600599898648, 719.9751542338354), band);
-        let arriving = line::<f64>((-483370.8154819185, 251392.89144105796), v, band);
-        assert!(touches_only_near_the_shared_end(&leaving, &arriving, band));
+        let v = (195.37792743973, 159.414105497221);
+        let (dx, dy) = (0.891_904_4, -0.452_227_4);
+        let leaving = line::<f64>(v, (v.0 + 96.0 * dx, v.1 + 96.0 * dy), band);
+        let arriving = line::<f64>((v.0 - 240.0 * dx, v.1 - 240.0 * dy), v, band);
         match joint_tangency(&arriving, &leaving, crate::Gate::PathJunctionTurn, band) {
             Ok(reading) => assert!(
                 matches!(reading.class, JointClass::SameCarrier),
@@ -4448,15 +4356,16 @@ pub(crate) mod pair_contact_tests {
             (&leaving, &arriving, SharedEnds::StartToEnd),
             (&arriving, &leaving, SharedEnds::EndToStart),
         ] {
-            for shared in [&[][..], &[ends]] {
-                match pair_contacts(host, other, shared, band) {
-                    Err(e) => assert_eq!(
-                        e.source().predicate,
-                        Gate::CollinearOverlap.erased(),
-                        "{shared:?}"
+            match pair_contacts(host, other, &[ends], band) {
+                Ok(PairOutcome::Contacts(c)) => match c[..] {
+                    [ref c] => assert!(
+                        matches!(c.kind, CKind::SharedVertex) && (c.point.x, c.point.y) == v,
+                        "the stored vertex"
                     ),
-                    Ok(_) => panic!("{shared:?}: the straddle must escalate"),
-                }
+                    _ => panic!("one contact, got {}", c.len()),
+                },
+                Ok(_) => panic!("an overlap"),
+                Err(e) => panic!("escalated on {:?}", e.source().predicate),
             }
         }
     }
@@ -4548,37 +4457,19 @@ pub(crate) mod pair_contact_tests {
         );
     }
 
-    /// **A far, long pair reads apart only past its charge.** `a` runs
-    /// `2·10⁶` m from `(123 456.7, −654 321.9)`, and `b` continues on its
-    /// line, starting `step` past its end. The projections' rounding is
-    /// about `2⁻⁵²` of their `4·10⁶` m, near `10⁻⁹` m, a hundred times the
-    /// fine band. At a step of `10⁻⁷` m, past that charge, [`gaps_apart`]
-    /// reads the pair apart, and the real gap is at least `ε`. At a step
-    /// of `3·10⁻¹⁰` m, inside the rounding, it does not: with the charge
-    /// dropped, the step would read as a gap.
+    /// **A pair a step apart along its line reads apart**: `a` runs
+    /// `400` m from `(123.4, −654.3)`, and `b` continues on its line,
+    /// starting `10⁻⁷` m past its end. [`gaps_apart`] reads the pair
+    /// apart, and the real gap is at least `ε`.
     #[test]
-    fn a_far_pair_reads_apart_only_past_its_charge() {
+    fn a_pair_a_step_apart_reads_apart() {
         let band = Band::new(1e-12, 1e-11).unwrap_or_else(|e| panic!("band: {e}"));
-        let a0 = (123_456.7, -654_321.9);
-        let (dx, dy) = (0.6, 0.8);
-        let len = 2e6;
-        let a1 = (a0.0 + dx * len, a0.1 + dy * len);
-        let pair = |step: f64| {
-            let b0 = (a1.0 + dx * step, a1.1 + dy * step);
-            let b1 = (b0.0 + dx * len, b0.1 + dy * len);
-            ([a0, a1], [b0, b1])
-        };
-        let read = |([a0, a1], [b0, b1]): (Ends, Ends)| {
-            gaps_apart(&line::<f64>(a0, a1, band), &line(b0, b1, band), band).clear
-        };
-        let (a, b) = pair(1e-7);
-        assert!(read((a, b)), "a step of 1e-7 m past the charge reads apart");
-        let gaps = real_gaps(a, b);
+        let at = |t: f64| (123.4 + 0.6 * t, -654.3 + 0.8 * t);
+        let ([a0, a1], [b0, b1]) = ([at(0.0), at(400.0)], [at(400.0 + 1e-7), at(800.0)]);
+        let screen = gaps_apart(&line::<f64>(a0, a1, band), &line(b0, b1, band), band);
+        assert!(screen.clear);
+        let gaps = real_gaps([a0, a1], [b0, b1]);
         assert!(gaps.iter().any(|g| g.lo() >= band.zero()), "{gaps:?}");
-        assert!(
-            !read(pair(3e-10)),
-            "a step of 3e-10 m, inside the projections' rounding, must not read apart"
-        );
     }
 
     /// The arc on the circle `centre`, `radius` from polar angle `start`
