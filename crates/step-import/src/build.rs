@@ -20,7 +20,9 @@
 //!    circle in closed form that the two share, tangent along it or not
 //!    ([`geom_brep::shared_curves()`], [`SharedBeside`]),
 //!    the wall's own iso ([`geom_brep::boundary_iso_u`]), the surface's own
-//!    seam generator. The printed carrier is then read on the built one
+//!    seam generator, or, between two faces of one round surface, a generator
+//!    of it or its section by a plane through the built ends
+//!    ([`plane_section`]). The printed carrier is then read on the built one
 //!    over its trim, certified by locus for every pair of kinds
 //!    ([`crate::on_built::printed_on`]). A
 //!    printed carrier the file band reads off the built one is read once
@@ -256,6 +258,11 @@ enum Deferred {
     Seam,
     /// The segment between the built ends, inside one plane.
     Segment,
+    /// The section of the one surface by a plane through the built ends
+    /// ([`plane_section`]), between two faces of one record, where no
+    /// generator is the edge: the normal of the printed curve's own plane
+    /// ([`printed_normal`]).
+    Section(geom_core::UnitVec3<f64>),
 }
 
 /// A wall iso's image as a map of the carrier's parameter.
@@ -686,7 +693,7 @@ const ROOT_LANE: &str = "a root of a spline wall along a carrier, or of any surf
 
 /// The lane a curve inside one surface, no generator of it, waits on.
 const ONE_SURFACE_LANE: &str = "a construction of a curve inside one surface \
-                                (`work/importgate/an-ellipse-between-two-bands-of-one-wall-refuses-at-import.md`)";
+                                (`work/importgate/a-curve-inside-one-wall-that-no-plane-cuts-refuses-at-import.md`)";
 
 /// The lane a tangency with no closed-form locus waits on.
 const TANGENT_LANE: &str = "a C7 tangent-locus construction for this pose \
@@ -895,6 +902,44 @@ fn choose_by(
         id,
         what: "the run's tolerance makes no band to build at",
     })?;
+    let (region, extent) = posed(solid, id, spec, (plus, minus))?;
+    let spline = |s: &Surface<f64>| s.spline_chart().is_some();
+    if spline(sa) || spline(sb) {
+        return spline_pair(
+            spec,
+            (sa, sb),
+            (p_start, p_end),
+            &region,
+            extent,
+            eps_band,
+            unread,
+        );
+    }
+    // Where the build finds no curve between two faces undecided as one
+    // locus, what would decide the edge is whether they are one. A printed
+    // curve off the one it found keeps its own refusal.
+    let healed = [plus, minus]
+        .iter()
+        .any(|&fi| solid.surfaces[&solid.faces[fi].record].healed);
+    let pair = (sa, sb);
+    analytic_pair(spec, pair, healed, &region, extent, eps_band, unread).map_err(|refused| {
+        if is_printed_miss(&refused) {
+            return refused;
+        }
+        crate::one_record::undecided(solid, (plus, minus), file).unwrap_or(refused)
+    })
+}
+
+/// **What the pose readings of edge `id`'s section are levered at**: the
+/// region of its printed carrier over its trim, and how far its two faces
+/// run.
+fn posed(
+    solid: &SolidSpec,
+    id: u64,
+    spec: &EdgeSpec,
+    (plus, minus): (usize, usize),
+) -> Result<(geom_brep::Reach<f64>, geom_brep::LeverBounds<f64>), StepImportError> {
+    let (sa, sb) = (solid.surface(plus), solid.surface(minus));
     let span = (spec.t0, spec.t1);
     let region =
         geom_brep::Reach::of_span(&spec.carrier, span).map_err(|_| StepImportError::Topology {
@@ -935,31 +980,7 @@ fn choose_by(
             above: extent.above().max(reach.above()),
         }
     });
-    let spline = |s: &Surface<f64>| s.spline_chart().is_some();
-    if spline(sa) || spline(sb) {
-        return spline_pair(
-            spec,
-            (sa, sb),
-            (p_start, p_end),
-            &region,
-            extent,
-            eps_band,
-            unread,
-        );
-    }
-    // Where the build finds no curve between two faces undecided as one
-    // locus, what would decide the edge is whether they are one. A printed
-    // curve off the one it found keeps its own refusal.
-    let healed = [plus, minus]
-        .iter()
-        .any(|&fi| solid.surfaces[&solid.faces[fi].record].healed);
-    let pair = (sa, sb);
-    analytic_pair(spec, pair, healed, &region, extent, eps_band, unread).map_err(|refused| {
-        if is_printed_miss(&refused) {
-            return refused;
-        }
-        crate::one_record::undecided(solid, (plus, minus), file).unwrap_or(refused)
-    })
+    Ok((region, extent))
 }
 
 /// [`topo::section_near`] of the pair at `band`, through the printed
@@ -2064,6 +2085,14 @@ fn unit_direction(
     })
 }
 
+/// What [`deferred_carrier`] makes of an edge.
+enum Deferral {
+    /// Its carrier.
+    Built(Curve3<f64>),
+    /// None yet: what the edge waits on now.
+    Waits(Deferred),
+}
+
 /// **A deferred carrier built through its edge's built ends**: the
 /// segment between them, or the surface's generator through one of them
 /// that the printed carrier lies on over its whole trim. Of the two through
@@ -2071,7 +2100,9 @@ fn unit_direction(
 /// one it runs along where it runs across the other. Where no built end names a generator (both stand on the
 /// axis), the generator through the printed middle's own foot on the
 /// surface: the ends leave the azimuth free, and the printed value chooses
-/// among equally valid models.
+/// among equally valid models. Where no generator is an edge between two
+/// faces and its printed curve lies in a plane, the edge is left to
+/// [`plane_section`].
 fn deferred_carrier(
     id: u64,
     spec: &EdgeSpec,
@@ -2079,7 +2110,7 @@ fn deferred_carrier(
     deferred: Deferred,
     (p_start, p_end): (Point3<f64>, Point3<f64>),
     file: FileBand,
-) -> Result<Curve3<f64>, StepImportError> {
+) -> Result<Deferral, StepImportError> {
     if matches!(deferred, Deferred::Segment) {
         let Ok((dir, _)) = (p_end - p_start).checked_direction() else {
             return Err(StepImportError::Topology {
@@ -2101,7 +2132,7 @@ fn deferred_carrier(
                 ONE_SURFACE_LANE,
             )));
         }
-        return Ok(segment);
+        return Ok(Deferral::Built(segment));
     }
     let mid = spec.carrier.mid_point(spec.t0, spec.t1);
     // The first of the built ends, then the printed middle, whose
@@ -2137,6 +2168,10 @@ fn deferred_carrier(
     let generator = match <[Curve3<f64>; 1]>::try_from(on) {
         Ok([g]) => g,
         Err(on) if on.is_empty() => {
+            let between_faces = matches!(deferred, Deferred::Generator);
+            if let Some(normal) = printed_normal(spec, file).filter(|_| between_faces) {
+                return Ok(Deferral::Waits(Deferred::Section(normal)));
+            }
             return Err(unread.or(unbuilt(
                 file,
                 id,
@@ -2161,7 +2196,154 @@ fn deferred_carrier(
     };
     let carrier = running_with(id, generator, spec, file)?;
     on_description(id, spec, &carrier, file)?;
-    Ok(carrier)
+    Ok(Deferral::Built(carrier))
+}
+
+/// **An edge inside one surface as the section of it by a plane**: an
+/// ellipse between two bands of one cylinder, a conic between two of a cone,
+/// or a leaning circle between two of a sphere. The edge is a curve of the surface's chart ([`Description::Chart`],
+/// `[edges]`), which three numbers fix, and a plane states them. The plane
+/// is a step of the construction and no datum of the model.
+///
+/// It goes through the built ends, which the curve has to hold, and leans as
+/// the printed curve does ([`printed_normal`]). Where the printed plane
+/// through the first end holds the second at the run's band, it is that
+/// plane: the chord of two ends close by is mostly the rounding of its ends,
+/// and a plane leaned to it would carry that along the whole curve. Otherwise
+/// the normal's part along the chord is removed. Where the file's band does
+/// not tell the ends apart, the chord has no direction to give, and the plane
+/// is the printed one through the first; whether the second is on the curve
+/// is read later, by the edge's own certificate.
+///
+/// An ellipse or a circle is built whole, and the printed curve is read on it
+/// over its whole trim. A parabola or a hyperbola is built from one end to
+/// the other, so a print that runs on past them is read between them
+/// ([`between_vertices`]).
+///
+/// Answers the carrier, and how far the print was certified to stand off it.
+fn plane_section(
+    solid: &SolidSpec,
+    (id, spec): (u64, &EdgeSpec),
+    faces: (usize, usize),
+    printed: geom_core::UnitVec3<f64>,
+    (p_start, p_end): (Point3<f64>, Point3<f64>),
+    eps_band: geom_core::Band,
+    file: FileBand,
+) -> Result<(Curve3<f64>, f64), StepImportError> {
+    let surface = solid.surface(faces.0);
+    let within = |what: &str| {
+        let what = format!("a curve inside one {} {what}", surface.kind().name());
+        unbuilt(file, id, what, ONE_SURFACE_LANE)
+    };
+    let chord = p_end - p_start;
+    let ends_apart = file.read(Reading::RecognizedClosure, chord.norm()) == Read::Apart;
+    let end_off = printed.get().dot(chord);
+    let holds_both =
+        FileBand::read_at(Reading::PrintedPlaneAtTheEnd, end_off, eps_band) == Read::Zero;
+    let normal = if ends_apart && !holds_both {
+        let along = printed.get().dot(chord) / chord.dot(chord);
+        let within_plane = printed.get() - chord * along;
+        if within_plane.checked_direction().is_err() {
+            return Err(within("whose ends stand across its printed plane"));
+        }
+        geom_core::UnitVec3::along(within_plane)
+    } else {
+        printed
+    };
+    let frame =
+        geom_core::RigidMotion::aimed(p_start, normal).map_err(|_| StepImportError::Topology {
+            id,
+            what: "an edge whose built ends and printed normal make no frame",
+        })?;
+    let plane = Surface::Plane {
+        frame: geom::Frame::of_motion(&frame),
+    };
+    let (region, extent) = posed(solid, id, spec, faces)?;
+    let whole = read_section(spec, (surface, &plane), &region, extent.below(), eps_band)
+        .map_err(|source| escalated(file, id, source))?;
+    let not_built =
+        |why: &dyn core::fmt::Display| within(&format!("whose section is not built: {why}"));
+    let (section, print) = match whole {
+        Ok(section) => (section, spec.clone()),
+        // The verdict names the conic and does not hand it over, so the plane
+        // is cut once more for it.
+        Err(verdict @ topo::SectionVerdict::OpenConic { .. }) => {
+            let geom_brep::PlaneConeSection::OpenConic(conic) =
+                geom_brep::plane_cone_section(&plane, surface, &region, eps_band)
+                    .map_err(|refused| not_built(&refused))?
+            else {
+                return Err(not_built(&verdict));
+            };
+            let arc = conic
+                .branch_at(p_start, eps_band)
+                .and_then(|branch| branch.arc_spline(p_start, p_end, eps_band))
+                .map_err(|refused| match refused {
+                    geom_brep::ConicArcError::Escalated(source) => escalated(file, id, source),
+                    refused => not_built(&refused),
+                })?;
+            let ends = arc.domain();
+            let arc = Curve3::Nurbs(std::sync::Arc::new(arc));
+            let mut print = spec.clone();
+            if let [((t0, t1), _)] =
+                between_vertices(spec, (&arc, ends), file.band().escalate())[..]
+            {
+                (print.t0, print.t1) = (t0, t1);
+            }
+            (arc, print)
+        }
+        Err(verdict) => return Err(not_built(&verdict)),
+    };
+    // A print that lies on the wall and off this section is no miss of the
+    // file's: a helix is a curve inside one wall too.
+    let mut unread = Unread::of(id, file);
+    let Some(off) = unread.lies_on(&print, &section) else {
+        return Err(unread.or(within(
+            "that neither a generator of it nor its section by a plane through the edge's ends \
+             holds at the file's band",
+        )));
+    };
+    Ok((running_with(id, section, &print, file)?, off))
+}
+
+/// **The normal of the plane an edge's printed curve lies in**: a conic
+/// states it. Any other curve's is the area vector of the polygon through
+/// points spread over the whole trim, which reads every one of them, and is
+/// `None` where they stand off a line by no more than the file's band tells,
+/// so that they fix no plane.
+fn printed_normal(spec: &EdgeSpec, file: FileBand) -> Option<geom_core::UnitVec3<f64>> {
+    match &spec.carrier {
+        Curve3::Circle(circle) => return Some(circle.axis_unit()),
+        Curve3::Ellipse(ellipse) => return Some(ellipse.axis_unit()),
+        _ => {}
+    }
+    const PIECES: u32 = 16;
+    let start = spec.carrier.eval(spec.t0);
+    let spread: Vec<Vec3<f64>> = (1..=PIECES)
+        .map(|i| {
+            let part = f64::from(i) / f64::from(PIECES);
+            spec.carrier.eval(spec.t0 + (spec.t1 - spec.t0) * part) - start
+        })
+        .collect();
+    let farthest = spread
+        .iter()
+        .copied()
+        .max_by(|a, b| a.norm().total_cmp(&b.norm()))?;
+    let (line, _) = farthest.checked_direction().ok()?;
+    let width = spread
+        .iter()
+        .map(|q| q.cross(line).norm())
+        .fold(0.0_f64, max_bound);
+    if file.read(Reading::PrintedPlane, width) != Read::Apart {
+        return None;
+    }
+    let area = spread
+        .windows(2)
+        .fold(Vec3::new(0.0, 0.0, 0.0), |sum, two| {
+            sum + two[0].cross(two[1])
+        });
+    area.checked_direction()
+        .is_ok()
+        .then(|| geom_core::UnitVec3::along(area))
 }
 
 /// **A round surface's own generators through `p`**: its chart's two isos
@@ -3576,7 +3758,7 @@ fn build_vertices(
             let spec = &solid.edges[&id];
             let ends = (built.get(&spec.start), built.get(&spec.end));
             let ready = match deferred {
-                Deferred::Segment => matches!(ends, (Some(_), Some(_))),
+                Deferred::Segment | Deferred::Section(_) => matches!(ends, (Some(_), Some(_))),
                 Deferred::Generator | Deferred::Seam => !matches!(ends, (None, None)),
             };
             if !ready {
@@ -3591,7 +3773,21 @@ fn build_vertices(
                 (None, None) => continue,
             };
             let surface = solid.surface(sides[&id].0);
-            c.carrier = Some(deferred_carrier(id, spec, surface, deferred, (a, b), file)?);
+            let made = match deferred {
+                Deferred::Section(normal) => {
+                    let (edge, faces) = ((id, spec), sides[&id]);
+                    // question-mark: not-a-search — every edge of the shell needs its carrier.
+                    let (section, off) =
+                        plane_section(solid, edge, faces, normal, (a, b), eps_band, file)?;
+                    c.stands = Some(Stands { off, own: None });
+                    Deferral::Built(section)
+                }
+                _ => deferred_carrier(id, spec, surface, deferred, (a, b), file)?,
+            };
+            match made {
+                Deferral::Built(carrier) => c.carrier = Some(carrier),
+                Deferral::Waits(on) => c.deferred = Some(on),
+            }
             progress = true;
         }
         if progress {
@@ -4658,7 +4854,12 @@ mod tests {
                 reversed: false,
                 curve: None,
             };
-            deferred_carrier(7, &printed, &cylinder, deferred, (start, start), file)
+            deferred_carrier(7, &printed, &cylinder, deferred, (start, start), file).map(|made| {
+                match made {
+                    Deferral::Built(carrier) => carrier,
+                    Deferral::Waits(on) => panic!("no generator holds the edge: {on:?}"),
+                }
+            })
         };
         let up = Vec3::unit_z();
         let round = Vec3::new(0.0, 1.0, 0.0);
