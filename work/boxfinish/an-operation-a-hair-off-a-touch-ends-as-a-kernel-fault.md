@@ -19,6 +19,10 @@ records at a vertex pair". In an eighth it became `GermSectionUnbuilt`, and one 
 **The least pose:** half a disc of radius 0.5 about (1.5, 1.75), z from 0 to 1.0001, and a rod of radius 0.25 about
 (1.25, 1.75), z from 1 to 2. All of the union, the intersection and the first less the second end so.
 
+**On main before that PR too:** `editor-core`'s `union_fold_face_face_touch::two_rods_touching_along_a_ruling_build_at_every_seam_phase`
+is red in the nightly of 2026-12-27 and on the PR's head, in the same words. Two rods 0.00003 off a touch, seam phases
+(0, 0): "odd number of surviving crossing records at a vertex pair".
+
 The probe is `probe/review-11907/hunt.rs` on `review/a-tangent-glue-where-faces-meet` (`TIGHT=1`).
 
-**Closes when** the pose builds or refuses by what it could not read, with a row, and the eight scenes with it.
+**Closes when** the pose builds or refuses by what it could not read, with a row, and the eight scenes and the two rods with it.
