@@ -4945,7 +4945,7 @@ impl<T: Decide> Link<T> {
         let side = |r: Point3<T>, inner: Sign| match wedge_side(c, m, r, q, rd) {
             Some(sign @ (Sign::Positive | Sign::Negative)) => Some(sign == inner),
             on_line => match ahead(c, r, q, rd) {
-                Some(Sign::Negative) if on_line.is_some() || !holds_a_box::<T>() => Some(false),
+                Some(Sign::Negative) if on_line.is_some() || !holds_a_box::<T>() || on_line.is_none() => Some(false),
                 _ => None,
             },
         };
