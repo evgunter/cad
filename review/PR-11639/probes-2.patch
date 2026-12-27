@@ -1,8 +1,8 @@
 diff --git a/crates/step-import/tests/all.rs b/crates/step-import/tests/all.rs
-index 654610d77..5595e3bc2 100644
+index 7d32fef0f..09353ee89 100644
 --- a/crates/step-import/tests/all.rs
 +++ b/crates/step-import/tests/all.rs
-@@ -268,3 +268,7 @@ mod wild;
+@@ -270,3 +270,7 @@ mod wild;
  mod wrap_tip_review_witnesses;
  
  test_utils::every_suite_file_is_aggregated!();
@@ -318,10 +318,10 @@ index 000000000..e2479973a
 +}
 diff --git a/crates/step-import/tests/review_11639_2.rs b/crates/step-import/tests/review_11639_2.rs
 new file mode 100644
-index 000000000..201bd9746
+index 000000000..e3aeca5f8
 --- /dev/null
 +++ b/crates/step-import/tests/review_11639_2.rs
-@@ -0,0 +1,277 @@
+@@ -0,0 +1,328 @@
 +//! Second look at PR 11639: the join of two rows, attacked from both sides.
 +//! One line a case, the same on both trees.
 +#![allow(warnings, clippy::all)]
@@ -595,6 +595,57 @@ index 000000000..201bd9746
 +            if let Some(b) = run(&format!("{n} {m}"), f, &a, &t) {
 +                if m == "low off" { rows(&format!("{n} {m}"), &b); }
 +                show(&format!("{n} {m} then corner"), op(topo::subtract, &b, &bx([0.6 * r, 0.5 * r, -5.0], [90.0, 90.0, 0.45 * k])));
++            }
++        }
++    }
++}
++
++/// Every shared row split at a place and joined again: `whole` where the
++/// split vertex goes. Lofts whose crease dies at an end, dips in the middle,
++/// turns, stands along a part alone, or is nowhere; and pipes.
++#[test]
++fn split_join() {
++    let mut v = lofts();
++    let kink = |h: f64| poly(&[(-1.0, -1.0), (0.0, -1.0 - h), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)]);
++    let mut add = |n: &str, hs: &[f64], d: usize| {
++        let s: Vec<sweep::Section> = hs.iter().map(|&h| vec![kink(h)]).collect();
++        let z: Vec<f64> = (0..hs.len()).map(|k| k as f64).collect();
++        match loft_body::<f64>(&s, &sweep::test_support::stacked_at(&z), &LoftMatch::InOrder, d, tol()) {
++            Ok(b) => v.push((n.to_string(), common::at_rest(&b.body.into_body()))),
++            Err(e) => println!("@loft {n} | no | {}", short(format!("{e}"))),
++        }
++    };
++    add("dip", &[0.3, 0.02, 0.3], 2);
++    add("dip-4", &[0.3, 1e-4, 0.3], 2);
++    add("dip-7", &[0.3, 1e-7, 0.3], 2);
++    add("fade2", &[0.3, 0.075, 0.0], 2);
++    add("fade-back", &[0.0, 0.3], 1);
++    add("hump", &[0.0, 0.3, 0.0], 2);
++    add("bump", &[0.0, 0.0, 0.0, 0.0, 0.05, 0.0, 0.0, 0.0, 0.0], 3);
++    add("late", &[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.05], 3);
++    add("bump1", &[0.0, 0.0, 0.0, 0.05, 0.0, 0.0, 0.0], 1);
++    add("tiny", &[1e-8, 1e-8], 1);
++    add("tiny-7", &[1e-7, 0.0], 1);
++    v.push(("pipe".into(), pipe(vec![circ(0.0, 0.25, 0.4)], &[line(0.7), bend(1.0, 1.0), bend(-1.0, 0.8)])));
++    v.push(("square".into(), square()));
++    v.push(("rrect".into(), pipe(vec![rrect()], &[line(0.8), bend(0.9, 1.2)])));
++    v.push(("flatpipe".into(), pipe(vec![flat(-2.0, 0.03)], &[line(1.0), bend(1.0, 1.0)])));
++    for (n, a) in v {
++        let b = a.clone().into_body();
++        println!("@sj {n} | {} | {}", census(&b), state(&b));
++        for (i, e) in b.edges().map(|(k, _)| k).filter(|&e| kind(b.stored_curve(e).unwrap().description()) == "row").enumerate() {
++            let (t0, t1) = b.stored_curve(e).unwrap().params();
++            let w: String = match topo::edge_wedge(&b, e, band()) { Some(w) => format!("{w:?}").chars().take(28).collect(), None => "none".into() };
++            for at in [1e-3, 0.1, 0.37, 0.5, 0.83, 0.999, 1.0 - 1e-6] {
++                let mut c = b.clone();
++                let r = match c.split_edge(e, t0 + (t1 - t0) * at, tol()) {
++                    Err(x) => format!("no split | {}", short(format!("{x}"))),
++                    Ok(_) => match c.join_edges(band(), tol()) {
++                        Err(x) => format!("undecided | {}", short(format!("{x}"))),
++                        Ok(_) => format!("{} | {} {}", if census(&c) == census(&b) { "whole" } else { "SPLIT" }, census(&c), if topo::validate_geometric(&c, tol()).is_ok() { "" } else { "INVALID" }),
++                    },
++                };
++                println!("@sj {n} row{i} {at} | {r} | {w}");
 +            }
 +        }
 +    }
