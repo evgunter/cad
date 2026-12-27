@@ -1,7 +1,7 @@
 ---
 id: a-cut-by-three-flush-bricks-refuses-not-same-face-at-the-join
 kind: issue
-title: A cut by three flush bricks, two of which cover the block's top half, refuses Join(NotSameFace)
+title: A cut by three flush bricks refuses Join(NotSameFace), where any two of them cut
 status: open
 opened: 2026-12-27
 priority: P2
