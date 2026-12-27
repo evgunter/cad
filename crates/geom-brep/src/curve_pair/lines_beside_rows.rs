@@ -349,10 +349,9 @@ fn spans_of_one_line_end_to_end_are_one_curve() {
 }
 
 /// **Two lines in band of each other at one end of their overlap refuse by
-/// that end's offset**, which stands on the log with the refusal: `0.5ε`
-/// apart at one end and `5ε` at the other, their tilt in band too. Red
-/// where the pair refuses by the tilt, or the offset is dropped from the
-/// log.
+/// that end's offset**, which stands on the log as what leaves the question
+/// open: `0.5ε` apart at one end and `5ε` at the other, their tilt in band too.
+/// Red where the pair refuses by the tilt, or the log does not say so.
 #[test]
 fn a_pair_refused_by_an_offset_logs_it() {
     let eps = 1e-9;
@@ -376,7 +375,15 @@ fn a_pair_refused_by_an_offset_logs_it() {
         (margin_at(why.margin) - 5.0 * eps).abs() < 1e-3 * eps,
         "{why:?}"
     );
-    assert!(log.iter().any(|e| e.predicate() == offset), "{log:?}");
+    let asked = EdgePairPose::LinesLie.erased();
+    let [open] = log
+        .iter()
+        .filter(|e| e.predicate() == asked)
+        .collect::<Vec<_>>()[..]
+    else {
+        panic!("{log:?}")
+    };
+    assert_eq!(margin_at(open.source.margin), margin_at(why.margin));
 }
 
 /// **An offset in band that the tilt answers past leaves nothing**, no

@@ -11,7 +11,7 @@ test_utils::gated_to![
     "crates/geom-brep/src/curve_pair/lines_beside_rows.rs",
 ];
 
-use geom_core::{Band, Interval, Point3};
+use geom_core::{Band, Interval, Point3, Real as _};
 use test_utils::fuzz;
 
 use super::lines_beside_rows::on_spans;
@@ -24,7 +24,11 @@ type V = [f64; 3];
 type Moving = [(V, V); 4];
 
 fn band(eps: f64) -> Band {
-    Band::new(eps, 10.0 * eps).unwrap()
+    band_at(eps, 10.0)
+}
+
+fn band_at(eps: f64, k: f64) -> Band {
+    Band::new(eps, k * eps).unwrap()
 }
 
 /// Whether two segments share a run, `None` where it is left open.
@@ -223,10 +227,10 @@ fn an_overlap_open_along_one_line_alone_leaves_a_run_open() {
 }
 
 /// Two segments in a plane turned at random, overlapping by about the
-/// escalation or by far more, within about the zero of each other at one end
-/// of the overlap and up to a few zeros off at the other, whose ends each
+/// escalation, `k` zeros, or by far more, within about the zero of each other at
+/// one end of the overlap and up to a few zeros off at the other, whose ends each
 /// move by up to a zero.
-fn drawn(r: &mut fuzz::Rng, eps: f64) -> Moving {
+fn drawn(r: &mut fuzz::Rng, eps: f64, k: f64) -> Moving {
     let mut unit = || loop {
         let v = [0; 3].map(|_| r.range(-1.0, 1.0));
         let n = v.iter().map(|c| c * c).sum::<f64>().sqrt();
@@ -240,7 +244,7 @@ fn drawn(r: &mut fuzz::Rng, eps: f64) -> Moving {
     let n = across.iter().map(|c| c * c).sum::<f64>().sqrt().max(1e-3);
     let across = across.map(|c| c / n);
 
-    let short = r.range(8.0, 12.0) * eps;
+    let short = r.range(0.8, 1.2) * k * eps;
     let long = r.log_uniform(20.0 * eps, 1.0);
     let overlap = [short, long][r.below(2)];
     let (first, second) = (
@@ -262,29 +266,168 @@ fn drawn(r: &mut fuzz::Rng, eps: f64) -> Moving {
     [(a0, far[0]), (a1, far[1]), (b0, far[2]), (b1, far[3])]
 }
 
+/// What [`meet`] says of a pair that shares a run, whole: its meetings, each by
+/// where it is on either span, and its record. `None` where the log is left open.
+fn run_told<T: geom::StoresFoot>(
+    [a0, a1, b0, b1]: [Point3<T>; 4],
+    band: Band,
+) -> Option<Vec<String>> {
+    let bracket = geom_core::k_stats::Bracket::open();
+    let met = on_spans(((a0, a1), (b0, b1)), |a, b| meet(a, b, band));
+    let log = bracket.finish();
+    let met = met.ok().filter(|met| met.shares_a_run())?;
+    if !log.escalations.is_empty() {
+        return None;
+    }
+    let at = |hit: super::Hit<T>| match hit {
+        super::Hit::End(end) => format!("{end:?}"),
+        super::Hit::On { .. } => "inside".to_string(),
+    };
+    let points = met.points.iter();
+    let points = points.map(|m| format!("{} {} {:?}", at(m.on_a), at(m.on_b), m.kind));
+    let verdicts = log.verdicts.iter();
+    let verdicts = verdicts.map(|v| format!("{} {:?}", v.predicate, v.sign));
+    Some(points.chain(verdicts).collect())
+}
+
 /// **Whether two lines share a run is one answer of a box and of its
-/// members**, over drawn pairs, in either order. A box may say nothing.
+/// members**, over drawn pairs, in either order, at `K` of 10 and near the least a
+/// band admits. A box may say nothing. **And a run is one run**: a box that leaves
+/// nothing open lists its meetings and leaves its record as each member does,
+/// whichever line, and whichever reading, showed the run to either.
 #[test]
 fn a_box_and_its_members_agree_on_a_run() {
     let mut r = fuzz::start("no_run_over_a_box");
-    for eps in [1e-9, 1e-6, 1.37e-12] {
-        let band = band(eps);
-        for _ in 0..fuzz::scaled(4_000) {
-            let drawn = drawn(&mut r, eps);
+    for (eps, k) in [(1e-9, 10.0), (1e-6, 10.0), (1.37e-12, 10.0), (1e-9, 2.1)] {
+        let band = band_at(eps, k);
+        for _ in 0..fuzz::scaled(3_000) {
+            let drawn = drawn(&mut r, eps, k);
             for (order, pair) in [("as given", drawn), ("swapped", turned(drawn))] {
+                let what = || format!("{order}, at {eps}, K {k}: {pair:?}, {}", fuzz::replay());
                 let Some(boxed) = runs(over(&pair), band) else {
                     continue;
                 };
+                let told = run_told(over(&pair), band);
                 for at in [0.0, 0.25, 0.5, 0.75, 1.0] {
                     let one = runs(member(&pair, at), band);
                     assert!(
                         one.is_none_or(|one| one == boxed),
-                        "{order}, at {eps}: the box says {boxed}, its member at {at} {one:?}: \
-                         {pair:?}, {}",
-                        fuzz::replay()
+                        "the box says {boxed}, its member at {at} {one:?}: {}",
+                        what()
                     );
+                    if let (Some(told), Some(one)) = (&told, run_told(member(&pair, at), band)) {
+                        assert_eq!(*told, one, "the member at {at}: {}", what());
+                    }
                 }
             }
+        }
+    }
+}
+
+/// **A crossing along one line can be a run along the other**, where `K` is under
+/// `√5`: the two edges here part along the first, and a member runs along the
+/// second. Red where a pose that parts inside the overlap does not ask.
+#[test]
+fn a_crossing_along_one_line_asks_whether_a_member_runs_along_the_other() {
+    let band = band_at(1e-9, 2.1);
+    let still = [0.0; 3];
+    let pair = [
+        ([-3.047_398_282_931_218e-9, 0.0, 0.0], still),
+        (
+            [3.151_726_085_307_539e-9, 0.0, 0.0],
+            [-4.789_628_033_367_184e-11, 0.0, 0.0],
+        ),
+        (
+            [
+                -1.030_614_781_610_873_3e-9,
+                -2.823_473_991_341_574_6e-9,
+                0.0,
+            ],
+            still,
+        ),
+        (
+            [2.401_198_467_756_302e-9, 6.578_327_366_081_735e-9, 0.0],
+            still,
+        ),
+    ];
+    for pair in [pair, turned(pair)] {
+        assert_eq!(runs(member(&pair, 0.0), band), Some(false));
+        assert_eq!(runs(member(&pair, 1.0), band), Some(true));
+        assert_eq!(runs(over(&pair), band), None);
+    }
+}
+
+/// **A box that holds a run is not refused for good on its direction**: a span of
+/// 13 zeros along a longer one, whose start moves by two zeros with one symbol.
+/// Every member runs, and so does the box or it is left to a split. Red where the
+/// direction is read over how far the spans reach from the overlap's middle.
+#[test]
+fn a_short_run_over_a_box_is_not_refused_on_its_direction() {
+    use geom_core::Sym;
+    use geom_core::sym::{ParamSymbol, SymBudget, SymRetry, SymRules, with_session_retry};
+    let band = band(1e-9);
+    let ends = [
+        [
+            26.909_269_892_988_586,
+            -11.543_543_210_272_189,
+            -6.529_762_969_657_334,
+        ],
+        [
+            26.909_269_890_010_563,
+            -11.543_543_202_967_086,
+            -6.529_762_959_453_190_5,
+        ],
+        [
+            26.909_269_890_054_443,
+            -11.543_543_202_889_916,
+            -6.529_762_959_497_329,
+        ],
+        [
+            26.909_269_892_962_67,
+            -11.543_543_210_350_732,
+            -6.529_762_969_650_204,
+        ],
+    ];
+    let go = [
+        4.498_179_125_223_615_5e-10,
+        -1.153_971_429_961_115_1e-9,
+        -1.570_354_668_349_645_6e-9,
+    ];
+    let still = [0.0; 3];
+    let pair = [
+        (ends[0], still),
+        (ends[1], still),
+        (ends[2], go),
+        (ends[3], still),
+    ];
+    let budget = SymBudget {
+        max_terms: 4096,
+        max_degree: 128,
+    };
+    let boxed = |pair: &Moving, lo: f64, hi: f64| {
+        let read = || {
+            let over = Interval::from_bounds(lo, hi);
+            let s = Sym::param_over(ParamSymbol::new(1), over, lo, hi);
+            let [a0, a1, b0, b1] = pair.map(|(from, go)| {
+                let at = |i: usize| Sym::from_f64(from[i]) + Sym::from_f64(go[i]) * s;
+                Point3::from_array([at(0), at(1), at(2)])
+            });
+            on_spans(((a0, a1), (b0, b1)), |a, b| {
+                let met = meet(a, b, band).map(|met| met.shares_a_run());
+                met.map_err(|refused| refused.fault)
+            })
+        };
+        with_session_retry(budget, SymRules::shipped(), SymRetry::kept_atom(), read).0
+    };
+    for pair in [pair, turned(pair)] {
+        for at in [0.0, 0.5, 1.0] {
+            assert_eq!(runs(member(&pair, at), band), Some(true));
+        }
+        assert_eq!(boxed(&pair, 0.4375, 0.5625), Ok(true), "its middle eighth");
+        match boxed(&pair, 0.0, 1.0) {
+            Ok(run) => assert!(run, "the whole box"),
+            Err(super::MeetFault::Escalated(open)) => assert!(!open.terminal_sliver, "{open:?}"),
+            Err(other) => panic!("{other:?}"),
         }
     }
 }
@@ -299,7 +442,7 @@ fn a_run_left_open_leaves_no_final_reading_beside_it() {
     let mut r = fuzz::start("a_run_left_open_is_not_final");
     let band = band(1e-9);
     for _ in 0..fuzz::scaled(2_000) {
-        let pair = drawn(&mut r, 1e-9);
+        let pair = drawn(&mut r, 1e-9, 10.0);
         let [a0, a1, b0, b1] = over(&pair);
         let read = |a: &Boxed<'_>, b: &Boxed<'_>| {
             super::pose::run_left_open(a, b, band)?;
@@ -352,7 +495,7 @@ fn either_order_gives_one_pose_and_one_record() {
         let band = band(eps);
         for k in 0..fuzz::scaled(200) {
             let pair: Moving = if k % 2 == 0 {
-                drawn(&mut r, eps)
+                drawn(&mut r, eps, 10.0)
             } else {
                 let (_, a, b) = super::lines_beside_rows::draw(&mut r, eps);
                 let reach = r.log_uniform(1e-3, 3.0) * eps;

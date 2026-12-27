@@ -3030,9 +3030,10 @@ fn line_line<T: Decide>(
     // The screens' question may stay open beside an answer, which holds for both
     // sides of it: a run or one line is no pair apart, and of the others a
     // crossing is a candidate, a meeting only where it is read on both spans.
+    let why = "a line that answers speaks for the pair, and what the other left open holds of no answer (`either`)";
     let answered = ask(
         EdgePairPose::LinesLie,
-        || laid.lie(end_to_end, &reaches, band),
+        || step(why, || laid.lie(end_to_end, &reaches, band), Result::is_ok),
         |why| match *why {
             MeetFault::Escalated(open) => AttemptEnd::Undecided(open),
             _ => AttemptEnd::Unsettled,
