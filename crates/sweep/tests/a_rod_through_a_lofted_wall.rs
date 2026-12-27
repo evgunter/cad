@@ -370,12 +370,11 @@ fn ball(c: P3, r: f64, pole: P3, t: Tol) -> Partner {
     }
 }
 
-/// An upright rod of radius 0.2 outside the barrel's wall but for `depth`
+/// An upright rod of radius `r` outside the barrel's wall but for `depth`
 /// at the wall's bulge, which it meets in a thin loop; its seam faces the
 /// wall. What it shares: over `x` from its near side, a slot of the rod's
 /// chord by the bulge's height there.
-fn grazing(depth: f64, t: Tol) -> Partner {
-    let r = 0.2;
+fn grazing(r: f64, depth: f64, t: Tol) -> Partner {
     let axis = 1.3 + r - depth;
     let rod = Rod {
         from: [axis, 0.03, -1.0],
@@ -821,7 +820,7 @@ fn a_rod_grazing_the_bulge_builds() {
     let t = Tol::witness();
     let host = BARREL.host(t);
     for (depth, thin) in [(1e-2, (1e-6, 4e-4)), (30.0 * t.eps(), (t.eps(), 1.0))] {
-        let rod = grazing(depth, t);
+        let rod = grazing(0.2, depth, t);
         let thick = (VOLUME_WIDTH, 2e-3);
         let operands = (&host.body, &rod.body);
         for (op, want, asked) in [
@@ -859,6 +858,29 @@ fn a_rod_grazing_the_bulge_builds() {
             }
             let what = format!("barrel, a rod {depth} deep");
             builds_at(asked, &what, op, operands, want, t);
+        }
+    }
+}
+
+/// **A rod far thinner than the wall it grazes**: 1000 ε into the bulge, of a
+/// radius of 0.01 and 0.02, where the bulge bends to a radius of 0.42. The
+/// march's settles start beside a touch of unlike curvatures and zigzag across
+/// the flatter direction for many corrections before they land. What the two
+/// share is too thin to hold here, and the row above holds a thin lens. Red
+/// with the settle ended at a correction that finds no new lowest
+/// (`SSI_MARCH_MUTANT=settle-ends-at-a-rise`), at 1e-9.
+#[test]
+fn a_thin_rod_grazing_the_bulge_builds() {
+    let t = Tol::witness();
+    let host = BARREL.host(t);
+    for r in [0.01, 0.02] {
+        let rod = grazing(r, 1e3 * t.eps(), t);
+        let what = format!("barrel, a rod of radius {r}, 1000 ε deep");
+        for (op, want) in [
+            (BooleanOp::Union, host.volume + rod.volume - rod.shared),
+            (BooleanOp::Subtract, host.volume - rod.shared),
+        ] {
+            builds(&what, op, (&host.body, &rod.body), want, t);
         }
     }
 }
