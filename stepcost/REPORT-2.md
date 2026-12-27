@@ -1,4 +1,4 @@
-# Work counted in operations: five more facts
+# Work counted in operations: eight more facts
 
 Follows `REPORT.md`, on the same scratch branch and the same main (`02e2b622d81`). Facts and not a design.
 
@@ -96,6 +96,49 @@ The volume in millions of operations, at the suites' pinned resolution and at a 
 - **The first reading goes with the number of walls**: 3.9 times for four times the walls. **Refining does not**: 0.66 to 1.6 times.
 - **In all, 4 walls to 16**: 1.28 and 1.90 times pinned, 0.75 and 0.70 at a thousandth.
 - **Cylinder**, 1, 2, 4, 8, 16 walls: 117, 183, 323, 603, 1,163 operations, at either resolution. **Torus**, 2, 4, 8, 16: 307, 16,430, 34,078, 68,842, nearly all first reading. No torus with one wall was built.
+
+## 6. The dearest operations and questions, side by side
+
+Seven operations are of 1.5 billion and more (36 s at 24 ns). The dearest question's share of each, as a user names it, then the dearest outermost one: `mass_properties` of `projectbox` 100%, 82%, and of `budfillet` 100%, 98%; the loft's `shell` 43%, 14%; `teapot`'s `nary_placed` 8.7%, 7.7%; `projectbox`'s `sweep_body` 97%, 97%, and its `finish` 100%, 99.9%; `budfillet`'s `union` 9.9%, 17% (`dear.py`, `raw/dear.txt`).
+
+**The dearest operation that builds a body**, the loft's `shell` at 13.1 billion, over the dearest question that answers: 0.97 against a volume (`projectbox`, 13.4), 2.3 against a validity check (5.6), 12 against an embedding (1.05). At the outermost and innermost levels alike it is 1.2 against a volume's refining (11.1), and 37 against the dearest that is no volume (`ssi/exhaust.rs:920`, 0.36).
+
+## 7. Searching over reading
+
+**Where I drew the line** (`reading.py`). *Reading* is four things: volumes' first readings; `volume.rederive`, each face read once more at the end; the structural checks (`structural_via`) whole; and a counter's work before its first charge, where no other question holds it (a found curve's first hull, an image's first build). *Searching* is given two ways, since much work is in neither: **wide** is all the rest, **narrow** only what is left of the outermost questions.
+- The re-read lies inside a volume's refining today, so it is taken out of that.
+- The structural checks hold some searches of their own: 2.0% of the work in `sweep`, 12% of the loft's.
+- Work in neither, 2.9 to 26% of the whole, is arithmetic under no question: marching, fitting, the sweeps' own building.
+
+Operations that answer, of a million and more:
+
+| | tour | `sweep` | loft turned 0.6 |
+|---|---|---|---|
+| that build or check a body | 165 | 797 | 1 |
+| wide over reading: p10, p50, p90, p99, most | 0.0004, 0.003, 0.94, 7.2, 589 | 0, 0.39, 3.0, 16, 28 | 1.14 |
+| narrow over reading | 0, 0.0001, 0.005, 6.1, 553 | 0, 0, 0.18, 2.1, 3.2 | 0.59 |
+| summed: wide, narrow | 0.47, 0.41 | 0.72, 0.19 | 1.14, 0.59 |
+| narrow over 1 | 4.2% of them | 3.8% | |
+
+- **Left out of the table**: a volume's measurement and an embedding, which are questions themselves. `mass_properties` reaches 776 and `projectbox`'s is 4.7; an embedding holds no reading as I drew it, so its ratio has no value.
+- **Where reading is near nothing**: hardly anywhere, in planar models neither, as the checks and the re-read are always there. It is under 1% of the work in 1 operation of the 165 and 5 of the 797. The one is the tour's furthest, a `union` in `budfillet`: 8 faces, reading 0.5 million, 306 million in all.
+- **By faces, these suites do not say.** Their dear operations are on bodies of few faces: narrow searching falls as faces rise.
+
+**A plate drilled** (`plates.py`, `raw/plates.txt`), in millions. The searching is narrow; "neither" is what is left.
+
+| holes | drilled as | faces | in all | first readings | faces again | checks | neither | searching | outermost questions |
+|---|---|---|---|---|---|---|---|---|---|
+| 25, 100, 400, 600 round | one | 56 to 1,206 | 5.9, 76, 1,150, 2,580 | 0.04, 0.5, 8.4, 19 | 3.7, 52, 805, 1,810 | 1.0, 14, 211, 472 | 24, 15, 13, 12% of reading | 0.0001 to 0.002 | 100, 400, 1,600, 2,400 |
+| the same | one a hole | the same | 5.1, 74, 1,150, 2,570 | 0.03, 0.5, 8.3, 19 | 3.4, 51, 800, 1,800 | 0.9, 13, 209, 470 | 19, 14, 13, 12% | 0.0001 to 0.001 | 50, 200, 800, 1,200 |
+| 25, 100, 400, 600 square | one | 106 to 2,406 | 2.4, 27, 394, 875 | 0 | 0.4, 6, 91, 203 | 1.1, 15, 229, 512 | 54, 30, 23, 22% | 0.0001 to 0.003 | 100, 400, 1,600, 2,400 |
+
+- **Reading grows as the square of the faces**, 15 to 16 times for 4 times the holes, as every step reads the whole body again. **Searching grows with the holes**, some 4 operations a hole, and is nothing beside it.
+- **As one operation or as many, the work is the same.** As one, 600 round holes took 12.8 GB of memory at the most, and as many 0.27 GB.
+- If the faces read again were called searching, it would be 3.7 times the reading for round holes and 0.4 for square ones, at 600.
+
+## 8. The same entry, by object or by content
+
+The certification memos and the degree table know an entry by its content, and the readings held on curves and surfaces by the object, a clone being another. **In the case that I built it makes no difference**: a drum of spline walls built twice, bit for bit alike, and both cut by a brick in one scope, counts 194,051,072 by the list, exactly as the one drum cut twice does. So it is in a validity check of two drums, two twisted lofts and two balls. This went through the kernel's doors and not through the evaluator, and no undo was made.
 
 ## What is not sure
 

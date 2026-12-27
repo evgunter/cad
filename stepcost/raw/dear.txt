@@ -1,0 +1,42 @@
+operations of 1.5 billion and more; share of the dearest named question, and of the dearest outermost one
+  13.44 mass_properties answers tour scene:projectbox: volume 100.0%; volume.refine 82.4%; 2 outermost
+  13.06 shell answers loft06 a_twisted_loft_is_shelled: validity 42.6%; volume.reading 14.1%; 3018 outermost
+  3.52 mass_properties answers tour scene:budfillet: volume 100.0%; volume.refine 98.1%; 2 outermost
+  2.63 nary_placed answers tour scene:teapot: validity 8.7%; volume.reading 7.7%; 45527 outermost
+  2.43 sweep_body answers tour scene:projectbox: validity 97.4%; volume.reading 97.3%; 10 outermost
+  2.36 finish answers tour scene:projectbox: validity 100.0%; volume.reading 99.9%; 10 outermost
+  2.09 union answers tour scene:budfillet: section 9.9%; bisect@ssi/exhaust.rs:920 17.1%; 26256 outermost
+dearest that builds or answers, by operation:
+  13.4 mass_properties tour scene:projectbox
+  13.1 shell loft06 a_twisted_loft_is_shelled
+  2.63 nary_placed tour scene:teapot
+  2.43 sweep_body tour scene:projectbox
+  2.36 finish tour scene:projectbox
+  2.09 union tour scene:budfillet
+  1.05 embedded sweep a_lofted_kiss_cut_across_holds_by_the_quadric_at_its_end
+  0.656 subtract tour scene:tiltedcut
+  0.407 measure tour scene:budfillet
+  0.338 split tour scene:projectbox
+  0.292 replace_face_offset sweep a_moved_curved_fitted_cap_builds_where_its_fit_certifies
+  0.231 intersect sweep a_round_loft_cut_at_its_walls_knot_holds_its_halves
+  0.219 classify_shells_of tour scene:tiltedcut
+  0.203 validate_geometric tour scene:tiltedcut
+dearest that answers, named
+  13.4 volume tour scene:projectbox
+  5.56 validity loft06 a_twisted_loft_is_shelled
+  1.05 embedding sweep a_lofted_kiss_cut_across_holds_by_the_quadric_at_its_end
+  0.208 section tour scene:budfillet
+  0.192 offset fit loft06 a_twisted_loft_is_shelled
+dearest that answers, outermost
+  11.1 volume.refine tour scene:projectbox
+  2.36 volume.reading tour scene:projectbox
+  1.05 embedding sweep a_lofted_kiss_cut_across_holds_by_the_quadric_at_its_end
+  0.356 bisect@ssi/exhaust.rs:920 tour scene:budfillet
+  0.192 offset_fit loft06 a_twisted_loft_is_shelled
+  0.0772 bisect@ssi/four.rs:452 loft06 a_twisted_loft_is_shelled
+dearest that answers, innermost
+  11.1 volume.refine tour scene:projectbox
+  2.36 volume.reading tour scene:projectbox
+  1.88 quad@props/quad/trimmed.rs:3513 tour scene:budfillet
+  0.356 bisect@ssi/exhaust.rs:920 tour scene:budfillet
+  0.192 offset_fit loft06 a_twisted_loft_is_shelled

@@ -507,7 +507,7 @@ index 6eb51672a9..c571f4479d 100644
      let mut store = lock();
      if store.0 + size > LARGE_WEIGHTS_MAX {
 diff --git a/crates/geom-core/src/steplog.rs b/crates/geom-core/src/steplog.rs
-index 196e19696f..010d107584 100644
+index 196e19696f..61b56f4e68 100644
 --- a/crates/geom-core/src/steplog.rs
 +++ b/crates/geom-core/src/steplog.rs
 @@ -43,6 +43,11 @@ thread_local! {
@@ -798,7 +798,7 @@ index 196e19696f..010d107584 100644
  fn dir() -> Option<&'static str> {
      static D: OnceLock<Option<String>> = OnceLock::new();
      D.get_or_init(|| std::env::var("STEP_LOG").ok()).as_deref()
-@@ -130,10 +404,33 @@ struct Frame {
+@@ -130,10 +404,46 @@ struct Frame {
      attrs: [(&'static str, u64); ATTRS],
      n_attrs: usize,
      door: bool,
@@ -809,6 +809,8 @@ index 196e19696f..010d107584 100644
      leaf: [u64; LEAVES],
 +    ways: [u64; WAYS],
 +    tally: Tally,
++    /// The raw count at its first charge.
++    first: Option<u64>,
 +}
 +
 +/// What a frame's outermost questions came to: raw, and by the operation's list.
@@ -822,6 +824,17 @@ index 196e19696f..010d107584 100644
 +    reading: [u64; 2],
 +    refine: [u64; 2],
 +    cap: Option<(Name, u64)>,
++    /// What the input fixes: volumes' first readings, faces read once more,
++    /// the structural checks, and a counter's work before its first charge.
++    fixed: [u64; 4],
++    /// Outermost questions outside those, and the ones inside the checks.
++    search: u64,
++    checked: u64,
++    faces: u64,
++}
++fn fixed(name: Name) -> Option<usize> {
++    let Name::Is(n) = name else { return None };
++    ["volume.reading", "volume.rederive", "structural_via"].iter().position(|x| *x == n)
 +}
 +fn mix(a: [u64; 2], b: [u64; 2]) -> [u64; 2] {
 +    [a[0] + b[0], a[1] + b[1]]
@@ -832,7 +845,7 @@ index 196e19696f..010d107584 100644
      f: Frame,
      depth: u32,
      ticks: u64,
-@@ -182,12 +479,19 @@ impl Tracer {
+@@ -182,12 +492,19 @@ impl Tracer {
                  .expect("the log's directory");
              let args: Vec<String> = std::env::args().collect();
              let test = args.iter().skip(1).find(|a| !a.starts_with('-'));
@@ -853,7 +866,7 @@ index 196e19696f..010d107584 100644
              );
              f
          });
-@@ -198,16 +502,39 @@ impl Tracer {
+@@ -198,16 +515,46 @@ impl Tracer {
              let _ = write!(
                  s,
                  "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
@@ -870,6 +883,13 @@ index 196e19696f..010d107584 100644
              s.push('\t');
 +            let x = &f.tally;
 +            let _ = write!(s, "outer={};inside={};", u8::from(f.outer), u8::from(f.inside));
++            if f.kind == 'O' || f.kind == 'U' {
++                let _ = write!(
++                    s,
++                    "reading={};again={};checks={};first={};search={};checked={};most_faces={};",
++                    x.fixed[0], x.fixed[1], x.fixed[2], x.fixed[3], x.search, x.checked, x.faces
++                );
++            }
 +            if x.n + x.named > 0 && f.kind != 'Q' {
 +                let _ = write!(
 +                    s,
@@ -894,7 +914,7 @@ index 196e19696f..010d107584 100644
              s.push('\n');
          }
          let _ = out.write_all(s.as_bytes());
-@@ -255,7 +582,8 @@ impl Tracer {
+@@ -255,7 +602,8 @@ impl Tracer {
  #[derive(Debug)]
  pub struct Q(u32, u64);
  
@@ -904,7 +924,7 @@ index 196e19696f..010d107584 100644
      if dir().is_none() {
          return Q(u32::MAX, 0);
      }
-@@ -263,6 +591,16 @@ fn open(name: Name, cap: u64, scalar: &'static str, door: bool) -> Q {
+@@ -263,6 +611,16 @@ fn open(name: Name, cap: u64, scalar: &'static str, door: bool) -> Q {
      T.try_with(|t| {
          let mut t = t.borrow_mut();
          t.seq += 1;
@@ -921,7 +941,7 @@ index 196e19696f..010d107584 100644
          let (seq, parent) = (t.seq, t.stack.last().map_or(0, |f| f.seq));
          let at = t.stack.len() as u32;
          t.stack.push(Frame {
-@@ -279,7 +617,12 @@ fn open(name: Name, cap: u64, scalar: &'static str, door: bool) -> Q {
+@@ -279,7 +637,13 @@ fn open(name: Name, cap: u64, scalar: &'static str, door: bool) -> Q {
              attrs: [("", 0); ATTRS],
              n_attrs: 0,
              door,
@@ -931,10 +951,11 @@ index 196e19696f..010d107584 100644
              leaf: leaves(),
 +            ways,
 +            tally: Tally::default(),
++            first: None,
          });
          let now = tsc();
          t.paused += now - into;
-@@ -294,19 +637,52 @@ fn open(name: Name, cap: u64, scalar: &'static str, door: bool) -> Q {
+@@ -294,19 +658,52 @@ fn open(name: Name, cap: u64, scalar: &'static str, door: bool) -> Q {
  
  /// Opens a question of `cap`, at `scalar` (a type's name).
  pub fn q(name: &'static str, cap: usize, scalar: &'static str) -> Q {
@@ -990,7 +1011,19 @@ index 196e19696f..010d107584 100644
  }
  
  /// Opens a door of a name made at run time.
-@@ -364,6 +740,45 @@ impl Drop for Q {
+@@ -330,7 +727,10 @@ impl Q {
+         self.on(|f| f.spent = n as u64);
+     }
+     pub fn add(&self, n: usize) {
+-        self.on(|f| f.spent += n as u64);
++        self.on(|f| {
++            f.spent += n as u64;
++            f.first.get_or_insert_with(raw);
++        });
+     }
+     pub fn end(&self, how: &'static str) {
+         self.on(|f| f.end = how);
+@@ -364,6 +764,67 @@ impl Drop for Q {
                  for (a, b) in f.leaf.iter_mut().zip(l) {
                      *a = b.wrapping_sub(*a);
                  }
@@ -1001,14 +1034,36 @@ index 196e19696f..010d107584 100644
 +                    }
 +                    w
 +                });
++                let before = f.first.map_or(ways[0], |x| x).wrapping_sub(f.ways[0]);
 +                for (a, b) in f.ways.iter_mut().zip(ways) {
 +                    *a = b.wrapping_sub(*a);
 +                }
 +                let two = [f.ways[0], f.ways[7]];
 +                let read = matches!(f.name, Name::Is("volume.reading"));
 +                let refined = matches!(f.name, Name::Is("volume.refine"));
++                let held = t.stack.iter().find_map(|f| fixed(f.name));
++                let kind = fixed(f.name);
++                let faces = f.attrs[..f.n_attrs].iter().find(|a| a.0 == "faces").map_or(0, |a| a.1);
++                let counter = matches!(f.name, Name::At(_, _, "counter"));
 +                for up in &mut t.stack {
 +                    let x = &mut up.tally;
++                    if kind == Some(0) {
++                        x.faces = x.faces.max(faces);
++                    }
++                    if let (Some(k), None) = (kind, held) {
++                        x.fixed[k] += two[0];
++                    }
++                    if f.kind == 'Q' && f.outer && kind.is_none() {
++                        match held {
++                            None => {
++                                let first = if counter { before } else { 0 };
++                                x.fixed[3] += first;
++                                x.search += two[0] - first;
++                            }
++                            Some(2) => x.checked += two[0],
++                            Some(_) => {}
++                        }
++                    }
 +                    if f.kind == 'Q' && f.outer {
 +                        x.n += 1;
 +                        x.sum = mix(x.sum, two);
@@ -1036,7 +1091,7 @@ index 196e19696f..010d107584 100644
                  let own = if f.door { f.counted } else { ticks };
                  if let Some(up) = t.stack.last_mut() {
                      up.child += ticks;
-@@ -376,10 +791,14 @@ impl Drop for Q {
+@@ -376,10 +837,14 @@ impl Drop for Q {
                  sum.spent += f.spent;
                  // All of a name's first records, and then ever fewer, each
                  // weighing for those it stands for.
@@ -1348,10 +1403,10 @@ index 1f24405ba9..5b3ff04c4e 100644
  
  /// Both doors' body (module docs). `wall` present ⇔ hollow.
 diff --git a/crates/sweep/tests/stepcost_rows.rs b/crates/sweep/tests/stepcost_rows.rs
-index 498e91782f..22dcec3dbc 100644
+index 498e91782f..0e40da870a 100644
 --- a/crates/sweep/tests/stepcost_rows.rs
 +++ b/crates/sweep/tests/stepcost_rows.rs
-@@ -57,3 +57,62 @@ fn a_twisted_wall_is_fitted() {
+@@ -57,3 +57,182 @@ fn a_twisted_wall_is_fitted() {
          }
      }
  }
@@ -1410,6 +1465,126 @@ index 498e91782f..22dcec3dbc 100644
 +            match m {
 +                Ok(m) => println!("CUT {name} {n} {what} faces {faces} volume {:?} stop {:?}", m.enclosure.volume_bracket(), m.stop),
 +                Err(e) => println!("CUT {name} {n} {what} faces {faces} refused {e:?}"),
++            }
++        }
++    }
++}
++
++/// **A plate drilled**: `n` holes, round or square, as one n-ary operation
++/// and, round, one operation a hole.
++#[test]
++fn a_plate_is_drilled() {
++    use geom_core::Point2;
++    use sweep::test_support as ts;
++    let tol = Tol::witness();
++    for (kind, chain) in [("square", false), ("round", false), ("round", true)] {
++        for (cols, rows) in [(5, 5), (10, 10), (20, 20), (30, 20)] {
++            let n = cols * rows;
++            let how = if chain { "chain" } else { "one" };
++            // `STEP_PLATE=round:one:25` is that plate alone.
++            if std::env::var("STEP_PLATE").is_ok_and(|p| p != format!("{kind}:{how}:{n}")) {
++                continue;
++            }
++            let plate = ts::finished("the plate", ts::block::<f64>(cols as f64, rows as f64, 0.5, tol), tol);
++            let tools: Vec<_> = (0..n)
++                .map(|k| {
++                    let at = Point2::new((k % cols) as f64 + 0.5, (k / cols) as f64 + 0.5);
++                    let tool = if kind == "round" {
++                        ts::cylinder_of_arcs_at(2, 0.25, at, -0.25, 1.0, tol)
++                    } else {
++                        ts::brick::<f64>((at.x - 0.25, at.x + 0.25), (at.y - 0.25, at.y + 0.25), (-0.25, 0.75), tol)
++                    };
++                    ts::finished("a tool", tool, tol)
++                })
++                .collect();
++            let started = std::time::Instant::now();
++            let how = if chain { "chain" } else { "one" };
++            let q = steplog::scene(&format!("plate:{kind}:{how}:{n}"));
++            let built = if chain {
++                let mut held = plate;
++                let mut ok = true;
++                for tool in &tools {
++                    match topo::subtract(&held, tool, tol) {
++                        Ok(topo::BooleanResult::Body(b)) => held = b.body,
++                        _ => ok = false,
++                    }
++                }
++                ok
++            } else {
++                let members: Vec<_> = std::iter::once(&plate)
++                    .chain(&tools)
++                    .enumerate()
++                    .map(|(rank, body)| topo::NaryMember::<f64> { body, rank: rank as _ })
++                    .collect();
++                let run = topo::nary_boolean(topo::NaryOp::Subtract, &members, topo::SweepStrategy::Realized, tol);
++                matches!(run.end, topo::NaryEnd::Built)
++            };
++            drop(q);
++            println!("PLATE {kind} {how} {n} built {built} {:?}", started.elapsed());
++            if started.elapsed().as_secs() > 240 {
++                break;
++            }
++        }
++    }
++}
++
++/// **Two bodies of equal bits**, checked in one operation: one object twice,
++/// and two built apart.
++#[test]
++fn two_equal_bodies_are_checked() {
++    use geom_core::Point2;
++    use profile::test_support::bulge_loop;
++    use sweep::test_support as ts;
++    let tol = Tol::witness();
++    let build = || {
++        let ring = |r: f64| vec![bulge_loop(ts::arc_polygon(4, r, Point2::new(0.0, 0.0)))];
++        let at = |z: f64| profile::SketchPlane::xy_at(geom_core::Point3::new(0.0, 0.0, z));
++        let drum = sweep::loft_body::<f64>(
++            &[ring(1.0), ring(1.3), ring(1.0)],
++            &[at(0.0), at(0.5), at(1.0)],
++            &sweep::LoftMatch::InOrder,
++            2,
++            tol,
++        )
++        .unwrap()
++        .body
++        .into_body();
++        let ball = ts::revolved_about_y(
++            vec![(Point2::new(0.0, -1.0), 1.0), (Point2::new(0.0, 1.0), 0.0)],
++            sweep::Revolution::Full,
++            tol,
++        );
++        [("drum", drum), ("twisted", twisted_lofted(0.3).body.into_body()), ("ball", ball)]
++    };
++    let (a, b) = (build(), build());
++    for ((name, x), (_, y)) in a.iter().zip(&b) {
++        for (how, pair) in [("alone", vec![x]), ("same", vec![x, x]), ("apart", vec![x, y])] {
++            let ok = steplog::within('O', Box::leak(format!("equal:{name}:{how}").into_boxed_str()), "", || {
++                pair.iter().all(|b| topo::validate_geometric(b, tol).is_ok())
++            }, |_| None);
++            println!("EQUAL {name} {how} {ok}");
++        }
++    }
++    // Doors that read what a curve or a surface holds: a cut, a split's
++    // plane being a brick's wall, and a wall moved.
++    for (at, name) in [(0, "drum"), (1, "twisted")] {
++        for what in ["cut", "shell"] {
++            for how in ["alone", "same", "apart"] {
++                // Fresh bodies each time, so that nothing is held at the start.
++                let mut pair = vec![ts::finished("a body", build().into_iter().nth(at).unwrap().1, tol)];
++                if how == "apart" {
++                    pair.push(ts::finished("a body", build().into_iter().nth(at).unwrap().1, tol));
++                }
++                let brick = ts::finished("a brick", ts::brick::<f64>((0.31, 5.0), (-5.0, 5.0), (-1.0, 2.0), tol), tol);
++                let asked = if how == "alone" { vec![0] } else { vec![0, pair.len() - 1] };
++                let ok: Vec<String> = steplog::within('O', Box::leak(format!("equal:{name}:{what}:{how}").into_boxed_str()), "", || {
++                    asked.iter().map(|&k| if what == "cut" {
++                        topo::subtract(&pair[k], &brick, tol).map_or_else(|e| steplog::head(&e), |_| "built".to_owned())
++                    } else {
++                        topo::shell(&pair[k], 0.05, tol, geom_core::test_support::work_factor(1)).map_or_else(|e| steplog::head(&e), |_| "built".to_owned())
++                    }).collect()
++                }, |_| None);
++                println!("EQUAL {name} {what} {how} {ok:?}");
 +            }
 +        }
 +    }

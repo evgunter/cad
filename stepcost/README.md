@@ -1,6 +1,6 @@
 # What a step of each cap costs
 
-Scratch, never merged. `REPORT.md` has the findings and how they were measured, `REPORT-2.md` five more facts on counting in operations, and `caps.md` a row for every
+Scratch, never merged. `REPORT.md` has the findings and how they were measured, `REPORT-2.md` eight more facts on counting in operations, and `caps.md` a row for every
 cap. This page says how to run it again. The brief is the SCALAR program's `what-a-step-of-each-cap-costs.md`.
 
 ```
@@ -20,6 +20,8 @@ doors.py <checkout>              frames the public operations and the questions 
 once.py <warm> <cold> [cold by operation]   a hit charged once a scope, by one number and by a list
 ops.py, named.py <suite>=<dir> …   work by operation; by question that a user would name
 cuts.py <dir>                    one body cut into faces several ways
+reading.py, dear.py <suite>=<dir> …   searching over reading; the dearest operations and questions
+plates.py <dir>                  the drilled plates
 rename.py <named run> <unnamed run>   names a run's files by those of one that asked the same
 ```
 
