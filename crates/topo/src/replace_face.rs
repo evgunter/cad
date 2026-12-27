@@ -5945,17 +5945,14 @@ type PlanarCorner<T> = (Point3<T>, Vec<(EdgeKey, bool, T)>);
 /// wall past those that placed the corner and off it, a held edge it leaves,
 /// or a margin in the band. The candidates along the edges are read there,
 /// and they refuse or part the corner.
-fn planar_corner<'a, T: Decide>(
+fn planar_corner<'a, T: Decide + 'a>(
     body: &Body<T>,
     (group, old): (&[VertexKey], Point3<T>),
     incident: &[Incident<T>],
     (around, movers): (&[SurfaceKey], &[&MovedChart<'_, T>]),
     surface_of: &impl Fn(SurfaceKey) -> &'a Surface<T>,
     (tol, band): (Tol, Band),
-) -> Option<PlanarCorner<T>>
-where
-    T: 'a,
-{
+) -> Option<PlanarCorner<T>> {
     use crate::offset_together::{carried_along, corner_arms, solve_planar_corner};
     if !incident
         .iter()
@@ -6010,7 +6007,8 @@ where
 /// corners, or the line from one to the other
 /// ([`line_of_two_planes`](crate::offset_together::line_of_two_planes)).
 /// The section's own line is placed by a quotient by the planes' sine, so
-/// between near-parallel ones it runs beside the corners.
+/// between near-parallel ones it runs beside the corners. Where it is read to
+/// pass through both it is kept: at an enclosure it is the narrower.
 fn between_its_corners<T: Decide>(
     body: &Body<T>,
     plan: &mut EdgePlan<T>,
@@ -6024,7 +6022,7 @@ fn between_its_corners<T: Decide>(
         return;
     }
     let edge = body.proven_edge(plan.edge);
-    let (Some(old), Curve3::Line(_)) = (edge.certified(), plan.spec.carrier.curve()) else {
+    let (Some(old), Curve3::Line(section)) = (edge.certified(), plan.spec.carrier.curve()) else {
         return;
     };
     let (Curve3::Line(line), [Surface::Plane { frame: a }, Surface::Plane { frame: b }]) =
@@ -6035,11 +6033,17 @@ fn between_its_corners<T: Decide>(
     let (Some(&from), Some(&to)) = (moved.get(&plan.start), moved.get(&plan.end)) else {
         return;
     };
+    let within = |gaps: &[T]| {
+        let gaps = gaps.iter().map(|&gap| (gap, None));
+        matches!(gaps_apart(gaps, tol, band), Ok(None))
+    };
+    if within(&[from, to].map(|p| section.foot(p).distance(p))) {
+        return;
+    }
     let on_both = || {
         let off =
             |frame: &geom::Frame<T>, p: Point3<T>| (p - frame.origin()).dot(frame.axis()).abs();
-        let gaps = [off(a, from), off(b, from), off(a, to), off(b, to)];
-        matches!(gaps_apart(gaps.map(|gap| (gap, None)), tol, band), Ok(None))
+        within(&[off(a, from), off(b, from), off(a, to), off(b, to)])
     };
     let at = old.carrier().eval(old.params().0);
     let line = crate::offset_together::line_of_two_planes(*line, at, (from, to), on_both, band);

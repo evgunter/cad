@@ -1487,7 +1487,7 @@ mod scope_walks {
 mod corner_solve {
     #![allow(clippy::expect_used, clippy::panic)]
 
-    use super::{CornerMiss, line_of_two_planes, solve_planar_corner};
+    use super::{CornerMiss, carried_along, line_of_two_planes, solve_planar_corner};
     use geom_core::{Band, Point3, Tol, UnitVec3, Vec3};
 
     /// Two walls bent by `lean`, turned off the axes, and a cap: their unit
@@ -1536,6 +1536,44 @@ mod corner_solve {
             }
         }
     }
+
+    /// **A corner goes along the edge that stays, by what its own wall
+    /// moves**: the bend's two walls hold the edge they share, and a leaning
+    /// cap moves. The corner stays on the edge at any bend, to a roundoff. A
+    /// plane that does not hold the edge is refused, and so is a cap that the
+    /// edge runs in. Red where the point is placed by the walls' own crossing.
+    #[test]
+    fn a_corner_goes_along_the_edge_that_stays() {
+        let eps = Tol::witness().eps();
+        let band = Band::linear(Tol::witness()).expect("the witness band");
+        let arms = [geom_core::test_support::fixture_lever(1.0)];
+        let before = Point3::new(10.0, -20.0, 15.0);
+        for lean in [40.0 * eps, 1e4 * eps, 1.0] {
+            let ([a, b, along], cap) = bend(lean);
+            let go = |planes: &[_]| carried_along(before, along, planes, &arms, band);
+            let Ok(placed) = go(&[(cap, 0.1), (a, 0.0), (b, 0.0)]) else {
+                panic!("lean {lean:e}: the walls hold the edge");
+            };
+            let (moved, along) = (placed - before, along.get());
+            let off = (moved - along * moved.dot(along)).norm();
+            assert!(off < 1e-13, "lean {lean:e}: {off:e} off the edge");
+            let by = moved.dot(cap.get());
+            assert!((by - 0.1).abs() < 1e-13, "lean {lean:e}: moved by {by}");
+            assert!(matches!(
+                go(&[(cap, 0.1), (a, 0.0), (b, 200.0 * eps)]),
+                Err(CornerMiss::NotConcurrent)
+            ));
+            assert!(matches!(
+                go(&[(a, 0.1), (cap, 0.0), (b, 0.0)]),
+                Err(CornerMiss::Unresolved)
+            ));
+            assert!(matches!(
+                go(&[(cap, 0.1), (a, 0.0)]),
+                Err(CornerMiss::TooFewPlanes)
+            ));
+        }
+    }
+
     /// **An edge whose corners pass each other runs backwards on its new line
     /// too**, for the doors to refuse
     /// ([`crate::replace_face::corners_in_order`]): with the far corner a

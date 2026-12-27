@@ -2864,7 +2864,8 @@ struct Rim<T: geom_core::Real> {
 /// They are only decided more than a band apart, so the cross is taken of
 /// unit vectors ([`UnitVec3::cross`](geom_core::UnitVec3::cross)): taken of
 /// two vectors it is tilted by a roundoff over the caps' sine, and
-/// `VertexGlueRead::NodeCapLine` reads which way it runs.
+/// `VertexGlueRead::NodeCapLine` reads which way it runs. A cap's normal is its
+/// plane's stored axis, which `UnitVec3::along` answers bit for bit.
 fn caps_line_of<T: geom_core::Real>(a: Vec3<T>, b: Vec3<T>) -> Vec3<T> {
     let [a, b] = [a, b].map(geom_core::UnitVec3::along);
     a.cross(b).normalize()
@@ -6867,7 +6868,8 @@ mod tests {
             let mut way = || Vec3::new(draw(), draw(), draw()).normalize();
             let (a, across) = (way(), way());
             let across = across.cross(a).normalize();
-            let (a, b) = (a, (a + across * 3e-10).normalize());
+            // As a plane stores them.
+            let [a, b] = [a, a + across * 3e-10].map(|v| geom_core::UnitVec3::along(v).get());
             // Their line is `a × across`, and the node's normal is square to
             // it but for a lean both ways about it.
             let line = a.cross(across).normalize();

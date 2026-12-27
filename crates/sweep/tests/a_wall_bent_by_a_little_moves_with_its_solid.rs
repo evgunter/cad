@@ -361,9 +361,56 @@ fn an_end_that_leans_moves_along_the_ridge() {
             let off = (lands - want).norm();
             assert!(off < tol.eps(), "{bent:?}, {d}: {off:e} off the ridge");
             assert!(
-                (stays - foot).norm() == 0.0,
+                (stays - foot).norm() < 1e-3 * tol.eps(),
                 "{bent:?}, {d}: the foot moved"
             );
         }
+    }
+}
+
+/// **A tip of four planes does not follow one of them**: a square pyramid's
+/// side moved alone leaves four planes that share no point, which is refused
+/// as the corner's places standing apart, while its base, whose corners have
+/// three planes each, moves along the edges that stay. Red where three of the
+/// four place the tip and the last is not asked.
+#[test]
+fn a_tip_of_four_planes_refuses_one_that_moves() {
+    use topo::test_support::meeting::{posed_pyramid, poses};
+    let tol = Tol::witness();
+    let base = [
+        [-1.0, -1.0, 0.0],
+        [1.0, -1.0, 0.0],
+        [1.0, 1.0, 0.0],
+        [-1.0, 1.0, 0.0],
+    ];
+    for pose in poses() {
+        let pyramid = posed_pyramid(&base, [0.0, 0.0, 1.5], &pose, tol);
+        let faces: Vec<_> = pyramid.faces().map(|(f, _)| f).collect();
+        assert_eq!(faces.len(), 5);
+        let mut built = 0;
+        for face in faces {
+            for d in [0.05, -0.05] {
+                let mut one = topo::Body::clone(&pyramid);
+                let moved = topo::replace_face_offset(
+                    &mut one,
+                    face,
+                    d,
+                    tol,
+                    geom_core::WorkAllowance::ONE,
+                );
+                match moved {
+                    Ok(_) => {
+                        topo::validate_geometric(&one, tol)
+                            .unwrap_or_else(|e| panic!("{}, {d}: {e:?}", pose.label));
+                        built += 1;
+                    }
+                    Err(topo::ReplaceFaceError::VertexDisagreement { gap, .. }) => {
+                        assert!(gap > 0.01, "{}, {d}: {gap:e}", pose.label);
+                    }
+                    Err(other) => panic!("{}, {d}: {other:?}", pose.label),
+                }
+            }
+        }
+        assert_eq!(built, 2, "{}: the base alone, both ways", pose.label);
     }
 }

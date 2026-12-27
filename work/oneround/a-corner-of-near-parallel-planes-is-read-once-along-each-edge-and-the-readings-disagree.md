@@ -2,10 +2,12 @@
 id: a-corner-of-near-parallel-planes-is-read-once-along-each-edge-and-the-readings-disagree
 kind: issue
 title: A bent wall moved alone is refused: its corner is read once along each edge, and between near-parallel planes the readings part
-status: open
+status: closed
+branch: oneround/one-face-corner
 opened: 2026-12-27
 priority: P1
 cost: M
+closed: 2026-12-27
 ---
 
 `replace_face_offset` (`crates/topo/src/replace_face.rs`, `solve_corners`)
