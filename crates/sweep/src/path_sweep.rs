@@ -438,7 +438,7 @@ impl PathSweepError {
                 let rim = format!(
                     "the rim where loop {loop_index} segment {segment_index}'s wall meets a cap"
                 );
-                swept::sliver_text(f, &rim, *escalation, at)
+                swept::sliver_text(f, &rim, *escalation, None, at)
             }
             Self::SmoothJoinRefuted { edge, mixed } => write!(
                 f,
@@ -508,7 +508,7 @@ impl<T: Decide + topo::AtRestPolicy> Slab<T> {
         match &self.sweep {
             SlabSweep::Line { .. } => PathSweepError::Line {
                 leg,
-                source: extrude::join_refused(edge, loop_index, vertex_index, refusal),
+                source: extrude::join_refused(edge, (loop_index, vertex_index), None, refusal),
             },
             SlabSweep::Turn(_) => PathSweepError::Turn {
                 leg,

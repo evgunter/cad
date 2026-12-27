@@ -4954,8 +4954,10 @@ enum OneOperand {
 ///   where the other operand filled the gap between them and was
 ///   consumed: their seam ([`OneOperand::Gap`]). So is one along a seam of
 ///   a cut's fused tool.
-/// - One along an edge of a fused tool that nothing tells of the tool
-///   refuses there ([`SeamSidesShape::FusedToolEdge`]).
+/// - One between distinct faces along an edge of a fused tool that nothing
+///   tells of the tool, lying within no rim, refuses there
+///   ([`SeamSidesShape::FusedToolEdge`]), whether or not the faces share an
+///   edge elsewhere.
 /// - Pieces of one face (`shared`) lying off its rims are pieces the
 ///   output stage's merge left apart (a group it skipped,
 ///   `topo`'s `finish_output`), which a correct result holds and no rule
@@ -4982,15 +4984,19 @@ fn one_operand_chord<T: Decide>(
         {
             Ok(OneOperand::Gap)
         }
+        RimPick::Off | RimPick::NoRim(_) | RimPick::Several(_)
+            if gaps == Gaps::Untold && shared.is_none() =>
+        {
+            Err(NamingError::UnsupportedSeamSides {
+                edge: chord,
+                shape: SeamSidesShape::FusedToolEdge,
+            })
+        }
         RimPick::Off => match shared {
             Some(face) => Err(NamingError::ChordOffRim {
                 edge: chord,
                 node: op.node,
                 face,
-            }),
-            None if gaps == Gaps::Untold => Err(NamingError::UnsupportedSeamSides {
-                edge: chord,
-                shape: SeamSidesShape::FusedToolEdge,
             }),
             None => unreachable!(
                 "chord {chord:?} between distinct faces of operand {:?} lies off the one rim each \

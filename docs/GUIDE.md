@@ -646,7 +646,9 @@ else:
 **A section carried along a screw is a spring or a threaded rod.**
 `SweepMotion.screw(stance, climb, turns)` turns the section about an axis
 as it rises along it, `climb` for each turn. A positive climb is a
-right-handed screw, and a negative one is left-handed. The stance is the
+right-handed screw, and a negative one is left-handed. In place of `turns`,
+`length=` says how long the body is along the axis, and stays so when the
+climb changes. The stance is the
 axis and how the section stands to it:
 
 - `ScrewStance.beside(axis)` is a closed profile beside the axis, a
@@ -693,7 +695,7 @@ climb = (
     .end()
 )
 thread = doc.insert(Node.path(climb))
-rod = doc.insert(Node.sweep(thread, SweepMotion.screw(ScrewStance.around(axis), 1 * mm, 5)))
+rod = doc.insert(Node.sweep(thread, SweepMotion.screw(ScrewStance.around(axis), 1 * mm, length=5 * mm)))
 assert math.pi * 2.459**2 * 5 < volume(rod) < math.pi * 3**2 * 5
 
 # Climbing no more than the wire is tall, one turn runs into the next.

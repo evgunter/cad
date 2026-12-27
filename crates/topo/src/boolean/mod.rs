@@ -276,6 +276,8 @@ pub use slit::EdgeInFaceGap;
 mod standing_rows;
 pub mod tables;
 #[cfg(test)]
+mod tool_region_rows;
+#[cfg(test)]
 mod torn_hop_rows;
 pub mod trace;
 pub(crate) mod vtxfac;
@@ -3397,8 +3399,8 @@ impl<T: crate::props::AtRestPolicy> GluedPairs<T> {
     fn index(decls: &Glue<T>, verified: VerifiedGlue<T>) -> Self {
         // Both directions for a verified one-carrier pair (one carrier:
         // each lies ON the other) and for a tangency along a line or a
-        // coaxial circle (the witness lane's kinds, plane × cylinder along
-        // a ruling and parallel cylinders, and a coaxial pair tangent
+        // coaxial circle (the witness lane's kinds, plane × cylinder of
+        // either section along a ruling and parallel cylinders, and a coaxial pair tangent
         // along a parallel, each lie in one closed side of the other —
         // the lane's own contract in `geom_brep::tangent_locus`). A
         // tangency along a rim gives each direction its kinds certify
@@ -3632,7 +3634,8 @@ impl<T: crate::props::AtRestPolicy> GluedPairs<T> {
     /// as a carrier: every point where the two faces' carriers meet, each
     /// carrier in one closed side of the other ([`Self::cover`]), so an
     /// edge on one meets the other exactly where it meets this curve: a
-    /// line (a plane and a cylinder, or two parallel cylinders, meet along
+    /// line (a plane and a cylinder of either section, or two parallel
+    /// cylinders, meet along
     /// their tangent ruling alone) or a circle (coaxial surfaces of
     /// revolution meet where their meridian profiles touch, once, swept
     /// about the axis, [`geom_brep::coaxial_tangent`]). Exactly, not within the
@@ -7319,7 +7322,7 @@ impl BooleanError {
             Self::CurvedBooleanUnsupported { kind, .. } => write!(
                 f,
                 "the Boolean cannot yet work out where one solid's {} face meets the \
-                 face of the other solid it runs into: that pairing of faces is not \
+                 other solid's face it runs into: that pairing of faces is not \
                  supported yet. {}",
                 kind.word(),
                 meeting_recourse(kind.word()),
@@ -8777,13 +8780,7 @@ pub fn sweep_traces_with_pad<T: Decide + Bounds + crate::props::AtRestPolicy>(
     let verified = verify_glued_contacts(a_operand, b_operand, decls, band)?;
     let (sections, _) = glue::section_door(&over_a, &over_b, decls, T::ssi_lane(), band);
     let declared = GluedPairs::build(decls, verified, a_operand, b_operand, sections, band)?;
-    reduce::gate_operand_pairs(
-        a_operand,
-        b_operand,
-        &declared,
-        band,
-        reduce::boolean_arm_exists,
-    )?;
+    reduce::gate_operand_pairs(a_operand, b_operand, &declared, band, reduce::wants_an_arm)?;
     reduce::gate_maximal_faces(a_operand, Operand::A, band, tol)?;
     reduce::gate_maximal_faces(b_operand, Operand::B, band, tol)?;
 
@@ -8848,13 +8845,7 @@ pub fn sweep_split(
 > {
     let band = Band::linear(tol)?;
     let declared = GluedPairs::default();
-    reduce::gate_operand_pairs(
-        a_operand,
-        b_operand,
-        &declared,
-        band,
-        reduce::boolean_arm_exists,
-    )?;
+    reduce::gate_operand_pairs(a_operand, b_operand, &declared, band, reduce::wants_an_arm)?;
     reduce::gate_maximal_faces(a_operand, Operand::A, band, tol)?;
     reduce::gate_maximal_faces(b_operand, Operand::B, band, tol)?;
     let mut a = a_operand.clone();
@@ -8899,13 +8890,7 @@ pub fn sweep_records(
 ) -> Result<(ReductionContacts, [usize; 4]), BooleanError> {
     let band = Band::linear(tol)?;
     let declared = GluedPairs::default();
-    reduce::gate_operand_pairs(
-        a_operand,
-        b_operand,
-        &declared,
-        band,
-        reduce::boolean_arm_exists,
-    )?;
+    reduce::gate_operand_pairs(a_operand, b_operand, &declared, band, reduce::wants_an_arm)?;
     reduce::gate_maximal_faces(a_operand, Operand::A, band, tol)?;
     reduce::gate_maximal_faces(b_operand, Operand::B, band, tol)?;
     let mut a = a_operand.clone();
@@ -9126,13 +9111,7 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
     let (sections, rows) = glue::section_door(a_indexed, b_indexed, decls, T::ssi_lane(), band);
     verified.coincidences.extend(rows);
     let declared = GluedPairs::build(decls, verified, a_operand, b_operand, sections, band)?;
-    reduce::gate_operand_pairs(
-        a_operand,
-        b_operand,
-        &declared,
-        band,
-        reduce::boolean_arm_exists,
-    )?;
+    reduce::gate_operand_pairs(a_operand, b_operand, &declared, band, reduce::wants_an_arm)?;
     let mut coincident: Vec<SettledPair> = declared.settled(a_operand, b_operand).collect();
     coincident.sort_by_key(|p| (p.a, p.b));
     coincident.dedup();
@@ -10750,8 +10729,8 @@ pub(in crate::boolean) struct JunctionRim<T: Real> {
 /// carriers, glue, and as what.
 ///
 /// 1. **The witness locus.** The DEV-1 closed-form line where it
-///    derives ([`geom_brep::tangent_locus`]: plane×cylinder along a
-///    ruling, parallel cylinders); a definitely-apart or crossing pair
+///    derives ([`geom_brep::tangent_locus`]: plane×cylinder of either section
+///    along a ruling, parallel cylinders); a definitely-apart or crossing pair
 ///    is not tangent. Elsewhere, the rim circle the two faces both end
 ///    on ([`crate::rim_wedge::shared_rim`]); where there is none, the
 ///    circle a coaxial pair's pose reading certifies
@@ -10854,8 +10833,13 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
             geom_brep::TangentLocusError::NotTangent { .. }
             | geom_brep::TangentLocusError::NoMeeting,
         ) => return Err(NotTangent),
-        // The glue door asks it of no such pair ([`glue::ruled`]).
-        Err(geom_brep::TangentLocusError::Unread { .. }) => return Err(Unsupported),
+        // A touch may stand there that no arm read, as where two walls touch
+        // along one ruling and cross along others: not glued would be "no
+        // touch". Today the glue door asks it of no such pair
+        // ([`glue::ruled`]).
+        Err(geom_brep::TangentLocusError::Unread { .. }) => {
+            return Err(Refused(BooleanError::TangencyUnsupported));
+        }
         Err(geom_brep::TangentLocusError::Unsupported { crossed, .. }) => {
             // An UNDECIDABLE rim identity escalates typed rather than
             // reading as "no rim here": only the second means the
@@ -11539,8 +11523,9 @@ fn validate_declarations<T: geom_brep::ScalarLanes>(
     // carrier the classification's certified ladder describes, its
     // `INVENTORY`, or be one of two spline faces declared one carrier,
     // which the face-pair door reads on their nets and refuses where they
-    // do not settle it (`contact_verify`), or be a point touch a fold
-    // step was given. Kinds outside it refuse typed
+    // do not settle it (`contact_verify`), or one of two tangent along a
+    // ruling, which the witness lane reads (`glue::ruled`), or be a point
+    // touch a fold step was given. Kinds outside it refuse typed
     // at this door; undeclared touching refuses forever at the
     // classification frontiers — the door only widens what a VERIFIED
     // declaration can unlock. Per-class
@@ -11561,8 +11546,8 @@ fn validate_declarations<T: geom_brep::ScalarLanes>(
             .map(|f| f.expect_described().kind())
             .ok_or_else(|| bad(operand, "declared face key does not resolve"))
     };
-    let inventory_face = |kind, operand, glued_splines| -> Result<(), BooleanError> {
-        if geom_brep::carrier_eq::in_inventory(kind) || glued_splines {
+    let inventory_face = |kind, operand, read_elsewhere| -> Result<(), BooleanError> {
+        if geom_brep::carrier_eq::in_inventory(kind) || read_elsewhere {
             Ok(())
         } else {
             Err(bad(operand, geom_brep::carrier_eq::OUTSIDE_REST_INVENTORY))
@@ -11593,8 +11578,12 @@ fn validate_declarations<T: geom_brep::ScalarLanes>(
         if matches!(pair.given(), Some(GivenDecision::PointTouch { .. })) {
             continue;
         }
-        inventory_face(kinds.0, Operand::A, glued_splines)?;
-        inventory_face(kinds.1, Operand::B, glued_splines)?;
+        // A tangency along a ruling is read by the witness lane, which
+        // holds a kind the ladder does not: an elliptic cylinder.
+        let glued_ruling = !class.is_one_carrier() && glue::ruled(kinds);
+        let read_elsewhere = glued_splines || glued_ruling;
+        inventory_face(kinds.0, Operand::A, read_elsewhere)?;
+        inventory_face(kinds.1, Operand::B, read_elsewhere)?;
     }
     validate_carried(a, &decls.records_a, Operand::A)?;
     validate_carried(b, &decls.records_b, Operand::B)
