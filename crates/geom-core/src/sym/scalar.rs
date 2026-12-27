@@ -1055,7 +1055,7 @@ impl<T: Decide> Sym<T> {
 /// margin is read at one point of the box before the tier is asked**
 /// ([`point`](super::point)): an enclosure there that excludes 0 proves it no identity
 /// over the box, and the identity test is asked nothing. The read door
-/// below still reads such a margin over a box, its normal form included
+/// below still reads such a margin over a box, its forms included
 /// (a non-identity, whose sign is to be had); where it is shut or
 /// leaves the margin unsettled, the numeric reading is the answer
 /// (ERROR-DESIGN E12). A reading that holds 0, or declines, leaves the

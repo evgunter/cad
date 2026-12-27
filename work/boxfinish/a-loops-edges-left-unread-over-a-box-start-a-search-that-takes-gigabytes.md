@@ -2,7 +2,7 @@
 id: a-loops-edges-left-unread-over-a-box-start-a-search-that-takes-gigabytes
 kind: issue
 title: A loop's line and tangent arc left unread over a box start a nested search that takes gigabytes, so an L whose fillet radius moves kills the process once cut
-status: open
+status: dispatched
 opened: 2026-12-25
 priority: P1
 cost: H
