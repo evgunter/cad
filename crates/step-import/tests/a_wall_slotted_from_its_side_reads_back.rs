@@ -6,10 +6,14 @@
 //! above the other, so they run against the way a wall's lower and upper
 //! rim do, and say nothing of which way the face is wound. The same file
 //! with the wall stated inside out is refused.
+//!
+//! Beside it, a cone tip whose base is cut in a step, whose two rims run
+//! the same way round, and a whole frustum with slanted ends, whose wall
+//! holds the apex where it is stated inside out.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::{Affine3, Band, Point2, Point3, Tol, UnitVec3, Vec3};
-use step_import::{ImportOptions, StepImport, import_step};
+use step_import::{ImportOptions, StepImport, StepImportError, import_step};
 use sweep::Revolution;
 use sweep::test_support as ts;
 use topo::splitting::{SplitPart, SplitPlane, split};
@@ -22,16 +26,12 @@ fn tol() -> Tol {
 }
 
 /// The polygon turned about `y` through `turn`, starting at azimuth `from`.
-fn turned(poly: &[(f64, f64)], from: f64, turn: f64) -> AtRestBody<f64> {
+fn turned(poly: &[(f64, f64)], from: f64, turn: Revolution<f64>) -> AtRestBody<f64> {
     let verts = poly
         .iter()
         .map(|&(x, y)| (Point2::new(x, y), 0.0))
         .collect();
-    let body = at_rest(&ts::revolved_about_y(
-        verts,
-        Revolution::Partial(turn),
-        tol(),
-    ));
+    let body = at_rest(&ts::revolved_about_y(verts, turn, tol()));
     let by = Affine3::rotation_about_axis(Point3::origin(), Vec3::new(0.0, 1.0, 0.0), from);
     at_rest(&topo::transform_rigid(&body, &geom_core::test_support::rigid(&by, tol())).unwrap())
 }
@@ -94,6 +94,28 @@ fn one_wall_inverted(text: &str, surface: &str) -> Vec<String> {
         .collect()
 }
 
+fn read(text: &str) -> Result<StepImport, StepImportError> {
+    import_step(text, &ImportOptions::default(), tol())
+}
+
+/// `native`'s file, once it has come back with its counts and its volume.
+fn comes_back(what: &str, native: &Body<f64>) -> String {
+    let options = step_export::StepOptions::default();
+    let text = step_export::step_string(&at_rest(native), &options, tol()).unwrap();
+    let body = match read(&text) {
+        Ok(StepImport::Solid { body, .. }) => body.into_body(),
+        Ok(other) => panic!("{what}: one solid: {other:?}"),
+        Err(e) => panic!("{what}: imports: {}", e.render()),
+    };
+    assert_eq!(arena_census(&body), arena_census(native), "{what}: census");
+    let ((got, pad), (want, native_pad)) = (measured(&body), measured(native));
+    assert!(
+        (got - want).abs() <= pad + native_pad + 1e-9 * want,
+        "{what}: volume {got} ± {pad} against the native {want} ± {native_pad}"
+    );
+    text
+}
+
 #[test]
 fn a_wall_slotted_from_its_side_reads_back() {
     const TURN: f64 = 5.0;
@@ -121,37 +143,29 @@ fn a_wall_slotted_from_its_side_reads_back() {
             2.5,
         ),
     ] {
-        let whole = cut_obliquely(&turned(outline, 0.0, TURN));
-        let slot = turned(&[(x0, 1.2), (x1, 1.2), (x1, 1.8), (x0, 1.8)], from, 2.8);
+        let whole = cut_obliquely(&turned(outline, 0.0, Revolution::Partial(TURN)));
+        let slot = turned(
+            &[(x0, 1.2), (x1, 1.2), (x1, 1.8), (x0, 1.8)],
+            from,
+            Revolution::Partial(2.8),
+        );
         let native = match topo::subtract(&whole, &slot, tol()).unwrap() {
             BooleanResult::Body(r) => (*r.body).clone(),
             other => panic!("{what}: a slot leaves a body: {other:?}"),
         };
-        let options = step_export::StepOptions::default();
-        let text = step_export::step_string(&at_rest(&native), &options, tol()).unwrap();
-        let read = |text: &str| import_step(text, &ImportOptions::default(), tol());
+        let text = comes_back(what, &native);
 
-        let body = match read(&text) {
-            Ok(StepImport::Solid { body, .. }) => body.into_body(),
-            Ok(other) => panic!("{what}: one solid: {other:?}"),
-            Err(e) => panic!("{what}: imports: {}", e.render()),
-        };
-        assert_eq!(arena_census(&body), arena_census(&native), "{what}: census");
-        let ((got, pad), (want, native_pad)) = (measured(&body), measured(&native));
-        assert!(
-            (got - want).abs() <= pad + native_pad + 1e-9 * want,
-            "{what}: volume {got} ± {pad} against the native {want} ± {native_pad}"
-        );
-
-        // The slotted wall is refused by the at-rest gate, and the slot's
-        // own round side, a rectangle, before a body is built.
+        // A slotted cylinder wall is refused by the at-rest gate. A cone's
+        // holds its apex then, and it and the slot's own round side, a
+        // rectangle, are refused before a body is built.
         let (gate, early) = ("a curved face is inside-out", "ORIENTATION-INVERTED");
         let refusals: Vec<String> = one_wall_inverted(&text, surface)
             .iter()
             .map(|t| read(t).expect_err("a wall stated inside out").render())
             .collect();
         assert!(
-            refusals.iter().any(|r| r.contains(gate))
+            (surface == cone || refusals.iter().any(|r| r.contains(gate)))
+                && !refusals.is_empty()
                 && refusals
                     .iter()
                     .all(|r| r.contains(gate) || r.contains(early)),
@@ -162,6 +176,53 @@ fn a_wall_slotted_from_its_side_reads_back() {
         assert!(
             read(&turned_out).is_err(),
             "{what}: the whole solid inside out"
+        );
+    }
+}
+
+/// The step's two rims stand at different levels, the apex below both, and
+/// run the same way round, so neither is the wall's lower rim nor its
+/// upper one.
+#[test]
+fn a_cone_tip_with_a_stepped_base_reads_back() {
+    let tip = turned(&[(0.0, 0.0), (1.0, 0.0), (0.0, 3.0)], 0.0, Revolution::Full);
+    let step = turned(
+        &[(0.0, -0.5), (2.0, -0.5), (2.0, 0.5), (0.0, 0.5)],
+        0.4,
+        Revolution::Partial(2.8),
+    );
+    let native = match topo::subtract(&tip, &step, tol()).unwrap() {
+        BooleanResult::Body(r) => (*r.body).clone(),
+        other => panic!("a step leaves a body: {other:?}"),
+    };
+    let text = comes_back("a stepped tip", &native);
+    for inverted in one_wall_inverted(&text, "CONICAL_SURFACE(") {
+        let e = read(&inverted).expect_err("a wall stated inside out");
+        assert!(
+            e.render().contains("a curved face is inside-out")
+                || e.render().contains("ORIENTATION-INVERTED"),
+            "{}",
+            e.render()
+        );
+    }
+}
+
+/// Stated inside out, the wall is all of the cone but itself, its apex
+/// with it, and is refused as inverted and not for the wrap edge that a
+/// face holding its apex owes.
+#[test]
+fn a_whole_frustum_with_slanted_ends_stated_inside_out_says_so() {
+    let frustum = [(0.0, 0.0), (1.3, 0.0), (0.7, 3.0), (0.0, 3.0)];
+    let native = cut_obliquely(&turned(&frustum, 0.0, Revolution::Full));
+    let text = comes_back("a frustum with slanted ends", &native);
+    let inverted = one_wall_inverted(&text, "CONICAL_SURFACE(");
+    assert!(!inverted.is_empty(), "a cone wall to turn over");
+    for text in inverted {
+        let e = read(&text).expect_err("a wall stated inside out");
+        assert!(
+            e.render().contains("ORIENTATION-INVERTED cone wall face"),
+            "{}",
+            e.render()
         );
     }
 }

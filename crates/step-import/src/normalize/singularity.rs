@@ -344,11 +344,24 @@ fn inverted(id: u64) -> StepImportError {
     }
 }
 
+fn unbounded_cone(id: u64) -> StepImportError {
+    StepImportError::Topology {
+        id,
+        what: "an ORIENTATION-INVERTED cone wall face: its stated same_sense puts its \
+               material outside its outer bound, which does not go round the cone's axis, so \
+               the face would run past the apex and on without end, and the solid it \
+               describes is inside out. Import returns certified bodies, so the refusal \
+               fires here, before any body exists",
+    }
+}
+
 /// The disposition the face `fi` owes, if any (module docs): the first
 /// singular point, in the kernel's order, that the kernel's reading
 /// places inside an edge or inside the face. A wrap tip the file states
 /// (a valence-1 vertex the face walks its one edge out and back to) owes
-/// none, and refuses where the face's material does not hold it.
+/// none, and refuses where the face's material does not hold it. A cone
+/// face that holds its apex by being everything outside its bound refuses
+/// as inverted.
 fn scan(solid: &SolidSpec, fi: usize, read: &Read) -> Result<Option<Action>, StepImportError> {
     let face = &solid.faces[fi];
     let Some(chart) = Chart::of(solid.surface_of(face)) else {
@@ -403,7 +416,12 @@ fn scan(solid: &SolidSpec, fi: usize, read: &Read) -> Result<Option<Action>, Ste
                     point: crate::signed_zero::plus_zero_point(located.point),
                 }));
             }
-            Lies::Interior => return Ok(Some(Action::Interior { fi, k })),
+            Lies::Interior => {
+                if everything_outside_its_bound(solid, fi, chart, read) {
+                    return Err(unbounded_cone(face.id));
+                }
+                return Ok(Some(Action::Interior { fi, k }));
+            }
             Lies::Outside => {}
         }
     }
@@ -519,6 +537,29 @@ fn holds(
         read.band(),
     )
     .map_err(|why| read.unread(why, face.id))
+}
+
+/// Whether face `fi`, which holds its cone's apex, is all of the cone
+/// outside its outer loop, and so has no end: a loop about the apex goes
+/// round the axis, and one that does not bounds a disc off the apex.
+fn everything_outside_its_bound(solid: &SolidSpec, fi: usize, chart: Chart, read: &Read) -> bool {
+    let outer = solid.faces[fi]
+        .loops
+        .iter()
+        .position(|lp| lp.role == crate::entities::BoundRole::Outer);
+    let (Chart::Cone { .. }, Some(outer), Ok(inverse)) =
+        (chart, outer, ChartInverse::of(&chart.surface()))
+    else {
+        return false;
+    };
+    let points = home::singular_points(&chart.surface());
+    home::walk_loop(
+        &inverse,
+        &points,
+        &image_edges(solid, fi)[outer],
+        read.band(),
+    )
+    .is_some_and(|walk| walk.winding() == 0)
 }
 
 /// The nappe face `fi`'s outer loop runs on, `±1`, read off its walk

@@ -151,9 +151,10 @@ pub(crate) fn normalize_shell(
     let chart_band = Some(file.band());
     crate::knot_split::split_c0_knots(solid, file, mint, sink)?;
     band_seam(solid, file, mint, sink)?;
-    // The walls' orientation is read first: an inverted cone wall holds
-    // its apex on the side its bit claims, and is refused as inverted,
-    // not cut.
+    // The walls' orientation is read first. An inverted cone wall this
+    // leaves, its outer loop no rectangle, holds its apex on the side its
+    // bit claims, and the singularity pass refuses it as inverted before
+    // it cuts.
     wall_inversion(solid, chart_band)?;
     singularity::singularity_vertices(solid, file, mint, sink)
 }
@@ -699,8 +700,9 @@ fn seam_vertex_on_loop(
 /// **The cylinder/cone wall orientation cross-check** (M6-6 rider, the
 /// torus check's pattern, read-only): a lateral face bounded by two
 /// rims whose stated `same_sense` disagrees with the winding of its
-/// own loop ([`geom_brep::PolygonOrientation::of_face`]) describes an inside-out solid. Adoption would carry the
-/// disagreement into a body verbatim (sense and traversal both copied)
+/// own loop ([`geom_brep::PolygonOrientation::of_face`]) describes an
+/// inside-out solid. Adoption would carry the disagreement into a body
+/// verbatim (sense and traversal both copied)
 /// and the kernel's tier-3 curved sense gate (check 6,
 /// `CurvedSenseInverted`) would refuse that body — but import returns
 /// certified bodies, so the honest surfacing is the whole-torus
@@ -711,14 +713,18 @@ fn seam_vertex_on_loop(
 /// its fundamental polygon: each rim's chart-`u` direction is sampled
 /// through the kernel's own chart inverse, and the CCW boundary of a
 /// chart rectangle traverses its low-`v` rim in `+u` (the high-`v` one
-/// in `−u`). A winding that is its sense's is right-side-out; both ISO encodings
-/// (`.T.` CCW / `.F.` CW) adopt, the two inverted ones refuse. Scope
+/// in `−u`). A winding that agrees with the sense is right-side-out; both
+/// ISO encodings (`.T.` CCW / `.F.` CW) adopt, the two inverted ones
+/// refuse. Scope
 /// is bounded to the shape the reading is exact on, a chart rectangle:
 /// a cylinder/cone face whose outer loop is generators and exactly two
 /// distinct rims, at distinct levels, with opposite `u`-directions. Two
 /// arcs beside any other edge may be the floor and ceiling of a slot
 /// between obliquely cut ends, which run the opposite way to a lower and
-/// an upper rim. Anything but a rectangle (that wall, one-rim caps,
+/// an upper rim. Two rims that run the same way go round the axis
+/// together, the steps of a cone tip's base: the wall is on one side of
+/// both, and neither is its lower or upper rim. Anything but a rectangle
+/// (those walls, one-rim caps,
 /// unreadable charts, partial walls whose rims agree in direction) is
 /// left for the kernel's own ladder — which catches the CIRCLE-rimmed
 /// analytic class from below (executed on a three-rim wall), and reads
