@@ -2,23 +2,26 @@
 id: a-landing-off-the-glued-locus-reads-past-a-boundary-that-logged-nothing
 kind: issue
 title: A landing read off the glued locus goes on past a boundary reading that did not answer and logged nothing
-status: open
+status: closed
 opened: 2026-12-26
 priority: P0
 cost: M
+closed: 2026-12-27
+branch: boxfinish/a-landing-asks-the-whole-stretch
+pr: 11788
 ---
 
 
-**The boolean can close a box on one place where an edge touches a face, though other members touch it
-elsewhere, past the face's end too.** So a certificate can speak for members that it does not describe.
+**The boolean could close a box on one place where an edge touches a face, though other members touch it
+elsewhere, past the face's end too.** So a certificate could speak for members that it does not describe.
 **Shown at the arm, and in no document**
-("The box that closes wrongly", below).
+("The box that closes wrongly", below). Cured; "What is left", at the end, is what stays open.
 
-**How.** An edge whose parent face is glued `Tangent` to `face` meets it where it meets the glued curve,
-and `first_landing` (`crates/topo/src/boolean/reduce.rs`) places that one meeting in the face's trim.
+**How it was.** An edge whose parent face is glued `Tangent` to `face` meets it where it meets the glued curve,
+and `first_landing` (`crates/topo/src/boolean/reduce.rs`) placed that one meeting in the face's trim.
 Over a box the meeting is a place in a stretch (`Meeting::point`,
-`crates/geom-brep/src/curve_pair.rs`), and a member's own can be past the face's boundary. What is
-meant to hold the box is the arm's earlier reading of that boundary (`interior`): one left open leaves
+`crates/geom-brep/src/curve_pair.rs`), and a member's own can be past the face's boundary. What was
+meant to hold the box was the arm's earlier reading of that boundary (`interior`): one left open leaves
 its escalation on the log. But it hands on `Interior::Unseen` with nothing on the log
 
 - where the edge is decided to meet the boundary at a vertex, or where not exactly one of its parents is
@@ -54,13 +57,23 @@ open. With the end 1.25e-8 m down the box answers "outside", and members land in
 
 Over 165 boxes at slopes 80 to 300, 8 closed though a member with nothing open landed otherwise.
 
-**No document is known to reach it.** Of the 14,332 fast tests of `topo`, `sweep` and `editor-core`, one reads a
-landing off the glued locus over a box, and it is a unit row.
+**A document reaches the reading, and none is known to be certified wrongly by it.** A disc of radius 0.5 less
+another that touches it along a ruling reads a landing so at every leaf
+(`a_touch_beside_a_glued_ruling_certifies_interval`, `editor-core`), with the face's end far from it.
 
 **The cure**: `first_landing` asks the face of the whole stretch
-(`geom_brep::curve_pair::own_meeting`), as `census::point::edge_on_tangent_line` does. None of the 165 then
+(`tangent_line::LocusPoints::asked`), as `census::point::edge_on_tangent_line` does. None of the 165 then
 closes wrongly. A box with the face's end near is left open: between 4 and 8 slides of the crossing off, and
 never nearer than the 10 ε that a member needs, it answers again.
+
+**What is left** is boxes that stay open though every member agrees, and no box that closes wrongly:
+
+- a steep edge over an end's rim with no vertex there, in another reading:
+  `a-steep-edge-over-a-smooth-rim-leaves-its-pair-window-open-at-every-distance`;
+- an arc that crosses a line in its plane, at sines of 1e-3 to 1: up to 8 to 10 slides off the end, on
+  `ContainRead::Edge`;
+- the same at sines of 1e-5 to 1e-2: none of 198 drawn boxes closes, all on `PolishRead::Placed`. Part of that
+  range is a touch within ε, where no one place exists.
 
 **Closes when** a box that lands off the glued locus holds no member that lands otherwise, whatever the
 boundary's reading left.

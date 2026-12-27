@@ -8,7 +8,7 @@
 use super::{ContactAcc, CurvedEvent, StandsOn};
 use crate::boolean::{CoverSide, GluedPairs, Operand, tagged};
 use crate::props::AtRestPolicy;
-use crate::test_support_fixtures::steep_rim_beside_a_walls_end;
+use crate::test_support_fixtures::{Left, left, steep_rim_beside_a_walls_end};
 use geom_core::{Band, Bounds, Decide, Interval, Point3, Sign, Tol};
 
 /// Where the edge touches the face.
@@ -23,9 +23,9 @@ enum Lands {
 
 /// How the arm lands the steep rim on a wall that ends at the height `top`,
 /// with a vertex there where the rim passes
-/// ([`steep_rim_beside_a_walls_end`]), and whether it left anything open.
+/// ([`steep_rim_beside_a_walls_end`]), and what it leaves on the record.
 // bounds: driver — a row that calls `curved_face_arm`, which carries the bound
-fn lands<T: Decide + Bounds + AtRestPolicy>(p: T, slope: f64, top: f64) -> (Lands, bool) {
+fn lands<T: Decide + Bounds + AtRestPolicy>(p: T, slope: f64, top: f64) -> Left<Lands> {
     let tol = Tol::witness();
     let band = Band::linear(tol).unwrap();
     let walls = steep_rim_beside_a_walls_end(p, slope, top, true, tol);
@@ -44,32 +44,31 @@ fn lands<T: Decide + Bounds + AtRestPolicy>(p: T, slope: f64, top: f64) -> (Land
     glue.verified
         .loci
         .insert((inner, outer), crate::rim_wedge::Locus::Line(locus));
-    let bracket = geom_core::k_stats::Bracket::open();
     let mut contacts = ContactAcc::default();
     let view = a.proven_edge(edge);
     let x = (&a, Operand::A, edge);
-    let event = super::curved_face_arm(
-        x.0,
-        &mut b,
-        x.1,
-        view,
-        outer,
-        &glue,
-        &mut contacts,
-        band,
-        tol,
-    )
-    .and_then(|event| super::settled_on_locus(event, x, (&b, outer), &glue, band));
-    let open = !bracket.finish().escalations.is_empty();
-    let lands = match event {
+    let mut arm = || {
+        let event = super::curved_face_arm(
+            x.0,
+            &mut b,
+            x.1,
+            view,
+            outer,
+            &glue,
+            &mut contacts,
+            band,
+            tol,
+        )?;
+        super::settled_on_locus(event, x, (&b, outer), &glue, band)
+    };
+    left(|| match arm() {
         Ok(CurvedEvent::None) => Lands::Outside,
         Ok(CurvedEvent::Pierce { at, .. }) => match at {
             StandsOn::In(_) => Lands::Inside,
             _ => Lands::OnItsEnd,
         },
         Ok(_) | Err(_) => Lands::Refused,
-    };
-    (lands, open)
+    })
 }
 
 /// **A box holds no member that lands otherwise, where a vertex of the face's
@@ -98,17 +97,19 @@ fn a_box_over_a_faces_end_is_left_open() {
     ] {
         let one = |m: f64| lands(m * half, slope, top);
         let got = [-1.0, -0.5, 0.0, 0.5, 1.0].map(one);
-        assert_eq!(got, members.map(|m| (m, false)), "the end at {top:e}");
+        let said = got.map(|left| (left.read, left.open));
+        assert_eq!(said, members.map(|m| (m, false)), "the end at {top:e}");
         let over = lands(Interval::from_bounds(-half, half), slope, top);
-        assert!(over.1, "the end at {top:e}: {over:?}");
+        assert!(over.open, "the end at {top:e}: {over:?}");
     }
 }
 
 /// **A box whose members all touch the face well clear of its end answers**, as
-/// they do and with nothing open: the touch slides by `±2.5e-8` and the end is
-/// ten times that off, on either side. Red where every box is left open. The
-/// face's own reading of its boundary widens the places it is asked of, so
-/// four times that off the box is still open.
+/// they do and with the record that each of them leaves: the touch slides by
+/// `±2.5e-8` and the end is ten times that off, on either side. Red where every
+/// box is left open, and where working out what places to ask leaves a verdict,
+/// which no member has. The face's own reading of its boundary widens the places
+/// it is asked of, so four times that off the box is still open.
 #[test]
 fn a_box_well_clear_of_a_faces_end_answers() {
     if Tol::witness().eps() != 1e-9 {
@@ -120,10 +121,12 @@ fn a_box_well_clear_of_a_faces_end_answers() {
     }
     let (half, slope) = (2.5e-10, 100.0);
     for (top, lands_at) in [(2.5e-7, Lands::Inside), (-2.5e-7, Lands::Outside)] {
-        for m in [-1.0, 0.0, 1.0] {
-            assert_eq!(lands(m * half, slope, top), (lands_at, false), "{top:e}");
-        }
         let over = lands(Interval::from_bounds(-half, half), slope, top);
-        assert_eq!(over, (lands_at, false), "the end at {top:e}");
+        let said = (over.read, over.open);
+        assert_eq!(said, (lands_at, false), "the end at {top:e}");
+        for m in [-1.0, 0.0, 1.0] {
+            let member = lands(m * half, slope, top);
+            assert_eq!(member, over, "the end at {top:e}, the member at {m}");
+        }
     }
 }

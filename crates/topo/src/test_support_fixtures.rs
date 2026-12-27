@@ -3440,21 +3440,30 @@ pub fn spiric_cap_by_way_of(
     big_r: f64,
     r: f64,
     offset: f64,
-    (v0, v1): (f64, f64),
+    span: (f64, f64),
     via: &[(f64, f64)],
     tol: Tol,
 ) -> (Body<f64>, EdgeKey, Vec<EdgeKey>) {
+    spiric_cap_in::<f64>((big_r, r, offset), span, via, tol)
+}
+
+/// [`spiric_cap_by_way_of`] at any scalar.
+pub fn spiric_cap_in<T: geom_core::Decide + crate::props::AtRestPolicy>(
+    (big_r, r, offset): (f64, f64, f64),
+    (v0, v1): (f64, f64),
+    via: &[(f64, f64)],
+    tol: Tol,
+) -> (Body<T>, EdgeKey, Vec<EdgeKey>) {
+    let k = geom_core::test_support::fixture::<T>;
+    let point = |x: f64, y: f64, z: f64| Point3::new(k(x), k(y), k(z));
+    let dir = |x: f64, y: f64, z: f64| Vec3::new(k(x), k(y), k(z));
     let spiric = Curve3::Spiric {
-        frame: geom::Frame::new(
-            Point3::new(0.0, 0.0, 0.0),
-            Vec3::new(0.0, 0.0, 1.0),
-            Vec3::new(1.0, 0.0, 0.0),
-        ),
-        ring: geom::RingTorus::fixture(big_r, r, tol),
-        offset,
+        frame: geom::Frame::new(point(0.0, 0.0, 0.0), dir(0.0, 0.0, 1.0), dir(1.0, 0.0, 0.0)),
+        ring: geom::RingTorus::fixture(k(big_r), k(r), tol),
+        offset: k(offset),
     };
-    let (p0, p1) = (spiric.eval(v0), spiric.eval(v1));
-    let mut body = fresh_keyed_body::<f64>();
+    let (p0, p1) = (spiric.eval(k(v0)), spiric.eval(k(v1)));
+    let mut body = fresh_keyed_body::<T>();
     let seed = body.mvfs(p0, geom_brep::FaceSense::ALONG).unwrap();
     let plane = body
         .set_face_surface(
@@ -3462,9 +3471,9 @@ pub fn spiric_cap_by_way_of(
             FaceSurface::New {
                 surface: Surface::Plane {
                     frame: geom::Frame::new(
-                        Point3::new(offset, 0.0, 0.0),
-                        Vec3::new(1.0, 0.0, 0.0),
-                        Vec3::new(0.0, 1.0, 0.0),
+                        point(offset, 0.0, 0.0),
+                        dir(1.0, 0.0, 0.0),
+                        dir(0.0, 1.0, 0.0),
                     ),
                 },
                 sense: geom_brep::FaceSense::ALONG,
@@ -3472,12 +3481,8 @@ pub fn spiric_cap_by_way_of(
         )
         .unwrap();
     let torus = body.add_surface(Surface::Torus {
-        frame: geom::Frame::new(
-            Point3::new(0.0, 0.0, 0.0),
-            Vec3::new(0.0, 0.0, 1.0),
-            Vec3::new(1.0, 0.0, 0.0),
-        ),
-        ring: geom::RingTorus::fixture(big_r, r, tol),
+        frame: geom::Frame::new(point(0.0, 0.0, 0.0), dir(0.0, 0.0, 1.0), dir(1.0, 0.0, 0.0)),
+        ring: geom::RingTorus::fixture(k(big_r), k(r), tol),
     });
     let e = body
         .mev(
@@ -3488,18 +3493,18 @@ pub fn spiric_cap_by_way_of(
             EdgeCurveSpec {
                 description: EdgeDescriptionSpec::Intersection {
                     pair: SurfacePair::new(torus, plane),
-                    selector: geom_brep::CurveSelector::Witness(spiric.eval(0.5 * (v0 + v1))),
+                    selector: geom_brep::CurveSelector::Witness(spiric.eval(k(0.5 * (v0 + v1)))),
                 },
                 carrier: geom_brep::StatedCurve::new(spiric),
-                param_start: v0,
-                param_end: v1,
+                param_start: k(v0),
+                param_end: k(v1),
             },
             tol,
         )
         .unwrap();
     let (mut last, mut at, mut way) = (e.he_minus, p1, Vec::new());
     for &(y, z) in via {
-        at = Point3::new(offset, y, z);
+        at = point(offset, y, z);
         let on = body
             .mev_line(
                 MevSite::Fan {
@@ -3779,6 +3784,36 @@ pub(crate) fn two_cubes_on_one_spline_edge(tol: Tol) -> (Body<f64>, [EdgeKey; 2]
     };
     assert!(a0.z == b0.z, "both run one way, so on one net");
     (body, [a, b])
+}
+
+/// **What a reading answers, and all that it leaves on the record**: what a
+/// certificate compares between a box and its members ([`left`]).
+#[derive(Debug, PartialEq)]
+pub struct Left<R> {
+    /// The answer.
+    pub read: R,
+    /// Each verdict, in order: its question, its sign and its role.
+    pub verdicts: Vec<(
+        geom_core::Predicate,
+        geom_core::Sign,
+        geom_core::k_stats::Role,
+    )>,
+    /// Whether anything was left open.
+    pub open: bool,
+}
+
+/// What `read` answers and leaves ([`Left`]).
+pub fn left<R>(read: impl FnOnce() -> R) -> Left<R> {
+    let bracket = geom_core::k_stats::Bracket::open();
+    let read = read();
+    let record = bracket.finish();
+    Left {
+        read,
+        verdicts: (record.verdicts.iter())
+            .map(|v| (v.predicate, v.sign, v.role))
+            .collect(),
+        open: !record.escalations.is_empty(),
+    }
 }
 
 /// The two walls of [`steep_rim_beside_a_walls_end`].
