@@ -51,7 +51,8 @@ geom_core::decisions! {
         /// cover that does not hold the face's stored points by its
         /// construction (a surface's whole cover): the nearest the
         /// cover stands from the point, definitely past the band
-        /// where it does not.
+        /// where it does not, or, where that is undecided, the
+        /// point's residual against the surface the cover is a part of.
         HoldsPoint,
     }
 }
@@ -208,6 +209,23 @@ impl std::error::Error for FaceUncovered {}
 
 /// A face's cover, or why it has none.
 pub type FaceCovered<T> = Result<Cover<T>, FaceUncovered>;
+
+/// **A face's cover as it was built**: the region, and the face's surface
+/// where the region holds all of that surface about each point the face
+/// stores, so that a stored point on the surface is in the region.
+///
+/// - A wall and a frustum are cut off at the feet of the boundary they are
+///   built from, which holds every point the face stores.
+/// - A whole sphere or torus is not cut off.
+///
+/// `None` for every other build. A window of a sphere or a torus is read off
+/// the face's pcurves, and a point on the surface may stand past it. A hull of
+/// a boundary holds its points, and the surface between them only where it is
+/// ruled.
+pub(crate) struct Built<'s, T: Real> {
+    pub(crate) cover: Cover<T>,
+    pub(crate) on: Option<&'s Surface<T>>,
+}
 
 /// A boundary's cover, or every boundary entity that has none.
 pub(crate) type BoundaryCovered<T> = Result<Cover<T>, Vec<BoundaryUnknown>>;
@@ -436,7 +454,28 @@ pub fn face_cover<T: geom_brep::ScalarLanes>(
     face: FaceKey,
     band: Band,
 ) -> FaceCovered<T> {
-    face_cover_in(body, face, band, true, band_allowance(band))
+    face_cover_built(body, face, band, true).map(|built| built.cover)
+}
+
+/// [`face_cover`] as it was built ([`Built`]).
+///
+/// Not `lifted`, it is read without the face's lift: the cone's apex hulled
+/// in whether or not the face holds it, and no chart window read, so each
+/// such face reads a looser cover that still holds it. For a reader that
+/// the lift itself reaches: the turn a lift decides at a joint on a
+/// chart's singular set is levered at its faces' extent, and reading that
+/// extent through the lift would ask the lift again.
+///
+/// # Errors
+///
+/// As [`face_cover`].
+pub(crate) fn face_cover_built<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    band: Band,
+    lifted: bool,
+) -> Result<Built<'_, T>, FaceUncovered> {
+    face_cover_in(body, face, band, lifted, band_allowance(band))
 }
 
 #[cfg(any(test, feature = "test-support"))]
@@ -464,28 +503,6 @@ pub(crate) fn off_the_cover_count<R>(work: impl FnOnce() -> R) -> R {
     #[cfg(any(test, feature = "test-support"))]
     READ.set(before);
     out
-}
-
-/// [`face_cover`] read without the face's lift: the cone's apex hulled
-/// in whether or not the face holds it, and no chart window read, so each
-/// such face reads a looser cover that still holds it. For a reader that
-/// the lift itself reaches: the turn a lift decides at a joint on a
-/// chart's singular set is levered at its faces' extent, and reading that
-/// extent through the lift would ask the lift again.
-///
-/// # Errors
-///
-/// As [`face_cover`].
-///
-/// # Panics
-///
-/// As [`face_cover`].
-pub(crate) fn face_cover_unlifted<T: geom_brep::ScalarLanes>(
-    body: &Body<T>,
-    face: FaceKey,
-    band: Band,
-) -> FaceCovered<T> {
-    face_cover_in(body, face, band, false, band_allowance(band))
 }
 
 /// [`face_cover`] met with the face's own range along `aim`: the slab
@@ -599,7 +616,7 @@ pub(crate) fn face_cover_within<T: geom_brep::ScalarLanes>(
     band: Band,
     allowance: RowAllowance<T>,
 ) -> FaceCovered<T> {
-    face_cover_in(body, face, band, true, allowance)
+    face_cover_in(body, face, band, true, allowance).map(|built| built.cover)
 }
 
 fn face_cover_in<T: geom_brep::ScalarLanes>(
@@ -608,7 +625,7 @@ fn face_cover_in<T: geom_brep::ScalarLanes>(
     band: Band,
     lifts: bool,
     allowance: RowAllowance<T>,
-) -> FaceCovered<T> {
+) -> Result<Built<'_, T>, FaceUncovered> {
     #[cfg(any(test, feature = "test-support"))]
     READ.with(|read| read.set(read.get() + 1));
     let f = body.proven_face(face);
@@ -626,15 +643,16 @@ fn face_cover_in<T: geom_brep::ScalarLanes>(
             .flatten()
             .and_then(|w| window_cover(surface, w))
     };
-    match surface {
-        Surface::Plane { .. } => base(Apex::MayHold),
+    let (cover, on) = match surface {
+        Surface::Plane { .. } => (base(Apex::MayHold), None),
         Surface::Cylinder { frame, radius } => {
             let base = base(Apex::MayHold);
             let wall = base
                 .as_ref()
                 .ok()
                 .and_then(|h| Cover::wall(frame, radius.get(), h));
-            and_proven(base, wall)
+            let on = wall.is_some().then_some(surface);
+            (and_proven(base, wall), on)
         }
         Surface::Cone(cone) => {
             let apex = if lifts && bounded && !cone_hull_may_miss_apex(body, face, surface, band) {
@@ -647,21 +665,27 @@ fn face_cover_in<T: geom_brep::ScalarLanes>(
                 Some(read) => face_cover_unproven(surface, bounded, apex, || read.clone()),
                 None => base(apex),
             };
-            let surface = boundary
+            let frustum = boundary
                 .and_then(Result::ok)
                 .and_then(|b| Cover::cone(&cone.apex_frame(), cone.slope(), &apex.with(cone, b)?));
-            and_proven(hull, surface)
+            let on = frustum.is_some().then_some(surface);
+            (and_proven(hull, frustum), on)
         }
-        Surface::Sphere { .. }
-        | Surface::Spheroid { .. }
-        | Surface::Torus { .. }
-        | Surface::Spindle { .. } => and_proven(base(Apex::MayHold), window()),
+        Surface::Sphere { .. } | Surface::Torus { .. } => {
+            let window = window();
+            let on = window.is_none().then_some(surface);
+            (and_proven(base(Apex::MayHold), window), on)
+        }
+        Surface::Spheroid { .. } | Surface::Spindle { .. } => {
+            (and_proven(base(Apex::MayHold), window()), None)
+        }
         // An elliptic cylinder's cover is its boundary's hull: no window
         // narrows it yet.
         Surface::EllipticCylinder { .. } | Surface::Nurbs(_) | Surface::Approx(_) => {
-            base(Apex::MayHold)
+            (base(Apex::MayHold), None)
         }
-    }
+    };
+    Ok(Built { cover: cover?, on })
 }
 
 /// **The radius a window's caps are read on**, for the carriers a tube
@@ -1767,7 +1791,7 @@ impl<T: Real> WindowLoop<T> {
 ///
 /// A channel whose widened span reaches a whole turn holds the face on
 /// any one turn, since every angle has a value in each: it gets no
-/// slack, and is the turn starting in the middle of the widest gap
+/// slack, and is the turn starting inside the widest gap
 /// between the face's stored lines on that channel ([`turn_window`]),
 /// so that no line sits at the window's end, where a walk's grid would
 /// leave it a rounding inside the cells along that end at every depth.
@@ -2117,8 +2141,8 @@ fn on_sheet<T: SpanLocate>((lo, hi): (T, T), end: T, slack: T) -> Option<(T, T)>
     Some((lo.max(T::zero() - end), hi.min(end)))
 }
 
-/// **A periodic channel's whole-turn window**: one turn from the middle
-/// of the widest gap, round the turn, between the stored `lines` on it,
+/// **A periodic channel's whole-turn window**: one turn from inside
+/// ([`crate::injective::start_in_gap`]) the widest gap, round the turn, between the stored `lines` on it,
 /// or from `0` where there are none (the [`PeriodicChartWindow`] docs,
 /// "a whole turn"), a turn's enclosure wide
 /// ([`crate::injective::turn_from`]). Where the hull falls a rounding
@@ -2126,18 +2150,18 @@ fn on_sheet<T: SpanLocate>((lo, hi): (T, T), end: T, slack: T) -> Option<(T, T)>
 /// which may be no gap between lines; a line can then sit near the
 /// window's end, which costs cells, not points.
 fn turn_window(lines: &[f64]) -> (f64, f64) {
-    use crate::injective::{TURN, turn_from};
+    use crate::injective::{TURN, start_in_gap, turn_from};
     let mut at: Vec<f64> = lines.iter().map(|x| x.rem_euclid(TURN)).collect();
     at.sort_by(f64::total_cmp);
     let from = match (at.first(), at.last()) {
         (Some(&first), Some(&last)) => {
-            let mut widest = (first + TURN - last, (last + first + TURN) / 2.0);
+            let mut widest = (first + TURN - last, first + TURN);
             for pair in at.windows(2) {
                 if pair[1] - pair[0] > widest.0 {
-                    widest = (pair[1] - pair[0], geom::mid_param(pair[0], pair[1]));
+                    widest = (pair[1] - pair[0], pair[1]);
                 }
             }
-            widest.1.rem_euclid(TURN)
+            start_in_gap(widest.0, widest.1).rem_euclid(TURN)
         }
         _ => 0.0,
     };
@@ -2795,14 +2819,19 @@ pub(crate) fn minted_face_cover<T: Decide>(
         Surface::Sphere { .. } | Surface::Torus { .. } => surface
             .cover()
             .ok()
-            .filter(|cover| holds_points(cover, points, band)),
+            .map(|cover| Built {
+                cover,
+                on: Some(surface),
+            })
+            .filter(|whole| holds_points(whole, points, band))
+            .map(|whole| whole.cover),
         _ => None,
     }
 }
 
-/// **Whether `cover` holds every one of `points`**, one-sided: a point
-/// the cover stands definitely off (`CoverRead::HoldsPoint`) is not held;
-/// a held point stands zero off.
+/// **Whether a face's cover holds every one of `points`, which the face
+/// stores**, one-sided: a point the cover stands definitely off
+/// (`CoverRead::HoldsPoint`) is not held; a held point stands zero off.
 ///
 /// The nearest distance is computed in floating point from the point's
 /// own coordinates, a short chain over coordinates no larger than the
@@ -2812,54 +2841,131 @@ pub(crate) fn minted_face_cover<T: Decide>(
 /// to rounding reads zero off it, wherever the body stands, and a
 /// definite miss is a miss of the exact distance.
 ///
-/// A point the band cannot tell is taken as held. That errs toward
-/// serving a Zero: a point is held when the cover stands off it by up to
-/// the band plus the charge, so the cover kept may be short of the point
-/// by as much, and the bound from above with it. The charge is 16
-/// half-ulps of `|p| + far`, about `1.8e-15 · (|p| + far)`: at ε 1e-12 it
-/// passes ε from about 560 units out, and is about 3ε at the session
-/// box's corner.
-/// At `Sym` a floor that its number reads zero over the whole box holds the
+/// **Where that distance does not decide, the surface's own residual does**
+/// ([`geom_brep::implicit_residual`]), where the cover holds all of the surface
+/// about the face's points ([`Built`]). A round wall's distance is a norm less
+/// a radius, which over a box leaves a remainder for a point that is on the
+/// wall at every member; the residual cancels it. At least half the distance
+/// off, it is past the band's zero where the distance is past the escalation,
+/// for a `K` over 2. A frustum's distance is its slab's, so a point well off a
+/// cone may be held by the distance and off by the residual: a bound lost,
+/// which refuses a Zero and grants none.
+///
+/// **Decided, it leaves nothing on the record**: it says which bounds from
+/// above there are, each of them sound, and what is decided at the one taken
+/// is recorded there. One run may ask it where another does not
+/// (`geom_brep`'s `ReachBounds::above`). **Undecided by both, the point is
+/// taken as held and the escalation stands**: a member may have no such
+/// bound, so no leaf certifies over one.
+///
+/// A point is held when the cover stands off it by up to the band plus the
+/// charge, so the cover kept may be short of the point by as much, and the
+/// bound from above with it. The charge is 16 half-ulps of `|p| + far`,
+/// about `1.8e-15 · (|p| + far)`: at ε 1e-12 it passes ε from about 560
+/// units out, and is about 3ε at the session box's corner.
+/// At `Sym` a reading whose number is zero over the whole box holds the
 /// point with no proof asked ([`geom_core::Margin::zero_as_read`]); an
-/// undecided one is asked in full, since a point is taken as held there, so a
-/// proof that the cover stands off it changes the answer.
-/// That reading decides nothing, so its escalation is not logged
-/// ([`geom_core::k_stats::splice_superseded`]); its verdicts are.
+/// undecided one is asked in full.
 ///
 /// For a cover read off a surface alone against a face's stored
 /// vertices, where a vertex off its face's surface is input a body can
 /// carry; that fault is tier 3's check 2's, which re-certifies every
 /// edge, and so its ends, against both its faces' surfaces.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: whether a cover holds a point decides only a looser cover: its escalation is never the outcome's cause"
-)]
-pub(crate) fn holds_points<T: Decide>(cover: &Cover<T>, points: &[Point3<T>], band: Band) -> bool {
+pub(crate) fn holds_points<T: Decide>(
+    built: &Built<'_, T>,
+    points: &[Point3<T>],
+    band: Band,
+) -> bool {
+    use geom_core::k_stats::{Answered, AttemptEnd, ask_in_turn, decide, step};
+    let ways = [
+        Some(HoldsBy::Cover(&built.cover)),
+        built.on.map(HoldsBy::Surface),
+    ];
     points.iter().all(|&p| {
-        let (near, far) = cover.distance_range(&geom::cover::Site::Point(p));
-        let scale = (p - Point3::origin()).norm() + far;
-        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-        let near = geom_core::running::distance_toward_zero(near, scale);
-        let read = geom_core::k_stats::sealed(|| {
-            geom_core::k_stats::decide_reported(
-                CoverRead::HoldsPoint,
-                geom_core::Margin::of(near).zero_as_read(),
-                band,
-            )
-        })
-        // For a caller that keeps what it reads (a wedge) this verdict is
-        // the answer's only record: a splice that dropped it would let two
-        // runs answer differently unseen. A contact's touch is one question,
-        // and records its own answer (`geom_brep`'s `contact::touch`).
-        .superseded();
-        !matches!(
-            read,
-            Ok(geom_core::Decided {
-                sign: geom_core::Sign::Positive,
-                ..
-            })
-        )
+        let held = step(
+            "a sound bound from above is taken or not, and what is decided at it is on the record",
+            || {
+                ask_in_turn(
+                    CoverRead::HoldsPoint,
+                    ways.iter().flatten(),
+                    |way| {
+                        let off = geom_core::Margin::of(way.off(p)).zero_as_read();
+                        let on = decide(CoverRead::HoldsPoint, off, band)? == geom_core::Sign::Zero;
+                        Ok(Answered::<bool, ()>::bare(on))
+                    },
+                    |open: &geom_core::Escalation<CoverRead>| {
+                        Ok(AttemptEnd::Undecided(open.erased()))
+                    },
+                )
+            },
+            Result::is_ok,
+        );
+        let held = held.ok().map(|held| held.answer);
+        #[cfg(test)]
+        holds_asked::note(held);
+        held.unwrap_or(true)
     })
+}
+
+/// How a point is asked whether a cover holds it ([`holds_points`]).
+enum HoldsBy<'c, T: Real> {
+    /// By how far the cover stands off it.
+    Cover(&'c Cover<T>),
+    /// By its residual against the surface ([`Built::on`]).
+    Surface(&'c Surface<T>),
+}
+
+impl<T: Real> HoldsBy<'_, T> {
+    /// How far off `p` stands this way, zero where it is held.
+    fn off(&self, p: Point3<T>) -> T {
+        match self {
+            Self::Cover(cover) => {
+                let (near, far) = cover.distance_range(&geom::cover::Site::Point(p));
+                let scale = (p - Point3::origin()).norm() + far;
+                // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
+                geom_core::running::distance_toward_zero(near, scale)
+            }
+            Self::Surface(surface) => geom_brep::implicit_residual(surface, p),
+        }
+    }
+}
+
+/// **What [`holds_points`] was asked on this thread**: a decided point is on
+/// no record, so a row counts here whether a cover was read.
+#[cfg(test)]
+pub(crate) mod holds_asked {
+    use std::cell::Cell;
+
+    /// The points asked, by what each came to.
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+    pub(crate) struct Asked {
+        pub(crate) held: usize,
+        pub(crate) off: usize,
+        pub(crate) open: usize,
+    }
+
+    std::thread_local! {
+        static ASKED: Cell<Asked> = const { Cell::new(Asked { held: 0, off: 0, open: 0 }) };
+    }
+
+    pub(super) fn note(held: Option<bool>) {
+        ASKED.with(|asked| {
+            let mut now = asked.get();
+            *match held {
+                Some(true) => &mut now.held,
+                Some(false) => &mut now.off,
+                None => &mut now.open,
+            } += 1;
+            asked.set(now);
+        });
+    }
+
+    /// `work`, and what was asked in it.
+    pub(crate) fn during<R>(work: impl FnOnce() -> R) -> (R, Asked) {
+        let before = ASKED.with(|asked| asked.replace(Asked::default()));
+        let out = work();
+        (out, ASKED.with(|asked| asked.replace(before)))
+    }
 }
 
 /// **The carrier's half of an edge's cover**: its cover over the span
@@ -3561,12 +3667,12 @@ mod chart_window_slack_rows {
     /// **A whole-turn window holds every angle, and no stored line sits
     /// at its end.** For lines anywhere round the turn, at its ends
     /// among them, the window is at least a true turn wide (`TAU` is
-    /// short of `2π` by a rounding), and it starts in the middle of the
-    /// widest gap. Red if the window loses its ulp past the rounded sum
+    /// short of `2π` by a rounding), and it starts in the widest gap, `1/√2`
+    /// of it below the line that ends it. Red if the window loses its ulp past the rounded sum
     /// (a line at `0` then gives a window short of `2π`), or is anchored
     /// on a line.
     #[test]
-    fn a_whole_turn_window_is_a_turn_from_the_widest_gaps_middle() {
+    fn a_whole_turn_window_is_a_turn_from_inside_the_widest_gap() {
         use super::turn_window;
         use core::f64::consts::{PI, TAU};
         // `2π − TAU`, to well under an ulp of it.
@@ -3588,21 +3694,20 @@ mod chart_window_slack_rows {
                 "a line at {line}: the window [{lo}, {hi}] is less than a turn"
             );
         }
+        // The start in the gap from `a` to `b`.
+        let inside = |a: f64, b: f64| b - (b - a) * core::f64::consts::FRAC_1_SQRT_2;
         for (lines, from) in [
             (&[][..], 0.0),
-            (&[0.0, PI][..], 1.5 * PI),
-            (&[0.0, TAU, PI][..], 1.5 * PI),
-            (&[0.7, 0.9][..], 0.9 + (TAU - 0.2) / 2.0),
-            (&[-0.1, 6.0][..], 3.0 - 0.05),
-            (
-                &[TAU.next_down()][..],
-                (TAU.next_down() + 0.5 * TAU).rem_euclid(TAU),
-            ),
+            (&[0.0, PI][..], inside(PI, TAU)),
+            (&[0.0, TAU, PI][..], inside(PI, TAU)),
+            (&[0.7, 0.9][..], inside(0.9, TAU + 0.7)),
+            (&[-0.1, 6.0][..], inside(-0.1, 6.0)),
+            (&[TAU.next_down()][..], inside(0.0, TAU)),
         ] {
             let (lo, hi) = turn_window(lines);
             assert!(
                 (lo - from).abs() < 1e-12,
-                "lines {lines:?}: the turn starts at {lo}, not the widest gap's middle {from}"
+                "lines {lines:?}: the turn starts at {lo}, not inside the widest gap, {from}"
             );
             assert!(
                 holds_a_turn(lo, hi),

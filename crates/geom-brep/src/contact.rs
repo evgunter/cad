@@ -1441,6 +1441,8 @@ pub(crate) fn touch<T: Decide>(
             .map_err(Escalation::erased)?;
         Ok(magnitude_said(decided.sign))
     };
+    // Only a Zero of the identity is taken there, and it is one at every shorter
+    // reach ([`bound_or_identity`]).
     let margin = || Some(Margin::levered(magnitude, touching.above(band)?).value());
     let within = geom_core::k_stats::asked_bare(ContactRead::Touch, || {
         bound_or_identity(ContactRead::Touch, bound, identity, margin, band).map(said_of)

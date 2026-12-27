@@ -2447,6 +2447,37 @@ pub fn revolve_about(
     }
 }
 
+/// **A box whose side walls are stored as splines**: `outline` lofted straight
+/// up its own `z` by `h`. A body that it cuts a pocket in is left along the
+/// pocket's rim by a wall whose normal no point of the rim gives, so a boolean
+/// that has to place a shell by that rim refuses `CoincidentShell`
+/// (`work/boxfinish/a-shell-that-leaves-the-other-boundary-tangent-to-it-refuses-coincident-shell.md`).
+pub fn spline_walled(
+    doc: ProfileDoc,
+    outline: Vec<(f64, f64)>,
+    h: f64,
+) -> (ProfileDoc, RecipeNodeId) {
+    let (doc, first) = insert(doc, Node::Profile(desc(vec![outline.clone()])));
+    let (doc, last) = insert(doc, Node::Profile(desc(vec![outline])));
+    insert(
+        doc,
+        Node::Loft {
+            first: first.into(),
+            then: vec![editor_core::LoftSection {
+                id: None,
+                profile: last.into(),
+                station: vec![editor_core::StationMove::Slide {
+                    along: editor_core::Axis3::Z,
+                    by: len(h),
+                }],
+            }],
+            matching: editor_core::LoftMatch::InOrder,
+            v_degree: Formula::count(1),
+            first_id: None,
+        },
+    )
+}
+
 /// The heading along the profile's +x: the constant `0`.
 pub fn along_x() -> Formula {
     Formula::zero(Dimension::Angle)

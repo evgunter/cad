@@ -34,3 +34,9 @@ Two edges that share a run, or a line, are now asked as one question, so some co
 - `revalue_plate_param_apart_to_its_parting`: [3710, 6606, 2702, 2643];
 - `revalue_loft_prism` no longer stops at `CensusRead::EdgesParallel`: it is "pinned to stop" and passes, as
   `at_rest_census_verdicts_match_f64_at_interval` does. Both pins are to come off.
+
+## Read again on main `c63d6fa8b1f` (2026-12-27, a local box, the default ε)
+
+- `revalue_boss_union_apart_to_its_parting`: [5598, 3624, 5634, 0];
+- `revalue_plate_param_apart_to_its_parting`: [3710, 6606, 2702, 2640];
+- `revalue_boss_union`, `revalue_heat_sink_fins` and `revalue_cut_cylinder` as in the table.

@@ -1252,6 +1252,7 @@ fn props_errors() -> Vec<PropsError> {
             degrees: (29, 29),
             spans: (2, 1),
         }),
+        PropsError::ScrewWallHoled,
     ]
 }
 
@@ -3131,10 +3132,10 @@ fn past_reach() -> geom_brep::session_box::PastReach {
     );
     let bound = geom_core::tolerance::stored_extent_bound(eps, k);
     geom_brep::session_box::PastReach {
-        what: geom::StoredPoint::Centre,
+        what: geom_brep::session_box::Kept::Extent(geom::StoredPoint::Centre),
         margin: geom_core::MarginDiag::value(bound - 1e7),
         bound,
-        admitted_from: geom_core::tolerance::eps_admitting_extent(1e7, k),
+        admitted_from: Some(geom_core::tolerance::eps_admitting_extent(1e7, k)),
     }
 }
 
