@@ -14,7 +14,9 @@
 //!   caller holds one. It then proves an enclosure of the residual's
 //!   root about its last iterate: a bracket across which `g` is proved
 //!   to change sign ([`geom_core::k_stats::prove`], `FootRead::Bracket`),
-//!   widened from a unit in the last place until a proof holds. The
+//!   the narrowest, of widths that double from a unit in the last place,
+//!   that a proof holds for, looked for from the one that the residual at
+//!   that iterate asks for (`first_widening`). The
 //!   candidate is then bisected to the root inside it, on the residual's
 //!   `f64` sign, and a bracket proved about it again where that is
 //!   narrower.
@@ -153,8 +155,9 @@ const REFINE_STEPS: usize = 64;
 // work-bound: construction — the search ends where it stands
 const STEP_HALVINGS: usize = 16;
 
-/// The widenings of the bracket the search tries, each twice the last,
-/// from a unit in the last place of `1 + |t|` to about a sixteenth of it.
+/// The widenings of the bracket the search has, each twice the last,
+/// from a unit in the last place of `1 + |t|` to about a sixteenth of it. A
+/// proof starts at the one that the residual asks for ([`first_widening`]).
 ///
 /// A foot that spends them has no proved bracket, and some callers go on
 /// with the parameter they had.
@@ -510,30 +513,54 @@ fn proved<V: Decide<Value = V>>(
     if let Some(end) = held_end_proved(hold, t, &at_end) {
         return FootSearch::End(end);
     }
-    // The narrowest bracket about `t` whose sign change is proved, with
-    // its proof's record and whether the residual falls through it.
-    let bracket_about = |t: f64| {
-        let unit = 1.0 + t.abs();
-        let mut half = unit.next_up() - unit;
-        for _ in 0..BRACKET_TRIES {
-            let (a, b) = (clamp(t - half), clamp(t + half));
-            if a < b {
-                let (r, record) = detached(|| {
-                    prove(
-                        FootRead::Bracket,
-                        Margin::sign_of(residual(a) * residual(b)),
-                    )
-                });
-                if r == Ok(Sign::Negative) {
-                    let falls = prove(FootRead::Bracket, Margin::sign_of(residual(a)))
-                        == Ok(Sign::Positive);
-                    return Some(((a, b), record, falls));
-                }
-                splice_superseded(record);
-            }
-            half *= 2.0;
+    // The bracket of `widening`'s width about `t`, with its proof's record and
+    // whether the residual falls through it, where its sign change is proved.
+    let bracket_at = |t: f64, widening: usize| {
+        let half = half_width(t, widening);
+        let (a, b) = (clamp(t - half), clamp(t + half));
+        if a >= b {
+            return None;
         }
-        None
+        let (r, record) = detached(|| {
+            prove(
+                FootRead::Bracket,
+                Margin::sign_of(residual(a) * residual(b)),
+            )
+        });
+        if r != Ok(Sign::Negative) {
+            splice_superseded(record);
+            return None;
+        }
+        let falls = prove(FootRead::Bracket, Margin::sign_of(residual(a))) == Ok(Sign::Positive);
+        Some(((a, b), record, falls))
+    };
+    // Whether every bracket about `t` ends at `t` itself, a held end, with the
+    // residual's sign open there: no width settles that one.
+    let end_open = |t: f64| {
+        let held = hold.is_some_and(|(lo, hi)| t == lo || t == hi);
+        held && {
+            let (r, record) = detached(|| prove(FootRead::Bracket, Margin::sign_of(residual(t))));
+            splice_superseded(record);
+            !matches!(r, Ok(Sign::Positive | Sign::Negative))
+        }
+    };
+    // The narrowest such bracket. From the first width that the residual at
+    // `t` leaves room for, down while it is still proved, or up until it is.
+    let bracket_about = |t: f64| {
+        let first = first_widening(foot_equation(q, (reads.jet)(t)), t);
+        let Some(mut narrowest) = bracket_at(t, first) else {
+            if end_open(t) {
+                return None;
+            }
+            return (first + 1..BRACKET_TRIES).find_map(|w| bracket_at(t, w));
+        };
+        for narrower in (0..first).rev() {
+            let Some(proved) = bracket_at(t, narrower) else {
+                break;
+            };
+            splice_superseded(core::mem::replace(&mut narrowest, proved).1);
+        }
+        Some(narrowest)
     };
     let Some(((a, b), record, falls)) = bracket_about(t) else {
         return FootSearch::Unproved { last: t };
@@ -556,6 +583,36 @@ fn proved<V: Decide<Value = V>>(
     };
     splice(record);
     enclosed(reads, refined, (a, b), (Posed::Proved, f64::NAN))
+}
+
+/// Half the width of the `widening`th bracket about `t` that the search
+/// tries ([`BRACKET_TRIES`]).
+fn half_width(t: f64, widening: usize) -> f64 {
+    let unit = 1.0 + t.abs();
+    #[allow(clippy::cast_precision_loss)]
+    let doublings = (1_u64 << widening) as f64;
+    (unit.next_up() - unit) * doublings
+}
+
+/// **The first widening about `t` that can hold the root of every member**,
+/// or the last there is: the residual `along` at `t`, at its farthest from
+/// zero, over how fast it falls, `fall`, is how far from `t` a root is. It
+/// says where the search starts and proves nothing. A narrower bracket can be
+/// proved too, where the residual's enclosure is wider at `t` than about it,
+/// or its slope at `t` is less than beside it, as at a centre of curvature.
+/// The first of all where the number is none.
+fn first_widening<V: Decide>((along, fall): (V, V), t: f64) -> usize {
+    let far = along
+        .structure_ends()
+        .map(geom_core::Ends::pair)
+        .map_or(f64::NAN, |(lo, hi)| lo.abs().max(hi.abs()));
+    let root = far / mid(fall).abs();
+    if root.is_nan() {
+        return 0;
+    }
+    (0..BRACKET_TRIES - 1)
+        .find(|&w| half_width(t, w) > root)
+        .unwrap_or(BRACKET_TRIES - 1)
 }
 
 /// A held end at a proving scalar: `t` at the end, and the residual there,

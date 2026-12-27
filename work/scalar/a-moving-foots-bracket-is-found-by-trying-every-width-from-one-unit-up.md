@@ -2,10 +2,11 @@
 id: a-moving-foots-bracket-is-found-by-trying-every-width-from-one-unit-up
 kind: issue
 title: Over a box, a foot's bracket is found by trying each width from one unit up, and forty of them climb the symbolic ladder to no answer
-status: open
+status: dispatched
 opened: 2026-12-27
 priority: P1
 cost: M
+branch: ovoid/plane-instance
 ---
 
 **The cause.** `proved` (`crates/geom/src/curves/one_foot.rs`) looks for the narrowest bracket
@@ -37,7 +38,18 @@ half ellipse. Every drive that ended both ways had the same leaves certified and
 It gives the bracket that today's search gives wherever every width past a proved one is proved
 too. That is not so of the widest, which can reach past the next root.
 
-**Not cured by it:** a search that proves no bracket at all, which spends all 48. The sketch of
+**As built, and compared with the search from one unit up.** Both ran on every bracket that the
+`ci` suites of `geom`, `geom-brep`, `profile`, `sweep` and `topo` ask for, 13,055 of them, and no
+bracket differed. The tries fell from 138,085 to 25,653. `editor-core`'s fast suite asks for none.
+The drives above now take 0.5, 0.7, 0.9 and 2.6 s, unoptimised, with the receipts they had.
+
+A search that proves no bracket stops early in two cases. Where the residual's box is wider than
+the widest bracket reaches, that bracket is the one try. Where the candidate is a held end with
+the residual's sign open there, every bracket ends at that place, so the sign is asked once.
+**Left:** a held end whose sign is decided, with no root beside it inside the hold, still tries
+every width. Where one was looked at, in `geom-brep`, the plain intervals decided every try.
+
+**Before it:** a search that proves no bracket at all, which spends all 48. The sketch of
 a plate with a half ellipse let into it has 12 such searches in three drives, some over a second each.
 
 `work/attempts/the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door.md`

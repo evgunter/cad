@@ -569,3 +569,147 @@ fn a_searched_place_is_final_only_where_no_part_of_its_box_decides() {
         }
     }
 }
+
+/// [`super::proved`] of `case`'s foot at `Interval`, the point's `x` moving
+/// `half` either way, from `t` and under `hold`: what it found, and how many
+/// places the carrier was read at.
+fn proved_over(
+    case: &Case,
+    half: f64,
+    t: f64,
+    hold: Option<(f64, f64)>,
+) -> (FootSearch, usize, impl Fn(f64) -> Interval) {
+    use geom_core::Real;
+    let carrier: Curve3<Interval> = case.carrier.fixture_at(geom_core::lift::Embed);
+    let point = Interval::from_f64;
+    let q = Point3::new(
+        Interval::from_bounds(case.q.x - half, case.q.x + half),
+        point(case.q.y),
+        point(case.q.z),
+    );
+    let read = core::cell::Cell::new(0);
+    let found = super::with_reads(&carrier, |reads| {
+        let jet = |s: f64| {
+            read.set(read.get() + 1);
+            (reads.jet)(s)
+        };
+        let counted = super::Reads {
+            jet: &jet,
+            ..*reads
+        };
+        super::proved(&counted, q, t, hold)
+    });
+    let residual = move |s: f64| super::with_reads(&carrier, |r| super::residual_at(r, q, s));
+    (found, read.get(), residual)
+}
+
+/// The first bracket about `c` that is proved, of every width in turn from
+/// one unit up: which it is, and its width.
+fn first_proved(residual: &impl Fn(f64) -> Interval, c: f64) -> (usize, f64) {
+    use geom_core::test_support::RawEnds as _;
+    let proved = (0..super::BRACKET_TRIES).find_map(|w| {
+        let half = super::half_width(c, w);
+        let (a, b) = (c - half, c + half);
+        ((residual(a) * residual(b)).hi() < 0.0).then_some((w, b - a))
+    });
+    proved.unwrap()
+}
+
+/// **A moving point's bracket is the narrowest that is proved, and is found
+/// in a few reads whatever its width**: over boxes of the point's `x` from
+/// no width to half a unit, the bracket is no wider than the first that is
+/// proved of every width in turn about the candidate, and the reads are the
+/// bisection's ([`super::REFINE_STEPS`]) and a few brackets' ends. Red where
+/// the search tries every width from one unit up, or from the last down.
+#[test]
+fn a_moving_points_bracket_is_the_narrowest_and_found_at_once() {
+    let mut widest = 0;
+    for case in cases() {
+        for step in 0..200 {
+            let half = match step {
+                0 => 0.0,
+                n => 0.5 * 0.85_f64.powi(n),
+            };
+            let (found, reads, residual) = proved_over(&case, half, case.exact.0, None);
+            let FootSearch::Root(found) = found else {
+                // The widest bracket there is, about a thirtieth either way,
+                // does not hold a wider box's feet, and a point that reaches
+                // the circle's centre has no one foot.
+                let refuses = case.what == "a near-tangent foot" || half > 0.03;
+                assert!(refuses, "{} over {half:e}: {found:?}", case.what);
+                continue;
+            };
+            let (a, b) = found.bracket();
+            let c = found.candidate();
+            let (width, narrowest) = first_proved(&residual, c);
+            widest = widest.max(width);
+            assert!(
+                b - a <= narrowest,
+                "{} over {half:e}: [{a:e}, {b:e}] where {narrowest:e} is proved",
+                case.what
+            );
+            assert!(
+                reads <= super::REFINE_STEPS + 24,
+                "{} over {half:e}: {reads} reads",
+                case.what
+            );
+        }
+    }
+    assert!(widest > 40, "the widest bracket is the {widest}th");
+}
+
+/// **The search walks down where the residual's slope says too much**: the
+/// point stands at the centre of curvature of `C(t) = (t − ½, (t − ½)²)` at
+/// its foot, where the residual is `−2(t − ½)³` and its slope there none, so
+/// the search starts at the widest bracket there is. The bracket is still
+/// the first that is proved of every width in turn. Red where the search
+/// stops at the first bracket that it proves.
+#[test]
+fn a_foot_at_a_centre_of_curvature_has_the_narrowest_bracket() {
+    let knots = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2);
+    let control = [(-0.5, 0.25), (0.0, -0.25), (0.5, 0.25)];
+    let parabola = crate::NurbsCurve3::new(
+        knots.unwrap(),
+        control.map(|(x, y)| Point3::new(x, y, 0.0)).to_vec(),
+        vec![1.0; 3],
+    );
+    let case = Case {
+        what: "a parabola",
+        carrier: Curve3::Nurbs(std::sync::Arc::new(parabola.unwrap())),
+        q: Point3::new(0.0, 0.5, 0.0),
+        seed: 0.5,
+        exact: (0.5, 0.5),
+    };
+    for half in [0.0, 1e-12, 1e-9, 1e-6] {
+        let (found, _, residual) = proved_over(&case, half, 0.5, None);
+        let FootSearch::Root(found) = found else {
+            panic!("over {half:e}: {found:?}");
+        };
+        let (a, b) = found.bracket();
+        let (width, narrowest) = first_proved(&residual, found.candidate());
+        assert!(
+            width < super::BRACKET_TRIES - 1,
+            "the {width}th is the last"
+        );
+        assert!(
+            b - a <= narrowest,
+            "over {half:e}: [{a:e}, {b:e}] where {narrowest:e} is proved"
+        );
+    }
+}
+
+/// **A held end whose residual's sign is open is asked once**: the line's
+/// foot at the end of its hold, the point moving about it, so that every
+/// bracket ends at that place. Red where each width is tried.
+#[test]
+fn a_held_end_left_open_is_asked_once() {
+    let line = &cases()[0];
+    for (hold, end) in [((0.0, 0.375), 0.375), ((0.375, 1.0), 0.375)] {
+        let (found, reads, _) = proved_over(line, 1e-9, end, Some(hold));
+        assert!(
+            matches!(found, FootSearch::Unproved { last } if last == end),
+            "{found:?}"
+        );
+        assert!(reads <= 6, "{reads} reads");
+    }
+}
