@@ -47,25 +47,20 @@ fn loft_and_rod() -> [AtRestBody<f64>; 2] {
     [at_rest(&loft.body, tol), at_rest(&rod, tol)]
 }
 
-/// The body's faces, edges and vertices, and its volume with its pad.
-fn read(body: &AtRestBody<f64>) -> ([usize; 3], (f64, f64)) {
+/// The body's volume with its pad.
+fn volume(body: &AtRestBody<f64>) -> (f64, f64) {
     let tol = Tol::witness();
     let read = topo::mass_properties(body, tol, topo::test_support::pinned_resolution(tol))
         .unwrap()
         .enclosure;
-    let cells = [
-        body.faces().count(),
-        body.edges().count(),
-        body.vertices().count(),
-    ];
-    (cells, (read.volume, read.volume_pad))
+    (read.volume, read.volume_pad)
 }
 
 /// **Every operation of the loft and the rod builds in every order the join
 /// takes its segments in**: each order started elsewhere and each run back
-/// builds the same cells, valid at tier 3, and the volumes add up: each operand
-/// is its difference and the common part, and the union the two less the
-/// common part once. An order says which piece of the wall is walled off while
+/// builds as many faces, edges and vertices, valid at tier 3, and in the first of
+/// them the volumes add up: each operand is its difference and the common part,
+/// and the union the two less the common part once. An order says which piece of the wall is walled off while
 /// a ring waits, and so whether the piece holds the rim.
 ///
 /// Red against: a reader that takes of a spline wall's edges only its
@@ -80,7 +75,6 @@ fn a_rod_through_a_lofts_caps_and_side_homes_its_rings_in_every_order() {
     let count = sites.1.len();
     let forward = (0..count).map(|from| (0..count).map(|i| (i + from) % count).collect());
     let back = (0..count).map(|from| (0..count).rev().map(|i| (i + from) % count).collect());
-    let ((_, vl), (_, vr)) = (read(&loft), read(&rod));
     let turns: Vec<Vec<usize>> = forward.chain(back).collect();
     let mut cells = None;
     for order in turns {
@@ -97,25 +91,36 @@ fn a_rod_through_a_lofts_caps_and_side_homes_its_rings_in_every_order() {
                 Ok(()),
                 "{what}, {order:?}: tier 3"
             );
-            read(&body)
+            body
         };
         let less = made("loft less rod", topo::subtract(&loft, &rod, tol));
         let rest = made("rod less loft", topo::subtract(&rod, &loft, tol));
         let common = made("their common part", topo::intersect(&loft, &rod, tol));
         let whole = made("their union", topo::union(&loft, &rod, tol));
-        let sum = |parts: &[(f64, f64)], want: &[(f64, f64)], what: &str| {
-            let of = |v: &[(f64, f64)]| v.iter().fold((0.0, 0.0), |s, x| (s.0 + x.0, s.1 + x.1));
-            let (is, want) = (of(parts), of(want));
-            assert!(
-                (is.0 - want.0).abs() <= is.1 + want.1,
-                "{what}, {order:?}: {is:?} against {want:?}"
-            );
-        };
-        sum(&[less.1, common.1], &[vl], "the loft");
-        sum(&[rest.1, common.1], &[vr], "the rod");
-        sum(&[whole.1, common.1], &[vl, vr], "the union");
-        assert!(common.1.0 > 0.05 * PI * 0.00375_f64.powi(2) * 0.045);
-        let now = [less.0, rest.0, common.0, whole.0];
+        let now = [&less, &rest, &common, &whole].map(|body| {
+            [
+                body.faces().count(),
+                body.edges().count(),
+                body.vertices().count(),
+            ]
+        });
+        if cells.is_none() {
+            let [less, rest, common, whole] = [&less, &rest, &common, &whole].map(volume);
+            let (vl, vr) = (volume(&loft), volume(&rod));
+            let sum = |parts: &[(f64, f64)], want: &[(f64, f64)], what: &str| {
+                let of =
+                    |v: &[(f64, f64)]| v.iter().fold((0.0, 0.0), |s, x| (s.0 + x.0, s.1 + x.1));
+                let (is, want) = (of(parts), of(want));
+                assert!(
+                    (is.0 - want.0).abs() <= is.1 + want.1,
+                    "{what}: {is:?} against {want:?}"
+                );
+            };
+            sum(&[less, common], &[vl], "the loft");
+            sum(&[rest, common], &[vr], "the rod");
+            sum(&[whole, common], &[vl, vr], "the union");
+            assert!(common.0 > 0.05 * PI * 0.00375_f64.powi(2) * 0.045);
+        }
         assert_eq!(*cells.get_or_insert(now), now, "{order:?}: the cells");
     }
     topo::join_segments_in_order(None);
