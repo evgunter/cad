@@ -22,6 +22,21 @@ refuses only a pair that is shown to cross
 - every pair with a curved face, of a body whose rows are not completed or
   that is short of the facts the engine reads (`crate::geometric`).
 
+How often, over the 385 asks of `sweep`'s offset, shell, mitre, torax, taper,
+replace, hollow and axial rows at 1e-9 (2026-12-27):
+
+| Passed by | Count |
+|---|---|
+| pairs with a spline or fitted face | 449 |
+| pairs of flat faces whose overlap is in the band or not read | 37 |
+| pairs that the engine does not decide | 12, beside 603 it shows clear |
+| bodies without the engine's facts | 25 |
+| bodies whose rows are not completed | 2 |
+
+A review's fuzz of holes, bosses and notches by an edge has no spline: 771 asks,
+362 pairs not decided beside 1,844 clear, 3 bodies without the facts. None of
+its answers was wrong.
+
 So an offset can still answer `Ok` with a body that crosses itself there, and
 tier 3 passes it. No such body is known: it follows from the reading.
 
