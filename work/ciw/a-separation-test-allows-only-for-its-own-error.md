@@ -44,7 +44,7 @@ face (`census/face_pair.rs`, `face_own_error`).
 | `SolidSeparation` | whether two solids of one operand stand apart, the first rung of `SolidPairs::read` | 11734 |
 | `Separation::apart` | which repeated members of a union cannot meet | 11746 |
 | the census's cross-solid backstop, `backstop_face_proximity`, both of its readings | whether two solids of a body with a curved face near each other are read apart | 11797 |
-| the census's same-side pairs, `stand_clear` and `InteriorReading::Separation` | whether two faces that Door 1 leaves undecided, or whose shared area no door reads, stand clear | 11797 follow-up |
+| the census's same-side pairs, `stand_clear` and `InteriorReading::Separation` | whether two faces that Door 1 leaves undecided, or whose shared area no door reads, stand clear | 11805 |
 
 A pair with a face of any other kind keeps the sweep's pad there
 (`the-solids-separation-keeps-the-sweeps-pad-on-a-cone-and-three-other-kinds`).
