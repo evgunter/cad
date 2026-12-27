@@ -1592,7 +1592,10 @@ mod line_spheroid_rows {
     /// Mutant: a depth in the band read as a miss.
     #[test]
     fn a_line_by_a_spheroids_pole_is_read_on_its_side_or_refused() {
-        let (tol, band) = (Tol::witness(), Band::linear(Tol::witness()).unwrap());
+        let (tol, band) = (
+            Tol::witness(),
+            Band::linear(Tol::witness()).expect("the witness band"),
+        );
         let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
         let long = (frame, geom::SpheroidRadii::fixture(1.0, 100.0, tol));
         let (mut crossed, mut missed, mut refused) = (0, 0, 0);
