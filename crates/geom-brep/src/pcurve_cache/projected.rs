@@ -2812,7 +2812,7 @@ fn outside<T: Decide>((a, b): (T, T), edge: Option<(T, T)>, band: Band) -> bool 
 /// Halves `[a, b]` (on the piece parameter) until its piece holds its
 /// sector, appending the pieces in order ([`geom_core::bisect`], earlier
 /// half first). A piece wholly outside the edge interval `edge` is
-/// appended as found.
+/// appended as found, its sector unread and its centre the last one's.
 #[allow(clippy::too_many_arguments)]
 fn refine<T: Decide>(
     image: &mut ProjectedImage<T>,
@@ -2825,6 +2825,17 @@ fn refine<T: Decide>(
 ) -> Result<(), Refine> {
     let mut reads = Budget::implied_by_depth(1, MAX_REFINE);
     let walked = bisect_within([(a, b, 0u32)], &mut reads, |(a, b, depth)| {
+        let (ta, tb) = image.carrier.piece_span(a, b);
+        // Asked before the piece is boxed: a short edge of a long net has
+        // most of its pieces outside.
+        if outside((ta, tb), edge, band) {
+            breaks.push(b);
+            azimuth.push(azimuth.last().copied().unwrap_or(0));
+            if matches!(image.chart, ProjectedChart::Torus { .. }) {
+                tube.push(tube.last().copied().unwrap_or(0));
+            }
+            return Step::Settled;
+        }
         image.breaks = breaks_vector(&[a, b]);
         image.azimuth = vec![Quarter(0)];
         image.tube = if matches!(image.chart, ProjectedChart::Torus { .. }) {
@@ -2832,14 +2843,8 @@ fn refine<T: Decide>(
         } else {
             Vec::new()
         };
-        let (ta, tb) = image.carrier.piece_span(a, b);
         choose_quarters(image, 0, ta, tb, band);
-        let verdict = if outside((ta, tb), edge, band) {
-            Ok(None)
-        } else {
-            piece_sector(image, 0, ta, tb, band)
-        };
-        match verdict {
+        match piece_sector(image, 0, ta, tb, band) {
             Ok(None) => {
                 breaks.push(b);
                 azimuth.push(image.azimuth[0].0);
