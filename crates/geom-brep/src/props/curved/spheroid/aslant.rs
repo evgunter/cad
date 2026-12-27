@@ -32,7 +32,8 @@ use crate::props::{LoopEdge, PropsError, loops_anchor};
 const PANELS: usize = 1024;
 
 /// Weight of one panel, in [`crate::props::quad::KERNEL_QUESTION_WORK`]'s
-/// unit, where ten are 9.1 µs: it takes some 215 µs in release.
+/// unit, where ten are 9.1 µs: it takes 140 to 330 µs in release, the more
+/// beside a pole.
 // work-bound: unspendable — no loop: what a panel is charged
 const W_PANEL: usize = 236;
 
@@ -126,7 +127,10 @@ impl Stretch<Interval> {
     /// over the rate that it grows at along the spheroid's normal, as a
     /// parallel's is ([`Stretch::stand_off`]), to first order.
     ///
-    /// Both vary along the edge, so the upper side is read arc by arc, the
+    /// The whole conic is asked, past the edge's own arc, since one circle is
+    /// read for all of it ([`Round::of`]).
+    ///
+    /// Both vary along it, so the upper side is read arc by arc, the
     /// farthest halved until it is within a thirty-second of the lower, or is
     /// of rounding.
     fn distance(self, image: &Image<Interval>) -> (f64, f64) {
@@ -261,6 +265,7 @@ pub fn spheroid_face_rounds<T: Decide>(
     let carried = |lp: Vec<Section>| lp.into_iter().map(|s| s.carried).collect();
     let image = by.on_sphere(sections.into_iter().map(carried).collect(), held);
     let region = image.region(sense, band)?;
+    image.edges_apart(band)?;
     let sum = sum + image.joins(&region).sum;
     let slack = by.slack(image.strips);
     let area =

@@ -470,7 +470,7 @@ fn a_face_in_the_band_is_measured() {
             .take(if everywhere { 2 } else { 1 })
         {
             let steep = f64::max(polar, 1.0 / polar);
-            let mut check = |section: Section, want: Interval, room: f64| {
+            let check = |section: Section, want: Interval, room: f64| {
                 let rim = s.rim(section);
                 let name = format!("{polar} {} {section:?}", s.scale);
                 let mut reads = Vec::new();
@@ -701,6 +701,46 @@ fn a_section_moved_within_the_band_is_on_its_spheroid() {
             matches!(got, Err(PropsError::OffSurface { .. })),
             "{polar}: {got:?}"
         );
+    }
+}
+
+/// **A hole that crosses its cap's edge has no measure, nor one that crosses
+/// another hole**, the two circles aslant and all but tangent: from 12 to a thousand ε past the
+/// edge, along the spheroid, it is refused, and as far short it is measured.
+///
+/// Mutants: the question not asked; an arc asked over a plane alone, and not
+/// under it, which is where two holes have each other.
+#[test]
+fn a_hole_across_an_edge_aslant_has_no_measure() {
+    for polar in [0.01, 0.1, 1.0, 1.5, 10.0, 100.0] {
+        for s in places(polar) {
+            let (tilt, reach) = (0.7, 0.9);
+            // The angle from the pole that the edge comes to, and the one
+            // along the meridian there that is a metre.
+            let edge = tilt + reach;
+            let metre = 1.0 / (s.scale * edge.cos().hypot(polar * edge.sin()));
+            for far in [12.0, 30.0, 300.0, 1000.0] {
+                for over in [-1.0, 1.0] {
+                    let small = 0.3;
+                    let to = edge + over * far * 1e-9 * metre;
+                    let hole = s.rim((to - small, small.cos()));
+                    let got = s.read(
+                        &[s.rim((tilt, reach.cos())), backwards(&hole)],
+                        &[],
+                        FaceSense::ALONG,
+                    );
+                    assert_eq!(got.is_err(), over > 0.0, "{polar} {far} {over}: {got:?}");
+                    // Its own kind on the other side of the same place.
+                    let beside = s.rim((edge + small, small.cos()));
+                    let got = s.read(
+                        &[backwards(&beside), backwards(&hole)],
+                        &[s.pole(1.0)],
+                        FaceSense::ALONG,
+                    );
+                    assert_eq!(got.is_err(), over > 0.0, "{polar} {far} {over}: {got:?}");
+                }
+            }
+        }
     }
 }
 

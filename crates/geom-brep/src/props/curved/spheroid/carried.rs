@@ -161,10 +161,6 @@ impl<T: Decide> Stretch<T> {
     /// # Errors
     ///
     /// [`PropsError::DegenerateFace`] for a circle of no radius.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the image circle's centre, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-    )]
     pub(super) fn placed(
         self,
         e: &LoopEdge<T>,

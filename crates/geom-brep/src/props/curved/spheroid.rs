@@ -43,6 +43,7 @@
 //! `u·a` and not to its own extent's rounding
 //! (`work/nearpoint/a-small-face-of-a-spheroid-rounds-its-offset-at-the-radius.md`).
 
+mod apart;
 mod aslant;
 mod carried;
 
@@ -696,6 +697,7 @@ impl<T: Decide> IsoFace<T> {
         {
             return Err(PropsError::DegenerateFace);
         }
+        self.on.edges_apart(band)?;
         let anchor = loops_anchor(loops).ok_or(PropsError::DegenerateFace)?;
         let vector_area = loops_vector_area(loops, anchor.lever)?;
         let slack = by.slack(self.on.strips);
