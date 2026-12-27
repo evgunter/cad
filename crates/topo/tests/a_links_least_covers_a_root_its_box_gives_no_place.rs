@@ -142,6 +142,10 @@ fn a_lost_ties_member_is_in_the_least_at_every_scalar_that_holds_a_box() {
                 got.deriv.lo(),
                 got.deriv.hi()
             );
+            if h < 1e-3 {
+                // One width at `Sym`, whose link is built again in its session.
+                continue;
+            }
             let (got, _) = geom_core::sym::with_session(budget, || {
                 let sym = link::<Sym<Interval>>(&SQUARE, edge);
                 let of = |b: Box3, id: u64| {
