@@ -1219,7 +1219,12 @@ fn a_ball_has_a_diameter_and_a_cone_a_ring_and_an_ellipse_have_none() {
         let mut got = Vec::new();
         for name in names {
             let of = Operand::select(body.clone(), vec![name]);
-            let (doc, measure) = mint(&doc, Node::Measure(MeasurePrimitive::Diameter { of }));
+            let (doc, measure) = mint(
+                &doc,
+                Node::Measure {
+                    primitive: MeasurePrimitive::Diameter { of },
+                },
+            );
             let ev = eval(&doc);
             let read = match crate::fixture::own_failure(&ev, measure) {
                 Some(e) => {
