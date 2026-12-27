@@ -22,7 +22,6 @@ operation does is on its own page (`crates/sweep/README.md`,
 | **Thread** | a section sweeps along a screw into a finished body (`sweep::screw_sweep`, `crates/sweep/README.md` `[sweep.screw]`), which a document and Python write (`SweepMotion.screw`), and a boolean cuts its walls by planes square to its axis (a tap through a plate, a die) and by cylinders about it (a crest turned down, a hole drilled out, a shank on its end), but not by a cone or by a cylinder exactly as wide as its crest or root yet | keep the other part's faces at the thread square to its axis, round about it and a little wider or thinner than its crest and root, or clear of it |
 | **Sweep whose section scales or varies** | no operation does it in one call | place each station by hand, and loft |
 | **Sheet and wire bodies** | bodies here are solids (DESIGN `[topology]`). This needs a design first | a thin solid |
-| **Spheroid** | the surface kind is ruled and being built (`work/ovoid/`) | |
 | **Loft to a point** | a loft's section is a profile, and a point is not one. Two cases need no loft: over a circle it is a cone, over a polygon a pyramid | revolve; planes |
 | **Rib, text** | nothing but the work | profiles and patterns |
 
@@ -53,6 +52,24 @@ or meet nearly tangent.
 by π or more, or whose far section leans back across its own step,
 refuses and names the slab. The second check is conservative, and
 refuses some lofts that would be valid. More stations cure the first.
+
+**Spheroids.** An ellipse arc centred on the axis, with one of its own
+axes along it, revolves to a spheroid. The lily's bud is built from one
+(`demos/tour/src/lily.rs`). Still missing are:
+
+- a plane's cut
+  (`work/ovoid/a-plane-cuts-a-spheroid-by-pulling-the-plane-back-through-the-stretch.md`);
+- an offset (so a shell), a blend, and a section with a curved face
+  (`work/ovoid/a-spheroid-face-has-no-offset-blend-or-section-with-a-curved-face.md`);
+- the volume and area of a face with a hole
+  (`work/ovoid/a-spheroid-face-with-a-hole-has-no-measure.md`);
+- reading one back from STEP, which export writes
+  (`work/exch/a-surface-of-revolution-is-refused-at-import.md`);
+- the wall of an ellipse arc that is no spheroid: revolved off the axis
+  or tilted to it
+  (`work/splinewall/the-revolve-mints-the-exact-nurbs-wall-where-no-kind-fits.md`),
+  or extruded, lofted or swept
+  (`work/splinewall/extrude-loft-and-sweep-mint-the-wall-of-an-ellipse-or-spline-segment.md`).
 
 **Mass properties, meshing and export** each refuse where they cannot
 certify, on their own pages.

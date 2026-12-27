@@ -260,14 +260,13 @@ fn an_uncut_component_of_a_seamed_boolean_lies_on_its_twin() {
 }
 
 /// **A shell on one of the other's, with faces beside it on the same planes
-/// that only touch it**, refuses typed: a frame that touches itself along a
+/// that only touch it**, lies on that one: a frame that touches itself along a
 /// line, met with itself, and a block met with its union with a clasp that
-/// touches it along two of its edges. Such a pair of faces is settled one
-/// carrier and covers nothing, and the `On` question does not tell it from
-/// one that does
-/// (`work/boxfinish/a-body-met-with-itself-refuses-coincident-shell-where-two-of-its-faces-only-touch.md`).
+/// touches it along two of its edges. Red where a pair of faces that only
+/// touch covers: the frame then reads two orientations, and the block two
+/// partners.
 #[test]
-fn a_shell_beside_faces_that_only_touch_it_refuses() {
+fn a_shell_beside_faces_that_only_touch_it_lies_on_its_twin() {
     let tol = Tol::witness();
     let prism = |corners: &[(f64, f64)]| {
         let made = topo::test_support::prism_z::<f64>(corners, 0.0, 1.0, tol);
@@ -288,16 +287,30 @@ fn a_shell_beside_faces_that_only_touch_it_refuses() {
     let clasp = prism(&[lower, upper].concat());
     let x = unit_block();
     let held = body("the block in its clasp", union(&x, &clasp, tol));
-    for (label, a, b) in [
-        ("the frame, twice", &frame, &frame),
-        ("the block, then in its clasp", &x, &held),
-        ("the block in its clasp, then alone", &held, &x),
+    for (label, a, b, [either, both, first]) in [
+        ("the frame, twice", &frame, &frame, [7.0, 7.0, 0.0]),
+        ("the block, then in its clasp", &x, &held, [10.0, 1.0, 0.0]),
+        (
+            "the block in its clasp, then alone",
+            &held,
+            &x,
+            [10.0, 1.0, 9.0],
+        ),
     ] {
-        for out in [union(a, b, tol), intersect(a, b, tol), subtract(a, b, tol)] {
-            assert!(
-                matches!(out, Err(BooleanError::CoincidentShell { .. })),
-                "{label}: {out:?}"
-            );
+        for (out, want) in [
+            (union(a, b, tol), either),
+            (intersect(a, b, tol), both),
+            (subtract(a, b, tol), first),
+        ] {
+            let got = match out.unwrap_or_else(|e| panic!("{label}: {e:?}")) {
+                BooleanResult::Empty => 0.0,
+                BooleanResult::Body(out) => {
+                    topo::mass_properties_structural(&out.body, tol)
+                        .unwrap()
+                        .volume
+                }
+            };
+            assert!((got - want).abs() < 1e-9, "{label}: {got} for {want}");
         }
     }
 }
