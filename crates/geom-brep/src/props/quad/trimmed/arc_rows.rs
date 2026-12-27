@@ -10,14 +10,18 @@ use crate::props::quad::KERNEL_QUESTION_WORK;
 use crate::props::quad::run::LaneEnd;
 use crate::props::quad::test_target::patch;
 
-/// The spline of `coefficients` of degree `p` on evenly spread inner knots, as
-/// `(clamped knots, value)`.
-fn spline(p: usize, coefficients: Vec<f64>) -> (Vec<f64>, impl Fn(f64) -> f64) {
-    let inner = coefficients.len() - p - 1;
+/// Clamped knots of degree `p` for `n` coefficients, the inner ones evenly
+/// spread.
+fn even_knots(p: usize, n: usize) -> Vec<f64> {
+    let inner = n - p - 1;
     #[allow(clippy::cast_precision_loss)]
     let knots: Vec<f64> = (1..=inner).map(|i| i as f64 / (inner + 1) as f64).collect();
-    let knots = clamped(p, &knots);
-    let kv = KnotVector::clamped(knots.clone(), p).unwrap();
+    clamped(p, &knots)
+}
+
+/// The spline of `coefficients` of degree `p` on `knots`, by its place.
+fn spline(p: usize, knots: &[f64], coefficients: &[f64]) -> impl Fn(f64) -> f64 + use<> {
+    let kv = KnotVector::clamped(knots.to_vec(), p).unwrap();
     let row: Vec<Interval> = coefficients.iter().map(|&c| pt(c)).collect();
     let spans = kv.with_coeffs(&row).unwrap().bernstein_spans(&[]);
     let spans: Vec<Vec<f64>> = (spans.spans().iter())
@@ -34,14 +38,42 @@ fn spline(p: usize, coefficients: Vec<f64>) -> (Vec<f64>, impl Fn(f64) -> f64) {
         }
         c[0]
     };
-    (knots, value)
+    value
+}
+
+/// The same spline on one more knot, `t` (Boehm's rule).
+fn with_knot(p: usize, (knots, row): (Vec<f64>, Vec<f64>), t: f64) -> (Vec<f64>, Vec<f64>) {
+    let k = knots.partition_point(|x| *x <= t) - 1;
+    let finer = (0..=row.len())
+        .map(|i| {
+            if i + p <= k {
+                row[i]
+            } else if i > k {
+                row[i - 1]
+            } else {
+                let s = (t - knots[i]) / (knots[i + p] - knots[i]);
+                row[i - 1] + (row[i] - row[i - 1]) * s
+            }
+        })
+        .collect();
+    let mut knots = knots;
+    knots.insert(k + 1, t);
+    (knots, finer)
 }
 
 /// The top of a face over `0 ≤ u ≤ 1`, walked from `u = 1` to `u = 0`, of
 /// height the spline of `coefficients` at `1 − u`.
 fn top(p: usize, coefficients: Vec<f64>) -> (TrimChord, impl Fn(f64) -> f64) {
+    top_on(p, (even_knots(p, coefficients.len()), coefficients))
+}
+
+/// [`top`] on knots of its own.
+fn top_on(
+    p: usize,
+    (knots, coefficients): (Vec<f64>, Vec<f64>),
+) -> (TrimChord, impl Fn(f64) -> f64) {
     let (first, last) = (coefficients[0], coefficients[coefficients.len() - 1]);
-    let (knots, height) = spline(p, coefficients.clone());
+    let height = spline(p, &knots, &coefficients);
     // `u = 1 − t` on the same knots: its coefficients are the knots' means.
     #[allow(clippy::cast_precision_loss)]
     let mean = |i: usize| {
@@ -164,25 +196,25 @@ fn a_cut_of_one_polynomial_is_read_once() {
 /// **A cut of many spans narrows with the fourth power of its pieces**, which
 /// is a cubic's, and each round holds the reference: a cubic of 40 spans under
 /// rounds of 8 to 64 pieces, none of which is one span. Its chords' lunes
-/// narrow with the square. A round of the same height on 160 spans costs the same
+/// narrow with the square. The same height on 120 more knots costs no more
 /// (`[tolerance.measure]`). Red where the arc is a chord, where what lies
 /// between it and the piece is not charged, and where it does not go through
 /// the piece's points.
 #[test]
 fn a_cut_of_many_spans_narrows_at_fourth_order() {
     for (name, chart) in charts() {
-        let heights = |spans: u32| -> Vec<f64> {
-            (0..spans + 3)
-                .map(|i| 0.55 + 0.3 * (7.0 * f64::from(i) / f64::from(spans + 2)).sin())
-                .collect()
-        };
-        let round = |spans| read_under(name, &chart, top(3, heights(spans)), 1).2;
-        let (few, many) = (round(40), round(160));
+        let heights: Vec<f64> = (0..43)
+            .map(|i| 0.55 + 0.3 * (f64::from(i) / 6.0).sin())
+            .collect();
+        let (read, _, few) = read_under(name, &chart, top(3, heights.clone()), 4);
+        let finer = (0..120).fold((even_knots(3, 43), heights), |held, i| {
+            with_knot(3, held, (f64::from(i) + 0.5) / 120.0)
+        });
+        let (.., many) = read_under(name, &chart, top_on(3, finer), 4);
         assert!(
-            many.abs_diff(few) * 20 <= few,
-            "{name}: a round of 40 spans spends {few}, and of 160 {many}"
+            many <= few + few / 20,
+            "{name}: 40 spans spend {few}, and 160 {many}"
         );
-        let (read, ..) = read_under(name, &chart, top(3, heights(40)), 4);
         let widths: Vec<f64> = read.iter().map(|x| x.width()).collect();
         assert_eq!(widths.len(), 4, "{name}: {widths:?}");
         for w in widths.windows(2) {

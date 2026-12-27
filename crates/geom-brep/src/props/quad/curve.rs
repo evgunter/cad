@@ -290,11 +290,11 @@ impl<'n> Columns<'n> {
             }
             left -= 1;
             *panels += 1;
-            match self.panel(&span, (c, r))? {
-                Panel::Read(value, remainder) if remainder.width() <= unit * 2.0 * r => {
+            match self.panel(&span, (c, r)) {
+                Some(Panel::Read(value, remainder)) if remainder.width() <= unit * 2.0 * r => {
                     total = total + value + remainder;
                 }
-                Panel::Across { run } if run * reach <= unit => {
+                Some(Panel::Across { run }) if run * reach <= unit => {
                     total = widen(total, run * reach);
                 }
                 _ => open.extend([(c + 0.5 * r, 0.5 * r), (c - 0.5 * r, 0.5 * r)]),
@@ -303,7 +303,9 @@ impl<'n> Columns<'n> {
         total.is_certified().then_some(total)
     }
 
-    /// The panel about `c`, `r` to each side, of an image's span.
+    /// The panel about `c`, `r` to each side, of an image's span; `None` where
+    /// it reads nothing, which a shorter one may: the weight's enclosure over
+    /// a long one can reach zero.
     fn panel(&self, span: &Span, (c, r): (f64, f64)) -> Option<Panel> {
         let whole = span.at(Interval::from_bounds(c - r, c + r));
         let cell = |breaks: &[f64], x: Interval| {
@@ -598,7 +600,11 @@ mod tests {
         let (ku, kv, control, weights) = bent([1.0, 3.0], &[]);
         let net = patch(&ku, &kv, &control, &weights);
         let columns = Columns::of(&net).unwrap();
-        let arc = line((0.0, 0.2), (1.0, 0.7));
+        // Over the whole of the span the weight's enclosure reaches zero, and
+        // the halves are read.
+        let whole = line((0.0, 0.2), (1.0, 0.7));
+        assert!(columns.along(&whole, 1.0).0.is_some());
+        let arc = line((0.1, 0.2), (0.9, 0.7));
         let own = |row: &[f64]| row.iter().map(|&x| pt(x)).collect::<Vec<_>>();
         let span = Span::of(&own(&arc.u), &own(&arc.v));
         let Some(Panel::Read(terms, rest)) = columns.panel(&span, (0.5, 0.5)) else {
