@@ -2,7 +2,7 @@
 id: the-injective-chart-reads-an-enclosure-against-a-cells-side-three-ways
 kind: unit
 title: The injective chart reads an enclosure against a cell's side three ways, and its last ulp slacks go
-status: dispatched
+status: closed
 opened: 2026-12-18
 priority: P1
 cost: H
@@ -10,6 +10,8 @@ design: true
 refs: [9588, 9030]
 branch: oneround/corner-readings
 parent: the-touch-reach-and-cover-read-a-corners-two-readings-within-few-ulps
+closed: 2026-12-27
+pr: 9588
 ---
 
 

@@ -203,6 +203,8 @@ mod a_keel_on_a_bores_ruling;
 mod a_keel_ring_in_an_elliptic_section;
 #[path = "a_keel_tree_in_the_plane.rs"]
 mod a_keel_tree_in_the_plane;
+#[path = "a_kept_edge_is_laid_along_its_dropped_face.rs"]
+mod a_kept_edge_is_laid_along_its_dropped_face;
 #[path = "a_line_contact_band_is_minted_whatever_its_seams.rs"]
 mod a_line_contact_band_is_minted_whatever_its_seams;
 #[path = "a_line_contact_between_pieces_of_unequal_length_builds.rs"]
@@ -1993,6 +1995,8 @@ mod completion_keeps_what_a_face_stores;
 mod completion_refuses_a_stale_row;
 #[path = "screw_walls_cut_square.rs"]
 mod screw_walls_cut_square;
+#[path = "screw_walls_turned_and_bored.rs"]
+mod screw_walls_turned_and_bored;
 #[path = "sections_swept_along_a_screw.rs"]
 mod sections_swept_along_a_screw;
 #[path = "separation_reads_turned_directions.rs"]
@@ -2015,6 +2019,8 @@ mod walls_of_one_solid_that_cross;
 #[path = "review_pair_walk_names.rs"]
 mod review_pair_walk_names;
 
+#[path = "a_round_result_meets_its_own_operand_again.rs"]
+mod a_round_result_meets_its_own_operand_again;
 #[path = "bodies_flush_at_the_size_of_the_box.rs"]
 mod bodies_flush_at_the_size_of_the_box;
 #[path = "what_a_band_adds_is_read_whole.rs"]

@@ -65,6 +65,7 @@
 
 use std::sync::Arc;
 
+use geom::surfaces::screw_fit::ScrewNet;
 use geom::{Curve3, NurbsCurve3, NurbsSurface, Surface};
 use geom_core::k_stats::{self, Replayable};
 use geom_core::predicate::Band;
@@ -78,8 +79,8 @@ use crate::ssi::certify::{
     narrow_rung,
 };
 use crate::ssi::enclose::Box3;
+use crate::ssi::known_line::{AboutAxis, KnownLine};
 use crate::ssi::pose::Anchor;
-use crate::ssi::square_row::KnownRow;
 
 /// **C2's limbs over one support** (module docs): a curve, the span of it
 /// they were proved over, the surface pair and the band. It stands only
@@ -152,30 +153,49 @@ enum Prover<T: Real> {
         /// The extent its tube was levered by.
         extent: T,
     },
-    /// The limbs on a wall's row in a plane that the whole wall climbs
-    /// through (`ssi::square_row`).
-    Row {
+    /// The limbs on a line of a wall's chart that is its whole section by a
+    /// plane or a cylinder (`ssi::known_line`).
+    Line {
         /// What its limbs left.
         limbs: SsiCertificate,
         /// What they read, as it was read: a section is found at `f64`.
-        read: Arc<RowRead>,
+        read: Arc<LineRead>,
     },
 }
 
-/// What a known row's limbs read ([`LocusCertificate::of_row`]).
+/// What a known line's limbs read ([`LocusCertificate::of_row`],
+/// [`LocusCertificate::of_column`]).
 #[derive(Clone, Debug)]
-struct RowRead {
-    row: KnownRow,
+struct LineRead {
+    line: KnownLine,
     wall: Arc<geom::NurbsSurface<f64>>,
-    plane: geom::Frame<f64>,
+    on: LineOn,
     extent: geom_core::Lever<geom_core::Interval>,
 }
 
-impl RowRead {
-    /// The limbs, and how far the wall's points in the plane stand from the
-    /// row.
+/// The partner of a known line's wall, as its limbs read it.
+#[derive(Clone, Debug)]
+enum LineOn {
+    /// The plane that a row lies in.
+    Plane(geom::Frame<f64>),
+    /// The cylinder about the axis that a column lies on, and the wall as
+    /// its screw's net.
+    Cylinder {
+        net: Arc<ScrewNet>,
+        about: AboutAxis,
+    },
+}
+
+impl LineRead {
+    /// The limbs, and how far the wall's points on the partner stand from
+    /// the line.
     fn limbs(&self, band: Band) -> Result<(SsiCertificate, f64), SsiError> {
-        crate::ssi::square_row::limbs(&self.row, (&self.wall, &self.plane), self.extent, band)
+        use crate::ssi::known_line::{column_limbs, row_limbs};
+        let (line, wall, extent) = (&self.line, &*self.wall, self.extent);
+        match &self.on {
+            LineOn::Plane(plane) => row_limbs(line, (wall, plane), extent, band),
+            LineOn::Cylinder { net, about } => column_limbs(line, (wall, net, about), extent, band),
+        }
     }
 }
 
@@ -268,7 +288,7 @@ impl<T: Real> LocusCertificate<T> {
             Prover::Door => None,
             Prover::March { limbs, .. }
             | Prover::Charts { limbs, .. }
-            | Prover::Row { limbs, .. } => Some(limbs),
+            | Prover::Line { limbs, .. } => Some(limbs),
         }
     }
 
@@ -276,7 +296,7 @@ impl<T: Real> LocusCertificate<T> {
     /// spline side.
     fn images(&self) -> Option<&ChartImages> {
         match &self.0.by {
-            Prover::Door | Prover::March { .. } | Prover::Row { .. } => None,
+            Prover::Door | Prover::March { .. } | Prover::Line { .. } => None,
             Prover::Charts { images, .. } => Some(images),
         }
     }
@@ -479,7 +499,7 @@ impl<T: Certifies + CertifiedBounds> LocusCertificate<T> {
                 .spline_limbs(read, *span, sides(pair), images, *extent, *band)
                 .err()
                 .map(|e| format!("{e:?}")),
-            Prover::Row { read, .. } => read.limbs(*band).err().map(|e| format!("{e:?}")),
+            Prover::Line { read, .. } => read.limbs(*band).err().map(|e| format!("{e:?}")),
         }
     }
 
@@ -724,33 +744,61 @@ impl LocusCertificate<f64> {
     }
 
     /// **The certificate of a wall's row in a plane that the whole wall
-    /// climbs through** (`ssi::square_row`): the row, over its whole
+    /// climbs through** (`ssi::known_line`): the row, over its whole
     /// domain, and how far the wall's points in the plane stand from it.
     ///
     /// # Errors
     ///
     /// The limbs' refusal.
     pub(crate) fn of_row(
-        row: KnownRow,
+        row: KnownLine,
         (wall, plane): (&geom::NurbsSurface<f64>, &geom::Frame<f64>),
         extent: geom_core::Lever<geom_core::Interval>,
         band: Band,
     ) -> Result<(Self, f64), SsiError> {
-        let carrier = Curve3::Nurbs(Arc::new(row.curve().clone()));
-        let read = RowRead {
-            row,
+        let partner = Surface::Plane { frame: *plane };
+        Self::of_line(row, (wall, partner), LineOn::Plane(*plane), extent, band)
+    }
+
+    /// **The certificate of a screw's wall's column on a cylinder about its
+    /// axis** (`ssi::known_line`): the column, over its whole domain, and
+    /// how far the wall's points on the cylinder stand from it.
+    ///
+    /// # Errors
+    ///
+    /// The limbs' refusal.
+    pub(crate) fn of_column(
+        column: KnownLine,
+        (wall, net): (&geom::NurbsSurface<f64>, Arc<ScrewNet>),
+        (cylinder, about): (&Surface<f64>, AboutAxis),
+        extent: geom_core::Lever<geom_core::Interval>,
+        band: Band,
+    ) -> Result<(Self, f64), SsiError> {
+        let on = LineOn::Cylinder { net, about };
+        Self::of_line(column, (wall, cylinder.clone()), on, extent, band)
+    }
+
+    /// The certificate of a known line of `wall` on `partner`, whose limbs
+    /// read it as `on`.
+    fn of_line(
+        line: KnownLine,
+        (wall, partner): (&geom::NurbsSurface<f64>, Surface<f64>),
+        on: LineOn,
+        extent: geom_core::Lever<geom_core::Interval>,
+        band: Band,
+    ) -> Result<(Self, f64), SsiError> {
+        let carrier = Curve3::Nurbs(Arc::new(line.curve().clone()));
+        let read = LineRead {
+            line,
             wall: Arc::new(wall.clone()),
-            plane: *plane,
+            on,
             extent,
         };
         let (proved, recorded) = k_stats::run_replayable(|| read.limbs(band));
         let (limbs, pad) = proved?;
-        let pair = [
-            Surface::Plane { frame: *plane },
-            Surface::Nurbs(Arc::clone(&read.wall)),
-        ];
+        let pair = [partner, Surface::Nurbs(Arc::clone(&read.wall))];
         let span = fitted_span(&carrier);
-        let by = Prover::Row {
+        let by = Prover::Line {
             limbs,
             read: Arc::new(read),
         };
@@ -1801,7 +1849,7 @@ mod tests {
         let wall = sheet([at(0.0, 0.0), at(0.0, 1.0), at(1.0, 0.0), at(1.0, 1.0)]);
         let ruling = segment(at(0.25, 0.25), at(0.75, 0.75));
         let chart = wall.spline_chart().unwrap();
-        let image = crate::carrier_image::carrier_image(&ruling, (0.0, 1.0), chart, band());
+        let image = crate::carrier_image::alone::carrier_image(&ruling, (0.0, 1.0), chart, band());
         let image = image.map_err(|_| "no image").unwrap();
         let SsiOperand::Nurbs(charted) = SsiOperand::nurbs(chart).unwrap() else {
             panic!("a chart operand");

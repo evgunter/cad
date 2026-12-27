@@ -83,6 +83,14 @@ impl<T: SpanLocate> SpeedsBySpan<T> {
             .or_else(|| met.iter().map(|&(_, bound)| bound).reduce(T::min))?;
         Some(least.enclosure_hull(most))
     }
+
+    /// How many knot spans the run between `a` and `b` is not proved clear
+    /// of, which are the ones [`Self::over`] reads: none where the net
+    /// states no bound.
+    #[must_use]
+    pub fn met(&self, (a, b): (T, T)) -> usize {
+        spans_met(&self.0, |&(ends, _)| ends, (a.min(b), a.max(b))).len()
+    }
 }
 
 /// Whether every value of `x` is proved past every value of `y`: where
