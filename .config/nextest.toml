@@ -5182,8 +5182,20 @@ failure-output = "immediate-final"
 # Walls closed on their seams, main's own rows (hosted gate, alone):
 #    4.64 s  geom-brep pair_section::spline_implicit::seam_rows::a_wall_closed_both_ways_lists_either_seam_once
 #    1.52 s  geom-brep pair_section::spline_implicit::seam_rows::a_wall_not_decided_closed_keeps_its_two_sides
+# A loft with an arc over a box: its volume, a void in it, and a drive (this box, opt 1, alone):
+#   22 s    sweep::all a_wall_over_wide_weights_is_read::a_volume_under_a_wall_of_wide_weights_holds_its_members
+#   34 s    sweep::all a_wall_over_wide_weights_is_read::a_void_beside_a_wall_of_wide_weights_holds_its_members
+#   25 s    sweep::all a_wall_over_wide_weights_is_read::a_block_apart_from_a_wall_of_wide_weights_holds_its_members
+#    1.9 s  sweep::all a_wall_over_wide_weights_is_read::a_block_within_the_control_points_reach_is_left_to_the_march
+#    0.9 s  sweep::all a_wall_over_wide_weights_is_read::a_cut_through_a_spline_wall_refuses_at_interval_for_no_weight_of_it
+# The lune's two rows at Interval (this box, opt 1, beside three others):
+#    2.9 s  sweep::all a_wall_against_itself_at_its_collapsed_side::a_lunes_wall_is_embedded_at_its_collapsed_sides_at_interval
+#    1.9 s  sweep::all a_wall_against_itself_at_its_collapsed_side::a_lunes_wall_is_embedded_at_interval_as_built_and_far_out
+#  228 s    editor-core::all e6_drive_over_a_loft_at_interval::a_loft_of_arcs_over_their_own_box_certifies
 default-filter = """
 not (
+  (binary_id(sweep::all) & (test(=a_wall_over_wide_weights_is_read::a_volume_under_a_wall_of_wide_weights_holds_its_members) | test(=a_wall_over_wide_weights_is_read::a_void_beside_a_wall_of_wide_weights_holds_its_members) | test(=a_wall_over_wide_weights_is_read::a_block_apart_from_a_wall_of_wide_weights_holds_its_members) | test(=a_wall_over_wide_weights_is_read::a_block_within_the_control_points_reach_is_left_to_the_march) | test(=a_wall_over_wide_weights_is_read::a_cut_through_a_spline_wall_refuses_at_interval_for_no_weight_of_it) | test(=a_wall_against_itself_at_its_collapsed_side::a_lunes_wall_is_embedded_at_its_collapsed_sides_at_interval) | test(=a_wall_against_itself_at_its_collapsed_side::a_lunes_wall_is_embedded_at_interval_as_built_and_far_out))) |
+  (binary_id(editor-core::all) & (test(=e6_drive_over_a_loft_at_interval::a_loft_of_arcs_over_their_own_box_certifies))) |
   (binary_id(geom-brep) & (test(=pair_section::spline_implicit::seam_rows::a_wall_closed_both_ways_lists_either_seam_once) | test(=pair_section::spline_implicit::seam_rows::a_wall_not_decided_closed_keeps_its_two_sides))) |
   (binary_id(geom-brep) & (test(=curve_face::line_patch::region_rows::a_region_shown_one_to_one_meets_no_line_twice) | test(=curve_face::line_patch::region_rows::a_region_is_clear_of_a_line_from_the_bands_edge))) |
   (binary_id(geom-brep::all) & (test(=a_line_meets_a_screws_wall_in_its_section::the_section_reads_what_the_walk_of_every_turn_does) | test(=a_line_meets_a_screws_wall_in_its_section::a_part_that_a_line_comes_near_is_listed) | test(=a_line_meets_a_screws_wall_in_its_section::a_stretch_of_a_part_that_stands_off_the_line_is_not_the_sections) | test(=a_line_meets_a_spline_chart_where_newtons_method_does::a_line_meets_a_chart_where_newtons_method_does) | test(=a_line_meets_a_screws_wall_in_its_section::what_the_section_drops_stands_off_the_line) | test(=a_line_meets_a_screws_wall_in_its_section::a_line_out_through_a_thread_is_read_in_few_regions))) |

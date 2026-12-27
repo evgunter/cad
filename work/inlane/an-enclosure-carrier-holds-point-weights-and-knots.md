@@ -11,6 +11,10 @@ refs: [the-skin-at-interval-encloses-the-nominal-skin]
 ---
 
 
+## 2026-12-26: the weights are held, and the knots are what is left
+
+LATHE built the weights half (`work/lathe/a-spline-wall-holds-its-weights-as-enclosures.md`): a carrier's door admits a weight that is an interval once its sign is certified, `CarrierWeightNotAPoint` and `weights_f64_interim` are gone, and every reader of a held weight is registered in `scripts/gates/wide-weight-readers.counts`. So "Every arc section" below no longer refuses. The second case, an averaged knot, still does, and S5d to S5z are open for the knots alone.
+
 ## Finding
 
 Since `the-skin-at-interval-encloses-the-nominal-skin`, a loft or sweep

@@ -415,7 +415,10 @@ mod tests {
             )
             .unwrap()
         };
-        let (_, net) = trim_in_cover(vec![chord(0.6, 1.4)], &held([end, end]), band()).unwrap();
+        // The laps are the wall's of numbers: one this wide is not decided
+        // closed, and what is asked is the row that the repeat keeps.
+        let closed = laps(&shape, ChartAxis::U, band()).unwrap();
+        let (net, _) = repeated_u(&held([end, end]), closed, (0, 1)).unwrap();
         assert_eq!(laid(&net), (0.0, 2.0));
         let member = NurbsSurface::<f64>::new(
             shape.knot_values_u().clone(),
@@ -438,7 +441,7 @@ mod tests {
         }
         // Ends that differ are two weights, and the net is not repeated.
         let apart = [end, Interval::from_bounds(1.0, 1.3)];
-        assert!(trim_in_cover(vec![chord(0.6, 1.4)], &held(apart), band()).is_err());
+        assert!(repeated_u(&held(apart), closed, (0, 1)).is_err());
     }
 
     /// **A net repeated past its seam still says that its weights do not

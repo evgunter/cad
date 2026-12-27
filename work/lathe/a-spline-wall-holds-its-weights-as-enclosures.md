@@ -40,22 +40,23 @@ Main's walls, the door open for weights, on `86366678bd` and never pushed. Secon
 
 **(b) The door lifts for weights.**
 
-- **The seam's shared row** (`seam_envelope`): where the two weight rows are not one held column, its hull charges their difference, `2·max|b − x|·max|w − w'| / min w'`, with `x` a point of the net.
-- **An arc rim's stated `ends`** against its column's (`iso_arc_envelope`): the difference moves the place on the row by at most a quarter of its share of the least weight, metered by the wall's stretch.
-- **The mark "one column for the whole wall"** is set where the skin writes one column to every row, and carried by the operations that keep it. It answers whether the weights are constant along `v`. Equal brackets do not: two members of one bracket may differ.
-- The volume takes the exact inner rule by the mark, and without it the lane for weights that vary both ways.
-- **A loft builds one kind of wall at every scalar.** On `lathe/loft-exact-wall` the skin counts a strip's distinct weights by comparing values, which a wide one always fails, so equal arcs count apart and the wall's degree differs from `f64`'s. It counts by the mark.
-- The rows that pin `CarrierWeightNotAPoint` ask what they name again: ten files in `sweep`, `editor-core` and `demos/tour`. The fixture of points goes where only weights kept it (`the-point-carrier-fixture-goes-when-the-carriers-door-lifts`).
-- A row on the seam rows of `props/quad/cover.rs`. They compare brackets, and the one row kept encloses both laps' weights, so each lap's spans enclose their own member.
-
-Not settled: the two charges are derived by hand and have no row yet.
+- **The seam's shared row** (`seam_envelope`): where the two weight rows are not one held column, its hull charges their difference, `2·max|c − x|·max|w − w'| / min w'`, with `x` a point of the net (`weight_rows_apart`).
+- **An arc rim's stated `ends`** against its column's (`iso_arc_envelope`): the difference moves the place on the row by at most a quarter of its share of the least weight, metered by the wall's stretch (`arc_places_apart`). `pcurve_cache/weights_apart_rows.rs` holds both bounds against sampled members.
+- **The mark "constant along `u`, along `v`"** (`WrittenAlong`, `crates/geom/src/surfaces/nurbs.rs`): `new` sees it where the weights are one value in every channel, the skin and the ruled sheet state it where they write one column to every row, and the operations that keep it carry it. Equal brackets are not it: two members of one bracket may differ.
+- The volume takes the exact inner rule by the mark, and without it the lane for weights that vary both ways. The face's area gauge, a tripwire for a defect, is asked over numbers alone.
+- **A loft builds one kind of wall at every scalar.** The skin tells a constant lane by numbers, or by one value in every channel.
+- **The curvature arm beside a wall** (`patch_bound.rs`) reads the quotient at the weights as held. It read a wide one as no number, so no wall over a box had an arm, the crossing at an arc's rim was left out of the record, and every drive over an arc loft refused `Parted`.
+- **A chart cell's size** (`spline_trim.rs`) counts both ends of a coordinate. It read none off an interval, so a point beside a wall over a box was never placed.
+- The rows that pinned `CarrierWeightNotAPoint` ask what they name again, and the refusal is deleted.
 
 ## Still refused after it
+
+A lune's tip where its pose rounds: `work/embedsmooth/a-lunes-wall-refuses-at-its-tips-at-interval-where-its-pose-rounds.md`. A section of a spline wall that needs the march, which runs at `f64` alone, whatever the weights.
 
 More than v-degree + 1 sections at v-degree 2 or above: an averaged knot is a rounding wide, and knots stay points. A straight loft refuses there too.
 
 ## Done when
 
 - A loft with an arc in its sections builds, passes tier 3 and is measured under a box that does not touch the arc, at `Interval` and `Sym<Interval>`.
-- `an_arc_loft_refuses_the_root_under_a_box_elsewhere` certifies.
+- `an_arc_loft_certifies_under_a_box_elsewhere` (it was `an_arc_loft_refuses_the_root_…`) certifies, and `a_loft_of_arcs_over_their_own_box_certifies` where the box is the arc's.
 - Nothing reads a weight as one number without a refusal beside it: by the accessors' types where they can say so, and for `held_weights()` by the gate `wide-weight-readers.sh`, whose register says for each file what it does with a wide one.

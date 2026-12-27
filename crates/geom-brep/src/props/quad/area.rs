@@ -241,7 +241,7 @@ pub fn boundary_chord_perimeter_lo(
 ///   perimeter is what backstops that, and where a caller supplies a
 ///   number that is neither (issue 1368) the gauge is running on the
 ///   chord bound alone.
-fn area_gauge_ok(area: Interval, perimeter_lo: f64) -> bool {
+pub(super) fn area_gauge_ok(area: Interval, perimeter_lo: f64) -> bool {
     let width = area.width();
     // A certified return whose width is not a number is the clearest
     // form of the bug this tripwire is for — and so is a NaN
