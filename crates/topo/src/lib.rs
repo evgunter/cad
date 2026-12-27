@@ -282,7 +282,9 @@ pub mod instance;
 pub(crate) mod iso;
 pub mod joint;
 pub(crate) mod kept_reading;
+pub(crate) mod keys_back;
 mod lean;
+mod least_draft;
 pub(crate) mod line_runs;
 pub(crate) mod lineage;
 pub mod link;
@@ -323,6 +325,7 @@ pub(crate) mod ray_order;
 pub(crate) mod ray_walk;
 pub(crate) mod read_as;
 pub mod readback;
+mod release;
 pub mod replace_face;
 #[cfg(test)]
 pub(crate) mod revalue_pin;
@@ -890,8 +893,9 @@ pub mod test_support {
     }
     pub use crate::star::with_ring_root;
     pub use crate::test_support_closed_wall::{
-        barrel, barrel_section, barrel_solid, barrel_solid_split_on_the_seam,
-        barrel_solid_windowed, barrel_volume, straight_barrel,
+        barrel, barrel_section, barrel_solid, barrel_solid_one_face,
+        barrel_solid_split_on_the_seam, barrel_solid_windowed, barrel_volume, straight_barrel,
+        weighted,
     };
     pub use crate::test_support_fixtures::seamless_cone_band_on;
     pub use crate::test_support_fixtures::{
@@ -1540,9 +1544,11 @@ pub mod test_support {
     /// # Errors
     ///
     /// The door's refusal, as text, or a tolerance that forms no band.
-    pub fn measure_to(
-        body: &Body<f64>,
-        settle: crate::Settle<f64>,
+    // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: test support that reads no
+    // bracket; the bound carries the body to `props::measure_to`, which reads it
+    pub fn measure_to<T: crate::AtRestPolicy + geom_core::Bounds>(
+        body: &Body<T>,
+        settle: crate::Settle<T>,
         tol: geom_core::Tol,
     ) -> Result<(crate::Stop, crate::VolumeEnclosure), String> {
         let band = geom_core::Band::linear(tol).map_err(|e| format!("{e:?}"))?;
@@ -1968,14 +1974,14 @@ pub use boolean::{
     DeclarationRead, DiscardRow, EdgeCarrierSite, EdgeInBand, EdgeInFaceGap, EdgeJoin,
     EdgePieceClass, EeContact, EfContact, EndAtFace, FaceDescent, FaceSource, FusedTool, Fusions,
     GlueVerdict, Held, HeldPart, HeldRefusal, HeldStretch, Holdings, JOIN_LEVER, JOIN_SUBJECT,
-    JoinReading, JoinRefusal, JoinUndecided, JudgedRow, JunctionEndGap, KilledSplits, LeverArm,
-    LineUnread, LineWedgeFault, LostParts, LostRegion, LostRegions, LostStretch, MemberFace,
-    NaryEnd, NaryJudgement, NaryMember, NaryOp, NaryPlaced, NaryPlacedRun, NaryRefusal, NaryRun,
-    NarySide, NaryStep, NaryTaken, NodeWhy, NullEdgePairRecord, Operand, OperandEdge, OperandKeys,
-    OperandRecords, OverlapRefusal, PairRefusalSite, PairSite, PairTaken, PairUnread,
-    PierceRingRecord, Placed, PlacedBooleanError, PoisonedDatum, ReductionContacts, RefusedRow,
-    RegionCell, RegionMeeting, RegionMeets, RestUnread, RimChord, SectionUnbuilt, SectorRead,
-    SectorRung, SelfCheck, SettleError, Settler, Settling, SharedRim, SharedStarts,
+    JoinReading, JoinRefusal, JoinUndecided, JoinedPieces, JudgedRow, JunctionEndGap, KilledSplits,
+    LeverArm, LineUnread, LineWedgeFault, LostParts, LostRegion, LostRegions, LostStretch,
+    MemberFace, NaryEnd, NaryJudgement, NaryMember, NaryOp, NaryPlaced, NaryPlacedRun, NaryRefusal,
+    NaryRun, NarySide, NaryStep, NaryTaken, NodeWhy, NullEdgePairRecord, Operand, OperandEdge,
+    OperandKeys, OperandRecords, OverlapRefusal, PairRefusalSite, PairSite, PairTaken, PairUnread,
+    PartedRegions, PierceRingRecord, Placed, PlacedBooleanError, PoisonedDatum, ReductionContacts,
+    RefusedRow, RegionCell, RegionMeeting, RegionMeets, RestUnread, RimChord, SectionUnbuilt,
+    SectorRead, SectorRung, SelfCheck, SettleError, Settler, Settling, SharedRim, SharedStarts,
     ShellOrientation, SideCode, SiteEntry, SlitFaceGap, SlitLineGap, SphereQuestion,
     SplineFaceUnread, SubstitutedFace, SweepStrategy, TangentFaces, ToolFuseRefusal, TrimUnread,
     UncutFace, UnreadPartner, VfContact, VoidContainment, VoidEvidence, VoidInsertError,
@@ -2008,9 +2014,9 @@ pub use solid_contain::{
 #[cfg(feature = "sweep-testing")]
 pub use boolean::{
     CarriedMinted, PlantedDegradation, SharedClass, StagePoints, arm_carried_minted,
-    arm_output_stage_points, forget_branches, swap_split_roles, sweep_records, sweep_split,
-    sweep_traces, sweep_traces_with_pad, take_carried_minted, take_output_stage_points,
-    take_shared_points,
+    arm_output_stage_points, forget_branches, join_segments_in_order, swap_split_roles,
+    sweep_records, sweep_split, sweep_traces, sweep_traces_with_pad, take_carried_minted,
+    take_output_stage_points, take_shared_points,
 };
 // The census's idealized/realized pair (its `Candidates`): the
 // vocabulary always, the door on the boolean sweep's terms.
@@ -2188,6 +2194,9 @@ pub use geom_brep::edge_crossing::CrossingDecision;
 pub use geom_core::Reflection;
 pub use held::HeldRead;
 pub use injective::InjectiveRead;
+pub use least_draft::{
+    AskedDraft, DraftUndecided, LeastDraft, LeastDraftRead, ShortFace, least_draft,
+};
 pub use link::LinkRead;
 pub use made::{AddedMaterial, AddedPair, FinishedMade, Made, MadeRead, SolidDescent};
 pub use mirror::mirror_body;
@@ -2207,6 +2216,7 @@ pub use query::{
 pub use readback::{
     CarrierKind, EdgeSide, EdgeSides, EulerCounts, EulerParityError, Pose, ReadbackError,
 };
+pub use release::{Release, ReleaseRead, Undercut, Unproven, releases_along};
 pub use replace_face::ReplaceFaceRead;
 pub use replace_face::{
     MovedEdgeCause, OffsetOutcome, PassCause, ReplaceFaceError, UsedUp, replace_face_offset,

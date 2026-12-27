@@ -1032,7 +1032,10 @@ fn over_region(r: &RegionRef, feature: RecipeNodeId, by: Speaker<'_>) -> Sentenc
     let lp = match at {
         Some(at) => {
             let own = feature == at.profile() || by.sole_profile(feature) == Some(at.profile());
-            let lp = Sentence::from(format!("loop {}", at.loop_()));
+            let lp = Sentence::from(match at.loop_() {
+                Some(l) => format!("loop {l}"),
+                None => "the path".to_owned(),
+            });
             if own {
                 lp
             } else {

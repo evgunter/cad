@@ -142,7 +142,7 @@ fn a_sketch_whose_walls_draw_level_certifies_whole() {
     };
     let bow = |target| ProgramStep::ArcTo(ProgramArcData::End { target });
     let slot = LoopProgram::Chain(vec![
-        ProgramStep::At([at(s(1.0)), len(0.5)]),
+        ProgramStep::Start([at(s(1.0)), len(0.5)]),
         toward(1.0, 0.0),
         ProgramStep::Line(len(2.5)),
         ProgramStep::Tangent,

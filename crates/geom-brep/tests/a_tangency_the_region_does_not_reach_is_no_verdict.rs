@@ -45,10 +45,10 @@ fn wall(at: Placed, origin: Point3<f64>, axis: Vec3<f64>, r: f64) -> Surface<f64
 
 fn cone(at: Placed, apex: Point3<f64>, axis: Vec3<f64>, alpha: f64) -> Surface<f64> {
     let axis = at.vec(axis.normalize());
-    Surface::Cone {
-        frame: geom::Frame::new(at.point(apex), axis, axis.orthonormal_basis().0),
-        slope: geom::ConeSlope::fixture_half_angle(alpha),
-    }
+    Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(at.point(apex), axis, axis.orthonormal_basis().0),
+        geom::ConeSlope::fixture_half_angle(alpha),
+    ))
 }
 
 fn built(
@@ -251,7 +251,7 @@ fn a_tangency_the_region_is_clear_of_is_no_verdict() {
         matches!(
             r,
             Err(geom_brep::SectionError::Escalated(diag))
-                if diag.predicate == Some(geom_brep::RulingRead::Tangency.erased())
+                if diag.predicate == geom_brep::RulingRead::Tangency.erased()
         )
     };
     let mut skipped = Vec::new();

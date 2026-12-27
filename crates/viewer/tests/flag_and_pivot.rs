@@ -227,8 +227,9 @@ impl Scene {
     fn stands(&self) -> Affine3<f64> {
         let (doc, ev) = self.session.landed_pair().expect("landed");
         pncad::document::SolvedPoses::of(doc, ev)
-            .relative_map(self.copies[RIGHT])
+            .relative(self.copies[RIGHT])
             .expect("the copy stands")
+            .to_affine()
     }
 
     /// Where the copy's point `at`, off its body's axis at its foot, is.
@@ -1175,8 +1176,9 @@ impl Scene {
             self.session.tol(),
         );
         pncad::document::SolvedPoses::of(doc, &ev)
-            .relative_map(self.copies[RIGHT])
+            .relative(self.copies[RIGHT])
             .expect("the copy stands")
+            .to_affine()
     }
 
     /// Where the block's foot and head stand.

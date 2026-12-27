@@ -489,7 +489,7 @@ fn along(
     steps: Vec<ProgramStep<Formula>>,
 ) -> (ProfileDoc, RecipeNodeId) {
     let start = [
-        ProgramStep::At(fixture::len2([0.0, 0.0])),
+        ProgramStep::Start(fixture::len2([0.0, 0.0])),
         ProgramStep::Angle(fixture::ang(0.0)),
     ];
     let (doc, path) = insert(
@@ -503,9 +503,11 @@ fn along(
     insert(
         doc,
         Node::Sweep {
-            profile: profile.into(),
-            path: path.into(),
-            heading: fixture::ang(0.0),
+            section: profile.into(),
+            motion: editor_core::SweepMotion::Path {
+                path: path.into(),
+                heading: fixture::ang(0.0),
+            },
         },
     )
 }

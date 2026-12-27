@@ -47,6 +47,7 @@ use geom_core::{
 use super::carrier_distance::Run;
 use super::{Door, Route, Undecided, route};
 use crate::ScalarLanes;
+use crate::circle_distance::{Axes, axes};
 use crate::curve_pair::{RootGap, RootUnplaced, Span};
 use crate::within_band::{BandReading, BandRefusal};
 
@@ -537,11 +538,13 @@ pub(super) fn past_a_clearance<R>(
         geom_core::k_stats::answered(EdgeFacePose::Clearance, Sign::Positive);
         return read;
     }
-    let read = read.splice();
+    // Ahead of the reading behind it, as it was asked: a leaf is split or refused
+    // by the first question that it leaves open (`editor_core::drive`), and a
+    // split may show the run clear where that reading is a sliver at every width.
     if !matches!(says, Answers::Meets) && clearance.undecided().is_some() {
         let _ = clearance.rests();
     }
-    read
+    read.splice()
 }
 
 /// **Whether the run stands clear of the surface, by a bound that holds
@@ -572,6 +575,14 @@ fn off_the_surface<T: Decide>(
                 Some(off_the_wall(
                     line,
                     (axis, radius.get()),
+                    span.params(),
+                    band,
+                ))
+            }
+            (&geom::Curve3::Line(line), &geom::Surface::EllipticCylinder { frame, section }) => {
+                Some(off_the_elliptic_wall(
+                    line,
+                    (&frame, section),
                     span.params(),
                     band,
                 ))
@@ -622,9 +633,32 @@ impl<T: Decide> WallOffset<T> {
         }
     }
 
-    /// The most the run's distance from the axis parts from its middle's.
+    /// [`Self::of`] an elliptic cylinder's wall. `at_mid` is no more in
+    /// size than how far the middle stands from the wall
+    /// ([`crate::elliptic_stand_off`]).
+    fn of_elliptic(
+        line: geom::Line<T>,
+        (frame, section): (&geom::Frame<T>, geom::SectionAxes<T>),
+        (t0, t1): (T, T),
+    ) -> Self {
+        let at = line.at(geom::mid_param(t0, t1));
+        Self {
+            at_mid: crate::elliptic_stand_off(*frame, section, at),
+            speed: line.dir.get().cross(frame.axis()).norm(),
+            run: (t1 - t0).abs(),
+        }
+    }
+
+    /// The most the run's distance from the axis, or from an elliptic wall,
+    /// parts from its middle's.
     fn half_drift(&self) -> T {
         self.speed * self.run / T::from_f64(2.0)
+    }
+
+    /// Whether the run keeps its side of the wall however it leans: by at
+    /// least its middle's distance less half the drift.
+    fn stands_off(&self, band: Band) -> geom_core::k_stats::OneSided {
+        stands_off(self.at_mid.abs() - self.half_drift(), band)
     }
 }
 
@@ -638,9 +672,19 @@ pub(super) fn off_the_wall<T: Decide>(
     run: (T, T),
     band: Band,
 ) -> geom_core::k_stats::OneSided {
-    let offset = WallOffset::of(line, wall, run);
-    let by = offset.at_mid.abs() - offset.half_drift();
-    stands_off(by, band)
+    WallOffset::of(line, wall, run).stands_off(band)
+}
+
+/// [`off_the_wall`] of an elliptic cylinder's wall, whose distance from a
+/// line changes along it no faster than the line leaves the axis's
+/// direction either.
+pub(super) fn off_the_elliptic_wall<T: Decide>(
+    line: geom::Line<T>,
+    wall: (&geom::Frame<T>, geom::SectionAxes<T>),
+    run: (T, T),
+    band: Band,
+) -> geom_core::k_stats::OneSided {
+    WallOffset::of_elliptic(line, wall, run).stands_off(band)
 }
 
 /// **Whether a spiric section stands clear of a plane** ([`off_the_surface`]): its
@@ -674,9 +718,17 @@ fn off_the_plane<T: Decide>(
 
 /// **Whether a conic's run stands clear of a plane** ([`off_the_surface`]):
 /// how far the lower or the higher of its heights over the plane stands from
-/// it, by the run's own cover ([`span_over`]). The rest of the turn is no part
-/// of it: a circle that grazes the plane or crosses it off the run leaves the
-/// run clear. `None` for a line, whose run the arm reads by its two ends.
+/// it, over the run alone ([`run_heights`]). The rest of the turn
+/// is no part of it: a circle that grazes the plane or crosses it off the run
+/// leaves the run clear. `None` for a line, whose run the arm reads by its two
+/// ends.
+///
+/// Where the run holds the conic's point nearest the plane, its height is the
+/// belly as the arm reads it ([`conic_extremes`]), so the bound shows the miss that
+/// the arm would, and no other. It is asked first, so it has to be right for a
+/// conic of any size: two heights of the conic's size part by the band's order at a
+/// graze, and no point that the run could be read from is near both of its far
+/// ends.
 fn arc_off_the_plane<T: Decide>(
     span: &Span<'_, T>,
     surface: &geom::Surface<T>,
@@ -685,8 +737,8 @@ fn arc_off_the_plane<T: Decide>(
     let &geom::Surface::Plane { frame, .. } = surface else {
         return None;
     };
-    span.carrier().conic()?;
-    let (low, high) = span_over(span, (frame.origin(), frame.axis()))?;
+    let conic = span.carrier().conic()?;
+    let (low, high) = run_heights(conic, span.params(), (frame.origin(), frame.axis()));
     Some(stands_off(low.max(-high), band))
 }
 
@@ -712,7 +764,9 @@ pub(super) fn arm<T: ScalarLanes>(
                 Ok(Pose::Isolated(Form(Formed::LinePatch)))
             }
             Door::SplineFace => Err(PoseRefusal::Unbuilt(CONIC_OR_SPLINE_ON_A_SPLINE_FACE).into()),
-            Door::Spiric | Door::Sheet | Door::Spheroid => Err(PoseRefusal::Unbuilt(way).into()),
+            Door::Spiric | Door::Sheet | Door::EllipticCylinder | Door::Spheroid => {
+                Err(PoseRefusal::Unbuilt(way).into())
+            }
         }
     } else {
         Err(PoseRefusal::Unbuilt(way).into())
@@ -826,9 +880,9 @@ pub(super) fn culled<T: Decide>(
             let (_, rho) = split(frame.origin(), frame.axis_unit());
             (rho - radius.get(), T::one())
         }
-        geom::Surface::Cone { frame, slope, .. } => {
-            let (h, rho) = split(frame.origin(), frame.axis_unit());
-            let (sin, cos) = slope.sin_cos();
+        geom::Surface::Cone(cone) => {
+            let (h, rho) = split(cone.apex(), cone.axis_unit());
+            let (sin, cos) = cone.slope().sin_cos();
             (
                 rho * cos - h.abs() * sin,
                 (sin.powi(2) + cos.powi(2)).sqrt(),
@@ -1012,7 +1066,9 @@ pub(crate) fn within_reach<T: ScalarLanes>(
     let Some(frame) = surface.frame() else {
         return Ok(());
     };
-    let lever = crate::extent::cover_far(span.carrier(), span.params(), frame.origin());
+    // The conic doors read a cone about its apex.
+    let origin = surface.cone().map_or(frame.origin(), geom::Cone::apex);
+    let lever = crate::extent::cover_far(span.carrier(), span.params(), origin);
     let reach = T::from_f64(STORED_FRAME_REACH);
     match geom_core::k_stats::prove(EdgeFacePose::StoredFrameReach, Margin::of(reach - lever)) {
         Ok(Sign::Positive | Sign::Zero) => Ok(()),
@@ -1546,6 +1602,34 @@ fn plane_line<T: ScalarLanes>(
     }
 }
 
+/// **The least and the greatest height of a conic's run over the plane
+/// `(origin, normal)`**: at its ends, and at the whole conic's extremes
+/// ([`conic_extremes`]) where the run holds them. The arm's own height read over the
+/// run, and no region's bound: a cover adds the run's range to where it is read
+/// from, two numbers of the conic's size.
+fn run_heights<T: Decide>(
+    conic: &dyn geom::Conic<T>,
+    (t0, t1): (T, T),
+    plane: (Point3<T>, geom_core::Vec3<T>),
+) -> (T, T) {
+    let height = conic.height_along(plane.0, plane.1);
+    let run = geom::curves::boxes::ArcWindow::new(t0, t1);
+    height.extent_from(&run, conic_extremes(conic, &height, plane))
+}
+
+/// **A conic's least and greatest height over the plane `(origin, normal)`**, the
+/// whole conic's, `height` its height there. The one nearer the plane is read by the
+/// belly `R − |d₀|` ([`geom::Conic::belly_along`]), to its own digits and not as the
+/// difference of two terms of the conic's size; the far one is the sum, which
+/// cancels nothing.
+fn conic_extremes<T: Decide>(
+    conic: &dyn geom::Conic<T>,
+    height: &geom::ConicPoly<T>,
+    (origin, normal): (Point3<T>, geom_core::Vec3<T>),
+) -> (T, T) {
+    crate::curve_pair::pose::nearer_by_belly(height.extremes(), conic.belly_along(origin, normal))
+}
+
 /// **A conic against a plane**: its height above the plane,
 /// `d₀ + R cos(θ − φ)` ([`geom::ConicPoly`], read from the point the conic
 /// stores), on its rungs: the belly (`R − |d₀|`, read to its own digits
@@ -1567,13 +1651,7 @@ pub(super) fn plane_conic<T: ScalarLanes>(
     let near = geom::mid_param(t0, t1);
     let height = conic.height_along(origin, normal);
     let r = height.swing();
-    // `R − |d₀|`, the nearer extreme's reach past the plane, read to its
-    // own digits rather than as the difference of two terms of the
-    // conic's size; the far extreme is the sum, which cancels nothing.
-    let (lo, hi) = crate::curve_pair::pose::nearer_by_belly(
-        height.extremes(),
-        conic.belly_along(origin, normal),
-    );
+    let (lo, hi) = conic_extremes(conic, &height, (origin, normal));
     // The belly as the nearer extreme read it (at an enclosure, its meet
     // with the height's own reach).
     let depth = hi.min(T::zero() - lo);
@@ -1810,8 +1888,8 @@ fn spiric_plane<T: ScalarLanes>(
         line: geom::Line {
             origin: foot - across * to_line,
             // `(a·α − m·β)/s` over the orthonormal `a`, `m` with
-            // `s = √(α² + β²)`: unit by its construction, checked.
-            dir: geom_core::UnitVec3::checked(along),
+            // `s = √(α² + β²)`: unit by its construction.
+            dir: geom_core::UnitVec3::along(along),
         },
         across,
         sine: s,
@@ -1860,37 +1938,6 @@ fn span_in_plane<T: Decide>(
     Some(((at - origin).dot(n), radius))
 }
 
-/// The least and the greatest height of the span over the plane `(origin, n)`
-/// that its cover holds: on a conic's arc, the arc's own. `None` where the span
-/// has no cover.
-///
-/// **Read from the span's start, and why.** A cover's range from a point is
-/// rounded by the distance from it to the cover's stored one, which is far where
-/// a plane is stored about a far origin. The start is near the run. Its own offset
-/// from the plane is posed to its digits ([`geom::plane_offset`]), and it is a
-/// rounded point, but the cover is read from that same point, so what it was
-/// rounded by cancels. An enclosure's start is counted twice so, and there the
-/// range read from the plane's origin is met with it.
-fn span_over<T: Decide>(
-    span: &Span<'_, T>,
-    (origin, n): (Point3<T>, geom_core::Vec3<T>),
-) -> Option<(T, T)> {
-    let (t0, t1) = span.params();
-    let cover = span
-        .carrier()
-        .cover_over(geom::cover::ParamWindow::new(t0, t1))
-        .ok()?;
-    let start = span.carrier().eval(t0);
-    let height = geom::plane_offset(origin, n, start);
-    let (low, high) = cover.range_along(start, n);
-    let whole = core::cell::OnceCell::new();
-    let whole = || *whole.get_or_init(|| cover.range_along(origin, n));
-    Some((
-        T::meet_readings(height + low, || whole().0),
-        T::meet_readings(height + high, || whole().1),
-    ))
-}
-
 // -------------------------------------------------------------- line
 
 /// **The line arm** ([`Door::LineRoots`]).
@@ -1918,12 +1965,18 @@ fn line<T: ScalarLanes>(
                 band,
             )
         }
+        geom::Surface::EllipticCylinder { frame, section } => {
+            line_elliptic_read(line, (&frame, section), span.params(), span.params(), band)
+                .map_err(PoseRefusal::in_band(PoseRung::AxisParallel))?
+                .pose(span, on, surface, band)
+        }
         geom::Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
             line_sphere(span, on, line, (center, radius.get()), surface, band)
         }
-        geom::Surface::Cone { frame, slope, .. } => {
-            let (apex, axis) = (frame.origin(), frame.axis_unit());
+        geom::Surface::Cone(cone) => {
+            let slope = cone.slope();
+            let (apex, axis) = (cone.apex(), cone.axis_unit());
             line_cone(
                 span,
                 on,
@@ -2083,6 +2136,22 @@ pub(super) fn line_wall_read<T: Decide>(
     let d = line.dir;
     let dp = d.get() - wall.dir.get() * d.get().dot(wall.dir.get());
     let offset = WallOffset::of(line, (wall, radius), (t0, t1));
+    line_ruled_read(&offset, band, || {
+        let centred = super::line_quadric::wall_quadratic(line, (wall, radius), clamp);
+        discriminant(&centred, (dp.norm_squared(), radius), band)
+    })
+}
+
+/// **The axis-parallel rung on a ruled wall**, then the `disc`riminant.
+///
+/// # Errors
+///
+/// As [`line_wall_read`].
+fn line_ruled_read<T: Decide>(
+    offset: &WallOffset<T>,
+    band: Band,
+    disc: impl FnOnce() -> LineQuadric<T>,
+) -> Result<LineQuadric<T>, Indeterminate> {
     let drift = Margin::metered(offset.run, geom_core::InfSpeed::new(offset.speed));
     if axis_drift(drift, band)? {
         return Ok(LineQuadric::Parallel {
@@ -2090,8 +2159,41 @@ pub(super) fn line_wall_read<T: Decide>(
             half_drift: offset.half_drift(),
         });
     }
-    let centred = super::line_quadric::wall_quadratic(line, (wall, radius), clamp);
-    Ok(discriminant(&centred, (dp.norm_squared(), radius), band))
+    Ok(disc())
+}
+
+/// **[`line_wall_read`] on an elliptic cylinder's wall**, its quadratic
+/// read about the line's deepest point held to `clamp`.
+///
+/// Every line across the axis has two parallel tangents of the section,
+/// `h` from the axis, `h` the section's support along the line's normal
+/// ([`super::line_quadric::elliptic_quadratic`]). The wall pulled back to
+/// the circular cylinder of radius `h` keeps the line's roots and, along
+/// that normal, its distances: `h` less the line's distance from the axis
+/// is the depth the line reaches inside its tangent. So the circular
+/// wall's margins read here in metres with `h` for the radius.
+///
+/// The mid-run distance of the axis-parallel rung is a floor on the
+/// distance and that distance to first order beside the wall
+/// ([`WallOffset::of_elliptic`]), so a line read apart is, and one read on
+/// the wall goes to the within-band reader.
+///
+/// # Errors
+///
+/// As [`line_wall_read`].
+pub(super) fn line_elliptic_read<T: Decide>(
+    line: geom::Line<T>,
+    (frame, section): (&geom::Frame<T>, geom::SectionAxes<T>),
+    run: (T, T),
+    clamp: (T, T),
+    band: Band,
+) -> Result<LineQuadric<T>, Indeterminate> {
+    let offset = WallOffset::of_elliptic(line, (frame, section), run);
+    line_ruled_read(&offset, band, || {
+        let (centred, support) =
+            super::line_quadric::elliptic_quadratic(line, (frame, section), clamp);
+        discriminant(&centred, (centred.coeffs[0], support), band)
+    })
 }
 
 /// **A line against a sphere**: the discriminant alone ([`discriminant`]):
@@ -2524,14 +2626,11 @@ fn conic_quadric<T: ScalarLanes>(
             first_harmonic(span, on, &conic, first, None, surface, band)
         }
         QuadricHarmonics::Lane { h, cone } => {
-            if let &geom::Surface::Cone {
-                frame: cone_frame,
-                slope,
-                ..
-            } = surface
-            {
-                let (apex, axis) = (cone_frame.origin(), cone_frame.axis_unit());
-                if let Some(through) = conic_apex(span, &conic, (apex, axis, slope), &h, band)? {
+            if let &geom::Surface::Cone(cone) = surface {
+                let (apex, axis) = (cone.apex(), cone.axis_unit());
+                if let Some(through) =
+                    conic_apex(span, &conic, (apex, axis, cone.slope()), &h, band)?
+                {
                     return Ok(through);
                 }
             }
@@ -2573,16 +2672,9 @@ pub(crate) fn quadric_harmonics<T: Decide>(
                 ..
             },
         ) => QuadricHarmonics::First(sphere_first(&circle, sphere_frame.origin(), s_radius.get())),
-        (
-            _,
-            &geom::Surface::Cone {
-                frame: cone_frame,
-                slope,
-                ..
-            },
-        ) => {
-            let (apex, axis) = (cone_frame.origin(), cone_frame.axis_unit());
-            let h = door::cone_form(conic, (apex, axis, slope));
+        (_, &geom::Surface::Cone(cone)) => {
+            let (apex, axis) = (cone.apex(), cone.axis_unit());
+            let h = door::cone_form(conic, (apex, axis, cone.slope()));
             let floor = h.floor;
             QuadricHarmonics::Lane {
                 h,
@@ -2612,8 +2704,6 @@ fn sphere_first<T: Decide>(
         hi: h.hi,
         cos_part: h.e_u,
         sin_part: h.e_v,
-        phase_noise: h.phase_error,
-        posed: None,
     }
 }
 
@@ -2644,8 +2734,8 @@ pub fn conic_quadric_noise<T: Decide>(span: &Span<'_, T>, surface: &geom::Surfac
         (&geom::Curve3::Circle(circle), &geom::Surface::Sphere { frame, radius, .. }) => {
             Some(sphere_first(&circle, frame.origin(), radius.get()).noise())
         }
-        (_, &geom::Surface::Cone { frame, slope, .. }) => {
-            let h = door::cone_form(&conic, (frame.origin(), frame.axis_unit(), slope));
+        (_, &geom::Surface::Cone(cone)) => {
+            let h = door::cone_form(&conic, (cone.apex(), cone.axis_unit(), cone.slope()));
             Some(lane_noise(&h))
         }
         (_, geom::Surface::Sphere { .. } | geom::Surface::Cylinder { .. }) => {
@@ -2708,8 +2798,6 @@ pub(crate) fn lane_first_as<N: geom_core::decision::Names, T: Decide>(
                 hi: hi.with_charge(rest),
                 cos_part,
                 sin_part,
-                phase_noise: T::zero(),
-                posed: Some(first),
             })
         }
         Sign::Zero | Sign::Positive | Sign::Negative => None,
@@ -3081,7 +3169,7 @@ pub(crate) enum CircleTorus<T: Real> {
     /// Coaxial: its residual read as one value.
     Coaxial(Constant),
     /// Parallel to the axis, off it: the contour placements' to read.
-    Parallel(super::circle_torus::Axes<T>),
+    Parallel(Axes<T>),
     /// A meridian: its deviation in the zero band, at this margin.
     Meridian(MarginDiag),
     /// None of these, its meridian deviation definitely positive.
@@ -3116,7 +3204,7 @@ pub(crate) fn circle_torus_shape_as<N: geom_core::Names, T: Decide>(
     };
     let (major_radius, minor_radius) = (ring.major_radius(), ring.minor_radius());
     let (t_center, t_axis) = (frame.origin(), frame.axis_unit());
-    let axes = door::axes(circle, (t_center, t_axis));
+    let axes = axes(circle, (t_center, t_axis));
     if let Ok(tilted) = geom_core::k_stats::decide_reported(tilt, Margin::of(axes.tilt), band)
         && tilted.sign == Sign::Zero
     {
@@ -3177,7 +3265,7 @@ fn torus_parallel<T: Decide>(
     circle: &geom::Circle<T>,
     surface: &geom::Surface<T>,
     (major_radius, minor_radius): (T, T),
-    axes: &super::circle_torus::Axes<T>,
+    axes: &Axes<T>,
     band: Band,
 ) -> Result<Pose<T>, PoseRefusal> {
     use super::circle_torus::Band3;

@@ -123,6 +123,7 @@ pub(crate) mod pose;
 mod refine;
 pub(crate) mod residual;
 pub mod section;
+pub(crate) mod square_row;
 pub mod system;
 
 pub use boundary::BoundaryRead;
@@ -1491,12 +1492,12 @@ impl SsiError {
     /// **The tangency this refusal reports**, by the decision that
     /// refused it: the march's transversality, a graze of a side, or a
     /// side held tangent, each toward the C7 regime. The predicate is the
-    /// escalation's own where it carries one, else the decision's row.
-    /// `None` for every other refusal.
+    /// escalation's own where the reading was undecided, and the
+    /// decision's row where it was refused. `None` for every other refusal.
     #[must_use]
     pub fn tangency(&self) -> Option<geom_core::Predicate> {
         let named = |verdict: &BandVerdict, row: geom_core::Predicate| match verdict {
-            BandVerdict::Undecided(cause) => cause.predicate.unwrap_or(row),
+            BandVerdict::Undecided(cause) => cause.predicate,
             BandVerdict::Refused(_) => row,
         };
         match self {
@@ -1583,7 +1584,7 @@ impl SsiError {
             crate::pair_section::ruling::RulingRead::Tangency.erased(),
         ];
         match refusal {
-            E::Escalated(diag) if diag.predicate.is_some_and(|p| tangency.contains(&p)) => {
+            E::Escalated(diag) if tangency.contains(&diag.predicate) => {
                 TraceDecision::ConeRuledTangency.escalated(diag.reading())
             }
             E::Escalated(diag) => TraceDecision::ConeRuledPose.escalated(diag.reading()),
@@ -2213,7 +2214,7 @@ mod counter_rows {
         let ((), record) = run_replayable(derive);
         let once = marches();
         assert_eq!(once, before + 1, "the premise");
-        let got = replay_or_derive(Some(((), &record)), derive, |(), ()| true);
+        let got = replay_or_derive(Some(((), &record)), derive);
         assert!(matches!(got, Got::Held(())), "the premise");
         assert_eq!(derived.get(), 2, "the premise: the check derives again");
         assert_eq!(marches(), once);
@@ -4092,8 +4093,8 @@ pub fn cone_torus_ssi(
         expected: "a cone and a torus in ℝ³ on their implicit pair",
     };
     let (cone, torus) = match (a, b) {
-        (Surface::Cone { .. }, Surface::Torus { .. }) => (a, b),
-        (Surface::Torus { .. }, Surface::Cone { .. }) => (b, a),
+        (Surface::Cone(_), Surface::Torus { .. }) => (a, b),
+        (Surface::Torus { .. }, Surface::Cone(_)) => (b, a),
         _ => return Err(wrong()),
     };
     checked([("cone", cone), ("torus", torus)], domain)?;
@@ -4930,28 +4931,25 @@ fn trace_plane_nurbs_within(
             band,
         )
         .map_err(|e| certify::located_image_refusal(e, &carrier, Some(plane), band))?;
-        let fitted = (carrier, image);
         if limbs == certify::Limbs::Tube {
-            return Ok(fitted);
+            return Ok((carrier, image.uncertified()));
         }
-        match certify::certify_located(
-            &fitted.0,
-            certify::Lane::AtRest {
-                a: &SsiOperand::Analytic(plane),
-                b: &wall_op,
-                pcurve_a: None,
-                pcurve_b: Some(&fitted.1),
-            },
-            domain.extent,
-            band,
-            certify::Limbs::All,
-        ) {
-            Ok(_) => Ok(fitted),
-            Err(verdict) => {
-                refused = Some(fitted);
-                Err(verdict)
-            }
-        }
+        let settled = image.settle(|image| {
+            certify::certify_located(
+                &carrier,
+                certify::Lane::AtRest {
+                    a: &SsiOperand::Analytic(plane),
+                    b: &wall_op,
+                    pcurve_a: None,
+                    pcurve_b: Some(image),
+                },
+                domain.extent,
+                band,
+                certify::Limbs::All,
+            )
+            .inspect_err(|_| refused = Some((carrier.clone(), image.clone())))
+        });
+        settled.map(|(image, _)| (carrier, image))
     });
     let (carrier, pb) = match densified {
         Ok(fitted) => fitted,
@@ -5290,7 +5288,7 @@ mod ending_tests {
         let cause = Indeterminate {
             margin: MarginDiag::INVALID,
             band: band(),
-            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         };
         let decision = super::SsiDecision::Trace(TraceDecision::BoundarySection);
@@ -5317,7 +5315,7 @@ mod ending_tests {
         Indeterminate {
             margin,
             band: band(),
-            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         }
     }
@@ -7057,10 +7055,10 @@ mod crossing_cube_tests {
     #[test]
     fn a_crossings_cube_is_about_its_zero() {
         let band = Band::new(1e-9, 1e-8).unwrap();
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
+        ));
         let rod = |origin: Point3<f64>, r: f64| Surface::Cylinder {
             frame: geom::Frame::new(origin, Vec3::unit_x(), Vec3::unit_y()),
             radius: geom::Radius::fixture(r, geom_core::Tol::witness()),

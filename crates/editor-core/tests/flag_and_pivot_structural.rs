@@ -69,7 +69,7 @@ const FLUSH_BY_VALUE: &str = "SameOriented unproven";
 fn side_view(doc: ProfileDoc, corner: Formula, long: f64) -> (ProfileDoc, RecipeNodeId) {
     let to = |x, y| ProgramStep::LineTo(ProgramTarget::Point([len(x), len(y)]));
     let steps = vec![
-        ProgramStep::At([len(2.0 - long), len(0.0)]),
+        ProgramStep::Start([len(2.0 - long), len(0.0)]),
         ProgramStep::Angle(Formula::zero(editor_core::Dimension::Angle)),
         ProgramStep::Line(len(long)),
         ProgramStep::Turn(corner),
@@ -209,7 +209,7 @@ fn a_wall_against_a_fence_is_one_with_it() {
     let quarter = || Formula::turn_over(4).expect("a quarter turn");
     let to = |x, y| ProgramStep::LineTo(ProgramTarget::Point([len(x), len(y)]));
     let steps = vec![
-        ProgramStep::At([len(0.0), len(0.0)]),
+        ProgramStep::Start([len(0.0), len(0.0)]),
         to(4.0, 0.0),
         to(4.0, 1.0),
         ProgramStep::Angle(Formula::turn_over(2).expect("a half turn")),
@@ -429,11 +429,8 @@ fn a_part_split_or_rounded_later_keeps_what_its_flag_states() {
     let (doc, stand) = stood(doc, base);
     let [on, to] = front_flags(&doc, base, stand, body);
     let doc = seated(&doc, copy, on, to, 0.3);
-    // The seat has no row, a defect with one of its own
-    // (`work/atrest/one-rounded-corner-leaves-a-parts-flat-seat-undecided.md`):
-    // mending it turns this line red, to read `[SEAT, FLUSH]`.
     let rows = at_rest(&doc);
-    assert_eq!(rows, [FLUSH], "a rounded corner");
+    assert_eq!(rows, [SEAT, FLUSH], "a rounded corner");
 }
 
 /// **Two blocks flagged on one edge are level with each other wherever one
@@ -498,7 +495,7 @@ fn two_blocks_on_one_flag_are_one_wall() {
 
     let to = |x, y| ProgramStep::LineTo(ProgramTarget::Point([len(x), len(y)]));
     let steps = vec![
-        ProgramStep::At([len(2.0), len(1.5)]),
+        ProgramStep::Start([len(2.0), len(1.5)]),
         ProgramStep::Angle(Formula::turn_over(2).expect("a half turn")),
         ProgramStep::Line(len(2.0)),
         to(0.0, 0.0),
@@ -520,7 +517,7 @@ fn bolt(doc: ProfileDoc, shaft: &Formula, grip: [Formula; 2]) -> (ProfileDoc, Re
     let (zero, head) = (Formula::zero(editor_core::Dimension::Length), len(0.9));
     let [inner, outer] = grip;
     let steps = vec![
-        ProgramStep::At([zero.clone(), len(-2.0)]),
+        ProgramStep::Start([zero.clone(), len(-2.0)]),
         to(shaft, &len(-2.0)),
         to(shaft, &inner),
         to(&head, &outer),

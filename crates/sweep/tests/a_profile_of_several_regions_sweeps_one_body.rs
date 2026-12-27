@@ -43,7 +43,7 @@ fn island_and_block(at: f64) -> Vec<ProfileLoop<f64>> {
 }
 
 /// [`island_and_block`] at `T`.
-fn island_and_block_at<T: Decide>(at: f64) -> ValidatedProfile<T> {
+fn island_and_block_at<T: Decide + geom::StoresFoot>(at: f64) -> ValidatedProfile<T> {
     let loops = [
         (at, 0.0, 6.0, 6.0),
         (at + 1.0, 1.0, 4.0, 4.0),

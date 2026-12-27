@@ -189,7 +189,7 @@ fn threaded_cylinder() -> Surface<f64> {
 fn spatial_radius(cert: &geom_brep::SsiCertificate) -> f64 {
     match cert.tube {
         SsiTube::Spatial { radius, .. } => radius,
-        SsiTube::Chart { .. } | SsiTube::TwoChart { .. } => {
+        SsiTube::Chart { .. } | SsiTube::TwoChart { .. } | SsiTube::WholeChart => {
             panic!("the ℝ³ arm proved a chart tube: {cert:?}")
         }
     }
@@ -497,7 +497,7 @@ fn the_planted_fixture_is_found_certified_limbed_accounted_and_deduplicated() {
             Err(SsiError::CertificateEscalated {
                 limb: SsiLimb::OnLocus,
                 ref cause,
-            }) if cause.predicate == Some(geom_brep::SectionLimbRead::OnLocus.erased()) => {
+            }) if cause.predicate == geom_brep::SectionLimbRead::OnLocus.erased() => {
                 break;
             }
             Err(e) => panic!("LIMB-2: unexpected refusal while scanning: {e}"),
@@ -4763,7 +4763,7 @@ fn a_curved_domes_cuts_prove_their_tube_at_the_widest_rung() {
                     geom_brep::ssi::certify::SSI_TUBE_RADIUS_MAX * dom.extent,
                     "{at}: the tube certified below the widest rung"
                 ),
-                SsiTube::Spatial { .. } | SsiTube::TwoChart { .. } => {
+                SsiTube::Spatial { .. } | SsiTube::TwoChart { .. } | SsiTube::WholeChart => {
                     panic!("{at}: the chart arm proved another arm's tube")
                 }
             }

@@ -7,13 +7,12 @@
 use geom_core::test_support::RawEnds as _;
 use geom_core::test_support::{box_holds_a_unit as holds_a_unit, unit_gram_sign as gram_sign};
 use geom_core::{Interval, Point2, Tol};
-use profile::{ConstructedProfile, End, Open, SegmentKind, SketchPlane, Start, ValidatedProfile};
+use profile::{ConstructedProfile, End, SegmentKind, SketchPlane, Start, ValidatedProfile, start};
 
 /// Two oblique hops with a tangent arc between them.
 fn oblique() -> ValidatedProfile<f64> {
     let tol = Tol::witness();
-    let lp = Open
-        .at(Point2::new(0.0, 0.0))
+    let lp = start(Point2::new(0.0, 0.0))
         .line_to(Point2::new(3.0, 1.0), tol)
         .unwrap()
         .tangent()

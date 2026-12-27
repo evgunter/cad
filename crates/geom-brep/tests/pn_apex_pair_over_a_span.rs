@@ -43,17 +43,17 @@ fn w3(v: Vec3<f64>) -> P3 {
 
 /// The oracle's cut of `cone` by `plane`, read from their stored `f64`s.
 fn cut_of(cone: &Surface<f64>, plane: &Surface<f64>) -> ConeCut {
-    let Surface::Cone {
-        frame: carrier_frame,
-        slope,
-        ..
-    } = *cone
-    else {
+    let Surface::Cone(cone) = *cone else {
         unreachable!("a cone")
     };
-    let (apex, axis) = (carrier_frame.origin(), carrier_frame.axis());
+    let (apex, axis) = (cone.apex(), cone.axis());
     let (origin, normal) = plane_of(plane);
-    ConeCut::new(p3(apex), w3(axis), slope.get(), (p3(origin), w3(normal)))
+    ConeCut::new(
+        p3(apex),
+        w3(axis),
+        cone.slope().get(),
+        (p3(origin), w3(normal)),
+    )
 }
 
 /// A served pair's stored lines.
@@ -101,10 +101,10 @@ fn cone(axis: Vec3<f64>, u_ref: Vec3<f64>, alpha: f64) -> Surface<f64> {
 }
 
 fn cone_at(apex: Point3<f64>, axis: Vec3<f64>, u_ref: Vec3<f64>, alpha: f64) -> Surface<f64> {
-    Surface::Cone {
-        frame: geom::Frame::new(apex, axis, u_ref),
-        slope: geom::ConeSlope::fixture_half_angle(alpha),
-    }
+    Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(apex, axis, u_ref),
+        geom::ConeSlope::fixture_half_angle(alpha),
+    ))
 }
 
 /// A consumer's reach over the heights `[lo, hi]` along `cone`'s axis
@@ -389,7 +389,7 @@ fn a_span_from_the_vertex_reads_the_vertex() {
     let (lo, hi) = out(1.0);
     let got = plane_cone_section(&p, &c, &window(&c, lo, hi, 1.0), band);
     assert!(
-        matches!(&got, Err(SectionError::ApexStandOff(d)) if d.predicate == Some(geom_brep::SectionPoseRead::PlaneConeApexPair.erased())),
+        matches!(&got, Err(SectionError::ApexStandOff(d)) if d.predicate == geom_brep::SectionPoseRead::PlaneConeApexPair.erased()),
         "from the vertex: got {got:?}"
     );
     let (lo, hi) = out(10.0);
@@ -464,7 +464,7 @@ fn a_window_at_the_apex_alone_reads_the_nearer_start() {
     let c = cone(axis, u_ref, alpha);
     let got = plane_cone_section(&p, &c, &window(&c, 0.0, 0.0, 1.0), band);
     assert!(
-        matches!(&got, Err(SectionError::ApexStandOff(d)) if d.predicate == Some(geom_brep::SectionPoseRead::PlaneConeApexPair.erased())),
+        matches!(&got, Err(SectionError::ApexStandOff(d)) if d.predicate == geom_brep::SectionPoseRead::PlaneConeApexPair.erased()),
         "got {got:?}"
     );
 }
@@ -562,7 +562,7 @@ fn a_span_is_read_at_its_distance_from_the_apex_no_farther() {
     let (lo, hi) = from(0.3);
     let got = plane_cone_section(&p, &c, &window(&c, lo, hi, 2.0), band);
     assert!(
-        matches!(&got, Err(SectionError::ApexStandOff(d)) if d.predicate == Some(geom_brep::SectionPoseRead::PlaneConeApexPair.erased())),
+        matches!(&got, Err(SectionError::ApexStandOff(d)) if d.predicate == geom_brep::SectionPoseRead::PlaneConeApexPair.erased()),
         "from start/0.3: got {got:?}"
     );
     let (lo, hi) = from(0.15);

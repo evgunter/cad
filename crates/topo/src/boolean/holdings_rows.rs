@@ -960,7 +960,7 @@ fn a_faces_senses_are_levered_at_its_reach() {
     let wide = Band::new(1.1, 11.0).unwrap();
     let got = overlap((&bx, fx), (&by, fy), wide);
     assert!(
-        matches!(&got, Err(OverlapRefusal::Senses(diag)) if diag.predicate == Some(OverlapRead::Senses.erased())),
+        matches!(&got, Err(OverlapRefusal::Senses(diag)) if diag.predicate == OverlapRead::Senses.erased()),
         "the senses read in band at the face's reach: {got:?}"
     );
 }
@@ -978,7 +978,7 @@ fn a_faces_senses_are_levered_from_where_they_are_read() {
     let wide = Band::new(1.1, 11.0).unwrap();
     let got = overlap((&bx, fx), (&by, fy), wide);
     assert!(
-        matches!(&got, Err(OverlapRefusal::Senses(diag)) if diag.predicate == Some(OverlapRead::Senses.erased())),
+        matches!(&got, Err(OverlapRefusal::Senses(diag)) if diag.predicate == OverlapRead::Senses.erased()),
         "the senses read in band at the face's reach from its edge: {got:?}"
     );
 }
@@ -1138,10 +1138,9 @@ fn a_run_with_an_end_in_band_is_read_by_its_middle() {
         .unwrap()
         .unwrap();
     let open = sides.courses().iter().any(|(_, side)| {
-        let located = other.located(side, band());
-        (0..4).any(|i| {
-            let met = located.with_edge(i);
-            met.one_curve && !met.settled
+        other.courses().iter().any(|(_, along)| {
+            let met = geom_brep::curve_pair::meet(side, along, band());
+            met.is_ok_and(|met| met.shares_a_run() && met.undecided.is_some())
         })
     });
     assert!(open, "an end left undecided beside a run");

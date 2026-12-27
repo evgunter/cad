@@ -24,7 +24,7 @@ use crate::common;
 
 use common::{pinned, pinned_constructed};
 use geom_core::{Point2, Tol};
-use profile::{ClosedLoop, Open, PathError, Profile, ProfileLoop, SketchPlane, Start};
+use profile::{ClosedLoop, PathError, Profile, ProfileLoop, SketchPlane, Start, start};
 
 fn validate_ok(l: &ProfileLoop<f64>) {
     Profile::new(SketchPlane::xy(), vec![l.clone()])
@@ -48,7 +48,7 @@ fn band() -> (f64, f64) {
 /// one in which a straight run crosses the seam.
 fn subdivided_square(t: Tol) -> ClosedLoop<f64> {
     use std::f64::consts::FRAC_PI_2;
-    Open.at(Point2::new(0.0, 0.0))
+    start(Point2::new(0.0, 0.0))
         .angle(0.0, t)
         .unwrap()
         .line(1.0, t)
@@ -133,8 +133,7 @@ fn an_accepted_target_lands_where_it_was_authored() {
     let (eps, _) = band();
     let off = 0.01 * eps;
     let target = Point2::new(2.0, off);
-    let chain = Open
-        .at(Point2::new(0.0, 0.0))
+    let chain = start(Point2::new(0.0, 0.0))
         .angle(0.0, t)
         .unwrap()
         .line(1.0, t)
@@ -172,8 +171,7 @@ fn the_closer_mints_no_vertex_at_the_entry() {
     use std::f64::consts::FRAC_PI_2;
     let t = Tol::witness();
     let entry = Point2::new(0.3, -0.7);
-    let closed = Open
-        .at(entry)
+    let closed = start(entry)
         .angle(0.0, t)
         .unwrap()
         .line(1.0, t)
@@ -216,7 +214,7 @@ fn the_closer_mints_no_vertex_at_the_entry() {
 fn the_declaration_is_what_separates_the_two_spellings() {
     let t = Tol::witness();
     let run = |t: Tol| {
-        Open.at(Point2::new(0.0, 0.0))
+        start(Point2::new(0.0, 0.0))
             .angle(0.0, t)
             .unwrap()
             .line(1.0, t)
@@ -251,7 +249,7 @@ fn the_on_ray_check_is_banded_on_both_sides() {
     let t = Tol::witness();
     let (eps, eps_input) = band();
     let attempt = |dy: f64| {
-        Open.at(Point2::new(0.0, 0.0))
+        start(Point2::new(0.0, 0.0))
             .angle(0.0, t)
             .unwrap()
             .line(1.0, t)
@@ -284,8 +282,7 @@ fn the_on_ray_check_is_banded_on_both_sides() {
 fn the_off_ray_message_names_the_line_and_the_miss() {
     let t = Tol::witness();
     let (_, eps_input) = band();
-    let err = Open
-        .at(Point2::new(0.0, 0.0))
+    let err = start(Point2::new(0.0, 0.0))
         .angle(0.0, t)
         .unwrap()
         .line(1.0, t)
@@ -315,7 +312,7 @@ fn the_in_band_continuation_escalations_offer_only_a_conditional_tighten() {
     let t = Tol::witness();
     let (eps, _) = band();
     let started = || {
-        Open.at(Point2::new(0.0, 0.0))
+        start(Point2::new(0.0, 0.0))
             .angle(0.0, t)
             .unwrap()
             .line(1.0, t)
@@ -363,8 +360,7 @@ fn the_in_band_continuation_escalations_offer_only_a_conditional_tighten() {
 #[test]
 fn a_target_behind_the_departure_is_a_nonpositive_leg() {
     let t = Tol::witness();
-    let behind = Open
-        .at(Point2::new(0.0, 0.0))
+    let behind = start(Point2::new(0.0, 0.0))
         .angle(0.0, t)
         .unwrap()
         .line(1.0, t)
@@ -392,8 +388,7 @@ fn a_continuation_off_an_arc_is_a_constructed_tangency() {
     use profile::{ArcSide, Sweep};
     use std::f64::consts::FRAC_PI_2;
     let t = Tol::witness();
-    let closed = Open
-        .at(Point2::new(0.0, 0.0))
+    let closed = start(Point2::new(0.0, 0.0))
         .angle(0.0, t)
         .unwrap()
         .arc_to(
@@ -461,7 +456,7 @@ fn lilys_measured_corner_miss_is_deep_inside_the_band() {
     );
     // And the kernel takes it.
     assert!(
-        Open.at(keel)
+        start(keel)
             .toward(d.x, d.y, t)
             .unwrap()
             .line(0.5 * n, t)
@@ -491,8 +486,7 @@ fn a_seam_at_a_subdivision_vertex_still_refuses_as_a_mid_carrier_seam() {
     let t = Tol::witness();
     // Ring from (2,0): corner (3,0), corner (3,3), corner (0,3),
     // corner (0,0), subdivision (1,0), close on (2,0).
-    let attempt = Open
-        .at(Point2::new(2.0, 0.0))
+    let attempt = start(Point2::new(2.0, 0.0))
         .angle(0.0, t)
         .unwrap()
         .line(1.0, t)
@@ -536,8 +530,7 @@ fn run_through(
     >,
     (usize, PathError<f64>),
 > {
-    let mut chain = Open
-        .at(Point2::new(0.0, 0.0))
+    let mut chain = start(Point2::new(0.0, 0.0))
         .angle(0.0, t)
         .unwrap()
         .line(1.0, t)

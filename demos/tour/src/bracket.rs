@@ -57,9 +57,9 @@ use pncad::document::pose::{PoseRole, RoleRead};
 use pncad::document::{Coord, Operand, Placed, TargetAxis};
 use pncad::geom_core::Tol;
 use pncad::prelude::{
-    Dimension, Doc, DocEdit, EntityKind, Evaluation, Formula, LoopProgram, NamePat, Node, Open,
+    Dimension, Doc, DocEdit, EntityKind, Evaluation, Formula, LoopProgram, NamePat, Node,
     ProfileProgram, RecipeNodeId, SegPat, SegTag, Selector, SplitHalf, StableName, Start, apply,
-    p2, select,
+    p2, select, start,
 };
 use pncad::profile::ClosedLoop;
 use pncad::topo::{Body, mass_properties};
@@ -89,7 +89,7 @@ fn len(v: f64) -> Formula {
 /// carry `sin(PI) = 1.22e-16` into both trim vertices), and the
 /// filleted side ends at its far vertex through `.to(p)`.
 fn outline(tol: Tol) -> ClosedLoop<f64> {
-    Open.at(p2(0.0, 0.0))
+    start(p2(0.0, 0.0))
         .line_to(p2(3.0, 0.0), tol)
         .expect("bracket base")
         .line_to(p2(3.0, 1.0), tol)

@@ -388,15 +388,14 @@ pub(crate) fn implicit_enclosure<T: CertifiedBounds>(surface: &Surface<T>, b: Bo
             let at = |b: Box3| Quartic::over(b, center, axis, major_radius, minor_radius);
             mean_value_met(b, &at(b), |mid| Some(at(mid)))
         }
-        Surface::Cone { frame, slope, .. } => {
-            ConeReading::over(b, frame.origin(), frame.axis(), slope)
-                .elevation()
-                .unwrap_or_else(Interval::refused)
-        }
+        Surface::Cone(cone) => ConeReading::over(b, cone.apex(), cone.axis(), cone.slope())
+            .elevation()
+            .unwrap_or_else(Interval::refused),
         // `Approx` with the no-enclosure group: the implicit forms this
         // module encloses do not exist for a spline stand-in. A
         // spheroid's form has no enclosure yet.
-        Surface::Spheroid { .. }
+        Surface::EllipticCylinder { .. }
+        | Surface::Spheroid { .. }
         | Surface::Spindle { .. }
         | Surface::Nurbs(_)
         | Surface::Approx(_) => Interval::refused(),
@@ -417,12 +416,10 @@ pub(crate) fn implicit_sign_enclosure<T: CertifiedBounds>(
     b: Box3,
 ) -> Interval {
     match *surface {
-        Surface::Cone { frame, slope, .. } => {
-            match ConeReading::over(b, frame.origin(), frame.axis(), slope) {
-                ConeReading::Gated(g) => g,
-                ConeReading::Off(parts) => parts.quadric(),
-            }
-        }
+        Surface::Cone(cone) => match ConeReading::over(b, cone.apex(), cone.axis(), cone.slope()) {
+            ConeReading::Gated(g) => g,
+            ConeReading::Off(parts) => parts.quadric(),
+        },
         _ => implicit_enclosure(surface, b),
     }
 }
@@ -558,12 +555,13 @@ pub(crate) fn implicit_gradient_enclosure<T: CertifiedBounds>(
             let (center, axis) = (frame.origin(), frame.axis());
             Quartic::over(b, center, axis, major_radius, minor_radius).gradient()
         }
-        Surface::Cone { frame, slope, .. } => {
-            let angle = cone_sin_cos(slope);
-            let parts = ConeParts::over(b, frame.origin(), frame.axis(), angle);
+        Surface::Cone(cone) => {
+            let angle = cone_sin_cos(cone.slope());
+            let parts = ConeParts::over(b, cone.apex(), cone.axis(), angle);
             Elevation::gate(parts).map_or(refused, |e| e.gradient())
         }
-        Surface::Spheroid { .. }
+        Surface::EllipticCylinder { .. }
+        | Surface::Spheroid { .. }
         | Surface::Spindle { .. }
         | Surface::Nurbs(_)
         | Surface::Approx(_) => refused,
@@ -574,7 +572,7 @@ pub(crate) fn implicit_gradient_enclosure<T: CertifiedBounds>(
 /// (`super::certify`'s `cube_ends`, `super::march_cone_ruled`).
 pub(crate) fn cone_apex<T: CertifiedBounds>(s: &Surface<T>) -> Option<Point3<T>> {
     match s {
-        Surface::Cone { frame, .. } => Some(frame.origin()),
+        Surface::Cone(cone) => Some(cone.apex()),
         _ => None,
     }
 }
@@ -605,11 +603,11 @@ pub(crate) fn apex_alone<T: CertifiedBounds>(
     partner: &Surface<T>,
     cube: Box3,
 ) -> bool {
-    let Surface::Cone { frame, slope, .. } = *cone else {
+    let Surface::Cone(cone) = *cone else {
         return false;
     };
-    let (sin, cos) = cone_sin_cos(slope);
-    let axis = constv(frame.axis());
+    let (sin, cos) = cone_sin_cos(cone.slope());
+    let axis = constv(cone.axis());
     let a2 = norm_sq(&axis);
     let c2 = cos.sqr();
     let k = c2 * (Interval::point(2.0) - a2) + sin.sqr();
@@ -970,7 +968,8 @@ impl Hessian {
                 Some(Self::axial(frame.axis(), radius.get()))
             }
             Surface::Torus { .. }
-            | Surface::Cone { .. }
+            | Surface::Cone(_)
+            | Surface::EllipticCylinder { .. }
             | Surface::Spheroid { .. }
             | Surface::Spindle { .. }
             | Surface::Nurbs(_)
@@ -2254,6 +2253,26 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
         }
     }
 
+    /// [`NurbsBoxes::cells`], from the span ending at the window's lower
+    /// end along an axis of no width that lies on an interior knot, which
+    /// touches that span as it does the one starting there.
+    fn cells_touched(&self, w: UvWindow) -> CellRange {
+        let range = self.cells(w);
+        let (ku, kv) = self.cell_knots();
+        let widened = |k: &KnotVector, r: ParamRange, (lo, hi): (usize, usize)| {
+            if r.start() < r.end() {
+                return (lo, hi);
+            }
+            let below = k.knots().partition_point(|&t| t < r.start());
+            (below.checked_sub(1).map_or(lo, |s| s.min(lo)), hi)
+        };
+        CellRange {
+            u: widened(ku, range.clamped.u, range.u),
+            v: widened(kv, range.clamped.v, range.v),
+            clamped: range.clamped,
+        }
+    }
+
     /// The wall's knot rectangle.
     pub(crate) fn domain(&self) -> super::exhaust::UvRect {
         super::exhaust::UvRect {
@@ -2303,9 +2322,11 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
     /// inside the rectangle), which is what a continuity argument over
     /// the closed rectangle needs; the neighbouring span's derivative at
     /// a kink is not a value `∂S` takes on it. An axis of zero width
-    /// keeps every cell it touches.
+    /// keeps every cell it touches, both beside a knot it lies on, so a
+    /// piece of a crease line reads the derivative from each side.
     pub(crate) fn deriv_box_closed(&self, w: UvWindow, along_u: bool) -> Box3 {
-        let clamped = self.clamped(w);
+        let range = self.cells_touched(w);
+        let clamped = range.clamped;
         let (ku, kv) = self.cell_knots();
         let meets = |k: &KnotVector, span: Span<'_>, r: ParamRange| {
             let (lo, hi) = (r.start(), r.end());
@@ -2314,7 +2335,7 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
             lo == hi || ends.is_some_and(|(&ta, &tb)| lo.max(ta) < hi.min(tb))
         };
         self.fold_cells_where(
-            w,
+            range,
             Some((along_u, !along_u)),
             |(su, sv)| meets(ku, su, clamped.u) && meets(kv, sv, clamped.v),
             |net| net.derivative_box(along_u),
@@ -2651,21 +2672,20 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
         meet: impl Fn(R, R) -> R,
         join: impl Fn(R, R) -> R,
     ) -> Option<R> {
-        self.fold_cells_where(w, cut, |_| true, read, meet, join)
+        self.fold_cells_where(self.cells(w), cut, |_| true, read, meet, join)
     }
 
-    /// [`NurbsBoxes::fold_cells`] over the touched cells whose spans
+    /// [`NurbsBoxes::fold_cells`] over the cells of `range` whose spans
     /// `keep` admits; `None` when it admits none.
     fn fold_cells_where<R>(
         &self,
-        w: UvWindow,
+        range: CellRange,
         cut: Option<(bool, bool)>,
         keep: impl Fn((Span<'a>, Span<'a>)) -> bool,
         read: impl Fn(&CellNet) -> R,
         meet: impl Fn(R, R) -> R,
         join: impl Fn(R, R) -> R,
     ) -> Option<R> {
-        let range = self.cells(w);
         let mut out: Option<R> = None;
         for su in range.u.0..=range.u.1 {
             for sv in range.v.0..=range.v.1 {
@@ -2807,7 +2827,7 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
         };
         let bu = basis_funs_in(su, Interval::point(u));
         let bv = basis_funs_in(sv, Interval::point(v));
-        let (control, weights) = (self.surface.control(), self.surface.weights());
+        let (control, weights) = (self.surface.control(), self.surface.held_weights());
         // Read twice, about the origin and about the window's corner
         // control point `o` (a point), and met: both enclose the one
         // exact point. `S − o = Σ bw·(P − o) / Σ bw` in ℝ, and each
@@ -2891,7 +2911,7 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
             })
             .as_ref()?;
         let (su, sv) = (win.span_u(), win.span_v());
-        let (control, weights) = (self.surface.control(), self.surface.weights());
+        let (control, weights) = (self.surface.control(), self.surface.held_weights());
         let window = (0..=su.degree())
             .flat_map(|i| (0..=sv.degree()).map(move |j| win.row(i) + j))
             .map(|idx| {
@@ -2961,7 +2981,7 @@ impl CellGrid {
         let homogeneous: Vec<[Interval; 4]> = surface
             .control()
             .iter()
-            .zip(surface.weights())
+            .zip(surface.held_weights())
             .map(|(p, &w)| {
                 let w = Interval::from_certified(w);
                 let [x, y, z] = [p.x, p.y, p.z].map(|x| w * Interval::from_certified(x));
@@ -3208,7 +3228,7 @@ impl<'a> Block<'a> {
     /// Its points are written in `seat` where one is given.
     fn of_cell<T: CertifiedBounds>(win: SurfaceWindow<'a, T>, seat: Option<&Seat>) -> Option<Self> {
         let s = win.surface();
-        let (ctl, wts) = (s.control(), s.weights());
+        let (ctl, wts) = (s.control(), s.held_weights());
         Self::of_spans((win.span_u(), win.span_v()), win.stride(), |k| {
             let (p, &w) = ctl.get(k).zip(wts.get(k))?;
             let p = [p.x, p.y, p.z].map(Interval::from_certified);
@@ -4735,10 +4755,7 @@ pub(super) mod tests {
                 frame: of(&frame),
                 ring,
             },
-            Surface::Cone { frame, slope } => Surface::Cone {
-                frame: of(&frame),
-                slope,
-            },
+            Surface::Cone(cone) => Surface::Cone(cone.placed(of(&cone.held_frame()))),
             other => unreachable!("not a curved partner: {other:?}"),
         }
     }
@@ -4804,10 +4821,9 @@ pub(super) mod tests {
                 frame: turned(&frame, frame.axis(), 0.0, flipped),
                 ring,
             },
-            Surface::Cone { frame, slope } => Surface::Cone {
-                frame: turned(&frame, frame.axis(), 0.0, false),
-                slope,
-            },
+            Surface::Cone(cone) => {
+                Surface::Cone(cone.placed(turned(&cone.held_frame(), cone.axis(), 0.0, false)))
+            }
             other => unreachable!("not a curved partner: {other:?}"),
         }
     }
@@ -4853,14 +4869,14 @@ pub(super) mod tests {
     /// A cone about [`cylinder`]'s axis, its section `0.51` in radius at
     /// `z = 0` and opening upward.
     fn horn() -> Surface<f64> {
-        Surface::Cone {
-            frame: geom::Frame::new(
+        Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 Point3::new(0.5, 0.0, -2.0),
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(0.25),
-        }
+            geom::ConeSlope::fixture_half_angle(0.25),
+        ))
     }
 
     /// A curved partner of each kind and a wall by it: the nearly
@@ -5908,10 +5924,10 @@ pub(super) mod tests {
             matches!(tube_margin(read), Some(Clearance::Straddles(_))),
             "and is no graph: {read:?}"
         );
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(0.6),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(0.6),
+        ));
         let beside = Box3::around(Point3::new(0.6, 0.1, 0.9), 0.02);
         let (read, two) = (
             graph_quantity(&cone, &sphere(), beside, e),
@@ -6377,10 +6393,10 @@ pub(super) mod tests {
         } else {
             Vec3::new(0.0, 1.0, 0.0)
         };
-        Surface::Cone {
-            frame: geom::Frame::new(Point3::new(apex[0], apex[1], apex[2]), axis, x_ref),
-            slope: geom::ConeSlope::fixture_half_angle(half_angle),
-        }
+        Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::new(apex[0], apex[1], apex[2]), axis, x_ref),
+            geom::ConeSlope::fixture_half_angle(half_angle),
+        ))
     }
 
     fn plane(origin: [f64; 3], normal: [f64; 3]) -> Surface<f64> {
@@ -6627,14 +6643,14 @@ pub(super) mod tests {
                 Vec3::new(1.0, 0.0, 0.0),
             ),
         };
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 Point3::new(0.0, 0.0, -2.0),
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(0.4),
-        };
+            geom::ConeSlope::fixture_half_angle(0.4),
+        ));
         let torus = Surface::Torus {
             frame: geom::Frame::new(
                 Point3::new(0.0, 0.0, 0.0),
@@ -7127,6 +7143,40 @@ pub(super) mod tests {
             holds(both, right, 1e-12) && holds(both, left, 1e-6),
             "[0.4, ½] reads both spans at ½"
         );
+    }
+
+    /// **A window on a crease line reads the derivative from each side**
+    /// ([`NurbsBoxes::deriv_box_closed`]): over the two-span patch's C0
+    /// crease at `u = ½`, at a point of it and along a stretch, the closed
+    /// box of `S_u` holds the value the crease has from either side. A
+    /// window ending on the crease still reads its own span's alone.
+    #[test]
+    fn a_window_on_a_crease_reads_its_derivative_from_each_side() {
+        let s = multiplicity_2_patch();
+        let boxes = NurbsBoxes::new(&s);
+        let h = 2f64.powi(-30);
+        // Each side's `S_u` at `(½, v)`, the lower as its limit.
+        let sides = |v: f64| {
+            let near = s.ders(0.5 - h, v);
+            [near.du + near.duu * h, s.ders(0.5, v).du]
+        };
+        let holds = |d: Box3, x: Vec3<f64>| {
+            [(d.x, x.x), (d.y, x.y), (d.z, x.z)]
+                .iter()
+                .all(|(c, x)| c.lo() - 1e-6 <= *x && *x <= c.hi() + 1e-6)
+        };
+        for (lo, hi) in [(0.3, 0.3), (0.2, 0.4), (0.0, 1.0)] {
+            let d = boxes.deriv_box_closed(win((0.5, 0.5, lo, hi)), true);
+            for v in [lo, 0.5 * (lo + hi), hi] {
+                let [below, above] = sides(v);
+                assert!((above - below).norm() > 1e-3, "FIXTURE: a crease at {v}");
+                assert!(holds(d, below), "[{lo}, {hi}] at {v}, from below: {d:?}");
+                assert!(holds(d, above), "[{lo}, {hi}] at {v}, from above: {d:?}");
+            }
+        }
+        let [below, above] = sides(0.3);
+        let ends_there = boxes.deriv_box_closed(win((0.499, 0.5, 0.3, 0.3)), true);
+        assert!(holds(ends_there, below) && !holds(ends_there, above));
     }
 
     /// **The jet shrinks with its window.** `S_uu` of the rational wall
