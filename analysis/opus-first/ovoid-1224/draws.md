@@ -187,3 +187,5 @@ PR 11774 (a spheroid face of any loops, volume and area): letter H, tier **dual*
 PR 11774: byte 111, 2026-12-27T01:11:43Z. Protocol 1a8bbd3642.
 
 PR 11774: g5 (R1, Opus) created and started 01:12Z as a cloud session; z2 (R2, Fable) created 01:12Z, refused a machine (container limit), asked again 01:21Z.
+
+PR 11774: g5 (R1) reported 02:17Z, a908b513dc, NOT-MERGEABLE-AS-IS 3/6/10. Sent to the lane 02:20Z before the other report was in, with the order to push nothing; z2 (R2) runs since 01:22Z on the frozen head and cannot see it.
