@@ -1965,9 +1965,10 @@ pub fn plane_sphere_section_read<T: Decide>(
 pub enum PlaneSpheroidSection<T: Real> {
     /// The plane is square to the axis: a parallel, the `Circle` on the
     /// spheroid's own frame at the height where the plane meets the axis.
-    /// It is within the band of both surfaces. A plane that is square only
-    /// within the band can meet the spheroid farther from it, where the two
-    /// cross at a small angle, as near the pole of a flat one.
+    /// It is within the band of the plane's own section, and not of the two
+    /// surfaces alone: beside a pole they cross at a small angle, and a plane
+    /// that leans by less than the band over the section can meet the
+    /// spheroid many bands from the parallel.
     Parallel(Curve3<T>),
     /// Any other cut: an `Ellipse` about the plane's normal, one semi-axis
     /// square to the spheroid's axis, or a `Circle` where the two are one
@@ -1999,10 +2000,15 @@ pub enum PlaneSpheroidSection<T: Real> {
 ///    distance from the tangent plane beside it, exactly. Zero ⇒
 ///    [`PlaneSpheroidSection::TangentPoint`]; Negative ⇒
 ///    [`PlaneSpheroidSection::Empty`].
-/// 2. `SectionPoseRead::PlaneSpheroidRim` — margin `|n × axis|·a·k`, how
-///    far the plane leaves the parallel's over the section's own radius: a
-///    lane choice ([`closed_form_shown`]), Zero ⇒
-///    [`PlaneSpheroidSection::Parallel`].
+/// 2. `SectionPoseRead::PlaneSpheroidRim` — margin `|n × axis|·N`, how far
+///    along the wall the section stands from the parallel, to first order in
+///    the lean: a lane choice ([`closed_form_shown`]), Zero ⇒
+///    [`PlaneSpheroidSection::Parallel`]. The plane leaves the parallel's by
+///    `|n × axis|·ρ` over the section's radius `ρ = a·k`, and the wall is
+///    met that far off over the sine `ρ/N` of its angle with the plane. `N`
+///    is the wall's radius of curvature about the axis there,
+///    `√(ρ² + (z·a²/c²)²)` at the height `z`, which is `d` where the plane
+///    is square; it is read with `d` at any lean, and is never under `ρ`.
 /// 3. `SectionPoseRead::PlaneSpheroidShape` — margin the difference of the
 ///    two semi-axes: a lane choice, Zero ⇒ a `Circle`, so that no ellipse
 ///    is minted with equal semi-axes.
@@ -2061,9 +2067,10 @@ pub fn plane_spheroid_section_read<T: Decide>(
             // Both factors are positive under the gap's verdict.
             let k = ((h - d.abs()) * (h + d.abs())).sqrt() / h;
             let level = a * k;
+            let bend = (level.powi(2) + (d * (a / c).powi(2)).powi(2)).sqrt();
             let rim = closed_form_shown(
                 SectionPoseRead::PlaneSpheroidRim,
-                Margin::of(across.norm() * level),
+                Margin::of(across.norm() * bend),
                 band,
             )
             .map_err(SectionError::undecided)?;

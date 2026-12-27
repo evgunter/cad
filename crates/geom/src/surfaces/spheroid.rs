@@ -397,13 +397,14 @@ impl<T: Real> ToSphere<T> {
         Vec3::new(v.x * self.across, v.y * self.across, v.z * self.along)
     }
 
-    /// **What the map leaves of a depth into the spheroid** at the image `w`
-    /// of a point, from the centre in the frame's own coordinates
-    /// ([`Self::line`]): `|M·w|/r`, `M` the map and `r` the sphere's radius,
-    /// and no less than `M`'s lesser factor, which is the least that it
-    /// leaves of any. At the sphere it is exact at first order.
+    /// **What the map leaves of a depth into the spheroid** at the parameter
+    /// `t` of a line's image, as [`Self::line`] gives it: `|M·w|/r`, `w` the
+    /// image's point there from the centre, `M` the map and `r` the sphere's
+    /// radius, and no less than `M`'s lesser factor, which is the least that
+    /// it leaves of any. At the sphere it is exact at first order.
     #[must_use]
-    pub fn depth_factor(&self, w: Vec3<T>) -> T {
+    pub fn depth_factor(&self, (w0, d): (Vec3<T>, Vec3<T>), t: T) -> T {
+        let w = w0 + d * t;
         (self.scaled_locally(w).norm() / self.radius()).max(self.across.min(self.along))
     }
 

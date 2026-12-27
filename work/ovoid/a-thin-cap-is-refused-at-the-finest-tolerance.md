@@ -24,8 +24,12 @@ pole, at nine heights:
 
 A cap `h` high on a ball of radius `r` has a rim of `√(2rh)`, where the wall
 is `√(2h/r)` steep, so a height rounded by one unit in the last place moves
-the rim by that over the steepness: some ε at these sizes. **Not traced**
-beyond that, and the south pole's difference is not explained.
+the rim along the wall by that over the steepness: some ε at these sizes. The
+gap read goes as `1/√h`, and ends in `JoinDesync` where it passes ten ε, as on
+a cylinder's side. Its figures and that refusal's words are at
+`work/boxfinish/a-shallow-overlap-on-a-cylinder-refuses-as-a-join-desync.md`.
+This row is the caps that end in `ResultInvalid`, whose rim's image is read
+against the edge by the same gap (`MapResidual`).
 
 ## What would close it
 

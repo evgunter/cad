@@ -79,6 +79,29 @@ fn cut(radii: (f64, f64), tilt: f64, d: f64) -> Result<PlaneSpheroidSection<f64>
     plane_spheroid_section(&plane(tilt, d), &spheroid(radii), band())
 }
 
+/// The point at `turn` of the curve where the plane at `d` and the spheroid
+/// meet: the unit sphere's circle on the plane's pull-back, stretched.
+fn met((a, c): (f64, f64), (tilt, d): (f64, f64), turn: f64) -> Point3<f64> {
+    let (centre, axis, across) = placed();
+    let h = support((a, c), tilt);
+    let (sin, cos) = (a * tilt.sin() / h, c * tilt.cos() / h);
+    let (up, k) = (d / h, ((h - d) * (h + d)).sqrt() / h);
+    let (x, y) = (k * turn.cos(), k * turn.sin());
+    centre
+        + across * (a * (up * sin + x * cos))
+        + axis.cross(across) * (a * y)
+        + axis * (c * (up * cos - x * sin))
+}
+
+/// How far `p` is from a circle, `None` of any other carrier.
+fn to_circle(k: &Curve3<f64>, p: Point3<f64>) -> Option<f64> {
+    let Curve3::Circle(circle) = k else {
+        return None;
+    };
+    let (x, y, z) = circle.frame().local(p);
+    Some((x.hypot(y) - circle.radius()).hypot(z))
+}
+
 /// The carrier of a cut decided to have one.
 fn carrier(section: PlaneSpheroidSection<f64>, at: &str) -> Curve3<f64> {
     match section {
@@ -129,21 +152,25 @@ fn a_cut_lies_on_the_plane_and_on_the_spheroid() {
 /// **A cut too near square for its slope to show is the parallel**, and
 /// one a little past that is the aslant section, read as a circle where
 /// its semi-axes differ by less than the tolerance: on either side of each
-/// choice the carrier is within the tolerance of both surfaces. A slope that
-/// reads in the band's gap is not shown to be none, and is aslant.
+/// choice the carrier is within the tolerance of both surfaces, and of the
+/// curve where they meet, near a pole as at the equator. A slope that reads
+/// in the band's gap is not shown to be none, and is aslant.
 ///
 /// Mutants: the slope's margin taken at a ninth of itself, which calls a rim
 /// nine tolerances off the parallel's the parallel; the slope levered at the
-/// equator's radius, which calls a small section near a pole aslant; the shape's margin without the slope, which
-/// mints an ellipse of equal semi-axes.
+/// section's own radius, which calls the parallel a section that meets the
+/// wall seventy tolerances from it near a pole; the shape's margin without
+/// the slope, which mints an ellipse of equal semi-axes.
 #[test]
 fn a_cut_near_square_is_within_the_tolerance_of_both_surfaces() {
     for radii in RADII {
-        for part in [0.0, 0.9, -0.9] {
+        for part in [0.0, 0.9, -0.9, 0.9999] {
             for steps in [0.1, 0.9, 1.1, 3.0, 9.0, 11.0, 30.0, 1e3] {
                 // The section's radius square to the axis.
                 let reach = radii.0 * (1.0_f64 - part * part).sqrt();
-                let tilt = steps * eps() / reach;
+                // The wall's radius of curvature about the axis there.
+                let bend = reach.hypot(part * radii.0 * radii.0 / radii.1);
+                let tilt = steps * eps() / bend;
                 let d = support(radii, tilt) * part;
                 let at = format!("{radii:?} by {steps} ε at {part}");
                 let section = cut(radii, tilt, d).unwrap();
@@ -167,6 +194,12 @@ fn a_cut_near_square_is_within_the_tolerance_of_both_surfaces() {
                     assert!(
                         plane < slack && spheroid < slack,
                         "{at}: {plane}, {spheroid}"
+                    );
+                    let meets = met(radii, (tilt, d), TAU * f64::from(i) / 24.0);
+                    let apart = to_circle(&k, meets);
+                    assert!(
+                        apart.is_none_or(|by| by < 1.01 * slack),
+                        "{at}: {apart:?} from where the surfaces meet"
                     );
                 }
             }
@@ -302,7 +335,10 @@ fn a_cuts_tangent_is_its_difference_quotient() {
 }
 
 /// **The section value lists the cut as the door reads it**, in either
-/// order: one closed loop, a touch with its row, or nothing.
+/// order: one closed loop, a touch with its row, or nothing; and its lever is
+/// the least radius of curvature of the body.
+///
+/// Mutant: the lever at the greatest.
 #[test]
 fn the_section_value_lists_a_cut_a_touch_or_nothing() {
     for radii in RADII {
@@ -322,6 +358,10 @@ fn the_section_value_lists_a_cut_a_touch_or_nothing() {
                     let listed = section
                         .counted()
                         .expect("a closed form counts its components");
+                    let least = radii.0.min(radii.1).powi(2) / radii.0.max(radii.1);
+                    // It rests on the sharpest bend there is.
+                    let lever = section.lever().length();
+                    assert!((lever / least - 1.0).abs() < 1e-12, "{at}: {lever}");
                     let touch = section.tangency().map(|z| z.decision.name());
                     match (listed, part) {
                         ([], 1.5) => assert_eq!(touch, None, "{at}"),

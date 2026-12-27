@@ -2156,8 +2156,10 @@ pub(super) fn line_sphere_read<T: Decide>(
 ///
 /// - of a line outside, no more than its distance from the spheroid, which
 ///   lies on the far side of `P`: a miss is certified;
-/// - of a line inside, no less than the depth of any of its points, since
-///   past `P` is outside: a zero is certified;
+/// - of a line inside and no deeper than the lesser radius over the
+///   greater can read, no less than the depth of any of its points, since
+///   past `P` is outside: a zero is certified. A line through the depths
+///   may read shallower than it is, and is no zero either way;
 /// - equal to both at first order.
 ///
 /// What it does not show is how far off a line outside is at most, which a
@@ -2174,7 +2176,7 @@ pub(super) fn line_spheroid_read<T: Decide>(
     let [a, b, _] = centred.coeffs;
     let vertex = centred.shift - b / a;
     // The radius that makes the image's depth the spheroid's.
-    let radius = onto.radius() * onto.depth_factor(w0 + d * vertex);
+    let radius = onto.radius() * onto.depth_factor((w0, d), vertex);
     // Half the spheroid's chord through its centre along the line.
     let scale = onto.radius() * line.dir.get().norm() / a.sqrt();
     let on = |at, depth| {

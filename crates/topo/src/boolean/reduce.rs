@@ -4743,7 +4743,7 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
     // inside itself. Against a cylinder or a sphere it is not asked: the
     // line's residual there is convex, so the band holds it over one
     // stretch, and an end on the carrier is in that stretch and stands for
-    // it. No other pair has this.
+    // it. A spheroid's is convex too, and is asked as every other pair is.
     let line_touch_inside = |y: &Body<T>, on| {
         if matches!(
             surface,

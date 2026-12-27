@@ -592,3 +592,63 @@ fn a_crossing_that_hugs_the_wall_to_both_ends_is_placed_by_its_chord() {
         refused.windows
     );
 }
+
+/// **A touch's residual and its bend are the distance's own**: a line that
+/// stands `h` off the tangent plane at a point reads `h` there, and climbs
+/// from it by half its bend times the parameter squared, the wall's
+/// curvature along it. So the reach of the touch is the body's and not its
+/// image's.
+///
+/// Mutants: the residual read as none; the bend halved; the bend the image
+/// sphere's.
+#[test]
+fn a_touch_on_a_spheroid_reads_its_height_and_its_bend() {
+    for (a, c) in [
+        (1.0, 1.5),
+        (1.5, 1.0),
+        (0.1, 1.0),
+        (1.0, 0.1),
+        (0.01, 1.0),
+        (1.0, 0.01),
+    ] {
+        let radii = geom::SpheroidRadii::fixture(a, c, Tol::witness());
+        for up in [0.05_f64, 0.6, 1.4] {
+            for way in [0.0_f64, 0.7, 1.5] {
+                // The point, the normal there and a direction across it, in
+                // the frame's own axes: the parallel's turned to the meridian.
+                let (at, out) = ((a * up.cos(), c * up.sin()), (up.cos() / a, up.sin() / c));
+                let steep = out.0.hypot(out.1);
+                let (level, climb) = way.sin_cos();
+                let along = (-out.1 / steep * climb, level, out.0 / steep * climb);
+                let f = frame();
+                let world = |x: f64, y: f64, z: f64| f.u_ref() * x + f.v_ref() * y + f.axis() * z;
+                let bend =
+                    ((along.0.powi(2) + level * level) / (a * a) + (along.2 / c).powi(2)) / steep;
+                for h in [-0.4, 0.0, 0.4] {
+                    let h = h * band().zero();
+                    let origin = f.origin()
+                        + world(at.0, 0.0, at.1)
+                        + world(out.0, 0.0, out.1) * (h / steep);
+                    let line = geom::Line {
+                        origin,
+                        dir: UnitVec3::along(world(along.0, along.1, along.2)),
+                    };
+                    let label = format!("({a}, {c}) at {up} by {way}, {h:e} off");
+                    let read = super::pose::line_spheroid_read(line, (f, radii), band());
+                    let super::pose::LineQuadric::Graze {
+                        value, bend: got, ..
+                    } = read
+                    else {
+                        panic!("{label}: no touch");
+                    };
+                    assert!(
+                        (got / bend - 1.0).abs() < 1e-4,
+                        "{label}: {got}, not {bend}"
+                    );
+                    let slack = 1e-15 + 1e-3 * h.abs();
+                    assert!((value - h).abs() < slack, "{label}: reads {value:e}");
+                }
+            }
+        }
+    }
+}
