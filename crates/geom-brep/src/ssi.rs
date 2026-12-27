@@ -3400,7 +3400,8 @@ impl OneArcRefusal {
 /// the locus stand in the band. Read on its sign-certain arm alone, since
 /// the closure angle is the march's own.
 const NEAR_ITSELF: SizedDecision = SizedDecision {
-    lever: "move the surfaces so that no two stretches of their intersection stand that near",
+    lever: "move the surfaces so that no two stretches of their intersection stand \
+            within the tolerance of each other",
     size: "closure angle",
     passes: SizedPass::Positive,
     side: RefusedSide::Lever,
@@ -5567,7 +5568,8 @@ mod ending_tests {
         }
         assert_eq!(
             crossing.ending(Reading::Build),
-            "Recourse: move the surfaces so their intersection does not cusp or cross itself"
+            "Recourse: move the surfaces so that no two stretches of their intersection stand \
+             within the tolerance of each other"
         );
         // The march reads every readable margin of the return, and every
         // arm of the boundary pass's distances is reported, so only a

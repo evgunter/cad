@@ -2,10 +2,12 @@
 id: no-row-turns-red-when-every-closure-return-closes
 kind: issue
 title: ssi/march: no row turns red when every closure return closes, so the closure tangent's refusal of a crossing is untested end to end
-status: open
+status: closed
 opened: 2026-12-17
 priority: P3
 cost: M
+closed: 2026-12-27
+pr: PRNUM
 ---
 
 
@@ -34,3 +36,15 @@ tangent cannot see, a branch that limb 3 must refuse. The reviewer's
 note: a parallel near-pass fixture needs a locus wound twice on a
 cylinder, cone or torus, so that the trace comes back within a step of
 its seed on its other winding.
+
+## Closed (PR PRNUM, 2026-12-27)
+
+`ssi::march::tests::a_loop_as_thin_as_the_band_refuses` turns red under the
+mutant: a rod grazing a strip, 2 ε deep, meets it in a loop whose other side
+stands 8 ε off by the return's margin. The march reads that side as a return,
+running the other way, and the closure tangent refuses it
+(`SsiError::LocusNearItself`). With every return closed it closes there.
+
+A locus wound twice, whose other winding runs the same way, still has no row.
+The return no longer takes a winding for the seed unless it stands in the
+band there.
