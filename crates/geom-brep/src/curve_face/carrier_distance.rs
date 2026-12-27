@@ -1333,7 +1333,7 @@ fn recorded_run(walk: impl FnOnce() -> Between, open: WhereOpen) -> Between {
         let answer = match read {
             Between::Stays => Sign::Zero,
             Between::Leaves => Sign::Positive,
-            Between::Undecided(_) => return Err((read, record)),
+            Between::Undecided(_) => return Err((read, Box::new(record))),
         };
         if let Some(open) = record.recorded().escalations.first() {
             let what = format!("{:?}", open.source.margin);
@@ -1345,12 +1345,11 @@ fn recorded_run(walk: impl FnOnce() -> Between, open: WhereOpen) -> Between {
     match read {
         Ok(Ok(Sign::Zero)) => Between::Stays,
         Ok(Ok(_)) => Between::Leaves,
-        // reader_door: refusal — the one attempt answers or is handed back whole, so none ends without an answer
         Ok(Err(_)) => unreachable!("an undecided run is handed back with its record"),
         Err((read, record)) => {
             match open {
-                WhereOpen::Stand => k_stats::splice(record),
-                WhereOpen::Superseded => k_stats::splice_superseded(record),
+                WhereOpen::Stand => k_stats::splice(*record),
+                WhereOpen::Superseded => k_stats::splice_superseded(*record),
             }
             read
         }

@@ -472,11 +472,7 @@ fn a_box_with_nothing_open_records_as_its_members_by_either_way() {
         }
     }
     let count: BTreeMap<_, _> = wrong.iter().map(|(what, all)| (what, all.len())).collect();
-    assert!(
-        wrong.is_empty(),
-        "{count:?} {wrong:#?}; {}",
-        fuzz::replay()
-    );
+    assert!(wrong.is_empty(), "{count:?} {wrong:#?}; {}", fuzz::replay());
     println!("{closed} closed, {kept} with a reading kept, {refused} refused");
 }
 
