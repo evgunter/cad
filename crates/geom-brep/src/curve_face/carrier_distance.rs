@@ -1303,7 +1303,7 @@ fn ends_then<T: Decide>(
 ///
 /// **Each is a point of the run at every member of a box.** Which of its two
 /// spellings stands is a choice of value and no verdict
-/// ([`Real::select_le_zero`](geom_core::Real::select_le_zero)): over a box that
+/// ([`Real::select_le_zero`]): over a box that
 /// leaves it open the distance is the hull of both.
 ///
 /// **The run is read as one piece first** ([`Pieces::read`]), and what that
