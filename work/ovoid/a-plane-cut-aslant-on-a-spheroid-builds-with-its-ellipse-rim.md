@@ -2,12 +2,11 @@
 id: a-plane-cut-aslant-on-a-spheroid-builds-with-its-ellipse-rim
 kind: unit
 title: A plane cut aslant on a spheroid builds: its ellipse rim is imaged, and a brick crosses the wall
-status: parked
+status: open
 opened: 2026-12-26
 priority: P1
 cost: H
 parent: an-ovoid-cannot-be-authored
-blocked_on: [a-plane-cuts-a-spheroid-by-pulling-the-plane-back-through-the-stretch]
 ---
 
 

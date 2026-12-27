@@ -2,9 +2,9 @@
 id: a-plane-cuts-a-spheroid-by-pulling-the-plane-back-through-the-stretch
 kind: unit
 title: A plane cuts a spheroid: the section is the sphere's circle pushed forward through the stretch, and the boolean against a plane-faced body builds
-status: dispatched
-branch: ovoid/plane-cuts-spheroid
+status: closed
 opened: 2026-11-22
+closed: 2026-12-27
 priority: P1
 cost: H
 parent: an-ovoid-cannot-be-authored
@@ -93,3 +93,17 @@ by that door, and if it grows past H, **stop and report**.
   - **The measure has no closed form to compose.** An aslant face's volume is its sphere face's times `c/a`; its area is an elliptic integral, and the prototype's was a placeholder. It needs a certified quadrature.
 
 - 2026-12-26 — **A brick through the whole wall**, on the same prototype: ∪, ∩ and the brick less the spheroid build. Of these ∪ leaves the spheroid a face with two holes, whose volume the sphere's reader gives times `c/a`, and whose area is the same quadrature summed over its loops. The spheroid less the brick is refused by `EdgeInFace` (`CarrierUnread`), for a rim asked against the spheroid that it lies on: so whether a conic lies on a spheroid is a door of the through hole, and not only of a second cut. The unit sphere builds all four.
+
+## Closed
+
+`geom_brep::intersect::plane_spheroid_section` cuts it, and a slab over a
+pole and a brick inside or clear build under every op at ratios to a
+hundred to one either way (`crates/sweep/tests/a_spheroid_is_cut_by_a_plane_face.rs`).
+The section is computed from the support function and not by the pull-back:
+the ellipse is the same, and each margin is a length of the body from the
+start. The line's crossing, whose depth on the sphere falls short of the
+body's, is read below the tangent plane
+(`curve_face::pose::line_spheroid_read`). What is left is
+`a-plane-cut-aslant-on-a-spheroid-builds-with-its-ellipse-rim`,
+`a-spheroid-meets-a-plane-wherever-a-sphere-does` and
+`a-lines-run-on-a-spheroid-is-read-by-its-chord-alone`.
