@@ -1696,7 +1696,7 @@ mod cut_wall_rows {
                 let [wall] = Vec::from_iter(walls.values())[..] else {
                     panic!("the two faces are on one wall")
                 };
-                assert_eq!(wall.read_from().to_array(), least.to_array(), "{listed:?}");
+                assert!(wall.read_from().same_bits(least), "{listed:?}");
             }
         }
     }
