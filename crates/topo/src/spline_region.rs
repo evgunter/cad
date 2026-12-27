@@ -133,7 +133,7 @@ pub(super) fn spline_face_placement<T: Decide>(
         Reading::Unsettled(Some(diag)) => {
             // The carrier rows are the carrier decision's; the trim's and
             // the arm's have no decision of the door's to name.
-            let decision = (diag.predicate == Some(SplineRegionRead::Carrier.erased()))
+            let decision = (diag.predicate == SplineRegionRead::Carrier.erased())
                 .then_some(ContainDecision::Carrier);
             return Err(ContainError::Escalated {
                 decision,
@@ -416,6 +416,7 @@ fn read_capped<T: Decide>(
         if let Ok(geom_core::Decided {
             sign: Sign::Zero,
             margin,
+            ..
         }) = decide_reported(SplineRegionRead::Carrier, off, band)
         {
             match trim.place(trimming, Rect::point(uv.0, uv.1), band) {
@@ -535,6 +536,7 @@ fn carrier_walk<T: Decide<Value = T>>(
             Ok(geom_core::Decided {
                 sign: Sign::Zero,
                 margin,
+                ..
             }) => {
                 foot = true;
                 let placed = inside.or_else(|| match place(Rect::point(cu, cv)) {

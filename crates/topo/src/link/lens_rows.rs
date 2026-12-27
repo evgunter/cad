@@ -360,7 +360,7 @@ fn a_lens_the_bends_do_not_decide_is_not_read<T: Decide>() {
         let own = edges(2);
         let along = |surface, sense, m: Vec3<T>, dir: f64, edge| {
             let fan = TangentFan::Edge {
-                along: UnitVec3::squared(v(0.0, dir, 0.0)),
+                along: UnitVec3::along(v(0.0, dir, 0.0)),
                 reach: ex(2.0),
                 edge: Bound {
                     edge,
@@ -1430,7 +1430,7 @@ fn crescent_cut<T: Decide>(
         let (wall, m) = (upright(p, 2.0, 1.0), v(1.0, 0.0, 0.0));
         if cut.held {
             let fan = TangentFan::Edge {
-                along: geom_core::UnitVec3::squared(d0),
+                along: geom_core::UnitVec3::along(d0),
                 reach: ex(2.0),
                 edge: line(up),
                 ends: None,

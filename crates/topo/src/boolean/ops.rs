@@ -337,6 +337,9 @@ pub struct BooleanNaming {
     /// Face absorption groups `(kept, absorbed…)`, result keys:
     /// `merge_coplanar_faces`'.
     pub merge_groups: Vec<(FaceKey, Vec<FaceKey>)>,
+    /// What each piece of a merged face that was parted holds, and what
+    /// holds each line it was parted along: asked of [`super::FaceDescent`].
+    pub parted: super::PartedRegions,
     /// The output stage's substitutions, `(dead, by)` in stage order,
     /// result keys: first the merge's lineage, each cell a group killed
     /// (an absorbed face, a killed shared edge, a pruned vertex) with the
@@ -545,6 +548,7 @@ impl Default for BooleanNaming {
             seam_edges: Default::default(),
             vertex_merges: Fusions::new(crate::lineage::LineageRows::Fusions),
             merge_groups: Default::default(),
+            parted: Default::default(),
             substitutions: crate::lineage::Substitutions::new(
                 crate::lineage::LineageRows::Substitutions,
             ),
@@ -1235,11 +1239,16 @@ pub(crate) fn boolean_op_given<T: Decide + Bounds + crate::props::AtRestPolicy>(
     let glue = Glue::of(inputs, [a, b], given);
     let mut result = boolean_door(op, a, b, &glue, strategy, tol);
     // The one place a result leaves the door: its naming is final here,
-    // past every rewrite (a sphere cut-in's, after its re-entry), so its
-    // holdings are read here and nowhere else.
+    // past every rewrite (the merge after the parting, a sphere cut-in's
+    // re-entry), so what its faces hold is read here and nowhere else.
     if let Ok(BooleanResult::Body(out)) = &mut result {
         let band = Band::linear(tol)?;
-        out.holdings = Holdings::of_records(op, &out.naming, &out.body, [a, b], band);
+        let operands: [&Body<T>; 2] = [a, b];
+        out.naming.parted =
+            super::PartedRegions::read(op, &out.naming, &out.body, operands, &out.lost, band);
+        out.holdings = Holdings::of_records(op, &out.naming, &out.body, operands, band);
+        out.lost
+            .read_parts(op, &out.naming.discards, &out.holdings, operands, band);
         holdings_name_input_faces(&out.holdings, [a, b]);
     }
     #[cfg(feature = "door-tier3-meter")]
@@ -1852,6 +1861,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
         seam_edges: seam_edges.listed,
         vertex_merges,
         merge_groups: merge_rows(&merged, &output)?,
+        parted: divisions_of(&parted),
         substitutions: output.clone(),
         merge_skipped: merged.skipped.clone(),
         face_fragments_a,
@@ -1894,9 +1904,10 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// made.** An end the material parted is held as one copy per wedge, as
 /// the zip's per-cone splits are (`cone_splits`); an end joined to the
 /// vertex of the face's loop on its point is fused into it, as the zip
-/// fuses a seam pair (`vertex_merges`). A face it divided along
+/// fuses a seam pair (`vertex_merges`). The KEY of a face it divided along
 /// an edge lying in it descends from the face it was divided off, on that
-/// face's side (`graft_faces` for B's, `face_fragments_a` for A's).
+/// face's side (`graft_faces` for B's, `face_fragments_a` for A's). Which
+/// operand faces the piece and the line lie in is [`super::PartedRegions`]'.
 ///
 /// Every parting's line is region that the face it lay in lost, whether or
 /// not it divided the face: a discard row whose stretch is the line. A line
@@ -1945,6 +1956,16 @@ fn name_parted(
         });
     }
     Ok(())
+}
+
+/// The faces the partings divided off, for the reading of what each holds.
+fn divisions_of(parted: &[super::slit::Parted]) -> super::PartedRegions {
+    super::PartedRegions::of_divisions(
+        parted
+            .iter()
+            .filter_map(|p| p.divided.map(|piece| (piece, p.face)))
+            .collect(),
+    )
 }
 
 /// `body` as the partings left it, where there were any: the body the lines
@@ -2553,7 +2574,10 @@ fn crossings_section_pairs<T: Decide + Bounds + crate::props::AtRestPolicy>(
         a,
         b,
         &red.sections,
-        &face_pairs(&red.coincident),
+        super::spline_known::SplineSettled {
+            coincident: &face_pairs(&red.coincident),
+            landed: &red.mints.landed(),
+        },
         band,
         SectionPath::Crossings,
         Exempt::Glued(&glued),
@@ -3043,7 +3067,7 @@ fn pair_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
     (a, fa): (&Body<T>, &FaceRow<'_, T>),
     (b, fb): (&Body<T>, &FaceRow<'_, T>),
     sections: &super::section_table::SectionTable<T>,
-    coincident: &[(FaceKey, FaceKey)],
+    settled: super::spline_known::SplineSettled<'_>,
     band: Band,
     evented: bool,
     charts: &mut ChartCache,
@@ -3051,7 +3075,7 @@ fn pair_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
     if has_lone_vertex(a, fa.face) || has_lone_vertex(b, fb.face) {
         return Ok(Err(SectionRefusal::LoneVertex));
     }
-    let held = (sections, coincident);
+    let held = (sections, settled);
     let clears = || super::faces_first::clears((a, fa), (b, fb), band);
     let faces = || Ok(Ok(vec![super::section_cert::Cleared::Faces]));
     if fa.surface.spline_chart().is_some() || fb.surface.spline_chart().is_some() {
@@ -3086,9 +3110,9 @@ fn pair_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
 fn surfaces_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
     (a, fa): (&Body<T>, &FaceRow<'_, T>),
     (b, fb): (&Body<T>, &FaceRow<'_, T>),
-    (sections, coincident): (
+    (sections, settled): (
         &super::section_table::SectionTable<T>,
-        &[(FaceKey, FaceKey)],
+        super::spline_known::SplineSettled<'_>,
     ),
     band: Band,
     evented: bool,
@@ -3162,7 +3186,7 @@ fn surfaces_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
             super::spline_known::shared(
                 (a, fa.face, fa.surface),
                 (b, fb.face, fb.surface),
-                coincident,
+                settled,
                 band,
             )?,
             clears,
@@ -3314,7 +3338,7 @@ fn walk_pairs<'r, T: Decide + Bounds + crate::props::AtRestPolicy + 'r>(
     (a, b): (&Body<T>, &Body<T>),
     pairs: impl IntoIterator<Item = ([usize; 2], (FaceRow<'r, T>, FaceRow<'r, T>))>,
     sections: &super::section_table::SectionTable<T>,
-    coincident: &[(FaceKey, FaceKey)],
+    settled: super::spline_known::SplineSettled<'_>,
     band: Band,
     charts: &mut ChartCache,
     admit: impl Fn(&FaceRow<'_, T>, &FaceRow<'_, T>) -> bool,
@@ -3350,7 +3374,7 @@ fn walk_pairs<'r, T: Decide + Bounds + crate::props::AtRestPolicy + 'r>(
                 (a, fa),
                 (b, fb),
                 sections,
-                coincident,
+                settled,
                 band,
                 evented(fa.face, fb.face),
                 charts,
@@ -3399,7 +3423,7 @@ pub(crate) fn section_pairs<T: Decide + Bounds + crate::props::AtRestPolicy>(
     a: &Indexed<'_, T>,
     b: &Indexed<'_, T>,
     sections: &super::section_table::SectionTable<T>,
-    coincident: &[(FaceKey, FaceKey)],
+    settled: super::spline_known::SplineSettled<'_>,
     band: Band,
     path: SectionPath,
     exempt: Exempt<'_>,
@@ -3416,7 +3440,7 @@ pub(crate) fn section_pairs<T: Decide + Bounds + crate::props::AtRestPolicy>(
             .into_iter()
             .map(|(place, (fa, fb))| (place, (FaceRow::of(a, fa), FaceRow::of(b, fb)))),
         sections,
-        coincident,
+        settled,
         band,
         &mut ChartCache::default(),
         |fa, fb| path.scope(fa.surface, fb.surface) && !exempt.answers(fa.face, fb.face),
@@ -3523,6 +3547,9 @@ struct Evidence<'r> {
     /// The pairs the reduction settled one carrier, whose refusals are
     /// held for the fallback's shell verdicts ([`OnDeferred`]).
     settled: &'r [super::SettledPair],
+    /// The vertices the reduction split an edge at
+    /// ([`super::Mints::landed`]), for the spline pairs' reading.
+    landed: Vec<super::Landed>,
     /// The pairs the sweep recorded a contact on ([`event_pairs`]):
     /// touches, since no crossing was found. W4 reads them.
     events: &'r BTreeSet<(FaceKey, FaceKey)>,
@@ -3546,6 +3573,7 @@ impl<'r> Evidence<'r> {
                 .collect(),
             touches: &red.point_touches,
             settled: &red.coincident,
+            landed: red.mints.landed(),
             events,
         }
     }
@@ -3625,6 +3653,7 @@ impl Evidence<'static> {
         circles: Vec::new(),
         touches: &[],
         settled: &[],
+        landed: Vec::new(),
         events: &BTreeSet::new(),
     };
 }
@@ -3712,7 +3741,10 @@ fn fallback_section_pairs<T: Decide + Bounds + crate::props::AtRestPolicy>(
         a,
         b,
         sections,
-        &face_pairs(evidence.settled),
+        super::spline_known::SplineSettled {
+            coincident: &face_pairs(evidence.settled),
+            landed: &evidence.landed,
+        },
         band,
         SectionPath::Fallback,
         Exempt::NoCrossings {
@@ -3898,7 +3930,10 @@ pub(crate) fn no_event_section_report(
         &Indexed::fresh(a, band),
         &Indexed::fresh(b, band),
         &super::section_table::SectionTable::default(),
-        coincident,
+        super::spline_known::SplineSettled {
+            coincident,
+            landed: &[],
+        },
         band,
         SectionPath::Fallback,
         Exempt::Glued(coincident),
@@ -5359,10 +5394,11 @@ impl Descendants {
 pub(super) enum PieceRead {
     /// The point is strictly inside the piece.
     In,
-    /// The point is off the piece's carrier, outside its region, or on
-    /// its boundary, where it meets an edge or vertex that a record of
-    /// its own names.
+    /// The point is off the piece's carrier, or outside its region.
     NotIn,
+    /// The point is on the piece's boundary, which says nothing of the
+    /// points beside it.
+    OnBoundary,
     /// The read failed: the containment door's refusal, or `None` where
     /// a curved face's region gives no verdict.
     Unread(Option<ContainError>),
@@ -5418,9 +5454,10 @@ fn piece_reads(
     use crate::contain::CurvedPlacement;
     match read {
         Ok(CurvedPlacement::Trim(Some(FaceContainment::In))) => Ok(PieceRead::In),
+        Ok(CurvedPlacement::Trim(Some(FaceContainment::Out))) => Ok(PieceRead::NotIn),
         Ok(CurvedPlacement::Trim(Some(
-            FaceContainment::Out | FaceContainment::OnEdge(_) | FaceContainment::OnVertex(_),
-        ))) => Ok(PieceRead::NotIn),
+            FaceContainment::OnEdge(_) | FaceContainment::OnVertex(_),
+        ))) => Ok(PieceRead::OnBoundary),
         Ok(CurvedPlacement::OffCarrier) => Err(BooleanError::ClassificationInvariant {
             what: PIECE_OFF_CARRIER,
         }),
@@ -9294,7 +9331,7 @@ fn sphere_faces_apart<T: Decide + Bounds + crate::props::AtRestPolicy>(
         operands,
         pairs,
         &super::section_table::SectionTable::default(),
-        &[],
+        super::spline_known::SplineSettled::default(),
         band,
         charts,
         admit,
@@ -9461,9 +9498,9 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                 k
             }
         };
-        // The meridian normal, squared and held as a direction: the arc's
+        // The meridian normal's direction: the arc's
         // and the plane's frames are stated about it.
-        let k_dir = geom_core::UnitVec3::squared(k);
+        let k_dir = geom_core::UnitVec3::along(k);
         let k = k_dir.get();
         let h = k.cross(axis);
         // The cut's half-meridian, a curve on the face's sphere: its chart
@@ -10476,6 +10513,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 graft_dead_edges,
                 graft_faces,
                 merge_groups: merge_rows(&merged, &output)?,
+                parted: divisions_of(&parted),
                 substitutions: output.clone(),
                 merge_skipped: merged.skipped.clone(),
                 reduction_contacts: red.contacts.clone(),
@@ -11090,7 +11128,7 @@ mod tests {
                 geom_core::Indeterminate {
                     margin,
                     band: geom_core::Band::new(1e-9, 1e-8).unwrap(),
-                    predicate: Some(geom_brep::ChartIncidence::Cone.erased()),
+                    predicate: geom_brep::ChartIncidence::Cone.erased(),
                     terminal_sliver: false,
                 },
             ))
@@ -11655,7 +11693,7 @@ mod tests {
             &ia,
             &ib,
             &crate::boolean::section_table::SectionTable::default(),
-            &[],
+            crate::boolean::spline_known::SplineSettled::default(),
             band,
             super::SectionPath::Fallback,
             super::Exempt::Nothing,
@@ -12505,7 +12543,7 @@ mod tests {
                 {
                     assert_eq!(
                         diag.predicate,
-                        Some(geom_brep::WedgeRead::SecondOrder.erased()),
+                        geom_brep::WedgeRead::SecondOrder.erased(),
                         "order {order}: the escalation is the station's sagitta"
                     )
                 }
@@ -12879,7 +12917,7 @@ mod tests {
         let diag = geom_core::Indeterminate {
             margin: geom_core::MarginDiag::value((band.zero() * band.escalate()).sqrt()),
             band,
-            predicate: Some(geom_brep::WedgeRead::Arm.erased()),
+            predicate: geom_brep::WedgeRead::Arm.erased(),
             terminal_sliver: false,
         };
         let text = BooleanError::from(crate::merge_faces::MergeCoplanarError::of_kept_boundary(
@@ -12978,7 +13016,7 @@ mod tests {
         let in_band = geom_core::Indeterminate {
             margin: MarginDiag::value(band.zero() * (1.0 + 5e-8)),
             band,
-            predicate: Some(geom_brep::CertifyRead::OnSurface2.erased()),
+            predicate: geom_brep::CertifyRead::OnSurface2.erased(),
             terminal_sliver: false,
         };
         let certification = |error| EulerOpError::DescriptionUncertified {
@@ -13926,7 +13964,7 @@ mod spline_seam_rows {
             band(),
         );
         assert!(
-            matches!(analytic, Err(e) if e.diag().predicate == Some(geom_brep::WedgeRead::Arm.erased())),
+            matches!(analytic, Err(e) if e.diag().predicate == geom_brep::WedgeRead::Arm.erased()),
             "the carriers' implicit forms: {analytic:?}"
         );
     }
@@ -14642,7 +14680,7 @@ mod meridian_arc_rows {
     fn the_cut_arcs_seam_is_its_raw_offset_decided() {
         let (center, w, r) = (
             Point3::new(1.0, -2.0, 0.5),
-            UnitVec3::squared(Vec3::new(0.0, 0.0, -1.0)),
+            UnitVec3::along(Vec3::new(0.0, 0.0, -1.0)),
             2.0,
         );
         let from = Vec3::new(0.0, 2.0, 0.0);
@@ -14673,7 +14711,7 @@ mod meridian_arc_rows {
     fn a_low_end_off_the_axis_inside_the_band_is_not_a_seam() {
         let (center, w) = (
             Point3::new(1.0, -2.0, 0.5),
-            UnitVec3::squared(Vec3::new(0.0, 0.0, -1.0)),
+            UnitVec3::along(Vec3::new(0.0, 0.0, -1.0)),
         );
         let near = Vec3::new(0.0, 0.5 * band().zero(), 2.0);
         assert!(
@@ -14718,7 +14756,7 @@ mod span_ending_rows {
         let diag = Indeterminate {
             margin: MarginDiag::value(-0.5),
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some(geom_brep::WedgeChartRead::Span.erased()),
+            predicate: geom_brep::WedgeChartRead::Span.erased(),
             terminal_sliver: false,
         };
         for (escalation, ending, standing) in [

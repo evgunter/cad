@@ -94,3 +94,9 @@ that calls `a_flush_union_at_the_session_boxs_wall_holds_row` directly
 prints the refusal.
 
 - 2026-12-24 — P2, cost M, where it had no band: a plain union that builds at `f64` refuses at `Interval` at the tightest ε, and a sweep row is pinned red on it.
+- 2026-12-26 — ONEROUND's `oneround/stored-direction`: at the least ε
+  (1.37e-12) the minted edge's description still escalates at
+  `EndpointEnd`, sample 8, with `hi` 1.4779288903810084e-12 where it was
+  2.8421709430404007e-12 (main `eeb68b9a32`, run side by side). The unit
+  makes a line's direction unit once and reads it undivided; which reading
+  narrowed was not traced. The pin holds the new number.

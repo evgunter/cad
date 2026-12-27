@@ -58,6 +58,7 @@
 //! interval arithmetic, whatever the scalar.
 
 mod contact;
+mod line;
 mod measure;
 mod span;
 mod stand;
@@ -242,7 +243,7 @@ impl ScrewFitError {
             Self::TooManySpans {
                 way: ScrewWay::Section,
                 ..
-            } => "Recourse: give a section that is shorter along the axis, or a longer climb",
+            } => "Recourse: give a section that is shorter along the axis against its climb",
             Self::Strays {
                 cause: StrayCause::Width,
                 ..
@@ -975,6 +976,8 @@ pub struct ScrewNet {
     stretch: OnceLock<Option<WallStretch>>,
     /// [`Self::radii`]'s answer.
     radii: OnceLock<Option<WallRadii>>,
+    /// The section's spans as a line is read against them ([`line`](mod@line)).
+    parts: OnceLock<Option<Vec<line::Part>>>,
 }
 
 impl ScrewNet {
@@ -1044,6 +1047,7 @@ impl ScrewNet {
         Ok(Self {
             stretch: OnceLock::new(),
             radii: OnceLock::new(),
+            parts: OnceLock::new(),
             skew: frame_skew(&s.screw.frame),
             slack: (certified_hi(by / point(narrowest(along))), certified_hi(by)),
             of: s,
@@ -1387,7 +1391,7 @@ mod tests {
         let at = |r: f64, z: f64| frame.at_local((r, 0.0, z));
         let line = |a: Point3<f64>, b: Point3<f64>| {
             let d = b - a;
-            (Curve3::line(a, UnitVec3::squared(d)), (0.0, long(d)))
+            (Curve3::line(a, UnitVec3::along(d)), (0.0, long(d)))
         };
         let mut out_cases = Vec::new();
         for climb in [1.0e-3, -1.0e-3] {
@@ -1828,7 +1832,7 @@ mod tests {
                 let corner = line.origin + d * mid;
                 let leant = d + out * (1.0e-3 / long(out));
                 let leant = SweptByScrew {
-                    curve: Curve3::line(corner, UnitVec3::squared(leant)),
+                    curve: Curve3::line(corner, UnitVec3::along(leant)),
                     span: (0.0, b - mid),
                     ..s.clone()
                 };
@@ -2381,7 +2385,7 @@ mod tests {
         let start = away.at_local((3.0e-3, 0.0, 0.0));
         let distant = SweptByScrew {
             screw: Screw { frame: away, climb },
-            curve: Curve3::line(start, UnitVec3::squared(Vec3::new(1.0, 0.0, 0.0))),
+            curve: Curve3::line(start, UnitVec3::along(Vec3::new(1.0, 0.0, 0.0))),
             span: (0.0, 1.0e-3),
             rise: s.rise,
         };

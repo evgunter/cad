@@ -27,7 +27,11 @@ use geom_core::{Interval, Sym, Tol};
 /// A block: a square of half-side 5 mm about `(cx, 0)`, extruded 1 cm.
 fn block(r: &mut Recorder, cx: f64) -> RecipeNodeId {
     let p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::polygon(square(cx, 0.0, 0.005)).expect("finite corners")],
+        loops: vec![
+            LoopProgram::polygon(square(cx, 0.0, 0.005))
+                .expect("finite corners")
+                .into(),
+        ],
         ids: Vec::new(),
         on: None,
     }));
@@ -64,7 +68,7 @@ fn recorded(finished: bool, at_rest: f64) -> (Recorder, RecipeNodeId) {
     let a = block(&mut r, 0.0);
     let member = if finished {
         let b = block(&mut r, 0.004);
-        let b = r.against(a, b, &editor_core::Frame::IDENTITY);
+        let b = r.against(a, b, &geom_core::RigidMotion::identity());
         r.insert(Node::Union {
             members: Bodies::spelled(vec![a.into(), b.into()]),
         })
@@ -110,7 +114,7 @@ fn cut_product() -> (ProfileDoc, RecipeNodeId) {
     });
     let a = block(&mut r, 0.0);
     let b = block(&mut r, 0.004);
-    let b = r.against(a, b, &editor_core::Frame::IDENTITY);
+    let b = r.against(a, b, &geom_core::RigidMotion::identity());
     let member = r.insert(Node::Union {
         members: Bodies::spelled(vec![a.into(), b.into()]),
     });

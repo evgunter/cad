@@ -386,15 +386,10 @@ The door is `screw_sweep`, and its steps, stances and refusals are
   a hole with a chamfered or countersunk mouth cannot yet be threaded, and
   a bar as wide as the thread cannot be joined on its end
   (`work/newverbs/a-screw-wall-meets-a-cylinder-or-cone-on-its-axis.md`);
-- writing a screw in a document or in Python
-  (`work/newverbs/a-document-and-python-sweep-along-a-screw.md`);
 - a thread by its standard size
   (`work/newverbs/a-thread-is-written-by-its-standard-size.md`);
 - a screw at a dual scalar
   (`work/newverbs/a-screw-sweep-refuses-a-dual.md`);
-- a line, and so a ray, meeting the wall in its section: it still visits
-  every turn, which is most of a long rod's time at a coarse tolerance
-  (`work/newverbs/a-line-meets-a-screw-wall-in-its-flat-section.md`);
 - the self-crossing check reading the section, and with it the census of a
   thread of about ten turns or more, cut or not, which gives up
   (`work/newverbs/the-self-crossing-check-reads-a-screw-wall-turn-by-turn.md`);

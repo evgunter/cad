@@ -254,7 +254,11 @@ fn read_across<T: Decide>(
     band: Band,
 ) -> Result<Decided, SectionError> {
     decide_across_reported([decision, decision.floor()], datum, swing, band)
-        .map(|(sign, margin)| Decided { sign, margin })
+        .map(|(sign, margin)| Decided {
+            sign,
+            margin,
+            predicate: decision.erased(),
+        })
         .map_err(SectionError::undecided)
 }
 
@@ -377,8 +381,8 @@ pub(super) fn parallel_plane<T: Decide>(
     let mid = two.apex + delta * T::from_f64(0.5);
     let site = crate::intersect::PlaneSite::new(
         mid,
-        // `n / |n|`, a normalization: checked.
-        geom_core::UnitVec3::checked(normal),
+        // `n / |n|`, a normalization.
+        geom_core::UnitVec3::along(normal),
     );
     // The normal is computed from the apexes' coordinates, at most `scale`
     // in size, and its rounding over its length tilts the plane; the
@@ -894,11 +898,11 @@ impl<T: Real> RuledCone<T> {
         match self.partner.kind {
             FormKind::Sphere(r) => (p - at).norm() - r,
             // `d` is the partner line's own unit direction, as `Form`
-            // took it ([`Form::cylinder`]): checked, its bits kept.
+            // took it ([`Form::cylinder`]).
             FormKind::Cylinder(r) => {
                 geom::Line {
                     origin: at,
-                    dir: geom_core::UnitVec3::checked(d),
+                    dir: geom_core::UnitVec3::along(d),
                 }
                 .distance(p)
                     - r
@@ -906,7 +910,7 @@ impl<T: Real> RuledCone<T> {
             FormKind::Cone(slope) => {
                 let axis = geom::Line {
                     origin: at,
-                    dir: geom_core::UnitVec3::checked(d),
+                    dir: geom_core::UnitVec3::along(d),
                 };
                 crate::cone_elevation(axis, slope, None, p)
             }
@@ -1531,7 +1535,7 @@ mod crossing_rows {
         assert!(
             matches!(
                 super::crossing_turn([l0, near(in_band())], n, lever, band()),
-                Err(SectionError::Escalated(why)) if why.predicate == Some(RulingRead::CrossingTurn.erased())
+                Err(SectionError::Escalated(why)) if why.predicate == RulingRead::CrossingTurn.erased()
             ),
             "a sine in band"
         );
@@ -1588,7 +1592,7 @@ mod crossing_rows {
         assert!(
             matches!(
                 super::crossing_side(bend(2.0 * in_band()), PairSide::First, lever, band()),
-                Err(SectionError::Escalated(why)) if why.predicate == Some(RulingRead::CrossingSide.erased())
+                Err(SectionError::Escalated(why)) if why.predicate == RulingRead::CrossingSide.erased()
             ),
             "a sagitta in band"
         );

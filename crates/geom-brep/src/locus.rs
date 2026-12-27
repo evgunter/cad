@@ -98,6 +98,9 @@ pub enum TangentLocusError {
     Unsupported {
         /// Why the configuration has no closed-form locus.
         what: &'static str,
+        /// The definite reading that says so, where one does; `None` where
+        /// no reading of the pair is built.
+        crossed: Option<Crossed>,
     },
 }
 
@@ -146,13 +149,15 @@ pub enum TangentLocusError {
 /// restating its own residual-sign story.
 ///
 /// **A coaxial pair's circle is read elsewhere**
-/// ([`crate::coaxial_tangent`]: a cylinder and a sphere, a sphere, a
-/// cylinder or a plane and a torus, from the pose rows the section
-/// classifier decides with), and satisfies this contract too. Coaxial
-/// surfaces of revolution meet where their meridian profiles meet, and
-/// two tangent circles, or a circle and a tangent line, meet in the
-/// meridian half-plane once, so each carrier lies in one closed residual
-/// half-space of the other: at the coaxial cylinder × sphere tangency,
+/// ([`crate::coaxial_tangent`]: a cylinder or a cone and a sphere, and a
+/// sphere, a cylinder, a cone, a plane or a torus and a torus, from the
+/// pose rows the section classifier decides with), and satisfies this
+/// contract too. Coaxial surfaces of revolution meet where their meridian
+/// profiles meet, and two tangent circles, or a circle and a tangent
+/// line, meet in the meridian half-plane once, so each carrier lies in
+/// one closed residual half-space of the other (a cone's profile is two
+/// rays, and the pair is given only where the partner is clear of the
+/// second): at the coaxial cylinder × sphere tangency,
 /// `R = r`, the sphere in the cylinder's non-positive half-space and the
 /// cylinder in the sphere's non-negative one, opposite orientations per
 /// direction, which the contract allows (the internally tangent parallel
@@ -348,7 +353,6 @@ fn closed_form_locus<T: Decide>(
             let pending = Pending::Cylinders {
                 radii: (r1, r2),
                 dirs: (a1, a2),
-                lines: (line1, line2),
                 axes,
             };
             (Some(pending), read)
@@ -358,13 +362,16 @@ fn closed_form_locus<T: Decide>(
             Err(TangentLocusError::Unsupported {
                 what: "the closed-form tangent-locus lane holds plane×cylinder and parallel \
                        cylinder pairs only (the DEV-1 certified set)",
+                crossed: None,
             }),
         ),
     }
 }
 
 /// **Why the closed-form lane holds no line for two carriers it reads**,
-/// where the reason is a definite reading ([`carriers_crossed`]).
+/// where the reason is a definite reading
+/// ([`TangentLocusError::Unsupported`]). It holds at every member of a box
+/// that decides it, so the two touch along no curve at any.
 #[derive(Clone, Copy, Debug)]
 pub enum Crossed {
     /// A plane and a cylinder whose axis definitely leaves the plane's
@@ -379,40 +386,6 @@ pub enum Crossed {
     /// anywhere, at one point of it, the axes `r1 + r2` apart there;
     /// at `|r1 − r2|` they are tangent at that point and cross beside it.
     Skew,
-}
-
-/// **The reading behind [`TangentLocusError::Unsupported`] for a plane
-/// and a cylinder or two cylinders**, at `reach`: the lane's own tilt
-/// or axes row, decided nonzero. `None` for any other kinds, and where
-/// the row reads Zero or in the band: only a definite reading says the
-/// pair is crossed.
-#[must_use]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "reader door, dropped: the closed form is read here only for whether its carriers cross; its decisions are the locus reader's, recorded where it reads"
-)]
-pub fn carriers_crossed<T: Decide>(
-    a: &geom::Surface<T>,
-    b: &geom::Surface<T>,
-    reach: ExtentBall<T>,
-    band: Band,
-) -> Option<Crossed> {
-    let reach = &Reach::Ball(reach);
-    // The lane's own readings, re-read here for what they decided: their
-    // log stands with the reading that consumed it.
-    let (pending, _) =
-        geom_core::k_stats::sealed(|| closed_form_locus(a, b, reach, band)).dropped_under("F82");
-    let nonzero = |d: Result<Decided, Indeterminate>| d.ok().filter(|d| d.sign != Sign::Zero);
-    match pending? {
-        Pending::PlaneCylinder { frame, .. } => {
-            nonzero(ruled_parallel(&frame, band)).map(Crossed::Tilted)
-        }
-        Pending::Cylinders {
-            lines: (line1, line2),
-            ..
-        } => nonzero(cylinder_axes_parallel_reported(reach, line1, line2, band))
-            .map(|_| Crossed::Skew),
-    }
 }
 
 /// The plane×cylinder arm on `frame`: the tilt row, then the gap row.
@@ -435,9 +408,15 @@ fn plane_cylinder_locus<T: Decide>(
         Err(diag) => {
             return Err(definite_over_in_band(diag, axis_log, || {
                 match ruled_gap(pc, frame, band) {
-                    Ok((sign @ (Sign::Positive | Sign::Negative), margin)) => {
-                        Some((sign == Sign::Negative, gap, Decided { sign, margin }))
-                    }
+                    Ok((sign @ (Sign::Positive | Sign::Negative), margin)) => Some((
+                        sign == Sign::Negative,
+                        gap,
+                        Decided {
+                            sign,
+                            margin,
+                            predicate: gap,
+                        },
+                    )),
                     Ok((Sign::Zero, _)) | Err(_) => None,
                 }
             }));
@@ -460,6 +439,7 @@ fn plane_cylinder_locus<T: Decide>(
         None => Err(TangentLocusError::Unsupported {
             what: "plane×cylinder tangency is closed-form only along a ruling — \
                    the axis must lie in the plane's direction space",
+            crossed: Some(Crossed::Tilted(parallel)),
         }),
     }
 }
@@ -489,6 +469,7 @@ fn cylinders_locus<T: Decide>(
         Ok(Decided {
             sign: Sign::Zero,
             margin,
+            ..
         }) => {
             geom_core::k_stats::splice(axis_log);
             margin
@@ -499,6 +480,7 @@ fn cylinders_locus<T: Decide>(
                 what: "cylinder×cylinder tangency is closed-form only for PARALLEL \
                        axes (the generator line); skew/crossing axes are outside \
                        the lane",
+                crossed: Some(Crossed::Skew),
             });
         }
         Err(diag) => {
@@ -552,6 +534,7 @@ fn cylinders_locus<T: Decide>(
                     return Err(TangentLocusError::Unsupported {
                         what: "coaxial equal-radius cylinders have no isolated tangent \
                                generator (conformal contact is Rest, not Tangent)",
+                        crossed: None,
                     });
                 }
             }
@@ -568,6 +551,7 @@ fn cylinders_locus<T: Decide>(
                 return Err(TangentLocusError::Unsupported {
                     what: "equal-radius internal tangency contradicts the definite axis offset \
                            — no closed-form generator",
+                    crossed: None,
                 });
             };
             let sign: T = side.unit();
@@ -595,7 +579,6 @@ enum Pending<T: Real> {
     Cylinders {
         radii: (T, T),
         dirs: (Vec3<T>, Vec3<T>),
-        lines: (geom::Line<T>, geom::Line<T>),
         axes: ParallelAxes<T>,
     },
 }
@@ -830,6 +813,7 @@ fn parallel_cylinder_gaps<T: Decide>(
                 decided: Decided {
                     sign: Sign::Negative,
                     margin,
+                    predicate: CcDecision::ParallelGap.erased(),
                 },
             });
         }
@@ -851,13 +835,21 @@ fn parallel_cylinder_gaps<T: Decide>(
             (sign @ Sign::Positive, margin) => CylinderGap::NotTangent {
                 apart: true,
                 predicate: internal,
-                decided: Decided { sign, margin },
+                decided: Decided {
+                    sign,
+                    margin,
+                    predicate: internal,
+                },
             },
             // |r1 − r2| < d < r1 + r2: the surfaces cross.
             (sign @ Sign::Negative, margin) => CylinderGap::NotTangent {
                 apart: false,
                 predicate: internal,
-                decided: Decided { sign, margin },
+                decided: Decided {
+                    sign,
+                    margin,
+                    predicate: internal,
+                },
             },
         },
     )
@@ -881,7 +873,7 @@ mod tests {
         let band = Band::new(1e-9, 1e-8).unwrap();
         let gaps = |band: Band| parallel_cylinder_gaps((1.0, 0.5), 1.5 + 6e-9, 2e-9, band);
         let refused = gaps(band).err().expect("the far row in band");
-        assert_eq!(refused.predicate, Some(CcDecision::ParallelGap.erased()));
+        assert_eq!(refused.predicate, CcDecision::ParallelGap.erased());
         let offered = refused.offered_band().expect("a floor with a size");
         assert!(
             matches!(
@@ -893,7 +885,7 @@ mod tests {
         );
         let far_offer = Band::new(8e-10, 8e-9).unwrap();
         assert_eq!(
-            gaps(far_offer).err().and_then(|e| e.predicate),
+            gaps(far_offer).err().map(|e| e.predicate),
             Some(CcDecision::ParallelGapFloor.erased()),
             "at the far reading's own offer"
         );
@@ -974,7 +966,7 @@ mod tests {
         match tangent_locus(&plane, &cyl, ten, band) {
             Err(TangentLocusError::Escalated(d)) => assert_eq!(
                 d.predicate,
-                Some(SectionPoseRead::PlaneCylinderParallel.erased()),
+                SectionPoseRead::PlaneCylinderParallel.erased(),
                 "the axis row escalates"
             ),
             other => panic!("over 10 m the tilt reads in band and escalates: {other:?}"),
@@ -1106,7 +1098,7 @@ mod tests {
         match tangent_locus(&plane, &cyl, off_axis, band) {
             Err(TangentLocusError::Escalated(d)) => assert_eq!(
                 d.predicate,
-                Some(SectionPoseRead::PlaneCylinderParallel.erased()),
+                SectionPoseRead::PlaneCylinderParallel.erased(),
                 "the axis row escalates"
             ),
             other => panic!("the tilt levered across the extent reads in band: {other:?}"),
@@ -1160,10 +1152,7 @@ mod tests {
         }
         match tangent_locus(&plane, &cyl(1.0), ten, band) {
             Err(TangentLocusError::Escalated(d)) => {
-                assert_eq!(
-                    d.predicate,
-                    Some(SectionPoseRead::PlaneCylinderParallel.erased())
-                );
+                assert_eq!(d.predicate, SectionPoseRead::PlaneCylinderParallel.erased());
             }
             other => panic!("at the tangent height the tilt escalates: {other:?}"),
         }
@@ -1205,7 +1194,7 @@ mod tests {
         }
         match tangent_locus(&along(0.0, 0.0), &along(2.0, theta), ten, band) {
             Err(TangentLocusError::Escalated(d)) => {
-                assert_eq!(d.predicate, Some(CcDecision::Parallel.erased()));
+                assert_eq!(d.predicate, CcDecision::Parallel.erased());
             }
             other => panic!("at the tangent distance the tilt escalates: {other:?}"),
         }
@@ -1283,7 +1272,7 @@ mod tests {
                 Err(TangentLocusError::Escalated(d)) => {
                     assert_eq!(
                         d.predicate,
-                        Some(SectionPoseRead::PlaneCylinderGap.erased()),
+                        SectionPoseRead::PlaneCylinderGap.erased(),
                         "{why}"
                     );
                 }
@@ -1345,7 +1334,7 @@ mod tests {
             }
             match tangent_locus_of_faces(&first, &other, reach, band, across((-0.1, 0.1))) {
                 Err(TangentLocusError::Escalated(d)) => {
-                    assert_eq!(d.predicate, Some(gap_row), "{why}");
+                    assert_eq!(d.predicate, gap_row, "{why}");
                 }
                 other => panic!("{why}: over the ruling the gap row escalates: {other:?}"),
             }

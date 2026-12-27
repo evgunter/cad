@@ -27,20 +27,16 @@ by its first crossings, and a crossing is certain at the point it is aimed
 at, so nothing past that point can change the answer: a read that stops
 there would cost a long rod what a short one does, for any body.
 
-**It is slow at a fine one too.** At ε = 1.37e-12 the four square cuts of
-one 20-turn thread (`screw_walls_cut_square.rs`) take about a minute a body
-in a build at opt 1, and two seconds at ε = 1e-9. Of 14 stacks taken of that
-run, nearly all stood in an aimed ray's read of the walls, and most of those
-in cutting a face's trim into its chart's cells
-(`topo::spline_trim::cells_over`), which each ray does again.
+**What it does.** `geom`'s `ScrewNet::near_line` lists the parts of a wall
+that a line may come near, from the section and the turn, and `line_patch`
+walks those alone. A wall whose section does not answer is walked whole and
+reported to `geom::surfaces::screw`'s guard.
 
-**A point asked against a long spring gives up.** `topo::point_in_solid`
-on a 40-turn spring (r 5 mm, climb 2 mm, a 1 mm square) refuses after 2.9 s
-at ε = 1e-9: the ray that it takes runs out of cells.
-
-This reader reports through `geom::surfaces::screw`'s guard as "a point
-against a solid", and the screw's tests allow that one name
-(`none_but_a_ray` in `crates/sweep/tests/sections_swept_along_a_screw.rs`):
-drop the exception with the search.
+**What still reads every turn.** A point against a solid lists every cell
+of a spline face, to place a ray's crossings against its trim
+(`crates/topo/src/solid_contain.rs`), and reports that as "a point against a
+solid", so the screw's tests still allow that one name (`none_but_a_ray` in
+`crates/sweep/tests/sections_swept_along_a_screw.rs`). A line that skims a
+crest is `a-line-that-skims-a-threads-crest-is-read-turn-by-turn`.
 
 **Review: single, full; letter M.**

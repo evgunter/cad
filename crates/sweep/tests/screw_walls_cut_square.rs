@@ -10,7 +10,7 @@ use core::f64::consts::PI;
 use geom::surfaces::screw::general_routes_of;
 use geom_brep::{CurveSelector, EdgeDescription, Structural};
 use geom_core::{Point3, Vec3};
-use profile::{ConstructedProfile, Open, SketchPlane, Start};
+use profile::{ConstructedProfile, SketchPlane, Start, start};
 use sweep::{ExtrudeSide, Extrusion, ScrewSection, screw_sweep};
 use topo::{AtRestBody, BooleanBody, BooleanError, BooleanResult};
 
@@ -91,8 +91,7 @@ impl Pose {
     /// A square plate, ten millimetres wide.
     fn plate(&self, (from, to): (f64, f64)) -> AtRestBody<f64> {
         let a = 5.0e-3;
-        let outline = Open
-            .at(p2(-a, -a))
+        let outline = start(p2(-a, -a))
             .line_to(p2(a, -a), tol())
             .unwrap()
             .line_to(p2(a, a), tol())
@@ -467,7 +466,7 @@ fn either_operand_comes_first() {
 fn a_step_beside_the_thread_is_not_met() {
     let (pose, thick) = (Pose::upright(), 3.0 * P);
     let (a, near, far) = (5.0e-3, 3.2e-3, 9.0e-3);
-    let mut outline = Open.at(p2(-a, -a)).line_to(p2(near, -a), tol()).unwrap();
+    let mut outline = start(p2(-a, -a)).line_to(p2(near, -a), tol()).unwrap();
     for (x, y) in [(near, 0.0), (far, 0.0), (far, a), (-a, a)] {
         outline = outline.line_to(p2(x, y), tol()).unwrap();
     }
@@ -696,7 +695,7 @@ fn drawn(pose: &Pose, which: usize, hand: f64, turns: f64) -> AtRestBody<f64> {
         1 => pose.coil((5.0e-3, 0.4e-3), hand * 2.0 * P, turns),
         _ => {
             let a = 3.0e-3;
-            let square = Open.at(p2(-a, -a)).line_to(p2(a, -a), tol()).unwrap();
+            let square = start(p2(-a, -a)).line_to(p2(a, -a), tol()).unwrap();
             let square = square.line_to(p2(a, a), tol()).unwrap();
             let square = square.line_to(p2(-a, a), tol()).unwrap();
             let square = square.line_to(Start, tol()).unwrap();

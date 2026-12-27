@@ -49,11 +49,6 @@ re-posing that empties a file lowers or drops its row in the same change.
   beside them are re-posed and charge nothing. These two are not
   re-posable by reading them plainly
   (`a-quotient-by-a-decided-sine-rounds-past-the-floor-on-the-definite-arm`).
-- `profile::seg`'s `on_one_line_charged`: the one-line reading of
-  `gaps_apart` and the collinear arm, charged at the spans' lengths,
-  because `profile` bounds no coordinate by the session box
-  (`crates/profile/src/lib.rs`), so the admission floor does not hold its
-  readings.
 - `topo::solid_contain`: the ray–plane crossing's `slack`, over
   `denom` (a near-grazing ray), the wall roots' `over_root_slope`, and the
   torus roots' slack.
@@ -114,6 +109,13 @@ re-posing that empties a file lowers or drops its row in the same change.
   and `window`'s polynomials read locally since PR 6525),
   `geom_brep::half_angle`,
   `geom_brep::chart_singularity`, `topo::sector_shape`.
+- `geom_brep::curve_pair::pose::Range::rootless` (PR 10651): whether two
+  circles, or a line and a circle, pass each other at their nearest by more
+  than the rounding of their radii. At the band there is no answer yet: a
+  lens thinner than the zero can be metres long, and is then two crossings
+  away from the touch, while a touch drawn exact is stored as a lens of its
+  rounding, whose roots stand micrometres off. A decision at the band needs
+  the touch as a fact that the sketch states.
 - `geom_brep::curve_pair::pose::Level::jet_at`: the level `X²/A² + Y²/B² − 1`
   is read exact by `pose::window` and by the coplanar subdivision. It
   charges nothing, but it is the same debt: it divides by the squared
@@ -382,7 +384,7 @@ when it is dispatched; until then it lives in `units.md`.
 | U13 | the injective chart's slack | 25 | M | filed: `chart-turns-are-read-off-stored-ends-and-the-injective-slack-goes` |
 | U14 | pcurve incidence | 20 | M | Q8 |
 | U16 | mass properties | 10 | M | Q11 |
-| U10 | profile arcs | 7 | M | Q3 |
+| U10 | profile arcs, and since PR 11024 (2026-12-25) `profile::seg`'s `span_excludes`, `arc_clear_of_carrier` and `end_clear_of_circle`, charged for arcs of 1e5 m and more, whose rows are red without them | 7 + 3 | M | Q3 |
 | U3b | the torus walk | 35 | H | Q5 |
 | U8 | the conic's running point, and carrier resolution | 26 | H | Q10 |
 | U7 | the apex gap on a needle cone | 9 | M | Q1 |
@@ -579,5 +581,5 @@ charge added (`pose::one_curve`).
   whether `K` is an exact parabola's zero, read at `8u·m²`. A `K` left at its
   rounding gives a weight wider than a point at an enclosure, which a carrier
   does not hold.
-- `topo::chord_join`, `cut_arc` (`re-pose`): whether a chord's end is at a
-  knot of its arc. A site that stated the knot it stands on would need none.
+- `geom::NurbsCurve3::cut_to` (`re-pose`): whether the end a spline is cut
+  at (a chord's, or an imported edge's) is at one of its knots. A site that stated the knot it stands on would need none.

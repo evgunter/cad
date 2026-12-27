@@ -131,7 +131,7 @@ impl Tally {
                 }
             }
             Read::On => self.on += 1,
-            Read::Unsettled(_) => self.unsettled += 1,
+            Read::InBand(_) | Read::Unsettled(_) => self.unsettled += 1,
         }
         read
     }
@@ -504,6 +504,37 @@ fn the_edge_door_reads_a_segment_on_a_sheared_sheet<T: geom_core::Decide>() {
 fn the_edge_door_reads_a_segment_on_a_sheared_sheet_at_both_scalars() {
     the_edge_door_reads_a_segment_on_a_sheared_sheet::<f64>();
     the_edge_door_reads_a_segment_on_a_sheared_sheet::<Interval>();
+}
+
+/// **A point is shown in band of a chart only where the walk settles it
+/// there** ([`crate::IncidenceRefusal::shown_in_band`]): in the band of the
+/// ring at each scalar, and not where the walk stops with a cell kept, on a
+/// point whose box reaches from the band to past it.
+#[test]
+fn a_point_is_shown_in_band_only_where_the_walk_settles_it() {
+    fn shown<T: geom_core::Decide>(x: T) -> bool {
+        let y = x * T::from_f64(0.0);
+        let read = crate::read_point_incidence(
+            Point3::new(x, y, T::from_f64(0.5)),
+            &ring::<T>(),
+            run_band(),
+        );
+        match read {
+            Err(PcurveCertifyError::Incidence(refused)) => {
+                assert!(!refused.read().is_definite(), "{refused:?}");
+                refused.shown_in_band()
+            }
+            other => panic!("the point is not decided: {other:?}"),
+        }
+    }
+    let band = run_band();
+    let middle = 0.5 * (band.zero() + band.escalate());
+    assert!(shown(1.0 + middle));
+    assert!(shown(Interval::from_bounds(1.0 + middle, 1.0 + middle)));
+    assert!(!shown(Interval::from_bounds(
+        1.0 + middle,
+        1.0 + 4.0 * band.escalate()
+    )));
 }
 
 /// [`patch`] at a scale of a tenth to ten, placed within ten of the
@@ -996,4 +1027,81 @@ fn a_cell_with_a_weight_not_shown_positive_has_no_floor() {
         net.floor(&cell, moved).is_nan(),
         "an f64 cell whose weight is below zero has no floor"
     );
+}
+
+/// A bilinear wall from the side `[−1, 1]` at height 0 to a turned side of
+/// half length `h` at height 1, and a point at `(u, v)` of it, moved `off`
+/// along its middle's normal.
+fn turned_wall<T: geom_core::Decide<Value = T>>(
+    h: T,
+    (turn, off): (f64, f64),
+    (u, v): (f64, f64),
+) -> (NurbsSurface<T>, Point3<T>) {
+    let (zero, one, k) = (T::zero(), T::one(), T::from_f64);
+    let (s, c) = (k(turn.sin()), k(turn.cos()));
+    let [a, b] = [-one, one].map(|x| Point3::new(x, -one, zero));
+    let [p, q] = [-h, h].map(|x| Point3::new(x * c + h * s, x * s - h * c, one));
+    let line = |x: Point3<T>, y: Point3<T>, t: T| x + (y - x) * t;
+    let at = |u: f64, v: f64| line(line(a, b, k(u)), line(p, q, k(u)), k(v));
+    let n = {
+        let mid = |x: Point3<T>| x.map(super::middle);
+        let (du, dv) = (
+            mid(at(1.0, v)) - mid(at(0.0, v)),
+            mid(at(u, 1.0)) - mid(at(u, 0.0)),
+        );
+        du.cross(dv).normalize() * off
+    };
+    let sample = at(u, v) + Vec3::new(k(n.x), k(n.y), k(n.z));
+    let knots = || {
+        geom_core::spline::Knots::from(KnotVector::bezier(1, (0.0, 1.0)).unwrap())
+            .fixture_at(T::from_f64)
+    };
+    // Row-major in `u`: each side's foot and top.
+    let net = vec![a, p, b, q];
+    (
+        NurbsSurface::new(knots(), knots(), net, vec![one; 4]).unwrap(),
+        sample,
+    )
+}
+
+/// **A foot that the middles stand on ends the read of its sample**: over a
+/// box that moves the wall by thousands of times the band, a sample of it is
+/// unsettled by one reading and no cell is walked, at a symbolic scalar and at
+/// a bare enclosure. At one point the same samples read on, and a sample that
+/// no member has on the wall is shown off. Red with
+/// `PCERT_RADIAL_PAIR_MUTANT=spline-walk-past-a-met-foot`, which walks
+/// thousands of cells for each.
+#[test]
+fn a_foot_the_middles_stand_on_ends_the_read() {
+    use geom_core::k_stats::Bracket;
+    use geom_core::{ParamSymbol, Sym, SymBudget, SymRules};
+    fn read<T: geom_core::Decide<Value = T>>(h: T, off: f64, at: (f64, f64)) -> (Read<T>, usize) {
+        let (wall, sample) = turned_wall(h, (0.3, off), at);
+        let net = Net::of(&wall, run_band()).unwrap();
+        let bracket = Bracket::open();
+        let read = net.read_from(sample, run_band(), Some(&mut None));
+        let log = bracket.finish();
+        (read, log.verdicts.len() + log.escalations.len())
+    }
+    let (lo, hi) = (0.599, 0.601);
+    let boxed = || Interval::from_bounds(lo, hi);
+    let budget = SymBudget {
+        max_terms: 4096,
+        max_degree: 128,
+    };
+    for at in [(0.37, 0.81), (0.9, 1.0)] {
+        let met = |what: &str, unsettled: bool, asked: usize| {
+            assert!(unsettled, "{at:?}, {what}: unsettled");
+            assert_eq!(asked, 1, "{at:?}, {what}: the foot alone is read");
+        };
+        let (got, asked) = read(boxed(), 0.0, at);
+        met("an enclosure", matches!(got, Read::Unsettled(_)), asked);
+        geom_core::sym::with_session_rules(budget, SymRules::shipped(), || {
+            let h = Sym::param_over(ParamSymbol::new(1), boxed(), lo, hi);
+            let (got, asked) = read(h, 0.0, at);
+            met("symbolic", matches!(got, Read::Unsettled(_)), asked);
+        });
+        assert!(matches!(read(0.6, 0.0, at).0, Read::On), "{at:?} at f64");
+        assert!(matches!(read(boxed(), 0.05, at).0, Read::Off(_)), "{at:?}");
+    }
 }

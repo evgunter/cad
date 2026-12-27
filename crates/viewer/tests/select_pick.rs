@@ -23,7 +23,7 @@ use crate::common::plate_index;
 
 use std::collections::BTreeMap;
 
-use pncad::document::{Doc, Evaluation, Frame, Node, ProfileProgram, RecipeNodeId, TargetAxis};
+use pncad::document::{Doc, Evaluation, Node, ProfileProgram, RecipeNodeId, TargetAxis};
 use pncad::geom_core::{Point3, Tol, Vec3};
 use pncad::select::{HitTestError, Ray, Resolution};
 use viewer::camera::Camera;
@@ -1043,7 +1043,7 @@ fn a_moved_face_in_front_of_a_tied_batch_is_the_answer() {
     // The premise: with the second copy free-moved out of the ray, the
     // unmoved batch is the first box alone and it REFUSES.
     let away = DisplayView {
-        moved_nodes: BTreeMap::from([(second, Frame::translation([0.0, 0.5, 0.0]))]),
+        moved_nodes: BTreeMap::from([(second, editor_core::test_support::shift([0.0, 0.5, 0.0]))]),
         ..DisplayView::none()
     };
     let refusal = index
@@ -1060,7 +1060,7 @@ fn a_moved_face_in_front_of_a_tied_batch_is_the_answer() {
 
     // The second copy, put in front of that tie along the same ray.
     let ahead = DisplayView {
-        moved_nodes: BTreeMap::from([(second, Frame::translation([0.29, 0.0, 1.0]))]),
+        moved_nodes: BTreeMap::from([(second, editor_core::test_support::shift([0.29, 0.0, 1.0]))]),
         ..DisplayView::none()
     };
     let hit = index
@@ -1092,7 +1092,7 @@ fn two_coincident_faces_across_groups_refuse_with_both() {
     // The identity displacement: the copy is drawn where it always
     // was, and is drawn under the display view's (identity) move.
     let held = DisplayView {
-        moved_nodes: BTreeMap::from([(second, Frame::translation([0.0, 0.0, 0.0]))]),
+        moved_nodes: BTreeMap::from([(second, editor_core::test_support::shift([0.0, 0.0, 0.0]))]),
         ..DisplayView::none()
     };
     let refusal = index

@@ -37,12 +37,12 @@ use geom_core::k_stats::{
     AttemptEnd, Ended, Unanswered, answered, check_unlogged, read_in_turn, unlogged,
     unlogged_but_escalations,
 };
-use geom_core::{Band, Decide, Margin, Point3, Real, Sign, UnitVec3, Vec3};
+use geom_core::{Band, Decide, DistanceFloor, Margin, Point3, Real, Sign, UnitVec3, Vec3};
 
 use crate::body::Body;
 use crate::entity::{EdgeKey, FaceKey};
 use crate::live::BoundaryMember;
-use crate::validate::decide;
+use crate::validate::{decide, shown_apart};
 
 geom_core::decisions! {
     /// Whether a direction holds two items apart.
@@ -279,8 +279,8 @@ pub(crate) fn apart<T: geom_brep::ScalarLanes>(
 /// each widened by `pad`, separate along the axis between their anchors
 /// or along one of `axes` ([`face_axes`]). An item's cover holds in every
 /// frame, so each side's is read once for all the directions. `Some(false)`
-/// where each direction was read and none parts the two (a margin in band
-/// leaves its escalation), and `None` where an item has no cover, so that
+/// where each direction was read and none parts the two (a gap whose box
+/// reaches the band's far edge leaves its escalation), and `None` where an item has no cover, so that
 /// nothing was read.
 ///
 /// # Panics
@@ -382,18 +382,32 @@ fn apart_along<T: Decide>(
     band: Band,
 ) -> Option<bool> {
     let along = |cover: &CoverAlong<'_, T>| Some(cover(dir)?.range_along(from, dir.get()));
-    let ((xl, xh), (yl, yh)) = (along(x)?, along(y)?);
+    Some(ranges_apart(along(x)?, along(y)?, pad, band))
+}
+
+/// Whether two items' ranges along one direction, read from one point
+/// ([`Cover::range_along`]) and each widened by `pad`, are apart.
+pub(crate) fn ranges_apart<T: Decide>(
+    (xl, xh): (T, T),
+    (yl, yh): (T, T),
+    pad: f64,
+    band: Band,
+) -> bool {
     // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a band, or a knob's
     //   override, held as f64: the band's sweep pad, a tolerance
-    let gap = (yl - xh).max(xl - yh) - T::from_f64(2.0 * pad);
-    Some(parts(gap, &[Sign::Positive], band))
+    let pads = T::from_f64(2.0 * pad);
+    let gap = DistanceFloor::of((yl - xh).max(xl - yh)).less(pads);
+    shown_apart(SeparatingRead::Gap, gap, band)
 }
 
 /// Whether the gap between two items' supports along one direction is decided
-/// one of `ways`. One that is not decided parts nothing there.
-fn parts<T: Decide>(gap: T, ways: &[Sign], band: Band) -> bool {
+/// zero or positive. One that is not decided parts nothing there.
+fn no_deeper<T: Decide>(gap: T, band: Band) -> bool {
     let gap = Margin::of(gap).zero_as_read();
-    decide(SeparatingRead::Gap, gap, band).is_ok_and(|sign| ways.contains(&sign))
+    matches!(
+        decide(SeparatingRead::Gap, gap, band),
+        Ok(Sign::Zero | Sign::Positive)
+    )
 }
 
 /// **Whether one of `x`'s and `y`'s items lies no higher than the other
@@ -418,8 +432,7 @@ pub(crate) fn part_no_deeper<T: geom_brep::ScalarLanes>(
         let gap = of(x, xs)
             .zip(of(y, ys))
             .map(|((xl, xh), (yl, yh))| (yl - xh).max(xl - yh));
-        let no_deeper = |gap| parts(gap, &[Sign::Zero, Sign::Positive], band);
-        Ok::<_, core::convert::Infallible>(if gap.is_some_and(no_deeper) {
+        Ok::<_, core::convert::Infallible>(if gap.is_some_and(|gap| no_deeper(gap, band)) {
             Ok(Sign::Positive)
         } else {
             Err(Ended {

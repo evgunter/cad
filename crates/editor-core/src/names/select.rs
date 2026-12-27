@@ -34,8 +34,7 @@
 //! interrogate the ENTITY a name resolves to — so they are a FILTER at
 //! the materializer, not a new pattern leaf: [`select_where`] with a
 //! conjunction of [`GeomPred`] atoms (SELECT-DESIGN §§1-2, ratified
-//! #286; the LB7 deferral this discharges). Convexity stays reserved
-//! and unbuilt (GS-Q2 — see [`GeomPred`]).
+//! #286; the LB7 deferral this discharges).
 //!
 //! # Shaped as data, not closures
 //!
@@ -68,9 +67,10 @@ pub enum OpGroup {
     /// [`RoleSeg::ConventionalVertex`], a closed edge's vertex, and
     /// [`RoleSeg::Copy`], a copy's entity).
     Shared,
-    /// Extrude — and the loft, a swept solid of the same shape, whose
+    /// Extrude — and the swept solids of the same shape: the loft, whose
     /// caps, rims and cap vertices are the extrude's roles and whose
-    /// walls and seams pair one piece per section.
+    /// walls and seams pair one piece per section, and the sweep, along
+    /// a path or a screw, whose walls and struts are the extrude's too.
     Extrude,
     /// Revolve (the M2 band/pole/seam taxonomy).
     Revolve,
@@ -1211,7 +1211,9 @@ pub fn one_body<T: topo::AtRestPolicy + Decide>(
 /// [`SelectRefusal`] — the two honesty obligations decided predicates
 /// bring (an in-band margin refuses rather than silently including or
 /// excluding; a tied name whose candidates DISAGREE cannot be
-/// half-selected), plus the static faults of a malformed query. A
+/// half-selected); an edge whose turn the body keeps no answer to
+/// ([`SelectRefusal::TurnUnread`]); and the static faults of a malformed
+/// query. A
 /// purely-EXACT `geom` produces none of them on a well-formed name
 /// table — the exception being [`SelectRefusal::Unreadable`], which a
 /// table entry pointing outside its node's payload would raise for any
@@ -1273,10 +1275,19 @@ fn filtered<T: topo::AtRestPolicy + Decide>(
     let atoms = geompred::prepare(ev, (var, table), geom, params, tol)?;
     let band = Band::linear(tol)?;
     let mut out: Vec<StableName> = Vec::new();
-    for (name, entry) in table.iter() {
-        if !sel.matches(name) {
-            continue;
-        }
+    let read = |name: &StableName, ent: EntityRef| {
+        let unreadable = |error| SelectRefusal::Unreadable {
+            name: Box::new(name.clone()),
+            error,
+        };
+        let body = ev
+            .read_body(var, ent.body)
+            .map_err(|standing| unreadable(interrogate::InterrogateError::Standing(standing)))?
+            .map_err(unreadable)?;
+        geompred::candidate_matches(body, ent, &atoms, band, name)
+    };
+    let mut names = table.iter().filter(|(name, _)| sel.matches(name));
+    while let Some((name, entry)) = names.next() {
         if atoms.is_empty() {
             out.push(name.clone());
             continue;
@@ -1290,16 +1301,21 @@ fn filtered<T: topo::AtRestPolicy + Decide>(
         let candidates: &[EntityRef] = entry.entities();
         let mut matched = 0usize;
         for ent in candidates {
-            let unreadable = |error| SelectRefusal::Unreadable {
-                name: Box::new(name.clone()),
-                error,
-            };
-            let body = ev
-                .read_body(var, ent.body)
-                .map_err(|standing| unreadable(interrogate::InterrogateError::Standing(standing)))?
-                .map_err(unreadable)?;
-            if geompred::candidate_matches(body, ent.key, &atoms, band, name)? {
-                matched += 1;
+            match read(name, *ent) {
+                Ok(matches) => matched += usize::from(matches),
+                Err(SelectRefusal::TurnUnread { name, error, .. }) => {
+                    let unread = |(name, entry): &(&StableName, &super::table::Entry)| {
+                        entry.entities().iter().any(|ent| {
+                            matches!(read(name, *ent), Err(SelectRefusal::TurnUnread { .. }))
+                        })
+                    };
+                    return Err(SelectRefusal::TurnUnread {
+                        name,
+                        others: names.filter(unread).count(),
+                        error,
+                    });
+                }
+                Err(refusal) => return Err(refusal),
             }
         }
         if matched == candidates.len() {

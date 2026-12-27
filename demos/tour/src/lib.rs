@@ -43,6 +43,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+pub mod adapter;
 mod assembly;
 mod az;
 pub mod bearingplate;
@@ -81,6 +82,8 @@ mod rocker;
 pub mod scalar;
 pub mod skinned;
 pub mod snowman;
+pub mod soapdish;
+mod svg;
 pub mod teapot;
 #[cfg(feature = "budget")]
 mod tessbudget;
@@ -923,7 +926,6 @@ pub fn walk_tour(visit: &mut dyn FnMut(&TourStop), work: &std::path::Path, tol: 
     for stop in klein::stops(tol) {
         visit(&stop);
     }
-    klein::wall_probes::<f64>(tol);
 
     println!("\n-- the tilted cut (an engraved cap, an exact ellipse section) --");
     for stop in curvedcut::stops(tol) {
@@ -967,8 +969,8 @@ pub fn walk_tour(visit: &mut dyn FnMut(&TourStop), work: &std::path::Path, tol: 
     }
 
     println!(
-        "\n-- the teapot (VERBS-TEAPOT: shell's designated demo — a shelled pot, a \
-         lifted lid, and the two unions that refuse) --"
+        "\n-- the teapot (a shelled pot joined to its spout and its handle, and a \
+         lifted lid) --"
     );
     for stop in teapot::stops(tol) {
         visit(&stop);
@@ -1032,8 +1034,8 @@ pub fn walk_tour(visit: &mut dyn FnMut(&TourStop), work: &std::path::Path, tol: 
     }
 
     println!(
-        "\n-- the clevis (the recipe layer's mirror: half a part authored, Node::Mirror \
-         across its own mid-plane face for the rest) --"
+        "\n-- the clevis (half a part authored, its ear drawn down to the foot's top, and \
+         Node::Mirror across its own mid-plane face for the rest; and its pin) --"
     );
     visit(&clevis::stop(tol));
 
@@ -1057,10 +1059,25 @@ pub fn walk_tour(visit: &mut dyn FnMut(&TourStop), work: &std::path::Path, tol: 
 
     println!("\n-- the bearing plate (a STEP part imported, measured, drilled and fitted) --");
     visit(&bearingplate::stop(tol));
+
+    println!(
+        "\n-- the soap dish (a loop repeated inside a profile, and a grid of bodies, on two \
+         counts) --"
+    );
+    for stop in soapdish::stops(tol) {
+        visit(&stop);
+    }
+
+    println!("\n-- the duct adapter (a loft between unlike sections, wrapped) --");
+    visit(&adapter::stop(tol));
+
+    println!("\n-- a quarter of the torus-walled vessel, hollowed (a spiric in its wall) --");
+    visit(&torusvessel::quarter_stop(tol));
 }
 
-/// The two certified cells: the plate's tolerance study (M10-6 §6) and
-/// the chain on the certified lane (E6/E12). Narration only, and off
+/// The certified cells: the plate's tolerance study (M10-6 §6), the
+/// chain on the certified lane (E6/E12) and the fit of one of its joints
+/// (E3/E7). Narration only, and off
 /// the scene walk — their subject is the certified scalar's leaves, not
 /// a body, and they cost minutes where the walk's scenes cost seconds.
 fn certified_cells(tol: Tol) {
@@ -1068,6 +1085,8 @@ fn certified_cells(tol: Tol) {
     tolerance::narration(tol);
     println!("\n-- the chain on the certified lane (E6/E12: one leaf per link count, measured) --");
     chaintol::narration(tol);
+    println!("\n-- one joint of the chain (E3/E7: a clearance, claimed and certified) --");
+    chain::fit_narration(tol);
 }
 
 /// The `demo-tour` command line: `<outdir>`, or one of the named modes below.

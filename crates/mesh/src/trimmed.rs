@@ -32,7 +32,7 @@
 //!
 //! Every chart constructs here, from the face's chart row
 //! (`crate::chart_table`): the analytic charts — **cylinder**, **cone**,
-//! **sphere**, **torus** and **spindle sheet** — and, since M7's montage
+//! **sphere**, **spheroid**, **torus** and **spindle sheet** — and, since M7's montage
 //! skin-scenes unit, **described NURBS** (the loft/sweep walls; RATIONAL
 //! faces since M8-5, whose Hessian bound is the second-order quotient
 //! statement over the homogeneous nets).
@@ -57,7 +57,7 @@
 //! each image's UV step by the arm's lattice steps
 //! (`geom_brep::Pcurve::speed_bound`) — except the cylinder arm's, which
 //! is chorded at its target alone — and each triangle's certificate is
-//! the row's. A singular row the loop passes (a sphere's pole, a cone's
+//! the row's. A singular row the loop passes (a sphere's or a spheroid's pole, a cone's
 //! apex, a spindle sheet's apex) is a side of the trim polygon
 //! ([`singular_row_shape`]): the loop's lift (`topo::Body::loop_lift`)
 //! runs along the row through the face's turn there, so each run of the
@@ -4430,7 +4430,7 @@ pub(super) mod tests {
         ));
         let carrier = geom::Curve3::line(
             Point3::new(0.1, 0.1, 0.0),
-            geom_core::UnitVec3::checked(geom_core::Vec3::new(
+            geom_core::UnitVec3::along(geom_core::Vec3::new(
                 core::f64::consts::FRAC_1_SQRT_2,
                 core::f64::consts::FRAC_1_SQRT_2,
                 0.0,
@@ -5250,7 +5250,7 @@ pub(super) mod tests {
     /// by the section ellipse.
     fn cone_and_torus_bodies() -> Vec<(String, topo::Body<f64>)> {
         use geom_core::{Point2, Point3, Tol, Vec2, Vec3};
-        use profile::path::{Open, Start};
+        use profile::path::{Start, start};
         use profile::{ArcSweep, Center, Profile, ProfileLoop, RawLoop as _, SketchPlane};
         use sweep::{Revolution, RevolveAxis, revolve};
         let tol = Tol::witness();
@@ -5265,8 +5265,7 @@ pub(super) mod tests {
             dir: Vec2::new(0.0, dir),
         };
         let at = |x: f64, y: f64| Point2::new(x / 64.0, y / 64.0);
-        let vessel: ProfileLoop<f64> = Open
-            .at(at(0.0, 0.0))
+        let vessel: ProfileLoop<f64> = start(at(0.0, 0.0))
             .line_to(at(5.0, 0.0), tol)
             .unwrap()
             .line_to(at(5.0, 4.0), tol)
@@ -5966,6 +5965,24 @@ pub(super) mod tests {
                     },
                 ),
                 (
+                    Surface::Spheroid {
+                        frame: geom::Frame::new(far, axis, u_ref),
+                        radii: geom::SpheroidRadii::fixture(
+                            scale,
+                            3.0 * scale,
+                            geom_core::Tol::witness(),
+                        ),
+                    },
+                    Analytic::Spheroid {
+                        radii: geom::SpheroidRadii::fixture(
+                            scale,
+                            3.0 * scale,
+                            geom_core::Tol::witness(),
+                        ),
+                        latitudes: (1.0, 0.0),
+                    },
+                ),
+                (
                     Surface::Spindle {
                         frame: geom::Frame::new(far, axis, u_ref),
                         sheet: geom::SpindleSheet::fixture(
@@ -6046,8 +6063,8 @@ pub(super) mod tests {
         }
         assert_eq!(
             seen,
-            3 * (1 + 2 + 2),
-            "the cone's apex, the sphere's poles, the sheet's apexes"
+            3 * (1 + 2 + 2 + 2),
+            "the cone's apex, the sphere's and the spheroid's poles, the sheet's apexes"
         );
     }
 

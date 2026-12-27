@@ -304,7 +304,7 @@ impl<T: Real> Bend<T> {
                 )
             })?;
         Some(PlacedCircle {
-            circle: self.circle(origin + center, UnitVec3::squared(along)),
+            circle: self.circle(origin + center, UnitVec3::along(along)),
             miss,
             meets: match wall {
                 Surface::Cone { .. } => Meets::Taper,
@@ -493,7 +493,7 @@ fn flares<T: Real>(a: &Bend<T>, b: &Bend<T>) -> Vec<PlacedCircle<T>> {
                 let slide = height.abs();
                 let turn = slide * own.radius / flare.tube.get();
                 PlacedCircle {
-                    circle: bend.circle(own.center, UnitVec3::squared(own.along)),
+                    circle: bend.circle(own.center, UnitVec3::along(own.along)),
                     miss: own.miss(&wall),
                     meets: Meets::Flare {
                         off_touch: (turn - slide).select_le_zero(turn, slide),
@@ -526,7 +526,7 @@ fn balls<T: Real>(bend: &Bend<T>, center: Point3<T>, radius: T) -> [PlacedCircle
         PlacedCircle {
             circle: bend.circle(
                 bend.center + radial * bend.ring,
-                UnitVec3::squared(bend.axis.cross(radial)),
+                UnitVec3::along(bend.axis.cross(radial)),
             ),
             miss: off,
             meets: Meets::Ball {
@@ -553,7 +553,7 @@ mod tests {
     }
 
     fn frame(at: Vec3<f64>, axis: Vec3<f64>) -> Frame<f64> {
-        let axis = UnitVec3::squared(axis);
+        let axis = UnitVec3::along(axis);
         let toward = if axis.get().x.abs() < 0.9 {
             Vec3::unit_x()
         } else {
@@ -598,8 +598,8 @@ mod tests {
     }
 
     fn coaxial(a: &Surface<f64>, b: &Surface<f64>) -> bool {
-        crate::coaxial_tangent_circle(a, b, fixture_lever(10.0), band())
-            .is_ok_and(|circle| circle.is_some())
+        crate::coaxial_tangent(a, b, fixture_lever(10.0), band())
+            .is_ok_and(|read| read.along().is_some())
     }
 
     /// **The circle is the pipe's own section at the joint**, in either
@@ -888,7 +888,7 @@ mod tests {
                 .filter_map(|circle| circle.shared(band()).err())
                 .map(|undecided| undecided.predicate)
                 .collect();
-            assert_eq!(undecided, [Some(asked.erased())], "{flare:?}");
+            assert_eq!(undecided, [asked.erased()], "{flare:?}");
         }
         // Each ring's spine passes through the other's centre.
         let o = v(0.0, 0.0, 0.0);
@@ -1164,7 +1164,7 @@ mod tests {
                 };
                 assert_eq!(
                     undecided.predicate,
-                    Some(SectionCircleRead::Circles.erased()),
+                    SectionCircleRead::Circles.erased(),
                     "{name}"
                 );
             }

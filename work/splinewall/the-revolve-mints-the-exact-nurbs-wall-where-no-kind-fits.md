@@ -2,12 +2,11 @@
 id: the-revolve-mints-the-exact-nurbs-wall-where-no-kind-fits
 kind: unit
 title: The revolve mints the exact rational NURBS wall of revolution where no kind fits: an ellipse arc off its axis or tilted, and a spline meridian
-status: parked
+status: open
 opened: 2026-11-22
 priority: P1
 cost: H
 parent: an-ovoid-cannot-be-authored
-blocked_on: [profile-validation-reads-an-ellipse-arcs-pairs-on-the-planar-reader]
 ---
 
 
