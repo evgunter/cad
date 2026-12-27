@@ -108,6 +108,14 @@ fn spheroid_radius<T: Real>(radii: geom::SpheroidRadii<T>, rho: T) -> T {
     q.sqrt() * q.min(a2) / (a * c)
 }
 
+/// **A spheroid's curvature arm that no point of it is under**: its
+/// lesser principal radius where that is least, at a pole of a long one
+/// and at the equator of a flat one.
+#[must_use]
+pub(crate) fn least_spheroid_arm<T: Real>(radii: geom::SpheroidRadii<T>) -> Lever<T> {
+    Lever::curvature_radius(radii.least_curvature_radius())
+}
+
 /// **The arm of a turn about the axis at a sphere's or a spheroid's
 /// equator**, its parallel of greatest radius.
 ///
@@ -404,6 +412,28 @@ mod tests {
                     hi.length()
                 );
             }
+        }
+    }
+
+    /// **A spheroid's least arm is its arm where that is least**: no point's
+    /// is under it, and some point's is it.
+    ///
+    /// Mutant: the arm at the other of the pole and the equator.
+    #[test]
+    fn a_spheroids_least_arm_is_the_least_of_its_points() {
+        let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        for (a, c) in [(1.0, 1.5), (1.5, 1.0), (0.01, 1.0), (1.0, 0.01)] {
+            let radii = geom::SpheroidRadii::fixture(a, c, geom_core::Tol::witness());
+            let surface = geom::Surface::Spheroid { frame, radii };
+            let least = (0..=20)
+                .map(|i| surface.eval(0.3, core::f64::consts::FRAC_PI_2 * f64::from(i) / 20.0))
+                .map(|p| super::curvature_lever_arm(&surface, p).length())
+                .fold(f64::INFINITY, f64::min);
+            let arm = super::least_spheroid_arm(radii).length();
+            assert!(
+                (arm / least - 1.0).abs() < 1e-12,
+                "({a}, {c}): {arm}, {least}"
+            );
         }
     }
 

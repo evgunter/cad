@@ -373,6 +373,41 @@ impl<T: Real> ToSphere<T> {
         self.vector(p - self.frame.origin())
     }
 
+    /// **The image of a line from the centre, in the frame's own
+    /// coordinates**: the offset of its origin, and its direction. There a
+    /// height is scaled apart from what is across the axis, so the rounding
+    /// of the one is not in the other: near a pole of a long spheroid the
+    /// lesser radius over the greater scales the height's, and would not
+    /// scale what leaked into it.
+    #[must_use]
+    pub fn line(&self, line: crate::Line<T>) -> (Vec3<T>, Vec3<T>) {
+        let way = line.dir.get();
+        let frame = self.frame;
+        let (x, y, h) = frame.local(line.origin);
+        let turned = [frame.u_ref(), frame.v_ref(), frame.axis()].map(|e| way.dot(e));
+        let [dx, dy, dh] = turned;
+        (
+            self.scaled_locally(Vec3::new(x, y, h)),
+            self.scaled_locally(Vec3::new(dx, dy, dh)),
+        )
+    }
+
+    /// [`Self::scaled`] of a vector in the frame's own coordinates.
+    fn scaled_locally(&self, v: Vec3<T>) -> Vec3<T> {
+        Vec3::new(v.x * self.across, v.y * self.across, v.z * self.along)
+    }
+
+    /// **What the map leaves of a depth into the spheroid** at the parameter
+    /// `t` of a line's image, as [`Self::line`] gives it: `|M·w|/r`, `w` the
+    /// image's point there from the centre, `M` the map and `r` the sphere's
+    /// radius, and no less than `M`'s lesser factor, which is the least that
+    /// it leaves of any. At the sphere it is exact at first order.
+    #[must_use]
+    pub fn depth_factor(&self, (w0, d): (Vec3<T>, Vec3<T>), t: T) -> T {
+        let w = w0 + d * t;
+        (self.scaled_locally(w).norm() / self.radius()).max(self.across.min(self.along))
+    }
+
     /// The image of a point.
     #[must_use]
     pub fn point(&self, p: Point3<T>) -> Point3<T> {

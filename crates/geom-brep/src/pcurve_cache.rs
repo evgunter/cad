@@ -15074,11 +15074,13 @@ fn derive_class_zero<T: Decide>(
                             return Err(incidence::general_lane(shown, None));
                         }
                     }
+                    // Metered at the parallel's own radius: at the equator's a
+                    // small parallel near a pole reads shorter than it is.
                     let orient = a_r.cross(b_r).dot(axis);
                     let beta = winding_of(
                         decide(
                             ChartClass::Orientation,
-                            Margin::over_lever(orient, radius),
+                            Margin::over_lever(orient, a_r.norm()),
                             band,
                         )
                         .map_err(|e| incidence::undecided(shown)(e.erased()))?,
