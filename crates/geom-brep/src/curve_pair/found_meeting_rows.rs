@@ -560,6 +560,44 @@ fn an_open_ring_passed_leaves_no_escalation() {
     assert_eq!(left(1.0, Some(0.5)), (0, 0), "its window clears it");
 }
 
+/// **A candidate in a found meeting's ring leaves one record, windowed or
+/// not**: the ring answers for both, and passes over the two places read before
+/// it. Red where the places of one with no window go off the record in silence.
+#[test]
+fn a_candidate_in_a_found_ring_leaves_its_places_windowed_or_not() {
+    let left = |windowed: bool| {
+        let k = Boxed::from_f64;
+        let x = line(Point3::origin(), [1.0, 0.0, 0.0]);
+        let y = line(Point3::origin(), [0.0, 1.0, 0.0]);
+        let whole = (k(-1.0), k(1.0));
+        let (a, b) = (Span::new(&x, whole), Span::new(&y, whole));
+        let mut found = found_at_the_origin();
+        let c = Candidate {
+            point: Point3::origin(),
+            ta: k(0.0),
+            tb: k(0.0),
+            bound: windowed.then(|| WindowBound {
+                floor: k(f64::NEG_INFINITY),
+                reach: k(f64::INFINITY),
+                bend: k(f64::INFINITY),
+                spans: WindowSpans::Held,
+            }),
+            root: crate::curve_pair::Root::Own,
+        };
+        let bracket = Bracket::open();
+        posed(&mut found, &a, &b, c, band());
+        assert_eq!(
+            (found.points.len(), found.held.len()),
+            (1, 0),
+            "in the ring"
+        );
+        bracket.finish()
+    };
+    let point = left(false);
+    assert!(point.verdicts.len() > 1, "the places are on it: {point:?}");
+    assert_eq!(point, left(true));
+}
+
 /// Whether `row` answered `sign` for the line through the conic's vertex
 /// `(at, 0)`, `turn` in the plane off the tangent and `tilt` out of it.
 fn answered(
