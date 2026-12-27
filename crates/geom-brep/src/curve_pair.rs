@@ -655,18 +655,29 @@ impl<T: geom_core::Real> From<MeetFault> for MeetRefusal<T> {
 ///
 /// The closest pair beside a pair is proved to lie within a length of it, and
 /// one step of its two equations closes on it to second order in that length
-/// (`walk::own_meeting`). `None` where no closest pair is proved, as on a
-/// touch's arc, or where the step may stand past the zero from it.
+/// (`walk::own_meeting`).
+///
+/// **It leaves no verdict on the record** (audit row F102). A box reads where
+/// to ask, and a member asks at the place it found, so these verdicts are a
+/// box's alone. What a reader builds from is its own answer at the place, which
+/// is on the record in both. What stays open here does reach the record.
 ///
 /// # Errors
 ///
-/// Either undecided, which a smaller box may settle.
+/// No such place is proved, as on a touch's arc, or it may stand past the zero
+/// from a member's: an open reading, which a smaller box may settle.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped (ledger row F102): where a box asks is read off a proof that no member needs, so its verdicts are off the log; what the reader answers there is on it, and what is left open is handed on"
+)]
 pub fn own_meeting<T: geom::StoresFoot>(
     (a, b): (&Span<'_, T>, &Span<'_, T>),
     m: &Meeting<T>,
     band: Band,
-) -> Result<Option<(T, Point3<T>)>, Indeterminate> {
-    walk::own_meeting((a, b), (a.at(m.on_a), b.at(m.on_b)), band)
+) -> Result<(T, Point3<T>), Indeterminate> {
+    let at = (a.at(m.on_a), b.at(m.on_b));
+    let place = || walk::own_meeting((a, b), at, band);
+    geom_core::k_stats::unlogged_but_escalations("F102", place, Result::is_err)
 }
 
 /// **Whether, and where, `a` and `b` meet**: the pair's method from the
@@ -1103,27 +1114,23 @@ enum FarEdge {
 /// reader settles them**: they stand ([`Self::stands`]) where its answer or
 /// refusal rests on them, and are superseded ([`Self::passed`]) where a later
 /// reading answers without them.
-#[must_use = "an open distance is on no log until it stands or is passed"]
+#[must_use = "an open distance dropped stands: its reader says whether it does or is passed"]
 #[derive(Debug)]
 struct OpenDistance {
     first: Indeterminate,
-    records: Vec<geom_core::k_stats::Detached>,
+    open: geom_core::k_stats::OpenRuns,
 }
 
 impl OpenDistance {
     /// The distances on the log, and the first.
     fn stands(self) -> Indeterminate {
-        self.records
-            .into_iter()
-            .for_each(geom_core::k_stats::splice);
+        self.open.stands();
         self.first
     }
 
-    /// The distances superseded: a later reading decided past them.
-    fn passed(self) {
-        self.records
-            .into_iter()
-            .for_each(geom_core::k_stats::splice_superseded);
+    /// The distances superseded, and `why`: what the answer rests on.
+    fn passed(self, why: &'static str) {
+        self.open.passed(why);
     }
 }
 
@@ -1163,28 +1170,24 @@ impl BandEdge {
 /// **Where a distance stands to the band's far edge**, on `row`. One in the
 /// gap answers [`FarEdge::Short`] and stays on the log as undecided
 /// (`work/cpair/a-ring-answered-from-the-gap-leaves-its-escalation-on-the-log.md`).
-#[expect(
-    clippy::disallowed_methods,
-    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a distance left open, held until its reader settles it"
-)]
 fn far_edge<N: geom_core::Names, T: Decide>(
     row: N,
     distance: geom_core::Margin<T>,
     band: Band,
 ) -> FarEdge {
-    let (read, record) = geom_core::k_stats::detached(|| {
-        geom_core::k_stats::decide_reported(row, distance, band).map_err(N::erase)
-    });
-    let edge = match (BandEdge::Far.parts(read.map(|read| read.sign)), read) {
-        (Err(first), _) => {
-            let records = vec![record];
-            return FarEdge::Open(OpenDistance { first, records });
-        }
+    let parts = |read: &Result<geom_core::Decided, Indeterminate>| {
+        BandEdge::Far.parts(read.map(|read| read.sign))
+    };
+    let mut open = geom_core::k_stats::OpenRuns::default();
+    let read = open.hold_where(
+        || geom_core::k_stats::decide_reported(row, distance, band).map_err(N::erase),
+        |read| parts(read).is_err(),
+    );
+    match (parts(&read), read) {
+        (Err(first), _) => FarEdge::Open(OpenDistance { first, open }),
         (Ok(true), Ok(past)) => FarEdge::Past(past),
         (Ok(_), near) => FarEdge::Short(near),
-    };
-    geom_core::k_stats::splice(record);
-    edge
+    }
 }
 
 /// [`Ring`] about the meetings at `found`: in it, short of the far edge
@@ -1201,11 +1204,11 @@ fn ring<T: Decide>(
         let distance = geom_core::Margin::norm3(m - point);
         match (far_edge(MeetRead::Same, distance, band), &mut open) {
             (FarEdge::Past(_), _) => {}
-            (FarEdge::Open(more), Some(open)) => open.records.extend(more.records),
+            (FarEdge::Open(more), Some(open)) => open.open.append(more.open),
             (FarEdge::Open(first), None) => open = Some(first),
             (FarEdge::Short(_), _) => {
                 if let Some(open) = open {
-                    open.passed();
+                    open.passed("a later meeting's ring holds the point");
                 }
                 return Ring::In(at);
             }
@@ -1341,18 +1344,15 @@ fn both<T>(
 /// outcome rests on it ([`pair_both`]).
 pub(super) struct PlaceRead {
     pub(super) place: Result<Place, Indeterminate>,
-    pub(super) record: geom_core::k_stats::Detached,
+    pub(super) open: geom_core::k_stats::OpenRuns,
 }
 
 impl PlaceRead {
     /// `u`'s place on `span`, read with its record held apart.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a parameter's place on a span, held until the pair read knows whether it answers from it; spliced where it does, superseded where it does not"
-    )]
     pub(super) fn of<T: Decide>(span: &Span<'_, T>, u: T, band: Band) -> Self {
-        let (place, record) = geom_core::k_stats::detached(|| span.place_param(u, band));
-        Self { place, record }
+        let mut open = geom_core::k_stats::OpenRuns::default();
+        let place = open.hold(|| span.place_param(u, band));
+        Self { place, open }
     }
 }
 
@@ -1400,13 +1400,13 @@ enum CandidateRead {
 
 impl CandidateRead {
     /// A pair's place records superseded, where the candidate reads
-    /// nothing: their verdicts and samples stay in the log as superseded,
-    /// no escalation of theirs left that no answer rests on.
-    fn supersede(self) {
+    /// nothing, and `why` it does not: their verdicts and samples stay in the
+    /// log as superseded, no escalation of theirs left that no answer rests on.
+    fn passed(self, why: &'static str) {
         let (Self::Pair(places) | Self::Posed(places)) = self;
         let (on_a, on_b) = *places;
-        geom_core::k_stats::splice_superseded(on_a.record);
-        geom_core::k_stats::splice_superseded(on_b.record);
+        on_a.open.passed(why);
+        on_b.open.passed(why);
     }
 }
 
@@ -1435,16 +1435,17 @@ fn pair_both<T: Decide>(
         ..
     }) = gap
     else {
-        geom_core::k_stats::splice_superseded(on_a.record);
-        geom_core::k_stats::splice_superseded(on_b.record);
+        let why = "the gap is no zero, so the pair is no meeting wherever it lies";
+        on_a.open.passed(why);
+        on_b.open.passed(why);
         let read = match gap {
             Ok(_) => Ok(None),
             Err(diag) => Err(diag.erased().into()),
         };
         return (read, gap.map_err(Escalation::erased));
     };
-    geom_core::k_stats::splice(on_a.record);
-    geom_core::k_stats::splice(on_b.record);
+    on_a.open.stands();
+    on_b.open.stands();
     let side = |span: &Span<'_, T>, t: T, place: Result<Place, Indeterminate>| {
         Ok(match place? {
             Place::Inside => Some(Hit::On {
@@ -1551,8 +1552,8 @@ impl<T: Decide> Found<T> {
                 .map(|p| p.place)
                 .contains(&Ok(Place::Past))
             {
-                geom_core::k_stats::splice(places.0.record);
-                geom_core::k_stats::splice(places.1.record);
+                places.0.open.stands();
+                places.1.open.stands();
                 return Ok(None);
             }
             match pair_both(a, b, &pair, places, band) {
@@ -1634,18 +1635,19 @@ impl<T: Decide> Found<T> {
             let (CandidateRead::Pair(places) | CandidateRead::Posed(places)) = how;
             pair_both(a, b, &pair, *places, band)
         };
-        let Some(bound) = c.bound else {
-            self.offer((a, b), (pair.on_a, c.root), || on_both(how).0, band);
-            return;
-        };
         let open = match self.ring(pair.on_a, band) {
             Ring::Out => None,
             Ring::Open(open) => Some(open),
             Ring::In(at) => {
-                how.supersede();
+                how.passed("a found meeting's ring holds the pair");
                 self.stands_for(at, c.root);
                 return;
             }
+        };
+        let Some(bound) = c.bound else {
+            let read = on_both(how).0.map_err(MeetFault::from);
+            self.keep((a, b), (pair.on_a, c.root), (open, read), band);
+            return;
         };
         // Its zero and its negative sign are one answer, that the window may
         // hold a meeting, so no proof of a zero is asked. An undecided floor
@@ -1662,9 +1664,10 @@ impl<T: Decide> Found<T> {
                 ..
             })
         ) {
-            how.supersede();
+            let why = "the window's floor is past the band, so it holds no meeting";
+            how.passed(why);
             if let Some(open) = open {
-                open.passed();
+                open.passed(why);
             }
             return;
         }
@@ -1740,7 +1743,7 @@ impl<T: Decide> Found<T> {
     {
         match (read, open) {
             (Ok(None), None) => {}
-            (Ok(None), Some(open)) => open.passed(),
+            (Ok(None), Some(open)) => open.passed("the point is off a span, so no meeting"),
             (Ok(Some((on_a, on_b))), None) => {
                 let at = (point, on_a, on_b);
                 self.points.push(tangent::meeting((a, b), root, at, band));
@@ -2126,7 +2129,7 @@ fn one_meeting_holds_one_end<T: Decide>(
                 FarEdge::Short(near) => near,
                 FarEdge::Past(_) => continue,
                 FarEdge::Open(open) => {
-                    open.passed();
+                    open.passed("the end is held already, or in no overlap");
                     continue;
                 }
             };

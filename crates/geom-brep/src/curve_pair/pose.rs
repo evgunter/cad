@@ -533,9 +533,11 @@
 //! refuses on that row's meter ([`Unsettled::Meter`]).
 //! - **The subdivision**: `θ*` is a bisection midpoint on `F′`, and
 //!   `G″ ≥ c` on the piece, read, so it lies within `(|G′(θ*)| + e₁)/c`
-//!   of the extremum; at the carrier's top speed that is its spread
-//!   ([`crate::half_angle::Touch`]), and two readings of one `F` lie
-//!   within twice that.
+//!   of the extremum: its spread ([`crate::half_angle::Touch`]). Two
+//!   readings of one `F` lie within twice that, taken to metres at the
+//!   carrier's top speed over the stretch they can lie on. A flat
+//!   ellipse's tip is slow, and its top speed anywhere would charge the
+//!   touch there for the ratio of its semi-axes.
 //! - **The closed forms**: the touch is `C(θ_hi)`, `θ_hi` the angle of the
 //!   first harmonic's coefficients, a well-conditioned reading of them.
 //!   At a point scalar it is exact by `[simple.conditioned]`, so two
@@ -2479,7 +2481,8 @@ fn beside<T: Decide>(rate: T, laid: &Laid<T>, end_to_end: bool, band: Band) -> B
         let (read, kept) = geom_core::k_stats::detached(read);
         (read == Ok(Sign::Positive), kept)
     };
-    let (read, record) = geom_core::k_stats::detached(|| {
+    let mut open = geom_core::k_stats::OpenRuns::default();
+    let read = open.hold(|| {
         // A no needs no charge, as for [`past_less`], and an overlap is
         // claimed on the charged length. The record keeps the reading that
         // answered, with its sign, so here the bare one is asked first: a box
@@ -2512,12 +2515,9 @@ fn beside<T: Decide>(rate: T, laid: &Laid<T>, end_to_end: bool, band: Band) -> B
         })
     });
     match read {
-        Err(first) => Beside::Open(Some(OpenDistance {
-            first,
-            records: vec![record],
-        })),
+        Err(first) => Beside::Open(Some(OpenDistance { first, open })),
         Ok(read) => {
-            geom_core::k_stats::splice_superseded(record);
+            open.passed("the overlap and its ends' offsets answer, or the tilt does");
             read
         }
     }
@@ -2801,7 +2801,7 @@ fn line_line<T: Decide>(
     ) {
         (Ok(Route::Crossing), held) => {
             if let Some(held) = held {
-                held.passed();
+                held.passed("the tilt crosses, whatever the offset");
             }
             Ok(crossing())
         }
@@ -4137,7 +4137,9 @@ fn subdivided<T: Decide>(
         contact(c, parting)
     };
     for touch in &found.touches {
-        spread_held(touch.spread + touch.spread, band)?;
+        let apart = touch.spread + touch.spread;
+        let stretch = (touch.at - apart, touch.at + apart);
+        spread_held(conics.0.speed_over(stretch) * apart, band)?;
     }
     let cut = |t: &crate::half_angle::Touch<T>| match planes {
         Coplanarity::Read => None,
@@ -4751,7 +4753,7 @@ fn reflected<T: Decide>(
     let ring = e / k.speed_hi();
     let angle = geom_core::k_stats::param_order(EdgePairPose::ReflectionFar, least, ring);
     match (open, angle.is_ok()) {
-        (Some(open), true) => open.passed(),
+        (Some(open), true) => open.passed("the angle says which branch the ring is on"),
         (Some(open), false) => {
             open.stands();
         }

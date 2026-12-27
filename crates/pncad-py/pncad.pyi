@@ -331,13 +331,17 @@ class ValidationFinding:
     PLACE ON THIS SURFACE WHERE A REFUSAL'S DISCRIMINANT CROSSES IN A
     SEQUENCE rather than as a scalar attribute. That is argued by the
     door's own shape and by nothing else: `Body.validate*` is the one
-    door that reports MANY refusals at once — `failure_count` has said
+    refusal that reports MANY faults at once — `failure_count` has said
     so since it was bound — so one `variant` string could only name one
     of them. Everywhere else a refusal reports a single fault and its
     word is a plain attribute. Read this as the exception it is, not as
     a second convention.
 
-    A frozen value with no constructor: findings come off a refusal.
+    `ImportReport.findings` holds the same values where nothing is
+    raised: what lies between two solids of an imported body.
+
+    A frozen value with no constructor: findings come off a refusal, or
+    off an import's report.
     Two that say the same thing compare equal; it does not hash.
 
     `variant` is which validator arm refused (`unrecorded_contact`,
@@ -385,10 +389,15 @@ class ValidationFinding:
       `(lo, hi)` in m³, read outward: the walk ran every face to its
       own stop and the bracket still holds zero, and the true volume
       lies in it. `None` on every other finding.
+    - `solids` — which two solids of an imported body the finding is
+      between: their places in `ImportReport.instances`, smaller first,
+      so `report.instances[finding.solids[0]].solid` is the file's
+      record of one. `None` on a finding that a refusal carries.
 
     No arena key crosses. A `Body` is an opaque handle, so WHICH face
-    or vertex a finding names stays in the kernel's own prose on the
-    exception's message; these words are what a caller acts on.
+    or vertex a refusal's finding names stays in the kernel's own prose
+    on the exception's message, and an import's finding says its two
+    solids; these words are what a caller acts on.
     """
 
     @property
@@ -409,6 +418,8 @@ class ValidationFinding:
     def ring_contact_kind(self) -> Optional[str]: ...
     @property
     def volume(self) -> Optional[tuple[float, float]]: ...
+    @property
+    def solids(self) -> Optional[tuple[int, int]]: ...
     def __eq__(self, other: object) -> bool: ...
 
 class ValidationError(PncadError):
@@ -6055,6 +6066,7 @@ class SurfaceKind:
 
     Plane: Final[SurfaceKind]
     Cylinder: Final[SurfaceKind]
+    EllipticCylinder: Final[SurfaceKind]
     Cone: Final[SurfaceKind]
     Sphere: Final[SurfaceKind]
     Spheroid: Final[SurfaceKind]
@@ -6690,11 +6702,12 @@ class ImportReport:
     again from round 0. The import itself measures nothing: it has no
     purpose to state.
 
-    The four record lists are the adoption's own report, as data
+    The five lists are the adoption's own report, as data
     rather than prose: every boundary graph re-minted, every NURBS
     curve carrier adopted as an analytic one, one assembly row per
-    solid — kept whether or not the file states an assembly — and what
-    the file states beside its shape that was not read."""
+    solid — kept whether or not the file states an assembly — what the
+    file states beside its shape that was not read, and what lies
+    between two of its solids and is on no record."""
 
     @property
     def body(self) -> Body: ...
@@ -6718,6 +6731,13 @@ class ImportReport:
     def passed_over(self) -> list[PassedOver]:
         """What the file states beside its shape that the import did not
         read, and why `body` was returned without it."""
+    @property
+    def findings(self) -> list[ValidationFinding]:
+        """What the at-rest census found between two solids of `body` and
+        did not record: an overlap, or a pair it could not read, with
+        every touch between those two. Each says which two in its
+        `solids`. Reported and never raised; empty where each meeting of
+        two solids is recorded."""
 
 class Mesh:
     """A tessellated body: one shared position buffer, and one

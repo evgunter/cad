@@ -418,7 +418,7 @@ use slotmap::{Key, SecondaryMap};
 
 use crate::attach::Named;
 use crate::body::{Body, Walk};
-use crate::chart_region::{ChartRegionError, SeamChannel};
+use crate::chart_region::ChartRegionError;
 use crate::contact::{ContactPair, ContactRefusal};
 use crate::contain::ContainError;
 use crate::face_normal::plane_outward_normal;
@@ -1887,7 +1887,9 @@ pub enum ValidationError {
     /// On a sphere it lies within the band of a half-sphere threshold, which
     /// no region whose loops read reaches, by the slack
     /// `geom_brep::props::sphere_region_cover` states. On a torus the faces
-    /// or the gap that would tell the side are too thin to have one
+    /// or the gap that would tell the side are too thin to have one, and the
+    /// region's rim is not shown to run back along itself with no gap, or it
+    /// does beside two faces alone, whose count is one with their bits turned too
     /// (`geom_brep::props::quad::torus_region_cover`): a sound body whose region
     /// is one large face beside one sliver is refused so. Nothing else reads
     /// whether the region's faces overlap, so it refuses rather than pass a cover it
@@ -3278,6 +3280,25 @@ pub enum CensusContact {
         /// definite verdict the arm's doors reported.
         finding: crate::contact::ContactFinding,
     },
+}
+
+impl CensusContact {
+    /// The two cells that meet.
+    pub(crate) fn cells(&self) -> [crate::cell::Cell; 2] {
+        use crate::cell::Cell::{Edge, Face, Vertex};
+        match *self {
+            Self::VertexVertex { a, b } => [Vertex(a), Vertex(b)],
+            Self::VertexOnFace { vertex, face } => [Vertex(vertex), Face(face)],
+            Self::VertexOnEdge { vertex, edge } => [Vertex(vertex), Edge(edge)],
+            Self::EdgeFacePierce { edge, face } | Self::EdgeFaceOverlap { edge, face } => {
+                [Edge(edge), Face(face)]
+            }
+            Self::EdgeEdgeCross { a, b, .. } | Self::EdgeEdgeOverlap { a, b } => [Edge(a), Edge(b)],
+            Self::FaceFaceTangent { ref finding } | Self::ConformalPatch { ref finding } => {
+                [Face(finding.pair.a), Face(finding.pair.b)]
+            }
+        }
+    }
 }
 
 /// Prose, not `Debug` guts: this payload is quoted verbatim into
@@ -5432,10 +5453,6 @@ pub(crate) fn classify_point_in_solid(
     }
 }
 
-/// What a pair drawn across a seam is told, whichever channel's.
-const ACROSS_A_SEAM: &str =
-    "the contact straddles the seam of a round surface, which the check cannot yet place";
-
 /// Its standing is the payload's own ([`ChartRegionError::refusal`]),
 /// except where the ladder's is a control a finished body does not reach
 /// past: a loop that is a lone vertex, and a face with no region, end at
@@ -5455,20 +5472,20 @@ fn classify_chart_region(
             "a face's boundary is curved in a way the check cannot yet measure",
             NOT_YET_ENDING,
         ),
+        // A face over a period is so wherever the seam falls, so turning
+        // the part is no lever; splitting the face is.
+        ChartRegionError::SeamBranch { .. } => (
+            "a face's boundary spans more than one turn of its surface's chart, so no one \
+             turn draws it",
+            "Recourse: re-seat the face's trims so its boundary falls inside one turn, or \
+             split the face at the seam",
+        ),
         // Where a round surface's seam falls is set by the part's
-        // placement, so turning a part about its axis moves the seam
-        // off the contact — the viewer's spelling of the nested
-        // sentences' "re-seat the trims / move the window off the tie". A
-        // torus's tube and a closed spline carry their seam through that
-        // turn, so there no lever is offered.
-        ChartRegionError::SeamBranch {
-            seam: SeamChannel::RoundTube | SeamChannel::Spline,
-        } => (ACROSS_A_SEAM, NOT_YET_ENDING),
-        ChartRegionError::SeamBranch {
-            seam: SeamChannel::AboutAxis,
-        }
-        | ChartRegionError::PeriodFold => (
-            ACROSS_A_SEAM,
+        // placement, so turning a part about its axis moves the two
+        // windows off the tie.
+        ChartRegionError::PeriodFold => (
+            "the contact straddles the seam of a round surface, which the check cannot yet \
+             place",
             "Recourse: turn one part a little about its axis, so the seam falls away from \
              the contact",
         ),
@@ -8699,21 +8716,24 @@ pub(crate) enum NoSide {
     /// loops bound a region on each side. The cover census reads its bits, and
     /// [`crate::one_region::torus_rest_finding`] a loop that runs a seam.
     ClosedBothWays,
-    /// The one loop passes each of the two singular points of a sphere, of a
-    /// spheroid or of a spindle sheet once (a lune, a hemisphere split at its poles): it is
-    /// one closed curve through both, and neither side of it holds one. A
-    /// horn's two are the two ends of its chart, at one cusp. A
-    /// loop that passes one of them again bounds more than two regions, and
-    /// encodes a side. A sphere's seam region is asked first, and the census
-    /// reads the faces of it together.
+    /// The face has one surface cycle, with one corner at each of the two
+    /// singular points of a sphere, of a spheroid or of a spindle sheet (a lune,
+    /// a hemisphere split at its poles): it is one closed curve through both, and
+    /// neither side of it holds one. A horn's two are the two ends of its chart,
+    /// at one cusp. A cycle with a second corner at one of them encodes a side, as
+    /// does a face that holds one inside it
+    /// ([`crate::spline_trim::PoleCorners`]). A sphere's seam region is asked
+    /// first, and the census reads the faces of it together.
     BothPoles,
 }
 
 impl NoSide {
-    /// Which of them a face on `surface` is, whose loops with area are
+    /// Which of them `face` is, on `surface`, whose loops with area are
     /// `loops`; `None` where the loops encode a side. A pole in band of a
     /// vertex is not shown to be on the loop.
     pub(crate) fn of<T: Decide>(
+        body: &Body<T>,
+        face: FaceKey,
         surface: &Surface<T>,
         loops: &[&[geom_brep::props::LoopEdge<T>]],
         band: Band,
@@ -8723,20 +8743,10 @@ impl NoSide {
             (Surface::Sphere { .. } | Surface::Spheroid { .. } | Surface::Spindle { .. }, []) => {
                 Some(Self::Whole)
             }
-            (
-                Surface::Sphere { .. } | Surface::Spheroid { .. } | Surface::Spindle { .. },
-                [one],
-            ) => {
-                let mut times = [0; 2];
-                for edge in one.iter() {
-                    let corner = edge.traversal_ends().1;
-                    let v = || edge.lifted.map(|end| end.exit);
-                    let at = crate::spline_trim::at_poles(surface, corner, v, band)?;
-                    for (times, at) in times.iter_mut().zip(at) {
-                        *times += usize::from(at == Some(true));
-                    }
-                }
-                (times == [1; 2]).then_some(Self::BothPoles)
+            (Surface::Sphere { .. } | Surface::Spheroid { .. } | Surface::Spindle { .. }, _) => {
+                crate::spline_trim::PoleCorners::of(body.proven_face(face), surface, band)?
+                    .one_each()
+                    .then_some(Self::BothPoles)
             }
             _ => None,
         }
@@ -9865,6 +9875,7 @@ pub(crate) fn tier3_local_checks_marked<
                 | Surface::Cylinder { .. }
                 | Surface::Cone { .. }
                 | Surface::Sphere { .. }
+                | Surface::EllipticCylinder { .. }
                 | Surface::Spheroid { .. }
                 | Surface::Torus { .. }
                 | Surface::Spindle { .. }),
@@ -10375,7 +10386,7 @@ pub(crate) fn tier3_local_checks_marked<
                 .collect();
             let loops: Vec<&[geom_brep::props::LoopEdge<T>]> =
                 flat.iter().map(|(edges, _)| edges.as_slice()).collect();
-            encodes_none = NoSide::of(surface, &loops, band);
+            encodes_none = NoSide::of(body, face_key, surface, &loops, band);
             errors.extend(crate::one_region::torus_rest_finding(
                 body, face_key, surface, &loops, face.sense, band,
             ));
@@ -10428,6 +10439,15 @@ pub(crate) fn tier3_local_checks_marked<
             }
             (None, None) => match crate::spline_trim::chart_side(body, face_key, band) {
                 Ok(side) => side,
+                // The kind has no chart there, so nothing after this reads
+                // which side the loops encode.
+                Err(crate::spline_trim::ChartSideUnread::NoChart)
+                    if surface.kind() == geom::SurfaceKind::EllipticCylinder =>
+                {
+                    let kind = surface.kind();
+                    errors.extend(crate::one_region::region_unbuilt(face_key, kind, &errors));
+                    continue;
+                }
                 Err(unread) => {
                     sides_unread.extend(unread.refused().map(|why| (face_key, why)));
                     continue;
@@ -10564,7 +10584,7 @@ pub(crate) fn tier3_local_checks_marked<
                     }
                 }
                 Ok(Some(_)) => {}
-                Ok(None) => match crate::one_region::door_region(body, face).map(|door| {
+                Ok(None) => match crate::one_region::door_region(body, face, band).map(|door| {
                     door.map_or(Ok(None), |mut door| {
                         crate::one_region::door_side(&mut door, x, band)
                     })

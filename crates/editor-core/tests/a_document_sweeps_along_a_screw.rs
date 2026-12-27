@@ -117,6 +117,13 @@ fn rod(turns: f64) -> Swept {
     }
 }
 
+/// What one climb of [`rod`] holds.
+fn rod_climb() -> f64 {
+    let low = R - DEPTH;
+    let flank = PI * 0.3125 * (R * R + R * low + low * low) / 3.0;
+    P * (PI * (0.125 * R * R + 0.25 * low * low) + 2.0 * flank)
+}
+
 /// A square bar of eight millimetres, twisted about an axis across it at
 /// `at`, eighty climbed a turn.
 fn bar(at: [f64; 2], turns: f64) -> Swept {
@@ -246,9 +253,7 @@ fn a_square_wire_spring_keeps_a_face_to_its_axis() {
 /// left-handed one, which is as large.
 #[test]
 fn an_outline_closes_about_its_axis_into_a_threaded_rod() {
-    let low = R - DEPTH;
-    let flank = PI * 0.3125 * (R * R + R * low + low * low) / 3.0;
-    let climb = P * (PI * (0.125 * R * R + 0.25 * low * low) + 2.0 * flank);
+    let climb = rod_climb();
     let right = rod(1.5);
     holds("right", &eval(&right.doc), right.screw, 1.5 * climb);
 
@@ -260,6 +265,34 @@ fn an_outline_closes_about_its_axis_into_a_threaded_rod() {
     let around = ScrewStance::Around { axis };
     let (doc, left) = insert(doc, screw(section, around, -P, 1.5));
     holds("left", &eval(&doc), left, 1.5 * climb);
+}
+
+/// **A disc about the thread's own axis cuts it square**: a rod of a turn
+/// and a half, less all past nine tenths of a turn, is that much of it.
+#[test]
+fn a_disc_square_to_its_axis_cuts_a_rod() {
+    let whole = rod(1.5);
+    let (h, far, wide) = (0.9 * P, 2.0 * P, 4.0e-3);
+    let half = program(&[(0.0, h), (wide, h), (wide, far), (0.0, far)], true);
+    let (doc, profile) = insert(whole.doc, Node::Profile(half));
+    let (doc, disc) = insert(
+        doc,
+        Node::Revolve {
+            profile: profile.into(),
+            axis: upright(0.0).into(),
+            angle: ang(TAU),
+        },
+    );
+    let (doc, thread) = fixture::place(doc, whole.screw);
+    let (doc, disc) = fixture::place(doc, disc);
+    let (doc, cut) = insert(
+        doc,
+        Node::Subtract {
+            from: thread.into(),
+            tool: disc.into(),
+        },
+    );
+    holds("cut", &eval(&doc), cut, 0.9 * rod_climb());
 }
 
 /// **A square that turns as it goes along a straight line**: the same

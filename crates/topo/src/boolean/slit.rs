@@ -2393,7 +2393,7 @@ fn conic_or_line_on<T: crate::props::AtRestPolicy>(
             })
         }
         _ => Ok(match surface.spline_chart() {
-            Some(chart) if chart_crosses(carrier, (t0, t1), chart, band) => Placed::Off,
+            Some(chart) if chart_crosses(carrier, (t0, t1), (surface, chart), band) => Placed::Off,
             Some(_) => Placed::Unread(EdgeInFaceGap::SplineFace),
             // A spindle sheet or a spheroid, which no arm above reads.
             None => Placed::Unread(EdgeInFaceGap::CarrierUnread),
@@ -2401,8 +2401,10 @@ fn conic_or_line_on<T: crate::props::AtRestPolicy>(
     }
 }
 
-/// **Whether `carrier` meets spline `chart` at isolated points only over
-/// `(t0, t1)`**: the curve × face table's spline-face arm
+/// **Whether `carrier` meets spline `chart`, `surface`'s, at isolated points
+/// only over `(t0, t1)`**: a flat curve against a screw's wall by the wall's
+/// row at its height ([`geom_brep::screw_stand::crosses_a_row`]), and
+/// otherwise the curve × face table's spline-face arm
 /// ([`geom_brep::NurbsLane::chart_meetings`]) read every box of the span
 /// and the chart clear of the band or holding one transverse meeting, so
 /// no piece of the span lies on the chart. A refusal, or a scalar with
@@ -2413,9 +2415,13 @@ fn conic_or_line_on<T: crate::props::AtRestPolicy>(
 fn chart_crosses<T: crate::props::AtRestPolicy>(
     carrier: &geom::Curve3<T>,
     (t0, t1): (T, T),
-    chart: &geom::NurbsSurface<T>,
+    (surface, chart): (&geom::Surface<T>, &geom::NurbsSurface<T>),
     band: Band,
 ) -> bool {
+    if geom_brep::screw_stand::crosses_a_row(surface, (carrier, (t0, t1)), band).is_some() {
+        return true;
+    }
+    geom::surfaces::screw::screw_took_general_route(surface, "a curve against a face");
     let route = geom_brep::curve_face::route(carrier.kind(), geom::SurfaceKind::Nurbs);
     route.implemented
         && route.door == geom_brep::curve_face::Door::SplineFace
@@ -5808,7 +5814,7 @@ mod curved_carrier_rows {
             .iter()
             .map(|m| match m.place {
                 geom_brep::curve_face::Place::Solved { t, .. } => t,
-                geom_brep::curve_face::Place::Proposed(_) => panic!("a crossing in closed form"),
+                geom_brep::curve_face::Place::Proposed(p) => p.candidate(),
             })
             .collect();
         roots.sort_by(f64::total_cmp);
@@ -6388,6 +6394,34 @@ mod curved_carrier_rows {
             matches!(read, Ok(Placed::Unread(_))),
             "a conic against a sheet with R < r: {read:?}"
         );
+    }
+
+    /// **A carrier against an elliptic cylinder is unread**, a circle clear
+    /// of it and a line through it both. Red where a kind outside the pose's
+    /// table reads off.
+    #[test]
+    fn a_carrier_against_an_elliptic_cylinder_is_unread() {
+        let wall = geom::Surface::EllipticCylinder {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            section: geom::SectionAxes::fixture(1.0, 0.5, geom_core::Tol::witness()),
+        };
+        let circle = geom::Curve3::circle(
+            Point3::new(5.0, 0.0, 0.0),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        );
+        let line = geom::Curve3::Line(geom::Line {
+            origin: Point3::new(-2.0, 0.0, 0.0),
+            dir: geom_core::UnitVec3::exact_x(),
+        });
+        for (carrier, span) in [(circle, core::f64::consts::TAU), (line, 4.0)] {
+            let read = conic_or_line_on(&carrier, (0.0, span), &wall, band());
+            assert!(
+                matches!(read, Ok(Placed::Unread(_))),
+                "{carrier:?} against an elliptic cylinder: {read:?}"
+            );
+        }
     }
 
     /// **A carrier against a spheroid is unread**, a circle clear of it

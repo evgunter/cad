@@ -4,7 +4,7 @@ kind: issue
 title: A bore's rim of two half circles is not seen to stand from its axis at its radius over a box: each half's crest is asked where the axis has no azimuth
 status: open
 opened: 2026-12-26
-priority: P1
+priority: P2
 cost: E
 ---
 
@@ -22,9 +22,9 @@ which says that it does not fold equal arms).
 revolved from its rectangle stands at `|r|` by identity
 (`crates/sweep/tests/a_flat_ring_stands_from_its_axis_by_its_bores_radius.rs`).
 
-**What it costs** is inferred, and not yet shown by a document: a pin pressed into a hole that is extruded would not
-certify over the radius both read, where `boxfinish/a-press-fits-zero-gap-is-read-as-wide-as-the-square-of-the-box` cures
-the revolved bore.
+**What it costs**: no document is known to turn on it. A plate with an extruded hole and a pin of the same radius was the
+candidate, and it is held open by another question
+(a ray from the pin's own seam along the bore's, which a PR of its own takes); no depth gap of it is open.
 
 **Ways**, neither tried. First: a circle's own axis stands at the radius from every arc of it, and how the rim was built
 says that the line is its axis, so an arc's distance from it is the whole circle's, with nothing measured. Second, and more
