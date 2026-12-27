@@ -22,6 +22,7 @@ use geom_core::{
     Arc2, Band, Decide, Ellipse2, Interval, Point2, Point3, Predicate, Real, Size, Sym, Tol,
     UnitVec2, Vec2, Vec3,
 };
+use test_utils::fuzz;
 
 use super::either_way_rows::by_the_picks_way;
 use super::on_surface::Charted;
@@ -2528,5 +2529,242 @@ fn an_arc_back_over_another_with_no_width_is_not_its_vertices_alone() {
             let label = format!("{host:?} and {back:?}");
             assert!(!excused(&label, [host, back], &both), "{label}");
         }
+    }
+}
+
+/// Every reading of `pair` in a sketch and on a record, in both orders and at `f64`
+/// and `Interval`: whether the carriers alone say that it meets at `vertices` and
+/// nowhere else, and whether the reader does.
+fn read_twice(pair: [Flat; 2], vertices: &[(SpanEnd, SpanEnd)]) -> Vec<(String, bool, bool)> {
+    fn both<T: StoresFoot>(
+        pair: &InOnePlane<'_, T>,
+        vertices: &[(SpanEnd, SpanEnd)],
+    ) -> (bool, bool) {
+        let alone = pair.meet_by_carriers(band());
+        let met = pair.meet(band());
+        if let Ok(alone) = &alone {
+            assert_eq!(
+                format!("{alone:?}"),
+                format!("{:?}", met.as_ref().unwrap()),
+                "an answer of the carriers' is the reader's"
+            );
+        }
+        (
+            only_vertices(&alone, vertices),
+            only_vertices(&met, vertices),
+        )
+    }
+    let mut out = Vec::new();
+    for swapped in [false, true] {
+        let [mut a, mut b] = pair;
+        let mut vertices = vertices.to_vec();
+        if swapped {
+            core::mem::swap(&mut a, &mut b);
+            vertices = vertices.iter().map(|&(x, y)| (y, x)).collect();
+        }
+        let mut say = |what: String, (alone, met)| out.push((what, alone, met));
+        for place in [Place::Flat, Place::Tilted] {
+            let (point, over) = (edges(place, [a, b]), boxed(place, [a, b]));
+            let point = point.in_one_plane().sharing(&vertices, band());
+            say(format!("f64 {place:?} {swapped}"), both(&point, &vertices));
+            let over = over.in_one_plane().sharing(&vertices, band());
+            say(
+                format!("Interval {place:?} {swapped}"),
+                both(&over, &vertices),
+            );
+        }
+        let sketch = InOnePlane::in_sketch(a.sketched::<f64>().unwrap(), b.sketched().unwrap());
+        say(
+            format!("f64 sketch {swapped}"),
+            both(&sketch.sharing(&vertices, band()), &vertices),
+        );
+    }
+    out
+}
+
+/// **Two spans whose carriers are in the band of each other where neither span is
+/// have no meeting**, and two legs whose carriers are, one on each side of a line
+/// through their corner, only their corner's: read again from the spans. Red by the
+/// carriers alone.
+#[test]
+fn spans_that_part_are_read_though_their_carriers_are_in_the_band() {
+    let gap = |k: f64| k * IN_GAP;
+    let corner = [(SpanEnd::Stop, SpanEnd::Start)];
+    let near = |d: f64| Flat::Arc([-d, 0.0], 1.0 + d, 0.0, 0.9);
+    let cases: [(&str, [Flat; 2], &[(SpanEnd, SpanEnd)]); 4] = [
+        // An end in the gap both across the other's carrier and along it past its end,
+        // so past the band of that end by the two together.
+        (
+            "two lines",
+            [
+                Flat::Line([0.0, 0.0], [1.0, 0.0]),
+                Flat::Line([1.0 + 9.0 * Z, gap(1.0)], [2.0, 0.5]),
+            ],
+            &[],
+        ),
+        (
+            "a line past an arc's end",
+            [
+                Flat::Arc([0.0, 0.0], 1.0, -1.0, 1.0),
+                Flat::Line([1.0 + gap(1.0), 9.0 * Z], [1.5, 1.0]),
+            ],
+            &[],
+        ),
+        (
+            "two arcs of nearly one circle, one on from the other",
+            [Flat::Arc([0.0, 0.0], 1.0, -1.0, 1.0), near(gap(1.0))],
+            &corner,
+        ),
+        (
+            "the same the other way out",
+            [Flat::Arc([0.0, 0.0], 1.0, -1.0, 1.0), near(-gap(0.7))],
+            &corner,
+        ),
+    ];
+    for (label, pair, vertices) in cases {
+        for (lane, alone, met) in read_twice(pair, vertices) {
+            assert!(!alone, "{label}, {lane}: the carriers alone answer it");
+            assert!(met, "{label}, {lane}: refused");
+        }
+    }
+}
+
+/// **A leg that stays in the band of the one before it, or comes back to it, is
+/// refused as before**: a sliver folded back in the gap, two arcs of nearly one
+/// circle folded back over each other, and a leg nearly round to where it began.
+#[test]
+fn legs_that_do_not_part_are_not_read_apart() {
+    let corner = [(SpanEnd::Stop, SpanEnd::Start)];
+    let host = Flat::Arc([0.0, 0.0], 1.0, -1.0, 1.0);
+    let d = 0.8 * IN_GAP;
+    for (label, pair) in [
+        (
+            "a sliver",
+            [
+                Flat::Line([-1.0, 0.0], [0.0, 0.0]),
+                Flat::Line([0.0, 0.0], [-0.7, IN_GAP]),
+            ],
+        ),
+        (
+            "nearly one circle, back",
+            [host, Flat::Arc([-d, 0.0], 1.0 + d, 0.0, -0.6)],
+        ),
+        (
+            "round to its host's start",
+            [host, Flat::Arc([-d, 0.0], 1.0 + d, 0.0, TAU - 1.0 - IN_GAP)],
+        ),
+    ] {
+        for (lane, _, met) in read_twice(pair, &corner) {
+            assert!(!met, "{label}, {lane}: read as its corner alone");
+        }
+    }
+}
+
+/// **What the spans answer after the carriers refuse parts for good**: of corners
+/// drawn on circles and lines that nearly run together, on from each other or folded
+/// back, each leg that has left the band of the other never comes back into it, and
+/// neither is in it at its far end. Judged by points along each leg, closer together
+/// toward the corner. And what the carriers answer is answered the same.
+#[test]
+fn what_the_spans_answer_parts_for_good() {
+    let corner = [(SpanEnd::Stop, SpanEnd::Start)];
+    let mut rng = fuzz::start("in_one_plane_rows::spans after carriers");
+    // How far `[x, y]` from the corner stands off a leg from there.
+    let off = |[x, y]: [f64; 2], leg: Flat| {
+        let to = |[a, b]: [f64; 2]| (x - a).hypot(y - b);
+        match leg {
+            Flat::Line(a, b) => {
+                let (u, v) = (b[0] - a[0], b[1] - a[1]);
+                let t = ((x - a[0]) * u + (y - a[1]) * v) / (u * u + v * v);
+                let t = t.clamp(0.0, 1.0);
+                to([a[0] + t * u, a[1] + t * v])
+            }
+            Flat::Arc(c, r, from, sweep) => {
+                let (dx, dy) = (x - c[0], y - c[1]);
+                let along = ((dy.atan2(dx) - from) * sweep.signum()).rem_euclid(TAU);
+                let ends = leg.ends().map(to);
+                let least = ends[0].min(ends[1]);
+                if along <= sweep.abs() {
+                    least.min((dx.hypot(dy) - r).abs())
+                } else {
+                    least
+                }
+            }
+            _ => unreachable!("a line or an arc is drawn"),
+        }
+    };
+    // `leg`'s point a share `s` of the way from its `from` end.
+    let at = |leg: Flat, from: SpanEnd, s: f64| {
+        let s = if from == SpanEnd::Start { s } else { 1.0 - s };
+        match leg {
+            Flat::Line(a, b) => [a[0] + s * (b[0] - a[0]), a[1] + s * (b[1] - a[1])],
+            Flat::Arc(c, r, from, sweep) => Flat::on_circle(c, r, from + s * sweep),
+            _ => unreachable!("a line or an arc is drawn"),
+        }
+    };
+    let (mut won, mut left) = (0, 0);
+    for _ in 0..fuzz::scaled(400) {
+        let r = rng.log_uniform(0.1, 3.0);
+        let host = Flat::Arc([0.0, 0.0], r, -1.0, 1.0);
+        let d = rng.log_uniform(0.1, 30.0) * Z * if rng.unit() < 0.5 { -1.0 } else { 1.0 };
+        let turned = rng.log_uniform(0.1, 1e3) * Z * if rng.unit() < 0.5 { -1.0 } else { 1.0 };
+        let on = if rng.unit() < 0.5 { 1.0 } else { -1.0 };
+        let leg = if rng.unit() < 0.8 {
+            // From (r, 0), nearly about the host's centre.
+            let q = r + d;
+            let c = [r - q * turned.cos(), -q * turned.sin()];
+            Flat::Arc(c, q, turned, on * rng.log_uniform(1e-2, TAU - 1.1))
+        } else {
+            let long = rng.log_uniform(1e-3, 1.0);
+            Flat::Line([r, 0.0], [r + long * turned, on * long])
+        };
+        for (lane, alone, met) in read_twice([host, leg], &corner) {
+            if alone || !met {
+                left += usize::from(!met);
+                continue;
+            }
+            won += 1;
+            for (one, from, other) in [(host, SpanEnd::Stop, leg), (leg, SpanEnd::Start, host)] {
+                let gaps =
+                    (0..=2_000).map(|k| off(at(one, from, (f64::from(k) / 2e3).powi(4)), other));
+                let past: Vec<_> = gaps.skip_while(|&gap| gap <= 10.0 * Z).collect();
+                let least = past.iter().copied().fold(f64::INFINITY, f64::min);
+                assert!(
+                    least > 9.99 * Z && least.is_finite(),
+                    "{lane}: read apart, and comes to {least:e}: {host:?}, {leg:?}\n{}",
+                    fuzz::replay()
+                );
+            }
+        }
+    }
+    assert!(won > fuzz::scaled(100), "{won} answered, {left} refused");
+    assert!(left > fuzz::scaled(100), "{left} refused, {won} answered");
+}
+
+/// **Two legs that start past each other at their corner are parted by no line
+/// there**, where they cross farther than the escalation from it: a leg whose own end
+/// stands 0.9 of a zero over the vertex, and comes down through the leg before it 90
+/// zeros on. Where it starts as far under it, or on it, the two never cross.
+///
+/// Red where the line is read as though both ran from one point.
+#[test]
+fn legs_that_start_past_each_other_are_not_parted_by_a_line() {
+    let corner = [(SpanEnd::Stop, SpanEnd::Start)];
+    let turn = 1e-2_f64;
+    let vertex = Point3::origin();
+    for (over, parted) in [(0.9 * Z, false), (0.0, true), (-0.9 * Z, true)] {
+        let drawn = [
+            Flat::Line([-1.0, 0.0], [0.0, 0.0]),
+            Flat::Line([0.0, over], [-1.0, over - turn]),
+        ];
+        let placed = drawn.map(|flat| flat.placed(&Place::Flat.frame()));
+        let [a, b] = [0, 1].map(|k| Span::new(&placed[k].0, placed[k].1));
+        let (a, b) = (
+            a.joined(SpanEnd::Stop, vertex, band()),
+            b.joined(SpanEnd::Start, vertex, band()),
+        );
+        let up = Some(Vec3::unit_z());
+        let got = super::beside::parted_past_ends(&a, &b, &corner, up, 1 << 8, band());
+        assert_eq!(got, parted, "{over:e} over the vertex");
     }
 }

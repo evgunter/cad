@@ -3038,9 +3038,12 @@ fn line_beside_conic<T: geom::StoresFoot>(
             let mut read = range.roots();
             if let Some(seen) = roots_from(k, &unit, known.iter().map(|c| c.point)) {
                 for (theta, point) in read.iter_mut().zip(seen) {
-                    // One angle, which either reading encloses.
-                    let seen = k.azimuth(point).near(*theta);
-                    *theta = T::meet_readings(seen, || *theta);
+                    // One angle, which either reading encloses where one name of it does.
+                    let about = theta.middle().map_or(*theta, |m| T::from_place(m));
+                    let seen = k.azimuth(point).near(about);
+                    if one_turn(seen, *theta) {
+                        *theta = T::meet_readings(seen, || *theta);
+                    }
                 }
             }
             let mut roots = Vec::with_capacity(2);
@@ -4822,6 +4825,16 @@ fn roots_from<T: Decide>(
     let across = found.flatten().find(|other| other.2 != ahead);
     let other = across.map_or(far, |other| other.0);
     Some(if ahead { [other, near] } else { [near, other] })
+}
+
+/// **Whether two readings of one angle, each named to some whole turn, name it
+/// alike**: together they span less than a turn, so no two names of it are in them.
+/// A choice of a name and no reading of the angle, so it is read off the enclosures'
+/// ends.
+fn one_turn<T: Decide>(x: T, y: T) -> bool {
+    let ends = [x, y].map(|angle| angle.structure_ends());
+    matches!(ends, [Some(x), Some(y)]
+        if x.hi().max(y.hi()) - x.lo().min(y.lo()) < core::f64::consts::TAU)
 }
 
 /// What the found meetings leave owed of a first harmonic's two roots.
