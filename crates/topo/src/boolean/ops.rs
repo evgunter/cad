@@ -337,6 +337,9 @@ pub struct BooleanNaming {
     /// Face absorption groups `(kept, absorbed…)`, result keys:
     /// `merge_coplanar_faces`'.
     pub merge_groups: Vec<(FaceKey, Vec<FaceKey>)>,
+    /// What each piece of a merged face that was parted holds, and what
+    /// holds each line it was parted along: asked of [`super::FaceDescent`].
+    pub parted: super::PartedRegions,
     /// The output stage's substitutions, `(dead, by)` in stage order,
     /// result keys: first the merge's lineage, each cell a group killed
     /// (an absorbed face, a killed shared edge, a pruned vertex) with the
@@ -545,6 +548,7 @@ impl Default for BooleanNaming {
             seam_edges: Default::default(),
             vertex_merges: Fusions::new(crate::lineage::LineageRows::Fusions),
             merge_groups: Default::default(),
+            parted: Default::default(),
             substitutions: crate::lineage::Substitutions::new(
                 crate::lineage::LineageRows::Substitutions,
             ),
@@ -1235,11 +1239,16 @@ pub(crate) fn boolean_op_given<T: Decide + Bounds + crate::props::AtRestPolicy>(
     let glue = Glue::of(inputs, [a, b], given);
     let mut result = boolean_door(op, a, b, &glue, strategy, tol);
     // The one place a result leaves the door: its naming is final here,
-    // past every rewrite (a sphere cut-in's, after its re-entry), so its
-    // holdings are read here and nowhere else.
+    // past every rewrite (the merge after the parting, a sphere cut-in's
+    // re-entry), so what its faces hold is read here and nowhere else.
     if let Ok(BooleanResult::Body(out)) = &mut result {
         let band = Band::linear(tol)?;
-        out.holdings = Holdings::of_records(op, &out.naming, &out.body, [a, b], band);
+        let operands: [&Body<T>; 2] = [a, b];
+        out.naming.parted =
+            super::PartedRegions::read(op, &out.naming, &out.body, operands, &out.lost, band);
+        out.holdings = Holdings::of_records(op, &out.naming, &out.body, operands, band);
+        out.lost
+            .read_parts(op, &out.naming.discards, &out.holdings, operands, band);
         holdings_name_input_faces(&out.holdings, [a, b]);
     }
     #[cfg(feature = "door-tier3-meter")]
@@ -1852,6 +1861,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
         seam_edges: seam_edges.listed,
         vertex_merges,
         merge_groups: merge_rows(&merged, &output)?,
+        parted: divisions_of(&parted),
         substitutions: output.clone(),
         merge_skipped: merged.skipped.clone(),
         face_fragments_a,
@@ -1894,9 +1904,10 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// made.** An end the material parted is held as one copy per wedge, as
 /// the zip's per-cone splits are (`cone_splits`); an end joined to the
 /// vertex of the face's loop on its point is fused into it, as the zip
-/// fuses a seam pair (`vertex_merges`). A face it divided along
+/// fuses a seam pair (`vertex_merges`). The KEY of a face it divided along
 /// an edge lying in it descends from the face it was divided off, on that
-/// face's side (`graft_faces` for B's, `face_fragments_a` for A's).
+/// face's side (`graft_faces` for B's, `face_fragments_a` for A's). Which
+/// operand faces the piece and the line lie in is [`super::PartedRegions`]'.
 ///
 /// Every parting's line is region that the face it lay in lost, whether or
 /// not it divided the face: a discard row whose stretch is the line. A line
@@ -1945,6 +1956,16 @@ fn name_parted(
         });
     }
     Ok(())
+}
+
+/// The faces the partings divided off, for the reading of what each holds.
+fn divisions_of(parted: &[super::slit::Parted]) -> super::PartedRegions {
+    super::PartedRegions::of_divisions(
+        parted
+            .iter()
+            .filter_map(|p| p.divided.map(|piece| (piece, p.face)))
+            .collect(),
+    )
 }
 
 /// `body` as the partings left it, where there were any: the body the lines
@@ -5284,10 +5305,11 @@ impl Descendants {
 pub(super) enum PieceRead {
     /// The point is strictly inside the piece.
     In,
-    /// The point is off the piece's carrier, outside its region, or on
-    /// its boundary, where it meets an edge or vertex that a record of
-    /// its own names.
+    /// The point is off the piece's carrier, or outside its region.
     NotIn,
+    /// The point is on the piece's boundary, which says nothing of the
+    /// points beside it.
+    OnBoundary,
     /// The read failed: the containment door's refusal, or `None` where
     /// a curved face's region gives no verdict.
     Unread(Option<ContainError>),
@@ -5343,9 +5365,10 @@ fn piece_reads(
     use crate::contain::CurvedPlacement;
     match read {
         Ok(CurvedPlacement::Trim(Some(FaceContainment::In))) => Ok(PieceRead::In),
+        Ok(CurvedPlacement::Trim(Some(FaceContainment::Out))) => Ok(PieceRead::NotIn),
         Ok(CurvedPlacement::Trim(Some(
-            FaceContainment::Out | FaceContainment::OnEdge(_) | FaceContainment::OnVertex(_),
-        ))) => Ok(PieceRead::NotIn),
+            FaceContainment::OnEdge(_) | FaceContainment::OnVertex(_),
+        ))) => Ok(PieceRead::OnBoundary),
         Ok(CurvedPlacement::OffCarrier) => Err(BooleanError::ClassificationInvariant {
             what: PIECE_OFF_CARRIER,
         }),
@@ -9386,9 +9409,9 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                 k
             }
         };
-        // The meridian normal, squared and held as a direction: the arc's
+        // The meridian normal's direction: the arc's
         // and the plane's frames are stated about it.
-        let k_dir = geom_core::UnitVec3::squared(k);
+        let k_dir = geom_core::UnitVec3::along(k);
         let k = k_dir.get();
         let h = k.cross(axis);
         // The cut's half-meridian, a curve on the face's sphere: its chart
@@ -10401,6 +10424,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 graft_dead_edges,
                 graft_faces,
                 merge_groups: merge_rows(&merged, &output)?,
+                parted: divisions_of(&parted),
                 substitutions: output.clone(),
                 merge_skipped: merged.skipped.clone(),
                 reduction_contacts: red.contacts.clone(),
@@ -14567,7 +14591,7 @@ mod meridian_arc_rows {
     fn the_cut_arcs_seam_is_its_raw_offset_decided() {
         let (center, w, r) = (
             Point3::new(1.0, -2.0, 0.5),
-            UnitVec3::squared(Vec3::new(0.0, 0.0, -1.0)),
+            UnitVec3::along(Vec3::new(0.0, 0.0, -1.0)),
             2.0,
         );
         let from = Vec3::new(0.0, 2.0, 0.0);
@@ -14598,7 +14622,7 @@ mod meridian_arc_rows {
     fn a_low_end_off_the_axis_inside_the_band_is_not_a_seam() {
         let (center, w) = (
             Point3::new(1.0, -2.0, 0.5),
-            UnitVec3::squared(Vec3::new(0.0, 0.0, -1.0)),
+            UnitVec3::along(Vec3::new(0.0, 0.0, -1.0)),
         );
         let near = Vec3::new(0.0, 0.5 * band().zero(), 2.0);
         assert!(

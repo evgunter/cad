@@ -3749,7 +3749,7 @@ fn param_on<T: Decide>(
         Curve3::Circle(the_circle @ geom::Circle { .. }) => {
             let frame = the_circle.frame();
             let (center, axis) = (frame.origin(), frame.axis());
-            let n = UnitVec3::squared(axis);
+            let n = UnitVec3::along(axis);
             let axis_line = geom::Line {
                 origin: center,
                 dir: n,
@@ -3783,7 +3783,10 @@ fn param_on<T: Decide>(
 /// nearest the old span ([`keep_turn`], the rule an arc's re-authored
 /// sweep keeps in [`reauthor`]). A read span already nearest the old
 /// one is returned as read. Whether the span then runs forward is
-/// [`crate::replace_face::corners_in_order`]'s question.
+/// [`crate::replace_face::corners_in_order`]'s question. An arc of a
+/// marched loop has no old span to keep, since a corner can slide most of
+/// the way round, and is named by what it holds
+/// (`replace_face::on_its_turn`).
 fn on_the_old_turn<T: Decide>(
     carrier: &Curve3<T>,
     old_span: (T, T),
@@ -4991,7 +4994,7 @@ mod frame_extent_rows {
     fn tilted_axis(center: Point3<f64>, theta: f64) -> geom::Line<f64> {
         geom::Line {
             origin: center,
-            dir: geom_core::UnitVec3::checked(Vec3::new(theta, 0.0, (1.0 - theta * theta).sqrt())),
+            dir: geom_core::UnitVec3::along(Vec3::new(theta, 0.0, (1.0 - theta * theta).sqrt())),
         }
     }
 

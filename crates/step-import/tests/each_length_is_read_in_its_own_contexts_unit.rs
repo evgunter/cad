@@ -875,12 +875,17 @@ fn line_at(x: f64) -> String {
     ))
 }
 
+/// `base` placed once at `at`, in `unit`.
+fn wire_placed(base: &str, unit: u64, at: At) -> String {
+    let mut a = Assembly::new();
+    let up = wire_holder(&mut a, unit);
+    wire_place(&mut a, WIRE_REP, up, at);
+    a.text(base)
+}
+
 /// `base` placed once at `(x, 0, 0)` m.
 fn wire_moved(base: &str, x: f64) -> String {
-    let mut a = Assembly::new();
-    let up = wire_holder(&mut a, METRE);
-    wire_place(&mut a, WIRE_REP, up, At([x, 0.0, 0.0], X));
-    a.text(base)
+    wire_placed(base, METRE, At([x, 0.0, 0.0], X))
 }
 
 /// `base` placed twice into each of `levels` holders.
@@ -950,19 +955,28 @@ fn a_placed_curve_keeps_the_part_of_its_carrier_that_it_is() {
          #9102 = CARTESIAN_POINT('',(0.,0.005,0.));\n",
     );
     for (what, base) in [("a quarter", quarter), ("a segment", segment)] {
-        let curves = wires(&wire_moved(&base, 3.0));
-        let [curve] = curves.as_slice() else {
-            panic!("{what}: one curve, got {curves:?}");
-        };
-        let Some((from, to)) = curve.span else {
-            panic!("{what} is part of its carrier: {curve:?}");
-        };
-        for (t, [x, y]) in [(from, [3.005, 0.0]), (to, [3.0, 0.005])] {
-            let p = curve.carrier.eval(t);
-            assert!(
-                (p.x - x).hypot(p.y - y).hypot(p.z) <= 1e-12,
-                "{what} ends at {p:?}, and not at ({x}, {y}, 0)"
-            );
+        // Moved alone, and turned a quarter about z and moved by inches.
+        for (placed, ends) in [
+            (wire_moved(&base, 3.0), [[3.005, 0.0], [3.0, 0.005]]),
+            (
+                wire_placed(&base, INCH, At([2.0, 3.0, 0.0], Y)),
+                [[0.0508, 0.0812], [0.0458, 0.0762]],
+            ),
+        ] {
+            let curves = wires(&placed);
+            let [curve] = curves.as_slice() else {
+                panic!("{what}: one curve, got {curves:?}");
+            };
+            let Some((from, to)) = curve.span else {
+                panic!("{what} is part of its carrier: {curve:?}");
+            };
+            for (t, [x, y]) in [from, to].into_iter().zip(ends) {
+                let p = curve.carrier.eval(t);
+                assert!(
+                    (p.x - x).hypot(p.y - y).hypot(p.z) <= 1e-12,
+                    "{what} ends at {p:?}, and not at ({x}, {y}, 0)"
+                );
+            }
         }
     }
     let curves = wires(&wire_moved(&line_at(2.0), 3.0));
