@@ -2,10 +2,11 @@
 id: a-fate-cut-refuses-a-ring-whose-every-vertex-lies-on-the-new-pieces-boundary
 kind: issue
 title: A cut of a dropped coincident face refuses a lone vertex that lies on the edge of the piece it divides off, so a Boolean builds or refuses by how its operand was written down
-status: open
+status: closed
 opened: 2026-12-25
 priority: P1
 cost: M
+closed: 2026-12-25
 ---
 
 **Found** driving 694 random documents through main's Booleans and through the head of PR 11156, 11,771 operations on both. `fate::rehome` refuses `ClassificationInvariant`, "a ring of a face a fate cut
@@ -40,5 +41,8 @@ Where the first wedge's chords are drawn first, the vertex is no longer a ring w
 
 **The cut holds the answer.** The vertex is there for kept edges that end at it, and each is still to be drawn as a chord from it. No chord crosses the division, so a point inside such an edge is on the side that the ring is on. Here the
 edge to `(1, 1.569, 1)` is strictly outside the piece.
+
+**Built.** `rehome` reads a ring's vertices as before, and where every one lies on the new piece's boundary it asks the middle of each edge at them: the ring's own, and the chords still to draw. They are to agree. `cut` settles every
+chord's ends before it draws the first, so that the list can be handed over.
 
 **Done when** the lumps that refuse build the body that the others build, and the three documents build however they are written.
