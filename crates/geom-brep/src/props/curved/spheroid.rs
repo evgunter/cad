@@ -14,11 +14,11 @@
 //! - **Its area is its sphere face's times the whole surface's mean
 //!   stretch, less a sum over its edges** ([`IsoFace::over_the_poles`]):
 //!   a parallel adds a closed form and a meridian nothing, over every
-//!   loop and every join that closes it alike, and no pole is a case. Where the face is an iso
-//!   rectangle its `u`-width is one at every latitude it spans, so the
-//!   area is its sphere face's times the mean over its own two latitudes
-//!   ([`mean_stretch`]), which keeps a narrow band's digits. An enclosure
-//!   there is where the two readings meet.
+//!   loop and every join that closes it alike, and no pole is a case.
+//!   Where the face is an iso rectangle its `u`-width is one at every
+//!   latitude it spans, so the area is its sphere face's times the mean
+//!   over its own two latitudes ([`mean_stretch`]), which keeps a narrow
+//!   band's digits. An enclosure there is where the two readings meet.
 //!
 //! **Which faces.** Those of any loops whose edges are plane sections. The
 //! closed form reads parallels and meridians. A face with any other is read
@@ -160,8 +160,8 @@ impl<T: Decide> Stretch<T> {
     }
 
     /// **`e` carried back**: a parallel or a meridian, read as a circle of
-    /// the sphere at the same parameter ([`carried`]). Its incidence is decided in the spheroid's own
-    /// metres.
+    /// the sphere at the same parameter ([`carried`]). Its incidence is
+    /// decided in the spheroid's own metres.
     ///
     /// # Errors
     ///
@@ -190,7 +190,8 @@ impl<T: Decide> Stretch<T> {
             PropsCheck::Inventory,
         )?;
         let meridian = round == Sign::Zero;
-        if meridian {
+        let image = self.image(conic);
+        let read = if meridian {
             // The section's extent along the axis and out from it, `c` and
             // `a` on a meridian; and `(c² − a²)·sin φ·cos φ` of one turned
             // by `φ`, whose points stand `(c − a)·φ` off at most.
@@ -214,6 +215,8 @@ impl<T: Decide> Stretch<T> {
                 band,
                 Premise::Inventory,
             )?;
+            // The stretch keeps a plane through the axis, to the band.
+            Round::great(&image, frame.turned_onto(image.p).with_origin(self.center))
         } else {
             let Curve3::Circle(circle) = e.carrier else {
                 return Err(other);
@@ -225,19 +228,12 @@ impl<T: Decide> Stretch<T> {
                 band,
                 Premise::OnSurface,
             )?;
-        }
-        let image = self.image(conic);
-        let read = match e.carrier {
-            Curve3::Circle(circle) if !meridian => {
-                Round::of(&image, self.center, circle.radius() / radius)
-            }
-            // The stretch keeps a plane through the axis, to the band.
-            _ => Round::great(&image, frame.turned_onto(image.p).with_origin(self.center)),
+            Round::of(&image, self.center, circle.radius() / radius)
         };
         // The iso circle that it is decided to be: that one turned about the
         // centre, and moved along its axis.
         let axis = read.frame.axis();
-        let (iso, astray) = if meridian {
+        let (iso, turned) = if meridian {
             let across = axis - k * axis.dot(k);
             let about = Frame::new(self.center, across, read.frame.u_ref());
             (
@@ -251,7 +247,7 @@ impl<T: Decide> Stretch<T> {
         };
         Ok(IsoEdge {
             iso: self.placed(e, &iso)?,
-            carried: self.read_as(e, &read, astray)?,
+            carried: self.read_as(e, &read, turned)?,
         })
     }
 
@@ -392,9 +388,10 @@ struct Joins<T> {
 }
 
 impl<T: Decide> Stretch<T> {
-    /// **A join's share of the area's sum, and its length** over `a`. One from `p` to `q` reads
-    /// the form at its middle, `G(s)·(r × (q − p))·k/|r|²` with `r` the
-    /// middle's offset from the centre ([`over_the_axis`]). The form's rate
+    /// **A join's share of the area's sum, and its length** over `a`. One
+    /// from `p` to `q` reads the form at its middle, `G(s)·(r × (q −
+    /// p))·k/|r|²` with `r` the middle's offset from the centre
+    /// ([`over_the_axis`]). The form's rate
     /// over the sphere is at most `4·|κ − 1|`: `√(1 − s²)·(2|G| + |s·G′|)`,
     /// where `|G| ≤ |κ − 1|` and `√(1 − s²)·|G′| ≤ 2·|κ − 1|`. So what is
     /// left out is at most that times the join's length squared.

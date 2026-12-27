@@ -193,7 +193,7 @@ impl<T: Decide> Stretch<T> {
         })
     }
 
-    /// `e` as the sphere reads it, by `round`. `astray` is how far, over `a`,
+    /// `e` as the sphere reads it, by `round`. `turned` is how far, over `a`,
     /// the circle that the area's sum reads stands from `round`. The sum is
     /// of `w − M`, at most `|κ − 1|`, and a strip is held at `max(1, κ)`
     /// ([`Self::slack`]).
@@ -205,12 +205,12 @@ impl<T: Decide> Stretch<T> {
         self,
         e: &LoopEdge<T>,
         round: &Round<T>,
-        astray: T,
+        turned: T,
     ) -> Result<Carried<T>, PropsError> {
         let share = (self.ratio() - T::one()).abs() / self.ratio().max(T::one());
         Ok(Carried {
             edge: self.placed(e, round)?,
-            strip: self.strip(round.stray + share * astray, round.radius, e.t1 - e.t0),
+            strip: self.strip(round.stray + share * turned, round.radius, e.t1 - e.t0),
         })
     }
 

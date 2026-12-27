@@ -6,18 +6,19 @@
 //! or beside each other, whole. Which of the two they are is the
 //! validator's to read, at a vertex of each (`topo`'s `one_region`), and
 //! with this one vertex tells it. Edges of one loop are asked alike, since
-//! a face of one loop has nothing else to be read against. Edges of two loops
-//! that share a vertex meet at it, and refuse.
+//! a face of one loop has nothing else to be read against. Edges of two
+//! loops that share a vertex meet at it, and refuse.
 //!
 //! **How.** Each edge is a circle's arc on the sphere ([`super::carried`]).
 //! Two whose reaches about their middles leave a distance between them are
-//! apart. Otherwise two arcs are apart where a plane has them on its two sides, or one of
-//! them in it and the other on a side. The planes asked are the two arcs'
-//! own circles', and those that stand square to an arc at its two ends, which
-//! part two arcs of one circle. Where none does it, the arcs are halved in turn.
-//! Arcs that are apart are straighter by halves and come to such a plane.
-//! Arcs that meet never do. They refuse where one is seen to pass through the
-//! other, or where they run out of the pairs that are given them.
+//! apart. Otherwise two arcs are apart where a plane has them on its two
+//! sides, or one of them in it and the other on a side. The planes asked are
+//! the two arcs' own circles', and those that stand square to an arc at its
+//! two ends, which part two arcs of one circle. Where none does it, the arcs
+//! are halved in turn. Arcs that are apart are straighter by halves and come
+//! to such a plane. Arcs that meet never do. They refuse where one is seen
+//! to pass through the other, or where they run out of the pairs that are
+//! given them.
 //!
 //! Two edges of a loop that share a vertex are on circles that meet at most
 //! once more, and are asked whether that is on both ([`Stretch::part_once`]).

@@ -971,6 +971,8 @@ fn a_side_in_two_arcs_a_gap_apart_is_held() {
                 lift(s.at.x),
             );
             lp[2].t0 = lp[2].t0 + f(up);
+            // Its other end's vertex is on it, so the gap is the only one.
+            let lp = stated(lp);
             let got = curved_face_loops(&s.surface(), &[&lp], FaceSense::ALONG, band())
                 .unwrap_or_else(|e| panic!("{polar} {by:e}: {e}"))
                 .area;
