@@ -1052,7 +1052,9 @@ pub(super) fn finite_input(image: &super::Pcurve<f64>) -> bool {
         Pcurve::Projected(p) => {
             let (u_off, v_off, v_sign) = p.deck();
             let chart = match *p.chart() {
-                ProjectedChart::Cone { sin, cos, .. } => all(&[sin, cos]),
+                ProjectedChart::Cone {
+                    sin, cos, apex_v, ..
+                } => all(&[sin, cos, apex_v]),
                 ProjectedChart::Torus { major } => major.is_finite(),
                 ProjectedChart::Plane | ProjectedChart::Cylinder | ProjectedChart::Sphere => true,
             };

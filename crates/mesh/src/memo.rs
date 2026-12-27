@@ -1391,10 +1391,16 @@ impl KeyWriter {
                 match *image.chart() {
                     ProjectedChart::Plane => self.u8(0),
                     ProjectedChart::Cylinder => self.u8(1),
-                    ProjectedChart::Cone { sin, cos, nappe } => {
+                    ProjectedChart::Cone {
+                        sin,
+                        cos,
+                        apex_v,
+                        nappe,
+                    } => {
                         self.u8(2);
                         self.f64(sin);
                         self.f64(cos);
+                        self.f64(apex_v);
                         self.u8(match nappe {
                             geom_brep::Nappe::Opening => 0,
                             geom_brep::Nappe::Mirror => 1,
