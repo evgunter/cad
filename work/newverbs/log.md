@@ -861,3 +861,5 @@ The merge cancelled the gate of the merged head, so that head's tests run as two
 - 2026-12-27: PR 11860 asks Ev whether a document may hold its table of threads and whether a formula may read the lengths of a size. The clearances and tolerances of ISO 965-1 have no source yet: one published table disagrees with the formulas as remembered, and the pages that would settle it (cdn.standards.iteh.ai, roymech.co.uk, accu.co.uk) are not open to the lane. None ships until they are.
 
 - 2026-12-27: PR 11786 (a screw read back from STEP) has its fixes in at 10eb0f43da8, and its reviewer reads them. The mesh unit goes out on newverbs/screw-sweep after it, if newverbs/screw-mesh is not allowed by then.
+
+- 2026-12-27: PR 11527 (a wall beside a curved face can be drafted): its second reading is answered at 8173f8e238b, and I read the diff since b2e7e53df. Its first reviewer checks the steps shared with offset by running them, `kept_root` turning back above all; the author merges main. A plate of 166 faces drafts in 0.3 s, where it took 71 s here and 89 s on main.
