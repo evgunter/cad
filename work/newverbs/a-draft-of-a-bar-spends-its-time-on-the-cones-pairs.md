@@ -9,9 +9,9 @@ cost: M
 ---
 
 `topo::draft_faces` drafts a round bar with a hole through it to its closed
-form, and takes minutes over it. Most of that is one kind of pair: the drafted
-cone against each of the hole's two cylinder faces, asked of the clearance
-engine (`embedded`, called at the end of the interference reading in
+form, and takes minutes over it. The largest single part, a quarter to a half,
+is one kind of pair: the drafted cone against each of the hole's two cylinder
+faces, asked of the clearance engine (`embedded`, called at the end of the interference reading in
 `crates/topo/src/draft.rs`). Seconds in the engine, unoptimised, beside
 another suite, of the whole row in `draft_round_walls`
 (`crates/sweep/tests/`):
