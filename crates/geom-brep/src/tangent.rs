@@ -76,7 +76,7 @@ pub struct TangentJet<T: Real> {
 /// **What a tangency is asked of its jet**, each question's margin
 /// spelled here and decided by its readers under their own names: the
 /// edge certifier and the wedge walk of this crate, and `topo`'s contact
-/// table (`topo::boolean::contact_verify`).
+/// table (`topo::contact_verify`).
 impl<T: Real> TangentJet<T> {
     /// **Whether the two surfaces part at second order at the sample**:
     /// `|κ_rel|`, as a sagitta. Positive is jet-determinate, the locus
@@ -336,7 +336,7 @@ impl<T: geom_core::Decide> TangentSpanBounds<T> {
 /// `UnderDetermined`), the tier-3 must-carry enforcement in
 /// `topo::validate` (`TangentNotIntrinsic` is demanded only inside it),
 /// and the declared-contact verifier in
-/// `topo::boolean::contact_verify` (which gates on it before taking any
+/// `topo::contact_verify` (which gates on it before taking any
 /// per-sample verdict). The four read this one predicate, so the set
 /// each gates on is one set. It is a set of (carrier kind, surface
 /// kinds) triples, and a triple inside it is not thereby certifiable: a
