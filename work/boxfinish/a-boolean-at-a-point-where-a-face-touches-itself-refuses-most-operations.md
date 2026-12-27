@@ -2,11 +2,11 @@
 id: a-boolean-at-a-point-where-a-face-touches-itself-refuses-most-operations
 kind: issue
 title: A pair whose corner meets a point where the other's face touches itself refuses four of its six operations
-status: open
+status: dispatched
 opened: 2026-12-27
 priority: P1
 cost: H
-design: true
+branch: boxfinish/the-arcs-of-a-face-at-a-point
 ---
 
 The pose is that of
@@ -83,30 +83,24 @@ the coincident pairs alone, and not the crossing ones.
   `JoinDesync`, `UnpairedLooseEnds` or single cases. Not traced. In seed 925
   nothing crosses at the self-touch, so its cause is elsewhere.
 
-## The question
+## The design
 
-**Does a site of the Boolean belong to a point, with all the corners of both
-solids there, or to a pair of vertices?** What bears on it:
+A site belongs to the point, and holds what the *solid* is there. A face's
+part of it is a set of arcs between real edges: from each ray by which the
+face's boundary leaves the point, counterclockwise to the first ray by which
+any of its edges comes back, at whichever vertex. Here that gives the two arcs
+of 27° and 90°, and the corner of 297° is asked by nobody.
 
-- *Trimming each corner to the face's real part does not by itself keep the pair
-  sound.* In seed 1 (`b` the box x 0.5–1, y 1.25–1.5, z 0.5–1.25), where the
-  operation keeps `a`'s copy of the shared face, the run at P goes from −z to +y. The −z edge is the corner's, the +y edge
-  the other vertex's. Read truly, each pair then holds one crossing, and a pair
-  must hold an even number. The one run has its ends at two vertices of `a`.
-  (Read by hand, and not tried.)
-- *The stars are gathered by point already* (`sectors::PairStars::of`), and then
-  handed out by pair.
-- *The census reads a face over all its holds at the point*
-  (`census::gather`, `census::tangent_sectors`, `link::FaceSector::of_face`):
-  corners, edges run through, and the face's inside, each pass ending at the
-  first incoming ray of any pass. That is the true part of the face. It is one
-  solid's reading, of a body at rest; the Boolean would ask it of each operand
-  in the middle of the operation.
-- *`link::Cone::gathered` is not that reading.* It takes every partner's fan
-  whole, which is how `cone_classes` comes to read `On`.
-- *A site by point would touch* `sectors::pair_search`, `recl`, `vtxfac`, the
-  fates' corners (`fate`), `insert::reconcile_shared` (whose premise, that the
-  other operand's curves at a point are disjoint, is stated of pairs), and the
-  join's pairing of ends, which takes a run's two ends at one pair.
-- The [names' row](a-substitution-row-names-a-kept-face-the-dropped-one-does-not-meet.md)
-  asks the same question, and falls out of either answer.
+The design is decided: `probe/briefs/design/what-a-point-holds-decision.md` on
+`boxfinish/briefs` at 606c565d19e, with the two designers' reports beside it.
+
+This row is its steps 1 and 2: the arc, the table by which two arcs meet, and
+those arcs in `recl`, `cone_classes` and `pair_search`. The rest has rows:
+[corners that the kernel cuts](a-corner-is-divided-by-a-direction-that-the-kernel-draws.md),
+[a run between two vertices](a-run-between-two-vertices-at-one-point-is-refused.md),
+[the check at rest](the-check-at-rest-cuts-a-point-by-directions-of-its-own.md),
+[the record](what-two-solids-share-at-a-point-is-recorded-sign-by-sign.md).
+
+**Done when** the 71 that the trial leaves are each cured or have a row, the
+3,588 documents without such a face answer as before, to the byte, and a run
+between two vertices refuses as a typed limit.
