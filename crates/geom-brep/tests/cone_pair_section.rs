@@ -3415,3 +3415,45 @@ fn a_carried_loop_winds_as_its_claim_on_both_carriers() {
         }
     }
 }
+
+/// **An arc of a crossing carries its node's ray in either order of the
+/// pair**: the cone of half-angle `atan ½` and a rod of radius 0.2 along `z`,
+/// tangent to it from inside at five distances down its side, at ε 1e-9. Beside
+/// the node the walls are nearly tangent, and a state settled on both stands
+/// off the arcs by its rounding over their sine: `6e-10` at `3e-8` from it.
+///
+/// Mutant: the samples halved there as if that were the cubic's miss
+/// (`placed_to` in `ssi::refine` read as zero). One arc's end tangent turns
+/// 0.2 rad off its ray, and the rod first at `2.002` down refuses as a desync.
+#[test]
+fn a_crossings_arcs_carry_their_nodes_rays_in_either_order() {
+    let band = Band::linear_at(Tol::witness(), 1e-9).unwrap();
+    let apex = p(0.0, 2.0, 0.0);
+    // The frames' directions round the axes are the pose's own.
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(apex, -Vec3::unit_y(), Vec3::unit_x()),
+        geom::ConeSlope::fixture_half_angle(0.5f64.atan()),
+    ));
+    let normal = Vec3::new(1.0, 0.5, 0.0).normalize();
+    for down in [1.0, 1.7, 1.99, 1.999, 2.002] {
+        let at = apex + Vec3::new(0.5 * down, -down, 0.0);
+        let rod = Surface::Cylinder {
+            frame: geom::Frame::new(at - normal * 0.2, Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(0.2, Tol::witness()),
+        };
+        for (order, a, b) in [
+            ("the cone first", &cone, &rod),
+            ("the rod first", &rod, &cone),
+        ] {
+            let what = format!("{down} down, {order}");
+            let region = ExtentBall::fixture(p(0.5, 0.5, 0.0), 2.0);
+            let read = geom_brep::pair_section(a, b, Some(region), None::<geom_core::NoLane>, band);
+            let Ok(SectionRead::Built(section)) = read else {
+                panic!("{what}: {read:?}")
+            };
+            assert_eq!(section.nodes().len(), 1, "{what}: its node");
+            (section.carry(Some(SsiLane::marched()), band))
+                .unwrap_or_else(|e| panic!("{what}: the carry refused: {e:?}"));
+        }
+    }
+}

@@ -491,8 +491,7 @@ fn net2_rate_box<T: SpanLocate>(
         return Err(NoSpeedBound::OutsideDomain);
     }
     // A point is a span whose bracket's two ends are one number; a span
-    // one ulp wide is a stretch, read by `net_rate` as wide as its
-    // difference quotient makes it.
+    // one ulp wide is a stretch, read by `net_rate`.
     if a == b {
         let [u, v] = point_rate(image.knot_values(), a, side, |t, side| {
             let d = image.ders1_from(t, side).1;
