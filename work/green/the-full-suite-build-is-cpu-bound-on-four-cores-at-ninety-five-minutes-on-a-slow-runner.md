@@ -139,9 +139,12 @@ PR 11699 (VIGIL) takes work off it and moves the limit:
 
 - The archive is built with `--tests`, so the workspace's 24 examples, at
   opt-level 2, are gone from it. They were 13 to 15% of the rustc processes
-  sampled on those four nights. The critical path above holds no example, so the
-  wall time saved is less than that share or equal to it; the side by side run
-  is on the PR.
+  sampled on those four nights. Side by side at one commit (run 51991841878, one run
+  each, on two machines), the build took 162 min with them and 168 without. The
+  second machine was slower: the 64 longest units that both built took 514
+  unit-minutes on the first and 603 on the second. At one speed that is 162
+  against 143. The examples were 86 unit-minutes. Both list the same 32,921
+  tests.
 - The limit goes from 200 to 240 minutes, so the title's 120 is two limits old.
 
 The critical path is what is left, as before: `editor-core`'s lib, then its
