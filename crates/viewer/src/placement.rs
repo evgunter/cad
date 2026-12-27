@@ -1956,7 +1956,7 @@ impl Shape {
         let adjective = self.carrier.map(|carrier| match carrier {
             pose::Carrier::Surface(kind) => match kind {
                 S::Plane => "flat",
-                S::Cylinder => "cylindrical",
+                S::Cylinder | S::EllipticCylinder => "cylindrical",
                 S::Cone => "conical",
                 S::Sphere => "spherical",
                 S::Spheroid => "spheroidal",
@@ -7534,13 +7534,23 @@ mod side_tests {
 
         /// How a mate of `kind` reads `shape`, `None` where it does not.
         fn reads(kind: VarKind, shape: Shape) -> Option<HowRead> {
-            let turned = [S::Cylinder, S::Cone, S::Spheroid, S::Torus, S::Spindle]
-                .map(face)
-                .contains(&shape);
+            let turned = [
+                S::Cylinder,
+                S::EllipticCylinder,
+                S::Cone,
+                S::Spheroid,
+                S::Torus,
+                S::Spindle,
+            ]
+            .map(face)
+            .contains(&shape);
             let centred = [S::Cone, S::Sphere, S::Spheroid, S::Torus, S::Spindle]
                 .map(face)
                 .contains(&shape);
-            let ringed = turned && shape != face(S::Cylinder);
+            let ringed = turned
+                && ![S::Cylinder, S::EllipticCylinder]
+                    .map(face)
+                    .contains(&shape);
             let circle = shape == edge(C::Circle);
             let round = circle || shape == edge(C::Ellipse);
             let lined = round || shape == edge(C::Line) || shape == EDGE;
@@ -7613,7 +7623,9 @@ mod side_tests {
                 None if shape == EDGE => ("edge", "edges"),
                 None => ("vertex", "vertices"),
                 Some(Surface(S::Plane)) => ("flat face", "flat faces"),
-                Some(Surface(S::Cylinder)) => ("cylindrical face", "cylindrical faces"),
+                Some(Surface(S::Cylinder | S::EllipticCylinder)) => {
+                    ("cylindrical face", "cylindrical faces")
+                }
                 Some(Surface(S::Cone)) => ("conical face", "conical faces"),
                 Some(Surface(S::Sphere)) => ("spherical face", "spherical faces"),
                 Some(Surface(S::Spheroid)) => ("spheroidal face", "spheroidal faces"),

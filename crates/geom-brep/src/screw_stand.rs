@@ -117,7 +117,7 @@ pub struct ScrewColumn<T> {
 /// **How the whole of `wall`, a screw's, stands to the whole of `other`**
 /// (module docs). `None` where `wall` is no screw's wall, and
 /// [`ScrewStand::Untold`] for a surface that is neither a plane nor a
-/// cylinder. Each reader of a pair asks this anew: the operands' surfaces
+/// round cylinder. Each reader of a pair asks this anew: the operands' surfaces
 /// are the same ones at every stage, the reading costs a few numbers, and an
 /// answer carried from the gate would have to follow faces that a cut
 /// divides.
@@ -156,6 +156,7 @@ pub fn screw_stand<T: Decide>(
         | Surface::Spheroid { .. }
         | Surface::Torus { .. }
         | Surface::Spindle { .. }
+        | Surface::EllipticCylinder { .. }
         | Surface::Nurbs(_)
         | Surface::Approx(_) => Ok(ScrewStand::Untold),
     })
