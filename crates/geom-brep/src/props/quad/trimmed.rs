@@ -2374,6 +2374,8 @@ struct Arcs {
     /// What lies between the arcs read and their pieces, each area times
     /// `sup|f|` over a box that holds both.
     beside: f64,
+    /// The part of that which finer pieces narrow ([`Arc::rounding`]).
+    narrows: f64,
     /// The work past [`W_ARC`] a piece.
     past: usize,
 }
@@ -2384,6 +2386,7 @@ impl Arcs {
         Self {
             read: Vec::new(),
             beside: 0.0,
+            narrows: 0.0,
             past: 0,
         }
     }
@@ -2406,6 +2409,9 @@ impl Arcs {
                 let beside = arc.beside * chart.flux(over.0, over.1).mag();
                 beside.is_finite().then(|| {
                     out.beside += beside;
+                    if !arc.rounding {
+                        out.narrows += beside;
+                    }
                     read
                 })
             });
@@ -2420,11 +2426,13 @@ impl Arcs {
     }
 
     /// What the flux pays between the pieces and what was read for them: the
-    /// arcs', and the lunes of the cells that took their chords.
-    fn lunes(&self, cells: &[TrimCell]) -> f64 {
-        (cells.iter().enumerate())
+    /// arcs', and the lunes of the cells that took their chords; and the part
+    /// of it that finer pieces narrow.
+    fn lunes(&self, cells: &[TrimCell]) -> (f64, f64) {
+        let lunes = (cells.iter().enumerate())
             .filter(|(k, _)| self.of_cell(*k).is_none())
-            .fold(self.beside, |sum, (_, c)| sum + c.lune_f)
+            .fold(0.0, |sum, (_, c)| sum + c.lune_f);
+        (self.beside + lunes, self.narrows + lunes)
     }
 }
 
@@ -3600,7 +3608,7 @@ fn trimmed_rounds<T: Decide>(
             },
             (&along, &arcs),
         );
-        let lune_f = arcs.lunes(&poly.cells);
+        let (lune_f, narrows) = arcs.lunes(&poly.cells);
         // **Two of the terms below and one inside `chord_polygon_flux`
         // are not independently guarded, and saying so is cheaper than
         // implying they are.** The GAP term is guarded where its lever
@@ -3648,7 +3656,8 @@ fn trimmed_rounds<T: Decide>(
         };
         let area = face_area.area;
         let bounds = FaceCutBounds { flux, area };
-        // The lunes, widening the flux both ways, and the composite
+        // The lunes and what lies beside the arcs, each widening the flux both
+        // ways, and the composite
         // arm's remainders are the part of its width a later round
         // removes; the vertex, sliver, gap and envelope pads are not.
         // The perimeter the extent gate levers by is the DOOR's,
@@ -3660,7 +3669,7 @@ fn trimmed_rounds<T: Decide>(
         let (stop, accepted) = run.ask(
             round,
             bounds,
-            2.0 * lune_f + remainder,
+            2.0 * narrows + remainder,
             AreaRounds::Held,
             accept,
             || face_extent::<T>(area, perimeter, band),
@@ -4316,6 +4325,8 @@ fn climb_area(
 }
 
 #[cfg(test)]
+mod arc_rows;
+#[cfg(test)]
 mod corner_rows;
 #[cfg(test)]
 mod iso_rows;
@@ -4764,7 +4775,7 @@ mod tests {
 
     /// One exact chord of a trim polygon (an iso image's class):
     /// endpoints by structure, no arc, no lune.
-    fn iso(a: (f64, f64), b: (f64, f64)) -> TrimChord {
+    pub(super) fn iso(a: (f64, f64), b: (f64, f64)) -> TrimChord {
         TrimChord {
             a: (pt(a.0), pt(a.1)),
             b: (pt(b.0), pt(b.1)),
@@ -6019,7 +6030,7 @@ mod tests {
     /// Duffy-mapped 14 × 14 Gauss–Legendre rule on nodes found here.
     /// Nothing in it is the lane's: no `PatchGrid`, no Green form, no
     /// Newton–Cotes.
-    mod reference {
+    pub(super) mod reference {
         use super::RVec3;
 
         /// `N_{i,p}(t)` and its derivative, by the recursion with
@@ -6066,21 +6077,21 @@ mod tests {
         }
 
         /// A tensor B-spline chart, row-major in `u`.
-        pub(super) struct Chart {
-            pub(super) ku: Vec<f64>,
-            pub(super) kv: Vec<f64>,
-            pub(super) pu: usize,
-            pub(super) pv: usize,
-            pub(super) control: Vec<[f64; 3]>,
+        pub(in super::super) struct Chart {
+            pub(in super::super) ku: Vec<f64>,
+            pub(in super::super) kv: Vec<f64>,
+            pub(in super::super) pu: usize,
+            pub(in super::super) pv: usize,
+            pub(in super::super) control: Vec<[f64; 3]>,
             /// One weight per control point: the chart is `A/w`.
-            pub(super) weights: Vec<f64>,
+            pub(in super::super) weights: Vec<f64>,
         }
 
         impl Chart {
             /// `(S, S_u, S_v)` at an interior point of a knot cell: the
             /// homogeneous sums `A`, `A_u`, `A_v` and `w`, `w_u`, `w_v`,
             /// then `S = A/w` by the quotient rule.
-            pub(super) fn jet(&self, u: f64, v: f64) -> [[f64; 3]; 3] {
+            pub(in super::super) fn jet(&self, u: f64, v: f64) -> [[f64; 3]; 3] {
                 let (nu, nv) = (self.ku.len() - self.pu - 1, self.kv.len() - self.pv - 1);
                 let (mut s, mut su, mut sv) = ([0.0; 3], [0.0; 3], [0.0; 3]);
                 let (mut w, mut wu, mut wv) = (0.0, 0.0, 0.0);
@@ -6114,7 +6125,7 @@ mod tests {
             }
 
             /// `(f, g) = (⟨S, S_u×S_v⟩, |S_u×S_v|)` at an interior point.
-            pub(super) fn fg(&self, u: f64, v: f64) -> (f64, f64) {
+            pub(in super::super) fn fg(&self, u: f64, v: f64) -> (f64, f64) {
                 let [s, su, sv] = self.jet(u, v);
                 let n = [
                     su[1] * sv[2] - su[2] * sv[1],
@@ -6132,7 +6143,7 @@ mod tests {
             }
 
             /// The lane's net, bracketed.
-            pub(super) fn net(&self) -> Vec<RVec3> {
+            pub(in super::super) fn net(&self) -> Vec<RVec3> {
                 self.control.iter().map(|c| c.map(super::pt)).collect()
             }
         }
@@ -6177,7 +6188,7 @@ mod tests {
         /// smooth piece. Read at two `sub`s, the drift between them sees
         /// both directions' resolution: the integrand is rational in `v`
         /// as well as `u` once the weights vary along `v`.
-        pub(super) fn region(
+        pub(in super::super) fn region(
             chart: &Chart,
             (ua, ub): (f64, f64),
             lo: &dyn Fn(f64) -> f64,
@@ -6287,7 +6298,7 @@ mod tests {
         }
 
         /// `∫∫ f` over the convex, counter-clockwise polygon `poly`.
-        pub(super) fn flux(chart: &Chart, poly: &[(f64, f64)]) -> f64 {
+        pub(in super::super) fn flux(chart: &Chart, poly: &[(f64, f64)]) -> f64 {
             let rule = gauss(14);
             let cells = |k: &[f64]| -> Vec<(f64, f64)> {
                 k.windows(2)
@@ -8695,7 +8706,7 @@ mod tests {
     /// The curved net of `curved_chart` at bidegree `(pu, pv)` over the
     /// interior knots `iu`, `iv`, as a reference chart whose weight at
     /// control point `(i, j)` is `weight(i, j)`.
-    fn curved_rational(
+    pub(super) fn curved_rational(
         (pu, pv): (usize, usize),
         (iu, iv): (&[f64], &[f64]),
         weight: &dyn Fn(usize, usize) -> f64,
@@ -8725,7 +8736,7 @@ mod tests {
     }
 
     /// The lane's net of a reference chart.
-    fn net_of(chart: &reference::Chart) -> (KnotVector, KnotVector, Vec<RVec3>) {
+    pub(super) fn net_of(chart: &reference::Chart) -> (KnotVector, KnotVector, Vec<RVec3>) {
         (
             KnotVector::clamped(chart.ku.clone(), chart.pu).unwrap(),
             KnotVector::clamped(chart.kv.clone(), chart.pv).unwrap(),

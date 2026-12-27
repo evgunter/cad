@@ -50,7 +50,7 @@
 use core::cell::OnceCell;
 
 use geom_core::interval::certification::Certification;
-use geom_core::interval::{Interval, certified_hi, certified_lo};
+use geom_core::interval::{Interval, certified_hi, certified_lo, max_bound};
 use geom_core::spline::KnotVector;
 use geom_core::spline::derivative::grid_product;
 use geom_core::spline::pieces::binomials;
@@ -416,6 +416,9 @@ pub(super) struct Arc {
     pub(super) v: Vec<f64>,
     /// The chart area between it and the piece.
     pub(super) beside: f64,
+    /// Whether that area is the rounding of the numbers that state the two,
+    /// as where the piece is one polynomial: finer pieces take none of it off.
+    pub(super) rounding: bool,
 }
 
 impl Arc {
@@ -464,14 +467,21 @@ impl Arc {
                 .iter()
                 .fold(pt(0.0), |m, x| Interval::hull(m, pt(x.mag())));
             let own: Vec<Interval> = row.iter().map(|&x| pt(x)).collect();
-            (row, most, variation(&own), variation(&off))
+            let size = row.iter().fold(0.0, |m, x| max_bound(m, x.abs()));
+            (row, most, variation(&own), variation(&off), size)
         };
-        let (u, e_u, var_u, var_e_u) = axis(|p| p.0, (a.0, b.0));
-        let (v, e_v, var_v, var_e_v) = axis(|p| p.1, (a.1, b.1));
+        let (u, e_u, var_u, var_e_u, size_u) = axis(|p| p.0, (a.0, b.0));
+        let (v, e_v, var_v, var_e_v, size_v) = axis(|p| p.1, (a.1, b.1));
         let half = pt(0.5);
         let beside =
             certified_hi(e_v * var_u + e_u * var_v + (e_v * var_e_u + e_u * var_e_v) * half);
-        beside.is_finite().then_some(Self { u, v, beside })
+        let all = certified_hi(pt(size_v) * var_u + pt(size_u) * var_v);
+        beside.is_finite().then_some(Self {
+            u,
+            v,
+            beside,
+            rounding: beside <= SETTLED * all,
+        })
     }
 }
 
@@ -544,4 +554,78 @@ fn bernstein_through(through: &[f64]) -> Vec<f64> {
         out[i + 1] = (rows[i][n] - known) / rows[i][i];
     }
     out
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    /// `∫ v du` along the curve of Bernstein rows, exactly but for rounding.
+    fn under(u: &[f64], v: &[f64]) -> f64 {
+        let n = 4000;
+        let value = |row: &[f64], s: f64| {
+            let mut c = row.to_vec();
+            while c.len() > 1 {
+                c = c.windows(2).map(|w| w[0] + (w[1] - w[0]) * s).collect();
+            }
+            c[0]
+        };
+        // Simpson's rule on `v` by `u`'s steps.
+        (0..n)
+            .map(|k| {
+                let at = |x: f64| (f64::from(k) + x) / f64::from(n);
+                let (a, m, b) = (at(0.0), at(0.5), at(1.0));
+                let [ua, um, ub] = [a, m, b].map(|s| value(u, s));
+                let [va, vm, vb] = [a, m, b].map(|s| value(v, s));
+                let (d0, d1) = (4.0 * um - 3.0 * ua - ub, 3.0 * ub - 4.0 * um + ua);
+                (va * d0 + 2.0 * vm * (ub - ua) + vb * d1) / 6.0
+            })
+            .sum()
+    }
+
+    /// **What lies between a piece and its arc is bounded**: the difference of
+    /// their `∫ v du`, less the ends' connectors, on cubics of three and four
+    /// spans; and a piece of one span is its arc. Red where a term of the bound is dropped, and where
+    /// the arc's control points are read at other knots.
+    #[test]
+    fn an_arcs_bound_holds_what_lies_beside_it() {
+        for spans in [1usize, 3, 4] {
+            #[allow(clippy::cast_precision_loss)]
+            let inner: Vec<f64> = (1..spans)
+                .map(|i| (i as f64 / spans as f64).powf(1.3))
+                .collect();
+            let mut knots = vec![0.0; 4];
+            knots.extend(&inner);
+            knots.extend([1.0; 4]);
+            let kv = KnotVector::clamped(knots.clone(), 3).unwrap();
+            for bend in [0.02, 0.3] {
+                #[allow(clippy::cast_precision_loss)]
+                let control: Vec<(f64, f64)> = (0..spans + 3)
+                    .map(|i| {
+                        let x = i as f64 / (spans + 2) as f64;
+                        (x + bend * (5.0 * x).sin(), 0.4 + bend * (9.0 * x).cos())
+                    })
+                    .collect();
+                let held: Vec<_> = control.iter().map(|&(u, v)| (pt(u), pt(v))).collect();
+                let ends = (control[0], control[control.len() - 1]);
+                let arc = Arc::beside(&knots, &held, ends).unwrap();
+                let axis = |of: fn(&(f64, f64)) -> f64| {
+                    let row: Vec<Interval> = control.iter().map(|p| pt(of(p))).collect();
+                    let spans = kv.with_coeffs(&row).unwrap().bernstein_spans(&[]);
+                    let rows = spans.spans().iter();
+                    rows.map(|r| r.iter().map(|&x| mid(x)).collect::<Vec<_>>())
+                        .collect::<Vec<_>>()
+                };
+                let own: f64 = (axis(|p| p.0).iter().zip(&axis(|p| p.1)))
+                    .map(|(u, v)| under(u, v))
+                    .sum();
+                let off = (own - under(&arc.u, &arc.v)).abs();
+                let what = format!("{spans} spans, bend {bend}: {off:e} in {:e}", arc.beside);
+                assert!(off <= arc.beside + 1e-14, "{what}");
+                assert!(spans > 1 || arc.beside <= 1e-14, "{what}");
+                assert_eq!(arc.rounding, spans == 1, "{what}");
+            }
+        }
+    }
 }
