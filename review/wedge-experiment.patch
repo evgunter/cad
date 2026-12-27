@@ -1,0 +1,109 @@
+The wedge experiment of PR 11325's second review, against c094458ded0. Not for merging:
+RIM_WEDGE=log prints each pair's sides, RIM_WEDGE=rule makes rim_closes false for two
+faces unless each pair reads disjoint, and RIM_MUT switches the review's mutants.
+
+diff --git a/crates/geom-brep/src/props/quad/rotational/torus_cover.rs b/crates/geom-brep/src/props/quad/rotational/torus_cover.rs
+index 1e0e50859d..b75d8d00ec 100644
+--- a/crates/geom-brep/src/props/quad/rotational/torus_cover.rs
++++ b/crates/geom-brep/src/props/quad/rotational/torus_cover.rs
+@@ -364,7 +364,12 @@ fn told(
+                     let times = sum / whole;
+                     let one = [lo_or_refuse(times), hi_or_refuse(times)];
+                     let nearest = one.iter().all(|end| end.round() == count);
+-                    (nearest && claims.iter().all(Option::is_some) && closes()).then_some(count)
++                    let mutant = std::env::var("RIM_MUT").unwrap_or_default();
++                    if mutant == "once" && count > 0.0 {
++                        return Ok(Told::Cover(SeamCover::claimed(count_of(count, areas.len()))));
++                    }
++                    let faces = mutant == "faces" || claims.iter().all(Option::is_some);
++                    ((nearest || mutant == "nearest") && faces && closes()).then_some(count)
+                 }
+             },
+             // Nothing says a side, so the sum has to hold one whole count.
+diff --git a/crates/topo/src/census.rs b/crates/topo/src/census.rs
+index 7bb86bd2b7..39b84ccf73 100644
+--- a/crates/topo/src/census.rs
++++ b/crates/topo/src/census.rs
+@@ -35045,3 +35045,15 @@ fn one_plane_record_is_one_surface_key() {
+         "one plane, two records"
+     );
+ }
++
++/// Review: what the two edges' wedges say along the run they share: `None`
++/// where they share none that reads, `Some(None)` disjoint.
++pub(crate) fn rim_run_sides<T: geom::StoresFoot>(
++    body: &Body<T>,
++    a: EdgeKey,
++    b: EdgeKey,
++    band: Band,
++) -> Option<Option<ValidationError>> {
++    let met = one_curve(curved_meeting(body, a, b, band))?;
++    Some(curved_overlap_sides(body, (a, b), &met, band))
++}
+diff --git a/crates/topo/src/lib.rs b/crates/topo/src/lib.rs
+index 4ffeff0a6f..9f748db952 100644
+--- a/crates/topo/src/lib.rs
++++ b/crates/topo/src/lib.rs
+@@ -995,6 +995,7 @@ pub mod test_support {
+     ///
+     /// As [`crate::mass_properties`].
+     pub use crate::props::raw_door::measure_body as measure_unvalidated;
++    pub use crate::props::rim_closes;
+ 
+     pub use crate::props::raw_door::question_work;
+ 
+diff --git a/crates/topo/src/props.rs b/crates/topo/src/props.rs
+index 61d887e26a..a003b1100c 100644
+--- a/crates/topo/src/props.rs
++++ b/crates/topo/src/props.rs
+@@ -7733,7 +7733,21 @@ fn torus_region_cover<T: AtRestPolicy>(
+ /// own way. Then nothing lies between the rim's sides, and the region is a
+ /// whole surface. `false` too where a pair of the rim's edges, or how far one
+ /// runs along the rest, is not decided.
+-fn rim_closes<T: geom::StoresFoot>(body: &Body<T>, members: &[FaceKey], band: Band) -> bool {
++/// Review copy.
++pub fn rim_closes<T: geom::StoresFoot>(body: &Body<T>, members: &[FaceKey], band: Band) -> bool {
++    let started = std::time::Instant::now();
++    let said = rim_closes_in(body, members, band);
++    if std::env::var("RIM_TIME").is_ok() {
++        println!("RIM {said} in {:?}", started.elapsed());
++    }
++    said
++}
++
++fn rim_closes_in<T: geom::StoresFoot>(body: &Body<T>, members: &[FaceKey], band: Band) -> bool {
++    let mutant = std::env::var("RIM_MUT").unwrap_or_default();
++    if mutant == "true" {
++        return true;
++    }
+     use crate::census::{MeetingAsked, edge_span, meet_unlogged, runs_along_whole};
+     use crate::{entity::EntityId, live::proven};
+     use geom_brep::curve_pair::Sense;
+@@ -7765,12 +7779,26 @@ fn rim_closes<T: geom::StoresFoot>(body: &Body<T>, members: &[FaceKey], band: Ba
+             match meet_unlogged(&a, &b, MeetingAsked::Whether, band) {
+                 Ok(met) if !met.shares_a_run() => {}
+                 Ok(met) if (forward == runs) == (met.shared == Some(Sense::Opposite)) => {
++                    if let Ok(how) = std::env::var("RIM_WEDGE") {
++                        let read = crate::census::rim_run_sides(body, *edge, *other, band);
++                        let word = match &read {
++                            None => "NOT READ".to_string(),
++                            Some(None) => "disjoint".to_string(),
++                            Some(Some(e)) => format!("{e:?}").chars().take(170).collect(),
++                        };
++                        println!("WEDGE {edge:?} {other:?} {word}");
++                        if how == "rule" && members.len() == 2 && !matches!(read, Some(None)) {
++                            return false;
++                        }
++                    }
+                     back.push(*other);
+                 }
++                Ok(_) if mutant == "ownway" => {}
++                Err(_) if mutant == "undecided" => {}
+                 Ok(_) | Err(_) => return false,
+             }
+         }
+-        !back.is_empty() && runs_along_whole(body, *edge, &back, band)
++        !back.is_empty() && (mutant == "whole" || runs_along_whole(body, *edge, &back, band))
+     })
+ }
+ 
