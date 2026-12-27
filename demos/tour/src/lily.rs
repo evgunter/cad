@@ -1315,8 +1315,9 @@ impl<S: Scalar> Piece<S> {
     }
 }
 
-/// The BUD's globe radius and truncation height — much smaller than
-/// the open flower's, because a bud is mostly taper.
+/// The BUD's globe radius, and the height above its centre at which the
+/// globe is truncated, before [`BUD_STRETCH`] — much smaller than the
+/// open flower's, because a bud is mostly taper.
 const BUD_GLOBE: f64 = 0.125;
 /// See [`BUD_GLOBE`].
 pub const BUD_TOP: f64 = 0.113;
@@ -1549,8 +1550,9 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
          The lantern is a sphere zone with a conical mouth and a NECK cone \
          cut at the arch tube's own radius — its rim IS that tube's \
          terminal meridian circle, so flower and stem meet on one shared \
-         circle. The bud is a PARTIAL revolve of that same meridian and two \
-         copies turned round the bud's axis. The two short leaves are one \
+         circle. The bud is a PARTIAL revolve of that same meridian, its \
+         belly stretched into an ovoid, and two copies turned round the \
+         bud's axis. The two short leaves are one \
          lanceolate section — two arcs meeting at the margins — SWEPT along \
          a circular arc, and its mirror image. The long leaf and the three \
          sepals are LOFTED on the same section, because they taper AND \
@@ -1560,8 +1562,8 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
          sepals stand TANGENT to the globe: the stand-off is the section's \
          own keel, and no point of any sepal's section rims is inside the \
          sphere. The lofted blades are fitted skins; everything else is \
-         torus, sphere, cylinder, cone and plane exactly, parameters \
-         included.",
+         torus, sphere, spheroid, cylinder, cone and plane exactly, \
+         parameters included.",
         pieces.len()
     );
     vec![TourStop {
@@ -1571,9 +1573,9 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         story: "a nodding yellow fairy lantern — a brown rootstock (the \
                 corm unioned with the stem's foot through its socket), \
                 arching stem, a closed globular lantern with three spreading sepals tangent to the \
-                globe, a bud of three nested pre-tepals on a tripod of axes, \
+                globe, an ovoid bud of three nested pre-tepals on a tripod of axes, \
                 one long tapering twisted basal leaf and two shorter \
-                untapered ones, a pair mirrored across the stem; torus/sphere/cylinder/cone/plane exact to the stored \
+                untapered ones, a pair mirrored across the stem; torus/sphere/spheroid/cylinder/cone/plane exact to the stored \
                 parameter, the tapering blades skinned",
         ops: "revolve(Full) bored corm + extrude three-arc foot -> union (the \
               rootstock); Turtle-walked G1 arc chain -> tube_along_arc(world centre/axis/ \

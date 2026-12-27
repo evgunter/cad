@@ -953,10 +953,9 @@ pub(crate) mod review_probes {
         // bodies that this scene does not join, so one solid passing
         // through another is not a condition any operation here could
         // refuse. It is the SCENE's invariant, so the scene tests it.
-        // A sepal at angle zero round the flower's axis would point almost
-        // exactly at the bud, and at 1.05 m reach 0.027 m inside it. The
-        // half turn at which `plant` places the first one is what keeps
-        // all three clear, and this reds without it.
+        // It holds the sepals' vertices outside each segment's belly, and
+        // says nothing of a blade between its vertices or of the cone
+        // below the belly. The shipped pose clears it by about a metre.
         for seg in ["lily_bud_a", "lily_bud_b", "lily_bud_c"] {
             let (centre, axis, [across, along]) = ovoid_of(body(&ps, seg));
             for name in ["lily_sepal_a", "lily_sepal_b", "lily_sepal_c"] {
@@ -976,13 +975,13 @@ pub(crate) mod review_probes {
 
     /// The bud's TRIPOD, read off the three segments' stored spheroids.
     ///
-    /// Three claims, none re-derived from the construction code: each
-    /// segment's axis makes the authored `tilt` with the bud's own;
-    /// the three are spaced a third of a turn apart around it; and all
-    /// three pass through the one attachment point, which is what
-    /// makes the tips splay rather than the bellies. The attachment is
-    /// derived from stored data alone — the ovoid's centre sits `top`,
-    /// stretched, along the segment's own axis from it.
+    /// Each belly is the authored ovoid. Then three claims, none re-derived
+    /// from the construction code: each segment's axis makes the authored
+    /// `tilt` with the bud's own; the three are spaced a third of a turn
+    /// apart around it; and all three pass through the one attachment
+    /// point, which is what makes the tips splay rather than the bellies.
+    /// The attachment is derived from stored data alone — the ovoid's
+    /// centre sits `top`, stretched, along the segment's own axis from it.
     #[test]
     fn the_buds_three_axes_form_the_authored_tripod() {
         let ps = pieces();
@@ -990,7 +989,12 @@ pub(crate) mod review_probes {
         let segs: Vec<(Point3<f64>, Vec3<f64>)> = ["lily_bud_a", "lily_bud_b", "lily_bud_c"]
             .into_iter()
             .map(|n| {
-                let (center, axis, _) = ovoid_of(body(&ps, n));
+                let (center, axis, [across, along]) = ovoid_of(body(&ps, n));
+                assert!(
+                    (across - 0.125).abs() < 1e-15 && (along - 0.1875).abs() < 1e-15,
+                    "{n}: radii {across} across and {along} along, wanted a globe of \
+                     0.125 stretched by 1.5"
+                );
                 // Stored axes may point either way along the line;
                 // orient them all into the bud.
                 let a = if axis.dot(bud_axis) < 0.0 {

@@ -59,14 +59,17 @@ axes along it, revolves to a spheroid. The lily's bud is built from one
 
 - a plane's cut
   (`work/ovoid/a-plane-cuts-a-spheroid-by-pulling-the-plane-back-through-the-stretch.md`);
-- an offset, a blend, and a section with a curved face
+- an offset (so a shell), a blend, and a section with a curved face
   (`work/ovoid/a-spheroid-face-has-no-offset-blend-or-section-with-a-curved-face.md`);
 - the volume and area of a face with a hole
   (`work/ovoid/a-spheroid-face-with-a-hole-has-no-measure.md`);
 - reading one back from STEP, which export writes
   (`work/exch/a-surface-of-revolution-is-refused-at-import.md`);
-- the wall of an ellipse arc that is off the axis or tilted to it
-  (`work/splinewall/the-revolve-mints-the-exact-nurbs-wall-where-no-kind-fits.md`).
+- the wall of an ellipse arc that is no spheroid: revolved off the axis
+  or tilted to it
+  (`work/splinewall/the-revolve-mints-the-exact-nurbs-wall-where-no-kind-fits.md`),
+  or extruded, lofted or swept
+  (`work/splinewall/extrude-loft-and-sweep-mint-the-wall-of-an-ellipse-or-spline-segment.md`).
 
 **Mass properties, meshing and export** each refuse where they cannot
 certify, on their own pages.
