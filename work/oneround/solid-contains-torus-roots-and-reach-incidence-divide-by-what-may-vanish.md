@@ -2,12 +2,14 @@
 id: solid-contains-torus-roots-and-reach-incidence-divide-by-what-may-vanish
 kind: issue
 title: Two rounding charges in solid_contain cover quotients the admission floor does not: a torus root over its vanishing incidence, and a reach's incidence over a carrier's least radius
-status: dispatched
+status: closed
 opened: 2026-12-24
 priority: P1
 cost: H
 parent: site-rounding-charges-owed-a-re-posing
 branch: oneround/solid-contain-quotients
+closed: 2026-12-27
+pr: 11880
 ---
 
 
