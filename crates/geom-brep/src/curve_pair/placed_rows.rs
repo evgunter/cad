@@ -209,9 +209,10 @@ fn crossed_at_a_fifth(eta: f64, eps: f64) -> f64 {
     geom::carrier_speed::speed_range(&slow).0.get()
 }
 
-/// **A crossing at a spline's crease refuses, though it is one point**:
-/// the curvature has no bound across the crease, so no closest pair is
-/// proved (`work/onecopy/a-crossing-at-a-splines-crease-refuses-on-its-spread.md`).
+/// **A crossing at a spline's crease refuses where the crease bends by more than
+/// the angle bears, though it is one point**: the tangent's jump leaves the bound no
+/// divisor, so no closest pair is proved
+/// (`work/onecopy/a-crossing-at-a-splines-crease-refuses-on-its-spread.md`).
 /// The crease of a quadratic at `(0, −0.3)`, and a straight spline through it
 /// at a wide angle to both sides. A coverage witness of that row: answering
 /// it is right.

@@ -22,6 +22,8 @@ test_utils::gated_to![
     "crates/geom-brep/src/curve_pair.rs",
 ];
 
+use std::collections::BTreeSet;
+
 use geom::{Curve3, NurbsCurve3};
 use geom_core::spline::KnotVector;
 use geom_core::{Band, Point3, Tol, UnitVec3, Vec3};
@@ -675,4 +677,221 @@ fn a_meeting_beside_an_endless_splines_seam_is_on_the_spline() {
         }
     }
     assert!(listed > 200, "meetings listed: {listed}");
+}
+
+/// A closed oval of two cubic arcs that run on into each other smoothly, at a
+/// knot of full multiplicity at the parameter 1, and at the seam. The corner at
+/// `from` starts it: 0 has the origin at the seam, and 1 at the knot.
+fn oval<T: geom::StoresFoot>(from: usize) -> Curve3<T> {
+    let halves = [
+        [[0.0, 0.0], [0.9, 0.0], [1.1, 0.8]],
+        [[0.1, 0.8], [-0.7, 0.8], [-0.9, 0.0]],
+    ];
+    let k = T::from_f64;
+    let net = [halves[from], halves[1 - from], halves[from]].concat();
+    let net = (net[..7].iter())
+        .map(|&[x, y]| Point3::new(k(x), k(y), T::zero()))
+        .collect();
+    let knots = [vec![0.0; 4], vec![0.7; 3], vec![2.0; 4]].concat();
+    let knots = geom_core::spline::Knots::from(KnotVector::clamped(knots, 3).unwrap());
+    let oval = NurbsCurve3::new(knots.fixture_at(T::from_f64), net, vec![T::one(); 7]);
+    Curve3::Nurbs(std::sync::Arc::new(oval.unwrap()))
+}
+
+/// The line that crosses the `x` axis `off` from the origin, at the angle `lean`
+/// to it, 5 cm either way, and how each order reads it against `round`, in the
+/// band about the zero `z`: the kind of each meeting and its parameter on
+/// `round`, or `None` where it refuses.
+fn crossings(
+    round: &Span<'_, f64>,
+    (off, lean): (f64, f64),
+    z: f64,
+) -> [Option<Vec<(bool, f64)>>; 2] {
+    let line = leaning(off, lean);
+    let line = Span::new(&line, (0.0, 0.1));
+    let band = Band::new(z, 10.0 * z).unwrap();
+    let on = |m: &super::Meeting<f64>, hit: Hit<f64>| {
+        (
+            matches!(m.kind, super::MeetingKind::Crossing),
+            round.at(hit),
+        )
+    };
+    let (first, second) = (meet(&line, round, band), meet(round, &line, band));
+    [
+        (first.ok()).map(|met| met.points.iter().map(|m| on(m, m.on_b)).collect()),
+        (second.ok()).map(|met| met.points.iter().map(|m| on(m, m.on_a)).collect()),
+    ]
+}
+
+/// The line of [`crossings`], its start short of the middle by a little.
+fn leaning<T: geom::StoresFoot>(off: T, lean: f64) -> Curve3<T> {
+    let k = T::from_f64;
+    let way = Vec3::new(k(lean.cos()), k(lean.sin()), T::zero());
+    let at = Point3::new(off, T::zero(), T::zero());
+    Curve3::line(at - way * k(0.0473), UnitVec3::along(way))
+}
+
+/// Whether each order found one crossing, on a span of `(0, 2)`.
+fn is_one_crossing(read: &[Option<Vec<(bool, f64)>>; 2]) -> bool {
+    let one = |met: &Vec<(bool, f64)>| matches!(met[..], [(crossing, t)] if crossing && (0.0..=2.0).contains(&t));
+    read.iter().all(|met| met.as_ref().is_some_and(one))
+}
+
+/// **A knot of full multiplicity that the net is smooth across costs a crossing
+/// nothing**, at the seam of an endless clamped spline or inside of it: a line that
+/// crosses the oval at the knot, or up to a thousand zeros to either side, at a wide
+/// angle or a slight one. The speed changes at the knot and at the seam. Red where
+/// no curvature is bounded across a full knot, at the knot itself; and where a
+/// polish is always held to its pieces' leg, some zeros past the seam.
+#[test]
+fn a_smooth_full_knot_or_seam_costs_a_crossing_nothing() {
+    for z in [1e-9, 1e-6, 1.37e-12] {
+        for from in 0..2 {
+            let round = oval(from);
+            let round = Span::new(&round, (0.0, 2.0)).endless();
+            for lean in [1.0, 0.3, 0.02] {
+                for off in [0.0, 1.0, -1.0, 10.0, -10.0, 1e3, -1e3] {
+                    let read = crossings(&round, (off * z, lean), z);
+                    let what = format!("{z:e}, {from}, {lean}, {off}: {read:?}");
+                    assert!(is_one_crossing(&read), "{what}");
+                }
+            }
+        }
+    }
+}
+
+/// **A line that crosses twice, once on each side of the knot, is met twice**: it
+/// runs level over the oval's lowest point, which is the knot or the seam.
+#[test]
+fn two_crossings_astride_a_smooth_full_knot_or_seam_are_two() {
+    for z in [1e-9, 1e-6, 1.37e-12] {
+        for from in 0..2 {
+            let round = oval(from);
+            let round = Span::new(&round, (0.0, 2.0)).endless();
+            for up in [1e-4, 1e-3] {
+                let line = along_x([-0.31, up]);
+                let line = Span::new(&line, (0.0, 0.6));
+                let band = Band::new(z, 10.0 * z).unwrap();
+                for met in [meet(&line, &round, band), meet(&round, &line, band)] {
+                    let sides = met.map(|met| {
+                        let x = met.points.iter().map(|m| m.point.x);
+                        (x.clone().filter(|x| *x < 0.0).count(), x.count())
+                    });
+                    let sides = sides.map_err(|refused| refused.fault);
+                    assert!(
+                        matches!(sides, Ok((1, 2))),
+                        "{z:e}, {from}, {up:e}: {sides:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// **A joint that bends a little is crossed once, and one that bends too much for
+/// the angle of the crossing refuses**: a line at 1 rad to the first of two legs,
+/// at their joint or some zeros to either side. The jump of the tangent is a term of
+/// the bound, and no question. At the joint it answers while the jump is short of
+/// the sine over `√2`, which it passes between bends of 0.39 and 0.41.
+#[test]
+fn a_joint_is_crossed_once_while_its_bend_is_short_of_the_angle() {
+    for z in [1e-9, 1e-6, 1.37e-12] {
+        for degree in 1..=3 {
+            let read = |turn: f64, off: f64| {
+                let bent = bent(degree, turn);
+                crossings(&Span::new(&bent, (0.0, 2.0)), (off * z, 1.0), z)
+            };
+            for turn in [0.0, 1e-9, 1e-5, 0.1] {
+                for off in [0.0, 5.0, -5.0, 1e3, -1e3] {
+                    let read = read(turn, off);
+                    let what = format!("{z:e}, {degree}, {turn:e}, {off}: {read:?}");
+                    assert!(is_one_crossing(&read), "{what}");
+                }
+            }
+            for met in read(0.39, 0.0) {
+                let one = met.is_some_and(|met| met.len() == 1);
+                assert!(one, "{z:e}, {degree}: a bend just short");
+            }
+            for met in read(0.41, 0.0) {
+                assert!(met.is_none(), "{z:e}, {degree}: a bend just past: {met:?}");
+            }
+            // The line runs along the second leg, 4 zeros off it.
+            for met in read(1.0, 5.0) {
+                assert!(met.is_none(), "{z:e}, {degree}: a leg in the gap: {met:?}");
+            }
+        }
+    }
+}
+
+/// The names of the readings that `meet` left on its record of the leaning line
+/// against `round`, each with its sign, those left open, and how many meetings it
+/// lists.
+fn record<T: geom::StoresFoot>(
+    round: &Curve3<T>,
+    end: f64,
+    off: T,
+) -> (Option<usize>, BTreeSet<String>, BTreeSet<String>) {
+    let line = leaning(off, 1.0);
+    let line = Span::new(&line, (T::zero(), T::from_f64(0.1)));
+    let round = Span::new(round, (T::zero(), T::from_f64(end))).endless();
+    let bracket = geom_core::k_stats::Bracket::open();
+    let met = meet(&line, &round, Band::new(Z, E).unwrap());
+    let log = bracket.finish();
+    (
+        met.ok().map(|met| met.points.len()),
+        (log.verdicts
+            .iter()
+            .map(|v| format!("{}:{:?}", v.predicate, v.sign)))
+        .collect(),
+        (log.escalations.iter().map(|e| e.predicate().to_string())).collect(),
+    )
+}
+
+/// **A box whose members cross on either side of a full knot reads as they do**:
+/// its record holds no reading that a member's has not, so none that names a side,
+/// and leaves open what they leave open. One crossing, at the seam and at a knot
+/// inside. Red where the turn across the knot is not bounded.
+#[test]
+fn a_box_astride_a_smooth_full_knot_or_seam_reads_as_its_members() {
+    use geom_core::sym::{ParamSymbol, with_session_retry};
+    use geom_core::{Interval, Sym, SymBudget, SymRetry, SymRules};
+    let budget = SymBudget {
+        max_terms: 4096,
+        max_degree: 128,
+    };
+    let half = 0.3 * Z;
+    for from in 0..2 {
+        let read = || {
+            let p = Interval::from_bounds(-half, half);
+            let p = Sym::param_over(ParamSymbol::new(1), p, -half, half);
+            record(&oval::<Sym<Interval>>(from), 2.0, p)
+        };
+        let retry = SymRetry::kept_atom();
+        let (count, names, open) = with_session_retry(budget, SymRules::shipped(), retry, read).0;
+        assert_eq!(count, Some(1), "{from}");
+        for p in [-half, 0.0, half] {
+            let member = record(&oval::<f64>(from), 2.0, p);
+            assert_eq!(member.0, Some(1), "{from}, {p:e}");
+            assert!(names.is_subset(&member.1), "{from}, {p:e}: {names:?}");
+            assert_eq!(open, member.2, "{from}, {p:e}");
+        }
+    }
+}
+
+/// Two legs of 4 and 6 cm that meet at the origin, the second turned up from the
+/// first by `turn`, at a full knot at 0.7.
+fn bent(degree: usize, turn: f64) -> Curve3<f64> {
+    let to = [0.06 * turn.cos(), 0.06 * turn.sin()];
+    let mut net = vec![[-0.04, 0.0]];
+    let mut knots = vec![0.0; degree + 1];
+    for (from, to, end) in [([-0.04, 0.0], [0.0, 0.0], 0.7), ([0.0, 0.0], to, 2.0)] {
+        net.extend((1..=degree).map(|s| {
+            let f = s as f64 / degree as f64;
+            [0, 1].map(|c| from[c] * (1.0 - f) + to[c] * f)
+        }));
+        knots.extend(vec![end; degree]);
+    }
+    knots.push(2.0);
+    let weights = vec![1.0; net.len()];
+    spline(degree, knots, &net, weights)
 }

@@ -25,3 +25,5 @@ Pinned as it stands by `curve_pair/placed_rows.rs`, `a_crossing_at_a_crease_refu
 That takes the creases in the box, the one-sided tangent and curvature at each, and the angle over the hull of each curve's directions, for every pair of signs. The bound is on the gap `G` and not on the slack, so it is looser where the two stand apart.
 
 **Done when** the pose of that pin answers one meeting, and a crease that touches the other curve and turns back is read by the same rule.
+
+**Part done (2026-12-27)**: the tangent's jump at the crease is a term of the bound (`curve_pair::walk`, `Read::turns_near`). A smooth full knot costs a crossing nothing now, and a crease that bends by less than the sine over `√2` at the pair is crossed once. The pin bends by more and still refuses. What is left is the hull of directions above, for a wide corner that the other curve crosses both legs of, and the crease that turns back.

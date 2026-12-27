@@ -69,8 +69,11 @@
 //! is asked as it was snapped to a span's end, and where it does not stand for
 //! them, as it was polished. Where neither does the pieces are cut finer, down to
 //! the band's own size, and there the pair of spans refuses. **A polish that runs
-//! over a corner is held to its pieces' own legs** (`Leg`) and ends at
-//! that corner, which can be the nearest that a leg comes to the other curve.
+//! over a full knot stands where it ends if its window bounds a reach across the
+//! knot**: that window holds its pieces and one stretch (`pose`'s module docs,
+//! "The gap's lower bound"). Where it does not, as at a corner, the polish is held
+//! to its pieces' own legs (`Leg`) and ends at that corner, which can be the
+//! nearest that a leg comes to the other curve.
 //! Every piece the walk does not clear ends at such a pair, so
 //! no meeting is left unread; an escalated clearing keeps its piece. Every
 //! point read is read under the reader's stretch rule (the parent module's

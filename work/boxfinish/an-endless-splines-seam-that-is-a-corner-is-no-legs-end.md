@@ -58,5 +58,7 @@ wherever `census::curved` finds an edge on a clamped spline closed on a conventi
 code leaves open, read and not built, is a STEP file's edge that is a whole marched loop: `step-import`'s `opened` cuts
 the loop at the edge's vertex into a clamped spline of one turn. It is smooth there.
 
-**What it costs** is a crossing within a few zeros of a seam that is smooth, which now refuses:
-`work/boxfinish/a-crossing-within-ten-zeros-of-a-smooth-full-knot-refuses.md`.
+**What it costs.** Read as a crease alone, a smooth seam lost every crossing within ten zeros of it. So the tangent's jump
+is a term of the bound now (`walk::Read::turns_near`), with no question whether the seam is smooth, and a polish that runs
+over a full knot stands where it ends if its window across it is proved. One rule serves the seam and a full knot inside a
+spline. What is left is `work/boxfinish/two-crossings-of-a-near-tangent-beside-a-smooth-seam-refuse.md`.
