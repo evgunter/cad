@@ -22,8 +22,9 @@ as each other across axes that meet
 (`EllipticMarchedPose`, `crates/geom-brep/src/pair_section/elliptic_marched.rs`),
 and a ball in a leaned post's flank and a ring through one hold their volumes
 (`crates/sweep/tests/a_ball_and_a_ring_cross_a_leaned_post.rs`). *Not yet*: a
-touch of the two has no name, and refuses as the march's own reading, where a
-round wall's is read ahead of the march. The wall's rulings against a sphere are
+touch of the two has no name, and refuses by the march's budgets, as do a ball
+within about a thousand ε of one and a ring somewhat farther off, where a round
+wall's is read ahead of the march. The wall's rulings against a sphere are
 a quadratic whose discriminant is a trigonometric polynomial of degree two in the
 wall's angle, where a round wall's is of degree one, so its double roots are the
 touches.

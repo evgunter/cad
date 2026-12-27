@@ -132,3 +132,35 @@ fn a_ring_through_an_elliptic_wall_is_carried() {
     assert_eq!(carried.components().len(), 2);
     let _ = traced(&carried, [&post, &ring], "a ring");
 }
+
+/// **A ball that touches the wall is not told a section it has not**: from
+/// outside at the flat side and at the sharp end, and from inside. A tenth of a
+/// millimetre clear it has none, as deep in it has one loop, and touching it
+/// refuses.
+#[test]
+fn a_ball_that_touches_an_elliptic_wall_refuses() {
+    let post = post();
+    let Surface::EllipticCylinder { frame, section } = post else {
+        panic!("elliptic")
+    };
+    let (r, u, v) = (0.1, frame.u_ref(), frame.v_ref());
+    for (what, way, off, out) in [
+        ("flat", v, section.semi_v() + r, 1.0),
+        ("sharp", u, section.semi_u() + r, 1.0),
+        ("inside", v, section.semi_v() - r, -1.0),
+    ] {
+        let read = |gap: f64| {
+            let ball = ball(frame.origin() + way * (off + out * gap), r);
+            let read =
+                geom_brep::pair_section(&post, &ball, None, None::<geom_core::NoLane>, band());
+            let Ok(SectionRead::Built(section)) = read else {
+                panic!("{what}: built")
+            };
+            let carried = section.carry(Some(SsiLane::marched()), band());
+            carried.map(|c| c.components().len()).ok()
+        };
+        assert_eq!(read(1e-4), Some(0), "{what}: clear");
+        assert_eq!(read(-1e-4), Some(1), "{what}: let in");
+        assert_eq!(read(0.0), None, "{what}: touching");
+    }
+}
