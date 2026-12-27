@@ -2,10 +2,12 @@
 id: a-loops-edges-left-unread-over-a-box-start-a-search-that-takes-gigabytes
 kind: issue
 title: A loop's line and tangent arc left unread over a box start a nested search that takes gigabytes, so an L whose fillet radius moves kills the process once cut
-status: dispatched
+status: closed
 opened: 2026-12-25
 priority: P1
 cost: H
+closed: 2026-12-27
+branch: boxfinish/a-moving-fillet-radius-is-cut-in-bounds
 ---
 
 
@@ -45,3 +47,24 @@ another reader with the same shape; its cure, a piece is not halved where the bo
 
 **Done when** the evaluation at ±1e-3 ends in seconds within 1 GB, and the document certifies at ±1e-3 in 12 leaves or a
 row says what is left.
+
+## Closed: main reads the pair by a line, and both documents certify whole
+
+On main at `bc19e36a7bc`, one evaluation at `Sym<Interval>` in an unoptimised test build, the radius moving:
+
+| `s` | ends | peak | the search |
+|---|---|---|---|
+| 0 to ±1e-3 (nine widths) | builds, 5 to 9 s | 0.43 to 0.47 GB | at ±1e-3 a line parts the pair, 2 ms |
+| ±1e-2, ±5e-2 | builds, 9 to 10 s | 0.45 to 0.47 GB | a line parts the pair, 3 to 5 ms |
+| ±1e-1, half the radius | refused, `LevelArc`, 19 s | 0.80 GB | 170 pieces one way and 12 the other, 8.5 s |
+
+Driven at ±1e-3, the document certifies whole in one leaf, by the radius and by the wall.
+
+`LevelArc` still leaves the pair open. The residual's extreme that every member has at zero reads
+±1.6e-5 over ±1e-3 and ±1.8e-3 over ±1e-2, so the identity is not heard past first order, and the arc's
+two ends may then lie a turn apart. What changed is what is asked next. By reading, and not bisected:
+PR 10556 asks whether a line through the shared corner parts the two before it searches, and PR 11702
+ends the search at its floor.
+
+**No document is known to spend gigabytes here now.** A line and an arc of radius 1,000 still do on the
+walk alone: `a-points-clearance-past-a-shared-end-is-walked-in-balls-as-short-as-the-gap-along-the-whole-box`.
