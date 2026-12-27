@@ -195,6 +195,8 @@ mod a_form_names_the_zero_it_was_chosen_on;
 mod a_groove_at_a_shafts_root_continues_its_wall;
 #[path = "a_held_section_at_sym_is_the_one_derived_again.rs"]
 mod a_held_section_at_sym_is_the_one_derived_again;
+#[path = "a_join_builds_one_body_in_every_order.rs"]
+mod a_join_builds_one_body_in_every_order;
 #[path = "a_keel_on_a_bores_ruling.rs"]
 mod a_keel_on_a_bores_ruling;
 #[path = "a_keel_ring_in_an_elliptic_section.rs"]
@@ -467,6 +469,8 @@ mod a_wall_against_itself_at_its_collapsed_side;
 mod a_wall_beside_a_pinched_cap;
 #[path = "a_wall_drilled_through_its_seam.rs"]
 mod a_wall_drilled_through_its_seam;
+#[path = "a_wall_in_two_stretches_is_cut_as_one.rs"]
+mod a_wall_in_two_stretches_is_cut_as_one;
 #[path = "a_wall_row_read_in_band_takes_the_lane_a_miss_takes.rs"]
 mod a_wall_row_read_in_band_takes_the_lane_a_miss_takes;
 #[path = "a_wall_seam_takes_the_column_it_lies_on.rs"]
@@ -1673,10 +1677,14 @@ mod shell8_r2_probes;
 
 #[path = "a_ball_on_a_round_lofts_axis_is_inside_it.rs"]
 mod a_ball_on_a_round_lofts_axis_is_inside_it;
+#[path = "a_bored_prism_meets_a_round_body_in_every_order.rs"]
+mod a_bored_prism_meets_a_round_body_in_every_order;
 #[path = "a_cap_with_poles_on_its_loop_is_held.rs"]
 mod a_cap_with_poles_on_its_loop_is_held;
 #[path = "a_lone_flipped_spline_face_is_refused_at_it.rs"]
 mod a_lone_flipped_spline_face_is_refused_at_it;
+#[path = "a_ring_joined_along_its_face_goes_with_its_partner.rs"]
+mod a_ring_joined_along_its_face_goes_with_its_partner;
 #[path = "a_side_no_lane_reads_is_read_at_a_point.rs"]
 mod a_side_no_lane_reads_is_read_at_a_point;
 #[path = "shell7_seam_corner.rs"]
@@ -1795,6 +1803,8 @@ mod a_grazed_rim_never_pinches;
 mod an_offset_corner_travels_along_its_held_edge;
 #[path = "an_op_never_joins_two_pieces_that_rest_on_each_other.rs"]
 mod an_op_never_joins_two_pieces_that_rest_on_each_other;
+#[path = "an_op_settles_how_the_pieces_it_joins_meet.rs"]
+mod an_op_settles_how_the_pieces_it_joins_meet;
 #[path = "an_opened_face_is_no_wall.rs"]
 mod an_opened_face_is_no_wall;
 #[path = "letterform_intersects_in_every_order.rs"]
@@ -1931,6 +1941,8 @@ mod a_finished_body_reads_no_cover_short_of_its_points;
 mod a_loop_round_its_wall_bounds_no_chart_region;
 #[path = "a_loops_lift_runs_through_its_poles.rs"]
 mod a_loops_lift_runs_through_its_poles;
+#[path = "a_lump_cut_by_a_slab_is_one_body_however_it_is_written.rs"]
+mod a_lump_cut_by_a_slab_is_one_body_however_it_is_written;
 #[path = "a_notch_beside_a_tangent_ruling_reads_its_run.rs"]
 mod a_notch_beside_a_tangent_ruling_reads_its_run;
 #[path = "a_partner_across_a_lofted_wall_is_joined_on_its_section_value.rs"]
@@ -1971,6 +1983,8 @@ mod check_seven_over_a_box_review;
 mod completion_keeps_what_a_face_stores;
 #[path = "completion_refuses_a_stale_row.rs"]
 mod completion_refuses_a_stale_row;
+#[path = "screw_walls_cut_square.rs"]
+mod screw_walls_cut_square;
 #[path = "sections_swept_along_a_screw.rs"]
 mod sections_swept_along_a_screw;
 #[path = "separation_reads_turned_directions.rs"]

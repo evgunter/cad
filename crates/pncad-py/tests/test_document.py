@@ -862,6 +862,24 @@ class TestStepExport(unittest.TestCase):
         self.assertIn("relationship=None, within=[])", repr(instance))
         self.assertEqual(instance.eps_in, report.eps_in, "one part, one ε_in")
         self.assertEqual(report.passed_over, [], "the kernel's own export is all read")
+        self.assertEqual(report.findings, [], "one solid has no other to meet")
+
+    def test_what_lies_between_a_files_solids_is_on_the_report(self):
+        """Two boxes that overlap come back as the two that they were, and
+        the report says that they overlap."""
+        doc = Doc()
+        low = unit_box(doc, 1 * m, 1 * m, 1 * m)
+        half = (0.5 * m, 2 * m)
+        high = slab(doc, half, half, half, on=low)
+        both = doc.insert(Node.assemble([low, high]))
+        report = import_step(evaluate(doc).step_string(both))
+        self.assertEqual(len(report.instances), 2)
+        self.assertEqual([row.index for row in report.instances], [0, 1])
+        self.assertNotEqual(report.findings, [])
+        for finding in report.findings:
+            self.assertIsInstance(finding, pncad.ValidationFinding)
+            self.assertEqual(finding.solids, (0, 1))
+            self.assertIn("solids=(0, 1))", repr(finding))
 
     def test_what_the_import_did_not_read_is_on_the_report(self):
         """A plane of construction geometry beside the box changes
