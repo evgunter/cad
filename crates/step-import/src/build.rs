@@ -1172,23 +1172,20 @@ fn beside_a_wall(
     extent: geom_core::Lever<f64>,
     file: FileBand,
 ) -> Option<Stands> {
-    let Curve3::Nurbs(printed) = &spec.carrier else {
-        return None;
-    };
-    let Curve3::Nurbs(section) = built else {
+    let trim = (spec.t0, spec.t1);
+    let middle = spec.carrier.mid_point(spec.t0, spec.t1);
+    let on = |wall: &geom::NurbsSurface<f64>| wall_domain(wall, middle, extent);
+    let (Curve3::Nurbs(printed), Curve3::Nurbs(section)) = (&spec.carrier, built) else {
         return None;
     };
     let off = lies_within(spec, built, printed_on(spec, built, file))?;
     let own =
         geom_core::Band::new(max_bound(off, file.band().zero()), file.band().escalate()).ok()?;
-    let trim = (spec.t0, spec.t1);
-    let middle = spec.carrier.mid_point(spec.t0, spec.t1);
     // Which stretch is only where the built curve is certified, so its ends
     // are read as widely as the edge's cover is.
     let feet = geom_core::Band::new(own.escalate(), 2.0 * own.escalate()).ok()?;
     let stretch = span_on(built, (&spec.carrier, trim), feet).ok()??;
     let curves = [(printed.as_ref(), trim), (section.as_ref(), stretch)];
-    let on = |wall: &geom::NurbsSurface<f64>| wall_domain(wall, middle, extent);
     let chart = geom_brep::ChartedNurbs::mint;
     let one = match (sa, sb) {
         (Surface::Nurbs(a), Surface::Nurbs(b)) => {

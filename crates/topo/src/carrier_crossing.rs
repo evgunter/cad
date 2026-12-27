@@ -197,7 +197,7 @@ type Nearest = Option<(f64, Vec<f64>)>;
 /// # Errors
 ///
 /// A reading in the band, the table's or the storing door's.
-fn nearest_by_the_table(
+fn crossing_by_the_table(
     surface: &Surface<f64>,
     carrier: &Curve3<f64>,
     domain: (f64, f64),
@@ -236,7 +236,7 @@ fn nearest_by_the_table(
 /// # Errors
 ///
 /// A reading in the band.
-fn nearest_on_a_wall(
+fn crossing_on_a_wall(
     wall: &geom::NurbsSurface<f64>,
     carrier: &Curve3<f64>,
     domain: (f64, f64),
@@ -323,9 +323,9 @@ pub fn crossing_along(
     }
     let read = match (surface, carrier) {
         (Surface::Nurbs(wall), carrier) if !matches!(carrier, Curve3::Line(_)) => {
-            nearest_on_a_wall(wall, carrier, domain, seed, band)?
+            crossing_on_a_wall(wall, carrier, domain, seed, band)?
         }
-        _ => nearest_by_the_table(surface, carrier, domain, seed, band)?,
+        _ => crossing_by_the_table(surface, carrier, domain, seed, band)?,
     };
     let (t, others) = match read {
         Ok(Some(read)) => read,
