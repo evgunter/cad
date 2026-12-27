@@ -460,6 +460,19 @@ fn halved(cfg: Cfg, points: &[(f64, f64)], rowless: bool) -> Result<Vec<bool>, J
         }
     }
     assert_eq!(own, 3, "the piece holds three of the sheet's own sides");
+    // What puts a side on a surface: its description there, or its row; and
+    // neither where it is described on another and has none.
+    for &he in cycle.iter().filter(|he| sides.contains(he)) {
+        let curve = arc_curve(&body, he).unwrap();
+        let held = |on, row| CertifiedArc::of_side(curve, on, row).is_some();
+        let row = body.pcurve(he);
+        assert!(held(wall, None), "described in the wall's chart");
+        assert!(!held(plane, None), "described elsewhere, with no row");
+        assert!(
+            rowless || held(plane, row),
+            "described elsewhere, by its row"
+        );
+    }
     let right = cycle
         .iter()
         .any(|&he| body.half_edge_start_point(he).unwrap().x > 0.6);
@@ -474,13 +487,12 @@ fn halved(cfg: Cfg, points: &[(f64, f64)], rowless: bool) -> Result<Vec<bool>, J
 /// side of the sheet to the opposite one walls off a piece whose loop is the
 /// chord and three of the sheet's own straight sides, on lines, and each
 /// bystander goes to the half that it stands in, one a thousand ε off the
-/// chord or off a side included. A side is read by its chart row
-/// ([`CertifiedArc::of_side`]), and the chord, which has none yet, by its
-/// description. *Breaks if* a wall's reader takes a spline alone, or a
-/// section alone.
+/// chord or off a side included. A side is read by its description in the wall's
+/// chart or by its row ([`CertifiedArc::of_side`]), so the homes are the same with
+/// the rows gone, and the chord, which has none yet, by its description as a
+/// section. *Breaks if* a wall's reader takes a spline alone, or a section alone.
 ///
-/// A side with neither is no arc on the wall: with the rows gone, the same
-/// piece refuses [`JoinError::RingIslandUnread`].
+/// A side with neither is no arc on the surface.
 #[test]
 fn a_spline_wall_piece_with_the_walls_own_sides_places_its_bystanders() {
     let hair = 1e3 * tol().eps();
@@ -502,16 +514,10 @@ fn a_spline_wall_piece_with_the_walls_own_sides_places_its_bystanders() {
         };
         let homes = halved(cfg, &points, false).unwrap();
         assert_eq!(homes, want, "transposed {transposed}, sense {sense}");
-        let rowless = halved(cfg, &points, true);
-        assert!(
-            matches!(
-                rowless,
-                Err(JoinError::RingIslandUnread {
-                    kind: geom::SurfaceKind::Nurbs,
-                    ..
-                })
-            ),
-            "transposed {transposed}, sense {sense}: {rowless:?}"
+        let rowless = halved(cfg, &points, true).unwrap();
+        assert_eq!(
+            rowless, want,
+            "transposed {transposed}, sense {sense}, no rows"
         );
     }
 }
