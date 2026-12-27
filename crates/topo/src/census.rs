@@ -348,8 +348,8 @@ use geom_core::ladder::{
 };
 use geom_core::one_line::on_one_line;
 use geom_core::{
-    Band, Bounds, Decide, Indeterminate, Margin, MarginDiag, NonzeroSign, Point3, Real, Sign, Tol,
-    Vec3,
+    Band, Bounds, Decide, DistanceFloor, Indeterminate, Margin, MarginDiag, NonzeroSign, Point3,
+    Real, Sign, Tol, Vec3,
 };
 
 use crate::body::Body;
@@ -379,7 +379,7 @@ use crate::link::{
 use crate::link::{PieceAt, Sector, face_piece};
 use crate::validate::{
     CensusContact, CensusSubject, CensusUnsupportedCause, CrossingSideVerdict, StaleDeclaration,
-    Undecidable, ValidationError, decide, side_beside,
+    Undecidable, ValidationError, decide, shown_apart, side_beside,
 };
 
 geom_core::decisions! {
@@ -485,6 +485,8 @@ geom_core::decisions! {
         WallBack,
         /// The cylinder a wall comes back to is the face's.
         WallBackOn,
+        /// Where a wall meets a cylinder again stands off the edge.
+        WallBackAt,
         /// Two vertices a record names are one point.
         ConfirmVertices,
         /// A vertex a record names is on the face.
@@ -6029,10 +6031,23 @@ fn ef_overlap_lane<T: crate::props::AtRestPolicy>(
     }
 }
 
+/// What [`line_on_quadric_carrier`] answers.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum LineOnCarrier<E> {
+    /// Whether the line lies on the carrier, or the residual that left it
+    /// undecided.
+    Read(Result<bool, E>),
+    /// The carrier holds no line: a surface that closes both ways.
+    HoldsNone,
+    /// A plane, whose lines are its own reading's.
+    Plane,
+    /// A spline or a fitted surface, which may hold a line, and which this
+    /// reading does not read: not decided.
+    Unread,
+}
+
 /// **Whether the line through `p0` and `p1` lies on `surface`**, a
-/// cylinder or a cone: the carriers among the analytic kinds that hold a
-/// line (a plane's is its own reading, and a sphere or a torus holds
-/// none, `None` with any other kind). A quadric that holds three points
+/// cylinder, round or elliptic, or a cone. A quadric that holds three points
 /// of a line holds the line, so the two points and their midpoint each
 /// read their residual (`name`) on the carrier ([`geom_brep::variety`]'s
 /// reading): `Ok(true)` where all three read `Zero`, `Ok(false)` where one
@@ -6048,14 +6063,24 @@ pub(crate) fn line_on_quadric_carrier<N: geom_core::decision::Names, T: Decide>(
     p1: Point3<T>,
     name: N,
     band: Band,
-) -> Option<Result<bool, N::Escalation>> {
+) -> LineOnCarrier<N::Escalation> {
+    use geom::SurfaceKind as K;
     use geom_brep::variety::{Piece, Variety};
-    let variety = Variety::ruled(surface)?;
-    Some(
-        variety
-            .read_piece(&[p0, p1, p0.mid(p1)], name, band)
-            .map(|read| read == Piece::Sampled),
-    )
+    if let Some(variety) = Variety::ruled(surface) {
+        return LineOnCarrier::Read(
+            variety
+                .read_piece(&[p0, p1, p0.mid(p1)], name, band)
+                .map(|read| read == Piece::Sampled),
+        );
+    }
+    match surface.kind() {
+        K::Plane => LineOnCarrier::Plane,
+        K::Sphere | K::Spheroid | K::Torus | K::Spindle => LineOnCarrier::HoldsNone,
+        K::Nurbs | K::Approx => LineOnCarrier::Unread,
+        K::Cylinder | K::EllipticCylinder | K::Cone => {
+            unreachable!("census: {:?} holds a ruling", surface.kind())
+        }
+    }
 }
 
 /// **One point definitely off a quadric decides that a line or a conic
@@ -6064,6 +6089,7 @@ pub(crate) fn line_on_quadric_carrier<N: geom_core::decision::Names, T: Decide>(
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod variety_reading_rows {
+    use super::LineOnCarrier;
     use geom_core::{Band, Point3, Tol, Vec3};
 
     fn band() -> Band {
@@ -6099,7 +6125,10 @@ mod variety_reading_rows {
             geom_core::test_support::StandIn::Reading,
             band(),
         );
-        assert_eq!(read, Some(Ok(false)), "the far end decides it");
+        assert!(
+            matches!(read, LineOnCarrier::Read(Ok(false))),
+            "the far end decides it"
+        );
         // Alone, the in-band end escalates.
         assert!(matches!(
             super::line_on_quadric_carrier(
@@ -6109,8 +6138,40 @@ mod variety_reading_rows {
                 geom_core::test_support::StandIn::Reading,
                 band()
             ),
-            Some(Err(_))
+            LineOnCarrier::Read(Err(_))
         ));
+    }
+
+    /// **An elliptic cylinder's rulings are read as a round one's are**: a
+    /// line along the wall lies on it, one off it or a chord between two of
+    /// its points does not, and one half off the band is undecided.
+    #[test]
+    fn a_line_is_read_on_an_elliptic_cylinder() {
+        let wall = geom::Surface::EllipticCylinder {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            section: geom::SectionAxes::fixture(2.0, 0.5, Tol::witness()),
+        };
+        let read = |p: Point3<f64>, q: Point3<f64>| {
+            let name = geom_core::test_support::StandIn::Reading;
+            match super::line_on_quadric_carrier(&wall, p, q, name, band()) {
+                LineOnCarrier::Read(read) => read.ok(),
+                other => panic!("{other:?}"),
+            }
+        };
+        for u in [0.0, 0.7, 1.5, 4.0] {
+            let up = Vec3::unit_z();
+            let (p, n) = (wall.eval(u, 0.0), wall.normal(u, 0.0));
+            assert_eq!(read(p, p + up), Some(true), "at {u}: a ruling");
+            let off = p + n * 0.1;
+            assert_eq!(read(off, off + up), Some(false), "at {u}: off it");
+            assert_eq!(
+                read(p, wall.eval(u + 1.0, 0.0)),
+                Some(false),
+                "at {u}: a chord"
+            );
+            let near = p + n * in_band();
+            assert_eq!(read(near, near + up), None, "at {u}: in band");
+        }
     }
 
     #[test]
@@ -6241,10 +6302,12 @@ fn pair_edge_in_curved_face<T: crate::props::AtRestPolicy>(
     errors: &mut PairFindings,
 ) -> CandidateRead {
     match line_on_quadric_carrier(surface, e.p0, e.p1, CensusRead::CurvedResidual, band) {
-        Some(Ok(true)) => {}
-        Some(Ok(false)) => return CandidateRead::Clear,
-        None => return CandidateRead::Unread,
-        Some(Err(cause)) => {
+        LineOnCarrier::Read(Ok(true)) => {}
+        LineOnCarrier::Read(Ok(false)) | LineOnCarrier::HoldsNone | LineOnCarrier::Plane => {
+            return CandidateRead::Clear;
+        }
+        LineOnCarrier::Unread => return CandidateRead::Unread,
+        LineOnCarrier::Read(Err(cause)) => {
             errors.undecided(cause.erased());
             return CandidateRead::Unread;
         }
@@ -6583,6 +6646,18 @@ enum Beside {
     Behind,
 }
 
+/// What [`wall_comes_back`] answers.
+enum ComesBack {
+    /// Decidedly through the face's carrier again, on a face of its solid.
+    Through,
+    /// Not through it, as far as the reading reaches ([`wall_beside`] says
+    /// what it leaves).
+    No,
+    /// The two carriers' further meetings are not read: whether the wall
+    /// comes back is not decided.
+    Unread(TouchUnread),
+}
+
 /// Why a wall's side is not read ([`wall_beside`]).
 enum BesideUnread {
     /// By the touch's own readings.
@@ -6733,10 +6808,10 @@ fn wall_beside<T: crate::props::AtRestPolicy>(
         decide(CensusRead::WallParts, parts, band).map_err(|e| beside_in_band(e.erased()))?;
     match (leans, parted) {
         (Sign::Positive, Sign::Positive) => {
-            if wall_comes_back(body, e, (wall, sheet), (face, floor), (span, p), band) {
-                Ok(Beside::Behind)
-            } else {
-                Ok(Beside::Clear)
+            match wall_comes_back(body, e, (wall, sheet), (face, floor), (span, p), band) {
+                ComesBack::Through => Ok(Beside::Behind),
+                ComesBack::No => Ok(Beside::Clear),
+                ComesBack::Unread(why) => Err(BesideUnread::Touch(why)),
             }
         }
         (Sign::Negative, Sign::Negative) => Ok(Beside::Behind),
@@ -6748,21 +6823,20 @@ fn wall_beside<T: crate::props::AtRestPolicy>(
 /// decidedly through that cylinder again** beside `span`, on a face of the
 /// same solid ([`wall_beside`]'s terms).
 ///
-/// Square to the line the cylinder is a circle and the wall a line or a
-/// circle, both through `p`; they meet once more, at `p`'s mirror image
-/// across the line through the circle's centre that maps each to itself.
-/// The wall is read a step past that meeting, where it is off the cylinder
-/// by more than the band and by no more than a few of it, so nothing of
-/// the solid ends in between: it is through where the wall holds that
-/// point strictly inside and a face of the solid, its material on that
-/// side, holds the point's foot so, over one stretch of the line. The two
-/// halves a seam cuts a bore into are one cylinder, so whichever holds the
-/// foot answers. A wall that ends on the cylinder where they meet, a
-/// plug's side across its bore, holds no such point. `false` where
-/// anything there is undecided, and for a cone, whose second meeting is not
-/// parallel to the line. What the search went without leaves one reading on the
-/// record where a smaller box may settle it, since some members of the box may
-/// then be through.
+/// Square to the line the cylinder is a circle or an ellipse and the wall a
+/// line, a circle or an ellipse, both through `p`, and they meet again at
+/// [`second_meetings`]. The wall is read a step past each such meeting,
+/// where it is off the cylinder by more than the band and by no more than a
+/// few of it, so nothing of the solid ends in between: it is through where
+/// the wall holds that point strictly inside and a face of the solid, its
+/// material on that side, holds the point's foot so, over one stretch of the
+/// line. The two halves a seam cuts a bore into are one cylinder, so
+/// whichever holds the foot answers. A wall that ends on the cylinder where
+/// they meet, a plug's side across its bore, holds no such point. A step
+/// that reads undecided is not decidedly through, and [`ComesBack::No`].
+/// What the search went without leaves one reading on the record where a
+/// smaller box may settle it, since some members of the box may then be
+/// through.
 #[expect(
     clippy::disallowed_methods,
     reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the second meeting's search: spliced where it finds the wall through, superseded where it does not, but for one reading of what it went without over a box"
@@ -6774,34 +6848,20 @@ fn wall_comes_back<T: crate::props::AtRestPolicy>(
     (face, floor): (FaceKey, Vec3<T>),
     (span, p): ((T, T), Point3<T>),
     band: Band,
-) -> bool {
+) -> ComesBack {
     let surface = |f| body.proven_face(f).expect_described();
-    // `p`'s foot on a cylinder's axis.
-    let centre = |frame: &geom::Frame<T>| {
-        let (from, axis) = (p - frame.origin(), frame.axis());
-        p - (from - axis * from.dot(axis))
-    };
-    let geom::Surface::Cylinder { frame, .. } = surface(face) else {
-        return false;
-    };
-    let c = centre(frame);
-    let (chord, round) = match surface(wall) {
-        geom::Surface::Plane { .. } => (sheet, None),
-        geom::Surface::Cylinder { frame, .. } => {
-            let w = centre(frame);
-            (e.dir.get().cross(w - c).normalize(), Some(w))
-        }
-        _ => return false,
-    };
     let two = T::from_f64(2.0);
     let few: T = band.escalate_width().times(geom_core::lit!(2.0)).at();
-    // On past the second meeting: the wall's direction there is `sheet`'s
-    // mirror image, turned round.
-    let past = p
-        + chord * (two * (c - p).dot(chord))
-        + (chord * (two * sheet.dot(chord)) - sheet) * (few / sheet.dot(floor));
-    let past = round.map_or(past, |w| w + (past - w).normalize() * (p - w).norm());
-    let foot = c + (past - c).normalize() * (p - c).norm();
+    let steps = match second_meetings(
+        (surface(wall), sheet),
+        (surface(face), floor),
+        (e.dir, p),
+        few,
+        band,
+    ) {
+        Ok(steps) => steps,
+        Err(why) => return ComesBack::Unread(why),
+    };
     let along = |at: Point3<T>| e.p0 + (at - p);
     // What the search went without, which some member of a box may be shown: the
     // parts of the search that are read whole, by their records, and the runs by
@@ -6830,10 +6890,10 @@ fn wall_comes_back<T: crate::props::AtRestPolicy>(
         note(read.recorded());
         read.splice()
     };
-    let behind = |f| {
+    let behind = |f, SecondMeeting { past, foot }| {
         let (p0, p1) = (along(foot), along(foot) + e.dir.get() * e.len);
         let on = line_on_quadric_carrier(surface(f), p0, p1, CensusRead::WallBackOn, band);
-        matches!(on, Some(Ok(true)))
+        matches!(on, LineOnCarrier::Read(Ok(true)))
             && crate::face_normal::face_outward_normal_at(body, f, foot, band)
                 .ok()
                 .flatten()
@@ -6849,21 +6909,23 @@ fn wall_comes_back<T: crate::props::AtRestPolicy>(
     };
     let solid = census_entity_solid(body, EntityId::Face(face));
     let read = geom_core::k_stats::sealed(|| {
-        let walls = runs(wall, past);
-        !walls.is_empty()
-            && body
-                .faces()
-                .map(|(f, _)| f)
-                .filter(|&f| f != wall && census_entity_solid(body, EntityId::Face(f)) == solid)
-                .filter(|&f| {
-                    matches!(surface(f), geom::Surface::Cylinder { .. }) && whole(&|| behind(f))
-                })
-                .flat_map(|f| runs(f, foot))
-                .any(|(b0, b1)| {
-                    let meets = |&(a0, a1): &(T, T)| a1.min(b1) - a0.max(b0);
-                    let shared = |a| positive(CensusRead::SpanGap, meets(a));
-                    whole(&|| walls.iter().any(shared))
-                })
+        steps.iter().any(|&step| {
+            let walls = runs(wall, step.past);
+            !walls.is_empty()
+                && body
+                    .faces()
+                    .map(|(f, _)| f)
+                    .filter(|&f| f != wall && census_entity_solid(body, EntityId::Face(f)) == solid)
+                    .filter(|&f| {
+                        surface(f).kind() == surface(face).kind() && whole(&|| behind(f, step))
+                    })
+                    .flat_map(|f| runs(f, step.foot))
+                    .any(|(b0, b1)| {
+                        let meets = |&(a0, a1): &(T, T)| a1.min(b1) - a0.max(b0);
+                        let shared = |a| positive(CensusRead::SpanGap, meets(a));
+                        whole(&|| walls.iter().any(shared))
+                    })
+        })
     });
     // Found through, its decisions are the answer. Else the wall is clear by
     // what it parts by, and nothing rests on them, but where the search went
@@ -6873,7 +6935,357 @@ fn wall_comes_back<T: crate::props::AtRestPolicy>(
     if !through && open.get().may_settle() {
         let _ = open.get().rests();
     }
-    through
+    if through {
+        ComesBack::Through
+    } else {
+        ComesBack::No
+    }
+}
+
+/// A wall read past where it meets a cylinder again: the wall's point a step
+/// past the meeting, and its foot on the cylinder.
+#[derive(Clone, Copy)]
+struct SecondMeeting<T: Real> {
+    past: Point3<T>,
+    foot: Point3<T>,
+}
+
+/// **Where a wall that leaves a cylinder at a ruling through `p` meets it
+/// again**, each a step `few` past the meeting: on a circular cylinder and a
+/// plane or a circular wall, the one mirror image of `p` across the line
+/// through the circle's centre that maps each to itself; where either is an
+/// elliptic cylinder, whatever their two sections meet in beside `p`
+/// ([`curved::meet_unlogged`]), of which there may be three. None on a
+/// cone's wall, whose further meetings with a cylinder are not parallel to
+/// the line, nor on a cone's face, which is not read here
+/// ([`wall_beside`]).
+///
+/// # Errors
+///
+/// Why the meetings are not read: a kind with no ruling where the edge's
+/// face was to hold one, a spline, or two sections whose meetings do not
+/// decide.
+fn second_meetings<T: crate::props::AtRestPolicy>(
+    (wall, sheet): (&geom::Surface<T>, Vec3<T>),
+    (face, floor): (&geom::Surface<T>, Vec3<T>),
+    (dir, p): (geom_core::UnitVec3<T>, Point3<T>),
+    few: T,
+    band: Band,
+) -> Result<Vec<SecondMeeting<T>>, TouchUnread> {
+    use geom::Surface as S;
+    let two = T::from_f64(2.0);
+    // `p`'s foot on a cylinder's axis.
+    let centre = |frame: &geom::Frame<T>| {
+        let (from, axis) = (p - frame.origin(), frame.axis());
+        p - (from - axis * from.dot(axis))
+    };
+    let mirrored = |c: Point3<T>, chord: Vec3<T>, round: Option<Point3<T>>| {
+        // On past the second meeting: the wall's direction there is `sheet`'s
+        // mirror image, turned round.
+        let past = p
+            + chord * (two * (c - p).dot(chord))
+            + (chord * (two * sheet.dot(chord)) - sheet) * (few / sheet.dot(floor));
+        let past = round.map_or(past, |w| w + (past - w).normalize() * (p - w).norm());
+        let foot = c + (past - c).normalize() * (p - c).norm();
+        Ok(vec![SecondMeeting { past, foot }])
+    };
+    match (face, wall) {
+        (S::Cylinder { frame, .. }, S::Plane { .. }) => mirrored(centre(frame), sheet, None),
+        (S::Cylinder { frame, .. }, S::Cylinder { frame: other, .. }) => {
+            let (c, w) = (centre(frame), centre(other));
+            mirrored(c, dir.get().cross(w - c).normalize(), Some(w))
+        }
+        (S::EllipticCylinder { .. }, S::Plane { .. })
+        | (S::EllipticCylinder { .. }, S::Cylinder { .. } | S::EllipticCylinder { .. })
+        | (S::Cylinder { .. }, S::EllipticCylinder { .. }) => {
+            sections_meet_again((wall, sheet), face, (dir, p), few, band)
+        }
+        (S::Cone { .. }, _) | (S::Cylinder { .. } | S::EllipticCylinder { .. }, S::Cone { .. }) => {
+            Ok(Vec::new())
+        }
+        (S::Nurbs(_) | S::Approx(_), _)
+        | (S::Cylinder { .. } | S::EllipticCylinder { .. }, S::Nurbs(_) | S::Approx(_)) => {
+            Err(TouchUnread::Curved(CurvedUnread::Unreadable))
+        }
+        // No such face or wall holds the edge, a line.
+        (
+            S::Plane { .. }
+            | S::Sphere { .. }
+            | S::Spheroid { .. }
+            | S::Torus { .. }
+            | S::Spindle { .. },
+            _,
+        )
+        | (
+            S::Cylinder { .. } | S::EllipticCylinder { .. },
+            S::Sphere { .. } | S::Spheroid { .. } | S::Torus { .. } | S::Spindle { .. },
+        ) => Err(TouchUnread::Curved(CurvedUnread::Unreadable)),
+    }
+}
+
+/// [`second_meetings`] off the two carriers' sections square to the line at
+/// `p`: every meeting of theirs but `p`, each stepped past both ways along
+/// the wall.
+fn sections_meet_again<T: crate::props::AtRestPolicy>(
+    (wall, sheet): (&geom::Surface<T>, Vec3<T>),
+    face: &geom::Surface<T>,
+    (dir, p): (geom_core::UnitVec3<T>, Point3<T>),
+    few: T,
+    band: Band,
+) -> Result<Vec<SecondMeeting<T>>, TouchUnread> {
+    use geom_brep::curve_pair::Span;
+    let turn = geom::conic_period::<T>();
+    let section = |wall: &geom::Surface<T>| {
+        let at = |frame: &geom::Frame<T>| {
+            let (o, axis) = (frame.origin(), frame.axis());
+            frame.with_origin(o + axis * (p - o).dot(axis))
+        };
+        match wall {
+            geom::Surface::Cylinder { frame, radius } => Some((
+                geom::Curve3::Circle(geom::Circle::new(at(frame), radius.size())),
+                radius.get(),
+            )),
+            geom::Surface::EllipticCylinder { frame, section } => Some((
+                geom::Curve3::Ellipse(section.ellipse(&at(frame))),
+                section.greatest(),
+            )),
+            _ => None,
+        }
+    };
+    let Some((round, reach)) = section(face) else {
+        unreachable!("the face is a cylinder, round or elliptic")
+    };
+    // The wall's section: a line as far either way as the face's reaches, or
+    // a whole conic.
+    let (run, end) = match section(wall) {
+        Some((conic, _)) => (conic, (T::zero(), turn.length())),
+        None => {
+            let far = reach * T::from_f64(4.0);
+            let start = p - sheet * far;
+            (
+                geom::Curve3::line(start, geom_core::UnitVec3::along(sheet)),
+                (T::zero(), far + far),
+            )
+        }
+    };
+    let met = curved::meet_unlogged(
+        &Span::new(&run, end),
+        &Span::new(&round, (T::zero(), turn.length())),
+        MeetingAsked::Whole,
+        band,
+    )
+    .map_err(|_| TouchUnread::InBand)?;
+    if met.shared.is_some() {
+        // One carrier: the wall lies along the face, and never leaves it.
+        return Err(TouchUnread::Degenerate);
+    }
+    let mut again = Vec::new();
+    for meeting in &met.points {
+        let q = meeting.point;
+        match decide(CensusRead::WallBackAt, Margin::of(q.distance(p)), band) {
+            Ok(Sign::Positive) => {}
+            Ok(Sign::Zero | Sign::Negative) => continue,
+            Err(_) => return Err(TouchUnread::InBand),
+        }
+        let normal = |s: &geom::Surface<T>, x| geom_brep::implicit_gradient(s, x).normalize();
+        // Onto a carrier from a step off it.
+        let on = |s: &geom::Surface<T>, x: Point3<T>| {
+            x - normal(s, x) * geom_brep::implicit_residual(s, x)
+        };
+        let onward = dir.get().cross(normal(wall, q)).normalize();
+        let step = few / onward.dot(normal(face, q)).abs();
+        // One way along the wall is into the cylinder and the other out of
+        // it; which is which the step's own depth says.
+        for step in [step, -step] {
+            let past = on(wall, q + onward * step);
+            again.push(SecondMeeting {
+                past,
+                foot: on(face, past),
+            });
+        }
+    }
+    Ok(again)
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod second_meeting_rows {
+    use super::{SecondMeeting, second_meetings};
+    use geom::Surface;
+    use geom_core::{Band, Point3, Tol, Vec3};
+
+    fn oval(at: (f64, f64), turn: f64, (a, b): (f64, f64)) -> Surface<f64> {
+        Surface::EllipticCylinder {
+            frame: geom::Frame::new(
+                Point3::new(at.0, at.1, 0.0),
+                Vec3::unit_z(),
+                Vec3::new(turn.cos(), turn.sin(), 0.0),
+            ),
+            section: geom::SectionAxes::fixture(a, b, Tol::witness()),
+        }
+    }
+
+    fn round(at: (f64, f64), r: f64) -> Surface<f64> {
+        Surface::Cylinder {
+            frame: geom::Frame::new(Point3::new(at.0, at.1, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(r, Tol::witness()),
+        }
+    }
+
+    /// **The further meetings are found at every scalar**: two ovals of one
+    /// size crossed square, which meet in four places, stepped past at the
+    /// three that are not the edge's own.
+    #[test]
+    fn a_walls_further_meetings_are_found_at_every_scalar() {
+        fn found<T: crate::props::AtRestPolicy>() {
+            let f = T::from_f64;
+            let zero = T::zero();
+            let band = Band::linear(Tol::witness()).unwrap();
+            let oval = |u_ref| Surface::EllipticCylinder {
+                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), u_ref),
+                section: geom::SectionAxes::fixture(f(2.0), f(1.0), Tol::witness()),
+            };
+            let (face, wall) = (oval(Vec3::unit_x()), oval(Vec3::unit_y()));
+            // `x²/4 + y² = 1` and its mirror image in `x = y`.
+            let at = f(2.0) / f(5.0).sqrt();
+            let p = Point3::new(at, at, zero);
+            let unit = |s: &Surface<T>| geom_brep::implicit_gradient(s, p).normalize();
+            let sheet = Vec3::unit_z().cross(unit(&wall)).normalize();
+            let steps = second_meetings(
+                (&wall, sheet),
+                (&face, unit(&face)),
+                (geom_core::UnitVec3::exact_z(), p),
+                f(band.escalate() * 2.0),
+                band,
+            )
+            .unwrap_or_else(|_| panic!("{}: unread", T::NAME));
+            assert_eq!(steps.len(), 6, "{}", T::NAME);
+        }
+        found::<f64>();
+        found::<geom_core::Interval>();
+        found::<geom_core::Dual<f64>>();
+    }
+
+    /// The section of `wall` at `z = 0`, walked densely: a plane's line
+    /// across the origin's neighbourhood, a cylinder's turn.
+    fn walked(wall: &Surface<f64>, t: f64) -> Point3<f64> {
+        match wall {
+            Surface::Plane { frame } => {
+                frame.origin() + frame.axis().cross(Vec3::unit_z()) * (8.0 * t - 4.0)
+            }
+            _ => wall.eval(core::f64::consts::TAU * t, 0.0),
+        }
+    }
+
+    /// **Every place a wall runs through a cylinder again is stepped past**,
+    /// whichever of the two is elliptic: the wall's crossings of the
+    /// cylinder found by walking its whole section, each but the one it
+    /// leaves by, have a step on the wall just inside the cylinder's far
+    /// side and its foot on the cylinder. Two ellipses cross in up to four.
+    ///
+    /// Mutants: a pair of kinds left out; one meeting read of three; the
+    /// steps taken one way along the wall.
+    #[test]
+    fn a_wall_is_stepped_past_every_further_meeting() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let few = band.escalate() * 2.0;
+        let slab = |x: f64, lean: f64| {
+            let n = Vec3::new(lean.cos(), lean.sin(), 0.0);
+            Surface::Plane {
+                frame: geom::Frame::new(Point3::new(x, 0.0, 0.0), n, Vec3::unit_z()),
+            }
+        };
+        let cases = [
+            (
+                "an oval bore and a flat wall",
+                oval((0.0, 0.0), 0.0, (1.0, 0.5)),
+                slab(0.4, 0.3),
+                2,
+            ),
+            (
+                "a round bore and an oval wall",
+                round((0.0, 0.0), 1.0),
+                oval((1.0, 0.0), 0.2, (0.8, 0.3)),
+                2,
+            ),
+            (
+                "a round bore cut four times",
+                round((0.0, 0.0), 1.0),
+                oval((0.0, 0.0), 0.2, (1.4, 0.6)),
+                4,
+            ),
+            (
+                "an oval bore and a round wall",
+                oval((0.0, 0.0), 0.7, (2.0, 0.7)),
+                round((0.1, 0.0), 1.0),
+                4,
+            ),
+            (
+                "two ovals",
+                oval((0.0, 0.0), 0.0, (2.0, 0.7)),
+                oval((0.1, 0.05), 1.3, (2.0, 0.7)),
+                4,
+            ),
+        ];
+        for (what, face, wall, many) in cases {
+            let height = |p| geom_brep::implicit_residual(&face, p);
+            let n = 4000;
+            let mut crossings = Vec::new();
+            for i in 0..n {
+                let (mut lo, mut hi) =
+                    (f64::from(i) / f64::from(n), f64::from(i + 1) / f64::from(n));
+                if (height(walked(&wall, lo)) > 0.0) == (height(walked(&wall, hi)) > 0.0) {
+                    continue;
+                }
+                for _ in 0..60 {
+                    let m = f64::midpoint(lo, hi);
+                    if (height(walked(&wall, m)) > 0.0) == (height(walked(&wall, lo)) > 0.0) {
+                        lo = m;
+                    } else {
+                        hi = m;
+                    }
+                }
+                crossings.push(walked(&wall, lo));
+            }
+            assert_eq!(crossings.len(), many, "{what}");
+            for (i, &p) in crossings.iter().enumerate() {
+                let unit = |s: &Surface<f64>| geom_brep::implicit_gradient(s, p).normalize();
+                let sheet = Vec3::unit_z().cross(unit(&wall)).normalize();
+                let steps = second_meetings(
+                    (&wall, sheet),
+                    (&face, unit(&face)),
+                    (geom_core::UnitVec3::exact_z(), p),
+                    few,
+                    band,
+                )
+                .unwrap_or_else(|_| panic!("{what}: unread"));
+                for &SecondMeeting { past, foot } in &steps {
+                    assert!(
+                        geom_brep::implicit_residual(&wall, past).abs() < 0.1 * few,
+                        "{what}"
+                    );
+                    assert!(height(foot).abs() < 0.1 * few, "{what}");
+                    assert!(
+                        height(past).abs() > 0.5 * few,
+                        "{what}: a step off the cylinder"
+                    );
+                    assert!(
+                        (past - p).norm() > 1e-3,
+                        "{what}: a step at the edge itself"
+                    );
+                }
+                for (j, &q) in crossings.iter().enumerate().filter(|&(j, _)| j != i) {
+                    for inside in [true, false] {
+                        assert!(
+                            steps.iter().any(|s| (s.past - q).norm() < 40.0 * few
+                                && (height(s.past) < 0.0) == inside),
+                            "{what}: meeting {j} from {i}, inside {inside}"
+                        );
+                    }
+                }
+            }
+        }
+    }
 }
 
 /// [`wall_beside`] where the wall is tangent to the face along the line:
@@ -10116,8 +10528,8 @@ fn door_one<'g, T: geom_brep::ScalarLanes + 'g>(
 ///
 /// - every corner of one is past the band on one side of the other's plane
 ///   ([`corners_clear`]), whatever they do beside each other;
-/// - the separation reading ([`faces_apart`]), at the pad that the backstop
-///   reads it at, whatever their planes do. Two flat faces hand it the
+/// - the separation reading ([`faces_stand_apart`]), less the two faces' own
+///   error, whatever their planes do. Two flat faces hand it the
 ///   directions square to their sides ([`square_to_sides`]).
 ///
 /// Two that stand clear and that no direction parts (one in the other's
@@ -10127,6 +10539,11 @@ fn door_one<'g, T: geom_brep::ScalarLanes + 'g>(
 /// It leaves nothing on the record: what rests on it is the caller's. It is asked
 /// behind Door 1 and not ahead of it (`separating::unparted`'s order), since only a
 /// pair that Door 1 does not decide has to pay for it.
+///
+/// The faces' error rests on tier 3's local checks, and [`joined_rest`] asks
+/// before them, of the body that a Boolean is about to finish. An answer of
+/// clear only lets that body go on to its finish, which refuses one that fails
+/// them.
 ///
 /// # Errors
 ///
@@ -10152,7 +10569,7 @@ fn stand_clear<T: geom_brep::ScalarLanes>(
         axes.extend(square_to_sides(geo, a, b));
     }
     let why = "two faces not shown apart are left as they were";
-    let apart = || faces_apart((body, fa), (body, fb), &axes, sweep_pad(band), band);
+    let apart = || faces_stand_apart((body, fa), (body, fb), &axes, band) == Some(true);
     match Wanting::reading(why, apart) {
         (true, _) => Ok(()),
         (false, more) => Err(wanting.then(more)),
@@ -10516,10 +10933,13 @@ pub(crate) struct UnpartedPair {
 }
 
 /// **The pairs of faces of `body` that `asked` names and nothing parts**
-/// ([`faces_apart`]), each with whether `records` states that the two meet.
+/// ([`faces_stand_apart`]), each with whether `records` states that the two meet.
 /// The census says "could not look" between solids only
 /// ([`backstop_face_proximity`]), so of two faces of one solid its silence is
 /// no answer, and this is asked instead.
+///
+/// The faces' own error rests on tier 3's local checks, so `body` is one that
+/// has passed them: a Boolean asks this of its result, finished.
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the census's BVH pre-filter,
 // spatial-index driver code over the C10 tree
 pub(crate) fn unparted<T: Decide + crate::props::AtRestPolicy + Bounds>(
@@ -10537,7 +10957,7 @@ pub(crate) fn unparted<T: Decide + crate::props::AtRestPolicy + Bounds>(
     let faces = Class::build(CensusStrategy::Realized, boxes);
     meeting_pairs(&keys, &faces, JOINED_FACE_PAIRS, asked)
         .map(|at| at.map(|k| *candidate(&keys, k)))
-        .filter(|&[x, y]| !faces_apart((body, x), (body, y), &[], pad, band))
+        .filter(|&[x, y]| faces_stand_apart((body, x), (body, y), &[], band) != Some(true))
         .map(|faces| UnpartedPair {
             faces,
             stated: tied(body, records, faces),
@@ -11139,16 +11559,18 @@ fn aligned_unread<T: Decide>(
 /// face, to a sign its gate cannot use ([`AreaUnread::Deduced`]: a face
 /// swallowed by the other's hole), the faces' own reading
 /// ([`face_interiors_meet`]) answers. Where neither reads it, two faces
-/// the census's separation reading proves apart ([`faces_apart`], arm
+/// the census's separation reading proves apart ([`faces_stand_apart`], arm
 /// 1's) share none, and any other pair's area did not read, for its
 /// cause ([`AreaUnread`]).
 ///
 /// **What "apart" is here.** The faces' own reading decides at the band,
 /// as the sweeps do: a brick standing in a block's hole with its top in
 /// the block's, clear of the rim by more than the band, reads no
-/// overlap there. The separation reading is wider, the band and both
-/// faces' pads ([`crate::boxes::sweep_pad`]), because it reads covers,
-/// which a pad keeps sound; it answers only what the two readings
+/// overlap there. The separation reading is wider, because it
+/// reads covers, which a face can stand past: the band and both faces' own error
+/// ([`face_own_error`]) along a direction or in depth, and the band and both
+/// faces' pads in their plane ([`in_plane`]), which alone parts a face from the
+/// hole it stands in. It answers only what the two readings
 /// before it leave, so its width is never the one a clear pair waits on
 /// where the faces' reading is built.
 fn aligned_area<T: geom_brep::ScalarLanes>(
@@ -11440,7 +11862,7 @@ struct AlsoReads {
     /// The faces' own reading, of an area the region door's gate rejected
     /// ([`area_deduced`]).
     deduced: bool,
-    /// The separation reading ([`faces_apart`]), last.
+    /// The separation reading ([`faces_stand_apart`]), last.
     separation: bool,
 }
 
@@ -11451,7 +11873,7 @@ enum InteriorReading {
     Region { swapped: bool },
     /// The faces' own ([`face_interiors_meet`]).
     Faces,
-    /// The separation reading ([`faces_apart`]).
+    /// The separation reading ([`faces_stand_apart`]).
     Separation,
 }
 
@@ -11558,7 +11980,7 @@ fn shared_interior<T: geom_brep::ScalarLanes>(
                     }
                 }
                 InteriorReading::Separation => {
-                    if faces_apart((body, fa.key), (body, fb.key), &[], sweep_pad(band), band) {
+                    if faces_stand_apart((body, fa.key), (body, fb.key), &[], band) == Some(true) {
                         Ok(Ok(meets_sign(false)))
                     } else {
                         // A smaller box's covers are smaller, and may stand apart.
@@ -11934,19 +12356,30 @@ fn sweep_same_solid_tangent_lines<T: Decide + crate::props::AtRestPolicy>(
                 continue;
             };
             if x.solid != y.solid
-                || !geom_brep::tangent_locus_kinds(x.kind, y.kind)
                 || x.surface == y.surface
                 || declared.faces.contains(&(x.face, y.face))
                 || !x.edges.is_disjoint(&y.edges)
             {
                 continue;
             }
-            read_candidate(TANGENT_LINES, [i, j], || {
-                let mut found = PairFindings::of(EntityId::Face(x.face), EntityId::Face(y.face));
-                let read = same_solid_tangent_pair(body, x.face, y.face, band, &mut found);
-                errors.extend(found);
-                (read, ())
-            });
+            match geom_brep::tangent_locus_kinds(x.kind, y.kind) {
+                geom_brep::LocusKinds::ClosedForm => {
+                    read_candidate(TANGENT_LINES, [i, j], || {
+                        let mut found =
+                            PairFindings::of(EntityId::Face(x.face), EntityId::Face(y.face));
+                        let read = same_solid_tangent_pair(body, x.face, y.face, band, &mut found);
+                        errors.extend(found);
+                        (read, ())
+                    });
+                }
+                geom_brep::LocusKinds::NoLine => {}
+                // Whether the two touch is not decided, by their kinds and so
+                // at every box alike, and nothing reports it:
+                // work/atrest/a-solid-touching-itself-along-a-line-of-a-cone-or-a-spline-is-not-reported.md
+                geom_brep::LocusKinds::Unread(
+                    geom_brep::LocusGap::Cone | geom_brep::LocusGap::Spline,
+                ) => {}
+            }
         }
     }
 }
@@ -12431,15 +12864,16 @@ impl Undecided {
     /// that — and is not offered by a reason no distance clears.
     pub(crate) fn what(self) -> &'static str {
         match self {
-            // Arm 1 is gated by the faces' reach boxes, so moving the
-            // parts until those boxes no longer overlap clears it; a
+            // Arm 1 clears a pair whose reach boxes part by the band and
+            // the faces' own error, so a clear gap between them is what
+            // clears it, and boxes that only miss may not; a
             // designed contact (a boss in a hole, a cradle, an embedded
             // cap) lands here too and has no way through yet.
             Self::CurvedWithinReach => {
                 "a curved face of one is within reach of the other, and the kernel cannot \
                  yet tell whether curved faces of two parts touch. There is no way through \
-                 yet for a designed contact; otherwise move the parts until their bounding \
-                 boxes no longer overlap"
+                 yet for a designed contact; otherwise move the parts farther apart, until \
+                 there is a clear gap between their bounding boxes"
             }
             // Neither this nor `Unclaimable` is gated by distance: a
             // face with no sound reach bound is refused at ANY
@@ -12771,7 +13205,9 @@ pub(crate) use curved::{EdgeSpan, edge_span, runs_along_whole};
 pub use finding_solids::census_finding_solids;
 pub(crate) mod depth_gap;
 mod face_pair;
-pub(crate) use face_pair::{face_own_error, faces_apart, faces_parted, faces_stand_apart};
+pub(crate) use face_pair::{
+    face_own_error, faces_apart, faces_parted, faces_stand_apart, pair_own_error,
+};
 #[cfg(test)]
 mod depth_gap_fuzz;
 mod in_plane;
@@ -14840,14 +15276,15 @@ pub(crate) fn carrier_frame<T: Real>(surface: &geom::Surface<T>) -> Option<[Vec3
             (u_ref, normal)
         }
         geom::Surface::Cylinder { frame, .. }
-        | geom::Surface::Cone { frame, .. }
         | geom::Surface::Sphere { frame, .. }
+        | geom::Surface::EllipticCylinder { frame, .. }
         | geom::Surface::Spheroid { frame, .. }
         | geom::Surface::Torus { frame, .. }
         | geom::Surface::Spindle { frame, .. } => {
             let (u_ref, axis) = (frame.u_ref(), frame.axis());
             (u_ref, axis)
         }
+        geom::Surface::Cone(cone) => (cone.u_ref(), cone.axis()),
         geom::Surface::Nurbs(_) | geom::Surface::Approx(_) => return None,
     };
     Some([u, a.cross(u), a])
@@ -15451,9 +15888,21 @@ pub(crate) fn answered_in_band(
 ///    apart (`bool4r1_probes::probe_d`). Each box rule claims exactly
 ///    its construction (`boxes`' ceiling rows pin that).
 ///
+/// **What arm 1 takes off a gap** is the two faces' own error, 2ε each
+/// ([`face_own_error`]), one allowance in both of its readings but for the
+/// planes' own ([`in_plane`]), which keeps the sweep's pad
+/// (`docs/DESIGN.md` `[verdicts.apart]`). The gap that a pair passes from can
+/// still depend on how it is turned, where only an axis of the world parts it
+/// (`work/orbit/two-side-faces-part-only-along-an-oblique-line-so-a-turned-pair-needs-a-wider-gap.md`).
+/// The error rests on tier 3's local checks, which every
+/// production path runs before the census. A pair with a face whose error is
+/// not derived is read along the world's axes with nothing taken off, and by
+/// [`faces_parted`] with a [`sweep_pad`] a face
+/// (`work/ciw/a-cones-solids-part-from-another-gap-when-they-are-turned.md`).
+///
 /// Arm 1 clears a pair ONLY on a definitely-positive separation margin
 /// (`CensusRead::BackstopGap` — metre coordinate differences — then the
-/// turned directions of [`faces_apart`], then a gap in depth about
+/// turned directions of [`faces_stand_apart`], then a gap in depth about
 /// an axis, a centre or a circle or off a cone's line,
 /// `DepthGapRead::Gap`, for the nested walls no direction separates:
 /// [`depth_gap`], then two planar
@@ -15597,8 +16046,8 @@ fn face_points<T: Real>(body: &Body<T>, f: FaceKey) -> Vec<Point3<T>> {
 /// touch or a pierce.
 ///
 /// No reading parts such a pair: its faces stand within a few of the
-/// band's zeros of each other, and [`faces_apart`] clears two faces only
-/// past a [`sweep_pad`] for each
+/// band's zeros of each other, and [`faces_stand_apart`] clears two faces
+/// only past the band and their own error
 /// (`decided_meeting_rows::no_reading_parts_a_pair_decided_to_meet`).
 ///
 /// A pair that this leaves out costs a search and changes no answer. Two
@@ -15897,17 +16346,18 @@ fn backstop_face_proximity<T: Decide + crate::props::AtRestPolicy + Bounds>(
             if let (Some((alo, ahi)), Some((blo, bhi))) = (a.boxed, b.boxed) {
                 // Definite separation along ANY direction clears the
                 // pair: the margin is the gap between the sound reaches
-                // along it — a metre coordinate difference (audit row).
+                // along it, less the faces' own error where it is derived
+                // — a metre coordinate difference (audit row).
                 // The world axes are read first; then the face pair's
-                // own reading ([`faces_apart`]), which a pair decided to
+                // own reading ([`faces_stand_apart`]), which a pair decided to
                 // meet is not asked ([`decided_meetings`]): it is
                 // undecided here as the reading would leave it.
+                let own = pair_own_error((body, a.face), (body, b.face), band);
                 let gap = |[along_a, along_b]: [(T, T); 2]| {
                     let gap = (along_b.0 - along_a.1).max(along_a.0 - along_b.1);
-                    matches!(
-                        decide(CensusRead::BackstopGap, Margin::of(gap), band),
-                        Ok(Sign::Positive)
-                    )
+                    let floor = DistanceFloor::of(gap);
+                    let floor = own.map_or(floor, |own| floor.less(own.at::<T>()));
+                    shown_apart(CensusRead::BackstopGap, floor, band)
                 };
                 let axes = [
                     [(alo.x, ahi.x), (blo.x, bhi.x)],
@@ -15967,7 +16417,7 @@ fn backstop_face_proximity<T: Decide + crate::props::AtRestPolicy + Bounds>(
                                 let parts = if let Some(along) = along {
                                     gap(along)
                                 } else {
-                                    let parts = face_pair::faces_parted(x, y, &[], pad, band);
+                                    let parts = faces_stand_apart(x, y, &[], band);
                                     refused = parts.is_none();
                                     parts == Some(true)
                                 };
@@ -17378,16 +17828,11 @@ fn run_sides<T: crate::props::AtRestPolicy>(
 }
 
 /// Whether both walls of line edge `e` keep one tangent plane along it, by
-/// their kinds: a plane does, and a cylinder or a cone holds a line as a
-/// ruling. A spline's can turn about the line.
+/// their kinds ([`geom::SurfaceKind::developable`]).
 fn walls_stand_still<T: Real>(body: &Body<T>, e: &EdgeGeo<T>) -> bool {
     [e.f_plus, e.f_minus].iter().all(|&wall| {
-        matches!(
-            body.face(wall).map(|f| f.surface()),
-            Some(Ok(geom::Surface::Plane { .. }
-                | geom::Surface::Cylinder { .. }
-                | geom::Surface::Cone { .. }))
-        )
+        let surface = body.face(wall).map(|f| f.surface());
+        surface.is_some_and(|s| s.is_ok_and(|s| s.kind().developable()))
     })
 }
 
@@ -20186,7 +20631,7 @@ impl<'b, T: geom_brep::ScalarLanes> ContactPlaces<'b, T> {
                 .map(|&f| match self.body.face(f)?.surface().ok()? {
                     geom::Surface::Plane { .. } => Some((false, false)),
                     geom::Surface::Cylinder { .. } => Some((true, false)),
-                    geom::Surface::Cone { .. } => Some((true, true)),
+                    geom::Surface::Cone(_) => Some((true, true)),
                     _ => None,
                 })
                 .try_fold((false, false), |(curved, cone), kind| {
@@ -31909,6 +32354,40 @@ mod same_solid_tangent_lines {
         (errors, said)
     }
 
+    /// **Two nested walls 13ε apart are not parted, and 15ε apart are, however the
+    /// two are turned**: an arc inside another is clear of it in depth from their
+    /// axis alone, since no plane passes between them. That gap is read less both
+    /// faces' own error, 4ε, and past the band's 10ε. Red where [`unparted`] takes
+    /// off the boxes' pads, 24ε a pair.
+    #[test]
+    fn joined_curved_faces_are_parted_past_their_own_error_and_the_band() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let turned = geom_core::RigidMotion::rotation_about_normalized_axis(
+            Point3::origin(),
+            Vec3::new(1.0, 2.0, 3.0).normalize(),
+            0.7,
+        )
+        .unwrap();
+        for (gaps, parted) in [(13.0, false), (15.0, true)] {
+            let mut square = Body::<f64>::new();
+            let mut wall = |radius| {
+                let of = frame(0.0, radius, 1.0);
+                let (arc, height) = ((-1.0, 1.0), (0.0, 1.0));
+                cyl_wall_sheet_keyed(&mut square, of, CylKey::Bare, arc, height, tol).0
+            };
+            let walls = [wall(2.0), wall(2.0 - gaps * band.zero())];
+            crate::pcurves::mint_pcurves(&mut square, tol).unwrap();
+            square.merge_all_solids().unwrap();
+            let oblique = crate::transform_rigid(&square, &turned).unwrap();
+            for (pose, body) in [("square", &square), ("turned", &oblique)] {
+                let asked = |x, y| walls == [x, y] || walls == [y, x];
+                let left = unparted(body, &ContactRecords::default(), asked, band);
+                assert_eq!(left.is_empty(), parted, "{pose}, {gaps} tolerances");
+            }
+        }
+    }
+
     /// Two unit rods side by side, touching along x = 1 with the void
     /// between them (each sheet's seam facing the other), one solid: a
     /// touch no record names. The same two as two solids: not this
@@ -33579,11 +34058,10 @@ mod decided_meeting_rows {
     /// **No reading shows a pair apart that an earlier arm decided
     /// meets**, over every such pair of every pose: the premise on which
     /// arm 1 does not ask ([`super::decided_meetings`]). Red if a gap
-    /// clears by less than its two pads, or if a pair is said to meet
+    /// clears that is not past the band, or if a pair is said to meet
     /// that does not.
     #[test]
     fn no_reading_parts_a_pair_decided_to_meet() {
-        let pad = crate::boxes::sweep_pad(band());
         for (pose, at) in POSES {
             let body = block_and_post(at);
             // Without the region door no confirmed pair answers for a
@@ -33592,8 +34070,9 @@ mod decided_meeting_rows {
             met.extend(self::met(&body, &census(&body)));
             assert!(!met.is_empty(), "{pose}: the premise");
             for (a, b) in met {
-                assert!(
-                    !super::faces_apart((&body, a), (&body, b), &[], pad, band()),
+                assert_ne!(
+                    super::faces_stand_apart((&body, a), (&body, b), &[], band()),
+                    Some(true),
                     "{pose}: {a:?} and {b:?}"
                 );
             }
@@ -33621,6 +34100,79 @@ mod decided_meeting_rows {
                 .iter()
                 .filter(|e| gap(e.predicate()))
                 .count()
+    }
+
+    /// **Two flat faces 20ε apart are parted, and 8ε apart are not**: the
+    /// question a Boolean asks of pieces it joins takes off the faces' own error,
+    /// 4ε a pair. Red where it takes off the boxes' pads, 24ε a pair.
+    #[test]
+    fn joined_faces_are_parted_past_their_own_error_and_the_band() {
+        let tol = Tol::witness();
+        for (gaps, parted) in [(8.0, false), (20.0, true)] {
+            let brick =
+                |x| crate::test_support_fixtures::brick::<f64>(x, (0.0, 1.0), (0.0, 1.0), tol);
+            let mut body = brick((0.0, 1.0));
+            let near = 1.0 + gaps * band().zero();
+            crate::graft_disjoint_all_keyed(&mut body, &brick((near, near + 1.0))).unwrap();
+            // The two walls that face each other across the gap.
+            let square_on = |x: f64| {
+                let of = |&f: &FaceKey| {
+                    let mut at = super::face_vertices(&body, f).into_iter();
+                    at.all(|v| {
+                        let point = crate::readback::vertex_point(&body, v).unwrap();
+                        (point.x - x).abs() < band().zero()
+                    })
+                };
+                body.faces.keys().find(of).unwrap()
+            };
+            let walls = [square_on(1.0), square_on(near)];
+            let asked = |x, y| walls == [x, y] || walls == [y, x];
+            let left = super::unparted(&body, &ContactRecords::default(), asked, band());
+            assert_eq!(left.is_empty(), parted, "{gaps} tolerances");
+            assert!(left.iter().all(|pair| !pair.stated), "{gaps} tolerances");
+        }
+    }
+
+    /// **Over a box of gaps from 8ε to 20ε two flat faces are left unparted, with an
+    /// escalation that a smaller box may answer.** A drive reads a node's first one
+    /// to split its box, so the refusal behind an unparted pair does not stand as
+    /// final there. Red where the pair leaves none, or one that no smaller box
+    /// decides.
+    #[test]
+    fn joined_faces_over_a_box_across_the_bound_say_a_smaller_box_may_part_them() {
+        use geom_core::{Interval, Vec3, test_support::RawEnds as _};
+        let tol = Tol::witness();
+        let zero = band().zero();
+        let brick = |x, y| crate::test_support_fixtures::brick::<Interval>(x, y, (0.0, 1.0), tol);
+        let mut body = brick((0.0, 1.0), (0.0, 1.0));
+        let away = Interval::from_bounds(8.0 * zero, 20.0 * zero);
+        let still = Interval::from_bounds(0.0, 0.0);
+        let by = geom_core::RigidMotion::translation(Vec3::new(away, still, still)).unwrap();
+        let other = crate::transform_rigid(&brick((1.0, 2.0), (0.3, 1.3)), &by).unwrap();
+        crate::graft_disjoint_all_keyed(&mut body, &other).unwrap();
+        // The second stands along the wall too, so that their anchors are not in band.
+        // The two walls that face each other, by where their corners stand.
+        let square_on = |lo: f64, hi: f64| {
+            let of = |&f: &FaceKey| {
+                let mut at = super::face_vertices(&body, f).into_iter();
+                at.all(|v| {
+                    let x = crate::readback::vertex_point(&body, v).unwrap().x;
+                    x.lo() > lo && x.hi() < hi
+                })
+            };
+            body.faces.keys().find(of).unwrap()
+        };
+        let walls = [
+            square_on(1.0 - zero, 1.0 + zero),
+            square_on(1.0 + zero, 1.0 + 30.0 * zero),
+        ];
+        let asked = |x, y| walls == [x, y] || walls == [y, x];
+        let bracket = k_stats::Bracket::open();
+        let left = super::unparted(&body, &ContactRecords::default(), asked, band());
+        let read = bracket.finish();
+        assert_eq!(left.len(), 1);
+        let first = read.escalations.first().expect("an undecided gap");
+        assert_eq!(crate::clearance::sliver(&first.source), None, "{first:?}");
     }
 
     /// **Arm 1 asks the gap search only of a pair nothing decided

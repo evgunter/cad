@@ -2,10 +2,12 @@
 id: a-flares-rim-over-a-boxed-radius-refuses-its-touch-hull-though-its-gap-is-an-identity
 kind: issue
 title: A rod unioned with a flare refuses its shared rim's touch hull over a box of 1e-10 in the radius, though the radius cancels from the gap
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-26
 priority: P1
 cost: M
+pr: 11740
 ---
 
 **The document.** A rod of radius `r = 1 ± h` and length 2, unioned with a 60° flare of tube
@@ -47,13 +49,16 @@ this same torus: `within_band` decides the closed residual, by the tier's number
 nothing between. PR 9656 gave it the zero form, which cures a plane and a fillet's cylinder
 (`a-boxed-fillets-tangent-seam-refuses-its-touch-hull-at-the-extrude-door`).
 
-**Not measured:** why the form of `(R − r)² + c² − m²` is not zero (a rounded constant, or a root
-or a budget that stops the reduction).
+**Why the form is not zero: two causes, each enough alone.** The tier's coefficients are bounded
+at 256 bits, and the square of `R − r`, a constant of 153 bits over 154, needs 305. And the
+residual at a free point of the circle reads its radius as the root `|r|`, so `|r| − r` stands,
+at any bound.
 
-**A second stop, at wider boxes.** From `h` = 2e-5 the flare's revolve refuses alone:
-`EnvelopeRead::Envelope` at 2e-5 (1.4e-9), `CertifyRead::OnSurface1` or `OnSurface2` at 3e-5 (1.8e-9),
-5e-5 (2.0e-9) and 1e-4 (8.0e-9), `OnSurface2` at 1e-3 (8.0e-7). At one edge the width goes as
-`0.8·h²`: it is the second-order term, and splitting the box by ten divides it by a hundred.
+**Closed by** asking the touch as one question that either of two bounds of the separation may
+answer (`geom_brep::TouchMargin::decide`): its enclosure with its identity, as before, or the sum
+of the circle's distances from the two surfaces in closed form, which has no root of the point.
+The document builds at every `h` of the table to 1e-6, and a drive over `r = 1 ± 1e-6` certifies in
+one leaf (`editor-core`'s `a_flared_rod_certifies_over_a_box_on_its_radius`).
 
-**Closes when** the document builds over `r = 1 ± h` at `h` = 1e-6, and at each wider `h` where the
-flare alone builds.
+**What stops wider boxes** is second order in `h`:
+`a-flared-rod-splits-past-three-micrometres-on-second-order-readings`.

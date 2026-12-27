@@ -203,6 +203,8 @@ mod a_keel_on_a_bores_ruling;
 mod a_keel_ring_in_an_elliptic_section;
 #[path = "a_keel_tree_in_the_plane.rs"]
 mod a_keel_tree_in_the_plane;
+#[path = "a_kept_edge_is_laid_along_its_dropped_face.rs"]
+mod a_kept_edge_is_laid_along_its_dropped_face;
 #[path = "a_line_contact_band_is_minted_whatever_its_seams.rs"]
 mod a_line_contact_band_is_minted_whatever_its_seams;
 #[path = "a_line_contact_between_pieces_of_unequal_length_builds.rs"]
@@ -399,6 +401,8 @@ mod a_spheroid_face_refuses_by_its_kind_at_rest;
 mod a_spheroids_body_measures_its_closed_form;
 #[path = "a_spiric_cut_far_off_and_turned_reads_as_at_home.rs"]
 mod a_spiric_cut_far_off_and_turned_reads_as_at_home;
+#[path = "a_spline_seam_on_a_round_wall_is_cut.rs"]
+mod a_spline_seam_on_a_round_wall_is_cut;
 #[path = "a_split_and_reminted_loft_holds_its_volume.rs"]
 mod a_split_and_reminted_loft_holds_its_volume;
 #[path = "a_split_corner_off_a_merged_faces_plane.rs"]
@@ -469,6 +473,8 @@ mod a_wall_against_itself_at_its_collapsed_side;
 mod a_wall_beside_a_pinched_cap;
 #[path = "a_wall_drilled_through_its_seam.rs"]
 mod a_wall_drilled_through_its_seam;
+#[path = "a_wall_in_two_stretches_is_cut_as_one.rs"]
+mod a_wall_in_two_stretches_is_cut_as_one;
 #[path = "a_wall_row_read_in_band_takes_the_lane_a_miss_takes.rs"]
 mod a_wall_row_read_in_band_takes_the_lane_a_miss_takes;
 #[path = "a_wall_seam_takes_the_column_it_lies_on.rs"]
@@ -1981,6 +1987,8 @@ mod check_seven_over_a_box_review;
 mod completion_keeps_what_a_face_stores;
 #[path = "completion_refuses_a_stale_row.rs"]
 mod completion_refuses_a_stale_row;
+#[path = "screw_walls_cut_square.rs"]
+mod screw_walls_cut_square;
 #[path = "sections_swept_along_a_screw.rs"]
 mod sections_swept_along_a_screw;
 #[path = "separation_reads_turned_directions.rs"]

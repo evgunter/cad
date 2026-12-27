@@ -2065,6 +2065,7 @@ fn name_parted(
             bordered: vec![super::LostStretch {
                 edge: p.kept,
                 ends: p.ends,
+                reaches: (true, true),
             }],
             bordered_through: Vec::new(),
             boundary_chains: Vec::new(),
@@ -2778,7 +2779,7 @@ fn one_sheet<T: crate::props::AtRestPolicy>(
 ) -> Result<Sheet, BooleanError> {
     use geom::Surface as S;
     match surface {
-        S::Cylinder { .. } | S::Cone { .. } | S::Torus { .. } => {}
+        S::Cylinder { .. } | S::EllipticCylinder { .. } | S::Cone(_) | S::Torus { .. } => {}
         S::Plane { .. }
         | S::Sphere { .. }
         | S::Spheroid { .. }
@@ -2813,7 +2814,7 @@ fn one_sheet<T: crate::props::AtRestPolicy>(
     if !loops_lift(&loops) {
         return Ok(Sheet::Not);
     }
-    if matches!(surface, S::Cone { .. }) {
+    if matches!(surface, S::Cone(_)) {
         use crate::offset_nappe::NappeRefusal;
         match crate::offset_nappe::face_nappe_reading(body, face, band) {
             Ok(_) => {}
@@ -2953,9 +2954,10 @@ impl SectionPath {
 fn section_pass_takes<T: Real>(s: &geom::Surface<T>) -> bool {
     use geom::Surface as S;
     match s {
-        S::Cylinder { .. } | S::Torus { .. } | S::Cone { .. } | S::Nurbs(_) => true,
+        S::Cylinder { .. } | S::Torus { .. } | S::Cone(_) | S::Nurbs(_) => true,
         S::Plane { .. }
         | S::Sphere { .. }
+        | S::EllipticCylinder { .. }
         | S::Spheroid { .. }
         | S::Spindle { .. }
         | S::Approx(_) => false,
@@ -4703,6 +4705,77 @@ fn of_attachment(
     }
 }
 
+/// What an edge of a screw's wall states of itself, where its two faces
+/// lie on the surfaces that it is read against ([`screw_statement`]).
+enum ScrewStatement<T: Real> {
+    /// It is no such edge, or states nothing that carries.
+    None,
+    /// Its statement names the walls that its faces lie on.
+    Stands,
+    /// The same statement of the same walls, each in the slot that its
+    /// face lies on now.
+    Moved {
+        /// The statement.
+        description: geom_brep::EdgeDescriptionSpec<T>,
+        /// The edge's carrier's kind.
+        kind: geom::CurveKind,
+    },
+}
+
+/// **What a rim of a screw's wall states of itself, a row of that wall's
+/// chart**, kept. An operation that copies a wall into a slot of its own
+/// changes neither the wall nor the row, so the statement moves with the
+/// wall, and nothing is read along the turns. The door that a moved one is
+/// stated through certifies it against the wall named. A strut lies between
+/// two walls that no square cut parts, keeps both of them, and is not
+/// described again: an edge between two is [`ScrewStatement::None`] here,
+/// and reported.
+fn screw_statement<T: Decide>(
+    body: &Body<T>,
+    existing: Option<&geom_brep::EdgeCurve<T>>,
+    sides: [(crate::geometry::SurfaceKey, &geom::Surface<T>); 2],
+) -> ScrewStatement<T> {
+    use geom_brep::{EdgeDescription, EdgeDescriptionSpec};
+    let Some((curve, stated)) = existing.and_then(|curve| match curve.description() {
+        EdgeDescription::Chart(c) if !c.wrap => Some((curve, c.surface)),
+        _ => None,
+    }) else {
+        return ScrewStatement::None;
+    };
+    let Some(wall) = home_of(body, stated, sides) else {
+        return ScrewStatement::None;
+    };
+    if wall == stated {
+        return ScrewStatement::Stands;
+    }
+    let mut description = curve.restated_description();
+    if let EdgeDescriptionSpec::Chart { surface, .. } = &mut description {
+        *surface = wall;
+    }
+    ScrewStatement::Moved {
+        description,
+        kind: curve.carrier().kind(),
+    }
+}
+
+/// The slot of the one screw's wall of `sides`, where it is `stated` or
+/// holds the wall that `stated` holds.
+fn home_of<T: Decide>(
+    body: &Body<T>,
+    stated: crate::geometry::SurfaceKey,
+    sides: [(crate::geometry::SurfaceKey, &geom::Surface<T>); 2],
+) -> Option<crate::geometry::SurfaceKey> {
+    let mut walls = sides.into_iter().filter(|(_, s)| s.screw().is_some());
+    let (Some((key, wall)), None) = (walls.next(), walls.next()) else {
+        return None;
+    };
+    let same = || {
+        body.get_surface(stated)
+            .is_ok_and(|was| wall.shares_content_by(was, T::same_value))
+    };
+    (key == stated || same()).then_some(key)
+}
+
 /// Describes each worklist edge from its two faces' surfaces
 /// (structural adjacency): definitely transverse ⇒ `Intersection` with
 /// the chord-midpoint witness; definitely smooth ⇒ a shared row of the
@@ -4756,6 +4829,24 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
             |side: crate::readback::EdgeSide| body.proven_face(side.face).expect_described();
         let (surf1, surf2) = (surface_of(sides.plus), surface_of(sides.minus));
         let existing = body.proven_edge(edge).certified().cloned();
+        match screw_statement(body, existing.as_ref(), [(s1, surf1), (s2, surf2)]) {
+            ScrewStatement::Stands => continue,
+            ScrewStatement::Moved { description, kind } => {
+                pass.restate_edge(
+                    crate::policy_lane::KernelSite::SeamAtRest,
+                    edge,
+                    description,
+                    tol,
+                )
+                .map_err(|e| of_attachment(edge, EdgeDescribeFailure::Chart, kind, e))?;
+                continue;
+            }
+            ScrewStatement::None => {
+                for wall in [surf1, surf2] {
+                    geom::surfaces::screw::screw_took_general_route(wall, "an edge described");
+                }
+            }
+        }
         let draft = geom_brep::IntersectionDraft::of(existing.as_ref(), p0, p1);
         let (carrier, interval) = draft.span();
         let reach_read =
@@ -10768,8 +10859,17 @@ fn fallback_fates<T: Decide + AtRestPolicy>(
         match (got, before) {
             (Ok(c), _) => {
                 red.b.leave_surgery_and_sweep();
-                cuts.substituted.extend(c.substituted);
-                cuts.chords.extend(c.chords);
+                let super::fate::FateCuts {
+                    substituted,
+                    chords,
+                    broken,
+                } = c;
+                cuts.substituted.extend(substituted);
+                cuts.chords.extend(chords);
+                // One solid lies clear of the other's boundary here, and no section
+                // runs: the face is whole when it is cut. So a broken edge is a
+                // chord of the cut's own, and none is across a section.
+                cuts.broken.extend(broken);
             }
             (
                 Err(super::fate::CutError::Limit(limit) | super::fate::CutError::Open(limit, _)),
@@ -10803,10 +10903,7 @@ fn fallback_fates<T: Decide + AtRestPolicy>(
     cuts.substituted.dedup();
     uncut.sort_by_key(|u: &super::UncutFace| (u.operand, u.face, u.by));
     uncut.dedup();
-    let refuse = |_: crate::entity::HalfEdgeKey,
-                  _: VertexKey,
-                  _: VertexKey|
-     -> Result<(VertexKey, VertexKey), BooleanError> {
+    let refuse = |_, _| {
         Err(BooleanError::JoinDesync {
             what: "a containment fallback's discard borders a kept face of its own operand",
         })
@@ -14895,5 +14992,37 @@ mod span_ending_rows {
                 assert!(text.ends_with(ending), "{spent:?}: {text}");
             }
         }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod screw_home_rows {
+    use geom_core::{Point3, Tol};
+
+    use super::home_of;
+    use crate::body::Body;
+    use crate::test_support_fixtures::screw_wall;
+
+    /// **A row's statement follows the wall that it names, and no other**:
+    /// to the slot that holds that wall's copy, and nowhere where the wall
+    /// beside the edge is another, or where two walls are. *Red where* the
+    /// first screw's wall beside the edge is taken for the one stated.
+    #[test]
+    fn a_rows_statement_goes_where_its_own_wall_went() {
+        let mut body = Body::<f64>::new();
+        let plane =
+            crate::fixtures::patch_spanning(Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 1.0, 0.0));
+        let tol = Tol::witness();
+        let (own, other) = (screw_wall(0.125, tol), screw_wall(0.1875, tol));
+        let flat = body.add_surface(plane.clone());
+        let [stated, moved, beside] = [&own, &own, &other].map(|s| body.add_slot(s.clone()));
+        let [own, other] = [&own, &other].map(|s| s.described().unwrap());
+        let home = |sides| home_of(&body, stated, sides);
+        assert_eq!(home([(flat, &plane), (stated, own)]), Some(stated));
+        assert_eq!(home([(moved, own), (flat, &plane)]), Some(moved));
+        assert_eq!(home([(flat, &plane), (beside, other)]), None);
+        assert_eq!(home([(moved, own), (beside, other)]), None);
+        assert_eq!(home([(flat, &plane), (flat, &plane)]), None);
     }
 }

@@ -78,7 +78,7 @@ pub(super) fn off_meridian_line<T: Real>((sin, cos): (T, T), (rho, h): (T, T)) -
 /// at least the distance ([`Self::signed`]) to the whole of this curve.
 /// The one home of that distance's closed forms.
 #[derive(Clone, Copy, Debug)]
-pub enum Meridian<T> {
+pub enum Meridian<T: Real> {
     /// A circle of radius `minor` about `(major, 0)`: a ring torus's
     /// meridian, and a spindle sheet's with `major` signed. A sheet's is
     /// the part in `ρ ≥ 0`, and where the circle's nearest point is not on
@@ -94,9 +94,11 @@ pub enum Meridian<T> {
         /// The cylinder's radius.
         radius: T,
     },
-    /// The two lines `ρ cos = ±h sin` through the apex: a cone's, one for
-    /// each nappe.
+    /// The two lines `(ρ ∓ r) cos = ±h sin` through the apex: a cone's of
+    /// radius `r` at `h = 0`, one for each nappe.
     Lines {
+        /// The radius at `h = 0`.
+        radius: T,
         /// The half-angle's sine.
         sin: T,
         /// The half-angle's cosine.
@@ -109,7 +111,8 @@ impl<T: Real> Meridian<T> {
     /// revolution, and for a sphere, whose distance is a function of the
     /// distance from its centre and is read there, about no axis
     /// ([`Surface::level_over`]). `None` for a spheroid: a point's distance
-    /// to an ellipse is a quartic's root, and no lane reads it.
+    /// to an ellipse is a quartic's root, and no lane reads it. An elliptic
+    /// cylinder is no surface of revolution.
     #[must_use]
     pub fn of(surface: &Surface<T>) -> Option<Self> {
         match surface {
@@ -124,11 +127,13 @@ impl<T: Real> Meridian<T> {
             Surface::Cylinder { radius, .. } => Some(Self::Wall {
                 radius: radius.get(),
             }),
-            Surface::Cone { slope, .. } => {
-                let (sin, cos) = slope.sin_cos();
-                Some(Self::Lines { sin, cos })
+            Surface::Cone(cone) => {
+                let (sin, cos) = cone.slope().sin_cos();
+                let radius = cone.radius();
+                Some(Self::Lines { radius, sin, cos })
             }
             Surface::Sphere { .. }
+            | Surface::EllipticCylinder { .. }
             | Surface::Spheroid { .. }
             | Surface::Plane { .. }
             | Surface::Nurbs(_)
@@ -146,9 +151,9 @@ impl<T: Real> Meridian<T> {
                 (((rho - major).powi(2) + h.powi(2)).sqrt() - minor, None)
             }
             Self::Wall { radius } => (rho - radius, None),
-            Self::Lines { sin, cos } => (
-                off_meridian_line((sin, cos), (rho, h)),
-                Some(off_meridian_line((-sin, cos), (rho, h))),
+            Self::Lines { radius, sin, cos } => (
+                off_meridian_line((sin, cos), (rho - radius, h)),
+                Some(off_meridian_line((-sin, cos), (rho + radius, h))),
             ),
         }
     }
@@ -174,7 +179,7 @@ pub fn cone_lines(
     p: &Point3<Interval>,
 ) -> Option<[(Interval, Vec3<Interval>); 2]> {
     let (frame, meridian) = (surface.frame()?, Meridian::of(surface)?);
-    let Meridian::Lines { sin, cos } = meridian else {
+    let Meridian::Lines { sin, cos, .. } = meridian else {
         return None;
     };
     let (o, a) = (frame.origin(), frame.axis_unit().get());

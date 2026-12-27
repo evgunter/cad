@@ -615,7 +615,7 @@ fn point_at(
     let mid = straight_midpoint(pa, pb);
     let foot = match surface {
         Surface::Cylinder { .. }
-        | Surface::Cone { .. }
+        | Surface::Cone(_)
         | Surface::Sphere { .. }
         | Surface::Torus { .. } => surface.foot(mid),
         // The point its ray from the centre reads, which has none there.
@@ -643,14 +643,13 @@ fn point_at(
     match *surface {
         // atan2: chart — the chart's own closed form
         Surface::Cylinder { .. } => [copy(Real::atan2(y, x), chart[0]), h],
-        Surface::Cone { .. } => {
-            // The mirror nappe (`v < 0`) runs along −radial(u).
-            let nappe = if h < 0.0 { -1.0 } else { 1.0 };
+        Surface::Cone(cone) => {
+            // The mirror nappe runs along −radial(u).
+            let nappe = if cone.radius_at(h) < 0.0 { -1.0 } else { 1.0 };
+            let (sin, cos) = cone.slope().sin_cos();
+            let v = h * cos + (nappe * rho - cone.radius()) * sin;
             // atan2: chart — the chart's own closed form
-            [
-                copy(Real::atan2(nappe * y, nappe * x), chart[0]),
-                nappe * Real::sqrt(rho.powi(2) + h.powi(2)),
-            ]
+            [copy(Real::atan2(nappe * y, nappe * x), chart[0]), v]
         }
         // atan2: chart — the chart's own closed form
         Surface::Sphere { .. } => [copy(Real::atan2(y, x), chart[0]), Real::atan2(h, rho)],
@@ -872,7 +871,8 @@ mod tests {
 
     /// **A side splits at the foot of its straight midpoint, read back to
     /// the chart on the copy nearest its chart midpoint.** On a cylinder,
-    /// cones of half-angle 0.1 to 1.2 on either nappe, a sphere and a ring
+    /// cones of half-angle 0.1 to 1.2 on either nappe and held at the apex
+    /// or at a circle, a sphere and a ring
     /// torus, sides up to a third of a turn wide and across the seam
     /// (`u` past a turn): the split point is on the surface, nearer the
     /// straight midpoint than the chart midpoint's point is (or as near),
@@ -896,13 +896,13 @@ mod tests {
             },
         ];
         for half_angle in [0.1, 0.5, 1.2] {
-            surfaces.push(Surface::Cone {
-                frame: frame(),
-                slope: geom::ConeSlope::fixture_half_angle(half_angle),
-            });
+            let slope = geom::ConeSlope::fixture_half_angle(half_angle);
+            let radius = geom::Radius::fixture(2.0, Tol::witness());
+            surfaces.push(Surface::Cone(geom::Cone::at_apex(frame(), slope)));
+            surfaces.push(Surface::Cone(geom::Cone::at_circle(frame(), radius, slope)));
         }
         for surface in &surfaces {
-            let nappes: &[f64] = if matches!(surface, Surface::Cone { .. }) {
+            let nappes: &[f64] = if matches!(surface, Surface::Cone(_)) {
                 &[1.0, -1.0]
             } else {
                 &[1.0]
@@ -947,7 +947,7 @@ mod tests {
                 }
             }
             let (apex, end) = match surface {
-                Surface::Cone { .. } => ([7.0, 0.0], [0.5, 2.0]),
+                Surface::Cone(cone) => ([7.0, cone.apex_v()], [0.5, 2.0]),
                 Surface::Sphere { .. } => ([7.0, core::f64::consts::FRAC_PI_2], [0.5, 0.3]),
                 _ => continue,
             };

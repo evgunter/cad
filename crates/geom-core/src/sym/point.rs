@@ -692,7 +692,7 @@ mod tests {
             fn(S, S) -> S,
             fn(Interval, Interval) -> Interval,
         );
-        let rows: [Row; 33] = [
+        let rows: [Row; 34] = [
             ("tau", r::tau, r::tau),
             ("sin_of_a_twelfth", r::sin_of_a_twelfth, r::sin_of_a_twelfth),
             ("difference_dot", r::difference_dot, r::difference_dot),
@@ -702,6 +702,11 @@ mod tests {
             ("nearest_rotation", r::read_rotation, r::read_rotation),
             ("nearest_unit", r::read_unit, r::read_unit),
             ("unit_along", r::read_unit_along, r::read_unit_along),
+            (
+                "cross_of_units",
+                r::read_cross_of_units,
+                r::read_cross_of_units,
+            ),
             ("lit", |_, _| lit(0.3), |_, _| Interval::from_f64(0.3)),
             ("pi", |_, _| S::pi(), |_, _| Interval::pi()),
             ("add", |x, y| x + y, |x, y| x + y),
@@ -997,7 +1002,7 @@ mod tests {
     /// only towards a proof** (one reviewer's row): the growth guard
     /// (`SymRetry::max_forms`, per node) withholds a retry attempt from a
     /// node whose attempt memos are at the cap, and a refuted ask builds
-    /// no retry forms. At a cap of one form, `x² − 0.01` climbed first
+    /// no retry forms. At a cap of one form, `x² − (1/3)⁵` climbed first
     /// (main's behaviour) fills the cap, and the identity after it is
     /// left to the numeric channel's in-band `Zero`; refuted first, the
     /// identity is proven on the retry. Same sign either way; the
@@ -1017,13 +1022,21 @@ mod tests {
         let run = |climb_first: bool| {
             with_session_retry(budget(), SymRules::shipped(), capped, || {
                 let x = param("x", -1.0, 1.0);
-                let m1 = x * x - lit(0.01);
+                // Past the ring's bound, so that the ring's attempt has
+                // something to ask (`rungs`), and nonzero at the point.
+                let m1 = x * x - chain(5);
                 if climb_first {
                     let _ = discharge_in(m1.node(), Path::Decision);
                 } else {
                     let _ = crate::k_stats::decide(PointAsked::ProbeM1, Margin::of(m1), band());
                 }
-                crate::k_stats::decide(PointAsked::ProbeId, Margin::of(identity()), band())
+                // Its proof is kept, so the ring is asked of its zero.
+                crate::k_stats::decide_keeping_proof(
+                    PointAsked::ProbeId,
+                    Margin::of(identity()),
+                    band(),
+                )
+                .map(|sought| sought.decided().sign)
             })
         };
         let (head, hc) = run(false);

@@ -1,7 +1,7 @@
 ---
 id: a-surface-of-linear-extrusion-is-refused-at-import
 kind: issue
-title: step-import: a SURFACE_OF_LINEAR_EXTRUSION is refused
+title: step-import: a SURFACE_OF_LINEAR_EXTRUSION of a line or a spline is refused
 status: open
 opened: 2026-12-23
 priority: P2
@@ -13,9 +13,10 @@ Found by a sweep of 101 third-party STEP files (2026-12-23, PR 9928's importer, 
 
 - `FrameworkComputer/Framework-Desktop` @ `75ee2c4395f3`, `Tiles/FRAMEWORK_DESKTOP_BLANK_TILE.stp` (CREO PARAMETRIC BY PTC INC, 2022484; CC-BY-4.0; sha256 `1bafe66041fa`)
 
-Creo writes an extruded wall this way (`#4616`). Along a line or circle the
-surface is a plane or, square to it, a cylinder; along a spline it is an
-exact ruled spline. Its sibling is
+Creo writes an extruded wall this way (`#4616`). Along a circle or an ellipse the
+surface is a cylinder, round or elliptic, and imports
+(`Surface::swept_from_conic`). What is left is a line, whose surface is a
+plane, and a spline, whose surface is an exact ruled spline. Its sibling is
 `a-surface-of-revolution-is-refused-at-import`.
 
 The file is committed as

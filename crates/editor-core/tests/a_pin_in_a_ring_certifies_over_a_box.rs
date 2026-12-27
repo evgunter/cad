@@ -170,6 +170,7 @@ fn a_pin_that_slides_across_a_wider_bore_leaves_no_ray_open() {
                 evaluate(&r.doc, None, &cancel, &opts, Tol::witness()).expect("evaluates");
             let (mut said, mut open) = (Vec::new(), 0);
             for id in r.doc.ids() {
+                assert!(ev.value(id).is_some(), "{id:?} over {lo:e} to {hi:e}");
                 let stand = ev.stand(id).expect("every node stands");
                 let of = |v: &geom_core::k_stats::Verdict| (v.predicate, v.sign, v.role);
                 said.extend(stand.verdicts().iter().map(of));
@@ -182,6 +183,9 @@ fn a_pin_that_slides_across_a_wider_bore_leaves_no_ray_open() {
         geom_core::sym::with_session_retry(dials.budget(), dials.rules, dials.retry, read).0
     };
     let nominal = over(0.0, 0.0);
+    let names: std::collections::BTreeSet<_> =
+        nominal.0.iter().map(|(p, ..)| p.to_string()).collect();
+    eprintln!("NAMES {names:?}");
     for (lo, hi) in [(-1e-4, -1e-4), (1e-4, 1e-4), (5e-5, 1e-4)] {
         assert_eq!(over(lo, hi), nominal, "aside by {lo:e} to {hi:e}");
     }
