@@ -5316,14 +5316,31 @@ mod tests {
         Result<(), AnalyticRung3Refusal>,
         Vec<geom_core::sym::revalue::Decision>,
     ) {
+        let asked = [
+            SectionLimbRead::HullSup.erased(),
+            SectionLimbRead::HullValue.erased(),
+            crate::WithinBandRead::LineEnd.erased(),
+        ];
+        decided_over_the_box(geom_core::sym::SymRules::shipped(), &asked, edge)
+    }
+
+    /// [`over_the_box`] under `rules`, with the decisions on `asked`.
+    fn decided_over_the_box(
+        rules: geom_core::sym::SymRules,
+        asked: &[geom_core::decision::Predicate],
+        edge: impl FnOnce(SymI) -> Result<(), AnalyticRung3Refusal>,
+    ) -> (
+        Result<(), AnalyticRung3Refusal>,
+        Vec<geom_core::sym::revalue::Decision>,
+    ) {
         use geom_core::sym::revalue::record;
-        use geom_core::sym::with_session;
+        use geom_core::sym::with_session_rules;
         use geom_core::{Interval, ParamSymbol, Sym, SymBudget};
         let budget = SymBudget {
             max_terms: 4096,
             max_degree: 128,
         };
-        let ((result, decisions), _) = with_session(budget, || {
+        let ((result, decisions), _) = with_session_rules(budget, rules, || {
             let a = Sym::param_over(
                 ParamSymbol::new(1),
                 Interval::from_bounds(0.5, 1.5),
@@ -5332,18 +5349,11 @@ mod tests {
             );
             record(|| edge(a))
         });
-        let limb2 = decisions
+        let decided = decisions
             .into_iter()
-            .filter(|d| {
-                [
-                    SectionLimbRead::HullSup.erased(),
-                    SectionLimbRead::HullValue.erased(),
-                    crate::WithinBandRead::LineEnd.erased(),
-                ]
-                .contains(&d.predicate)
-            })
+            .filter(|d| asked.contains(&d.predicate))
             .collect();
-        (result, limb2)
+        (result, decided)
     }
 
     type SymI = geom_core::Sym<geom_core::Interval>;
@@ -5419,12 +5429,18 @@ mod tests {
 
     /// The same over a curved carrier, where no end rule applies: a
     /// circle of radius `a` about the axis of a cylinder of radius `a`
-    /// certifies the box on the residual `(ρ² − a²)/2a`, which is
-    /// `a²(cos² t + sin² t) − a²` over `2a` — the zero form.
+    /// certifies the box, by one of two readings. The closed form ahead
+    /// of limb 2 asks for the residual's constant, `a` in two spellings
+    /// one less the other, under a bound on the frame's rounding, so no
+    /// identity is asked of it. The read door finds it zero over the whole
+    /// box ([`crate::WithinBandRead::Constant`], a measured zero). With the door
+    /// shut it is left undecided, and limb 2 answers on the residual
+    /// `(ρ² − a²)/2a`, which is `a²(cos² t + sin² t) − a²` over `2a` — the
+    /// zero form, a theorem.
     #[test]
     fn a_parameter_derived_circle_on_its_cylinder_certifies_the_box_in_one_leaf() {
         let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
-        let (result, limb2) = over_the_box(|a| {
+        let edge = |a: SymI| {
             let wall = geom::Surface::Cylinder {
                 frame: geom::Frame::new(
                     point(0.0, 0.0, lit(0.0)),
@@ -5447,14 +5463,26 @@ mod tests {
                 direction(1.0, 0.0, 0.0),
             );
             analytic_edge_limbs(&rim, (lit(0.0), lit(1.0)), &wall, &floor, band)
-        });
-        assert_eq!(result, Ok(()));
-        assert!(
-            limb2
+        };
+        let limb2 = SectionLimbRead::HullSup.erased();
+        let constant = crate::WithinBandRead::Constant.erased();
+        for read_door in [false, true] {
+            let rules = geom_core::sym::SymRules {
+                read_door,
+                ..geom_core::sym::SymRules::shipped()
+            };
+            let (result, decided) = decided_over_the_box(rules, &[limb2, constant], edge);
+            assert_eq!(result, Ok(()), "the door open: {read_door}");
+            let theorem = decided.iter().any(|d| d.predicate == limb2 && d.proven);
+            let measured = decided
                 .iter()
-                .any(|d| d.predicate == SectionLimbRead::HullSup.erased() && d.proven),
-            "the cylinder's decision is a theorem: {limb2:?}"
-        );
+                .any(|d| d.predicate == constant && d.sign == Some(Sign::Zero) && !d.proven);
+            assert_eq!(
+                (theorem, measured),
+                (!read_door, read_door),
+                "the door open: {read_door}: {decided:?}"
+            );
+        }
     }
 
     /// **The control: a coincidence at the nominal is not an identity.**
