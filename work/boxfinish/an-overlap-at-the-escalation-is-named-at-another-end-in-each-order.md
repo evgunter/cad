@@ -5,6 +5,7 @@ title: Two edges that overlap by the escalation's width are one meeting, named a
 status: open
 opened: 2026-12-27
 priority: P3
+cost: M
 ---
 
 Two straight edges run on past each other by about the escalation's width, `Kε`,

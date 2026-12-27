@@ -951,8 +951,9 @@ fn says_meetings<T: geom_core::Real>(points: &[Meeting<T>]) {
 /// an overlap, and [`one_meeting_holds_one_end`] asks.
 ///
 /// Where the pair's one plane is `Given` ([`plane`]), each root is settled
-/// by its place on each span ([`Found::read_placed`]). An end and a run's
-/// point are roots of nothing, and are read as points either way.
+/// by its place on each span ([`Found::read_placed`]), but for two lines'
+/// crossing. An end and a run's point are roots of nothing, and are read as
+/// points either way.
 fn posed_meetings<T: geom::StoresFoot>(
     arm: Arm,
     (a, b): (&Span<'_, T>, &Span<'_, T>),
@@ -967,6 +968,7 @@ fn posed_meetings<T: geom::StoresFoot>(
         Err(fault) => return Err(found.refused((a, b), fault, band)),
     };
     let root = |found: &mut Found<T>, c| match (arm, planes) {
+        // Two lines need no plane to rest on: how far apart they pass is read.
         (Arm::LineLine, _) => found.read_crossing(a, b, c, band),
         (_, Coplanarity::Read) => posed(found, a, b, c, band),
         (_, Coplanarity::Given) => found.read_placed(a, b, c, band),
