@@ -1985,6 +1985,10 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             other: edge,
             source: diag(),
         },
+        ValidationError::FaceRegionUnbuilt {
+            face,
+            kind: geom::SurfaceKind::EllipticCylinder,
+        },
         ValidationError::RingWoundWithFace { face, ring: loop_ },
         ValidationError::LoopsNotShownApart {
             face,
@@ -2096,6 +2100,7 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
         ),
         ("Unlifted", crate::CurvedSideWhy::Unlifted),
         ("BothPoles", crate::CurvedSideWhy::BothPoles),
+        ("PoleUntold", crate::CurvedSideWhy::PoleUntold),
         (
             "Chain",
             crate::CurvedSideWhy::Chain(crate::pcurves::SplineTrimGap::NoClosedLift),

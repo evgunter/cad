@@ -921,6 +921,46 @@ pub fn rim_routing_wedge<T: Decide>(
     fold(walk, reach, band, Role::Check, BendInBand::SeamStands)
 }
 
+/// **Whether the walk's two faces touch along all of it**: the whole-edge
+/// fold ([`edge_wedge_over_as`], its sides recorded as checks), and where
+/// that is in band, its stations one by one.
+///
+/// "Along all of it" is a claim about every point, so one point where the
+/// faces definitely cross settles it as false, whatever a reading
+/// elsewhere leaves open. A crease that closes at a vertex is one: the
+/// fold cannot carry its sign to the end, and its middle is a corner.
+///
+/// # Errors
+///
+/// The fold's escalation, where no station reads a corner.
+pub fn touches_throughout<T: Decide>(
+    walk: &WedgeWalk<'_, T>,
+    reach: crate::ReachBounds<'_, T>,
+    band: Band,
+) -> Result<bool, WedgeEscalation> {
+    let escalation = match edge_wedge_over_as(walk, reach, band, Role::Check) {
+        WedgeVerdict::Seam { .. } | WedgeVerdict::End { .. } | WedgeVerdict::Lamina => {
+            return Ok(true);
+        }
+        WedgeVerdict::Crease { .. } | WedgeVerdict::Mixed(_) => return Ok(false),
+        WedgeVerdict::InBand(escalation) => escalation,
+    };
+    let creased = walk.stations().any(|(i, station)| {
+        walk.faces_at(&station, reach.below().length(), band)
+            .is_ok_and(|pairs| {
+                pairs.into_iter().any(|faces| {
+                    class_pass(core::iter::once((i, station, faces)), reach, band).is_ok_and(
+                        |read| {
+                            read.iter()
+                                .any(|at| matches!(at.dihedral, Dihedral::Corner(_)))
+                        },
+                    )
+                })
+            })
+    });
+    if creased { Ok(false) } else { Err(escalation) }
+}
+
 /// What an aligned pair's bend in band reads as ([`material_outcome`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum BendInBand {
@@ -1548,9 +1588,9 @@ fn implicit_turn<T: Decide>(
             let off = band.zero_width().at::<T>();
             Some(length / (radius - off).max(T::zero()))
         }
-        Surface::Cone { frame, slope, .. } => {
-            let (_, c_a) = slope.sin_cos();
-            let (_, w) = crate::implicit::axial_radial(at, frame.origin(), frame.axis());
+        Surface::Cone(cone) => {
+            let (_, c_a) = cone.slope().sin_cos();
+            let (_, w) = crate::implicit::axial_radial(at, cone.held_point(), cone.axis());
             let off = band.zero_width().at::<T>();
             let apart = w.norm() - length - off / c_a;
             Some(c_a * length / apart.max(T::zero()))
@@ -1563,7 +1603,10 @@ fn implicit_turn<T: Decide>(
             let slack = radii.greatest() * k * (one + k) / inside;
             Some((length + T::pi() * slack) / radius)
         }
-        Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => None,
+        Surface::EllipticCylinder { .. }
+        | Surface::Spindle { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => None,
     }
 }
 
@@ -3228,10 +3271,10 @@ mod tests {
             implicit_turn(&flat, Point3::new(0.0, 0.0, 0.0), 5.0, band()),
             Some(0.0)
         );
-        let cone = Surface::Cone {
+        let cone = Surface::Cone(geom::Cone::at_apex(
             frame,
-            slope: geom::ConeSlope::fixture_half_angle(0.5),
-        };
+            geom::ConeSlope::fixture_half_angle(0.5),
+        ));
         // The cone's normal turns `cos α` per radian of azimuth: a
         // quarter-metre of carrier three metres from the axis turns it by
         // at most `cos α·¼/(3 − ¼ − δ/cos α)`, and a metre from one
@@ -4515,10 +4558,10 @@ mod cone_ruling_rows {
     }
 
     fn cone() -> Surface<f64> {
-        Surface::Cone {
-            frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(ALPHA),
-        }
+        Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(ALPHA),
+        ))
     }
 
     /// The cone's ruling in the `xz` plane, from its apex.

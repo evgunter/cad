@@ -236,12 +236,12 @@ use geom::SurfaceKind;
 use geom::{Curve3, NurbsCurve3, NurbsSurface, Surface};
 use geom_brep::{EdgeCurveSpec, EdgeDescription, EdgeDescriptionSpec, Nappe, SurfacePair};
 use geom_core::decision::Escalation;
-use geom_core::k_stats::{decide, decide_reported, decide_whether_negative};
-use geom_core::ladder::{Answering, Climb, Kept, Rung, climb, decided};
+use geom_core::k_stats::{Kept, decide, decide_bound_reaching, decide_reported};
+use geom_core::ladder::{Answering, Climb, Kept as KeptReading, Rung, climb, decided};
 use geom_core::scalar_map::resting_on;
 use geom_core::solved::Reach;
 use geom_core::{
-    Band, BandError, COINCIDENCE_RECOURSE, Decide, Decided, Indeterminate, KERNEL_DEFECT_ENDING,
+    Band, BandError, COINCIDENCE_RECOURSE, Decide, Indeterminate, KERNEL_DEFECT_ENDING,
     KERNEL_OR_FILE_DEFECT_ENDING, MOVE_RECOURSE, Margin, MarginDiag, NOT_YET_ENDING, Point3, Real,
     Sign, Tol, Vec3, WorkAllowance, WorkNeed,
 };
@@ -1739,25 +1739,15 @@ fn transport_curve<T: Decide>(
                 Curve3::Ellipse(..) | Curve3::Spiric { .. } => None,
             }
         }
-        Surface::Cone {
-            frame: carrier_frame,
-            slope,
-            ..
-        } => {
-            let (apex, axis) = (carrier_frame.origin(), carrier_frame.axis_unit());
+        Surface::Cone(cone) => {
+            let slope = cone.slope();
+            let (apex, axis) = (cone.apex(), cone.axis_unit());
             // ONE derivation, read from `geom_brep`: the apex slide,
             // the parameter shift and the pointwise displacement are
             // three faces of the mint's own action, and this door reads
             // all three rather than re-deriving any (the drift that
             // costs is a second copy, not a second call).
-            let action = geom_brep::ConeOffset::new(
-                geom::Line {
-                    origin: apex,
-                    dir: axis,
-                },
-                *slope,
-                d,
-            );
+            let action = geom_brep::ConeOffset::new(*cone, d);
             let (sin_a, cos_a) = slope.sin_cos();
             match curve {
                 // A chart line is a generator, and the action's
@@ -1868,7 +1858,10 @@ fn transport_curve<T: Decide>(
         },
         // The offset door mints no spheroid and no spindle sheet, so no
         // edge is moved with one.
-        Surface::Spheroid { .. } | Surface::Spindle { .. } | Surface::Approx(_) => None,
+        Surface::EllipticCylinder { .. }
+        | Surface::Spheroid { .. }
+        | Surface::Spindle { .. }
+        | Surface::Approx(_) => None,
     })
 }
 
@@ -2190,7 +2183,7 @@ fn planned_charts<T: Decide + crate::props::AtRestPolicy>(
             let old_key = view.record().surface;
             let old_surface = view.surface().expect("the face is described").clone();
             assert!(
-                !matches!(old_surface, Surface::Cone { .. }),
+                !matches!(old_surface, Surface::Cone(_)),
                 "a cone's nappe and apex window are the door's"
             );
             let (new_slot, _) = mint_offset(
@@ -2681,7 +2674,7 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
         //
         // Below this line `d` is the mint's own convention, not the door's.
         let nappe = match old_surface {
-            Surface::Cone { .. } => crate::offset_nappe::group_nappe(body, faces, band)?,
+            Surface::Cone(_) => crate::offset_nappe::group_nappe(body, faces, band)?,
             _ => Nappe::Opening,
         };
         let d = nappe.turn(d);
@@ -2698,8 +2691,8 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
 
         // ---- Decide: the apex window (cones only). ----
         let shift = apex_shift(&old_surface, d);
-        if let Surface::Cone { frame, slope, .. } = old_surface {
-            let (apex, axis) = (frame.origin(), frame.axis_unit());
+        if let Surface::Cone(cone) = old_surface {
+            let (apex, axis) = (cone.apex(), cone.axis_unit());
             let (v_min, v_max) = group_cone_v_window(
                 body,
                 faces,
@@ -2707,7 +2700,7 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
                     origin: apex,
                     dir: axis,
                 },
-                slope.cos(),
+                cone.slope().cos(),
             )
             .ok_or(ReplaceFaceError::ApexWindowUnknown { face })?;
             // The nappe decides which end of the window is the one
@@ -2851,10 +2844,10 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
     // so the window is read again off the moved cone and the carriers
     // the face now has: its near end must still clear the moved apex.
     for chart in &charts {
-        let Surface::Cone { frame, slope, .. } = chart.new_surface() else {
+        let Surface::Cone(cone) = chart.new_surface() else {
             continue;
         };
-        let (apex, axis) = (frame.origin(), frame.axis_unit());
+        let (apex, axis) = (cone.apex(), cone.axis_unit());
         let face = chart.faces[0];
         let own = group_boundary(body, chart.faces);
         let mut window: Option<(T, T)> = None;
@@ -2867,7 +2860,7 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
                     origin: apex,
                     dir: axis,
                 },
-                slope.cos(),
+                cone.slope().cos(),
             );
             window = Some(match window {
                 None => (lo, hi),
@@ -3097,18 +3090,7 @@ pub(crate) fn region_reach<T: Real>(
 /// other chart's parameterization moves under offset).
 fn apex_shift<T: Real>(old: &Surface<T>, d: T) -> T {
     match old {
-        Surface::Cone { frame, slope, .. } => {
-            let (apex, axis) = (frame.origin(), frame.axis_unit());
-            geom_brep::ConeOffset::new(
-                geom::Line {
-                    origin: apex,
-                    dir: axis,
-                },
-                *slope,
-                d,
-            )
-            .shift()
-        }
+        Surface::Cone(cone) => geom_brep::ConeOffset::new(*cone, d).shift(),
         _ => T::zero(),
     }
 }
@@ -4010,9 +3992,10 @@ fn carried_alike<T: Decide>(
     let exact = |c: &MovedChart<'_, T>| match c.old_surface {
         Surface::Nurbs(_)
         | Surface::Approx(_)
+        | Surface::EllipticCylinder { .. }
         | Surface::Spheroid { .. }
         | Surface::Spindle { .. } => false,
-        Surface::Cylinder { .. } | Surface::Cone { .. } => !matches!(old, Curve3::Nurbs(_)),
+        Surface::Cylinder { .. } | Surface::Cone(_) => !matches!(old, Curve3::Nurbs(_)),
         Surface::Plane { .. } | Surface::Sphere { .. } | Surface::Torus { .. } => true,
     };
     if !exact(a) || !exact(b) {
@@ -4063,7 +4046,7 @@ fn carried_alike<T: Decide>(
     // Alike at every sample: any sample decided past ε answers "not
     // alike", whatever an earlier sample read ([`gaps_apart`]).
     let samples = [t0, tm, t1].map(|t| on_a.0.eval(t).distance(on_b.eval(t)));
-    match gaps_apart(&samples, tol, band) {
+    match gaps_apart(samples.map(|gap| (gap, None)), tol, band) {
         Ok(Some(_)) => Ok(None),
         Ok(None) => Ok(Some(on_a)),
         Err(source) => Err(ReplaceFaceError::Escalated { source }),
@@ -4238,8 +4221,8 @@ fn derive_edge<'w, 's, T: geom_brep::ScalarLanes>(
     // read over the old edge's span; the new edge's is read once its ends
     // are known.
     let apex_pair = match (&carrier, &refused, new_surface, neighbour) {
-        (Curve3::Line(_), None, plane @ Surface::Plane { .. }, cone @ Surface::Cone { .. })
-        | (Curve3::Line(_), None, cone @ Surface::Cone { .. }, plane @ Surface::Plane { .. }) => {
+        (Curve3::Line(_), None, plane @ Surface::Plane { .. }, cone @ Surface::Cone(_))
+        | (Curve3::Line(_), None, cone @ Surface::Cone(_), plane @ Surface::Plane { .. }) => {
             Some((plane.clone(), cone.clone()))
         }
         _ => None,
@@ -4809,16 +4792,20 @@ fn plan_reanchors<T: geom_brep::ScalarLanes>(
         // A line or a clamped spline has no turn to choose, so a span
         // that stops being forward on it is the move's length alone.
         let unwound = matches!(*carrier, Curve3::Line(_) | Curve3::Nurbs(_)).then_some(d);
-        out.push((
-            edge,
-            EdgeCurveSpec {
-                description,
-                carrier,
-                param_start: t0,
-                param_end: t1,
-            },
-            unwound,
-        ));
+        let spec = EdgeCurveSpec {
+            description,
+            carrier,
+            param_start: t0,
+            param_end: t1,
+        };
+        // Its surfaces hold, so its images are placed on the body's.
+        let spec = body
+            .placed_spec(crate::EdgeSubject::Keyed(edge), spec, band)
+            .map_err(|error| ReplaceFaceError::Op {
+                edge: Some(edge),
+                error: error.from_driver(),
+            })?;
+        out.push((edge, spec, unwound));
     }
     Ok(out)
 }
@@ -4911,14 +4898,8 @@ pub(crate) fn corner_arm<T: Decide>(carrier: &Curve3<T>, t0: T, t1: T) -> geom_c
     geom_brep::edge_extent_inf(carrier, t0, t1)
 }
 
-/// [`gap_within_eps_along`]'s sign test, the file's one spelling of it: the
-/// margin `ε − gap` decided negative is a gap past ε.
-fn past_eps(d: &Decided) -> bool {
-    d.sign == Sign::Negative
-}
-
-/// **Whether every gap of `gaps` is within ε**, the file's one reading
-/// of "every gap within ε": any gap decided past ε is the disagreement,
+/// **Whether every gap of `gaps` is within ε**, each with how far along
+/// another candidate for it lies ([`within_eps_along`]): any gap decided past ε is the disagreement,
 /// whatever an earlier gap read ([`climb`], [`Answering::Any`]; a gap
 /// in band is kept). `Some` of that gap and its index where one is past
 /// ε, `None` where every gap is within it.
@@ -4936,20 +4917,18 @@ fn past_eps(d: &Decided) -> bool {
 ///
 /// The kept reading, where no gap is past ε and one is in band.
 fn gaps_apart<T: Decide>(
-    gaps: &[T],
+    gaps: impl IntoIterator<Item = (T, Option<Reach>)>,
     tol: Tol,
     band: Band,
 ) -> Result<Option<(usize, T)>, Indeterminate> {
     // any-climb: pin — a_pair_past_eps_answers_past_a_pair_in_band
     climb(
         Answering::Any,
-        gaps.iter().copied().enumerate(),
-        |(at, gap)| {
-            Rung::decide(
-                ReplaceFaceRead::VertexAgreement,
-                gap_within_eps_margin(gap, tol),
-                band,
-                |d| past_eps(&d).then_some((at, gap)),
+        gaps.into_iter().enumerate(),
+        |(at, (gap, along))| {
+            Rung::of_reading(
+                within_eps_along(gap, along, tol, band)
+                    .map(|within| (!within).then_some((at, gap))),
             )
         },
     )
@@ -4992,40 +4971,20 @@ fn corner_apart<T: Decide>(
     tol: Tol,
     band: Band,
 ) -> Result<Option<T>, Indeterminate> {
-    let pairs: Vec<(T, Option<Reach>)> = points
-        .iter()
-        .enumerate()
-        .flat_map(|(i, a)| {
-            points[i + 1..]
-                .iter()
-                .map(move |b| (a.0.distance(b.0), Reach::both(a.1, b.1)))
-        })
-        .collect();
-    if pairs.iter().all(|(_, along)| along.is_none()) {
-        let gaps: Vec<T> = pairs.iter().map(|(gap, _)| *gap).collect();
-        return gaps_apart(&gaps, tol, band).map(|apart| apart.map(|(_, gap)| gap));
-    }
-    // Any pair past ε is the disagreement, whatever an earlier pair read;
-    // the first pair that does not decide is kept.
-    let mut kept = None;
-    for (gap, along) in pairs {
-        match within_eps_along(gap, along, tol, band) {
-            Ok(false) => return Ok(Some(gap)),
-            Ok(true) => {}
-            Err(diag) => {
-                kept.get_or_insert(diag);
-            }
-        }
-    }
-    kept.map_or(Ok(None), Err)
+    let pairs = points.iter().enumerate().flat_map(|(i, a)| {
+        points[i + 1..]
+            .iter()
+            .map(move |b| (a.0.distance(b.0), Reach::both(a.1, b.1)))
+    });
+    gaps_apart(pairs, tol, band).map(|apart| apart.map(|(_, gap)| gap))
 }
 
 /// **Whether a distance `gap` read at one candidate is within ε for every
 /// candidate within `along` of it** (metres; a stored crossing's reach):
 /// within where `gap + along` is, past where `gap − along` is, and
 /// otherwise undecided over the two, one decision under
-/// `ReplaceFaceRead::VertexAgreement`. With no reach it is
-/// [`gap_within_eps_along`]'s reading.
+/// `ReplaceFaceRead::VertexAgreement`. With no reach the gap is read as
+/// itself. The file's one reading of "within ε".
 ///
 /// # Errors
 ///
@@ -5037,25 +4996,22 @@ fn within_eps_along<T: Decide>(
     band: Band,
 ) -> Result<bool, Indeterminate> {
     let source = |kept| {
-        let (Kept::InBand(source) | Kept::Blocked(source)) = kept;
+        let (KeptReading::InBand(source) | KeptReading::Blocked(source)) = kept;
         source
     };
     let margin = gap_within_eps_margin(gap, tol);
-    // With no reach, or a margin that is no finite number, the one reading
-    // is the ladder's funnel's, which keeps a margin it cannot read rather
-    // than decide it maximally past.
-    let along = match along {
-        Some(along) if geom_core::is_finite_length(margin.value()) => along,
-        _ => {
-            return decided(ReplaceFaceRead::VertexAgreement, margin, band)
-                .map(|d| !past_eps(&d))
-                .map_err(source);
-        }
-    };
-    // `ε − gap` is negative where the gap is past ε, and it is never past ε
-    // itself, so whether it is negative is the whole question.
-    decide_whether_negative(ReplaceFaceRead::VertexAgreement, margin, Some(along), band)
-        .map(|past| !past)
+    let row = ReplaceFaceRead::VertexAgreement;
+    // A margin that is no finite number is the ladder's funnel's, which keeps
+    // one that it cannot read rather than decide it maximally past.
+    if !geom_core::is_finite_length(margin.value()) {
+        return decided(row, margin, band)
+            .map(|d| d.sign != Sign::Negative)
+            .map_err(source);
+    }
+    // The claim `gap ≤ ε`, whose `within` is `ε − gap`. It holds up to the
+    // band's zero past ε, a gap of 2ε, and fails from its escalation past.
+    decide_bound_reaching(row, margin, along, band)
+        .map(|kept| kept == Kept::Holds)
         .map_err(Escalation::erased)
 }
 
@@ -5412,7 +5368,7 @@ fn corner_of_two_moves<T: geom_brep::ScalarLanes>(
         // The section is new, and may have more than one component: the walk
         // is on the one that holds the old corner.
         let (from, off) = passes_nearest(&path, span, corner, band);
-        let apart = gaps_apart(&[off], rooting.tol, band).map_err(esc)?;
+        let apart = gaps_apart([(off, None)], rooting.tol, band).map_err(esc)?;
         Ok(Some(match apart {
             None => Ok((path, span, from)),
             Some(_) => Err(CornerVerdict::PathUnread {
@@ -5789,8 +5745,10 @@ fn solve_corners<T: geom_brep::ScalarLanes>(
                     points.push(point);
                     covered.extend(on);
                 }
-                let off: Vec<T> = points.iter().map(|p| p.0.distance(point.0)).collect();
-                if let Ok(Some((_, gap))) = gaps_apart(&off, tol, band) {
+                let off = points
+                    .iter()
+                    .map(|p| (p.0.distance(point.0), Reach::both(p.1, point.1)));
+                if let Ok(Some((_, gap))) = gaps_apart(off, tol, band) {
                     return Err(ReplaceFaceError::VertexDisagreement { vertex, gap });
                 }
             }
@@ -6251,8 +6209,8 @@ fn read_ends<T: Decide + geom::StoresFoot>(
         corner_beyond_range(vertex, [(carrier.eval(t), point)])?;
     }
     let gaps = ends.map(|(_, point, t)| carrier.eval(t).distance(point));
-    if let Some((at, gap)) =
-        gaps_apart(&gaps, tol, band).map_err(|source| ReplaceFaceError::Escalated { source })?
+    if let Some((at, gap)) = gaps_apart(gaps.map(|gap| (gap, None)), tol, band)
+        .map_err(|source| ReplaceFaceError::Escalated { source })?
     {
         let (vertex, ..) = ends[at];
         return Err(ReplaceFaceError::VertexDisagreement { vertex, gap });
@@ -7175,14 +7133,14 @@ mod pose_reach_rows {
     fn a_line_edges_pose_is_read_at_its_endpoints_not_its_ball() {
         let eps = band().zero();
         let alpha: f64 = 0.5;
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 Point3::new(0.0, 0.0, 0.0),
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(alpha),
-        };
+            geom::ConeSlope::fixture_half_angle(alpha),
+        ));
         let edge = Curve3::line(
             Point3::new(2.0, -2.0, 0.0),
             geom::stated_direction(Vec3::new(0.0, 1.0, 0.0)),
@@ -7297,10 +7255,10 @@ mod pose_reach_rows {
     /// off-axis refusal is not the value's answer.
     #[test]
     fn a_cone_torus_neighbour_is_served_and_derived_coaxial_alone() {
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+        ));
         let torus = |x: f64| Surface::Torus {
             frame: geom::Frame::new(Point3::new(x, 0.0, 2.0), Vec3::unit_z(), Vec3::unit_x()),
             ring: geom::RingTorus::fixture(2.0, 1.0, geom_core::Tol::witness()),
@@ -7435,9 +7393,11 @@ mod pose_reach_rows {
             frame: geom::Frame::new(Point3::origin(), z, x),
             ring: geom::RingTorus::fixture(2.0 * CM, r * CM, Tol::witness()),
         };
-        let cone = |at: f64| Surface::Cone {
-            frame: geom::Frame::new(Point3::new(0.0, 0.0, at * CM), z, x),
-            slope: geom::ConeSlope::fixture_half_angle(0.2),
+        let cone = |at: f64| {
+            Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(Point3::new(0.0, 0.0, at * CM), z, x),
+                geom::ConeSlope::fixture_half_angle(0.2),
+            ))
         };
         let sphere = |r: f64| Surface::Sphere {
             frame: geom::Frame::new(Point3::origin(), z, x),
@@ -8455,9 +8415,11 @@ mod pose_reach_rows {
     /// classifies.
     #[test]
     fn two_cones_through_one_apex_are_served_by_no_reading() {
-        let cone = |axis: Vec3<f64>, u: Vec3<f64>, half: f64| Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), axis, u),
-            slope: geom::ConeSlope::fixture_half_angle(half),
+        let cone = |axis: Vec3<f64>, u: Vec3<f64>, half: f64| {
+            Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(Point3::origin(), axis, u),
+                geom::ConeSlope::fixture_half_angle(half),
+            ))
         };
         let (a, b) = (
             cone(Vec3::unit_z(), Vec3::unit_x(), 0.5),
@@ -8506,10 +8468,10 @@ mod pose_reach_rows {
     #[test]
     fn a_cone_cylinder_pose_is_read_at_the_apex() {
         let theta: f64 = 0.5 * band().zero() / 1.5;
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(0.5),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(0.5),
+        ));
         let cylinder = |origin, axis| Surface::Cylinder {
             frame: geom::Frame::new(origin, axis, Vec3::unit_y()),
             radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
@@ -8587,10 +8549,10 @@ mod pose_reach_rows {
     fn a_cone_cylinder_tilt_is_levered_at_the_edges_distance_from_the_apex() {
         let edge = Curve3::line(Point3::new(1.0, 0.0, 1.0), geom_core::UnitVec3::exact_z());
         let lever = (Point3::new(1.0, 0.0, 1.1_f64) - Point3::origin()).norm();
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(0.5),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(0.5),
+        ));
         for (k, serves) in [(0.8, true), (1.3, false)] {
             let theta: f64 = k * band().zero() / lever;
             let axis = Vec3::new(theta.sin(), 0.0, theta.cos());
@@ -9136,10 +9098,10 @@ mod pair_over_its_span_rows {
         let band = Band::linear(tol).unwrap();
         let eps = band.zero();
         let alpha = (1.0_f64 / 64.0).asin();
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(alpha),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(alpha),
+        ));
         let plane = Surface::Plane {
             frame: geom::Frame::new(
                 Point3::new(-0.4 * eps, 0.0, 0.0),
@@ -9221,10 +9183,10 @@ mod pair_over_its_span_rows {
         let band = Band::linear(tol).unwrap();
         let eps = band.zero();
         let alpha = core::f64::consts::PI / 12.0;
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(alpha),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(alpha),
+        ));
         let lean = (-1.0_f64 / 512.0).acos() - alpha;
         let n = Vec3::new(lean.sin(), 0.0, lean.cos());
         // `δ = (apex − origin)·n`: the `+z` nappe is the near one where
@@ -10210,7 +10172,7 @@ mod corner_rows {
         // itself over a fine geometric sweep (the file reads ε once).
         let in_band = (0..2000)
             .map(|k| 1e-14 * 1.01f64.powi(k))
-            .find(|&g| gaps_apart(&[g], tol, band).is_err())
+            .find(|&g| gaps_apart([(g, None)], tol, band).is_err())
             .expect("some gap between ε and its band's edge reads in band");
         let points = [
             (Point3::new(0.0, 0.0, 0.0), None),
@@ -10311,11 +10273,42 @@ mod corner_rows {
         );
     }
 
-    /// **A corner's disagreement under a reach is final where its gap alone is
-    /// between ε and the band's edge, and split where it is within ε**: a gap
+    /// **A gap keeps to ε up to 2ε, and does not from ε and the band's
+    /// escalation on**, with no reach, under a small one and at an enclosure;
+    /// one between is undecided. Red where the claim is read against another
+    /// bound than ε.
+    #[test]
+    fn a_gap_keeps_to_eps_up_to_two_and_not_past_the_bands_edge() {
+        use super::within_eps_along;
+        use geom_core::solved::Reach;
+        use geom_core::{Decide, Interval, Real as _};
+        fn reads<T: Decide>(at: impl Fn(f64) -> T) {
+            let (tol, band) = (Tol::witness(), Band::linear(Tol::witness()).unwrap());
+            let (eps, past) = (band.zero(), band.zero() + band.escalate());
+            for reach in [None, Some(Reach::metres(1e-3 * eps))] {
+                let read = |gap: f64| within_eps_along(at(gap), reach, tol, band).ok();
+                for (gap, want) in [
+                    (0.0, Some(true)),
+                    (1.99 * eps, Some(true)),
+                    (2.01 * eps, None),
+                    (0.99 * past, None),
+                    (1.01 * past, Some(false)),
+                    (1e3 * past, Some(false)),
+                ] {
+                    assert_eq!(read(gap), want, "{gap:e} under {reach:?}");
+                }
+            }
+        }
+        reads::<f64>(|x| x);
+        reads(Interval::from_f64);
+    }
+
+    /// **A corner's disagreement under a reach is final where every gap within
+    /// it is between ε and the band's edge, and split where one is not**: a gap
     /// of half ε within three of it may stand past ε, and within one it does
-    /// not. A gap in between is undecided under any reach. Red where every
-    /// refusal is final, and where none is.
+    /// not. A gap of four is in between wherever it is drawn within one, and
+    /// within three it may be drawn within ε. Red where every refusal is final,
+    /// and where none is.
     #[test]
     fn a_gap_within_eps_is_split_for_its_reach_and_one_between_is_a_sliver() {
         use super::within_eps_along;
@@ -10330,8 +10323,8 @@ mod corner_rows {
         };
         assert_eq!(read(0.5, 3.0), Err(false));
         assert_eq!(read(0.5, 1.0), Ok(true));
-        assert_eq!(read(4.0, 3.0), Err(true));
-        assert_eq!(read(4.0, 30.0), Err(true));
+        assert_eq!(read(4.0, 1.0), Err(true));
+        assert_eq!(read(4.0, 3.0), Err(false));
     }
 
     /// **Two ends of a corner's reach that are decided apart are its
@@ -10528,10 +10521,10 @@ mod moved_radius_rows {
     /// before the mint reads it; a move by `−1` is the control.
     #[test]
     fn a_cone_parallel_moved_onto_the_apex_collapses() {
-        let cone = Surface::Cone {
-            frame: frame_at(0.0),
-            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            frame_at(0.0),
+            geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+        ));
         assert_eq!(
             moved(&cone, -core::f64::consts::SQRT_2, 1.0, 1.0),
             COLLAPSES,
@@ -10623,10 +10616,10 @@ mod moved_radius_rows {
         };
         assert!(beyond_at_interval(&torus, max, 1.25, 0.0), "torus parallel");
         // A parallel of the 45° cone at height 1: radius 1.
-        let cone = Surface::Cone {
-            frame: frame_at(0.0),
-            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            frame_at(0.0),
+            geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+        ));
         assert!(beyond_at_interval(&cone, max, 1.0, 1.0), "cone parallel");
         let iv = Interval::from_f64;
         let control = moved_at(

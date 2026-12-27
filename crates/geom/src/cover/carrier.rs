@@ -78,7 +78,7 @@ pub(super) fn off_meridian_line<T: Real>((sin, cos): (T, T), (rho, h): (T, T)) -
 /// at least the distance ([`Self::signed`]) to the whole of this curve.
 /// The one home of that distance's closed forms.
 #[derive(Clone, Copy, Debug)]
-pub enum Meridian<T> {
+pub enum Meridian<T: Real> {
     /// A circle of radius `minor` about `(major, 0)`: a ring torus's
     /// meridian, and a spindle sheet's with `major` signed. A sheet's is
     /// the part in `ρ ≥ 0`, and where the circle's nearest point is not on
@@ -94,9 +94,11 @@ pub enum Meridian<T> {
         /// The cylinder's radius.
         radius: T,
     },
-    /// The two lines `ρ cos = ±h sin` through the apex: a cone's, one for
-    /// each nappe.
+    /// The two lines `(ρ ∓ r) cos = ±h sin` through the apex: a cone's of
+    /// radius `r` at `h = 0`, one for each nappe.
     Lines {
+        /// The radius at `h = 0`.
+        radius: T,
         /// The half-angle's sine.
         sin: T,
         /// The half-angle's cosine.
@@ -110,7 +112,7 @@ impl<T: Real> Meridian<T> {
     /// distance from its centre and is read there, about no axis
     /// ([`Surface::level_over`]). `None` for a spheroid: a point's distance
     /// to an ellipse is a quartic's root, and it is read from below alone
-    /// ([`off_meridian`]).
+    /// ([`off_meridian`]). An elliptic cylinder is no surface of revolution.
     #[must_use]
     pub fn of(surface: &Surface<T>) -> Option<Self> {
         match surface {
@@ -125,11 +127,13 @@ impl<T: Real> Meridian<T> {
             Surface::Cylinder { radius, .. } => Some(Self::Wall {
                 radius: radius.get(),
             }),
-            Surface::Cone { slope, .. } => {
-                let (sin, cos) = slope.sin_cos();
-                Some(Self::Lines { sin, cos })
+            Surface::Cone(cone) => {
+                let (sin, cos) = cone.slope().sin_cos();
+                let radius = cone.radius();
+                Some(Self::Lines { radius, sin, cos })
             }
             Surface::Sphere { .. }
+            | Surface::EllipticCylinder { .. }
             | Surface::Spheroid { .. }
             | Surface::Plane { .. }
             | Surface::Nurbs(_)
@@ -147,9 +151,9 @@ impl<T: Real> Meridian<T> {
                 (((rho - major).powi(2) + h.powi(2)).sqrt() - minor, None)
             }
             Self::Wall { radius } => (rho - radius, None),
-            Self::Lines { sin, cos } => (
-                off_meridian_line((sin, cos), (rho, h)),
-                Some(off_meridian_line((-sin, cos), (rho, h))),
+            Self::Lines { radius, sin, cos } => (
+                off_meridian_line((sin, cos), (rho - radius, h)),
+                Some(off_meridian_line((-sin, cos), (rho + radius, h))),
             ),
         }
     }
@@ -179,16 +183,20 @@ pub fn off_meridian(surface: &Surface<Interval>, rho: Interval, h: Interval) -> 
 
 /// **The length a point of the surface is rounded at beside its place from
 /// the frame's origin**: a sphere's and a cylinder's radius, a torus's outer
-/// radius, a spheroid's greatest. Zero for a plane and a cone, `None` for a
-/// spline, which has no such origin.
+/// radius, an elliptic cylinder's and a spheroid's greatest, a cone's at the
+/// circle it is held by. Zero for a plane, `None` for a spline, which has no
+/// such origin.
 pub fn own_size<T: Real>(surface: &Surface<T>) -> Option<T> {
     match surface {
-        Surface::Plane { .. } | Surface::Cone { .. } => Some(T::zero()),
+        Surface::Plane { .. } => Some(T::zero()),
+        // The radius it is held at.
+        Surface::Cone(cone) => Some(cone.radius()),
         Surface::Cylinder { radius, .. } | Surface::Sphere { radius, .. } => Some(radius.get()),
         Surface::Torus { .. } | Surface::Spindle { .. } => {
             let (major, minor) = surface.revolved_radii();
             Some(major.abs() + minor)
         }
+        Surface::EllipticCylinder { section, .. } => Some(section.greatest()),
         Surface::Spheroid { radii, .. } => Some(radii.greatest()),
         Surface::Nurbs(_) | Surface::Approx(_) => None,
     }
@@ -245,8 +253,6 @@ pub fn off_spheroid<T: Real>(radii: crate::SpheroidRadii<T>, rho_sq: T, h: T) ->
 
 /// **A point's distance from a spheroid of `radii`, from above**: its
 /// distance to one of the spheroid's points, by which it is no farther.
-/// `rho` is its distance from the axis and `h` its height along it from the
-/// centre.
 ///
 /// The point read to is a foot by one step. With `G = (ρ²/a² + h²/c² − 1)/2`,
 /// the step `p − ∇G·G/|∇G|²` lands within the second order of the foot, and
@@ -255,11 +261,18 @@ pub fn off_spheroid<T: Real>(radii: crate::SpheroidRadii<T>, rho_sq: T, h: T) ->
 /// curvature, at any ratio of the radii. The ray from `p` itself would not
 /// do: its offset is up to half of `a/c + c/a` times the distance.
 ///
-/// Where `p` or the step is less than a quarter of the way out from the centre to the
-/// spheroid, the point read to is the nearer of a pole and an equator's
-/// point, so the centre has a reading too. Those depths' points are at least
-/// half way out.
-pub fn to_spheroid<T: Real>(radii: crate::SpheroidRadii<T>, rho: T, h: T) -> T {
+/// Where `p` or the step is less than a quarter of the way out from the
+/// centre to the spheroid, the point read to is the nearer of a pole and an
+/// equator's point, so the centre has a reading too. Those depths' points are
+/// at least half way out.
+pub fn to_spheroid<T: Real>(
+    frame: crate::Frame<T>,
+    radii: crate::SpheroidRadii<T>,
+    p: Point3<T>,
+) -> T {
+    let (q, axis) = (p - frame.origin(), frame.axis());
+    let h = q.dot(axis);
+    let rho = (q - axis * h).norm();
     let (one, half, least_out) = (T::one(), T::from_f64(0.5), T::from_f64(0.25));
     let (a, c) = (radii.equatorial_radius(), radii.polar_radius());
     // How far out from the centre, the spheroid at one.
@@ -287,7 +300,7 @@ pub fn cone_lines(
     p: &Point3<Interval>,
 ) -> Option<[(Interval, Vec3<Interval>); 2]> {
     let (frame, meridian) = (surface.frame()?, Meridian::of(surface)?);
-    let Meridian::Lines { sin, cos } = meridian else {
+    let Meridian::Lines { sin, cos, .. } = meridian else {
         return None;
     };
     let (o, a) = (frame.origin(), frame.axis_unit().get());
@@ -460,12 +473,10 @@ mod tests {
                 core::f64::consts::FRAC_PI_2,
             ),
         ] {
-            let read = arc_forms(&flat, &arc, (0.0, span)).unwrap();
-            let [off] = read[..] else {
-                panic!("one form: {read:?}");
-            };
-            let least = low_end(off);
-            assert!(least > 0.5e-3 && least < 1.001e-3, "{what}: {off:?}");
+            let read = arc_forms(&flat, &arc, (0.0, span)).unwrap_or_default();
+            assert_eq!(read.len(), 1, "{what}");
+            let least = low_end(read[0]);
+            assert!(least > 0.5e-3 && least < 1.001e-3, "{what}: {read:?}");
         }
     }
 }

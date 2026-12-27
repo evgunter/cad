@@ -163,12 +163,12 @@
 //! | `Gate::PathJunctionTurn` | sin φ · arm | the shorter of the two legs' arms, each a line's length, an arc's min(radius, chord), or an ellipse arc's min(conjugate semi-diameter at that end, chord) |
 //! | `Gate::CarrierCirclesChord` | the radical foot's mean depth inside both circles, or zero outside them | direct |
 //! | `Gate::ArcApexIdentity` | apex distance | direct |
-//! | `Gate::SegmentGap` | gap between two segments' projections on either one's axis, less their rounding (`geom_core::one_line`) | direct |
-//! | `Gate::CircleFootPastSegment` | min(t, L−t) at the foot of a circle's centre on a line, plus its rounding | direct |
+//! | `Gate::SegmentGap` | gap between two segments' projections on either one's axis (`geom_core::one_line`) | direct |
+//! | `Gate::CircleFootPastSegment` | min(t, L−t) at the foot of a circle's centre on a line | direct |
 //! | `Gate::CircleEndClear` | ‖q − c‖ − r at a segment's end, past its rounding | direct |
 //! | `Gate::CircleExtremePastArc` | chordal defect from the apex, at the point of an arc's circle nearest or farthest from another carrier, plus its rounding | ×1/cos(θ/4) near full arcs |
 //! | `Gate::SegmentsMeet` / `Gate::SegmentsMeetHow` | none: the pair's question, and how it meets where it does | — |
-//! | `Gate::CollinearOverlap` | overlap length along the host's axis, less and plus its rounding (`geom_core::one_line`) | direct |
+//! | `Gate::CollinearOverlap` | overlap length along the host's axis (`geom_core::one_line`) | direct |
 //! | `Gate::ContactAtSharedVertex` | contact-to-vertex distance | direct |
 //! | `Gate::PointInLoop` | none: the rays' question, a yes inside | — |
 //! | `Gate::RaySide` | ⟂ distance to ray line | direct |
@@ -3526,8 +3526,9 @@ struct LoopPermutation {
 /// **`Gate::LoopOrientation`**: which way round a loop runs, by the sign of
 /// its arc-polygon area alone.
 ///
-/// The loop is simple by now, so it bounds a region and its area has a
-/// sign however thin the region is. A sign is no distance, so no
+/// The loop is simple by now, but for a lobe within ε that a corner's own crossing
+/// closes (`meeting::read`), so it bounds a region and its area has a sign however thin
+/// the region is. A sign is no distance, so no
 /// tolerance governs it (DESIGN `[tolerance.margins]`): it is read by
 /// its enclosure ([`Band::enclosure_sign`]), and only an enclosure
 /// holding zero is undecided. An area of exactly zero is one the
@@ -4108,9 +4109,9 @@ mod pair_question_rows {
     /// **An ellipse arc's pair leaves the pair's own verdict and none of the
     /// planar reader's**, over a box as at a member: half an ellipse and a
     /// line that is clear of it; and one that crosses it, which says how
-    /// beside. *Not yet*: over a box, the reader leaves one reading open
-    /// beside the answer
-    /// (`work/ovoid/a-boxed-line-beside-an-ellipse-arc-leaves-its-own-point-open.md`).
+    /// beside. *Not yet*: a line known to a box wider than about a zero that
+    /// crosses it at every member is undecided
+    /// (`work/ovoid/a-boxed-crossing-is-undecided-because-its-root-is-held-as-two-boxes.md`).
     ///
     /// Red with the reader asked outside the question.
     #[test]
@@ -4130,13 +4131,16 @@ mod pair_question_rows {
             let (got, left) = judged(arc, line, band);
             (got.is_ok(), left)
         }
-        let boxed = Interval::from_bounds(3.0 - 1e-3, 3.0 + 1e-3);
-        let (clear, over) = record(boxed, band);
-        assert!(clear && over.verdicts.len() == 1, "{over:?}");
-        for x in [3.0 - 1e-3, 3.0, 3.0 + 1e-3] {
-            let (clear, left) = record(x, band);
-            assert!(clear && left.escalations.is_empty(), "{x}: {left:?}");
-            assert_eq!(over.verdicts, left.verdicts, "{x}");
+        for wide in [0.0, 1e-12, 1e-8, 1e-6, 1e-3, 0.1] {
+            let boxed = Interval::from_bounds(3.0 - wide, 3.0 + wide);
+            let (clear, over) = record(boxed, band);
+            assert!(clear && over.verdicts.len() == 1, "{wide}: {over:?}");
+            assert!(over.escalations.is_empty(), "{wide}: {over:?}");
+            for x in [3.0 - wide, 3.0, 3.0 + wide] {
+                let (clear, left) = record(x, band);
+                assert!(clear && left.escalations.is_empty(), "{x}: {left:?}");
+                assert_eq!(over.verdicts, left.verdicts, "{x}");
+            }
         }
         let (clear, left) = record(0.5, band);
         assert!(

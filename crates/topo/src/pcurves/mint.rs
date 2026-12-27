@@ -500,14 +500,14 @@ impl<'a, T: Real> DescribedChart<'a, T> {
 /// matched — adding a kind is a compiler-guided edit (D3).
 fn chart_mints<T: Real>(chart: DescribedChart<'_, T>) -> bool {
     match chart.surface() {
-        Surface::Cylinder { .. } => true,
+        Surface::Cylinder { .. } | Surface::EllipticCylinder { .. } => true,
         // Planar faces keep M2's derive-on-demand status (C4 verbatim).
         Surface::Plane { .. } => false,
         // The analytic-chart completion (M6-3, walk row 4): cone,
         // sphere and torus charts certify their closed-form classes
         // (rim/ruling; polar/meridian; parallel/meridian) and mint
         // stored caches wherever the pass runs.
-        Surface::Cone { .. } | Surface::Sphere { .. } | Surface::Torus { .. } => true,
+        Surface::Cone(_) | Surface::Sphere { .. } | Surface::Torus { .. } => true,
         // A spheroid's and a spindle sheet's charts take the pass, whose
         // mint refuses each typed until its classes are written.
         Surface::Spheroid { .. } | Surface::Spindle { .. } => true,
@@ -2161,7 +2161,8 @@ pub(super) fn polar_arm<T: Real>(surface: &Surface<T>) -> Option<T> {
         // rate actually is.
         Surface::Plane { .. }
         | Surface::Cylinder { .. }
-        | Surface::Cone { .. }
+        | Surface::EllipticCylinder { .. }
+        | Surface::Cone(_)
         | Surface::Nurbs(_)
         | Surface::Approx(_) => None,
     }
@@ -2179,7 +2180,8 @@ pub(super) fn polar_arm_inf<T: Real>(surface: &Surface<T>) -> Option<T> {
         | Surface::Spindle { .. }
         | Surface::Plane { .. }
         | Surface::Cylinder { .. }
-        | Surface::Cone { .. }
+        | Surface::EllipticCylinder { .. }
+        | Surface::Cone(_)
         | Surface::Nurbs(_)
         | Surface::Approx(_) => polar_arm(surface),
     }

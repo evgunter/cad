@@ -430,10 +430,10 @@ fn sphere(radius: f64) -> Surface<f64> {
 }
 
 fn cone(half_angle: f64) -> Surface<f64> {
-    Surface::Cone {
-        frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        slope: geom::ConeSlope::fixture_half_angle(half_angle),
-    }
+    Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+        geom::ConeSlope::fixture_half_angle(half_angle),
+    ))
 }
 
 fn torus(major_radius: f64, minor_radius: f64) -> Surface<f64> {
@@ -512,16 +512,16 @@ fn check_1_names_the_analytic_datum_that_describes_no_locus() {
         ),
         (
             "cone, NaN apex",
-            Surface::Cone {
-                frame: geom::Frame::new(
+            Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(
                     Point3::new(0.0, f64::NAN, 0.0),
                     Vec3::unit_z(),
                     Vec3::unit_x(),
                 ),
-                slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-            },
+                geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+            )),
             K::Cone,
-            D::Apex,
+            D::Origin,
             Verdict::Poisoned,
         ),
         (
@@ -579,10 +579,10 @@ fn check_1_names_the_analytic_datum_that_describes_no_locus() {
         ),
         (
             "cone, zero axis",
-            Surface::Cone {
-                frame: geom::Frame::new(o, Vec3::new(0.0, 0.0, 0.0), Vec3::unit_x()),
-                slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-            },
+            Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(o, Vec3::new(0.0, 0.0, 0.0), Vec3::unit_x()),
+                geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+            )),
             K::Cone,
             D::Axis,
             Verdict::Poisoned,
@@ -3084,7 +3084,13 @@ fn material_reads_stop_with_their_decided_margin_and_end_as_their_decision() {
 /// A cube of side `s` at `origin`, into `body` as its own solid —
 /// mirrored in x when `inside_out`, which is the orientation flip
 /// `review_m2_pr7` pins as invisible to tiers 1 and 2.
-fn cube_solid(body: &mut Body<f64>, origin: (f64, f64, f64), s: f64, inside_out: bool, tol: Tol) {
+pub(crate) fn cube_solid(
+    body: &mut Body<f64>,
+    origin: (f64, f64, f64),
+    s: f64,
+    inside_out: bool,
+    tol: Tol,
+) {
     let (ox, oy, oz) = origin;
     crate::test_support_fixtures::cube_into(
         body,
@@ -3097,7 +3103,7 @@ fn cube_solid(body: &mut Body<f64>, origin: (f64, f64, f64), s: f64, inside_out:
 }
 
 /// The solid keys of `body`, in arena order.
-fn solids_of(body: &Body<f64>) -> Vec<crate::entity::SolidKey> {
+pub(crate) fn solids_of(body: &Body<f64>) -> Vec<crate::entity::SolidKey> {
     body.solids().map(|(k, _)| k).collect()
 }
 
@@ -4106,7 +4112,12 @@ mod line_conic_review {
         // The record answers for the seat, and the round wall stays below the
         // shelf's underside; the shelf's side it meets where its rim crosses.
         let recorded = validate(&body, &patch(cap, under));
-        let round = |f| !matches!(body.face_surface(f), Ok(geom::Surface::Plane { .. }));
+        let round = |f| {
+            !matches!(
+                body.proven_face(f).surface(),
+                Ok(geom::Surface::Plane { .. })
+            )
+        };
         assert!(
             recorded.iter().any(|e| matches!(
                 e,

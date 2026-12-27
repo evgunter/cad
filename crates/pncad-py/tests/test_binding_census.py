@@ -1020,7 +1020,7 @@ BOUND_AS = {
     # `StepImport` is what `import_step` answers. Its `Solid` arm is
     # the whole of what Python's door can adopt, so the carrier crosses
     # AS that arm — `ImportReport`, a frozen value with `body`,
-    # `measure`, `eps_in` and the four record lists — rather than as
+    # `measure`, `eps_in` and the five lists of its report — rather than as
     # a two-arm sum with a `variant` a Python caller could never see
     # the other value of. The `Wireframe` arm is not dropped: it is
     # already this door's typed refusal (`StepImportError.variant ==
@@ -4291,6 +4291,7 @@ MEMBERS_BOUND_AS = {
     "ValidationError::RingNestingUndecided": "ValidationFinding.variant",
     "ValidationError::CycleOffFaceSide": "ValidationFinding.variant",
     "ValidationError::CycleSideUndecided": "ValidationFinding.variant",
+    "ValidationError::FaceRegionUnbuilt": "ValidationFinding.variant",
     "ValidationError::RingWoundWithFace": "ValidationFinding.variant",
     "ValidationError::LoopsNotShownApart": "ValidationFinding.variant",
     "ValidationError::LoopPlaceUnread": "ValidationFinding.variant",

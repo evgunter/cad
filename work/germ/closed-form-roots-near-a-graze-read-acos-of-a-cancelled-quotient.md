@@ -33,3 +33,10 @@ half-angle form `2·asin(√((1 − |x|)/2))` over a depth formed from the
 stored terms, as `plane_conic` now reads `atan2(√(h·(R + |d₀|)), −d₀)`),
 with a row per site against a double-double root at depths down to
 `10 Kε`, red with the `acos` restored.
+
+## 2026-12-26: the parallel arm is settled
+
+`parallel_roots` places its roots on the torus's residual and reads no
+root from the quotient. Its one `acos` is the angle over the centre circle
+that parts two crossings, which the pose decided inside the tube by the
+plane's depth, and no graze is near it. `deflated_roots` is what is left.

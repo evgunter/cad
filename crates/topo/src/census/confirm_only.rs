@@ -243,9 +243,8 @@ fn reading(finding: &ValidationError) -> Reading {
                 | Region::PendingFace { .. }
                 // The region door's limits on a shape or a size: none is
                 // classed as a missing lane, so each refuses. A true
-                // record reaches two of them, `LoopWinds` (a pad on a
-                // wall with no seam) and `SeamBranch` (a pad on a
-                // notched donut), in `sweep`'s
+                // record reaches `LoopWinds` (a pad on a wall with no
+                // seam), in `sweep`'s
                 // `a_loop_round_its_wall_bounds_no_chart_region`.
                 | Region::ChartDivergence { .. }
                 | Region::NonPlanarTrim { .. }
@@ -358,6 +357,7 @@ fn reading(finding: &ValidationError) -> Reading {
         | ValidationError::RingNestingUndecided { .. }
         | ValidationError::CycleOffFaceSide { .. }
         | ValidationError::CycleSideUndecided { .. }
+        | ValidationError::FaceRegionUnbuilt { .. }
         | ValidationError::RingWoundWithFace { .. }
         | ValidationError::LoopsNotShownApart { .. }
         | ValidationError::LoopPlaceUnread { .. }

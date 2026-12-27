@@ -177,12 +177,12 @@ impl Fnv {
                 self.s(radius.get());
                 self.v3(&u_ref);
             }
-            Surface::Cone { frame, slope } => {
-                let (apex, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
+            Surface::Cone(cone) => {
+                let (apex, axis, u_ref) = (cone.apex(), cone.axis(), cone.u_ref());
                 self.u64(62);
                 self.p3(&apex);
                 self.v3(&axis);
-                self.s(slope.get());
+                self.s(cone.slope().get());
                 self.v3(&u_ref);
             }
             Surface::Sphere { frame, radius } => {
@@ -202,6 +202,15 @@ impl Fnv {
                 self.v3(&axis);
                 self.s(major_radius);
                 self.s(minor_radius);
+                self.v3(&u_ref);
+            }
+            Surface::EllipticCylinder { frame, section } => {
+                let (origin, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
+                self.u64(69);
+                self.p3(&origin);
+                self.v3(&axis);
+                self.s(section.semi_u());
+                self.s(section.semi_v());
                 self.v3(&u_ref);
             }
             Surface::Spheroid { frame, radii } => {

@@ -199,9 +199,11 @@ pub fn cone_cap_into<T: geom_core::Decide + crate::props::AtRestPolicy>(
         Vec3::new(f(0.0), f(0.0), f(1.0)),
         Vec3::new(f(1.0), f(0.0), f(0.0)),
     );
-    let cone = || Surface::Cone {
-        frame: geom::Frame::new(p(0.0, 0.0, 0.0), unit_z, unit_x),
-        slope: geom::ConeSlope::fixture_half_angle(f(alpha)),
+    let cone = || {
+        Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(p(0.0, 0.0, 0.0), unit_z, unit_x),
+            geom::ConeSlope::fixture_half_angle(f(alpha)),
+        ))
     };
     let r = z * geom_core::Real::tan(alpha);
     let on = |u: f64| p(r * geom_core::Real::cos(u), r * geom_core::Real::sin(u), z);
@@ -428,14 +430,14 @@ fn seamless_band_on_cone(
         .set_face_surface(
             seed.face,
             FaceSurface::New {
-                surface: Surface::Cone {
-                    frame: geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+                surface: Surface::Cone(geom::Cone::at_apex(
+                    geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
                         Point3::new(0.0, 0.0, apex),
                         geom_core::UnitVec3::along(Vec3::unit_z()),
                         Vec3::unit_x(),
                     )),
-                    slope: geom::ConeSlope::fixture(k),
-                },
+                    geom::ConeSlope::fixture(k),
+                )),
                 sense: geom_brep::FaceSense::ALONG,
             },
         )
@@ -1228,6 +1230,28 @@ pub fn prism_z<T: geom_core::Decide + crate::props::AtRestPolicy>(
         top_face: ops.seed.face,
         body,
     }
+}
+
+/// The wall that a line `r` from the z axis sweeps in one climb of an
+/// eighth, over the heights 0 to 3/16, by the door that certifies one: small
+/// enough that its coordinates round well under the finest tolerance.
+#[cfg(test)]
+pub(crate) fn screw_wall(r: f64, tol: Tol) -> crate::geometry::SurfaceSlot<f64> {
+    use geom::surfaces::screw_fit;
+    let stated = geom::SweptByScrew {
+        screw: geom::Screw {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            climb: 0.125,
+        },
+        curve: geom::Curve3::line(Point3::new(r, 0.0, 0.0), geom_core::UnitVec3::exact_z()),
+        span: (0.0, 0.0625),
+        rise: 0.125,
+    };
+    let flat = screw_fit::fit_section(&stated, tol).unwrap();
+    let spans = screw_fit::turn_spans(&stated.screw, stated.rise, flat.reach(), tol).unwrap();
+    let spec = screw_fit::wall(&stated, &flat, spans).unwrap();
+    crate::geometry::SurfaceSlot::certify_screw(spec, geom_brep::ScrewLane::certified(), tol)
+        .unwrap()
 }
 
 /// The axis-aligned box `[x.0, x.1] x [y.0, y.1] x [z.0, z.1]` — the
@@ -3339,21 +3363,30 @@ pub fn spiric_cap_by_way_of(
     big_r: f64,
     r: f64,
     offset: f64,
-    (v0, v1): (f64, f64),
+    span: (f64, f64),
     via: &[(f64, f64)],
     tol: Tol,
 ) -> (Body<f64>, EdgeKey, Vec<EdgeKey>) {
+    spiric_cap_in::<f64>((big_r, r, offset), span, via, tol)
+}
+
+/// [`spiric_cap_by_way_of`] at any scalar.
+pub fn spiric_cap_in<T: geom_core::Decide + crate::props::AtRestPolicy>(
+    (big_r, r, offset): (f64, f64, f64),
+    (v0, v1): (f64, f64),
+    via: &[(f64, f64)],
+    tol: Tol,
+) -> (Body<T>, EdgeKey, Vec<EdgeKey>) {
+    let k = geom_core::test_support::fixture::<T>;
+    let point = |x: f64, y: f64, z: f64| Point3::new(k(x), k(y), k(z));
+    let dir = |x: f64, y: f64, z: f64| Vec3::new(k(x), k(y), k(z));
     let spiric = Curve3::Spiric {
-        frame: geom::Frame::new(
-            Point3::new(0.0, 0.0, 0.0),
-            Vec3::new(0.0, 0.0, 1.0),
-            Vec3::new(1.0, 0.0, 0.0),
-        ),
-        ring: geom::RingTorus::fixture(big_r, r, tol),
-        offset,
+        frame: geom::Frame::new(point(0.0, 0.0, 0.0), dir(0.0, 0.0, 1.0), dir(1.0, 0.0, 0.0)),
+        ring: geom::RingTorus::fixture(k(big_r), k(r), tol),
+        offset: k(offset),
     };
-    let (p0, p1) = (spiric.eval(v0), spiric.eval(v1));
-    let mut body = fresh_keyed_body::<f64>();
+    let (p0, p1) = (spiric.eval(k(v0)), spiric.eval(k(v1)));
+    let mut body = fresh_keyed_body::<T>();
     let seed = body.mvfs(p0, geom_brep::FaceSense::ALONG).unwrap();
     let plane = body
         .set_face_surface(
@@ -3361,9 +3394,9 @@ pub fn spiric_cap_by_way_of(
             FaceSurface::New {
                 surface: Surface::Plane {
                     frame: geom::Frame::new(
-                        Point3::new(offset, 0.0, 0.0),
-                        Vec3::new(1.0, 0.0, 0.0),
-                        Vec3::new(0.0, 1.0, 0.0),
+                        point(offset, 0.0, 0.0),
+                        dir(1.0, 0.0, 0.0),
+                        dir(0.0, 1.0, 0.0),
                     ),
                 },
                 sense: geom_brep::FaceSense::ALONG,
@@ -3371,12 +3404,8 @@ pub fn spiric_cap_by_way_of(
         )
         .unwrap();
     let torus = body.add_surface(Surface::Torus {
-        frame: geom::Frame::new(
-            Point3::new(0.0, 0.0, 0.0),
-            Vec3::new(0.0, 0.0, 1.0),
-            Vec3::new(1.0, 0.0, 0.0),
-        ),
-        ring: geom::RingTorus::fixture(big_r, r, tol),
+        frame: geom::Frame::new(point(0.0, 0.0, 0.0), dir(0.0, 0.0, 1.0), dir(1.0, 0.0, 0.0)),
+        ring: geom::RingTorus::fixture(k(big_r), k(r), tol),
     });
     let e = body
         .mev(
@@ -3387,18 +3416,18 @@ pub fn spiric_cap_by_way_of(
             EdgeCurveSpec {
                 description: EdgeDescriptionSpec::Intersection {
                     pair: SurfacePair::new(torus, plane),
-                    selector: geom_brep::CurveSelector::Witness(spiric.eval(0.5 * (v0 + v1))),
+                    selector: geom_brep::CurveSelector::Witness(spiric.eval(k(0.5 * (v0 + v1)))),
                 },
                 carrier: geom_brep::StatedCurve::new(spiric),
-                param_start: v0,
-                param_end: v1,
+                param_start: k(v0),
+                param_end: k(v1),
             },
             tol,
         )
         .unwrap();
     let (mut last, mut at, mut way) = (e.he_minus, p1, Vec::new());
     for &(y, z) in via {
-        at = Point3::new(offset, y, z);
+        at = point(offset, y, z);
         let on = body
             .mev_line(
                 MevSite::Fan {

@@ -1,5 +1,5 @@
 //! **A torus's seam region is claimed once**
-//! (`geom_brep::props::quad::torus_region_cover`). A ring torus is closed
+//! (`geom_brep::props::quad::region_cover_by_area`). A ring torus is closed
 //! both ways and has no singular point, so a loop on it bounds a face on
 //! either side and no face's loops say which it is. A body whose torus
 //! faces each take the rest of the torus claims it more than once, and is
@@ -58,9 +58,9 @@ fn less(a: Body<f64>, b: Body<f64>, tol: Tol) -> Body<f64> {
     cut.body().expect("a body").body.clone().into_body()
 }
 
-/// The donut with a round (`bulge` 1) or a square (0) rod through its tube
-/// off the ring's plane, tilted by `tilt` about `x`.
-fn drilled(round: bool, tilt: f64, tol: Tol) -> Body<f64> {
+/// A round (`bulge` 1) or a square (0) rod through the donut's tube off the
+/// ring's plane, tilted by `tilt` about `x`.
+fn rod(round: bool, tilt: f64, tol: Tol) -> Body<f64> {
     let p = |x, y, b| (Point2::new(x, y), b);
     let section = if round {
         vec![p(-0.15, 0.0, 1.0), p(0.15, 0.0, 1.0)]
@@ -78,8 +78,12 @@ fn drilled(round: bool, tilt: f64, tol: Tol) -> Body<f64> {
         -core::f64::consts::FRAC_PI_2 + tilt,
     );
     let at = Affine3::translation(Vec3::new(1.5, -2.0, 0.1 - 2.0 * tilt.tan())) * along_y;
-    let rod = prism(rigid_places(&[at], tol)[0], section, 4.0, tol);
-    less(donut(tol), rod, tol)
+    prism(rigid_places(&[at], tol)[0], section, 4.0, tol)
+}
+
+/// The donut less a [`rod`].
+fn drilled(round: bool, tilt: f64, tol: Tol) -> Body<f64> {
+    less(donut(tol), rod(round, tilt, tol), tol)
 }
 
 fn torus_faces(body: &Body<f64>) -> Vec<FaceKey> {
@@ -806,4 +810,90 @@ fn a_whole_donut_inside_out_is_the_volumes() {
         matches!(found.as_slice(), [ValidationError::NegativeVolume { .. }]),
         "{found:?}"
     );
+}
+
+/// `whole` less a V-shaped keel turned all the way round `y`, its apex on the
+/// tube at the tube angle `at` and the V opening towards the tube's core.
+fn keeled(whole: Body<f64>, at: f64, tol: Tol) -> Body<f64> {
+    let on = |r: f64, v: f64| (Point2::new(MAJOR + r * v.cos(), r * v.sin()), 0.0);
+    let keel = vec![on(MINOR, at), on(0.3, at + 0.3), on(0.3, at - 0.3)];
+    less(whole, revolved_about_y(keel, Revolution::Full, tol), tol)
+}
+
+/// **A keel that only touches the torus from within leaves it whole**: the
+/// rim parts two faces and nothing lies between them, so the region has a
+/// boundary and is the whole torus. Red, as undecided, where the region is
+/// asked for a side. Turned, its three faces claim it twice.
+#[test]
+fn a_torus_that_a_keel_touches_from_within_is_claimed_once() {
+    let tol = Tol::witness();
+    for at in [0.0, 1.0, PI, -2.0] {
+        let body = keeled(donut(tol), at, tol);
+        assert_eq!(torus_faces(&body).len(), 3, "{at}");
+        let inverted = ["CurvedSenseInverted"; 3];
+        claimed_once(&format!("a keel at {at}"), &body, (2, &inverted), tol);
+    }
+}
+
+/// **A real opening beside the touching rim gives the region its side**: a
+/// rod through the tube clear of the keel. Turned, the three faces claim it
+/// three times, and not twice as where the torus is whole.
+#[test]
+fn a_keeled_torus_with_a_hole_is_claimed_once() {
+    let tol = Tol::witness();
+    let body = less(keeled(donut(tol), PI, tol), rod(true, 0.3, tol), tol);
+    assert_eq!(torus_faces(&body).len(), 3);
+    let crossed = ["PinchCornerCrossed"; 6];
+    claimed_once("a drilled keel", &body, (3, &crossed), tol);
+}
+
+/// The cut of `b` from `a` is refused for one torus region whose count is open.
+fn undecided(a: Body<f64>, b: Body<f64>, tol: Tol) {
+    let (a, b) = (finished("a", a, tol), finished("b", b, tol));
+    let refused = topo::subtract(&a, &b, tol).unwrap_err();
+    let topo::BooleanError::ResultInvalid { findings } = refused else {
+        panic!("{refused:?}")
+    };
+    assert!(
+        matches!(
+            findings.as_slice(),
+            [ValidationError::SeamRegionCoverUnresolved { .. }]
+        ),
+        "{findings:?}"
+    );
+}
+
+/// **A real opening too small to read beside the long rim leaves the count
+/// open**: a square blind pocket whose mouth is wider than the tolerance by
+/// far, and whose area over the rim's whole length is under it. The areas read
+/// as no opening, and that would take the turned faces, which claim the torus
+/// three times, for ones that claim it twice. So the sound cut is refused.
+#[test]
+fn a_keeled_torus_with_a_small_hole_is_undecided() {
+    let tol = Tol::witness();
+    let half = tol.eps().sqrt();
+    let p = |x: f64, y: f64| (Point2::new(x * half, y * half), 0.0);
+    let mouth = vec![p(-1.0, -1.0), p(1.0, -1.0), p(1.0, 1.0), p(-1.0, 1.0)];
+    let x = Vec3::new(1.0, 0.0, 0.0);
+    let along_y = Affine3::rotation_about_axis(Point3::origin(), x, -0.5 * PI);
+    let at = Affine3::translation(Vec3::new(1.2, 0.05, 0.3)) * along_y;
+    let pocket = prism(rigid_places(&[at], tol)[0], mouth, 4.0, tol);
+    undecided(keeled(donut(tol), PI, tol), pocket, tol);
+}
+
+/// **Two faces that close the torus across a rim leave the count open**: a
+/// coin whose sharp rim touches the tube along a meridian. The two claim the
+/// torus once under either bit, and turned ones can be made that no other check
+/// sees, so the sound cut is refused for it.
+#[test]
+fn two_torus_faces_that_close_across_a_rim_are_undecided() {
+    let tol = Tol::witness();
+    let coin = [(0.0, -0.1), (MINOR, 0.0), (0.0, 0.1)].map(|(x, y)| (Point2::new(x, y), 0.0));
+    let coin = revolved_about_y(coin.to_vec(), Revolution::Full, tol);
+    let x = Vec3::new(1.0, 0.0, 0.0);
+    let upright = Affine3::rotation_about_axis(Point3::origin(), x, 0.5 * PI);
+    let to = Affine3::translation(Vec3::new(-MAJOR, 0.0, 0.0)) * upright;
+    let to = geom_core::test_support::rigid(&to, tol);
+    let coin = topo::transform_rigid(&coin, &to).unwrap();
+    undecided(donut(tol), coin, tol);
 }
