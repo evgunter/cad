@@ -319,7 +319,8 @@ fn run_beside<'a, T: geom::StoresFoot>(
 /// band of the vertex. Where they stand past each other along `d`, by `-over`, the
 /// spans can cross where the two have run that far between them, which a sharp
 /// corner's do only far down the legs. So each has to have run it within the
-/// escalation of its end ([`BesideRead::Joined`]).
+/// escalation of its end ([`BesideRead::Joined`]). `over` is one number for the two: `b` is
+/// read along `-d`, and stands from `a` along that by what `a` stands from `b` along `d`.
 fn runs_on<T: geom::StoresFoot>(
     span: &Span<'_, T>,
     end: SpanEnd,
