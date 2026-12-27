@@ -10,10 +10,10 @@ cost: M
 
 `ellipse_to` accepts an end that stands up to ε off the ellipse. Where the line that
 closes the loop leaves the arc at an angle `φ`, an end `d` off the arc puts the place
-where the two cross `d/sin φ` from the corner. Past the band's escalation the planar
-reader reads it as a meeting of its own (`not_at_the_found`,
-`crates/geom-brep/src/curve_pair/pose.rs`), and validation refuses the loop. So a user
-can draw a loop that every door accepts and that is then refused.
+where the two cross `d/sin φ` from the corner. Validation takes that for the corner's own
+where the two part by up to `ε/√2` before it, and refuses the loop where they part by more
+([`a-corners-own-crossing-is-refused-by-the-plane-reader`](a-corners-own-crossing-is-refused-by-the-plane-reader.md)).
+So a user can draw a loop that every door accepts and that is then refused.
 
 **Measured**, on `an_accepted_end_is_accepted_by_validation`
 (`crates/profile/tests/ellipse_to.rs`): slender ellipses with ends 0.9ε off, each loop
@@ -33,10 +33,9 @@ piece that the two enclose between the corner and the crossing is less than ε d
 The refusal tells the way out, to put the corner exactly on both curves, and each of
 the 117 validates so. `ellipse_to`'s own docs say that such an end may still refuse.
 
-It is the rule that `seg` has for a line and a circle, and the reader before it
-accepted loops that cross in earnest, so the rule stands. What is owed is on the door's
-side.
+The piece is within ε of nothing, so such a loop is owed its validation (DESIGN
+`[topology.census]`). `seg` still refuses it for a line and a circle.
 
-**Closes when** the door gives an end that validates (its leg taken to the foot on the
-arc, or the shallow corner refused at the door with a recourse), or it is ruled that
-such an end refuses at validation, and the row above has its *Not yet* taken out.
+**Closes when** the row above does, or the door gives an end that validates (its leg taken
+to the foot on the arc, or the shallow corner refused at the door with a recourse), and
+the test above has its *Not yet* taken out.
