@@ -96,12 +96,6 @@ impl<T: Real> SectionDomain<T> {
     }
 }
 
-impl<T: Real> From<ExtentBall<T>> for SectionDomain<T> {
-    fn from(region: ExtentBall<T>) -> Self {
-        Self::own(region)
-    }
-}
-
 /// **The widths a section is read over, in turn** ([`read_widening`]): the
 /// ball asked for, then wider ones.
 #[must_use]

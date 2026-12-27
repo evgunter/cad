@@ -196,6 +196,8 @@ geom_core::decisions! {
         PlaneTorusCap,
         /// The same, past the tilt.
         PlaneTorusCapFloor,
+        /// A plane's section of an elliptic cylinder has equal semi-axes.
+        PlaneEllipticRound,
         /// The cone's aperture has a sine.
         ConeSphereSin,
         /// The cone's aperture has a cosine.
@@ -299,7 +301,9 @@ impl PairRoute {
 /// no-wildcard grep row in `tests/pcurve_conic.rs` keeps the property
 /// pinned in CI.
 pub fn route(a: SurfaceKind, b: SurfaceKind) -> PairRoute {
-    use SurfaceKind::{Approx, Cone, Cylinder, Nurbs, Plane, Sphere, Spheroid, Spindle, Torus};
+    use SurfaceKind::{
+        Approx, Cone, Cylinder, EllipticCylinder, Nurbs, Plane, Sphere, Spheroid, Spindle, Torus,
+    };
     match (a, b) {
         (Plane, Plane) => PairRoute {
             rung: Rung::Closed,
@@ -567,6 +571,26 @@ pub fn route(a: SurfaceKind, b: SurfaceKind) -> PairRoute {
             implemented: false,
             note: "a spindle sheet operand has no section lane yet",
         },
+        // ---- An elliptic cylinder: its plane section is closed-form; no
+        // other section lane yet. ----
+        (Plane, EllipticCylinder) | (EllipticCylinder, Plane) => PairRoute {
+            rung: Rung::Conic,
+            implemented: true,
+            note: "an ellipse, a circle or rulings (plane_elliptic_section)",
+        },
+        (
+            EllipticCylinder,
+            Cylinder | EllipticCylinder | Cone | Sphere | Spheroid | Torus | Spindle | Nurbs
+            | Approx,
+        )
+        | (
+            Cylinder | Cone | Sphere | Spheroid | Torus | Spindle | Nurbs | Approx,
+            EllipticCylinder,
+        ) => PairRoute {
+            rung: Rung::General,
+            implemented: false,
+            note: "an elliptic cylinder has a section lane against a plane alone",
+        },
         // ---- A spheroid: no section lane yet. ----
         (
             Spheroid,
@@ -683,7 +707,9 @@ pub fn route_pose<T: Decide>(
     reach: &Reach<T>,
     band: Band,
 ) -> Result<PairRoute, SectionError> {
-    use SurfaceKind::{Approx, Cone, Cylinder, Nurbs, Plane, Sphere, Spheroid, Spindle, Torus};
+    use SurfaceKind::{
+        Approx, Cone, Cylinder, EllipticCylinder, Nurbs, Plane, Sphere, Spheroid, Spindle, Torus,
+    };
     let (ka, kb) = (a.kind(), b.kind());
     let arm = route(ka, kb);
     // The value's answer: its section, or the door it reads the pose
@@ -711,6 +737,15 @@ pub fn route_pose<T: Decide>(
         | (Torus, Cylinder | Torus)
         | (Spindle, Plane | Cylinder | Cone | Sphere | Torus | Spindle | Nurbs | Approx)
         | (Plane | Cylinder | Sphere | Torus | Nurbs | Approx, Spindle)
+        | (
+            EllipticCylinder,
+            Plane | Cylinder | EllipticCylinder | Cone | Sphere | Spheroid | Torus | Spindle
+            | Nurbs | Approx,
+        )
+        | (
+            Plane | Cylinder | Cone | Sphere | Spheroid | Torus | Spindle | Nurbs | Approx,
+            EllipticCylinder,
+        )
         | (
             Spheroid,
             Plane | Cylinder | Cone | Sphere | Spheroid | Torus | Spindle | Nurbs | Approx,
@@ -1285,7 +1320,7 @@ pub enum PlaneCylinderSection<T: Real> {
 /// reading to take refuses: a poisoned one, and an enclosure straddling
 /// a boundary, which a narrower box decides and on which the general
 /// lane's frame (the tilt's own direction) is not yet defined.
-fn closed_form_shown<N: geom_core::decision::Names, T: Decide>(
+pub(crate) fn closed_form_shown<N: geom_core::decision::Names, T: Decide>(
     name: N,
     margin: Margin<T>,
     band: Band,

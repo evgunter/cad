@@ -40,3 +40,10 @@ import marches are two such curves.
 
 The three results at r = 0.499 and 0.4999 come back at every ε row, held by a
 test in `crates/step-import/tests`.
+
+## 2026-12-27: the union is answered (PR 11709)
+
+A printed curve near both walls is read as the edge itself.
+`crates/step-import/tests/rods_of_nearly_one_radius_read_back.rs` holds the union
+at r = 0.4999 at ε 1e-9 and 1e-6, and at 0.499 at 1e-6. The subtraction and the intersection have not been run
+since.

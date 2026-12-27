@@ -213,7 +213,7 @@
 //! on a tangent breaks the claim for the build, and one site reads the
 //! tangent into a selection: [`crate::spline::SpanLocate::plain_constant`]
 //! here, whose readers pick a basis or a branch (`Weights::constant`,
-//! `Curve3::same_content`, `topo`'s `link`, `region` and `edge_join`,
+//! `topo`'s `link` and `region`,
 //! `geom-brep`'s `pcurve_cache`; NURBS's
 //! `a-duals-plain-constant-reads-every-slot-and-its-readers-select-by-tangent`).
 //! The sweep for a second read every production read of a dual's tangent
@@ -1205,6 +1205,13 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
         Self {
             value: self.value.copysign(sign.value),
             deriv: self.value.copysign_kink(sign.value).apply(self.deriv),
+        }
+    }
+
+    fn between(lo: Self, hi: Self) -> Self {
+        Self {
+            value: T::between(lo.value, hi.value),
+            deriv: lo.deriv.zip(hi.deriv, T::between),
         }
     }
 

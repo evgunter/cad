@@ -112,6 +112,6 @@ so is a marched branch whose cut falls within a span of its fit of the edge.
   misses at the finer ones.
 - All 17 results above come back with their counts from 3e-6 to 1e-9. The cones
   had this row's cause.
-- An edge that ends beside a crease of its spline still refuses at some
-  distances, for its own reason:
+- An edge that ends beside a crease of its printed spline is not cut there unless
+  a wall beside it has a crease of its own; that case is
   `a-crease-beside-an-edges-end-splits-off-a-sliver-which-refuses`.

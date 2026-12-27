@@ -27,7 +27,7 @@ this refused:
 | ε | before | after |
 |---|---|---|
 | 1e-6 | 1 | 2 |
-| 1e-9 | 6 | 6 |
+| 1e-9 | 5 | 6 |
 
 They are not the same edges. Read before and refused after are `wall-1` 49 (seed
 1) and `wall-2` 58 (seed 2) at a stated 1e-5, at both ε, and `wall-2` 9 (seed 2) at

@@ -2,9 +2,12 @@
 id: main-red-a-drilled-rod-read-back-refuses-its-import-at-1e-6
 kind: issue
 title: Main red at 1e-6: three rows of a drilled rod read back refuse at the import
-status: open
+status: closed
 opened: 2026-12-27
 priority: P1
+closed: 2026-12-27
+pr: 11562
+branch: importgate/marched-results
 ---
 
 All three rows of `crates/step-import/tests/a_drilled_rod_read_back_shells.rs`
@@ -29,3 +32,8 @@ pull request's gate does not show them.
 The two refusals are the ones that
 `work/importgate/an-edges-section-is-cut-at-the-edges-own-end-and-refuses-at-some-bands.md`
 describes. Either that is cured, or the rows stand down at 1e-6 and name it.
+
+## Closed
+
+The three rows pass at 1e-6 with PR 11562: an edge's section is listed past the
+edge, and a march ends where it crosses its ball.

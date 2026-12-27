@@ -125,11 +125,29 @@ fn vertex(shared: &SharedEnds) -> (SpanEnd, SpanEnd) {
 /// the first in that order names the meeting.
 ///
 /// **A meeting at a shared vertex is every loop's, and answers nothing.**
-/// What its stretch took in beside the vertex (`Meetings::took_in`) is the
-/// loop's own fault: a second crossing, or a leg folded back until its far
-/// end is on the other. The two are within the band of each other from the
-/// vertex to there, so where that is their other shared vertex they lie
-/// along each other whole.
+/// Of what its stretch took in beside the vertex (`Meetings::took_in`), **a place
+/// inside both segments that is a crossing, or whose kind did not settle, is the
+/// corner's own, and an end or a touch refuses the profile.**
+///
+/// - **Why it is the corner's**: the reader puts a place in a stretch only where one
+///   curve is certified within the zero of the other all the way from the vertex to
+///   there. So the two close a lobe within the tolerance, however far along it is, and
+///   how far a corner's two segments run together is not measured (DESIGN
+///   `[topology.census]`). A corner that stands `d` off its arc has such a crossing
+///   some `d/φ` from it, `φ` the angle between the two, and at a fine tolerance its
+///   last digit is enough.
+/// - **The lobe is measured against the arc as it is run**, which is the stored one
+///   moved to pass through its start vertex (`geom::Curve3::ellipse_anchored_at`), and
+///   is what is built. A corner at the arc's end stands off that arc by what it is
+///   stored off. A corner at its start stands on it, so a lobe there can be up to ε
+///   deeper against the stored arc, and a loop can validate one way round and be
+///   refused the other.
+/// - **An end is a leg folded back** until its far end is on the other. Where that is
+///   their other shared vertex they lie along each other whole.
+/// - *Not yet* the corner's own: a lobe between `ε/√2`, where the certificate stops,
+///   and ε; one between two ellipse arcs, since it has no reading along an ellipse;
+///   and a touch
+///   ([row](../../../work/ovoid/a-corners-own-crossing-is-refused-by-the-plane-reader.md)).
 pub(crate) fn read<T: StoresFoot>(
     s1: &Seg<T>,
     s2: &Seg<T>,
@@ -161,6 +179,12 @@ pub(crate) fn read<T: StoresFoot>(
         (Hit::End(a), Hit::End(b)) => vertices.contains(&(a, b)),
         _ => false,
     };
+    // A place inside both where they cross, or where whether they cross or touch is
+    // unsaid.
+    let passes = |m: &Met<T>| {
+        matches!((m.on_a, m.on_b), (Hit::On { .. }, Hit::On { .. }))
+            && matches!(m.kind, MeetingKind::Crossing | MeetingKind::Undecided)
+    };
     let kind = |m: &Met<T>| match m.kind {
         MeetingKind::Crossing => Some(Meeting::Crossing),
         MeetingKind::Touch { .. } => Some(Meeting::Tangency),
@@ -171,11 +195,13 @@ pub(crate) fn read<T: StoresFoot>(
     let found: Vec<_> = points
         .filter(|m| !at_shared_vertex(m))
         .map(kind)
-        .chain(met.took_in.iter().map(|(_, m)| {
+        .chain(met.took_in.iter().filter_map(|(at, m)| {
             if at_shared_vertex(m) {
-                Some(Meeting::Overlap)
+                Some(Some(Meeting::Overlap))
+            } else if at_shared_vertex(&met.points[*at]) && passes(m) {
+                None
             } else {
-                kind(m)
+                Some(kind(m))
             }
         }))
         .collect();
