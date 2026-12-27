@@ -750,10 +750,10 @@ mod tests {
         body.set_face_surface(
             seed.face,
             FaceSurface::New {
-                surface: geom::Surface::Cone {
-                    frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                    slope: geom::ConeSlope::fixture_half_angle(alpha),
-                },
+                surface: geom::Surface::Cone(geom::Cone::at_apex(
+                    geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                    geom::ConeSlope::fixture_half_angle(alpha),
+                )),
                 sense: geom_brep::FaceSense::ALONG,
             },
         )

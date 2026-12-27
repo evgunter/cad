@@ -132,30 +132,19 @@ fn joined(
 fn cone_of(body: &Body<f64>) -> Surface<f64> {
     body.faces()
         .filter_map(|(fk, _)| body.face_surface(fk).ok())
-        .find(|s| matches!(s, Surface::Cone { .. }))
+        .find(|s| matches!(s, Surface::Cone(_)))
         .expect("a cone face")
         .clone()
 }
 
 fn same_cone(s: &Surface<f64>, cone: &Surface<f64>) -> bool {
     match (s, cone) {
-        (
-            Surface::Cone {
-                frame: cone_frame_2,
-                slope,
-                ..
-            },
-            Surface::Cone {
-                frame: cone_frame,
-                slope: h2,
-                ..
-            },
-        ) => {
-            let (apex, axis) = (cone_frame_2.origin(), cone_frame_2.axis());
-            let (a2, x2) = (cone_frame.origin(), cone_frame.axis());
+        (Surface::Cone(one), Surface::Cone(two)) => {
+            let (apex, axis) = (one.apex(), one.axis());
+            let (a2, x2) = (two.apex(), two.axis());
             (apex - a2).norm() < 1e-12
                 && (axis - x2).norm() < 1e-12
-                && (slope.get() - h2.get()).abs() < 1e-12
+                && (one.slope().get() - two.slope().get()).abs() < 1e-12
         }
         _ => false,
     }
@@ -211,17 +200,12 @@ fn section(
     q: Point3<f64>,
     n: Vec3<f64>,
 ) -> (Point3<f64>, Vec3<f64>, f64, f64) {
-    let &Surface::Cone {
-        frame: carrier_frame,
-        slope,
-        ..
-    } = cone
-    else {
+    let &Surface::Cone(cone) = cone else {
         panic!("a cone")
     };
-    let (apex, axis) = (carrier_frame.origin(), carrier_frame.axis());
+    let (apex, axis) = (cone.apex(), cone.axis());
     let n = n.normalize();
-    let (s, c_a) = slope.sin_cos();
+    let (s, c_a) = cone.slope().sin_cos();
     let c = axis.dot(n);
     let delta = (apex - q).dot(n);
     let k = c * c - s * s;
@@ -408,10 +392,11 @@ fn ellipse_param(e: &Curve3<f64>, p: Point3<f64>) -> f64 {
 /// the axis side of the wall: off the axis and against it by the
 /// half-angle.
 fn cone_outward(cone: &Surface<f64>, p: Point3<f64>) -> Vec3<f64> {
-    let &Surface::Cone { frame, slope, .. } = cone else {
+    let &Surface::Cone(cone) = cone else {
         panic!("a cone")
     };
-    let (apex, axis) = (frame.origin(), frame.axis());
+    let slope = cone.slope();
+    let (apex, axis) = (cone.apex(), cone.axis());
     let d = p - apex;
     let radial = (d - axis * d.dot(axis)).normalize();
     radial * slope.cos() - axis * slope.sin()
