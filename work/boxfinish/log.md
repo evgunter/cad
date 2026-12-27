@@ -8473,3 +8473,11 @@ are inside, now none.
   wrong names.
 - **Next for that lane**: `a-body-whose-two-solids-touch-along-a-circle-refuses-its-next-cut-unread`, the price of
   PR 11920. Its form comes first.
+
+2026-12-27T22:20Z
+- **Two solids that touch along a circle: the cause is a missing root, and not the touch.** The lane ran the cuts
+  with a ring whose two slopes differ, over the same circle, and all of them build. With equal slopes a ruling of
+  one cone runs parallel to a generator of the other, and `line_cone_roots` has no answer there. That is GERM's P0
+  `a-line-parallel-to-a-cone-generator-has-no-root-lane`, which we took over (PR 11956). It also cures funnels
+  and tapered tubes that do not unite. A row's cause that was only read is run before a unit is built on it.
+- **PR 11942's review**: no MAJOR, small fixes out (`probe/briefs/11942/findings.md`).
