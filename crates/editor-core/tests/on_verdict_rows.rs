@@ -436,20 +436,22 @@ fn a_surface_beside_faces_that_only_touch_it_lies_on_its_twin() {
     assert_answers(&eval(&r.doc), &rows);
 }
 
-/// **A solid that leaves the other's surface tangent to it refuses**: a turned
-/// plate and the plate with a groove whose rims are rounded over. The refusal
-/// names no face pair, and the kernel's refusal crosses as it is
+/// **A solid that leaves the other's surface by a spline wall refuses**: X and
+/// X with a pocket whose walls are splines. The refusal names no face pair, and
+/// the kernel's refusal crosses as it is
 /// (`work/boxfinish/a-shell-that-leaves-the-other-boundary-tangent-to-it-refuses-coincident-shell.md`).
 #[test]
-fn a_surface_that_leaves_the_others_tangent_refuses_coincident_shell() {
-    let doc = ProfileDoc::empty_derived("on-verdict-tangent", Tol::witness());
-    let (doc, [plate, grooved]) = crate::fixture::turned_plates(doc, 1.0);
-    let read = |body: RecipeNodeId| crate::fixture::body_read(&doc, body.into());
-    let (onto, body) = (read(plate), read(grooved));
-    let (doc, grooved) = crate::fixture::slid(doc.clone(), onto.clone(), body, [0.0; 3]);
-    let members = editor_core::Bodies::spelled(vec![onto.into(), grooved.into()]);
-    let (doc, joined) = crate::fixture::insert(doc, Node::Union { members });
-    let ev = eval(&doc);
+fn a_surface_left_by_a_spline_wall_refuses_coincident_shell() {
+    let mut r = Recorder::new();
+    let x = block(&mut r, (0.0, 1.0), (0.0, 1.0), 1.0);
+    let outline = vec![(0.05, 0.75), (0.25, 0.75), (0.25, 0.95), (0.05, 0.95)];
+    let (doc, pocket) = crate::fixture::spline_walled(r.doc.clone(), outline, 1.0);
+    r.doc = doc;
+    let up = editor_core::test_support::shift([0.0, 0.0, 0.5]);
+    let pocket = r.against(x, pocket, &up);
+    let pocketed = boolean(&mut r, BooleanOp::Subtract, x, pocket);
+    let joined = boolean(&mut r, BooleanOp::Union, x, pocketed);
+    let ev = eval(&r.doc);
     assert!(
         matches!(
             error_of(&ev, joined),

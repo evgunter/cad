@@ -2447,50 +2447,35 @@ pub fn revolve_about(
     }
 }
 
-/// **A plate turned about `y`, `s` in radius and in height, and the plate with
-/// a groove in its top whose two rims are rounded over**: the document and the
-/// two revolves. The plate's top leaves the grooved one's boundary tangent to
-/// it, so no point or line of the plate says its side, and a boolean of the
-/// two that asks the plate's shell refuses `CoincidentShell` on it
+/// **A box whose side walls are stored as splines**: `outline` lofted straight
+/// up its own `z` by `h`. A body that it cuts a pocket in is left along the
+/// pocket's rim by a wall whose normal no point of the rim gives, so a boolean
+/// that has to place a shell by that rim refuses `CoincidentShell`
 /// (`work/boxfinish/a-shell-that-leaves-the-other-boundary-tangent-to-it-refuses-coincident-shell.md`).
-pub fn turned_plates(mut doc: ProfileDoc, s: f64) -> (ProfileDoc, [RecipeNodeId; 2]) {
-    use editor_core::{ProgramStep as Step, ProgramTarget as Target};
-    let at = |x: f64, y: f64| [len(s * x), len(s * y)];
-    let line = |x, y| Step::LineTo(Target::Point(at(x, y)));
-    let toward = |dx: f64, dy: f64| Step::Toward {
-        dx: scl(dx),
-        dy: scl(dy),
-    };
-    let start = || vec![Step::Start(at(0.0, 0.0)), line(1.0, 0.0), line(1.0, 1.0)];
-    let mut plate = start();
-    plate.push(line(0.0, 1.0));
-    let mut grooved = start();
-    grooved.extend([
-        toward(-1.0, 0.0),
-        Step::Fillet(len(0.1 * s)),
-        toward(0.0, -1.0),
-        Step::FarEndTo(at(0.6, 0.8)),
-        line(0.4, 0.8),
-        toward(0.0, 1.0),
-        Step::Fillet(len(0.1 * s)),
-        toward(-1.0, 0.0),
-        Step::FarEndTo(at(0.0, 1.0)),
-    ]);
-    let made = [plate, grooved].map(|mut steps| {
-        steps.push(Step::LineTo(Target::Start));
-        let outline = LoopProgram::Chain(steps);
-        let profile = ProfileProgram {
-            loops: vec![outline.into()],
-            ids: Vec::new(),
-            on: None,
-        };
-        let (next, profile) = insert(doc.clone(), Node::Profile(profile));
-        let full = ang(core::f64::consts::TAU);
-        let (next, turned) = insert(next, revolve_about(profile, (0.0, 0.0), along_y(), full));
-        doc = next;
-        turned
-    });
-    (doc, made)
+pub fn spline_walled(
+    doc: ProfileDoc,
+    outline: Vec<(f64, f64)>,
+    h: f64,
+) -> (ProfileDoc, RecipeNodeId) {
+    let (doc, first) = insert(doc, Node::Profile(desc(vec![outline.clone()])));
+    let (doc, last) = insert(doc, Node::Profile(desc(vec![outline])));
+    insert(
+        doc,
+        Node::Loft {
+            first: first.into(),
+            then: vec![editor_core::LoftSection {
+                id: None,
+                profile: last.into(),
+                station: vec![editor_core::StationMove::Slide {
+                    along: editor_core::Axis3::Z,
+                    by: len(h),
+                }],
+            }],
+            matching: editor_core::LoftMatch::InOrder,
+            v_degree: Formula::count(1),
+            first_id: None,
+        },
+    )
 }
 
 /// The heading along the profile's +x: the constant `0`.

@@ -11,8 +11,8 @@
 
 use std::collections::BTreeSet;
 
-use crate::blocks::{block, failure, run};
-use crate::fixture::{body_read, insert, slid, turned_plates};
+use crate::blocks::{block, block_on, failure, run};
+use crate::fixture::{insert, slid, spline_walled};
 use editor_core::{
     Bodies, Evaluation, NaryAt, Node, NodeErrorKind, NotNamed, ProfileDoc, RecipeNodeId, SiteEntry,
     SiteName, SiteOn, SiteOperand, StableName, VarId, all_edges, all_faces,
@@ -42,60 +42,51 @@ fn faces(ev: &Evaluation<f64>, read: VarId) -> BTreeSet<StableName> {
     all_faces(ev, read).into_iter().collect()
 }
 
-/// The plate `x` and the grooved plate of [`turned_plates`], which a boolean of
-/// the two refuses on `x`'s shell for; and `x`'s two halves across `z = 0`.
-/// All stand in one space.
-fn grooved() -> (ProfileDoc, [RecipeNodeId; 4]) {
+/// A unit block `x`, the same block with a pocket sunk from its top by a
+/// [`spline_walled`] box, whose rim says no side of `x`'s top, and its two halves across x = 0.5, each in `x`'s space.
+fn pocketed() -> (ProfileDoc, [RecipeNodeId; 4]) {
     let doc = ProfileDoc::empty_derived("node-failure-site", Tol::witness());
-    let (doc, beyond) = block(doc, (-2.0, 2.0), (-1.0, 2.0), 2.0);
-    let (mut doc, turned) = turned_plates(doc, 1.0);
-    let [x, grooved] = turned.map(|body| {
-        let read = body_read(&doc, body.into());
-        let (next, copy) = slid(doc.clone(), beyond, read, [0.0; 3]);
-        doc = next;
-        copy
-    });
-    let (doc, p) = insert(
+    let (doc, x) = block(doc, (0.0, 1.0), (0.0, 1.0), 1.0);
+    let outline = vec![(0.05, 0.75), (0.25, 0.75), (0.25, 0.95), (0.05, 0.95)];
+    let (doc, pocket) = spline_walled(doc, outline, 1.0);
+    let (doc, pocket) = slid(doc, x, pocket, [0.0, 0.0, 0.5]);
+    let (doc, pocketed) = insert(
         doc,
         Node::Subtract {
             from: x.into(),
-            tool: beyond.into(),
+            tool: pocket.into(),
         },
     );
-    let (doc, q) = insert(
-        doc,
-        Node::Intersect {
-            members: Bodies::spelled(vec![x.into(), beyond.into()]),
-        },
-    );
-    (doc, [x, grooved, p, q])
+    let (doc, p) = block_on(doc, x, (0.0, 0.5), (0.0, 1.0), 0.0, 1.0);
+    let (doc, q) = block_on(doc, x, (0.5, 1.0), (0.0, 1.0), 0.0, 1.0);
+    (doc, [x, pocketed, p, q])
 }
 
-/// **A pair's site names its operand's faces**: the grooved plate less
-/// the plate refuses `CoincidentShell` on its tool's shell, which is
-/// that plate's three faces, by their names in its table, at place 1; the
-/// union of the plate and the grooved plate refuses on the plate's
+/// **A pair's site names its operand's faces**: the pocketed block less
+/// the block refuses `CoincidentShell` on its tool's shell, which is
+/// that block's six faces, by their names in its table, at place 1; the
+/// union of the block and the pocketed block refuses on the block's
 /// shell at place 0, and keeps the pair the n-ary door judged.
 #[test]
 fn a_pair_refusal_names_its_operands_faces() {
-    let (doc, [x, grooved, ..]) = grooved();
+    let (doc, [x, pocketed, ..]) = pocketed();
     let (doc, cut) = insert(
         doc,
         Node::Subtract {
-            from: grooved.into(),
+            from: pocketed.into(),
             tool: x.into(),
         },
     );
     let (doc, joined) = insert(
         doc,
         Node::Union {
-            members: Bodies::spelled(vec![x.into(), grooved.into()]),
+            members: Bodies::spelled(vec![x.into(), pocketed.into()]),
         },
     );
     let ev = run(&doc);
     let x_read = read_of(&doc, x);
     let x_faces = faces(&ev, x_read);
-    assert_eq!(x_faces.len(), 3, "the plate's faces");
+    assert_eq!(x_faces.len(), 6, "the block's faces");
 
     let Some(kind @ NodeErrorKind::Boolean { error, site }) = failure(&ev, cut) else {
         panic!("the cut refuses: {:?}", failure(&ev, cut));
@@ -128,8 +119,8 @@ fn a_pair_refusal_names_its_operands_faces() {
         x_faces,
         "the tool's shell is its every face"
     );
-    assert_eq!(cited.len(), 3, "each face once");
-    assert_eq!(kind.site().len(), 3, "the node's site is the arm's");
+    assert_eq!(cited.len(), 6, "each face once");
+    assert_eq!(kind.site().len(), 6, "the node's site is the arm's");
 
     let Some(NodeErrorKind::Boolean { error, site }) = failure(&ev, joined) else {
         panic!("the union refuses: {:?}", failure(&ev, joined));
@@ -169,17 +160,17 @@ fn a_pair_refusal_names_its_operands_faces() {
 }
 
 /// **A fold step's key of the body folded so far reads back to member
-/// faces**: the two halves of the plate and the grooved plate refuse at
-/// the step folding in the grooved plate, on the halves' union's shell.
-/// That shell is each half's faces but the cut the two share, by the
-/// halves' own names, and nothing of the grooved plate.
+/// faces**: the two halves of the block and the pocketed block refuse at
+/// the step folding in the pocketed block, on the halves' union's shell.
+/// That shell is each half's faces but the wall the two share, by the
+/// halves' own names, and nothing of the pocketed block.
 #[test]
 fn a_fold_steps_accumulated_shell_reads_back_to_its_members_faces() {
-    let (doc, [_, grooved, p, q]) = grooved();
+    let (doc, [_, pocketed, p, q]) = pocketed();
     let (doc, u) = insert(
         doc,
         Node::Union {
-            members: Bodies::spelled(vec![p.into(), q.into(), grooved.into()]),
+            members: Bodies::spelled(vec![p.into(), q.into(), pocketed.into()]),
         },
     );
     let ev = run(&doc);
@@ -190,11 +181,11 @@ fn a_fold_steps_accumulated_shell_reads_back_to_its_members_faces() {
     }) = failure(&ev, u)
     else {
         panic!(
-            "the step folding in the grooved plate refuses: {:?}",
+            "the step folding in the pocketed block refuses: {:?}",
             failure(&ev, u)
         );
     };
-    assert_eq!(*read, read_of(&doc, grooved), "the step's member's read");
+    assert_eq!(*read, read_of(&doc, pocketed), "the step's member's read");
     let NodeErrorKind::Boolean { error, site } = refusal.as_ref() else {
         panic!("the step refuses in the boolean: {refusal:?}");
     };
@@ -232,13 +223,13 @@ fn a_fold_steps_accumulated_shell_reads_back_to_its_members_faces() {
         );
         assert_eq!(
             of.len(),
-            3,
-            "member {i}: every face but the cut that the two share: {of:?}"
+            5,
+            "member {i}: every face but the shared wall: {of:?}"
         );
     }
     assert_eq!(
         cited.len(),
-        6,
+        10,
         "every entry lies in one half, each face once: {cited:?}"
     );
 }

@@ -39,7 +39,7 @@ fn a_pair_covers_by_the_area_it_shares() {
     let band = Band::linear(tol()).unwrap();
     let unit = (0.0, 1.0);
     let block = brick::<f64>(unit, unit, unit, tol());
-    let eps = tol().eps();
+    let in_band = 0.5 * (band.zero() + band.escalate());
     // The other block's near corner, over the first's far one at (1, 1).
     let read = |x: f64, y: f64, opposed: bool| {
         let (z, relation) = if opposed {
@@ -69,8 +69,8 @@ fn a_pair_covers_by_the_area_it_shares() {
             (1.0, 0.5, Some(false)),
             (1.0, 1.0, Some(false)),
             (2.0, 0.0, Some(false)),
-            (1.0 - 3.0 * eps, 0.0, None),
-            (1.0 - 3.0 * eps, 0.5, None),
+            (1.0 - in_band, 0.0, None),
+            (1.0 - in_band, 0.5, None),
         ] {
             assert_eq!(
                 read(x, y, opposed),
