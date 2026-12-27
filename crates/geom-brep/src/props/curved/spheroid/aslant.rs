@@ -32,7 +32,8 @@ use crate::props::{LoopEdge, PropsError, loops_anchor};
 const PANELS: usize = 1024;
 
 /// Weight of one panel, in [`crate::props::quad::KERNEL_QUESTION_WORK`]'s
-/// unit, where ten are 9.1 µs: it takes some 215 µs in release.
+/// unit, where ten are 9.1 µs: it takes 140 to 330 µs in release, the more
+/// beside a pole.
 // work-bound: unspendable — no loop: what a panel is charged
 const W_PANEL: usize = 236;
 
