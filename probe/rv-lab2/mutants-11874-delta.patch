@@ -1,0 +1,41 @@
+diff --git a/crates/topo/src/boolean/slit.rs b/crates/topo/src/boolean/slit.rs
+index fb5406de536..878038608ee 100644
+--- a/crates/topo/src/boolean/slit.rs
++++ b/crates/topo/src/boolean/slit.rs
+@@ -879,12 +879,14 @@ impl Settled {
+     /// stands wherever the end does.
+     fn over(&mut self, parted: &Parted, surface: crate::geometry::SurfaceKey, placed: [Cites; 2]) {
+         for (v, ..) in &mut self.0 {
+-            *v = parted.fused.survivor(*v);
++            if !rv_mut("nofuse") {
++                *v = parted.fused.survivor(*v);
++            }
+         }
+         for (v, cites) in [parted.ends.0, parted.ends.1].into_iter().zip(placed) {
+             self.0.push((v, surface, cites));
+         }
+-        for &(copy, of) in &parted.copies {
++        for &(copy, of) in parted.copies.iter().filter(|_| !rv_mut("nocopy")) {
+             let copied: Vec<_> = self
+                 .0
+                 .iter()
+@@ -896,6 +898,10 @@ impl Settled {
+     }
+ }
+ 
++fn rv_mut(k: &str) -> bool {
++    std::env::var("RV_MUT").is_ok_and(|v| v == k)
++}
++
+ /// The records of the pair `x`, `y`, in either order.
+ fn naming(records: &ContactRecords, x: Cell, y: Cell) -> impl Iterator<Item = &Cited<Contact>> {
+     records.rows().iter().filter(move |r| {
+@@ -924,7 +930,7 @@ fn end_backing(
+         .filter(|&&(end, w)| end == v && (on_loops(w) || on_face(w).next().is_some()))
+         .flat_map(|&(end, w)| naming(records, Cell::Vertex(end), Cell::Vertex(w)));
+     let own = on_loops(v);
+-    let settled = if own { settled } else { &[] };
++    let settled = if (own || rv_mut("offloops")) && !rv_mut("nosettled") { settled } else { &[] };
+     let cites = on_face(v)
+         .chain(tied)
+         .map(|r| &r.cites)

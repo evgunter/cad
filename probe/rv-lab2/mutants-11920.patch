@@ -1,0 +1,57 @@
+diff --git a/crates/topo/src/boolean/fate.rs b/crates/topo/src/boolean/fate.rs
+index 76d5a114db9..704df010be7 100644
+--- a/crates/topo/src/boolean/fate.rs
++++ b/crates/topo/src/boolean/fate.rs
+@@ -2029,7 +2029,7 @@ fn rehome<T: geom_brep::ScalarLanes>(
+                     }
+                 }
+             };
+-        if inside {
++        if inside || (owed.is_empty() && super::slit::rv_mut("all")) {
+             moved.push(ring);
+         }
+     }
+diff --git a/crates/topo/src/boolean/slit.rs b/crates/topo/src/boolean/slit.rs
+index b71b9feb966..9f4170f26bf 100644
+--- a/crates/topo/src/boolean/slit.rs
++++ b/crates/topo/src/boolean/slit.rs
+@@ -3367,7 +3367,7 @@ fn part<T: Decide + crate::props::AtRestPolicy>(
+             && matches!(
+                 curve.as_ref().map(|c| c.carrier()),
+                 Some(geom::Curve3::Circle(_) | geom::Curve3::Ellipse(_))
+-            ) =>
++            ) && !(rv_mut("guard") && !body.get_face(face).ok_or_else(desync)?.rings.is_empty()) =>
+         {
+             body.kfmrh_minting(face, gusset, tol)?;
+             let disc = divide_closed(body, face, (edge, made.edge), start, band, tol)?;
+@@ -3480,8 +3480,9 @@ fn part<T: Decide + crate::props::AtRestPolicy>(
+     if divided.is_none() && sides[0] != sides[1] {
+         divided = sides.into_iter().find(|&f| f != face);
+     }
+-    if let Some(piece) = divided {
++    if let Some(piece) = divided.filter(|_| !(rv_mut("line") && remainder.is_none()) && !(rv_mut("circle") && remainder.is_some())) {
+         let own = match remainder {
++            Some(_) if rv_mut("remainder") => body.get_face(piece).ok_or_else(desync)?.outer,
+             Some(around) => around,
+             None => body.get_face(face).ok_or_else(desync)?.outer,
+         };
+@@ -3563,7 +3564,7 @@ fn divide_closed<T: Decide + crate::props::AtRestPolicy>(
+     {
+         return Err(desync("a closed edge's ring parts into one loop"));
+     }
+-    let (disc, around) = if disc_loop(body, face, ring, band)? {
++    let (disc, around) = if disc_loop(body, face, ring, band)? != rv_mut("swap") {
+         (ring, other)
+     } else {
+         (other, ring)
+@@ -3575,6 +3576,10 @@ fn divide_closed<T: Decide + crate::props::AtRestPolicy>(
+     })
+ }
+ 
++pub(super) fn rv_mut(k: &str) -> bool {
++    std::env::var("RV_MUT").is_ok_and(|v| v == k)
++}
++
+ /// What [`divide_closed`] parts off a face.
+ struct Disc {
+     /// The disc's own face.
