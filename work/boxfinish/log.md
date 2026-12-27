@@ -7810,3 +7810,18 @@ answers at `f64` at the least tolerance, against main.
   at f082b1826d4 and after 16 s at deb9561035e, with another refusal.
 - `a-substitution-row-names-a-kept-face-the-dropped-one-does-not-meet` is
   dispatched, findings first.
+
+2026-12-27, 03:25Z
+
+- **PR 11795 is merged** (8a9ecd91dc8): main's two red source checks are green,
+  and eight rows that were over the time bar are in the slow set.
+- **Whether a corner's cut is in doubt** was read off the middles of enclosures,
+  so a box could move a cut that its nominal kept. PR 11794 asks it at the scalar.
+  It turns two of main's rows green: the edge-face search over a wide box, and the
+  slab cut level and then upright. It is under review.
+- **What a record leaves open is worked out in nine places that differ**
+  (`a-records-open-questions-are-worked-out-in-many-places-that-differ`). The form
+  is settled there: one function reads all three ways of being open. Its first step
+  waits for the drive's `open_question` and for PR 11247.
+- **PR 11208 and the ring stack** (11156, 11167, 11263) are reviewed and read, and
+  wait for their runs on today's main.
