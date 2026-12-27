@@ -320,11 +320,10 @@ fn probe_a_small_cone_classifies_at_its_own_scale() {
     );
 }
 
-/// The frustum's virtual apex still escalates typed when approached
-/// from a DIFFERENT body scale — the exhaustion is the geometry's, not
-/// the fixture's.
+/// The frustum's virtual apex is outside it at a DIFFERENT body scale too:
+/// the answer is the geometry's, not the fixture's.
 #[test]
-fn probe_small_frustum_virtual_apex_still_exhausts() {
+fn probe_small_frustum_virtual_apex_is_outside() {
     let s = 0.05;
     let lp = ProfileLoop::polygon([
         Point2::new(0.0, 0.0),
@@ -340,16 +339,10 @@ fn probe_small_frustum_virtual_apex_still_exhausts() {
     )
     .unwrap()
     .body;
-    let err = point_in_solid(
-        &body,
-        Point3::new(0.0, 2.0 * s, 0.0),
-        band(),
-        Tol::witness(),
-    )
-    .unwrap_err();
-    assert!(
-        matches!(err, PointInSolidError::RayExhausted),
-        "expected RayExhausted at the virtual apex, got {err:?}"
+    assert_eq!(
+        pis(&body, Point3::new(0.0, 2.0 * s, 0.0)),
+        SolidContainment::Out,
+        "the virtual apex"
     );
 }
 

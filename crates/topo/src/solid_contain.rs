@@ -4455,6 +4455,8 @@ fn cone_door<T: geom_brep::ScalarLanes>(
 /// other root of the carrier is dropped; and the region answers outside
 /// there only with every edge of the face past the escalation from it, so
 /// the face, which holds no point near the apex then, holds neither root.
+/// A ray that runs along a ruling, or within the band of one over the
+/// face, is no such ray: the door reads that first, and it grazes.
 /// The face is not among those definitely missed: the ray leaves its
 /// carrier slowly, and may pass within the band of an edge the face
 /// bounds, which is then read by the other face alone.
@@ -8132,6 +8134,42 @@ mod cone_ray_rows {
                             assert!(roots.is_empty() && missed.is_empty(), "{d:?}");
                         }
                         got => panic!("held {held}, {d:?} from {back} back: {:?}", got.err()),
+                    }
+                }
+            }
+        }
+    }
+
+    /// **A ray from the apex along a ruling is set aside, though the face
+    /// does not hold the apex**: it meets the face along its whole length,
+    /// which the door reads before the apex. So is one that leaves the
+    /// ruling by no more than the band over the face, and one whose leaving
+    /// is in the band's gap. One turned definitely off the ruling, to either
+    /// side of it, meets the cone at the apex alone.
+    #[test]
+    fn a_ray_along_a_ruling_is_set_aside_by_a_face_short_of_the_apex() {
+        let tol = Tol::witness();
+        let eps = tol.eps();
+        let band = Band::linear(tol).expect("the band");
+        let (body, face) = crate::test_support_fixtures::seamless_cone_band(1.0, 2.0, tol);
+        let charts = SolidFaces::of_body(&body).expect("its faces").charts;
+        let geos = [(
+            face,
+            face_geo(&body, face, &charts, band).expect("the face's geometry"),
+        )];
+        for (turned, crosses) in [(0.0, false), (0.1, false), (2.0, false), (100.0, true)] {
+            for side in [1.0, -1.0] {
+                for nappe in [1.0, -1.0] {
+                    let lean = core::f64::consts::FRAC_PI_4 + side * turned * eps;
+                    let d = Vec3::new(lean.sin() * 0.6, lean.sin() * 0.8, lean.cos()) * nappe;
+                    let ray = geom::Ray::new(Point3::origin(), geom::stated_direction(d));
+                    let got =
+                        carrier_roots(&RayFaces::every(&geos), &ray, 4.0, band, SCHEDULE_ROWS);
+                    let at = format!("{turned} eps to {side}, nappe {nappe}");
+                    match got {
+                        Err(RayFault::Graze | RayFault::InBand(_)) if !crosses => {}
+                        Ok((roots, _)) if crosses => assert!(roots.is_empty(), "{at}"),
+                        got => panic!("{at}: {:?}", got.map(|(roots, _)| roots.len())),
                     }
                 }
             }

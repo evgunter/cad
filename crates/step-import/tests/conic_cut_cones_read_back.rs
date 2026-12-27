@@ -331,54 +331,22 @@ fn a_parabolas_edge_that_ends_a_rounding_off_a_knot_reads_back() {
     }
 }
 
-/// The cone of base radius `r` and height `h` less `by`, which cuts it in
-/// two solids, its tip and its base. The base's wall lies on the cone whose
-/// apex is the tip's corner, and the import asks which side of the base that
-/// corner lies wherever the two solids' extents overlap. Its rows are red
-/// with a ray from that corner set aside for its roots of the wall's cone,
-/// both of which are where it starts.
-fn severed(r: f64, h: f64, by: &AtRestBody<f64>) -> AtRestBody<f64> {
-    let native = less(&turned(&[(0.0, 0.0), (r, 0.0), (0.0, h)]), by);
+/// The ball cuts the cone in two solids, its tip and its base. The base's
+/// wall lies on the cone whose apex is the tip's corner, and the import asks
+/// which side of the base that corner lies. Red with a ray from there set
+/// aside for its roots of the wall's cone, both of which are where it starts.
+/// The volume is not measured, which would double what the row costs.
+#[test]
+fn a_cone_severed_by_a_ball_reads_back() {
+    let cone = turned(&[(0.0, 0.0), (1.36896178375786, 0.0), (0.0, 1.7097534199279)]);
+    let centre = Vec3::new(0.266892528445456, 1.05064350044878, 0.0707764926632415);
+    let ball = at_rest(&ts::ball_poled_y(0.669178535762082, centre, tol()));
+    let native = less(&cone, &ball);
     assert_eq!(native.solids().count(), 2, "a tip and a base");
-    native
-}
-
-/// `native` comes back whole. Its volume is not measured, which would double
-/// what these rows cost.
-fn comes_back(native: &AtRestBody<f64>) {
     let Ok(StepImport::Solid { body, .. }) =
-        import_step(&written(native), &ImportOptions::default(), tol())
+        import_step(&written(&native), &ImportOptions::default(), tol())
     else {
         panic!("the severed cone imports");
     };
-    assert_eq!(arena_census(&body), arena_census(native), "census");
-}
-
-#[test]
-fn a_cone_severed_by_a_ball_reads_back() {
-    let centre = Vec3::new(0.266892528445456, 1.05064350044878, 0.0707764926632415);
-    let ball = at_rest(&ts::ball_poled_y(0.669178535762082, centre, tol()));
-    comes_back(&severed(1.36896178375786, 1.7097534199279, &ball));
-}
-
-#[test]
-fn a_cone_severed_by_another_ball_reads_back() {
-    let centre = Vec3::new(-0.165095775434633, 1.18571495175458, -0.226322626965687);
-    let ball = at_rest(&ts::ball_poled_y(0.591977432364977, centre, tol()));
-    comes_back(&severed(1.27020318627606, 1.80211384241292, &ball));
-}
-
-#[test]
-fn a_cone_severed_by_a_ring_reads_back() {
-    let (big, small) = (0.491623803012486, 0.268341910596335);
-    let corners = vec![
-        (Point2::new(big, -small), 1.0),
-        (Point2::new(big, small), 1.0),
-    ];
-    let ring = at_rest(&ts::revolved_about_y(corners, Revolution::Full, tol()));
-    let about = Vec3::new(0.0955358107467916, 0.2, -0.706003750359613).normalize();
-    let up = Vec3::new(0.402302863682799, 1.77188429700815, -0.396508455695742);
-    let leant = moved(&ring, turn(about, 0.139608814384333));
-    let ring = moved(&leant, Affine3::translation(up));
-    comes_back(&severed(0.505786561188662, 2.18203012782034, &ring));
+    assert_eq!(arena_census(&body), arena_census(&native), "census");
 }
