@@ -11448,6 +11448,7 @@ mod spline_face_rows {
     /// as clear.
     #[test]
     fn a_pair_with_no_answer_is_unread_but_for_an_edge_that_lies() {
+        use crate::boolean::reduce::{Examined, MintedRule, OnCurved, VertexFaceRead};
         use geom_core::k_stats::CandidateRead::{Clear, Stands, Unread};
         let on = || OnCurved {
             rule: MintedRule::Declared {

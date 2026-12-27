@@ -1,6 +1,6 @@
 //! **A bell on a rod's cap, joined, over a box of the rod's length**
 //! (ERROR-DESIGN E6): a flare of a sixth of a turn leaves the rod's rim tangent
-//! to its wall.
+//! to its wall. And a half ball there, which leaves it so too.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::sync::Arc;
@@ -104,10 +104,7 @@ fn joined(half: f64, tip: Vec<ProgramStep<Formula>>) -> (ProfileDoc, RecipeNodeI
             ProgramStep::LineTo(ProgramTarget::Start),
         ],
     );
-    let mut steps = vec![
-        ProgramStep::Start(len2([0.0, 0.0])),
-        line(len2([1.0, 0.0])),
-    ];
+    let mut steps = vec![ProgramStep::Start(len2([0.0, 0.0])), line(len2([1.0, 0.0]))];
     steps.extend(tip);
     steps.push(ProgramStep::LineTo(ProgramTarget::Start));
     let (doc, tip) = turned(doc, frame, steps);

@@ -1149,8 +1149,8 @@ fn a_parted_pair_holds_its_carrier_and_decides_no_coincidence() {
 /// wall too. Red where the pair goes as clear, which leaves nothing.
 #[test]
 fn an_edge_off_a_glued_wall_at_anothers_vertex_is_unread() {
-    use super::reduce::{SweepKnobs, SweepStrategy, sweep_direction};
-    use super::{ContactAcc, Operand};
+    use super::Operand;
+    use super::reduce::{ContactAcc, SweepKnobs, SweepStrategy, sweep_direction};
     use crate::test_support_fixtures::{CylFrame, cyl_wall_sheet, set_sheet_sense};
     use geom_core::k_stats::{Bracket, CandidateRead, Mark};
     // The cylinder's axis is `y`, and its highest ruling is `x = 0`, `z = 1`.
@@ -1171,8 +1171,15 @@ fn an_edge_off_a_glued_wall_at_anothers_vertex_is_unread() {
     let decls = glue::decided_glue(&indexed(&wedge), &indexed(&walls), &none, band())
         .unwrap()
         .into_owned();
-    let glued = decls.pairs.iter().any(|p| p.b == wall && p.class() == GlueClass::Tangent);
-    assert!(glued, "the wedge touches the wall along the ruling: {:?}", decls.pairs);
+    let glued = decls
+        .pairs
+        .iter()
+        .any(|p| p.b == wall && p.class() == GlueClass::Tangent);
+    assert!(
+        glued,
+        "the wedge touches the wall along the ruling: {:?}",
+        decls.pairs
+    );
     let verified = verify_glued_contacts(&wedge, &walls, &decls, band()).unwrap();
     let declared =
         GluedPairs::build(&decls, verified, &wedge, &walls, Default::default(), band()).unwrap();
@@ -1182,7 +1189,10 @@ fn an_edge_off_a_glued_wall_at_anothers_vertex_is_unread() {
         let is = |p: Point3<f64>, (x, y): (f64, f64)| (p - Point3::new(x, y, 1.0)).norm() < 1e-12;
         (is(u, past_it) && is(v, off)) || (is(v, past_it) && is(u, off))
     });
-    let place = [slanted.unwrap(), walls.faces().position(|(key, _)| key == wall).unwrap()];
+    let place = [
+        slanted.unwrap(),
+        walls.faces().position(|(key, _)| key == wall).unwrap(),
+    ];
     let tips = crate::sector_shape::SlitTips::of(&wedge);
     let bracket = Bracket::open();
     sweep_direction(
@@ -1203,6 +1213,13 @@ fn an_edge_off_a_glued_wall_at_anothers_vertex_is_unread() {
     let record = bracket.finish();
     let named: Vec<_> = record.marks.iter().filter_map(Mark::candidate).collect();
     let here = place.map(|k| u32::try_from(k).unwrap());
-    let read = named.iter().find(|(_, pair)| *pair == here).map(|(read, _)| *read);
-    assert_eq!(read, Some(CandidateRead::Unread), "{here:?} among {named:?}");
+    let read = named
+        .iter()
+        .find(|(_, pair)| *pair == here)
+        .map(|(read, _)| *read);
+    assert_eq!(
+        read,
+        Some(CandidateRead::Unread),
+        "{here:?} among {named:?}"
+    );
 }
