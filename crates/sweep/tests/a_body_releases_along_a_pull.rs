@@ -408,7 +408,7 @@ fn pulled<T: Lane>(p: P) -> UnitVec3<T> {
         [1.0, 0.0, 0.0] => UnitVec3::exact_x(),
         [0.0, 1.0, 0.0] => UnitVec3::exact_y(),
         [0.0, 0.0, 1.0] => UnitVec3::exact_z(),
-        [x, y, z] => UnitVec3::squared(Vec3::new(x, y, z).map(T::from_f64)),
+        [x, y, z] => UnitVec3::along(Vec3::new(x, y, z).map(T::from_f64)),
     }
 }
 

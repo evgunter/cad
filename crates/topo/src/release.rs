@@ -1952,7 +1952,7 @@ mod tests {
                 for way in turns(12) {
                     let level = (1.0 - sine * sine).max(0.0).sqrt();
                     let pull = spot.normal * sine + (u * way.cos() + v * way.sin()) * level;
-                    let pull = UnitVec3::squared(pull);
+                    let pull = UnitVec3::along(pull);
                     let [a, b] = {
                         let a = direction(off_axis(pull.get(), u + v * 0.3 + spot.normal * 0.1));
                         let a = a.unwrap();
