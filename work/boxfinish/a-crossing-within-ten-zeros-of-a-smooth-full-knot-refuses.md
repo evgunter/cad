@@ -38,6 +38,9 @@ Each is a refusal and none a wrong answer. Before the seam was a crease the refu
 reading the first knot span's polynomial past its knot. The seam's lie on no body that a test builds; the interior
 knot's may, wherever a spline is a chain of Bezier arcs.
 
+Over a box of the line's place of ±1e-10 m, a crossing at 1.5 rad on the seam was answered in one leaf before the seam
+was a crease, and is open in all eight of its eighths since (one pose, the line read first).
+
 ## The cure to try
 
 The tangent's jump read at the knot, which is zero to its rounding where the net is smooth, beside the curvature of each
