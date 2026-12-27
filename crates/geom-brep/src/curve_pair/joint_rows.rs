@@ -587,6 +587,61 @@ fn triangle(degree: usize, h: f64, [one, two]: [[f64; 2]; 2], seam: usize) -> Cu
     spline(degree, knots, &net, weights)
 }
 
+/// The triangles that a row reads: each degree, the corner at the origin at
+/// `off` zeros, and its two legs at a spread of leans and lengths.
+fn triangles(off: f64, seam: usize) -> impl Iterator<Item = (usize, Curve3<f64>)> {
+    let leg = |lean: f64, long: f64| [long * lean.cos(), long * lean.sin()];
+    let legs = [
+        [leg(0.1, 0.9), leg(3.0, 0.7)],
+        [leg(0.7, 0.02), leg(1.7, 0.5)],
+        [leg(1.4, 0.3), leg(2.4, 0.004)],
+        [leg(0.3, 0.05), leg(1.9, 0.06)],
+    ];
+    (1..=3).flat_map(move |degree| {
+        legs.map(|others| (degree, triangle(degree, off * Z, others, seam)))
+    })
+}
+
+/// How each order reads the `x` axis against a triangle with no ends.
+fn counts_round(round: &Curve3<f64>) -> [Result<usize, String>; 2] {
+    let axis = along_x([-2.0, 0.0]);
+    counts(
+        &Span::new(&axis, (0.0, 4.0)),
+        &Span::new(round, (0.0, 3.0)).endless(),
+    )
+}
+
+/// **A corner at an endless spline's seam is not answered over**: a closed
+/// triangle, its seam at the one corner that stands in the band's gap off a line.
+/// Nothing meets there and nothing is clear, so the pair refuses, as it does where
+/// the seam is at another corner. Red where the seam ends no leg: the polish runs
+/// on past it, along no leg of the triangle, to a meeting.
+#[test]
+fn a_corner_at_an_endless_splines_seam_is_not_answered_over() {
+    for seam in 0..3 {
+        for off in [1.5, 2.0, 3.0, 5.0, 8.0] {
+            for (degree, round) in triangles(off, seam) {
+                let read = counts_round(&round);
+                let refused = read.iter().all(Result::is_err);
+                assert!(refused, "{degree}, {off}, seam {seam}: {read:?}");
+            }
+        }
+    }
+}
+
+/// **One that clears the band is no meeting**, wherever its seam is.
+#[test]
+fn a_corner_at_an_endless_splines_seam_that_clears_the_band_is_no_meeting() {
+    for seam in 0..3 {
+        for off in [30.0, 300.0, 1e6] {
+            for (degree, round) in triangles(off, seam) {
+                let read = counts_round(&round);
+                assert_eq!(read, [Ok(0), Ok(0)], "{degree}, {off}, seam {seam}");
+            }
+        }
+    }
+}
+
 #[test]
 #[ignore]
 fn seam_tally() {
@@ -595,18 +650,74 @@ fn seam_tally() {
     for _ in 0..400 {
         let degree = 1 + rng.below(3);
         let h = [0.0, 0.5, 1.5, 3.0, 6.0, 30.0, 300.0][rng.below(7)] * Z;
-        let leg = |rng: &mut test_utils::fuzz::Rng, a: f64| { let l = rng.log_uniform(1e-3, 1.0); [l * a.cos(), l * a.sin()] };
+        let leg = |rng: &mut test_utils::fuzz::Rng, a: f64| {
+            let l = rng.log_uniform(1e-3, 1.0);
+            [l * a.cos(), l * a.sin()]
+        };
         let (al, be) = (rng.range(0.05, 1.5), rng.range(1.6, 3.1));
         let others = [leg(&mut rng, al), leg(&mut rng, be)];
-        for seam in 0..3 { for endless in [false, true] {
-            let c = triangle(degree, h, others, seam);
-            let b = Span::new(&c, (0.0, 3.0)); let b = if endless { b.endless() } else { b };
-            let x = along_x([-2.0, 0.0]);
-            for r in counts(&Span::new(&x, (0.0, 4.0)), &b) {
-                let say = match r { Ok(n) => format!("ok {n}"), Err(_) => "refused".into() };
-                *t.entry(format!("{:5.1} {} {}: {say}", h / Z, if seam == 0 { "at the seam" } else { "elsewhere" }, if endless { "endless" } else { "ended" })).or_default() += 1;
+        for seam in 0..3 {
+            for endless in [false, true] {
+                let c = triangle(degree, h, others, seam);
+                let b = Span::new(&c, (0.0, 3.0));
+                let b = if endless { b.endless() } else { b };
+                let x = along_x([-2.0, 0.0]);
+                for r in counts(&Span::new(&x, (0.0, 4.0)), &b) {
+                    let say = match r {
+                        Ok(n) => format!("ok {n}"),
+                        Err(_) => "refused".into(),
+                    };
+                    *t.entry(format!(
+                        "{:5.1} {} {}: {say}",
+                        h / Z,
+                        if seam == 0 {
+                            "at the seam"
+                        } else {
+                            "elsewhere"
+                        },
+                        if endless { "endless" } else { "ended" }
+                    ))
+                    .or_default() += 1;
+                }
             }
-        } }
+        }
     }
-    for (k, v) in t { println!("SEAM {k} {v}"); }
+    for (k, v) in t {
+        println!("SEAM {k} {v}");
+    }
+}
+
+/// **No reading of an endless spline names a place off it**: lines that cross the
+/// triangle within a few zeros of the corner at its seam, or pass it by as much.
+/// Each meeting listed, in an answer or a refusal, is at a parameter of the span.
+/// Red where the seam ends no leg: one is then named on the first knot span's
+/// polynomial, run on past its knot.
+#[test]
+fn a_meeting_beside_an_endless_splines_seam_is_on_the_spline() {
+    let band = Band::new(Z, E).unwrap();
+    let mut listed = 0;
+    for off in [-300.0, -30.0, -6.0, -3.0, -0.5, 0.0, 0.5, 3.0, 6.0] {
+        for (degree, round) in triangles(0.0, 0) {
+            for lean in [0.0_f64, 0.03, -0.4] {
+                let way = Vec3::new(lean.cos(), lean.sin(), 0.0);
+                let up = Vec3::new(0.0, -off * Z, 0.0);
+                let line = Curve3::line(Point3::origin() + up - way * 0.43, UnitVec3::along(way));
+                let line = Span::new(&line, (0.0, 1.0));
+                let round = Span::new(&round, (0.0, 3.0)).endless();
+                for (met, first) in [
+                    (meet(&line, &round, band), false),
+                    (meet(&round, &line, band), true),
+                ] {
+                    let found = met.map_or_else(|refused| refused.found, |met| met.points);
+                    for m in found {
+                        listed += 1;
+                        let hit = if first { m.on_a } else { m.on_b };
+                        let on = matches!(hit, Hit::On { t, .. } if (0.0..=3.0).contains(&t));
+                        assert!(on, "{degree}, {off}, {lean}: {hit:?}");
+                    }
+                }
+            }
+        }
+    }
+    assert!(listed > 200, "meetings listed: {listed}");
 }
