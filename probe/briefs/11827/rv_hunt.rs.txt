@@ -1,0 +1,638 @@
+//! Review hunts for PR 11827. Run with `--ignored --nocapture`.
+#![allow(clippy::unwrap_used, clippy::panic, clippy::print_stdout, clippy::type_complexity)]
+use std::collections::BTreeMap;
+
+use geom_core::k_stats::Bracket;
+use geom_core::sym::with_session_rules;
+use geom_core::{Band, Interval, ParamSymbol, Point3, Real, Sym, SymBudget, SymRules};
+use test_utils::fuzz::Rng;
+
+use super::lines_beside_rows::on_spans;
+use super::pose::{Pose, PoseRefusal, pose};
+use super::{Hit, MeetFault, MeetingKind, SpanEnd, meet};
+
+type V = [f64; 3];
+
+/// Four ends, each a base and one motion per parameter.
+#[derive(Clone, Debug)]
+struct Pair {
+    base: [V; 4],
+    go: [[V; 4]; 2],
+    /// The first's and the second's end on one stored vertex.
+    joint: Option<[usize; 2]>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct Read {
+    /// `None` refused; else (run, sorted places and kinds).
+    run: Option<bool>,
+    what: Vec<String>,
+    record: Vec<String>,
+    open: usize,
+    terminal: usize,
+    pose: String,
+}
+
+fn place<T: geom_core::Real>(h: &Hit<T>) -> &'static str {
+    match h {
+        Hit::On { .. } => "on",
+        Hit::End(SpanEnd::Start) => "start",
+        Hit::End(SpanEnd::Stop) => "stop",
+    }
+}
+
+impl Pair {
+    fn turned(&self) -> Self {
+        let t = |[a, b, c, d]: [V; 4]| [c, d, a, b];
+        Self {
+            base: t(self.base),
+            go: self.go.map(t),
+            joint: self.joint.map(|[i, j]| [j, i]),
+        }
+    }
+    fn at<T: Real>(&self, p: [T; 2]) -> [Point3<T>; 4] {
+        let mut k = 0;
+        self.base.map(|b| {
+            let i = k;
+            k += 1;
+            Point3::from_array([0, 1, 2].map(|c| {
+                let mut x = T::from_f64(b[c]);
+                for q in 0..2 {
+                    if self.go[q][i][c] != 0.0 {
+                        x = x + T::from_f64(self.go[q][i][c]) * p[q];
+                    }
+                }
+                x
+            }))
+        })
+    }
+    fn read<T: geom::StoresFoot>(&self, p: [T; 2], band: Band) -> Read {
+        let ends = self.at(p);
+        let [a0, a1, b0, b1] = ends;
+        on_spans(((a0, a1), (b0, b1)), |a, b| {
+            let end = |k: usize| if k == 0 { SpanEnd::Start } else { SpanEnd::Stop };
+            let joined;
+            let (a, b) = if let Some([i, j]) = self.joint {
+                joined = (
+                    a.joined(end(i), ends[i], band),
+                    b.joined(end(j), ends[2 + j], band),
+                );
+                (&joined.0, &joined.1)
+            } else {
+                (a, b)
+            };
+            let bracket = Bracket::open();
+            let met = meet(a, b, band);
+            let log = bracket.finish();
+            let quiet = Bracket::open();
+            let posed = match pose(a, b, band) {
+                Ok(Pose::Run { sense, .. }) => format!("Run{sense:?}"),
+                Ok(Pose::Coincident { .. }) => "Coincident".into(),
+                Ok(Pose::Apart) => "Apart".into(),
+                Ok(Pose::Tangent(_)) => "Tangent".into(),
+                Ok(Pose::Generic(v)) => format!("Generic{}", v.len()),
+                Err(PoseRefusal::Closed(MeetFault::Escalated(e))) => {
+                    format!("open:{}:{}", e.predicate, e.terminal_sliver)
+                }
+                Err(e) => format!("{e:?}").chars().take(60).collect(),
+            };
+            drop(quiet);
+            let mut what = vec![];
+            let run = match &met {
+                Err(_) => None,
+                Ok(m) => {
+                    what.push(format!("shared{}", m.shared.is_some()));
+                    for p in &m.points {
+                        let k = match p.kind {
+                            MeetingKind::Crossing => "x",
+                            MeetingKind::Undecided => "?",
+                            MeetingKind::Touch { .. } => "t",
+                            MeetingKind::AtEnd => "e",
+                            MeetingKind::Along => "r",
+                        };
+                        what.push(format!("{}/{}{k}", place(&p.on_a), place(&p.on_b)));
+                    }
+                    if m.shares_a_run() {
+                        Some(true)
+                    } else if m.undecided.is_some() {
+                        None
+                    } else {
+                        Some(false)
+                    }
+                }
+            };
+            Read {
+                run,
+                what,
+                record: log
+                    .verdicts
+                    .iter()
+                    .map(|v| format!("{}:{:?}:{:?}", v.predicate, v.sign, v.role).replace("geom_brep::", ""))
+                    .collect(),
+                open: log.escalations.len(),
+                terminal: log.escalations.iter().filter(|e| e.source.terminal_sliver).count(),
+                pose: posed,
+            }
+        })
+    }
+    fn interval(&self, band: Band) -> Read {
+        self.read([Interval::from_bounds(0.0, 1.0); 2], band)
+    }
+    fn sym(&self, band: Band) -> Read {
+        let budget = SymBudget { max_terms: 4096, max_degree: 128 };
+        with_session_rules(budget, SymRules::shipped(), || {
+            let p = [1, 2].map(|k| {
+                Sym::param_over(ParamSymbol::new(k), Interval::from_bounds(0.0, 1.0), 0.0, 1.0)
+            });
+            self.read::<Sym<Interval>>(p, band)
+        })
+        .0
+    }
+}
+
+fn unit(r: &mut Rng) -> V {
+    loop {
+        let v = [0; 3].map(|_| r.range(-1.0, 1.0));
+        let n = v.iter().map(|c| c * c).sum::<f64>().sqrt();
+        if n > 0.1 && n < 1.0 {
+            return v.map(|c| c / n);
+        }
+    }
+}
+fn dot(a: V, b: V) -> f64 {
+    (0..3).map(|i| a[i] * b[i]).sum()
+}
+fn cross(a: V, b: V) -> V {
+    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+}
+
+/// A pair with its overlap about `fam`'s length, its two offsets drawn, in
+/// space, and a motion of one of several shapes.
+fn drawn(r: &mut Rng, eps: f64, k: f64, fam: usize) -> Pair {
+    let e = k * eps;
+    let x = unit(r);
+    let y0 = unit(r);
+    let y1 = [0, 1, 2].map(|i| y0[i] - dot(x, y0) * x[i]);
+    let n = dot(y1, y1).sqrt().max(1e-6);
+    let y = y1.map(|c| c / n);
+    let z = cross(x, y);
+    let scale = [0.0, 1.0, 1.0, 30.0][r.below(4)];
+    let out = unit(r).map(|c| c * scale);
+    // Metres along the overlap, and what the lines part over it.
+    let overlap = match fam % 4 {
+        0 => r.range(0.8, 1.3) * e,
+        1 => r.range(1.0, 3.0) * eps,
+        2 => r.log_uniform(2.0 * e, 1.0),
+        _ => r.range(0.98, 1.05) * e,
+    };
+    let ran = |r: &mut Rng| [0.0, r.log_uniform(e, 1.0), r.log_uniform(e, 1e3 * e)][r.below(3)];
+    // Local frame: first along x from 0; the second enters at `s`.
+    let edge = [0.0, 1.0, -1.0, k, -k];
+    let off = |r: &mut Rng| {
+        if r.below(3) == 0 {
+            (edge[r.below(5)] + r.range(-0.05, 0.05)) * eps
+        } else {
+            r.range(-1.5, 1.5) * eps
+        }
+    };
+    let (o0, o1) = (off(r), off(r));
+    let skew = if r.below(3) == 0 { 0.0 } else { r.range(-1.2, 1.2) * eps };
+    let sin = ((o1 - o0) / overlap).clamp(-0.98, 0.98);
+    let (c, s) = if fam >= 8 {
+        // A big angle.
+        let t = r.range(0.0, 1.55);
+        (t.cos(), t.sin())
+    } else {
+        ((1.0 - sin * sin).sqrt(), sin)
+    };
+    let (before, after) = (ran(r), ran(r));
+    // First: [-before_a, L + after_a]; second about the overlap likewise.
+    let (ba, bb) = [(before, 0.0), (0.0, before)][r.below(2)];
+    let (aa, ab) = [(after, 0.0), (0.0, after)][r.below(2)];
+    let tiny = |r: &mut Rng| [0.0, r.range(-0.2, 0.2) * eps][r.below(2)];
+    let (ta, tb, tc) = (tiny(r), tiny(r), tiny(r));
+    let p = |u: f64, v: f64, w: f64| [0, 1, 2].map(|i| out[i] + x[i] * u + y[i] * v + z[i] * w);
+    let (mut a0, mut a1) = (p(-ba, 0.0, 0.0), p(overlap + aa + ta, 0.0, 0.0));
+    let on_b = |t: f64| p(t * c, o0 + t * s, skew);
+    let (mut b0, mut b1) = (on_b(-bb + tb), on_b(overlap / c.max(0.05) + ab + tc));
+    let joint = if fam % 8 >= 4 && r.below(2) == 0 {
+        // One stored vertex.
+        a0 = p(0.0, 0.0, 0.0);
+        let back = [1.0, -1.0][r.below(2)];
+        b0 = a0;
+        let far = r.log_uniform(1.1 * e, 1.0);
+        b1 = [0, 1, 2].map(|i| a0[i] + (x[i] * c + y[i] * s) * far * back);
+        Some([0, 0])
+    } else {
+        None
+    };
+    // The motion.
+    let mut go = [[[0.0; 3]; 4]; 2];
+    let size = [1e-4, 1e-3, 1e-2, 0.03, 0.3, 2.0][r.below(6)] * eps;
+    match r.below(6) {
+        // Each end by itself, on two parameters.
+        0 => {
+            for i in 0..4 {
+                let q = r.below(2);
+                go[q][i] = unit(r).map(|v| v * size);
+            }
+        }
+        // One parameter moves both spans by millimetres, and one end a little.
+        1 => {
+            let far = unit(r).map(|v| v * r.log_uniform(1e-6, 1e-2));
+            go[0] = [far; 4];
+            go[1][r.below(4)] = unit(r).map(|v| v * size);
+        }
+        // Along the lines, by millimetres, one far end: the direction still.
+        2 => {
+            let far = r.log_uniform(1e-8, 1e-3);
+            go[0][1] = x.map(|v| v * far);
+            let d = [0, 1, 2].map(|i| x[i] * c + y[i] * s);
+            go[0][3] = d.map(|v| v * far);
+            go[1][r.below(4)] = unit(r).map(|v| v * size);
+        }
+        // The second line turns, about its start or its stop.
+        3 => {
+            let len = ((0..3).map(|i| (b1[i] - b0[i]).powi(2)).sum::<f64>()).sqrt();
+            let turn = r.log_uniform(1e-4, 1.0) * eps / overlap;
+            let i = 2 + r.below(2);
+            go[0][i] = y.map(|v| v * turn * len);
+        }
+        // Both spans by one parameter, differently.
+        4 => {
+            for i in 0..4 {
+                go[0][i] = unit(r).map(|v| v * size);
+            }
+        }
+        // One end alone, along its line.
+        _ => {
+            let i = r.below(4);
+            go[0][i] = if i < 2 { x } else { [0, 1, 2].map(|j| x[j] * c + y[j] * s) }
+                .map(|v| v * size);
+        }
+    }
+    if joint.is_some() {
+        for g in &mut go {
+            g[2] = g[0];
+        }
+    } else {
+        if r.below(2) == 0 {
+            core::mem::swap(&mut b0, &mut b1);
+            for g in &mut go {
+                g.swap(2, 3);
+            }
+        }
+        if r.below(4) == 0 {
+            core::mem::swap(&mut a0, &mut a1);
+            for g in &mut go {
+                g.swap(0, 1);
+            }
+        }
+    }
+    let mut out = Pair { base: [a0, a1, b0, b1], go, joint };
+    if r.below(2) == 0 {
+        out = out.turned();
+    }
+    out
+}
+
+fn env(name: &str, or: f64) -> f64 {
+    std::env::var(name).ok().and_then(|v| v.parse().ok()).unwrap_or(or)
+}
+
+#[test]
+#[ignore = "review hunt"]
+fn hunt() {
+    let n = env("RV_N", 2000.0) as usize;
+    let seed = env("RV_SEED", 1.0) as u64;
+    let syms = env("RV_SYM", 1.0) != 0.0;
+    for (eps, k) in [(1e-9, 10.0), (1e-6, 10.0), (1.37e-12, 10.0), (1e-9, 2.1), (1.37e-12, 2.1), (1e-9, 3.0)] {
+        let band = Band::new(eps, k * eps).unwrap();
+        let mut r = Rng::from_seed(seed);
+        let mut count: BTreeMap<String, usize> = BTreeMap::new();
+        let mut shown: BTreeMap<String, usize> = BTreeMap::new();
+        let mut hit = |what: String, pair: &dyn Fn() -> String| {
+            let max = env("RV_SHOW", 1.0) as usize;
+            let s = shown.entry(what.clone()).or_default();
+            if *s < max && !what.starts_with('.') {
+                *s += 1;
+                println!("  {what}\n    {}", pair());
+            }
+            *count.entry(what).or_default() += 1;
+        };
+        for it in 0..n {
+            let fam = it % 12;
+            let pair = drawn(&mut r, eps, k, fam);
+            let mut members = vec![[0.0, 0.0], [1.0, 1.0], [0.0, 1.0], [1.0, 0.0], [0.5, 0.5]];
+            for _ in 0..4 {
+                members.push([r.range(0.0, 1.0), r.range(0.0, 1.0)]);
+            }
+            let turned = pair.turned();
+            let ones: Vec<_> = members
+                .iter()
+                .map(|&p| (p, pair.read::<f64>(p, band), turned.read::<f64>(p, band)))
+                .collect();
+            for (p, one, two) in &ones {
+                match (one.run, two.run) {
+                    (Some(x), Some(y)) if x != y => hit("ORDER f64 run differs".into(), &|| format!("{p:?} {pair:?}")),
+                    (None, None) => hit(".f64 both refuse".into(), &String::new),
+                    (None, _) | (_, None) => hit(".f64 one order refuses".into(), &String::new),
+                    _ => {
+                        hit(".f64 both answer".into(), &String::new);
+                        let sort = |w: &Read, flip: bool| {
+                            let mut w: Vec<String> = w.what.iter().map(|p| match p.split_once('/') {
+                                Some((x, y)) if flip => format!("{}/{x}{}", &y[..y.len() - 1], &y[y.len() - 1..]),
+                                _ => p.clone(),
+                            }).collect();
+                            w.sort();
+                            w
+                        };
+                        if sort(one, false) != sort(two, true) {
+                            hit(format!("order f64 meetings {:?}|{:?}", one.what, two.what), &|| format!("{p:?} {} {} {pair:?}", one.pose, two.pose));
+                        }
+                    }
+                }
+                if one.pose.starts_with("Run") && one.run == Some(false) {
+                    hit("pose run, meet not".into(), &|| format!("{p:?} {pair:?}"));
+                }
+            }
+            for lane in ["int", "sym"] {
+                if lane == "sym" && !syms {
+                    continue;
+                }
+                let read = |p: &Pair| if lane == "int" { p.interval(band) } else { p.sym(band) };
+                let boxes = [read(&pair), read(&turned)];
+                match (boxes[0].run, boxes[1].run) {
+                    (Some(x), Some(y)) if x != y => hit(format!("ORDER {lane} run differs"), &|| format!("{pair:?}")),
+                    (None, None) => hit(format!(".{lane} both refuse"), &String::new),
+                    (None, _) | (_, None) => hit(format!(".{lane} one order refuses"), &String::new),
+                    _ => hit(format!(".{lane} both answer"), &String::new),
+                }
+                for (o, boxed) in boxes.iter().enumerate() {
+                    let of = |i: usize| if o == 0 { &ones[i].1 } else { &ones[i].2 };
+                    if boxed.run.is_none() {
+                        if boxed.terminal > 0 {
+                            let ran = (0..ones.len()).any(|i| of(i).run.is_some());
+                            hit(format!("{}{lane} final refusal, a member answers {ran}, {}", if ran { "" } else { "." }, boxed.pose), &|| format!("order {o} {pair:?}"));
+                        }
+                        continue;
+                    }
+                    if boxed.open > 0 {
+                        hit(format!(".{lane} answers with open log"), &String::new);
+                    }
+                    for i in 0..ones.len() {
+                        let one = of(i);
+                        if one.run.is_some() && one.run != boxed.run {
+                            hit(format!("FALSE {lane} box {:?}", boxed.run), &|| format!("order {o} at {:?} box {} member {} fam {fam} {pair:?}", ones[i].0, boxed.pose, one.pose));
+                        } else if one.run.is_none() {
+                            hit(format!(".{lane} box answers, member refuses"), &String::new);
+                        } else if one.what != boxed.what {
+                            hit(format!("{lane} meetings box {:?} member {:?}", boxed.what, one.what), &|| format!("order {o} at {:?} {pair:?}", ones[i].0));
+                        }
+                        if one.run == boxed.run && one.open == 0 && boxed.open == 0 {
+                            if one.record == boxed.record {
+                                hit(format!(".{lane} record same"), &String::new);
+                            } else {
+                                hit(format!(".{lane} record differs run={:?}", one.run), &String::new);
+                                let j = one.record.iter().zip(&boxed.record).position(|(x, y)| x != y);
+                                hit(format!("{lane} RECORD at {:?} vs box {:?}", j.map(|j| &one.record[j]), j.map(|j| &boxed.record[j])),
+                                    &|| format!("order {o} at {:?}\n     member {} {:?}\n     box {} {:?}\n     {pair:?}", ones[i].0, one.pose, one.record, boxed.pose, boxed.record));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        println!("== eps {eps} K {k} n {n}");
+        for (w, c) in &count {
+            println!("{c:8} {w}");
+        }
+    }
+}
+
+/// The tilt's no against a point's own run, at the edge of its argument.
+#[test]
+#[ignore = "review hunt"]
+fn tilt_edge() {
+    let n = env("RV_N", 200_000.0) as usize;
+    for (eps, k) in [(1e-9, 10.0), (1.37e-12, 10.0), (1.37e-12, 2.5), (1e-9, 2.1)] {
+        for scale in [0.0, 1.0, 30.0, 1000.0] {
+            let band = Band::new(eps, k * eps).unwrap();
+            let mut r = Rng::from_seed(env("RV_SEED", 1.0) as u64);
+            let (mut ran, mut bad, mut first) = (0, 0, None);
+            for _ in 0..n {
+                let e = k * eps;
+                let x = unit(&mut r);
+                let y0 = unit(&mut r);
+                let y1 = [0, 1, 2].map(|i| y0[i] - dot(x, y0) * x[i]);
+                let m = dot(y1, y1).sqrt().max(1e-3);
+                let y = y1.map(|c| c / m);
+                let out = unit(&mut r).map(|c| c * scale);
+                let l = e * (1.0 + r.log_uniform(1e-6, 3e-2));
+                let s = (2.0 * eps / e * (1.0 + r.range(-1e-3, 1e-3))).min(0.99);
+                let c = (1.0 - s * s).sqrt();
+                let p = |u: f64, v: f64| [0, 1, 2].map(|i| out[i] + x[i] * u + y[i] * v);
+                let (ra, rb) = (r.log_uniform(e, 1.0), r.log_uniform(e, 1.0));
+                let h = l / 2.0;
+                let _ = c;
+                // The first starts at the overlap's start, the second past both.
+                let pair = Pair {
+                    base: [p(-h, 0.0), p(h + ra * f64::from(r.below(2) as u32), 0.0), p(-(h + rb) * c, -(h + rb) * s), p(h * c.recip() * c, h * s / c)],
+                    go: [[[0.0; 3]; 4]; 2],
+                    joint: None,
+                };
+                let one = pair.read::<f64>([0.0; 2], band);
+                if one.run != Some(true) {
+                    continue;
+                }
+                ran += 1;
+                let boxed = pair.interval(band);
+                if boxed.run == Some(false) {
+                    bad += 1;
+                    first.get_or_insert((one.pose, boxed.pose, pair));
+                }
+            }
+            println!("eps {eps} K {k} at {scale} m: {ran} run, {bad} of their point boxes say none; {first:?}");
+        }
+    }
+}
+
+/// A crossing read along one line where a member runs along the other.
+#[test]
+#[ignore = "review hunt"]
+fn crossing_arm() {
+    for k in [2.1, 2.05, 2.2] {
+        let eps = 1e-9;
+        let band = Band::new(eps, k * eps).unwrap();
+        let mut r = Rng::from_seed(1);
+        let (mut f, mut op, mut ran, mut shown) = (0, 0, 0, 0);
+        for _ in 0..env("RV_N", 100_000.0) as usize {
+            let c = r.range(0.3, 0.5);
+            let s = (1.0 - c * c).sqrt();
+            let on = |r: &mut Rng| r.range(0.9, 1.3) * eps / (s * c);
+            let (p, pl) = (on(&mut r), on(&mut r));
+            let (q, ql) = (r.range(0.9, 8.0) * eps, r.range(0.9, 8.0) * eps);
+            let mut go = [[[0.0; 3]; 4]; 2];
+            go[0][r.below(2)] = [r.range(-0.1, 0.1) * eps, 0.0, 0.0];
+            let pair = Pair {
+                base: [[-pl, 0.0, 0.0], [p, 0.0, 0.0], [-ql * c, -ql * s, 0.0], [q * c, q * s, 0.0]],
+                go,
+                joint: None,
+            };
+            for pair in [pair.clone(), pair.turned()] {
+                let boxed = pair.interval(band);
+                let ones = [0.0, 0.25, 0.5, 0.75, 1.0].map(|t| pair.read::<f64>([t, t], band).run);
+                ran += usize::from(ones.contains(&Some(true)));
+                if boxed.run.is_none() && ones.contains(&Some(true)) {
+                    op += 1;
+                }
+                if boxed.run == Some(false) && ones.contains(&Some(true)) {
+                    f += 1;
+                    if shown < 2 {
+                        shown += 1;
+                        println!("  box {} {ones:?} {pair:?}", boxed.pose);
+                    }
+                }
+            }
+        }
+        println!("K {k}: a member runs in {ran}, left open {op}, FALSE no run {f}");
+    }
+}
+
+/// The price of one meeting of two lines.
+#[test]
+#[ignore = "review timing"]
+fn price() {
+    let band = Band::new(1e-9, 1e-8).unwrap();
+    let still = [0.0; 3];
+    let w = 1e-4;
+    let cases: [(&str, [V; 4], [V; 4], Option<[usize; 2]>); 6] = [
+        ("cross", [[0.0; 3], [1.0, 0.0, 0.0], [0.3, -0.4, 0.0], [0.6, 0.7, 0.0]], [still, still, [w, 0.0, 0.0], still], None),
+        ("corner", [[0.0; 3], [1.0, 0.0, 0.0], [0.0; 3], [0.0, 1.0, 0.0]], [still, [w, 0.0, 0.0], still, [0.0, w, 0.0]], Some([0, 0])),
+        ("apart", [[0.0; 3], [1.0, 0.0, 0.0], [0.0, 0.1, 0.0], [1.0, 0.1, 0.0]], [still, still, [0.0, w, 0.0], [0.0, w, 0.0]], None),
+        ("run", [[0.0; 3], [1.0, 0.0, 0.0], [0.5, 0.0, 0.0], [1.5, 0.0, 0.0]], [still, [w, 0.0, 0.0], [w, 0.0, 0.0], still], None),
+        ("end to end", [[0.0; 3], [1.0, 0.0, 0.0], [1.0, 0.0, 0.0], [2.0, 0.0, 0.0]], [still, [w, 0.0, 0.0], [w, 0.0, 0.0], still], Some([1, 0])),
+        ("on one line, apart", [[0.0; 3], [1.0, 0.0, 0.0], [1.5, 0.0, 0.0], [2.0, 0.0, 0.0]], [still, [w, 0.0, 0.0], [w, 0.0, 0.0], still], None),
+    ];
+    let budget = SymBudget { max_terms: 4096, max_degree: 128 };
+    for (what, base, go, joint) in cases {
+        let pair = Pair { base, go: [go, [still; 4]], joint };
+        let mut best = [f64::INFINITY; 2];
+        let mut said = vec![];
+        for _ in 0..7 {
+            let t = std::time::Instant::now();
+            for _ in 0..200 {
+                let _ = pair.read::<f64>([0.5; 2], band);
+            }
+            best[0] = best[0].min(t.elapsed().as_secs_f64() / 200.0);
+            let t = std::time::Instant::now();
+            for _ in 0..20 {
+                said = with_session_rules(budget, SymRules::shipped(), || {
+                    let p = Sym::param_over(ParamSymbol::new(1), Interval::from_bounds(0.0, 1.0), 0.0, 1.0);
+                    pair.read::<Sym<Interval>>([p; 2], band).what
+                })
+                .0;
+            }
+            best[1] = best[1].min(t.elapsed().as_secs_f64() / 20.0);
+        }
+        println!("{what:20} f64 {:8.1} us  sym {:9.1} us  {said:?}", best[0] * 1e6, best[1] * 1e6);
+    }
+}
+
+/// One line a pair and lane, to compare two builds.
+#[test]
+#[ignore = "review hunt"]
+fn dump() {
+    let n = env("RV_N", 2400.0) as usize;
+    let mut out = String::new();
+    for (eps, k) in [(1e-9, 10.0), (1.37e-12, 10.0), (1e-9, 2.1)] {
+        let band = Band::new(eps, k * eps).unwrap();
+        let mut r = Rng::from_seed(env("RV_SEED", 5.0) as u64);
+        for it in 0..n {
+            let pair = drawn(&mut r, eps, k, it % 12);
+            for (o, pair) in [pair.clone(), pair.turned()].iter().enumerate() {
+                let one = pair.read::<f64>([0.5; 2], band);
+                for lane in ["int", "sym"] {
+                    let read = |lo: f64, hi: f64| {
+                        if lane == "int" {
+                            return pair.read([Interval::from_bounds(lo, hi); 2], band);
+                        }
+                        let budget = SymBudget { max_terms: 4096, max_degree: 128 };
+                        with_session_rules(budget, SymRules::shipped(), || {
+                            let p = Sym::param_over(ParamSymbol::new(1), Interval::from_bounds(lo, hi), lo, hi);
+                            pair.read::<Sym<Interval>>([p; 2], band)
+                        })
+                        .0
+                    };
+                    let word = |b: &Read| {
+                        let same = if one.run.is_none() { "-" } else if b.record == one.record { "same" } else { "parts" };
+                        format!("{:?}/{same}/open{}/final{}/{}/{:?}", b.run, b.open, b.terminal, b.pose, b.what).replace(' ', "")
+                    };
+                    let whole = read(0.0, 1.0);
+                    // Halved about the witness three times.
+                    let small = read(0.4375, 0.5625);
+                    out += &format!("{eps} {k} {it} {o} {lane} {} | {} | {} {:?}\n", word(&whole), word(&small), one.pose, one.what);
+                }
+            }
+        }
+    }
+    std::fs::write(std::env::var("RV_OUT").unwrap(), out).unwrap();
+}
+
+/// The pair `RV_IT` of `RV_SEED`'s draws at 1e-9 and K 10, and its pose's log.
+#[test]
+#[ignore = "review hunt"]
+fn one() {
+    let band = Band::new(1e-9, 1e-8).unwrap();
+    let mut r = Rng::from_seed(env("RV_SEED", 5.0) as u64);
+    let it = env("RV_IT", 796.0) as usize;
+    let mut pair = drawn(&mut r, 1e-9, 10.0, 0);
+    for i in 1..=it {
+        pair = drawn(&mut r, 1e-9, 10.0, i % 12);
+    }
+    println!("{pair:?}");
+    for pair in [pair.clone(), pair.turned()] {
+        for (lo, hi) in [(0.0, 1.0), (0.4375, 0.5625)] {
+            let budget = SymBudget { max_terms: 4096, max_degree: 128 };
+            let (pose, log) = with_session_rules(budget, SymRules::shipped(), || {
+                let p = Sym::param_over(ParamSymbol::new(1), Interval::from_bounds(lo, hi), lo, hi);
+                let [a0, a1, b0, b1] = pair.at([p; 2]);
+                on_spans(((a0, a1), (b0, b1)), |a, b| {
+                    let bracket = Bracket::open();
+                    let posed = pose(a, b, band);
+                    let log = bracket.finish();
+                    (format!("{:?}", posed.map(|_| ())), log.escalations.iter().map(|e| format!("{e:?}")).collect::<Vec<_>>())
+                })
+            })
+            .0;
+            println!("[{lo}, {hi}] {pose}\n   log {log:#?}");
+        }
+        for t in [0.0, 0.5, 1.0] {
+            println!("  member {t}: {:?}", pair.read::<f64>([t; 2], band).pose);
+        }
+    }
+}
+
+/// **A crossing along one line can be a run along the other**, for a `K` under
+/// `√5`: so the arm that parts inside the overlap has to ask. Red where it does
+/// not (`RV_MUT=4`).
+#[test]
+fn a_crossing_along_one_line_asks_whether_a_member_runs_along_the_other() {
+    let band = Band::new(1e-9, 2.1e-9).unwrap();
+    let still = [0.0; 3];
+    let pair = Pair {
+        base: [
+            [-3.047398282931218e-9, 0.0, 0.0],
+            [3.151726085307539e-9, 0.0, 0.0],
+            [-1.0306147816108733e-9, -2.8234739913415746e-9, 0.0],
+            [2.401198467756302e-9, 6.578327366081735e-9, 0.0],
+        ],
+        go: [[still, [-4.789628033367184e-11, 0.0, 0.0], still, still], [still; 4]],
+        joint: None,
+    };
+    for pair in [pair.clone(), pair.turned()] {
+        assert_eq!(pair.read::<f64>([0.0; 2], band).run, Some(false));
+        assert_eq!(pair.read::<f64>([1.0; 2], band).run, Some(true));
+        assert_eq!(pair.interval(band).run, None);
+    }
+}

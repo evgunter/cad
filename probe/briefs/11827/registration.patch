@@ -1,0 +1,13 @@
+diff --git a/crates/geom-brep/src/curve_pair.rs b/crates/geom-brep/src/curve_pair.rs
+index 72231a25b34..43e4bd8fc45 100644
+--- a/crates/geom-brep/src/curve_pair.rs
++++ b/crates/geom-brep/src/curve_pair.rs
+@@ -2347,6 +2347,8 @@ mod meridian_rows;
+ #[cfg(test)]
+ mod no_run_over_a_box_rows;
+ #[cfg(test)]
++mod rv_hunt;
++#[cfg(test)]
+ mod one_curve_rows;
+ #[cfg(test)]
+ mod one_spline_fuzz;

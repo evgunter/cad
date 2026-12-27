@@ -1,0 +1,60 @@
+diff --git a/crates/geom-brep/src/curve_pair/pose.rs b/crates/geom-brep/src/curve_pair/pose.rs
+index b7f2ca5c191..0fd2ee4d3ed 100644
+--- a/crates/geom-brep/src/curve_pair/pose.rs
++++ b/crates/geom-brep/src/curve_pair/pose.rs
+@@ -2500,7 +2500,7 @@ fn beside<T: Decide>(rate: T, laid: &Laid<T>, end_to_end: bool, band: Band) -> B
+         (first, record)
+     } else {
+         let (second, other) = beside_along(rate, &laid.turned(), true, band);
+-        if first.is_none() || matches!(second, Some(Ok(Beside::Run { .. }))) {
++        if (first.is_none() && !rv_mut(5)) || matches!(second, Some(Ok(Beside::Run { .. }))) {
+             (second, other)
+         } else {
+             (first, record)
+@@ -2728,7 +2728,7 @@ impl<T: Decide> Laid<T> {
+         };
+         let tilted = || {
+             let parts = self.units[0].get().cross(self.units[1].get()).norm();
+-            let least = parts * band.escalate_width().at::<T>() * T::from_f64(0.5);
++            let least = parts * band.escalate_width().at::<T>() * T::from_f64(if rv_mut(1) { 1.0 } else { 0.5 });
+             left_open(|| {
+                 stands(
+                     EdgePairPose::Offset,
+@@ -2766,7 +2766,7 @@ impl<T: Decide> Laid<T> {
+     fn none_runs(&self, band: Band) -> Result<bool, Indeterminate> {
+         let off = |t: T| {
+             let offset = Margin::norm3(self.offset(t));
+-            left_open(|| stands(EdgePairPose::Offset, offset, BandEdge::Zero, band))
++            left_open(|| stands(EdgePairPose::Offset, offset, if rv_mut(2) { BandEdge::Far } else { BandEdge::Zero }, band))
+         };
+         left_open(|| {
+             let short = self.short(band);
+@@ -2838,6 +2838,12 @@ impl<T: Decide> Laid<T> {
+     }
+ }
+ 
++/// Review mutants, by `RV_MUT`.
++fn rv_mut(n: u32) -> bool {
++    static ON: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
++    *ON.get_or_init(|| std::env::var("RV_MUT").ok().and_then(|v| v.parse().ok()).unwrap_or(0)) == n || (n == 3 || n == 5) && std::env::var("RV_MUT").is_ok_and(|v| v == "35")
++}
++
+ /// [`Laid::run_left_open`] of two spans.
+ ///
+ /// # Panics
+@@ -2964,6 +2970,7 @@ fn line_line<T: Decide>(
+                 margin,
+             });
+         }
++        Beside::Crossing if rv_mut(4) => return Ok(crossing()),
+         Beside::Crossing => return no_run(crossing()),
+         Beside::Apart => return Ok(Pose::Apart),
+         Beside::Ends if is_whole() => return one_curve(),
+@@ -2987,6 +2994,7 @@ fn line_line<T: Decide>(
+         // One line over both whole spans has no offset past the zero anywhere
+         // on the overlap, whatever the reading at an end of it left open: that
+         // is measured from the other span's start, and is as wide as that moves.
++        (Ok(Route::Level), Some(_)) if rv_mut(3) => Ok(false),
+         (Ok(Route::Level), Some(_)) => Ok(read.hold(is_whole)),
+         (Ok(Route::Crossing) | Err(_), _) => Ok(false),
+     };

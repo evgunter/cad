@@ -1,0 +1,106 @@
+//! Review probe for PR 11827: a stepped bar cut twice, driven over boxes.
+#![allow(clippy::unwrap_used, clippy::print_stdout, clippy::panic)]
+use editor_core::analysis::{AnalysisPolicy, analyzed_box};
+use editor_core::drive::{DriveConfig, drive};
+use editor_core::{
+    Dimension, Distribution, DocEdit, Formula, FreeVar, LoopProgram, Node, Operand, ProfileDoc, ProfileProgram,
+    SplitHalf, UnitSym, VarName,
+};
+use geom_core::Tol;
+
+fn step(doc: ProfileDoc, edit: DocEdit<ProfileProgram>) -> (ProfileDoc, Option<editor_core::RecipeNodeId>) {
+    let applied = doc.apply(&edit, Tol::witness()).unwrap();
+    (applied.doc, applied.record.minted)
+}
+fn insert(doc: ProfileDoc, node: editor_core::AuthoredNode) -> (ProfileDoc, editor_core::RecipeNodeId) {
+    let (doc, minted) = step(doc, DocEdit::InsertNode { node: Box::new(node), fresh: Vec::new() });
+    (doc, minted.unwrap())
+}
+
+/// `n` teeth whose tops lie on one line and whose notches lie on another. The
+/// variable moves the tops (`tops`) or the far side (not).
+fn comb(n: usize, half: f64, tops: bool, (z, x): (f64, f64)) -> ProfileDoc {
+    let name = || VarName::from_static("w");
+    let len = |v: f64| editor_core::test_support::len(v);
+    let wide = 2 * n - 1;
+    let doc = ProfileDoc::empty_derived("rv-comb", Tol::witness());
+    let at = if tops { 1.0 } else { wide as f64 };
+    let (doc, _) = step(
+        doc,
+        DocEdit::DeclareVar {
+            name: name(),
+            def: editor_core::VarDecl::Free(FreeVar::Continuous {
+                dim: Dimension::Length,
+                value: at,
+                display_unit: UnitSym::canonical_for(Dimension::Length),
+                distribution: Some(Distribution::Uniform { lo: -half, hi: half }),
+            }),
+        },
+    );
+    let mut pts = vec![(0.0, 0.0), (wide as f64, 0.0)];
+    for i in (0..n).rev() {
+        let l = (2 * i) as f64;
+        pts.push((l + 1.0, 1.0));
+        pts.push((l, 1.0));
+        if i > 0 {
+            pts.push((l, 0.5));
+            pts.push((l - 1.0, 0.5));
+        }
+    }
+    let var = || Formula::named(name(), Dimension::Length);
+    let outline: Vec<_> = pts
+        .iter()
+        .map(|&(x, y)| {
+            let fx = if !tops && x == wide as f64 { var() } else { len(x) };
+            let fy = if tops && y == 1.0 { var() } else { len(y) };
+            [fx, fy]
+        })
+        .collect();
+    let (doc, profile) = insert(
+        doc,
+        Node::Profile(ProfileProgram {
+            loops: vec![LoopProgram::polygon_expr(outline).into()],
+            ids: Vec::new(),
+            on: None,
+        }),
+    );
+    let (doc, slab) = insert(
+        doc,
+        Node::Extrude { profile: profile.into(), distance: len(0.7), slide: editor_core::straight() },
+    );
+    let on = |doc: &ProfileDoc, body, o, n| editor_core::test_support::plane_on(doc, body, o, n, Tol::witness());
+    let tool = on(&doc, Operand::from(slab), [0.0, 0.0, z], [0.0, 0.0, 1.0]);
+    let (doc, level) = insert(doc, Node::Split { target: slab.into(), tool });
+    let low = doc.output(level, SplitHalf::Below.port()).unwrap();
+    let tool = on(&doc, Operand::Var(low), [x, 0.0, 0.0], [1.0, 0.0, 0.0]);
+    let (doc, _) = insert(doc, Node::Split { target: Operand::Var(low).into(), tool });
+    doc
+}
+
+fn main() {
+    let quick = std::env::args().any(|a| a == "quick");
+    for n in if quick { vec![2] } else { vec![2, 4, 7] } {
+        for tops in [true, false] {
+            for half in [1e-9, 1e-6, 1e-3, 1e-1] {
+                let doc = comb(n, half, tops, (0.31, 0.37));
+                let t = std::time::Instant::now();
+                let v = drive(
+                    &doc,
+                    &analyzed_box(&doc, &AnalysisPolicy::default()),
+                    &DriveConfig { max_leaves: 16, ..DriveConfig::default() },
+                    &editor_core::Stop::default(),
+                    Tol::witness(),
+                );
+                let secs = t.elapsed().as_secs_f64();
+                match v {
+                    Ok(v) => {
+                        let why: Vec<String> = v.refused().iter().take(2)
+                            .map(|l| format!("{:?}", l.reason).chars().take(160).collect()).collect();
+                        println!("teeth {n} tops {tops} half {half:e}: certified {} refused {} {secs:.2}s {why:?}", v.certified().len(), v.refused().len());
+                    }
+                    Err(e) => println!("teeth {n} tops {tops} half {half:e}: {:.200}", format!("{e:?}")),
+                }
+            }
+        }
+    }
+}
