@@ -4,7 +4,7 @@ kind: issue
 title: A curve's image on a spline wall is refined until the middle of a distance's enclosure is under 64 ulp, which over a box it never is, so the search runs to its cap or out of memory
 status: open
 opened: 2026-12-27
-priority: P2
+priority: P1
 cost: M
 ---
 
@@ -28,6 +28,9 @@ Stored as a spline of degree one it does the same.
 **What may cure it.** The image is a proposal and its certificate proves it, so the search could read the curve and the wall at the box's
 middles, as `edge_nurbs::chart_foot` does. Its refusals (`OffWall`, `AmbiguousBranch`) are answers about every member, and would need the box still.
 
+**A guess at what else the miss could be compared with:** the enclosure's upper end against the tolerance that the image needs
+(`IMAGE_MISS` of the band's zero), or the enclosure's own width, stopping once a halving no longer narrows it. Neither is tried.
+
 **Done** when the image of an edge that fits at `f64` is searched for in about as many feet over a box.
 
-**P2**: no document is known to stop here.
+**P1**: a run that ends out of memory at ±1e-10 is worse than a refusal. No document is known to stop here.
