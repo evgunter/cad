@@ -102,7 +102,7 @@
 //! - **`SolidPointRead::OnSphere`**: the same pre-pass question on a
 //!   sphere face, the linearized radial residual `(|q − c|² − r²)/2r`
 //!   (metres), and on a spheroid face the distance from above
-//!   ([`geom_brep::spheroid_distance_above`]).
+//!   ([`to_spheroid`]).
 //! - **`SolidPointRead::Denom`**: the parallel-ray gate, a length:
 //!   `d·n` per planar face, and a wall's `|d⊥|` (the line × quadric
 //!   door's `geom_brep::EdgeFacePose::AxisParallel`), each levered by how
@@ -242,6 +242,7 @@ use crate::read_as::AsStored;
 use crate::side_reader::{SideUnread, side_at_infinity};
 use crate::stands::Strict;
 use crate::validate::decide;
+use geom::cover::to_spheroid;
 use geom_brep::PlaneDesc;
 use geom_brep::curve_face::line_quadric::{
     ConeRoots, WallRoots, line_cone_roots, line_sphere_roots, line_spheroid_roots,
@@ -1185,13 +1186,13 @@ impl<T: geom_brep::ScalarLanes> Ball<T> {
 
     /// How far `q` is off it, in metres, zero on it: a sphere's linearized
     /// radial residual, and a spheroid's distance from above
-    /// ([`geom_brep::spheroid_distance_above`]).
+    /// ([`to_spheroid`]).
     fn elevation(self, q: Point3<T>) -> T {
         match self {
             Self::Sphere { center, radius } => {
                 ((q - center).norm_squared() - radius.powi(2)) / (T::from_f64(2.0) * radius)
             }
-            Self::Spheroid { frame, radii } => geom_brep::spheroid_distance_above(frame, radii, q),
+            Self::Spheroid { frame, radii } => to_spheroid(frame, radii, q),
         }
     }
 }

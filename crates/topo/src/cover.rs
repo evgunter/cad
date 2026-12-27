@@ -3767,9 +3767,9 @@ pub(crate) mod face_support_rows {
             for tilt in [-1.5, -0.7, 0.0, 0.2, 1.1, core::f64::consts::FRAC_PI_2] {
                 let (sin, cos) = f64::sin_cos(tilt);
                 let e = Vec3::new(0.6 * cos, 0.8 * cos, sin);
-                let [ref crest] = super::carrier_crests(&surface, &[e]).unwrap()[..] else {
-                    panic!("one crest");
-                };
+                let crests = super::carrier_crests(&surface, &[e]).unwrap();
+                assert_eq!(crests.len(), 1);
+                let crest = &crests[0];
                 let at = |p: Point3<f64>| (p - frame.origin()).dot(e);
                 let what = format!("({a}, {c}) along {tilt}");
                 let miss = geom_brep::implicit_residual(&surface, crest.point);
