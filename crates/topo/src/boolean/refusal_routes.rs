@@ -4319,6 +4319,18 @@ pub(in crate::boolean) mod tests {
                 true,
             ),
         ];
+        // A plane that grazes an edge by a margin in the gap has a size to
+        // offer, and is no poisoned margin.
+        let sized = BooleanError::escalated_on(
+            BooleanDecision::of_plane_coincidence(DeclarationRead::Moot),
+            diag,
+        )
+        .render(geom_brep::recourse::Reading::Build);
+        assert!(
+            sized.contains("if this gap is intended, tighten the tolerance below")
+                && !sized.contains("unreadable"),
+            "the Boolean's sized ending: {sized}"
+        );
         for (why, subject, crossing) in faults {
             let fault = why;
             let split = crate::engine_pair_fixtures::split_crossing_words(why);
