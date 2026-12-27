@@ -19,7 +19,7 @@ test_utils::gated_to![
 
 use geom::Conic as _;
 
-use geom_brep::curve_face::WithEdge;
+use geom_brep::curve_face::{OneCurve, WithEdge};
 
 use super::*;
 
@@ -1473,8 +1473,7 @@ fn passed(kinds: Vec<MeetingKind<f64>>, settled: bool) -> WithEdge<f64> {
     WithEdge {
         kinds,
         settled,
-        one_curve: false,
-        shares_a_run: false,
+        curve: OneCurve::No,
     }
 }
 
@@ -1507,7 +1506,8 @@ fn a_touch_that_the_pass_left_open_is_the_carriers_to_say() {
 
 /// **A touch on the pass's list is asked before a run is**: a kiss, with the
 /// touch on the list, or a meeting there that no reading decided, and the two
-/// edges said to share a run. Red where a run alone sends the point to the
+/// edges said to share a run. Only a spline lists a meeting beside a run, and the
+/// two circles stand for one. Red where a run alone sends the point to the
 /// corners.
 #[test]
 fn a_listed_touch_is_asked_before_a_run() {
@@ -1526,8 +1526,7 @@ fn a_listed_touch_is_asked_before_a_run() {
             };
             for kind in [MeetingKind::Touch { parting }, MeetingKind::Undecided] {
                 let met = WithEdge {
-                    one_curve: true,
-                    shares_a_run: true,
+                    curve: OneCurve::Run,
                     ..passed(vec![kind], true)
                 };
                 let read = touch_arc::reads(

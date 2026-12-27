@@ -209,6 +209,25 @@ fn a_strip_past_the_band_is_never_no_area() {
     }
 }
 
+/// **Two faces on one side of the line share area**: one outline drawn from two
+/// of its corners, so that each edge of the one runs along an edge of the other
+/// with the same ends, and no piece of either lies inside the other. Red where a
+/// run says "no area" by itself, and where the carriers are asked.
+#[test]
+fn two_faces_on_one_side_of_their_lines_share_area() {
+    let square = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
+    let wedge = [(0.0, 0.0), (0.7, 0.2), (0.3, 0.9)];
+    for k in 0..POSES {
+        let turn = pose(k);
+        for outline in [&square[..], &wedge[..]] {
+            let mut again = outline.to_vec();
+            again.rotate_left(1);
+            let [one, two] = [outline, &again].map(|o| prism(&turn, o, (0.0, 1.0), 1.0));
+            assert_eq!(share(&one, &two), Ok(true), "pose {k}, {outline:?}");
+        }
+    }
+}
+
 /// **A plug shares no area with the ring that it fills**, all of whose corners
 /// and edges it meets: the faces of a five-sided hole and of the prism in it.
 /// Red as the row above.

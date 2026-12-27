@@ -53,7 +53,7 @@
 
 use std::sync::Arc;
 
-use geom_brep::curve_face::{BoundaryRefusal, Located};
+use geom_brep::curve_face::{BoundaryRefusal, Located, OneCurve};
 use geom_brep::curve_pair::{MeetKind, Span};
 use geom_core::ladder::{Evidence, climb_any};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, Vec3};
@@ -1005,7 +1005,7 @@ fn piece_meets<T: geom_brep::ScalarLanes>(
         raise(match (at, &along) {
             (FaceContainment::Out, _) => None,
             (FaceContainment::In, _) => Some(RegionMeets::Edges),
-            (_, Some((_, met))) if met.one_curve => Some(RegionMeets::Edges),
+            (_, Some((_, met))) if met.curve != OneCurve::No => Some(RegionMeets::Edges),
             _ => Some(RegionMeets::Points),
         });
         return Ok(());
@@ -1013,7 +1013,7 @@ fn piece_meets<T: geom_brep::ScalarLanes>(
     raise(match (at, &along) {
         (FaceContainment::Out, _) => None,
         (FaceContainment::In, _) => Some(RegionMeets::Area),
-        (_, Some((_, met))) if met.one_curve => Some(RegionMeets::Edges),
+        (_, Some((_, met))) if met.curve != OneCurve::No => Some(RegionMeets::Edges),
         _ => Some(RegionMeets::Points),
     });
     let corners = || {
@@ -1126,7 +1126,7 @@ fn read_boundary<T: geom_brep::ScalarLanes>(
             *least = Some(RegionMeets::Points).max(*least);
         }
         if let RegionCell::Line(_) = y.cell
-            && located.with_edge(0).shares_a_run
+            && located.with_edge(0).curve == OneCurve::Run
         {
             *least = Some(RegionMeets::Edges).max(*least);
         }
