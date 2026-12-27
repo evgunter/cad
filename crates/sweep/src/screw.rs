@@ -5,7 +5,7 @@
 //! # What the author writes
 //!
 //! A screw is an axis, the climb for each turn, whose sign is the hand
-//! (positive is right-handed), and a number of turns. How the section
+//! (positive is right-handed), and how far it goes ([`ScrewExtent`]). How the section
 //! stands to the axis is one datum with it, [`ScrewSection`], because each
 //! stance places the axis where its own section can be read:
 //!
