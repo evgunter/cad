@@ -1,54 +1,26 @@
-//! **Spheroid faces, meshed**: bodies of a sphere's stretched along their
-//! axis (`topo::test_support::stretched_along`).
+//! **Spheroid faces, meshed**: bodies that the revolve builds.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::{FRAC_PI_2, PI};
 
 use geom::Surface;
-use geom_core::{Point2, Point3, Tol, Vec3};
+use geom_core::{Point3, Tol};
 use sweep::Revolution;
-use sweep::test_support::revolved_about_y;
-use topo::Body;
+use topo::AtRestBody;
 
 use crate::cert::tests::farthest_inside_a_spheroid;
 use crate::spheroid_distance::distance_to_a_spheroid;
 
-/// The unit ball about the origin, its poles on `y`, turned by `turn`.
-fn ball(turn: Revolution<f64>) -> Body<f64> {
-    let half_disc = vec![(Point2::new(0.0, -1.0), 1.0), (Point2::new(0.0, 1.0), 0.0)];
-    revolved_about_y(half_disc, turn, Tol::witness())
-}
+/// The latitudes of a whole spheroid.
+const WHOLE: (f64, f64) = (-FRAC_PI_2, FRAC_PI_2);
 
-/// What the planes across `y` at latitudes `lo` and `hi` leave of
-/// [`ball`]; a latitude at a pole cuts nothing.
-pub(crate) fn zone((lo, hi): (f64, f64), turn: Revolution<f64>) -> Body<f64> {
+/// The solid of the spheroid of radius 1 across `y` and `ratio` along it
+/// between two latitudes.
+fn body(ratio: f64, latitudes: (f64, f64), turn: Revolution<f64>) -> AtRestBody<f64> {
     let tol = Tol::witness();
-    let height = |v: f64| {
-        if v.abs() < FRAC_PI_2 {
-            v.sin()
-        } else {
-            5.0 * v.signum()
-        }
-    };
-    let wide = (-5.0, 5.0);
-    let slab = sweep::test_support::brick::<f64>(wide, (height(lo), height(hi)), wide, tol);
-    let finished = |what, body| topo::test_support::finished(what, body, tol);
-    let cut = topo::boolean_op_with(
-        topo::BooleanOp::Intersect,
-        &finished("the ball", ball(turn)),
-        &finished("the slab", slab),
-        topo::SweepStrategy::Realized,
-        tol,
-    );
-    (*cut.unwrap().body().unwrap().body).clone()
-}
-
-/// `body`, of the unit sphere's about the origin, with its polar radius
-/// `ratio`.
-pub(crate) fn stretched(body: &Body<f64>, ratio: f64) -> Body<f64> {
-    let axis = (Point3::origin(), Vec3::unit_y());
-    topo::test_support::stretched_along(body, axis, ratio, Tol::witness())
+    let built = sweep::test_support::spheroid_zone::<f64>((1.0, ratio), latitudes, turn, tol);
+    topo::test_support::finished("a spheroid's zone", built, tol)
 }
 
 /// How far `tri` stands off the spheroid of radii 1 and `ratio` on `z`:
@@ -65,13 +37,12 @@ fn off_a_spheroid(ratio: f64, [p, q, r]: [Point3<f64>; 3], worst: f64) -> f64 {
     farthest_inside_a_spheroid(1.0, ratio, [p, q, r])
 }
 
-/// `body` stretched and meshed at δ: watertight, and every triangle of a
+/// The body meshed at δ: watertight, and every triangle of a
 /// spheroid face within δ of it by a distance found by search. The mesh,
 /// and how many triangles its spheroid faces take.
-fn meshed(at: &str, body: &Body<f64>, ratio: f64, delta: f64) -> (crate::Mesh, usize) {
-    let body = stretched(body, ratio);
-    let (mesh, _) = crate::tessellate::tessellate_impl(&body, delta, Tol::witness(), None)
-        .unwrap_or_else(|e| panic!("{at}: {e}"));
+fn meshed(at: &str, body: &AtRestBody<f64>, ratio: f64, delta: f64) -> (crate::Mesh, usize) {
+    let mesh =
+        crate::tessellate(body, delta, Tol::witness()).unwrap_or_else(|e| panic!("{at}: {e}"));
     assert_eq!(crate::validate::check_mesh(&mesh), Ok(()), "{at}");
     let mut worst = 0.0f64;
     let mut triangles = 0_usize;
@@ -94,20 +65,20 @@ fn meshed(at: &str, body: &Body<f64>, ratio: f64, delta: f64) -> (crate::Mesh, u
 }
 
 /// **A spheroid's bodies mesh** ([`meshed`]), prolate and oblate to 10:1
-/// and round: the ball, whose volume is under the closed form by at most δ
+/// and nearly round: the ball, whose volume is under the closed form by at most δ
 /// over its area, two wedges of it, and a zone that ends at the equator.
 #[test]
 fn a_spheroids_bodies_mesh_within_delta() {
-    for (name, body) in [
-        ("ball", ball(Revolution::Full)),
-        ("wedge of 1 rad", ball(Revolution::Partial(1.0))),
-        ("wedge of 4 rad", ball(Revolution::Partial(4.0))),
-        ("zone", zone((-0.6, 0.0), Revolution::Full)),
+    for (name, latitudes, turn) in [
+        ("ball", WHOLE, Revolution::Full),
+        ("wedge of 1 rad", WHOLE, Revolution::Partial(1.0)),
+        ("wedge of 4 rad", WHOLE, Revolution::Partial(4.0)),
+        ("zone", (-0.6, 0.0), Revolution::Full),
     ] {
-        for ratio in [1.0, 2.0, 0.5, 10.0, 0.1] {
+        for ratio in [1.001, 2.0, 0.5, 10.0, 0.1] {
             let delta = 3e-2 * f64::min(ratio, 1.0);
             let at = format!("{name}, ratio {ratio}, δ {delta}");
-            let (mesh, _) = meshed(&at, &body, ratio, delta);
+            let (mesh, _) = meshed(&at, &body(ratio, latitudes, turn), ratio, delta);
             if name == "ball" {
                 let (whole, area) = (4.0 / 3.0 * PI * ratio, 4.0 * PI * ratio.max(1.0));
                 let short = whole - crate::validate::signed_volume(&mesh);
@@ -126,27 +97,27 @@ fn a_spheroids_bodies_mesh_within_delta() {
 fn a_face_clear_of_the_equator_is_sized_by_its_own_latitudes() {
     let full = Revolution::Full;
     let mut got = Vec::new();
-    let mut take = |name, body: &Body<f64>, ratio, part| {
+    let mut take = |name, latitudes, turn, ratio, part| {
         let at = format!("{name}, ratio {ratio}, δ {part} of the lesser radius");
-        let (_, n) = meshed(&at, body, ratio, part * f64::min(ratio, 1.0));
+        let body = body(ratio, latitudes, turn);
+        let (_, n) = meshed(&at, &body, ratio, part * f64::min(ratio, 1.0));
         got.push((name, ratio, part, n));
     };
-    for (name, body) in [
-        ("cap", zone((0.7, FRAC_PI_2), full)),
-        ("south cap", zone((-FRAC_PI_2, -1.2), full)),
-        ("zone", zone((0.5, 1.1), full)),
-        ("south zone", zone((-1.3, -0.7), Revolution::Partial(2.0))),
-        ("thin zone", zone((-1.189, -1.169), full)),
+    for (name, latitudes, turn) in [
+        ("cap", (0.7, FRAC_PI_2), full),
+        ("south cap", (-FRAC_PI_2, -1.2), full),
+        ("zone", (0.5, 1.1), full),
+        ("south zone", (-1.3, -0.7), Revolution::Partial(2.0)),
+        ("thin zone", (-1.189, -1.169), full),
     ] {
         for ratio in [10.0, 0.1] {
             for part in [0.1, 0.01] {
-                take(name, &body, ratio, part);
+                take(name, latitudes, turn, ratio, part);
             }
         }
     }
     // The sphere's metric takes 516, for a correction it makes.
-    let wide = zone((0.1, 1.5), Revolution::Partial(2.0));
-    take("wide zone", &wide, 0.1, 0.03);
+    take("wide zone", (0.1, 1.5), Revolution::Partial(2.0), 0.1, 0.03);
     let want = [
         ("cap", 10.0, 0.1, 110),
         ("cap", 10.0, 0.01, 575),

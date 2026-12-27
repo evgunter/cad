@@ -1664,11 +1664,11 @@ fn verb_slab_stage(verb: &str, c: f64, half: f64, built: impl FnOnce(&Extruded<S
 }
 
 /// **At a far pose a bulge arc read as a table validates and its door
-/// refuses typed**: a clockwise bulge of radius about `3e6` drawn `5e6`
+/// refuses typed**: a clockwise bulge of radius about `6e5` drawn `5e6`
 /// from the origin (`profile`'s
 /// `a_far_poses_table_validates_with_its_radials_minted`), read back as
 /// a table. Validation mints its radials from its points and passes it;
-/// the extrude's first edge then reaches about 9e6 m past the session
+/// the extrude's first edge then reaches some 6e6 m past the session
 /// box, and certification's ask of the box refuses it there
 /// (`OutsideSessionBox`), before the carrier-end check reads the placed
 /// arc's end against its vertex at one rounding of a coordinate there
@@ -1685,7 +1685,7 @@ fn a_far_poses_table_bulge_is_refused_typed_at_the_door() {
         return;
     }
     let w = tol();
-    let p = |x: f64, y: f64| Point2::new(5.0e6 + 1.0e6 * x, 5.0e6 + 1.0e6 * y);
+    let p = |x: f64, y: f64| Point2::new(5.0e6 + 2.0e5 * x, 5.0e6 + 2.0e5 * y);
     let lp: ProfileLoop<f64> = profile::start(p(0.0, 0.0))
         .line_to(p(4.0, 0.0), w)
         .unwrap()
