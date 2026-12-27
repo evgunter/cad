@@ -283,6 +283,47 @@ pub fn to_spheroid<T: Real>(
     (least_out - scale.min(landed)).select_le_zero(foot, coarse)
 }
 
+/// **A point beside a spheroid of `radii`**: [`to_spheroid`] signed, out
+/// along the normal, and the point that it reads to with the unit normal
+/// there. The spheroid lies behind the plane through that point square to
+/// that normal, so the point's height over the plane is no more than its
+/// signed distance.
+///
+/// The point read to is on the spheroid from a quarter of the way out from
+/// the centre; deeper it is a point inside, and only the sign and the
+/// distance stand.
+pub fn beside_spheroid<T: Real>(
+    frame: crate::Frame<T>,
+    radii: crate::SpheroidRadii<T>,
+    p: Point3<T>,
+) -> (T, Point3<T>, Vec3<T>) {
+    let (q, axis) = (p - frame.origin(), frame.axis());
+    let h = q.dot(axis);
+    let across = q - axis * h;
+    let (one, half, least_out) = (T::one(), T::from_f64(0.5), T::from_f64(0.25));
+    let (a2, c2) = (
+        radii.equatorial_radius().powi(2),
+        radii.polar_radius().powi(2),
+    );
+    let rho_sq = across.norm_squared();
+    let scale_sq = rho_sq / a2 + h.powi(2) / c2;
+    // The step as [`to_spheroid`] takes it, on each part of the offset.
+    let floor = (least_out / radii.greatest()).powi(2);
+    let slope_sq = rho_sq / a2.powi(2) + h.powi(2) / c2.powi(2);
+    let step = (scale_sq - one) * half / slope_sq.max(floor);
+    let (by_across, by_along) = (one - step / a2, one - step / c2);
+    let landed = (rho_sq * by_across.powi(2) / a2 + (h * by_along).powi(2) / c2).sqrt();
+    let drawn = landed.max(least_out);
+    let (level, up) = (across * (by_across / drawn), h * by_along / drawn);
+    let off = to_spheroid(frame, radii, p);
+    let normal = (level / a2 + axis * (up / c2)).normalize();
+    (
+        (one - scale_sq).select_le_zero(off, T::zero() - off),
+        frame.origin() + level + axis * up,
+        normal,
+    )
+}
+
 /// **A cone's two signed forms at `p`, with their gradients**
 /// ([`Meridian::Lines`]): a cone face's nappe is part of the two lines, so
 /// the lesser magnitude is a distance to the face's carrier from below.

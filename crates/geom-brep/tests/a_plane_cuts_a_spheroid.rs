@@ -129,16 +129,18 @@ fn a_cut_lies_on_the_plane_and_on_the_spheroid() {
 /// **A cut too near square for its slope to show is the parallel**, and
 /// one a little past that is the aslant section, read as a circle where
 /// its semi-axes differ by less than the tolerance: on either side of each
-/// choice the carrier is within the tolerance of both surfaces.
+/// choice the carrier is within the tolerance of both surfaces. A slope that
+/// reads in the band's gap is not shown to be none, and is aslant.
 ///
-/// Mutants: the slope levered at the equator's radius, which calls a small
-/// section near a pole aslant; the shape's margin without the slope, which
+/// Mutants: the slope's margin taken at a ninth of itself, which calls a rim
+/// nine tolerances off the parallel's the parallel; the slope levered at the
+/// equator's radius, which calls a small section near a pole aslant; the shape's margin without the slope, which
 /// mints an ellipse of equal semi-axes.
 #[test]
 fn a_cut_near_square_is_within_the_tolerance_of_both_surfaces() {
     for radii in RADII {
         for part in [0.0, 0.9, -0.9] {
-            for steps in [0.1, 0.9, 30.0, 1e3] {
+            for steps in [0.1, 0.9, 1.1, 3.0, 9.0, 11.0, 30.0, 1e3] {
                 // The section's radius square to the axis.
                 let reach = radii.0 * (1.0_f64 - part * part).sqrt();
                 let tilt = steps * eps() / reach;

@@ -1965,6 +1965,9 @@ pub fn plane_sphere_section_read<T: Decide>(
 pub enum PlaneSpheroidSection<T: Real> {
     /// The plane is square to the axis: a parallel, the `Circle` on the
     /// spheroid's own frame at the height where the plane meets the axis.
+    /// It is within the band of both surfaces. A plane that is square only
+    /// within the band can meet the spheroid farther from it, where the two
+    /// cross at a small angle, as near the pole of a flat one.
     Parallel(Curve3<T>),
     /// Any other cut: an `Ellipse` about the plane's normal, one semi-axis
     /// square to the spheroid's axis, or a `Circle` where the two are one
