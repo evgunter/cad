@@ -2,11 +2,13 @@
 id: a-spheroid-face-is-read-by-every-reader-at-rest
 kind: unit
 title: A body with a spheroid face is at rest: every reader that tier 3 asks takes the spheroid, and none refuses it by its kind
-status: dispatched
+status: closed
 opened: 2026-12-26
+closed: 2026-12-27
 priority: P0
 cost: H
 parent: an-ovoid-cannot-be-authored
+pr: 11690
 ---
 
 Split on 2026-12-26 from `the-revolve-mints-a-spheroid-from-an-ellipse-arc-centred-on-its-axis`:
@@ -67,3 +69,5 @@ Review: **dual**. A new kind's bodies come to rest here.
 - 2026-12-26 — **The STEP writer's test support is out too**: `restated` and `stretched` are gone, the rows and the three fixtures take the revolve's bodies, the fixtures are in `fixture_corpus`, and a pit's and a cavity's wall are read back.
 
 - 2026-12-26 — **From SCALAR** (PR 11362): the corners that a face has at a spheroid's two poles are counted as at a sphere's (`PoleCorners`, `crates/topo/src/spline_trim.rs`). The closed form reads its side since 48582ae0d91; the point reader does not, since `TrimChart::revolved` has no spheroid, so check 6 still refuses by its kind a face that the closed form leaves. Once it has one, put the spheroid in `with_two_poles` (`crates/topo/src/spline_trim/side/revolved_rows.rs`), whose rows then ask its side of every lune, and give `a_ball_drilled_through_its_seam_meets_a_wedge_over_both_poles` (`crates/sweep/tests/a_wall_drilled_through_its_seam.rs`) a drilled spheroid beside the ball, which no Boolean takes yet.
+
+- 2026-12-27 — **Closed: PR 11690 is on main.** Of the "From SCALAR" line, the point reader takes the spheroid and `with_two_poles` holds it. The drilled spheroid beside the ball is `a-drilled-spheroid-meets-a-wedge-over-both-poles`.
