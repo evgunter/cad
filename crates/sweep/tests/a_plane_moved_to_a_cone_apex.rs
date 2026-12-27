@@ -2112,3 +2112,191 @@ fn review_probe_two_faces_shallow_m7() {
     geom_brep::REVIEW_MUTANT.store(7, std::sync::atomic::Ordering::SeqCst);
     review_report(review_shallow_lines());
 }
+
+/// Two frusta on both nappes of one cone (apex at `apex_y`, half-angle
+/// π/6 about `y`): `y ∈ [apex_y + 0.25, 1]` and `[apex_y − 1, apex_y −
+/// 0.25]`, revolved from one meridian of two loops, posed.
+fn review_bowtie(apex_y: f64, pose: &Affine3<f64>) -> Result<(AtRestBody<f64>, String), String> {
+    let tol = Tol::witness();
+    let t = FRAC_PI_6.tan();
+    let up = ProfileLoop::polygon([
+        Point2::new(0.0, apex_y + 0.25),
+        Point2::new(0.25 * t, apex_y + 0.25),
+        Point2::new(1.3 * t, 1.0),
+        Point2::new(0.0, 1.0),
+    ]);
+    let down = ProfileLoop::polygon([
+        Point2::new(0.0, apex_y - 1.0),
+        Point2::new(1.0 * t, apex_y - 1.0),
+        Point2::new(0.25 * t, apex_y - 0.25),
+        Point2::new(0.0, apex_y - 0.25),
+    ]);
+    let made = std::panic::catch_unwind(|| {
+        revolve(&validated(vec![up, down]), axis_y(), Revolution::Full, tol)
+    })
+    .map_err(|e| format!("revolve panicked: {}", review_panic_text(&*e)))?
+    .map_err(|e| format!("revolve refused: {e:?}"))?;
+    let mut body = made.body.into_body();
+    body.merge_coplanar_faces(tol).unwrap();
+    let body = topo::transform_rigid(&body, &geom_core::test_support::rigid(pose, tol)).unwrap();
+    let body = finished("the bowtie", body, tol);
+    let cones: Vec<_> = body
+        .faces()
+        .filter(|(f, _)| matches!(surface_of(&body, *f), Surface::Cone(_)))
+        .map(|(_, face)| face.surface)
+        .collect();
+    let mut keys = Vec::new();
+    for k in &cones {
+        if !keys.contains(k) {
+            keys.push(*k);
+        }
+    }
+    Ok((
+        body,
+        format!("{} cone faces on {} surface keys", cones.len(), keys.len()),
+    ))
+}
+
+/// **Claim 4/1: a cover whose axis window straddles the apex while no
+/// face reaches it**: frusta on both nappes of one carrier, a box face
+/// through (or near) the apex.
+#[test]
+fn review_probe_bowtie_two_nappes() {
+    let tol = Tol::witness();
+    let eps = tol.eps();
+    let t = FRAC_PI_6.tan();
+    let apex_y = -0.3;
+    let mut lines = Vec::new();
+    for (pname, pose) in [
+        ("axes", Affine3::identity()),
+        (
+            "oblique",
+            Affine3::translation(Vec3::new(0.3, 0.1, 0.2))
+                * Affine3::rotation_about_axis(
+                    Point3::origin(),
+                    Vec3::new(1.0, 2.0, 3.0).normalize(),
+                    0.3,
+                ),
+        ),
+    ] {
+        for (w, off) in [(0.1, 0.0), (0.1, 0.5), (0.3, -0.5), (0.6, 0.0)] {
+            let label = format!("bowtie {pname}, w {w}, off {off}ε");
+            let (body, facts) = match review_bowtie(apex_y, &pose) {
+                Ok(x) => x,
+                Err(e) => {
+                    lines.push(format!("{label}: FIXTURE {e}"));
+                    continue;
+                }
+            };
+            let [(_, _), (boxed, sb)] =
+                frustum_and_virtual_apex_box((apex_y, 0.25), &pose, (w, off * eps));
+            let sf = Solid::Lumps(vec![
+                Solid::Revolved {
+                    y0: apex_y - 1.0,
+                    y1: apex_y - 0.25,
+                    r0: 1.0 * t,
+                    k: -t,
+                    window: None,
+                },
+                Solid::Revolved {
+                    y0: apex_y + 0.25,
+                    y1: 1.0,
+                    r0: 0.25 * t,
+                    k: t,
+                    window: None,
+                },
+            ])
+            .posed(pose);
+            // Volumes by slices: r = |y − apex|·t, the box face's chord at
+            // c = (y − apex)·tan(π/6 − w) from the axis.
+            let tp = (FRAC_PI_6 - w).tan();
+            let slab = |ya: f64, yb: f64| {
+                let n = 40000;
+                let (mut vf, mut vi) = (0.0, 0.0);
+                for i in 0..n {
+                    let y = ya + (yb - ya) * (i as f64 + 0.5) / n as f64;
+                    let r = (y - apex_y).abs() * t;
+                    let c = ((y - apex_y) * tp + off * eps / (FRAC_PI_6 - w).cos()).clamp(-r, r);
+                    vf += PI * r * r;
+                    vi += r * r * (c / r).acos() - c * (r * r - c * c).max(0.0).sqrt();
+                }
+                let h = (yb - ya) / n as f64;
+                (vf * h, vi * h)
+            };
+            let (f1, i1) = slab(apex_y - 1.0, apex_y - 0.25);
+            let (f2, i2) = slab(apex_y + 0.25, 1.0);
+            let (vf, vi, vb) = (f1 + f2, i1 + i2, 32.0);
+            let points: Vec<_> = solid_truth::grid(p(-0.7, -1.35, -0.7), p(0.7, 1.05, 0.7), 8)
+                .into_iter()
+                .map(|q| pose.transform_point(q))
+                .collect();
+            lines.push(format!("{label}: {facts}"));
+            let ops: [(&str, &dyn Fn() -> ReviewGot, f64, Op, bool); 6] = [
+                (
+                    "F∪B",
+                    &|| topo::union(&body, &boxed, tol),
+                    vf + vb - vi,
+                    Op::Union,
+                    false,
+                ),
+                (
+                    "B∪F",
+                    &|| topo::union(&boxed, &body, tol),
+                    vf + vb - vi,
+                    Op::Union,
+                    false,
+                ),
+                (
+                    "F∩B",
+                    &|| topo::intersect(&body, &boxed, tol),
+                    vi,
+                    Op::Intersect,
+                    false,
+                ),
+                (
+                    "B∩F",
+                    &|| topo::intersect(&boxed, &body, tol),
+                    vi,
+                    Op::Intersect,
+                    false,
+                ),
+                (
+                    "F∖B",
+                    &|| topo::subtract(&body, &boxed, tol),
+                    vf - vi,
+                    Op::Subtract,
+                    false,
+                ),
+                (
+                    "B∖F",
+                    &|| topo::subtract(&boxed, &body, tol),
+                    vb - vi,
+                    Op::Subtract,
+                    true,
+                ),
+            ];
+            for (name, run, v, op, swap) in ops {
+                let what = format!("{label}, {name}");
+                let truth = |q: Point3<f64>| {
+                    if swap {
+                        op.depth(&sb, &sf, q)
+                    } else {
+                        op.depth(&sf, &sb, q)
+                    }
+                };
+                // The shift moves the face by `off·ε`: a slab of that
+                // depth across the bodies' section.
+                let o = review_outcome(
+                    &what,
+                    run,
+                    v,
+                    1e-8 * v.max(1.0) + 10.0 * eps,
+                    &truth,
+                    &points,
+                );
+                lines.push(format!("{what}: {o}"));
+            }
+        }
+    }
+    review_report(lines);
+}
