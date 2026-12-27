@@ -4531,7 +4531,7 @@ fn snapshot<T: Decide>(body: &Body<T>) -> Geo<T> {
     // still read its point, and a touch there is its edge's.
     let conventional = resolved
         .iter()
-        .filter(|&&(k, _, _)| crate::boolean::is_conventional_vertex(body, k))
+        .filter(|&&(k, _, _)| crate::cell::is_conventional_vertex(body, k))
         .filter_map(|&(k, _, _)| {
             let he = body.vertices.get(k)?.emanating?;
             Some((k, body.half_edges.get(he)?.edge))
@@ -18174,13 +18174,7 @@ fn confirm_vertex_on_face<T: geom_brep::ScalarLanes>(
     };
     // A body edited after its records were made can leave a record's
     // vertex on its face's boundary: incident, so not a contact.
-    if crate::boolean::incident(
-        body,
-        [
-            crate::boolean::Cell::Vertex(vertex),
-            crate::boolean::Cell::Face(face),
-        ],
-    ) {
+    if crate::cell::incident(body, [crate::Cell::Vertex(vertex), crate::Cell::Face(face)]) {
         errors.push(stale);
         return;
     }
@@ -18229,13 +18223,7 @@ fn confirm_vertex_on_edge<T: geom::StoresFoot>(
     // A body edited after its records were made can leave a record's
     // vertex at its edge's end: incident, so not a contact.
     if body.get_edge(edge).is_none()
-        || crate::boolean::incident(
-            body,
-            [
-                crate::boolean::Cell::Vertex(vertex),
-                crate::boolean::Cell::Edge(edge),
-            ],
-        )
+        || crate::cell::incident(body, [crate::Cell::Vertex(vertex), crate::Cell::Edge(edge)])
     {
         errors.push(stale);
         return;
@@ -28407,7 +28395,8 @@ mod torn_reach_rows {
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod records_by_carrier {
     use super::*;
-    use crate::boolean::{Cell, ContactRecords};
+    use crate::Cell;
+    use crate::boolean::ContactRecords;
     use crate::test_support_fixtures::{CylFrame, brick, cyl_wall_sheet, plant_disc_face};
     use geom_core::Tol;
 
@@ -28707,7 +28696,8 @@ mod records_by_carrier {
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod incident_after_an_edit {
     use super::*;
-    use crate::boolean::{Cell as BCell, ContactRecords};
+    use crate::Cell as BCell;
+    use crate::boolean::ContactRecords;
     use crate::test_support_fixtures::prism_z;
     use geom_core::Tol;
 
@@ -28771,7 +28761,7 @@ mod incident_after_an_edit {
             };
             if live {
                 assert!(
-                    crate::boolean::incident(&body, [x, y]),
+                    crate::cell::incident(&body, [x, y]),
                     "{x:?}, {y:?}: the edit made the live pair incident"
                 );
                 made_incident += 1;
@@ -28807,7 +28797,8 @@ mod incident_after_an_edit {
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod two_carrier_records {
     use super::*;
-    use crate::boolean::{Cell, ContactRecords};
+    use crate::Cell;
+    use crate::boolean::ContactRecords;
     use crate::test_support_fixtures::{CylFrame, brick, cyl_wall_sheet};
     use geom_core::Tol;
 
@@ -30407,8 +30398,9 @@ mod two_carrier_records {
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod edge_face_residual {
     use super::*;
+    use crate::Cell;
     use crate::Contact;
-    use crate::boolean::{Cell, ContactRecords};
+    use crate::boolean::ContactRecords;
     use crate::test_support_fixtures::brick;
     use geom_core::Tol;
 
@@ -30482,7 +30474,7 @@ mod edge_face_residual {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod point_touch {
     use super::*;
-    use crate::boolean::Cell;
+    use crate::Cell;
     use crate::test_support_fixtures::{CylFrame, brick, cyl_wall_sheet};
     use geom_core::Tol;
 
@@ -30671,7 +30663,8 @@ mod point_touch {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod curved_edge_edge {
     use super::*;
-    use crate::boolean::{Cell, ContactRecords};
+    use crate::Cell;
+    use crate::boolean::ContactRecords;
     use crate::euler::{FaceSurface, MefSite, MevSite};
     use crate::test_support_fixtures::{brick, unit_cyl_sheet};
     use geom::{Curve3, Surface};
