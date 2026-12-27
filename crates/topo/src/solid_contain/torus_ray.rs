@@ -1,31 +1,30 @@
-//! **A ray's crossings of a torus**, each with how far along the ray it
-//! may lie from where it is stated.
+//! **A ray's crossings of a torus**, each with the stretch of the ray that
+//! holds it and no other.
 //!
 //! The quartic's ladder ([`line_torus_roots`]) counts the roots and
-//! proposes where they are. What it hands out is not placed: near a touch
-//! the residual is shallow along the ray, and a root is out by the
-//! quartic's rounding over that slope. So the surface places it, by one
-//! residual ([`super::torus_elevation`]), the reading that says whether a
-//! point is on the torus at all.
+//! proposes where they are. Near a touch the residual is shallow along the
+//! ray, and the count is a matter of its rounding. So **the count is read
+//! again on the surface**, by one residual ([`super::torus_elevation`]),
+//! the reading that says whether a point is on the torus at all, at the
+//! places where the residual turns ([`line_torus_turns`]). Between two
+//! neighbouring turns it passes zero at most once, and beyond the outer
+//! ones it is off the tube, so its side at each turn is the whole of the
+//! count. A turn on the surface within the band is a touch, a pair of
+//! roots the ladder may have counted or missed; a turn definitely to a side
+//! leaves none unseen. A count unlike the ladder's is no answer.
 //!
-//! - **The count is read again at the residual's turns**
-//!   ([`line_torus_turns`]). Between two neighbouring turns it passes zero
-//!   at most once, and beyond the outer ones it is off the tube, so its
-//!   side at each turn is the whole of the count. A turn on the surface
-//!   within the band is a touch, a pair of roots the ladder may have
-//!   counted or missed; a turn definitely to a side leaves none unseen. A
-//!   count unlike the ladder's is no answer.
-//! - **A root's reach is a bracket on the surface**: a place each side of
-//!   it that the band decides off the surface, on the two sides, no
-//!   farther than the turns it lies between. How long that is is what the
-//!   band leaves open along the ray, and it is long where the ray is
-//!   shallow.
+//! The turns about a crossing are its stretch, and their sides the way the
+//! ray passes the tube there, which is what its order against another
+//! crossing is read by ([`super::along`]). Where the root itself stands
+//! along the ray is the ladder's word, good to the quartic's rounding over
+//! the slope.
 
 use geom_brep::curve_face::line_quadric::{line_torus_roots, line_torus_turns};
 use geom_brep::roots::{RootRefusal, Roots, Unsettled};
 use geom_core::k_stats::decide;
 use geom_core::{Band, Decide, Margin, Point3, Sign};
 
+use super::along::Ends;
 use super::{SolidPointRead, torus_elevation};
 
 /// A ray's line against a ring torus.
@@ -37,19 +36,17 @@ pub(super) struct TorusRay<T: geom_core::Real> {
     pub(super) minor_radius: T,
 }
 
-/// A crossing of the torus: the advance it is stated at, and how far from
-/// it along the ray the surface's own may lie.
+/// A crossing of the torus: its advance, the way the elevation climbs
+/// there, and the turns about it.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Crossing<T> {
     pub(super) t: T,
-    pub(super) slack: T,
+    pub(super) chart: Sign,
+    pub(super) ends: Ends<T>,
 }
 
-/// A place on the ray and the side of the torus it is on.
-type Sided = (f64, Sign);
-
 impl<T: Decide> TorusRay<T> {
-    /// The elevation off the tube at advance `t`, a place the search chose.
+    /// The elevation off the tube at advance `t`, a turn's place.
     fn elevation(&self, t: f64) -> T {
         let p: Point3<T> = self.line.origin + self.line.dir.get() * T::from_f64(t);
         torus_elevation(self.torus, self.major_radius, self.minor_radius, p)
@@ -59,10 +56,9 @@ impl<T: Decide> TorusRay<T> {
     ///
     /// # Errors
     ///
-    /// The ladder's refusal; a turn, or an end of a bracket, in band
-    /// ([`RootRefusal::Escalated`]); a turn on the surface
-    /// ([`Unsettled::Tangency`]); a count at the turns unlike the ladder's
-    /// ([`Unsettled::CountDisagrees`]).
+    /// The ladder's refusal; a turn in band ([`RootRefusal::Escalated`]); a
+    /// turn on the surface ([`Unsettled::Tangency`]); a count at the turns
+    /// unlike the ladder's ([`Unsettled::CountDisagrees`]).
     pub(super) fn crossings(&self, band: Band) -> Result<Vec<Crossing<T>>, RootRefusal> {
         let (line, torus) = (self.line, self.torus);
         let (major, minor) = (self.major_radius, self.minor_radius);
@@ -70,18 +66,18 @@ impl<T: Decide> TorusRay<T> {
             Roots::Certified(found) => found.roots().to_vec(),
             Roots::Miss => Vec::new(),
         };
-        let mut sides: Vec<Sided> = vec![(f64::NEG_INFINITY, Sign::Positive)];
+        let mut sides: Vec<(Option<T>, Sign)> = vec![(None, Sign::Positive)];
         for t in line_torus_turns(line, torus, major, minor) {
             let at = Margin::of(self.elevation(t));
             match decide(SolidPointRead::RayTorusTurn, at, band).map_err(|e| e.erased())? {
                 Sign::Zero => return Err(Unsettled::Tangency.into()),
-                side => sides.push((t, side)),
+                side => sides.push((Some(T::from_f64(t)), side)),
             }
         }
-        sides.push((f64::INFINITY, Sign::Positive));
-        let changes: Vec<[Sided; 2]> = sides
+        sides.push((None, Sign::Positive));
+        let changes: Vec<(Sign, Ends<T>)> = sides
             .windows(2)
-            .filter_map(|w| (w[0].1 != w[1].1).then_some([w[0], w[1]]))
+            .filter_map(|w| (w[0].1 != w[1].1).then_some((w[1].1, (w[0].0, w[1].0))))
             .collect();
         if changes.len() != roots.len() {
             return Err(Unsettled::CountDisagrees {
@@ -92,62 +88,11 @@ impl<T: Decide> TorusRay<T> {
         }
         let place = |t: &T| t.middle().unwrap_or(f64::NAN);
         roots.sort_by(|a, b| place(a).total_cmp(&place(b)));
-        roots
+        Ok(roots
             .into_iter()
             .zip(changes)
-            .map(|(t, [from, to])| {
-                // A root stated past its own turns is looked for from the
-                // nearer one.
-                let near = place(&t).max(from.0).min(to.0);
-                let lo = T::from_f64(self.beside(near, -1.0, from, band)?);
-                let hi = T::from_f64(self.beside(near, 1.0, to, band)?);
-                Ok(Crossing {
-                    t,
-                    slack: (t - lo).abs().max((hi - t).abs()),
-                })
-            })
-            .collect()
-    }
-
-    /// **The nearest place found from `near`, the way `toward`, that the
-    /// band decides on `limit`'s side**, at `limit` itself where none is
-    /// nearer: a turn, whose side is decided.
-    ///
-    /// # Errors
-    ///
-    /// The place's side in band, or not the one it was picked for.
-    fn beside(
-        &self,
-        near: f64,
-        toward: f64,
-        (limit, side): Sided,
-        band: Band,
-    ) -> Result<f64, RootRefusal> {
-        let row = SolidPointRead::RayTorusSide;
-        let mut step = band.escalate();
-        loop {
-            let t = near + toward * step;
-            if (limit - t) * toward <= 0.0 {
-                return Ok(limit);
-            }
-            let at = self.elevation(t);
-            // A pick, and no verdict: the place is decided below.
-            let clear = match (at.middle(), side) {
-                (Some(m), Sign::Negative) => -m,
-                (Some(m), _) => m,
-                (None, _) => f64::INFINITY,
-            };
-            if clear > 1.25 * band.escalate() {
-                return match decide(row, Margin::of(at), band).map_err(|e| e.erased())? {
-                    s if s == side => Ok(t),
-                    _ => Err(Unsettled::Meter {
-                        row: geom_core::decision::Names::predicate(row),
-                    }
-                    .into()),
-                };
-            }
-            step *= 1.5;
-        }
+            .map(|(t, (chart, ends))| Crossing { t, chart, ends })
+            .collect())
     }
 }
 
@@ -158,7 +103,7 @@ mod rows {
     use core::cmp::Ordering;
 
     use geom_core::exact::Dyadic;
-    use geom_core::{Interval, Point3, Tol, UnitVec3, Vec3};
+    use geom_core::{Point3, Tol, UnitVec3, Vec3};
 
     use super::*;
 
@@ -221,14 +166,15 @@ mod rows {
         ray(p - dir.get() * back, dir, size)
     }
 
-    /// **Every crossing's bracket holds the surface's own crossing**: the
-    /// exact side of the tube differs between its two ends, on rays down
-    /// to a thousandth of a radian off the surface, from up to a kilometre
-    /// away, at tubes from a centimetre to a hundred metres; and as many
-    /// are found as there are changes of side. *Breaks if* the slack is
-    /// the advance's rounding, which is short of a shallow root's error.
+    /// **Every crossing lies alone between the turns about it, and the ray
+    /// passes the tube there the way it is said to**, by the exact side of
+    /// the tube, on rays down to a thousandth of a radian off the surface,
+    /// from up to a kilometre away, at tubes from a centimetre to a hundred
+    /// metres. A root is not where it is stated on every one of them: some
+    /// stand past the surface's own crossing by more than the advance's
+    /// rounding.
     #[test]
-    fn a_crossings_bracket_holds_the_exact_crossing() {
+    fn a_crossing_lies_between_the_turns_about_it() {
         let mut rng = test_utils::fuzz::Rng::from_seed(0x7035);
         let (mut found, mut refused, mut past) = (0, 0, 0);
         for _ in 0..4_000 {
@@ -248,11 +194,15 @@ mod rows {
                 } else {
                     (Ordering::Less, Ordering::Greater)
                 };
-                // The two ends, a rounding of the advance out.
-                let (lo, hi) = ((c.t - c.slack).next_down(), (c.t + c.slack).next_up());
+                let end = |t: Option<f64>| t.map_or(Ordering::Greater, |t| side(&ray, t));
+                let chart = if i % 2 == 0 {
+                    Sign::Negative
+                } else {
+                    Sign::Positive
+                };
                 assert_eq!(
-                    (side(&ray, lo), side(&ray, hi)),
-                    (from, to),
+                    (end(c.ends.0), end(c.ends.1), c.chart),
+                    (from, to, chart),
                     "crossing {i} of {crossings:?} on {ray:?}"
                 );
                 let hand = geom_core::rounding_charge(c.t.abs());
@@ -262,10 +212,7 @@ mod rows {
         }
         println!("{found} crossings, {refused} rays refused, {past} past their advance's rounding");
         assert!(found > 4_000, "{found} found, {refused} refused");
-        assert!(
-            past > 0,
-            "no root is out by more than its advance's rounding"
-        );
+        assert!(past > 0, "every root is within its advance's rounding");
     }
 
     /// **A ray that passes the tube within the band is no answer, on
@@ -276,7 +223,7 @@ mod rows {
     #[test]
     fn a_touch_is_a_refusal_and_never_a_count() {
         let mut rng = test_utils::fuzz::Rng::from_seed(0x70c4);
-        let (mut touched, mut answered, mut ladder) = (0, 0, 0);
+        let (mut touched, mut answered, mut ladder, mut wrong) = (0, 0, 0, 0);
         for _ in 0..4_000 {
             let minor = rng.log_uniform(1e-1, 1e2);
             let size = (minor * rng.log_uniform(1.05, 10.0), minor);
@@ -308,9 +255,21 @@ mod rows {
             let read = tangent.crossings(band());
             answered += usize::from(read.is_ok());
             let alone = line_torus_roots(tangent.line, tangent.torus, size.0, size.1, band());
-            ladder += usize::from(alone.is_ok());
+            let Ok(alone) = alone else { continue };
+            ladder += 1;
+            let counted = match alone {
+                Roots::Certified(found) => found.roots().len(),
+                Roots::Miss => 0,
+            };
+            let turns = line_torus_turns(tangent.line, tangent.torus, size.0, size.1);
+            let mut sides = vec![Ordering::Greater];
+            sides.extend(turns.iter().map(|&t| side(&tangent, t)));
+            sides.push(Ordering::Greater);
+            wrong += usize::from(counted != sides.windows(2).filter(|w| w[0] != w[1]).count());
         }
-        println!("{touched} touches: {answered} answered, {ladder} by the ladder alone");
+        println!(
+            "{touched} touches: {answered} answered, {ladder} by the ladder alone, {wrong} wrong"
+        );
         assert_eq!(answered, 0, "of {touched} touches");
         assert!(ladder > 0, "the ladder alone answers no touch: {touched}");
     }
@@ -342,39 +301,5 @@ mod rows {
                 last = (piece, now, changes);
             }
         }
-    }
-
-    /// **The bracket is read at `Interval` too**, and holds the exact
-    /// crossing there.
-    #[test]
-    fn an_enclosures_bracket_holds_the_exact_crossing() {
-        let mut rng = test_utils::fuzz::Rng::from_seed(0x70e1);
-        let mut found = 0;
-        for _ in 0..400 {
-            let minor = rng.log_uniform(1e-1, 1e1);
-            let size = (minor * rng.log_uniform(1.05, 5.0), minor);
-            let ray = leaning(&mut rng, size, 0.3, minor);
-            let i = <Interval as geom_core::Real>::from_f64;
-            let lift = |l: geom::Line<f64>| geom::Line {
-                origin: l.origin.map(i),
-                dir: l.dir.fixture_at(i),
-            };
-            let boxed = TorusRay {
-                line: lift(ray.line),
-                torus: lift(ray.torus),
-                major_radius: i(size.0),
-                minor_radius: i(size.1),
-            };
-            let Ok(crossings) = boxed.crossings(band()) else {
-                continue;
-            };
-            for c in crossings {
-                use geom_core::test_support::RawEnds as _;
-                let (lo, hi) = ((c.t - c.slack).lo(), (c.t + c.slack).hi());
-                assert_ne!(side(&ray, lo), side(&ray, hi), "{ray:?}: [{lo}, {hi}]");
-                found += 1;
-            }
-        }
-        assert!(found > 200, "{found}");
     }
 }
