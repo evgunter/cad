@@ -7,6 +7,7 @@ opened: 2026-12-27
 priority: P1
 cost: E
 closed: 2026-12-27
+pr: 11900
 branch: newverbs/diameter-measure
 ---
 
