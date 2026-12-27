@@ -754,7 +754,7 @@ mod tests {
     #[test]
     fn a_box_far_out_is_not_halved_past_its_own_width() {
         let band = Band::linear(Tol::witness()).unwrap();
-        let f = Interval::from_f64;
+        let f = <Interval as geom_core::Real>::from_f64;
         let q = Point3::new(f(100.0), f(0.0), f(Z));
         let run = |frac: f64| {
             let off = frac * band.zero();

@@ -2456,6 +2456,7 @@ pub(crate) mod tests {
         march, newton_refine, push_boundary, settle_with,
     };
     use crate::ssi::BandVerdict;
+    use geom_core::linalg::svd::Svd;
     use geom_core::{Band, Point3, Vec3};
 
     /// A two-plane system in ℝ³ whose locus is the `x` axis, with the
