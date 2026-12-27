@@ -76,7 +76,7 @@ use super::{BooleanDecision, Coincide, DeclarationRead};
 use super::{BooleanError, EfContact, Operand, ReductionContacts, VfContact, VvContact};
 use crate::body::Body;
 use crate::boxes;
-use crate::coincidence::{Cited, Cites};
+use crate::coincidence::{Cited, Cites, index};
 use crate::contain::{ContainError, CurvedPlacement, FaceContainment, contfp_decided};
 use crate::entity::{EdgeKey, FaceKey, VertexKey};
 use crate::offset_nappe::NappeRefusal;
@@ -684,11 +684,6 @@ pub(super) fn pend(pending: &mut Vec<PendingRow>, row: PendingRow) -> usize {
     }
 }
 
-/// A list index as a citation's.
-pub(in crate::boolean) fn index(k: usize) -> u32 {
-    u32::try_from(k).unwrap_or_else(|_| unreachable!("more than u32::MAX decisions in one op"))
-}
-
 /// **The face kinds with at least one wired boolean arm** — `Plane`,
 /// `Cylinder` (the PR 5 conic arms), `Sphere` (the PR 7
 /// cylinder×sphere SSI arm, structurally routed), `Torus` (the
@@ -699,7 +694,9 @@ pub(in crate::boolean) fn index(k: usize) -> u32 {
 /// makes it live) and `Cone` (the certified line × cone quadratic and
 /// circle × cone roots, the apex-closed containment, the section
 /// certificate's cone rows, the sector and pierce normals, and the
-/// plane × cone section value the join carries). Pair-level refusals fire at the
+/// plane × cone section value the join carries) and `Spheroid` (the
+/// plane × spheroid section, the certified line × spheroid roots, the
+/// containment and the ray, and the sector normal). Pair-level refusals fire at the
 /// sites that EXERCISE an arm (the sweep's crossing lanes, the join's
 /// section table), citing the C5 routing: a cone against a conic the
 /// inventory excludes, or a partner with no frame, refuses there.
@@ -736,6 +733,7 @@ pub(super) fn boolean_arm_exists<T: Decide>(surface: &geom::Surface<T>) -> bool 
         geom::Surface::Plane { .. }
             | geom::Surface::Cylinder { .. }
             | geom::Surface::Sphere { .. }
+            | geom::Surface::Spheroid { .. }
             | geom::Surface::Torus { .. }
             | geom::Surface::Cone(_)
             | geom::Surface::Nurbs(_)
@@ -808,7 +806,8 @@ pub(super) enum PairGap {
 /// the pair's own directions is not parted there: an edge of it reaches
 /// the curve × face table's door for the face, which reads a NURBS or an
 /// `Approx` face through its boundary pass ([`spline_face`]) and refuses
-/// a spheroid, an elliptic cylinder or a spindle face typed (no lane yet). The converse does not hold
+/// a spindle face, and a curved edge against a spheroid's or an elliptic
+/// cylinder's, typed (no lane yet). The converse does not hold
 /// either. The sweep also skips an edge whose own reach is apart from
 /// the face though its faces' reaches are not, so a pair the gate
 /// refuses may be one no edge of the sweep ever examines.
@@ -3264,9 +3263,8 @@ fn touch_inside<T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// ([`crate::tangent_line::ask_rims`]). Exactly they say one thing, but beside
 /// a rim the carriers part to second order, so a vertex within the zero of all
 /// three may be on one rim and `√ε` off the other: neither parent speaks for the
-/// other. *Not yet* over a box where one is left open: the crossing reading
-/// answers past it
-/// (`work/attempts/two-ladders-in-a-row-certify-past-a-rung-that-the-box-and-its-witness-both-leave-open.md`).
+/// other. Over a box where one is left open the crossing reading answers past
+/// it, and the name that the ladder leaves splits the leaf.
 ///
 /// # Errors
 ///
@@ -4788,7 +4786,7 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
     // inside itself. Against a cylinder or a sphere it is not asked: the
     // line's residual there is convex, so the band holds it over one
     // stretch, and an end on the carrier is in that stretch and stands for
-    // it. No other pair has this.
+    // it. A spheroid's is convex too, and is asked as every other pair is.
     let line_touch_inside = |y: &Body<T>, on| {
         if matches!(
             surface,
@@ -8621,6 +8619,15 @@ impl Operand {
         match self {
             Self::A => geom_brep::PairSide::First,
             Self::B => geom_brep::PairSide::Second,
+        }
+    }
+
+    /// The operand on `side` of a pair given A then B ([`Self::of_pair`]'s
+    /// inverse).
+    pub(super) const fn of_side(side: geom_brep::PairSide) -> Self {
+        match side {
+            geom_brep::PairSide::First => Self::A,
+            geom_brep::PairSide::Second => Self::B,
         }
     }
 
@@ -12809,6 +12816,29 @@ mod line_root_lane_tests {
         );
     }
 
+    /// **The spheroid arm**: a line parallel to the axis, off the wall by a
+    /// distance in the gap.
+    #[test]
+    fn the_spheroid_root_lane_escalates_as_its_own_decision() {
+        let band = Band::linear(Tol::witness()).expect("the witness band");
+        let spheroid = geom::Surface::Spheroid {
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            radii: geom::SpheroidRadii::fixture(1.0, 1.5, Tol::witness()),
+        };
+        let line = geom::Line {
+            origin: Point3::new(1.0 + in_the_gap(band), 0.0, -2.0),
+            dir: geom::stated_direction(Vec3::new(0.0, 0.0, 1.0)),
+        };
+        assert_eq!(
+            escalated_as(line, (0.0, 4.0), &spheroid, band),
+            BooleanDecision::SpheroidRoots
+        );
+    }
+
     /// **The cone arm**: a segment passing the apex at a distance in the
     /// band's gap, where the apex rung escalates.
     #[test]
@@ -13002,7 +13032,7 @@ mod vertex_refusal_tests {
     /// fault the section reading raises at a vertex near a cone's axis is
     /// the Boolean's own [`BooleanError::VertexNearConeAxis`], naming the
     /// operand and the face, never a broken invariant (the split's half is
-    /// `vertex_section::tests::a_star_fault_in_the_section_reading_is_the_splits_own`).
+    /// `splitting::neighborhood::star_refusal_rows::a_star_fault_in_the_section_reading_is_the_splits_own`).
     #[test]
     fn a_star_fault_in_the_section_reading_is_the_booleans_own() {
         let band = Band::linear(geom_core::Tol::witness()).unwrap();
