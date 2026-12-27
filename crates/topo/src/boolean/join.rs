@@ -6125,7 +6125,7 @@ pub(super) fn material_beside<T: crate::props::AtRestPolicy>(
         let along = line.along.normalize().map(Real::without_tangent);
         // The rays are directions and the sheets all pass the point, so the
         // cone stands at the origin.
-        let fans = sheets.iter().flat_map(|held| held.fans(along));
+        let fans = sheets.iter().take(1).flat_map(|held| held.fans(along));
         let cone = Cone::gathered(Point3::origin(), fans, [])
             .unwrap_or_else(|_| unreachable!("a cone of the sheets that hold a point"));
         let probe = Dir::at(
