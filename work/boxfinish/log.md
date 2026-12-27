@@ -8184,3 +8184,14 @@ are inside, now none.
   more answered, none lost and none wrong. It lands behind PR 11002.
 - CIW's PRs 11909 and 11911 move the void insert, the edge join and the describe pass to topo's root:
   our open units merge main before their last run.
+
+## 2026-12-27 16:36Z — the extruded press fit certifies, and the open-question rule goes up
+
+- **PR 11851 merged** (2dc735088a8): a press fit in an extruded bore certifies in one leaf over the range
+  its two parts share. That was the second of the deletion's three blockers; PR 11902 is the third. Its
+  named slow rows (52133505828) had no machine yet and were not waited for: the gate ran the slow rows of
+  the files that it edits.
+- **PR 11919 opened**: no leaf certifies over a question that nobody answered. It changes what the
+  deletion counts, so those counts start once 11919 and 11902 are both on main.
+- **A corner typed in rounded coordinates**: no cure now. The figures (every corner certifies at ±1e-4,
+  one splits into 128 at ±1e-3) go into its row (P2) with the least's PR.
