@@ -1,0 +1,87 @@
+# Second look at PR 11871, head 9e4109797105ea48578e210e8067180a45fea2f3
+
+**None of my probes ran on this head.** My build waited over an hour for `/tmp/cad-build.lock`. When it got the lock, the first attempt failed on 4 compile errors in my new probe file, and I stopped there as you asked. Everything below comes from reading the diff against main (d2adb327020). The only numbers are from my first look, at dd45fa431a1.
+
+**Verdict: APPROVE-WITH-FIXES, with N1 settled before merge.** N1 is new in this fix pass and could let a box certify wrongly.
+
+## MAJOR
+
+**N1. The cone fix drops the cover's verdicts for a reader that its argument does not cover.** BY-INSPECTION, likely. Not demonstrated.
+
+- **The argument:** `WedgeReach::cover_read` now builds the cover inside a `step(…, |_| true)`. The reason given is "a definite sign is taken at the bound from below, and a looser cover turns a Zero into a straddle".
+- **The reader that breaks it:** `disc_loop` in `crates/topo/src/boolean/slit.rs`. It calls `crate::wedge_reach(body, [face, face], …).bounds().above(band)`, levers `left·axis` at that bound alone, and takes the definite sign as `disc_side` (`SlitRead::ClosedDisc`). It never reads the bound from below. Its match accepts `Surface::Cone`, and it goes through this same reader.
+- **How it goes wrong:**
+  - A box that leaves the cone's lift open keeps the apex, silently, and so gets a longer lever.
+  - At that lever the tilt can read definite. At a member that leaves the apex out, the shorter lever can put the same tilt in band, which refuses.
+  - The witness can still read the same definite sign as the box, so the two records agree.
+- **Worse than before the fix:** the witness used to keep the lift's verdicts, so the leaf came out `Parted` and was refused. Now nothing on the record tells the two covers apart.
+- **How far the levers can differ:** the PR's own row `a_cones_cover_that_keeps_the_apex_never_answers_otherwise` asserts under 5 against over 50 on one band.
+- **How likely in practice:** rare. It needs a closed conic inside a cone face whose plane is nearly tangent to that face, so that the tilt is about ε over the reach, and also a box that leaves the lift open. I know of no document that does this.
+- **What to fix:**
+  - Take the sign in `disc_loop` at the bound from below, or decide it at both bounds. Otherwise keep the cover's verdicts for that reader.
+  - The new tracker row says five readers lever a sign at the cover itself. This is a sixth, and it is the one inside the step. The comment in `cover_read` needs correcting too.
+
+## My earlier findings
+
+| finding | state on this head | basis |
+|---|---|---|
+| M1, a cone's cover parts records | **Fixed for `decide_at_reach`**, but the same change causes N1. Five other readers are filed, not fixed | by inspection, sure for the fix |
+| M2, the residual speaks for a window | **Fixed.** `Built::on` is `None` for a sphere's or torus's window. A frustum is built over the stored points, which should cover the apex case | by inspection: window sure, apex likely |
+| m1, an open point silent at the mint | **Fixed** by `a_minted_faces_open_point_stands` | by inspection; you report the mutant red |
+| m2, no fast row for `FoldBinds` | **Fixed** by `a_folds_arm_is_weighed_off_the_record` | by inspection; you report both mutants red |
+| m3, `TurnReach` escalates unused | **Fixed.** `HeldBound::apart` leaves nothing where it is read, and a turn that uses the bound records it. A row checks both ways | by inspection, sure |
+| m4, "cancellation and scheduling" | **Not fixed** in the PR body as I read it | read, sure |
+| n1, a cone vertex well off its surface | Unchanged and disclosed, in the doc and in the closed row | read, sure |
+| n2, `Undecided` drops `Unread` | Unchanged | read, unsure |
+| n3, the ATTEMPTS row | **Fixed** | read, sure |
+
+## MINOR
+
+**N2. The PR body still describes the old head**, as I read it at the start of this pass. BY-INSPECTION, sure. Check whether it has been edited since.
+- It says "What the residual reads as held, the cover never reads as definitely off", which M2 showed false.
+- It still calls the type `Kept` and says "The match lists every kind". That match is gone.
+- It does not mention the cone's cover, `Built` or `TurnReach`.
+- It keeps the scheduling explanation. On the first head, two of those three rows gave the same frame count in all 43 runs.
+
+**N3. The step in `cover_read` also drops anything the cover build left open.** BY-INSPECTION, unsure.
+- It wraps `face_cover_built` whole, inside `HeldBound::of`, so `undecided_in` never sees an escalation from the build.
+- `constraint` splices a lift that answers together with any escalation standing beside the answer. If a lift can answer "apex off" over something undecided, the shorter cover is used and nothing says so.
+- I did not find a lift that does this.
+- Settling the step on "left nothing open", in place of `|_| true`, would close it.
+
+## `HeldBound` and `TurnReach`: a bound used without its undecided answer
+
+By reading only:
+- **`HeldBound`:** its fields are private. `first()` is called only by the reading that made the bound, and its escalations are on that record. Every later reader goes through `read()`, which records them again.
+- **`TurnReach`:** `above` is read only in `Nearer::above`, through `read()`. `turn_at_reach` reaches it only on a Zero. A definite turn and the two `half_turn_off` gates use the bound from below.
+- **`Farther`** reads both operands through `EdgeReach::above`, so it carries them.
+- **N3 is the only gap I found.** It sits before `HeldBound`, not in it.
+
+## Style
+
+- **Sure:** `wedge_reach::HeldBound` now shares its name with `geom_core::predicate::HeldBound`, an unrelated type. The rename from `Kept` traded one clash for another.
+- **Better, likely:** `Built` puts the question where the cover is built, which answers my Q1 finding on `part_of`.
+- **Unsure:** `cover_read` rests on a claim about every caller of the bound from above, and nothing enforces it. N1 is the first caller to break it. `seam_face_reading` in `dihedral.rs` also reads the bound from above alone; its longer lever looks stricter to me, but I did not trace it.
+
+## Not run on this head
+
+1. **The 870 wedges**, and every probe behind M1, M2 and m1 to m4.
+2. **The new cone hunt.** It is written but does not compile yet: apex inside, just outside and near the cover's end, box against five members, whole records, half-widths 1e-9 to 0.2. It has produced no result either way.
+3. **A probe for N1** (`rv2_direct_lever`), which levers the bound from above alone, box against members. This is the one worth running first.
+4. **A fuzz** that a frustum holds its stored points on either nappe.
+5. **My mutants**, the PR's own rows and the document drives. The red mutants cited above are your report, not mine.
+6. **A trial merge** with today's main.
+
+The probes are in `/home/user/rv-11871/crates/topo/src/rv11871_rows.rs`. That worktree is at this head with my instrumentation uncommitted. Nothing was pushed or posted. If you want N1 demonstrated, the build needs about 6 minutes of the lock once the 4 errors are fixed.
+
+# Decisions of the orchestrator
+
+- **N1 TAKEN.** `disc_loop` asks the three-way door (`decide_at_reach`) and acts on its definite sign; or, if the door does not fit, takes
+  the sign at the bound from below. The callers of the bound from above are traced and listed, and it is made private if the door alone is
+  left. A row that is red on 9e410979710, or the body says that no pose was found in 45 min. The orchestrator's own read had missed it.
+- **N2**: the PR's body was replaced at 18:11Z.
+- **N3 TAKEN**: the step settles only on a build that left nothing open.
+- **m4**: in the new body.
+- **n2, and the fuzz of a frustum**: no change asked.
+- **Style**: `HeldBound` is renamed.
+- The same reviewer runs its probe for N1 and the cone hunt on the new head, ahead of the lane's own runs.
