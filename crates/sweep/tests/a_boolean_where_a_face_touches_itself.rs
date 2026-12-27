@@ -410,6 +410,23 @@ fn a_union_beside_a_horn_keeps_its_names() {
     );
 }
 
+/// **A crossing along the ray that a horn's two edges leave by refuses where it
+/// survives**: `b`'s edge leaves by that ray too, and first order does not say
+/// whether it passes between the two. Where the crossing is dropped with its
+/// faces, the operation builds. Red where it is kept at each vertex, which
+/// leaves one an odd count, and where it refuses whether it survives or not.
+#[test]
+fn a_crossing_along_a_horns_ray_refuses_where_it_survives() {
+    let (a, b, both) = beside_an_arc(
+        corner([225.0, 360.0], [0.0, 30.0], 0.5),
+        corner([0.0, 180.0], [60.0, 60.0], 0.45),
+    );
+    let unread = Refuses(BooleanErrorKind::SelfTouchUnread);
+    assert_eq!(said(operate(2, &a, &b)), unread, "a ∩ b");
+    assert!((volume(&b) - both).abs() < 1e-9, "b lies in a");
+    assert_eq!(said(operate(5, &a, &b)), Builds(0.0), "b − a");
+}
+
 /// **Where a corner's own edge ends the face, what the edges do one order down
 /// stands.** `b`'s corner leaves along the arc and bends into the slab's top
 /// off it, so the two faces share a crescent beside that edge and only a ray at
