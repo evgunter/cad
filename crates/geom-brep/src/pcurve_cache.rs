@@ -196,6 +196,7 @@ pub(crate) use geom::Window;
 pub use geom::{ANGLE_WINDOW_START, Azimuth, LATITUDE_WINDOW_START};
 
 use crate::certify::{CERT_SAMPLES, sample_param};
+use crate::chart_cover::laps::NetClosure;
 use crate::elliptic_wall::RoundWall;
 use crate::harmonic::{harmonic_sup, harmonic_sup_held, harmonic_sup_scalar};
 use crate::locus_certificate::Certified;
@@ -314,6 +315,10 @@ geom_core::decisions! {
         ChartPlacement,
         /// A certified span holds the span asked about, step by step.
         SpanCovered,
+        /// The end of its closed `u` domain that an image stands at.
+        ImageAtU,
+        /// The end of its closed `v` domain that an image stands at.
+        ImageAtV,
     }
 }
 
@@ -4306,7 +4311,7 @@ pub(crate) fn general_image_lane<T: Decide + geom_core::Bounds + geom_core::Cert
     params: (T, T),
     wall: &NurbsSurface<T>,
     band: Band,
-) -> Result<NurbsCurve2<f64>, PcurveCertifyError> {
+) -> Result<crate::carrier_image::Proposed<NurbsCurve2<f64>>, PcurveCertifyError> {
     crate::carrier_image::carrier_image(carrier, params, wall, band)
         .map_err(crate::carrier_image::ImageRefusal::into_lane)
 }
@@ -5882,7 +5887,8 @@ fn closed_form_grid<T: Real>(carrier: &Curve3<T>, lo: f64, hi: f64) -> Vec<f64> 
 pub(crate) enum FittedChart<'a, T: Real> {
     /// A spline chart (a described NURBS wall, or an approximating
     /// surface's fit).
-    Spline(&'a Surface<T>),
+    /// With the channels it closes in, which its reader has asked.
+    Spline(&'a Surface<T>, NetClosure),
     /// An analytic chart and its patch's class.
     Patch(&'a Surface<T>, patch::PatchClass),
 }
@@ -5944,7 +5950,7 @@ pub(crate) fn fitted_lane<T: Decide + geom_core::Bounds + geom_core::CertifiedEn
     // A spline chart, whose knot rectangle the image is held to below.
     let mut rectangle = None;
     let schart = match chart {
-        FittedChart::Spline(surface) => {
+        FittedChart::Spline(surface, closure) => {
             let chart = match surface {
                 Surface::Nurbs(n) => &**n,
                 Surface::Approx(a) => a.fit(),
@@ -5961,7 +5967,7 @@ pub(crate) fn fitted_lane<T: Decide + geom_core::Bounds + geom_core::CertifiedEn
             };
             scoords = chart.certified_coords();
             sweights = chart.certified_weights();
-            rectangle = Some(chart);
+            rectangle = Some((chart, closure));
             (
                 chart.knots_u_f64_interim(),
                 chart.knots_v_f64_interim(),
@@ -6009,7 +6015,10 @@ pub(crate) fn fitted_lane<T: Decide + geom_core::Bounds + geom_core::CertifiedEn
         _ => chart_grid(carrier, image.knots_f64_interim()),
     };
     let escape = rectangle
-        .map(|chart| crate::ssi::certify::chart_escape(pimage, (lo, hi), chart, band))
+        .map(|(chart, closure)| {
+            closure.stand(chart, image, (lo, hi));
+            crate::ssi::certify::chart_escape(pimage, (lo, hi), (chart, closure), band)
+        })
         .transpose()
         .map_err(ssi_refusal)?;
     let closed = escape.as_ref().map_or([false; 2], |escape| escape.closed);
@@ -11552,14 +11561,25 @@ fn schedule_residuals<T: Decide>(
     band: Band,
     max_residual: &mut T,
 ) -> Result<(), PcurveCertifyError> {
+    let miss = |t| station_miss(pcurve, t, carrier, surface, band);
+    schedule_misses(record, stations, miss, band, max_residual)
+}
+
+/// [`schedule_residuals`], a station's miss `miss`.
+fn schedule_misses<T: Decide>(
+    record: Record,
+    stations: Stations<T>,
+    miss: impl Fn(T) -> T,
+    band: Band,
+    max_residual: &mut T,
+) -> Result<(), PcurveCertifyError> {
     for i in 0..CERT_SAMPLES {
-        let t = stations.at(i);
         check_residual_as(
             record,
             EnvelopeRead::MapResidual,
             PcurveCheck::MapResidual,
             i,
-            Margin::of(station_miss(pcurve, t, carrier, surface, band)),
+            Margin::of(miss(stations.at(i))),
             band,
             max_residual,
         )?;
@@ -11686,13 +11706,16 @@ pub(crate) fn run_fitted_checks<T: geom_core::Certifies>(
     band: Band,
     lane: crate::FittedLane<T>,
 ) -> Result<PcurveVerdict<T>, PcurveCertifyError> {
-    let max_residual = fitted_defects(pcurve, span, carrier, surface, band)?;
+    // Which channels the chart closes in: asked once for the row, whether or
+    // not the image leaves its rectangle, since that can turn on a rounding.
+    let closure = NetClosure::of_surface(surface, band);
+    let max_residual = fitted_defects(pcurve, span, carrier, (surface, closure), band)?;
     let image = fitted_net(pcurve);
     // ---- Check 4: the envelope, RE-DERIVED. ----
     let hull_sup = Held::bound(lane.fitted_certificate(
         carrier,
         image,
-        FittedChart::Spline(surface),
+        FittedChart::Spline(surface, closure),
         span,
         band,
     )?);
@@ -11702,7 +11725,7 @@ pub(crate) fn run_fitted_checks<T: geom_core::Certifies>(
     // sampled max and the sup bound stay separate statements).
     // The bound reads the chart in its cover, where every copy of the image
     // is one curve, so it cannot see which copy the row is.
-    let [off_u, off_v] = crate::chart_cover::off_placement(image, span, surface, band);
+    let [off_u, off_v] = crate::chart_cover::off_placement(image, span, surface, closure);
     let envelope = hull_verdict(hull_sup, (off_u, off_v), band)?;
     for (off, term) in [
         (off_u, EnvelopeTerm::FidelityU),
@@ -11751,7 +11774,8 @@ pub(crate) fn fitted_refusal_without_lane<T: Decide>(
     band: Band,
 ) -> PcurveCertifyError {
     let defects = geom_core::k_stats::unlogged("F47", || {
-        fitted_defects(pcurve, span, carrier, surface, band)
+        let closure = NetClosure::of_surface(surface, band);
+        fitted_defects(pcurve, span, carrier, (surface, closure), band)
     });
     match defects {
         Err(defect) => defect,
@@ -11768,7 +11792,7 @@ fn fitted_defects<T: Decide>(
     pcurve: &Pcurve<T>,
     (t0, t1): (T, T),
     carrier: &Curve3<T>,
-    surface: &Surface<T>,
+    (surface, closure): (&Surface<T>, NetClosure),
     band: Band,
 ) -> Result<T, PcurveCertifyError> {
     // ---- Check 1: the lane. ----
@@ -11799,15 +11823,13 @@ fn fitted_defects<T: Decide>(
 
     // ---- Check 3: the schedule, in metres through the map. ----
     let mut max_residual = T::zero();
-    schedule_residuals(
-        Record::Verdict,
-        pcurve,
-        Stations::Computed(t0, t1),
-        carrier,
-        surface,
-        band,
-        &mut max_residual,
-    )?;
+    // A net's image runs in the chart's cover, past a seam too.
+    let miss = |t| {
+        crate::chart_cover::eval_closed(surface, pcurve.eval(t), closure, band)
+            .distance(carrier.eval(t))
+    };
+    let stations = Stations::Computed(t0, t1);
+    schedule_misses(Record::Verdict, stations, miss, band, &mut max_residual)?;
     Ok(max_residual)
 }
 
@@ -17648,6 +17670,9 @@ mod ellipse_lane_rows;
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod harmonic_sup_rows;
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod image_record_rows;
+#[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod iso_arc_weight_rows;
 #[cfg(test)]
@@ -20039,7 +20064,7 @@ mod fitted_lane_tests {
         let sup = fitted_lane(
             &line(0.0),
             &image,
-            FittedChart::Spline(&wall),
+            FittedChart::Spline(&wall, super::NetClosure::of_surface(&wall, band)),
             (0.0, 1.0),
             band,
         )
@@ -20055,7 +20080,7 @@ mod fitted_lane_tests {
                 fitted_lane(
                     &line(1e-3),
                     &image,
-                    FittedChart::Spline(&wall),
+                    FittedChart::Spline(&wall, super::NetClosure::of_surface(&wall, band)),
                     (0.0, 1.0),
                     band
                 ),
@@ -20066,7 +20091,7 @@ mod fitted_lane_tests {
         match fitted_lane(
             &line(0.0),
             &image,
-            FittedChart::Spline(&wall),
+            FittedChart::Spline(&wall, super::NetClosure::of_surface(&wall, band)),
             (0.0, 1.5),
             band,
         ) {

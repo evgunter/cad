@@ -4036,8 +4036,9 @@ pub(crate) fn half_disc(
 /// rim's apex is `(0.3, 0.45, 0.5)`.
 mod line_conic_review {
     use super::*;
+    use crate::Cell;
     use crate::FaceKey;
-    use crate::boolean::{Cell, Contact, ContactRecords};
+    use crate::boolean::{Contact, ContactRecords};
     use crate::test_support_fixtures::{
         FaceGeometry, describe_as_intersections, prism_ops, prism_z,
     };
@@ -4399,7 +4400,8 @@ fn the_census_gate_finds_a_far_slab_nested_in_another_solid() {
 /// outer wall along the cusp's line (x = 0, y = 0), the normals opposed.
 mod a_tangent_record_off_the_cusp {
     use super::*;
-    use crate::boolean::{Cell, ContactRecords};
+    use crate::Cell;
+    use crate::boolean::ContactRecords;
 
     /// **A face–face record on two carriers needs the faces to meet.**
     /// The brick stands 4 m above the prism along the tangent line, so

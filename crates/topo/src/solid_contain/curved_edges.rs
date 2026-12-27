@@ -243,7 +243,7 @@ pub(super) fn read<N: geom_core::decision::Names, T: geom::StoresFoot>(
             };
             let faces = [face, other];
             for v in fe.ends {
-                if !crate::boolean::is_conventional_vertex(body, v) {
+                if !crate::cell::is_conventional_vertex(body, v) {
                     meets.vertex(body, v, faces, (ray, top), band, rows)?;
                 }
             }
