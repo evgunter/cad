@@ -178,6 +178,35 @@ fn a_line_touches_a_spheroid_within_the_band_at_interval() {
     every_class::<Interval>(&RADII[..2]);
 }
 
+/// **A line past `ε` outside is no touch where its depth alone reads
+/// within it**: across the steepest slope of a spheroid so far from round
+/// that the depth, exact at first order, is an eighth short of the distance.
+///
+/// Mutant: the touch's vertex not read on the spheroid.
+#[test]
+fn a_line_past_the_band_is_no_touch_where_its_depth_reads_within_it() {
+    let zero = band().zero();
+    // At a finer band the ratio asked for is past what the coordinates hold.
+    if zero < 1e-10 {
+        return;
+    }
+    let ratio = zero.cbrt().recip();
+    for radii in [(ratio, 1.0), (1.0, ratio)] {
+        let s = spheroid(radii);
+        let at = core::f64::consts::FRAC_PI_4;
+        let (p, n) = (s.eval(0.7, at), s.normal(0.7, at));
+        let across = frame().axis().cross(n).normalize();
+        for (off, want) in [(0.8, Read::Touch), (1.05, Read::Refused)] {
+            let (line, span) = moved((p, n, across), off * zero, ratio);
+            assert_eq!(
+                read::<f64>(line, span, &s),
+                want,
+                "{radii:?}, off by {off} ε"
+            );
+        }
+    }
+}
+
 /// **A line through the centre crosses at its two ends**, along the axis,
 /// across it and between, where the depth has no tangent plane to be read
 /// from.

@@ -7,7 +7,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::shared::tol::{band, eps};
-use core::f64::consts::{FRAC_PI_2, TAU};
+use core::f64::consts::{FRAC_PI_2, PI, TAU};
 use geom::{Curve3, Frame, SpheroidRadii, Surface};
 use geom_brep::intersect::{PlaneSpheroidSection, SectionError, plane_spheroid_section};
 use geom_brep::{ClassCarrier, ComponentShape, SectionPoseRead, SectionRead};
@@ -88,16 +88,18 @@ fn carrier(section: PlaneSpheroidSection<f64>, at: &str) -> Curve3<f64> {
 }
 
 /// **Every cut's carrier lies on both surfaces**, all round, square to the
-/// axis and by every slope to along it, through the centre and close under
-/// a tangent plane; and it is an ellipse wherever the slope is one.
+/// axis either way up and by every slope to along it, through the centre and
+/// close under a tangent plane; and it is an ellipse wherever the slope is one.
 ///
 /// Mutants: the two semi-axes exchanged; the centre at the foot of the
-/// plane's normal; the parallel on the plane's own offset.
+/// plane's normal; the parallel at the plane's own offset, which is its
+/// height only where the normal is the axis.
 #[test]
 fn a_cut_lies_on_the_plane_and_on_the_spheroid() {
     for radii in RADII {
         let longest = radii.0.max(radii.1);
-        for tilt in [0.0, 1e-3, 0.3, 1.2, FRAC_PI_2 - 1e-3, FRAC_PI_2, 2.0] {
+        for tilt in [0.0, 1e-3, 0.3, 1.2, FRAC_PI_2 - 1e-3, FRAC_PI_2, 2.0, PI] {
+            let square = [0.0, PI].contains(&tilt);
             for part in [0.0, 0.5, -0.5, 0.999, -0.999] {
                 let at = format!("{radii:?} tilted {tilt} at {part}");
                 let d = support(radii, tilt) * part;
@@ -105,7 +107,7 @@ fn a_cut_lies_on_the_plane_and_on_the_spheroid() {
                     continue;
                 }
                 let k = carrier(cut(radii, tilt, d).unwrap(), &at);
-                if tilt == 0.0 {
+                if square {
                     assert!(matches!(k, Curve3::Circle(_)), "{at}: {k:?}");
                 } else if tilt > 0.1 && part.abs() < 0.9 {
                     assert!(matches!(k, Curve3::Ellipse(_)), "{at}: {k:?}");
@@ -114,7 +116,7 @@ fn a_cut_lies_on_the_plane_and_on_the_spheroid() {
                     let p = k.eval(TAU * f64::from(i) / 24.0);
                     let (plane, spheroid) = off(radii, (tilt, d), p);
                     // A circle off square rests on its semi-axes' reading.
-                    let read = tilt != 0.0 && matches!(k, Curve3::Circle(_));
+                    let read = !square && matches!(k, Curve3::Circle(_));
                     let slack = 1e-14 * (longest + 2.0) + if read { eps() } else { 0.0 };
                     assert!(plane < slack, "{at}: {plane} off the plane");
                     assert!(spheroid < slack, "{at}: {spheroid} off the spheroid");
@@ -181,7 +183,7 @@ fn a_cut_near_square_is_within_the_tolerance_of_both_surfaces() {
 fn a_plane_touches_where_it_is_tangent_and_is_undecided_beside_it() {
     for radii in RADII {
         let ball = spheroid(radii);
-        for tilt in [0.0, 1e-3, 0.3, 1.2, FRAC_PI_2, 2.0] {
+        for tilt in [0.0, 1e-3, 0.3, 1.2, FRAC_PI_2, 2.0, PI] {
             let n = tilted(tilt);
             let h = support(radii, tilt);
             for side in [1.0, -1.0] {
