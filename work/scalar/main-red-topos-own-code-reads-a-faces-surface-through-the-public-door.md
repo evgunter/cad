@@ -26,3 +26,7 @@ The scan is in the slow set, so no PR's gate runs it.
 **What done is.** The five read the face's view, and the test passes. Beside
 it, `production_reads_an_edges_curve_only_through_the_view` is red for a line of
 another program's (`main-red-two-topo-source-scans-name-read-loop-and-a-test-in-validate`).
+
+Red still at `09db013bdf` (2026-12-27), which names two files more:
+`crates/topo/src/boolean/off_touch_rows.rs` and
+`crates/topo/src/boolean/point_touch.rs`.
