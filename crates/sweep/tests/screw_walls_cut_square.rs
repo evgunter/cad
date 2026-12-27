@@ -640,7 +640,9 @@ fn a_bar_as_wide_as_a_bend_of_the_section_is_refused_for_the_corner() {
             plane: pose.along(0.0),
             axis: axis(0.0),
         };
-        let thread = screw_sweep(section, P, 1.6, tol()).unwrap().body;
+        let thread = screw_sweep(section, P, sweep::ScrewExtent::Turns(1.6), tol())
+            .unwrap()
+            .body;
         let bar = pose.bar(bend, (-P, 2.6 * P));
         for (what, one, other) in [
             ("thread first", &thread, &bar),

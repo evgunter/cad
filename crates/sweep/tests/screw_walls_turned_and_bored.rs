@@ -8,7 +8,7 @@ use core::f64::consts::PI;
 
 use geom::surfaces::screw::general_routes_of;
 use profile::{ConstructedProfile, Start, start};
-use sweep::{ScrewSection, screw_sweep};
+use sweep::{ScrewExtent, ScrewSection, screw_sweep};
 use topo::{
     AtRestBody, BooleanBody, BooleanDecision, BooleanError, BooleanResult, Coincide,
     PairRefusalSite,
@@ -72,7 +72,7 @@ impl Size {
             plane: pose.along(0.0),
             axis: axis(0.0),
         };
-        screw_sweep(section, hand * self.pitch, turns, tol())
+        screw_sweep(section, hand * self.pitch, ScrewExtent::Turns(turns), tol())
             .unwrap_or_else(|e| panic!("{self:?}: {e}"))
             .body
     }
@@ -552,7 +552,9 @@ fn a_tool_flush_with_the_threads_ends_is_cut_either_way_round() {
             plane: pose.along(0.0),
             axis: axis(0.0),
         };
-        let thread = screw_sweep(section, climb, turns, tol()).unwrap().body;
+        let thread = screw_sweep(section, climb, ScrewExtent::Turns(turns), tol())
+            .unwrap()
+            .body;
         let tool = pose.bar(radius, (0.0, turns * climb));
         let rest = tried(what, || topo::subtract(&tool, &thread, tol()));
         stands_walls(what, &rest, bar_volume(radius, turns * climb) - kept, 4);
@@ -591,7 +593,7 @@ fn square_bar(
         profile: &profile,
         at: p2(0.0, 0.0),
     };
-    screw_sweep(section, climb, length / climb, tol())
+    screw_sweep(section, climb, ScrewExtent::Turns(length / climb), tol())
         .unwrap()
         .body
 }
@@ -775,7 +777,9 @@ fn a_square_thread_is_turned_bored_and_joined() {
             plane: pose.along(0.0),
             axis: axis(0.0),
         };
-        let thread = screw_sweep(section, hand * P, turns, tol()).unwrap().body;
+        let thread = screw_sweep(section, hand * P, ScrewExtent::Turns(turns), tol())
+            .unwrap()
+            .body;
         let bar = pose.bar(radius, (-P, (turns + 1.0) * P));
         let turned = tried(what, || topo::intersect(&thread, &bar, tol()));
         holds_walls(what, &turned, within(radius), 3);
