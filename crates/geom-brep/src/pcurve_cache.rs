@@ -196,6 +196,7 @@ pub(crate) use geom::Window;
 pub use geom::{ANGLE_WINDOW_START, Azimuth, LATITUDE_WINDOW_START};
 
 use crate::certify::{CERT_SAMPLES, sample_param};
+use crate::elliptic_wall::RoundWall;
 use crate::harmonic::{harmonic_sup, harmonic_sup_held, harmonic_sup_scalar};
 use crate::locus_certificate::Certified;
 #[cfg(test)]
@@ -229,6 +230,8 @@ geom_core::decisions! {
         Spindle,
         /// A conic against a cylinder.
         Cylinder,
+        /// A conic against an elliptic cylinder.
+        EllipticCylinder,
         /// A conic against a plane.
         Plane,
         /// A conic against a cone.
@@ -5386,6 +5389,7 @@ mod limb2_memo {
             | Surface::Cylinder { .. }
             | Surface::Cone { .. }
             | Surface::Sphere { .. }
+            | Surface::EllipticCylinder { .. }
             | Surface::Spheroid { .. }
             | Surface::Torus { .. } => {}
             Surface::Spindle { sheet, .. } => k.word(sheet.side() as u64),
@@ -5918,6 +5922,7 @@ pub(crate) fn fitted_lane<T: Decide + geom_core::Bounds + geom_core::CertifiedEn
                 | Surface::Cylinder { .. }
                 | Surface::Cone { .. }
                 | Surface::Sphere { .. }
+                | Surface::EllipticCylinder { .. }
                 | Surface::Spheroid { .. }
                 | Surface::Torus { .. }
                 | Surface::Spindle { .. } => unreachable!(
@@ -7985,6 +7990,30 @@ fn chart_image_harmonic<T: Real>(pcurve: &Pcurve<T>, surface: &Surface<T>) -> Op
             let (origin, normal, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
             Some(plane_image((p0, pa, pb, pl), origin, normal, u_ref))
         }
+        Surface::EllipticCylinder { frame, section } => {
+            let (origin, axis) = (frame.origin(), frame.axis());
+            let (along_u, along_v) = (
+                frame.u_ref() * section.semi_u(),
+                frame.v_ref() * section.semi_v(),
+            );
+            let (sa, ca) = p0.x.sin_cos();
+            let at = along_u * ca + along_v * sa;
+            let on = along_v * ca - along_u * sa;
+            Some(match windings()?.u {
+                0 => Harmonic3 {
+                    c: origin + at + axis * p0.y,
+                    a: axis * pa.y,
+                    b: axis * pb.y,
+                    l: axis * pl.y,
+                },
+                winding => Harmonic3 {
+                    c: origin + axis * p0.y,
+                    a: at + axis * pa.y,
+                    b: on * angle_rate::<T>(winding) + axis * pb.y,
+                    l: axis * pl.y,
+                },
+            })
+        }
         Surface::Cylinder {
             frame: carrier_frame,
             radius,
@@ -8140,7 +8169,8 @@ struct ChartWindings {
 /// The azimuth lever arm of a chart, in metres per radian — the safe
 /// OVER-statement per kind (module docs' sphere note), and the one home
 /// of [`chart_stretch_sup`]'s azimuth column: cylinder `r`, sphere `r`
-/// (true arm `r·cos v ≤ r`), spheroid its equatorial radius `a` (true
+/// (true arm `r·cos v ≤ r`), elliptic cylinder its longer semi-axis,
+/// spheroid its equatorial radius `a` (true
 /// arm `a·cos v`), torus `R + r` (the outer equator's), cone
 /// `v_sup·sin α` — the cone has no surface-level constant, so the
 /// caller supplies the pcurve box's own `|v|` sup, which dominates the
@@ -8149,6 +8179,7 @@ struct ChartWindings {
 fn azimuth_lever<T: Real>(surface: &Surface<T>, v_sup: T) -> T {
     match *surface {
         Surface::Cylinder { radius, .. } | Surface::Sphere { radius, .. } => radius.get(),
+        Surface::EllipticCylinder { section, .. } => section.greatest(),
         Surface::Spheroid { radii, .. } => radii.equatorial_radius(),
         Surface::Torus { .. } | Surface::Spindle { .. } => {
             let (major_radius, minor_radius) = surface.revolved_radii();
@@ -8170,7 +8201,7 @@ fn azimuth_lever<T: Real>(surface: &Surface<T>, v_sup: T) -> T {
 
 /// The inf of [`azimuth_lever`] over a chart window whose second
 /// parameter spans `[v_lo, v_hi]`, the arm's under-statement per kind:
-/// cylinder `r` (exact); sphere `r·cos v` at the window's largest `|v|`
+/// cylinder `r` (exact); elliptic cylinder its shorter semi-axis; sphere `r·cos v` at the window's largest `|v|`
 /// (`v` is a latitude, so `cos` decreases in `|v|` up to the pole, where
 /// it reads zero); torus `R − r` (`R + r·cos v ≥ R − r` at every `v`);
 /// cone `v_inf·sin α` with `v_inf` the window's least `|v|`, zero where
@@ -8184,7 +8215,9 @@ fn azimuth_lever<T: Real>(surface: &Surface<T>, v_sup: T) -> T {
 /// On a chart with no azimuth: a plane or a spline chart.
 pub fn azimuth_lever_inf<T: Real>(surface: &Surface<T>, v_lo: T, v_hi: T) -> InfSpeed<T> {
     let arm = match *surface {
-        Surface::Cylinder { radius, .. } => radius.get(),
+        Surface::Cylinder { .. } | Surface::EllipticCylinder { .. } => surface
+            .section_radii()
+            .map_or_else(|| T::from_f64(f64::NAN), |(least, _)| least),
         // The equator's radius, which is the greatest lever.
         Surface::Sphere { .. } | Surface::Spheroid { .. } => {
             let half_turn = T::pi() * T::from_f64(0.5);
@@ -8251,6 +8284,65 @@ fn span_rate<T: SpanLocate>(carrier: &Curve3<T>, t0: T, t1: T) -> InfSpeed<T> {
             geom::carrier_speed::speed_inf_between(carrier, t0, t1)
         }
         _ => param_rate(carrier),
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod elliptic_lever_rows {
+    use super::{azimuth_lever, azimuth_lever_inf, farthest_at};
+    use geom::{Frame, SectionAxes, Surface};
+    use geom_core::{Point3, Tol, Vec3};
+
+    fn wall(frame: Frame<f64>, (a, b): (f64, f64)) -> Surface<f64> {
+        Surface::EllipticCylinder {
+            frame,
+            section: SectionAxes::fixture(a, b, Tol::witness()),
+        }
+    }
+
+    const SECTIONS: [(f64, f64); 2] = [(10.0, 1.0), (1.0, 10.0)];
+
+    /// **The azimuth levers hold the chart's rate from either side**, each
+    /// attained, on a `10 : 1` section either way round.
+    ///
+    /// Mutants: either lever the other semi-axis.
+    #[test]
+    fn the_azimuth_levers_hold_the_rate_from_either_side() {
+        for section in SECTIONS {
+            let w = wall(
+                Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                section,
+            );
+            let rates = (0..=64).map(|i| {
+                let u = f64::from(i) * core::f64::consts::TAU / 64.0;
+                w.deriv_u(u, 0.0).norm()
+            });
+            let (lo, hi) = rates.fold((f64::INFINITY, 0.0_f64), |(lo, hi), r| {
+                (lo.min(r), hi.max(r))
+            });
+            assert!((azimuth_lever(&w, 0.0) - hi).abs() < 1e-12);
+            assert!((azimuth_lever_inf(&w, 0.0, 1.0).get() - lo).abs() < 1e-12);
+        }
+    }
+
+    /// **The incidence read's reach holds every coordinate its distance is
+    /// computed from**: the sample's offset from the anchor and the longer
+    /// semi-axis beside it.
+    ///
+    /// Mutant: the shorter semi-axis.
+    #[test]
+    fn the_incidence_reach_holds_the_longer_semi_axis() {
+        for section in SECTIONS {
+            let w = wall(
+                Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                section,
+            );
+            let (far, reach) = farthest_at(&w, [0.0], |_| w.eval(0.3, 4.0));
+            assert!(far < 1e-12, "a point of the wall: {far}");
+            let offset = (w.eval(0.3, 4.0) - Point3::origin()).norm();
+            assert!(reach >= offset + 10.0, "{reach} at {section:?}");
+        }
     }
 }
 
@@ -8662,7 +8754,7 @@ enum Derivation {
 enum FidelityLegs {
     /// `FidelityU` and `FidelityV` are `arm·sup|Δ|` of one chart
     /// segment's two channels on a chart whose `S_u ⊥ S_v` everywhere
-    /// (the cylinder, the sphere, the torus): the segment's image is no
+    /// (a cylinder of either kind, the sphere, the torus): the segment's image is no
     /// longer than `√(arm_u²·Δu² + arm_v²·Δv²)`, so they are read as the
     /// two legs of one displacement.
     Orthogonal,
@@ -8677,9 +8769,10 @@ impl FidelityLegs {
     /// kind alone.
     fn of<T: Real>(surface: &Surface<T>) -> Self {
         let legs = match surface {
-            Surface::Cylinder { .. } | Surface::Sphere { .. } | Surface::Torus { .. } => {
-                Self::Orthogonal
-            }
+            Surface::Cylinder { .. }
+            | Surface::EllipticCylinder { .. }
+            | Surface::Sphere { .. }
+            | Surface::Torus { .. } => Self::Orthogonal,
             _ => Self::Summed,
         };
         #[cfg(test)]
@@ -8882,6 +8975,7 @@ fn chart_in_frame<T: Real>(surface: &Surface<T>, frame: geom::Frame<T>) -> Surfa
     match *surface {
         Surface::Plane { .. } => Surface::Plane { frame },
         Surface::Cylinder { radius, .. } => Surface::Cylinder { frame, radius },
+        Surface::EllipticCylinder { section, .. } => Surface::EllipticCylinder { frame, section },
         Surface::Cone { slope, .. } => Surface::Cone { frame, slope },
         Surface::Sphere { radius, .. } => Surface::Sphere { frame, radius },
         Surface::Spheroid { radii, .. } => Surface::Spheroid { frame, radii },
@@ -8905,11 +8999,17 @@ fn chart_in_frame<T: Real>(surface: &Surface<T>, frame: geom::Frame<T>) -> Surfa
 /// the axis is. The reference is the coordinate axis least along the
 /// surface's, read on the axis's value channel (a selection of a basis,
 /// no decision), its part normal to the axis formed in the scalar.
+///
+/// An elliptic cylinder's form reads its section's directions, so its
+/// twin keeps them.
 // sole-bounds: selection — limb 2's twin frame takes its reference direction as the coordinate axis
 // least along the surface's axis, compared on the axis's bracket midpoints: a selection of a basis,
 // no decision, and the frame it builds reads only the chart's canonical form, so which axis is
 // chosen moves the frame's rounding, never what the chart is
 pub(crate) fn limb2_twin<T: geom_core::Bounds>(surface: &Surface<T>) -> Surface<T> {
+    if let Surface::EllipticCylinder { .. } = surface {
+        return surface.clone();
+    }
     let Some(stated) = surface.frame() else {
         unreachable!("limb2_twin: a spline chart has no frame")
     };
@@ -9197,44 +9297,11 @@ fn incidence<T: Decide>(
     terms: &mut EnvelopeTerms<T>,
 ) {
     use EnvelopeTerm::{Centre, Drift, Line, Radius};
+    if let Some(wall) = RoundWall::of(surface) {
+        return cylinder_incidence(mapped_form(&wall, form), &wall, derivation, reach, terms);
+    }
     let Harmonic3 { c, a, b, l } = form;
     match (surface, derivation) {
-        (
-            &Surface::Cylinder {
-                frame: cylinder_frame,
-                radius,
-                ..
-            },
-            Derivation::CylinderMoving { .. } | Derivation::CylinderMeridian,
-        ) => {
-            let (origin, axis) = (cylinder_frame.origin(), cylinder_frame.axis());
-            let radial = |v: Vec3<T>| v - axis * v.dot(axis);
-            let (w_r, a_r, b_r) = (radial(c - origin), radial(a), radial(b));
-            match derivation {
-                Derivation::CylinderMoving { sense, axial } => {
-                    terms.add(Centre, w_r.norm());
-                    if axial == Axial::Dropped {
-                        terms.add(Drift, harmonic_sup_scalar(a.dot(axis), b.dot(axis)));
-                    }
-                    class_circle(
-                        terms,
-                        sense.winding(),
-                        (radius.get(), radius.get().powi(2)),
-                        (a_r, b_r),
-                        axis,
-                        false,
-                        None,
-                    );
-                }
-                // Only a line reaches the meridian with a linear part:
-                // the moving arm is a conic's, whose `l` is zero.
-                _ => {
-                    terms.add(Line, radial(l).norm() * reach);
-                    terms.add(Radius, wall_gap(radius.get(), w_r));
-                    terms.add(Drift, harmonic_sup(a_r, b_r));
-                }
-            }
-        }
         (
             &Surface::Cone {
                 frame: cone_frame,
@@ -9639,6 +9706,85 @@ fn envelope_verdict<T: Decide>(
             cause: cause.erased(),
         }),
     }
+}
+
+/// [`incidence()`] on a cylinder of either kind, read of the carrier's
+/// harmonic form on the round `wall`, and each miss of it on the stored one
+/// ([`RoundWall::own_radial`]).
+fn cylinder_incidence<T: Decide>(
+    Harmonic3 { c, a, b, l }: Harmonic3<T>,
+    wall: &RoundWall<T>,
+    derivation: Derivation,
+    reach: T,
+    terms: &mut EnvelopeTerms<T>,
+) {
+    use EnvelopeTerm::{Centre, Drift, Line, Radius};
+    let (origin, axis, radius) = (wall.frame.origin(), wall.frame.axis(), wall.radius);
+    let radial = |v: Vec3<T>| v - axis * v.dot(axis);
+    let own = |v: Vec3<T>| wall.own_radial(v);
+    let (w_r, a_r, b_r) = (radial(c - origin), radial(a), radial(b));
+    match derivation {
+        Derivation::CylinderMoving { sense, axial } => {
+            terms.add(Centre, own(w_r).norm());
+            if axial == Axial::Dropped {
+                terms.add(Drift, harmonic_sup_scalar(a.dot(axis), b.dot(axis)));
+            }
+            let (beta, rho) = (sense.winding(), (radius, radius.powi(2)));
+            if wall.stretch.is_none() {
+                class_circle(terms, beta, rho, (a_r, b_r), axis, false, None);
+            } else {
+                terms.add(Radius, turned_miss(wall, beta, (a_r, b_r)));
+            }
+        }
+        // Only a line reaches the meridian with a linear part:
+        // the moving arm is a conic's, whose `l` is zero.
+        _ => {
+            terms.add(Line, own(radial(l)).norm() * reach);
+            terms.add(
+                Radius,
+                match wall.stretch {
+                    None => wall_gap(radius, w_r),
+                    Some(_) => wall.ruling_miss(w_r),
+                },
+            );
+            terms.add(Drift, harmonic_sup(own(a_r), own(b_r)));
+        }
+    }
+}
+
+/// **At least the distance of every point of a conic from an elliptic
+/// wall**: from the wall's section wound with it, whichever way is nearer,
+/// as check 4 meters a rim ([`cylinder_incidence`]): how far the centre
+/// stands off the axis, and the pair off the section's. `None` for a
+/// carrier with no harmonic form.
+pub(crate) fn conic_miss<T: Real>(carrier: &Curve3<T>, wall: &RoundWall<T>) -> Option<T> {
+    let Harmonic3 { c, a, b, .. } = mapped_form(wall, carrier_harmonic(carrier)?);
+    let axis = wall.frame.axis();
+    let radial = |v: Vec3<T>| v - axis * v.dot(axis);
+    let centre = wall.own_radial(radial(c - wall.frame.origin())).norm();
+    let off = |beta| turned_miss(wall, beta, (radial(a), radial(b)));
+    Some(centre + off(1).min(off(-1)))
+}
+
+/// How far a conic's radial pair on the image stands from the section
+/// circle turned `beta` with it, read on the wall.
+fn turned_miss<T: Real>(wall: &RoundWall<T>, beta: i32, pair: (Vec3<T>, Vec3<T>)) -> T {
+    let rho = (wall.radius, wall.radius.powi(2));
+    let (cos_part, sin_part) = turned_off(beta, rho, pair, wall.frame.axis());
+    harmonic_sup(wall.own_radial(cos_part), wall.own_radial(sin_part))
+}
+
+/// The class circle's image off the carrier's radial pair `(a_r, b_r)`,
+/// coefficient by coefficient ([`class_circle`]), at a winding that turns.
+fn turned_off<T: Real>(
+    beta: i32,
+    (rho, rho_sq): (T, T),
+    (a_r, b_r): (Vec3<T>, Vec3<T>),
+    axis: Vec3<T>,
+) -> (Vec3<T>, Vec3<T>) {
+    let k = stretch(rho, rho_sq, a_r);
+    let turn = axis.cross(a_r) * angle_rate::<T>(beta);
+    (a_r * k, turn * k + (turn - b_r))
 }
 
 /// [`envelope_verdict`] of the lanes whose envelope is one hull bound, with
@@ -10843,7 +10989,9 @@ pub fn chart_stretch_sup<T: SpanLocate>(
         // The cone's azimuth arm is the caller's to supply; its `v`
         // channel is answered by [`chart_stretch_sup_v`].
         Surface::Cone { .. } => Err(NoChartSup::ConeAzimuthGrowsWithV),
-        Surface::Cylinder { .. } => Ok((azimuth(), SupSpeed::new(T::one()))),
+        Surface::Cylinder { .. } | Surface::EllipticCylinder { .. } => {
+            Ok((azimuth(), SupSpeed::new(T::one())))
+        }
         // The sphere/torus second parameter IS an angle (M6-3): its
         // arm is the polar / meridional radius.
         Surface::Sphere { radius, .. } => Ok((azimuth(), SupSpeed::new(radius.get()))),
@@ -11301,6 +11449,7 @@ pub fn chart_stretch_inf<T: SpanLocate>(surface: &Surface<T>) -> ChartStretchInf
         | Surface::Cylinder { .. }
         | Surface::Cone { .. }
         | Surface::Sphere { .. }
+        | Surface::EllipticCylinder { .. }
         | Surface::Spheroid { .. }
         | Surface::Torus { .. }
         | Surface::Spindle { .. } => zero,
@@ -12911,7 +13060,9 @@ pub(crate) enum Along {
 /// apart ([`Placement`], *What holds across scalars*). The lever only
 /// sets how wide the band about each mark reads, and a floor never
 /// decides a mark apart that the span's largest movement would leave in
-/// band. The tube angle at the torus's or the spindle sheet's minor
+/// band. An elliptic cylinder's rate is no distance from its axis, but both
+/// run between the section's semi-axes, so the reach is within their ratio
+/// of the rate, which is as wide a band about each mark as either makes. The tube angle at the torus's or the spindle sheet's minor
 /// radius; the latitude at the sphere's radius. A chart without one of
 /// those angles carries `1` in its slot, which no arm reads (no arm
 /// places a tube angle off a torus or a sheet, or a latitude off a
@@ -13537,9 +13688,9 @@ fn farthest_at<T: Real>(
 ) -> (T, T) {
     let (anchor, size) = match *surface {
         Surface::Plane { frame, .. } | Surface::Cone { frame, .. } => (frame.origin(), T::zero()),
-        Surface::Cylinder { frame, radius, .. } | Surface::Sphere { frame, radius, .. } => {
-            (frame.origin(), radius.get())
-        }
+        Surface::Cylinder { frame, .. }
+        | Surface::EllipticCylinder { frame, .. }
+        | Surface::Sphere { frame, .. } => (frame.origin(), azimuth_lever(surface, T::zero())),
         Surface::Torus { frame, .. } | Surface::Spindle { frame, .. } => {
             let (major_radius, minor_radius) = surface.revolved_radii();
             let center = frame.origin();
@@ -14224,6 +14375,7 @@ impl RevolvedTube {
             | Surface::Cylinder { .. }
             | Surface::Cone { .. }
             | Surface::Sphere { .. }
+            | Surface::EllipticCylinder { .. }
             | Surface::Spheroid { .. }
             | Surface::Nurbs(_)
             | Surface::Approx(_) => None,
@@ -14317,135 +14469,19 @@ fn derive_class_zero<T: Decide>(
                 Derivation::Plane,
             ))
         }
-        Surface::Cylinder {
-            frame: carrier_frame,
-            radius,
-        } => {
-            let (origin, axis, u_ref) = (
-                carrier_frame.origin(),
-                carrier_frame.axis(),
-                carrier_frame.u_ref(),
-            );
+        Surface::Cylinder { .. } | Surface::EllipticCylinder { .. } => {
             let shown = incidence::incident_as(carrier, surface, place, band)?;
-            let cv = axis.cross(u_ref);
-            let radial = |v: Vec3<T>| v - axis * v.dot(axis);
-            let w = form.c - origin;
-            // The axial channel is exact for every carrier kind (`v` is
-            // a linear functional of the point); only the azimuth
-            // channel needs a case.
-            let a_r = radial(form.a);
-            let b_r = radial(form.b);
-            // The azimuth channel. A carrier whose radial part is
-            // constant (`a_r = b_r = l_r = 0`) is a meridian: β = 0,
-            // α from the constant radial part. Otherwise the radial
-            // part must be the chart circle traversed once — the
-            // section/rim case — and β is its orientation against the
-            // chart frame.
-            let w_r = radial(w);
-            // A line reads the meridian form's own miss, check 4's two
-            // terms for it: how far it leaves the ruling through its
-            // origin over the span ([`ruling_miss`]), and how far that
-            // ruling stands off the wall, the form imaging it at the
-            // chart's radius. A conic reads its radial oscillation's
-            // amplitude.
-            let moving = match carrier {
-                Curve3::Line(line) => {
-                    let standoff = wall_gap(radius.get(), w_r);
-                    #[cfg(test)]
-                    let standoff = if mutants::meridian_standoff_unread() {
-                        T::zero()
-                    } else {
-                        standoff
-                    };
-                    Margin::of(ruling_miss(line, place.span, Ruling::Axis(axis)).value() + standoff)
-                }
-                _ => Margin::of(radial_amplitude(&form, axis)),
+            let Some(wall) = RoundWall::of(surface) else {
+                unreachable!("the arm matched a cylinder")
             };
-            let reading = class_gate(ChartClass::RadialMoving, moving, band, zero);
-            #[cfg(test)]
-            let reading = match reading {
-                Err(_) if mutants::radial_fold() => Ok(Sign::Zero),
-                reading => reading,
-            };
-            match reading {
-                // A ruling shown (Zero) takes the meridian form. Its
-                // constant azimuth is read here only: a moving carrier's
-                // centre may sit on the axis, where its radial part names
-                // no direction to place.
-                Ok(Sign::Zero) => Ok((
-                    Pcurve::Harmonic {
-                        u: Channel::fixed_angle(place.phase(
-                            Along::Azimuth,
-                            ruling_direction(w_r, radius.get(), cv, u_ref),
-                            |_| T::zero(),
-                            band,
-                        )?),
-                        v: Channel::Free {
-                            c: w.dot(axis),
-                            a: form.a.dot(axis),
-                            b: form.b.dot(axis),
-                            l: form.l.dot(axis),
-                        },
-                    },
-                    Derivation::CylinderMeridian,
-                )),
-                // A ruling not shown is D3's lane choice: in band, the
-                // general lane; and definite, too, for a line, whose only
-                // class here is the ruling.
-                Err(cause) => Err(incidence::general_lane(shown, Some(cause.erased()))),
-                Ok(Sign::Positive | Sign::Negative) if matches!(carrier, Curve3::Line(_)) => {
-                    Err(incidence::general_lane(shown, None))
-                }
-                Ok(Sign::Positive | Sign::Negative) => {
-                    // The moving case, a conic's: radial(t) = a_r·cos t +
-                    // b_r·sin t. α is the azimuth of `a_r`; β is the
-                    // orientation of (a_r, b_r) against the chart's own
-                    // frame, a named trilean metered at the radius. A
-                    // conic whose orientation reads Zero lies in a plane
-                    // along the axis (a cross-section's and an oblique
-                    // section's orientation is the radius): its azimuth
-                    // swings and returns, no class of the cylinder, so
-                    // it takes the general lane, as on the cone.
-                    let orient = a_r.cross(b_r).dot(axis);
-                    let sense = match decide(
-                        ChartClass::Orientation,
-                        Margin::over_lever(orient, radius.get()),
-                        band,
-                    ) {
-                        Ok(Sign::Positive) => Turning::Forward,
-                        Ok(Sign::Negative) => Turning::Backward,
-                        Ok(Sign::Zero) => return Err(incidence::general_lane(shown, None)),
-                        Err(cause) => {
-                            return Err(incidence::general_lane(shown, Some(cause.erased())));
-                        }
-                    };
-                    let beta = sense.winding();
-                    let alpha = place.phase(
-                        Along::Azimuth,
-                        Azimuth::of(a_r.dot(cv), a_r.dot(u_ref)),
-                        |m| angle_rate::<T>(beta) * m,
-                        band,
-                    )?;
-                    let (a, b, axial) =
-                        cylinder_rim_axial(form.a.dot(axis), form.b.dot(axis), band, zero)
-                            .map_err(incidence::undecided(shown))?;
-                    Ok((
-                        Pcurve::Harmonic {
-                            u: Channel::Angle {
-                                phase: alpha,
-                                winding: beta,
-                            },
-                            v: Channel::Free {
-                                c: w.dot(axis),
-                                a,
-                                b,
-                                l: form.l.dot(axis),
-                            },
-                        },
-                        Derivation::CylinderMoving { sense, axial },
-                    ))
-                }
-            }
+            cylinder_class(
+                (carrier, mapped_form(&wall, form)),
+                &wall,
+                shown,
+                place,
+                band,
+                zero,
+            )
         }
         // The cone chart (M6-3, walk row 4): closed forms for the three
         // classes a cone carries at rest — RIM circles (⊥ axis,
@@ -15290,6 +15326,161 @@ fn derive_class_zero<T: Decide>(
         Surface::Approx(_) => Err(Underived::Refused(PcurveCertifyError::UnsupportedChart {
             chart: geom::SurfaceKind::Approx,
         })),
+    }
+}
+
+/// A carrier's harmonic form on the round `wall`.
+fn mapped_form<T: Real>(
+    wall: &RoundWall<T>,
+    Harmonic3 { c, a, b, l }: Harmonic3<T>,
+) -> Harmonic3<T> {
+    Harmonic3 {
+        c: wall.point(c),
+        a: wall.vector(a),
+        b: wall.vector(b),
+        l: wall.vector(l),
+    }
+}
+
+/// [`derive_class`] on a cylinder of either kind: the class of `carrier`
+/// read of its harmonic `form` on the round `wall` ([`RoundWall`]).
+fn cylinder_class<T: Decide>(
+    (carrier, form): (&Curve3<T>, Harmonic3<T>),
+    wall: &RoundWall<T>,
+    shown: incidence::Incident,
+    place: Placement<T>,
+    band: Band,
+    zero: &mut Option<geom_core::MarginDiag>,
+) -> Result<(Pcurve<T>, Derivation), Underived> {
+    let (frame, radius) = (&wall.frame, wall.radius);
+    let (origin, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
+    let cv = axis.cross(u_ref);
+    let radial = |v: Vec3<T>| v - axis * v.dot(axis);
+    let w = form.c - origin;
+    // The axial channel is exact for every carrier kind (`v` is
+    // a linear functional of the point); only the azimuth
+    // channel needs a case.
+    let a_r = radial(form.a);
+    let b_r = radial(form.b);
+    // The azimuth channel. A carrier whose radial part is
+    // constant (`a_r = b_r = l_r = 0`) is a meridian: β = 0,
+    // α from the constant radial part. Otherwise the radial
+    // part must be the chart circle traversed once — the
+    // section/rim case — and β is its orientation against the
+    // chart frame.
+    let w_r = radial(w);
+    // A line reads the meridian form's own miss, check 4's two
+    // terms for it: how far it leaves the ruling through its
+    // origin over the span ([`ruling_miss`]), and how far that
+    // ruling stands off the wall, the form imaging it at the
+    // chart's radius. A conic reads its radial oscillation's
+    // amplitude.
+    let moving = match carrier {
+        Curve3::Line(line) => {
+            let standoff = match wall.stretch {
+                None => wall_gap(radius, w_r),
+                Some(_) => wall.ruling_miss(w_r),
+            };
+            #[cfg(test)]
+            let standoff = if mutants::meridian_standoff_unread() {
+                T::zero()
+            } else {
+                standoff
+            };
+            let miss = match wall.stretch {
+                None => ruling_miss(line, place.span, Ruling::Axis(axis)).value(),
+                Some(_) => {
+                    let (t0, t1) = place.span;
+                    wall.own_radial(radial(form.l)).norm() * t0.abs().max(t1.abs())
+                }
+            };
+            Margin::of(miss + standoff)
+        }
+        _ => Margin::of(radial_amplitude(&form, axis)),
+    };
+    let reading = class_gate(ChartClass::RadialMoving, moving, band, zero);
+    #[cfg(test)]
+    let reading = match reading {
+        Err(_) if mutants::radial_fold() => Ok(Sign::Zero),
+        reading => reading,
+    };
+    match reading {
+        // A ruling shown (Zero) takes the meridian form. Its
+        // constant azimuth is read here only: a moving carrier's
+        // centre may sit on the axis, where its radial part names
+        // no direction to place.
+        Ok(Sign::Zero) => Ok((
+            Pcurve::Harmonic {
+                u: Channel::fixed_angle(place.phase(
+                    Along::Azimuth,
+                    ruling_direction(wall.toward_foot(w_r), radius, cv, u_ref),
+                    |_| T::zero(),
+                    band,
+                )?),
+                v: Channel::Free {
+                    c: w.dot(axis),
+                    a: form.a.dot(axis),
+                    b: form.b.dot(axis),
+                    l: form.l.dot(axis),
+                },
+            },
+            Derivation::CylinderMeridian,
+        )),
+        // A ruling not shown is D3's lane choice: in band, the
+        // general lane; and definite, too, for a line, whose only
+        // class here is the ruling.
+        Err(cause) => Err(incidence::general_lane(shown, Some(cause.erased()))),
+        Ok(Sign::Positive | Sign::Negative) if matches!(carrier, Curve3::Line(_)) => {
+            Err(incidence::general_lane(shown, None))
+        }
+        Ok(Sign::Positive | Sign::Negative) => {
+            // The moving case, a conic's: radial(t) = a_r·cos t +
+            // b_r·sin t. α is the azimuth of `a_r`; β is the
+            // orientation of (a_r, b_r) against the chart's own
+            // frame, a named trilean metered at the radius. A
+            // conic whose orientation reads Zero lies in a plane
+            // along the axis (a cross-section's and an oblique
+            // section's orientation is the radius): its azimuth
+            // swings and returns, no class of the cylinder, so
+            // it takes the general lane, as on the cone.
+            let orient = a_r.cross(b_r).dot(axis);
+            let sense = match decide(
+                ChartClass::Orientation,
+                Margin::over_lever(orient, radius),
+                band,
+            ) {
+                Ok(Sign::Positive) => Turning::Forward,
+                Ok(Sign::Negative) => Turning::Backward,
+                Ok(Sign::Zero) => return Err(incidence::general_lane(shown, None)),
+                Err(cause) => {
+                    return Err(incidence::general_lane(shown, Some(cause.erased())));
+                }
+            };
+            let beta = sense.winding();
+            let alpha = place.phase(
+                Along::Azimuth,
+                Azimuth::of(a_r.dot(cv), a_r.dot(u_ref)),
+                |m| angle_rate::<T>(beta) * m,
+                band,
+            )?;
+            let (a, b, axial) = cylinder_rim_axial(form.a.dot(axis), form.b.dot(axis), band, zero)
+                .map_err(incidence::undecided(shown))?;
+            Ok((
+                Pcurve::Harmonic {
+                    u: Channel::Angle {
+                        phase: alpha,
+                        winding: beta,
+                    },
+                    v: Channel::Free {
+                        c: w.dot(axis),
+                        a,
+                        b,
+                        l: form.l.dot(axis),
+                    },
+                },
+                Derivation::CylinderMoving { sense, axial },
+            ))
+        }
     }
 }
 
@@ -16169,6 +16360,22 @@ fn incidence_chart<T: Real>(surface: &Surface<T>) -> Result<(), PcurveCertifyErr
 // work-bound: unspendable — every sample is read, and what a miss between them can hide turns on how many
 const INCIDENCE_SAMPLES: u32 = 64;
 
+/// How far `p` stands off a cylinder's wall: a round one's `|‖w‖ − r|`
+/// ([`wall_gap`]), and a floor on an elliptic one's
+/// ([`crate::elliptic_stand_off`]).
+fn cylinder_miss<T: Real>(wall: &Surface<T>, p: Point3<T>) -> T {
+    match *wall {
+        Surface::Cylinder { frame, radius } => {
+            let (_, w) = crate::implicit::axial_radial(p, frame.origin(), frame.axis());
+            wall_gap(radius.get(), w)
+        }
+        Surface::EllipticCylinder { frame, section } => {
+            crate::elliptic_stand_off(frame, section, p).abs()
+        }
+        _ => unreachable!("cylinder_miss: the caller matched a cylinder"),
+    }
+}
+
 /// The exact distance of `p` from an analytic curved chart: the sphere's
 /// and the cylinder's `|‖w‖ − R|`, `w` the point's offset from the centre
 /// or the axis ([`wall_gap`]), the double cone's `|elevation|`
@@ -16176,7 +16383,9 @@ const INCIDENCE_SAMPLES: u32 = 64;
 /// torus's `|√((ρ − R)² + h²) − r|`. On a spindle sheet the torus's
 /// form is the distance from the sheet's whole revolved circle, which
 /// holds the sheet, so it bounds the sheet's from below: the one-sided
-/// reading [`incidence_over_span_as`] decides.
+/// reading [`incidence_over_span_as`] decides. An elliptic cylinder's is
+/// a floor too, the distance itself to first order
+/// ([`crate::elliptic_stand_off`]).
 fn chart_distance<T: Real>(surface: &Surface<T>, p: Point3<T>) -> T {
     match *surface {
         Surface::Sphere { frame, radius, .. } => wall_gap(radius.get(), p - frame.origin()),
@@ -16204,11 +16413,7 @@ fn chart_distance<T: Real>(surface: &Surface<T>, p: Point3<T>) -> T {
             let (origin, normal) = (frame.origin(), frame.axis());
             ((p - origin).dot(normal) / normal.norm()).abs()
         }
-        Surface::Cylinder { frame, radius, .. } => {
-            let (origin, axis) = (frame.origin(), frame.axis());
-            let (_, w) = crate::implicit::axial_radial(p, origin, axis);
-            wall_gap(radius.get(), w)
-        }
+        Surface::Cylinder { .. } | Surface::EllipticCylinder { .. } => cylinder_miss(surface, p),
         // The incidence test refuses a spheroid before it asks
         // ([`incidence_chart`]).
         Surface::Spheroid { .. } | Surface::Nurbs(_) | Surface::Approx(_) => {
@@ -16636,7 +16841,7 @@ mod incidence {
                 // bare-rounding: re-pose — a door read in a computation owed a re-posing.
                 off = by(off, cross(exact_vec(normal), exact_vec(q)));
             }
-            Surface::Cylinder { frame, .. } => {
+            Surface::Cylinder { frame, .. } | Surface::EllipticCylinder { frame, .. } => {
                 let axis = frame.axis();
                 // bare-rounding: re-pose — a door read in a computation owed a re-posing.
                 let lambda = Rounded::exact(T::zero() - plain(off).dot(axis) / axis.dot(axis));
@@ -16867,6 +17072,10 @@ mod incidence {
             (_, Surface::Cylinder { .. }) => (
                 crate::pcurve_cache::ChartIncidence::Cylinder,
                 "the carrier's points are not at the cylinder's radius from its axis",
+            ),
+            (_, Surface::EllipticCylinder { .. }) => (
+                crate::pcurve_cache::ChartIncidence::EllipticCylinder,
+                "the carrier's points are not on the elliptic cylinder's wall",
             ),
             (_, Surface::Plane { .. }) => (
                 crate::pcurve_cache::ChartIncidence::Plane,
@@ -17201,7 +17410,10 @@ fn spiric_chart_pcurve<T: Decide>(
             )?;
             Ok(spiric(wall(u0)))
         }
-        Surface::Cylinder { .. } | Surface::Cone { .. } | Surface::Sphere { .. } => {
+        Surface::Cylinder { .. }
+        | Surface::EllipticCylinder { .. }
+        | Surface::Cone { .. }
+        | Surface::Sphere { .. } => {
             let verdict = spiric_off_own_chart(
                 "a spiric oval is an irreducible quartic, and every planar curve on a \
                  cylinder, cone or sphere is a conic",

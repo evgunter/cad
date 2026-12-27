@@ -59,12 +59,16 @@ mod fixture;
 // one is not, because its subject is `serde_json`.
 mod wire;
 
+#[path = "a_bell_on_a_rod_interval.rs"]
+mod a_bell_on_a_rod_interval;
 #[path = "a_blend_refusal_names_its_edge.rs"]
 mod a_blend_refusal_names_its_edge;
 #[path = "a_blends_remedy_is_one_that_works.rs"]
 mod a_blends_remedy_is_one_that_works;
 #[path = "a_blends_remedy_reviewed.rs"]
 mod a_blends_remedy_reviewed;
+#[path = "a_block_beside_a_rod_interval.rs"]
+mod a_block_beside_a_rod_interval;
 #[path = "a_bore_taken_alone_is_smooth_at_its_seams_interval.rs"]
 mod a_bore_taken_alone_is_smooth_at_its_seams_interval;
 #[path = "a_boxed_lofts_copies_census_as_at_the_nominal.rs"]
@@ -465,6 +469,10 @@ mod rv_matehead_probes;
 mod a_body_cut_twice_certifies_over_its_box;
 #[path = "a_boxed_rectangle_certifies_over_its_box.rs"]
 mod a_boxed_rectangle_certifies_over_its_box;
+#[path = "a_cut_whose_seam_pairs_draw_equal_certifies_over_a_box.rs"]
+mod a_cut_whose_seam_pairs_draw_equal_certifies_over_a_box;
+#[path = "a_groove_that_moves_parts_a_merged_face_over_its_box.rs"]
+mod a_groove_that_moves_parts_a_merged_face_over_its_box;
 #[path = "a_hole_that_moves_or_grows_certifies_once_the_plate_is_cut.rs"]
 mod a_hole_that_moves_or_grows_certifies_once_the_plate_is_cut;
 #[path = "a_pipe_unions_with_its_elbow.rs"]

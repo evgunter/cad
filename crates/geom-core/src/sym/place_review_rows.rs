@@ -1,5 +1,5 @@
 //! Reviewer rows for the place node ([`Numbered::Place`](super::Numbered::Place),
-//! [`Real::from_place`]): each of the read door's two methods alone, a
+//! [`Real::from_place`]): each of the read door's first two methods alone, a
 //! place the session did not mint, a `select` whose decision is a place,
 //! the point reading, each scalar's own step, and the door's sign against
 //! members' own.

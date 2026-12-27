@@ -330,3 +330,23 @@ fn a_parabolas_edge_that_ends_a_rounding_off_a_knot_reads_back() {
         round_trips(&format!("common, from {from}"), &common(&cone, &wall));
     }
 }
+
+/// The ball cuts the cone in two solids, its tip and its base. The base's
+/// wall lies on the cone whose apex is the tip's corner, and the import asks
+/// which side of the base that corner lies. Red with a ray from there set
+/// aside for its roots of the wall's cone, both of which are where it starts.
+/// The volume is not measured, which would double what the row costs.
+#[test]
+fn a_cone_severed_by_a_ball_reads_back() {
+    let cone = turned(&[(0.0, 0.0), (1.36896178375786, 0.0), (0.0, 1.7097534199279)]);
+    let centre = Vec3::new(0.266892528445456, 1.05064350044878, 0.0707764926632415);
+    let ball = at_rest(&ts::ball_poled_y(0.669178535762082, centre, tol()));
+    let native = less(&cone, &ball);
+    assert_eq!(native.solids().count(), 2, "a tip and a base");
+    let Ok(StepImport::Solid { body, .. }) =
+        import_step(written(&native), &ImportOptions::default(), tol())
+    else {
+        panic!("the severed cone imports");
+    };
+    assert_eq!(arena_census(&body), arena_census(&native), "census");
+}
