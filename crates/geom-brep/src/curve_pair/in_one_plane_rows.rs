@@ -1433,11 +1433,8 @@ fn ends_at(m: &Meeting<Interval>, [on_a, on_b]: [SpanEnd; 2]) -> bool {
 ///
 /// Red where the ends are read against each other, as each pair is with its
 /// vertices unsaid: `CarrierRead::Gap` escalates.
-///
-/// *Not yet*: over these boxes the chord's two roots with its arc are wider than the
-/// band, and the loop refuses on the gap at them
-/// (`work/ovoid/a-boxed-corners-own-root-could-be-excused-by-the-depth-of-its-lobe.md`).
-/// Drawn in plain numbers it is its vertices alone.
+/// Red too where the arc's ends are read from the numbers and not as they are said to
+/// stand ([`SketchSpan::landing_within`]), its radius being a box.
 #[test]
 fn an_end_of_each_that_is_one_vertex_is_a_meeting_unread() {
     use SpanEnd::{Start, Stop};
@@ -1450,14 +1447,14 @@ fn an_end_of_each_that_is_one_vertex_is_a_meeting_unread() {
         Point2::new(boxed(-1.0), zero),
         Point2::new(boxed(1.0), zero),
     );
-    let chord = boxed_line(west, [1.0, 0.0], boxed(2.0), east);
+    let chord = boxed_line(west, [1.0, 0.0], boxed(2.0), east).landing_within([0, 0]);
     let round = |a, b| {
         let arc = Arc2 {
             centre: Point2::new(zero, zero),
             radius: boxed(1.0),
             sweep: Interval::from_f64(PI),
         };
-        SketchSpan::arc(a, b, arc).unwrap()
+        SketchSpan::arc(a, b, arc).unwrap().landing_within([1, 2])
     };
     for (label, [a, b], vertices) in [
         ("corner", [floor, wall], &[(Stop, Start)][..]),
@@ -1479,10 +1476,6 @@ fn an_end_of_each_that_is_one_vertex_is_a_meeting_unread() {
                 "{label}, unsaid: {unsaid:?}"
             );
             let met = pair.sharing(vertices, band()).meet(band());
-            if label == "chord and arc" {
-                assert!(refuses_a_wide_root(&met), "{label}: {met:?}");
-                continue;
-            }
             let met = met.unwrap_or_else(|e| panic!("{label}: {:?}", e.fault));
             let said = |m| vertices.iter().any(|&(a, b)| ends_at(m, [a, b]));
             assert!(
@@ -2904,6 +2897,131 @@ fn a_far_part_is_read_against_the_near_part_of_the_other_leg() {
             let up = Some(Vec3::unit_z());
             let got = super::beside::parted_past_ends(&a, &b, ends, up, PARTED_VISITS, band());
             assert!(!got, "{label}: read as their shared ends alone");
+        }
+    }
+}
+
+/// The unit circle's arc of a radian up to its lowest longitude, its radius known to a
+/// hundredth, its last vertex `off` zeros outside it; and a line of 2 m from that vertex,
+/// back into the circle at `turn` from the arc.
+fn an_arc_and_a_line_back(off: f64, turn: f64) -> [SketchSpan<Interval>; 2] {
+    let i = Interval::from_f64;
+    let v = Point2::new(i(1.0 + off * band().zero()), i(0.0));
+    let radius = Interval::from_bounds(0.99, 1.01);
+    let arc = Arc2 {
+        centre: Point2::new(i(0.0), i(0.0)),
+        radius,
+        sweep: i(1.0),
+    };
+    let a = Point2::new(
+        radius * i(1.0_f64.cos()),
+        i(0.0) - radius * i(1.0_f64.sin()),
+    );
+    let d = [-turn.sin(), -turn.cos()];
+    let end = Point2::new(v.x + i(2.0 * d[0]), v.y + i(2.0 * d[1]));
+    [
+        SketchSpan::arc(a, v, arc).unwrap(),
+        boxed_line(v, d, i(2.0), end).landing_within([0, 0]),
+    ]
+}
+
+/// **A corner over a box is its vertex alone by what the caller says of its ends, and
+/// what it says is its own to hold** ([`SketchSpan::landing_within`]). The arc's end is
+/// said to be two zeros from the vertex. Where it is, the corner is excused; told
+/// nothing, the reader leaves it open.
+///
+/// **Where it is fifty, that is a false clear**: at the middle of the box the line
+/// crosses the arc past the escalation of the vertex, and nothing is named. Said as it
+/// is, nothing is excused. So the figure bears weight, and no reading stands behind it.
+#[test]
+fn a_boxed_corner_is_excused_by_what_is_said_of_its_ends() {
+    let alone = |[arc, line]: [SketchSpan<Interval>; 2]| {
+        let joint = [(SpanEnd::Stop, SpanEnd::Start)];
+        let pair = InOnePlane::in_sketch(arc, line);
+        only_vertices(&pair.sharing(&joint, band()).meet(band()), &joint)
+    };
+    for turn in [1.0, 1.5] {
+        let said = |off, zeros| {
+            let [arc, line] = an_arc_and_a_line_back(off, turn);
+            alone([arc.landing_within(zeros), line])
+        };
+        assert!(!alone(an_arc_and_a_line_back(0.0, turn)), "{turn}: unsaid");
+        assert!(said(0.0, [1, 2]), "{turn}: on its arc, and said so");
+        assert!(
+            said(50.0, [1, 2]),
+            "{turn}: premise, the false figure is taken"
+        );
+        assert!(!said(50.0, [0, 50]), "{turn}: off its arc, and said so");
+        // The line's crossing at the middle of the box, `h` below the vertex.
+        let off = 50.0 * band().zero();
+        let h = off / turn.tan();
+        assert!(
+            h.hypot(off) > band().escalate(),
+            "premise: past the escalation"
+        );
+    }
+}
+
+/// **Both of a line's roots at a smooth joint are the joint, and only where both are
+/// there**: a line on from an arc of a circle or an ellipse, in the sizes that a sketch
+/// has and known to a hundredth, and arcs of some tens of zeros, which the line cuts
+/// again past the escalation of the joint.
+///
+/// Red where one root at the joint is taken for the two, and where none is.
+#[test]
+fn a_boxed_smooth_joint_is_one_place_and_a_second_crossing_is_not() {
+    let i = Interval::from_f64;
+    let joint = [(SpanEnd::Stop, SpanEnd::Start)];
+    let zero = band().zero();
+    for ratio in [1.0, 0.5] {
+        // The arc ends at the origin, its centre above, on its way along the first axis.
+        let alone = |size: f64, wide: f64, d: [f64; 2], long: f64| {
+            let u = Interval::from_bounds(size - wide, size + wide);
+            let v = u * i(ratio);
+            let (centre, o) = (Point2::new(i(0.0), v), Point2::new(i(0.0), i(0.0)));
+            let (a, sweep) = (Point2::new(i(0.0) - u, v), i(core::f64::consts::FRAC_PI_2));
+            let host = if ratio == 1.0 {
+                SketchSpan::arc(
+                    a,
+                    o,
+                    Arc2 {
+                        centre,
+                        radius: u,
+                        sweep,
+                    },
+                )
+            } else {
+                SketchSpan::ellipse(
+                    a,
+                    o,
+                    Ellipse2 {
+                        centre,
+                        principal: UnitVec2::exact_x(),
+                        semi_u: u,
+                        semi_v: v,
+                        sweep,
+                    },
+                )
+            };
+            let end = Point2::new(i(long * d[0]), i(long * d[1]));
+            let line = boxed_line(o, d, i(long), end).landing_within([0, 0]);
+            let host = host.unwrap().landing_within([1, 2]);
+            only_vertices(
+                &InOnePlane::in_sketch(host, line)
+                    .sharing(&joint, band())
+                    .meet(band()),
+                &joint,
+            )
+        };
+        assert!(alone(1.0, 0.01, [1.0, 0.0], 2.0), "{ratio}: smooth");
+        // Back into the arc, which it crosses 0.8 of its first size along.
+        let long = 1.0_f64.hypot(0.5 * ratio);
+        let back = [-1.0 / long, 0.5 * ratio / long];
+        for size in [30.0, 100.0] {
+            assert!(
+                !alone(size * zero, 0.0, back, 1.0),
+                "{ratio}: crosses again, of {size} zeros"
+            );
         }
     }
 }
