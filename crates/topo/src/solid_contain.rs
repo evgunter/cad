@@ -1226,7 +1226,7 @@ impl<T: geom_brep::ScalarLanes> BallRegion<T> {
     /// # Errors
     ///
     /// As [`SphereFaceRegion::contains`].
-    fn contains(&self, p: Point3<T>, band: Band) -> Result<Option<bool>, RegionRefusal> {
+    pub(crate) fn contains(&self, p: Point3<T>, band: Band) -> Result<Option<bool>, RegionRefusal> {
         match self {
             Self::Sphere(region) => region.contains(p, band),
             Self::Spheroid(region) => region.contains(p, band),
@@ -1240,6 +1240,27 @@ impl<T: geom_brep::ScalarLanes> BallRegion<T> {
             Self::Spheroid(region) => region.aim(),
         }
     }
+}
+
+/// `face`'s region on its own sphere or spheroid.
+///
+/// # Errors
+///
+/// As [`sphere_face_region`]'s and [`spheroid_face_region_as`]'s.
+pub(crate) fn ball_region<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+) -> Result<Option<BallRegion<T>>, PointInSolidError> {
+    let surface = body
+        .proven_face(face)
+        .surface()
+        .map_err(|_| PointInSolidError::PendingFace { face })?;
+    Ok(match surface {
+        geom::Surface::Spheroid { .. } => {
+            spheroid_face_region_as::<AsStored, T>(body, face)?.map(BallRegion::Spheroid)
+        }
+        _ => sphere_face_region(body, face)?.map(BallRegion::Sphere),
+    })
 }
 
 /// The representative of `face`'s sphere-surface face group when that
@@ -1310,13 +1331,7 @@ fn ball_geo<T: geom_brep::ScalarLanes>(
             sense: proven(&body.faces, representative, EntityId::Face).sense,
         });
     }
-    let region = match ball {
-        Ball::Sphere { .. } => sphere_face_region(body, face)?.map(BallRegion::Sphere),
-        Ball::Spheroid { .. } => {
-            spheroid_face_region_as::<AsStored, T>(body, face)?.map(BallRegion::Spheroid)
-        }
-    };
-    match region {
+    match ball_region(body, face)? {
         Some(region) => Ok(FaceGeo::SpherePatch {
             ball,
             region,

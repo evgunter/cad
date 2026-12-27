@@ -1714,9 +1714,9 @@ fn part_mid_slit<T: Decide + crate::props::AtRestPolicy>(
     Ok(())
 }
 
-/// **Whether the chart's pole of `face`'s sphere lies beyond `part`**:
-/// beyond one of its circles (each edge of `part` in `section` on a
-/// circle), on the far side of the circle's plane from `other`, the
+/// **Whether the chart's pole of `face`'s sphere or spheroid lies beyond
+/// `part`**: beyond one of its circles (each edge of `part` in `section` on a
+/// circle, or on an ellipse of a spheroid), on the far side of the circle's plane from `other`, the
 /// rest of the face's loop. The face lies on `other`'s side of each of
 /// `part`'s circles, which it does not cross, so a pole beyond one lies
 /// in the region that circle cuts off the face.
@@ -1733,18 +1733,21 @@ fn pole_beyond<T: Decide>(
     section: &BTreeSet<EdgeKey>,
     band: Band,
 ) -> Result<bool, BooleanError> {
-    let &geom::Surface::Sphere { frame, radius, .. } = body.proven_face(face).expect_described()
-    else {
-        return Err(BooleanError::JoinDesync {
-            what: "a chart cut's face is not on a sphere",
-        });
+    let (frame, polar) = match *body.proven_face(face).expect_described() {
+        geom::Surface::Sphere { frame, radius } => (frame, radius.get()),
+        geom::Surface::Spheroid { frame, radii } => (frame, radii.polar_radius()),
+        _ => {
+            return Err(BooleanError::JoinDesync {
+                what: "a chart cut's face is on no sphere and no spheroid",
+            });
+        }
     };
     // Either pole serves: the face holds no edge of its own boundary
     // here, so its chart's seam, which joins the two poles, lies outside
     // it, both poles beyond one loop. Where neither part reads the pole
     // beyond it, `part_cut` answers [`BooleanError::CutOutlineUndecided`],
     // and a crossings-path cut-in leaves the op uncut.
-    let pole = frame.origin() + frame.axis() * radius.get();
+    let pole = frame.origin() + frame.axis() * polar;
     let Some(&first) = other.first() else {
         return Err(BooleanError::JoinDesync {
             what: "a chart cut's piece parts its loop with nothing on one side",
@@ -1767,16 +1770,19 @@ fn pole_beyond<T: Decide>(
         if !section.contains(&e) {
             continue;
         }
-        let Some(geom::Curve3::Circle(circle)) = body
+        let Some(carrier) = body
             .edge(e)
             .and_then(|view| view.certified())
             .map(|c| c.carrier().clone())
         else {
             continue;
         };
+        let Some(section) = carrier.conic() else {
+            continue;
+        };
         let (at, normal) = (
             body.resolve_vertex_point(half(body, h).start, crate::live::Proven),
-            circle.axis(),
+            section.axis(),
         );
         match (side(inside, at, normal), side(pole, at, normal)) {
             (Ok(Sign::Positive), Ok(Sign::Negative)) | (Ok(Sign::Negative), Ok(Sign::Positive)) => {

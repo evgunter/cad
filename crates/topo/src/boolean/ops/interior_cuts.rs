@@ -17,7 +17,9 @@
 //! Against a torus, a cylinder or a cone it is the march's one loop, and
 //! the cut runs along the meridian through the sum of its carrier's net's
 //! points about the sphere's centre, where the cut-in reads the loop off
-//! its tube ([`super::CutSection::Loop`]). A pair with no
+//! its tube ([`super::CutSection::Loop`]). A face on a spheroid is cut
+//! so across a plane's section alone, read on the sphere that
+//! [`geom::ToSphere`] maps it to. A pair with no
 //! sphere face (two tori, a torus and a cylinder) takes no cut: a torus or
 //! cylinder face is not simply connected, so a cut of it need not glue
 //! back, and the cut-in reads only a sphere's meridians, so it cuts no
@@ -122,7 +124,10 @@ pub(super) fn cut_ins<T: Decide + AtRestPolicy>(
             (Operand::A, p.a_face, sa, (p.b_face, sb)),
             (Operand::B, p.b_face, sb, (p.a_face, sa)),
         ] {
-            if !matches!(x, geom::Surface::Sphere { .. }) {
+            if !matches!(
+                x,
+                geom::Surface::Sphere { .. } | geom::Surface::Spheroid { .. }
+            ) {
                 continue;
             }
             // question-mark: not-a-search — cut_in over every refusing pair; each pair's sphere
@@ -140,9 +145,10 @@ pub(super) fn cut_ins<T: Decide + AtRestPolicy>(
     Ok((!out.is_empty()).then_some(out))
 }
 
-/// The cut-in of `operand`'s `face` on the sphere `x` across its section
-/// with `y`, the partner's face and surface; `None` for a plane the ball is not read crossing, or a loop
-/// [`loop_cut_in`] does not read.
+/// The cut-in of `operand`'s `face` on the sphere or spheroid `x` across its section
+/// with `y`, the partner's face and surface; `None` for a plane the ball is not read crossing, a loop
+/// [`loop_cut_in`] does not read, or a spheroid's section with a curved
+/// partner.
 fn cut_in<T: Decide + AtRestPolicy>(
     (operand, face): (Operand, FaceKey),
     x: &geom::Surface<T>,
@@ -150,8 +156,12 @@ fn cut_in<T: Decide + AtRestPolicy>(
     sections: &SectionTable<T>,
     band: Band,
 ) -> Result<Option<SphereCutIn<T>>, BooleanError> {
-    let &geom::Surface::Sphere { frame, radius } = x else {
-        return Ok(None);
+    let (frame, radius) = match (x, y) {
+        (&geom::Surface::Sphere { frame, radius }, _) => (frame, radius),
+        (&geom::Surface::Spheroid { frame, radii }, &geom::Surface::Plane { frame: plane }) => {
+            return super::plane_cut_of_spheroid((operand, face), frame, radii, plane, band);
+        }
+        _ => return Ok(None),
     };
     let center = frame.origin();
     Ok(match y {
@@ -387,12 +397,14 @@ pub(super) fn closing_meridians<T: Decide + AtRestPolicy>(
             Operand::A => (a, b),
             Operand::B => (b, a),
         };
-        let &geom::Surface::Sphere { frame, radius } =
-            holder.proven_face(cut.face).expect_described()
-        else {
-            return Err(BooleanError::ClassificationInvariant {
-                what: "cut-in: the cut face is not on a sphere",
-            });
+        let (frame, radius) = match *holder.proven_face(cut.face).expect_described() {
+            geom::Surface::Sphere { frame, radius } => (frame, Some(radius)),
+            geom::Surface::Spheroid { frame, .. } => (frame, None),
+            _ => {
+                return Err(BooleanError::ClassificationInvariant {
+                    what: "cut-in: the cut face is on no sphere and no spheroid",
+                });
+            }
         };
         let (center, axis) = (frame.origin(), frame.axis().normalize());
         // Each first-pass section's plane on the face, by a point of it
@@ -404,12 +416,15 @@ pub(super) fn closing_meridians<T: Decide + AtRestPolicy>(
                 Operand::B if fb == cut.face => fa,
                 _ => continue,
             };
-            let (at, normal) = match *partner.proven_face(other).expect_described() {
-                geom::Surface::Plane { frame: plane } => (plane.origin(), plane.axis()),
-                geom::Surface::Sphere {
-                    frame: partner_frame,
-                    radius: partner_radius,
-                } => {
+            let (at, normal) = match (partner.proven_face(other).expect_described(), radius) {
+                (&geom::Surface::Plane { frame: plane }, _) => (plane.origin(), plane.axis()),
+                (
+                    &geom::Surface::Sphere {
+                        frame: partner_frame,
+                        radius: partner_radius,
+                    },
+                    Some(radius),
+                ) => {
                     // The radical plane, square to the centre line.
                     let line = partner_frame.origin() - center;
                     let d2 = line.dot(line);
