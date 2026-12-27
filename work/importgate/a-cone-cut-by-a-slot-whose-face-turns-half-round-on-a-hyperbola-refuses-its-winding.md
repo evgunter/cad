@@ -29,11 +29,27 @@ it names is bounded by the hyperbola from `(0, 1, −1.3)` to `(0, 1, 1.3)`, by
 two rulings and by arcs of circles and of a second plane's hyperbolas. The ends
 of that hyperbola stand at opposite azimuths, exactly half a turn apart.
 
-Not established: that the half turn is the cause. No tube of a random draw
-(150 at each of ε 1e-9 and 1e-6, on any slant, moved, and cut by a slot or a
-bore) refuses for this. The bodies whose cut is an ellipse come back with the
-same block cut from them.
+## The cause
+
+The half turn has nothing to do with it. The slot cuts the hyperbola into
+pieces, and the export writes each piece as an edge with its own vertices on
+the whole hyperbola's spline, which STEP allows. Import gives an edge on a
+spline the spline's whole domain as its interval (`endpoint_params`, the
+`Nurbs` arm, `crates/step-import/src/geometry.rs`), whatever its vertices are.
+The build cuts the print at its vertices (`between_vertices` in `build.rs`),
+but the singularity pass runs before it and reads the interval as it stands. So
+three edges of the face each run the whole curve, the loop jumps 1.3 m from the
+end of one edge to the start of the next, and `walk_loop` rightly certifies no
+winding for it.
+
+With the interval that this pass reads cut at the vertices' feet, the winding
+reads, and the body stops at the next reader of the same interval:
+`plane_section` asks the whole printed hyperbola to lie on the arc built
+between the edge's ends.
+
+The kernel's reading of the winding is right and needs no change.
 
 ## Done when
 
-The cause is known, and the body comes back.
+An edge whose vertices stand inside its spline is read between them by every
+reader before the build as well, and the body comes back.
