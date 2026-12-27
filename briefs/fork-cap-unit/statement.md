@@ -60,3 +60,11 @@ From `stepcost/REPORT.md` and `caps.md` on `origin/scalar/what-a-step-costs` (re
 
 The report that `designer.md` §5 asks for, 150 lines at most, readable without the
 measurement's own words ("warm", "margin", "charged" and the like want a definition).
+
+## Correction to the facts, 2026-12-27 07:03Z
+
+The memo figures for `sweep` were taken over the wrong set of questions. For "all but 8 of
+48,136" read all but 6 of 20,115. For "2.2 times the work over one suite" read 2.5. The
+largest overcharge of one question is 34 times; the 28 of the heaviest body stands, and so
+does each conclusion. The 3.27 million questions that agree today take in those inside
+others; under no other, there are 1.04 million, and they agree too.
