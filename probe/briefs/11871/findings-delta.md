@@ -101,3 +101,61 @@ No MAJOR. 870 wedges: 248 boxes part from a member under the old rule, 0 now; 86
 N1 on 9e410979710 is a NOTE: the argument was wrong, and no pose was found where it bites. Left: `turn_over` takes a Zero with no bound at
 all (before this PR; a row); the new `disc_loop` is still to be driven once its sha is known. The proof needs the conic to be a section of
 that surface, so a torus and a spline face stay refused.
+
+---
+
+# The last step: the new `disc_loop`, 2026-12-27 19:48Z
+
+Decision: nothing blocks. The row stays as it is, and the body says what it cannot see and that no nearly flat cone was gained.
+
+# PR 11871, last step: the new `disc_loop` at 48fa9d85114
+
+**It never gave another answer than main's, never refused where main answers, and never parted a box from a member. No finding blocks the merge.** This took longer than your 30 minutes, mostly waiting for the lock.
+
+I compiled a copy of main's `disc_loop` (df451704e1a) into the same test build, so both forms read the same bodies. Bands came from `seamless_round_band_in`. Each was read four ways: both senses, and either rim as the ring. Everything ran at the default ε of 1e-9.
+
+## Against main, at `f64`
+
+DEMONSTRATED, sure.
+
+| | bodies built | readings | same answer | both refuse | any difference |
+|---|---|---|---|---|---|
+| cone, opening nappe | 840 of 1000 | 3360 | 2484 | 876 | **0** |
+| cone, mirror nappe | 861 of 1000 | 3444 | 2588 | 856 | **0** |
+| sphere | 929 of 1000 | 3716 | 3716 | 0 | **0** |
+| cylinder | 1000 of 1000 | 4000 | 4000 | 0 | **0** |
+| ellipses, `cone_band_cut_askew` | 839 of 1500 | 3356 | 2476 | 880 | **0** |
+
+The draws include cone slopes from 1e-3 to 1e9 (1e-2 to 1e7 for the ellipses), specks and near-great circles on a sphere, rims a relative 1e-6 apart, and the surface's frame turned over.
+
+**A correction to my last report.** I expected the new form to answer on nearly flat cones where main refuses. That did not happen once: wherever the new form answered, main did too.
+
+## Box against members
+
+DEMONSTRATED, sure. 235 symbolic boxes with relative half-widths from 1e-9 to 0.2, varying the size or either rim's height. Each was held against five `f64` members (both ends, the middle, two drawn), which gives 4700 comparisons for each form.
+
+| | alike | box open | parts |
+|---|---|---|---|
+| new form | 4560 | 140 | **0** |
+| main's form | 4190 | 510 | **0** |
+
+- The new form leaves fewer boxes open, all of the gain on cones.
+- "Alike" means the answer plus every verdict's name and sign and every escalation's name, in order. I did not compare marks or roles. The same holds for my earlier hunts.
+
+## Your claim about the bound from below
+
+**Supported, not proven** (likely). I levered main's reading at the bound from below on the same 17,876 readings. It never refused where main answered. The bodies that would test it hardest do not build: 71 of 1000 sphere bands and 661 of 1500 ellipses were refused by the fixture. I did not sort those refusals by cause, so I cannot confirm that `WedgeRead` or transversality is always the reason.
+
+## What your rows leave out
+
+- **Box widths** (MINOR, sure). `a_box_reads_a_closed_rims_side_as_its_members` uses a half-width of 0.05ε, at plain `Interval`. That is the size where a box and its members can hardly differ. Wide boxes need a `Sym` session. Mine go to 0.2 and pass, so this is a gap in the row and not in the code.
+- **Kinds** (NOTE, sure). The box row has no mirror nappe, no cylinder, and only one rim as the ring. The 8,000 drawn conics do cover both nappes and the cylinder, but not on built bodies.
+- Your three rows pass here. I read the new doc on `disc_loop`: its argument is the one I checked, and it says why a torus and a spline stay refused.
+
+## Not run
+
+- Ellipses on a built cylinder, on a mirror-nappe body, or in a box.
+- The plane arm of `disc_loop`. By reading, its new product equals the old one (sure).
+- Bodies moved off the z axis, document drives, and any other ε.
+
+Nothing was pushed or posted. The probe is `/home/user/rv-11871/crates/topo/src/rv11871_disc.rs`, uncommitted, beside small test hooks in `slit.rs`, `boolean/mod.rs`, `lib.rs` and `reach.rs`.
