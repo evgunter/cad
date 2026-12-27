@@ -40,8 +40,8 @@
 //!   sweeps. The backstop's two classes — its reach boxes over
 //!   `face_reach` and its instance extents — read the same direction
 //!   through the same door (`census::Candidates::class`); they are
-//!   built from `face_reach`, not from these constructors, so the
-//!   gate's reader markers do not stand at them. Pass 2′'s curved-edge class
+//!   built from `face_reach`, not from these constructors, so no
+//!   reader marker stands at them. Pass 2′'s curved-edge class
 //!   (`census::Trees::curved`: [`edge_box`] of each curved edge, a
 //!   spline's control hull) reads the same direction: a loose box
 //!   admits a vertex to `census::curved::may_rest_on`, whose walk passes
@@ -195,7 +195,7 @@
 //!   levered over: a bigger ball REFUSES more, and a face with no cover
 //!   refuses its pair (`PairUnread::Extent`). Two splines' nets are
 //!   compared whole, over no ball.
-//! - the tangent witness's span (`boolean::witness_span`, each face's
+//! - the tangent witness's span (`touch_at_rest::witness_span`, each face's
 //!   cover's range along the line) bounds the overlap the glue door and
 //!   the at-rest confirm read the line over: a bigger range admits a
 //!   pair to the exact line reading (more exact work), and lengthens
@@ -233,14 +233,15 @@
 //!
 //! So nothing here may say "loose is free" about a BOX. It is a claim
 //! about a door, and the door has to be named. The doors are not
-//! recited here: `scripts/gates/cover-kind-match.sh` finds every
-//! reference to a public door of this module or of [`crate::cover`], in
-//! every crate and a point-free one included, and requires a marker at
-//! it, `// cover-reader: DIRECTION — ARGUMENT` on its line or above it in
-//! the same statement, with the direction it reads looseness in and the
-//! argument for it. A new reader lands with its marker, so no door lands
-//! unargued. **The direction is recited, not computed**; that gap is
-//! `S234` and has an owner rather than a disclosure.
+//! recited here: a reader of a public door of this module or of
+//! [`crate::cover`] says at its own site what a region looser than the
+//! entity does there, `// cover-reader: DIRECTION — ARGUMENT`. It
+//! `prunes` (costs work, never an answer), `refuses` (more, and never
+//! grants wrongly), `examines` (sends more to an exact reading) or is
+//! `two-sided` (either way is another answer); at a `namesake` the name
+//! is another item's. No gate asks for the comment: a new reader's is
+//! looked for in review. **The direction is recited, not computed**
+//! (`S234`).
 //!
 //! [`sweep_pad`] is the band's own tolerance, sized so the padding can
 //! never lose an accepted pair at the sweep's door (its derivation
@@ -293,14 +294,19 @@ use crate::entity::{EdgeKey, FaceKey};
 /// Each term is a geometric tolerance of the run's band; none charges
 /// float rounding (`[simple.conditioned]`).
 ///
+/// **For proposing pairs, and not for showing two things apart.** A new test of
+/// whether two faces are apart takes off what the faces themselves can be off by
+/// ([`crate::census::face_own_error`]) and not this pad, which makes it refuse
+/// two that are clear (`docs/DESIGN.md`, `[verdicts.apart]`).
+///
 /// The sum is deliberately generous, and what that buys differs by
 /// door (module docs). At the sweep's it only admits more candidate
 /// pairs and never changes an answer (the differential suite pins
 /// that). At `Separation`'s and at `boolean::ops`'s fallback it can
 /// only make a certificate harder to obtain, never wrongly grant one
 /// — the same direction, but a cost rather than a free one. The depth
-/// gap (`census::depth_gap`) takes it off each face too, and through it
-/// the census's arm 1 and the clearance engine's root reading
+/// gap (`census::depth_gap`) takes it off each face of the clearance engine's
+/// root reading too
 /// (`clearance`'s `parted_in_depth`, so the embedding certificate):
 /// there a smaller pad parts faces a larger one would not.
 pub(crate) fn sweep_pad(band: Band) -> f64 {
@@ -1585,10 +1591,10 @@ pub(crate) mod tests {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
                 radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
-            Surface::Cone {
-                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                slope: geom::ConeSlope::fixture_half_angle(0.5),
-            },
+            Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                geom::ConeSlope::fixture_half_angle(0.5),
+            )),
             Surface::Torus {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
                 ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
@@ -1937,10 +1943,10 @@ pub(crate) mod tests {
         z1: f64,
     ) -> (Body<f64>, FaceKey) {
         let (mut body, face) = revolved_wall(&|z| z * alpha.tan(), u0, u1, z0, z1);
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(alpha),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(alpha),
+        ));
         relabel(&mut body, face, cone);
         // The cone arm reads the wall's stored lift.
         crate::pcurves::mint_pcurves_of(&mut body, &[face], Tol::witness()).unwrap();

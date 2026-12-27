@@ -944,6 +944,9 @@ tiers".
   (`work/scalar/the-search-for-a-loops-point-misses-pockets-and-moves-with-the-first-edge.md`),
   and on a spline face it misses one in some loops of over a thousand edges
   (`work/scalar/the-search-for-a-spline-faces-point-is-not-proved-to-find-one.md`).
+  Nor is it proved that such a point on a spline face is clear of the ε
+  that an iso edge's image may be drawn past its own end or short of it
+  (`work/scalar/an-iso-images-meets-are-not-held-clear-of-the-point.md`).
 
 **Validity tiers.** `[topology.tiers]` Each tier is what a body at it
 promises, and holds the tier before it.
@@ -1570,6 +1573,8 @@ suits the slot. How variables are stored is
 - *Spaces:* `Space`, a coordinate system ([placement.spaces]).
 - *Text:* `Text`, a string; and `Font`, the font file that it is drawn
   with ([variables.text]).
+- *Threads:* `ThreadTable`, a table of standard threads; and
+  `ThreadSize`, one thread of it ([variables.threads]).
 - *Selections* of a shape: one cell of a body (`Face`, `Edge`,
   `Vertex`), or the set of them a slot reads (`Faces`, `Edges`).
 
@@ -1580,7 +1585,9 @@ a body (a source, a pick), or as an output of an operation. A `Length`,
 an `Angle` or a `Scalar` that one profile's steps read may instead be
 **sketched**: drawn, and fixed by that profile's relations ([sketches]).
 Poses are only defined, spaces only minted, and a `Text` only free. A
-`Font` is free, or is read from another document ([variables.elsewhere]).
+`Font` and a `ThreadTable` are each free, or read from another document
+([variables.elsewhere]). A `ThreadSize` is defined, as a row of a table or
+by a diameter and a pitch, and an `Expr` reads its lengths.
 
 **A value from another document.** `[variables.elsewhere]` What many
 documents share is stated once, in a document of its own, and the others
@@ -1589,7 +1596,7 @@ another document, by a `DocRef` and under its pin ([assemblies.pins]). So
 an edit there changes nothing here until the pin is moved, which is a
 recorded edit. The value read is one that means the same wherever it is
 read, so a pose or a selection is not one, and a body comes through an
-instance. *Today's kinds* are a `Font` and a row of a table of threads.
+instance. *Today's kinds* are a `Font` and a `ThreadTable`.
 The program ships some such documents, the standard tables among them,
 and a document that reads one builds without a folder. *Not yet*
 (`work/newverbs/a-word-cannot-be-engraved-or-embossed.md`,
@@ -1614,6 +1621,19 @@ Turing-complete stays out of a document ([recipe]).
 A letter's outline is built as the font states it and never fitted
 ([surfaces]). *Not yet*
 (`work/newverbs/a-word-cannot-be-engraved-or-embossed.md`).
+
+**Threads.** `[variables.threads]` A thread's size refers to a table, and
+the table's numbers stand there and nowhere else in the document. So M6
+becomes M8 by one edit, and every length that follows from the size
+follows it. A document holds its table, as it holds its font, or reads
+one from another document. A size is a row of the table by its name, or a
+diameter and a pitch written out, for which the table still gives
+whatever it lists by pitch. A formula reads a size's lengths and never
+copies them. A name that the table does not have refuses, by name.
+
+*Today's means* is a table for each standard, which names the source of
+its numbers. *Not yet*
+(`work/newverbs/a-thread-is-written-by-its-standard-size.md`).
 
 **No dimensioned literal.** `[variables.literals]` A dimensioned literal
 stands nowhere, neither in a slot nor inside a formula, because a

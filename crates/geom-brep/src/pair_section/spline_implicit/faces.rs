@@ -302,11 +302,11 @@ impl Ends {
             },
             // Along a ruling, away from the apex or toward it, a face ends
             // at an edge unless it ends at the apex.
-            (Surface::Cone { frame, slope }, FaceEnds::Axial(z)) => Self {
-                origin: frame.origin(),
-                dirs: [frame.axis(), zero, zero],
+            (Surface::Cone(cone), FaceEnds::Axial(z)) => Self {
+                origin: cone.apex(),
+                dirs: [cone.axis(), zero, zero],
                 ends: both(0, z, 0.0, &|h| {
-                    Ok(positive(h.abs())?.then(|| 1.0 / slope.cos()))
+                    Ok(positive(h.abs())?.then(|| 1.0 / cone.slope().cos()))
                 })?
                 .into(),
             },
@@ -502,7 +502,12 @@ pub(in crate::pair_section) fn read(
         Some(Ok(ScrewStand::Clear)) => return FacesRead::Clear(ChartReach::default()),
         // The section is one row of the chart, which closes nowhere in it.
         Some(Ok(ScrewStand::Row { end, .. })) => {
-            return FacesRead::Clear(super::square_row::rims(end));
+            return FacesRead::Clear(super::known_lines::rims(ChartAxis::V, end));
+        }
+        // Nor does a column.
+        Some(Ok(ScrewStand::Columns(columns))) => {
+            let rims = (columns.iter()).map(|c| super::known_lines::rims(ChartAxis::U, c.end));
+            return FacesRead::Clear(rims.fold(ChartReach::default(), ChartReach::or));
         }
         Some(_) => {
             geom::surfaces::screw::screw_took_general_route(&pose.wall, "a loop inside two faces");

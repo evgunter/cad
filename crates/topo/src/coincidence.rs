@@ -33,7 +33,8 @@
 
 use geom_core::MarginDiag;
 
-use crate::boolean::{Cell, Operand};
+use crate::Cell;
+use crate::boolean::Operand;
 
 /// One cell of an operation's row.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -273,7 +274,11 @@ pub enum DecisionSite {
 /// about how the tier proved it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Discharge {
-    /// The margin was classified against the band.
+    /// The margin was classified against the band. It does not say that the
+    /// tier cannot prove it zero: where the number is a zero of the band the
+    /// tier's dearest attempt is made for a caller that keeps the proof alone
+    /// ([`geom_core::k_stats::ProofSought`]), which no row's is, so an identity
+    /// can read so over a narrow box and [`Self::Proven`] over a wide one.
     Numeric,
     /// The symbolic tier proved the margin zero.
     Proven,
@@ -281,10 +286,10 @@ pub enum Discharge {
 
 impl Discharge {
     /// How `margin`'s Zero was discharged, as its decision stamped it
-    /// ([`MarginDiag::proven`]).
+    /// ([`MarginDiag::marked_proven`]).
     #[must_use]
     pub const fn of(margin: MarginDiag) -> Self {
-        if margin.proven() {
+        if margin.marked_proven() {
             Self::Proven
         } else {
             Self::Numeric
@@ -557,4 +562,9 @@ impl<R: PartialEq> PartialEq<R> for Cited<R> {
     fn eq(&self, other: &R) -> bool {
         self.record == *other
     }
+}
+
+/// A list index as a citation's.
+pub(crate) fn index(k: usize) -> u32 {
+    u32::try_from(k).unwrap_or_else(|_| unreachable!("more than u32::MAX decisions in one op"))
 }

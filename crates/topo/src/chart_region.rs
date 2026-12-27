@@ -384,13 +384,6 @@ pub enum ChartRegionError {
         /// The chart kind that refused.
         chart: &'static str,
     },
-    /// The chart's kind has no lower stretch bound built, over any
-    /// window (a spheroid, whose `v` stretch varies with the latitude).
-    /// The faces are valid.
-    KindUnbuilt {
-        /// The chart's kind.
-        kind: geom::SurfaceKind,
-    },
     /// A face's outer loop is over one period of a channel the chart
     /// closes in, so no one period of the chart draws it, or the copies of
     /// the other face that its hull meets are not counted ([`seam_gate`]).
@@ -568,11 +561,9 @@ pub(crate) const OVERLAP_SUBJECT: &str = "how the two faces' regions overlap";
 ///
 /// The others claim every member and hold it. [`ChartRegionError::SeamBranch`],
 /// [`ChartRegionError::CarrierTilt`] and a trim decided off its face are
-/// signs decided over the box. [`ChartRegionError::ChartDivergence`],
-/// [`ChartRegionError::KindUnbuilt`] and
-/// [`ChartRegionError::NonPlanarTrim`] ask kinds and exact points, and no
-/// split of a box makes an enclosure with width a point, and
-/// [`ChartRegionError::KindUnbuilt`] asks a kind. The rest read the
+/// signs decided over the box. [`ChartRegionError::ChartDivergence`]
+/// and [`ChartRegionError::NonPlanarTrim`] ask kinds and exact points, and no
+/// split of a box makes an enclosure with width a point. The rest read the
 /// body's structure alone.
 impl ray_walk::AttemptRefusal for ChartRegionError {
     fn ending(&self) -> geom_core::k_stats::AttemptEnd {
@@ -589,7 +580,6 @@ impl ray_walk::AttemptRefusal for ChartRegionError {
             | Self::DegenerateLoop { .. }
             | Self::TrimOffFace { .. }
             | Self::ChartDivergence { .. }
-            | Self::KindUnbuilt { .. }
             | Self::NonPlanarTrim { .. }
             | Self::SeamBranch { .. }
             | Self::LoopWinds { .. }
@@ -622,7 +612,7 @@ impl ChartRegionError {
     ///   where its read is at a pose (a band-decided zero).
     /// - A limit (row 2: a reading not built, or a bound on the work):
     ///   [`Self::ChartDivergence`], [`Self::NonPlanarTrim`],
-    ///   [`Self::ArmUnbounded`], [`Self::KindUnbuilt`],
+    ///   [`Self::ArmUnbounded`],
     ///   [`Self::SeamBranch`], [`Self::LoopWinds`],
     ///   [`Self::RestOfSurface`] and both witness caps.
     /// - A limit (row 1(b): a precision limit the model controls, which no
@@ -660,7 +650,6 @@ impl ChartRegionError {
             Self::ChartDivergence { .. }
             | Self::NonPlanarTrim { .. }
             | Self::ArmUnbounded { .. }
-            | Self::KindUnbuilt { .. }
             | Self::SeamBranch { .. }
             | Self::LoopWinds { .. }
             | Self::RestOfSurface { .. }
@@ -737,12 +726,6 @@ impl ChartRegionError {
                  metred honestly — restrict the pair to a window clear of the chart's \
                  degeneracy (a pole, an apex, a fold), or read the pair on a chart that \
                  has one"
-            ),
-            Self::KindUnbuilt { kind } => write!(
-                f,
-                "chart-region: whether a face on a {} overlaps another is not read yet; the \
-                 faces are valid",
-                kind.word()
             ),
             Self::SeamBranch { .. } => write!(
                 f,
@@ -1726,21 +1709,13 @@ fn world_carrier<T: Decide>(plane_a: &Surface<T>) -> &Surface<T> {
 /// [`crate::live::FaceView::surface`], a stale face key (the caller's
 /// argument) [`ChartRegionError::Corrupt`] and a pending surface
 /// [`ChartRegionError::PendingFace`].
-///
-/// Both doors read their pair's surfaces here, so a kind with no lower
-/// stretch bound refuses here ([`ChartRegionError::KindUnbuilt`]), before
-/// anything is said of the face's loops or rows: those of a kind this
-/// module does not read are not its to advise on.
 fn face_surface<T: Decide>(body: &Body<T>, face: FaceKey) -> Result<&Surface<T>, ChartRegionError> {
     let surface = body
         .face(face)
         .ok_or(ChartRegionError::Corrupt)?
         .surface()
         .map_err(|_| ChartRegionError::PendingFace { face })?;
-    match geom_brep::unbuilt_kind(surface) {
-        Some(kind) => Err(ChartRegionError::KindUnbuilt { kind }),
-        None => Ok(surface),
-    }
+    Ok(surface)
 }
 
 /// A face's plane description as `(origin, unit normal)`; the CHART
@@ -3489,6 +3464,10 @@ fn extract_face_uv<T: Decide + Bounds>(
 ///   window reaching `π/2` reads a non-positive number and refuses,
 ///   which is the pole honestly having no azimuth extent. The polar
 ///   arm is exactly `r` at every latitude.
+/// - **Spheroid** `(a·inf|cos v|, min(a, c))`. The chart is orthogonal
+///   and its azimuth arm the sphere's of radius `a`. The meridian's
+///   speed `√(a²·sin²v + c²·cos²v)` runs between the two radii, so the
+///   lesser bounds it with no window.
 /// - **Torus** `(R − r, r)`. `|R + r·cos v| ≥ R − r` everywhere, so
 ///   this one needs no window at all, and both halves are the ring the
 ///   torus holds, decided positive past the band where it was minted
@@ -3522,40 +3501,40 @@ fn certified_arms<T: Decide + Bounds>(
         gate_arm_as(ChartRegionRead::ArmInf, arm, certified_lo(arm), band)
             .map_err(|g| g.of_chart(chart))
     };
+    // A chart whose two poles stand at `v = ±π/2`, its azimuth levered by
+    // `across` at the equator and its latitude by `along` or more.
+    let poled = |across: T, along: T, chart: &'static str| -> Result<(T, T), ChartRegionError> {
+        let v_abs = v_lo.abs().max(v_hi.abs());
+        // **`cos` is monotone only on `[0, π/2]`, and the window
+        // is not required to live there.** `v` is shifted by whole
+        // periods of `τ` by `shift_v_branch`, so a stored
+        // branch can carry `|v| > π/2`, and past `π` the cosine
+        // comes back POSITIVE — `cos 6.5 ≈ 0.977` — while the
+        // window it describes has swept the pole and the true inf
+        // is 0. Reading the bracket's top (C6 structure; the
+        // enclosure's sup under the interval scalar) and refusing
+        // outside the monotone range is the whole guard: within
+        // it, `cos v_abs ≤ cos|v|` for every `v` in the window,
+        // which is the claim the arm makes.
+        if !v_abs
+            .ends()
+            .is_some_and(|x| x.hi() <= core::f64::consts::FRAC_PI_2)
+        {
+            return Err(ChartRegionError::ArmUnbounded { chart });
+        }
+        Ok((gate(across * v_abs.cos(), chart)?, along))
+    };
     let (arm_u, arm_v) = match *surface {
         // A plane chart's coordinates ARE metres (unit u_ref frame).
         Surface::Plane { .. } => (T::one(), T::one()),
         // Azimuth radians lever by exactly r everywhere; v is metres.
         Surface::Cylinder { radius, .. } => (radius.get(), T::one()),
+        Surface::Sphere { radius, .. } => poled(radius.get(), radius.get(), "sphere")?,
+        Surface::Spheroid { radii, .. } => {
+            poled(radii.equatorial_radius(), radii.least(), "spheroid")?
+        }
         // The eccentric anomaly levers by at least the shorter semi-axis.
         Surface::EllipticCylinder { section, .. } => (section.least(), T::one()),
-        Surface::Sphere { radius, .. } => {
-            let v_abs = v_lo.abs().max(v_hi.abs());
-            // **`cos` is monotone only on `[0, π/2]`, and the window
-            // is not required to live there.** `v` is shifted by whole
-            // periods of `τ` by `shift_v_branch`, so a stored
-            // branch can carry `|v| > π/2`, and past `π` the cosine
-            // comes back POSITIVE — `cos 6.5 ≈ 0.977` — while the
-            // window it describes has swept the pole and the true inf
-            // is 0. Reading the bracket's top (C6 structure; the
-            // enclosure's sup under the interval scalar) and refusing
-            // outside the monotone range is the whole guard: within
-            // it, `cos v_abs ≤ cos|v|` for every `v` in the window,
-            // which is the claim the arm makes.
-            if !v_abs
-                .ends()
-                .is_some_and(|x| x.hi() <= core::f64::consts::FRAC_PI_2)
-            {
-                return Err(ChartRegionError::ArmUnbounded { chart: "sphere" });
-            }
-            (gate(radius.get() * v_abs.cos(), "sphere")?, radius.get())
-        }
-        // Its `v` stretch varies with the latitude: no arm is built.
-        Surface::Spheroid { .. } => {
-            return Err(ChartRegionError::KindUnbuilt {
-                kind: surface.kind(),
-            });
-        }
         // The ring's two halves, decided positive past the band where
         // the torus was minted ([`geom::RingTorus`]): no gate asks again.
         Surface::Torus { ring, .. } => (
@@ -3581,11 +3560,11 @@ fn certified_arms<T: Decide + Bounds>(
                 minor_radius,
             )
         }
-        Surface::Cone { slope, .. } => {
+        Surface::Cone(cone) => {
             // Branch-free `min |v|` over the window, zero exactly when
             // the window straddles the apex.
             let v_inf = v_lo.max(T::zero() - v_hi).max(T::zero());
-            (gate(v_inf * slope.sin(), "cone")?, T::one())
+            (gate(v_inf * cone.slope().sin(), "cone")?, T::one())
         }
         Surface::Nurbs(_) | Surface::Approx(_) => {
             let chart = if matches!(*surface, Surface::Nurbs(_)) {
@@ -3774,7 +3753,7 @@ fn wrapping_periods<T: Decide>(
         Surface::Plane { .. } => return [None, None],
         Surface::Cylinder { .. }
         | Surface::EllipticCylinder { .. }
-        | Surface::Cone { .. }
+        | Surface::Cone(_)
         | Surface::Sphere { .. }
         | Surface::Spheroid { .. }
         | Surface::Spindle { .. } => return [about_axis(), None],
@@ -5141,6 +5120,33 @@ mod r2_probes;
 #[path = "chart_region_order_rows.rs"]
 mod order_rows;
 
+/// [`surface_bits_equal`] on cones: what one is held by is data like any
+/// other.
+#[cfg(test)]
+mod cone_identity_rows {
+    use geom::{Cone, ConeSlope, Frame, Radius, Surface};
+    use geom_core::{Point3, Tol, Vec3};
+
+    use super::surface_bits_equal;
+
+    /// **Two cones read as one only where they are held alike**: the cone of
+    /// slope 1 with its apex at the origin is not the one with radius 1
+    /// there, in either order, and neither is the one with radius 2. Red
+    /// where the data of an apex and of a circle pair one place apart.
+    #[test]
+    fn two_cones_held_unalike_do_not_read_bit_identical() {
+        let at = Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        let slope = ConeSlope::fixture(1.0);
+        let circle = |r: f64| Cone::at_circle(at, Radius::fixture(r, Tol::witness()), slope);
+        let cones = [Cone::at_apex(at, slope), circle(1.0), circle(2.0)].map(Surface::Cone);
+        for (i, a) in cones.iter().enumerate() {
+            for (j, b) in cones.iter().enumerate() {
+                assert_eq!(surface_bits_equal(a, b), i == j, "{a:?} and {b:?}");
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #[path = "chart_region_far_fold_rows.rs"]
@@ -5230,9 +5236,6 @@ mod tests {
                 half_edge: HalfEdgeKey::default(),
             },
             ChartRegionErrorKind::ArmUnbounded => ChartRegionError::ArmUnbounded { chart: "cone" },
-            ChartRegionErrorKind::KindUnbuilt => ChartRegionError::KindUnbuilt {
-                kind: geom::SurfaceKind::Spheroid,
-            },
             ChartRegionErrorKind::SeamBranch => ChartRegionError::SeamBranch {
                 seam: SeamChannel::AboutAxis,
             },
@@ -5312,7 +5315,6 @@ mod tests {
                 ChartRegionErrorKind::ChartDivergence
                 | ChartRegionErrorKind::NonPlanarTrim
                 | ChartRegionErrorKind::ArmUnbounded
-                | ChartRegionErrorKind::KindUnbuilt
                 | ChartRegionErrorKind::SeamBranch
                 | ChartRegionErrorKind::LoopWinds
                 | ChartRegionErrorKind::RestOfSurface
@@ -7181,14 +7183,14 @@ mod inf_arms {
     }
 
     pub(super) fn cone(half_angle: f64) -> Surface<f64> {
-        Surface::Cone {
-            frame: geom::Frame::new(
+        Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 Point3::new(0.0, 0.0, 0.0),
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(half_angle),
-        }
+            geom::ConeSlope::fixture_half_angle(half_angle),
+        ))
     }
 
     pub(super) fn torus(major: f64, minor: f64) -> Surface<f64> {
@@ -9128,92 +9130,51 @@ mod lane_rows {
     }
 }
 
-/// **The kind is asked before a face's loops and rows** at both doors.
+/// The arms a spheroid's chart is metered by.
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::panic)]
-mod unbuilt_kind_rows {
-    use super::{CarrierPremise, ChartRegionError, chart_region_overlap, glued_pair_overlap};
-    use crate::body::Body;
-    use crate::entity::FaceKey;
+mod spheroid_rows {
+    use super::certified_arms;
     use geom::Surface;
-    use geom_core::{Band, Tol};
+    use geom_core::{Band, Point3, Tol, Vec3};
 
-    /// `body` with no row on `face`.
-    fn rowless(mut body: Body<f64>, face: FaceKey) -> Body<f64> {
-        let halves: Vec<_> = body
-            .half_edges
-            .iter()
-            .filter(|(_, h)| {
-                body.loops
-                    .get(h.parent_loop)
-                    .is_some_and(|l| l.face == face)
-            })
-            .map(|(h, _)| h)
-            .collect();
-        assert!(!halves.is_empty(), "the face has a boundary");
-        body.drop_rows(halves);
-        body
-    }
-
-    /// **A spheroid face with no rows refuses by its kind**, as one that
-    /// keeps its sphere's rows does: no image is written on the kind, so a
-    /// face minted on one has none, and advice to finish the body could
-    /// not be followed. The sphere's own face with none is the missing row
-    /// it is. Its loop is two arcs, which image to too few segments, so the
-    /// row reads the loop's order too.
+    /// **No step of a spheroid's chart is shorter than its arms make it**,
+    /// and each arm is met: over a window of the latitude, the speed along
+    /// each of its lines is at least that line's arm, and at one place of the
+    /// window the azimuth's is the arm itself. The lesser radius is met by
+    /// the meridian's speed over a window that reaches the equator of a flat
+    /// spheroid, or the pole of a long one.
     ///
-    /// Red where the loops are read before the kind.
+    /// Mutants: the polar radius as the meridian's arm (a long spheroid's
+    /// meridian is slower at its pole); the lesser as the azimuth's.
     #[test]
-    fn a_spheroid_face_with_no_rows_refuses_by_its_kind() {
+    fn a_spheroids_arms_are_its_charts_least_speeds() {
         let tol = Tol::witness();
         let band = Band::linear(tol).expect("a band");
-        let both = |body: &Body<f64>, face| {
-            [
-                chart_region_overlap(body, face, body, face, band),
-                glued_pair_overlap(
-                    body,
-                    face,
-                    body,
-                    face,
-                    CarrierPremise::Decided(crate::touch_arc::Facing::Same),
-                    band,
-                ),
-            ]
-        };
-        let (sphere, cap) = crate::test_support_fixtures::sphere_cap(0.0, tol);
-        for got in both(&rowless(sphere.clone(), cap), cap) {
-            assert!(
-                matches!(got, Err(ChartRegionError::MissingCache { .. })),
-                "{got:?}"
-            );
-        }
-        let key = sphere.get_face(cap).expect("the cap").surface;
-        let Ok(&Surface::Sphere { frame, .. }) = sphere.get_surface(key) else {
-            panic!("the cap is on a sphere")
-        };
-        for polar in [0.5, 1.0, 3.0] {
-            let mut body = sphere.clone();
-            assert!(crate::test_support::restate_surface(
-                &mut body,
-                key,
-                Surface::Spheroid {
-                    frame,
-                    radii: geom::SpheroidRadii::fixture(1.0, polar, tol),
-                },
-            ));
-            for body in [rowless(body.clone(), cap), body] {
-                for got in both(&body, cap) {
-                    assert!(
-                        matches!(
-                            got,
-                            Err(ChartRegionError::KindUnbuilt {
-                                kind: geom::SurfaceKind::Spheroid
-                            })
-                        ),
-                        "polar radius {polar}: {got:?}"
-                    );
+        for (a, c) in [(1.0, 1.5), (1.5, 1.0), (1.0, 10.0), (10.0, 1.0)] {
+            let s = Surface::Spheroid {
+                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                radii: geom::SpheroidRadii::fixture(a, c, tol),
+            };
+            for (lo, hi) in [(-0.4, 1.2), (-1.5, 0.3), (0.2, 0.9)] {
+                let (across, along) = certified_arms(&s, lo, hi, band).expect("off the poles");
+                let (mut least_u, mut least_v) = (f64::INFINITY, f64::INFINITY);
+                for i in 0..=1000 {
+                    let v = lo + (hi - lo) * f64::from(i) / 1000.0;
+                    least_u = least_u.min(s.deriv_u(0.3, v).norm());
+                    least_v = least_v.min(s.deriv_v(0.3, v).norm());
                 }
+                let what = format!("({a}, {c}) over {lo}..{hi}");
+                assert!((least_u / across.get() - 1.0).abs() < 1e-12, "{what}");
+                assert!(least_v >= along.get() * (1.0 - 1e-12), "{what}");
             }
+            let (_, along) = certified_arms(&s, -1.5, 1.5, band).expect("off the poles");
+            let least = if a < c {
+                core::f64::consts::FRAC_PI_2 - 1e-4
+            } else {
+                0.0
+            };
+            assert!((s.deriv_v(0.3, least).norm() / along.get() - 1.0).abs() < 1e-5);
         }
     }
 }

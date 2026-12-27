@@ -199,9 +199,11 @@ pub fn cone_cap_into<T: geom_core::Decide + crate::props::AtRestPolicy>(
         Vec3::new(f(0.0), f(0.0), f(1.0)),
         Vec3::new(f(1.0), f(0.0), f(0.0)),
     );
-    let cone = || Surface::Cone {
-        frame: geom::Frame::new(p(0.0, 0.0, 0.0), unit_z, unit_x),
-        slope: geom::ConeSlope::fixture_half_angle(f(alpha)),
+    let cone = || {
+        Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(p(0.0, 0.0, 0.0), unit_z, unit_x),
+            geom::ConeSlope::fixture_half_angle(f(alpha)),
+        ))
     };
     let r = z * geom_core::Real::tan(alpha);
     let on = |u: f64| p(r * geom_core::Real::cos(u), r * geom_core::Real::sin(u), z);
@@ -428,14 +430,14 @@ fn seamless_band_on_cone(
         .set_face_surface(
             seed.face,
             FaceSurface::New {
-                surface: Surface::Cone {
-                    frame: geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+                surface: Surface::Cone(geom::Cone::at_apex(
+                    geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
                         Point3::new(0.0, 0.0, apex),
                         geom_core::UnitVec3::along(Vec3::unit_z()),
                         Vec3::unit_x(),
                     )),
-                    slope: geom::ConeSlope::fixture(k),
-                },
+                    geom::ConeSlope::fixture(k),
+                )),
                 sense: geom_brep::FaceSense::ALONG,
             },
         )
@@ -2587,107 +2589,6 @@ pub fn restate_geometry<T: Real>(body: &mut Body<T>, map: impl Fn(Stored, T) -> 
     }
 }
 
-/// **`body` stretched by `ratio` along the unit axis `k` about `o`**, its
-/// spheres centred there restated as the spheroids they become, with its
-/// topology and its pcurves kept: a sphere's images are its spheroid's, the
-/// stretch being affine in the chart's own terms. Its curves are circles
-/// round the axis, circles through it whose seam is on or square to it, and
-/// lines on or square to it; its other surfaces are planes on or square to
-/// it, whose images are left as found and may be stale. Nothing is
-/// certified, so the result is a body for the mesher and not at rest.
-///
-/// # Panics
-///
-/// On a curve or a surface that is none of these.
-#[cfg(feature = "test-support")]
-#[allow(clippy::panic)] // a fixture's own misuse
-pub fn stretched_along<T: geom_core::Decide>(
-    body: &Body<T>,
-    (o, k): (Point3<f64>, Vec3<f64>),
-    ratio: f64,
-    tol: Tol,
-) -> Body<T> {
-    use geom::Curve3;
-    use geom_core::test_support::RawEnds as _;
-    let at = geom_core::test_support::fixture::<T>;
-    let o = Point3::new(at(o.x), at(o.y), at(o.z));
-    let k = Vec3::new(at(k.x), at(k.y), at(k.z));
-    let ratio = at(ratio);
-    let mut out = body.clone();
-    let lift = |p: Point3<T>| k * ((ratio - T::one()) * (p - o).dot(k));
-    let off = |x: T, at: f64| (x.lo().abs() - at).abs().max((x.hi().abs() - at).abs());
-    let on = |x: T| off(x, 1.0) < 1e-12;
-    let square = |x: T| off(x, 0.0) < 1e-12;
-    for (_, p) in &mut out.points {
-        *p = *p + lift(*p);
-    }
-    for (_, curve) in &mut out.curves {
-        let crate::CurveGeom::Certified(edge) = curve else {
-            continue;
-        };
-        let (t0, t1) = edge.params();
-        let restated = match edge.carrier().clone() {
-            Curve3::Circle(c) if on(c.axis().dot(k)) => {
-                let by = lift(c.frame().origin());
-                (Curve3::Circle(c.translated(by)), (t0, t1))
-            }
-            Curve3::Circle(c) => {
-                let r = c.radius();
-                let (u, v) = if on(c.u_ref().dot(k)) {
-                    (ratio * r, r)
-                } else {
-                    assert!(
-                        square(c.u_ref().dot(k)),
-                        "a meridian's seam is a principal one, and not {:?}",
-                        c.u_ref()
-                    );
-                    (r, ratio * r)
-                };
-                let size = |x| geom_core::Size::fixture(x);
-                let ellipse = geom::Ellipse::new(c.frame(), size(u), size(v));
-                (Curve3::Ellipse(ellipse), (t0, t1))
-            }
-            Curve3::Line(l) => {
-                let along = if on(l.dir.get().dot(k)) {
-                    ratio
-                } else {
-                    assert!(
-                        square(l.dir.get().dot(k)),
-                        "a line on or square to the axis"
-                    );
-                    T::one()
-                };
-                let origin = l.origin + lift(l.origin);
-                (Curve3::line(origin, l.dir), (along * t0, along * t1))
-            }
-            other => panic!("no such curve is stretched: {other:?}"),
-        };
-        edge.restate_on(restated.0, restated.1);
-    }
-    let keys: Vec<_> = out.surfaces.keys().collect();
-    for key in keys {
-        let restated = match *body.get_surface(key).unwrap() {
-            Surface::Sphere { frame, radius } => {
-                assert!(on(frame.axis().dot(k)) && square((frame.origin() - o).norm()));
-                let radii = geom::SpheroidRadii::fixture(radius.get(), ratio * radius.get(), tol);
-                Surface::Spheroid { frame, radii }
-            }
-            Surface::Plane { frame } => {
-                assert!(on(frame.axis().dot(k)) || square(frame.axis().dot(k)));
-                let at = frame.origin() + lift(frame.origin());
-                Surface::Plane {
-                    frame: geom::Frame::new(at, frame.axis(), frame.u_ref()),
-                }
-            }
-            ref other => panic!("no such surface is stretched: {:?}", other.kind()),
-        };
-        assert!(crate::test_support::restate_surface(
-            &mut out, key, restated
-        ));
-    }
-    out
-}
-
 /// The first half-edge of `lk`'s cycle; `None` for a lone vertex.
 fn cycle_first<T: Real>(body: &Body<T>, lk: crate::LoopKey) -> Option<crate::HalfEdgeKey> {
     match body.get_loop(lk).expect("the loop").boundary {
@@ -3806,6 +3707,119 @@ pub(crate) fn two_cubes_on_one_spline_edge(tol: Tol) -> (Body<f64>, [EdgeKey; 2]
     };
     assert!(a0.z == b0.z, "both run one way, so on one net");
     (body, [a, b])
+}
+
+/// **What a reading answers, and all that it leaves on the record**: what a
+/// certificate compares between a box and its members ([`left`]).
+#[derive(Debug, PartialEq)]
+pub struct Left<R> {
+    /// The answer.
+    pub read: R,
+    /// Each verdict, in order: its question, its sign and its role.
+    pub verdicts: Vec<(
+        geom_core::Predicate,
+        geom_core::Sign,
+        geom_core::k_stats::Role,
+    )>,
+    /// Whether anything was left open.
+    pub open: bool,
+}
+
+/// What `read` answers and leaves ([`Left`]).
+pub fn left<R>(read: impl FnOnce() -> R) -> Left<R> {
+    let bracket = geom_core::k_stats::Bracket::open();
+    let read = read();
+    let record = bracket.finish();
+    Left {
+        read,
+        verdicts: (record.verdicts.iter())
+            .map(|v| (v.predicate, v.sign, v.role))
+            .collect(),
+        open: !record.escalations.is_empty(),
+    }
+}
+
+/// The two walls of [`steep_rim_beside_a_walls_end`].
+pub struct SteepRim<T: Real> {
+    /// The wall of radius 1.
+    pub inner: Body<T>,
+    /// Its steep rim.
+    pub rim: EdgeKey,
+    /// Its face.
+    pub wall: FaceKey,
+    /// The wall of radius 2 round it.
+    pub outer: Body<T>,
+    /// That wall's face.
+    pub face: FaceKey,
+}
+
+/// **A steep rim beside the end of a wall that it touches**: a wall of radius 1
+/// about the vertical through the origin, whose bottom rim rises `slope` metres
+/// a radian, and one of radius 2 round it, tangent to it along the ruling at the
+/// azimuth `0.4 + p` and ending at the height `top`. The rim crosses that ruling
+/// at the height `slope·p`. Where `vertex`, the outer wall's end has a vertex
+/// where the rim passes it at `p = 0`.
+pub fn steep_rim_beside_a_walls_end<T: geom_core::Decide + crate::props::AtRestPolicy>(
+    p: T,
+    slope: f64,
+    top: f64,
+    vertex: bool,
+    tol: Tol,
+) -> SteepRim<T> {
+    use geom_core::test_support::fixture;
+    let (mid, half) = (0.6_f64, 0.3_f64);
+    let tilt = slope / Real::sin(0.2_f64);
+    // The rim passes height zero at azimuth 0.4.
+    let low = -tilt * (Real::cos(0.2_f64) - Real::cos(half));
+    let mut body = Body::<T>::new();
+    let (inner, _) = cyl_wall_sheet_tilted(
+        &mut body,
+        CylFrame::canonical(1.0),
+        CylKey::OnSeed,
+        (mid - half, mid + half),
+        (low, 0.3 * slope),
+        tilt,
+        tol,
+    );
+    crate::pcurves::mint_pcurves(&mut body, tol).expect("the inner wall's images");
+    set_sheet_sense(&mut body, inner, geom_brep::FaceSense::ALONG, tol);
+    let carried = |body: &Body<T>, e: EdgeKey, is: fn(&geom::Curve3<T>) -> bool| {
+        (body.proven_edge(e).certified()).is_some_and(|curve| is(curve.carrier()))
+    };
+    let rim = (body.edges().map(|(e, _)| e))
+        .find(|&e| carried(&body, e, |c| matches!(c, geom::Curve3::Ellipse(_))))
+        .expect("the tilted rim is an ellipse");
+    let mut round = Body::<T>::new();
+    let frame = CylFrame::canonical(2.0);
+    let outer = cyl_wall_sheet(&mut round, frame, (0.1, 0.8), (-50.0, top), tol);
+    set_sheet_sense(&mut round, outer, geom_brep::FaceSense::AGAINST, tol);
+    if vertex {
+        crate::pcurves::mint_pcurves(&mut round, tol).expect("the outer wall's images");
+        // The same way along the two walls is half the azimuth on the outer,
+        // whose end's parameter runs back from its last azimuth, 0.8.
+        let along: T = fixture(0.8 - (0.4 + 0.5 * top / slope));
+        let ends = |e: EdgeKey| {
+            let curve = round.proven_edge(e).certified().expect("a sheet's edge");
+            let at = curve.carrier().eval(along);
+            let high = (at.z - fixture(top)).middle();
+            curve.carrier().is_curved() && high.is_some_and(|off| off.abs() < 1.0)
+        };
+        let end = (round.edges().map(|(e, _)| e)).find(|&e| ends(e));
+        round
+            .split_edge(end.expect("the outer wall's end"), along, tol)
+            .expect("the end takes a vertex");
+    }
+    let at = T::from_f64(0.4) + p;
+    let by = geom_core::Affine3::translation(Vec3::new(-at.cos(), -at.sin(), T::zero()));
+    let by = geom_core::test_support::rigid(&by, tol);
+    let round = crate::transform_rigid(&round, &by).expect("the outer wall moves");
+    SteepRim {
+        inner: body,
+        rim,
+        wall: inner,
+        outer: round,
+        face: outer,
+    }
 }
 
 #[cfg(test)]

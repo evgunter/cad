@@ -41,5 +41,23 @@ those that build: 2e-11 at the first row against 1.4e-11, and 2e-8 at the last a
 
 So the site and the line are one place, read two ways, each as well as its numbers allow.
 
+## The same at a pole of a ball or a spheroid
+
+A slab square to the axis that takes a cap `h` high off a pole meets the wall
+at a sine of `√(2h/r)`, `r` the radius of curvature there, and the site and the
+rim part along the wall by the rounding of a height over that. Measured at ε
+1.37e-12 on `(1, 1.1)`, over the south pole (PR 11789):
+
+| `h` | answer | the gap read |
+|---|---|---|
+| 15 ε, 20 ε, 40 ε | `JoinDesync` | past 10 ε |
+| 100 ε, 300 ε, 1e3 ε, 3e3 ε | `Escalated` | 12.8e-12, 7.4e-12, 4.0e-12, 2.3e-12 |
+| 1e4 ε and more | builds | |
+
+The gap goes as `1/√h`, as above. A plane that leaned by less than ε over the
+section did the same at 1e-9, `lean · r` being its gap along the wall: that is
+read now (`SectionPoseRead::PlaneSpheroidRim`), so what is left here is
+rounding alone.
+
 **Closes when** the site is read on the line it was made from, or the refusal says that the overlap is
 too shallow for this size to be read, and not that the kernel is at fault.

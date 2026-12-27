@@ -31,8 +31,8 @@ use std::sync::Arc;
 
 use geom_core::{Real, Tol};
 
+use crate::ContactRecords;
 use crate::body::Body;
-use crate::boolean::ContactRecords;
 use crate::props::AtRestPolicy;
 use crate::validate::{AtRestBody, ValidationError};
 
@@ -484,7 +484,7 @@ impl<T: geom_core::Decide + AtRestPolicy> Assembling<T> {
 #[derive(Debug)]
 pub enum AssembleError {
     /// It did not graft: its placed image refused, or the graft did.
-    Graft(crate::boolean::PlacedGraftError),
+    Graft(crate::graft::PlacedGraftError),
     /// A record it holds has no image through the graft's key bridge:
     /// the bridge's defect, since a graft maps every cell of its source.
     Carry(crate::CarryRefusal),
@@ -599,7 +599,7 @@ impl<T: geom_core::Decide + AtRestPolicy> Assembled<T> {
             .map(|m| arrival.placed_image(&m, HeldKind::Finished.move_logs_its_ask::<T>(), tol))
             .transpose()
             // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
-            .map_err(|e| AssembleError::Graft(crate::boolean::PlacedGraftError::Move(e)))?;
+            .map_err(|e| AssembleError::Graft(crate::graft::PlacedGraftError::Move(e)))?;
         let verdict = arrival.kept_verdict(KernelOnly(()));
         let keys = self.graft(
             image.as_ref().unwrap_or(&**arrival),
@@ -632,7 +632,7 @@ impl<T: geom_core::Decide + AtRestPolicy> Assembled<T> {
             .map(|m| arrival.placed_image(&m, HeldKind::Leaf.move_logs_its_ask::<T>(), tol))
             .transpose()
             // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
-            .map_err(|e| AssembleError::Graft(crate::boolean::PlacedGraftError::Move(e)))?;
+            .map_err(|e| AssembleError::Graft(crate::graft::PlacedGraftError::Move(e)))?;
         let finished =
             T::leaf_as_finished(arrival).and_then(|finished| finished.kept_verdict(KernelOnly(())));
         let keys = self.graft(
@@ -698,7 +698,7 @@ impl<T: geom_core::Decide + AtRestPolicy> Assembled<T> {
         use crate::Cell;
         let keys = crate::graft_disjoint_all_keyed(&mut self.body, body)
             // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
-            .map_err(|e| AssembleError::Graft(crate::boolean::PlacedGraftError::Graft(e)))?;
+            .map_err(|e| AssembleError::Graft(crate::graft::PlacedGraftError::Graft(e)))?;
         let arrival = self.arrivals.parts.arrive(verdict);
         let carried = records
             .carried_from(arrival)
@@ -2403,7 +2403,6 @@ impl CensusEscalation {
                     | Region::TrimOffFace { .. }
                     | Region::MissingCache { .. }
                     | Region::ArmUnbounded { .. }
-                    | Region::KindUnbuilt { .. }
                     | Region::SeamBranch { .. }
                     | Region::LoopWinds { .. }
                     | Region::RestOfSurface { .. }
@@ -3574,6 +3573,10 @@ pub(crate) mod standing_tests {
         (
             "WallCostly",
             "a spline face whose measure takes too long; a lower degree avoids it",
+        ),
+        (
+            "ScrewWallHoled",
+            "a screw's wall with a window in it; a cut that runs out past an end avoids it",
         ),
         (
             "CensusUnsupported/ChartRegion/ArmUnbounded",
