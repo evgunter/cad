@@ -298,8 +298,9 @@ fn rule_sets() -> Vec<(&'static str, SymRules)> {
 /// `1 + 2⁻²⁰`).
 #[test]
 fn an_early_form_is_its_nodes_number_at_every_member() {
-    // The run at a fixed seed holds the floors, and is red for the rule above.
-    let k = forms_are_their_nodes(0x5EED | 1, 40);
+    // The run at a fixed seed holds the floors. The seed is one that is red for
+    // the rule spoiled above: about one in five is, at this size.
+    let k = forms_are_their_nodes(0xF, 40);
     assert!(k.rewritten > 0 && k.valued > 0 && k.enclosed > 0, "{k:?}");
     let (seed, n) = seeds();
     forms_are_their_nodes(seed ^ 0xEA21, n / 6);
