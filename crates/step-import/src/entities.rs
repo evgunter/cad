@@ -251,8 +251,8 @@ pub(crate) struct SurfaceRecord {
     /// reads; a minted record's is the record it was minted from.
     pub(crate) position: usize,
     /// **Whether import moved it off what the file states for a face that
-    /// wears it, by more than the run's ε** ([`FileBand::moves`]): a
-    /// spline read as an analytic surface, a second record joined into it
+    /// wears it, by more than the run's ε** ([`interpret::FileBand::moves`]):
+    /// a spline read as an analytic surface, a second record joined into it
     /// ([`crate::one_record`]), or a relation made exact ([`crate::snap`]).
     /// A join passes the mark on: the record kept is off what the file
     /// states for the faces it takes wherever the one they wore was.
