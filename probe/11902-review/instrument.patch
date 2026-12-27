@@ -1,0 +1,208 @@
+diff --git a/crates/topo/src/census.rs b/crates/topo/src/census.rs
+index 666bf8bfd0..ab34acd83d 100644
+--- a/crates/topo/src/census.rs
++++ b/crates/topo/src/census.rs
+@@ -13204,7 +13204,8 @@ pub(crate) use confirm_only::{Confirmation, RecordedPairs, confirm_only, unbacke
+ pub(crate) use curved::{EdgeSpan, edge_span, runs_along_whole};
+ pub use finding_solids::census_finding_solids;
+ pub(crate) mod depth_gap;
+-mod face_pair;
++#[allow(missing_docs)]
++pub mod face_pair;
+ pub(crate) use face_pair::{
+     face_own_error, faces_apart, faces_parted, faces_stand_apart, pair_own_error,
+ };
+diff --git a/crates/topo/src/census/face_pair.rs b/crates/topo/src/census/face_pair.rs
+index 9f16cd5a26..1f9cfd420a 100644
+--- a/crates/topo/src/census/face_pair.rs
++++ b/crates/topo/src/census/face_pair.rs
+@@ -265,6 +265,7 @@ fn parted_allowing<T: geom_brep::ScalarLanes>(
+     (pad, allowed): (f64, BandWidth),
+     band: Band,
+ ) -> Option<bool> {
++    if hunt::mutant() == 8 { return parted_main((x, fa), (y, fb), axes, (pad, allowed), band); }
+     use crate::separating::{Item, SeparatingRead, apart, parted_by, planar_axis};
+     use geom_core::k_stats::{AttemptEnd, Ended, Unanswered, answered, read_in_turn};
+     /// One reading of the pair. The first and the third only propose
+@@ -309,8 +310,28 @@ fn parted_allowing<T: geom_brep::ScalarLanes>(
+         Stage::Depth,
+         Stage::Plane,
+     ];
+-    let read = read_in_turn(SeparatingRead::Apart, stages, |stage| {
++    let mutant = hunt::mutant();
++    if mutant == 1 {
++        // the aims are read on the record, as steps of one reading
++        reads = depth_gap::face_read(x, fa, band).zip(depth_gap::face_read(y, fb, band));
++        if let Some((rx, ry)) = &reads {
++            proposed = depth_gap::proposed(rx, ry, band);
++        }
++    }
++    hunt::stage(0);
++    let work = || read_in_turn(SeparatingRead::Apart, stages, |stage| {
++        let at = match stage {
++            Stage::Normals => 1, Stage::Plain => 2, Stage::Aims => 3,
++            Stage::Aimed => 4, Stage::Depth => 5, Stage::Plane => 6,
++        };
+         let parts = match stage {
++            Stage::Aims if mutant == 1 => false,
++            Stage::Depth if mutant == 9 => {
++                let (out, _) = geom_core::k_stats::detached(|| reads.as_ref().is_some_and(|(rx, ry)| {
++                    depth_gap::apart_in_depth((x, fa, rx), (y, fb, ry), allowed, band)
++                }));
++                out
++            }
+             // A direction left undecided is one not tried.
+             Stage::Normals => {
+                 let own = [(x, fa), (y, fb)].into_iter();
+@@ -347,6 +368,7 @@ fn parted_allowing<T: geom_brep::ScalarLanes>(
+                 within == Some(true)
+             }
+         };
++        if parts { hunt::stage(at); }
+         Ok::<_, core::convert::Infallible>(if parts {
+             Ok(geom_core::Sign::Positive)
+         } else {
+@@ -356,8 +378,16 @@ fn parted_allowing<T: geom_brep::ScalarLanes>(
+             })
+         })
+     });
++    let read = if mutant == 2 { geom_core::k_stats::detached(work).0 } else { work() };
++    if mutant == 2 && matches!(read, Ok(Ok(_))) { answered(SeparatingRead::Apart, geom_core::Sign::Positive); }
+     // Neither reading parts the two: refused where either was.
+-    let left = reads.as_ref().and(along).and(within);
++    let left = match mutant {
++        3 => along.and(within),
++        4 => reads.as_ref().and(within),
++        5 => reads.as_ref().and(along),
++        6 => reads.as_ref().and(along).and(within).or(Some(false)),
++        _ => reads.as_ref().and(along).and(within),
++    };
+     match read {
+         Ok(Ok(_)) => Some(true),
+         // reader_door: door — the question's own escalation is on the record, and the caller reads the pair on
+@@ -373,6 +403,104 @@ fn parted_allowing<T: geom_brep::ScalarLanes>(
+     }
+ }
+ 
++pub(crate) fn parted_main<T: geom_brep::ScalarLanes>(
++    (x, fa): (&Body<T>, FaceKey),
++    (y, fb): (&Body<T>, FaceKey),
++    axes: &[geom_core::UnitVec3<T>],
++    (pad, allowed): (f64, BandWidth),
++    band: Band,
++) -> Option<bool> {
++    use crate::separating::{Item, apart, parted_by, planar_axis};
++    let (xi, yi) = ((x, Item::Face(fa)), (y, Item::Face(fb)));
++    let mut dirs: Vec<_> = [(x, fa), (y, fb)]
++        .into_iter()
++        .filter_map(|(body, f)| planar_axis(body, f, band))
++        .collect();
++    dirs.extend_from_slice(axes);
++    if apart(xi, yi, &dirs, pad, band) {
++        return Some(true);
++    }
++    // Both faces are read once for their depths, which aim the offset
++    // directions and bound the depth gap.
++    let reads = depth_gap::face_read(x, fa, band).zip(depth_gap::face_read(y, fb, band));
++    let proposed = reads
++        .as_ref()
++        .map_or_else(Vec::new, |(rx, ry)| depth_gap::proposed(rx, ry, band));
++    let kind = |body: &Body<T>, f| body.proven_face(f).surface().ok().map(geom::Surface::kind);
++    // The aimed cover differs from the plain one only where an aim
++    // narrows it, so the directions the first read tried are read again
++    // only where it narrows one of the two.
++    let narrows = |body: &Body<T>, f| {
++        let view = body.proven_face(f);
++        // cover-reader: examines — whether an aim can narrow a face's cover, which only picks the directions read again: a kind left out would part fewer pairs, never clear one wrongly
++        view.surface().is_ok_and(crate::cover::aim_narrows)
++    };
++    if !narrows(x, fa) && !narrows(y, fb) {
++        dirs.clear();
++    }
++    dirs.extend(proposed.iter().copied());
++    let planar = |body: &Body<T>, f| kind(body, f) == Some(geom::SurfaceKind::Plane);
++    let toward = |body: &Body<T>, f, aim| {
++        // cover-reader: refuses — the one face-pair reading (the census backstop, the separation doors, the boolean's pair doors) reads each face's aimed cover along the pair's directions: a looser cover closes a gap that parts the pair, so it refuses a grant, never a wrong clear
++        crate::cover::face_cover_toward(body, f, band, aim).ok()
++    };
++    let (of_x, of_y) = (|aim| toward(x, fa, aim), |aim| toward(y, fb, aim));
++    let along = parted_by(xi, yi, &dirs, pad, band, (&of_x, &of_y));
++    if along == Some(true) {
++        return along;
++    }
++    // A face with no cover was read along no direction.
++    let (rx, ry) = reads.as_ref()?;
++    if depth_gap::apart_in_depth((x, fa, rx), (y, fb, ry), allowed, band) {
++        return Some(true);
++    }
++    let within = if planar(x, fa) && planar(y, fb) {
++        in_plane::apart_in_plane((x, fa), (y, fb), &proposed, band)
++    } else {
++        Some(false)
++    };
++    // Neither reading parts the two, unless the second does: refused where
++    // either was.
++    if within == Some(true) {
++        within
++    } else {
++        along.and(within)
++    }
++}
++
++
++/// Scratch: both readings, and which stage answered.
++#[allow(missing_docs)]
++pub mod hunt {
++    use super::*;
++    use std::cell::Cell;
++    thread_local! { static STAGE: Cell<u8> = const { Cell::new(0) }; }
++    pub(super) fn stage(s: u8) { STAGE.with(|c| c.set(s)); }
++    pub fn answered_by() -> u8 { STAGE.with(Cell::get) }
++    pub static MODE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(255);
++    pub(super) fn mutant() -> u8 {
++        use std::sync::atomic::Ordering::Relaxed;
++        let m = MODE.load(Relaxed);
++        if m != 255 { return m; }
++        let m = std::env::var("MUT").ok().and_then(|m| m.parse().ok()).unwrap_or(0);
++        MODE.store(m, Relaxed);
++        m
++    }
++    /// `own`: less the faces' own error, else the reach boxes' pad.
++    pub fn read<T: geom_brep::ScalarLanes>(
++        main: bool, own: bool,
++        x: (&Body<T>, FaceKey), y: (&Body<T>, FaceKey),
++        axes: &[geom_core::UnitVec3<T>],
++    ) -> Option<bool> {
++        let band = Band::linear(geom_core::Tol::witness()).unwrap();
++        let swept = (crate::boxes::sweep_pad(band), depth_gap::swept(band));
++        let at = if own {
++            pair_own_error(x, y, band).map_or(swept, |p| (p.times(geom_core::lit!(0.5)).get(), p))
++        } else { swept };
++        if main { parted_main(x, y, axes, at, band) } else { parted_allowing(x, y, axes, at, band) }
++    }
++}
++
+ #[cfg(test)]
+ #[path = "face_error_rows.rs"]
+ mod face_error_rows;
+@@ -380,3 +508,7 @@ mod face_error_rows;
+ #[cfg(test)]
+ #[path = "face_parted_rows.rs"]
+ mod face_parted_rows;
++
++#[cfg(test)]
++#[path = "face_parted_review_rows.rs"]
++mod face_parted_review_rows;
+diff --git a/crates/topo/src/lib.rs b/crates/topo/src/lib.rs
+index 2b4f5c5714..5c0407d74f 100644
+--- a/crates/topo/src/lib.rs
++++ b/crates/topo/src/lib.rs
+@@ -185,6 +185,8 @@ pub(crate) mod carve;
+ mod cell;
+ pub mod cell_region;
+ pub(crate) mod census;
++#[doc(hidden)]
++pub use census::face_pair::hunt as hunt11902;
+ pub(crate) mod chain_parity;
+ pub mod chart;
+ pub(crate) mod chart_groups;

@@ -1,0 +1,16 @@
+[package]
+name = "hunt11902"
+version = "0.0.0"
+edition = "2024"
+[workspace]
+[dependencies]
+topo = { path = "/tmp/claude-0/s/784620409521/scratchpad/wmain/crates/topo", features = ["test-support"] }
+sweep = { path = "/tmp/claude-0/s/784620409521/scratchpad/wmain/crates/sweep", features = ["test-support"] }
+geom-core = { path = "/tmp/claude-0/s/784620409521/scratchpad/wmain/crates/geom-core", features = ["test-support"] }
+geom = { path = "/tmp/claude-0/s/784620409521/scratchpad/wmain/crates/geom" }
+geom-brep = { path = "/tmp/claude-0/s/784620409521/scratchpad/wmain/crates/geom-brep" }
+profile = { path = "/tmp/claude-0/s/784620409521/scratchpad/wmain/crates/profile", features = ["test-support"] }
+test-utils = { path = "/tmp/claude-0/s/784620409521/scratchpad/wmain/crates/test-utils" }
+[profile.dev]
+debug = 0
+opt-level = 1

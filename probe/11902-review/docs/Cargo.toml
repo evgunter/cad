@@ -1,0 +1,26 @@
+[package]
+name = "docs11902"
+version = "0.0.0"
+edition = "2024"
+[workspace]
+[dependencies]
+editor-core = { path = "/tmp/claude-0/s/784620409521/scratchpad/wdoc/crates/editor-core", features = ["test-support"] }
+topo = { path = "/tmp/claude-0/s/784620409521/scratchpad/wdoc/crates/topo", features = ["test-support"] }
+sweep = { path = "/tmp/claude-0/s/784620409521/scratchpad/wdoc/crates/sweep", features = ["test-support"] }
+geom-core = { path = "/tmp/claude-0/s/784620409521/scratchpad/wdoc/crates/geom-core", features = ["test-support"] }
+geom-brep = { path = "/tmp/claude-0/s/784620409521/scratchpad/wdoc/crates/geom-brep" }
+geom = { path = "/tmp/claude-0/s/784620409521/scratchpad/wdoc/crates/geom" }
+mesh = { path = "/tmp/claude-0/s/784620409521/scratchpad/wdoc/crates/mesh" }
+quantity = { path = "/tmp/claude-0/s/784620409521/scratchpad/wdoc/crates/quantity" }
+profile = { path = "/tmp/claude-0/s/784620409521/scratchpad/wdoc/crates/profile", features = ["test-support"] }
+test-utils = { path = "/tmp/claude-0/s/784620409521/scratchpad/wdoc/crates/test-utils" }
+rayon = "1.11"
+serde_json = "1"
+serde = "1"
+slotmap = "*"
+libm = "0.2"
+proptest = "1"
+verbs = { path = "/tmp/claude-0/s/784620409521/scratchpad/wdoc/crates/verbs" }
+[profile.dev]
+debug = 0
+opt-level = 1

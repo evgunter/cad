@@ -380,3 +380,7 @@ mod face_error_rows;
 #[cfg(test)]
 #[path = "face_parted_rows.rs"]
 mod face_parted_rows;
+
+#[cfg(test)]
+#[path = "face_parted_review_rows.rs"]
+mod face_parted_review_rows;
