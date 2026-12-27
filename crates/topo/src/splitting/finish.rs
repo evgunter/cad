@@ -630,8 +630,7 @@ impl<'a, T: Real> Sides<'a, T> {
         use crate::lineage::{Descent, Division, Fate, roots};
         let bodies: Vec<&Body<T>> = [above, below].into_iter().flatten().collect();
         let section = |f: FaceKey| naming.holds_section(f);
-        let joins: Vec<crate::boolean::EdgeJoin> =
-            naming.edge_joins.iter().map(|&(_, j)| j).collect();
+        let joins: Vec<crate::EdgeJoin> = naming.edge_joins.iter().map(|&(_, j)| j).collect();
         // Each copied vertex, and each root of the edge and face rows, is
         // stated once.
         let stated = |lineage: crate::Lineage, cell: Cell, fate: Fate| {
@@ -863,7 +862,7 @@ pub struct SplitNaming {
     /// the order made, with the side whose body they were made on: each
     /// row's `vertex` and `gone` edge are dead there, and `kept` holds
     /// them (`docs/DESIGN.md`, maximal edges).
-    pub edge_joins: Vec<(PlaneSide, crate::boolean::EdgeJoin)>,
+    pub edge_joins: Vec<(PlaneSide, crate::EdgeJoin)>,
     /// Killed edge → the edge it was split from, for each edge a side's
     /// merge or join killed that held a `SplitEdge` record: a kill takes its
     /// edge's birth record with it, and this is the lineage a joined
@@ -950,7 +949,7 @@ impl SplitNaming {
         &mut self,
         side: PlaneSide,
         split_from: &std::collections::BTreeMap<crate::entity::EdgeKey, crate::entity::EdgeKey>,
-        joins: Vec<crate::boolean::EdgeJoin>,
+        joins: Vec<crate::EdgeJoin>,
     ) {
         crate::lineage::record_killed_lineage(
             &mut self.joined_lineage,
@@ -1074,10 +1073,10 @@ pub(super) fn end_maximal<T: Decide + crate::props::AtRestPolicy>(
         }));
     }
     let skipped_faces = merged.skipped.iter().flat_map(|s| s.faces.iter().copied());
-    let boundary = crate::boolean::boundary_edges(body, skipped_faces);
+    let boundary = crate::describe::boundary_edges(body, skipped_faces);
     if !boundary.is_empty() {
         let band = geom_core::Band::linear(tol).map_err(SplitFinishError::Band)?;
-        crate::boolean::describe_edges(
+        crate::describe::describe_edges(
             body,
             boundary.iter().map(|&(_, e)| e),
             &merged.skipped,
@@ -1580,7 +1579,7 @@ pub enum SplitFinishError {
         /// The side whose join refused.
         side: PlaneSide,
         /// Why the join refused, typed and keyless.
-        refusal: crate::boolean::JoinRefusal,
+        refusal: crate::JoinRefusal,
     },
     /// The coplanar merge a side ends with ([`end_maximal`]) refused on
     /// that side's body.
@@ -4039,8 +4038,8 @@ mod joined_lineage_rows {
     use slotmap::SlotMap;
 
     use super::SplitNaming;
+    use crate::EdgeJoin;
     use crate::PlaneSide;
-    use crate::boolean::EdgeJoin;
     use crate::entity::{EdgeKey, VertexKey};
 
     /// **A side's joins may kill a split child before its parent.**
