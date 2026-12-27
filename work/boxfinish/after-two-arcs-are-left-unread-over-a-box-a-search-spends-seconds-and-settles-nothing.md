@@ -2,10 +2,12 @@
 id: after-two-arcs-are-left-unread-over-a-box-a-search-spends-seconds-and-settles-nothing
 kind: issue
 title: Over a wide box, a circle's two halves left unread start a search that takes 8 seconds and settles nothing
-status: open
+status: closed
 opened: 2026-12-25
 priority: P1
 cost: M
+closed: 2026-12-27
+pr: 11702
 ---
 
 **What.** Where the walk of two edges of one loop refuses, `topo::census::curved::stands_open` asks
@@ -102,3 +104,9 @@ search starts, and the leaf refuses by the same name when it ends.
 
 **The better cure**: do not start the search where the walk refused on something
 that the box's width does not decide, as `LevelArc` here. Not tried.
+
+## Closed (PR 11702)
+
+The outer walk ends at its floor. The pair of the second document, on the walk alone, takes 0.3 to 0.5 s and at most 111 MB where it ran
+out of 3 GB, and is left not shown apart. What can still take seconds is the inner walk, a point's clearance read in balls, which has its
+own row: `a-points-clearance-past-a-shared-end-is-walked-in-balls-as-short-as-the-gap-along-the-whole-box`.

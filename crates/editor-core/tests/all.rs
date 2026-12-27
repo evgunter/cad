@@ -59,12 +59,16 @@ mod fixture;
 // one is not, because its subject is `serde_json`.
 mod wire;
 
+#[path = "a_bell_on_a_rod_interval.rs"]
+mod a_bell_on_a_rod_interval;
 #[path = "a_blend_refusal_names_its_edge.rs"]
 mod a_blend_refusal_names_its_edge;
 #[path = "a_blends_remedy_is_one_that_works.rs"]
 mod a_blends_remedy_is_one_that_works;
 #[path = "a_blends_remedy_reviewed.rs"]
 mod a_blends_remedy_reviewed;
+#[path = "a_block_beside_a_rod_interval.rs"]
+mod a_block_beside_a_rod_interval;
 #[path = "a_bore_taken_alone_is_smooth_at_its_seams_interval.rs"]
 mod a_bore_taken_alone_is_smooth_at_its_seams_interval;
 #[path = "a_boxed_lofts_copies_census_as_at_the_nominal.rs"]
