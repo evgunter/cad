@@ -66,7 +66,7 @@ Of these, `face_nappe`, `face_ends`, `generators_through` and the covers also ru
 
 **C. Conic and line roots on a cone**, which wait for `oneround/conic-root-slacks`: `implicit::conic_cone_form` and `conic_form_sup`, `line_quadric` (`line_method`, `line_cone_roots`), `conic_quadric` (`conic_quadric_method`, `off_the_apex`), and the `ConeCharge` and `ConeRootSlack` that go with them.
 
-**D. Certified readers.** The apex derived at `f64` carries a rounding that nothing bounds, so a reader that lifts it as an exact point is wrong for a cone held at a circle: `ssi::enclose` (three enclosures), `ssi::crossing::of`, topo's `section_cert::Cone::new` and `cone_torus`. `ssi::residual::ImplicitForm::of` derives it on the enclosure, and that is the pattern for the rest, or they take the held circle.
+**D. Certified readers.** The apex derived at `f64` carries a rounding that nothing bounds, so a reader that lifts it as an exact point is wrong for a cone held at a circle: `ssi::enclose` (three enclosures), `ssi::crossing::of`, topo's `section_cert::Cone::new` and `cone_torus`. `ssi::certify::chart_partner_form` is one more: on a frame that is only enclosed it derives the apex down the midpoint axis, and `with_frame` then widens the axes and not the apex. `ssi::residual::ImplicitForm::of` derives it on the enclosure, and that is the pattern for the rest, or they take the held circle.
 
 **E. Readers that take `v`, or a height, as measured from the apex.** They name no apex, so no search for the accessor finds them, and at radius zero nothing shows them. Each has to be moved before a mint holds a circle:
 
@@ -86,5 +86,14 @@ Of these, `face_nappe`, `face_ends`, `generators_through` and the covers also ru
 They were found by following every caller of `chart_frame`, the door that hands them the apex. Once F is in, whether anything still needs that door to do so is F's to say.
 
 **The mutant that finds a missed reader** is a build that holds every revolved wall at a circle of its own, and beside it one that holds every cone built at its apex a stated height up. The switches are on `oneround/cone-mutant-never-merge`, so that each step runs the same build. The rows that it reds and that E leaves are of families B (the mass readers' `CircleOffAxis` on a slender wall) and F, or state a `v` or a stored cone themselves.
+
+**A cone's frame has its origin at the held point**, and `Surface::frame`, `Surface::axis_line`, `Cone::held_frame`, `Cone::axis_line` and `ChartInverse::frame` compile unchanged for a reader that takes it for the apex. Every production call of them that a cone reaches takes the origin for one of these:
+
+- *A point of the axis, any one doing* (a distance or a foot off the axis, an azimuth, a side): `curvature_arm`, `chart_singularity`'s loop axis, `shared_ruling`, `pair_section::winds::channels`, `cones`' loop axis, `on_surface`'s mirrored circle, `ruled_region`'s frame, `face_normal::cone_point`, `link`, `slit::bend_across`, `clearance::support_separation`, `offset_axial`'s seed, `pcurves::decision::half_turn_off`, `snap`, step-import's ring sweeps and azimuths.
+- *Its directions alone*: `intersect`'s `ApexFan` and seam, `SurfaceCurve::from_apex`, `chart_singularity`'s edge shapes.
+- *The held point, with the held radius beside it*: `implicit`, `closed_bound`, `section_circle`, `cover` (`carrier`, `readings`), `along`, `part_distance::off_round_along`, `on_surface`'s parallel and nappe, `farthest_at`, mesh's `join`, `step-export`, and every reader that places the cone again (`transform`, `quad_lane`, `limb2_twin`, `ssi::pose`).
+- *A point to pose a search about*: the `Anchor`s of `ssi` and `spline_implicit`. Any point is sound there, and one near the wall is better.
+- *A candidate direction*: `separation`'s `touching_axes`, between two origins. The proof along it is its own, so another origin can only lose or gain a candidate.
+- *The apex*: `mint_band`'s seam, mended in E, and `chart_partner_form` (D). The others that want the apex ask `apex_frame`.
 
 **The order:** E, then F and D, each before any mint holds a circle.
