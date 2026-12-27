@@ -1,0 +1,19 @@
+== cost at eps 1e-9
+1 turn | 3e-3 | 376 tris | 4.1 ms
+1 turn | 1e-3 | 416 tris | 4.4 ms
+1 turn | 3e-4 | 668 tris | 5.0 ms
+1 turn | 1e-4 | 1780 tris | 6.4 ms
+1 turn | 3e-5 | 4096 tris | 8.9 ms
+1 turn | 1e-5 | 10080 tris | 16.1 ms
+1 turn | 3e-6 | 27106 tris | 30.9 ms
+1 turn | 1e-6 | 77154 tris | 72.9 ms
+20 turns | 1e-4 | 28744 tris | 39.7 ms
+20 turns | 1e-5 | 180640 tris | 204.5 ms
+100 turns | 1e-3 | 30912 tris | 139.5 ms
+100 turns | 1e-4 | 142288 tris | 494.8 ms
+cylinder | 1e-4 | 52 tris | 0.23 ms
+cylinder | 1e-6 | 484 tris | 1.00 ms
+cylinder | 1e-8 | 4868 tris | 8.15 ms
+block | 1e-4 | 12 tris | 0.13 ms
+block | 1e-6 | 12 tris | 0.12 ms
+block | 1e-8 | 12 tris | 0.12 ms

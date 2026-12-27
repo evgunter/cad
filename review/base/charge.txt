@@ -1,0 +1,4 @@
+== charge at eps 1e-6
+coil at 0.5: stray 1.205e-12 = 0.000 eps
+coil at 0.5 turns 0.01, 100 strays | 1.2049480598545507e-10 | REFUSED tessellate: δ is so small that one edge or face would need 1.3123992e8 chords or grid divisions, past the ~2²⁴ sanity cap — refused before allocating; ask for a coarser δ | 4s
+coil at 0.5 turns 0.01, 8 strays | 9.639584478836406e-12 | REFUSED tessellate: δ is so small that one edge or face would need 1.639845e9 chords or grid divisions, past the ~2²⁴ sanity cap — refused before allocating; ask for a coarser δ | 46s

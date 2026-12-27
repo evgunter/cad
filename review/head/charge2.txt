@@ -1,0 +1,7 @@
+== charge at eps 1e-6
+coil at 0.5: stray 1.258e-12 = 0.000 eps
+coil at 0.5 turns 0.03, 100 strays | 1.258139077472587e-10 | 6701600 tris, 4 walls 6674794 | screw 0.063δ fit 0.063δ corner 4.7e-14 | least 0.23° | vol 3.298640890e-9 | 7051 ms | 
+coil at 0.5 turns 0.03, 8 strays | 1.0065112619780695e-11 | REFUSED tessellate: δ is so small that one edge or face would need 1.7477682e7 chords or grid divisions, past the ~2²⁴ sanity cap — refused before allocating; ask for a coarser δ | 20s
+coil at 0.5 turns 0.03, 4 strays | 5.032556309890347e-12 | REFUSED tessellate: δ is so small that one edge or face would need 3.5124192e7 chords or grid divisions, past the ~2²⁴ sanity cap — refused before allocating; ask for a coarser δ | 42s
+coil at 0.5 turns 0.03, 3 strays | 3.774417232417761e-12 | REFUSED tessellate: δ is so small that one edge or face would need 4.6816759e7 chords or grid divisions, past the ~2²⁴ sanity cap — refused before allocating; ask for a coarser δ | 48s
+coil at 0.5 turns 0.03, 2.5 strays | 3.145347693681467e-12 | REFUSED tessellate: δ is so small that one edge or face would need 5.6221865e7 chords or grid divisions, past the ~2²⁴ sanity cap — refused before allocating; ask for a coarser δ | 99s

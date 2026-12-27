@@ -1,0 +1,3 @@
+== charge at eps 1e-6
+coil at 0.5: stray 6.688e-9 = 0.007 eps
+coil at 0.5 turns 0.03, 2.5 strays | 1.6720069170651912e-8 | 1071432 tris, 4 walls 1024914 | screw 0.428δ fit 0.129δ corner 6.1e-9 | least 0.23° | vol 1.319217936e-6 | 68609 ms | 

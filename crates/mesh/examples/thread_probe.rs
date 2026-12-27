@@ -253,12 +253,12 @@ fn main() {
         }
         // A wide coil whose fit spends its share of ε, at δ about twice the stray.
         "charge" => {
-            for (x, w, climb, t) in [(0.5, 1e-4, 0.02, 0.01), (2.0, 1e-4, 0.05, 0.004), (2.0, 1e-4, 1.0, 0.001)] {
+            for (x, w, climb, t) in [(0.5, 2e-3, 0.02, 0.03)] {
                 let b = match beside(&[(x - w, -w), (x + w, -w * 0.5), (x + w, w), (x - w, w)], climb, t) { Ok(b) => b, Err(e) => { println!("coil at {x} | NOT BUILT {}", &e[..150.min(e.len())]); continue; } };
                 let mut stray = 0.0f64;
                 for (fk, _) in b.faces() { let s = b.face_surface(fk).unwrap(); if s.screw().is_some() { let a = s.approx().unwrap(); if let Ok(c) = geom_brep::certify_screw(a.description(), a.fit(), a.window(), tol()) { stray = stray.max(c.hull_sup); } } }
                 println!("coil at {x}: stray {stray:.3e} = {:.3} eps", stray / tol().eps());
-                for k in [100.0, 8.0, 4.0, 3.0, 2.5, 2.2, 2.05, 1.9, 1.5] { report(&format!("coil at {x} turns {t}, {k} strays"), &b, k * stray, false); }
+                for k in std::env::args().skip(2).map(|m| m.parse::<f64>().unwrap()) { report(&format!("coil at {x} turns {t}, {k} strays"), &b, k * stray, false); }
             }
         }
         // One rod: a list of `r:h` in mm and shares of the climb, the climb, the turns, then tolerances.
