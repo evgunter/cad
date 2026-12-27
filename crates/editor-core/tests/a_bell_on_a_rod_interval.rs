@@ -46,10 +46,31 @@ fn turned(
     )
 }
 
+/// A flare of tube radius 0.5 that leaves the rod's rim along its wall and
+/// turns 60° outward, from the rim to the axis.
+fn bell() -> Vec<ProgramStep<Formula>> {
+    let turn = core::f64::consts::FRAC_PI_3;
+    let (out, up) = (0.5 * (1.0 - turn.cos()), 0.5 * turn.sin());
+    vec![
+        ProgramStep::ArcTo(ProgramArcData::Bulge {
+            target: ProgramTarget::Point(len2([1.0 + out, up])),
+            b: scl(-(turn / 4.0).tan()),
+        }),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, up]))),
+    ]
+}
+
+/// A half ball of the rod's radius, from the rim to the axis.
+fn half_ball() -> Vec<ProgramStep<Formula>> {
+    vec![ProgramStep::ArcTo(ProgramArcData::Bulge {
+        target: ProgramTarget::Point(len2([0.0, 1.0])),
+        b: scl((core::f64::consts::FRAC_PI_8).tan()),
+    })]
+}
+
 /// The rod of radius 1 whose far end is `y = −l`, `l` uniform within `half`
-/// of 2, joined with a flare of tube radius 0.5 that leaves its rim along
-/// the wall and turns 60° outward.
-fn joined(half: f64) -> (ProfileDoc, RecipeNodeId) {
+/// of 2, joined with the body on its rim that `tip` draws the outside of.
+fn joined(half: f64, tip: Vec<ProgramStep<Formula>>) -> (ProfileDoc, RecipeNodeId) {
     let name = VarName::from_static("l");
     let doc = ProfileDoc::empty_derived("a_bell_on_a_rod_certifies", Tol::witness());
     let (doc, _) = step(
@@ -83,24 +104,15 @@ fn joined(half: f64) -> (ProfileDoc, RecipeNodeId) {
             ProgramStep::LineTo(ProgramTarget::Start),
         ],
     );
-    let turn = core::f64::consts::FRAC_PI_3;
-    let (out, up) = (0.5 * (1.0 - turn.cos()), 0.5 * turn.sin());
-    let (doc, bell) = turned(
-        doc,
-        frame,
-        vec![
-            ProgramStep::Start(len2([0.0, 0.0])),
-            line(len2([1.0, 0.0])),
-            ProgramStep::ArcTo(ProgramArcData::Bulge {
-                target: ProgramTarget::Point(len2([1.0 + out, up])),
-                b: scl(-(turn / 4.0).tan()),
-            }),
-            line(len2([0.0, up])),
-            ProgramStep::LineTo(ProgramTarget::Start),
-        ],
-    );
+    let mut steps = vec![
+        ProgramStep::Start(len2([0.0, 0.0])),
+        line(len2([1.0, 0.0])),
+    ];
+    steps.extend(tip);
+    steps.push(ProgramStep::LineTo(ProgramTarget::Start));
+    let (doc, tip) = turned(doc, frame, steps);
     let body = |node| BodyRead::plain(Operand::output(node, 0));
-    let members = editor_core::Bodies::spelled([rod, bell].map(body).into());
+    let members = editor_core::Bodies::spelled([rod, tip].map(body).into());
     insert(doc, Node::Union { members })
 }
 
@@ -112,7 +124,7 @@ fn joined(half: f64) -> (ProfileDoc, RecipeNodeId) {
 /// caller of the separating test leaves its reading beside that answer.
 #[test]
 fn a_bell_on_a_rod_leaves_nothing_open_over_a_millimetre() {
-    let (doc, union) = joined(1e-3);
+    let (doc, union) = joined(1e-3, bell());
     let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
     let over = EvalOptions {
         param_box: Some(Arc::new(ParamBox::of(&analyzed))),
@@ -138,21 +150,34 @@ fn a_bell_on_a_rod_leaves_nothing_open_over_a_millimetre() {
 /// turns between the two lanes, which refuses it.
 #[test]
 fn a_bell_on_a_rod_certifies_in_one_leaf() {
-    let tol = Tol::witness();
-    for half in [1e-3, 1e3 * tol.eps()] {
-        let (doc, _) = joined(half);
-        let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
-        let config = DriveConfig {
-            max_leaves: 1,
-            parallel: false,
-            ..DriveConfig::default()
-        };
-        let stop = editor_core::Stop::default();
-        let verdict = drive(&doc, &analyzed, &config, &stop, tol).expect("the witness builds");
-        let refused = verdict.refused().first();
-        assert!(refused.is_none(), "{half:e}: {refused:?}");
-        assert_eq!(verdict.certified().len(), 1, "{half:e}: one leaf");
+    for half in [1e-3, 1e3 * Tol::witness().eps()] {
+        certifies_in_one_leaf(half, bell());
     }
+}
+
+/// **So does a rod with a half ball on its end**, whose wall and ball are
+/// tangent along the rim. Red as the bell is, and where a ray that checks the
+/// result leaves a reading open.
+#[test]
+fn a_half_ball_on_a_rod_certifies_in_one_leaf() {
+    certifies_in_one_leaf(1e-3, half_ball());
+}
+
+/// That one leaf certifies all of [`joined`]'s box.
+fn certifies_in_one_leaf(half: f64, tip: Vec<ProgramStep<Formula>>) {
+    let (doc, _) = joined(half, tip);
+    let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
+    let config = DriveConfig {
+        max_leaves: 1,
+        parallel: false,
+        ..DriveConfig::default()
+    };
+    let stop = editor_core::Stop::default();
+    let verdict =
+        drive(&doc, &analyzed, &config, &stop, Tol::witness()).expect("the witness builds");
+    let refused = verdict.refused().first();
+    assert!(refused.is_none(), "{half:e}: {refused:?}");
+    assert_eq!(verdict.certified().len(), 1, "{half:e}: one leaf");
 }
 
 /// What the union at `node` left open, by name.

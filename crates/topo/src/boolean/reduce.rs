@@ -1247,7 +1247,8 @@ const UNSUPPORTED_PAIRS: SearchSite = SearchSite::new(
 /// **A pair is clear where it leaves nothing the operation builds from**:
 /// no contact, no split, and nothing deferred. A contact at an end that
 /// another face of the body holds is that face's, whose pair writes it too
-/// ([`Placement::FaceFree`]). An edge's side of a plane
+/// ([`Placement::FaceFree`]), and the pair is clear where the rest of the edge
+/// is read clear of the face, and unread elsewhere. An edge's side of a plane
 /// it ends on ([`LineSides`]) is no such thing on a face that does not
 /// hold the end: the node pass, its one reader, asks it of a cap that
 /// holds the vertex. Nor is an edge read lying on the carrier of a face
@@ -1285,6 +1286,8 @@ enum Examined {
     /// A touch the pair's own reading leaves open, deferred until both
     /// directions have split the edge ([`settle_deferred`]).
     Deferred,
+    /// Not read clear, and nothing reads it again.
+    Unread,
     /// The edge was split and its pieces queued.
     Split,
 }
@@ -1295,12 +1298,31 @@ impl Examined {
         if hit { Self::Stands } else { Self::Clear }
     }
 
+    /// **An edge read against a curved face, by what the pair holds**
+    /// ([`CurvedEvent::holds`]).
+    ///
+    /// A pair with no answer is not clear, and its name says so on the record.
+    /// An edge read lying on the face with nothing recorded is the one
+    /// exception: what of it the face holds is asked again, each time under a
+    /// name of its own ([`REDUCE_EDGE_FACES`]).
+    fn of_event<T: geom_core::Real>(event: &CurvedEvent<T>) -> Self {
+        match (event.holds(), event) {
+            (PairHolds::Clear, _) => Self::Clear,
+            (PairHolds::SharesAPoint, _) => Self::Stands,
+            (PairHolds::Unanswered, CurvedEvent::Lies { .. } | CurvedEvent::Along { .. }) => {
+                Self::Clear
+            }
+            (PairHolds::Unanswered, CurvedEvent::Deferred) => Self::Deferred,
+            (PairHolds::Unanswered, _) => Self::Unread,
+        }
+    }
+
     /// What the search makes of it.
     const fn read(&self) -> CandidateRead {
         match self {
             Self::Clear => CandidateRead::Clear,
             Self::Stands | Self::Split => CandidateRead::Stands,
-            Self::Deferred => CandidateRead::Unread,
+            Self::Deferred | Self::Unread => CandidateRead::Unread,
         }
     }
 }
@@ -1537,11 +1559,12 @@ fn examine_pair<T: Decide + Bounds + crate::props::AtRestPolicy>(
         let event = pair.read(arm, |event| {
             (event.as_ref()).map_or(PairHolds::Unanswered, CurvedEvent::holds)
         })?;
-        let recorded = event.holds() == PairHolds::SharesAPoint;
-        if recorded && let Some(tr) = trace.as_deref_mut() {
+        let read_on = Examined::of_event(&event);
+        if matches!(read_on, Examined::Stands)
+            && let Some(tr) = trace.as_deref_mut()
+        {
             tr.accept_last();
         }
-        let read_on = Examined::of(recorded);
         // A wall crossing is split and recorded HERE, with the
         // same triple the conic × plane root above uses: the
         // event splits `x`'s edge, the contact is minted
@@ -1572,7 +1595,7 @@ fn examine_pair<T: Decide + Bounds + crate::props::AtRestPolicy>(
                         trim: None,
                     },
                 });
-                return Ok(Examined::Deferred);
+                return Ok(read_on);
             }
             CurvedEvent::None | CurvedEvent::FaceFree { .. } | CurvedEvent::Recorded => {
                 return Ok(read_on);
@@ -4776,6 +4799,9 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
         // stated at [`geom_brep::tangent_locus`]. A NEGATIVE partner is
         // a genuine crossing — never the covered posture. Uncovered
         // keeps both frontier doors verbatim.
+        // With one end on the carrier, the rest of the edge is not read clear
+        // of the face: that end stands for the whole stretch beside it that the
+        // band holds, which can run onto the face where the end is off it.
         // Both ends on the carrier. Where the carrier identity puts the
         // line ON it (a parent face verified as `face`'s carrier), its
         // interior is asked before its ends; a `Tangent`-covered line has
@@ -11413,6 +11439,37 @@ mod spline_face_rows {
         says(&on_the_face, SharesAPoint);
         says(&off_it, Clear);
         says(&still_to_come, Unanswered);
+    }
+
+    /// **What the search makes of each event**: a pair with no answer is unread,
+    /// but for an edge that lies on the face, which is asked again. Red where an
+    /// edge off the face at another face's vertex, and not read clear of it, goes
+    /// as clear.
+    #[test]
+    fn a_pair_with_no_answer_is_unread_but_for_an_edge_that_lies() {
+        use geom_core::k_stats::CandidateRead::{Clear, Stands, Unread};
+        let on = || OnCurved {
+            rule: MintedRule::Declared {
+                interior_clear: false,
+            },
+            side: VertexFaceRead::Curved,
+        };
+        let lies = |recorded| CurvedEvent::Lies { on: on(), recorded };
+        let along = |recorded| CurvedEvent::Along { recorded };
+        let rows: [(CurvedEvent<f64>, _); 9] = [
+            (CurvedEvent::None, Clear),
+            (CurvedEvent::FaceFree { clear: true }, Clear),
+            (CurvedEvent::FaceFree { clear: false }, Unread),
+            (CurvedEvent::Deferred, Unread),
+            (CurvedEvent::Recorded, Stands),
+            (lies(true), Stands),
+            (lies(false), Clear),
+            (along(true), Stands),
+            (along(false), Clear),
+        ];
+        for (event, read) in rows {
+            assert_eq!(Examined::of_event(&event).read(), read, "{event:?}");
+        }
     }
 
     /// **An edge from a vertex of the next wall on the cylinder is clear of this
