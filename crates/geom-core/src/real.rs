@@ -1322,10 +1322,10 @@ pub trait Real:
     ///   reaches an opaque node (a value found by iteration, a proposal a
     ///   check admitted) or a free variable, or an operation with no
     ///   enclosure over the box, or, its value being invalid, one not
-    ///   shown inside its domain. The door's second method, the normal
-    ///   form's enclosure, reads past one that cancels in the form, and
-    ///   declines on one left in it, on an invalid value, and on a form
-    ///   past the session's budget.
+    ///   shown inside its domain. The door's methods that enclose a form,
+    ///   the normal one and the early one, read past one that cancels in the
+    ///   form, and decline on one left in it, on an invalid value, and on a
+    ///   form past the session's budget.
     ///
     /// The last is not rare on a boxed body: one opaque term in a lever
     /// or a crossing puts every margin built on it there.

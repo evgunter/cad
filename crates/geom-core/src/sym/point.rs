@@ -398,7 +398,7 @@ mod tests {
     /// normal form of its own where its first-order read leaves a valid
     /// value unsettled (`sym::read`), refuted or not. What the door
     /// builds on these rows' refuted margins is pinned with it open
-    /// (`with_the_door_open_a_refuted_margin_is_read_on_its_normal_form`).
+    /// (`with_the_door_open_a_refuted_margin_is_read_on_its_forms`).
     fn rules() -> SymRules {
         SymRules {
             read_door: false,
@@ -821,9 +821,9 @@ mod tests {
         assert_eq!(unreported, 8, "the door builds as many with no report");
     }
 
-    /// **With the read door open, a refuted margin is read on its normal
-    /// form** (C1 of the read door's review: the door keeps the normal
-    /// form for a refuted margin, a non-identity whose sign is to be
+    /// **With the read door open, a refuted margin is read on its two
+    /// forms** (C1 of the read door's review: the door keeps them
+    /// for a refuted margin, a non-identity whose sign is to be
     /// had). The refuter's rows above run with the door shut and build no
     /// form; with it open the door builds the margin's forms where its
     /// first-order read leaves the value unsettled, the normal form's and
@@ -834,9 +834,9 @@ mod tests {
     /// numeric decisions, its retries and its frozen walks) are the
     /// same open and shut: the door's forms are its own read, not the
     /// identity test's. Red where the door stops reading a refuted
-    /// margin's normal form, or where it changes what the tier is asked.
+    /// margin's normal form or its early one, or where it changes what the tier is asked.
     #[test]
-    fn with_the_door_open_a_refuted_margin_is_read_on_its_normal_form() {
+    fn with_the_door_open_a_refuted_margin_is_read_on_its_forms() {
         let (name, p) = below_centre();
         type Row = (&'static str, Box<dyn Fn() -> S>, usize);
         let margins: [Row; 4] = [

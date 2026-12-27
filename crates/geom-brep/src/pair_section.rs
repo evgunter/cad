@@ -6404,19 +6404,23 @@ mod wiring {
         assert_eq!(got, Ok(true), "at the start, no reach");
     }
 
-    /// **A site that moves along its arc is placed where its foot has no
-    /// reach, and not under a reach of zero**
+    /// **A site that moves along its arc is placed over the whole of its
+    /// box, where its foot has no reach and under a reach of zero alike**
     /// ([`super::CarriedComponent::foot_along`],
     /// `SectionSiteRead::SiteFootAlong`): a unit circle's arc and a site turned
     /// round it with its foot, by an angle in a box. The residual along
-    /// the circle is zero by `sin² + cos² = 1`, which the identity test
-    /// proves at any width where it is read alone. Under a bound nothing
-    /// is proved, and its enclosure is second order in the box.
+    /// the circle is zero by `sin² + cos² = 1`. Read alone, the identity test
+    /// proves it at any width. Under a bound nothing is proved, and the
+    /// answer is a measured zero: the residual's early form is zero, and so
+    /// is that form's enclosure (`geom_core`'s `sym::read`, its third method).
     ///
-    /// Red against: no reach read as a reach of zero
-    /// (`decide_lengthened`), over the wider boxes.
+    /// Red against: the read door without its third method, whose enclosures
+    /// of the residual are second order in the box, under the reach of zero.
+    /// The two answers still part where only a retry's form is zero
+    /// (`geom_core`'s
+    /// `a_zero_that_only_a_retry_shows_is_no_answer_under_a_reach`).
     #[test]
-    fn a_site_turned_along_its_arc_is_placed_only_by_a_foot_with_no_reach() {
+    fn a_site_turned_along_its_arc_is_placed_over_its_whole_box() {
         use geom_core::sym::with_session;
         use geom_core::{Interval, ParamSymbol, Point3, Real, Size, Sym, SymBudget, Vec3};
         type Boxed = Sym<Interval>;
@@ -6463,13 +6467,8 @@ mod wiring {
         };
         for w in [1e-6, 1e-3, 1e-1] {
             assert_eq!(placed(w, None), Ok(()), "±{w:e}, no reach");
-        }
-        for w in [1e-3, 1e-1] {
-            assert_eq!(
-                placed(w, Some(geom_core::solved::Reach::metres(0.0))),
-                Err(super::SectionSiteRead::SiteFootAlong.erased()),
-                "±{w:e}, a reach of zero"
-            );
+            let zero = Some(geom_core::solved::Reach::metres(0.0));
+            assert_eq!(placed(w, zero), Ok(()), "±{w:e}, a reach of zero");
         }
     }
 

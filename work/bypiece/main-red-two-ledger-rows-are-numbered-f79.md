@@ -20,3 +20,6 @@ The cure is a free number for the later one, BYPIECE's, in the ledger and at
 its sites: `crates/topo/src/solid_contain.rs:1900`, `:1908` and `:1939`, and
 `crates/topo/src/solid_contain/near_rows.rs:271`. Take the number from the
 highest row on main at that moment.
+
+**2026-12-27 (BOXFINISH, PR 11768):** still red on main, and the same census
+file is red on a second row there: F36 is without its kind.

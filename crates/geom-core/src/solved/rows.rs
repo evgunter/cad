@@ -472,6 +472,46 @@ fn an_absent_reach_proves_a_zero_and_a_reach_of_zero_does_not() {
     assert_eq!(zero, Some((Sign::Zero, false)));
 }
 
+/// **A zero that only a retry's form shows is no answer under a reach**: over
+/// a box, `|X|·|X|·|X|·|X|` spelled two ways, `X` a product of six factors
+/// `1 − wᵢ`, is zero where the rule that opens `|X|²` is shut
+/// ([`SymRetry`](crate::sym::SymRetry)). Read alone it is proved zero. A reach
+/// of zero is a bound, so no identity is asked and no retry made, and the
+/// forms that the read door encloses are as wide as the box: undecided. Red
+/// where an absent reach is read as a reach of zero. The two agree on a
+/// length that the first attempt's forms show zero
+/// ([`an_absent_reach_proves_a_zero_and_a_reach_of_zero_does_not`]), but for
+/// the proof.
+#[test]
+fn a_zero_that_only_a_retry_shows_is_no_answer_under_a_reach() {
+    use crate::sym::{ParamSymbol, Sym, SymRetry, SymRules, with_session_retry};
+    type Boxed = Sym<Interval>;
+    let small = crate::sym::SymBudget {
+        max_terms: 512,
+        max_degree: 32,
+    };
+    let read = |retry: SymRetry, reach: Option<Reach>| {
+        with_session_retry(small, SymRules::shipped(), retry, || {
+            let over = |i: u64, mid: f64| {
+                let (lo, hi) = (mid - 0.05, mid + 0.05);
+                Boxed::param_over(ParamSymbol::new(i), Interval::from_bounds(lo, hi), lo, hi)
+            };
+            let x = (1..=6).fold(Boxed::one(), |x, i| x * (Boxed::one() - over(i, 0.1)));
+            let z = over(7, 0.3).powi(2) + Boxed::one();
+            let a = || x.abs();
+            let off = z.abs() * ((a() * a()) * (a() * a())) - z * (((a() * a()) * a()) * a());
+            decide_lengthened(SolvedAsked::SolvedRow, Margin::of(off.abs()), reach, band())
+                .map(|d| (d.sign, d.margin.proven()))
+                .ok()
+        })
+        .0
+    };
+    let retried = SymRetry::kept_atom();
+    assert_eq!(read(retried, None), Some((Sign::Zero, true)));
+    assert_eq!(read(retried, Some(Reach::metres(0.0))), None);
+    assert_eq!(read(SymRetry::none(), None), None, "no first form shows it");
+}
+
 /// **A reach combines from above, and one that bounds nothing stays so**:
 /// a sum is no less than the real one, and one that is no bound (negative,
 /// infinite, no number) reads no sign, alone or combined. Red with the sum

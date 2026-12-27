@@ -288,7 +288,10 @@ pub fn decide_reaching<T: Decide, N: Names>(
 /// farthest candidate and a `Positive` of the nearest, so either is every
 /// candidate's. `None` is a value that is one stated number (a closed
 /// form's parameter, a held end), read alone: that is not a reach of zero,
-/// which is a bound, and over a bound no distance is proved zero.
+/// which is a bound, and over a bound no distance is proved zero. It may
+/// still measure zero over a whole box, where a form of the length that the
+/// read door encloses is zero there (`sym::read`); one that only a retry's
+/// form shows zero (`sym::SymRetry`) is left undecided under a reach of zero.
 ///
 /// # Errors
 ///
