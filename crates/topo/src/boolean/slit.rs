@@ -25,17 +25,20 @@
 //!
 //! - a zero-area ring, where neither end lies on the face's boundary,
 //!   the face a plane;
-//! - two faces, where the edge is a closed conic inside a face with no
-//!   rings: its vertex parts into one per edge, and the circle that
-//!   bounds the disc bounds a piece of its own. A face with rings keeps
-//!   the zero-area ring, the rings inside the disc not moved to a piece
-//!   (`work/heldrecords/a-closed-rider-in-a-face-with-rings-keeps-its-zero-area-ring.md`);
+//! - two faces, where the edge is a closed conic inside a face: its
+//!   vertex parts into one per edge, and the circle that bounds the disc
+//!   bounds a piece of its own;
 //! - a slit of the loop an end lies on, that end parted into one vertex
 //!   per wedge;
 //! - a slit of the loop a vertex on an end's point lies on, the two
 //!   joined ([`Parted::fused`]);
 //! - two faces, where both ends lie on one loop of the face: each end
 //!   parts or joins, and the face parts along the line.
+//!
+//! Where the face is parted in two, each ring of it goes to the piece that
+//! holds it ([`super::fate::home_whole_rings`]): a hole of the operand's, or the slit that
+//! an edge parted earlier left. So the body does not depend on which edge is
+//! parted first.
 //!
 //! An end joins rather than parts where it is not the face's own vertex
 //! but another on its point, a vertex-vertex record between them. That
@@ -3353,21 +3356,23 @@ fn part<T: Decide + crate::props::AtRestPolicy>(
     }
     let mut copies = Vec::new();
     let mut divided = None;
+    // The circle that bounds the face about a disc parted off it.
+    let mut remainder = None;
     match boundary.as_slice() {
-        // A closed edge inside a face with no rings separates it: the
-        // two circles bound its two pieces.
+        // A closed edge inside a face separates it: the two circles bound
+        // its two pieces.
         [] if start == end
             && joined.is_empty()
             && matches!(
                 curve.as_ref().map(|c| c.carrier()),
                 Some(geom::Curve3::Circle(_) | geom::Curve3::Ellipse(_))
-            )
-            && body.get_face(face).ok_or_else(desync)?.rings.is_empty() =>
+            ) =>
         {
             body.kfmrh_minting(face, gusset, tol)?;
-            let (piece, copy) = divide_closed(body, face, (edge, made.edge), start, band, tol)?;
-            copies.push((copy, start));
-            divided = Some(piece);
+            let disc = divide_closed(body, face, (edge, made.edge), start, band, tol)?;
+            copies.push((disc.copy, start));
+            divided = Some(disc.piece);
+            remainder = Some(disc.around);
         }
         [] => {
             body.kfmrh_minting(face, gusset, tol)?;
@@ -3474,6 +3479,13 @@ fn part<T: Decide + crate::props::AtRestPolicy>(
     if divided.is_none() && sides[0] != sides[1] {
         divided = sides.into_iter().find(|&f| f != face);
     }
+    if let Some(piece) = divided {
+        let own = match remainder {
+            Some(around) => around,
+            None => body.get_face(face).ok_or_else(desync)?.outer,
+        };
+        super::fate::home_whole_rings(body, (face, own), piece, (band, tol))?;
+    }
     Ok(Parting {
         parted: Parted {
             kept: edge,
@@ -3493,7 +3505,7 @@ fn part<T: Decide + crate::props::AtRestPolicy>(
 /// edge (`mev_null` across the fan, the minted edge's halves and the
 /// walls between them taking the copy), the ring into the two circles
 /// (`kemr`), and the circle bounding the disc they part off `face`
-/// becomes the piece's outline (`mfkrh`). The piece and the copy.
+/// becomes the piece's outline (`mfkrh`).
 ///
 /// # Errors
 ///
@@ -3506,7 +3518,7 @@ fn divide_closed<T: Decide + crate::props::AtRestPolicy>(
     v: VertexKey,
     band: Band,
     tol: Tol,
-) -> Result<(FaceKey, VertexKey), BooleanError> {
+) -> Result<Disc, BooleanError> {
     let desync = |what| BooleanError::JoinDesync { what };
     let halves = |e: EdgeKey| {
         let d = proven(&body.edges, e, EntityId::Edge);
@@ -3539,21 +3551,37 @@ fn divide_closed<T: Decide + crate::props::AtRestPolicy>(
     let (he1, he2) = (orbit[first], orbit[(last + 1) % n]);
     let made = body.mev_null(MevSite::Fan { he1, he2 }, crate::null::NewVertexSide::Above)?;
     let loop_of = |body: &Body<T>, he| proven(&body.half_edges, he, EntityId::HalfEdge).parent_loop;
-    if loop_of(body, made.he_plus) != loop_of(body, made.he_minus) {
+    let other = loop_of(body, made.he_plus);
+    if other != loop_of(body, made.he_minus) {
         return Err(desync("a closed edge's fan parts across two loops"));
     }
     let ring = body.kemr_minting(made.he_plus, made.he_minus, tol)?.ring;
-    let other = body
+    if !body
         .get_face(face)
-        .and_then(|f| f.rings.iter().copied().find(|&r| r != ring))
-        .ok_or_else(|| desync("a closed edge's ring parts into one loop"))?;
-    let disc = if disc_loop(body, face, ring, band)? {
-        ring
+        .is_some_and(|f| [ring, other].iter().all(|r| f.rings.contains(r)))
+    {
+        return Err(desync("a closed edge's ring parts into one loop"));
+    }
+    let (disc, around) = if disc_loop(body, face, ring, band)? {
+        (ring, other)
     } else {
-        other
+        (other, ring)
     };
-    let piece = body.mfkrh_piece_minting(disc, tol)?.face;
-    Ok((piece, made.vertex))
+    Ok(Disc {
+        piece: body.mfkrh_piece_minting(disc, tol)?.face,
+        around,
+        copy: made.vertex,
+    })
+}
+
+/// What [`divide_closed`] parts off a face.
+struct Disc {
+    /// The disc's own face.
+    piece: FaceKey,
+    /// The ring of the divided face about it, the other of the two circles.
+    around: crate::entity::LoopKey,
+    /// The copy of the closed edge's vertex.
+    copy: VertexKey,
 }
 
 /// **Whether ring `ring` of face `face`, one closed conic, bounds the

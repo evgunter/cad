@@ -1407,6 +1407,23 @@ fn rehome<T: geom_brep::ScalarLanes>(
     Ok(())
 }
 
+/// **Moves each ring of `old` that `new`, a piece divided off it, holds into
+/// it** ([`rehome`]), where nothing is still to be cut from any: a hole of the
+/// face, or a slit that an edge parted before left ([`super::slit`]).
+/// `remainder`, a loop of `old` that the division left there, stays.
+///
+/// # Errors
+///
+/// [`rehome`]'s: a ring that no point of it places refuses.
+pub(super) fn home_whole_rings<T: geom_brep::ScalarLanes>(
+    body: &mut Body<T>,
+    (old, remainder): (FaceKey, LoopKey),
+    new: FaceKey,
+    (band, tol): (Band, Tol),
+) -> Result<(), BooleanError> {
+    Ok(rehome(body, (old, remainder), new, &[], (band, tol))?)
+}
+
 /// One ring vertex `p` placed in `new`, as [`rehome`]'s rung: inside or
 /// outside answers, a vertex on the boundary passes, and a refusal stands by
 /// its own standing.
