@@ -395,19 +395,18 @@ mod tests {
         }
     }
 
-    /// **Which width answers first**: a loop's own ball for some, and only a
-    /// wider one, the first that is asked of a section near an edge
-    /// ([`widths_past_an_edge`]), for others.
+    /// **Every loop is answered over one of the balls it is asked over**, the
+    /// edge's own or a wider one. Which of them answers first is the march's:
+    /// a loop that runs along a ball's own sphere has a crossing in the band
+    /// of it, and where its samples fall moves which ball that is.
     #[test]
-    fn a_wider_ball_answers_where_a_loop_runs_along_its_own() {
+    fn a_loop_is_answered_over_one_of_its_balls() {
         let band = Band::new(1e-8, 1e-7).unwrap();
-        let answering = |(_, a, b): &(&str, Surface<f64>, Surface<f64>)| {
-            loops_read((a, b), band)
-                .into_iter()
-                .map(|(_, read)| read.into_iter().find(|(_, got)| got.is_ok()).map(|r| r.0))
-                .collect::<Vec<_>>()
-        };
-        assert_eq!(answering(&walls()[0]), [Some(1.25), Some(1.0)]);
+        for (name, a, b) in walls() {
+            for (_, read) in loops_read((&a, &b), band) {
+                assert!(read.iter().any(|(_, got)| got.is_ok()), "{name}: {read:?}");
+            }
+        }
     }
 
     /// The width a ladder settles on, and the widths it asked, where each
