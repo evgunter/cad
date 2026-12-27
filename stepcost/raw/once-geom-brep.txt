@@ -1,0 +1,26 @@
+
+== questions: 245361 joined (328 not; 0 asked inside an entry, left out); endings agree in 245361; 9048 of 40,000 and more
+  today, cold over warm p50 p90 p99 most: 1 1.001 8.277e+04 1.399e+07; moved twice 2.08%, ten times 1.77%; sums warm 2.52e+10 cold 2.545e+10
+  each hit  : same warm and cold 9048 of 9048, else by at most 0; over cold p50 p90 p99 most: 1 1.259 1.378 144.7; least 1; sum 1.029
+        dearest 144.7: 20,233,571 over 139,875  bisect@curve_pair/walk.rs:1666 curve_pair::one_spline_fuzz::two_spans_of_one_net_are_read_alike_over_enclosures
+        dearest 122.8: 13,172,466 over 107,250  bisect@curve_pair/walk.rs:1666 curve_pair::one_spline_fuzz::two_spans_of_one_net_are_read_alike_over_enclosures
+  one number: same warm and cold 9048 of 9048, else by at most 0; over cold p50 p90 p99 most: 1 1 1.007 1.758; least 1; sum 1
+        dearest 1.758: 167,614 over 95,352  bisect@curve_pair/walk.rs:1666 curve_pair::one_spline_fuzz::two_spans_of_one_net_are_read_alike_over_enclosures
+        dearest 1.708: 174,290 over 102,028  bisect@curve_pair/walk.rs:1666 curve_pair::one_spline_fuzz::two_spans_of_one_net_are_read_alike_over_enclosures
+  list      : same warm and cold 9048 of 9048, else by at most 0; over cold p50 p90 p99 most: 1 1 1 1; least 1; sum 1
+        dearest 1: 7,749,818 over 7,749,818  quad@props/quad/trimmed.rs:3513 props::quad::trimmed::corner_rows::a_face_with_corners_inside_its_images_is_read_in_one_round
+        dearest 1: 6,790,178 over 6,790,178  quad@props/quad/trimmed.rs:3513 props::quad::trimmed::corner_rows::a_face_with_corners_inside_its_images_is_read_in_one_round
+
+== named questions: 418 joined (0 not; 0 asked inside an entry, left out); endings agree in 418; 270 of 40,000 and more
+  today, cold over warm p50 p90 p99 most: 1 1.002 1.144 1.144; moved twice 0.00%, ten times 0.00%; sums warm 5.717e+09 cold 5.775e+09
+  each hit  : same warm and cold 270 of 270, else by at most 0; over cold p50 p90 p99 most: 1.003 1.034 1.153 1.203; least 1; sum 1.018
+        dearest 1.203: 11,717,127 over 9,738,587  section pair_section::spline_implicit::sweep::rows::a_loop_about_an_excluded_top_declines
+        dearest 1.165: 65,548,556 over 56,277,252  section pair_section::spline_implicit::node_rows::a_loop_through_a_node_names_both_its_ends
+  one number: same warm and cold 270 of 270, else by at most 0; over cold p50 p90 p99 most: 1 1 1 1; least 0.9986; sum 1
+        dearest 1: 4,403,522 over 4,403,458  section pair_section::wiring::the_accounting_banks_only_the_chain_its_certificate_counted
+        dearest 1: 14,919,991 over 14,919,927  section pair_section::wiring::a_halved_cover_is_the_chain_its_readers_bank
+  list      : same warm and cold 270 of 270, else by at most 0; over cold p50 p90 p99 most: 1 1 1 1; least 0.9986; sum 1
+        dearest 1: 8,706,967 over 8,706,967  section pair_section::wiring::a_doubled_loop_among_witnessless_components_is_a_desync
+        dearest 1: 35,983,965 over 35,983,965  offset fit offset_fit::tests::the_sign_witness_floors_norm_e_where_the_components_straddle_zero
+
+== operations: 0 joined (0 not; 0 asked inside an entry, left out); endings agree in 0; 0 of 40,000 and more
