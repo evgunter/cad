@@ -4667,7 +4667,7 @@ impl<T: crate::props::AtRestPolicy> RoleLane<T> {
 /// match's order. The winding has said the order, so what the run captures
 /// can only agree with it or not. [`Capture::RingHeld`] agrees: the `mef`
 /// re-homes the partner's ring by where it lies, and one that lands away
-/// from its partner is refused ([`SolidJoin::keeps_together`]). A run that
+/// from its partner is refused ([`keeps_together`]). A run that
 /// [`Capture::Separates`] a loose pair is a loud desync.
 fn ring_order<T: Decide>(
     body: &Body<T>,
