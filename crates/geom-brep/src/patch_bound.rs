@@ -1236,6 +1236,11 @@ fn quotient_weights(n: &NurbsSurface<Interval>) -> Result<Vec<f64>, PatchBoundEr
 /// extents.
 pub(crate) type SpanCell = ((usize, usize), (f64, f64), (f64, f64));
 
+/// The knot vectors that [`SpanCells`] reads its chart on, `u` then `v`.
+fn knots_of(n: &NurbsSurface<Interval>) -> (&KnotVector, &KnotVector) {
+    (n.knots_u_f64_interim(), n.knots_v_f64_interim())
+}
+
 /// **A chart's span cells, each ready to be read by the quotient
 /// statement on its own**: what every cell needs of the chart as a whole
 /// (its gates, its weights at one scale, its knots held as enclosures) is
@@ -1271,7 +1276,7 @@ impl<'n> SpanCells<'n> {
     /// [`PatchBoundError::NonPositiveWeight`], [`PatchBoundError::TooCostly`].
     fn ungated(n: &'n NurbsSurface<Interval>) -> Result<Self, PatchBoundError> {
         let scaled = quotient_weights(n)?;
-        let (kv_u, kv_v) = (n.knots_u_f64_interim(), n.knots_v_f64_interim());
+        let (kv_u, kv_v) = knots_of(n);
         let along = |kv: &KnotVector| -> Vec<(usize, (f64, f64))> {
             (kv.first_span()..=kv.last_span())
                 .filter_map(|i| kv.span(i))
@@ -1298,10 +1303,8 @@ impl<'n> SpanCells<'n> {
 
     /// The two knot spans of the cell `at`.
     fn spans(&self, (iu, iv): (usize, usize)) -> (Span<'_>, Span<'_>) {
-        let (Some(su), Some(sv)) = (
-            self.net.knots_u_f64_interim().span(iu),
-            self.net.knots_v_f64_interim().span(iv),
-        ) else {
+        let (kv_u, kv_v) = knots_of(self.net);
+        let (Some(su), Some(sv)) = (kv_u.span(iu), kv_v.span(iv)) else {
             unreachable!("a span cell is named by two nonempty spans of its chart")
         };
         (su, sv)
@@ -1314,7 +1317,7 @@ impl<'n> SpanCells<'n> {
     /// one key have one reading, whatever charts they are of.
     pub(crate) fn key(&self, splits: usize, at: (usize, usize)) -> Vec<u64> {
         let (su, sv) = self.spans(at);
-        let nv = self.net.knots_v_f64_interim().control_count();
+        let nv = knots_of(self.net).1.control_count();
         let mut key = vec![splits as u64, su.degree() as u64, sv.degree() as u64];
         let ends = |x: Interval| {
             let (lo, hi) = x.ends().map_or((f64::NAN, f64::NAN), Ends::pair);
@@ -1345,10 +1348,7 @@ impl<'n> SpanCells<'n> {
     /// count.
     pub(crate) fn cut(&self, splits: usize, at: (usize, usize)) -> Vec<PatchCell> {
         let (su, sv) = self.spans(at);
-        let (kv_u, kv_v) = (
-            self.net.knots_u_f64_interim(),
-            self.net.knots_v_f64_interim(),
-        );
+        let (kv_u, kv_v) = knots_of(self.net);
         let (eu, ev) = (span_extent(kv_u, at.0), span_extent(kv_v, at.1));
         let nv = kv_v.control_count();
         let points = on_window(su, sv, |iu, iv| self.net.control()[iu * nv + iv].to_array());

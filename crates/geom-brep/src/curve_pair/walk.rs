@@ -1711,7 +1711,7 @@ const PIECES_PER_KNOT_SPAN: usize = 64;
 fn knot_spans<T: Decide>(span: &Span<'_, T>) -> usize {
     match span.carrier() {
         Curve3::Nurbs(net) => {
-            let knots = net.knots_f64_interim();
+            let knots = net.knot_values().structure();
             (knots.first_span()..=knots.last_span())
                 .filter(|&k| knots.span_is_nonempty(k))
                 .count()

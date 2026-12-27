@@ -6,7 +6,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::{Point2, Tol, Vec2};
-use profile::{ConstructedProfile, Open, SketchPlane, Start};
+use profile::{ConstructedProfile, SketchPlane, Start, start};
 use step_import::{ImportOptions, StepImport, import_step};
 use sweep::{RevolveAxis, ScrewSection, screw_sweep};
 use topo::AtRestBody;
@@ -25,8 +25,7 @@ fn rod(pitch: f64, turns: f64) -> AtRestBody<f64> {
     let tol = Tol::witness();
     let (crest, root) = (3e-3, 3e-3 - 0.541e-3);
     let p = |radius: f64, along: f64| Point2::new(radius, along * pitch.abs());
-    let outline = Open
-        .at(p(crest, 0.0))
+    let outline = start(p(crest, 0.0))
         .line_to(p(crest, 0.125), tol)
         .and_then(|o| o.line_to(p(root, 0.4375), tol))
         .and_then(|o| o.line_to(p(root, 0.6875), tol))
@@ -49,8 +48,7 @@ fn rod(pitch: f64, turns: f64) -> AtRestBody<f64> {
 fn spring(pitch: f64, turns: f64) -> AtRestBody<f64> {
     let tol = Tol::witness();
     let p = |x: f64, y: f64| Point2::new(5e-3 + 0.5e-3 * x, 0.5e-3 * y);
-    let square = Open
-        .at(p(-1.0, -1.0))
+    let square = start(p(-1.0, -1.0))
         .line_to(p(1.0, -1.0), tol)
         .and_then(|o| o.line_to(p(1.0, 1.0), tol))
         .and_then(|o| o.line_to(p(-1.0, 1.0), tol))
