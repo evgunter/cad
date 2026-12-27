@@ -75,7 +75,7 @@ fn frame(ex: Vec3<f64>, ey: Vec3<f64>, at: Point3<f64>) -> Affine3<f64> {
     };
     let x1 = first.transform_vec(Vec3::unit_x());
     let ang = ez.dot(x1).atan2(ex.dot(x1));
-    let second = Affine3::rotation_about_axis(Point3::origin(), ey, -ang);
+    let second = Affine3::rotation_about_axis(Point3::origin(), ey, ang);
     Affine3::translation(at - Point3::origin()) * second * first
 }
 
@@ -105,6 +105,9 @@ impl Table {
 
 fn refusal(e: &BooleanError) -> String {
     let s = format!("{e:?}");
+    if std::env::var("RH7_FULL").is_ok() {
+        println!("TOLD {e} || {s}");
+    }
     let head: String = s.chars().take_while(|c| c.is_alphanumeric()).collect();
     let gap = if s.contains("Unwritten") { "+Unwritten" } else { "" };
     let what = s
