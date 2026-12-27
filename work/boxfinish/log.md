@@ -7907,3 +7907,27 @@ answers at `f64` at the least tolerance, against main.
 - 2026-12-27 08:05Z: **PRs 11757 and 11811 are on main**: a cut wall's section is read once for the whole wall, and two faces on one carrier that share an edge ask their corners there and not carriers followed 1e8 m away. The fast tests of the three PRs merged together: 15,127 of 15,128 (the one is PR 11784's own row, posed again). topo's whole slow set on a merge with them: 8,205 of 8,217, and the 11 reds are all main's, two of them with other words than their row has. PR 11849 is up and under review (P0): a gap over a box covers every member; an assertion held over a box with a member that violates it.
 - 2026-12-27 08:33Z: **PR 11848 is on main**, step 1 of what a point holds. **Step 2 cuts into two units, 2a (`pair_search` reads true arcs) and 2b (`cone_classes`), both dual tier, letter H**: many readers rest on what `pair_search` records, and a wrong record there is a wrong body. The prototype of 2a answers 163 of the 194 self-touching unions right (main 141) and 145 of the other three orders where main answers 39 to 47, with nothing lost and no volume wrong. Four reviews are in: PRs 11821, 11227 and 11845 approve with fixes, none with a MAJOR. In PR 11845 the search for a wall image also decides whether the wall closes, and that verdict stays on the record, read once before the search. PR 11747 is read after its fixes: on 135,678 operations it builds 1,030 more and loses none; among poses made up to 30 ε off it loses 21, whose outline turns in band. **A plate less two holes that touch its sides at a corner refuses on main in every order of its operands**, so that row is P0, and its cure is measured. The CoincidentShell cure builds 8,319 more of 207,151 operations and loses none.
 - 2026-12-27 08:55Z: PR 11854 landed GREEN's notes on topo's slow reds. PR 11855 (over a box, a pole is read off the whole circle first) is read and under review. PR 11227 is read after its fixes and lands once it is merged with today's main. **PR 11740 was marked ready with a clean text merge and did not compile on main**, which had gained a surface kind (PR 10460); a merged tree is compiled before a PR is marked ready. The last fit that the switch's deletion refused, a pin off its hole's axis, is one leaf with the stages of `parted_allowing` read as attempts of one question; that goes to main as a PR of its own first. An edge's germ on the held section: 1,003 of sweep's joins have one statement (main 827), and at ±1e-5 four second operations of 16 refuse that main's rule builds, which its lane explains before it goes on. PR 11851's slow run: four byte pins of `mesh` are red, not yet sorted from main's.
+- 2026-12-27 09:18Z: **PR 11857 is on main**: a corner is divided by a line that ends at it, whoever's face the line runs in, so the two documents that PR 11693 left refused build again (its escape is in `docs/OPUS-FIRST-LOG.md`). PR 11859 files 25 mesh digests that are off on main, 13 of them back where they stood before PR 10790; PR 11851's slow run met them and did not cause them. PR 11827 is reviewed (approve with fixes): over a box, how two lines stand must be one question with its answer on the record, or a box that is now answered parts from its members where main split it. The rewrite that asks each line in turn goes into the same PR. PR 11845's slow run ended at its time limit after 9,800 tests, with main's reds alone.
+
+## 2026-12-27, 09:51Z
+
+- **PR 11747** (the fate cut's touching end): a corner now asks its turn only
+  where the direction's two sides differ. Against main over 135,678 drawn
+  operations: 1,031 newly built, none lost, none with another volume. Over
+  18,000 of the family with several solids: 136 newly built, one lost, which is
+  the row `three-blocks-in-band-of-one-line-less-their-slab-refuse-under-one-order-of-the-blocks`.
+- **The folds unit goes on.** On main with PR 11768 in, box less ball certifies
+  to ±5e-7 on main and ±1e-6 with the unit, the flared rod to ±3e-6 and ±5e-6.
+  What stops both next is an end's run, open twice.
+- **PR 11827 takes the order unit in.** How two lines lie becomes one question
+  with its answer alone on the record, since a list of meetings that differs
+  between a box and its member parts a leaf that main refused as open and split.
+- **Blocker 3 of the switch's deletion** (a face pair is apart by any one of its
+  tests): the whole fast suite at three tolerances passes but for main's own two
+  reds at 1e-6.
+- **`carrier_image`'s search over a box** (form B) is written: a search run at
+  the box's middles is a proposal, and the place where it stopped is read over
+  the box.
+- **Probe slots** (asked by CIW on PR 11747): a lane of ours runs at most two
+  mutant probes at once, or several mutants in one run, and cancels a probe of
+  its own once its head or its question is gone.
