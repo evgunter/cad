@@ -469,3 +469,54 @@ fn review_fuzz() {
     }
     assert_eq!(bad, 0);
 }
+
+/// How many pieces one reading takes, per side, at each width tried.
+#[test]
+fn review_cost() {
+    let mut rng = R(77);
+    let l = [[-0.6, -0.6], [0.6, -0.6], [0.6, 0.0], [0.0, 0.0], [0.0, 0.6], [-0.6, 0.6]];
+    let cap = 1e-9;
+    let gear = |n: usize| {
+        let c: Vec<P2> = (0..n)
+            .map(|k| {
+                let g = core::f64::consts::TAU * (k as f64 + 0.13) / n as f64;
+                let r = if k % 4 < 2 { 0.7 } else { 0.55 };
+                [r * g.cos(), r * g.sin()]
+            })
+            .collect();
+        poly(&c)
+    };
+    for (name, c) in [("L", poly(&l)), ("round L", round(&l, 0.1, &mut rng, 1.0)), ("gear 48", gear(48)), ("gear 200", gear(200))] {
+        for d in [0.0, 0.05, 0.3, 0.9, 3.0] {
+            let a = vec![edges(&moved(&c, [d * cap * 0.8, d * cap * 0.6], 0.0, 1.0))];
+            let b = vec![edges(&rect(-1.5, 1.5, -1.5, 1.5)), edges(&rev(&c))];
+            for (how, a, b) in [("boss", &a, &b), ("plate", &b, &a)] {
+                let (a, b) = (drawn::<f64>(a), drawn::<f64>(b));
+                let enough = cap / (16.0 * 10.0);
+                let least = enough / (b.weight() * 4.0);
+                for out in [least, 16.0 * least, 256.0 * least, cap * 3.0 / 16.0 / b.weight()] {
+                    let t = std::time::Instant::now();
+                    let all = READ * (a.sides.len() + b.sides.len());
+                    let mut read = Reading { a: &a, b: b.boxed(out), cap, out, clear: out * 0.125, left: all };
+                    let mut go = || {
+                        if !(a.closes(read.clear) && b.closes(read.clear)) {
+                            return Err("does not close");
+                        }
+                        for at in &a.sides {
+                            read.box_in(&at.side, &b.all(), HALVINGS).ok_or("box_in")?;
+                        }
+                        for k in b.all() {
+                            for side in read.b.sides[k].sides(out).ok_or("sides")? {
+                                read.keep_out((k, &side), (&a.all(), &b.all()), HALVINGS).ok_or("keep_out")?;
+                            }
+                        }
+                        Ok(read.reach() / cap)
+                    };
+                    let got = go();
+                    let n = a.sides.len() + b.sides.len();
+                    println!("{name} off {d} by the {how}, out {:.1e} eps: {got:?}, {:.0} pieces a side of {n}, reach so far {:.2} eps, {:.3} s", out / cap, (all - read.left) as f64 / n as f64, read.reach() / cap, t.elapsed().as_secs_f64());
+                }
+            }
+        }
+    }
+}

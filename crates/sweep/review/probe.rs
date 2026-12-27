@@ -11,13 +11,13 @@ use sweep::test_support::{extruded, finished, sketch_at};
 use topo::{Body, FinishedBody as _, Release, releases_along};
 
 trait Lane: topo::props::CertifiedPolicy + geom_core::CertifiedBounds {
-    const NAME: &'static str;
+    const LANE: &'static str;
 }
 impl Lane for f64 {
-    const NAME: &'static str = "f64";
+    const LANE: &'static str = "f64";
 }
 impl Lane for Interval {
-    const NAME: &'static str = "interval";
+    const LANE: &'static str = "interval";
 }
 type Done<T> = <T as topo::AtRestPolicy>::Finished;
 type P2 = [f64; 2];
@@ -290,8 +290,8 @@ fn outline(rng: &mut R) -> (&'static str, C) {
         1 => ("T", poly(&t)),
         2 => ("U", poly(&u)),
         3 => ("comb", comb(2 + rng.k(4))),
-        4 => ("round L", round(&l, [0.1, small][rng.k(2)], rng, [0.5, 1.0][rng.k(2)])),
-        5 => ("round T", round(&t, [0.1, small][rng.k(2)], rng, [0.5, 1.0][rng.k(2)])),
+        4 => ("round L", { let share = [0.5, 1.0][rng.k(2)]; round(&l, [0.1, small][rng.k(2)], rng, share) }),
+        5 => ("round T", { let share = [0.5, 1.0][rng.k(2)]; round(&t, [0.1, small][rng.k(2)], rng, share) }),
         6 => ("bay", vec![([-0.5, -0.5], 0.0), ([0.5, -0.5], 0.0), ([0.5, 0.5], 0.0), ([0.2, 0.5], -[1.0, q, 2.0][rng.k(3)]), ([-0.2, 0.5], 0.0), ([-0.5, 0.5], 0.0)]),
         7 => ("short step", poly(&[[-0.6, -0.5], [0.6, -0.5], [0.6, 0.5], [0.1, 0.5], [0.1, 0.5 - small], [-0.6, 0.5 - small]])),
         8 => {
@@ -345,8 +345,16 @@ fn made<T: Lane>(s: &S) -> Option<Done<T>> {
             let [z, h] = [p.z.0, p.z.1 - p.z.0].map(T::from_f64);
             finished("a prism", extruded(sketch_at(z), vec![bulge_loop(c)], h, tol()), tol())
         }
-        S::With(a, b) => topo::union(&made(a)?, &made(b)?, tol()).ok()?.body()?.body.clone(),
-        S::Less(a, b) => topo::subtract(&made(a)?, &made(b)?, tol()).ok()?.body()?.body.clone(),
+        S::With(a, b) => {
+            let (a, b): (Done<T>, Done<T>) = (made::<T>(a)?, made::<T>(b)?);
+            let out = topo::union(&a, &b, tol()).ok()?;
+            out.body()?.body.clone()
+        }
+        S::Less(a, b) => {
+            let (a, b): (Done<T>, Done<T>) = (made::<T>(a)?, made::<T>(b)?);
+            let out = topo::subtract(&a, &b, tol()).ok()?;
+            out.body()?.body.clone()
+        }
     })
 }
 fn prism(outline: C, z0: f64, z1: f64) -> S {
@@ -401,6 +409,7 @@ fn many<T: Lane>() {
         let kind = rng.k(8);
         let much = [0.0, 0.1, 0.3, 0.6, 0.9, 1.2, 1.5, 2.0, 3.0, 8.0, 15.0, 40.0, 300.0][rng.k(13)] * e;
         let much = if rng.k(8) == 0 { 0.1 } else { much };
+        let much = if var("RV_NEAR", 0.0) > 0.0 { rng.r(0.0, 1.5) * e } else { much };
         let g = rng.r(0.0, 6.283);
         let g = if rng.k(3) == 0 { 0.0 } else { g };
         let by = [much * g.cos(), much * g.sin()];
@@ -510,7 +519,11 @@ fn many<T: Lane>() {
                 e5[4] += 1;
                 continue;
             };
-            body = finished("turned", b, tol());
+            let Ok(b) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| finished("turned", b, tol()))) else {
+                e5[4] += 1;
+                continue;
+            };
+            body = b;
             pull = m.turn(pull);
         }
         if rng.k(2) == 0 {
@@ -521,7 +534,10 @@ fn many<T: Lane>() {
         slow = slow.max(now.secs);
         slow_off = slow_off.max(was.secs);
         e5[now.said] += 1;
-        let id = format!("case {case} seed {seed} {} eps {e:e} {name}: {what}, by {by:?} turn {turn:e} scale {scale} d {d:?} turned {turned}", T::NAME);
+        let id = format!("case {case} seed {seed} {} eps {e:e} {name}: {what}, by {by:?} turn {turn:e} scale {scale} d {d:?} turned {turned}", T::LANE);
+        if now.secs > var("RV_SLOW", 1.0) {
+            println!("SLOW {id}: {:.2} s, without the sides {:.3} s, answers {} was {}, {} sides", now.secs, was.secs, now.said, was.said, c.len());
+        }
         if was.said != 2 && was.said != now.said {
             lost += 1;
             println!("CHANGED {id}: {} to {}", was.said, now.said);
@@ -550,7 +566,7 @@ fn many<T: Lane>() {
             Release::NotDecided { .. } => {}
         }
     }
-    println!("{} eps {e:e} seed {seed}: wrong {wrong}, changed {lost}, nearest proof {nearest}, slowest {slow:.3} s, without the sides {slow_off:.3} s", T::NAME);
+    println!("{} eps {e:e} seed {seed}: wrong {wrong}, changed {lost}, nearest proof {nearest}, slowest {slow:.3} s, without the sides {slow_off:.3} s", T::LANE);
     println!("  columns: proven refuted open | proven by the sides | not built");
     for (k, v) in &tally {
         println!("  {k}: {} {} {} | {} | {}", v[0], v[1], v[2], v[3], v[4]);
@@ -632,5 +648,59 @@ fn probe_times() {
             row(format!("{} L bosses through a plate", n * n), vec![plate], [0.0; 2]);
             row(format!("{} L pockets in both sides", n * n), vec![holed], [0.0; 2]);
         }
+    }
+}
+
+/// An outline with rounded corners a small part of ε off its hole, beside the
+/// same with sharp ones.
+#[test]
+fn probe_round_off() {
+    fn go<T: Lane>() {
+        let l = [[-0.6, -0.6], [0.6, -0.6], [0.6, 0.0], [0.0, 0.0], [0.0, 0.6], [-0.6, 0.6]];
+        let r = |mut only: Vec<usize>| {
+            let mut rng = R(5);
+            only.sort();
+            let all = round(&l, 0.1, &mut rng, 1.0);
+            let _ = only;
+            all
+        };
+        let one = {
+            // one rounded corner alone
+            let mut c = poly(&l);
+            c.splice(1..2, [([0.5, -0.6], 0.414_213_562_373_095_1), ([0.6, -0.5], 0.0)]);
+            c
+        };
+        for (name, c) in [("a sharp L", poly(&l)), ("an L with one round corner", one), ("a round L", r(vec![]))] {
+            for by in [0.0, 0.001, 0.003, 0.01, 0.03, 0.1, 0.3] {
+                for how in ["post over its hole", "boss leaned"] {
+                    let v = by * eps();
+                    let (solids, d) = if how == "boss leaned" {
+                        (vec![with(prism(rect(-1.0, 1.0, -1.0, 1.0), 0.3, 0.6), prism(c.clone(), -0.1, 1.0))], [v, 0.0])
+                    } else {
+                        (vec![less(prism(rect(-1.0, 1.0, -1.0, 1.0), 0.0, 0.3), prism(c.clone(), -0.5, 0.7)), prism(moved(&c, [0.8 * v, 0.6 * v], 0.0, 1.0), 0.7, 1.0)], [0.0; 2])
+                    };
+                    let mut all: Option<Body<T>> = None;
+                    for s in &solids {
+                        let b = made::<T>(s).unwrap();
+                        match &mut all {
+                            None => all = Some(b.into_body()),
+                            Some(a) => drop(topo::graft_disjoint(a, &b).unwrap()),
+                        }
+                    }
+                    let body = finished("the part", all.unwrap(), tol());
+                    let f = T::from_f64;
+                    let pull = UnitVec3::along(Vec3::new(f(d[0]), f(d[1]), f(1.0)));
+                    let (was, _) = ask::<T>(&body, pull, true);
+                    let (now, _) = ask::<T>(&body, pull, false);
+                    let w = Oracle { solids, d }.widest(&mut R(9), 60);
+                    let s = ["proven", "refuted", "open"];
+                    println!("{} {name}, {how}, off by {by} eps: {} in {:.3} s, without the sides {} in {:.3} s; widest disc found {w:.4} eps", T::LANE, s[now.said], now.secs, s[was.said], was.secs);
+                }
+            }
+        }
+    }
+    go::<f64>();
+    if var("RV_BOTH", 0.0) > 0.0 {
+        go::<Interval>();
     }
 }

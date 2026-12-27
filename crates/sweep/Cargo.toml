@@ -130,5 +130,13 @@ name = "review_probe"
 path = "review/probe.rs"
 
 [[test]]
+name = "review_release"
+path = "tests/a_body_releases_along_a_pull.rs"
+
+[[test]]
+name = "review_draft"
+path = "tests/faces_have_a_least_draft.rs"
+
+[[test]]
 name = "all"
 path = "tests/all.rs"
