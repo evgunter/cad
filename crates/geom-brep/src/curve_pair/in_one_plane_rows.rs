@@ -20,7 +20,7 @@ use geom_core::lift::Stated;
 use geom_core::spline::KnotVector;
 use geom_core::{
     Arc2, Band, Decide, Ellipse2, Interval, Point2, Point3, Predicate, Real, Size, Sym, Tol,
-    UnitVec2, Vec2, Vec3,
+    UnitVec2, UnitVec3, Vec2, Vec3,
 };
 use test_utils::fuzz;
 
@@ -2777,6 +2777,49 @@ fn legs_that_start_past_each_other_are_not_parted_by_a_line() {
         let up = Some(Vec3::unit_z());
         let got = super::beside::parted_past_ends(&a, &b, &corner, up, PARTED_VISITS, band());
         assert_eq!(got, parted, "{over:e} over the vertex");
+    }
+}
+
+/// **How far two edges' own ends stand past each other is known to two zeros, over a box
+/// of any width**: each is within the zero of the vertex by its certificate. So the census
+/// parts two legs on boxes a hundred and a million zeros wide at a corner of 40°, 90° or
+/// 180°. At 15° it does not: two that start two zeros past each other cross there 15 zeros
+/// along. The plane's reader has no certificate, and parts none of them.
+///
+/// Red where the census reads it from the two carriers alone.
+#[test]
+fn two_wide_boxed_legs_are_parted_at_their_corner() {
+    let corner = [(SpanEnd::Stop, SpanEnd::Start)];
+    let vertex = Point3::new(0.0, 0.0, 0.0).map(Interval::from_f64);
+    for wide in [1e2 * Z, 1e6 * Z] {
+        for (degrees, parted) in [(180.0, true), (90.0, true), (40.0, true), (15.0, false)] {
+            let boxed = |x: f64| Interval::from_bounds(x - wide, x + wide);
+            let leg = |from: [f64; 2], way: f64| {
+                let along = Vec3::new(way.cos(), way.sin(), 0.0).map(Interval::from_f64);
+                let dir = UnitVec3::along(along);
+                let origin = Point3::new(boxed(from[0]), boxed(from[1]), Interval::from_f64(0.0));
+                Curve3::Line(geom::Line { origin, dir })
+            };
+            let carriers = [
+                leg([-1.0, 0.0], 0.0),
+                leg([0.0, 0.0], PI - f64::to_radians(degrees)),
+            ];
+            let span = (Interval::from_f64(0.0), Interval::from_f64(1.0));
+            let [a, b] = [0, 1].map(|k| Span::new(&carriers[k], span));
+            let (a, b) = (
+                a.joined(SpanEnd::Stop, vertex, band()),
+                b.joined(SpanEnd::Start, vertex, band()),
+            );
+            let up = Some(Vec3::unit_z());
+            let got = super::apart_past_ends(&a, &b, &corner, up, band());
+            assert_eq!(
+                got, parted,
+                "{degrees} degrees, on boxes {wide:e} each side"
+            );
+            let sketched =
+                super::beside::parted_past_ends(&a, &b, &corner, up, PARTED_VISITS, band());
+            assert!(!sketched, "{degrees} degrees, on boxes {wide:e} each side");
+        }
     }
 }
 

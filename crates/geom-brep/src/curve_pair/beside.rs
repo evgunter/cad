@@ -125,7 +125,7 @@ pub fn apart_past_ends<T: geom::StoresFoot>(
     };
     match ends {
         [] => stand_apart(a, b, plane, PAIR_VISITS, band),
-        ends if parted_by_lines(a, b, ends, plane, PAIR_VISITS, band) => true,
+        ends if parted_by_lines((a, b), ends, plane, PAIR_VISITS, OwnEnds::Certified, band) => true,
         _ => {
             past_ends(a, b, shared(|pair| pair.0), plane, band)
                 && past_ends(b, a, shared(|pair| pair.1), plane, band)
@@ -166,7 +166,7 @@ pub(super) fn parted_past_ends<T: geom::StoresFoot>(
         };
     own_ends_clear(a, b, |pair| pair.0)
         && own_ends_clear(b, a, |pair| pair.1)
-        && parted_by_lines(a, b, ends, plane, visits, band)
+        && parted_by_lines((a, b), ends, plane, visits, OwnEnds::AsRead, band)
 }
 
 /// **Whether `a` and `b` stand past the escalation all along**, no end of
@@ -197,6 +197,19 @@ fn stand_apart<T: geom::StoresFoot>(
     }
 }
 
+/// **What is known of how far a span's own end stands from the vertex it is at**, at every
+/// member of a box.
+#[derive(Clone, Copy)]
+enum OwnEnds {
+    /// Within the band's zero (C5's premise, [`Span::joined`]): an edge of a body, whose
+    /// endpoint certificate says so. Then neither of two stands past the other by more
+    /// than two of it, however wide the box.
+    Certified,
+    /// What the carriers say: a sketch's segment, which can be read before anything has
+    /// checked it (`plane.rs`). Over a box that is as wide as the box.
+    AsRead,
+}
+
 /// **Whether a line through each shared end parts the two spans beside
 /// it, and the rest of each stands past the band of the other**: the
 /// cheap reading of a corner whose sides leave along two directions, or
@@ -206,18 +219,18 @@ fn stand_apart<T: geom::StoresFoot>(
 /// `false` claims nothing: two spans that leave an end along one ray have no
 /// such line.
 fn parted_by_lines<T: geom::StoresFoot>(
-    a: &Span<'_, T>,
-    b: &Span<'_, T>,
+    (a, b): (&Span<'_, T>, &Span<'_, T>),
     ends: &[(SpanEnd, SpanEnd)],
     plane: Option<Vec3<T>>,
     visits: usize,
+    own_ends: OwnEnds,
     band: Band,
 ) -> bool {
     let half = T::from_f64(0.5);
     let apart = |a: &Span<'_, T>, b: &Span<'_, T>| stand_apart(a, b, plane, visits, band);
     match *ends {
         [(x, y)] => {
-            let (d, over) = way_apart((a, x), (b, y));
+            let (d, over) = way_apart((a, x), (b, y), own_ends, band);
             let Some((near_a, far_a)) = run_beside(a, x, (d, over), band) else {
                 return false;
             };
@@ -228,8 +241,8 @@ fn parted_by_lines<T: geom::StoresFoot>(
         }
         [(x, y), (z, w)] if x != z && y != w => {
             let ([at_x, at_z], [at_y, at_w]) = (parts_at(a, x, half), parts_at(b, y, half));
-            parted_by_lines(&at_x, &at_y, &[(x, y)], plane, visits, band)
-                && parted_by_lines(&at_z, &at_w, &[(z, w)], plane, visits, band)
+            parted_by_lines((&at_x, &at_y), &[(x, y)], plane, visits, own_ends, band)
+                && parted_by_lines((&at_z, &at_w), &[(z, w)], plane, visits, own_ends, band)
                 && apart(&at_x, &at_w)
                 && apart(&at_z, &at_y)
         }
@@ -237,12 +250,12 @@ fn parted_by_lines<T: geom::StoresFoot>(
         [(x, y), (z, w)] if x == z && y != w => {
             let read = |end| {
                 let [part, _] = parts_at(b, end, half);
-                parted_by_lines(a, &part, &[(x, end)], plane, visits, band)
+                parted_by_lines((a, &part), &[(x, end)], plane, visits, own_ends, band)
             };
             read(y) && read(w)
         }
         [(x, y), (z, w)] if x != z && y == w => {
-            parted_by_lines(b, a, &[(y, x), (w, z)], plane, visits, band)
+            parted_by_lines((b, a), &[(y, x), (w, z)], plane, visits, own_ends, band)
         }
         _ => false,
     }
@@ -271,9 +284,14 @@ fn parts_at<'a, T: geom::StoresFoot>(
 /// that runs on the other way, are at least as far apart as the sum of how far each
 /// has run. So they stand within the band of each other only beside the end, each on
 /// its own side.
+///
+/// **The two carriers' own ends there are not one point**, and `own_ends` says what is known
+/// of how far one stands past the other.
 fn way_apart<T: geom::StoresFoot>(
     (a, on_a): (&Span<'_, T>, SpanEnd),
     (b, on_b): (&Span<'_, T>, SpanEnd),
+    own_ends: OwnEnds,
+    band: Band,
 ) -> (Vec3<T>, T) {
     let out = |span: &Span<'_, T>, end: SpanEnd| {
         let (t0, t1) = span.params();
@@ -285,7 +303,12 @@ fn way_apart<T: geom::StoresFoot>(
     };
     let d = (out(a, on_a) - out(b, on_b)).normalize();
     let own = |span: &Span<'_, T>, end: SpanEnd| span.carrier().eval(span.end(end).0);
-    (d, (own(a, on_a) - own(b, on_b)).dot(d))
+    let over = (own(a, on_a) - own(b, on_b)).dot(d);
+    let over = match own_ends {
+        OwnEnds::Certified => over.max(band.zero_width().at::<T>() * T::from_f64(-2.0)),
+        OwnEnds::AsRead => over,
+    };
+    (d, over)
 }
 
 /// **The part of `span` beside `end` that [`runs_on`]**, and the rest of it, if any:
@@ -315,12 +338,12 @@ fn run_beside<'a, T: geom::StoresFoot>(
 /// **Whether `span` runs on from `end` along the unit `d`, at every point of it**, and
 /// past the band by its far end.
 ///
-/// **The two carriers' own ends there are not one point**: each is within the
-/// band of the vertex. Where they stand past each other along `d`, by `-over`, the
-/// spans can cross where the two have run that far between them, which a sharp
-/// corner's do only far down the legs. So each has to have run it within the
-/// escalation of its end ([`BesideRead::Joined`]). `over` is one number for the two: `b` is
-/// read along `-d`, and stands from `a` along that by what `a` stands from `b` along `d`.
+/// Where the two carriers' own ends there stand past each other along `d`, by `-over`
+/// ([`way_apart`]), the spans can cross where the two have run that far between them,
+/// which a sharp corner's do only far down the legs. So each has to have run it within
+/// the escalation of its end ([`BesideRead::Joined`]). `over` is one number for the two:
+/// `b` is read along `-d`, and stands from `a` along that by what `a` stands from `b`
+/// along `d`.
 fn runs_on<T: geom::StoresFoot>(
     span: &Span<'_, T>,
     end: SpanEnd,
