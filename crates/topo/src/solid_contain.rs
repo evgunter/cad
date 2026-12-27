@@ -3150,6 +3150,7 @@ fn torus_crossings<T: Decide>(
             constructed,
         }),
         RootRefusal::Escalated(diag) => {
+            // reader_door: door — a ray, an attempt of the point's reader, ends on a turn in band
             RayFault::InBand(PointInSolidError::Escalated { face, diag })
         }
         RootRefusal::Unsettled(_) | RootRefusal::Touch(_) | RootRefusal::Fault(_) => {

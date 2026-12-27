@@ -48,6 +48,8 @@ pub(super) struct Crossing<T> {
 impl<T: Decide> TorusRay<T> {
     /// The elevation off the tube at advance `t`, a turn's place.
     fn elevation(&self, t: f64) -> T {
+        // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
+        //   place: a turn of the ray's quartic, where the elevation is read
         let p: Point3<T> = self.line.origin + self.line.dir.get() * T::from_f64(t);
         torus_elevation(self.torus, self.major_radius, self.minor_radius, p)
     }
@@ -69,8 +71,11 @@ impl<T: Decide> TorusRay<T> {
         let mut sides: Vec<(Option<T>, Sign)> = vec![(None, Sign::Positive)];
         for t in line_torus_turns(line, torus, major, minor) {
             let at = Margin::of(self.elevation(t));
+            // question-mark: not-a-search — a count of the crossings needs the side at every turn.
             match decide(SolidPointRead::RayTorusTurn, at, band).map_err(|e| e.erased())? {
                 Sign::Zero => return Err(Unsettled::Tangency.into()),
+                // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
+                //   place: a turn, kept as an end of a crossing's stretch
                 side => sides.push((Some(T::from_f64(t)), side)),
             }
         }
