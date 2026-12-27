@@ -28,7 +28,9 @@ rather than keep the rider form, where:
   it (a vertex-on-edge record says so). An end a vertex-vertex record
   puts on a vertex of the face's loops is joined to it
   (`slit::part`'s joints, built with
-  `a-boolean-edge-running-past-the-face-it-lies-in-is-not-parted`);
+  `a-boolean-edge-running-past-the-face-it-lies-in-is-not-parted`). Reached by
+  an edge that ends in the middle of one parted before it
+  (`crates/sweep/tests/an_edges_record_follows_a_parted_face.rs`);
 - `Tangent`: a wall is tangent to the face along the line, so each of
   the two edges bounds a cusp (D1's doubled cusp), and the reading of a
   cusp on a line of coincident edges is not built (PR 5357's gate
@@ -52,7 +54,7 @@ rather than keep the rider form, where:
   350°);
 - `NoNormal`: a wall has no normal at the edge's midpoint.
 
-`Shared`, `Pocket`, `EndOnBoundary` and `NoNormal` are
+`Shared`, `Pocket` and `NoNormal` are
 reached by no test in the topo, sweep and editor-core suites at
 default, 1e-6 or 1e-12. Each is a configuration the ratified sentence
 decides; each is a construction gap, with no lever. An arc refuses

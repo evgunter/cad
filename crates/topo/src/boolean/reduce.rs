@@ -76,7 +76,7 @@ use super::{BooleanDecision, Coincide, DeclarationRead};
 use super::{BooleanError, EfContact, Operand, ReductionContacts, VfContact, VvContact};
 use crate::body::Body;
 use crate::boxes;
-use crate::coincidence::{Cited, Cites};
+use crate::coincidence::{Cited, Cites, index};
 use crate::contain::{ContainError, CurvedPlacement, FaceContainment, contfp_decided};
 use crate::entity::{EdgeKey, FaceKey, VertexKey};
 use crate::offset_nappe::NappeRefusal;
@@ -716,11 +716,6 @@ pub(super) fn pend(pending: &mut Vec<PendingRow>, row: PendingRow) -> usize {
             pending.len() - 1
         }
     }
-}
-
-/// A list index as a citation's.
-pub(in crate::boolean) fn index(k: usize) -> u32 {
-    u32::try_from(k).unwrap_or_else(|_| unreachable!("more than u32::MAX decisions in one op"))
 }
 
 /// **The face kinds with at least one wired boolean arm** — `Plane`,

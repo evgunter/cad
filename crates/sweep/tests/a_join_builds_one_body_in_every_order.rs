@@ -6,7 +6,8 @@
 //! The segments are joined in every rotation of the list, forwards and
 //! backwards (`topo::join_segments_in_order`), and each result is held to
 //! the first: its faces with their rings, by where their vertices stand, the
-//! faces to a surface record, its contacts, and tiers 3 and 3′. The edges are
+//! faces to a surface record, its contacts by the cells that they name, and
+//! tiers 3 and 3′. The edges are
 //! not made in one order under all of them, so the orders are really taken.
 //!
 //! Red where a ring's run that captures a half held on another ring is
@@ -24,7 +25,7 @@ use sweep::test_support::finished;
 use sweep::{ExtrudeSide, Extrusion, extrude};
 use topo::test_support as fixtures;
 use topo::{
-    AtRestBody, Body, BooleanOp, BooleanResult, LoopKey, VertexKey, join_segments_in_order,
+    AtRestBody, Body, BooleanOp, BooleanResult, Cell, LoopKey, VertexKey, join_segments_in_order,
 };
 
 pub(crate) fn tol() -> Tol {
@@ -40,7 +41,8 @@ pub(crate) struct Shape {
     to_a_record: Vec<usize>,
     edges: usize,
     solids: usize,
-    contacts: usize,
+    /// Each contact record's two cells.
+    contacts: Vec<[String; 2]>,
 }
 
 /// Where a point stands, finer than the least length any of these bodies
@@ -74,12 +76,40 @@ pub(crate) fn shape(result: &topo::BooleanBody<f64>) -> Shape {
     faces.sort();
     let mut to_a_record: Vec<usize> = records.into_values().collect();
     to_a_record.sort_unstable();
+    // A cell by its kind and where it stands.
+    let cell = |c: Cell| match c {
+        Cell::Vertex(v) => format!("vertex {}", at(v)),
+        Cell::Edge(e) => {
+            let (from, to) = body.edge_vertices(e).unwrap();
+            let mut ends = [from, to].map(at);
+            ends.sort();
+            let middle = body.edge(e).unwrap().certified().unwrap().mid_point();
+            format!("edge {ends:?} by {}", place(middle))
+        }
+        Cell::Face(f) => {
+            let face = body.get_face(f).unwrap();
+            let mut rings: Vec<_> = face.rings.iter().map(|&l| around(l)).collect();
+            rings.sort();
+            format!("face {:?} about {rings:?}", around(face.outer))
+        }
+    };
+    let mut contacts: Vec<_> = result
+        .contacts()
+        .rows()
+        .iter()
+        .map(|row| {
+            let mut cells = row.record.cells().map(cell);
+            cells.sort();
+            cells
+        })
+        .collect();
+    contacts.sort();
     Shape {
         faces,
         to_a_record,
         edges: body.edges().count(),
         solids: body.solids().count(),
-        contacts: result.contacts().len(),
+        contacts,
     }
 }
 
