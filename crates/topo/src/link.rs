@@ -4933,7 +4933,9 @@ impl<T: Decide> Link<T> {
     /// under half a turn ahead, and otherwise it stands within the band of
     /// the ray itself, where the two branches differ by at most the band: a
     /// point scalar takes the plane, and an enclosure takes both
-    /// ([`either`]). The plane is taken outright in every tie, so a
+    /// ([`either`]). An enclosure whose side is open stands in no band of the
+    /// line: some of its members can be over a wedge wider than a right angle
+    /// and behind its ray's apex, so it takes both there too. The plane is taken outright in every tie, so a
     /// derivative at contact is a face's one-sided one.
     fn wedge(
         &self,
@@ -4951,11 +4953,11 @@ impl<T: Decide> Link<T> {
             (q - ray.foot_from(q, T::zero())).norm()
         };
         let side = |r: Point3<T>, inner: Sign| match wedge_side(c, m, r, q, rd) {
-            Some(Sign::Zero) | None => match ahead(c, r, q, rd) {
-                Some(Sign::Negative) => Some(false),
+            Some(sign @ (Sign::Positive | Sign::Negative)) => Some(sign == inner),
+            on_line => match ahead(c, r, q, rd) {
+                Some(Sign::Negative) if on_line.is_some() || !holds_a_box::<T>() => Some(false),
                 _ => None,
             },
-            Some(sign) => Some(sign == inner),
         };
         let rays = ray(a).min(ray(b));
         let plane = m.dot(q - c).abs();
@@ -5214,6 +5216,11 @@ fn either<T: Decide>(lo: T, hi: T) -> T {
     } else {
         both
     }
+}
+
+/// Whether the scalar holds a box of values, and not one: a hull is a number.
+fn holds_a_box<T: Decide>() -> bool {
+    !T::zero().enclosure_hull(T::one()).is_poison()
 }
 
 /// **Why a link's reading of a point refused**.
@@ -7929,7 +7936,7 @@ mod tests {
     ///   where an enclosure has no bounded least, and a point scalar then
     ///   reading its ends), in `Round::reach_from_axis`
     ///   (a point exactly on the axis, and whether the scalar moves it),
-    ///   in `either` (a hull where the scalar holds one), in
+    ///   in `either` and `holds_a_box` (a hull where the scalar holds one), in
     ///   `Distance::clearance` (a segment whose length may be zero), and
     ///   in `Distance::of_dirs` (a lesser reach exactly zero, and one
     ///   that may be);
@@ -8029,6 +8036,7 @@ mod tests {
         );
         let past_lost_roots = body("\nfn past_lost_roots<");
         let either = body("\nfn either<");
+        let holds_a_box = body("\nfn holds_a_box<");
         let reach_from_axis = body("\n    fn reach_from_axis(");
         let clearance = body("\n        pub(crate) fn clearance(");
         let of_dirs = body("\n        pub(crate) fn of_dirs(");
@@ -8153,6 +8161,10 @@ mod tests {
                 "if parts.iter().all(|c| c.plain_constant() == Some(0.0)) {",
             ),
             (&either, "let both = lo.enclosure_hull(hi);"),
+            (
+                &holds_a_box,
+                "!T::zero().enclosure_hull(T::one()).is_poison()",
+            ),
             (&either, "if both.is_poison() && !hi.is_poison() {"),
             (
                 &clearance,
