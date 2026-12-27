@@ -766,11 +766,18 @@ fn with_a_torus_face(turn: Revolution<f64>, tol: Tol) -> [(&'static str, Body<f6
 /// what is left outside them. Nothing else sees it but tier 3's edge into a
 /// corner: turned, the face's corner at a vertex is the sector a neighbour's
 /// edge leaves into tangent, and a face of that edge passes through it there
-/// (`EdgeIntoCornerUnparted`, `Cross`, at the turned face).
+/// (`EdgeIntoCornerUnparted`, `Cross`, at the turned face). On the two
+/// rounds the profile's lines leave the arc tangent and the end planes leave
+/// each line toward the axis, away from its bend off the turned face: four
+/// such findings each. The fillet's line leaves its concave arc tangent too,
+/// but its end plane leaves it to the side it bends to, and the other three
+/// arcs meet their lines at an angle: none.
 #[test]
 fn a_part_turns_torus_face_with_its_bit_turned_is_refused_by_name() {
     let tol = Tol::witness();
-    for (what, body, face) in with_a_torus_face(Revolution::Partial(1.5), tol) {
+    let crossings = [4, 4, 0, 0, 0, 0];
+    let fixtures = with_a_torus_face(Revolution::Partial(1.5), tol);
+    for ((what, body, face), want) in fixtures.into_iter().zip(crossings) {
         assert_eq!(topo::validate_geometric(&body, tol), Ok(()), "{what}");
         let bit = body.flipped_face_sense_for_tests(face, tol).unwrap();
         let found = topo::validate_geometric(&bit, tol).expect_err(what);
@@ -786,8 +793,9 @@ fn a_part_turns_torus_face_with_its_bit_turned_is_refused_by_name() {
                 } if *f == face
             )
         };
-        let mut rest = found.iter().filter(|e| **e != outside);
-        assert!(rest.all(crossed), "{what}: {found:?}");
+        let rest: Vec<_> = found.iter().filter(|e| **e != outside).collect();
+        assert!(rest.iter().all(|e| crossed(e)), "{what}: {found:?}");
+        assert_eq!(rest.len(), want, "{what}: {found:?}");
     }
 }
 
