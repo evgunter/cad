@@ -36,3 +36,11 @@ which `draft::stood_apart` now answers. That reading does not serve here,
 since both faces of the pair changed. What might: the two faces meet along
 their shared rim only, and away from it a cone within the wedge of its turn
 is as far from the cylinder as the old wall was, less its travel.
+
+## The same pair is undecided at a coarse ε
+
+At ε = 1e-6 the thin and the slanted hole's drafts refuse as
+`DraftError::InterferenceUncertified`: the engine spends its depth on the
+cone and the cylinder about the rim they share (`embedded`'s `Departure`
+arm). The rim is traced to within ε, and at 1e-9 and at the least ε the two
+draft. The wider hole of `a_bar_keeps_the_hole_through_it` drafts at 1e-6 too.

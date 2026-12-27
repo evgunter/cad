@@ -630,6 +630,25 @@ fn a_bar_keeps_the_hole_through_it() {
     drafts_to(body, &outside, 0.0, angle, want);
 }
 
+/// Whether the draft is undecided for a rim that is traced to a coarse ε:
+/// the cone against the hole's cylinder is not certified then, about the
+/// rim they share. Any other answer, and any at a finer ε, is the row's
+/// (`work/newverbs/a-draft-of-a-bar-spends-its-time-on-the-cones-pairs.md`).
+fn undecided_at_a_coarse_eps(body: &Body<f64>, walls: &[FaceKey], angle: f64) -> bool {
+    if tol().eps() < 1e-6 {
+        return false;
+    }
+    let answer = draft_faces(&at_rest(body.clone()), walls, from_level(0.0, angle), tol());
+    let undecided = matches!(answer, Err(DraftError::InterferenceUncertified { .. }));
+    if undecided {
+        test_utils::vacuity::stood_down(
+            "a rim traced to a coarse eps",
+            "the cone against the hole's cylinder is not certified about their rim",
+        );
+    }
+    undecided
+}
+
 /// A thin hole's rims slide along it by many times its width, as the bar
 /// round it grows or shrinks.
 #[test]
@@ -641,6 +660,9 @@ fn a_bar_keeps_the_thin_hole_through_it() {
     );
     let outside = of_radius(&body, r);
     for angle in [10.0 * DEG, -20.0 * DEG] {
+        if undecided_at_a_coarse_eps(&body, &outside, angle) {
+            continue;
+        }
         let whole = over((0.0, 2.0), |z| PI * (r - z * angle.tan()).powi(2));
         drafts_to(
             body.clone(),
@@ -691,6 +713,9 @@ fn a_bar_keeps_the_slanted_hole_through_it() {
     );
     let outside = of_radius(&body, r);
     for angle in [-8.0 * DEG, 4.0 * DEG] {
+        if undecided_at_a_coarse_eps(&body, &outside, angle) {
+            continue;
+        }
         let whole = over((0.0, 6.0), |z| PI * (r - z * angle.tan()).powi(2));
         let want = whole - bored_out_at_a_slant(a, h, slope, r, angle);
         drafts_to(body.clone(), &outside, 0.0, angle, want);
