@@ -21,11 +21,11 @@
 //! is glued, and the stage that places one face's cells on the other's
 //! refuses it. Two faces on carriers that touch along a curve are asked the
 //! same ([`stand_along`]). Shown apart, such a pair is held for nothing, and
-//! its fact is not kept: an edge of a face on ONE carrier with the other lies
-//! on that carrier all along, where no reading of the edge says so, but an
-//! edge of one of these leaves the other's carrier on either side of the
-//! touch, and is read off the face there
-//! ([`super::carrier_touch::off_face`]).
+//! its fact is not kept. On ONE carrier every edge of either face lies on the
+//! other's all along, which the crossing layer takes from the fact. Two that
+//! touch say so of no edge: one that crosses the touch is read off the face
+//! beside it ([`super::carrier_touch::off_face`]), and one that lies along it
+//! by its own pose on the carrier.
 //!
 //! From there the pair takes the arm its class opens, the declaration door
 //! records the decision ([`crate::coincidence`]), and every consuming site
@@ -390,9 +390,9 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
                 let glue = glue.filter(|glue| !unglued(fa, fb, glue));
                 // Two carriers that touch say nothing of whether the two faces
                 // meet either. Shown apart, the pair is glued to nothing and
-                // keeps no fact, unlike two faces on one carrier: there an edge
-                // of either lies on the other's carrier all along, and here at
-                // the touch alone, so it is read off the face.
+                // keeps no fact, unlike two faces on one carrier: a touch says
+                // of no edge that it lies on the other's carrier, and the edge's
+                // own reading does.
                 let along = glue.as_ref().and_then(super::DistinctGlue::stretch);
                 let stand = along.map(|(locus, stretch)| {
                     stand_along((a, fa), (b, fb), &locus.curve(), stretch, band)

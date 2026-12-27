@@ -304,6 +304,9 @@ four.
 | `Tangent` | two, touching along a certified curve | not claimed |
 | `Junction` | two, both ending on one circle | aligned, and no touch is claimed |
 
+**Two faces are glued only where they meet**, on one surface or on two
+that touch. A pair shown apart is no contact, however near its surfaces.
+
 **A pair is decided once, where it is glued**, on both faces and every
 face that would move with them (`[topo.one-record.boolean]`). Its class
 is that record, and every later step reads it from there and measures

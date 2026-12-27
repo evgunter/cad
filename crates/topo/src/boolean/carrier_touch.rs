@@ -120,14 +120,11 @@ const CLUSTER_BUDGET: usize = 8;
 /// the face's boundary, which is the end's. `false` keeps the caller's
 /// door.
 ///
-/// **A window shown off the face leaves nothing.** The walk goes one way with a
-/// piece shown clear, and takes any other for one that may meet the carrier:
-/// it is halved, and at the floor it goes into a cluster. So the clusters hold
-/// every meeting, at every member of a box, however its own pieces read, and
-/// each cluster is decided off the face for them all. How the pieces came out,
-/// decided or in band, is the route there: a member may halve where the box
-/// does not, and beside a tangency the last pieces read in band at one and
-/// not at another. A window with one cluster not shown off keeps all of it.
+/// **A window shown off the face leaves nothing.** A piece not shown clear goes
+/// into a cluster, so the clusters hold every meeting at every member of a box,
+/// however its own pieces read, and each is decided off the face for them all.
+/// How the pieces came out is the route there, and differs from member to
+/// member. A window with one cluster not shown off keeps all of it.
 ///
 /// # Errors
 ///
@@ -175,7 +172,7 @@ pub(super) fn off_face<T: geom_brep::ScalarLanes + Bounds>(
         every_cluster_off(y, (face, surface), span, (clusters, rho), band)
     };
     geom_core::k_stats::step(
-        "the clusters hold every meeting at every member, and each is decided off the face",
+        "each cluster is decided off the face, and they hold every meeting",
         read,
         |off| matches!(off, Ok(true)),
     )
