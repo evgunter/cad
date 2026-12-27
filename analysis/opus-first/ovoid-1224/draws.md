@@ -223,3 +223,5 @@ Correction: h7 delivered at 05:25Z by its transcript, and not 05:07Z.
 PR 11769: fix pass frozen at bb647ecf62; R1 (r3) reads the fixes from 07:20Z.
 
 PR 11796: R1 (d2) delivered 07:24Z, APPROVE-WITH-FIXES 0/7/7, dd45e76412. Sent to the lane at once, with the order to push nothing while R2 reads the frozen head.
+
+PR 11796: R2 (q9) delivered 09:32Z, APPROVE-WITH-FIXES 0/5/9, d2fa6c4fb0. Coding byte 97: A = q9, B = d2.
