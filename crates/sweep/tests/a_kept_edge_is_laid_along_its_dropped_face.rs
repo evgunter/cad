@@ -379,8 +379,8 @@ fn two_corners_a_hair_apart_break_one_edge() {
 /// **Two blocks whose edges overlap most of a band's zero apart** lie along one line,
 /// every corner of either on the other's edge. The outline that they draw on the
 /// slab steps from one edge to the other at each corner, and turns there by more
-/// than any of them stands off. The blocks' other edges leave square to it, inside
-/// both of its sides, where the turn has no say.
+/// than any of them stands off. The blocks' other edges leave square to it, on one
+/// side of it or the other, where the turn has no say.
 ///
 /// Red where the corner's turn is asked all the same.
 #[test]
