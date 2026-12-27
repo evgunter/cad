@@ -507,16 +507,16 @@ impl<T: Decide> Surface<T> {
     /// the point of the surface nearest `p`, read off the surface's
     /// geometric fields alone. It reads no `u_ref` and no chart frame, so a
     /// surface charted on another frame, or about its flipped axis, has
-    /// the same foot to the bit, with one exception: a `p` exactly on a
-    /// cone's apex plane, where `axis · (p − apex)` rounds to a zero whose
-    /// sign does not follow the axis. There the nappe is the stored axis's,
-    /// and the flipped axis names the other.
+    /// the same foot to the bit, with one exception: a `p` on a cone's apex
+    /// plane, as near one nappe as the other, where the signed radius reads
+    /// zero. There the foot is on the nappe that opens along the stored
+    /// axis, and the flipped axis names the other.
     ///
     /// | kind | foot |
     /// |---|---|
     /// | plane | `p` less its offset along the normal ([`Line::square_foot`]) |
     /// | cylinder | the axis's foot `q` ([`Line::foot`]), then `radius` along `p − q` |
-    /// | cone | on the generator in `p`'s half-plane, on the nappe of `p`'s side of the apex plane by the raw sign of [`crate::Cone::radius_at`], a zero's sign bit included, `b + g·((p − b)·g)` from where the generator passes the held point's plane, `b` |
+    /// | cone | on the generator in `p`'s half-plane, on the nappe of `p`'s side of the apex plane by the raw sign of [`crate::Cone::radius_at`], `b + g·((p − b)·g)` from where the generator passes the held point's plane, `b` |
     /// | sphere | `radius` along `p − center` |
     /// | torus | the tube circle's point `m` along `p − q`, then `minor_radius` along `p − m` |
     ///

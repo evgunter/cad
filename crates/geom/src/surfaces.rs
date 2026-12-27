@@ -1003,8 +1003,8 @@ impl<T: Real> Surface<T> {
 // feature, test builds only).
 #[cfg_attr(feature = "test-support", derive(strum::EnumIter))]
 pub enum SurfaceDatum {
-    /// A plane's or cylinder's `origin`, and the held point of a cone held
-    /// at a circle.
+    /// A plane's or cylinder's `origin`, and the point of its axis that a
+    /// cone is held at.
     Origin,
     /// A plane's `normal`.
     Normal,
@@ -1012,10 +1012,8 @@ pub enum SurfaceDatum {
     URef,
     /// The `axis` of a cylinder, cone, sphere, spheroid, torus or spindle.
     Axis,
-    /// A cylinder's or sphere's `radius`, and that of a cone's held circle.
+    /// A cylinder's or sphere's `radius`, and a cone's where it is held.
     Radius,
-    /// The `apex` of a cone held there.
-    Apex,
     /// A cone's `slope`.
     Slope,
     /// A sphere's, spheroid's, torus's or spindle's `center`.
@@ -1044,7 +1042,6 @@ impl SurfaceDatum {
             Self::URef => "u_ref",
             Self::Axis => "axis",
             Self::Radius => "radius",
-            Self::Apex => "apex",
             Self::Slope => "slope",
             Self::Center => "center",
             Self::MajorRadius => "major_radius",
@@ -1103,9 +1100,14 @@ impl<T: Real> Surface<T> {
     /// comparison through a comparator of its choosing), and the
     /// payload of a spline kind.
     ///
-    /// The variants are destructured without `..`, so a field a variant
-    /// gains is a compile error here rather than a datum every reader
-    /// silently skips; a kind that is not read as fields is a new
+    /// **How many data a kind has, and what each means, follows from the
+    /// kind alone**, so [`Surface::paired_with`] sets each datum beside its
+    /// own counterpart: a cone gives the same five wherever it is held, its
+    /// radius zero at the apex.
+    ///
+    /// The variants are destructured without `..`, a cone's fields where
+    /// they are private (`Cone::data`), so a field a variant gains is a
+    /// compile error rather than a datum every reader silently skips; a kind that is not read as fields is a new
     /// [`SurfaceData`] arm, which every reader matches exhaustively. A field
     /// that takes a kind past the walk's width is caught later, by the
     /// build that first instantiates the walk (`AnalyticData::new`'s
@@ -1131,25 +1133,7 @@ impl<T: Real> Surface<T> {
                     (D::URef, Direction(u_ref)),
                 ])
             }
-            Surface::Cone(cone) => {
-                let slope = (D::Slope, Held(cone.slope().get()));
-                let (axis, u_ref) = (
-                    (D::Axis, Direction(cone.axis())),
-                    (D::URef, Direction(cone.u_ref())),
-                );
-                match cone.hold() {
-                    ConeHold::Apex => {
-                        AnalyticData::new([(D::Apex, Point(cone.apex())), axis, slope, u_ref])
-                    }
-                    ConeHold::Circle(radius) => AnalyticData::new([
-                        (D::Origin, Point(cone.held_point())),
-                        axis,
-                        (D::Radius, Held(radius.get())),
-                        slope,
-                        u_ref,
-                    ]),
-                }
-            }
+            Surface::Cone(ref cone) => cone.data(),
             Surface::Sphere { frame, radius } => {
                 let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                 AnalyticData::new([

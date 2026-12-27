@@ -127,12 +127,12 @@ impl Motion {
                 }
             }
             Surface::Cone(cone) => {
-                let slope = cone.slope();
-                let (apex, axis, u_ref) = (cone.apex(), cone.axis(), cone.u_ref());
-                Surface::Cone(geom::Cone::at_apex(
-                    geom::Frame::new(self.point(apex), self.rot(axis), self.rot(u_ref)),
-                    slope,
-                ))
+                let (held, axis, u_ref) = (cone.held_point(), cone.axis(), cone.u_ref());
+                Surface::Cone(cone.placed(geom::Frame::new(
+                    self.point(held),
+                    self.rot(axis),
+                    self.rot(u_ref),
+                )))
             }
             Surface::Torus {
                 frame: carrier_frame,

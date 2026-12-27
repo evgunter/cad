@@ -4752,11 +4752,7 @@ pub(super) mod tests {
                 frame: of(&frame),
                 ring,
             },
-            Surface::Cone(cone) => {
-                let frame = cone.held_frame();
-                let slope = cone.slope();
-                Surface::Cone(geom::Cone::at_apex(of(&frame), slope))
-            }
+            Surface::Cone(cone) => Surface::Cone(cone.placed(of(&cone.held_frame()))),
             other => unreachable!("not a curved partner: {other:?}"),
         }
     }
@@ -4823,12 +4819,7 @@ pub(super) mod tests {
                 ring,
             },
             Surface::Cone(cone) => {
-                let frame = cone.held_frame();
-                let slope = cone.slope();
-                Surface::Cone(geom::Cone::at_apex(
-                    turned(&frame, frame.axis(), 0.0, false),
-                    slope,
-                ))
+                Surface::Cone(cone.placed(turned(&cone.held_frame(), cone.axis(), 0.0, false)))
             }
             other => unreachable!("not a curved partner: {other:?}"),
         }

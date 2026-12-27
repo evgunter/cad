@@ -686,12 +686,8 @@ impl Mirror {
                 }
             }
             Surface::Cone(cone) => {
-                let slope = cone.slope();
-                let (apex, axis, u_ref) = (cone.apex(), cone.axis(), cone.u_ref());
-                Surface::Cone(geom::Cone::at_apex(
-                    geom::Frame::new(p(apex), v(axis), v(u_ref)),
-                    slope,
-                ))
+                let (held, axis, u_ref) = (cone.held_point(), cone.axis(), cone.u_ref());
+                Surface::Cone(cone.placed(geom::Frame::new(p(held), v(axis), v(u_ref))))
             }
             Surface::Sphere {
                 frame: carrier_frame,

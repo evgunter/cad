@@ -198,12 +198,8 @@ fn the_envelope_dominates_a_certified_lower_bound_at_interval() {
                         }
                     }
                     Surface::Cone(cone) => {
-                        let slope = cone.slope();
-                        let (apex, axis, u_ref) = (cone.apex(), cone.axis(), cone.u_ref());
-                        Surface::Cone(geom::Cone::at_apex(
-                            geom::Frame::new(apex, t(axis), t(u_ref)),
-                            slope,
-                        ))
+                        let (held, axis, u_ref) = (cone.held_point(), cone.axis(), cone.u_ref());
+                        Surface::Cone(cone.placed(geom::Frame::new(held, t(axis), t(u_ref))))
                     }
                     Surface::Sphere {
                         frame: carrier_frame,

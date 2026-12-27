@@ -2965,6 +2965,66 @@ mod tests {
         assert_eq!(read(Point3::origin()), Sign::Positive, "the apex");
     }
 
+    /// **A cone's curves read the wall's radius wherever it is held**: a
+    /// parallel has the wall's own radius at its height, and a generator
+    /// reads its own nappe, the mirror and the apex apart, as the section
+    /// square to the wall reads the parallel's nappe, on one cone held
+    /// at its apex and at two circles, on either side of each.
+    #[test]
+    fn a_cones_curves_read_its_wall_wherever_it_is_held() {
+        let slope = geom::ConeSlope::fixture(0.25);
+        let at = |h: f64| geom::Frame::new(Point3::new(0.0, 0.0, h), z(), x());
+        let circle = |h: f64| {
+            let radius = geom::Radius::fixture(0.25 * h, geom_core::Tol::witness());
+            geom::Cone::at_circle(at(h), radius, slope)
+        };
+        for cone in [
+            geom::Cone::at_apex(at(0.0), slope),
+            circle(4.0),
+            circle(2.0),
+        ] {
+            let surface = geom::Surface::Cone(cone);
+            let v = |h: f64| (h - cone.held_point().z) / slope.cos();
+            for h in [3.0, 1.0, -2.0] {
+                let uv = Point2::new(0.4, v(h));
+                let parallel = SurfaceCurve::parallel(&on(&surface), uv, true).unwrap();
+                let Shape::Circle(round) = parallel.shape() else {
+                    panic!("a parallel is a circle: {:?}", parallel.shape())
+                };
+                let radius = round.radius();
+                assert!(
+                    (radius - 0.25 * h.abs()).abs() < 1e-14,
+                    "{cone:?} at {h}: {radius}"
+                );
+                // The sphere square to the wall along it cuts the wall on
+                // the other nappe too, which the parallel's section parts.
+                let Family::ConeParallel(leaning) = parallel.family() else {
+                    panic!("a cone's parallel: {:?}", parallel.family())
+                };
+                let square = parallel.square(leaning).unwrap().section;
+                for (side, want) in [(0.5, Sign::Positive), (-0.5, Sign::Negative)] {
+                    let p = Point3::new(0.125, 0.0, side * h.signum());
+                    let read = parallel.section_side_as(square, p, None, ROW, b());
+                    assert_eq!(read.unwrap(), want, "{cone:?} at {h}, read at {p:?}");
+                }
+            }
+            let ruling = SurfaceCurve::ruling(&on(&surface), Point2::new(0.0, v(3.0)), true, true);
+            let ruling = ruling.unwrap();
+            for (h, across, want) in [
+                (3.0, 1.0, Sign::Positive),
+                (1.0, 1.0, Sign::Positive),
+                (1.0, -1.0, Sign::Negative),
+                (-1.0, 1.0, Sign::Negative),
+                (-1.0, -1.0, Sign::Negative),
+                (0.0, 1.0, Sign::Positive),
+            ] {
+                let p = Point3::new(0.25 * h.abs() * across, 0.0, h);
+                let read = ruling.section_of(p, None, ROW, b()).unwrap();
+                assert_eq!(read, want, "{cone:?} at {p:?}");
+            }
+        }
+    }
+
     /// **A cone's ruling lies in its plane from however near the apex it
     /// starts**: on a cone turned and off the origin, at slants from `1`
     /// down to `1e-14` on either nappe, run out and back, and from the
