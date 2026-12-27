@@ -910,7 +910,7 @@ failure-output = "immediate-final"
 # at ε 1e-9, on a busy machine):
 #   2.5 s    sweep::all a_torus_is_claimed_once::a_torus_that_a_keel_touches_from_within_is_claimed_once
 #   63 s    sweep::all a_torus_is_claimed_once::a_keeled_torus_with_a_hole_is_claimed_once
-#   149 s    sweep::all a_torus_is_claimed_once::two_torus_faces_that_close_across_a_rim_are_undecided
+#   111 s    sweep::all a_torus_is_claimed_once::two_torus_faces_that_close_across_a_rim_are_undecided
 #   29 s    sweep::all a_torus_is_claimed_once::a_keeled_torus_with_a_small_hole_is_undecided
 # Its whole-budget twin on 5000 more knots; the thin strips whose area is
 # read off its density, on a wall and where the density varies nineteenfold;
