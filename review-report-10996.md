@@ -255,3 +255,48 @@ gone with nothing left to reach it.
 **`627ee808b8` and `2f1d56ebad`** (a long side read in parts), read only: cutting a
 row's own line changes no point and is certified afresh; the parts cover the
 strip, and a sign is taken only where the hull of all of them has one. Right.
+
+## The last delta, `2ff5861a05..6a1b263b19`: APPROVE
+
+M4 is mended, and nothing new of weight was found. The diff was read in full. Main
+is `1fc0ccfb0d`, the merge's other side. All runs are at ε 1e-9 unless said.
+
+| Run | Result |
+|---|---|
+| `corners` | both build, 9 faces: 4.06 and 4.2253722 (main 4.06, 4.2253719) |
+| `stacks`: 10 plans of squares and triangles, arcs 0, 60, 130, 200° | 40 of 40 on main's volume within pads, no hidden turn |
+| `hidden_any 30000 400`, sines from 1e-5 | 324 built, 0 hold a turn |
+| `hidden_any 31000 200` at 1.37e-12; `32000 200` at 1e-6 | 160 and 152 built, 0 hold a turn |
+| `rings`, one-arc circles among them | 60 of 60 build |
+| `verbs`, 1 and 2 arcs, against main | 63 pairs each: the same 21 refused on both sides, volumes agree |
+| `verbs`, 1, 2 and 3 arcs: the two parts against the whole | 36 of 36 within the three pads |
+| `balls`: 2 and 3 sections, 1 to 3 arcs, six centres | 36 of 36 build, volumes on main's within pads |
+| `bool 9000`–`9014` with one-arc lofts | no flags |
+| random balls through a shared rim, `9100`–`9129`, against main | 60 build on both, 24 refused on both, 3 empty on both, 3 (seed 9103) build here only; none lost, no volume apart |
+
+Pads on the random balls: median 1.0 of main's, greatest 3.3.
+
+**NOTE, n1 (likely). Balls through a rim cost more than on main**, in every pose of
+`balls`: 1.6 to 4.7 times, median 2.9 at centre 0.32 and 3.8 at 0.6, where a pose
+takes 12 to 38 s here and 5 to 12 s there. On the random balls the median is 1.7.
+Both sides are examples of `sweep` at opt-level 1 with `read-pins-testing` on,
+and the two sides of `balls` ran at different loads, so neither the seconds nor
+the ratios are a user's. This is m2, much reduced (centres −0.018 and 0.1 took
+18 to 28 s and take 2.5 to 4). A timing on a user's build would settle it.
+
+**NOTE, n2 (sure). Two halves of a round loft do not reunite** (`verbs`,
+"reunited"): `Escalated` on `Coincidence(SectorSide)`, `PierceCurvature` or
+`LeverArm(Seam)`. Main refuses the same poses for the same reasons.
+
+A correction to the harness: "sum off" left out the whole body's own pad, so
+"cylinder halves by x" read as 6.2e-8 off with 3e-13 allowed. The halves are the exact
+segments to 12 digits (1.830062125699, 1.311530527891), and the whole is within
+its pad of 3e-6. The print now counts all three pads.
+
+Not run: the crates' own suites, `Sym`, STEP import, the viewer, Python, path
+sweeps, the `Span` count over the loft set (the lane's figure is not checked), and
+the merge with PR 11775.
+
+### Style
+
+Exercised by reading the delta: Q1 to Q8. No findings.

@@ -515,7 +515,7 @@ fn verbs(tol: Tol) {
                     (Ok(p), Ok(q)) => {
                         say(&format!("{name}, less"), vol(&p)); say(&format!("{name}, meet"), vol(&q));
                         let (v, w) = (volume(&p, tol).unwrap_or((f64::NAN, 0.0)), volume(&q, tol).unwrap_or((f64::NAN, 0.0)));
-                        println!("VERB arcs {arcs} {shape} {name}, sum off {:.1e} of {:.0e}", v.0 + w.0 - whole, v.1 + w.1);
+                        println!("VERB arcs {arcs} {shape} {name}, sum off {:.1e} of {:.0e}, less {:.12}, meet {:.12}, whole {whole:.12} ±{:.0e}", v.0 + w.0 - whole, v.1 + w.1 + volume(&a, tol).unwrap().1, v.0, w.0, volume(&a, tol).unwrap().1);
                         say(&format!("{name}, reunited"), get(topo::union(&p, &q, tol)).and_then(|r| vol(&r)));
                         let slot = bx((-3.0, 3.0), (-0.11, 0.09), (0.15, 0.5));
                         say(&format!("{name}, less, cut again"), get(topo::subtract(&p, &slot, tol)).and_then(|r| vol(&r)));
