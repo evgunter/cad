@@ -438,10 +438,10 @@ pub(crate) fn name_extrude<T: topo::AtRestPolicy + Decide>(
 /// An outline's last end draws the edge its first corner does, one turn
 /// on, and is named by that corner.
 ///
-/// The edge beside a wall that is a cylinder is built in half turns, and
-/// each is composed after the corner's edge by how many half turns up it
-/// starts ([`RoleSeg::SubArc`], and [`RoleSeg::SubArcJoint`] the vertex
-/// under it): `2·t` the first half of turn `t`, and `2·t + 1` its second.
+/// The edge beside a wall that is a cylinder is built in pieces half a turn
+/// long ([`sweep::ScrewSeam::ByHalfTurns`]), and each is composed after the
+/// corner's edge by which it is from the near end ([`RoleSeg::SubArc`], and
+/// [`RoleSeg::SubArcJoint`] the vertex under it).
 /// One piece says so too, so a name holds when the number of turns changes.
 pub(crate) fn name_screw_sweep<T: topo::AtRestPolicy + Decide>(
     node: RecipeNodeId,

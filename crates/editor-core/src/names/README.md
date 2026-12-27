@@ -355,9 +355,10 @@ author wrote one thing, the loop, and the body says what is in it.
   wall however many turns there are, so no wall's name holds a turn, and
   every name survives an edit of the climb, the hand, the turns or the axis
   as long as what it names is there. Only the edge beside a thread's crest
-  or root is in pieces, one for each half turn from the near end:
-  `SubArc(q)` starts `q` half turns up, `SubArcJoint(q)` is the vertex
-  there, and an edit of the turns adds or takes away the last ones.
+  or root is in pieces, each half a turn long but for the first and the
+  last: `SubArc(q)` is piece `q` from the near end, `SubArcJoint(q)` the
+  vertex that it starts at, and an edit of the turns adds or takes away the
+  last ones.
   The end cap is the one that the axis leaves through, whichever the
   hand. A loop of one segment is built as two walls, which add
   `SubArc(q)` and `SubArcJoint(1)` to the whole's name whatever the

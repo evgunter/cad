@@ -409,7 +409,10 @@ impl ScrewNet {
         // own fit: the helix starts on the stored section.
         let turned = super::up_mul(super::turn_strays(self.theta, self.centre), reach);
         let far = super::up(reach, certified_hi(rise.abs()));
-        let told = super::up(super::up(turned, self.net_sup), super::up_mul(self.skew, far));
+        let told = super::up(
+            super::up(turned, self.net_sup),
+            super::up_mul(self.skew, far),
+        );
         let off = super::up_mul(told, super::up(1.0, self.skew));
         (self.skew <= 0.5 && off.is_finite()).then(|| WallHelix {
             frame: self.of.screw.frame,

@@ -42,9 +42,8 @@
 //! two ends and the axis' direction, and never because the band cannot tell
 //! ([`Stood::round`]). Its rims are arcs. The strut between it and the wall
 //! beside is that wall's column, which goes round the cylinder by all the
-//! turns, and is cut at every half turn from the start
-//! ([`ScrewSeam::ByHalfTurns`]), since an edge that goes once round a
-//! cylinder or more is placed on it by no one reading.
+//! turns, and is cut every half turn ([`ScrewSeam::ByHalfTurns`]), since an
+//! edge that goes once round a cylinder or more is placed on it by no one reading.
 //!
 //! The loops are walked so that the flat section lies to their left as
 //! the axis is looked down. The hand and the side of the axis that the
@@ -160,9 +159,9 @@ pub enum ScrewSeam {
     /// One edge from end to end.
     Whole(EdgeKey),
     /// The edge beside a wall that is a cylinder about the axis, in pieces:
-    /// piece `k` starts `k` half turns above the near end, whatever the
-    /// number of turns. The last runs to the far end, and is up to three
-    /// quarters of a turn long.
+    /// the first is 0.309 of a turn long and each after it half a turn, so
+    /// piece `k` starts at one place whatever the number of turns. The last
+    /// runs to the far end, and is up to three quarters of a turn long.
     ByHalfTurns(Vec<EdgeKey>),
 }
 
@@ -1521,18 +1520,24 @@ fn rim_arc<T: Decide>(
     }
 }
 
+/// How far up the first cut of a strut stands, in half turns: the golden
+/// ratio's own part of one, about 0.309 of a turn. A vertex stands at each
+/// cut, and a plane, a tool's end or the thread's own end within a few
+/// tolerances of a vertex is not decided. Those are written at round parts of
+/// a turn, and this is as far from every simple fraction as a number can be.
+const FIRST_CUT: f64 = 0.618_033_988_749_894_8;
+
 /// **Where a strut beside a cylinder is cut**, in the chart's `v`, which
-/// reaches `top` at the height `rise`: at every half turn from the near end,
-/// but for the last where it would leave less than a quarter of a turn. Each
-/// is one number, whatever `rise` and `pitch` are known to: where the cut
-/// stands is a choice, and the vertex is put on the edge there.
+/// reaches `top` at the height `rise`: at [`FIRST_CUT`] and every half turn
+/// on, but not within a quarter of a turn of the far end. Each is one number,
+/// whatever `rise` and `pitch` are known to: where the cut stands is a choice,
+/// and the vertex is put on the edge there.
 fn half_turns<T: Decide>(pitch: T, rise: T, top: T) -> Vec<T> {
     let mid = |x: T| x.structure_ends().map_or(0.0, |e| 0.5 * (e.lo() + e.hi()));
     let (each, top) = (0.5 * mid(pitch) / mid(rise), mid(top));
-    let whole = (1.0 / each - 0.5).ceil().max(1.0);
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // no more than the spans
-    let cuts = 1..(whole as usize);
-    cuts.map(|k| T::integer(k) * T::from_f64(each) * T::from_f64(top))
+    let cuts = (0..).map(|k| (f64::from(k) + FIRST_CUT) * each);
+    cuts.take_while(|at| at + 0.5 * each <= 1.0)
+        .map(|at| T::from_f64(at * top))
         .collect()
 }
 

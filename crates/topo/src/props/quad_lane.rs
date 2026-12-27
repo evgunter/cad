@@ -782,12 +782,9 @@ fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
             };
             // A screw's wall's column is a straight line of the chart, and its
             // terms are closed forms whatever its turns are.
-            if let Some(helix) = helix_edge(
-                (body, *he),
-                (surface, (iv(t0), iv(t1))),
-                le.forward,
-                ends,
-            ) {
+            if let Some(helix) =
+                helix_edge((body, *he), (surface, (iv(t0), iv(t1))), le.forward, ends)
+            {
                 ribbon = ribbon + (helix.env - env) * Interval::point(carrier_length);
                 edges.push(quad::EdgeTermQ::Harmonic(helix));
                 continue;

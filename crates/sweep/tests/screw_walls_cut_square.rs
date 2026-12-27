@@ -654,17 +654,15 @@ fn a_wall_stands_to_a_surface_as_its_section_says() {
     let band = geom_core::Band::new(eps, 10.0 * eps).unwrap();
     let pose = Pose::leaning();
     let high = 3.0 * P;
-    // Its crest and its root in two sides each, which keeps them fits.
-    let split = |turns: f64| {
+    // Its crest and its root lean by a rounding, which keeps them fits.
+    let fitted = |turns: f64| {
         let at = |r: f64, h: f64| (r, (0.1 + h) * P);
         let low = R - DEPTH;
         let across = outline(&[
             at(R, 0.0),
-            at(R, 0.05),
-            at(R, 0.125),
+            at(R.next_down(), 0.125),
             at(low, 0.4375),
-            at(low, 0.5),
-            at(low, 0.6875),
+            at(low.next_up(), 0.6875),
             at(R, 1.0),
         ]);
         let section = ScrewSection::Around {
@@ -674,7 +672,7 @@ fn a_wall_stands_to_a_surface_as_its_section_says() {
         };
         screw_sweep(section, -P, turns, tol()).unwrap().body
     };
-    let body = split(3.0);
+    let body = fitted(3.0);
     let plane = |h: f64, along: Vec3<f64>, across: Vec3<f64>| Surface::Plane {
         frame: Frame::new(pose.o + pose.w * h, along, across),
     };
@@ -686,7 +684,7 @@ fn a_wall_stands_to_a_surface_as_its_section_says() {
         .map(|(f, _)| body.face_surface(f).unwrap())
         .filter(|s| s.screw().is_some())
         .collect();
-    assert_eq!(walls.len(), 6);
+    assert_eq!(walls.len(), 4);
     let (mut met, mut along, mut ended, mut clear_of) = (0, 0, 0, 0);
     // Each of the last three below crosses one of the walls, and shows it.
     let mut crossed = [false; 3];
@@ -803,15 +801,15 @@ fn a_wall_stands_to_a_surface_as_its_section_says() {
     }
     assert_eq!(crossed, [true; 3]);
     // Each flank once at each radius, and it ends at the crest's and at the
-    // root's; both sides of the crest and of the root run along their own,
-    // clear of the other's.
-    assert_eq!((met, along, ended, clear_of), (6, 4, 4, 4));
+    // root's; the crest and the root each run along their own, clear of the
+    // other's.
+    assert_eq!((met, along, ended, clear_of), (6, 2, 4, 2));
 
     // A bar that leans well over, inside the root's radius less what the two
     // axes stand apart. The root's wall is nearer to the bar's axis than to
     // its own, by the cosine between them, and runs into it.
     let (lean, high) = (0.9_f64, P);
-    let turn = split(high / P);
+    let turn = fitted(high / P);
     let along = pose.w * lean.cos() + pose.u * lean.sin();
     let radius = R - DEPTH - 0.5 * high * lean.sin() - 1e-5;
     let leaning = Surface::Cylinder {

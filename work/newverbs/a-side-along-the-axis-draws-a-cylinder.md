@@ -19,8 +19,11 @@ The sweep states such a wall as one `Surface::Cylinder` face, however many
 turns it goes round by. It is one only where the numbers that the author wrote
 say so exactly (`Stood::round`), never by a measured band, and not where two
 such sides follow one another in one line, whose strut would lie in one
-cylinder on both of its sides. The edges beside it are cut at every half turn
-(`ScrewSeam::ByHalfTurns`), and are named by which half turn they are.
+cylinder on both of its sides. The edges beside it are cut every half turn
+(`ScrewSeam::ByHalfTurns`), and are named by which piece they are. A vertex
+stands at each cut, and a plane or a tool's end within some 20 tolerances of
+one refuses, where a fit had none there. The cuts are off every round part of
+a turn for that (`FIRST_CUT`).
 
 The volume reads the edge beside it as the straight line that a helix is on
 its cylinder, padded by how far the stored spline is from that line, which

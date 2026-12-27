@@ -149,8 +149,8 @@ fn the_sides_along_the_axis_are_cylinders() {
 }
 
 /// **By structure, and not by the band**: a side that leans by one step of
-/// its last bit keeps its fit, and so do two sides in one line. A thread whose
-/// root is a corner has its crest alone.
+/// its last bit keeps its fit, and so do the two halves of a crest that the
+/// outline starts in the middle of. A thread whose root is a corner has its crest alone.
 #[test]
 fn a_side_that_only_measures_as_parallel_keeps_its_fit() {
     let low = R - DEPTH;
@@ -165,16 +165,16 @@ fn a_side_that_only_measures_as_parallel_keeps_its_fit() {
     let split = outline(&[
         at(R, 0.0),
         at(R, 0.0625),
-        at(R, 0.125),
-        at(low, 0.4375),
-        at(low, 0.6875),
+        at(low, 0.375),
+        at(low, 0.625),
+        at(R, 0.9375),
         at(R, 1.0),
     ]);
     let sharp = outline(&[at(R, 0.0), at(R, 0.125), at(low, 0.5), at(R, 1.0)]);
     let pose = Pose::leaning();
     for (what, section, want) in [
         ("leans", &leans, &[true, false, false, false][..]),
-        ("split", &split, &[false, false, false, true, false]),
+        ("split", &split, &[false, false, true, false, false]),
         ("sharp", &sharp, &[true, false, false]),
     ] {
         let swept = wound(&pose, section, P, 1.2);
@@ -183,8 +183,8 @@ fn a_side_that_only_measures_as_parallel_keeps_its_fit() {
     }
 }
 
-/// **An edge beside a cylinder is cut at every half turn from the near end**,
-/// and its last piece is never under a quarter of a turn. Piece `q` starts at
+/// **An edge beside a cylinder is cut every half turn from the near end**, at
+/// no round part of a turn, and its last piece is never under a quarter of one. Piece `q` starts at
 /// one place whatever the turns, for the names that say so.
 #[test]
 fn an_edge_beside_a_cylinder_is_in_half_turns() {
@@ -192,10 +192,10 @@ fn an_edge_beside_a_cylinder_is_in_half_turns() {
     let thread = m6(0.1 * P);
     for (turns, pieces) in [
         (0.2, 1),
-        (0.7, 1),
-        (0.8, 2),
+        (0.55, 1),
+        (0.6, 2),
         (1.0, 2),
-        (1.7, 3),
+        (1.7, 4),
         (2.0, 4),
         (3.3, 7),
     ] {
@@ -212,8 +212,9 @@ fn an_edge_beside_a_cylinder_is_in_half_turns() {
                     topo::readback::vertex_point(&swept.body, v).unwrap().z / P
                 });
                 up.sort_by(f64::total_cmp);
-                let from = 0.5 * q as f64;
-                let to = if q + 1 == pieces { turns } else { from + 0.5 };
+                let cut = |q: usize| 0.5 * (q as f64 - 1.0) + 0.309_016_994;
+                let from = if q == 0 { 0.0 } else { cut(q) };
+                let to = if q + 1 == pieces { turns } else { cut(q + 1) };
                 assert!(
                     (up[0] - from).abs() < 1e-6 && (up[1] - to).abs() < 1e-6,
                     "{turns}: corner {corner}, piece {q}: {up:?}"
