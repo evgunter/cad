@@ -5410,7 +5410,6 @@ failure-output = "immediate-final"
 #    0.33 s  topo boolean::shared_run_rows::two_faces_on_one_side_of_their_lines_share_area (hosted gate, alone)
 #   10.95 s  editor-core::all a_touch_beside_a_glued_ruling_certifies_interval::a_union_of_discs_that_touch_certifies (a 4-core cloud box, alone)
 #    1.63 s  editor-core::all a_touch_beside_a_glued_ruling_certifies_interval::a_union_reads_alike_where_the_crossing_rim_moves (a 4-core cloud box, alone)
-#    2.41 s  editor-core::all a_touch_beside_a_glued_ruling_certifies_interval::a_disc_less_one_that_touches_it_certifies (a 4-core cloud box, alone)
 #    1.40 s  sweep::all a_flat_ring_stands_from_its_axis_by_its_bores_radius::an_extruded_rings_least_from_its_axis_is_its_bores_radius_over_a_box (a 4-core cloud box, alone)
 #    2.63 s  editor-core::all a_touch_beside_a_glued_ruling_certifies_interval::a_disc_less_one_that_touches_it_certifies (a 4-core cloud box, alone)
 #    2.59 s  editor-core::all a_touch_beside_a_glued_ruling_certifies_interval::a_cylinder_less_a_plate_whose_hole_it_touches_reads_alike (a 4-core cloud box, alone)
