@@ -262,7 +262,9 @@ accounting of the whole domain shows that none was missed.
   and the cone pairs decide their apex where no face holds it
   (`work/sectcone/the-cone-pairs-decide-their-apex-where-no-face-holds-it.md`);
   inside the Boolean a held plane × cone pair is still read again at
-  other reaches: the plane wall lane's chord
+  other reaches: the plane wall lane's chord, the vertex fan at a cone's
+  apex and the pierce germ there, each through `chord_join` at the cone
+  face's own reach
   (`work/sectcone/the-plane-wall-chord-reads-a-held-plane-cone-pair-at-its-own-reach.md`),
   the sectors
   (`work/sectcone/the-sectors-read-a-plane-cone-pair-at-their-own-window.md`)

@@ -13,7 +13,7 @@ Filed by the pair's-own-reach unit (`sectcone/pair-own-reach`), as one of the ot
 
 ## What
 
-`crates/topo/src/boolean/sectors.rs` `section_span` (from line 351) reads a divider's section against a cone with `geom_brep::intersect::plane_cone_section(&plane, surface, window, band)` (`sectors.rs:394`), at its own window, and takes only a circle or an ellipse from it. Where the plane and the cone are a pair the section table holds, that is a second reading of the pair. It reads only closed conics and declines every other pose (`None`), so no pose the unit's rows reach is read differently; the defect is the reading itself.
+`crates/topo/src/boolean/sectors.rs` `section_span` (from line 393) reads a divider's section against a cone with `geom_brep::intersect::plane_cone_section(&plane, surface, window, band)` (`sectors.rs:446`), at its own window, and takes only a circle or an ellipse from it. Where the plane and the cone are a pair the section table holds, that is a second reading of the pair. It reads only closed conics and declines every other pose (`None`), so no pose the unit's rows reach is read differently; the defect is the reading itself.
 
 ## Done when
 
