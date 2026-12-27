@@ -46,8 +46,6 @@ use pyo3::prelude::*;
 use crate::errors::dimension_tag;
 use pncad::document as d;
 
-use super::doc::NodeId;
-
 /// **Which measurement a measure computes**, and of which references.
 ///
 /// Five verbs. `distance` and `angle` are the two geometric readings,

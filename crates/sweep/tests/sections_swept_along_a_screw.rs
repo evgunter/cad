@@ -613,30 +613,47 @@ fn a_screws_file_states_what_its_walls_approximate() {
 }
 
 /// **A length is the body's own, to the last bit**: the far end stands at
-/// it, at climbs that no number of turns multiplies back to it, and the
-/// body is the screw of that many turns.
+/// it, at a climb that no number of turns multiplies back to it, and has
+/// turned as far as that many turns do. A small wire and a part of a turn
+/// show both.
 #[test]
 fn a_screw_is_as_long_as_it_is_written() {
-    let wire = box_at::<f64>(5.0e-3, (P, 0.5 * P), SketchPlane::zx());
+    let wire = box_at::<f64>(1.5e-3, (0.2 * P, 0.2 * P), SketchPlane::zx());
     let section = || ScrewSection::Beside {
         profile: &wire,
         axis: axis(0.0),
     };
     // The axis of a section on the zx plane is the world's x.
-    let ends = |swept: &ScrewSwept<f64>| {
-        [swept.bottom, swept.top].map(|cap| match swept.body.face_surface(cap) {
-            Ok(geom::Surface::Plane { frame }) => frame.origin().x,
-            other => panic!("a flat end, not {other:?}"),
-        })
+    let end = |swept: &ScrewSwept<f64>, cap| match swept.body.face_surface(cap) {
+        Ok(geom::Surface::Plane { frame }) => frame.origin().x,
+        other => panic!("a flat end, not {other:?}"),
     };
-    for (climb, length) in [(1.25e-3, 7.0e-3), (-0.7e-3, 0.4e-3)] {
-        let pitch = f64::abs(climb);
-        assert_ne!(pitch * (length / pitch), length, "climb {climb}");
-        let long = screw_sweep(section(), climb, sweep::ScrewExtent::Length(length), tol());
-        let long = long.unwrap();
-        assert_eq!(ends(&long), [0.0, length], "climb {climb}");
-        stages("by length", &long, SPRING_TURN * 0.5 * length / climb.abs());
-    }
+    // The middle of the corners at one height, as its sides along y and z.
+    let middle = |swept: &ScrewSwept<f64>, height: f64| {
+        let body = &swept.body;
+        let points = body
+            .vertices()
+            .map(|(_, v)| *body.get_point(v.point).unwrap());
+        let at: Vec<_> = points.filter(|p| (p.x - height).abs() < 1e-9).collect();
+        assert_eq!(at.len(), 4, "the corners at {height}");
+        at.iter()
+            .fold((0.0, 0.0), |(y, z), p| (y + p.y / 4.0, z + p.z / 4.0))
+    };
+    let (climb, length) = (-0.7e-3, 5.0e-5);
+    let pitch = f64::abs(climb);
+    assert_ne!(pitch * (length / pitch), length);
+    let long = screw_sweep(section(), climb, sweep::ScrewExtent::Length(length), tol());
+    let long = long.unwrap();
+    assert_eq!(
+        [end(&long, long.bottom), end(&long, long.top)],
+        [0.0, length],
+        "climb {climb}"
+    );
+    let ((y, z), at) = (middle(&long, 0.0), middle(&long, length));
+    let (sin, cos) = (TAU * length / climb).sin_cos();
+    let want = (y * cos - z * sin, y * sin + z * cos);
+    let off = f64::hypot(at.0 - want.0, at.1 - want.1);
+    assert!(off < 1e-9, "climb {climb}: {at:?} for {want:?}");
     for length in [0.0, -P] {
         let none = screw_sweep(section(), P, sweep::ScrewExtent::Length(length), tol());
         let none = none.map(drop).unwrap_err();
