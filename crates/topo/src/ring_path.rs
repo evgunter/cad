@@ -903,7 +903,7 @@ impl<T: geom_brep::ScalarLanes> CarrierPath<T> {
     /// **The parity of the path's crossings of the closed curve `arcs`**
     /// ([`path_parity`]); on a spline wall, read without its tangent
     /// against the arcs without theirs ([`WallPath::parity`]), where an
-    /// iso piece is read against a spline arc alone: of a curve with any
+    /// iso piece is read against a certified arc alone: of a curve with any
     /// other arc the path says nothing.
     pub(crate) fn parity(
         &self,
@@ -914,14 +914,14 @@ impl<T: geom_brep::ScalarLanes> CarrierPath<T> {
         match self {
             Self::Quadric(_, path, _) => path_parity(path, arcs, arrives_on, band),
             Self::Wall(path) => {
-                let splines: Option<Vec<_>> = arcs
+                let held: Option<Vec<_>> = arcs
                     .iter()
                     .map(|arc| match arc {
-                        LoopArc::Spline(arc) => Some(arc.values()),
+                        LoopArc::Certified(arc) => Some(arc.values()),
                         _ => None,
                     })
                     .collect();
-                match splines {
+                match held {
                     Some(arcs) => path.parity(&arcs, arrives_on, band),
                     None => Ok(None),
                 }
@@ -1082,7 +1082,8 @@ pub(crate) struct Oval<T: Real> {
 
 /// An arc of a loop on a cylinder, sphere, cone, torus or spline face,
 /// over its increasing span: a section conic, a spiric oval, a ruling
-/// (`origin + dir·t`) or a spline, which is all a spline face's is.
+/// (`origin + dir·t`) or an arc held by its evidence, which is all a spline
+/// face's is.
 #[derive(Clone)]
 pub(crate) enum LoopArc<T: Real> {
     Conic(ConicArc<T>),
@@ -1103,29 +1104,28 @@ pub(crate) enum LoopArc<T: Real> {
         core: (Point3<T>, UnitVec3<T>, T),
         own: ArcLoop<T>,
     },
-    /// An arc of a spline carrier known to lie on the face's surface
-    /// ([`SplineArc`]), whose meetings with a path's piece are the
+    /// An arc known to lie on the face's surface
+    /// ([`CertifiedArc`]), whose meetings with a path's piece are the
     /// curve-pair table's ([`geom_brep::curve_pair::meet`]).
-    Spline(SplineArc<T>),
+    Certified(CertifiedArc<T>),
 }
 
-/// **A spline arc on a cylinder, a sphere, a cone, a torus or a spline face,
-/// with the evidence that it lies on the face's surface to within the
-/// band.**
+/// **An arc of a loop on a cylinder, a sphere, a cone, a torus or a spline
+/// face, with the evidence that it lies on the face's surface to within the
+/// band**: a spline on any of them, and on a spline face an arc of any
+/// carrier.
 ///
-/// [`spline_crossings`] reads a spline arc's meetings with a path's
+/// [`spline_crossings`] reads such an arc's meetings with a path's
 /// pieces through the curve-pair table, which finds the points where
 /// two curves meet in space. A path lies on the surface and a crossing of
 /// the arc on the surface is a meeting in space only where the arc lies
 /// on the surface too: an arc standing off it by more than the band
 /// passes near the path instead and is read as missing it, which
-/// miscounts the parity. So a spline arc is made only where that
+/// miscounts the parity. So an arc is made only where that
 /// distance is certified, by one of two constructors:
 ///
-/// - [`Self::of_edge`]: a certified edge whose description is the
-///   intersection of the face's surface with another, which the edge
-///   door certified by C2's limb 2 against each (its distance zero in
-///   the band);
+/// - [`Self::of_side`]: the edge of one side of the face, by what the body
+///   records of that side;
 /// - [`Self::of_section`]: an arc of a component the general rung fitted
 ///   with its three-limb certificate against both surfaces of the
 ///   section, the chord a join is about to mint from it.
@@ -1147,17 +1147,17 @@ pub(crate) enum LoopArc<T: Real> {
 /// lead's span end, and there the path says nothing ([`spline_crossings`])
 /// and the caller asks another.
 #[derive(Clone)]
-pub(crate) struct SplineArc<T: Real> {
+pub(crate) struct CertifiedArc<T: Real> {
     carrier: geom::Curve3<T>,
     span: (T, T),
 }
 
-impl<T: Decide> SplineArc<T> {
+impl<T: Decide> CertifiedArc<T> {
     /// The arc on the value channel, on its carrier's own value view
     /// ([`geom::Curve3::value_view`]): what the carrier remembers of its
     /// rates serves every path the arc is read against.
-    fn values(&self) -> SplineArc<T::Value> {
-        SplineArc {
+    fn values(&self) -> CertifiedArc<T::Value> {
+        CertifiedArc {
             carrier: geom::Curve3::clone(&self.carrier.value_view()),
             span: (self.span.0.without_tangent(), self.span.1.without_tangent()),
         }
@@ -1186,18 +1186,49 @@ impl<T: Decide> SplineArc<T> {
         })
     }
 
-    /// The arc of `curve`, a certified spline edge described as the
-    /// intersection of `surface` (the face's) and another; `None` for
-    /// any other edge.
-    pub(crate) fn of_edge(
+    /// **The arc of `curve`, the edge of a side of a face on `surface`
+    /// whose stored chart row is `row`**; `None` where the body records
+    /// nothing that puts the edge on the face's surface.
+    ///
+    /// The evidence is one fact, that the edge lies on this surface within
+    /// the band, and an edge's own certificate or its side's row states it.
+    /// A section's edge is described as the intersection of the surface with
+    /// another, and the edge door certified its carrier against each. It is
+    /// the one a face may hold with no row yet: a chord that a join has just
+    /// minted, whose row the finish writes. An edge that the surface came
+    /// with (a cap's rim on a loft's wall, described on the cap's plane, or a
+    /// seam, described on its own wall) is no such intersection, and has the
+    /// row that a finished curved face stores for each side it owes one, which
+    /// the row's door certified as the edge's image on this chart. A row is
+    /// never one of another carrier, interval or chart: a door that moves any
+    /// of them mints it again or drops it (`pcurves/staleness_posture.rs`).
+    ///
+    /// `row` is this side's own and never its twin's, whose face is another
+    /// wherever the edge is no seam.
+    pub(crate) fn of_side(
         curve: &geom_brep::EdgeCurve<T>,
         surface: crate::geometry::SurfaceKey,
+        row: Option<&geom_brep::PcurveCache<T>>,
     ) -> Option<Self> {
-        match curve.description() {
-            geom_brep::EdgeDescription::Intersection { pair, .. } if pair.contains(surface) => {
-                Self::spline(curve.carrier(), curve.params())
-            }
-            _ => None,
+        let section = matches!(
+            curve.description(),
+            geom_brep::EdgeDescription::Intersection { pair, .. } if pair.contains(surface)
+        );
+        if !section && row.is_none() {
+            return None;
+        }
+        Self::held(curve.carrier(), curve.params())
+    }
+
+    /// The arc of `carrier` over the span: a spline as [`Self::spline`]
+    /// holds it, and any other carrier as it is.
+    fn held(carrier: &geom::Curve3<T>, (t0, t1): (T, T)) -> Option<Self> {
+        match carrier {
+            geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_) => Self::spline(carrier, (t0, t1)),
+            _ => Some(Self {
+                carrier: carrier.clone(),
+                span: (t0.min(t1), t0.max(t1)),
+            }),
         }
     }
 
@@ -1223,10 +1254,10 @@ impl<T: Decide> SplineArc<T> {
         Self::spline(carrier, params)
     }
 
-    /// A fixture's arc, whose spline lies on the surface by construction.
+    /// A fixture's arc, whose carrier lies on the surface by construction.
     #[cfg(test)]
     pub(crate) fn on_by_construction(carrier: &geom::Curve3<T>, params: (T, T)) -> Option<Self> {
-        Self::spline(carrier, params)
+        Self::held(carrier, params)
     }
 }
 
@@ -1234,7 +1265,7 @@ impl<T: Real> LoopArc<T> {
     /// The arc of `carrier` between the parameters `t0` and `t1`;
     /// `None` on a spiric, which only a torus carries
     /// ([`Quadric::torus_spiric_arc`]), and on a spline, which carries
-    /// its evidence ([`SplineArc`]).
+    /// its evidence ([`CertifiedArc`]).
     pub(crate) fn of(carrier: &geom::Curve3<T>, (t0, t1): (T, T)) -> Option<Self> {
         let span = (t0.min(t1), t0.max(t1));
         match *carrier {
@@ -1309,7 +1340,7 @@ impl<T: Decide> LoopArc<T> {
                 speed: o.spiric.ring.minor_radius(),
                 own: o.own,
             }),
-            Self::Line { .. } | Self::Crest { .. } | Self::Spline { .. } => None,
+            Self::Line { .. } | Self::Crest { .. } | Self::Certified { .. } => None,
         }
     }
 
@@ -1320,7 +1351,7 @@ impl<T: Decide> LoopArc<T> {
         match self {
             Self::Conic(c) => Some(c.conic().param_in(x, c.span)),
             Self::Oval(o) => Some(o.param(x)),
-            Self::Line { .. } | Self::Crest { .. } | Self::Spline { .. } => None,
+            Self::Line { .. } | Self::Crest { .. } | Self::Certified { .. } => None,
         }
     }
 }
@@ -1745,7 +1776,7 @@ pub(crate) fn path_parity<T: geom_brep::ScalarLanes>(
     let carrier = |arc: &LoopArc<T>| match arc {
         LoopArc::Conic(c) => c.carrier.clone(),
         LoopArc::Oval(o) => o.carrier(),
-        LoopArc::Line { .. } | LoopArc::Crest { .. } | LoopArc::Spline(_) => {
+        LoopArc::Line { .. } | LoopArc::Crest { .. } | LoopArc::Certified(_) => {
             unreachable!("only a conic or an oval arc is read as a section arc")
         }
     };
@@ -2066,9 +2097,9 @@ pub(crate) fn path_parity<T: geom_brep::ScalarLanes>(
                 }
                 // A crest is a torus's, whose paths hold no cylinder ruling.
                 (Piece::Ruling { .. }, LoopArc::Crest { .. }) => return Ok(None),
-                // A spline arc meets a piece where the curve-pair table
+                // A certified arc meets a piece where the curve-pair table
                 // says ([`spline_crossings`]).
-                (piece, LoopArc::Spline(arc)) => {
+                (piece, LoopArc::Certified(arc)) => {
                     return spline_flips(piece.spanned(slack), &arc, arrival, band);
                 }
             }
@@ -2127,14 +2158,14 @@ fn pairs_parity<'a, P, A>(
     }
 }
 
-/// **Whether a piece's crossings of a spline arc flip a path's parity**
+/// **Whether a piece's crossings of a certified arc flip a path's parity**
 /// ([`spline_crossings`], odd): `None` where the path says nothing at
 /// the pair. The one reading of a piece against a spline arc, a
 /// quadric's piece ([`path_parity`]) and a wall's ([`WallPath::parity`])
 /// alike.
 fn spline_flips<T: geom::StoresFoot>(
     piece: PieceSpan<T>,
-    arc: &SplineArc<T>,
+    arc: &CertifiedArc<T>,
     arrival: bool,
     band: Band,
 ) -> Result<Option<bool>, PathRefusal> {
@@ -2184,10 +2215,10 @@ impl<T: Decide> Piece<T> {
     }
 }
 
-/// **How many times `piece` crosses the spline arc `arc`**, read through
+/// **How many times `piece` crosses the certified arc `arc`**, read through
 /// the curve-pair table ([`geom_brep::curve_pair::meet`]), which the
 /// arc's evidence of lying on the surface makes a reading of crossings
-/// on it ([`SplineArc`]):
+/// on it ([`CertifiedArc`]):
 /// every meeting it finds lies inside both spans and is a crossing, as the
 /// meeting says ([`geom_brep::curve_pair::MeetingKind`]). The arrival on the closing
 /// chord, at the end of the path's last piece, is no crossing before it
@@ -2204,7 +2235,7 @@ fn spline_crossings<T: geom::StoresFoot>(
         extent,
         stop,
     }: PieceSpan<T>,
-    SplineArc { carrier, span }: &SplineArc<T>,
+    CertifiedArc { carrier, span }: &CertifiedArc<T>,
     arrival: bool,
     band: Band,
 ) -> Result<Option<usize>, Indeterminate> {
@@ -2405,7 +2436,7 @@ fn path_resolution<T: Decide>(path: &Path<T>, arcs: &[LoopArc<T>]) -> T {
             LoopArc::Crest { circle, .. } => points.push(circle.frame().origin()),
             LoopArc::Oval(Oval { spiric, .. }) => points.push(spiric.frame.origin()),
             LoopArc::Line { line, .. } => points.push(line.origin),
-            LoopArc::Spline(arc) => points.extend(arc.ends()),
+            LoopArc::Certified(arc) => points.extend(arc.ends()),
         }
     }
     let carriers = arcs.iter().filter_map(|arc| match arc {
@@ -2806,7 +2837,7 @@ mod tests {
     /// patch between two rulings and two parallels of a cylinder, its
     /// edges as their own lines and circles, and as degree-one and
     /// rational quadratic splines of the same loci, which the
-    /// curve-pair table reads ([`LoopArc::Spline`]). Between every pair
+    /// curve-pair table reads ([`LoopArc::Certified`]). Between every pair
     /// of a grid of points clear of the boundary, every decided path
     /// agrees with the patch's membership, nearly every path decides,
     /// and enough are odd to read both parities.
@@ -2821,8 +2852,8 @@ mod tests {
                     vec![1.0, 1.0],
                 )
                 .unwrap();
-                LoopArc::Spline(
-                    SplineArc::on_by_construction(
+                LoopArc::Certified(
+                    CertifiedArc::on_by_construction(
                         &geom::Curve3::Nurbs(std::sync::Arc::new(net)),
                         (0.0, 1.0),
                     )
@@ -2851,8 +2882,8 @@ mod tests {
                         vec![1.0, half.cos(), 1.0],
                     )
                     .unwrap();
-                    LoopArc::Spline(
-                        SplineArc::on_by_construction(
+                    LoopArc::Certified(
+                        CertifiedArc::on_by_construction(
                             &geom::Curve3::Nurbs(std::sync::Arc::new(net)),
                             (0.0, 1.0),
                         )

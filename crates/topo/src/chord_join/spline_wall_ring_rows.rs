@@ -3,7 +3,8 @@
 //! re-homes its bystanders the same way ([`super::path_ring_side`]): a
 //! flat spline sheet holding an island of four straight spline edges,
 //! each the certified section of the wall by a plane, its last side the
-//! closing chord.
+//! closing chord; and the same sheet halved by a chord from one of its
+//! own sides to the opposite one.
 
 test_utils::gated_to![
     "crates/topo/src/chord_join.rs",
@@ -274,7 +275,7 @@ fn island(
     let plane = plane_through(&mut body, ends);
     let closing = side((wall, plane), ends);
     let chord = side((wall, plane), (ends.1, ends.0));
-    let arc = SplineArc::on_by_construction(&closing.carrier, (0.0, 1.0)).unwrap();
+    let arc = CertifiedArc::on_by_construction(&closing.carrier, (0.0, 1.0)).unwrap();
     let wound = path_island_winding_closed_by(
         &body,
         face,
@@ -373,5 +374,140 @@ fn a_spline_wall_island_places_its_bystanders() {
             &points,
         );
         assert_eq!(moved, want, "transposed {transposed}, sense {sense}");
+    }
+}
+
+/// The sheet halved by a chord across `x = 0.5`, from its bottom side to its
+/// top one, with a bystander ring at each of `points`: whether each
+/// moved to the piece that holds `x > 0.5`. With `rowless`, the
+/// walled-off piece's own sides hold no chart row when its bystanders are
+/// read.
+fn halved(cfg: Cfg, points: &[(f64, f64)], rowless: bool) -> Result<Vec<bool>, JoinError> {
+    let (mut body, face) = sheet(cfg);
+    let wall = body.get_face(face).unwrap().surface;
+    let outer = body.get_face(face).unwrap().outer;
+    // The two sides the chord ends on, each parted at `x = 0.5`.
+    for level in [0.05, 0.95] {
+        let across = |body: &Body<f64>, e: &EdgeKey| {
+            let mid = body.edge(*e).unwrap().certified().unwrap().mid_point();
+            (mid.x - 0.5).abs() < 1e-9 && (mid.y - level).abs() < 1e-9
+        };
+        let edge = loop_edges(&body, outer)?
+            .into_iter()
+            .find(|e| across(&body, e))
+            .unwrap();
+        let (t0, t1) = body.edge(edge).unwrap().certified().unwrap().params();
+        body.split_edge(edge, geom::mid_param(t0, t1), tol())
+            .unwrap();
+    }
+    let LoopBoundary::Cycle { first } = body.get_loop(outer).unwrap().boundary else {
+        panic!("outer is a cycle");
+    };
+    let sides = body.loop_cycle(first).unwrap();
+    // A null edge holds the sheet open, as in `island`.
+    body.mev_null(
+        MevSite::Fan {
+            he1: first,
+            he2: first,
+        },
+        crate::null::NewVertexSide::Above,
+    )
+    .unwrap();
+    let rings: Vec<LoopKey> = points
+        .iter()
+        .map(|&p| ring_at(cfg, &mut body, face, wall, p))
+        .collect();
+    let from = |body: &Body<f64>, level: f64| {
+        *sides
+            .iter()
+            .find(|&&he| {
+                let p = body.half_edge_start_point(he).unwrap();
+                (p.x - 0.5).abs() < 1e-9 && (p.y - level).abs() < 1e-9
+            })
+            .unwrap()
+    };
+    let (low, high) = (from(&body, 0.05), from(&body, 0.95));
+    let ends = (on((0.5, 0.05)), on((0.5, 0.95)));
+    let plane = plane_through(&mut body, ends);
+    let made = body
+        .mef(
+            MefSite::Chords {
+                he1: low,
+                he2: high,
+            },
+            side((wall, plane), ends),
+            FaceSurface::Shared {
+                key: wall,
+                sense: cfg.sense,
+            },
+            tol(),
+        )
+        .unwrap();
+    let cycle = outer_cycle(&body, made.face)?.unwrap();
+    let mut own = 0;
+    for &he in &cycle {
+        let kept = sides.contains(&he);
+        assert_eq!(
+            body.pcurve(he).is_some(),
+            kept,
+            "the wall's own sides hold their rows, and the chord has none yet"
+        );
+        own += usize::from(kept);
+        if kept && rowless {
+            body.detach_pcurve(he);
+        }
+    }
+    assert_eq!(own, 3, "the piece holds three of the sheet's own sides");
+    let right = cycle
+        .iter()
+        .any(|&he| body.half_edge_start_point(he).unwrap().x > 0.6);
+    ChordJoiner::new(band()).rehome_rings(&mut body, (face, outer), made.face, &[], tol())?;
+    Ok(rings
+        .into_iter()
+        .map(|r| (body.get_loop(r).unwrap().face == made.face) == right)
+        .collect())
+}
+
+/// **A bystander is placed beside the wall's own sides**: a chord from one
+/// side of the sheet to the opposite one walls off a piece whose loop is the
+/// chord and three of the sheet's own straight sides, on lines, and each
+/// bystander goes to the half that it stands in, one a thousand ε off the
+/// chord or off a side included. A side is read by its chart row
+/// ([`CertifiedArc::of_side`]), and the chord, which has none yet, by its
+/// description. *Breaks if* a wall's reader takes a spline alone, or a
+/// section alone.
+///
+/// A side with neither is no arc on the wall: with the rows gone, the same
+/// piece refuses [`JoinError::RingIslandUnread`].
+#[test]
+fn a_spline_wall_piece_with_the_walls_own_sides_places_its_bystanders() {
+    let hair = 1e3 * tol().eps();
+    let points = [
+        (0.75, 0.5),
+        (0.5 + hair, 0.31),
+        (0.95 - hair, 0.62),
+        (0.5 - hair, 0.31),
+        (0.05 + hair, 0.62),
+        (0.2, 0.05 + hair),
+    ];
+    let want = [true, true, true, false, false, false];
+    for (transposed, sense) in [(false, true), (true, true), (false, false), (true, false)] {
+        let cfg = Cfg {
+            transposed,
+            sense: geom_brep::FaceSense::of_same_sense(sense),
+        };
+        let homes = halved(cfg, &points, false).unwrap();
+        assert_eq!(homes, want, "transposed {transposed}, sense {sense}");
+        let rowless = halved(cfg, &points, true);
+        assert!(
+            matches!(
+                rowless,
+                Err(JoinError::RingIslandUnread {
+                    kind: geom::SurfaceKind::Nurbs,
+                    ..
+                })
+            ),
+            "transposed {transposed}, sense {sense}: {rowless:?}"
+        );
     }
 }

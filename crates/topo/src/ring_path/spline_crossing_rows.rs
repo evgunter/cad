@@ -11,7 +11,7 @@ use geom_core::spline::KnotVector;
 use geom_core::{Band, Point3};
 
 use super::spline_wall::IsoPiece;
-use super::{Piece, PieceSpan, SplineArc, crossings_of, spline_crossings};
+use super::{CertifiedArc, Piece, PieceSpan, crossings_of, spline_crossings};
 
 /// The steepness of the spline's cubic term: past the band within a few
 /// hundredths of the meeting.
@@ -28,7 +28,7 @@ fn band() -> Band {
 /// The cubic Bézier spline over `u ∈ [0, 1]` whose point at
 /// `v = HALF·(2u − 1)` is `at(v)`, each coordinate a cubic in `v` given
 /// by its coefficients `[c0, c1, c2, c3]`.
-fn cubic(coeffs: [[f64; 4]; 3]) -> SplineArc<f64> {
+fn cubic(coeffs: [[f64; 4]; 3]) -> CertifiedArc<f64> {
     // `v` in `u`: `v = −HALF + 2·HALF·u`; each coordinate's power basis
     // in `u`, then its Bézier ordinates.
     let (a, b) = (-HALF, 2.0 * HALF);
@@ -53,17 +53,17 @@ fn cubic(coeffs: [[f64; 4]; 3]) -> SplineArc<f64> {
         vec![1.0; 4],
     )
     .unwrap();
-    SplineArc::on_by_construction(&Curve3::Nurbs(std::sync::Arc::new(net)), (0.0, 1.0)).unwrap()
+    CertifiedArc::on_by_construction(&Curve3::Nurbs(std::sync::Arc::new(net)), (0.0, 1.0)).unwrap()
 }
 
 /// The spline crossing the `x̂` axis at the origin at the sine `s`, in
 /// the `xy` plane: `(v, s·v + K·v³, 0)`.
-fn across_the_axis(s: f64) -> SplineArc<f64> {
+fn across_the_axis(s: f64) -> CertifiedArc<f64> {
     cubic([[0.0, 1.0, 0.0, 0.0], [0.0, s, 0.0, K], [0.0; 4]])
 }
 
 /// What `spline_crossings` reads of `piece` against `arc`.
-fn crossings(piece: PieceSpan<f64>, arc: &SplineArc<f64>) -> String {
+fn crossings(piece: PieceSpan<f64>, arc: &CertifiedArc<f64>) -> String {
     match spline_crossings(piece, arc, false, band()) {
         Ok(n) => format!("Ok({n:?})"),
         Err(d) => format!("Err({:?})", d.predicate),

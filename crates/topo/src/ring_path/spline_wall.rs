@@ -8,7 +8,7 @@
 //! wall's two paths. An iso curve is the de Boor collapse of the wall's
 //! net ([`geom_brep::interior_iso_u`]), exact in ℝ, so a piece lies on
 //! the wall and its meeting with a loop arc that lies on the wall within
-//! the band ([`super::SplineArc`]) is a meeting in space, which the
+//! the band ([`super::CertifiedArc`]) is a meeting in space, which the
 //! curve-pair table reads ([`super::spline_crossings`]).
 //!
 //! The parity is the path's own to say where the curve bounds a disc of
@@ -33,7 +33,7 @@ use std::sync::Arc;
 use geom_core::decision::Escalation;
 use geom_core::{Band, Decide, Indeterminate, Lever, Margin, Point3, Real, Sign, Vec3};
 
-use super::{PathRefusal, PieceSpan, SplineArc, charge, pairs_parity, resolution, spline_flips};
+use super::{CertifiedArc, PathRefusal, PieceSpan, charge, pairs_parity, resolution, spline_flips};
 use crate::validate::decide;
 
 geom_core::decisions! {
@@ -280,7 +280,7 @@ impl<V: Decide<Value = V>> WallPath<V> {
     /// some pair.
     pub(super) fn parity(
         &self,
-        arcs: &[SplineArc<V>],
+        arcs: &[CertifiedArc<V>],
         arrives_on: Option<usize>,
         band: Band,
     ) -> Result<Option<bool>, PathRefusal>
