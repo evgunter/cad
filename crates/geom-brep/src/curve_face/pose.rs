@@ -284,7 +284,8 @@ pub enum PoseRung {
     Noise,
     /// Whether a residual is constant along the carrier, and its value.
     Coaxial,
-    /// A first harmonic's extremes.
+    /// A first harmonic's extremes, and a round span's distance from an
+    /// elliptic wall.
     Extreme,
     /// The relative curvature across a double root.
     Kappa,
@@ -428,6 +429,13 @@ pub const CONIC_OR_SPLINE_ON_A_SPLINE_FACE: Route = Route {
 pub(super) struct Refused<T> {
     pub(super) why: PoseRefusal,
     window: Option<(T, T)>,
+}
+
+impl<T> Refused<T> {
+    /// `why`, over the stretch `window` of the span.
+    pub(super) const fn over(why: PoseRefusal, window: Option<(T, T)>) -> Self {
+        Self { why, window }
+    }
 }
 
 impl<T> From<PoseRefusal> for Refused<T> {
@@ -766,9 +774,8 @@ pub(super) fn arm<T: ScalarLanes>(
                 Ok(Pose::Isolated(Form(Formed::LinePatch)))
             }
             Door::SplineFace => Err(PoseRefusal::Unbuilt(CONIC_OR_SPLINE_ON_A_SPLINE_FACE).into()),
-            Door::Spiric | Door::Sheet | Door::EllipticCylinder | Door::Spheroid => {
-                Err(PoseRefusal::Unbuilt(way).into())
-            }
+            Door::EllipticCylinder => super::conic_elliptic::read(span, surface, band),
+            Door::Spiric | Door::Sheet | Door::Spheroid => Err(PoseRefusal::Unbuilt(way).into()),
         }
     } else {
         Err(PoseRefusal::Unbuilt(way).into())

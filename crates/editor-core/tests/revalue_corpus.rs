@@ -1001,16 +1001,14 @@ fn holds_until_parting(
 /// box, of each edge and of each carrier's stored extent
 /// (`geom_brep::SessionBoxRead`), and among the checks the reader of a
 /// loop's turn: one for each loop tier 3 asks it of, and a second for each
-/// that runs clockwise (`topo`'s `loop_winding::turn`). One decision is
-/// whether the plate, whose holes are arcs, leans
-/// (`sweep::ExtrusionRead::Obliquity`). What settles a pair of the
-/// profile's segments is among the steps, and the pair's answer among the
-/// choices (`profile::Gate::SegmentsMeet`).
+/// that runs clockwise (`topo`'s `loop_winding::turn`). What settles a pair
+/// of the profile's segments is among the steps, and the pair's answer among
+/// the choices (`profile::Gate::SegmentsMeet`).
 #[test]
 fn revalue_plate_param_apart_to_its_parting() {
     holds_until_parting(
         "plate_param",
-        [3898, 7298, 2610, 2477],
+        [3897, 7298, 2610, 2477],
         (
             PerRow {
                 at_1e6: 2727,
@@ -1060,14 +1058,12 @@ fn revalue_plate_param_apart_to_its_parting() {
 /// ones, tilted, are kept (`topo`'s `separating::face_axes`, F61), so the two
 /// builds read other axes from the first merge that turns. A
 /// merge is off the record, which goes on in step past it to where one build
-/// asks for a chart incidence and the other does not. One of the decisions
-/// in step is whether the boss, whose profile is a circle, leans
-/// (`sweep::ExtrusionRead::Obliquity`).
+/// asks for a chart incidence and the other does not.
 #[test]
 fn revalue_boss_union_apart_to_its_parting() {
     holds_until_parting(
         "boss_union",
-        [2480, 3926, 3014, 3915],
+        [2479, 3926, 3014, 3915],
         (
             PerRow {
                 at_1e6: 1668,
