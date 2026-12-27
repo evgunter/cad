@@ -5,7 +5,7 @@ title: An edge lying in a face is parted or refused EdgeInFace by the order of t
 status: closed
 opened: 2026-12-26
 closed: 2026-12-27
-priority: P1
+priority: P0
 cost: M
 ---
 
@@ -55,6 +55,20 @@ face pair that coincides
 (`parting/the-boolean-parting-refuses-its-rarer-configurations`).
 
 **Done when** each of these gives one body in every order drawn.
+
+## A plain document refuses in every order, so P0 (2026-12-27)
+
+A square of side 4 and height 1, its corner at the origin, and a wider plate around
+it, from (-1, -1) to (5, 5) and as high, less two upright triangular holes that
+each touch the square's side at one corner:
+
+- (1, 0), (1.5, 1), (0.5, 1)
+- (2.5, 0), (3, 1), (2, 1)
+
+The wide plate met with the square, in that order, refused `EdgeInFace { Shared }` in
+all 12 turns of its join on main at 2679730657, for each corner that the holes'
+sketches can start at; with the holes cut the other way about it built. The
+square less the two holes as one tool refused in 3 or in 9 of 12.
 
 ## What it was, and the cure (2026-12-27)
 

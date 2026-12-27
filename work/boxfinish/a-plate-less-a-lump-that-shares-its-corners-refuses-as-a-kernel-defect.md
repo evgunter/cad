@@ -34,9 +34,12 @@ with a bulge is marked after the corner that it leaves.
   hold one edge's interior through the join's chords". `x ∖ lump` refuses as
   `plate ∖ lump` does. `lump ∩ x` builds.
 
-**Main does the same.** There the plate's own cut refuses `EdgeInFace` in its list's
-order, and in half the turns of that list it builds the same plate, face for face.
-In each of those main refuses these with the same words.
+**Main refuses the same operands in the same words, but behind another refusal.** On
+main at 2679730657 the plate's own cut refuses first, `EdgeInFace`, in its list's
+order, so the document stops there. In 5 of the 10 turns of that list tried it
+builds the same plate, face for face, and then both refusals above come. So
+nobody met these before that cut was cured. P1: ten prisms on one grid, and a part
+of the operations builds.
 
 **Not traced.** Not known: whether the two have one cause, and the least document.
 
