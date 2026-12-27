@@ -264,7 +264,7 @@ pub(super) struct PointClass {
 /// Each class of two or more keys, by its root.
 pub(super) fn classes(roots: &Roots<PointKey>) -> BTreeMap<PointKey, PointClass> {
     let mut classes: BTreeMap<PointKey, PointClass> = BTreeMap::new();
-    for &k in roots.joined() {
+    for k in roots.joined() {
         let r = roots.find(k);
         classes
             .entry(r)
