@@ -344,7 +344,7 @@ failure-output = "immediate-final"
 #    7    s  geom-brep::all an_elliptic_cylinder_meets_a_ball_and_a_ring::a_ring_through_an_elliptic_wall_is_carried
 #    7    s  geom-brep::all an_elliptic_cylinder_meets_a_ball_and_a_ring::a_ball_that_touches_an_elliptic_wall_refuses
 #   0.3 to 80 s  geom-brep::all an_elliptic_cylinder_meets_a_cone (all its rows)
-#   3 to 14 min  sweep::all a_ball_and_a_ring_cross_a_leaned_post (all its rows)
+#   12 to 150 s  sweep::all a_ball_and_a_ring_cross_a_leaned_post (all its rows)
 #   0.3 to 4 s  sweep::all two_walls_leaned_one_way_combine (all its rows)
 # A through hole crossing a rod at a slant, shelled (this box, dev, four at a time):
 #   51   s  sweep::all shell_pipe_tee::a_hole_whose_tips_outrun_the_edges_middle_shells
