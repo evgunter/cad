@@ -306,7 +306,7 @@ impl<T: Real> AxisFrame<T> {
     /// The signed radial coordinate of a sketch point (module docs):
     /// its [`geom_core::Line2::side`] off the axis, negated, positive
     /// to the axis's right.
-    pub(super) fn r(&self, p: Point2<T>) -> T {
+    pub(crate) fn r(&self, p: Point2<T>) -> T {
         T::zero() - self.line_sk().side(p)
     }
 

@@ -564,7 +564,7 @@ fn cut_face_lane<T: Decide + Bounds + CertifiedEnclosure>(
     if matches!(surface, Surface::Plane { .. } | Surface::Cone { .. }) {
         return rim_face(surface, loops, band, window, centre, accept);
     }
-    let (face, area) = rotational_face(body, chart_of(surface)?, loops)?;
+    let (face, area) = rotational_face(body, surface, loops)?;
     let face = face.placed(sense.same_sense(), area.about(centre));
     quad::rotational_cut_face_rounds::<T>(&face, band, window, accept)
 }
@@ -579,10 +579,15 @@ impl<T: Decide + geom_core::CertifiedBounds> super::ChartArea<T> {
     /// face is; only the chart term carries its position. Taken about a
     /// centre it is `(origin − centre)·A⃗` in interval arithmetic, a lever
     /// the size of the body rather than of its distance from the world
-    /// origin.
+    /// origin. A cylinder's lever is only how far the centre stands off its
+    /// axis, however long the face is.
     fn about(&self, centre: Option<Point3<Interval>>) -> quad::ChartPlaceQ {
         let lever =
             self.origin.map(Interval::from_certified) - centre.unwrap_or_else(Point3::origin);
+        let lever = self.square_to.map_or(lever, |axis| {
+            let axis = axis.map(Interval::from_certified);
+            lever - axis * lever.dot(axis)
+        });
         quad::ChartPlaceQ {
             closed: lever.dot(self.va),
             lever: rv(lever),
@@ -655,10 +660,11 @@ fn chart_of<T: Decide + geom_core::CertifiedBounds>(
 // only through QuadLane::certified and never formed at a dual
 fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
     body: &Body<T>,
-    LaneChart { origin, chart, .. }: LaneChart<T>,
+    surface: &Surface<T>,
     loops: &[super::FlatLoop<T>],
 ) -> Result<(quad::UnplacedFaceQ, super::ChartArea<T>), PropsError> {
     let iv = Interval::from_certified;
+    let LaneChart { origin, chart, .. } = chart_of(surface)?;
     let lift = |p: Point3<T>| Point3::new(iv(p.x), iv(p.y), iv(p.z));
     // The chart term `o·A⃗`: each closed-form edge's vector area, and each
     // rational or spiric carrier's through its rule, read per round. The
@@ -774,6 +780,18 @@ fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
                        boundary integral is not wired",
                 });
             };
+            // A screw's wall's column is a straight line of the chart, and its
+            // terms are closed forms whatever its turns are.
+            if let Some(helix) = helix_edge(
+                (body, *he),
+                (surface, (iv(t0), iv(t1))),
+                le.forward,
+                ends,
+            ) {
+                ribbon = ribbon + (helix.env - env) * Interval::point(carrier_length);
+                edges.push(quad::EdgeTermQ::Harmonic(helix));
+                continue;
+            }
             edges.push(quad::EdgeTermQ::Projected(quad::ProjectedEdgeQ::of_image(
                 projected,
                 chart,
@@ -789,8 +807,60 @@ fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
     let ribbon = ribbon.ends().map_or(f64::INFINITY, Ends::hi);
     Ok((
         quad::UnplacedFaceQ::assembled(chart, rationals, spirics, ribbon, terms),
-        super::ChartArea { origin, va },
+        super::ChartArea {
+            origin,
+            square_to: match surface {
+                Surface::Cylinder { frame, .. } => Some(frame.axis()),
+                _ => None,
+            },
+            va,
+        },
     ))
+}
+
+/// **The image on a cylinder of an edge that is a column of a screw's wall**
+/// across it ([`TrimEdgeQ::of_helix`]), over `(t0, t1)` of its carrier, or
+/// `None` for any other edge. `ends` are the projected image's own, which say
+/// what turn the loop has it on. The wall's half-edge says which column it
+/// is, and how far the carrier is off it.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
+// only through QuadLane::certified and never formed at a dual
+fn helix_edge<T: Decide + geom_core::CertifiedBounds>(
+    (body, he): (&Body<T>, HalfEdgeKey),
+    (surface, params): (&Surface<T>, (Interval, Interval)),
+    forward: bool,
+    ends: [(Interval, Interval); 2],
+) -> Option<TrimEdgeQ> {
+    let iv = Interval::from_certified;
+    let Surface::Cylinder { frame, radius } = surface else {
+        return None;
+    };
+    let across = body.mate(he)?;
+    let wall = body
+        .face_surface(body.face_of_half_edge(across)?)
+        .ok()?
+        .approx()?
+        .screw_net()?;
+    let cache = body.pcurve(across)?;
+    let Pcurve::IsoLine { line, at0, rate } = cache.pcurve() else {
+        return None;
+    };
+    if line.axis != geom_brep::ssi::ChartAxis::U {
+        return None;
+    }
+    let helix = wall.helix(line.value.point_value()?)?;
+    TrimEdgeQ::of_helix(
+        &helix,
+        (
+            &geom_core::scalar_map::Reads::read_brackets(frame),
+            iv(radius.get()),
+        ),
+        (iv(*at0), iv(*rate)),
+        params,
+        forward,
+        ends,
+        Interval::point(cache.certificate().envelope),
+    )
 }
 
 /// An upper bound on an edge's length: a line's speed `|dir|`, an arc's radius (an
@@ -2526,7 +2596,7 @@ pub(super) fn material_sign<T: Decide + geom_core::CertifiedBounds>(
         let Some(poles) = held_poles(&chart, loops, held, band) else {
             return Ok(None);
         };
-        let (face, area) = rotational_face(body, chart, loops)?;
+        let (face, area) = rotational_face(body, surface, loops)?;
         Ok(Some((face, poles, area)))
     });
     match read {
@@ -2586,7 +2656,7 @@ pub(super) fn torus_cover<T: Decide + geom_core::CertifiedBounds>(
         claims.push(match claim {
             Some(claim) => Ok(claim),
             None => {
-                let (face, area) = rotational_face(body, chart_of(surface)?, &loops)?;
+                let (face, area) = rotational_face(body, surface, &loops)?;
                 let face = quad::EnteredFaceQ::enter(face)?;
                 entered.push((
                     key,

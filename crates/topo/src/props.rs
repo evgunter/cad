@@ -3472,6 +3472,9 @@ pub(crate) struct EnteredFace<T: Real> {
 #[derive(Clone, Copy, Debug)]
 struct ChartArea<T: Real> {
     origin: Point3<T>,
+    /// A cylinder's axis, which every normal of the face is square to, and so
+    /// its vector area is: no part of a lever along it has a say.
+    square_to: Option<geom_core::Vec3<T>>,
     va: geom_core::Vec3<Interval>,
 }
 

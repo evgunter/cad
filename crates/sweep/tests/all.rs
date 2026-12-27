@@ -1955,6 +1955,8 @@ mod a_seam_that_turns_is_two_edges;
 mod a_slid_extrude_is_its_prism;
 #[path = "a_station_frame_is_minted_to_its_floor.rs"]
 mod a_station_frame_is_minted_to_its_floor;
+#[path = "a_threads_crest_is_a_cylinder.rs"]
+mod a_threads_crest_is_a_cylinder;
 #[path = "a_wrap_is_held_to_a_minkowski_oracle.rs"]
 mod a_wrap_is_held_to_a_minkowski_oracle;
 #[path = "a_wrapped_loft_over_random_outlines.rs"]

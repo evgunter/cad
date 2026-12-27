@@ -3,7 +3,8 @@
 //! turns, and how the section stands to the axis. The rows hold that each
 //! stance builds what it says; that every number of the node is in its
 //! key, so an edit over a prior run builds what a fresh run does; that
-//! no name holds a turn or the hand; and what each refusal says.
+//! no name holds the hand, and a turn only beside a side along the axis;
+//! and what each refusal says.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -222,7 +223,13 @@ fn stands(ev: &Evaluation<f64>, node: RecipeNodeId, name: &StableName) -> BTreeS
             .into_iter()
             .map(at)
             .collect(),
-        other => panic!("a face or a vertex, not {other:?}"),
+        editor_core::names::EntityKey::Edge(e) => {
+            let edge = body.get_edge(e).expect("a live edge");
+            [edge.he_plus, edge.he_minus]
+                .into_iter()
+                .map(|he| at(body.get_half_edge(he).expect("a live half-edge").start))
+                .collect()
+        }
     }
 }
 
@@ -577,9 +584,10 @@ fn the_stance_is_in_the_key() {
     assert_ne!(key(across), key(axis));
 }
 
-/// **No name holds a turn or the hand**: an edit of the climb, of its sign,
-/// of the way the axis points or of the turns, from three to twenty, keeps
-/// every name, and each face's
+/// **A name keeps through every number of the screw**: an edit of the climb,
+/// of its sign, of the way the axis points or of the turns, from three to
+/// twenty, keeps every name. Only an edge beside a side that runs along the
+/// axis is named in half turns, and more turns add the ones above. Each face's
 /// name on the part of the section it named: a wall's corners at the
 /// distances from the axis that its side is drawn at, and a cap at its end.
 #[test]
@@ -587,10 +595,11 @@ fn the_names_survive_the_climb_the_hand_the_axis_and_the_turns() {
     let s = spring(2.0 * P, 3.0);
     let was = eval(&s.doc);
     let held = names(&was, s.screw);
-    // Four walls and two caps, and each corner's edge and rims.
+    // Four walls and two caps, and each corner's rims and its edge, which is
+    // in half turns: each corner of the wire is on a side along the axis.
     let of = |kind| held.iter().filter(|n| n.kind == kind).count();
     use editor_core::EntityKind as K;
-    assert_eq!((of(K::Face), of(K::Edge), of(K::Vertex)), (6, 12, 8));
+    assert_eq!((of(K::Face), of(K::Edge), of(K::Vertex)), (6, 32, 28));
     let wall = |at| fixture::fname(s.screw, RoleSeg::Lateral(piece(&s, at).into()));
     let cap = |end| fixture::fname(s.screw, RoleSeg::Cap(end));
     let (a, b) = (4_500, 5_500);
@@ -604,7 +613,27 @@ fn the_names_survive_the_climb_the_hand_the_axis_and_the_turns() {
     ] {
         let doc = slot.map_or_else(|| s.doc.clone(), |slot| set(&s.doc, s.screw, slot, value));
         let ev = eval(&doc);
-        assert_eq!(names(&ev, s.screw), held, "{slot:?}");
+        let now = names(&ev, s.screw);
+        if slot == Some(SlotId::Turns) {
+            assert!(held.is_subset(&now), "{slot:?}");
+            // 34 more half turns of each of four corners.
+            let more: Vec<_> = now.difference(&held).collect();
+            assert_eq!(more.len(), 2 * 4 * 34);
+            for name in more {
+                assert!(
+                    matches!(
+                        name.path[..],
+                        [
+                            RoleSeg::LateralEdge(_),
+                            RoleSeg::SubArc(6..) | RoleSeg::SubArcJoint(6..)
+                        ]
+                    ),
+                    "{name:?}"
+                );
+            }
+        } else {
+            assert_eq!(now, held, "{slot:?}");
+        }
         // Steps 1 to 4 draw the bottom, the outer side, the top and the
         // inner side of the wire.
         for (at, radii) in [(1, vec![a, b]), (2, vec![b]), (3, vec![a, b]), (4, vec![a])] {
@@ -645,6 +674,41 @@ fn a_rods_walls_are_its_outlines_legs() {
     let by = editor_core::Speaker::of(&s.doc).within(&ev).at(s.screw);
     let said = editor_core::sentence!(by.name(&wall)).to_string();
     assert!(said.contains("the side wall over step 2"), "{said}");
+}
+
+/// **An edge beside a rod's crest or root is named by its half turn**: piece
+/// `q` of the corner's edge ends `q` and `q + 1` half turns up, the last at
+/// the end of the rod, and the vertex between two is named as well. A rod too
+/// short to be cut names the one piece so too.
+#[test]
+fn a_rods_edges_are_named_by_their_half_turns() {
+    for (turns, ups) in [(0.25, vec![0, 250]), (1.7, vec![0, 500, 1000, 1700])] {
+        let s = rod(turns);
+        let ev = eval(&s.doc);
+        for k in 1..=4 {
+            let edge = || RoleSeg::LateralEdge(piece(&s, k).start());
+            let far = (1.0e6 * m6()[k - 1].0).round() as i64;
+            for (q, ends) in ups.windows(2).enumerate() {
+                let q = u32::try_from(q).unwrap();
+                let name = StableName {
+                    kind: editor_core::EntityKind::Edge,
+                    node: s.screw,
+                    path: vec![edge(), RoleSeg::SubArc(q)],
+                };
+                let want = BTreeSet::from([(far, ends[0]), (far, ends[1])]);
+                assert_eq!(stands(&ev, s.screw, &name), want, "{turns}: {k}, {q}");
+                if q > 0 {
+                    let name = StableName {
+                        kind: editor_core::EntityKind::Vertex,
+                        node: s.screw,
+                        path: vec![edge(), RoleSeg::SubArcJoint(q)],
+                    };
+                    let want = BTreeSet::from([(far, ends[0])]);
+                    assert_eq!(stands(&ev, s.screw, &name), want, "{turns}: {k}, {q}");
+                }
+            }
+        }
+    }
 }
 
 /// **A rod's corners are its outline's**: the corner that step `k + 1`

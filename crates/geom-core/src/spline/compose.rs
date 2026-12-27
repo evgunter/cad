@@ -382,12 +382,14 @@ impl SplineCoeffs<'_, Interval> {
     }
 
     /// The pieces of [`Self::bernstein_spans`] between `lo` and `hi` alone,
-    /// each a break where it lies inside the domain: no other span is formed,
-    /// and no coefficient read that only another one reads.
+    /// and at `extra` between them, each a break where it lies inside the
+    /// domain: no other span is formed, and no coefficient read that only
+    /// another one reads.
     #[must_use]
-    pub fn bernstein_spans_between(self, lo: f64, hi: f64) -> BernsteinSpans {
+    pub fn bernstein_spans_between(self, (lo, hi): (f64, f64), extra: &[f64]) -> BernsteinSpans {
         let kv = self.knots();
-        let pieces: Vec<Piece> = pieces_of(kv, &[lo, hi])
+        let cuts: Vec<f64> = [lo, hi].iter().chain(extra).copied().collect();
+        let pieces: Vec<Piece> = pieces_of(kv, &cuts)
             .into_iter()
             .filter(|p| lo <= p.ends.0 && p.ends.1 <= hi)
             .collect();

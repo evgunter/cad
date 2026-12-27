@@ -11,6 +11,7 @@
 use core::f64::consts::{PI, TAU};
 use std::collections::HashMap;
 
+use geom::Surface;
 use geom::surfaces::screw::general_routes_of;
 use geom_core::{Band, Decide, Interval, Point2, Point3, Sym, Tol, Vec2, Vec3};
 use profile::{
@@ -84,7 +85,7 @@ fn polygon<T: Decide + geom::StoresFoot>(
 }
 
 /// A rectangle about `(x, 0)`.
-fn box_at<T: Decide + geom::StoresFoot>(
+pub(super) fn box_at<T: Decide + geom::StoresFoot>(
     x: f64,
     (w, h): (f64, f64),
     plane: SketchPlane<T>,
@@ -168,12 +169,19 @@ fn measures(what: &str, swept: &ScrewSwept<f64>, want: f64) {
     assert!(hi - lo <= 1e-6 * want, "{what}: {measured:?}");
 }
 
-/// The most that any wall stands from its screw, proved again off the
+/// The walls that are fits, with their faces: all of them but the cylinders
+/// that sides along the axis draw.
+fn fitted(swept: &ScrewSwept<f64>) -> impl Iterator<Item = (topo::FaceKey, &Surface<f64>)> {
+    (swept.walls.iter().flatten().flatten())
+        .map(|&face| (face, swept.body.face_surface(face).unwrap()))
+        .filter(|(_, wall)| !matches!(wall, Surface::Cylinder { .. }))
+}
+
+/// The most that any fitted wall stands from its screw, proved again off the
 /// finished body.
 fn strays(swept: &ScrewSwept<f64>) -> f64 {
     let mut most: f64 = 0.0;
-    for &face in swept.walls.iter().flatten().flatten() {
-        let surface = swept.body.face_surface(face).unwrap();
+    for (_, surface) in fitted(swept) {
         assert!(surface.screw().is_some(), "a wall knows its screw");
         let wall = surface.approx().unwrap();
         let proof = geom_brep::certify_screw(wall.description(), wall.fit(), wall.window(), tol())
@@ -592,14 +600,15 @@ fn a_spring_builds_at_every_scalar_that_certifies() {
     a_spring_at::<Sym<Interval>>();
 }
 
-/// The file holds each wall as its fit, and says how far the fits stand
-/// from their screws.
+/// The file holds each wall as its fit, or the cylinder that it is, and says
+/// how far the fits stand from their screws.
 #[test]
 fn a_screws_file_states_what_its_walls_approximate() {
     let swept = spring::<f64>(0.25).unwrap();
     let step =
         step_export::step_string(&swept.body, &step_export::StepOptions::default(), tol()).unwrap();
-    assert_eq!(step.matches("B_SPLINE_SURFACE_WITH_KNOTS").count(), 4);
+    assert_eq!(step.matches("B_SPLINE_SURFACE_WITH_KNOTS").count(), 2);
+    assert_eq!(step.matches("CYLINDRICAL_SURFACE").count(), 2);
     let header = step.split("ENDSEC").next().unwrap();
     assert!(header.contains("screw walls approximated to"), "{header}");
 }
@@ -988,14 +997,15 @@ fn the_walls_beside_a_strut_hold_one_column() {
             .map(|p| [p.x, p.y, p.z].map(f64::to_bits))
             .collect()
     };
-    let walls: Vec<_> = swept.walls.iter().flatten().flatten().copied().collect();
-    for &face in &walls {
-        let beside = walls
-            .iter()
-            .filter(|g| column(face, true) == column(**g, false))
-            .count();
-        assert_eq!(beside, 1);
-    }
+    // Two flanks and the root's arc between them: the crest is a cylinder.
+    let walls: Vec<_> = fitted(&swept).map(|(face, _)| face).collect();
+    let beside: Vec<_> = (walls.iter())
+        .map(|&face| {
+            let shares = |g: &&topo::FaceKey| column(face, true) == column(**g, false);
+            walls.iter().filter(shares).count()
+        })
+        .collect();
+    assert_eq!((walls.len(), beside.iter().sum::<usize>()), (3, 2));
 }
 
 /// A body moved, and mirrored, is a screw's still: each wall keeps to the
@@ -1028,8 +1038,8 @@ fn a_screw_body_moves_and_mirrors() {
         };
         // Each wall is certified again here, off its own description.
         measures(what, &image, SPRING_TURN * 0.7);
-        for &face in image.walls.iter().flatten().flatten() {
-            let screw = image.body.face_surface(face).unwrap().screw().unwrap();
+        for (_, wall) in fitted(&image) {
+            let screw = wall.screw().unwrap();
             assert_eq!(
                 screw.screw.climb.to_bits(),
                 (hand * climb).to_bits(),
@@ -1045,8 +1055,7 @@ fn a_screw_body_moves_and_mirrors() {
 #[test]
 fn a_walls_stretch_bounds_its_partials() {
     let swept = spring::<f64>(1.0).unwrap();
-    for &face in swept.walls.iter().flatten().flatten() {
-        let surface = swept.body.face_surface(face).unwrap();
+    for (_, surface) in fitted(&swept) {
         let fit = surface.approx().unwrap().fit();
         let end = fit.knot_values_v().domain().1;
         let (mut u, mut v) = (0.0_f64, 0.0_f64);

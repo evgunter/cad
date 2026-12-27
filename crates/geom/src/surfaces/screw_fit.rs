@@ -69,7 +69,7 @@ use std::sync::OnceLock;
 
 pub use contact::StrutCrossing;
 pub use span::WallStretch;
-pub use stand::{ColumnsUnshown, RadiusColumn, WallRadii};
+pub use stand::{ColumnsUnshown, RadiusColumn, WallHelix, WallRadii};
 
 use crate::NurbsSurface;
 use crate::surfaces::approx::{ApproxWindow, ScrewCertificate, SurfaceDescription};

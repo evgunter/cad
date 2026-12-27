@@ -70,6 +70,7 @@ mod area;
 mod cells;
 mod cover;
 mod green;
+mod helix_edge;
 mod net;
 mod patch;
 mod projected_edge;
