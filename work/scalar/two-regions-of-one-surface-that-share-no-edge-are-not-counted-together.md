@@ -13,7 +13,7 @@ Check 6 counts how often the faces of a **seam region** claim their surface:
 the faces of one sphere or torus that meet across shared edges
 (`crates/topo/src/props.rs`, `read_seam_regions`; the counts are
 `geom_brep::props::sphere_region_cover` and
-`geom_brep::props::quad::torus_region_cover`). Two regions of one surface
+`geom_brep::props::quad::region_cover_by_area`). Two regions of one surface
 that share no edge are two counts. Each may be claimed once and the two
 overlap.
 

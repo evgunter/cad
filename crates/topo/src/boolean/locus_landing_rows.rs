@@ -8,7 +8,9 @@
 use super::{ContactAcc, CurvedEvent, StandsOn};
 use crate::boolean::{CoverSide, GluedPairs, Operand, tagged};
 use crate::props::AtRestPolicy;
-use crate::test_support_fixtures::{Left, left, steep_rim_beside_a_walls_end};
+use crate::test_support_fixtures::{
+    CylFrame, Left, brick, cyl_wall_sheet, left, steep_rim_beside_a_walls_end,
+};
 use geom_core::{Band, Bounds, Decide, Interval, Point3, Sign, Tol};
 
 /// Where the edge touches the face.
@@ -129,4 +131,88 @@ fn a_box_well_clear_of_a_faces_end_answers() {
             assert_eq!(member, over, "the end at {top:e}, the member at {m}");
         }
     }
+}
+
+/// How [`super::first_landing`] lands the bottom rim of a unit wall, about the
+/// azimuth 0, on the underside of a block that ends 0.2 m along it, off a line
+/// in the rim's plane that crosses it at a sine of 1e-3. The line stands `p`
+/// further out, so the crossing slides by a thousand times that.
+// bounds: driver — a row that reads an edge's cover, whose readers carry the bound
+fn lands_off_a_shallow_line<T: Decide + Bounds + AtRestPolicy>(p: T) -> Left<Lands> {
+    use crate::tangent_line::{LocusMeetings, span_on_locus, window};
+    let tol = Tol::witness();
+    let band = Band::linear(tol).unwrap();
+    let k = T::from_f64;
+    let mut wall = crate::Body::<T>::new();
+    cyl_wall_sheet(
+        &mut wall,
+        CylFrame::canonical(1.0),
+        (-0.3, 0.3),
+        (0.0, 1.0),
+        tol,
+    );
+    let low = |body: &crate::Body<T>, v| {
+        let at = crate::readback::vertex_point(body, v).unwrap();
+        at.z.middle().is_some_and(|z| z.abs() < 0.5)
+    };
+    let rim = (wall.edges().map(|(e, _)| e)).find(|&e| {
+        let (a, b) = wall.edge_vertices(e).unwrap();
+        low(&wall, a) && low(&wall, b)
+    });
+    let block = brick::<T>((0.0, 2.0), (-1.0, 0.2), (0.0, 1.0), tol);
+    let face = (block.faces().map(|(f, _)| f)).find(|&f| {
+        let ends = |e| block.edge_vertices(e).unwrap();
+        (block.edges().map(|(e, _)| e))
+            .filter(|&e| {
+                let edge = block.proven_edge(e).record();
+                [edge.he_plus, edge.he_minus]
+                    .into_iter()
+                    .any(|he| block.face_of_half_edge(he) == Some(f))
+            })
+            .all(|e| low(&block, ends(e).0) && low(&block, ends(e).1))
+    });
+    let sine: f64 = 1e-3;
+    let line = geom::Curve3::Line(geom::Line {
+        origin: Point3::new(k(1.0) + p, k(0.0), k(0.0)),
+        dir: geom_core::UnitVec3::along(geom_core::Vec3::new(
+            k(sine),
+            k((1.0 - sine * sine).sqrt()),
+            k(0.0),
+        )),
+    });
+    let view = wall.proven_edge(rim.unwrap());
+    let curve = super::certified(view).unwrap();
+    let span = geom_brep::curve_pair::Span::new(curve.carrier(), curve.params());
+    let met = span_on_locus(&span, (&line, window(&line, &wall, view)), band).unwrap();
+    let LocusMeetings::Points(met) = met else {
+        panic!("the rim crosses the line");
+    };
+    assert!(!met.inside.is_empty(), "the rim crosses the line inside it");
+    left(
+        || match super::first_landing(&met, (&block, face.unwrap()), band) {
+            Ok(Some(CurvedEvent::None)) => Lands::Outside,
+            Ok(Some(CurvedEvent::Pierce {
+                at: StandsOn::In(_),
+                ..
+            })) => Lands::Inside,
+            Ok(Some(CurvedEvent::Pierce { .. })) => Lands::OnItsEnd,
+            Ok(_) | Err(_) => Lands::Refused,
+        },
+    )
+}
+
+/// **A touch that the box places at no one part of the edge is refused, and
+/// left open**: the crossing is so shallow that the box does not show where the
+/// members' own are, though each member lands in the face with nothing open.
+/// Red where the refusal is read as the found place, which is in the face, and
+/// where the touch is passed over, which lands nowhere.
+#[test]
+fn a_touch_with_no_one_place_is_refused() {
+    let half = Tol::witness().eps();
+    for m in [-1.0, 0.0, 1.0] {
+        let member = lands_off_a_shallow_line(m * half);
+        assert_eq!((member.read, member.open), (Lands::Inside, false), "{m}");
+    }
+    let over = lands_off_a_shallow_line(Interval::from_bounds(-half, half));
+    assert_eq!((over.read, over.open), (Lands::Refused, true), "{over:?}");
 }

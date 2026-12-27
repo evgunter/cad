@@ -3064,7 +3064,7 @@ fn settled_on_locus<T: Decide + crate::props::AtRestPolicy>(
 ///
 /// # Errors
 ///
-/// A landing's escalation ([`landing`]).
+/// [`first_landing`]'s.
 fn touch_on_glued_locus<T: Decide + crate::props::AtRestPolicy>(
     (x, x_is, edge_key): (&Body<T>, Operand, EdgeKey),
     (y, face): (&Body<T>, FaceKey),
@@ -3141,7 +3141,7 @@ fn glued_locus<T: crate::props::AtRestPolicy>(
 /// end or its edge comes near once a meeting is undecided, the edge is in band
 /// of the carrier over its whole length and not along the curve, a
 /// crossing is read, which the cover rules out, or a touch is not placed in
-/// the face's trim. A landing's or a ball's escalation;
+/// the face's trim. [`first_landing`]'s, or a ball's escalation;
 /// [`BooleanError::ClassificationInvariant`] for a reading's fault.
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: rides the sweep's seam to
 // face_reading::window_off_face; reads no bracket of its own
@@ -3486,8 +3486,7 @@ fn round_the_tube<T: Decide>(
 ///
 /// **The place handed on is the one found**, and it is good for every member:
 /// it is within the band's zero of the edge and of the curve at each, so the
-/// split certifies both halves against it, and within ε of a place the face was
-/// asked of.
+/// split certifies both halves against it.
 ///
 /// # Errors
 ///
