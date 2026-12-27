@@ -66,26 +66,47 @@
 //! checked it, and a large carrier's end can round past a fine band. A span
 //! with no ends is held to the same at its seam, and has to close there.
 //!
+//! **A refusal is read again from the spans.** The table's arms read two whole
+//! carriers. Those can be in the band of each other where neither span is, and
+//! then the pair refuses for a place that is on neither. So a refusal that found
+//! no meeting but the shared vertices is put to the spans: whether they stand past
+//! the escalation of each other everywhere but at those, the legs of a corner on
+//! two sides of a line through it (`parted_past_ends`, by its line alone).
+//! It says that or nothing. So a refusal becomes "no meeting but those" or stands, no
+//! answer of the carriers' moves, and two that meet, or stay in the band of each
+//! other, are refused as before.
+//!
 //! **Lines, circles and ellipses only.** A plane record can also bound a
 //! spline or a spiric, for which the table has no in-plane arm. Such a pair
 //! is refused ([`PlanePairRefusal::NoArm`]) and is not handed to the 3-D
 //! walk.
 
+use bvh::Aabb;
+use geom::cover::{BoxAxes, ParamWindow};
 use geom::{Curve3, CurveKind, EllipseInvalid, Frame, StoresFoot, Surface};
 use geom_core::{
-    Affine3, Arc2, ArcSweep, Band, Decide, Ellipse2, Margin, Point2, Point3, Real, RigidMotion,
-    Sign, Size, SizeRefusal, UnitVec2, Vec2, Vec3,
+    Affine3, Arc2, ArcSweep, Band, Decide, Ellipse2, Ends, Margin, Point2, Point3, Real,
+    RigidMotion, Sign, Size, SizeRefusal, UnitVec2, Vec2, Vec3,
 };
 
+use super::beside::parted_past_ends;
 use super::on_surface::Charted;
 use super::pose::{Coplanarity, conic_of, first_road, one_curve_gap};
 use super::{
-    Hit, MeetFault, MeetRead, MeetRefusal, Meeting, MeetingKind, Meetings, Method, Parting, Span,
-    SpanEnd,
+    Hit, MeetFault, MeetKind, MeetRead, MeetRefusal, Meeting, MeetingKind, Meetings, Method,
+    Parting, Span, SpanEnd,
 };
 use crate::keys::SurfaceKey;
 use crate::roots::Unsettled;
 use crate::{SketchLine, placed_ellipse};
+
+/// How many pairs of pieces a refusal may cost to read again from the spans, for
+/// each two parts of them that are read by their nets. Two long arcs side by side
+/// just past the escalation take the most: at 1024, one pair in some 250,000 drawn at
+/// the band's edge was not shown apart. At this many the dearest refusal of those costs
+/// about 30 ms in an optimised build, and most cost under a millisecond.
+// work-bound: cap — the spans are not shown apart, and the carriers' refusal stands
+pub(super) const PARTED_VISITS: usize = 1 << 12;
 
 /// **Two spans in one plane** (module docs), held in the plane's
 /// coordinates.
@@ -255,6 +276,36 @@ impl<T: Decide> SketchSpan<T> {
         Some(one_curve_gap(&a.ok()?, &b.ok()?))
     }
 
+    /// **Where the span can lie**: a box of its plane that holds it and its two
+    /// stored ends, at every member of a box, and at a point scalar to the rounding of
+    /// its own coordinates, far below the escalation. It is the cover's own
+    /// ([`Curve3::cover_over`]), so an arc's reaches its extremes and not its ends.
+    /// Where a bound is not certain it overlaps everything ([`Aabb::poison`]).
+    #[must_use]
+    pub fn region(&self) -> SpanRegion {
+        let span = &self.0;
+        let (lo, hi) = span.params;
+        let Ok(cover) = span.carrier.cover_over(ParamWindow::new(lo, hi)) else {
+            return SpanRegion(Aabb::poison());
+        };
+        let boxed = |(lo, hi): (Point3<T>, Point3<T>)| {
+            let low = |x: T| x.structure_ends().map_or(f64::NAN, Ends::lo);
+            let high = |x: T| x.structure_ends().map_or(f64::NAN, Ends::hi);
+            Aabb {
+                min_x: low(lo.x),
+                min_y: low(lo.y),
+                min_z: 0.0,
+                max_x: high(hi.x),
+                max_y: high(hi.y),
+                max_z: 0.0,
+            }
+            .whole_poison()
+        };
+        let ends = span.ends.map(|p| boxed((p, p)));
+        let whole = boxed(cover.box_in(&BoxAxes::World));
+        SpanRegion(ends.iter().fold(whole, |held, end| held.hull(end)))
+    }
+
     /// The same span with no ends ([`Span::endless`]): a full turn whose
     /// start is no vertex. One that does not close on itself refuses where
     /// it is read (`MeetRead::EndOff`).
@@ -264,6 +315,23 @@ impl<T: Decide> SketchSpan<T> {
             endless: true,
             ..self.0
         })
+    }
+}
+
+/// **Where a sketch's span can lie** ([`SketchSpan::region`]).
+#[derive(Clone, Copy, Debug)]
+pub struct SpanRegion(Aabb);
+
+impl SpanRegion {
+    /// **Whether the two stand apart by more than the escalation** along a
+    /// coordinate, at every member of a box: the prune of C10
+    /// (`crates/geom-brep/README.md`). `|p − q|` is no less than the difference of a
+    /// coordinate, so no point of one span or end of it is then in the band of the
+    /// other, and the two have no meeting and nothing left undecided between them.
+    /// `false` says nothing. Two that share a vertex both hold it, and are never apart.
+    #[must_use]
+    pub fn parts_from(&self, other: &Self, band: Band) -> bool {
+        !self.0.padded(band.escalate()).overlaps(&other.0)
     }
 }
 
@@ -390,6 +458,35 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
     where
         T: StoresFoot,
     {
+        self.meet_by(|arm, spans| self.closed_or_parted(arm, spans, band), band)
+    }
+
+    /// [`Self::meet`] by the carriers' reading alone, for the rows that say what the
+    /// spans' adds to it.
+    #[cfg(test)]
+    pub(super) fn meet_by_carriers(&self, band: Band) -> Result<Meetings<T>, MeetRefusal<T>>
+    where
+        T: StoresFoot,
+    {
+        let vertices = &self.vertices;
+        self.meet_by(
+            |arm, spans| super::closed(arm, spans, Coplanarity::Given, vertices, band),
+            band,
+        )
+    }
+
+    /// The answer that `read` has for the two spans, as their holder has it.
+    fn meet_by(
+        &self,
+        read: impl FnOnce(
+            super::Arm,
+            (&Span<'_, T>, &Span<'_, T>),
+        ) -> Result<Meetings<T>, MeetRefusal<T>>,
+        band: Band,
+    ) -> Result<Meetings<T>, MeetRefusal<T>>
+    where
+        T: StoresFoot,
+    {
         let [a, b] = &self.spans;
         let (a, b) = (a.span(band)?, b.span(band)?);
         let Method::Closed(arm) = super::method(a.carrier().kind(), b.carrier().kind()) else {
@@ -397,7 +494,7 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
             return Err(MeetFault::Desync.into());
         };
         let given = |m| self.given(m);
-        match super::closed(arm, (&a, &b), Coplanarity::Given, &self.vertices, band) {
+        match read(arm, (&a, &b)) {
             Ok(m) => Ok(Meetings {
                 took_in: m.took_in.iter().map(|&(k, m)| (k, given(m))).collect(),
                 points: m.points.into_iter().map(given).collect(),
@@ -408,6 +505,52 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
                 ..r
             }),
         }
+    }
+
+    /// **The two carriers' reading, and where it refuses with no meeting found but
+    /// the shared vertices, whether the spans themselves stand apart past those**
+    /// (module docs, "A refusal is read again from the spans").
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, dropped: a refusal of the carriers' that the spans answer leaves the spans' record alone (ledger row F84); any other outcome is spliced whole"
+    )]
+    fn closed_or_parted(
+        &self,
+        arm: super::Arm,
+        (a, b): (&Span<'_, T>, &Span<'_, T>),
+        band: Band,
+    ) -> Result<Meetings<T>, MeetRefusal<T>>
+    where
+        T: StoresFoot,
+    {
+        let read = geom_core::k_stats::sealed(|| {
+            super::closed(arm, (a, b), Coplanarity::Given, &self.vertices, band)
+        });
+        let at_vertex = |m: &Meeting<T>| match (m.on_a, m.on_b) {
+            (Hit::End(x), Hit::End(y)) => self.vertices.contains(&(x, y)),
+            _ => false,
+        };
+        let open = read.look().as_ref().is_err_and(|refusal| {
+            !matches!(refusal.fault.kind(), MeetKind::Fault { .. })
+                && refusal.beside.is_empty()
+                && !refusal.meets(|m| !at_vertex(m))
+        });
+        let parted = || {
+            let up = Some(Vec3::unit_z());
+            parted_past_ends(a, b, &self.vertices, up, PARTED_VISITS, band)
+        };
+        if !(open && first_road(true, || Ok(parted()))) {
+            return read.splice();
+        }
+        read.dropped_under("F84").or_else(|refusal| {
+            Ok(Meetings {
+                shared: refusal.shared,
+                points: refusal.found,
+                beside: refusal.beside,
+                undecided: None,
+                took_in: Box::default(),
+            })
+        })
     }
 
     /// `m` as its holder has it: at the first edge's end where it is at one,

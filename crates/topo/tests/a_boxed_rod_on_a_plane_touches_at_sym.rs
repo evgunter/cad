@@ -14,8 +14,8 @@ use geom::{Curve3, Surface};
 use geom_core::{
     Band, Interval, ParamSymbol, Point3, Real, Sym, SymBudget, SymRules, Tol, UnitVec3, Vec3,
 };
-use topo::boolean::contact_verify::tangent_locus_relation;
 use topo::contact::TangentVerdict;
+use topo::contact_verify::tangent_locus_relation;
 
 type S = Sym<Interval>;
 

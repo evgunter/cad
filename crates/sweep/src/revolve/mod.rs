@@ -1790,12 +1790,7 @@ mod tests {
             predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         };
-        for rung in [
-            WedgeRung::Kind(geom::SurfaceKind::Spheroid),
-            WedgeRung::Normal,
-            WedgeRung::Image,
-            WedgeRung::Span,
-        ] {
+        for rung in [WedgeRung::Normal, WedgeRung::Image, WedgeRung::Span] {
             assert!(rung.is_chart_limit());
             let text = RevolveError::SliverJoin {
                 loop_index: 0,

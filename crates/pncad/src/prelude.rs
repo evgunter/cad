@@ -540,8 +540,8 @@ pub use topo::{
     AtRestBody, Backing, Body, BooleanBody, BooleanError, BooleanOp, BooleanResult,
     BooleanResultKind, Cited, Cites, ContactRecords, Curve3, CurveSelector, EdgeCarrierSite,
     EdgeDescription, EdgeKey, EntityId, FaceKey, GeomRef, LoopKey, Operand, PairRefusalSite,
-    ShellOrientation, Structural, Surface, TransformError, VertexKey, intersect, subtract,
-    transform_rigid, union,
+    ScrewMeets, ShellOrientation, Structural, Surface, TransformError, VertexKey, intersect,
+    subtract, transform_rigid, union,
 };
 
 // --- 5. The validation ladder ---------------------------------

@@ -2779,7 +2779,7 @@ mod walk_tests {
     use std::collections::BTreeSet;
 
     use topo::EntityId;
-    use topo::splitting::PlaneSide;
+    use topo::PlaneSide;
 
     use super::*;
     use crate::names::emit_topo::chord_faces;
