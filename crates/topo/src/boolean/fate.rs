@@ -1963,7 +1963,7 @@ fn lay<T: Decide>(
 /// itself run along the kept copy's edges, and two edges of one valid body
 /// never cross; a parting divides the face along an edge that the join left
 /// lying in it, which meets the face's loops at its ends alone
-/// ([`super::slit::divide`]). **Under that premise no ring is given a wrong home**, and
+/// (`slit::divide`). **Under that premise no ring is given a wrong home**, and
 /// without it a completed ring put on the wrong piece is not always loud. A
 /// vertex that several kept corners share can hold chords on both sides, and
 /// no one piece is then the ring's ([`Limit::RingUnplaced`]).
