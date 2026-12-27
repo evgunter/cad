@@ -107,11 +107,25 @@ then passed over in silence. By reading.
 
 ### m3. Several of the new checks have no test that goes red (sure)
 
-I switched off 24 checks, one at a time, and ran the unit rows of this PR and
-the `a_drilled_spline_wall` and `a_folded_printed_edge` files, slow set
-included. See "Mutants" for the list. Those that nothing noticed:
+I broke 24 checks, one at a time, at ε 1e-9. Fifteen were noticed. The other nine
+passed all of `build::` and `geometry::` and the `a_drilled`, `a_folded`,
+`a_marched`, `a_ringed` and `a_section` files, slow set included:
 
-_(pending: SURVIVORS)_
+- the order of the carrier kinds, reversed (7: `CarrierKind::ORDER`, 4073);
+- a crossing the file contradicts no longer gives way to one of its kind that
+  the file agrees with (8: 4179);
+- the section no longer read at the file's band first (11: 1268), and the print
+  no longer held to that branch (22: 1275). The tests I ran hold few files whose
+  band is not the run's;
+- the band of `beside_a_wall` a thousand times too wide at its far end (23:
+  1184);
+- a crossing's reading in the band dropped, not reported (24: end of `crossed`);
+- the span not kept to one turn of a carrier that repeats (19:
+  `carrier_crossing.rs:310`);
+- a stretch left unread beside a crossing, or inside the span, ignored (16 and
+  18: `carrier_crossing.rs:221`, `213`). These two checks are the old table's, and
+  topo's unit tests, which I could not build, may hold them. No test of the
+  import does.
 
 `CarrierKind::ORDER` and "the file agrees" are the two rules the PR gives for
 choosing a crossing, so those two matter most.
@@ -191,7 +205,7 @@ words of the refusals changed. topo's 20 offset tests in `tests/all.rs` pass at
 
 | holes | 1 | 2 | 4 | 6 |
 |---|---|---|---|---|
-| seconds | _(pending: COST)_ |
+| seconds | 2.6 | 3.8 | 7.4 | 10.2 |
 
 Nine and more were not measured: my generator could not measure the volume of
 the nine-hole body, and gave no file. Main reads none of these.
@@ -199,7 +213,9 @@ the nine-hole body, and gave no file. Main reads none of these.
 **7. Mutants.** See below and m3.
 
 **Main merged in** (`fda858234c`): no conflict. `cargo check -p topo -p
-step-import -p pncad --all-targets` passes. _(pending: MERGE)_ Main has gained
+step-import -p pncad --all-targets` passes. On the merged tree,
+step-import's `build::` and `geometry::` unit tests (52) and the drilled-wall,
+folded, marched, ringed and section files (33) pass at ε 1e-9. Main has gained
 `Surface::EllipticCylinder` since the branch point. It falls into the new code's
 `_` arms, so an edge of one with a spline wall goes to `round_against_wall`. It
 compiles without a word, and I did not probe it.
@@ -208,7 +224,36 @@ compiles without a word, and I did not probe it.
 
 `probes-and-mutants.patch` applies to the head. `RVM=n` switches one on.
 
-_(pending: TABLE)_
+| n | what is broken | noticed by |
+|---|---|---|
+| 1 | `beside_a_wall` off | `a_curve_near_both_walls_is_their_edge…` |
+| 2 | any certified arc taken | `a_curve_beside_a_wall_names_its_own_branch` |
+| 3 | the built curve's arc not asked | the same |
+| 4 | the printed curve's arc not asked | `a_curve_near_both_walls_is_their_edge…` |
+| 5 | a crossing not proved on the surfaces | `a_vertex_on_a_fitted_section_is_proved…` |
+| 6 | a second crossing never ambiguous | the same |
+| 7 | carrier kinds in the reverse order | **nothing** |
+| 8 | "the file agrees" not preferred | **nothing** |
+| 9 | a contradicted root taken | `a_root_at_a_graze_gives_way…` |
+| 10 | the branch read about the start, not the middle | the two `a_hole_over_a_…_edge` tests |
+| 11 | no section read at the file's band | **nothing** |
+| 12 | which side the wall's piece is on, for round against wall | `a_loft_with_one_span_a_cone_reads_back` |
+| 13 | `spline_trim`: a print that runs twice | `an_arc_printed_as_its_whole_closed_curve…` |
+| 14 | `spline_trim`: the whole curve at a closed start | `a_spline_edge_its_vertices_do_not_place…` |
+| 15 | no eighth past the span's ends | `a_ball_cut_from_a_wall…`, `a_hole_through_two_walls…` |
+| 16 | an unread end beside a crossing ignored | **nothing** |
+| 17 | the seed not brought to the span's turn | `a_rounded_mouth_in_a_wall_reads_back` |
+| 18 | an unread stretch inside ignored | **nothing** |
+| 19 | the span not kept to one turn | **nothing** |
+| 20 | an unproved crossing does not refuse | `a_vertex_on_a_fitted_section_is_proved…` |
+| 21 | an ambiguous crossing passed over | the same |
+| 22 | the print not held to the file band's branch | **nothing** |
+| 23 | the far end of `beside_a_wall`'s band × 1000 | **nothing** |
+| 24 | a reading in the band dropped | **nothing** |
+
+So of the PR's new unit rows, each has a mutant that turns it red but the split
+hole's (the PR names one of its own). Of the eight round trips, two were never
+turned red by a mutant of mine: `a_drilled_wall` and `a_countersunk_wall`.
 
 ## Style
 
