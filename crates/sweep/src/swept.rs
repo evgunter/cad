@@ -317,11 +317,15 @@ pub(crate) fn centre_on_material_side(canonical_turn: ArcSweep) -> bool {
 /// smooth faces undecided, in the coincidence levers its payload's own
 /// sentence ends in. A limit of the kernel's reading
 /// ([`geom_brep::WedgeRung::is_chart_limit`]) is no margin of the edge's,
-/// so it ends at `at` as one and offers no lever.
+/// so it ends at `at` as one and offers no lever. Where the caller has a
+/// `lever` of its own, a corner's question ends in it, along the whole edge
+/// too: what the reading cannot carry between two stations is then the
+/// wall's bend, which the lever eases.
 pub(crate) fn sliver_text(
     f: &mut core::fmt::Formatter<'_>,
     what: &str,
     escalation: geom_brep::WedgeEscalation,
+    lever: Option<&'static str>,
     at: Option<geom_brep::recourse::ReadAt>,
 ) -> core::fmt::Result {
     use geom_brep::WedgeRung;
@@ -330,6 +334,12 @@ pub(crate) fn sliver_text(
         .station()
         .map_or_else(String::new, |i| format!(" at sample {i}"));
     let question = match escalation.rung() {
+        WedgeRung::Arm | WedgeRung::Wedge if lever.is_some() => {
+            format!("whether {what} is a corner or smooth{station}")
+        }
+        WedgeRung::Span if lever.is_some() => {
+            format!("whether {what} is a corner or smooth along all of it")
+        }
         WedgeRung::Arm | WedgeRung::Wedge => {
             return write!(
                 f,
@@ -354,10 +364,12 @@ pub(crate) fn sliver_text(
         }
         WedgeRung::End => format!("whether the faces at {what} close a cusp or a slit{station}"),
     };
-    let ending = if escalation.rung().is_chart_limit() {
+    let eased = escalation.rung() == WedgeRung::Span && lever.is_some();
+    let ending = if escalation.rung().is_chart_limit() && !eased {
         at.and_then(|at| escalation.limit_ending(at))
     } else {
-        Some(source.ending(geom_core::COINCIDENCE_RECOURSE).to_string())
+        let lever = lever.unwrap_or(geom_core::COINCIDENCE_RECOURSE);
+        Some(source.ending(lever).to_string())
     };
     write!(
         f,

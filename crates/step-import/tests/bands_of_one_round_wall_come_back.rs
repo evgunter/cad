@@ -97,7 +97,7 @@ fn a_wall_of_ours_in_two_bands_round_trips() {
             let through = sweep::Extrusion::Distance {
                 depth: 6.0,
                 side: sweep::ExtrudeSide::Along,
-                slide: Vec2::new(0.0, 0.0),
+                slide: None,
             };
             let tool = sweep::extrude(&hole, through, tol).unwrap().body;
             body("a window", topo::subtract(whole, &tool, tol))
@@ -133,7 +133,7 @@ fn bar(corners: &[(f64, f64)]) -> AtRestBody<f64> {
     let through = sweep::Extrusion::Distance {
         depth: 18.0,
         side: sweep::ExtrudeSide::Along,
-        slide: Vec2::new(0.0, 0.0),
+        slide: None,
     };
     let profile = Profile::new(back, vec![outline]).validate(tol).unwrap();
     sweep::extrude(&profile, through, tol).unwrap().body
