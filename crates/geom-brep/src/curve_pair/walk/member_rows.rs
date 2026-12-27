@@ -36,8 +36,8 @@ fn sign(rng: &mut Rng) -> f64 {
 /// piece of each that it is to stand for. One coordinate of one corner moves.
 #[derive(Debug)]
 struct Legs {
-    corners: Vec<[f64; 2]>,
-    knots: Vec<f64>,
+    /// Each corner, and the parameter that the polyline reaches it at.
+    corners: Vec<(f64, [f64; 2])>,
     /// The corner that moves, and which of its coordinates.
     moves: (usize, usize),
     /// The pair's parameter on each: the axis' is a length.
@@ -55,11 +55,10 @@ impl Legs {
         let leg = |rng: &mut Rng| rng.log_uniform(0.5, 200.0) * zero;
         let near =
             |rng: &mut Rng| sign(rng) * [0.0, 0.3, 0.95, 1.05, 5.0, 30.0][rng.below(6)] * zero;
-        let mut corners = vec![[0.0, near(rng)]];
-        let mut knots = vec![0.0];
+        let mut corners = vec![(0.0, [0.0, near(rng)])];
         let legs = 2 + rng.below(2);
         for k in 0..legs {
-            let from = corners[k];
+            let (at, from) = corners[k];
             let high = rng.below(2) == 1;
             let height = if high {
                 sign(rng) * leg(rng)
@@ -68,16 +67,14 @@ impl Legs {
             };
             let to = [from[0] + leg(rng), height];
             let long = (to[0] - from[0]).hypot(to[1] - from[1]) / zero;
-            knots.push(knots[k] + long * rng.log_uniform(0.5, 2.0));
-            corners.push(to);
+            corners.push((at + long * rng.log_uniform(0.5, 2.0), to));
         }
-        let from = [0.0, knots[1 + rng.below(legs - 1)]][rng.below(2)];
-        let at = [0.0, 0.0, rng.range(0.0, knots[legs])][rng.below(3)];
-        let far = corners[legs][0];
+        let from = [0.0, corners[1 + rng.below(legs - 1)].0][rng.below(2)];
+        let at = [0.0, 0.0, rng.range(0.0, corners[legs].0)][rng.below(3)];
+        let far = corners[legs].1[0];
         let axis = (rng.range(-1.0, 0.5) * far, rng.range(0.9, 1.5) * far);
         let mut drawn = Self {
             corners,
-            knots,
             moves: (rng.below(legs + 1), rng.below(2)),
             pair: (0.0, at),
             pieces: (axis, from),
@@ -87,29 +84,29 @@ impl Legs {
     }
 
     fn end(&self) -> f64 {
-        self.knots[self.knots.len() - 1]
+        self.corners[self.corners.len() - 1].0
     }
 
     /// The member `p`'s polyline at `t`.
     fn point(&self, t: f64, p: f64) -> [f64; 2] {
-        let leg = (0..self.knots.len() - 1).rfind(|&k| self.knots[k] <= t);
+        let leg = (0..self.corners.len() - 1).rfind(|&k| self.corners[k].0 <= t);
         let k = leg.unwrap_or(0);
         let corner = |k: usize| {
-            let mut at = self.corners[k];
+            let (reached, mut at) = self.corners[k];
             if self.moves.0 == k {
                 at[self.moves.1] += p;
             }
-            at
+            (reached, at)
         };
-        let (from, to) = (corner(k), corner(k + 1));
-        let u = (t - self.knots[k]) / (self.knots[k + 1] - self.knots[k]);
+        let ((t0, from), (t1, to)) = (corner(k), corner(k + 1));
+        let u = (t - t0) / (t1 - t0);
         [0, 1].map(|c| from[c] + (to[c] - from[c]) * u)
     }
 
     /// Whether the pair is shown to stand for what its pieces hold.
     fn shown<T: StoresFoot>(&self, p: T) -> bool {
         let (k, zero) = (T::from_f64, T::zero());
-        let corner = |(i, at): (usize, &[f64; 2])| {
+        let corner = |(i, (_, at)): (usize, &(f64, [f64; 2]))| {
             let [x, y] = [0, 1].map(|c| {
                 let moved = if self.moves == (i, c) { p } else { zero };
                 k(at[c]) + moved
@@ -118,7 +115,7 @@ impl Legs {
         };
         let net: Vec<_> = self.corners.iter().enumerate().map(corner).collect();
         let mut knots = vec![0.0];
-        knots.extend(&self.knots);
+        knots.extend(self.corners.iter().map(|c| c.0));
         knots.push(self.end());
         let knots = KnotVector::clamped(knots, 1).unwrap();
         let knots = Knots::<f64>::from(knots).fixture_at(T::from_f64);
@@ -156,14 +153,14 @@ impl Legs {
             (q[0] - s).hypot(q[1])
         };
         let even = (0..=60).map(|i| from + (self.end() - from) * f64::from(i) / 60.0);
-        let corners = self.knots.iter().copied().filter(|&t| t >= from);
+        let corners = self.corners.iter().map(|c| c.0).filter(|&t| t >= from);
         even.chain(corners).all(|t| {
             let s = self.point(t, p)[0].clamp(lo, hi);
             if apart(s, t) > band.zero() {
                 return true;
             }
             let even = (0..=40).map(|i| f64::from(i) / 40.0);
-            let corners = self.knots.iter().map(|&c| (c - t0) / (t - t0));
+            let corners = self.corners.iter().map(|c| (c.0 - t0) / (t - t0));
             even.chain(corners.filter(|u| (0.0..=1.0).contains(u)))
                 .all(|u| apart(s0 + (s - s0) * u, t0 + (t - t0) * u) <= band.escalate())
         })
