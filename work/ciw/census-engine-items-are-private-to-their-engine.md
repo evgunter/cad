@@ -136,3 +136,17 @@ What this one adds:
 Cluster 2, the boolean's readings at rest, is ONECOPY's `the-census-sort-of-a-boolean-refusal-has-no-legal-home-under-topo-homes`: one lane takes the two together.
 
 Band P4 → P2 (2026-12-24): the merged row was P2 and `S5` (P2) is parked here. It is the last step of a ratified layering, and not a guard alone.
+
+## Counted again (2026-12-27, main `6392ca01cdc`)
+
+1,013 sites, against 977 on 2026-12-16: 703 that name an engine (43 of them
+`lib.rs`'s own) and 310 of the other kinds, 305 of those crate-wide qualifiers
+in the engines. Of the 703, 112 name an
+engine's inside, over 42 names, against about 118 over 42; 152 spell a public
+door through its engine's path. The clusters are the ones above, so the plan holds.
+New since: `held_pair_decided`, `tangent_table_along`,
+`section_cert_rows::torus_sheet`, `zip::Roots`, `join::conic_pairs_of_sites`,
+`reassembly::reglue_pair`.
+
+`carrier_pair` no longer takes the boolean's `Operand`: the side whose faces a
+verdict moves is a `geom_brep::PairSide`.
