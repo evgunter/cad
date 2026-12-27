@@ -946,7 +946,7 @@ const SKEW: [[(f64, f64); 4]; 2] = [
 
 /// The holed skew quad on `plane`. `flipped` writes both loops the other
 /// way round.
-fn skew<T: Decide>(plane: SketchPlane<T>, flipped: bool) -> ValidatedProfile<T> {
+fn skew<T: geom::StoresFoot>(plane: SketchPlane<T>, flipped: bool) -> ValidatedProfile<T> {
     let loops = SKEW
         .iter()
         .map(|corners| {
@@ -1339,7 +1339,7 @@ fn a_vector_leaning_across_a_tilted_planes_turning_axis_over_a_boxed_rise_builds
         let refused = disc_along(tilted::<S>(), local()).expect_err("today the box is refused");
         assert!(
             matches!(refused, ExtrudeError::ExtrusionEscalated { ref source }
-                if source.predicate == Some(sweep::ExtrusionRead::Obliquity.erased())),
+                if source.predicate == sweep::ExtrusionRead::Obliquity.erased()),
             "{refused:?}"
         );
     });

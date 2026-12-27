@@ -145,6 +145,7 @@ pub(crate) fn snap(
                 unreachable!("a node is a record of the shell")
             };
             record.surface = m.surface.clone();
+            record.healed |= file.moves(m.moved_by);
         }
         for &r in &class {
             let rel = &relations[r];
@@ -830,9 +831,8 @@ fn axis_normal(kept: &Surface<f64>, moved: &Surface<f64>, faces: &Reach) -> (Sur
     } else {
         let dir = if line.dir.get().dot(n) < 0.0 { -n } else { n };
         let mut out = moved.clone();
-        // `dir` is the plane's unit normal, either way round: checked,
-        // its bits kept, so the carry squares it once, as it did.
-        if carry(&mut out, line, (pivot, pivot), UnitVec3::checked(dir)).is_none() {
+        // `dir` is the plane's normal, either way round.
+        if carry(&mut out, line, (pivot, pivot), UnitVec3::along(dir)).is_none() {
             return (moved.clone(), f64::INFINITY);
         }
         (out, (dir - line.dir.get()).norm() * faces.from(pivot))
@@ -1250,14 +1250,14 @@ mod snapped_frame_rows {
             dir: UnitVec3::exact_z(),
         };
         let pivot = Point3::new(1.0, 2.0, 0.0);
-        let dir = Vec3::new(0.1, -0.2, 1.0).normalize();
+        let dir = UnitVec3::along(Vec3::new(0.1, -0.2, 1.0));
         let mut carried = cylinder.clone();
-        carry(&mut carried, from, (pivot, pivot), UnitVec3::checked(dir)).unwrap();
+        carry(&mut carried, from, (pivot, pivot), dir).unwrap();
         let Surface::Cylinder { frame, .. } = carried else {
             panic!("a cylinder stays one")
         };
-        let at = pivot + dir * 3.0;
-        let squared = geom::Frame::new(at, dir, Vec3::unit_x());
+        let at = pivot + dir.get() * 3.0;
+        let squared = geom::Frame::new(at, dir.get(), Vec3::unit_x());
         let bits = |f: &geom::Frame<f64>| {
             [f.origin() - Point3::origin(), f.axis(), f.u_ref()]
                 .map(|e| [e.x, e.y, e.z].map(f64::to_bits))

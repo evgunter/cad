@@ -203,7 +203,8 @@ fn on_chart(surf: &Surface<f64>, s: &mut fuzz::Rng) -> Curve3<f64> {
                 arc(center + r * major_radius, r, axis, minor_radius, a, span)
             }
         }
-        Surface::Spheroid { .. }
+        Surface::EllipticCylinder { .. }
+        | Surface::Spheroid { .. }
         | Surface::Spindle { .. }
         | Surface::Nurbs(_)
         | Surface::Approx(_) => {
@@ -1312,7 +1313,7 @@ fn every_projected_term_is_load_bearing_in_a_pinned_sweep() {
                 check: PcurveCheck::Sector,
                 cause,
                 ..
-            } if cause.predicate == Some(super::super::projected::ProjectedRead::Lever.erased())
+            } if cause.predicate == super::super::projected::ProjectedRead::Lever.erased()
         ),
         "the cone's lever is load-bearing"
     );
@@ -1430,7 +1431,7 @@ fn the_wrong_nappe_refuses_on_the_cone_lever() {
                 check: PcurveCheck::Sector,
                 cause,
                 ..
-            } if cause.predicate == Some(super::super::projected::ProjectedRead::Lever.erased())
+            } if cause.predicate == super::super::projected::ProjectedRead::Lever.erased()
         ),
         "{err:?}"
     );
@@ -1522,7 +1523,7 @@ fn line_near_a_ruling_sweep(mut s: fuzz::Rng) {
         let at_mid = origin + r * (radius.get() + off) + axis * s.range(-1.0, 1.0);
         // The same segment on its unit direction, its span in metres.
         let len = dir.norm();
-        let carrier = Curve3::line(at_mid - dir * mid, geom_core::UnitVec3::squared(dir));
+        let carrier = Curve3::line(at_mid - dir * mid, geom_core::UnitVec3::along(dir));
         let (t0, t1) = ((mid - h) * len, (mid + h) * len);
         let what = format!("{carrier:?} [{t0}, {t1}] on {surf:?} — {}", fuzz::replay());
         let image = super::super::chart_pcurve_over(&carrier, t0, t1, &surf, b)
@@ -2066,7 +2067,7 @@ fn each_conversion_reads_its_stated_floors() {
                 check: PcurveCheck::Sector,
                 cause,
                 ..
-            }) if cause.predicate == Some(super::super::projected::ProjectedRead::Lever.erased())
+            }) if cause.predicate == super::super::projected::ProjectedRead::Lever.erased()
         ),
         "{mirror:?}"
     );

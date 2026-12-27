@@ -14,7 +14,8 @@
 //!   own cells, inside the knot rectangle: an image that crosses a seam is
 //!   cut there and each piece laid in its own lap ([`between_seams`]);
 //! - the edge lanes' transversality sweep, which reads the wall's partials
-//!   at the image's chart points ([`named`]).
+//!   at the image's chart points ([`named`]);
+//! - [`super::by_lap`], which numbers the ends of a coordinate's enclosure.
 
 use geom::{NurbsCurve2, NurbsSurface};
 use geom_core::interval::{certified_hi, max_bound, middle_of as mid};
@@ -29,7 +30,7 @@ pub(crate) struct Laps {
     lo: f64,
     hi: f64,
     /// How far apart the chart's two boundary rows stand at the seam, in
-    /// metres: the farthest of their control points' distances.
+    /// metres, at most ([`crate::pcurve_cache::sides_apart`]).
     pub(crate) gap: f64,
 }
 
@@ -37,26 +38,13 @@ impl Laps {
     /// The value of seam line `n`: the domain's low end at `0`, its high end
     /// at `1`, each to the bit.
     pub(crate) fn line(self, n: i32) -> f64 {
-        match n {
-            0 => self.lo,
-            1 => self.hi,
-            _ => self.lo + f64::from(n) * (self.hi - self.lo),
-        }
+        line((self.lo, self.hi), n)
     }
 
     /// The lap holding `x`: the one between lines `n` and `n + 1`, a seam
     /// line itself in the lap above it. Zero for what is no number.
     pub(crate) fn lap(self, x: f64) -> i32 {
-        #[allow(clippy::cast_possible_truncation)]
-        let n = ((x - self.lo) / (self.hi - self.lo)).floor() as i32;
-        // The quotient is rounded; the lines are what holds `x`.
-        if x < self.line(n) {
-            n - 1
-        } else if x >= self.line(n + 1) {
-            n + 1
-        } else {
-            n
-        }
+        lap((self.lo, self.hi), x)
     }
 
     /// `x` of lap `n` in the knot domain, put on it where it stands past.
@@ -95,6 +83,30 @@ impl Laps {
     }
 }
 
+/// [`Laps::line`] of the domain `(lo, hi)`.
+fn line((lo, hi): (f64, f64), n: i32) -> f64 {
+    match n {
+        0 => lo,
+        1 => hi,
+        _ => lo + f64::from(n) * (hi - lo),
+    }
+}
+
+/// [`Laps::lap`] of the domain `(lo, hi)`, for a reader that has decided the
+/// closing and reads no seam's gap ([`super::by_lap`]).
+pub(super) fn lap((lo, hi): (f64, f64), x: f64) -> i32 {
+    #[allow(clippy::cast_possible_truncation)]
+    let n = ((x - lo) / (hi - lo)).floor() as i32;
+    // The quotient is rounded; the lines are what holds `x`.
+    if x < line((lo, hi), n) {
+        n - 1
+    } else if x >= line((lo, hi), n + 1) {
+        n + 1
+    } else {
+        n
+    }
+}
+
 /// **The laps of `chart`'s channel `axis`**, `None` where the net does not
 /// close in it ([`crate::spline_net_closes`]) or its gap does not certify.
 // bounds: edge-lane — the wall's image of a carrier and limb 3 in the chart's cover: a channel's
@@ -108,16 +120,10 @@ pub(crate) fn laps<T: Decide + Bounds>(
     if !crate::spline_net_closes(chart, axis, band) {
         return None;
     }
-    let (nu, nv) = chart.control_counts();
-    let across: Vec<(usize, usize)> = match axis {
-        ChartAxis::U => (0..nv).map(|j| (j, (nu - 1) * nv + j)).collect(),
-        ChartAxis::V => (0..nu).map(|i| (i * nv, i * nv + nv - 1)).collect(),
-    };
     let (lo, hi) = rectangle(chart, axis);
-    let control = chart.control();
-    let gap = across
+    let gap = crate::pcurve_cache::sides_apart(chart, axis)?
         .into_iter()
-        .map(|(a, b)| Some(control[a].distance(control[b]).ends()?.hi()))
+        .map(|apart| Some(apart.ends()?.hi()))
         .try_fold(0.0_f64, |gap, at| Some(gap.max(at?)))?;
     Some(Laps { lo, hi, gap })
 }

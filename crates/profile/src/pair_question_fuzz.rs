@@ -73,7 +73,7 @@ fn segs<T: Decide>(corners: &[Corner], closed: bool, s: T, band: Band) -> Option
 }
 
 /// The pair's answer in words, and its record.
-fn read<T: Decide>(
+fn read<T: geom::StoresFoot>(
     loops: &[Vec<Seg<T>>],
     (i, j): ((usize, usize), (usize, usize)),
     band: Band,
@@ -144,7 +144,7 @@ fn a_box_answers_a_pair_as_every_member_does() {
         }
         let half = [3.0 * eps, 100.0 * eps, 1e-6, 1e-3][rng.below(4)];
         let (outline, beside) = corners.split_at(loop_of);
-        fn both<T: Decide>(
+        fn both<T: geom::StoresFoot>(
             o: &[Corner],
             b: &[Corner],
             s: T,

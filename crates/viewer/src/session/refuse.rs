@@ -1362,7 +1362,7 @@ impl Refusal {
                 DisplayFault::NoFreeMove
                 | DisplayFault::FreeMoveInFlight
                 | DisplayFault::WrongFreeMove => 2,
-                DisplayFault::NonRigidFrame { .. }
+                DisplayFault::FrameNotFinite { .. }
                 | DisplayFault::PastSessionBox { .. }
                 | DisplayFault::UnmovablePicture { .. }
                 | DisplayFault::NonFinitePlacement
@@ -2098,8 +2098,8 @@ impl Refusal {
                     out,
                     "deleting this would hand ",
                     node(held),
-                    " one member of a family at a seat that reads a whole body, which no edit \
-                     can write; delete or re-point ",
+                    " one member of a family at a seat that reads a body or a family whole; \
+                     delete or re-point ",
                     node(held),
                     " first"
                 ),

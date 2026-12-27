@@ -669,7 +669,7 @@ fn an_offset_keeps_the_same_rows_on_a_turned_body() {
             for k in 0..8 {
                 let turn = geom_core::RigidMotion::rotation_about_axis(
                     geom_core::Point3::new(0.3, -1.2, 0.7),
-                    geom_core::UnitVec3::squared(geom_core::Vec3::new(
+                    geom_core::UnitVec3::along(geom_core::Vec3::new(
                         0.3,
                         -0.7,
                         0.2 + 0.1 * f64::from(k),

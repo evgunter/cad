@@ -140,7 +140,7 @@ impl Fnv {
                 for p in n.control() {
                     self.p3(p);
                 }
-                for w in n.weights_f64_interim() {
+                for w in n.point_weights().unwrap() {
                     self.u64(w.to_bits());
                 }
                 for k in n.knots_f64_interim().knots() {
@@ -204,6 +204,15 @@ impl Fnv {
                 self.s(minor_radius);
                 self.v3(&u_ref);
             }
+            Surface::EllipticCylinder { frame, section } => {
+                let (origin, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
+                self.u64(69);
+                self.p3(&origin);
+                self.v3(&axis);
+                self.s(section.semi_u());
+                self.s(section.semi_v());
+                self.v3(&u_ref);
+            }
             Surface::Spheroid { frame, radii } => {
                 let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                 self.u64(68);
@@ -231,7 +240,7 @@ impl Fnv {
                 for p in n.control() {
                     self.p3(p);
                 }
-                for w in n.weights_f64_interim() {
+                for w in n.point_weights().unwrap() {
                     self.u64(w.to_bits());
                 }
                 for k in n.knots_u_f64_interim().knots() {
@@ -353,9 +362,9 @@ fn deep_digest<T: topo::AtRestPolicy + Decide + Bounds>(ev: &Evaluation<T>) -> u
                         }
                     }
                     ValuePayload::Datum(_) => d.u64(20),
-                    ValuePayload::Path(chain) => {
+                    ValuePayload::Path(path) => {
                         d.u64(23);
-                        for leg in chain.legs() {
+                        for leg in path.chain.legs() {
                             d.s(leg.from.x);
                             d.s(leg.from.y);
                             d.s(leg.to.x);

@@ -180,7 +180,7 @@ fn stopped_on_a_limit(earlier: &Earlier<'_, Report>, band: Band) -> Ended<Report
         ending: AttemptEnd::Undecided(Indeterminate {
             margin: MarginDiag::INVALID,
             band,
-            predicate: Some(OneCarrierRead::Apart.erased()),
+            predicate: OneCarrierRead::Apart.erased(),
             terminal_sliver: false,
         }),
         report: Report::Nothing,
@@ -197,10 +197,10 @@ fn stopped_on_a_limit(earlier: &Earlier<'_, Report>, band: Band) -> Ended<Report
 /// of vertices and edges reach it.
 fn may_cross_itself(kind: geom::SurfaceKind) -> bool {
     use geom::SurfaceKind::{
-        Approx, Cone, Cylinder, Nurbs, Plane, Sphere, Spheroid, Spindle, Torus,
+        Approx, Cone, Cylinder, EllipticCylinder, Nurbs, Plane, Sphere, Spheroid, Spindle, Torus,
     };
     match kind {
-        Plane | Cylinder | Cone | Sphere | Spheroid | Torus | Spindle => false,
+        Plane | Cylinder | EllipticCylinder | Cone | Sphere | Spheroid | Torus | Spindle => false,
         Nurbs | Approx => true,
     }
 }

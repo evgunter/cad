@@ -187,7 +187,7 @@ fn a_sliver_lump_six_bands_thick_refuses_at_the_strut_side_in_both_orders() {
         match result.as_ref().err().and_then(BooleanError::escalated) {
             Some((BooleanDecision::Coincidence(Coincide::Sectors, _), diag)) => assert_eq!(
                 diag.predicate,
-                Some(topo::GermOrderRead::Side.erased()),
+                topo::GermOrderRead::Side.erased(),
                 "{order}: refused at the strut side"
             ),
             _ => panic!("{order}: the ∩ refuses in band at the strut side, got {result:?}"),

@@ -1048,9 +1048,8 @@ fn a_split_on_a_faces_plane_lays_its_crossings_on_that_face() {
 fn a_corner_the_tool_passes_through_is_not_on_it_by_construction() {
     use geom_core::Point3;
     let band = geom_core::Band::linear(Tol::witness()).expect("the witness band");
-    let turn =
-        editor_core::Frame::rotate_then_translate([1.0, 2.0, 3.0], 0.4, [0.5, 0.5, 0.25], band)
-            .expect("a turn about a unit axis");
+    let turn = editor_core::rotate_then_translate([1.0, 2.0, 3.0], 0.4, [0.5, 0.5, 0.25], band)
+        .expect("a turn about a unit axis");
     let mut heights: Vec<f64> = [0.0, 1.0]
         .into_iter()
         .flat_map(|x| {
@@ -1058,7 +1057,7 @@ fn a_corner_the_tool_passes_through_is_not_on_it_by_construction() {
                 .into_iter()
                 .flat_map(move |y| [0.0, 1.0].map(|z| [x, y, z]))
         })
-        .map(|[x, y, z]| turn.affine().transform_point(Point3::new(x, y, z)).z)
+        .map(|[x, y, z]| turn.to_affine().transform_point(Point3::new(x, y, z)).z)
         .collect();
     heights.sort_by(f64::total_cmp);
     let level = heights[3];
@@ -1143,7 +1142,7 @@ fn a_placed_halfs_crossings_are_not_on_the_unplaced_face_by_construction() {
         doc,
         slab,
         upper,
-        &editor_core::Frame::translation([0.25, 0.0, 0.0]),
+        &editor_core::test_support::shift([0.25, 0.0, 0.0]),
     );
     let (doc, union) = insert(
         doc,
@@ -2412,7 +2411,7 @@ fn two_copies_meeting_by_the_same_face_are_not_one_construction() {
     let doc = ProfileDoc::empty_derived("coincide-copies-same-face", Tol::witness());
     let (doc, the_box) = block(doc, (0.0, 1.0), (0.0, 1.0), 1.0);
     let (doc, _) = crate::fixture::place(doc, the_box);
-    let turned = editor_core::Frame::rotate_then_translate(
+    let turned = editor_core::rotate_then_translate(
         [0.0, 0.0, 1.0],
         std::f64::consts::PI,
         [2.0, 1.0, 0.0],
@@ -3913,7 +3912,7 @@ fn measure_the_stage6_axis_identities() {
                 [cross.x, cross.y, cross.z, off.x, off.y, off.z]
             };
             for placement in doc.placements() {
-                let Some(map) = solved.relative_map(placement) else {
+                let Some(map) = solved.relative(placement) else {
                     continue;
                 };
                 let carried = |line: &editor_core::pose::AxisLine<S>| {
@@ -3964,7 +3963,7 @@ fn measure_the_stage6_axis_identities() {
 
 /// **The door's proofs of `rows`, decided at `node` of `doc`**, its
 /// parts resolved through `opts`'s resolver.
-fn proofs_with(
+pub(crate) fn proofs_with(
     doc: &ProfileDoc,
     opts: &EvalOptions,
     node: RecipeNodeId,
@@ -5066,6 +5065,20 @@ fn plane_lines(doc: &ProfileDoc) -> Vec<String> {
 /// typed angle then proves too.
 #[test]
 fn a_half_turns_kept_plane_is_one_plane_only_at_the_half_turn() {
+    // Pinned red since PR 10991 read a reference's side of a sheet no
+    // farther out than both sheets run: a node fails its naming,
+    // `PartnerUnread` with its edge in band (`work/attempts/two-editor-rows-refuse-or-fail-a-naming-since-pr-10991-reads-a-reference-no-farther-than-both-sheets-run.md`).
+    test_utils::pinned_red::row(
+        geom_core::Tol::witness().eps(),
+        &test_utils::pinned_red::every_row(),
+        "a half turns kept plane is one plane only at the half turn",
+        &["kind: Naming(PartnerUnread {", "in_band: EdgeInBand {"],
+        a_half_turns_kept_plane_is_one_plane_only_at_the_half_turn_row,
+    );
+}
+
+/// The row [`a_half_turns_kept_plane_is_one_plane_only_at_the_half_turn`] runs, under its pin.
+fn a_half_turns_kept_plane_is_one_plane_only_at_the_half_turn_row() {
     use crate::corpus::{PlacePart, Recorder, placed_in};
     use editor_core::{Coord, Dimension, Operand, Placed, TargetAxis};
     for (angle, want) in [

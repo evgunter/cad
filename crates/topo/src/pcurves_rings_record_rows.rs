@@ -95,7 +95,7 @@ fn a_side_stopped_at_its_work_bound_keeps_its_cause_through_the_door() {
 
 /// **A decision in band that nothing decided past stands beside the
 /// answer**, and names a stop undecided: a reading that meets one outside
-/// its own steps ([`crate::chain_parity::Pending`]). Red where the door's
+/// its own steps ([`geom_core::k_stats::OpenRuns`]). Red where the door's
 /// reading drops every escalation of a reading that answers.
 #[test]
 fn an_escalation_nothing_decided_past_stands_beside_the_answer() {
@@ -119,7 +119,7 @@ fn an_escalation_nothing_decided_past_stands_beside_the_answer() {
         (
             "in",
             1,
-            vec![Some(geom_core::test_support::StandIn::Reading.erased())]
+            vec![geom_core::test_support::StandIn::Reading.erased()]
         )
     );
     assert_eq!(
@@ -127,13 +127,13 @@ fn an_escalation_nothing_decided_past_stands_beside_the_answer() {
         (
             "out",
             1,
-            vec![Some(geom_core::test_support::StandIn::Reading.erased())]
+            vec![geom_core::test_support::StandIn::Reading.erased()]
         )
     );
     let stopped = Side::Near(ChainSideUnread::Stopped(ChainSideStop::Within));
     assert_eq!(
         read(stopped),
-        ("in band", 0, vec![Some(RingPlaceRead::Side.erased())])
+        ("in band", 0, vec![RingPlaceRead::Side.erased()])
     );
 }
 
