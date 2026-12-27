@@ -3467,11 +3467,14 @@ pub(crate) struct EnteredFace<T: Real> {
 }
 
 /// **What the chart term `o·A⃗` is read from** (`geom_brep::props::quad::ChartTermQ`):
-/// the chart's origin, and the closed-form edges' vector area about the
-/// face's corner, enclosed.
+/// the chart's origin, the direction the surface could store it elsewhere
+/// along, and the closed-form edges' vector area about the face's corner,
+/// enclosed.
 #[derive(Clone, Copy, Debug)]
 struct ChartArea<T: Real> {
     origin: Point3<T>,
+    /// A cylinder's axis; `None` where the origin is part of the surface.
+    slides: Option<geom_core::Vec3<T>>,
     va: geom_core::Vec3<Interval>,
 }
 
