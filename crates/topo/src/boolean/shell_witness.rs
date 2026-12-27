@@ -368,9 +368,7 @@ fn beside_edges<T: Decide + crate::props::AtRestPolicy>(
     let same = |a: &Result<BesideLine, _>, b: &Result<_, _>| matches!((a, b), (Ok((x, _)), Ok((y, _))) if x == y);
     // any-climb: pin — two_squares_half_a_side_apart_meet_their_operand_again
     Ok(match climb_agreeing::<T, _, _, _>(sides, read, same) {
-        Ok(Climb::Answered { answer, .. }) => match answer? {
-            (side, _) => Beside::Side(side),
-        },
+        Ok(Climb::Answered { answer, .. }) => Beside::Side(answer?.0),
         Ok(Climb::Passed) => Beside::Along,
         Ok(Climb::Undecided(())) => Beside::Undecided,
         Err(two) => Beside::Parted([two.first?.1, two.other?.1]),

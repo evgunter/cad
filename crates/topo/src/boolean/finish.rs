@@ -32,7 +32,6 @@
 use geom_core::{Band, Decide};
 use slotmap::SecondaryMap;
 
-use super::combine::{GraftMap, graft_solid};
 use super::discard::{ChordsAcross, DiscardRow, LostStretch, discard_row};
 use super::join::CompletedPolygonPair;
 use super::shell_witness::{
@@ -46,6 +45,7 @@ use crate::carve::{carve, single_solid};
 use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, ShellKey, SolidKey, VertexKey};
 use crate::euler::FaceSurface;
 use crate::face_boxes::Indexed;
+use crate::graft::{GraftMap, graft_solid};
 use crate::live::{BoundaryMember, proven};
 use geom_core::Tol;
 use std::collections::{BTreeMap, BTreeSet};

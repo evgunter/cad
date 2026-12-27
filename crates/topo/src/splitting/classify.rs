@@ -10,7 +10,8 @@ use geom_core::{Band, BandWidth, Decide, DistanceFloor, Margin, Sign, Tol};
 use slotmap::SecondaryMap;
 use std::collections::BTreeMap;
 
-use super::{PlaneSide, SplitPlane, SplitReduceError};
+use super::{SplitPlane, SplitReduceError};
+use crate::PlaneSide;
 use crate::body::Body;
 use crate::entity::{FaceKey, VertexKey};
 use crate::geometry::PointKey;
