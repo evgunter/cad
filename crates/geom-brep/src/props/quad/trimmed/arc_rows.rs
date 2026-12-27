@@ -1,6 +1,9 @@
 //! **A cut's image read along arcs beside its pieces** ([`super::Arcs`]): what
 //! the reading holds, how fast it narrows, and what takes its chord instead.
 
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(clippy::float_cmp)]
+
 use geom_core::Tol;
 use geom_core::test_support::RawEnds as _;
 
@@ -28,7 +31,7 @@ fn spline(p: usize, knots: &[f64], coefficients: &[f64]) -> impl Fn(f64) -> f64 
         .map(|row| row.iter().map(|&x| mid(x)).collect())
         .collect();
     let breaks: Vec<f64> = kv.breakpoints().collect();
-    let value = move |t: f64| {
+    move |t: f64| {
         let (lo, hi) = cell_of(&breaks, t);
         let k = breaks.iter().position(|b| *b == lo).unwrap();
         let s = (t - lo) / (hi - lo);
@@ -37,8 +40,7 @@ fn spline(p: usize, knots: &[f64], coefficients: &[f64]) -> impl Fn(f64) -> f64 
             c = c.windows(2).map(|w| w[0] + (w[1] - w[0]) * s).collect();
         }
         c[0]
-    };
-    value
+    }
 }
 
 /// The same spline on one more knot, `t` (Boehm's rule).

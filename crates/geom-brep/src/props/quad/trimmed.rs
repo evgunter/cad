@@ -711,10 +711,11 @@ fn image_pieces(img: &TrimPiece, m: usize) -> Result<Vec<ImagePiece>, PieceRefus
         }
         repeats
     };
-    let piece = |cu: &[Interval], cv: &[Interval], knots: Vec<f64>| {
+    let piece = |cu: &[Interval], cv: &[Interval], knots: &[f64]| {
         let points: Vec<RPt2> = cu.iter().copied().zip(cv.iter().copied()).collect();
+        let arc = Arc::beside(knots, &points);
         (points.len() > p)
-            .then_some(ImagePiece { points, knots })
+            .then_some(ImagePiece { points, arc })
             .ok_or(PieceRefusal::Malformed)
     };
     let mut pieces = Vec::with_capacity(cuts.len() + 1);
@@ -744,14 +745,14 @@ fn image_pieces(img: &TrimPiece, m: usize) -> Result<Vec<ImagePiece>, PieceRefus
         let inside = knots.partition_point(|k| k < cut);
         let mut own = knots[..inside].to_vec();
         own.extend(core::iter::repeat_n(*cut, p + 1));
-        pieces.push(piece(&cu[..=at], &cv[..=at], own)?);
+        pieces.push(piece(&cu[..=at], &cv[..=at], &own)?);
         cu.drain(..at);
         cv.drain(..at);
         knots.drain(..knots.partition_point(|k| k <= cut));
         knots.splice(..0, core::iter::repeat_n(*cut, p + 1));
     }
     join(&mut knots, &mut cu, &mut cv, stored.len());
-    pieces.push(piece(&cu, &cv, knots)?);
+    pieces.push(piece(&cu, &cv, &knots)?);
     Ok(pieces)
 }
 
@@ -764,8 +765,8 @@ fn image_pieces(img: &TrimPiece, m: usize) -> Result<Vec<ImagePiece>, PieceRefus
 #[derive(Debug)]
 struct ImagePiece {
     points: Vec<RPt2>,
-    /// Its clamped knots.
-    knots: Vec<f64>,
+    /// The polynomial beside it, where one is put.
+    arc: Option<Arc>,
 }
 
 impl core::ops::Deref for ImagePiece {
@@ -780,10 +781,7 @@ impl ImagePiece {
     /// The piece walked the other way.
     fn reversed(mut self) -> Self {
         self.points.reverse();
-        self.knots.reverse();
-        for k in &mut self.knots {
-            *k = -*k;
-        }
+        self.arc = self.arc.map(Arc::reversed);
         self
     }
 
@@ -2396,7 +2394,7 @@ impl Arcs {
         let mut out = Self::none();
         for c in cells {
             let read = c.piece.as_ref().and_then(|piece| {
-                let arc = Arc::beside(&piece.knots, piece, (c.a, c.b))?;
+                let arc = piece.arc.as_ref()?.between(c.a, c.b);
                 let (read, spent) = columns.along(&arc, reach);
                 out.past += spent.saturating_sub(W_ARC);
                 let read = read?;
@@ -7036,9 +7034,7 @@ mod tests {
 
     /// The piece of one span on `points`.
     fn bezier(points: Vec<RPt2>) -> ImagePiece {
-        let mut knots = vec![0.0; points.len()];
-        knots.extend(vec![1.0; points.len()]);
-        ImagePiece { points, knots }
+        ImagePiece { points, arc: None }
     }
 
     /// **The winding factor is attained**: polylines (a degree-1 piece

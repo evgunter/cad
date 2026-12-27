@@ -412,6 +412,7 @@ fn triple(a: &[Vec<Interval>; 3], (p, q): (usize, usize)) -> Option<Vec<Interval
 }
 
 /// **The arc that is read for a piece of an image** (module docs).
+#[derive(Clone, Debug)]
 pub(super) struct Arc {
     /// Its Bernstein rows.
     pub(super) u: Vec<f64>,
@@ -424,25 +425,21 @@ pub(super) struct Arc {
 }
 
 impl Arc {
-    /// The polynomial of the piece's degree from `a` to `b`, the piece's ends
-    /// as the walk holds them, through the middles of points of the piece
-    /// spread evenly between. The piece is its control points on `knots`,
-    /// clamped, in the walk's direction. `None` where its degree is past
+    /// The polynomial of the piece's degree through the middles of its ends
+    /// and of points of it spread evenly between. The piece is its control
+    /// points on `knots`, clamped. `None` where its degree is past
     /// [`MOST_POINTS`], or where the knots are no such vector.
-    pub(super) fn beside(
-        knots: &[f64],
-        control: &[(Interval, Interval)],
-        (a, b): ((f64, f64), (f64, f64)),
-    ) -> Option<Self> {
+    pub(super) fn beside(knots: &[f64], control: &[(Interval, Interval)]) -> Option<Self> {
         let d = knots.len().checked_sub(control.len() + 1)?;
         if d == 0 || d > MOST_POINTS || control.len() <= d {
             return None;
         }
         let (lo, hi) = (knots[0], knots[knots.len() - 1]);
         let kv = KnotVector::clamped(knots.to_vec(), d).ok()?;
-        let axis = |of: fn(&(Interval, Interval)) -> Interval, (from, to): (f64, f64)| {
+        let axis = |of: fn(&(Interval, Interval)) -> Interval| {
             let own: Vec<Interval> = control.iter().map(of).collect();
             let middles: Vec<f64> = own.iter().map(|&x| mid(x)).collect();
+            let (from, to) = (middles[0], middles[middles.len() - 1]);
             #[allow(clippy::cast_precision_loss)]
             let through: Vec<f64> = (0..=d)
                 .map(|k| match k {
@@ -472,8 +469,8 @@ impl Arc {
             let size = row.iter().fold(0.0, |m, x| max_bound(m, x.abs()));
             (row, most, variation(&own), variation(&off), size)
         };
-        let (u, e_u, var_u, var_e_u, size_u) = axis(|p| p.0, (a.0, b.0));
-        let (v, e_v, var_v, var_e_v, size_v) = axis(|p| p.1, (a.1, b.1));
+        let (u, e_u, var_u, var_e_u, size_u) = axis(|p| p.0);
+        let (v, e_v, var_v, var_e_v, size_v) = axis(|p| p.1);
         let half = pt(0.5);
         let beside =
             certified_hi(e_v * var_u + e_u * var_v + (e_v * var_e_u + e_u * var_e_v) * half);
@@ -484,6 +481,31 @@ impl Arc {
             beside,
             rounding: beside <= SETTLED * all,
         })
+    }
+
+    /// The arc run the other way.
+    pub(super) fn reversed(mut self) -> Self {
+        self.u.reverse();
+        self.v.reverse();
+        self
+    }
+
+    /// The arc with its ends moved to `a` and `b`, where the walk holds them:
+    /// each end's Bernstein polynomial of the move is added to it, which
+    /// sweeps what the homotopy's bound says (module docs), the move being as
+    /// far as that polynomial goes and as it runs.
+    pub(super) fn between(&self, a: (f64, f64), b: (f64, f64)) -> Self {
+        let mut arc = self.clone();
+        let last = arc.u.len() - 1;
+        for (at, to) in [(0, a), (last, b)] {
+            let gap = |from: f64, to: f64| pt((pt(to) - pt(from)).mag());
+            let (e_u, e_v) = (gap(arc.u[at], to.0), gap(arc.v[at], to.1));
+            let runs = |row: &[f64]| variation(&row.iter().map(|&x| pt(x)).collect::<Vec<_>>());
+            let swept = e_v * runs(&arc.u) + e_u * runs(&arc.v) + e_u * e_v;
+            arc.beside = certified_hi(pt(arc.beside) + swept);
+            (arc.u[at], arc.v[at]) = to;
+        }
+        arc
     }
 }
 
@@ -545,8 +567,9 @@ fn bernstein_through(through: &[f64]) -> Vec<f64> {
         rows.swap(i, pivot);
         for k in i + 1..n {
             let by = rows[k][i] / rows[i][i];
-            for j in i..=n {
-                rows[k][j] -= by * rows[i][j];
+            let above = rows[i].clone();
+            for (x, a) in rows[k].iter_mut().zip(above).skip(i) {
+                *x -= by * a;
             }
         }
     }
@@ -559,7 +582,7 @@ fn bernstein_through(through: &[f64]) -> Vec<f64> {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, clippy::panic)]
 mod tests {
     use super::*;
     use crate::props::quad::test_target::patch;
@@ -568,7 +591,7 @@ mod tests {
     fn line(a: (f64, f64), b: (f64, f64)) -> Arc {
         let knots = [0.0, 0.0, 1.0, 1.0];
         let ends = [a, b].map(|(u, v)| (pt(u), pt(v)));
-        Arc::beside(&knots, &ends, (a, b)).unwrap()
+        Arc::beside(&knots, &ends).unwrap()
     }
 
     /// A patch of degree 1 each way, `weights` along `u`, bent out of its
@@ -590,6 +613,32 @@ mod tests {
             }
         }
         (kv(&[]), kv(inner), control, all)
+    }
+
+    /// **An arc moved to other ends is charged for what it swept**: a cubic
+    /// whose ends go off by a hundredth each way. Red where the move is not
+    /// charged.
+    #[test]
+    fn an_arc_moved_to_other_ends_is_charged() {
+        let control = [(0.0, 0.2), (0.3, 0.6), (0.7, 0.1), (1.0, 0.5)];
+        let held = control.map(|(u, v)| (pt(u), pt(v)));
+        let knots = [0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0];
+        let arc = Arc::beside(&knots, &held).unwrap();
+        let (a, b) = ((0.01, 0.21), (1.01, 0.49));
+        let moved = arc.between(a, b);
+        assert_eq!(
+            (moved.u[0], moved.v[0], moved.u[3], moved.v[3]),
+            (a.0, a.1, b.0, b.1)
+        );
+        // Less the ends' connectors, each a segment's `∫ v du`.
+        let ends = 0.5 * 0.01 * (0.2 + 0.21) - 0.5 * 0.01 * (0.5 + 0.49);
+        let off = (under(&arc.u, &arc.v) - under(&moved.u, &moved.v) - ends).abs();
+        assert!(off > 1e-3, "FIXTURE: {off:e}");
+        assert!(
+            off <= moved.beside && moved.beside < 0.1,
+            "{off:e} in {:e}",
+            moved.beside
+        );
     }
 
     /// **A panel's remainder is carried into the answer**: along a line over
@@ -683,8 +732,7 @@ mod tests {
                     })
                     .collect();
                 let held: Vec<_> = control.iter().map(|&(u, v)| (pt(u), pt(v))).collect();
-                let ends = (control[0], control[control.len() - 1]);
-                let arc = Arc::beside(&knots, &held, ends).unwrap();
+                let arc = Arc::beside(&knots, &held).unwrap();
                 let axis = |of: fn(&(f64, f64)) -> f64| {
                     let row: Vec<Interval> = control.iter().map(|p| pt(of(p))).collect();
                     let spans = kv.with_coeffs(&row).unwrap().bernstein_spans(&[]);

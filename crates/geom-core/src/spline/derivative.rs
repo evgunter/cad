@@ -798,7 +798,7 @@ pub fn row_product<T: Real>(x: &[T], y: &[T]) -> Option<Vec<T>> {
 /// counts' sum less one. `None` for an empty grid, or one of no whole rows.
 #[must_use]
 pub fn grid_product<T: Real>((x, nx): (&[T], usize), (y, ny): (&[T], usize)) -> Option<Vec<T>> {
-    let whole = |len: usize, n: usize| n > 0 && len > 0 && len % n == 0;
+    let whole = |len: usize, n: usize| n > 0 && len > 0 && len.is_multiple_of(n);
     if !(whole(x.len(), nx) && whole(y.len(), ny)) {
         return None;
     }
