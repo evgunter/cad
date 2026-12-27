@@ -7,9 +7,9 @@
 //! of the face's boundary, that edge can lie in another face itself, and its
 //! record goes to the piece that lies there.
 //!
-//! Each result is held to one body in every turn of its own join's list, both
-//! ways, and to a volume that adds up with the other operation's, in every
-//! turn of each earlier step's.
+//! Each result is held to a volume that adds up with the other operation's, and
+//! to one body in every turn of its own join's list, both ways, and of each
+//! earlier step's.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -147,19 +147,28 @@ impl Plate<'_> {
     }
 }
 
-/// The common part of two plates is one body in every turn of its own join, and
-/// adds up in every turn of each plate's cuts.
+/// The common part of two plates adds up, and is one body in every turn of its
+/// own join and of each plate's cuts.
 fn meet(a: &Plate<'_>, b: &Plate<'_>) {
     let (first, second) = (a.cut(None), b.cut(None));
+    adds_up(&first, &second, "the plates");
+    let ways = |a: &Solid, b: &Solid, what: &str| {
+        [(a, b), (b, a)].map(|(a, b)| {
+            let built = try_op(BooleanOp::Intersect, a, b);
+            shape(&built.unwrap_or_else(|e| panic!("{what}: {e}")))
+        })
+    };
+    let drawn = ways(&first, &second, "as drawn");
     for pair in [(&first, &second), (&second, &first)] {
         assert!(one_body(BooleanOp::Intersect, pair) > 1, "nothing to turn");
     }
-    adds_up(&first, &second, "as drawn");
     for step in a.steps() {
-        adds_up(&a.cut(Some(step)), &second, &format!("a's cut {step:?}"));
+        let what = format!("a's cut {step:?}");
+        assert_eq!(ways(&a.cut(Some(step)), &second, &what), drawn, "{what}");
     }
     for step in b.steps() {
-        adds_up(&first, &b.cut(Some(step)), &format!("b's cut {step:?}"));
+        let what = format!("b's cut {step:?}");
+        assert_eq!(ways(&first, &b.cut(Some(step)), &what), drawn, "{what}");
     }
 }
 
