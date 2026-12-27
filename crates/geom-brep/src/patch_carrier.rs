@@ -393,7 +393,22 @@ mod tests {
                 true,
             ),
         ];
-        for (what, patch, surface, on) in cases {
+        // Each cone again, held at a circle.
+        let held: Vec<_> = cases
+            .iter()
+            .filter_map(|(what, patch, surface, on)| {
+                let cone = surface.cone()?;
+                let (frame, up) = (cone.apex_frame(), 0.6);
+                let circle = geom::Cone::at_circle(
+                    frame.with_origin(frame.origin() + frame.axis() * up),
+                    geom::Radius::fixture(up * cone.slope().get(), geom_core::Tol::witness()),
+                    cone.slope(),
+                );
+                Some((*what, *patch, Surface::Cone(circle), *on))
+            })
+            .collect();
+        assert_eq!(held.len(), 5);
+        for (what, patch, surface, on) in cases.into_iter().chain(held) {
             let bound = patch_distance_sup(patch, &surface);
             // The oracle evaluates the patch at `f64`: its own rounding,
             // a few ulps of the patch's metre scale, is not a distance.

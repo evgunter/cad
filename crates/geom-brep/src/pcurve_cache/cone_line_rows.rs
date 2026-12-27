@@ -26,6 +26,14 @@ fn cone(half_angle: f64) -> Surface<f64> {
     ))
 }
 
+/// `s`, held at its apex, held at the point of itself that `hold` names.
+fn held(s: &Surface<f64>, hold: &str) -> Surface<f64> {
+    match hold {
+        "circle" => super::apex_end_rows::at_a_circle(s),
+        _ => s.clone(),
+    }
+}
+
 /// The generator of `surface`'s nappe `sigma` at azimuth `phi`, and the
 /// cone's outward normal there, in the world.
 fn generator(surface: &Surface<f64>, phi: f64, sigma: f64) -> (Vec3<f64>, Vec3<f64>) {
@@ -157,14 +165,19 @@ fn certifies_projected(
 /// certifies carrying its miss.
 #[test]
 fn a_ruling_whose_nappe_reads_in_band_certifies_through_the_projected_lane() {
-    for alpha in [0.2, 1.2] {
-        let surface = cone(alpha);
+    for (alpha, hold) in [
+        (0.2, "apex"),
+        (1.2, "apex"),
+        (0.2, "circle"),
+        (1.2, "circle"),
+    ] {
+        let surface = held(&cone(alpha), hold);
         for sigma in [1.0, -1.0] {
             for phi in [0.4, core::f64::consts::PI - 1e-3, -2.0] {
                 for off in [0.0, 0.6 * zero()] {
                     let carrier = ruling(&surface, phi, sigma, in_band(), off);
                     certifies_projected(
-                        &format!("α {alpha}, σ {sigma}, φ {phi}, off {off:e}"),
+                        &format!("α {alpha} from its {hold}, σ {sigma}, φ {phi}, off {off:e}"),
                         &carrier,
                         (0.5, 2.0),
                         &surface,
@@ -206,6 +219,8 @@ fn the_cone_form_sup_covers_the_segments_form() {
     let at =
         |phi: f64, h: f64| Vec3::new(h * alpha.tan() * phi.cos(), h * alpha.tan() * phi.sin(), h);
     let form = |q: Vec3<f64>| (q.x * q.x + q.y * q.y) * ca * ca - q.z * q.z * sa * sa;
+    // The cone's radius where it is held, and that circle's height.
+    let (radius, up) = (0.7, 0.7 * ca / sa);
     let rows = [
         ("a rim chord", at(-0.4, 1.0), at(0.5, 1.0)),
         (
@@ -239,6 +254,12 @@ fn the_cone_form_sup_covers_the_segments_form() {
             "{what}: the sup {at_f64:e} (f64), {at_interval:e} (Interval) covers the sampled \
              form {sampled:e}"
         );
+        let down = Vec3::new(0.0, 0.0, up);
+        let from_circle = projected::line_off_cone_form(q0 - down, q1 - down, (radius, sa, ca));
+        assert!(
+            (from_circle - at_f64).abs() <= 4.0 * slack,
+            "{what}: {from_circle:e} from a circle, {at_f64:e} from the apex"
+        );
     }
 }
 
@@ -252,8 +273,15 @@ fn the_cone_form_sup_covers_the_segments_form() {
 /// that factor of the miss and the form's rounding charge, at both spans.
 #[test]
 fn the_cone_lines_incidence_over_reads_by_at_most_the_lever_spread() {
+    for hold in ["apex", "circle"] {
+        cone_lines_incidence(hold);
+    }
+}
+
+fn cone_lines_incidence(hold: &str) {
     let alpha = 0.5_f64;
-    let surface = cone(alpha);
+    let surface = held(&cone(alpha), hold);
+    let radius = surface.cone().unwrap().radius();
     let off = 0.6 * zero();
     let carrier = ruling(&surface, 0.7, 1.0, in_band(), off);
     let Some((o, e)) = projected::chart_frame(&surface) else {
@@ -267,8 +295,9 @@ fn the_cone_lines_incidence_over_reads_by_at_most_the_lever_spread() {
     let (sa, ca) = alpha.sin_cos();
     for (t0, t1, once_over) in [(0.5, 2.0, 3.5), (1e-3, 2.0, 1e3)] {
         let (q0, q1) = (p + l * t0, p + l * t1);
-        let lever = |q: Vec3<f64>| q.x.hypot(q.y) * ca + q.z * sa;
-        let once = projected::line_off_cone_form(q0, q1, (0.0, sa, ca)) / lever(q0).min(lever(q1));
+        let lever = |q: Vec3<f64>| q.x.hypot(q.y) * ca + q.z * sa + radius * ca;
+        let once =
+            projected::line_off_cone_form(q0, q1, (radius, sa, ca)) / lever(q0).min(lever(q1));
         assert!(
             once > once_over * off,
             "[{t0}, {t1}]: one conversion over-reads, {once:e} past {once_over}·{off:e}"

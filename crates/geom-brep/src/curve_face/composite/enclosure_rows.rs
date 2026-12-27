@@ -373,6 +373,7 @@ fn past_the_box(fx: &Fx) -> bool {
     let radius = match &fx.surface {
         Surface::Cylinder { radius, .. } | Surface::Sphere { radius, .. } => radius.get(),
         Surface::Torus { .. } => fx.surface.revolved_radii().0,
+        Surface::Cone(cone) => cone.radius(),
         _ => 0.0,
     };
     most(|p| p.x)

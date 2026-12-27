@@ -848,6 +848,51 @@ fn a_projected_image_is_charged_where_its_cone_is_held() {
     }
 }
 
+/// **How far an image moves with its carrier is read off the parallel's own
+/// radius**: a stored carrier `10⁻¹⁰` off the edge's is charged as much
+/// fidelity from the held circle as from the apex.
+#[test]
+fn a_moved_carriers_fidelity_is_one_wherever_the_cone_is_held() {
+    use super::HeldEnds as _;
+    use super::projected::{INCIDENCE_CUTS, projected_envelope};
+    let k = 0.25;
+    let t = twice(k);
+    let net = quarter_net(k, 0.5);
+    let Curve3::Nurbs(stored) = &net else {
+        unreachable!("the carrier is a net")
+    };
+    let off = t.circle.axis() * 1e-10;
+    let points = stored.control().iter().map(|&p| p + off).collect();
+    let moved = geom::NurbsCurve3::new(
+        stored.knot_values().clone(),
+        points,
+        stored.weights().to_vec(),
+    );
+    let moved = Curve3::Nurbs(std::sync::Arc::new(moved.unwrap()));
+    let read = [t.circle, t.apex].map(|cone| {
+        let on = Surface::Cone(cone);
+        let image = super::chart_pcurve_over(&net, 0.0, 1.0, &on, band()).unwrap();
+        let image = image.projected().unwrap();
+        let (terms, _) = projected_envelope(
+            image,
+            0.0,
+            1.0,
+            &image.chart_box(0.0, 1.0),
+            &moved,
+            &on,
+            band(),
+            Some(crate::FittedLane::<f64>::certified()),
+            super::Parts::Each(INCIDENCE_CUTS),
+        )
+        .unwrap();
+        terms.0[super::EnvelopeTerm::Fidelity.slot()].hi()
+    });
+    assert!(
+        read[0] >= 1e-10 && (read[0] - read[1]).abs() <= 1e-3 * read[1],
+        "{read:?}"
+    );
+}
+
 /// **A spline's projected image is one from each hold, bounded at a
 /// rounding of the wall from a circle beside it**, however slender the
 /// wall. From its apex the bound carries the apex's distance, so a wall
@@ -883,8 +928,15 @@ fn a_projected_image_is_one_or_a_refusal_wherever_the_cone_is_held() {
                 (1e-13, 0.0)
             };
             assert!(envelope <= within, "{what}: bounded at {envelope:e}");
+            let boxed = image.chart_box(0.0, 1.0);
             for at in [0.0, 0.3, 1.0] {
                 let read = image.eval(at);
+                let slack = 1e-15 * (1.0 + further);
+                assert!(
+                    boxed.v_min - slack <= read.y && read.y <= boxed.v_max + slack,
+                    "{what} at {at}: v = {} outside {boxed:?}",
+                    read.y
+                );
                 let p = Surface::Cone(t.circle).eval(read.x, read.y - further);
                 let off = p.distance(carrier.eval(at));
                 assert!(off <= 1e-13 + 4.0 * far, "{what} at {at}: {off:e} off");
