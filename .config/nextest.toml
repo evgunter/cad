@@ -5507,8 +5507,12 @@ failure-output = "immediate-final"
 #    0.50 s  geom-brep curve_face::composite::rows::the_divisor_is_a_pointwise_factor_of_the_form (hosted gate, alone)
 #    0.32 s  geom-brep curve_face::review_rows::a_spline_along_the_rim_refuses (hosted gate, alone)
 #    1.35 s  geom-brep ssi::ends::tests::an_exit_on_a_wall_a_kilometre_across_is_matched_at_the_least_tolerance (hosted gate, alone)
+#    1.70 s  editor-core::all a_node_failure_carries_its_site::a_pair_refusal_names_its_operands_faces (hosted gate, alone)
+#    0.60 s  editor-core::all on_verdict_rows::a_surface_left_by_a_spline_wall_refuses_coincident_shell (hosted gate, alone)
 default-filter = """
 not (
+  (binary_id(editor-core::all) & test(=a_node_failure_carries_its_site::a_pair_refusal_names_its_operands_faces)) |
+  (binary_id(editor-core::all) & test(=on_verdict_rows::a_surface_left_by_a_spline_wall_refuses_coincident_shell)) |
   (binary_id(geom-brep) & test(=curve_face::composite::rows::the_divisor_is_a_pointwise_factor_of_the_form)) |
   (binary_id(geom-brep) & test(=curve_face::review_rows::a_spline_along_the_rim_refuses)) |
   (binary_id(geom-brep) & test(=ssi::ends::tests::an_exit_on_a_wall_a_kilometre_across_is_matched_at_the_least_tolerance)) |
