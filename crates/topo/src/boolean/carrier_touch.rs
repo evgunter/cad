@@ -75,7 +75,7 @@
 //! and is walked on a cone too ([`Walk::read_run`]).
 
 use geom_core::interval::certified_hi;
-use geom_core::{Band, Bounds, Decide, Indeterminate, Margin, Point3, Sign, SupSpeed};
+use geom_core::{Band, Bounds, Decide, Indeterminate, Margin, Point3, Sign, SizedPass, SupSpeed};
 
 use super::BooleanError;
 use super::face_reading::{
@@ -90,6 +90,7 @@ use crate::validate::decide;
 use geom_brep::curve_face::carrier_distance::{piece_curl, piece_range, slope_along};
 use geom_brep::curve_pair::Span;
 use geom_core::bisect::Step;
+use geom_core::k_stats::one_sided;
 use geom_core::ladder::climb_every;
 
 geom_core::decisions! {
@@ -403,17 +404,19 @@ impl<'a, T: geom_brep::ScalarLanes + Bounds> Walk<'a, T> {
     /// off the face, since its ball holds the middle's foot, and it is clear of
     /// the carrier only where the middle is. Over a box a half reads that of a
     /// middle of its own, which may be read more closely, so the stop may keep
-    /// a window that the floor would clear. The reading is then on the record,
-    /// undecided, and no leaf rests on it.
+    /// a window that the floor would clear. A reading that a member may show
+    /// clear is then on the record, and no leaf rests on it.
     fn meets_on_the_face(&self, p: &Piece<T>) -> bool {
-        !matches!(
-            decide(
-                CarrierTouchRead::MiddleClear,
-                Margin::of(p.dist.abs()).zero_as_read(),
-                self.band
-            ),
-            Ok(Sign::Positive)
+        one_sided(
+            CarrierTouchRead::MiddleClear,
+            Margin::of(p.dist.abs()).zero_as_read(),
+            self.band,
+            "no proof: a member that shows it goes on to halves that may clear the window the box \
+             keeps, and the reading is on the box's record; \
+             `a_held_window_records_what_every_member_records` draws it",
         )
+        .answers(SizedPass::Positive)
+        .is_none()
     }
 
     /// The parameter runs of `(t0, t1)` that may meet the carrier on the
