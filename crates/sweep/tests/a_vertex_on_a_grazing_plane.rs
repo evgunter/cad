@@ -519,7 +519,7 @@ fn a_far_stated_planes_in_band_reading_refuses_on_its_section() {
     let witnesses: &[(f64, f64)] = if (e - 1e-9).abs() < 1e-24 {
         &[(1e-5, 175.0), (1e-5, 270.0)]
     } else if e == test_utils::least_eps() {
-        &[(3e-5, 1.0), (3e-4, 30.0)]
+        &[(3e-5, 5.0), (3e-4, 30.0)]
     } else {
         &[]
     };
