@@ -1006,10 +1006,9 @@ mod tests {
         );
         // Anti-vacuity. The INTEGRAL rows ride the exact per-span
         // Newton–Cotes lane, whose width is outward rounding only —
-        // ε-independent. The RATIONAL rows ride the exact-v arm's O(h²)
-        // composite in u against an ε-coupled target, and every one
-        // certifies down to ε = 1e-12, the C⁰ kink's at its last
-        // round within the budget. A posture that moves is a finding.
+        // ε-independent. The RATIONAL rows' weights stand still along `v`,
+        // so they are read once along their strips, to their rounding,
+        // and every one certifies. A posture that moves is a finding.
         let certified: Vec<&str> = postures
             .iter()
             .filter(|(_, p)| *p == EpsPosture::Certified)

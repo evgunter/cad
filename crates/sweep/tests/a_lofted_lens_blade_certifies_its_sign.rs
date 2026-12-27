@@ -83,15 +83,16 @@ fn blade(tol: Tol) -> topo::Body<f64> {
 }
 
 /// **A round tube big enough, against its resolution, that its number
-/// stays open**: two circles (two semicircular arcs each, so every wall
-/// is a rational quarter turn) of radii `23.4·s` and `11.7·s`, lofted
-/// `125·s` apart, `s = 4.096e12` units (`common::box_unit`) measured at
+/// stays open**: a circle of radius `23.4·s`, as two arcs, and above it two
+/// flatter arcs on a chord of `23.4·s`, lofted
+/// `125·s` apart. The arcs' bulges differ, so the walls' weights move along
+/// `v` and the walls take rounds: between two circles each is read once.
+/// Here `s = 4.096e12` units (`common::box_unit`) measured at
 /// `1024` units, so the tube stands `4e9` resolutions across. The width a wall reaches at
 /// the budget is a length that grows with the part, so that ratio
 /// puts the same crossing at every ε row. Measured at ε = 1e-9 and the
 /// pinned `1024·ε`: the tube certifies its number at `s = 512` and stops
-/// each wall at the budget at 4096, with its bracket holding the
-/// frustum.
+/// each wall at the budget at 4096.
 ///
 /// The unit is ε where the tube, `125·s` high, fits the far end of the
 /// session box (ε = 1e-12: 64 m), and less where it does not (1e-9: 900

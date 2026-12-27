@@ -30,28 +30,16 @@
 //! refusal there.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use crate::common::{arc_section, bowed_strip_section, bulged_section, quad_rounds, stacked};
+use crate::common::{moving_arc_sections, moving_strip_sections, quad_rounds, stacked};
 use geom_core::Tol;
 use sweep::loft_body;
 use topo::Body;
-
-/// The bulge of the strips' upper section, and of the arc loft's middle one:
-/// other than the lower's quarter circle, so that the walls' weights move
-/// along `v` and their measure takes rounds. A wall of weights along `u` alone
-/// is read once, to its rounding, and shows nothing of a walk.
-const UPPER: f64 = 0.3;
-
-/// The strip's two sections, half a width `s` and `delta` thick.
-fn strip_sections(s: f64, delta: f64, reversed: bool) -> [sweep::Section; 2] {
-    let lower = (core::f64::consts::FRAC_PI_8).tan();
-    [lower, UPPER].map(|b| bowed_strip_section(s, delta, reversed, b))
-}
 
 /// A three-station arc loft at scale `s` — rational walls whose weights move
 /// both ways, so the arc's wall is a certified quadrature that takes rounds.
 fn arc_loft(s: f64) -> Body<f64> {
     loft_body::<f64>(
-        &[arc_section(s), bulged_section(s, UPPER), arc_section(s)],
+        &moving_arc_sections(s),
         &stacked(&[0.0, 1.0, 2.0], s),
         &sweep::LoftMatch::InOrder,
         2,
@@ -141,7 +129,7 @@ fn strip_unit() -> Option<f64> {
         &format!("the strip {s:e} m across"),
         s,
         loft_body::<f64>(
-            &strip_sections(s, 0.1 * s, false),
+            &moving_strip_sections(s, 0.1 * s, false),
             &stacked(&[0.0, 1.0], s),
             &sweep::LoftMatch::InOrder,
             1,
@@ -166,7 +154,7 @@ fn strip_unit() -> Option<f64> {
 /// these rows read the refusal of.
 fn strip_loft(s: f64, delta: f64, reversed: bool) -> Option<Body<f64>> {
     sweep::test_support::loft_body_construction::<f64>(
-        &strip_sections(s, delta, reversed),
+        &moving_strip_sections(s, delta, reversed),
         &stacked(&[0.0, 1.0], s),
         &sweep::LoftMatch::InOrder,
         1,
@@ -598,7 +586,7 @@ fn the_sign_walks_narrower_bracket_holds_the_closed_form() {
 /// solid that shares a body with one at the origin without touching it.
 fn strip_loft_at(s: f64, delta: f64, dx: f64) -> Body<f64> {
     loft_body::<f64>(
-        &strip_sections(s, delta, false),
+        &moving_strip_sections(s, delta, false),
         &[0.0, 1.0]
             .map(|h| profile::SketchPlane::xy_at(geom_core::Point3::new(dx * s, 0.0, h * s))),
         &sweep::LoftMatch::InOrder,
@@ -701,7 +689,7 @@ fn a_claim_refines_a_quadrature_face_and_settles_or_is_undetermined() {
     let tol = Tol::witness();
     let s = 1.0e7 * tol.get().eps;
     let body = loft_body::<f64>(
-        &strip_sections(s, s, false),
+        &moving_strip_sections(s, s, false),
         &stacked(&[0.0, 1.0], s),
         &sweep::LoftMatch::InOrder,
         1,

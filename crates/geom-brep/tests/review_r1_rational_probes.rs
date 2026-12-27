@@ -818,8 +818,8 @@ fn probe_half_cylinder_interior_knot() {
         Some(2.0 * PI),
         Some(2.0 * PI),
     );
-    // Its exact-v arm reaches 4.27e-10 m at the budget, under the
-    // tightest row's 1.024e-9 m target, so it certifies on every row.
+    // Its weights stand still along `v`, so it is read once along its
+    // strips, to its rounding, and certifies on every row.
     assert_eq!(posture, Posture::Certified, "half-cylinder-2span");
 }
 

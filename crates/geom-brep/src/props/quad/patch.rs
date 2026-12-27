@@ -822,7 +822,7 @@ mod tests {
     }
 
     /// The quarter cylinder `x² + y² = 1`, `0 ≤ z ≤ 2` as ONE rational
-    /// Bézier span by one linear span: the exact-v arm, one v span.
+    /// Bézier span by one linear span: one strip.
     fn one_span_quarter_cylinder() -> (KnotVector, KnotVector, Vec<RVec3>, Vec<f64>) {
         let kv_u = KnotVector::unit_segment(const { core::num::NonZeroUsize::new(2).unwrap() });
         let kv_v = KnotVector::unit_segment(core::num::NonZeroUsize::MIN);
@@ -870,5 +870,62 @@ mod tests {
             (LaneEnd::Wall, 7, 8),
             "{rounds:?}"
         );
+    }
+
+    /// **What the trim stands off the rectangle is charged however the wall is
+    /// read**: the quarter cylinder, along its strips as it is stated and in
+    /// rounds with one weight a rounding off its row, whose boundary encloses
+    /// `defect` more or less than the rectangle. The area is that much wider to
+    /// each side, and the flux by that much of the farthest point's distance
+    /// from the origin, `√5`: read by whole rounds, and by cells and what they
+    /// leave. Red where either pad is dropped on either reading.
+    #[test]
+    fn a_boundary_off_the_rectangle_is_charged_on_strips_and_in_rounds() {
+        let (ku, kv, net, still) = one_span_quarter_cylinder();
+        let mut moving = still.clone();
+        moving[2] = moving[2].next_up();
+        let perimeter = 2.0f64.mul_add(2.0, core::f64::consts::PI);
+        let (rect, band) = ((0.0, 1.0, 0.0, 1.0), Band::linear(Tol::witness()).unwrap());
+        let read = |w: &[f64], defect: f64| {
+            let net = patch(&ku, &kv, &net, w);
+            let window = RoundWindow {
+                first: 0,
+                last: 0,
+                budget: CALIBRATING_FACE_WORK,
+            };
+            let whole = nurbs_patch_face_rounds::<f64>(
+                &net,
+                rect,
+                perimeter,
+                defect,
+                band,
+                window,
+                &mut |_, _| Ok(false),
+            )
+            .unwrap()
+            .bounds;
+            let first = CellRounds::Every(0);
+            let cells =
+                nurbs_patch_face_cells::<f64>(&net, rect, perimeter, defect, band, first).unwrap();
+            let by_cells = (cells.cells.iter().flatten()).fold(cells.rest, |sum, c| sum + c.flux);
+            [
+                whole.flux.width(),
+                by_cells.width(),
+                whole.area.width(),
+                cells.area.unwrap().width(),
+            ]
+        };
+        let defect = 1e-3;
+        for (what, w) in [("still", &still), ("moving", &moving)] {
+            let (at_none, at_some) = (read(w, 0.0), read(w, defect));
+            let far = 5.0f64.sqrt();
+            for ((none, some), reach) in at_none.iter().zip(at_some).zip([far, far, 1.0, 1.0]) {
+                let grown = some - none;
+                assert!(
+                    grown >= 2.0 * defect * reach * (1.0 - 1e-9),
+                    "{what}: {at_none:?} grew to {at_some:?}"
+                );
+            }
+        }
     }
 }

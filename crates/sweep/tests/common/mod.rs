@@ -941,6 +941,32 @@ pub fn bowed_strip_section(s: f64, delta: f64, reversed: bool, b: f64) -> Sectio
     ])]
 }
 
+/// The bulge that [`moving_arc_sections`] and [`moving_strip_sections`]
+/// change to: other than the quarter circle's beside it.
+const OTHER_BULGE: f64 = 0.3;
+
+/// Three [`arc_section`]s to loft, the middle one's arc flatter, so that its
+/// wall's weights move along `v` and its measure takes rounds. A wall of
+/// weights along `u` alone is read once, to its rounding, and shows nothing of
+/// a walk.
+pub fn moving_arc_sections(s: f64) -> [Section; 3] {
+    [
+        arc_section(s),
+        bulged_section(s, OTHER_BULGE),
+        arc_section(s),
+    ]
+}
+
+/// The two ends of a [`strip_section`]'s loft whose walls take rounds, the
+/// far end's bows flatter: its volume is `2·s·delta` by its height
+/// ([`bowed_strip_section`]).
+pub fn moving_strip_sections(s: f64, delta: f64, reversed: bool) -> [Section; 2] {
+    [
+        strip_section(s, delta, reversed),
+        bowed_strip_section(s, delta, reversed, OTHER_BULGE),
+    ]
+}
+
 /// Loft placements: the given heights, each scaled by `s`, as pure
 /// `+z` translations — the stacking that makes a loft of identical
 /// sections reproduce the EXTRUSION of that section exactly.
