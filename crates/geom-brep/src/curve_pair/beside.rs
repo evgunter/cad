@@ -146,7 +146,11 @@ pub(super) fn parted_past_ends<T: geom::StoresFoot>(
     band: Band,
 ) -> bool {
     if ends.is_empty() {
-        return stand_apart(a, b, plane, visits, band);
+        let ends_near = |a: &Span<'_, T>, b| {
+            let (p, q) = a.end_points();
+            [p, q].into_iter().any(|p| in_reach(b, p, band))
+        };
+        return !ends_near(a, b) && !ends_near(b, a) && stand_apart(a, b, plane, visits, band);
     }
     let own_ends_clear =
         |a: &Span<'_, T>, b: &Span<'_, T>, on: fn(&(SpanEnd, SpanEnd)) -> SpanEnd| {
@@ -540,6 +544,21 @@ fn point_clear<T: geom::StoresFoot>(b: &Span<'_, T>, q: Point3<T>, by: T, band: 
         }
     });
     matches!(walk, Ok(None))
+}
+
+/// **Whether a point of `b` is certainly no farther from `q` than the band's
+/// escalation**, tried at the one place nearest it on a line or a circle: two
+/// spans of which an end is there are not shown apart, and their nets would take
+/// some two hundred readings to say so. `false` claims nothing.
+fn in_reach<T: geom::StoresFoot>(b: &Span<'_, T>, q: Point3<T>, band: Band) -> bool {
+    let ((t0, t1), carrier) = (b.params(), b.carrier());
+    let geom::Nearest::At(foot) = carrier.nearest(q, geom::mid_param(t0, t1)) else {
+        return false;
+    };
+    (carrier.eval(foot.max(t0).min(t1)) - q)
+        .norm()
+        .structure_ends()
+        .is_some_and(|off| off.hi() <= band.escalate())
 }
 
 /// The most metres a point of the run `(l, r)` of `span` lies from its
