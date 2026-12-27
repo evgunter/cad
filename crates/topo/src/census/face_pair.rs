@@ -48,9 +48,8 @@ use crate::entity::FaceKey;
 /// in-plane gaps less each face's [`crate::boxes::sweep_pad`]. Each
 /// clears only where it is decided definitely positive at this lane's
 /// scalar, and each cover holds its face's locus, so any one of them
-/// proves the loci disjoint, whatever the ones before it said. So they are
-/// attempts at one question ([`crate::separating::SeparatingRead::Apart`]), and
-/// the record holds its answer and not which of them gave it. A direction
+/// proves the loci disjoint, whatever the ones before it said, and they are
+/// attempts at one question ([`crate::separating::any_parts`]). A direction
 /// is only aimed along: one that its reading leaves undecided is not tried, which
 /// can lose a proof and turns no answer. Every reading is of the two faces alone, so
 /// the verdict does not depend on how the pair is turned. A face with no
@@ -265,23 +264,20 @@ fn parted_allowing<T: geom_brep::ScalarLanes>(
     (pad, allowed): (f64, BandWidth),
     band: Band,
 ) -> Option<bool> {
-    use crate::separating::{Item, SeparatingRead, apart, parted_by, planar_axis};
-    use geom_core::k_stats::{AttemptEnd, Ended, Unanswered, answered, read_in_turn};
-    /// One reading of the pair. The first and the third only propose
-    /// directions; each of the others is a proof by itself.
-    enum Stage {
-        Normals,
+    use crate::separating::{Item, any_parts, apart, parted_by, planar_axis};
+    use core::cell::LazyCell;
+    use geom_core::k_stats::{Undecided, step, undecided_in};
+    /// One proof that the pair is apart.
+    enum Test {
         Plain,
-        Aims,
         Aimed,
         Depth,
         Plane,
     }
     let (xi, yi) = ((x, Item::Face(fa)), (y, Item::Face(fb)));
-    let mut dirs = Vec::new();
     let kind = |body: &Body<T>, f| body.proven_face(f).surface().ok().map(geom::Surface::kind);
     // The aimed cover differs from the plain one only where an aim
-    // narrows it, so the directions the first read tried are read again
+    // narrows it, so the directions the first test tried are read again
     // only where it narrows one of the two.
     let narrows = |body: &Body<T>, f| {
         let view = body.proven_face(f);
@@ -294,83 +290,72 @@ fn parted_allowing<T: geom_brep::ScalarLanes>(
         crate::cover::face_cover_toward(body, f, band, aim).ok()
     };
     let (of_x, of_y) = (|aim| toward(x, fa, aim), |aim| toward(y, fb, aim));
-    // One question, each stage an attempt at it: one that shows the pair apart
-    // answers for every member, and what the stages ahead of it found or left
-    // undecided, at some member or over a box, is on no record.
-    let mut reads = None;
-    let mut proposed = Vec::new();
-    // What each stage read: `None` where it refused.
-    let (mut along, mut within) = (Some(false), Some(false));
-    let stages = [
-        Stage::Normals,
-        Stage::Plain,
-        Stage::Aims,
-        Stage::Aimed,
-        Stage::Depth,
-        Stage::Plane,
-    ];
-    let read = read_in_turn(SeparatingRead::Apart, stages, |stage| {
-        let parts = match stage {
-            // A direction left undecided is one not tried.
-            Stage::Normals => {
-                let own = [(x, fa), (y, fb)].into_iter();
-                dirs.extend(own.filter_map(|(body, f)| planar_axis(body, f, band)));
-                dirs.extend_from_slice(axes);
-                false
+    // What a test aims along is made off the record, once, where it is first
+    // asked for. What the making leaves undecided stands beside a test that
+    // fails without it.
+    let proposals = || {
+        let own = [(x, fa), (y, fb)].into_iter();
+        let mut dirs: Vec<_> = own
+            .filter_map(|(body, f)| planar_axis(body, f, band))
+            .collect();
+        dirs.extend_from_slice(axes);
+        dirs
+    };
+    let why = "a direction proposes, and the gap along it is the proof; one left undecided stands \
+               beside the test that lacked it";
+    let normals = LazyCell::new(|| step(why, || undecided_in(proposals), |_| true));
+    // Both faces are read once for their depths, which aim the offset
+    // directions and bound the depth gap.
+    let aims = LazyCell::new(|| {
+        let read = || {
+            let reads = depth_gap::face_read(x, fa, band).zip(depth_gap::face_read(y, fb, band));
+            let aims = (reads.as_ref()).map(|(rx, ry)| depth_gap::proposed(rx, ry, band));
+            (reads, aims.unwrap_or_default())
+        };
+        step(why, || undecided_in(read), |_| true)
+    });
+    let tests = [Test::Plain, Test::Aimed, Test::Depth, Test::Plane];
+    any_parts(tests, |test| {
+        let (parts, lacked): (Option<bool>, Option<&Undecided>) = match test {
+            Test::Plain => {
+                let (dirs, lacked) = &*normals;
+                (Some(apart(xi, yi, dirs, pad, band)), lacked.as_ref())
             }
-            Stage::Plain => apart(xi, yi, &dirs, pad, band),
-            // Both faces are read once for their depths, which aim the offset
-            // directions and bound the depth gap. As the normals.
-            Stage::Aims => {
-                reads = depth_gap::face_read(x, fa, band).zip(depth_gap::face_read(y, fb, band));
-                if let Some((rx, ry)) = &reads {
-                    proposed = depth_gap::proposed(rx, ry, band);
+            Test::Aimed => {
+                let ((_, aims), lacked) = &*aims;
+                let mut dirs = Vec::new();
+                if narrows(x, fa) || narrows(y, fb) {
+                    dirs.extend_from_slice(&normals.0);
                 }
-                false
+                dirs.extend_from_slice(aims);
+                // A face with no cover is the depth's to name.
+                let parts = parted_by(xi, yi, &dirs, pad, band, (&of_x, &of_y));
+                (Some(parts == Some(true)), lacked.as_ref())
             }
-            Stage::Aimed => {
-                if !narrows(x, fa) && !narrows(y, fb) {
-                    dirs.clear();
-                }
-                dirs.extend(proposed.iter().copied());
-                along = parted_by(xi, yi, &dirs, pad, band, (&of_x, &of_y));
-                along == Some(true)
+            Test::Depth => {
+                let ((reads, _), _) = &*aims;
+                let parts = reads.as_ref().map(|(rx, ry)| {
+                    depth_gap::apart_in_depth((x, fa, rx), (y, fb, ry), allowed, band)
+                });
+                (parts, None)
             }
-            // A face with no cover was read along no direction.
-            Stage::Depth => reads.as_ref().is_some_and(|(rx, ry)| {
-                depth_gap::apart_in_depth((x, fa, rx), (y, fb, ry), allowed, band)
-            }),
-            Stage::Plane => {
-                if reads.is_some() && planar(x, fa) && planar(y, fb) {
-                    within = in_plane::apart_in_plane((x, fa), (y, fb), &proposed, band);
-                }
-                within == Some(true)
+            Test::Plane => {
+                let ((reads, aims), _) = &*aims;
+                let parts = if reads.is_some() && planar(x, fa) && planar(y, fb) {
+                    in_plane::apart_in_plane((x, fa), (y, fb), aims, band)
+                } else {
+                    Some(false)
+                };
+                (parts, None)
             }
         };
-        Ok::<_, core::convert::Infallible>(if parts {
-            Ok(geom_core::Sign::Positive)
-        } else {
-            Err(Ended {
-                ending: AttemptEnd::Unread,
-                report: (),
-            })
-        })
-    });
-    // Neither reading parts the two: refused where either was.
-    let left = reads.as_ref().and(along).and(within);
-    match read {
-        Ok(Ok(_)) => Some(true),
-        // reader_door: door — the question's own escalation is on the record, and the caller reads the pair on
-        Ok(Err(Unanswered::Escalated { .. })) => left,
-        // reader_door: door — nothing parts the two: that answer is recorded here, unless a reading refused, which is no answer
-        Ok(Err(Unanswered::Unrecorded { .. })) => {
-            if left.is_some() {
-                answered(SeparatingRead::Apart, geom_core::Sign::Negative);
-            }
-            left
+        if parts != Some(true)
+            && let Some(lacked) = lacked
+        {
+            lacked.stand();
         }
-        Err(never) => match never {},
-    }
+        parts
+    })
 }
 
 #[cfg(test)]

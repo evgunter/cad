@@ -3912,7 +3912,8 @@ Notes (verified honest, kept for the design conversation):
 
   **Kind: search.** The aim only proposes a direction. The gap along it is
   decided on its own for every member, whichever segment that member would
-  have aimed at. What the record says beside it, `DepthGapRead::Toward`, is
+  have aimed at. What it leaves undecided, `DepthGapRead::Toward`, stands only
+  where no test parts the pair, and is
   asked of every distance as one question and not of the kept one's, so it
   is true of the member's own nearest segment too.
 

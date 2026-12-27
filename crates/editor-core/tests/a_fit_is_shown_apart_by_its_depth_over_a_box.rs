@@ -121,9 +121,8 @@ fn a_pin_that_slides_across_a_bore_leaves_no_pair_of_walls_open() {
 }
 
 /// **A revolved pin half a millimetre under its bore certifies in one leaf
-/// where the bore moves by a thousandth of itself**, the pin with it. It came
-/// with the merges of late December 2026 (PRs 11247, 11734, 11746 and 11768 among
-/// them); before, it took two. Red if a pair of its walls is left open again.
+/// where the bore moves by a thousandth of itself**, the pin with it. Red where
+/// a pair of its walls is left open.
 #[test]
 fn a_revolved_clearance_fit_certifies_in_one_leaf() {
     let doc = pin_in_bore::taken(5e-4);
