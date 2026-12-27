@@ -1,0 +1,12 @@
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 3937 filtered out; finished in 5.69s
+== none
+2577 long poly
+2629 long poly f OUTSIDE
+2595 long rat
+81 long rat f OUTSIDE
+4500 ulp poly
+6489 ulp poly f OUTSIDE
+4500 ulp rat
+2971 ulp rat f OUTSIDE
+{'f': (0.00022218622815426195, 'ulp rat', 6, [0.1680629971226853, 0.16806299712268533], [0.1690516446650823, 0.16905164744769635], 0.16908921674293034, 0.16908921674298602), 'i': (0,)}
+ulp rel excess width median/90/max 1.4646607479955434e-14 1.0681680298051123e-09 0.32047750944793635

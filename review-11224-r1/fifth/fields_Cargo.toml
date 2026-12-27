@@ -1,0 +1,11 @@
+[package]
+name = "fields"
+version = "0.0.0"
+edition = "2024"
+[workspace]
+[dependencies]
+geom-core = { path = "../h5/crates/geom-core", features=["test-support"] }
+geom = { path = "../h5/crates/geom", features=["test-support"] }
+geom-brep = { path = "../h5/crates/geom-brep" }
+[profile.release]
+opt-level = 1

@@ -1,0 +1,30 @@
+('0', '1e-3', '0.1') {'n': 100, 'ok/ok': 65, 'both refuse': 35}
+   carrier off eps: with 29.030 without 29.030 | >1eps with 22 without 50 | spans 333 vs 240 | time 15.71 vs 15.25, pass 0.031 | worst gap 0.058 vs 16.953
+('0', '1e-3', '1.0') {'n': 100, 'ok/ok': 62, 'both refuse': 38}
+   carrier off eps: with 0.743 without 8.597 | >1eps with 0 without 30 | spans 1171 vs 897 | time 26.25 vs 25.06, pass 0.070 | worst gap 0.051 vs 8.443
+('0', '1e-6', '0.1') {'n': 100, 'ok/ok': 100}
+   carrier off eps: with 0.035 without 294.552 | >1eps with 0 without 61 | spans 2523 vs 2559 | time 32.29 vs 30.76, pass 0.302 | worst gap 0.057 vs 286.696
+('0', '1e-6', '1.0') {'n': 100, 'ok/ok': 100}
+   carrier off eps: with 0.045 without 73.293 | >1eps with 0 without 50 | spans 5233 vs 5653 | time 48.70 vs 50.91, pass 0.485 | worst gap 0.116 vs 72.553
+('0', '1e-9', '0.1') {'n': 100, 'ok/ok': 100}
+   carrier off eps: with 0.053 without 102.784 | >1eps with 0 without 61 | spans 7449 vs 9755 | time 48.14 vs 45.00, pass 1.775 | worst gap 0.126 vs 107.906
+('0', '1e-9', '1.0') {'n': 100, 'ok/ok': 100}
+   carrier off eps: with 0.044 without 84.626 | >1eps with 0 without 54 | spans 15202 vs 18543 | time 87.65 vs 82.66, pass 3.449 | worst gap 0.203 vs 83.063
+('1', '1e-3', '0.1') {'n': 100, 'both refuse': 42, 'ok/ok': 58}
+   carrier off eps: with 0.862 without 7.068 | >1eps with 0 without 15 | spans 1052 vs 799 | time 23.66 vs 20.51, pass 0.064 | worst gap 0.031 vs 6.908
+('1', '1e-3', '1.0') {'n': 100, 'ok/ok': 58, 'both refuse': 42}
+   carrier off eps: with 0.862 without 7.068 | >1eps with 0 without 15 | spans 1052 vs 799 | time 22.99 vs 22.50, pass 0.061 | worst gap 0.031 vs 6.908
+('1', '1e-6', '0.1') {'n': 100, 'ok/ok': 100}
+   carrier off eps: with 0.032 without 71.579 | >1eps with 0 without 48 | spans 5161 vs 5737 | time 47.83 vs 46.79, pass 0.492 | worst gap 0.050 vs 71.480
+('1', '1e-6', '1.0') {'n': 100, 'ok/ok': 100}
+   carrier off eps: with 0.032 without 71.579 | >1eps with 0 without 48 | spans 5161 vs 5737 | time 46.25 vs 46.04, pass 0.490 | worst gap 0.050 vs 71.480
+('1', '1e-9', '0.1') {'n': 100, 'ok/ok': 100}
+   carrier off eps: with 0.057 without 94.217 | >1eps with 0 without 56 | spans 14953 vs 18131 | time 81.61 vs 76.38, pass 3.519 | worst gap 0.077 vs 93.825
+('1', '1e-9', '1.0') {'n': 100, 'ok/ok': 100}
+   carrier off eps: with 0.057 without 94.217 | >1eps with 0 without 56 | spans 14953 vs 18131 | time 81.43 vs 73.19, pass 3.508 | worst gap 0.077 vs 93.825
+('4', '1e-3', '1.0') {'n': 100, 'both refuse': 55, 'ok/ok': 45}
+   carrier off eps: with 0.331 without 6.307 | >1eps with 0 without 13 | spans 1226 vs 985 | time 46.47 vs 48.83, pass 0.064 | worst gap 0.032 vs 8.025
+('4', '1e-6', '1.0') {'n': 100, 'ok/ok': 100}
+   carrier off eps: with 0.072 without 76.813 | >1eps with 0 without 54 | spans 8168 vs 8533 | time 118.17 vs 118.04, pass 0.848 | worst gap 0.148 vs 76.780
+('4', '1e-9', '1.0') {'n': 100, 'ok/ok': 100}
+   carrier off eps: with 0.030 without 189.104 | >1eps with 0 without 56 | spans 22181 vs 26769 | time 175.95 vs 169.55, pass 5.284 | worst gap 0.037 vs 188.289

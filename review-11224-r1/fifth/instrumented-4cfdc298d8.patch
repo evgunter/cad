@@ -1,0 +1,308 @@
+diff --git a/crates/geom-brep/src/lib.rs b/crates/geom-brep/src/lib.rs
+index e27d52606..2a7435e7f 100644
+--- a/crates/geom-brep/src/lib.rs
++++ b/crates/geom-brep/src/lib.rs
+@@ -447,3 +447,12 @@ pub use within_band::WithinBandRead;
+ pub use within_band::{
+     BandReading, BandRefusal, Reader, ScalarLanes, ValueLanes, distance_within, edge_operand,
+ };
++
++pub(crate) fn r1m(name: &str) -> bool {
++    static ON: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
++    ON.get_or_init(|| std::env::var("R1M").ok()).as_deref() == Some(name)
++}
++pub(crate) fn r1c() -> bool {
++    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    *ON.get_or_init(|| std::env::var("R1C").is_ok())
++}
+diff --git a/crates/geom-brep/src/pcurve_cache/projected.rs b/crates/geom-brep/src/pcurve_cache/projected.rs
+index dc7e58a81..8cf59379b 100644
+--- a/crates/geom-brep/src/pcurve_cache/projected.rs
++++ b/crates/geom-brep/src/pcurve_cache/projected.rs
+@@ -1255,12 +1255,10 @@ fn net_controls_over<T: SpanLocate, const N: usize>(
+     range: ParamRange,
+     homogeneous: impl Fn(usize) -> [T; N],
+ ) -> Option<Vec<[T; N]>> {
+-    Some(
+-        net_stretches_over(knots, range, homogeneous)?
+-            .into_iter()
+-            .flat_map(|stretch| stretch.controls)
+-            .collect(),
+-    )
++    LAZY.with(|l| l.set(crate::r1m("lazy")));
++    let got = net_stretches_over(knots, range, homogeneous);
++    LAZY.with(|l| l.set(false));
++    Some(got?.into_iter().flat_map(|stretch| stretch.controls).collect())
+ }
+ 
+ /// One Bézier stretch of a net ([`net_stretches_over`]).
+@@ -1312,7 +1310,7 @@ pub(super) fn net_stretches_over<T: SpanLocate, const N: usize>(
+         out.push(Stretch {
+             controls: controls_over(ends, held_ends),
+             ends: held_ends,
+-            whole: (ends != of).then(|| controls_over(of, held_of)),
++            whole: (ends != of && !LAZY.with(|l| l.get())).then(|| controls_over(of, held_of)),
+             span: held_of,
+         });
+     }
+@@ -5709,3 +5707,5 @@ mod old_formula_rows;
+ #[cfg(test)]
+ #[allow(clippy::expect_used)]
+ mod sweep_rows;
++
++thread_local! { static LAZY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
+diff --git a/crates/geom-brep/src/pcurve_cache/rate.rs b/crates/geom-brep/src/pcurve_cache/rate.rs
+index 329a5257f..556d30b3e 100644
+--- a/crates/geom-brep/src/pcurve_cache/rate.rs
++++ b/crates/geom-brep/src/pcurve_cache/rate.rs
+@@ -581,8 +581,9 @@ pub(super) fn net_rate<T: SpanLocate, const N: usize>(
+ fn stretch_rates<T: SpanLocate, const N: usize>(
+     stretch: &super::projected::Stretch<T, N>,
+ ) -> Option<Vec<[T; N]>> {
+-    let whole = stretch.whole.as_ref().unwrap_or(&stretch.controls);
+-    let (k0, k1) = stretch.span;
++    let old = crate::r1m("rate_old");
++    let whole = if old { &stretch.controls } else { stretch.whole.as_ref().unwrap_or(&stretch.controls) };
++    let (k0, k1) = if old { stretch.ends } else { stretch.span };
+     let width = k1 - k0;
+     if whole.len() < 2 || !positive(width) {
+         return None;
+@@ -592,7 +593,7 @@ fn stretch_rates<T: SpanLocate, const N: usize>(
+         .windows(2)
+         .map(|c| core::array::from_fn(|k| (c[1][k] - c[0][k]) * p / width))
+         .collect();
+-    if stretch.whole.is_none() {
++    if stretch.whole.is_none() || old || crate::r1m("rate_uncut") {
+         return Some(rates);
+     }
+     let place = |t: T| (t - k0) / width;
+@@ -602,7 +603,7 @@ fn stretch_rates<T: SpanLocate, const N: usize>(
+     let cut = |i: usize| {
+         let mut row = rates.clone();
+         for level in 0..degree {
+-            let s = if level < degree - i { from } else { to };
++            let s = if level < degree - i && !crate::r1m("rate_end") { from } else { to };
+             row = row
+                 .windows(2)
+                 .map(|c| core::array::from_fn(|k| c[0][k] * (T::one() - s) + c[1][k] * s))
+diff --git a/crates/geom-brep/src/pcurve_cache/rate_rows.rs b/crates/geom-brep/src/pcurve_cache/rate_rows.rs
+index 4a65519f9..53d81d365 100644
+--- a/crates/geom-brep/src/pcurve_cache/rate_rows.rs
++++ b/crates/geom-brep/src/pcurve_cache/rate_rows.rs
+@@ -1585,3 +1585,56 @@ fn a_swung_straight_channels_box_reads_a_slope_between_its_sides() {
+     }
+     assert!(corners > 32, "{corners} ends turn a corner");
+ }
++
++/// Random nets and stretches, dumped for an exact reader.
++#[test]
++fn r1_rates_dumped() {
++    let mut z = 0x5DEE_CE66_D1CE_4E5Bu64;
++    let mut next = || { z ^= z << 13; z ^= z >> 7; z ^= z << 17; (z >> 11) as f64 / (1u64 << 53) as f64 };
++    let mut out = String::new();
++    for case in 0..1500usize {
++        let deg = 1 + case % 6;
++        let mut inner = vec![];
++        let mut t = 0.0;
++        let grid = case % 4 == 0;
++        for _ in 0..(next() * 6.0) as usize {
++            t += if grid { 0.125 } else if next() < 0.15 { 1e-7 } else { 0.05 + next() };
++            let m = if next() < 0.35 { 1 + (next() * deg as f64) as usize } else { 1 };
++            inner.push((t, m.min(deg)));
++        }
++        let top = t + if grid { 0.125 } else { 0.05 + next() };
++        // A domain that is not at zero, a third of the time.
++        let shift = if case % 3 == 0 { 100.0 * next() } else { 0.0 };
++        let mut knots = vec![shift; deg + 1];
++        for &(t, m) in &inner { knots.extend(core::iter::repeat_n(shift + t, m)); }
++        knots.extend(core::iter::repeat_n(shift + top, deg + 1));
++        let n = knots.len() - deg - 1;
++        let far = if case % 5 == 0 { 1e4 } else { 0.0 };
++        let pts: Vec<_> = (0..n).map(|_| Point2::new(far + next(), next())).collect();
++        let ws: Vec<f64> = (0..n).map(|_| if case % 2 == 0 { 1.0 } else { 10f64.powf(3.0 * next() - 1.5) }).collect();
++        let Ok(kv) = KnotVector::clamped(knots.clone(), deg) else { continue };
++        let net = geom::NurbsCurve2::<f64>::new(kv, pts.clone(), ws.clone()).unwrap();
++        let image = Pcurve::General(Arc::new(net));
++        let wide = image.fixture_at(geom_core::lift::Stated(Interval::from_f64));
++        let (lo, hi) = (knots[0], knots[knots.len() - 1]);
++        let mut breaks = knots.clone(); breaks.dedup();
++        let b = breaks[(next() * breaks.len() as f64) as usize];
++        let (x, y) = (lo + (hi - lo) * next(), lo + (hi - lo) * next());
++        let ulps = |t: f64, k: u32| (0..k).fold(t, |t, _| t.next_up());
++        let down = |t: f64, k: u32| (0..k).fold(t, |t, _| t.next_down());
++        for (a, c) in [
++            (x.min(y), x.max(y)), (lo, hi), (down(b, 1), ulps(b, 1)), (b, ulps(b, 1)), (down(b, 1), b),
++            (down(b, 3), b + 1e-3), (b - 1e-3, ulps(b, 2)), (x, ulps(x, 1)), (lo, ulps(lo, 1)), (down(hi, 1), hi),
++        ] {
++            let (a, c) = (a.max(lo), c.min(hi));
++            if a >= c { continue; }
++            let f = image.rate_box(a, c);
++            let i = wide.rate_box(Interval::from_bounds(a, a), Interval::from_bounds(c, c));
++            let (Ok(f), Ok(i)) = (&f, &i) else { out += &format!("X {deg} {a:e} {c:e} {f:?} {i:?}\n").replace("\n\n", "\n"); continue };
++            let j = |v: &[f64]| v.iter().map(|x| format!("{:x}", x.to_bits())).collect::<Vec<_>>().join(",");
++            out += &format!("R {deg} {} {} {} {} {} {} {}\n", j(&knots), j(&pts.iter().map(|p| p.x).collect::<Vec<_>>()), j(&pts.iter().map(|p| p.y).collect::<Vec<_>>()), j(&ws), j(&[a, c]),
++                j(&[f.u_min, f.u_max, f.v_min, f.v_max]), j(&[i.u_min.lo(), i.u_max.hi(), i.v_min.lo(), i.v_max.hi()]));
++        }
++    }
++    std::fs::write(std::env::var("R1OUT").unwrap_or("/tmp/claude-0/rates.txt".into()), out).unwrap();
++}
+diff --git a/crates/geom-brep/src/ssi/refine.rs b/crates/geom-brep/src/ssi/refine.rs
+index c6ce19762..f9453d907 100644
+--- a/crates/geom-brep/src/ssi/refine.rs
++++ b/crates/geom-brep/src/ssi/refine.rs
+@@ -269,7 +269,10 @@ where
+ {
+     let Marched { states, end } = marched;
+     let states = fit_minimum(sys, states, ctx, band)?;
+-    let states = sampled_between(sys, states, end, ctx, band)?;
++    let before = states.len();
++    let clock = std::time::Instant::now();
++    let states = if crate::r1m("samp_off") { states } else { sampled_between(sys, states, end, ctx, band)? };
++    if crate::r1c() { r1_between(sys, &states, before, clock.elapsed().as_secs_f64(), end, ctx, band); }
+     refine_from(
+         sys,
+         (Marched { states, end }, fit::first_breaks(end)),
+@@ -723,7 +726,7 @@ where
+     if let BranchEnd::Node { from, to } = end {
+         let last = gaps.len() - 1;
+         for (tip, i) in [(from, 0), (to, last)] {
+-            if matches!(tip, BranchTip::Node(_)) {
++            if matches!(tip, BranchTip::Node(_)) && !crate::r1m("no_node") {
+                 gaps[i].mid = Some(None);
+             }
+         }
+@@ -743,7 +746,7 @@ where
+                 let off = followed.off_in_gap(i, sys.point(&mid));
+                 let falls = off <= 0.5 * gap.least;
+                 let halve = off > SSI_STEP_DEVIATION * band.zero()
+-                    && (falls || !gap.idle || off > band.zero());
++                    && (falls || (!gap.idle && !crate::r1m("no_pass")) || off > band.zero() && !crate::r1m("no_past_eps") || crate::r1m("no_idle"));
+                 halve.then_some((mid, off, falls))
+             });
+             if let Some((mid, off, falls)) = halved {
+@@ -759,13 +762,47 @@ where
+             }
+         }
+         finer.extend(states.last().copied());
+-        if finer.len() == states.len() || finer.len() - 1 > ctx.max_steps {
++        if finer.len() == states.len() || (finer.len() - 1 > ctx.max_steps && !crate::r1m("no_budget")) {
+             return Ok(states);
+         }
+         (states, gaps) = (finer, next);
+     }
+ }
+ 
++/// Every gap read at fifteen places, not its middle alone.
++fn r1_between<const M: usize, const N: usize, S>(sys: &S, states: &[[f64; N]], before: usize, secs: f64, end: BranchEnd, ctx: &MarchContext<N>, band: Band)
++where
++    S: LocalSystem<M, N> + TransversalityData<N>,
++{
++    let Ok(followed) = fit::Followed::of(sys, states, end) else { return };
++    let eps = band.zero();
++    let n = states.len() - 1;
++    let (mut worst, mut mid, mut at, mut unsettled, mut share) = (0.0f64, 0.0f64, 0usize, 0usize, 0usize);
++    for (i, w) in states.windows(2).enumerate() {
++        let node = matches!(end, BranchEnd::Node { from, to } if (i == 0 && matches!(from, BranchTip::Node(_))) || (i == n - 1 && matches!(to, BranchTip::Node(_))));
++        if node { continue; }
++        let read = |k: u32| {
++            let s = f64::from(k) / 16.0;
++            let x: [f64; N] = core::array::from_fn(|c| w[0][c] + (w[1][c] - w[0][c]) * s);
++            let r = newton_refine(sys, x, ctx.tol).ok()?;
++            let (a, b, p) = (sys.point(&w[0]), sys.point(&w[1]), sys.point(&r.state));
++            // Another branch, or past the gap: not this gap's.
++            let near = p.distance(sys.point(&x)) < 0.5 * a.distance(b) && (p - a).dot(b - a) > 0.0 && (p - b).dot(a - b) > 0.0;
++            near.then(|| followed.off_in_gap(i, p))
++        };
++        let m = read(8);
++        if m.is_none() { unsettled += 1; }
++        let top = (1..16).filter_map(read).fold(0.0, f64::max);
++        if top > SSI_STEP_DEVIATION * eps { share += 1; }
++        if top > worst { (worst, mid, at) = (top, m.unwrap_or(f64::NAN), i); }
++    }
++    let asked = match halve(sys, &states[at], &states[at + 1], ctx, band) { Halving::Settled(_) => "settled", Halving::InBand(_) => "in band", Halving::Unsettled(_) => "unsettled", Halving::Tangent(_) => "tangent", Halving::OffDomain => "off domain" };
++    let lengths: Vec<f64> = states.windows(2).map(|w| sys.point(&w[0]).distance(sys.point(&w[1]))).collect();
++    eprintln!("R1T {} | max_steps {} worst gap's length {:.3e}, halve {asked}; the gaps' lengths near it {:?}", std::thread::current().name().unwrap_or(""), ctx.max_steps, lengths[at], &lengths[at.saturating_sub(3)..(at + 4).min(n)]);
++    let kind = match end { BranchEnd::Closed => "closed", BranchEnd::Cut => "cut", BranchEnd::Node { .. } => "node", _ => "rim" };
++    eprintln!("R1S N{N} {kind} samples {before} -> {} in {secs:.4}s worst {:.3} eps, its middle {:.3} eps, gap {at}/{n}; gaps past the share {share}, unsettled {unsettled}", states.len(), worst / eps, mid / eps);
++}
++
+ /// A gap's reading kept for [`SsiError::MarchShortOfFit`]: the first
+ /// undecided one, else the first read.
+ fn read_gap(kept: &mut Option<Box<BandVerdict>>, read: &BandVerdict) {
+@@ -1722,4 +1759,76 @@ mod tests {
+             "two states the band apart on the wall's chart: {got:?}"
+         );
+     }
++
++    /// Plane curves `g(x, y) = 0` on `[-1, 1]²`, as `z = a·g` cut by `z = 0`.
++    #[test]
++    fn r1_fields() {
++        use geom_core::spline::KnotVector;
++        let var = |k: &str, d: f64| std::env::var(k).ok().and_then(|v| v.parse::<f64>().ok()).unwrap_or(d);
++        let (kind, eps, from, to) = (var("KIND", 0.0) as usize, var("EPS", 1e-6), var("S0", 0.0) as u64, var("S1", 10.0) as u64);
++        for seed in from..to {
++            let mut z = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ 0x5555_1234;
++            let mut next = || { z ^= z << 13; z ^= z >> 7; z ^= z << 17; (z >> 11) as f64 / (1u64 << 53) as f64 };
++            for _ in 0..5 { next(); }
++            let mut c = [[0.0f64; 8]; 8]; // c[i][j] x^i y^j
++            let a = 10f64.powf(-3.0 * next());
++            match kind {
++                0 => { // an odd graph
++                    c[0][1] = 1.0;
++                    for k in [1, 3, 5, 7] { c[k][0] = 0.5 * (next() - 0.5) * 2.0; }
++                }
++                1 => { // a graph with no symmetry
++                    c[0][1] = 1.0;
++                    for k in 0..8 { c[k][0] = 0.4 * (next() - 0.5) * 2.0; }
++                }
++                2 => { // two branches, a hyperbola's, close
++                    let gap = eps * 10f64.powf(1.0 + 4.0 * next());
++                    c[0][2] = 1.0; c[2][0] = -(0.2 + next()); c[0][0] = -0.25 * gap * gap; c[1][1] = 0.3 * (next() - 0.5);
++                }
++                3 => { // near a cusp: y² = x³ + d
++                    let d = 10f64.powf(-1.0 - 7.0 * next());
++                    c[0][2] = 1.0; c[3][0] = -(0.5 + next()); c[1][0] = 0.3 * (next() - 0.5) * d.cbrt(); c[0][0] = d; 
++                }
++                _ => { // a random quartic
++                    for i in 0..5 { for j in 0..(5 - i) { c[i][j] = 2.0 * next() - 1.0; } }
++                    c[0][0] *= 0.1;
++                }
++            }
++            let g = |x: f64, y: f64| (0..8).map(|i| (0..8).map(|j| c[i][j] * x.powi(i as i32) * y.powi(j as i32)).sum::<f64>()).sum::<f64>();
++            let grad = |x: f64, y: f64| { let h = 1e-6; (((g(x + h, y) - g(x - h, y)) / (2.0 * h)).powi(2) + ((g(x, y + h) - g(x, y - h)) / (2.0 * h)).powi(2)).sqrt() };
++            let deg = |f: &dyn Fn(usize) -> bool| (1..8).rev().find(|&k| f(k)).unwrap_or(1);
++            let (p, q) = (deg(&|i| c[i].iter().any(|v| *v != 0.0)), deg(&|j| c.iter().any(|r| r[j] != 0.0)));
++            let bin = |n: usize, k: usize| (0..k).fold(1.0, |b, i| b * (n - i) as f64 / (i + 1) as f64);
++            // x = 2u − 1: x^k in u's Bernstein basis of degree n.
++            let bern = |n: usize, k: usize, i: usize| -> f64 { (0..=k.min(i)).map(|m| bin(k, m) * 2f64.powi(m as i32) * (-1f64).powi((k - m) as i32) * bin(i, m) / bin(n, m)).sum() };
++            let mut net = vec![];
++            for i in 0..=p { for j in 0..=q {
++                let h: f64 = (0..=p).map(|k| (0..=q).map(|l| c[k][l] * bern(p, k, i) * bern(q, l, j)).sum::<f64>()).sum();
++                net.push(Point3::new(2.0 * i as f64 / p as f64 - 1.0, 2.0 * j as f64 / q as f64 - 1.0, a * h));
++            } }
++            let kv = |n: usize| KnotVector::clamped([vec![0.0; n + 1], vec![1.0; n + 1]].concat(), n).unwrap();
++            let w = vec![1.0; net.len()];
++            let wall = geom::NurbsSurface::new(kv(p), kv(q), net, w).unwrap();
++            let plane = geom::Surface::Plane { frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()) };
++            let dom = crate::ssi::SsiDomain { center: Point3::origin(), half_extent: 3.0, extent: 1.0, floor_scale: 1.0 };
++            let clock = std::time::Instant::now();
++            match crate::ssi::plane_nurbs_ssi(&plane, &wall, dom, Band::new(eps, 10.0 * eps).unwrap()) {
++                Err(e) => eprintln!("R1F {kind} {eps:e} {seed} a {a:.1e} refused {}", e.to_string().chars().take(140).collect::<String>().replace('\n', " ")),
++                Ok(out) => {
++                    let (mut off, mut spans, mut place) = (0.0f64, 0, (0.0, 0.0));
++                    for b in &out.branches {
++                        let net = b.net();
++                        let (s, e) = b.params();
++                        spans += { let mut k = net.knots_f64_interim().knots().to_vec(); k.dedup(); k.len() - 1 };
++                        for k in 0..=4000 {
++                            let p = net.eval(s + (e - s) * f64::from(k) / 4000.0);
++                            let d = g(p.x, p.y).abs() / grad(p.x, p.y).max(1e-300);
++                            if d > off { off = d; place = (p.x, p.y); }
++                        }
++                    }
++                    eprintln!("R1F {kind} {eps:e} {seed} a {a:.1e} ok {} branches {spans} spans off {:.4} eps at ({:.4}, {:.4}) in {:.3}", out.branches.len(), off / eps, place.0, place.1, clock.elapsed().as_secs_f64());
++                }
++            }
++        }
++    }
+ }
