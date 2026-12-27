@@ -461,8 +461,10 @@ the cells it cuts:
 - *A boundary line against a cell's side.* The line is on the side where
   no value of it lies inside the cell and its bound nearest the cell is
   the side. The cell holds none of the face where every value of the
-  line is at or past the cell's far side, away from the face. Where any
-  value may lie inside, it is a line in the cell, read as its enclosure.
+  line is at or past the cell's far side, away from the face, an edge
+  of the line certainly runs beside some of the cell, for longer than
+  a joint concedes, and no line that faces it may stand between the
+  two. Where any value may lie inside, it is a line in the cell, read as its enclosure.
   The walk cuts a cell at a line's near bound, so that all but the
   enclosure itself is read with the line on its side.
 - *A cell at a vertex.* A joint concedes what lies inside its vertex's
@@ -472,7 +474,11 @@ the cells it cuts:
   faces meet in it at most where the joint already concedes that they
   do. Both edges end at the vertex and the partner face holds it, by
   key; the partner's cell is its part at that vertex; and the enclosure
-  holds one vertex's joint, no wider than the joint concedes.
+  holds one vertex's joint, no wider than the joint concedes. A corner
+  of two lines whose box is a joint's stands for its vertex in a cell of
+  any length: the cell is read out to both lines' far bounds, so nothing
+  of the face goes unread, and what is conceded is a crossing no deeper
+  than ε, as it is of two exact lines.
 - *An edge two faces share, near its end.* The two faces meet at most
   where the edge possibly runs. A cell names the edge where it certainly
   runs. Past that, up to the end's far bound, a cell names it only where
