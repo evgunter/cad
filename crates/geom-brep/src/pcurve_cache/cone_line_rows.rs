@@ -16,26 +16,26 @@ use super::harmonic_sup_rows::{band, covers, sampled_residual, zero};
 use super::*;
 
 fn cone(half_angle: f64) -> Surface<f64> {
-    Surface::Cone {
-        frame: geom::Frame::new(
+    Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(
             Point3::new(0.4, 0.1, -0.3),
             Vec3::new(0.1, -0.2, 1.0).normalize(),
             Vec3::new(1.0, 0.0, -0.1).normalize(),
         ),
-        slope: geom::ConeSlope::fixture_half_angle(half_angle),
-    }
+        geom::ConeSlope::fixture_half_angle(half_angle),
+    ))
 }
 
 /// The generator of `surface`'s nappe `sigma` at azimuth `phi`, and the
 /// cone's outward normal there, in the world.
 fn generator(surface: &Surface<f64>, phi: f64, sigma: f64) -> (Vec3<f64>, Vec3<f64>) {
-    let Surface::Cone { slope, .. } = *surface else {
+    let Surface::Cone(cone) = *surface else {
         unreachable!("the rows' chart is a cone")
     };
     let Some((_, e)) = projected::chart_frame(surface) else {
         unreachable!("a cone has a frame")
     };
-    let (sa, ca) = slope.sin_cos();
+    let (sa, ca) = cone.slope().sin_cos();
     let radial = e[0] * phi.cos() + e[1] * phi.sin();
     (
         (radial * sa + e[2] * ca) * sigma,
@@ -47,13 +47,13 @@ fn generator(surface: &Surface<f64>, phi: f64, sigma: f64) -> (Vec3<f64>, Vec3<f
 /// it at height `h` (along the axis from the apex), lifted `off` along the
 /// cone's normal, at unit speed.
 fn ruling(surface: &Surface<f64>, phi: f64, sigma: f64, h: f64, off: f64) -> Curve3<f64> {
-    let Surface::Cone { frame, slope, .. } = *surface else {
+    let Surface::Cone(cone) = *surface else {
         unreachable!("the rows' chart is a cone")
     };
-    let apex = frame.origin();
+    let apex = cone.apex();
     let (g, n) = generator(surface, phi, sigma);
     Curve3::line(
-        apex + g * (h / slope.cos()) + n * off,
+        apex + g * (h / cone.slope().cos()) + n * off,
         geom::stated_direction(g),
     )
 }

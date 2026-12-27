@@ -186,10 +186,10 @@ fn crossing_cylinders_at_the_nest_levels_escalation_edge_refuse() {
 }
 
 fn cone(apex: Point3<f64>, axis: Vec3<f64>, u: Vec3<f64>, alpha: f64) -> Surface<f64> {
-    Surface::Cone {
-        frame: frame(apex, axis, u),
-        slope: geom::ConeSlope::fixture_half_angle(alpha),
-    }
+    Surface::Cone(geom::Cone::at_apex(
+        frame(apex, axis, u),
+        geom::ConeSlope::fixture_half_angle(alpha),
+    ))
 }
 
 fn torus(c: Point3<f64>, big: f64, small: f64) -> Surface<f64> {

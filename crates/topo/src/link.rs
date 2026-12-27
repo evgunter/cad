@@ -3920,8 +3920,8 @@ impl<T: Decide> FaceSector<T> {
         use Sign::{Negative, Positive, Zero};
         let apex = match face.surface {
             geom::Surface::Cylinder { .. } => None,
-            geom::Surface::Cone { frame, .. } => {
-                let apex = frame.origin();
+            geom::Surface::Cone(cone) => {
+                let apex = cone.apex();
                 Some(apex)
             }
             _ => return Err(TouchUnread::Curved(CurvedUnread::Unreadable)),

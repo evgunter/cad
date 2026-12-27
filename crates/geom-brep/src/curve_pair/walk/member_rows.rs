@@ -226,11 +226,18 @@ impl Leaning {
 
     /// How far the member `p`'s does, along the two together: where the circle
     /// crosses the line, or its lowest point where it passes above.
+    ///
+    /// The circle rises by `2r·(x² − s²)` as it turns to `x` from `s`, each the
+    /// sine of half its angle, and the half turn between them has the sine
+    /// `(x² − s²)/(x·√(1 − s²) + s·√(1 − x²))`: no two numbers near one another
+    /// are subtracted, as cosines near one would be.
     fn far(&self, p: f64) -> f64 {
-        let turned = (self.lean.cos() - (self.by + p) / self.r).clamp(-1.0, 1.0);
-        let turn = turned.acos() - self.lean;
-        let along = self.r * ((self.lean + turn).sin() - self.lean.sin());
-        along.hypot(self.r * turn)
+        let s = (self.lean / 2.0).sin();
+        let gained = ((self.by + p) / (2.0 * self.r)).max(-s * s);
+        let x = (s * s + gained).max(0.0).sqrt();
+        let half = (gained / (x * (1.0 - s * s).sqrt() + s * (1.0 - x * x).sqrt())).asin();
+        let along = 2.0 * self.r * (self.lean + half).cos() * half.sin();
+        along.hypot(2.0 * self.r * half)
     }
 }
 
@@ -256,8 +263,7 @@ fn no_members_closest_pair_lies_farther_than_the_box_bounds() {
             &mut tally,
             (half, Tol::witness()),
             |p| pose.bound(p).hi().is_finite().then_some(()),
-            // The truth's own rounding is that of a cosine near one.
-            |p| (pose.far(p) <= bound * (1.0 + 1e-6) + 1e-4 * eps()).then_some(()),
+            |p| (pose.far(p) <= bound * (1.0 + 1e-9)).then_some(()),
             || {
                 let Leaning { lean, r, by } = pose;
                 format!("{lean:e} {r:e} {by:e} ±{half:e}, {}", fuzz::replay())
@@ -267,7 +273,8 @@ fn no_members_closest_pair_lies_farther_than_the_box_bounds() {
             tightest = tightest.max(pose.far(half).max(pose.far(-half)) / bound);
         }
     }
-    tally.holds("a member's closest pair", boxes / 2);
+    // At a wide zero the shallowest leans have no bound at most members.
+    tally.holds("a member's closest pair", boxes / 4);
     assert!(tightest > 0.9, "the bound is no slacker: {tightest}");
 }
 
