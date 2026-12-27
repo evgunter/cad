@@ -11,7 +11,7 @@ use editor_core::test_support::{evaluate, measured_slab};
 use editor_core::{
     BoxAxis, CancelToken, DocEdit, EvalOptions, Evaluation, ParamBox, RecipeNodeId, ValuePayload,
 };
-use geom_core::{Interval, Tol};
+use geom_core::{Bounds as _, Interval, Tol};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
