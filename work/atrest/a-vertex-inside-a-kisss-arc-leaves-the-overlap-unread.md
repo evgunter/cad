@@ -25,5 +25,10 @@ Each is a refusal and none a wrong answer. A third pose, one vertex within the
 arc beside the end of an unread window, was unread too. It answers since
 `touch_arc::reads` asks the two carriers whole about the point.
 
+Both refusals are the boundary pass's own, before `touch_arc::reads` is asked,
+so its reading of a shared run
+(`a-line-that-two-turned-faces-share-is-left-open-between-its-two-copies`)
+leaves them as they are.
+
 **Done when** the first answers `Ok(false)`, or is shown to be a limit of the
 band.
