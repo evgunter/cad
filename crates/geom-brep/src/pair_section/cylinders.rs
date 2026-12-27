@@ -323,8 +323,7 @@ fn read<T: Decide>(decision: CcDecision, value: T, band: Band) -> Result<Decided
 
 impl<T: Decide> CylinderCylinderPose<T> {
     /// **Decides the pose of `a` and `b`**, two cylinders, round or
-    /// elliptic, across
-    /// `reach` (module docs): the operation's region
+    /// elliptic, across `reach` (module docs): the operation's region
     /// ([`Reach::Ball`]), or the consumed extent a pose question names
     /// ([`crate::route_pose`]). In order:
     ///
@@ -735,7 +734,7 @@ impl<T: Decide> CylinderCylinderPose<T> {
     /// common perpendicular from the first axis**: on the perpendicular
     /// for two round walls. An elliptic wall reaches its strip's edge along
     /// the ruling `p` across it ([`Silhouette`]), so the point is where the
-    /// two edge rulings cross, in the plane both axes are square to.
+    /// two edge rulings cross, in the plane at `up` that both axes run along.
     fn strips_touch(
         &self,
         (foot, normal, gap): (Point3<T>, Vec3<T>, T),

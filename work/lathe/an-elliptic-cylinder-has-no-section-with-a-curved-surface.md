@@ -6,21 +6,30 @@ status: open
 opened: 2026-12-24
 priority: P1
 cost: H
-refs: [a-general-curve-on-an-elliptic-cylinder-has-no-lane, two-elliptic-cylinders-on-parallel-axes-have-no-section]
+refs: [a-general-curve-on-an-elliptic-cylinder-has-no-lane, two-elliptic-cylinders-on-parallel-axes-have-no-section, an-elliptic-wall-of-its-partners-width-has-no-bisector]
 ---
 
+Two cylinders whose axes cross, either of them elliptic, are built
+(`CylinderCylinderPose`, `crates/geom-brep/src/pair_section/cylinders.rs`),
+and a round drill through a leaned post holds its volume
+(`crates/sweep/tests/a_round_drill_crosses_a_leaned_post.rs`). Two of their
+poses have rows of their own: parallel axes
+(`two-elliptic-cylinders-on-parallel-axes-have-no-section`), and walls as wide
+as each other across axes that meet
+(`an-elliptic-wall-of-its-partners-width-has-no-bisector`).
+
+**What is left is a cone, a sphere, a torus and a spline.**
 `geom_brep::intersect::route` (`crates/geom-brep/src/intersect.rs`) and
-`pair_section`'s `arm` (`crates/geom-brep/src/pair_section.rs`) serve an
-elliptic cylinder with a plane, and refuse it as not built with every
-curved kind. Pulling the pair back through the stretch along the section's
-axis makes the wall round, but takes a sphere to a spheroid and a round
-cylinder to an elliptic one, so it gains nothing for them. Two walls on
-parallel axes meet in rulings
-(`two-elliptic-cylinders-on-parallel-axes-have-no-section`). The others take
-the certified sweep, whose edges on the wall are splines, so
-`a-general-curve-on-an-elliptic-cylinder-has-no-lane` comes first. **A round
-hole drilled through a leaned post is this row's pair**, and an everyday
-part.
+`pair_section`'s `arm` (`crates/geom-brep/src/pair_section.rs`) refuse them as
+not built. The wall's enclosures, its one-point Hessian and its path series
+are there for the march (`crates/geom-brep/src/ssi/enclose.rs`, `jet.rs`), so
+what each wants is its pose and its count. The wall's rulings against a sphere
+are a quadratic whose discriminant is a trigonometric polynomial of degree two
+in the wall's angle, where a round wall's is of degree one; a cone's rulings
+against the wall take the form that `RuledCone` reads, with a third coefficient
+(`pair_section/ruling.rs`, `Form`). A node end of a cone's apex on the wall is
+read in metres from above (`implicit_reach`), since the wall's form reads a
+distance short.
 
 **An extruded body states such a pair** (`lathe/oblique-arcs`): two arcs
 that meet, leaned, meet along a ruling of both walls. The body builds,
