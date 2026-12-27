@@ -10933,10 +10933,13 @@ pub(crate) struct UnpartedPair {
 }
 
 /// **The pairs of faces of `body` that `asked` names and nothing parts**
-/// ([`faces_apart`]), each with whether `records` states that the two meet.
+/// ([`faces_stand_apart`]), each with whether `records` states that the two meet.
 /// The census says "could not look" between solids only
 /// ([`backstop_face_proximity`]), so of two faces of one solid its silence is
 /// no answer, and this is asked instead.
+///
+/// The faces' own error rests on tier 3's local checks, so `body` is one that
+/// has passed them: a Boolean asks this of its result, finished.
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the census's BVH pre-filter,
 // spatial-index driver code over the C10 tree
 pub(crate) fn unparted<T: Decide + crate::props::AtRestPolicy + Bounds>(
@@ -10954,7 +10957,7 @@ pub(crate) fn unparted<T: Decide + crate::props::AtRestPolicy + Bounds>(
     let faces = Class::build(CensusStrategy::Realized, boxes);
     meeting_pairs(&keys, &faces, JOINED_FACE_PAIRS, asked)
         .map(|at| at.map(|k| *candidate(&keys, k)))
-        .filter(|&[x, y]| !faces_apart((body, x), (body, y), &[], pad, band))
+        .filter(|&[x, y]| faces_stand_apart((body, x), (body, y), &[], band) != Some(true))
         .map(|faces| UnpartedPair {
             faces,
             stated: tied(body, records, faces),
@@ -34063,6 +34066,37 @@ mod decided_meeting_rows {
                 .iter()
                 .filter(|e| gap(e.predicate()))
                 .count()
+    }
+
+    /// **Two flat faces 20ε apart are parted, and 8ε apart are not**: the
+    /// question a Boolean asks of pieces it joins takes off the faces' own error,
+    /// 4ε a pair. Red where it takes off the boxes' pads, 24ε a pair.
+    #[test]
+    fn joined_faces_are_parted_past_their_own_error_and_the_band() {
+        let tol = Tol::witness();
+        for (gaps, parted) in [(8.0, false), (20.0, true)] {
+            let brick =
+                |x| crate::test_support_fixtures::brick::<f64>(x, (0.0, 1.0), (0.0, 1.0), tol);
+            let mut body = brick((0.0, 1.0));
+            let near = 1.0 + gaps * band().zero();
+            crate::graft_disjoint_all_keyed(&mut body, &brick((near, near + 1.0))).unwrap();
+            // The two walls that face each other across the gap.
+            let square_on = |x: f64| {
+                let of = |&f: &FaceKey| {
+                    let mut at = super::face_vertices(&body, f).into_iter();
+                    at.all(|v| {
+                        let point = crate::readback::vertex_point(&body, v).unwrap();
+                        (point.x - x).abs() < band().zero()
+                    })
+                };
+                body.faces.keys().find(of).unwrap()
+            };
+            let walls = [square_on(1.0), square_on(near)];
+            let asked = |x, y| walls == [x, y] || walls == [y, x];
+            let left = super::unparted(&body, &ContactRecords::default(), asked, band());
+            assert_eq!(left.is_empty(), parted, "{gaps} tolerances");
+            assert!(left.iter().all(|pair| !pair.stated), "{gaps} tolerances");
+        }
     }
 
     /// **Arm 1 asks the gap search only of a pair nothing decided

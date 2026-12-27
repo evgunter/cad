@@ -293,6 +293,11 @@ use crate::entity::{EdgeKey, FaceKey};
 /// Each term is a geometric tolerance of the run's band; none charges
 /// float rounding (`[simple.conditioned]`).
 ///
+/// **For proposing pairs, and not for showing two things apart.** A new test of
+/// whether two faces are apart takes off what the faces themselves can be off by
+/// ([`crate::census::face_own_error`]) and not this pad, which makes it refuse
+/// two that are clear (`docs/DESIGN.md`, `[verdicts.apart]`).
+///
 /// The sum is deliberately generous, and what that buys differs by
 /// door (module docs). At the sweep's it only admits more candidate
 /// pairs and never changes an answer (the differential suite pins
