@@ -54,8 +54,9 @@
 //! that band. A plane × cone pair is read over the region its own faces
 //! can share (C3), which the glue door builds and hands it as a cover
 //! ([`SectionReader::read`], `glue::section_door`,
-//! `geom_brep::reads_its_own_region`); every other pair traced in ℝ³, and
-//! a plane × cone pair handed none, over the operation's region
+//! `geom_brep::reads_its_own_region`); every other pair traced in ℝ³ or
+//! read over the region (a plane and an elliptic cylinder), and a plane ×
+//! cone pair handed none, over the operation's region
 //! ([`SectionTable::region_for`], which the readers of a pair the table
 //! does not hold read too). An
 //! empty table (`Default`) is a reduction that read no section: a
@@ -386,10 +387,12 @@ impl<T: crate::props::AtRestPolicy> SectionTable<T> {
         }
     }
 
-    /// **The operation's region, for a pair of `sa` and `sb`** (C5): the
-    /// ball where the operands' covers meet, for a pair traced in ℝ³
-    /// ([`geom_brep::pair_section::traced_in_r3`]), and none otherwise. A
-    /// pair the door read with its own region is read over that
+    /// **The operation's region, for a pair of `sa` and `sb`** (C3, C5):
+    /// the ball where the operands' covers meet, for a pair traced in ℝ³
+    /// ([`geom_brep::pair_section::traced_in_r3`]) or one whose closed form
+    /// is read over it ([`geom_brep::pair_section::reads_region`]: a plane
+    /// and an elliptic cylinder, which nothing traces), and none otherwise.
+    /// A pair the door read with its own region is read over that
     /// ([`SectionReader::read`]); this one serves a pair with none, and
     /// the readers of a pair the table does not hold.
     pub(crate) fn region_for(
@@ -397,9 +400,11 @@ impl<T: crate::props::AtRestPolicy> SectionTable<T> {
         sa: &geom::Surface<T>,
         sb: &geom::Surface<T>,
     ) -> Option<ExtentBall<T>> {
-        geom_brep::pair_section::traced_in_r3(sa.kind(), sb.kind())
-            .then_some(self.region)
-            .flatten()
+        let kinds = (sa.kind(), sb.kind());
+        (geom_brep::pair_section::traced_in_r3(kinds.0, kinds.1)
+            || geom_brep::pair_section::reads_region(kinds.0, kinds.1))
+        .then_some(self.region)
+        .flatten()
     }
 
     /// **Whether a pair this table does not hold is a desync**: a glue

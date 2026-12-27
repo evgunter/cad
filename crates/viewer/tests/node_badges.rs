@@ -1201,31 +1201,15 @@ fn a_held_pick_on_a_node_an_undo_took_away_reads_as_gone() {
     };
     let doc = Doc::empty_derived("vnews-undone-stand-in", tol);
     let (doc, plain) = block(&doc, [0.02, 0.02], 0.02);
-    // The block with a clasp that touches it along two upright edges, which
-    // refuses the block drawn again
-    // (`work/boxfinish/a-body-met-with-itself-refuses-coincident-shell-where-two-of-its-faces-only-touch.md`).
-    let at = |doc, w, by: [f64; 2]| {
-        let (doc, raw) = block(&doc, [w, w], 0.02);
-        crate::fixture::slid(doc, plain, raw, [by[0], by[1], 0.0])
-    };
-    let (mut doc, mut clasp) = at(doc, 0.08, [-0.02, -0.04]);
-    for (w, by) in [(0.06, [-0.04, 0.0]), (0.04, [0.0, -0.02])] {
-        let tool;
-        (doc, tool) = at(doc, w, by);
-        (doc, clasp) = common::inserted(
-            &doc,
-            Node::Subtract {
-                from: clasp.into(),
-                tool: Bodies::spelled(vec![BodyRead::plain(Operand::from(tool))]),
-            },
-            tol,
-        );
-    }
-    let members = [clasp, plain].map(|m| BodyRead::plain(Operand::from(m)));
+    // Its walls are splines, so its rim says no side of the block's face.
+    let outline = vec![(0.0, 0.0), (0.004, 0.0), (0.004, 0.004), (0.0, 0.004)];
+    let (doc, raw) = crate::fixture::spline_walled(doc, outline, 0.01);
+    let (doc, pocket) = crate::fixture::slid(doc, plain, raw, [0.001, 0.015, 0.0]);
     let (doc, kept) = common::inserted(
         &doc,
-        Node::Union {
-            members: Bodies::spelled(members.to_vec()),
+        Node::Subtract {
+            from: plain.into(),
+            tool: Bodies::spelled(vec![BodyRead::plain(Operand::from(pocket))]),
         },
         tol,
     );

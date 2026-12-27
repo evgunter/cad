@@ -727,18 +727,26 @@ The fourth has one question and one answer, for every reader:
   equation that it solves.
 - **A surface with no signed distance is given none.** A point is on a
   spline by a certified foot, and off it by a lower bound on its
-  distance.
+  distance. An elliptic cylinder's is the root of a quartic, which is not
+  solved for: a few moves bring a wall point to the foot (`foot`), from as
+  deep as half the radius that the section bends at at its sharpest, which is
+  the reach that a reader is handed. Farther off, it answers no distance but a
+  length under it and one over it, each by its own name (`Nearest::least`,
+  `Nearest::most`); and a distance in closed form is refused (`distance`).
 
 *Not yet*:
 
 - a `Spiric` against any face but a plane
   (`work/reachhold/spiric-operand-edges-reopen-with-their-first-producer.md`),
-  any span against a spindle face
-  (`work/spiricarm/a-spindle-sheet-has-no-section-with-anything.md`), and
-  any but a line against a spheroid face
-  (`work/ovoid/a-plane-cut-aslant-on-a-spheroid-builds-with-its-ellipse-rim.md`)
-  or an elliptic cylinder's
-  (`work/lathe/a-boolean-cuts-no-elliptic-cylinder-wall.md`);
+  and any span against a spindle face
+  (`work/spiricarm/a-spindle-sheet-has-no-section-with-anything.md`), any but a
+  line against a spheroid face
+  (`work/ovoid/a-plane-cut-aslant-on-a-spheroid-builds-with-its-ellipse-rim.md`),
+  and against an elliptic cylinder's face the roots and touches of a circle
+  or an ellipse, which is read as clear of it or lying on it, or refused
+  (`work/lathe/a-round-edge-that-meets-an-elliptic-cylinder-has-no-roots.md`),
+  and any span of a general curve
+  (`work/lathe/a-general-curve-on-an-elliptic-cylinder-has-no-lane.md`);
 - a span on the surface from end to end is read as lying in it for a line
   on a plane and a circle on a torus. For the other pairs it still comes
   back as a crossing or a refusal, and a boundary meeting past the root is
@@ -1331,6 +1339,8 @@ span, and each vertex's one stored point.
   the torus (`work/nearpoint/a-torus-face-off-its-surface-reads-each-loop-without-a-strip.md`)
   and the sphere, and so a spheroid, whose face is read on its sphere
   (`work/nearpoint/a-sphere-face-whose-boundary-stands-off-its-sphere-has-two-readings.md`).
+  A spheroid's enclosures hold this real all the same: they are widened
+  by the most that the strip can move it (`props/curved/spheroid/carried.rs`).
 - **`[geom-brep.face-anchored.datum]` Coincidence moves the datum to the
   face.** Two records of one cylinder can have origins far apart on the
   axis. `extent::anchored_at` slides a datum, along the freedom that its

@@ -167,6 +167,23 @@ impl<T: geom_core::Real> Read<T> {
         &self.cover
     }
 
+    /// The axis of the first circle or ellipse on the boundary: the normal of
+    /// the plane that a rim of the face lies in.
+    pub(super) fn rim(&self) -> Option<geom::Line<T>> {
+        self.depths.iter().find_map(|p| match (p.depth, p.source) {
+            (Around::Line(line), Source::Arc(..)) => Some(line),
+            _ => None,
+        })
+    }
+
+    /// The two ends of that circle's or ellipse's arc.
+    pub(super) fn rim_ends(&self) -> Option<(Point3<T>, Point3<T>)> {
+        self.depths.iter().find_map(|p| match p.source {
+            Source::Arc(p, q) => Some((p, q)),
+            Source::Cover => None,
+        })
+    }
+
     /// The depths the face's cover proposes ([`Source::Cover`]).
     fn cover_sites(&self) -> Vec<Around<T>> {
         self.depths

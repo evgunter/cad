@@ -559,7 +559,7 @@ fn a_path_escalating_by_a_corner_hands_the_winding_to_the_next() {
         let mut arcs = run_loop_arcs(
             &body,
             face,
-            (&surface, &crate::ring_path::Carrier::Quadric(quadric)),
+            (&surface, &RingWall::of(&surface).unwrap()),
             &cycle[..=end],
             band(),
         )
@@ -784,7 +784,7 @@ fn the_arrival_arc_reads_its_second_meeting_with_the_closing_chord() {
         let mut arcs = run_loop_arcs(
             &body,
             face,
-            (&surface, &crate::ring_path::Carrier::Quadric(quadric)),
+            (&surface, &RingWall::of(&surface).unwrap()),
             &cycle[..=end],
             band(),
         )

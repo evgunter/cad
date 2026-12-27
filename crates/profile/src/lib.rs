@@ -120,15 +120,15 @@
 //! loop order it recorded, so reordering loops is a *different*
 //! recipe, deliberately.
 //!
-//! **Deferred (named): session-box enforcement (D4 ¶4).** Nothing in
-//! this crate rejects geometry outside the documented model size range
-//! — construction sugar can mint absurd carriers from near-degenerate
-//! input (e.g. [`bulge_from_via`] with a collinear-ish through-point
-//! yields a ~1e15 m radius arc that validates if simple). D4 ¶4 wants
-//! out-of-range geometry rejected at construction; that check is a
-//! kernel-wide boundary (shared with `topo`/`geom`), not a
-//! per-crate ad-hoc test, and lands as its own design item — this is
-//! the first site where innocent input reaches the gap.
+//! **An arc's radius is bounded; where a profile lies is not (D4 ¶4).** An
+//! arc whose radius, or longer semi-axis, is past what the kernel reads at the
+//! run's tolerance is refused ([`ProfileError::ArcPastRoundingReach`]), since
+//! no placement of it builds: it is the bound that a body's carriers are held
+//! to, asked by the one predicate that asks it of them. Coordinates past the
+//! session box are not asked here: a sketch plane may bring them inside, and
+//! the box is asked of the body. **What validation promises, it promises
+//! inside the box**: past it a reading's rounding may pass the band, and a
+//! profile that crosses itself by a few ε may validate there.
 //!
 //! # Totality
 //!
@@ -173,6 +173,9 @@ mod plane_differential;
 // for the same reason.
 #[cfg(test)]
 mod pair_question_fuzz;
+// The pairs at the longest radius that a profile admits, likewise.
+#[cfg(test)]
+mod bound_radius_fuzz;
 // The pairs that the planar reader is spared, against what it would say.
 #[cfg(test)]
 mod passed_over_rows;
@@ -222,11 +225,6 @@ pub use path::{
     rectangle, start,
 };
 pub use seg::ArcRead;
-/// The path door's read-back rounding bounds and its magnitude
-/// headroom (`seg::read_back_arc`), for the suites that hold a scene's
-/// answer against them rather than restating them.
-#[cfg(any(test, feature = "test-support"))]
-pub use seg::{LANDING_ULPS as READ_BACK_LANDING_ULPS, READ_BACK_RIM_ULPS, resolution_headroom};
 pub use stride::Stride;
 pub use structure::{
     CIRCLE_PIECES, CanonicalStructure, CornerGate, Decision, DecisionValue, FilletDecision,

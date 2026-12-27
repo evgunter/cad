@@ -591,6 +591,10 @@ const CORPUS: &[(&str, Disposition)] = &[
         Pass(1, 1, 4, 6, 4),
     ),
     (
+        "tests/fixtures/elliptic-wall/leaned_post_on_a_round_base.stp",
+        Pass(1, 1, 7, 12, 8),
+    ),
+    (
         "tests/fixtures/elliptic-wall/plug_flush_oval.stp",
         Pass(1, 1, 6, 12, 8),
     ),
@@ -605,6 +609,14 @@ const CORPUS: &[(&str, Disposition)] = &[
     (
         "tests/fixtures/elliptic-wall/plug_past_round.stp",
         Pass(1, 1, 6, 12, 8),
+    ),
+    (
+        "tests/fixtures/elliptic-wall/pocketed_post_oval.stp",
+        Pass(1, 1, 9, 18, 12),
+    ),
+    (
+        "tests/fixtures/elliptic-wall/pocketed_post_round.stp",
+        Pass(1, 1, 9, 18, 12),
     ),
     (
         "tests/fixtures/elliptic-wall/s_curve_oval.stp",
