@@ -8,14 +8,14 @@ priority: P1
 cost: M
 ---
 
-`Mat3::rodrigues_by` (`crates/geom-core/src/linalg/mat.rs`) spells a rotation's diagonal entry `t·nᵢ² + c`, with `t = 1 − c`. For
-the axis itself that is `(1 − cos θ) + cos θ`: 1 at every angle, and over a box of angles as wide as twice the cosine's range.
-So a point turned about z over θ in 0.01 to 0.02 has a height that moves by the thickness times θ²/2.
+Until 2026-12-27 `Mat3::rodrigues_by` (`crates/geom-core/src/linalg/mat.rs`) spelt a rotation's diagonal entry `t·nᵢ² + c`, with
+`t = 1 − c`. For the axis itself that was `(1 − cos θ) + cos θ`: 1 at every angle, and over a box of angles as wide as twice the
+cosine's range. So a point turned about z over θ in 0.01 to 0.02 had a height that moved by the thickness times θ²/2.
 
 Seen in the tour's one-link chain, its assembly finished at its own node (the sweep-leaf switch deleted): over 0.01 to 0.02 rad
-its members are built alike, and 51 readings stay open, the first a `SeparatingRead::Apart` on ± 4e-7 for parts 2 mm thick
+its members are built alike, and 51 readings stayed open, the first a `SeparatingRead::Apart` on ± 4e-7 for parts 2 mm thick
 at one height. Over 3e-5 rad two are open, both `MeetRead::Meets` on `[0, 1.06e-8]`, which may be another cause. (Run at ε 1e-9 at
-`Sym<Interval>`. That the entry is the cause is by arithmetic: 2e-3 · 0.02²/2 is 4e-7.)
+`Sym<Interval>`. The entry was the cause: 2e-3 · 0.02²/2 is 4e-7, and it goes with the cure below.)
 
 **That is cured**: the entry is `1 − (1 − cos θ)·(nⱼ² + nₖ²)`, which names the cosine once and is 1 for the axis itself. The row is
 `a_turn_over_a_box_keeps_its_axis_whole` in `mat.rs`.
