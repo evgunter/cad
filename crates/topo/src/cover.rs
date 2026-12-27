@@ -362,17 +362,6 @@ pub(crate) fn extents_meet_within<T: Real>(
     }
 }
 
-/// **Where two faces' covers meet, held as a cover**: their meet, a
-/// refusal its identity, so one side with no cover leaves the other's;
-/// `None` where neither has one. [`meet_within`] reads its ball.
-pub(crate) fn covers_meet<T: Real>(a: &FaceCovered<T>, b: &FaceCovered<T>) -> Option<Cover<T>> {
-    match (a, b) {
-        (Ok(a), Ok(b)) => Some(a.clone().meet(b.clone())),
-        (Ok(one), Err(_)) | (Err(_), Ok(one)) => Some(one.clone()),
-        (Err(_), Err(_)) => None,
-    }
-}
-
 /// The region any of `covers` occupies: their hull, a refusal
 /// absorbing it. `None` for no cover.
 pub(crate) fn hull_of_covers<T: Real>(
@@ -1366,11 +1355,29 @@ pub(crate) fn axial_range<T: Real>(cover: &Cover<T>, at: Point3<T>, axis: Vec3<T
     ((T::zero() - lo).max(T::zero()), hi.max(T::zero()))
 }
 
-/// **A region as the plane×cone arm's reach** ([`geom_brep::Reach::Face`]),
-/// measured from `at` against `cone`'s axis: the window along the axis
-/// from the apex of the region `cover` holds (a face's cover, or several
-/// faces' hull), met with `within`'s where the consumed region lies in a
-/// second face too ([`Cover::meet`]), at the caller's `lever`.
+/// **A face as the plane×cone arm's reach** ([`geom_brep::Reach::Face`]),
+/// measured from `at` against `cone`'s axis: its cover's window along
+/// the axis from the apex, met with `within`'s where the consumed region
+/// lies in a second face too ([`Cover::meet`]), and [`face_reach_from`]
+/// `at` as its lever.
+///
+/// # Errors
+///
+/// [`FaceUncovered`], as [`face_cover`].
+pub(crate) fn cone_face_reach<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    at: Point3<T>,
+    (cone, within): (&Surface<T>, Option<&Cover<T>>),
+    band: Band,
+) -> Result<geom_brep::Reach<T>, FaceUncovered> {
+    let cover = face_cover(body, face, band)?;
+    let ball = geom_brep::ExtentBall::of_cover_from(Some(&cover), at);
+    Ok(cone_region_reach(&cover, at, (cone, within), ball.lever()))
+}
+
+/// [`cone_face_reach`] of the region `cover` holds, at the caller's `lever`:
+/// a read of the region from `at`, or of several faces' hull.
 pub(crate) fn cone_region_reach<T: Real>(
     cover: &Cover<T>,
     at: Point3<T>,

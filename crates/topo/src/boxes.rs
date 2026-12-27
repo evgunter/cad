@@ -177,7 +177,7 @@
 //!   tangent; a cover TIGHTER than the arc is the unsound direction, which
 //!   reads a departing arc as along it.
 //! - the face reaches (`crate::cover::face_reach_from`,
-//!   `face_range_along`, `axial_range`, `cone_region_reach`, each a
+//!   `face_range_along`, `axial_range`, `cone_face_reach`, each a
 //!   read of [`face_cover`]) size the levers the split's sector rows,
 //!   the section table's plane×cylinder and plane×torus arms, the
 //!   split's plane×cone arm, the germ frame, the link fan and the ray's
@@ -195,7 +195,7 @@
 //!   levered over: a bigger ball REFUSES more, and a face with no cover
 //!   refuses its pair (`PairUnread::Extent`). Two splines' nets are
 //!   compared whole, over no ball.
-//! - the tangent witness's span (`boolean::witness_span`, each face's
+//! - the tangent witness's span (`touch_at_rest::witness_span`, each face's
 //!   cover's range along the line) bounds the overlap the glue door and
 //!   the at-rest confirm read the line over: a bigger range admits a
 //!   pair to the exact line reading (more exact work), and lengthens

@@ -756,21 +756,3 @@ fn a_wedge_of_the_cone_cut_through_its_apex_holds_its_closed_form() {
         }
     }
 }
-
-/// Review probe (review-11236-r2): mutant 6 (every traced pair reads its
-/// own region) on the cylinder resting on a cone's apex.
-#[test]
-fn review_m6_cylinder_on_apex_row_red() {
-    geom_brep::pair_section::REVIEW_MUTANT.store(6, std::sync::atomic::Ordering::SeqCst);
-    let r = std::panic::catch_unwind(a_cylinder_resting_on_a_cone_apex_refuses_its_curved_wall);
-    geom_brep::pair_section::REVIEW_MUTANT.store(0, std::sync::atomic::Ordering::SeqCst);
-    if let Err(e) = &r {
-        let m = e
-            .downcast_ref::<String>()
-            .cloned()
-            .or_else(|| e.downcast_ref::<&str>().map(|s| (*s).to_owned()))
-            .unwrap_or_default();
-        eprintln!("REVIEW mutant 6 cylinder row RED: {m}");
-    }
-    assert!(r.is_err(), "mutant 6 left the cylinder row green");
-}

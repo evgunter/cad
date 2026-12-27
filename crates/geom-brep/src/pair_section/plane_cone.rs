@@ -1,18 +1,12 @@
 //! **Plane × cone on the section value**: every pose read once through
-//! the pair's closed form ([`crate::plane_cone_section`]) over the region
-//! its reader hands, and its components listed from it.
+//! the pair's closed form ([`crate::plane_cone_section`], over the
+//! operation's region, [`Reach::Ball`]) and its components listed from
+//! it.
 //!
 //! A plane has no bounded side and a cone none either, so the pair is
-//! read over its region alone (C3), as plane × cylinder is
+//! read over the operation's region alone (C3), as plane × cylinder is
 //! ([`super::conic_pairs`]): a loop clear of the region is not listed,
-//! and a line is the span of it the region holds. The section table hands
-//! the region the pair's own faces can share, as a cover
-//! ([`Reach::Region`], [`super::pair_section_over`]): the closed form
-//! reads its window along the cone's axis from the apex, so an apex that
-//! no face of the pair reaches (a frustum's) stands that window's near end
-//! off every point the reading covers, and the apex is held, a node, only
-//! where the cover does not stand clear of it. A caller with a ball
-//! ([`Reach::Ball`], [`super::pair_section`]) reads the ball.
+//! and a line is the span of it the region holds.
 //!
 //! - **The axis-normal circle and the tilted ellipse** are one loop
 //!   each, the whole closed curve ([`ClassCarrier::Closed`]), winding
@@ -54,7 +48,6 @@
 use crate::ConicArcError;
 use crate::intersect::SectionPoseRead;
 use geom::{Curve3, Surface};
-use geom_core::k_stats::Pick;
 use geom_core::{Band, Decide, MarginDiag, Point3, Real, Vec3};
 
 use super::cylinders::{Occupant, RegionPlacement, closed_form_ball, placement, region_span};
@@ -69,17 +62,13 @@ use crate::intersect::{
     OpenConic, PlaneConeRows, PlaneConeSection, SectionError, SectionPlane, plane_cone_section_read,
 };
 
-/// **A plane and a cone, their pose decided across the region the pair
-/// is read over** ([`crate::plane_cone_section`] at that region: a ball,
-/// or the cover of where the pair's faces can share).
+/// **A plane and a cone, their pose decided across the operation's
+/// region** ([`crate::plane_cone_section`] at [`Reach::Ball`]).
 #[derive(Clone, Debug)]
 pub struct PlaneConePose<T: Real> {
     plane: Surface<T>,
     cone: Surface<T>,
     plane_first: bool,
-    /// The region the pose was read over.
-    reach: Reach<T>,
-    /// Its ball ([`Reach::ball`]).
     region: ExtentBall<T>,
     section: PlaneConeSection<T>,
     rows: PlaneConeRows,
@@ -87,8 +76,7 @@ pub struct PlaneConePose<T: Real> {
 
 impl<T: Decide> PlaneConePose<T> {
     /// **Decides the pose of `a` and `b`**, a plane and a cone in either
-    /// order, across `region` ([`Reach::Ball`] or [`Reach::Region`]).
-    /// `None` for any other pair.
+    /// order, across `region`. `None` for any other pair.
     ///
     /// # Errors
     ///
@@ -97,7 +85,7 @@ impl<T: Decide> PlaneConePose<T> {
     pub fn decide(
         a: &Surface<T>,
         b: &Surface<T>,
-        region: Reach<T>,
+        region: ExtentBall<T>,
         band: Band,
     ) -> Option<Result<Self, SectionError>> {
         let (plane, cone, plane_first) = match (a, b) {
@@ -106,15 +94,16 @@ impl<T: Decide> PlaneConePose<T> {
             _ => return None,
         };
         Some(
-            plane_cone_section_read(plane, cone, &region, band).map(|(section, rows)| Self {
-                plane: plane.clone(),
-                cone: cone.clone(),
-                plane_first,
-                region: region.ball(),
-                reach: region,
-                section,
-                rows,
-            }),
+            plane_cone_section_read(plane, cone, &Reach::Ball(region), band).map(
+                |(section, rows)| Self {
+                    plane: plane.clone(),
+                    cone: cone.clone(),
+                    plane_first,
+                    region,
+                    section,
+                    rows,
+                },
+            ),
         )
     }
 }
@@ -129,15 +118,10 @@ impl<T: Real> PlaneConePose<T> {
         }
     }
 
-    /// **The ball of the region the pose was read across**, which holds
-    /// every section point the pair's faces can use.
+    /// **The region the pose was read across**, which holds every
+    /// section point the operation can use.
     pub fn region(&self) -> ExtentBall<T> {
         self.region
-    }
-
-    /// **The region the pose was read across**, as its reader handed it.
-    pub fn reach(&self) -> &Reach<T> {
-        &self.reach
     }
 
     /// **The section's closed form**, as the pose read it: every reader
@@ -151,14 +135,6 @@ impl<T: Real> PlaneConePose<T> {
         self.cone.cone().map_or_else(
             || unreachable!("a plane × cone pose holds its cone"),
             geom::Cone::apex,
-        )
-    }
-
-    /// The cone's unit axis.
-    fn axis(&self) -> Vec3<T> {
-        self.cone.frame().map_or_else(
-            || unreachable!("a plane × cone pose holds its cone"),
-            |f| f.axis_unit().get(),
         )
     }
 
@@ -180,68 +156,19 @@ impl<T: Real> PlaneConePose<T> {
     }
 }
 
-/// **Whether the region the pose was read over may hold `p`**: not
-/// where its ball stands clear of it ([`placement`]), nor, for a region
-/// held as a cover ([`Reach::Region`]), where the cover's nearest from `p`
-/// is decided past zero. A choice of listing ([`SectionChoice::Listing`]).
-fn holds<T: Decide>(pose: &PlaneConePose<T>, p: Point3<T>, band: Band) -> bool {
-    if placement(Occupant::point(p), pose.region, band) == RegionPlacement::Outside {
-        return false;
-    }
-    // A ball's reach, or a caller's measured one, is read by its ball alone.
-    let Reach::Region(cover) = &pose.reach else {
-        return true;
-    };
-    if super::review_mutant(3) {
-        return true;
-    }
-    let near = cover.nearest_from(&geom::cover::Site::Point(p));
-    SectionChoice::Listing.by_length(near, band) != Pick::Positive
-}
-
-/// **The parameter span of `line`** (its `dir` unit), a generator of
-/// the pose's cone, inside the region the pose was read over: its span
-/// in the region's ball ([`region_span`]), narrowed, for a region held as
-/// a cover ([`Reach::Region`]), to where the line stands inside the
-/// cover's range along the line and along the cone's axis
-/// ([`geom::cover::Cover::range_along`] from the line's origin): the
-/// window along the axis is the cone's own (a generator leans `cos α` on
-/// it, decided off zero by the aperture guard), and the range along the
-/// line alone reaches back to the apex wherever the cover's far side
-/// projects there. `None` where the line is clear of the ball, or the
-/// narrowed span is decided empty.
-fn span_in<T: Decide>(pose: &PlaneConePose<T>, line: geom::Line<T>, band: Band) -> Option<(T, T)> {
-    let (lo, hi) = region_span(pose.region, line, band)?;
-    // A ball's reach, or a caller's measured one, is read by its ball alone.
-    let Reach::Region(cover) = &pose.reach else {
-        return Some((lo, hi));
-    };
-    if super::review_mutant(4) {
-        return Some((lo, hi));
-    }
-    let dir = line.dir.get();
-    let (c_lo, c_hi) = cover.range_along(line.origin, dir);
-    let axis = pose.axis();
-    let lean = dir.dot(axis);
-    let (a_lo, a_hi) = cover.range_along(line.origin, axis);
-    let (a0, a1) = (a_lo / lean, a_hi / lean);
-    let (lo, hi) = (lo.max(c_lo).max(a0.min(a1)), hi.min(c_hi).min(a0.max(a1)));
-    (SectionChoice::Listing.by_length(hi - lo, band) != Pick::Negative).then(|| (lo, hi.max(lo)))
-}
-
-/// **A line's span inside the pose's region, as a component**: its line
-/// `line`, carried by `carrier` over the span ([`span_in`]), cut at both
-/// ends. `None` where the line is clear of the region.
+/// **A line's span inside `region`, as a component**: its line `line`,
+/// carried by `carrier` over the span, cut at both ends. `None` where
+/// the line is clear of the region.
 fn cut_line<T: Decide>(
-    pose: &PlaneConePose<T>,
     line: &Curve3<T>,
+    region: ExtentBall<T>,
     carrier: impl Fn(Curve3<T>, (T, T)) -> ClassCarrier<T>,
     band: Band,
 ) -> Option<SectionComponent<T>> {
     let &Curve3::Line(l) = line else {
         unreachable!("the plane × cone generators are lines")
     };
-    span_in(pose, l, band).map(|span| {
+    region_span(region, l, band).map(|span| {
         SectionComponent::closed_form(
             ComponentShape::Open {
                 ends: ComponentEnds::cut(),
@@ -295,7 +222,8 @@ pub(super) fn plane_cone<T: Decide>(
 ) -> Result<PairSection<T>, SectionError> {
     let region = pose.region;
     let apex = pose.apex();
-    let held = |p: Point3<T>| holds(&pose, p, band);
+    let held =
+        |p: Point3<T>| placement(Occupant::point(p), region, band) != RegionPlacement::Outside;
     let mut decided: Vec<ZeroVerdict> = Vec::new();
     if let Some(margin) = pose.rows.apex {
         decided.push(ZeroVerdict {
@@ -306,8 +234,7 @@ pub(super) fn plane_cone<T: Decide>(
     let mut nodes = Vec::new();
     let components: Vec<SectionComponent<T>> = match &pose.section {
         PlaneConeSection::TiltedEllipse(c) | PlaneConeSection::AxisNormalCircle(c) => {
-            (placement(Occupant::ball(closed_form_ball(c)), region, band)
-                != RegionPlacement::Outside)
+            super::locus_listed(Some(region), closed_form_ball(c), band)
                 .then(|| {
                     SectionComponent::closed_form(
                         ComponentShape::Loop,
@@ -328,16 +255,16 @@ pub(super) fn plane_cone<T: Decide>(
             .into_iter()
             .filter_map(|l| {
                 cut_line(
-                    &pose,
                     l,
+                    region,
                     |curve, span| ClassCarrier::Span { curve, span },
                     band,
                 )
             })
             .collect(),
         PlaneConeSection::ApexTangentLine(l) => cut_line(
-            &pose,
             l,
+            region,
             |_, _| ClassCarrier::Unminted(NoCarrier::Tangent),
             band,
         )
@@ -368,7 +295,7 @@ pub(super) fn plane_cone<T: Decide>(
     ));
     let node_sets = node_joined(&components, nodes.len(), [false, false]);
     Ok(PairSection {
-        lever: pose.reach.lever_from(apex),
+        lever: region.lever_from(apex),
         pose: PairPose::PlaneCone(pose),
         decided,
         components: Components::Counted(components),
@@ -402,6 +329,7 @@ fn apex_node<T: Decide>(
     lines: [&Curve3<T>; 2],
     band: Band,
 ) -> Result<(SectionNode<T>, Vec<SectionComponent<T>>), SectionError> {
+    let region = pose.region;
     let apex = pose.apex();
     let normal = pose.normal();
     let line = |c: &Curve3<T>| match *c {
@@ -419,7 +347,7 @@ fn apex_node<T: Decide>(
     };
     let mut rays = Vec::new();
     for (k, l) in ls.into_iter().enumerate() {
-        let Some((lo, hi)) = span_in(pose, l, band) else {
+        let Some((lo, hi)) = region_span(region, l, band) else {
             continue;
         };
         let line_of = if k == 0 {
@@ -496,7 +424,6 @@ mod apex_ray_rows {
     use super::super::Components;
     use super::{PlaneConePose, plane_cone};
     use crate::ExtentBall;
-    use crate::extent::Reach;
 
     /// How many spans the section of a plane along a cone's axis has over a
     /// ball of `radius` centred three up the axis from the apex.
@@ -512,7 +439,7 @@ mod apex_ray_rows {
             geom::ConeSlope::fixture_half_angle(T::from_f64(0.4)),
         ));
         let region = ExtentBall::fixture(at(3.0), radius);
-        let pose = PlaneConePose::decide(&plane, &cone, Reach::Ball(region), band)
+        let pose = PlaneConePose::decide(&plane, &cone, region, band)
             .unwrap()
             .unwrap();
         match plane_cone(pose, band).unwrap().components() {
