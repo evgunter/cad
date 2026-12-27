@@ -461,7 +461,7 @@ fn the_planted_fixture_is_found_certified_limbed_accounted_and_deduplicated() {
     // its place in the list says nothing of where it is.
     let (t0, t1) = carrier.domain();
     let between = t0 + (t1 - t0) * 3.0 / 16.0;
-    let (degree, knots) = (carrier.degree(), carrier.knots_f64_interim().knots());
+    let (degree, knots) = (carrier.degree(), carrier.knot_values().values());
     let off = |i: &usize| {
         let over = &knots[i + 1..=i + degree];
         (over.iter().sum::<f64>() / over.len() as f64 - between).abs()
