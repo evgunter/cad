@@ -246,8 +246,8 @@ fn named_pairs(label: &str, body: &Body<f64>) -> Vec<[FaceKey; 2]> {
 /// the corner face's carrier one order down. These are the pairs the
 /// census door asks at the ruling's ends, where the departure walked to
 /// its floor (`Uncertified`, `Departure`) before the fact was read. The
-/// count of pairs is pinned so that a fact lost, or a pair no longer
-/// named, shows. Red if the reader or the producer is unwired, or the
+/// count, twelve pairs over the results that build, is pinned so that a
+/// fact lost, or a pair no longer named, shows. Red if the reader or the producer is unwired, or the
 /// reader stands down at such a pair.
 #[test]
 fn every_pair_an_inflection_rulings_fact_names_is_embedded() {
@@ -286,5 +286,5 @@ fn every_pair_an_inflection_rulings_fact_names_is_embedded() {
             }
         }
     }
-    assert_eq!(asked, 0, "the pairs the facts name, at rest and turned");
+    assert_eq!(asked, 12, "the pairs the facts name, at rest and turned");
 }
