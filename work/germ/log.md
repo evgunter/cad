@@ -2051,3 +2051,5 @@ I raised the review to dual Opus. Its brief (`briefs/review-past-corner.md` on `
 
 - 2026-12-26 — **From CPAIR** (PR 11526): filed `an-edge-that-ends-on-a-torus-twice-and-crosses-it-between-refuses` (P0): two equal donuts that overlap side by side refuse every op, at `curved_face_arm`'s `(Zero, Zero)` arm. `interior-loop-cut-in` gains three boxes that a donut bulges out of. (CPAIR)
 - 2026-12-26 — (DEMOS, PR 11446 `demos/heatsink-impeller`) The impeller's bit-for-bit digest and its red pin are gone: the scene's hub is round now, and its test holds the blades and the volume to closed forms. `the-impellers-product-digest-moved-with-a-germ-merge-on-2026-12-02` stays open on your slate, since which merge moved the last bit was never found. `memories/output-stability-as-justification.md` may license closing it.
+
+- 2026-12-26 — (ONEROUND, `oneround/conic-root-slacks`) Closed `conic-quadric-first-harmonic-arm-refuses-crossings-the-ladder-places` (P2): the arm places each root by bisecting the surface's own residual between the extremes it decided, and meters no slack.

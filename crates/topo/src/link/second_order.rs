@@ -48,7 +48,7 @@ fn toward<T: Decide>(arm: LeverBounds<T>, v: Vec3<T>, n: Vec3<T>, rd: Reading<T>
 /// vector, unit by its construction (a sector's outward normal, a
 /// normalized direction), as the unit the door's readings take.
 fn unit<T: Decide>(v: Vec3<T>) -> UnitVec3<T> {
-    UnitVec3::squared(v)
+    UnitVec3::along(v)
 }
 
 /// **Two unit directions' first-order parting off the plane of unit

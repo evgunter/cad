@@ -448,7 +448,7 @@ mod tests {
     #[test]
     fn a_sweep_leaned_from_zero_keeps_its_derivative() {
         let lean = Dual::variable(0.0_f64);
-        let along = geom_core::UnitVec3::checked(Vec3::new(lean.sin(), Dual::zero(), lean.cos()));
+        let along = geom_core::UnitVec3::along(Vec3::new(lean.sin(), Dual::zero(), lean.cos()));
         let circle = Curve3::Circle(crate::Circle::new(
             frame::<Dual<f64>>(),
             geom_core::Size::fixture(Dual::constant(2.0)),

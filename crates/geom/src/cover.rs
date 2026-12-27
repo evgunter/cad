@@ -378,7 +378,7 @@ impl<T: Real> Rulings<T> {
     /// `k·|ρ(u)|` off the axis. The greatest slope is poison where the
     /// climb is not decided positive.
     fn of(frame: &Frame<T>, slope: ConeSlope<T>) -> Self {
-        let dir = UnitVec3::squared(frame.axis());
+        let dir = UnitVec3::along(frame.axis());
         let radial = OffAxis::of(frame, dir.get());
         let k = slope.get();
         let (up, tilt) = (frame.axis().norm(), k * radial.tilt);
@@ -1194,7 +1194,7 @@ impl<T: Real> Cover<T> {
     /// `within`, that is not a finite number, an axis of zero length
     /// among them.
     pub fn wall(frame: &Frame<T>, radius: T, within: &Self) -> Option<Self> {
-        let unit = UnitVec3::squared(frame.axis());
+        let unit = UnitVec3::along(frame.axis());
         let axis = unit.get();
         let (lo, hi) = within.range_along(frame.origin(), axis);
         let window = ParamWindow::new(lo, hi);

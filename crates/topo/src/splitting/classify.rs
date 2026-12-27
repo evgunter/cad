@@ -644,7 +644,7 @@ mod tests {
         let sin = 0.5 * zero / along;
         let line = geom::Curve3::line(
             Point3::new(0.0, 0.0, 0.5 * zero),
-            geom_core::UnitVec3::squared(Vec3::new(f64::sqrt(1.0 - sin * sin), 0.0, -sin)),
+            geom_core::UnitVec3::along(Vec3::new(f64::sqrt(1.0 - sin * sin), 0.0, -sin)),
         );
         let plane = geom::Surface::Plane {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),

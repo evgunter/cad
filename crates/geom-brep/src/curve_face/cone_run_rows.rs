@@ -55,7 +55,7 @@ fn beside(half_angle: f64, way: f64, slant: f64, (off, s): (f64, f64)) -> Curve3
     let (ruling, normal, across) = at_ruling(half_angle, way);
     Curve3::line(
         frame().origin() + ruling * slant + normal * off,
-        UnitVec3::squared(across * s + ruling * (1.0 - s * s).sqrt()),
+        UnitVec3::along(across * s + ruling * (1.0 - s * s).sqrt()),
     )
 }
 
@@ -246,7 +246,7 @@ fn a_run_through_the_apex_is_read_on_both_nappes() {
         };
         let on = (RunReading::On, true);
         let (ruling, normal, _) = at_ruling(half_angle, 1.0);
-        let through = |off: f64| Curve3::line(apex + normal * off, UnitVec3::squared(ruling));
+        let through = |off: f64| Curve3::line(apex + normal * off, UnitVec3::along(ruling));
         for run in [
             (-1.0, 1.0),
             (2.0, -0.5),
@@ -266,7 +266,7 @@ fn a_run_through_the_apex_is_read_on_both_nappes() {
         // steeper than it and less steep: neither end is told from the
         // apex's plane.
         for lean in [-0.02, 0.0, 0.02] {
-            let d = UnitVec3::squared(ruling + normal * lean);
+            let d = UnitVec3::along(ruling + normal * lean);
             for end in [-5.0, 5.0] {
                 let run = (0.0, end * band().zero());
                 let short = read(&Curve3::line(apex, d), run);
@@ -278,14 +278,14 @@ fn a_run_through_the_apex_is_read_on_both_nappes() {
         }
         // Both ends within the cone's reach of the apex, and the axis run
         // inside the nappe between them.
-        let axis = Curve3::line(apex, UnitVec3::squared(frame().axis()));
+        let axis = Curve3::line(apex, UnitVec3::along(frame().axis()));
         assert_eq!(read(&axis, (0.0, 1.0)), (RunReading::Off, false));
-        let square = Curve3::line(apex, UnitVec3::squared(frame().u_ref()));
+        let square = Curve3::line(apex, UnitVec3::along(frame().u_ref()));
         assert_eq!(read(&square, (0.0, 1.0)), (RunReading::Off, false));
         // From a crossing on one nappe to a crossing on the other, the line
         // passing the apex a millimetre off: off between them only.
         let (_, _, across) = at_ruling(half_angle, 1.0);
-        let tilt = UnitVec3::squared(frame().axis() + frame().u_ref() * (0.5 * half_angle.tan()));
+        let tilt = UnitVec3::along(frame().axis() + frame().u_ref() * (0.5 * half_angle.tan()));
         let past = Curve3::line(apex + across * 1e-3, tilt);
         let over = |t: f64| crate::implicit_residual(&surface, past.eval(t));
         let root = |way: f64| {
@@ -324,7 +324,7 @@ fn a_run_near_a_rulings_steepness_reads_alike_either_way() {
             for lean in [lean, -lean] {
                 for skew in [0.0, 1e-9, 1e-4] {
                     let dir = ruling + normal * lean + across * skew;
-                    let c = Curve3::line(frame().origin() + ruling, UnitVec3::squared(dir));
+                    let c = Curve3::line(frame().origin() + ruling, UnitVec3::along(dir));
                     for off in [0.9, 20.0] {
                         for way in [1.0, -1.0] {
                             let bend = lean.abs().max(skew);
@@ -403,7 +403,7 @@ fn a_run_on_a_cone_answers_at_interval() {
             );
         }
         let (ruling, ..) = at_ruling(half_angle, 1.0);
-        let along = Curve3::line(frame().origin(), UnitVec3::squared(ruling));
+        let along = Curve3::line(frame().origin(), UnitVec3::along(ruling));
         for (root, end) in [(0.5, 1.0), (1.0, 0.5), (0.0, 1.0), (-1.0, 1.0)] {
             assert_eq!(
                 read(&along, (root, root), end),
@@ -434,7 +434,7 @@ fn a_line_as_steep_as_the_cone_is_read_by_its_ends_over_a_hundred_metres() {
                 let from = frame().origin() + ruling + across * aside - normal * deep;
                 for lean in [0.0, 1e-16, 1e-15, 1e-5 * eps] {
                     for lean in [lean, -lean] {
-                        let c = Curve3::line(from, UnitVec3::squared(ruling + normal * lean));
+                        let c = Curve3::line(from, UnitVec3::along(ruling + normal * lean));
                         let label = format!("{half_angle} rad, nappe {nappe}, {want}, lean {lean}");
                         let run = Run {
                             root: 0.0,
@@ -492,7 +492,7 @@ fn a_run_beside_the_apex_is_read_by_how_far_it_stands_off() {
     for half_angle in HALF_ANGLES {
         let surface = cone(half_angle);
         let (ruling, _, across) = at_ruling(half_angle, 1.0);
-        let along = Curve3::line(apex, UnitVec3::squared(ruling));
+        let along = Curve3::line(apex, UnitVec3::along(ruling));
         let still = Run {
             root: 0.0,
             end: 0.0,
@@ -500,7 +500,7 @@ fn a_run_beside_the_apex_is_read_by_how_far_it_stands_off() {
         assert_eq!(run_reading(&surface, &along, still, band()), RunReading::On);
         assert!(run_on(&surface, &along, still, band()));
         for aside in [0.5, 5.0, 30.0] {
-            let past = Curve3::line(apex + across * (aside * eps), UnitVec3::squared(ruling));
+            let past = Curve3::line(apex + across * (aside * eps), UnitVec3::along(ruling));
             let off = aside * eps * half_angle.cos();
             for (root, end) in [(-1.0, 1.0), (1.0, -1.0)] {
                 let read = run_reading(&surface, &past, Run { root, end }, band());
@@ -518,7 +518,7 @@ fn a_run_beside_the_apex_is_read_by_how_far_it_stands_off() {
             let over = apex + frame().axis() * (8.0 * eps);
             let chord = Curve3::line(
                 over,
-                UnitVec3::squared(frame().u_ref() + frame().axis() * tilt),
+                UnitVec3::along(frame().u_ref() + frame().axis() * tilt),
             );
             let (root, end) = (
                 rises_to(&surface, &chord, (0.0, -1.0), 0.0),
@@ -611,7 +611,7 @@ fn a_line_square_to_the_axis_or_along_it_is_read() {
                 let label = format!("{half_angle} rad, {off}ε, {way}");
                 for nappe in [1.0, -1.0] {
                     let (ruling, ..) = at_ruling(half_angle, nappe);
-                    let along = Curve3::line(apex + ruling, UnitVec3::squared(axis));
+                    let along = Curve3::line(apex + ruling, UnitVec3::along(axis));
                     let end = way * off * eps / sin;
                     // Past a tenth of the slant the distance is another
                     // side's, by a line's crossing of the apex's plane.
@@ -621,7 +621,7 @@ fn a_line_square_to_the_axis_or_along_it_is_read() {
                 }
                 let end = way * off * eps / cos;
                 for aside in [0.0, 0.5] {
-                    let across = Curve3::line(apex + v * (aside * eps), UnitVec3::squared(u));
+                    let across = Curve3::line(apex + v * (aside * eps), UnitVec3::along(u));
                     // Aside of the apex the line stands off by the two
                     // offsets together.
                     if off == 0.9 && off.hypot(aside * cos) > 1.0 {
@@ -634,7 +634,7 @@ fn a_line_square_to_the_axis_or_along_it_is_read() {
                 }
             }
         }
-        let level = Curve3::line(apex + axis * (0.5 * eps), UnitVec3::squared(u));
+        let level = Curve3::line(apex + axis * (0.5 * eps), UnitVec3::along(u));
         let end = 0.5 * eps * half_angle.tan();
         check(
             &surface,
@@ -666,7 +666,7 @@ fn a_cones_reach_over_a_run_is_under_the_reach_at_each_foot() {
         for nappe in [1.0, -1.0] {
             let (ruling, normal, across) = at_ruling(half_angle, nappe);
             for lean in [0.0, 0.1, -0.3] {
-                let dir = UnitVec3::squared(ruling + across * lean);
+                let dir = UnitVec3::along(ruling + across * lean);
                 let c = Curve3::line(apex + normal * (0.5 * band().zero()), dir);
                 for (lo, hi) in [(0.995, 1.005), (0.2, 1.0), (-1.0, 1.0), (-0.1, 0.9)] {
                     let label = format!("{half_angle} rad, {nappe}, {lean}, {lo} to {hi}");
@@ -715,7 +715,7 @@ fn a_cones_reach_holds_at_the_foot_of_a_point_the_escalation_off() {
             let (ruling, normal, _) = at_ruling(half_angle, 1.0);
             let slant = 100.0 * off / half_angle.sin();
             let from = apex + ruling * slant + normal * (side * off);
-            let c = Curve3::line(from, UnitVec3::squared(ruling));
+            let c = Curve3::line(from, UnitVec3::along(ruling));
             let read = reach_over(&surface, &c, (0.0, 0.0), band());
             let Some(MedialDistance::Bounded(rho)) = read else {
                 panic!("{half_angle} rad, {side}: {read:?}");
@@ -757,7 +757,7 @@ fn a_line_level_with_the_apexs_plane_is_read() {
         let boxed = surface.fixture_at(geom_core::lift::Stated(&point));
         let (across, (low, high)) = dir;
         let up = Interval::from_bounds(low, high);
-        let dir = UnitVec3::squared(Vec3::new(point(across), point(0.0), up));
+        let dir = UnitVec3::along(Vec3::new(point(across), point(0.0), up));
         let over = run_reading(
             &boxed,
             &Curve3::line(from.map(point), dir),
@@ -767,7 +767,7 @@ fn a_line_level_with_the_apexs_plane_is_read() {
             },
             band(),
         );
-        let level = Curve3::line(from, UnitVec3::squared(Vec3::new(across, 0.0, 0.0)));
+        let level = Curve3::line(from, UnitVec3::along(Vec3::new(across, 0.0, 0.0)));
         let exact = run_reading(&surface, &level, Run { root: 0.0, end }, band());
         (exact, over)
     };
@@ -894,9 +894,9 @@ fn a_run_on_a_cone_to_an_end_in_the_gap_joins_neither_way() {
                 (c, 0.0, end)
             };
             let from = |at: Point3<f64>, dir: Vec3<f64>| {
-                to_the_end(Curve3::line(at, UnitVec3::squared(dir)))
+                to_the_end(Curve3::line(at, UnitVec3::along(dir)))
             };
-            let moved = Curve3::line(apex + normal * off, UnitVec3::squared(ruling));
+            let moved = Curve3::line(apex + normal * off, UnitVec3::along(ruling));
             let slope = |s: f64| v * s + ruling * (1.0 - s * s).sqrt();
             let lines = [
                 (moved.clone(), 1.0, 2.0),
@@ -974,7 +974,7 @@ fn an_end_at_the_apex_is_held_by_the_poses_apex() {
             let (sin, cos) = angle.sin_cos();
             for (&past, way) in ends.iter().flat_map(|past| [(past, 1.0), (past, -1.0)]) {
                 let dir = (ruling * cos + normal * sin) * way;
-                let c = Curve3::line(frame().origin(), UnitVec3::squared(dir));
+                let c = Curve3::line(frame().origin(), UnitVec3::along(dir));
                 let (lo, hi) = Run {
                     root: -past * eps * way,
                     end: way,
@@ -1021,7 +1021,7 @@ fn a_level_run_whose_end_is_not_read_on_joins_neither_way() {
     };
     let w = 0.3 * eps;
     let from = Point3::new(iv(0.0, w), iv(0.430_867_248_570_956_6 * eps, w), iv(0.0, w));
-    let dir = UnitVec3::squared(Vec3::new(p(1.0), p(0.0), iv(0.0, 1e-18)));
+    let dir = UnitVec3::along(Vec3::new(p(1.0), p(0.0), iv(0.0, 1e-18)));
     let run = Run {
         root: p(-0.153_199_856_521_495_05 * eps),
         end: p(0.208_926_275_690_300_37 * eps),

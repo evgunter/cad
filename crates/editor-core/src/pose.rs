@@ -368,7 +368,7 @@ pub fn pose_distance<T: Real>(pose: &PoseValue<T>, p: Point3<T>) -> Option<T> {
         PoseValue::Point { position } => (p - *position).norm(),
         PoseValue::Pivot { point, .. } => (p - *point).norm(),
         PoseValue::Flag(flag) => (p - flag.line().foot()).dot(flag.normal().get()),
-        PoseValue::Frame(f) => (p - f.origin()).dot(f.w().get()),
+        PoseValue::Frame(f) => (p - f.origin()).dot(f.linear().c2),
         PoseValue::Direction { .. } => return None,
     })
 }

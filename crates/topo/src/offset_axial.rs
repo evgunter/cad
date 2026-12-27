@@ -3749,7 +3749,7 @@ fn param_on<T: Decide>(
         Curve3::Circle(the_circle @ geom::Circle { .. }) => {
             let frame = the_circle.frame();
             let (center, axis) = (frame.origin(), frame.axis());
-            let n = UnitVec3::squared(axis);
+            let n = UnitVec3::along(axis);
             let axis_line = geom::Line {
                 origin: center,
                 dir: n,
@@ -4997,7 +4997,7 @@ mod frame_extent_rows {
     fn tilted_axis(center: Point3<f64>, theta: f64) -> geom::Line<f64> {
         geom::Line {
             origin: center,
-            dir: geom_core::UnitVec3::checked(Vec3::new(theta, 0.0, (1.0 - theta * theta).sqrt())),
+            dir: geom_core::UnitVec3::along(Vec3::new(theta, 0.0, (1.0 - theta * theta).sqrt())),
         }
     }
 

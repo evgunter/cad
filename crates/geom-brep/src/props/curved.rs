@@ -6195,7 +6195,7 @@ fn agreed_side<T: Decide>(
     axis: Vec3<T>,
     read: impl Fn(Vec3<T>) -> Result<Option<Sign>, PropsError>,
 ) -> Result<MaterialSign, PropsError> {
-    let up = UnitVec3::squared(axis);
+    let up = UnitVec3::along(axis);
     let mut reading: Option<Sign> = None;
     // The sphere's singular points, from their one home, as directions.
     let origin = Point3::new(T::zero(), T::zero(), T::zero());
@@ -7450,10 +7450,10 @@ fn torus_ends<T: Real>(
 /// open. These loops hold the seam and do not say which: the windings of the
 /// face's boundary without it do.
 ///
-/// Two others ask a face the same of what they hold, and no one of the three
-/// can hand its question to another. The cover census
-/// ([`super::quad::torus_region_cover`]) reads trims that no closed form
-/// does. `topo::cover`'s `is_bounded_side` reads one loop of any closed
+/// Two others ask near it, and neither answers it. The cover census
+/// ([`super::quad::torus_region_cover`]) asks how much of the torus a face
+/// claims, which is as good a number whichever of the two the face is.
+/// `topo::cover`'s `is_bounded_side` reads one loop of any closed
 /// chart, and an unread sign there costs a tighter window and no more.
 ///
 /// # Errors
@@ -9104,7 +9104,7 @@ fn torus_meridian_orient<T: Decide>(
                     "torus meridian radial length not measurable",
                 )
             })?;
-    let tau = frame.v().get();
+    let tau = frame.linear().c1;
     let orient = classify_as(
         MeridianRead::Orient,
         Margin::levered(
@@ -9535,7 +9535,7 @@ mod ruling_scale_rows {
         let shift = (band().zero() * sin_a / cos_a / cos_a).sqrt();
         for (shift, generator) in [(0.0, true), (shift, false)] {
             for k in [1.0, -1.0] {
-                let dir = geom_core::UnitVec3::checked(g * k);
+                let dir = geom_core::UnitVec3::along(g * k);
                 let carrier = Curve3::line(apex + g + Vec3::new(0.0, shift, 0.0), dir);
                 let span = if k > 0.0 { (0.0, 1.0) } else { (-1.0, 0.0) };
                 let e = LoopEdge::hand_built(carrier, span.0, span.1, true, 0, 1);
@@ -10032,7 +10032,7 @@ mod ruling_on_wall_rows {
             let (zero, one) = (S::zero(), S::one());
             let c = Point3::new(lit(0.5), lit(-0.25), lit(2.0));
             let up = Vec3::new(zero, zero, one);
-            let axis = geom_core::UnitVec3::checked(up);
+            let axis = geom_core::UnitVec3::along(up);
             let x = Vec3::new(zero, one, zero);
             for (spelling, radius) in [("r", r), ("|r|", r.abs())] {
                 let charts = [

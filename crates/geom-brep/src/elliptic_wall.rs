@@ -373,7 +373,7 @@ pub(crate) fn plane_elliptic_classified<T: Decide>(
 fn section_frame<T: Real>(centre: Point3<T>, n: Vec3<T>, along: Vec3<T>) -> Frame<T> {
     Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
         centre,
-        geom_core::UnitVec3::held(n),
+        geom_core::UnitVec3::along(n),
         along.normalize(),
     ))
 }
@@ -586,13 +586,13 @@ impl<T: Decide> RoundWall<T> {
         let axis = self.frame.axis();
         if let Curve3::Line(line) = curve {
             // A ruling keeps its own speed.
-            let dir = geom_core::UnitVec3::held(self.vector(line.dir.get()));
+            let dir = geom_core::UnitVec3::along(self.vector(line.dir.get()));
             return Some(Curve3::line(self.point(line.origin), dir));
         }
         let (a, b) = curve.conic()?.semi_diameters();
         let (a, b) = (self.vector(a), self.vector(b));
         let start = self.point(curve.eval(T::zero()));
-        let normal = geom_core::UnitVec3::squared(a.cross(b));
+        let normal = geom_core::UnitVec3::along(a.cross(b));
         let n = normal.get();
         let c = axis.dot(n);
         let sin_vec = axis.cross(n);

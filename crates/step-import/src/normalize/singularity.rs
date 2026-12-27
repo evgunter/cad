@@ -23,7 +23,7 @@
 //! face's boundary point nearest its tip ([`wrap_azimuth`]), so it meets
 //! the boundary there before anything farther, the other pole of a
 //! sphere face holding both included, however the file splits that
-//! boundary into edges. Where a meridian lands is the
+//! boundary into edges, whatever carriers they lie on. Where a meridian lands is the
 //! kernel's meeting reading of it against each boundary edge
 //! ([`geom_brep::curve_pair::meet`]) at the pass's band: at a boundary
 //! vertex where the meeting reads at the edge's end, splitting the edge
@@ -285,9 +285,13 @@ impl Read {
                 file: self.coincidence(),
             },
             Unread::Carrier {
-                why: CarrierUnread::NoSpeedBound | CarrierUnread::Floor,
+                why: CarrierUnread::NoSpeedBound,
                 ..
-            } => foreign_carrier(id),
+            } => unmetered_edge(id),
+            Unread::Carrier {
+                why: CarrierUnread::RationalUnderASide | CarrierUnread::Floor,
+                ..
+            } => unsettled_edge(id),
             Unread::EveryPoint { .. } => vertex_off_its_circle(id),
             Unread::Loop { .. } | Unread::SplineSide => unreadable(id),
         }
@@ -312,13 +316,21 @@ fn vertex_off_its_circle(id: u64) -> StepImportError {
     }
 }
 
-fn foreign_carrier(id: u64) -> StepImportError {
+fn unsettled_edge(id: u64) -> StepImportError {
     StepImportError::Topology {
         id,
-        what: "a sphere or cone face holding its pole or apex, bounded by an edge on a \
-               carrier other than a line or a circle: the kernel's meeting reading reads \
-               where a meridian meets it, but the chart-singularity normalization cuts \
-               only faces bounded by lines and circles, and does not yet cut this one",
+        what: "a sphere or cone face with an edge whose distance from the surface's pole or \
+               apex does not settle, so whether that point lies on the edge is a guess, and \
+               D7 forbids guessing it",
+    }
+}
+
+fn unmetered_edge(id: u64) -> StepImportError {
+    StepImportError::Topology {
+        id,
+        what: "a sphere or cone face with an edge on a spline that states no finite speed \
+               bound, so its distance from the surface's pole or apex cannot be read, and \
+               D7 forbids guessing it",
     }
 }
 
@@ -385,13 +397,6 @@ fn scan(solid: &SolidSpec, fi: usize, read: &Read) -> Result<Option<Action>, Ste
                 }
             }
             Lies::InsideEdge { r#loop, edge, t } => {
-                // This pass cuts lines and circles alone.
-                if !matches!(
-                    loops[r#loop][edge].carrier,
-                    Curve3::Line(_) | Curve3::Circle(..)
-                ) {
-                    return Err(foreign_carrier(face.id));
-                }
                 return Ok(Some(Action::InsideEdge {
                     fi,
                     k,
@@ -618,27 +623,28 @@ impl Ray {
     /// The parameter the ray is read out to on face `fi`: its own reach,
     /// or, unbounded (a cone's generator), past the farthest any boundary
     /// edge of the face lies from its start by twice the band's
-    /// escalation, so its far end reads definitely off every edge.
-    fn reach_on(&self, solid: &SolidSpec, edges: &[u64], read: &Read) -> f64 {
+    /// escalation, so its far end reads definitely off every edge. `None`
+    /// where an edge's carrier has no speed bound.
+    fn reach_on(&self, solid: &SolidSpec, edges: &[u64], read: &Read) -> Option<f64> {
         if self.reach.is_finite() {
-            return self.reach;
+            return Some(self.reach);
         }
         let o = self.carrier.eval(self.from);
         let far = edges
             .iter()
             .map(|e| {
                 let spec = &solid.edges[e];
-                let hi = geom::carrier_speed::speed_sup(&spec.carrier);
-                (spec.carrier.eval(spec.t0) - o).norm() + hi.to_meters(spec.t1 - spec.t0)
+                let hi = geom::carrier_speed::ProvedSpeed::of(&spec.carrier)?.sup();
+                Some((spec.carrier.eval(spec.t0) - o).norm() + hi.to_meters(spec.t1 - spec.t0))
             })
-            .fold(0.0, max_bound);
+            .try_fold(0.0, |far, edge| Some(max_bound(far, edge?)))?;
         let Some(speed) = geom::carrier_speed::speed_at(&self.carrier, self.from) else {
             unreachable!(
                 "an unbounded ray runs on a cone's generator line (`meridian_ray`), \
                  whose speed `speed_at` reads in closed form"
             )
         };
-        (far + 2.0 * read.band().escalate()) / speed
+        Some((far + 2.0 * read.band().escalate()) / speed)
     }
 }
 
@@ -687,7 +693,9 @@ fn first_hit(
 ) -> Result<(Hit, Point3<f64>), StepImportError> {
     let face = &solid.faces[fi];
     let edges = outer_edges(solid, fi);
-    let reach = ray.reach_on(solid, &edges, read);
+    let reach = ray
+        .reach_on(solid, &edges, read)
+        .ok_or(unmetered_edge(face.id))?;
     let span = ray.span(reach);
     let mut best: Option<Landing> = None;
     let offer = |landings: Vec<Landing>, best: &mut Option<Landing>| {
@@ -849,7 +857,7 @@ fn meridian_ray(chart: Chart, k: usize, d: Vec3<f64>, nappe: f64) -> Ray {
                 center,
                 radius.size(),
                 axis,
-                geom_core::UnitVec3::checked(d),
+                geom_core::UnitVec3::along(d),
             )),
             from: if k == 0 { 0.0 } else { core::f64::consts::PI },
             sign: if k == 0 { 1.0 } else { -1.0 },
@@ -869,20 +877,6 @@ fn meridian_ray(chart: Chart, k: usize, d: Vec3<f64>, nappe: f64) -> Ray {
             reach: f64::INFINITY,
         },
     }
-}
-
-/// Requires every carrier of face `fi`'s outer loop to be a line or a
-/// circle, the boundaries the pass cuts. (No wrap edge meets a ring.)
-fn require_read_carriers(solid: &SolidSpec, fi: usize) -> Result<(), StepImportError> {
-    for edge in outer_edges(solid, fi) {
-        if !matches!(
-            solid.edges[&edge].carrier,
-            Curve3::Line(_) | Curve3::Circle(..)
-        ) {
-            return Err(foreign_carrier(solid.faces[fi].id));
-        }
-    }
-    Ok(())
 }
 
 /// Resolves a hit to a vertex of the boundary, splitting the edge it
@@ -948,7 +942,6 @@ fn interior(
     read: &Read,
     mint: &mut dyn FnMut() -> u64,
 ) -> Result<(), StepImportError> {
-    require_read_carriers(solid, fi)?;
     let Some(chart) = Chart::of(solid.surface(fi)) else {
         unreachable!("the scan reads only sphere and cone faces")
     };
@@ -1005,7 +998,7 @@ fn spoke_azimuth(
     let winds = crate::chart::image(&surface, &outer, read.band())
         .is_ok_and(|image| image.winding != (0, 0));
     match clear {
-        Ok(u) if winds => Ok(frame.radial(u)),
+        Ok(u) if winds => Ok(frame.radial(u).get()),
         Err(crate::chart::NoClearAzimuth::Close(refusal)) => {
             Err(read.file.refused(face.id, refusal))
         }
@@ -1031,7 +1024,9 @@ fn spoke_azimuth(
 ///
 /// The choice reads the boundary's geometry alone, not how the file
 /// splits it into edges. Each edge offers the nearest point of its own
-/// span: a line's foot, a circle's closest point, or an end. An arc
+/// span: a line's foot, a circle's closest point, the one the kernel's
+/// search finds on any other carrier ([`geom::NearestOn`]; where the edge
+/// has several equally near, any of them serves), or an end. An arc
 /// every point of which lies at one distance from `x` (a rim coaxial
 /// with the surface) offers its point at the `u_ref` azimuth where its
 /// span holds one, and its ends otherwise. Offered points within the
@@ -1101,7 +1096,27 @@ fn wrap_azimuth(
                     }
                 }
             }
-            _ => return Err(foreign_carrier(face_id)),
+            // A carrier with no closed form here: the kernel's search of
+            // the edge's own span, which proves its answer the nearest.
+            carrier => {
+                let mut tubes = crate::stand_off::tubes();
+                let near = geom::NearestOn::over(carrier, (spec.t0, spec.t1)).nearest(
+                    crate::build::included(x),
+                    None,
+                    read.band().zero() / 64.0,
+                    &mut tubes,
+                );
+                if near.ran_out {
+                    return Err(StepImportError::BuildSpent {
+                        entity: BuiltEntity::Face,
+                        id: face_id,
+                        what: "the point of the face's edges nearest its pole or apex".to_string(),
+                        out: tubes.ran_out(),
+                        file: read.coincidence(),
+                    });
+                }
+                offered.push(carrier.eval(near.t));
+            }
         }
     }
     let nearest = offered
@@ -1278,9 +1293,9 @@ mod side_through_a_pole {
 /// lies `5ε` inside a circle's edge (the plane `x = 5ε`) and `3ε` from a
 /// grazing ellipse whose refinement does not settle. At the default band
 /// the pass refuses the distance (`SingularityUndecided`) in both
-/// orders; at a coarser one the first edge places the pole. Refusing the ellipse as a
-/// foreign carrier at the default band would hide a placement a coarser
-/// band reads definite.
+/// orders; at a coarser one the first edge places the pole. Refusing the ellipse as
+/// unsettled at the default band would hide a placement a coarser band reads
+/// definite.
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod an_undecided_distance_ahead_of_an_unsettled_edge {
@@ -1404,15 +1419,10 @@ mod an_undecided_distance_ahead_of_an_unsettled_edge {
                 shown(&got)
             );
             // At the coarser band the first edge to place the pole is
-            // its answer: the circle, cut there; or the ellipse, which
-            // settles on the pole and whose carrier the pass reads no
-            // crossing of.
+            // its answer, and is cut there: the circle, or the ellipse.
             let got = scan(&solid(rim_first), 0, &read(1e-8, 1e-7));
-            let placed = if rim_first {
-                matches!(got, Ok(Some(Action::InsideEdge { edge: 11, .. })))
-            } else {
-                matches!(got, Err(StepImportError::Topology { id: 101, .. }))
-            };
+            let first = if rim_first { 11 } else { 12 };
+            let placed = matches!(got, Ok(Some(Action::InsideEdge { edge, .. })) if edge == first);
             assert!(
                 placed,
                 "rim first {rim_first}, coarser band: {}",
@@ -1724,7 +1734,7 @@ mod meetings_are_the_kernels {
         let ray = meridian_ray(chart, 0, x, 1.0);
         let crossing = ray.carrier.eval(2.0);
         // The 2 mm chord across the crossing, its span in metres.
-        let line = Curve3::line(crossing - y * 1e-3, geom_core::UnitVec3::squared(y));
+        let line = Curve3::line(crossing - y * 1e-3, geom_core::UnitVec3::along(y));
         let solid = face(
             cone,
             vec![(
@@ -1952,5 +1962,143 @@ mod every_point_of_an_edge {
         };
         assert_eq!(id, 7);
         assert!(what.contains("vertices do not lie on its circle"), "{what}");
+    }
+}
+
+/// **A pole inside an edge splits it there, whatever its carrier**, each
+/// half on its own part of the curve: the half-cap of a unit sphere above
+/// latitude 0.5 in `y ≥ 0`, its meridian side stated as one rational arc
+/// over the north pole, and as an ellipse of equal axes. Mutant: a gate on
+/// the carrier's kind.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod a_pole_inside_an_edge {
+    use std::collections::BTreeMap;
+    use std::sync::Arc;
+
+    use geom::{Curve3, Surface};
+    use geom_core::{Point3, Vec3};
+
+    use crate::entities::{BoundRole, EdgeSpec, EdgeUse, FaceSpec, LoopSpec, SolidSpec};
+    use crate::{NormalizationKind, SingularityFound};
+
+    const HALF: f64 = core::f64::consts::FRAC_PI_2 - 0.5;
+
+    #[test]
+    fn on_a_spline_splits_it_there() {
+        let knots = vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0];
+        let end = |x: f64| Point3::new(x, 0.0, HALF.cos());
+        let arc = geom::NurbsCurve3::new(
+            geom_core::spline::KnotVector::clamped(knots, 2).unwrap(),
+            vec![
+                end(-HALF.sin()),
+                Point3::new(0.0, 0.0, 1.0 / HALF.cos()),
+                end(HALF.sin()),
+            ],
+            vec![1.0, HALF.cos(), 1.0],
+        );
+        splits((Curve3::Nurbs(Arc::new(arc.unwrap())), (0.0, 1.0)));
+    }
+
+    #[test]
+    fn on_an_ellipse_splits_it_there() {
+        let round = Curve3::Ellipse(geom::Ellipse::new(
+            geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 1.0, 0.0),
+                Vec3::new(-1.0, 0.0, 0.0),
+            ),
+            geom_core::Size::fixture(1.0),
+            geom_core::Size::fixture(1.0),
+        ));
+        let up = core::f64::consts::FRAC_PI_2;
+        splits((round, (up - HALF, up + HALF)));
+    }
+
+    fn splits((arc, over): (Curve3<f64>, (f64, f64))) {
+        let (a, b) = (
+            Point3::new(HALF.sin(), 0.0, HALF.cos()),
+            Point3::new(-HALF.sin(), 0.0, HALF.cos()),
+        );
+        let rim = Curve3::circle(
+            Point3::new(0.0, 0.0, HALF.cos()),
+            Vec3::new(0.0, 0.0, 1.0),
+            geom_core::Size::fixture(HALF.sin()),
+            Vec3::new(1.0, 0.0, 0.0),
+        );
+        let edge = |start, end, carrier, (t0, t1)| EdgeSpec {
+            start,
+            end,
+            carrier,
+            t0,
+            t1,
+            reversed: false,
+            curve: None,
+        };
+        let mut solid = SolidSpec {
+            id: 100,
+            faces: vec![FaceSpec {
+                id: 101,
+                record: 900,
+                sense: true,
+                loops: vec![LoopSpec {
+                    role: BoundRole::Outer,
+                    uses: [11, 12]
+                        .map(|edge| EdgeUse {
+                            edge,
+                            forward: true,
+                        })
+                        .to_vec(),
+                }],
+            }],
+            edges: BTreeMap::from([
+                (11, edge(1, 2, rim, (0.0, core::f64::consts::PI))),
+                (12, edge(2, 1, arc, over)),
+            ]),
+            vertices: BTreeMap::from([(1, a), (2, b)]),
+            surfaces: crate::entities::records_of([(
+                900,
+                Surface::Sphere {
+                    frame: geom::Frame::new(
+                        Point3::new(0.0, 0.0, 0.0),
+                        Vec3::new(0.0, 0.0, 1.0),
+                        Vec3::new(1.0, 0.0, 0.0),
+                    ),
+                    radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+                },
+            )]),
+            made: crate::origin::Made::default(),
+        };
+        let file = crate::interpret::FileBand::with_run(1e-9, 1e-9, 10.0).unwrap();
+        let mut next = 1000;
+        let mut mint = || {
+            next += 1;
+            next
+        };
+        let mut said = Vec::new();
+        super::singularity_vertices(&mut solid, file, &mut mint, &mut said).unwrap();
+        assert!(
+            matches!(
+                said.as_slice(),
+                [one] if one.kind == NormalizationKind::ChartSingularityVertex {
+                    found: SingularityFound::InsideEdge,
+                }
+            ),
+            "{said:?}"
+        );
+        let uses = &solid.faces[0].loops[0].uses;
+        assert_eq!(uses.len(), 3, "the arc is two edges now");
+        for u in &uses[1..] {
+            let spec = &solid.edges[&u.edge];
+            for (t, v) in [(spec.t0, spec.start), (spec.t1, spec.end)] {
+                let off = (spec.carrier.eval(t) - solid.vertices[&v]).norm();
+                assert!(off < 1e-9, "a half's end {t} stands {off} off its vertex");
+            }
+        }
+        let pole = solid.vertices[&solid.edges[&uses[1].edge].end];
+        assert!(
+            (pole - Point3::new(0.0, 0.0, 1.0)).norm() < 1e-12,
+            "{pole:?}"
+        );
     }
 }

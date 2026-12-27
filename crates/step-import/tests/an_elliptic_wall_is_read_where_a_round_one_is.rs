@@ -375,8 +375,8 @@ fn an_oval_post_stands_on_a_plate_as_a_round_one_does() {
 
 /// A shaft along `z` with semi-axes 10 and `b` mm, its wall in two bands
 /// that meet at `z = 20`, the upper one's seam at anomaly `seam` from the
-/// lower's.
-fn banded(b: f64, seam: f64) -> String {
+/// lower's. The wall is swept from its section drawn at `z = drawn`.
+fn banded(b: f64, seam: f64, drawn: f64) -> String {
     let mut t = crate::common::step_text::Text::default();
     let (up, x) = ([0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
     let at = |u: f64, z: f64| [10.0 * u.cos(), b * u.sin(), z];
@@ -384,10 +384,10 @@ fn banded(b: f64, seam: f64) -> String {
         let frame = t.frame([0.0, 0.0, z], up, x);
         t.add(format!("ELLIPSE('',#{frame},10.,{b:?})"))
     };
-    let [low, middle, high] = [0.0, 20.0, 40.0].map(&mut section);
+    let [low, middle, high, swept] = [0.0, 20.0, 40.0, drawn].map(&mut section);
     let along = t.dir(up);
     let along = t.add(format!("VECTOR('',#{along},1.)"));
-    let wall = t.add(format!("SURFACE_OF_LINEAR_EXTRUSION('',#{low},#{along})"));
+    let wall = t.add(format!("SURFACE_OF_LINEAR_EXTRUSION('',#{swept},#{along})"));
     let [v0, v1, v2, v3] =
         [(0.0, 0.0), (0.0, 20.0), (seam, 20.0), (seam, 40.0)].map(|(u, z)| t.vertex(at(u, z)));
     let (foot, top) = (t.edge(v0, v0, low), t.edge(v3, v3, high));
@@ -434,7 +434,7 @@ fn banded(b: f64, seam: f64) -> String {
 /// its round twin does with the circle, and comes back as it was.
 #[test]
 fn an_oval_wall_in_two_bands_imports_and_round_trips() {
-    let (round, oval) = (banded(10.0, 0.7), banded(4.0, 0.7));
+    let (round, oval) = (banded(10.0, 0.7, 0.0), banded(4.0, 0.7, 0.0));
     for (what, text) in [("round", &round), ("oval", &oval)] {
         let body = import(text).unwrap_or_else(|e| panic!("{what}: {e}"));
         let between = body.edges().filter(|&(e, _)| {
@@ -446,4 +446,29 @@ fn an_oval_wall_in_two_bands_imports_and_round_trips() {
         assert_eq!(between.count(), 2, "{what}: the two arcs of the joint");
     }
     round_trips([("round", &round), ("oval", &oval)]);
+}
+
+/// **A wall swept from a section drawn 1,000 km down its axis is held
+/// beside the part**, round or oval, at its axis' point nearest the origin,
+/// as a stated cylinder is (`crates/geom-core/README.md`, "Where a carrier
+/// is held"). *Breaks if* it is held at the section's own centre, which the
+/// finished-body gate refuses.
+#[test]
+fn a_wall_swept_from_a_far_section_is_held_beside_the_part() {
+    for (what, b, kind) in [
+        ("round", 10.0, geom::SurfaceKind::Cylinder),
+        ("oval", 4.0, geom::SurfaceKind::EllipticCylinder),
+    ] {
+        let body = import(&banded(b, 0.7, -1e9)).unwrap_or_else(|e| panic!("{what}: {e}"));
+        let walls: Vec<_> = body
+            .faces()
+            .map(|(_, f)| body.get_surface(f.surface).unwrap())
+            .filter(|s| s.kind() == kind)
+            .collect();
+        assert_eq!(walls.len(), 2, "{what}: the wall's two bands");
+        for wall in walls {
+            let at = wall.frame().unwrap().origin();
+            assert_eq!([at.x, at.y, at.z], [0.0; 3], "{what}");
+        }
+    }
 }

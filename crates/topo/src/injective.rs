@@ -10039,8 +10039,8 @@ pub(crate) type ChartRect = ((f64, f64), (f64, f64));
 /// across it, each normalized. The vectors are enclosures of the exact
 /// unit frame the stored ones normalize to, so every reading in the pose
 /// holds for that exact chart of the sphere: the frame is stated about
-/// the axis's enclosure held ([`geom_core::UnitVec3::held`],
-/// [`geom_core::RigidMotion::squared_about_stated`]). `None` where either
+/// the axis's enclosure
+/// ([`geom_core::RigidMotion::squared_about_stated`]). `None` where either
 /// does not normalize.
 fn pose_frame(
     c: Point3<Interval>,
@@ -10054,7 +10054,7 @@ fn pose_frame(
     let a = unit(axis)?;
     let x = unit(u_ref - a * u_ref.dot(a))?;
     Some(geom::Frame::of_motion(
-        &geom_core::RigidMotion::squared_about_stated(c, geom_core::UnitVec3::held(a), x),
+        &geom_core::RigidMotion::squared_about_stated(c, geom_core::UnitVec3::along(a), x),
     ))
 }
 
@@ -12898,8 +12898,8 @@ impl Trig {
                 // cos(φ + w·t) = cos φ·cos t − w·sin φ·sin t, and
                 // sin(φ + w·t) = sin φ·cos t + w·cos φ·sin t: the radial
                 // and its derivative at φ.
-                let at_cos = frame.radial(h.p0[0]) * radius.get();
-                let at_sin = frame.tangential(h.p0[0]) * (radius.get() * at(w));
+                let at_cos = frame.radial(h.p0[0]).get() * radius.get();
+                let at_sin = frame.tangential(h.p0[0]).get() * (radius.get() * at(w));
                 Some(Self {
                     c: origin + axis * h.p0[1],
                     a: axis * h.pa[1] + at_cos,
@@ -24469,7 +24469,7 @@ fn iso_circle(surface: &Surface<Interval>, held: Axis, b: f64) -> Option<Trig> {
         ) => {
             let (major_radius, minor_radius) = surface.revolved_radii();
             let (center, axis) = (torus_frame.origin(), torus_frame.axis());
-            let radial = torus_frame.radial(b);
+            let radial = torus_frame.radial(b).get();
             Some(Trig {
                 c: center + radial * major_radius,
                 a: radial * minor_radius,
@@ -24502,7 +24502,7 @@ fn iso_circle(surface: &Surface<Interval>, held: Axis, b: f64) -> Option<Trig> {
             Axis::U,
         ) => {
             let (center, axis) = (sphere_frame.origin(), sphere_frame.axis());
-            let radial = sphere_frame.radial(b);
+            let radial = sphere_frame.radial(b).get();
             Some(Trig {
                 c: center,
                 a: radial * radius.get(),
@@ -29947,7 +29947,7 @@ mod presentation_rows {
         let w0 = Vec3::new(0.3, 0.9, -0.2);
         let cyl = Psi::Carrier(Implicit::Cylinder {
             o: Point3::origin() + o.map(iv0),
-            axis: geom_core::UnitVec3::checked(d.map(wide)),
+            axis: geom_core::UnitVec3::along(d.map(wide)),
             r: iv0(0.2),
         });
         let rate = cyl.rate(b, w0.map(wide));
@@ -36921,15 +36921,6 @@ mod presentation_rows {
         [-v[2], v[0], -v[1]]
     }
 
-    /// Whether the posed straight face's rims are one stored line as
-    /// values: off the origin by a non-dyadic offset its two carriers'
-    /// origins differ by a rounding off the line, so it reads a corner's
-    /// two pieces there (the residue row
-    /// `a-straight-corner-of-two-stored-lines-one-only-to-a-rounding-is-read-as-two-pieces`).
-    fn one_line_as_values(p: [f64; 3]) -> bool {
-        p != [0.1, 0.3, -0.7]
-    }
-
     /// Whether the face about vertex 1, sharing `shared`, reads one side.
     fn reads_one_side(f: &(Surface<Interval>, Boundary), shared: &[usize]) -> bool {
         let local = both_rims_and_vertex_1();
@@ -37022,9 +37013,8 @@ mod presentation_rows {
                     ..pose
                 },
             );
-            assert_eq!(
+            assert!(
                 reads_one_side(&f, &[0, 1]),
-                one_line_as_values(p),
                 "{w} {p:?} rev {rev}: the face's reading"
             );
             assert!(
@@ -37045,9 +37035,8 @@ mod presentation_rows {
         for pose in straight_poses() {
             let (w, p, rev) = (pose.what, pose.at, pose.reversed);
             let f = straight_posed(PZ, PX, MX, (1, 2), PY, pose);
-            assert_eq!(
+            assert!(
                 reads_one_side(&f, &[1]),
-                one_line_as_values(p),
                 "{w} {p:?} rev {rev}: the face's reading"
             );
             // Quadrant x ≥ 0, y ≥ 0: rims +x (key 1) and +y (key 3).
@@ -40344,7 +40333,7 @@ mod presentation_rows {
             arc: Some(RunEdge::new(
                 Curve3::line(
                     Point3::new(iv0(o[0]), iv0(o[1]), iv0(o[2])),
-                    geom_core::UnitVec3::checked(Vec3::new(iv0(d[0]), iv0(d[1]), iv0(d[2]))),
+                    geom_core::UnitVec3::along(Vec3::new(iv0(d[0]), iv0(d[1]), iv0(d[2]))),
                 ),
                 (iv0(span.0), iv0(span.1)),
             )),
@@ -42327,10 +42316,7 @@ mod presentation_rows {
             // unit direction and its length, both enclosures
             // ([`geom_core::UnitVec3::chord`]), as a built body's line is.
             // Its far end is then an enclosure that holds `to`, a
-            // rounding wide, and not a point equal to it. A point box of
-            // the rounded quotient is no unit vector at an enclosure
-            // scalar: at 45 degrees its squares sum past 1 and the
-            // direction is poison.
+            // rounding wide, and not a point equal to it.
             arc: Some(run_edge({
                 let (dir, len) = geom_core::UnitVec3::chord(p(to) - p(from));
                 (Curve3::line(p(from), dir), (iv0(0.0), len))
@@ -42347,10 +42333,9 @@ mod presentation_rows {
     }
 
     /// [`segment`] from `from` over `len`, its direction poison: what
-    /// [`geom_core::UnitVec3::checked`] answers for a box that holds no
-    /// unit vector.
+    /// [`geom_core::UnitVec3::along`] reads as along the zero vector.
     fn poisoned_segment(n: u64, ends: [u64; 2], from: (f64, f64), len: f64) -> Rim {
-        let dir = geom_core::UnitVec3::checked(Vec3::new(iv0(0.6), iv0(0.6), iv0(0.0)));
+        let dir = geom_core::UnitVec3::along(Vec3::new(iv0(0.0), iv0(0.0), iv0(0.0)));
         assert!(
             dir.get().x.lo().is_nan(),
             "the fixture's direction is poison"
@@ -42364,8 +42349,8 @@ mod presentation_rows {
     }
 
     /// **Every reader of a line edge refuses one whose direction is
-    /// poison.** A `UnitVec3` that its door refused is NaN in every
-    /// component and is announced nowhere before a read
+    /// poison.** A `UnitVec3` along a vector with no direction reads NaN
+    /// in every component and is announced nowhere before a read
     /// (`work/embed/a-poisoned-unit-direction-is-announced-nowhere-between-its-door-and-a-read.md`),
     /// so each reader of the edge's ends or direction has to refuse it
     /// by its own decision. Injected at each: a plane's one line edge
@@ -44088,8 +44073,8 @@ mod presentation_rows {
         }
     }
 
-    /// The segment from `from` along `dir` (a box held as a unit
-    /// direction) over `len`, from vertex `ends[0]` to `ends[1]`, run
+    /// The segment from `from` along `dir` (a box of
+    /// vectors) over `len`, from vertex `ends[0]` to `ends[1]`, run
     /// forward by the loop or back (`plus`).
     fn line_along(
         n: u64,
@@ -44103,7 +44088,7 @@ mod presentation_rows {
         rim.arc = Some(RunEdge::new(
             Curve3::line(
                 Point3::new(iv0(from.0), iv0(from.1), iv0(0.0)),
-                geom_core::UnitVec3::checked(Vec3::new(dir[0], dir[1], iv0(0.0))),
+                geom_core::UnitVec3::along(Vec3::new(dir[0], dir[1], iv0(0.0))),
             ),
             (iv0(0.0), iv0(len)),
         ));
@@ -44553,7 +44538,7 @@ mod presentation_rows {
             arc: Some(RunEdge::new(
                 Curve3::line(
                     on(0.6, 0.1),
-                    geom_core::UnitVec3::checked(Vec3::new(
+                    geom_core::UnitVec3::along(Vec3::new(
                         iv0(0.3_f64.cos()),
                         iv0(0.3_f64.sin()),
                         iv0(0.0),
@@ -46718,7 +46703,7 @@ mod presentation_rows {
             arc: Some(RunEdge::new(
                 Curve3::line(
                     Point3::new(iv0(from.0), iv0(from.1), iv0(0.0)),
-                    geom_core::UnitVec3::checked(Vec3::new(iv0(dir.0), iv0(dir.1), iv0(0.0))),
+                    geom_core::UnitVec3::along(Vec3::new(iv0(dir.0), iv0(dir.1), iv0(0.0))),
                 ),
                 (iv0(0.0), iv0(1.0)),
             )),
@@ -46778,7 +46763,7 @@ mod presentation_rows {
         for (angle, dir) in [("tangent", (0.0, -1.0)), ("at 135°", (-h, -h))] {
             let ray = Curve3::line(
                 p(1.0, 0.0),
-                geom_core::UnitVec3::checked(Vec3::new(iv0(dir.0), iv0(dir.1), iv0(0.0))),
+                geom_core::UnitVec3::along(Vec3::new(iv0(dir.0), iv0(dir.1), iv0(0.0))),
             );
             for (key, read) in [(5, "the line read"), (11, "the arc read")] {
                 let b = halves(true, key, Some((ray.clone(), 1.0)));
@@ -58495,9 +58480,9 @@ mod presentation_rows {
     #[test]
     fn two_line_edges_are_parallel_as_stated_and_alike_as_lifted() {
         let d = UnitVec3::stated(Vec3::new(1.0, 2.0, 3.0) * (1.0 / 14.0_f64.sqrt()))
-            .expect("unit within its rounding");
+            .expect("a direction");
         let off = UnitVec3::stated(Vec3::new(d.get().x.next_up(), d.get().y, d.get().z))
-            .expect("unit within its rounding");
+            .expect("a direction");
         let rim = |dir: UnitVec3<f64>, k: u64| {
             let line = Curve3::Line(geom::Line {
                 origin: Point3::new(k as f64 * 1e-6, 0.0, 0.0),
@@ -59053,9 +59038,9 @@ mod presentation_rows {
         let mirrored = e.reversed().mapped(geom::Frame::half_turned);
         let (m, n) = (e.frame().motion(), mirrored.frame().motion());
         assert!(
-            n.w().get().equals_exactly(-m.w().get())
-                && n.u().get().equals_exactly(-m.u().get())
-                && n.v().get().equals_exactly(m.v().get()),
+            n.linear().c2.equals_exactly(-m.linear().c2)
+                && n.linear().c0.equals_exactly(-m.linear().c0)
+                && n.linear().c1.equals_exactly(m.linear().c1),
             "the axis and u_ref negated, v kept: {e:?} {mirrored:?}"
         );
         let apart = (e.frame().origin() - mirrored.frame().origin()).norm();
@@ -59175,16 +59160,26 @@ mod presentation_rows {
     fn a_quarter_turned_seam_and_a_derived_centre_state_other_ellipses() {
         let rim = |e| ellipse_rim(e, (0.0, 1.0), [1, 2]);
         let stated = |a, b| one_stated_conic(&Curve3::Ellipse(a), &Curve3::Ellipse(b));
-        let e = generic_arc_held();
-        let q = e.quarter_turned_where(1.0);
+        // Of generic seams, one whose turned second direction rounds.
+        let (e, q) = [0.1, 0.2, 0.3, 0.4, 0.5]
+            .into_iter()
+            .map(|z| {
+                let e = geom::Ellipse::anchored(
+                    Point3::new(0.3, -1.1, 2.9),
+                    Vec3::new(2.0 / 7.0, 3.0 / 7.0, 6.0 / 7.0),
+                    Vec3::new(0.6, -0.8, z),
+                    geom_core::Size::fixture(0.75),
+                    geom_core::Size::fixture(0.4),
+                )
+                .quarter_turned_where(1.0);
+                (e, e.quarter_turned_where(1.0))
+            })
+            .find(|(e, q)| !q.frame().v_ref().equals_exactly(-e.frame().u_ref()))
+            .expect("a turned second direction is a rounding off");
         let (f, g) = (e.frame(), q.frame());
         assert!(
-            g.motion().v().get().equals_exactly(-f.u_ref()),
+            g.motion().linear().c1.equals_exactly(-f.u_ref()),
             "the stored axes are permuted: {f:?} {g:?}"
-        );
-        assert!(
-            !g.v_ref().equals_exactly(-f.u_ref()),
-            "the turned second direction is a rounding off: {f:?} {g:?}"
         );
         assert!(!stated(e, q), "a quarter turn, rounded, as stated");
         assert!(!one_conic(&rim(e), &rim(q)), "a quarter turn, rounded");
@@ -59874,7 +59869,7 @@ mod presentation_rows {
         let moved = |c: Point3<Interval>, axis: Vec3<Interval>, major: f64, minor: f64| {
             Psi::Carrier(Implicit::Torus {
                 c,
-                axis: geom_core::UnitVec3::checked(axis),
+                axis: geom_core::UnitVec3::along(axis),
                 major: iv0(major),
                 minor: iv0(minor),
             })
@@ -59953,7 +59948,7 @@ mod presentation_rows {
         let torus = |axis: Vec3<Interval>| {
             Psi::Carrier(Implicit::Torus {
                 c: origin(),
-                axis: geom_core::UnitVec3::checked(axis),
+                axis: geom_core::UnitVec3::along(axis),
                 major: iv0(2.0),
                 minor: iv0(0.5),
             })
@@ -60025,11 +60020,7 @@ mod presentation_rows {
         let tilt = 1e-3_f64;
         let psi = Psi::Carrier(Implicit::Torus {
             c: origin(),
-            axis: geom_core::UnitVec3::checked(Vec3::new(
-                iv0(0.0),
-                iv0(tilt.sin()),
-                iv0(tilt.cos()),
-            )),
+            axis: geom_core::UnitVec3::along(Vec3::new(iv0(0.0), iv0(tilt.sin()), iv0(tilt.cos()))),
             major: iv0(2.0),
             minor: iv0(0.5),
         });
@@ -60147,7 +60138,7 @@ mod presentation_rows {
     fn a_run_is_zero_under_a_carrier_only_where_its_next_edge_is_too() {
         let torus = Psi::Carrier(Implicit::Torus {
             c: origin(),
-            axis: geom_core::UnitVec3::checked(ez()),
+            axis: geom_core::UnitVec3::along(ez()),
             major: iv0(2.0),
             minor: iv0(0.5),
         });
@@ -61867,7 +61858,7 @@ mod presentation_rows {
             stated: None,
             key: edge(5),
             arc: Some(RunEdge::new(
-                Curve3::line(o, geom_core::UnitVec3::checked(x)),
+                Curve3::line(o, geom_core::UnitVec3::along(x)),
                 (iv0(0.0), iv0(radius)),
             )),
             ends: [vertex(4), vertex(1)],
@@ -62298,7 +62289,7 @@ mod presentation_rows {
         let on = |u: f64, w: f64| Point3::new(iv0(u.cos()), iv0(w), iv0(-u.sin()));
         let ruling = Curve3::line(
             on(-LEAN_V, 0.0),
-            geom_core::UnitVec3::checked(v3a([0.0, 1.0, 0.0])),
+            geom_core::UnitVec3::along(v3a([0.0, 1.0, 0.0])),
         );
         let (line, ellipse) = (
             coordinate_rim(
@@ -63413,7 +63404,7 @@ mod presentation_rows {
                 stated: None,
                 key: edge(5),
                 arc: Some(RunEdge::new(
-                    Curve3::line(p(W, ye(), W), geom_core::UnitVec3::checked(-ez())),
+                    Curve3::line(p(W, ye(), W), geom_core::UnitVec3::along(-ez())),
                     (iv0(0.0), iv0(2.0 * W)),
                 )),
                 ends: [vertex(1), vertex(2)],
@@ -69155,12 +69146,11 @@ mod rate_rows {
     // Retired: a cylinder's rate about a long axis, and a cone's about
     // an axis off unit by the stored convention (`|dir|²` to 1e-10). A
     // carrier's axis is a `UnitVec3<Interval>` (PR 7349,
-    // `onehome/carrier-directions`), which no door admits off unit at
-    // `Interval` (`UnitVec3::checked` keeps a box only where `v·v − 1`
-    // holds zero), so a non-unit axis reaching `rate` is unrepresentable:
+    // `onehome/carrier-directions`), unit by its type, so a
+    // non-unit axis reaching `rate` is unrepresentable:
     // a stronger guarantee than these rows gave. `rate`'s division by the
     // axis's length and `square_to`'s any length are left without a pin:
-    // `work/embed/rate-reads-an-axis-length-the-unit-axis-type-retired.md`.
+    // `work/oneround/formulas-measure-a-unit-directions-length-again.md`.
 
     /// **Over a box holding a cylinder's or a cone's axis, or the
     /// cone's apex, no sign is read off the rate.**
@@ -73658,7 +73648,7 @@ mod focal_rows {
             Axis::U => (
                 Curve3::line(
                     on_cone_of(alpha, lo.0, lo.1),
-                    geom_core::UnitVec3::checked(Vec3::new(
+                    geom_core::UnitVec3::along(Vec3::new(
                         iv0(s * lo.0.cos()),
                         iv0(s * lo.0.sin()),
                         iv0(c),

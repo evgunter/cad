@@ -217,7 +217,7 @@ fn trim_cover(spec: &EdgeSpec) -> Option<geom::cover::Cover<Interval>> {
 }
 
 /// A built line at the certification scalar: its origin exact, and its
-/// direction the polar enclosure of the `f64` direction's normalization
+/// direction an enclosure of the `f64` direction's normalization
 /// (`UnitVec3`'s walk), the same point set, since a
 /// line's distance reads its direction only up to length.
 fn exact_line(origin: Point3<f64>, dir: geom_core::UnitVec3<f64>) -> geom::Line<Interval> {
@@ -605,7 +605,7 @@ mod tests {
         let built = Curve3::line(Point3::new(0.0, 0.0, 0.0), geom_core::UnitVec3::exact_x());
         let tilted = Curve3::line(
             Point3::new(0.0, 1e-6, 0.0),
-            geom_core::UnitVec3::squared(Vec3::new(1.0, 1e-6, 0.0)),
+            geom_core::UnitVec3::along(Vec3::new(1.0, 1e-6, 0.0)),
         );
         let printed = spec(tilted, (0.0, 3.0));
         let bound = closed_form(&printed, &built).unwrap();
