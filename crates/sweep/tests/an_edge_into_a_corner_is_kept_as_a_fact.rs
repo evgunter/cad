@@ -169,12 +169,9 @@ fn a_pocket_beside_an_inflection_ruling_keeps_its_edges_into_the_corner() {
                 matches!(body.face_surface(face), Ok(Surface::Cylinder { radius, .. }) if (radius.get() - R).abs() < 1e-12),
                 "{label}: the concave wall's corner, {face:?}"
             );
-            let he = body.get_edge(edge).unwrap().he_plus;
             let point = |v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
-            let (p, q) = (
-                point(body.get_half_edge(he).unwrap().start),
-                point(body.half_edge_end(he).unwrap()),
-            );
+            let (p, q) = body.edge_vertices(edge).unwrap();
+            let (p, q) = (point(p), point(q));
             let far = if (p - at).norm() < 1e-9 { q } else { p };
             assert!(
                 (far - pose(Point3::new(0.5, 1.0, z))).norm() < 1e-9,
