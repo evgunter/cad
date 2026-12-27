@@ -332,7 +332,8 @@ impl<T: geom_brep::ScalarLanes> Shape<T> {
                 major: ring.major_radius(),
                 minor: ring.minor_radius(),
             },
-            Surface::Spheroid { .. }
+            Surface::EllipticCylinder { .. }
+            | Surface::Spheroid { .. }
             | Surface::Spindle { .. }
             | Surface::Nurbs(_)
             | Surface::Approx(_) => return None,

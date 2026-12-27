@@ -3681,6 +3681,7 @@ pub fn validation_error_tag(err: &ValidationError) -> &'static str {
         ValidationError::RingNestingUndecided { .. } => "ring_nesting_undecided",
         ValidationError::CycleOffFaceSide { .. } => "cycle_off_face_side",
         ValidationError::CycleSideUndecided { .. } => "cycle_side_undecided",
+        ValidationError::FaceRegionUnbuilt { .. } => "face_region_unbuilt",
         ValidationError::RingWoundWithFace { .. } => "ring_wound_with_face",
         ValidationError::LoopsNotShownApart { .. } => "loops_not_shown_apart",
         ValidationError::LoopPlaceUnread { .. } => "loop_place_unread",

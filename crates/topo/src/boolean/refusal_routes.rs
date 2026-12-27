@@ -1621,6 +1621,7 @@ impl AskedReading {
         let which = match on {
             geom::SurfaceKind::Plane => Coincide::EdgeOnPlane,
             geom::SurfaceKind::Cylinder
+            | geom::SurfaceKind::EllipticCylinder
             | geom::SurfaceKind::Cone
             | geom::SurfaceKind::Sphere
             | geom::SurfaceKind::Spheroid
@@ -2490,7 +2491,7 @@ const fn roots(
     use geom::SurfaceKind;
     use geom_brep::curve_face::PoseRung;
     match (line, on) {
-        (true, SurfaceKind::Cylinder) => {
+        (true, SurfaceKind::Cylinder | SurfaceKind::EllipticCylinder) => {
             BooleanDecision::WallRoots(if matches!(rung, Some(PoseRung::AxisParallel)) {
                 WallRung::AxisParallel
             } else {
@@ -2507,7 +2508,8 @@ const fn roots(
         (false, SurfaceKind::Torus) => BooleanDecision::ArcTorusRoots,
         (false, SurfaceKind::Cone) => BooleanDecision::ArcConeRoots,
         // No closed form's roots: the question without a kind's name.
-        (
+        (false, SurfaceKind::EllipticCylinder)
+        | (
             _,
             SurfaceKind::Plane | SurfaceKind::Spindle | SurfaceKind::Nurbs | SurfaceKind::Approx,
         ) => BooleanDecision::CurveMeeting,

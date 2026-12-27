@@ -753,7 +753,10 @@ impl Mirror {
                     ),
                 }
             }
-            Surface::Spheroid { .. } | Surface::Nurbs(_) | Surface::Approx(_) => {
+            Surface::EllipticCylinder { .. }
+            | Surface::Spheroid { .. }
+            | Surface::Nurbs(_)
+            | Surface::Approx(_) => {
                 unreachable!("the rows draw the charts with a lane")
             }
         }

@@ -204,6 +204,8 @@ geom_core::decisions! {
         PlaneTorusCap,
         /// The same, past the tilt.
         PlaneTorusCapFloor,
+        /// A plane's section of an elliptic cylinder has equal semi-axes.
+        PlaneEllipticRound,
         /// The cone's aperture has a sine.
         ConeSphereSin,
         /// The cone's aperture has a cosine.
@@ -307,7 +309,9 @@ impl PairRoute {
 /// no-wildcard grep row in `tests/pcurve_conic.rs` keeps the property
 /// pinned in CI.
 pub fn route(a: SurfaceKind, b: SurfaceKind) -> PairRoute {
-    use SurfaceKind::{Approx, Cone, Cylinder, Nurbs, Plane, Sphere, Spheroid, Spindle, Torus};
+    use SurfaceKind::{
+        Approx, Cone, Cylinder, EllipticCylinder, Nurbs, Plane, Sphere, Spheroid, Spindle, Torus,
+    };
     match (a, b) {
         (Plane, Plane) => PairRoute {
             rung: Rung::Closed,
@@ -575,6 +579,26 @@ pub fn route(a: SurfaceKind, b: SurfaceKind) -> PairRoute {
             implemented: false,
             note: "a spindle sheet operand has no section lane yet",
         },
+        // ---- An elliptic cylinder: its plane section is closed-form; no
+        // other section lane yet. ----
+        (Plane, EllipticCylinder) | (EllipticCylinder, Plane) => PairRoute {
+            rung: Rung::Conic,
+            implemented: true,
+            note: "an ellipse, a circle or rulings (plane_elliptic_section)",
+        },
+        (
+            EllipticCylinder,
+            Cylinder | EllipticCylinder | Cone | Sphere | Spheroid | Torus | Spindle | Nurbs
+            | Approx,
+        )
+        | (
+            Cylinder | Cone | Sphere | Spheroid | Torus | Spindle | Nurbs | Approx,
+            EllipticCylinder,
+        ) => PairRoute {
+            rung: Rung::General,
+            implemented: false,
+            note: "an elliptic cylinder has a section lane against a plane alone",
+        },
         (Plane, Spheroid) | (Spheroid, Plane) => PairRoute {
             rung: Rung::Closed,
             implemented: true,
@@ -693,7 +717,9 @@ pub fn route_pose<T: Decide>(
     reach: &Reach<T>,
     band: Band,
 ) -> Result<PairRoute, SectionError> {
-    use SurfaceKind::{Approx, Cone, Cylinder, Nurbs, Plane, Sphere, Spheroid, Spindle, Torus};
+    use SurfaceKind::{
+        Approx, Cone, Cylinder, EllipticCylinder, Nurbs, Plane, Sphere, Spheroid, Spindle, Torus,
+    };
     let (ka, kb) = (a.kind(), b.kind());
     let arm = route(ka, kb);
     // The value's answer: its section, or the door it reads the pose
@@ -724,7 +750,16 @@ pub fn route_pose<T: Decide>(
         | (Spindle, Plane | Cylinder | Cone | Sphere | Torus | Spindle | Nurbs | Approx)
         | (Plane | Cylinder | Sphere | Torus | Nurbs | Approx, Spindle)
         | (Spheroid, Cylinder | Cone | Sphere | Spheroid | Torus | Spindle | Nurbs | Approx)
-        | (Cylinder | Cone | Sphere | Torus | Spindle | Nurbs | Approx, Spheroid) => on_the_value(),
+        | (Cylinder | Cone | Sphere | Torus | Spindle | Nurbs | Approx, Spheroid)
+        | (
+            EllipticCylinder,
+            Plane | Cylinder | EllipticCylinder | Cone | Sphere | Spheroid | Torus | Spindle
+            | Nurbs | Approx,
+        )
+        | (
+            Plane | Cylinder | Cone | Sphere | Spheroid | Torus | Spindle | Nurbs | Approx,
+            EllipticCylinder,
+        ) => on_the_value(),
         (Sphere, Torus) | (Torus, Sphere) => torus_pose(crate::SphereTorusPose::decide(a, b, band)),
         (Cylinder, Sphere) | (Sphere, Cylinder) => {
             match crate::CylinderSpherePose::decide(a, b, band) {
@@ -1292,7 +1327,7 @@ pub enum PlaneCylinderSection<T: Real> {
 /// reading to take refuses: a poisoned one, and an enclosure straddling
 /// a boundary, which a narrower box decides and on which the general
 /// lane's frame (the tilt's own direction) is not yet defined.
-fn closed_form_shown<N: geom_core::decision::Names, T: Decide>(
+pub(crate) fn closed_form_shown<N: geom_core::decision::Names, T: Decide>(
     name: N,
     margin: Margin<T>,
     band: Band,
@@ -1965,9 +2000,10 @@ pub fn plane_sphere_section_read<T: Decide>(
 pub enum PlaneSpheroidSection<T: Real> {
     /// The plane is square to the axis: a parallel, the `Circle` on the
     /// spheroid's own frame at the height where the plane meets the axis.
-    /// It is within the band of both surfaces. A plane that is square only
-    /// within the band can meet the spheroid farther from it, where the two
-    /// cross at a small angle, as near the pole of a flat one.
+    /// It is within the band of the plane's own section, and not of the two
+    /// surfaces alone: beside a pole they cross at a small angle, and a plane
+    /// that leans by less than the band over the section can meet the
+    /// spheroid many bands from the parallel.
     Parallel(Curve3<T>),
     /// Any other cut: an `Ellipse` about the plane's normal, one semi-axis
     /// square to the spheroid's axis, or a `Circle` where the two are one
@@ -1999,10 +2035,15 @@ pub enum PlaneSpheroidSection<T: Real> {
 ///    distance from the tangent plane beside it, exactly. Zero ⇒
 ///    [`PlaneSpheroidSection::TangentPoint`]; Negative ⇒
 ///    [`PlaneSpheroidSection::Empty`].
-/// 2. `SectionPoseRead::PlaneSpheroidRim` — margin `|n × axis|·a·k`, how
-///    far the plane leaves the parallel's over the section's own radius: a
-///    lane choice ([`closed_form_shown`]), Zero ⇒
-///    [`PlaneSpheroidSection::Parallel`].
+/// 2. `SectionPoseRead::PlaneSpheroidRim` — margin `|n × axis|·N`, how far
+///    along the wall the section stands from the parallel, to first order in
+///    the lean: a lane choice ([`closed_form_shown`]), Zero ⇒
+///    [`PlaneSpheroidSection::Parallel`]. The plane leaves the parallel's by
+///    `|n × axis|·ρ` over the section's radius `ρ = a·k`, and the wall is
+///    met that far off over the sine `ρ/N` of its angle with the plane. `N`
+///    is the wall's radius of curvature about the axis there,
+///    `√(ρ² + (z·a²/c²)²)` at the height `z`, which is `d` where the plane
+///    is square; it is read with `d` at any lean, and is never under `ρ`.
 /// 3. `SectionPoseRead::PlaneSpheroidShape` — margin the difference of the
 ///    two semi-axes: a lane choice, Zero ⇒ a `Circle`, so that no ellipse
 ///    is minted with equal semi-axes.
@@ -2061,9 +2102,10 @@ pub fn plane_spheroid_section_read<T: Decide>(
             // Both factors are positive under the gap's verdict.
             let k = ((h - d.abs()) * (h + d.abs())).sqrt() / h;
             let level = a * k;
+            let bend = (level.powi(2) + (d * (a / c).powi(2)).powi(2)).sqrt();
             let rim = closed_form_shown(
                 SectionPoseRead::PlaneSpheroidRim,
-                Margin::of(across.norm() * level),
+                Margin::of(across.norm() * bend),
                 band,
             )
             .map_err(SectionError::undecided)?;
@@ -2599,54 +2641,6 @@ fn separation_swing<T: Real>(
     let at = (T::zero() - u.dot(tau)) / tau.dot(tau).max(T::from_f64(f64::MIN_POSITIVE));
     let least = (u + tau * at.max(lo).min(hi)).norm();
     (greatest - d).abs().max((d - least).abs())
-}
-
-/// `CcDecision::AxesMeet`: whether two crossing cylinder axes `oᵢ + s·aᵢ`
-/// (`aᵢ` unit) meet, the margin their signed gap along the common
-/// perpendicular, `w·(a1×a2)/‖a1×a2‖`, `w` between their feet at `reach`
-/// (`axes_feet`). Zero ⇒ they meet; definite ⇒ skew.
-///
-/// Sliding either point along its axis leaves the gap unchanged, so the
-/// feet name the same gap as any stored origins, with less of the
-/// rounding a far-stored origin's coordinates carry. The division by
-/// `‖a1×a2‖` makes the margin the axis-to-axis LENGTH the band is
-/// denominated in.
-///
-/// The ONE reading, as [`cylinder_axes_parallel`] is: the section
-/// table's step 5 and topo's germ frame ask it here.
-///
-/// # Errors
-///
-/// The trilean's diagnostics where it lands in the band or poisons.
-pub fn cylinder_axes_coplanar<T: Decide>(
-    reach: &Reach<T>,
-    line1: geom::Line<T>,
-    line2: geom::Line<T>,
-    band: Band,
-) -> Result<Sign, Indeterminate> {
-    cylinder_axes_coplanar_reported(reach, line1, line2, band).map(|d| d.sign)
-}
-
-/// [`cylinder_axes_coplanar`], keeping the margin it decided on.
-///
-/// # Errors
-///
-/// As [`cylinder_axes_coplanar`].
-pub fn cylinder_axes_coplanar_reported<T: Decide>(
-    reach: &Reach<T>,
-    line1: geom::Line<T>,
-    line2: geom::Line<T>,
-    band: Band,
-) -> Result<Decided, Indeterminate> {
-    let (foot1, foot2) = axes_feet(reach, line1, line2);
-    let w = foot2 - foot1;
-    let cross = line1.dir.get().cross(line2.dir.get());
-    decide_reported(
-        CcDecision::AxesMeet,
-        Margin::of(w.dot(cross) / cross.norm()),
-        band,
-    )
-    .map_err(Escalation::erased)
 }
 
 /// The feet of `reach` on two axes `oᵢ + s·aᵢ` ([`Reach::foot_on`]),

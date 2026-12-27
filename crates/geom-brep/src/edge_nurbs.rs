@@ -1120,7 +1120,8 @@ impl<'a, T: Real> Partner<'a, T> {
             | Surface::Cylinder { .. }
             | Surface::Cone { .. }
             | Surface::Torus { .. } => Some(Self::Curved(s)),
-            Surface::Spheroid { .. }
+            Surface::EllipticCylinder { .. }
+            | Surface::Spheroid { .. }
             | Surface::Spindle { .. }
             | Surface::Nurbs(_)
             | Surface::Approx(_) => None,
@@ -2979,8 +2980,12 @@ pub(crate) fn tangent_touch_limb<T: Decide + Bounds + geom_core::CertifiedEnclos
             what: "the tangent touch reads two analytic operands",
         });
     }
-    let touch = crate::pcurve_cache::touch_enclosure(carrier, params, operands, band)
-        .map_err(|(at, e)| AnalyticRung3Refusal::of_offset(operands[at].0.kind(), e))?;
+    let touch = match elliptic_touch(carrier, params, operands) {
+        Some(touch) => Ok(touch),
+        None => crate::pcurve_cache::touch_enclosure(carrier, params, operands, band),
+    };
+    let touch =
+        touch.map_err(|(at, e)| AnalyticRung3Refusal::of_offset(operands[at].0.kind(), e))?;
     Ok(match T::WITNESS {
         geom_core::Witness::Exact => {
             let surfaces = [operands[0].0, operands[1].0];
@@ -2991,6 +2996,45 @@ pub(crate) fn tangent_touch_limb<T: Decide + Bounds + geom_core::CertifiedEnclos
         }
         geom_core::Witness::Inexact => TouchMargin::Enclosure(touch),
     })
+}
+
+/// **The touch along a line where an operand is an elliptic cylinder**:
+/// each operand's range of signed distances over the whole span
+/// (`crate::elliptic_wall`), signed and summed. The
+/// partner is a plane, or a cylinder of either kind; `None` for any other
+/// pair or carrier.
+fn elliptic_touch<T: geom_core::CertifiedBounds>(
+    carrier: &Curve3<T>,
+    params: (T, T),
+    operands: [(&Surface<T>, bool); 2],
+) -> Option<geom_core::Interval> {
+    use geom_core::Interval;
+    if !operands
+        .iter()
+        .any(|(s, _)| crate::elliptic_wall::elliptic_section(s).is_some())
+    {
+        return None;
+    }
+    let line = carrier.as_line()?;
+    let cross = Interval::from_certified;
+    let vector = |v: Vec3<T>| Vec3::new(cross(v.x), cross(v.y), cross(v.z));
+    let point = |p: Point3<T>| Point3::new(cross(p.x), cross(p.y), cross(p.z));
+    let span = (cross(params.0), cross(params.1));
+    let along = (point(line.origin), vector(line.dir.get()));
+    let mut sum = Interval::zero();
+    for (surface, side) in operands {
+        let (lo, hi) = if surface.kind() == geom::SurfaceKind::Plane {
+            let frame = surface.frame()?;
+            let (o, n) = (point(frame.origin()), vector(frame.axis()));
+            let [a, b] = [span.0, span.1].map(|t| (along.0 + along.1 * t - o).dot(n));
+            (a, b)
+        } else {
+            crate::elliptic_wall::Wall::of_surface(surface, cross)?.line_range(along, span)
+        };
+        let range = lo.enclosure_hull(hi);
+        sum = if side { sum + range } else { sum - range };
+    }
+    sum.is_certified().then_some(sum)
 }
 
 /// **The touch's margin** ([`tangent_touch_limb`]), in the scalar that
@@ -5279,14 +5323,31 @@ mod tests {
         Result<(), AnalyticRung3Refusal>,
         Vec<geom_core::sym::revalue::Decision>,
     ) {
+        let asked = [
+            SectionLimbRead::HullSup.erased(),
+            SectionLimbRead::HullValue.erased(),
+            crate::WithinBandRead::LineEnd.erased(),
+        ];
+        decided_over_the_box(geom_core::sym::SymRules::shipped(), &asked, edge)
+    }
+
+    /// [`over_the_box`] under `rules`, with the decisions on `asked`.
+    fn decided_over_the_box(
+        rules: geom_core::sym::SymRules,
+        asked: &[geom_core::decision::Predicate],
+        edge: impl FnOnce(SymI) -> Result<(), AnalyticRung3Refusal>,
+    ) -> (
+        Result<(), AnalyticRung3Refusal>,
+        Vec<geom_core::sym::revalue::Decision>,
+    ) {
         use geom_core::sym::revalue::record;
-        use geom_core::sym::with_session;
+        use geom_core::sym::with_session_rules;
         use geom_core::{Interval, ParamSymbol, Sym, SymBudget};
         let budget = SymBudget {
             max_terms: 4096,
             max_degree: 128,
         };
-        let ((result, decisions), _) = with_session(budget, || {
+        let ((result, decisions), _) = with_session_rules(budget, rules, || {
             let a = Sym::param_over(
                 ParamSymbol::new(1),
                 Interval::from_bounds(0.5, 1.5),
@@ -5295,18 +5356,11 @@ mod tests {
             );
             record(|| edge(a))
         });
-        let limb2 = decisions
+        let decided = decisions
             .into_iter()
-            .filter(|d| {
-                [
-                    SectionLimbRead::HullSup.erased(),
-                    SectionLimbRead::HullValue.erased(),
-                    crate::WithinBandRead::LineEnd.erased(),
-                ]
-                .contains(&d.predicate)
-            })
+            .filter(|d| asked.contains(&d.predicate))
             .collect();
-        (result, limb2)
+        (result, decided)
     }
 
     type SymI = geom_core::Sym<geom_core::Interval>;
@@ -5382,12 +5436,18 @@ mod tests {
 
     /// The same over a curved carrier, where no end rule applies: a
     /// circle of radius `a` about the axis of a cylinder of radius `a`
-    /// certifies the box on the residual `(ρ² − a²)/2a`, which is
-    /// `a²(cos² t + sin² t) − a²` over `2a` — the zero form.
+    /// certifies the box, by one of two readings. The closed form ahead
+    /// of limb 2 asks for the residual's constant, `a` in two spellings
+    /// one less the other, under a bound on the frame's rounding, so no
+    /// identity is asked of it. The read door finds it zero over the whole
+    /// box ([`crate::WithinBandRead::Constant`], a measured zero). With the door
+    /// shut it is left undecided, and limb 2 answers on the residual
+    /// `(ρ² − a²)/2a`, which is `a²(cos² t + sin² t) − a²` over `2a` — the
+    /// zero form, a theorem.
     #[test]
     fn a_parameter_derived_circle_on_its_cylinder_certifies_the_box_in_one_leaf() {
         let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
-        let (result, limb2) = over_the_box(|a| {
+        let edge = |a: SymI| {
             let wall = geom::Surface::Cylinder {
                 frame: geom::Frame::new(
                     point(0.0, 0.0, lit(0.0)),
@@ -5410,14 +5470,26 @@ mod tests {
                 direction(1.0, 0.0, 0.0),
             );
             analytic_edge_limbs(&rim, (lit(0.0), lit(1.0)), &wall, &floor, band)
-        });
-        assert_eq!(result, Ok(()));
-        assert!(
-            limb2
+        };
+        let limb2 = SectionLimbRead::HullSup.erased();
+        let constant = crate::WithinBandRead::Constant.erased();
+        for read_door in [false, true] {
+            let rules = geom_core::sym::SymRules {
+                read_door,
+                ..geom_core::sym::SymRules::shipped()
+            };
+            let (result, decided) = decided_over_the_box(rules, &[limb2, constant], edge);
+            assert_eq!(result, Ok(()), "the door open: {read_door}");
+            let theorem = decided.iter().any(|d| d.predicate == limb2 && d.proven);
+            let measured = decided
                 .iter()
-                .any(|d| d.predicate == SectionLimbRead::HullSup.erased() && d.proven),
-            "the cylinder's decision is a theorem: {limb2:?}"
-        );
+                .any(|d| d.predicate == constant && d.sign == Some(Sign::Zero) && !d.proven);
+            assert_eq!(
+                (theorem, measured),
+                (!read_door, read_door),
+                "the door open: {read_door}: {decided:?}"
+            );
+        }
     }
 
     /// **The control: a coincidence at the nominal is not an identity.**

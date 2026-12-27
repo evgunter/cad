@@ -1603,7 +1603,10 @@ fn implicit_turn<T: Decide>(
             let slack = radii.greatest() * k * (one + k) / inside;
             Some((length + T::pi() * slack) / radius)
         }
-        Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => None,
+        Surface::EllipticCylinder { .. }
+        | Surface::Spindle { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => None,
     }
 }
 

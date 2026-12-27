@@ -2238,6 +2238,16 @@ pub enum ValidationError {
         /// The escalation, carrying its margin.
         source: Indeterminate,
     },
+    /// **Tier 3, check 6, on a kind with no trim reading yet**: a face's
+    /// loops did not show which side of them it lies on, and its surface has
+    /// no reading of how far a point of it stands from its edges, which a
+    /// side rests on. A limit of the kernel: the face may be sound.
+    FaceRegionUnbuilt {
+        /// The face.
+        face: FaceKey,
+        /// Its surface's kind.
+        kind: geom::SurfaceKind,
+    },
     /// **Tier 3, one region per face, on a spline chart**: a ring runs the
     /// way round that the face's outer loop does, so it bounds no hole
     /// ([`crate::spline_trim::loops::loops_bound_a_region`]).
@@ -6428,6 +6438,13 @@ impl ValidationError {
                 ),
                 tail(&cycles_nest_end(&source.margin).render(door))
             ),
+            Self::FaceRegionUnbuilt { kind, .. } => write!(
+                f,
+                "which side of its boundary a {} face lies on is not read yet; the face may be \
+                 sound{}",
+                kind.word(),
+                tail(&NOT_YET_ENDING)
+            ),
             Self::RingWoundWithFace { .. } => write!(
                 f,
                 "a hole in a face on a spline surface runs the same way round as the face's \
@@ -6866,6 +6883,7 @@ impl ValidationError {
                 .incidence_read()
                 .map_or(Err(Aborts), |read| read.standing(rest)),
             Self::VolumeUncomputable { source, .. } => classify_mass_props(source, rest).standing,
+            Self::FaceRegionUnbuilt { .. } => Ok(Refusal::Limit),
             Self::VolumeSignUnresolved { limit, .. } => limit.end().standing(rest),
             Self::ShellRoleUndecided { error, .. } => shell_role_standing(error),
             Self::OrientationUndecided { reading, .. } => match reading {
@@ -9808,6 +9826,7 @@ pub(crate) fn tier3_local_checks_marked<
                 | Surface::Cylinder { .. }
                 | Surface::Cone { .. }
                 | Surface::Sphere { .. }
+                | Surface::EllipticCylinder { .. }
                 | Surface::Spheroid { .. }
                 | Surface::Torus { .. }
                 | Surface::Spindle { .. }),
@@ -10365,6 +10384,17 @@ pub(crate) fn tier3_local_checks_marked<
             (None, Some(NoSide::Whole | NoSide::ClosedBothWays | NoSide::BothPoles)) => continue,
             (None, None) => match crate::spline_trim::chart_side(body, face_key, band) {
                 Ok(side) => side,
+                // The kind has no chart there, so nothing after this reads
+                // which side the loops encode.
+                Err(crate::spline_trim::ChartSideUnread::NoChart)
+                    if surface.kind() == geom::SurfaceKind::EllipticCylinder =>
+                {
+                    errors.push(ValidationError::FaceRegionUnbuilt {
+                        face: face_key,
+                        kind: surface.kind(),
+                    });
+                    continue;
+                }
                 Err(unread) => {
                     sides_unread.extend(unread.refused().map(|why| (face_key, why)));
                     continue;
@@ -10502,7 +10532,7 @@ pub(crate) fn tier3_local_checks_marked<
                 }
                 Ok(Some(_)) => {}
                 Ok(None) => {
-                    let side = crate::one_region::door_region(body, face)
+                    let side = crate::one_region::door_region(body, face, band)
                         .map_or(Ok(None), |mut door| {
                             crate::one_region::door_side(&mut door, x, band)
                         });

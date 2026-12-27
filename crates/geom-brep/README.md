@@ -325,7 +325,10 @@ returns. A curve that no route can image refuses where the body is made.
   (`work/pcert/a-line-within-the-band-of-a-sphere-or-torus-has-no-general-image.md`),
   and any curve on a spindle torus
   (`work/spiricarm/a-spindle-chart-has-no-pcurve-lane.md`), have no
-  general lane, and a curve on a spheroid has an image only where it is a
+  general lane, nor has a curve on an elliptic cylinder that is no ruling
+  and no plane cut
+  (`work/lathe/a-general-curve-on-an-elliptic-cylinder-has-no-lane.md`),
+  and a curve on a spheroid has an image only where it is a
   conic
   (`work/ovoid/a-spheroid-face-has-no-offset-blend-or-section-with-a-curved-face.md`).
 
@@ -383,8 +386,8 @@ close to a cone's apex refuses in the band
 *Which rung.* `intersect::route` is the table. It gives each pair of
 kinds its rung, and the pose then says whether a closed form serves.
 
-- **Rungs 1 and 2**: a plane with a plane, sphere, spheroid, cylinder or
-  cone, or with a torus, where the plane holds the axis, is square to it, or is
+- **Rungs 1 and 2**: a plane with a plane, sphere, spheroid, cylinder,
+  elliptic cylinder or cone, or with a torus, where the plane holds the axis, is square to it, or is
   parallel to it and nearer than the inner equator; two spheres; the
   coaxial pairs that cut circles; and two cylinders that are parallel,
   or equal with axes that meet.
@@ -394,6 +397,8 @@ kinds its rung, and the pose then says whether a closed form serves.
   (`work/spiricarm/a-spindle-sheet-has-no-section-with-anything.md`);
   a spheroid with a curved surface
   (`work/ovoid/a-spheroid-face-has-no-offset-blend-or-section-with-a-curved-face.md`);
+  an elliptic cylinder with a curved surface
+  (`work/lathe/an-elliptic-cylinder-has-no-section-with-a-curved-surface.md`);
   and two cones through one apex, and a cone whose apex touches a torus
   that it is not coaxial with
   (`work/sectcone/three-cone-poses-have-no-section.md`). Two cones of one
@@ -703,7 +708,9 @@ The fourth has one question and one answer, for every reader:
   any span against a spindle face
   (`work/spiricarm/a-spindle-sheet-has-no-section-with-anything.md`), and
   any but a line, a circle and an ellipse against a spheroid face
-  (`work/ovoid/a-spheroid-face-has-no-offset-blend-or-section-with-a-curved-face.md`);
+  (`work/ovoid/a-spheroid-face-has-no-offset-blend-or-section-with-a-curved-face.md`),
+  and any but a line against an elliptic cylinder's
+  (`work/lathe/a-boolean-cuts-no-elliptic-cylinder-wall.md`);
 - a span on the surface from end to end is read as lying in it for a line
   on a plane and a circle on a torus. For the other pairs it still comes
   back as a crossing or a refusal, and a boundary meeting past the root is
@@ -1315,8 +1322,10 @@ torus's radius grows by `d`, and a cone's apex slides along its axis by
 (`work/shell/an-offset-cannot-be-trimmed-or-solved-for-its-distance.md`),
 the offset of a spindle torus
 (`work/shell/an-outward-ring-offset-past-the-spine-could-mint-a-spindle-sheet.md`),
-and the offset of a spheroid
-(`work/ovoid/a-spheroid-face-has-no-offset-blend-or-section-with-a-curved-face.md`).
+the offset of a spheroid
+(`work/ovoid/a-spheroid-face-has-no-offset-blend-or-section-with-a-curved-face.md`),
+and the offset of an elliptic cylinder
+(`work/lathe/an-elliptic-cylinder-face-has-no-offset-blend-or-distance.md`).
 
 **O2 — A spline's offset is fitted, and says what it approximates.**
 Making the normal a unit vector takes a square root, so the offset of a

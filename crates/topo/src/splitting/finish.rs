@@ -3243,7 +3243,10 @@ fn held_in_half_space<T: crate::props::AtRestPolicy>(
 /// from a plane ([`held_in_half_spaces`]).
 const fn ruled(kind: geom::SurfaceKind) -> bool {
     match kind {
-        geom::SurfaceKind::Plane | geom::SurfaceKind::Cylinder | geom::SurfaceKind::Cone => true,
+        geom::SurfaceKind::Plane
+        | geom::SurfaceKind::Cylinder
+        | geom::SurfaceKind::EllipticCylinder
+        | geom::SurfaceKind::Cone => true,
         geom::SurfaceKind::Sphere
         | geom::SurfaceKind::Spheroid
         | geom::SurfaceKind::Torus

@@ -41,24 +41,11 @@ pub fn census_finding_solids<T: Real>(
             crate::census_entity_solid(body, *a)?,
             crate::census_entity_solid(body, *b)?,
         ),
-        // A pierce, or a crossing whose side test read `SameSide`, by
-        // its own cells: two solids', or one solid's crossing itself.
-        E::UnrecordedContact {
-            contact: crate::CensusContact::EdgeFacePierce { edge: e, face: f },
-            ..
-        } => (edge(*e)?, face(*f)?),
-        E::UnrecordedContact {
-            contact:
-                crate::CensusContact::EdgeEdgeCross {
-                    a,
-                    b,
-                    side: Some(crate::CrossingSideVerdict::SameSide),
-                },
-            ..
-        } => (edge(*a)?, edge(*b)?),
-        touch @ E::UnrecordedContact { .. } => {
-            let [x, y] = crate::census_contact_row(touch)?
-                .cells
+        // By its cells, whatever else it says: with a margin or none, and
+        // on whichever side a crossing was read, or read on none.
+        E::UnrecordedContact { contact, .. } => {
+            let [x, y] = contact
+                .cells()
                 .map(|cell| crate::census_cell_solid(body, cell));
             (x?, y?)
         }
@@ -156,6 +143,7 @@ pub fn census_finding_solids<T: Real>(
         | E::RingNestingUndecided { .. }
         | E::CycleOffFaceSide { .. }
         | E::CycleSideUndecided { .. }
+        | E::FaceRegionUnbuilt { .. }
         | E::RingWoundWithFace { .. }
         | E::LoopsNotShownApart { .. }
         | E::LoopPlaceUnread { .. }
