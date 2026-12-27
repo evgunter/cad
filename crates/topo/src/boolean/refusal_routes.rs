@@ -1983,7 +1983,7 @@ impl AskedReading {
                 BooleanDecision::of_lever(LeverArm::Seam, DeclarationRead::Moot, LeverRung::Reading)
             }
             MustCarryRung::Bend => BooleanDecision::SeamJet,
-            MustCarryRung::Span | MustCarryRung::Kind(_) => return Err(diag),
+            MustCarryRung::Span => return Err(diag),
         };
         Ok(Self::new(decision, diag))
     }

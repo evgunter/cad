@@ -476,6 +476,16 @@ pub struct ZeroArmTally {
     pub worst: ZeroArmRow,
 }
 
+/// One decision's `not_shown` samples in one file: lower bounds that show
+/// nothing apart, and steps of a search that settled nothing
+/// (`geom_core::k_stats::search_step`). No rule reads them; the CLI prints
+/// how many were set aside.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NotShownTally {
+    pub predicate: String,
+    pub count: usize,
+}
+
 /// One zero-arm sample, with the row it came from.
 #[derive(Debug, Clone)]
 pub struct ZeroArmRow {
@@ -514,6 +524,9 @@ pub struct Scan {
     /// Rule (2)'s zero arm, per predicate, largest usage first. Never
     /// part of [`Scan::flags`]: see [`zero_arm_usage`].
     pub zero_arm: Vec<ZeroArmTally>,
+    /// The `not_shown` samples, per predicate, the most first. Never part of
+    /// [`Scan::flags`].
+    pub not_shown: Vec<NotShownTally>,
     /// `Some((10²·Kε, floor))` when this file's ambient rows are loose
     /// enough that rule (2)'s definite arm was capped at the baseline
     /// floor. The CLI PRINTS this — the cap is never silent (module
@@ -704,8 +717,9 @@ pub fn lint_sample_under(
                 reasons.push(Reason::LengthInBand);
             }
         }
-        // A lower bound on a distance that shows nothing: an answer that
-        // no threshold was cleared for, whatever its margin.
+        // A lower bound on a distance that shows nothing, or a step of a
+        // search that settled nothing: no threshold was cleared for it,
+        // whatever its margin. Tallied per decision: `Scan::not_shown`.
         "not_shown" => {}
         // **Never a rule sample, and not because it is uninteresting.**
         // A `symbolic` row is a decision the symbolic identity tier
@@ -754,6 +768,7 @@ pub fn lint_sample_under(
 pub fn lint_csv(text: &str) -> Result<Scan, ParseError> {
     let mut flags = Vec::new();
     let mut zero_arm: Vec<ZeroArmTally> = Vec::new();
+    let mut not_shown: std::collections::BTreeMap<String, usize> = Default::default();
     let mut scanned = 0usize;
     let mut symbolic = 0usize;
     let mut proximity_capped = None;
@@ -889,6 +904,12 @@ pub fn lint_csv(text: &str) -> Result<Scan, ParseError> {
                 }),
             }
         }
+        if out == "not_shown" {
+            match not_shown.get_mut(pred) {
+                Some(count) => *count += 1,
+                None => _ = not_shown.insert(pred.to_string(), 1),
+            }
+        }
         let reasons = lint_sample(pred, margin, band_zero, band_escalate, out);
         if !reasons.is_empty() {
             flags.push(Flag {
@@ -902,11 +923,17 @@ pub fn lint_csv(text: &str) -> Result<Scan, ParseError> {
         }
     }
     zero_arm.sort_by(|a, b| b.worst.usage.total_cmp(&a.worst.usage));
+    let mut not_shown: Vec<NotShownTally> = not_shown
+        .into_iter()
+        .map(|(predicate, count)| NotShownTally { predicate, count })
+        .collect();
+    not_shown.sort_by_key(|t| core::cmp::Reverse(t.count));
     Ok(Scan {
         scanned,
         symbolic,
         flags,
         zero_arm,
+        not_shown,
         proximity_capped,
     })
 }

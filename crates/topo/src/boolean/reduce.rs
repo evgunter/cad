@@ -76,7 +76,7 @@ use super::{BooleanDecision, Coincide, DeclarationRead};
 use super::{BooleanError, EfContact, Operand, ReductionContacts, VfContact, VvContact};
 use crate::body::Body;
 use crate::boxes;
-use crate::coincidence::{Cited, Cites};
+use crate::coincidence::{Cited, Cites, index};
 use crate::contain::{ContainError, CurvedPlacement, FaceContainment, contfp_decided};
 use crate::entity::{EdgeKey, FaceKey, VertexKey};
 use crate::offset_nappe::NappeRefusal;
@@ -682,11 +682,6 @@ pub(super) fn pend(pending: &mut Vec<PendingRow>, row: PendingRow) -> usize {
             pending.len() - 1
         }
     }
-}
-
-/// A list index as a citation's.
-pub(in crate::boolean) fn index(k: usize) -> u32 {
-    u32::try_from(k).unwrap_or_else(|_| unreachable!("more than u32::MAX decisions in one op"))
 }
 
 /// **The face kinds with at least one wired boolean arm** — `Plane`,
@@ -3264,9 +3259,8 @@ fn touch_inside<T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// ([`crate::tangent_line::ask_rims`]). Exactly they say one thing, but beside
 /// a rim the carriers part to second order, so a vertex within the zero of all
 /// three may be on one rim and `√ε` off the other: neither parent speaks for the
-/// other. *Not yet* over a box where one is left open: the crossing reading
-/// answers past it
-/// (`work/attempts/two-ladders-in-a-row-certify-past-a-rung-that-the-box-and-its-witness-both-leave-open.md`).
+/// other. Over a box where one is left open the crossing reading answers past
+/// it, and the name that the ladder leaves splits the leaf.
 ///
 /// # Errors
 ///

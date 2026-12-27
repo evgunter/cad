@@ -80,3 +80,7 @@ by that door, and if it grows past H, **stop and report**.
 - 2026-12-24 — Two facts from the spheroid kind (PR 10328), true off the surface, that this unit meets:
   - **The residual's size is no distance.** At the band it is the distance `δ` to first order. Farther outside it is between `δ/(a/c + c/a)` and `δ`. Farther inside it is at least `δ`, so as a clearance it is on the unsafe side.
   - **The inverse is no foot.** A point `δ` off the surface reads the place on its ray from the centre, up to `(a/c + c/a)/2 · δ` from it: 5δ at 10:1. So a point within ε can read a place outside ε. The azimuth is exact. A door that needs a foot brings its own.
+
+- 2026-12-26 — What this unit owes for an edge aslant on a spheroid (PR 11690):
+  - **Such an edge has no pcurve.** The rim of a cut that is neither a parallel nor a meridian is refused by `PcurveCertifyError::UnsupportedChart`, whose words are that only those two are imaged yet and that the geometry is valid. `an_edge_aslant_on_a_spheroid_is_refused_as_unbuilt` (`sweep`) holds it. The body of an oblique cut is not at rest until its rim is imaged, so this unit brings the image, and turns that row into one that builds. `geom_brep::unprojected` goes then.
+  - **The point-in-face door is built.** `topo::spheroid_region` reads a face bounded by any plane sections, aslant ones too, so "containment of a trimmed spheroid face" is owed nothing.
