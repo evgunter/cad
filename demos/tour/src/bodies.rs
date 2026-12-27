@@ -193,7 +193,7 @@ pub fn sheave<S: Scalar>(tol: Tol) -> (pncad::topo::Body<S>, String) {
         "the groove must be a torus wall"
     );
     assert_eq!(
-        kind_count(|s| matches!(s, pncad::topo::Surface::Cone { .. })),
+        kind_count(|s| matches!(s, pncad::topo::Surface::Cone(_))),
         2,
         "the rim shoulders must be cone walls"
     );

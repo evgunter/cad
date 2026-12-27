@@ -481,14 +481,9 @@ impl<T: Real> Charted<T> {
                 frame: carrier_frame.turned_onto(u_ref),
                 radius,
             },
-            geom::Surface::Cone {
-                frame: carrier_frame,
-                slope,
-                ..
-            } => geom::Surface::Cone {
-                frame: carrier_frame.turned_onto(u_ref),
-                slope,
-            },
+            geom::Surface::Cone(cone) => {
+                geom::Surface::Cone(cone.placed(cone.held_frame().turned_onto(u_ref)))
+            }
             geom::Surface::Sphere {
                 frame: carrier_frame,
                 radius,
@@ -717,12 +712,13 @@ impl<T: Decide> SurfaceCurve<T> {
                 radius,
                 Section::Whole,
             ),
-            ChartArm::Cone { slope } => {
-                let (sin, cos) = slope.sin_cos();
+            ChartArm::Cone(cone) => {
+                let (sin, cos) = cone.slope().sin_cos();
                 // Outward from the axis and back toward the apex, on
                 // either nappe.
-                let back = uv.y.select_le_zero(sin, -sin);
-                let radius = (uv.y * sin).abs();
+                let rho = cone.radius_along(uv.y);
+                let back = rho.select_le_zero(sin, -sin);
+                let radius = rho.abs();
                 (
                     Family::ConeParallel(Leaning {
                         axis: f.axis(),
@@ -859,7 +855,7 @@ impl<T: Decide> SurfaceCurve<T> {
         let start = surface.eval(uv.x, uv.y);
         let (dir, opening) = match chart.arm() {
             ChartArm::Cylinder { .. } => (f.axis_unit(), None),
-            ChartArm::Cone { slope } => (Self::slope(&f, slope, uv.x, opening), Some(opening)),
+            ChartArm::Cone(cone) => (Self::slope(&f, cone.slope(), uv.x, opening), Some(opening)),
             _ => return Err(Self::refused("ruling", surface).into()),
         };
         let dir = if outward { dir } else { -dir };
@@ -902,11 +898,11 @@ impl<T: Decide> SurfaceCurve<T> {
     ) -> Result<Self, FamilyRefusal> {
         let surface = &on.surface;
         let chart = Self::chart(on, "generator from the apex")?;
-        let ChartArm::Cone { slope } = chart.arm() else {
+        let ChartArm::Cone(cone) = chart.arm() else {
             return Err(Self::refused("generator from the apex", surface).into());
         };
-        let apex = surface.eval(toward.x, T::zero());
-        let dir = Self::slope(chart.frame(), slope, toward.x, opening);
+        let apex = surface.eval(toward.x, cone.apex_v());
+        let dir = Self::slope(chart.frame(), cone.slope(), toward.x, opening);
         Ok(Self::line(
             chart,
             Family::Generator,
@@ -1261,7 +1257,7 @@ impl<T: Decide> SurfaceCurve<T> {
                 }
             }
             // The normals climb toward the apex.
-            ChartArm::Cone { .. } => Section::Nappe {
+            ChartArm::Cone(_) => Section::Nappe {
                 toward: -axis * side,
             },
             ChartArm::EllipticCylinder { .. } | ChartArm::Spheroid { .. } => {
@@ -1329,7 +1325,10 @@ impl<T: Decide> SurfaceCurve<T> {
             Section::HalfPlane { toward, opening } => (toward, opening),
             Section::TubeSide { toward } => (toward, None),
             Section::Nappe { toward } => {
-                return decide((y - self.chart.frame().origin()).dot(toward));
+                let ChartArm::Cone(cone) = self.chart.arm() else {
+                    unreachable!("a nappe is a cone's")
+                };
+                return decide((y - cone.apex()).dot(toward));
             }
             Section::Whole | Section::Circle { .. } | Section::Oval { .. } => {
                 return section.of_its_own(y, reach, row, band);
@@ -1340,8 +1339,8 @@ impl<T: Decide> SurfaceCurve<T> {
             ChartArm::Sphere { .. } => ChartChannels::Sphere,
             ChartArm::Torus { major, .. } => ChartChannels::Torus { major },
             ChartArm::Spindle { major, .. } => ChartChannels::Spindle { major },
-            ChartArm::Cone { slope } => {
-                let mirror = match decide(h)? {
+            ChartArm::Cone(cone) => {
+                let mirror = match decide(cone.above_apex(h))? {
                     Sign::Zero => return Ok(Sign::Positive),
                     Sign::Positive => false,
                     Sign::Negative => true,
@@ -1349,8 +1348,13 @@ impl<T: Decide> SurfaceCurve<T> {
                 if opening.is_some_and(|opening| opening == mirror) {
                     return Ok(Sign::Negative);
                 }
-                let (sin, cos) = slope.sin_cos();
-                ChartChannels::Cone { sin, cos, mirror }
+                let (sin, cos) = cone.slope().sin_cos();
+                ChartChannels::Cone {
+                    radius: cone.radius(),
+                    sin,
+                    cos,
+                    mirror,
+                }
             }
             ChartArm::Plane => unreachable!("no surface curve is built on a plane"),
             ChartArm::EllipticCylinder { .. } | ChartArm::Spheroid { .. } => {
@@ -2596,10 +2600,10 @@ mod tests {
     }
 
     fn cone() -> geom::Surface<f64> {
-        geom::Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), z(), x()),
-            slope: geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
-        }
+        geom::Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), z(), x()),
+            geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
+        ))
     }
 
     fn plane() -> geom::Surface<f64> {
@@ -2962,6 +2966,66 @@ mod tests {
         assert_eq!(read(Point3::origin()), Sign::Positive, "the apex");
     }
 
+    /// **A cone's curves read the wall's radius wherever it is held**: a
+    /// parallel has the wall's own radius at its height, and a generator
+    /// reads its own nappe, the mirror and the apex apart, as the section
+    /// square to the wall reads the parallel's nappe, on one cone held
+    /// at its apex and at two circles, on either side of each.
+    #[test]
+    fn a_cones_curves_read_its_wall_wherever_it_is_held() {
+        let slope = geom::ConeSlope::fixture(0.25);
+        let at = |h: f64| geom::Frame::new(Point3::new(0.0, 0.0, h), z(), x());
+        let circle = |h: f64| {
+            let radius = geom::Radius::fixture(0.25 * h, geom_core::Tol::witness());
+            geom::Cone::at_circle(at(h), radius, slope)
+        };
+        for cone in [
+            geom::Cone::at_apex(at(0.0), slope),
+            circle(4.0),
+            circle(2.0),
+        ] {
+            let surface = geom::Surface::Cone(cone);
+            let v = |h: f64| (h - cone.held_point().z) / slope.cos();
+            for h in [3.0, 1.0, -2.0] {
+                let uv = Point2::new(0.4, v(h));
+                let parallel = SurfaceCurve::parallel(&on(&surface), uv, true).unwrap();
+                let Shape::Circle(round) = parallel.shape() else {
+                    panic!("a parallel is a circle: {:?}", parallel.shape())
+                };
+                let radius = round.radius();
+                assert!(
+                    (radius - 0.25 * h.abs()).abs() < 1e-14,
+                    "{cone:?} at {h}: {radius}"
+                );
+                // The sphere square to the wall along it cuts the wall on
+                // the other nappe too, which the parallel's section parts.
+                let Family::ConeParallel(leaning) = parallel.family() else {
+                    panic!("a cone's parallel: {:?}", parallel.family())
+                };
+                let square = parallel.square(leaning).unwrap().section;
+                for (side, want) in [(0.5, Sign::Positive), (-0.5, Sign::Negative)] {
+                    let p = Point3::new(0.125, 0.0, side * h.signum());
+                    let read = parallel.section_side_as(square, p, None, ROW, b());
+                    assert_eq!(read.unwrap(), want, "{cone:?} at {h}, read at {p:?}");
+                }
+            }
+            let ruling = SurfaceCurve::ruling(&on(&surface), Point2::new(0.0, v(3.0)), true, true);
+            let ruling = ruling.unwrap();
+            for (h, across, want) in [
+                (3.0, 1.0, Sign::Positive),
+                (1.0, 1.0, Sign::Positive),
+                (1.0, -1.0, Sign::Negative),
+                (-1.0, 1.0, Sign::Negative),
+                (-1.0, -1.0, Sign::Negative),
+                (0.0, 1.0, Sign::Positive),
+            ] {
+                let p = Point3::new(0.25 * h.abs() * across, 0.0, h);
+                let read = ruling.section_of(p, None, ROW, b()).unwrap();
+                assert_eq!(read, want, "{cone:?} at {p:?}");
+            }
+        }
+    }
+
     /// **A cone's ruling lies in its plane from however near the apex it
     /// starts**: on a cone turned and off the origin, at slants from `1`
     /// down to `1e-14` on either nappe, run out and back, and from the
@@ -2973,10 +3037,10 @@ mod tests {
     fn a_ruling_started_near_the_apex_lies_in_its_plane() {
         let axis = Vec3::new(2.0, 3.0, 6.0) * (1.0 / 7.0);
         let seam = Vec3::new(6.0, 2.0, -3.0) * (1.0 / 7.0);
-        let surface = geom::Surface::Cone {
-            frame: geom::Frame::new(Point3::new(1.3, -2.1, 0.7), axis, seam),
-            slope: geom::ConeSlope::fixture_half_angle(0.5),
-        };
+        let surface = geom::Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::new(1.3, -2.1, 0.7), axis, seam),
+            geom::ConeSlope::fixture_half_angle(0.5),
+        ));
         for u in [-2.0, 0.3, 1.1] {
             for opening in [true, false] {
                 let nappe = if opening { 1.0 } else { -1.0 };
@@ -3030,10 +3094,10 @@ mod tests {
                 axis,
                 seam,
             );
-            let cone = geom::Surface::Cone {
+            let cone = geom::Surface::Cone(geom::Cone::at_apex(
                 frame,
-                slope: geom::ConeSlope::fixture_half_angle(0.5),
-            };
+                geom::ConeSlope::fixture_half_angle(0.5),
+            ));
             let sheet = geom::Surface::Spindle {
                 frame,
                 sheet: geom::SpindleSheet::fixture(0.4, 1.0, tol),
@@ -3336,10 +3400,10 @@ mod tests {
             }
         }
         for a in [0.05, 0.1, 0.2, 0.9, 1.5] {
-            let cone = geom::Surface::Cone {
-                frame: Frame::new(Point3::origin(), z(), x()),
-                slope: geom::ConeSlope::fixture_half_angle(a),
-            };
+            let cone = geom::Surface::Cone(geom::Cone::at_apex(
+                Frame::new(Point3::origin(), z(), x()),
+                geom::ConeSlope::fixture_half_angle(a),
+            ));
             let (sin, cos) = f64::sin_cos(a);
             for v in [1.0, -1.0] {
                 let leg = SurfaceCurve::parallel(&on(&cone), Point2::new(0.0, v), true);
@@ -3404,10 +3468,10 @@ mod tests {
     fn a_reach_holds_the_foots_crossing_up_to_the_touch() {
         let half_angle = 0.124_f64.atan();
         let (sin, cos) = half_angle.sin_cos();
-        let cone = geom::Surface::Cone {
-            frame: Frame::new(Point3::origin(), z(), x()),
-            slope: geom::ConeSlope::fixture(0.124_f64),
-        };
+        let cone = geom::Surface::Cone(geom::Cone::at_apex(
+            Frame::new(Point3::origin(), z(), x()),
+            geom::ConeSlope::fixture(0.124_f64),
+        ));
         let leg = SurfaceCurve::parallel(&on(&cone), Point2::new(0.0, 1.0), true).unwrap();
         // The edge's top over the leg's plane, and how far under the cone it
         // is there: its foot meets the leg where the edge is `stand·sin`

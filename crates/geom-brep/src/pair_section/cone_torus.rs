@@ -212,11 +212,11 @@ impl<T: Decide> ConeTorusPose<T> {
         band: Band,
     ) -> Option<Result<Self, ConeTorusRefusal>> {
         let (cone, torus, cone_first, slope) = match (a, b) {
-            (&Surface::Cone { slope, .. }, Surface::Torus { .. }) => (a, b, true, slope),
-            (Surface::Torus { .. }, &Surface::Cone { slope, .. }) => (b, a, false, slope),
+            (&Surface::Cone(cone), Surface::Torus { .. }) => (a, b, true, cone.slope()),
+            (Surface::Torus { .. }, &Surface::Cone(cone)) => (b, a, false, cone.slope()),
             _ => return None,
         };
-        let cone_axis = cone.axis_line()?;
+        let cone_axis = cone.cone()?.apex_frame().axis_line();
         let ring = Ring::of(torus)?;
         Some((|| {
             let apex = cone_axis.origin;
@@ -394,9 +394,10 @@ pub(super) fn coaxial_touches<T: Decide>(
     band: Band,
 ) -> Result<CoaxialTouches<T>, SectionError> {
     let none = CoaxialTouches::unsaid;
-    let (Some(cone_axis), Some(ring)) = (cone.axis_line(), Ring::of(torus)) else {
+    let (Some(held), Some(ring)) = (cone.cone(), Ring::of(torus)) else {
         return Ok(none());
     };
+    let cone_axis = held.apex_frame().axis_line();
     match axes(ring, cone_axis, band) {
         AxisPose::Coaxial { .. } => {}
         AxisPose::Undecided(diag) => {
