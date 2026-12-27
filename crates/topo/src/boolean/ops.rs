@@ -2779,7 +2779,7 @@ fn one_sheet<T: crate::props::AtRestPolicy>(
 ) -> Result<Sheet, BooleanError> {
     use geom::Surface as S;
     match surface {
-        S::Cylinder { .. } | S::EllipticCylinder { .. } | S::Cone { .. } | S::Torus { .. } => {}
+        S::Cylinder { .. } | S::EllipticCylinder { .. } | S::Cone(_) | S::Torus { .. } => {}
         S::Plane { .. }
         | S::Sphere { .. }
         | S::Spheroid { .. }
@@ -2814,7 +2814,7 @@ fn one_sheet<T: crate::props::AtRestPolicy>(
     if !loops_lift(&loops) {
         return Ok(Sheet::Not);
     }
-    if matches!(surface, S::Cone { .. }) {
+    if matches!(surface, S::Cone(_)) {
         use crate::offset_nappe::NappeRefusal;
         match crate::offset_nappe::face_nappe_reading(body, face, band) {
             Ok(_) => {}
@@ -2954,7 +2954,7 @@ impl SectionPath {
 fn section_pass_takes<T: Real>(s: &geom::Surface<T>) -> bool {
     use geom::Surface as S;
     match s {
-        S::Cylinder { .. } | S::Torus { .. } | S::Cone { .. } | S::Nurbs(_) => true,
+        S::Cylinder { .. } | S::Torus { .. } | S::Cone(_) | S::Nurbs(_) => true,
         S::Plane { .. }
         | S::Sphere { .. }
         | S::EllipticCylinder { .. }
