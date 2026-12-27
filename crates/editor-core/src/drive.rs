@@ -50,9 +50,11 @@
 //! consulted, at any box width. That is what lets a MACROSCOPIC box
 //! certify at all; before it, the certification identities' enclosures
 //! widened as `[0, c·w]` and a leaf went definite only below a fraction
-//! of ε. One the value leaves undecided, or reads as invalid, is read on
-//! the intersection of the value's enclosure and its expression's over
-//! the box (the read door, `geom_core::SymRules::read_door`).
+//! of ε. A value that moves over the box is read through its expression:
+//! its ends, whether it is valid, and the sign of one the number leaves
+//! undecided or reads as invalid are each read on the intersection of
+//! the number's enclosure and the expression's over the box (the read
+//! door, `geom_core::SymRules::read_door`).
 //! [`crate::drive::DriveConfig::symbolic`] is the dial; with
 //! every symbolic rule off every decision falls to the numeric channel.
 //! (The path is spelled in full because these module docs are merged
@@ -340,8 +342,7 @@ pub struct SymbolicDials {
     pub rules: geom_core::SymRules,
     /// **The RETRY LADDER a refused decision may take**
     /// ([`geom_core::SymRetry`]): the measured ladder by default
-    /// ([`DEFAULT_SYM_RETRY`] = [`geom_core::SymRetry::kept_atom`], whose
-    /// doc carries the cost against the line and the trade), and
+    /// ([`DEFAULT_SYM_RETRY`], whose doc carries the trade), and
     /// [`geom_core::SymRetry::none`] is the tier making one attempt per
     /// rung — exactly as it stood before SYM-9 — so what the ladder buys
     /// a document is a differential taken through this dial.
@@ -358,73 +359,30 @@ pub const DEFAULT_SYM_MAX_TERMS: usize = 4096;
 /// The shipped degree budget ([`SymbolicDials`]).
 pub const DEFAULT_SYM_MAX_DEGREE: u32 = 128;
 
-/// **The shipped RETRY LADDER** ([`SymbolicDials::retry`]):
-/// [`geom_core::SymRetry::kept_atom`] — two kept-atom attempts, rule G
-/// shut and then rule A's `sqrt(X)² = X` shut, and no wider-ring
-/// attempt. It SHIPS ACROSS THE 1.6 s LINE as a disclosed trade, the way
-/// rule E did (`geom_core::sym`'s rule-E section).
+/// **The shipped RETRY LADDER** ([`SymbolicDials::retry`]): the two
+/// kept-atom attempts of [`geom_core::SymRetry::kept_atom`], rule G shut
+/// and then rule A's `sqrt(X)² = X` shut, and then one at a 1024-bit ring.
 ///
-/// **The cost, on the affordability line's own instrument** — one
-/// whole-box leaf (`m10_10_leaf_cost_with_and_without_the_algebra`),
-/// release, the fastest of three takes on a four-core box, the shipped
-/// rules at one attempt per rung against the same rules with a ladder:
+/// **Its shape.** The kept atoms come first: they cost little and recover what
+/// a fold loses. The ring attempt comes last, since it is the dear one, and
+/// asks only what the coefficient bound stopped, where the answer can be used:
+/// the margin's number leaves the decision open, or the caller keeps the proof
+/// of its zero. What one ask may come to is bounded, whatever its form
+/// ([`geom_core::SymRetry`] has all three). 1024 bits is where the reach ended
+/// on the drawn documents that it was taken on: fewer certified fewer, and 2048
+/// no more.
 ///
-/// | document (scale) | M10-9 | one attempt | `kept_atom` | rule-G mask alone | rule-A mask alone | what the ladder closes |
-/// | --- | --- | --- | --- | --- | --- | --- |
-/// | two-hole plate (`1e2·ε`) | 0.09 s | 0.35 s | 0.35 s | 0.38 s¹ | 0.38 s¹ | nothing |
-/// | R1's annulus (`1e1·ε`) | 0.06 s | 0.37 s | 0.38 s | 0.40 s¹ | 0.39 s¹ | nothing |
-/// | R2's filleted bracket (`1e1·ε`) | 0.28 s | 2.86 s | 3.88 s | 3.53 s | 3.25 s | 6 decisions (rule A's attempt) |
-/// | R2's link (`1e1·ε`) | 0.23 s | 17.28 s | 19.71 s | 18.94 s | 17.93 s | 12 decisions (rule G's attempt) |
-/// | R2's rounded pad (`1e2·ε`) | 0.75 s | 131.3 s | 147.7 s | 144.0 s¹ | 139.2 s¹ | nothing |
+/// **Its price** is a leaf that runs on: one that was refused early goes to its
+/// end, also where it is still refused there. PR 11227 has what the ring gains
+/// and costs, on drawn documents and on the corpus.
 ///
-/// ¹ One take, not three.
-///
-/// The table is SYM-9's measurement, taken while the receipt still
-/// split its zeros by kind (the six were `registered`, the twelve
-/// `symbolic_zero`); every one of them is in `symbolic` now.
-///
-/// **The trade, on the balance.** The line is 1.6 s. The bracket, the
-/// link and the pad are over it at ONE attempt per rung — the shipped
-/// rules alone take the bracket to 10× and the link to 75× their M10-9
-/// leaf — and the ladder adds 1.0 s on the bracket (36 %), 2.4 s on the
-/// link (14 %) and 16 s on the pad (12.5 %). It takes no document from
-/// under the line to over it and changes no certification (every leaf
-/// above certifies whole with it and without it); with the decision read
-/// shut (`SymRules::without_the_reads`) the same columns move by less
-/// than the takes' spread, so the read is not what it costs. What it
-/// bought was the link's twelve decisions, ten of them exactly the ten
-/// rule G cost the `geom_brep::CertifyRead::OnSurface1`/`_2` pair at one attempt per
-/// rung, so the rule-G attempt paid back what the default rule G took.
-/// Since the normal form went into lowest terms rule G trades nothing
-/// on that pair at the link's nominal
-/// (`editor-core/tests/decide_3_split_rows_interval.rs` pins it).
-///
-/// **The rule-A attempt ships for its reach.** On the only document it
-/// acts on it moves six decisions out of `numeric` for about 0.4 s of
-/// the bracket's 1.0 s (rule-A mask alone 3.25 s against 2.86), and it
-/// ships with the rule-G attempt on the same balance: decisions taken
-/// from the numeric channel at the cost named here.
-///
-/// **The masks' order is a tie**: the other order recovers the same
-/// decisions on every measured document (the nominal replay, dev:
-/// bracket 1.47× against 1.44×, link 1.22× against 1.21×; the leaf:
-/// 3.88 against 3.76 s and 19.71 against 19.51 s, inside the takes'
-/// spread), so the order is carried by neither reach nor cost and
-/// rule G's attempt goes first as SYM-9 shipped it.
-///
-/// **One mask would not do**: rule A and rule G shut in ONE attempt
-/// keeps the bracket's six and recovers NONE of the link's twelve at
-/// the nominal (why is not executed; `geom_core::SymRetry::without`
-/// carries the hypothesis and what would confirm it).
-///
-/// **The wider ring is measured and not in the ladder**, which is the
-/// answer SYM-9 owes `work/sym/coefficient-ring-width-is-not-monotone-in-reach`:
-/// at 512 bits it recovers, predicate by predicate, no more than the
-/// kept-atom attempts do — the bracket's same six and eight of the
-/// link's twelve — at 4.50× the nominal replay on the bracket against
-/// the kept-atom ladder's 1.47×. At 1024 bits it recovers thirteen more
-/// on the bracket than the kept atom does, 19 in all, at 11.57×.
-pub const DEFAULT_SYM_RETRY: geom_core::SymRetry = geom_core::SymRetry::kept_atom();
+/// **The kept atoms are two attempts and not one**: rule A and rule G shut
+/// together lost what rule G's alone recovered, where the two were measured
+/// (`geom_core::SymRetry::without`). Their order is a tie on reach and cost.
+pub const DEFAULT_SYM_RETRY: geom_core::SymRetry = geom_core::SymRetry {
+    bits: Some(1024),
+    ..geom_core::SymRetry::kept_atom()
+};
 
 impl SymbolicDials {
     /// **The pair with the expression read by nothing**: a zero term
@@ -1997,10 +1955,8 @@ pub(crate) enum LeafVerdict {
 /// **Which scalar, and why the choice is here rather than inside**
 /// (E12). The replay runs at `Sym<Interval>` inside a fresh session at
 /// the drive's dials ([`geom_core::sym::with_session_memo_retry`]): the
-/// numeric channel is `Interval`'s arithmetic, and the tier adds one
-/// thing — a margin whose expression is identically zero in the
-/// document's parameters decides `Zero` without consulting its
-/// enclosure.
+/// numeric channel is `Interval`'s arithmetic, and the tier adds the
+/// expression, read as the module docs say ("What the wrapper adds").
 ///
 /// The session is per-CALL and thread-local, and under the parallel
 /// schedule each leaf runs wholly on one rayon thread. What a leaf

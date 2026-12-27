@@ -18,7 +18,7 @@ Since 2026-12-22 PR 9580 asks no cone's apex, so it refuses neither; the excepti
 
 **What main refuses for the same cause** (PR 9580's second delta read, `review/PR-9580/delta-1.md` @ `2fe6531365`; measured on main `d110898afe`): a slender cone cut in half by a plane that holds its axis. A tank of radius 100 m narrowing 0.3 mm over 10 m at ε 1e-9, and a column of radius 1 m narrowing 1 mm over 2 m at 1.37e-12, both refuse with the apex's stand-off from the plane undecided: the apex is derived 3,300 km (2 km) away, and its rounding there passes the band. The whole bodies build. The cut's rulings need no apex; they are read at the piece once the cone is stored there.
 
-**What this unit has to win back at import** (PR 9580's import rule, `anchored_by_its_surfaces` in `crates/step-import/src/build.rs`, against main's). PR 9580 holds a slender cone's ruling in the session box where main holds it at the apex. Main's ruling rounds as the cone's own chart does from there, and one held in the box does not, so some seamed frusta that main imports are refused by a residual the size of ε:
+**What this unit has to win back at import** (PR 9580's import rule, `at_its_stored_point` in `crates/step-import/src/build.rs`, against main's). PR 9580 holds a slender cone's ruling in the session box where main holds it at the apex. Main's ruling rounds as the cone's own chart does from there, and one held in the box does not, so some seamed frusta that main imports are refused by a residual the size of ε:
 
 - At the least ε, of six families of 200 frusta with apexes 1 to 240 km off, main imports 504 of the 1,200 and PR 9580 313.
 - At 1e-9, of a grid of 588, one frustum (its apex 5,000 km off, at two of the three declared coincidences) imports on main alone. Over that grid PR 9580 imports more than main: 465 against 389, and 261 against 183 at the least ε.
@@ -42,3 +42,37 @@ A cone stored at the piece has its chart and its rulings round alike there. The 
 **The size**, as the floor lane scoped it (unchecked): cones are matched at about 850 source sites, and about 1,500 lines in about 200 files name the apex (topo 805, geom-brep 478, mesh 117). L to XL.
 
 **In steps:** first the radius beside the apex, every mint at radius zero and every apex read through one accessor, which changes no behaviour. Then the readers, family by family. Then the mints. Then the box asks a cone like a cylinder, and the *Not yet* leaves both README sections. `geom-brep`'s O1 and "The consumed extent"'s example of an apex are re-worded with it.
+
+## The readers of the apex
+
+Step 1 gave the cone its held point and radius (`geom::Cone`, `crates/geom/src/surfaces/cone.rs`) and one accessor for the apex (`Cone::apex`, with `apex_frame` and `apex_v`), which every reader below asks. The families cut step 2.
+
+**A. The apex as a point of the piece** (a ruling, an apex vertex, a fan). These keep the accessor, over a region that reaches the apex:
+
+- geom: `cover::readings::Apex::with`, the tip of a cover whose face holds the apex.
+- geom-brep: `SurfaceCurve::from_apex`, `section_side_as`, `chart_singularity::analytic_points`, `ssi::enclose::cone_apex`; in `props/curved.rs`, the material sign, `iso_rectangle_sides`, `require_one_chart_branch` and `curved_face_read`.
+- topo: `sector_face::resolve`, `face_normal`'s `cone_point` and outward normal at a foot, `link` (`of_tangent`, `chord`), `boolean::join` (`segment_arm`, `two_rulings`, `cone_apex_plane`, `pair_section_straight_at`), `boolean::face_run`, `ruled_region::of`, `cell_region::cuts_in_one_piece`, `cover` (`cone_face_reach`, `cone_hull_may_miss_apex`, `face_ends`, `minted_face_cover`, `face_cover_in`), `injective` (`face_nappe`, `singular_ends`), `props::quad_lane::rim_face`, `pcurves::decision::apex_nappe`.
+- step-import: `build` (`choose_by`, `generators_through`, `singular_point`), `normalize::singularity::of`.
+
+Of these, `face_nappe`, `face_ends`, `generators_through` and the covers also run on walls that stop far from the apex. There they want the held circle.
+
+**B. A datum that the held circle can give:**
+
+- *Distances and curvature* (geom-brep): `carrier_distance` (with `cone_reach`), `curve_face::pose` (`culled`, `line`, `conic_quadric`, `quadric_harmonics`, `conic_quadric_noise`, `within_reach`), `implicit` (`one_sheet_radius`), `ssi::jet::implicit_path_jet`, `boundary_move::face_excess`, `contact` (`gradient`, `along`), `pcurve_cache::line_incidence::critical_fractions`; sweep's `blend::reach` (`surface_distance`, `sheet_fn_own`, `sheet_fn`) and `blend::arms::trace`.
+- *Pairs and sections* (geom-brep): `intersect` (cone against plane, sphere, torus and cylinder), `section_bounds::of`, `pair_section` (`coaxial`, `cones`, `cone_torus`, `plane_cone`, `ruling::coverage`, `spline_implicit::faces` and its `patch`), `shared_ruling::of`, `coaxial_cones::cone`, `carrier_resolution`, `patch_carrier`; topo's `boolean::section_cert`, `boolean::trace::on_nappe`, `clearance::window_of`, `lean::of`, `ring_path::of`, `solid_contain::face_geo_arms`.
+- *Offsets*: geom-brep's `offset` (`ConeOffset`, which mints at the new apex); topo's `offset_axial`, `offset_derive::holds_the_move`, `offset_nappe` (`face_nappe_reading`, `read_group_nappe`), `replace_face` (`transport_curve`, `offset_charts_staged`), `readback::face_pose`. `ConeOffset::shift` changes meaning with its mint: an offset that moves the held circle along the normal keeps `v`, and its shift is zero.
+- *Mass* (geom-brep): `props::cone_shape`, whose heights and slants stand on the apex.
+- *One record*: step-import's `one_record::round_gap`, topo's `pcurves::decision::axis_distance`. step-import's `snap::datum` gives a cone's held point, and each of its callers reads a cone by its axis instead, so nothing turns on it. Every comparison of stored numbers reads one cone held at two points as two: `Surface::shares_content_by` (`locus_certificate`, `contact`, `pcurve_cache`, `ssi::pose`), `Surface::paired_with` (topo's `chart_region::surface_bits_equal`), and the folds of `Surface::data` that key or compare by it (mesh's memo key, and what `topo::validate` and `ssi` read of it). An identity missed so is a refusal or a second reading, and never a wrong answer: each says here whether it keeps that or compares by the wall.
+
+**C. Conic and line roots on a cone**, which wait for `oneround/conic-root-slacks`: `implicit::conic_cone_form` and `conic_form_sup`, `line_quadric` (`line_method`, `line_cone_roots`), `conic_quadric` (`conic_quadric_method`, `off_the_apex`), and the `ConeCharge` and `ConeRootSlack` that go with them.
+
+**D. Certified readers.** The apex derived at `f64` carries a rounding that nothing bounds, so a reader that lifts it as an exact point is wrong for a cone held at a circle: `ssi::enclose` (three enclosures), `ssi::crossing::of`, topo's `section_cert::Cone::new` and `cone_torus`. `ssi::residual::ImplicitForm::of` derives it on the enclosure, and that is the pattern for the rest, or they take the held circle.
+
+**E. Readers that take `v`, or a height, as measured from the apex.** They name no apex, so no search for the accessor finds them, and at radius zero nothing shows them. Each has to be moved before a mint holds a circle:
+
+- geom-brep: `pcurve_cache::projected`, where `ProjectedChart::Cone` writes its image about the apex (`chart_frame` hands it the apex, and its `ChartChannels` radius is zero), with `speed`, `Meters::Cone` and `projected_envelope`'s `v_reach·sin α`; the `Derivation::ConeRuling` and `Derivation::ConeRim` arms of the derivation and of `chart_pcurve`, with `rim_slant` and the images that they mint; `focal_section_envelope` and `focal_cone_vertex_envelope`; `chart_singularity`'s `ShapeKind::Cone`; `row_contact::row_clear_of_singularities` (the sign of `v`).
+- topo: `injective` (`singular_ends` and `chart_regular` compare `v` with 0, and the focal rows), `pcurves::decision::axis_distance` (`|v·sin α|`), `chart_region`'s lever in `v`.
+- mesh: `sizing::cone_face_rho_max` (`|v|·sin α`), `cert::cert_cone`, `chart_table::Analytic::Cone`, and the memo's `ProjectedChart::Cone` key.
+- step-import: `normalize` (`mint_band`'s `v_s·v_e ≤ 0`, the nappe as `v`'s sign there and in `seam_vertex_on_loop`), `normalize::singularity`'s nappe.
+
+E is one PR, before the others: `Cone::radius_along(v)` stands for `v·sin α` and `Cone::above_apex` for the height, and a row for each reader holds it to one answer from the apex and from two circles. The mutant that catches a missed one is a build that holds every revolved cone at a circle of its wall.

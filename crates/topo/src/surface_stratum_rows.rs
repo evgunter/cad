@@ -195,10 +195,10 @@ impl Patch {
                 frame,
                 ring: geom::RingTorus::fixture(f(big), f(r), tol()),
             },
-            Kind::Cone(a) => Surface::Cone {
+            Kind::Cone(a) => Surface::Cone(geom::Cone::at_apex(
                 frame,
-                slope: geom::ConeSlope::fixture_half_angle(f(a)),
-            },
+                geom::ConeSlope::fixture_half_angle(f(a)),
+            )),
             Kind::Cylinder(r) => Surface::Cylinder {
                 frame,
                 radius: geom::Radius::fixture(f(r), tol()),
@@ -423,7 +423,7 @@ impl Leaving {
         let lift = geom_core::lift::Certified;
         match self.c {
             None => {
-                let line = Curve3::line(self.p, geom_core::UnitVec3::held(self.t));
+                let line = Curve3::line(self.p, geom_core::UnitVec3::along(self.t));
                 (line.fixture_at(lift), 1.0)
             }
             Some((c, back, r)) => {

@@ -820,7 +820,7 @@ pub const DEFAULT_MAX_CELL_DEPTH: u32 = 40;
 /// sixteen is the next power of two. A wider bound loses certificates
 /// (`near_run_bodies`' corner of 40ε at 64). Nothing here pins it from
 /// below: at 4 the same bodies were certified.
-const FINE_CELL: f64 = 16.0;
+pub(crate) const FINE_CELL: f64 = 16.0;
 
 /// **How many splits past the depth budget one injectivity question
 /// takes**: a bound on how fine it reads, beside the one cap on its work,
@@ -6862,8 +6862,8 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
                 .map_or(full_turn(), |u| within_turn(u.turn));
             superset(u, along(origin, axis))
         }
-        Surface::Cone { frame, slope, .. } => {
-            let (apex, axis) = (frame.origin(), frame.axis());
+        Surface::Cone(cone) => {
+            let (apex, axis) = (cone.apex(), cone.axis());
             // `slant` encloses `v` over the boundary. The face's `v`
             // peaks on its boundary or at the apex, so `slant` widened
             // to `0` holds it, and `slant` alone does wherever it holds
@@ -6874,7 +6874,7 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
             // homologous, on the punctured nappe, to the whole boundary,
             // which would wind once. So a boundary winding nowhere
             // leaves the apex off the face, or `0` inside `slant`.
-            let slant = offset(apex, axis) / slope.cos();
+            let slant = offset(apex, axis) / cone.slope().cos();
             let (lo, hi) = (certified_lo(slant), certified_hi(slant));
             let v = if winds_nowhere(body, f) {
                 (lo, hi)
@@ -6915,6 +6915,9 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
                 }
             });
             superset(u, v)
+        }
+        Surface::EllipticCylinder { .. } => {
+            return unsupported("an elliptic cylinder face, which no clearance reading takes yet");
         }
         Surface::Spheroid { .. } => {
             return unsupported(crate::injective::SPHEROID_UNREAD);
@@ -7628,11 +7631,12 @@ pub(crate) fn window_rims_for_rows<T: geom_core::Certifies + CertifiedBounds>(
 /// its carrier's ends at `t0` and `t1`, each chart coordinate
 /// `(p − origin)·u_ref`, `·v_ref` computed in the body's scalar, so a
 /// parameter the point and the plane's origin both carry enters the
-/// coordinate once, and read through the read door
-/// ([`geom_core::CertifiedEnclosure::door_bracket`]). A coordinate that
-/// does not move over the box reads `None`, and the lifted carrier's
-/// chart image is its read; at a scalar with no door
-/// ([`geom_core::CertifiedEnclosure::DOOR`]) nothing is computed.
+/// coordinate once, and read at its certified ends
+/// ([`geom_core::Bounds::ends`]): over a box, its expression's. `None`
+/// where those do not certify, and for every coordinate at a scalar that
+/// rounds ([`geom_core::Witness`]), whose computed number does not
+/// enclose the coordinate; the lifted carrier's chart image is the read
+/// there.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door,
 // reading a chart coordinate over a box through E12's read door (Ev, PR 8421: a lift at the pair
 // reads the door's bracket); the bracket is an enclosure the lift meets, and decides nothing here
@@ -7641,14 +7645,12 @@ fn pair_chart<T: Decide + CertifiedBounds>(
     carrier: &geom::Curve3<T>,
     (t0, t1): (T, T),
 ) -> [[Option<Interval>; 2]; 2] {
-    let Some(frame) = plane.filter(|_| T::DOOR && !carrier.is_curved()) else {
+    let encloses = matches!(T::WITNESS, geom_core::Witness::Exact);
+    let Some(frame) = plane.filter(|_| encloses && !carrier.is_curved()) else {
         return Default::default();
     };
     let (origin, u_ref, v_ref) = (frame.origin(), frame.u_ref(), frame.v_ref());
-    let read = |x: T| {
-        x.door_bracket()
-            .map(|(lo, hi)| Interval::from_bounds(lo, hi))
-    };
+    let read = |x: T| x.ends().map(Interval::from);
     let chart = |t: T| {
         let d = carrier.eval(t) - origin;
         [read(d.dot(u_ref)), read(d.dot(v_ref))]
@@ -8727,10 +8729,9 @@ fn part_support(
 /// ([`depth_gap::gaps_in_depth`]). At `Interval` the carried site encloses each enclosed
 /// motion's image; at `f64` it and the motion are read as real
 /// numbers, and no rounding is charged (`[simple.conditioned]`). Each
-/// gap is less the pads [`depth_gap`] takes off it: a tolerance for
-/// each face's placement misread within the band and its boundary's
-/// vertices within ε of it, taken as the census takes it and not
-/// derived again for this reader.
+/// gap is less the census's pads ([`depth_gap::swept`]), a tolerance that
+/// holds each face's boundary vertices within ε of it and is not derived for
+/// this reader.
 /// `lift` crosses a gap to the bracket it is compared in; a gap that
 /// does not certify clears nothing, since the funnel refuses its
 /// margin. It is the caller's, which holds the certification bound
@@ -8747,8 +8748,14 @@ fn parted_in_depth<T: geom_brep::ScalarLanes>(
     let (Some(rx), Some(ry)) = (read(x), read(y)) else {
         return false;
     };
-    depth_gap::gaps_in_depth((x.seat(), x.face, &rx), (y.seat(), y.face, &ry), band)
-        .any(|gap| ask.cleared_from_below(ClearanceRead::DepthGap, lift(gap), band))
+    let allowed = depth_gap::swept(band);
+    depth_gap::gaps_in_depth(
+        (x.seat(), x.face, &rx),
+        (y.seat(), y.face, &ry),
+        allowed,
+        band,
+    )
+    .any(|gap| ask.cleared_from_below(ClearanceRead::DepthGap, lift(gap), band))
 }
 
 /// **A window's face as the depth gap reads it** ([`parted_in_depth`]).
@@ -10973,6 +10980,38 @@ mod buried_rows {
         })
         .unwrap();
         body
+    }
+
+    /// **A face on an elliptic cylinder is refused by the clearance window
+    /// as a kind it does not take yet**, and not as clear. Red if the
+    /// window answers a round cylinder's chart for it.
+    #[test]
+    fn an_elliptic_cylinder_face_refuses_by_its_kind() {
+        let mut body = cube(0.0, 2.0);
+        let face = faces(&body)[0];
+        let key = body.get_face(face).unwrap().surface;
+        *body.surfaces.get_mut(key).unwrap() =
+            crate::SurfaceSlot::plain(geom::Surface::EllipticCylinder {
+                frame: geom::Frame::new(
+                    Point3::new(1.0, 1.0, 1.0),
+                    Vec3::new(0.0, 0.0, 1.0),
+                    Vec3::new(1.0, 0.0, 0.0),
+                ),
+                section: geom::SectionAxes::fixture(1.0, 0.5, tol()),
+            })
+            .unwrap();
+        let window = super::window_of(&body, face, Which::First, None);
+        assert!(
+            matches!(
+                window,
+                Err(EngineRefusal::Unsupported { face: named, carrier, .. })
+                    if named == face
+                        && carrier.contains("elliptic cylinder")
+                        && carrier.ends_with("yet")
+            ),
+            "the window: {:?}",
+            window.err()
+        );
     }
 
     /// **A face on a spheroid is refused as a kind no reader takes yet**,
@@ -13505,10 +13544,10 @@ mod rational_window {
         let plane = Surface::Plane {
             frame: geom::Frame::new(Point3::new(D, 0.0, 0.0), Vec3::unit_x(), Vec3::unit_y()),
         };
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(ALPHA),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(ALPHA),
+        ));
         let carrier = Curve3::Nurbs(Arc::new(arc.clone()));
         let (body, face) = crate::boxes::tests::conic_sector(
             plane,
@@ -13591,10 +13630,10 @@ mod rational_window {
             Surface::Plane {
                 frame: geom::Frame::new(Point3::new(D, 0.0, 0.0), Vec3::unit_x(), Vec3::unit_y()),
             },
-            Surface::Cone {
-                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                slope: geom::ConeSlope::fixture_half_angle(ALPHA),
-            },
+            Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                geom::ConeSlope::fixture_half_angle(ALPHA),
+            )),
             carrier.clone(),
             (0.0, 0.5),
             carrier.eval(0.25),
@@ -14183,10 +14222,10 @@ mod support_rows {
         let surfaces = [
             (
                 "cone",
-                Surface::Cone {
-                    frame: geom::Frame::new(o, axis, u_ref),
-                    slope: geom::ConeSlope::fixture_half_angle(30f64.to_radians()),
-                },
+                Surface::Cone(geom::Cone::at_apex(
+                    geom::Frame::new(o, axis, u_ref),
+                    geom::ConeSlope::fixture_half_angle(30f64.to_radians()),
+                )),
                 (1.0, 1.1),
             ),
             (

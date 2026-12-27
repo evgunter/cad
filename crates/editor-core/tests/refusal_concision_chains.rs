@@ -880,8 +880,8 @@ mod kernel {
         pub(super) const PROFILE_ERROR: ProfileError = [
             Band, PlaneNotFinite, EmptyLoop, DegenerateSegment,
             NearFullArc, InconsistentArc, ArcBelowSceneResolution, InconsistentEllipse,
-            EllipseBelowSceneResolution, EllipsePairUnbuilt,
-            EllipseContainmentUnbuilt, NonSimple,
+            EllipseBelowSceneResolution, MeetingUndecided,
+            MeetingUnread, EllipseContainmentUnbuilt, NonSimple,
             TangentialContact, TangentJointOutOfRange, TangentJointOnFullTurn,
             TangencyContradicted, SliverLoop, MultipleOuterLoops, NestingTooDeep,
             RayCastingExhausted, Escalated, Structure,
@@ -2375,6 +2375,7 @@ fn revolve_arms() -> Vec<(&'static str, sweep::RevolveError)> {
             E::EllipseUnbuilt {
                 loop_index: 0,
                 segment_index: 3,
+                off: sweep::EllipseOffAxis::Principal,
             },
         ),
         ("NonFiniteAxis", E::NonFiniteAxis),
@@ -3162,6 +3163,7 @@ fn split() -> Vec<(String, NodeErrorKind)> {
                 J::OpenConicChord {
                     face,
                     conic: geom_brep::OpenConic::Hyperbola,
+                    source: geom_brep::ConicArcError::SpansUnsettled,
                 },
             ),
             (
@@ -3691,11 +3693,9 @@ fn transform() -> Vec<(String, NodeErrorKind)> {
     .collect()
 }
 
-/// A placement's motion: each mint's non-finite part, and the decided
-/// door's four refusals.
+/// A placement's motion: each mint's non-finite part.
 fn motion() -> Vec<(String, NodeErrorKind)> {
-    use geom_core::{Band, Indeterminate, MarginDiag, MotionPart, RigidMotionError as E};
-    let band = Band::new(1.0e-9, 1.0e-8).expect("a fixed, ordered band");
+    use geom_core::{MotionPart, RigidMotionError as E};
     [
         ("NonFinite/Angle", E::NonFinite(MotionPart::Angle)),
         (
@@ -3705,36 +3705,6 @@ fn motion() -> Vec<(String, NodeErrorKind)> {
         ("NonFinite/Anchor", E::NonFinite(MotionPart::Anchor)),
         ("NonFinite/Product", E::NonFinite(MotionPart::Product)),
         ("NonFinite/Inverse", E::NonFinite(MotionPart::Inverse)),
-        (
-            "NotRigid/scale",
-            E::NotRigid {
-                check: geom_core::RigidCheck::Col0Unit,
-            },
-        ),
-        (
-            "NotRigid/shear",
-            E::NotRigid {
-                check: geom_core::RigidCheck::Col01Orth,
-            },
-        ),
-        (
-            "NotRigid/mirror",
-            E::NotRigid {
-                check: geom_core::RigidCheck::DetPlusOne,
-            },
-        ),
-        (
-            "Undecided",
-            E::Undecided {
-                check: geom_core::RigidCheck::Col01Orth,
-                source: Indeterminate {
-                    margin: MarginDiag::value(5.0e-9),
-                    band,
-                    predicate: geom_core::RigidCheck::Col01Orth.erased(),
-                    terminal_sliver: false,
-                },
-            },
-        ),
     ]
     .into_iter()
     .map(|(n, e)| row(&format!("Motion/{n}"), NodeErrorKind::Motion(e)))
@@ -5399,10 +5369,20 @@ fn profile() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         (
-            "EllipsePairUnbuilt",
-            E::EllipsePairUnbuilt {
+            "MeetingUndecided",
+            E::MeetingUndecided {
                 first: a,
                 second: b,
+                smooth: true,
+                source: named(geom_brep::EdgePairPose::CoplanarSubSide.erased()),
+            },
+        ),
+        (
+            "MeetingUnread",
+            E::MeetingUnread {
+                first: a,
+                second: b,
+                why: profile::PairUnread::Kind,
             },
         ),
         (
@@ -7795,6 +7775,7 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
         offset("ApproxNesting", O::ApproxNesting),
         offset("ScrewWall", O::ScrewWall),
         offset("Spheroid", O::Spheroid),
+        offset("EllipticCylinder", O::EllipticCylinder),
         offset("Escalated", O::Escalated { source: diag() }),
     ];
     rows.extend(

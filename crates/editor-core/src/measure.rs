@@ -430,6 +430,10 @@ pub struct ClearanceSeat<'b, T: geom_core::Real> {
     pub at: crate::node::RecipeNodeId,
     /// Which of that node's output bodies.
     pub index: u32,
+    /// The path of the pick the body was read by, where it is one piece
+    /// of the node's copy ([`crate::Doc::pick_path`]); `None` where it is
+    /// the output itself.
+    pub pick: Option<Vec<crate::VarId>>,
     /// The body, at this lane's scalar, as the question reads it: in its
     /// own coordinates, and the motion into the frame the question is
     /// read in ([`topo::clearance::Side::windows_at`]).
@@ -450,10 +454,10 @@ impl<'b, T: geom_core::Real> ClearanceSeat<'b, T> {
     }
 
     /// Whether two seats read one body: the same output of the same
-    /// node. Two such seats that meet are at separation 0, read off the
-    /// topology they share.
+    /// node, or the same piece of it. Two such seats that meet are at
+    /// separation 0, read off the topology they share.
     pub fn same_body(&self, other: &Self) -> bool {
-        self.at == other.at && self.index == other.index
+        self.at == other.at && self.index == other.index && self.pick == other.pick
     }
 }
 

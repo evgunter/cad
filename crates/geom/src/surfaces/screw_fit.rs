@@ -58,14 +58,17 @@
 //! interval arithmetic, whatever the scalar.
 
 mod contact;
+mod line;
 mod measure;
 mod span;
+mod stand;
 
 use core::num::NonZeroUsize;
 use std::sync::OnceLock;
 
 pub use contact::StrutCrossing;
 pub use span::WallStretch;
+pub use stand::WallRadii;
 
 use crate::NurbsSurface;
 use crate::surfaces::approx::{ApproxWindow, ScrewCertificate, SurfaceDescription};
@@ -971,6 +974,10 @@ pub struct ScrewNet {
     slack: (f64, f64),
     /// [`Self::stretch`]'s answer.
     stretch: OnceLock<Option<WallStretch>>,
+    /// [`Self::radii`]'s answer.
+    radii: OnceLock<Option<WallRadii>>,
+    /// The section's spans as a line is read against them ([`line`](mod@line)).
+    parts: OnceLock<Option<Vec<line::Part>>>,
 }
 
 impl ScrewNet {
@@ -1039,6 +1046,8 @@ impl ScrewNet {
         let by = point(net_sup) * Interval::integer(2 * DEGREE);
         Ok(Self {
             stretch: OnceLock::new(),
+            radii: OnceLock::new(),
+            parts: OnceLock::new(),
             skew: frame_skew(&s.screw.frame),
             slack: (certified_hi(by / point(narrowest(along))), certified_hi(by)),
             of: s,
@@ -1382,7 +1391,7 @@ mod tests {
         let at = |r: f64, z: f64| frame.at_local((r, 0.0, z));
         let line = |a: Point3<f64>, b: Point3<f64>| {
             let d = b - a;
-            (Curve3::line(a, UnitVec3::squared(d)), (0.0, long(d)))
+            (Curve3::line(a, UnitVec3::along(d)), (0.0, long(d)))
         };
         let mut out_cases = Vec::new();
         for climb in [1.0e-3, -1.0e-3] {
@@ -1651,6 +1660,34 @@ mod tests {
         }
     }
 
+    /// **A wall lies between its two radii, and reaches both**: the
+    /// distance from the axis of points over the whole of it.
+    #[test]
+    fn a_wall_lies_between_its_radii() {
+        let walls = read_walls();
+        assert_eq!(walls.len(), cases().len());
+        for ((name, fit, net), (_, s)) in walls.into_iter().zip(cases()) {
+            let radii = net.radii().expect("bounded");
+            let (frame, end) = (s.screw.frame, net.chart_end());
+            let (mut near, mut far) = (f64::INFINITY, 0.0_f64);
+            for i in 0..=200 {
+                for j in 0..=23 {
+                    let p = fit.eval(f64::from(i) / 200.0, f64::from(j) / 23.0 * end);
+                    let r = long((p - frame.origin()).cross(frame.axis()));
+                    (near, far) = (near.min(r), far.max(r));
+                }
+            }
+            assert!(
+                radii.near <= near && far <= radii.far,
+                "{name}: {near:e}, {far:e} in {radii:?}"
+            );
+            assert!(
+                near - radii.near <= 0.001 * far && radii.far - far <= 0.001 * far,
+                "{name}: {radii:?} is loose of {near:e}, {far:e}"
+            );
+        }
+    }
+
     /// **What one span bounds holds on every span, and closely**: the
     /// partials' lengths and the area element at points of the whole wall,
     /// and the distance between two points of one span, wherever it is.
@@ -1795,7 +1832,7 @@ mod tests {
                 let corner = line.origin + d * mid;
                 let leant = d + out * (1.0e-3 / long(out));
                 let leant = SweptByScrew {
-                    curve: Curve3::line(corner, UnitVec3::squared(leant)),
+                    curve: Curve3::line(corner, UnitVec3::along(leant)),
                     span: (0.0, b - mid),
                     ..s.clone()
                 };
@@ -2348,7 +2385,7 @@ mod tests {
         let start = away.at_local((3.0e-3, 0.0, 0.0));
         let distant = SweptByScrew {
             screw: Screw { frame: away, climb },
-            curve: Curve3::line(start, UnitVec3::squared(Vec3::new(1.0, 0.0, 0.0))),
+            curve: Curve3::line(start, UnitVec3::along(Vec3::new(1.0, 0.0, 0.0))),
             span: (0.0, 1.0e-3),
             rise: s.rise,
         };

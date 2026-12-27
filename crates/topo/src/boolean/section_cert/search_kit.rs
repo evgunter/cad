@@ -189,10 +189,10 @@ pub(super) fn wall(at: Placed, origin: Point3<f64>, axis: Vec3<f64>, r: f64) -> 
 /// The double cone of half-angle `alpha`, its apex at `apex`, about
 /// `axis`.
 pub(super) fn cone(at: Placed, apex: Point3<f64>, axis: Vec3<f64>, alpha: f64) -> Surface<f64> {
-    Surface::Cone {
-        frame: frame(at, apex, axis),
-        slope: geom::ConeSlope::fixture_half_angle(alpha),
-    }
+    Surface::Cone(geom::Cone::at_apex(
+        frame(at, apex, axis),
+        geom::ConeSlope::fixture_half_angle(alpha),
+    ))
 }
 
 /// The sphere of radius `r` about `centre`.

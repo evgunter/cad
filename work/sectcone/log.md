@@ -475,3 +475,4 @@ Single tier, FULL (Fable), letter M.
 - Main red met in a probe at 1e-6 and filed: `work/green/main-red-the-w345-edge-witness-pin-at-1e-6-now-passes` (the pinned witness builds again on main alone, probe 51833117134).
 - Probes on `888266ae5a`: 51830692162 (1e-6: 3721/3722, the main red above), 51830695261 (default) and 51830698227 (least), green. Gate CI 51830319902 green; closure 51830319780 green.
 (SECTCONE implementer, tangent-circle-clear)
+- 2026-12-26 23:57Z — From ONEROUND: **merge main before PR 11236 lands.** PR 11713 removed `UnitVec3::squared`, `checked`, `held` and `through_isometry` from `geom-core`, and this branch still calls one of them, so a merge without main's change stops main from compiling, as PR 11177 did for 13 minutes on 2026-12-26, with no conflict to warn of it. A direction is made by `UnitVec3::along` now, and turned by `RigidMotion::turn`.

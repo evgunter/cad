@@ -154,6 +154,7 @@ mod fillet_recourse;
 mod fillet_select;
 pub mod gate;
 pub mod lift;
+mod meeting;
 pub mod path;
 mod round_leg;
 mod seg;
@@ -162,6 +163,12 @@ mod stride;
 // gate can skip it without skipping that file's deterministic pair rows.
 #[cfg(test)]
 mod seg_reach_fuzz;
+// `seg`'s pair and ray readers against the plane instance. The comparison is
+// a file that the integration suites share, so it names this crate as they do.
+#[cfg(test)]
+extern crate self as profile;
+#[cfg(test)]
+mod plane_differential;
 // The pairs' question over a box against its members, in a module of its own
 // for the same reason.
 #[cfg(test)]
@@ -191,6 +198,7 @@ pub use fillet_recourse::{
 };
 pub use gate::Gate;
 pub use lift::{Fidelity, LiftOutcome, LiftRefusal, lift, lift_checked};
+pub use meeting::PairUnread;
 pub use path::program::{
     ArcData, ArcMode, ClosedLoop, ConstructedLoop, DirectedTarget, Direction, PenAt, Refused,
     ReplayError, ReplayErrorKind, SpecForms, Step, Takes, Target, TargetKind, TipState, Verb,
@@ -1129,8 +1137,7 @@ impl<T: Real> ProfileLoop<T> {
 /// right-handed as a property of the TYPE: every door that makes one
 /// goes through a frame mint, and the placement map is derived from
 /// the frame ([`Self::placement`]), never stored. No door takes a bare
-/// [`Affine3`]; a caller holding twelve numbers admits them as a frame
-/// at [`RigidMotion::check_rigid`] first.
+/// [`Affine3`], and none makes a frame of twelve numbers.
 #[derive(Clone, Copy, Debug)]
 pub struct SketchPlane<T: Real> {
     frame: RigidMotion<T>,

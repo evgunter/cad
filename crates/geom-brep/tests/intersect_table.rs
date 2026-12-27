@@ -527,10 +527,10 @@ fn parallel_equal_cylinders_trio() {
 // ---------------------------------------------------------------------
 
 fn cone_z(half_angle: f64) -> Surface<f64> {
-    Surface::Cone {
-        frame: geom::Frame::new(Point3::new(0.0, 0.0, 1.0), Vec3::unit_z(), Vec3::unit_x()),
-        slope: geom::ConeSlope::fixture_half_angle(half_angle),
-    }
+    Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(Point3::new(0.0, 0.0, 1.0), Vec3::unit_z(), Vec3::unit_x()),
+        geom::ConeSlope::fixture_half_angle(half_angle),
+    ))
 }
 
 #[test]
@@ -1624,10 +1624,10 @@ mod interval {
             let u = Vec3::new(1.0, 2.0, 0.0).normalize();
             (u - axis3 * u.dot(axis3)).normalize()
         };
-        let cone: Surface<Interval> = Surface::Cone {
-            frame: geom::Frame::new(ip(Point3::new(1.0, 2.0, 3.0)), iv(axis3), iv(u3)),
-            slope: geom::ConeSlope::fixture(Interval::from_f64(4.0_f64 / 3.0)),
-        };
+        let cone: Surface<Interval> = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(ip(Point3::new(1.0, 2.0, 3.0)), iv(axis3), iv(u3)),
+            geom::ConeSlope::fixture(Interval::from_f64(4.0_f64 / 3.0)),
+        ));
         let cyl: Surface<Interval> = Surface::Cylinder {
             frame: geom::Frame::new(
                 ip(Point3::new(1.0, 2.0, 3.0) + axis3 * 1.7),
@@ -2575,10 +2575,10 @@ fn plane_torus_levers_are_live_at_non_unit_arms() {
 /// `cot α = 0.75` exactly in binary, so the station is exact and a
 /// residual is the arm's own, not the fixture's.
 fn cone_43(apex: Point3<f64>, axis: Vec3<f64>, u_ref: Vec3<f64>) -> Surface<f64> {
-    Surface::Cone {
-        frame: geom::Frame::new(apex, axis, u_ref),
-        slope: geom::ConeSlope::fixture(4.0_f64 / 3.0),
-    }
+    Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(apex, axis, u_ref),
+        geom::ConeSlope::fixture(4.0_f64 / 3.0),
+    ))
 }
 
 /// The oblique frame both cone×cylinder rows are stated in: axis, seam
@@ -2639,16 +2639,13 @@ fn a_cones_tilted_seam_serves_its_circles_in_their_planes() {
                 panic!("{which}, {arm}: carrier is a circle");
             };
             let frame = the_circle.frame();
-            let Surface::Cone {
-                frame: cone_frame, ..
-            } = cone
-            else {
+            let Surface::Cone(cone) = cone else {
                 panic!("{which}: the fixture is a cone");
             };
             let bits = |v: Vec3<f64>| [v.x, v.y, v.z].map(f64::to_bits);
             assert_eq!(
                 (bits(frame.axis()), bits(frame.u_ref())),
-                (bits(cone_frame.axis()), bits(cone_frame.u_ref())),
+                (bits(cone.axis()), bits(cone.u_ref())),
                 "{which}, {arm}: the circle carries the cone's own frame"
             );
             for k in 0..17 {
@@ -2840,9 +2837,11 @@ fn cone_cylinder_convention_guards_and_wrong_lane() {
         frame: geom::Frame::new(apex, axis, axis.cross(u_ref)),
         radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
     };
-    let cone_at = |half_angle: f64| Surface::Cone {
-        frame: geom::Frame::new(apex, axis, u_ref),
-        slope: geom::ConeSlope::fixture_half_angle(half_angle),
+    let cone_at = |half_angle: f64| {
+        Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(apex, axis, u_ref),
+            geom::ConeSlope::fixture_half_angle(half_angle),
+        ))
     };
     use geom_core::Sign;
     assert_eq!(surf::unminted(0.0), Ok(Sign::Zero), "zero radius");
@@ -3035,10 +3034,10 @@ fn cone_cylinder_parallel_lever_is_linear_in_the_extent() {
 fn cone_cylinder_aperture_guard_is_levered() {
     use geom_brep::intersect::cone_cylinder_section;
     let (apex, axis, u_ref) = cc_frame();
-    let cone = Surface::Cone {
-        frame: geom::Frame::new(apex, axis, u_ref),
-        slope: geom::ConeSlope::fixture_half_angle((30.0 * eps()).asin()),
-    };
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(apex, axis, u_ref),
+        geom::ConeSlope::fixture_half_angle((30.0 * eps()).asin()),
+    ));
     let cyl = Surface::Cylinder {
         frame: geom::Frame::new(apex, axis, axis.cross(u_ref)),
         radius: geom::Radius::fixture(0.002, geom_core::Tol::witness()),
@@ -3070,9 +3069,11 @@ fn a_coaxial_circle_is_listed_by_its_station_and_not_by_the_aperture() {
         frame: geom::Frame::new(apex, axis, axis.cross(u_ref)),
         radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
     };
-    let cone_at = |half_angle: f64| Surface::Cone {
-        frame: geom::Frame::new(apex, axis, u_ref),
-        slope: geom::ConeSlope::fixture_half_angle(half_angle),
+    let cone_at = |half_angle: f64| {
+        Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(apex, axis, u_ref),
+            geom::ConeSlope::fixture_half_angle(half_angle),
+        ))
     };
     let (c1, _) = both(
         cone_cylinder_section(
@@ -3113,10 +3114,10 @@ fn a_coaxial_cone_torus_section_is_circles_on_both() {
     use geom_brep::intersect::cone_torus_section;
     let axis = Vec3::new(0.0, 1.0, 0.0);
     let u_ref = Vec3::new(1.0, 0.0, 0.0);
-    let cone: Surface<f64> = Surface::Cone {
-        frame: geom::Frame::new(Point3::new(0.0, -0.65625, 0.0), axis, u_ref),
-        slope: geom::ConeSlope::fixture(1.0_f64 / 6.0),
-    };
+    let cone: Surface<f64> = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(Point3::new(0.0, -0.65625, 0.0), axis, u_ref),
+        geom::ConeSlope::fixture(1.0_f64 / 6.0),
+    ));
     let torus = |major: f64, minor: f64| Surface::Torus {
         frame: geom::Frame::new(Point3::new(0.0, 0.109375, 0.0), axis, u_ref),
         ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
@@ -3165,10 +3166,10 @@ fn an_off_axis_cone_torus_routes_to_the_general_rung() {
     use geom_brep::intersect::cone_torus_section;
     let axis = Vec3::new(0.0, 1.0, 0.0);
     let u_ref = Vec3::new(1.0, 0.0, 0.0);
-    let cone: Surface<f64> = Surface::Cone {
-        frame: geom::Frame::new(Point3::new(0.0, -0.65625, 0.0), axis, u_ref),
-        slope: geom::ConeSlope::fixture(1.0_f64 / 6.0),
-    };
+    let cone: Surface<f64> = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(Point3::new(0.0, -0.65625, 0.0), axis, u_ref),
+        geom::ConeSlope::fixture(1.0_f64 / 6.0),
+    ));
     let torus = Surface::Torus {
         frame: geom::Frame::new(Point3::new(0.01, 0.109375, 0.0), axis, u_ref),
         ring: geom::RingTorus::fixture(0.140625, 0.078125, geom_core::Tol::witness()),
@@ -3199,7 +3200,7 @@ fn a_coaxial_tangent_circle_is_built_only_where_the_pose_reads_tangent() {
                  b: &Surface<f64>,
                  extent: geom_core::Lever<f64>,
                  band: geom_core::Band| {
-        geom_brep::coaxial_tangent(a, b, extent, band).map(|t| t.map(|t| t.circle))
+        geom_brep::coaxial_tangent(a, b, extent, band).map(|t| t.along().map(|t| t.circle))
     };
     let axis = Vec3::new(0.0, 0.0, 1.0);
     let u_ref = Vec3::new(1.0, 0.0, 0.0);
@@ -3286,10 +3287,10 @@ fn a_coaxial_cone_sphere_section_lists_no_apex_and_no_off_axis_pose() {
     use geom_brep::intersect::{ConeSphereSection, cone_sphere_section};
     let axis = Vec3::new(0.0, 0.0, 1.0);
     let u_ref = Vec3::new(1.0, 0.0, 0.0);
-    let cone: Surface<f64> = Surface::Cone {
-        frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), axis, u_ref),
-        slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-    };
+    let cone: Surface<f64> = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(Point3::new(0.0, 0.0, 0.0), axis, u_ref),
+        geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+    ));
     let sphere = |x: f64| Surface::Sphere {
         frame: geom::Frame::new(Point3::new(x, 0.0, 1.0), axis, u_ref),
         radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
