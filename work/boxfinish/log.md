@@ -7742,3 +7742,15 @@ answers at `f64` at the least tolerance, against main.
 - **PR 11693 broke a doc link** in `nary.rs`, since a type had moved. The
   documentation gate is in the lint job, and a draft PR does not run it. A
   lane runs `scripts/doc-gate.sh --workspace-pass` on its last head.
+
+## 2026-12-27 01:40Z
+
+- **`Link::lowest_on` gives a false enclosure at an edge link**, on the road
+  that the measure of two edges takes. Its row is P0 and has the pose. The
+  cure (bound what a lost root can be worth) is approved and being built.
+- **PR 11779** is open: `k_stats::OpenRuns`, one holder for runs kept back for
+  a later answer. Read whole, no reviewer.
+- **PR 11677 is ready.** The red that its lane could not place is main's
+  (`green/main-red-a-shared-runs-members-disagree-with-the-box`). Its lane
+  looks next at whether that box's answer is false at a member.
+- **The ring stack** has main `7c4146d9eb2` merged on its three side branches.

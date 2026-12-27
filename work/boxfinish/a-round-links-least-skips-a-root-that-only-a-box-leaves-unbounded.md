@@ -4,7 +4,7 @@ kind: issue
 title: A link's least offset along a segment skips a root that only a box leaves unbounded, and says nothing of it
 status: open
 opened: 2026-12-25
-priority: P1
+priority: P0
 cost: M
 ---
 
@@ -52,3 +52,15 @@ function's body, so a cure that rewrites that line has to look at that test too.
 
 **Next step:** a row at the measure's edge cell, with a segment nearly parallel to a face of the link (likely the
 cheapest pose, since it needs one quotient).
+
+## Found by running 2026-12-27: P0
+
+**A lost root gives a false enclosure, at an edge link too**, which is the link that the measure of two edges reads
+(on main `86874631adc`, by a probe that is not in the tree). Smallest pose: the block `[-10, 0]³`, `Link::on_edge` at the
+edge x = y = 0, read at (0, 0, -5). The segment runs from (-0.1, -0.1-h, -4) to (-0.1+[-h/2, 3h/2], -0.1, -3). The answer
+over the box misses a member's by h/3, for h from 1e-2 to 1e-5. In an aimed search 56 of 38,190 boxes miss at the edge
+link and 590 of 31,208 at a vertex link, by up to h/2. It took a segment that runs partly along the block's edge, away
+from the point that the link is read at. No document is known yet whose assertion certifies falsely by it.
+
+**The cure**: what a lost root can be worth is bounded, and the answer is widened by it. No new point is read, and no
+new question asked. Being built on `boxfinish/a-lost-root-is-bounded`.
