@@ -49,12 +49,14 @@ imported. There were three causes, and none is the screw's alone.
   (`step-import`, `recognize.rs`). Over whole turns a crest's end-to-end
   chord lies along the axis, so the cylinder's estimate is right, but its
   chart has one period, and an edge that winds twice has no image on it. A
-  wall whose sides run past a period of the candidate now stays a spline, on
-  a cylinder, a cone, a ball or a torus.
+  wall now stays a spline where an edge of a face on it runs past a period of
+  the cylinder, cone, ball or torus that it lies on. The faces of a shell on
+  one surface decide together. A wall that the file states longer than its
+  face is still read as its kind.
 - **From about ten turns, two edges side by side ran the meeting walk out of
   its budget** (`geom-brep`, `curve_pair/walk.rs`), which counted a long
   spline's own knot spans as halvings. It refused a loft of 20 turns too. The
-  budget now goes by the knot spans of the two.
+  budget now goes by the knot spans that the two edges run over.
 - **The time was the wall's bend beside each edge** (`geom-brep`,
   `offset_meters.rs`). Every span cell of a spline wall was cut in sixteen
   before the crossing was asked. The whole cells are now read first, and cut

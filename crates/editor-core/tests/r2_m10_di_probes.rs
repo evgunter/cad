@@ -204,6 +204,15 @@ impl Fnv {
                 self.s(minor_radius);
                 self.v3(&u_ref);
             }
+            Surface::EllipticCylinder { frame, section } => {
+                let (origin, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
+                self.u64(69);
+                self.p3(&origin);
+                self.v3(&axis);
+                self.s(section.semi_u());
+                self.s(section.semi_v());
+                self.v3(&u_ref);
+            }
             Surface::Spheroid { frame, radii } => {
                 let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                 self.u64(68);

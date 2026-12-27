@@ -227,6 +227,12 @@ impl<'r, 's, T: Decide> Read<'r, 's, T> {
             .map_or_else(|| self.hi(), SupSpeed::new)
     }
 
+    /// The knot spans of a spline that the span runs over, none on any
+    /// other carrier.
+    fn knot_spans(&self) -> usize {
+        (self.speeds.as_ref()).map_or(0, |speeds| speeds.met(self.span.params()))
+    }
+
     /// A bound on `|C″|` over the piece `p`
     /// ([`geom::carrier_speed::accel_hi_over`]).
     fn accel_over(&self, p: Piece<T>) -> T {
@@ -838,34 +844,45 @@ pub(super) fn placed<T: Decide>(
 ///
 /// # Errors
 ///
-/// Whether a closest pair is proved, or whether the step closes, undecided.
+/// How far the place may stand from a member's closest pair, open: none is
+/// proved, so that one may lie anywhere in the region, or `K·off²/μ` is past
+/// the band's zero. A bound past the zero says nothing of the distance itself, so
+/// it straddles with nothing at all ([`geom_core::k_stats::straddle`]), and a
+/// smaller box may settle it.
 pub(super) fn own_meeting<T: Decide>(
     (a, b): (&Span<'_, T>, &Span<'_, T>),
     (s, t): (T, T),
     band: Band,
-) -> Result<Option<(T, Point3<T>)>, geom_core::Indeterminate> {
+) -> Result<(T, Point3<T>), geom_core::Indeterminate> {
     // Asked of the scalar and never of the pair: over a box two curves can turn
     // about points that stand still, a gap apart, and cross at a moving place.
     if matches!(T::WITNESS, geom_core::Witness::Inexact) {
-        return Ok(Some((s, a.carrier().eval(s))));
+        return Ok((s, a.carrier().eval(s)));
     }
     let (ra, rb) = (Read::of(a), Read::of(b));
     let pair = PairAt::of((&ra, s), (&rb, t));
     let (along, two) = (pair.along(), T::from_f64(2.0));
     let e = band.escalate_width().at::<T>();
     let span = T::from_f64(4.0) * along.excess(e) / along.sine();
-    let Some(off) = pair
+    let within = pair
         .beside(span)
         .map_err(geom_core::decision::Escalation::erased)?
-    else {
-        return Ok(None);
+        .map_or(span, |off| {
+            pair.curvature(span) * off.powi(2) * two.sqrt() / along.sine()
+        });
+    let row = super::PolishRead::Closed;
+    let settled = |distance: T| {
+        geom_core::k_stats::decide_reported(row, Margin::of(distance), band)
+            .map_err(geom_core::decision::Escalation::erased)
     };
-    let left = pair.curvature(span) * off.powi(2) * two.sqrt() / along.sine();
-    let closed = decide(super::PolishRead::Closed, Margin::of(left), band)
-        .map_err(geom_core::decision::Escalation::erased)?;
+    let most = settled(within)?;
+    if most.sign != Sign::Zero {
+        let least = settled(T::from_f64(0.0))?;
+        return Err(geom_core::k_stats::straddle(row, least, most, band).erased());
+    }
     let ([ds, _], _) = super::tangent::crossing(a, b, (s, t));
     let own = s + ds;
-    Ok((closed == Sign::Zero).then(|| (own, a.carrier().eval(own))))
+    Ok((own, a.carrier().eval(own)))
 }
 
 /// **A polished parameter at its span's end is that end**: where the
@@ -908,7 +925,7 @@ fn at_end<T: Decide>(span: &Span<'_, T>, u: T, band: Band) -> (T, super::PlaceRe
         end,
         super::PlaceRead {
             place: Ok(super::Place::End(which)),
-            record: read.record,
+            open: read.open,
         },
     )
 }
@@ -953,6 +970,24 @@ mod stop_log {
 
     std::thread_local! {
         static STOPS: RefCell<Option<Vec<Stop>>> = const { RefCell::new(None) };
+        static WALKS: RefCell<Vec<Walk>> = const { RefCell::new(Vec::new()) };
+    }
+
+    /// A walk: the knot spans its two spans run over, and the pairs of
+    /// pieces it read.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub(super) struct Walk {
+        pub(super) knot_spans: usize,
+        pub(super) read: usize,
+    }
+
+    pub(super) fn walked(walk: Walk) {
+        WALKS.with(|log| log.borrow_mut().push(walk));
+    }
+
+    /// The walks this thread made since it was last asked.
+    pub(super) fn walks() -> Vec<Walk> {
+        WALKS.with(core::cell::RefCell::take)
     }
 
     /// The stops `f` makes on this thread.
@@ -1184,8 +1219,23 @@ fn common<T: Decide>(a: &Span<'_, T>, b: &Span<'_, T>, band: Band) -> Option<(T,
 /// Whether the parameter `t` lies inside `span`, clear of its ends: `None`
 /// where its place is not decided.
 fn inside<T: Decide>(span: &Span<'_, T>, t: T, band: Band) -> Option<bool> {
-    let read = super::PlaceRead::of(span, t, band);
-    read.place.ok().map(|place| place == super::Place::Inside)
+    let place = place_choosing(span, t, band).ok()?;
+    Some(place == super::Place::Inside)
+}
+
+/// **A parameter's place, read to choose a road**: off the record, since the
+/// road taken reads its own (ledger row F84). A shared run's witness reads its
+/// two places again, and a part of one is read by its leaving or its returns.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped: the road that the place chooses reads by its own record (ledger row F84)"
+)]
+fn place_choosing<T: Decide>(
+    span: &Span<'_, T>,
+    t: T,
+    band: Band,
+) -> Result<super::Place, geom_core::Indeterminate> {
+    geom_core::k_stats::sealed(|| span.place_param(t, band)).dropped_under("F84")
 }
 
 /// **Two spans of one spline that share parameters** ([`common`],
@@ -1308,8 +1358,7 @@ fn beside_the_run<T: geom::StoresFoot>(
         // The run reaches this end: no part is left past it. The end's
         // point alone does not say so, since a part that closes on itself
         // starts at the point it was cut at.
-        let read = super::PlaceRead::of(own, at, band);
-        if read.place == Ok(super::Place::End(keep)) {
+        if place_choosing(own, at, band) == Ok(super::Place::End(keep)) {
             match leaves(&part, at, band) {
                 Ok(true) => {}
                 Ok(false) => continue,
@@ -1739,29 +1788,18 @@ fn runs_on<T: Decide>(
     (ends.iter().enumerate()).any(|(k, &x)| ends[k + 1..].iter().any(|&y| runs(x, y)))
 }
 
-/// The pairs of pieces [`walked`] may read for each knot span of its two
-/// carriers, past [`geom_core::bisect::PIECE_BUDGET`]. Two splines that run
+/// The pairs of pieces [`walked`] may read for each knot span that its two
+/// spans run over ([`Read::knot_spans`]), past [`geom_core::bisect::PIECE_BUDGET`]. Two splines that run
 /// side by side are cleared a stretch at a time, so what the walk reads of
 /// them grows with their length, which is its input and no sign that it
 /// does not settle: a wall of one size for every length refuses two threads
 /// of ten turns that it clears at five. Measured on the edges of a threaded
 /// rod and of a square spring, 1 mm and 2 mm a turn, 2 to 20 turns at 1e-9:
-/// at most 13 pairs a knot span.
+/// at most 13 pairs a knot span. Two coils a twentieth of their radius apart
+/// read 19, and are held under a third of this
+/// (`tests::long_coils_side_by_side_are_read_apart_well_within_the_budget`).
 // work-bound: cap — the walk ends `Exhausted`, and its caller refuses
 const PIECES_PER_KNOT_SPAN: usize = 64;
-
-/// The knot spans of a spline's carrier, none of any other's.
-fn knot_spans<T: Decide>(span: &Span<'_, T>) -> usize {
-    match span.carrier() {
-        Curve3::Nurbs(net) => {
-            let knots = net.knot_values().structure();
-            (knots.first_span()..=knots.last_span())
-                .filter(|&k| knots.span_is_nonempty(k))
-                .count()
-        }
-        _ => 0,
-    }
-}
 
 /// [`meet`] for two spans that share no run of one spline: the ends, the
 /// witnesses and the bisection (module docs).
@@ -1828,7 +1866,10 @@ fn walked<T: geom::StoresFoot>(
     }
     // The walk starts from the two whole spans, so it halves down to their
     // knot spans first, which are its input.
-    let mut budget = Budget::past(PIECES_PER_KNOT_SPAN * (knot_spans(a) + knot_spans(b)));
+    let knot_spans = ra.knot_spans() + rb.knot_spans();
+    let mut budget = Budget::past(PIECES_PER_KNOT_SPAN * knot_spans);
+    #[cfg(test)]
+    let whole = budget.left();
     let walk = bisect_within(
         [(Piece::whole(a.params()), Piece::whole(b.params()))],
         &mut budget,
@@ -1871,6 +1912,11 @@ fn walked<T: geom::StoresFoot>(
             }
         },
     );
+    #[cfg(test)]
+    stop_log::walked(stop_log::Walk {
+        knot_spans,
+        read: whole - budget.left(),
+    });
     if walk.is_err() {
         return Err(exhausted(found));
     }
@@ -1890,38 +1936,86 @@ mod tests {
     };
     use crate::curve_pair::Span;
 
-    /// **Two long threads that run side by side are read to their ends**: two
-    /// coils of ten turns, a twentieth of their radius apart, whose walk
-    /// reads more pairs of pieces than [`geom_core::bisect::PIECE_BUDGET`]
-    /// allows it whatever its input. Red where the knot spans it starts from
-    /// are not in its budget.
-    #[test]
-    fn two_long_coils_side_by_side_are_read_apart() {
+    /// A coil of `n` control points, twenty a turn, of radius 1 and rising a
+    /// quarter a turn, `lift` above the first: quadratic, `n - 2` knot spans.
+    fn coil(n: u32, lift: f64) -> Curve3<f64> {
         use geom_core::spline::KnotVector;
-        let coil = |rise: f64| {
-            let n: u32 = 200;
-            let points = (0..n)
-                .map(|k| {
-                    let a = f64::from(k) / 20.0 * core::f64::consts::TAU;
-                    Point3::new(a.cos(), a.sin(), rise + 0.04 * a)
-                })
-                .collect::<Vec<_>>();
-            let inner = (1..n - 2).map(f64::from);
-            let ends = |x: f64| core::iter::repeat_n(x, 3);
-            let knots = ends(0.0).chain(inner).chain(ends(f64::from(n - 2)));
-            let knots = KnotVector::clamped(knots.collect(), 2).unwrap();
-            let net = geom::NurbsCurve3::new(knots, points, vec![1.0; n as usize]).unwrap();
-            Curve3::Nurbs(std::sync::Arc::new(net))
-        };
-        let (a, b) = (coil(0.0), coil(0.05));
+        let points = (0..n)
+            .map(|k| {
+                let a = f64::from(k) / 20.0 * core::f64::consts::TAU;
+                Point3::new(a.cos(), a.sin(), lift + 0.04 * a)
+            })
+            .collect::<Vec<_>>();
+        let inner = (1..n - 2).map(f64::from);
+        let ends = |x: f64| core::iter::repeat_n(x, 3);
+        let knots = ends(0.0).chain(inner).chain(ends(f64::from(n - 2)));
+        let knots = KnotVector::clamped(knots.collect(), 2).unwrap();
+        let net = geom::NurbsCurve3::new(knots, points, vec![1.0; n as usize]).unwrap();
+        Curve3::Nurbs(std::sync::Arc::new(net))
+    }
+
+    /// The one walk of `meet` over two spans, and whether it was read out.
+    fn walk_of(
+        (a, over_a): (&Curve3<f64>, (f64, f64)),
+        (b, over_b): (&Curve3<f64>, (f64, f64)),
+    ) -> (super::stop_log::Walk, bool) {
         let band = Band::linear(geom_core::Tol::witness()).unwrap();
-        let met = super::meet(
-            &Span::new(&a, (0.0, 198.0)),
-            &Span::new(&b, (0.0, 198.0)),
-            band,
-        )
-        .unwrap_or_else(|refusal| panic!("{:?}", refusal.fault));
-        assert!(met.points.is_empty() && met.shared.is_none(), "{met:?}");
+        super::stop_log::walks();
+        let met = super::meet(&Span::new(a, over_a), &Span::new(b, over_b), band);
+        let walks = super::stop_log::walks();
+        let [walk] = walks[..] else {
+            panic!("one walk: {walks:?}")
+        };
+        if let Ok(met) = &met {
+            assert!(met.points.is_empty() && met.shared.is_none(), "{met:?}");
+        }
+        (walk, met.is_ok())
+    }
+
+    /// **Two long threads that run side by side are read to their ends**, at
+    /// a number of pairs of pieces that goes by their knot spans: coils a
+    /// twentieth of their radius apart, of 2, 5 and 10 turns. The longest
+    /// reads more pairs than [`geom_core::bisect::PIECE_BUDGET`] allows, and
+    /// none a third of what [`super::PIECES_PER_KNOT_SPAN`] does, which is
+    /// the room that the constant states. Red where the knot spans of either
+    /// coil are not in the budget.
+    #[test]
+    fn long_coils_side_by_side_are_read_apart_well_within_the_budget() {
+        for turns in [2, 5, 10] {
+            let n = 20 * turns;
+            let whole = (0.0, f64::from(n - 2));
+            let (low, high) = (coil(n, 0.0), coil(n, 0.05));
+            let (walk, apart) = walk_of((&low, whole), (&high, whole));
+            assert!(apart, "{turns} turns: {walk:?}");
+            assert_eq!(walk.knot_spans, 2 * (n as usize - 2), "{turns} turns");
+            assert!(
+                3 * walk.read <= super::PIECES_PER_KNOT_SPAN * walk.knot_spans,
+                "{turns} turns: {walk:?}"
+            );
+            assert_eq!(
+                walk.read > geom_core::bisect::PIECE_BUDGET,
+                turns == 10,
+                "{walk:?}"
+            );
+        }
+    }
+
+    /// **A short edge on a long carrier has the budget of its own knot
+    /// spans.** Two coils of five turns, of two lengths and three
+    /// tolerances apart, each over one knot span, where the walk settles
+    /// nothing: it stops at what two knot spans allow it.
+    #[test]
+    fn a_short_edge_on_a_long_coil_is_walked_by_its_own_knot_spans() {
+        let n = 100;
+        let gap = 3.0 * Band::linear(geom_core::Tol::witness()).unwrap().zero();
+        let (low, high) = (coil(n, 0.0), coil(n + 7, gap));
+        let (walk, read_out) = walk_of((&low, (50.0, 51.0)), (&high, (50.0, 51.0)));
+        assert!(!read_out, "{walk:?}");
+        assert_eq!(walk.knot_spans, 2);
+        assert_eq!(
+            walk.read,
+            geom_core::bisect::PIECE_BUDGET + 2 * super::PIECES_PER_KNOT_SPAN
+        );
     }
 
     /// **Where neither the least speed nor the speed at the parameter covers
