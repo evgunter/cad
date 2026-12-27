@@ -421,6 +421,18 @@ pub(super) enum ShellVerdict {
 
 /// What left a shell's side open
 /// ([`BooleanError::ShellWitnessExhausted`]).
+///
+/// **The façade does not carry this rung, and that is a decision rather
+/// than an omission** (`scripts/payload-rung-sweep.py` names this rung; the
+/// disposition table cites this paragraph as its home). Either case ends in
+/// one recourse, moving the two solids clearly together or apart, and the
+/// refusal's sentence says which case it is. A Rust caller can already name
+/// and match it, since `pncad` re-exports `topo` whole.
+///
+/// **The falsifier is a caller that acts on the case by itself**: one that
+/// shows the two edges of [`ShellOpen::Parted`], which the refusal's site
+/// names already. Then carry it and delete this paragraph and the
+/// disposition row with it.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ShellOpen {
     /// No point of the shell reads a side: the first reading in band,

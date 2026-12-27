@@ -6357,7 +6357,10 @@ fn sheets_at<T: geom_brep::ScalarLanes>(
     for (face, uv) in faces {
         // question-mark: not-a-search — every sheet at the point is part of the answer.
         let normal = match (held_normal(other, face, q, band, HOLDER_GONE)?, uv) {
-            (Err(HoldingUnread::Spline), Some(uv)) => spline_held_normal(other, face, uv, q, band)?,
+            (Err(HoldingUnread::Spline), Some(uv)) => {
+                // question-mark: not-a-search — every sheet at the point is part of the answer.
+                spline_held_normal(other, face, uv, q, band)?
+            }
             (n, _) => n.map(|n| n.map(Real::without_tangent)),
         };
         match normal {

@@ -12,10 +12,10 @@
 use std::collections::BTreeSet;
 
 use crate::blocks::{block, block_on, failure, run};
-use crate::fixture::insert;
+use crate::fixture::{desc, insert, len, slid};
 use editor_core::{
     Bodies, Evaluation, NaryAt, Node, NodeErrorKind, NotNamed, ProfileDoc, RecipeNodeId, SiteEntry,
-    SiteName, SiteOn, SiteOperand, StableName, VarId, all_edges, all_faces,
+    SiteName, SiteOn, SiteOperand, StableName, VarId, all_edges, all_faces, straight,
 };
 use geom_core::Tol;
 
@@ -49,20 +49,29 @@ fn faces(ev: &Evaluation<f64>, read: VarId) -> BTreeSet<StableName> {
 /// (`work/boxfinish/a-body-met-with-itself-refuses-coincident-shell-where-two-of-its-faces-only-touch.md`).
 fn clasped() -> (ProfileDoc, [RecipeNodeId; 4]) {
     let doc = ProfileDoc::empty_derived("node-failure-site", Tol::witness());
-    let (mut doc, x) = block(doc, (0.0, 1.0), (0.0, 1.0), 1.0);
-    let mut clasp;
-    (doc, clasp) = block_on(doc, x, (-1.0, 3.0), (-2.0, 2.0), 0.0, 1.0);
-    for (xs, ys) in [((-2.0, 1.0), (0.0, 3.0)), ((0.0, 2.0), (-1.0, 1.0))] {
-        let tool;
-        (doc, tool) = block_on(doc, x, xs, ys, -1.0, 3.0);
-        (doc, clasp) = insert(
-            doc,
-            Node::Subtract {
-                from: clasp.into(),
-                tool: tool.into(),
-            },
-        );
-    }
+    let (doc, x) = block(doc, (0.0, 1.0), (0.0, 1.0), 1.0);
+    let outline = vec![
+        (-1.0, -2.0),
+        (3.0, -2.0),
+        (3.0, 2.0),
+        (1.0, 2.0),
+        (1.0, 1.0),
+        (2.0, 1.0),
+        (2.0, -1.0),
+        (0.0, -1.0),
+        (0.0, 0.0),
+        (-1.0, 0.0),
+    ];
+    let (doc, clasp) = insert(doc, Node::Profile(desc(vec![outline])));
+    let (doc, clasp) = insert(
+        doc,
+        Node::Extrude {
+            profile: clasp.into(),
+            distance: len(1.0),
+            slide: straight(),
+        },
+    );
+    let (doc, clasp) = slid(doc, x, clasp, [0.0, 0.0, 0.0]);
     let (doc, clasped) = insert(
         doc,
         Node::Union {

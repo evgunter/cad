@@ -13,7 +13,8 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::{Point2, Tol};
+use geom_core::k_stats::Role;
+use geom_core::{Decide, Interval, Point2, Sign, Sym, Tol};
 use sweep::Revolution;
 use sweep::test_support::{brick, finished, prism_at, revolved_about_y};
 use topo::{AtRestBody, BooleanError, BooleanOp, BooleanResult};
@@ -115,6 +116,80 @@ fn a_block_and_its_inscribed_cylinder_build() {
     ] {
         let got = built(op, a, b).map_or(0.0, |out| volume(&out));
         assert!((got - want).abs() < 1e-9, "{op:?}: {got} for {want}");
+    }
+}
+
+type Record = Vec<(geom_core::decision::Predicate, Sign, Role)>;
+
+/// Each operation that asks the plate, or the disc, beside the edges of their
+/// union, the disc across the plate's side and `t` along it: its record, and
+/// how many readings it left open.
+fn records<T>(t: T) -> [(&'static str, Record, usize); 4]
+where
+    T: Decide + geom_core::Bounds + topo::AtRestPolicy,
+{
+    let k = T::from_f64;
+    let prism = |name, at: Vec<(Point2<T>, T)>| {
+        let body = prism_at(at, T::zero(), T::one(), tol());
+        topo::test_support::finished(name, body, tol())
+    };
+    let square = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
+    let square = square.map(|(x, y)| (Point2::new(k(x), k(y)), T::zero()));
+    let plate = prism("the plate", square.to_vec());
+    let end = |x| (Point2::new(k(x), k(0.5) + t), T::one());
+    let round = prism("the disc", vec![end(-0.25), end(0.25)]);
+    let x = topo::union(&plate, &round, tol()).unwrap();
+    let x = &x.body().unwrap().body;
+    ["x + plate", "plate & x", "disc - x", "x + disc"].map(|op| {
+        let (built, run) = geom_core::k_stats::detached(|| {
+            match op {
+                "x + plate" => topo::union(x, &plate, tol()),
+                "plate & x" => topo::intersect(&plate, x, tol()),
+                "disc - x" => topo::subtract(&round, x, tol()),
+                _ => topo::union(x, &round, tol()),
+            }
+            .map(|_| ())
+        });
+        built.unwrap_or_else(|e| panic!("{op}: {e:?}"));
+        let recorded = run.recorded();
+        let verdicts = recorded.verdicts.iter();
+        let record = verdicts.map(|v| (v.predicate, v.sign, v.role)).collect();
+        (op, record, recorded.escalations.len())
+    })
+}
+
+/// **Over a box that slides the disc along the side, each operation takes the
+/// record of its members whole and leaves nothing open**, the side read beside
+/// an arc or beside a line.
+#[test]
+fn a_disc_sliding_along_the_side_is_read_over_a_box_as_at_its_members() {
+    let half = 1e-4;
+    let budget = geom_core::SymBudget {
+        max_terms: 4096,
+        max_degree: 128,
+    };
+    let rules = geom_core::SymRules::shipped();
+    let (over, _) = geom_core::sym::with_session_rules(budget, rules, || {
+        records(Sym::<Interval>::param_over(
+            geom_core::ParamSymbol::new(1),
+            Interval::from_bounds(-half, half),
+            -half,
+            half,
+        ))
+    });
+    for t in [-half, -0.3 * half, 0.0, half] {
+        for ((op, member, left), (_, over, open)) in records::<f64>(t).iter().zip(&over) {
+            let part = member.iter().zip(over).position(|(a, b)| a != b);
+            assert!(
+                *open == 0 && *left == 0 && member == over,
+                "{op} at {t:e}: {open} open over the box, {left} at the member; {} and {}, \
+                 parting at {part:?}: {:?} against {:?}",
+                member.len(),
+                over.len(),
+                part.map(|i| member[i]),
+                part.map(|i| over[i])
+            );
+        }
     }
 }
 

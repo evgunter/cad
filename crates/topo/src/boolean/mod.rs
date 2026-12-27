@@ -4027,7 +4027,7 @@ pub struct BooleanReduction<T: crate::props::AtRestPolicy> {
     /// **Each piece of an edge that bounds a face settled one carrier with a
     /// face of the other operand, and that face**, the edge's operand
     /// first ([`riding_edges`]).
-    pub(crate) riding: Vec<(Operand, EfContact)>,
+    pub(in crate::boolean) riding: Vec<(Operand, EfContact)>,
     /// Every vertex the reduction minted off its operands' cells, both
     /// clones ([`Mints`]).
     pub(crate) mints: Mints,
