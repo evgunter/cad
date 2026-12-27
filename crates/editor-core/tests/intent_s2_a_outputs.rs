@@ -480,9 +480,9 @@ fn every_node_shape_states_its_signature() {
         "Loft -> [body:Body, space:Space]",
         // Along a path, then a screw in each of its stances.
         "Sweep -> [body:Body, space:Space]",
-        "Sweep -> [body:Body, space:Space]",
-        "Sweep -> [body:Body, space:Space]",
-        "Sweep -> [body:Body, space:Space]",
+        "Sweep -> [body:Body, axis:Axis, space:Space]",
+        "Sweep -> [body:Body, axis:Axis, space:Space]",
+        "Sweep -> [body:Body, axis:Axis, space:Space]",
         "Fillet -> [body:Body]",
         "Chamfer -> [body:Body]",
         "Shell -> [body:Body]",
