@@ -92,7 +92,9 @@ impl<T: Real> Chart<T> {
         let kind = match inverse.arm() {
             ChartArm::Plane => return None,
             ChartArm::Cylinder { radius } => ChartKind::Cylinder { r: radius },
-            ChartArm::Cone { slope } => ChartKind::Cone { slope },
+            ChartArm::Cone(cone) => ChartKind::Cone {
+                slope: cone.slope(),
+            },
             ChartArm::Sphere { radius } => ChartKind::Sphere { r: radius },
             ChartArm::EllipticCylinder { .. } => ChartKind::EllipticCylinder,
             ChartArm::Spheroid { .. } => ChartKind::Spheroid,
@@ -263,14 +265,14 @@ mod tests {
 
     #[test]
     fn cone_mirror_nappe_u_of() {
-        let chart = Chart::of(&Surface::Cone {
-            frame: geom::Frame::new(
+        let chart = Chart::of(&Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 Point3::new(0.0, 1.0, 0.0),
                 Vec3::new(0.0, 1.0, 0.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-        })
+            geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+        )))
         .unwrap();
         let u = chart.u_of(Point3::new(0.5, 0.5, 0.0));
         assert!(
@@ -340,9 +342,11 @@ mod tests {
     /// different points. On a 45° cone from the origin, radius = height.
     #[test]
     fn radial_varies_along_a_cone_whose_kind_carries_no_radius() {
-        let c = z_chart(|apex, axis, u_ref| Surface::Cone {
-            frame: geom::Frame::new(apex, axis, u_ref),
-            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+        let c = z_chart(|apex, axis, u_ref| {
+            Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(apex, axis, u_ref),
+                geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+            ))
         });
         for h in [3.0, 9.0] {
             let d = c.radial(Point3::new(0.0, h, h));

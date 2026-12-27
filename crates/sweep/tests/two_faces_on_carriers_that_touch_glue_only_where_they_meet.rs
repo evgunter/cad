@@ -103,6 +103,39 @@ fn a_rod_inside_a_rod_touches_its_wall_and_unites() {
     }
 }
 
+/// **A block whose tab holds the touch between two of the points that the door
+/// asks is glued, and unites.** A rod's wall touches the plane `x = 1` along
+/// `y = 0`; the block's face there comes to the line at its tab alone, over `z`
+/// from 0.3 to 0.4 of the 0 to 1 that both run. No direction parts the two. Red
+/// where such a pair is taken for one shown apart: the union is refused.
+#[test]
+fn a_tab_that_holds_the_touch_is_glued_and_unites() {
+    let tol = Tol::witness();
+    let rod = rod::<f64>((0.75, 0.0), 0.25, 0.0, 1.0);
+    let outline = [
+        (0.5, 0.0),
+        (1.0, 0.0),
+        (1.0, 1.0),
+        (0.5, 1.0),
+        (0.5, 0.4),
+        (-0.5, 0.4),
+        (-0.5, 0.3),
+        (0.5, 0.3),
+    ];
+    let outline = outline.map(|(y, z)| (Point2::new(y, z), 0.0)).to_vec();
+    let laid = geom_core::RigidMotion::axes_yz(geom_core::Point3::origin());
+    let block = topo::transform_rigid(&prism_at(outline, 1.0, 1.0, tol), &laid).unwrap();
+    let block = finished::<f64>(block);
+    let united = topo::union(&*rod, &*block, tol);
+    let Ok(BooleanResult::Body(out)) = united else {
+        panic!("the rod and the block: {united:?}");
+    };
+    let mass = topo::mass_properties(&out.body, tol, topo::test_support::pinned_resolution(tol));
+    let got = mass.expect("the body measures").enclosure.volume;
+    let want = core::f64::consts::PI * 0.25 * 0.25 + 0.6;
+    assert!((got - want).abs() < 1e-6, "{got} against {want}");
+}
+
 /// How many face pairs the glue door reads to stand, of the rod of radius 0.25
 /// about `(1.25, 1.75)` and a block whose flat on `x = 1` ends `gap` short of
 /// the line `y = 1.75`, where the rod's cylinder touches it. Two quarter walls

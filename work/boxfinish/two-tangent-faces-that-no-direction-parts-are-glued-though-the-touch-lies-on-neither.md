@@ -9,25 +9,27 @@ cost: M
 ---
 
 The glue door asks of two faces whose carriers touch along a curve whether they meet
-(`crates/topo/src/census/one_carrier.rs`, `stand_along`): a point of the curve placed in both faces shows that they
-do, and a direction that parts them that they do not. **Where no direction parts them, and none of the five points
-asked is in both, the pair is unread and is still glued.** Nothing is left open on the record, so nothing says so.
+(`crates/topo/src/census/one_carrier.rs`, `stand_along`): five points of the curve, each placed in both, show that they
+do, and a direction that parts them that they do not. **A pair that neither answers is unread, and is glued.** "No
+direction" means none that `census::faces_parted` proposes. Two kinds of pair are left so: one whose touch lies off a
+face, and one that meets only between two of the points.
 
-**The least pose.** A block over x in [1, 2], y in [0.25, 3], z in [0, 3], less the slot y in [1.25, 2.25], z > 1, so
-its face on x = 1 is a U. A rod of radius 0.25 about (1.25, 1.75), z from 1.5 to 2.5, stands in the slot. Its wall
-touches the plane x = 1 along a line that runs in the slot, 0.5 from the U. The U and each quarter wall that ends on
-that line are glued: two pairs, at `f64` and over a box.
+**It refuses at `f64`, in an ordinary pose** (the review of PR 11907). A rod of radius 0.25 about (0.75, 0.75) in one of
+radius 0.75 about (0.75, 1.25), each of two to four walls with their seams turned at random, z from 1 to 1.5, the thin
+one from 1 to 1.25 so that its end is flush: 9 of 200 unions refuse `CurvedPierceUnsupported`. In the two that were
+traced one pair of walls is unread, and the others meet or are apart. With that pair read apart all 200 build, at the
+right volume. Scene: `probe/review-11907/hunt.rs` on `review/a-tangent-glue-where-faces-meet`, `RINR=1 FLUSH=1`, seed 34.
 
-**What a reader can do wrong with it:**
+**Over a box:** the pair leaves its name on the record (`CandidateRead::Unread`), so a leaf that holds it where the
+nominal has the pair clear is split and not refused as a turn (`editor_core::drive`,
+`a_candidate_the_leaf_leaves_unread_is_split_and_one_it_answers_turns`). A rod that comes down into the slot of a
+U-shaped face, in a box that holds the place where their bounding boxes meet, was left open in 42 of 42 boxes.
 
-- A box that holds the place where the two bodies' boxes come to meet, from a nominal where they miss, parts at the
-  glue search with nothing open, and is refused as a turn. That is what
-  `work/boxfinish/the-glue-door-glues-two-tangent-carriers-faces-that-stand-apart.md` was for faces that a direction
-  parts. By reading, not run in this pose.
-- No wrong output was found. The union above builds two shells and 16 faces, as it should. The one-sided cover
-  that the glue gives is true of the two carriers, whatever the faces do.
+**An unread pair has to stay glued as long as it may meet.** Read as apart, 5 of 4,200 drawn operations that build are
+refused, and one builds a body that fails at rest: a tab that holds the line between two of the points.
 
-**What would answer it:** the whole stretch read against one face's boundary. Where no edge of the face comes to the
-curve and one point of it is out, all of it is out (`crate::line_runs::line_runs_through_faces` cuts a line so). It
-reads interiors, and a touch along an edge of both is a meeting that has to stay glued. Two faces within the band of
-each other beside the curve have to be read too: carriers that touch stay within the band for `2 sqrt(2 r eps)` across it.
+**The cure to weigh.** The door has just answered most of it. `verify_distinct` cuts the stretch at both faces'
+boundaries and places each run between two cuts in both (`touch_reach_of`, `crate::line_runs::line_runs_through_faces`),
+and the answer is dropped; `record_touch` asks it again. A run that both hold is a meeting, wherever it lies. Two things
+that answer lacks: it reads lines only, and "no run in both" also holds of two faces that meet at one point, or along an
+edge of both, which have to stay glued.
