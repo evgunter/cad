@@ -320,6 +320,15 @@ impl<T: Real> PoseValue<T> {
         near: Point3<T>,
     ) -> Point3<T> {
         let (n, q) = (normal.get(), near);
+        match std::env::var("PROBE_FORM").as_deref() {
+            Ok("3") => return q - n * (q - Point3::origin()).dot(n) + n * offset,
+            Ok("1") => return q - n * ((q - Point3::origin()).dot(n) - offset),
+            Ok("2") => {
+                // the last coordinate solved for (probe: every tilted plane here has n.z)
+                return Point3::new(q.x, q.y, (offset - n.x * q.x - n.y * q.y) / n.z);
+            }
+            _ => {}
+        }
         let beside = |n: [T; 3], q: [T; 3]| {
             q[0] * (n[1] * n[1] + n[2] * n[2]) - n[0] * (n[1] * q[1] + n[2] * q[2])
         };

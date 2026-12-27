@@ -121,22 +121,23 @@ fn a_slab_cut_level_and_then_upright_certifies_whole_in_one_leaf() {
 fn probe_oblique() {
     let ev = |doc: &ProfileDoc| {
         drive(doc, &analyzed_box(doc, &AnalysisPolicy::default()),
-            &DriveConfig { max_leaves: 32, ..DriveConfig::default() },
+            &DriveConfig { max_leaves: std::env::var("PL").map_or(1, |x| x.parse().unwrap()), ..DriveConfig::default() },
             &editor_core::Stop::default(), Tol::witness())
     };
     for (at, (w0, d)) in [(0.0, (10.0, 10.0)), (400.0, (10.0, 10.0)), (0.0, (0.1, 0.05))] {
-      for which in ["corner", "side", "height"] {
+      for which in ["corner", "side", "height", "untied"] {
         for (nm, n) in [("axis", [1.0, 0.0, 0.0]), ("30up", [0.8660254037844387, 0.5, 0.0]), ("tilt", [0.6, 0.0, 0.8]), ("skew", [0.48, 0.6, 0.64])] {
             for half in [1e-6f64, 1e-4, 1e-3, 1e-2, 1e-1] {
+                if let Ok(f) = std::env::var("PF") { if !format!("at{at} w{w0} {which} {nm} {half:e}").contains(&f) { continue; } }
                 let half = half * w0 / 10.0 ;
                 let name = || VarName::from_static("w");
                 let doc = ProfileDoc::empty_derived("probe", Tol::witness());
-                let base = if which == "height" { d } else { at + w0 };
+                let base = if which == "height" { d } else if which == "untied" { at + 1.1 * w0 } else { at + w0 };
                 let (doc, _) = step(doc, DocEdit::DeclareVar { name: name(), def: editor_core::VarDecl::Free(FreeVar::Continuous {
                     dim: Dimension::Length, value: base, display_unit: UnitSym::canonical_for(Dimension::Length), distribution: Some(uniform(half)) }) });
                 let mut o = [(at, at), (at + w0, at), (at + w0, at + d), (at, at + d)].map(|(x, y)| [len(x), len(y)]);
                 let v = || Formula::named(name(), Dimension::Length);
-                if which == "corner" { o[2][0] = v(); }
+                if which == "corner" || which == "untied" { o[2][0] = v(); }
                 if which == "side" { o[2][0] = v(); o[1][0] = v(); }
                 let (doc, p) = insert(doc, Node::Profile(ProfileProgram { loops: vec![LoopProgram::polygon_expr(o).into()], ids: Vec::new(), on: None }));
                 let (doc, b) = insert(doc, Node::Extrude { profile: p.into(), distance: if which == "height" { v() } else { len(d) }, slide: editor_core::straight() });
@@ -144,7 +145,7 @@ fn probe_oblique() {
                 let (doc, _) = insert(doc, Node::Split { target: b.into(), tool });
                 match ev(&doc) {
                     Ok(v) => println!("PROBE at{at} w{w0} {which} {nm} {half:e}: {}/{} {}", v.certified().len(), v.refused().len(),
-                        v.refused().first().map(|l| format!("{:?}", l.reason).chars().take(160).collect::<String>()).unwrap_or_default()),
+                        v.refused().first().map(|l| format!("{:?}", l.reason).chars().take(6000).collect::<String>()).unwrap_or_default()),
                     Err(e) => println!("PROBE at{at} w{w0} {which} {nm} {half:e}: ERR {}", format!("{e:?}").chars().take(200).collect::<String>()),
                 }
             }

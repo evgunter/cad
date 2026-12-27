@@ -2352,6 +2352,7 @@ fn classify_replay<T: topo::AtRestPolicy + geom_core::Decide>(
             ) => continue,
         };
         // (1) The escalation log.
+        if std::env::var_os("PL").is_some() && log_read(escalations).is_some() { eprintln!("PROBE-LOG {}", format!("{:?}", escalations).chars().take(3000).collect::<String>()); }
         if let Some(undecided) = log_read(escalations) {
             return undecided.at(node);
         }
@@ -2360,12 +2361,14 @@ fn classify_replay<T: topo::AtRestPolicy + geom_core::Decide>(
         // the node built past it or failed on it, and most leave no
         // escalation. The same cue as one.
         if certifies(doc, witness, node) && left_unread(witness, leaf, node) {
+            if std::env::var_os("PL").is_some() { eprintln!("PROBE-UNREAD {node:?}"); }
             return Undecided::Refinable.at(node);
         }
         // (2) The error-enum arms.
         let Some(err) = failure else {
             continue;
         };
+        if std::env::var_os("PL").is_some() { eprintln!("PROBE-ERR {}", format!("{:?}", err.kind).chars().take(2500).collect::<String>()); }
         match &err.kind {
             NodeErrorKind::Escalated { source, .. }
             | NodeErrorKind::MeasureEscalated { source, .. }

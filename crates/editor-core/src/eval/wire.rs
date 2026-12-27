@@ -4549,6 +4549,11 @@ fn wire_split<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     // A body with a face that no cover holds has no extent, and its plane is
     // held at its point nearest the frame's origin.
     let middle = topo::extent_middle::<T>(&body, band(tol)?).filter(|_| std::env::var_os("PROBE_FOOT").is_none()).unwrap_or_else(Point3::origin);
+    let middle = if std::env::var_os("PROBE_MEAN").is_some() {
+        let points: Vec<_> = body.vertex_points().map(|(_, p)| p).collect();
+        let sum = points.iter().fold(Point3::<T>::origin(), |a, p| a + (*p - Point3::origin()));
+        Point3::origin() + (sum - Point3::origin()) * (T::one() / T::integer(points.len() as u32))
+    } else { middle };
     let plane = crate::verbs::split::plane_of(tool, middle).unwrap_or_else(|| {
         unreachable!(
             "the door admits a {} alone at a split's tool, not {}",
