@@ -5412,8 +5412,12 @@ failure-output = "immediate-final"
 #    0.25 s  geom-brep curve_pair::ringed_question_rows::a_ringed_point_records_what_every_member_records (hosted gate, alone)
 #    0.25 s  geom-brep curve_pair::meet_rows::a_near_tangent_coplanar_pair_is_placed_on_both_circles (hosted gate, alone)
 #    1.1 s  topo planar_turn_rows::spline_slit_interval (hosted gate, alone)
+#    0.31 s  topo boolean::reduce::planar_lane_carrier_rows::the_edges_of_a_sheet_glued_to_a_plane_in_band_of_it_are_read_by_their_ends (hosted gate, alone)
+#    0.255 s  geom-brep ssi::residual::tests::a_partner_form_reads_a_stored_frame_on_its_polar_factor (hosted gate, alone)
 default-filter = """
 not (
+  (binary_id(topo) & test(=boolean::reduce::planar_lane_carrier_rows::the_edges_of_a_sheet_glued_to_a_plane_in_band_of_it_are_read_by_their_ends)) |
+  (binary_id(geom-brep) & test(=ssi::residual::tests::a_partner_form_reads_a_stored_frame_on_its_polar_factor)) |
   (binary_id(topo) & test(=planar_turn_rows::spline_slit_interval)) |
   (binary_id(editor-core::all) & (test(=a_touch_beside_a_glued_ruling_certifies_interval::a_union_of_discs_that_touch_certifies) | test(=a_touch_beside_a_glued_ruling_certifies_interval::a_union_reads_alike_where_the_crossing_rim_moves) | test(=a_touch_beside_a_glued_ruling_certifies_interval::a_disc_less_one_that_touches_it_certifies) | test(=a_touch_beside_a_glued_ruling_certifies_interval::a_cylinder_less_a_plate_whose_hole_it_touches_reads_alike))) |
   (binary_id(geom-brep) & test(=curve_pair::one_spline_fuzz::two_abutting_spans_are_read_at_pieces_under_the_first_stop)) |
