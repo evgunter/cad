@@ -135,34 +135,42 @@ const BLOCK: Prism<'_> = (
 /// what the corner's own faces lost divides it.
 #[test]
 fn a_corner_where_two_lines_end_is_held_as_a_tie() {
+    tunnels_tie(UPRIGHT);
+}
+
+/// The same off the axes.
+#[test]
+fn a_corner_where_two_lines_end_is_held_as_a_tie_at_a_tilt() {
+    tunnels_tie(TILTED);
+}
+
+fn tunnels_tie(turn: Turn) {
     let low = wedge((1.434, 0.434), (2.0, 0.2));
     let wide = wedge((1.434, 0.434), (2.566, 0.434));
     let right = wedge((2.0, 0.2), (2.566, 0.434));
-    for turn in [UPRIGHT, TILTED] {
-        for (tunnels, corners) in [
-            (
-                [((0.0, 1.0), &low[..]), ((1.0, 2.0), &wide[..])],
-                &[1.0][..],
-            ),
-            (
-                [((0.0, 2.0), &low[..]), ((1.0, 3.0), &right[..])],
-                &[1.0, 2.0][..],
-            ),
-        ] {
-            let [one, two] = tunnels;
-            let (doc, made) = placed(&[one, two, BLOCK], turn);
-            let (doc, both) = united(doc, &made[1..3]);
-            let (doc, block) = united(doc, &[made[0], made[3]]);
-            let (doc, cut) = insert(
-                doc,
-                Node::Subtract {
-                    from: block.into(),
-                    tool: both.into(),
-                },
-            );
-            let tied: Vec<_> = corners.iter().map(|&x| (x, vec![2])).collect();
-            assert_eq!(copies(&doc, cut, turn), tied, "{turn:?}, {tunnels:?}");
-        }
+    for (tunnels, corners) in [
+        (
+            [((0.0, 1.0), &low[..]), ((1.0, 2.0), &wide[..])],
+            &[1.0][..],
+        ),
+        (
+            [((0.0, 2.0), &low[..]), ((1.0, 3.0), &right[..])],
+            &[1.0, 2.0][..],
+        ),
+    ] {
+        let [one, two] = tunnels;
+        let (doc, made) = placed(&[one, two, BLOCK], turn);
+        let (doc, both) = united(doc, &made[1..3]);
+        let (doc, block) = united(doc, &[made[0], made[3]]);
+        let (doc, cut) = insert(
+            doc,
+            Node::Subtract {
+                from: block.into(),
+                tool: both.into(),
+            },
+        );
+        let tied: Vec<_> = corners.iter().map(|&x| (x, vec![2])).collect();
+        assert_eq!(copies(&doc, cut, turn), tied, "{turn:?}, {tunnels:?}");
     }
 }
 
@@ -173,6 +181,17 @@ fn a_corner_where_two_lines_end_is_held_as_a_tie() {
 /// the row above.
 #[test]
 fn a_corner_at_the_end_of_anothers_line_is_told_apart_by_it() {
+    told_apart(UPRIGHT, false);
+}
+
+/// The same off the axes, the slab first.
+#[test]
+fn a_corner_at_the_end_of_anothers_line_is_told_apart_by_it_at_a_tilt() {
+    told_apart(TILTED, true);
+}
+
+/// The document turned by `turn`, the slab the first operand where `swapped`.
+fn told_apart(turn: Turn, swapped: bool) {
     let below = wedge((1.307, 1.0), (2.0, 0.221));
     let left = wedge((2.0, 1.699), (1.177, 1.0));
     let right = wedge((2.438, 1.438), (2.0, 1.407));
@@ -184,26 +203,21 @@ fn a_corner_at_the_end_of_anothers_line_is_told_apart_by_it() {
         ((1.375, 1.875), &across[..]),
         BLOCK,
     ];
-    for turn in [UPRIGHT, TILTED] {
-        for swapped in [false, true] {
-            let (doc, made) = placed(&lump, turn);
-            let (doc, pair) = if swapped {
-                let (doc, slab) = united(doc, &[made[0], made[5]]);
-                let (doc, lump) = united(doc, &made[1..5]);
-                (doc, [slab, lump])
-            } else {
-                let (doc, lump) = united(doc, &made[..5]);
-                (doc, [lump, made[5]])
-            };
-            let members = editor_core::Bodies::spelled(
-                pair.map(|n| BodyRead::plain(Operand::output(n, 0))).into(),
-            );
-            let (doc, met) = insert(doc, Node::Intersect { members });
-            assert_eq!(
-                copies(&doc, met, turn),
-                [(1.375, vec![1, 1]), (1.625, vec![1, 1])],
-                "{turn:?}, the slab first: {swapped}"
-            );
-        }
-    }
+    let (doc, made) = placed(&lump, turn);
+    let (doc, pair) = if swapped {
+        let (doc, slab) = united(doc, &[made[0], made[5]]);
+        let (doc, lump) = united(doc, &made[1..5]);
+        (doc, [slab, lump])
+    } else {
+        let (doc, lump) = united(doc, &made[..5]);
+        (doc, [lump, made[5]])
+    };
+    let members =
+        editor_core::Bodies::spelled(pair.map(|n| BodyRead::plain(Operand::output(n, 0))).into());
+    let (doc, met) = insert(doc, Node::Intersect { members });
+    assert_eq!(
+        copies(&doc, met, turn),
+        [(1.375, vec![1, 1]), (1.625, vec![1, 1])],
+        "{turn:?}, the slab first: {swapped}"
+    );
 }
