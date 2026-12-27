@@ -135,6 +135,7 @@ use super::shell_witness::{
 use super::voids;
 use super::zip::{Fusions, Seam, SeamCorrespondence, zip_seam, zip_split};
 use crate::face_boxes::Indexed;
+use crate::separating::PairHolds;
 
 pub(super) mod interior_cuts;
 use super::{BooleanDecision, LineWedgeFault};
@@ -3361,31 +3362,39 @@ fn walk_pairs<'r, T: Decide + Bounds + crate::props::AtRestPolicy + 'r>(
         let verdict = read_candidate(WALK_PAIRS, place, || {
             // The overlap is a world-axis one; a pair apart along a
             // direction that turns with the operands has no section.
-            if crate::separating::apart(
-                (a, crate::separating::Item::Face(fa.face)),
-                (b, crate::separating::Item::Face(fb.face)),
-                axes.of(a, b, band),
-                pad,
-                band,
-            ) {
-                return (CandidateRead::Clear, Ok(None));
-            }
-            let verdict = pair_verdict(
-                (a, fa),
-                (b, fb),
-                sections,
-                settled,
-                band,
-                evented(fa.face, fb.face),
-                charts,
-            );
-            let read = match &verdict {
-                Ok(Ok(_)) => CandidateRead::Clear,
-                Ok(Err(SectionRefusal::Loop)) => CandidateRead::Stands,
-                // The certificate stopped short of an answer.
-                Ok(Err(_)) | Err(_) => CandidateRead::Unread,
+            let apart = |axes: &[geom_core::UnitVec3<T>]| {
+                crate::separating::apart(
+                    (a, crate::separating::Item::Face(fa.face)),
+                    (b, crate::separating::Item::Face(fb.face)),
+                    axes,
+                    pad,
+                    band,
+                )
             };
-            (read, verdict.map(Some))
+            let Some(pair) = crate::separating::unparted(axes, (a, b), band, apart) else {
+                return (CandidateRead::Clear, Ok(None));
+            };
+            let certify = || {
+                let verdict = pair_verdict(
+                    (a, fa),
+                    (b, fb),
+                    sections,
+                    settled,
+                    band,
+                    evented(fa.face, fb.face),
+                    charts,
+                );
+                let holds = match &verdict {
+                    Ok(Ok(_)) => PairHolds::Clear,
+                    // A loop that the two faces share.
+                    Ok(Err(SectionRefusal::Loop)) => PairHolds::SharesAPoint,
+                    // The certificate stopped short of an answer.
+                    Ok(Err(_)) | Err(_) => PairHolds::Unanswered,
+                };
+                (holds, verdict.map(Some))
+            };
+            let (holds, verdict) = pair.read(certify, |(holds, _)| *holds);
+            (holds.read(), verdict)
         })?;
         let Some(verdict) = verdict else { continue };
         let refused = verdict.is_err();
@@ -10505,7 +10514,8 @@ struct FallbackFates {
 /// # Errors
 ///
 /// Every other refusal of the cut, as it is: a key that no longer
-/// resolves, a reading in band, an Euler operator's refusal. A pair
+/// resolves, a reading in band but one left open where a ring is placed
+/// (`fate::CutError::Open`), an Euler operator's refusal. A pair
 /// whose kept copy the result drops while it keeps the copy the lump
 /// dropped, or a cut in operand A's clone (the lump keeps the
 /// first-written side's copy, [`super::glue::FIRST_WRITTEN`]), refuses
@@ -10582,7 +10592,10 @@ fn fallback_fates<T: Decide + AtRestPolicy>(
                 cuts.substituted.extend(c.substituted);
                 cuts.chords.extend(c.chords);
             }
-            (Err(super::fate::CutError::Limit(limit)), Some((b, div_b))) => {
+            (
+                Err(super::fate::CutError::Limit(limit) | super::fate::CutError::Open(limit, _)),
+                Some((b, div_b)),
+            ) => {
                 red.b.leave_surgery();
                 red.b = b;
                 divisions[1] = div_b;
