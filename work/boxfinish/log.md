@@ -8035,3 +8035,12 @@ answers at `f64` at the least tolerance, against main.
 - **PR 11855 (the pole)**: sweep's slow set, 5,832 of 5,872, and each of the 40 reds is main's in main's words.
 - **A pipe joined to its elbow** has its cure on the glue door's branch: a union over ±1e-6 certifies in one leaf, where the glue door's cure alone certifies none of 16.
 - **A lane sat idle for over an hour** because a message to it was stored and never started it. A lane that is answered "stored" gets a second look within the half hour.
+
+## 2026-12-27 13:17Z — three units land; the fold's review says when a surface may speak for a face
+
+- **On main:** PR 11788 (a landing asks its whole stretch, P0; ab2bb5d9a03), PR 11747 (a fate cut's touching end, P0; 18174e3d5ad) and PR 11845 (a wall image's feet, P1; 7a76107a508). The three were compiled together first. No test failed for any of them. PR 11895 moves two old tests, a few milliseconds over the time bar, into the slow set.
+- **PR 11871 (the fold) is reviewed: approve with fixes**, two MAJORs, neither reached by a document.
+  - The cover of a cone takes logged decisions while it is built, so a box that reads the cover records them and a member that never reads it does not. They are the road to a hull that is sound either way, and leave the record.
+  - The surface's own residual answers "this point is held" for covers that are only a patch of the surface. It holds a point past the patch. Today the end-of-edge check refuses such a body.
+- **A class:** whether one reading may stand in for another is a fact about the object that was BUILT, and not about the kind of its surface. The place that builds a cover says what it covers. A match on kinds beside it drifts.
+- **Freed by PR 11747:** the slit tip (`a-lump-less-a-slab-refuses-a-slit-tip-…`), and the names of what a region meets of an operand's face.
