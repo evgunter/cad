@@ -164,7 +164,7 @@ fn a_cut_of_one_polynomial_is_read_once() {
 /// **A cut of many spans narrows with the fourth power of its pieces**, which
 /// is a cubic's, and each round holds the reference: a cubic of 40 spans under
 /// rounds of 8 to 64 pieces, none of which is one span. Its chords' lunes
-/// narrow with the square. The same height on 160 spans costs the same
+/// narrow with the square. A round of the same height on 160 spans costs the same
 /// (`[tolerance.measure]`). Red where the arc is a chord, where what lies
 /// between it and the piece is not charged, and where it does not go through
 /// the piece's points.
@@ -176,12 +176,13 @@ fn a_cut_of_many_spans_narrows_at_fourth_order() {
                 .map(|i| 0.55 + 0.3 * (7.0 * f64::from(i) / f64::from(spans + 2)).sin())
                 .collect()
         };
-        let (read, _, spent) = read_under(name, &chart, top(3, heights(40)), 4);
-        let (.., on_more) = read_under(name, &chart, top(3, heights(160)), 4);
+        let round = |spans| read_under(name, &chart, top(3, heights(spans)), 1).2;
+        let (few, many) = (round(40), round(160));
         assert!(
-            on_more.abs_diff(spent) * 20 <= spent,
-            "{name}: {spent} on 40 spans and {on_more} on 160"
+            many.abs_diff(few) * 20 <= few,
+            "{name}: a round of 40 spans spends {few}, and of 160 {many}"
         );
+        let (read, ..) = read_under(name, &chart, top(3, heights(40)), 4);
         let widths: Vec<f64> = read.iter().map(|x| x.width()).collect();
         assert_eq!(widths.len(), 4, "{name}: {widths:?}");
         for w in widths.windows(2) {

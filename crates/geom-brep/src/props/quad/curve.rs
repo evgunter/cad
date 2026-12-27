@@ -560,6 +560,75 @@ fn bernstein_through(through: &[f64]) -> Vec<f64> {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+    use crate::props::quad::test_target::patch;
+
+    /// The line from `a` to `b` in a chart, as an arc.
+    fn line(a: (f64, f64), b: (f64, f64)) -> Arc {
+        let knots = [0.0, 0.0, 1.0, 1.0];
+        let ends = [a, b].map(|(u, v)| (pt(u), pt(v)));
+        Arc::beside(&knots, &ends, (a, b)).unwrap()
+    }
+
+    /// A patch of degree 1 each way, `weights` along `u`, bent out of its
+    /// plane, over `v` knots `inner` between the ends.
+    fn bent(
+        weights: [f64; 2],
+        inner: &[f64],
+    ) -> (KnotVector, KnotVector, Vec<[Interval; 3]>, Vec<f64>) {
+        let kv = |inner: &[f64]| {
+            let knots = [&[0.0, 0.0], inner, &[1.0, 1.0]].concat();
+            KnotVector::clamped(knots, 1).unwrap()
+        };
+        let mut control = Vec::new();
+        let mut all = Vec::new();
+        for (x, w) in [0.0, 1.0].into_iter().zip(weights) {
+            for (j, y) in (0u32..).zip([&[0.0], inner, &[1.0]].concat()) {
+                control.push([x, y, 1.0 + 0.3 * x * f64::from(j)].map(pt));
+                all.push(w);
+            }
+        }
+        (kv(&[]), kv(inner), control, all)
+    }
+
+    /// **A panel's remainder is carried into the answer**: along a line over
+    /// weights 1 to 3, asked no more than its one panel leaves. Red where the
+    /// terms are added alone.
+    #[test]
+    fn an_arcs_reading_carries_what_its_panels_leave() {
+        let (ku, kv, control, weights) = bent([1.0, 3.0], &[]);
+        let net = patch(&ku, &kv, &control, &weights);
+        let columns = Columns::of(&net).unwrap();
+        let arc = line((0.0, 0.2), (1.0, 0.7));
+        let own = |row: &[f64]| row.iter().map(|&x| pt(x)).collect::<Vec<_>>();
+        let span = Span::of(&own(&arc.u), &own(&arc.v));
+        let Some(Panel::Read(terms, rest)) = columns.panel(&span, (0.5, 0.5)) else {
+            panic!("the line lies in one cell");
+        };
+        let what = format!("{terms:?} and {rest:?}");
+        assert!(rest.width() > 1e3 * terms.width(), "FIXTURE: {what}");
+        let mut panels = 0;
+        let got = columns.read(&arc, 1.01 * rest.width() / SETTLED, &mut panels);
+        assert_eq!(panels, 1, "FIXTURE: {what}");
+        assert!(got.unwrap().width() >= rest.width(), "{got:?} of {what}");
+    }
+
+    /// **The stretch across a line of the chart is charged**: a line that
+    /// crosses the knot `v = 0.4` at three sevenths of its length, which no
+    /// halving reaches, on a patch of one weight, whose panels leave next to
+    /// nothing. The stretch is as long as `reach` lets it be, so at a `reach`
+    /// of 10¹⁰ its charge is most of the width. Red where it is not charged.
+    #[test]
+    fn a_stretch_across_a_knot_line_is_charged() {
+        let (ku, kv, control, weights) = bent([1.0, 1.0], &[0.4]);
+        let net = patch(&ku, &kv, &control, &weights);
+        let columns = Columns::of(&net).unwrap();
+        let width = |v: (f64, f64)| {
+            let arc = line((0.0, v.0), (1.0, v.1));
+            columns.along(&arc, 1e10).0.unwrap().width()
+        };
+        let (across, beside) = (width((0.1, 0.8)), width((0.1, 0.3)));
+        assert!(across > 1e-6 && beside < 1e-9, "{across:e} and {beside:e}");
+    }
 
     /// `∫ v du` along the curve of Bernstein rows, exactly but for rounding.
     fn under(u: &[f64], v: &[f64]) -> f64 {
