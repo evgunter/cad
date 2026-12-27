@@ -4499,3 +4499,31 @@ SCALAR's lanes or check-ins runs. The numbers are the handover's.
   The caps measurement for PR 11000 still runs.
 - Met on the way and main's: a doc link in `screw_fit.rs` that fails the lint job
   (PR 11748), and the chord-site row at ε 1e-6, which GREEN's PR 11725 mends.
+
+### 2026-12-27 02:00Z: PR 11325 merged; the drilled ball has one red to mend (SCALAR orchestrator)
+
+- **Merged:** PR 11325 (P1). A torus less a keel that only touches it from within
+  builds again: where the areas leave a region's side open, the region is the whole
+  torus only if its rim runs back along itself. Two reviews each found a turned body
+  that the rule before let through. Now the count is given only where it differs with
+  every bit turned, so **two faces that close the torus so stay refused, right or
+  turned, as before the PR**. The sound ones have their own row
+  (`two-torus-faces-that-close-across-a-touching-rim-are-refused`, P2), and the way
+  that the second review tried for them: the material at the rim's paired edges is
+  disjoint in the right body and overlaps in the turned one.
+- Its hosted run was red for main's own causes, both mended on main before the merge
+  (two doc links; a slow row of `geom-brep` not yet listed).
+- **PR 11362 (P0)**: the second review approved it with fixes, which are in. Of 1,212
+  steps that both build, no volume moved; 175 build that main refuses, and none is
+  lost. Its hosted run has one red, of ours: a turned needle's cap gets a second
+  finding, since the corner at the cusp is judged before the loop is read. It merges
+  when that is mended. The row that this log names at 2026-12-26's entry on
+  `8a617d4ba29` (`a-union-face-with-one-pole-inside-it-…`) was removed on the branch,
+  since those bodies build there now.
+- **PR 11763 (P1)**, a sphere's region counted whatever its edges are, is in review.
+  It changes the function that PR 11325 changed, and merges main after the review.
+- **`cut_cylinder` gave no verdict in 90 minutes** (PR 11369's owed run). The next
+  nightly's slow set is where to look for it. The fin crown's row still runs.
+- **Caps (PR 11000)**: one interval operation foretells a search's time, except for
+  searches made wholly in `f64`; with weighted margins beside it, all three
+  suites measured hold. The report comes after the tour and `topo`'s slow rows.

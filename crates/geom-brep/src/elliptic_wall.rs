@@ -84,6 +84,16 @@ impl<S: Real> Wall<S> {
         }
     }
 
+    /// The ruling whose outward normal is `n`, square to the axis: how it
+    /// stands off the axis, and the section's radius of curvature there.
+    pub(crate) fn ruling_facing(&self, n: Vec3<S>) -> (Vec3<S>, S) {
+        let ([u, v], [a, b]) = (self.axes, self.semi_axes);
+        let (p, r) = (a * u.dot(n), b * v.dot(n));
+        let support = (p.powi(2) + r.powi(2)).sqrt();
+        let off = (u * (a * p) + v * (b * r)) / support;
+        (off, (a * b).powi(2) / support.powi(3))
+    }
+
     /// The range of `Q` on the line `origin + dir·t` over `(t0, t1)`,
     /// `(lo, hi)` holding every value: read from the span's middle `m`,
     /// `Q(m) + 2Bs + As²` with `A ≥ 0`, so at most its greater end's and

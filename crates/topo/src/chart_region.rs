@@ -3756,9 +3756,9 @@ enum LoopSides {
 /// [`certified_arms`]: what lets a pair through is an excess read as
 /// nothing, and an excess under ε at the greatest arm is under ε
 /// everywhere in the window, where one under ε at the least arm may be a
-/// shared strip metres wide further out. The arms are a cylinder's radius;
-/// a cone's `sin α` at the window's greatest `|v|`; a sphere's radius; a
-/// torus's and a spindle sheet's `R + r`, and `r` round a torus's tube; a
+/// shared strip metres wide further out. The arms are a cylinder's radius, an
+/// elliptic one's greatest semi-axis, a cone's `sin α` at the window's
+/// greatest `|v|`, a sphere's radius; a torus's and a spindle sheet's `R + r`, and `r` round a torus's tube; a
 /// spline's greatest stretch over its whole chart.
 ///
 /// Answers the [`LoopSides`] of the surface, which [`ScaledFace::build`] asks

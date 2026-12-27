@@ -3760,15 +3760,19 @@ Notes (verified honest, kept for the design conversation):
   (`geom-brep/src/contact.rs` `bound_or_identity`), a contact that the turn
   bound reads instead (`contact_over`), a shorter road that does not answer
   (`curve_pair/pose.rs` `first_road`), the one-curve reading of a pair of
-  conics that is parted or not in one plane (`conic_conic`), and a gap that
-  refutes nothing (`locus.rs` `definite_over_in_band`).
+  conics that is parted or not in one plane (`conic_conic`), a gap that
+  refutes nothing (`locus.rs` `definite_over_in_band`), and a parameter's
+  place that chooses a road (`curve_pair/walk.rs` `place_choosing`).
 
   **Kind: answer.** The answer is the reading's that is taken, by its own
   record, or, where `bound_or_identity` runs inside a question (`contact.rs`
   `touch`), by the question's. The one left was undecided, or does not bear on it. That rests on
   another being taken, in each of these: every caller of `first_road` goes
-  on to a longer reading, and whatever is read after a contact not taken is
-  recorded by itself.
+  on to a longer reading, whatever is read after a contact not taken is
+  recorded by itself, and the road that a place chooses reads its own: a
+  shared run's witness reads its two places again, two spans that share none
+  are walked, and a part of one is read by whether it leaves its cut
+  (`leaves`) or by where it comes back to it (`returns`).
 
   **Carried as `k_stats::Sealed::dropped_under("F84")`.**
 

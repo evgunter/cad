@@ -2481,7 +2481,8 @@ fn beside<T: Decide>(rate: T, laid: &Laid<T>, end_to_end: bool, band: Band) -> B
         let (read, kept) = geom_core::k_stats::detached(read);
         (read == Ok(Sign::Positive), kept)
     };
-    let (read, record) = geom_core::k_stats::detached(|| {
+    let mut open = geom_core::k_stats::OpenRuns::default();
+    let read = open.hold(|| {
         // A no needs no charge, as for [`past_less`], and an overlap is
         // claimed on the charged length. The record keeps the reading that
         // answered, with its sign, so here the bare one is asked first: a box
@@ -2514,12 +2515,9 @@ fn beside<T: Decide>(rate: T, laid: &Laid<T>, end_to_end: bool, band: Band) -> B
         })
     });
     match read {
-        Err(first) => Beside::Open(Some(OpenDistance {
-            first,
-            records: vec![record],
-        })),
+        Err(first) => Beside::Open(Some(OpenDistance { first, open })),
         Ok(read) => {
-            geom_core::k_stats::splice_superseded(record);
+            open.passed("the overlap and its ends' offsets answer, or the tilt does");
             read
         }
     }
@@ -2803,7 +2801,7 @@ fn line_line<T: Decide>(
     ) {
         (Ok(Route::Crossing), held) => {
             if let Some(held) = held {
-                held.passed();
+                held.passed("the tilt crosses, whatever the offset");
             }
             Ok(crossing())
         }
@@ -4755,7 +4753,7 @@ fn reflected<T: Decide>(
     let ring = e / k.speed_hi();
     let angle = geom_core::k_stats::param_order(EdgePairPose::ReflectionFar, least, ring);
     match (open, angle.is_ok()) {
-        (Some(open), true) => open.passed(),
+        (Some(open), true) => open.passed("the angle says which branch the ring is on"),
         (Some(open), false) => {
             open.stands();
         }

@@ -41,6 +41,8 @@ arm or a typed refusal:
 - `link.rs`: `Round::of`, `RuledChord`'s `chord`, `on_carrier`.
 - `cover.rs`, `face_ends`: no ends.
 - `offset_axial.rs`, `surface_residual`: poison.
+- `boolean/refusal_routes.rs`, `roots`: its last arm of each half names the
+  undecided roots as a cone's.
 
 **A touch of two walls, one of them elliptic, is no cover.** Two ovals can
 touch along one ruling and cross along others, and `geom_brep::tangent_locus`
