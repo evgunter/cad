@@ -135,6 +135,7 @@ use super::shell_witness::{
 use super::voids;
 use super::zip::{Fusions, Seam, SeamCorrespondence, zip_seam, zip_split};
 use crate::face_boxes::Indexed;
+use crate::separating::PairHolds;
 
 pub(super) mod interior_cuts;
 use super::{BooleanDecision, LineWedgeFault};
@@ -3362,31 +3363,39 @@ fn walk_pairs<'r, T: Decide + Bounds + crate::props::AtRestPolicy + 'r>(
         let verdict = read_candidate(WALK_PAIRS, place, || {
             // The overlap is a world-axis one; a pair apart along a
             // direction that turns with the operands has no section.
-            if crate::separating::apart(
-                (a, crate::separating::Item::Face(fa.face)),
-                (b, crate::separating::Item::Face(fb.face)),
-                axes.of(a, b, band),
-                pad,
-                band,
-            ) {
-                return (CandidateRead::Clear, Ok(None));
-            }
-            let verdict = pair_verdict(
-                (a, fa),
-                (b, fb),
-                sections,
-                settled,
-                band,
-                evented(fa.face, fb.face),
-                charts,
-            );
-            let read = match &verdict {
-                Ok(Ok(_)) => CandidateRead::Clear,
-                Ok(Err(SectionRefusal::Loop)) => CandidateRead::Stands,
-                // The certificate stopped short of an answer.
-                Ok(Err(_)) | Err(_) => CandidateRead::Unread,
+            let apart = |axes: &[geom_core::UnitVec3<T>]| {
+                crate::separating::apart(
+                    (a, crate::separating::Item::Face(fa.face)),
+                    (b, crate::separating::Item::Face(fb.face)),
+                    axes,
+                    pad,
+                    band,
+                )
             };
-            (read, verdict.map(Some))
+            let Some(pair) = crate::separating::unparted(axes, (a, b), band, apart) else {
+                return (CandidateRead::Clear, Ok(None));
+            };
+            let certify = || {
+                let verdict = pair_verdict(
+                    (a, fa),
+                    (b, fb),
+                    sections,
+                    settled,
+                    band,
+                    evented(fa.face, fb.face),
+                    charts,
+                );
+                let holds = match &verdict {
+                    Ok(Ok(_)) => PairHolds::Clear,
+                    // A loop that the two faces share.
+                    Ok(Err(SectionRefusal::Loop)) => PairHolds::SharesAPoint,
+                    // The certificate stopped short of an answer.
+                    Ok(Err(_)) | Err(_) => PairHolds::Unanswered,
+                };
+                (holds, verdict.map(Some))
+            };
+            let (holds, verdict) = pair.read(certify, |(holds, _)| *holds);
+            (holds.read(), verdict)
         })?;
         let Some(verdict) = verdict else { continue };
         let refused = verdict.is_err();
@@ -4583,7 +4592,8 @@ fn of_attachment(
 
 /// Describes each worklist edge from its two faces' surfaces
 /// (structural adjacency): definitely transverse ⇒ `Intersection` with
-/// the chord-midpoint witness; definitely smooth ⇒ the must-carry rule
+/// the chord-midpoint witness; definitely smooth ⇒ a shared row of the
+/// two surfaces stands, and any other edge takes the must-carry rule
 /// over the edge ([`must_carry_reading`]) — the intrinsic
 /// `TangentIntersection` where the surfaces determine the locus, else
 /// the conventional description (D2's split); an undecided reading,
@@ -4713,6 +4723,19 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
                     // other scaffold stays one, and tier 3 refuses it.
                     geom_brep::EdgeDescription::Scaffold(_) => recorded_skip(sides.faces()),
                 };
+                // A shared row of the two walls the edge lies between
+                // states its locus on each wall's chart, and is certified
+                // there: it stands. A tangency there can have no certificate:
+                // a torus's meridian joint has none.
+                if !stale
+                    && let Some(geom_brep::EdgeDescription::Intersection {
+                        selector:
+                            geom_brep::CurveSelector::Structural(geom_brep::Structural::SharedRow(_)),
+                        ..
+                    }) = existing.as_ref().map(geom_brep::EdgeCurve::description)
+                {
+                    continue;
+                }
                 // The D6 smooth ladder (M9-3): a definitely-smooth
                 // seam descends one order through the must-carry rule
                 // over the edge, at the stations tier 3's must-carry arm

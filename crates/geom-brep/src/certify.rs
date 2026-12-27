@@ -5039,6 +5039,8 @@ impl<T: SpanLocate> EdgeCurve<T> {
     /// re-minted as its own mid-parameter carrier point (the witness
     /// contract, bitwise the certification schedule's middle sample),
     /// a chart image keeps its chart, its parent's image and its wrap flag.
+    /// A shared row is the parent's too, which the caller places over the
+    /// child's own interval ([`EdgeCurveSpec::placed`]).
     ///
     /// A `TangentIntersection` child is the restriction, not yet its
     /// description: the must-carry rule
@@ -5102,6 +5104,57 @@ impl<T: SpanLocate> EdgeCurve<T> {
             }
         };
         (child(T::zero(), a, t0, t), child(a, T::one(), t, t1))
+    }
+}
+
+impl<T: Decide> EdgeCurveSpec<T> {
+    /// **This spec with its shared row placed over its own interval**
+    /// (C4), for a spec restated from an edge over another interval of its
+    /// carrier.
+    ///
+    /// A shared row is certified on each wall as that wall's row is, against
+    /// the placement over the edge's own span. The row of the edge it was cut
+    /// from is a whole turn off that wherever this span's middle lies past
+    /// the chart's window, which is a lifted copy, and the certificate
+    /// refuses it. A door that moves an edge's interval has to place the row
+    /// before it certifies: the split, the join and the re-anchor do. An iso
+    /// row has no turn to choose and stands.
+    ///
+    /// Every other description comes back as it is: a chart image names a
+    /// curve on its surface, which every copy of the image names, and the
+    /// other forms state no image. A wall that `surface` does not resolve
+    /// leaves its image for the certificate to refuse.
+    ///
+    /// # Errors
+    ///
+    /// [`CertifyError::Row`] naming the wall whose chart gives the carrier
+    /// no image over the interval, as its certificate would.
+    pub fn placed<'s>(
+        mut self,
+        surface: impl Fn(SurfaceKey) -> Option<&'s Surface<T>>,
+        band: Band,
+    ) -> Result<Self, CertifyError>
+    where
+        T: 's,
+    {
+        let span = (self.param_start, self.param_end);
+        if let EdgeDescriptionSpec::Intersection { pair, selector } = &mut self.description {
+            let refused = |key| CertifyError::Row {
+                surface: key,
+                refusal: RowRefusal::Image(None),
+            };
+            *selector = selector.try_map_images(
+                *pair,
+                |key, image| match surface(key) {
+                    Some(wall) if image.is_placed() => image
+                        .placed_again(&self.carrier, span, wall, band)
+                        .map_err(|e| Judged::of_image(key, e).refused),
+                    _ => Ok(image.clone()),
+                },
+                || refused(pair.keys()[0]),
+            )?;
+        }
+        Ok(self)
     }
 }
 

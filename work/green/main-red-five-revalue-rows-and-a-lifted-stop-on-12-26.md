@@ -25,3 +25,12 @@ In the six of `revalue_corpus` nothing is laundered, by the counts that each pri
 - `revalue_cut_cylinder` and `revalue_boss_union_apart_to_its_parting` have moved since
   `main-red-two-revalue-rows-count-other-steps-since-10657s-pins`, which holds their readings of 2026-12-25.
 - The last row's stop is `work/scalar/main-red-dual-corpus-loft-prism-census-disagrees-f64-interval.md`'s.
+
+## Read again with PR 11208 (2026-12-27, its head `7b73a9d4a04`, hosted run 52051587872)
+
+Two edges that share a run, or a line, are now asked as one question, so some counts move and one stop is gone:
+
+- `revalue_boss_union_apart_to_its_parting`: [5602, 3624, 5634, 0];
+- `revalue_plate_param_apart_to_its_parting`: [3710, 6606, 2702, 2643];
+- `revalue_loft_prism` no longer stops at `CensusRead::EdgesParallel`: it is "pinned to stop" and passes, as
+  `at_rest_census_verdicts_match_f64_at_interval` does. Both pins are to come off.
