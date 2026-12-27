@@ -159,6 +159,8 @@ mod a_sweep_follows_a_path_whose_joints_are_checked;
 mod a_symbolic_nodes_key_is_its_expression_and_its_number;
 #[path = "a_tangent_arc_whose_radius_has_a_tolerance_builds_over_its_box.rs"]
 mod a_tangent_arc_whose_radius_has_a_tolerance_builds_over_its_box;
+#[path = "a_threads_size_is_a_row_of_its_table.rs"]
+mod a_threads_size_is_a_row_of_its_table;
 #[path = "a_tilted_cut_is_read_through_the_door_interval.rs"]
 mod a_tilted_cut_is_read_through_the_door_interval;
 #[path = "a_tilted_cut_with_a_pocket_parts_nowhere.rs"]

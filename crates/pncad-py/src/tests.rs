@@ -183,6 +183,8 @@ fn var_kind_tags_are_stable() {
             VarKind::Vertex,
             VarKind::Faces,
             VarKind::Edges,
+            VarKind::ThreadTable,
+            VarKind::ThreadSize,
             VarKind::Space,
         ]
         .map(var_kind_tag),
@@ -2888,6 +2890,7 @@ fn every_edit_arm_projects_the_payload_it_carries() {
     carries(&E::VarNameUnchanged { var: spv() }, &["param"]);
     carries(&E::AnonymousVarUnread { var: spv() }, &["param"]);
     carries(&E::SharedVarNeedsName { var: spv() }, &["param"]);
+    carries(&E::ThreadsUnnamed { var: spv() }, &["param"]);
     carries(&E::DeleteAnonymousVar { var: spv() }, &["param"]);
     carries(
         &E::SlotUnknownVarName {

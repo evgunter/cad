@@ -323,14 +323,21 @@ impl ViewerBehavior<'_> {
     }
 
     /// **The Variables pane**: the document's variables, each its own
-    /// row ([`Self::variables_ui`]), the named sources, and the door to
-    /// a new variable. It reads the document, never the selection, so
+    /// row ([`Self::variables_ui`]), the named sources, the tables of
+    /// threads and the sizes in them, and the door to a new variable. It reads the document, never the selection, so
     /// it does not move when the selection changes.
     pub(crate) fn variables_pane_ui(&mut self, ui: &mut egui::Ui) {
         ui.strong(crate::app::VARIABLES_TAB_TITLE);
         self.variables_ui(ui);
         for row in crate::props::source_rows(self.session.doc()) {
             self.source_row_ui(ui, &row);
+        }
+        for row in crate::props::threads_rows(self.session.doc()) {
+            let said = format!("{} = {}", crate::nodes::spelled_var(&row.label), row.said);
+            if crate::widgets::message_link(ui, said).clicked() {
+                self.ops
+                    .push(SessionOp::Follow(Selection::Variable(row.var)));
+            }
         }
         self.add_variable_ui(ui);
     }

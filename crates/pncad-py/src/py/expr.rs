@@ -648,7 +648,7 @@ pub(crate) fn name_fault_err(py: Python<'_>, fault: &d::NameFault) -> PyErr {
             ),
         ),
         d::Unlowered::Kind { declared, .. } => (
-            dim(fault.dim),
+            text(crate::errors::var_kind_tag(fault.read)),
             text(crate::errors::var_kind_tag(declared)),
             fault.to_string(),
         ),
@@ -676,12 +676,12 @@ pub(crate) fn lower_fault_err(py: Python<'_>, fault: &d::LowerFault) -> PyErr {
             let fields = [
                 ("variant", text(crate::tags::fresh_fault_tag(fault))),
                 ("name", none()),
-                ("expected", text(dimension_tag(fault.dim))),
+                ("expected", text(crate::errors::var_kind_tag(fault.read))),
                 (
                     "found",
                     fault
                         .held
-                        .map_or_else(none, |held| text(dimension_tag(held))),
+                        .map_or_else(none, |held| text(crate::errors::var_kind_tag(held))),
                 ),
                 ("count", none()),
             ];
@@ -815,7 +815,9 @@ pub(crate) fn parse_err(py: Python<'_>, err: &d::ParseError) -> PyErr {
             none(),
             none(),
         ),
-        P::UnknownFunction { pos, name } | P::UnknownParam { pos, name } => (
+        P::UnknownFunction { pos, name }
+        | P::UnknownParam { pos, name }
+        | P::UnknownSizeLength { pos, word: name } => (
             *pos,
             none(),
             none(),
@@ -917,6 +919,7 @@ pub(crate) fn eval_err(
         | E::OutputRead { var }
         | E::DefinitionRefused { var, .. }
         | E::IndexOutsideMember { var } => (text(&var_text(var)), none(), none(), none()),
+        E::NoThread { name, .. } => (text(name.as_str()), none(), none(), none()),
         E::VarKindMismatch { var, bound, read } => {
             (text(&var_text(var)), dim(*read), dim(*bound), none())
         }

@@ -414,6 +414,7 @@ pub fn boundary_edit_tag(refusal: BoundaryEdit<'_>) -> &'static str {
         BoundaryEdit::Pin(refusal) => pin_refusal_tag(refusal),
         BoundaryEdit::ParamName(_) => "param_name_not_an_identifier",
         BoundaryEdit::Label(fault) => label_fault_tag(fault),
+        BoundaryEdit::Threads(fault) => thread_table_fault_tag(fault),
     }
 }
 
@@ -425,7 +426,20 @@ pub fn boundary_edit_inner_tag(refusal: BoundaryEdit<'_>) -> Option<&'static str
         BoundaryEdit::NameSerialize
         | BoundaryEdit::Pin(_)
         | BoundaryEdit::ParamName(_)
-        | BoundaryEdit::Label(_) => None,
+        | BoundaryEdit::Label(_)
+        | BoundaryEdit::Threads(_) => None,
+    }
+}
+
+/// The stable tag for what is refused as a table of threads, or as a
+/// thread's name.
+pub fn thread_table_fault_tag(fault: &pncad::document::ThreadTableFault) -> &'static str {
+    use pncad::document::ThreadTableFault;
+    match fault {
+        ThreadTableFault::Name { .. } => "thread_table_name",
+        ThreadTableFault::NoSource => "thread_table_no_source",
+        ThreadTableFault::Twice { .. } => "thread_table_twice",
+        ThreadTableFault::NotPositive { .. } => "thread_table_not_positive",
     }
 }
 
@@ -699,6 +713,7 @@ pub fn edit_error_tag(err: &EditError) -> &'static str {
         EditError::VarNameUnchanged { .. } => "var_name_unchanged",
         EditError::AnonymousVarUnread { .. } => "anonymous_var_unread",
         EditError::SharedVarNeedsName { .. } => "shared_var_needs_name",
+        EditError::ThreadsUnnamed { .. } => "threads_unnamed",
         EditError::DeleteAnonymousVar { .. } => "delete_anonymous_var",
         EditError::VarKindFixed { .. } => "var_kind_fixed",
         EditError::NotAFreeVar { .. } => "not_a_free_var",
@@ -1373,6 +1388,7 @@ pub fn edit_inner_variant_tag(err: &EditError) -> Option<&'static str> {
         EditError::VarNameUnchanged { .. } => None,
         EditError::AnonymousVarUnread { .. } => None,
         EditError::SharedVarNeedsName { .. } => None,
+        EditError::ThreadsUnnamed { .. } => None,
         EditError::DeleteAnonymousVar { .. } => None,
         EditError::VarKindFixed { .. } => None,
         EditError::NotAFreeVar { .. } => None,
@@ -2858,6 +2874,7 @@ pub fn product_error_tag(err: &pncad::document::ProductError) -> &'static str {
 /// pre-checked).
 pub fn expr_dimension_error_tag(err: &DimensionError) -> &'static str {
     match err {
+        DimensionError::ThreadLengthOther { .. } => "thread_length_other",
         DimensionError::Mismatch { .. } => "mismatch",
         DimensionError::MulNeedsScalar { .. } => "mul_needs_scalar",
         DimensionError::DivNeedsScalarDivisor { .. } => "div_needs_scalar_divisor",
@@ -2918,6 +2935,7 @@ pub fn parse_error_tag(err: &ParseError) -> &'static str {
         ParseError::UnknownUnit { .. } => "unknown_unit",
         ParseError::UnknownFunction { .. } => "unknown_function",
         ParseError::WrongArity { .. } => "wrong_arity",
+        ParseError::UnknownSizeLength { .. } => "unknown_size_length",
         ParseError::UnknownParam { .. } => "unknown_param",
         ParseError::Dimension { .. } => "dimension",
     }
@@ -2968,6 +2986,7 @@ pub fn eval_error_tag(err: &EvalError) -> &'static str {
     match err {
         EvalError::UnresolvedVar { .. } => "unresolved_var",
         EvalError::OutputRead { .. } => "output_read",
+        EvalError::NoThread { .. } => "no_thread",
         EvalError::VarKindMismatch { .. } => "var_kind_mismatch",
         EvalError::DefinitionRefused { .. } => "definition_refused",
         EvalError::IndexOutsideMember { .. } => "index_outside_member",

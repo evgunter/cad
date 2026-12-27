@@ -307,6 +307,14 @@ pub use editor_core::{
     VarName, VarNameFault, VarNameReason, VarRef, WrittenDef,
 };
 
+// A table of threads and a size in it (DESIGN `[variables.threads]`):
+// what `VarDecl::Threads` and `VarDecl::Size` are authored from and
+// `VarDef::threads` and `VarDef::size` read back.
+pub use editor_core::{
+    SizeDef, ThreadLength, ThreadLengths, ThreadName, ThreadRow, ThreadSize, ThreadTable,
+    ThreadTableFault,
+};
+
 // A parameter's optional uncertainty (ERROR-DESIGN E1/E2), and the
 // typed refusals its invariants raise at the edit and persistence
 // doors. It rides on `FreeVar::Continuous`, so a façade that can

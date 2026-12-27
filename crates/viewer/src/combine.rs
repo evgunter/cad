@@ -3551,8 +3551,8 @@ impl KeyBinder {
                 edits.extend(crate::props::index_count_edit(doc, index, count.clone()));
                 shared.push((index, name));
             }
-            let count = count.substitute_vars(&mut |var| {
-                let mine = own.iter().find(|(theirs, _)| *theirs == var);
+            let count = count.substitute_vars(&mut |held| {
+                let mine = own.iter().find(|(theirs, _)| *theirs == held.var);
                 mine.map(|(_, name)| read(name))
             })?;
             let name = names.next().unwrap_or_else(never);

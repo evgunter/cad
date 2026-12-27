@@ -3788,6 +3788,17 @@ NOT_BOUND = {
     # crosses, for `NotAFaceName`'s reason.
     "Label": SHAPE,
     "LabelFault": SHAPE,
+    # A table of threads crosses as `ThreadTable`, its rows as tuples and
+    # its names as `str`, and a size as `VarDecl.thread_size` and
+    # `Doc.thread_size`. A formula writes a size's length as text
+    # (`screw.pitch`), and the constructors' refusals are
+    # `EditError.variant`.
+    "ThreadName": SHAPE,
+    "ThreadRow": SHAPE,
+    "ThreadLength": SHAPE,
+    "ThreadLengths": SHAPE,
+    "ThreadTableFault": SHAPE,
+    "SizeDef": SHAPE,
     # B-FACE-FRAME IS GONE FROM THIS ROSTER, closed at
     # LIB-B-FACE-FRAME, and the id left `FAMILIES` with it. It cited
     # exactly ONE name here — `face_carrier_kind` — which is now in

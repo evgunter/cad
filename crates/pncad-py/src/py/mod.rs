@@ -14,6 +14,7 @@ mod pick;
 mod place;
 mod pose;
 mod quantity;
+mod thread;
 mod range;
 mod readback;
 mod refactor;
@@ -974,6 +975,7 @@ fn pncad_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     place::register(m)?;
     pose::register(m)?;
     doc::register(m)?;
+    thread::register(m)?;
     expr::register(m)?;
     select::register(m)?;
     readback::register(m)?;
