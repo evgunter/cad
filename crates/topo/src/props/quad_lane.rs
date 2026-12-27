@@ -584,9 +584,23 @@ impl<T: Decide + geom_core::CertifiedBounds> super::ChartArea<T> {
     /// centre it is `(origin − centre)·A⃗` in interval arithmetic, a lever
     /// the size of the body rather than of its distance from the world
     /// origin.
+    ///
+    /// Where the surface could store its origin anywhere along a direction
+    /// `a`, as a cylinder could along its axis, only the offset across `a`
+    /// is a lever (`[geom-brep.face-anchored]`): the wall's normal is square
+    /// to `a`, so `a·A⃗ = 0` and the part along `a` adds nothing to the
+    /// face's flux. Kept, it would lever the pad for the carriers standing
+    /// off the wall by the distance to an origin the face does not read.
     fn about(&self, centre: Option<Point3<Interval>>) -> quad::ChartPlaceQ {
         let lever =
             self.origin.map(Interval::from_certified) - centre.unwrap_or_else(Point3::origin);
+        let lever = match self.slides {
+            Some(along) => {
+                let along = along.map(Interval::from_certified);
+                lever - along * lever.dot(along)
+            }
+            None => lever,
+        };
         quad::ChartPlaceQ {
             closed: lever.dot(self.va),
             lever: rv(lever),
@@ -599,6 +613,9 @@ impl<T: Decide + geom_core::CertifiedBounds> super::ChartArea<T> {
 #[derive(Clone, Copy)]
 struct LaneChart<T: Decide> {
     origin: Point3<T>,
+    /// The direction the surface could store its origin elsewhere along: a
+    /// cylinder's axis.
+    slides: Option<geom_core::Vec3<T>>,
     chart: quad::RotationalChartQ,
     /// North first, along the chart's axis; `None` off the sphere.
     poles: Option<[Point3<T>; 2]>,
@@ -614,6 +631,7 @@ fn chart_of<T: Decide + geom_core::CertifiedBounds>(
     Ok(match surface {
         Surface::Cylinder { frame, radius, .. } => LaneChart {
             origin: frame.origin(),
+            slides: Some(frame.axis()),
             chart: quad::RotationalChartQ::Cylinder {
                 radius: iv(radius.get()),
             },
@@ -621,6 +639,7 @@ fn chart_of<T: Decide + geom_core::CertifiedBounds>(
         },
         Surface::Sphere { frame, radius, .. } => LaneChart {
             origin: frame.origin(),
+            slides: None,
             chart: quad::RotationalChartQ::Sphere {
                 radius: iv(radius.get()),
                 outward: true,
@@ -632,6 +651,7 @@ fn chart_of<T: Decide + geom_core::CertifiedBounds>(
         },
         Surface::Torus { frame, ring, .. } => LaneChart {
             origin: frame.origin(),
+            slides: None,
             chart: quad::RotationalChartQ::Torus {
                 major: iv(ring.major_radius()),
                 minor: iv(ring.minor_radius()),
@@ -659,7 +679,12 @@ fn chart_of<T: Decide + geom_core::CertifiedBounds>(
 // only through QuadLane::certified and never formed at a dual
 fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
     body: &Body<T>,
-    LaneChart { origin, chart, .. }: LaneChart<T>,
+    LaneChart {
+        origin,
+        slides,
+        chart,
+        ..
+    }: LaneChart<T>,
     loops: &[super::FlatLoop<T>],
 ) -> Result<(quad::UnplacedFaceQ, super::ChartArea<T>), PropsError> {
     let iv = Interval::from_certified;
@@ -793,7 +818,7 @@ fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
     let ribbon = ribbon.ends().map_or(f64::INFINITY, Ends::hi);
     Ok((
         quad::UnplacedFaceQ::assembled(chart, rationals, spirics, ribbon, terms),
-        super::ChartArea { origin, va },
+        super::ChartArea { origin, slides, va },
     ))
 }
 
@@ -2606,6 +2631,47 @@ mod tests {
             super::chord_envelope(&row),
             envelope,
             "charged as certified"
+        );
+    }
+
+    /// **Where on its axis a cylinder's origin is stored levers nothing**
+    /// (`[geom-brep.face-anchored]`): the chart term's lever is the axis's
+    /// offset from the point the flux is about, the same for origins ten
+    /// kilometres apart. A torus's centre is part of its surface, and is
+    /// levered whole.
+    #[test]
+    fn a_cylinders_origin_is_no_lever_along_its_axis() {
+        use geom_core::interval::certification::Certification as _;
+        use geom_core::test_support::RawEnds as _;
+        use geom_core::{Interval, Point3};
+        let axis = geom_core::Vec3::new(0.6, 0.0, 0.8);
+        let foot = Point3::new(1.0, 2.0, 3.0);
+        // Off the axis by 0.25 across it, along `y`.
+        let about = Point3::new(1.0, 1.75, 3.0).map(Interval::point);
+        let va = geom_core::Vec3::new(0.0, 1.0, 0.0).map(Interval::point);
+        let place = |slide: f64, slides| {
+            super::super::ChartArea {
+                origin: foot + axis * slide,
+                slides,
+                va,
+            }
+            .about(Some(about))
+        };
+        for slide in [-1e4, 0.0, 1.5, 1e4] {
+            let across = place(slide, Some(axis));
+            for (got, want) in across.lever.iter().zip([0.0, 0.25, 0.0]) {
+                assert!(
+                    (got.lo() - want).abs() <= 1e-11 && (got.hi() - want).abs() <= 1e-11,
+                    "slid {slide:e}: {:?}",
+                    across.lever
+                );
+            }
+        }
+        let whole = place(1.5, None);
+        assert!(
+            (whole.lever[2].lo() - 1.2).abs() <= 1e-12,
+            "a centre that cannot slide levers whole: {:?}",
+            whole.lever
         );
     }
 
