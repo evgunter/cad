@@ -18,9 +18,9 @@
 //! are read off the form's trace and determinant in the plane, which no axis of
 //! the plane is in: with `M` the difference's matrix in space and `n` the shared
 //! normal, `tr M − n·M·n` and `n·adj(M)·n`, the second expanded over the two faces
-//! so that neither's scale is inside a product that is zero by itself. The extreme farther from zero is half
-//! the trace and the root together, of one sign, and the other is the
-//! determinant over it. So a rod's bend along its ruling, zero by its form, is
+//! so that neither's scale is inside a product that is zero by itself. The
+//! extreme farther from zero is half the trace and the root together, of one
+//! sign, and the other is the determinant over it. So a rod's bend along its ruling, zero by its form, is
 //! zero over a box of any width, where a difference of two equal lengths would
 //! be as wide as the box.
 
@@ -131,7 +131,7 @@ pub(crate) fn parting<T: Decide>(
             let _ = own.superseded();
             return out;
         }
-        let _ = out.dropped_under("F100");
+        let _ = out.dropped_under("F102");
         own
     };
     let (first, second) = if up {

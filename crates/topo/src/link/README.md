@@ -162,6 +162,33 @@ its faces' normals all out of it (a *thorn* of material) or all into it
 **Sheets along the ray** become half-lines and lines. Where no two meet
 but at a point that they share, they bound the material as edges do.
 
+## Two faces with one tangent plane (`forms::parting`)
+
+Near `p` a face is the graph, over its tangent plane, of half its second
+form. Two faces that share the plane stand apart by `q(d)·s²/2` along the
+shared normal, out along the unit tangent `d`, with `q` the difference of the
+two second forms. The signs of `q`'s greatest and least value say how:
+
+| Greatest, least | The two faces |
+|---|---|
+| Of one sign | One over the other all round, meeting at `p` alone |
+| One of them zero | Touch along a line, and part to one side of it |
+| Of opposite signs | Cross, along the two lines on which `q` vanishes |
+| Both zero | One to second order, which does not say that they are one |
+
+Only the two values are decided. Neither hangs on the axes that the plane is
+given.
+
+**A zero by form stays one over a box.** The value farther from zero is half
+`q`'s trace and half its spread together, which cancel nothing. The other is
+`q`'s determinant over it. The determinant is expanded over the two faces with
+each bend outside its own products, so a rod's straight ruling makes it zero
+whatever the rod's radius is. As a difference of the trace and the spread it
+would be as wide as the box.
+
+*Not yet*: nothing reads this but its rows. The Boolean's section at a vertex
+[takes it next](../../../../work/boxfinish/a-boolean-at-a-point-where-a-face-touches-itself-refuses-most-operations.md).
+
 ## Lenses and lunes: two sheets over one wedge (`second_order::lenses`)
 
 Two sectors, not both planes, can cover one wedge `W` from `u₀` to `u₁`
