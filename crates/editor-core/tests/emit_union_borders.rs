@@ -3657,8 +3657,7 @@ fn wedge_in_a_rod(degrees: f64) -> Mem {
 fn edges_on_walls(doc: &ProfileDoc, node: RecipeNodeId) -> Vec<(topo::Relation, Vec<NamedCell>)> {
     let ev = run(doc);
     let rows = ev.stand(node).ok().unwrap().coincidences().to_vec();
-    let on_wall =
-        |row: &&editor_core::NamedCoincidence| row.site == topo::DecisionSite::LineOnCurvedFace;
+    let on_wall = |row: &&editor_core::NamedCoincidence| row.site == topo::DecisionSite::LineOnFace;
     let rows = rows.iter().filter(on_wall);
     rows.map(|row| (row.relation, row.cells.clone())).collect()
 }
