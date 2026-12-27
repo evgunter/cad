@@ -209,3 +209,5 @@ PR 11789: arm OO (R2 a second Opus). R1 lane n4, R2 lane h7, local agents.
 PR 11796 (the plane reader answers corners): letter H, tier **dual**, as its tracker row says; logged 2026-12-27T03:21:14Z, before any draw. Frozen head 166c74468d, base main 76b80b8289.
 
 PR 11796: byte 163, 2026-12-27T03:21:30Z. Protocol 1a8bbd3642. Local agents.
+
+PR 11796: arm OF. R1 lane d2, R2 lane q9, local agents.
