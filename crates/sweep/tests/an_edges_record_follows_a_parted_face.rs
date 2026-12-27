@@ -435,7 +435,8 @@ fn an_edge_standing_on_an_edge_that_lies_in_a_face_is_parted_in_every_order() {
 /// parted edges beside its twin, and what is united with it next builds.
 ///
 /// Red where the third edge is read as lying there with nothing decided: two
-/// records, which tier 3′ refuses, and a union on the result that refuses.
+/// records, which tier 3′ refuses, and a union on the result that refuses. The
+/// prism cut after the wedge loses one in the same way.
 #[test]
 fn three_edges_in_a_side_that_share_an_end_are_each_recorded() {
     let unite = |a: &Solid, b: &Solid| try_op(BooleanOp::Union, a, b).unwrap().body;
@@ -450,10 +451,13 @@ fn three_edges_in_a_side_that_share_an_end_are_each_recorded() {
     let on_top = upright((&square((1.0, 0.0), 1.0), 0.0), (1.0, 2.0));
     let both = unite(&cut.body, &on_top);
     assert!((volume(&both) - volume(&cut.body) - 1.0).abs() < 1e-9);
-    // Cut in two steps, the wedge's edge ends on one the first cut parted.
-    let first = try_op(BooleanOp::Subtract, &plate, &prism).unwrap().body;
-    let steps = try_op(BooleanOp::Subtract, &first, &wedge).unwrap();
-    assert!((volume(&steps.body) - volume(&cut.body)).abs() < 1e-9);
+    // Cut in two steps, either way: the second cut's edges end on one that the
+    // first cut parted.
+    for (one, two) in [(&prism, &wedge), (&wedge, &prism)] {
+        let first = try_op(BooleanOp::Subtract, &plate, one).unwrap().body;
+        let steps = try_op(BooleanOp::Subtract, &first, two).unwrap();
+        assert!((volume(&steps.body) - volume(&cut.body)).abs() < 1e-9);
+    }
 }
 
 /// **A record of a vertex on a face that a parting divides goes to the piece it

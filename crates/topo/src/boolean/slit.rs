@@ -846,6 +846,14 @@ fn floors<T: Decide>(
 /// parting made structure when it put the vertex there ([`part_riders`]).
 /// The record that cited them is dropped with it, so a line that ends there
 /// reads them here and not among the records.
+///
+/// An entry says that the decisions put the vertex on the surface, by the
+/// surface's stored key, which every piece of a divided face keeps and which is
+/// never compared by its values. It does not say on whose boundary the vertex
+/// is: two faces that are no pieces of one may lie on one surface, and only a
+/// face's own loops say that the vertex is on them. So an entry is read only
+/// for a vertex of the face's loops ([`end_backing`]). An end that the edge's own
+/// decision put there cites that decision as it stands, and no new one.
 #[derive(Default)]
 struct Settled(Vec<(VertexKey, crate::geometry::SurfaceKey, Cites)>);
 
@@ -895,7 +903,7 @@ fn naming(records: &ContactRecords, x: Cell, y: Cell) -> impl Iterator<Item = &C
 /// `(end, vertex)`) to a vertex itself on the face's loops or on a
 /// vertex-on-face record, or as a vertex of the face's own loops
 /// (`on_loops`), with the decisions that put it there where an earlier
-/// parting did (`settled`).
+/// parting did (`settled`). A vertex off the loops takes nothing from `settled`.
 fn end_backing(
     records: &ContactRecords,
     v: VertexKey,
@@ -909,13 +917,15 @@ fn end_backing(
         .iter()
         .filter(|&&(end, w)| end == v && (on_loops(w) || on_face(w).next().is_some()))
         .flat_map(|&(end, w)| naming(records, Cell::Vertex(end), Cell::Vertex(w)));
+    let own = on_loops(v);
+    let settled = if own { settled } else { &[] };
     let cites = on_face(v)
         .chain(tied)
         .map(|r| &r.cites)
         .chain(settled.iter().copied())
         .flat_map(Cites::iter);
     let cites = Cites::of(cites);
-    (on_loops(v) || cites.is_some(), cites)
+    (own || cites.is_some(), cites)
 }
 
 /// **What decides line `edge` in plane face `face`**, `ends` what decides
@@ -6926,6 +6936,10 @@ mod line_backing_rows {
             Some(put),
             "both ends loop vertices, one put there by a decision"
         );
+        // A vertex of another face's loops on the one surface: what put it there
+        // does not put it on this face. Red where the surface alone answers.
+        let read = end_backing(&ContactRecords::default(), x, f, &[], on_loops, &[&put]);
+        assert_eq!(read, (false, None), "a vertex off this face's loops");
     }
 }
 
