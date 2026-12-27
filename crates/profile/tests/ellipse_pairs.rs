@@ -17,6 +17,10 @@ use profile::{
 
 type Outcome = Result<(), ProfileError>;
 
+/// How deep a lobe beside a corner the reader certifies as the corner's own, in ε
+/// (`run_on_curve` in `geom_brep::curve_face::carrier_distance`).
+const CERTIFIED: f64 = core::f64::consts::FRAC_1_SQRT_2;
+
 /// `lp` with each number stated at `T`. An ellipse whose principal direction
 /// is along x has it exact at every scalar.
 fn stated<T: StoresFoot>(lp: &ProfileLoop<f64>) -> ProfileLoop<T> {
@@ -817,11 +821,11 @@ fn folded(round: bool, leg: Leg, hollow: f64) -> ProfileLoop<f64> {
 /// **A neighbour that folds back, crosses and runs clear is no vertex's
 /// touch, where the hollow between the two is past ε**: on an ellipse's arc
 /// as on a circle's, whichever kind the leg is. A deep one crosses. One in
-/// the band is a touch, or how it meets is not said. One within ε may be the
-/// corner's own; but `seg`'s closed forms name every crossing they read, at
-/// any depth.
+/// the band is a touch, or how it meets is not said. One within [`CERTIFIED`] may
+/// be the corner's own; but `seg`'s closed forms name every crossing they read,
+/// at any depth.
 #[test]
-fn a_neighbour_that_folds_back_across_an_arc_does_not_validate() {
+fn a_neighbour_that_folds_back_across_an_arc_past_the_zero_does_not_validate() {
     let eps = Tol::witness().eps();
     for round in [false, true] {
         for leg in [Leg::Line, Leg::Circle, Leg::Ellipse] {
@@ -836,7 +840,7 @@ fn a_neighbour_that_folds_back_across_an_arc_does_not_validate() {
                             | ProfileError::Escalated { .. })
                     );
                     if got.is_ok() {
-                        assert!(hollow < 1.0 && !closed_forms, "{what}");
+                        assert!(hollow < CERTIFIED && !closed_forms, "{what}");
                         continue;
                     }
                     match said(&got) {
@@ -954,7 +958,7 @@ fn a_crossing_that_closes_a_lobe_within_the_zero_is_the_corners() {
 /// 0.9ε the reader does not certify it so, and the loop never validates, though
 /// it may be left undecided.
 #[test]
-fn a_boxed_corner_hides_no_crossing_past_it() {
+fn a_boxed_corner_hides_no_crossing_but_its_own() {
     let eps = Tol::witness().eps();
     let exact = <Interval as geom_core::Real>::from_f64;
     let host = bow(false);
@@ -991,19 +995,21 @@ fn a_boxed_corner_hides_no_crossing_past_it() {
         }
     }
     assert!(
-        hidden.iter().all(|&(off, _)| off < 0.71),
+        hidden.iter().all(|&(off, _)| off < CERTIFIED),
         "off by, turned by: {hidden:?}"
     );
 }
 
-/// **A crossing past a corner validates only where its lobe is within ε, at every
-/// scalar.** Eight loops at the finest tolerance, each an ellipse's arc from `first`
-/// to a corner up to ε off it, a line to `end`, and a line back. The line crosses the
-/// arc 12 to 6,276 zeros from the corner, and until then the two part by at most what
-/// the corner is off. A box of no width leaves the crossing's distance from the corner
-/// undecided, which is no answer that there is none.
+/// **A crossing past a corner is the corner's own from a corner near its arc, and
+/// refused from one past [`CERTIFIED`] of it, at every scalar.** Eight loops at the
+/// finest tolerance, each an ellipse's arc from `first` to a corner up to 0.23 ε off
+/// the arc as it is run, a line to `end`, and a line back; and each again with its
+/// corner 0.85 ε off the same way. Seven of the lines cross the arc past their
+/// corner, and until then the two part by at most what the corner is off. A box of no
+/// width leaves the crossing's distance from the corner undecided, which is no answer
+/// that there is none.
 #[test]
-fn a_crossing_whose_distance_a_box_leaves_open_does_not_validate() {
+fn a_crossing_whose_distance_a_box_leaves_open_is_the_corners_only_from_near_its_arc() {
     // The corners are off by a share of this ε, so at a coarser one they are
     // other loops.
     if Tol::witness().eps() > 1.4e-12 {
@@ -1068,29 +1074,69 @@ fn a_crossing_whose_distance_a_box_leaves_open_does_not_validate() {
             [-0.8927343895460357, 0.8016234903988287],
         ),
     ];
-    for (first, semi_v, sweep, corner, end) in loops {
+    let eps = Tol::witness().eps();
+    let mut past = 0;
+    for ([a, b], semi_v, sweep, corner, end) in loops {
         let point = |[x, y]: [f64; 2]| p(x, y);
-        let arc = Segment::Ellipse(ellipse((0.0, 0.0), (1.0, semi_v), sweep));
-        let table = [
-            (point(first), arc),
-            (point(corner), Segment::Line),
-            (point(end), Segment::Line),
-        ];
-        // The verdict is the same from either end of the arc.
-        for start in [0, 1] {
-            let mut table = table;
-            table.rotate_left(start);
-            // How far off the ellipse the corner is, to first order.
-            let [x, y] = corner;
-            let rise = x * x + (y / semi_v).powi(2) - 1.0;
-            let off = rise.abs() / (2.0 * x).hypot(2.0 * y / (semi_v * semi_v));
-            for (lane, got) in numeric_lanes(&[RawLoop::new(table)]) {
-                assert!(
-                    got.is_err() || off < 0.71 * Tol::witness().eps(),
-                    "{lane}, from {start}, {first:?}: {off:e} off"
-                );
+        let (first, corner) = (p(a, b), point(corner));
+        // The arc is run through its first vertex. The way out of it at the corner, and
+        // how far out the corner is.
+        let (sin, cos) = (b / semi_v).atan2(a).sin_cos();
+        let q = corner - (first - p(cos, semi_v * sin));
+        let steep = Vec2::new(2.0 * q.x, 2.0 * q.y / (semi_v * semi_v));
+        let off = (q.x * q.x + (q.y / semi_v).powi(2) - 1.0) / steep.norm();
+        assert!(off.abs() < 0.3 * eps, "{first:?}: {off:e}");
+        let moved = steep.normalize() * (0.85 * eps * off.signum() - off);
+        // From there the line still crosses the ellipse ahead of it, or it does not.
+        let (q, way) = (q + moved, point(end) - corner - moved);
+        let level = q.x * q.x + (q.y / semi_v).powi(2) - 1.0;
+        let half = q.x * way.x + q.y * way.y / (semi_v * semi_v);
+        let crosses =
+            half < 0.0 && half * half > level * (way.x * way.x + (way.y / semi_v).powi(2));
+        past += usize::from(crosses);
+        for (corner, sound) in [(corner, true), (corner + moved, !crosses)] {
+            let arc = Segment::Ellipse(ellipse((0.0, 0.0), (1.0, semi_v), sweep));
+            let table = [
+                (first, arc),
+                (corner, Segment::Line),
+                (point(end), Segment::Line),
+            ];
+            // The verdict is the same from either end of the arc.
+            for start in [0, 1] {
+                let mut table = table;
+                table.rotate_left(start);
+                for (lane, got) in numeric_lanes(&[RawLoop::new(table)]) {
+                    let what = format!("{lane}, from {start}, {first:?}: {got:?}");
+                    let open = matches!(got, Err(ProfileError::MeetingUndecided { .. }));
+                    if sound {
+                        assert!(got.is_ok() || (open && lane == "Interval"), "{what}");
+                    } else {
+                        assert!(got.is_err(), "{what}");
+                    }
+                }
             }
         }
+    }
+    assert!(past >= 7, "{past} cross from a corner moved off");
+}
+
+/// **A leg that comes back to its arc within ε of their corner and only touches it is
+/// refused**, as `seg` refuses one from a circle's arc: a circle's arc from a corner
+/// inside the ellipse's, turned out by a share of `√ε`. *Not yet* the corner's own,
+/// though the two part by less than a pair that crosses there does
+/// (`work/ovoid/a-corners-own-crossing-is-refused-by-the-plane-reader.md`).
+///
+/// Red where a touch that the corner's stretch took in is passed as a crossing is.
+#[test]
+fn a_touch_beside_a_corner_is_no_crossing_of_the_corners() {
+    let eps = Tol::witness().eps();
+    for (off, turn) in [(-0.4, -0.2), (-0.4, -0.05), (-0.2, -0.3)] {
+        let lp = from_a_corner_off(false, Leg::Circle, off * eps, turn * eps.sqrt(), 0.5);
+        let got = validate::<f64>(&[lp]);
+        assert!(
+            matches!(got, Err(ProfileError::TangentialContact { .. })),
+            "{off} off, turned {turn}: {got:?}"
+        );
     }
 }
 

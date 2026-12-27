@@ -23,7 +23,16 @@ that nothing crosses, 400,000 drawn a tolerance over arcs of 5 cm to 1 km:
 | 1e-9 | 385 | 0 |
 | 1.37e-12 | 40,445 | 0 |
 
-**What still refuses:**
+**The lobe is measured against the arc as it is run**, which is the stored ellipse moved to
+pass through the arc's start vertex (`placed_ellipse`, `crates/geom-brep/src/mapped.rs`),
+and is the arc that is built. So of a loop whose corner stands up to ε off, one way round
+the corner is the arc's end and stands as far off the arc as it is stored; the other way
+it is the start and stands on it. Such a loop can then validate one way round and refuse
+the other: of 1,411 drawn with a lobe of 1.0 to 1.8 ε against the stored ellipse, 195
+validate from the start and none from the end, the deepest 1.66 ε against the stored arc
+and 0.705 ε against the one that is run (PR 11832's review).
+
+**What still refuses**, by the arc as it is run:
 
 - **A lobe between `ε/√2` and ε.** `run_on_curve`
   (`crates/geom-brep/src/curve_face/carrier_distance.rs`) reads two distances, from a plane
@@ -32,8 +41,9 @@ that nothing crosses, 400,000 drawn a tolerance over arcs of 5 cm to 1 km:
   with a line back over the arc, 2 to 7 in a hundred.
 - **Two ellipse arcs**: `run_on_curve` reads a run along a line or a circle alone.
 - **A touch in the corner's run**, which is `TangentialContact`: two that part by less than ε
-  and come together again without crossing are nearer than two that cross. `seg` refuses it
+  and come together again without crossing are nearer than two that cross. Read from another
+  vertex of the loop the same place can be named a crossing. `seg` refuses it
   of lines and circles too, so the two readers would have to change together.
 
 **Closes when** a corner whose legs part by no more than ε before a crossing or a touch
-validates, for every pair of kinds, and one just past does not.
+validates, for every pair of kinds, and one just past does not, by the arc as it is run.

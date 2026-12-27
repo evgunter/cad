@@ -354,9 +354,11 @@ fn passes_through([host, leg]: [Shape; 2], v: (f64, f64)) -> (f64, f64) {
     worst
 }
 
-/// **What a pass that excuses a shared vertex reads of it off the instance.** It
-/// excuses a pair whose one meeting is at the vertex and took nothing in beside
-/// it (`Meetings::took_in`).
+/// **What a pass that excuses a shared vertex reads of it off the instance**, where it
+/// excuses a pair whose one meeting is at the vertex and took nothing in beside it
+/// (`Meetings::took_in`). Validation's own pass excuses more, a crossing that closes a
+/// lobe within the zero ([`crate::meeting::read`]), which
+/// [`what_an_ellipse_arcs_corner_excuses_has_a_lobe_within_the_zero`] judges.
 ///
 /// - **None that it excuses crosses past the band of the vertex**, however shallow
 ///   the angle and however near the vertex is to its arc, a line's too. The judge is
@@ -877,8 +879,12 @@ impl FromAnEllipse {
         }
     }
 
-    /// How the reader says that the two meet away from their corner.
-    fn read(&self) -> Option<Result<crate::validate::Meeting, crate::seg::PairRefusal>> {
+    /// How the reader says that the two meet away from their corner, which is the
+    /// arc's end, or where `back` its start, the two run the other way.
+    fn read(
+        &self,
+        back: bool,
+    ) -> Option<Result<crate::validate::Meeting, crate::seg::PairRefusal>> {
         let (u, v) = self.semi;
         let pt = |(x, y): (f64, f64)| Point2::new(x, y);
         let start = self.at - self.sweep;
@@ -887,12 +893,16 @@ impl FromAnEllipse {
             principal: geom_core::UnitVec2::exact_x(),
             semi_u: u,
             semi_v: v,
-            sweep: self.sweep,
+            sweep: if back { -self.sweep } else { self.sweep },
         });
         let [corner, far] = self.line.map(pt);
         let from = Point2::new(u * start.cos(), v * start.sin());
         let make = |a, b, s| build_seg::<f64>(a, b, s, Consistency::Decide, band()).ok();
-        let (p, q) = (make(from, corner, arc)?, make(corner, far, Segment::Line)?);
+        let (p, q) = if back {
+            (make(far, corner, Segment::Line)?, make(corner, from, arc)?)
+        } else {
+            (make(from, corner, arc)?, make(corner, far, Segment::Line)?)
+        };
         let shared = [SharedEnds::EndToStart];
         Some(crate::meeting::read(&p, &q, &shared, band()))
     }
@@ -936,8 +946,8 @@ impl FromAnEllipse {
 /// any lean and any size: the corner is stored to its last digit, and that over the
 /// lean puts the root of the two carriers past the band of it.
 ///
-/// Red where a root that the corner's stretch took in is a crossing: at the least ε
-/// one in twenty.
+/// Red where a root that the corner's stretch took in is a crossing, at the least ε one
+/// in twenty, and where one whose kind did not settle is unread.
 #[test]
 fn a_line_that_leaves_an_ellipse_arc_outward_is_no_crossing() {
     use crate::validate::Meeting;
@@ -954,9 +964,14 @@ fn a_line_that_leaves_an_ellipse_arc_outward_is_no_crossing() {
         let lean = rng.log_uniform(1e-7, 1e-2);
         let line = (rng.unit() < 0.5, lean, rng.log_uniform(0.01, 10.0));
         let pair = FromAnEllipse::new(semi, of, 0.0, line);
-        let Some(read) = pair.read() else { continue };
-        let crosses = matches!(read, Ok(Meeting::Crossing | Meeting::Tangency));
-        assert!(!crosses, "{semi:?}, {of:?}, {line:?}: {read:?}");
+        let Some(read) = pair.read(rng.unit() < 0.5) else {
+            continue;
+        };
+        let named = matches!(
+            read,
+            Ok(Meeting::Crossing | Meeting::Tangency) | Err(crate::seg::PairRefusal::Unread(_))
+        );
+        assert!(!named, "{semi:?}, {of:?}, {line:?}: {read:?}");
         clear += usize::from(matches!(read, Ok(Meeting::Clear)));
     }
     assert!(clear > n / 2, "{clear} of {n} clear");
@@ -965,7 +980,8 @@ fn a_line_that_leaves_an_ellipse_arc_outward_is_no_crossing() {
 /// **A crossing beside a corner is the corner's own where the two part by no more than
 /// ε before it, and only there**: a corner up to 0.95 ε off an ellipse arc, and a line
 /// back over the arc, whose first crossing past the band of the corner is up to
-/// thousands of ε from it.
+/// thousands of ε from it. The arc is the one that is run: where it starts at the
+/// corner, it is moved to pass through it.
 #[test]
 fn what_an_ellipse_arcs_corner_excuses_has_a_lobe_within_the_zero() {
     use crate::validate::Meeting;
@@ -985,7 +1001,10 @@ fn what_an_ellipse_arcs_corner_excuses_has_a_lobe_within_the_zero() {
         let lean = if rng.unit() < 0.5 { -turn } else { turn };
         let line = (false, lean, rng.log_uniform(1e-3, 1.0));
         let pair = FromAnEllipse::new(semi, of, off, line);
-        let (Some(read), Some(lobe)) = (pair.read(), pair.lobe()) else {
+        let back = rng.unit() < 0.5;
+        // Moved to the corner, the arc and the line stand as from a corner on it.
+        let run = FromAnEllipse::new(semi, of, if back { 0.0 } else { off }, line);
+        let (Some(read), Some(lobe)) = (pair.read(back), run.lobe()) else {
             continue;
         };
         if matches!(read, Ok(Meeting::Clear)) {
@@ -994,7 +1013,7 @@ fn what_an_ellipse_arcs_corner_excuses_has_a_lobe_within_the_zero() {
             let within = eps + 1e-14;
             assert!(
                 lobe <= within,
-                "{semi:?}, {of:?}, {off:e}, {line:?}: {lobe:e}"
+                "{semi:?}, {of:?}, {off:e}, {line:?}, back {back}: {lobe:e}"
             );
         } else if lobe > 10.0 * eps {
             refused += 1;
