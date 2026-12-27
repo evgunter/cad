@@ -272,9 +272,29 @@ pub struct BooleanBody<T: AtRestPolicy> {
     /// other operand there all the same, so its
     /// [`BooleanNaming::edge_classes`] rows hold at the point.
     pub dissolved: BTreeMap<VertexKey, Point3<T>>,
-    /// **The solids of an operand that the operation joined**: each two of one
-    /// operand, in its keys, that one solid of the result holds faces of.
-    pub joined: Vec<(Operand, [crate::SolidKey; 2])>,
+    /// **The solids of an operand that the operation joined**, once each two.
+    pub joined: Vec<JoinedPieces>,
+}
+
+/// **Two solids of one operand that one solid of the result holds faces of**.
+#[derive(Clone, Debug)]
+pub struct JoinedPieces {
+    /// The operand.
+    pub operand: Operand,
+    /// The two, in its keys.
+    pub solids: [crate::SolidKey; 2],
+    /// Each two faces of theirs that end in one solid and that nothing parts
+    /// there, for [`settles_the_pieces_it_joins`].
+    unparted: Vec<UnpartedFaces>,
+}
+
+/// A face of each of a [`JoinedPieces`]' solids, in their order and the
+/// operand's keys.
+#[derive(Clone, Copy, Debug)]
+struct UnpartedFaces {
+    faces: [FaceKey; 2],
+    /// [`crate::census::UnpartedPair::stated`].
+    stated: bool,
 }
 
 impl<T: AtRestPolicy> BooleanBody<T> {
@@ -1260,7 +1280,101 @@ pub(crate) fn boolean_op_given<T: Decide + Bounds + crate::props::AtRestPolicy>(
     if op == BooleanOp::Union {
         fuses_no_overlap::<T>([a, b], inputs, &result, strategy, tol)?;
     }
+    if let Ok(BooleanResult::Body(out)) = &result {
+        settles_the_pieces_it_joins::<T>([a, b], inputs, &out.joined, strategy, tol)?;
+    }
     result
+}
+
+/// **An op answers for how the pieces it joins meet** (`docs/DESIGN.md`,
+/// `[topology.tiers]`): what the operand left open between two of its solids is
+/// harmless while they are two, and is inside one solid once an op has made one
+/// of them.
+///
+/// Two joined solids are settled by the first of these that says so:
+///
+/// 1. every two faces of theirs in one solid of the result are parted there,
+///    or meet where a tie states it. The op may have taken in the place
+///    that the operand left open;
+/// 2. the operand's own census leaves nothing open between the two. It reads
+///    some pairs apart that the faces' own reading does not;
+/// 3. where the census says no more than that it could not look, a union of
+///    the two alone reads them to meet nowhere
+///    ([`super::solid_pairs::SolidPairs::a_union_reads_apart`]): a rod's end
+///    coped to a rod that it clears.
+///
+/// Each is asked only where the one before does not settle the two, and the
+/// third not where the census names a cell of each: a union of the two finds
+/// what it found.
+///
+/// A finding at a cell of two such faces is open whatever else states that they
+/// meet. One that says only that the two faces were not read is closed by any
+/// tie of theirs. *Not yet*: such a pair may touch again elsewhere
+/// (`work/importgate/two-joined-faces-recorded-at-one-place-may-touch-unsaid-at-another.md`).
+///
+/// # Errors
+///
+/// [`BooleanError::JoinedTouchUnsettled`].
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: reads solid pairs through SolidPairs,
+// no bracket of its own
+fn settles_the_pieces_it_joins<T: Decide + Bounds + crate::props::AtRestPolicy>(
+    operands: [&T::Finished; 2],
+    inputs: &BooleanInputs,
+    joined: &[JoinedPieces],
+    strategy: SweepStrategy,
+    tol: Tol,
+) -> Result<(), BooleanError> {
+    use super::solid_pairs::SolidPairs;
+    use crate::census::LeftOpen;
+    for operand in Operand::BOTH {
+        let asked = |of: &&JoinedPieces| of.operand == operand && !of.unparted.is_empty();
+        let mut asked = joined.iter().filter(asked).peekable();
+        if asked.peek().is_none() {
+            continue;
+        }
+        let body = operands[operand.index()];
+        let records = [&inputs.records_a, &inputs.records_b][operand.index()];
+        let findings = T::census_at_rest(body, crate::FinishedBody::records(body), tol);
+        let mut pairs = None;
+        for pieces in asked {
+            // What is open, a finding at cells of the two faces first.
+            let mut open = None;
+            for finding in &findings {
+                let Some(left) = crate::census::left_open(body, pieces.solids, finding) else {
+                    continue;
+                };
+                let at = |pair: &&UnpartedFaces| match left {
+                    LeftOpen::At(cells) => crate::census::cells_on_faces(body, cells, pair.faces),
+                    LeftOpen::Unread => false,
+                };
+                if let Some(pair) = pieces.unparted.iter().find(at) {
+                    open = Some((finding, pair, true));
+                    break;
+                }
+                let unstated = pieces.unparted.iter().find(|pair| !pair.stated);
+                open = open.or(unstated.map(|pair| (finding, pair, false)));
+            }
+            let Some((finding, pair, at_cells)) = open else {
+                continue;
+            };
+            if !at_cells {
+                let of = match &pairs {
+                    Some(of) => of,
+                    None => pairs.insert(SolidPairs::<T>::of(body, records, strategy, tol)?),
+                };
+                if of.a_union_reads_apart(pieces.solids)? {
+                    continue;
+                }
+            }
+            return Err(BooleanError::JoinedTouchUnsettled {
+                operand,
+                solids: pieces.solids,
+                faces: pair.faces,
+                finding: Box::new(finding.clone()),
+            });
+        }
+    }
+    Ok(())
 }
 
 /// **A `∪` makes one solid of no two solids of an operand that overlap**: the
@@ -1312,8 +1426,8 @@ fn fuses_no_overlap<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 let pairs = (0..solids.len()).flat_map(|j| (0..j).map(move |i| [i, j]));
                 let pairs = pairs.map(|at| at.map(|k| solids[k]));
                 let joined = |pair: &[crate::SolidKey; 2]| {
-                    out.joined.iter().any(|(side, of)| {
-                        *side == operand && of.iter().all(|solid| pair.contains(solid))
+                    out.joined.iter().any(|of| {
+                        of.operand == operand && of.solids.iter().all(|solid| pair.contains(solid))
                     })
                 };
                 let one = |pair: &[crate::SolidKey; 2]| {
@@ -1830,7 +1944,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
     body.sweep_and_close();
     let held = Held::of((&contacts, &coincidences), decls, joined);
     let body = gate(finished, &held, band, tol)?;
-    let joined = held.joined.joined(&body);
+    let joined = held.pieces(&body, band);
     interior_loops?;
     let (graft_vertices, graft_edges, graft_dead_edges, mut graft_faces) = graft_rows(&fin.graft);
     // The naming's face divisions: the cut-ins', then the join's.
@@ -8269,11 +8383,21 @@ impl CameFrom {
     /// Two faces of one operand, of two of its solids, that `x` and `y`
     /// came from.
     fn two_pieces(&self, x: FaceKey, y: FaceKey) -> Option<(Operand, [FaceKey; 2])> {
-        let (xs, ys) = (self.from.get(&x)?, self.from.get(&y)?);
-        xs.iter().find_map(|&(side, solid, f)| {
-            ys.iter()
-                .find(|&&(other, s, _)| other == side && s != solid)
-                .map(|&(_, _, g)| (side, [f, g]))
+        (self.every_two_pieces(x, y).next()).map(|(side, _, faces)| (side, faces))
+    }
+
+    /// Each two faces of one operand, of two of its solids, that `x` and `y`
+    /// came from, with those solids.
+    fn every_two_pieces(
+        &self,
+        x: FaceKey,
+        y: FaceKey,
+    ) -> impl Iterator<Item = (Operand, [crate::SolidKey; 2], [FaceKey; 2])> {
+        let of = |face| self.from.get(&face).into_iter().flatten();
+        of(x).flat_map(move |&(side, solid, f)| {
+            of(y)
+                .filter(move |&&(other, s, _)| other == side && s != solid)
+                .map(move |&(_, s, g)| (side, [solid, s], [f, g]))
         })
     }
 
@@ -8373,11 +8497,7 @@ impl<'a> Held<'a> {
         if self.joined.joined(body).is_empty() {
             return Ok(());
         }
-        let asked = |x: FaceKey, y: FaceKey| {
-            body.solid_of_face(x).is_some()
-                && body.solid_of_face(x) == body.solid_of_face(y)
-                && self.joined.two_pieces(x, y).is_some()
-        };
+        let asked = |x, y| self.joins(body, x, y);
         let Ok(Some(([x, y], found))) = crate::census::joined_rest(body, asked, band, tol) else {
             return Ok(());
         };
@@ -8399,6 +8519,51 @@ impl<'a> Held<'a> {
                 why,
             },
         })
+    }
+
+    /// Whether one solid of `body` holds `x` and `y`, of two pieces of one
+    /// operand.
+    fn joins<T: Real>(&self, body: &Body<T>, x: FaceKey, y: FaceKey) -> bool {
+        let solid = body.solid_of_face(x);
+        solid.is_some() && solid == body.solid_of_face(y) && self.joined.two_pieces(x, y).is_some()
+    }
+
+    /// **The pieces that `body` joins**, each two with the faces of theirs
+    /// that nothing parts in it ([`crate::census::unparted`]).
+    // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
+    // certified face boxes the sweep built; forwards and reads no bracket of its own
+    fn pieces<T: Decide + Bounds + AtRestPolicy>(
+        &self,
+        body: &Body<T>,
+        band: Band,
+    ) -> Vec<JoinedPieces> {
+        let mut joined: Vec<JoinedPieces> = (self.joined.joined(body).into_iter())
+            .map(|(operand, solids)| JoinedPieces {
+                operand,
+                solids,
+                unparted: Vec::new(),
+            })
+            .collect();
+        if joined.is_empty() {
+            return joined;
+        }
+        let asked = |x, y| self.joins(body, x, y);
+        for pair in crate::census::unparted(body, self.contacts, asked, band) {
+            let [x, y] = pair.faces;
+            for (operand, solids, faces) in self.joined.every_two_pieces(x, y) {
+                let of = (joined.iter_mut())
+                    .find(|p| p.operand == operand && solids.iter().all(|s| p.solids.contains(s)));
+                let Some(of) = of else {
+                    unreachable!("two faces of one solid came from two pieces that it joins")
+                };
+                let [f, g] = faces;
+                of.unparted.push(UnpartedFaces {
+                    faces: if solids == of.solids { [f, g] } else { [g, f] },
+                    stated: pair.stated,
+                });
+            }
+        }
+        joined
     }
 
     /// **No shell holds both faces of a carried area record**
@@ -10408,7 +10573,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
             )?;
             let held = Held::of((&contacts, &coincidences), decls, joined);
             let body = gate(body, &held, band, tol)?;
-            let joined = held.joined.joined(&body);
+            let joined = held.pieces(&body, band);
             let FallbackFates {
                 substituted,
                 uncut,
@@ -10785,7 +10950,7 @@ fn finish_fallback<T: Decide + Bounds + AtRestPolicy>(
     let joined = CameFrom::of(decls, [&a_view, &b_view], &desc, (&[], None));
     let held = Held::of((&contacts, &coincidences), decls, joined);
     let body = gate(body, &held, band, tol)?;
-    let joined = held.joined.joined(&body);
+    let joined = held.pieces(&body, band);
     let own = |v: VertexKey| carved.contains(&v).then_some(v);
     let absent = |_: VertexKey| None;
     let kept: [super::discard::InResult<'_>; 2] = match kind {
