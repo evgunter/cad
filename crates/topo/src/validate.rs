@@ -1569,7 +1569,7 @@ pub enum ValidationError {
     /// tighter tolerance decides it.
     JoinUndecidedAtRest {
         /// The join's undecided reading at the vertex.
-        undecided: crate::boolean::JoinUndecided,
+        undecided: crate::JoinUndecided,
     },
     /// Tier 3, check 12 (`docs/DESIGN.md`, maximal faces; Ev's PR 7891
     /// ruling): a body at rest holds a **mergeable face pair** — two
@@ -6054,10 +6054,10 @@ impl ValidationError {
                 Some(diag) => write!(
                     f,
                     "{} is undecided ({}){}",
-                    crate::boolean::JOIN_SUBJECT,
+                    crate::JOIN_SUBJECT,
                     diag.payload(),
                     ended(at.map(|at| diag.ending_noted(
-                        crate::boolean::JOIN_LEVER,
+                        crate::JOIN_LEVER,
                         geom_brep::recourse::unreadable_margin_note(at)
                     )))
                 ),
@@ -6067,7 +6067,7 @@ impl ValidationError {
                     f,
                     "{}",
                     read_at(
-                        &crate::boolean::JoinRefusal::Undecided(undecided.clone()),
+                        &crate::JoinRefusal::Undecided(undecided.clone()),
                         // reads-at: build — a join refusal nested in a finding is the Boolean's, at
                         // a build
                         geom_brep::recourse::at_build(at)
@@ -11147,7 +11147,7 @@ pub(crate) fn joinable_at_rest_errors<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     band: Band,
 ) -> Vec<ValidationError> {
-    crate::boolean::joinable_at_rest(body, band)
+    crate::edge_join::joinable_at_rest(body, band)
         .into_iter()
         .map(|reading| match reading {
             Ok(vertex) => ValidationError::JoinableVertexAtRest { vertex },
@@ -23246,7 +23246,7 @@ mod tests {
 
         // The other two lanes compose from their own vocabularies.
         // The `what` is one of production's own, copied from
-        // `boolean/contact_verify.rs`'s Rest-ladder arm rather than
+        // `contact_verify.rs`'s Rest-ladder arm rather than
         // invented, so a reader grepping the string finds the site
         // that emits it.
         let contact = says(CensusUnsupportedCause::ContactLane(
