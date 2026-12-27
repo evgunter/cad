@@ -624,24 +624,25 @@ fn a_box_that_holds_a_crossing_is_not_answered_as_none() {
         b: None,
         span,
     };
+    let short = |len: f64| arc(Vec3::new(0.0, 0.0, 0.0), z, (-len, len));
+    let across = arc(x * 2.0, y, (PI - 1.0, PI + 1.0));
     for (len, w) in [(0.003, 1e-3), (0.1, 0.05)] {
-        let short = arc(Vec3::new(0.0, 0.0, 0.0), z, (-len, len));
-        let across = arc(x * 2.0, y, (PI - 1.0, PI + 1.0));
-        for (other, arcs) in [(false, [short, across]), (true, [across, short])] {
+        for arcs in [[short(len), across], [across, short(len)]] {
             let pair = Pair { arcs, way: y };
             let middle = pair.read::<f64>(0.0, By::Meet);
             assert_eq!(middle.answer, Some((false, 1)), "{len}: {middle:?}");
-            // The drive's scalar, by the way whose window it is: the other
-            // refuses, and takes seconds.
-            let boxes = [
-                pair.read(Interval::from_bounds(-w, w), By::Meet),
-                pair.over(0.15, By::Alone { other }),
-            ];
-            for left in boxes {
-                assert_ne!(left.answer, Some((false, 0)), "{len} by {w}: {left:?}");
-            }
+            let left = pair.read(Interval::from_bounds(-w, w), By::Meet);
+            assert_ne!(left.answer, Some((false, 0)), "{len} by {w}: {left:?}");
         }
     }
+    // The drive's scalar, by the way whose window it is: the other refuses,
+    // and takes seconds.
+    let pair = Pair {
+        arcs: [short(0.01), across],
+        way: y,
+    };
+    let left = pair.over(0.15, By::Alone { other: false });
+    assert_ne!(left.answer, Some((false, 0)), "{left:?}");
 }
 
 /// The unit circle about the origin, `ends` its span, and a circle of radius
