@@ -155,7 +155,10 @@ fn torus_patch<T: Decide>(
     l
 }
 
-fn measure<T: Decide + Mid + geom_brep::props::EdgeRule>(s: &Surface<T>, loops: &[&[LoopEdge<T>]]) -> Result<f64, PropsError> {
+fn measure<T: Decide + Mid + geom_brep::props::EdgeRule>(
+    s: &Surface<T>,
+    loops: &[&[LoopEdge<T>]],
+) -> Result<f64, PropsError> {
     curved_face_loops(s, loops, geom_brep::FaceSense::ALONG, band()).map(|c| c.area.mid())
 }
 
@@ -361,7 +364,12 @@ const PINS: &[(&str, &str, Pin)] = &[
 /// `pinned` selects names a wall it read, so a wall that starts to
 /// measure turns its pin red as surely as one that starts to refuse.
 fn ladder(arcs: &[usize], bands: bool, pinned: impl Fn(&str) -> bool) {
-    fn rows<T: Decide + Mid + geom_brep::props::EdgeRule>(arcs: &[usize], bands: bool, scalar: &str, seen: &mut Vec<String>) {
+    fn rows<T: Decide + Mid + geom_brep::props::EdgeRule>(
+        arcs: &[usize],
+        bands: bool,
+        scalar: &str,
+        seen: &mut Vec<String>,
+    ) {
         let mut check = |got: Result<f64, PropsError>, want: f64, what: String| {
             let pin = (eps() <= test_utils::least_eps())
                 .then(|| PINS.iter().find(|(w, s, _)| *w == what && *s == scalar))

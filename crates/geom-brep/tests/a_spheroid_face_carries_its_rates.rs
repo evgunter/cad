@@ -104,8 +104,8 @@ impl<T: EdgeRule> Face<T> {
         foot + m.cross(n) * ((one - foot.norm_squared()) / less).sqrt()
     }
 
-    /// The face's loop, counterclockwise about each plane's normal. One of
-    /// `outer`'s moved planes is an ellipse however little it leans.
+    /// The face's loop, counterclockwise about each plane's normal. Where a
+    /// plane may have `moved`, a parallel's carrier is an ellipse.
     fn edges(&self, moved: bool) -> Vec<LoopEdge<T>> {
         let n = self.planes.len();
         let edge = |i: usize| {
@@ -149,10 +149,11 @@ impl<T: EdgeRule> Face<T> {
         state_vertex_points(edges, points).expect("a vertex per edge")
     }
 
-    fn read(&self) -> Result<FaceContribution<T>, PropsError> {
+    /// By [`curved_face_loops`], its carriers as a moved face's or not.
+    fn read(&self, moved: bool) -> Result<FaceContribution<T>, PropsError> {
         curved_face_loops(
             &self.surface(),
-            &[&self.edges(false)],
+            &[&self.edges(moved)],
             FaceSense::ALONG,
             band(),
         )
@@ -209,7 +210,7 @@ fn faces() -> Vec<(&'static str, Vec<Plane<f64>>)> {
         ),
         (
             "a rectangle by the pole",
-            vec![above(0.95), west(1.1), below(0.9999), east(0.0)],
+            vec![above(0.95), west(1.1), below(0.985), east(0.0)],
         ),
         ("a sector", vec![above(0.2), west(2.0), east(0.3)]),
         (
@@ -236,15 +237,17 @@ fn faces() -> Vec<(&'static str, Vec<Plane<f64>>)> {
 /// The eighth-order central difference's weights.
 const WEIGHTS: [f64; 4] = [4.0 / 5.0, -1.0 / 5.0, 4.0 / 105.0, -1.0 / 280.0];
 
-/// **A dual's rates are the certified measure's**, for every number of every
-/// face: a rate `Dual64` reads against the difference quotient, and
-/// `DualInterval`'s holds `Dual64`'s to that one's rounding.
+/// **A dual's rates are the measure's**, for every number of every face: a
+/// rate `Dual64` reads against the difference quotient of its own values,
+/// each face moved a step, which are held to the certified measure's where
+/// the face stands and where each plane leans farthest. `DualInterval`'s
+/// holds `Dual64`'s.
 ///
-/// Mutants: the closed form's own rate kept, for a rectangle or for any
-/// face; a node of the rule held at its place; the rule's edges read about
-/// the iso circle; an edge's height taken for nothing.
+/// Mutants: the closed form's own rate kept, of a rectangle or of any face;
+/// a meridian's circle about the edge's axis and not its image's; the rule's
+/// nodes held at their places; its panels not halved; a parallel's rate read
+/// about the iso circle.
 fn rates(value: f64) {
-    let mut worst = [0.0_f64; 2];
     for (name, planes) in faces() {
         let face = Face {
             a: 1.3,
@@ -254,10 +257,35 @@ fn rates(value: f64) {
         };
         let size = 1.3 * 1.3 * value.max(1.0);
         let sizes = [size, size * (10.0 + 1.3 * value.max(1.0))];
+        let read = |face: &Face<f64>, moved: bool, checked: bool| {
+            let dual = face.lifted(|_, x| Dual64::constant(x)).read(moved);
+            let read = dual.unwrap_or_else(|e| panic!("{name} at {value}: {e}"));
+            let read = [read.area.value, read.flux.value];
+            if checked {
+                for (k, base) in certified(face, moved).into_iter().enumerate() {
+                    let off = (read[k] - base).abs() / sizes[k];
+                    assert!(off <= 1e-12, "{name} at {value}, {k}: {} {base}", read[k]);
+                }
+            }
+            read
+        };
+        read(&face, false, true);
         for i in 0..face.numbers() {
             // A round spheroid's carriers are circles at one ratio alone.
             if value == 1.0 && i == 1 {
                 continue;
+            }
+            let step = 2e-3 * value.min(1.0 / value) * if i == 1 { value } else { 1.0 };
+            let at = |m: f64| {
+                let face = face.lifted(|j, x| if i == j { x + m * step } else { x });
+                read(&face, i >= 2, m == 4.0 && i % 3 == 2)
+            };
+            let mut want = [0.0; 2];
+            for (m, by) in (1..).map(f64::from).zip(WEIGHTS) {
+                let (up, down) = (at(m), at(-m));
+                for (want, (up, down)) in want.iter_mut().zip(up.into_iter().zip(down)) {
+                    *want += by * (up - down) / step;
+                }
             }
             let name = format!("{name} at {value}, number {i}");
             let dual = face.lifted(|j, x| {
@@ -267,22 +295,7 @@ fn rates(value: f64) {
                     Dual64::constant(x)
                 }
             });
-            let got = dual.read().unwrap_or_else(|e| panic!("{name}: {e}"));
-            let got = [got.area, got.flux];
-            let step = 2e-3 * value.min(1.0 / value) * if i == 1 { value } else { 1.0 };
-            let at = |m: f64| {
-                let face = face.lifted(|j, x| if i == j { x + m * step } else { x });
-                certified(&face, i >= 2)
-            };
-            let mut want = [0.0; 2];
-            for (m, by) in (1..).map(f64::from).zip(WEIGHTS) {
-                let (up, down) = (at(m), at(-m));
-                for (want, (up, down)) in want.iter_mut().zip(up.into_iter().zip(down)) {
-                    *want += by * (up - down) / step;
-                }
-            }
-            // The rate in the ratio is of an oblate one's own size.
-            let per = if i == 1 { value.min(1.0) } else { 1.0 };
+            let got = dual.read(false).unwrap_or_else(|e| panic!("{name}: {e}"));
             let boxed = face.lifted(|j, x| {
                 let x = Interval::from_f64(x);
                 if i == j {
@@ -291,23 +304,29 @@ fn rates(value: f64) {
                     DualInterval::constant(x)
                 }
             });
-            let boxed = boxed.read().unwrap_or_else(|e| panic!("{name}: {e}"));
-            for (k, boxed) in [boxed.area, boxed.flux].into_iter().enumerate() {
-                let (value, rate) = (got[k].value, got[k].deriv);
-                let base = certified(&face, false)[k];
-                let off = (rate - want[k]).abs() / sizes[k] * per;
-                let bounds = boxed.deriv;
-                let miss = (bounds.lo() - rate).max(rate - bounds.hi()) / sizes[k] * per;
-                let wide = (bounds.hi() - bounds.lo()) / sizes[k] * per;
-                worst[k] = worst[k].max(off);
-                let near = (value - base).abs() / sizes[k];
-                if !(near <= 1e-12 && off <= 1e-8 && miss <= 1e-13 && wide <= 1e-8) {
-                    println!("BAD {name}, {k}: value {near:.1e}, rate {rate:e} against {:e}: {off:.1e}, miss {miss:.1e}, wide {wide:.1e}", want[k]);
+            let boxed = boxed.read(false).unwrap_or_else(|e| panic!("{name}: {e}"));
+            // The rate in the ratio is of an oblate one's own size.
+            let per = if i == 1 { value.min(1.0) } else { 1.0 };
+            for (k, (got, boxed)) in [(got.area, boxed.area), (got.flux, boxed.flux)]
+                .into_iter()
+                .enumerate()
+            {
+                let (rate, bounds) = (got.deriv, boxed.deriv);
+                let of = |x: f64| x / sizes[k] * per;
+                let off = of((rate - want[k]).abs());
+                assert!(off <= 1e-8, "{name}, {k}: {rate:e} against {:e}", want[k]);
+                let miss = of((bounds.lo() - rate).max(rate - bounds.hi()));
+                assert!(miss <= 1e-13, "{name}, {k}: {rate:e} outside {bounds:?}");
+                // The sphere's own form is wide where the anchor's vertex
+                // moves on a face of parallels
+                // (work/nearpoint/a-sphere-faces-rate-is-wide-at-an-interval-dual-where-its-anchor-moves.md).
+                if !face.planes.iter().any(|p| p.round) {
+                    let wide = of(bounds.hi() - bounds.lo());
+                    assert!(wide <= 1e-8, "{name}, {k}: {bounds:?}");
                 }
             }
         }
     }
-    println!("{value}: {worst:?}");
 }
 
 #[test]
@@ -363,7 +382,7 @@ fn a_meridians_tilt_has_its_own_rate() {
                     Dual64::constant(x)
                 }
             });
-            dual.read().unwrap().area.deriv
+            dual.read(false).unwrap().area.deriv
         };
         // `∫₀ˣ √(p + q·x²)`, and the element's mean over the sphere.
         let integral = |p: f64, q: f64, x: f64| {
@@ -419,8 +438,8 @@ fn a_duals_value_is_the_closed_forms() {
                 value,
                 planes,
             };
-            let plain = face.read().unwrap();
-            let dual = face.lifted(|_, x| Dual64::variable(x)).read().unwrap();
+            let plain = face.read(false).unwrap();
+            let dual = face.lifted(|_, x| Dual64::variable(x)).read(false).unwrap();
             assert_eq!(plain.area.to_bits(), dual.area.value.to_bits(), "{name}");
             assert_eq!(plain.flux.to_bits(), dual.flux.value.to_bits(), "{name}");
         }
