@@ -33,6 +33,11 @@ fn band() -> Band {
     Band::linear(tol()).unwrap()
 }
 
+/// A length in the middle of the band.
+fn in_band() -> f64 {
+    0.5 * (band().zero() + band().escalate())
+}
+
 /// The solid under the steps: it drops at `x = 1` and rises at `x = 2`.
 fn stepped() -> Body<f64> {
     let profile = [
@@ -77,8 +82,8 @@ fn edge_at(body: &Body<f64>, x: f64) -> EdgeKey {
 fn a_line_reads_each_side_and_keeps_one_in_band() {
     let body = stepped();
     let indexed = Indexed::fresh(&body, band());
-    // Off the top by three times the zero over the edge's metre: in band.
-    let off = 3.0 * tol().eps();
+    // Off the top by this over the edge's metre: in band.
+    let off = in_band();
     let left = Vec3::new(-1.0, 0.0, 0.0);
     let right = -left;
     let up = Vec3::new(0.0, 0.0, 1.0);
@@ -171,11 +176,12 @@ fn creased<T: Decide + crate::props::AtRestPolicy>(slope: T, slotted: bool) -> B
 }
 
 /// **Two faces that read apart about an edge whose convexity is in band leave
-/// the line open**: a direction between the two of a crease of three times the
-/// zero, on an arm long enough to part it from each.
+/// the line open**: a direction between the two of a crease in
+/// band, on an arm long enough to part it from each.
 #[test]
 fn a_crease_in_band_leaves_a_direction_between_its_faces_open() {
-    let bend = 3.0 * tol().eps();
+    // The crease is read on an arm of two to three metres here.
+    let bend = in_band() / 2.5;
     let body = creased(bend, false);
     let indexed = Indexed::fresh(&body, band());
     let q = Point3::new(2.0, 0.5, 1.0);
@@ -250,20 +256,19 @@ fn beside_the_crease<T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// one that answers settles it.
 #[test]
 fn a_line_in_band_keeps_the_question_open() {
-    let bend = 3.0 * tol().eps();
+    let bend = in_band();
     assert_eq!(beside_the_crease(bend, false), None);
     assert_eq!(beside_the_crease(0.0, false), Some(None));
     assert_eq!(beside_the_crease(bend, true), Some(Some(Strict::Out)));
 }
 
-/// **A box in which one line is open while another answers takes the record of
-/// each member whole**: the crease's bend runs from none past the band, so the
-/// line at it is open over the box, along at one member and in band at
-/// another, and the slot answers at each.
+/// **One line open while another answers.** At a point the answer stands, and
+/// the open line leaves nothing on the record. Over a box the open line may
+/// answer otherwise at a member, so the question stays open, and the box is
+/// split. A box over which the line reads one thing, past the band or within
+/// its zero, takes the record of each member whole.
 #[test]
-fn a_line_open_over_a_box_beside_one_that_answers_leaves_no_record() {
-    let top = 20.0 * band().escalate();
-    let half = 0.5 * top;
+fn a_line_open_beside_one_that_answers_is_open_over_a_box_and_not_at_a_point() {
     let recorded = |read: &dyn Fn() -> Option<Option<Strict>>| {
         let (side, run) = geom_core::k_stats::detached(read);
         let recorded = run.recorded();
@@ -275,8 +280,7 @@ fn a_line_open_over_a_box_beside_one_that_answers_leaves_no_record() {
         max_terms: 256,
         max_degree: 32,
     };
-    let bend = |p| Sym::<Interval>::from_f64(half) + p;
-    let over = |slotted| {
+    let over = |middle: f64, half: f64| {
         geom_core::sym::with_session(budget, || {
             let p = Sym::param_over(
                 ParamSymbol::new(test_utils::symbol_id("beside_edges_rows")),
@@ -284,18 +288,24 @@ fn a_line_open_over_a_box_beside_one_that_answers_leaves_no_record() {
                 -half,
                 half,
             );
-            recorded(&|| beside_the_crease(bend(p.clone()), slotted))
+            let bend = Sym::<Interval>::from_f64(middle) + p;
+            recorded(&|| beside_the_crease(bend.clone(), true))
         })
         .0
     };
-    assert_eq!(over(false).0, None, "the line at the crease is open");
-    let boxed = over(true);
-    assert_eq!((boxed.0, boxed.2), (Some(Some(Strict::Out)), 0));
-    for bend in [0.0, 3.0 * tol().eps(), top] {
-        assert_eq!(
-            recorded(&|| beside_the_crease(bend, true)),
-            boxed,
-            "at {bend:e}"
-        );
+    let member = |bend: f64| recorded(&|| beside_the_crease(bend, true));
+    let past = 20.0 * band().escalate();
+    let zero = 0.5 * tol().eps();
+    let out = member(0.0);
+    assert_eq!((out.0, out.2), (Some(Some(Strict::Out)), 0));
+    for bend in [zero, in_band(), past, 3.0 * past] {
+        assert_eq!(member(bend), out, "at {bend:e}");
     }
+    assert_eq!(
+        over(0.5 * past, 0.5 * past).0,
+        None,
+        "from none past the band"
+    );
+    assert_eq!(over(0.0, zero), out, "within the zero");
+    assert_eq!(over(2.0 * past, past), out, "past the band");
 }
