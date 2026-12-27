@@ -254,6 +254,78 @@ impl OverlapRefusal {
         }
     }
 
+    /// Whether this is a margin in band, which the tolerance cannot decide and
+    /// whose text ends in its own way out.
+    #[must_use]
+    pub fn in_band(&self) -> bool {
+        matches!(self.refusal(), Ok(geom_core::ladder::Refusal::Margin(_)))
+    }
+
+    /// **A margin in band, as a reader of the two regions says it**: what is
+    /// undecided of the one and the other, the margin, and the way out in terms
+    /// of what the user can move, read at `at`. The reader names the two in
+    /// front of it. `None` for every reason that is not one
+    /// ([`Self::in_band`]).
+    ///
+    /// Its `Display` names the reading that stopped, for a caller of the door.
+    #[must_use]
+    pub fn undecided(&self, at: impl Into<geom_brep::recourse::ReadAt>) -> Option<String> {
+        use crate::contain::{ContainDecision, ContainError, placement_ending, placement_subject};
+        use crate::containment::{LoopDecision, placement_sized};
+        use geom_brep::recourse::{End, RefusedArm, SizedPass, read_at};
+        const MOVE: &str = "move one of the solids so that the outlines clearly part or coincide";
+        let Ok(geom_core::ladder::Refusal::Margin(_)) = self.refusal() else {
+            return None;
+        };
+        let at = at.into();
+        let apart = |arm: RefusedArm<'_>| {
+            End::Sized(placement_sized(MOVE, "distance", SizedPass::AnySign), arm).render(at)
+        };
+        Some(match self {
+            Self::Placement(ContainError::Escalated {
+                decision,
+                escalation,
+                diag,
+            }) => match decision {
+                Some(ContainDecision::Loop(LoopDecision::Boundary)) => diag
+                    .undecided(
+                        "whether a stretch of the one's outline lies on the other's",
+                        apart(escalation.arm(diag)),
+                    )
+                    .to_string(),
+                _ => diag
+                    .undecided(
+                        placement_subject(*decision),
+                        placement_ending(*decision, *escalation, diag, at),
+                    )
+                    .to_string(),
+            },
+            Self::Placement(ContainError::Curved(e)) => read_at(e, Some(at)).to_string(),
+            Self::Meeting(BoundaryRefusal::Escalated(diag)) => diag
+                .undecided(
+                    "whether a corner of the one lies on an edge of the other",
+                    apart(RefusedArm::Undecided(diag)),
+                )
+                .to_string(),
+            Self::Meeting(BoundaryRefusal::Met(
+                MeetKind::Escalated(diag) | MeetKind::Touch(diag),
+            )) => diag
+                .undecided(
+                    "whether an edge of the one meets an edge of the other",
+                    apart(RefusedArm::Undecided(diag)),
+                )
+                .to_string(),
+            Self::Normal(NormalAtError::Escalated { diag, .. }) => diag
+                .undecided(
+                    "which way a face points at its edge",
+                    diag.ending(geom_core::COINCIDENCE_RECOURSE),
+                )
+                .to_string(),
+            Self::Boundary(e) | Self::Corner(e) => read_at(e.as_ref(), Some(at)).to_string(),
+            _ => self.render(at),
+        })
+    }
+
     fn write(
         &self,
         f: &mut core::fmt::Formatter<'_>,

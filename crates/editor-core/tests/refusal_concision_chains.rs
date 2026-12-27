@@ -504,6 +504,13 @@ mod payloads {
         }
     }
 
+    /// Whether two regions of one carrier meet, open where an edge of the one
+    /// meets the other's boundary: the door's longest sentence in band.
+    pub(super) fn undecided_overlap() -> topo::OverlapRefusal {
+        use geom_brep::{curve_face::BoundaryRefusal, curve_pair::MeetKind};
+        topo::OverlapRefusal::Meeting(BoundaryRefusal::Met(MeetKind::Escalated(diag())))
+    }
+
     /// A loop whose turn is not read, its two edges [`diag`] apart.
     pub(super) fn loop_turn() -> topo::LoopTurnUnread {
         topo::LoopTurnUnread::fixture(diag())
@@ -6694,6 +6701,22 @@ fn editor_payloads() -> Vec<(String, NodeErrorKind)> {
         (
             "LostRegionsUnread",
             NamingError::LostRegionsUnread(topo::OverlapRefusal::OppositeSenses),
+        ),
+        // Each again where a margin in band is the reason, which speaks its own
+        // sentence.
+        (
+            "HoldingsUnread(InBand)",
+            NamingError::HoldingsUnread {
+                face: None,
+                refusal: topo::HeldRefusal::Overlap {
+                    member_face: (1, topo::FaceKey::default()),
+                    refusal: undecided_overlap(),
+                },
+            },
+        ),
+        (
+            "LostRegionsUnread(InBand)",
+            NamingError::LostRegionsUnread(undecided_overlap()),
         ),
         (
             "WayInZeroBand",
