@@ -1113,7 +1113,9 @@ fn a_diameter_is_read_off_a_round_face_or_a_circular_edge() {
     assert_eq!(MeasureVerb::Diameter.admitted(), "a face or an edge");
     let refused = editor_core::measure(
         &doc,
-        &[MeasurePrimitive::Diameter { of: body.into() }],
+        &[MeasurePrimitive::Diameter {
+            of: editor_core::Operand::from(body),
+        }],
         Tol::witness(),
     );
     assert!(matches!(
