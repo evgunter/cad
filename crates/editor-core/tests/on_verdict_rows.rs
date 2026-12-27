@@ -407,14 +407,12 @@ fn a_surface_covered_one_way_is_not_on_the_other() {
     assert_answers(&eval(&r.doc), &rows);
 }
 
-/// **A solid beside faces on its own planes that only touch it refuses**: X
-/// met with its union with a clasp that touches it along two of its upright
-/// edges. That union holds X's shell unchanged, and each of its faces is one
-/// plane with a face of the clasp's too. The refusal names no face pair, and
-/// the kernel's refusal crosses as it is
-/// (`work/boxfinish/a-body-met-with-itself-refuses-coincident-shell-where-two-of-its-faces-only-touch.md`).
+/// **A solid beside faces on its own planes that only touch it lies on its
+/// twin**: X met with its union with a clasp that touches it along two of its
+/// upright edges. That union holds X's shell unchanged, and each of its faces
+/// is one plane with a face of the clasp's too, which covers none of it.
 #[test]
-fn a_surface_beside_faces_that_only_touch_it_refuses_coincident_shell() {
+fn a_surface_beside_faces_that_only_touch_it_lies_on_its_twin() {
     let mut r = Recorder::new();
     let x = block(&mut r, (0.0, 1.0), (0.0, 1.0), 1.0);
     let mut clasp = block_on(&mut r, x, (-1.0, 3.0), (-2.0, 2.0), 0.0, 1.0);
@@ -423,8 +421,35 @@ fn a_surface_beside_faces_that_only_touch_it_refuses_coincident_shell() {
         clasp = boolean(&mut r, BooleanOp::Subtract, clasp, tool);
     }
     let clasped = boolean(&mut r, BooleanOp::Union, clasp, x);
-    let joined = boolean(&mut r, BooleanOp::Union, x, clasped);
-    let ev = eval(&r.doc);
+    let rows = [
+        ("X ∪ clasped", BooleanOp::Union, x, clasped, Some((10.0, 2))),
+        (
+            "clasped ∩ X",
+            BooleanOp::Intersect,
+            clasped,
+            x,
+            Some((1.0, 1)),
+        ),
+        ("X − clasped", BooleanOp::Subtract, x, clasped, None),
+    ]
+    .map(|(label, op, a, b, want)| (label.to_owned(), boolean(&mut r, op, a, b), want));
+    assert_answers(&eval(&r.doc), &rows);
+}
+
+/// **A solid that leaves the other's surface tangent to it refuses**: a turned
+/// plate and the plate with a groove whose rims are rounded over. The refusal
+/// names no face pair, and the kernel's refusal crosses as it is
+/// (`work/boxfinish/a-shell-that-leaves-the-other-boundary-tangent-to-it-refuses-coincident-shell.md`).
+#[test]
+fn a_surface_that_leaves_the_others_tangent_refuses_coincident_shell() {
+    let doc = ProfileDoc::empty_derived("on-verdict-tangent", Tol::witness());
+    let (doc, [plate, grooved]) = crate::fixture::turned_plates(doc, 1.0);
+    let read = |body: RecipeNodeId| crate::fixture::body_read(&doc, body.into());
+    let (onto, body) = (read(plate), read(grooved));
+    let (doc, grooved) = crate::fixture::slid(doc.clone(), onto.clone(), body, [0.0; 3]);
+    let members = editor_core::Bodies::spelled(vec![onto.into(), grooved.into()]);
+    let (doc, joined) = crate::fixture::insert(doc, Node::Union { members });
+    let ev = eval(&doc);
     assert!(
         matches!(
             error_of(&ev, joined),

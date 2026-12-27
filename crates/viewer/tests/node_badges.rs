@@ -1182,54 +1182,15 @@ fn read_by_is_the_inverse_of_reads_over_the_corpus() {
 /// the selection's words read the landed document, not the run.
 #[test]
 fn a_held_pick_on_a_node_an_undo_took_away_reads_as_gone() {
-    use pncad::document::{Bodies, BodyRead, Doc, Node, NodeStanding, Operand};
+    use pncad::document::{Doc, Node, NodeStanding, Operand};
     use pncad::select::Resolution;
     use viewer::session::{BooleanSpec, FaceSelection, Selection};
 
     let tol = Tol::witness();
-    let block = |doc: &Doc<pncad::document::ProfileProgram>, [w, h]: [f64; 2], depth: f64| {
-        let (doc, profile) = common::inserted(doc, common::rectangle([0.0, 0.0], w, h), tol);
-        common::inserted(
-            &doc,
-            Node::Extrude {
-                profile: profile.into(),
-                distance: common::len(depth),
-                slide: pncad::document::straight(),
-            },
-            tol,
-        )
-    };
     let doc = Doc::empty_derived("vnews-undone-stand-in", tol);
-    let (doc, plain) = block(&doc, [0.02, 0.02], 0.02);
-    // The block with a clasp that touches it along two upright edges, which
-    // refuses the block drawn again
-    // (`work/boxfinish/a-body-met-with-itself-refuses-coincident-shell-where-two-of-its-faces-only-touch.md`).
-    let at = |doc, w, by: [f64; 2]| {
-        let (doc, raw) = block(&doc, [w, w], 0.02);
-        crate::fixture::slid(doc, plain, raw, [by[0], by[1], 0.0])
-    };
-    let (mut doc, mut clasp) = at(doc, 0.08, [-0.02, -0.04]);
-    for (w, by) in [(0.06, [-0.04, 0.0]), (0.04, [0.0, -0.02])] {
-        let tool;
-        (doc, tool) = at(doc, w, by);
-        (doc, clasp) = common::inserted(
-            &doc,
-            Node::Subtract {
-                from: clasp.into(),
-                tool: Bodies::spelled(vec![BodyRead::plain(Operand::from(tool))]),
-            },
-            tol,
-        );
-    }
-    let members = [clasp, plain].map(|m| BodyRead::plain(Operand::from(m)));
-    let (doc, kept) = common::inserted(
-        &doc,
-        Node::Union {
-            members: Bodies::spelled(members.to_vec()),
-        },
-        tol,
-    );
-    let (doc, other) = block(&doc, [0.02, 0.02], 0.02);
+    // The grooved plate refuses the plate as its tool, on the plate's shell.
+    let (doc, [other, kept]) = crate::fixture::turned_plates(doc, 0.02);
+    let [other, kept] = [other, kept].map(|body| Operand::output(body, 0));
     let mut session = common::inline_without_door(doc, tol);
     session.pump();
     let combine = common::named(

@@ -2447,6 +2447,55 @@ pub fn revolve_about(
     }
 }
 
+/// **A plate turned about `y`, `s` in radius and in height, and the plate with
+/// a groove in its top whose two rims are rounded over**: the document and the
+/// two revolves. The plate's top leaves the grooved one's boundary tangent to
+/// it, so no point or line of the plate says its side, and a boolean of the
+/// two that asks the plate's shell refuses `CoincidentShell` on it
+/// (`work/boxfinish/a-shell-that-leaves-the-other-boundary-tangent-to-it-refuses-coincident-shell.md`).
+pub fn turned_plates(mut doc: ProfileDoc, s: f64) -> (ProfileDoc, [RecipeNodeId; 2]) {
+    use profile::{ArcData, Step, Target};
+    let at = |x: f64, y: f64| Target::Point(geom_core::Point2::new(s * x, s * y));
+    let line = |x, y| Step::LineTo(at(x, y));
+    // A quarter turn's bulge.
+    let b = core::f64::consts::FRAC_PI_8.tan();
+    let round = |x, y| {
+        Step::ArcTo(ArcData::Bulge {
+            target: at(x, y),
+            b,
+        })
+    };
+    let start = || Step::Start(geom_core::Point2::new(0.0, 0.0));
+    let plate = vec![start(), line(1.0, 0.0), line(1.0, 1.0), line(0.0, 1.0)];
+    let grooved = vec![
+        start(),
+        line(1.0, 0.0),
+        line(1.0, 1.0),
+        line(0.7, 1.0),
+        round(0.6, 0.9),
+        line(0.6, 0.8),
+        line(0.4, 0.8),
+        line(0.4, 0.9),
+        round(0.3, 1.0),
+        line(0.0, 1.0),
+    ];
+    let made = [plate, grooved].map(|mut steps| {
+        steps.push(Step::LineTo(Target::Start));
+        let outline = LoopProgram::from_recorded(&steps).expect("the outline lifts");
+        let profile = ProfileProgram {
+            loops: vec![outline.into()],
+            ids: Vec::new(),
+            on: None,
+        };
+        let (next, profile) = insert(doc.clone(), Node::Profile(profile));
+        let full = ang(core::f64::consts::TAU);
+        let (next, turned) = insert(next, revolve_about(profile, (0.0, 0.0), along_y(), full));
+        doc = next;
+        turned
+    });
+    (doc, made)
+}
+
 /// The heading along the profile's +x: the constant `0`.
 pub fn along_x() -> Formula {
     Formula::zero(Dimension::Angle)
