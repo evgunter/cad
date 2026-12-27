@@ -4847,6 +4847,10 @@ failure-output = "immediate-final"
 #    4.5 s  sweep::all screw_walls_turned_and_bored::a_square_thread_is_turned_bored_and_joined
 #    2.9 s  sweep::all screw_walls_turned_and_bored::a_cylinder_and_a_thread_agree_either_way_round
 #    1.5 s  sweep::all screw_walls_turned_and_bored::a_bar_on_a_coils_end_only_touches_it_there
+# The same, on this box at opt 0, alone:
+#   18.7 s  sweep::all screw_walls_turned_and_bored::a_twisted_bar_is_cut_just_off_a_flat_side
+#   16.0 s  sweep::all screw_walls_turned_and_bored::a_window_cut_in_a_wall_is_refused_by_its_way_through
+#   11.3 s  sweep::all screw_walls_cut_square::a_bar_as_wide_as_a_bend_of_the_section_is_refused_for_the_corner
 # Timed on a hosted runner, alone:
 #    4.2 s  sweep::all screw_walls_cut_square::a_thread_cut_at_a_whole_or_half_turn_is_meshed
 #    0.3 s  sweep::all screw_walls_cut_square::a_block_just_past_the_end_takes_nothing
