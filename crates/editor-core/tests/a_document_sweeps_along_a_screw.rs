@@ -12,10 +12,10 @@ use std::f64::consts::{PI, TAU};
 
 use editor_core::{
     AuthoredNode, CancelToken, CapEnd, DocEdit, EditError, EvalOptions, Evaluation, Formula,
-    LineMove, LoopProgram, Node, NodeErrorKind, Operand, OperandSlot, PieceRole, Pose2Def,
-    ProfileDoc, ProfileEdgeRef, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, RoleSeg,
-    ScrewExtent, ScrewStance, SketchAxis, SlotId, SlotValue, StableName, StepArg, SweepMotion,
-    ValuePayload, load, save, test_support::evaluate,
+    LineMove, LoopProgram, MeridianEnd, Node, NodeErrorKind, Operand, OperandSlot, PieceRole,
+    Pose2Def, ProfileDoc, ProfileEdgeRef, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId,
+    RoleSeg, ScrewExtent, ScrewStance, SketchAxis, SlotId, SlotValue, StableName, StepArg,
+    SweepMotion, ValuePayload, load, save, test_support::evaluate,
 };
 use geom_core::{Dual64, Interval, Tol};
 use sweep::ScrewSweepError;
@@ -380,8 +380,12 @@ fn a_family_of_screws_is_read_whole() {
         assert!(offers.is_empty(), "{what}: none is made of it: {offers:?}");
         // An end of the first member, by the name a read of that member
         // calls it.
+        let start = [
+            RoleSeg::Cap(CapEnd::Start),
+            RoleSeg::RevolveCap(MeridianEnd::Start),
+        ];
         let end = |name: &StableName| match name.path.as_slice() {
-            [RoleSeg::Member { of, .. }] if of.path == [RoleSeg::Cap(CapEnd::Start)] => {
+            [RoleSeg::Member { of, .. }] if matches!(&of.path[..], [end] if start.contains(end)) => {
                 Some(StableName::clone(of))
             }
             _ => None,
