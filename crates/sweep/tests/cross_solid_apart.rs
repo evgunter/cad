@@ -162,7 +162,7 @@ fn a_rod_crossing_its_bore_refuses_its_caps() {
 /// **A rod that touches its bore, or misses it by less than the band,
 /// still refuses**, with the curved-pair finding and nothing that calls
 /// it apart: the gap that clears has to be definite past both faces'
-/// pads. A rod flush in the bore, and one a half band inside it, at
+/// own error. A rod flush in the bore, and one a half band inside it, at
 /// every ε row.
 #[test]
 fn a_rod_touching_its_bore_still_refuses() {
@@ -774,17 +774,17 @@ fn squared_pair(a: &Body<f64>, b: &Body<f64>) -> AtRestBody<f64> {
     finished("the squared pair", out, tol())
 }
 
-/// **Two solids part from one gap however the pair is turned**
-/// (`docs/DESIGN.md` `[verdicts.apart]`, `[placement.frame]`): from a band and
+/// **The faces' boxes and the pair's own directions take one allowance off a
+/// gap** (`docs/DESIGN.md` `[verdicts.apart]`): these pairs part from a band and
 /// their faces' own error, 2ε each, square to the world's axes, where the
-/// faces' boxes part them, and turned obliquely, where another direction does.
+/// boxes part them, and turned obliquely, where another direction does.
 /// Two rods beside each other, one up the other's axis; a ball and a ring, each
 /// over a block's top.
 ///
 /// Red at 13ε on the squared pair where the boxes' gap is read with nothing
 /// taken off, and at 16ε on the turned one where the sweep's pad is.
 #[test]
-fn two_solids_part_from_one_gap_however_they_are_turned() {
+fn a_pair_squared_and_turned_parts_from_a_band_and_its_faces_error() {
     let rod = revolved(0.0, 0.5, 1.0);
     let ball = sweep::test_support::ball_poled_y(0.5, Vec3::new(0.0, 0.0, 0.0), tol());
     let ring = sweep::test_support::revolved_about_y(
