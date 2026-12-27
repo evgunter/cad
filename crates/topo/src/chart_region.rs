@@ -6926,8 +6926,8 @@ mod tests {
             let tau = core::f64::consts::TAU;
             // One face over a turn by 3e-12 rad, three radii: the excess
             // reads as 3e-15 m (the full wall, read on the copies near),
-            // 3e-9 m (in band: undecided) and 3e-6 m (definitely over a
-            // period: no one period draws it), purely through the r arm.
+            // 3e-9 m (in band: undecided) and 3e-6 m (definitely over, so
+            // no one turn draws it), purely through the r arm.
             let a = uv(rect(0.0, 0.0, 1e-3, 1.0), vec![]);
             let b = uv(rect(0.0, 0.0, tau + 3e-12, 1.0), vec![]);
             let gate = |radius: f64| seam_gate(&cyl_surface(radius), &a, &b, band());
