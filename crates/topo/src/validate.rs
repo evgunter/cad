@@ -1821,8 +1821,7 @@ pub enum ValidationError {
     ///   complement, another valid body. Where a region's faces overlap
     ///   instead, the cover census refuses it
     ///   ([`Self::SeamRegionOvercovered`]): it reads every seam region of
-    ///   two faces or more, whatever its members' own boundaries encode,
-    ///   except a pinched one and one whose loops do not parse;
+    ///   two faces or more, whatever its members' own boundaries encode;
     /// * **a spline face whose loops wind one channel of a chart closed in
     ///   both**: they bound two bands of it, the one under either bit.
     ///
@@ -1862,7 +1861,7 @@ pub enum ValidationError {
     /// overlap**: under their sense bits its members claim the region
     /// `times` times (`times ≥ 2`; the cover census,
     /// `geom_brep::props::sphere_region_cover` and
-    /// `geom_brep::props::quad::torus_region_cover`). It reads every seam
+    /// `geom_brep::props::quad::region_cover_by_area`). It reads every seam
     /// region of two faces or more, whatever its members' own boundaries
     /// encode. On a torus it is what reads the faces' bits: no loop of one
     /// says its side, and members that all carry the wrong bit claim the
@@ -1884,16 +1883,17 @@ pub enum ValidationError {
     },
     /// Tier 3, check 6 — **a sphere's or a torus's seam region's cover
     /// census is unresolved** (`geom_brep::props::SeamCover::Unresolved`).
-    /// On a sphere it lies within the band of a half-sphere threshold, which
-    /// no region whose loops read reaches, by the slack
-    /// `geom_brep::props::sphere_region_cover` states. On a torus the faces
-    /// or the gap that would tell the side are too thin to have one, and the
-    /// region's rim is not shown to run back along itself with no gap, or it
-    /// does beside two faces alone, whose count is one with their bits turned too
-    /// (`geom_brep::props::quad::torus_region_cover`): a sound body whose region
-    /// is one large face beside one sliver is refused so. Nothing else reads
-    /// whether the region's faces overlap, so it refuses rather than pass a cover it
-    /// cannot certify (escalate, never guess).
+    /// On a sphere whose region is bounded by circles it lies within the band
+    /// of a half-sphere threshold, which no region whose loops read reaches,
+    /// by the slack `geom_brep::props::sphere_region_cover` states. On any
+    /// other the faces or the gap that would tell the side are too thin to
+    /// have one, and the region's rim is not shown to run back along itself
+    /// with no gap, or it does beside two faces alone, whose count is one with
+    /// their bits turned too (`geom_brep::props::quad::region_cover_by_area`):
+    /// a sound body whose region is one large face beside one sliver is
+    /// refused so, and one with a slot in the band across its seam. Nothing
+    /// else reads whether the region's faces overlap, so it refuses rather
+    /// than pass a cover it cannot certify (escalate, never guess).
     SeamRegionCoverUnresolved {
         /// The member the region was first read from.
         face: FaceKey,
@@ -8685,15 +8685,6 @@ fn plus_v_by_sign<'b, T: crate::props::AtRestPolicy>(
         ));
     }
     if errors.is_empty() {
-        // A seam region whose census refused, where nothing else says so.
-        errors.extend(entered.unread().filter_map(|(face, source)| {
-            Some(ValidationError::VolumeUncomputable {
-                solid: body.solid_of_face(face)?,
-                source: crate::props::MassPropsError::Face { face, source },
-            })
-        }));
-    }
-    if errors.is_empty() {
         Ok(crate::props::SignCertificate::assembled(
             body, band, tol, quad, parts,
         ))
@@ -8758,8 +8749,9 @@ impl NoSide {
 /// ([`ValidationError::SeamRegionOvercovered`]), or a census read in the
 /// band ([`ValidationError::SeamRegionCoverUnresolved`]). Covered once,
 /// nothing; members whose bits disagree, nothing, as that is check 4's
-/// lamina. A census that refuses is check 7's to report
-/// ([`crate::props::EnteredFaces::unread_census`]).
+/// lamina. A census that refuses is check 7's to report, which reads the
+/// region again and refuses its solid by the same
+/// (`crate::props::EnteredFaces`).
 fn census_finding(face: FaceKey, cover: geom_brep::props::SeamCover) -> Option<ValidationError> {
     use geom_brep::props::SeamCover;
     match cover {
@@ -9875,6 +9867,7 @@ pub(crate) fn tier3_local_checks_marked<
                 | Surface::Cylinder { .. }
                 | Surface::Cone { .. }
                 | Surface::Sphere { .. }
+                | Surface::EllipticCylinder { .. }
                 | Surface::Spheroid { .. }
                 | Surface::Torus { .. }
                 | Surface::Spindle { .. }),
@@ -10302,11 +10295,8 @@ pub(crate) fn tier3_local_checks_marked<
     let mut sides_unread: Vec<(FaceKey, crate::CurvedSideWhy)> = Vec::new();
     for region in &mut regions {
         entered.keep(region);
-        if let (Some(&face), Some(cover)) = (region.members.first(), region.census()) {
-            match cover {
-                Ok(cover) => errors.extend(census_finding(face, *cover)),
-                Err(refusal) => entered.unread_census(face, refusal.clone()),
-            }
+        if let (Some(&face), Some(Ok(cover))) = (region.members.first(), region.census()) {
+            errors.extend(census_finding(face, *cover));
         }
     }
     for (face_key, face) in body.faces.iter() {
@@ -10438,6 +10428,15 @@ pub(crate) fn tier3_local_checks_marked<
             }
             (None, None) => match crate::spline_trim::chart_side(body, face_key, band) {
                 Ok(side) => side,
+                // The kind has no chart there, so nothing after this reads
+                // which side the loops encode.
+                Err(crate::spline_trim::ChartSideUnread::NoChart)
+                    if surface.kind() == geom::SurfaceKind::EllipticCylinder =>
+                {
+                    let kind = surface.kind();
+                    errors.extend(crate::one_region::region_unbuilt(face_key, kind, &errors));
+                    continue;
+                }
                 Err(unread) => {
                     sides_unread.extend(unread.refused().map(|why| (face_key, why)));
                     continue;
@@ -10574,7 +10573,7 @@ pub(crate) fn tier3_local_checks_marked<
                     }
                 }
                 Ok(Some(_)) => {}
-                Ok(None) => match crate::one_region::door_region(body, face).map(|door| {
+                Ok(None) => match crate::one_region::door_region(body, face, band).map(|door| {
                     door.map_or(Ok(None), |mut door| {
                         crate::one_region::door_side(&mut door, x, band)
                     })
@@ -17735,9 +17734,7 @@ mod tests {
     /// **Check 6's findings from a seam region's cover census**, arm by
     /// arm: an over-cover and a census in the band refuse, by name; a
     /// region covered once and members whose bits disagree (check 4's
-    /// lamina) add nothing. No sphere reaches the band
-    /// (`geom_brep::props::sphere_region_cover`'s slack), so its arm is
-    /// pinned here.
+    /// lamina) add nothing.
     #[test]
     fn the_cover_census_findings_are_check_6s() {
         use geom_brep::props::SeamCover;
@@ -17753,28 +17750,6 @@ mod tests {
         for quiet in [SeamCover::Once, SeamCover::MixedSense] {
             assert_eq!(census_finding(face, quiet), None);
         }
-    }
-
-    /// **A seam region's refused census is check 7's to report**, as the
-    /// refusal the mass-property doors give, where nothing else is wrong. The
-    /// refusal is handed over here by the door check 6 hands it by.
-    #[test]
-    fn a_refused_census_is_reported_where_nothing_else_is() {
-        use geom_brep::props::PropsError;
-        let tol = Tol::witness();
-        let body: Body<f64> = crate::test_support_fixtures::geometric_cube(tol).body;
-        let (solid, _) = body.solids().next().unwrap();
-        let (face, _) = body.faces().next().unwrap();
-        let mut entered = crate::props::EnteredFaces::none(&body);
-        assert!(validate_geometric_certified(&entered, None, tol).is_ok());
-        entered.unread_census(face, PropsError::DegenerateFace);
-        let found = validate_geometric_certified(&entered, None, tol).map(|_| ());
-        let source = PropsError::DegenerateFace;
-        let source = crate::props::MassPropsError::Face { face, source };
-        assert_eq!(
-            found,
-            Err(vec![ValidationError::VolumeUncomputable { solid, source }])
-        );
     }
 
     #[test]

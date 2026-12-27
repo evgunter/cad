@@ -21,7 +21,7 @@ sound body is refused.
 
 The reading is not the volume's. The bend's torus faces are bounded by arcs, so
 the closed form measures them, and its symbols close their loops exactly. The
-cover census (`torus_region_cover`, `crates/topo/src/props/quad_lane.rs`) entered them in the
+cover census (`region_cover`, `crates/topo/src/props/quad_lane.rs`) entered them in the
 quadrature lane all the same, which has their chart images as intervals: there a
 junction that is closed reads as a gap as wide as the box makes it. A census that
 refuses is reported by check 7, so the body was refused for a second reader that
@@ -31,7 +31,7 @@ could not enter it.
 
 The census takes a face's area from the reader that measures the face: its closed
 form where that reads, enclosed as the volume's sign reads it, and the lane's
-entry for the rest (`torus_claim`). A census that refuses still refuses its
+entry for the rest (`closed_claim`). A census that refuses still refuses its
 region.
 
 Counted over `sweep`'s fast set and 588 rows of its slow set (names of tori,
