@@ -323,10 +323,10 @@ pub(super) fn draft_of<T: Lane>(ask: &Ask, pose: &Pose) -> Draft<T> {
     let v = |a: V| Vec3::new(a[0], a[1], a[2]).map(T::from_f64);
     let q = pose.point(ask.at);
     Draft {
-        pull: UnitVec3::checked(v(pose.dir(ask.pull))),
+        pull: UnitVec3::along(v(pose.dir(ask.pull))),
         neutral: NeutralPlane {
             origin: Point3::new(q[0], q[1], q[2]).map(T::from_f64),
-            normal: UnitVec3::checked(v(pose.dir(ask.normal))),
+            normal: UnitVec3::along(v(pose.dir(ask.normal))),
         },
         angle: Angle::radians(T::from_f64(ask.angle)),
     }

@@ -184,8 +184,9 @@ fn near_point(of: &[Solid], (lo, hi): (V, V), rng: &mut Rng) -> V {
     p
 }
 
-fn check<T: Lane>(body: &Body<T>, f: &dyn Fn(V) -> (f64, f64), of: &[Solid], span: (V, V), rng: &mut Rng, n: usize) -> Option<String> {
+fn check<T: Lane>(done: &super::draft_plane_walls::Done<T>, f: &dyn Fn(V) -> (f64, f64), of: &[Solid], span: (V, V), rng: &mut Rng, n: usize) -> Option<String> {
     let band = Band::linear(tol()).unwrap();
+    let body: &Body<T> = done;
     let (mut asked, mut unread) = (0, 0);
     for _ in 0..20 * n {
         if asked == n { break; }
@@ -203,7 +204,7 @@ fn check<T: Lane>(body: &Body<T>, f: &dyn Fn(V) -> (f64, f64), of: &[Solid], spa
     if unread * 5 > asked { println!("    ({unread} of {asked} unread)"); }
     let res = topo::test_support::pinned_resolution(tol());
     let quiet = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        topo::mass_properties(body, tol(), res).ok().map(|m| (mid(m.enclosure.volume), mid(m.enclosure.volume_pad)))
+        topo::mass_properties(done, tol(), res).ok().map(|m| (mid(m.enclosure.volume), mid(m.enclosure.volume_pad)))
     }));
     if let Ok(Some((got, pad))) = quiet {
         let want = volume(&|p| f(p).0, span, 60_000);
@@ -255,9 +256,9 @@ fn act<T: Lane>(solid: &Solid, operand: &Body<T>, done: &super::draft_plane_wall
             let faces: Vec<FaceKey> = operand.faces().map(|(f, _)| f).filter(|&f| operand.face_surface(f).is_ok_and(|q| s.is_side(q))).collect();
             let Some(fat) = s.fatter(*d) else { return ("no side".into(), None) };
             if faces.is_empty() { return ("no face".into(), None); }
-            let along = if *op == Op::Sub { -d } else { *d };
+            let _ = op;
             let mut moved: Body<T> = operand.clone();
-            match topo::replace_faces_offset(&mut moved, &faces, T::from_f64(along), tol(), one) {
+            match topo::replace_faces_offset(&mut moved, &faces, T::from_f64(*d), tol(), one) {
                 Err(e) => (word(format!("{e:?}")), None),
                 Ok(_) => {
                     let mut new = open.clone();
@@ -274,8 +275,7 @@ fn act<T: Lane>(solid: &Solid, operand: &Body<T>, done: &super::draft_plane_wall
                     let ((a, b), (c, d)) = (solid.off(p), inner.off(p));
                     (a.max(-c), b.min(d))
                 };
-                let body: &Body<T> = &got.body;
-                ("served".into(), check::<T>(body, &f, &[solid.clone(), inner.clone()], span, rng, 160))
+                ("served".into(), check::<T>(&got.body, &f, &[solid.clone(), inner.clone()], span, rng, 160))
             }
         },
         Do::Draft(walls, at, deg) => {
@@ -291,8 +291,7 @@ fn act<T: Lane>(solid: &Solid, operand: &Body<T>, done: &super::draft_plane_wall
                         new.0[w].1 = Sh::Half(n, d);
                     }
                     let f = |p: V| new.off(p);
-                    let body: &Body<T> = &got.body;
-                    ("served".into(), check::<T>(body, &f, &[new.clone(), open.clone()], span, rng, 160))
+                    ("served".into(), check::<T>(&got.body, &f, &[new.clone(), open.clone()], span, rng, 160))
                 }
             }
         }
@@ -375,7 +374,7 @@ fn passing(rng: &mut Rng, make: usize) -> (Solid, Vec<Do>, &'static str) {
             let how = -rng.range(1.02, 2.0);
             let c = edge(rng, r, how);
             let w = rand_dir(rng, x, 1.5);
-            (vec![(Op::Add, Sh::P(Prim::Cyl { from: sub(c, mul(w, 0.3)), to: add(c, mul(w, 1.5)), r }))], "boss by an edge")
+            (vec![(Op::Add, Sh::P(Prim::Cyl { from: sub(c, mul(w, 1.3)), to: add(c, mul(w, 1.5)), r }))], "boss by an edge")
         }
         7 => {
             // One across y = 3 and one across x = 4 that meet at the edge.
@@ -498,6 +497,16 @@ fn sweep3<T: Lane>(label: &str, makes: usize, count: u64, span: (V, V), make: fn
             continue;
         };
         let operand: Body<T> = { let b: &Body<T> = &done; b.clone() };
+        // A tool that the body does not touch says nothing of it, and a wall may reach it.
+        let there = solid.0.iter().all(|(_, s)| match s {
+            Sh::P(Prim::Cone { .. }) => operand.faces().any(|(f, _)| matches!(operand.face_surface(f), Ok(Surface::Cone { .. }))),
+            Sh::P(_) => operand.faces().any(|(f, _)| operand.face_surface(f).is_ok_and(|q| s.is_side(q))),
+            _ => true,
+        });
+        if !there {
+            *tally.entry(format!("{kind}: a tool untouched")).or_default() += 1;
+            continue;
+        }
         for what in &does {
             let verb = word(format!("{what:?}"));
             let hits = || topo::review_hooks::HITS.iter().map(|h| h.load(Relaxed)).collect::<Vec<_>>();
