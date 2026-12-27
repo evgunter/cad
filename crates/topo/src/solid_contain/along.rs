@@ -37,10 +37,11 @@
 //! each other. `δ` is the posed reading's rounding budget at the lengths
 //! read ([`OnSurfaces::charge`]).
 //!
-//! What is shown is to be definite too, so the larger of the two is past
-//! the band. The smaller need not be: a ray that enters by a face it meets
-//! at a thousandth and leaves a thousand bands on is still in band of that
-//! face, and its two crossings are far apart.
+//! What is shown is to be definite too, so the two stand past the band
+//! apart, along the ray or off a carrier: the largest of the three. The
+//! smallest need not be: a ray that enters by a face it meets at a
+//! thousandth and leaves a thousand bands on is still in band of that face,
+//! and its two crossings are far apart.
 //!
 //! **An order not shown is no refusal**: the count sums the two, and the
 //! sum is the same in either order
@@ -199,15 +200,15 @@ impl<'a, T: geom_core::Real> OnSurfaces<'a, T> {
         };
         // A root's own charge along the ray is no less off its carrier.
         let charge = charges(a, far) + charges(b, near) + slack;
-        Some(Margin::of(match (off_b, off_a) {
-            (Some(x), Some(y)) => x.min(y).max(self.past_rounding(x.max(y), charge)),
+        let (farther, nearer) = match (off_b, off_a) {
+            (Some(x), Some(y)) => (x.min(y), x.max(y)),
             // One is a place on no carrier read here, good to a rounding
             // along the ray.
-            (Some(x), None) | (None, Some(x)) => {
-                x.min((far - near).max(self.past_rounding(x, charge)))
-            }
+            (Some(x), None) | (None, Some(x)) => (x, x),
             (None, None) => return None,
-        }))
+        };
+        let definite = farther.min(far - near);
+        Some(Margin::of(definite.max(self.past_rounding(nearer, charge))))
     }
 }
 
@@ -219,12 +220,11 @@ impl<T: Decide> OnRay<Value<T>, RayHit<Value<T>>, Waiting<Value<T>>> for OnSurfa
     /// the exact order of the two on the carriers as they are stored:
     /// - `a`'s place stands before `b` off `b`'s carrier, and `b`'s place
     ///   past `a` off `a`'s, each past `2δ`;
-    /// - the larger of the two past the band.
+    /// - one of the two, or the gap between the two advances, past the band.
     ///
     /// The module docs have the two lines that prove it. Where one of them
     /// is a place on no carrier read here (a corner, a spline's root), the
-    /// other's carrier says it alone: the place stands past the band off it,
-    /// or past its rounding where the two advances stand past the band apart.
+    /// other's carrier says it alone.
     fn past(
         &self,
         (a, of_a): (&RayHit<Value<T>>, (Value<T>, Value<T>)),
