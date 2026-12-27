@@ -701,6 +701,14 @@ fn a_parted_pair_never_reads_as_sharing_a_point() {
                     let c = if seed % 2 == 0 { two_rods(&mut Rng(seed)) } else { case(seed) };
                     let Ok(Some(r)) = std::panic::catch_unwind(|| run::<f64>(&c, c.mid(), false)) else { t.add("no body"); continue };
                     t.add("cases");
+                    for s in r.screens.iter().filter(|s| !s.parted && s.answer.starts_with("edge")) {
+                        t.add(format!("read: {}", s.answer.chars().take(30).collect::<String>()));
+                        if s.answer.contains("Recorded") || s.answer.contains("Pierce") {
+                            t.add(format!("control, a shared point: found {}", s.met.is_some()));
+                            continue;
+                        }
+                        if let Some(at) = s.met { t.add("MET"); println!("seed {seed}: MET at {at} {s:?}"); }
+                    }
                     for s in r.screens.iter().filter(|s| s.parted) {
                         let of: String = s.answer.chars().take_while(|c| !c.is_ascii_digit()).take(44).collect();
                         t.add(format!("parted: {of}{}", if s.off_face { " OFF FACE" } else { "" }));

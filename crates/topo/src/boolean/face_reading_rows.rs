@@ -110,7 +110,7 @@ fn in_band_why() -> CrossWhy {
         diag: geom_brep::curve_face::PoseMargin::fixture(geom_core::Indeterminate {
             margin: geom_core::MarginDiag::value((band().zero() + band().escalate()) / 2.0),
             band: band(),
-            predicate: Some(geom_brep::EdgeFacePose::Disc.erased()),
+            predicate: geom_brep::EdgeFacePose::Disc.erased(),
             terminal_sliver: false,
         }),
     })
@@ -165,6 +165,49 @@ fn a_window_off_the_face_with_its_ball_clear_of_the_boundary_is_no_event() {
         matches!(got, FaceCrossings::Met { ref meetings, windowed: true } if meetings.is_empty()),
         "no event, windowed"
     );
+}
+
+/// **A span with a window leaves another record than one with none**: both
+/// meet the face nowhere, and only the first asked whether the face may hold a
+/// window. The caller goes on from which it was (`windowed`), so the record
+/// says it. Red where the question is asked of no window at all.
+#[test]
+fn a_span_with_no_window_is_not_asked_whether_the_face_holds_one() {
+    let (y, face) = wall_face();
+    let line = line_along_y(-1.0 - band().zero() / 2.0, 0.5);
+    let span = Span::new(&line, (-0.5, 0.5));
+    let asked = |answer| {
+        let bracket = geom_core::k_stats::Bracket::open();
+        let wall = unit_wall();
+        let got = face_crossings(
+            (&y, Operand::B),
+            face,
+            &wall,
+            &span,
+            answer,
+            &solved,
+            band(),
+        )
+        .unwrap_or_else(|e| panic!("{e:?}"));
+        let log = bracket.finish();
+        let FaceCrossings::Met { meetings, windowed } = got else {
+            panic!("the span meets the face nowhere")
+        };
+        assert!(meetings.is_empty());
+        let held = super::FaceReadingRead::WindowHeld.erased();
+        (
+            windowed,
+            log.verdicts.iter().filter(|v| v.predicate == held).count(),
+        )
+    };
+    let none = CrossRefusal {
+        beside_ends: Vec::new(),
+        open_end: false,
+        found: Vec::new(),
+        windows: Vec::new(),
+    };
+    assert_eq!(asked(one_window((-0.01, 0.01))), (true, 1));
+    assert_eq!(asked(Err(none)), (false, 0));
 }
 
 /// **A window whose ball meets a boundary edge refuses, naming the
@@ -1467,6 +1510,11 @@ fn a_lines_closed_crossing_on_a_spline_charts_trim_edge_reads_the_edge() {
     assert!(
         hi.to_bits() - lo.to_bits() <= 4,
         "closed to a few scalars: [{lo}, {hi}]"
+    );
+    let few = 4.0 * f64::EPSILON;
+    assert!(
+        lo - few <= 1.0 && 1.0 <= hi + few,
+        "about the crossing: [{lo}, {hi}]"
     );
     let (t, p, candidates) = m
         .place

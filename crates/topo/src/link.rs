@@ -863,6 +863,7 @@ pub(crate) mod metric {
 
 use metric::{ConeReading, Distance, Reading};
 use picture::Picture;
+use shared_run::ArcEnd;
 
 geom_core::decisions! {
     /// What the cones of two faces' directions about a point read of each
@@ -1575,10 +1576,16 @@ impl<T: Decide> Unread<T> {
     /// in band, or a decided zero.
     pub(crate) fn predicate(&self) -> Option<geom_core::Predicate> {
         match self.why()? {
-            Unsettled::InBand(why) => why.predicate,
+            Unsettled::InBand(why) => Some(why.predicate),
             Unsettled::Zero(name, _) => Some(name.erased()),
             Unsettled::Slack | Unsettled::Unplaced | Unsettled::Contradicted => None,
         }
+    }
+
+    /// Whether the refusal carries an escalation
+    /// ([`Self::escalation_as`]), minting none.
+    pub(crate) fn in_band(&self) -> bool {
+        matches!(self.why(), Some(Unsettled::InBand(_) | Unsettled::Zero(..)))
     }
 
     /// **The escalation the refusal carries**: the in-band reading's, or
@@ -2525,6 +2532,9 @@ impl<T: Decide> Cone<T, Dir<T>> {
     /// reading of it in band (two bounds of one orbit a hair apart) would
     /// refuse a cone the parity reads. A debug build checks it: a cone
     /// [`Cone::closes`] decides open panics there.
+    ///
+    /// A reference's side of another sector is read as far out as both
+    /// faces run ([`Cone::end_on_sheets`]).
     pub(crate) fn reads_tied(
         &self,
         q: Dir<T>,
@@ -2550,7 +2560,7 @@ impl<T: Decide> Cone<T, Dir<T>> {
             Some(false),
             "a gathered cone closes by construction"
         );
-        self.reads_given_departed(q, given, (departed, unreferenced), rd)
+        self.reads_with(q, given, (departed, unreferenced), rd, Self::end_on_sheets)
     }
 }
 
@@ -2784,20 +2794,22 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
         given: &[(usize, Sign)],
         rd: R::On,
     ) -> Result<Material, Unread<T>> {
-        self.reads_given_departed(q, given, (&[], &[]), rd)
+        self.reads_with(q, given, (&[], &[]), rd, |w, _, _| ArcEnd::at(w))
     }
 
     /// [`Cone::reads_given`], the sides of the sectors `departed` given
     /// by their bounds' departures. A sector of `unreferenced` is crossed
     /// by every parity arc as any is, its face being the cone's, but is no
     /// arc's reference sector: the caller holds that nothing given decides
-    /// `q`'s side of it.
-    pub(crate) fn reads_given_departed(
+    /// `q`'s side of it. `end` is a reference on its sector as the end of
+    /// an arc that may cross another ([`ArcEnd`]).
+    fn reads_with(
         &self,
         q: R,
         given: &[(usize, Sign)],
         (departed, unreferenced): (&[usize], &[usize]),
         rd: R::On,
+        end: impl Fn(R, &Sector<T, R>, &Sector<T, R>) -> ArcEnd<R>,
     ) -> Result<Material, Unread<T>> {
         let p = self.p;
         // Every sector is read before any answer is taken, so the answer
@@ -2940,7 +2952,8 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
                 if k == t {
                     continue;
                 }
-                match self.crossing(s, sides[k], q, w, reach[k], rd) {
+                let end = end(w, &self.sectors[t], s);
+                match self.crossing(s, sides[k], q, end, reach[k], rd) {
                     Ok(crossed) => held ^= crossed != 0,
                     Err(why) => {
                         return refused(Unread::Arc {
@@ -2975,17 +2988,27 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
     /// if any, lies on the stretch of the arc where the plane can then be
     /// met: not crossed only where that whole stretch misses the sector
     /// ([`Sector::misses`]). Unsettled where that does not decide.
+    ///
+    /// `w`'s side is read where its end says ([`ArcEnd::read_at`]). A decided
+    /// side is `w`'s at every greater extent, so the arc is drawn to `w` as
+    /// it stands. One read zero is within the band there alone, and the
+    /// stretch ends there.
     fn crossing(
         &self,
         s: &Sector<T, R>,
         sq: Option<Sign>,
         q: R,
-        w: R,
+        w: ArcEnd<R>,
         reach: Option<T>,
         rd: R::On,
     ) -> Result<i32, Unsettled<T>> {
         let p = self.p;
-        let at_w = self.settle_side(s, w, rd)?;
+        let at_w = self.settle_side(s, w.read_at, rd)?;
+        let w = if at_w == Sign::Zero {
+            w.read_at
+        } else {
+            w.drawn_to
+        };
         let (oq, ow) = (q.offset(p, s.outward), w.offset(p, s.outward));
         let oq = match sq {
             Some(Sign::Positive) => oq.abs(),
@@ -3069,7 +3092,7 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
                 Against::Off(reach) => (None, reach),
                 Against::Inside | Against::Bound => return None,
             };
-            n += self.crossing(s, sq, q, w, reach, rd).ok()?;
+            n += self.crossing(s, sq, q, ArcEnd::at(w), reach, rd).ok()?;
         }
         Some(n)
     }
@@ -3525,7 +3548,7 @@ impl<T: Decide> FaceSector<T, Dir<T>> {
             TangentFan::Inside { reach, frame } => {
                 let along = in_plane(apex, outward, frame, band)?;
                 (
-                    turned(outward, UnitVec3::squared(along), reach, false),
+                    turned(outward, UnitVec3::along(along), reach, false),
                     true,
                     None,
                 )
@@ -3716,7 +3739,7 @@ fn corner_fan<T: Decide>(
 ) -> Result<CornerTurn<T>, TouchUnread> {
     let rd = Reading::plain(band);
     let u = d0.unit();
-    let quarter = Dir::corner_turned(UnitVec3::squared(m.cross(u.get())), d0, d1);
+    let quarter = Dir::corner_turned(UnitVec3::along(m.cross(u.get())), d0, d1);
     let back = Dir::corner_turned(u.reversed(), d0, d1);
     let three = Dir::corner_turned(quarter.unit().reversed(), d0, d1);
     let mut rays = vec![d0];
@@ -3767,7 +3790,7 @@ fn turned<T: Decide>(
     half: bool,
 ) -> Vec<(Dir<T>, Dir<T>)> {
     octagon(outward, a.get(), half, |t| {
-        Dir::at(UnitVec3::squared(t), reach)
+        Dir::at(UnitVec3::along(t), reach)
     })
 }
 
@@ -4007,7 +4030,7 @@ impl<T: Decide> FaceSector<T> {
         // or past one of its ends.
         if let Some(apex) = apex {
             let [a, b] = face.ends;
-            let d = UnitVec3::squared(b - a);
+            let d = UnitVec3::along(b - a);
             // `Ray::ahead`'s decision, read through the touch door ([`ahead`]).
             let past = |from: Point3<T>, dir: UnitVec3<T>| {
                 metric::ray_ahead(LinkRead::Ahead, apex, from, dir, band)
@@ -4481,7 +4504,7 @@ impl<T: Decide> Link<T> {
                         })
                         .map(|(j, _)| j)
                         .collect();
-                    let u = UnitVec3::squared(r - s.apex);
+                    let u = UnitVec3::along(r - s.apex);
                     let (wp, ep) = (w - u.get() * u.get().dot(w), e - u.get() * u.get().dot(e));
                     let f = [ep.norm_squared(), two * wp.dot(ep), wp.norm_squared()];
                     rays.push((f, lies_in));
@@ -4500,7 +4523,7 @@ impl<T: Decide> Link<T> {
                 let (c, _, r) = kept[k];
                 geom::Line {
                     origin: c,
-                    dir: UnitVec3::squared(r - c),
+                    dir: UnitVec3::along(r - c),
                 }
                 .foot(x)
             }
@@ -4827,7 +4850,7 @@ impl<T: Decide> Link<T> {
         let ray = |r: Point3<T>| {
             let ray = geom::Line {
                 origin: c,
-                dir: UnitVec3::squared(r - c),
+                dir: UnitVec3::along(r - c),
             };
             (q - ray.foot_from(q, T::zero())).norm()
         };
@@ -4903,7 +4926,7 @@ fn on_foot<T: Decide>(x: Point3<T>, f: Point3<T>, point: bool, band: Band) -> bo
 fn off_ray<T: Decide>(q: Point3<T>, apex: Point3<T>, r: Point3<T>, band: Band) -> Option<Sign> {
     let ray = geom::Line {
         origin: apex,
-        dir: UnitVec3::squared(r - apex),
+        dir: UnitVec3::along(r - apex),
     };
     metric::sign_as(
         LinkRead::OffsetTie,
@@ -6393,6 +6416,7 @@ mod picture;
 mod second_order;
 #[cfg(test)]
 mod second_order_rows;
+mod shared_run;
 #[cfg(test)]
 mod tangent_rows;
 
@@ -7304,7 +7328,7 @@ mod tests {
                 &cone.sectors[0],
                 Some(Sign::Negative),
                 q,
-                w,
+                ArcEnd::at(w),
                 None,
                 Reading::plain(band)
             )
@@ -7378,11 +7402,12 @@ mod tests {
         // crossing read on the given side, behind the floor in, on it on
         // the floor.
         let departed = |given: Sign| {
-            cone.reads_given_departed(
+            cone.reads_with(
                 point_ray(O, p(-1.0, 0.3, 0.5)),
                 &[(0, given)],
                 (&[0], &[]),
                 plain.into(),
+                |w, _, _| ArcEnd::at(w),
             )
             .ok()
         };
@@ -7555,13 +7580,14 @@ mod tests {
     /// which places an own edge's far point for a partner's nappe), and
     /// holds:
     /// - every `Margin` door and every `decide` call lies inside `mod
-    ///   metric` (one `Margin::held`);
+    ///   metric` (one `Margin::held`), and so would a `DistanceFloor` and
+    ///   the `decide_apart` that takes it;
     /// - no reading of two normals is called (`gradient_alignment(`,
     ///   `normals_alignment(`), and no pairing (`.pairing(`) is asked
     ///   anywhere it reads: two coplanar sectors' pairing is their facing
     ///   (`Distance::facing`);
     /// - nothing reads a bare sign: no `sign_within`, no
-    ///   `definitely_positive(` (`validate`'s unnamed door), no
+    ///   `shown_apart(` (`validate`'s door for a lower bound), no
     ///   `enclosure_probe(` (an instrument nothing may branch on), no
     ///   `is_sign_negative`, `is_sign_positive`, `signum`, `copysign`,
     ///   `select_le_zero`, `partial_cmp` or `total_cmp`, and no
@@ -7713,6 +7739,8 @@ mod tests {
         for needle in [
             "Margin::",
             "decide(",
+            "decide_apart(",
+            "DistanceFloor",
             "gradient_alignment(",
             "normals_alignment(",
             ".pairing(",
@@ -7722,7 +7750,7 @@ mod tests {
                 stray.extend(outside(child, needle, &[]));
             }
         }
-        for needle in ["Margin::", "decide("] {
+        for needle in ["Margin::", "decide(", "decide_apart(", "DistanceFloor"] {
             stray.extend(outside(module, needle, &[&metric]));
         }
         for needle in ["gradient_alignment(", "normals_alignment(", ".pairing("] {
@@ -7730,7 +7758,7 @@ mod tests {
         }
         for needle in [
             "sign_within",
-            "definitely_positive(",
+            "shown_apart(",
             "enclosure_probe(",
             "classify_dihedral",
             "is_sign_negative",
@@ -7818,12 +7846,14 @@ mod tests {
         for needle in [
             "Margin::",
             "decide(",
+            "decide_apart(",
+            "DistanceFloor",
             "gradient_alignment(",
             "normals_alignment(",
             "sign_within",
             "sign_over",
             "metric::",
-            "definitely_positive(",
+            "shown_apart(",
             "enclosure_probe(",
             "classify_dihedral",
             "signum",
@@ -8332,7 +8362,7 @@ mod standing_rows {
         let diag = Indeterminate {
             margin: MarginDiag::value(5e-9),
             band: Band::new(1e-9, 1e-8).expect("a valid band"),
-            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         };
         assert_eq!(
@@ -8362,7 +8392,7 @@ mod turn_unread_rows {
         let cause = |margin| Indeterminate {
             margin,
             band,
-            predicate: Some(crate::link::LinkRead::Wedge.erased()),
+            predicate: crate::link::LinkRead::Wedge.erased(),
             terminal_sliver: false,
         };
         assert_eq!(
@@ -8420,6 +8450,8 @@ mod turn_unread_rows {
 mod apart_rows;
 #[cfg(test)]
 mod dir_rows;
+#[cfg(test)]
+mod tied_sheet_rows;
 
 #[cfg(test)]
 mod probe_rows;

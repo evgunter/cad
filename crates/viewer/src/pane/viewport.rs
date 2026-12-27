@@ -509,7 +509,7 @@ fn push_heading_mark(
     // Across the heading, never along it: a tick along the chain would
     // lie on the leg already drawn there.
     push_segment(lane, plane, at_offset(0.0, -0.5), at_offset(0.0, 0.5));
-    let [u, v] = [plane.u().get(), plane.v().get()];
+    let [u, v] = [plane.frame().linear().c0, plane.frame().linear().c1];
     let [tip_x, tip_y] = at_offset(1.0, 0.0);
     let tip = plane.to_world(pncad::geom_core::Point2::new(tip_x, tip_y));
     for [from, to] in sketch::arrowhead(tip, u * dx + v * dy, u * -dy + v * dx, tick) {
@@ -1782,6 +1782,7 @@ pub(crate) use composed::{Composed, frame_marks};
 /// `Default`, so a frame cannot hand the renderer marks it did not
 /// gather held picks for.
 mod composed {
+    use super::{Across, PlaneDrawn};
     use crate::display::DisplayView;
     use crate::marks::{self, EdgeOverlay, Highlight};
     use crate::pickindex::PickIndex;
@@ -1934,10 +1935,17 @@ mod composed {
             a,
             b,
         ];
-        // A tool that holds a list of faces holds nothing else: its first
-        // take every slot, and the scene's focus lights the whole list.
+        // A tool that holds a list of faces holds nothing else but a
+        // draft's neutral plane, which goes first: the list's take the slots
+        // left, and the scene's focus lights the whole of it.
         if let Some(list) = tools.faces() {
-            for (slot, face) in faces.iter_mut().zip(list.picks()) {
+            let neutral = tools
+                .draft()
+                .and_then(crate::drafttool::DraftTool::neutral_face);
+            for (slot, face) in faces
+                .iter_mut()
+                .zip(neutral.into_iter().chain(list.picks()))
+            {
                 *slot = Some(face);
             }
         }
@@ -2004,29 +2012,59 @@ mod composed {
                 };
             }
         }
-        // No placement editor is open beside a split or a mirror, so
-        // their plane takes the first role's lanes.
-        if let (Some(seats), Some(landed)) = (cutting, session.landed_pair()) {
+        // No placement editor is open beside a tool that takes a plane, so
+        // its plane takes the first role's lanes.
+        if let Some(landed) = session.landed_pair() {
             let role = marks::PairRole::First as usize;
-            edges.given[role] = planes.held.across(index, display, session, seats);
             // The hover is a pick of the picture, so it is read of the
             // document the picture is of.
-            let clicked = session
-                .hover()
-                .map(|over| seats.clicked(landed.0, &over.selection()))
-                .filter(|clicked| clicked.taken() != seats.taken());
-            edges.offered[role] = clicked.map_or_else(Vec::new, |clicked| {
-                planes.hovered.across(index, display, session, &clicked)
-            });
+            let hovered = session.hover().map(|over| over.selection());
+            let (held, clicked) = match (cutting, tools.draft()) {
+                (Some(seats), _) => (
+                    Across::cutting(seats),
+                    hovered.and_then(|over| Across::cutting(&seats.clicked(landed.0, &over))),
+                ),
+                (None, Some(tool)) => (
+                    Across::drafting(landed.0, tool),
+                    hovered.and_then(|over| {
+                        let clicked = tool.clicked(landed.0, &over, Some(landed.1));
+                        Across::drafting(landed.0, &clicked)
+                    }),
+                ),
+                (None, None) => (
+                    tools
+                        .repick()
+                        .and_then(|tool| Across::pulling(landed, tool)),
+                    None,
+                ),
+            };
+            // The plane held already is drawn as held, unless the click would
+            // turn its arrow round: then it is drawn as the click leaves it.
+            let plane = |across: &Option<Across>| across.as_ref().map(|at| at.plane.clone());
+            let arrow = |across: &Option<Across>| across.as_ref().map(|at| at.arrow);
+            let turns = clicked.is_some()
+                && plane(&clicked) == plane(&held)
+                && arrow(&clicked) != arrow(&held);
+            let held = held.filter(|_| !turns);
+            let clicked = clicked.filter(|clicked| plane(&held).as_ref() != Some(&clicked.plane));
+            let legs = |drawn: &PlaneDrawn, across: Option<Across>| {
+                across.map_or_else(Vec::new, |across| {
+                    drawn.legs(index, display, session, across)
+                })
+            };
+            edges.given[role].extend(legs(&planes.held, held));
+            if let Some(clicked) = clicked {
+                edges.offered[role] = legs(&planes.hovered, Some(clicked));
+            }
         }
         Composed { highlight, edges }
     }
 }
 
-/// **The planes drawn for a split or a mirror**, the held one and the one
-/// that a click would give, and the line of a selected leaning extrude,
-/// each kept while nothing that it is drawn by changes: drawing one maps
-/// every vertex of the bodies it is drawn across.
+/// **The planes drawn for a split, a mirror or a draft**, the held one and
+/// the one that a click would give, and the line of a selected leaning
+/// extrude, each kept while nothing that it is drawn by changes: drawing
+/// one maps every vertex of the bodies it is drawn across.
 #[derive(Default)]
 pub(crate) struct PlanesDrawn {
     held: PlaneDrawn,
@@ -2081,37 +2119,91 @@ struct PlaneDrawn(
 struct PlaneKey {
     picture: PictureKey,
     bodies: crate::display::BodiesView,
+    across: Across,
+}
+
+/// **A plane a tool holds, and the body it is drawn across.**
+#[derive(Clone, PartialEq)]
+struct Across {
     plane: crate::session::ToolPlane,
+    /// Which way the arrow on it points: along its normal, but for a
+    /// draft's, which is the pull.
+    arrow: crate::session::PullSense,
     body: Option<(RecipeNodeId, pncad::document::Operand)>,
 }
 
+impl Across {
+    /// The plane of a split or a mirror; `None` while it holds none.
+    fn cutting(seats: &crate::combine::PlaneSeats) -> Option<Self> {
+        Some(Self {
+            plane: seats.taken()?,
+            arrow: crate::session::PullSense::AlongTheNormal,
+            body: seats.body(),
+        })
+    }
+
+    /// The neutral plane of a draft, across the body it drafts; `None`
+    /// while it holds none.
+    fn drafting(doc: &Doc<ProfileProgram>, tool: &crate::drafttool::DraftTool) -> Option<Self> {
+        Some(Self {
+            plane: tool.neutral()?,
+            arrow: tool.sense(),
+            body: tool.on().map(|on| Self::whole(doc, on)),
+        })
+    }
+
+    /// The pull of a draft whose pull or neutral plane is re-picked
+    /// ([`crate::combine::RepickTool::pull`]), on the plane it is square to.
+    fn pulling(
+        (doc, eval): (&Doc<ProfileProgram>, &pncad::document::Evaluation<f64>),
+        tool: &crate::combine::RepickTool,
+    ) -> Option<Self> {
+        let (plane, arrow, drafted) = tool.pull(doc, eval)?;
+        Some(Self {
+            plane,
+            arrow,
+            body: drafted.map(|on| Self::whole(doc, on)),
+        })
+    }
+
+    /// The drawn body `on` as [`marks::plane_across`] takes one.
+    fn whole(
+        doc: &Doc<ProfileProgram>,
+        on: crate::nodes::DrawnBody,
+    ) -> (RecipeNodeId, pncad::document::Operand) {
+        let (at, port) = crate::world::seat_read(doc, on.node(), Some(on.body()));
+        (on.node(), crate::seats::Output::named(port).read(at))
+    }
+}
+
 impl PlaneDrawn {
-    /// The plane `seats` hold, across their body
-    /// ([`marks::plane_across`]); empty where they hold none, or it is not
+    /// `across`, drawn ([`marks::plane_across`]); empty where it is not
     /// drawn.
-    fn across(
+    fn legs(
         &self,
         index: &PickIndex,
         display: &DisplayView,
         session: &crate::session::DocSession,
-        seats: &crate::combine::PlaneSeats,
+        across: Across,
     ) -> Vec<[f32; 3]> {
-        let (Some(landed), Some(run), Some(plane)) =
-            (session.landed_pair(), session.landed(), seats.taken())
-        else {
+        let (Some(landed), Some(run)) = (session.landed_pair(), session.landed()) else {
             return Vec::new();
         };
         let key = PlaneKey {
             picture: index.key(),
             bodies: display.of_bodies(),
-            plane,
-            body: seats.body(),
+            across,
         };
         self.0.get_or(run, &key, || {
-            let taken = session.plane_taken(&key.plane);
-            taken.map_or_else(Vec::new, |taken| {
-                marks::plane_across(index, display, landed, &taken, key.body.as_ref())
-            })
+            let Across { plane, arrow, body } = &key.across;
+            session
+                .plane_taken(plane)
+                .map_or_else(Vec::new, |mut taken| {
+                    if *arrow == crate::session::PullSense::AgainstTheNormal {
+                        taken.normal = -taken.normal;
+                    }
+                    marks::plane_across(index, display, landed, &taken, body.as_ref())
+                })
         })
     }
 }
@@ -5928,7 +6020,7 @@ mod tests {
         use pncad::geom_core::Point2;
         use pncad::profile::{Step, Target};
         let steps = vec![
-            Step::At(Point2::new(0.0, 0.0)),
+            Step::Start(Point2::new(0.0, 0.0)),
             Step::Toward { dx: 1.0, dy: 0.0 },
             Step::Fillet { radius: 2.5 },
             Step::Toward { dx: 0.0, dy: 1.0 },
@@ -5996,7 +6088,7 @@ mod tests {
         let y = 2.0_f64 - 1e-4;
         let cx = -(4.0 - y * y).sqrt();
         let steps = vec![
-            Step::At(Point2::new(cx - 50.0 * Tol::witness().eps(), y)),
+            Step::Start(Point2::new(cx - 50.0 * Tol::witness().eps(), y)),
             Step::Toward { dx: 1.0, dy: 0.0 },
             Step::FilletArc {
                 radius: 0.05,
@@ -6242,12 +6334,12 @@ mod tests {
     fn the_cross_sits_on_the_step_that_refused() {
         use crate::test_support::{self, ill_typed};
         let mut cases = test_support::tangent_closes();
-        let angle_first = test_support::geometry_refused_closes()
+        let headed = test_support::geometry_refused_closes()
             .into_iter()
             .map(|fixture| fixture.steps)
-            .find(|steps| !matches!(steps[0], pncad::profile::Step::At(_)))
-            .expect("an entry that opens with a direction");
-        cases.push((angle_first, [0.0, 0.0]));
+            .find(|steps| matches!(steps[1], pncad::profile::Step::Angle(_)))
+            .expect("a chain with a heading before its first leg");
+        cases.push((headed, [0.0, 0.0]));
         let fused = test_support::fused_entry_then(test_support::line_to(0.01, 0.003));
         cases.push((fused, [0.01, 0.003]));
         for (mut steps, tip) in cases {
@@ -6362,7 +6454,7 @@ mod tests {
 
         let fused = |state| sketch::fresh_step_at(Verb::ArcFilletArc, state);
         let (preview, committed, drawn) = frame_with(vec![
-            Step::At(Point2::origin()),
+            Step::Start(Point2::origin()),
             fused(Some(TipState::PlainPoint)),
         ]);
         let refusal = preview
@@ -6542,7 +6634,7 @@ mod tests {
         use crate::input::ViewportSize;
         use crate::pickindex::PickKinds;
         use crate::session::{Hovered, Refusal};
-        use pncad::document::{Doc, Frame, RecipeNodeId, VarId};
+        use pncad::document::{Doc, RecipeNodeId, VarId};
         use pncad::geom_core::{Point3, Tol};
         use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
 
@@ -6578,7 +6670,7 @@ mod tests {
             let base = made(
                 &mut session,
                 SessionOp::AddProfile {
-                    loops: vec![crate::test_support::rectangle_loop([0.0, 0.0], 0.02, 0.02)],
+                    loops: vec![crate::test_support::rectangle_loop([0.0, 0.0], 0.02, 0.02).into()],
                 },
             );
             let cube = made(
@@ -6613,11 +6705,9 @@ mod tests {
             let lone = made(
                 &mut session,
                 SessionOp::AddProfile {
-                    loops: vec![crate::test_support::rectangle_loop(
-                        [-0.06, 0.0],
-                        0.01,
-                        0.01,
-                    )],
+                    loops: vec![
+                        crate::test_support::rectangle_loop([-0.06, 0.0], 0.01, 0.01).into(),
+                    ],
                 },
             );
             session.pump();
@@ -6854,12 +6944,12 @@ mod tests {
                 "the premise: nothing is picked where the move will put it"
             );
 
-            let frame = Frame::translation([SHIFT, 0.0, 0.0]);
+            let frame = editor_core::test_support::shift([SHIFT, 0.0, 0.0]);
             for op in [
                 SessionOp::BeginFreeMove { node: bench.drawn },
                 SessionOp::PreviewFreeMove {
                     node: bench.drawn,
-                    frame,
+                    frame: frame.into(),
                 },
                 SessionOp::CommitFreeMove { node: bench.drawn },
             ] {
@@ -6884,10 +6974,17 @@ mod tests {
 
         /// Every op of a free-move of the picture `node` is drawn in to
         /// `frame`, each accepted.
-        fn free_move(session: &mut DocSession, node: RecipeNodeId, frame: Frame) {
+        fn free_move(
+            session: &mut DocSession,
+            node: RecipeNodeId,
+            frame: pncad::geom_core::RigidMotion<f64>,
+        ) {
             for op in [
                 SessionOp::BeginFreeMove { node },
-                SessionOp::PreviewFreeMove { node, frame },
+                SessionOp::PreviewFreeMove {
+                    node,
+                    frame: frame.into(),
+                },
                 SessionOp::CommitFreeMove { node },
             ] {
                 let outcome = session.perform(op.clone());
@@ -6917,7 +7014,7 @@ mod tests {
             free_move(
                 &mut bench.session,
                 bench.base,
-                Frame::translation([SHIFT, 0.0, 0.0]),
+                editor_core::test_support::shift([SHIFT, 0.0, 0.0]),
             );
             let display = bench.session.display();
             assert!(
@@ -6971,7 +7068,7 @@ mod tests {
             free_move(
                 &mut bench.session,
                 bench.cube,
-                Frame::translation([0.0, SHIFT, 0.0]),
+                editor_core::test_support::shift([0.0, SHIFT, 0.0]),
             );
             let both = bench.session.display_view();
             assert!(
@@ -6995,7 +7092,7 @@ mod tests {
             free_move(
                 &mut bench.session,
                 bench.lone,
-                Frame::translation([0.0, SHIFT, 0.0]),
+                editor_core::test_support::shift([0.0, SHIFT, 0.0]),
             );
             let deleted = bench
                 .session
@@ -7022,7 +7119,7 @@ mod tests {
             free_move(
                 &mut bench.session,
                 bench.lone,
-                Frame::translation([0.0, SHIFT, 0.0]),
+                editor_core::test_support::shift([0.0, SHIFT, 0.0]),
             );
             let undone = bench.session.perform(SessionOp::Undo);
             assert!(undone.refusal.is_none(), "{:?}", undone.refusal);
@@ -7080,7 +7177,7 @@ mod tests {
             // A saved layout is asked the same rule at an open.
             let saved = |node: RecipeNodeId| crate::layout::SavedFrame {
                 key: crate::layout::SavedKey::Outline(node),
-                frame: Frame::translation([0.0, SHIFT, 0.0]),
+                frame: editor_core::test_support::shift([0.0, SHIFT, 0.0]),
                 said: format!("{node:?}"),
                 by: crate::display::MovedBy::Person,
             };
@@ -7116,13 +7213,15 @@ mod tests {
         #[test]
         fn a_free_move_past_the_session_box_is_refused() {
             let mut bench = bench();
-            let past = Frame::translation([pncad::tolerance::SESSION_BOX_EXTENT, 0.0, 0.0]);
+            let past =
+                editor_core::test_support::shift([pncad::tolerance::SESSION_BOX_EXTENT, 0.0, 0.0]);
             for node in [bench.base, bench.cube] {
                 let begun = bench.session.perform(SessionOp::BeginFreeMove { node });
                 assert!(begun.refusal.is_none(), "{:?}", begun.refusal);
-                let refused = bench
-                    .session
-                    .perform(SessionOp::PreviewFreeMove { node, frame: past });
+                let refused = bench.session.perform(SessionOp::PreviewFreeMove {
+                    node,
+                    frame: past.into(),
+                });
                 assert!(
                     matches!(
                         &refused.refusal,
@@ -7137,7 +7236,7 @@ mod tests {
                 );
                 let within = bench.session.perform(SessionOp::PreviewFreeMove {
                     node,
-                    frame: Frame::translation([SHIFT, 0.0, 0.0]),
+                    frame: editor_core::test_support::shift([SHIFT, 0.0, 0.0]).into(),
                 });
                 assert!(within.refusal.is_none(), "{:?}", within.refusal);
                 let cancelled = bench.session.perform(SessionOp::CancelFreeMove);
@@ -7158,10 +7257,17 @@ mod tests {
                 .committed_doc()
                 .node_space(node)
                 .expect("a space");
-            let near = Frame::translation([0.0, 0.0, pncad::tolerance::SESSION_BOX_EXTENT - 0.015]);
+            let near = editor_core::test_support::shift([
+                0.0,
+                0.0,
+                pncad::tolerance::SESSION_BOX_EXTENT - 0.015,
+            ]);
             for op in [
                 SessionOp::BeginFreeMove { node },
-                SessionOp::PreviewFreeMove { node, frame: near },
+                SessionOp::PreviewFreeMove {
+                    node,
+                    frame: near.into(),
+                },
             ] {
                 let outcome = bench.session.perform(op);
                 assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
@@ -7253,11 +7359,12 @@ mod tests {
                     .placing(Some(crate::display::PreviewedPlacement {
                         copies: std::collections::BTreeMap::from([(
                             copy,
-                            crate::display::PreviewedCopy {
-                                space: there_space,
-                                drawn: Frame::IDENTITY,
-                                stands: Frame::translation([SHIFT, 0.0, 0.0]),
-                            },
+                            crate::display::PreviewedCopy::of(
+                                there_space,
+                                pncad::geom_core::RigidMotion::identity(),
+                                editor_core::test_support::shift([SHIFT, 0.0, 0.0]),
+                            )
+                            .expect("the identity inverts"),
                         )]),
                     }));
             assert!(

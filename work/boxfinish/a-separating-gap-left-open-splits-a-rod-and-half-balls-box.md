@@ -62,18 +62,22 @@ rod's half-length, divided by its norm, and it reads `[0.999, 1.001]` at 1e-3. S
 gap within 1.5e-3 either way. No direction parts the pair, one is undecided, and the question stays open.
 
 **What closed it: one question for the pair.** Both callers ask what the pair holds
-(`k_stats::read_candidate`), and the separating test is a screen in front of it
-(`separating::screened`). Shown apart, the pair is clear and is read no further. Not shown apart, it is
-read whole (`Screen::read`), and that answer is the pair's:
+(`k_stats::read_candidate`), and the separating test is asked in front of it (`separating::unparted`). Shown
+apart, the pair is clear and is read no further. Not shown apart, it is read whole (`Unparted::read`), and
+that reading says what the pair holds (`PairHolds`):
 
 - **clear**: a member that was parted answers the same;
-- **it stands**: the two share a point at every member, so no member was parted;
-- **it does not answer, or leaves something open**: a member that was parted would have gone on, so the
-  test's own undecided reading stays beside it.
+- **a point that the two share**, at every member: no member was parted;
+- **neither**, or it rests on something undecided: a member that was parted would have gone on, so the
+  test's own undecided reading stays, ahead of the pair's (`k_stats::read_behind`).
 
 An edge read as lying in a face with nothing recorded, along a boundary with nothing recorded, or as a
-deferred touch does not answer: a vertex that a later split mints on it is read against that face
-(`read_lying_in`), which may refuse, and a parted member never comes there.
+deferred touch says neither: a vertex that a later split mints on it is read against that face
+(`read_lying_in`), which may refuse, and a parted member never comes there. An end at a vertex that another
+face holds is no point of this one (`CurvedEvent::FaceFree`).
 
-The bell leaves nothing open at 1e-3, on main without the branch above. The half ball's two gaps go the
-same way, and the rays' readings stay.
+The bell leaves nothing open at 1e-3. The half ball's two gaps go the same way, and the rays' readings stay.
+
+**A quarter ball left it too** (PR 11260). A rod of radius 1 and length 2 ± 1e-3 joined with a quarter turn
+of a unit ball on its cap left `SeparatingRead::Apart` open once over the box, and nothing else: an edge
+against the ball's sphere, asked by `examine_pair`.

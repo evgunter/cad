@@ -2,10 +2,11 @@
 id: a-block-cut-by-a-bolt-assembled-on-its-plate-panics-or-refuses-its-names
 kind: issue
 title: A block cut by a bolt that is assembled on its plate panics where the block sits on the plate, and refuses its names where it dips in
-status: open
+status: closed
 priority: P0
 cost: M
 opened: 2026-12-25
+closed: 2026-12-25
 ---
 
 ## What a user meets
@@ -70,3 +71,19 @@ naming is not handed.
 All 96 poses build, with one set of names in both member orders and the
 volume of the united tool's cut, and `senses_at` names or refuses a crossing
 of a fused seam and never panics.
+
+## Closed (2026-12-25)
+
+The kernel now says what each edge that the fusing made is: a piece of an
+edge of the tool, or a seam between two of its solids, with the tool's faces
+on either side (`BooleanNaming::operand_edge`). The naming asks that one read
+where it guessed three times, and a fused seam at a vertex is one of the
+vertex's lines. All 96 poses build, with one set of names in both member
+orders and the united tool's volume.
+
+Two things of the fused tool still refuse, by name: a point that the fusing
+itself made (`a-cut-that-keeps-a-point-its-tools-parts-make-is-not-named`),
+and an edge that it joined of a part's edge and a seam, which refuses in some
+orders of the parts
+(`a-cut-names-an-edge-its-tools-parts-join-in-some-orders-only`). Neither
+panics.

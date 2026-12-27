@@ -92,7 +92,7 @@ fn plate() -> (ProfileDoc, RecipeNodeId, [RecipeNodeId; 2]) {
         },
     );
     let outer = LoopProgram::Chain(vec![
-        ProgramStep::At([len(-1.0), len(-0.5)]),
+        ProgramStep::Start([len(-1.0), len(-0.5)]),
         ProgramStep::LineTo(ProgramTarget::Point([len(1.0), len(-0.5)])),
         ProgramStep::LineTo(ProgramTarget::Point([len(1.0), len(0.5)])),
         ProgramStep::LineTo(ProgramTarget::Point([len(-1.0), len(0.5)])),
@@ -103,7 +103,7 @@ fn plate() -> (ProfileDoc, RecipeNodeId, [RecipeNodeId; 2]) {
         &doc,
         &DocEdit::InsertNode {
             node: Box::new(Node::Profile(ProfileProgram {
-                loops: vec![outer],
+                loops: vec![outer.into()],
                 ids: Vec::new(),
                 on: None,
             })),
@@ -129,10 +129,13 @@ fn plate() -> (ProfileDoc, RecipeNodeId, [RecipeNodeId; 2]) {
             &doc,
             &DocEdit::InsertNode {
                 node: Box::new(Node::Profile(ProfileProgram {
-                    loops: vec![LoopProgram::Circle {
-                        centre: [len(cx), len(0.0)],
-                        radius: Formula::named(VarName::from_static(HOLE_R), Dimension::Length),
-                    }],
+                    loops: vec![
+                        LoopProgram::Circle {
+                            centre: [len(cx), len(0.0)],
+                            radius: Formula::named(VarName::from_static(HOLE_R), Dimension::Length),
+                        }
+                        .into(),
+                    ],
                     ids: Vec::new(),
                     on: None,
                 })),
@@ -153,7 +156,8 @@ fn plate() -> (ProfileDoc, RecipeNodeId, [RecipeNodeId; 2]) {
         );
         // Each hole joins the plate's space where it stands.
         let hole = crate::fixture::newest(&doc);
-        let (next, placed) = fixture::against(doc, plate, hole, &editor_core::Frame::IDENTITY);
+        let (next, placed) =
+            fixture::against(doc, plate, hole, &geom_core::RigidMotion::identity());
         doc = next;
         holes[i] = placed;
     }
@@ -218,7 +222,7 @@ fn two_slabs() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     let mut doc = ProfileDoc::empty(DocumentId::derive("m10-2-slabs"), Tol::witness());
     let square = || {
         LoopProgram::Chain(vec![
-            ProgramStep::At([len(0.0), len(0.0)]),
+            ProgramStep::Start([len(0.0), len(0.0)]),
             ProgramStep::LineTo(ProgramTarget::Point([len(1.0), len(0.0)])),
             ProgramStep::LineTo(ProgramTarget::Point([len(1.0), len(1.0)])),
             ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(1.0)])),
@@ -231,7 +235,7 @@ fn two_slabs() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
             &doc,
             &DocEdit::InsertNode {
                 node: Box::new(Node::Profile(ProfileProgram {
-                    loops: vec![square()],
+                    loops: vec![square().into()],
                     ids: Vec::new(),
                     on: None,
                 })),
@@ -293,10 +297,13 @@ fn coaxial_pair(bore_r: f64, pin_r: f64) -> (ProfileDoc, RecipeNodeId, RecipeNod
             &doc,
             &DocEdit::InsertNode {
                 node: Box::new(Node::Profile(ProfileProgram {
-                    loops: vec![LoopProgram::Circle {
-                        centre: [len(0.0), len(0.0)],
-                        radius: len(r),
-                    }],
+                    loops: vec![
+                        LoopProgram::Circle {
+                            centre: [len(0.0), len(0.0)],
+                            radius: len(r),
+                        }
+                        .into(),
+                    ],
                     ids: Vec::new(),
                     on: None,
                 })),
@@ -321,7 +328,7 @@ fn coaxial_pair(bore_r: f64, pin_r: f64) -> (ProfileDoc, RecipeNodeId, RecipeNod
             None => prism,
             Some(&bore) => {
                 let (next, placed) =
-                    fixture::against(doc, bore, prism, &editor_core::Frame::IDENTITY);
+                    fixture::against(doc, bore, prism, &geom_core::RigidMotion::identity());
                 doc = next;
                 placed
             }
@@ -777,10 +784,13 @@ fn the_same_division_in_a_slot_has_always_refused() {
         &doc,
         &DocEdit::InsertNode {
             node: Box::new(Node::Profile(ProfileProgram {
-                loops: vec![LoopProgram::Circle {
-                    centre: [len(0.0), len(0.0)],
-                    radius: len(0.2),
-                }],
+                loops: vec![
+                    LoopProgram::Circle {
+                        centre: [len(0.0), len(0.0)],
+                        radius: len(0.2),
+                    }
+                    .into(),
+                ],
                 ids: Vec::new(),
                 on: None,
             })),
@@ -837,13 +847,16 @@ fn a_measure_at_a_placement_reads_the_placed_carrier() {
         &doc,
         &DocEdit::InsertNode {
             node: Box::new(Node::Profile(ProfileProgram {
-                loops: vec![LoopProgram::Chain(vec![
-                    ProgramStep::At([len(0.0), len(0.0)]),
-                    ProgramStep::LineTo(ProgramTarget::Point([len(1.0), len(0.0)])),
-                    ProgramStep::LineTo(ProgramTarget::Point([len(1.0), len(1.0)])),
-                    ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(1.0)])),
-                    ProgramStep::LineTo(ProgramTarget::Start),
-                ])],
+                loops: vec![
+                    LoopProgram::Chain(vec![
+                        ProgramStep::Start([len(0.0), len(0.0)]),
+                        ProgramStep::LineTo(ProgramTarget::Point([len(1.0), len(0.0)])),
+                        ProgramStep::LineTo(ProgramTarget::Point([len(1.0), len(1.0)])),
+                        ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(1.0)])),
+                        ProgramStep::LineTo(ProgramTarget::Start),
+                    ])
+                    .into(),
+                ],
                 ids: Vec::new(),
                 on: None,
             })),
@@ -1112,7 +1125,7 @@ fn a_measure_carries_no_slot_and_an_assertion_its_bound() {
 /// extrude sweeps one strut at material wedge 0.
 fn cusp_lune() -> LoopProgram<Formula> {
     LoopProgram::Chain(vec![
-        ProgramStep::At([len(0.0), len(4.0)]),
+        ProgramStep::Start([len(0.0), len(4.0)]),
         ProgramStep::Angle(ang(-std::f64::consts::FRAC_PI_2)),
         ProgramStep::Line(len(2.0)),
         ProgramStep::Turn(ang(std::f64::consts::FRAC_PI_2)),
@@ -1132,7 +1145,7 @@ fn cusp_extrude_doc(id: &str) -> (ProfileDoc, RecipeNodeId) {
     let (doc, profile) = mint(
         &ProfileDoc::empty(DocumentId::derive(id), Tol::witness()),
         Node::Profile(ProfileProgram {
-            loops: vec![cusp_lune()],
+            loops: vec![cusp_lune().into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -1232,7 +1245,7 @@ fn a_cusp_extrude_document_gathers_at_the_product_gate() {
 fn a_cusp_revolve_document_gathers_at_the_product_gate() {
     let h = std::f64::consts::FRAC_1_SQRT_2;
     let crescent = LoopProgram::Chain(vec![
-        ProgramStep::At([len(1.0), len(0.0)]),
+        ProgramStep::Start([len(1.0), len(0.0)]),
         ProgramStep::Angle(ang(std::f64::consts::FRAC_PI_2)),
         ProgramStep::ArcTo(ProgramArcData::End {
             target: ProgramTarget::Point([len(h), len(h)]),
@@ -1244,7 +1257,7 @@ fn a_cusp_revolve_document_gathers_at_the_product_gate() {
     let (doc, profile) = mint(
         &ProfileDoc::empty(DocumentId::derive("cusp-revolve-crescent"), Tol::witness()),
         Node::Profile(ProfileProgram {
-            loops: vec![crescent],
+            loops: vec![crescent.into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -1282,7 +1295,7 @@ fn a_cusp_loft_document_gathers_with_its_nurbs_seam_unjudged() {
         let (d, p) = mint(
             &doc,
             Node::Profile(ProfileProgram {
-                loops: vec![cusp_lune()],
+                loops: vec![cusp_lune().into()],
                 ids: Vec::new(),
                 on: None,
             }),

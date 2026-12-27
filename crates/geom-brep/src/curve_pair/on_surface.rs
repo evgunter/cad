@@ -53,7 +53,7 @@ use std::borrow::Cow;
 use geom::{Azimuth, ChartAngle, ChartArm, ChartChannels, ChartInverse, Circle, Curve3, Frame};
 use geom_core::UnitVec3;
 use geom_core::k_stats::{Pick, decide, decide_positive, steer};
-use geom_core::solved::{Reach, Unreached, decide_reaching_signed};
+use geom_core::solved::{Reach, decide_reaching_signed};
 use geom_core::{
     Band, Decide, Indeterminate, Margin, Point2, Point3, Real, RigidMotion, Sign, Vec3,
 };
@@ -200,7 +200,7 @@ impl<T: Decide> Section<T> {
         reach: Option<Reach>,
         row: N,
         band: Band,
-    ) -> Result<Sign, Unreached> {
+    ) -> Result<Sign, Indeterminate> {
         let decide = |value| decide_reaching_signed(row, value, reach, band);
         match *self {
             Self::Whole => Ok(Sign::Positive),
@@ -553,7 +553,8 @@ pub struct NoSuchFamily {
 /// or not.
 #[derive(Clone, Debug)]
 pub enum FamilyRefusal {
-    /// The surface kind has no such family ([`NoSuchFamily`]).
+    /// The surface kind has no such family, or none built on it (a
+    /// spheroid's parallels and meridians) ([`NoSuchFamily`]).
     NoSuchFamily(NoSuchFamily),
     /// The circle through the point is decided a point: the point stands
     /// on the circle's axis (a cone's apex, a sphere's pole on its own
@@ -811,7 +812,7 @@ impl<T: Decide> SurfaceCurve<T> {
         let surface = &on.surface;
         let chart = Self::chart(on, "meridian")?;
         let f = *chart.frame();
-        let radial = f.radial(uv.x);
+        let radial = f.radial(uv.x).get();
         let normal = radial.cross(f.axis());
         let normal = if forward { normal } else { -normal };
         let start = surface.eval(uv.x, uv.y);
@@ -883,7 +884,7 @@ impl<T: Decide> SurfaceCurve<T> {
     /// plane, and any ruling by the point is a path from it.
     fn slope(f: &Frame<T>, slope: geom::ConeSlope<T>, u: T, opening: bool) -> UnitVec3<T> {
         let (sin, cos) = slope.sin_cos();
-        let out = UnitVec3::squared(f.axis() * cos + f.radial(u) * sin);
+        let out = UnitVec3::along(f.axis() * cos + f.radial(u).get() * sin);
         if opening { out } else { -out }
     }
 
@@ -975,7 +976,7 @@ impl<T: Decide> SurfaceCurve<T> {
     ) -> Self {
         let f = *chart.frame();
         let (sin, cos) = u.sin_cos();
-        let normal = f.axis().cross(f.radial(u));
+        let normal = f.axis().cross(f.radial(u).get());
         Self {
             chart,
             family,
@@ -1010,7 +1011,7 @@ impl<T: Decide> SurfaceCurve<T> {
             family: Family::ULine,
             shape: Shape::Line(geom::Line {
                 origin: start,
-                dir: UnitVec3::squared(f.u_ref()),
+                dir: UnitVec3::along(f.u_ref()),
             }),
             plane: (start, f.v_ref().normalize()),
             section: Section::Whole,
@@ -1163,9 +1164,9 @@ impl<T: Decide> SurfaceCurve<T> {
         };
         // A circle's seam and a line's direction lie in the curve's own
         // plane, square to its normal by the curve's frame: the normal as
-        // it is held, a frame's axis in a bare vector, not squared again,
+        // it is held, a frame's axis in a bare vector,
         // and the seam squared about it, nothing decided.
-        let normal = UnitVec3::checked(normal);
+        let normal = UnitVec3::along(normal);
         debug_assert!(
             RigidMotion::square_to_rounding(normal, u_ref),
             "a curve's seam or direction lies in its own plane"
@@ -1262,6 +1263,9 @@ impl<T: Decide> SurfaceCurve<T> {
             ChartArm::Cone { .. } => Section::Nappe {
                 toward: -axis * side,
             },
+            ChartArm::Spheroid { .. } => {
+                unreachable!("no family of curves is built on a spheroid")
+            }
             ChartArm::Cylinder { .. } | ChartArm::Sphere { .. } | ChartArm::Plane => Section::Whole,
         };
         Ok(Square {
@@ -1291,14 +1295,14 @@ impl<T: Decide> SurfaceCurve<T> {
     ///
     /// # Errors
     ///
-    /// [`Unreached`]: a reading in band, or the straddle.
+    /// A reading in band, or one whose reach holds two answers.
     pub fn section_of<N: geom_core::decision::Names>(
         &self,
         y: Point3<T>,
         reach: Option<Reach>,
         row: N,
         band: Band,
-    ) -> Result<Sign, Unreached> {
+    ) -> Result<Sign, Indeterminate> {
         self.section_side_as(self.section, y, reach, row, band)
     }
 
@@ -1317,7 +1321,7 @@ impl<T: Decide> SurfaceCurve<T> {
         reach: Option<Reach>,
         row: N,
         band: Band,
-    ) -> Result<Sign, Unreached> {
+    ) -> Result<Sign, Indeterminate> {
         let decide = |value| decide_reaching_signed(row, value, reach, band);
         let (x, yy, h) = self.chart.frame().local(y);
         let (toward, opening) = match section {
@@ -1348,6 +1352,9 @@ impl<T: Decide> SurfaceCurve<T> {
                 ChartChannels::Cone { sin, cos, mirror }
             }
             ChartArm::Plane => unreachable!("no surface curve is built on a plane"),
+            ChartArm::Spheroid { .. } => {
+                unreachable!("no family of curves is built on a spheroid")
+            }
         };
         let tube = matches!(section, Section::TubeSide { .. });
         let mut read = None;
@@ -1507,7 +1514,7 @@ pub enum MeetSide {
     /// the meeting's reach and another way at the other. It carries the
     /// escalation, which the caller owes where it does not drop the
     /// meeting.
-    Unread(Unreached),
+    Unread(Indeterminate),
 }
 
 /// **A touch of an edge and a curve on one surface, not decided off
@@ -1733,7 +1740,7 @@ impl<'a, T: Decide> OnSurface<'a, T> {
     /// lies in no one plane (`None`).
     #[expect(
         clippy::disallowed_methods,
-        reason = "a circle's centre frame, which a circle stores: a circle's datum (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+        reason = "a circle's centre frame, which a circle stores: a circle's datum (work/curve/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
     )]
     pub fn plane(&self) -> Option<Frame<T>> {
         match *self.carrier {
@@ -1974,7 +1981,7 @@ impl<'a, T: Decide> OnSurface<'a, T> {
         (point, reach): (Point3<T>, T),
         row: N,
         band: Band,
-    ) -> Result<Sign, Unreached> {
+    ) -> Result<Sign, Indeterminate> {
         let own = self.own_section(curve);
         let (Section::Oval { .. }, Some(off)) = (own, self.off_surface(curve)) else {
             return Ok(Sign::Zero);
@@ -1982,7 +1989,7 @@ impl<'a, T: Decide> OnSurface<'a, T> {
         match decide(OnSurfaceRead::LegClear, Margin::of(off), band) {
             Ok(Sign::Zero) => own.of_its_own(point, Some(Reach::of(reach + off)), row, band),
             Ok(Sign::Positive | Sign::Negative) => Ok(Sign::Zero),
-            Err(why) => Err(Unreached::InBand(why.erased())),
+            Err(why) => Err(why.erased()),
         }
     }
 
@@ -1997,7 +2004,7 @@ impl<'a, T: Decide> OnSurface<'a, T> {
     /// with what it said ([`CoMeeting::side`]) for the caller to place. A
     /// searched crossing's side is decided for every point within its
     /// reach ([`Reached`]): where the reach's two bounds read apart, that
-    /// is the straddle ([`Unreached::Straddle`]). It is then
+    /// is not decided. It is then
     /// placed on the edge's span by the span's own reading, and a meeting
     /// past the span is none. `span` gives the
     /// curve's span and whether it is a whole turn with no ends; it is
@@ -2411,7 +2418,7 @@ mod tests {
             Err(FamilyRefusal::Escalated {
                 family: "parallel",
                 diag,
-            }) => assert_eq!(diag.predicate, Some(OnSurfaceRead::CircleFrame.erased())),
+            }) => assert_eq!(diag.predicate, OnSurfaceRead::CircleFrame.erased()),
             other => panic!(
                 "a parallel straddling the apex escalates: {:?}",
                 other.map(|c| c.carrier())
@@ -2561,7 +2568,7 @@ mod tests {
             Err(FamilyRefusal::Escalated {
                 family: "parallel",
                 diag,
-            }) => assert_eq!(diag.predicate, Some(OnSurfaceRead::ParallelRadius.erased())),
+            }) => assert_eq!(diag.predicate, OnSurfaceRead::ParallelRadius.erased()),
             _ => panic!(
                 "a lemon's parallel between the band's ends escalates: {}",
                 told(&open)
@@ -2702,7 +2709,7 @@ mod tests {
             );
             let gap = read(side * 0.25 * band.escalate());
             assert!(
-                matches!(gap, Err(Unreached::InBand(_))),
+                gap.is_err_and(|why| !why.encloses_a_zero()),
                 "in the gap: {gap:?}"
             );
             assert_eq!(read(side * 0.25 * band.zero()).ok(), Some(Sign::Zero));
@@ -2764,7 +2771,7 @@ mod tests {
             let (surface, frame, major, minor) = any_ring(&mut rng, band);
             let charted = on(&surface);
             let leg = SurfaceCurve::parallel(&charted, Point2::new(0.0, 0.0), true).unwrap();
-            let (n, a) = (frame.axis(), frame.radial(rng.range(-PI, PI)));
+            let (n, a) = (frame.axis(), frame.radial(rng.range(-PI, PI)).get());
             let b = n.cross(a);
             let sin = minor / major;
             let cos = ((major - minor) * (major + minor)).sqrt() / major;
@@ -3038,7 +3045,7 @@ mod tests {
                 frame,
                 radius: geom::Radius::fixture(1.0, tol),
             };
-            let across = frame.tangential(u) + axis * 0.3;
+            let across = frame.tangential(u).get() + axis * 0.3;
             let apex = (-0.4_f64).acos();
             for k in 0..=15 {
                 let near = 10_f64.powi(-k);
@@ -3584,8 +3591,7 @@ mod tests {
 
     /// **An edge's plane is its carrier's as stored** ([`OnSurface::plane`]):
     /// a circle edge a megametre out, on frames whose axes are unit as
-    /// stored, hands its plane over bit for bit. Re-squaring a unit axis
-    /// changes its bits about a third of the time, and an ulp of tilt moves
+    /// stored, hands its plane over bit for bit. An ulp of tilt moves
     /// the plane by `1e-10` across a megametre, past the zero band at
     /// ε `1e-12`.
     #[test]
@@ -3614,12 +3620,11 @@ mod tests {
                 bits(frame.origin() - Point3::origin()),
                 "frame {i}: the origin"
             );
-            let squared = Frame::new(frame.origin(), frame.axis(), frame.u_ref());
-            if bits(squared.axis()) != bits(frame.axis()) {
+            if bits(frame.axis() / frame.axis().norm()) != bits(frame.axis()) {
                 moved += 1;
             }
         }
-        // The witness the row guards against: re-squaring moves some axes.
-        assert!(moved > 0, "no stored axis moves when squared again");
+        // The witness the row guards against: a division moves some axes.
+        assert!(moved > 0, "no stored axis moves when divided by its length");
     }
 }

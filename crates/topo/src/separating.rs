@@ -34,15 +34,15 @@
 
 use geom::cover::{Cover, CoverSpan};
 use geom_core::k_stats::{
-    AttemptEnd, Ended, Unanswered, Wanting, answered, check_unlogged, read_in_turn,
-    rests_undecided, unlogged, unlogged_but_escalations,
+    AttemptEnd, CandidateRead, Ended, Unanswered, Wanting, answered, check_unlogged, read_behind,
+    read_in_turn, unlogged, unlogged_but_escalations,
 };
-use geom_core::{Band, Decide, Margin, Point3, Real, Sign, UnitVec3, Vec3};
+use geom_core::{Band, Decide, DistanceFloor, Margin, Point3, Real, Sign, UnitVec3, Vec3};
 
 use crate::body::Body;
 use crate::entity::{EdgeKey, FaceKey};
 use crate::live::BoundaryMember;
-use crate::validate::decide;
+use crate::validate::{decide, shown_apart};
 
 geom_core::decisions! {
     /// Whether a direction holds two items apart.
@@ -55,6 +55,9 @@ geom_core::decisions! {
         Gap,
         /// Some direction holds the two apart ([`parted_by`]'s answer).
         Apart,
+        /// Some direction holds one no lower than the other ends
+        /// ([`part_no_deeper`]'s answer).
+        NoDeeper,
         /// Two candidate axes are one direction.
         ///
         /// How far two candidate axes part two points of the faces they
@@ -272,64 +275,84 @@ pub(crate) fn apart<T: geom_brep::ScalarLanes>(
     parted(x, y, axes, pad, band) == Some(true)
 }
 
+/// **What a pair that no direction parts holds**, by the reading behind the
+/// test ([`Unparted::read`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PairHolds {
+    /// Nothing. A member that the test parts says so too.
+    Clear,
+    /// The two items share a point, so the test parts no member.
+    SharesAPoint,
+    /// Neither is known, or a later question reads the pair again: a member
+    /// that the test parts goes another way.
+    Unanswered,
+}
+
+impl PairHolds {
+    /// What a search makes of a pair whose answer is all that it asks.
+    pub(crate) const fn read(self) -> CandidateRead {
+        match self {
+            Self::Clear => CandidateRead::Clear,
+            Self::SharesAPoint => CandidateRead::Stands,
+            Self::Unanswered => CandidateRead::Unread,
+        }
+    }
+}
+
 /// **The separating test in front of a pair's own reading**, off the record:
 /// `None` where `test` shows the pair apart, which clears it with no more
-/// read. Otherwise the pair is read whole ([`Screen::read`]).
+/// read. Otherwise the pair is read whole ([`Unparted::read`]).
 ///
 /// The directions of `axes` that `test` is handed are asked for ahead of it,
 /// on the record: they are read once, for every pair of `x` and `y`, so a
 /// normal that they leave undecided is a direction that each later pair goes
 /// without, whatever this one comes to.
-pub(crate) fn screened<T: Decide>(
+pub(crate) fn unparted<T: Decide>(
     axes: &OperandAxes<T>,
     (x, y): (&Body<T>, &Body<T>),
     band: Band,
     test: impl FnOnce(&[UnitVec3<T>]) -> bool,
-) -> Option<Screen> {
+) -> Option<Unparted> {
     let axes = axes.of(x, y, band);
     #[cfg(any(test, feature = "test-support"))]
     if crate::screen_probe::as_main() {
-        return (!test(axes)).then_some(Screen(Wanting::default()));
+        return (!test(axes)).then_some(Unparted(Wanting::default()));
     }
-    screened_by(|| test(axes))
+    unparted_by(|| test(axes))
 }
 
-/// [`screened`], its directions in hand.
-fn screened_by(test: impl FnOnce() -> bool) -> Option<Screen> {
+/// [`unparted`], its directions in hand.
+fn unparted_by(test: impl FnOnce() -> bool) -> Option<Unparted> {
     let why = "the pair is read whole, and its answer is the record's";
     let (apart, unread) = Wanting::reading(why, test);
-    (!apart).then_some(Screen(unread))
+    (!apart).then_some(Unparted(unread))
 }
 
-/// What a separating test that did not show a pair apart left undecided
-/// ([`screened`]).
+/// A pair that a separating test did not show apart, with what the test left
+/// undecided ([`unparted`]).
 #[must_use = "a pair not shown apart is read whole, and may rest on the test"]
-pub(crate) struct Screen(Wanting);
+pub(crate) struct Unparted(Wanting);
 
-impl Screen {
-    /// **What the pair holds, by the reading `read` behind the test.** Where
-    /// `answers` says that the reading answered for the pair and it rests on
-    /// nothing undecided, the record holds that answer and nothing of the
-    /// test. The answer is one of two, and either is every member's:
-    ///
-    /// - the pair is clear, which a member that the test clears says too;
-    /// - the two items share a point, so the test clears no member.
-    ///
-    /// Anywhere else a member that the test clears would not have come to
-    /// this reading, so what the test left undecided stands beside it.
-    /// `answers` says `false` of a pair that it reads clear and holds for a
-    /// later question: a member that the test clears holds nothing.
-    pub(crate) fn read<R>(self, read: impl FnOnce() -> R, answers: impl FnOnce(&R) -> bool) -> R {
+impl Unparted {
+    /// **The pair's answer, by the reading `read` behind the test**, and `holds`
+    /// says which it is. Where it is one, and rests on nothing undecided, the
+    /// record holds it and nothing of the test. Anywhere else what the test left
+    /// undecided stays, ahead of the pair's own ([`read_behind`]).
+    pub(crate) fn read<R>(
+        self,
+        read: impl FnOnce() -> R,
+        holds: impl FnOnce(&R) -> PairHolds,
+    ) -> R {
+        let open = self.0.undecided().is_some();
         #[cfg(any(test, feature = "test-support"))]
         crate::screen_probe::begins();
-        let (out, open) = rests_undecided(read);
-        let kept = open || !answers(&out);
-        #[cfg(any(test, feature = "test-support"))]
-        crate::screen_probe::row(self.0.undecided().is_some(), kept);
-        if kept {
-            let _ = self.0.rests();
-        }
-        out
+        read_behind(self.0, read, |out, undecided| {
+            let kept = undecided || holds(out) == PairHolds::Unanswered;
+            #[cfg(any(test, feature = "test-support"))]
+            crate::screen_probe::row(open, kept);
+            let _ = open;
+            kept
+        })
     }
 }
 
@@ -337,8 +360,8 @@ impl Screen {
 /// each widened by `pad`, separate along the axis between their anchors
 /// or along one of `axes` ([`face_axes`]). An item's cover holds in every
 /// frame, so each side's is read once for all the directions. `Some(false)`
-/// where each direction was read and none parts the two (a margin in band
-/// leaves its escalation), and `None` where an item has no cover, so that
+/// where each direction was read and none parts the two (a gap whose box
+/// reaches the band's far edge leaves its escalation), and `None` where an item has no cover, so that
 /// nothing was read.
 ///
 /// # Panics
@@ -440,14 +463,96 @@ fn apart_along<T: Decide>(
     band: Band,
 ) -> Option<bool> {
     let along = |cover: &CoverAlong<'_, T>| Some(cover(dir)?.range_along(from, dir.get()));
-    let ((xl, xh), (yl, yh)) = (along(x)?, along(y)?);
+    Some(ranges_apart(along(x)?, along(y)?, pad, band))
+}
+
+/// Whether two items' ranges along one direction, read from one point
+/// ([`Cover::range_along`]) and each widened by `pad`, are apart.
+pub(crate) fn ranges_apart<T: Decide>(
+    (xl, xh): (T, T),
+    (yl, yh): (T, T),
+    pad: f64,
+    band: Band,
+) -> bool {
     // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a band, or a knob's
     //   override, held as f64: the band's sweep pad, a tolerance
-    let gap = (yl - xh).max(xl - yh) - T::from_f64(2.0 * pad);
-    Some(matches!(
-        decide(SeparatingRead::Gap, Margin::of(gap), band),
-        Ok(Sign::Positive)
-    ))
+    let pads = T::from_f64(2.0 * pad);
+    let gap = DistanceFloor::of((yl - xh).max(xl - yh)).less(pads);
+    shown_apart(SeparatingRead::Gap, gap, band)
+}
+
+/// Whether the gap between two items' supports along one direction is decided
+/// zero or positive. One that is not decided parts nothing there.
+fn no_deeper<T: Decide>(gap: T, band: Band) -> bool {
+    let gap = Margin::of(gap).zero_as_read();
+    matches!(
+        decide(SeparatingRead::Gap, gap, band),
+        Ok(Sign::Zero | Sign::Positive)
+    )
+}
+
+/// **Whether one of `x`'s and `y`'s items lies no higher than the other
+/// begins along one of `axes`**: the gap between their supports there is
+/// decided zero or positive, so the two share no point past the band, however
+/// they touch. What an item bounds has its supports, so two solids whose
+/// every face is an item hold no material in common.
+///
+/// Where [`apart`] widens each item by the sweep's pad and asks for a gap
+/// past it, this asks of the covers themselves: a touch is what it is for.
+pub(crate) fn part_no_deeper<T: geom_brep::ScalarLanes>(
+    (x, xs): (&Body<T>, &[Item<T>]),
+    (y, ys): (&Body<T>, &[Item<T>]),
+    axes: &[UnitVec3<T>],
+    from: Point3<T>,
+    band: Band,
+) -> bool {
+    let directions = axes.iter().copied();
+    let read = read_in_turn(SeparatingRead::NoDeeper, directions, |dir| {
+        let of =
+            |body, items: &[Item<T>]| support_along(body, items.iter().copied(), from, dir, band);
+        let gap = of(x, xs)
+            .zip(of(y, ys))
+            .map(|((xl, xh), (yl, yh))| (yl - xh).max(xl - yh));
+        Ok::<_, core::convert::Infallible>(if gap.is_some_and(|gap| no_deeper(gap, band)) {
+            Ok(Sign::Positive)
+        } else {
+            Err(Ended {
+                ending: AttemptEnd::Unread,
+                report: (),
+            })
+        })
+    });
+    match read {
+        Ok(Ok(_)) => true,
+        // reader_door: door — the question's own escalation is on the record, and the caller reads the pair on
+        Ok(Err(Unanswered::Escalated { .. })) => false,
+        // reader_door: door — no direction read parts the two: that answer is recorded here, and the caller reads the pair on
+        Ok(Err(Unanswered::Unrecorded { .. })) => {
+            answered(SeparatingRead::NoDeeper, Sign::Negative);
+            false
+        }
+        Err(never) => match never {},
+    }
+}
+
+/// **The directions two curved carriers touch along**, by their placements
+/// `x` and `y` ([`geom::Surface::frame`]): from one to the other, the same
+/// square to either's axis, and the common perpendicular of the two axes. Two
+/// spheres touch along the first, a sphere and a cylinder or two parallel
+/// cylinders along the second, two crossed cylinders along the last. One the
+/// band cannot orient is left out, which only drops a candidate.
+pub(crate) fn touching_axes<T: Decide>(
+    x: geom::Frame<T>,
+    y: geom::Frame<T>,
+    band: Band,
+) -> Vec<UnitVec3<T>> {
+    let d = y.origin() - x.origin();
+    let square = |v: Vec3<T>, axis: Vec3<T>| v - axis * v.dot(axis);
+    let (u, w) = (x.axis(), y.axis());
+    [d, square(d, u), square(d, w), u.cross(w)]
+        .into_iter()
+        .filter_map(|v| UnitVec3::new(v, SeparatingRead::Axis, band).ok())
+        .collect()
 }
 
 /// The span of `items` along `dir`, read from `from`: the ends of their
@@ -583,17 +688,16 @@ mod tests {
     /// The search the pairs below are candidates of.
     const SEARCH: SearchSite = SearchSite::new("screened_pair", "the test's one pair");
 
-    /// What a pair's reading behind the test comes to, and whether it is
-    /// taken as the pair's answer.
-    #[derive(Clone, Copy)]
+    /// What a pair's reading behind the test comes to.
+    #[derive(Clone, Copy, Debug)]
     enum Behind {
-        Clear,
-        SharesAPoint,
-        Unread,
-        /// Clear, and holding the pair for a later question.
-        ClearAndHeld,
-        /// Clear, over a reading left open.
+        /// With nothing left open.
+        Holds(PairHolds),
+        /// Clear, over a reading left in the band.
         ClearOverAnOpenOne,
+        /// Clear, over a search's candidate left unread, with no margin to say
+        /// so.
+        ClearOverAnUnreadOne,
     }
 
     /// The names a record holds: its verdicts', and what it leaves open.
@@ -636,23 +740,22 @@ mod tests {
                     band,
                 )
             };
-            let Some(screen) = screened_by(test) else {
+            let Some(pair) = unparted_by(test) else {
                 return (CandidateRead::Clear, ());
             };
-            let read = || {
-                if matches!(behind, Behind::ClearOverAnOpenOne) {
+            let read = || match behind {
+                Behind::Holds(holds) => holds,
+                Behind::ClearOverAnOpenOne => {
                     let in_band = Margin::of(3.0 * band.zero());
                     let _ = decide(SeparatingRead::Normal, in_band, band);
+                    PairHolds::Clear
                 }
-                match behind {
-                    Behind::SharesAPoint => CandidateRead::Stands,
-                    Behind::Unread => CandidateRead::Unread,
-                    _ => CandidateRead::Clear,
+                Behind::ClearOverAnUnreadOne => {
+                    read_candidate(SEARCH, [0, 0], || (CandidateRead::Unread, ()));
+                    PairHolds::Clear
                 }
             };
-            let answers =
-                |read: &CandidateRead| read.answered() && !matches!(behind, Behind::ClearAndHeld);
-            (screen.read(read, answers), ())
+            (pair.read(read, |holds| *holds).read(), ())
         });
         let record = bracket.finish();
         (
@@ -691,9 +794,17 @@ mod tests {
     fn a_pair_read_clear_holds_its_members_record() {
         let nothing = (Vec::new(), Vec::new());
         for gap in [1e-3, -1e-3, 0.0] {
-            assert_eq!(candidate(gap, Behind::Clear), nothing, "a member at {gap}");
+            assert_eq!(
+                candidate(gap, Behind::Holds(PairHolds::Clear)),
+                nothing,
+                "a member at {gap}"
+            );
         }
-        assert_eq!(over(-1e-3, 1e-3, Behind::Clear), nothing, "the box");
+        assert_eq!(
+            over(-1e-3, 1e-3, Behind::Holds(PairHolds::Clear)),
+            nothing,
+            "the box"
+        );
     }
 
     /// **A pair that shares a point holds nothing of the test**, over a box
@@ -701,44 +812,57 @@ mod tests {
     #[test]
     fn a_pair_that_shares_a_point_holds_nothing_of_the_test() {
         let nothing = (Vec::new(), Vec::new());
-        assert_eq!(candidate(-1e-3, Behind::SharesAPoint), nothing, "a member");
-        assert_eq!(over(-1e-3, 1e-3, Behind::SharesAPoint), nothing, "the box");
+        assert_eq!(
+            candidate(-1e-3, Behind::Holds(PairHolds::SharesAPoint)),
+            nothing,
+            "a member"
+        );
+        assert_eq!(
+            over(-1e-3, 1e-3, Behind::Holds(PairHolds::SharesAPoint)),
+            nothing,
+            "the box"
+        );
     }
 
     /// **A pair with no answer rests on the test**: where the reading behind it
-    /// does not answer, holds the pair for later, or leaves something open
-    /// itself, a member that the test parts goes another way, so the gap that
-    /// turns inside the box is left open. A member's gap is decided and leaves
-    /// nothing. Red where the test is dropped whatever the reading came to.
+    /// does not answer, or rests on something undecided itself, a member that the
+    /// test parts goes another way, so the gap that turns inside the box is left
+    /// open. A member's gap is decided and leaves nothing. Red where the test is
+    /// dropped whatever the reading came to.
     #[test]
     fn a_pair_with_no_answer_leaves_the_turning_gap_open() {
         let apart = "topo::SeparatingRead::Apart".to_owned();
         for behind in [
-            Behind::Unread,
-            Behind::ClearAndHeld,
+            Behind::Holds(PairHolds::Unanswered),
             Behind::ClearOverAnOpenOne,
+            Behind::ClearOverAnUnreadOne,
         ] {
             let (_, open) = over(-1e-3, 1e-3, behind);
-            assert!(open.contains(&apart), "the box: {open:?}");
+            assert!(open.contains(&apart), "the box, {behind:?}: {open:?}");
             let (_, open) = candidate(-1e-3, behind);
-            assert!(!open.contains(&apart), "a member: {open:?}");
+            assert!(!open.contains(&apart), "a member, {behind:?}: {open:?}");
         }
     }
 
-    /// **A test that stays is the first undecided reading**, as it was the
-    /// first read: the drive goes by the first alone, and refuses the leaf
-    /// where that is a sliver. Red where it is put after the pair's own.
+    /// **A test that stays stands ahead of the reading behind it**, as it was
+    /// asked: a drive goes by the first undecided reading alone, and refuses the
+    /// leaf where that one lies in the band at every member. Red where the test
+    /// is left after the pair's own.
     #[test]
     fn a_test_that_stays_stands_ahead_of_the_reading_behind_it() {
         let (_, open) = over(-1e-3, 1e-3, Behind::ClearOverAnOpenOne);
-        assert_eq!(open[0], "topo::SeparatingRead::Apart", "{open:?}");
+        let asked = [
+            "topo::SeparatingRead::Apart",
+            "topo::SeparatingRead::Normal",
+        ];
+        assert_eq!(open, asked);
     }
 
     /// **A reading that two pairs share is left once**, though each pair reads
-    /// it behind a screen of its own. Red where the reading behind a screen
+    /// it behind a test of its own. Red where the reading behind a test
     /// runs in a frame of its own, which leaves a copy for each pair.
     #[test]
-    fn a_reading_two_screened_pairs_share_is_left_once() {
+    fn a_reading_two_unparted_pairs_share_is_left_once() {
         let band = Band::linear(Tol::witness()).unwrap();
         let shared = crate::kept_reading::Kept::new();
         let derive = || decide(SeparatingRead::Normal, Margin::of(1.0), band).unwrap();
@@ -747,10 +871,10 @@ mod tests {
             read_candidate(SEARCH, [0, at], || {
                 let read = || {
                     shared.get(derive);
-                    CandidateRead::Stands
+                    PairHolds::SharesAPoint
                 };
-                let screen = screened_by(|| false).unwrap();
-                (screen.read(read, |read| read.answered()), ())
+                let pair = unparted_by(|| false).unwrap();
+                (pair.read(read, |holds| *holds).read(), ())
             });
         }
         assert_eq!(bracket.finish().verdicts.len(), 1);
@@ -766,8 +890,8 @@ mod tests {
         let band = Band::linear(Tol::witness()).unwrap();
         let undecided = |of| decide(of, Margin::of(3.0 * band.zero()), band).is_ok();
         for order in [
-            [CandidateRead::Clear, CandidateRead::Stands],
-            [CandidateRead::Stands, CandidateRead::Clear],
+            [PairHolds::Clear, PairHolds::SharesAPoint],
+            [PairHolds::SharesAPoint, PairHolds::Clear],
         ] {
             let shared = crate::kept_reading::Kept::new();
             let bracket = Bracket::open();
@@ -777,8 +901,8 @@ mod tests {
                         shared.get(|| undecided(SeparatingRead::Normal));
                         came_to
                     };
-                    let screen = screened_by(|| undecided(SeparatingRead::Gap)).unwrap();
-                    (screen.read(read, |read| read.answered()), ())
+                    let pair = unparted_by(|| undecided(SeparatingRead::Gap)).unwrap();
+                    (pair.read(read, |holds| *holds).read(), ())
                 });
             }
             let left = bracket.finish().escalations;
@@ -818,10 +942,11 @@ mod tests {
                 let axes = OperandAxes::new();
                 for at in 0..2 {
                     read_candidate(SEARCH, [0, at], || {
-                        let clear = CandidateRead::Clear;
-                        let screen = screened(&axes, (&brick, &turned), band, |_| apart);
-                        let read = |screen: Screen| screen.read(|| clear, |r| r.answered());
-                        (screen.map_or(clear, read), ())
+                        let pair = unparted(&axes, (&brick, &turned), band, |_| apart);
+                        let clear = pair.map_or(PairHolds::Clear, |pair| {
+                            pair.read(|| PairHolds::Clear, |holds| *holds)
+                        });
+                        (clear.read(), ())
                     });
                 }
             });
@@ -829,11 +954,67 @@ mod tests {
         }
     }
 
+    /// Reviewer's poses: a test inside a run behind another, one shared reading
+    /// under several, and one held with its own test inside it, each in the order
+    /// it was asked.
+    #[test]
+    fn rsp_nested_and_shared_runs_keep_the_order_they_were_asked_in() {
+        use SeparatingRead::{Axis, Gap, Normal, SameAxis};
+        use geom_core::k_stats::{Escalation, detached, rests_undecided, splice};
+        let band = Band::linear(Tol::witness()).unwrap();
+        let open = |of: SeparatingRead| decide(of, Margin::of(3.0 * band.zero()), band).is_ok();
+        let names = |left: &[Escalation]| left.iter().map(Escalation::predicate).collect::<Vec<_>>();
+        let of = |of: &[SeparatingRead]| of.iter().map(|o| o.erased()).collect::<Vec<_>>();
+        let pair = |test: SeparatingRead, run: &dyn Fn(), holds: PairHolds| {
+            unparted_by(|| open(test)).unwrap().read(run, |()| holds);
+        };
+        let left = |run: &dyn Fn()| {
+            let bracket = Bracket::open();
+            run();
+            names(&bracket.finish().escalations)
+        };
+        // Something open already, then three deep, the innermost on a sliver.
+        let deep = || {
+            open(SameAxis);
+            pair(Gap, &|| {
+                pair(Axis, &|| pair(Normal, &|| drop(open(SameAxis)), PairHolds::Clear), PairHolds::Clear);
+            }, PairHolds::Clear);
+        };
+        assert_eq!(left(&deep), of(&[SameAxis, Gap, Axis, Normal, SameAxis]));
+        // An answered run inside an unanswered one leaves only the outer test.
+        let inner_answers = || pair(Gap, &|| pair(Axis, &|| (), PairHolds::Clear), PairHolds::Unanswered);
+        assert_eq!(left(&inner_answers), of(&[Gap]));
+        // One reading under three pairs, the first of them clear and dropped.
+        let shared = crate::kept_reading::Kept::new();
+        let three = || {
+            pair(Gap, &|| drop(shared.get(|| open(Normal))), PairHolds::Clear);
+            pair(Axis, &|| drop(shared.get(|| open(Normal))), PairHolds::SharesAPoint);
+            pair(Gap, &|| { shared.get(|| open(Normal)); open(SameAxis); }, PairHolds::Clear);
+        };
+        assert_eq!(left(&three), of(&[Gap, Normal, Axis, Gap, SameAxis]));
+        // A shared reading with a test and a run of its own, asked in an inner
+        // frame, spliced, and asked again outside and as a replay elsewhere.
+        let held = crate::kept_reading::Kept::new();
+        let ask = || drop(held.get(|| pair(Axis, &|| drop(open(Normal)), PairHolds::Clear)));
+        let framed = || {
+            pair(Gap, &|| splice(detached(ask).1), PairHolds::Clear);
+            pair(SameAxis, &ask, PairHolds::Clear);
+            pair(Gap, &ask, PairHolds::Clear);
+        };
+        assert_eq!(left(&framed), of(&[Gap, Axis, Normal, SameAxis, Axis, Normal, Gap]));
+        assert_eq!(left(&ask), of(&[Axis, Normal]), "replayed");
+        // A run around all of it still rests on what it left.
+        let bracket = Bracket::open();
+        assert!(rests_undecided(|| pair(Gap, &ask, PairHolds::Clear)).1);
+        assert!(rests_undecided(|| pair(Gap, &ask, PairHolds::Clear)).1, "asked again");
+        assert_eq!(names(&bracket.finish().escalations), of(&[Gap, Axis, Normal, Gap]));
+    }
+
     /// **A pair shown apart is read no further.** Red where the reading behind
     /// the test runs for it.
     #[test]
     fn a_pair_shown_apart_is_read_no_further() {
-        assert!(screened_by(|| true).is_none());
+        assert!(unparted_by(|| true).is_none());
         let open = candidate(1e-3, Behind::ClearOverAnOpenOne).1;
         assert_eq!(open, Vec::<String>::new());
     }

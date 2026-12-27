@@ -7,10 +7,11 @@
 //! [`Trim::place`] and walks the cells for the carrier; the ray test
 //! (`solid_contain`'s spline face geometry), which crosses the trim; the
 //! ring door ([`crate::Body::face_lift`]), which reads a spline face's
-//! ring decks through [`ring_decks`]; and check 6's spline reading
-//! ([`chart_side`]), which reads the side the loops' chains encode at a
-//! point that they wind round and that stands clear of the edges in space
-//! ([`side`]).
+//! ring decks through [`ring_decks`]; and check 6 ([`chart_side`]), which
+//! reads the side the loops' chains encode at a point that they wind round
+//! and that stands clear of the edges in space ([`side`]). It alone reads a
+//! cylinder's, a cone's, a sphere's and a spindle sheet's loops too, as
+//! their images are stored ([`side::revolved`]).
 //!
 //! # The trim, in the chart
 //!
@@ -76,6 +77,7 @@
 //! cells at the value's), and the places they are evaluated at (a cell
 //! centre, the point a cell is split at) need no tangent.
 
+use geom::surfaces::screw::screw_took_general_route;
 use geom::{NurbsCurve2, NurbsSurface, Surface};
 use geom_brep::Pcurve;
 use geom_core::spline::{Knots, SpanLocate};
@@ -160,6 +162,26 @@ impl Rect {
         let u = (self.u.0.max(other.u.0), self.u.1.min(other.u.1));
         let v = (self.v.0.max(other.v.0), self.v.1.min(other.v.1));
         (u.0 <= u.1 && v.0 <= v.1).then_some(Self { u, v })
+    }
+
+    /// The least box that holds both.
+    fn hull(self, other: Self) -> Self {
+        let hull = |a: (f64, f64), b: (f64, f64)| (a.0.min(b.0), a.1.max(b.1));
+        Self {
+            u: hull(self.u, other.u),
+            v: hull(self.v, other.v),
+        }
+    }
+
+    /// This window and a [`THIN`]th of it more each way: past every point it
+    /// was moved off by rounding.
+    pub(crate) fn padded(self) -> Self {
+        let (du, dv) = self.size();
+        let (du, dv) = (du / THIN, dv / THIN);
+        Self {
+            u: (self.u.0 - du, self.u.1 + du),
+            v: (self.v.0 - dv, self.v.1 + dv),
+        }
     }
 
     /// The part `self` that `window` takes of the cell `of`, widened inside the
@@ -524,7 +546,7 @@ pub(crate) fn bezier_cells<T: Decide<Value = T>>(chart: &NurbsSurface<T>) -> Opt
     if pu == 0 || pv == 0 || nu == 0 || nv == 0 {
         return None;
     }
-    let (control, weights) = (chart.control(), chart.weights());
+    let (control, weights) = (chart.control(), chart.held_weights());
     // A NaN coordinate drops out of this fold, which only places the
     // centre: the net keeps the NaN, so its cells' floors are the poison
     // and their extents NaN, leaves of the walk.
@@ -708,8 +730,7 @@ impl<S: Decide<Value = S>> Piece<S> {
                 (lo.is_finite() && hi.is_finite()).then_some((lo, hi))
             };
             let (u, v) = (held(x)?, held(y)?);
-            r.u = (r.u.0.min(u.0), r.u.1.max(u.1));
-            r.v = (r.v.0.min(v.0), r.v.1.max(v.1));
+            r = r.hull(Rect { u, v });
         }
         Some(r)
     }
@@ -744,17 +765,18 @@ impl<S: Decide<Value = S>> Piece<S> {
         self
     }
 
-    /// The piece moved by `(du, dv)`, each a whole number of its channel's
-    /// periods at the scalar: `h_c + d_c·w`.
-    pub(crate) fn shifted(&self, [du, dv]: [S; 2]) -> Self {
+    /// The piece moved by `by`, each a whole number of its channel's periods
+    /// at the scalar ([`moved`]).
+    pub(crate) fn shifted(&self, by: [S; 2]) -> Self {
         Self {
-            net: self
-                .net
-                .iter()
-                .map(|&[x, y, w]| [x + du * w, y + dv * w, w])
-                .collect(),
+            net: self.net.iter().map(|&node| moved(node, by)).collect(),
         }
     }
+}
+
+/// The node moved by `(du, dv)`: `h_c + d_c·w`.
+fn moved<S: Real>([x, y, w]: Node<S>, [du, dv]: [S; 2]) -> Node<S> {
+    [x + du * w, y + dv * w, w]
 }
 
 /// **A face's trim in its spline chart** (module docs): every loop's
@@ -833,8 +855,8 @@ struct TrimChart<T> {
 }
 
 /// A loop's chain and the deck it winds by ([`TrimChart::chain_wound`]).
-struct WoundChain<S> {
-    pieces: Vec<Piece<S>>,
+struct WoundChain<P> {
+    pieces: Vec<P>,
     /// [`Chain::rows`].
     rows: Vec<Range<usize>>,
     deck: Deck,
@@ -885,6 +907,64 @@ impl<T: Decide> TrimChart<T> {
             domain,
             start: [u0, v0],
             band,
+        })
+    }
+
+    /// The chart of a cylinder, a cone, a sphere or a spindle sheet
+    /// (`side::revolved`): closed round the axis and open along it, a
+    /// sphere's between its poles and a sheet's between its apexes. `None`
+    /// for any other surface. Its ends are a rounding off the angles' own;
+    /// where a sheet's apex has no bracket its latitude is under a half turn.
+    fn revolved(surface: &Surface<T>, band: Band) -> Option<Self> {
+        let round = surface.angle_periods()?.0?.length();
+        let turn: f64 = geom_core::period::Period::angle().length();
+        let along = match surface {
+            Surface::Cylinder { .. } | Surface::Cone { .. } => f64::INFINITY,
+            Surface::Sphere { .. } => core::f64::consts::FRAC_PI_2,
+            Surface::Spindle { sheet, .. } => {
+                let (major, minor) = sheet.radii();
+                let apex = geom::sheet_apex(major, minor).v.structure_ends();
+                apex.map_or(core::f64::consts::PI, |ends| ends.pair().1)
+            }
+            // How far a point of a spheroid stands from an edge on it is not
+            // read yet, which its side rests on.
+            Surface::Plane { .. }
+            | Surface::Spheroid { .. }
+            | Surface::Torus { .. }
+            | Surface::Nurbs(_)
+            | Surface::Approx(_) => return None,
+        };
+        Some(Self {
+            periods: [Some(round), None],
+            domain: Rect {
+                u: (0.0, turn),
+                v: (-along, along),
+            },
+            start: [T::zero(); 2],
+            band,
+        })
+    }
+
+    /// [`Self::chain_wound`] on such a chart. A lift places every image it
+    /// has there; only a fit is read beside its sheet
+    /// ([`geom_brep::LiftedImage`]), and a fit is a spline chart's.
+    ///
+    /// # Errors
+    ///
+    /// [`Self::chain_wound`]'s.
+    fn drawn(
+        &self,
+        body: &Body<T>,
+        lift: &Lift<T>,
+    ) -> Result<WoundChain<side::revolved::Drawn<T::Value>>, SplineTrimGap> {
+        use side::revolved::{Drawn, Image, Part};
+        self.wound(body, lift, |_, row| {
+            let (t0, t1) = row.params();
+            let image = Image {
+                pcurve: geom_core::scalar_map::MapScalar::projected(row.image.placed()?)?,
+                span: (t0.without_tangent(), t1.without_tangent()),
+            };
+            Some(vec![Drawn::Image(Arc::new(image), Part::WHOLE)])
         })
     }
 
@@ -947,7 +1027,44 @@ impl<T: Decide> TrimChart<T> {
         &self,
         body: &Body<T>,
         lift: &Lift<T>,
-    ) -> Result<WoundChain<T::Value>, SplineTrimGap> {
+    ) -> Result<WoundChain<Piece<T::Value>>, SplineTrimGap> {
+        self.wound(body, lift, |i, row| {
+            // An iso image's two ends, in its edge's forward order, as
+            // the lift reads its joints: a corner's meet where a row
+            // meets a column.
+            let (entry, exit) = (lift.joint_point(i), lift.exit_point(i));
+            let ends = if row.plus {
+                [entry, exit]
+            } else {
+                [exit, entry]
+            };
+            let mut run = image_pieces(row.image.stored_form(), row.params(), ends, self.start)?;
+            // A fit read beside its deck element (DL5.3): the stored fit's
+            // pieces moved by the translation the element names, whole
+            // periods of channels the chart is decided closed in (refused
+            // by [`Self::wound`] otherwise), at the scalar, as a ring's are
+            // ([`Piece::shifted`]).
+            if let Some((_, by)) = row.image.beside() {
+                let d = [T::without_tangent(by.x), T::without_tangent(by.y)];
+                run = run.iter().map(|p| p.shifted(d)).collect();
+            }
+            Some(run)
+        })
+    }
+
+    /// [`Self::chain_wound`] in the stretches `P` of a chart: `image` gives
+    /// row `i`'s image over its edge's span, forward, on the sheet that the
+    /// lift names, or `None` where it has no such reading.
+    ///
+    /// # Errors
+    ///
+    /// [`Self::chain_wound`]'s.
+    fn wound<P: side::Stretch<T::Value>>(
+        &self,
+        body: &Body<T>,
+        lift: &Lift<T>,
+        image: impl Fn(usize, &crate::pcurves::LiftedRow<T>) -> Option<Vec<P>>,
+    ) -> Result<WoundChain<P>, SplineTrimGap> {
         let deck = self.winding(body, lift)?.deck;
         let period = |k: usize, n: i32| -> Result<T::Value, SplineTrimGap> {
             if n == 0 {
@@ -960,7 +1077,7 @@ impl<T: Decide> TrimChart<T> {
             return Err(SplineTrimGap::NoClosedLift);
         }
         let shift = [period(0, deck.u)?, period(1, deck.v)?];
-        let mut chain: Vec<Piece<T::Value>> = Vec::new();
+        let mut chain: Vec<P> = Vec::new();
         let mut rows = Vec::with_capacity(lift.rows().len());
         for (i, row) in lift.iter().enumerate() {
             if (row.lift.u != 0 && self.periods[0].is_none())
@@ -969,28 +1086,9 @@ impl<T: Decide> TrimChart<T> {
             {
                 return Err(SplineTrimGap::Moved);
             }
-            // An iso image's two ends, in its edge's forward order, as
-            // the lift reads its joints: a corner's meet where a row
-            // meets a column.
-            let (entry, exit) = (lift.joint_point(i), lift.exit_point(i));
-            let ends = if row.plus {
-                [entry, exit]
-            } else {
-                [exit, entry]
-            };
-            let mut run = image_pieces(row.image.stored_form(), row.params(), ends, self.start)
-                .ok_or(SplineTrimGap::NoPieces)?;
-            // A fit read beside its deck element (DL5.3): the stored fit's
-            // pieces moved by the translation the element names, whole
-            // periods of channels the chart is decided closed in (refused
-            // above otherwise), at the scalar, as a ring's are
-            // ([`Piece::shifted`]).
-            if let Some((_, by)) = row.image.beside() {
-                let d = [T::without_tangent(by.x), T::without_tangent(by.y)];
-                run = run.iter().map(|p| p.shifted(d)).collect();
-            }
+            let mut run = image(i, row).ok_or(SplineTrimGap::NoPieces)?;
             if !row.plus {
-                run = run.into_iter().rev().map(Piece::reversed).collect();
+                run = run.into_iter().rev().map(P::reversed).collect();
             }
             close_gap(
                 &mut chain,
@@ -1004,7 +1102,7 @@ impl<T: Decide> TrimChart<T> {
         let start = if deck == Deck::IDENTITY {
             start
         } else {
-            Piece::segment(start, start).shifted(shift).first()
+            moved(start, shift)
         };
         close_gap(&mut chain, start);
         Ok(WoundChain {
@@ -1108,6 +1206,7 @@ pub(crate) fn ring_decks<T: Decide>(
     let Some(chart) = surface.spline_chart() else {
         unreachable!("the spline arm is reached on a spline chart")
     };
+    screw_took_general_route(surface, "the place of a ring in its face");
     let cells =
         bezier_cells(&chart.value_view()).ok_or_else(|| unread(None)(SplineTrimGap::NoCells))?;
     let sheet = TrimChart::of(surface, chart, band).map_err(unread(None))?;
@@ -1137,8 +1236,8 @@ pub(crate) fn ring_decks<T: Decide>(
 /// face on [`Self::Refused`], and leaves the others to who says them.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum ChartSideUnread {
-    /// The face is not on a spline chart.
-    NotSpline,
+    /// The face is on a plane or a torus, which this reader has no chart of.
+    NoChart,
     /// The face has no outline ([`crate::NoOutline`]): it is one point, or a
     /// self-loop with no curve yet, which is tier 2's to refuse.
     NoOutline,
@@ -1151,11 +1250,11 @@ pub(crate) enum ChartSideUnread {
     /// band, another valid face.
     Unencoded,
     /// The side is not read, for a cause that no other check says.
-    Refused(SplineSideWhy),
+    Refused(CurvedSideWhy),
 }
 
-/// **Why a spline face's side is not read**, as check 6 refuses it
-/// ([`crate::ValidationError::SplineSideUnread`]).
+/// **Why a curved face's side is not read**, as check 6 refuses it
+/// ([`crate::ValidationError::CurvedSideUnread`]).
 ///
 /// **NOT carried to the façade's curated list, and that is a decision
 /// rather than an omission** (`scripts/payload-rung-sweep.py` names this
@@ -1171,7 +1270,7 @@ pub(crate) enum ChartSideUnread {
 /// sentence. When the façade carries it, delete this paragraph and the
 /// disposition row with it.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum SplineSideWhy {
+pub enum CurvedSideWhy {
     /// No point was found that the loops wind round and that stands farther
     /// than the tolerance from their every edge, with how far off the
     /// deepest one found stands. The loops may be too thin for one, or the
@@ -1187,6 +1286,10 @@ pub enum SplineSideWhy {
     /// A loop's stored rows do not lift ([`Lift::read`]): an edge has no
     /// image stored on the face, or a joint of a loop no element.
     Unlifted,
+    /// The one loop passes both singular points of a sphere or of a spindle
+    /// sheet, and is not shown to pass each of them once: it passes one more
+    /// than once, or a corner of it is not told from one ([`one_outline`]).
+    BothPoles,
     /// The chart or a loop's chain is not read ([`TrimChart::of`],
     /// [`TrimChart::chain_wound`]): the chart is decided closed in a channel
     /// it states no period for, or another (`Periods`); the outer loop lifts
@@ -1201,7 +1304,7 @@ pub enum SplineSideWhy {
     Chain(SplineTrimGap),
 }
 
-impl SplineSideWhy {
+impl CurvedSideWhy {
     /// The ending, and with it the class a finding of it stands in. Only
     /// loops that bound no one region are a defect. A point that is not
     /// found is no size for the user to move: the sentence cannot say that
@@ -1211,7 +1314,7 @@ impl SplineSideWhy {
             Self::NotFound(gap) => End::NotYet(RefusedArm::Undecided(gap)),
             Self::NoOneRegion => End::Defect,
             Self::RanOut(_) => End::last_resort(geom_core::KERNEL_LIMIT_RECOURSE),
-            Self::Unlifted | Self::Chain(_) => End::Text(
+            Self::Unlifted | Self::BothPoles | Self::Chain(_) => End::Text(
                 geom_core::NOT_YET_ENDING.into(),
                 Ok(geom_core::ladder::Refusal::Limit),
             ),
@@ -1226,7 +1329,7 @@ impl SplineSideWhy {
                 let ending = ending.as_deref();
                 ending.map_or_else(String::new, |ending| format!(". {ending}"))
             };
-            const SIDE: &str = "which side of a spline face its boundary encloses";
+            const SIDE: &str = "which side of a curved face its boundary encloses";
             match self {
                 Self::NotFound(gap) => {
                     let subject =
@@ -1235,7 +1338,7 @@ impl SplineSideWhy {
                 }
                 Self::NoOneRegion => write!(
                     f,
-                    "a spline face's boundary encloses no one region: it crosses itself, or a \
+                    "a curved face's boundary encloses no one region: it crosses itself, or a \
                      hole lies outside the outline or runs the same way round as it{}",
                     ended()
                 ),
@@ -1244,6 +1347,12 @@ impl SplineSideWhy {
                     f,
                     "{SIDE} cannot be read: an edge or a corner of it has no image stored on \
                      the face{}",
+                    ended()
+                ),
+                Self::BothPoles => write!(
+                    f,
+                    "{SIDE} cannot be read: its boundary passes both poles of its surface, and \
+                     is not shown to pass each of them just once{}",
                     ended()
                 ),
                 Self::Chain(gap) => {
@@ -1255,7 +1364,7 @@ impl SplineSideWhy {
 }
 
 /// What keeps a chain from being read, in the sentence of
-/// [`SplineSideWhy::Chain`].
+/// [`CurvedSideWhy::Chain`].
 const fn chain_said(gap: SplineTrimGap) -> &'static str {
     match gap {
         SplineTrimGap::Pending => "it has no surface yet, or an edge of it no curve",
@@ -1279,20 +1388,20 @@ impl ChartSideUnread {
     const fn of_chain(gap: SplineTrimGap) -> Self {
         match gap {
             SplineTrimGap::Pending => Self::Pending,
-            gap => Self::Refused(SplineSideWhy::Chain(gap)),
+            gap => Self::Refused(CurvedSideWhy::Chain(gap)),
         }
     }
 
     /// What check 6 refuses the face with; `None` where another says it.
-    pub(crate) const fn refused(self) -> Option<SplineSideWhy> {
+    pub(crate) const fn refused(self) -> Option<CurvedSideWhy> {
         match self {
             Self::Refused(why) => Some(why),
-            Self::NotSpline | Self::NoOutline | Self::Pending | Self::Unencoded => None,
+            Self::NoChart | Self::NoOutline | Self::Pending | Self::Unencoded => None,
         }
     }
 }
 
-impl From<side::SideUnread> for SplineSideWhy {
+impl From<side::SideUnread> for CurvedSideWhy {
     fn from(unread: side::SideUnread) -> Self {
         match unread {
             side::SideUnread::NotFound(gap) => Self::NotFound(gap),
@@ -1304,7 +1413,7 @@ impl From<side::SideUnread> for SplineSideWhy {
     }
 }
 
-/// **The side of a spline face its loops' traversal encodes**: the sign
+/// **The side of a curved face its loops' traversal encodes**: the sign
 /// of their winding in the face's chart round a point that stands clear of
 /// every edge in space ([`side`]). A loop that runs counterclockwise in
 /// `(u, v)` has its interior on the left about the chart normal
@@ -1331,22 +1440,119 @@ pub(crate) fn chart_side<T: Decide>(
 ) -> Result<Sign, ChartSideUnread> {
     let view = body.proven_face(face);
     let surface = view.surface().map_err(|_| ChartSideUnread::Pending)?;
-    let chart = surface.spline_chart().ok_or(ChartSideUnread::NotSpline)?;
+    let Some(chart) = surface.spline_chart() else {
+        let sheet = TrimChart::revolved(surface, band).ok_or(ChartSideUnread::NoChart)?;
+        let on = surface.value_view();
+        let chain = |lift: &Lift<T>| sheet.drawn(body, lift);
+        let on = || side::revolved::Revolved(&on);
+        let both = passes_both_poles(view, surface, band);
+        return face_side(view, &sheet, on, chain, both, band);
+    };
     let sheet = TrimChart::of(surface, chart, band).map_err(ChartSideUnread::of_chain)?;
+    let on = chart.value_view();
+    let chain = |lift: &Lift<T>| sheet.chain_wound(body, lift);
+    face_side(view, &sheet, || side::Net::of(&on), chain, false, band)
+}
+
+/// Whether the loops of the face `view`, taken together, pass both singular
+/// points of its surface, a sphere's or a spindle sheet's: an image ends at
+/// each ([`at_poles`]). One that is not told to be off a point counts as at
+/// it.
+fn passes_both_poles<T: Decide>(
+    view: crate::FaceView<'_, T>,
+    surface: &Surface<T>,
+    band: Band,
+) -> bool {
+    let Ok(area) = view.area_loops() else {
+        return false;
+    };
+    let body = view.body();
+    let mut met = [false; 2];
+    for half_edge in area.cycles().flat_map(|(lp, _)| lp.cycle_loop().cycle()) {
+        let Some(corner) = body.half_edge_start_point(half_edge) else {
+            continue;
+        };
+        let v = || {
+            let stored = body.pcurve(half_edge)?;
+            let (start, end) = stored.params();
+            let on = body.get_edge(body.get_half_edge(half_edge)?.edge)?;
+            let entry = if on.he_plus == half_edge { start } else { end };
+            Some(stored.pcurve().eval(entry).y)
+        };
+        let Some(at) = at_poles(surface, corner, v, band) else {
+            return false;
+        };
+        for (met, at) in met.iter_mut().zip(at) {
+            *met |= at != Some(false);
+        }
+    }
+    met == [true; 2]
+}
+
+/// **Which of `surface`'s two singular points a loop is at where it passes
+/// `corner`**, in the order of
+/// [`singular_points`](geom_brep::chart_singularity::singular_points):
+/// whether it is at each, `None` where that is not told, and no answer on a
+/// surface that has not two.
+///
+/// They are two ends of the chart, and a horn's two are one place, its cusp.
+/// So where a sheet's corner is not off either, the chart's own `v` there says
+/// which end it is ([`sheet_apex_copy`]).
+///
+/// [`sheet_apex_copy`]: geom_brep::chart_singularity::sheet_apex_copy
+pub(crate) fn at_poles<T: Decide>(
+    surface: &Surface<T>,
+    corner: Point3<T>,
+    v: impl FnOnce() -> Option<T>,
+    band: Band,
+) -> Option<[Option<bool>; 2]> {
+    use geom_brep::chart_singularity::{
+        sheet_apex_copy, singular_points, vertex_at_singular_point,
+    };
+    let [(_, up), (_, down)] = singular_points(surface)[..] else {
+        return None;
+    };
+    let mut at = [up, down].map(|point| vertex_at_singular_point(corner, point, band).ok());
+    if let Surface::Spindle { sheet, .. } = surface
+        && !at.contains(&Some(false))
+    {
+        let minor = geom_core::SupSpeed::new(sheet.radii().1);
+        match v().map(|v| sheet_apex_copy(v, minor, band)) {
+            Some(Ok(Some(geom_core::NonzeroSign::Positive))) => at[1] = Some(false),
+            Some(Ok(Some(geom_core::NonzeroSign::Negative))) => at[0] = Some(false),
+            _ => at = [None; 2],
+        }
+    }
+    Some(at)
+}
+
+/// [`chart_side`]'s reading of the face `view` on `sheet`, whose chart is
+/// `on` and whose loops' chains `chain` reads. Where they pass `both` poles
+/// ([`passes_both_poles`]), they are held to [`one_outline`].
+///
+/// # Errors
+///
+/// [`chart_side`]'s, past the chart's own.
+fn face_side<T: Decide, C: side::Chart<T::Value>>(
+    view: crate::FaceView<'_, T>,
+    sheet: &TrimChart<T>,
+    on: impl Fn() -> C,
+    chain: impl Fn(&Lift<T>) -> Result<WoundChain<C::Stretch>, SplineTrimGap>,
+    both: bool,
+    band: Band,
+) -> Result<Sign, ChartSideUnread> {
+    let body = view.body();
     let area = view.area_loops().map_err(|_| ChartSideUnread::NoOutline)?;
     let mut read = Vec::new();
     for (lp, _) in area.cycles() {
         let lift = Lift::read(body, lp.key())
-            .map_err(|_| ChartSideUnread::Refused(SplineSideWhy::Unlifted))?;
-        let wound = sheet
-            .chain_wound(body, &lift)
-            .map_err(ChartSideUnread::of_chain)?;
+            .map_err(|_| ChartSideUnread::Refused(CurvedSideWhy::Unlifted))?;
+        let wound = chain(&lift).map_err(ChartSideUnread::of_chain)?;
         let rows = TrimChart::edges(body, &lift, &wound.rows).map_err(ChartSideUnread::of_chain)?;
         read.push((wound, rows));
     }
     let decks: Vec<_> = read.iter().map(|(wound, _)| wound.deck).collect();
     let strip = strip_channel(&decks, sheet.periods.map(|p| p.is_some()))?;
-    let chart = chart.value_view();
     let loops: Vec<_> = read
         .iter()
         .map(|(wound, rows)| side::Loop {
@@ -1354,22 +1560,71 @@ pub(crate) fn chart_side<T: Decide>(
             rows,
         })
         .collect();
-    loops_side(&sheet, &chart, &loops, strip, band).map_err(ChartSideUnread::Refused)
+    if both && loops.len() == 1 {
+        return Err(ChartSideUnread::Refused(CurvedSideWhy::BothPoles));
+    }
+    let side = loops_side(sheet, on(), &loops, strip, band).map_err(ChartSideUnread::Refused)?;
+    if both {
+        let alone = |k: usize| loops_side(sheet, on(), &loops[k..=k], None, band);
+        one_outline(&decks, strip, side, alone).map_err(ChartSideUnread::Refused)?;
+    }
+    Ok(side)
 }
 
-/// [`chart_side`]'s reading of `loops` on `sheet`, whose chart is `on`,
-/// winding the channel `strip` where they do not close.
+/// **The loops of a face that pass both poles have one outline**, their side
+/// read as `side`.
+///
+/// A loop turns at a pole by the face's own bit ([`Lift::read`]): the other
+/// bit's turn is one period more at one pole and one less at the other. So
+/// loops that pass both close under either bit, on two different regions of
+/// the chart, and the winding alone agrees with each. The wrong one is in two
+/// pieces, each wound as a region is: a lune with a hole becomes the lune
+/// beside it and the disc in the hole, and a band between two rims, each
+/// through a pole, becomes two discs. So what is asked is how many outlines
+/// there are.
+///
+/// Without a `strip` one loop, read `alone`, runs as the outline and every
+/// other against it. With one, the two loops that wind it, one each way
+/// (`decks`), are the outline, and every other runs against it.
+///
+/// # Errors
+///
+/// [`CurvedSideWhy::NoOneRegion`] where there is another number; and `alone`'s,
+/// of a loop whose own way round is not read.
+fn one_outline(
+    decks: &[Deck],
+    strip: Option<Channel>,
+    side: Sign,
+    alone: impl Fn(usize) -> Result<Sign, CurvedSideWhy>,
+) -> Result<(), CurvedSideWhy> {
+    let winds = |deck: &Deck| deck.u != 0 || deck.v != 0;
+    let mut outlines = 0;
+    for (k, deck) in decks.iter().enumerate() {
+        if winds(deck) || alone(k)? == side {
+            outlines += 1;
+        }
+    }
+    let of_one = if strip.is_some() { 2 } else { 1 };
+    if outlines == of_one {
+        Ok(())
+    } else {
+        Err(CurvedSideWhy::NoOneRegion)
+    }
+}
+
+/// The side that `loops` on `sheet`, whose chart is `on`, bound, winding the
+/// channel `strip` where they do not close.
 ///
 /// # Errors
 ///
 /// [`chart_side`]'s, past the chart's and the chains' own.
-fn loops_side<T: Decide>(
+fn loops_side<T: Decide, C: side::Chart<T::Value>>(
     sheet: &TrimChart<T>,
-    on: &NurbsSurface<T::Value>,
-    loops: &[side::Loop<'_, T::Value>],
+    on: C,
+    loops: &[side::Loop<'_, T::Value, C::Stretch>],
     strip: Option<Channel>,
     band: Band,
-) -> Result<Sign, SplineSideWhy> {
+) -> Result<Sign, CurvedSideWhy> {
     let sheet = side::Sheet::of(
         on,
         (sheet.domain, sheet.start.map(T::without_tangent)),
@@ -1548,15 +1803,9 @@ impl<S: Decide<Value = S>> Trim<S> {
 
     /// The box of every piece; `None` where one has none.
     fn reach_of(pieces: &[Piece<S>]) -> Option<Rect> {
-        let mut reach = pieces.first()?.bbox()?;
-        for p in pieces {
-            let b = p.bbox()?;
-            reach = Rect {
-                u: (reach.u.0.min(b.u.0), reach.u.1.max(b.u.1)),
-                v: (reach.v.0.min(b.v.0), reach.v.1.max(b.v.1)),
-            };
-        }
-        Some(reach)
+        let (first, rest) = pieces.split_first()?;
+        rest.iter()
+            .try_fold(first.bbox()?, |reach, p| Some(reach.hull(p.bbox()?)))
     }
 
     /// **This outer trim with `rings` in its cover**, each moved by the
@@ -1818,31 +2067,34 @@ impl<S: Decide<Value = S>> Trim<S> {
         window: Rect,
         band: Band,
     ) -> Result<(InfSpeed<S>, InfSpeed<S>), Option<Indeterminate>> {
-        let [ou, ov] = self.origin_value();
-        let [pu, pv] = self.period_values();
-        let (us, vs) = (
-            laps_onto(window.u, self.domain.u, pu),
-            laps_onto(window.v, self.domain.v, pv),
-        );
         let mut least: Option<(InfSpeed<S>, InfSpeed<S>)> = None;
-        for &du in &us {
-            for &dv in &vs {
-                // The whole window, moved: a part that its end cuts thin is
-                // read wider by its share of it ([`Rect::held_wide`]).
-                let moved = window.shifted(du, dv);
-                if moved.overlap(self.domain).is_none() {
-                    continue;
-                }
-                let (u, v) = window_arms(cells, moved.shifted(ou, ov), band)?;
-                least = Some(least.map_or((u, v), |(lu, lv)| {
-                    (
-                        InfSpeed::new(lu.get().min(u.get())),
-                        InfSpeed::new(lv.get().min(v.get())),
-                    )
-                }));
-            }
+        for moved in self.laps_of(window) {
+            let (u, v) = window_arms(cells, moved, band)?;
+            least = Some(least.map_or((u, v), |(lu, lv)| {
+                (
+                    InfSpeed::new(lu.get().min(u.get())),
+                    InfSpeed::new(lv.get().min(v.get())),
+                )
+            }));
         }
         least.ok_or(None)
+    }
+
+    /// `window`, about the origin, where the chart holds it: moved by each
+    /// whole number of periods that brings some of it into the domain. It is
+    /// the whole window each time, since a part that its end cuts thin is
+    /// read wider by its share of it ([`Rect::held_wide`]).
+    fn laps_of(&self, window: Rect) -> impl Iterator<Item = Rect> {
+        let [ou, ov] = self.origin_value();
+        let [pu, pv] = self.period_values();
+        let us = laps_onto(window.u, self.domain.u, pu);
+        let vs = laps_onto(window.v, self.domain.v, pv);
+        let domain = self.domain;
+        (us.into_iter())
+            .flat_map(move |du| vs.clone().into_iter().map(move |dv| (du, dv)))
+            .map(move |(du, dv)| window.shifted(du, dv))
+            .filter(move |moved| moved.overlap(domain).is_some())
+            .map(move |moved| moved.shifted(ou, ov))
     }
 
     /// The ways from `q` out of `window`, a window of [`Self::windows`]:
@@ -2040,20 +2292,14 @@ impl<T: Decide, S: Decide<Value = S>> ChainPiece<T> for Piece<S> {
 }
 
 /// Close the chain's gap to `to`: a segment from its last end, where
-/// that end is not `to` itself in homogeneous form, so the chain is
-/// continuous.
-fn close_gap<S: Decide<Value = S>>(chain: &mut Vec<Piece<S>>, to: Node<S>) {
+/// that end is not `to` itself in homogeneous form
+/// ([`geom_core::Real::same_number`]), so the chain is continuous. A
+/// segment laid between two copies of one point has no length.
+fn close_gap<S: Decide<Value = S>, P: side::Stretch<S>>(chain: &mut Vec<P>, to: Node<S>) {
     if let Some(last) = chain.last() {
         let from = last.last();
-        let same = |a: S, b: S| {
-            let bits = |x: S| {
-                x.structure_ends()
-                    .map(|x| (x.lo().to_bits(), x.hi().to_bits()))
-            };
-            bits(a).is_some_and(|a| bits(b) == Some(a))
-        };
-        if !(0..3).all(|c| same(from[c], to[c])) {
-            chain.push(Piece::segment(from, to));
+        if !(0..3).all(|c| from[c].same_number(to[c])) {
+            chain.push(P::segment(from, to));
         }
     }
 }
@@ -2156,7 +2402,7 @@ pub(crate) fn bezier_pieces<T: Decide<Value = T>>(
     let row = image
         .control()
         .iter()
-        .zip(image.weights())
+        .zip(image.held_weights())
         .map(|(c, &w)| [(c.x - ou) * w, (c.y - ov) * w, w])
         .collect();
     let control = refined(image.knot_values(), row, &add)?;
@@ -2175,6 +2421,109 @@ pub(crate) fn bezier_pieces<T: Decide<Value = T>>(
     (!out.is_empty()).then_some(out)
 }
 
+/// **What a side of a cell is to the inside of the curve or the face.**
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CellSide {
+    /// The chart runs on across it with one derivative.
+    Smooth,
+    /// The chart runs on across it, or closes on it, with a crease or with no
+    /// derivative told.
+    Crease,
+    /// No inner point lies on it: the end of an edge, or a side of an open
+    /// chart.
+    End,
+}
+
+/// One Bézier cell and what its sides are: `u` low and high, `v` low and
+/// high.
+#[derive(Clone, Debug)]
+pub(crate) struct SidedCell<T: Real> {
+    pub(crate) patch: Patch<T>,
+    pub(crate) sides: [CellSide; 4],
+}
+
+/// The two sides of each Bézier cell along one channel: a crease at a knot
+/// of full multiplicity.
+pub(crate) fn sides_along<T: Decide>(
+    knots: &geom_core::spline::Knots<T>,
+    [first, last]: [CellSide; 2],
+) -> Vec<[CellSide; 2]> {
+    let runs: Vec<usize> = knots.runs().map(|(_, m)| m).collect();
+    let mut at = vec![first];
+    for &m in runs.iter().skip(1).take(runs.len().saturating_sub(2)) {
+        at.push(if m >= knots.degree() {
+            CellSide::Crease
+        } else {
+            CellSide::Smooth
+        });
+    }
+    at.push(last);
+    at.windows(2).map(|w| [w[0], w[1]]).collect()
+}
+
+/// **The Bézier cells of `curve` over `[a, b]`**, ascending: each a
+/// [`Patch`] of degree nought along `v`, cut as [`bezier_cells`] cuts a
+/// chart, about the curve's first control point, with what its two ends are
+/// to the curve's inside. `None` where the decomposition does not run.
+pub(crate) fn curve_cells<T: Decide<Value = T>>(
+    curve: &geom::NurbsCurve3<T>,
+    (a, b): (f64, f64),
+) -> Option<Vec<SidedCell<T>>> {
+    let knots = curve.knot_values();
+    let (p, origin) = (knots.degree(), *curve.control().first()?);
+    let centre = origin - Point3::origin();
+    let row = (curve.control().iter())
+        .zip(curve.held_weights())
+        .map(|(&c, &w)| {
+            let d = c - origin;
+            [d.x * w, d.y * w, d.z * w, w]
+        })
+        .collect();
+    let control: Vec<Control<T, 4>> = refined(knots, row, &bezier_insertions(knots)?)?;
+    let breaks = knots.breakpoint_values()?;
+    let sides = sides_along(knots, [CellSide::End; 2]);
+    if p == 0
+        || sides.len() + 1 != breaks.len()
+        || control.len() != sides.len() * p + 1
+        || !control.iter().all(|h| h[3].structure_positive())
+    {
+        return None;
+    }
+    let (a, b) = (a.min(b), a.max(b));
+    let cells: Vec<_> = (sides.into_iter().enumerate())
+        .filter_map(|(k, [first, last])| {
+            let whole = Patch {
+                rect: Rect {
+                    u: (breaks[k], breaks[k + 1]),
+                    v: (0.0, 0.0),
+                },
+                pu: p,
+                pv: 0,
+                net: control[k * p..=k * p + p].to_vec(),
+                centre,
+            };
+            let part = (whole.rect.u.0.max(a), whole.rect.u.1.min(b));
+            if part.0 >= part.1 {
+                return None;
+            }
+            // An end of the span is an end of the curve read.
+            let side = |own: f64, span: f64, side| if own == span { CellSide::End } else { side };
+            let sides = [
+                side(part.0, a, first),
+                side(part.1, b, last),
+                CellSide::End,
+                CellSide::End,
+            ];
+            let patch = whole.restricted(Rect {
+                u: part,
+                v: whole.rect.v,
+            });
+            Some(SidedCell { patch, sides })
+        })
+        .collect();
+    (!cells.is_empty()).then_some(cells)
+}
+
 /// **The chart's inf-side lever arms over `window`**: the least, over the
 /// Bézier cells the window overlaps, of each cell's arms restricted to
 /// the window ([`crate::chart_region::spline_chart_arms`], gated as the
@@ -2185,13 +2534,8 @@ pub(crate) fn window_arms<T: Decide<Value = T>>(
     band: Band,
 ) -> Result<(InfSpeed<T>, InfSpeed<T>), Option<Indeterminate>> {
     let mut least: Option<(T, T)> = None;
-    for cell in cells {
-        let Some(part) = cell.rect.overlap(window) else {
-            continue;
-        };
-        #[cfg(test)]
-        probe::cell_read();
-        let surface = (cell.restricted(part.held_wide(window, cell.rect)).surface()).ok_or(None)?;
+    for surface in window_surfaces(cells, window) {
+        let surface = surface.ok_or(None)?;
         let floor = |x: T| {
             x.structure_ends()
                 .map(geom_core::Ends::pair)
@@ -2211,7 +2555,21 @@ pub(crate) fn window_arms<T: Decide<Value = T>>(
         .ok_or(None)
 }
 
-/// Counts the cells [`window_arms`] restricts, for rows.
+/// Each cell that `window` overlaps, restricted to it
+/// ([`Rect::held_wide`]); `None` for one that is not a surface.
+fn window_surfaces<T: Decide<Value = T>>(
+    cells: &[Patch<T>],
+    window: Rect,
+) -> impl Iterator<Item = Option<Surface<T>>> {
+    cells.iter().filter_map(move |cell| {
+        let part = cell.rect.overlap(window)?;
+        #[cfg(test)]
+        probe::cell_read();
+        Some(cell.restricted(part.held_wide(window, cell.rect)).surface())
+    })
+}
+
+/// Counts the cells [`window_surfaces`] restricts, for rows.
 #[cfg(test)]
 pub(crate) mod probe {
     use std::cell::Cell;
@@ -2319,5 +2677,36 @@ mod refine_rows {
             }
         }
         assert!(answered > 0, "the search refined no row");
+    }
+}
+
+#[cfg(test)]
+mod close_gap_rows {
+    use geom_core::sym::{ParamSymbol, SymBudget, with_session};
+    use geom_core::{Interval, Real as _, Sym};
+
+    use super::{Piece, close_gap};
+
+    /// **A gap is closed between two values that share their ends.** `x`
+    /// and `(x + x) − x` over a box have one pair of ends and were
+    /// computed two ways, so the segment between them is laid; between
+    /// `x` and itself none is. Red where the ends alone are compared.
+    #[test]
+    fn a_gap_between_two_computed_values_is_closed() {
+        let budget = SymBudget {
+            max_terms: 64,
+            max_degree: 8,
+        };
+        let (laid, _) = with_session(budget, || {
+            let over = Interval::from_bounds(1.0, 2.0);
+            let x = Sym::param_over(ParamSymbol::new(0xc105e), over, 1.0, 2.0);
+            let node = |u| [u, Sym::zero(), Sym::one()];
+            [x, (x + x) - x].map(|to| {
+                let mut chain = vec![Piece::segment(node(Sym::zero()), node(x))];
+                close_gap(&mut chain, node(to));
+                chain.len()
+            })
+        });
+        assert_eq!(laid, [1, 2]);
     }
 }

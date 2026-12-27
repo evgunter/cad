@@ -52,7 +52,7 @@ fn passing(off: f64, s: f64) -> Curve3<f64> {
     let across = n.cross(u);
     Curve3::line(
         frame().origin() + u * off,
-        UnitVec3::squared(across * s + n * (1.0 - s * s).sqrt()),
+        UnitVec3::along(across * s + n * (1.0 - s * s).sqrt()),
     )
 }
 
@@ -221,7 +221,7 @@ fn a_run_parallel_to_the_axis_reads_its_one_distance() {
     for (off, on) in [(0.9, Some(true)), (5.0, None), (20.0, Some(false))] {
         for x in [1.0 + off * eps, 1.0 - off * eps] {
             let step = Vec3::new(f64::EPSILON, 0.0, 1.0);
-            let lines = [UnitVec3::exact_z(), UnitVec3::squared(step)]
+            let lines = [UnitVec3::exact_z(), UnitVec3::along(step)]
                 .map(|dir| Curve3::line(Point3::new(x, 0.0, 0.0), dir));
             for (c, reach) in lines.iter().flat_map(|c| [(c, 1e-3), (c, 1.0), (c, 100.0)]) {
                 let got = between(&straight, c, (0.0, reach), Root::Held, band());
@@ -239,7 +239,7 @@ fn a_run_parallel_to_the_axis_reads_its_one_distance() {
     let (none, one) = (point(0.0), point(1.0));
     let wide = |by: f64| Interval::from_bounds(-by, by);
     let dir = Vec3::new(wide(0.01), wide(0.1), one);
-    let c = Curve3::line(Point3::new(one, none, none), UnitVec3::squared(dir));
+    let c = Curve3::line(Point3::new(one, none, none), UnitVec3::along(dir));
     let got = between(&lifted, &c, (one, none), Root::Held, band());
     assert!(
         matches!(got, Between::Undecided(Some(_))),
@@ -271,7 +271,7 @@ fn a_line_not_told_from_the_axis_is_read_by_its_falls() {
         (Interval::from_bounds(-2.0 * h, 0.0), (0.0, 1.0)),
         (Interval::from_bounds(0.0, 2.0 * h), (0.0, -1.0)),
     ] {
-        let dir = UnitVec3::squared(Vec3::new(point(0.0), dir, point(1.0)));
+        let dir = UnitVec3::along(Vec3::new(point(0.0), dir, point(1.0)));
         let c = Curve3::line(from, dir);
         let got = between(
             &straight,
@@ -399,7 +399,7 @@ fn a_lines_run_on_a_plane_is_off_at_either_end() {
     let eps = band().zero();
     let rise = 30.0 * band().escalate();
     let dir = Vec3::new((1.0f64 - rise * rise).sqrt(), 0.0, rise);
-    let c = Curve3::line(Point3::origin(), UnitVec3::squared(dir));
+    let c = Curve3::line(Point3::origin(), UnitVec3::along(dir));
     let plane = (Point3::origin(), Vec3::unit_z());
     let on = |root: f64, end: f64| run_on_plane(plane, &c, Run { root, end }, band());
     assert!(!on(0.0, 1.0) && !on(1.0, 0.0));

@@ -2,10 +2,11 @@
 id: a-departure-reads-no-side-of-a-spline-cone-or-spindle-face
 kind: issue
 title: An edge's departure reads nothing against a spline, cone or spindle face, so an edge lying in one with no glue is read by its direction
-status: open
+status: dispatched
 opened: 2026-12-24
 priority: P1
 cost: M
+branch: topo/departure-every-kind
 ---
 
 ## What

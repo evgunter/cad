@@ -142,7 +142,7 @@ fn k_slab(x0: f64, theta: f64) -> Option<topo::AtRestBody<f64>> {
             let measured = x0 == 0.3 && theta == 0.3 && Tol::witness().eps() == 1e-6;
             assert!(
                 measured
-                    && matches!(e, topo::BooleanError::Escalated { .. })
+                    && matches!(e, topo::BooleanError::Escalated(..))
                     && read.contains("SectorSide")
                     && read.contains(topo::SectorPairRead::FaceDeparture.key()),
                 "the ball less a slab at {x0} turned {theta:e} at ε {}: pinned to refuse only at \
@@ -423,6 +423,9 @@ fn obliquely_posed_washer() -> Body<f64> {
 /// on no coordinate line by form (`geom_brep::Pcurve::coordinate_line`
 /// reads structural zeros), the walk does not take the walls, and the
 /// chart lane lays its cylinder lattice on them. Pinned at ε 1e-9.
+/// The order in which a wall lists its triangles is in the bytes, and a
+/// moved last place in the frame can reorder them with every vertex and
+/// every triangle the same.
 #[test]
 fn an_obliquely_placed_washer_meshes_to_its_pinned_bytes() {
     let body = obliquely_posed_washer();
@@ -437,7 +440,7 @@ fn an_obliquely_placed_washer_meshes_to_its_pinned_bytes() {
     );
     assert_eq!(
         mesh_digest(&body, 5e-2),
-        0x30d0_a4a4_94c8_b022,
+        0x79b2_2a77_6faf_51d1,
         "the pinned bytes"
     );
 }

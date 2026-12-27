@@ -103,7 +103,7 @@ pub fn mirror_body<T: Decide>(
     tol: Tol,
 ) -> Result<Body<T>, TransformError> {
     let band = Band::linear(tol).map_err(TransformError::Band)?;
-    let mut inside_out = map_isometry(body, &Isometry::Improper(*reflection))?.body;
+    let mut inside_out = map_isometry(body, &Isometry::Improper(*reflection))?;
     inside_out.pcurves.clear();
     inside_out.joints.clear();
     place_stated_images(&mut inside_out, band)?;
@@ -147,12 +147,7 @@ fn place_stated_images<T: Decide>(body: &mut Body<T>, band: Band) -> Result<(), 
             },
             || TransformError::PlacedOffItsRow { edge },
         )?;
-        let restated = held.carried(
-            held.stored_carrier().clone(),
-            T::one(),
-            description,
-            held.authority(),
-        );
+        let restated = held.carried(held.stored_carrier().clone(), description, held.authority());
         body.curves[curve] = CurveGeom::Certified(restated);
     }
     Ok(())
@@ -168,7 +163,9 @@ mod tests {
     /// The offset surface's own point, `base(u, v) + d·n(u, v)`, read off
     /// its description rather than its fit.
     fn described(s: &ApproxSurface<f64>, u: f64, v: f64) -> Point3<f64> {
-        let SurfaceDescription::Offset { base, d } = s.description();
+        let SurfaceDescription::Offset { base, d } = s.description() else {
+            panic!("the fixture's face is an offset")
+        };
         base.eval(u, v) + Surface::Nurbs(base.clone()).normal(u, v) * *d
     }
 

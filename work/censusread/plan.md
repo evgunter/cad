@@ -20,8 +20,6 @@ once.
 |---|---|---|
 | `edge-direction-error` | `a-self-touch-whose-edges-leave-off-the-tangent-plane-is-called-a-crossing` (P0) | |
 | `thorn-in-the-gap` | `a-thorn-inside-a-voids-gap-is-called-a-crossing` | stacked on the P0's branch, whose readings it shares (`rest::lensed`) |
-| `small-sine` | `a-crossing-read-of-two-edges-answers-wrongly-where-their-vertices-rounding-is-divided-by-a-small-sine` | |
-| `joined-touch` | `census-point-touch-re-places-a-joined-touch-by-its-chord` | |
 | `record-sides` | `the-edge-edge-and-point-record-confirms-read-no-material-sides`, with `a-confirmed-face-pair-swallows-the-crossing-lanes-side-verdict` | |
 | `touch-ends` | `a-two-carrier-curve-touch-has-no-bounded-locus` | |
 

@@ -74,6 +74,7 @@
 //! first, nothing is dropped silently): `compose_uv_montage.py
 //! --selftest`, an always-run CI row.
 
+use crate::svg::escape;
 use std::fmt::Write as _;
 
 use pncad::geom::Surface;
@@ -245,6 +246,7 @@ fn chart_of(surface: &Surface<f64>) -> (&'static str, bool) {
         Surface::Cylinder { .. } => ("cylinder", true),
         Surface::Cone { .. } => ("cone", true),
         Surface::Sphere { .. } => ("sphere", true),
+        Surface::Spheroid { .. } => ("spheroid", true),
         Surface::Torus { .. } => ("torus", true),
         Surface::Spindle { .. } => ("spindle", true),
         Surface::Nurbs(_) => ("nurbs", true),
@@ -254,12 +256,13 @@ fn chart_of(surface: &Surface<f64>) -> (&'static str, bool) {
 
 /// The chart's axis units, for the printed ranges. `u` is an angle on
 /// every analytic chart but the plane; `v` is an angle only on the
-/// sphere (polar), the torus and the spindle sheet (the tube angle).
+/// sphere and the spheroid (polar), the torus and the spindle sheet (the
+/// tube angle).
 fn units_of(chart: &str) -> (&'static str, &'static str) {
     match chart {
         "plane" => ("m", "m"),
         "cylinder" | "cone" => ("rad", "m"),
-        "sphere" | "torus" | "spindle" => ("rad", "rad"),
+        "sphere" | "spheroid" | "torus" | "spindle" => ("rad", "rad"),
         _ => ("", ""),
     }
 }
@@ -827,15 +830,6 @@ fn wrap(text: &str, cols: usize) -> Vec<String> {
         lines.push(cur);
     }
     lines
-}
-
-/// XML text escaping. The inputs are body labels and kernel error
-/// spellings — controlled, but a dump that emitted invalid XML would
-/// fail the composer rather than itself, which is the wrong place.
-fn escape(s: &str) -> String {
-    s.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
 }
 
 /// The manifest the montage composer reads (hand-rolled JSON, matching

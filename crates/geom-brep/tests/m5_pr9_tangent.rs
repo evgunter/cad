@@ -274,10 +274,7 @@ fn an_in_band_second_order_margin_escalates_f6() {
         panic!("in-band second order escalates (F6): {err}");
     };
     assert_eq!(check, geom_brep::CertCheck::TangentSecondOrder);
-    assert_eq!(
-        cause.predicate,
-        Some(geom_brep::WedgeRead::SecondOrder.erased())
-    );
+    assert_eq!(cause.predicate, geom_brep::WedgeRead::SecondOrder.erased());
 }
 
 #[test]
@@ -291,7 +288,7 @@ fn a_skewed_carrier_fails_normal_parallelism() {
     let (k1, k2, map) = keys2();
     let carrier = Curve3::line(
         Point3::new(1.0, 0.0, 0.0),
-        geom_core::UnitVec3::squared(Vec3::new(0.0, 0.05, 1.0)),
+        geom_core::UnitVec3::along(Vec3::new(0.0, 0.05, 1.0)),
     );
     let spec = EdgeCurveSpec {
         description: EdgeDescriptionSpec::TangentIntersection {
@@ -1021,6 +1018,7 @@ fn a_definite_second_order_refusal_leaves_the_naming_escalation_off_the_log() {
             verdict: Refused::Zero(Classified {
                 margin: MarginDiag::enclosure(0.0, 0.0),
                 band: band(),
+                predicate: geom_brep::WedgeRead::SecondOrder.erased()
             }),
         })
     );

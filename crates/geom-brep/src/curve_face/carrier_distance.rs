@@ -23,7 +23,7 @@ use geom::cover::Meridian;
 use geom_core::bisect::{Budget, Step, bisect_within};
 use geom_core::k_stats::{self, AttemptEnd, Ended, Unanswered, decide};
 use geom_core::work::{Allowed, Cap, Counted};
-use geom_core::{Band, Decide, Margin, Point3, Real, Sign, Vec3};
+use geom_core::{Band, Decide, Margin, Point3, Real, Sign, UnitVec3, Vec3};
 
 use crate::curve_pair::MeetFault;
 
@@ -115,7 +115,10 @@ pub fn reach<T: Real>(surface: &geom::Surface<T>) -> Option<MedialDistance<T>> {
         geom::Surface::Plane { .. } => Some(MedialDistance::Unbounded),
         // A sheet's medial axis reaches its apexes, and no distance to
         // it is written yet.
+        // A point's distance from a spheroid is a quartic's root, and
+        // neither it nor the reach is written yet.
         geom::Surface::Cone { .. }
+        | geom::Surface::Spheroid { .. }
         | geom::Surface::Spindle { .. }
         | geom::Surface::Nurbs(_)
         | geom::Surface::Approx(_) => None,
@@ -161,6 +164,7 @@ pub fn distance<T: Real>(
             read(n, (q - frame.origin()).dot(n))
         }
         geom::Surface::Cone { .. }
+        | geom::Surface::Spheroid { .. }
         | geom::Surface::Spindle { .. }
         | geom::Surface::Nurbs(_)
         | geom::Surface::Approx(_) => None,
@@ -191,10 +195,10 @@ pub fn piece_curl<T: Real>(
     }
 }
 
-/// The distance's derivative along a curve, in magnitude: the unit
-/// normal at the foot against the curve's unit tangent.
-pub fn slope_along<T: Real>(normal: Vec3<T>, tangent: Vec3<T>) -> T {
-    (normal.dot(tangent) / tangent.norm()).abs()
+/// The distance's derivative along a curve, in magnitude: the surface's
+/// normal at the foot against the curve's tangent.
+pub fn slope_along<T: Real>(normal: UnitVec3<T>, tangent: UnitVec3<T>) -> T {
+    normal.get().dot(tangent.get()).abs()
 }
 
 /// **The range of `|dist|` over a piece of a curve**, the least it can be
@@ -1310,7 +1314,13 @@ fn run_piece_bound<T: Decide>(
             Ok(Sign::Positive)
         )
     });
-    piece_range(dist, slope_along(normal, velocity), ell, curl).1
+    piece_range(
+        dist,
+        slope_along(UnitVec3::along(normal), UnitVec3::along(velocity)),
+        ell,
+        curl,
+    )
+    .1
 }
 
 /// Whether a piece whose distance from the surface is at most `bound` is
@@ -1603,10 +1613,11 @@ where
         && meetings.iter().any(|m| m.on_span.end().is_some())
         && {
             let point = |t| span.carrier().value_view().eval(t);
-            // An open ring is told to nobody here: its distance stands on the
-            // record, and the corners that ask this side
+            // An open ring counts as one, and is told to nobody here: its distance
+            // stands on the record, and the corners that ask this side
             // (`topo::boolean::sectors`) keep that record whole.
-            crate::curve_pair::ringed_by([point(other)], point(end), band).ringed
+            crate::curve_pair::ringed_by([point(other)], point(end), band)
+                != crate::curve_pair::Ringed::Out
         };
     // The stretch: past the end's own meeting, to the next one.
     let start = held
@@ -1767,9 +1778,9 @@ mod run_on_curve_rows {
     fn line_on_line<T: crate::ScalarLanes>(phi: f64, at: f64, root: f64, end: f64) -> bool {
         let f = T::from_f64;
         let point = |x: f64| Point3::new(f(x), f(0.0), f(0.0));
-        let own = Curve3::line(point(0.0), UnitVec3::squared(Vec3::unit_x()));
+        let own = Curve3::line(point(0.0), UnitVec3::along(Vec3::unit_x()));
         let along = Vec3::new(f(phi.cos()), f(phi.sin()), f(0.0));
-        let other = Curve3::line(point(at), UnitVec3::squared(along));
+        let other = Curve3::line(point(at), UnitVec3::along(along));
         let run = Run {
             root: f(root),
             end: f(end),
@@ -1807,7 +1818,7 @@ mod run_on_curve_rows {
     /// on a plane that nothing names.
     #[test]
     fn a_conics_run_is_read_on_a_line_that_its_plane_leans_on() {
-        let line = Curve3::line(Point3::origin(), UnitVec3::squared(Vec3::unit_x()));
+        let line = Curve3::line(Point3::origin(), UnitVec3::along(Vec3::unit_x()));
         for r in [1e-2, 1.0, 100.0] {
             let half = 0.4 * (band().zero() / r).sqrt();
             let run = Run {

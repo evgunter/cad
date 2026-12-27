@@ -214,7 +214,7 @@ fn a_graze_in_band_on_each_rung_is_a_window_over_its_reach() {
     let slope = 1e-4_f64;
     let l = Curve3::Line(geom::Line {
         origin: Point3::new(1.0, 0.0, 0.0),
-        dir: geom_core::UnitVec3::squared(Vec3::new(0.0, slope, (1.0 - slope * slope).sqrt())),
+        dir: geom_core::UnitVec3::along(Vec3::new(0.0, slope, (1.0 - slope * slope).sqrt())),
     });
     let wall = Surface::Cylinder {
         frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
@@ -943,6 +943,79 @@ fn a_window_held_to_a_span_keeps_what_it_holds_and_stays_inside() {
     }
 }
 
+/// **A window of no width stays where it stands on the span.** A crossing
+/// read at one parameter and not decided is such a window, and a reader
+/// that passes over a stretch far from its face goes by where the window is
+/// (`topo`'s `spline_crossings`). On a line at unit speed, over points and
+/// over boxes: inside the span it is itself; within the reach of an end, or
+/// past one by a gap in band, it is within that end's reach; at an end, an
+/// ulp to either side of it, or clear past it, it misses the span. Red where
+/// a window of no width is taken for one past an end, which moves a window
+/// in the middle to the end.
+#[test]
+fn a_window_of_no_width_stays_where_it_stands() {
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Real};
+    fn line<T: geom_core::Decide>() -> Curve3<T> {
+        let k = T::from_f64;
+        Curve3::Line(geom::Line {
+            origin: Point3::new(k(0.0), k(0.0), k(0.0)),
+            dir: geom_core::UnitVec3::exact_x(),
+        })
+    }
+    let k = <Interval as Real>::from_f64;
+    let (t0, t1) = (0.0, 4.25_f64.sqrt());
+    let (at_points, at_boxes) = (line::<f64>(), line::<Interval>());
+    for eps in [1e-6, 1e-9, test_utils::least_eps()] {
+        let b = band(eps);
+        let reach = b.escalate();
+        let held = |at: f64| {
+            let point = super::on_span(&Span::new(&at_points, (t0, t1)), (at, at), b);
+            let boxed = super::on_span(&Span::new(&at_boxes, (k(t0), k(t1))), (k(at), k(at)), b);
+            let boxed: Vec<_> = boxed.iter().map(|w| (w.0.lo(), w.1.hi())).collect();
+            (point, boxed)
+        };
+        for at in [0.25, 1.0, t1 / 2.0, t0 + 2.0 * reach, t1 - 2.0 * reach] {
+            let (point, boxed) = held(at);
+            assert_eq!(point, [(at, at)], "eps {eps:e}");
+            let [(lo, hi)] = boxed[..] else {
+                panic!("eps {eps:e}, {at} over a box: {boxed:?}")
+            };
+            let ulps = 8.0 * f64::EPSILON;
+            assert!(
+                at - ulps <= lo && lo <= at && at <= hi && hi <= at + ulps,
+                "eps {eps:e}, {at} over a box: {boxed:?}"
+            );
+        }
+        for (at, (from, to)) in [
+            (t0 + 0.5 * reach, (t0, t0 + reach)),
+            (t0 - 0.5 * reach, (t0, t0 + reach)),
+            (t1 - 0.5 * reach, (t1 - reach, t1)),
+            (t1 + 0.5 * reach, (t1 - reach, t1)),
+        ] {
+            let (point, boxed) = held(at);
+            for pieces in [point, boxed] {
+                let [(lo, hi)] = pieces[..] else {
+                    panic!("eps {eps:e}, {at}: {pieces:?}")
+                };
+                let slack = 1e-3 * reach;
+                let on = at.clamp(t0, t1);
+                assert!(
+                    from - slack <= lo && lo <= on && on <= hi && hi <= to + slack,
+                    "eps {eps:e}, {at}: {pieces:?} against ({from}, {to})"
+                );
+            }
+        }
+        for at in [t0, t1, t1.next_down(), t1.next_up(), -1.0, 3.0] {
+            let (point, boxed) = held(at);
+            assert!(
+                point.is_empty() && boxed.is_empty(),
+                "eps {eps:e}, {at}: {point:?} and {boxed:?}"
+            );
+        }
+    }
+}
+
 /// **A first harmonic's refused root slack is a window over each root,
 /// and off the arc it refuses nothing**: a circle of radius `0.5` in
 /// `z = 0` about `(0.5 + δ, 0, 0)`, crossing the unit sphere `δ = 1e-8`
@@ -1165,7 +1238,7 @@ fn a_line_lying_near_a_cone_by_its_apex_is_refused_over_all_it_lies_near() {
         for &tilt in tilts {
             let l = Curve3::Line(geom::Line {
                 origin: Point3::new(0.0, 3.0 * eps, 0.0),
-                dir: geom_core::UnitVec3::squared(Vec3::new(1.0, 0.0, 1.0 + tilt)),
+                dir: geom_core::UnitVec3::along(Vec3::new(1.0, 0.0, 1.0 + tilt)),
             });
             let label = format!("ε {eps:e}, tilt {tilt:e}");
             let form = |t: f64| {
@@ -1574,7 +1647,7 @@ fn each_window_source_holds_what_the_band_cannot_read() {
     let dir = Vec3::new(1.3_f64.cos(), 0.0, 1.3_f64.sin());
     let steep = Curve3::Line(geom::Line {
         origin: Point3::new(0.0, 3e-9, 0.0) - dir * 3.0,
-        dir: geom_core::UnitVec3::squared(dir),
+        dir: geom_core::UnitVec3::along(dir),
     });
     let (sin, cos) = 0.5_f64.sin_cos();
     let form = |t: f64| {
@@ -1645,20 +1718,22 @@ fn each_window_source_holds_what_the_band_cannot_read() {
 }
 
 /// **A span starting just past a graze's reach, by a gap the band cannot
-/// read, is refused** (`reaches`, a gap in band reads in band): the
-/// unit circle's belly `3ε` under `z = 0`, read from `5ε` (the band's
-/// gap) and `ε/2` (its zero band) of arc past the reach the pose answers
-/// on the whole turn. Red where an overlap in either is read `Apart`: the
-/// span is then answered with no meeting.
+/// read, is refused by the arm** (`reaches`, a gap in band reads in band), and
+/// answered clear by the run's own heights ahead of it: the unit circle's
+/// belly `3ε` under `z = 0`, read from `5ε` (the band's gap) and `ε/2` (its
+/// zero band) of arc past the reach the pose answers on the whole turn. The
+/// arc past the reach stands past `Kε` of the plane at its start and climbs
+/// from there, so clear is right. Red where the arm reads an overlap in either
+/// `Apart`, or where the run is answered clear short of `Kε`.
 #[test]
-fn a_span_just_past_a_grazes_reach_is_refused() {
+fn a_span_just_past_a_grazes_reach_is_refused_by_the_arm_and_stands_clear() {
     let eps = 1e-9;
     let b = band(eps);
     let c = hanging(1.0, -3.0 * eps);
     let (window, _) = refused("belly", pose(&Span::new(&c, (0.0, PI)), &plane_z(), b));
     for gap in [5.0 * eps, 0.5 * eps] {
         let span = (window.1 + gap, PI);
-        let got = pose(&Span::new(&c, span), &plane_z(), b);
+        let got = super::pose::arm(&Span::new(&c, span), &plane_z(), b);
         assert!(
             got.is_err(),
             "a reach the band cannot call apart from the span by {gap:e}: {got:?}"
@@ -1669,11 +1744,17 @@ fn a_span_just_past_a_grazes_reach_is_refused() {
                 "the gap's refusal is in band: {got:?}"
             );
         }
+        assert!(c.eval(span.0).z.abs() > b.escalate(), "past the band");
+        let read = cross(&Span::new(&c, span), &plane_z(), b);
         assert!(
-            cross(&Span::new(&c, span), &plane_z(), b).is_err(),
-            "cross refuses it too, by {gap:e}"
+            matches!(&read, Ok(found) if matches!(found.pose, Pose::Apart)),
+            "clear by {gap:e}: {read:?}"
         );
     }
+    let short = (window.1 - 5e-6, PI);
+    assert!(c.eval(short.0).z.abs() < b.escalate(), "in the gap");
+    let read = cross(&Span::new(&c, short), &plane_z(), b);
+    assert!(read.is_err(), "short of the band's edge: {read:?}");
 }
 
 /// **A walk's refused piece holds what the band cannot read, `Kε` of arc

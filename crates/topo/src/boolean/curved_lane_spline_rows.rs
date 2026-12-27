@@ -135,7 +135,7 @@ fn spline_sheet_placed<T: geom_core::Decide + crate::props::AtRestPolicy>(
             description: EdgeDescriptionSpec::chart(plane),
             carrier: geom_brep::StatedCurve::new(Curve3::Line(geom::Line {
                 origin: at(p1),
-                dir: geom_core::UnitVec3::squared(along(-u_ref)),
+                dir: geom_core::UnitVec3::along(along(-u_ref)),
             })),
             param_start: T::zero(),
             param_end: T::from_f64((p1 - p0).norm()),
@@ -467,11 +467,15 @@ fn an_uncovered_spline_touching_a_wall_escalates() {
     let (a, _, edge) = spline_sheet(TANGENT, [1.0; 3], -Vec3::unit_y());
     let (b, _) = tangent_wall();
     match sweep_a(&a, &b) {
-        Err(BooleanError::CurvedPierceEscalated { edge: e, diag, .. }) => {
+        Err(BooleanError::CurvedPierceEscalated {
+            edge: e,
+            asked: diag,
+            ..
+        }) => {
             assert_eq!(e, edge, "located at the spline");
             assert_eq!(
                 diag.predicate,
-                Some(geom_brep::CompositeRead::PastTheBand.erased()),
+                geom_brep::CompositeRead::PastTheBand.erased(),
                 "the composite's reading escalates"
             );
         }

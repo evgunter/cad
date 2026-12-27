@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use crate::fixture::{ang, insert, len, len2, scl, step};
 use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
-use editor_core::drive::{DEFAULT_SYM_MAX_DEGREE, DEFAULT_SYM_MAX_TERMS};
+use editor_core::drive::{DEFAULT_SYM_MAX_DEGREE, DEFAULT_SYM_MAX_TERMS, DriveConfig, drive};
 use editor_core::test_support::evaluate;
 use editor_core::{
     BodyRead, CancelToken, Dimension, Distribution, DocEdit, DrawnOn, EvalOptions, Evaluation,
@@ -26,7 +26,7 @@ fn turned(
     let (doc, profile) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Chain(steps)],
+            loops: vec![LoopProgram::Chain(steps).into()],
             ids: Vec::new(),
             on: Some(DrawnOn {
                 frame: Operand::Var(frame),
@@ -76,7 +76,7 @@ fn joined(half: f64) -> (ProfileDoc, RecipeNodeId) {
         doc,
         frame,
         vec![
-            ProgramStep::At([len(0.0), far()]),
+            ProgramStep::Start([len(0.0), far()]),
             line([len(1.0), far()]),
             line(len2([1.0, 0.0])),
             line(len2([0.0, 0.0])),
@@ -89,7 +89,7 @@ fn joined(half: f64) -> (ProfileDoc, RecipeNodeId) {
         doc,
         frame,
         vec![
-            ProgramStep::At(len2([0.0, 0.0])),
+            ProgramStep::Start(len2([0.0, 0.0])),
             line(len2([1.0, 0.0])),
             ProgramStep::ArcTo(ProgramArcData::Bulge {
                 target: ProgramTarget::Point(len2([1.0 + out, up])),
@@ -130,6 +130,29 @@ fn a_bell_on_a_rod_leaves_nothing_open_over_a_millimetre() {
         open(&leaf, union)
     });
     assert_eq!(left.0, Vec::<String>::new(), "over the box");
+}
+
+/// **A leaf certifies the whole box**, a millimetre either way and a thousand ε
+/// either way: nothing is left open, and both lanes decide alike. Red where a
+/// reading of the union is left open, which splits the leaf, and where a verdict
+/// turns between the two lanes, which refuses it.
+#[test]
+fn a_bell_on_a_rod_certifies_in_one_leaf() {
+    let tol = Tol::witness();
+    for half in [1e-3, 1e3 * tol.eps()] {
+        let (doc, _) = joined(half);
+        let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
+        let config = DriveConfig {
+            max_leaves: 1,
+            parallel: false,
+            ..DriveConfig::default()
+        };
+        let stop = editor_core::Stop::default();
+        let verdict = drive(&doc, &analyzed, &config, &stop, tol).expect("the witness builds");
+        let refused = verdict.refused().first();
+        assert!(refused.is_none(), "{half:e}: {refused:?}");
+        assert_eq!(verdict.certified().len(), 1, "{half:e}: one leaf");
+    }
 }
 
 /// What the union at `node` left open, by name.

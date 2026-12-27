@@ -176,13 +176,17 @@ impl Tally {
     }
 }
 
-/// Up to eight members of a box `half` wide at which a place `c + p` off
-/// its own stands at an edge of the band, `c` one of [`Draw::near`]'s: from
-/// the `n`-th on of all of them, so that a run's boxes take them in turn.
+/// Up to eight members of a box `half` wide at which a place `c + p` off its own
+/// stands at an edge of the band, `c` one of [`Draw::near`]'s or just by an
+/// edge, the one kind that turns in a box a small part of the band's zero wide.
+/// They are from the `n`-th on of all of them, so that a run's boxes take them in
+/// turn.
 fn turns(n: usize, half: f64, tol: Tol) -> Vec<f64> {
     let (eps, k) = (tol.eps(), tol.k());
     let edges = [0.999, 1.001, 0.999 * k, 1.001 * k].map(|e| e * eps);
-    let stand = NEAR.map(|n| n * eps).into_iter().chain([FAR[0]]);
+    let by = [0.97, 1.03, 0.995 * k, 1.005 * k];
+    let stand = NEAR.into_iter().chain(by).map(|n| n * eps);
+    let stand = stand.chain([FAR[0]]);
     let all: Vec<f64> = stand
         .flat_map(|c| edges.map(move |e| (c, e)))
         .flat_map(|(c, e)| [c + e, c - e, e - c, -c - e])

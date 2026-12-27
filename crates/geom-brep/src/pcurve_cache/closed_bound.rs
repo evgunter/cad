@@ -176,7 +176,7 @@ impl<T: Real> Residual<T> {
 
 /// The radial and tangential directions of a frame at the angle `u0`.
 fn radial_pair<T: Real>(frame: &Frame<T>, u0: T) -> (Vec3<T>, Vec3<T>) {
-    (frame.radial(u0), frame.tangential(u0))
+    (frame.radial(u0).get(), frame.tangential(u0).get())
 }
 
 /// A closed form's structure read wrong: its own defect ending, never a
@@ -424,7 +424,7 @@ fn spiric_residual<T: Decide>(
 /// [`PcurveCheck::ImageIdentity`]).
 #[expect(
     clippy::disallowed_methods,
-    reason = "the family states the slant about the centre, so a section's is read through its derived centre-form constant: owed a reading from the point it stores (work/conic/the-periodic-charts-certified-lane-reads-a-conics-harmonic-about-its-centre.md)"
+    reason = "the family states the slant about the centre, so a section's is read through its derived centre-form constant: owed a reading from the point it stores (work/curve/the-periodic-charts-certified-lane-reads-a-conics-harmonic-about-its-centre.md)"
 )]
 fn focal_residual<T: Decide>(
     pcurve: &super::Pcurve<T>,
@@ -558,7 +558,7 @@ enum Read<T> {
 
 #[expect(
     clippy::disallowed_methods,
-    reason = "the family states a free channel about the centre, so a conic's is read through its derived centre-form constant: owed a reading from the point it stores (work/conic/the-periodic-charts-certified-lane-reads-a-conics-harmonic-about-its-centre.md)"
+    reason = "the family states a free channel about the centre, so a conic's is read through its derived centre-form constant: owed a reading from the point it stores (work/curve/the-periodic-charts-certified-lane-reads-a-conics-harmonic-about-its-centre.md)"
 )]
 fn read<T: Real>(channel: Channel<T>, t_m: T) -> Result<Read<T>, PcurveCertifyError> {
     Ok(match channel {
@@ -628,6 +628,11 @@ fn chart_image<T: Real>(
             Trig3::constant(center - geom_core::Point3::origin())
                 .plus(&radial(frame)?.times(&cos_v.scaled(radius.get())))
                 .plus(&Trig3::along(&sin_v.scaled(radius.get()), axis))
+        }
+        Surface::Spheroid { .. } => {
+            return Err(PcurveCertifyError::UnsupportedChart {
+                chart: surface.kind(),
+            });
         }
         Surface::Torus { frame, .. } | Surface::Spindle { frame, .. } => {
             let (major_radius, minor_radius) = surface.revolved_radii();

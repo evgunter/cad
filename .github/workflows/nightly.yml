@@ -407,23 +407,23 @@ jobs:
             echo "::error title=demo-tour certified::red at eps$red"
             exit 1
           fi
-      # `teapot::wall3_reversed_probe` is a nextest row, not a certified
-      # cell, so the step above never reaches it; the suite step runs it
-      # at the default ε only.
-      - name: teapot wall 3, the spout first, at the other ε rows
+      # The teapot's and the Klein bottle's joins against their operands are
+      # nextest rows, not certified cells, so the step above never reaches
+      # them; the suite step runs them at the default ε only.
+      - name: the teapot's and the Klein bottle's joins at the other ε rows
         if: '!cancelled() && matrix.row == ''release-default'''
         run: |
           set -uo pipefail
           cd demos/tour
           red=""
           for eps in 1e-6 "$(cat ../../.config/least-eps)"; do
-            echo "== wall_3_stops_where_it_does_with_the_spout_first at eps = $eps"
+            echo "== the joins at eps = $eps"
             CAD_TOLERANCE_EPS=$eps cargo nextest run --release --no-fail-fast \
-              -E 'test(=teapot::wall_probes_run_here::wall_3_stops_where_it_does_with_the_spout_first)' \
+              -E 'test(=teapot::the_pot_joins_its_spout_and_its_handle) | test(=klein::the_bottle_joins_and_cuts_to_its_volumes)' \
               || red="$red $eps"
           done
           if [ -n "$red" ]; then
-            echo "::error title=teapot wall 3 reversed::red at eps$red"
+            echo "::error title=teapot and klein joins::red at eps$red"
             exit 1
           fi
       # The rim-tangent loft's joins with the Klein bulb rest on readings
@@ -982,7 +982,7 @@ jobs:
       CARGO_PROFILE_DEV_OPT_LEVEL: "1"
       CARGO_PROFILE_TEST_OPT_LEVEL: "1"
       HELD_OUT_FEATURES: topo/per-op-postcondition
-      # As in ci.yml's test job: integration tests and three unit-test
+      # As in ci.yml's test job: integration tests and four unit-test
       # harnesses build at opt-level 0 (the wrapper says which and why).
       RUSTC_WORKSPACE_WRAPPER: ${{ github.workspace }}/scripts/rustc-test-crates-opt0.sh
       RUST_MIN_STACK: "8388608"

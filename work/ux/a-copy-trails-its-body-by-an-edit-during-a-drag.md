@@ -2,10 +2,11 @@
 id: a-copy-trails-its-body-by-an-edit-during-a-drag
 kind: issue
 title: While a value is dragged over a slow operation, a copy of its body is drawn an edit behind the body
-status: parked
+status: closed
 opened: 2026-12-24
 priority: P3
-blocked_on: [a-drag-draws-nothing-while-a-run-takes-longer-than-a-frame]
+closed: 2026-12-25
+pr: 11194
 ---
 
 ## What a person sees
@@ -29,3 +30,11 @@ longer wanted as well.
 
 It only makes a held picture newer, so it changes no rule, and it was
 left out of the first version for that reason.
+
+## Closed (2026-12-25)
+
+A held body is the newest that any run finished, whichever node it is of, so a copy is drawn of the
+older run's document along with what it copies.
+`an_older_runs_bodies_stand_in_for_what_the_newer_one_owes` shows two copies of one slow cut follow
+it. That the older chain never delays the newer one holds on 4 cores, and not yet on 1 or 2:
+`a-drags-older-run-takes-cores-from-the-newest`.

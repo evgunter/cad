@@ -5,7 +5,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::{Point2, Tol};
-use profile::{End, Open, Start};
+use profile::{End, Start, start};
 use sweep::ExtrudeSide;
 use sweep::{Extrusion, extrude};
 use topo::ContactMark;
@@ -14,7 +14,7 @@ use topo::ContactMark;
 /// between two internally tangent circles, `.cusp()` at the kiss.
 fn lune() -> profile::ClosedLoop<f64> {
     let tol = Tol::witness();
-    Open.at(Point2::new(0.0, 4.0))
+    start(Point2::new(0.0, 4.0))
         .angle(-std::f64::consts::FRAC_PI_2, tol)
         .unwrap()
         .line(2.0, tol)

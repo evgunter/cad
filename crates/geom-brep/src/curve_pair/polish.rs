@@ -51,8 +51,15 @@ geom_core::decisions! {
     pub enum PolishRead {
         /// The step's premise holds.
         Move,
+        /// The way from a meeting to where the curves run level leaves the
+        /// band.
+        LevelDip,
+        /// The curves stand apart where they run level.
+        LevelGap,
         /// The closest pair beside a pair is one.
         Placed,
+        /// A step from a pair closes on it.
+        Closed,
     }
 }
 
@@ -225,7 +232,7 @@ fn least_norm<T: Decide>(w: Vec3<T>, da: Vec3<T>, db: Vec3<T>) -> (T, T) {
 }
 
 /// Whether `x` is one point.
-fn is_point<T: Decide>(x: T) -> bool {
+pub(super) fn is_point<T: Decide>(x: T) -> bool {
     x.point_value().is_some()
 }
 
@@ -295,7 +302,7 @@ impl<T: Decide> Along<T> {
     /// `db`: `g = sin φ` between the tangents, `n̂ = da×db/|da×db|`, the
     /// slack `σ_w = |w − n̂(n̂·w)|` and the height `|w·n̂|`.
     pub(super) fn two_sided((p, da): (Point3<T>, Vec3<T>), (q, db): (Point3<T>, Vec3<T>)) -> Self {
-        let n = UnitVec3::squared(da.cross(db));
+        let n = UnitVec3::along(da.cross(db));
         let (along, slack) = geom::Line { origin: p, dir: n }.height_and_distance(q);
         Self {
             g: da.normalize().cross(db.normalize()).norm(),

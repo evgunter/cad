@@ -35,9 +35,9 @@
 //!
 //! 1. [`radius_headroom`] — `BlendDecision::RadiusHeadroom`
 //! 2. [`face_clearance`] — `BlendDecision::FaceClearance`; its
-//!    reach arm (`reach`), every band against every face of the body,
-//!    needs the plan's feet and runs in the surgery after 6, before any
-//!    mutation
+//!    reach arm (`reach`), every band against every face of its piece,
+//!    and one that adds material against the body's other pieces, needs the
+//!    plan's feet and runs in the surgery after 6, before any mutation
 //! 3. [`spine_regularity`] — `BlendDecision::SpineRegularity` on a
 //!    circular spine, `geom::RadiusMint::BlendCylinder` on a straight one
 //! 4. [`chain_g1`] — `BlendDecision::ChainG1`
@@ -143,6 +143,7 @@ pub(crate) mod band_end;
 pub(crate) mod battery;
 pub mod build;
 pub(crate) mod chain;
+mod closing;
 mod consume;
 mod contact;
 mod junction;
@@ -394,6 +395,11 @@ geom_core::decisions! {
         /// lands them on the third edge at one point; a definite distance is
         /// [`UnbuiltEnd::WallsLeanApart`].
         TurnWallsLean,
+        /// `BlendDecision::FaceTrims`: whether the trims on a face still go
+        /// round it ([`UnbuiltEnd::FaceCloses`]). Its margin is how long a
+        /// trim is, the way its edge runs, or how far short of crossing two
+        /// of them stop.
+        FaceTrims,
         /// `cylinder_cylinder_section`: a filleted turn's two cylinders
         /// meet in the two ellipses whose one in the trihedron's plane of
         /// symmetry is the mitre. Decided in `geom-brep` (the radii equal,
@@ -421,7 +427,8 @@ impl BlendDecision {
     pub const fn of_wedge(rung: geom_brep::WedgeRung) -> Self {
         match rung {
             geom_brep::WedgeRung::Arm => Self::ChainArm,
-            geom_brep::WedgeRung::Normal
+            geom_brep::WedgeRung::Kind(_)
+            | geom_brep::WedgeRung::Normal
             | geom_brep::WedgeRung::Image
             | geom_brep::WedgeRung::Span
             | geom_brep::WedgeRung::Wedge
@@ -439,7 +446,8 @@ impl BlendDecision {
         match rung {
             geom_brep::MustCarryRung::Arm => Self::ContactArm,
             geom_brep::MustCarryRung::Wedge => Self::ContactWedge,
-            geom_brep::MustCarryRung::Span => Self::ContactSpan,
+            // A limit of the kernel either way, whose question is the contact's.
+            geom_brep::MustCarryRung::Span | geom_brep::MustCarryRung::Kind(_) => Self::ContactSpan,
             geom_brep::MustCarryRung::Bend => Self::ContactSecondOrder,
         }
     }
@@ -477,6 +485,7 @@ impl BlendDecision {
             | Self::TurnFeet
             | Self::TurnTrims
             | Self::TurnWallsLean
+            | Self::FaceTrims
             | Self::CarrierFrame
             | Self::EdgeRun => self.erased(),
         }
@@ -571,6 +580,11 @@ impl BlendDecision {
                  their two walls leaning alike off the face they share (the margin is the \
                  distance between the two ends)"
             }
+            Self::FaceTrims => {
+                "whether the lines that a blend trims a face to still go round what is left of \
+                 it (the margin is how long such a line is, or how far short of crossing \
+                 another it stops)"
+            }
             Self::MitreSection => {
                 "whether a filleted turn's two bands meet in an ellipse (the margin is the \
                  section's: the radii's difference, the axes' parallelism or their coplanarity)"
@@ -622,6 +636,7 @@ impl BlendDecision {
             }
             Self::TurnTrims => BANDS_APART_RECOURSE,
             Self::TurnWallsLean => WALLS_LEAN_APART_RECOURSE,
+            Self::FaceTrims => FACE_CLOSES_RECOURSE,
             Self::CarrierFrame => FILLET3_CARRIER_FRAME_RECOURSE,
             Self::EdgeRun => FILLET3_EDGE_RUN_RECOURSE,
         }
@@ -645,6 +660,7 @@ impl BlendDecision {
             Self::ChainArm => Some(("link length", SizedPass::Positive)),
             Self::CutOffFeet => Some(("separation of the feet", SizedPass::Positive)),
             Self::TurnTrims => Some(("overlap", SizedPass::Positive)),
+            Self::FaceTrims => Some(("length", SizedPass::Positive)),
             Self::ConvexitySign => Some(("wedge opening", SizedPass::NonZero)),
             // The pairing's own margin, over the folded arm; the wedge
             // it can quote instead is read in `sized_on`.
@@ -689,7 +705,7 @@ impl BlendDecision {
     fn sized_on(self, arm: &RefusedArm<'_>) -> Option<(&'static str, SizedPass)> {
         match (self, arm) {
             (Self::MaterialSide, RefusedArm::Undecided(source))
-                if source.predicate == Some(geom_brep::WedgeRead::PairingWedge.erased()) =>
+                if source.predicate == geom_brep::WedgeRead::PairingWedge.erased() =>
             {
                 Some(("wedge opening", SizedPass::Positive))
             }
@@ -780,6 +796,7 @@ pub(crate) fn carrier_frame_refused(
             detail: match e.axis {
                 geom_core::OrthoAxis::U => "a band's surface axis has no direction",
                 geom_core::OrthoAxis::V => "a band's surface seam lies along its axis",
+                geom_core::OrthoAxis::Origin => "a band's surface stands at no finite point",
             },
         },
     }
@@ -889,15 +906,11 @@ impl fmt::Display for ClassifiedMargin {
 }
 
 impl ClassifiedMargin {
-    /// What `predicate` decided, judged against `band`: the one place
-    /// this module's deciders turn a verdict into a refusal payload.
-    pub(crate) fn of(
-        predicate: geom_core::Predicate,
-        decided: geom_core::Decided,
-        band: Band,
-    ) -> Self {
+    /// What was `decided`, judged against `band`: the one place this
+    /// module's deciders turn a verdict into a refusal payload.
+    pub(crate) fn of(decided: geom_core::Decided, band: Band) -> Self {
         Self {
-            predicate,
+            predicate: decided.predicate,
             reading: decided.margin,
             band,
             sign: decided.sign,
@@ -913,6 +926,7 @@ impl ClassifiedMargin {
             Sign::Zero => RefusedArm::Zero(Classified {
                 margin: self.reading,
                 band: self.band,
+                predicate: self.predicate,
             }),
             Sign::Positive | Sign::Negative => RefusedArm::SignCertain(None),
         }
@@ -1207,10 +1221,24 @@ pub enum UnbuiltEnd {
     BandsApart {
         /// The vertex the two bands turn at.
         vertex: VertexKey,
-        /// The size below which the trims cross, in metres.
+        /// The size below which the trims cross here and go round the whole
+        /// face, in metres: where another corner of it closes first, that.
         below: f64,
         /// How far the two rims' offsets overlap on the shared face, as
         /// `BlendDecision::TurnTrims` decided it.
+        margin: ClassifiedMargin,
+    },
+    /// The trims on a face no longer go round what is left of it: one runs
+    /// backwards, its two ends having passed one another, or two cross that
+    /// are not turning there. The bands leave nothing of the face, or leave it in
+    /// pieces (`closing`).
+    FaceCloses {
+        /// An edge whose trim runs backwards, or crosses another's.
+        edge: EdgeKey,
+        /// The size below which the trims go round the face.
+        below: f64,
+        /// How long the trim is, or how far short of crossing the other it
+        /// stops, in metres, as `BlendDecision::FaceTrims` decided it.
         margin: ClassifiedMargin,
     },
     /// Two bands turn at a vertex, one of them about a circular rim, and
@@ -1279,6 +1307,7 @@ impl UnbuiltEnd {
             Self::FootInsideAFace { .. } => FOOT_INSIDE_A_FACE_RECOURSE,
             Self::ObliqueEndFace { .. } => OBLIQUE_END_FACE_RECOURSE,
             Self::BandsApart { .. } => BANDS_APART_RECOURSE,
+            Self::FaceCloses { .. } => FACE_CLOSES_RECOURSE,
             Self::NearlyTangent { .. } => NEARLY_TANGENT_RECOURSE,
             Self::SeamUnread { kind, .. } => match kind {
                 BlendKind::Fillet => FILLET_SEAM_UNREAD_RECOURSE,
@@ -1306,6 +1335,7 @@ impl UnbuiltEnd {
             Self::FeetCross { margin, .. } => (BlendDecision::CutOffFeet, margin),
             Self::ObliqueEndFace { margin, .. } => (BlendDecision::CapTransverse, margin),
             Self::BandsApart { margin, .. } => (BlendDecision::TurnTrims, margin),
+            Self::FaceCloses { margin, .. } => (BlendDecision::FaceTrims, margin),
             Self::WallsLeanApart { margin, .. } => (BlendDecision::TurnWallsLean, margin),
             Self::Valence { .. }
             | Self::DependentNormals { margin: None, .. }
@@ -1371,7 +1401,14 @@ impl fmt::Display for UnbuiltEnd {
             Self::BandsApart { below, margin, .. } => write!(
                 f,
                 "the bands of two edges that meet at a corner come apart on the face they \
-                 share: they meet there only below {} ({margin})",
+                 share: a whole face is left there only below {} ({margin})",
+                Told::at_most_figures(below, geom_core::Dimension::Length, 3)
+                    .told_in(Notation::CANONICAL)
+            ),
+            Self::FaceCloses { below, margin, .. } => write!(
+                f,
+                "the bands meet across a face that they stand on, so no whole face is left \
+                 between them: one is left only below {} ({margin})",
                 Told::at_most_figures(below, geom_core::Dimension::Length, 3)
                     .told_in(Notation::CANONICAL)
             ),
@@ -1636,6 +1673,10 @@ pub const OBLIQUE_END_FACE_RECOURSE: &str = "end the round edge at a flat face t
 /// `band_round_turn::the_bands_come_apart_at_the_size_the_refusal_names`.
 pub const BANDS_APART_RECOURSE: &str = "use a smaller size, so the two bands still meet on the \
      face they share";
+/// The recourse of [`UnbuiltEnd::FaceCloses`] and the lever of
+/// `BlendDecision::FaceTrims`. Held to it by `band_face_closes`.
+pub const FACE_CLOSES_RECOURSE: &str = "use a smaller size, so that some of the face is left \
+     between the bands";
 /// The recourse of [`UnbuiltEnd::SeamUnread`]: the bands cross at the
 /// angle of their trims, which is the edges' own at size zero and closes
 /// toward the largest size. No smaller size is offered: the sizes that
@@ -2574,7 +2615,9 @@ impl BlendError {
             | Self::ConvexitySignFlip { edge, .. }
             | Self::WedgeUnsettled { edge, .. }
             | Self::UnsupportedChain { edge, .. }
-            | Self::UnbuiltEnd(UnbuiltEnd::FeetCross { edge, .. }) => vec![EntityId::Edge(*edge)],
+            | Self::UnbuiltEnd(
+                UnbuiltEnd::FeetCross { edge, .. } | UnbuiltEnd::FaceCloses { edge, .. },
+            ) => vec![EntityId::Edge(*edge)],
             // Where a band end is what refuses every smaller size, the
             // lever is what is picked at that corner, so it is cited
             // first and the face the size does not fit after it.
@@ -2716,14 +2759,16 @@ impl ClearanceFit {
 
     /// **The band end that refuses the least size tried, where none
     /// built and that end's own recourse is what helps**: every tag but
-    /// [`UnbuiltEnd::FeetCross`] and [`UnbuiltEnd::BandsApart`], whose
-    /// recourse is the size's.
+    /// [`UnbuiltEnd::FeetCross`], [`UnbuiltEnd::BandsApart`] and
+    /// [`UnbuiltEnd::FaceCloses`], whose recourse is the size's.
     #[must_use]
     pub fn end_unbuilt(&self) -> Option<UnbuiltEnd> {
         self.search.as_ref()?.end().filter(|end| {
             !matches!(
                 end,
-                UnbuiltEnd::FeetCross { .. } | UnbuiltEnd::BandsApart { .. }
+                UnbuiltEnd::FeetCross { .. }
+                    | UnbuiltEnd::BandsApart { .. }
+                    | UnbuiltEnd::FaceCloses { .. }
             )
         })
     }
@@ -3152,6 +3197,17 @@ impl BlendError {
             Self::WedgeUnsettled {
                 wedge: UnsettledWedge::InBand(escalation),
                 ..
+            } if let geom_brep::WedgeRung::Kind(kind) = escalation.rung() => write!(
+                f,
+                "{} is not read yet: one of its faces is on a {}, whose curvature the kernel \
+                 does not read. {}",
+                BlendDecision::of_wedge(escalation.rung()).subject(),
+                kind.word(),
+                geom_core::NOT_YET_ENDING
+            ),
+            Self::WedgeUnsettled {
+                wedge: UnsettledWedge::InBand(escalation),
+                ..
             } => {
                 let diag = escalation.diag();
                 let decision = BlendDecision::of_wedge(escalation.rung());
@@ -3429,7 +3485,7 @@ impl core::error::Error for BlendError {}
 /// `test-support` for the same reason `test_support` is — a `tests/`
 /// file cannot name a `#[cfg(test)]` item.
 #[cfg(any(test, feature = "test-support"))]
-pub const ALL_RECOURSES: [(&str, &str); 46] = [
+pub const ALL_RECOURSES: [(&str, &str); 47] = [
     ("contact-unbuilt", CONTACT_UNBUILT_RECOURSE),
     ("contact-cap-ring", CONTACT_CAP_RING_RECOURSE),
     ("contact-caps-one-plane", CONTACT_CAPS_ONE_PLANE_RECOURSE),
@@ -3465,6 +3521,7 @@ pub const ALL_RECOURSES: [(&str, &str); 46] = [
     ("bands-apart", BANDS_APART_RECOURSE),
     ("seam-unread", SEAM_UNREAD_RECOURSE),
     ("fillet-seam-unread", FILLET_SEAM_UNREAD_RECOURSE),
+    ("face-closes", FACE_CLOSES_RECOURSE),
     ("nearly-tangent", NEARLY_TANGENT_RECOURSE),
     ("walls-lean-apart", WALLS_LEAN_APART_RECOURSE),
     ("seam-vertex", FILLET3_SEAM_VERTEX_RECOURSE),
@@ -3904,6 +3961,18 @@ mod recourse_tests {
             },
             BlendError::WedgeUnsettled {
                 edge: EdgeKey::default(),
+                wedge: UnsettledWedge::InBand(geom_brep::WedgeEscalation::at(
+                    geom_brep::WedgeRung::Kind(geom::SurfaceKind::Spheroid),
+                    Indeterminate {
+                        margin: MarginDiag::INVALID,
+                        band: Band::new(1e-9, 1e-8).expect("a band"),
+                        predicate: geom_brep::WedgeRead::Arm.erased(),
+                        terminal_sliver: false,
+                    },
+                )),
+            },
+            BlendError::WedgeUnsettled {
+                edge: EdgeKey::default(),
                 wedge: UnsettledWedge::Mixed(geom_brep::MixedStations::Sign {
                     convex: 1,
                     concave: 2,
@@ -3995,7 +4064,7 @@ mod recourse_tests {
                 unread: topo::LoopTurnUnread::fixture(Indeterminate {
                     margin: MarginDiag::value(0.0),
                     band,
-                    predicate: Some(topo::LoopTurnRead::Gap.erased()),
+                    predicate: topo::LoopTurnRead::Gap.erased(),
                     terminal_sliver: false,
                 }),
             },
@@ -4119,7 +4188,7 @@ mod recourse_tests {
                     source: Indeterminate {
                         margin: MarginDiag::value(0.0),
                         band,
-                        predicate: Some(decision.predicate()),
+                        predicate: decision.predicate(),
                         terminal_sliver: false,
                     },
                 }),
@@ -4199,6 +4268,15 @@ mod recourse_tests {
                 UnbuiltEnd::FeetCross {
                     edge,
                     margin: decided(crate::blend::BlendDecision::CutOffFeet, 1e-12, Sign::Zero),
+                },
+                UnbuiltEnd::FaceCloses {
+                    edge,
+                    below: 0.5,
+                    margin: decided(
+                        crate::blend::BlendDecision::FaceTrims,
+                        -1e-3,
+                        Sign::Negative,
+                    ),
                 },
                 UnbuiltEnd::RunOut {
                     vertex,
@@ -4286,14 +4364,11 @@ mod recourse_tests {
             let decided = geom_core::Decided {
                 sign: Sign::Zero,
                 margin: MarginDiag::value(m),
+                predicate: BlendDecision::CornerIndependence.predicate(),
             };
             BlendError::UnbuiltEnd(UnbuiltEnd::DependentNormals {
                 vertex: VertexKey::default(),
-                margin: Some(ClassifiedMargin::of(
-                    BlendDecision::CornerIndependence.predicate(),
-                    decided,
-                    band,
-                )),
+                margin: Some(ClassifiedMargin::of(decided, band)),
             })
             .render(geom_brep::recourse::Reading::Build)
         };
@@ -4520,7 +4595,7 @@ mod recourse_tests {
                 ..
             } => assert_eq!(
                 source.predicate,
-                Some(crate::blend::BlendDecision::CarrierFrame.erased())
+                crate::blend::BlendDecision::CarrierFrame.erased()
             ),
             other => panic!("an in-band seam escalates the carrier frame: {other:?}"),
         }

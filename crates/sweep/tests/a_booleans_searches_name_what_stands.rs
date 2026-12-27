@@ -60,6 +60,19 @@ fn rod(along_x: bool) -> AtRestBody<f64> {
     finished("a rod", extruded(plane, vec![circle], 3.0, tol()), tol())
 }
 
+/// An upright rod of radius `r` about `(x, y)`.
+fn pillar((x, y): (f64, f64), r: f64, z: Range) -> AtRestBody<f64> {
+    let plane = sketch_from_axes(
+        Point3::new(0.0, 0.0, z.0),
+        Vec3::new(1.0, 0.0, 0.0),
+        Vec3::new(0.0, 1.0, 0.0),
+        tol(),
+    );
+    let circle = crate::line_contact_support::circle((x, y), r, 0.3);
+    let body = extruded(plane, vec![circle], z.1 - z.0, tol());
+    finished("a pillar", body, tol())
+}
+
 /// Candidates by search, each search's in the order read.
 type Named = BTreeMap<&'static str, Vec<[u32; 2]>>;
 
@@ -178,7 +191,7 @@ fn a_unions_searches_name_the_candidates_that_stand() {
             rod(true),
             rod(false),
             &[
-                ("bool_node_pairs", &[[0, 1], [1, 0]]),
+                ("bool_node_pairs", &[[2, 3], [3, 2]]),
                 (
                     "bool_reduce_edge_faces",
                     &[
@@ -218,15 +231,47 @@ fn a_unions_searches_name_the_candidates_that_stand() {
         });
         let stand: BTreeMap<_, _> = stand.iter().map(|(s, p)| (*s, p.to_vec())).collect();
         assert_eq!(names, stand, "{label}");
-        // Two cylinders whose axes cross have no reading of a tangency. The
-        // ball is narrower than the block: one as wide touches the planes of
-        // its walls, over them, and how such a touch is read ends on a margin
-        // of ε itself, in band or not as it rounds.
-        let open: Named = match *label {
-            "rods" => Named::from([("bool_glue_pairs", vec![[2, 2], [2, 3], [3, 2], [3, 3]])]),
-            _ => Named::new(),
-        };
-        assert_eq!(unread, open, "{label}: unread");
+        // Two cylinders whose axes cross are decided to touch along no curve,
+        // so none is left unread. The ball is narrower than the block: one as
+        // wide touches the planes of its walls, over them, and how such a
+        // touch is read ends on a margin of ε itself, in band or not as it
+        // rounds.
+        assert_eq!(unread, Named::new(), "{label}: unread");
+    }
+}
+
+/// **A pair whose pose is decided is left unread by no search**: planes
+/// across a rod's axis, which are tangent to its wall nowhere; a ball off a
+/// rod's axis, tangent to it along no curve; and the walls of two rods on one
+/// axis, decided one surface, which has no section to hold a coincidence or a
+/// node. A drive certifies no leaf over a pair left unread. Red where the
+/// glue door or a section search takes such an answer for a reading that is
+/// not built.
+#[test]
+fn a_pair_of_a_decided_pose_is_left_unread_by_no_search() {
+    let wide = (-1.0, 1.0);
+    let rows = [
+        (
+            "a rod through a plate",
+            block(wide, wide, UNIT),
+            pillar((0.1, 0.2), 0.4, (-0.5, 1.5)),
+        ),
+        (
+            "a ball in a rod's wall",
+            pillar((0.0, 0.0), 0.5, wide),
+            ball(0.3, (0.55, 0.1, 0.07)),
+        ),
+        (
+            "a rod on a rod",
+            pillar((0.0, 0.0), 0.5, UNIT),
+            pillar((0.0, 0.0), 0.5, (1.0, 2.0)),
+        ),
+    ];
+    for (label, a, b) in &rows {
+        let [_, unread] = named(|| {
+            topo::union(a, b, tol()).unwrap_or_else(|e| panic!("{label}: {e}"));
+        });
+        assert_eq!(unread, Named::new(), "{label}");
     }
 }
 

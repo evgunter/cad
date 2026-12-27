@@ -62,3 +62,33 @@ Rule 10's lines for single-reviewed units.
   and a marker whose site had gone. The review did not raise it, and the
   orchestrator merged on a compile check, with `scripts/run-gates.sh` not
   run.
+- **2026-12-25, PR 11092** (SCALAR, single, no letter logged). Its count of
+  how often a torus's faces claim it refused two sound bodies, and two slow
+  rows of `sweep` were red on main from its merge: a bend at `Sym` whose major
+  radius has a box of a micron, whose faces the count could not enter though
+  their closed form reads them (PR 11343), and a torus less a groove that only
+  touches it (PR 11325). The review found sound rings with a slot newly
+  refused, and neither of these. `sweep`'s slow set had not been run before
+  the merge, and the PR's body did not say so.
+- **2026-12-26, PR 11129** (SCALAR, M). Its gate refused sound unions of plain
+  solids whose joined faces share a rim and no area, where one of them passes a
+  point of that rim twice: 30 of 11,520 random orders, until PR 11305. Three
+  slow rows were red on main from its merge: two of `sweep`'s notch, for the
+  same reason, and a seat's row in `topo` whose own expectation was wrong. The
+  review asked whether anything sound newly refuses, and found another class
+  that did; its grid had no face that meets a point twice. Nobody ran the slow
+  rows. Four lint gates were red as well, until PR 11269.
+- **2026-12-26, PR 11219** (SCALAR, M). It refused sound bodies that rest on a
+  plate at one point beside a corner on record, with nothing left to record: a
+  disc on its rim, a ball, a leaning ring, until PR 11319. No row went red,
+  because the rows' helper dropped every undecided pair. The first review
+  found one sound body newly refused, a ring on its lowest circle, and none of
+  these. The count that found them had been promised in the PR's body, and was
+  taken after the merge.
+- **2026-12-26, PR 11260** (BOXFINISH, M). It made `geom-brep` read a graze of
+  a far-centred conic against a plane wrong at `f64`, at every seed: up to 182
+  of 2,000 poses at a centre 1e6 off. The new bound is read from the start of
+  the run, and over a whole turn that start is as far from the graze as the
+  centre is. A slow row was red on main from the merge. The review did not
+  raise it, and the hosted runs left the slow set out. ATTEMPTS found it five
+  hours later.

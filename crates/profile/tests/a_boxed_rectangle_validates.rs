@@ -11,14 +11,19 @@
 
 use core::f64::consts::FRAC_PI_2;
 
+use super::common::plane_differential as plane;
 use geom_core::sym::with_session_rules;
 use geom_core::{Decide, Interval, ParamSymbol, Point2, Real, Sym, SymBudget, SymRules, Tol};
 use profile::{
-    ConstructedLoop, ConstructedProfile, ContactKind, EscalationSite, Gate, Open, Profile,
-    ProfileError, ProfileLoop, RawLoop, SketchPlane, Start, ValidatedProfile,
+    ConstructedLoop, ConstructedProfile, ContactKind, EscalationSite, Gate, Profile, ProfileError,
+    ProfileLoop, RawLoop, SketchPlane, Start, ValidatedProfile, start,
 };
 
 type Lane = Sym<Interval>;
+
+/// Where the plane instance and `profile::seg` differ on this suite's pairs
+/// today ([`plane::Difference`], which says who is right).
+const KNOWN: plane::Known = &[];
 
 fn tol() -> Tol {
     Tol::witness()
@@ -39,13 +44,20 @@ fn param(c: f64, h: f64) -> Lane {
     )
 }
 
-fn validate<T: Decide>(lp: ConstructedLoop<T>) -> Result<ValidatedProfile<T>, ProfileError> {
+fn validate<T: geom::StoresFoot>(
+    lp: ConstructedLoop<T>,
+) -> Result<ValidatedProfile<T>, ProfileError> {
+    plane::compare_at_a_lane(
+        std::slice::from_ref(&lp),
+        KNOWN,
+        geom_core::Band::linear(tol()).expect("the run's band"),
+    );
     ConstructedProfile::new(SketchPlane::xy(), vec![lp]).validate(tol())
 }
 
 fn pen<T: Decide>(w: T, quarter: T) -> ConstructedLoop<T> {
     let (zero, one) = (T::from_f64(0.0), T::from_f64(1.0));
-    Open.at(Point2::new(zero, zero))
+    start(Point2::new(zero, zero))
         .angle(zero, tol())
         .unwrap()
         .line(w, tol())
@@ -65,7 +77,7 @@ fn pen<T: Decide>(w: T, quarter: T) -> ConstructedLoop<T> {
 
 fn corners<T: Decide>(w: T) -> ConstructedLoop<T> {
     let (zero, one) = (T::from_f64(0.0), T::from_f64(1.0));
-    Open.at(Point2::new(zero, zero))
+    start(Point2::new(zero, zero))
         .line_to(Point2::new(w, zero), tol())
         .unwrap()
         .line_to(Point2::new(w, one), tol())
@@ -145,8 +157,7 @@ fn a_square_with_a_boxed_corner_validates_at_interval() {
             Interval::from_bounds(1.0 - h, 1.0 + h),
             Interval::from_bounds(1.0 - h, 1.0 + h),
         );
-        let lp = Open
-            .at(Point2::new(zero, zero))
+        let lp = start(Point2::new(zero, zero))
             .line_to(Point2::new(one, zero), tol())
             .unwrap()
             .line_to(corner, tol())
@@ -206,4 +217,19 @@ fn far_from_the_origin_an_adjacent_pairs_shared_vertex_decides_at_f64() {
             other.map(|_| "validated")
         ),
     }
+}
+
+/// Every pair and every ray of every row here, and every difference that a
+/// row lists still there: one that is mended comes off the list.
+#[test]
+fn every_row_shows_the_differences_it_lists() {
+    super::common::every_plane_row!(
+        KNOWN,
+        include_str!("a_boxed_rectangle_validates.rs"),
+        a_rectangle_with_a_boxed_width_validates_at_sym_interval,
+        a_cornered_rectangle_with_a_boxed_width_validates_at_interval,
+        a_pen_rectangle_turned_by_a_rounded_quarter_cannot_order_its_start,
+        a_square_with_a_boxed_corner_validates_at_interval,
+        far_from_the_origin_an_adjacent_pairs_shared_vertex_decides_at_f64,
+    );
 }

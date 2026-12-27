@@ -715,7 +715,8 @@ fn torus_turn(major: Interval, minor: Interval) -> [Interval; 2] {
 /// The torus's area `4π²Rr` and its flux about its centre under the
 /// outward normal, `6π²Rr²`: what one whole turn of a level or of an
 /// azimuth adds, through the slopes ([`torus_slopes`]), to a winding
-/// loop's `[−∮F du, −∮G du]`.
+/// loop's `[−∮F du, −∮G du]`. The closed form's is `curved.rs`'s
+/// `whole_torus`, which says why there are two.
 fn torus_whole(major: Interval, minor: Interval) -> [Interval; 2] {
     torus_turn(major, minor).map(|k| k * crate::props::bracket::tau_bracket())
 }
@@ -2999,7 +3000,7 @@ fn require_holes_wound_against(
 }
 
 mod torus_cover;
-pub use torus_cover::{TorusMemberQ, torus_cover_by_count, torus_region_cover};
+pub use torus_cover::{TorusClaimQ, TorusMemberQ, torus_cover_by_count, torus_region_cover};
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
@@ -3385,7 +3386,7 @@ mod tests {
                 matches!(
                     &at0,
                     Err(PropsError::Escalated { cause, .. })
-                        if cause.predicate == Some(FaceRead::RingWinding.erased())
+                        if cause.predicate == FaceRead::RingWinding.erased()
                             && !cause.terminal_sliver
                 ),
                 "ring {r} at {level}: round 0's enclosure must straddle the band: {at0:?}"
@@ -3468,8 +3469,7 @@ mod tests {
             &mut to_target(eps),
         ) {
             Err(PropsError::Escalated { cause, .. })
-                if cause.predicate == Some(FaceRead::RingWinding.erased())
-                    && cause.terminal_sliver =>
+                if cause.predicate == FaceRead::RingWinding.erased() && cause.terminal_sliver =>
             {
                 cause.margin
             }

@@ -25,7 +25,7 @@ use std::collections::HashSet;
 
 use geom::{CurveKind, SurfaceKind};
 use geom_core::{Affine3, Point2, Point3, Tol, Vec2, Vec3};
-use profile::path::{Open, Start};
+use profile::path::{Start, start};
 use profile::test_support::bulge_loop;
 use profile::{ArcSweep, Center, Profile, ProfileLoop, RawLoop as _, SketchPlane};
 use sweep::test_support::{ball_poled_z, brick, finished, revolved_about_y, stacked_at};
@@ -488,8 +488,7 @@ pub(super) fn vessel_quarter() -> topo::AtRestBody<f64> {
     let (r_foot, r_band, r_neck) = (5.0 / 64.0, 9.0 / 64.0, 7.0 / 64.0);
     let (y_foot, y_shoulder, y_mouth) = (4.0 / 64.0, 12.0 / 64.0, 24.0 / 64.0);
     let (h_tube, r_bellied) = (8.0 / 64.0, 6.0 / 64.0);
-    let lp: ProfileLoop<f64> = Open
-        .at(Point2::new(0.0, 0.0))
+    let lp: ProfileLoop<f64> = start(Point2::new(0.0, 0.0))
         .line_to(Point2::new(r_foot, 0.0), tol)
         .unwrap()
         .line_to(Point2::new(r_foot, y_foot), tol)
@@ -2281,8 +2280,8 @@ fn ringed_curved_faces_that_still_refuse_answer_by_cause() {
 }
 
 /// **A ringless cone face near its apex meshes sound**
-/// (`work/tesslie/a-cone-face-near-its-apex-meshes-an-edge-of-four-triangles.md`,
-/// one step up from `work/tesslie/two-faces-cutting-one-ear-of-a-shared-chord-chain-leave-a-four-use-edge.md`).
+/// (`work/tesslane/a-cone-face-near-its-apex-meshes-an-edge-of-four-triangles.md`,
+/// one step up from `work/tesslane/two-faces-cutting-one-ear-of-a-shared-chord-chain-leave-a-four-use-edge.md`).
 /// T1's cone and its box at `s = 0.03` ([`t1_toward_the_apex`]): A ∩ B
 /// and B ∩ A keep no ring, and at `δ = 5·10⁻³` the mesh passes
 /// `check_mesh` and is the body's. With the cone arm reading the ear

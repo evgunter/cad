@@ -35,7 +35,7 @@ const APEX: V = V(Point3::new(0.0, 0.0, 0.0), 0);
 fn line(from: V, to: V) -> LoopEdge<f64> {
     let dir = to.0 - from.0;
     LoopEdge::hand_built(
-        Curve3::line(from.0, geom_core::UnitVec3::squared(dir)),
+        Curve3::line(from.0, geom_core::UnitVec3::along(dir)),
         0.0,
         dir.norm(),
         true,
@@ -94,7 +94,7 @@ fn measured(edges: &[LoopEdge<f64>]) -> Result<f64, PropsError> {
     cone_face_contribution(
         &cone,
         apex,
-        geom_core::UnitVec3::squared(axis),
+        geom_core::UnitVec3::along(axis),
         slope,
         &[edges],
         band(),

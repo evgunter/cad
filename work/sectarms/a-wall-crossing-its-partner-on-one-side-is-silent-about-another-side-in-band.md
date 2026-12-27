@@ -3,7 +3,7 @@ id: a-wall-crossing-its-partner-on-one-side-is-silent-about-another-side-in-band
 kind: issue
 title: a NURBS wall that meets its partner elsewhere says nothing of a side or corner that comes within the escalation band of it: the section reaches or lists its other components
 status: open
-priority: P1
+priority: P2
 cost: M
 opened: 2026-12-22
 ---
@@ -127,3 +127,36 @@ the side. Where the side lies within ε of a cone or torus instead,
 `the-boundary-pass-reads-a-sides-distance-from-a-cone-or-torus-many-times-too-far`
 has to be cured with it: read the rim, and still answer where the wall's
 second crossing stands just past ε of it, or refuse there on purpose.
+
+## 2026-12-26: a dip between two clear ends, and P2
+
+Every pose above has a whole side in band, so its end vertices are in band too,
+and the boolean refuses on them (`VertexOnCurvedFace`) before it reads a
+section. The pose with no such guard is a side that comes into band at its
+middle alone. On main `261d6812d4c`, at ε 1e-9, 1e-6 and 1.37e-12: a lofted
+wall that arches away from its partner and crosses it higher up, its rim
+nearest the partner at mid-length by `k` ε and at least a centimetre clear at
+both ends. The rim is a straight line outside the cone and torus, an arc
+outside the plane, and an arc inside each; `k` is ±0.3, ±0.6, ±0.9, ±1.01, ±3
+and ±9. Six ops at each, and off the plane a split by it.
+
+**No wrong body.** Of 1,368 runs 324 build, 108 at each ε. Each has its volume
+within 1e-8 m³ and its pad of an independent integral, passes tier 3′ (a
+split's halves: tier 3) and meshes at 1e-3. The rest refuse, on the reading of
+the edge against the face:
+
+| partner | what the ops do, the same at the three ε |
+|---|---|
+| plane | build within ε, with the touch on record; refuse `EdgeOnPlane` from 1.01 ε, and so does the split |
+| cone | refuse at every `k`: `CurvedPierceUnsupported` at ±0.3 ε, `CurvedPierceEscalated` past it |
+| torus, arc inside | refuse at every `k` |
+| torus, line outside | refuse to +0.6 ε and at every `k` below 0; **build at +0.9 to +9 ε, with nothing said of the touch** |
+
+The last is the line × torus root door's own silence, and is on
+`work/germ/the-line-torus-door-misses-silently-within-the-band.md`. It is not
+the section's.
+
+So the section's silence reaches no body in any pose tried: the edge and the
+vertex are read first. That makes this P2. The readers of a section that
+have no such reading before them were read and not run: STEP import's
+`served_pair`, for an edge between a wall and a face it dips to.

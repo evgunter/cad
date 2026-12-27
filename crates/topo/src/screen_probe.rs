@@ -15,6 +15,9 @@ pub struct Row {
     pub off_face: bool,
     /// Whether the test parted the pair, which was then read for this row alone.
     pub parted: bool,
+    /// Where along the edge of a pair read as holding nothing the oracle found a
+    /// point of the face.
+    pub met: Option<f64>,
 }
 
 thread_local! {
@@ -56,6 +59,13 @@ pub(crate) fn parted(read: impl FnOnce()) {
         }
     });
 }
+pub(crate) fn met(at: Option<f64>) {
+    ROWS.with_borrow_mut(|rows| {
+        if let Some(row) = rows.last_mut() {
+            row.met = at;
+        }
+    });
+}
 pub(crate) fn begins() {
     OFF.set(false);
     ANSWER.take();
@@ -67,7 +77,7 @@ pub(crate) fn answer(of: String) {
     ANSWER.replace(of);
 }
 pub(crate) fn row(open: bool, kept: bool) {
-    let row = Row { open, kept, answer: ANSWER.take(), off_face: OFF.get(), parted: false };
+    let row = Row { open, kept, answer: ANSWER.take(), off_face: OFF.get(), parted: false, met: None };
     ROWS.with_borrow_mut(|rows| rows.push(row));
 }
 

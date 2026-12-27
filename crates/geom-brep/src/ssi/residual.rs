@@ -155,7 +155,7 @@ pub(crate) fn certified_frame(frame: &geom::Frame<f64>) -> (Vec3<Interval>, [Vec
     let o = motion.origin();
     (
         Vec3::new(o.x, o.y, o.z),
-        [motion.u().get(), motion.v().get(), motion.w().get()],
+        [motion.linear().c0, motion.linear().c1, motion.linear().c2],
     )
 }
 
@@ -167,7 +167,7 @@ fn coordinate_axes() -> [Vec3<Interval>; 3] {
 
 impl ImplicitForm {
     /// **The name of a kind an implicit form is minted from**: the one test of the partner kinds (`implicit_partners!`
-    /// names them), for a refusal's text; `None` for a spindle or a
+    /// names them), for a refusal's text; `None` for a spheroid, a spindle or a
     /// spline.
     pub(crate) fn kind(kind: SurfaceKind) -> Option<&'static str> {
         match kind {
@@ -176,7 +176,10 @@ impl ImplicitForm {
             SurfaceKind::Cone => Some("cone"),
             SurfaceKind::Sphere => Some("sphere"),
             SurfaceKind::Torus => Some("torus"),
-            SurfaceKind::Spindle | SurfaceKind::Nurbs | SurfaceKind::Approx => None,
+            SurfaceKind::Spheroid
+            | SurfaceKind::Spindle
+            | SurfaceKind::Nurbs
+            | SurfaceKind::Approx => None,
         }
     }
 
@@ -728,7 +731,7 @@ pub(crate) mod polar_truth {
     /// The stored motion's columns `u`, `v`, `w`.
     fn columns(frame: &geom::Frame<f64>) -> [[f64; 3]; 3] {
         let m = frame.motion();
-        [m.u().get(), m.v().get(), m.w().get()].map(|c| [c.x, c.y, c.z])
+        [m.linear().c0, m.linear().c1, m.linear().c2].map(|c| [c.x, c.y, c.z])
     }
 
     /// The polar factor's column `j`, in double-double.
