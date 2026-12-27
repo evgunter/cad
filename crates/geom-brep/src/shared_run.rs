@@ -30,7 +30,9 @@
 //! order to read; in the sliver band at both is [`SharedRun::InBand`];
 //! definite at both levers the sagitta at each end, and the table answers
 //! only where the two agree. Ends that decide apart are
-//! [`SharedRun::Straddles`].
+//! [`SharedRun::Straddles`]. Over a box, a side that some members' boundary
+//! covers and others' does not holds both readings in one end, which is then
+//! decided only where they decide alike, and is left open otherwise.
 //!
 //! Two words are kept apart here. A curve's **inner bound** is where it
 //! provably stands (between its ends along the locus), and its **outer
@@ -394,8 +396,12 @@ impl<T: Decide> FaceRun<T> {
                 })
         };
         let seams = seam_sides(boundary, slack, |s| !off_the_runs(s));
-        let covers_all =
-            |stretches: &[(T, T)]| domains.iter().all(|&domain| covers(stretches, domain));
+        // The most of any of the domains that `stretches` leave uncovered.
+        let left_of = |stretches: &[(T, T)]| {
+            let mut left = domains.iter().map(|&domain| uncovered(stretches, domain));
+            let first = left.next()??;
+            left.try_fold(first, |most, left| Some(most.max(left?)))
+        };
         let mut sides = Sides::default();
         // The face's boundary's hull across the locus, from `at`, and
         // whether some box wraps the whole turn, which holds `at`.
@@ -469,18 +475,23 @@ impl<T: Decide> FaceRun<T> {
                 pad: rates.1 * slack,
             });
         }
+        // Over a box that some members' steps cover and others' do not, each
+        // end is the hull of both readings, and no decision of it says which.
         let read = |side: SideRead<T>| -> (T, T) {
-            if !side.off.is_empty() && covers_all(&side.off) {
-                return (T::zero(), T::zero());
-            }
             let lo = side.lo.map_or(quarter, |lo| lo.min(quarter)).max(T::zero());
             // The one way an uncovered stretch reads the cap. Where the
             // side is covered, every cover entered its near edge to `lo`
             // and its far edge to `hi`, so `hi` stands at or past `lo`.
-            let hi = match side.hi {
-                Some(hi) if covers_all(&side.along) => hi.min(quarter),
+            let hi = match (side.hi, left_of(&side.along)) {
+                (Some(hi), Some(left)) => left.select_le_zero(hi.min(quarter), quarter),
                 _ => quarter,
             };
+            let (lo, hi) = left_of(&side.off).map_or((lo, hi), |left| {
+                (
+                    left.select_le_zero(T::zero(), lo),
+                    left.select_le_zero(T::zero(), hi),
+                )
+            });
             (rates.0 * lo, rates.1 * hi)
         };
         Ok(Self {
@@ -1056,71 +1067,74 @@ fn copies_within<T: Decide>((lo, hi): (T, T), at: T, periodic: bool, reach: T) -
     Some(copies)
 }
 
-/// Whether `stretches` cover `domain` along the locus, or the whole turn
-/// where `domain` is `None`: each stretch at its brackets' inward ends and
-/// the domain at its outward ends, so a cover that is only possible reads
-/// none. A whole-turn ring's stretch, its ends a turn apart, may read
-/// short of the turn by its bracket and then covers no more than it
-/// reaches round: the side reads the cap, which only refuses.
-fn covers<T: Decide>(stretches: &[(T, T)], domain: Option<(T, T)>) -> bool {
-    let inward = |(lo, hi): (T, T)| match (
-        lo.structure_ends().map(geom_core::Ends::pair),
-        hi.structure_ends().map(geom_core::Ends::pair),
-    ) {
-        (Some((_, lo)), Some((hi, _))) => Some((lo, hi)),
-        _ => None,
-    };
-    let Some(mut spans) = stretches
-        .iter()
-        .map(|&s| inward(s))
-        .collect::<Option<Vec<_>>>()
-    else {
-        return false;
-    };
-    let (from, to) = match domain {
-        Some(d) => match (
-            d.0.structure_ends().map(geom_core::Ends::pair),
-            d.1.structure_ends().map(geom_core::Ends::pair),
-        ) {
-            (Some((lo, _)), Some((_, hi))) => (lo, hi),
-            _ => return false,
-        },
-        None => {
-            let Some((turn_lo, turn_hi)) = turn_bracket::<T>() else {
-                return false;
-            };
-            // Round the turn: each stretch at its place in the turn and a
-            // turn either side of it, each shifted to its inward ends
-            // (shifted `k` turns, its start by the turn's end that moves
-            // it least and its end by the end that moves it most), so that
-            // it holds at the turn itself, wherever in its bracket that
-            // stands. The domain runs to the turn's upper end, past the
-            // turn itself, which only asks more.
-            let shifted = |(lo, hi): (f64, f64), k: f64| {
-                let (a, b) = (k * turn_lo, k * turn_hi);
-                (lo + a.max(b), hi + a.min(b))
-            };
-            let mut round = Vec::with_capacity(3 * spans.len());
-            for (lo, hi) in spans {
-                if hi - lo >= turn_hi {
-                    return true;
-                }
-                let k = -(lo / turn_hi).floor();
-                round.extend([k - 1.0, k, k + 1.0].map(|k| shifted((lo, hi), k)));
-            }
-            spans = round;
-            (0.0, turn_hi)
+/// **How much of `domain` along the locus `stretches` leave uncovered**, or
+/// of the whole turn where `domain` is `None`: at most zero where they cover
+/// it. It is the widest gap of the chain of stretches whose widest gap is
+/// least, from the domain's start to its end. `None` where no stretch has a
+/// place to be read at.
+///
+/// Each gap is a difference of two places, taken in the scalar. A step's end
+/// and the locus's end that is read off it move together over a box, and
+/// their difference holds still: two brackets, each read at the end that
+/// grants less, would lose by the box's width a cover that every member has.
+fn uncovered<T: Decide>(stretches: &[(T, T)], domain: Option<(T, T)>) -> Option<T> {
+    // The least place a value may stand at: it orders the stretches and
+    // chooses their copies, and grants nothing.
+    let place = |x: T| x.structure_ends().map(|ends| ends.lo());
+    let mut spans: Vec<(f64, (T, T))> = Vec::with_capacity(stretches.len());
+    let mut least: Option<T> = None;
+    let mut lesser = |gap: T| least = Some(least.map_or(gap, |least| least.min(gap)));
+    let (from, to) = domain.unwrap_or((T::zero(), T::tau()));
+    for &(lo, hi) in stretches {
+        let Some(at) = place(lo) else {
+            continue;
+        };
+        if domain.is_some() {
+            spans.push((at, (lo, hi)));
+            continue;
         }
-    };
+        // Round the turn: one that runs all round it is a cover alone, and
+        // any other is read at its place in the turn and a turn either side.
+        lesser(T::tau() - (hi - lo));
+        let turn = place(T::tau())?;
+        #[allow(clippy::cast_possible_truncation)]
+        let first = -(at / turn).floor() as i32 - 1;
+        for k in first..=first + 2 {
+            let by = T::integer(k) * T::tau();
+            spans.push((at + f64::from(k) * turn, (lo + by, hi + by)));
+        }
+    }
+    // The widest gap up to each stretch, on the chain that keeps it least:
+    // from the domain's start to it, or on from the end of another. The order
+    // only settles most of them in one pass, and passes go on until none
+    // moves, so what is read does not depend on it. A chain passes a stretch
+    // once, so there are no more passes than stretches.
     spans.sort_by(|a, b| a.0.total_cmp(&b.0));
-    let mut reach = from;
-    for (lo, hi) in spans {
-        if lo > reach {
+    let mut widest: Vec<T> = spans.iter().map(|&(_, (lo, _))| lo - from).collect();
+    for _ in 0..spans.len() {
+        let mut moved = false;
+        for i in 0..spans.len() {
+            let (_, (lo, _)) = spans[i];
+            let on = |j: usize| widest[j].max(lo - spans[j].1.1);
+            let least = (0..spans.len())
+                .filter(|&j| j != i)
+                .map(on)
+                .fold(widest[i], T::min);
+            let same = |a: T, b: T| {
+                let ends = |x: T| x.structure_ends().map(geom_core::Ends::pair);
+                ends(a) == ends(b)
+            };
+            moved |= !same(least, widest[i]);
+            widest[i] = least;
+        }
+        if !moved {
             break;
         }
-        reach = reach.max(hi);
     }
-    reach >= to
+    for (&widest, &(_, (_, hi))) in widest.iter().zip(&spans) {
+        lesser(widest.max(to - hi));
+    }
+    least
 }
 
 /// **The chord slack of an allowance on a circle**: `π·a/r` radians, the
@@ -2507,5 +2521,186 @@ mod tests {
             }
             other => panic!("the rows read {other:?}"),
         }
+    }
+
+    /// Half the width of the boxes below: a thousand times the band's zero.
+    fn half() -> f64 {
+        1e3 * band().zero()
+    }
+
+    /// `of` over the box `[-half, half]` of one parameter, on its symbol.
+    fn over<R>(of: impl FnOnce(geom_core::Sym<geom_core::Interval>) -> R) -> R {
+        let budget = geom_core::SymBudget {
+            max_terms: 256,
+            max_degree: 16,
+        };
+        let v = geom_core::ParamSymbol::new(test_utils::symbol_id("along"));
+        let half = half();
+        let box_ = geom_core::Interval::from_bounds(-half, half);
+        geom_core::sym::with_session(budget, || {
+            of(geom_core::Sym::param_over(v, box_, -half, half))
+        })
+        .0
+    }
+
+    fn ends<T: Decide>(x: T) -> (f64, f64) {
+        x.structure_ends().unwrap().pair()
+    }
+
+    /// A wall over `u` in `[0, 0.5]` and `z` in `[0, 1 + v]`, whose edge lies
+    /// on the locus `u = 0`, read over `run` or, with none, where it stands:
+    /// its runs toward `u` and away, and what the pair of it with itself reads
+    /// on the side that it leaves.
+    fn edge_on_the_locus<T: Decide>(v: T, run: Option<(T, T)>) -> ((T, T), (T, T), SharedRun<T>) {
+        let k = T::from_f64;
+        let top = T::one() + v;
+        let step = |across: (f64, f64), ends: (T, T)| ChartStep {
+            across: (k(across.0), k(across.1)),
+            along: stretch(ends),
+            ends,
+            pieces: Vec::new(),
+            edge: None,
+        };
+        let wall = ChartBoundary {
+            loops: vec![vec![
+                step((0.0, 0.5), (k(0.0), k(0.0))),
+                step((0.5, 0.5), (k(0.0), top)),
+                step((0.0, 0.5), (top, top)),
+                step((0.0, 0.0), (top, k(0.0))),
+            ]],
+            across_periodic: true,
+            along: AlongDomain::Hull,
+            along_tol: k(band().zero()),
+            left_is_plus: false,
+            locus_runs: run.into_iter().collect(),
+        };
+        let toward = Vec3::new(T::zero(), T::one(), T::zero());
+        let read = FaceRun::of_chart(toward, &wall, (T::zero(), (T::one(), T::one())), band());
+        let read = read.unwrap();
+        let (plus, minus) = read.runs();
+        let locus = RunLocus { across: toward };
+        let [_, against] = shared_run_by_side((read, read), &locus, band());
+        (plus, minus, against)
+    }
+
+    /// **An edge on the locus that ends where the locus does covers it over a
+    /// box that moves both.** The side it leaves runs nowhere at each member,
+    /// and over the box. Red where each end is read by its own bracket: the
+    /// side then reads the quarter turn.
+    #[test]
+    fn an_edge_that_ends_with_the_locus_covers_it_over_a_box() {
+        for v in [-half(), 0.0, half()] {
+            let (_, minus, _) = edge_on_the_locus(v, None);
+            assert_eq!(minus, (0.0, 0.0), "at {v:e}");
+        }
+        let (plus, minus) = over(|v| {
+            let (plus, minus, _) = edge_on_the_locus(v, None);
+            let read = |(lo, hi)| (ends(lo), ends(hi));
+            (read(plus), read(minus))
+        });
+        assert_eq!(minus, ((0.0, 0.0), (0.0, 0.0)), "the side it leaves");
+        assert!(plus.1.0 > 0.4 && plus.1.1 < 0.6, "{plus:?}");
+    }
+
+    /// **A box that holds the place where an edge stops covering the locus
+    /// leaves the run open**, on the run's own question: at some members the
+    /// side runs nowhere, and at others the cap stands for it. Red where a
+    /// cover not shown reads the cap, which is decided.
+    #[test]
+    fn a_cover_that_some_members_have_leaves_the_run_open() {
+        use geom_core::k_stats::Bracket;
+        let at = |v: f64| {
+            let frame = Bracket::open();
+            let (_, _, against) = edge_on_the_locus(v, Some((0.0, 1.0)));
+            assert!(frame.finish().escalations.is_empty(), "at {v:e}");
+            matches!(against, SharedRun::Arm(arm) if arm.beside().is_none())
+        };
+        assert!(at(half()) && at(0.0) && !at(-half()), "it turns in the box");
+        let (open, armed) = over(|v| {
+            let (from, to) = (geom_core::Sym::zero(), geom_core::Sym::one());
+            let frame = Bracket::open();
+            let (_, _, against) = edge_on_the_locus(v, Some((from, to)));
+            let open = frame.finish().escalations;
+            (open, matches!(against, SharedRun::Arm(_)))
+        });
+        assert!(!armed, "no arm is read");
+        let run = SharedRunRead::Run.erased();
+        assert!(!open.is_empty(), "the run is left open");
+        assert!(open.iter().all(|e| e.predicate() == run), "{open:?}");
+    }
+
+    /// **A ring whose start moves with a box covers the turn**, in one stretch
+    /// or in two that meet, and one that stops short of its start does not.
+    #[test]
+    fn a_ring_whose_start_moves_covers_the_turn() {
+        fn rings<T: Decide>(v: T) -> [T; 3] {
+            let half = T::pi();
+            let at = |x: f64| T::from_f64(x) + v;
+            let one = [(at(0.0), at(0.0) + T::tau())];
+            let two = [
+                (at(1.0), at(1.0) + half),
+                (at(1.0) + half, at(1.0) + T::tau()),
+            ];
+            let short = [(at(0.0), at(0.0) + half), (at(0.0) + half, at(6.0))];
+            [&one[..], &two[..], &short[..]].map(|s| uncovered(s, None).unwrap())
+        }
+        for v in [-half(), 0.0, half()] {
+            let [one, two, short] = rings(v);
+            assert!(one <= 1e-15 && two <= 1e-15, "at {v:e}: {one:e}, {two:e}");
+            assert!((short - 0.283_185_3).abs() < 1e-6, "{short}");
+        }
+        let [one, two, short] = over(|v| rings(v).map(ends));
+        assert!(one.1 <= 1e-14 && two.1 <= 1e-14, "{one:?}, {two:?}");
+        assert!(short.0 > 0.28, "{short:?}");
+    }
+
+    /// **What is left uncovered is the least widest gap, in whatever order the
+    /// stretches come**, and over a box it holds every member's. Drawn
+    /// stretches on a coarse lattice, some of whose ends move, against a cover
+    /// read by the lattice's cells.
+    #[test]
+    fn a_cover_is_read_alike_in_any_order_and_over_a_box() {
+        fn at<T: Decide>(stretches: &[((i32, i32), (bool, bool))], v: T) -> T {
+            let place = |i: i32, moves: bool| {
+                T::from_f64(f64::from(i) * 0.25) + if moves { v } else { T::zero() }
+            };
+            let read: Vec<_> = stretches
+                .iter()
+                .map(|&((a, b), (ma, mb))| (place(a, ma), place(b, mb)))
+                .collect();
+            uncovered(&read, Some((T::zero(), T::from_f64(2.0)))).unwrap()
+        }
+        let mut rng = test_utils::fuzz::start("shared-run-cover");
+        let (mut covered, mut straddled) = (0, 0);
+        for case in 0..test_utils::fuzz::scaled(400) {
+            let n = 1 + (rng.range(0.0, 5.0) as usize);
+            let mut stretches: Vec<_> = (0..n)
+                .map(|_| {
+                    let a = rng.range(-1.0, 7.0).floor() as i32;
+                    let b = a + 1 + rng.range(0.0, 6.0).floor() as i32;
+                    let moves = (rng.range(0.0, 1.0) < 0.4, rng.range(0.0, 1.0) < 0.4);
+                    ((a, b), moves)
+                })
+                .collect();
+            let cell = |i: i32| stretches.iter().any(|&((a, b), _)| a <= i && i < b);
+            let all = (0..8).all(cell);
+            let said = at(&stretches, 0.0);
+            assert_eq!(said <= 0.0, all, "case {case}: {stretches:?} leaves {said}");
+            covered += usize::from(all);
+            let box_ = over(|v| ends(at(&stretches, v)));
+            straddled += usize::from(box_.0 <= 0.0 && box_.1 > 0.0);
+            for v in [-half(), -0.3 * half(), 0.0, half()] {
+                let member = at(&stretches, v);
+                assert!(
+                    box_.0 - 1e-15 <= member && member <= box_.1 + 1e-15,
+                    "case {case}: {member:e} at {v:e} outside {box_:?}: {stretches:?}"
+                );
+            }
+            stretches.reverse();
+            assert_eq!(at(&stretches, 0.0), said, "case {case}: reversed");
+            stretches.rotate_left(n / 2);
+            assert_eq!(at(&stretches, 0.0), said, "case {case}: turned");
+        }
+        assert!(covered > 40 && straddled > 10, "{covered}, {straddled}");
     }
 }
