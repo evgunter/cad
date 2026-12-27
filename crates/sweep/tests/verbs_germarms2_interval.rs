@@ -245,7 +245,7 @@ fn assert_the_fixture_escape(d: &str, reposed: &BooleanError, what: &str) {
             cause.decided::<geom_brep::CcDecision>(),
             // The frame asks the section table's own rows,
             // `geom_brep::CcDecision::AxesMeet` and `geom_brep::CcDecision::Parallel`
-            // (`geom_brep::cylinder_axes_coplanar` / `_parallel`).
+            // (`geom_brep::CylinderCylinderPose`).
             Some(geom_brep::CcDecision::AxesMeet | geom_brep::CcDecision::Parallel)
         ),
         "{what}: a germ-frame predicate going indeterminate is the defect this unit \
