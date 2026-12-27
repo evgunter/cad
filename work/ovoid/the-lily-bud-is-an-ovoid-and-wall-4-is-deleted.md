@@ -2,10 +2,11 @@
 id: the-lily-bud-is-an-ovoid-and-wall-4-is-deleted
 kind: unit
 title: The lily's bud is authored as an ovoid with ellipse_to, and wall 4 is deleted, not re-aimed
-status: parked
+status: dispatched
 opened: 2026-11-22
 priority: P0
 cost: M
+branch: ovoid/lily-bud
 parent: an-ovoid-cannot-be-authored
 blocked_on: [a-spheroid-face-is-read-by-every-reader-at-rest]
 ---

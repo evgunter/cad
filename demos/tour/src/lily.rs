@@ -94,7 +94,7 @@ use pncad::topo::LeafBody as _;
 
 use pncad::geom_core::{Affine3, Mat3, Point3, RigidMotion, UnitVec3, Vec3};
 use pncad::prelude::{Start, SurfaceKind, SurfaceKindSet, query, start};
-use pncad::profile::{ArcSweep, Center, ConstructedLoop, SketchPlane, Via};
+use pncad::profile::{ArcSweep, Center, ConstructedLoop, SketchPlane, Stretched, Via};
 use pncad::sweep::blend::fillet_edges;
 use pncad::sweep::{
     ExtrudeError, Extrusion, PathLeg, Revolution, RevolveAxis, TubeWindow, WedgeFrames, extrude,
@@ -319,6 +319,10 @@ pub fn neck_drop<S: Scalar>(globe: S, top: S, neck_r: S, half_angle: S) -> S {
 /// `t`. Shared by [`lantern`] (revolved FULL) and [`bud`] (revolved
 /// PARTIAL).
 ///
+/// `stretch` — the belly is the globe of radius `globe` stretched by it
+/// along the axis: 1 is the flower's ball, and more a bud's ovoid. `top`
+/// and `mouth` are heights on the ball, before the stretch.
+///
 /// `neck` — the throat radius and the neck cone's half-angle — is
 /// what a flower welded to a TUBE needs and a bud on a tripod cannot
 /// use. With it the profile opens at a throat disk of that radius and
@@ -330,8 +334,10 @@ pub fn neck_drop<S: Scalar>(globe: S, top: S, neck_r: S, half_angle: S) -> S {
 /// opens flat at `r_top`: the attachment disk a bud's tepal is
 /// truncated by, whose three tilted axes have no such station to
 /// share.
+#[allow(clippy::too_many_arguments)] // the last is the run-tolerance witness
 fn meridian<S: Scalar>(
     globe: f64,
+    stretch: f64,
     top: f64,
     mouth: f64,
     lip_r: f64,
@@ -342,7 +348,8 @@ fn meridian<S: Scalar>(
     let r_top = (globe.powi(2) - top.powi(2)).sqrt();
     let r_mouth = (globe.powi(2) - mouth.powi(2)).sqrt();
     let shoulder = neck.map_or(0.0, |(nr, a)| neck_drop(globe, top, nr, a));
-    let t_mouth = shoulder + top + mouth;
+    let centre = shoulder + stretch * top;
+    let t_mouth = centre + stretch * mouth;
     let t_end = t_mouth + lip_drop;
     let opening = match neck {
         Some((nr, _)) => start(p2(0.0, 0.0))
@@ -355,11 +362,14 @@ fn meridian<S: Scalar>(
             .expect("lantern attachment disk"),
     };
     opening
-        // The belly: the sphere's own arc about the globe centre,
-        // swept the long way round the equator (Ccw in sketch (s, t)).
-        .arc_to(
-            Center {
-                c: p2(0.0, shoulder + top),
+        // The belly: the globe's arc about its centre, stretched along
+        // the axis and swept the long way round the equator (Ccw in
+        // sketch (s, t)).
+        .ellipse_to(
+            Stretched {
+                c: p2(0.0, centre),
+                along: v2(0.0, 1.0),
+                factor: real(stretch),
                 winding: ArcSweep::Ccw,
                 p: p2(r_mouth, t_mouth),
             },
@@ -409,6 +419,7 @@ fn lantern<S: Scalar>(
             plane,
             vec![meridian(
                 globe,
+                1.0,
                 top,
                 mouth,
                 lip_r,
@@ -633,7 +644,8 @@ fn rootstock<S: Scalar>(tol: Tol) -> BooleanBody<S> {
 /// version of the open flower, but three tepals not yet fused, each
 /// wrapping past its neighbour.
 ///
-/// The three knobs and what they do:
+/// Each belly is an ovoid, `globe` across and `stretch` times that along
+/// its own axis. The three knobs that place it, and what they do:
 ///
 /// - `tilt` — how far a segment's axis leans off the bud's own. The
 ///   tripod is pivoted at the **attachment**, the point the pedicel
@@ -657,6 +669,7 @@ fn bud<S: Scalar>(
     attach: Point3<S>,
     dir: Vec3<S>,
     globe: f64,
+    stretch: f64,
     top: f64,
     mouth: f64,
     lip_r: f64,
@@ -705,7 +718,9 @@ fn bud<S: Scalar>(
             // No neck: the segment's axis LEANS off the pedicel's
             // tangent, so there is no station whose meridian circle a
             // neck could be cut to.
-            vec![meridian(globe, top, mouth, lip_r, lip_drop, None, tol)],
+            vec![meridian(
+                globe, stretch, top, mouth, lip_r, lip_drop, None, tol,
+            )],
             tol,
         )
         .expect("bud profile validates"),
@@ -1304,6 +1319,9 @@ impl<S: Scalar> Piece<S> {
 const BUD_GLOBE: f64 = 0.125;
 /// See [`BUD_GLOBE`].
 pub const BUD_TOP: f64 = 0.113;
+/// How far the bud's globe is stretched along each segment's axis: an
+/// unopened bud is an ovoid, half as long again as it is wide.
+pub const BUD_STRETCH: f64 = 1.5;
 
 /// The main lantern's globe radius and the height above the globe
 /// centre at which its neck truncates it. Named because
@@ -1431,6 +1449,7 @@ pub fn plant<S: Scalar>(tol: Tol) -> Vec<Piece<S>> {
         at_bud.p - at_bud.t * real(0.06),
         at_bud.t,
         BUD_GLOBE,
+        BUD_STRETCH,
         BUD_TOP,
         0.095,
         0.014,
