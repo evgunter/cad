@@ -2377,28 +2377,31 @@ fn between_vertices(
 
 /// **The printed edge and the built one cover each other**: the printed
 /// curve between the built ends ([`between_vertices`]), and the built trim.
-/// Every point of each is proved within `band`'s escalation of the other, `band` the
-/// file's or the one [`own_piece`] answers. A printed end may stand off its
-/// built vertex by more than the band's zero, never by that.
+/// Every point of each is proved within `own`'s escalation of the other, or
+/// within the file band's where that is `None`; `own` is what [`own_piece`]
+/// answers. A printed end may stand off its built vertex by more than the
+/// band's zero, never by that.
 ///
 /// **What it proves alone**: the built edge is the stretch of its carrier
 /// that the printed one runs. The printed trim near the whole carrier says
 /// nothing of that. A stretch of the built edge may be one that the printed
 /// curve cuts across, as a bulb behind a neck narrower than the band; and
-/// the built edge may be the wrong one of the two arcs of a loop between its
-/// ends, which where the ends are near may lie whole beside the printed
-/// one, and never has the printed one beside it. It says nothing of the walls, nor of
-/// other pieces of their section.
+/// the built edge may be the wrong one of the two arcs between its ends of a
+/// loop, a circle or an ellipse, where the printed curve steps back at the
+/// middle its sense is read at. It says nothing of the walls, nor of other
+/// pieces of their section.
+///
+/// **It reads a built carrier of every kind**, so no answer of it stands for
+/// a reading not made.
 ///
 /// Refused as the file's where a point of either is proved farther from the
-/// other. Where it is proved neither past that nor within it, no answer
-/// ([`unsettled`]).
+/// other, and as not settled ([`unsettled`]) where it is proved neither past
+/// that nor within it.
 ///
-/// Answers how far the two stand apart as far as this reads it: at the
-/// file's band, a distance some built point is proved to stand off the
-/// printed trim; at an edge's own, a certified bound on the distance of
-/// every point of each from the other. Zero for a built carrier of another
-/// kind than a spline, which is not read.
+/// Answers how far the two stand apart: at an edge's own band, a certified
+/// bound on the distance of every point of each from the other; at the
+/// file's, a distance that a point of the built edge is proved to stand off
+/// the printed one, and no bound.
 fn cover_each_other(
     id: u64,
     spec: &EdgeSpec,
@@ -2406,20 +2409,10 @@ fn cover_each_other(
     own: Option<geom_core::Band>,
     file: FileBand,
 ) -> Result<f64, StepImportError> {
-    if !matches!(built.0, Curve3::Nurbs(_)) {
-        return Ok(0.0);
-    }
-    // A copy of the built spline to the digits printed stands no farther
-    // from it at any one parameter than the move already certified, so only
-    // what it runs on past the built ends is left to read.
-    let copied = match (built.0, &spec.carrier) {
-        (Curve3::Nurbs(on), Curve3::Nurbs(printed)) => {
-            let within = spec.t0 <= built.1.0 && built.1.1 <= spec.t1;
-            let gap = crate::on_built::same_basis_gap(printed, on, (spec.t0, spec.t1));
-            within && gap.is_some_and(|sup| sup <= file.band().zero())
-        }
-        _ => false,
-    };
+    // Such a copy stands no farther off at any one parameter than the move
+    // already certified, so only what it runs on past the built ends is left
+    // to read.
+    let copied = crate::on_built::repeats(spec, built, file.band().zero());
     let past = own.unwrap_or(file.band()).escalate();
     let printed = (&spec.carrier, between_vertices(spec, built, past));
     let apart = |from: crate::stand_off::Trim<'_>,

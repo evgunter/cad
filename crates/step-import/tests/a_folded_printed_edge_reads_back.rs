@@ -40,6 +40,140 @@ fn vol(b: &Body<f64>) -> (f64, f64) {
     (r.volume, r.volume_pad)
 }
 
+/// The number of the first control point of a curve put into a file.
+const FIRST: usize = 900_000;
+
+/// The record `id` of the cubic `c`, whose control points are the records
+/// from [`FIRST`] on.
+fn spline_record(id: &str, c: &geom::NurbsCurve3<f64>) -> String {
+    let list = |items: Vec<String>| items.join(", ");
+    let points = (0..c.control().len()).map(|j| format!("#{}", FIRST + j));
+    let (values, counts): (Vec<_>, Vec<_>) = c
+        .knot_values()
+        .runs()
+        .map(|(value, count)| (format!("{value:?}"), count.to_string()))
+        .unzip();
+    format!(
+        "{id} = B_SPLINE_CURVE_WITH_KNOTS('', 3, ({}), .UNSPECIFIED., .U., .U., ({}), ({}), \
+         .UNSPECIFIED.);",
+        list(points.collect()),
+        list(counts),
+        list(values)
+    )
+}
+
+/// **A rim printed to run back on itself is no rim of the other arc.** A
+/// round bar with a flat, 300 degrees of its turn left: both its rims are
+/// printed as splines through points of their circles, stepping back by
+/// `fold` radians at their middles. Red where a built circle is not asked to
+/// run where the printed curve does: its sense is read off the printed middle,
+/// so it is the 60 degrees that the bar has lost.
+#[test]
+fn a_rim_printed_to_step_back_is_not_built_as_its_other_arc() {
+    if tol().get().eps < 1e-10 {
+        test_utils::vacuity::stood_down("a stepped rim", "an interpolant nearer its circle");
+        return;
+    }
+    let turn = 5.0 * core::f64::consts::FRAC_PI_3;
+    let at = |angle: f64| {
+        let (y, x) = angle.sin_cos();
+        Point2::new(x, y)
+    };
+    let corners = vec![(at(0.0), f64::tan(turn / 4.0)), (at(turn), 0.0)];
+    let native = ts::prism(corners, 1.0, tol());
+    let text = step_export::step_string(
+        &at_rest(&native),
+        &step_export::StepOptions::default(),
+        tol(),
+    )
+    .unwrap();
+    let rim = |z: f64, fold: f64| {
+        let step = turn / 400.0;
+        let mut angles: Vec<f64> = (0..200).map(|k| step * f64::from(k)).collect();
+        let middle = turn / 2.0;
+        if fold > 0.0 {
+            // Closer and closer points up to the step, so the interpolant
+            // stays on the circle.
+            let near: Vec<f64> = core::iter::successors(Some(0.6 * step), |x| Some(0.6 * x))
+                .take_while(|&x| x > 4.0 * fold)
+                .collect();
+            angles.extend(near.iter().map(|x| middle - x));
+            angles.extend([middle + fold, middle - fold]);
+            angles.extend(near.iter().rev().map(|x| middle + x));
+        } else {
+            angles.push(middle);
+        }
+        angles.extend((201..=400).map(|k| step * f64::from(k)));
+        let points: Vec<_> = angles
+            .into_iter()
+            .map(|angle| Point3::new(at(angle).x, at(angle).y, z))
+            .collect();
+        geom::NurbsCurve3::interpolate(&points, 3).unwrap()
+    };
+    // The file, its circles' records those of the rims.
+    let printed = |fold: f64| {
+        let mut out: Vec<String> = Vec::new();
+        let (mut first, mut rims) = (0, 0);
+        // The arguments of a record past its empty name.
+        let argument = |l: &str| l.split_once("'', ").unwrap().1.to_owned();
+        let record = |id: &str| {
+            let found = text.lines().find(|l| l.starts_with(&format!("{id} = ")));
+            argument(found.unwrap())
+        };
+        for l in text.lines() {
+            let Some((id, _)) = l.split_once(" = CIRCLE") else {
+                out.push(l.to_owned());
+                continue;
+            };
+            let placed = argument(l);
+            let centre = record(placed.split_once(',').unwrap().0);
+            let centre = record(centre.split_once(',').unwrap().0);
+            let z = centre.rsplit_once(", ").unwrap().1;
+            let c = rim(z.trim_end_matches([')', ';']).parse().unwrap(), fold);
+            let moved = |record: String| {
+                (0..c.control().len()).rev().fold(record, |r, j| {
+                    r.replace(
+                        &format!("#{}", FIRST + j),
+                        &format!("#{}", FIRST + first + j),
+                    )
+                })
+            };
+            for (j, p) in c.control().iter().enumerate() {
+                out.push(format!(
+                    "#{} = CARTESIAN_POINT('', ({:?}, {:?}, {:?}));",
+                    FIRST + first + j,
+                    p.x,
+                    p.y,
+                    p.z
+                ));
+            }
+            out.push(moved(spline_record(id, &c)));
+            first += 10_000;
+            rims += 1;
+        }
+        assert_eq!(rims, 2, "two rims");
+        out.join("\n") + "\n"
+    };
+    let (out, pad) = vol(&native);
+    for fold in [0.0, 1e-7] {
+        let read = import_step(printed(fold), &ImportOptions::default(), tol());
+        match read {
+            Ok(StepImport::Solid { body, .. }) => {
+                let (home, home_pad) = vol(&body.into_body());
+                assert!(
+                    (home - out).abs() <= pad + home_pad,
+                    "{fold}: {home} is {out}"
+                );
+            }
+            Ok(other) => panic!("one solid: {other:?}"),
+            Err(e) => {
+                let e = e.render();
+                assert!(fold > 0.0 && e.contains("EdgeOnDescription"), "{fold}: {e}");
+            }
+        }
+    }
+}
+
 /// **A printed edge that runs back on itself is not built the other way
 /// round its loop.** A rod of 0.4 across one of 0.5, 0.1001 off its axis,
 /// meets it in one loop; a plug cut out at the loop's lowest point leaves the
@@ -197,25 +331,13 @@ fn a_printed_edge_that_folds_back_is_built_the_way_it_runs() {
                 };
                 format!(
                     "#{} = CARTESIAN_POINT('', ({:?}, {y:?}, {:?}));",
-                    900_000 + j,
+                    FIRST + j,
                     p.x,
                     p.z
                 )
             })
             .collect();
-        let ids: Vec<String> = (0..points.len())
-            .map(|j| format!("#{}", 900_000 + j))
-            .collect();
-        let knots = c.knots_f64_interim();
-        let runs: Vec<&[f64]> = knots.knots().chunk_by(|a, b| a == b).collect();
-        let counts: Vec<String> = runs.iter().map(|r| r.len().to_string()).collect();
-        let values: Vec<String> = runs.iter().map(|r| format!("{:?}", r[0])).collect();
-        lines[at] = format!(
-            "{id} = B_SPLINE_CURVE_WITH_KNOTS('', 3, ({}), .UNSPECIFIED., .U., .U., ({}), ({}), .UNSPECIFIED.);",
-            ids.join(", "),
-            counts.join(", "),
-            values.join(", ")
-        );
+        lines[at] = spline_record(&id, &c);
         lines.splice(at..at, points);
         lines.join("\n") + "\n"
     };

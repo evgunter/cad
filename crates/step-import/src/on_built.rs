@@ -179,6 +179,21 @@ fn same_basis(a: &NurbsCurve3<f64>, b: &NurbsCurve3<f64>) -> bool {
         && a.control().len() == b.control().len()
 }
 
+/// Whether the printed carrier is the built spline to the digits printed:
+/// on its basis, its trim holding the built one, and within `zero` of it at
+/// every one parameter.
+pub(crate) fn repeats(
+    spec: &EdgeSpec,
+    (built, (b0, b1)): crate::stand_off::Trim<'_>,
+    zero: f64,
+) -> bool {
+    let (Curve3::Nurbs(printed), Curve3::Nurbs(on)) = (&spec.carrier, built) else {
+        return false;
+    };
+    let gap = same_basis_gap(printed, on, (spec.t0, spec.t1));
+    spec.t0 <= b0 && b1 <= spec.t1 && gap.is_some_and(|sup| sup <= zero)
+}
+
 /// **Two splines on one basis over a trim**: at each parameter they stand
 /// apart by at most their farthest pair of controls. With one degree, one
 /// knot vector and one set of weights (bit for bit) the two are
