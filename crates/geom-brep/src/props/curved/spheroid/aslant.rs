@@ -1,5 +1,5 @@
 //! **A spheroid face of any plane sections, enclosed**: the form of
-//! [`OnSphere::over_the_poles`](super::OnSphere) with every edge's integral
+//! [`IsoFace::over_the_poles`](super::IsoFace) with every edge's integral
 //! read by the certified rule ([`crate::props::quad`]'s `spheroid_rim`), and
 //! the volume by the sphere's own closed form.
 //!
@@ -42,10 +42,11 @@ const W_PANEL: usize = 236;
 const ARCS: usize = 512;
 
 /// **Whether a spheroid face is read by the certified quadrature**
-/// ([`spheroid_face_rounds`]): where an edge of it is not decided a parallel
-/// or a meridian, which the closed form reads. One in the band of either is
-/// read by the quadrature, which is right for both. `false` on every other
-/// kind of surface.
+/// ([`spheroid_face_rounds`]): wherever the closed form does not carry an edge
+/// back as a parallel or a meridian (`Stretch::edge`, the decision that it
+/// reads the edge by). The quadrature is right for those too, so an edge in
+/// the band is read there, and one that neither reads is refused there for
+/// what it is. `false` on every other kind of surface.
 pub fn reads_by_quadrature<'a, T: Decide + 'a>(
     surface: &Surface<T>,
     mut edges: impl Iterator<Item = &'a LoopEdge<T>>,
@@ -54,12 +55,7 @@ pub fn reads_by_quadrature<'a, T: Decide + 'a>(
     let Some(by) = stretch_of(surface) else {
         return false;
     };
-    edges.any(|e| {
-        matches!(
-            by.edge(e, band),
-            Err(PropsError::NotIsoRectangle { .. } | PropsError::Escalated { .. })
-        )
-    })
+    edges.any(|e| by.edge(e, band).is_err())
 }
 
 /// The most that `x` is either way.

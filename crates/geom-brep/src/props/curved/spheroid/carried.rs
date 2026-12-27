@@ -84,13 +84,28 @@ impl<T: Real> Round<T> {
     /// is the sphere's with no rounding. Where the band leaves its plane a
     /// height off the centre, it is on the sphere to that height's square.
     pub(super) fn great(image: &Image<T>, frame: Frame<T>) -> Self {
-        let (height, radius) = (image.c.dot(frame.axis()), T::one());
+        let height = image.c.dot(frame.axis());
+        let great = Self::great_about(frame);
+        Self {
+            height,
+            stray: image.off_the_circle(&frame, height, great.radius),
+            ..great
+        }
+    }
+
+    /// The great circle of a frame about the sphere's centre.
+    pub(super) fn great_about(frame: Frame<T>) -> Self {
         Self {
             frame,
-            height,
-            radius,
-            stray: image.off_the_circle(&frame, height, radius),
+            height: T::zero(),
+            radius: T::one(),
+            stray: T::zero(),
         }
+    }
+
+    /// It turned onto `frame`.
+    pub(super) fn about(&self, frame: Frame<T>) -> Self {
+        Self { frame, ..*self }
     }
 }
 
@@ -130,11 +145,8 @@ impl<T: Decide> Stretch<T> {
         }
     }
 
-    /// `e` as the sphere reads it, by `round`: the same span and the same
-    /// vertices' stored points, carried. `astray` is how far, over `a`, the
-    /// circle that the area's sum reads stands from `round`. The sum is of
-    /// `w − M`, at most `|κ − 1|`, and a strip is held at
-    /// [`Self::area_rate`].
+    /// `e` along `round` for its carrier: the same span and the same vertices'
+    /// stored points, carried.
     ///
     /// # Errors
     ///
@@ -143,25 +155,41 @@ impl<T: Decide> Stretch<T> {
         clippy::disallowed_methods,
         reason = "the image circle's centre, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
     )]
+    pub(super) fn placed(
+        self,
+        e: &LoopEdge<T>,
+        round: &Round<T>,
+    ) -> Result<LoopEdge<T>, PropsError> {
+        let a = self.radius.get();
+        let centre = self.center + round.frame.axis() * (round.height * a);
+        let circle = Circle::new(
+            round.frame.with_origin(centre),
+            Size::new(a * round.radius).map_err(|_| PropsError::DegenerateFace)?,
+        );
+        Ok(LoopEdge {
+            carrier: Curve3::Circle(circle),
+            vertices: e.vertices.as_ref().map(|v| v.moved(|p| self.point(p))),
+            ..e.clone()
+        })
+    }
+
+    /// `e` as the sphere reads it, by `round`. `astray` is how far, over `a`,
+    /// the circle that the area's sum reads stands from `round`. The sum is
+    /// of `w − M`, at most `|κ − 1|`, and a strip is held at
+    /// [`Self::area_rate`].
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::placed`].
     pub(super) fn read_as(
         self,
         e: &LoopEdge<T>,
         round: &Round<T>,
         astray: T,
     ) -> Result<Carried<T>, PropsError> {
-        let a = self.radius.get();
         let share = (self.ratio() - T::one()).abs() / self.area_rate();
-        let centre = self.center + round.frame.axis() * (round.height * a);
-        let circle = Circle::new(
-            round.frame.with_origin(centre),
-            Size::new(a * round.radius).map_err(|_| PropsError::DegenerateFace)?,
-        );
         Ok(Carried {
-            edge: LoopEdge {
-                carrier: Curve3::Circle(circle),
-                vertices: e.vertices.as_ref().map(|v| v.moved(|p| self.point(p))),
-                ..e.clone()
-            },
+            edge: self.placed(e, round)?,
             strip: self.strip(round.stray + share * astray, round.radius, e.t1 - e.t0),
         })
     }
