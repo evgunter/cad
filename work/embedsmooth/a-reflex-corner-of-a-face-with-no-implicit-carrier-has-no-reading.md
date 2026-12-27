@@ -160,6 +160,13 @@ not sign it, and no plane through the shared edge parts the two: this row's
 mechanism, on a spline face. What the row's "What a reading would take"
 names (cut the cell at `V`'s coordinate line) would part the two children.
 
+Asked pair by pair (main `54f9dc5454` merged, 2026-12-27), four pairs refuse
+so alone, each across the edge where a face of the box leaves a loft wall:
+the sides `x = 0.2z` and `y = 0.1z` and the floor `z = 0.4z`, against the
+`+y` wall, the `+x` wall and both. Which the whole question reports first is
+the sweep's order and moves between mains (`y = 0.1z` on `c10d6c7bd07` and
+again since this merge, `x = 0.2z` between).
+
 The priority stays with EMBEDSMOOTH. The row's own text set P2 once a body
 reaches it; this one reaches it through `subtract` alone, with no draft or
 door beyond the at-rest gate.
