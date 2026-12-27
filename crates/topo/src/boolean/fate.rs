@@ -1481,10 +1481,10 @@ impl<T: Decide> Run<T> {
             |ask| match ask {
                 None => {
                     let off = Margin::of(line.distance(p));
-                    let on = crate::validate::decide(FateRead::RunOn, off, band)?;
-                    Ok(on == Sign::Zero)
+                    let on = crate::validate::decide(FateRead::RunOn, off, band);
+                    on.map(|on| on == Sign::Zero).map_err(BooleanError::from)
                 }
-                Some((toward, short)) => Ok(self.short_of(p, toward, band)? == short),
+                Some((toward, short)) => self.short_of(p, toward, band).map(|is| is == short),
             },
             BooleanError::refusal,
         )
