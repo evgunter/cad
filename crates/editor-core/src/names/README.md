@@ -438,7 +438,9 @@ lines.
   a side being inside when any judgement says so. A side that none
   classed refuses. A seam's is read off which of its pieces survives.
 - **An operand's corner that the result holds as several vertices** is a
-  fragment of it: `Borders` at a boolean, `Keeps` at a split.
+  fragment of it: `Borders` at a boolean, `Keeps` at a split. A line that a
+  face was parted along divides the corners that it ends at, whichever face
+  it runs in.
 
 **Flush edges at a union.** An edge is named for the member edges it
 lies on, read off the finished body, so it is the same in every member
