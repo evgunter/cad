@@ -60,7 +60,8 @@ impl Sh {
     fn grown(&self, t: f64) -> Sh {
         match self {
             Sh::Half(n, d) => Sh::Half(*n, d + t),
-            Sh::Box(c, w, h) => Sh::Box(*c, *w, h.map(|x| x + t)),
+            // A slot's: its round ends stand on its first way.
+            Sh::Box(c, w, h) => Sh::Box(*c, *w, [h[0], h[1] + t, h[2] + t]),
             Sh::P(Prim::Cyl { from, to, r }) => {
                 let w = unit(sub(*to, *from));
                 Sh::P(Prim::Cyl { from: sub(*from, mul(w, t)), to: add(*to, mul(w, t)), r: r + t })
@@ -404,6 +405,53 @@ fn passing(rng: &mut Rng, make: usize) -> (Solid, Vec<Do>, &'static str) {
     (Solid::slab([4.0, 3.0, 2.0], more), does, name)
 }
 
+/// Tools that lean, and walls that move by about what takes a chord past
+/// its old place: one, or two side by side, by an edge or not.
+fn sliding(rng: &mut Rng, make: usize) -> (Solid, Vec<Do>, &'static str) {
+    let r = rng.range(0.04, 0.2);
+    let lean = [1.0, -1.0][rng.below(2)] * rng.range(0.5, 3.0);
+    let top = rng.below(2) == 0;
+    // It leans along the edge z = 2 or y = 3 that it is notched out of, or
+    // across it where `make` is odd.
+    let along = make % 2 == 0;
+    let way = |v: f64| if top == along { [1.0, v, 0.0] } else { [1.0, 0.0, v] };
+    let deep = r * rng.range(-0.95, 0.95);
+    let c = if top { [4.0, rng.range(0.8, 2.2), 2.0 + deep] } else { [4.0, 3.0 + deep, rng.range(0.6, 1.4)] };
+    let w = unit(way(lean));
+    let bar = |c: V, w: V, r: f64, back: f64| Sh::P(Prim::Cyl { from: sub(c, mul(w, back)), to: add(c, mul(w, 5.0)), r });
+    let back = [9.0, 1.5, 0.6][rng.below(3)];
+    let mut more = vec![(Op::Sub, bar(c, w, r, back))];
+    let mut name = if along { "slides along" } else { "slides across" };
+    if make % 4 >= 2 {
+        // A second beside it that leans less, or the other way.
+        name = if along { "two along" } else { "two across" };
+        let l2 = lean * rng.range(-1.0, 0.7);
+        let gap = r * rng.range(2.5, 5.0) * (1.0 + lean * lean).sqrt() * lean.signum() * [1.0, 1.0, -1.0][rng.below(3)];
+        let o = way(gap);
+        more.push((Op::Sub, bar(add(c, [0.0, o[1], o[2]]), unit(way(l2)), r * rng.range(0.6, 1.4), back)));
+    }
+    let half = r * (1.0 + lean * lean).sqrt() / lean.abs();
+    let mut does = vec![];
+    for k in [0.6, 1.3, 2.2, 3.5, 6.0] {
+        for s in [1.0, -1.0] { does.push(Do::Flat(0, s * half * k * rng.range(0.8, 1.2))); }
+    }
+    for k in [-0.7, 0.5] { does.push(Do::Flat(if top { 4 } else { 2 }, k * r)); }
+    for _ in 0..3 {
+        // The hinge a way off, so that the wall moves there by about that.
+        let far = [0.5, 1.0, 2.0, -0.5][rng.below(4)];
+        let deg = (half * rng.range(1.0, 5.0) / f64::abs(far)).atan() / DEG * [1.0, -1.0][rng.below(2)];
+        does.push(Do::Draft(vec![0], c[2] - far, deg.clamp(-50.0, 50.0)));
+    }
+    does.push(Do::Shell(half.min(0.25) * rng.range(0.3, 1.0)));
+    (Solid::slab([4.0, 3.0, 2.0], more), does, name)
+}
+#[test]
+#[ignore = "a review probe"]
+fn review3_sliding_f64() { sweep3::<f64>("sliding", 4, 200, ROOM, sliding); }
+#[test]
+#[ignore = "a review probe"]
+fn review3_sliding_interval() { sweep3::<Interval>("sliding I", 4, 60, ROOM, sliding); }
+
 /// Loops that are marched, and that a wall cuts.
 fn marched(rng: &mut Rng, make: usize) -> (Solid, Vec<Do>, &'static str) {
     let z = [0.0, 0.0, 1.0];
@@ -433,6 +481,13 @@ fn marched(rng: &mut Rng, make: usize) -> (Solid, Vec<Do>, &'static str) {
             let c = mul(out, 1.0);
             (Prim::Cyl { from: sub(c, mul(w, 0.9)), to: add(c, mul(w, 0.9)), r }, "long thin")
         }
+        // A small ball or bar just grazing the post's side, or one that all
+        // but leaves it in two: a bent loop, thin at its waist.
+        5 => {
+            let r = rng.range(0.4, 0.95);
+            let c = mul(side, 1.0 - r + [0.004, 0.02, 0.06][rng.below(3)]);
+            (Prim::Cyl { from: sub(c, mul(out, 3.0)), to: add(c, mul(out, 3.0)), r }, "thin waist")
+        }
         3 => (Prim::Ball { c: add(mul(out, rng.range(0.6, 1.2)), mul(side, rng.range(-0.3, 0.3))), r: rng.range(0.3, 0.9) }, "ball"),
         _ => {
             let big = rng.range(0.5, 1.2);
@@ -442,7 +497,7 @@ fn marched(rng: &mut Rng, make: usize) -> (Solid, Vec<Do>, &'static str) {
     // A wall through the loop: by its middle, or leaving nearly all of it.
     let n = unit(match rng.below(3) { 0 => z, 1 => add(side, mul(z, rng.range(-0.4, 0.4))), _ => add(z, mul(side, rng.range(-1.0, 1.0))) });
     let n = if rng.below(2) == 0 { mul(n, -1.0) } else { n };
-    let d = dot(n, out) + rng.range(-0.1, 0.6);
+    let d = dot(n, out) + [rng.range(-0.1, 0.6), rng.range(-1.0, 1.0)][rng.below(2)];
     let solid = Solid(vec![(Op::And, post), (op, Sh::P(tool)), (Op::And, Sh::Half(n, d))]);
     let mut does = vec![];
     let amount = |rng: &mut Rng| [1.0, -1.0][rng.below(2)] * [0.01, 0.04, 0.12, 0.3][rng.below(4)];
@@ -550,10 +605,10 @@ fn review3_passing_f64() { sweep3::<f64>("passing", 9, 270, ROOM, passing); }
 fn review3_passing_interval() { sweep3::<Interval>("passing I", 9, 90, ROOM, passing); }
 #[test]
 #[ignore = "a review probe"]
-fn review3_marched_f64() { sweep3::<f64>("marched", 5, 150, POST, marched); }
+fn review3_marched_f64() { sweep3::<f64>("marched", 6, 150, POST, marched); }
 #[test]
 #[ignore = "a review probe"]
-fn review3_marched_interval() { sweep3::<Interval>("marched I", 5, 40, POST, marched); }
+fn review3_marched_interval() { sweep3::<Interval>("marched I", 6, 40, POST, marched); }
 #[test]
 #[ignore = "a review probe"]
 fn review3_conic_f64() { sweep3::<f64>("conic", 1, 90, TALL, conic); }
