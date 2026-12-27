@@ -17,7 +17,7 @@ const Z: Vec3<f64> = Vec3::new(0.0, 0.0, 1.0);
 const O: Vec3<f64> = Vec3::new(0.0, 0.0, 0.0);
 
 fn frame(at: Vec3<f64>, axis: Vec3<f64>) -> Frame<f64> {
-    let axis = UnitVec3::squared(axis);
+    let axis = UnitVec3::along(axis);
     let (toward, _) = axis.orthonormal_basis();
     Frame::of_motion(&RigidMotion::squared_about_stated(
         Point3::origin() + at,
@@ -75,7 +75,7 @@ fn round(height: f64, radius: f64) -> Curve3<f64> {
 fn straight(at: Vec3<f64>, dir: Vec3<f64>) -> Curve3<f64> {
     Curve3::Line(Line {
         origin: Point3::origin() + at,
-        dir: UnitVec3::squared(dir),
+        dir: UnitVec3::along(dir),
     })
 }
 

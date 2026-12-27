@@ -303,7 +303,7 @@ impl<T: Real> Bend<T> {
                 )
             })?;
         Some(PlacedCircle {
-            circle: self.circle(origin + center, UnitVec3::squared(along)),
+            circle: self.circle(origin + center, UnitVec3::along(along)),
             plane: None,
             miss,
             meets: match wall {
@@ -461,7 +461,7 @@ fn flares<T: Real>(a: &Bend<T>, b: &Bend<T>) -> Vec<PlacedCircle<T>> {
                 let slide = height.abs();
                 let turn = slide * own.radius / flare.tube.get();
                 PlacedCircle {
-                    circle: bend.circle(own.center, UnitVec3::squared(own.along)),
+                    circle: bend.circle(own.center, UnitVec3::along(own.along)),
                     plane: None,
                     miss: own.miss(&wall),
                     meets: Meets::Flare {
@@ -495,7 +495,7 @@ fn balls<T: Real>(bend: &Bend<T>, center: Point3<T>, radius: T) -> [PlacedCircle
         PlacedCircle {
             circle: bend.circle(
                 bend.center + radial * bend.ring,
-                UnitVec3::squared(bend.axis.cross(radial)),
+                UnitVec3::along(bend.axis.cross(radial)),
             ),
             plane: None,
             miss: off,
@@ -523,7 +523,7 @@ mod tests {
     }
 
     fn frame(at: Vec3<f64>, axis: Vec3<f64>) -> Frame<f64> {
-        let axis = UnitVec3::squared(axis);
+        let axis = UnitVec3::along(axis);
         let toward = if axis.get().x.abs() < 0.9 {
             Vec3::unit_x()
         } else {

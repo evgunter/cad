@@ -265,7 +265,7 @@ fn wall(
     faces: &mut Vec<usize>,
 ) -> (f64, [End; 2]) {
     let o = Point3::origin();
-    let (mut c, mut u, mut w) = (start.origin() - o, start.u().get(), start.w().get());
+    let (mut c, mut u, mut w) = (start.origin() - o, start.linear().c0, start.linear().c2);
     let mut r = R * scale;
     let mut volume = 0.0;
     let flipped = |i: usize| off.flip && off.leg == i;
@@ -417,7 +417,7 @@ fn wall(
 pub(super) fn askew() -> RigidMotion<f64> {
     RigidMotion::rotation_about_axis(
         Point3::new(100.0, -200.0, 50.0),
-        UnitVec3::squared(Vec3::new(1.0, 2.0, 3.0)),
+        UnitVec3::along(Vec3::new(1.0, 2.0, 3.0)),
         1.1,
     )
     .unwrap()
