@@ -142,7 +142,7 @@ impl<T: Real> Leaving<T> {
         bend: Option<Vec3<T>>,
     ) -> Self {
         Self {
-            dir: UnitVec3::squared(dir),
+            dir: UnitVec3::along(dir),
             reach: EdgeReach::fixture(reach),
             bend,
         }
@@ -156,7 +156,7 @@ impl<T: Real> Leaving<T> {
         from: geom_core::Point3<T>,
     ) -> Self {
         Self {
-            dir: UnitVec3::squared(dir),
+            dir: UnitVec3::along(dir),
             reach: EdgeReach::fixture_at(reach, from),
             bend: None,
         }
@@ -169,7 +169,7 @@ impl<T: Real> Aim<T> {
     /// curvature vector `bend`.
     pub(crate) fn aim_fixture(dir: Vec3<T>, reach: AimReach<T>, bend: Option<Vec3<T>>) -> Self {
         Leaving {
-            dir: UnitVec3::squared(dir),
+            dir: UnitVec3::along(dir),
             reach,
             bend,
         }
@@ -367,7 +367,7 @@ mod tests {
         let back = Leaving::fixture(Vec3::new(0.0, 1.0, 0.0), exact(1.0), Some(Vec3::zero()));
         let read = |origin: Point3<f64>| {
             let d = Leaving {
-                dir: UnitVec3::squared(Vec3::new(t.cos(), -t.sin(), 0.0)),
+                dir: UnitVec3::along(Vec3::new(t.cos(), -t.sin(), 0.0)),
                 reach: EdgeReach::fixture_at(exact(1.0), origin),
                 bend: Some(Vec3::zero()),
             };

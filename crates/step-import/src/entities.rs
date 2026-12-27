@@ -20,7 +20,7 @@ mod said;
 use geom::{Curve3, NurbsCurve3};
 use geom::{NurbsSurface, Surface};
 use geom_core::spline::KnotVector;
-use geom_core::{Affine3, Point3, Vec3};
+use geom_core::{Affine3, Point3, Vec3, stored_point};
 
 use crate::chart;
 use crate::error::StepImportError;
@@ -205,9 +205,17 @@ impl SolidSpec {
     /// A new record of `surface`, minted from record `from` under the
     /// fresh id `id`: it stands where `from` stands in the file.
     pub(crate) fn mint_record(&mut self, id: u64, from: u64, surface: Surface<f64>) {
-        let position = self.surfaces[&from].position;
-        self.surfaces
-            .insert(id, SurfaceRecord { surface, position });
+        let SurfaceRecord {
+            position, healed, ..
+        } = self.surfaces[&from];
+        self.surfaces.insert(
+            id,
+            SurfaceRecord {
+                surface,
+                position,
+                healed,
+            },
+        );
     }
 }
 
@@ -220,7 +228,16 @@ pub(crate) fn records_of(
     stated
         .into_iter()
         .enumerate()
-        .map(|(position, (id, surface))| (id, SurfaceRecord { surface, position }))
+        .map(|(position, (id, surface))| {
+            (
+                id,
+                SurfaceRecord {
+                    surface,
+                    position,
+                    healed: false,
+                },
+            )
+        })
         .collect()
 }
 
@@ -233,6 +250,15 @@ pub(crate) struct SurfaceRecord {
     /// Where its entity stands in the DATA section, the order "earlier"
     /// reads; a minted record's is the record it was minted from.
     pub(crate) position: usize,
+    /// **Whether import moved it off what the file states for a face that
+    /// wears it, by more than the run's ε** ([`interpret::FileBand::moves`]):
+    /// a spline read as an analytic surface, a second record joined into it
+    /// ([`crate::one_record`]), or a relation made exact ([`crate::snap`]).
+    /// A join passes the mark on: the record kept is off what the file
+    /// states for the faces it takes wherever the one they wore was.
+    /// What such a surface reads at the run's band is import's doing, and
+    /// not the file's word.
+    pub(crate) healed: bool,
 }
 
 /// One `ADVANCED_FACE`.
@@ -877,7 +903,9 @@ impl Within<'_, '_> {
 
     /// An `ADVANCED_FACE`'s surface reference → the kernel surface, its
     /// placement built ([`Self::placement`]) and its lengths read as
-    /// positive ([`Self::root_length`]). Covers
+    /// positive ([`Self::root_length`]). A plane's and a cylinder's point
+    /// is the file's only where the session box holds it, and is otherwise
+    /// brought into the box ([`geom_core::stored_point`]). Covers
     /// the five elementary kinds plus the writer's two NURBS arms
     /// (M7-3): the non-rational simple `B_SPLINE_SURFACE_WITH_KNOTS`
     /// and the `RATIONAL_B_SPLINE_SURFACE` complex instance — the
@@ -901,8 +929,9 @@ impl Within<'_, '_> {
                     return Err(StepImportError::MalformedRecord { id, expected });
                 };
                 let carrier_frame = self.placement(id, as_ref(id, placement, expected)?)?;
+                let (location, axis) = (carrier_frame.origin(), carrier_frame.axis());
                 Ok(Surface::Plane {
-                    frame: carrier_frame,
+                    frame: carrier_frame.with_origin(stored_point::of_plane(location, axis)),
                 })
             }
             "CYLINDRICAL_SURFACE" => {
@@ -911,8 +940,9 @@ impl Within<'_, '_> {
                     return Err(StepImportError::MalformedRecord { id, expected });
                 };
                 let carrier_frame = self.placement(id, as_ref(id, placement, expected)?)?;
+                let (location, axis) = (carrier_frame.origin(), carrier_frame.axis());
                 Ok(Surface::Cylinder {
-                    frame: carrier_frame,
+                    frame: carrier_frame.with_origin(stored_point::of_line(location, axis)),
                     radius: self.root_radius(id, radius, expected, CYLINDER_RADIUS)?,
                 })
             }
@@ -973,8 +1003,7 @@ impl Within<'_, '_> {
                 } else {
                     location - axis * (radius / slope.get())
                 };
-                // The placement's own frame, moved to the apex: its axes
-                // as adopted, not squared again.
+                // The placement's own frame, moved to the apex.
                 Ok(Surface::Cone {
                     frame: carrier_frame.with_origin(apex),
                     slope,
@@ -1252,7 +1281,7 @@ impl Within<'_, '_> {
                 // What the magnitude must not do is silently survive
                 // into a non-unit `dir`, which would make the kernel's
                 // t neither arc length nor the file's parameter — so
-                // the direction is normalized here, and the wild's
+                // the direction is made a unit vector, and the wild's
                 // non-unit `DIRECTION` ratios (an inch file's
                 // `(0.0393700787402, 0., 0.)`) come out right by the
                 // same division.
@@ -1266,7 +1295,7 @@ impl Within<'_, '_> {
                     });
                 }
                 let ratios = self.direction(vec_id, as_ref(vec_id, dir_ref, vexpected)?)?;
-                let dir = unit_line_direction(ratios).ok_or(StepImportError::MalformedRecord {
+                let dir = line_direction(ratios).ok_or(StepImportError::MalformedRecord {
                     id: vec_id,
                     expected: vexpected,
                 })?;
@@ -1696,6 +1725,7 @@ impl Within<'_, '_> {
         if let Some((_, _, true)) = promoted {
             sense = !sense;
         }
+        let moved = promoted.is_some_and(|(_, residual, _)| self.budget().moves(residual));
         if self
             .kept
             .promotions_reported
@@ -1725,6 +1755,7 @@ impl Within<'_, '_> {
             slot.insert(SurfaceRecord {
                 surface: surface.clone(),
                 position,
+                healed: moved,
             });
         }
         // The edge-free closed face: one VERTEX_LOOP and nothing else.
@@ -3142,25 +3173,11 @@ fn first_proj_axis(axis: Vec3<f64>) -> Vec3<f64> {
     }
 }
 
-/// **A line's unit direction from the file's ratio triple**: the triple
-/// itself where it is unit within its own rounding, so a unit direction
-/// the writer printed is kept bit for bit; otherwise the triple
-/// normalized, the axis of the frame `build_axes` decides about it. Unit
-/// within its rounding is [`geom_core::UnitVec3::stated`]'s test. `None`
-/// for a triple that names no direction.
-fn unit_line_direction(ratios: Vec3<f64>) -> Option<geom_core::UnitVec3<f64>> {
-    let reference = first_proj_axis(ratios);
-    let built = geom_core::RigidMotion::from_axis_and_reference(
-        Point3::origin(),
-        ratios,
-        reference,
-        Frame::LineDirectionUnit,
-        geom_core::Band::least(),
-    )
-    .ok()?;
-    // The stated ratios where they are a unit direction to rounding, the
-    // built frame's axis otherwise.
-    Some(geom_core::UnitVec3::stated(ratios).unwrap_or_else(|| built.w()))
+/// **A line's direction from the file's ratio triple**, of any length:
+/// decided to have one, on the least band.
+/// `None` for a triple that names no direction.
+fn line_direction(ratios: Vec3<f64>) -> Option<geom_core::UnitVec3<f64>> {
+    geom_core::UnitVec3::new(ratios, Frame::LineDirectionUnit, geom_core::Band::least()).ok()
 }
 
 /// **The farthest a point of the session box moves between two maps**:

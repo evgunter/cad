@@ -4,20 +4,14 @@
 //! import builds ([`crossing_along`]) share.
 
 use geom::{Curve3, Surface};
+use geom_brep::curve_face::{CrossWhy, Undecided};
+use geom_brep::curve_pair::MeetFault;
 use geom_core::{Band, Indeterminate, Point3};
 
 use crate::offset_derive::CornerVerdict;
 
-/// The crossing [`nearest_crossing`] takes, and the parameters of the others.
-type Nearest = (geom_brep::curve_face::Stored<f64>, Vec<f64>);
-
-/// **The crossing of `surface` and `carrier` over `domain` nearest `seed`**:
-/// one the curve × face table proposes ([`geom_brep::curve_face::cross()`]),
-/// stored through the storing door (`geom_brep::curve_face::StoresCrossing`),
-/// which admits it inside the bracket its walk proved and hands it on with
-/// that bracket's reach, with the parameters of the others. `None` where the
-/// carrier meets the surface nowhere it reads, or only within the band of an
-/// end of `domain`.
+/// **What the curve × face table reads of a surface along a carrier's span**:
+/// the crossings it proposes, and the stretches it leaves unread.
 ///
 /// The table's windows are read by what they are:
 ///
@@ -25,123 +19,209 @@ type Nearest = (geom_brep::curve_face::Stored<f64>, Vec<f64>);
 /// - a reading in the band escalates (the outer `Err`);
 /// - a carrier the pose reads lying in the surface has no root along it
 ///   ([`CornerVerdict::Unsupported`]);
-/// - a window over the whole carrier that the composite reads as
-///   unsettled tangency is a carrier within the band of the surface
-///   everywhere, or one with no least speed that touches it somewhere: no
-///   root is told apart along it ([`CornerVerdict::Unsupported`], in
-///   words that do not say it lies there);
+/// - a window over the whole span that the composite reads as unsettled
+///   tangency is a carrier within the band of the surface everywhere, or one
+///   with no least speed that touches it somewhere: no root is told apart
+///   along it ([`CornerVerdict::Unsupported`], in words that do not say it
+///   lies there);
 /// - any other unread stretch away from the ends is
 ///   [`CornerVerdict::Unread`];
 /// - a window at an end that the end rule left over one root a search
 ///   found and closed carries that root
 ///   ([`geom_brep::curve_face::BesideEnd`]), stored through the door
 ///   like any found meeting: the end rule asks whether the meeting is
-///   the end's, and the corner asks for the root;
-/// - a window at an end that carries nothing is the end's own reading,
-///   which the corner decides at ε as a short root, or, beside a root
-///   read elsewhere, leaves which root the corner takes unread.
+///   the end's, and a corner asks for the root;
+/// - a window at an end that carries nothing is the end's own reading.
+pub(crate) struct Crossings {
+    found: Vec<geom_brep::curve_face::Meeting<f64>>,
+    windows: Vec<Undecided<f64, CrossWhy>>,
+    beside: Vec<geom_brep::curve_face::BesideEnd<f64>>,
+    domain: (f64, f64),
+}
+
+/// An answer of a reading of the table: a verdict, or a reading in the band.
+type Read<R> = Result<Result<R, CornerVerdict<f64>>, Indeterminate>;
+
+/// Why a window was not read, as the verdict it is.
+pub(crate) fn unread<R>(why: CrossWhy) -> Read<R> {
+    match (why.fault(), why.diag()) {
+        (Some(what), _) => Ok(Err(CornerVerdict::Fault { what })),
+        (None, Some(diag)) => Err(diag),
+        (None, None) => Ok(Err(CornerVerdict::Unread { why })),
+    }
+}
+
+impl Crossings {
+    /// The reading of `surface` along `span`.
+    ///
+    /// # Errors
+    ///
+    /// A reading in the band.
+    pub(crate) fn read(
+        span: &geom_brep::curve_pair::Span<'_, f64>,
+        surface: &Surface<f64>,
+        band: Band,
+    ) -> Read<Self> {
+        use geom_brep::curve_face::{Pose, cross};
+        let (found, windows, beside) = match cross(span, surface, band) {
+            Ok(read) => match read.pose {
+                Pose::Apart | Pose::Isolated(_) => (read.meetings, Vec::new(), Vec::new()),
+                Pose::Lies(_) => {
+                    return Ok(Err(CornerVerdict::Unsupported {
+                        what: "the edge lies within the band of the moved surface along its whole \
+                               carrier",
+                    }));
+                }
+                Pose::Tangent(_) | Pose::Through(_)
+                    if !matches!(span.carrier(), Curve3::Nurbs(_)) =>
+                {
+                    return Ok(Err(CornerVerdict::Unsupported {
+                        what: "the carrier touches the surface where its root is sought",
+                    }));
+                }
+                Pose::Tangent(_) | Pose::Through(_) => {
+                    return Ok(Err(CornerVerdict::Fault {
+                        what: "a spline carrier's pose was decided ahead of the composite's pieces",
+                    }));
+                }
+            },
+            Err(refusal) => (refusal.found, refusal.windows, refusal.beside_ends),
+        };
+        let read = Self {
+            found,
+            windows,
+            beside,
+            domain: span.params(),
+        };
+        if let Some(fault) = read.windows.iter().find(|w| w.why.fault().is_some()) {
+            return unread(fault.why);
+        }
+        if let Some(whole) = read.windows.iter().find(|w| read.ends(w) == [true, true]) {
+            return match whole.why {
+                CrossWhy::Method {
+                    fault: MeetFault::Unsettled(geom_brep::roots::Unsettled::Tangency),
+                    ..
+                } => Ok(Err(CornerVerdict::Unsupported {
+                    what: "the edge is not told apart from the moved surface along its whole \
+                           carrier",
+                })),
+                why => unread(why),
+            };
+        }
+        Ok(Ok(read))
+    }
+
+    /// Which ends of the span `w` reaches.
+    fn ends(&self, w: &Undecided<f64, CrossWhy>) -> [bool; 2] {
+        [w.window.0 <= self.domain.0, w.window.1 >= self.domain.1]
+    }
+
+    /// Why a stretch away from the ends was not read, of those whose window
+    /// is `among`.
+    pub(crate) fn unread_inside(&self, among: impl Fn(&(f64, f64)) -> bool) -> Option<CrossWhy> {
+        let mut windows = self.windows.iter().filter(|w| among(&w.window));
+        windows
+            .find(|w| self.ends(w) == [false, false])
+            .map(|w| w.why)
+    }
+
+    /// Why a stretch at an end that carries no root was not read, of those
+    /// whose window is `among`.
+    pub(crate) fn unread_at_an_end(&self, among: impl Fn(&(f64, f64)) -> bool) -> Option<CrossWhy> {
+        let carries = |w: &Undecided<f64, CrossWhy>| {
+            self.beside.iter().any(|b| {
+                let (lo, hi) = b.window();
+                lo.to_bits() == w.window.0.to_bits() && hi.to_bits() == w.window.1.to_bits()
+            })
+        };
+        let mut windows = self.windows.iter().filter(|w| among(&w.window));
+        windows
+            .find(|w| self.ends(w) != [false, false] && !carries(w))
+            .map(|w| w.why)
+    }
+
+    /// The roots read, the found meetings and the carried ones, each by its
+    /// parameter and the index [`Self::stored`] takes it by.
+    pub(crate) fn roots(&self) -> impl Iterator<Item = (f64, usize)> {
+        self.found
+            .iter()
+            .map(|m| m.place.value())
+            .chain(
+                self.beside
+                    .iter()
+                    .map(geom_brep::curve_face::BesideEnd::value),
+            )
+            .enumerate()
+            .map(|(k, v)| (v, k))
+    }
+
+    /// Root `k` through the storing door
+    /// (`geom_brep::curve_face::StoresCrossing`).
+    ///
+    /// # Errors
+    ///
+    /// The door's reading in the band.
+    pub(crate) fn stored(
+        &self,
+        k: usize,
+        span: &geom_brep::curve_pair::Span<'_, f64>,
+        surface: &Surface<f64>,
+        band: Band,
+    ) -> Read<geom_brep::curve_face::Stored<f64>> {
+        let stored = match self.found.get(k) {
+            Some(m) => m.place.stored(span, surface, band),
+            None => self.beside[k - self.found.len()].stored(span, surface, band),
+        };
+        match stored {
+            Ok(stored) => Ok(Ok(stored)),
+            Err(why) => match (why.fault(), why.diag()) {
+                (Some(what), _) => Ok(Err(CornerVerdict::Fault { what })),
+                (None, Some(diag)) => Err(diag),
+                (None, None) => Ok(Err(CornerVerdict::Unstored { why })),
+            },
+        }
+    }
+}
+
+/// The parameter of the crossing nearest a seed, and those of the others.
+/// `None` where the carrier meets the surface nowhere it reads.
+type Nearest = Option<(f64, Vec<f64>)>;
+
+/// **The crossing of `surface` and `carrier` over `domain` nearest `seed`**,
+/// by the table ([`Crossings`]), and the others. An unread end leaves which is
+/// nearest unread.
 ///
 /// # Errors
 ///
-/// A reading in the band, the table's or the door's.
-pub(crate) fn nearest_crossing(
+/// A reading in the band, the table's or the storing door's.
+fn nearest_by_the_table(
     surface: &Surface<f64>,
     carrier: &Curve3<f64>,
     domain: (f64, f64),
     seed: f64,
     band: Band,
-) -> Result<Result<Option<Nearest>, CornerVerdict<f64>>, Indeterminate> {
-    use geom_brep::curve_face::{CrossWhy, Pose, Undecided, cross};
-    use geom_brep::curve_pair::MeetFault;
+) -> Read<Nearest> {
     let span = geom_brep::curve_pair::Span::new(carrier, domain);
-    let in_the_surface = CornerVerdict::Unsupported {
-        what: "the edge lies within the band of the moved surface along its whole carrier",
+    let read = match Crossings::read(&span, surface, band)? {
+        Ok(read) => read,
+        Err(verdict) => return Ok(Err(verdict)),
     };
-    let (found, windows, beside) = match cross(&span, surface, band) {
-        Ok(read) => match read.pose {
-            Pose::Apart | Pose::Isolated(_) => (read.meetings, Vec::new(), Vec::new()),
-            Pose::Lies(_) => return Ok(Err(in_the_surface)),
-            Pose::Tangent(_) | Pose::Through(_) if !matches!(carrier, Curve3::Nurbs(_)) => {
-                return Ok(Err(CornerVerdict::Unsupported {
-                    what: "the carrier touches the surface where its root is sought",
-                }));
-            }
-            Pose::Tangent(_) | Pose::Through(_) => {
-                return Ok(Err(CornerVerdict::Fault {
-                    what: "a spline carrier's pose was decided ahead of the composite's pieces",
-                }));
-            }
-        },
-        Err(refusal) => (refusal.found, refusal.windows, refusal.beside_ends),
+    let every = |_: &(f64, f64)| true;
+    if let Some(why) = read
+        .unread_inside(every)
+        .or_else(|| read.unread_at_an_end(every))
+    {
+        return unread(why);
+    }
+    let mut roots: Vec<_> = read.roots().collect();
+    roots.sort_by(|a, b| (a.0 - seed).abs().total_cmp(&(b.0 - seed).abs()));
+    let Some((&(_, nearest), others)) = roots.split_first() else {
+        return Ok(Ok(None));
     };
-    // A window read by what it is, where nothing reads past it.
-    let by_kind = |why: CrossWhy| match (why.fault(), why.diag()) {
-        (Some(what), _) => Ok(Err(CornerVerdict::Fault { what })),
-        (None, Some(diag)) => Err(diag),
-        (None, None) => Ok(Err(CornerVerdict::Unread { why })),
-    };
-    if let Some(fault) = windows.iter().find(|w| w.why.fault().is_some()) {
-        return by_kind(fault.why);
-    }
-    let at_start = |w: &Undecided<f64, CrossWhy>| w.window.0 <= domain.0;
-    let at_end = |w: &Undecided<f64, CrossWhy>| w.window.1 >= domain.1;
-    if let Some(whole) = windows.iter().find(|w| at_start(w) && at_end(w)) {
-        return match whole.why {
-            CrossWhy::Method {
-                fault: MeetFault::Unsettled(geom_brep::roots::Unsettled::Tangency),
-                ..
-            } => Ok(Err(CornerVerdict::Unsupported {
-                what: "the edge is not told apart from the moved surface along its whole carrier",
-            })),
-            why => by_kind(why),
-        };
-    }
-    if let Some(inner) = windows.iter().find(|w| !at_start(w) && !at_end(w)) {
-        return by_kind(inner.why);
-    }
-    // Every window left reaches one end. One the end rule left over a
-    // root a search found and closed carries that root: whether the
-    // meeting is the end's is not the corner's question, the root is.
-    let carries = |w: &Undecided<f64, CrossWhy>| {
-        beside.iter().any(|b| {
-            let (lo, hi) = b.window();
-            lo.to_bits() == w.window.0.to_bits() && hi.to_bits() == w.window.1.to_bits()
-        })
-    };
-    let off = |v: f64| (seed - v).abs();
-    // The roots read, each with where it lies: the found meetings and the
-    // carried ones.
-    let roots: Vec<(f64, usize)> = found
-        .iter()
-        .map(|m| m.place.value())
-        .chain(beside.iter().map(geom_brep::curve_face::BesideEnd::value))
-        .enumerate()
-        .map(|(k, v)| (v, k))
-        .collect();
-    if let Some(end) = windows.iter().find(|w| !carries(w)) {
-        // A root read beside an end the reading left open: which the
-        // corner takes is not read.
-        if !roots.is_empty() {
-            return by_kind(end.why);
-        }
-    } else if let Some(&(_, k)) = roots.iter().min_by(|a, b| off(a.0).total_cmp(&off(b.0))) {
-        let stored = match found.get(k) {
-            Some(m) => m.place.stored(&span, surface, band),
-            None => beside[k - found.len()].stored(&span, surface, band),
-        };
-        return Ok(match stored {
-            Ok(stored) => Ok(Some((
-                stored,
-                roots.iter().filter(|r| r.1 != k).map(|r| r.0).collect(),
-            ))),
-            Err(why) => match (why.fault(), why.diag()) {
-                (Some(what), _) => Err(CornerVerdict::Fault { what }),
-                (None, Some(diag)) => return Err(diag),
-                (None, None) => Err(CornerVerdict::Unstored { why }),
-            },
-        });
-    }
-    Ok(Ok(None))
+    Ok(read.stored(nearest, &span, surface, band)?.map(|stored| {
+        let (t, _, _) = stored.into_parts();
+        Some((t, others.iter().map(|r| r.0).collect()))
+    }))
 }
 
 /// **The crossing of a spline wall and a carrier over `domain` nearest
@@ -153,14 +233,13 @@ pub(crate) fn nearest_crossing(
 /// # Errors
 ///
 /// A reading in the band.
-#[allow(clippy::type_complexity)]
 fn nearest_on_a_wall(
     wall: &geom::NurbsSurface<f64>,
     carrier: &Curve3<f64>,
     domain: (f64, f64),
     seed: f64,
     band: Band,
-) -> Result<Result<Option<(f64, Vec<f64>)>, CornerVerdict<f64>>, Indeterminate> {
+) -> Read<Nearest> {
     use geom_brep::curve_face::spline_face::SplineFaceRefusal;
     let read = geom_brep::NurbsLane::certified().chart_meetings(carrier, domain, wall, band);
     let mut at: Vec<f64> = match read {
@@ -216,7 +295,7 @@ pub fn crossing_along(
     (stated, seed, precision): (Point3<f64>, f64, f64),
     (t0, t1): (f64, f64),
     band: Band,
-) -> Result<Result<Crossing, CornerVerdict<f64>>, Indeterminate> {
+) -> Read<Crossing> {
     let past = (t1 - t0) / 8.0;
     let (lo, hi) = (t0 - past, t1 + past);
     let domain = match carrier {
@@ -243,12 +322,7 @@ pub fn crossing_along(
         (Surface::Nurbs(wall), carrier) if !matches!(carrier, Curve3::Line(_)) => {
             nearest_on_a_wall(wall, carrier, domain, seed, band)?
         }
-        _ => nearest_crossing(surface, carrier, domain, seed, band)?.map(|read| {
-            read.map(|(stored, others)| {
-                let (t, _, _) = stored.into_parts();
-                (t, others)
-            })
-        }),
+        _ => nearest_by_the_table(surface, carrier, domain, seed, band)?,
     };
     let (t, others) = match read {
         Ok(Some(read)) => read,

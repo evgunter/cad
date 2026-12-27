@@ -49,6 +49,7 @@ pub mod scalar_map;
 pub mod size;
 pub mod solved;
 pub mod spline;
+pub mod stored_point;
 pub mod structure;
 pub mod sym;
 #[cfg(any(test, feature = "test-support"))]
@@ -90,8 +91,8 @@ pub use k_stats::{MarginSample, Probe, SampleOutcome};
 pub use linalg::{
     Affine3, Angle, FrameError, FrameInput, LeastTurn, LengthOutOfFormat, LeveredUnitError, Mat3,
     MotionPart, Negated, NoDirection, OrthoAxis, OrthonormalizeError, PlaneUnitTarget, Point2,
-    Point3, Reflection, RigidMotion, RigidMotionError, TurnError, Turns, UnitDirection, UnitVec2,
-    UnitVec3, UnitVec3Error, Vec2, Vec3, decide_unit_direction,
+    Point3, Reflection, RigidMotion, RigidMotionError, SwingPlane, TurnError, Turns, UnitDirection,
+    UnitVec2, UnitVec3, UnitVec3Error, Vec2, Vec3, decide_unit_direction,
 };
 pub use line2::{Line2, LineMeet};
 pub use param::{bracket_mid, mid_param};

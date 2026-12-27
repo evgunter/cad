@@ -1009,10 +1009,7 @@ fn spans_of_uneven_speed_beside_each_other_read_clear() {
     // The limb from the vertex to the fast end, and its own chord lifted.
     let stop = 2.0_f64.powi(8);
     let (p, q) = (curve.eval(16.0), curve.eval(stop));
-    let line = Curve3::line(
-        p + Vec3::unit_z() * 1e-3,
-        geom_core::UnitVec3::squared(q - p),
-    );
+    let line = Curve3::line(p + Vec3::unit_z() * 1e-3, geom_core::UnitVec3::along(q - p));
     let limb = Span::new(&line, (0.0, (q - p).norm()));
     let over = |c| Span::new(c, (1.0 / stop, stop));
     for (label, a, b) in [
@@ -1231,7 +1228,7 @@ fn a_touch_on_a_flat_stretch_is_not_cut_for_a_turn_elsewhere() {
 fn a_run_on_two_nets_is_refused_before_the_bisection() {
     let line = Curve3::line(
         at([0.0; 3]),
-        geom_core::UnitVec3::checked(at([1.0, 0.0, 0.0]) - at([0.0; 3])),
+        geom_core::UnitVec3::along(at([1.0, 0.0, 0.0]) - at([0.0; 3])),
     );
     let straight = spline::<f64>(1, vec![at([0.0; 3]), at([1.0, 0.0, 0.0])], &[1.0; 2]);
     let poles = [0.0, 0.5, 1.0].map(|x| at([x, 0.0, 0.0]));
