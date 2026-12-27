@@ -437,6 +437,50 @@ fn halves(what: &str, solid: &Solid, turn: f64) -> [f64; 2] {
     })
 }
 
+/// **A hole beside two pieces of no width is placed in every order.** A ball
+/// drilled at azimuths 30 to 50 (and at 5 to 15, inside the wedge), against a
+/// wedge over both its poles with a side on its seam. The chord along that
+/// side and the seam bound both pieces, so no path and no width says which
+/// holds the drilled hole, and it waits for the next chord. In each order of
+/// the join's segments the result is the one the wedge has clear of the seam.
+///
+/// Red where a ring that nothing reads is put on either piece at once.
+#[test]
+fn a_hole_beside_a_wedge_on_a_balls_seam_is_placed_in_every_order() {
+    for hole in [[30.0, 50.0], [5.0, 15.0]] {
+        let pair = |turn: f64| {
+            let drill = sector(hole.map(|a| a + turn), [-0.1, 0.1], [0.3, 1.5]);
+            let wedge = sector([turn, 20.0 + turn], [-2.0, 2.0], [0.0, 3.0]);
+            (less("the drilled ball", &ball(), &drill), wedge)
+        };
+        let (clear, on_the_seam) = (pair(60.0), pair(0.0));
+        for op in [BooleanOp::Union, BooleanOp::Intersect, BooleanOp::Subtract] {
+            let want = volume("clear of the seam", op, &clear.0, &clear.1);
+            let (a, b) = (&on_the_seam.0, &on_the_seam.1);
+            let sites = topo::test_support::boolean_segment_sites(op, a, b, tol()).unwrap();
+            let n = sites.map_or(0, |(_, sites)| sites.len());
+            assert!(n > 0, "{op:?} joins nothing");
+            for turned in 0..n {
+                let forward: Vec<usize> = (0..n).map(|i| (i + turned) % n).collect();
+                let back = forward.iter().rev().copied().collect();
+                for order in [forward, back] {
+                    topo::join_segments_in_order(Some(order.clone()));
+                    let got = topo::boolean_op_with(op, a, b, topo::SweepStrategy::Realized, tol());
+                    topo::join_segments_in_order(None);
+                    match got {
+                        Ok(BooleanResult::Body(out)) => {
+                            let got = topo::test_support::pinned_volume("it", &out.body, tol());
+                            let off = (got.volume - want).abs();
+                            assert!(off < 1e-6, "{op:?} {order:?}: {} {want}", got.volume);
+                        }
+                        other => panic!("{op:?} {order:?}: {other:?}"),
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// **A drilled pipe splits along its seam as it does clear of it**: the
 /// chord along the seam walls off a piece of no width.
 #[test]
