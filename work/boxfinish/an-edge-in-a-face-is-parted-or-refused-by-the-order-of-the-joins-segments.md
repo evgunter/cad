@@ -2,8 +2,9 @@
 id: an-edge-in-a-face-is-parted-or-refused-by-the-order-of-the-joins-segments
 kind: issue
 title: An edge lying in a face is parted or refused EdgeInFace by the order of the join's segments, so a Boolean's other way round can refuse
-status: open
+status: closed
 opened: 2026-12-26
+closed: 2026-12-27
 priority: P1
 cost: M
 ---
@@ -54,3 +55,27 @@ face pair that coincides
 (`parting/the-boolean-parting-refuses-its-rarer-configurations`).
 
 **Done when** each of these gives one body in every order drawn.
+
+## What it was, and the cure (2026-12-27)
+
+Two faults in `slit::part_riders`, neither about where an end lies on the
+face's loops, as this row had guessed.
+
+**`Shared`: a record that named the wrong half of a face.** Two edges lie in one
+face. The first parting divides it, and one half keeps its key. The second
+edge's record still named the key, and where that was the half without the edge,
+both halves were handed over: the one by the record, the other because it holds
+the edge. The join's order decides which half keeps the key. Shown on each of the
+documents above, `holes` 5015 both ways round, and the plate of `corners/171`: the
+half that keeps the key never holds the edge's middle, and the other always does.
+The records are carried over each parting now, before the next edge is read
+(`over_parting`), where one pass did it once all were made.
+
+**`Unplaced`: a boundary edge with a record of its own.** In `tilt` 1067 and 5158
+an edge's end rests inside an edge of the face's boundary, which so has to be
+divided there, and that edge lies in another face. `rest_on_boundary` placed only
+the records of vertices resting on it, and refused this one. It reads it on the
+two pieces now, by the function that reads a divided face's records
+(`read_on_pieces`). It built in the orders that part the boundary edge first.
+
+Rows: `crates/sweep/tests/an_edges_record_follows_a_parted_face.rs`.

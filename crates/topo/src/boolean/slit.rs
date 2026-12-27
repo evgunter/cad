@@ -71,7 +71,8 @@
 //! the face divided into itself and those cells, and lands on each pair
 //! whose interiors meet (`[topology.records]`'s carry), except a record
 //! naming a parted edge or a divided end, which its twin holds too, by
-//! hand ([`part_riders`]).
+//! hand ([`over_parting`]). That is done after each parting, before the next
+//! edge is read, so that its records name the piece of a face it lies in.
 //!
 //! A line's two coincident edges on a plane floor are recorded, an
 //! edge–edge record (Ev, PR 5967 decision 2) citing what decided the
@@ -280,11 +281,13 @@ pub enum EdgeInFaceGap {
     /// the copies.
     DividedEndTouched,
     /// An end of the edge lies on the face's loops more than once and
-    /// which pass it leaves into is not read ([`pass_into`]), or the
-    /// edge's faces go into the material of two faces it lies in, wholly
-    /// in one of them, or two partings at one edge left it on neither's
-    /// floor ([`floors`]).
+    /// which pass it leaves into is not read ([`pass_into`]), or two
+    /// partings at one edge left it on neither's floor ([`floors`]).
     Shared,
+    /// The edge's faces go into the material of two faces that it lies in,
+    /// wholly in one of them, so the material of the two overlaps along it.
+    /// No Boolean result holds that: a kernel defect.
+    MaterialOverlaps,
     /// The edge lies in the face along part of its length and runs on
     /// past the face's boundary, and no record names a crossing of the
     /// two, or one names an edge of the boundary the edge meets other
@@ -340,9 +343,6 @@ pub enum EdgeInFaceGap {
     /// Both ends of the edge lie on one hole of the face, which the
     /// parting would divide into a hole and a piece of face.
     Pocket,
-    /// A contact record names a face the parting divides, whose cell
-    /// lies on one of its pieces.
-    Recorded,
     /// The edge's two faces leave the line on opposite sides of the
     /// face: the face crosses the edge's material, which no Boolean
     /// result holds. A kernel defect.
@@ -375,7 +375,11 @@ impl EdgeInFaceGap {
     pub const fn is_defect(&self) -> bool {
         matches!(
             self,
-            Self::Crossed | Self::TwinIncident | Self::Redivided | Self::LineageUnread
+            Self::Crossed
+                | Self::MaterialOverlaps
+                | Self::TwinIncident
+                | Self::Redivided
+                | Self::LineageUnread
         )
     }
 
@@ -390,9 +394,11 @@ impl EdgeInFaceGap {
             }
             Self::Shared => {
                 "an end of the edge lies on the face's boundary more than once and the pass it \
-                 leaves into is not read, or the edge's \
-                 faces go into the material of two faces it lies in, wholly in one of them, \
-                 or two faces are parted at the one edge"
+                 leaves into is not read, or two faces are parted at the one edge"
+            }
+            Self::MaterialOverlaps => {
+                "the edge's faces go into the material of two faces it lies in, wholly in one of \
+                 them"
             }
             Self::Tangent => {
                 "one of the edge's faces is tangent to the face along it, so each of the two \
@@ -456,7 +462,6 @@ impl EdgeInFaceGap {
                 "no record puts the edge or its ends in the face, so the record of its two \
                  coincident edges would cite no decision"
             }
-            Self::Recorded => "a contact record names the face the parting would divide",
             Self::Crossed => "the edge's faces leave the line on opposite sides of the face",
             Self::TwinIncident => {
                 "a cell the parting minted is incident to the cell a record of its original \
@@ -508,8 +513,8 @@ pub(super) struct Parted {
 /// records that decided the line in the face ([`line_backing`]); a record of a joined end is its
 /// kept vertex's, a record of the edge, or of an end it divides, is held
 /// by the twin too, and any other record naming a face the parting rode
-/// in, on one it divided only a line edge's, is read again on it
-/// ([`reread_on_parted`]). Each
+/// in is read again on what it left of the face, before the next edge is
+/// read ([`over_parting`]). Each
 /// cell it mints is written into the op's read-back `read_back`
 /// ([`ReadBack::minted_edge`], [`ReadBack::minted_face`]), which reads it
 /// as the cell it was minted from from then on.
@@ -581,11 +586,17 @@ where
             // boundaries: divided against all of them at once, its pieces
             // are read again.
             [first, ..] if parting.iter().all(|&(_, _, divides, _)| divides) => first,
+            // Wholly in one of several: beside the edge there, material
+            // lies behind that face and behind another, on the side both
+            // the edge's faces take, so the two overlap. A result holds no
+            // such pair, and a face that does not hold the edge is not
+            // among these: the records name each piece of a face that an
+            // earlier parting divided ([`over_parting`]).
             [(face, ..), ..] => {
                 return Err(BooleanError::EdgeInFace {
                     edge,
                     face,
-                    gap: EdgeInFaceGap::Shared,
+                    gap: EdgeInFaceGap::MaterialOverlaps,
                 });
             }
         };
@@ -981,18 +992,44 @@ fn over_parting<T: Decide + crate::props::AtRestPolicy>(
         .into_iter()
         .chain(twins.iter().map(|&(_, twin)| twin))
         .collect();
+    let pieces = core::iter::once(face)
+        .chain(parted.divided)
+        .map(Cell::Face)
+        .collect();
+    let divided = (Cell::Face(face), pieces, minted.into_iter().collect());
+    for row in read_on_pieces(body, records, divided, &reread, band)? {
+        kept.push(row);
+    }
+    Ok(kept)
+}
+
+/// **The records `rows` of `records` that name `cell`, read on what
+/// [`part_riders`] divided it into**: `(cell, pieces, minted)`, its pieces,
+/// the one that kept its key among them, and the cells minted between them
+/// in its interior. Each row is `(cells, index)`, its two cells as they are
+/// now and its place in `records`, and lands with its own cites on every
+/// pair of images whose interiors meet.
+///
+/// # Errors
+///
+/// [`BooleanError::CarryRefused`] ([`super::RefusedRow::PartingReread`]) for a
+/// record the carry refuses, a stale one among them.
+fn read_on_pieces<T: Decide + crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    records: &ContactRecords,
+    (cell, pieces, minted): (Cell, Vec<Cell>, Vec<Cell>),
+    rows: &[([Cell; 2], usize)],
+    band: Band,
+) -> Result<Vec<Cited<Contact>>, BooleanError> {
     let division = crate::lineage::Division {
-        pieces: core::iter::once(face)
-            .chain(parted.divided)
-            .map(Cell::Face)
-            .collect(),
-        minted: minted.into_iter().collect(),
+        pieces,
+        minted,
         removed: Vec::new(),
     };
     let lineage = crate::Lineage::new()
-        .with(Cell::Face(face), crate::Fate::Divided(division))
-        .unwrap_or_else(|e| unreachable!("one face is stated once: {e:?}"));
-    let cells: Vec<[Cell; 2]> = reread.iter().map(|&(cells, _)| cells).collect();
+        .with(cell, crate::Fate::Divided(division))
+        .unwrap_or_else(|e| unreachable!("one cell is stated once: {e:?}"));
+    let cells: Vec<[Cell; 2]> = rows.iter().map(|&(cells, _)| cells).collect();
     let landed = super::records::landings(
         &cells,
         &lineage,
@@ -1002,22 +1039,19 @@ fn over_parting<T: Decide + crate::props::AtRestPolicy>(
         T::region_lane(),
     )
     .map_err(|refusal| {
-        let index = reread[refusal.record() as usize].1;
+        let index = rows[refusal.record() as usize].1;
         BooleanError::CarryRefused {
             row: super::RefusedRow::PartingReread,
             refusal: refusal.renumbered(super::reduce::index(index)),
         }
     })?;
-    // No landing is on two cells that the parting minted
-    // ([`super::CarryRefusal::MintedMeeting`]): only the face is divided,
-    // and a record names it once.
-    for l in landed {
-        kept.push(Cited::new(
-            l.pair,
-            records.rows()[reread[l.row].1].cites.clone(),
-        ));
-    }
-    Ok(kept)
+    // No landing is on two minted cells
+    // ([`super::CarryRefusal::MintedMeeting`]): one cell is divided, and a
+    // record names it once.
+    Ok(landed
+        .into_iter()
+        .map(|l| Cited::new(l.pair, records.rows()[rows[l.row].1].cites.clone()))
+        .collect())
 }
 
 /// One sliver the output stage merged away ([`merge_slivers`]).
@@ -4144,7 +4178,9 @@ fn touches_boundary_between<T: Decide>(
 /// lineage ([`ReadBack::minted_edge`]).
 /// A record resting another vertex on `g` goes to the piece holding it,
 /// ordered against `v`'s point along `g`
-/// ([`BooleanDecision::PartingOrder`]), as [`divide`] places one.
+/// ([`BooleanDecision::PartingOrder`]), as [`divide`] places one. Any other
+/// record of `g`, which lies in another face or crosses another edge, is
+/// read on its two pieces and the vertex between them ([`read_on_pieces`]).
 ///
 /// # Errors
 ///
@@ -4152,8 +4188,8 @@ fn touches_boundary_between<T: Decide>(
 /// `v` on the boundary, `v`'s point reads off `g`'s interior, or `g` is
 /// an edge an earlier parting of this run made (`made`), whose twins and
 /// records the parting keeps by key; of [`EdgeInFaceGap::Unplaced`] where
-/// a record names `g` other than a vertex resting on it, or that vertex
-/// reads off `g`'s interior; of [`EdgeInFaceGap::AtACrossing`] where it
+/// another vertex that a record rests on `g` reads off its interior;
+/// [`read_on_pieces`]'s; of [`EdgeInFaceGap::AtACrossing`] where it
 /// lies at `v`'s point; [`BooleanError::Escalated`] where a place or an
 /// order along `g` is in band; the split's refusal.
 fn rest_on_boundary<T: Decide + crate::props::AtRestPolicy>(
@@ -4186,7 +4222,9 @@ fn rest_on_boundary<T: Decide + crate::props::AtRestPolicy>(
     // Each other vertex resting on `g`, by its record, and how many of
     // `g`'s pieces it lies past: the piece the split mints, or `g`'s own.
     let mut resting: BTreeMap<[Cell; 2], Resting> = BTreeMap::new();
-    for row in records.rows() {
+    // Every other record of `g`, read on its pieces once it is divided.
+    let mut reread: Vec<([Cell; 2], usize)> = Vec::new();
+    for (index, row) in records.rows().iter().enumerate() {
         let named = row.record.cells();
         if !named.contains(&Cell::Edge(g)) {
             continue;
@@ -4207,13 +4245,16 @@ fn rest_on_boundary<T: Decide + crate::props::AtRestPolicy>(
                     },
                 );
             }
-            _ => return Err(refused(EdgeInFaceGap::Unplaced)),
+            _ => reread.push((named, index)),
         }
     }
     let split = body.split_edge_onto(g, at, v, tol)?;
     let pieces = [g, split.new_edge];
     let mut rewritten = ContactRecords::default();
-    for row in records.rows() {
+    for (index, row) in records.rows().iter().enumerate() {
+        if reread.iter().any(|&(_, at)| at == index) {
+            continue;
+        }
         let named = row.record.cells();
         let record = if let Some(rest) = resting.get(&named) {
             let piece = pieces.get(rest.past).ok_or_else(run_past_desync)?;
@@ -4228,6 +4269,16 @@ fn rest_on_boundary<T: Decide + crate::props::AtRestPolicy>(
             record.map_err(|_| run_past_desync())?,
             row.cites.clone(),
         ));
+    }
+    if !reread.is_empty() {
+        let divided = (
+            Cell::Edge(g),
+            pieces.map(Cell::Edge).to_vec(),
+            vec![Cell::Vertex(split.vertex)],
+        );
+        for row in read_on_pieces(body, records, divided, &reread, band)? {
+            rewritten.push(row);
+        }
     }
     *records = rewritten;
     Ok((split.new_edge, g))

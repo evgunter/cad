@@ -53,3 +53,11 @@ one lineage, and those two refusal classes are reconciled.
 fourth list beside `dropped`, `twins` and the fused ends, and its
 incident-pair failure refuses `TwinIncident` as the twins' does. The one
 `landings` call this row owes takes it too.
+
+## 2026-12-27 — the rewrite is one function, run after each parting
+
+`slit::over_parting` holds all of it: one parting, its joined ends, its drops, its
+twins by hand, and its face's records by `landings` (`read_on_pieces`). A record that
+names a twin's `of` and a face that another parting rode in is read on that face
+at that parting now, no longer placed by hand. `coincident` is still added at the
+end. What this row owes is unchanged, and is one call in one function.
