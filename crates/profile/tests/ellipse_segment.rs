@@ -533,9 +533,9 @@ fn a_sound_arc_is_never_called_inconsistent() {
 }
 
 /// **A slender arc far out is its chord's neighbour at two corners and crosses it
-/// nowhere else**: where the two cross is read as an angle off the carriers, and not
-/// back from a point of the scene, which rounds by some 1e-14 m here and turns the
-/// angle by that over the shorter semi-axis, 330 zeros along the arc at the finest band.
+/// nowhere else**. A point of the scene rounds by some 1e-14 m here, which over the
+/// shorter semi-axis is 330 zeros along the arc at the finest band, so an angle read
+/// back from one names a crossing that is not there.
 #[test]
 fn a_slender_arc_far_out_crosses_its_chord_at_its_corners_alone() {
     let ellipse = Ellipse2 {
@@ -547,7 +547,7 @@ fn a_slender_arc_far_out_crosses_its_chord_at_its_corners_alone() {
     };
     let got = validate(vec![chorded(ellipse, 2.051645407901536, ellipse.sweep)]);
     assert!(
-        got.is_ok() || !matches!(got, Err(ProfileError::NonSimple { .. })),
+        !matches!(got, Err(ProfileError::NonSimple { .. })),
         "{got:?}"
     );
 }

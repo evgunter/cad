@@ -53,7 +53,7 @@ type Draw = fn(&mut fuzz::Rng, f64, f64) -> (Shape, Shape, &'static [SharedEnds]
 /// the instance may refuse and `seg` answer: over what it refuses
 /// today at the band and the scalar where it refuses most, so that one more kind of
 /// refusal shows. `draw` refuses most at `Interval` and the least zero, 0.16
-/// (`work/ovoid/the-plane-reader-refuses-corners-and-pairs-that-seg-answers.md`).
+/// (`work/ovoid/a-boxed-corners-own-root-could-be-excused-by-the-depth-of-its-lobe.md`).
 const SOURCES: [(&str, Draw, f64); 3] = [
     (
         "draw",
@@ -409,10 +409,8 @@ fn a_joint_that_the_instance_excuses_has_no_crossing_but_its_own() {
 }
 
 /// **A corner is read though its line's direction is known to a third of a radian**:
-/// the line's carrier then crosses the arc somewhere in five radians of it, and what
-/// the corner says of that root is named beside the middle of them.
-///
-/// Red where it is named beside the whole of them, a turn off.
+/// the line's carrier then crosses the arc somewhere in five radians of it. Red where
+/// the two spans are not read after their carriers.
 #[test]
 fn a_corner_of_a_line_known_to_a_wide_box_is_the_corner_alone() {
     let (a, v, b) = (

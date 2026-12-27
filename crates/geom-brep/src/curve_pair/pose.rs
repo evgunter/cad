@@ -973,15 +973,10 @@
 //! within the escalation of it at each, and is named where it is past it at each.
 //! Between, the pair refuses, unless the root is decided off a span.
 //!
-//! **So a root is read from the meeting as well as from the carriers**, for a line and
-//! a conic ([`roots_from`]), and is what both readings hold. A line's direction is
-//! known to the box over its length, which its carrier takes across the whole conic,
-//! and which a corner on the conic does not feel.
-//!
 //! *Not yet*: over a box a root comes out as wide as the box over the angle that the
 //! curves cross at, so a sound corner near a tangent refuses, most of all at a fine
 //! tolerance
-//! (`work/ovoid/the-plane-reader-refuses-corners-and-pairs-that-seg-answers.md`).
+//! (`work/ovoid/a-boxed-corners-own-root-could-be-excused-by-the-depth-of-its-lobe.md`).
 //!
 //! **All of this is of a pair given in one plane.** One read as in one plane
 //! ([`Coplanarity::Read`]) has its roots by the reflection of the found one, and is
@@ -3030,21 +3025,8 @@ fn line_beside_conic<T: geom::StoresFoot>(
             (Harmonic::Cross(range.roots().to_vec()), Root::Unread)
         }
         Owed::Other(_) | Owed::Across => {
-            // `n̂ × m = −û`, so of the two roots `range` reads the one past the crest
-            // first, which is the one behind along `û`.
-            let mut read = range.roots();
-            if let Some(seen) = roots_from(k, &unit, known.iter().map(|c| c.point)) {
-                for (theta, point) in read.iter_mut().zip(seen) {
-                    if let Some(seen) = named_in(k.azimuth(point).near(*theta), *theta) {
-                        // The carriers' own first, which a point scalar keeps: `seen`
-                        // went through a point of the scene, whose rounding a thin
-                        // ellipse's angle takes over its shorter semi-axis.
-                        *theta = T::meet_readings(*theta, || seen);
-                    }
-                }
-            }
             let mut roots = Vec::with_capacity(2);
-            for theta in read {
+            for theta in range.roots() {
                 roots.extend(place(theta, Root::Unread)?);
             }
             return Ok(Pose::Generic(roots));
@@ -4773,70 +4755,6 @@ fn reflected<T: Decide>(
         (None, _) => {}
     }
     matches!(angle, Ok(Sign::Negative | Sign::Zero))
-}
-
-/// **A conic's two crossings of a line in its plane, read from the meetings `found`
-/// on both** (module docs, "A root at a found meeting"), in the line's order, its
-/// direction a unit. Each is read from a meeting on its own side of the chord's middle;
-/// where the meetings are all on one side, the other is read from the first of them.
-/// `None` where that side is open, or no chord is shown.
-fn roots_from<T: Decide>(
-    k: &dyn Conic<T>,
-    line: &geom::Line<T>,
-    found: impl Iterator<Item = Point3<T>>,
-) -> Option<[Point3<T>; 2]> {
-    let u = line.dir.get();
-    // A side left open leaves the carriers' own reading of the roots, which stands.
-    let positive = |x: T| {
-        first_road(Sign::Positive, || {
-            geom_core::k_stats::prove(EdgePairPose::RootSide, Margin::sign_of(x))
-                .map_err(geom_core::Escalation::erased)
-        })
-    };
-    // The near root, the far one, and whether the near one is past the middle.
-    let read = |point: Point3<T>| {
-        let at = line.origin + u * line.param(point);
-        // The conic's level along the line, `level + 2·half·x + bend·x²`.
-        let (level, (gx, gy)) = k.level_at(at);
-        let ((wx, wy), (a, b)) = (k.unit_of(u), k.semi_axes());
-        let bend = wx.powi(2) + wy.powi(2);
-        let half = (gx * wx * a + gy * wy * b) / T::from_f64(2.0);
-        let under = half.powi(2) - bend * level;
-        if !positive(under) {
-            return None;
-        }
-        // A sum of one sign, so a meeting on the conic is its own root to the last
-        // digit.
-        let (ahead, sum) = if positive(half) {
-            (true, half + under.sqrt())
-        } else if positive(T::zero() - half) {
-            (false, half - under.sqrt())
-        } else {
-            return None;
-        };
-        let near = at - u * (level / sum);
-        Some((near, at - u * (sum / bend), ahead))
-    };
-    let mut found = found.map(read);
-    let (near, far, ahead) = found.next()??;
-    let across = found.flatten().find(|other| other.2 != ahead);
-    let other = across.map_or(far, |other| other.0);
-    Some(if ahead { [other, near] } else { [near, other] })
-}
-
-/// **`seen` by the name that `read` has it by**, two readings of one angle to a whole
-/// turn: the one of its names, a turn either way, that `read` meets. `None` where it
-/// meets several, or none. The angle is in both, so where one name alone meets `read`
-/// it is that one. A choice of a name and no reading of the angle, so it is made on the
-/// enclosures' ends.
-fn named_in<T: Decide>(seen: T, read: T) -> Option<T> {
-    let turn = geom::conic_period::<T>().length();
-    let held = read.structure_ends()?;
-    let mut names = [seen - turn, seen, seen + turn].into_iter().filter(|name| {
-        name.structure_ends()
-            .is_some_and(|name| name.lo() <= held.hi() && held.lo() <= name.hi())
-    });
-    names.next().filter(|_| names.next().is_none())
 }
 
 /// What the found meetings leave owed of a first harmonic's two roots.
