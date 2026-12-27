@@ -306,3 +306,112 @@ fn a_point_of_a_wall_with_a_tolerance_is_held_and_one_that_may_stand_off_it_is_o
     let off = read(0.5_f64, 1e-2, true);
     assert_eq!((off.0, off.1.off, off.2), (false, 1, 0), "a centimetre off");
 }
+
+/// **A cover's distance and its surface's residual never decide opposite
+/// ways**, on each kind whose cover is a part of it: drawn points of a wall, a
+/// frustum, a sphere and a torus, their radii from a hundred escalations to
+/// ten metres, moved off along the normal either way, about the band's zero,
+/// about its escalation, between them and well past. Off the two edges, both
+/// decide and agree. Red where either is read in another unit, or to a side
+/// alone.
+#[test]
+fn a_covers_distance_and_its_surfaces_residual_never_decide_opposite_ways() {
+    use geom::Surface;
+    use geom::cover::Cover;
+    use geom_core::{Margin, Sign};
+    use test_utils::fuzz;
+
+    let (tol, band) = (Tol::witness(), band());
+    let (zero, escalate) = (band.zero(), band.escalate());
+    let off = [
+        0.0,
+        0.5 * zero,
+        0.999 * zero,
+        1.001 * zero,
+        0.5 * escalate,
+        0.999 * escalate,
+        1.001 * escalate,
+        3.0 * escalate,
+    ];
+    let mut rng = fuzz::start("a cover's distance and its surface's residual");
+    let (mut agreed, mut one_alone) = ([0_usize; 4], 0_usize);
+    for round in 0..400 {
+        let r = rng.log_uniform(100.0 * escalate, 10.0);
+        let radius = geom::Radius::fixture(r, tol);
+        let axis = Vec3::new(rng.range(-1.0, 1.0), rng.range(-1.0, 1.0), 1.5).normalize();
+        let across = axis.cross(Vec3::unit_x()).normalize();
+        let frame = geom::Frame::new(Point3::origin(), axis, across);
+        let third = axis.cross(across);
+        let (turn, tilt) = (rng.range(0.0, core::f64::consts::TAU), rng.range(-1.5, 1.5));
+        let out = across * turn.cos() + third * turn.sin();
+        let at = |along: f64, away: f64| Point3::origin() + axis * along + out * away;
+        // Each kind's surface, its cover, and a point of it with its normal.
+        let ends = |a: Point3<f64>, b: Point3<f64>| Cover::points(vec![a, b]).unwrap();
+        let slope = geom::ConeSlope::fixture(rng.range(0.2, 3.0));
+        let (sin, cos) = slope.slope_sin_cos();
+        let big = r * rng.range(2.0, 6.0);
+        let ring = geom::RingTorus::fixture(big, r, tol);
+        let round_way = out * tilt.cos() + axis * tilt.sin();
+        let kinds = [
+            (
+                Surface::Cylinder { frame, radius },
+                Cover::wall(&frame, r, &ends(at(-r, r), at(r, r))).unwrap(),
+                (at(0.3 * r, r), out),
+            ),
+            (
+                Surface::Cone { frame, slope },
+                Cover::cone(
+                    &frame,
+                    slope,
+                    &ends(at(r * cos, r * sin), at(3.0 * r * cos, 3.0 * r * sin)),
+                )
+                .unwrap(),
+                (at(2.0 * r * cos, 2.0 * r * sin), out * cos - axis * sin),
+            ),
+            (
+                Surface::Sphere { frame, radius },
+                Cover::sphere(&frame, r).unwrap(),
+                (Point3::origin() + round_way * r, round_way),
+            ),
+            (
+                Surface::Torus { frame, ring },
+                Surface::Torus { frame, ring }.cover().unwrap(),
+                (at(0.0, big) + round_way * r, round_way),
+            ),
+        ];
+        for (kind, (surface, cover, (on, normal))) in kinds.iter().enumerate() {
+            for (e, side) in off.into_iter().flat_map(|e| [(e, 1.0), (e, -1.0)]) {
+                let p = *on + *normal * (e * side);
+                let read = |way: super::HoldsBy<'_, f64>| {
+                    geom_core::k_stats::decide(
+                        super::CoverRead::HoldsPoint,
+                        Margin::of(way.off(p)),
+                        band,
+                    )
+                    .ok()
+                    .map(|sign| sign == Sign::Zero)
+                };
+                let way = super::part_of(surface).expect("a cover that is a part of it");
+                let both = (read(super::HoldsBy::Cover(cover)), read(way));
+                let what = format!(
+                    "{}, round {round}, kind {kind}, r {r:e}, {e:e} · {side}",
+                    fuzz::replay()
+                );
+                match both {
+                    (Some(a), Some(b)) => {
+                        assert_eq!(a, b, "{what}: the two decide opposite ways");
+                        agreed[kind] += 1;
+                    }
+                    (None, None) => {}
+                    _ => one_alone += 1,
+                }
+                let clear = e <= 0.5 * zero || e >= 3.0 * escalate;
+                let want = clear.then_some(e <= zero);
+                if want.is_some() {
+                    assert_eq!(both, (want, want), "{what}");
+                }
+            }
+        }
+    }
+    assert!(agreed.iter().all(|&n| n > 1000), "{agreed:?}, {one_alone}");
+}

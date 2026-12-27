@@ -2825,7 +2825,23 @@ impl<T: Real> HoldsBy<'_, T> {
 /// `surface` where a face's cover is a part of it, between its boundary's
 /// ends: a wall, a frustum, a sphere, a torus. A plane face's cover is the
 /// hull of its boundary, which a point of the plane may stand off, and a
-/// net has no residual.
+/// net has no residual. No other kind's residual is read against its cover
+/// here, so a point of one that the cover leaves undecided stands so.
+///
+/// **The two ways do not decide opposite ways.** Both are lengths, and with
+/// `e` the point's signed distance from the surface, the cover's is `|e|`
+/// where the point is between the ends, and the residual is
+///
+/// - `e + e²/2r` of a cylinder and a sphere of radius `r` and of a torus of
+///   tube radius `r` (`((e + r)² − r²)/2r`);
+/// - `e` of a cone.
+///
+/// Inside, `e ≥ −r`, so the residual is at least half the distance, and
+/// outside it is no less than it. A point that stands off by the escalation is
+/// so read at least half of it off, which is past the band's zero for a `K`
+/// over 2 (it is 10 unless a run sets it): it is never read on. A point within the zero is read at most `1 + zero/2r` of it
+/// off, short of the escalation at any radius past the band: it is never read
+/// off. So where one decides, the other agrees or is undecided.
 fn part_of<T: Real>(surface: &Surface<T>) -> Option<HoldsBy<'_, T>> {
     match surface {
         Surface::Cylinder { .. }
