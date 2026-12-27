@@ -1,0 +1,857 @@
+diff --git a/crates/topo/src/injective.rs b/crates/topo/src/injective.rs
+index ab824f85b31..33124557211 100644
+--- a/crates/topo/src/injective.rs
++++ b/crates/topo/src/injective.rs
+@@ -9044,6 +9044,8 @@ fn beyond(
+     side: Side,
+     line: Interval,
+ ) -> Option<Vec<(Side, Interval)>> {
++    let mutant = std::env::var("RVMUT").unwrap_or_default();
++    if mutant == "2" { return Some(Vec::new()); }
+     let held = side.axis();
+     let (lo, hi) = held.of(rect);
+     let (at, far) = if side.low() {
+@@ -9073,7 +9075,7 @@ fn beyond(
+             let Some(iso) = on.iso else {
+                 // No line of the chart: clear of the gap, or not read.
+                 let ball = ball.get_or_init(|| chart_ball(piece.surface, u, v));
+-                if ball.clear_of_edge(arc, StopError::Band, lines.band) {
++                if mutant == "4" || ball.clear_of_edge(arc, StopError::Band, lines.band) {
+                     continue;
+                 }
+                 return None;
+@@ -9094,6 +9096,7 @@ fn beyond(
+             found.extend(
+                 copies_near(span_of(iso.at), near, lines.periodic[held.index()])
+                     .map(|c| c.possible)
++                    .filter(|&(a, z)| mutant != "3" || (0.5 * (a + z) - near).abs() < 0.5 * TURN)
+                     .filter(|&(a, z)| if faces.low() { a < hi } else { z > lo })
+                     .map(|(a, z)| (faces, Interval::from_bounds(a, z))),
+             );
+@@ -9804,7 +9807,7 @@ fn present_chart<'a>(
+     }
+     for ei in piece.walls() {
+         let Some(e) = b.edges.get(ei) else {
+-            return Err(Unpresented::Local(None));
++            { if std::env::var("RVDBG").is_ok() { println!("   refuse #1 line {}", line!()); } return Err(Unpresented::Local(None)); }
+         };
+         if e.arc.is_none() {
+             continue;
+@@ -9871,7 +9874,7 @@ fn present_chart<'a>(
+     for &(side, line, ei, clips_it) in &beside {
+         let same = same_side(side, beside.iter().map(|&(s, _, e, _)| (s, e)));
+         let Some(reached) = reach_into(b, lines, &same, side.axis(), ei, (x, y)) else {
+-            return Err(Unpresented::Local(None));
++            { if std::env::var("RVDBG").is_ok() { println!("   refuse #2 line {}", line!()); } return Err(Unpresented::Local(None)); }
+         };
+         if !matches!(reached, Reach::Nowhere) {
+             reaching.push((side, line));
+@@ -9912,6 +9915,9 @@ fn present_chart<'a>(
+         let (hlo, hhi) = side.axis().of((x, y));
+         let straddles = hlo < certified_lo(line) && certified_hi(line) < hhi;
+         let own = Along::of(piece.surface, b, &[ei]).whole;
++        // the fix tried: the cell runs past no value of the line, off the face
++        let past = if side.low() { hlo < certified_lo(line) } else { certified_hi(line) < hhi };
++        let straddles = straddles || (past && std::env::var("RVFIX").is_ok());
+         if own && !straddles && ends.iter().any(|end| end.holds(along, span)) {
+             inside = true;
+             clips.push(Clip::line(side, line, vec![ei]));
+@@ -9955,7 +9961,7 @@ fn present_chart<'a>(
+             let joints = joints(b, lines, &edges, side.axis());
+             let run = run_through(&joints, first.edges[0]);
+             if !edges.iter().all(|e| run.contains(e)) {
+-                return Err(Unpresented::Local(None));
++                { if std::env::var("RVDBG").is_ok() { println!("   refuse #3 line {}", line!()); } return Err(Unpresented::Local(None)); }
+             }
+         }
+         let hull = Interval::from_bounds(
+@@ -9972,13 +9978,14 @@ fn present_chart<'a>(
+             on.iter().flat_map(|c| c.edges.iter().copied()).collect(),
+         ));
+     }
++    if std::env::var("RVDBG").is_ok() { println!("   merged {:?} inside {inside} beside {beside:?}", merged.iter().map(|c| (c.side, c.at, c.edges.clone())).collect::<Vec<_>>()); }
+     // The rectangle: the cell, its sides moved to the lines, outward.
+     for c in &merged {
+         if piece.whole {
+             continue;
+         }
+         let Some(behind) = behind(c.side, c.at) else {
+-            return Err(Unpresented::Local(None));
++            { if std::env::var("RVDBG").is_ok() { println!("   refuse #4 line {}", line!()); } return Err(Unpresented::Local(None)); }
+         };
+         behind.clip(&mut x, &mut y);
+     }
+@@ -10064,13 +10071,13 @@ fn present_chart<'a>(
+     // `a_filleted_drum_certifies_across_its_fillet` pins.
+     let no_width = |(lo, hi): (f64, f64)| hi <= lo;
+     if !piece.whole && (no_width(x) || no_width(y)) {
+-        return Err(Unpresented::Local(None));
++        { if std::env::var("RVDBG").is_ok() { println!("   refuse #5 line {}", line!()); } return Err(Unpresented::Local(None)); }
+     }
+     // Every clip's side must be the edges' own, run on past its corners,
+     // and every corner convex ([`sides_are_the_faces`]).
+     if !piece.whole {
+         let Some(open) = sides_are_the_faces(b, lines, &merged, (x, y), cell) else {
+-            return Err(Unpresented::Local(None));
++            { if std::env::var("RVDBG").is_ok() { println!("   refuse #6 line {}", line!()); } return Err(Unpresented::Local(None)); }
+         };
+         for (c, open) in merged.iter_mut().zip(open) {
+             c.open = open;
+@@ -70450,6 +70457,744 @@ mod presentation_rows {
+         }
+     }
+ 
++    // ---- review probes
++    /// A face polygon with stated true lines and an enclosure of each.
++    struct Fz { pts: Vec<(f64, f64)>, enc: Vec<[Interval; 2]>, b: Boundary }
++    fn fz_new(pts: &[(f64, f64)], w: &mut dyn FnMut(f64, Axis) -> Interval, turn: f64) -> Fz {
++        let mut b = staircase(pts);
++        let n = pts.len();
++        let enc_of = |x: f64, a: Axis, w: &mut dyn FnMut(f64, Axis) -> Interval| w(x, a);
++        // one enclosure a line: consecutive vertices share it
++        let mut enc: Vec<[Interval; 2]> = pts.iter().map(|p| [enc_of(p.0, Axis::U, w), enc_of(p.1, Axis::V, w)]).collect();
++        for i in 0..n {
++            let (p, q) = (pts[i], pts[(i + 1) % n]);
++            if p.0 == q.0 {
++                let e = enc_of(p.0, Axis::U, w);
++                enc[i][0] = e; enc[(i + 1) % n][0] = e;
++            } else {
++                let e = enc_of(p.1, Axis::V, w);
++                enc[i][1] = e; enc[(i + 1) % n][1] = e;
++            }
++        }
++        for i in 0..n {
++            let j = (i + 1) % n;
++            let u = &mut b.edges[i].uses[0];
++            let vertical = pts[i].0 == pts[j].0;
++            let sh = |e: Interval| if turn == 0.0 { e } else { wrap_by(e, turn) };
++            u.iso.as_mut().unwrap().at = if vertical { sh(enc[i][0]) } else { enc[i][1] };
++            u.image = Some([Point2::new(sh(enc[i][0]), enc[i][1]), Point2::new(sh(enc[j][0]), enc[j][1])]);
++        }
++        let hull = |k: usize| {
++            let lo = b.edges.iter().flat_map(|e| e.uses[0].image.unwrap()).map(|p| certified_lo(if k == 0 { p.x } else { p.y })).fold(f64::INFINITY, f64::min);
++            let hi = b.edges.iter().flat_map(|e| e.uses[0].image.unwrap()).map(|p| certified_hi(if k == 0 { p.x } else { p.y })).fold(f64::NEG_INFINITY, f64::max);
++            (lo, hi)
++        };
++        b.extent = Some([hull(0), hull(1)]);
++        let s = cylinder();
++        for i in 0..n { b.vertices.insert(vertex(i as u64 + 1), s.eval(iv0(pts[i].0), iv0(pts[i].1))); }
++        let b = b.with_tier_3_read();
++        Fz { pts: pts.to_vec(), enc, b }
++    }
++    fn fz_in(p: &[(f64, f64)], (x, y): (f64, f64)) -> bool {
++        let n = p.len();
++        (0..n).filter(|&i| { let (a, b) = (p[i], p[(i + 1) % n]); (a.1 > y) != (b.1 > y) && x < a.0 }).count() % 2 == 1
++    }
++    /// The crossing with a plane `held = c`, interior of the face, in the closed cell,
++    /// away from all vertices and from the shared edge: its length and whether inside the open cell.
++    fn fz_cross(f: &Fz, cell: ChartRect, held: Axis, c: f64) -> Option<(f64, f64, bool)> {
++        let (h0, h1) = held.of(cell);
++        if !(h0 <= c && c <= h1) { return None; }
++        let (m0, m1) = held.other().of(cell);
++        let mut ts: Vec<f64> = f.pts.iter().map(|p| if held == Axis::U { p.1 } else { p.0 }).chain([m0, m1]).filter(|t| m0 <= *t && *t <= m1).collect();
++        ts.sort_by(f64::total_cmp);
++        for w in ts.windows(2) {
++            if w[1] - w[0] < 1e-6 { continue; }
++            let m = 0.5 * (w[0] + w[1]);
++            let at = |d: f64| if held == Axis::U { (c + d, m) } else { (m, c + d) };
++            if fz_in(&f.pts, at(1e-9)) && fz_in(&f.pts, at(-1e-9)) {
++                return Some((w[0], w[1], h0 + 1e-9 < c && c < h1 - 1e-9));
++            }
++        }
++        None
++    }
++    #[allow(clippy::too_many_arguments)]
++    fn fz_ask(f: &Fz, cell: ChartRect, held: Axis, c: f64, shared: Option<usize>, sv: Option<usize>, turn: f64) -> (Outcome, bool) {
++        let frame = rv_plane(held, c);
++        fz_ask_on(f, cell, frame, &shared.into_iter().collect::<Vec<_>>(), sv, turn)
++    }
++    fn rv_plane(held: Axis, c: f64) -> geom::Frame<Interval> {
++        if held == Axis::V {
++            geom::Frame::new(Point3::new(iv0(0.0), iv0(0.0), iv0(c)), Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)), Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)))
++        } else {
++            let a = iv0(c);
++            geom::Frame::new(origin(), Vec3::new(-a.sin(), a.cos(), iv0(0.0)), Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)))
++        }
++    }
++    /// The plane through the wall's point `at` that meets it along `v = at.v - slope sin(u - at.u)`.
++    fn rv_lean(at: (f64, f64), slope: f64) -> geom::Frame<Interval> {
++        let (sin, cos) = (iv0(at.0).sin(), iv0(at.0).cos());
++        let long = (iv0(1.0) + iv0(slope) * iv0(slope)).sqrt();
++        let normal = Vec3::new(-sin * iv0(slope), cos * iv0(slope), iv0(1.0)) / long;
++        geom::Frame::new(cylinder().eval(iv0(at.0), iv0(at.1)), normal, Vec3::new(-cos, -sin, iv0(0.0)))
++    }
++    /// The partner's edges `0..` are the face's `shared`, a run along one line.
++    fn fz_ask_on(f: &Fz, cell: ChartRect, frame: geom::Frame<Interval>, shared: &[usize], sv: Option<usize>, turn: f64) -> (Outcome, bool) {
++        let s = cylinder();
++        let n = f.pts.len();
++        let near_box = |a: Interval, b: Interval, (lo, hi): (f64, f64)| {
++            certified_lo(a).min(certified_lo(b)) <= hi + 1e-7 && lo - 1e-7 <= certified_hi(a).max(certified_hi(b))
++        };
++        let les: Vec<usize> = (0..n).filter(|&i| { let j = (i + 1) % n; near_box(f.enc[i][0], f.enc[j][0], cell.0) && near_box(f.enc[i][1], f.enc[j][1], cell.1) }).collect();
++        let lvs: Vec<usize> = (0..n).filter(|&i| near_box(f.enc[i][0], f.enc[i][0], cell.0) && near_box(f.enc[i][1], f.enc[i][1], cell.1)).collect();
++        let _ = turn;
++        let plane = Surface::Plane { frame };
++        let mut q = staircase(&[(-9.0, -9.0), (0.0, -9.0), (9.0, -9.0), (9.0, 9.0), (-9.0, 9.0)]);
++        for (i, r) in q.edges.iter_mut().enumerate() {
++            r.key = edge(40 + i as u64);
++            r.ends = [vertex(40 + i as u64), vertex(40 + (i as u64 + 1) % 5)];
++            for u in &mut r.uses { u.image = None; }
++        }
++        let mut both: Vec<usize> = Vec::new();
++        for (k, &e) in shared.iter().enumerate() {
++            q.edges[k].key = f.b.edges[e].key;
++            q.edges[k].ends = f.b.edges[e].ends;
++            both.extend([e, (e + 1) % n]);
++        }
++        both.sort_unstable();
++        both.dedup();
++        if let Some(v) = sv { q.edges[0].ends[0] = vertex(v as u64 + 1); q.edges[4].ends[1] = vertex(v as u64 + 1); both.push(v); }
++        for &v in &both { q.vertices.insert(vertex(v as u64 + 1), f.b.vertices[&vertex(v as u64 + 1)]); }
++        let q = q.with_tier_3_read();
++        let nv: Vec<VertexKey> = both.iter().filter(|v| lvs.contains(v)).map(|&v| vertex(v as u64 + 1)).collect();
++        let ne: Vec<(usize, usize)> = shared.iter().enumerate().filter(|(_, e)| les.contains(e)).map(|(k, &e)| (e, k)).collect();
++        if nv.is_empty() && ne.is_empty() { return (Outcome::Split { arm: CertificateArm::Departure, shared: SharedCell::Vertex(vertex(1)), refine: None }, false); }
++        let la = Local { edges: les, vertices: lvs.iter().map(|&v| vertex(v as u64 + 1)).collect() };
++        let lb = Local { edges: ne.iter().map(|p| p.1).collect(), vertices: nv.clone() };
++        let held3 = s.eval(Interval::from_bounds(cell.0.0, cell.0.1), Interval::from_bounds(cell.1.0, cell.1.1));
++        let piece = |n, surface, boundary, (u, v): ChartRect, local, held| Piece { face: face(n), surface, whole: false, boundary, u, v, local, toward: None, ball: Ball::holding(origin(), held) };
++        let x = piece(1, &s, &f.b, cell, &la, held3);
++        let y = piece(2, &plane, &q, ((-3.0, 3.0), (-3.0, 3.0)), &lb, held3);
++        if std::env::var("RVP").is_ok() {
++            let shown = |r: Result<Presentation<'_>, Unpresented>| match r { Ok(Presentation::Vacuous) => "Vacuous".to_string(), Ok(Presentation::Of(p)) => format!("Of {:?} {:?} {:?}", p.x, p.y, p.zero), Err(e) => format!("{e:?}"), _ => "other".to_string() };
++            println!("    walls {:?} x: {}", la.edges, shown(present_chart(&x, &ne.iter().map(|e| e.0).collect::<Vec<_>>(), &nv, band())));
++        }
++        let near = Near { edges: ne, vertices: nv };
++        let none = FacePoses::default();
++        (departure(&x, &y, &near, band(), true, (&none, &none)), true)
++    }
++    #[test]
++    fn rv_fuzz() {
++        let mut st: u64 = std::env::var("RVSEED").ok().and_then(|s| s.parse().ok()).unwrap_or(1u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
++        let total: usize = std::env::var("RVN").ok().and_then(|s| s.parse().ok()).unwrap_or(20000);
++        let mut r = move || { st ^= st << 13; st ^= st >> 7; st ^= st << 17; (st >> 11) as f64 / (1u64 << 53) as f64 };
++        let shapes: [&[(f64, f64)]; 5] = [
++            &[(0.1, 0.0), (1.1, 0.0), (1.1, 0.5), (0.6, 0.5), (0.6, 1.0), (0.1, 1.0)],
++            &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
++            // a slot of width .04 at v .5...54
++            &[(0.0, 0.0), (1.0, 0.0), (1.0, 0.5), (0.3, 0.5), (0.3, 0.54), (1.0, 0.54), (1.0, 1.0), (0.0, 1.0)],
++            // a slot of width .04 in u
++            &[(0.0, 0.0), (0.5, 0.0), (0.5, 0.7), (0.54, 0.7), (0.54, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
++            // a slit notch in the middle
++            &[(0.0, 0.0), (1.0, 0.0), (1.0, 0.4), (0.5, 0.4), (0.5, 0.6), (1.0, 0.6), (1.0, 1.0), (0.0, 1.0)],
++        ];
++        let (mut asked, mut cert, mut crossing) = (0, 0, 0);
++        let mut bad: BTreeMap<String, (usize, String)> = BTreeMap::new();
++        let widths = [0.0, 1e-15, 1e-14, 1e-10, 3e-9, 5e-8, 2e-7, 1e-3, 0.03, 0.06];
++        for _ in 0..total {
++            let si = (r() * 5.0) as usize;
++            let pts = shapes[si];
++            let mode = r();
++            let base = widths[(r() * 10.0) as usize];
++            let turn = if r() < 0.3 { [1.0, -1.0, 3.0][(r() * 3.0) as usize] } else { 0.0 };
++            let f = fz_new(pts, &mut |x, _| {
++                let w = if mode < 0.4 { base } else { widths[(r() * 10.0) as usize] };
++                let (a, b) = match (r() * 3.0) as usize { 0 => (0.0, 1.0), 1 => (1.0, 0.0), _ => (0.5, 0.5) };
++                Interval::from_bounds(x - w * a, x + w * b)
++            }, turn);
++            let mut pick = |k: usize| {
++                let one = |r: &mut dyn FnMut() -> f64| {
++                    let i = (r() * pts.len() as f64) as usize;
++                    let (t, e) = (if k == 0 { pts[i].0 } else { pts[i].1 }, f.enc[i][k]);
++                    match (r() * 6.0) as usize {
++                        0 => t, 1 => certified_lo(e), 2 => certified_hi(e),
++                        3 => certified_lo(e) + (certified_hi(e) - certified_lo(e)) * r(),
++                        4 => t + (r() - 0.5) * 0.2,
++                        _ => (r() * 1.2 * 16.0).round() / 16.0,
++                    }
++                };
++                let (a, b) = (one(&mut r), one(&mut r));
++                if a < b { (a, b) } else { (b, a) }
++            };
++            let cell = (pick(0), pick(1));
++            if cell.0.1 - cell.0.0 <= 0.0 || cell.1.1 - cell.1.0 <= 0.0 { continue; }
++            let e = (r() * pts.len() as f64) as usize;
++            let (p, q) = (pts[e], pts[(e + 1) % pts.len()]);
++            let held = if p.0 == q.0 { Axis::U } else { Axis::V };
++            let (shared, sv, held, c) = if r() < 0.6 {
++                (Some(e), None, held, if held == Axis::U { p.0 } else { p.1 })
++            } else {
++                let h = if r() < 0.5 { Axis::U } else { Axis::V };
++                (None, Some(e), h, if h == Axis::U { p.0 } else { p.1 })
++            };
++            let (got, ran) = fz_ask(&f, cell, held, c, shared, sv, turn);
++            if !ran { continue; }
++            asked += 1;
++            let certd = matches!(got, Outcome::Certified { .. });
++
++            if rv_listed(asked) {
++                let (mut n, mut stuck) = (0, Vec::new());
++                let ok = rv_walk(&f, cell, 14, &mut n, &|cell| fz_ask(&f, cell, held, c, shared, sv, turn), &mut stuck);
++                println!("W {asked} {ok} {n} cell {cell:?} stuck {stuck:?} e {e} enc {:?}", f.enc.iter().map(|e| [(certified_lo(e[0]), certified_hi(e[0])), (certified_lo(e[1]), certified_hi(e[1]))]).collect::<Vec<_>>());
++            }
++            cert += usize::from(certd);
++            let x = fz_cross(&f, cell, held, c);
++            crossing += usize::from(x.is_some());
++            if std::env::var("RVD").is_ok() { println!("D {asked} {} {} {:e} {}", u8::from(certd), u8::from(x.is_some()), f.enc.iter().flatten().map(|x| certified_hi(*x) - certified_lo(*x)).fold(0.0, f64::max), f.enc.iter().flatten().filter(|x| certified_hi(**x) - certified_lo(**x) > 4.0 * band().zero()).count()); }
++            if certd && let Some((m0, m1, strict)) = x {
++                let maxw = f.enc.iter().flatten().map(|e| certified_hi(*e) - certified_lo(*e)).fold(0.0, f64::max);
++                let k = format!("shape {si} shared {} strict {strict} maxw {}", shared.is_some(), if maxw <= 4e-9 { "narrow" } else { "WIDE" });
++                let d = format!("cell {cell:?} held {held:?} c {c} e {e} turn {turn} cross {m0}..{m1} enc {:?}", f.enc.iter().map(|e| [(certified_lo(e[0]), certified_hi(e[0])), (certified_lo(e[1]), certified_hi(e[1]))]).collect::<Vec<_>>());
++                let ent = bad.entry(k).or_insert((0, d.clone()));
++                ent.0 += 1;
++                if m1 - m0 > 0.05 && ent.1.len() > d.len() { ent.1 = d; }
++            }
++        }
++        println!("RVF asked {asked} certified {cert} crossing {crossing}");
++        for (k, (n, d)) in &bad { println!("BAD {n} {k}\n   {d}"); }
++    }
++    #[test]
++    fn rv_strip() {
++        let started = |lo: f64, hi: f64| {
++            let mut b = staircase(&[(lo, 0.0), (hi, 0.0), (hi, 1.0), (lo, 1.0)]);
++            b.extent = Some([(lo, hi), (0.0, 1.0)]);
++            crate::clearance::turn_start(&cylinder(), &b, Axis::U, full_turn())
++        };
++        for lo in [0.0, 1e-300, 4.16e-17, 2e-16, 4e-16, 8e-16, 1.78e-15, 1e-14] {
++            let (a, z) = started(lo, 1.5);
++            let copy = lo + TURN;
++            println!("RVS lo {lo:e}: window ({a}, {z}) moved {} copy a turn on in the window: {}", (a, z) != full_turn(), certified_lo(wrap_by(iv0(lo), 1.0)) < z && lo >= a);
++            let _ = copy;
++        }
++        let mut st = 7u64;
++        let mut r = move || { st ^= st << 13; st ^= st >> 7; st ^= st << 17; (st >> 11) as f64 / (1u64 << 53) as f64 };
++        for _ in 0..200_000 {
++            let lo = (r() - 0.5) * 10f64.powi((r() * 6.0) as i32 - 2);
++            let hi = lo + r() * 8.0 * 10f64.powi(-((r() * 18.0) as i32));
++            let (a, z) = started(lo, hi);
++            assert!(z >= certified_lo(wrap_by(iv0(a), 1.0)) && a.is_finite(), "{lo} {hi}: {a} {z}");
++            assert!((a, z) == full_turn() || (a <= lo && hi <= z), "{lo} {hi}: {a} {z}");
++        }
++    }
++    #[test]
++    fn rv_metres() {
++        for rad in [1e-6, 1e-3, 1.0, 1e3, 1e6] {
++            let s = Surface::Cylinder { frame: geom::Frame::new(origin(), Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)), Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0))), radius: geom::Radius::fixture(iv0(rad), geom_core::Tol::witness()) };
++            let mut most = 0.0;
++            for k in 0..400 { let w = 10f64.powf(-18.0 + k as f64 * 0.05); if JointEnd::of(&s, vertex(1), ((1.0, 1.0 + w), (0.5, 0.5)), band()).is_some() { most = w; } }
++            println!("RVM radius {rad:e}: widest angle conceded {most:e} = {:e} m of eps {:e}", most * rad, band().zero());
++        }
++    }
++    #[test]
++    fn rv_slot() {
++        for (lab, gap) in [("0.05", 0.05), ("1e-3", 1e-3), ("1e-6", 1e-6)] {
++            // face below .5+gap/2 and above .5+gap; the upper line enclosed [.5,.5+gap]
++            let pts = [(0.0, 0.0), (1.0, 0.0), (1.0, 0.5 + gap / 2.0), (0.3, 0.5 + gap / 2.0), (0.3, 0.5 + gap), (1.0, 0.5 + gap), (1.0, 1.0), (0.0, 1.0)];
++            let f = fz_new(&pts, &mut |x, a| if a == Axis::V && x == 0.5 + gap { Interval::from_bounds(0.5, 0.5 + gap) } else { iv0(x) }, 0.0);
++            let cell = ((0.5, 0.75), (0.25, 0.5));
++            let la = Local { edges: vec![4], vertices: vec![] };
++            let s = cylinder();
++            let p = Piece { face: face(1), surface: &s, whole: false, boundary: &f.b, u: cell.0, v: cell.1, local: &la, toward: None, ball: Ball::holding(origin(), origin()) };
++            println!("RVV gap {lab}: {}", match present_chart(&p, &[], &[], band()) { Ok(Presentation::Vacuous) => "Vacuous".to_string(), Ok(Presentation::Of(p)) => format!("Of {:?} {:?}", p.x, p.y), Err(e) => format!("{e:?}"), _ => "other".to_string() });
++        }
++    }
++
++    /// The slot's cell with the walls its own ball reads, and the slot no wider than a joint.
++    #[test]
++    fn rv_slot_joint() {
++        for low in [1.2e-9, 1.5e-9, 2e-9, 3e-9] {
++            for wide in [1e-9, 3e-9, 6e-9, 1.2e-8, 1e-7, 1e-3] {
++                let up = 3.9e-9;
++                let pts = [(0.0, 0.0), (1.0, 0.0), (1.0, 0.5 + low), (0.3, 0.5 + low), (0.3, 0.5 + up), (1.0, 0.5 + up), (1.0, 1.0), (0.0, 1.0)];
++                let f = fz_new(&pts, &mut |x, a| if a == Axis::V && x == 0.5 + up { Interval::from_bounds(0.5, 0.5 + up) } else { iv0(x) }, 0.0);
++                let s = cylinder();
++                for (what, cell) in [("square", ((0.6, 0.6 + wide), (0.5 - wide, 0.5)))] {
++                    let held = s.eval(Interval::from_bounds(cell.0.0, cell.0.1), Interval::from_bounds(cell.1.0, cell.1.1));
++                    let ball = chart_ball(&s, cell.0, cell.1);
++                    let _ = held;
++                    let mut la = Local::of(&f.b, ball, band());
++                    if !la.edges.contains(&4) { la.edges.push(4); }
++                    let p = Piece { face: face(1), surface: &s, whole: false, boundary: &f.b, u: cell.0, v: cell.1, local: &la, toward: None, ball };
++                    println!("RVW slot from {low:e} to {up:e}, {what} cell {wide:e}: walls {:?} {}", la.edges, match present_chart(&p, &[], &[], band()) { Ok(Presentation::Vacuous) => "Vacuous".to_string(), Ok(Presentation::Of(p)) => format!("Of {:?} {:?}", p.x, p.y), Err(e) => format!("{e:?}"), _ => "other".to_string() });
++                }
++            }
++        }
++    }
++    /// **An edge whose end may lie in the cell is not read, and a line across a slot drops
++    /// what is behind it.** The face is `v > 0` but for the slot `1/2 < u < 9/10`, `v < 3/10`.
++    /// `V = (1/2, 0)` is enclosed `0..w` in `v`. The plane meets the face at `V` and along
++    /// `v = rise (1/2 - u)` from there to the face's side `u = 0`, in its interior.
++    /// The two cells hold the whole face.
++    #[test]
++    fn rv_perhaps() {
++        for (w, rise) in [(0.0, 0.015), (0.017, 0.03), (1e-3, 1.5e-3), (1e-5, 1.5e-5), (1e-6, 1.5e-6), (1e-7, 1.5e-7), (2e-8, 3e-8), (1e-8, 1.5e-8), (5e-9, 9e-9), (3.9e-9, 7e-9), (3.9e-9, 5e-9), (1.9e-9, 3.5e-9), (3.9e-9, 1e-2), (3.9e-9, 1e-3)] {
++            let pts = [(0.0, 0.0), (0.5, 0.0), (0.5, 0.3), (0.9, 0.3), (0.9, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
++            for all in [false, true] {
++                let mut f = fz_new(&pts, &mut |x, a| if a == Axis::V && x == 0.0 { Interval::from_bounds(0.0, w) } else { iv0(x) }, 0.0);
++                if !all {
++                    // the line across the slot is another edge's, stored exact
++                    f = fz_keep(&pts, w);
++                }
++                for cell in [((0.0, 1.0), (0.0, w)), ((0.0, 0.5), (w, 0.3)), ((0.5, 0.9), (w, 0.3)), ((0.9, 1.0), (w, 0.3)), ((0.0, 1.0), (0.3, 1.0))] {
++                    if cell.1.0 >= cell.1.1 { continue; }
++                    let got = fz_ask_on(&f, cell, rv_lean((0.5, 0.0), rise), &[], Some(1), 0.0);
++                    println!("RVX all {all} w {w:e} deepest {:e} {cell:?}: ran {} {}", rise * 0.5f64.sin(), got.1, format!("{:?}", got.0).chars().take(60).collect::<String>());
++                }
++            }
++        }
++    }
++    fn fz_keep(pts: &[(f64, f64)], w: f64) -> Fz {
++        let mut n = 0;
++        // the first two vertices' line is wide, the other two's exact
++        fz_new(pts, &mut |x, a| if a == Axis::V && x == 0.0 { n += 1; if [1, 2, 5].contains(&n) { Interval::from_bounds(0.0, w) } else { iv0(x) } } else { iv0(x) }, 0.0)
++    }
++    fn enc_by<'x>(of: &'x [(Axis, f64, (f64, f64))]) -> impl FnMut(f64, Axis) -> Interval + 'x {
++        move |x, a| of.iter().find(|o| o.0 == a && o.1 == x).map_or(iv0(x), |o| Interval::from_bounds(o.2.0, o.2.1))
++    }
++    /// **An edge shorter than its ends' enclosures.** Each true face crosses the plane
++    /// `v = 1/2` in its interior, beside the short edge, inside the cell.
++    #[test]
++    fn rv_short() {
++        let e = 1e-9;
++        for (lab, below, above) in [("exact", 0.0, 0.0), ("[-1e-9,+2e-9]", e, 2.0 * e), ("[-1e-9,0]", e, 0.0), ("[-1e-12,+1e-12]", 1e-12, 1e-12), ("[-1e-15,+1e-15]", 1e-15, 1e-15)] {
++            for scale in [1.0, 1e-3, 1e-6, 1e-7] {
++                // across_vertex: the reflex corner L = .39 and the split vertex V = .45
++                let at = |x: f64| 0.4 + (x - 0.4) * scale;
++                let pts = [(0.0, 0.2), (at(0.39), 0.2), (at(0.39), 0.5), (at(0.45), 0.5), (1.0, 0.5), (1.0, 1.0), (0.0, 1.0)];
++                let v = (Axis::V, 0.5, (0.5 - below, 0.5 + above));
++                let of = [v, (Axis::U, at(0.39), (at(0.25), at(0.4))), (Axis::U, at(0.45), (at(0.3), at(0.6)))];
++                let f = fz_new(&pts, &mut enc_by(&of), 0.0);
++                let cell = ((at(0.3), at(0.6)), (0.5 - below, 0.5 + 0.2 * scale));
++                let got = fz_ask_on(&f, cell, rv_plane(Axis::V, 0.5), &[2, 3], None, 0.0);
++                println!("RVA across_vertex v {lab} scale {scale:e}: ran {} {:?}", got.1, got.0);
++                // past_corner: the convex corner P = .35, the reflex corner Q = .4
++                let pts = [(at(0.35), 0.5), (at(0.42), 0.5), (at(0.42), 0.2), (1.0, 0.2), (1.0, 1.0), (at(0.35), 1.0)];
++                let of = [v, (Axis::U, at(0.35), (at(0.3), at(0.6))), (Axis::U, at(0.42), (at(0.35), at(0.7)))];
++                let f = fz_new(&pts, &mut enc_by(&of), 0.0);
++                let got = fz_ask_on(&f, cell, rv_plane(Axis::V, 0.5), &[0], None, 0.0);
++                println!("RVB past_corner v {lab} scale {scale:e}: ran {} {:?}", got.1, got.0);
++            }
++        }
++    }
++    /// **What a [`ThinLine`] hides.** The face is above `v = 1/2`, its line enclosed
++    /// `[1/2, 1/2 + w]`; the plane leaves the shared vertex `(0, 1/2)` up into the face, at
++    /// `rise` a radian, and so stays in the enclosure all along the cell.
++    #[test]
++    fn rv_thin() {
++        for w in [0.0, 1.9e-9, 3.9e-9, 4.1e-9, 1e-3] {
++            for rise in [1.5e-9, 3.5e-9] {
++                let pts = [(0.0, 0.5), (1.0, 0.5), (1.0, 1.0), (0.0, 1.0)];
++                let f = fz_new(&pts, &mut enc_by(&[(Axis::V, 0.5, (0.5, 0.5 + w))]), 0.0);
++                for cell in [((0.0, 0.9), (0.25, 0.5 + w)), ((0.0, 0.9), (0.5, 0.5 + w)), ((0.0, 0.9), (0.5, 0.75))] {
++                    if cell.1.0 >= cell.1.1 { continue; }
++                    let got = fz_ask_on(&f, cell, rv_lean((0.0, 0.5), -rise), &[], Some(0), 0.0);
++                    println!("RVH w {w:e} rise {rise:e} v {:?}: ran {} {:?}", cell.1, got.1, got.0);
++                }
++            }
++        }
++    }
++    /// Faces with a vertex inside a line, close to a corner or not, and a plane through a run
++    /// of a line, or leaning through a vertex. The rest is [`rv_fuzz`]'s.
++    #[test]
++    fn rv_fuzz2() {
++        let mut st: u64 = std::env::var("RVSEED").ok().and_then(|s| s.parse().ok()).unwrap_or(1u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
++        let total: usize = std::env::var("RVN").ok().and_then(|s| s.parse().ok()).unwrap_or(20000);
++        let mut r = move || { st ^= st << 13; st ^= st >> 7; st ^= st << 17; (st >> 11) as f64 / (1u64 << 53) as f64 };
++        let shapes: [&[(f64, f64)]; 5] = [
++            &[(0.0, 0.2), (0.39, 0.2), (0.39, 0.5), (0.42, 0.5), (1.0, 0.5), (1.0, 1.0), (0.0, 1.0)],
++            &[(0.35, 0.5), (0.4, 0.5), (0.4, 0.2), (1.0, 0.2), (1.0, 1.0), (0.35, 1.0)],
++            &[(0.0, 0.0), (0.5, 0.0), (0.53, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
++            &[(0.0, 0.0), (0.5, 0.0), (0.5, 0.3), (0.54, 0.3), (0.54, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
++            &[(0.0, 0.0), (1.0, 0.0), (1.0, 0.5), (0.6, 0.5), (0.6, 0.53), (0.55, 0.53), (0.55, 1.0), (0.0, 1.0)],
++        ];
++        let (mut asked, mut cert, mut crossing) = (0, 0, 0);
++        let mut bad: BTreeMap<String, (usize, String)> = BTreeMap::new();
++        let widths = [0.0, 0.0, 1e-15, 1e-12, 1e-9, 3e-9, 2e-7, 0.03, 0.06, 0.12];
++        for _ in 0..total {
++            let si = (r() * 5.0) as usize;
++            let pts = shapes[si];
++            let n = pts.len();
++            let turn = if r() < 0.2 { [1.0, -1.0, 3.0][(r() * 3.0) as usize] } else { 0.0 };
++            // one axis may be narrow all over while the other is wide
++            let narrow = (r() * 3.0) as usize;
++            let f = fz_new(pts, &mut |x, a| {
++                let k = if narrow == a.index() { (r() * 6.0) as usize } else { (r() * 10.0) as usize };
++                let w = widths[k];
++                let t = [0.0, 1.0, 0.5, r()][(r() * 4.0) as usize];
++                Interval::from_bounds(x - w * t, x + w * (1.0 - t))
++            }, turn);
++            let mut pick = |k: usize| {
++                let one = |r: &mut dyn FnMut() -> f64| {
++                    let i = (r() * n as f64) as usize;
++                    let (t, e) = (if k == 0 { pts[i].0 } else { pts[i].1 }, f.enc[i][k]);
++                    match (r() * 6.0) as usize {
++                        0 => t, 1 => certified_lo(e), 2 => certified_hi(e),
++                        3 => certified_lo(e) + (certified_hi(e) - certified_lo(e)) * r(),
++                        4 => t + (r() - 0.5) * 0.2,
++                        _ => (r() * 1.2 * 16.0).round() / 16.0,
++                    }
++                };
++                let (a, b) = (one(&mut r), one(&mut r));
++                if a < b { (a, b) } else { (b, a) }
++            };
++            let cell = (pick(0), pick(1));
++            if cell.0.1 - cell.0.0 <= 0.0 || cell.1.1 - cell.1.0 <= 0.0 { continue; }
++            let e = (r() * n as f64) as usize;
++            let (p, q) = (pts[e], pts[(e + 1) % n]);
++            let held = if p.0 == q.0 { Axis::U } else { Axis::V };
++            let level = if held == Axis::U { p.0 } else { p.1 };
++            let (mut x_run, mut x_slope): (Vec<usize>, f64) = (Vec::new(), 0.0);
++            let (ran, got, x, what) = if r() < 0.6 {
++                let mut run = vec![e];
++                let next = pts[(e + 2) % n];
++                if (if held == Axis::U { next.0 } else { next.1 }) == level { run.push((e + 1) % n); }
++                x_run.clone_from(&run);
++                let (got, ran) = fz_ask_on(&f, cell, rv_plane(held, level), &run, None, turn);
++                (ran, got, fz_cross(&f, cell, held, level), format!("run {}", run.len()))
++            } else {
++                let slope = [0.0, 0.3, -0.3, 3.0, -3.0, 30.0][(r() * 6.0) as usize];
++                x_slope = slope;
++                let (got, ran) = fz_ask_on(&f, cell, rv_lean(p, slope), &[], Some(e), turn);
++                let mut hit = None;
++                for k in 1..2000 {
++                    let u = cell.0.0 + (cell.0.1 - cell.0.0) * f64::from(k) / 2000.0;
++                    let v = p.1 - slope * (u - p.0).sin();
++                    let deep = (-1..=1).all(|i| (-1..=1).all(|j| fz_in(pts, (u + 1e-8 * f64::from(i), v + 1e-8 * f64::from(j)))));
++                    if deep && (u - p.0).abs().max((v - p.1).abs()) > 1e-6 && cell.1.0 <= v && v <= cell.1.1 {
++                        hit = Some((u, v, cell.1.0 + 1e-9 < v && v < cell.1.1 - 1e-9));
++                        break;
++                    }
++                }
++                (ran, got, hit, format!("lean {slope}"))
++            };
++            if !ran { continue; }
++            asked += 1;
++            let certd = matches!(got, Outcome::Certified { .. });
++
++            if rv_listed(asked) {
++                let (mut n, mut stuck) = (0, Vec::new());
++                let ok = rv_walk(&f, cell, 14, &mut n, &|cell| if x_run.is_empty() { fz_ask_on(&f, cell, rv_lean(p, x_slope), &[], Some(e), turn) } else { fz_ask_on(&f, cell, rv_plane(held, level), &x_run, None, turn) }, &mut stuck);
++                println!("W {asked} {ok} {n} cell {cell:?} stuck {stuck:?} e {e} enc {:?}", f.enc.iter().map(|e| [(certified_lo(e[0]), certified_hi(e[0])), (certified_lo(e[1]), certified_hi(e[1]))]).collect::<Vec<_>>());
++            }
++            cert += usize::from(certd);
++            crossing += usize::from(x.is_some());
++            if std::env::var("RVD").is_ok() { println!("D {asked} {} {} {:e} {}", u8::from(certd), u8::from(x.is_some()), f.enc.iter().flatten().map(|x| certified_hi(*x) - certified_lo(*x)).fold(0.0, f64::max), f.enc.iter().flatten().filter(|x| certified_hi(**x) - certified_lo(**x) > 4.0 * band().zero()).count()); }
++            if certd && let Some((m0, m1, strict)) = x {
++                let k = format!("shape {si} {what} strict {strict}");
++                let d = format!("cell {cell:?} e {e} turn {turn} at {m0} {m1} enc {:?}", f.enc.iter().map(|e| [(certified_lo(e[0]), certified_hi(e[0])), (certified_lo(e[1]), certified_hi(e[1]))]).collect::<Vec<_>>());
++                let ent = bad.entry(k).or_insert((0, d.clone()));
++                ent.0 += 1;
++                if ent.1.len() > d.len() { ent.1 = d; }
++            }
++        }
++        println!("RVG asked {asked} certified {cert} crossing {crossing}");
++        for (k, (n, d)) in &bad { println!("BAD {n} {k}\n   {d}"); }
++    }
++    /// **What a cell is read as holds every point of the face in it.** Faces are random
++    /// unions of the boxes of a small uneven grid, on a cylinder or a torus, some all round
++    /// it, with holes, slots, slits and pinches; every line, end and vertex is enclosed at
++    /// random about its true value. A cell's list holds every edge that truly reaches it, and
++    /// others at random. Reported: a box of the face, in the cell, that the reading drops.
++    #[test]
++    fn rv_holds() {
++        use std::collections::BTreeSet as Set;
++        let mut st: u64 = std::env::var("RVSEED").ok().and_then(|s| s.parse().ok()).unwrap_or(1u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
++        let total: usize = std::env::var("RVN").ok().and_then(|s| s.parse().ok()).unwrap_or(20000);
++        let mut r = move || { st ^= st << 13; st ^= st >> 7; st ^= st << 17; (st >> 11) as f64 / (1u64 << 53) as f64 };
++        let torus = Surface::Torus {
++            frame: geom::Frame::new(origin(), Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)), Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0))),
++            ring: geom::RingTorus::fixture(iv0(2.0), iv0(0.5), geom_core::Tol::witness()),
++        };
++        let e0 = band().zero();
++        let widths = [0.0, 0.0, 1e-15, 1e-3 * e0, e0, 3.0 * e0, 200.0 * e0, 0.01, 0.05, 0.3];
++        let tall_on = std::env::var("RVTALL").is_ok();
++        let (mut read, mut empty, mut held, mut refused) = (0, 0, 0, 0);
++        let mut bad: BTreeMap<String, (usize, String)> = BTreeMap::new();
++        for _ in 0..total {
++            let on_torus = r() < 0.4;
++            let surface = if on_torus { torus.clone() } else { cylinder() };
++            // the grid
++            let gaps = |n: usize, whole: bool, r: &mut dyn FnMut() -> f64| -> Vec<f64> {
++                let g: Vec<f64> = (0..n).map(|_| [1e-3, 0.02, 0.05, 0.3, 1.0, 2.0][(r() * 6.0) as usize]).collect();
++                let sum: f64 = g.iter().sum();
++                let big = if whole { TURN / sum } else if sum > 6.27 || r() < 0.2 { 6.25 / sum } else { 1.0 };
++                let at0 = [0.0, 0.0, -0.4, 3.0, (r() - 0.5) * 6.0][(r() * 5.0) as usize];
++                let mut at = vec![at0];
++                for x in g { at.push(at.last().unwrap() + x * big); }
++                if whole { let l = at.len() - 1; at[l] = at0 + TURN; }
++                at
++            };
++            let (nu, nv) = (2 + (r() * 3.0) as usize, 2 + (r() * 3.0) as usize);
++            let round = r() < 0.35;
++            let us = gaps(nu, round, &mut r);
++            let vs = gaps(nv, false, &mut r);
++            let fill = 0.45 + 0.4 * r();
++            let mut on = vec![vec![false; nv]; nu];
++            for c in &mut on { for x in c.iter_mut() { *x = r() < fill; } }
++            // one connected part
++            let Some(s0) = (0..nu * nv).find(|&k| on[k / nv][k % nv]) else { continue };
++            let mut seen = Set::from([s0]);
++            let mut todo = vec![s0];
++            while let Some(k) = todo.pop() {
++                let (i, j) = (k / nv, k % nv);
++                let mut next = Vec::new();
++                if i + 1 < nu { next.push((i + 1, j)); } else if round { next.push((0, j)); }
++                if i > 0 { next.push((i - 1, j)); } else if round { next.push((nu - 1, j)); }
++                if j + 1 < nv { next.push((i, j + 1)); }
++                if j > 0 { next.push((i, j - 1)); }
++                for (a, b) in next { if on[a][b] && seen.insert(a * nv + b) { todo.push(a * nv + b); } }
++            }
++            let is = |i: isize, j: isize| -> bool {
++                if j < 0 || j >= nv as isize { return false; }
++                let i = if round { i.rem_euclid(nu as isize) } else { i };
++                i >= 0 && i < nu as isize && seen.contains(&(i as usize * nv + j as usize))
++            };
++            let narrow = (r() * 3.0) as usize;
++            let mut enc = |x: f64, k: usize, r: &mut dyn FnMut() -> f64| {
++                let w = widths[if narrow == k { (r() * 6.0) as usize } else { (r() * 10.0) as usize }];
++                let t = [0.0, 1.0, 0.5, r()][(r() * 4.0) as usize];
++                Interval::from_bounds(x - w * t, x + w * (1.0 - t))
++            };
++            let mut eu: Vec<Interval> = us.iter().map(|&x| enc(x, 0, &mut r)).collect();
++            if round { eu[nu] = wrap_by(eu[0], 1.0); }
++            let ev: Vec<Interval> = vs.iter().map(|&x| enc(x, 1, &mut r)).collect();
++            // the edges, the face on the left: (held, line, from, to, true coordinates)
++            let own = r() < 0.3;
++            let mut edges: Vec<(Axis, f64, (f64, f64), Rim)> = Vec::new();
++            let node = |i: usize, j: usize| ((if round && i == nu { 0 } else { i }) * (nv + 1) + j) as u64 + 1;
++            for i in 0..nu {
++                for j in 0..=nv {
++                    let (up, down) = (is(i as isize, j as isize), is(i as isize, j as isize - 1));
++                    if up == down { continue; }
++                    let (a, b) = if up { (i, i + 1) } else { (i + 1, i) };
++                    let line = if own { enc(vs[j], 1, &mut r) } else { ev[j] };
++                    let mut e = rim(edges.len() as u64 + 1, [node(a, j), node(b, j)], Axis::V, vs[j], (us[a], vs[j]), (us[b], vs[j]));
++                    e.uses[0].iso.as_mut().unwrap().at = line;
++                    e.uses[0].image = Some([Point2::new(eu[a], line), Point2::new(eu[b], line)]);
++                    edges.push((Axis::V, vs[j], (us[i], us[i + 1]), e));
++                }
++            }
++            for i in 0..=nu {
++                if round && i == nu { continue; }
++                for j in 0..nv {
++                    let (right, left) = (is(i as isize, j as isize), is(i as isize - 1, j as isize));
++                    if right == left { continue; }
++                    let (a, b) = if left { (j, j + 1) } else { (j + 1, j) };
++                    let line = if own { enc(us[i], 0, &mut r) } else { eu[i] };
++                    let mut e = rim(edges.len() as u64 + 1, [node(i, a), node(i, b)], Axis::U, us[i], (us[i], vs[a]), (us[i], vs[b]));
++                    e.uses[0].iso.as_mut().unwrap().at = line;
++                    e.uses[0].image = Some([Point2::new(line, ev[a]), Point2::new(line, ev[b])]);
++                    edges.push((Axis::U, us[i], (vs[j], vs[j + 1]), e));
++                }
++            }
++            // One enclosure a vertex: the hull of all its edges read there (`RVLOOSE` leaves
++            // each edge its own).
++            let mut tall: BTreeMap<VertexKey, [[f64; 2]; 2]> = BTreeMap::new();
++            if std::env::var("RVTALL").is_ok() {
++                for (_, _, _, e) in &edges { for v in e.ends {
++                    let mut one = || if r() < 0.5 { 0.0 } else { 3.0 * e0 * r() };
++                    let four = [[one(), one()], [one(), one()]];
++                    tall.entry(v).or_insert(four);
++                } }
++            }
++            if std::env::var("RVLOOSE").is_err() {
++                let mut at_v: BTreeMap<VertexKey, [(f64, f64); 2]> = BTreeMap::new();
++                for (_, _, _, e) in &edges {
++                    for (v, p) in e.ends.into_iter().zip(e.uses[0].image.unwrap()) {
++                        // round the turn, `us[nu]` is `us[0]`
++                        let back = round && mid(p.x) > us[nu] - 0.5 * (us[nu] - us[nu - 1]);
++                        let x = if back { wrap_by(p.x, -1.0) } else { p.x };
++                        let h = at_v.entry(v).or_insert([span_of(x), span_of(p.y)]);
++                        for (h, x) in h.iter_mut().zip([x, p.y]) { *h = (h.0.min(certified_lo(x)), h.1.max(certified_hi(x))); }
++                    }
++                }
++                for (_, _, _, e) in &mut edges {
++                    let ends = e.ends;
++                    for (v, p) in ends.into_iter().zip(e.uses[0].image.as_mut().unwrap()) {
++                        let back = round && mid(p.x) > us[nu] - 0.5 * (us[nu] - us[nu - 1]);
++                        let [u, w] = at_v[&v].map(|(a, z)| Interval::from_bounds(a, z));
++                        // `RVTALL`: the joint's box reaches past its lines, the same for all its edges
++                        let (u, w) = if let Some(&[[a, z], [c, d]]) = tall.get(&v) {
++                            (Interval::from_bounds(certified_lo(u) - a, certified_hi(u) + z), Interval::from_bounds(certified_lo(w) - c, certified_hi(w) + d))
++                        } else { (u, w) };
++                        *p = Point2::new(if back { wrap_by(u, 1.0) } else { u }, w);
++                    }
++                }
++            }
++            let mut b = staircase(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]);
++            b.edges = edges.iter().map(|e| e.3.clone()).collect();
++            let hull = |k: usize| {
++                let of = |p: &Point2<Interval>| if k == 0 { p.x } else { p.y };
++                let ps: Vec<Interval> = b.edges.iter().flat_map(|e| e.uses[0].image.unwrap()).map(|p| of(&p)).collect();
++                (ps.iter().map(|p| certified_lo(*p)).fold(f64::INFINITY, f64::min), ps.iter().map(|p| certified_hi(*p)).fold(f64::NEG_INFINITY, f64::max))
++            };
++            let mut extent = [hull(0), hull(1)];
++            let goes_round = round && (0..nv).any(|j| (0..nu).all(|i| is(i as isize, j as isize))) || round && is(0, 0) | (0..nv as isize).any(|j| is(0, j) && is(-1, j));
++            if goes_round { extent[0] = (us[0].min(extent[0].0), (us[0] + 6.3).max(extent[0].1)); }
++            b.extent = Some(extent);
++            for i in 0..=nu { for j in 0..=nv { b.vertices.insert(vertex(node(i, j)), surface.eval(iv0(us[i]), iv0(vs[j]))); } }
++            let b = b.with_tier_3_read();
++            // the cell
++            let shift = |k: usize| k == 0 || on_torus;
++            let pick = |k: usize, r: &mut dyn FnMut() -> f64| {
++                let (t, e) = if k == 0 { (&us, &eu) } else { (&vs, &ev) };
++                let mut one = || {
++                    let i = (r() * t.len() as f64) as usize;
++                    let x = match (r() * 7.0) as usize {
++                        0 => t[i], 1 => certified_lo(e[i]), 2 => certified_hi(e[i]),
++                        3 => certified_lo(e[i]) + (certified_hi(e[i]) - certified_lo(e[i])) * r(),
++                        4 => t[i] + (r() - 0.5) * 0.2, 5 if tall_on => t[i] + (r() - 0.5) * 6.0 * e0, 5 => t[i] + (r() - 0.5) * 6.0,
++                        _ => (r() * 8.0 * 8.0).round() / 8.0,
++                    };
++                    x
++                };
++                let (a, b) = (one(), one());
++                let (mut a, mut b) = if a < b { (a, b) } else { (b, a) };
++                if k == 0 && r() < 0.15 { let w = full_turn(); (a, b) = w; }
++                if shift(k) {
++                    b = b.min(a + full_turn().1);
++                    let n = [0.0, 0.0, 1.0, -1.0][(r() * 4.0) as usize];
++                    a += n * TURN; b += n * TURN;
++                }
++                (a, b)
++            };
++            let cell = (pick(0, &mut r), pick(1, &mut r));
++            if cell.0.1 <= cell.0.0 || cell.1.1 <= cell.1.0 { continue; }
++            let turns = |k: usize| -> Vec<f64> { if shift(k) { (-3..=3).map(|n| f64::from(n) * TURN).collect() } else { vec![0.0] } };
++            let meets = |(a, z): (f64, f64), (lo, hi): (f64, f64), k: usize| turns(k).iter().any(|t| a + t <= hi + 3.0 * e0 && lo - 3.0 * e0 <= z + t);
++            let extra = r();
++            let walls: Vec<usize> = (0..edges.len()).filter(|&i| {
++                let (held, at, along, _) = &edges[i];
++                let (u, v) = if *held == Axis::U { ((*at, *at), *along) } else { (*along, (*at, *at)) };
++                meets(u, cell.0, 0) && meets(v, cell.1, 1) || r() < extra
++            }).collect();
++            // An edge that is no line of the chart, away from the cell: the same place, unread.
++            let some = if on_torus { 0.0 } else { [0.0, 0.0, 0.3, 1.0][(r() * 4.0) as usize] };
++            let mut b = b;
++            if !on_torus {
++                for (i, (held, at, (lo, hi), _)) in edges.iter().enumerate() {
++                    let c = if *held == Axis::U { Curve3::line(surface.eval(iv0(*at), iv0(0.0)), geom_core::UnitVec3::exact_z()) }
++                        else { Curve3::circle(origin() + Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)) * iv0(*at), ez(), geom_core::Size::fixture(iv0(1.0)), ex()) };
++                    b.edges[i].arc = Some(RunEdge::new(c, (iv0(*lo), iv0(*hi))));
++                    if !walls.contains(&i) && r() < some { b.edges[i].uses[0].iso = None; }
++                }
++            }
++            let near: Vec<usize> = walls.iter().copied().filter(|_| r() < 0.4).collect();
++            let vertices: Vec<VertexKey> = near.iter().flat_map(|&i| b.edges[i].ends).collect::<Set<_>>().into_iter().collect();
++            let local = Local { edges: walls.clone(), vertices: vertices.clone() };
++            let p = Piece { face: face(1), surface: &surface, whole: false, boundary: &b, u: cell.0, v: cell.1, local: &local, toward: None, ball: Ball::holding(origin(), origin()) };
++            let rect = match present_chart(&p, &near, &vertices, band()) {
++                Ok(Presentation::Vacuous) => { empty += 1; None }
++                Ok(Presentation::Of(p)) if matches!(p.map, Map::Chart) => { read += 1; Some((p.x, p.y)) }
++                _ => { refused += 1; continue; }
++            };
++            // the oracle: boxes between every value that matters
++            let cuts = |k: usize, t: &[f64], (lo, hi): (f64, f64), got: Option<(f64, f64)>| -> Vec<(f64, f64)> {
++                let mut c: Vec<f64> = t.iter().copied().chain(got.into_iter().flat_map(|(a, b)| [a, b])).flat_map(|x| turns(k).into_iter().map(move |n| x + n)).filter(|x| lo < *x && *x < hi).chain([lo, hi]).collect();
++                c.sort_by(f64::total_cmp);
++                c.windows(2).map(|w| (w[0], w[1])).filter(|w| w.1 - w.0 > 1e-13).collect()
++            };
++            let mut worst: Option<(f64, f64, (f64, f64), (f64, f64))> = None;
++            for bu in cuts(0, &us, cell.0, rect.map(|r| r.0)) {
++                for bv in cuts(1, &vs, cell.1, rect.map(|r| r.1)) {
++                    let (mu, mv) = (0.5 * (bu.0 + bu.1), 0.5 * (bv.0 + bv.1));
++                    let find = |t: &[f64], x: f64, k: usize| turns(k).iter().find_map(|n| t.windows(2).position(|w| w[0] + n < x && x < w[1] + n));
++                    let (Some(i), Some(j)) = (find(&us, mu, 0), find(&vs, mv, 1)) else { continue };
++                    if !is(i as isize, j as isize) { continue; }
++                    let inside = |x: f64, (a, b): (f64, f64), k: usize| turns(k).iter().any(|n| a + n < x && x < b + n);
++                    if rect.is_some_and(|q| inside(mu, q.0, 0) && inside(mv, q.1, 1)) { continue; }
++                    let (a, z) = (bu.1 - bu.0, bv.1 - bv.0);
++                    let (s, l) = (a.min(z), a.max(z));
++                    if worst.is_none_or(|w| s > w.0) { worst = Some((s, l, bu, bv)); }
++                }
++            }
++            let Some((s, l, bu, bv)) = worst else { held += 1; continue };
++            let k = format!("{} {} {} {}", if rect.is_some() { "clipped" } else { "EMPTY" }, if round { "round" } else { "open" }, if s > 4.1 * e0 { "WIDE" } else if s > 1e-14 && l > 5.0 * e0 { "thin strip" } else { "in a joint" }, if on_torus { "torus" } else { "cylinder" });
++            let show = |x: Interval| (certified_lo(x), certified_hi(x));
++            let d = format!("drops {bu:?} x {bv:?}; cell {cell:?} read {rect:?} walls {walls:?} near {near:?} extent {:?} lines {:?}", b.extent, edges.iter().map(|e| (format!("{:?}{}", e.0, e.1), e.2, e.3.uses[0].iso.map(|i| show(i.at)), e.3.uses[0].image.map(|p| p.map(|p| if e.0 == Axis::U { show(p.y) } else { show(p.x) })))).collect::<Vec<_>>());
++            let e = bad.entry(k).or_insert((0, d.clone()));
++            e.0 += 1;
++            if d.len() < e.1.len() { e.1 = d; }
++        }
++        println!("RVI read {read} empty {empty} refused {refused} holding all {held}");
++        for (k, (n, d)) in &bad { println!("DROP {n} {k}\n   {d}"); }
++    }
++    /// A refused cell cut at the bounds of the face's values in it, then halved.
++    fn rv_walk(f: &Fz, cell: ChartRect, halves: usize, count: &mut usize, ask: &dyn Fn(ChartRect) -> (Outcome, bool), stuck: &mut Vec<ChartRect>) -> bool {
++        *count += 1;
++        let (got, ran) = ask(cell);
++        if !ran || matches!(got, Outcome::Certified { .. }) { return true; }
++        if *count > 4000 { stuck.push(cell); return false; }
++        let cut = f.enc.iter().flat_map(|e| [(0, certified_lo(e[0])), (0, certified_hi(e[0])), (1, certified_lo(e[1])), (1, certified_hi(e[1]))])
++            .find(|&(k, x)| { let (a, b) = if k == 0 { cell.0 } else { cell.1 }; a < x && x < b });
++        let (k, x, left) = match cut {
++            Some((k, x)) => (k, x, halves),
++            None if halves == 0 => { stuck.push(cell); return false; }
++            None => {
++                let k = usize::from(cell.1.1 - cell.1.0 > cell.0.1 - cell.0.0);
++                let (a, b) = if k == 0 { cell.0 } else { cell.1 };
++                (k, 0.5 * (a + b), halves - 1)
++            }
++        };
++        let (a, b) = if k == 0 { ((cell.0, cell.1), (cell.0, cell.1)) } else { (cell, cell) };
++        let (mut a, mut b) = (a, b);
++        if k == 0 { a.0.1 = x; b.0.0 = x; } else { a.1.1 = x; b.1.0 = x; }
++        rv_walk(f, a, left, count, ask, stuck) && rv_walk(f, b, left, count, ask, stuck)
++    }
++    fn rv_listed(asked: usize) -> bool {
++        std::env::var("RVL").is_ok_and(|p| std::fs::read_to_string(p).unwrap().lines().any(|l| l == asked.to_string()))
++    }
++
++    /// **A reflex corner whose joint box is taller than the line that ends in it.** The face is all of
++    /// `0 < u < 1`, `0 < v < 1` but for the quadrant `u < 1/2`, `v < 1/2`. The edge on `v = 1/2` is
++    /// stored exact, the corner is enclosed `h` high for both its edges, and the shared edge's line
++    /// `u = 1/2` is `w` wide. The plane meets the wall at `u = 1/2` and at `u = 3/10`, in the face.
++    #[test]
++    fn rv_tall() {
++        let e0 = band().zero();
++        let q = [(0.0, 0.5), (0.5, 0.5), (0.5, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
++        for h in [0.5 * e0, 2.0 * e0, 3.5 * e0, 10.0 * e0] {
++            for (a, z) in [(0.0, 0.0), (1e-3 * e0, 1e-3 * e0), (0.5 * e0, 0.5 * e0), (0.0, e0), (e0, 0.0)] {
++                let line_u = Interval::from_bounds(0.5 - a, 0.5 + z);
++                let mut f = fz_new(&q, &mut |x, ax| if ax == Axis::U && x == 0.5 { line_u } else { iv0(x) }, 0.0);
++                // the corner's one box, read by both its edges
++                f.enc[1] = [line_u, Interval::from_bounds(0.5, 0.5 + h)];
++                for (e, k) in [(0, 1), (1, 0)] { f.b.edges[e].uses[0].image.as_mut().unwrap()[k] = Point2::new(f.enc[1][0], f.enc[1][1]); }
++                let line = f.b.edges[0].uses[0].iso.unwrap().at;
++                let mid_a = iv0(0.4);
++                let plane = geom::Frame::new(cylinder().eval(iv0(0.5), iv0(0.0)), Vec3::new(mid_a.cos(), mid_a.sin(), iv0(0.0)), Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)));
++                let walked = |cell: ChartRect| {
++                    let (mut n, mut stuck) = (0, Vec::new());
++                    let ok = rv_walk(&f, cell, 14, &mut n, &|c| fz_ask_on(&f, c, plane, &[1], None, 0.0), &mut stuck);
++                    println!("RVU h {:.1} u line -{:.3}+{:.3} cell {cell:?}: all certified {ok}, {n} cells, stuck {stuck:?}", h / e0, a / e0, z / e0);
++                };
++                walked(((0.1, 0.5), (0.4, 0.5 + h)));
++                walked(((0.1, 0.5), (0.4, 0.75)));
++                for (bot, top) in [(0.0, 1.0), (0.4, 1.0), (0.6, 1.0), (0.9, 1.0), (0.6, 0.9)] {
++                    for hi in [0.5 - a, 0.5, 0.5 + z, 0.5 + 0.5 * z, 0.75] {
++                        let cell = ((0.1, hi), (0.5 + bot * h, 0.5 + top * h));
++                        let (got, ran) = fz_ask_on(&f, cell, plane, &[1], None, 0.0);
++                        let shown = {
++                            let s = cylinder();
++                            let la = Local { edges: vec![0, 1], vertices: vec![vertex(2)] };
++                            let p = Piece { face: face(1), surface: &s, whole: false, boundary: &f.b, u: cell.0, v: cell.1, local: &la, toward: None, ball: Ball::holding(origin(), origin()) };
++                            match present_chart(&p, &[1], &[vertex(2)], band()) { Ok(Presentation::Vacuous) => "Vacuous".to_string(), Ok(Presentation::Of(p)) => format!("Of {:?} {:?} {:?}", p.x, p.y, p.zero), Err(e) => format!("{e:?}"), _ => "other".to_string() }
++                        };
++                        println!("RVT h {:.1} u line -{:.3}+{:.3} (v line {:e}) cell to {hi} v {bot}..{top}: ran {ran} {} | {shown}", h / e0, a / e0, z / e0, certified_hi(line) - certified_lo(line), format!("{got:?}").chars().take(40).collect::<String>());
++                    }
++                }
++            }
++        }
++    }
+     #[cfg(test)]
+     mod closed_line_rows;
+     #[cfg(test)]
+diff --git a/crates/topo/src/injective/joint.rs b/crates/topo/src/injective/joint.rs
+index 670dbadec56..4d84b26cbf8 100644
+--- a/crates/topo/src/injective/joint.rs
++++ b/crates/topo/src/injective/joint.rs
+@@ -118,7 +118,7 @@ impl Behind {
+                 certified_hi(at) <= certified_lo(line)
+             }
+         };
+-        let clear = facing.iter().all(|&(s, at)| s != side.far() || past(at));
++        let clear = std::env::var("RVMUT").is_ok_and(|m| m == "1") || facing.iter().all(|&(s, at)| s != side.far() || past(at));
+         (!cuts || clear).then_some(Self { side, line })
+     }
+ 
