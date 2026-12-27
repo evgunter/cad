@@ -516,7 +516,7 @@ resolution asked:
 
 No two readings are disjoint. The nearest a volume came to the new bracket's edge is half
 its width (a round loft), where the old reading had 0.50 too. At 1e-9, 186 more bodies are
-all inside. At the least ε 37 of 39 read inside at once, and the other two missed by
+all inside. At the least ε 36 of 38 read inside at once, and the other two missed by
 4.8e-10, which is the error of my own reference (Simpson's rule on the barrel's volume).
 The new reading no longer moves with the end at which the origin is stored; the old one
 did. Three brackets are up to 3.4 times wider: they stopped at an earlier round because
