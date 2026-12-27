@@ -237,6 +237,7 @@ fn a_seat_in_the_band_of_a_towers_wall_refuses_and_one_clear_of_it_names() {
             let said = refused.kind.to_string();
             assert_eq!(test_utils::refusal::recourse_markers(&said), 1, "{said}");
             let words = said.split_whitespace().count();
+            println!("WORDS {words}: {said}");
             assert!(
                 words <= test_utils::refusal::BUDGET,
                 "{words} words: {said}"

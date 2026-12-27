@@ -631,6 +631,9 @@ fn every_node_refusal_renders_within_the_budget() {
         .into_iter()
         .map(|(name, kind)| (name, as_the_viewer_shows_it(kind)))
         .collect();
+    for (n, t) in rows.iter().filter(|(n, _)| n.contains("Unread(InBand)")) {
+        println!("WORDS {n} {}: {t}", t.split_whitespace().count());
+    }
     let mut problems = over_budget(&rows);
     problems.extend(test_utils::refusal::unclaimed_admissions(
         ADMISSIONS,
