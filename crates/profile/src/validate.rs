@@ -163,12 +163,12 @@
 //! | `Gate::PathJunctionTurn` | sin φ · arm | the shorter of the two legs' arms, each a line's length, an arc's min(radius, chord), or an ellipse arc's min(conjugate semi-diameter at that end, chord) |
 //! | `Gate::CarrierCirclesChord` | the radical foot's mean depth inside both circles, or zero outside them | direct |
 //! | `Gate::ArcApexIdentity` | apex distance | direct |
-//! | `Gate::SegmentGap` | gap between two segments' projections on either one's axis, less their rounding (`geom_core::one_line`) | direct |
-//! | `Gate::CircleFootPastSegment` | min(t, L−t) at the foot of a circle's centre on a line, plus its rounding | direct |
+//! | `Gate::SegmentGap` | gap between two segments' projections on either one's axis (`geom_core::one_line`) | direct |
+//! | `Gate::CircleFootPastSegment` | min(t, L−t) at the foot of a circle's centre on a line | direct |
 //! | `Gate::CircleEndClear` | ‖q − c‖ − r at a segment's end, past its rounding | direct |
 //! | `Gate::CircleExtremePastArc` | chordal defect from the apex, at the point of an arc's circle nearest or farthest from another carrier, plus its rounding | ×1/cos(θ/4) near full arcs |
 //! | `Gate::SegmentsMeet` / `Gate::SegmentsMeetHow` | none: the pair's question, and how it meets where it does | — |
-//! | `Gate::CollinearOverlap` | overlap length along the host's axis, less and plus its rounding (`geom_core::one_line`) | direct |
+//! | `Gate::CollinearOverlap` | overlap length along the host's axis (`geom_core::one_line`) | direct |
 //! | `Gate::ContactAtSharedVertex` | contact-to-vertex distance | direct |
 //! | `Gate::PointInLoop` | none: the rays' question, a yes inside | — |
 //! | `Gate::RaySide` | ⟂ distance to ray line | direct |

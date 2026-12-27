@@ -70,7 +70,7 @@ fn skin(spans: usize, out: f64) -> Curve3<f64> {
 fn line(from: [f64; 2], to: [f64; 2]) -> (Curve3<f64>, (f64, f64)) {
     let d = Vec3::new(to[0] - from[0], to[1] - from[1], 0.0);
     let len = d.norm();
-    let dir = UnitVec3::held(d * (1.0 / len));
+    let dir = UnitVec3::along(d);
     (
         Curve3::line(Point3::new(from[0], from[1], 0.0), dir),
         (0.0, len),

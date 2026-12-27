@@ -2,10 +2,12 @@
 id: a-tangent-contact-verified-at-both-ends-of-its-run-parts-every-leaf
 kind: issue
 title: A tangent contact verified at both ends of its run keeps both tables' verdicts, so a box parts from its members with nothing open
-status: open
+status: closed
 opened: 2026-12-26
 priority: P1
 cost: E
+closed: 2026-12-26
+pr: 11756
 ---
 
 
@@ -37,3 +39,12 @@ earlier, on `an-arcs-overlap-read-from-the-edges-own-start-is-open-over-a-box`.
 The probe is `probe_n5s` on `boxfinish/probe-n5`, never to be merged.
 
 **Closes when** the two records above are equal, with a row that holds it.
+
+## Closed (2026-12-26)
+
+Where the two ends answer alike and record the same verdicts, the near one is dropped
+(`at_both_ends`, ledger F99), so the box holds the one table that each member holds. Where they
+answer alike and record apart both stay, as before: two refusals in band can, and a member then
+records either.
+
+Row: `sweep` `a_prism_touching_a_block_records_over_a_box_as_its_members_do`.
