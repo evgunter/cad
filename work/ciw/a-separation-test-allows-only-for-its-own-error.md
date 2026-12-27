@@ -36,6 +36,15 @@ the allowance to it. The tests that grant a certificate (`Separation`,
 of ε a pair" is a reading of the docs and no derivation. A test whose error
 cannot be derived keeps today's allowance and gets a row.
 
+**An error that is a solved place's reach** needs more than
+`DistanceFloor::less`. A floor held in `T` that is short and past the band's
+zero is told as final (`OpenSign::of_a_short_floor`), and one with a reach taken
+off can rise on a smaller box. No caller builds one today: every reader of
+`ShortFloor::escalate_past_zero` holds an `f64` bound, which is never final. The
+one floor in `T`, `within_band`'s, is an `f64` lifted to a point, and its
+"not shown" is dropped. The first test that takes a reach off brings a door that
+says so (PR 11677).
+
 **Not in it**: `part_no_deeper` and `reach_not_across`, which are not of
 this shape (the log says why), and the choice of which pairs to look at,
 where a wide pad costs only time.

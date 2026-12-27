@@ -2,8 +2,9 @@
 id: a-touch-decided-by-its-identity-leaves-another-record-than-one-decided-by-its-bound
 kind: issue
 title: A touch decided by its identity leaves another record than one decided by its bound, so a leaf parts from its nominal at a tangent edge
-status: open
+status: closed
 opened: 2026-12-26
+closed: 2026-12-26
 priority: P1
 cost: M
 refs: [a-contact-reads-mixed-by-how-its-cover-was-cut]
@@ -36,16 +37,14 @@ turning on which factor decided it, along a cone's ruling.
 **Done when** the document certifies at ± 1e-3 with a row, and no touch that is
 decided leaves the way it was on the record.
 
-## What is done, and what is left (2026-12-26)
+## Closed (2026-12-26)
 
 **No touch leaves the way it was decided on the record.** A touch is one question
 whose record is its answer (`contact.rs` `touch`), and the weighing of a fold's arm
-leaves its record with the rest. A round typed as a fillet certifies at ± 1 mm
-(`crates/editor-core/tests/a_corner_rounded_to_a_tolerance_certifies_over_its_box.rs`).
+leaves its record with the rest.
 
-**The document measured above does not certify at ± 1e-3 yet**, and does not reach
-its touches there: from ± 1e-5 up the extrude refuses its arc's edge on
-`CertifyRead::MappedSource`. The arc's sweep is read from a chord whose length is
-rooted beside components with a decided side, so the edge's reading holds
-`|r| − r`. PR 11301 reads the split on that side, and closes this row with a row
-that holds the document.
+**The document certifies whole at ± 1e-3**, by
+`crates/editor-core/tests/a_tangent_arc_whose_radius_has_a_tolerance_builds_over_its_box.rs`.
+Its arc's split is read on the side its end was decided on
+(`profile`'s `sugar::split_half_tan_on_side`), without which the extrude refuses the
+arc's edge on `CertifyRead::MappedSource` from ± 1e-5 up.
