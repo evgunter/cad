@@ -874,8 +874,8 @@ which is what actually moves the number.
 | curve_pair/walk.rs (`crosses`, read by a meeting's kind) | PairWalkRead::Crosses | `g − 2K·r`, the sine between two curves at an in-band pair less twice what they turn over `r = 4(σ + e)/g`, the stretch on which they leave the band; a proof's inequality on a pure number (`k_stats::prove`), so no lever: definite Positive is a crossing, anything else leaves the meeting undecided | – | OK |
 | curve_pair/pose.rs (`same_way`) | EdgePairPose::TouchAlike | `d̂ₐ·d̂ᵦ`, the directions of two conics at their touch, proved on its sign (`k_stats::prove`): a cosine that is `±1` there, so no length and no lever; not proved, over a box, the meeting is undecided | – | OK |
 | curve_pair/parted.rs (`RunsBeside::parted`), curve_pair/pose.rs (`coplanar_circles`) | EdgePairPose::Parted | `d − e`, metres: a lower bound on how far a conic stands off the other at the end proposed for its arc about a touch (for two circles, the farthest that it gets), less the band's escalation, proved on its sign (`k_stats::proved`); not proved, the meeting is undecided | – | OK |
-| curve_pair/polish.rs (`Along::beside`, read by a meeting's spread) | PolishRead::Placed | `g² − K·ρ·g − 2·G·K`, `g` the sine between two curves at a pair, `K·ρ` what they turn over the box about it and `G·K` its gap against their curvature; a proof's inequality on a pure number (`k_stats::prove`), so no lever: definite Positive places the closest pair within `√2·σ_w·g` over it, zero or Negative places none and refuses, and undecided escalates | – | OK |
-| curve_pair/walk.rs (`own_meeting`) | PolishRead::Closed | `√2·K·off²/g`, how far one step from a meeting's pair can stand from a member's own, `K` the two curves' summed curvature, `off` how far the member's can lie and `g` the sine between them: Zero takes the step's place, in band it escalates, and past the band no place is given | m | OK |
+| curve_pair/polish.rs (`Along::beside`, read by a meeting's spread) | PolishRead::Placed | `g² − K·ρ·g − 2·G·K`, `g` the sine between two curves at a pair, `K·ρ` what they turn over the box about it and `G·K` its gap against their curvature; a proof's inequality on a pure number (`k_stats::prove`), so no lever: definite Positive places the closest pair within `√2·σ_w·g` over it, zero or Negative places none and refuses, and undecided escalates; read by `own_meeting` its verdict is off the log (F102) | – | OK |
+| curve_pair/walk.rs (`own_meeting`) | PolishRead::Closed | `√2·K·off²/g`, how far one step from a meeting's pair can stand from a member's own, `K` the two curves' summed curvature, `off` how far the member's can lie and `g` the sine between them: Zero takes the step's place, and in band it escalates. It bounds that distance from above alone, so past the band, or with no closest pair placed (the region's own reach then), it straddles with nothing at all and the place is left open. Verdicts off the log (F102) | m | OK |
 | curve_pair/pose.rs (`spread_held`; read by a coplanar touch, a touch of the other's plane and the walk's undecided meetings) | EdgePairPose::TouchSpread | how far apart two readings of one meeting's point can lie along its carriers: Zero keeps it, in band it escalates, and past the band it refuses; with no such bound at all the refusal is `PolishRead::Placed`'s | m | OK |
 | curve_pair/walk.rs (`curvature_near`) | PairWalkRead::SpeedNear | `(v/2)² − A·reach`, half the speed at a parameter less what it can change by over the parameters `2·reach/v` either side, times that half: metres squared per unit of parameter squared; a proof's inequality read by its sign alone (`k_stats::proved`), so no lever: definite Positive bounds the curvature there, and the smaller of this bound and the least speed's stands; with neither, the whole carrier's bound | – | OK |
 | curve_pair/span.rs (`Span::read`, `Span::place`) | curve_pair_span_on / curve_pair_span_within / curve_pair_span_at / curve_pair_span_restarted | the reader door's questions: whether a point is on a span (`curve_pair_span_on`) and whether it is past the span (`curve_pair_span_within`), Zero no, Positive yes; `curve_pair_span_at` which end it is at (Negative the start, Positive the stop, Zero neither), and `curve_pair_span_restarted` where the parameter is a restart's; `DoorRead::Unanswered` where the question is refused on a walk that cannot run; no margin, the chords', the sides' and the carrier's rows are the attempt's | — | OK |
@@ -3508,6 +3508,33 @@ Flagged, NOT fixed here (dispositions):
 
   **Kind: answer.** Which solid holds the point is the answer, logged once;
   what a solid left undecided is handed on where the answer rests on it.
+
+- **F102** (added by BOXFINISH, for PR 11671's escape) where each member's own
+  meeting of two curves can be, in `geom-brep/src/curve_pair.rs`
+  `own_meeting`: `PolishRead::Placed`, `PolishRead::Closed` and
+  `PairWalkRead::SpeedNear`. Every row keeps its own dimension.
+  - What keeps them off the log: **they are a box's alone**. A point scalar
+    has the meeting that it found and proves nothing. Logged, they part every
+    leaf that reads such a place from its witness, at zero width too.
+  - What they choose is the place that a reader asks a face at, and that
+    place encloses every member's own meeting to within the zero. A caller
+    takes the place and reads nothing else off them.
+  - What the caller builds from is the face's answer there, which it logs in
+    both lanes. So where a member's face, asked at the place that the member
+    found, answers otherwise, its record says so.
+  - Where no such place is proved, an escalation says so and is forwarded, so
+    the box is left open and nothing is taken for an answer.
+
+  **Carried as `k_stats::unlogged_but_escalations("F102", ..)`**. Not a
+  `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Rows:
+  `geom-brep` `curve_pair::own_meeting_rows`:
+  `a_step_not_shown_to_close_gives_no_place` and
+  `beside_a_tangency_no_place_is_given`; `topo` `census::point::line_rows`:
+  `a_box_answers_for_every_place_an_edge_crosses_the_line`; `editor-core`
+  `a_touch_beside_a_glued_ruling_certifies_interval`.
+
+  **Kind: search.** Where to ask is chosen off the log, and what is answered
+  there is on it.
 
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a

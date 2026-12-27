@@ -669,7 +669,7 @@ pub(super) fn edge_on_tangent_line<T: geom_brep::ScalarLanes>(
     errors: &mut PairFindings,
 ) -> Option<Read> {
     use crate::tangent_line::{LocusMeetings, span_on_locus, window};
-    use geom_brep::curve_pair::Span;
+    use geom_brep::curve_pair::{Span, own_meeting};
     let line = crate::tangent_line::at_rest(body, [wall, face], band)?;
     let surface = body.face(face)?.surface().ok()?;
     let span = curved::edge_span(body, edge, band)?;
@@ -688,7 +688,13 @@ pub(super) fn edge_on_tangent_line<T: geom_brep::ScalarLanes>(
     let reads: Vec<_> = inside
         .into_iter()
         .map(|(_, m)| {
-            let at = own_place(edge, spans, &m, band, &mut unread)?;
+            let at = match own_meeting(spans, &m, band) {
+                Ok(at) => at,
+                Err(open) => {
+                    unread.undecided(open);
+                    return None;
+                }
+            };
             match in_face(body, face, at.1, band, &mut unread) {
                 Some(true) => leaves(&span, at, surface, band, &mut unread),
                 read => read,
@@ -706,33 +712,6 @@ pub(super) fn edge_on_tangent_line<T: geom_brep::ScalarLanes>(
         return Some(Read::Pushed);
     }
     Some(Read::Stale)
-}
-
-/// **Where on `edge` each member's own meeting is**
-/// ([`geom_brep::curve_pair::own_meeting`]), of its meeting `m` with the line
-/// two faces are tangent along. `None`, pushed, where the box leaves it
-/// undecided or gives no one place.
-fn own_place<T: geom::StoresFoot>(
-    edge: EdgeKey,
-    spans: (
-        &geom_brep::curve_pair::Span<'_, T>,
-        &geom_brep::curve_pair::Span<'_, T>,
-    ),
-    m: &geom_brep::curve_pair::Meeting<T>,
-    band: Band,
-    errors: &mut PairFindings,
-) -> Option<(T, Point3<T>)> {
-    let own = geom_brep::curve_pair::own_meeting(spans, m, band);
-    if let Ok(None) = own {
-        let what = "an edge's meeting with the line two faces are tangent along, placed at no \
-                    one part of the edge over the box";
-        let why = refused(what, crate::contact::ContactReach::Unread);
-        errors.unread(EntityId::Edge(edge), why);
-    }
-    own.unwrap_or_else(|open| {
-        errors.undecided(open);
-        None
-    })
 }
 
 /// Whether the edge of `span` leaves `surface` about its meeting at `t`,
@@ -1219,12 +1198,25 @@ mod line_rows {
         Band::linear(Tol::witness()).unwrap()
     }
 
+    /// What the reading says, and all that it leaves on the record: what a
+    /// certificate compares between a box and its members.
+    #[derive(Debug, PartialEq)]
+    struct Left {
+        read: Option<Read>,
+        verdicts: Vec<(
+            geom_core::Predicate,
+            geom_core::Sign,
+            geom_core::k_stats::Role,
+        )>,
+        open: bool,
+    }
+
     /// What the reading says of the steep rim of a unit wall, `slope` metres
     /// of height a radian, against a wall of radius 2 round it that ends at
     /// the height `top`, and whether it left anything open. The two are
     /// tangent along the ruling at azimuth `0.4 + p`, which the rim crosses
     /// at the height `slope·p`.
-    fn read<T: AtRestPolicy>(p: T, slope: f64, top: f64) -> (Option<Read>, bool) {
+    fn read<T: AtRestPolicy>(p: T, slope: f64, top: f64) -> Left {
         let tol = Tol::witness();
         let (mid, half) = (0.6_f64, 0.3_f64);
         let tilt = slope / 0.2_f64.sin();
@@ -1261,7 +1253,14 @@ mod line_rows {
         let mut errors = PairFindings::of(EntityId::Edge(edge), EntityId::Face(outer));
         let bracket = geom_core::k_stats::Bracket::open();
         let read = edge_on_tangent_line(&body, edge, (inner, outer), band(), &mut errors);
-        (read, !bracket.finish().escalations.is_empty())
+        let record = bracket.finish();
+        Left {
+            read,
+            verdicts: (record.verdicts.iter())
+                .map(|v| (v.predicate, v.sign, v.role))
+                .collect(),
+            open: !record.escalations.is_empty(),
+        }
     }
 
     /// **A box that places the crossing in the face, or out of it, holds no
@@ -1289,19 +1288,19 @@ mod line_rows {
                 -20.0, -1.5, -1.0, -0.5, -0.25, 0.0, 0.25, 0.5, 1.0, 1.5, 20.0,
             ] {
                 let top = at * reach * e;
-                let (over, open) = read(Interval::from_bounds(-half, half), slope, top);
-                let closed = !open && over != Some(Read::Pushed);
+                let over = read(Interval::from_bounds(-half, half), slope, top);
+                let closed = !over.open && over.read != Some(Read::Pushed);
                 let pose = format!("±{half:e}, ±{reach} escalations, the end at {at}");
                 if at.abs() > 1.5 {
                     let inside = if at > 0.0 { Read::Met } else { Read::Stale };
-                    assert!(closed && over == Some(inside), "{pose}: {over:?}");
+                    assert!(closed && over.read == Some(inside), "{pose}: {over:?}");
                 }
                 if !closed {
                     continue;
                 }
                 for m in [-1.0, -0.5, 0.0, 0.5, 1.0] {
                     let member = read::<f64>(m * half, slope, top);
-                    assert_eq!(member, (over, false), "{pose}, the member at {m}");
+                    assert_eq!(member, over, "{pose}, the member at {m}");
                 }
             }
         }

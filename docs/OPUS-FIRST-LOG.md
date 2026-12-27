@@ -98,3 +98,12 @@ Rule 10's lines for single-reviewed units.
   34 that built before it refused after. No row went red. The count of its own
   that found nothing was over the faces of the fast sets, and no body there has
   such a face. The review of PR 11306 met it the same day.
+- **2026-12-27, PR 11671** (BOXFINISH, single). No box that read an edge's
+  touch on a face along a tangent line certified any more: the reading of where
+  each member's touch can be logged six verdicts that `f64` has not, so every
+  leaf parted from its witness. The union of two discs that touch along a ruling
+  had certified before it. No row went red, because the unit's rows compared
+  the answers and what was left open, and never the verdicts. The review did not
+  raise it, nor did the PR's body say that whole records were not compared. The
+  review of PR 11788, which used the same reading at a second place, found it
+  the next day.

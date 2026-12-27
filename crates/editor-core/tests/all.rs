@@ -151,6 +151,8 @@ mod a_tangent_arc_whose_radius_has_a_tolerance_builds_over_its_box;
 mod a_tilted_cut_is_read_through_the_door_interval;
 #[path = "a_tilted_cut_with_a_pocket_parts_nowhere.rs"]
 mod a_tilted_cut_with_a_pocket_parts_nowhere;
+#[path = "a_touch_beside_a_glued_ruling_certifies_interval.rs"]
+mod a_touch_beside_a_glued_ruling_certifies_interval;
 #[path = "a_turned_discs_union_refuses_on_the_widened_copy.rs"]
 mod a_turned_discs_union_refuses_on_the_widened_copy;
 #[path = "a_zero_width_replay_of_the_slowest_witnesses_records_alike_interval.rs"]
