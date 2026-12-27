@@ -8,7 +8,7 @@
 //! loop of a face their closed forms read — a cylinder or torus face
 //! over any region its rims and rulings bound, a cone face over its
 //! boundary's vector area, a sphere face over any loops of circle arcs, a
-//! spheroid face over an iso rectangle of its chart.
+//! spheroid face over any loops of parallels and meridians.
 //! The other is
 //! [`quad`], the certified-quadrature lane — NURBS patches, conic-
 //! trimmed faces, an enclosure with a `pad` rather than an exact
@@ -176,9 +176,10 @@ pub use curved::{
     ClosedSurface, MaterialSign, SeamCover, SeamLoops, boundary_material_sign,
     boundary_material_sign_holding, boundary_material_sign_loops, closed_surface,
     cone_face_contribution, curved_face, curved_face_about, curved_face_holding, curved_face_loops,
-    is_rest_of_torus, iso_rectangle_sides, require_cone_cap, require_iso_rectangle,
-    require_one_chart_branch, seam_loops, sphere_face_at_offset, sphere_offset,
-    sphere_region_cover, sphere_region_material_sign, strip_area, whole_surface,
+    is_rest_of_torus, iso_rectangle_sides, reads_by_quadrature, require_cone_cap,
+    require_iso_rectangle, require_one_chart_branch, seam_loops, sphere_face_at_offset,
+    sphere_offset, sphere_region_cover, sphere_region_material_sign, spheroid_face_rounds,
+    strip_area, whole_surface,
 };
 pub(crate) use curved::{PoleLeft, sphere_pole_left};
 pub use loop_area::{
@@ -555,7 +556,9 @@ pub enum PropsError {
     /// Standing ([`Self::refusal`]): row 2, valid input the kernel has not built: a limit.
     Unimplemented,
     /// A face on an analytic kind that no lane measures at its shape: a
-    /// spheroid's that is no iso rectangle of its chart. The face is valid.
+    /// spheroid's with an edge that is no plane section, or, where no
+    /// certified quadrature is held (a dual's walk), one with an edge that
+    /// is no parallel and no meridian. The face is valid.
     ///
     /// Standing ([`Self::refusal`]): row 2, valid input the kernel has not built: a limit.
     KindUnbuilt {
@@ -884,6 +887,20 @@ pub enum PropsError {
     ///
     /// Standing ([`Self::refusal`]): row 2, valid input the kernel has not built: a limit.
     WallCostly(crate::patch_bound::TooCostly),
+    /// A screw's wall that several loops bound: a cut took a window out of
+    /// it. The wall is measured from its flat section where one loop bounds
+    /// it, and no other lane reads a net of its degree.
+    ///
+    /// Standing ([`Self::refusal`]): row 2, valid input the kernel has not built: a limit.
+    ScrewWallHoled,
+}
+
+impl PropsError {
+    /// What [`Self::ScrewWallHoled`] says, and the way through it names.
+    pub const SCREW_WALL_HOLED: (&'static str, &'static str) = (
+        "a cut left a hole in a screw's wall, and the kernel cannot yet measure such a wall",
+        "Recourse: run the cut on past an end of the screw, so that the hole opens there",
+    );
 }
 
 /// **What a props decision was deciding** — the closed type a refusal's
@@ -999,7 +1016,8 @@ impl PropsError {
             | Self::NotIsoRectangle { .. }
             | Self::NotOneChartBranch { .. }
             | Self::QuadratureUnsupported { .. }
-            | Self::WallCostly(_) => Ok(geom_core::ladder::Refusal::Limit),
+            | Self::WallCostly(_)
+            | Self::ScrewWallHoled => Ok(geom_core::ladder::Refusal::Limit),
             Self::NappeSpanning
             | Self::HolesExceedFace
             | Self::SenseContradicted
@@ -1040,8 +1058,9 @@ impl PropsError {
             Self::KindUnbuilt { kind } => write!(
                 f,
                 "the area and volume of a {} face of this shape are not measured yet; the \
-                 face is valid. A face between two parallels or poles, and between two \
-                 meridians or all the way round, is. {}",
+                 face is valid. A face whose edges all run round the axis or through the \
+                 poles is, and so is one whose edges are any plane sections where no \
+                 derivative is asked. {}",
                 kind.word(),
                 geom_core::NOT_YET_ENDING
             ),
@@ -1158,6 +1177,10 @@ impl PropsError {
             ),
             Self::WallCostly(costly) => {
                 write!(f, "{costly} to measure. Recourse: {}", costly.recourse())
+            }
+            Self::ScrewWallHoled => {
+                let (what, way) = Self::SCREW_WALL_HOLED;
+                write!(f, "{what}. {way}")
             }
             Self::QuadratureUnsupported { what } => write!(
                 f,
