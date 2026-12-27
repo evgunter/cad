@@ -254,6 +254,8 @@ pub(crate) struct SurfaceRecord {
     /// wears it, by more than the run's ε** ([`FileBand::moves`]): a
     /// spline read as an analytic surface, a second record joined into it
     /// ([`crate::one_record`]), or a relation made exact ([`crate::snap`]).
+    /// A join passes the mark on: the record kept is off what the file
+    /// states for the faces it takes wherever the one they wore was.
     /// What such a surface reads at the run's band is import's doing, and
     /// not the file's word.
     pub(crate) healed: bool,
