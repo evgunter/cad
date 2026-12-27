@@ -2258,6 +2258,7 @@ pub use splitting::{
 };
 pub use splitting::{SplitClassifyRead, SplitFaceRead, SplitJoinRead, SplitOrderRead};
 pub use stands::StandsRead;
+pub use star::DividerRead;
 pub use star::{GermOrderRead, StarCutRead};
 pub use tied_vertex::TiedVertexRead;
 pub use torus_region::TorusRegionRead;

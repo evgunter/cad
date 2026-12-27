@@ -492,7 +492,7 @@ fn entered_faces<N: geom_core::Decision, T: Decide>(
                 };
                 crate::star::place(
                     &mut [(body, &mut corner)],
-                    Around::plane(plane.normal.get()),
+                    Around::plane(plane.normal.get().map(geom_core::Real::without_tangent)),
                     band,
                 );
                 // The corner's own pieces, all but the edge after it.

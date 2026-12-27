@@ -900,6 +900,8 @@ which is what actually moves the number.
 | stands.rs (`insides_at`), splitting/finish.rs (`shell_side`), chord_join.rs (`ring_side`) and boolean/fate.rs (`rehome`) | StandsRead::OnShell / StandsRead::InsideShell / SplitFinishRead::ShellSide / ChordJoinRead::RingSide / FateRead::RingSide | the reader door's questions (`geom_core::k_stats::ask`, `asked_bare`): whether a shell's witness lies on any other shell, and where it lies on none, whether it is inside each, Positive yes and Negative no; which side of the splitting plane a shell that no section touches lies on, Positive above, Negative below and Zero in it; and which side of a run, or of a cut, a ring that it does not cross lies on, Positive inside, Negative outside and Zero on it or unplaced; no margin, the readings' own rows are the attempt's | — | OK |
 | boolean/overlap.rs (`any_corner_meets`) | OverlapRead::CornerMeets | the reader door's question (`geom_core::ladder::climb_any`): whether any corner of the other face meets a piece of an edge; no margin, the readings' own rows are the attempt's | — | OK |
 | boolean/overlap.rs (`any_says_they_meet`) | OverlapRead::PartsMeet | the reader door's question (`geom_core::ladder::climb_any`): whether any stretch of one part's outline meets one of the other's, or lies inside the other; no margin, the readings' own rows are the attempt's | — | OK |
+| star/place.rs (`Around::doubts`) | DividerRead::OffLine | how far a divider that the walk chose and an edge, or another divider, stand apart as lines: the norm of their directions' cross at the shorter reach of the two (F100) | m | OK |
+| star/place.rs (`Around::doubts`) | DividerRead::OffFace | how far a divider's tip stands off a face through its point: its slope off the tangent plane at the divider's own reach, and where either bends the slope and half the two bends' difference times the reach squared, at the shortest and the longest reach there (F100) | m | OK |
 | boolean/sectors.rs (`rays_within`) | WithinSectorRead::RayWithin | the reader door's question (`geom_core::ladder::climb_every`): whether a ray lies within every corner it is read against; no margin, the readings' own rows are the attempt's | — | OK |
 | boolean/vtxfac.rs (`partner_side`) | PartnerSideRead::Side / PartnerSideRead::Along / PartnerSideRead::AlongHow | the reader door's question (`geom_core::k_stats::asked`), its answer stating all three: which side of a pierced face a paired vertex's link lies on, Positive outside, Negative inside, Zero neither; whether it runs along the face, Negative nowhere, Zero at a bound, Positive so that its side is not read; and how, Positive a curved face, Negative a face on the face, Zero otherwise; no margin, the readings' own rows are the attempt's | — | OK |
 | k_stats.rs (`unanswered`) | geom_core::DoorRead::Unanswered | the reader door's own word that a question ended without an answer and on no margin (a limit, a walk that cannot run), Zero; no margin | — | OK |
@@ -4007,3 +4009,22 @@ Notes (verified honest, kept for the design conversation):
   **Carried as `k_stats::Sealed::dropped_under("F99")`**; the dropped run's K
   samples go with it. Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does
   not move.
+
+- **F100** (added by BOXFINISH's reading of a corner's cut over a box)
+  `topo/src/star/place.rs` `Around::doubts`, under
+  `DividerRead::{OffLine, OffFace}`: whether a divider that the walk chose reads
+  in band of an edge, a face or another divider at its point, so that its corner
+  is cut anew. A cut is in doubt where one such length is in band at every member
+  of the box. One left open by the box's width puts none in doubt.
+  - Logged, it would put on the record what no answer rests on. A divider is no
+    geometry, every place it can stand is a valid cut of the corner, and the side
+    of it that a reader asks for is on the record there.
+  - Where a length is open by width the walk's cut stays, so a reader that asks
+    that side finds it open too, and the box is split.
+
+  **Kind: search.** It steers where a corner is cut, and whatever is read of the
+  cut is decided by itself.
+
+  **Carried as `k_stats::unlogged("F100", ..)`**, one scope a divider; its K
+  samples reach the sink under their own names. Not a `decide_flagged` site;
+  `LEDGER_FLAGGED_SITES` does not move.

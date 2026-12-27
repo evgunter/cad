@@ -623,7 +623,7 @@ pub(super) fn build_sectors<T: crate::props::AtRestPolicy>(
     operand: Operand,
     vertex: VertexKey,
     tips: &SlitTips,
-    (pierced, datums): (&Around, &[Datum<T>]),
+    (pierced, datums): (&Around<T::Value>, &[Datum<T>]),
     partners: Option<&dyn Fn(FaceKey) -> PartnerGlue<T>>,
     band: Band,
 ) -> Result<Vec<BoolSector<T>>, BooleanError> {

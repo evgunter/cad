@@ -267,7 +267,7 @@ impl<T: Decide> Sector<T> {
         &self,
         end: Vec3<T>,
         start: Vec3<T>,
-        around: &Around,
+        around: &Around<f64>,
         band: Band,
     ) -> Option<Vec<Vec3<T>>> {
         let reach = self.seam.length().middle()?;
@@ -512,10 +512,15 @@ impl<T: Decide> Star<T> {
 
     /// The corners with a divider in doubt ([`Around::doubts`]), as
     /// [`Self::dividers`] names them.
-    pub(super) fn doubted(&self, around: &Around, band: Band) -> Vec<usize> {
+    pub(super) fn doubted(&self, around: &Around<T::Value>, band: Band) -> Vec<usize> {
         let doubts = |(corner, bound): (usize, &Bound<T>)| match bound.leaves {
             Leaves::Divider(d) => around
-                .doubts(bound.dir.get(), d.section, d.seam, band)
+                .doubts(
+                    bound.dir.get().map(Real::without_tangent),
+                    d.section.map(|bend| bend.map(Real::without_tangent)),
+                    d.seam.length().without_tangent(),
+                    band,
+                )
                 .then_some(corner),
             Leaves::Edge(_) => None,
         };
@@ -526,7 +531,12 @@ impl<T: Decide> Star<T> {
 
     /// The corners to cut again: `doubted`, and every divided one whose face
     /// lies along one of `planes`.
-    pub(super) fn cut_again(&self, doubted: &[usize], planes: &[Beside], band: Band) -> Vec<usize> {
+    pub(super) fn cut_again(
+        &self,
+        doubted: &[usize],
+        planes: &[Beside<f64>],
+        band: Band,
+    ) -> Vec<usize> {
         let mut corners: Vec<usize> = self.dividers().map(|(corner, _)| corner).collect();
         corners.dedup();
         corners.retain(|&k| {
@@ -541,7 +551,13 @@ impl<T: Decide> Star<T> {
     /// `around` ([`super::place()`]). A new cut is read as far out as the one
     /// it replaces, which its corner's edges give; how far the face runs is
     /// read along the new cut.
-    pub(super) fn recut(&mut self, body: &Body<T>, around: &Around, again: &[usize], band: Band) {
+    pub(super) fn recut(
+        &mut self,
+        body: &Body<T>,
+        around: &Around<f64>,
+        again: &[usize],
+        band: Band,
+    ) {
         let vertex = self.vertex;
         let n = self.bounds.len();
         let (mut bounds, mut sectors) = (Vec::with_capacity(n), Vec::with_capacity(n));
