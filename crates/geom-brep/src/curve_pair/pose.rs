@@ -68,7 +68,8 @@
 //!   candidates read on both spans. A tilt in its band over the farther
 //!   span escalates.
 //!   **What the router records** is the answers to its questions, Positive
-//!   yes and Zero no, and none of the readings that gave them:
+//!   yes and Zero no, and none of the readings that gave them (of two lines the
+//!   first alone, and then how they lie: "Two lines"):
 //!   - `EdgePairPose::StandsApart`, whether the pair stands apart over every
 //!     place it can meet: yes by the parallel margin or by the gap, no where
 //!     all are short of the band's far edge. Two lines have both twice, once
@@ -97,17 +98,23 @@
 //!   A pair can stand apart and have a definite tilt too, so the tilt does
 //!   not answer for the margins: a box that holds an apart pair and a
 //!   crossing one would record a crossing where a member records apart.
-//! - **Two lines** are read where they lie beside each other, between the
-//!   router's screens and its tilt (`beside`). Their distance is the norm
-//!   of an affine function of the parameter, so its values at the two
-//!   ends of the overlap bound it over the whole of it. They are read along
-//!   the first line, and along the second where the two do not run by the
-//!   first: two lines run where they do along either, so their order chooses
-//!   no answer. Where the overlap
-//!   is definitely positive (`EdgePairPose::Overlap`), those two
+//! - **Two lines** are asked, past the screens, one question: how they lie
+//!   (`EdgePairPose::LinesLie`, `Laid::lie`). Along each other for a length past
+//!   the band, a shared run ([`Pose::Run`]); on one line, with no run shown
+//!   ([`Pose::Coincident`]); or neither, a crossing, no point at all or
+//!   [`Pose::Apart`]. The record holds that answer, which way the two run beside
+//!   the first two, and none of the readings that gave it.
+//!   **Each line is asked how the pair stands along it** (`Laid::stand`), **and
+//!   one that answers speaks for the pair** (`either`): it is left open only
+//!   where neither answers, and which edge comes first chooses nothing.
+//!
+//!   Along one line the two are read where they lie beside each other. Their
+//!   distance is the norm of an affine function of the parameter, so its values
+//!   at the two ends of the overlap bound it over the whole of it. Where the
+//!   overlap is definitely positive (`EdgePairPose::Overlap`), those two
 //!   (`EdgePairPose::Offset`) decide:
 //!   - both zero, the lines are within the zero of each other all along
-//!     it: a shared run, [`Pose::Run`]. The overlap's length was decided
+//!     it: a run. The overlap's length was decided
 //!     past the band, so the run is one and lies inside both spans, and
 //!     its middle, half that length from either end, is not read against
 //!     their ends again: it may stand in the band of them. Past the
@@ -115,14 +122,15 @@
 //!     of it;
 //!   - one zero and the other past the band, they part inside the
 //!     overlap: a crossing, whatever the tilt reads;
-//!   - both past the band, the pair is [`Pose::Apart`] where the
+//!   - both past the band, the pair is apart where the
 //!     offset's part along the middle one's direction stays past it
 //!     (`EdgePairPose::Parallel`), and the tilt's otherwise;
-//!   - one in the gap, the tilt's, and where the tilt poses no crossing
-//!     the pair escalates by that one.
+//!   - one in the gap, the tilt's. Where the tilt poses no crossing, two that
+//!     are one line over both whole spans are so whatever that offset read, and
+//!     any others are left open by it.
 //!
 //!   Where the projections meet end to end, their gap on each line zero,
-//!   two lines that are one over both spans are [`Pose::Coincident`], and
+//!   two lines that are one over both spans are one line, and
 //!   elsewhere the farther span's tilt decides. Definite, the crossing is
 //!   offered: a meeting can lie the zero inside an end along its own line
 //!   and the zero across from the other's, so that end can stand `√2`
@@ -130,20 +138,27 @@
 //!   nothing. Not definite, the crossing's place is `1/s²` of a rounding
 //!   off, and none at all for parallel lines, so none is offered: the ends
 //!   answer, and one in the band refuses the pair. An overlap neither
-//!   end to end nor definitely positive goes to the tilt. Crossing, the
-//!   candidate is the first line's point nearest the second. Level, the
-//!   lines are [`Pose::Coincident`] where each whole span lies within the
-//!   zero of the other's line. Else an end of one is past the band of the
+//!   end to end nor definitely positive goes to the tilt. Level, the
+//!   two are one line where each whole span lies within the
+//!   zero of the other's. Else an end of one is past the band of the
 //!   other's line, which it is within the zero of at the overlap's middle:
 //!   the two part, a crossing, whatever the farther span's tilt reads.
-//!   Two that are one can still share a run, or only their ends. Where an
+//!
+//!   **Two that are one line, whose overlap is past the band, are a run**, as
+//!   two that are within the zero at both ends of it are, so a run is one answer
+//!   and has one list of meetings by any road. The rest of one line can still
+//!   share a run, or only their ends. Where an
 //!   end of each has met and they run on from it opposite ways, it is that
 //!   end alone; else it is asked of the overlap's length, along both lines
 //!   (`super::runs_along`), and one that a box or the rounding leaves on
 //!   either side of the escalation refuses.
-//!   **A pose that crosses, or that offers no point, says that no member
-//!   of a box runs** (`Laid::run_left_open`), whichever reading led to it,
-//!   and refuses where one may.
+//!
+//!   **That the two cross, or have no point to offer, says that no member of a
+//!   box runs**. It is asked by itself (`Laid::run_left_open`), ahead of any
+//!   refusal, and the pair is left open where a member may run.
+//!
+//!   **The crossing is the closest pair of the two lines, a point on each**, and
+//!   each edge is asked with its own (`super::Found::read_placed`).
 //! - **A line and a conic.** Crossing, the line crosses the plane once,
 //!   and the candidate is the closest pair polished from there (below).
 //!   Level, the line lies in the plane where it can meet, and there the
@@ -2848,6 +2863,14 @@ impl<T: Decide> Laid<T> {
     /// read at the one edge of the band that parts the pairs. So nothing is
     /// open where along each line one of the three holds of no member, whatever
     /// the others read, and nothing is open at a point scalar.
+    ///
+    /// **It reads the three that [`Self::beside`] reads, and for another answer.**
+    /// That one says a run where every member has all three, along the line it
+    /// asks; this one says none where no member has one of them. Over a box
+    /// neither is the other's no, and the pairs that neither speaks of are the
+    /// ones left open. A box whose every member runs along one line is no longer
+    /// open here, and has been answered so there, by the same margins at the same
+    /// edges.
     ///
     /// Nor is it where the tilt keeps every member from a run: the offset is
     /// affine along the overlap, so the farther of its two ends stands off by at
