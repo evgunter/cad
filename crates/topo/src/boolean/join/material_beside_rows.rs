@@ -270,6 +270,46 @@ fn a_tilt_reads_as_far_out_as_the_line_runs() {
     assert_eq!(read(&body, wall, tilted(tilt), 1e-3), Some(None), "along");
 }
 
+/// **A curved line is read as far out as it reaches, and not as far as it is
+/// long**: from a whole circle's middle no point of it is farther than its
+/// diameter, a third of its length. Red where the arm is the arc's length, at
+/// which the last tilt is past the band.
+#[test]
+fn a_circle_is_read_at_its_diameter_and_not_its_length() {
+    // The cap's rim is the circle of radius `tan ½` about the axis at `z = 1`,
+    // in the block's top.
+    let (cap, _) = crate::test_support_fixtures::cone_cap(0.5, 1.0, Tol::witness());
+    let rims: Vec<_> = cap.edges().map(|(e, _)| cap.edge(e).unwrap()).collect();
+    let rim = rims
+        .iter()
+        .filter_map(|e| e.certified())
+        .find(|curve| matches!(curve.carrier(), geom::Curve3::Circle(_)))
+        .unwrap();
+    let line = LineAt::middle_of(rim);
+    let (diameter, length) = (2.0 * 0.5_f64.tan(), core::f64::consts::TAU * 0.5_f64.tan());
+    assert!((line.extent.length() - diameter).abs() < 1e-12);
+
+    let block = crate::test_support_fixtures::brick::<f64>(
+        (-2.0, 2.0),
+        (-2.0, 2.0),
+        (0.0, 1.0),
+        Tol::witness(),
+    );
+    let faces: Vec<FaceKey> = block.faces().map(|(f, _)| f).collect();
+    let out = Vec3::new(line.at.x, line.at.y, 0.0).normalize();
+    let read = |rise: f64| {
+        // Off the top by `rise` over the diameter.
+        let into = out + Vec3::new(0.0, 0.0, rise / diameter);
+        material_beside((&block, Operand::A), &faces, &line, into, band()).unwrap()
+    };
+    let past = 2.0 * band().escalate();
+    assert!(matches!(read(past), Rung::Answers(Ok(Strict::Out))));
+    assert!(matches!(read(-past), Rung::Answers(Ok(Strict::In))));
+    let in_band = 0.5 * band().escalate();
+    assert!(in_band * length / diameter > band().escalate());
+    assert!(matches!(read(in_band), Rung::InBand(())));
+}
+
 /// **Two sheets that lie on each other as far as they run order nothing**, and
 /// a direction that no third sheet settles is left open: an edge that turns by
 /// less than its faces' own extent decides, and a wall at which two solids lie

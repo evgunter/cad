@@ -64,9 +64,7 @@ fn dome() -> AtRestBody<f64> {
     )
 }
 
-/// Red where one sheet at the circle is asked, or where the sheets are asked
-/// one by one and the direction is taken in the material of any that it goes
-/// into.
+/// Red where a circle that more than one sheet holds is left unread.
 #[test]
 fn a_dome_on_a_rings_apex_circle_builds_in_every_operation() {
     let cylinder = turned(

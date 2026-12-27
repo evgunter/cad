@@ -5772,9 +5772,8 @@ fn sliver_along_a_slit<T: crate::props::AtRestPolicy>(
 /// planar `R` reads so too, its tangent its direction and `R`'s normal its
 /// plane's. `R` crosses no surface of `other` (probing waits for
 /// quiescence), so near the chord it lies in what `other` holds that way
-/// ([`material_beside`]), levered by the chord's extent along its carrier
-/// (exact for a line and a circle), so a long arc reads at its length and a
-/// closed chord, its two ends one point, reads as any other.
+/// ([`material_beside`]), levered by the chord's extent ([`LineAt`]),
+/// so a closed chord, its two ends one point, reads as any other.
 ///
 /// What reads nothing:
 /// - a region flush with a face of `other` or tangent to it along the chord
@@ -5935,7 +5934,7 @@ pub(super) enum Line<'a, T: Real> {
 
 /// **The side of `other` that `face` leaves a line on its boundary to**, as a
 /// rung: `way` across `line`, in the face, from `line`'s midpoint, levered by
-/// its extent along its carrier. A riding edge is read only where the face
+/// its extent. A riding edge is read only where the face
 /// holds it.
 ///
 /// What `other` holds that way is [`material_beside`]'s. A line that nothing of
@@ -6032,7 +6031,9 @@ pub(super) struct LineAt<T: Real> {
     pub at: Point3<T>,
     /// The line's direction there, of any length.
     pub along: Vec3<T>,
-    /// Its extent: how far out what lies beside it is read.
+    /// Its extent, how far out what lies beside it is read: no point of the
+    /// line is farther from another, so past it the line says nothing of
+    /// where a face goes. An arc's length can be many times that.
     pub extent: Lever<T>,
     /// Its two ends.
     pub ends: [Point3<T>; 2],
