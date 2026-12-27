@@ -286,9 +286,10 @@ fn a_run_on_a_moving_plane_reads_as_on_a_still_one() {
 /// crest has no one direction, and none is asked for. Set within the zero it
 /// stays. Set past the band the whole turn leaves at every member, and is read so
 /// where the tilt is as small and in the box to either side of the pose; over a
-/// wide one about it the crest's place is open, and the run may be too.
+/// wide one about it the crest's place is open, and the run may be too. A whole
+/// turn whose middle and ends are in the plane leaves by its crest alone.
 ///
-/// Mutant: the crest never taken for the run's, red.
+/// Mutant: the crest never taken for the run's, red at that turn.
 #[test]
 fn a_box_about_the_parallel_pose_reads_as_its_members_do() {
     let (zero, escalate) = (band().zero(), band().escalate());
@@ -325,6 +326,19 @@ fn a_box_about_the_parallel_pose_reads_as_its_members_do() {
             assert!(
                 matches!(neither, Between::Undecided(Some(_))),
                 "{b}, {run:?}: {neither:?}"
+            );
+        }
+        // A quarter turn past the crest the conic crosses the plane.
+        let crossing = f64::atan2(0.5 * b, 1.0) + core::f64::consts::FRAC_PI_2;
+        let about = (
+            crossing - core::f64::consts::PI,
+            crossing + core::f64::consts::PI,
+        );
+        for tilt in [-0.1, -10.0 * escalate, 10.0 * escalate, 0.1] {
+            assert_eq!(
+                beside(b, tilt, 0.0, about),
+                Between::Leaves,
+                "{b}, {tilt}, by its crest"
             );
         }
         for height in [-2.0 * escalate, 2.0 * escalate] {
