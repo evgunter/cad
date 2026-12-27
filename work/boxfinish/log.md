@@ -8286,3 +8286,14 @@ are inside, now none.
 - **PR 11896's delta is read whole**, no fault. What is left there is its last runs and the body.
 - **An offset corner is chosen by order and not by nearness**: of two crossings of one sense, the one on the start's side of
   the opposite crossing between them. "The nearest" turned three right corners on a torus wrong.
+
+## 2026-12-27 18:32Z — N1's cure measures what is asked, and the least ends 11849's document
+
+- **PR 11871**: taking `disc_loop`'s sign at the bound from below would lose small circles on a large ball. The tilt off the plane is
+  the wrong measure: which way round the ring runs is a length of its own (the centre's distance from the tangent), and needs no reach.
+  So a loss that comes from a lever is a reason to look at the measure before it is accepted.
+- **The link's least** (`boxfinish/a-least-is-off-the-record`): 85 of 480 drawn boxes stay open where main leaves 304, none missed of
+  4,851 members, and PR 11849's document ends: 26 leaves certify, 5 are refused where its own bound is met. The segment's far end is to
+  be read as itself at every scalar.
+- **PR 11907** (f3d6901b730) compiles on main 7c740c4f632 and waits for its author's list of slow pins.
+- **PR 11914**: hosted 14,508 of 14,509; the one red is main's, from PR 11796. Its cause is on the green row, and OVOID is told.
