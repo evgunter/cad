@@ -4,7 +4,7 @@ kind: issue
 title: The side that a spheroid face's loops encode is not read where an edge is aslant
 status: open
 opened: 2026-12-27
-priority: P2
+priority: P1
 cost: M
 ---
 

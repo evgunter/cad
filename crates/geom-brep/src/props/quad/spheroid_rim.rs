@@ -189,34 +189,54 @@ fn clear_of_the_poles(ratio: Interval, whole: Interval, s: Jets) -> Jets {
     area.sub(s.scale(whole)).mul(cos_sq.recip())
 }
 
+/// `ω`'s jets on the panel `[p, q]`: at its middle, and over the whole of
+/// it, with how far the terms left out leave the value there at most.
+fn on_a_panel(
+    ratio: Interval,
+    whole: Interval,
+    (height, sweep): (&Wave, &Wave),
+    (p, q): (f64, f64),
+) -> (Jets, Jets, f64) {
+    let x = geom::bracket_mid((p, q));
+    let h = (pt(q) - pt(x)).mag().max((pt(p) - pt(x)).mag());
+    let node = trig_at((Interval::one(), Interval::zero()), x);
+    let over = rotate(node.0, node.1, spread_cos(h), spread_sin(h));
+    let side = Side::of(height.jet(over).0[0]);
+    let at = |trig| {
+        let (g, left) = side.kernel(ratio, whole, height.jet(trig));
+        let q = sweep.jet(trig);
+        (g.mul(q), (left * q.0[0]).mag())
+    };
+    let ((node, _), (over, left)) = (at(node), at(over));
+    (node, over, left)
+}
+
+/// `∫ω` over a panel, by its terms, and what they miss.
+fn panel(
+    ratio: Interval,
+    whole: Interval,
+    waves: (&Wave, &Wave),
+    (p, q): (f64, f64),
+) -> Option<(Interval, Interval)> {
+    let (node, over, left) = on_a_panel(ratio, whole, waves, (p, q));
+    let x = geom::bracket_mid((p, q));
+    let (ri, le) = (pt(q) - pt(x), pt(p) - pt(x));
+    let (value, rest) = on_a_piece(&node, &over, &moments::<CARRIED>(ri, le));
+    let rest = rest + pt(left) * (ri - le) * Interval::from_bounds(-1.0, 1.0);
+    (rest.is_certified() && value.is_certified()).then_some((value, rest))
+}
+
 /// `∫ω` over `[t0, t1]` along the circle of this height and sweep, by at most
 /// so many panels, which are counted.
 pub(in crate::props) fn integral(
     ratio: Interval,
-    (height, sweep): (&Wave, &Wave),
+    waves: (&Wave, &Wave),
     (t0, t1): (f64, f64),
     settle: f64,
     panels: (usize, &mut usize),
 ) -> Option<Interval> {
     let whole = spheroid_whole_mean(ratio);
-    let base = (Interval::one(), Interval::zero());
-    let piece = |(p, q)| {
-        let x = geom::bracket_mid((p, q));
-        let (ri, le) = (pt(q) - pt(x), pt(p) - pt(x));
-        let h = ri.mag().max(le.mag());
-        let node = trig_at(base, x);
-        let over = rotate(node.0, node.1, spread_cos(h), spread_sin(h));
-        let side = Side::of(height.jet(over).0[0]);
-        let at = |trig| {
-            let (g, left) = side.kernel(ratio, whole, height.jet(trig));
-            let q = sweep.jet(trig);
-            (g.mul(q), (left * q.0[0]).mag())
-        };
-        let ((node, _), (over, left)) = (at(node), at(over));
-        let (value, rest) = on_a_piece(&node, &over, &moments::<CARRIED>(ri, le));
-        let rest = rest + pt(left) * (ri - le) * Interval::from_bounds(-1.0, 1.0);
-        (rest.is_certified() && value.is_certified()).then_some((value, rest))
-    };
+    let piece = |span| panel(ratio, whole, waves, span);
     let halves = |(p, q)| {
         let x = geom::bracket_mid((p, q));
         [(p, x), (x, q)]
@@ -251,9 +271,102 @@ mod tests {
         (wave(pt(d) * ct, -(r * st)), wave(r_sq * ct, pt(d) * r * st))
     }
 
+    /// **A panel's remainder holds what its terms miss**: the integral over
+    /// one panel, clear of the poles and beside one, against the same by
+    /// sixty-four, whose own remainder is nothing. The terms alone miss it,
+    /// by far more than their rounding.
+    ///
+    /// Mutant: the remainder left out.
+    #[test]
+    fn a_panels_remainder_is_what_the_terms_miss() {
+        for (tilt, d, ratio, (p, q)) in [
+            (0.7, 0.3, 0.1, (1.0, 1.6)),
+            (0.7, 0.3, 10.0, (2.6, 3.6)),
+            (0.7, 0.3, 100.0, (2.6, 3.4)),
+            (0.9, 0.5, 0.2, (1.0, 1.8)),
+            (0.9, 0.5, 30.0, (3.0, 3.3)),
+        ] {
+            let (height, sweep) = circle(tilt, d);
+            let read = |span| {
+                let ratio = pt(ratio);
+                panel(ratio, spheroid_whole_mean(ratio), (&height, &sweep), span)
+            };
+            let (value, rest) = read((p, q)).unwrap();
+            let step = (q - p) / 64.0;
+            let fine = (0..64).map(f64::from).fold(pt(0.0), |sum, k| {
+                let (value, rest) = read((p + k * step, p + (k + 1.0) * step)).unwrap();
+                sum + value + rest
+            });
+            let missed = |x: Interval| (fine.lo() - x.hi()).max(x.lo() - fine.hi());
+            let name = format!("{tilt} {d} {ratio}");
+            assert!(missed(value + rest) <= 0.0, "{name}: {value:?} {rest:?}");
+            assert!(
+                missed(value) >= 1e3 * fine.width(),
+                "{name}: {value:?} {fine:?}"
+            );
+        }
+    }
+
+    /// **The jet over a panel holds the jet at every place in it**, the ends
+    /// too: what makes the last coefficient's a bound of the remainder.
+    ///
+    /// Mutant: the panel's jet over half of it, or at its middle.
+    #[test]
+    fn a_panels_jet_holds_every_places() {
+        for (tilt, d, ratio) in [(0.7, 0.3, 0.1), (0.7, 0.3, 100.0), (0.9, 0.5, 10.0)] {
+            let (height, sweep) = circle(tilt, d);
+            let waves = (&height, &sweep);
+            let (ratio, whole) = (pt(ratio), spheroid_whole_mean(pt(ratio)));
+            for k in 0..16 {
+                let (p, q) = (0.4 * f64::from(k), 0.4 * f64::from(k) + 1e-3);
+                let (_, over, _) = on_a_panel(ratio, whole, waves, (p, q));
+                for x in [p, 0.75 * p + 0.25 * q, q] {
+                    let (at, _, _) = on_a_panel(ratio, whole, waves, (x, x));
+                    for (k, (o, a)) in over.0.iter().zip(at.0).enumerate() {
+                        assert!(
+                            o.lo() <= a.hi() && a.lo() <= o.hi(),
+                            "order {k} at {x}: {a:?} outside {o:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// **The series beside a pole is `G`'s but for what it says it leaves
+    /// out**: at sines from where it is first read to the pole, and past
+    /// there to where its argument is a half, it holds the form that divides
+    /// by `1 − s²`, whose digits are fewer.
+    ///
+    /// Mutant: what the series leaves out taken for nothing.
+    #[test]
+    fn the_series_beside_a_pole_holds_the_other_form() {
+        for ratio in [0.01, 0.1, 1.5, 10.0, 100.0] {
+            for sin in [0.3, 0.5, 0.875, 0.99] {
+                let whole = spheroid_whole_mean(pt(ratio));
+                let [near, far] = [true, false].map(|beside_pole| {
+                    let side = Side {
+                        south: false,
+                        beside_pole,
+                    };
+                    side.kernel(pt(ratio), whole, Jets::cst(pt(sin)))
+                });
+                if !near.0.0[0].is_certified() {
+                    continue;
+                }
+                let left = near.1.mag();
+                let gap =
+                    (near.0.0[0].lo() - far.0.0[0].hi()).max(far.0.0[0].lo() - near.0.0[0].hi());
+                assert!(gap <= left, "{ratio} {sin}: {gap:e} past {left:e}");
+            }
+        }
+    }
+
     /// **The integral over a whole circle aslant, against an independent
     /// one**: `W` by its arcsine and its area hyperbolic sine, and the
-    /// integral by mpmath's quadrature at 20 digits, to 100:1 both ways.
+    /// integral by a quadrature at 40 digits
+    /// (`scripts/oracles/spheroid_section_area_mpmath.py`), to 100:1 both
+    /// ways. Each reference is held to its own rounding.
     #[test]
     fn a_circle_aslant_reads_its_integral() {
         for (tilt, d, ratio, want) in [
@@ -284,7 +397,10 @@ mod tests {
             let waves = (&height, &sweep);
             let got = integral(pt(ratio), waves, turn, 1e-14 * size, (400, &mut 0)).unwrap();
             let miss = (got.lo() - want).max(want - got.hi());
-            assert!(miss <= 4e-15 * size, "{tilt} {d} {ratio}: {got:?}, {want}");
+            assert!(
+                miss <= f64::EPSILON * want.abs(),
+                "{tilt} {d} {ratio}: {got:?}, {want}"
+            );
             assert!(got.width() <= 4e-13 * size, "{tilt} {d} {ratio}: {got:?}");
         }
     }

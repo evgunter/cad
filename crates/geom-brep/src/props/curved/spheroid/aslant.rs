@@ -28,7 +28,7 @@ use crate::props::{LoopEdge, PropsError, loops_anchor};
 
 /// The most panels one edge is read by. A whole circle takes some 350 at
 /// 100:1 at worst, and 460 at a million to one.
-// work-bound: cap — an edge that these do not settle is refused by its kind
+// work-bound: cap — an edge that these do not settle is refused, its area not read
 const PANELS: usize = 1024;
 
 /// Weight of one panel, in [`crate::props::quad::KERNEL_QUESTION_WORK`]'s
@@ -196,7 +196,8 @@ impl Stretch<Interval> {
 fn over(ratio: Interval, section: &Section, read: &mut usize) -> Result<Interval, PropsError> {
     let e = &section.carried.edge;
     let unsettled = || PropsError::QuadratureUnsupported {
-        what: "a spheroid's edge whose area integral the panels do not settle",
+        what: "a spheroid face's area, for an edge whose integral the most panels that an edge \
+               is given do not read to its rounding",
     };
     let sweep = section.sweep;
     let widest = size(sweep.at) + size(sweep.cos) + size(sweep.sin);
@@ -291,6 +292,55 @@ mod tests {
     use geom::Curve3;
     use geom_core::test_support::RawEnds as _;
     use geom_core::{Size, Tol, Vec3};
+
+    /// **How far a conic stands off is its farthest point's distance**, from
+    /// below and from above: a section aslant and a parallel, each moved a
+    /// part of the band along the axis, against `|f|/|∇f|` of the spheroid's
+    /// equation `f` at four thousand of its points. The upper side is within
+    /// a twentieth of it, however slender the spheroid.
+    ///
+    /// Mutants: the upper side for the lower; the upper side at the least
+    /// rate that any place has; at the places seen alone.
+    #[test]
+    fn a_conics_distance_is_its_farthest_points() {
+        let axes = [(0.0, 0.0, 1.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)];
+        let [z, x, y] = axes.map(|(x, y, z)| Vec3::new(pt(x), pt(y), pt(z)));
+        for polar in [0.01, 0.1, 1.5, 100.0] {
+            #[allow(clippy::disallowed_methods)]
+            let frame = Frame::new(Point3::origin(), z, x);
+            let radii = geom::SpheroidRadii::fixture(pt(1.0), pt(polar), Tol::witness());
+            let by = Stretch::of(frame, radii);
+            for (tilt, d, off) in [
+                (0.7_f64, 0.3_f64, 5e-10),
+                (1.2, 0.2, 9e-10),
+                (0.0, 0.9, 9e-10),
+            ] {
+                let ((sin, cos), r) = (tilt.sin_cos(), (1.0 - d * d).sqrt());
+                let up = d * cos + off / polar;
+                let image = Image {
+                    c: x * pt(d * sin) + z * pt(up),
+                    p: x * pt(r * cos) - z * pt(r * sin),
+                    q: y * pt(r),
+                };
+                let (nearest, farthest) = by.distance(&image);
+                let most = (0..4096)
+                    .map(|k| {
+                        let (st, ct) = (f64::from(k) * core::f64::consts::TAU / 4096.0).sin_cos();
+                        let (px, py) = (d * sin + r * cos * ct, r * st);
+                        let pz = d * cos - r * sin * ct;
+                        // `f` is 0 before the move, and changes by this.
+                        let f = (2.0 * pz + off / polar) * off / polar;
+                        0.5 * f.abs() / (px * px + py * py + (pz / polar).powi(2)).sqrt()
+                    })
+                    .fold(0.0, f64::max);
+                let name = format!("{polar} {tilt}: [{nearest:e}, {farthest:e}] of {most:e}");
+                let rounding = 1e-15 / f64::min(polar, 1.0);
+                assert!(nearest <= most * (1.0 + 1e-5) + rounding, "{name}");
+                assert!(farthest >= most - rounding, "{name}");
+                assert!(farthest <= most * 1.05 + rounding, "{name}");
+            }
+        }
+    }
 
     /// **An edge whose ends are known to a box holds its integral at every
     /// end in it**: a section aslant of an oblate and a prolate spheroid,

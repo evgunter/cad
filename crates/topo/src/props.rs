@@ -7997,7 +7997,8 @@ pub(crate) fn seam_region<T: Decide>(
 /// ellipses that its closed form reads: [`face_flux_about`] asks its
 /// edges' places besides ([`geom_brep::props::reads_by_quadrature`]), and
 /// [`shell_reference`] reads it about its shell's vertex by either method.
-/// Structural, on the surface and carrier kinds, never a runtime fallback.
+/// Never a runtime fallback: this is structural, on the surface and carrier
+/// kinds, and a spheroid's edges' places are decided before either is run.
 fn takes_quadrature<'a, T: Decide + 'a>(
     surface: &Surface<T>,
     carriers: impl Iterator<Item = &'a geom::Curve3<T>> + Clone,

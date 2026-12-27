@@ -138,8 +138,9 @@ fn a_notched_spheroid_is_measured() {
 /// **A bite with four corners and what it takes add up to the whole**: a
 /// box leaning 0.4 pushed through a ball's side leaves it, and is cut by
 /// it, along the same four arcs aslant, the two faces' shares of the one
-/// spheroid. The volumes add to the ball's, and the skins, each body's area
-/// less its walls, to the whole spheroid's.
+/// spheroid. The volumes add to the whole's, and the areas to the whole's and
+/// twice the walls', which both have. A wall is its ball's part of a plane,
+/// stretched: with `n` that plane's normal, by `√(κ²(1 − n_y²) + n_y²)`.
 ///
 /// Mutant: an edge's part of the area read without its direction.
 #[test]
@@ -148,7 +149,7 @@ fn a_bite_and_what_it_takes_are_the_whole_spheroid() {
     let (left, taken) = (less(&ball(), &bite), common(&ball(), &bite));
     let whole = less(&ball(), &block([5.0, 5.0, 5.0], [6.0, 6.0, 6.0], 0.0));
     for ratio in RATIOS {
-        let ((all, ..), (a, da, _), (b, db, _)) = (
+        let ((all, _, skin), (a, da, area_a), (b, db, area_b)) = (
             measured("whole", &whole, ratio),
             measured("left", &left, ratio),
             measured("taken", &taken, ratio),
@@ -157,5 +158,20 @@ fn a_bite_and_what_it_takes_are_the_whole_spheroid() {
             (a + b - all).abs() <= da + db + 1e-13 * all,
             "{ratio}: {a} ± {da} and {b} ± {db} against {all}"
         );
+        let stretch = |up: f64| (ratio * ratio * (1.0 - up * up) + up * up).sqrt();
+        let (sin, cos) = 0.4_f64.sin_cos();
+        // From the box's near side out to the ball, over a span of the plane
+        // `c` from the centre.
+        let to_the_ball = |c: f64, (lo, hi): (f64, f64)| {
+            let sq = 1.0 - c * c;
+            let disc = |x: f64| 0.5 * (x * (sq - x * x).sqrt() + sq * (x / sq.sqrt()).asin());
+            disc(hi) - disc(lo) - 0.2 * (hi - lo)
+        };
+        let (across, along) = ((-0.3, 0.35), (-0.25, 0.3));
+        let walls = 0.65 * 0.55 * stretch(sin)
+            + (to_the_ball(across.0, along) + to_the_ball(across.1, along)) * stretch(cos)
+            + (to_the_ball(along.0, across) + to_the_ball(along.1, across)) * stretch(0.0);
+        let miss = (area_a + area_b - skin - 2.0 * walls).abs() / (area_a + area_b);
+        assert!(miss <= 1e-11, "{ratio}: the areas are {miss} off");
     }
 }

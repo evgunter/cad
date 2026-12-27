@@ -8,7 +8,7 @@
 //! loop of a face their closed forms read — a cylinder or torus face
 //! over any region its rims and rulings bound, a cone face over its
 //! boundary's vector area, a sphere face over any loops of circle arcs, a
-//! spheroid face over an iso rectangle of its chart.
+//! spheroid face over any loops of parallels and meridians.
 //! The other is
 //! [`quad`], the certified-quadrature lane — NURBS patches, conic-
 //! trimmed faces, an enclosure with a `pad` rather than an exact
@@ -1039,7 +1039,8 @@ impl PropsError {
                 f,
                 "the area and volume of a {} face of this shape are not measured yet; the \
                  face is valid. A face whose edges all run round the axis or through the \
-                 poles is. {}",
+                 poles is, and so is one whose edges are any plane sections where no \
+                 derivative is asked. {}",
                 kind.word(),
                 geom_core::NOT_YET_ENDING
             ),
