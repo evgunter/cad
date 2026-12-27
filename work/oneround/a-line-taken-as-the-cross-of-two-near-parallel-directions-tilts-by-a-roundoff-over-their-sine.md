@@ -85,3 +85,15 @@ normalised in another.
 `axis_distance` and the two-sided pair read the same distance between two lines
 as the cylinders do. The first is over an enclosure's cell and the second has no
 unit directions, so `UnitVec3::cross` does not take them as they stand.
+
+**Quotients by a determinant of directions**, found by a search of `crates/*/src`
+when the planar corner was cured
+(`a-corner-between-two-near-parallel-walls-is-refused-when-its-body-is-turned`),
+and not measured:
+
+- `sweep/src/blend/arms.rs`, `corner_ball`: a ball's centre between three planes.
+- `topo/src/offset_axial.rs`, the crossing of two profile lines: two walls of
+  near one slope.
+- `topo/src/offset_together.rs`, `solve_planar_corner`: the first triple that
+  resolves places the corner, so a fourth plane may be asked against a corner
+  that two near-parallel planes placed, where a wider triple was there.

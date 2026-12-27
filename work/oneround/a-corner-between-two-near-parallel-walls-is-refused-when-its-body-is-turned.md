@@ -2,10 +2,12 @@
 id: a-corner-between-two-near-parallel-walls-is-refused-when-its-body-is-turned
 kind: issue
 title: A shell of a solid with a slightly bent side is refused when it is turned, in words that are not true of it
-status: open
+status: closed
+branch: oneround/planar-corner-solve
 opened: 2026-12-27
 priority: P1
 cost: M
+closed: 2026-12-27
 ---
 
 
@@ -48,14 +50,5 @@ stood off them was divided by the sine too. With the bend's second wall stored
 - A shell refuses, at `EdgeAgreement`. Without that read a shell 1 mm thick has
   its inner ridge 11 mm along the wall from the outer one.
 
-**The same shape elsewhere**, by a search of `crates/*/src` for a quotient by a
-determinant of directions, and not measured:
-
-- `geom-brep/src/intersect.rs`, `plane_plane_section`: its own row,
-  `a-line-taken-as-the-cross-of-two-near-parallel-directions-tilts-by-a-roundoff-over-their-sine`.
-- `sweep/src/blend/arms.rs`, `corner_ball`: a ball's centre between three planes.
-- `topo/src/offset_axial.rs`, the crossing of two profile lines: two walls of
-  near one slope.
-- `topo/src/offset_together.rs` and the draft door both take the first triple
-  that resolves, so a fourth plane is asked against a corner that near-parallel
-  planes placed.
+**The same shape elsewhere** is listed, not measured, in
+`a-line-taken-as-the-cross-of-two-near-parallel-directions-tilts-by-a-roundoff-over-their-sine`.

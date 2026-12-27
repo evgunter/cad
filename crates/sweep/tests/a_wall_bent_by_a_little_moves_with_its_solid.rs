@@ -4,6 +4,8 @@
 //! their sine is `L/(m·ε)` times as loose as what it was read from. A turned
 //! prism rounds its normals, and a square one does not.
 
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 use geom_core::{Band, Point3, RigidMotion, Tol, UnitVec3, Vec3};
 use profile::test_support::bulge_loop;
 use sweep::test_support::{corners, extruded, finished};
@@ -112,7 +114,8 @@ impl Bent {
             .map(|(_, p)| p - origin)
             .filter(|w| {
                 (w.dot(x) / self.long - 0.5).abs() < 0.1
-                    && (w.dot(y) + self.slope() * self.long / 2.0 - inward).abs() < 0.4 * inward.max(1e-3 * self.long)
+                    && (w.dot(y) + self.slope() * self.long / 2.0 - inward).abs()
+                        < 0.4 * inward.max(1e-3 * self.long)
             })
             .map(|w| (w.dot(x) - 0.5 * self.long, w.dot(z)))
             .collect();
@@ -165,8 +168,7 @@ fn a_bent_prism_shells_square_or_turned() {
         let body = bent.body();
         let shelled = topo::shell(&body, t, tol, geom_core::WorkAllowance::ONE)
             .unwrap_or_else(|e| panic!("{bent:?}: {e:?}"));
-        topo::validate_geometric(&shelled.body, tol)
-            .unwrap_or_else(|e| panic!("{bent:?}: {e:?}"));
+        topo::validate_geometric(&shelled.body, tol).unwrap_or_else(|e| panic!("{bent:?}: {e:?}"));
         // Half the cavity's section: a trapezoid from the bent side, moved in
         // by `t` square to itself, up to the far one.
         let slope = bent.slope();

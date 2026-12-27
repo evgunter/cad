@@ -901,9 +901,10 @@ pub enum ReplaceFaceError<T: Real> {
     /// disagrees with a moved surface or carrier by `gap`.** Distinct
     /// from [`ReplaceFaceError::VertexDisagreement`], which is the
     /// per-face door's finding about one corner's candidates. This one
-    /// is the simultaneous door's verification net over every edge the axial door re-derives, and TWO
-    /// meters raise it — one about an endpoint, one about the carrier
-    /// itself:
+    /// is the axial door's verification net over every edge it
+    /// re-derives, and TWO meters raise it — one about an endpoint, one
+    /// about the carrier itself. (The planar door runs an edge through its
+    /// two corners, so it has none to disagree.)
     ///
     /// - `OffsetAxialRead::EdgeAgreement` (`param_on`):
     ///   a moved endpoint, solved independently, read onto the minted
