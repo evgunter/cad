@@ -110,6 +110,14 @@ geom_core::decisions! {
         /// a chord): Zero determines no candidate; in band and apart go on to
         /// the certificate, which does not rest on the answer.
         RecognizedConditioning,
+        /// Whether an edge's printed points fix a plane: the farthest that any
+        /// stands off the line from its start to the farthest,
+        /// read at the file's band. Only apart fixes one.
+        PrintedPlane,
+        /// Whether an edge's printed plane, put through its built start, holds
+        /// its built end: the end's distance off it, read at the run's band.
+        /// Zero keeps the plane; otherwise it is leaned to hold both.
+        PrintedPlaneAtTheEnd,
         /// A recognized kind's certified residual against the file's statement
         /// (a NURBS patch or carrier promoted to an analytic one): Zero promotes.
         RecognizedResidual,
@@ -455,6 +463,44 @@ impl FileBand {
                 },
             )
         })
+    }
+
+    /// **The cylinder a conic sweeps**, stated by the file at `id`: minted
+    /// by the kernel's one door for a cylinder over a conic
+    /// ([`geom::Surface::swept_from_conic`]) on the file's band, which
+    /// decides whether it is stored circular or elliptic and its semi-axes'
+    /// signs. The file may draw the conic anywhere along the wall, so the
+    /// point that its axis is held at is brought into the session box, as a
+    /// stated cylinder's is ([`geom_core::stored_point`]).
+    ///
+    /// # Errors
+    ///
+    /// [`Refusal::LengthUnread`] where the vector runs in the conic's
+    /// plane, as far as the band tells: the swept strip has no width there.
+    pub(crate) fn swept_wall(
+        self,
+        id: u64,
+        conic: &dyn geom::Conic<f64>,
+        along: geom_core::UnitVec3<f64>,
+    ) -> Result<geom::Surface<f64>, crate::StepImportError> {
+        const WHAT: &str = "the narrow half-width of an extruded conic's wall, which must be \
+                            positive: the extrusion runs along the conic's own plane";
+        let mut wall =
+            geom::Surface::swept_from_conic(conic, along, geom_core::SizeRole::Computed, self.band)
+                .map_err(|_| {
+                    let (a, b) = conic.semi_axes();
+                    let lean = conic.axis().dot(along.get()).abs();
+                    self.refused(id, self.length_unread(WHAT, a.min(b) * lean))
+                })?;
+        if let geom::Surface::Cylinder { frame, .. }
+        | geom::Surface::EllipticCylinder { frame, .. } = &mut wall
+        {
+            *frame = frame.with_origin(geom_core::stored_point::of_line(
+                frame.origin(),
+                frame.axis(),
+            ));
+        }
+        Ok(wall)
     }
 
     /// **A torus's radii**, the file's numbers at `id` in metres, minted as the
@@ -884,6 +930,20 @@ impl Refusal {
                 ..
             }
         )
+    }
+
+    /// The distance of such a miss, and what is said of the ε_in that reads
+    /// it as one.
+    pub(crate) fn printed_miss(&self) -> Option<(f64, AgreesAt)> {
+        match *self {
+            Self::EvidenceMiss {
+                miss, agrees_at, ..
+            }
+            | Self::MissInBand {
+                miss, agrees_at, ..
+            } if self.is_printed_miss() => Some((miss, agrees_at)),
+            _ => None,
+        }
     }
 
     /// The ε_in found for a miss, and what it stands before

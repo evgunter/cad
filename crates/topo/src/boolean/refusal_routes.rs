@@ -1653,6 +1653,7 @@ impl AskedReading {
         let which = match on {
             geom::SurfaceKind::Plane => Coincide::EdgeOnPlane,
             geom::SurfaceKind::Cylinder
+            | geom::SurfaceKind::EllipticCylinder
             | geom::SurfaceKind::Cone
             | geom::SurfaceKind::Sphere
             | geom::SurfaceKind::Spheroid
@@ -1760,6 +1761,12 @@ impl AskedReading {
             | SplineFaceRefusal::Unread(_)
             | SplineFaceRefusal::Fault(_) => None,
         }
+    }
+
+    /// Where on an edge its touch with a glued curve is, read in band over a
+    /// box ([`geom_brep::curve_pair::own_meeting`]).
+    pub(super) const fn of_touch_place(diag: Indeterminate) -> Self {
+        Self::on_edge(diag)
     }
 
     /// Two edges' meeting read in band where one is divided: where it lands
@@ -2245,26 +2252,6 @@ impl AskedReading {
             BooleanDecision::SelfCheck(SelfCheck::RingWinding),
             margin.reading(),
         )
-    }
-
-    /// A ring run's corner in band of the run's chord, where the run's
-    /// winding read nothing: the same check. `None` for the family's other
-    /// readings, which refuse as the join's desyncs.
-    pub(super) fn of_run_corner(
-        escalation: geom_core::Escalation<super::join::GermJoinUnraisedRead>,
-    ) -> Option<Self> {
-        use super::join::GermJoinUnraisedRead;
-        match escalation.decision() {
-            GermJoinUnraisedRead::RunCornerOnChord => Some(Self::new(
-                BooleanDecision::SelfCheck(SelfCheck::RingWinding),
-                escalation.erased(),
-            )),
-            GermJoinUnraisedRead::PlaneNormal
-            | GermJoinUnraisedRead::ConeApexPlane
-            | GermJoinUnraisedRead::SeamGermSide
-            | GermJoinUnraisedRead::SeamGermOnPlane
-            | GermJoinUnraisedRead::RingRunTurn => None,
-        }
     }
 
     /// A cut-in's section in band.

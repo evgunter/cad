@@ -1584,15 +1584,7 @@ pub fn screen_candidate<R>(
     work: impl FnOnce() -> (Option<bool>, R),
 ) -> R {
     read_candidate(site, pair, || {
-        let before = FRAMES.with(|f| f.borrow().last().map(Frame::here));
-        let (clear, out) = work();
-        let undecided = FRAMES.with(|f| {
-            let frames = f.borrow();
-            (frames.last().zip(before.as_ref())).is_some_and(|(top, since)| {
-                let Rests { escalated, unread } = top.rests_since(since);
-                escalated || unread
-            })
-        });
+        let ((clear, out), undecided) = rests_undecided(work);
         let read = match clear {
             Some(true) => CandidateRead::Clear,
             Some(false) if !undecided => CandidateRead::Stands,
@@ -1749,6 +1741,69 @@ pub fn undecided_in<R>(work: impl FnOnce() -> R) -> (R, Option<Undecided>) {
     relog(&recorded);
     let left = recorded.escalations;
     (out, (!left.is_empty()).then_some(Undecided(left)))
+}
+
+/// **Whether a run rests on anything undecided**, beside its value: an
+/// escalation, or a candidate left unread. The run records in the frame open
+/// now as it would by itself, so a reading that several runs share is left
+/// once ([`leave_once`]), and each run that asks for it rests on what it left
+/// undecided, whichever asked first.
+///
+/// `false` with no frame open: nothing is recorded there, so nothing says what
+/// was left.
+pub fn rests_undecided<R>(work: impl FnOnce() -> R) -> (R, bool) {
+    let since = FRAMES.with(|f| f.borrow().last().map(Frame::here));
+    let out = work();
+    let undecided = FRAMES.with(|f| {
+        let frames = f.borrow();
+        (frames.last().zip(since.as_ref())).is_some_and(|(top, since)| {
+            let Rests { escalated, unread } = top.rests_since(since);
+            escalated || unread
+        })
+    });
+    (out, undecided)
+}
+
+/// **A run behind a test that was asked before it**, `test` held off the record
+/// ([`Wanting::reading`]). `keeps`, handed the run's value and whether it rests
+/// on anything undecided ([`rests_undecided`]), says whether the answer rests on
+/// the test as well. Where it does, the test's reading stands ahead of all that
+/// the run left undecided, as it was asked. So it does where the run
+/// rests on a shared reading that an earlier run left already and adds nothing
+/// of its own: the test stands after that reading and where it was asked. A run
+/// behind a test inside another keeps the outer order, each test ahead of its
+/// own run.
+///
+/// **What the order gives.** The subdivision driver goes by the first opening
+/// alone, which says whether a smaller box may decide. So a test that a split may
+/// settle is not hidden behind a sliver of the run's own.
+///
+/// *Not yet*: the test and the run are two ways to one answer, so what they leave
+/// open is final only where both are, as [`read_in_turn`] has it of several
+/// attempts. A test that is a sliver stands ahead of a run that a smaller box may
+/// settle, and the leaf is refused whole
+/// (`work/boxfinish/a-sliver-asked-first-refuses-a-leaf-that-the-reading-behind-it-would-settle.md`).
+///
+/// The run is read in the frame open now and not in one of its own, which would
+/// leave a reading that two such runs share once for each ([`leave_once`]). With
+/// no frame open nothing is recorded, as by plain asking.
+pub fn read_behind<R>(
+    test: Wanting,
+    run: impl FnOnce() -> R,
+    keeps: impl FnOnce(&R, bool) -> bool,
+) -> R {
+    let ahead = FRAMES.with(|f| f.borrow().last().map(|top| top.recorded.escalations.len()));
+    let (out, undecided) = rests_undecided(run);
+    if keeps(&out, undecided)
+        && let Some((ahead, source)) = ahead.zip(test.speaks())
+    {
+        FRAMES.with(|f| {
+            if let Some(top) = f.borrow_mut().last_mut() {
+                (top.recorded.escalations).insert(ahead, Escalation { source });
+            }
+        });
+    }
+    out
 }
 
 /// **One check named for the recorder and NOT logged**: [`unlogged`]
@@ -2079,15 +2134,18 @@ impl Answer for bool {
 /// takes on it is classified and recorded where it is taken.
 ///
 /// It is implemented for the scalars, a margin's diagnostic and tuples of
-/// them, and for no `bool`, enum or bare `Option`, so an unrecorded choice
-/// does not fit it by accident: a value that may be absent is a type of its
-/// own, whose doc says that no choice is taken on its absence unrecorded.
+/// them, and for no `bool` or bare `Option`, so an unrecorded choice does not
+/// fit it by accident: a value that may be absent is a type of its own, whose
+/// doc says that no choice is taken on its absence unrecorded. An enum is one
+/// only where the [`Answer`] it stands beside says which variant it is, and
+/// its `impl` says that.
 /// What it cannot see is a choice spelled as a number, or
 /// which of several values was handed on: a reader whose attempts can
 /// hand on different values says which in its [`Answer`].
 pub trait Value {}
 impl<T: Real> Value for T {}
 impl Value for MarginDiag {}
+impl Value for ProofSought {}
 impl Value for () {}
 impl<A: Value, B: Value> Value for (A, B) {}
 impl<A: Value, B: Value, C: Value> Value for (A, B, C) {}
@@ -2853,9 +2911,19 @@ pub fn decide_measured<T: Decide, N: Names>(
     measured: impl FnOnce() -> T,
     band: Band,
 ) -> Result<Decided, N::Escalation> {
+    decide_measured_against(name, within, measured, band.into())
+}
+
+/// [`decide_measured`]'s body, against what its caller asks.
+fn decide_measured_against<T: Decide, N: Names>(
+    name: N,
+    within: Margin<T, UpperBound>,
+    measured: impl FnOnce() -> T,
+    against: Against,
+) -> Result<Decided, N::Escalation> {
     classify_as(
         name.predicate(),
-        || within.measured_within(measured, band.into()),
+        || within.measured_within(measured, against),
         |source| source,
     )
     .map_err(|e| name.escalation(e, Mint(())))
@@ -3066,7 +3134,7 @@ fn pick_off_the_record<T: Decide, A: MarginTerms>(
 /// it picks nothing. The reading's sign, or that it did not decide, is not
 /// handed out, so nothing can turn on it; an undecided one is quoted like
 /// any other. What the margin does carry is whether the symbolic tier
-/// proved it zero ([`MarginDiag::proven`]), which only a classification
+/// proved it zero ([`MarginDiag::marked_proven`]), which only a classification
 /// says. Its K samples still reach the sink under `name`.
 #[expect(
     clippy::disallowed_methods,
@@ -3102,6 +3170,68 @@ pub fn decide_reported<T: Decide, A: MarginTerms, N: Names>(
     band: Band,
 ) -> Result<Decided, N::Escalation> {
     classify(name.predicate(), margin, band).map_err(|e| name.escalation(e, Mint(())))
+}
+
+/// **A decision whose caller keeps the proof of its zero**: every attempt
+/// that might prove it was made, the symbolic tier's at a wider ring among
+/// them ([`Asks::KeptProof`](crate::sym::Asks::KeptProof)). Made by the two
+/// doors that ask so ([`decide_keeping_proof`],
+/// [`decide_measured_keeping_proof`]) and nowhere else, so what keeps or
+/// answers otherwise for a proof can take this and be sure that one was
+/// sought. Any other decision's [`MarginDiag::marked_proven`] is to be told and
+/// recorded: over a narrow box its number may be a zero, and the dearest
+/// attempt is then not made.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ProofSought(Decided);
+
+impl ProofSought {
+    /// The decision.
+    #[must_use]
+    pub const fn decided(self) -> Decided {
+        self.0
+    }
+
+    /// Whether the margin was proved zero.
+    #[must_use]
+    pub const fn proven(self) -> bool {
+        self.0.margin.marked_proven()
+    }
+}
+
+/// **[`decide_reported`] for a caller that keeps the proof of a zero**
+/// ([`ProofSought`]): the same classification, record and answer.
+///
+/// # Errors
+///
+/// As [`decide`].
+pub fn decide_keeping_proof<T: Decide, A: MarginTerms, N: Names>(
+    name: N,
+    margin: Margin<T, A>,
+    band: Band,
+) -> Result<ProofSought, N::Escalation> {
+    classify_quoting(
+        name.predicate(),
+        margin,
+        Against::keeping_proof(band),
+        |source| source,
+    )
+    .map(ProofSought)
+    .map_err(|e| name.escalation(e, Mint(())))
+}
+
+/// **[`decide_measured`] for a caller that keeps the proof of a zero**
+/// ([`ProofSought`]): the same decision, record and answer.
+///
+/// # Errors
+///
+/// As [`decide_measured`].
+pub fn decide_measured_keeping_proof<T: Decide, N: Names>(
+    name: N,
+    within: Margin<T, UpperBound>,
+    measured: impl FnOnce() -> T,
+    band: Band,
+) -> Result<ProofSought, N::Escalation> {
+    decide_measured_against(name, within, measured, Against::keeping_proof(band)).map(ProofSought)
 }
 
 /// The classify seam's **finding lane** — [`decide`] for a shipped
@@ -4160,8 +4290,10 @@ pub fn supersede(recording: Detached, why: &'static str) {
 /// is the safe side. A holder that goes with an early refusal says the same
 /// thing, since a refusal rests on what was open.
 ///
-/// Two holders are not this one, and each says why: `ladder`'s `Held` settles
-/// each rung's run by itself, and [`Wanting`] holds no run.
+/// Three holders are not this one, and each says why: `ladder`'s `Held` settles
+/// each rung's run by itself, [`Wanting`] holds no run, and `geom-brep`'s
+/// `carrier_image::Proposed` holds the run beside the image that it placed, and
+/// drops it whole where that image's certificate holds.
 #[must_use = "runs held open are on no record until they stand or are passed"]
 #[derive(Debug, Default)]
 pub struct OpenRuns {
@@ -4535,16 +4667,21 @@ impl Wanting {
     /// thread's open frame, and is handed back. `None` where every test was
     /// decided.
     pub fn rests(self) -> Option<Indeterminate> {
+        self.speaks().map(record_escalation)
+    }
+
+    /// The one escalation that they leave.
+    fn speaks(self) -> Option<Indeterminate> {
         self.0.map(|want| {
             let Want { first, .. } = want;
             let alone = first.terminal_sliver == want.terminal && first.in_band() == want.in_band;
-            record_escalation(if alone {
+            if alone {
                 first
             } else if want.in_band {
                 first.a_split_may_decide()
             } else {
                 first.beside_unsettled()
-            })
+            }
         })
     }
 }
@@ -5564,6 +5701,10 @@ impl Real for Probe {
         f64::unit_along(v.map(|x| x.0)).map(Self)
     }
 
+    fn cross_of_units(u: [Self; 3], v: [Self; 3]) -> [Self; 3] {
+        f64::cross_of_units(u.map(|x| x.0), v.map(|x| x.0)).map(Self)
+    }
+
     fn axis_foot(
         at: [Self; 3],
         by: [Self; 3],
@@ -5691,6 +5832,10 @@ impl Real for Probe {
 
     fn copysign(self, sign: Self) -> Self {
         Self(Real::copysign(self.0, sign.0))
+    }
+
+    fn between(lo: Self, hi: Self) -> Self {
+        Self(Real::between(lo.0, hi.0))
     }
 
     fn select_le_zero(self, when_le: Self, when_gt: Self) -> Self {

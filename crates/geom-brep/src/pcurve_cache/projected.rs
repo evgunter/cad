@@ -359,6 +359,8 @@ impl<T: Real> ProjectedChart<T> {
             Self::Plane => ChartChannels::Plane,
             Self::Cylinder => ChartChannels::Cylinder,
             Self::Cone { sin, cos, nappe } => ChartChannels::Cone {
+                // The image is written in the chart's frame at its apex.
+                radius: T::zero(),
                 sin,
                 cos,
                 mirror: matches!(nappe, Nappe::Mirror),
@@ -654,7 +656,7 @@ pub(super) fn in_frame<T: Real>(v: Vec2<T>) -> Vec3<T> {
 pub fn reads_singular_ends<T: Real>(carrier: &Curve3<T>, surface: &Surface<T>) -> bool {
     match surface {
         Surface::Sphere { .. } => matches!(carrier, Curve3::Circle(..) | Curve3::Ellipse(..)),
-        Surface::Cone { .. } => matches!(carrier, Curve3::Nurbs(_)),
+        Surface::Cone(_) => matches!(carrier, Curve3::Nurbs(_)),
         _ => false,
     }
 }
@@ -2188,18 +2190,15 @@ pub(crate) fn chart_frame<T: Real>(surface: &Surface<T>) -> Option<(Point3<T>, [
             );
             frame(origin, axis, u_ref)
         }
-        Surface::Cone {
-            frame: carrier_frame,
-            ..
-        } => {
-            let (apex, axis, u_ref) = (
-                carrier_frame.origin(),
-                carrier_frame.axis(),
-                carrier_frame.u_ref(),
-            );
+        Surface::Cone(cone) => {
+            let (apex, axis, u_ref) = (cone.apex(), cone.axis(), cone.u_ref());
             frame(apex, axis, u_ref)
         }
         Surface::Sphere {
+            frame: carrier_frame,
+            ..
+        }
+        | Surface::EllipticCylinder {
             frame: carrier_frame,
             ..
         }
@@ -2417,12 +2416,13 @@ pub(crate) fn chart_at<T: Decide>(
                 major: major_radius,
             }
         }
-        Surface::Cone { slope, .. } => {
-            let (sin, cos) = slope.sin_cos();
+        Surface::Cone(cone) => {
+            let (sin, cos) = cone.slope().sin_cos();
             let nappe = nappe_of(mid(), band)?;
             ProjectedChart::Cone { sin, cos, nappe }
         }
-        Surface::Spheroid { .. }
+        Surface::EllipticCylinder { .. }
+        | Surface::Spheroid { .. }
         | Surface::Spindle { .. }
         | Surface::Nurbs(_)
         | Surface::Approx(_) => {
@@ -2484,17 +2484,18 @@ pub(crate) fn face_locus<T: Decide>(
     band: Band,
 ) -> Result<Locus, PcurveCertifyError> {
     match surface {
-        Surface::Cone { .. } => Ok(Locus::Nappe(nappe_of(mid(), band)?)),
+        Surface::Cone(_) => Ok(Locus::Nappe(nappe_of(mid(), band)?)),
         Surface::Plane { .. }
         | Surface::Cylinder { .. }
         | Surface::Sphere { .. }
         | Surface::Torus { .. }
         | Surface::Spindle { .. } => Ok(Locus::Carrier),
-        Surface::Spheroid { .. } | Surface::Nurbs(_) | Surface::Approx(_) => {
-            Err(PcurveCertifyError::UnsupportedChart {
-                chart: surface.kind(),
-            })
-        }
+        Surface::EllipticCylinder { .. }
+        | Surface::Spheroid { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => Err(PcurveCertifyError::UnsupportedChart {
+            chart: surface.kind(),
+        }),
     }
 }
 
@@ -2513,12 +2514,15 @@ pub(crate) fn face_locus<T: Decide>(
 pub(crate) fn lane_of<T: Real>(carrier: &Curve3<T>, surface: &Surface<T>) -> Option<Lane<T>> {
     match (carrier, surface) {
         _ if crate::edge_nurbs::unbuilt_kind(surface).is_some() => None,
+        // An elliptic cylinder's closed forms are its lines' and conics', and
+        // no general lane is built on it.
+        (_, Surface::EllipticCylinder { .. }) => None,
         (Curve3::Nurbs(_), _) if crate::edge_nurbs::is_analytic(surface) => Some(Lane::Net),
         (
             Curve3::Circle(..) | Curve3::Ellipse(..),
             Surface::Sphere { .. }
             | Surface::Cylinder { .. }
-            | Surface::Cone { .. }
+            | Surface::Cone(_)
             | Surface::Torus { .. },
         ) => Some(Lane::Conic),
         (Curve3::Line(_), &Surface::Cylinder { radius, .. }) => {
@@ -2526,8 +2530,8 @@ pub(crate) fn lane_of<T: Real>(carrier: &Curve3<T>, surface: &Surface<T>) -> Opt
                 radius: radius.get(),
             }))
         }
-        (Curve3::Line(_), &Surface::Cone { slope, .. }) => {
-            let (sin, cos) = slope.sin_cos();
+        (Curve3::Line(_), &Surface::Cone(cone)) => {
+            let (sin, cos) = cone.slope().sin_cos();
             Some(Lane::Line(LineChart::Cone { sin, cos }))
         }
         _ => None,
@@ -3684,7 +3688,8 @@ impl<S: Real> Meters<S> {
             Surface::Sphere { radius, .. } => Self::Sphere {
                 radius: cross(radius.get()),
             },
-            Surface::Cone { slope, .. } => {
+            Surface::Cone(cone) => {
+                let slope = cone.slope();
                 let (sin, cos) = crate::implicit::cone_sin_cos(slope, cross);
                 Self::Cone { sin, cos, locus }
             }
@@ -3703,7 +3708,10 @@ impl<S: Real> Meters<S> {
                     minor: cross(minor_radius),
                 }
             }
-            Surface::Spheroid { .. } | Surface::Nurbs(_) | Surface::Approx(_) => return None,
+            Surface::EllipticCylinder { .. }
+            | Surface::Spheroid { .. }
+            | Surface::Nurbs(_)
+            | Surface::Approx(_) => return None,
         })
     }
 
@@ -4898,7 +4906,9 @@ pub(super) fn projected_envelope<T: Decide>(
         terms.add(EnvelopeTerm::Incidence, sup);
         return Ok((terms, super::ImageName::Derived));
     }
-    if let Surface::Spheroid { .. } | Surface::Spindle { .. } = surface {
+    if let Surface::EllipticCylinder { .. } | Surface::Spheroid { .. } | Surface::Spindle { .. } =
+        surface
+    {
         return Err(PcurveCertifyError::UnsupportedChart {
             chart: surface.kind(),
         });
@@ -4935,7 +4945,7 @@ pub(super) fn projected_envelope<T: Decide>(
             let d = net_fidelity(net, &twin_net);
             let lane = lane.ok_or(PcurveCertifyError::FittedLaneUnsupported { scalar: T::NAME })?;
             let cuts = match (surface, parts) {
-                (Surface::Cone { .. }, super::Parts::Each(each)) if !image.has_apex_end() => {
+                (Surface::Cone(_), super::Parts::Each(each)) if !image.has_apex_end() => {
                     axis_cuts(&twin_net, each)
                 }
                 _ => apex_cuts(image, &twin_net, band),
@@ -5074,6 +5084,7 @@ pub(super) fn projected_envelope<T: Decide>(
     let (zero, one) = (Held::read(T::zero()), Held::read(T::one()));
     let (u_arm, v_arm) = match *surface {
         Surface::Plane { .. }
+        | Surface::EllipticCylinder { .. }
         | Surface::Spheroid { .. }
         | Surface::Spindle { .. }
         | Surface::Nurbs(_)
@@ -5084,7 +5095,7 @@ pub(super) fn projected_envelope<T: Decide>(
             )
         }
         Surface::Cylinder { .. }
-        | Surface::Cone { .. }
+        | Surface::Cone(_)
         | Surface::Sphere { .. }
         | Surface::Torus { .. } => super::chart_sup_arms_at(surface, boxed),
     };
@@ -5115,9 +5126,9 @@ pub(super) fn projected_envelope<T: Decide>(
         }
         // An image with an apex end reads its fidelity part by part
         // ([`apex_reading`]).
-        Surface::Cone { .. } if apex_ratio.is_some() => zero,
-        Surface::Cone { slope, .. } => {
-            one + (Held::read(boxed.v_reach()) + d) * Held::read(slope.sin().abs())
+        Surface::Cone(_) if apex_ratio.is_some() => zero,
+        Surface::Cone(cone) => {
+            one + (Held::read(boxed.v_reach()) + d) * Held::read(cone.slope().sin().abs())
                 / reach(rho_floor)?
         }
         Surface::Torus { ring, .. } => {
@@ -5127,6 +5138,7 @@ pub(super) fn projected_envelope<T: Decide>(
                 + minor_radius / reach(minor_radius - incidence - d)?
         }
         Surface::Plane { .. }
+        | Surface::EllipticCylinder { .. }
         | Surface::Spheroid { .. }
         | Surface::Spindle { .. }
         | Surface::Nurbs(_)
@@ -5194,8 +5206,8 @@ pub(super) fn projected_envelope<T: Decide>(
         v_arm.to_meters(v_off + (image.v_sign - sign).abs() * v_reach),
     );
     match (image.chart, surface) {
-        (ProjectedChart::Cone { sin, cos, .. }, Surface::Cone { slope, .. }) => {
-            let (s, c) = slope.sin_cos();
+        (ProjectedChart::Cone { sin, cos, .. }, Surface::Cone(cone)) => {
+            let (s, c) = cone.slope().sin_cos();
             // The slant direction's radial and axial components moved.
             let drift = harmonic_sup_scalar(sin - s, cos - c);
             #[cfg(test)]

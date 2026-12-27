@@ -1,13 +1,11 @@
 //! **The one reading of a face pair behind a box overlap**
-//! ([`faces_apart`]): whether two faces, each of its own body and both in
-//! one frame, are certainly apart. Arm 1 of the census's cross-solid
-//! backstop, the separation doors ([`crate::Separation`],
-//! [`crate::SolidSeparation`]) and the boolean's operand gate read it;
-//! it reads the census's depth and in-plane gaps ([`super::depth_gap`],
+//! ([`faces_stand_apart`], [`faces_apart`]): whether two faces, each of its
+//! own body and both in one frame, are certainly apart. The census, the
+//! separation doors ([`crate::Separation`], [`crate::SolidSeparation`]) and
+//! the boolean's operand gate read it; it reads the census's depth and in-plane gaps ([`super::depth_gap`],
 //! [`super::in_plane`]) and the narrow phase's directions
 //! ([`crate::separating`]). What a gap is less is its reader's: the reach
-//! boxes' pad, or for the solids' separation the faces' own error
-//! ([`faces_stand_apart`]).
+//! boxes' pad, or for the census and the separation doors the faces' own error ([`faces_stand_apart`]).
 
 use geom_core::{Band, BandWidth};
 
@@ -17,9 +15,9 @@ use crate::entity::FaceKey;
 
 /// **Whether two faces, each of its own body and both in one frame, are
 /// certainly apart** behind a box overlap: the one reading of a face
-/// pair that arm 1 of [`super::sweep_cross_solid_backstop`], the
-/// separation doors ([`crate::Separation`], [`crate::SolidSeparation`])
-/// and the boolean's operand gate share. It proves two faces' LOCI
+/// pair that the census and the separation doors ([`crate::Separation`],
+/// [`crate::SolidSeparation`]), by [`faces_stand_apart`], and the boolean's
+/// operand gate share. It proves two faces' LOCI
 /// disjoint, and nothing about the material either bounds: a door that
 /// grants two solids disjoint reads their containment besides. Each step
 /// is read only where the one before it leaves the pair:
@@ -104,16 +102,26 @@ pub(crate) fn faces_parted<T: geom_brep::ScalarLanes>(
 pub(crate) fn faces_stand_apart<T: geom_brep::ScalarLanes>(
     x: (&Body<T>, FaceKey),
     y: (&Body<T>, FaceKey),
+    axes: &[geom_core::UnitVec3<T>],
     band: Band,
 ) -> Option<bool> {
-    let own = |(body, f)| face_own_error(body, f, band);
-    let Some((a, b)) = own(x).zip(own(y)) else {
-        return faces_parted(x, y, &[], crate::boxes::sweep_pad(band), band);
+    let Some(pair) = pair_own_error(x, y, band) else {
+        return faces_parted(x, y, axes, crate::boxes::sweep_pad(band), band);
     };
     // The direction gaps take one width a face, the depth gaps the pair's.
-    let pair = a + b;
     let each = pair.times(geom_core::lit!(0.5)).get();
-    parted_allowing(x, y, &[], (each, pair), band)
+    parted_allowing(x, y, axes, (each, pair), band)
+}
+
+/// **Both faces' own error** ([`face_own_error`]), or `None` where either's is
+/// not derived.
+pub(crate) fn pair_own_error<T: geom_brep::ScalarLanes>(
+    (x, fa): (&Body<T>, FaceKey),
+    (y, fb): (&Body<T>, FaceKey),
+    band: Band,
+) -> Option<BandWidth> {
+    let (a, b) = face_own_error(x, fa, band).zip(face_own_error(y, fb, band))?;
+    Some(a + b)
 }
 
 /// **How far a face can stand past what its cover's readings say of it**: 2ε
@@ -122,7 +130,8 @@ pub(crate) fn faces_stand_apart<T: geom_brep::ScalarLanes>(
 ///
 /// **Whose ε.** The run's, which is one number: [`geom_core::Tol`] has one
 /// inhabitant, every certificate is decided on `Band::linear` of it, and so is
-/// the band that both separation doors build from the `Tol` they are handed. The
+/// the band that each reader (the separation doors, the split) builds from the
+/// `Tol` it is handed. The
 /// allowance is that band's zero, so `band` here is such a band and no other. A
 /// caller with a band of its own must not read this
 /// (`work/scalar/the-band-a-face-cover-is-handed-is-the-rows-band-by-convention-only.md`).
@@ -140,7 +149,9 @@ pub(crate) fn faces_stand_apart<T: geom_brep::ScalarLanes>(
 /// The boundary runs along each edge's carrier, and by a straight segment from
 /// each end of the carrier's span to the vertex's stored point.
 ///
-/// **What it rests on**, of a body that passes tier 3: each carrier is within ε
+/// **What it rests on**, of a body that passes tier 3's local checks (its
+/// certificates, incidence and envelopes; no reading of one solid against
+/// another is among them, so the census may read this): each carrier is within ε
 /// of the surface over its span, by the envelope of its row on a curved face and
 /// by check 5 on a plane; each end of the span is within ε of its vertex, by the
 /// edge's certificate; and each row's image is within ε of the carrier. A bound
@@ -216,7 +227,8 @@ pub(crate) fn faces_stand_apart<T: geom_brep::ScalarLanes>(
 /// (`depth_gap`'s `least_on`), which is no `m`, and only a cone proposes them.
 ///
 /// **`None`** for a cone, whose region near its apex this does not bound, for a
-/// spindle, a spheroid and a net, for which no one has argued it, and for a
+/// spindle, a spheroid, an elliptic cylinder and a net, for which no one has
+/// argued it, and for a
 /// fit, which stands a further ε off what it describes
 /// (`work/ciw/the-solids-separation-keeps-the-sweeps-pad-on-a-cone-and-three-other-kinds.md`).
 pub(crate) fn face_own_error<T: geom_brep::ScalarLanes>(
@@ -230,7 +242,8 @@ pub(crate) fn face_own_error<T: geom_brep::ScalarLanes>(
         | geom::SurfaceKind::Cylinder
         | geom::SurfaceKind::Sphere
         | geom::SurfaceKind::Torus => Some(band.zero_width().times(geom_core::lit!(2.0))),
-        geom::SurfaceKind::Cone
+        geom::SurfaceKind::EllipticCylinder
+        | geom::SurfaceKind::Cone
         | geom::SurfaceKind::Spheroid
         | geom::SurfaceKind::Spindle
         | geom::SurfaceKind::Nurbs
