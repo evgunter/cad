@@ -544,13 +544,10 @@ where
     let mut parted = Vec::new();
     // Every edge read so far, parted or not.
     let mut read: BTreeSet<EdgeKey> = BTreeSet::new();
-    let mut dropped: BTreeSet<[Cell; 2]> = BTreeSet::new();
-    // Each parted edge and divided end, and its twin: every contact the
-    // one holds the other holds too, at one point or along one line.
-    let mut twins: Vec<(Cell, Cell, EdgeKey, FaceKey)> = Vec::new();
-    let mut divided_faces: BTreeSet<FaceKey> = BTreeSet::new();
-    // The records as the divisions leave them: each crossing a
-    // vertex-vertex record between its two vertices.
+    // The records as the divisions and the partings so far leave them:
+    // each crossing a vertex-vertex record between its two vertices, and
+    // each record of a parting's cells on the cells it left
+    // ([`over_parting`]).
     let mut records = contacts.clone();
     // Each piece a division left, with the face it was divided against.
     let mut pieces: BTreeSet<(EdgeKey, FaceKey)> = BTreeSet::new();
@@ -565,8 +562,7 @@ where
     let mut curved: Vec<(EdgeKey, EdgeKey, crate::geometry::SurfaceKey)> = Vec::new();
     // Read again after each parting: a parting that divides a face
     // gives one of its pieces a new key, which a later edge lying in
-    // that piece is read against. A record naming a divided face refuses
-    // `Recorded` below.
+    // that piece is read against, by records that name it.
     while let Some((edge, faces)) = riders(body, &records, band)?
         .into_iter()
         .find(|(e, _)| !read.contains(e))
@@ -726,25 +722,7 @@ where
             }
         }
         fused.extend(&p.parted.fused)?;
-        let (kept_start, kept_end) = p.parted.ends;
-        // A record's cells are in canonical order, the lesser first.
-        for c in [
-            Cell::Vertex(kept_start),
-            Cell::Vertex(kept_end),
-            Cell::Edge(edge),
-        ] {
-            dropped.insert([c, Cell::Face(face)]);
-        }
-        twins.push((Cell::Edge(edge), Cell::Edge(p.parted.minted), edge, face));
-        twins.extend(
-            p.parted
-                .copies
-                .iter()
-                .map(|&(copy, of)| (Cell::Vertex(of), Cell::Vertex(copy), edge, face)),
-        );
-        if p.parted.divided.is_some() {
-            divided_faces.insert(face);
-        }
+        records = over_parting(body, &records, &p.parted, band)?;
         parted.push(p.parted);
     }
     // A slit or a zero-area ring in a curved face is not measured
@@ -801,90 +779,6 @@ where
             });
         }
     }
-    let mut kept = ContactRecords::default();
-    // A face a parting rode in holds the parted edge, its twin and their
-    // ends on its boundary now, and is two faces where it was divided. The
-    // records naming it are read again there, beside the parting's own
-    // cells.
-    let rode: BTreeSet<FaceKey> = parted.iter().map(|p| p.face).collect();
-    let mut reread: Vec<(Contact, usize)> = Vec::new();
-    for (index, row) in records.rows().iter().enumerate() {
-        let [x, y] = row.record.cells();
-        let settle = |c: Cell| match c {
-            Cell::Vertex(v) => Cell::Vertex(fused.survivor(v)),
-            c => c,
-        };
-        // A record of a joined end is the kept vertex's; one the joint
-        // made structure, the two vertices one or one bounding the other,
-        // is dropped.
-        let record = if (settle(x), settle(y)) == (x, y) {
-            row.record
-        } else {
-            match Contact::new(body, settle(x), settle(y)) {
-                Ok(contact) => contact,
-                Err(ContactPairError::OneCell(_) | ContactPairError::Incident(_)) => continue,
-            }
-        };
-        let cells = record.cells();
-        if dropped.contains(&cells) {
-            continue;
-        }
-        // A face the parting divided holds a record's cell on one of its
-        // pieces. A line edge in it is read again on each, as on a face
-        // the parting rode; nothing here reads any other cell on them.
-        let on_pieces = matches!(
-            cells,
-            [Cell::Edge(e), Cell::Face(_)] if crate::census::edge_is_line(body, e)
-                && !twins.iter().any(|&(of, ..)| of == Cell::Edge(e))
-        );
-        if !on_pieces
-            && let Some(&face) = divided_faces
-                .iter()
-                .find(|&&f| cells.contains(&Cell::Face(f)))
-        {
-            let edge = parted
-                .iter()
-                .find(|p| p.face == face)
-                .map_or(parted[0].kept, |p| p.kept);
-            return Err(BooleanError::EdgeInFace {
-                edge,
-                face,
-                gap: EdgeInFaceGap::Recorded,
-            });
-        }
-        // A record naming a parting's own edge or divided end goes to its
-        // twin below, by hand, not through the re-read: one parting's
-        // cell on another's face is that path's
-        // (`work/heldrecords/the-parting-carries-its-twins-and-joined-ends-by-hand.md`).
-        if cells
-            .iter()
-            .any(|c| matches!(c, Cell::Face(f) if rode.contains(f)))
-            && !twins.iter().any(|&(of, ..)| cells.contains(&of))
-        {
-            reread.push((record, index));
-            continue;
-        }
-        kept.push(Cited::new(record, row.cites.clone()));
-        for &(of, twin, edge, face) in &twins {
-            let Some(k) = cells.iter().position(|&c| c == of) else {
-                continue;
-            };
-            // The twin is a cell the parting minted: the copy of an end,
-            // which takes none of the edges the record's other cell
-            // touched in their interiors, or the second edge, on the
-            // kept edge's ends or their copies, which bounds the floor
-            // and a wall the kept edge bounded before. So it is neither
-            // the other cell nor incident to it, and a refusal here is
-            // the parting's own defect.
-            let contact =
-                Contact::new(body, twin, cells[1 - k]).map_err(|_| BooleanError::EdgeInFace {
-                    edge,
-                    face,
-                    gap: EdgeInFaceGap::TwinIncident,
-                })?;
-            kept.push(Cited::new(contact, row.cites.clone()));
-        }
-    }
     for (a, b, face, cites) in coincident {
         // The twin the parting minted bounds the floor and the other
         // wall, between the kept edge's ends or their copies: never the
@@ -896,13 +790,10 @@ where
                 gap: EdgeInFaceGap::TwinIncident,
             }
         })?;
-        kept.push(Cited::new(contact, cites));
-    }
-    for (record, cites) in reread_on_parted(body, &parted, &reread, band)? {
-        kept.push(Cited::new(record, records.rows()[cites].cites.clone()));
+        records.push(Cited::new(contact, cites));
     }
     read_back.debug_every_cell_reads_back(body);
-    Ok((parted, kept))
+    Ok((parted, records))
 }
 
 /// The face of `surface` each of `edges`, an edge a parting left, bounds
@@ -997,72 +888,111 @@ fn line_backing(
         .map_or(LineBacking::Structure, LineBacking::Cited)
 }
 
-/// **The records naming a face a parting rode in, read again after it**
-/// (`[topology.records]`'s carry): the face is divided into itself, the
-/// pieces the partings divided off it, and the cells they put on its
-/// boundary (each parted edge, its twin, their ends and the ends'
-/// copies), every other cell kept, and each record lands on every pair of
-/// images whose interiors meet. A
-/// vertex resting on the face at the point of a parted end lands on that
-/// end, the vertex pair. Each landing is returned with its record's
-/// index in `rows`.
+/// **`records` carried over one parting** (`[topology.records]`'s carry),
+/// made before the next edge is read: a record is read by the keys it
+/// names, and a parting leaves the face's key on one of its pieces, its
+/// outline's order saying which, so a record that still named the key
+/// would put what it holds on a face that may not hold it.
+///
+/// - A record of a joined end is the kept vertex's. One that the joint
+///   made structure, its two vertices one or one bounding the other, is
+///   dropped, as is a record of the parted edge or of an end of it on the
+///   face it lay in.
+/// - **A record naming that face is read again on it as it is now**: the
+///   face divided into itself, the piece the parting divided off it, and
+///   the cells the parting put on its boundary (the edge, its twin, their
+///   ends and the ends' copies). It lands on every pair of images whose
+///   interiors meet. A vertex resting on the face at the point of an end
+///   lands on that end, the vertex pair.
+/// - A record naming the edge or a divided end goes to its twin too, by
+///   hand, at one point or along one line
+///   (`work/heldrecords/the-parting-carries-its-twins-and-joined-ends-by-hand.md`).
 ///
 /// # Errors
 ///
 /// [`BooleanError::CarryRefused`] ([`super::RefusedRow::PartingReread`]) for a
-/// record the carry refuses, a stale one among them, and, as
-/// [`super::CarryRefusal::MintedMeeting`], for a landing on two cells
-/// partings minted that meet at a point (each rode face's kept edge and
-/// its twin, or an end): the re-read decides no meeting, and no one cut
-/// made both.
-fn reread_on_parted<T: Decide + crate::props::AtRestPolicy>(
+/// record the carry refuses, a stale one among them;
+/// [`EdgeInFaceGap::TwinIncident`] for a twin's contact that is none.
+fn over_parting<T: Decide + crate::props::AtRestPolicy>(
     body: &Body<T>,
-    parted: &[Parted],
-    rows: &[(Contact, usize)],
+    records: &ContactRecords,
+    parted: &Parted,
     band: Band,
-) -> Result<Vec<(Contact, usize)>, BooleanError> {
-    if rows.is_empty() {
-        return Ok(Vec::new());
-    }
-    let mut divisions: BTreeMap<FaceKey, (Vec<FaceKey>, BTreeSet<Cell>)> = BTreeMap::new();
-    // The face as it came to the partings, by each piece divided off it,
-    // which a later parting may ride in.
-    let mut whole: BTreeMap<FaceKey, FaceKey> = BTreeMap::new();
-    for p in parted {
-        let face = whole.get(&p.face).copied().unwrap_or(p.face);
-        let (start, end) = p.ends;
-        let copies = p.copies.iter().map(|&(copy, _)| Cell::Vertex(copy));
-        let (pieces, minted) = divisions.entry(face).or_default();
-        if let Some(divided) = p.divided {
-            whole.insert(divided, face);
-            pieces.push(divided);
-        }
-        minted.extend(
-            [
-                Cell::Edge(p.kept),
-                Cell::Edge(p.minted),
-                Cell::Vertex(start),
-                Cell::Vertex(end),
-            ]
-            .into_iter()
-            .chain(copies),
-        );
-    }
-    let mut lineage = crate::Lineage::new();
-    for (face, (pieces, minted)) in divisions {
-        let division = crate::lineage::Division {
-            pieces: core::iter::once(face)
-                .chain(pieces)
-                .map(Cell::Face)
-                .collect(),
-            minted: minted.into_iter().collect(),
-            removed: Vec::new(),
+) -> Result<ContactRecords, BooleanError> {
+    let (edge, face) = (parted.kept, parted.face);
+    let (start, end) = parted.ends;
+    let own = [Cell::Vertex(start), Cell::Vertex(end), Cell::Edge(edge)];
+    let twins: Vec<(Cell, Cell)> = core::iter::once((Cell::Edge(edge), Cell::Edge(parted.minted)))
+        .chain(
+            parted
+                .copies
+                .iter()
+                .map(|&(copy, of)| (Cell::Vertex(of), Cell::Vertex(copy))),
+        )
+        .collect();
+    let settle = |c: Cell| match c {
+        Cell::Vertex(v) => Cell::Vertex(parted.fused.survivor(v)),
+        c => c,
+    };
+    let mut kept = ContactRecords::default();
+    let mut reread: Vec<([Cell; 2], usize)> = Vec::new();
+    for (index, row) in records.rows().iter().enumerate() {
+        let [x, y] = row.record.cells();
+        let record = if (settle(x), settle(y)) == (x, y) {
+            row.record
+        } else {
+            match Contact::new(body, settle(x), settle(y)) {
+                Ok(contact) => contact,
+                Err(ContactPairError::OneCell(_) | ContactPairError::Incident(_)) => continue,
+            }
         };
-        lineage = lineage
-            .with(Cell::Face(face), crate::Fate::Divided(division))
-            .unwrap_or_else(|e| unreachable!("each face is stated once: {e:?}"));
+        let cells = record.cells();
+        if cells.contains(&Cell::Face(face)) {
+            if !cells.iter().any(|c| own.contains(c)) {
+                reread.push((cells, index));
+            }
+            continue;
+        }
+        kept.push(Cited::new(record, row.cites.clone()));
+        for &(of, twin) in &twins {
+            let Some(k) = cells.iter().position(|&c| c == of) else {
+                continue;
+            };
+            // The twin is a cell the parting minted: the copy of an end,
+            // which takes none of the edges the record's other cell
+            // touched in their interiors, or the second edge, on the
+            // kept edge's ends or their copies, which bounds the floor
+            // and a wall the kept edge bounded before. So it is neither
+            // the other cell nor incident to it, and a refusal here is
+            // the parting's own defect.
+            let contact =
+                Contact::new(body, twin, cells[1 - k]).map_err(|_| BooleanError::EdgeInFace {
+                    edge,
+                    face,
+                    gap: EdgeInFaceGap::TwinIncident,
+                })?;
+            kept.push(Cited::new(contact, row.cites.clone()));
+        }
     }
-    let cells: Vec<[Cell; 2]> = rows.iter().map(|(record, _)| record.cells()).collect();
+    if reread.is_empty() {
+        return Ok(kept);
+    }
+    let minted: BTreeSet<Cell> = own
+        .into_iter()
+        .chain(twins.iter().map(|&(_, twin)| twin))
+        .collect();
+    let division = crate::lineage::Division {
+        pieces: core::iter::once(face)
+            .chain(parted.divided)
+            .map(Cell::Face)
+            .collect(),
+        minted: minted.into_iter().collect(),
+        removed: Vec::new(),
+    };
+    let lineage = crate::Lineage::new()
+        .with(Cell::Face(face), crate::Fate::Divided(division))
+        .unwrap_or_else(|e| unreachable!("one face is stated once: {e:?}"));
+    let cells: Vec<[Cell; 2]> = reread.iter().map(|&(cells, _)| cells).collect();
     let landed = super::records::landings(
         &cells,
         &lineage,
@@ -1072,28 +1002,22 @@ fn reread_on_parted<T: Decide + crate::props::AtRestPolicy>(
         T::region_lane(),
     )
     .map_err(|refusal| {
-        let index = rows[refusal.record() as usize].1;
+        let index = reread[refusal.record() as usize].1;
         BooleanError::CarryRefused {
             row: super::RefusedRow::PartingReread,
             refusal: refusal.renumbered(super::reduce::index(index)),
         }
     })?;
-    landed
-        .into_iter()
-        .map(|l| {
-            let index = rows[l.row].1;
-            if l.minted {
-                return Err(BooleanError::CarryRefused {
-                    row: super::RefusedRow::PartingReread,
-                    refusal: super::CarryRefusal::MintedMeeting {
-                        record: super::reduce::index(index),
-                        cells: l.pair.cells(),
-                    },
-                });
-            }
-            Ok((l.pair, index))
-        })
-        .collect()
+    // No landing is on two cells that the parting minted
+    // ([`super::CarryRefusal::MintedMeeting`]): only the face is divided,
+    // and a record names it once.
+    for l in landed {
+        kept.push(Cited::new(
+            l.pair,
+            records.rows()[reread[l.row].1].cites.clone(),
+        ));
+    }
+    Ok(kept)
 }
 
 /// One sliver the output stage merged away ([`merge_slivers`]).
