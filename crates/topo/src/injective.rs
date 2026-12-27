@@ -1412,6 +1412,9 @@ pub(crate) struct Facts {
     /// where it holds one. Empty off a plane and in a fixture's facts that
     /// read no check.
     vertices_on_plane: BTreeMap<VertexKey, Option<geom_brep::Recorded<Interval>>>,
+    /// **The face's creases whose image on the face across them is proved on
+    /// this one's surface** ([`crate::Tier3Facts::on_surface`]).
+    on_surface: BTreeSet<EdgeKey>,
     /// **The face's edges' end pins** ([`crate::Tier3Facts::end_pins`]):
     /// each carrier's distance from its vertex at its start and its end,
     /// as its re-certification decided it. Empty in a fixture's facts that
@@ -1520,6 +1523,7 @@ impl Facts {
                 .vertices_on_plane(face)
                 .map(|(v, held)| (v, crossed::<T>(held)))
                 .collect(),
+            on_surface: kept.on_surface(face).collect(),
             end_pins: edges
                 .iter()
                 .filter_map(|e| {
@@ -26228,6 +26232,40 @@ fn reaches(p: &Piece<'_>, end: Point2<Interval>) -> bool {
         })
 }
 
+/// **The side of `p` that is its zero under the surface of the face `sep`,
+/// where tier 3 proved it** ([`Facts::on_surface`]): for the carrier arm
+/// ([`first_order`]), where the distance that it measures along the zero is
+/// not shown zero ([`sign_on`]). The zero is `p`'s own image of the edges it
+/// lies on.
+///
+/// Over a box that distance is of two enclosures, and as wide as the edge's
+/// place, though at each member the edge is on both faces. No smaller cell
+/// narrows it. So a pair whose edge moves with the box would split to the
+/// budget, where each of its members certifies at its roots.
+///
+/// **Nothing is conceded by it.** At a member the image is on the surface by
+/// nothing, and `ψ`'s rate across the side ([`leaves_by`]) has one sign over
+/// the rectangle, which holds the image at every member. So `ψ` has one sign
+/// on the face's side of that member's image, which is where its part of the
+/// cell lies.
+///
+/// `None` where an edge of the zero has no such proof, and for a zero that is
+/// no side or curve of the edges themselves: a corner, a side that may run on
+/// past them, or a curve read on past its vertex or along the next edge is
+/// read by its distance alone.
+fn proved_on_its_surface(sep: &Piece<'_>, p: &Presented<'_>) -> Option<Side> {
+    let (side, along) = match &p.zero {
+        Zero::Side(s, a) if a.on_edges => (*s, a),
+        Zero::Curve(s, c) if c.past.is_none() && c.run.is_none() => (*s, &c.along),
+        _ => return None,
+    };
+    let held = &sep.boundary.facts.as_ref()?.on_surface;
+    (along.vertex.is_none()
+        && !along.edges.is_empty()
+        && along.edges.iter().all(|e| held.contains(e)))
+    .then_some(side)
+}
+
 /// [`departure`]'s separators, before a tied vertex is read.
 fn first_order(
     x: &Piece<'_>,
@@ -26366,6 +26404,7 @@ fn first_order(
             let signed = |p: &Presented<'_>| {
                 sign_on(&psi, None, p, None, band)
                     .or_else(|| wall_row::departs(&psi, p, of.boundary, band))
+                    .or_else(|| leaves_by(&psi, p, proved_on_its_surface(sep, p)?))
             };
             let pieces = other.pieces();
             let Some(reads) = each_piece(&pieces, signed) else {

@@ -18,19 +18,21 @@
 //!   within ε of the face's plane.
 //! - **An edge's end pins**: the carrier's distance from its vertex at
 //!   each end, as its re-certification (check 2) decided it.
+//! - **A crease's image on the face across it**: each that is proved, as an
+//!   identity, to lie on this face's surface.
 //!
-//! The last three keep, beside the verdict and where the scalar
-//! certifies, the residual the check decided zero and how it was decided
-//! ([`HeldResidual`], [`geom_brep::Recorded`]), so a read that needs two of them
-//! at one point composes them and decides the sum once at its own level.
-//! None is decided again here.
+//! The plane face's edges and vertices and the end pins keep, beside the
+//! verdict and where the scalar certifies, the residual the check decided
+//! zero and how it was decided ([`HeldResidual`], [`geom_brep::Recorded`]),
+//! so a read that needs two of them at one point composes them and decides
+//! the sum once at its own level. None is decided again here.
 //!
 //! Every fact is keyed by entity and is a fact of the shape up to
 //! isometry, so a finished body moved by one keeps them, a tie's
 //! directions moved with it and, under a reflection, its sides read off
 //! the image's reversed loops ([`Tier3Facts::moved`]).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use geom_core::Lever;
@@ -233,6 +235,11 @@ pub struct Tier3Facts<T: geom_core::Real> {
     /// every member at the body's scalar, with the residual the check
     /// decided where the scalar certifies ([`HeldResidual`]).
     vertices_on_plane: SecondaryMap<FaceKey, BTreeMap<VertexKey, HeldResidual<T>>>,
+    /// **Each face's creases whose image on the face across them lies on this
+    /// face's surface**, as an identity (`crate::validate::images_on_surfaces`):
+    /// at every parameter of the edge and every member of the box, by nothing.
+    /// Empty at a scalar that proves no identity.
+    on_surface: SecondaryMap<FaceKey, BTreeSet<EdgeKey>>,
     /// **Each edge's two end pins as its re-certification decided them**
     /// (check 2, the certificate's endpoint pinning,
     /// [`geom_brep::Certificate::ends`]): the carrier's distance from its
@@ -308,6 +315,7 @@ impl<T: geom_core::Real> Default for Tier3Facts<T> {
             ties: SecondaryMap::new(),
             on_plane: SecondaryMap::new(),
             vertices_on_plane: SecondaryMap::new(),
+            on_surface: SecondaryMap::new(),
             end_pins: SecondaryMap::new(),
             closes: SecondaryMap::new(),
         }
@@ -346,6 +354,15 @@ impl<T: geom_core::Real> Tier3Facts<T> {
         held: HeldResidual<T>,
     ) {
         keep_first(&mut self.vertices_on_plane, face, vertex, held);
+    }
+
+    /// Keeps that the image of `edge` on the face across it lies on `face`'s
+    /// surface.
+    pub(crate) fn keep_on_surface(&mut self, face: FaceKey, edge: EdgeKey) {
+        if !self.on_surface.contains_key(face) {
+            self.on_surface.insert(face, BTreeSet::new());
+        }
+        self.on_surface[face].insert(edge);
     }
 
     pub(crate) fn keep_end_pins(
@@ -424,6 +441,7 @@ impl<T: geom_core::Real> Tier3Facts<T> {
             ties,
             on_plane,
             vertices_on_plane,
+            on_surface,
             end_pins,
             closes,
         } = arrival;
@@ -454,6 +472,13 @@ impl<T: geom_core::Real> Tier3Facts<T> {
                 at.iter()
                     .map(|(&v, held)| (vertex(v), held.clone()))
                     .collect(),
+            );
+        }
+        for (f, edges) in on_surface {
+            keep_fresh(
+                &mut self.on_surface,
+                face(f),
+                edges.iter().map(|&e| edge(e)).collect(),
             );
         }
         for (e, pins) in end_pins {
@@ -584,6 +609,12 @@ impl<T: geom_core::Real> Tier3Facts<T> {
             .get(face)
             .into_iter()
             .flat_map(|at| at.iter().map(|(&v, held)| (v, held)))
+    }
+
+    /// The creases of `face` whose image on the face across them is proved to
+    /// lie on `face`'s surface, over their whole span and at every member.
+    pub fn on_surface(&self, face: FaceKey) -> impl Iterator<Item = EdgeKey> + '_ {
+        self.on_surface.get(face).into_iter().flatten().copied()
     }
 
     /// `edge`'s two end pins as its re-certification held them

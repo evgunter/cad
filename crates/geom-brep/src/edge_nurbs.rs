@@ -3363,6 +3363,53 @@ fn free_residual<T: Decide>(
     }
 }
 
+/// **Whether an edge's image on its face's chart lies on another surface, as
+/// an identity**: `on`'s implicit residual of `chart(image(t))`, `t` free, is
+/// zero as an expression. `image` is the face's row of the edge as it is
+/// stored, on the carrier's own parameter, and `at` a parameter of the edge.
+///
+/// `true` says that the image is on `on` at every parameter, so over the
+/// edge's whole span, at every member of the box, and by nothing: no distance
+/// is left to count. `false` says only that it was not proved. No scalar but
+/// the symbolic one carries an identity, so at every other it is `false`, and
+/// a reader measures there.
+///
+/// A row that is no closed form ([`Pcurve::Harmonic`]) is one description per
+/// piece of its span and is not asked, nor is a spline surface, which has no
+/// implicit form.
+///
+/// It is asked off the record (ledger row F104): a scalar that cannot prove
+/// it asks nothing, and the two records would part.
+pub fn image_is_on<T: Decide>(
+    image: &crate::Pcurve<T>,
+    chart: &Surface<T>,
+    on: &Surface<T>,
+    at: T,
+    band: Band,
+) -> bool {
+    if !matches!(image, crate::Pcurve::Harmonic { .. }) || !(is_analytic(chart) && is_analytic(on))
+    {
+        return false;
+    }
+    let residual = |free: &dyn Fn(T) -> T| {
+        let p = image.eval(free(at));
+        crate::implicit::implicit_residual(on, chart.eval(p.x, p.y))
+    };
+    // How far the image may stand from the surface, with nothing measured: both
+    // are in the session box, whose diagonal is under four of its half-widths.
+    let apart = 4.0 * geom_core::tolerance::SESSION_BOX_EXTENT;
+    let asked = || {
+        let margin = geom_core::Margin::between_with_identity(0.0, apart, residual);
+        geom_core::k_stats::decide_keeping_proof(crate::WithinBandRead::ImageOn, margin, band)
+            .ok()
+            .filter(|read| read.proven())
+    };
+    geom_core::k_stats::unlogged("F104", || {
+        geom_core::k_stats::search_step(crate::WithinBandRead::ImageOn, asked)
+    })
+    .is_some()
+}
+
 /// **A line's end not decided against a plane**, its enclosure holding zero
 /// and reaching past the band ([`crate::within_band`]'s reading of the
 /// pair): an upper bound, which says nothing about the input. At an
