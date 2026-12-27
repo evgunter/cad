@@ -89,8 +89,8 @@ impl<T: Decide> PlaneConePose<T> {
         band: Band,
     ) -> Option<Result<Self, SectionError>> {
         let (plane, cone, plane_first) = match (a, b) {
-            (Surface::Plane { .. }, Surface::Cone { .. }) => (a, b, true),
-            (Surface::Cone { .. }, Surface::Plane { .. }) => (b, a, false),
+            (Surface::Plane { .. }, Surface::Cone(_)) => (a, b, true),
+            (Surface::Cone(_), Surface::Plane { .. }) => (b, a, false),
             _ => return None,
         };
         Some(
@@ -132,9 +132,9 @@ impl<T: Real> PlaneConePose<T> {
 
     /// The cone's apex.
     fn apex(&self) -> Point3<T> {
-        self.cone.frame().map_or_else(
+        self.cone.cone().map_or_else(
             || unreachable!("a plane × cone pose holds its cone"),
-            |f| f.origin(),
+            geom::Cone::apex,
         )
     }
 
@@ -435,10 +435,10 @@ mod apex_ray_rows {
         let plane = Surface::Plane {
             frame: geom::Frame::new(at(0.0), along(Vec3::unit_x()), along(Vec3::unit_y())),
         };
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(at(0.0), along(Vec3::unit_z()), along(Vec3::unit_x())),
-            slope: geom::ConeSlope::fixture_half_angle(T::from_f64(0.4)),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(at(0.0), along(Vec3::unit_z()), along(Vec3::unit_x())),
+            geom::ConeSlope::fixture_half_angle(T::from_f64(0.4)),
+        ));
         let region = ExtentBall::fixture(at(3.0), radius);
         let pose = PlaneConePose::decide(&plane, &cone, region, band)
             .unwrap()

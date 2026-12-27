@@ -1846,10 +1846,10 @@ mod tests {
             matches!(descent(x, face), Err(ReadFault::Parting(_))),
             "a poisoned Hessian refuses"
         );
-        let cone = geom::Surface::Cone {
-            frame: geom::Frame::new(o, z, x),
-            slope: geom::ConeSlope::fixture_half_angle(0.5),
-        };
+        let cone = geom::Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(o, z, x),
+            geom::ConeSlope::fixture_half_angle(0.5),
+        ));
         let apex = FaceDatum::of_face(
             OutwardNormal::from_chart(
                 Vec3::new(0.5f64.cos(), 0.0, -0.5f64.sin()),
@@ -2127,10 +2127,10 @@ mod tests {
             ),
             (
                 "cone",
-                geom::Surface::Cone {
-                    frame: geom::Frame::new(o, a, u),
-                    slope: geom::ConeSlope::fixture_half_angle(0.5),
-                },
+                geom::Surface::Cone(geom::Cone::at_apex(
+                    geom::Frame::new(o, a, u),
+                    geom::ConeSlope::fixture_half_angle(0.5),
+                )),
             ),
             (
                 "sphere",
@@ -2442,10 +2442,10 @@ mod tests {
             rides,
             "great circle"
         );
-        let cone = geom::Surface::Cone {
-            frame: geom::Frame::new(o, z, x),
-            slope: geom::ConeSlope::fixture_half_angle(q),
-        };
+        let cone = geom::Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(o, z, x),
+            geom::ConeSlope::fixture_half_angle(q),
+        ));
         let p = pt(1.0, 0.0, 1.0);
         let n = v(1.0, 0.0, -1.0).normalize();
         assert_eq!(side(&cone, p, n, line(p, y, 0.3)), a, "cone line");
