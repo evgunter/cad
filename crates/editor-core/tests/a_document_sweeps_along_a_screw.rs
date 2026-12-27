@@ -11,11 +11,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::f64::consts::{PI, TAU};
 
 use editor_core::{
-    AuthoredNode, Bodies, BodyRead, CancelToken, CapEnd, DocEdit, EditError, EvalOptions,
-    Evaluation, Formula, LineMove, LoopProgram, Node, NodeErrorKind, Operand, OperandSlot,
-    PieceRole, Pose2Def, ProfileDoc, ProfileEdgeRef, ProfileProgram, ProgramStep, ProgramTarget,
-    RecipeNodeId, RoleSeg, ScrewStance, SketchAxis, SlotId, SlotValue, StableName, StepArg,
-    SweepMotion, ValuePayload, load, save, test_support::evaluate,
+    AuthoredNode, CancelToken, CapEnd, DocEdit, EditError, EvalOptions, Evaluation, Formula,
+    LineMove, LoopProgram, Node, NodeErrorKind, Operand, OperandSlot, PieceRole, Pose2Def,
+    ProfileDoc, ProfileEdgeRef, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, RoleSeg,
+    ScrewStance, SketchAxis, SlotId, SlotValue, StableName, StepArg, SweepMotion, ValuePayload,
+    load, save, test_support::evaluate,
 };
 use geom_core::{Dual64, Interval, Tol};
 use sweep::ScrewSweepError;
@@ -283,11 +283,13 @@ fn a_disc_square_to_its_axis_cuts_a_rod() {
             angle: ang(TAU),
         },
     );
+    let (doc, thread) = fixture::place(doc, whole.screw);
+    let (doc, disc) = fixture::place(doc, disc);
     let (doc, cut) = insert(
         doc,
         Node::Subtract {
-            from: whole.screw.into(),
-            tool: Bodies::spelled(vec![BodyRead::plain(Operand::output(disc, 0))]),
+            from: thread.into(),
+            tool: disc.into(),
         },
     );
     holds("cut", &eval(&doc), cut, 0.9 * rod_climb());
