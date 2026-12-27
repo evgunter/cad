@@ -2,7 +2,9 @@
 id: no-shell-certifies-over-a-box-since-its-cavity-gate-records-what-the-point-lane-never-asks
 kind: issue
 title: No shell certifies over a box: its cavity gate runs at the box lane alone, and leaves its readings on the node's record
-status: open
+status: closed
+closed: 2026-12-27
+branch: boxfinish/a-search-over-a-box-holds-no-more-than-it-reads
 opened: 2026-12-27
 priority: P1
 cost: E
