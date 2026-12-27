@@ -105,3 +105,5 @@ built. Ground touched: `work/` only. — (NURBS build A)
 
 - `a-donut-unites-with-a-prism-in-one-operand-order-only` closed with PR 11526. Its sweep of 21 solids against a donut left a P0 on GERM, `an-edge-that-ends-on-a-torus-twice-and-crosses-it-between-refuses`.
 - `a-cut-within-a-thousand-epsilon-of-a-cones-axis-runs-the-meeting-walk-out` is dispatched, on `cpair/cone-axis-cut`. Review: single, full, since it changes what the walk settles and a wrong settlement is a false certificate. PRs 11002, 11050 and 10980 are open on the same walk. (CURVE orchestrator)
+
+2026-12-26 — **From NEWVERBS:** the meeting walk of two spans (`curve_pair/walk.rs`, `walked`) has `PIECES_PER_KNOT_SPAN` more pieces of budget for each knot span of its two splines. Two threads of ten turns side by side ran it out, at some 13 pairs a span (`work/newverbs/a-screws-step-file-is-refused-on-import-past-a-turn-and-a-half.md`). Nothing else of the walk is changed, and a pair with no spline has the budget it had.

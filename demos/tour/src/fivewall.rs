@@ -171,7 +171,7 @@ fn kinds(body: &Body<f64>) -> BTreeMap<&'static str, usize> {
         let name = match body.face_surface(fk) {
             Ok(Surface::Plane { .. }) => "Plane",
             Ok(Surface::Cylinder { .. }) => "Cylinder",
-            Ok(Surface::Cone { .. }) => "Cone",
+            Ok(Surface::Cone(_)) => "Cone",
             Ok(Surface::Sphere { .. }) => "Sphere",
             Ok(Surface::Torus { .. }) => "Torus",
             Ok(_) => "other",
@@ -327,7 +327,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
 
     assert_eq!(
         radii(&sealed, |s| match s {
-            Surface::Cone { slope, .. } => Some(slope.get()),
+            Surface::Cone(cone) => Some(cone.slope().get()),
             _ => None,
         })
         .len(),

@@ -4290,8 +4290,10 @@ pub fn supersede(recording: Detached, why: &'static str) {
 /// is the safe side. A holder that goes with an early refusal says the same
 /// thing, since a refusal rests on what was open.
 ///
-/// Two holders are not this one, and each says why: `ladder`'s `Held` settles
-/// each rung's run by itself, and [`Wanting`] holds no run.
+/// Three holders are not this one, and each says why: `ladder`'s `Held` settles
+/// each rung's run by itself, [`Wanting`] holds no run, and `geom-brep`'s
+/// `carrier_image::Proposed` holds the run beside the image that it placed, and
+/// drops it whole where that image's certificate holds.
 #[must_use = "runs held open are on no record until they stand or are passed"]
 #[derive(Debug, Default)]
 pub struct OpenRuns {

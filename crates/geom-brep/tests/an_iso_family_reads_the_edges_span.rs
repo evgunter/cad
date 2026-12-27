@@ -38,10 +38,10 @@ fn a_partial_edge_reads_the_family_its_whole_carrier_does() {
         frame: geom::Frame::new(o, z, x),
         radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
-    let cone = Surface::Cone {
-        frame: geom::Frame::new(o, z, x),
-        slope: geom::ConeSlope::fixture_half_angle(PI / 6.0),
-    };
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(o, z, x),
+        geom::ConeSlope::fixture_half_angle(PI / 6.0),
+    ));
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(o, z, x),
         radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),

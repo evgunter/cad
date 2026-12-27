@@ -16,10 +16,10 @@ use crate::shared::tol::band;
 
 /// The cone of half-angle `alpha` about `z` with its apex at `(0, 0, 1)`.
 fn cone(alpha: f64) -> Surface<f64> {
-    Surface::Cone {
-        frame: geom::Frame::new(Point3::new(0.0, 0.0, 1.0), Vec3::unit_z(), Vec3::unit_x()),
-        slope: geom::ConeSlope::fixture_half_angle(alpha),
-    }
+    Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(Point3::new(0.0, 0.0, 1.0), Vec3::unit_z(), Vec3::unit_x()),
+        geom::ConeSlope::fixture_half_angle(alpha),
+    ))
 }
 
 /// The plane through `q` with unit normal `n`.
@@ -722,10 +722,10 @@ fn an_enclosure_mints_the_parabola_and_refuses_the_hyperbola() {
     let up = Vec3::unit_z();
     let alpha = core::f64::consts::FRAC_PI_6;
     let apex = Point3::new(at(0.0), at(0.0), at(1.0));
-    let cone = Surface::Cone {
-        frame: geom::Frame::new(apex, up, Vec3::unit_x()),
-        slope: geom::ConeSlope::fixture_half_angle(at(alpha)),
-    };
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(apex, up, Vec3::unit_x()),
+        geom::ConeSlope::fixture_half_angle(at(alpha)),
+    ));
     let reach = Reach::fixture(apex, at(4.0));
     let arc = |q: Point3<Interval>, n: Vec3<Interval>| {
         let plane = Surface::Plane {

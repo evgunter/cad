@@ -1374,7 +1374,7 @@ fn reach_over<T: Decide>(
                 across,
             })
         }
-        geom::Surface::Cone { .. } => {
+        geom::Surface::Cone(_) => {
             let (cover, across) = read()?;
             // cover-reader: two-sided — the section table's plane-cone arm reads the region's axial range and reach as the pose's lever, read on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner, a shorter one reads a decided tilt in band
             SectionReach::Cone(crate::cover::cone_region_reach(
@@ -2423,7 +2423,7 @@ fn oriented_arc<T: Decide>(
     // rounded span: two arcs of one section that meet at a site then name it
     // by one parameter whichever way they run, so the edge that the join
     // makes of them ends where the farther one did, to the bit
-    // (`boolean::edge_join`'s `carried_far`).
+    // (`edge_join`'s `carried_far`).
     if ccw {
         let t2 = match to {
             ArcEnd::At(th2) => turn.run_end(th1, th2),
@@ -3686,7 +3686,7 @@ fn armed<T: Real>(wall: &geom::Surface<T>, face: FaceKey) -> Result<(), JoinErro
     match wall {
         geom::Surface::Cylinder { .. }
         | geom::Surface::Sphere { .. }
-        | geom::Surface::Cone { .. }
+        | geom::Surface::Cone(_)
         | geom::Surface::Torus { .. } => Ok(()),
         _ => Err(JoinError::SectionUnarmed {
             face,
@@ -3731,7 +3731,7 @@ fn bool_planar_chord_spec<T: geom_brep::ScalarLanes>(
     let wall_slot = match wall {
         geom::Surface::Cylinder { .. }
         | geom::Surface::Sphere { .. }
-        | geom::Surface::Cone { .. }
+        | geom::Surface::Cone(_)
         | geom::Surface::Torus { .. } => crate::SurfaceSlot::plain(wall.clone()).ok(),
         geom::Surface::Plane { .. }
         | geom::Surface::EllipticCylinder { .. }
@@ -8312,10 +8312,10 @@ mod tests {
     fn a_hyperbola_serves_a_walls_faces_on_both_nappes() {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
-        let surface = geom::Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-        };
+        let surface = geom::Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+        ));
         // Where the plane `x = 0.3` meets the cone at height `z`.
         let at = |z: f64| Point3::new(0.3, (z * z - 0.09).sqrt(), z);
         let mut body = crate::Body::<f64>::new();
@@ -10331,10 +10331,10 @@ mod cone_window_rows {
     #[test]
     fn a_cone_walls_window_holds_its_face() {
         let band = Band::linear(Tol::witness()).unwrap();
-        let cone = geom::Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(0.5),
-        };
+        let cone = geom::Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(0.5),
+        ));
         for (u1, (z0, z1)) in [
             (1.0, (0.5, 1.0)),
             (1.0, (0.01, 2.0)),

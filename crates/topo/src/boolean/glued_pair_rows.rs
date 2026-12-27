@@ -797,7 +797,7 @@ fn a_glued_verdict_is_read_over_every_face_its_glue_moves() {
             face,
             b,
             pair.b,
-            (super::Operand::B, &census.moved),
+            (geom_brep::PairSide::Second, &census.moved),
             band(),
         )
         .unwrap()
@@ -966,7 +966,7 @@ fn the_result_lowering_takes_no_verdict_read_over_fewer_faces_than_it_moves() {
         .map(|(_, f)| f.surface)
         .find(|&k| k != wall_record)
         .unwrap();
-    let mut graft = super::combine::GraftMap::default();
+    let mut graft = crate::graft::GraftMap::default();
     graft
         .surfaces
         .insert(brick.get_face(face).unwrap().surface, elsewhere);
