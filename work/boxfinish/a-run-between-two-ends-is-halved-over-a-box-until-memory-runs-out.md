@@ -49,7 +49,8 @@ other way `die_composed` 14.8 → 9.3 s, `die_fillet` 14.1 → 11.0 s.
 
 **Read, and not counted.** `carrier_distance::walk_pieces` cuts every piece it does not settle, level by level, and stops only where its
 count is spent. A piece's distance is as wide as the box makes it at its middle, however short the piece. That the closed forms take the
-tube past `SiteFootAlong` to a walk main never starts is inferred from the two ends.
+tube past `SiteFootAlong` to a walk main never starts is inferred from the two ends. What the tube costs past this walk
+has its own row, `a-square-tube-through-a-ball-is-refused-minutes-later-with-the-closed-forms`.
 
 **What such a walk wants**: to stop where halving cannot help, a piece whose own reach is already less than the width that its middle reads
 over the box; and to drop a piece's forms with the piece. The first has been done for two others
