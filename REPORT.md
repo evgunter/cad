@@ -40,6 +40,12 @@ as short as the box is wide before it is read, and the pieces run out.
 | 0.03 | proven, 0.003 s | undecided, 6.5 s |
 | 0.3 | proven, 0.004 s | undecided, 6.3 s |
 
+The rows of `shadow.rs` do not see it: they are asked at a tolerance of 0.1 and
+a box that reaches out by 1e-4, beside arcs of 0.3 to 1.5, where a shape with
+arcs is read at every distance that they move it by (`review_arcs_off`, 100 of
+100 for each). It is lost in between, at about the reach of a box, and at a real
+tolerance that is all of it. No body in `hollow_steps` with an arc is off.
+
 Main answers undecided in 0.02 to 0.06 s. In the plane every one of the eight
 readings (four widths, both ways round) ends at `READ`, 500 pieces a side
 (`review_cost`).
@@ -59,7 +65,15 @@ readings (four widths, both ways round) ends at `READ`, 500 pieces a side
 `keep_out` asks every box of every piece before it narrows anything
 (`shadow.rs:608`), and each side starts from all the sides (`:511`, `:515`).
 
-## 3. Bodies
+## 3. The plane reading
+
+24000 cases on two seeds (`review_fuzz`; one in eight on intervals too): 393658
+sampled points were in both outlines, and each was in a box. The widest disc was
+0.78 of what is said. Fourteen kinds of outline: slots, fins, notches and spikes
+as narrow as 0.3 of the tolerance, sides cut in pieces, arcs nearly closed, small
+steps, holes, islands.
+
+## 4. Bodies
 
 Proven, refuted, undecided, and those not built:
 
@@ -68,12 +82,43 @@ Proven, refuted, undecided, and those not built:
 | f64, 750 each | 188, 180, 297, 20 | 188, 177, 300, 20 | 185, 178, 300, 22 |
 | interval, 180 each | 32, 40, 89, 4 | 33, 38, 85, 9 | 15, 37, 104, 9 |
 
-(`RV_NEAR` runs on `f64` are counted in the final message.) The widest disc of
-doubled lines found under a proof was 0.497 of the tolerance.
+On `f64`, 1800 more with every step off by 0 to 1.5 of the tolerance: 516, 234,
+856, 50. (Cases whose inner outline did not fit are in none of the columns.)
+No wrong verdict, and none that main gives was changed. All but three of the 1157
+proofs are by the sides. The widest disc of doubled lines found under one was
+0.497 of the tolerance. The oracle only finds discs from below.
 
-## 4. Seen on main too
+## 5. Mutants
 
-- Five rows of topo's fast set fail at the merge base with the same names.
+| `RV_MUT` | what | unit rows | rows on bodies (`f64` and drawn) | `review_fuzz`, 700 cases |
+|---|---|---|---|---|
+| 1 | a straight side's depth has the other sign | 3 fail | 2 fail | fails |
+| 2 | a box is as deep as you like | `what_is_wholly_covered` | 7 fail | fails |
+| 3 | the boxes on the second half of the sides are not looked at | none | none | fails |
+| 4 | in a box by nothing in place of the eighth | none | none | passes |
+| 5 | in a box from an eighth outside it | `what_is_wholly_covered` | none | passes |
+| 6 | an arc weighs what a straight side does | none | `nearly_upright` | passes |
+| 7 | not of planes alone | not in them | none | not in it |
+| 8 | the most of the pairs in place of their sum | not in them | `nearly_upright` | not in it |
+| 9 | any answer of `a` will do | `what_is_wholly_covered` | 7 fail | fails |
+| 20 | any answer of `b` will do | `what_is_wholly_covered` | 7 fail | fails |
+| 10 | the last side of `a` is not read | none | none | passes |
+| 11 | loops need not close | none | none | passes |
+| 12 | boxes are not run on by what is read past an end | none | none | passes |
+| 13 | a hollow arc winds as the others do | 3 fail | `hollow_steps` | passes |
+| 14 | `s` is not charged | none | none | passes |
+| 16 | a box may reach the arc's centre | none | none | passes |
+| 17 | an arc's pieces are deepened apart, and the first one charged | none | none | passes |
+| 18 | what is deeper than any box is let be | `what_is_wholly_covered` | 3 fail | fails |
+| 19 | the outline is taken the other way round | not in them | 2 fail | not in it |
+
+3, 7, 14 and 17 say less than is so or look at less, and no row fails. 10, 11, 12
+and 16 can only lose a proof as far as was seen.
+17 did show one red, `drawn_round_parts`, which is main's (6).
+
+## 6. Seen on main too
+
+- Five rows of topo's fast unit set fail at this head and at the merge base.
 - `drawn_round_parts_answer_as_their_lines_count` fails with
   `CAD_FUZZ_SEED=0x4201d005399c27fd` with the boxes off as well: the reach that
   an undercut names is not borne out by the row's own lines.

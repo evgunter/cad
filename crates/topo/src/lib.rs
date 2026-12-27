@@ -366,21 +366,6 @@ pub mod separation;
 #[cfg(test)]
 pub(crate) mod seqgen;
 pub(crate) mod session_box;
-mod shadow;
-/// Review: which mutant of the shadows' reading is on; 1000 is none of it.
-#[doc(hidden)]
-pub static REVIEW_MUTANT: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(u32::MAX);
-#[doc(hidden)]
-pub(crate) fn review_mutant() -> u32 {
-    use core::sync::atomic::Ordering::Relaxed;
-    let on = REVIEW_MUTANT.load(Relaxed);
-    if on != u32::MAX {
-        return on;
-    }
-    let on = std::env::var("RV_MUT").ok().and_then(|x| x.parse().ok()).unwrap_or(0);
-    REVIEW_MUTANT.store(on, Relaxed);
-    on
-}
 pub mod shell;
 pub(crate) mod side_reader;
 pub(crate) mod sphere_region;
