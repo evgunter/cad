@@ -4,9 +4,10 @@
 use crate::splitting::parallel_face::SplitFaceRead;
 use geom_core::{Band, Point3, Tol, Vec3};
 
+use super::SplitPlane;
 use super::parallel_face::{FaceAlignment, FaceUnreached, SectorReach, face_alignment};
 use super::rules::{Graze, WallReading, apply_rule_a};
-use super::{PlaneSide, SplitPlane};
+use crate::PlaneSide;
 use crate::body::Body;
 use crate::entity::{FaceKey, VertexKey};
 use crate::sector_shape::SlitTips;
