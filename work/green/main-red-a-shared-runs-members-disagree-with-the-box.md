@@ -4,7 +4,7 @@ kind: issue
 title: "main-red: a shared run's row finds one member whose verdict the box denies"
 status: open
 opened: 2026-12-26
-priority: P2
+priority: P1
 cost: C
 ---
 
@@ -33,3 +33,10 @@ member of the box answers that they do not:
  [Straight([[(-0.5, 0, -1), (0, -0, 1)], [(0, 3e-10, 1), (0, -0, 1)]])]] ±9e-11
 at -9e-11: false (RunShared, Negative) / the box: Some(true) (RunShared, Positive)
 ```
+
+**Production reaches the question over a box, so this is P1.** `flush_at_rest`
+(`census.rs`) asks `shared_edge_run` of two aligned faces on one carrier, and the
+document's product check calls it at every scalar
+(`crates/editor-core/src/product.rs:2099`). A wrong *yes* takes the pair on to
+the area readings, and a wrong *no* drops it. No document that reaches the case
+is known.

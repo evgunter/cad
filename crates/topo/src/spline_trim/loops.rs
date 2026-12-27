@@ -26,7 +26,9 @@ use super::{
     bezier_cells, gap, lifted, loops_side, window_surfaces,
 };
 use crate::body::Body;
-use crate::chain_parity::{ChainSideUnread, Pending, Side};
+use geom_core::k_stats::OpenRuns;
+
+use crate::chain_parity::{ChainSideUnread, Side};
 use crate::entity::FaceKey;
 use crate::pcurves::{
     FaceLift, PIECE_VISITS, RingPlacementError, SplineTrimGap, WINDOW_SHARE, unread,
@@ -370,12 +372,12 @@ impl<S: Decide<Value = S>> Trim<S> {
     /// arm in band is none: a narrower window's stands in for it, or the
     /// loops are not shown apart, which refuses.
     fn meter_arms(&self, cells: &[Patch<S>], window: Rect, band: Band) -> Option<[f64; 2]> {
-        let mut pending = Pending::default();
-        let arms = pending.read(
+        let mut pending = OpenRuns::default();
+        let arms = pending.hold_on(
             || self.arms_over(cells, window, band),
             |arms| arms.as_ref().err().copied().flatten(),
         );
-        pending.past();
+        pending.passed("a narrower window's arms stand in, or the loops are not shown apart");
         let (u, v) = arms.ok()?;
         let floor = |x: S| x.structure_ends().map(|x| x.lo());
         Some([floor(u.get())?, floor(v.get())?])
