@@ -8327,3 +8327,11 @@ are inside, now none.
 - **Two grooves.** The kernel part is taken as it stands: 135,828 operations, 1,488 gained, none lost,
   none changed. The names of the edges come first, as a PR of their own off main.
 - **PR 11874.** Three planted faults each have a row that goes red.
+
+## 2026-12-27 19:03Z — a panic on names is reachable on main; 11920's review is in; two PRs opened
+
+- **P0, reachable on main**: a slab less a union of a block with a V left out and two wedges on its line panics in `one_operand_chord` (`unreachable!`), in both member orders. The cure is a PR of its own, off main: an edge between two faces of one operand that lies along no edge they share is named from its two faces, whatever the operation. Review tier: single, full.
+- **PR 11920** (a closed edge parted off a face with rings): approve with fixes, one MAJOR. Right bodies that main builds as the second operation of a chain now refuse, since the first hands over the two solids that are there and the overlap gate cannot read their touch. Decided: the division lands. Main's first body is wrong with nothing said, and it refuses the same second cut where the plate has no hole. The table goes into the body and a P1 row holds the document.
+- **PR 11934** (pipe and elbow) is up on 11907's branch. Review tier: single, full, since one verdict now stands for three readings. **PR 11935** (a settled pair covers where it shares area) is up on 11872. Review tier: my own read. Dropping a pair can only take a partner away, one in band stays open, and 0 of 207,151 operations changed.
+- **The moving pierce is a design question**: of 150 documents on one shared radius, 91 refuse at ±1e-6 because a stored crossing is one number for the family, which is the rule DL5.2 as ratified. `work/scalar/a-stored-solved-parameter-is-an-enclosure-of-each-members-root.md` asks for just this measurement. The lane writes the figures and a statement of the problem, then designers, then Ev.
+- PR 11937 merged: a smooth joint's refusal is within the word budget again. PR 11908 is ready, with main merged in. PR 11872 is in its last gate.
