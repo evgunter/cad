@@ -55,3 +55,7 @@ set aside (`importgate/conic-cut-cones`), which places a point at the apex of
 a frustum. This row is a point near the apex and off it: the ray's two roots
 are then apart by more than the band, the depth still reads in band, and the
 ray is set aside as before.
+
+It is not about severed tips alone: it holds near the missing apex of any
+cone face that stops short of it. In PR 11758's review, 95% of 3,188 points
+from 1 to 1000 ε off such an apex refuse at 1e-9 (99.5% on main).
