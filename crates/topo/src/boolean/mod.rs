@@ -77,7 +77,6 @@ mod carrier_cross;
 #[cfg(test)]
 mod carrier_ladder_rows;
 mod carrier_touch;
-pub(crate) mod combine;
 mod face_reading;
 mod faces_first;
 #[cfg(test)]
@@ -85,7 +84,6 @@ mod near_parallel_block_rows;
 mod stretch_reading;
 pub use arcs::ArcOrderRead;
 pub use carrier_touch::CarrierTouchRead;
-pub use combine::PlacedGraftError;
 pub use edge_join::EdgeJoinRead;
 pub use face_reading::FaceReadingRead;
 pub use fan::{FanNappeRead, FanRead, FanUnraisedRead};
@@ -282,7 +280,6 @@ pub mod tables;
 #[cfg(test)]
 mod torn_hop_rows;
 pub mod trace;
-pub mod voids;
 pub(crate) mod vtxfac;
 #[cfg(test)]
 mod working_set_rows;
@@ -389,9 +386,6 @@ pub use crate::side_reader::AimedPair;
 pub use crate::solid_contain::{
     PointInSolidError, SolidContainment, SolidFaces, point_in_solid, point_in_solid_faces,
     point_in_solid_of,
-};
-pub use voids::{
-    VoidContainment, VoidEvidence, VoidInsertError, VoidInserted, insert_void, insert_voids,
 };
 
 /// **The questions this crate asks through the reader door, in words**
