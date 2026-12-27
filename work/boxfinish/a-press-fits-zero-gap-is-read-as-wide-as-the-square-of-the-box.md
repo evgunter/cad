@@ -2,10 +2,11 @@
 id: a-press-fits-zero-gap-is-read-as-wide-as-the-square-of-the-box
 kind: issue
 title: A press fit's gap, one constant at every member, is read as wide as the square of the box, so a wide radius takes many leaves
-status: open
+status: closed
 opened: 2026-12-25
 priority: P1
 cost: M
+closed: 2026-12-27
 ---
 
 The corpus's `pin_in_bore`, its bore's radius boxed at a fraction of itself. The pin's shank reads the same radius, so every
@@ -42,3 +43,8 @@ A bore that is extruded, and not revolved as this one is, stays open by a cause 
 seam along the bore's, which a PR of its own takes.
 
 **Done when** the corpus row that takes the assembly at its own node is in, and `pin_in_bore`'s bore certifies in it in one leaf at ± 1e-3 of its radius, at ε 1e-9, 1e-6 and 1.37e-12.
+
+## Closed 2026-12-27
+
+`a_leaf_is_refused_where_its_parts_come_apart::a_press_fits_bore_certifies_over_its_radius` drives it at ± 1e-3 of the
+radius: one leaf, at the three ε.

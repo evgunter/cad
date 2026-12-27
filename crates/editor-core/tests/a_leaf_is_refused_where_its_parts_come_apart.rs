@@ -149,7 +149,7 @@ fn a_box_over_which_the_head_lifts_off_is_refused_and_one_that_moves_both_certif
     );
 }
 
-/// **The press fit's bore, its radius over a hundred-thousandth of itself,
+/// **The press fit's bore, its radius over a thousandth of itself,
 /// is certified whole**, in one leaf. The pin's shank
 /// and the bore wall read the one radius, so every member is the same fit,
 /// its head at rest on the housing's top. The gather's census asks whether those two faces are
@@ -161,7 +161,7 @@ fn a_box_over_which_the_head_lifts_off_is_refused_and_one_that_moves_both_certif
 fn a_press_fits_bore_certifies_over_its_radius() {
     let doc = document();
     let bore = doc.var_named(pin_in_bore::BORE).expect("the bore's radius");
-    let fit = driven(&doc, bore, 1.0e-5 * pin_in_bore::BORE_R, 1);
+    let fit = driven(&doc, bore, 1.0e-3 * pin_in_bore::BORE_R, 1);
     let receipt = fit.receipt();
     assert_eq!(
         (receipt.certified, receipt.refused),
