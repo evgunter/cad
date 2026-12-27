@@ -145,6 +145,8 @@ mod a_side_read_past_an_edge_in_band_certifies_interval;
 mod a_sweep_follows_a_path_whose_joints_are_checked;
 #[path = "a_symbolic_nodes_key_is_its_expression_and_its_number.rs"]
 mod a_symbolic_nodes_key_is_its_expression_and_its_number;
+#[path = "a_tangent_arc_whose_radius_has_a_tolerance_builds_over_its_box.rs"]
+mod a_tangent_arc_whose_radius_has_a_tolerance_builds_over_its_box;
 #[path = "a_tilted_cut_is_read_through_the_door_interval.rs"]
 mod a_tilted_cut_is_read_through_the_door_interval;
 #[path = "a_tilted_cut_with_a_pocket_parts_nowhere.rs"]
@@ -463,6 +465,10 @@ mod rv_matehead_probes;
 mod a_body_cut_twice_certifies_over_its_box;
 #[path = "a_boxed_rectangle_certifies_over_its_box.rs"]
 mod a_boxed_rectangle_certifies_over_its_box;
+#[path = "a_cut_whose_seam_pairs_draw_equal_certifies_over_a_box.rs"]
+mod a_cut_whose_seam_pairs_draw_equal_certifies_over_a_box;
+#[path = "a_groove_that_moves_parts_a_merged_face_over_its_box.rs"]
+mod a_groove_that_moves_parts_a_merged_face_over_its_box;
 #[path = "a_hole_that_moves_or_grows_certifies_once_the_plate_is_cut.rs"]
 mod a_hole_that_moves_or_grows_certifies_once_the_plate_is_cut;
 #[path = "a_pipe_unions_with_its_elbow.rs"]

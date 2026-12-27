@@ -347,6 +347,8 @@ pub use edge_join::{
 };
 pub use holdings::{Held, HeldRefusal, Holdings};
 pub use join::CompletedPolygonPair;
+#[cfg(feature = "sweep-testing")]
+pub use join::join_segments_in_order;
 pub use nary::{
     Apart, JudgedRow, LostParts, MemberFace, NaryEnd, NaryJudgement, NaryMember, NaryOp,
     NaryPlaced, NaryPlacedRun, NaryRefusal, NaryRun, NaryStep, NaryTaken, nary_boolean,
@@ -3031,6 +3033,9 @@ fn tagged(o: Operand, f: FaceKey) -> OperandFace {
 ///   plane, with the torus in one half-space and the plane at least the
 ///   minor radius from the centre circle.
 ///
+/// The pairs are read off the kinds of curve they may share
+/// ([`geom_brep::curve_kinds`]), by the kinds that only such a pair does.
+///
 /// Every other pair gives no cover, and its crossing stays a typed
 /// frontier. Two tori, or a torus and a cylinder, joined G1 along a
 /// meridian diverge quadratically past it, so each crosses the other's
@@ -3052,14 +3057,19 @@ fn tagged(o: Operand, f: FaceKey) -> OperandFace {
 /// A tangency along a line from the witness lane is a global side by
 /// the lane's own contract, both ways, and needs no row.
 fn tangency_certifies_side(parent: geom::SurfaceKind, partner: geom::SurfaceKind) -> bool {
-    use geom::SurfaceKind::{Cylinder, Plane, Sphere, Torus};
-    matches!(
-        (parent, partner),
-        (Plane, Cylinder | Torus)
-            | (Cylinder, Plane | Cylinder | Sphere)
-            | (Sphere, Cylinder | Torus)
-            | (Torus, Plane | Sphere)
-    )
+    use geom_brep::{CoaxialArm as Arm, CurveKind};
+    let sided = |kind: &CurveKind| match kind {
+        CurveKind::Ruling
+        | CurveKind::Parallel(Arm::CylinderSphere | Arm::SphereTorus | Arm::PlaneTorus) => true,
+        CurveKind::Parallel(
+            Arm::CylinderTorus | Arm::TorusTorus | Arm::ConeSphere | Arm::ConeTorus,
+        )
+        | CurveKind::Leg
+        | CurveKind::Joint
+        | CurveKind::ConeRuling
+        | CurveKind::ConesCircle => false,
+    };
+    geom_brep::curve_kinds(parent, partner).iter().any(sided)
 }
 
 /// **What the one-sided cover certifies** about a parent face's carrier
@@ -10457,7 +10467,7 @@ fn tangent_line<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<Result<TangentLine<T>, geom_brep::TangentLocusError>, UnreadFace> {
     match crate::tangent_line::of_faces((a, fa, sa), (b, fb, sb), reach, band) {
-        Ok(geom_brep::TangentLocus::Line { line, gap }) => {
+        Ok(geom_brep::TangentLocus::Line { line, gap, .. }) => {
             let (span, overlap) = witness_span(a, fa, b, fb, &line, band)?;
             Ok(Ok(TangentLine {
                 carrier: geom::Curve3::Line(line),
@@ -11251,7 +11261,10 @@ pub(in crate::boolean) struct JunctionRim<T: Real> {
 ///    ([`coaxial_circle_typed`]). With none of the three the pair is
 ///    [`TangencyFailure::NotTangent`] where a definite reading of its pose
 ///    leaves no curve to be tangent along, and otherwise
-///    [`TangencyFailure::Unsupported`].
+///    [`TangencyFailure::Unsupported`]. Off a rim the witness is a line or
+///    a circle that gives each carrier one side of the other whole
+///    ([`geom_brep::SharedCurveTag::Sided`]), and the two types it comes in
+///    say so: no other curve that two carriers share is taken here.
 /// 2. **A rim's junction** ([`junction_of`]), tried first on a rim: the
 ///    routing's wedge π with the faces leaving on opposite sides, each
 ///    operand's own rim edge a convex crease. It reads the routing's
@@ -11506,6 +11519,7 @@ pub(in crate::boolean) fn coaxial_circle<T: geom_brep::ScalarLanes>(
                 circle: geom::Curve3::Circle(circle),
                 margin,
                 parting,
+                ..
             })) => Ok(CoaxialRead::Along((circle, margin, parting))),
             Ok(CoaxialRead::Along(_)) => {
                 return Err(BooleanError::ClassificationInvariant {
@@ -11522,10 +11536,12 @@ pub(in crate::boolean) fn coaxial_circle<T: geom_brep::ScalarLanes>(
 /// **Whether both faces come to a parallel their carriers would touch
 /// along** ([`geom_brep::coaxial_touch_sites`]): neither cover is proved
 /// past the strip about it, `2√(2ρm) + m` for the site's parting radius
-/// `ρ` ([`second_order_strip`]). Past it the carriers of a pair in the
-/// band of touching stand apart by more than the band, so a face that
+/// `ρ` ([`second_order_strip`]). **The strip is a bound for a pair in the
+/// band of touching alone**, which is the pair asked of here: past it the
+/// carriers of such a pair stand apart by more than the band, so a face that
 /// stays past it holds no point of the touch, and what the whole carriers
-/// leave undecided there says nothing of the two faces. A site or a cover
+/// leave undecided there says nothing of the two faces. Carriers farther
+/// from touching may cross at any distance from the site. A site or a cover
 /// that does not read is come to.
 #[expect(
     clippy::disallowed_methods,
