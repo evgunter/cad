@@ -8195,3 +8195,29 @@ are inside, now none.
   deletion counts, so those counts start once 11919 and 11902 are both on main.
 - **A corner typed in rounded coordinates**: no cure now. The figures (every corner certifies at ±1e-4,
   one splits into 128 at ±1e-3) go into its row (P2) with the least's PR.
+
+## 2026-12-27 17:03Z — a closed edge beside a hole, and four PRs before the deletion's counts
+
+- **PR 11920 opened (P0)**: a closed edge that divides a face with holes left the holes with the wrong
+  half, and main built a body one solid short in silence. It lands alone and before PR 11874. In review.
+- **The four lofts block nothing.** With PRs 11827 and 11002 merged into the deletion's tip all four
+  certify in one leaf at ±1e-5. So the deletion's last merge waits for four PRs: 11919, 11902, 11827 and
+  11002. The lofts are driven again on 11827's next head.
+- **PR 11827's second review stops it for one finding**: on two lines that are nearly parallel, the
+  crossing's place on each is divided by itself, the two places part, and at the least ε a meeting is
+  reported between edges 7 ε apart. The orchestrator's own read had passed it. A reading takes one point and
+  its foot on the other line, as main does. The author's hunts had compared orders, boxes and main, and
+  never the two places with each other or with exact arithmetic.
+- **PR 11855's fixes are in** (a ball's pole beside a rim): a box named a turn past an arc's start is read on
+  both copies. Its reviewer reads the change.
+- **PR 11908 reviewed** (an end's run is one question): mergeable with fixes, no major finding.
+- **PR 11914's early finding is a cost and stands**: a seat within Kε of a wall refuses to be named where
+  main names two faces. The list of tools already refuses there. The body says so, with a row.
+- **A slab less two wedges**: parting the lines always loses 144 right bodies. The lines are parted in a
+  second pass, and only where the gate has decided an overlap.
+- **PR 11877's fix pass is read** (true arcs in the boolean's readers); its frozen head is still to come,
+  and PRs 11904 and the undivided corners stand on it.
+- **PR 11923 merged**: a `profile` row of 4.3 s joins the slow set; `closure.yml` was red by its time bar
+  on every PR whose closure holds `profile`.
+- **CIW's PR 11922** makes the engines' items private to `boolean/` and `splitting/` in about a day. Our
+  open units take `pub(in crate::<engine>)` on a conflict, and move what the outside needs to the root.
