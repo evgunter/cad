@@ -66,8 +66,12 @@ re-posing that empties a file lowers or drops its row in the same change.
   needed near parallel: the foot is good to a roundoff of that distance,
   which divides by the axes' sine. It stood off its axis by up to 2e-8 m at
   a sine of 1e-8 between axes 1 m apart, and 7e-8 m at 1e-6 in a box of
-  300 m (300 poses each, against exact arithmetic). A re-posing would
-  read the meetings from a point of the axis near the region.
+  300 m (300 poses each, against exact arithmetic). The ruled side's
+  region reading takes both that foot and the gap: a meeting's place along
+  the ruling comes of the gap, from a frame that stands at the foot. So past
+  the parallel band it is the foot's rounding that it can refuse by. A
+  re-posing would read the meetings from a point of the axis near the
+  region.
 
 ## Squared forms and cancelling sums (a distance form, or the Interval lane)
 

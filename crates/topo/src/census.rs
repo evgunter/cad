@@ -17515,10 +17515,10 @@ pub(crate) struct RayPass<T: Real> {
     /// first: positive where the lines come closest on the span's side of it.
     pub(crate) inside: [T; 2],
     /// The advance along the ray's line, from its origin, where the lines
-    /// come closest: a place, which moves by the rounding over the sine. The
-    /// ray stays within that rounding of the span's line for as far, so what
-    /// else it meets there is in band of the span.
+    /// come closest: a place, which moves by the rounding over the sine.
     pub(crate) along: T,
+    /// The sine of the two lines' angle.
+    sine: T,
 }
 
 impl<T: Real> RayPass<T> {
@@ -17553,7 +17553,16 @@ impl<T: Real> RayPass<T> {
             ahead: ray.past_start(along) * sine,
             inside: [past(q0), T::zero() - past(q1)],
             along,
+            sine,
         }
+    }
+
+    /// **The advance before which the ray lies farther than `width` from the
+    /// span's line.** Whatever the ray meets within `width` of that line it
+    /// meets from here on, though [`along`](Self::along) and the place where
+    /// it meets that each move by the rounding over the sine.
+    pub(crate) fn within(&self, width: T) -> T {
+        self.along - width / self.sine
     }
 }
 

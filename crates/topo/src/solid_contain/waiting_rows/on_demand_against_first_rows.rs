@@ -397,6 +397,72 @@ fn a_bodys_rays_read_on_demand_what_they_read_first() {
     }
 }
 
+/// **A ray along an edge is not counted before the end that it is in band
+/// of**: through an edge's line at 5 to 5000 ε to it, 1 to 10 ε short of the
+/// end that it runs toward, across the ray. The crossings of the edge's faces
+/// and the place where the ray passes the edge each move along the ray by a
+/// rounding over that angle, which can put a face's crossing first.
+///
+/// Red at the least ε where the end waits at the place itself. At the
+/// larger two that rounding is under the band wherever the ray starts clear
+/// of the faces, so the row holds either way.
+#[test]
+fn a_ray_along_an_edge_counts_no_face_before_the_end_it_is_in_band_of() {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).unwrap();
+    let eps = band.zero();
+    let mut rng = fuzz::start("along_an_edge");
+    let [w, v, e, d, h] = MIDDLE;
+    let body = ell(MIDDLE, LEVEL, tol);
+    let ring = [[0.0, 0.0], [w, 0.0], [w, e], [v, e], [v, d], [0.0, d]];
+    let edges = (0..6).flat_map(|k| {
+        let ([x, y], [to_x, to_y]) = (ring[k], ring[(k + 1) % 6]);
+        [
+            ([x, y, 0.0], [to_x, to_y, 0.0]),
+            ([x, y, h], [to_x, to_y, h]),
+            ([x, y, 0.0], [x, y, h]),
+        ]
+    });
+    let edges: Vec<_> = edges.collect();
+    let vector = |p: [f64; 3]| Vec3::new(p[0], p[1], p[2]);
+    let (mut answers, mut aside, mut wrong) = (0, 0, 0);
+    for _ in 0..fuzz::scaled(6000) {
+        let (mut from, mut to) = edges[rng.below(edges.len())];
+        if rng.below(2) == 0 {
+            core::mem::swap(&mut from, &mut to);
+        }
+        let along = (vector(to) - vector(from)).normalize();
+        let across = along.cross(vector(unit(&mut rng))).normalize();
+        let lean = rng.log_uniform(5.0, 5000.0) * eps;
+        let ray = (along + across * lean).normalize();
+        // The end stands `short` off the ray's line.
+        let short = rng.range(1.0, 10.0) * eps;
+        let at = vector(to) - along * (short / lean);
+        let start = at - ray * rng.log_uniform(1e-2, 1e2);
+        let q = [start.x, start.y, start.z];
+        // Outside past a face's plane, or by the plate itself.
+        let (inside, near) = in_ell(MIDDLE, LEVEL, q);
+        let past = [w, d, h]
+            .iter()
+            .zip(q)
+            .any(|(hi, x)| x < -20.0 * eps || x > hi + 20.0 * eps);
+        if near < 20.0 * eps && !past {
+            continue;
+        }
+        match one_way(&body, (q, [ray.x, ray.y, ray.z], 0.0), false, false, band) {
+            Ok(side) if (side == Some(Strict::In)) == inside => answers += 1,
+            Ok(side) => {
+                wrong += 1;
+                println!("WRONG {side:?} from {q:?} along {ray:?}, {lean:e} off the edge");
+            }
+            Err(_) => aside += 1,
+        }
+    }
+    println!("{answers} answer, {aside} set aside, {wrong} wrong");
+    assert!(answers > 0 && aside > 0, "{}", fuzz::replay());
+    assert_eq!(wrong, 0, "{}", fuzz::replay());
+}
+
 /// Runs `read` with a box over each of `middles`, `half` either way.
 fn boxes<const N: usize, R>(
     middles: [f64; N],

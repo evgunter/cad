@@ -5446,6 +5446,10 @@ impl Real for Probe {
         f64::unit_along(v.map(|x| x.0)).map(Self)
     }
 
+    fn cross_of_units(u: [Self; 3], v: [Self; 3]) -> [Self; 3] {
+        f64::cross_of_units(u.map(|x| x.0), v.map(|x| x.0)).map(Self)
+    }
+
     fn axis_foot(
         at: [Self; 3],
         by: [Self; 3],

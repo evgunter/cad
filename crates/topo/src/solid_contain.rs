@@ -3466,9 +3466,12 @@ pub(crate) type RayCrossings<T> = Crossings<Value<T>, RayHit<Value<T>>, Waiting<
 /// one that the count turns before is never asked, so an undecided
 /// reading of it is on no record.
 ///
-/// **At an edge's end it waits at the near bound of where the ray passes**,
-/// where an edge met stands over its whole passage. That is the earliest the
-/// end can lie, so a count that turns before it turns before the place at
+/// **At an edge's end it waits from where the ray comes within the band's zero
+/// of the edge's line** ([`crate::census::RayPass::within`]): the edge's own
+/// faces are crossed there where they are crossed at the edge, and where a
+/// rounding over the sine puts such a crossing before the place that the lines
+/// come closest at, the count still reaches the end first. That is the earliest
+/// the end can lie, so a count that turns before it turns before the place at
 /// every member whose place is an end too; and one reached early can only
 /// refuse, since a place that waits answers nothing.
 ///
@@ -3785,6 +3788,7 @@ fn edge_meets<N: geom_core::decision::Names, T: Decide>(
             ahead,
             inside,
             along,
+            ..
         } = pass.read;
         let start = edge_gap::off_start(ahead, rows, band);
         if start.prunes(SizedPass::Negative).is_some() {
@@ -3811,7 +3815,8 @@ fn edge_meets<N: geom_core::decision::Names, T: Decide>(
                     short: Box::new(short),
                     gap: value(gap),
                 };
-                meets.wait((faces, along), start, what);
+                let from = pass.read.within(band.zero_width().at());
+                meets.wait((faces, from), start, what);
             }
             continue;
         }

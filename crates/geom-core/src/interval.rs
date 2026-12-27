@@ -964,6 +964,11 @@ impl Real for Interval {
         })
     }
 
+    /// The plain cross, which encloses it.
+    fn cross_of_units(u: [Self; 3], v: [Self; 3]) -> [Self; 3] {
+        crate::real::plain_cross(u, v)
+    }
+
     /// **The exact foot at the inputs' middles, and each input's width once.**
     /// At the middles the exact expansions are enclosed
     /// ([`stated_axis_foot`]), which is the whole reading where every
