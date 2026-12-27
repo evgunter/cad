@@ -1275,7 +1275,7 @@ fn beside_a_wall(
         _ => return Ok(None),
     };
     let beside = match stated {
-        Err(e) if not_shown_near(&e) => false,
+        Err(e) if refused_off_the_walls(&e) => false,
         stated => stated.map_err(refused)? && fitted.map_err(refused)?,
     };
     Ok(beside.then_some(Stands {
@@ -1286,7 +1286,7 @@ fn beside_a_wall(
 
 /// Whether a certificate refused a curve for its distance from the surfaces,
 /// past the band or in it, and not for the arcs beside it.
-const fn not_shown_near(e: &geom_brep::SsiError) -> bool {
+const fn refused_off_the_walls(e: &geom_brep::SsiError) -> bool {
     use geom_brep::{SsiError, SsiLimb};
     match e {
         SsiError::WallImage(geom_brep::WallImageStop::OffWall { .. }) => true,
@@ -4133,7 +4133,6 @@ fn build_vertices(
                         Some(point) => Some(point),
                         // The crossings are asked last, so a vertex another
                         // construction fixes is built as it is without them.
-                        // question-mark: not-a-search — every vertex is placed, and a crossing's refusal is its own vertex's.
                         None => match crossed(&corner)? {
                             Some(point) => Some(point),
                             None => return Err(unrooted(file, v, &what, out)),
