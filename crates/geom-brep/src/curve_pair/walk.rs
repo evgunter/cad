@@ -495,6 +495,36 @@ impl<'r, 's, T: Decide> Read<'r, 's, T> {
             .unwrap_or(smooth)
     }
 
+    /// **How far the carrier stands from the even run along its chord**, from `u` to
+    /// any place on the piece `p`: `A·w²/8` over `w` of the parameter, `A` a bound on
+    /// `|C″|` over just those, and half the arc, however it turns. Over a full knot, or
+    /// round over the seam, `A` is the greater of the two sides' and the jump of `C′`
+    /// itself there adds a quarter of itself times `w`.
+    fn off_chord(&self, p: Piece<T>, u: T) -> T {
+        let (arc, k) = (p.out_to(u), T::from_f64);
+        let half = self.reach(arc);
+        let bend = self.accel_over(arc) * arc.half().powi(2) * k(0.5);
+        let over = |(below, above): (T, T), up: bool| {
+            let (from, to) = if up { (below, above) } else { (above, below) };
+            let (one, other) = (Piece::whole((u, from)), p.out_to(to));
+            let w = (one.half() + other.half()) * k(2.0);
+            let ((q, d), (r, e)) = (
+                self.curve().ders1_from(below, ParamSide::Below),
+                self.curve().ders1_from(above, ParamSide::Above),
+            );
+            let accel = self.accel_over(one).max(self.accel_over(other));
+            accel * w.powi(2) * k(0.125) + (e - d).norm() * w * k(0.25) + (r - q).norm()
+        };
+        // No knot inside is on a run that the direct bound is finite over.
+        let direct = geom_core::is_finite_length(bend);
+        let inside = (self.creases.iter().filter(|_| !direct)).map(|&c| (c, c));
+        let knots = self.seam.map(|(lo, hi)| (hi, lo)).into_iter().chain(inside);
+        (knots.flat_map(|at| [over(at, true), over(at, false)]))
+            .chain([bend])
+            .filter(|&bend| geom_core::is_finite_length(bend))
+            .fold(half, |least, bend| least.min(bend))
+    }
+
     /// The speed at `u` against its change over `reach` metres of the arcs
     /// ([`Self::curvature_near`]).
     fn near(&self, u: T, reach: T, arcs: Arcs) -> NearSpeed<T> {
@@ -1592,19 +1622,20 @@ fn strayed<T: geom::StoresFoot>(
         read.prunes(SizedPass::Positive).is_some()
     };
     let (own, route) = Wanting::reading(why, || {
-        // How far a carrier stands from the even run along its chord, over the
-        // arc from the pair to the far end of its piece.
-        let part = |r: &Read<'_, '_, T>, p: Piece<T>, u: T| {
-            let arc = p.out_to(u);
-            let bend = r.accel_over(arc) * arc.half().powi(2) * T::from_f64(0.5);
-            bend.min(r.reach(arc))
-        };
-        let part = part(ra, pa, s) + part(rb, pb, t);
-        let gap = (ra.curve().eval(s) - rb.curve().eval(t)).norm();
-        shown(far - zero - gap - part)
+        shown(far - zero - parts((ra, pa, s), (rb, pb, t)))
             || any_apart_by((ra, pa), (rb, pb), |bound| shown(bound - zero))
     });
     (!own).then(|| wanting.then(route))
+}
+
+/// The most metres that the two points part by, short of what a meeting of the
+/// pieces does, on the even run from the pair `(s, t)` to it ([`strayed`]).
+fn parts<T: Decide>(
+    (ra, pa, s): (&Read<'_, '_, T>, Piece<T>, T),
+    (rb, pb, t): (&Read<'_, '_, T>, Piece<T>, T),
+) -> T {
+    let gap = (ra.curve().eval(s) - rb.curve().eval(t)).norm();
+    gap + ra.off_chord(pa, s) + rb.off_chord(pb, t)
 }
 
 /// **The stops' polished pairs, logged for the guard row**
@@ -2581,10 +2612,19 @@ fn walked<T: geom::StoresFoot>(
                         (s, t),
                         held(legs(Piece::whole((s, s)), Piece::whole((t, t)))),
                     );
-                    let window = || window((&ra, pa, past[0]), (&rb, pb, past[1]), band);
+                    let at = ((&ra, pa, past[0]), (&rb, pb, past[1]));
+                    let [zero, far] =
+                        [band.zero_width(), band.escalate_width()].map(|w| w.at::<T>());
                     let one_stretch = geom_core::k_stats::step(
                         "where the pair is polished to, and the pair is read there",
-                        || geom_core::is_finite_length(window().reach),
+                        || {
+                            geom_core::is_finite_length(window(at.0, at.1, band).reach)
+                                || proved(
+                                    PairWalkRead::OneStretch,
+                                    Margin::of(far - zero - parts(at.0, at.1)),
+                                    "the polish is held to its leg",
+                                )
+                        },
                         |_| true,
                     );
                     // One that runs over a corner says nothing of its pieces' leg,
