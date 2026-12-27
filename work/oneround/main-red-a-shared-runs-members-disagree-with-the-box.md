@@ -1,11 +1,12 @@
 ---
 id: main-red-a-shared-runs-members-disagree-with-the-box
 kind: issue
-title: "main-red: a shared run's row finds one member whose verdict the box denies"
-status: open
+title: main-red: a shared run's row finds one member whose verdict the box denies
+status: dispatched
 opened: 2026-12-26
-priority: P2
+priority: P1
 cost: C
+branch: oneround/shared-run-members
 ---
 
 
@@ -20,10 +21,14 @@ the failure is the same each time.
 - **Not theirs.** Both PRs' runs before it passed the row (52020492347 and
   52020420382, on main about `44413e61c1b`), and neither changed Rust of its own
   in between, only what it merged from main.
-- **So main broke it between `44413e61c1b` and `3d0747f69d2`.** PR 11713 is the
-  likely one, not confirmed: it changed how a stored direction is made a unit
-  vector, and the row builds its lines and circles from such directions. PRs
-  11177 and 11753 merged in the same span.
+- **PR 11713 broke it** ("A stored direction is a unit vector, and a rigid motion
+  changes no parameter"). Run 52034250748 ran this one row at three commits: it
+  passes at `144e0bd7a6c`, that merge's first parent, and fails at `57c015e2e1b`,
+  the merge itself, and at `32dbd64e480`, a later one. The row builds its lines
+  and circles from such directions.
+- **It may have uncovered the case and not made it.** The box answers more of the
+  same 600 draws since: 1,042 of the row's questions before, 1,278 after. So the
+  box may have refused this one before. That was not read.
 
 In the `wrong` case the box answers that the two boundaries share a run, and a
 member of the box answers that they do not:
@@ -33,3 +38,10 @@ member of the box answers that they do not:
  [Straight([[(-0.5, 0, -1), (0, -0, 1)], [(0, 3e-10, 1), (0, -0, 1)]])]] ±9e-11
 at -9e-11: false (RunShared, Negative) / the box: Some(true) (RunShared, Positive)
 ```
+
+**Production reaches the question over a box, so this is P1.** `flush_at_rest`
+(`census.rs`) asks `shared_edge_run` of two aligned faces on one carrier, and the
+document's product check calls it at every scalar
+(`crates/editor-core/src/product.rs:2099`). A wrong *yes* takes the pair on to
+the area readings, and a wrong *no* drops it. No document that reaches the case
+is known.

@@ -170,61 +170,6 @@ fn a_rod_is_read_off_a_wall_wound_past_a_turn() {
     }
 }
 
-/// `text` with each circle round the rod's axis stated as `turns` turns of
-/// it, one spline from its seam to its seam.
-fn rims_wound(text: &str, turns: u32) -> String {
-    let refs = |line: &str| -> Vec<String> {
-        line.split(|c: char| c != '#' && !c.is_ascii_digit())
-            .filter(|t| t.starts_with('#'))
-            .map(String::from)
-            .collect()
-    };
-    let line = |id: &str| {
-        text.lines()
-            .find(|l| l.split('=').next().unwrap().trim() == id)
-            .unwrap()
-    };
-    let numbers = |line: &str| -> Vec<f64> {
-        let list = line.rsplit_once("',(").unwrap().1;
-        list.split([',', ')'])
-            .filter_map(|t| t.trim().parse().ok())
-            .collect()
-    };
-    let mut out = String::new();
-    let mut wound = 0;
-    for l in text.lines() {
-        if !l.contains("=CIRCLE(") && !l.contains("= CIRCLE(") {
-            writeln!(out, "{l}").unwrap();
-            continue;
-        }
-        let ids = refs(l);
-        let placed = refs(line(&ids[1]));
-        let centre = numbers(line(&placed[1]));
-        let seam = numbers(line(&placed[3]));
-        let spans = 4 * turns;
-        let from = seam[1].atan2(seam[0]);
-        let poles = arc(from, TAU * f64::from(turns), spans);
-        let points: Vec<_> = poles.iter().map(|&([x, y], _)| [x, y, centre[2]]).collect();
-        let names = printed(&points, 800_000 + 1000 * wound, &mut out);
-        let weights: Vec<_> = poles.iter().map(|&(_, w)| format!("{w:?}")).collect();
-        let (mults, values) = knots(spans);
-        writeln!(
-            out,
-            "{}=(BOUNDED_CURVE()B_SPLINE_CURVE(2,({}),.UNSPECIFIED.,.F.,.F.)\
-             B_SPLINE_CURVE_WITH_KNOTS(({mults}),({values}),.UNSPECIFIED.)CURVE()\
-             GEOMETRIC_REPRESENTATION_ITEM()RATIONAL_B_SPLINE_CURVE(({}))\
-             REPRESENTATION_ITEM(''));",
-            ids[0],
-            names.join(","),
-            weights.join(",")
-        )
-        .unwrap();
-        wound += 1;
-    }
-    assert!(wound > 0, "a circle is stated");
-    out
-}
-
 /// A rational spline through `poles` at the heights `at` gives, as the
 /// record `name`, its points from `#id` on.
 fn curve(name: &str, id: u32, poles: &[([f64; 2], f64)], at: impl Fn(u32) -> f64) -> String {
