@@ -46,7 +46,9 @@ from `+y` towards `-x`.
 | 2 | 6.343087986829372e-11 | -2.455668e-05 to 1.691545e-05 | the long arc turns by ±1.2873504419050747e-5 | short |
 
 **No document is known to gain** from the cure: a ball sunk in a block drives alike with and without it, and no
-fast document reaches it. Not looked at: splines, ellipses. The reverse is
+fast document reaches it. The review of the cure drew splines, ellipses and spirics too, 140,000 boxes at three ε,
+and none answers otherwise than a member. An end in the gap can still leave its own question open beside the answer:
+`an-end-in-the-gap-stays-open-beside-its-runs-answer`. The reverse is
 `a-member-can-leave-an-ends-run-open-in-a-box-that-closes`.
 
 **What it was.** Not the run's own reading, which answered. A bound that does not decide is halved, and the

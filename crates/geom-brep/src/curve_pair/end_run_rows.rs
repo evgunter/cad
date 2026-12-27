@@ -6,19 +6,11 @@
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use geom::{Curve3, StoresFoot};
-use geom_core::k_stats::{Bracket, Role};
-use geom_core::sym::{ParamSymbol, with_session_retry};
-use geom_core::{
-    Band, Interval, Point3, Predicate, Sign, Size, Sym, SymBudget, SymRetry, SymRules, UnitVec3,
-    Vec3,
-};
+use geom_core::{Point3, Size, UnitVec3, Vec3};
 use test_utils::fuzz;
 
 use super::{Hit, Span, SpanEnd, meet};
-
-fn band() -> Band {
-    Band::new(1e-9, 1e-8).unwrap()
-}
+use crate::curve_face::run_question_rows::{MEMBERS, Record, band, boxed, recorded};
 
 /// The curve that the short arc lies along, over ±0.5 of its parameter.
 #[derive(Clone, Copy, Debug)]
@@ -57,8 +49,7 @@ struct Pair {
 #[derive(Debug, PartialEq)]
 struct Left {
     met: Option<(bool, Vec<[Option<SpanEnd>; 2]>)>,
-    verdicts: Vec<(Predicate, Sign, Role)>,
-    open: Vec<Predicate>,
+    record: Record,
 }
 
 impl Pair {
@@ -95,13 +86,13 @@ impl Pair {
         let short = circle(short, 1.0, v(k(0.0), k(1.0)));
         let along = Span::new(&long, (k(-0.5), k(0.5)));
         let arc = Span::new(&short, (k(self.arc.0), k(self.arc.1)));
-        let bracket = Bracket::open();
-        let met = if self.short_first {
-            meet(&arc, &along, band())
-        } else {
-            meet(&along, &arc, band())
-        };
-        let record = bracket.finish();
+        let (met, record) = recorded(|| {
+            if self.short_first {
+                meet(&arc, &along, band())
+            } else {
+                meet(&along, &arc, band())
+            }
+        });
         let end = |hit: Hit<T>| match hit {
             Hit::On { .. } => None,
             Hit::End(end) => Some(end),
@@ -111,30 +102,13 @@ impl Pair {
                 let ends = met.points.iter().map(|m| [end(m.on_a), end(m.on_b)]);
                 (met.shared.is_some(), ends.collect())
             }),
-            verdicts: (record.verdicts.iter())
-                .map(|v| (v.predicate, v.sign, v.role))
-                .collect(),
-            open: (record.escalations.iter()).map(|e| e.predicate()).collect(),
+            record,
         }
     }
 
-    /// The pair read over its box, at the scalar a leaf is certified at.
+    /// The pair read over its box.
     fn boxed(&self) -> Left {
-        type Leaf = Sym<Interval>;
-        let budget = SymBudget {
-            max_terms: 4096,
-            max_degree: 128,
-        };
-        let unit = |n: u64| {
-            Leaf::param_over(
-                ParamSymbol::new(n),
-                Interval::from_bounds(-1.0, 1.0),
-                -1.0,
-                1.0,
-            )
-        };
-        let read = || self.read(unit(1), unit(2));
-        with_session_retry(budget, SymRules::shipped(), SymRetry::kept_atom(), read).0
+        boxed(|x, y| self.read(x, y))
     }
 
     /// Why the box is no certificate, if it is none: something it leaves open,
@@ -143,20 +117,13 @@ impl Pair {
     fn parts(&self) -> Option<String> {
         let over = self.boxed();
         over.met.as_ref()?;
-        if !over.open.is_empty() {
-            return Some(format!("{self:?} leaves {:?} open", over.open));
+        if !over.record.1.is_empty() {
+            return Some(format!("{self:?} leaves {:?} open", over.record.1));
         }
-        let at = [
-            (-1.0, -1.0),
-            (-1.0, 1.0),
-            (0.0, 0.0),
-            (1.0, -1.0),
-            (1.0, 1.0),
-        ];
-        at.into_iter().find_map(|(x, y)| {
+        MEMBERS.into_iter().find_map(|(x, y)| {
             let member = self.read::<f64>(x, y);
-            let same = (member.verdicts.iter())
-                .zip(&over.verdicts)
+            let same = (member.record.0.iter())
+                .zip(&over.record.0)
                 .take_while(|(a, b)| a == b);
             let to = same.count();
             (member != over).then(|| {
@@ -165,9 +132,9 @@ impl Pair {
                      {:?} to {:?}",
                     member.met,
                     over.met,
-                    member.open,
-                    member.verdicts.get(to),
-                    over.verdicts.get(to)
+                    member.record.1,
+                    member.record.0.get(to),
+                    over.record.0.get(to)
                 )
             })
         })
@@ -320,9 +287,7 @@ fn a_member_that_halves_an_ends_run_leaves_nothing_open() {
     let one = Span::new(&one, (1.4035439837993628, 1.4059159818585947));
     let other = Span::new(&other, (-0.001185999029115759, 0.0011859990301157518));
     for (a, b) in [(&one, &other), (&other, &one)] {
-        let bracket = Bracket::open();
-        let met = meet(a, b, band());
-        let open = bracket.finish().escalations;
+        let (met, (_, open)) = recorded(|| meet(a, b, band()));
         assert!(met.is_ok() && open.is_empty(), "{met:?}, open {open:?}");
     }
 }

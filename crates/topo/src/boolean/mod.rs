@@ -860,14 +860,16 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             // a crossing is its edge's end's, or one meeting with a place
             // the edge meets the face's boundary
             // (`curve_face::Stored::until`).
-            R::Run | R::Nearest | R::OffAxis | R::Plane => CrossingDecision::OnEdge.subject(),
+            R::Run | R::Throughout | R::Nearest | R::OffAxis | R::Plane => {
+                CrossingDecision::OnEdge.subject()
+            }
             // A point's distance from the carrier, at an end of an edge or
             // of a run, or either of a run's two: whose it is, the refusal
             // says and not the predicate.
             R::At | R::Off => "whether a point of an edge lies on a face",
-            // A run refused by its budget; and the choice of a cone's reading
-            // and what a run's answer says, which refuse nothing.
-            R::Budget | R::Apex | R::Throughout => return None,
+            // A run refused by its budget, and the choice of a cone's reading,
+            // which refuses nothing.
+            R::Budget | R::Apex => return None,
         });
     }
     if <geom_brep::EdgePairPose as geom_core::decision::Decision>::of(predicate).is_some()
@@ -888,15 +890,12 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::Order => {
                 return None;
             }
-            // What an answer says of two conics' meetings, which refuses
-            // nothing.
-            R::Alike
-            | R::Whole
-            | R::OnFirst
-            | R::OnSecond
-            | R::Crosses
-            | R::FirstFlank
-            | R::SecondFlank => return None,
+            // What an answer says of two conics' meetings. It refuses nothing
+            // itself, but it can turn between a leaf and its witness.
+            R::OnFirst | R::OnSecond => CrossingDecision::OnEdge.subject(),
+            R::Alike | R::Whole | R::Crosses | R::FirstFlank | R::SecondFlank => {
+                "how two edges' carriers meet"
+            }
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {

@@ -83,7 +83,7 @@ geom_core::decisions! {
         /// The whole run is on the carrier, or a piece of it is.
         Run,
         /// **Whether a run lies on the object throughout** ([`recorded_run`]):
-        /// the reader door's key, Zero where every piece is decided on it and
+        /// one question on the record, Zero where every piece is decided on it and
         /// `Positive` where a point is decided off, whichever side. It asks of
         /// the run what [`EndRunRead::Run`] asks of one piece, and is named
         /// apart from it as [`EndRunRead::Off`] is from [`EndRunRead::At`].
@@ -1317,9 +1317,9 @@ enum WhereOpen {
 /// one member where another's does. So a definite answer leaves itself on the
 /// node and none of the readings on the way to it, the undecided bounds of
 /// the pieces halved among them. It rests on none of those, and it is every
-/// member's: `Stays` is every piece decided within the zero, a line's run by its
-/// ends and the root that its reader holds, and `Leaves` is one point decided
-/// past it, at a parameter that every member has.
+/// member's: `Stays` is every piece decided within the zero, a line's run by
+/// its ends and the root that its reader holds, and `Leaves` is one point of
+/// the run decided past it, which each member has one of.
 ///
 /// An undecided run is no answer: its readings' verdicts stand on the node,
 /// and their escalations as `open` says.
@@ -1328,28 +1328,23 @@ enum WhereOpen {
     reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a run's walk within the band: one question where it answers, spliced or superseded where it does not"
 )]
 fn recorded_run(walk: impl FnOnce() -> Between, open: WhereOpen) -> Between {
-    let read = k_stats::read_in_turn(EndRunRead::Throughout, [walk], |walk| {
-        let (read, record) = k_stats::detached(walk);
-        let answer = match read {
-            Between::Stays => Sign::Zero,
-            Between::Leaves => Sign::Positive,
-            Between::Undecided(_) => return Err((read, Box::new(record))),
-        };
-        k_stats::splice_superseded(record);
-        Ok(Ok::<_, k_stats::Ended<()>>(answer))
-    });
+    let once = || {
+        k_stats::step(
+            "the run is on the object throughout or off it, which the record says once",
+            walk,
+            |read| !matches!(read, Between::Undecided(_)),
+        )
+    };
+    let read = match open {
+        WhereOpen::Stand => once(),
+        WhereOpen::Superseded => k_stats::sealed(once).superseded(),
+    };
     match read {
-        Ok(Ok(Sign::Zero)) => Between::Stays,
-        Ok(Ok(_)) => Between::Leaves,
-        Ok(Err(_)) => unreachable!("an undecided run is handed back with its record"),
-        Err((read, record)) => {
-            match open {
-                WhereOpen::Stand => k_stats::splice(*record),
-                WhereOpen::Superseded => k_stats::splice_superseded(*record),
-            }
-            read
-        }
+        Between::Stays => k_stats::answered(EndRunRead::Throughout, Sign::Zero),
+        Between::Leaves => k_stats::answered(EndRunRead::Throughout, Sign::Positive),
+        Between::Undecided(_) => {}
     }
+    read
 }
 
 /// The upper end of a piece's [`piece_range`], with [`piece_curl`] asked

@@ -16,9 +16,48 @@ use test_utils::fuzz;
 
 use super::carrier_distance::{Between, EndRunRead, Root, Run, RunReading, between, run_reading};
 
-fn band() -> Band {
+pub(crate) fn band() -> Band {
     Band::new(1e-9, 1e-8).unwrap()
 }
+
+/// All that a reading leaves on the record: its verdicts, and the questions
+/// left open.
+pub(crate) type Record = (Vec<(Predicate, Sign, Role)>, Vec<Predicate>);
+
+/// `read`, and its record.
+pub(crate) fn recorded<R>(read: impl FnOnce() -> R) -> (R, Record) {
+    let bracket = Bracket::open();
+    let out = read();
+    let left = bracket.finish();
+    let verdicts = left.record.0.iter();
+    let verdicts = verdicts.map(|v| (v.predicate, v.sign, v.role)).collect();
+    let open = left.escalations.iter().map(|e| e.predicate()).collect();
+    (out, (verdicts, open))
+}
+
+/// `read` at two symbols that are each -1 to 1, at the scalar that a leaf is
+/// certified at.
+pub(crate) fn boxed<R>(read: impl Fn(Sym<Interval>, Sym<Interval>) -> R) -> R {
+    let budget = SymBudget {
+        max_terms: 4096,
+        max_degree: 128,
+    };
+    let unit = |n: u64| {
+        let over = Interval::from_bounds(-1.0, 1.0);
+        Sym::param_over(ParamSymbol::new(n), over, -1.0, 1.0)
+    };
+    let read = || read(unit(1), unit(2));
+    with_session_retry(budget, SymRules::shipped(), SymRetry::kept_atom(), read).0
+}
+
+/// The members of such a box that a row reads: its middle and its corners.
+pub(crate) const MEMBERS: [(f64, f64); 5] = [
+    (-1.0, -1.0),
+    (-1.0, 1.0),
+    (0.0, 0.0),
+    (1.0, -1.0),
+    (1.0, 1.0),
+];
 
 /// A curve in the plane `z = 0` that touches a wall of radius 1 about the
 /// origin at its top, or stands `depth` below it there, over `run` metres either
@@ -55,8 +94,7 @@ enum Says {
 #[derive(Debug, PartialEq)]
 struct Left {
     says: Says,
-    verdicts: Vec<(Predicate, Sign, Role)>,
-    open: Vec<Predicate>,
+    record: Record,
 }
 
 impl Posed {
@@ -87,8 +125,7 @@ impl Posed {
         };
         let along = |at: f64| k(at / self.radius.unwrap_or(1.0));
         let (root, end) = (along(self.run.0), along(self.run.1));
-        let bracket = Bracket::open();
-        let says = match self.by {
+        let (says, record) = recorded(|| match self.by {
             By::EndRule => match run_reading(&wall, &curve, Run { root, end }, band()) {
                 RunReading::On => Says::On,
                 RunReading::Off => Says::Off,
@@ -101,64 +138,61 @@ impl Posed {
                 Between::Leaves => Says::Off,
                 Between::Undecided(_) => Says::Neither,
             },
-        };
-        let record = bracket.finish();
-        Left {
-            says,
-            verdicts: (record.verdicts.iter())
-                .map(|v| (v.predicate, v.sign, v.role))
-                .collect(),
-            open: (record.escalations.iter()).map(|e| e.predicate()).collect(),
-        }
+        });
+        Left { says, record }
     }
 
     /// How far the run's root is off the wall, at `x` and `y` as in
     /// [`Self::read`].
     fn root_off(&self, x: f64, y: f64) -> f64 {
+        self.off_at(self.run.0, x, y)
+    }
+
+    /// The farthest off the wall that a point of the run is, of 65 along it.
+    fn farthest(&self, x: f64, y: f64) -> f64 {
+        let (from, to) = self.run;
+        let at = |k: u32| from + (to - from) * f64::from(k) / 64.0;
+        (0..=64)
+            .map(|k| self.off_at(at(k), x, y))
+            .fold(0.0, f64::max)
+    }
+
+    /// How far off the wall the curve is, `along` metres from its top.
+    fn off_at(&self, along: f64, x: f64, y: f64) -> f64 {
         let (x, top) = (x * self.moves.0, 1.0 - self.depth + y * self.moves.1);
-        let (from, down) = self.radius.map_or((self.run.0, 0.0), |r| {
-            let turn = self.run.0 / r;
+        let (from, down) = self.radius.map_or((along, 0.0), |r| {
+            let turn = along / r;
             (-r * turn.sin(), r * (1.0 - turn.cos()))
         });
         ((x + from).hypot(top - down) - 1.0).abs()
     }
 
     /// Why a definite answer over the box is no certificate, if it is none:
-    /// something it leaves open, or a member that answers, the same or not, and
-    /// leaves another record with nothing open. A reader holds its run's root on
-    /// the wall, so a member whose root is off it is none of these.
+    /// something it leaves open, a member that answers and leaves another
+    /// record, or one whose run is not as it says. A reader holds its run's root
+    /// on the wall, so a member whose root is off it is none of these.
     fn parts(&self) -> Option<String> {
-        type Leaf = Sym<Interval>;
-        let budget = SymBudget {
-            max_terms: 4096,
-            max_degree: 128,
-        };
-        let unit = |n: u64| {
-            let over = Interval::from_bounds(-1.0, 1.0);
-            Leaf::param_over(ParamSymbol::new(n), over, -1.0, 1.0)
-        };
-        let read = || self.read(unit(1), unit(2));
-        let over = with_session_retry(budget, SymRules::shipped(), SymRetry::kept_atom(), read).0;
+        let over = boxed(|x, y| self.read(x, y));
         if over.says == Says::Neither {
             return None;
         }
-        if !over.open.is_empty() {
-            return Some(format!("{self:?} leaves {:?} open", over.open));
+        if !over.record.1.is_empty() {
+            return Some(format!("{self:?} leaves {:?} open", over.record.1));
         }
-        let at = [
-            (-1.0, -1.0),
-            (-1.0, 1.0),
-            (0.0, 0.0),
-            (1.0, -1.0),
-            (1.0, 1.0),
-        ];
-        at.into_iter().find_map(|(x, y)| {
+        MEMBERS.into_iter().find_map(|(x, y)| {
             if self.root_off(x, y) > band().zero() {
                 return None;
             }
             let member = self.read::<f64>(x, y);
-            let parts = member.open.is_empty() && member.says != Says::Neither && member != over;
-            parts.then(|| format!("{self:?}, the member at ({x}, {y}): {member:?} to {over:?}"))
+            let most = self.farthest(x, y);
+            let wrong = match member.says {
+                Says::On => most > band().escalate(),
+                Says::Off => most < band().zero(),
+                Says::Neither => return None,
+            };
+            (wrong || member != over).then(|| {
+                format!("{self:?}, the member at ({x}, {y}), {most:e} off: {member:?} to {over:?}")
+            })
         })
     }
 }
@@ -197,14 +231,28 @@ fn a_run_on_a_wall_is_one_verdict() {
                 by,
             };
             assert_eq!(posed.parts(), None);
-            let member = posed.read::<f64>(0.0, 0.0);
-            assert_eq!(member.says, Says::On, "{posed:?}");
-            let last = member.verdicts.last().map(|v| (v.0, v.1));
-            assert_eq!(
-                last,
-                Some((throughout, Sign::Zero)),
-                "{posed:?}: {member:?}"
-            );
+            // A run that meets the wall at its ends alone, 2e-8 off between.
+            let bend = f64::abs(1.0 - 1.0 / radius);
+            let end = (2.0 * 2e-8 / bend).sqrt();
+            let leaves = Posed {
+                depth: if radius > 1.0 { 2e-8 } else { -2e-8 },
+                run: (-end, end),
+                moves: (0.0, 0.0),
+                by,
+                ..posed
+            };
+            for (posed, says, sign) in [
+                (posed, Says::On, Sign::Zero),
+                (leaves, Says::Off, Sign::Positive),
+            ] {
+                let left = posed.read::<f64>(0.0, 0.0);
+                let last = left.record.0.last().map(|v| (v.0, v.1));
+                assert_eq!(
+                    (left.says, last),
+                    (says, Some((throughout, sign))),
+                    "{posed:?}"
+                );
+            }
         }
     }
 }
@@ -227,10 +275,10 @@ fn an_undecided_run_leaves_what_it_read() {
         };
         let left = posed.read::<f64>(0.0, 0.0);
         assert_eq!(left.says, Says::Neither, "{left:?}");
-        assert!(!left.verdicts.is_empty(), "{by:?}: {left:?}");
-        assert!(left.verdicts.iter().all(|v| v.0 != throughout), "{left:?}");
+        assert!(!left.record.0.is_empty(), "{by:?}: {left:?}");
+        assert!(left.record.0.iter().all(|v| v.0 != throughout), "{left:?}");
         if matches!(by, By::Between(_)) {
-            assert!(!left.open.is_empty(), "{left:?}");
+            assert!(!left.record.1.is_empty(), "{left:?}");
         }
     }
 }
