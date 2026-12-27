@@ -149,10 +149,9 @@ impl<T: Decide> Stretch<T> {
             out: frame.u_ref(),
             on: frame.v_ref(),
         };
-        let half = (e.t1 - e.t0) / T::from_f64(2.0 * f64::from(PIECES));
+        let half = (e.t1 - e.t0) / T::integer(2 * PIECES);
         let from = e.t0;
-        Ok((0..PIECES)
-            .map(move |i| whole.over(from + half * T::from_f64(f64::from(2 * i + 1)), half)))
+        Ok((0..PIECES).map(move |i| whole.over(from + half * T::integer(2 * i + 1), half)))
     }
 
     /// Whether `arc`, which clears a plane of this normal by `clear`, is on
