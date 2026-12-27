@@ -306,7 +306,13 @@ impl<T: ScalarLanes> Side<T> {
         // It takes up what its chord does, but from between the two.
         let (middle, half) = self.ball()?;
         let off = (x - *centre).norm();
-        let within = left(b - a).dot(x - a);
+        let mut within = left(b - a).dot(x - a);
+        // Review, 50: on the chord to rounding the two do not agree on which
+        // side of it `x` is, and neither is to be used.
+        let as_chord = if within.structure_positive() { chord } else { -chord };
+        if mu(50) && !as_chord.structure_positive() {
+            within = T::zero();
+        }
         let beyond = [(x - middle).norm() - half, off - radii.1, within];
         if beyond.into_iter().any(|x| x.structure_positive()) {
             return Some(chord);

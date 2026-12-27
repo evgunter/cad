@@ -919,3 +919,58 @@ fn review_chord_where() {
         println!("piece {k}: a thousandth {:?}", row.map(|[n, m]| m * 1000 / n));
     }
 }
+
+/// The same of numbers with two places: a disc and the places of the grid
+/// that are on the chords of its four pieces, and triangles with corners on
+/// the grid that have the middle of every side there.
+#[test]
+fn review_grid() {
+    let mut rng = R(0x1234_5678_9ABC_DEF1);
+    let work = Work(Cell::new(usize::MAX));
+    let (mut on, mut misread, mut found, mut discs) = (0u64, 0u64, 0, 0);
+    let begun = std::time::Instant::now();
+    while begun.elapsed().as_secs() < 30 {
+        discs += 1;
+        let (i, j, n) = (rng.k(400) as i64 - 200, rng.k(400) as i64 - 200, 10 + rng.k(190) as i64);
+        let g = |k: i64| k as f64 / 200.0; // halves of a hundredth
+        let (o, r) = ([g(2 * i), g(2 * j)], g(2 * n));
+        let b = drawn::<f64>(&vec![edges(&[(o, r)])]);
+        let mut bad: Vec<(i64, i64)> = vec![];
+        for u in -2 * n..=2 * n {
+            for v in [2 * n - u.abs(), u.abs() - 2 * n] {
+                if u == 0 || v == 0 {
+                    continue; // on the circle
+                }
+                let x = Point2::new(g(2 * i + u), g(2 * j + v));
+                on += 1;
+                if b.holds(x, &work) == Some(false) {
+                    misread += 1;
+                    bad.push((2 * i + u, 2 * j + v));
+                }
+            }
+        }
+        for (a, p) in bad.iter().enumerate() {
+            for (c, q) in bad.iter().enumerate().skip(a + 1) {
+                for s in bad.iter().skip(c + 1) {
+                    let c = [(p.0 + q.0 - s.0, p.1 + q.1 - s.1), (p.0 + s.0 - q.0, p.1 + s.1 - q.1), (q.0 + s.0 - p.0, q.1 + s.1 - p.1)];
+                    let ok = c.iter().all(|x| x.0 % 2 == 0 && x.1 % 2 == 0 && (x.0 - 2 * i).pow(2) + (x.1 - 2 * j).pow(2) < 4 * n * n);
+                    let area = (c[1].0 - c[0].0) * (c[2].1 - c[0].1) - (c[1].1 - c[0].1) * (c[2].0 - c[0].0);
+                    if !ok || area == 0 {
+                        continue;
+                    }
+                    let c = if area > 0 { c } else { [c[0], c[2], c[1]] };
+                    let c = c.map(|x| [g(x.0), g(x.1)]);
+                    let a = drawn::<f64>(&vec![edges(&poly(&c))]);
+                    let said = Pair::new(&a, &b, 1e-9).and_then(|p| p.reach(1e-9 / 160.0));
+                    if said.is_some() {
+                        found += 1;
+                        if found < 8 {
+                            println!("a triangle {c:?} in the disc of {r} about {o:?}: {said:?}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+    println!("{discs} discs, {misread} of {on} places on the chords read as out, {found} triangles");
+}
