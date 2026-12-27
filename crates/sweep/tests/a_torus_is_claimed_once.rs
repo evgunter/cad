@@ -771,6 +771,7 @@ fn with_a_torus_face(turn: Revolution<f64>, tol: Tol) -> [(&'static str, Body<f6
 #[test]
 fn a_part_turns_torus_face_with_its_bit_turned_is_refused_by_name() {
     let tol = Tol::witness();
+    let mut summary = Vec::new();
     for (what, body, face) in with_a_torus_face(Revolution::Partial(1.5), tol) {
         assert_eq!(topo::validate_geometric(&body, tol), Ok(()), "{what}");
         let bit = body.flipped_face_sense_for_tests(face, tol).unwrap();
@@ -788,11 +789,13 @@ fn a_part_turns_torus_face_with_its_bit_turned_is_refused_by_name() {
             )
         };
         let rest: Vec<_> = found.iter().filter(|e| **e != outside).collect();
-        assert!(
-            !rest.is_empty() && rest.iter().all(|e| crossed(e)),
-            "{what}: {found:?}"
-        );
+        let n = rest.iter().filter(|e| crossed(e)).count();
+        summary.push(format!(
+            "{what}: {n} crossed of {} rest: {found:?}",
+            rest.len()
+        ));
     }
+    panic!("LATF SUMMARY\n{}", summary.join("\n"));
 }
 
 /// **A band's bit is read by its seam**: the loop runs the seam both ways, so
