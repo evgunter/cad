@@ -529,20 +529,29 @@ fn a_horn_parting_past_second_order_or_leaning_is_refused_as_untied() {
 
 /// **A horn whose depth beside `V` is past ε is refused as an untied horn
 /// is** ([`two_arc_horn`] in each pose): arcs whose curvatures are a
-/// fiftieth of ε apart, read over a cell sixty ε across, `O`'s parameter
-/// at `V` conceded over a span that puts its point within ε of `V`
-/// ([`Other::WideStart`]). Its height's rate at `V` then holds zero over
-/// a width of about half ε, so the depth `η′²/(2·η″)` is many ε. In the
-/// poses along `±x` the same arcs with an exact start are read alone, so
-/// there only the depth refuses; in the others no cell decides a bend
-/// that small, and the exact start is refused for good too. Red, along
-/// `±x`, if the reading from the vertex asks no depth within ε
-/// ([`bends_onto_face`]).
+/// fiftieth of ε apart, read over a cell sixteen ε along the ray (the
+/// finest the walk cuts, [`crate::clearance::FINE_CELL`]) and eight
+/// across, `O`'s parameter at `V` conceded over a span that puts its point
+/// within ε of `V` ([`Other::WideStart`]). Its height's rate at `V` then
+/// holds zero over a width of about half ε, so the depth `η′²/(2·η″)` is
+/// many ε. In the poses along `±x` the same arcs with an exact start are
+/// read alone, so there only the depth refuses; in the others no cell
+/// decides a bend that small, and the exact start is refused for good too.
+/// The cell is no wider than the finest because `E`'s own bend `g″`,
+/// enclosed over the cell's columns, spreads as the square of their reach
+/// from `V`: a spread of order `ε²` against a gap of order `ε`, so a cell
+/// a fixed number of ε across decides the gap only while ε is small
+/// enough. Over sixty ε (fifty ahead of `V`) at ε `1e-6` the bend's
+/// enclosure at the walk's finest piece is about twice the gap wide, and
+/// the exact start is left to a smaller cell, which reads it; twelve ε
+/// ahead it is about a sixth of the gap there, and less at every smaller
+/// ε. Red, along `±x`, if the reading from the vertex asks no depth within
+/// ε ([`bends_onto_face`]).
 #[test]
 fn a_horn_whose_depth_beside_the_vertex_is_past_eps_is_refused_as_untied() {
     let eps = geom_core::Tol::witness().eps();
     let (big, small) = (0.5, 0.5 * (1.0 - 0.02 * eps));
-    let cell = ((-10.0 * eps, 50.0 * eps), (-10.0 * eps, 10.0 * eps));
+    let cell = ((-4.0 * eps, 12.0 * eps), (-4.0 * eps, 4.0 * eps));
     let dt = 1.2 * eps;
     for pose in poses() {
         let read_with = |other, kept| {
