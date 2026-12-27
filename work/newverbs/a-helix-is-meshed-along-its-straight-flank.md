@@ -34,10 +34,10 @@ least angle over the walls beside each count:
 | the same | 0.01 mm | 243,738, 15.1° | 15,666, 12.7° |
 
 - **The steep thread's least angle is 1.5 to 2.4 degrees less** than it was.
-- **Not tested, since no such body builds yet:** a thread beside a shank or a
-  chamfer (`a-screw-wall-cut-square-keeps-its-screw`,
-  `a-screw-wall-meets-a-cylinder-or-cone-on-its-axis`). It closes against
-  square ends and against a rounded root, whose wall is laid on its fit's
-  chart.
+- **It closes against what it meets**: square ends, a rounded root whose wall
+  is laid on its fit's chart, and the planes of a tapped plate, a die and a bar
+  joined on its end.
+- **Not tested, since no such body builds yet:** a thread that runs out in a
+  shank or a chamfer (`a-screw-wall-meets-a-cylinder-or-cone-on-its-axis`).
 - **A wall with a curved section, and an imported thread, keep the count that
   they had.**
