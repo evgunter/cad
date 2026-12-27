@@ -2014,7 +2014,7 @@ mod tests {
         let tip = vertex(p(0.01, 0.5, -0.5));
         let refused =
             |outer: &Carrier<'_, f64>, inner: &Carrier<'_, f64>| match gap(outer, inner, band()) {
-                Err(PrimitiveRefusal::Unsupported(u)) => u.a,
+                Err(PrimitiveRefusal::Unsupported(MeasureUnsupported::Pair { a, .. })) => a,
                 other => panic!("refused typed: {other:?}"),
             };
         assert_eq!(refused(&edge, &tip), NO_WEDGE, "the edge reads the vertex");
