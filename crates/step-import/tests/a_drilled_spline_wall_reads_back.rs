@@ -71,9 +71,19 @@ fn cut(tool: &AtRestBody<f64>) -> Body<f64> {
 
 /// `native` exports, and the file imports to its counts and its volume.
 fn reads_back(native: &Body<f64>) {
+    let text = step_export::step_string(
+        &at_rest(native),
+        &step_export::StepOptions::default(),
+        tol(),
+    );
+    comes_back(native, &text.unwrap(), 0.0);
+}
+
+/// `text`, a file of `native` stated to `uncertainty`, imports to its counts
+/// and its volume.
+fn comes_back(native: &Body<f64>, text: &str, uncertainty: f64) {
     let native = at_rest(native);
-    let text = step_export::step_string(&native, &step_export::StepOptions::default(), tol());
-    let body = match import_step(text.unwrap(), &ImportOptions::default(), tol()) {
+    let body = match import_step(text, &ImportOptions::default(), tol()) {
         Ok(StepImport::Solid { body, .. }) => body.into_body(),
         Ok(other) => panic!("one solid: {other:?}"),
         Err(e) => panic!("imports: {}", e.render()),
@@ -85,9 +95,10 @@ fn reads_back(native: &Body<f64>) {
         (read.volume, read.volume_pad)
     };
     let ((got, pad), (want, about)) = (measured(&at_rest(&body)), measured(&native));
-    // What the ε of the run lets move, over the walls' 24 m².
+    // What the ε of the run and the file's own let move, over the walls' 24 m².
+    let moved = 24.0 * (tol().eps() + uncertainty);
     assert!(
-        (got - want).abs() < pad + about + 24.0 * tol().eps(),
+        (got - want).abs() < pad + about + moved,
         "volume {got} against the native {want}"
     );
 }
@@ -214,4 +225,95 @@ fn a_hole_over_a_smooth_edge_reads_back() {
         };
         reads_back(&drilled.body);
     }
+}
+
+/// `text` with its real numbers cut to `digits` significant digits, stating
+/// `uncertainty` as its own.
+fn cut_to(text: &str, digits: usize, uncertainty: f64) -> String {
+    let (head, data) = text.split_at(text.find("DATA;").unwrap());
+    let mut out = String::from(head);
+    let mut rest = data;
+    while let Some(at) = rest.find(|c: char| c.is_ascii_digit()) {
+        let number = |c: char| c.is_ascii_digit() || matches!(c, '.' | 'E' | 'e' | '-' | '+');
+        let end = rest[at..]
+            .find(|c| !number(c))
+            .map_or(rest.len(), |n| at + n);
+        let (before, token) = (&rest[..at], &rest[at..end]);
+        out.push_str(before);
+        match token.parse::<f64>() {
+            Ok(_) if token.contains('.') && before.ends_with("LENGTH_MEASURE(") => {
+                out.push_str(&format!("{uncertainty:?}").replace('e', "E"));
+            }
+            Ok(x) if token.contains('.') => {
+                let cut: f64 = format!("{x:.*e}", digits - 1).parse().unwrap();
+                out.push_str(&format!("{cut:?}").replace('e', "E"));
+            }
+            _ => out.push_str(token),
+        }
+        rest = &rest[end..];
+    }
+    out + rest
+}
+
+/// A loft of four plates, one corner of each rounded, countersunk through its
+/// wall at `+y` by a tool of radius `r`: the mouth is one loop in that wall.
+fn countersunk(r: f64) -> Body<f64> {
+    let sections = [
+        (0.319, 0.256, -0.026, -0.022, -0.256),
+        (0.21, 0.166, 0.02, -0.015, -0.068),
+        (0.21, 0.168, 0.017, 0.022, 0.12),
+        (0.256, 0.197, -0.024, 0.023, 0.307),
+    ];
+    let quarter = core::f64::consts::FRAC_PI_8.tan();
+    let sections = sections.map(|(x, y, dx, dy, z)| {
+        let c = 0.077;
+        let corners = [
+            (-x, -y, 0.0),
+            (x, -y, 0.0),
+            (x, y - c, quarter),
+            (x - c, y, 0.0),
+            (-x, y, 0.0),
+        ];
+        let corners = corners.map(|(x, y, bulge)| (Point2::new(x + dx, y + dy), bulge));
+        Profile::new(
+            SketchPlane::xy_at(Point3::new(0.0, 0.0, z)),
+            vec![bulge_loop(corners.to_vec())],
+        )
+        .validate(tol())
+        .unwrap()
+    });
+    let lofted = sweep::loft_profiles(&sections, &sweep::LoftMatch::InOrder, 2, tol()).unwrap();
+    let side = [
+        (0.0, 0.026),
+        (r, 0.026),
+        (r, 0.154),
+        (r + 0.231, 0.384),
+        (0.0, 0.384),
+    ];
+    let side = side.map(|(r, x)| (Point2::new(r, x), 0.0)).to_vec();
+    let tool = at_rest(&ts::revolved_about_y(side, Revolution::Full, tol()));
+    let lean = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_x(), 0.194);
+    let lean = geom_core::test_support::rigid(&lean, tol());
+    let tool = at_rest(&topo::transform_rigid(&tool, &lean).unwrap());
+    let to = geom_core::RigidMotion::translation(Vec3::new(0.029, -0.037, -0.02)).unwrap();
+    let tool = at_rest(&topo::transform_rigid(&tool, &to).unwrap());
+    match topo::subtract(&at_rest(&lofted.body), &tool, tol()).unwrap() {
+        BooleanResult::Body(r) => (*r.body).clone(),
+        other => panic!("a hole leaves a body: {other:?}"),
+    }
+}
+
+/// **A mouth that is one loop in a wall reads back from a file of few
+/// digits**: its printed curve is within the file's uncertainty of the wall and
+/// of the countersink, and stands past it from the import's own section of the
+/// two.
+#[test]
+fn a_countersunk_wall_printed_to_nine_digits_reads_back() {
+    let native = countersunk(0.036);
+    let text = step_export::step_string(
+        &at_rest(&native),
+        &step_export::StepOptions::default(),
+        tol(),
+    );
+    comes_back(&native, &cut_to(&text.unwrap(), 9, 1e-9), 1e-9);
 }

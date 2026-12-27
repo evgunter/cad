@@ -344,3 +344,133 @@ pub fn crossing_along(
         None => Crossing::At(t),
     }))
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use super::{Crossing, crossing_along};
+    use crate::{CornerVerdict, root_along, solves_root};
+    use geom::{Curve3, Surface};
+    use geom_core::{Band, KnotVector, Point3, Tol, Vec3};
+
+    /// The flat bilinear wall `y = 0` over `[-2, 2]²` of x and z.
+    fn wall() -> Surface<f64> {
+        let k = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let net = [(-2.0, -2.0), (-2.0, 2.0), (2.0, -2.0), (2.0, 2.0)];
+        let net = net.map(|(x, z)| Point3::new(x, 0.0, z)).to_vec();
+        let net = geom::NurbsSurface::new(k(), k(), net, vec![1.0; 4]);
+        Surface::Nurbs(std::sync::Arc::new(net.unwrap()))
+    }
+
+    fn straight(a: Point3<f64>, b: Point3<f64>) -> Curve3<f64> {
+        let knots = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let line = geom::NurbsCurve3::new(knots, vec![a, b], vec![1.0; 2]);
+        Curve3::Nurbs(std::sync::Arc::new(line.unwrap()))
+    }
+
+    fn about(at: Point3<f64>, axis: Vec3<f64>) -> geom::Frame<f64> {
+        geom::Frame::new(at, axis, Vec3::unit_y())
+    }
+
+    /// **[`solves_root`] says what [`root_along`] does**: no lane for the
+    /// pairs it denies, and an answer that is one for those it grants.
+    #[test]
+    fn the_pairs_with_a_root_are_those_the_door_solves() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let radius = geom::Radius::fixture(1.0, Tol::witness());
+        // Each crosses the x axis square on, or near it, at 1.
+        let surfaces = [
+            Surface::Plane {
+                frame: geom::Frame::new(Point3::new(1.0, 0.0, 0.0), Vec3::unit_x(), Vec3::unit_y()),
+            },
+            Surface::Cylinder {
+                frame: about(Point3::origin(), Vec3::unit_z()),
+                radius,
+            },
+            Surface::Sphere {
+                frame: about(Point3::origin(), Vec3::unit_z()),
+                radius,
+            },
+            wall(),
+        ];
+        let (a, b) = (Point3::new(0.5, 0.0, 0.0), Point3::new(1.5, 0.0, 0.0));
+        let carriers = [
+            (Curve3::line(a, geom::stated_direction(Vec3::unit_x())), 0.5),
+            (straight(a, b), 0.5),
+        ];
+        for surface in &surfaces {
+            for (carrier, seed) in &carriers {
+                let got = root_along(surface, carrier, *seed, (carrier, (0.0, 1.0)), band).unwrap();
+                let unsolved = matches!(got, Err(CornerVerdict::Unsupported { .. }));
+                assert_eq!(
+                    solves_root(surface, carrier),
+                    !unsolved,
+                    "{surface:?}: {got:?}"
+                );
+            }
+        }
+    }
+
+    /// **A crossing beside the start of a carrier that repeats is one
+    /// crossing**, though the edge runs all the way round and the stretch read
+    /// for it would pass the point twice.
+    ///
+    /// Mutant: the stretch not kept to one turn.
+    #[test]
+    fn a_crossing_of_a_whole_turn_is_read_once() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        // A unit circle about the z axis from the y axis, crossing the wall at
+        // a quarter turn and at three.
+        let circle = Curve3::Circle(geom::Circle::new(
+            about(Point3::origin(), Vec3::unit_z()),
+            geom_core::Size::new(1.0).unwrap(),
+        ));
+        let quarter = core::f64::consts::FRAC_PI_2;
+        let stated = (circle.eval(quarter), quarter, band.zero());
+        let from = quarter - 0.05;
+        let span = (from, from + core::f64::consts::TAU);
+        let got = crossing_along(&wall(), &circle, stated, span, band).unwrap();
+        let Ok(Crossing::At(t)) = got else {
+            panic!("{got:?}")
+        };
+        assert!(circle.eval(t).distance(stated.0) <= band.zero());
+    }
+
+    /// **What the table leaves unread beside a crossing is not passed over**: a
+    /// spline that crosses a cylinder near its start, and runs within the band
+    /// of it at its middle or at its far end, answers no crossing.
+    ///
+    /// Mutants: a stretch unread inside the span passed over; one at an end.
+    #[test]
+    fn a_stretch_unread_beside_a_crossing_refuses() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let near = 3.0 * band.zero();
+        let round = Surface::Cylinder {
+            frame: about(Point3::origin(), Vec3::unit_z()),
+            radius: geom::Radius::fixture(1.0, Tol::witness()),
+        };
+        // In through the cylinder's side, out by it again, and then straight over
+        // its top, `near` it at `x = 0`, to `x = to`.
+        let over = |to: f64| {
+            let knots = [vec![0.0; 3], vec![0.5; 2], vec![1.0; 3]].concat();
+            let top = 1.0 + near;
+            let net = [
+                (-1.5, 0.2),
+                (-0.5, 0.2),
+                (-0.5, top),
+                (0.5 * (to - 0.5), top),
+                (to, top),
+            ];
+            let net = net.map(|(x, y)| Point3::new(x, y, 0.0)).to_vec();
+            let knots = KnotVector::clamped(knots, 2).unwrap();
+            let curve = geom::NurbsCurve3::new(knots, net, vec![1.0; 5]).unwrap();
+            Curve3::Nurbs(std::sync::Arc::new(curve))
+        };
+        for carrier in [over(1.0), over(0.0)] {
+            let seed = 0.2;
+            let stated = (carrier.eval(seed), seed, band.zero());
+            let got = crossing_along(&round, &carrier, stated, (0.0, 1.0), band);
+            assert!(!matches!(got, Ok(Ok(Crossing::At(_)))), "{got:?}");
+        }
+    }
+}
