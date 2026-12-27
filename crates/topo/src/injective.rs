@@ -8318,8 +8318,8 @@ fn face_extent(
 }
 
 /// **Whether `extent` lies on its cone face's nappe** ([`face_nappe`]):
-/// from the apex's `v = 0`, or a `v` at the apex by the band, out past
-/// `v = 0` on the nappe's side. `true` on any other carrier, and
+/// from the apex's `v` ([`geom::Cone::apex_v`]), or a `v` at the apex by
+/// the band, out past it on the nappe's side. `true` on any other carrier, and
 /// where the nappe is not decided.
 fn on_nappe(
     surface: &Surface<Interval>,
@@ -8327,14 +8327,14 @@ fn on_nappe(
     band: Band,
     extent: [(f64, f64); 2],
 ) -> bool {
-    face_nappe(surface, b, band).is_none_or(|(up, apex)| {
+    face_nappe(surface, b, band).is_none_or(|(up, apex, apex_v)| {
         let (lo, hi) = extent[Axis::V.index()];
         let u = extent[Axis::U.index()].0;
         let at_apex = |v| parallel_at(surface, (u, v), apex, band);
         if up {
-            (lo >= 0.0 || at_apex(lo)) && hi > 0.0
+            (lo >= certified_hi(apex_v) || at_apex(lo)) && hi > certified_hi(apex_v)
         } else {
-            (hi <= 0.0 || at_apex(hi)) && lo < 0.0
+            (hi <= certified_lo(apex_v) || at_apex(hi)) && lo < certified_lo(apex_v)
         }
     })
 }
@@ -8412,7 +8412,8 @@ fn lines_within(
         })
 }
 
-/// **A cone face's nappe** ([`nappe`]) **and its cone's apex**; `None`
+/// **A cone face's nappe** ([`nappe`]) **and its cone's apex, with the
+/// apex's `v`**; `None`
 /// on any other surface, or where the nappe is not decided. The nappe is
 /// the question's own reading of the face's vertices at its `band`
 /// (`InjectiveRead::Nappe`), and the apex is the cone's own point:
@@ -8422,11 +8423,11 @@ fn face_nappe(
     surface: &Surface<Interval>,
     b: &Boundary,
     band: Band,
-) -> Option<(bool, Point3<Interval>)> {
+) -> Option<(bool, Point3<Interval>, Interval)> {
     match surface {
         Surface::Cone(cone) => {
             let apex = cone.apex();
-            Some((nappe(b, apex, cone.axis(), band)?, apex))
+            Some((nappe(b, apex, cone.axis(), band)?, apex, cone.apex_v()))
         }
         _ => None,
     }
@@ -8564,7 +8565,7 @@ fn singular_ends(
         Surface::Cone(cone) if held(cone.apex()) => {
             let apex = cone.apex();
             let low = nappe(b, apex, cone.axis(), band)?;
-            Some(vec![(Side::of(Axis::V, low), at(0.0), apex)])
+            Some(vec![(Side::of(Axis::V, low), cone.apex_v(), apex)])
         }
         Surface::Spindle { frame, sheet, .. } => {
             let (major_radius, minor_radius) = sheet.radii();
@@ -9793,7 +9794,7 @@ fn present_chart_in<'a>(
     }
     // A sphere's pole, a cone's apex and a spline chart's collapsed side
     // are collapsed sides of the chart: `v = ±π/2`, bounds of the
-    // sphere's canonical domain, `v = 0`, and a bound of the knot domain
+    // sphere's canonical domain, the apex's `v`, and a bound of the knot domain
     // ([`singular_ends`]).
     let on_cone = matches!(piece.surface, Surface::Cone(_));
     for &v in &piece.local.vertices {
@@ -9817,7 +9818,9 @@ fn present_chart_in<'a>(
             // unknown: a known one is on the face's nappe ([`face_extent`]),
             // and a cell on the other misses it in [`sheets`] first.
             let (cv0, cv1) = piece.v;
-            if on_cone && ((low && cv1 <= 0.0) || (!low && cv0 >= 0.0)) {
+            if on_cone
+                && ((low && cv1 <= certified_lo(line)) || (!low && cv0 >= certified_hi(line)))
+            {
                 return Ok(Presentation::Vacuous);
             }
             // A rectangle short of the line is a cell short of it, or one
@@ -14154,7 +14157,7 @@ fn within(x: Interval, (lo, hi): (f64, f64)) -> bool {
 ///
 /// No other curved reading asks it. Of the charts that collapse, a cone's rows alone have a form past
 /// the vertex: a face off the apex has no chart point on the collapsed
-/// row, so a rectangle through `v = 0` holds no point of the face there to
+/// row, so a rectangle through the apex's `v` holds no point of the face there to
 /// misread, and a face whose closure holds the apex has it as a vertex,
 /// which [`only`] refuses in reach.
 fn chart_regular(surface: &Surface<Interval>, y: (f64, f64)) -> bool {
@@ -14162,7 +14165,10 @@ fn chart_regular(surface: &Surface<Interval>, y: (f64, f64)) -> bool {
     let inside =
         |low: Interval, high: Interval| certified_hi(low) < y.0 && y.1 < certified_lo(high);
     match surface {
-        Surface::Cone(_) => y.0 > 0.0 || y.1 < 0.0,
+        Surface::Cone(cone) => {
+            let apex = cone.apex_v();
+            certified_hi(apex) < y.0 || y.1 < certified_lo(apex)
+        }
         Surface::Sphere { .. } | Surface::Spheroid { .. } => {
             inside(pole_latitude(false), pole_latitude(true))
         }
@@ -32017,19 +32023,36 @@ mod presentation_rows {
     /// nappe is read against the extent with no slack.
     #[test]
     fn a_cone_face_at_its_apex_is_read_on_its_own_nappe() {
-        let s = Surface::Cone(geom::Cone::at_apex(
+        let frame = |h: f64| {
             geom::Frame::new(
-                origin(),
+                Point3::new(iv0(0.0), iv0(0.0), iv0(h)),
                 Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
                 Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
-            ),
-            geom::ConeSlope::fixture_half_angle(iv0(core::f64::consts::FRAC_PI_4)),
-        ));
+            )
+        };
+        let slope = geom::ConeSlope::fixture_half_angle(iv0(core::f64::consts::FRAC_PI_4));
+        let unit = geom::Radius::fixture(iv0(1.0), Tol::witness());
+        let up = core::f64::consts::SQRT_2;
+        cone_at_its_apex(&Surface::Cone(geom::Cone::at_apex(frame(0.0), slope)), 0.0);
+        cone_at_its_apex(
+            &Surface::Cone(geom::Cone::at_circle(frame(1.0), unit, slope)),
+            -up,
+        );
+    }
+
+    /// The readings of
+    /// [`a_cone_face_at_its_apex_is_read_on_its_own_nappe`] on `s`, whose
+    /// apex is the origin, at `v = apex`.
+    fn cone_at_its_apex(s: &Surface<Interval>, apex: f64) {
+        let regular = |lo: f64, hi: f64| super::chart_regular(s, (apex + lo, apex + hi));
+        assert!(regular(0.2, 0.8) && regular(-0.8, -0.2) && !regular(-0.2, 0.2));
+        let top = apex + 1.0;
         let vertices = BTreeMap::from([
             (vertex(3), Point3::new(iv0(1.0), iv0(0.0), iv0(1.0))),
             (vertex(9), origin()),
         ]);
         let at = |b: &Boundary, v: (f64, f64)| {
+            let v = (apex + v.0, apex + v.1);
             let local = Local {
                 edges: all(b.edges.len()),
                 vertices: vec![vertex(9)],
@@ -32037,7 +32060,7 @@ mod presentation_rows {
             let piece = Piece {
                 toward: None,
                 face: FaceKey::default(),
-                surface: &s,
+                surface: s,
                 whole: false,
                 boundary: b,
                 u: (1.2, 1.8),
@@ -32053,9 +32076,9 @@ mod presentation_rows {
             loops: [None; 2],
             corners: Vec::new(),
             sense: geom_brep::FaceSense::ALONG,
-            edges: vec![rim(1, [3, 3], Axis::V, 1.0, (TURN, 1.0), (0.0, 1.0))],
+            edges: vec![rim(1, [3, 3], Axis::V, top, (TURN, top), (0.0, top))],
             vertices: vertices.clone(),
-            extent: Some([(0.0, TURN), (0.0, 1.0)]),
+            extent: Some([(0.0, TURN), (apex, top)]),
             walk: None,
             facts: None,
         }
@@ -32078,12 +32101,12 @@ mod presentation_rows {
             corners: Vec::new(),
             sense: geom_brep::FaceSense::ALONG,
             edges: vec![
-                rim(1, [1, 3], Axis::U, 2.0, (2.0, 0.0), (2.0, 1.0)),
-                rim(2, [3, 4], Axis::V, 1.0, (2.0, 1.0), (1.0, 1.0)),
-                rim(3, [4, 1], Axis::U, 1.0, (1.0, 1.0), (1.0, 0.0)),
+                rim(1, [1, 3], Axis::U, 2.0, (2.0, apex), (2.0, top)),
+                rim(2, [3, 4], Axis::V, top, (2.0, top), (1.0, top)),
+                rim(3, [4, 1], Axis::U, 1.0, (1.0, top), (1.0, apex)),
             ],
             vertices,
-            extent: Some([(1.0, 2.0), (-1e-15, 1.0)]),
+            extent: Some([(1.0, 2.0), (apex - 1e-15, top)]),
             walk: None,
             facts: None,
         }

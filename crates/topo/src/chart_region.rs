@@ -3526,10 +3526,11 @@ fn certified_arms<T: Decide + Bounds>(
             )
         }
         Surface::Cone(cone) => {
-            // Branch-free `min |v|` over the window, zero exactly when
-            // the window straddles the apex.
-            let v_inf = v_lo.max(T::zero() - v_hi).max(T::zero());
-            (gate(v_inf * cone.slope().sin(), "cone")?, T::one())
+            // Branch-free `min |r + v·sin α|` over the window, zero exactly
+            // when the window straddles the apex.
+            let (lo, hi) = (cone.radius_along(v_lo), cone.radius_along(v_hi));
+            let rho_inf = lo.max(T::zero() - hi).max(T::zero());
+            (gate(rho_inf, "cone")?, T::one())
         }
         Surface::Nurbs(_) | Surface::Approx(_) => {
             let chart = if matches!(*surface, Surface::Nurbs(_)) {
@@ -7249,6 +7250,35 @@ mod inf_arms {
             arm_values(certified_arms(&cone(alpha), -1.0, 5.0, band())),
             Err(ChartRegionError::ArmUnbounded { chart: "cone" })
         ));
+    }
+
+    /// **A cone window's arm is one wherever the cone is held**: over the
+    /// same half of the wall, from the apex and from the circle of radius
+    /// one at the wall's foot, down to a slender wall.
+    #[test]
+    fn a_cone_windows_arm_is_one_wherever_the_cone_is_held() {
+        for k in [0.4_f64, 1e-3, 1.2e-7] {
+            let slope = geom::ConeSlope::fixture(k);
+            let frame =
+                |h: f64| geom::Frame::new(Point3::new(0.0, 0.0, h), Vec3::unit_z(), Vec3::unit_x());
+            let unit = geom::Radius::fixture(1.0, geom_core::Tol::witness());
+            let circle = geom::Cone::at_circle(frame(0.0), unit, slope);
+            let apex = geom::Cone::at_apex(frame(-1.0 / k), slope);
+            for (cone, foot) in [(circle, 0.0), (apex, 1.0 / slope.sin())] {
+                let window = certified_arms(&Surface::Cone(cone), foot - 0.5, foot + 0.5, band());
+                let (arm_u, _) = arm_values(window).unwrap();
+                let want = 1.0 - 0.5 * slope.sin();
+                assert!(
+                    (arm_u - want).abs() <= 1e-14,
+                    "k = {k:e}: {arm_u} for {want}"
+                );
+            }
+            let across = 1.5 / slope.sin();
+            assert!(matches!(
+                arm_values(certified_arms(&Surface::Cone(circle), -across, 0.5, band())),
+                Err(ChartRegionError::ArmUnbounded { chart: "cone" })
+            ));
+        }
     }
 
     /// A ring torus certifies `R − r`, the ring it holds

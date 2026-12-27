@@ -59,7 +59,7 @@ Of these, `face_nappe`, `face_ends`, `generators_through` and the covers also ru
 **B. A datum that the held circle can give:**
 
 - *Distances and curvature* (geom-brep): `carrier_distance` (with `cone_reach`), `curve_face::pose` (`culled`, `line`, `conic_quadric`, `quadric_harmonics`, `conic_quadric_noise`, `within_reach`), `implicit` (`one_sheet_radius`), `ssi::jet::implicit_path_jet`, `boundary_move::face_excess`, `contact` (`gradient`, `along`), `pcurve_cache::line_incidence::critical_fractions`; sweep's `blend::reach` (`surface_distance`, `sheet_fn_own`, `sheet_fn`) and `blend::arms::trace`.
-- *Pairs and sections* (geom-brep): `intersect` (cone against plane, sphere, torus and cylinder), `section_bounds::of`, `pair_section` (`coaxial`, `cones`, `cone_torus`, `plane_cone`, `ruling::coverage`, `spline_implicit::faces` and its `patch`), `shared_ruling::of`, `coaxial_cones::cone`, `carrier_resolution`, `patch_carrier`; topo's `boolean::section_cert`, `boolean::trace::on_nappe`, `clearance::window_of`, `lean::of`, `ring_path::of`, `solid_contain::face_geo_arms`.
+- *Pairs and sections* (geom-brep): `intersect` (cone against plane, sphere, torus and cylinder), `section_bounds::of`, `pair_section` (`coaxial`, `cones`, `cone_torus`, `plane_cone`, `ruling::coverage`, `spline_implicit::faces` and its `patch`), `shared_ruling::of`, `coaxial_cones::cone`, `carrier_resolution`, `patch_carrier`; topo's `boolean::section_cert`, `boolean::trace::on_nappe`, `lean::of`, `ring_path::of`, `solid_contain::face_geo_arms`.
 - *Offsets*: geom-brep's `offset` (`ConeOffset`, which mints at the new apex); topo's `offset_axial`, `offset_derive::holds_the_move`, `offset_nappe` (`face_nappe_reading`, `read_group_nappe`), `replace_face` (`transport_curve`, `offset_charts_staged`), `readback::face_pose`. `ConeOffset::shift` changes meaning with its mint: an offset that moves the held circle along the normal keeps `v`, and its shift is zero.
 - *Mass* (geom-brep): `props::cone_shape`, whose heights and slants stand on the apex.
 - *One record*: step-import's `one_record::round_gap`, topo's `pcurves::decision::axis_distance`.
@@ -70,9 +70,21 @@ Of these, `face_nappe`, `face_ends`, `generators_through` and the covers also ru
 
 **E. Readers that take `v`, or a height, as measured from the apex.** They name no apex, so no search for the accessor finds them, and at radius zero nothing shows them. Each has to be moved before a mint holds a circle:
 
-- geom-brep: `pcurve_cache::projected`, where `ProjectedChart::Cone` writes its image about the apex (`chart_frame` hands it the apex, and its `ChartChannels` radius is zero), with `speed`, `Meters::Cone` and `projected_envelope`'s `v_reach·sin α`; the `Derivation::ConeRuling` and `Derivation::ConeRim` arms of the derivation and of `chart_pcurve`, with `rim_slant` and the images that they mint; `focal_section_envelope` and `focal_cone_vertex_envelope`; `chart_singularity`'s `ShapeKind::Cone`; `row_contact::row_clear_of_singularities` (the sign of `v`).
-- topo: `injective` (`singular_ends` and `chart_regular` compare `v` with 0, and the focal rows), `pcurves::decision::axis_distance` (`|v·sin α|`), `chart_region`'s lever in `v`.
-- mesh: `sizing::cone_face_rho_max` (`|v|·sin α`), `cert::cert_cone`, `chart_table::Analytic::Cone`, and the memo's `ProjectedChart::Cone` key.
-- step-import: `normalize` (`mint_band`'s `v_s·v_e ≤ 0`, the nappe as `v`'s sign there and in `seam_vertex_on_loop`), `normalize::singularity`'s nappe.
+- geom-brep: the closed forms of `pcurve_cache` (a ruling, a rim, a focal section: their derivation, incidence, images and envelopes), `chart_singularity`'s `ShapeKind::Cone`, `row_contact::row_clear_of_singularities` (the sign of `v`), and `pcurve_cache::projected`, below.
+- topo: `injective` (`singular_ends`, `chart_regular`, `present_chart` and `face_nappe`), `chart_region`'s lever in `v`, `pcurves::decision::axis_distance`, `chart::Chart::poles` and `clearance::singular_lines` (the apex's `v`), `clearance::window_of` (the window that a face's cells are cut from, which off the face drops a touching pair and answers `Holds`), `replace_face`'s apex window and `transport_curve` (slants from the apex moved by `ConeOffset::shift`, now by its `slide`).
+- mesh: `sizing::cone_face_rho_max`, `cert::cert_cone`, `chart_table` (`Analytic::Cone`, its rows, their ends and the development), `trimmed` (`CdtPlane`, `reach_graded`), and the memo's `ProjectedChart::Cone` key.
+- step-import: `normalize` (`mint_band`'s and `seam_vertex_on_loop`'s nappe, and the seam's generator), `normalize::singularity`'s nappe.
 
-E is one PR, before the others: `Cone::radius_along(v)` stands for `v·sin α` and `Cone::above_apex` for the height, and a row for each reader holds it to one answer from the apex and from two circles. The mutant that catches a missed one is a build that holds every revolved cone at a circle of its wall.
+`Cone::radius_along(v)` stands for `v·sin α`, `Cone::above_apex` for the height and `Cone::slant_from_apex` for the slant, and a row for each reader holds it to one answer from the apex and from two circles.
+
+**F. The projected image and its composite readers.** A projected image is written in the chart's frame, which `projected::chart_frame` stands at the apex. `ProjectedChart::from_apex` is the one place that says what its `v` is measured from. The image of a slender wall is therefore refused, from each hold (`a_projected_image_is_one_or_a_refusal_wherever_the_cone_is_held`). To certify there, the frame goes to the held point and the second channel to `z·cos α + (σ·ρ − r)·sin α`. With it go the readers that divide by the slant from the apex, or that take the frame's origin as the apex:
+
+- `curve_face::composite::chart`, which also lifts an `f64` apex as exact into the certifying scalar (family D's defect), and `curve_face::end_root::composite`, which reads that chart.
+- Check 4's second limb: the net's `of` and its `limb2_twin`.
+- `Placement::over`.
+
+They were found by following every caller of `chart_frame`, the door that hands them the apex. Once F is in, whether anything still needs that door to do so is F's to say.
+
+**The mutant that finds a missed reader** is a build that holds every revolved wall at a circle of its own, and beside it one that holds every cone built at its apex a stated height up. The switches are on `oneround/cone-mutant-never-merge`, so that each step runs the same build. The rows that it reds and that E leaves are of families B (the mass readers' `CircleOffAxis` on a slender wall) and F, or state a `v` or a stored cone themselves.
+
+**The order:** E, then F and D, each before any mint holds a circle.
