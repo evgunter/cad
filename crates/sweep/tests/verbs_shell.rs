@@ -1004,21 +1004,29 @@ fn lipped_volume(foot: f64, brim: f64, rise: f64, t: f64) -> f64 {
 fn an_adjacent_pair_crossing_away_from_its_edge_refuses_at_the_offset_door() {
     let tol = Tol::witness();
     let t = 0.1;
-    let e = topo::shell(
-        &finished("the thin lip", lipped_block(0.1, 0.3, 0.2), tol),
-        t,
-        tol,
-        geom_core::WorkAllowance::ONE,
-    )
-    .expect_err("a lip 0.1 wide cannot hold two 0.1 walls");
-    // The lip's top and its end both run out at that edge, so neither is
-    // named.
+    let lip = finished("the thin lip", lipped_block(0.1, 0.3, 0.2), tol);
+    let e = topo::shell(&lip, t, tol, geom_core::WorkAllowance::ONE)
+        .expect_err("a lip 0.1 wide cannot hold two 0.1 walls");
+    // The lip's two ends each run out at two edges, and which of the four is
+    // asked first follows the order the union's join drew them in. At the two
+    // along its top, the top runs out as well, so neither is named; at the
+    // two along its foot the end alone does, narrower than two walls.
+    let runs_out = |edge| {
+        let (from, to) = lip.edge_vertices(edge).expect("the refusal names an edge");
+        let at = |v| *lip.get_point(lip.get_vertex(v).unwrap().point).unwrap();
+        let (p, q) = (at(from), at(to));
+        p.z == q.z && (p.z == 1.0 || p.z == 2.0) && p.y == q.y && p.y >= 2.0
+    };
     assert!(
         matches!(&e, ShellError::Face { error, .. }
-        if matches!(**error, topo::ReplaceFaceError::MovedCornersPass {
-            cause: topo::PassCause::Unnamed,
-            ..
-        })),
+        if match &**error {
+            topo::ReplaceFaceError::MovedCornersPass { edge, cause } => runs_out(*edge) && match cause {
+                topo::PassCause::Unnamed => true,
+                topo::PassCause::UsedUp(end) => end.width < 2.0 * t,
+                topo::PassCause::Seam => false,
+            },
+            _ => false,
+        }),
         "two corners of the lip pass each other at the offset door, got {e_at}",
         e_at = e.render(geom_brep::recourse::Reading::Build)
     );
