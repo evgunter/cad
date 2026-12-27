@@ -565,3 +565,48 @@ fn a_corner_within_the_zero_is_not_lost() {
         }
     }
 }
+
+/// A triangle, degree raised, its corner at the origin raised by `h` and its
+/// other two above the `x` axis; the spline starts at the corner `seam`, and
+/// that corner is the one at the origin where it is 0.
+fn triangle(degree: usize, h: f64, [one, two]: [[f64; 2]; 2], seam: usize) -> Curve3<f64> {
+    let corners = [[0.0, h], [one[0], one[1] + h], [two[0], two[1] + h]];
+    let at = |k: usize| corners[(seam + k) % 3];
+    let mut net = vec![at(0)];
+    let mut knots = vec![0.0; degree + 1];
+    for k in 0..3 {
+        let (from, to) = (at(k), at(k + 1));
+        net.extend((1..=degree).map(|s| {
+            let f = s as f64 / degree as f64;
+            [0, 1].map(|c| from[c] * (1.0 - f) + to[c] * f)
+        }));
+        knots.extend(vec![(k + 1) as f64; degree]);
+    }
+    knots.push(3.0);
+    let weights = vec![1.0; net.len()];
+    spline(degree, knots, &net, weights)
+}
+
+#[test]
+#[ignore]
+fn seam_tally() {
+    let mut rng = test_utils::fuzz::Rng::from_seed(5);
+    let mut t = std::collections::BTreeMap::<String, usize>::new();
+    for _ in 0..400 {
+        let degree = 1 + rng.below(3);
+        let h = [0.0, 0.5, 1.5, 3.0, 6.0, 30.0, 300.0][rng.below(7)] * Z;
+        let leg = |rng: &mut test_utils::fuzz::Rng, a: f64| { let l = rng.log_uniform(1e-3, 1.0); [l * a.cos(), l * a.sin()] };
+        let (al, be) = (rng.range(0.05, 1.5), rng.range(1.6, 3.1));
+        let others = [leg(&mut rng, al), leg(&mut rng, be)];
+        for seam in 0..3 { for endless in [false, true] {
+            let c = triangle(degree, h, others, seam);
+            let b = Span::new(&c, (0.0, 3.0)); let b = if endless { b.endless() } else { b };
+            let x = along_x([-2.0, 0.0]);
+            for r in counts(&Span::new(&x, (0.0, 4.0)), &b) {
+                let say = match r { Ok(n) => format!("ok {n}"), Err(_) => "refused".into() };
+                *t.entry(format!("{:5.1} {} {}: {say}", h / Z, if seam == 0 { "at the seam" } else { "elsewhere" }, if endless { "endless" } else { "ended" })).or_default() += 1;
+            }
+        } }
+    }
+    for (k, v) in t { println!("SEAM {k} {v}"); }
+}

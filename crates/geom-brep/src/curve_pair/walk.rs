@@ -207,14 +207,29 @@ struct Read<'r, 's, T: Decide> {
     /// ([`geom::NurbsCurve3::speeds_by_span`]); none on every other
     /// carrier, whose bound is the span's.
     speeds: Option<geom::SpeedsBySpan<T>>,
-    /// Where a spline's direction may turn at once
-    /// ([`geom_core::spline::Knots::crease_values`]); none on every other
-    /// carrier.
+    /// Where a spline's direction may turn at once, in order: its creases
+    /// ([`geom_core::spline::Knots::crease_values`]), and where `seam` is one
+    /// its two parameters, outermost. None on every other carrier.
     creases: Vec<T>,
+    /// **The seam of an endless clamped spline**, its two parameters: a knot of
+    /// full multiplicity, and so a crease as any inside is. The carrier does not
+    /// run on across it: past either parameter it is the polynomial of its last
+    /// knot span, and no point of the loop. A closed spline that does run on is a
+    /// carrier of its own ([`Curve3::whole_net`] gives one's net).
+    seam: Option<(T, T)>,
 }
 
 impl<'r, 's, T: Decide> Read<'r, 's, T> {
     fn of(span: &'r Span<'s, T>) -> Self {
+        let (t0, t1) = span.params();
+        let clamped = matches!(span.carrier(), Curve3::Nurbs(_));
+        let seam = (clamped && !span.ended()).then(|| (t0.min(t1), t0.max(t1)));
+        let mut creases = (span.carrier().whole_net())
+            .map_or_else(Vec::new, |net| net.knot_values().crease_values());
+        if let Some((lo, hi)) = seam {
+            creases.insert(0, lo);
+            creases.push(hi);
+        }
         Self {
             span,
             curvature: geom::carrier_speed::curvature_hi(span.carrier()),
@@ -222,8 +237,8 @@ impl<'r, 's, T: Decide> Read<'r, 's, T> {
                 (CurveKind::Nurbs, Some(net)) => Some(net.speeds_by_span()),
                 _ => None,
             },
-            creases: (span.carrier().whole_net())
-                .map_or_else(Vec::new, |net| net.knot_values().crease_values()),
+            creases,
+            seam,
         }
     }
 
@@ -233,6 +248,22 @@ impl<'r, 's, T: Decide> Read<'r, 's, T> {
 
     fn hi(&self) -> SupSpeed<T> {
         self.span.speed_sup()
+    }
+
+    /// `bound` of the parameters `run`, and no bound where they are not shown to
+    /// lie on one side of the seam: the loop may turn there at once.
+    fn but_at_the_seam(&self, run: (T, T), bound: impl FnOnce((T, T)) -> T) -> T {
+        let in_order = |s, t| {
+            matches!(
+                super::compare(PairWalkRead::CreaseInside, s, t),
+                Some(Sign::Negative | Sign::Zero)
+            )
+        };
+        let (a, b) = (run.0.min(run.1), run.0.max(run.1));
+        match self.seam {
+            Some((lo, hi)) if !(in_order(lo, a) && in_order(b, hi)) => T::from_f64(f64::INFINITY),
+            _ => bound(run),
+        }
     }
 
     /// **The leg that the piece `p` lies on** ([`Leg`]). No crease is inside a
@@ -304,8 +335,11 @@ impl<'r, 's, T: Decide> Read<'r, 's, T> {
     /// Both bound the same arcs, so the smaller stands. Where neither speed
     /// is proved, it reads the whole carrier's bound.
     fn curvature_near(&self, u: T, reach: T, arcs: Arcs) -> T {
-        let floor = geom::carrier_speed::param_reach(self.curve(), reach)
-            .map(|width| geom::carrier_speed::curvature_hi_over(self.curve(), arcs.run(u, width)));
+        let floor = geom::carrier_speed::param_reach(self.curve(), reach).map(|width| {
+            self.but_at_the_seam(arcs.run(u, width), |run| {
+                geom::carrier_speed::curvature_hi_over(self.curve(), run)
+            })
+        });
         let near = self.near(u, reach, arcs);
         let near = proved(
             PairWalkRead::SpeedNear,
@@ -316,6 +350,7 @@ impl<'r, 's, T: Decide> Read<'r, 's, T> {
         match (floor, near) {
             (Some(floor), Some(near)) => floor.min(near),
             (Some(one), None) | (None, Some(one)) => one,
+            (None, None) if self.seam.is_some() => T::from_f64(f64::INFINITY),
             (None, None) => self.curvature,
         }
     }
@@ -329,7 +364,9 @@ impl<'r, 's, T: Decide> Read<'r, 's, T> {
             Arcs::Toward(side) => self.curve().ders1_from(u, side).1.norm(),
         };
         let half = speed * T::from_f64(0.5);
-        let bend = geom::carrier_speed::accel_hi_over(self.curve(), arcs.run(u, reach / half));
+        let bend = self.but_at_the_seam(arcs.run(u, reach / half), |run| {
+            geom::carrier_speed::accel_hi_over(self.curve(), run)
+        });
         NearSpeed {
             half,
             bend,
@@ -506,11 +543,9 @@ impl<T: Decide> Leg<T> {
     /// ends, and the span's where no crease is shown inside of them. `None`
     /// where neither has an end.
     ///
-    /// An endless span has no end to hold it on a side with no crease. A conic
-    /// has no crease and is held nowhere. An endless spline is let run a turn
-    /// past there. *Not yet* held is one whose net turns a corner at its seam,
-    /// which is a leg's end that no crease names
-    /// (`work/boxfinish/an-endless-splines-seam-that-is-a-corner-is-no-legs-end.md`).
+    /// An endless span has no end to hold it on a side with no crease. It runs on
+    /// round there, as a conic and a closed spline do, and a turn past it is far
+    /// enough. A clamped spline does not, and its seam is a crease (`Read::seam`).
     fn run(self, span: &Span<'_, T>) -> super::polish::Hold<T> {
         let (t0, t1) = span.params();
         let (lo, hi) = (t0.min(t1), t0.max(t1));
