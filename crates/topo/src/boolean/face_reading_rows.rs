@@ -436,9 +436,10 @@ fn a_long_window_off_the_face_is_read_by_its_pieces() {
 /// tenth of `√escalate` past the face's edge, read over a window two
 /// metres long. The walk settles the pieces far from the wall, but the
 /// cluster about the touch holds the edge however far it is cut, so the
-/// window is held.
+/// window is held, and rests on the pieces that read in band.
 ///
-/// Mutant: a cluster whose ball does not clear read as off the face, red.
+/// Mutants: a cluster whose ball does not clear read as off the face, red;
+/// the walk dropped beside a held window, red.
 #[test]
 fn a_tiled_window_whose_piece_reaches_the_boundary_is_held() {
     let (y, face) = wall_face();
@@ -448,11 +449,13 @@ fn a_tiled_window_whose_piece_reaches_the_boundary_is_held() {
         origin: Point3::origin() + normal * (1.0 + band().zero() / 2.0) + Vec3::new(0.0, 0.0, 0.5),
         dir: geom::stated_direction(Vec3::new(-u.sin(), u.cos(), 0.0)),
     });
+    let frame = geom_core::k_stats::Bracket::open();
     assert!(
         !window_off_face(&y, face, &unit_wall(), &line, (-1.0, 1.0), band())
             .unwrap_or_else(|e| panic!("{e:?}")),
         "the piece about the touch holds the edge at azimuth ½"
     );
+    assert!(!frame.finish().escalations.is_empty(), "what it rests on");
 }
 
 /// The least distance, found by sampling `(lo, hi)` and refining each
