@@ -3214,8 +3214,8 @@ fn touch_inside<T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// ([`crate::tangent_line::ask_rims`]). Exactly they say one thing, but beside
 /// a rim the carriers part to second order, so a vertex within the zero of all
 /// three may be on one rim and `√ε` off the other: neither parent speaks for the
-/// other. Over a box where one is left open the crossing reading answers past it,
-/// and the name that the ladder leaves splits the leaf.
+/// other. Over a box where one is left open the crossing reading answers past
+/// it, and the name that the ladder leaves splits the leaf.
 ///
 /// # Errors
 ///
