@@ -35,14 +35,17 @@ use crate::node::RecipeNodeId;
 ///    [`Self::KindMismatch`], [`Self::ShortTie`], [`Self::Unnamed`],
 ///    [`Self::MissingUpstream`], [`Self::Emission`],
 ///    [`Self::SplitLineage`], [`Self::Settle`].
-/// 2. An honest in-band escalation: [`Self::Escalated`].
+/// 2. An honest in-band escalation: [`Self::Escalated`], and
+///    [`Self::HoldingsUnread`] where a reading in band is what left them
+///    unread.
 /// 3. An ambient tolerance no discriminator can be built from:
 ///    [`Self::Band`], whose own doc draws the line the category below
 ///    stands on — *nothing about the result body is wrong here*.
 /// 4. A MISSING RULE: [`Self::UnsupportedSeamVertex`],
 ///    [`Self::UnsupportedCrossingSenses`], [`Self::UnsupportedSeamSides`],
 ///    [`Self::UnsupportedJoin`], [`Self::UnsupportedUnionName`],
-///    [`Self::HoldingsUnread`], [`Self::LostRegionsUnread`],
+///    [`Self::HoldingsUnread`] for any other reason,
+///    [`Self::LostRegionsUnread`],
 ///    [`Self::SeamVertexPartners`], [`Self::SharedRim`],
 ///    [`Self::ChordOffRim`], [`Self::MemberEdgeTied`] and
 ///    [`Self::CarrierUnplaced`], reached from recipes nothing is wrong
@@ -63,7 +66,7 @@ use crate::node::RecipeNodeId;
 /// words.** Three framings are written once each —
 /// [`EMISSION_FRAMING`], [`UNRULED_FRAMING`] and [`LIMIT_FRAMING`] —
 /// and each opens every refusal of its category. Categories 2, 3 and 6
-/// have one variant each, with a sentence of its own, and borrow no
+/// speak a sentence of their own for each variant, and borrow no
 /// framing. So a reader tells a kernel bug from a MISSING RULE from a
 /// precision limit from everything else by the clause a refusal opens
 /// with: the first clause of this type's `Display`, which the
@@ -891,16 +894,27 @@ impl crate::spoken::Say for NamingError {
                  to place a vertex on it or read its faces, but the member ties that name to \
                  several edges"
             ),
-            Self::HoldingsUnread { face, refusal } => write!(
-                f,
-                "{UNRULED_FRAMING}: which member faces {} holds area of could not be read \
-                 ({})",
-                match face {
+            Self::HoldingsUnread { face, refusal } => {
+                let held = match face {
                     Some(_) => "a face of the boolean",
                     None => "a region the boolean discarded",
-                },
-                held_refusal_text(refusal)
-            ),
+                };
+                match refusal.in_band() {
+                    Some(read) => write!(
+                        f,
+                        "whether {held} meets a member face in area is undecided, and it is named \
+                         for those it meets: {}",
+                        // reads-at: build — the reading is the Boolean's, at the build that names it
+                        read.render(geom_brep::recourse::Reading::Build)
+                    ),
+                    None => write!(
+                        f,
+                        "{UNRULED_FRAMING}: which member faces {held} holds area of could not be \
+                         read ({})",
+                        held_refusal_text(refusal)
+                    ),
+                }
+            }
             Self::LostRegionsUnread(refusal) => write!(
                 f,
                 "{UNRULED_FRAMING}: whether two regions the boolean discarded from one face \
@@ -1013,8 +1027,10 @@ impl NamingError {
             | Self::UnsupportedSeamSides { .. }
             | Self::UnsupportedJoin { .. }
             | Self::UnsupportedUnionName { .. }
-            | Self::HoldingsUnread { .. }
             | Self::LostRegionsUnread(_) => Some(Category::Unruled),
+            Self::HoldingsUnread { refusal, .. } => {
+                refusal.in_band().is_none().then_some(Category::Unruled)
+            }
             Self::WayInZeroBand { .. }
             | Self::BandVerdictsDisagree { .. }
             | Self::PartnerUnread { .. } => Some(Category::Limit),

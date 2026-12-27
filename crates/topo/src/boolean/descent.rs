@@ -17,6 +17,13 @@
 //! that it runs in or along. A face that it meets at a point alone lost
 //! nothing of it. All of it is read once, where the naming and the body are
 //! final, and every reader takes the answer from here.
+//!
+//! **A cut by several solids that touch** leaves the same question open with
+//! no parting. The solids are united first, and a face of the united tool may
+//! be the merge of flush faces of two of them. A region of the cut that holds
+//! that face lies in one of the two, or in both. What it holds is read against
+//! the tool's own faces, and the answer is stored here with the partings'
+//! ([`PartedRegions::stated`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -40,15 +47,17 @@ pub struct FaceSource {
 /// What one region holds of the operand faces it may hold.
 #[derive(Clone, Debug)]
 struct RegionRead {
-    /// Every operand face that the merged face was made of.
+    /// Every operand face that it may hold: those that the merged face it
+    /// lies in was made of.
     group: BTreeSet<FaceSource>,
     /// Those the region holds, or why one could not be read.
     held: Result<BTreeSet<FaceSource>, HeldRefusal>,
 }
 
-/// **What the pieces of each merged face that was parted hold**, and each
-/// line it was parted along (module docs). Its default is of a body that
-/// nothing parted.
+/// **What each region holds that a key's history leaves open** (module docs):
+/// a piece of a merged face that was parted, a line it was parted along, and a
+/// region of a cut under a face that several solids of the tool made. Its
+/// default is of a body with no such region.
 #[derive(Clone, Debug)]
 pub struct PartedRegions(Regions);
 
@@ -78,7 +87,8 @@ enum Regions {
 /// `standing` gives a face of `among` in the body that it is read on, in the
 /// sense that the result holds it. That body is an INPUT of the operation, and
 /// the region is read where the operation left it: nothing between the two may
-/// move the region or merge it with another.
+/// move the region or merge it with another, and each caller says why nothing
+/// did.
 ///
 /// # Errors
 ///
@@ -122,7 +132,9 @@ impl PartedRegions {
     /// **Reads the pieces and lines of every merged face that was parted**
     /// against the operand faces it was merged from. Which faces those are is
     /// read through every merge and parting, in whatever order they came, so
-    /// that a piece merged again is read as the face it ended in.
+    /// that a piece merged again is read as the face it ended in. A piece is
+    /// read on the operands as the op was given them: an op divides, merges and
+    /// parts faces, and moves none.
     ///
     /// A group of one operand face is not asked: each piece lies inside it.
     pub(super) fn read<T: geom_brep::ScalarLanes>(
@@ -268,8 +280,9 @@ impl<'n> FaceDescent<'n> {
     ///
     /// # Errors
     ///
-    /// Where `f` is a piece of a merged face that was parted, and whether it
-    /// holds one of the group's faces could not be read.
+    /// Where `f`'s region was read, and whether it holds one of the faces it
+    /// may hold could not be: a piece of a merged face that was parted, or a
+    /// face of a cut under several faces of its tool.
     ///
     /// # Panics
     ///
@@ -284,8 +297,8 @@ impl<'n> FaceDescent<'n> {
     }
 
     /// Every operand face that finished face `f` may hold: what it holds
-    /// ([`Self::held`]), and for a piece of a merged face that was parted
-    /// all of the group's, each on `f`'s carrier.
+    /// ([`Self::held`]), and where its region was read, all that it was read
+    /// against, each on `f`'s carrier.
     #[track_caller]
     pub(super) fn among(&self, f: FaceKey) -> BTreeSet<FaceSource> {
         match self.regions().0.get(&f) {
@@ -299,8 +312,9 @@ impl<'n> FaceDescent<'n> {
     ///
     /// # Errors
     ///
-    /// Where the region is a line in a merged face, and whether it runs in
-    /// or along one of the group's faces could not be read.
+    /// Where the region was read, and whether it holds one of the faces it may
+    /// have held could not be: a line in a merged face, or a region of a cut
+    /// under several faces of its tool.
     #[track_caller]
     pub(super) fn lost(&self, row: usize) -> Result<BTreeSet<FaceSource>, HeldRefusal> {
         match self.regions().1.get(&row) {

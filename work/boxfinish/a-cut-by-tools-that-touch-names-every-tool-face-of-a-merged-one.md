@@ -29,7 +29,7 @@ After such a cut `Holdings` and `FaceDescent::held` differ on one result. The ho
 
 ## Closed
 
-What a region of such a cut holds of the tool is read (`Through::read_regions`, `crates/topo/src/boolean/material.rs`). A face of the material that holds one of the tool's faces is that face. One that holds several is asked, face by face, which of them the region meets: a face or a lost face by area, a line along a length. `boolean/descent.rs`'s `met_by` is the one function that asks it, for a pair's operands, a fold's members and a cut's tool alike. A reading left open stays a refusal.
+What a region of such a cut holds of the tool is read (`Through::read_regions`, `crates/topo/src/boolean/material.rs`). A face of the material that holds one of the tool's faces is that face. One that holds several is asked, face by face, which of them the region meets: a face or a lost face by area, a line along a length. `boolean/descent.rs`'s `met_by` is the one function that asks it, for a pair's operands, a fold's members and a cut's tool alike. A reading left open stays a refusal: where the boxes touch within the band of a wall, off it, the cut refuses, as it does with the boxes listed.
 
 `FaceDescent::held` answers from the same reading, and the part of a lost region that each of several faces holds is read against the tool's faces.
 

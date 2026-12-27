@@ -1,7 +1,9 @@
 //! **A part cut by an assembly is named for the boxes that cut it where they
 //! did**, as it is when the boxes are listed. Two towers of one part, and two
 //! boxes that touch between them: each tower's top is named for the box over
-//! it, and a fillet on it lives through an edit of the other box.
+//! it, and a fillet on it lives through an edit of the other box. Where the
+//! boxes touch so near a tower's wall that whether the next one reaches over it
+//! is in band, the cut is refused, assembled or listed.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::fixture::{against, axes_at, desc, insert, len, table};
@@ -43,9 +45,9 @@ fn over(from: f64, to: f64, bottom: f64) -> Outline {
     vec![(from, bottom), (to, bottom), (to, 3.0), (from, 3.0)]
 }
 
-/// The towers less the two boxes, the right one first where `swapped`, as an
-/// assembly or as a list.
-fn towers(assembled: bool, swapped: bool) -> Towers {
+/// The towers less the two boxes, which touch at `seat`: the right one first
+/// where `swapped`, as an assembly or as a list.
+fn towers(seat: f64, assembled: bool, swapped: bool) -> Towers {
     let part = vec![
         (0.0, 0.0),
         (5.0, 0.0),
@@ -58,8 +60,8 @@ fn towers(assembled: bool, swapped: bool) -> Towers {
     ];
     let doc = ProfileDoc::empty_derived("towers", Tol::witness());
     let (doc, [_, part]) = extrude(doc, part, 2.0);
-    let (doc, [_, left]) = extrude(doc, over(-1.0, SEAT, 1.0), 4.0);
-    let (doc, [right, other]) = extrude(doc, over(SEAT, 6.0, 1.0), 4.0);
+    let (doc, [_, left]) = extrude(doc, over(-1.0, seat, 1.0), 4.0);
+    let (doc, [right, other]) = extrude(doc, over(seat, 6.0, 1.0), 4.0);
     let ahead = axes_at([0.0, 0.0, -1.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
     let (doc, left) = against(doc, part, left, &ahead);
     let (doc, other) = against(doc, part, other, &ahead);
@@ -160,7 +162,7 @@ fn a_towers_top_cites_the_box_over_it_alone_from_a_list() {
 
 fn each_top_cites_its_box(assembled: bool) {
     for swapped in [false, true] {
-        let made = towers(assembled, swapped);
+        let made = towers(SEAT, assembled, swapped);
         let run = run(&made.doc);
         for (y, over) in [((0.0, 2.0), [true, false]), ((3.0, 5.0), [false, true])] {
             let top = at_the_trim(&run, made.cut, y, true);
@@ -175,7 +177,7 @@ fn each_top_cites_its_box(assembled: bool) {
 /// its name.
 #[test]
 fn a_fillet_on_one_tower_lives_through_an_edit_of_the_other_box() {
-    let made = towers(true, false);
+    let made = towers(SEAT, true, false);
     let edge = at_the_trim(&run(&made.doc), made.cut, (0.0, 0.0), false);
     let selection = Operand::select(made.cut, vec![edge]);
     let fillet = Node::Fillet {
@@ -198,4 +200,46 @@ fn a_fillet_on_one_tower_lives_through_an_edit_of_the_other_box() {
     };
     let doc = doc.apply(&edit, Tol::witness()).unwrap().doc;
     let _ = body(&run(&doc), fillet);
+}
+
+/// **A seat within the band of a tower's wall refuses, and one clear of the band
+/// or on the wall names.** The boxes touch at the left tower's wall, y = 2, and
+/// at eleven ε to either side of it, each past the escalation edge at ten: short
+/// of the wall, both boxes reach over the tower. At three ε to either side it is
+/// undecided whether the right box does, and a name that cites it or leaves it
+/// out would be a guess.
+#[test]
+fn a_seat_in_the_band_of_a_towers_wall_refuses_and_one_clear_of_it_names() {
+    let eps = Tol::witness().eps();
+    for assembled in [true, false] {
+        for (off, left) in [
+            (0.0, [true, false]),
+            (11.0, [true, false]),
+            (-11.0, [true, true]),
+        ] {
+            let made = towers(2.0 + off * eps, assembled, false);
+            let run = run(&made.doc);
+            for (y, over) in [((0.0, 2.0), left), ((3.0, 5.0), [false, true])] {
+                let top = at_the_trim(&run, made.cut, y, true);
+                let cited = cites(&run, made.boxes, &top);
+                assert_eq!(
+                    cited, over,
+                    "assembled {assembled}, {off} ε, {y:?}: {top:?}"
+                );
+            }
+        }
+        for off in [3.0, -3.0] {
+            let made = towers(2.0 + off * eps, assembled, false);
+            let run = run(&made.doc);
+            let refused = run
+                .node_error(made.cut)
+                .unwrap_or_else(|| panic!("assembled {assembled}, {off} ε: it builds"));
+            let said = refused.kind.to_string();
+            println!("{assembled} {off}: {said}");
+            assert_eq!(test_utils::refusal::recourse_markers(&said), 1, "{said}");
+            for never in [geom_core::NOT_YET_ENDING, "no naming rule"] {
+                assert!(!said.contains(never), "{said}");
+            }
+        }
+    }
 }

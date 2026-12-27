@@ -1694,8 +1694,12 @@ impl<T: geom_core::Real> Through<T> {
     /// material that holds several of the tool's is a merge of them, and the
     /// region that holds it lies in some of them. Which ones is read
     /// ([`met_by`]): the region as `out` holds it, against the tool's face as
-    /// `tool` holds it. The union moved no face that it merged, and the cut
-    /// moved nothing.
+    /// `tool` holds it. Nothing moved the region between the two: the union
+    /// moves no face that it merges, and the cut moves nothing.
+    ///
+    /// The holdings and the descent each say what a region holds of the
+    /// material, and mostly say the same. Both are stated from one reading of
+    /// the region against each face of the material that either names.
     ///
     /// An uncut row's region is no face, so where it held several of the tool's
     /// faces it is refused, as a fold's is ([`HeldRefusal::UncutRemainder`]).
@@ -1723,30 +1727,28 @@ impl<T: geom_core::Real> Through<T> {
                 Operand::B => (place, self.face(f)),
             })
         };
-        // What a region holds of the tool, said to hold `held` of the material.
         type Sources = Result<BTreeSet<FaceSource>, HeldRefusal>;
-        let read = |region: CarrierRegion<'_, T>, how, held: Sources| -> Sources {
-            let mut all = BTreeSet::new();
-            for source in held.map_err(|why| back(&why))? {
-                let among = tool_faces(source);
-                let several = among.first().filter(|_| among.len() > 1);
-                let Some(first) = several.map(|s| s.member_face()) else {
-                    all.extend(among);
-                    continue;
-                };
-                let roots = among.iter().map(|s| s.root);
-                let met = met_by(region, how, roots, standing, band).map_err(|(f, refusal)| {
-                    HeldRefusal::Overlap {
-                        member_face: (first.0, f),
-                        refusal,
-                    }
-                })?;
-                if met.is_empty() {
-                    return Err(HeldRefusal::NotUnder { member_face: first });
+        // What a region said to hold `source` of the material holds of the tool.
+        let of_one = |region: CarrierRegion<'_, T>, how, source: FaceSource| -> Sources {
+            let among = tool_faces(source);
+            let several = among.first().filter(|_| among.len() > 1);
+            let Some(first) = several.map(|s| s.member_face()) else {
+                return Ok(among);
+            };
+            let roots = among.iter().map(|s| s.root);
+            let met = met_by(region, how, roots, standing, band).map_err(|(f, refusal)| {
+                HeldRefusal::Overlap {
+                    member_face: (first.0, f),
+                    refusal,
                 }
-                all.extend(met.into_iter().map(|root| FaceSource { root, ..source }));
+            })?;
+            if met.is_empty() {
+                return Err(HeldRefusal::NotUnder { member_face: first });
             }
-            Ok(all)
+            Ok(met
+                .into_iter()
+                .map(|root| FaceSource { root, ..source })
+                .collect())
         };
         let sources = |held: &Held| -> Sources {
             match held {
@@ -1764,14 +1766,30 @@ impl<T: geom_core::Real> Through<T> {
             Ok(held) => Held::Faces(held.into_iter().map(FaceSource::member_face).collect()),
             Err(why) => Held::Refused(why),
         };
+        // What a region holds, as the holdings and as the descent state it.
+        let of_both =
+            |region: CarrierRegion<'_, T>, how, held: &Held, by_key: Sources| -> (Held, Sources) {
+                let mut read: BTreeMap<FaceSource, Sources> = BTreeMap::new();
+                let mut state = |of: Sources| -> Sources {
+                    let mut all = BTreeSet::new();
+                    for source in of.map_err(|why| back(&why))? {
+                        let one = read.entry(source);
+                        let one = one.or_insert_with(|| of_one(region, how, source));
+                        all.extend(one.clone()?);
+                    }
+                    Ok(all)
+                };
+                (stated(state(sources(held))), state(by_key))
+            };
         let all = |of: &BTreeSet<FaceSource>| of.iter().flat_map(|&s| tool_faces(s)).collect();
         // A key's history says what a region holds where it may hold one face.
         let several = |(may, _): &StatedRead| may.len() > 1;
         let (mut faces, mut made_of) = (BTreeMap::new(), Vec::new());
         for (f, held) in out.holdings.faces() {
-            let read = |held| read(CarrierRegion::face(&out.body, f), RegionMeets::Area, held);
-            faces.insert(f, stated(read(sources(held))));
-            made_of.push((f, (all(&descent.among(f)), read(descent.held(f)))));
+            let region = CarrierRegion::face(&out.body, f);
+            let (held, made) = of_both(region, RegionMeets::Area, held, descent.held(f));
+            faces.insert(f, held);
+            made_of.push((f, (all(&descent.among(f)), made)));
         }
         let (mut lost, mut lost_by) = (Vec::new(), Vec::new());
         for (place, (row, held)) in (out.naming.discards.iter())
@@ -1783,12 +1801,9 @@ impl<T: geom_core::Real> Through<T> {
                 RegionCell::Face(_) => RegionMeets::Area,
                 RegionCell::Line(_) => RegionMeets::Edges,
             };
-            let read = |held| read(region.region(), how, held);
-            lost.push(stated(read(sources(held))));
-            lost_by.push((
-                place,
-                (all(&descent.lost_among(place)), read(descent.lost(place))),
-            ));
+            let (held, by_key) = of_both(region.region(), how, held, descent.lost(place));
+            lost.push(held);
+            lost_by.push((place, (all(&descent.lost_among(place)), by_key)));
         }
         let uncut = (out.naming.uncut.iter())
             .zip(out.holdings.uncut_rows())

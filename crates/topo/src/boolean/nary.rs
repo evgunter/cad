@@ -1160,6 +1160,7 @@ fn lift<T: Decide + crate::AtRestPolicy>(
             let turned = op.holds_turned(m.0);
             CarrierRegion::new(members[m.0].body, RegionCell::Face(m.1), turned)
         };
+        // On the members as given: a fold step's pair boolean moves no face.
         let open: Vec<MemberFace> = maybe.difference(&exact).copied().collect();
         match super::descent::met_by(region, how, open, member, band) {
             Ok(met) => {

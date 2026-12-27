@@ -89,7 +89,9 @@ fn solid_of(body: &Body<f64>, face: FaceKey) -> usize {
 
 /// Of each face that the tool made, the solids whose faces it holds, the part's
 /// and the tool's, sorted. Asserts that [`FaceDescent::held`] says of every face
-/// what the holdings say.
+/// what the holdings say, which is so where the cut substitutes no face for one
+/// that it drops: a substituted one is in the holdings alone. No part here has
+/// a face on the tool's that faces as it does, which is what that takes.
 fn made_by_the_tool(
     out: &BooleanBody<f64>,
     [part, tool]: [&AtRestBody<f64>; 2],
@@ -228,4 +230,58 @@ fn each_half_beside_a_grooves_apex_holds_the_box_over_it() {
             assert_eq!(along, BTreeSet::from([0, 1]), "{}: {spans:?}", pose.label);
         }
     }
+}
+
+/// **What is lost of the tool's merged underside holds the boxes that it lay
+/// under**, and where that is both, the part under each is read. The towers run
+/// past the boxes along x, so what the cut drops of the underside is a strip on
+/// either side of them, under one box, and one between, under both. Red where a
+/// lost region holds every face that the merged one is made of, and where the
+/// parts are left as they were read on the merged face, which has none.
+#[test]
+fn a_lost_strip_of_the_underside_holds_the_boxes_over_it_in_parts() {
+    for pose in still_and_turned() {
+        let part = body(
+            "wide towers",
+            &[(&LEFT, (-2.0, 4.0)), (&RIGHT, (-2.0, 4.0))],
+            &pose,
+        );
+        for (spans, [left, right]) in EITHER_WAY {
+            let tool = tool(&spans, &pose);
+            let out = cut(&part, &tool);
+            let mut strips = Vec::new();
+            for (place, row) in out.naming.discards.iter().enumerate() {
+                let held = out.holdings.lost(place).unwrap().faces().unwrap();
+                let parts = out.lost.parts(place);
+                let of_each: BTreeSet<_> = parts.keys().copied().collect();
+                let several = if held.len() > 1 {
+                    held.clone()
+                } else {
+                    BTreeSet::new()
+                };
+                assert_eq!(of_each, several, "{}: {row:?}", pose.label);
+                assert!(parts.values().all(Result::is_ok), "{parts:?}");
+                let underside = |&(at, f): &(usize, FaceKey)| at == 1 && level(&tool, f, &pose);
+                if held.iter().all(underside) {
+                    let over = held.iter().map(|&(_, f)| solid_of(&tool, f));
+                    strips.push(over.collect::<BTreeSet<_>>());
+                }
+            }
+            strips.sort();
+            let mut want = [vec![left], vec![left, right], vec![right]].map(BTreeSet::from_iter);
+            want.sort();
+            assert_eq!(strips, want, "{}: {spans:?}", pose.label);
+        }
+    }
+}
+
+/// Whether every corner of `face` stands at z = 1 before `pose` placed it.
+fn level(body: &Body<f64>, face: FaceKey, pose: &Pose) -> bool {
+    let up = pose.at([0.0, 0.0, 1.0]) - pose.at([0.0, 0.0, 0.0]);
+    let outer = body.get_face(face).unwrap().outer;
+    let corners = body.loop_vertices(outer).unwrap();
+    corners.into_iter().all(|v| {
+        let p = *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+        ((p - pose.at([0.0, 0.0, 1.0])).dot(up)).abs() < 1e-6
+    })
 }
