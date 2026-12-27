@@ -7775,6 +7775,7 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
         offset("ApproxNesting", O::ApproxNesting),
         offset("ScrewWall", O::ScrewWall),
         offset("Spheroid", O::Spheroid),
+        offset("EllipticCylinder", O::EllipticCylinder),
         offset("Escalated", O::Escalated { source: diag() }),
     ];
     rows.extend(
