@@ -496,10 +496,6 @@ enum Claim {
 /// the band is the certificate not reaching the span
 /// ([`Uncertified::SagUnreached`]).
 #[allow(clippy::too_many_arguments)]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the table's near end read with its far end: superseded where the two agree, spliced where a refusal rests on both"
-)]
 fn tangent_table<T: Decide + crate::props::AtRestPolicy>(
     s1: &geom::Surface<T>,
     sense1: bool,
@@ -541,18 +537,46 @@ fn tangent_table<T: Decide + crate::props::AtRestPolicy>(
     let Some(far) = far else {
         return at(second);
     };
-    // The run is an enclosure: the table is read at both its ends, and
-    // answers only where the two agree. The near end's reading is
-    // superseded where they do; a refusal rests on both.
-    let near = geom_core::k_stats::sealed(|| at(second));
-    let far = at(far);
-    if same_answer(near.look(), &far) {
-        let _far_says_it = near.superseded();
-        far
-    } else {
+    at_both_ends([second, far], at)
+}
+
+/// **The table over a run that is an enclosure**, read by `at` at its near and
+/// its far end. It answers only where the two agree ([`same_answer`]); where
+/// they do not, the refusal rests on both.
+///
+/// **Of two that agree, the far one is the record.** What the arm moves is
+/// the second order's readings and how often the schedule is halved for them,
+/// and a longer arm moves each one way. So where the two ends record one list
+/// of verdicts every member's run between them records it too, once, and the
+/// near one is dropped. Two that agree may still record apart, as where both
+/// refuse in band on one row and a reading ahead of it is decided at one arm
+/// alone. A member then records either, so the near one's verdicts stay, and
+/// its escalations are superseded.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the table's near end read with its far end: dropped where the two record alike, superseded where they only agree, spliced where a refusal rests on both"
+)]
+fn at_both_ends<T: geom_core::Real>(
+    ends: [SecondArm<T>; 2],
+    at: impl Fn(SecondArm<T>) -> TangentVerdict,
+) -> TangentVerdict {
+    let [near, far] = ends.map(|arm| geom_core::k_stats::sealed(|| at(arm)));
+    let agree = same_answer(near.look(), far.look());
+    let alike = {
+        let (near, far) = (near.recorded(), far.recorded());
+        near.verdicts == far.verdicts && near.marks == far.marks
+    };
+    let far = far.splice();
+    if !agree {
         let _refused = near.splice();
-        TangentVerdict::NotCertifiable(Uncertified::RunStraddles)
+        return TangentVerdict::NotCertifiable(Uncertified::RunStraddles);
     }
+    let _far_says_it = if alike {
+        near.dropped_under("F99")
+    } else {
+        near.superseded()
+    };
+    far
 }
 
 /// Whether the table read at the two ends of the faces' run answers
@@ -602,7 +626,7 @@ fn tangent_table_at<T: Decide + crate::props::AtRestPolicy>(
             return TangentVerdict::NotCertifiable(Uncertified::NoSpanBounds);
         };
         let argued = *argued.get_or_insert_with(|| bounds.argued_drift(band));
-        let mut sag_logs = Vec::new();
+        let mut sag_runs = geom_core::k_stats::OpenRuns::default();
         let (pass, log) = geom_core::k_stats::detached(|| {
             tangent_pass(
                 (s1, sense1),
@@ -612,19 +636,17 @@ fn tangent_table_at<T: Decide + crate::props::AtRestPolicy>(
                 (extent, second),
                 claim,
                 band,
-                &mut sag_logs,
+                &mut sag_runs,
             )
         });
         let refine =
             matches!(pass, Err(Unsettled::Sag(..))) && halvings < REFINE_HALVINGS && argued.is_ok();
         // The drift's own runs: what a drift-only answer rests on, and
         // nothing a refusal or a finer pass does.
-        for sag_log in sag_logs {
-            if refine || !matches!(pass, Err(Unsettled::Sag(..))) {
-                geom_core::k_stats::splice_superseded(sag_log);
-            } else {
-                geom_core::k_stats::splice(sag_log);
-            }
+        if refine || !matches!(pass, Err(Unsettled::Sag(..))) {
+            sag_runs.passed("a refusal or a finer pass answers, and not the drift");
+        } else {
+            sag_runs.stands();
         }
         if refine {
             geom_core::k_stats::splice_superseded(log);
@@ -763,7 +785,7 @@ fn tangent_pass<T: Decide>(
     (extent, second): (geom_core::Lever<T>, SecondArm<T>),
     claim: Claim,
     band: Band,
-    sag_logs: &mut Vec<geom_core::k_stats::Detached>,
+    sag_runs: &mut geom_core::k_stats::OpenRuns,
 ) -> Result<bool, Unsettled> {
     // The first tangent sample's senses: whether its outward normals
     // agree, and the reading that decided it.
@@ -845,7 +867,8 @@ fn tangent_pass<T: Decide>(
         // Both run detached, so an escalation reaches the frame's log only
         // where the outcome rests on it. A run in the band is the second
         // order in band; a pair meeting only on the locus reads none.
-        let (second_order, second_order_log) = geom_core::k_stats::detached(|| match second {
+        let mut second_order_run = geom_core::k_stats::OpenRuns::default();
+        let second_order = second_order_run.hold(|| match second {
             SecondArm::Sliver(diag) => Some(Err(diag)),
             SecondArm::LocusOnly => None,
             SecondArm::Beside(_) => sag_arm.map(|sag_arm| {
@@ -903,11 +926,11 @@ fn tangent_pass<T: Decide>(
         let deferred =
             !past_drift && first_zero && sampled == SampledSeparation::Decided(Sign::Positive);
         if deferred {
-            sag_logs.push(second_order_log);
+            sag_runs.append(second_order_run);
         } else if matches!(second_order, Some(Err(_))) && !first_zero {
-            geom_core::k_stats::splice_superseded(second_order_log);
+            second_order_run.passed("the first order refuses on its own");
         } else {
-            geom_core::k_stats::splice(second_order_log);
+            second_order_run.stands();
         }
         geom_core::k_stats::splice(first_order_log);
         match first_order {
@@ -1874,6 +1897,110 @@ mod tests {
             ),
             "a defect past the band at the sample's own lever: {table:?}"
         );
+    }
+
+    /// The verdicts a reading leaves, its escalations' number and its answer.
+    fn recorded<R>(read: impl FnOnce() -> R) -> (Vec<geom_core::k_stats::Verdict>, usize, R) {
+        let bracket = geom_core::k_stats::Bracket::open();
+        let out = read();
+        let log = bracket.finish();
+        (log.verdicts, log.escalations.len(), out)
+    }
+
+    /// The table of two walls `(s1, s2, carrier, params)` as a tangency, its
+    /// second order at `arm`.
+    fn table_of((s1, s2, carrier, (t0, t1)): &Pair, arm: SecondArm<f64>) -> TangentVerdict {
+        tangent_table_at(
+            (s1, true),
+            (s2, true),
+            (carrier, *t0, *t1),
+            (geom_brep::edge_extent_sup(carrier, *t0, *t1), arm),
+            Claim::Tangency,
+            band(),
+        )
+    }
+
+    fn beside(length: f64) -> SecondArm<f64> {
+        SecondArm::Beside(geom_core::test_support::fixture_lever(length))
+    }
+
+    /// **Two ends that record one table leave one**, which is what a run of
+    /// any length between them leaves: a cylinder on its tangent plane, read
+    /// at arms where it touches and at arms where its second order is in band.
+    /// There one escalation stands, the far end's. Red where the near end's
+    /// verdicts stay beside the far's.
+    #[test]
+    fn a_run_read_at_both_ends_leaves_the_table_that_each_member_leaves() {
+        let pair: Pair = (
+            Surface::Cylinder {
+                frame: geom::Frame::new(
+                    Point3::new(0.0, 0.0, 1.0),
+                    Vec3::new(0.0, 1.0, 0.0),
+                    Vec3::new(1.0, 0.0, 0.0),
+                ),
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+            },
+            plane([0.0, 0.0, 0.0], [0.0, 0.0, 1.0]),
+            line([0.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
+            (0.0, 1.0),
+        );
+        // The arm at which the sagitta is four of the band's zero.
+        let in_band = (8.0 * band().zero()).sqrt();
+        for (near, far, open) in [(0.3, 0.5, 0), (in_band, 1.1 * in_band, 1)] {
+            let run =
+                recorded(|| at_both_ends([beside(near), beside(far)], |arm| table_of(&pair, arm)));
+            assert!(!run.0.is_empty());
+            assert_eq!(run.1, open, "from {near} to {far}: {:?}", run.2);
+            for part in [0.0, 0.4, 1.0] {
+                let member = beside(near + part * (far - near));
+                let member = recorded(|| table_of(&pair, member));
+                assert_eq!(
+                    (&member.0, member.1),
+                    (&run.0, run.1),
+                    "from {near} to {far}"
+                );
+                assert!(same_answer(&member.2, &run.2));
+            }
+        }
+    }
+
+    /// **Two ends that agree and record apart both stay on the record**: two
+    /// walls that cross their locus at a lean, refused in band on their
+    /// parallelism at both ends. Their curvature at the sample is decided zero
+    /// at the short arm and is in band at the long one, so a member's run
+    /// between them may record either. Red where the near end's table is dropped
+    /// for its answer alone. What is open is the far end's.
+    #[test]
+    fn ends_that_refuse_alike_and_record_apart_both_stay_on_the_record() {
+        let eps = band().zero();
+        let wall = |x: f64, z: f64, radius: f64| Surface::Cylinder {
+            frame: geom::Frame::new(
+                Point3::new(x * eps, 0.0, z * eps),
+                Vec3::new(0.0, 1.0, 0.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            radius: geom::Radius::fixture(radius * eps, geom_core::Tol::witness()),
+        };
+        let (lean, half) = (0.1, 6.813_323_742 * eps);
+        let long = f64::hypot(lean, 1.0);
+        let pair: Pair = (
+            wall(0.0, -16.080_308_697, 16.080_308_697),
+            wall(0.617_529_254, 19.863_553_41, 19.863_553_41),
+            line([0.0, 0.0, 0.0], [lean / long, 1.0 / long, 0.0]),
+            (-half, half),
+        );
+        let ends = [4.4, 5.0].map(|arm| beside(arm * eps));
+        let [near, far] = ends.map(|arm| recorded(|| table_of(&pair, arm)));
+        assert!(same_answer(&near.2, &far.2), "{:?}, {:?}", near.2, far.2);
+        assert_ne!(near.0, far.0);
+        let run = recorded(|| at_both_ends(ends, |arm| table_of(&pair, arm)));
+        assert!(same_answer(&run.2, &far.2));
+        assert_eq!(
+            run.0,
+            [far.0, near.0].concat(),
+            "the far table, then the near"
+        );
+        assert_eq!(run.1, far.1, "what is open");
     }
 
     /// **The contact table and the wedge walk read one crescent**

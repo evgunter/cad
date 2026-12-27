@@ -680,9 +680,15 @@ pub enum NormalizationKind {
         /// the printed carrier over the edge stands off the built
         /// carrier's locus, or, where that is more, a distance that a point
         /// of the built edge is proved to stand off the printed one (a bulb
-        /// of the wall whose neck the printed edge cuts across). **It is a
+        /// of the wall whose neck the printed edge cuts across). **It may be
+        /// many times ε_in**: an edge's printed curve is asked to lie
+        /// within ε_in of its two surfaces, and where they cross at a small
+        /// angle such a curve may stand off the built one by ε_in over the
+        /// angle's sine. There it bounds the distance of every point of each
+        /// from the other. **It is a
         /// bound, and may be loose**: never by more than the file band's
-        /// zero, which any bound here is within. Two splines on one basis
+        /// zero, or, at such an angle, than to ten times the distance it
+        /// bounds. Two splines on one basis
         /// are read by their farthest pair of controls, which can stand
         /// farther apart than the curves do; a pair with another closed form
         /// at rounding; any other within an eighth of the zero of the
@@ -920,7 +926,7 @@ impl WireframeCurve {
     }
 
     /// The copy of this curve that `instance` places.
-    fn placed(&self, instance: &entities::Instanced, eps_in: f64) -> Result<Self, StepImportError> {
+    fn placed(&self, instance: &entities::Instanced) -> Result<Self, StepImportError> {
         let Some(entities::Placed {
             map: Some(motion),
             transform,
@@ -929,16 +935,10 @@ impl WireframeCurve {
         else {
             return Ok(self.clone());
         };
-        let (carrier, stretch) =
-            topo::transform::carrier_at(&motion, &self.carrier).map_err(|source| {
-                StepImportError::Placement {
-                    transform,
-                    source,
-                    file: geom_core::FileCoincidence::new(eps_in),
-                }
-            })?;
-        let span = self.span.map(|(from, to)| (stretch * from, stretch * to));
-        let moved = Self { carrier, span };
+        let moved = Self {
+            carrier: topo::transform::carrier_at(&motion, &self.carrier),
+            span: self.span,
+        };
         if !moved.is_finite() {
             return Err(StepImportError::Structure {
                 id: transform,
@@ -1473,7 +1473,7 @@ fn import_bytes(
             curves: model
                 .instances
                 .iter()
-                .map(|instance| curves[instance.item].placed(instance, eps_in))
+                .map(|instance| curves[instance.item].placed(instance))
                 .collect::<Result<_, _>>()?,
             eps_in,
             normalizations: ledger(&model),

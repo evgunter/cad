@@ -824,6 +824,49 @@ pub(super) fn placed<T: Decide>(
     super::pose::spread_held(two * off, band)
 }
 
+/// **Each member's own meeting, of the pair `(s, t)`** ([`super::own_meeting`]).
+///
+/// The region is [`crosses`]'s `r = 4(σ + e)/g`, which every pair in the
+/// band beside this one lies within. In it the closest pair is within `off`
+/// of this one ([`PairAt::beside`]), and the step of its two equations from
+/// here leaves at most `K·off²/μ`, decided within the band's zero on
+/// `PolishRead::Closed`. `μ = g/√2` is the least stretch of the equations.
+/// `K` sums over the carriers a bound on `|C″|/|C′|²` within the region
+/// (`Read::curvature_near`), and not on the curvature alone: the step is
+/// taken in the parameters, so a speed that varies along a carrier counts.
+///
+/// # Errors
+///
+/// Whether a closest pair is proved, or whether the step closes, undecided.
+pub(super) fn own_meeting<T: Decide>(
+    (a, b): (&Span<'_, T>, &Span<'_, T>),
+    (s, t): (T, T),
+    band: Band,
+) -> Result<Option<(T, Point3<T>)>, geom_core::Indeterminate> {
+    // Asked of the scalar and never of the pair: over a box two curves can turn
+    // about points that stand still, a gap apart, and cross at a moving place.
+    if matches!(T::WITNESS, geom_core::Witness::Inexact) {
+        return Ok(Some((s, a.carrier().eval(s))));
+    }
+    let (ra, rb) = (Read::of(a), Read::of(b));
+    let pair = PairAt::of((&ra, s), (&rb, t));
+    let (along, two) = (pair.along(), T::from_f64(2.0));
+    let e = band.escalate_width().at::<T>();
+    let span = T::from_f64(4.0) * along.excess(e) / along.sine();
+    let Some(off) = pair
+        .beside(span)
+        .map_err(geom_core::decision::Escalation::erased)?
+    else {
+        return Ok(None);
+    };
+    let left = pair.curvature(span) * off.powi(2) * two.sqrt() / along.sine();
+    let closed = decide(super::PolishRead::Closed, Margin::of(left), band)
+        .map_err(geom_core::decision::Escalation::erased)?;
+    let ([ds, _], _) = super::tangent::crossing(a, b, (s, t));
+    let own = s + ds;
+    Ok((closed == Sign::Zero).then(|| (own, a.carrier().eval(own))))
+}
+
 /// **A polished parameter at its span's end is that end**: where the
 /// carrier's point at `u` is within the band of an end's point
 /// ([`Span::place_param`]), `u` is that end's own parameter, so the pair
@@ -864,7 +907,7 @@ fn at_end<T: Decide>(span: &Span<'_, T>, u: T, band: Band) -> (T, super::PlaceRe
         end,
         super::PlaceRead {
             place: Ok(super::Place::End(which)),
-            record: read.record,
+            open: read.open,
         },
     )
 }
@@ -1140,8 +1183,23 @@ fn common<T: Decide>(a: &Span<'_, T>, b: &Span<'_, T>, band: Band) -> Option<(T,
 /// Whether the parameter `t` lies inside `span`, clear of its ends: `None`
 /// where its place is not decided.
 fn inside<T: Decide>(span: &Span<'_, T>, t: T, band: Band) -> Option<bool> {
-    let read = super::PlaceRead::of(span, t, band);
-    read.place.ok().map(|place| place == super::Place::Inside)
+    let place = place_choosing(span, t, band).ok()?;
+    Some(place == super::Place::Inside)
+}
+
+/// **A parameter's place, read to choose a road**: off the record, since the
+/// road taken reads its own (ledger row F84). A shared run's witness reads its
+/// two places again, and a part of one is read by its leaving or its returns.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped: the road that the place chooses reads by its own record (ledger row F84)"
+)]
+fn place_choosing<T: Decide>(
+    span: &Span<'_, T>,
+    t: T,
+    band: Band,
+) -> Result<super::Place, geom_core::Indeterminate> {
+    geom_core::k_stats::sealed(|| span.place_param(t, band)).dropped_under("F84")
 }
 
 /// **Two spans of one spline that share parameters** ([`common`],
@@ -1264,8 +1322,7 @@ fn beside_the_run<T: geom::StoresFoot>(
         // The run reaches this end: no part is left past it. The end's
         // point alone does not say so, since a part that closes on itself
         // starts at the point it was cut at.
-        let read = super::PlaceRead::of(own, at, band);
-        if read.place == Ok(super::Place::End(keep)) {
+        if place_choosing(own, at, band) == Ok(super::Place::End(keep)) {
             match leaves(&part, at, band) {
                 Ok(true) => {}
                 Ok(false) => continue,
@@ -2146,7 +2203,7 @@ mod tests {
         ));
         let under = Curve3::Line(geom::Line {
             origin: Point3::new(Dual::variable(0.0), c(-5e-10), c(0.0)),
-            dir: geom_core::UnitVec3::squared(Vec3::unit_x()),
+            dir: geom_core::UnitVec3::along(Vec3::unit_x()),
         });
         let (a, b) = (
             Span::new(&bow, (c(0.0), c(1.0))),

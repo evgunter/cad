@@ -2780,7 +2780,7 @@ fn lane_replay_refusal<T: geom_core::Real>(
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a lowering at the boolean lane's
 // header, ratified for the sweep's BVH brackets; a caller spelling the verb's header, reading no
 // bound of its own
-pub(crate) fn lane_profile<T: Decide + geom_core::Bounds>(
+pub(crate) fn lane_profile<T: geom::StoresFoot + geom_core::Bounds>(
     resolved: &crate::ResolvedProgram<T>,
     ids: &[Vec<crate::node::StepId>],
     plane: profile::SketchPlane<T>,
@@ -2812,7 +2812,9 @@ pub(crate) fn lane_profile<T: Decide + geom_core::Bounds>(
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a lowering at the boolean lane's
 // header, ratified for the sweep's BVH brackets; a caller spelling the verb's header, reading no
 // bound of its own
-fn wire_profile<T: crate::mate::SolveScalar + geom_core::Bounds + super::ProfileLane>(
+fn wire_profile<
+    T: crate::mate::SolveScalar + geom::StoresFoot + geom_core::Bounds + super::ProfileLane,
+>(
     id: RecipeNodeId,
     program: &ProfileProgram,
     pre: &ProfilePre,
@@ -6089,6 +6091,11 @@ fn combine_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
 /// separation certificate ([`topo::Separation`]) holds apart, read in
 /// `computing`'s coordinates. Each such pair cannot meet, so the n-ary
 /// pass judges only the rest (DM4's pairwise pass).
+///
+/// The certificate is for a body that passes tier 3 ([`topo::Separation::of`]).
+/// At a box scalar a member can be a leaf, tier 2 alone; [`fold_members`] takes
+/// every member before it uses these pairs, so a leaf that fails refuses the
+/// union.
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a lowering at the boolean lane's
 // header, ratified for the sweep's BVH brackets; a caller spelling the verb's header, reading no
 // bound of its own
