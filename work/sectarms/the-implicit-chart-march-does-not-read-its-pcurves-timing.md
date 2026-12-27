@@ -20,9 +20,6 @@ unrefined. The retired ℝ⁴ trace of the same plane read **1.31e-10 m**, so
 the 1×2 march is about 18× coarser there, and its pair deviation is above
 the march tolerance itself.
 
-Since the march's settle steps the shortest way in metres the reading is 2.18e-9 m
-at u = 0.532; the numbers below are as they were found.
-
 **Why.** The deviation sits at the section's curvature zero, where the
 carrier's fit rung `h_fit ∝ (ε/κ³)^¼` unbinds
 (`crates/geom-brep/src/ssi/march.rs:1236`) and only the residual test

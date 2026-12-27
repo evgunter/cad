@@ -170,7 +170,7 @@ const MUTANT: Option<&str> = option_env!("SSI_MARCH_MUTANT");
 /// `ssi::pose` and `ssi`'s endings, and the far-pose rows of
 /// geom-brep's `tests/m5_pr7_ssi.rs`, `tests/nurbs_nurbs_section.rs` and
 /// `tests/implicit_chart_section.rs` and topo's `tests/the_offset_door_reads_a_far_spline_pair_about_its_own_point.rs`.
-pub const MUTANT_SITES: [&str; 11] = [
+pub const MUTANT_SITES: [&str; 10] = [
     // The settle reaches its target on its residual alone.
     "settle-targets-its-residual",
     // The settle hands back its last state, not its lowest.
@@ -179,8 +179,6 @@ pub const MUTANT_SITES: [&str; 11] = [
     "settle-ends-at-a-rise",
     // The settle spends 64 corrections and no more.
     "settle-spends-64",
-    // The settle's correction is the shortest in its chart's own units.
-    "settle-steps-in-chart-units",
     // A failed settle inside the domain reads its point as outside it.
     "slab-miss-is-outside",
     // A state is kept on a residual within K·ε, not ε.
@@ -465,17 +463,13 @@ impl MarchTol {
 /// that state is kept where it is within ε. One that is not kept ends the
 /// branch, takes the step shorter or leaves the seed, by who asked.
 ///
-/// **It is the only end of a settle that does not reach its target**, since
-/// no reading of the residual on the way tells a settle that is converging
-/// from one that is not. Beside a touch whose two relative curvatures differ,
-/// the corrections zigzag across the flatter direction, and the residual rises
-/// between one lowest and the next, more often the higher the ratio. Where the
-/// surfaces come near and do not meet it rises again and again too. The second
-/// spends the whole count, and such settles are few.
-///
-/// Beside a touch the corrections to the target go up with that ratio, to
-/// about 250 at a ratio of 50. The residual is within ε in fewer: a place
-/// takes twice the digits there.
+/// **It is the only end of a settle that does not reach its target.** No
+/// reading of the residual on the way tells one that converges from one that
+/// does not: beside a touch of unlike curvatures the residual rises between
+/// one lowest and the next, and where the surfaces come near and do not meet
+/// it does too. The corrections go up with the ratio of the two curvatures (in
+/// the state's own units), and from about 60 some settles beside a touch spend
+/// the count, their residual long within ε.
 // work-bound: construction — the state of least residual is the one handed back
 pub const SSI_NEWTON_ITERS: usize = 256;
 
@@ -2041,10 +2035,6 @@ pub(crate) fn worst<const M: usize>(f: &[f64; M]) -> f64 {
 /// place to reach, and the settle ends on [`SettleStop::Cap`], kept or not
 /// by its residual as any other is.
 ///
-/// **The correction is the shortest in metres** ([`shortest_correction`]):
-/// a step's length does not depend on how a chart is stretched, so how a
-/// settle runs is the surfaces' doing and not their charts'.
-///
 /// A side's root is placed apart from its settle, by
 /// [`super::section::place_implicit_root`].
 pub(crate) fn settle<const M: usize, const N: usize, S>(
@@ -2057,44 +2047,11 @@ where
 {
     settle_with(
         |x| sys.residual(x),
-        |x, f| shortest_correction(sys.jacobian(x), &sys.coordinate_scale(x), f),
+        |x, f| Svd::<M, N>::new(sys.jacobian(x)).solve_min_norm(&f.map(|v| -v)),
         |x| sys.coordinate_scale(x),
         x,
         tol,
     )
-}
-
-/// The Newton step from a state where the residual reads `f` and its
-/// Jacobian `j`: of the steps that take the linear part to zero, the one
-/// shortest in metres, `scales` the metres per unit of each coordinate. A
-/// chart's stretch would otherwise weigh one direction against another, and
-/// beside a touch multiply the ratio of the curvatures that the settle
-/// zigzags by.
-///
-/// A coordinate whose scale is zero moves the point nowhere (a chart's pole),
-/// and is not moved.
-fn shortest_correction<const M: usize, const N: usize>(
-    mut j: [[f64; N]; M],
-    scales: &[f64; N],
-    f: &[f64; M],
-) -> [f64; N] {
-    // Exactly zero alone: a scale that is not a number has to poison the step.
-    let per_metre = scales.map(|s| {
-        if mutant("settle-steps-in-chart-units") {
-            1.0
-        } else if s == 0.0 {
-            0.0
-        } else {
-            1.0 / s
-        }
-    });
-    for row in &mut j {
-        for (v, m) in row.iter_mut().zip(per_metre) {
-            *v *= m;
-        }
-    }
-    let step = Svd::<M, N>::new(j).solve_min_norm(&f.map(|v| -v));
-    core::array::from_fn(|i| step[i] * per_metre[i])
 }
 
 /// [`settle`] over a residual and a correction of its own: `correct(x,
@@ -2496,7 +2453,7 @@ pub(crate) mod tests {
     use super::{
         LocalSystem, MarchContext, MarchTol, NormalPair, SSI_NEWTON_ITERS, SSI_SLAB_BISECTIONS,
         Settle, SettleStop, SsiError, StepFault, StepperMode, TraceDecision, TransversalityData,
-        march, newton_refine, push_boundary, settle_with, shortest_correction,
+        march, newton_refine, push_boundary, settle_with,
     };
     use crate::ssi::BandVerdict;
     use geom_core::{Band, Point3, Vec3};
@@ -3309,31 +3266,16 @@ pub(crate) mod tests {
         );
     }
 
-    /// **A settle at a touch**, `(a·x² + b·y²)/2` in metres, in a chart of
-    /// `units` metres a unit, from the angle `at` on the unit circle: the
-    /// settle, and how many corrections it took.
-    fn settle_at_touch((a, b): (f64, f64), units: [f64; 2], at: f64) -> (Settle<2>, usize) {
-        let band = Band::new(1.0e-9, 1.0e-8).unwrap();
-        let taken = core::cell::Cell::new(0);
-        let (sin, cos) = at.sin_cos();
-        let settle = settle_with(
-            |s: &[f64; 2]| {
-                let (x, y) = (units[0] * s[0], units[1] * s[1]);
-                [0.5 * (a * x * x + b * y * y)]
-            },
-            |s, f: &[f64; 1]| {
-                taken.set(taken.get() + 1);
-                let row = [
-                    a * units[0] * units[0] * s[0],
-                    b * units[1] * units[1] * s[1],
-                ];
-                shortest_correction([row], &units, f)
-            },
-            |_| units,
-            [cos / units[0], sin / units[1]],
-            MarchTol::of(band),
-        );
-        (settle, taken.get())
+    /// **A settle at a touch**, `(a·x² + b·y²)/2`, from the angle `at` on the
+    /// unit circle.
+    fn settle_at_touch((a, b): (f64, f64), at: f64) -> Settle<2> {
+        settle_with(
+            |s: &[f64; 2]| [0.5 * (a * s[0] * s[0] + b * s[1] * s[1])],
+            |s, f: &[f64; 1]| Svd::<1, 2>::new([[a * s[0], b * s[1]]]).solve_min_norm(&[-f[0]]),
+            |_| [1.0; 2],
+            [at.cos(), at.sin()],
+            MarchTol::of(Band::new(1.0e-9, 1.0e-8).unwrap()),
+        )
     }
 
     /// **A settle that zigzags beside a touch reaches it.** One relative
@@ -3344,32 +3286,9 @@ pub(crate) mod tests {
     fn a_settle_that_zigzags_beside_a_touch_reaches_it() {
         for k in 0..90 {
             let at = core::f64::consts::TAU * (f64::from(k) + 0.3) / 90.0;
-            let (settle, _) = settle_at_touch((40.0, 1.0), [1.0; 2], at);
+            let settle = settle_at_touch((40.0, 1.0), at);
             assert_eq!(settle.stop, SettleStop::Target, "from {at}: {settle:?}");
         }
-    }
-
-    /// **A settle runs the same in every chart.** Beside a touch of like
-    /// curvatures it goes straight in, whatever the chart's two units are. Red
-    /// under `settle-steps-in-chart-units`.
-    #[test]
-    fn a_settles_corrections_are_the_shortest_in_metres() {
-        let (_, plain) = settle_at_touch((1.0, 1.0), [1.0; 2], 0.7);
-        for units in [[30.0, 1.0], [1.0, 1.0e3], [1.0e-3, 2.0]] {
-            let (settle, taken) = settle_at_touch((1.0, 1.0), units, 0.7);
-            assert_eq!(settle.stop, SettleStop::Target, "{units:?}: {settle:?}");
-            assert_eq!(taken, plain, "{units:?}: {settle:?}");
-        }
-    }
-
-    /// A coordinate that moves the point nowhere is not moved, and does not
-    /// poison the other's step.
-    #[test]
-    fn a_correction_leaves_a_coordinate_of_no_scale() {
-        let step = shortest_correction([[0.0, 4.0]], &[0.0, 2.0], &[1.0]);
-        assert_eq!(step, [0.0, -0.25]);
-        let step = shortest_correction([[1.0, 4.0]], &[f64::NAN, 2.0], &[1.0]);
-        assert!(step.iter().any(|v| v.is_nan()), "{step:?}");
     }
 
     /// **A settle that starts between two branches reaches one.** They cross
@@ -3592,7 +3511,9 @@ pub(crate) mod tests {
             "an undecided settle refuses: {r:?}"
         );
         assert_eq!(states.len(), 1, "and pushes no state: {states:?}");
-        let (r, states) = bisect(2.0 * k * e, 1.0);
+        // The bracket's far end lies past the domain, and the point that
+        // failed, at a half, does not.
+        let (r, states) = bisect(2.0 * k * e, 0.6);
         assert!(
             matches!(
                 r,

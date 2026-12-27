@@ -64,7 +64,7 @@
 //! *fit pair's* real between-samples deviation. Where the wall's section
 //! curvature crosses zero, the step rule's fit rung (`h_fit ∝ (ε/κ³)^¼`)
 //! unbinds and the realized deviation of the two fits can exceed ε (on
-//! the 1×2 trace 2.18e-9 m at march-ε = 1e-9 on a gently inflected
+//! the 1×2 trace 2.41e-9 m at march-ε = 1e-9 on a gently inflected
 //! wall, `work/sectarms/the-implicit-chart-march-does-not-read-its-pcurves-timing.md`)
 //! — the certificate then refuses that carrier at limb 2 and refines it,
 //! the honest verdict about it, not a bound artifact. A wall with

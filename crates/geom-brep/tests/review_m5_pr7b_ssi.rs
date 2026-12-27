@@ -83,7 +83,7 @@ fn deviation2a_the_inflected_walls_fit_deviation_is_measured_without_the_ring() 
     //
     // The march runs at ε = 1e-9, handed to `trace_deviation`
     // explicitly, on the 1×2 trace (`ImplicitChartR2`). Its own deviation
-    // measures 2.18e-9 m at u = 0.532, at the section's curvature zero,
+    // measures 2.41e-9 m at u = 0.533, at the section's curvature zero,
     // where the `h_fit ∝ (ε/κ³)^¼` rung unbinds and only the residual
     // test holds the step. That test reads the one residual `f∘S`, which
     // does not see the wall pcurve's timing along the track. The retired
@@ -125,7 +125,7 @@ fn deviation2a_the_inflected_walls_fit_deviation_is_measured_without_the_ring() 
     }
     let (max, u_at_max) = trace_deviation(&w, 1e-9, 200_000);
     eprintln!("[review] inflected-wall fit deviation: {max:.3e} m at u = {u_at_max:.4}");
-    let march = 2.18e-9;
+    let march = 2.41e-9;
     // Each case pins its own reading within ±7%, so a deviation that
     // grows, refined or not, goes red at every ε.
     let (want, case) = if band().zero() > 1.1 * march {

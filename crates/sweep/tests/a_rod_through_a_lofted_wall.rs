@@ -879,6 +879,8 @@ fn a_thin_rod_grazing_the_bulge_builds() {
     for r in [0.01, 0.02] {
         let rod = grazing(r, 1e3 * t.eps(), t);
         let what = format!("barrel, a rod of radius {r}, 1000 ε deep");
+        let met = run(BooleanOp::Intersect, (&host.body, &rod.body), t);
+        println!("INTERSECT {r}: {:?}", met.map(|_| "it builds"));
         for (op, want) in [
             (BooleanOp::Union, host.volume + rod.volume - rod.shared),
             (BooleanOp::Subtract, host.volume - rod.shared),

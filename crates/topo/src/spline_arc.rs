@@ -680,20 +680,96 @@ mod tests {
         }
     }
 
-    /// **A point at the coincidence threshold itself is refused in band, and
-    /// not past the budget**: a straight run whose nearest point stands past
-    /// the threshold by a part in 1e12, over enough of it that no halving to
-    /// the budget's end would clear it.
+    /// An arc that counts the pieces read of it.
+    struct Counted<T: Decide>(SplineArc<T>, core::cell::Cell<usize>);
+
+    impl<T: Decide> Counted<T> {
+        fn read(arc: SplineArc<T>, q: Point3<T>, band: Band) -> (Contact, usize) {
+            let counted = Self(arc, core::cell::Cell::new(0));
+            let read = counted.contact(q, ROWS, band);
+            (read, counted.1.get())
+        }
+    }
+
+    type Contact = Result<ArcHit, crate::pieced_arc::ArcRefusal>;
+
+    impl<T: Decide> PiecedArc<T> for Counted<T> {
+        type Piece = Piece;
+        fn ends(&self) -> [Point3<T>; 2] {
+            self.0.ends()
+        }
+        fn roots(&self) -> Vec<Piece> {
+            self.0.roots()
+        }
+        fn depth(piece: &Piece) -> u32 {
+            SplineArc::<T>::depth(piece)
+        }
+        fn halves(&self, piece: Piece) -> [Piece; 2] {
+            self.0.halves(piece)
+        }
+        fn ball(&self, piece: &Piece) -> PieceBall<T> {
+            self.1.set(self.1.get() + 1);
+            self.0.ball(piece)
+        }
+    }
+
+    /// **A straight run reads `On` to within a part in 1e5 of the coincidence
+    /// threshold, wherever along it the point stands.** Red with
+    /// [`crate::pieced_arc`]'s `FINEST` at 1/64 or coarser.
+    #[test]
+    fn a_straight_run_a_hair_within_the_threshold_reads_on() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let off = band.zero() * (1.0 - 1.0e-5);
+        for i in 0..50 {
+            let k = polyline::<f64>(&[(-0.31 - 0.007 * f64::from(i), off), (0.2, off)]);
+            let read = k.contact(Point3::new(0.0, 0.0, Z), ROWS, band);
+            assert!(matches!(read, Ok(ArcHit::On(_))), "run {i}: {read:?}");
+        }
+    }
+
+    /// **A point at the coincidence threshold itself is refused in band, for
+    /// a few hundred pieces**: a straight run whose nearest point stands past
+    /// the threshold by a part in 1e12, over enough of it that no halving
+    /// would clear it. Red with [`crate::pieced_arc`]'s `FINEST` at a quarter
+    /// of what it is.
     #[test]
     fn a_point_at_the_threshold_refuses_in_band() {
         let band = Band::linear(Tol::witness()).unwrap();
         let off = band.zero() * (1.0 + 1.0e-12);
         let k = polyline::<f64>(&[(-0.31, off), (0.2, off)]);
-        let read = k.contact(Point3::new(0.0, 0.0, Z), ROWS, band);
+        let (read, pieces) = Counted::read(k, Point3::new(0.0, 0.0, Z), band);
+        println!("COUNT at the threshold: {pieces}");
         assert!(
             matches!(read, Err(crate::pieced_arc::ArcRefusal::Escalated(_))),
             "{read:?}"
         );
+        assert!(pieces <= 512, "{pieces} pieces");
+    }
+
+    /// **Over a box the halving stops where it gains nothing.** A hundred
+    /// metres out a coordinate's own width is past the finest length at the
+    /// least ε, and no piece is ever shown to be that short. The run is
+    /// refused in band for a few hundred pieces there too, and a point well
+    /// within the threshold reads `On`.
+    #[test]
+    fn a_box_far_out_is_not_halved_past_its_own_width() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let f = Interval::from_f64;
+        let q = Point3::new(f(100.0), f(0.0), f(Z));
+        let run = |frac: f64| {
+            let off = frac * band.zero();
+            let k = polyline::<Interval>(&[(99.69, off), (100.2, off)]);
+            Counted::read(k, q, band)
+        };
+        for frac in [0.9, 1.0 + 1.0e-12, 1.5] {
+            let (read, pieces) = run(frac);
+            println!("COUNT {frac} over a box: {pieces} {read:?}");
+            assert!(pieces <= 1024, "{frac}: {pieces} pieces, {read:?}");
+            assert!(
+                matches!(read, Ok(ArcHit::On(_))) == (frac < 1.0) && read != Ok(ArcHit::Off),
+                "{frac}: {read:?}"
+            );
+        }
     }
 
     #[test]

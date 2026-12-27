@@ -839,8 +839,7 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
     /// piece has to leave the one for the other, and no cut puts that
     /// piece on the locus. A piece is not followed that a cut does not
     /// shorten or is too short to cut, and neither is one whose cut does not
-    /// settle: between two branches near a touch it often does not. The
-    /// loop is bounded, for each crossing of its own, by the steps one
+    /// settle. The loop is bounded, for each crossing of its own, by the steps one
     /// march is given.
     ///
     /// # Errors
@@ -2214,7 +2213,8 @@ mod tests {
     /// where the circle comes back in, which is no exit, and nothing is
     /// matched. The certificate refuses the branch ended there, and where the
     /// circle next leaves. Red
-    /// where the settle on the bulge ends short: the next exit is matched.
+    /// with the settle ended at two corrections in a row that find no new
+    /// lowest: the cut does not settle, and the next exit is matched.
     #[test]
     fn what_passes_the_filter_is_refused_by_the_certificate() {
         use geom_core::spline::KnotVector;

@@ -174,9 +174,9 @@ fn one_loop() -> Read {
 type Fixture = (String, Surface<f64>, NurbsSurface<f64>, SsiDomain, Read);
 
 /// **Each fixture reads the section the plane's ℝ⁴ lane read**, the
-/// one move excepted (module docs). The far wall reads its rim at 500 m
-/// at every ε, read about a point of its own, and at 520 m at 1e-9 and 1e-6
-/// (`work/ssi/a-far-wall-past-512-m-refuses-its-one-arc-proof-by-rounding-at-the-least-epsilon.md`); the
+/// one move excepted (module docs). The far wall reads its rim at 520 m
+/// at every ε, read about a point of its own (it refused by its
+/// coordinates' reach at 1e-12 before its door re-posed it); the
 /// bent-path flat wall refuses its side as possibly tangent at 1e-9 and
 /// 1e-6, as it did, and at 1e-12 refuses limb 3's one-arc proof short of
 /// the carrier's end. Red against a plane partner whose form, exclusion,
@@ -245,14 +245,6 @@ fn the_plane_reads_the_section_its_lane_read_row() {
         ));
     }
     for x in [20.0, 60.0, 500.0, 520.0] {
-        if fine && x > 512.0 {
-            test_utils::vacuity::clause_not_asked(
-                "the_plane_reads_the_section_its_lane_read",
-                "the far wall past 512 m",
-                "its one-arc proof is read or refused by rounding there at this ε",
-            );
-            continue;
-        }
         fixtures.push((
             format!("far wall at {x} m"),
             cutting_plane(x),
