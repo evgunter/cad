@@ -151,6 +151,8 @@ New since: `held_pair_decided`, `tangent_table_along`,
 `carrier_pair` no longer takes the boolean's `Operand`: the side whose faces a
 verdict moves is a `geom_brep::PairSide`.
 
+`is_conventional_vertex` and `incident`, whether one cell bounds another, are in
+`cell.rs` beside `Cell`, and root code names `Cell` through the crate root
+(2026-12-27).
 Cluster 2's readings of two faces at rest are at the crate root
-(`touch_at_rest.rs`, `carrier_pair.rs`, `contact_verify.rs`). Left of it:
-`edge_join::is_conventional_vertex`.
+(`touch_at_rest.rs`, `carrier_pair.rs`, `contact_verify.rs`).

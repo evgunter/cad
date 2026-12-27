@@ -2065,6 +2065,7 @@ fn name_parted(
             bordered: vec![super::LostStretch {
                 edge: p.kept,
                 ends: p.ends,
+                reaches: (true, true),
             }],
             bordered_through: Vec::new(),
             boundary_chains: Vec::new(),
@@ -7875,7 +7876,7 @@ fn place_found<'b, T: Decide + AtRestPolicy>(
             // vertex of that boundary, or a merge took it into an edge
             // there. What else of the face is there is a pinch's other
             // cone, which the point key ties.
-            let bounds = |&p: &Cell| super::records::incident(body, [other, p]);
+            let bounds = |&p: &Cell| crate::cell::incident(body, [other, p]);
             if matches!(ends[1 - i].1, Cell::Vertex(_)) && pieces.iter().any(bounds) {
                 return Ok(Vec::new());
             }
@@ -10858,8 +10859,17 @@ fn fallback_fates<T: Decide + AtRestPolicy>(
         match (got, before) {
             (Ok(c), _) => {
                 red.b.leave_surgery_and_sweep();
-                cuts.substituted.extend(c.substituted);
-                cuts.chords.extend(c.chords);
+                let super::fate::FateCuts {
+                    substituted,
+                    chords,
+                    broken,
+                } = c;
+                cuts.substituted.extend(substituted);
+                cuts.chords.extend(chords);
+                // One solid lies clear of the other's boundary here, and no section
+                // runs: the face is whole when it is cut. So a broken edge is a
+                // chord of the cut's own, and none is across a section.
+                cuts.broken.extend(broken);
             }
             (
                 Err(super::fate::CutError::Limit(limit) | super::fate::CutError::Open(limit, _)),
@@ -10893,10 +10903,7 @@ fn fallback_fates<T: Decide + AtRestPolicy>(
     cuts.substituted.dedup();
     uncut.sort_by_key(|u: &super::UncutFace| (u.operand, u.face, u.by));
     uncut.dedup();
-    let refuse = |_: crate::entity::HalfEdgeKey,
-                  _: VertexKey,
-                  _: VertexKey|
-     -> Result<(VertexKey, VertexKey), BooleanError> {
+    let refuse = |_, _| {
         Err(BooleanError::JoinDesync {
             what: "a containment fallback's discard borders a kept face of its own operand",
         })
@@ -12192,7 +12199,7 @@ mod tests {
 
         let body = crate::test_support_fixtures::geometric_cube::<f64>(Tol::witness()).body;
         let piece = body.faces().map(|(f, _)| f).next().unwrap();
-        let bounds = |c| crate::boolean::incident(&body, [c, Cell::Face(piece)]);
+        let bounds = |c| crate::cell::incident(&body, [c, Cell::Face(piece)]);
         let side = body
             .edges()
             .map(|(e, _)| Cell::Edge(e))

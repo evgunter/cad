@@ -338,7 +338,7 @@ pub use fate::{SubstitutedFace, UncutFace};
 pub(crate) use edge_join::joinable_at_rest;
 pub use edge_join::{
     EdgeJoin, JOIN_LEVER, JOIN_SUBJECT, JoinReading, JoinRefusal, JoinUndecided, SplineFaceUnread,
-    is_conventional_vertex, join_covers, joinable_vertices, joined_cell, joined_edge,
+    join_covers, joinable_vertices, joined_cell, joined_edge,
 };
 pub use holdings::{Held, HeldRefusal, Holdings};
 pub use join::CompletedPolygonPair;
@@ -365,7 +365,6 @@ pub use overlap::{
     CarrierRegion, HeldPart, HeldStretch, OverlapRefusal, OverlapUnread, RegionCell, RegionMeeting,
     RegionMeets, region_meeting,
 };
-pub(crate) use records::incident;
 pub use records::{CarryRefusal, Contact, ContactKind, ContactPairError, ContactRecords};
 #[cfg(feature = "sweep-testing")]
 pub use reduce::PlantedDegradation;
@@ -497,6 +496,10 @@ const QUESTIONS: &[(geom_core::Predicate, &str)] = &[
     (
         crate::rows::FateRead::RingSide.erased(),
         "which side of a cut across its face a hole lies on",
+    ),
+    (
+        crate::rows::FateRead::RunStands.erased(),
+        "whether a point lies on an edge that two solids' shared face is divided along",
     ),
     (
         crate::chord_join::ChordJoinRead::RingSide.erased(),
@@ -1141,7 +1144,14 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::CornerStraddle
             | R::WedgeBend
             | R::WedgeBendStraddle => Coincide::Sectors.subject(),
-            R::RingSide => return None,
+            R::RunOn => {
+                "whether a corner lies on the line of an edge that a shared face is divided along"
+            }
+            R::OnePlace => "whether two corners that lie on one face are at one point",
+            R::RunEnd => {
+                "whether a corner lies short of the end of an edge that a shared face is divided along"
+            }
+            R::RingSide | R::RunStands => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -11500,7 +11510,7 @@ pub(in crate::boolean) fn validate_carried<T: Real>(
             }
         }
         // A record's two cells' interiors meet, so neither bounds the other.
-        if records::incident(body, cells) {
+        if crate::cell::incident(body, cells) {
             return Err(bad("a carried record's one cell bounds the other"));
         }
     }

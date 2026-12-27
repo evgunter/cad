@@ -1738,6 +1738,12 @@ impl AskedReading {
         }
     }
 
+    /// Where on an edge its touch with a glued curve is, read in band over a
+    /// box ([`geom_brep::curve_pair::own_meeting`]).
+    pub(super) const fn of_touch_place(diag: Indeterminate) -> Self {
+        Self::on_edge(diag)
+    }
+
     /// Two edges' meeting read in band where one is divided: where it lands
     /// on its edge, a sign and a touch alike.
     pub(super) const fn of_division(kind: geom_brep::curve_pair::MeetKind) -> Option<Self> {

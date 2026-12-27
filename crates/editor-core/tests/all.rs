@@ -117,6 +117,8 @@ mod a_flared_rod_certifies_over_a_box_on_its_radius;
 mod a_flush_pair_unions_over_a_box_interval;
 #[path = "a_flush_union_certifies_over_a_corner_moving_along_its_edge_interval.rs"]
 mod a_flush_union_certifies_over_a_corner_moving_along_its_edge_interval;
+#[path = "a_gap_of_two_edges_covers_every_member_of_its_box.rs"]
+mod a_gap_of_two_edges_covers_every_member_of_its_box;
 #[path = "a_gather_carries_its_finished_members.rs"]
 mod a_gather_carries_its_finished_members;
 #[path = "a_gather_records_its_gate_once_at_every_taker.rs"]
@@ -1245,6 +1247,8 @@ mod vessel_cavity_interval;
 mod a_claim_is_in_doubt_only_past_its_bound_interval;
 #[path = "a_held_marched_section_is_the_one_derived_again.rs"]
 mod a_held_marched_section_is_the_one_derived_again;
+#[path = "a_kept_edge_laid_along_its_face_is_read_over_a_box.rs"]
+mod a_kept_edge_laid_along_its_face_is_read_over_a_box;
 #[path = "a_leaning_extrude.rs"]
 mod a_leaning_extrude;
 #[path = "a_pick_is_placed_by_every_copy_it_stands_in.rs"]

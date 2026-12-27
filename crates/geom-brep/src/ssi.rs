@@ -4931,28 +4931,25 @@ fn trace_plane_nurbs_within(
             band,
         )
         .map_err(|e| certify::located_image_refusal(e, &carrier, Some(plane), band))?;
-        let fitted = (carrier, image);
         if limbs == certify::Limbs::Tube {
-            return Ok(fitted);
+            return Ok((carrier, image.uncertified()));
         }
-        match certify::certify_located(
-            &fitted.0,
-            certify::Lane::AtRest {
-                a: &SsiOperand::Analytic(plane),
-                b: &wall_op,
-                pcurve_a: None,
-                pcurve_b: Some(&fitted.1),
-            },
-            domain.extent,
-            band,
-            certify::Limbs::All,
-        ) {
-            Ok(_) => Ok(fitted),
-            Err(verdict) => {
-                refused = Some(fitted);
-                Err(verdict)
-            }
-        }
+        let settled = image.settle(|image| {
+            certify::certify_located(
+                &carrier,
+                certify::Lane::AtRest {
+                    a: &SsiOperand::Analytic(plane),
+                    b: &wall_op,
+                    pcurve_a: None,
+                    pcurve_b: Some(image),
+                },
+                domain.extent,
+                band,
+                certify::Limbs::All,
+            )
+            .inspect_err(|_| refused = Some((carrier.clone(), image.clone())))
+        });
+        settled.map(|(image, _)| (carrier, image))
     });
     let (carrier, pb) = match densified {
         Ok(fitted) => fitted,
