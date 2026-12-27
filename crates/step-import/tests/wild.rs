@@ -118,39 +118,16 @@ enum Class {
 }
 use Class::{ByEps, Says};
 
+/// The file that imports with touches between its parts reported. It has a
+/// row of its own, `r1_dm1_probe::dm1_no_longer_refuses_at_the_instancing_gate`,
+/// which holds its volume and what is reported. The rows that sweep the
+/// whole corpus read it here.
+const WILD_REPORTED: [&str; 1] = ["stepcode/dm1-id-214.stp"];
+
 /// The refusal corpus: files whose typed refusal is itself the
 /// contract being pinned. Each entry is the fixture and the substring
 /// its message must carry — the class, not the prose.
-const WILD_REFUSALS: [(&str, Class); 10] = [
-    // **Two refusals retired under this row, and it is still a
-    // refusal.** The M7-4 Leg D instancing gate went in M8 (all seven
-    // occurrences materialize under their own frames); the D7 ladder's
-    // edge #685 went in #327 — its carrier is a rational quadratic
-    // that IS a circle (deg 2, 7 points, weights `1, ½, …`, the 3×120°
-    // form, r = 5 mm), stage-1 curve recognition certifies it against
-    // an EXACT ring-composite bound and promotes it to `Curve3::Circle`,
-    // and the build's arc-rim path (the `step_rim_on_wall` check +
-    // `RevolvedPoint` at the full period) carries it. Every edge of
-    // every instance now adopts and every pcurve mints and certifies.
-    //
-    // **The fragment carries the refusing door by name**, not a
-    // preamble a different regression would also match. Still the
-    // class and not the prose — no residual widths, no keys.
-    //
-    // **This fragment is checked elsewhere.** dm1 stays in the table —
-    // the obligation sweep and the dialect pin read the whole corpus —
-    // but `wild_refusals_are_typed_and_name_their_class` skips it (see
-    // that row's `continue`): importing dm1 costs ~30× the other three
-    // refusal fixtures together, and the disposition is asserted by
-    // `tier_gate.rs`'s three ε_in cells and structurally by
-    // `r1_dm1_probe`.
-    //
-    // The fragment is the assembled body's at-rest gate's: every
-    // component adopts and mints its pcurves (the l-bracket wall `#382`,
-    // split at its C⁰ knots, holds its arc rims on rows stated at end
-    // weights 1 and 2), and the bolts and nuts sit on the bracket, so
-    // two instances share vertex positions the gate finds unrecorded.
-    ("stepcode/dm1-id-214.stp", Says("is an unrecorded contact")),
+const WILD_REFUSALS: [(&str, Class); 9] = [
     // Its cylinder #5130 bites parallel planes #5116 and #5144 by 56.8 µm, in
     // the band of the file's ε_in ≈ 34 µm: whether it is tangent is the
     // file's ambiguity, refused at the snap at every ε.
@@ -197,7 +174,9 @@ const WILD_REFUSALS: [(&str, Class); 10] = [
     // `a-surface-of-linear-extrusion-is-refused-at-import`.
     (
         "framework/FRAMEWORK_DESKTOP_BLANK_TILE.stp",
-        Says("(SURFACE_OF_LINEAR_EXTRUSION) is outside the imported subset"),
+        Says(
+            "(SURFACE_OF_LINEAR_EXTRUSION of a B_SPLINE_CURVE_WITH_KNOTS) is outside the imported subset",
+        ),
     ),
 ];
 
@@ -360,6 +339,7 @@ fn assert_sub_tolerance_obligation(row: &str) {
         .iter()
         .map(|(n, _)| n)
         .chain(WILD_REFUSALS.iter().map(|(n, _)| n))
+        .chain(&WILD_REPORTED)
     {
         match import_step(wild(name), &ImportOptions::default(), Tol::witness()) {
             Ok(StepImport::Solid { body, .. }) => {
@@ -484,6 +464,7 @@ fn the_committed_corpus_still_carries_the_dialects_it_was_chosen_for() {
         .iter()
         .map(|(n, _)| n)
         .chain(WILD_REFUSALS.iter().map(|(n, _)| n))
+        .chain(&WILD_REPORTED)
         .map(|n| wild(n))
         .collect();
     let any = |pred: &dyn Fn(&str) -> bool| all.iter().any(|t| pred(t));
@@ -518,8 +499,7 @@ fn the_committed_corpus_still_carries_the_dialects_it_was_chosen_for() {
     // real. Since M8 it no longer refuses them: each occurrence's
     // `REPRESENTATION_RELATIONSHIP` says which component the map
     // places, and the seven materialize as seven placed instances of
-    // the three breps. The file's remaining refusal is a geometry one
-    // (the WILD_REFUSALS row). Per-instance placement CORRECTNESS —
+    // the three breps. Per-instance placement CORRECTNESS —
     // that each frame lands on its own component and on no other — is
     // pinned on planted mutations of `twobody_importexport`'s real
     // transforms, per solid, in
@@ -789,26 +769,9 @@ fn printed_points(text: &str) -> Vec<geom_core::Point3<f64>> {
 /// message carries the class it was committed for. A refusal that
 /// drifted to a different class would be a silent change in what this
 /// importer claims to understand.
-///
-/// `dm1-id-214` is in [`WILD_REFUSALS`] — the obligation sweep and the
-/// dialect pin read the whole table — but its disposition is pinned by
-/// `r1_dm1_probe::dm1_no_longer_refuses_at_the_instancing_gate`, not
-/// here; see the `continue` below.
 #[test]
 fn wild_refusals_are_typed_and_name_their_class() {
     for (name, class) in WILD_REFUSALS {
-        // **dm1's row lives in `r1_dm1_probe`.** Its disposition —
-        // the arc-rim pick's refusal at every band, past the
-        // retired `#389` gap (#388), with the gap's tripwire and the
-        // l-bracket witness beside it — is pinned there STRUCTURALLY,
-        // on the typed variants, which is strictly more than the
-        // substring this loop checks, plus the entity-naming
-        // check moved there with it. dm1 alone costs ~30× the other
-        // three fixtures put together to import, so it is imported
-        // once per run, where the sharper assertions are.
-        if name.contains("dm1-id-214") {
-            continue;
-        }
         match refuses_at_this_eps(name) {
             Some(true) => {}
             Some(false) => {
@@ -994,12 +957,11 @@ fn the_band_re_mint_reports_its_normalizations() {
 /// `import_step` on every run, and a panic in any of them is red.
 ///
 /// * INSIDE the window, this row does nothing but pin the corpus
-///   count. All 26 are imported with an EXACT disposition by the two
-///   rows above — [`wild_files_import_and_agree_with_the_oracle`]
-///   walks all 15 `WILD_IMPORTS` (census, three tiers, oracle volume)
-///   and [`wild_refusals_are_typed_and_name_their_class`] walks 10 of
-///   the 11 `WILD_REFUSALS`, with `dm1-id-214`'s disposition pinned by
-///   `r1_dm1_probe::dm1_no_longer_refuses_at_the_instancing_gate`.
+///   count. All 26 are imported with an EXACT disposition —
+///   [`wild_files_import_and_agree_with_the_oracle`]
+///   walks `WILD_IMPORTS` (census, three tiers, oracle volume),
+///   [`wild_refusals_are_typed_and_name_their_class`] walks
+///   `WILD_REFUSALS`, and `WILD_REPORTED` has its own row.
 ///   A panic anywhere in those 26 imports fails a row that asserts
 ///   strictly more than "did not panic", so a fourth sweep of the same
 ///   corpus would buy nothing.
@@ -1014,6 +976,7 @@ fn no_wild_file_panics() {
         .iter()
         .map(|(n, _)| n)
         .chain(WILD_REFUSALS.iter().map(|(n, _)| n))
+        .chain(&WILD_REPORTED)
         .copied()
         .collect();
     assert_eq!(names.len(), 26, "the whole committed wild corpus");

@@ -18,7 +18,12 @@ no leaf certifies, where one should hold the whole box:
 So the box answers the edge's entering another way than the nominal does, with a definite sign.
 
 Seen in the slow run 52036411068 on PR 11768's head, and the same on that head with the PR's change switched off, both on main
-of 2026-12-27, about 03:00Z. Which merge turned it red is not traced.
+of 2026-12-27, about 03:00Z.
+
+**The merge that turned it red is PR 9980** (`e88b622677d`, 2026-12-26): the row passes on its first parent `33a3f5633c1` and
+fails on the merge, run alone on each. That PR reads a moving value's ends through its expression. Which of its readers the slab
+met is not traced. A square block under a tilted cut is refused by the same reading on both sides of it
+(`boxfinish/a-tilted-cut-of-a-square-block-with-a-toleranced-corner-certifies-over-no-range`).
 
 **The cause** (BOXFINISH orchestrator, 2026-12-27): the cut of a corner is moved over the box and not at the nominal, as in
 `main-red-an-edge-face-search-over-a-wide-box-reads-an-edge-enter-where-its-nominal-does-not`

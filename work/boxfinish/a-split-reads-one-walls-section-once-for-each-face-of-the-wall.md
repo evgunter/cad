@@ -2,9 +2,12 @@
 id: a-split-reads-one-walls-section-once-for-each-face-of-the-wall
 kind: issue
 title: A plane split reads one wall's section once for each face of the wall, so two arcs that meet on a seam are two curves
-status: open
+status: closed
 opened: 2026-12-25
 priority: P1
+branch: boxfinish/a-foots-reading-is-recorded-once
+closed: 2026-12-26
+pr: 11757
 ---
 
 
@@ -70,3 +73,17 @@ the split has to fix one base point for the surface as well as one reach.
 **Next step:** likely the hull of the faces' axial ranges from one shared base. The comment in `section_reach` says
 that the reach is read on either sign: a longer arm leaves `Zero` sooner, so a wider reach can turn a verdict that is
 in band today.
+
+## Closed (2026-12-26)
+
+A split chooses what a plane cuts a wall in once, over every face on the wall
+that the plane crosses, and holds it (`chord_join::CutWall`,
+`[one-way.region]`). At (0.7, 0.4) and (0.1, 0.4) the arcs join by their
+statement at `f64`, and (0.7, 0.4) leaves equal records with the height over
++-1e-6.
+
+The base point is the crossing vertex of least key, and the reach is the hull of
+the faces' covers from there. The wider reach does turn verdicts: a plane that
+leans off two short stretches of a long wall by about the band was cut along the
+rulings of each, two different curves for one wall, and is refused now
+(`a-plane-that-leans-a-few-bands-off-a-long-walls-rulings-is-refused`).

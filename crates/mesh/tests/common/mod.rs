@@ -343,8 +343,12 @@ pub fn dist_to_surface(surface: &Surface<f64>, p: Point3<f64>) -> f64 {
                 ),
             )
         }
-        // No closed-form distance oracle for a spline locus or a fit.
-        Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => f64::NAN,
+        // No closed-form distance oracle for an elliptic wall, a spline locus or a
+        // fit.
+        Surface::EllipticCylinder { .. }
+        | Surface::Spindle { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => f64::NAN,
     }
 }
 
