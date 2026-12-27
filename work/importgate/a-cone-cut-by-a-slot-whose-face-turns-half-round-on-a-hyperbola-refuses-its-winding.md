@@ -1,8 +1,9 @@
 ---
 id: a-cone-cut-by-a-slot-whose-face-turns-half-round-on-a-hyperbola-refuses-its-winding
 kind: issue
-title: A cone of ours whose face runs half round its axis along a hyperbola refuses to re-import, its winding unread
-status: open
+title: A slotted cone of ours refuses to re-import, since each edge on a piece of a hyperbola is read over the whole of it
+status: parked
+blocked_on: [a-result-with-a-marched-edge-does-not-re-import-from-our-own-step]
 opened: 2026-12-27
 priority: P1
 cost: E
@@ -42,14 +43,16 @@ three edges of the face each run the whole curve, the loop jumps 1.3 m from the
 end of one edge to the start of the next, and `walk_loop` rightly certifies no
 winding for it.
 
-With the interval that this pass reads cut at the vertices' feet, the winding
-reads, and the body stops at the next reader of the same interval:
-`plane_section` asks the whole printed hyperbola to lie on the arc built
-between the edge's ends.
+PR 11562 reads a spline edge's interval at its vertices where the edge is read
+(`spline_trim`), so that every reader has it. This row waits on it: merged with
+the build of an open conic between its edge's ends (`plane_section` in
+`build.rs`), the body above comes back.
 
 The kernel's reading of the winding is right and needs no change.
 
 ## Done when
 
-An edge whose vertices stand inside its spline is read between them by every
-reader before the build as well, and the body comes back.
+The body comes back, and
+`a_wall_of_ours_cut_on_a_slant_round_trips`
+(`crates/step-import/tests/bands_of_one_round_wall_come_back.rs`) no longer
+passes over the hyperbola's window.

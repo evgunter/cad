@@ -183,8 +183,8 @@ fn a_wall_of_ours_cut_on_a_slant_round_trips() {
     for (kind, slope, lean) in SLANTS {
         let whole = slant_cut_tube(kind, slope, lean);
         there_and_back(kind, &whole, None, strays);
-        // Import reads no face of a cone round whose axis such a window's
-        // hyperbolas wind.
+        // The window leaves pieces of a hyperbola, and import reads whether
+        // a cone's apex lies in a face with each piece's print run whole.
         if kind.ends_with("hyperbola") {
             continue;
         }
@@ -225,6 +225,141 @@ fn rounded(text: &str, digits: usize) -> String {
     }
     flush(&mut number, &mut out);
     out
+}
+
+/// The list of what stands between `open` and the next `)` in `line`.
+fn listed<'a>(line: &'a str, open: &str) -> Vec<&'a str> {
+    let from = line.find(open).unwrap() + open.len();
+    let to = from + line[from..].find(')').unwrap();
+    line[from..to].split(',').map(str::trim).collect()
+}
+
+/// `text` with each of its hyperbolas, a rational quadratic spline between
+/// its edge's vertices, printed as one arc of the same hyperbola that runs on
+/// past both. How many it printed so.
+fn hyperbolas_run_past_their_edges(text: &str) -> (String, usize) {
+    let mut next = text.matches("\n#").count() + 1;
+    let (mut added, mut out, mut found) = (String::new(), String::new(), 0);
+    let point = |id: &str| -> [f64; 3] {
+        let at = format!("\n{id} = CARTESIAN_POINT('', (");
+        let xyz: Vec<f64> = listed(text, &at)
+            .iter()
+            .map(|x| x.parse().unwrap())
+            .collect();
+        xyz.try_into().unwrap()
+    };
+    let reals = |line: &str, open: &str| -> Vec<f64> {
+        listed(line, open)
+            .iter()
+            .map(|x| x.parse().unwrap())
+            .collect()
+    };
+    for line in text.lines() {
+        if !line.contains("RATIONAL_B_SPLINE_CURVE") {
+            out += &format!("{line}\n");
+            continue;
+        }
+        let id = line.split(' ').next().unwrap();
+        let weights = reals(line, "RATIONAL_B_SPLINE_CURVE((");
+        let knots_at = line.find("B_SPLINE_CURVE_WITH_KNOTS((").unwrap();
+        let knots = reals(&line[knots_at..], "), (");
+        // The homogeneous quadratic, by its blossom `f(u, v)` at the first
+        // three controls: `f(a, a)`, `f(a, b)` and `f(b, c)`.
+        let lifted: Vec<[f64; 4]> = listed(line, "B_SPLINE_CURVE(2, (")
+            .into_iter()
+            .zip(&weights)
+            .map(|(p, &w)| {
+                let [x, y, z] = point(p);
+                [w * x, w * y, w * z, w]
+            })
+            .collect();
+        let (a, b, end) = (knots[0], knots[1], knots[knots.len() - 1]);
+        let c = knots[2.min(knots.len() - 1)];
+        let blossom = |u: f64, v: f64| {
+            [0, 1, 2, 3].map(|k| {
+                let (one, two) = (
+                    (lifted[1][k] - lifted[0][k]) / (b - a),
+                    (lifted[2][k] - lifted[1][k]) / (c - a),
+                );
+                let square = (two - one) / (b - a);
+                let slope = one - square * a;
+                lifted[0][k] + slope * (u + v - 2.0 * a) + square * (u * v - a * a)
+            })
+        };
+        let last = lifted[lifted.len() - 1];
+        for (is, was) in blossom(end, end).into_iter().zip(last) {
+            assert!((is - was).abs() < 1e-9, "one quadratic: {is} is {was}");
+        }
+        // The weight is zero at the parameter 0, so neither end passes it.
+        let past = |t: f64, other: f64| {
+            if t.abs() < other.abs() {
+                0.98 * t
+            } else {
+                1.02 * t
+            }
+        };
+        let (from, to) = (past(a, end), past(end, a));
+        let controls = [(from, from), (from, to), (to, to)].map(|(u, v)| blossom(u, v));
+        let refs = controls.map(|[x, y, z, w]| {
+            added += &format!(
+                "#{next} = CARTESIAN_POINT('', ({:?}, {:?}, {:?}));\n",
+                x / w,
+                y / w,
+                z / w
+            );
+            next += 1;
+            next - 1
+        });
+        let weights = controls.map(|c| format!("{:?}", c[3])).join(", ");
+        out += &format!(
+            "{id} = ( BOUNDED_CURVE() B_SPLINE_CURVE(2, ({}), .UNSPECIFIED., .U., .U.) \
+             B_SPLINE_CURVE_WITH_KNOTS((3, 3), ({from:?}, {to:?}), .UNSPECIFIED.) CURVE() \
+             GEOMETRIC_REPRESENTATION_ITEM() RATIONAL_B_SPLINE_CURVE(({weights})) \
+             REPRESENTATION_ITEM('') );\n",
+            crate::common::step_text::refs(&refs)
+        );
+        found += 1;
+    }
+    let ends = out.rfind("ENDSEC;").unwrap();
+    out.insert_str(ends, &added);
+    (out, found)
+}
+
+/// A hyperbola between two bands whose printed curve is longer than its edge.
+/// It runs on a little way only: the reading of whether the wall's apex lies in
+/// a face walks the printed curves whole, before any edge is built, and bridges
+/// no wide gap between two of them.
+#[test]
+fn a_hyperbola_printed_past_its_edge_is_built_between_its_ends() {
+    let tol = Tol::witness();
+    let what = "a hyperbola printed past its edge";
+    let native = slant_cut_tube(what, 1.0, 1.0);
+    let options = step_export::StepOptions::default();
+    let text = step_export::step_string(&native, &options, tol).unwrap();
+    let (past, found) = hyperbolas_run_past_their_edges(&text);
+    assert_eq!(found, 2, "one on each wall");
+    let (body, normalizations) = match import_step(&past, &ImportOptions::default(), tol) {
+        Ok(StepImport::Solid {
+            body,
+            normalizations,
+            ..
+        }) => (body, normalizations),
+        Ok(_) => panic!("{what}: one solid"),
+        Err(e) => panic!("{what}: imports: {}", e.render()),
+    };
+    assert_eq!(crossings(what, &body), 2);
+    let ((was, pad), (is, wide)) = (volume(&native), volume(&body));
+    assert!(
+        (was - is).abs() <= pad + wide + 1e-12 * was,
+        "{is} ± {wide} is {was} ± {pad}"
+    );
+    // The report says how far the edge moved, and not how far its print
+    // runs on.
+    for entry in &normalizations {
+        if let step_import::NormalizationKind::CarrierBuilt { moved_by } = entry.kind {
+            assert!(moved_by < 1e-9, "{entry:?}");
+        }
+    }
 }
 
 /// The same bodies from files that round.

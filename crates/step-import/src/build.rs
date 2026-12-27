@@ -2208,6 +2208,13 @@ fn deferred_carrier(
 /// file's band does not tell them apart, the chord has no direction to give,
 /// and the plane is the printed one through the first; the certificate then
 /// reads whether the second lies on it.
+///
+/// An ellipse or a circle is built whole, and the printed curve is read on it
+/// over its whole trim. A parabola or a hyperbola is built from one end to
+/// the other, so a print that runs on past them is read between them
+/// ([`between_vertices`]).
+///
+/// Answers the carrier, and how far the print was certified to stand off it.
 fn plane_section(
     solid: &SolidSpec,
     (id, spec): (u64, &EdgeSpec),
@@ -2216,7 +2223,7 @@ fn plane_section(
     (p_start, p_end): (Point3<f64>, Point3<f64>),
     eps_band: geom_core::Band,
     file: FileBand,
-) -> Result<Curve3<f64>, StepImportError> {
+) -> Result<(Curve3<f64>, f64), StepImportError> {
     let surface = solid.surface(faces.0);
     let within = |what: &str| {
         let what = format!("a curve inside one {} {what}", surface.kind().name());
@@ -2247,14 +2254,25 @@ fn plane_section(
         .map_err(|source| escalated(file, id, source))?
     {
         Ok(section) => section,
-        // A parabola or a hyperbola is carried from one end to the other.
+        // A parabola or a hyperbola is carried from one end to the other,
+        // which is the way the edge runs.
         Err(topo::SectionVerdict::OpenConic { .. }) => {
-            open_conic(surface, &plane, (p_start, p_end), &region, eps_band).map_err(|refused| {
-                match refused {
+            let arc = open_conic(surface, &plane, (p_start, p_end), &region, eps_band).map_err(
+                |refused| match refused {
                     Ok(source) => escalated(file, id, source),
                     Err(why) => within(&format!("whose section is not built: {why}")),
-                }
-            })?
+                },
+            )?;
+            let ends = arc.domain();
+            let arc = Curve3::Nurbs(std::sync::Arc::new(arc));
+            let mut print = spec.clone();
+            if let [((t0, t1), _)] =
+                between_vertices(spec, (&arc, ends), file.band().escalate())[..]
+            {
+                (print.t0, print.t1) = (t0, t1);
+            }
+            let off = on_description(id, &print, &arc, file)?;
+            return Ok((arc, off));
         }
         Err(verdict) => {
             return Err(within(&format!("whose section is not built: {verdict}")));
@@ -2268,8 +2286,8 @@ fn plane_section(
         )));
     }
     let carrier = running_with(id, section, spec, file)?;
-    on_description(id, spec, &carrier, file)?;
-    Ok(carrier)
+    let off = on_description(id, spec, &carrier, file)?;
+    Ok((carrier, off))
 }
 
 /// The arc from one point to the other of the open conic that `plane` cuts
@@ -2280,16 +2298,15 @@ fn open_conic(
     (from, to): (Point3<f64>, Point3<f64>),
     region: &geom_brep::Reach<f64>,
     band: geom_core::Band,
-) -> Result<Curve3<f64>, Result<geom_core::Indeterminate, String>> {
+) -> Result<geom::NurbsCurve3<f64>, Result<geom_core::Indeterminate, String>> {
     let conic = match geom_brep::plane_cone_section(plane, cone, region, band) {
         Ok(geom_brep::PlaneConeSection::OpenConic(conic)) => conic,
         Ok(_) => return Err(Err("the plane cuts no open conic".to_owned())),
         Err(refused) => return Err(Err(refused.to_string())),
     };
-    let arc = conic
+    conic
         .branch_at(from, band)
-        .and_then(|branch| branch.arc_spline(from, to, band));
-    arc.map(|arc| Curve3::Nurbs(std::sync::Arc::new(arc)))
+        .and_then(|branch| branch.arc_spline(from, to, band))
         .map_err(|refused| match refused {
             geom_brep::ConicArcError::Escalated(source) => Ok(source),
             refused => Err(refused.to_string()),
@@ -3752,8 +3769,9 @@ fn build_vertices(
                 Deferred::Section(normal) => {
                     let (edge, faces) = ((id, spec), sides[&id]);
                     // question-mark: not-a-search — every edge of the shell needs its carrier.
-                    let section =
+                    let (section, off) =
                         plane_section(solid, edge, faces, normal, (a, b), eps_band, file)?;
+                    c.stands = Some(Stands { off, own: None });
                     Deferral::Built(section)
                 }
                 _ => deferred_carrier(id, spec, surface, deferred, (a, b), file)?,
