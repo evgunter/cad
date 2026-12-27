@@ -14,16 +14,17 @@ The reviews found one cause under seven findings: a reader concluded
 something from "the cell lies inside this enclosure" and did not ask how wide
 the enclosure is. Each was fixed by a check, and the next reader had none. So
 the claim itself now carries what was measured. What names a vertex, covers a
-side or empties a cell is a type with private fields, built only by a door
-that measures an enclosure or states a claim true of every value in it. A
-reader that skips the question does not compile.
+side or drops a part of a cell is a type with private fields, built only by a
+door that measures an enclosure or states a claim true of every value in it. A
+reader that skips the question does not compile. The one width conceded is the
+joint's, at a vertex.
 
 | type | what it lets a reader say | its doors |
 |---|---|---|
 | `JointEnd` | the two faces meet, if at all, at one vertex in here | `of`: the enclosure's own box lies in a ball of `2ε` |
-| `ThinLine` | the strip across this line may go unread: an exception to the rule (*Not yet*, below) | `of`: the line is at most `4ε` across, along the cell |
+| `Behind` | none of the face is behind this line, up to it | `of`: every line facing it that may reach the cell, or between it and the line, lies past it whatever the two values are; or the line cuts nothing off |
 | `Cover` | this stretch of a line is boundary | `edge`: each end at its near bound, at its far one only with a `JointEnd`; `across_vertex` and `past_corner`, true at every value; `WHOLE` |
-| `CornerAt` (`Zero::Point`'s vertex) | this corner of the rectangle stands for the vertex | `of_clips` and the beside case of `of_lines`, true at every value; `of_lines` inside an enclosure, with a `JointEnd`; `built_at`, where the map is built at the vertex |
+| `CornerAt` (`Zero::Point`'s vertex) | this corner of the rectangle stands for the vertex | `of_clips` and the beside case of `of_lines`, true at every value; `of_lines` inside an enclosure, with a `JointEnd`; `built_at`, where the map is built at the vertex, or at an edge's end there |
 
 ### Every place that names, covers, empties or runs on, and what it holds
 
@@ -31,14 +32,15 @@ reader that skips the question does not compile.
 |---|---|
 | a vertex, by the corner of two clips (`zero_of`) | every value: the vertex's quadrant holds the face's part |
 | a vertex, by the rectangle's corner (`rect_corners`) | every value beside both lines; a `JointEnd` of both lines' box inside one |
-| a vertex, in a plane's or a spline's quadrant or wedge | the map is built at the vertex |
+| a vertex, in a plane's or a spline's quadrant or wedge | the map is built at the vertex, or at an edge's end there |
 | the shared edge past its certain run (`Reach::Joint`) | the `JointEnd`s that reach the cell, one of which holds it whole |
 | a cell at a vertex (`joint_box`) | the `JointEnd` it returns |
 | an edge's cover to its far bound (`line_run`) | a `JointEnd` at that end |
 | the cover across a vertex two edges share (`joints`) | every value: the one edge runs up to the vertex, the other on from it |
 | a side run on past a corner (`run_on`) | every value: what is past the vertex is past the other line |
 | a side left open (`sides_are_the_faces`) | every value beside the line; inside its enclosure it is not open |
-| an empty cell's touch (`vacuous`) | every value past the cell; or, the exception, a `ThinLine`, or a few ulps |
+| an empty cell past a line (`vacuous`) | a `Behind`: every value, with nothing facing the line between |
+| what a clip cuts off a cell (`present_chart`) | a `Behind`, asked of every edge that may reach the cell, read or not |
 | a cell off the extent (`sheets`) | every value of the extent's ends |
 
 `joints` and `run_on` also take two readings of one vertex for one place, by
@@ -53,6 +55,14 @@ is conceded there.
   the line is a clip in it. Only `rect_corners` goes on there, with the line
   on the side away from the face, and only at a `JointEnd`. A sphere's line in
   a turned chart is read by the same rule.
+- **What lies behind a line** (`Behind`) holds none of the face. Take a point
+  of the face there and go straight to the line. The line is met from the side
+  without the face, so the face ends before it, at a line on the same axis
+  that faces it. So every such line that may reach the cell is asked, whether
+  or not it is read in it, and one outside the cell's own list is looked for
+  where the line may stand past the cell (`beyond`). An edge on the other axis
+  is never crossed, and needs no asking. Neither the line's width nor its
+  distance matters, so nothing is conceded and no few ulps are allowed.
 - **What an edge reaches** (`reach_into`): *certainly*, from its low end's far
   bound to its high end's near bound; *at a joint*, which carries the
   `JointEnd`s that reach the cell; *perhaps*, where a wider end may lie in
@@ -141,7 +151,9 @@ In `injective::presentation_rows`, unless marked `clearance`.
 | `a_cell_inside_a_line_at_a_reflex_corner_has_it_away_from_the_face` | the line is put on the face's side |
 | `a_corner_enclosed_wider_than_a_joint_is_named_nowhere_in_it` | a rectangle's corner names the vertex whatever the enclosure's width, or nowhere inside one |
 | `a_side_inside_a_lines_enclosure_is_not_open` | a side is open inside a line's enclosure |
-| `a_line_touches_a_cell_by_every_value_or_a_joints_width` | a line of any width touches by its near bound; or one `1e-13` off the cell touches; or the width conceded is not `4ε` |
+| `a_cell_off_a_line_is_empty_only_with_nothing_facing_it_between` | a line facing the one a cell is past, or clipped by, is not looked for outside the cell's list |
+| `a_clip_drops_no_face_beside_an_unread_edge` | an edge left unread at a wide end, or at a joint, is not asked before a clip cuts |
+| `faces_that_cross_along_a_thin_line_are_not_certified` | a side is open inside a line's enclosure |
 | `a_window_started_at_a_split_seam_is_off_all_its_edges` | only one of a seam's edges is read |
 | `a_whole_turn_window_is_a_turn_from_inside_the_widest_gap` (`cover`) | the cover's window starts at the gap's middle |
 | `a_window_started_at_a_wide_seam_holds_a_whole_turn` | the window starts late or at the near bound, or ends short of a turn, or stays |
@@ -183,6 +195,9 @@ The cone top across a box edge refused at the least ε in the pose main then
 pinned. All 30 poses now hold there, on main as well: that comes from
 PR 10274's splits past the budget. The row asks for `Embedded` at every ε.
 
+The empty cell's touch had a row of its own, for the few ulps it allowed past a
+cell's side and for any width of a line. Both are gone, and the row is closed.
+
 ### What newly refuses
 
 No body in the suites below that main certifies. A row changes its answer
@@ -198,12 +213,6 @@ The README's *Not yet* list, each with its row:
 
 - a line at the canonical turn's end on a face that spans the turn with no
   seam;
-- the empty cell's touch (`vacuous`). A cell that a line may not be wholly
-  past is read as empty where the line is no wider than a joint concedes, or
-  stands a few ulps off. A strip of the face up to that wide goes unread along
-  the whole line. Main allows any width. With no width allowed, six bodies'
-  rows are lost at the default ε, and without the few ulps one is, at the least
-  ε; the row names them;
 - the cover's ask (`inward`);
 - a turned chart's line whose hull holds the whole cell. What was wider is
   gone: such a line was read as past a cell, or as its side, where any one

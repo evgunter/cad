@@ -3,20 +3,20 @@
 //! holds. The one exception is the joint: two readings of one vertex may lie
 //! `4ε` apart in metres (the parent's docs, "the joint"), so what happens
 //! inside an enclosure no wider than that is a meeting at the vertex.
-//! ([`ThinLine`] is a second one, which a row is to remove.)
 //!
 //! The types here are what a reader that names, covers or empties hands on,
 //! and their fields are private: each is built only by a door that either
-//! measures the enclosure ([`JointEnd`], [`ThinLine`]) or states a claim that
-//! holds at every value. So a shared vertex ([`CornerAt`], a [`Zero::Point`]'s),
-//! and a stretch of a line said to be boundary ([`Cover`]) cannot be claimed
-//! from a wide enclosure by leaving a check out.
+//! measures the enclosure ([`JointEnd`]) or states a claim that holds at every
+//! value. So a shared vertex ([`CornerAt`], a [`Zero::Point`]'s), a stretch of
+//! a line said to be boundary ([`Cover`]) and a part of a cell said to hold
+//! none of the face ([`Behind`]) cannot be claimed from a wide enclosure by
+//! leaving a check out.
 //!
 //! [`Zero::Point`]: super::Zero::Point
 
 use super::{
     Axis, Boundary, ChartRect, Clip, OnSide, Side, certified_hi, certified_lo, chart_ball,
-    line_on_side, rect_jet, span_of, speeds,
+    line_on_side, span_of,
 };
 use crate::VertexKey;
 use geom::Surface;
@@ -62,40 +62,56 @@ impl JointEnd {
     }
 }
 
-/// **A line no wider than a joint concedes**, all along a span: the image of
-/// its enclosure is at most `4ε` across there, by the chart's speed across
-/// the line.
+/// **None of the face lies behind a line**: in a cell, on the side of the line
+/// away from the face, up to the line, for every value of it. What narrows a
+/// presentation's rectangle to a line ([`Self::clip`]) or reads a cell past one
+/// as empty ([`super::vacuous`]) holds this.
 ///
-/// **An exception to the rule, and no part of it**: a joint is a meeting at
-/// a vertex both faces hold, and a line runs where they may share nothing.
-/// What a reader leaves unread across it is a strip of the face up to `4ε`
-/// wide, and a crossing in the strip goes unseen. [`super::vacuous`]'s touch
-/// alone takes it, and the row that removes it, with the bodies that need
-/// it, is
-/// `work/embedchart/the-vacuous-touch-keeps-few-ulps-past-a-cells-side.md`.
+/// It is so where the line's edges cover the cell's span along it, which the
+/// readers ask apart ([`super::covered`]), and no line facing it may stand
+/// behind it. Take a point of the face there and go straight to the line. It
+/// is met from the side without the face, so the face ends before it, at a
+/// line on the same axis with the face on the other side. An edge on the
+/// other axis is never crossed, and needs no asking. The rectangle's two other
+/// sides may be cut too, by such a line each: a part of the face in the corner
+/// both cut away ends at a line facing one of them.
 #[derive(Clone, Copy, Debug)]
-pub(super) struct ThinLine(());
+pub(super) struct Behind {
+    side: Side,
+    line: Interval,
+}
 
-impl ThinLine {
-    /// The one door: the line `at` held on `held`, over `span` along it.
+impl Behind {
+    /// The one door: `line`, with the face on `side` of it, and `facing`, every
+    /// line whose edges may reach into the cell `rect` or between it and
+    /// `line`. One that faces `line` must lie past it whatever the two values
+    /// are, or `line` must cut nothing off `rect`. `None` else.
     pub(super) fn of(
-        surface: &Surface<Interval>,
-        held: Axis,
-        at: Interval,
-        span: (f64, f64),
-        band: Band,
+        side: Side,
+        line: Interval,
+        rect: ChartRect,
+        facing: &[(Side, Interval)],
     ) -> Option<Self> {
-        let line = span_of(at);
-        if line.0 == line.1 {
-            return Some(Self(()));
-        }
-        let (u, v) = match held {
-            Axis::U => (line, span),
-            Axis::V => (span, line),
+        let (lo, hi) = side.axis().of(rect);
+        let cuts = if side.low() {
+            certified_lo(line) > lo
+        } else {
+            certified_hi(line) < hi
         };
-        let speed = super::at(speeds(rect_jet(surface, u, v))[held.index()]);
-        let across = speed * (super::at(line.1) - super::at(line.0));
-        (certified_hi(across) <= 4.0 * band.zero()).then_some(Self(()))
+        let past = |at: Interval| {
+            if side.low() {
+                certified_lo(at) >= certified_hi(line)
+            } else {
+                certified_hi(at) <= certified_lo(line)
+            }
+        };
+        let clear = facing.iter().all(|&(s, at)| s != side.far() || past(at));
+        (!cuts || clear).then_some(Self { side, line })
+    }
+
+    /// A rectangle's side moved to the line, its bound outward.
+    pub(super) fn clip(self, x: &mut (f64, f64), y: &mut (f64, f64)) {
+        super::move_side(x, y, self.side, self.line);
     }
 }
 
@@ -135,7 +151,10 @@ impl Cover {
     /// place as each stores it. **Nothing is conceded to either enclosure's
     /// width**: the one edge covers the line up to the vertex and the other
     /// on from it, so the stretch is boundary wherever in the two the vertex
-    /// is. That they are readings of one place is the key's, which the
+    /// is, as both edges' directions are certain: [`super::forward`] refuses
+    /// one shorter than its ends' enclosures, whose other end might lie in the
+    /// stretch, so its run is not joined. That they are readings of one place is
+    /// the key's, which the
     /// body's certificates bind within `4ε` (the parent's docs, "the
     /// joint").
     pub(super) fn across_vertex(a: Interval, b: Interval) -> Self {
@@ -149,7 +168,9 @@ impl Cover {
     /// `line`, a line on `side` through that vertex. **Nothing is conceded to
     /// the line's width**: what lies past the vertex is past `line`, off its
     /// face side, wherever in its enclosure `line` is, so none of the face is
-    /// beside it. That the end and the line meet at one vertex is the key's,
+    /// beside it, as the edge's direction is certain (the readers of
+    /// [`super::face_side`] refuse one shorter than its ends' enclosures).
+    /// That the end and the line meet at one vertex is the key's,
     /// as in [`Self::across_vertex`]. What bounds the face there is `line`'s own edges, which the caller asks
     /// about apart ([`super::run_on`]).
     pub(super) fn past_corner(end: Interval, side: Side, line: Interval) -> Self {
@@ -233,8 +254,10 @@ impl CornerAt {
             .map(|joint| Self(joint.vertex))
     }
 
-    /// The corner of a rectangle whose map is built at `vertex`'s own place:
-    /// the corner is the vertex, by construction.
+    /// The corner of a rectangle whose map is built at `vertex`'s own place, or
+    /// at an edge's end there, which the body's certificates bind to it (the
+    /// parent's docs, "the joint"). The map's origin encloses that place, so
+    /// the corner is it at every value.
     pub(super) fn built_at(vertex: VertexKey) -> Self {
         Self(vertex)
     }
