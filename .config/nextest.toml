@@ -5180,6 +5180,15 @@ failure-output = "immediate-final"
 #    0.30 s  sweep::all bodies_flush_at_the_size_of_the_box::two_halves_of_the_box_unite
 #    0.61 s  sweep::all bodies_flush_at_the_size_of_the_box::a_block_flush_with_a_long_wall_unites
 #    0.97 s  sweep::all bodies_flush_at_the_size_of_the_box::two_turned_blocks_unite
+# Bars with a groove and steps, drawn ones, and what the pieces and the lines of their tops hold (a shared box, alone):
+#    0.66 s  topo boolean::parted_merge_rows::a_lump_of_wedges_holds_what_it_meets
+#    3.8 s  topo boolean::parted_merge_rows::drawn_grooved_bars_hold_what_they_meet
+#    0.68 s  topo boolean::parted_merge_rows::a_fold_over_a_parted_merge_builds_in_either_order_of_its_tools
+#    0.28 s  topo boolean::parted_merge_rows::a_line_is_not_held_by_a_face_that_it_meets_at_an_end
+# The same bars from every first corner, and folds over them (hosted, beside other runs):
+#    5.3 s  topo boolean::parted_merge_rows::a_piece_of_a_merged_face_holds_what_it_meets_from_every_first_corner
+#    3.0 s  topo boolean::parted_merge_rows::folds_over_a_parted_merge_hold_alike_in_either_order_of_their_tools
+#    0.37 s  editor-core::all a_parted_merge_names_each_half::each_half_cites_its_own_step_from_every_first_corner
 # A flat ring's least from its axis over a box (hosted runner, alone):
 #    0.42 s  sweep::all a_flat_ring_stands_from_its_axis_by_its_bores_radius::a_flat_rings_least_from_its_axis_is_its_bores_radius_over_a_box
 # A conic face bitten by a pocket, cut on a hyperbola and on a parabola (hosted runner, alone):
@@ -5190,6 +5199,8 @@ failure-output = "immediate-final"
 #    1.52 s  geom-brep pair_section::spline_implicit::seam_rows::a_wall_not_decided_closed_keeps_its_two_sides
 default-filter = """
 not (
+  (binary_id(topo) & (test(=boolean::parted_merge_rows::a_piece_of_a_merged_face_holds_what_it_meets_from_every_first_corner) | test(=boolean::parted_merge_rows::folds_over_a_parted_merge_hold_alike_in_either_order_of_their_tools) | test(=boolean::parted_merge_rows::a_lump_of_wedges_holds_what_it_meets) | test(=boolean::parted_merge_rows::drawn_grooved_bars_hold_what_they_meet) | test(=boolean::parted_merge_rows::a_fold_over_a_parted_merge_builds_in_either_order_of_its_tools) | test(=boolean::parted_merge_rows::a_line_is_not_held_by_a_face_that_it_meets_at_an_end))) |
+  (binary_id(editor-core::all) & test(=a_parted_merge_names_each_half::each_half_cites_its_own_step_from_every_first_corner)) |
   (binary_id(geom-brep) & (test(=pair_section::spline_implicit::seam_rows::a_wall_closed_both_ways_lists_either_seam_once) | test(=pair_section::spline_implicit::seam_rows::a_wall_not_decided_closed_keeps_its_two_sides))) |
   (binary_id(geom-brep) & (test(=curve_face::line_patch::region_rows::a_region_shown_one_to_one_meets_no_line_twice) | test(=curve_face::line_patch::region_rows::a_region_is_clear_of_a_line_from_the_bands_edge))) |
   (binary_id(geom-brep::all) & (test(=a_line_meets_a_screws_wall_in_its_section::the_section_reads_what_the_walk_of_every_turn_does) | test(=a_line_meets_a_screws_wall_in_its_section::a_part_that_a_line_comes_near_is_listed) | test(=a_line_meets_a_screws_wall_in_its_section::a_stretch_of_a_part_that_stands_off_the_line_is_not_the_sections) | test(=a_line_meets_a_spline_chart_where_newtons_method_does::a_line_meets_a_chart_where_newtons_method_does) | test(=a_line_meets_a_screws_wall_in_its_section::what_the_section_drops_stands_off_the_line) | test(=a_line_meets_a_screws_wall_in_its_section::a_line_out_through_a_thread_is_read_in_few_regions))) |
