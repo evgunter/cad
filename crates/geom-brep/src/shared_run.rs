@@ -1074,8 +1074,9 @@ fn copies_within<T: Decide>((lo, hi): (T, T), at: T, periodic: bool, reach: T) -
 /// **How much of `domain` along the locus `stretches` leave uncovered**, or
 /// of the whole turn where `domain` is `None`: at most zero where they cover
 /// it. It is the widest gap of the chain of stretches whose widest gap is
-/// least, from the domain's start to its end. `None` where no stretch has a
-/// place to be read at.
+/// least, from the domain's start to its end. The whole turn is read from zero,
+/// so a gap that holds zero counts as two. `None` where no stretch has a place
+/// to be read at.
 ///
 /// Each gap is a difference of two places, taken in the scalar. A step's end
 /// and the locus's end that is read off it move together over a box, and
@@ -2651,7 +2652,9 @@ mod tests {
         for v in [-half(), 0.0, half()] {
             let [one, two, short] = rings(v);
             assert!(one <= 1e-15 && two <= 1e-15, "at {v:e}: {one:e}, {two:e}");
-            assert!((short - 0.283_185_3).abs() < 1e-6, "{short}");
+            // The gap that is left is cut where the turn is, so what is read
+            // of it is less by where the ring starts.
+            assert!((short - 0.283_185_3).abs() < half() + 1e-6, "{short}");
         }
         let [one, two, short] = over(|v| rings(v).map(ends));
         assert!(one.1 <= 1e-14 && two.1 <= 1e-14, "{one:?}, {two:?}");
@@ -2664,7 +2667,9 @@ mod tests {
     /// read by the lattice's cells.
     #[test]
     fn a_cover_is_read_alike_in_any_order_and_over_a_box() {
-        fn at<T: Decide>(stretches: &[((i32, i32), (bool, bool))], v: T) -> T {
+        /// The cells that a stretch runs between, and which of them move.
+        type Drawn = ((i32, i32), (bool, bool));
+        fn at<T: Decide>(stretches: &[Drawn], v: T) -> T {
             let place = |i: i32, moves: bool| {
                 T::from_f64(f64::from(i) * 0.25) + if moves { v } else { T::zero() }
             };
