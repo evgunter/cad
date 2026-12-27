@@ -325,7 +325,7 @@ impl<T: Decide> Turns<T> {
 
 impl<T: Decide> Turns<T> {
     /// These, read from a tangent that stands `off` more from those about the pair.
-    pub(super) fn from_a_tangent_off(self, off: T) -> Self {
+    pub(super) fn read_from_off(self, off: T) -> Self {
         let jump = self.jump + off;
         Self { jump, ..self }
     }

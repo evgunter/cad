@@ -627,7 +627,7 @@ impl<'p, 'r, 's, T: Decide> PairAt<'p, 'r, 's, T> {
         let from = |own: Vec3<T>, turns: super::polish::Turns<T>, knot: Option<Knot<T>>| {
             let at = knot.into_iter().flat_map(move |knot| {
                 let off = turns.curvature * knot.way;
-                knot.tangents.map(|d| (d, turns.from_a_tangent_off(off)))
+                knot.tangents.map(|d| (d, turns.read_from_off(off)))
             });
             core::iter::once((own, turns)).chain(at)
         };
