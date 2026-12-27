@@ -680,6 +680,10 @@ which is what actually moves the number.
 | boolean/sectors.rs (`on_planar_face`, read by `runs_in`) | bool_germ_tie_plane | a point's signed height over a face's plane, `(p − o) · n̂` with `n̂` unit | m | OK |
 | boolean/sectors.rs, fate.rs, slit.rs (`geom_brep::parting`: read by `runs_into`, `crescent`, fate.rs's `corner_holds` and slit.rs's `walls_inside`) | bool_sector_runs_into_bend / bool_sector_crescent / bool_fate_corner_bend / bool_fate_corner_bend_straddle / bool_rider_wall_bend_across | `(κ − κ_b)·û·l²/2`: two curvature vectors at a vertex where their curves leave along one tangent, across it toward the side read, at a length `l` the site sets: `runs_into` an edge against a sector bound, at the shorter of their exact reaches; `crescent` two sectors' bounds, at the shorter bound's reach; `walls_inside` the floor's and the wall's normal sections across the line an edge rides, at the wall's reach; `corner_holds` a kept edge against a dropped face's corner bound, at the lever that bound's first-order side is read at, at both its bounds where a reach is known only from both sides and their straddle under `bool_fate_corner_bend_straddle` | m | OK (one reading, one name per site: each is its own decision with its own lever, and a refusal's diagnosis and `k_stats` name the site) |
 | boolean/fate.rs (`corner_holds`, `tip_wraps`, through `sign_at`; `bisector`; `tip_wraps`' half-turn count, through `Period::decide`) | bool_fate_corner / bool_fate_corner_straddle | `n̂ · (a × b)` and `a · b` of two unit directions at a fate cut's corner (the sine and cosine of their angle), levered at the shorter of their reaches (`sectors::reading_lever`), at both bounds where a reach is known only from both sides and their straddle under `bool_fate_corner_straddle`; a sector's bisector sum's length, levered at the nearer of its bounds' reaches; a loop's turning left to its half-turn corners, an angle read against the half-turn's marks (a quarter-turn either side of each whole count), levered at the least of the loop's runs' reaches from below | m | OK |
+| boolean/fate.rs (`Run::short_of`, read by `Run::stands` and `lay`; `part`'s order of two stops) | FateRead::RunEnd | `(q − p) · û` along a kept line edge's unit direction: how far `p` stands before the edge's end, or before another point that parts it, Positive short of it | m | OK |
+| boolean/fate.rs (`Touched::holds`) | FateRead::OnePlace | the distance between the points of two kept vertices that touch one dropped face, Zero at one place; every two points of a place are asked | m | OK |
+| boolean/fate.rs (`Run::stands`) | FateRead::RunOn | a point's distance from a kept line edge's line, Zero on it | m | OK |
+| boolean/fate.rs (`Run::stands`, read by `part` and `back_to`) | FateRead::RunStands | the reader door's question (`geom_core::ladder::climb_every`): whether a point is on a kept edge's line and beside its ends as asked, No where one of these is decided against; no margin, the readings' own rows are the attempt's | — | OK |
 | boolean/overlap.rs (`overlap`: `sort_params`, `one_sense`) | bool_overlap_cut_order / bool_overlap_senses | two meetings' parameter difference times the carrier's speed at the span's middle; the dot of two unit outward normals, dimensionless, levered at 1 m (`place` decides nothing: its point is held on the face's carrier, `topo::held::Held`) | m | OK |
 | boolean/reduce.rs (`sheets_part`) | bool_touch_sheets_part | `û · v̂` of two unit directions into two tangent faces at a touch of their boundaries (`stands::inward`, each about its face's outward normal), a cosine levered at the longer of the two faces' reaches from their edges (`wedge_reach`, m) | m | OK |
 | boolean/sectors.rs:342–433 | bool_sector_within / bool_dir_* / bool_faces_parallel | sin/cos × sector arm (arm = shorter bounding chord, m; every caller passes unit dirs — verified); a pair `bool_faces_parallel` reads Zero is a near-coincidence and goes to the carrier ladder with every code On (its arm-setting bound reads On or in band) | m | OK |
@@ -4063,5 +4067,41 @@ Notes (verified honest, kept for the design conversation):
   alike and record apart, nothing is dropped.
 
   **Carried as `k_stats::Sealed::dropped_under("F99")`**; the dropped run's K
+  samples go with it. Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does
+  not move.
+
+- **F100** (added by BOXFINISH's reading of a wall image's feet)
+  `geom-brep/src/carrier_image.rs` `Proposed::settle`: what the search for a
+  curve's image on a spline wall read, where the image's certificate holds. It
+  is two things:
+  - **the feet that the image is placed at** (`WallFoot::Image`). How many are
+    read is the search's route, and a box takes another than its members.
+    Logged, a leaf would part from its nominal with every answer the same.
+  - **whether the wall closes** (`ChartClosure::UClosed`, `VClosed`), where the
+    path came to a side. An image may then lie past that side, so it has to
+    stand. It does: the certificate asks it of both channels, first, at
+    every member and whatever image it is handed
+    (`chart_cover::laps::NetClosure`), of the same net at the same band, so
+    what leaves here is a copy.
+
+  **A foot also picks the image's line on a seam.** A point on the seam of a
+  closed wall has a foot at each end of the channel, a rounding decides which
+  is kept, and both images certify. So the certificate says which end its image
+  stands at, for each closed channel (`PlacementRead::ImageAtU`, `ImageAtV`,
+  answered and not decided: the image is `f64` structure). A box and a member
+  whose images are a lap apart then record apart.
+
+  **Kind: search.** The certificate reads the image against the curve and the
+  wall over the whole span, and says what it says however the image was placed.
+  The image's lap, its joints and its reach in the chart are read off the
+  image, each under a decision of its own. A foot left in band beside a
+  certificate that holds goes too. Where the certificate or the search refuses,
+  or a caller asks for no certificate, all of it stands.
+
+  The symbolic session's own lists (the shape report, and the re-valuation
+  recorder under `sym-revalue-testing`) keep the search's decisions, since the
+  certificate's follow them there.
+
+  **Carried as `k_stats::Sealed::dropped_under("F100")`**; the search's K
   samples go with it. Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does
   not move.

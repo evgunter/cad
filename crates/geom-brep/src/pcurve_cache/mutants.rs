@@ -24,7 +24,7 @@ use crate::pcurve_cache::FidelityLegs;
 const NAME: Option<&str> = option_env!("PCERT_RADIAL_PAIR_MUTANT");
 
 /// Every site this crate's hooks name.
-pub(super) const SITES: [&str; 63] = [
+pub(super) const SITES: [&str; 65] = [
     "class-circle",
     "beside-placed-as-stated",
     "fit-held-as-stated",
@@ -88,6 +88,8 @@ pub(super) const SITES: [&str; 63] = [
     "exact-tube-unrefused",
     "sector-nearest-edge-only",
     "spline-walk-past-a-met-foot",
+    "feet-kept-on-a-certificate",
+    "feet-dropped-on-a-refusal",
 ];
 
 fn on(site: &str) -> bool {
@@ -490,6 +492,18 @@ pub(super) fn first_reading_sym_discarded_on_pass() -> bool {
 /// `net_entry_rows`).
 pub(crate) fn net_entry_unchecked() -> bool {
     on("net-entry-unchecked")
+}
+
+/// Whether the feet that placed an image leave, `holds` whether its
+/// certificate does (`carrier_image::Proposed::settle`): kept on a
+/// certificate, or dropped on a refusal, at the site named (its rows are
+/// `image_record_rows`).
+pub(crate) fn feet_leave(holds: bool) -> bool {
+    if holds {
+        !on("feet-kept-on-a-certificate")
+    } else {
+        on("feet-dropped-on-a-refusal")
+    }
 }
 
 /// The NURBS pair lane enters chart A's fitted image for both charts
