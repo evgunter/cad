@@ -1,0 +1,17 @@
+diff --git a/crates/topo/src/solid_contain.rs b/crates/topo/src/solid_contain.rs
+index d2879d771..c4cc1f5df 100644
+--- a/crates/topo/src/solid_contain.rs
++++ b/crates/topo/src/solid_contain.rs
+@@ -4546,11 +4546,7 @@ fn carrier_roots<N: geom_core::decision::Names, T: geom_brep::ScalarLanes>(
+                             }
+                         }
+                         ConeRoots::Miss => missed.push(face),
+-                        ConeRoots::Apex(t) => {
+-                            if region_hit(face, region.contains(q + d * t, band))? != Some(false) {
+-                                return Err(RayFault::Graze);
+-                            }
+-                        }
++                        ConeRoots::Apex(t) => push(t, T::zero(), RootSide::Cone),
+                     }
+                 }
+                 FaceGeo::SpherePatch {

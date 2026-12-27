@@ -1,0 +1,454 @@
+diff --git a/probe/Cargo.toml b/probe/Cargo.toml
+new file mode 100644
+index 000000000..2febdf5b3
+--- /dev/null
++++ b/probe/Cargo.toml
+@@ -0,0 +1,17 @@
++[package]
++name = "probe"
++version = "0.0.0"
++edition = "2024"
++[workspace]
++[dependencies]
++geom-core = { path = "../crates/geom-core", features = ["test-support"] }
++geom = { path = "../crates/geom", features = ["test-support"] }
++topo = { path = "../crates/topo", features = ["test-support"] }
++sweep = { path = "../crates/sweep", features = ["test-support"] }
++profile = { path = "../crates/profile", features = ["test-support"] }
++[profile.release]
++opt-level = 2
++debug = false
++codegen-units = 16
++[profile.release.package.probe]
++opt-level = 1
+diff --git a/probe/src/apexb.rs b/probe/src/apexb.rs
+new file mode 100644
+index 000000000..0fa14ddeb
+--- /dev/null
++++ b/probe/src/apexb.rs
+@@ -0,0 +1,35 @@
++//! apexb SEED N : a body whose cone face stops short of its apex, against one with a vertex, pole or edge at that apex.
++use crate::*;
++fn count(f: &F, b: f64, n: usize, g: &mut R) -> f64 { let s = 2. * b / n as f64; let mut c = 0u64;
++    for i in 0..n { for j in 0..n { for k in 0..n { let p = Point3::new(-b + s * (i as f64 + g.u()), -b + s * (j as f64 + g.u()), -b + s * (k as f64 + g.u())); if f(p) > 0. { c += 1 } } } } c as f64 * s * s * s }
++pub fn main() {
++    let a: Vec<String> = std::env::args().skip(1).collect();
++    let (seed, n): (u64, u64) = (a[1].parse().unwrap(), a[2].parse().unwrap());
++    std::panic::set_hook(Box::new(|_| {}));
++    for i in 0..n {
++        let mut g = R(seed.wrapping_mul(1_000_003).wrapping_add(i).wrapping_mul(7919));
++        let k = g.r(0.3, 1.2); let near = g.r(0.2, 0.7); let w = 1.5 * k;
++        let an = ["frustum", "pit", "twopits", "hourglass", "conetip"][g.k(5)];
++        let v = match an { "frustum" => vec![(0., -1.), (k, -1.), (k * near, -near), (0., -near)], "pit" => vec![(0., -near), (k * near, -near), (k, -1.), (w, -1.), (w, 0.8), (0., 0.8)],
++            "twopits" => vec![(0., -near), (k * near, -near), (k, -1.), (w, -1.), (w, 1.), (k, 1.), (k * near, near), (0., near)], "hourglass" => vec![(k * near, -near), (k, -1.), (w, -1.), (w, 1.), (k, 1.), (k * near, near)], _ => vec![(0., -1.), (k, -1.), (0., 0.)] };
++        let bn = ["upcone-same", "upcone", "downcone", "downsame", "corner", "ballpole", "downtip"][g.k(7)];
++        let h2 = g.r(0.3, 1.2); let k2 = match bn { "upcone-same" | "downsame" | "downtip" => k, _ => k * g.l(0.3, 2.) };
++        let h2 = if bn == "downtip" { near * g.r(0.3, 0.95) } else { h2 };
++        let br = g.r(0.1, 0.6); let up = if g.k(2) == 0 { 1. } else { -1. };
++        let bv = match bn { "upcone-same" | "upcone" => vec![(0., 0.), (k2 * h2, h2), (0., h2)], _ => vec![(0., -h2), (k2 * h2, -h2), (0., 0.)] };
++        let made2 = quiet(|| match bn { "corner" => (rest(ts::brick((0., br), (0., br * 1.1), (0., br * 0.9), tol())), Box::new(move |p: Point3<f64>| p.x.min(br - p.x).min(p.y).min(1.1 * br - p.y).min(p.z).min(0.9 * br - p.z)) as F),
++            "ballpole" => (rest(ts::ball_poled_y(br, Vec3::new(0., up * br, 0.), tol())), ball(Vec3::new(0., up * br, 0.), br)), _ => (revd(&bv), poly(bv.clone())) });
++        let Ok((bb, bf)) = made2 else { println!("{i} {an} {bn} NOTOOL"); continue }; let (ab, af) = (revd(&v), poly(v));
++        let spin = if bn == "corner" { rot(Y, g.r(0., 6.)) } else { geom_core::Affine3::identity() };
++        let bf: F = if bn == "corner" { let inv = spin.linear.transpose(); Box::new(move |p| bf(Point3::origin() + inv * (p - Point3::origin()))) } else { bf };
++        let (p, s, t) = if g.k(2) == 0 { (rot(g.dir(), g.r(0., 3.)), g.dir() * g.r(0., 2.), "posed") } else { (geom_core::Affine3::identity(), Vec3::new(0., 0., 0.), "asis") };
++        let Ok((x, y)) = quiet(|| (mv(&mv(&ab, p), tr(s)), mv(&mv(&mv(&bb, spin), p), tr(s)))) else { println!("{i} {an} {bn} NOPOSE"); continue };
++        let verb = ["union", "less", "common", "rless"][g.k(4)];
++        let out = quiet(|| made(match verb { "union" => topo::union(&x, &y, tol()), "less" => topo::subtract(&x, &y, tol()), "common" => topo::intersect(&x, &y, tol()), _ => topo::subtract(&y, &x, tol()) }));
++        let truth: F = match verb { "union" => or(af, bf), "less" => less(af, bf), "common" => and(af, bf), _ => less(bf, af) };
++        let b = 1.21f64.max(w * 1.01).max(k2 * h2 * 1.01); let c = count(&truth, b, 80, &mut g); let bx = 8. * b * b * b;
++        let head = format!("{i} {an} {bn} {verb} {t}");
++        match out { Err(p) => println!("{head} PANIC {p}"), Ok(Err(s)) => println!("{head} REFUSED {s} truth={:.2e}", c / bx),
++            Ok(Ok(r)) => match quiet(|| topo::test_support::volume_at("v", &r, tol(), 1e-3).volume) { Err(_) => println!("{head} NOVOL"), Ok(v) => println!("{head} BUILT {} solids={} v={v:.5} t={c:.5}", if (v - c).abs() / bx > 6e-4 { "WRONG?" } else { "ok" }, r.solids().count()) } }
++    }
++}
+diff --git a/probe/src/bools.rs b/probe/src/bools.rs
+new file mode 100644
+index 000000000..dc767a260
+--- /dev/null
++++ b/probe/src/bools.rs
+@@ -0,0 +1,65 @@
++//! bools SEED N : cones severed, then united or cut again near the apex. Volume against a stratified count of the closed forms.
++use geom_core::{Point3, Vec3};
++use crate::*;
++fn count(f: &F, lo: Vec3<f64>, hi: Vec3<f64>, n: usize, g: &mut R) -> f64 {
++    let s = (hi - lo) / n as f64; let mut c = 0u64;
++    for a in 0..n { for b in 0..n { for d in 0..n { let p = Point3::origin() + lo + Vec3::new(s.x * (a as f64 + g.u()), s.y * (b as f64 + g.u()), s.z * (d as f64 + g.u())); if f(p) > 0. { c += 1 } } } }
++    c as f64 * s.x * s.y * s.z
++}
++fn vol(b: &AtRestBody<f64>) -> Option<f64> { quiet(|| topo::test_support::volume_at("v", b, tol(), 1e-3).volume).ok() }
++pub fn main() {
++    let a: Vec<String> = std::env::args().skip(1).collect();
++    let (seed, n): (u64, u64) = (a[1].parse().unwrap(), a[2].parse().unwrap());
++    let only: Option<u64> = a.get(3).map(|s| s.parse().unwrap());
++    std::panic::set_hook(Box::new(|_| {}));
++    for i in 0..n {
++        if only.is_some_and(|o| o != i) { continue }
++        let mut g = R(seed.wrapping_mul(1_000_003).wrapping_add(i).wrapping_mul(7919));
++        let (r, h) = (g.r(0.5, 1.5), g.r(0.8, 2.5));
++        // apex at the origin
++        let cv = vec![(0., -h), (r, -h), (0., 0.)];
++        let m = g.r(0.3, 0.6) * h;
++        // 1: sever by a slab (straight or slanted), or a ball wider than the cone there.
++        let sev = ["slab", "slant", "ball"][g.k(3)];
++        let t0 = std::time::Instant::now();
++        let first = quiet(|| -> Result<(AtRestBody<f64>, AtRestBody<f64>, F), String> { let cone = revd(&cv); Ok(match sev {
++            "slab" | "slant" => { let th = if sev == "slab" { 0. } else { g.r(0.01, 0.4) }; let nn = Vec3::new(f64::sin(th), f64::cos(th), 0.); let w = g.r(0.05, 0.25) * h;
++                let s = made(topo::intersect(&beyond(nn, -m - w / 2., 20.), &beyond(-nn, m - w / 2., 20.), tol()))?;
++                (cone.clone(), made(topo::subtract(&cone, &s, tol()))?, less(poly(cv.clone()), and(half(nn, -m - w / 2.), half(-nn, m - w / 2.)))) }
++            _ => { let br = r * m / h * g.r(1.1, 1.5); let br = br.min(m * 0.85); let ctr = Vec3::new(g.r(-0.1, 0.1) * br, -m, g.r(-0.1, 0.1) * br);
++                (cone.clone(), made(topo::subtract(&cone, &rest(sweep::test_support::ball_poled_y(br, ctr, tol())), tol()))?, less(poly(cv.clone()), ball(ctr, br))) }
++        }) });
++        let (cone, sevd, sf) = match first { Ok(Ok(x)) => x, Ok(Err(s)) | Err(s) => { println!("{i} {sev} - NOFIRST {s}"); continue } };
++        let ns = sevd.solids().count();
++        // 2: something with the apex
++        let op = ["cone-again", "tipball", "tipbox", "halfbox", "frustum", "mirror", "bore", "base-only"][g.k(8)];
++        let bl = g.r(0.05, 0.2) * h; let by = g.k(3);
++        let second = quiet(|| -> Result<(AtRestBody<f64>, F), String> { Ok(match op {
++            "cone-again" => (cone.clone(), poly(cv.clone())),
++            "tipball" => { let c = Vec3::new(0., g.r(-0.3, 0.3) * bl, 0.); (rest(sweep::test_support::ball_poled_y(bl, c, tol())), ball(c, bl)) }
++            "tipbox" => { let b = rest(sweep::test_support::brick((-bl, bl), (-bl, bl), (-bl, 1.3 * bl), tol())); (b, Box::new(move |p: Point3<f64>| (bl - p.x.abs()).min(bl - p.y.abs()).min((p.z + bl).min(1.3 * bl - p.z)))) }
++            "halfbox" => { let x0 = g.r(0.05, 0.3) * r; (beyond(X, x0, 3.), Box::new(move |p: Point3<f64>| (p.x - x0).min(x0 + 3. - p.x).min(3. - p.y.abs()).min(3. - p.z.abs()))) }
++            // a frustum on the same cone, bridging the cut and stopping short of the apex
++            "frustum" => { let y1 = g.r(0.1, 0.9) * m; let y2 = g.r(1.05, 1.0 + 0.9 * (h / m - 1.)) * m; let k = r / h; let v = vec![(0., -y2), (k * y2, -y2), (k * y1, -y1), (0., -y1)]; (revd(&v), poly(v)) }
++            // the other nappe, stopping short of the apex
++            "mirror" => { let k = r / h; let y1 = g.r(0.1, 0.9) * m; let v = vec![(0., y1), (k * y1, y1), (k * h, h), (0., h)]; (revd(&v), poly(v)) }
++            "bore" => { let rr = g.r(0.05, 0.3) * r; (revd(&[(0., -3.), (rr, -3.), (rr, 3.), (0., 3.)]), poly(vec![(0., -3.), (rr, -3.), (rr, 3.), (0., 3.)])) }
++            // cut away the tip by a cone-frustum block touching the wall's own cone
++            _ => { let k = r / h; let y2 = m * 0.8; let v = vec![(0., -y2), (k * y2, -y2), (0., 0.)]; (revd(&v), poly(v)) }
++        }) });
++        let (tool, tf) = match second { Ok(Ok(x)) => x, Ok(Err(s)) | Err(s) => { println!("{i} {sev} {op} NOSECOND {s}"); continue } };
++        let (sevd, tool, turn) = if g.k(2) == 0 { let p = rot(g.dir(), g.r(0., 3.)); let s = tr(g.dir() * g.r(0., 2.)); match quiet(|| (mv(&mv(&sevd, p), s), mv(&mv(&tool, p), s))) { Ok((x, y)) => (x, y, "posed"), Err(_) => { println!("{i} {sev} {op} NOPOSE"); continue } } } else { (sevd, tool, "asis") };
++        let verb = ["union", "less", "common", "rless"][by.min(2) + g.k(2) * usize::from(by == 2)];
++        let out = quiet(|| made(match verb { "union" => topo::union(&sevd, &tool, tol()), "less" => topo::subtract(&sevd, &tool, tol()), "common" => topo::intersect(&sevd, &tool, tol()), _ => topo::subtract(&tool, &sevd, tol()) }));
++        let truth: F = match verb { "union" => or(sf, tf), "less" => less(sf, tf), "common" => and(sf, tf), _ => less(tf, sf) };
++        let b = r.max(h) * 1.001 + 0.0;
++        let (lo, hi) = if op == "halfbox" && (verb == "union" || verb == "rless") || op == "bore" && (verb == "union" || verb == "rless") { (Vec3::new(-3.01, -3.01, -3.01), Vec3::new(3.61, 3.02, 3.03)) } else { (Vec3::new(-b, -h * 1.001, -b), Vec3::new(b, h * 1.001, b)) };
++        let head = format!("{i} {sev} {op} {verb} {turn} solids={ns}");
++        match out {
++            Err(p) => println!("{head} PANIC {p}"),
++            Ok(Err(s)) => println!("{head} REFUSED {s}"),
++            Ok(Ok(b)) => { let t = count(&truth, lo, hi, 120, &mut g); let bx = (hi - lo).x * (hi - lo).y * (hi - lo).z;
++                match vol(&b) { None => println!("{head} NOVOL"), Some(v) => { let off = (v - t).abs() / bx; println!("{head} BUILT {} solids_out={} v={v:.6} t={t:.6} [{}ms]", if off > 5e-4 { "WRONG?" } else { "ok" }, b.solids().count(), t0.elapsed().as_millis()) } } }
++        }
++    }
++}
+diff --git a/probe/src/boxes.rs b/probe/src/boxes.rs
+new file mode 100644
+index 000000000..23a1c9ff9
+--- /dev/null
++++ b/probe/src/boxes.rs
+@@ -0,0 +1,29 @@
++//! boxes SEED N : a box of points about the apex a frustum's or a pit's wall stops short of, read at `Interval`.
++use crate::*;
++use geom_core::{Interval, test_support::RawEnds as _};
++pub fn main() {
++    let a: Vec<String> = std::env::args().skip(1).collect();
++    let (seed, n): (u64, u64) = (a[1].parse().unwrap(), a[2].parse().unwrap());
++    std::panic::set_hook(Box::new(|_| {}));
++    let mut g = R(seed);
++    let iv = |x: f64| Interval::from_bounds(x, x);
++    for i in 0..n {
++        let k = g.l(0.2, 4.); let near = g.r(0.2, 0.8);
++        let v = if i % 2 == 0 { vec![(0., -1.), (k, -1.), (k * near, -near), (0., -near)] } else { vec![(0., -near), (k * near, -near), (k, -1.), (k * 1.5, -1.), (k * 1.5, 1.), (0., 1.)] };
++        let f = poly(v.clone());
++        let Ok(b) = quiet(|| ts::revolved_about_y_at::<Interval>(v.iter().map(|&(x, y)| (Point2::new(iv(x), iv(y)), iv(0.))).collect(), Revolution::Full, tol())) else { println!("NOBUILD"); continue };
++        for _ in 0..12 {
++            let w = [0., 0.3, 0.9, 3., 30.][g.k(5)] * eps(); let w = if g.k(4) == 0 { g.l(1e-7, 1.) } else { w };
++            let c = g.dir() * (if g.k(3) == 0 { 0. } else { g.l(0.1, 100.) * eps() });
++            let ax = |x: f64, g: &mut R| { let (l, h) = (g.u() * w, g.u() * w); Interval::from_bounds(x - l, x + h) };
++            let q = Point3::new(ax(c.x, &mut g), ax(c.y, &mut g), ax(c.z, &mut g));
++            let got = match quiet(|| topo::point_in_solid(&b, q, band(), tol())) { Ok(Ok(s)) => format!("{s:?}"), Ok(Err(e)) => format!("REF:{}", format!("{e:?}").split(['{', '(', ' ']).next().unwrap()), Err(p) => format!("PANIC:{p}") };
++            // Every sampled member's truth, corners first.
++            let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
++            for m in 0..200u32 { let at = |i: Interval, b: u32, g: &mut R| { let t = if m < 8 { f64::from((m >> b) & 1) } else { g.u() }; i.lo() + (i.hi() - i.lo()) * t };
++                let d = f(Point3::new(at(q.x, 0, &mut g), at(q.y, 1, &mut g), at(q.z, 2, &mut g))); lo = lo.min(d); hi = hi.max(d); }
++            let bad = got == "In" && lo < -eps() || got == "Out" && hi > eps();
++            println!("{} w={:.1e} {got} {}", if i % 2 == 0 { "frustum" } else { "pit" }, w / eps(), if bad { "WRONG" } else { "ok" });
++        }
++    }
++}
+diff --git a/probe/src/doors.rs b/probe/src/doors.rs
+new file mode 100644
+index 000000000..d18880f9d
+--- /dev/null
++++ b/probe/src/doors.rs
+@@ -0,0 +1,67 @@
++//! doors SEED N : points on each kind of face's carrier but off the face, and at each carrier's own special points.
++use geom_core::{Point2, Point3, Tol, Vec3};
++use crate::*;
++use sweep::test_support as ts;
++fn o() -> Point3<f64> { Point3::origin() }
++pub fn main() {
++    let a: Vec<String> = std::env::args().skip(1).collect();
++    let (seed, n): (u64, u64) = (a[1].parse().unwrap(), a[2].parse().unwrap());
++    std::panic::set_hook(Box::new(|_| {}));
++    let _: Tol = tol();
++    for i in 0..n {
++        let mut g = R(seed.wrapping_mul(1_000_003).wrapping_add(i).wrapping_mul(7919));
++        let fam = ["sphere", "poleless", "torus", "ring", "cyl", "plane", "spline", "conebase", "splinecone", "lemon", "dring"][(i % 11) as usize];
++        let mut qs: Vec<(&str, Point3<f64>)> = vec![]; let mut size = 0f64;
++        let built = quiet(|| -> Result<(AtRestBody<f64>, F), String> { Ok(match fam {
++            // A ball less a cap: its pole and its cap's points, on the sphere and off the face.
++            "sphere" | "poleless" => { let r = g.r(0.3, 2.); let c = r * g.r(-0.5, 0.8); let nn = if fam == "poleless" { Y } else { g.dir() };
++                let b = made(topo::subtract(&rest(ts::ball_poled_y(r, Vec3::new(0., 0., 0.), tol())), &beyond(nn, c, 9.), tol()))?;
++                qs.push(("centre", o())); qs.push(("pole", o() + nn * r)); 
++                for _ in 0..6 { let d = g.dir(); if d.dot(nn) * r > c + 0.01 { qs.push(("cap", o() + d * r)) } }
++                (b, less(ball(Vec3::new(0., 0., 0.), r), half(nn, c))) }
++            "torus" | "ring" => { let sm = g.r(0.1, 0.5); let big = if fam == "ring" { sm + g.l(20. * eps(), 1e-2) } else { sm * g.r(1.2, 4.) };
++                let t = turned(&[(big, -sm, 1.), (big, sm, 1.)]);
++                let nn = g.dir(); let c = g.r(-0.3, 0.6) * sm;
++                let ft: F = Box::new(move |p| sm - (p.x.hypot(p.z) - big).hypot(p.y));
++                qs.push(("centre", o())); for _ in 0..3 { qs.push(("axis", o() + Y * g.r(-1., 1.) * sm)); }
++                for _ in 0..6 { let (u, v) = (g.r(0., 6.28), g.r(0., 6.28)); let rr = big + sm * v.cos(); let p = o() + Vec3::new(rr * u.cos(), sm * v.sin(), rr * u.sin()); if fam == "ring" || (p - o()).dot(nn) > c + 0.01 { qs.push(("wall", p)) } }
++                if fam == "ring" { (t, ft) } else { (made(topo::subtract(&t, &beyond(nn, c, 9.), tol()))?, less(ft, half(nn, c))) } }
++            "cyl" => { let r = g.r(0.1, 2.); let v = vec![(0., -1.), (r, -1.), (r, 1.), (0., 1.)];
++                for _ in 0..6 { let u = g.r(0., 6.28); qs.push(("wall", o() + Vec3::new(r * u.cos(), [1.5, -1.3, 4.][g.k(3)], r * u.sin()))) } qs.push(("axis", o() + Y * 1.5)); qs.push(("axis", o() + Y * 0.3));
++                (revd(&v), poly(v)) }
++            "plane" => { let b = rest(ts::brick((0., 1.), (0., 1.), (0., 1.), tol())); for _ in 0..6 { qs.push(("plane", Point3::new(1., 1.2 + g.u(), g.r(-1., 2.)))) } qs.push(("corner", Point3::new(2., 1., 1.))); qs.push(("corner", Point3::new(1., 1., 2.)));
++                (b, Box::new(|p: Point3<f64>| [p.x, p.y, p.z].iter().map(|c| c.min(1. - c)).fold(9., f64::min))) }
++            "spline" => { let nn = g.dir(); let nn = Vec3::new(nn.x, nn.y, nn.z.abs() + 0.3).normalize(); let c = g.r(0.8, 1.4);
++                let b = made(topo::subtract(&rest(ts::lofted_cylinder(2., tol())), &beyond(nn, c, 9.), tol()))?;
++                for _ in 0..8 { let u = g.r(0., 6.28); let p = o() + Vec3::new(u.cos(), u.sin(), g.r(0.1, 1.9)); if (p - o()).dot(nn) > c + 0.01 { qs.push(("wall", p)) } }
++                (b, less(Box::new(|p: Point3<f64>| (1. - p.x.hypot(p.y)).min(p.z).min(2. - p.z)), half(nn, c))) }
++            // A solid cone's carrier past its base, and on the mirror nappe.
++            "conebase" => { let k = g.l(0.1, 5.); let v = vec![(0., -1.), (k, -1.), (0., 0.)]; for _ in 0..8 { let u = g.r(0., 6.28); let h = [-1.7, 0.4, 2., -1.1][g.k(4)] ; qs.push(("wall", o() + Vec3::new(k * h * u.cos(), h, k * h * u.sin()))) }
++                (revd(&v), poly(v)) }
++            // A lofted cone to a small end, less its small end: the carrier runs on to beside its would-be apex.
++            "splinecone" => { let e = g.l(1e-6, 1e-1); size = e;
++                
++                let lp = |r: f64| vec![profile::test_support::bulge_loop(vec![(Point2::new(r, 0.), 1.), (Point2::new(-r, 0.), 1.)])]; 
++                let b = sweep::loft_body::<f64>(&[lp(1.), lp(e)], &ts::stacked_at(&[0., 1. - e]), &sweep::LoftMatch::InOrder, 1, tol()).map_err(|e| format!("{e:?}").chars().take(80).collect::<String>())?.body.into_body();
++                let c = g.r(0.4, 0.8).min(1. - 2. * e);
++                let b = made(topo::subtract(&rest(b), &beyond(Z, c, 9.), tol()))?;
++                qs.push(("apex", Point3::new(0., 0., 1.))); qs.push(("end", Point3::new(0., 0., 1. - e))); qs.push(("endedge", Point3::new(e, 0., 1. - e)));
++                for _ in 0..4 { let u = g.r(0., 6.28); let z = g.r(c + 0.02, 1. - e); qs.push(("wall", Point3::new((1. - z) * u.cos(), (1. - z) * u.sin(), z))) }
++                (b, Box::new(move |p: Point3<f64>| (1. - p.z - p.x.hypot(p.y)).min(p.z).min(c - p.z))) }
++            // The outer half of a ring whose tube all but reaches its axis, bored to the tube's middle: asked at its centre and round it, a tube's radius from every face.
++            "dring" => { let sm = g.r(0.3, 1.); let gap = g.l(20. * eps(), 1e-1); size = gap; let big = sm + gap; let b = turned(&[(big, -sm, 1.), (big, sm, 0.)]);
++                qs.push(("centre", o())); for _ in 0..3 { let u = g.r(0., 6.28); qs.push(("inner", o() + Vec3::new(gap * u.cos(), 0., gap * u.sin()))) } qs.push(("axis", o() + Y * g.l(1e-6, 0.3)));
++                (b, Box::new(move |p| (p.x.hypot(p.z) - big).min(sm - (p.x.hypot(p.z) - big).hypot(p.y)))) }
++            // A lemon's lower half: a spindle's carrier, asked at its missing tip.
++            _ => { let r = 1.; let off = g.r(0.2, 0.7); let h = (r * r - off * off as f64).sqrt();
++                let b = turned(&[(0., -h, 0.), (r - off, 0., 0.), (0., 0., 0.)].map(|(x, y, _): (f64, f64, f64)| (x, y, if y < 0. { ((off / r).acos() / 4.).tan() } else { 0. })));
++                qs.push(("tip", o() + Y * h)); qs.push(("tip", o() + Y * (h * 0.5)));
++                (b, Box::new(move |p: Point3<f64>| (r - (p.x.hypot(p.z) + off).hypot(p.y)).min(-p.y))) }
++        }) });
++        let (body, f) = match built { Ok(Ok(x)) => x, Ok(Err(s)) | Err(s) => { println!("{fam} NOBUILD {s}"); continue } };
++        let (m, s) = if g.k(3) == 0 { (geom_core::Affine3::identity(), Vec3::new(0., 0., 0.)) } else { (rot(g.dir(), g.r(0., 3.)), g.dir() * g.r(0., 5.)) };
++        let Ok(body) = quiet(|| mv(&mv(&body, m), tr(s))) else { println!("{fam} NOPOSE"); continue };
++        for (w, p) in qs { for off in [0., 3., 100.] { let p = p + g.dir() * off * eps(); let d = f(p); let t = if d.abs() < 12. * eps() { "near" } else if d > 0. { "In" } else { "Out" };
++            println!("{fam} {w} {t} {} off={off} size={size:.1e}", ask(&body, m.transform_point(p) + s)); } }
++    }
++}
+diff --git a/probe/src/main.rs b/probe/src/main.rs
+new file mode 100644
+index 000000000..5cd5b3ae6
+--- /dev/null
++++ b/probe/src/main.rs
+@@ -0,0 +1,94 @@
++use geom_core::{Affine3, Band, Point2, Point3, Tol, Vec3};
++use std::panic::{AssertUnwindSafe, catch_unwind};
++use sweep::{Revolution, test_support as ts};
++pub use topo::{AtRestBody, Body, BooleanResult, SolidContainment};
++mod apexb;
++mod bools;
++mod boxes;
++mod doors;
++mod place;
++fn main() { match std::env::args().nth(1).as_deref() { Some("place") => place::main(), Some("bools") => bools::main(), Some("boxes") => boxes::main(), Some("apexb") => apexb::main(), Some("doors") => doors::main(), _ => panic!() } }
++pub struct R(pub u64);
++impl R {
++    pub fn u(&mut self) -> f64 {
++        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
++        let mut z = self.0;
++        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
++        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
++        ((z ^ (z >> 31)) >> 11) as f64 / (1u64 << 53) as f64
++    }
++    pub fn r(&mut self, a: f64, b: f64) -> f64 { a + (b - a) * self.u() }
++    pub fn l(&mut self, a: f64, b: f64) -> f64 { 10f64.powf(self.r(a.log10(), b.log10())) }
++    pub fn k(&mut self, n: usize) -> usize { (self.u() * n as f64) as usize }
++    pub fn dir(&mut self) -> Vec3<f64> { loop { let v = Vec3::new(self.r(-1., 1.), self.r(-1., 1.), self.r(-1., 1.)); let n = v.norm(); if n < 1. && n > 0.1 { return v / n } } }
++}
++pub fn tol() -> Tol { Tol::witness() }
++pub fn eps() -> f64 { tol().eps() }
++pub fn band() -> Band { Band::linear(tol()).unwrap() }
++pub fn rest(b: Body<f64>) -> AtRestBody<f64> { topo::test_support::finished("probe", b, tol()) }
++pub fn turned_by(p: &[(f64, f64, f64)], rev: Revolution<f64>) -> AtRestBody<f64> {
++    rest(ts::revolved_about_y(p.iter().map(|&(x, y, b)| (Point2::new(x, y), b)).collect(), rev, tol()))
++}
++pub fn turned(p: &[(f64, f64, f64)]) -> AtRestBody<f64> { turned_by(p, Revolution::Full) }
++pub fn mv(b: &AtRestBody<f64>, a: Affine3<f64>) -> AtRestBody<f64> {
++    rest(topo::transform_rigid(b, &geom_core::test_support::rigid(&a, tol())).unwrap())
++}
++pub fn rot(ax: Vec3<f64>, by: f64) -> Affine3<f64> { Affine3::rotation_about_axis(Point3::origin(), ax.normalize(), by) }
++pub fn tr(v: Vec3<f64>) -> Affine3<f64> { Affine3::translation(v) }
++pub const X: Vec3<f64> = Vec3::new(1.0, 0.0, 0.0);
++pub const Y: Vec3<f64> = Vec3::new(0.0, 1.0, 0.0);
++pub const Z: Vec3<f64> = Vec3::new(0.0, 0.0, 1.0);
++/// The ray schedule of `topo::containment`.
++pub const SCHED: [[f64; 3]; 16] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [0.5, 0.25, 1.0], [1.0, 0.5, 0.25], [0.25, 1.0, 0.5], [-0.5, 1.0, 0.125], [0.125, -0.5, 1.0], [1.0, 0.125, -0.5], [0.75, -1.0, 0.375], [0.375, 0.75, -1.0], [-1.0, 0.375, 0.75], [0.625, 0.9375, 0.3125], [0.3125, -0.625, 0.9375], [0.9375, 0.3125, -0.625], [-0.75, -0.25, 1.0]];
++/// A rotation carrying unit `a` onto unit `b`.
++pub fn onto(a: Vec3<f64>, b: Vec3<f64>) -> Affine3<f64> {
++    let c = a.cross(b); let s = c.norm();
++    if s < 1e-14 { return if a.dot(b) > 0. { Affine3::identity() } else { rot(if a.x.abs() < 0.9 { a.cross(X) } else { a.cross(Y) }, std::f64::consts::PI) } }
++    rot(c, s.atan2(a.dot(b)))
++}
++/// Signed depth: positive inside. A field, not a distance for unions, but its sign is exact.
++pub type F = Box<dyn Fn(Point3<f64>) -> f64>;
++pub fn less(a: F, b: F) -> F { Box::new(move |p| a(p).min(-b(p))) }
++pub fn and(a: F, b: F) -> F { Box::new(move |p| a(p).min(b(p))) }
++pub fn or(a: F, b: F) -> F { Box::new(move |p| a(p).max(b(p))) }
++/// The solid of revolution about y of a line-sided polygon: signed distance.
++pub fn poly(v: Vec<(f64, f64)>) -> F {
++    Box::new(move |p| {
++        let (x, y) = (p.x.hypot(p.z), p.y);
++        let (mut d, mut inside) = (f64::INFINITY, false);
++        for i in 0..v.len() {
++            let (a, b) = (v[i], v[(i + 1) % v.len()]);
++            if (a.1 > y) != (b.1 > y) && x < (b.0 - a.0) * (y - a.1) / (b.1 - a.1) + a.0 { inside = !inside }
++            if a.0 == 0. && b.0 == 0. { continue }
++            let (ex, ey) = (b.0 - a.0, b.1 - a.1);
++            let t = (((x - a.0) * ex + (y - a.1) * ey) / (ex * ex + ey * ey)).clamp(0., 1.);
++            d = d.min((x - a.0 - t * ex).hypot(y - a.1 - t * ey));
++        }
++        if inside { d } else { -d }
++    })
++}
++pub fn half(n: Vec3<f64>, c: f64) -> F { Box::new(move |p| (p - Point3::origin()).dot(n) - c) }
++pub fn ball(c: Vec3<f64>, r: f64) -> F { Box::new(move |p| r - (p - Point3::origin() - c).norm()) }
++pub fn rod(o: Vec3<f64>, d: Vec3<f64>, r: f64) -> F { Box::new(move |p| { let w = p - Point3::origin() - o; r - (w - d * w.dot(d)).norm() }) }
++pub fn revd(v: &[(f64, f64)]) -> AtRestBody<f64> { turned(&v.iter().map(|&(x, y)| (x, y, 0.)).collect::<Vec<_>>()) }
++pub fn quiet<T>(f: impl FnOnce() -> T) -> Result<T, String> {
++    catch_unwind(AssertUnwindSafe(f)).map_err(|e| e.downcast_ref::<String>().cloned().or(e.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default().chars().take(160).collect())
++}
++pub fn ask(b: &AtRestBody<f64>, p: Point3<f64>) -> String {
++    match quiet(|| topo::point_in_solid(b, p, band(), tol())) {
++        Ok(Ok(s)) => format!("{s:?}"),
++        Ok(Err(e)) => { let s = format!("{e:?}"); format!("REF:{}", s.split(['{', '(', ' ']).next().unwrap()) }
++        Err(e) => format!("PANIC:{}", e.replace(' ', "_")),
++    }
++}
++/// All of `n·x ≥ c` within reach.
++pub fn beyond(n: Vec3<f64>, c: f64, far: f64) -> AtRestBody<f64> {
++    let b = rest(ts::brick((0., far), (-far, far), (-far, far), tol()));
++    mv(&mv(&b, onto(X, n)), tr(n * c))
++}
++pub fn long_rod(o: Vec3<f64>, d: Vec3<f64>, r: f64, l: f64) -> AtRestBody<f64> {
++    mv(&mv(&revd(&[(0., -l), (r, -l), (r, l), (0., l)]), onto(Y, d)), tr(o))
++}
++pub fn made(r: Result<BooleanResult<f64>, topo::BooleanError>) -> Result<AtRestBody<f64>, String> {
++    match r { Ok(BooleanResult::Body(b)) => Ok(b.body), Ok(_) => Err("empty".into()), Err(e) => Err(format!("{e:?}").chars().take(110).collect::<String>().replace(' ', "_")) }
++}
+diff --git a/probe/src/place.rs b/probe/src/place.rs
+new file mode 100644
+index 000000000..6f8c53b56
+--- /dev/null
++++ b/probe/src/place.rs
+@@ -0,0 +1,105 @@
++//! place SEED N : bodies whose cone face stops short of its apex, asked at and about the apex. One line per question.
++use geom_core::{Affine3, Point3, Vec3};
++use crate::*;
++use sweep::Revolution;
++pub fn main() {
++    let a: Vec<String> = std::env::args().skip(1).collect();
++    let (seed, n): (u64, u64) = (a[1].parse().unwrap(), a[2].parse().unwrap());
++    let only: Option<u64> = a.get(3).map(|s| s.parse().unwrap());
++    std::panic::set_hook(Box::new(|_| {}));
++    let e = eps();
++    for i in 0..n {
++        if only.is_some_and(|o| o != i) { continue }
++        let mut g = R(seed.wrapping_mul(1_000_003).wrapping_add(i).wrapping_mul(7919));
++        const FAMS: [&str; 17] = ["tipholed", "tiphyper", "tipmarched", "frustum", "pit", "twopits", "hourglass", "sector", "ellipse", "hyperbola", "marched", "holed", "conetip", "needle", "flat", "starts", "thin"];
++        let fam = FAMS[(i % 17) as usize];
++        if std::env::var("NOMARCH").is_ok() && ["tipmarched", "marched", "holed", "tipholed"].contains(&fam) { continue }
++        // The apex at the origin, the wall below it on the slope k = tan(half-angle).
++        let k = match fam { "needle" => g.l(3e-4, 3e-2), "flat" => g.l(30., 3e3), _ => g.l(0.1, 8.) };
++        let slant = g.l(0.3, 3.);
++        let c = 1. / (1f64 + k * k).sqrt();
++        let (far, near) = (slant * c, match fam { "starts" => g.l(12. * e, 1e4 * e) * c.max(k * c).max(0.7), _ => slant * c * g.r(0.1, 0.8) });
++        let near = if fam == "starts" { near.max(12. * e / 1f64.min(k.max(1e-9))).min(0.5 * far) } else { near };
++        let fr = || vec![(0., -far), (k * far, -far), (k * near, -near), (0., -near)];
++        let built = quiet(|| -> Result<(AtRestBody<f64>, F), String> { Ok(match fam {
++            "frustum" | "needle" | "flat" | "starts" => (revd(&fr()), poly(fr())),
++            "pit" => { let (w, t) = (k * far * 1.5, slant * 0.7); let v = vec![(0., -near), (k * near, -near), (k * far, -far), (w, -far), (w, t), (0., t)]; (revd(&v), poly(v)) }
++            "twopits" => { let w = k * far * 1.5; let v = vec![(0., -near), (k * near, -near), (k * far, -far), (w, -far), (w, far), (k * far, far), (k * near, near), (0., near)]; (revd(&v), poly(v)) }
++            "hourglass" => { let w = k * far * 1.5; let v = vec![(k * near, -near), (k * far, -far), (w, -far), (w, far), (k * far, far), (k * near, near)]; (revd(&v), poly(v)) }
++            "thin" => { let near = far * (1. - 1e-3); let v = vec![(0., -far), (k * far, -far), (k * near, -near), (0., -near)]; (revd(&v), poly(v)) }
++            "sector" => {
++                let th = g.r(0.3, 5.9);
++                let p: Vec<_> = fr().iter().map(|&(x, y)| (x, y, 0.)).collect();
++                let b = turned_by(&p, Revolution::Partial(th));
++                let f = poly(fr());
++                // swept from +x toward -z
++                let w: F = Box::new(move |p: Point3<f64>| { let r = p.x.hypot(p.z); let az = (-p.z).atan2(p.x).rem_euclid(std::f64::consts::TAU); let m = if az < th { az.min(th - az) } else { -(az - th).min(std::f64::consts::TAU - az) }; r * m.clamp(-1.5, 1.5).sin() });
++                (b, and(f, w))
++            }
++            "ellipse" | "hyperbola" => {
++                let full = vec![(0., -far), (k * far, -far), (0., 0.)];
++                let (nn, cc) = if fam == "ellipse" { let t = g.r(0.05, 0.7) * (1. / k).atan().min(1.2); (Vec3::new(t.sin(), t.cos(), 0.), -far * g.r(0.2, 0.6)) } else { (X, k * far * g.r(0.1, 0.8)) };
++                let cut = beyond(nn, cc, 40. * slant * (1. + k));
++                let b = if fam == "ellipse" { made(topo::subtract(&revd(&full), &cut, tol()))? } else { made(topo::intersect(&revd(&full), &cut, tol()))? };
++                let f = if fam == "ellipse" { less(poly(full), half(nn, cc)) } else { and(poly(full), half(nn, cc)) };
++                (b, f)
++            }
++            "marched" => {
++                let full = vec![(0., -far), (k * far, -far), (0., 0.)];
++                let r = k.min(1.) * far * g.r(0.5, 0.9);
++                let ctr = Vec3::new(g.r(-0.2, 0.2) * r, -r * g.r(0.1, 0.6), g.r(-0.2, 0.2) * r);
++                (made(topo::subtract(&revd(&full), &rest(sweep::test_support::ball_poled_y(r, ctr, tol())), tol()))?, less(poly(full), ball(ctr, r)))
++            }
++            "holed" => {
++                let m = (near + far) / 2.; let r = (far - near) * 0.5 * k.min(1.) * g.r(0.2, 0.7);
++                let o = Vec3::new(0., -m, k * m * g.r(-0.3, 0.3)); 
++                (made(topo::subtract(&revd(&fr()), &long_rod(o, X, r, 5. * k * far), tol()))?, less(poly(fr()), rod(o, X, r)))
++            }
++            // The face holds the apex, beside a hole, a hyperbola or a marched curve.
++            "tipholed" => { let v = vec![(0., -far), (k * far, -far), (0., 0.)]; let m = far * g.r(0.15, 0.5); let r = k.min(1.) * m * g.r(0.1, 0.4); let o = Vec3::new(0., -m, k * m * g.r(0.3, 0.6));
++                (made(topo::subtract(&revd(&v), &long_rod(o, X, r, 5. * k * far), tol()))?, less(poly(v), rod(o, X, r))) }
++            "tiphyper" => { let v = vec![(0., -far), (k * far, -far), (0., 0.)]; let x0 = k * far * g.r(0.02, 0.7); (made(topo::subtract(&revd(&v), &beyond(X, x0, 40. * slant * (1. + k)), tol()))?, less(poly(v), half(X, x0))) }
++            "tipmarched" => { let v = vec![(0., -far), (k * far, -far), (0., 0.)]; let r = k.min(1.) * far * g.r(0.2, 0.4); let ctr = Vec3::new(k * far * 0.4, -far * 0.4, 0.) + Vec3::new(1., k, 0.).normalize() * r * g.r(-0.5, 0.5);
++                if ctr.norm() < r * 1.05 { return Err("ball-holds-apex".into()) }
++                (made(topo::subtract(&revd(&v), &rest(sweep::test_support::ball_poled_y(r, ctr, tol())), tol()))?, less(poly(v), ball(ctr, r))) }
++            // The face holds the apex: a control.
++            "conetip" => { let v = vec![(0., -far), (k * far, -far), (0., 0.)]; (revd(&v), poly(v)) }
++            _ => unreachable!(),
++        }) });
++        let (body, field) = match built { Ok(Ok(x)) => x, Ok(Err(s)) | Err(s) => { println!("{i} {fam} NOBUILD {s}"); continue } };
++        // Pose: as built, at random, or a ruling (either way) laid within delta of a schedule ray.
++        let ph = g.r(0., 6.28);
++        let rul = Vec3::new(k * ph.cos(), -1., k * ph.sin()).normalize();
++        let (pose, how): (Affine3<f64>, String) = match g.k(5) {
++            0 => (Affine3::identity(), "id".into()),
++            1 => { let s = g.k(16); let d = SCHED[s]; let d = Vec3::new(d[0], d[1], d[2]).normalize(); let del = if g.k(4) == 0 { 0. } else { g.l(1e-15, 1e-1) };
++                   let sg = if g.k(2) == 0 { 1. } else { -1. }; let side = g.dir().cross(d).normalize(); (onto(rul, (d * sg + side * del).normalize()), format!("rul{s}:{del:.1e}")) }
++            _ => { let m = rot(g.dir(), g.r(0., 3.1)); (m, "rnd".into()) }
++        };
++        let sh = match g.k(3) { 0 => Vec3::new(0., 0., 0.), 1 => g.dir() * g.r(0., 3.), _ => g.dir() * g.r(0., 300.) };
++        let sh = if how == "id" && g.k(2) == 0 { Vec3::new(0., 0., 0.) } else { sh };
++        let body = match quiet(|| mv(&mv(&body, pose), tr(sh))) { Ok(b) => b, Err(s) => { println!("{i} {fam} NOPOSE {s} near={near:e} {how}"); continue } };
++        let stored: Vec<Point3<f64>> = body.faces().filter_map(|(_, f)| match body.get_surface(f.surface) { Ok(geom::Surface::Cone { frame, .. }) => Some(frame.origin()), _ => None }).collect();
++        let to = |p: Point3<f64>| pose.transform_point(p) + sh;
++        let axis = Vec3::new(0., 1., 0.);
++        let mut qs: Vec<(String, Point3<f64>, Point3<f64>)> = stored.iter().take(2).map(|&p| ("stored".into(), Point3::origin(), p)).collect();
++        qs.push(("apex".into(), Point3::origin(), to(Point3::origin())));
++        for j in 0..24 {
++            let off = if j < 16 { g.l(0.1, 1000.) * e } else { g.l(1e3 * e, 0.5 * near) };
++            let d = match j % 4 { 0 => axis * if g.k(2) == 0 { 1. } else { -1. }, 1 => rul * if g.k(2) == 0 { 1. } else { -1. }, _ => g.dir() };
++            let p = Point3::origin() + d * off;
++            qs.push((format!("{:.2e}", off / e), p, to(p)));
++        }
++        // Points from which a ray of the schedule runs through the apex, or within a few bands of it.
++        let at = stored.first().copied().unwrap_or(to(Point3::origin()));
++        let inv = pose.linear.transpose();
++        for t in 0..20 { let d = SCHED[if t < 8 { t / 4 } else { t - 4 }]; let d = Vec3::new(d[0], d[1], d[2]).normalize(); let off = if t % 2 == 0 { 0. } else { g.l(0.1, 30.) * e };
++            let q = at - d * (slant * if t % 3 == 0 { g.l(1e-4, 1e-1) } else { g.r(0.05, 1.5) }) + g.dir() * off;
++            qs.push((format!("aim{:.1e}", off / e), Point3::origin() + inv * (q - at), q)); }
++        for (j, (what, p, q)) in qs.iter().enumerate() {
++            let f = field(*p);
++            let t = if f.abs() < 12. * e { "near" } else if f > 0. { "In" } else { "Out" };
++            println!("{i} {fam} {j} {} {t} {what} k={k:.3e} {how} near={:.1e}", ask(&body, *q), near);
++        }
++    }
++}
