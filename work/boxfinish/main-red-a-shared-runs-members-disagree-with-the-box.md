@@ -67,3 +67,12 @@ is by draw and not by proof. A parted leaf is refused for good.
 reading, none tried): `lines_meeting`, `pair_curved_edge_edge`, `edges_meet`,
 `edges_are_one_path`, `share_a_run`, `curved_overlap`. PR 11208's branch at
 `adf3fe060f7` leaves `shared_edge_run` as it is and has the same 472.
+
+**The cure is on the branch `boxfinish/a-bound-is-read-at-its-number`**, which
+closes this fault under another name
+(`work/onecopy/a-meeting-over-a-box-decides-no-run-where-a-member-shares-one.md`):
+the pose asks itself whether a member may run, before it answers that two lines
+cross or offers no point. At `e5a37d661cb` the pose above is refused over ± 0.09 ε, and the
+400,000 draws give no box that answers against a member, where main gives 926.
+The boxes refused go from 205,708 to 206,453, and those that say "run" from
+3,860 to 4,041.
