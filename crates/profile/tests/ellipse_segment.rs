@@ -546,10 +546,7 @@ fn a_slender_arc_far_out_crosses_its_chord_at_its_corners_alone() {
         sweep: 2.1847910170093825,
     };
     let got = validate(vec![chorded(ellipse, 2.051645407901536, ellipse.sweep)]);
-    assert!(
-        !matches!(got, Err(ProfileError::NonSimple { .. })),
-        "{got:?}"
-    );
+    assert!(got.is_ok(), "{got:?}");
 }
 
 /// **From a slender ellipse's slow end to its fast one a vertex's
