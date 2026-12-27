@@ -324,7 +324,7 @@ impl Contact {
         }
     }
 
-    /// Where this record's kind stands in the order [`OperandRecords`]
+    /// Where this record's kind stands in the order `OperandRecords`
     /// states ([`file_by_kind`]).
     pub(crate) fn carry_order(self) -> u8 {
         match self.kind() {
