@@ -36,7 +36,9 @@ are right read a wider pad for it:
   at 1e-6 and two fifths more at 1e-9. It leaves the loft's pad near where it is.
 - The loft's stops at its floor short of the resolution, so
   `spline_subtract_intersect_census` lists it as unmeasured. Its volume is
-  main's to 1e-10.
+  main's to 1e-10. The loft is unmeasured in two operations at 1e-6, the
+  intersection with the cone and the cone less the loft (0.012435470770, pad
+  1.08e-6; main 0.012435470778, pad 4.3e-9).
 
 ## Why
 
