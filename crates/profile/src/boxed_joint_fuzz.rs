@@ -595,3 +595,58 @@ fn an_outline_known_to_a_box_is_its_joints_alone() {
         }
     }
 }
+
+#[test]
+fn zz_boxed_time() {
+    use std::time::Instant; use std::hint::black_box;
+    fn best(mut f: impl FnMut()) -> f64 { (0..5).map(|_| { let t = Instant::now(); f(); t.elapsed().as_secs_f64() * 1e6 }).fold(f64::INFINITY, f64::min) }
+    let band = band();
+    let nine = |p: &[Lane]| -> Outline { (0..9).map(|i| { let a = std::f64::consts::TAU * i as f64 / 9.0 + 0.1; let k = Lane::from_f64; (Point2::new(p[0] * k(a.cos()), p[1] * k(a.sin())), Segment::Line) }).collect() };
+    let sixty = |p: &[Lane]| -> Outline { (0..60).map(|i| { let a = std::f64::consts::TAU * i as f64 / 60.0 + 0.1; let k = Lane::from_f64; (Point2::new(p[0] * k(a.cos()), p[1] * k(a.sin())), Segment::Line) }).collect() };
+    for name in ["nine", "sixty", "slot", "D", "plate with a round bump", "oval"] {
+        for (turn, wide) in [(0.0, 0.0), (0.0, 1e-3), (0.0, 1e-2), (0.4, 1e-3), (0.4, 1e-2)] {
+            in_session(|| {
+                let path = |w: f64| { let p = [param("l", 1.4, w), param("r", 0.6, w)]; turned(match name { "nine" => nine(&p), "sixty" => sixty(&p), _ => outline(name, &p) }, turn) };
+                let made = |w| crate::Profile::new(crate::SketchPlane::<Lane>::xy(), vec![crate::ProfileLoop::from_chain(path(w))]);
+                let (point, boxed) = (made(0.0), made(wide));
+                let tol = Tol::witness();
+                let Ok((_, structure)) = point.validate_recording(tol) else { println!("{name} no record"); return };
+                let ok = boxed.validate_guided(tol, &structure).is_ok();
+                let whole = best(|| { black_box(boxed.validate_guided(tol, &structure).is_ok()); });
+                let path = path(wide); let n = path.len();
+                let segs: Vec<Seg<Lane>> = (0..n).map(|i| built(path[i].0, path[(i + 1) % n].0, path[i].1, band).unwrap()).collect();
+                let mut joints = vec![]; let mut far = vec![];
+                for i in 0..n { for j in i + 1..n { let e = crate::validate::shared_ends(n, i, j); if e.is_empty() { far.push((i, j, e)) } else { joints.push((i, j, e)) } } }
+                let pass = |set: &Vec<(usize, usize, &'static [SharedEnds])>, reader: bool| best(|| for &(i, j, e) in set { if reader { black_box(read(&segs[i], &segs[j], e, band).is_ok()); } else { black_box(crate::validate::meeting((&segs[i], &segs[j]), e, band).is_ok()); } });
+                let place: Vec<_> = segs.iter().map(|s| crate::meeting::zz_region(s)).collect();
+                let regions = best(|| for s in &segs { black_box(crate::meeting::zz_region(s)); });
+                let spans = best(|| for s in &segs { black_box(crate::meeting::zz_span(s)); });
+                let left: Vec<_> = far.iter().copied().filter(|&(i, j, _)| !place[i].parts_from(&place[j], band)).collect();
+                let (sj, sf, rj, rl) = (pass(&joints, false), pass(&far, false), pass(&joints, true), pass(&left, true));
+                println!("{name:24} turn {turn} wide {wide:<6} ok {ok} | whole guided validate {whole:.0} | pairs by seg {:.0} (joints {sj:.0}) | switched {:.0} = regions {regions:.0} joints[{}] {rj:.0} left[{}] {rl:.0} | spans alone {spans:.0} | validate x{:.2}", sj + sf, regions + rj + rl, joints.len(), left.len(), (whole - sj - sf + regions + rj + rl) / whole);
+            });
+        }
+    }
+}
+
+#[test]
+fn zz_split() {
+    use std::time::Instant; use std::hint::black_box;
+    fn best(mut f: impl FnMut()) -> f64 { (0..7).map(|_| { let t = Instant::now(); f(); t.elapsed().as_secs_f64() * 1e6 }).fold(f64::INFINITY, f64::min) }
+    let band = band();
+    for name in ["slot", "D", "plate with a round bump", "oval"] { for (turn, wide) in [(0.0, 1e-3), (0.4, 1e-3)] { in_session(|| {
+        let p = [param("l", 1.4, wide), param("r", 0.6, wide)];
+        let path = turned(outline(name, &p), turn); let n = path.len();
+        let segs: Vec<Seg<Lane>> = (0..n).map(|i| built(path[i].0, path[(i + 1) % n].0, path[i].1, band).unwrap()).collect();
+        for i in 0..n { let j = (i + 1) % n; let (i, j) = (i.min(j), i.max(j));
+            let e = crate::validate::shared_ends(n, i, j);
+            let v: Vec<_> = e.iter().map(crate::meeting::zz_vertex).collect();
+            let (a, b) = (crate::meeting::zz_span(&segs[i]), crate::meeting::zz_span(&segs[j]));
+            let spans = best(|| { black_box((crate::meeting::zz_span(&segs[i]), crate::meeting::zz_span(&segs[j]))); });
+            let pair = geom_brep::curve_pair::InOnePlane::in_sketch(a, b).sharing(&v, band);
+            let (carriers, parted) = (best(|| { black_box(pair.zz_carriers(band)); }), best(|| { black_box(pair.zz_parted(band)); }));
+            let meet = best(|| { black_box(pair.meet(band).is_ok()); });
+            println!("{name:24} turn {turn} pair {i},{j} arcs {} | spans {spans:.0} carriers {carriers:.0} ok {} | parted {parted:.0} says {} | meet {meet:.0}", usize::from(!matches!(path[i].1, Segment::Line)) + usize::from(!matches!(path[j].1, Segment::Line)), pair.zz_carriers(band), pair.zz_parted(band));
+        }
+    }); } }
+}

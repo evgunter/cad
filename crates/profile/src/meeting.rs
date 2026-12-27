@@ -344,3 +344,9 @@ pub(crate) const MEET_ENDING: geom_core::EndingKind =
 
 #[cfg(test)]
 pub(crate) fn zz_region<T: Decide>(s: &Seg<T>) -> SpanRegion { span(s).unwrap().region() }
+
+#[cfg(test)]
+pub(crate) fn zz_span<T: Decide>(s: &Seg<T>) -> SketchSpan<T> { match span(s) { Ok(s) => s, Err(_) => panic!() } }
+
+#[cfg(test)]
+pub(crate) fn zz_vertex(s: &SharedEnds) -> (SpanEnd, SpanEnd) { vertex(s) }

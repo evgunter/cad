@@ -22,7 +22,7 @@ fn build<T: Lane>(vs: &[(P, f64)]) -> Vec<Seg<T>> {
             let c = ((a.0 + b.0) / 2.0 - dy * k, (a.1 + b.1) / 2.0 + dx * k);
             Segment::Arc(Arc2 { centre: pt(c), radius: T::from_f64((a.0 - c.0).hypot(a.1 - c.1)), sweep: T::from_f64(4.0 * bulge.atan()) })
         };
-        match build_seg(pt(a), pt(b), s, Consistency::Decide, band()) { Ok(s) => s, Err(e) => panic!("leg {i}: {e:?}") }
+        match build_seg(pt(a), pt(b), s, Consistency::Decide, band()) { Ok(s) => s, Err(_) => panic!("leg {i}") }
     }).collect()
 }
 fn ring(n: usize, r: impl Fn(usize) -> f64, bulge: impl Fn(usize) -> f64) -> Vec<(P, f64)> {
@@ -31,7 +31,7 @@ fn ring(n: usize, r: impl Fn(usize) -> f64, bulge: impl Fn(usize) -> f64) -> Vec
 fn best(reps: usize, mut f: impl FnMut()) -> f64 {
     (0..reps).map(|_| { let t = Instant::now(); f(); t.elapsed().as_secs_f64() * 1e6 }).fold(f64::INFINITY, f64::min)
 }
-fn shared(n: usize, i: usize, j: usize) -> &'static [SharedEnds] { crate::seg::shared_ends(n, i, j) }
+fn shared(n: usize, i: usize, j: usize) -> &'static [SharedEnds] { crate::validate::shared_ends(n, i, j) }
 
 fn time<T: Lane>(name: &str, vs: &[(P, f64)], reps: usize) {
     let segs = build::<T>(vs);
