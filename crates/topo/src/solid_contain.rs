@@ -4862,14 +4862,10 @@ fn chart_normal<T: Decide>(
 
 /// **The margin by which the ray, from where it passes the met edge
 /// `m`, overshoots reaching a root of `face`'s carrier at advance `root`
-/// in band of the carrier** ([`reaches_root_in_band`]): the rise off the
-/// carrier over the root's distance `off` from the passage's span, at
-/// its incidence there (`levered(|d·n̂|, off)`), less the passage's
-/// clearance (the carrier's residual there). It is charged for the
-/// root's point lying off the carrier (the normal's tilt, the residual
-/// over the least radius of curvature) and for rounding. That rounding is
-/// a short chain's over the advances, the points' coordinates and the
-/// carrier's scale.
+/// in band of the carrier** ([`reaches_root_in_band`]): the climb off the
+/// carrier from the root to the met span, less the passage's clearance
+/// ([`ReachReading`]). It is poison where the carrier is singular at the
+/// root (a cone's apex, a torus's axis).
 ///
 /// # Errors
 ///
@@ -4883,58 +4879,40 @@ fn reach_margin<T: Decide>(
 ) -> Result<T, RayFault<PointInSolidError>> {
     let geom::Line { origin: q, dir: d } = ray.line();
     let surface = body.proven_face(face).expect_described();
-    let at = q + d.get() * root;
-    let n = chart_normal(body, face, at)?;
-    let reach = reach_reading(surface, (q, d.get()), n, (root, m.at, m.span));
-    // Lengths all.
-    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-    Ok(reach.rise - reach.clearance + geom_core::rounding_charge(reach.terms))
+    let reach = reach_reading(surface, (q, d.get()), (root, m.at, m.span));
+    Ok(reach.climb - reach.clearance)
 }
 
-/// **What [`reach_margin`] reads off the ray and the carrier**, the chart
-/// normal `n` at the root given: the ray's incidence on the carrier there
-/// (`|d·n| / |n|`, a pure number, with the carrier's tilt), the rise over
-/// the root's distance `off` past the met span at that incidence, the
-/// passage's clearance off the carrier, and the lengths the margin's
-/// arithmetic is read at.
+/// **What [`reach_margin`] reads off the ray and the carrier**, two
+/// lengths.
 pub(crate) struct ReachReading<T> {
-    /// Read by the admission floor's family rows; the margin reads the
-    /// rise it sets.
-    #[cfg_attr(not(test), expect(dead_code))]
-    pub(crate) incidence: T,
-    pub(crate) rise: T,
+    /// How far the ray climbs off the carrier between the root and the end
+    /// of the met span nearest it, at the slope it crosses the carrier
+    /// with (`|∇f·d| · off` at the root, `f` the carrier's residual).
+    pub(crate) climb: T,
+    /// How far the passage stands off the carrier.
     pub(crate) clearance: T,
-    pub(crate) terms: T,
 }
 
 /// [`ReachReading`] of the ray `q + t·d` against `surface`, for a root at
-/// advance `root` past a met edge read at advance `at` over `span`. The
-/// admission floor's family rows read it at `f64` and at `Interval`.
+/// advance `root` past a met edge read at advance `at` over `span`.
+///
+/// **The climb is the near end's residual less the carrier's bend on the
+/// way to it** ([`geom_brep::implicit_bend`]), the root's own residual
+/// being zero. The slope is not read: at the root's rounded point it
+/// would be out by the point's error over the carrier's radius, times the
+/// whole way.
 pub(crate) fn reach_reading<T: Decide>(
     surface: &geom::Surface<T>,
     (q, d): (Point3<T>, geom_core::Vec3<T>),
-    n: geom_core::Vec3<T>,
     (root, at, span): (T, T, (T, T)),
 ) -> ReachReading<T> {
-    let (root_at, passage) = (q + d * root, q + d * at);
-    let off = (span.0 - root).max(root - span.1).max(T::zero());
-    let tilt = geom_brep::implicit_residual(surface, root_at).abs()
-        / geom_brep::min_radius_of_curvature(surface, root_at);
-    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-    let incidence = d.dot(n).abs() / n.norm() + tilt + geom_core::rounding_charge(T::one());
-    let rise = Margin::metered_sup(off, geom_core::SupSpeed::new(incidence)).value();
-    let clearance = geom_brep::implicit_residual(surface, passage).abs();
-    let origin = Point3::origin();
-    let terms = at.abs()
-        + off
-        + (passage - origin).norm()
-        + (root_at - origin).norm()
-        + geom_brep::curvature_lever_arm(surface, passage).length();
+    let point = |t: T| q + d * t;
+    let near = point(root.max(span.0).min(span.1));
+    let bend = geom_brep::implicit_bend(surface, point(root), near);
     ReachReading {
-        incidence,
-        rise,
-        clearance,
-        terms,
+        climb: (geom_brep::implicit_residual(surface, near) - bend).abs(),
+        clearance: geom_brep::implicit_residual(surface, point(at)).abs(),
     }
 }
 
