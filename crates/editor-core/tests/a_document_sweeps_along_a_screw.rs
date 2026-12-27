@@ -370,8 +370,12 @@ fn a_family_of_screws_is_read_whole() {
         );
         let offers = editor_core::resolve::rebind_suggestions(&ev, &lost);
         assert!(offers.is_empty(), "{what}: none is made of it: {offers:?}");
-        // A selection in one member names its cells as that member does.
-        let cap = fixture::fname(family, RoleSeg::Cap(CapEnd::Start));
+        // An end of the first member, by its name in the family.
+        let first = |name: &&StableName| {
+            matches!(name.path.as_slice(), [RoleSeg::Member { of, at }]
+                if of.path == [RoleSeg::Cap(CapEnd::Start)] && at[0].1 == 0)
+        };
+        let cap = faces.iter().find(first).expect("a member's end").clone();
         let mut lost = cap.clone();
         lost.path.push(RoleSeg::SubArc(7));
         let face = |name: &StableName| {
