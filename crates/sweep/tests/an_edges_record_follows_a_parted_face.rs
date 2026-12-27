@@ -48,6 +48,19 @@ fn along_x(outline: &[At], x: At) -> Solid {
     finished("a prism along x", body, tol())
 }
 
+/// The prism [`along_x`] turned a quarter about `z`: along `y` over `outline` of
+/// `(−x, z)`.
+fn along_y(outline: &[At], y: At) -> Solid {
+    let turn = geom_core::Affine3::rotation_about_axis(
+        geom_core::Point3::origin(),
+        Vec3::unit_z(),
+        core::f64::consts::FRAC_PI_2,
+    );
+    let turn = geom_core::test_support::rigid(&turn, tol());
+    let wedge = topo::transform_rigid(&along_x(outline, y), &turn).unwrap();
+    finished("a prism along y", wedge, tol())
+}
+
 /// `op`, whose body's records name every contact it holds: tier 3′ finds none
 /// without a record and no record without its contact. What it leaves open,
 /// whether curved faces of two solids in reach of each other touch, is no
@@ -475,17 +488,7 @@ fn a_tip_in_a_face_that_a_groove_divides_is_cut_in_every_order() {
     let plate = upright((&square((0.0, 0.0), 4.0), 0.0), (0.0, 1.0));
     let apex = |at: f64| [(at, 1.0), (at - 0.2, -0.5), (at + 0.2, -0.5)];
     let groove = along_x(&apex(2.0), (-1.0, 5.0));
-    let across = {
-        // The same wedge along `y`, a quarter turn about `z` from one along `x`.
-        let turn = geom_core::Affine3::rotation_about_axis(
-            geom_core::Point3::origin(),
-            Vec3::unit_z(),
-            core::f64::consts::FRAC_PI_2,
-        );
-        let turn = geom_core::test_support::rigid(&turn, tol());
-        let wedge = topo::transform_rigid(&along_x(&apex(-2.0), (-1.0, 5.0)), &turn).unwrap();
-        finished("a wedge", wedge, tol())
-    };
+    let across = along_y(&apex(-2.0), (-1.0, 5.0));
     let tip = try_op(
         BooleanOp::Intersect,
         &along_x(&apex(1.0), (-1.0, 5.0)),
@@ -494,4 +497,87 @@ fn a_tip_in_a_face_that_a_groove_divides_is_cut_in_every_order() {
     let tool = try_op(BooleanOp::Union, &groove, &tip.unwrap().body).unwrap();
     assert!(one_body(BooleanOp::Subtract, (&plate, &tool.body)) > 1);
     adds_up(&plate, &tool.body, "the plate");
+}
+
+/// **A contact of an edge's end goes to the end's copy too**: a plate less a
+/// groove from below whose apex runs along its top, then less one across it. The
+/// first leaves two vertices at the crossing and the second parts each, so four
+/// corners of the top meet there. Every two of them are recorded: as a pair, or
+/// as the ends of two edges that are.
+///
+/// Red where a parted edge's twins take none of its records: two opposite
+/// corners meet and nothing says so, which tier 3′ does not ask for.
+#[test]
+fn four_corners_of_a_top_that_two_grooves_cut_are_recorded_in_every_order() {
+    let plate = upright((&square((0.0, 0.0), 4.0), 0.0), (0.0, 1.0));
+    let apex = |at: f64| [(at, 1.0), (at - 0.2, -0.5), (at + 0.2, -0.5)];
+    let along = try_op(
+        BooleanOp::Subtract,
+        &plate,
+        &along_x(&apex(1.0), (-1.0, 5.0)),
+    );
+    let (along, across) = (along.unwrap().body, along_y(&apex(-2.0), (-1.0, 5.0)));
+    assert!(one_body(BooleanOp::Subtract, (&along, &across)) > 1);
+
+    let cut = try_op(BooleanOp::Subtract, &along, &across).unwrap();
+    let body = &cut.body;
+    let crossing = geom_core::Point3::new(2.0, 1.0, 1.0);
+    let corners: Vec<_> = body
+        .vertices()
+        .filter(|(_, v)| (*body.get_point(v.point).unwrap() - crossing).norm() < 1e-9)
+        .map(|(v, _)| v)
+        .collect();
+    assert_eq!(corners.len(), 4, "a corner of each of the four pieces");
+    let ends = |e| {
+        let (from, to) = body.edge_vertices(e).unwrap();
+        [from, to]
+    };
+    let met = |x, y| {
+        let pair = |a, b| (a, b) == (x, y) || (b, a) == (x, y);
+        cut.contacts().vertex_vertex().any(|(a, b)| pair(a, b))
+            || cut
+                .contacts()
+                .edge_edge()
+                .any(|(a, b)| ends(a).iter().any(|&a| ends(b).iter().any(|&b| pair(a, b))))
+    };
+    for (i, &x) in corners.iter().enumerate() {
+        for &y in &corners[..i] {
+            assert!(met(x, y), "{x:?} and {y:?} meet and nothing says so");
+        }
+    }
+}
+
+/// **An edge that ends inside a boundary edge that a parting made is refused by
+/// name**: the plate less the upright prism and a wedge whose edge in the
+/// plate's side ends in the middle of the prism's, the prism first in the
+/// tool. Its record on the side is read on the side as the first parting left
+/// it, and so names the boundary edge it ends in.
+///
+/// Red where the reading is not told which cells the parting put on the side's
+/// boundary: `CarryRefused`, a record called stale that is not.
+#[test]
+fn an_edge_that_ends_in_a_parted_one_refuses_end_on_boundary_in_every_order() {
+    let plate = upright((&square((0.0, 0.0), 4.0), 0.0), (0.0, 1.0));
+    let prism = upright((&[(1.5, 0.0), (3.0, 0.5), (2.0, 1.5)], 0.0), (-1.0, 3.0));
+    let wedge = along_x(&[(0.0, 0.75), (1.0, 0.5), (1.0, 1.0)], (0.0, 1.5));
+    let tool = try_op(BooleanOp::Union, &prism, &wedge).unwrap().body;
+    let pair = (&plate, &tool);
+    let n = segments(BooleanOp::Subtract, pair);
+    assert!(n > 1);
+    for by in 0..n {
+        join_segments_in_order(Some((0..n).map(|i| (i + by) % n).collect()));
+        let refused = topo::subtract(&plate, &tool, tol());
+        join_segments_in_order(None);
+        assert!(
+            matches!(
+                refused,
+                Err(topo::BooleanError::EdgeInFace {
+                    gap: topo::EdgeInFaceGap::EndOnBoundary,
+                    ..
+                })
+            ),
+            "turned by {by}: {:?}",
+            refused.map(drop)
+        );
+    }
 }

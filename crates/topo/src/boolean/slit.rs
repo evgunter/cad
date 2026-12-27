@@ -208,8 +208,8 @@ use super::refusal_routes::AskedReading;
 use super::{BooleanDecision, BooleanError, Coincide, DeclarationRead};
 use crate::Cell;
 use crate::body::Body;
-use crate::boolean::records::{Contact, ContactKind, ContactPairError, ContactRecords};
 use crate::coincidence::{Cited, Cites};
+use crate::contact_records::{Contact, ContactKind, ContactPairError, ContactRecords};
 use crate::contain::ContainError;
 use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
 use crate::euler::{FaceSurface, MefSite, MevSite};
@@ -1086,11 +1086,11 @@ pub(super) fn read_on_pieces<T: Decide + crate::props::AtRestPolicy>(
         .with(cell, crate::Fate::Divided(division))
         .unwrap_or_else(|e| unreachable!("one cell is stated once: {e:?}"));
     let cells: Vec<[Cell; 2]> = rows.iter().map(|&(cells, _)| cells).collect();
-    let landed = super::records::landings(
+    let landed = crate::contact_records::landings(
         &cells,
         &lineage,
         (&[body], None),
-        &mut super::records::Confirms::new(1),
+        &mut crate::contact_records::Confirms::new(1),
         band,
         T::region_lane(),
     )
@@ -1098,11 +1098,11 @@ pub(super) fn read_on_pieces<T: Decide + crate::props::AtRestPolicy>(
         let index = rows[refusal.record() as usize].1;
         BooleanError::CarryRefused {
             row: super::RefusedRow::PartingReread,
-            refusal: refusal.renumbered(super::reduce::index(index)),
+            refusal: refusal.renumbered(crate::coincidence::index(index)),
         }
     })?;
     // No landing is on two minted cells
-    // ([`super::CarryRefusal::MintedMeeting`]): one cell is divided, and a
+    // ([`crate::CarryRefusal::MintedMeeting`]): one cell is divided, and a
     // record names it once.
     Ok(landed
         .into_iter()
@@ -3286,7 +3286,7 @@ fn edge_on_face(
         margin: lies,
         discharge: crate::Discharge::of(lies),
     });
-    super::reduce::index(rows.len() - 1)
+    crate::coincidence::index(rows.len() - 1)
 }
 
 /// **What backs a parting's two coincident edges** ([`part_riders`]): a
@@ -4875,9 +4875,10 @@ mod spline_rider {
         rest_on_boundary, riders,
     };
     use crate::Body;
-    use crate::boolean::{BooleanError, Cell, Contact, ContactRecords};
+    use crate::boolean::{BooleanError, Cell};
     use crate::coincidence::{Cited, Cites};
     use crate::entity::{EdgeKey, FaceKey};
+    use crate::{Contact, ContactRecords};
     use geom_core::{Band, Point3, Tol, Vec3};
     use std::collections::BTreeSet;
 
@@ -6826,8 +6827,8 @@ mod parting_order_rows {
 mod line_backing_rows {
     use super::end_backing;
     use crate::Cell;
-    use crate::boolean::records::{Contact, ContactRecords};
     use crate::coincidence::{Cited, Cites};
+    use crate::contact_records::{Contact, ContactRecords};
     use crate::entity::{EdgeKey, FaceKey, VertexKey};
 
     fn key(n: u64) -> slotmap::KeyData {
