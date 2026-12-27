@@ -5687,48 +5687,52 @@ mod clear_of_circle_tests {
         assert!(!arc_clear_of_carrier(&line, &arc, g, band));
     }
 
-    /// **An arc over a box of sweeps about a half turn is read by both rules**
-    /// ([`misses_nearest`]), which agree there: the upper half of a circle, its
-    /// sweep a thousandth either way of a half turn, is clear of a line a radius
-    /// below its centre and not of one that cuts its top.
+    /// **A box of sweeps about a half turn misses its nearest point only where
+    /// every member does** ([`misses_nearest`]): sweeps a thousandth either way
+    /// of a half turn, each from a stated turn past the nearest point.
+    /// One whose shorter members stop short of the point and whose longer ones
+    /// hold it is not said to miss it, though the rule for a lesser arc alone
+    /// would say so.
     ///
-    /// Red with either rule taken alone over the whole box, on the side that it
-    /// does not serve.
+    /// Red with either rule taken for both.
     #[test]
-    fn a_half_turn_over_a_box_is_read_by_both_rules() {
+    fn a_box_about_a_half_turn_misses_only_what_every_member_does() {
         let band = Band::linear(geom_core::Tol::witness())
             .unwrap_or_else(|e| panic!("the run's band: {e}"));
         let (r, half, wide) = (3.0, core::f64::consts::PI, 1e-3);
         let k = Interval::from_f64;
-        let on = |t: Interval| Point2::new(t.cos() * k(r), t.sin() * k(r));
-        let read = |sweep: Interval| {
-            let from = k(0.5 * half) - sweep * k(0.5);
+        // Whether an arc of `sweep` that starts `past` the nearest point,
+        // which stands at angle zero, misses it.
+        let misses = |past: f64, sweep: Interval| {
+            let on = |t: Interval| Point2::new(t.cos() * k(r), t.sin() * k(r));
+            let (from, to) = (k(past), k(past) + sweep);
             let arc = Arc2 {
                 centre: pt((0.0, 0.0)),
                 radius: k(r),
                 sweep,
             };
-            let made = |a, b, kind| {
-                build_seg(a, b, kind, Consistency::ByConstruction, band)
-                    .ok()
-                    .unwrap_or_else(|| panic!("the segment builds"))
-            };
-            let arc = made(on(from), on(from + sweep), Segment::Arc(arc));
+            let made = Consistency::ByConstruction;
+            let arc = build_seg(on(from), on(to), Segment::Arc(arc), made, band)
+                .ok()
+                .unwrap_or_else(|| panic!("the arc builds"));
             let SegKind::Arc(g) = &arc.kind else {
                 panic!("an arc")
             };
-            [-r, 0.9 * r].map(|y| {
-                let line = made(pt((-9.0, y)), pt((9.0, y)), Segment::Line);
-                arc_clear_of_carrier(&line, &arc, g, band)
-            })
+            misses_nearest(g, (from.sin(), to.sin()), band)
         };
-        let sweeps = [
-            k(half) + Interval::from_bounds(-wide, wide),
-            k(half - wide),
-            k(half + wide),
-        ];
-        for sweep in sweeps {
-            assert_eq!(read(sweep), [true, false], "{sweep:?}");
+        let short = k(half - wide);
+        let long = k(half + wide);
+        let both = k(half) + Interval::from_bounds(-wide, wide);
+        for (past, want) in [
+            // A quarter turn past it, and a quarter turn short of it.
+            (0.5 * half, [true, true, true]),
+            (-0.5 * half, [false, false, false]),
+            // Ending short of it, or just past it.
+            (-half - 0.5 * wide, [true, false, false]),
+            // Starting just past the farthest point, and ending likewise.
+            (half + 0.25 * wide, [true, false, false]),
+        ] {
+            assert_eq!([short, long, both].map(|s| misses(past, s)), want, "{past}");
         }
     }
 
