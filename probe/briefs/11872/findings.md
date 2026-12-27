@@ -128,7 +128,7 @@ Exercised: Q1, Q2, Q3, Q4, Q5, Q7, Q8. Q6 only by reading the three filed rows. 
 
 Nothing was pushed or posted. My worktrees and target directories are removed. The hunt sources, the mutant patch and the logs are in `/tmp/claude-0/s/968426572641/scratchpad/rv11872/`; its crates point at worktrees that no longer exist.
 
-# Decisions of the orchestrator (2026-12-27, 14:20Z)
+# Decisions of the orchestrator (2026-12-27, 14:12Z)
 
 Verdict taken: no MAJOR, so the fixes land after my own read, with no second reading by a reviewer.
 
