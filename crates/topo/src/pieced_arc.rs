@@ -32,11 +32,24 @@ use crate::validate::decide;
 /// (its parameters are then neighbouring floats), so the depth never
 /// binds before the arithmetic does. The ray count reaches it only where
 /// a crossing sits within the band of a halving point or the ray grazes
-/// the arc; the boundary reading only on a carrier whose bounds outrun
-/// `2⁶⁰` band widths, or where the arc's nearest point stands at the
-/// coincidence threshold itself.
+/// the arc; the boundary reading, whose pieces stop at a fraction of the
+/// band ([`FINEST`]), only on a carrier whose bounds outrun `2⁶⁰` band
+/// widths.
 // work-bound: unsettled — two faces on one carrier that are not shown apart are glued as if they met (`one_carrier::stand`); elsewhere the contact refuses, and a ray's count is left to another ray (work/scalar/a-reached-cap-picks-whether-two-faces-are-glued-and-how-a-rest-is-recorded)
 pub(crate) const MAX_DEPTH: u32 = 60;
+
+/// **How fine the boundary reading halves a piece that may hold a point at
+/// `q`**: to this fraction of the band's coincidence threshold ε.
+///
+/// It refuses and never answers: a piece this short with no point of it shown
+/// within ε is left in band. The points shown stand within `ε/1024` of every
+/// point of their pieces, so an arc whose nearest point stands under ε by more
+/// than a part in two million shows one of them within ε, and only one nearer
+/// ε than that is refused for want of halving. The worst arc runs straight at
+/// ε itself: some `√(2·1024)` pieces are open at the last halving, and about
+/// 150 are read past the band, a small part of the walk's budget.
+// work-bound: cap — the walk refuses in band
+const FINEST: f64 = 1.0 / 1024.0;
 
 /// A walk that stopped on a piece past [`MAX_DEPTH`]: no answer.
 struct TooDeep;
@@ -134,7 +147,8 @@ pub(crate) trait PiecedArc<T: Decide> {
     /// a piece as short as the band can hold a point at `q` and show one that
     /// is not. A leaf settles on what it read only where its ball stands past
     /// the coincidence threshold, which leaves no point in it to be `On`;
-    /// short of that it is halved further.
+    /// short of that it is halved further, to [`FINEST`]. `On` is only ever a
+    /// point of the arc shown at `q`, and `Off` every piece's ball shown clear.
     fn pieces_contact<N: geom_core::decision::Names>(
         &self,
         q: Point3<T>,
@@ -168,12 +182,13 @@ pub(crate) trait PiecedArc<T: Decide> {
                 Ok(_) => {}
                 Err(diag) => read = Some(diag),
             }
-            let deepest = Self::depth(&p) >= MAX_DEPTH;
-            let leaf = matches!(
-                decide(rows.leaf(), Margin::of(b.reach), band),
-                Ok(Sign::Zero)
-            );
-            if leaf && (deepest || !may_be_on) {
+            // A piece that may hold a point at `q` is read on, past the band.
+            let size = if may_be_on {
+                b.reach / T::from_f64(FINEST)
+            } else {
+                b.reach
+            };
+            if matches!(decide(rows.leaf(), Margin::of(size), band), Ok(Sign::Zero)) {
                 match read {
                     Some(diag) => kept.keep(
                         Refusal::Margin(N::erase(diag)),
@@ -183,7 +198,7 @@ pub(crate) trait PiecedArc<T: Decide> {
                 }
                 return Step::Settled;
             }
-            if deepest {
+            if Self::depth(&p) >= MAX_DEPTH {
                 kept.unsettled(ArcRefusal::Unsettled);
                 return Step::Settled;
             }

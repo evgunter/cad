@@ -649,6 +649,8 @@ mod tests {
     /// 0.997 of it the arc is within the threshold over a twelfth of it
     /// either way, far less than the shortest piece the band alone would
     /// halve to. Past the threshold and short of the escalation it refuses.
+    ///
+    /// Red with the halving stopped at the band.
     #[test]
     fn a_point_just_within_the_band_reads_on_wherever_its_foot_falls() {
         let band = Band::linear(Tol::witness()).unwrap();
@@ -676,6 +678,22 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// **A point at the coincidence threshold itself is refused in band, and
+    /// not past the budget**: a straight run whose nearest point stands past
+    /// the threshold by a part in 1e12, over enough of it that no halving to
+    /// the budget's end would clear it.
+    #[test]
+    fn a_point_at_the_threshold_refuses_in_band() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let off = band.zero() * (1.0 + 1.0e-12);
+        let k = polyline::<f64>(&[(-0.31, off), (0.2, off)]);
+        let read = k.contact(Point3::new(0.0, 0.0, Z), ROWS, band);
+        assert!(
+            matches!(read, Err(crate::pieced_arc::ArcRefusal::Escalated(_))),
+            "{read:?}"
+        );
     }
 
     #[test]
