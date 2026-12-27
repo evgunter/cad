@@ -1013,8 +1013,12 @@ fn spline_pair(
     // is stated as that row (`[edges]`), before a section is asked for one.
     // A section owes the proof that nothing else of the pair runs beside it,
     // which a wall that folds over its own rim, or meets the cap nearly
-    // flat, does not give.
-    if let Some(rim) = cap_row(spec, (sa, sb), ends, unread)? {
+    // flat, does not give. The row is taken where the cap holds it at the
+    // run's band, since the edge is built and certified there: a file that
+    // rounds can print a wall that runs a little past its cap, whose rim is
+    // the section and not the row. Where no section builds, the row that
+    // the cap holds at the file's band is what is left.
+    if let Some(rim) = cap_row(spec, (sa, sb), ends, eps_band, unread)? {
         return Ok(rim);
     }
     // The section builds on its pose readings' definite signs.
@@ -1035,6 +1039,9 @@ fn spline_pair(
             ));
         }
         Err(verdict) => {
+            if let Some(rim) = cap_row(spec, (sa, sb), ends, file.band(), unread)? {
+                return Ok(rim);
+            }
             return Err(unbuilt(
                 file,
                 id,
@@ -2575,7 +2582,7 @@ fn side_piece(
 
 /// **A cap's rim that is the wall's own boundary row**, rational or
 /// polynomial, straight or curved: beside a plane, the boundary row
-/// or column the plane holds (every control in it at the file's band, so
+/// or column the plane holds (every control in it at the band `held`, so
 /// the rational iso lies in it) and the printed edge lies on, read at the
 /// file's band over its trim ([`printed_on`]). The wall's exact iso is the
 /// carrier, on its own parameter, or reflected through 0 ([`Running::Mirror`]) where the
@@ -2584,6 +2591,7 @@ fn cap_row(
     spec: &EdgeSpec,
     (sa, sb): (&Surface<f64>, &Surface<f64>),
     (p_start, p_end): (Point3<f64>, Point3<f64>),
+    held: geom_core::Band,
     unread: &mut Unread,
 ) -> Result<Option<Chosen>, StepImportError> {
     let (id, file) = (unread.id, unread.file);
@@ -2633,7 +2641,9 @@ fn cap_row(
                     .iter()
                     .map(|q| (*q - cap.0).dot(normal).abs())
                     .fold(0.0_f64, max_bound);
-                if file.read(Reading::IsoInPlane, off_plane) != Read::Zero {
+                if !decide(Reading::IsoInPlane, Margin::of(off_plane), held)
+                    .is_ok_and(|sign| sign.is_zero())
+                {
                     continue;
                 }
                 let (fixed_domain, running_domain) = if column {

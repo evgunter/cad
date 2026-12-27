@@ -3,7 +3,8 @@
 //! a crossing of the cap with the wall. A crossing owes the proof that
 //! nothing else of the pair runs beside it, and a wall that overshoots its
 //! sections between two of them, so that it folds over itself, does not
-//! give one.
+//! give one. A wall that runs a little past its cap, as a rounded file can
+//! print it, does not end in the cap, and there the rim is the crossing.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -75,9 +76,17 @@ fn loft(slices: &[Slice], degree: usize) -> Result<topo::Body<f64>, sweep::LoftE
     Ok(built.body.into_body())
 }
 
-/// `body` exported and read back.
-fn there_and_back(what: &str, body: &topo::AtRestBody<f64>) -> topo::AtRestBody<f64> {
-    let text = step_export::step_string(body, &step_export::StepOptions::default(), Tol::witness())
+/// `body` exported at the uncertainty `stated`, or the run's, and read back.
+fn there_and_back(
+    what: &str,
+    body: &topo::AtRestBody<f64>,
+    stated: Option<f64>,
+) -> topo::AtRestBody<f64> {
+    let options = step_export::StepOptions {
+        uncertainty_m: stated,
+        ..step_export::StepOptions::default()
+    };
+    let text = step_export::step_string(body, &options, Tol::witness())
         .unwrap_or_else(|e| panic!("{what} exports: {e}"));
     match import_step(&text, &ImportOptions::default(), Tol::witness()) {
         Ok(StepImport::Solid { body, .. }) => body,
@@ -166,7 +175,7 @@ fn a_loft_whose_walls_overshoot_their_sections_round_trips() {
             }
             Err(e) => panic!("{what} builds: {e}"),
         };
-        let back = there_and_back(what, &native);
+        let back = there_and_back(what, &native, None);
         assert_eq!(
             crate::common::arena_census(&back),
             crate::common::arena_census(&native),
@@ -182,6 +191,73 @@ fn a_loft_whose_walls_overshoot_their_sections_round_trips() {
         assert!(
             (was - is).abs() <= pad + wide + 1e-12 * was,
             "{what}: {is} ± {wide} is {was} ± {pad}"
+        );
+    }
+}
+
+/// Two bowed walls with planes on every other side: a loft cut by a block
+/// through it, whose top is `short` below the walls' last row and whose
+/// bottom is clear of the loft, so that the lower cap is the loft's own.
+fn trimmed(short: f64) -> topo::AtRestBody<f64> {
+    let slice = |size, z| Slice {
+        centre: (0.0, 0.0),
+        size,
+        r: 0.0,
+        z,
+        lean: 0.0,
+    };
+    let top = 1.5;
+    let slices = [
+        slice((0.9, 0.8), 0.0),
+        slice((0.5, 0.9), 0.7),
+        slice((0.8, 0.7), top),
+    ];
+    let whole = crate::common::at_rest(&loft(&slices, 2).expect("the loft builds"));
+    let across = slice((3.0, 0.4), -1.0);
+    let block = sweep::extrude(
+        &profile::Profile::new(across.place(), vec![bulge_loop(across.outline())])
+            .validate(Tol::witness())
+            .expect("the block's profile"),
+        sweep::Extrusion::Distance {
+            depth: 1.0 + top - short,
+            side: sweep::ExtrudeSide::Along,
+            slide: geom_core::Vec2::new(0.0, 0.0),
+        },
+        Tol::witness(),
+    )
+    .expect("the block")
+    .body;
+    match topo::intersect(&whole, &block, Tol::witness()).expect("the loft is cut") {
+        topo::BooleanResult::Body(cut) => cut.body,
+        topo::BooleanResult::Empty => panic!("the block meets the loft"),
+    }
+}
+
+/// **The row is the rim only where the cap holds it at the run's band.** The
+/// walls run past the upper cap by less than the file's uncertainty and more
+/// than the run's, so there each rim is the section, which stands in both,
+/// and the row would stand off the cap.
+#[test]
+fn a_wall_that_runs_past_its_cap_within_the_files_band_is_cut_at_the_cap() {
+    let eps = Tol::witness().eps();
+    for (short, rows) in [(300.0 * eps, 2), (0.0, 4)] {
+        let native = trimmed(short);
+        let back = there_and_back("the trimmed loft", &native, Some(1000.0 * eps));
+        assert_eq!(
+            crate::common::arena_census(&back),
+            crate::common::arena_census(&native),
+            "{short} m short: cells"
+        );
+        // The four rims, and the four edges that the side planes cut.
+        assert_eq!(
+            cap_rims(&back),
+            (8, rows),
+            "{short} m short: edges, and rows"
+        );
+        let ((was, pad), (is, wide)) = (volume(&native), volume(&back));
+        assert!(
+            (was - is).abs() <= pad + wide + 1e-12 * was,
+            "{short} m short: {is} ± {wide} is {was} ± {pad}"
         );
     }
 }
