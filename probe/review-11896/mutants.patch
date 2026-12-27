@@ -1,0 +1,109 @@
+diff --git a/crates/geom-core/src/sym.rs b/crates/geom-core/src/sym.rs
+index 925057a2ca4..70726d75f23 100644
+--- a/crates/geom-core/src/sym.rs
++++ b/crates/geom-core/src/sym.rs
+@@ -4033,6 +4033,7 @@ fn constant_value(f: &Form) -> Option<Rat> {
+ /// lets `‖a − b‖` decide `Zero` when `a − b` does, which is the shape
+ /// most of the kernel's identity margins arrive in (`Margin::of` of a
+ /// distance is a `sqrt`).
++fn rv_mut(k: &str) -> bool { std::env::var("RV_MUT").is_ok_and(|v| v == k) }
+ fn unary_at_zero(op: SymOp) -> Option<Form> {
+     match op {
+         SymOp::Sqrt
+@@ -4383,8 +4384,8 @@ fn combine(node: &SymNode, kids: [&Form; 3], sess: &mut Session, early: bool) ->
+             // atan2(Y, 0) is a quarter turn either way for a `Y` whose sign
+             // is a fact of its form: strictly, since atan2(0, 0) is none
+             // (`trig`'s module docs).
+-            if early && sess.rules.trig_of_atan && node.op == SymOp::Atan2 && b.is_zero() {
+-                let half = if manifest::positive(a, sess) {
++            if early && sess.rules.trig_of_atan && node.op == SymOp::Atan2 && b.is_zero() && !rv_mut("noquarter") {
++                let half = if manifest::positive(a, sess) || (rv_mut("quarter") && manifest::nonneg(a, sess)) {
+                     1
+                 } else if manifest::negative(a, sess) {
+                     -1
+@@ -6749,6 +6750,11 @@ mod zero_as_read_rows;
+ #[cfg(test)]
+ #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+ mod tests {
++    #[path = "rv_rows.rs"]
++    mod rv_rows;
++    #[path = "rv_origin.rs"]
++    mod rv_origin;
++
+     use super::*;
+     use crate::interval::Interval;
+     use crate::predicate::{Band, Margin};
+diff --git a/crates/geom-core/src/sym/trig.rs b/crates/geom-core/src/sym/trig.rs
+index 4ab8794e01a..d0ef9b87f85 100644
+--- a/crates/geom-core/src/sym/trig.rs
++++ b/crates/geom-core/src/sym/trig.rs
+@@ -293,7 +293,7 @@ fn read_argument(arg: &Form, sess: &Session) -> Option<Multiple> {
+     }
+     // The half of a direction's angle has a cosine of zero at `π`, which
+     // is in `atan2`'s range, so nothing here halves one.
+-    if of == Inverse::Direction && m > 0 {
++    if of == Inverse::Direction && m > 0 && !super::rv_mut("halfdir") {
+         return None;
+     }
+     Some(Multiple { k, m, of, x, y })
+@@ -478,11 +478,12 @@ fn closed_forms(arg: &Form, sess: &mut Session) -> Option<Rc<Closed>> {
+ /// representation ([`fold`] argues why one shared denominator is the
+ /// whole of rule D's cost).
+ fn whole_angle(
+-    Multiple { of, x, y, .. }: &Multiple,
++    Multiple { of, x, y, m, .. }: &Multiple,
+     doubled: bool,
+     sess: &mut Session,
+ ) -> Option<(Poly, Poly, Poly)> {
+     let budget = sess.budget;
++    let m0 = *m > 0;
+     let one = Form::poly(Poly::one());
+     let square = x.mul(x, sess.cx(true))?;
+     match of {
+@@ -491,7 +492,7 @@ fn whole_angle(
+         Inverse::Direction => {
+             let y = y.as_ref()?;
+             let both = square.add(&y.mul(y, sess.cx(true))?, sess.cx(true))?;
+-            if !super::manifest::positive(&both, sess) {
++            if !super::rv_mut("premise") && !super::manifest::positive(&both, sess) {
+                 return None;
+             }
+             let r = sqrt_atom(both, sess);
+@@ -525,6 +526,8 @@ fn whole_angle(
+             }
+             // cos φ = C, sin φ = N / Dx, C = sqrt(1 − X²).
+             let c = sqrt_atom(rest, sess);
++            // RV m1
++            let c = if m0 && super::rv_mut("halves") { c.neg()? } else { c };
+             Some((
+                 x.den.mul(&c.num, budget)?,
+                 x.num.mul(&c.den, budget)?,
+@@ -565,7 +568,7 @@ fn build_closed_forms(arg: &Form, sess: &mut Session) -> Option<Closed> {
+     // An even multiple of an arcsine of a non-negative `X`, over `2φ`
+     // (module docs, "The arcsine").
+     let doubled =
+-        read.of == Inverse::Asin && m == 0 && k % 2 == 0 && super::manifest::nonneg(&read.x, sess);
++        read.of == Inverse::Asin && m == 0 && k % 2 == 0 && (super::rv_mut("doubled") || super::manifest::nonneg(&read.x, sess));
+     if doubled {
+         k /= 2;
+     }
+diff --git a/crates/geom-core/src/sym/turn.rs b/crates/geom-core/src/sym/turn.rs
+index fe143e4abbe..ae0dc09a805 100644
+--- a/crates/geom-core/src/sym/turn.rs
++++ b/crates/geom-core/src/sym/turn.rs
+@@ -258,6 +258,7 @@ pub(super) fn settle(f: &Form, sess: &Session) -> Option<Form> {
+ /// `sin` or `cos` atom, so the product rewrite finds no pair in it and
+ /// does not put the sum together again.
+ fn by_parts(sess: &mut Session, op: SymOp, omega: &Form) -> Option<Form> {
++    if super::rv_mut("nosplit") { return None; }
+     let (rest, part) = super::trig::split(omega, sess)?;
+     let (sp, cp) = (
+         super::trig::fold(SymOp::Sin, &part, sess)?,
+@@ -270,6 +271,7 @@ fn by_parts(sess: &mut Session, op: SymOp, omega: &Form) -> Option<Form> {
+     let cx = sess.cx(true);
+     let sum = match op {
+         SymOp::Sin => sr.mul(&cp, cx)?.add(&cr.mul(&sp, cx)?, cx),
++        _ if super::rv_mut("split") => cr.mul(&cp, cx)?.add(&sr.mul(&sp, cx)?, cx),
+         _ => cr.mul(&cp, cx)?.add(&sr.mul(&sp, cx)?.neg()?, cx),
+     }?;
+     super::form::within(sess.budget, &sum).then_some(sum)
