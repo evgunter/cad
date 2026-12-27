@@ -7975,3 +7975,17 @@ answers at `f64` at the least tolerance, against main.
   off-seam square tube at ±1e-3 goes from a refusal in 2 s to 4.6 GB. The walk
   between two ends halves with no bound on what it keeps. Main does the same for
   a ball and a rod. P1 row on the unit's branch.
+
+## 2026-12-27 11:00Z — three findings, one merge
+
+- **PR 11821 is on main** (cbd0bbdeb15): one door says whether a pair of
+  surfaces touches along a curve, and the record holds the answer alone.
+- **A shell is placed beside lines** (PR 11872, draft): where every point of an
+  uncut shell lies on the other solid's boundary, main refuses. It is asked
+  now beside the other's edges in its faces and beside its own. 8,297 of
+  207,055 drawn operations build that refused, and none is lost.
+- **The pipe and its elbow**: what stays open is not about their shared rim. The
+  elbow's seam circle crosses the pipe's whole cylinder 3.46 m past the pipe's
+  end. The crossing is shown off the face, and what its walk left in the band
+  stays on the record. A window that is shown off the face is to take its own
+  open readings with it, where its bracket's ends are proved on two sides.
