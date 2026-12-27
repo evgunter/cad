@@ -17,9 +17,10 @@ use geom_core::{Point2, Real, Vec2, is_finite_length, mid_param};
 // coordinates can tell apart, so halving it again shows nothing more
 const HALVINGS: u32 = 56;
 
-// work-bound: cap — two outlines that take more pieces are not read, and
-// where nothing else parts them the release is `NotDecided`
-const READ: usize = 200_000;
+// work-bound: cap — two outlines that take more pieces for each of their
+// sides are not read, and where nothing else parts them the release is
+// `NotDecided`; those of the rows that are read take 140 at most
+const READ: usize = 500;
 
 /// **One side of an outline**, or a stretch of one.
 #[derive(Clone, Copy, Debug)]
@@ -501,7 +502,7 @@ pub(crate) fn covered<T: ScalarLanes>(
         cap,
         out,
         clear: out * T::from_f64(0.125),
-        left: READ,
+        left: READ * (a.sides.len() + b.sides.len()),
     };
     if !(a.closes(read.clear) && b.closes(read.clear)) {
         return None;

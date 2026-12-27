@@ -1279,17 +1279,17 @@ impl<'a, T: CertifiedPolicy + CertifiedBounds> Scene<'a, T> {
         let mut best = None::<T>;
         for (a, b) in [(a, b), (b, a)] {
             // Of the pair's share the boxes of two outlines along one line
-            // take half.
+            // take half, and at the widest 3/8 of ε, so that a step on both
+            // sides of a part is within it.
             let least = enough / (b.weight() * T::from_f64(4.0));
-            for more in [1, 4, 16, 64, 256] {
-                let out = least * T::integer(more);
-                if !(cap * T::from_f64(0.25) - out * b.weight()).structure_positive() {
-                    break;
-                }
-                if let Some(reach) = shadow::covered(a, b, (cap, out)) {
-                    best = Some(best.map_or(reach, |best| best.min(reach)));
-                    break;
-                }
+            let most = cap * T::from_f64(3.0 / 16.0) / b.weight();
+            let wider = [1, 16, 256].map(|more| least * T::integer(more));
+            let wider = (wider.into_iter())
+                .filter(|&out| (most - out).structure_positive())
+                .chain([most]);
+            let read = |out| shadow::covered(a, b, (cap, out));
+            if let Some(reach) = wider.into_iter().find_map(read) {
+                best = Some(best.map_or(reach, |best| best.min(reach)));
             }
             if best.is_some_and(|best| (enough - best).structure_positive()) {
                 break;
