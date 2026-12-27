@@ -6082,10 +6082,10 @@ const ERRORS_MINTING_ITEMS: &[MintingItem] = &[
     },
     MintingItem {
         owner: "var_kind_tag",
-        literals: 18,
+        literals: 20,
         held_by: &[Holder::Test {
             name: "var_kind_tags_are_stable",
-            holds: "the eighteen words, and the scalar kinds against `dimension_tag`",
+            holds: "the twenty words, and the scalar kinds against `dimension_tag`",
         }],
     },
 ];
