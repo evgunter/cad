@@ -124,7 +124,14 @@ pub(super) fn rulings<T: Decide>(
         if sign != Sign::Zero {
             return Err(unread(why, touch()));
         }
-        touches.push((p, Decided { sign, margin }));
+        touches.push((
+            p,
+            Decided {
+                sign,
+                margin,
+                predicate: turn.erased(),
+            },
+        ));
     }
     debug_assert!(
         walked.brackets.len().is_multiple_of(2),

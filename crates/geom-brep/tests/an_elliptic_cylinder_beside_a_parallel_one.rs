@@ -7,7 +7,9 @@
 use core::f64::consts::{PI, TAU};
 
 use geom::Surface;
-use geom_brep::{ClassCarrier, ExtentBall, NoCarrier, PairSection, SectionError, SectionRead};
+use geom_brep::{
+    ClassCarrier, ExtentBall, NoCarrier, PairPose, PairSection, SectionError, SectionRead,
+};
 use geom_core::test_support::RawEnds;
 use geom_core::{Band, Decide, Dual, Interval, Point3, Real, Tol, Vec3};
 
@@ -337,22 +339,32 @@ fn a_parallel_walls_ruling_moves_with_the_walls() {
     }
 }
 
-/// The rulings that `a` and `b` touch along, their places in the plane, and how
-/// many they cross along.
+/// How many rulings the pair touches along, and how many it crosses along.
+fn counts<T: Decide>(section: &PairSection<T>) -> (usize, usize) {
+    let listed = section.counted().expect("counted");
+    let tangent = listed
+        .iter()
+        .filter(|c| matches!(c.carrier, ClassCarrier::Unminted(NoCarrier::Tangent)))
+        .count();
+    (tangent, listed.len() - tangent)
+}
+
+/// The places in the plane of the rulings that an elliptic wall touches its
+/// partner along, each listed, and how many rulings the two cross along.
 fn touches<T: Decide>(section: &PairSection<T>) -> (Vec<[T; 2]>, usize) {
     let [_, x, y] = axes::<T>();
     let foot = Point3::new(T::from_f64(0.05), T::from_f64(-0.02), T::from_f64(0.1));
-    let listed = section.counted().expect("counted");
-    let tangent: Vec<_> = listed
+    let PairPose::CylinderCylinder(pose) = section.pose() else {
+        panic!("a cylinder pair")
+    };
+    let places: Vec<_> = pose
+        .touching()
         .iter()
-        .filter(|c| matches!(c.carrier, ClassCarrier::Unminted(NoCarrier::Tangent)))
-        .map(|c| {
-            let w = c.witness.expect("a tangent ruling's witness") - foot;
-            [w.dot(x), w.dot(y)]
-        })
+        .map(|&p| [(p - foot).dot(x), (p - foot).dot(y)])
         .collect();
-    let crossed = listed.len() - tangent.len();
-    (tangent, crossed)
+    let (tangent, crossed) = counts(section);
+    assert_eq!(tangent, places.len(), "each touch is listed");
+    (places, crossed)
 }
 
 /// An oval along the first direction, and a round one slid along the line of
@@ -428,6 +440,39 @@ fn parallel_walls_that_touch_are_told_by_the_band() {
     }
 }
 
+/// **A gap a hair past the band is no touch**, where every cut that the walk
+/// tries of the stretch still reads in the band and the place it turns at does
+/// not: the count is the sections' own, or the pose escalates.
+///
+/// Mutant, red: a stretch that turns once listed as a touch whatever its gap.
+#[test]
+fn a_gap_just_past_the_band_is_no_touch() {
+    let past = Band::linear(Tol::witness()).unwrap().escalate();
+    for (what, at, r, _, [_, back, on]) in touching() {
+        for k in 0..60_u8 {
+            let turn = 0.11 * f64::from(k);
+            let gap = past * (1.0 + 5e-4 * f64::from(k % 20 + 1));
+            for (side, count) in [(-1.0, back), (1.0, on)] {
+                let two = Wall {
+                    turn,
+                    ..round(at + side * gap, r)
+                };
+                let (a, b) = (slim().at::<f64>(0.0, false, 0.0), two.at(0.0, false, 0.0));
+                for (a, b) in [(&a, &b), (&b, &a)] {
+                    match read_pair(a, b) {
+                        Ok(section) => {
+                            assert_eq!(counts(&section), (0, count), "{what}, {k}, {side}");
+                        }
+                        Err(e) => {
+                            assert!(matches!(e, SectionError::Escalated(_)), "{what}, {k}: {e}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// **A touch where the walk cuts the turn is one touch**: the round wall's frame
 /// turned so that the touch stands at a half, a quarter, an eighth and three
 /// eighths of its turn, or a hair beside.
@@ -461,8 +506,7 @@ fn an_overlap_under_the_band_is_one_touch_as_a_round_pairs_is() {
     }
     for one in [slim(), round(0.0, 0.5)] {
         let section = read_pair(&one.at::<f64>(0.0, false, 0.0), &two.at(0.0, false, 0.0));
-        let (tangent, crossed) = touches(&section.unwrap());
-        assert_eq!((tangent.len(), crossed), (1, 0), "{one:?}");
+        assert_eq!(counts(&section.unwrap()), (1, 0), "{one:?}");
     }
 }
 

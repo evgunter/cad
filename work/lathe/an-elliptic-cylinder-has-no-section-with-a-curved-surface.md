@@ -57,6 +57,13 @@ wall is marched so too, and refuses as widely; the pairs that answer nearer are
 the ones whose pose is decided ahead. The cone's sweep runs out of its own cells
 (`ruling_cells`).
 
+**Away from any touch a cone refuses neither wall.** Of 300 random poses at
+ε 1e-9, ratios of the semi-axes up to 40 to 1, none whose every margin is over
+1e4 ε refuses, on the elliptic wall or on its round twin. Before the sweep read a
+ruling's discriminant off its distance from the axis (`RuledCone::quadratic`) 14
+did, and one pose of a slender cone 40 m off took 250 s of the 260 that the 300
+took; they take 4 now, and the round twins 1.4.
+
 **What is left is a spline.** `geom_brep::intersect::route`
 (`crates/geom-brep/src/intersect.rs`) and `pair_section`'s `arm`
 (`crates/geom-brep/src/pair_section.rs`) refuse it as not built. The wall's

@@ -69,7 +69,9 @@ reach the depth stop.
   fires on `Uncovered::Missed` alone, a meeting proved to lie in no tube. A pair
   with two ruled walls is read on the narrower first and on the other where that
   stops short (`coverage_of_either`). A walk that stops short on both says
-  nothing; no pose is known that does.
+  nothing, and **what it is silent about may be a loss**: it goes depth first and
+  stops at the first cell that runs out, so the cells after that are never read. No
+  pose is known that stops short on both.
 - **Rows.** The section, its coverage closed:
   `a_thin_rod_beside_a_cones_tangency_carries`
   (`crates/geom-brep/src/pair_section.rs`). The three Booleans, past tier 3 and
