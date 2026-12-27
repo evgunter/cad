@@ -276,6 +276,42 @@ pub(crate) fn plain_cross<T: Real>(u: [T; 3], v: [T; 3]) -> [T; 3] {
     [c.x, c.y, c.z]
 }
 
+/// The point at the distance `sides[i]` along each `normals[i]`, by Cramer's
+/// rule: [`Real::meet_of_planes`] over the reals.
+pub(crate) fn plain_meet_of_planes<T: Real>(normals: [[T; 3]; 3], sides: [T; 3]) -> [T; 3] {
+    let [a, b, c] = normals.map(|[x, y, z]| crate::Vec3::new(x, y, z));
+    let det = a.dot(b.cross(c));
+    let x = (b.cross(c) * sides[0] + c.cross(a) * sides[1] + a.cross(b) * sides[2]) / det;
+    [x.x, x.y, x.z]
+}
+
+/// **[`Real::meet_of_planes`] at `f64`**: from the two planes at the widest
+/// angle, and then along their line to the third.
+fn meet_from_the_widest_pair(normals: [[f64; 3]; 3], sides: [f64; 3]) -> [f64; 3] {
+    let dot = |p: [f64; 3], q: [f64; 3]| p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
+    let along = |p: [f64; 3], q: [f64; 3], t: f64| core::array::from_fn(|i| p[i] + q[i] * t);
+    let lines = [(0, 1), (1, 2), (2, 0)].map(|(i, j)| f64::cross_of_units(normals[i], normals[j]));
+    let sines = lines.map(|m| dot(m, m));
+    // A pick between forms of one point, and no decision about the planes.
+    let first = if sines[0] >= sines[1] && sines[0] >= sines[2] {
+        0
+    } else if sines[1] >= sines[2] {
+        1
+    } else {
+        2
+    };
+    let [a, b, c] = [0, 1, 2].map(|k| (first + k) % 3);
+    let sine = sines[first].sqrt();
+    let line = lines[first].map(|x| x / sine);
+    // On the first plane, moved in it onto the second. What rounds here moves
+    // the point along the two planes, and the last step reads it as it stands.
+    let across = plain_cross(line, normals[a]);
+    let slide = (sides[b] - dot(normals[a], normals[b]) * sides[a]) / sine;
+    let on_two = along(normals[a].map(|x| x * sides[a]), across, slide);
+    let rise = (sides[c] - dot(normals[c], on_two)) / dot(normals[c], line);
+    along(on_two, line, rise)
+}
+
 /// **The unit vector along `v` at `f64`, stored so that it stays**: `v`
 /// over its length ([`plain_unit_along`]), taken again where that brings
 /// the length nearer one by at least a float's spacing at 1: where `1 + d`
@@ -1185,6 +1221,25 @@ pub trait Real:
     /// default, as for [`Real::difference_dot`].
     #[must_use]
     fn cross_of_units(u: [Self; 3], v: [Self; 3]) -> [Self; 3];
+
+    /// **The point where three planes meet, posed so it is on all three at
+    /// any angle between them** ([`UnitVec3::meet`](crate::UnitVec3::meet)):
+    /// the `x` with `normals[i] · x = sides[i]`, the normals unit. By
+    /// Cramer's rule each term is as long as its side and their sum is
+    /// divided by the determinant, so between two near-parallel planes the
+    /// point leaves them by a roundoff over their sine.
+    ///
+    /// At a value scalar it is found on the two planes at the widest angle,
+    /// and then along their line to the third, each step reading the point
+    /// that the one before it left. So it is on each plane to a few roundoffs
+    /// of its own distance and of the sides. Along the line that two
+    /// near-parallel planes share it is placed no better than they place it.
+    /// At an enclosure it is Cramer's rule as written, which encloses it. A
+    /// scalar that carries `T`'s value channel computes it through `T`'s own,
+    /// and its derivative or form is the plain formula's. There is no
+    /// default, as for [`Real::difference_dot`].
+    #[must_use]
+    fn meet_of_planes(normals: [[Self; 3]; 3], sides: [Self; 3]) -> [Self; 3];
 
     /// **The offset of the point `at + by` from the axis through `o`
     /// along `k`, and its standing off the cylinder of radius `r` about
@@ -3695,6 +3750,12 @@ impl Real for f64 {
             core::array::from_fn(|i| v[i] - u[i]),
         );
         plain_cross(sum, apart).map(|x| x * 0.5)
+    }
+
+    /// From the two planes at the widest angle, and along their line to the
+    /// third.
+    fn meet_of_planes(normals: [[Self; 3]; 3], sides: [Self; 3]) -> [Self; 3] {
+        meet_from_the_widest_pair(normals, sides)
     }
 
     /// The double-double reading where it already holds the belly

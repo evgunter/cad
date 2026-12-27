@@ -407,6 +407,20 @@ impl<T: Real> UnitVec3<T> {
         Vec3::new(x, y, z)
     }
 
+    /// **The vector that stands `sides[i]` along each of `normals`**: where
+    /// three planes meet, each at its side from one common origin. On each
+    /// plane to a few roundoffs of its own length and of the sides, at any
+    /// angle between them; poison where they share no one point.
+    ///
+    /// It is posed ([`Real::meet_of_planes`]): Cramer's rule leaves the
+    /// planes by a roundoff over the sine of two that are near parallel.
+    #[must_use]
+    pub fn meet(normals: [Self; 3], sides: [T; 3]) -> Vec3<T> {
+        let normals = normals.map(|Self(v)| [v.x, v.y, v.z]);
+        let [x, y, z] = T::meet_of_planes(normals, sides);
+        Vec3::new(x, y, z)
+    }
+
     /// **The direction along `v`**, a vector of any length over it
     /// ([`Real::unit_along`]), nothing decided. A `v` with no direction,
     /// zero or not finite, is poison. A construction that can decide its
@@ -786,6 +800,94 @@ mod tests {
                 "{moved:?} against {want:?}: {}",
                 test_utils::fuzz::replay()
             );
+        }
+    }
+
+    /// Three directions whose first two, or all three, lean off one line by
+    /// `least` to 1.
+    fn three_leaning(rng: &mut test_utils::fuzz::Rng, least: f64) -> [UnitVec3<f64>; 3] {
+        let mut unit = || {
+            let v = [0; 3].map(|_| rng.range(-1.0, 1.0));
+            UnitVec3::along(Vec3::new(v[0], v[1], v[2]))
+        };
+        let (u, off, third) = (unit(), unit(), unit());
+        let across = u.get().cross(off.get()).normalize();
+        let beside = u.get().cross(across);
+        let lean = rng.log_uniform(least, 1.0);
+        let second = UnitVec3::along(u.get() + across * lean);
+        match rng.below(3) {
+            0 => [u, second, third],
+            1 => [u, UnitVec3::along(u.get() * -1.0 + across * lean), third],
+            _ => [u, second, UnitVec3::along(u.get() + beside * lean)],
+        }
+    }
+
+    /// **Where three planes meet is on all three, to sixteen roundoffs of its
+    /// distance and the sides, however near parallel they are**, against the
+    /// stored numbers in exact arithmetic, whichever plane is named first.
+    /// Red by Cramer's rule, which leaves them by a roundoff over the sine.
+    #[test]
+    fn three_planes_meet_on_all_three_however_near_parallel() {
+        use crate::test_support::exact;
+        let mut rng = test_utils::fuzz::start("three_planes_meet");
+        for _ in 0..test_utils::fuzz::scaled(20_000) {
+            let normals = three_leaning(&mut rng, 1e-12);
+            let sides = [0; 3].map(|_| rng.range(-1.0, 1.0));
+            for k in 0..3 {
+                let of = [0, 1, 2].map(|i| (i + k) % 3);
+                let at = UnitVec3::meet(of.map(|i| normals[i]), of.map(|i| sides[i]));
+                let allowed = 16.0 * crate::UNIT_ROUNDOFF * (at.norm() + 1.0);
+                let x = bits3(at).map(|x| exact(f64::from_bits(x)));
+                for (n, side) in normals.iter().zip(sides) {
+                    let n = bits3(n.get()).map(|x| exact(f64::from_bits(x)));
+                    let [a, b, c] = [0, 1, 2].map(|i| n[i].times(&x[i]));
+                    let off = a.plus(&b).plus(&c).minus(&exact(side));
+                    let (over, under) = (off.minus(&exact(allowed)), off.plus(&exact(allowed)));
+                    assert!(
+                        !over.sign().is_gt() && !under.sign().is_lt(),
+                        "{normals:?} at {sides:?}: {at:?}: {}",
+                        test_utils::fuzz::replay()
+                    );
+                }
+            }
+        }
+    }
+
+    /// **At a dual the meeting point is `f64`'s, and it moves as the planes
+    /// do**: `ṅ · x + n · ẋ = ṡ` for each.
+    #[test]
+    fn a_duals_three_planes_meet_where_they_move_to() {
+        use crate::Dual;
+        let mut rng = test_utils::fuzz::start("dual_three_planes_meet");
+        for _ in 0..test_utils::fuzz::scaled(2_000) {
+            let normals = three_leaning(&mut rng, 1e-2);
+            let [sides, moves] = [0; 2].map(|_| [0; 3].map(|_| rng.range(-1.0, 1.0)));
+            let turns = normals.map(|n| {
+                let by = [0; 3].map(|_| rng.range(-1.0, 1.0));
+                n.get().cross(Vec3::new(by[0], by[1], by[2]))
+            });
+            let at = UnitVec3::meet(
+                [0, 1, 2].map(|i| {
+                    let (n, by) = (normals[i].get(), turns[i]);
+                    UnitVec3(Vec3::new(
+                        Dual::<f64>::new(n.x, by.x),
+                        Dual::new(n.y, by.y),
+                        Dual::new(n.z, by.z),
+                    ))
+                }),
+                [0, 1, 2].map(|i| Dual::new(sides[i], moves[i])),
+            );
+            let value = Vec3::new(at.x.value, at.y.value, at.z.value);
+            assert_eq!(bits3(value), bits3(UnitVec3::meet(normals, sides)));
+            let moved = Vec3::new(at.x.deriv, at.y.deriv, at.z.deriv);
+            for i in 0..3 {
+                let off = turns[i].dot(value) + normals[i].get().dot(moved) - moves[i];
+                assert!(
+                    off.abs() < 1e-6 * (1.0 + moved.norm() * 1e-2),
+                    "{normals:?}: {off:e} at {moved:?}: {}",
+                    test_utils::fuzz::replay()
+                );
+            }
         }
     }
 

@@ -5630,6 +5630,10 @@ impl Real for Probe {
         f64::cross_of_units(u.map(|x| x.0), v.map(|x| x.0)).map(Self)
     }
 
+    fn meet_of_planes(normals: [[Self; 3]; 3], sides: [Self; 3]) -> [Self; 3] {
+        f64::meet_of_planes(normals.map(|n| n.map(|x| x.0)), sides.map(|x| x.0)).map(Self)
+    }
+
     fn axis_foot(
         at: [Self; 3],
         by: [Self; 3],

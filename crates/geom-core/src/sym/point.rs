@@ -692,7 +692,7 @@ mod tests {
             fn(S, S) -> S,
             fn(Interval, Interval) -> Interval,
         );
-        let rows: [Row; 34] = [
+        let rows: [Row; 35] = [
             ("tau", r::tau, r::tau),
             ("sin_of_a_twelfth", r::sin_of_a_twelfth, r::sin_of_a_twelfth),
             ("difference_dot", r::difference_dot, r::difference_dot),
@@ -706,6 +706,11 @@ mod tests {
                 "cross_of_units",
                 r::read_cross_of_units,
                 r::read_cross_of_units,
+            ),
+            (
+                "meet_of_planes",
+                r::read_meet_of_planes,
+                r::read_meet_of_planes,
             ),
             ("lit", |_, _| lit(0.3), |_, _| Interval::from_f64(0.3)),
             ("pi", |_, _| S::pi(), |_, _| Interval::pi()),
