@@ -921,6 +921,34 @@ pub(crate) fn into_corner_errors<T: geom::StoresFoot>(
                         },
                     ),
                     Some(Err(cause)) => {
+                        // MEASUREMENT ONLY: what the refused edge is.
+                        {
+                            let carrier = body
+                                .edge(d.edge)
+                                .and_then(|v| v.certified().map(|c| format!("{:?}", c.carrier())))
+                                .unwrap_or_default();
+                            let carrier: String = carrier.chars().take(160).collect();
+                            let k = d.bend.dot(read.normal)
+                                - read.bend.section(d.dir, read.normal).unwrap_or(T::zero());
+                            let mate = crate::validate::mate(body, d.he);
+                            let own = |he: Option<HalfEdgeKey>| {
+                                he.and_then(|h| body.face_of_half_edge(h)).map(|g| {
+                                    let same = format!("{:?}", body.face_surface(g))
+                                        == format!("{:?}", body.face_surface(face));
+                                    format!("{g:?} same_surface_as_F={same}")
+                                })
+                            };
+                            eprintln!(
+                                "MEASURE into_corner: vertex {vertex:?} edge {:?} face {face:?} cause {cause:?} k {k:?} bend {:?} section {:?} extent {:?} reach {:?} faces [{:?}, {:?}] carrier {carrier}",
+                                d.edge,
+                                d.bend.dot(read.normal),
+                                read.bend.section(d.dir, read.normal),
+                                d.extent.length(),
+                                d.reach.length(),
+                                own(Some(d.he)),
+                                own(mate),
+                            );
+                        }
                         errors.push(crate::ValidationError::EdgeIntoCornerUnparted {
                             vertex,
                             edge: d.edge,
