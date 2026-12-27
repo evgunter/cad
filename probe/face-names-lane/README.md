@@ -19,3 +19,5 @@ Crates with paths to a checkout at `/home/user/cad`; change them to yours.
 
 `probe/boxed.rs` drives the least document over ±1e-3 and ±1e-6 of one length: the step's foot,
 its outer end, the groove's place, the apex's height (`src/bin` of the ring lane's driver crate).
+
+`documents`: `h` trims two towers by two boxes as an assembly, a union, a list and in turn, and edits the far box under a fillet.
