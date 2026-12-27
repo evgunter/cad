@@ -599,7 +599,7 @@ fn a_round_spheroid_reads_as_its_sphere() {
                 {
                     let width = |x: Interval| x.hi() - x.lo();
                     assert!(
-                        width(got) <= 6.0 * width(want) + 64.0 * ulp,
+                        width(got) <= 4.0 * width(want) + 64.0 * ulp,
                         "{name}: {:e} wide against {:e}",
                         width(got),
                         width(want)

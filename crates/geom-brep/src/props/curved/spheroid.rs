@@ -14,10 +14,11 @@
 //! - **Its area is its sphere face's times the whole surface's mean
 //!   stretch, less a sum over its edges** ([`OnSphere::over_the_poles`]):
 //!   a parallel adds a closed form and a meridian nothing, over every
-//!   loop alike, and no pole is a case. Where the face is an iso
+//!   loop and every join that closes it alike, and no pole is a case. Where the face is an iso
 //!   rectangle its `u`-width is one at every latitude it spans, so the
 //!   area is its sphere face's times the mean over its own two latitudes
-//!   ([`mean_stretch`]), which keeps a narrow band's digits.
+//!   ([`mean_stretch`]), which keeps a narrow band's digits. An enclosure
+//!   there is where the two readings meet.
 //!
 //! **Which faces.** Those of any loops whose edges are plane sections. The
 //! closed form reads parallels and meridians. A face with any other is read
@@ -41,10 +42,11 @@
 //! (`work/nearpoint/a-small-face-of-a-spheroid-rounds-its-offset-at-the-radius.md`).
 
 mod aslant;
+mod carried;
 
 pub use aslant::{reads_by_quadrature, spheroid_face_rounds};
 
-use geom::{Circle, Curve3, SpheroidRadii};
+use geom::{Curve3, SpheroidRadii};
 use geom_core::{Band, Decide, Lever, Margin, Point3, Real, Sign, Size, UnitVec3, Vec3};
 
 use super::{
@@ -53,7 +55,10 @@ use super::{
     region_width_side, require_on_loop, require_rim_incidence, require_zero, sphere_boundary,
     sphere_loop_side, sphere_loops, sphere_one_chart_branch, sphere_region,
 };
-use crate::props::{FaceContribution, LoopEdge, PropsCheck, PropsError, loops_anchor};
+use crate::props::{
+    FaceContribution, LoopEdge, PropsCheck, PropsError, loops_anchor, state_vertex_points,
+};
+use carried::{Carried, Round};
 use geom_core::NonzeroSign;
 
 /// The refusal of a spheroid face that no closed form here reads.
@@ -151,9 +156,8 @@ impl<T: Decide> Stretch<T> {
         p + self.moves(p - self.center)
     }
 
-    /// **`e` carried back**: a parallel or a meridian, whose image is a
-    /// circle of the sphere at the same parameter, with its vertices'
-    /// stored points. Its incidence is decided in the spheroid's own
+    /// **`e` carried back**: a parallel or a meridian, read as a circle of
+    /// the sphere at the same parameter ([`carried`]). Its incidence is decided in the spheroid's own
     /// metres.
     ///
     /// # Errors
@@ -163,9 +167,9 @@ impl<T: Decide> Stretch<T> {
     /// parallel of the spheroid; [`PropsError::Escalated`] in the band.
     #[expect(
         clippy::disallowed_methods,
-        reason = "a conic's centre frame, whose image is the carried circle's: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+        reason = "a conic's centre frame, whose place the band decides: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
     )]
-    fn edge(self, e: &LoopEdge<T>, band: Band) -> Result<LoopEdge<T>, PropsError> {
+    fn edge(self, e: &LoopEdge<T>, band: Band) -> Result<Carried<T>, PropsError> {
         let other = PropsError::NotIsoRectangle {
             what: "a spheroid's edge that is no circle and no ellipse on a parallel or a meridian",
         };
@@ -182,7 +186,8 @@ impl<T: Decide> Stretch<T> {
             band,
             PropsCheck::Inventory,
         )?;
-        let circle = if round == Sign::Zero {
+        let meridian = round == Sign::Zero;
+        if meridian {
             // The section's extent along the axis and out from it, `c` and
             // `a` on a meridian; and `(c² − a²)·sin φ·cos φ` of one turned
             // by `φ`, whose points stand `(c − a)·φ` off at most.
@@ -206,12 +211,6 @@ impl<T: Decide> Stretch<T> {
                 band,
                 Premise::Inventory,
             )?;
-            Circle::new(
-                frame
-                    .turned_onto(self.back(first))
-                    .with_origin(self.point(frame.origin())),
-                self.radius,
-            )
         } else {
             let Curve3::Circle(circle) = e.carrier else {
                 return Err(other);
@@ -223,19 +222,34 @@ impl<T: Decide> Stretch<T> {
                 band,
                 Premise::OnSurface,
             )?;
-            circle.placed(|at| at.with_origin(self.point(at.origin())))
+        }
+        let image = self.image(conic);
+        // The stretch keeps the plane of either, and across the axis its
+        // directions too.
+        let read = match e.carrier {
+            Curve3::Circle(circle) if !meridian => {
+                let across = circle.radius() / radius;
+                Round::of(&image, frame.with_origin(self.center), across)
+            }
+            _ => Round::great(&image, frame.turned_onto(image.p).with_origin(self.center)),
         };
-        Ok(LoopEdge {
-            carrier: Curve3::Circle(circle),
-            vertices: e.vertices.as_ref().map(|v| v.moved(|p| self.point(p))),
-            ..e.clone()
-        })
+        // The area's sum reads a circle within the band of a parallel, or of
+        // a meridian, for that: it is that one turned about the centre, and
+        // moved along its axis.
+        let axis = read.frame.axis();
+        let astray = if meridian {
+            axis.dot(k).abs() + read.height.abs()
+        } else {
+            axis.cross(k).norm()
+        };
+        self.read_as(e, &read, astray)
     }
 
     /// A loop carried back ([`Self::edge`]), its closure decided in the
     /// spheroid's metres.
-    fn edges(self, edges: &[LoopEdge<T>], band: Band) -> Result<Vec<LoopEdge<T>>, PropsError> {
+    fn edges(self, edges: &[LoopEdge<T>], band: Band) -> Result<Vec<Carried<T>>, PropsError> {
         self.closed(edges, band)?;
+        let edges = with_vertices(edges);
         edges.iter().map(|e| self.edge(e, band)).collect()
     }
 
@@ -274,15 +288,41 @@ impl<T: Decide> Stretch<T> {
         held: &[Point3<T>],
         band: Band,
     ) -> Result<OnSphere<T>, PropsError> {
-        Ok(OnSphere {
-            by: self,
-            loops: loops
-                .iter()
-                .map(|edges| self.edges(edges, band))
-                .collect::<Result<_, _>>()?,
-            held: held.iter().map(|&p| self.held(p)).collect(),
-        })
+        let read: Result<Vec<_>, _> = loops.iter().map(|lp| self.edges(lp, band)).collect();
+        Ok(self.on_sphere(read?, held))
     }
+
+    /// The face whose loops the sphere reads as these.
+    fn on_sphere(self, loops: Vec<Vec<Carried<T>>>, held: &[Point3<T>]) -> OnSphere<T> {
+        let strips = loops
+            .iter()
+            .flatten()
+            .fold(T::zero(), |sum, e| sum + e.strip);
+        let edges = |lp: Vec<Carried<T>>| lp.into_iter().map(|e| e.edge).collect();
+        OnSphere {
+            by: self,
+            loops: loops.into_iter().map(edges).collect(),
+            held: held.iter().map(|&p| self.held(p)).collect(),
+            strips,
+        }
+    }
+}
+
+/// `edges` with their vertices' stored points stated: where a hand-built
+/// loop states none, each edge's own start, since its image's is another
+/// point where the edge stands off its spheroid.
+fn with_vertices<T: Decide>(edges: &[LoopEdge<T>]) -> Vec<LoopEdge<T>> {
+    if edges.iter().all(|e| e.vertex_points().is_some()) {
+        return edges.to_vec();
+    }
+    let tag = |i: usize| u32::try_from(i % edges.len()).unwrap_or(u32::MAX);
+    let tagged = edges.iter().enumerate().map(|(i, e)| LoopEdge {
+        start: tag(i),
+        end: tag(i + 1),
+        ..e.clone()
+    });
+    let starts = edges.iter().map(LoopEdge::traversal_start).collect();
+    state_vertex_points(tagged.collect(), starts).unwrap_or_else(|edges| edges)
 }
 
 /// The poles' latitudes, south first.
@@ -307,6 +347,19 @@ pub(super) struct OnSphere<T: Real> {
     by: Stretch<T>,
     loops: Vec<Vec<LoopEdge<T>>>,
     held: Vec<Point3<T>>,
+    /// The strips between its edges and what is read for them, over `a²`
+    /// ([`Stretch::slack`]).
+    strips: T,
+}
+
+/// The straight pieces that close a face's loops on the sphere
+/// ([`super::SphereLoop::gaps`]) in the spheroid's area
+/// ([`OnSphere::over_the_poles`]).
+struct Joins<T> {
+    /// `∫ω` along them, each in its traversal's direction.
+    sum: T,
+    /// Their length over `a`, at most.
+    length: T,
 }
 
 impl<T: Decide> OnSphere<T> {
@@ -378,16 +431,17 @@ impl<T: Decide> OnSphere<T> {
     /// sphere, being zero at both poles, and what `w − M` integrates to over
     /// the face is less its integral along the boundary. It is zero along a
     /// meridian, and along a parallel the turn times [`off_the_chord`]. So
-    /// the area is `M` times the sphere face's, less the parallels' sum, over
-    /// every loop alike.
+    /// the area is `M` times the sphere face's, less the sum over the
+    /// parallels and over the joins that close the loops, as the sphere's
+    /// own area closes them.
     fn over_the_poles(
         &self,
         b: &super::LinearBoundary<T, UnitLevel<T>>,
-        sphere_area: T,
+        region: &super::SphereRegion<T>,
         sense: crate::FaceSense,
     ) -> T {
         let ratio = self.by.ratio();
-        let whole = mean_to_the_pole(ratio, UnitLevel(T::zero(), T::one()));
+        let whole = whole_mean(ratio);
         let parallels = self
             .loops
             .iter()
@@ -395,20 +449,51 @@ impl<T: Decide> OnSphere<T> {
             .zip(&b.sides)
             .filter(|&(_, side)| *side == IsoFamily::V)
             .map(|(e, _)| e.t1 - e.t0);
-        let sum = parallels.zip(&b.rims).fold(T::zero(), |sum, (turn, rim)| {
+        let joins = self.joins(region).sum;
+        let sum = parallels.zip(&b.rims).fold(joins, |sum, (turn, rim)| {
             let turn = match rim.d_u_sign {
                 NonzeroSign::Positive => turn,
                 NonzeroSign::Negative => -turn,
             };
             sum + turn * off_the_chord(ratio, whole, rim.level)
         });
-        whole * sphere_area - self.by.radius.get().powi(2) * sense.signed(sum)
+        whole * region.area - self.by.radius.get().powi(2) * sense.signed(sum)
+    }
+
+    /// **The joins' share of the area's sum.** A join from `p` to `q` reads
+    /// the form at its middle, `G(s)·(r × (q − p))·k/|r|²` with `r` the
+    /// middle's offset from the centre ([`over_the_axis`]). The form's rate
+    /// over the sphere is at most `4·|κ − 1|`: `√(1 − s²)·(2|G| + |s·G′|)`,
+    /// where `|G| ≤ |κ − 1|` and `√(1 − s²)·|G′| ≤ 2·|κ − 1|`. So what is
+    /// left out is at most that times the join's length squared.
+    fn joins(&self, region: &super::SphereRegion<T>) -> Joins<T> {
+        let (k, a, ratio) = (self.by.axis.get(), self.by.radius.get(), self.by.ratio());
+        let whole = whole_mean(ratio);
+        let rate = T::from_f64(4.0) * (ratio - T::one()).abs();
+        let none = Joins {
+            sum: T::zero(),
+            length: T::zero(),
+        };
+        region.gaps.iter().fold(none, |joins, &(p, q)| {
+            let along = (q - p) / a;
+            let r = (p - self.by.center) / a + along * T::from_f64(0.5);
+            let square = r.norm_squared();
+            let sin = r.dot(k) / square.sqrt();
+            let cos_sq = r.cross(k).norm_squared() / square;
+            let long = along.norm_squared();
+            let read = over_the_axis(ratio, whole, sin, cos_sq) * r.cross(along).dot(k) / square;
+            Joins {
+                sum: joins.sum + read + (rate * long).left_out(),
+                length: joins.length + long.sqrt(),
+            }
+        })
     }
 
     /// **The face's two extreme latitudes, where it is an iso rectangle on
     /// the side its bit says**, and `None` where it is not. A rim whose
     /// interior is above it bounds the face from below, and one whose
     /// interior is below it from above.
+    ///
     /// The face is a rectangle where the first are all at one latitude
     /// `lo`, the second at one latitude `hi`, and no edge leaves `[lo,
     /// hi]`. With none of the first the face runs to the south pole, and
@@ -503,12 +588,13 @@ impl<T: Decide> OnSphere<T> {
         // at the mean of its sines, the element being convex in the sine
         // there, and whose boundary only shortens; a prolate one shrinks no
         // length. The mean is the middle one on a rectangle, and off it the
-        // normal's mean along the axis, which the loops' vector area is. The
+        // normal's mean along the axis, which the loops' vector area is, to
+        // a sign that the element does not read. The
         // width is not read off the area: at `Sym` that is a form too
         // long to decide where a box leaves the width open.
         let mean = match rectangle {
             Some([lo, hi]) => (lo.0 + hi.0) * T::from_f64(0.5),
-            None => sense.signed(region.vector_area.dot(by.axis.get())) / region.area,
+            None => region.vector_area.dot(by.axis.get()) / region.area,
         };
         let cos_sq = (T::one() - mean.powi(2)).max(T::zero());
         let shrunk = area_stretch_sq(by.ratio(), mean, cos_sq);
@@ -525,15 +611,21 @@ impl<T: Decide> OnSphere<T> {
         }
         let anchor = loops_anchor(loops).ok_or(PropsError::DegenerateFace)?;
         let vector_area = loops_vector_area(loops, anchor.lever)?;
-        let images = self.loops.iter().flatten();
-        let own = loops.iter().copied().flatten();
-        let strips = own
-            .zip(images)
-            .fold(T::zero(), |sum, (e, image)| sum + by.strip(e, image));
-        let slack = by.slack(strips);
+        let slack = by.slack(self.strips);
+        // Read at every scalar, though only one that meets uses it on a
+        // rectangle: it mints a name at a symbolic one.
+        let poles = self.over_the_poles(&b, &region, sense);
         let area = match rectangle {
-            Some([lo, hi]) => region.area * mean_stretch(by.ratio(), lo, hi),
-            None => self.over_the_poles(&b, region.area, sense),
+            Some([lo, hi]) => {
+                // A join moves a side of the rectangle over at most half a
+                // turn's length or a parallel's whole one, and the mean
+                // reads what that takes in at another latitude's element.
+                let aside = T::tau() * self.joins(&region).length;
+                let parts = (by.ratio() - T::one()).abs() * by.radius.get().powi(2);
+                let mean = mean_stretch(by.ratio(), lo, hi);
+                T::meet_readings(region.area * mean + (parts * aside).left_out(), || poles)
+            }
+            None => poles,
         };
         Ok(FaceContribution {
             flux: anchor.from(Point3::origin()).dot(vector_area)
@@ -544,20 +636,41 @@ impl<T: Decide> OnSphere<T> {
     }
 }
 
-/// The mean of the area element's stretch from `at` up to the north pole.
-fn mean_to_the_pole<T: Real>(ratio: T, at: UnitLevel<T>) -> T {
-    mean_stretch(ratio, at, UnitLevel(T::one(), T::zero()))
+/// The mean of the area element's stretch from the latitude of this sine
+/// and squared cosine up to the north pole. It reads no cosine, whose rate
+/// is not finite at a pole.
+pub(in crate::props) fn mean_to_the_pole<T: Real>(ratio: T, sin: T, cos_sq: T) -> T {
+    let one = T::one();
+    let rise = (one - sin).powi(2);
+    mean_of(
+        ratio,
+        [area_stretch_sq(ratio, sin, cos_sq), one],
+        rise,
+        sin,
+        rise + cos_sq,
+    )
 }
 
-/// `W(s) − M·s` at a latitude ([`OnSphere::over_the_poles`]), `whole` being
-/// `M`. It is odd in the sine, and `(1 − s)·(M − m)` north of the equator,
-/// `m` the mean of `w` from there to the pole: nothing near a pole is
-/// differenced but the two means.
+/// `M`, the mean of the area element's stretch over the whole surface.
+pub(in crate::props) fn whole_mean<T: Real>(ratio: T) -> T {
+    mean_to_the_pole(ratio, T::zero(), T::one())
+}
+
+/// **`G = (W(s) − M·s)/(1 − s²)`** at the latitude of this sine and squared
+/// cosine ([`OnSphere::over_the_poles`]), `whole` being `M`. It is `(M −
+/// m(s))/(1 + s)`, `m` the mean of `w` from there to the north pole, and odd,
+/// so `−G(−s)` too. Both are one smooth function of `s` over the whole
+/// sphere. Each is read on its own side of the equator, where nothing near
+/// a pole is differenced but the two means, and either has its slope there.
+fn over_the_axis<T: Real>(ratio: T, whole: T, sin: T, cos_sq: T) -> T {
+    let north = |s: T| (whole - mean_to_the_pole(ratio, s, cos_sq)) / (T::one() + s);
+    sin.select_le_zero(-north(-sin), north(sin))
+}
+
+/// `W(s) − M·s` at a latitude ([`over_the_axis`]).
 fn off_the_chord<T: Real>(ratio: T, whole: T, at: UnitLevel<T>) -> T {
-    let up = at.0.select_le_zero(-T::one(), T::one());
-    let sin = at.0.abs();
-    let rise = at.1.powi(2) / (T::one() + sin);
-    up * rise * (whole - mean_to_the_pole(ratio, UnitLevel(sin, at.1)))
+    let cos_sq = at.1.powi(2);
+    cos_sq * over_the_axis(ratio, whole, at.0, cos_sq)
 }
 
 /// The square of a spheroid's area element over its sphere's, `w² = κ²·cos²v
@@ -576,11 +689,6 @@ const HALVINGS: usize = 10;
 /// and three products, for the same remainder.
 // work-bound: unspendable — every term is summed, and the result's bits are this many terms'
 const TERMS: u16 = 5;
-
-/// [`mean_stretch`] between two latitudes, each its sine and its cosine.
-pub(in crate::props) fn mean_between<T: Real>(ratio: T, lo: (T, T), hi: (T, T)) -> T {
-    mean_stretch(ratio, UnitLevel(lo.0, lo.1), UnitLevel(hi.0, hi.1))
-}
 
 /// **The mean over an iso rectangle of a spheroid's area element over its
 /// sphere's**, for `ratio = c/a` and the rectangle's two latitudes.
@@ -611,19 +719,28 @@ pub(in crate::props) fn mean_between<T: Real>(ratio: T, lo: (T, T), hi: (T, T)) 
 /// roots and rational steps are taken, so every scalar that encloses
 /// encloses it.
 fn mean_stretch<T: Real>(ratio: T, lo: UnitLevel<T>, hi: UnitLevel<T>) -> T {
-    let (one, two) = (T::one(), T::from_f64(2.0));
     let square = |l: UnitLevel<T>| area_stretch_sq(ratio, l.0, l.1.powi(2));
-    let (sq0, sq1) = (square(lo), square(hi));
+    let rise = (hi.0 - lo.0).powi(2);
+    mean_of(
+        ratio,
+        [square(lo), square(hi)],
+        rise,
+        ratio.powi(2) * lo.1 * hi.1 + lo.0 * hi.0,
+        rise + (hi.1 - lo.1).powi(2),
+    )
+}
+
+/// [`mean_stretch`] from its two latitudes' `w²`, the square of their sines'
+/// difference, the product `dot` of the two points `p = (κ cos v, s)` of
+/// length `w`, and the squared `chord` between the latitudes.
+fn mean_of<T: Real>(ratio: T, [sq0, sq1]: [T; 2], rise: T, dot: T, chord: T) -> T {
+    let (one, two) = (T::one(), T::from_f64(2.0));
     let (w0, w1) = (sq0.sqrt(), sq1.sqrt());
     let sum_sq = (w0 + w1).powi(2);
-    let rise = (hi.0 - lo.0).powi(2);
     let x = (one - ratio) * (one + ratio) * rise / sum_sq;
-    // `(1 − x)·M²`, as two terms that are never negative: `2(w₀w₁ + p₀·p₁)`
-    // for the two points `p = (κ cos v, s)` of length `w`, and `κ²` times
-    // the squared chord between the latitudes.
-    let dot = ratio.powi(2) * lo.1 * hi.1 + lo.0 * hi.0;
-    let rest =
-        two * (w0 * w1 + dot).max(T::zero()) + ratio.powi(2) * (rise + (hi.1 - lo.1).powi(2));
+    // `(1 − x)·M²`, as two terms that are never negative: `2(w₀w₁ + p₀·p₁)`,
+    // and `κ²` times the squared chord.
+    let rest = two * (w0 * w1 + dot).max(T::zero()) + ratio.powi(2) * chord;
     let mut root = (rest / sum_sq).sqrt();
     // `B = at + by·B(x)` at each step's own `x`.
     let (mut at, mut by) = (T::zero(), one);

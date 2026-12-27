@@ -1006,9 +1006,10 @@ fn spheroid_face<T: Decide + geom_core::CertifiedBounds>(
         .first()
         .and_then(|(_, halves)| halves.first())
         .and_then(|&half| body.face_of_half_edge(half));
-    let held = face
-        .and_then(|face| super::face_tips(body.proven_face(face)).ok())
-        .ok_or(torn)?;
+    let held =
+        super::face_tips(body.proven_face(face.ok_or(torn)?)).map_err(|_| PropsError::Defect {
+            what: "a measured spheroid face whose chart tips are refused, which its walk read",
+        })?;
     let iv = Interval::from_certified;
     let held: Vec<_> = held
         .iter()
