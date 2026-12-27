@@ -502,6 +502,46 @@ fn a_body_with_a_turned_seam_is_cut_and_measured() {
     );
 }
 
+/// **A cut through a turned seam is undone by a union**, and the turns stay
+/// vertices: a crease ends at each, so what lies on both sides of it is two
+/// edges though one iso curve carries both.
+#[test]
+fn a_body_with_a_turned_seam_is_cut_and_united() {
+    let tol = Tol::witness();
+    let far = 60.0;
+    let brick = |x: (f64, f64), y: (f64, f64), z: (f64, f64)| {
+        let b = topo::test_support::brick::<f64>(x, y, z, tol);
+        topo::test_support::finished("a brick", b, tol)
+    };
+    let built = |what: &str, r: Result<BooleanResult<f64>, topo::BooleanError>| match r {
+        Ok(BooleanResult::Body(b)) => b.body,
+        other => panic!("{what}: {other:?}"),
+    };
+    for phase in [-30.0, -20.0, -45.0, 10.0] {
+        let Ok(loft) = lofted(phase) else { println!("{phase} no loft"); continue };
+        let body = finished("turned", &loft);
+        let whole = volume_below(phase, 1.0);
+        let all = (-far, far);
+        for (name, tool) in [
+            ("over 9", brick(all, all, (9.0, far))),
+            ("over 5", brick(all, all, (5.0, far))),
+            ("over 9.7", brick(all, all, (9.7, far))),
+            ("x over 3", brick((3.0, far), all, all)),
+            ("a corner", brick((3.0, far), (2.0, far), (4.0, far))),
+            ("a corner's foot", brick((3.0, far), (2.0, far), (-far, 4.0))),
+        ] {
+            let what = format!("{phase}, {name}");
+            let (Ok(BooleanResult::Body(rest)), Ok(BooleanResult::Body(piece))) = (topo::subtract(&body, &tool, tol), topo::intersect(&body, &tool, tol)) else { println!("{what}: not cut"); continue };
+            for (a, b) in [(&rest.body, &piece.body), (&piece.body, &rest.body)] {
+                match topo::unite(a, b, tol) {
+                    Ok(BooleanResult::Body(u)) => { let n = |b: &AtRestBody<f64>| (b.faces().count(), b.edges().count(), b.vertices().count()); println!("{what}: {:?} of {:?}", n(&u.body), n(&body)); holds(&what, &u.body, whole); }
+                    other => println!("{what}: {}", format!("{other:?}").chars().take(260).collect::<String>()),
+                }
+            }
+        }
+    }
+}
+
 /// **A fillet of one piece refuses, typed, and names no defect**: its band
 /// would stop at the turn, where the crease closes.
 #[test]

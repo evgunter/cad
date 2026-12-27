@@ -1074,7 +1074,7 @@ fn joinable<T: crate::props::AtRestPolicy>(
             // answers whatever the other's margin.
             let touch = [(e1, locus), (e2, kept_locus)].map(|(edge, stated)| {
                 if stated == Locus::Row {
-                    touches_throughout(body, edge, band)
+                    crate::edge_wedge::touches_throughout(body, edge, band)
                 } else {
                     Ok(true)
                 }
@@ -1108,26 +1108,6 @@ fn joinable<T: crate::props::AtRestPolicy>(
         join(false, None, None)
     } else {
         Ok(None)
-    }
-}
-
-/// **Whether `edge`'s two faces touch along all of it**, by the fold of its
-/// wedge ([`crate::edge_wedge::edge_wedge_fold_class`]): `false` where any of
-/// it is a crease, and where the wedge is not read.
-///
-/// # Errors
-///
-/// The wedge's margin in the band.
-fn touches_throughout<T: crate::props::AtRestPolicy>(
-    body: &Body<T>,
-    edge: EdgeKey,
-    band: Band,
-) -> Result<bool, Indeterminate> {
-    use geom_brep::WedgeClass as C;
-    match crate::edge_wedge::edge_wedge_fold_class(body, edge, band) {
-        Some(C::Seam { .. } | C::End { .. } | C::Lamina) => Ok(true),
-        Some(C::Crease | C::Mixed(_)) | None => Ok(false),
-        Some(C::InBand(escalation)) => Err(escalation.diag()),
     }
 }
 
