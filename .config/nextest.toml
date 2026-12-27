@@ -4970,7 +4970,7 @@ failure-output = "immediate-final"
 #   25 s  sweep::all a_seam_that_turns_is_two_edges::a_seam_parted_as_flat_is_on_no_crossed_body
 #   2.3 s  sweep::all a_seam_that_turns_is_two_edges::a_fold_and_a_pinch_refuse_and_offer_a_match_that_builds
 #   100 s  sweep::all a_seam_that_turns_is_two_edges::a_body_with_a_turned_seam_is_cut_and_measured
-#   45.1 s  sweep::all a_seam_that_turns_is_two_edges::a_body_with_a_turned_seam_is_cut_and_united (hosted)
+#   36 s  sweep::all a_seam_that_turns_is_two_edges::a_body_with_a_turned_seam_is_cut_and_united (this box, dev)
 #   1.5 s  sweep::all a_seam_that_turns_is_two_edges::a_fillet_of_one_piece_of_a_turned_seam_refuses_typed
 #   7.0 s  sweep::all a_seam_that_turns_is_two_edges::an_interior_sections_sides_turn_between_the_slabs
 #   7.0 s  sweep::all a_seam_that_turns_is_two_edges::a_seam_that_turns_twice_is_three_edges
