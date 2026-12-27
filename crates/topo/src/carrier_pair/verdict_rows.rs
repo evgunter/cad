@@ -8,15 +8,15 @@ use geom_core::{Band, Point3, RigidMotion, Tol, UnitVec3, Vec3};
 
 use crate::Seat;
 use crate::body::Body;
-use crate::boolean::{PairVerdict, SameCarrier, carrier_pair_decided};
+use crate::carrier_pair::{PairVerdict, SameCarrier, carrier_pair_decided};
 use crate::entity::FaceKey;
 use crate::test_support_fixtures::{brick, face_facing};
 
-fn tol() -> Tol {
+pub(crate) fn tol() -> Tol {
     Tol::witness()
 }
 
-fn band() -> Band {
+pub(crate) fn band() -> Band {
     Band::linear(tol()).unwrap()
 }
 
@@ -64,7 +64,7 @@ fn a_verdict_is_a_use_only_on_the_faces_it_read_and_the_records_they_wear() {
         [vec![top], vec![bottom]],
         "the verdict holds the two faces read over"
     );
-    let ball = crate::boolean::carrier_pair::pair_extent(&lower, top, &upper, bottom, band())
+    let ball = crate::carrier_pair::pair_extent(&lower, top, &upper, bottom, band())
         .unwrap()
         .reach;
     let region = verdict.region();
@@ -188,7 +188,7 @@ fn a_verdict_is_no_use_on_an_unread_face_that_wears_the_record_read() {
 #[test]
 fn a_given_glues_use_is_none_on_a_face_that_does_not_resolve() {
     let (lower, top, upper, bottom) = stacked();
-    let given = crate::boolean::OneCarrierGlue::<f64>::given(false);
+    let given = crate::carrier_pair::OneCarrierGlue::<f64>::given(false);
     let used = given.unread_use_on((&lower, top), (&upper, bottom));
     assert!(
         matches!(used, Some(u) if u.faces == [top, bottom] && !u.aligned()),
@@ -210,7 +210,7 @@ fn a_given_glues_use_is_none_on_a_face_that_does_not_resolve() {
         None,
         "no use where the second seat's face does not resolve"
     );
-    let read = crate::boolean::OneCarrierGlue::read(verdict_of(&lower, top, &upper, bottom));
+    let read = crate::carrier_pair::OneCarrierGlue::read(verdict_of(&lower, top, &upper, bottom));
     assert_eq!(
         read.unread_use_on((&lower, top), (&upper, bottom)),
         None,
@@ -364,7 +364,7 @@ fn every_one_the_door_reads_holds_every_sampled_face_point_in_band() {
             .unwrap()
             .compose(RigidMotion::rotation(up, spin).unwrap())
             .unwrap();
-        let read = crate::boolean::seated_pair_decided(
+        let read = crate::carrier_pair::seated_pair_decided(
             (Seat::own(&a.body), a.top_face),
             (Seat::at(&b.body, m), fb),
             band,
@@ -477,7 +477,7 @@ fn a_disc_rim_off_the_other_plane_is_not_one_at_the_door() {
             n2.dot(x - o2).abs()
         })
         .fold(0.0, f64::max);
-    let read = crate::boolean::seated_pair_decided(
+    let read = crate::carrier_pair::seated_pair_decided(
         (Seat::own(&a), disc),
         (Seat::at(&sq.body, m), sq.top_face),
         band,
@@ -547,7 +547,7 @@ fn glue_read(
     (a, fa): (&Body<f64>, FaceKey),
     (b, fb): (&Body<f64>, FaceKey),
     moved: FaceKey,
-) -> Result<Result<PairVerdict<f64>, geom_brep::CarrierEqError>, crate::boolean::PairUnread> {
+) -> Result<Result<PairVerdict<f64>, geom_brep::CarrierEqError>, crate::carrier_pair::PairUnread> {
     let moved = std::collections::BTreeSet::from([moved]);
     super::read(
         (Seat::own(a), fa),
@@ -595,7 +595,10 @@ fn a_moved_curved_face_off_the_pair_is_read_over_its_cover() {
 
 /// A Bézier patch over the unit square of degree `p` each way, its heights
 /// `z(i, j)`.
-fn over_the_square(p: usize, z: impl Fn(usize, usize) -> f64) -> geom::NurbsSurface<f64> {
+pub(crate) fn over_the_square(
+    p: usize,
+    z: impl Fn(usize, usize) -> f64,
+) -> geom::NurbsSurface<f64> {
     let kv = || {
         let k = [vec![0.0; p + 1], vec![1.0; p + 1]].concat();
         geom_core::spline::KnotVector::clamped(k, p).unwrap()
@@ -610,7 +613,7 @@ fn over_the_square(p: usize, z: impl Fn(usize, usize) -> f64) -> geom::NurbsSurf
 }
 
 /// `z = c·x(1−x)·y(1−y)`: zero on the square's whole boundary.
-fn cap(c: f64) -> geom::NurbsSurface<f64> {
+pub(crate) fn cap(c: f64) -> geom::NurbsSurface<f64> {
     over_the_square(2, |i, j| if (i, j) == (1, 1) { c / 4.0 } else { 0.0 })
 }
 
@@ -627,7 +630,7 @@ fn saddle(c: f64) -> geom::NurbsSurface<f64> {
 /// The closed body of two faces that share their whole boundary, the
 /// chart rectangle `uv` of both patches: `top` facing up, and `bottom`
 /// facing down.
-fn two_patches(
+pub(crate) fn two_patches(
     top: &geom::NurbsSurface<f64>,
     bottom: &geom::NurbsSurface<f64>,
     uv: [(f64, f64); 2],
@@ -671,25 +674,6 @@ fn two_spline_faces_on_one_boundary_are_parted_inside() {
     }
 }
 
-/// **A spline cap closed by a flat spline stands**: tier 3, the boolean's gate
-/// and the merge each pass it as two faces. Red where any refuses the pair whose
-/// boundary lies on both patches.
-#[test]
-fn a_spline_cap_on_a_flat_spline_is_no_merge() {
-    let b = band();
-    let (mut body, _) = two_patches(&cap(0.1), &over_the_square(1, |_, _| 0.0), [(0.0, 1.0); 2]);
-    let found = crate::validate::mergeable_at_rest_errors(&body, b, tol());
-    assert_eq!(found, [], "tier 3");
-    let operand = crate::boolean::Operand::A;
-    let gate = crate::boolean::reduce::gate_maximal_faces(&body, operand, b, tol());
-    assert!(gate.is_ok(), "the gate: {gate:?}");
-    let merged = body.merge_coplanar_faces(tol());
-    assert!(
-        matches!(&merged, Ok(out) if out.groups.is_empty()),
-        "the merge: {merged:?}"
-    );
-}
-
 /// **Only a face's own points part it.** Two patches of two spans agree
 /// over the first and part in the second. Two faces inside the first span
 /// have no point off the other's patch, and stay undecided. Red where a point of the patch outside the face is asked.
@@ -710,116 +694,6 @@ fn a_point_of_the_patch_outside_the_face_parts_nothing() {
     assert!(
         matches!(read, Ok(Ok(PairVerdict::NetsUndecided(_)))),
         "{read:?}"
-    );
-}
-
-/// **A hole hides what its face's patch does in it.** A holed face on a
-/// flat patch raised a thousand bands inside the hole alone, a whole flat
-/// face under it on another net, and a dome in the hole. The first two
-/// agree over both faces and share their outer boundary, on nets with no
-/// common basis: undecided at the door, and refused so by tier 3, the
-/// boolean's gate and the merge. Red where a point of the patch inside the
-/// hole is asked, since the raised part stands off the whole face, which
-/// covers it, and that face off the raised part.
-#[test]
-fn a_patch_raised_in_its_faces_hole_parts_nothing() {
-    use crate::merge_faces::MergeCoplanarError as Merge;
-    use crate::spline_region::rows::{holed_sheet, rect};
-    use geom_core::spline::KnotVector;
-    let b = band();
-    let raise = 1e3 * b.zero();
-    let kv = || KnotVector::clamped(vec![0.0, 0.0, 0.25, 0.5, 0.75, 1.0, 1.0], 1).unwrap();
-    let control = (0..25)
-        .map(|k| {
-            let z = if k == 12 { raise } else { 0.0 };
-            Point3::new(f64::from(k / 5) * 0.25, f64::from(k % 5) * 0.25, z)
-        })
-        .collect();
-    let raised = geom::NurbsSurface::new(kv(), kv(), control, vec![1.0; 25]).unwrap();
-    // From the corner beside the outer one its strut leaves, so that the
-    // strut runs on the flat part.
-    let hole = [(0.8, 0.8), (0.2, 0.8), (0.2, 0.2), (0.8, 0.2)];
-    let (mut body, up) = holed_sheet(&raised, &rect((0.0, 1.0), (0.0, 1.0)), &[&hole]);
-    assert_eq!(
-        body.faces().count(),
-        3,
-        "the holed face, its back, its plug"
-    );
-    assert_eq!(body.get_face(up).unwrap().rings.len(), 1, "one hole");
-
-    // The back meets the holed face at its outer corners, the plug at the
-    // hole's.
-    let corner = Point3::new(0.0, 0.0, 0.0);
-    let at_corner = |f: FaceKey| {
-        let mut ends = super::super::face_witnesses(&body, f).into_iter().flatten();
-        ends.any(|p| (p - corner).norm() < 1e-3)
-    };
-    let others: Vec<_> = body.faces().map(|(f, _)| f).filter(|&f| f != up).collect();
-    let (backs, plugs): (Vec<_>, Vec<_>) = others.into_iter().partition(|&f| at_corner(f));
-    let ([down], [plug]) = (&backs[..], &plugs[..]) else {
-        panic!("one of each: {backs:?}, {plugs:?}");
-    };
-    let (down, plug) = (*down, *plug);
-    let dome = {
-        let kv = || KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
-        let control = (0..9)
-            .map(|k| {
-                let z = if k == 4 { 0.1 } else { 0.0 };
-                Point3::new(
-                    0.2 + 0.3 * f64::from(k / 3),
-                    0.2 + 0.3 * f64::from(k % 3),
-                    z,
-                )
-            })
-            .collect();
-        geom::NurbsSurface::new(kv(), kv(), control, vec![1.0; 9]).unwrap()
-    };
-    for (face, net, sense) in [
-        (
-            down,
-            over_the_square(1, |_, _| 0.0),
-            geom_brep::FaceSense::AGAINST,
-        ),
-        (plug, dome, geom_brep::FaceSense::ALONG),
-    ] {
-        let surface = geom::Surface::Nurbs(std::sync::Arc::new(net));
-        let new = crate::euler::FaceSurface::New { surface, sense };
-        body.set_face_surface_unvouched_for_tests(face, new)
-            .unwrap();
-    }
-    crate::pcurves::mint_pcurves(&mut body, tol()).unwrap();
-
-    let read = carrier_pair_decided(&body, up, &body, down, b);
-    assert!(
-        matches!(
-            read,
-            Ok(Ok(PairVerdict::NetsUndecided(
-                geom_brep::one_net::NetsUndecided::NoBasis
-            )))
-        ),
-        "the door: {read:?}"
-    );
-    let undecided = |refusal: &Merge| {
-        matches!(refusal, Merge::NeighbourNetsUndecided { faces, .. }
-            if *faces == [up, down] || *faces == [down, up])
-    };
-    let found = crate::validate::mergeable_at_rest_errors(&body, b, tol());
-    assert!(
-        found.len() == 4
-            && found.iter().all(|e| matches!(e,
-                crate::ValidationError::MergeUndecidedAtRest { refusal, .. } if undecided(refusal))),
-        "tier 3, at each outer edge: {found:?}"
-    );
-    let operand = crate::boolean::Operand::A;
-    let gate = crate::boolean::reduce::gate_maximal_faces(&body, operand, b, tol());
-    assert!(
-        matches!(&gate, Err(crate::boolean::BooleanError::Merge(r)) if undecided(r.error())),
-        "the gate: {gate:?}"
-    );
-    let merged = body.merge_coplanar_faces(tol());
-    assert!(
-        matches!(&merged, Err(refusal) if undecided(refusal)),
-        "the merge: {merged:?}"
     );
 }
 
