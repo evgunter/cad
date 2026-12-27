@@ -138,17 +138,21 @@ fn a_press_fit_in_an_extruded_bore_certifies_over_the_radius_its_parts_share() {
     certifies_in_one_leaf(&r.doc);
 }
 
-/// **A pin that slides across a wider bore leaves no ray open on the way**,
-/// a tenth of a millimetre either way, its radius half a millimetre under the
-/// bore's. At the nominal a ray from the pin's own seam runs on the line of the
-/// bore's, past its end, and at every other member beside that line. All of
-/// them read clear of it, some by the line and some by the end, and have one
-/// record, as a box that holds no nominal has. So the box that holds it leaves
-/// nothing of the line. Red where it leaves the distance from it. (*Not yet*:
-/// that box leaves two other questions open, so the document refuses there:
-/// `work/boxfinish/a-pin-that-slides-across-a-round-bore-leaves-its-axis-offset-and-its-half-walls-undecided`.)
+/// **A pin that slides across a wider bore certifies in one leaf**, a tenth of
+/// a millimetre either way, its radius half a millimetre under the bore's, and
+/// every member has one record. The nominal is the odd one of them:
+///
+/// - The two axes are one there, so they propose no direction to read the two
+///   walls along, and at every other member they do. Two half walls that face
+///   away from each other part along the slide on one side of it alone. The gap
+///   in depth clears every pair throughout. Red where a direction left
+///   undecided stays beside the depth that clears.
+/// - A ray from the pin's own seam runs on the line of the bore's there, past
+///   its end, and at every other member beside that line. All read clear of it,
+///   some by the line and some by the end. Red where the distance from the line
+///   is left open.
 #[test]
-fn a_pin_that_slides_across_a_wider_bore_leaves_no_ray_open() {
+fn a_pin_that_slides_across_a_wider_bore_certifies_in_one_leaf() {
     let mut r = Recorder::new();
     let aside = VarName::from_static("aside");
     boxed(&mut r, &aside, Dimension::Length, 0.0, 1e-4);
@@ -168,15 +172,14 @@ fn a_pin_that_slides_across_a_wider_bore_leaves_no_ray_open() {
             let cancel = CancelToken::new();
             let ev: Evaluation<Sym<Interval>> =
                 evaluate(&r.doc, None, &cancel, &opts, Tol::witness()).expect("evaluates");
-            let (mut said, mut open) = (Vec::new(), 0);
+            let (mut said, mut open) = (Vec::new(), Vec::new());
             for id in r.doc.ids() {
                 assert!(ev.value(id).is_some(), "{id:?} over {lo:e} to {hi:e}");
                 let stand = ev.stand(id).expect("every node stands");
                 let of = |v: &geom_core::k_stats::Verdict| (v.predicate, v.sign, v.role);
                 said.extend(stand.verdicts().iter().map(of));
-                let ray = geom::CarrierRead::Clear.erased();
                 let left = stand.escalations().iter();
-                open += left.filter(|e| e.source.predicate == ray).count();
+                open.extend(left.map(|e| e.source.predicate));
             }
             (said, open)
         };
@@ -190,5 +193,7 @@ fn a_pin_that_slides_across_a_wider_bore_leaves_no_ray_open() {
     for (lo, hi) in [(-1e-4, -1e-4), (1e-4, 1e-4), (5e-5, 1e-4)] {
         assert_eq!(over(lo, hi), nominal, "aside by {lo:e} to {hi:e}");
     }
-    assert_eq!((nominal.1, over(-1e-4, 1e-4).1), (0, 0), "rays left open");
+    assert_eq!(nominal.1, [], "the nominal");
+    assert_eq!(over(-1e-4, 1e-4), nominal, "over the slide");
+    certifies_in_one_leaf(&r.doc);
 }
