@@ -1,0 +1,49 @@
+# mutants (Y5_MUT), suites: A geom-brep lib, B geom-brep integration, C topo lib, D sweep
+mutant 7: SURVIVED (C D)
+mutant 8: SURVIVED (C D)
+mutant 9: SURVIVED (C D)
+mutant 19: SURVIVED (C D)
+mutant 10: SURVIVED (C D)
+mutant 16: SURVIVED (C D)
+mutant 1: CAUGHT by A: pcurve_cache::spheroid_lane_rows::the_envelope_covers_an_image_whose_data_are_off,test result: FAILED. 60 passed; 1 failed; 0 ignored; 0 measured; 3928 filtered out; finished in
+mutant 2: CAUGHT by A: pcurve_cache::spheroid_lane_rows::the_envelope_covers_an_image_whose_data_are_off,test result: FAILED. 60 passed; 1 failed; 0 ignored; 0 measured; 3928 filtered out; finished in
+mutant 3: SURVIVED (A)
+mutant 15: CAUGHT by A: curvature_arm::tests::a_spheroids_radius_beside_a_point_bounds_the_ones_near_it,test result: FAILED. 60 passed; 1 failed; 0 ignored; 0 measured; 3928 filtered out; finished in 
+mutant 4: SURVIVED (A C B)
+mutant 5: CAUGHT by B: a_conic_crosses_a_spheroid::a_circle_touches_a_spheroid_only_within_the_band,a_conic_crosses_a_spheroid::a_conics_crossings_are_the_sign_changes_of_the_form,test result: FAILED.
+mutant 12: SURVIVED (A C B)
+mutant 12: SURVIVED (D)
+mutant 3: SURVIVED (B D)
+mutant 4: SURVIVED (D)
+
+# probe summaries
+SUMMARY envelope: tried 30672, certified 7921, sampled past envelope 0, certified more than Kε off 0; tightest (0.9999988770647896, "(1.0, 0.01) kind 1 by 3ε span (0.0, 6.283185307179586): 6.38798626921451e-10/6.38799344251727e-10")
+SUMMARY on: tried 14720, read on 2135, on past Kε 0, in band or exact read off 2, exact not on 0
+SUMMARY on: the farthest carrier read on stands 0.986ε off; read on past 2ε: 0
+SUMMARY cross: tried 51166, read 38970 ([14038, 18230, 6284, 6, 412] by crossings), refused 12196, wrong 0
+SUMMARY side: asked 2100, read a side past Kε 0, exact refused 0
+IN-BAND-READ-OFF (0.01, 1.0) tilted true kind 0 by 12ε span (1.23835769818055, 1.2393576981805499): At([]) (stands 0.188ε off)
+IN-BAND-READ-OFF (10.0, 1.0) tilted true kind 2 by 12ε span (1.5816587967811941, 1.582658796781194): At([]) (stands 0.142ε off)
+
+# sweep probes: right / refused / other
+out-half-main.txt 1196 / 52 / 0
+out-y5_half_space_at_every_lean-needle.txt 204 / 84 / 0
+out-y5_half_space_at_every_lean-disc.txt 320 / 64 / 0
+out-y5_half_space_at_every_lean-mid.txt 372 / 28 / 0
+out-y5_second_and_third_cut.txt 36 / 0 / 0
+out-y5_brick_corner_and_edge_beside_the_wall.txt 132 / 300 / 0
+out-y5_bricks_near_a_pole_and_turned.txt 132 / 12 / 0
+out-y5_far_from_the_origin.txt 36 / 0 / 0
+out-y5_a_rim_against_a_spheroid.txt 24 / 102 / 0
+out-y5_half_space_at_every_lean-eps6.txt 190 / 2 / 0
+out-y5_half_space_at_every_lean-eps12.txt 180 / 12 / 0
+out-y5_brick_corner_and_edge_beside_the_wall-eps6.txt 24 / 72 / 0
+out-y5_brick_corner_and_edge_beside_the_wall-eps12.txt 72 / 24 / 0
+
+# the PR's second cut, by the oracle
+(1, 1.5): brick∩ball 1.874551e-1, of it in the half-space 5.624146e-2, outside 1.312137e-1
+(1.5, 1): brick∩ball 1.874551e-1, of it in the half-space 1.120840e-1, outside 7.537112e-2
+(0.01, 1): brick∩ball 1.874551e-1, of it in the half-space 1.387772e-2, outside 1.735774e-1
+(1, 0.01): brick∩ball 1.874551e-1, of it in the half-space 1.874551e-1, outside 0.000000e0
+(1, 100): brick∩ball 1.874551e-1, of it in the half-space 1.387772e-2, outside 1.735774e-1
+(100, 1): brick∩ball 1.874551e-1, of it in the half-space 1.874551e-1, outside 0.000000e0

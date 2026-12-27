@@ -1048,3 +1048,66 @@ const CAPS_WHOLE: [f64; 6] = [
     6.472202505854832,
     6.28651448891731,
 ];
+
+/// Review probe (reviewer y5), claim 6: a loop whose aslant edge stands
+/// `k·ε` off the spheroid, by a shift, a scale or a lean. Prints each that
+/// reads a side; asserts nothing.
+#[test]
+#[allow(clippy::print_stdout)]
+fn y5_a_loop_whose_edge_misses_the_spheroid() {
+    let eps = 1e-9;
+    let (mut asked, mut read, mut exact_refused) = (0, 0, 0);
+    for (polar, _) in CAPS {
+        for s in places(polar) {
+            for section in [(0.8, 0.717), (0.7, 0.3), (1.5, 0.6), (0.05, 0.4), (1.52, 0.1)] {
+                let [c, p, q] = s.section(section);
+                let n = p.cross(q).normalize();
+                let exact = stated(vec![Spheroid::conic([c, p, q], s.centre, (0.0, TAU))]);
+                let got = boundary_material_sign_holding(&s.surface(), &[&exact], &[], band());
+                if got.is_err() {
+                    exact_refused += 1;
+                    println!("EXACT-REFUSED polar {polar} scale {} {section:?}: {got:?}", s.scale);
+                }
+                for k in [2.0, 5.0, 12.0, 30.0, 60.0, 100.0, 300.0] {
+                    let by = k * eps;
+                    let moved: [(&str, [Vec3<f64>; 3]); 5] = [
+                        ("along n", [c + n * by, p, q]),
+                        ("along p", [c + p.normalize() * by, p, q]),
+                        ("wider", [c, p * (1.0 + by / p.norm()), q * (1.0 + by / q.norm())]),
+                        ("leaned", [c, p + n * by, q]),
+                        ("one axis", [c, p, q * (1.0 + by / q.norm())]),
+                    ];
+                    for (how, conic) in moved {
+                        asked += 1;
+                        let lp = stated(vec![Spheroid::conic(conic, s.centre, (0.0, TAU))]);
+                        let got = boundary_material_sign_holding(&s.surface(), &[&lp], &[], band());
+                        // How far it truly stands off, sampled: the form over
+                        // its gradient.
+                        let (x, y, kz) = axes();
+                        let (a, cc) = (s.scale, s.scale * polar);
+                        let off = (0..720)
+                            .map(|i| {
+                                let t = TAU * f64::from(i) / 720.0;
+                                let d = conic[0] + conic[1] * t.cos() + conic[2] * t.sin();
+                                let (px, py, pz) = (d.dot(x), d.dot(y), d.dot(kz));
+                                let g = (px * px + py * py) / (a * a) + pz * pz / (cc * cc) - 1.0;
+                                let grad = 2.0
+                                    * ((px * px + py * py) / a.powi(4) + pz * pz / cc.powi(4)).sqrt();
+                                (g / grad).abs()
+                            })
+                            .fold(0.0, f64::max);
+                        if got.is_ok() && off > 1e-8 {
+                            read += 1;
+                            println!(
+                                "SIDE-OF-A-MISS polar {polar} scale {} {section:?} {how} by {k}ε: {got:?}, stands {:.1}ε off",
+                                s.scale,
+                                off / eps
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+    println!("SUMMARY side: asked {asked}, read a side past Kε {read}, exact refused {exact_refused}");
+}

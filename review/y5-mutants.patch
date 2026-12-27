@@ -1,0 +1,192 @@
+diff --git a/crates/geom-brep/src/curvature_arm.rs b/crates/geom-brep/src/curvature_arm.rs
+index fefbc29e163..f97a343f892 100644
+--- a/crates/geom-brep/src/curvature_arm.rs
++++ b/crates/geom-brep/src/curvature_arm.rs
+@@ -139,7 +139,11 @@ pub fn spheroid_radius_beside<T: Real>(s: &Surface<T>, p: Point3<T>) -> Option<T
+     let (a, c) = (radii.equatorial_radius(), radii.polar_radius());
+     let (a2, c2) = (a.powi(2), c.powi(2));
+     let w = (a2 + (c2 - a2) * (parallel_radius(s, p) / a).powi(2)).sqrt();
+-    let rate = ((a2 - c2).max(T::zero()).sqrt() / c).max(c / a);
++    let rate = if crate::y5_mut(15) {
++        (a2 - c2).max(T::zero()).sqrt() / c
++    } else {
++        ((a2 - c2).max(T::zero()).sqrt() / c).max(c / a)
++    };
+     let near = (w.powi(3) / (a * c) * T::from_f64(8.0 / 27.0)).min(w / (T::from_f64(2.0) * rate));
+     Some(near.max(radii.least_curvature_radius()))
+ }
+diff --git a/crates/geom-brep/src/curve_face/pose.rs b/crates/geom-brep/src/curve_face/pose.rs
+index 69415ff09e6..01697430500 100644
+--- a/crates/geom-brep/src/curve_face/pose.rs
++++ b/crates/geom-brep/src/curve_face/pose.rs
+@@ -881,10 +881,12 @@ pub(super) fn culled<T: Decide>(
+         // The image's distance from its sphere, at most the point's.
+         geom::Surface::Spheroid { frame, radii } => {
+             let onto = geom::ToSphere::of(frame, radii);
+-            (
+-                onto.vector(m - onto.centre()).norm() - onto.radius(),
+-                T::one(),
+-            )
++            let off = if crate::y5_mut(5) {
++                m - onto.centre()
++            } else {
++                onto.vector(m - onto.centre())
++            };
++            (off.norm() - onto.radius(), T::one())
+         }
+         geom::Surface::Cylinder { frame, radius, .. } => {
+             let (_, rho) = split(frame.origin(), frame.axis_unit());
+@@ -2836,6 +2838,9 @@ pub fn conic_quadric_noise<T: Decide>(span: &Span<'_, T>, surface: &geom::Surfac
+         }
+         (_, geom::Surface::Spheroid { .. }) => {
+             let ladder = door::quadric_ladder(&conic, surface)?;
++            if crate::y5_mut(4) {
++                return Some(lane_noise(&ladder.h));
++            }
+             Some(lane_noise(&ladder.h) / ladder.h.floor)
+         }
+         _ => None,
+diff --git a/crates/geom-brep/src/implicit.rs b/crates/geom-brep/src/implicit.rs
+index a56070071d8..5d3f2aff3d0 100644
+--- a/crates/geom-brep/src/implicit.rs
++++ b/crates/geom-brep/src/implicit.rs
+@@ -931,7 +931,11 @@ pub fn conic_spheroid_form<T: Real>(
+     radii: geom::SpheroidRadii<T>,
+ ) -> ConicForm<T> {
+     let (a, c) = (radii.equatorial_radius(), radii.polar_radius());
+-    let per = T::from_f64(2.0) * a * (a / radii.least());
++    let per = if crate::y5_mut(12) {
++        T::from_f64(2.0) * a
++    } else {
++        T::from_f64(2.0) * a * (a / radii.least())
++    };
+     // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
+     let a = Rounded::exact(a);
+     let position = conic.position();
+diff --git a/crates/geom-brep/src/lib.rs b/crates/geom-brep/src/lib.rs
+index 4fab4d9239d..15455630794 100644
+--- a/crates/geom-brep/src/lib.rs
++++ b/crates/geom-brep/src/lib.rs
+@@ -56,6 +56,20 @@
+ #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
+ #[cfg(test)]
+ mod admission_family_rows;
++
++/// Review switch (reviewer y5): whether mutant `n` is on, by `Y5_MUT`.
++#[doc(hidden)]
++#[must_use]
++#[allow(clippy::disallowed_methods, clippy::disallowed_types)]
++pub fn y5_mut(n: u32) -> bool {
++    static ON: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
++    *ON.get_or_init(|| {
++        std::env::var("Y5_MUT")
++            .ok()
++            .and_then(|s| s.parse().ok())
++            .unwrap_or(0)
++    }) == n
++}
+ mod aperture;
+ pub mod boundary_move;
+ pub mod carrier_eq;
+diff --git a/crates/geom-brep/src/pcurve_cache/projected.rs b/crates/geom-brep/src/pcurve_cache/projected.rs
+index 4cb3f316ffe..73cb4dd9faa 100644
+--- a/crates/geom-brep/src/pcurve_cache/projected.rs
++++ b/crates/geom-brep/src/pcurve_cache/projected.rs
+@@ -5305,6 +5305,7 @@ pub(super) fn projected_envelope<T: Decide>(
+         (ProjectedChart::Spheroid { unstretch }, Surface::Spheroid { radii, .. }) => {
+             let own = radii.equatorial_radius() / radii.polar_radius();
+             let turned = (unstretch - own).abs() / (T::from_f64(2.0) * unstretch.min(own));
++            let turned = if crate::y5_mut(2) { T::zero() } else { turned };
+             terms.add_bound(EnvelopeTerm::FidelityV, v_arm.to_meters(turned));
+         }
+         (ProjectedChart::Torus { major }, Surface::Torus { ring, .. }) => {
+@@ -5334,6 +5335,9 @@ pub(super) fn projected_envelope<T: Decide>(
+ /// moves from `1` by at most a displacement over the least radius.
+ fn spheroid_lipschitz<T: Real>(radii: geom::SpheroidRadii<T>) -> T {
+     let (a, c) = (radii.equatorial_radius(), radii.polar_radius());
++    if crate::y5_mut(1) {
++        return T::one();
++    }
+     (a / c + c / a) * T::from_f64(0.5)
+ }
+ 
+diff --git a/crates/geom-brep/src/pcurve_cache/speed.rs b/crates/geom-brep/src/pcurve_cache/speed.rs
+index 1634be58f93..de3bcf9b3b7 100644
+--- a/crates/geom-brep/src/pcurve_cache/speed.rs
++++ b/crates/geom-brep/src/pcurve_cache/speed.rs
+@@ -445,7 +445,8 @@ fn over(stretches: &[Stretch], lever: Lever) -> Result<f64, NoSpeedBound> {
+             Lever::Axis => s.levers.rho,
+             Lever::Origin => s.levers.norm,
+             Lever::Latitude { unstretch } => {
+-                certified_lo(Interval::point(s.levers.norm) / Interval::point(unstretch.max(1.0)))
++                let over = if crate::y5_mut(3) { 1.0 } else { unstretch.max(1.0) };
++                certified_lo(Interval::point(s.levers.norm) / Interval::point(over))
+             }
+             Lever::Core { major } => s.levers.tube(major),
+         };
+diff --git a/crates/topo/src/boolean/sectors.rs b/crates/topo/src/boolean/sectors.rs
+index 5fdea0b1f68..3fa09b44cf7 100644
+--- a/crates/topo/src/boolean/sectors.rs
++++ b/crates/topo/src/boolean/sectors.rs
+@@ -426,6 +426,9 @@ fn section_span<T: Decide>(
+             }
+         }
+         geom::SurfaceKind::Spheroid => {
++            if geom_brep::y5_mut(7) {
++                return None;
++            }
+             match geom_brep::intersect::plane_spheroid_section(&plane, surface, band).ok()? {
+                 PlaneSpheroidSection::Parallel(c) | PlaneSpheroidSection::Aslant(c) => c,
+                 _ => return None,
+diff --git a/crates/topo/src/chord_join.rs b/crates/topo/src/chord_join.rs
+index ea696948e50..1f95c1073e1 100644
+--- a/crates/topo/src/chord_join.rs
++++ b/crates/topo/src/chord_join.rs
+@@ -2236,8 +2236,8 @@ fn plane_wall_case<T: Decide>(
+     if let geom::Surface::Spheroid { .. } = wall {
+         return match geom_brep::plane_spheroid_section(plane_s, wall, band).map_err(table)? {
+             // Stood in on the spheroid's own axis, as a cylinder's rim is.
+-            geom_brep::PlaneSpheroidSection::Parallel(c) => conic(c, true),
+-            geom_brep::PlaneSpheroidSection::Aslant(c) => conic(c, false),
++            geom_brep::PlaneSpheroidSection::Parallel(c) => conic(c, !geom_brep::y5_mut(9)),
++            geom_brep::PlaneSpheroidSection::Aslant(c) => conic(c, geom_brep::y5_mut(19)),
+             geom_brep::PlaneSpheroidSection::TangentPoint(_) => Err(invariant(
+                 "tangent plane×spheroid germ pair under a minted chord — a touching \
+                  configuration, the typed frontier of the supported envelope",
+@@ -4820,6 +4820,9 @@ fn quadric_loop_arc<T: Decide>(
+                 return Ok(None);
+             };
+             let miss = Margin::of(image.miss);
++            if geom_brep::y5_mut(16) {
++                return Ok(LoopArc::of(&image.circle, params));
++            }
+             match decide(RingPathRead::ImageRound, miss, band).map_err(Escalation::erased)? {
+                 Sign::Zero => LoopArc::of(&image.circle, params),
+                 _ => None,
+diff --git a/crates/topo/src/ring_path.rs b/crates/topo/src/ring_path.rs
+index b17b5a25c49..e2d7859b4e8 100644
+--- a/crates/topo/src/ring_path.rs
++++ b/crates/topo/src/ring_path.rs
+@@ -282,6 +282,7 @@ impl<T: Decide> Quadric<T> {
+         match *self {
+             Self::Cylinder { axis, radius } => axis.offset(p) / radius,
+             Self::Sphere { centre, radius, .. } => (p - centre) / radius,
++            Self::Spheroid { onto } if geom_brep::y5_mut(10) => onto.offset(p).normalize(),
+             Self::Spheroid { onto } => onto.vector(onto.offset(p)).normalize(),
+             Self::Cone {
+                 axis: line @ geom::Line { dir: axis, .. },
+diff --git a/crates/topo/src/vertex_section.rs b/crates/topo/src/vertex_section.rs
+index 7ef122d5846..8c8a5cc7782 100644
+--- a/crates/topo/src/vertex_section.rs
++++ b/crates/topo/src/vertex_section.rs
+@@ -408,9 +408,9 @@ fn read_kind<T: Decide>(body: &Body<T>, face: FaceKey, at: Point3<T>, band: Band
+             crate::face_normal::cone_point(&cone, at, band),
+             Ok(crate::face_normal::ConePoint::Apex | crate::face_normal::ConePoint::NearAxis)
+         ),
++        geom::Surface::Spheroid { .. } => !geom_brep::y5_mut(8),
+         geom::Surface::Cylinder { .. }
+         | geom::Surface::Sphere { .. }
+-        | geom::Surface::Spheroid { .. }
+         | geom::Surface::Torus { .. } => true,
+         geom::Surface::Plane { .. }
+         | geom::Surface::EllipticCylinder { .. }

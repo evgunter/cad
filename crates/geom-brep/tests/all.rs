@@ -60,6 +60,8 @@ mod a_cap_reached;
 mod a_coaxial_pair_touches_along_its_meridians_tangent_points;
 #[path = "a_conic_crosses_a_spheroid.rs"]
 mod a_conic_crosses_a_spheroid;
+#[path = "review_y5_probes.rs"]
+mod review_y5_probes;
 #[path = "a_conic_images_channels_are_checked_before_they_are_read.rs"]
 mod a_conic_images_channels_are_checked_before_they_are_read;
 #[path = "a_duals_edge_door_reads_no_stated_image.rs"]
