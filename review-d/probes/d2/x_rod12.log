@@ -1,0 +1,15 @@
+
+running 1 test
+
+thread 'pair_section::wiring::rd_rod' (23535) panicked at crates/geom-brep/src/pair_section.rs:7442:157:
+Err(Spent(RanOut { allowed: Allowed { cap: Cap { of: Counted { name: "ruling_cells", unit: "cells of the ruling's turn" }, size: 32769 }, factor: None }, spent: 32770 }))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test pair_section::wiring::rd_rod ... FAILED
+
+failures:
+
+failures:
+    pair_section::wiring::rd_rod
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3646 filtered out; finished in 0.09s
+

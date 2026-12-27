@@ -1,0 +1,136 @@
+
+running 1 test
+cells 0 kind 2 ratio 2 th 0.7 rel 0.9 gap 3 hair 1e-2 first [now, plain, squares, old] ["256/8", "256/8", "256/8", "2910/13"]
+cells 0 kind 2 ratio 2 th 0.7 rel 0.9 gap 3 hair 1e-2 second [now, plain, squares, old] ["146/1", "146/1", "146/1", "244/2"]
+cells 1 kind 0 ratio 2 th 0.7 rel 0.9 gap 0 hair 1e-3 first [now, plain, squares, old] ["136/2", "136/2", "136/2", "350/5"]
+cells 1 kind 0 ratio 2 th 0.7 rel 0.9 gap 0 hair 1e-3 second [now, plain, squares, old] ["96/1", "96/1", "96/1", "100/1"]
+cells 2 kind 2 ratio 2 th 0.3 rel 0.9 gap 1 hair 1e-2 first [now, plain, squares, old] ["1006/5", "1006/5", "1006/5", "1124/5"]
+cells 2 kind 2 ratio 2 th 0.3 rel 0.9 gap 1 hair 1e-2 second [now, plain, squares, old] ["830/12", "830/12", "830/12", "36304/20"]
+cells 3 kind 1 ratio 1 th 1.5 rel 0.5 gap 0.5 hair 2.9999999999999997e-5 first [now, plain, squares, old] ["72/1", "72/1", "72/1", "76/1"]
+cells 3 kind 1 ratio 1 th 1.5 rel 0.5 gap 0.5 hair 2.9999999999999997e-5 second [now, plain, squares, old] ["64/0", "64/0", "64/0", "64/0"]
+cells 4 kind 2 ratio 8 th 0.3 rel 0.9 gap 3 hair 2.9999999999999997e-5 first [now, plain, squares, old] ["1548/10", "1548/10", "1548/10", "125960/18"]
+cells 4 kind 2 ratio 8 th 0.3 rel 0.9 gap 3 hair 2.9999999999999997e-5 second [now, plain, squares, old] ["1498/5", "1498/5", "1498/5", "1650/5"]
+march 5 kind 2 ratio 8 th 0.7 rel 0.15 gap 2 hair 1e-2 "Refused(March(TubeProbeSilent { rungs: 18, refused: 18 }))"
+cells 6 kind 2 ratio 1 th 0.7 rel 0.15 gap 1 hair 1e-3 first [now, plain, squares, old] ["204/2", "204/2", "204/2", "284/2"]
+cells 6 kind 2 ratio 1 th 0.7 rel 0.15 gap 1 hair 1e-3 second [now, plain, squares, old] ["270/9", "270/9", "270/9", "13352/17"]
+cells 7 kind 1 ratio 8 th 0.3 rel 0.15 gap 3 hair 1e-2 first [now, plain, squares, old] ["9186/12", "9186/12", "9186/12", "short"]
+cells 7 kind 1 ratio 8 th 0.3 rel 0.15 gap 3 hair 1e-2 second [now, plain, squares, old] ["8104/18", "8104/18", "8104/18", "8108/18"]
+cells 8 kind 0 ratio 2 th 0.3 rel 0.9 gap 1 hair 1e-2 first [now, plain, squares, old] ["190/4", "190/4", "190/4", "488/7"]
+cells 8 kind 0 ratio 2 th 0.3 rel 0.9 gap 1 hair 1e-2 second [now, plain, squares, old] ["142/5", "142/5", "142/5", "164/5"]
+cells 9 kind 1 ratio 8 th 1.5 rel 0.9 gap 2 hair 1e-3 first [now, plain, squares, old] ["124/2", "124/2", "124/2", "124/2"]
+cells 9 kind 1 ratio 8 th 1.5 rel 0.9 gap 2 hair 1e-3 second [now, plain, squares, old] ["176/4", "176/4", "176/4", "400/7"]
+cells 10 kind 1 ratio 1 th 2.2 rel 0.5 gap 2 hair 2.9999999999999997e-5 first [now, plain, squares, old] ["1618/7", "1618/7", "1618/7", "1646/7"]
+cells 10 kind 1 ratio 1 th 2.2 rel 0.5 gap 2 hair 2.9999999999999997e-5 second [now, plain, squares, old] ["1052/9", "1052/9", "1052/9", "34730/17"]
+cells 11 kind 1 ratio 1 th 0.7 rel 0.5 gap 0.5 hair 2.9999999999999997e-5 first [now, plain, squares, old] ["122/4", "122/4", "122/4", "122/4"]
+cells 11 kind 1 ratio 1 th 0.7 rel 0.5 gap 0.5 hair 2.9999999999999997e-5 second [now, plain, squares, old] ["70/1", "70/1", "70/1", "146/1"]
+cells 12 kind 0 ratio 1 th 0.7 rel 0.15 gap 3 hair 1e-3 first [now, plain, squares, old] ["308/6", "308/6", "308/6", "1968/10"]
+cells 12 kind 0 ratio 1 th 0.7 rel 0.15 gap 3 hair 1e-3 second [now, plain, squares, old] ["200/4", "200/4", "200/4", "216/4"]
+cells 13 kind 0 ratio 8 th 1.5 rel 0.15 gap 2 hair 1e-3 first [now, plain, squares, old] ["612/8", "612/8", "612/8", "612/8"]
+cells 13 kind 0 ratio 8 th 1.5 rel 0.15 gap 2 hair 1e-3 second [now, plain, squares, old] ["780/10", "780/10", "780/10", "55432/19"]
+unread 14 kind 0 ratio 8 th 0.3 rel 0.9 gap 2 hair 2.9999999999999997e-5 Some(Escalated(SectionMargin { reading: Indeterminate { margin: MarginDiag(Value(-3.750000000000281e-6, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-6, escalate: 9.999999999999999e-6 }, predicate: Some("geom_brep::CcDecision::CrossingNest") }, about: Pose }))
+cells 15 kind 0 ratio 8 th 2.2 rel 0.9 gap 1 hair 1e-3 first [now, plain, squares, old] ["312/8", "312/8", "312/8", "312/8"]
+cells 15 kind 0 ratio 8 th 2.2 rel 0.9 gap 1 hair 1e-3 second [now, plain, squares, old] ["392/4", "392/4", "392/4", "2932/9"]
+cells 16 kind 0 ratio 8 th 0.3 rel 0.15 gap 0 hair 1e-3 first [now, plain, squares, old] ["832/8", "832/8", "832/8", "21266/15"]
+cells 16 kind 0 ratio 8 th 0.3 rel 0.15 gap 0 hair 1e-3 second [now, plain, squares, old] ["204/2", "204/2", "204/2", "204/2"]
+cells 17 kind 0 ratio 1 th 0.7 rel 0.9 gap 0 hair 1e-2 first [now, plain, squares, old] ["64/0", "64/0", "64/0", "64/0"]
+cells 17 kind 0 ratio 1 th 0.7 rel 0.9 gap 0 hair 1e-2 second [now, plain, squares, old] ["100/2", "100/2", "100/2", "136/3"]
+cells 18 kind 2 ratio 8 th 1.5 rel 0.5 gap 0.5 hair 2.9999999999999997e-5 first [now, plain, squares, old] ["762/7", "762/7", "762/7", "23826/13"]
+cells 18 kind 2 ratio 8 th 1.5 rel 0.5 gap 0.5 hair 2.9999999999999997e-5 second [now, plain, squares, old] ["64/0", "64/0", "64/0", "64/0"]
+cells 19 kind 0 ratio 2 th 1.5 rel 0.15 gap 2 hair 1e-3 first [now, plain, squares, old] ["98/2", "98/2", "98/2", "98/2"]
+cells 19 kind 0 ratio 2 th 1.5 rel 0.15 gap 2 hair 1e-3 second [now, plain, squares, old] ["246/7", "246/7", "246/7", "1710/11"]
+cells 20 kind 0 ratio 1 th 1.5 rel 0.9 gap 0.5 hair 1e-2 first [now, plain, squares, old] ["64/0", "64/0", "64/0", "64/0"]
+cells 20 kind 0 ratio 1 th 1.5 rel 0.9 gap 0.5 hair 1e-2 second [now, plain, squares, old] ["64/0", "64/0", "64/0", "64/0"]
+march 21 kind 2 ratio 2 th 2.2 rel 0.15 gap 3 hair 2.9999999999999997e-5 "Refused(March(TubeProbeSilent { rungs: 18, refused: 18 }))"
+cells 22 kind 1 ratio 1 th 0.7 rel 0.5 gap 0 hair 2.9999999999999997e-5 first [now, plain, squares, old] ["64/0", "64/0", "64/0", "64/0"]
+cells 22 kind 1 ratio 1 th 0.7 rel 0.5 gap 0 hair 2.9999999999999997e-5 second [now, plain, squares, old] ["100/2", "100/2", "100/2", "326/5"]
+cells 23 kind 0 ratio 2 th 0.7 rel 0.5 gap 0 hair 1e-3 first [now, plain, squares, old] ["64/0", "64/0", "64/0", "64/0"]
+cells 23 kind 0 ratio 2 th 0.7 rel 0.5 gap 0 hair 1e-3 second [now, plain, squares, old] ["100/2", "100/2", "100/2", "252/4"]
+cells 24 kind 2 ratio 1 th 0.7 rel 0.9 gap 2 hair 1e-3 first [now, plain, squares, old] ["146/1", "146/1", "146/1", "252/2"]
+cells 24 kind 2 ratio 1 th 0.7 rel 0.9 gap 2 hair 1e-3 second [now, plain, squares, old] ["182/6", "182/6", "182/6", "700/9"]
+cells 25 kind 1 ratio 8 th 0.3 rel 0.15 gap 0 hair 1e-3 first [now, plain, squares, old] ["284/2", "284/2", "284/2", "286/2"]
+cells 25 kind 1 ratio 8 th 0.3 rel 0.15 gap 0 hair 1e-3 second [now, plain, squares, old] ["332/9", "332/9", "332/9", "2426/13"]
+cells 26 kind 1 ratio 2 th 0.7 rel 0.5 gap 2 hair 1e-3 first [now, plain, squares, old] ["1926/7", "1926/7", "1926/7", "1978/7"]
+cells 26 kind 1 ratio 2 th 0.7 rel 0.5 gap 2 hair 1e-3 second [now, plain, squares, old] ["1814/9", "1814/9", "1814/9", "48802/18"]
+test pair_section::wiring::rd_lost has been running for over 60 seconds
+cells 27 kind 1 ratio 8 th 2.2 rel 0.9 gap 1 hair 1e-3 first [now, plain, squares, old] ["790/5", "790/5", "790/5", "13560/12"]
+cells 27 kind 1 ratio 8 th 2.2 rel 0.9 gap 1 hair 1e-3 second [now, plain, squares, old] ["526/10", "526/10", "526/10", "526/10"]
+cells 28 kind 2 ratio 1 th 0.7 rel 0.5 gap 1 hair 1e-2 first [now, plain, squares, old] ["384/3", "384/3", "384/3", "572/3"]
+cells 28 kind 2 ratio 1 th 0.7 rel 0.5 gap 1 hair 1e-2 second [now, plain, squares, old] ["250/5", "250/5", "250/5", "1732/9"]
+cells 29 kind 1 ratio 8 th 2.2 rel 0.9 gap 3 hair 1e-2 first [now, plain, squares, old] ["1668/13", "1668/13", "1668/13", "1668/13"]
+cells 29 kind 1 ratio 8 th 2.2 rel 0.9 gap 3 hair 1e-2 second [now, plain, squares, old] ["1996/7", "1996/7", "1996/7", "68068/16"]
+cells 30 kind 2 ratio 8 th 0.7 rel 0.5 gap 0.5 hair 1e-3 first [now, plain, squares, old] ["160/2", "160/2", "160/2", "252/2"]
+cells 30 kind 2 ratio 8 th 0.7 rel 0.5 gap 0.5 hair 1e-3 second [now, plain, squares, old] ["854/8", "854/8", "854/8", "28954/16"]
+cells 31 kind 1 ratio 2 th 0.3 rel 0.5 gap 1 hair 1e-2 first [now, plain, squares, old] ["446/3", "446/3", "446/3", "544/3"]
+cells 31 kind 1 ratio 2 th 0.3 rel 0.5 gap 1 hair 1e-2 second [now, plain, squares, old] ["412/5", "412/5", "412/5", "590/7"]
+cells 32 kind 0 ratio 2 th 2.2 rel 0.15 gap 3 hair 1e-2 first [now, plain, squares, old] ["274/4", "274/4", "274/4", "2534/10"]
+cells 32 kind 0 ratio 2 th 2.2 rel 0.15 gap 3 hair 1e-2 second [now, plain, squares, old] ["182/5", "182/5", "182/5", "182/5"]
+cells 33 kind 1 ratio 2 th 0.3 rel 0.5 gap 0.5 hair 1e-3 first [now, plain, squares, old] ["286/7", "286/7", "286/7", "374/7"]
+cells 33 kind 1 ratio 2 th 0.3 rel 0.5 gap 0.5 hair 1e-3 second [now, plain, squares, old] ["296/2", "296/2", "296/2", "398/2"]
+cells 34 kind 2 ratio 2 th 1.5 rel 0.5 gap 2 hair 1e-2 first [now, plain, squares, old] ["240/5", "240/5", "240/5", "6242/12"]
+cells 34 kind 2 ratio 2 th 1.5 rel 0.5 gap 2 hair 1e-2 second [now, plain, squares, old] ["64/0", "64/0", "64/0", "64/0"]
+cells 35 kind 1 ratio 1 th 0.7 rel 0.9 gap 0.5 hair 1e-3 first [now, plain, squares, old] ["152/1", "152/1", "152/1", "152/1"]
+cells 35 kind 1 ratio 1 th 0.7 rel 0.9 gap 0.5 hair 1e-3 second [now, plain, squares, old] ["226/3", "226/3", "226/3", "800/7"]
+cells 36 kind 0 ratio 2 th 1.5 rel 0.15 gap 0 hair 2.9999999999999997e-5 first [now, plain, squares, old] ["76/2", "76/2", "76/2", "80/2"]
+cells 36 kind 0 ratio 2 th 1.5 rel 0.15 gap 0 hair 2.9999999999999997e-5 second [now, plain, squares, old] ["64/0", "64/0", "64/0", "64/0"]
+march 37 kind 2 ratio 2 th 0.3 rel 0.15 gap 3 hair 1e-3 "Refused(March(TubeProbeSilent { rungs: 19, refused: 19 }))"
+cells 38 kind 0 ratio 2 th 1.5 rel 0.15 gap 0 hair 1e-3 first [now, plain, squares, old] ["64/0", "64/0", "64/0", "64/0"]
+cells 38 kind 0 ratio 2 th 1.5 rel 0.15 gap 0 hair 1e-3 second [now, plain, squares, old] ["76/2", "76/2", "76/2", "80/2"]
+cells 39 kind 1 ratio 8 th 1.5 rel 0.9 gap 0.5 hair 1e-3 first [now, plain, squares, old] ["284/2", "284/2", "284/2", "284/2"]
+cells 39 kind 1 ratio 8 th 1.5 rel 0.9 gap 0.5 hair 1e-3 second [now, plain, squares, old] ["458/6", "458/6", "458/6", "7482/11"]
+cells 40 kind 0 ratio 2 th 2.2 rel 0.5 gap 3 hair 1e-2 first [now, plain, squares, old] ["142/3", "142/3", "142/3", "470/5"]
+cells 40 kind 0 ratio 2 th 2.2 rel 0.5 gap 3 hair 1e-2 second [now, plain, squares, old] ["88/3", "88/3", "88/3", "88/3"]
+cells 41 kind 0 ratio 2 th 1.5 rel 0.15 gap 3 hair 1e-3 first [now, plain, squares, old] ["136/4", "136/4", "136/4", "638/7"]
+cells 41 kind 0 ratio 2 th 1.5 rel 0.15 gap 3 hair 1e-3 second [now, plain, squares, old] ["70/2", "70/2", "70/2", "70/2"]
+cells 42 kind 0 ratio 2 th 0.7 rel 0.9 gap 1 hair 1e-3 first [now, plain, squares, old] ["84/2", "84/2", "84/2", "192/5"]
+cells 42 kind 0 ratio 2 th 0.7 rel 0.9 gap 1 hair 1e-3 second [now, plain, squares, old] ["80/2", "80/2", "80/2", "80/2"]
+cells 43 kind 2 ratio 1 th 0.3 rel 0.5 gap 0.5 hair 1e-3 first [now, plain, squares, old] ["204/7", "204/7", "204/7", "428/9"]
+cells 43 kind 2 ratio 1 th 0.3 rel 0.5 gap 0.5 hair 1e-3 second [now, plain, squares, old] ["214/2", "214/2", "214/2", "216/2"]
+cells 44 kind 0 ratio 8 th 1.5 rel 0.15 gap 3 hair 1e-2 first [now, plain, squares, old] ["278/5", "278/5", "278/5", "3302/9"]
+cells 44 kind 0 ratio 8 th 1.5 rel 0.15 gap 3 hair 1e-2 second [now, plain, squares, old] ["212/6", "212/6", "212/6", "212/6"]
+cells 45 kind 2 ratio 8 th 2.2 rel 0.9 gap 3 hair 2.9999999999999997e-5 first [now, plain, squares, old] ["1072/7", "1072/7", "1072/7", "66912/16"]
+cells 45 kind 2 ratio 8 th 2.2 rel 0.9 gap 3 hair 2.9999999999999997e-5 second [now, plain, squares, old] ["448/4", "448/4", "448/4", "728/4"]
+cells 46 kind 1 ratio 2 th 2.2 rel 0.15 gap 0.5 hair 1e-3 first [now, plain, squares, old] ["118/5", "118/5", "118/5", "128/6"]
+cells 46 kind 1 ratio 2 th 2.2 rel 0.15 gap 0.5 hair 1e-3 second [now, plain, squares, old] ["64/0", "64/0", "64/0", "64/0"]
+cells 47 kind 0 ratio 8 th 2.2 rel 0.5 gap 3 hair 1e-2 first [now, plain, squares, old] ["488/8", "488/8", "488/8", "488/8"]
+cells 47 kind 0 ratio 8 th 2.2 rel 0.5 gap 3 hair 1e-2 second [now, plain, squares, old] ["610/4", "610/4", "610/4", "9394/10"]
+cells 48 kind 1 ratio 2 th 0.3 rel 0.15 gap 0.5 hair 1e-2 first [now, plain, squares, old] ["64/0", "64/0", "64/0", "64/0"]
+cells 48 kind 1 ratio 2 th 0.3 rel 0.15 gap 0.5 hair 1e-2 second [now, plain, squares, old] ["284/5", "284/5", "284/5", "3222/10"]
+cells 49 kind 2 ratio 2 th 2.2 rel 0.9 gap 0 hair 1e-3 first [now, plain, squares, old] ["64/0", "64/0", "64/0", "98/1"]
+cells 49 kind 2 ratio 2 th 2.2 rel 0.9 gap 0 hair 1e-3 second [now, plain, squares, old] ["214/6", "214/6", "214/6", "1508/11"]
+cells 50 kind 1 ratio 8 th 0.7 rel 0.15 gap 3 hair 1e-3 first [now, plain, squares, old] ["3910/13", "3910/13", "3910/13", "3910/13"]
+cells 50 kind 1 ratio 8 th 0.7 rel 0.15 gap 3 hair 1e-3 second [now, plain, squares, old] ["4850/10", "4850/10", "4850/10", "900986/21"]
+cells 51 kind 2 ratio 1 th 2.2 rel 0.5 gap 0.5 hair 2.9999999999999997e-5 first [now, plain, squares, old] ["64/0", "64/0", "64/0", "116/1"]
+cells 51 kind 2 ratio 1 th 2.2 rel 0.5 gap 0.5 hair 2.9999999999999997e-5 second [now, plain, squares, old] ["152/5", "152/5", "152/5", "410/9"]
+march 52 kind 2 ratio 8 th 0.7 rel 0.5 gap 2 hair 2.9999999999999997e-5 "Refused(March(TubeProbeSilent { rungs: 18, refused: 18 }))"
+cells 53 kind 0 ratio 1 th 0.3 rel 0.15 gap 0.5 hair 1e-3 first [now, plain, squares, old] ["168/5", "168/5", "168/5", "292/8"]
+cells 53 kind 0 ratio 1 th 0.3 rel 0.15 gap 0.5 hair 1e-3 second [now, plain, squares, old] ["64/0", "64/0", "64/0", "64/0"]
+cells 54 kind 1 ratio 2 th 0.3 rel 0.9 gap 2 hair 1e-3 first [now, plain, squares, old] ["578/5", "578/5", "578/5", "722/7"]
+cells 54 kind 1 ratio 2 th 0.3 rel 0.9 gap 2 hair 1e-3 second [now, plain, squares, old] ["634/4", "634/4", "634/4", "912/5"]
+cells 55 kind 0 ratio 1 th 0.3 rel 0.15 gap 0.5 hair 1e-3 first [now, plain, squares, old] ["64/0", "64/0", "64/0", "64/0"]
+cells 55 kind 0 ratio 1 th 0.3 rel 0.15 gap 0.5 hair 1e-3 second [now, plain, squares, old] ["164/5", "164/5", "164/5", "282/8"]
+cells 56 kind 0 ratio 1 th 0.7 rel 0.15 gap 3 hair 2.9999999999999997e-5 first [now, plain, squares, old] ["974/8", "974/8", "974/8", "1064/8"]
+cells 56 kind 0 ratio 1 th 0.7 rel 0.15 gap 3 hair 2.9999999999999997e-5 second [now, plain, squares, old] ["952/9", "952/9", "952/9", "14592/14"]
+cells 57 kind 1 ratio 8 th 0.7 rel 0.5 gap 3 hair 1e-3 first [now, plain, squares, old] ["560/7", "560/7", "560/7", "568/7"]
+cells 57 kind 1 ratio 8 th 0.7 rel 0.5 gap 3 hair 1e-3 second [now, plain, squares, old] ["618/5", "618/5", "618/5", "4696/10"]
+cells 58 kind 0 ratio 8 th 0.7 rel 0.5 gap 2 hair 1e-3 first [now, plain, squares, old] ["2560/8", "2560/8", "2560/8", "2566/8"]
+cells 58 kind 0 ratio 8 th 0.7 rel 0.5 gap 2 hair 1e-3 second [now, plain, squares, old] ["2600/10", "2600/10", "2600/10", "121728/20"]
+cells 59 kind 1 ratio 2 th 0.3 rel 0.15 gap 0 hair 2.9999999999999997e-5 first [now, plain, squares, old] ["284/5", "284/5", "284/5", "3224/9"]
+cells 59 kind 1 ratio 2 th 0.3 rel 0.15 gap 0 hair 2.9999999999999997e-5 second [now, plain, squares, old] ["64/0", "64/0", "64/0", "64/0"]
+  62260 cells flat
+  62260 cells now
+  62260 cells now, squares kept
+  1672292 cells old
+     26 cone lost of 2: missed
+     13 cone whole: covered
+     15 cyl lost of 1: missed
+     54 cyl lost of 2: missed
+     42 cyl whole: covered
+    190 lost, one wall: now missed old missed
+      4 march refused
+    109 one wall: now covered old covered
+      1 one wall: now covered old short
+      1 unread
+test pair_section::wiring::rd_lost ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 3646 filtered out; finished in 111.75s
+

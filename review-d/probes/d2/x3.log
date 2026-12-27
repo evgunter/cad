@@ -1,0 +1,10 @@
+== 0
+test result: ok. 48 passed; 0 failed; 0 ignored; 0 measured; 3599 filtered out; finished in 13.77s
+== 72
+test pair_section::wiring::a_thin_rod_beside_a_cones_tangency_carries ... FAILED
+test result: FAILED. 47 passed; 1 failed; 0 ignored; 0 measured; 3599 filtered out; finished in 12.67s
+== 73
+test result: ok. 48 passed; 0 failed; 0 ignored; 0 measured; 3599 filtered out; finished in 13.90s
+== 74
+test result: ok. 48 passed; 0 failed; 0 ignored; 0 measured; 3599 filtered out; finished in 107.81s
+DONE

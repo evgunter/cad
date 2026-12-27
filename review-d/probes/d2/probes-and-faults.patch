@@ -1,0 +1,498 @@
+diff --git a/crates/geom-brep/Cargo.toml b/crates/geom-brep/Cargo.toml
+index 403b03636bd..db335b7e608 100644
+--- a/crates/geom-brep/Cargo.toml
++++ b/crates/geom-brep/Cargo.toml
+@@ -78,3 +78,7 @@ geom-brep = { path = ".", features = ["test-support", "read-pins-testing"] }
+ [[test]]
+ name = "all"
+ path = "tests/all.rs"
++
++[[test]]
++name = "rd"
++path = "tests/review_d_section.rs"
+diff --git a/crates/geom-brep/src/pair_section.rs b/crates/geom-brep/src/pair_section.rs
+index 7cc7568214f..21367a53bdc 100644
+--- a/crates/geom-brep/src/pair_section.rs
++++ b/crates/geom-brep/src/pair_section.rs
+@@ -7315,6 +7315,144 @@ mod wiring {
+             .collect()
+     }
+ 
++
++    /// Reviewer probe: a component's tubes dropped, told as missed or as short.
++    #[test]
++    fn rd_lost() {
++        use super::ruling::{Uncovered, coverage, coverage_of_either};
++        use geom_core::{Point3, Vec3};
++        use std::panic::{AssertUnwindSafe, catch_unwind};
++        let env = |k: &str, d: f64| std::env::var(k).ok().and_then(|s| s.parse().ok()).unwrap_or(d);
++        let tol = geom_core::Tol::witness();
++        let eps = tol.eps();
++        let mut st = env("RB_SEED", 1.0) as u64 * 1_000_003;
++        let mut next = move || { st = st.wrapping_add(0x9E37_79B9_7F4A_7C15); let mut z = st; z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9); z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB); ((z ^ (z >> 31)) >> 11) as f64 / (1u64 << 53) as f64 };
++        let mut tally = std::collections::BTreeMap::<String, usize>::new();
++        let n = env("RB_N", 40.0) as usize;
++        for i in 0..n {
++            let mut pick = |v: &[f64]| v[(next() * v.len() as f64) as usize];
++            let ratio = pick(&[1.0, 2.0, 8.0]);
++            let kind = pick(&[0.0, 0.0, 1.0, 2.0]);
++            let th = pick(&[0.7, 1.5, 0.3, 2.2]);
++            let rel = pick(&[0.15, 0.5, 0.9]);
++            let gapk = pick(&[0.0, 0.5, 1.0, 2.0, 3.0]);
++            let hair = pick(&[1e-2, 1e-3, 30.0 * eps, 1e3 * eps]);
++            let swap = pick(&[0.0, 1.0]) > 0.5;
++            let half = 1.0 / ratio;
++            let r = rel * half;
++            let (up, along) = (Vec3::unit_z(), Vec3::unit_x());
++            let across = Vec3::new(f64::cos(th), f64::sin(th), 0.0);
++            let e = match gapk as u32 { 0 => 0.0, 1 => 0.4 * half, 2 => half - r - hair * half, 3 => half - r + hair * half, _ => half + r - hair * half };
++            let frame = geom::Frame::new(Point3::origin() - along * 0.4, along, up);
++            let wall = if ratio == 1.0 { geom::Surface::Cylinder { frame, radius: geom::Radius::fixture(1.0, tol) } } else { geom::Surface::EllipticCylinder { frame, section: geom::SectionAxes::fixture(half, 1.0, tol) } };
++            let o = Point3::origin() + up * e;
++            let partner = if kind == 2.0 {
++                let a = pick(&[0.05, 0.2]);
++                geom::Surface::Cone { frame: geom::Frame::new(o - across * 2.5, across, up), slope: geom::ConeSlope::fixture_half_angle(f64::atan(r * a)) }
++            } else if kind == 1.0 { geom::Surface::EllipticCylinder { frame: geom::Frame::new(o, across, up), section: geom::SectionAxes::fixture(r, r * pick(&[0.4, 3.0]), tol) } }
++            else { geom::Surface::Cylinder { frame: geom::Frame::new(o, across, up), radius: geom::Radius::fixture(r, tol) } };
++            let what = format!("{i} kind {kind} ratio {ratio} th {th} rel {rel} gap {gapk} hair {hair:e}");
++            let region = crate::ExtentBall::fixture(Point3::origin(), 3.0 + 3.0 / f64::sin(th));
++            let (x, y) = if swap { (&partner, &wall) } else { (&wall, &partner) };
++            let section = match super::pair_section(x, y, Some(region), None::<geom_core::NoLane>, band()) { Ok(super::SectionRead::Built(s)) => s, o => { println!("unread {what} {:?}", o.err()); *tally.entry("unread".into()).or_default() += 1; continue } };
++            let fitted = match catch_unwind(AssertUnwindSafe(|| march_over_the_ball(&section, band()))) { Err(_) => { println!("PANIC {what}"); *tally.entry("PANIC".into()).or_default() += 1; continue } Ok(Err(e)) => { println!("march {what} {:?}", format!("{e:?}").chars().take(150).collect::<String>()); *tally.entry("march refused".into()).or_default() += 1; continue } Ok(Ok(f)) => f };
++            let ball = match section.pose() { super::PairPose::CylinderCylinder(p) => p.region(), super::PairPose::ConeCylinder(p) => p.region(), _ => panic!("pose") };
++            let (a, b) = section.pose().operands();
++            let boxes: Vec<_> = fitted.iter().map(|f| tubes(std::slice::from_ref(f), (a, b))).collect();
++            let all: Vec<_> = boxes.iter().flatten().copied().collect();
++            use super::ruling::RD_MODE; use std::sync::atomic::Ordering::Relaxed;
++            let full = coverage_of_either((a, b), ball, &all);
++            let tell = |r: &Result<super::ruling::Coverage, Uncovered>| match r { Ok(_) => "covered", Err(Uncovered::Missed(_)) => "missed", Err(Uncovered::Short(_)) => "short" };
++            let one = [coverage(a, b, ball, &all), coverage(b, a, ball, &all)];
++            for (way, (x, y)) in [("first", (a, b)), ("second", (b, a))] {
++                let r: Vec<_> = [0u32, 8, 2, 3].iter().map(|m| { RD_MODE.store(*m, Relaxed); coverage(x, y, ball, &all) }).collect();
++                RD_MODE.store(0, Relaxed);
++                let c: Vec<_> = r.iter().map(|r| match r { Ok(c) => format!("{}/{}", c.cells, c.depth), e => tell(e).into() }).collect();
++                *tally.entry(format!("one wall: now {} old {}", tell(&r[0]), tell(&r[3]))).or_default() += 1;
++                let more = match (&r[0], &r[3]) { (Ok(n), Ok(o)) => n.cells > o.cells, (Err(_), Ok(_)) => true, _ => false };
++                if more { *tally.entry("one wall: more cells than before, or lost".into()).or_default() += 1; }
++                if let (Ok(n), Ok(o), Ok(q)) = (&r[0], &r[3], &r[2]) { if let Ok(f) = &r[1] { *tally.entry("cells flat".into()).or_default() += f.cells; } *tally.entry("cells now".into()).or_default() += n.cells; *tally.entry("cells old".into()).or_default() += o.cells; *tally.entry("cells now, squares kept".into()).or_default() += q.cells; }
++                println!("cells {what} {way} [now, plain, squares, old] {c:?}{}", if more { " MORE" } else { "" });
++            }
++            *tally.entry(format!("{} whole: {}", if kind == 2.0 { "cone" } else { "cyl" }, tell(&full))).or_default() += 1;
++            if tell(&full) != "covered" { println!("WHOLE {what}: {full:?} (either way {one:?})"); }
++            for k in 0..boxes.len() {
++                let kept: Vec<_> = boxes.iter().enumerate().filter(|(j, _)| *j != k).flat_map(|(_, b)| b).copied().collect();
++                let got = coverage_of_either((a, b), ball, &kept);
++                for (x, y) in [(a, b), (b, a)] { let r = [0u32, 3].map(|m| { RD_MODE.store(m, Relaxed); coverage(x, y, ball, &kept) }); RD_MODE.store(0, Relaxed); *tally.entry(format!("lost, one wall: now {} old {}", tell(&r[0]), tell(&r[1]))).or_default() += 1; }
++                *tally.entry(format!("{} lost of {}: {}", if kind == 2.0 { "cone" } else { "cyl" }, boxes.len(), tell(&got))).or_default() += 1;
++                if tell(&got) != "missed" { println!("LOST {what} branch {k} of {}: {got:?}", boxes.len()); }
++            }
++        }
++        for (k, v) in &tally { println!("  {v:5} {k}"); }
++    }
++
++    /// Random cells of random pairs: the discriminant and the meetings at angles in each.
++    #[test]
++    fn rd_bound() {
++        use super::ruling::{RD_MODE, RD_SEEN, coverage};
++        use geom_core::{Point3, Vec3};
++        use std::sync::atomic::Ordering::Relaxed;
++        let tol = geom_core::Tol::witness();
++        let mut z = 88_172_645_463_325_252u64;
++        let mut next = move || { z ^= z << 13; z ^= z >> 7; z ^= z << 17; (z >> 11) as f64 / (1u64 << 53) as f64 };
++        for far in [0.0, 30.0] { for ruled in 0..3 { for partner in 0..4 {
++            for c in &RD_SEEN[..7] { c.store(0, Relaxed); }
++            for i in 0..60 {
++                let mut unit = || loop { let v = Vec3::new(2.0 * next() - 1.0, 2.0 * next() - 1.0, 2.0 * next() - 1.0); let n = v.norm(); if n > 0.1 && n < 1.0 { break v / n; } };
++                let (d1, d2, u1, u2, off, o) = (unit(), unit(), unit(), unit(), unit(), unit());
++                let d2 = match i % 6 { 0 => d1, 1 => (d1 + d2 * 1e-4).normalize(), _ => d2 };
++                let mut num = |a: f64, b: f64| a + (b - a) * next();
++                let (r1, r2) = (num(0.05, 1.5), num(0.05, 1.5));
++                let at = Point3::origin() + o * far;
++                // near a tangency, coaxial, or anywhere
++                let to = match i % 5 { 0 => Vec3::zero(), 1 | 2 => d1.cross(d2 + u2 * 1e-3).normalize() * (r1 + if i % 2 == 0 { r2 } else { -r2 } + num(-1e-6, 1e-6)), _ => off * num(0.0, 2.0) };
++                let mut make = |k: i32, at: Point3<f64>, d: Vec3<f64>, u: Vec3<f64>, r: f64| match k {
++                    0 => geom::Surface::Cylinder { frame: geom::Frame::new(at, d, u), radius: geom::Radius::fixture(r, tol) },
++                    1 => geom::Surface::EllipticCylinder { frame: geom::Frame::new(at, d, u), section: geom::SectionAxes::fixture(r, r * [0.02, 0.3, 0.9, 1.0, 3.0][(num(0.0, 5.0)) as usize], tol) },
++                    2 => geom::Surface::Cone { frame: geom::Frame::new(at, d, u), slope: geom::ConeSlope::fixture_half_angle(num(0.05, 1.4)) },
++                    _ => geom::Surface::Sphere { frame: geom::Frame::new(at, d, u), radius: geom::Radius::fixture(r, tol) },
++                };
++                let (a, b) = (make(ruled, at, d1, u1, r1), make(partner, at + to, d2, u2, r2));
++                RD_MODE.store(4, Relaxed);
++                let _ = coverage(&a, &b, crate::ExtentBall::fixture(at, 6.0), &[]);
++                RD_MODE.store(0, Relaxed);
++            }
++            let c: Vec<_> = RD_SEEN[..7].iter().map(|c| c.load(Relaxed)).collect();
++            println!("far {far} ruled {ruled} partner {partner}: cells {} samples {} halved-or-better {} zero-inside {} | D outside {} meeting-in-nowhere {} meeting-off-box {}", c[0], c[1], c[2], c[3], c[4], c[5], c[6]);
++        } } }
++    }
++
++    /// The thin rod by the cone, each branch dropped in turn.
++    #[test]
++    fn rd_rod() {
++        use super::ruling::{coverage, coverage_of_either};
++        use geom_core::{Point3, Vec3};
++        let tol = geom_core::Tol::witness();
++        let e = |k: &str| std::env::var(k).ok().and_then(|s| s.parse().ok()).unwrap_or(0.0f64);
++        let (t1, t2) = (e("RB_T1"), e("RB_T2"));
++        let cone = geom::Surface::Cone { frame: geom::Frame::new(Point3::new(0.0, 2.0, 0.0), -Vec3::unit_y(), Vec3::unit_x() * t1.cos() + Vec3::unit_z() * t1.sin()), slope: geom::ConeSlope::fixture_half_angle(0.5f64.atan()) };
++        let normal = Vec3::new(1.0, 0.5, 0.0).normalize();
++        let generator = Vec3::new(1.0, -2.0, 0.0).normalize();
++        let axis = Vec3::unit_z() * 0.6f64.cos() + generator * 0.6f64.sin();
++        let r = 0.05;
++        let foot = Point3::new(0.5, 1.0, 0.0) - normal * (r + 30.0 * tol.eps());
++        let rod = geom::Surface::Cylinder { frame: geom::Frame::new(foot - axis, axis, axis.orthonormal_basis().0 * t2.cos() + axis.cross(axis.orthonormal_basis().0) * t2.sin()), radius: geom::Radius::fixture(r, tol) };
++        let region = crate::ExtentBall::fixture(Point3::new(0.0, 1.0, 0.0), 1.5);
++        let section = match super::pair_section(&cone, &rod, Some(region), None::<geom_core::NoLane>, band()) { Ok(super::SectionRead::Built(s)) => s, o => panic!("{o:?}") };
++        let fitted = march_over_the_ball(&section, band()).expect("the march");
++        let (a, b) = section.pose().operands();
++        let super::PairPose::ConeCylinder(p) = section.pose() else { panic!("cone") };
++        let boxes: Vec<_> = fitted.iter().map(|f| tubes(std::slice::from_ref(f), (a, b))).collect();
++        println!("branches {} boxes {:?}", boxes.len(), boxes.iter().map(Vec::len).collect::<Vec<_>>());
++        for m in [0u32, 8] { super::ruling::RD_MODE.store(m, std::sync::atomic::Ordering::Relaxed); let all: Vec<_> = boxes.iter().flatten().copied().collect(); println!("mode {m}: cone {:?} rod {:?}", coverage(a, b, p.region(), &all), coverage(b, a, p.region(), &all)); }
++        super::ruling::RD_MODE.store(0, std::sync::atomic::Ordering::Relaxed);
++        for k in 0..=boxes.len() {
++            let kept: Vec<_> = boxes.iter().enumerate().filter(|(j, _)| *j != k).flat_map(|(_, b)| b).copied().collect();
++            println!("dropped {k}: either {:?}; cone {:?}; rod {:?}", coverage_of_either((a, b), p.region(), &kept), coverage(a, b, p.region(), &kept), coverage(b, a, p.region(), &kept));
++        }
++    }
++
+     /// **The coverage keeps its calibrated headroom** (the row-5
+     /// `debug_assert` in `ssi::march_cylinder_cylinder`): over the two
+     /// cut arcs and the march's own branches it covers the ruling angle
+diff --git a/crates/geom-brep/src/pair_section/abreast.rs b/crates/geom-brep/src/pair_section/abreast.rs
+index 0e9ef04bf5e..96a952d403e 100644
+--- a/crates/geom-brep/src/pair_section/abreast.rs
++++ b/crates/geom-brep/src/pair_section/abreast.rs
+@@ -67,7 +67,7 @@ pub(super) fn rulings<T: Decide>(
+ ) -> Result<Vec<Point3<T>>, SectionError> {
+     if read(
+         CcDecision::ParallelOval,
+-        farthest(first, second) + swing,
++        if geom_core::ra_fault(3) { farthest(first, second) } else { farthest(first, second) + swing },
+         band,
+     )? == Sign::Zero
+     {
+@@ -81,10 +81,10 @@ pub(super) fn rulings<T: Decide>(
+     let station = |k: u8| T::station(T::zero(), tau, k, STATIONS);
+     let shown = |theta: T| {
+         const WHY: &str = "a point that is not shown off the wall leaves the next to be asked";
+-        let off = Margin::of(residual(theta).abs() - swing);
++        let off = Margin::of(residual(theta).abs() - if geom_core::ra_fault(4) { T::zero() } else { swing });
+         one_sided(CcDecision::ParallelTurn, off, band, WHY).shows_positive()
+     };
+-    let Some(start) = (0..STATIONS).map(station).find(|&theta| shown(theta)) else {
++    let Some(start) = (if geom_core::ra_fault(5) { Some(station(0)) } else { (0..STATIONS).map(station).find(|&theta| shown(theta)) }) else {
+         return Err(touch());
+     };
+     let walked = crate::conic_distance::walk(
+@@ -111,7 +111,7 @@ pub(super) fn rulings<T: Decide>(
+     }
+     // In the walk's order, which is the turn's from its start.
+     let brackets: Vec<(T, T)> = walked.brackets.iter().map(|b| b.ends()).collect();
+-    if brackets.len() % 2 == 1 {
++    if brackets.len() % 2 == 1 && !geom_core::ra_fault(2) {
+         return Err(SectionError::Unaccounted {
+             cause: format!(
+                 "a closed section crosses the other wall {} times",
+@@ -125,7 +125,7 @@ pub(super) fn rulings<T: Decide>(
+             None => brackets[0].0 + tau,
+         };
+         let inner = |k: u8| T::station(from, to, k, STATIONS);
+-        if (1..STATIONS).map(inner).any(shown) {
++        if geom_core::ra_fault(6) || (1..STATIONS).map(inner).any(shown) {
+             continue;
+         }
+         let top = residual(geom::mid_param(from, to)).abs();
+@@ -133,7 +133,7 @@ pub(super) fn rulings<T: Decide>(
+         // question-mark: not-a-search — every arc between two meetings must stand off the wall.
+         let (sign, _) = decide_across_reported([turn, turn.floor()], top, swing, band)
+             .map_err(SectionError::undecided)?;
+-        if sign != Sign::Positive {
++        if sign != Sign::Positive && !geom_core::ra_fault(1) {
+             return Err(touch());
+         }
+     }
+@@ -194,5 +194,5 @@ fn farthest<T: Decide>(first: &dyn Conic<T>, second: &dyn Conic<T>) -> T {
+     let turned = b1.dot(b2);
+     let [same, other] = [b1 - b2, b1 + b2].map(|d| d.norm_squared());
+     let across = turned.select_le_zero(other, same);
+-    (c1 - c2).norm() + ((a1 - a2).norm_squared() + across).sqrt()
++    (if geom_core::ra_fault(7) { T::zero() } else { (c1 - c2).norm() }) + ((a1 - a2).norm_squared() + across).sqrt()
+ }
+diff --git a/crates/geom-brep/src/pair_section/cones.rs b/crates/geom-brep/src/pair_section/cones.rs
+index d12e9d9bbbb..0513f2bb436 100644
+--- a/crates/geom-brep/src/pair_section/cones.rs
++++ b/crates/geom-brep/src/pair_section/cones.rs
+@@ -734,7 +734,7 @@ impl<T: Decide> ConeRuledPose<T> {
+             Surface::Cylinder { radius, .. } => Form::cylinder(axis, radius.get()),
+             _ => unreachable!("read as a cylinder of either kind above"),
+         };
+-        let ruled = ruled(cone, form.with_slack(slack), region);
++        let ruled = ruled(cone, form.with_slack(if geom_core::ra_fault(22) { T::zero() } else { slack }), region);
+         let apex = read(
+             ConeDecision::ApexOnPartner,
+             Margin::of(ruled.partner_residual(ruled.apex)),
+@@ -1050,8 +1050,8 @@ pub(crate) fn cone_ruled<T: Decide>(
+     // cone's. A partner with no essential channel claims none.
+     let about = match partner {
+         Surface::Cylinder { frame, .. }
+-        | Surface::EllipticCylinder { frame, .. }
+         | Surface::Cone { frame, .. } => Some(*frame),
++        Surface::EllipticCylinder { frame, .. } => if geom_core::ra_fault(28) { None } else { Some(*frame) },
+         _ => None,
+     };
+     let unclaimed;
+@@ -1163,7 +1163,7 @@ pub(crate) fn cone_ruled<T: Decide>(
+     let partner_arm = match partner {
+         Surface::Cylinder { .. } | Surface::Sphere { .. } => crate::uniform_curvature_arm(partner),
+         Surface::EllipticCylinder { section, .. } => {
+-            geom_core::Lever::curvature_radius(section.least())
++            geom_core::Lever::curvature_radius(if geom_core::ra_fault(20) { section.semi_u().max(section.semi_v()) } else { section.least() })
+         }
+         _ => region.lever_from(pose.ruled.partner.at),
+     };
+diff --git a/crates/geom-brep/src/pair_section/elliptic_marched.rs b/crates/geom-brep/src/pair_section/elliptic_marched.rs
+index 0a14cfd6038..1f8fd83acbc 100644
+--- a/crates/geom-brep/src/pair_section/elliptic_marched.rs
++++ b/crates/geom-brep/src/pair_section/elliptic_marched.rs
+@@ -45,7 +45,7 @@ impl<T: Decide> EllipticMarchedPose<T> {
+             first: a.clone(),
+             second: b.clone(),
+             ball: side_ball(partner),
+-            lever: geom_core::Lever::curvature_radius(section.least())
++            lever: geom_core::Lever::curvature_radius(if geom_core::ra_fault(21) { section.semi_u().max(section.semi_v()) } else { section.least() })
+                 .min(crate::uniform_curvature_arm(partner)),
+         })
+     }
+diff --git a/crates/geom-brep/src/pair_section/ruling.rs b/crates/geom-brep/src/pair_section/ruling.rs
+index d56070935ac..6f11a85f4ac 100644
+--- a/crates/geom-brep/src/pair_section/ruling.rs
++++ b/crates/geom-brep/src/pair_section/ruling.rs
+@@ -1043,8 +1043,8 @@ impl<T: Real> Oval<T> {
+         );
+         let twice = x.powi(2) + y.powi(2) - T::one();
+         let slope2 = (x / self.semi.0).powi(2) + (y / self.semi.1).powi(2);
+-        let reach = crate::implicit::elliptic_reach(twice.abs(), slope2, self.least);
+-        twice.select_le_zero(T::zero() - reach, reach)
++        let reach = crate::implicit::elliptic_reach(if geom_core::ra_fault(29) { twice.abs() * T::from_f64(4.0) } else { twice.abs() }, slope2, self.least);
++        twice.select_le_zero(if geom_core::ra_fault(24) { reach } else { T::zero() - reach }, reach)
+     }
+ 
+     /// Half the gradient of the form at `w` off its axis.
+@@ -1257,7 +1257,7 @@ impl<T: Real> RuledCone<T> {
+         let (ddv, duv) = (turn.toward(d), turn.toward(u));
+         let du = d.dot(u);
+         if let Some(oval) = self.partner.oval() {
+-            let [v, turn] = [v, turn].map(|x| oval.shrunk(x));
++            let [v, turn] = [v, turn].map(|x| oval.shrunk(x)); let turn = if geom_core::ra_fault(25) { turn.plus(turn) } else { turn };
+             let u = oval.shrunk_vec(u);
+             return Coefficients {
+                 p2: v.dot(v),
+@@ -1324,7 +1324,7 @@ impl<T: Real> RuledCone<T> {
+         let wide = T::from_f64(WIDE);
+         let (v, turn) = (self.dir(cell), self.turn(cell));
+         let (u, v, turn) = match self.partner.oval() {
+-            Some(oval) => (oval.shrunk_vec(u), oval.shrunk(v), oval.shrunk(turn)),
++            Some(oval) => (oval.shrunk_vec(u), oval.shrunk(v), if geom_core::ra_fault(23) { turn } else { oval.shrunk(turn) }),
+             None => (u, v, turn),
+         };
+         let w = v.cross(d);
+@@ -1432,6 +1432,7 @@ impl<T: Real> Ruled<T> for RuledCone<T> {
+                 delta.from(r)
+             }
+             FormKind::Cylinder(r) | FormKind::Elliptic(Oval { least: r, .. }) => {
++                let r = if geom_core::ra_fault(27) { match self.partner.kind { FormKind::Elliptic(o) => o.semi.0.max(o.semi.1), _ => r } } else { r };
+                 let (delta, _) = self.axis_distance(cell);
+                 delta.from(r)
+             }
+@@ -1686,7 +1687,7 @@ impl<T: Decide> RuledCone<T> {
+         let (ddp2, ddp1) = match self.partner.oval() {
+             Some(oval) => {
+                 let [v, dv, ddv, u] = [v, dv, ddv, u].map(|x| oval.shrunk_vec(x));
+-                (two * (dv.norm_squared() + v.dot(ddv)), two * u.dot(ddv))
++                (two * (dv.norm_squared() + v.dot(ddv)), if geom_core::ra_fault(26) { T::zero() } else { two * u.dot(ddv) })
+             }
+             None => (
+                 two * beta * (dvd.powi(2) + dvv * dvdd),
+@@ -3528,6 +3529,11 @@ enum Met {
+     Unplaced,
+ }
+ 
++/// Probe: 0 as written, 1 the plain reading alone, 2 the elliptic partner's squares read as squares, 4 random cells checked.
++pub(crate) static RD_MODE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
++/// Probe: cells, samples, sloped narrower, bad.
++pub(crate) static RD_SEEN: [std::sync::atomic::AtomicU64; 8] = [const { std::sync::atomic::AtomicU64::new(0) }; 8];
++
+ /// The first cut's cells of the turn, for [`coverage`].
+ // work-bound: unspendable — every cell is read, and where the halving starts from turns on how many
+ const COVERAGE_START: i32 = 64;
+@@ -3569,7 +3575,7 @@ pub(crate) fn coverage_of_either(
+         geom::Surface::EllipticCylinder { section, .. } => section.semi_u().max(section.semi_v()),
+         _ => f64::INFINITY,
+     };
+-    let (first, other) = if breadth(b) < breadth(a) {
++    let (first, other) = if !geom_core::ra_fault(42) && breadth(b) < breadth(a) {
+         (b, a)
+     } else {
+         (a, b)
+@@ -3577,6 +3583,7 @@ pub(crate) fn coverage_of_either(
+     match coverage(first, other, ball, tubes) {
+         Err(Uncovered::Short(at)) => match coverage(other, first, ball, tubes) {
+             Err(Uncovered::Short(_)) => Err(Uncovered::Short(at)),
++            Err(Uncovered::Missed(_)) if geom_core::ra_fault(43) => Err(Uncovered::Short(at)),
+             read => read,
+         },
+         read => read,
+@@ -3743,11 +3750,24 @@ pub(crate) fn coverage(
+     let hull = |i: Iv<Interval>| i.lo.enclosure_hull(i.hi);
+     // `(A, B, C)` of a cell's rulings, `A·t² + 2B·t + C` the partner's form
+     // on them, and their discriminant `B² − AC`.
++    let mode = RD_MODE.load(std::sync::atomic::Ordering::Relaxed);
++    let oval_sq = match *partner {
++        geom::Surface::EllipticCylinder { frame, section } if mode & 2 != 0 => {
++            let frame = frame_at(frame);
++            let [ku, kv] = [section.semi_u(), section.semi_v()].map(|s| Interval::one() / lift(s).powi(2));
++            Some((frame.u_ref(), frame.v_ref(), ku, kv))
++        }
++        _ => None,
++    };
++    let itself = |x: V3<Interval>| match oval_sq {
++        Some((u, v, ku, kv)) => x.toward(u).square().scale(ku).plus(x.toward(v).square().scale(kv)),
++        None => form(x, x),
++    };
+     let read_plain = |r: &Rulings| {
+         let [p, a] = r.at;
+         let w = p.less(centre_of);
+-        let (qa, qb) = (form(a, a), form(w, a));
+-        let qc = form(w, w).shift(Interval::zero() - level);
++        let (qa, qb) = (itself(a), form(w, a));
++        let qc = itself(w).shift(Interval::zero() - level);
+         ([qa, qb, qc], qb.square().plus(qc.times(qa).neg()))
+     };
+     // The same over a cell, its discriminant met with its mean-value form,
+@@ -3761,7 +3781,9 @@ pub(crate) fn coverage(
+     // mean-value form's error is of the width's square.
+     let quadratic = |cell: &Cell<Interval>, r: &Rulings| {
+         let ([qa, qb, qc], plain) = read_plain(r);
++        if mode & 1 != 0 { return ([qa, qb, qc], plain); }
+         let ([p, a], [dp, da]) = (r.at, r.slope);
++        let dp = if geom_core::ra_fault(74) { still() } else { dp };
+         let w = p.less(centre_of);
+         let twice = |i: Iv<Interval>| i.plus(i);
+         let slope = twice(
+@@ -3769,6 +3791,7 @@ pub(crate) fn coverage(
+                 .plus(qc.times(form(a, da)).neg())
+                 .plus(qa.times(form(w, dp)).neg()),
+         );
++        let slope = if geom_core::ra_fault(71) { slope.neg() } else if geom_core::ra_fault(72) { slope.scale(lift(0.5)) } else if geom_core::ra_fault(73) { twice(qb.times(form(dp, a).plus(form(w, da))).plus(qa.times(form(w, dp)).neg())) } else { slope };
+         let mid = geom::mid_param(cell.lo, cell.hi);
+         let (_, at) = read_plain(&rulings(&Cell::new(mid, mid)));
+         let step = Iv {
+@@ -3784,7 +3807,10 @@ pub(crate) fn coverage(
+             "the two readings of one discriminant enclose no common value: {plain:?} and \
+              {sloped:?}"
+         );
+-        ([qa, qb, qc], plain.meet(sloped))
++        ([qa, qb, qc], if mode & 8 != 0 {
++            let flat = |i: Iv<Interval>| { let h = hull(i); let (lo, hi) = (certified_lo(h), certified_hi(h)); Iv { lo: Interval::from_bounds(lo, lo), hi: Interval::from_bounds(hi, hi) } };
++            flat(plain).meet(flat(sloped))
++        } else { plain.meet(sloped) })
+     };
+     let (centre, radius) = (ball.center(), ball.radius());
+     // `distance > reach` on `f64` readings each held a relative 1e-12 to
+@@ -3896,12 +3922,46 @@ pub(crate) fn coverage(
+             if clear(bx) { Met::Nowhere } else { Met::In(bx) }
+         })
+     };
++    if mode & 4 != 0 {
++        use std::sync::atomic::Ordering::Relaxed;
++        let add = |k: usize, n: u64| { RD_SEEN[k].fetch_add(n, Relaxed); };
++        let mut z = RD_SEEN[7].fetch_add(1, Relaxed).wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
++        let mut next = || { z ^= z << 13; z ^= z >> 7; z ^= z << 17; (z >> 11) as f64 / (1u64 << 53) as f64 };
++        let over = |a: Interval, b: Interval| a.ends().zip(b.ends()).is_some_and(|(a, b)| a.lo() <= b.hi() && b.lo() <= a.hi());
++        for _ in 0..600 {
++            let width = 10f64.powf(-0.9 - 8.0 * next());
++            let lo = (next() * core::f64::consts::TAU).min(core::f64::consts::TAU - width);
++            let hi = lo + width;
++            let cell = Cell::<Interval>::new(lo, hi);
++            let rl = rulings(&cell);
++            let (_, plain) = read_plain(&rl);
++            let (_, disc) = quadratic(&cell, &rl);
++            let here = met(&cell);
++            let wd = |i: Iv<Interval>| certified_hi(hull(i)) - certified_lo(hull(i));
++            add(0, 1);
++            if wd(disc) < 0.5 * wd(plain) { add(2, 1); }
++            if certified_lo(hull(disc)) <= 0.0 && certified_hi(hull(disc)) >= 0.0 { add(3, 1); }
++            for k in 0..9 {
++                let phi = (lo + width * f64::from(k) / 8.0).clamp(lo, hi);
++                let one = Cell::<Interval>::new(phi, phi);
++                let (_, d) = read_plain(&rulings(&one));
++                add(1, 1);
++                if !over(hull(d), hull(disc)) { add(4, 1); }
++                if certified_lo(hull(d)) < 0.0 && certified_hi(hull(d)) > 0.0 { continue; }
++                for (m, c) in met(&one).iter().zip(&here) {
++                    if let Met::In(b) = m {
++                        match c { Met::Nowhere => add(5, 1), Met::Unplaced => {}, Met::In(c) => if !(over(b.x, c.x) && over(b.y, c.y) && over(b.z, c.z)) { add(6, 1) } }
++                    }
++                }
++            }
++        }
++    }
+     // A sphere that is the ball's own holds every meeting on the ball, which
+     // no enclosure of one shows.
+     let on_the_ball = matches!(
+         partner,
+         geom::Surface::Sphere { frame, radius: r }
+-            if frame.origin().equals_exactly(centre) && r.get() <= radius
++            if !geom_core::ra_fault(41) && frame.origin().equals_exactly(centre) && r.get() <= radius
+     );
+     // A meeting that is there, inside the ball and in no tube, on the one
+     // ruling at `phi`: every tube is asked, those of the cell first.
+@@ -3943,7 +4003,7 @@ pub(crate) fn coverage(
+         // halvings of a missed loop's first cell close on the loop's fold,
+         // where a ruling's own two meetings are not told apart.
+         if missed(mid, &near) {
+-            return Step::Stop(Uncovered::Missed([lo, hi]));
++            return Step::Stop(if geom_core::ra_fault(40) { Uncovered::Short([lo, hi]) } else { Uncovered::Missed([lo, hi]) });
+         }
+         if depth >= COVERAGE_DEPTH || read.cells >= most {
+             return Step::Stop(Uncovered::Short([lo, hi]));
+diff --git a/crates/geom-brep/src/ssi.rs b/crates/geom-brep/src/ssi.rs
+index 9ee9a96916a..bd3aee7123d 100644
+--- a/crates/geom-brep/src/ssi.rs
++++ b/crates/geom-brep/src/ssi.rs
+@@ -4392,6 +4392,7 @@ pub(crate) fn march_cylinder_cylinder(
+         radius: ball.radius(),
+     };
+     let tol = MarchTol::of(band);
++    let seeds = if geom_core::ra_fault(44) && seeds.len() > 1 { &seeds[1..] } else { seeds };
+     let (branches, tubes) = march_seeds(a, b, seeds, &exit, domain, tol, band)?;
+     // DESIGN's error taxonomy, row 5: a re-derivation, so it runs only
+     // where debug assertions are on, and its absence changes nothing the
+diff --git a/crates/geom-core/src/lib.rs b/crates/geom-core/src/lib.rs
+index 05e605e65ba..a185c99ba51 100644
+--- a/crates/geom-core/src/lib.rs
++++ b/crates/geom-core/src/lib.rs
+@@ -133,3 +133,10 @@ pub use tolerance::{
+ };
+ pub use value_view::{OverScalar, ValueView};
+ pub use work::{WorkAllowance, WorkNeed};
++
++#[doc(hidden)]
++#[must_use]
++pub fn ra_fault(n: u32) -> bool {
++    static F: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
++    *F.get_or_init(|| std::env::var("RA_FAULT").ok().and_then(|s| s.parse().ok()).unwrap_or(0)) == n
++}
+diff --git a/crates/sweep/Cargo.toml b/crates/sweep/Cargo.toml
+index 17cbfa93af4..cd7d1d624ef 100644
+--- a/crates/sweep/Cargo.toml
++++ b/crates/sweep/Cargo.toml
+@@ -128,3 +128,7 @@ rayon = { workspace = true }
+ [[test]]
+ name = "all"
+ path = "tests/all.rs"
++
++[[test]]
++name = "rde"
++path = "tests/rde.rs"

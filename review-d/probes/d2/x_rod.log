@@ -1,0 +1,10 @@
+
+running 1 test
+branches 2 boxes [635, 618]
+dropped 0: either Err(Missed([6.1850105367549055, 6.283185307179586])); cone Err(Missed([6.1850105367549055, 6.283185307179586])); rod Err(Missed([6.1850105367549055, 6.283185307179586]))
+dropped 1: either Err(Missed([6.1850105367549055, 6.283185307179586])); cone Err(Missed([0.5890486225480862, 0.6135923151542565])); rod Err(Missed([6.1850105367549055, 6.283185307179586]))
+dropped 2: either Ok(Coverage { cells: 20550, depth: 13 }); cone Ok(Coverage { cells: 15866, depth: 15 }); rod Ok(Coverage { cells: 20550, depth: 13 })
+test pair_section::wiring::rd_rod ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 3646 filtered out; finished in 7.16s
+

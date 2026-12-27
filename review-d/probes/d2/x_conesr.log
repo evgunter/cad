@@ -1,0 +1,20 @@
+
+running 1 test
+refused 43 half 0.02 place 2 q 1.000 loops 1 margin 5.70e-2 graze 2.68e0: Escalated(SectionMargin { reading: Indeterminate { margin: MarginDiag(Enclosure { lo: -2.3333230902977675e-8, hi: 1.7059341939074102e-8, tag: None, zero: ZeroWord(0), ope
+refused 112 half 0.02 place 2 q 1.000 loops 2 margin 1.20e-1 graze 7.80e-1: Escalated(SectionMargin { reading: Indeterminate { margin: MarginDiag(Enclosure { lo: -1.3698573830822625e-8, hi: 1.5718985735269086e-7, tag: None, zero: ZeroWord(0), ope
+refused 153 half 0.02 place 2 q 1.000 loops 2 margin 2.76e-1 graze 3.84e0: Escalated(SectionMargin { reading: Indeterminate { margin: MarginDiag(Enclosure { lo: -5.156634763636703e-8, hi: 1.4892358368712166e-7, tag: None, zero: ZeroWord(0), open
+      72 ok 0 0
+       9 ok 0 1
+      42 ok 0 2
+       3 ok 0 3
+       6 ok 0 4
+       8 ok 1 0
+      24 ok 1 1
+       4 ok 1 2
+     115 ok 2 0
+       7 refused Escalated(SectionMargin { read
+      10 refused Spent(RanOut { allowed: Allowe
+test cones ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 3.71s
+

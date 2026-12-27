@@ -1,0 +1,20 @@
+
+running 1 test
+far 0 ruled 0 partner 0: cells 36000 samples 324000 halved-or-better 0 zero-inside 6386 | D outside 0 meeting-in-nowhere 0 meeting-off-box 0
+far 0 ruled 0 partner 1: cells 36000 samples 324000 halved-or-better 0 zero-inside 7237 | D outside 0 meeting-in-nowhere 0 meeting-off-box 0
+far 0 ruled 0 partner 2: cells 36000 samples 324000 halved-or-better 0 zero-inside 401 | D outside 0 meeting-in-nowhere 0 meeting-off-box 0
+far 0 ruled 0 partner 3: cells 36000 samples 324000 halved-or-better 0 zero-inside 407 | D outside 0 meeting-in-nowhere 0 meeting-off-box 0
+far 0 ruled 1 partner 0: cells 36000 samples 324000 halved-or-better 0 zero-inside 6224 | D outside 0 meeting-in-nowhere 0 meeting-off-box 0
+test pair_section::wiring::rd_bound has been running for over 60 seconds
+far 0 ruled 1 partner 1: cells 36000 samples 324000 halved-or-better 0 zero-inside 7663 | D outside 0 meeting-in-nowhere 0 meeting-off-box 0
+far 0 ruled 1 partner 2: cells 36000 samples 324000 halved-or-better 0 zero-inside 357 | D outside 0 meeting-in-nowhere 0 meeting-off-box 0
+far 0 ruled 1 partner 3: cells 36000 samples 324000 halved-or-better 0 zero-inside 110 | D outside 0 meeting-in-nowhere 0 meeting-off-box 0
+far 0 ruled 2 partner 0: cells 36000 samples 324000 halved-or-better 31058 zero-inside 84 | D outside 0 meeting-in-nowhere 0 meeting-off-box 0
+far 0 ruled 2 partner 1: cells 36000 samples 324000 halved-or-better 30484 zero-inside 548 | D outside 0 meeting-in-nowhere 0 meeting-off-box 0
+far 0 ruled 2 partner 2: cells 36000 samples 324000 halved-or-better 28360 zero-inside 7332 | D outside 0 meeting-in-nowhere 0 meeting-off-box 0
+far 0 ruled 2 partner 3: cells 36000 samples 324000 halved-or-better 33837 zero-inside 45 | D outside 0 meeting-in-nowhere 0 meeting-off-box 0
+far 30 ruled 0 partner 0: cells 36000 samples 324000 halved-or-better 0 zero-inside 6371 | D outside 0 meeting-in-nowhere 0 meeting-off-box 0
+far 30 ruled 0 partner 1: cells 36000 samples 324000 halved-or-better 0 zero-inside 7911 | D outside 0 meeting-in-nowhere 0 meeting-off-box 0
+far 30 ruled 0 partner 2: cells 36000 samples 324000 halved-or-better 0 zero-inside 385 | D outside 0 meeting-in-nowhere 0 meeting-off-box 0
+far 30 ruled 0 partner 3: cells 36000 samples 324000 halved-or-better 0 zero-inside 325 | D outside 0 meeting-in-nowhere 0 meeting-off-box 0
+far 30 ruled 1 partner 0: cells 36000 samples 324000 halved-or-better 0 zero-inside 6284 | D outside 0 meeting-in-nowhere 0 meeting-off-box 0
