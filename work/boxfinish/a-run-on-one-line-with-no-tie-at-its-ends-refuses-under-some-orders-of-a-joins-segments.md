@@ -62,3 +62,19 @@ are all that the three cost, against 122 that they gain.
 **And eight more**, of seeds drawn after (the same generator at f4306f3148,
 main at 8cbdcbd95a against PR 11263's head): `wlong` 10023, 10048, 10277,
 11101, 11388, 11429, 11841 and 11967, ten operations.
+
+## What it needs (2026-12-27)
+
+**Parting the lines cures it, and nothing asks for the parting yet.** All these lumps hold edges of
+their own that run along each other in the slab's top and share no vertex. With those parted at each
+other's ends before the join (`boolean/reduce.rs`, `part_in_face`), no `LoopTurn` refusal is left in 15
+`wlong` seeds (461, 818, 1449, 1682, 1979, 10023, 10048, 10277, 11101, 11388, 11429, 11841, 11967, 1609
+and 623), where there were 725 over 30 drawn orders of each operation, and no operation's answer
+hangs on its order.
+
+An operation is done again with its lines parted only where its gate has *decided* that the sheets on a
+line pair against the material (`boolean/ops.rs`, `boolean_door`). Here the refusal is an escalation:
+the run's turn reads in band, at an exact zero. Over a box an escalation says to split, so it may start
+nothing. What is needed is the finding stated as decided: that the run goes back along one line, which
+its edges lying on one line say with no turn measured. That finding could then ask for the parting as
+the gate's does.
