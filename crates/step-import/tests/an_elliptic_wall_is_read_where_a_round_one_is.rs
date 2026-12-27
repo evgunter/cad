@@ -496,3 +496,72 @@ fn a_wall_swept_from_a_far_section_is_held_beside_the_part() {
         }
     }
 }
+
+/// An egg along `z`: half an ellipse of semi-axes 10 and `b` mm above the
+/// `x` axis and half a circle under it, which touch at `x = 10` and stand
+/// `apart` mm from each other at the far end, in a file read to 1e-3 mm.
+fn egg(b: f64, apart: f64) -> String {
+    let mut t = crate::common::step_text::Text::default();
+    let (up, x) = ([0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
+    let half = 0.5 * apart;
+    let mut frame = |at| t.frame(at, up, x);
+    let [low, high] = [0.0, 20.0].map(|z| [frame([0.0, 0.0, z]), frame([-half, 0.0, z])]);
+    let mut sections = |[oval, round]: [usize; 2]| {
+        let round = format!("CIRCLE('',#{round},{:?})", 10.0 + half);
+        [
+            t.add(format!("ELLIPSE('',#{oval},10.,{b:?})")),
+            t.add(round),
+        ]
+    };
+    let ([over, under], [over_top, under_top]) = (sections(low), sections(high));
+    let along = t.dir(up);
+    let along = t.add(format!("VECTOR('',#{along},1.)"));
+    let mut wall = |of| t.add(format!("SURFACE_OF_LINEAR_EXTRUSION('',#{of},#{along})"));
+    let (oval, round) = (wall(over), wall(under));
+    let mut ends = |z: f64| [t.vertex([10.0, 0.0, z]), t.vertex([-10.0 - half, 0.0, z])];
+    let ([near, far], [near_top, far_top]) = (ends(0.0), ends(20.0));
+    let (over, under) = (t.edge(near, far, over), t.edge(far, near, under));
+    let over_top = t.edge(near_top, far_top, over_top);
+    let under_top = t.edge(far_top, near_top, under_top);
+    let mut ruling = |a, b, x: f64| {
+        let line = t.line([x, 0.0, 0.0], up);
+        t.edge(a, b, line)
+    };
+    let touch = ruling(near, near_top, 10.0);
+    let gap = ruling(far, far_top, -10.0 - half);
+    let mut plane = |z: f64| {
+        let frame = t.frame([0.0, 0.0, z], up, x);
+        t.add(format!("PLANE('',#{frame})"))
+    };
+    let [base, lid] = [0.0, 20.0].map(&mut plane);
+    let (on, off) = (true, false);
+    let faces = [
+        t.face(
+            oval,
+            &[(over, on), (gap, on), (over_top, off), (touch, off)],
+        ),
+        t.face(
+            round,
+            &[(under, on), (touch, on), (under_top, off), (gap, off)],
+        ),
+        t.face_sensed(base, &[(under, off), (over, off)], off),
+        t.face(lid, &[(over_top, on), (under_top, on)]),
+    ];
+    t.solid(&faces, "1.E-3")
+}
+
+/// **An edge of two walls that touch along another line is refused for the
+/// section that is not built, and is no miss of the file's.** *Breaks if* the
+/// one line that the walls are read to touch along answers for the far edge.
+#[test]
+fn an_egg_is_refused_for_the_section_that_is_not_built() {
+    for (b, apart) in [(16.0, 2e-4), (6.0, 2e-5), (16.0, 0.0)] {
+        match import(&egg(b, apart)) {
+            Err(e @ StepImportError::NotYetSupported { .. }) => {
+                assert!(e.to_string().contains("section"), "{b}, {apart}: {e}");
+            }
+            Err(e) => panic!("{b}, {apart}: {e}"),
+            Ok(_) => panic!("{b}, {apart}: imports"),
+        }
+    }
+}

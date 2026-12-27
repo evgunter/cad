@@ -37,6 +37,9 @@ geom_core::decisions! {
         /// Two walls on parallel axes, one of them elliptic, cross where
         /// their sections meet.
         WallsCross,
+        /// The line that two walls are read to touch along is the one placed
+        /// beside a print, and not another that they touch along.
+        WallsTouchBeside,
     }
 }
 
@@ -540,6 +543,27 @@ fn placed_touch_of_walls<T: Decide>(
         origin: axes.foot1 + one.ruling_facing(n).0,
         dir: line1.dir,
     })
+}
+
+/// **Whether `touch`, a line that `wall` and another are tangent along, is
+/// the one `placed` for them** ([`placed_touch_of_walls`]): how far it stands
+/// from that along the wall, square to the ruling. A section is convex, so
+/// that is nothing only at the ruling itself while the wall's normals at the
+/// two face one way, and where they do not it is the whole distance.
+pub(crate) fn touches_as_placed<T: Decide>(
+    wall: &Surface<T>,
+    (placed, touch): (&geom::Line<T>, &geom::Line<T>),
+    band: Band,
+) -> Result<bool, Indeterminate> {
+    let normal = |at| crate::implicit::implicit_gradient(wall, at).normalize();
+    let (here, there) = (normal(placed.origin), normal(touch.origin));
+    let off = touch.origin - placed.origin;
+    let aside = off.dot(placed.dir.get().cross(here)).abs();
+    let whole = off.cross(placed.dir.get()).norm();
+    let off = here.dot(there).select_le_zero(whole, aside);
+    decide(LocusRead::WallsTouchBeside, Margin::of(off), band)
+        .map(|sign| sign == Sign::Zero)
+        .map_err(geom_core::Escalation::erased)
 }
 
 /// **Two walls on parallel axes, one of them elliptic**: tangent along the

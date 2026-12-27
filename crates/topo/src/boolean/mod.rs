@@ -3055,7 +3055,10 @@ fn tagged(o: Operand, f: FaceKey) -> OperandFace {
 /// sphere are never tangent along a curve on distinct carriers.
 ///
 /// A tangency along a line from the witness lane is a global side by
-/// the lane's own contract, both ways, and needs no row.
+/// the lane's own contract, both ways, and needs no row, **unless one of the
+/// two is an elliptic cylinder**: two such walls may touch along one ruling
+/// and cross along others, so a pair with one has a kind of curve of its own
+/// and gives no cover.
 fn tangency_certifies_side(parent: geom::SurfaceKind, partner: geom::SurfaceKind) -> bool {
     use geom_brep::{CoaxialArm as Arm, CurveKind};
     let sided = |kind: &CurveKind| match kind {

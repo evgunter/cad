@@ -26,7 +26,9 @@ use geom_core::{Band, Decide, Indeterminate, Lever, Point3, Real};
 use crate::coaxial_cones::{ConesCircle, coaxial_cones_circle};
 use crate::extent::ExtentBall;
 use crate::intersect::SectionError;
-use crate::locus::{TangentLocus, TangentLocusError, placed_tangent_line, tangent_locus};
+use crate::locus::{
+    TangentLocus, TangentLocusError, placed_tangent_line, tangent_locus, touches_as_placed,
+};
 use crate::pair_section::coaxial::{PlacedParallel, placed_parallels};
 use crate::section_circle::{PlacedCircle, joint_section_circles, leg_circle, section_circle_at};
 use crate::shared_ruling::{TouchingRuling, shared_ruling};
@@ -233,6 +235,14 @@ impl<T: Real> SharedCurve<'_, T> {
         Ok(match &self.placed {
             Placed::Ruling(a, b, reach) => match tangent_locus(a, b, *reach, band) {
                 Ok(TangentLocus::Line { line, .. }) => {
+                    // Two walls may touch along more than the one line that
+                    // is stated, which is then no answer of this curve.
+                    if self.kind == CurveKind::EllipticRuling
+                        && let Curve3::Line(placed) = &self.curve
+                        && !touches_as_placed(a, (placed, &line), band)?
+                    {
+                        return Ok(None);
+                    }
                     // Two sections may touch at one point and cross at
                     // others where one of them is an ellipse.
                     let walls = a.section_radii().is_some() && b.section_radii().is_some();
