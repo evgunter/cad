@@ -16,6 +16,8 @@ Half of the 2:1 ellipse, and the line from `(x, 0.5)` to `(x, 3)`, read at ε 1e
 with `x` in a box about 3, a metre clear of the arc, and about 0.5, where the line
 crosses it:
 
+At `Interval`:
+
 | the box's half width | `x` = 3 | `x` = 0.5 |
 |---|---|---|
 | 0, 1e-12 | clear, nothing open | a crossing |
@@ -25,9 +27,10 @@ What is open is a distance from 0 to the box's whole width (0.002 at 1e-3), at e
 width from 1e-8 up, so splitting the box does not close it short of about ε. Every
 member answers with nothing open.
 
-**What it costs.** No answer is wrong. But a sketch whose walls move cannot be
-certified over a box where a reading is left open, so one with an ellipse arc is
-refused where the same sketch with a circle's arc may not be. A line that crosses in
+**What it costs.** No answer of this pair is wrong. A reader at plain `Interval` cannot
+certify the box. **The drive could already**: it reads a leaf at `Sym<Interval>`, where an
+end's distance from itself is one expression less itself, and there the review of PR 11769
+read the pair clear with nothing open at 1e-6, 1e-3 and 0.1 before the change. A line that crosses in
 every member is refused as undecided and not as a crossing.
 
 **At `x` = 3, the point is the line's own end, read against the line.** `closed` offers
@@ -61,4 +64,5 @@ named: nothing is left open at `x` = 3 at any width in the table. `geom-brep` an
 between two spans' ends.
 
 **Done when** the pair clear of the arc leaves nothing open over each of those boxes. The
-row is `crates/profile/src/validate.rs`, `an_ellipse_arcs_pair_leaves_one_answer`.
+crossing was in this criterion, and moved to the row above. The row is
+`crates/profile/src/validate.rs`, `an_ellipse_arcs_pair_leaves_one_answer`.
