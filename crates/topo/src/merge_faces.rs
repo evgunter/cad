@@ -296,7 +296,7 @@ pub struct MergeCoplanarOutcome {
     /// the order made, on the merged body: each killed `vertex` and
     /// `gone` edge, and the `kept` edge that holds them. Empty from the
     /// boolean's own merge, which joins in its output stage.
-    pub joins: Vec<crate::boolean::EdgeJoin>,
+    pub joins: Vec<crate::EdgeJoin>,
     /// Curved groups left unmerged as outside the inventory, with the
     /// refusal that stopped each, less the faces absorbed across a wrap
     /// edge inside one (those are in [`Self::groups`]); a planar group
@@ -808,7 +808,7 @@ pub enum MergeCoplanarError {
     /// body is untouched, exactly as on every other variant.
     Join {
         /// Why the join refused.
-        refusal: crate::boolean::JoinRefusal,
+        refusal: crate::JoinRefusal,
     },
     /// A kept face's boundary edge could not be re-described against
     /// the two faces the merge left it between.
@@ -2631,17 +2631,16 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     where
         T: crate::props::AtRestPolicy,
     {
-        let joined =
-            |body: &mut Self| -> Result<Vec<crate::boolean::EdgeJoin>, MergeCoplanarError> {
-                if !join {
-                    return Ok(Vec::new());
-                }
-                let band = Band::linear(tol).map_err(|error| MergeCoplanarError::Band { error })?;
-                body.join_edges(band, tol)
-                    .map_err(|refusal| MergeCoplanarError::Join {
-                        refusal: crate::boolean::JoinRefusal::of(&refusal),
-                    })
-            };
+        let joined = |body: &mut Self| -> Result<Vec<crate::EdgeJoin>, MergeCoplanarError> {
+            if !join {
+                return Ok(Vec::new());
+            }
+            let band = Band::linear(tol).map_err(|error| MergeCoplanarError::Band { error })?;
+            body.join_edges(band, tol)
+                .map_err(|refusal| MergeCoplanarError::Join {
+                    refusal: crate::JoinRefusal::of(&refusal),
+                })
+        };
         // ---- Gate: tier-valid before. ----
         if let Err(errors) = validate_closed(self) {
             return Err(MergeCoplanarError::InputNotClosed { errors });

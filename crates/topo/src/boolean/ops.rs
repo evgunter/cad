@@ -61,7 +61,7 @@
 //! After the merge and its re-description, every output stage (the
 //! seamed path, the graft and single-operand fallbacks, all through
 //! [`finish_output`]) runs the edge join
-//! ([`super::edge_join::join_stage`]): every joinable vertex is joined
+//! ([`super::join_stage`]): every joinable vertex is joined
 //! away, so every result has maximal edges (`docs/DESIGN.md`, the
 //! merge stage). Each join writes its substitution rows into the
 //! op's descendant map before the records are carried.
@@ -120,10 +120,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use super::SphereQuestion;
-use super::edge_join::join_stage;
 use super::finish::setopfinish;
 use super::holdings::Holdings;
 use super::join::bool_connect;
+use super::join_stage::join_stage;
 use super::reduce::PendingRow;
 use super::refusal_routes::AskedReading;
 use super::section_cert::Refusal as SectionRefusal;
@@ -480,7 +480,7 @@ pub struct BooleanNaming {
     /// The output stage's joins in the order made, result keys: each
     /// row's vertex and `gone` edge are dead, and its `kept` edge holds
     /// their interiors (maximal edges, `docs/DESIGN.md`'s merge stage).
-    pub edge_joins: Vec<super::EdgeJoin>,
+    pub edge_joins: Vec<crate::EdgeJoin>,
     /// Killed edge → the edge it was split from, for each edge the
     /// output stage killed that held a `SplitEdge` record: an edge the
     /// merge of coplanar faces killed, and each `gone` edge of
@@ -762,7 +762,7 @@ impl BooleanNaming {
     /// every later join.
     #[must_use]
     pub fn joined_edge(&self, edge: EdgeKey) -> EdgeKey {
-        super::edge_join::joined_edge(&self.edge_joins, edge)
+        crate::edge_join::joined_edge(&self.edge_joins, edge)
     }
 
     /// The live edge a stretch lies along when a join removed either
@@ -2221,7 +2221,7 @@ fn merge_after_parting<T: Decide + AtRestPolicy>(
 /// and the class Zeros those joins acted on ([`join_rows`]).
 struct Remerge {
     merged: crate::merge_faces::MergeCoplanarOutcome,
-    class_zeros: Vec<super::edge_join::ClassZero>,
+    class_zeros: Vec<crate::edge_join::ClassZero>,
 }
 
 /// The output stage's naming rows: its merge, its substitutions and its
@@ -2229,7 +2229,7 @@ struct Remerge {
 type OutputRows = (
     crate::merge_faces::MergeCoplanarOutcome,
     crate::lineage::Substitutions,
-    Vec<super::EdgeJoin>,
+    Vec<crate::EdgeJoin>,
 );
 
 impl Remerge {
@@ -2270,7 +2270,7 @@ impl Remerge {
         self,
         first: crate::merge_faces::MergeCoplanarOutcome,
         output: &mut crate::lineage::Substitutions,
-        joins: &mut Vec<super::EdgeJoin>,
+        joins: &mut Vec<crate::EdgeJoin>,
     ) -> Result<crate::merge_faces::MergeCoplanarOutcome, BooleanError> {
         let Self { merged, .. } = self;
         output.extend(&output_substitutions(&[], &merged, &[], &merged.joins)?)?;
@@ -4286,7 +4286,7 @@ pub(super) fn output_substitutions(
     closed: &[super::slit::ClosedStrut],
     m: &crate::merge_faces::MergeCoplanarOutcome,
     slivers: &[super::slit::Sliver],
-    joins: &[super::EdgeJoin],
+    joins: &[crate::EdgeJoin],
 ) -> Result<crate::lineage::Substitutions, BooleanError> {
     let mut rows = crate::lineage::Substitutions::new(crate::lineage::LineageRows::Substitutions);
     let merged = m
@@ -4326,12 +4326,12 @@ pub(super) struct OutputStage<T: Real> {
     /// ([`super::slit::merge_slivers`]).
     pub(super) slivers: Vec<super::slit::Sliver>,
     /// The joins, in the order made ([`BooleanNaming::edge_joins`]).
-    pub(super) edge_joins: Vec<super::EdgeJoin>,
+    pub(super) edge_joins: Vec<crate::EdgeJoin>,
     /// The parents of the edges the closing, the merge, the slivers'
     /// merge and the join killed ([`BooleanNaming::killed_lineage`]).
     pub(super) killed_lineage: BTreeMap<EdgeKey, EdgeKey>,
     /// The class Zeros the joins acted on ([`join_rows`]).
-    pub(super) class_zeros: Vec<super::edge_join::ClassZero>,
+    pub(super) class_zeros: Vec<crate::edge_join::ClassZero>,
 }
 
 /// **The boolean's output stage**, the one every result path takes
@@ -4343,7 +4343,7 @@ pub(super) struct OutputStage<T: Real> {
 /// plus the boundaries of groups the merge skipped), the merge of each
 /// sliver's two edges where its line holds no other edge
 /// ([`super::slit::merge_slivers`]), and the join
-/// ([`super::edge_join::join_stage`]), each writing its rows into the
+/// ([`super::join_stage`]), each writing its rows into the
 /// op's one `desc`. The result then has maximal faces and maximal edges,
 /// and its records are carried over `desc` after; where a parting then
 /// divides a face, [`merge_after_parting`] merges and joins again, and
@@ -6544,7 +6544,7 @@ fn cite_rows(
 /// reads a cell the parting minted as the cell it was minted from
 /// ([`ReadBack`]).
 fn join_rows<F: Fn(Cell) -> Result<End, Unspelled>>(
-    zeros: &[super::edge_join::ClassZero],
+    zeros: &[crate::edge_join::ClassZero],
     read: &ReadBack<F>,
 ) -> Vec<crate::Coincidence> {
     zeros
@@ -13900,8 +13900,8 @@ mod join_row_rows {
     use geom_core::{MarginDiag, Tol};
 
     use super::{Incidence, KeyView, Ledger, join_rows};
-    use crate::boolean::edge_join::ClassZero;
     use crate::boolean::{Cell, EdgeSplit, Mints, Operand};
+    use crate::edge_join::ClassZero;
     use crate::lineage::{LineageRows, Minted};
 
     fn band() -> geom_core::Band {

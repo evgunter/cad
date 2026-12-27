@@ -621,7 +621,7 @@ fn vertex_off_a_pole(rho: f64) -> Result<(), BooleanError> {
         radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let p = Point3::new(rho, 0.0, (1.0 - rho * rho).sqrt());
-    super::super::edge_join::singular_at(&sphere, p, band())
+    crate::edge_join::singular_at(&sphere, p, band())
         .map(|_| ())
         .map_err(|diag| {
             BooleanError::JoinUndecided(crate::JoinUndecided {
