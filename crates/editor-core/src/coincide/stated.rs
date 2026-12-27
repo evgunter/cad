@@ -487,10 +487,12 @@ impl Mates for Stated {
 
 /// **The axis of the cell whose construction is `cell`**: a band a
 /// revolve of this document mints, and a wall a screw of it sweeps, is
-/// about that node's `axis` output, read through the cell's maps (the minter's own statement,
-/// beside [`super::lies_on`]'s "a rim lies on its cap", checked against
-/// the symbolic evaluation by `coincidence_door`'s pin of every corpus
-/// revolve). Any other cell's axis is its own. A part's entity is named
+/// about that node's `axis` output, read through the cell's maps (the
+/// minter's own statement, beside [`super::lies_on`]'s "a rim lies on its
+/// cap"). `coincidence_door`'s pin checks it for every corpus revolve
+/// against the symbolic evaluation. A screw's wall is a fit, whose axis no
+/// symbol states, so `a_document_sweeps_along_a_screw` checks it on built
+/// bodies, at their values. Any other cell's axis is its own. A part's entity is named
 /// in the part's ids, which this document does not hold, so a band
 /// the walk stopped at an instance for is its own wall's, piece by
 /// piece: [`carrier`] cannot read the part's loop, so it does not
@@ -506,9 +508,7 @@ pub(crate) fn axis_of<P: crate::program::ProfilePayload>(
     let about = match name.path.as_slice() {
         [RoleSeg::Band(_)] => true,
         // An extrude names its walls alike, and defines no axis.
-        [RoleSeg::Lateral(_)] | [RoleSeg::Lateral(_), RoleSeg::SubArc(_)] => {
-            name.kind == crate::names::EntityKind::Face
-        }
+        [RoleSeg::Lateral(_)] => name.kind == crate::names::EntityKind::Face,
         _ => false,
     };
     if !about || in_a_part(doc, &cell) {
@@ -619,9 +619,7 @@ pub(super) fn part_of<P>(
 
 /// **The `axis` output of the node `node`**: a revolve's or a screw's.
 fn axis_output<P>(doc: &crate::doc::Doc<P>, node: RecipeNodeId) -> Option<crate::VarId> {
-    let at = doc.node(node)?;
-    let port = at.outputs().iter().position(|p| p.name == "axis")?;
-    doc.output(node, u8::try_from(port).ok()?)
+    doc.output(node, doc.node(node)?.axis_port()?)
 }
 
 /// **A pose where it is read**.

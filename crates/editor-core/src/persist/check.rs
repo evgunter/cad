@@ -2132,8 +2132,10 @@ impl crate::Say for SnapshotError {
                     by.mention(node),
                     format_args!(
                         " defines \
-                     {} {signature}",
-                        crate::sentence::article(&signature.to_string())
+                     {} {signature}: the file was written \
+                     when that operation had other ports, a format this build no longer reads. {}",
+                        crate::sentence::article(&signature.to_string()),
+                        crate::sentence::Recourse(super::REGENERATE_RECOURSE)
                     )
                 ),
                 OutputFault::Twice {

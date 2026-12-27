@@ -3182,10 +3182,9 @@ impl<P> Node<P> {
     /// coordinates, and the line**: a revolve's, and a screw's whose axis
     /// is in its section's plane ([`ScrewStance`]).
     pub(crate) fn turned(&self) -> Option<(VarId, VarId)> {
-        Some((
-            self.turned_section().copied()?,
-            self.turned_line().copied()?,
-        ))
+        let line = *self.turned_line()?;
+        let (_, &section) = self.axis_section()?;
+        Some((section, line))
     }
 
     /// [`Self::operand_rows`], writable, in the same order: the reads a
@@ -3838,10 +3837,20 @@ impl<P, S: Slot> Node<P, S> {
         }
     }
 
+    /// **The port that is the line this node turns its section about**,
+    /// read off [`Self::outputs`]: a revolve's or a screw's `axis`. `None`
+    /// for a node that defines none.
+    pub(crate) fn axis_port(&self) -> Option<u8> {
+        (0..)
+            .zip(self.outputs())
+            .find(|(_, port)| port.kind == PortKind::Of(crate::VarKind::Axis))
+            .map(|(at, _)| at)
+    }
+
     /// **The section whose coordinates this node's `axis` output is
     /// written in**, and the seat it is read at: what a revolve or a
     /// screw turns. `None` for a node that defines no axis
-    /// ([`Self::outputs`]).
+    /// ([`Self::axis_port`]).
     pub(crate) fn axis_section(&self) -> Option<(crate::OperandSlot, &S::Read)> {
         match self {
             Self::Revolve { profile, .. } => Some((crate::OperandSlot::Profile, profile)),
@@ -3878,16 +3887,6 @@ impl<P, S: Slot> Node<P, S> {
                 (crate::OperandSlot::AxisLine, axis) => Some(axis),
                 _ => None,
             },
-            _ => None,
-        }
-    }
-
-    /// The section [`Self::turned_line`] turns.
-    fn turned_section(&self) -> Option<&S::Read> {
-        self.turned_line()?;
-        match self {
-            Self::Revolve { profile, .. } => Some(profile),
-            Self::Sweep { section, .. } => Some(section),
             _ => None,
         }
     }

@@ -311,8 +311,10 @@ class TestTheClosedForms(unittest.TestCase):
             screw = SweepMotion.screw(ScrewStance.around(Pose2Def.moved("y")), 1 * mm, 1.5)
             return doc.insert(Node.sweep(doc.insert(Node.path(climb)), screw))
 
+        # A revolve charts its two flat faces alike, and a screw its two
+        # ends opposed.
         planes = Selector.of(NamePat.of_kind(EntityKind.Face)), [GeomPred.surface_kind(SurfaceKind.Plane)]
-        for build, apart in ((washer, 1e-3), (rod, 1.5e-3)):
+        for build, apart, across in ((washer, 1e-3, 0.0), (rod, 1.5e-3, math.pi)):
             with self.subTest(build.__name__):
                 doc = Doc()
                 node = build(doc)
@@ -323,7 +325,7 @@ class TestTheClosedForms(unittest.TestCase):
                 read = doc.insert(Node.measure(between))
                 self.assertAlmostEqual(measured(doc, read).value, apart, places=12)
                 turned = doc.insert(Node.measure(MeasurePrimitive.angle((body, a), (body, b))))
-                self.assertAlmostEqual(measured(doc, turned).value, math.pi, places=12)
+                self.assertAlmostEqual(measured(doc, turned).value, across, places=12)
                 bound = doc.parse_formula("1 mm")
                 doc.insert(Node.clearance((body, a), (body, b), at_least=bound))
                 with self.assertRaises(EditError) as refused:

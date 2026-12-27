@@ -347,6 +347,54 @@ fn a_family_of_screws_is_read_whole() {
             };
             assert_eq!((expected, found), ("body", "family"), "{what}");
         }
+
+        // A name of it is resolved, and one that is gone is offered others
+        // and repaired.
+        let resolved = |doc: &ProfileDoc, name| {
+            let ev = eval(doc);
+            let ctx = editor_core::RunCtx { doc, eval: &ev };
+            editor_core::resolve(ctx, outputs[0], name).expect("a read of bodies")
+        };
+        let held = &faces[0];
+        let mut lost = held.clone();
+        lost.path.push(RoleSeg::SubArc(7));
+        let found = resolved(&doc, held);
+        assert!(
+            matches!(found, editor_core::Resolution::Resolved(_)),
+            "{what}: {found:?}"
+        );
+        let found = resolved(&doc, &lost);
+        assert!(
+            matches!(found, editor_core::Resolution::Failed(_)),
+            "{what}: {found:?}"
+        );
+        let offers = editor_core::resolve::rebind_suggestions(&ev, &lost);
+        assert!(offers.contains(held), "{what}: {offers:?}");
+        let face = |name: &StableName| {
+            let member = editor_core::BodyRead::member(outputs[0], &[0]);
+            Operand::select(member, vec![name.clone()])
+        };
+        let primitive = editor_core::MeasurePrimitive::Distance {
+            a: face(held),
+            b: face(&lost),
+        };
+        let (doc, measure) = insert(doc.clone(), Node::Measure { primitive });
+        let ev = eval(&doc);
+        assert!(ev.value(measure).is_none(), "{what}: a name that is gone");
+        let repair = DocEdit::Rebind {
+            body: Some(outputs[0]),
+            from: lost,
+            to: held.clone(),
+        };
+        let repaired = editor_core::resolve::apply_with_names(&doc, &repair, &ev, Tol::witness())
+            .expect("a repair")
+            .doc;
+        let read = eval(&repaired).usable(measure).map(|v| v.payload.clone());
+        assert!(
+            matches!(read, Ok(ValuePayload::Measure { value, .. }) if value.abs() < 1e-12),
+            "{what}: a face is at itself: {:?}",
+            read.map(|p| p.kind_name())
+        );
     }
 }
 
@@ -441,6 +489,188 @@ fn a_screws_second_output_is_the_line_it_turns_about() {
             );
         }
     }
+}
+
+/// **A section drawn on a frame turns about an axis in that frame**: with
+/// the frame turned and moved, each corner of each end is as far from the
+/// screw's axis output as it was drawn from the axis.
+#[test]
+fn a_screw_of_a_section_on_a_frame_turns_about_an_axis_in_it() {
+    use editor_core::{Coord, DrawnOn, MeasurePrimitive, Placed, TargetAxis, VarId};
+    let drawn = [
+        (4.5e-3, -5e-4),
+        (5.5e-3, -5e-4),
+        (5.5e-3, 5e-4),
+        (4.5e-3, 5e-4),
+    ];
+    let moves = vec![
+        (Coord::slide(TargetAxis::X), len(0.31)),
+        (Coord::slide(TargetAxis::Y), len(-0.17)),
+        (Coord::spin(TargetAxis::X), ang(0.7)),
+        (Coord::spin(TargetAxis::Z), ang(-0.4)),
+    ];
+    let world = empty();
+    let placed = Placed::of(&world, Vec::new(), moves).bundle();
+    let (doc, datum) = insert(world, Node::datum(Operand::Var(VarId::WORLD), placed));
+    let mut wire = program(&drawn, true);
+    wire.on = Some(DrawnOn {
+        frame: Operand::output(datum, 0),
+        faces: Vec::new(),
+    });
+    let (doc, section) = insert(doc, Node::Profile(wire));
+    let at = [1.0e-3, 2.0e-3];
+    let beside = ScrewStance::Beside {
+        axis: upright(0.3e-3).into(),
+    };
+    let across = ScrewStance::Across { at: len2(at) };
+    let from_line = drawn.map(|(x, _)| x - 0.3e-3);
+    let from_point = drawn.map(|(x, y)| f64::hypot(x - at[0], y - at[1]));
+    for (what, stance, climb, far) in [
+        ("beside", beside, 2.0 * P, from_line),
+        ("across", across, 0.08, from_point),
+    ] {
+        let (doc, at) = insert(doc.clone(), screw(section, stance, climb, 0.3));
+        let corners = names(&eval(&doc), at);
+        let corners = corners
+            .iter()
+            .filter(|n| matches!(n.path.as_slice(), [RoleSeg::CapVertex(..)]));
+        let (mut doc, mut measures) = (doc, Vec::new());
+        for corner in corners {
+            let primitive = MeasurePrimitive::Distance {
+                a: Operand::output(at, 1),
+                b: Operand::select(Operand::output(at, 0), vec![corner.clone()]),
+            };
+            let (next, measure) = insert(doc, Node::Measure { primitive });
+            doc = next;
+            measures.push(measure);
+        }
+        let ev = eval(&doc);
+        let mut got: Vec<f64> = measures
+            .into_iter()
+            .map(|m| match ev.usable(m).map(|v| &v.payload) {
+                Ok(ValuePayload::Measure { value, .. }) => *value,
+                other => panic!("{what}: {:?}", other.map(|p| p.kind_name())),
+            })
+            .collect();
+        let mut want: Vec<f64> = far.into_iter().flat_map(|d| [d, d]).collect();
+        got.sort_by(f64::total_cmp);
+        want.sort_by(f64::total_cmp);
+        assert_eq!(got.len(), want.len(), "{what}");
+        for (got, want) in got.iter().zip(&want) {
+            assert!((got - want).abs() < 1e-9, "{what}: {got} for {want}");
+        }
+    }
+}
+
+/// **A screw's walls are about its axis output, and nothing else of it
+/// is**: not its caps, its edges or its corners, nor a wall of the same
+/// name that is inside a part, nor one that an extrude or a path sweeps.
+/// `a_screws_second_output_is_the_line_it_turns_about` holds the walls'
+/// corners to that line.
+#[test]
+fn only_a_screws_walls_are_read_about_its_axis() {
+    use editor_core::coincide::{Construction, Map, Origin, axis_of};
+    let circle = LoopProgram::Circle {
+        centre: len2([5.0e-3, 0.0]),
+        radius: len(0.5e-3),
+    };
+    let round = ProfileProgram {
+        loops: vec![circle.into()],
+        ids: Vec::new(),
+        on: None,
+    };
+    let (doc, disc) = insert(empty(), Node::Profile(round));
+    let beside = || ScrewStance::Beside {
+        axis: upright(0.0).into(),
+    };
+    let (doc, wire) = insert(doc, screw(disc, beside(), 2.0 * P, 0.25));
+    let (doc, straight) = insert(
+        doc,
+        Node::Extrude {
+            profile: disc.into(),
+            distance: len(P),
+            slide: editor_core::straight(),
+        },
+    );
+    let (doc, way) = insert(doc, Node::Path(program(&[(0.0, 0.0), (0.02, 0.0)], false)));
+    let (doc, along) = insert(
+        doc,
+        Node::Sweep {
+            section: disc.into(),
+            motion: SweepMotion::Path {
+                path: way.into(),
+                heading: ang(0.0),
+            },
+        },
+    );
+    let rod = rod(1.25);
+    let bar = bar([1.0e-3, 0.5e-3], 0.1);
+    for (what, doc, at, walls) in [
+        ("rod", &rod.doc, rod.screw, 4),
+        ("bar", &bar.doc, bar.screw, 4),
+        ("round wire", &doc, wire, 2),
+        ("extrude", &doc, straight, 0),
+        ("path", &doc, along, 0),
+    ] {
+        let held = names(&eval(doc), at);
+        assert!(!held.is_empty(), "{what}");
+        let about = |name: &StableName| {
+            let cell = Construction {
+                origin: Origin::Minted(name.clone()),
+                maps: Vec::new(),
+            };
+            match axis_of(doc, &cell).origin {
+                Origin::Pose(axis, None) => {
+                    assert_eq!(Some(axis), doc.output(at, 1), "{what}: {name:?}");
+                    true
+                }
+                _ => false,
+            }
+        };
+        let read: Vec<_> = held.iter().filter(|name| about(name)).collect();
+        assert_eq!(read.len(), walls, "{what}: {read:?}");
+        for name in read {
+            let wall = matches!(name.path.as_slice(), [RoleSeg::Lateral(_)]);
+            assert!(wall && name.kind == editor_core::EntityKind::Face);
+        }
+    }
+
+    let mut store = fixture::resolver::PartStore::new();
+    let (part, _) = store.insert_part((rod.doc.clone(), rod.screw), Tol::witness());
+    let world = Operand::Var(editor_core::VarId::WORLD);
+    let instance = Node::instantiate_part(part, world, editor_core::stand().bundle());
+    let (host, instance) = insert(rod.doc.clone(), instance);
+    let wall = fixture::fname(rod.screw, RoleSeg::Lateral(piece(&rod, 1).into()));
+    let read = |maps: Vec<Map>| {
+        let origin = Origin::Minted(wall.clone());
+        axis_of(&host, &Construction { origin, maps }).origin
+    };
+    assert!(matches!(read(Vec::new()), Origin::Pose(..)));
+    let inside = read(vec![Map::World(instance)]);
+    assert_eq!(inside, Origin::Minted(wall.clone()), "the part's own wall");
+}
+
+/// **A file from when a screw had no axis output says that it is older**,
+/// and to make it again.
+#[test]
+fn a_file_of_a_screw_without_its_axis_is_told_to_be_made_again() {
+    let s = spring(2.0 * P, 0.25);
+    let text = save(&s.doc, Tol::witness()).expect("it saves");
+    let [axis, space] = [1, 2].map(|port| s.doc.output(s.screw, port).expect("a port").to_string());
+    let old = crate::wire::doctored(&text, |wire| {
+        let vars = wire["snapshot"]["vars"].as_object_mut().expect("rows");
+        let of = |id: &str| {
+            let row = |(key, _): &(&String, _)| id.contains(key.as_str());
+            vars.iter().find(row).expect("a row").0.clone()
+        };
+        let (axis, space) = (of(&axis), of(&space));
+        vars.remove(&axis);
+        vars[&space]["def"]["Output"]["port"] = 1.into();
+    });
+    let refused = load(&old, Tol::witness()).expect_err("it is older");
+    let said = refused.to_string();
+    assert!(said.contains("had other ports"), "{said}");
+    assert!(said.contains("regenerate the file"), "{said}");
 }
 
 /// **A mate reads a screw's axis by name**: a disc drawn seven

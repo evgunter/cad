@@ -438,8 +438,8 @@ fn output<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     tol: Tol,
 ) -> Result<Posed<T>, NodeErrorKind> {
     let value = value_as(results, node, super::super::family::BODY)?;
-    if port == 1
-        && let Some(turning) = doc.node(node)
+    if let Some(turning) = doc.node(node)
+        && turning.axis_port() == Some(port)
         && let Some((seat, &section)) = turning.axis_section()
     {
         return turned_about(doc, results, turning, (seat, section), env, tol);
