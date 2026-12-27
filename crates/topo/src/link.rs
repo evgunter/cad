@@ -1284,18 +1284,17 @@ pub(crate) struct Bound<T: Real> {
     pub(crate) bend: Vec3<T>,
 }
 
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the Boolean's readers take the arcs and the table next"
-    )
-)]
 pub(crate) mod arc;
 mod dir;
 #[cfg_attr(not(test), expect(dead_code))] // `vertex_section` takes it next
 pub(crate) mod forms;
 pub(crate) use dir::Dir;
+
+/// A plain reading on `band`, for a caller outside the link's own readings
+/// ([`arc::arcs`]).
+pub(crate) fn plain_reading<T: Real>(band: Band) -> impl Into<metric::ConeReading<T>> {
+    Reading::plain(band)
+}
 
 impl<T: Real> Bound<T> {
     /// Whether two bounds along one ray lie there as their faces keep
@@ -1485,6 +1484,16 @@ pub(crate) enum Unsettled<T> {
 }
 
 impl<T> Unsettled<T> {
+    /// The K row of the gate that refused, where one did: in band, or a
+    /// decided zero.
+    pub(crate) fn predicate(&self) -> Option<geom_core::Predicate> {
+        match self {
+            Self::InBand(why) => Some(why.predicate),
+            Self::Zero(name, _) => Some(name.erased()),
+            Self::Slack | Self::Unplaced | Self::Contradicted => None,
+        }
+    }
+
     /// What this refusal is to a ladder over the cone's readings
     /// ([`Sector::place`]'s wedges, [`Cone::reads_given`]'s references),
     /// as each variant's docs state it. Every reading a band decided
@@ -1584,11 +1593,7 @@ impl<T: Decide> Unread<T> {
     /// The K row of the reading that refused, where it was one gate's:
     /// in band, or a decided zero.
     pub(crate) fn predicate(&self) -> Option<geom_core::Predicate> {
-        match self.why()? {
-            Unsettled::InBand(why) => Some(why.predicate),
-            Unsettled::Zero(name, _) => Some(name.erased()),
-            Unsettled::Slack | Unsettled::Unplaced | Unsettled::Contradicted => None,
-        }
+        self.why()?.predicate()
     }
 
     /// Whether the refusal carries an escalation

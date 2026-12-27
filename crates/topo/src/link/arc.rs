@@ -13,31 +13,18 @@
 //! pass comes between them, the corner's sector holds directions that are
 //! no part of the face.
 //!
-//! [`ends_by`] and [`meet`] place the line of two faces' tangent planes on
-//! their arcs. **They are first order only.** Two tangent planes that are
-//! one to the band have no line, and [`Meeting::Tangent`] says so: it is
-//! not a claim that the faces overlap, touch or miss each other.
+//! [`line_on`] places the line of another face's tangent plane on an arc, by
+//! the arc's two real ends ([`ends_by`]). **It is first order only.** Two
+//! tangent planes that are one to the band have no line, and the caller reads
+//! them apart before it asks. [`place_in`] and [`common`] read arcs of one
+//! plane against each other.
 
 use geom_core::{Band, Decide, Point3, Sign, UnitVec3, Vec3};
 
-use super::metric::{self, Distance, Reading};
+use super::metric::Reading;
 use super::picture::Picture;
 use super::{Dir, LinkRead, TouchUnread, Unsettled, turn_unread};
-use geom_core::ladder::{FreeOf, Undecided, argmin_decided};
-
-geom_core::decisions! {
-    /// How the arcs of two faces meet at a point.
-    pub enum ArcRead {
-        /// Two faces' tangent planes meet in a line.
-        ///
-        /// How far one face's unit normal stands from the other's, or from
-        /// its opposite, at the stretch that both faces run from the point,
-        /// in metres. Zero is one tangent plane ([`Meeting::Tangent`]).
-        Planes,
-        /// That distance's two readings disagree.
-        PlanesStraddle,
-    }
-}
+use geom_core::ladder::{Answering, Climb, FreeOf, Rung, Undecided, argmin_decided, climb};
 
 /// Where a direction from `p` lies, turning counterclockwise about the
 /// face's outward normal from a reference ray: on it, strictly left of
@@ -442,99 +429,171 @@ impl Way {
     }
 }
 
-/// **A face's cell at a point, as [`meet`] reads it**: its outward normal,
-/// how far it runs from the point, and one arc of it.
+/// **A face's cell at a point, as [`line_on`] reads it**: its outward normal
+/// and one arc of it.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Cell<T: Decide> {
     /// The face's outward normal at the point.
     pub normal: UnitVec3<T>,
-    /// How far the face runs from the point: what its plane is read over.
-    pub reach: geom_brep::LeverBounds<T>,
     /// The arc: the rays of its leaving edge and of its edge back, and how it
     /// ends where they lie along each other ([`Arc::tie`]). `None` where the
     /// point is inside the face.
     pub arc: Option<(Dir<T>, Dir<T>, Option<Tie>)>,
 }
 
-/// How the arcs of two faces meet at a point, to first order.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Meeting {
-    /// The two tangent planes are one to the band. Where the faces meet, if
-    /// they do, is not read at first order.
-    Tangent,
-    /// The two planes meet in a line. For each of its rays, along
-    /// `m_a × m_b` first and opposite second, where it stands on each face's
-    /// arc: the faces meet along it where neither is [`On::Off`].
-    Line([[On; 2]; 2]),
-}
-
-/// **How two faces' arcs at `p` meet** ([`ends_by`], each arc against the
-/// other's plane), each end read at its own edge's extent.
+/// **The line of the plane of unit normal `n` through `p` on one face's
+/// arc** ([`ends_by`]), each end read at its own edge's extent. The caller
+/// has read the two planes apart: this places the line of two planes that
+/// cross, and says nothing of two that are one to the band.
 ///
 /// # Errors
 ///
 /// The reading in band that the answer needs. An arc of half a turn whose
-/// two ends read on one side of the other's plane contradicts itself within
-/// the band, and is [`TouchUnread::InBand`].
-pub(crate) fn meet<T: Decide>(
+/// two ends read on one side of the plane contradicts itself within the band,
+/// and its width refuses.
+pub(crate) fn line_on<T: Decide>(
     p: Point3<T>,
-    [a, b]: [&Cell<T>; 2],
+    own: &Cell<T>,
+    n: Vec3<T>,
     band: Band,
-) -> Result<Meeting, Unsettled<T>> {
-    let rd = Reading::plain(band);
-    // Two unit normals apart, and one from the other's opposite: either zero
-    // is one plane.
-    for other in [b.normal, b.normal.reversed()] {
-        let planes = metric::settle_at_arm(
-            (ArcRead::Planes, ArcRead::PlanesStraddle),
-            a.reach.min(b.reach),
-            |l| Distance::apart_at(a.normal, other, l),
-            rd,
-        )?;
-        if planes.sign != Sign::Positive {
-            return Ok(Meeting::Tangent);
-        }
-    }
-    let on = |own: &Cell<T>, other: &Cell<T>| -> Result<Rays, Unsettled<T>> {
-        let Some((out, back, tie)) = own.arc else {
-            return Ok(Rays {
-                falls: On::Inside,
-                rises: On::Inside,
-            });
-        };
-        let (m, n) = (own.normal.get(), other.normal.get());
-        let side = |d: Dir<T>| d.side((LinkRead::Plane, LinkRead::PlaneStraddle), n, rd);
-        ends_by(
-            [side(out)?, side(back)?],
-            |end| {
-                let d = match end {
-                    End::Out => out,
-                    End::Back => back,
-                };
-                // The direction a quarter turn on, at the end's extent: the
-                // side that the sweep goes to as it passes the end.
-                match side(Dir::at(UnitVec3::along(m.cross(d.unit().get())), d.arm()))? {
-                    Sign::Negative => Ok(Way::Falls),
-                    Sign::Positive => Ok(Way::Rises),
-                    Sign::Zero => Err(Unsettled::Contradicted),
-                }
-            },
-            || match tie {
-                Some(Tie::FullTurn) => Ok(Width::Over),
-                Some(Tie::AtStart) => Ok(Width::Under),
-                None => match Picture::turn(out, p, m, back, rd.into())? {
-                    Sign::Positive => Ok(Width::Under),
-                    Sign::Negative => Ok(Width::Over),
-                    Sign::Zero => Err(out.turn_zero(p, m, back, rd.into())),
-                },
-            },
-        )
+) -> Result<Rays, Unsettled<T>> {
+    let Some((out, back, tie)) = own.arc else {
+        return Ok(Rays {
+            falls: On::Inside,
+            rises: On::Inside,
+        });
     };
-    // The line along `m_a × m_b` falls through `a`'s sweep and rises
-    // through `b`'s.
-    let (on_a, on_b) = (on(a, b)?, on(b, a)?);
-    Ok(Meeting::Line([
-        [on_a.falls, on_b.rises],
-        [on_a.rises, on_b.falls],
-    ]))
+    let m = own.normal.get();
+    let rd = Reading::plain(band);
+    let side = |d: Dir<T>| d.side((LinkRead::Plane, LinkRead::PlaneStraddle), n, rd);
+    ends_by(
+        [side(out)?, side(back)?],
+        |end| {
+            let d = match end {
+                End::Out => out,
+                End::Back => back,
+            };
+            // The direction a quarter turn on, at the end's extent: the
+            // side that the sweep goes to as it passes the end.
+            match side(Dir::at(UnitVec3::along(m.cross(d.unit().get())), d.arm()))? {
+                Sign::Negative => Ok(Way::Falls),
+                Sign::Positive => Ok(Way::Rises),
+                Sign::Zero => Err(Unsettled::Contradicted),
+            }
+        },
+        || match tie {
+            Some(Tie::FullTurn) => Ok(Width::Over),
+            Some(Tie::AtStart) => Ok(Width::Under),
+            None => match Picture::turn(out, p, m, back, rd.into())? {
+                Sign::Positive => Ok(Width::Under),
+                Sign::Negative => Ok(Width::Over),
+                Sign::Zero => Err(out.turn_zero(p, m, back, rd.into())),
+            },
+        },
+    )
+}
+
+/// **Where `ray`, a direction of the arc's plane, stands on the arc from
+/// `out` to `back`** about `m`, `tie` as [`Arc::tie`].
+///
+/// # Errors
+///
+/// [`TouchUnread::PieceInBand`], where the order of the rays is in band.
+pub(crate) fn place_in<T: Decide>(
+    p: Point3<T>,
+    m: Vec3<T>,
+    (out, back, tie): (Dir<T>, Dir<T>, Option<Tie>),
+    ray: Dir<T>,
+    band: Band,
+) -> Result<On, TouchUnread> {
+    let rd = Reading::plain(band).into();
+    let at = turn_from(p, m, out, ray, rd)?;
+    Ok(match (tie, at) {
+        (None, Turn::Ahead) => On::Out,
+        (Some(_), Turn::Ahead) => On::Ends,
+        (Some(Tie::FullTurn), _) => On::Inside,
+        (Some(Tie::AtStart), _) => On::Off,
+        (None, _) => {
+            let end = turn_from(p, m, out, back, rd)?;
+            match turn_order(p, m, rd, (at, ray), (end, back))
+                .map_err(|_| TouchUnread::PieceInBand)?
+            {
+                core::cmp::Ordering::Less => On::Inside,
+                core::cmp::Ordering::Equal => On::Back,
+                core::cmp::Ordering::Greater => On::Off,
+            }
+        }
+    })
+}
+
+/// One arc by its rays, as [`Cell::arc`] holds it.
+pub(crate) type Ends<T> = (Dir<T>, Dir<T>, Option<Tie>);
+
+/// **Where some arcs of one plane about `m` all lie over each other**: the
+/// two rays of a part that every one of them holds, counterclockwise. `None`
+/// where they share no more than rays. Where arcs share more, one of them
+/// starts inside every other or where it starts, so each start is asked in
+/// turn, over each list of `lists`, and any answers.
+///
+/// # Errors
+///
+/// As [`place_in`], where no start answers.
+pub(crate) fn common<T: Decide>(
+    p: Point3<T>,
+    m: Vec3<T>,
+    lists: &[Vec<Ends<T>>],
+    band: Band,
+) -> Result<Option<[Dir<T>; 2]>, TouchUnread> {
+    let starts = lists
+        .iter()
+        .flat_map(|arcs| (0..arcs.len()).map(move |k| (arcs, k)));
+    // any-climb: pin — arcs_overlap_past_a_start_that_is_in_band
+    let read = climb(Answering::Any, starts, |(arcs, k)| {
+        match common_from(p, m, arcs, k, band) {
+            Ok(Some(part)) => Rung::Answers(Ok(part)),
+            Ok(None) => Rung::Passes,
+            Err(why) => Rung::refused(why, |why| why.refusal(), Err),
+        }
+    });
+    match read {
+        Climb::Answered { answer, .. } => answer.map(Some),
+        Climb::Passed => Ok(None),
+        Climb::Undecided(why) => Err(why),
+    }
+}
+
+/// [`common`]'s part from where arc `start` begins; `None` where another does
+/// not hold the directions just past it. A whole turn ends where it starts.
+fn common_from<T: Decide>(
+    p: Point3<T>,
+    m: Vec3<T>,
+    arcs: &[Ends<T>],
+    start: usize,
+    band: Band,
+) -> Result<Option<[Dir<T>; 2]>, TouchUnread> {
+    let from = arcs[start].0;
+    let others = arcs.iter().enumerate().filter(|&(j, _)| j != start);
+    // One that does not hold it answers, whatever an earlier one left open.
+    // any-climb: pin — an_arc_decided_off_a_start_answers_past_one_in_band
+    let off = climb(Answering::Any, others, |(_, &arc)| {
+        match place_in(p, m, arc, from, band) {
+            Ok(On::Inside | On::Out) => Rung::Passes,
+            Ok(On::Ends) if arc.2 == Some(Tie::FullTurn) => Rung::Passes,
+            Ok(On::Off | On::Back | On::Ends) => Rung::Answers(Ok(())),
+            Err(why) => Rung::refused(why, |why| why.refusal(), Err),
+        }
+    });
+    match off {
+        Climb::Answered { answer, .. } => return answer.map(|()| None),
+        Climb::Undecided(why) => return Err(why),
+        Climb::Passed => {}
+    }
+    let backs = arcs.iter().map(|arc| Coming::Along(arc.1));
+    let full = |_| Ok::<_, TouchUnread>(Tie::FullTurn);
+    let rd = Reading::plain(band).into();
+    let to = match first_back(p, m, from, backs, full, rd)? {
+        Back::At(k, _) => arcs[k].1,
+        Back::FullTurn => from,
+    };
+    Ok(Some([from, to]))
 }

@@ -380,8 +380,8 @@ impl<T: crate::props::AtRestPolicy> BoolSector<T> {
 /// **A divider's span on its face**: the face's section by the plane
 /// through `at` holding the divider `dir` and the face's normal `n`
 /// there, through the section doors (`geom_brep::intersect`'s plane ×
-/// sphere, cylinder and cone), from `at` along `dir` as far as the
-/// divider reaches (`reach`). `None` where the face is no sphere,
+/// sphere, cylinder of either kind and cone), from `at` along `dir` as far
+/// as the divider reaches (`reach`). `None` where the face is no sphere,
 /// cylinder or cone, its section is no carrier those doors mint (an
 /// open conic, a tangency) or they refuse: such a divider has no
 /// departure, and its side is the charged reading's ([`bound_code`]).
@@ -401,6 +401,23 @@ fn section_span<T: Decide>(
     };
     let normal = geom_core::UnitVec3::along(dir.cross(n));
     let plane = PlaneSite::new(at, normal);
+    // The one of a section's two rulings that runs through `at`.
+    let through = |[l1, l2]: [geom::Curve3<T>; 2]| {
+        let through = |l: &geom::Curve3<T>| {
+            l.param_near(at, T::zero()).is_some_and(|t| {
+                let off = (l.eval(t) - at).norm();
+                matches!(
+                    decide(SectorUnaskedRead::DividerSection, Margin::of(off), band),
+                    Ok(Sign::Zero)
+                )
+            })
+        };
+        match (through(&l1), through(&l2)) {
+            (true, false) => Some(l1),
+            (false, true) => Some(l2),
+            _ => None,
+        }
+    };
     let carrier = match surface.kind() {
         geom::SurfaceKind::Sphere => {
             match geom_brep::intersect::plane_sphere_section(&plane, surface, band).ok()? {
@@ -413,23 +430,16 @@ fn section_span<T: Decide>(
                 .ok()?
             {
                 PlaneCylinderSection::Rim(c) | PlaneCylinderSection::TiltedEllipse(c) => c,
-                PlaneCylinderSection::ParallelLines { l1, l2 } => {
-                    let through = |l: &geom::Curve3<T>| {
-                        l.param_near(at, T::zero()).is_some_and(|t| {
-                            let off = (l.eval(t) - at).norm();
-                            matches!(
-                                decide(SectorUnaskedRead::DividerSection, Margin::of(off), band),
-                                Ok(Sign::Zero)
-                            )
-                        })
-                    };
-                    match (through(&l1), through(&l2)) {
-                        (true, false) => l1,
-                        (false, true) => l2,
-                        _ => return None,
-                    }
-                }
+                PlaneCylinderSection::ParallelLines { l1, l2 } => through([l1, l2])?,
                 _ => return None,
+            }
+        }
+        geom::SurfaceKind::EllipticCylinder => {
+            use geom_brep::PlaneEllipticSection as Cut;
+            match geom_brep::plane_elliptic_section(&plane, surface, &window()?, band).ok()? {
+                Cut::Ellipse(c) | Cut::Circle(c) => c,
+                Cut::ParallelLines { l1, l2 } => through([l1, l2])?,
+                Cut::TangentLine(_) | Cut::Empty => return None,
             }
         }
         geom::SurfaceKind::Cone => {
@@ -660,6 +670,8 @@ impl<T: geom_core::Real> PartnerGlue<T> {
 /// refines a copy.
 pub(super) struct PairStars<T: geom_core::Real>(
     BTreeMap<(Operand, VertexKey), Result<Star<T>, StarFault>>,
+    /// The faces that pass one of the points more than once.
+    pub(super) super::pinch::Pinches<T>,
 );
 
 impl<T: crate::props::AtRestPolicy> PairStars<T> {
@@ -672,6 +684,7 @@ impl<T: crate::props::AtRestPolicy> PairStars<T> {
         band: Band,
     ) -> Self {
         let mut stars = BTreeMap::new();
+        let mut pinches = super::pinch::Pinches::default();
         // The points: the vertices joined by pairs, in the pairs' order.
         let mut points: Vec<BTreeSet<(Operand, VertexKey)>> = Vec::new();
         for &(a, b) in pairs {
@@ -698,9 +711,10 @@ impl<T: crate::props::AtRestPolicy> PairStars<T> {
                 })
                 .collect();
             crate::star::place(&mut read, Around::default(), band);
+            pinches.read_point(bodies, &walked, band);
             stars.extend(walked);
         }
-        Self(stars)
+        Self(stars, pinches)
     }
 
     /// **A vertex–vertex pair's sectors**: each vertex's star refined
@@ -1374,7 +1388,7 @@ pub(super) type LumpBounds<T> = ([(Vec3<T>, Lever<T>); 2], Result<SecondArm<T>, 
 /// the pair's sense bit (`sector_outward` against `other_outward`, levered at
 /// `arm`: opposed the Eq. 15.3 ⁻ lump, aligned the ⁺).
 #[allow(clippy::too_many_arguments)]
-pub(super) fn tangent_lump<T: Decide>(
+pub(super) fn tangent_lump<T: Decide + geom::StoresFoot>(
     sector_surface: &geom::Surface<T>,
     other_surface: &geom::Surface<T>,
     reach: geom_brep::ExtentBall<T>,
@@ -1401,7 +1415,7 @@ pub(super) fn tangent_lump<T: Decide>(
         // The sector pair read geometrically ON while the carriers are
         // definitely apart or crossing: the same self-contradiction
         // family as a coplanar sector with definitely-distinct planes.
-        Err(TangentLocusError::NotTangent { .. }) => {
+        Err(TangentLocusError::NotTangent { .. } | TangentLocusError::NoMeeting) => {
             return Err(BooleanError::ClassificationInvariant {
                 what: "declared-Tangent sector pair with definitely non-tangent carriers",
             });
@@ -1409,7 +1423,7 @@ pub(super) fn tangent_lump<T: Decide>(
         // Outside the DEV-1 closed-form lane no witness exists and no
         // descent does either — the C5 typed refusal, same as every
         // unopened arm.
-        Err(TangentLocusError::Unsupported { .. }) => {
+        Err(TangentLocusError::Unsupported { .. } | TangentLocusError::Unread { .. }) => {
             return Err(BooleanError::CurvedBooleanUnsupported {
                 operand: on_side,
                 face: sector_face,
@@ -1927,6 +1941,10 @@ pub(super) struct PairRecord {
     /// germ read from the record's codes after reclassification is held
     /// to it (`insert::germ_dir`). `None` for any other record.
     pub ray: Option<bool>,
+    /// Where that ray lies inside an arc of a face whose two ends are at two
+    /// vertices of its operand ([`super::pinch`]): the operand, the face and
+    /// the two.
+    pub between: Option<(Operand, FaceKey, [VertexKey; 2])>,
 }
 
 impl PairRecord {
@@ -1946,6 +1964,7 @@ impl PairRecord {
             intersect: true,
             coincident: Some(by),
             ray: None,
+            between: None,
         }
     }
 
@@ -4497,12 +4516,18 @@ pub(super) type PairSites<'a, T> = ([&'a Body<T>; 2], [VertexKey; 2]);
 /// or only touches ([`sector_overlap`], [`super::fan::fans_overlap`]).
 /// A pair's codes read each bound across `touch(a face, b face)`, the
 /// glued tangency between them where there is one ([`side_read`]).
+///
+/// A face that passes the point at another vertex of its operand too holds
+/// less than its corner here spans. A pair's record is kept only where its
+/// ray or its overlap is on an arc of each such face that ends at the pair's
+/// vertex (`pinches`, [`super::pinch`]).
 pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
     (bodies, vertices): PairSites<'_, T>,
     sectors: [&[BoolSector<T>]; 2],
     contacts: &super::ReductionContacts,
     glued: impl Fn(FaceKey, FaceKey) -> Option<super::CarrierUse>,
     touch: impl Fn(FaceKey, FaceKey) -> Option<TangentTouch<T>>,
+    pinches: &super::pinch::Pinches<T>,
     band: Band,
 ) -> Result<Vec<PairRecord>, BooleanError> {
     let mut records = Vec::new();
@@ -4512,6 +4537,10 @@ pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
         sector,
     };
     let site = |k: usize| Some((bodies[k], vertices[k]));
+    let in_band = |why: super::pinch::ArcInBand, sa: &BoolSector<T>, sb: &BoolSector<T>| {
+        let k = why.operand.other().index();
+        why.refusal(vertices[k], [sa.he, sb.he][k])
+    };
     for (i, sa) in sectors[0].iter().enumerate() {
         for (j, sb) in sectors[1].iter().enumerate() {
             // Parallel normals at the shorter arm make the pair a
@@ -4538,7 +4567,18 @@ pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
                     } else {
                         sector_overlap(corner(0, sa), corner(1, sb), contacts, band)?
                     };
-                    if overlap {
+                    // Over directions that both faces hold, and not over
+                    // what a corner spans past its face.
+                    let part = match by {
+                        super::fan::Coincident::Glued(verdict) if overlap => {
+                            let aligned = verdict.on(sa.face, sb.face).aligned();
+                            pinches
+                                .overlap(vertices, [sa, sb], aligned, band)
+                                .map_err(|why| in_band(why, sa, sb))?
+                        }
+                        _ => super::pinch::Overlap::AsRead,
+                    };
+                    if overlap && !matches!(part, super::pinch::Overlap::None) {
                         records.push(PairRecord::coincident(i, j, by));
                     }
                     continue;
@@ -4587,6 +4627,28 @@ pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
             } else {
                 None
             };
+            let mut between = None;
+            if let Some(along) = ray {
+                use super::pinch::{Holds, falls};
+                let mut elsewhere = false;
+                for (operand, s, other) in [(Operand::A, sa, sb), (Operand::B, sb, sa)] {
+                    let site = (operand, vertices[operand.index()]);
+                    let n = other.tangent().vec();
+                    match pinches
+                        .crossing(site, s, n, falls(operand, along), band)
+                        .map_err(|why| in_band(why, sa, sb))?
+                    {
+                        Holds::Here => {}
+                        Holds::Elsewhere => elsewhere = true,
+                        Holds::Between(vertices) => {
+                            between.get_or_insert((operand, s.face, vertices));
+                        }
+                    }
+                }
+                if elsewhere {
+                    continue;
+                }
+            }
             records.push(PairRecord {
                 a: i,
                 b: j,
@@ -4595,6 +4657,7 @@ pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
                 intersect: true,
                 coincident: None,
                 ray,
+                between,
             });
         }
     }
@@ -5077,6 +5140,7 @@ mod tests {
             &contacts,
             glued,
             |_, _| None,
+            &super::super::pinch::Pinches::default(),
             band,
         )
     }
@@ -5114,6 +5178,7 @@ mod tests {
                 &contacts,
                 |_, _| None,
                 |_, _| None,
+                &super::super::pinch::Pinches::default(),
                 band(),
             )
         };
@@ -9232,6 +9297,7 @@ mod edge_on_carrier_rows {
                 &super::super::ReductionContacts::default(),
                 |_, _| None,
                 |_, _| None,
+                &super::super::pinch::Pinches::default(),
                 b,
             )
         };
