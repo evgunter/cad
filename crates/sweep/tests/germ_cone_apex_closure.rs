@@ -70,7 +70,7 @@ fn cone(theta: Option<f64>) -> Body<f64> {
 
 fn cone_faces(body: &Body<f64>) -> Vec<FaceKey> {
     body.faces()
-        .filter(|(fk, _)| matches!(body.face_surface(*fk), Ok(geom::Surface::Cone { .. })))
+        .filter(|(fk, _)| matches!(body.face_surface(*fk), Ok(geom::Surface::Cone(_))))
         .map(|(k, _)| k)
         .collect()
 }

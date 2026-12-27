@@ -133,9 +133,9 @@ pub(super) fn critical_fractions<T: SpanLocate>(
                 .into_iter()
                 .collect()
         }
-        Surface::Cone { frame, slope, .. } => {
-            let (apex, axis) = (frame.origin(), frame.axis());
-            let (sin, cos) = slope.sin_cos();
+        Surface::Cone(cone) => {
+            let (apex, axis) = (cone.apex(), cone.axis());
+            let (sin, cos) = cone.slope().sin_cos();
             Axial::of(o, u, mid_point(apex), mid3(axis)).cone((middle(sin), middle(cos)), span)
         }
         Surface::Torus { frame, .. } | Surface::Spindle { frame, .. } => {
