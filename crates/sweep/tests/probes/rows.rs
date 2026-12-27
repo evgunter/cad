@@ -394,3 +394,73 @@ fn wedge(rad: f64, lean: f64, h: f64) -> Body<f64> {
             go(&format!("teardrop {r1} {r2} hole {hole} walls {} {deg}°", w.len()), &op, &w, from_level(0.5, deg * DEG), (0., 1.), 4., Some(&|x, y, z| { let d = sdf(&c, (x, y)) + sg * (z - 0.5) * (deg * DEG).tan(); let m = if hole { (-d).min(x).min(4. - x).min(y).min(3. - y) } else { d }; m.min(z).min(1. - z) })); }
     } }
 }
+/// A drafted body whose cones lean by a hair: what a point asks of it.
+#[test] fn hair_lean() {
+    let b = at_rest(prism::<f64>(&[round_corners(&[(0., 0.), (4., 0.), (4., 3.), (0., 3.)], &[0.5; 4])], (0., 2.)));
+    let band = Band::linear(tol()).unwrap();
+    for deg in [0.01, 0.03, 0.09, 0.2, 0.5, 1.0, 2.0] {
+        let o = match draft_faces(&b, &sides(&b), from_level(0.7, deg * DEG), tol()) { Ok(o) => o, Err(e) => { println!("{deg}: {e}"); continue } };
+        let mut unread = 0; let mut why = String::new();
+        for i in 0..60 { let q = Point3::new(0.1 + 0.06 * i as f64, 0.21 + 0.043 * i as f64, 0.03 + 0.032 * i as f64);
+            if let Err(e) = topo::point_in_solid(&o.body, q, band, tol()) { unread += 1; why = format!("{e:?}").chars().take(300).collect(); } }
+        let cut = topo::subtract(&o.body, &at_rest(bar::<f64>([2., 1.5, -1.], [2., 1.5, 3.], 0.3)), tol()).map(|_| "cuts").map_err(|e| format!("{e}").chars().take(200).collect::<String>());
+        println!("lean {deg}°: unread {unread} of 60 {why}; a hole then: {cut:?}");
+    }
+}
+/// Level rounded outlines whose wall pair the engine leaves open, and the cost.
+#[test] fn many_rounds() {
+    let mut rng = test_utils::fuzz::Rng::from_seed(11);
+    let (mut n, mut open, mut worst) = (0, 0, 0.0_f64);
+    for k in 0..200 {
+        let m = 3 + rng.below(4);
+        let pts: Vec<_> = (0..m).map(|i| { let a = 0.3 + 6.283185 * (i as f64 + rng.range(-0.2, 0.2)) / m as f64; let r = rng.range(1.5, 2.0); (r * a.cos(), r * a.sin()) }).collect();
+        let radii: Vec<f64> = (0..m).map(|_| rng.range(0.1, 0.5)).collect();
+        let b = at_rest(prism::<f64>(&[round_corners(&pts, &radii)], (0., 1.)));
+        let deg = [0.5, 1.0, 2.0, 3.0][rng.below(4)];
+        let t = std::time::Instant::now(); n += 1;
+        if let Err(e) = draft_faces(&b, &sides(&b), from_level(0., deg * DEG), tol()) { if !matches!(e, DraftError::RunsOut { .. }) { open += 1; println!("{k} {m} corners {deg}°: {e}"); } }
+        worst = worst.max(t.elapsed().as_secs_f64());
+    }
+    println!("convex rounded prisms: {open} of {n} open, the slowest {worst:.1}s");
+}
+/// A held end that grows over a loose rod, where the round wall itself passes it.
+#[test] fn held_grows_into_held() {
+    let two = |x: f64, z: (f64, f64)| with(bar::<f64>([0., 0., 0.], [0., 0., 2.], 1.0), bar([x, 0., z.0], [x, 0., z.1], 0.05));
+    let big = |b: &Body<f64>| faces_of_kind(b, K::Cylinder).into_iter().filter(|&f| matches!(b.face_surface(f), Ok(geom::Surface::Cylinder { radius, .. }) if radius.get() > 0.95)).collect::<Vec<_>>();
+    for (x, z, t) in [(1.2, (1.97, 2.5), -0.25), (1.2, (1.5, 2.5), -0.25), (1.2, (1.97, 2.5), -0.05), (1.3, (1.99, 2.01), -0.25)] {
+        let b = two(x, z);
+        go(&format!("rod at {x} from {z:?} under t {t}"), &b, &big(&b), from_level(0., f64::atan(t)), (0., 2.5), 2., None);
+    }
+    let b = bar::<f64>([0., 0., 0.], [0., 0., 2.], 1.0);
+    for deg in [90.0, 100.0, 180.0, f64::NAN, f64::INFINITY, 89.9999, -26.0] { go(&format!("angle {deg}"), &b, &big(&b), from_level(1., deg * DEG), (0., 2.), 2., None); }
+}
+/// A plain bar in millimetres, by its size, turn and angle: the two halves of its own cone.
+#[test] fn small_bars() {
+    for size in [0.003, 0.01, 0.03, 0.1, 1.0] { for turn in [0.0, 1.265] { let r = size;
+        let c: Loop = vec![(-r * f64::cos(turn), -r * f64::sin(turn), 1.0), (r * f64::cos(turn), r * f64::sin(turn), 1.0)];
+        let b = at_rest(prism::<f64>(&[c], (0., 1.2 * size))); let mut line = String::new();
+        for deg in [-0.22, 0.5, 1.0, 2.0] { let t = std::time::Instant::now(); let x = draft_faces(&b, &sides(&b), from_level(0., deg * DEG), tol());
+            line += &format!(" {deg}:{}({:.1}s)", match x { Ok(_) => "ok".into(), Err(e) => format!("{e:?}").split(|c: char| !c.is_alphanumeric()).next().unwrap().to_string() }, t.elapsed().as_secs_f64()); }
+        println!("bar of radius {size} turn {turn}:{line}");
+    } }
+}
+#[test] fn wedge_least() { let b = at_rest(wedge(0.5, 0.3, 1.0)); for d in [2.0, 3.0, 5.0] { go(&format!("wedge {d}"), &b, &sides(&b), from_level(0., d * DEG), (0., 2.), 1., None); }
+    let s = at_rest(wedge(0.0, 0.3, 1.0)); for d in [2.0, 3.0, 5.0] { go(&format!("sharp wedge {d}"), &s, &sides(&s), from_level(0., d * DEG), (0., 2.), 1., None); } }
+/// Plain bars and rounded blocks turned any way.
+#[test] fn turned_bars() {
+    let mut rng = test_utils::fuzz::Rng::from_seed(77);
+    for kind in ["bar", "block"] {
+        let (mut n, mut open, mut slow, mut worst) = (0, 0, 0, 0.0_f64); let t0 = std::time::Instant::now();
+        for k in 0..60 { if t0.elapsed().as_secs() > 220 { break; }
+            let r = [0.01, 0.1, 1.0][k % 3]; let deg = [0.5, 1.0, 2.0, -2.0][k % 4];
+            let c: Loop = if kind == "bar" { vec![(-r, 0., 1.0), (r, 0., 1.0)] } else { round_corners(&[(0., 0.), (4. * r, 0.), (4. * r, 3. * r), (0., 3. * r)], &[0.5 * r; 4]) };
+            let pose = Pose { axis: [rng.range(-1., 1.), rng.range(-1., 1.), rng.range(-1., 1.)], angle: rng.range(-3., 3.), shift: [rng.range(-1., 1.), rng.range(-1., 1.), rng.range(-1., 1.)] };
+            let b = at_rest(pose.body(prism::<f64>(&[c], (0., 2. * r)))); let axis = pose.draft::<f64>(0., 0.).pull.get();
+            let w: Vec<_> = b.faces().map(|(f, _)| f).filter(|&f| normal_of::<f64>(&b, f).is_none_or(|m| (m[0] * axis.x + m[1] * axis.y + m[2] * axis.z).abs() < 0.5)).collect();
+            let t = std::time::Instant::now(); n += 1;
+            if let Err(e) = draft_faces(&b, &w, pose.draft(0., deg * DEG), tol()) { open += 1; println!("{kind} r {r} {deg}° [{:.1}s] {pose:?}: {}", t.elapsed().as_secs_f64(), e.to_string().chars().take(150).collect::<String>()); }
+            let s = t.elapsed().as_secs_f64(); if s > 5.0 { slow += 1; } worst = worst.max(s);
+        }
+        println!("TURNED {kind}: {open} of {n} refused, {slow} over 5 s, slowest {worst:.1}s");
+    }
+}
