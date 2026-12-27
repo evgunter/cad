@@ -36,7 +36,6 @@
 //! A verdict is handed to a step only here, over member bodies the door
 //! holds, so no caller states a glue no record over those bodies states.
 
-use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -55,6 +54,7 @@ use super::{
 };
 use crate::body::Body;
 use crate::entity::FaceKey;
+use crate::kept_reading::Kept;
 use crate::props::AtRestPolicy;
 
 /// The operators that take a list of members.
@@ -1639,14 +1639,13 @@ fn tool_parts<T: Decide + Bounds + AtRestPolicy>(
         }
     }
     // A member is its solid carved out of the tool with its keys, holding
-    // the tool's records within it.
-    let members: Vec<OnceCell<T::Finished>> = (0..n).map(|_| OnceCell::new()).collect();
+    // the tool's records within it. Whoever takes one leaves what its finish
+    // decided, so a union dropped as clear takes it from no later one.
+    let members: Vec<Kept<Result<T::Finished, BooleanError>>> =
+        (0..n).map(|_| Kept::new()).collect();
     let member = |k: usize| -> Result<&T::Finished, BooleanError> {
-        if let Some(held) = members[k].get() {
-            return Ok(held);
-        }
-        let (body, _) = pairs.part(&[k])?;
-        Ok(members[k].get_or_init(|| body))
+        let made = members[k].get(|| pairs.part(&[k]).map(|(body, _)| body));
+        made.as_ref().map_err(Clone::clone)
     };
     let undecided = |pair: [usize; 2], why: &BooleanError| BooleanError::ToolFuseRefused {
         why: Box::new(super::ToolFuseRefusal::Unread {

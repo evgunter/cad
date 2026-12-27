@@ -655,22 +655,31 @@ fn a_touch_on_a_face_that_a_union_divides_is_carried_into_the_cut() {
     }
 }
 
-/// **A pair of the tool's pieces is asked nothing where it does not meet in
-/// the target**: two bricks outside it, four ε apart, which no reading tells
-/// apart, or twelve ε into each other, an overlap that their union refuses to
-/// build. A cut of a target that holds the two refuses.
+/// **Two of the tool's pieces that overlap are united wherever the target is**, so
+/// where their union refuses the cut does: two bricks outside the target, twelve
+/// ε into each other. Two four ε apart, which no reading tells apart, are not known
+/// to overlap: they stand as they are, and the cut builds. A cut of a target that
+/// holds either two refuses.
 #[test]
-fn a_pair_that_meets_outside_the_target_is_neither_read_nor_united() {
-    for gap in [4.0, -12.0].map(|k| k * Tol::witness().eps()) {
+fn a_pair_that_meets_outside_the_target_is_read_as_one_inside_is() {
+    for (gap, builds) in [(4.0, true), (-12.0, false)] {
+        let gap = gap * Tol::witness().eps();
         let tool = bricks(&[
             [(0.0, 1.0), (0.0, 1.0), (-2.0, 1.0)],
             [(1.0 + gap, 2.0), (0.0, 1.0), (-2.0, -1.0)],
         ]);
         let from = |z: f64| brick(&[(-1.0, 3.0), (-1.0, 2.0), (z, 2.0)]);
-        let cut = op(BooleanOp::Subtract, &from(0.0), &tool).expect("the cut builds");
-        let (solids, shells, volume) = measured(&cut);
-        assert_eq!((solids, shells), (1, 1), "{gap}");
-        assert!((volume - 23.0).abs() < 1e-9, "{gap}: {volume}");
+        match op(BooleanOp::Subtract, &from(0.0), &tool) {
+            Ok(cut) => {
+                let (solids, shells, volume) = measured(&cut);
+                assert!(builds && (solids, shells) == (1, 1), "{gap}");
+                assert!((volume - 23.0).abs() < 1e-9, "{gap}: {volume}");
+            }
+            Err(e) => assert!(
+                !builds && e.kind() == BooleanErrorKind::ToolFuseRefused,
+                "{gap}: {e:?}"
+            ),
+        }
         let holding = op(BooleanOp::Subtract, &from(-3.0), &tool);
         assert!(
             holding.is_err(),
