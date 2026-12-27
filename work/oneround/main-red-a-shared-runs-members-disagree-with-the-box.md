@@ -2,11 +2,13 @@
 id: main-red-a-shared-runs-members-disagree-with-the-box
 kind: issue
 title: main-red: a shared run's row finds one member whose verdict the box denies
-status: dispatched
+status: closed
 opened: 2026-12-26
 priority: P1
 cost: C
-branch: oneround/shared-run-members
+branch: boxfinish/a-bound-is-read-at-its-number
+closed: 2026-12-27
+pr: 11827
 ---
 
 
@@ -45,3 +47,18 @@ document's product check calls it at every scalar
 (`crates/editor-core/src/product.rs:2099`). A wrong *yes* takes the pair on to
 the area readings, and a wrong *no* drops it. No document that reaches the case
 is known.
+
+## Closed (2026-12-27)
+
+**What cured it:** the pose of two lines refuses over a box where some member
+may share a run (`Laid::run_left_open`,
+`crates/geom-brep/src/curve_pair/pose.rs`), on
+`boxfinish/a-bound-is-read-at-its-number`. The row passes there, and fails on
+main d5627c47558.
+
+**The words above are the wrong way round.** The row prints the box first: the
+*box* says "no run" and the *member* says "run", and the box is wrong. The offset
+at one end of the overlap encloses 0 to 1.24 ε, across the band's zero; the pose
+let the tilt answer a crossing past it, and `census::shared_edge_run` took that
+for no run. PR 11713 uncovered it and did not make it: of 200,000 poses, 637 had
+such a false answer on that merge's first parent, and 472 after it.

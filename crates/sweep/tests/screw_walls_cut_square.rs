@@ -67,9 +67,14 @@ impl Pose {
             plane: self.along(from),
             axis: axis(0.0),
         };
-        screw_sweep(section, P * hand, (to - from) / P, tol())
-            .unwrap_or_else(|e| panic!("{e}"))
-            .body
+        screw_sweep(
+            section,
+            P * hand,
+            sweep::ScrewExtent::Turns((to - from) / P),
+            tol(),
+        )
+        .unwrap_or_else(|e| panic!("{e}"))
+        .body
     }
 
     /// A wire of radius `wire` about the axis, its middle `about` from it.
@@ -87,7 +92,9 @@ impl Pose {
             profile: &section,
             axis: axis(0.0),
         };
-        screw_sweep(section, climb, turns, tol()).unwrap().body
+        screw_sweep(section, climb, sweep::ScrewExtent::Turns(turns), tol())
+            .unwrap()
+            .body
     }
 
     pub(super) fn lifted(&self, profile: ConstructedProfile<f64>, height: f64) -> AtRestBody<f64> {
@@ -633,7 +640,9 @@ fn a_bar_as_wide_as_a_bend_of_the_section_is_refused_for_the_corner() {
             plane: pose.along(0.0),
             axis: axis(0.0),
         };
-        let thread = screw_sweep(section, P, 1.6, tol()).unwrap().body;
+        let thread = screw_sweep(section, P, sweep::ScrewExtent::Turns(1.6), tol())
+            .unwrap()
+            .body;
         let bar = pose.bar(bend, (-P, 2.6 * P));
         for (what, one, other) in [
             ("thread first", &thread, &bar),
@@ -887,9 +896,14 @@ fn drawn(pose: &Pose, which: usize, hand: f64, turns: f64) -> AtRestBody<f64> {
                 profile: &across,
                 at: p2(1.0e-3, 0.4e-3),
             };
-            screw_sweep(section, hand * 0.02, turns.min(1.0), tol())
-                .unwrap()
-                .body
+            screw_sweep(
+                section,
+                hand * 0.02,
+                sweep::ScrewExtent::Turns(turns.min(1.0)),
+                tol(),
+            )
+            .unwrap()
+            .body
         }
     }
 }

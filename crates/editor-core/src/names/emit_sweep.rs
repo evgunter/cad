@@ -1521,7 +1521,13 @@ mod tests {
                 dir: geom_core::Vec2::new(0.0, 1.0),
             },
         };
-        let built = sweep::screw_sweep(section, 4.0 * rise, 0.25, Tol::witness()).expect("a wire");
+        let built = sweep::screw_sweep(
+            section,
+            4.0 * rise,
+            sweep::ScrewExtent::Turns(0.25),
+            Tol::witness(),
+        )
+        .expect("a wire");
         let pieces = ProfilePieces::numbered(&[1]);
         let table = name_screw_sweep(node(), &built, &pieces).expect("it is named");
         let key = |kind, path: Vec<RoleSeg>| match table.lookup(&named(kind, node(), path.clone()))

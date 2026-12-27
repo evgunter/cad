@@ -2,10 +2,11 @@
 id: a-body-whose-two-solids-touch-along-a-circle-refuses-its-next-cut-unread
 kind: issue
 title: A body whose two solids touch along a circle between two cones refuses its next cut SolidsOverlap, unread
-status: open
+status: parked
 opened: 2026-12-27
 priority: P1
 cost: H
+blocked_on: [a-line-parallel-to-a-cone-generator-has-no-root-lane]
 ---
 
 **Found** by the review of PR 11920. `f64`, default ε.
@@ -53,3 +54,16 @@ these two cones cross at the circle.
 
 **Done when** the four operations above build, with and without the hole, with a row; or the
 pair is read as touching by a rung of its own.
+
+## 2026-12-27: the cause is a root, and not the touch
+
+The reading above, that the ruling's end on the circle is what refuses, was not run, and it is
+wrong. With slopes that differ inside and outside, the same circle and the same end, all four
+operations build. In the symmetric V the disc's ruling runs parallel to a generator of the
+plate's cone, and the line's roots on a cone have no lane for that
+(`a-line-parallel-to-a-cone-generator-has-no-root-lane`). A quarter arc in place of the circle
+does the same. A line, two wedges tip to tip, builds, symmetric or not.
+
+**Left for this row** once the root is there: how many of the review's 128 + 342 turns remain,
+and the pose 0.5 ε short of the circle with slopes that differ, which refuses
+`CurvedPierceUnsupported` too.
