@@ -993,15 +993,15 @@ impl<T: SpanLocate> PeriodicNurbs3<T> {
     }
 
     /// **Whether `[a, b]` is a span a clamped view stands over**: forward,
-    /// and at most a period long. A whole turn is read as either parameter
-    /// rounds its sum: the caller's, or the run-back loop's negated one.
+    /// and at most a period long. A whole turn is read as either of its
+    /// ends rounds the other: the end a period past the start, or the start
+    /// a period before the end.
     /// No, where the period is no single number.
     #[must_use]
     pub fn admits_view(&self, (a, b): (f64, f64)) -> bool {
-        let (s0, s1) = self.oriented_span((a, b));
         self.period
             .point_value()
-            .is_some_and(|period| s0 < s1 && (s1 <= s0 + period || b <= a + period))
+            .is_some_and(|period| a < b && (b <= a + period || b - period <= a))
     }
 
     /// **The clamped view over `[a, b]`** (module docs): the curve over
@@ -1457,6 +1457,37 @@ mod tests {
             c.clamped_view((0.5, 0.5)),
             Err(PeriodicViewError::Span { .. })
         ));
+    }
+
+    /// **A whole turn has a view whichever end was placed from the other**:
+    /// `(b − 1, b)`, where `(b − 1) + 1` rounds an ulp under `b`, as it
+    /// does for the edge of two crossed rods, and `(a, a + 1)`, either
+    /// sense. An ulp more than either is longer than a turn and has none.
+    #[test]
+    fn a_whole_turn_placed_from_either_end_has_a_view() {
+        let c = PeriodicNurbs3::interpolate(&loop_points(23)).unwrap();
+        let end = 0.431_976_387_882_247_4;
+        let start = end - 1.0;
+        assert!(start + 1.0 < end, "the sum rounds under the end");
+        for (c, spans) in [
+            (c.clone(), [(start, end), (0.3, 1.3)]),
+            (c.reversed(), [(-end, -start), (-1.3, -0.3)]),
+        ] {
+            for (a, b) in spans {
+                let view = c
+                    .clamped_view((a, b))
+                    .unwrap_or_else(|e| panic!("({a}, {b}): {e:?}"));
+                assert_eq!(view.domain(), (a, b));
+                for k in 0..=50 {
+                    let t = a + (b - a) * f64::from(k) / 50.0;
+                    let gap = dist(view.eval(t), c.eval(t));
+                    assert!(gap < 1e-13, "({a}, {b}) at {t}: {gap}");
+                }
+            }
+        }
+        for (a, b) in [(start, end.next_up()), (0.3, 1.3f64.next_up())] {
+            assert!(!c.admits_view((a, b)), "({a}, {b})");
+        }
     }
 
     /// The reversed carrier is the same loop at the negated parameter,
