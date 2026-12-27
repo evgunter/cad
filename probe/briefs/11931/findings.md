@@ -1,6 +1,6 @@
 # Decisions of the orchestrator
 
-No MAJOR, so by the sequential draw there is no second review. One fix pass, then this reviewer reads its delta (≤ 1 h), because M4 and M6 change how a polish is chosen.
+No MAJOR, so this is the unit's only review (the protocol's rule 2). One fix pass; the lane runs this reviewer's draws on the fixed head, and the orchestrator reads the whole delta, because M4 and M6 change how a polish is chosen.
 
 1. **M4 and M6 are one fault, and are cured by one form.** TAKEN. "The found place is one place" is ONE question with two attempts: the polish across the knot, and the polish held to the leg. Either that shows it answers; where neither does, both attempts' open readings stand. There is one verdict on the record and it does not say which attempt gave it. So a reach that is bounded no longer keeps the leg-held polish from being tried (M4), and no box chooses one polish while a member stands on the other (M6). The `step` that always drops its readings goes. The lane's own proposal (`Wanting::reading` in place of the `step`) is half of this; do the whole.
    Held to: the reviewer's 204 boxes and the lane's 80, whole records at the corners, the middle and at random: no box answers where a member refuses, and no sign is opposite. An open reading elsewhere does not excuse one.
