@@ -16,7 +16,9 @@ use crate::entity::FaceKey;
 use crate::stands::Strict;
 use crate::test_support_fixtures::{FaceGeometry, prism_ops};
 use geom_core::ladder::Rung;
-use geom_core::{Band, Point3, Tol, Vec3};
+use geom_core::{
+    Band, Bounds, Decide, Interval, ParamSymbol, Point3, Sign, Sym, SymBudget, Tol, Vec3,
+};
 
 type Plan = Vec<(f64, f64)>;
 
@@ -282,5 +284,76 @@ fn sheets_that_lie_on_each_other_alone_leave_the_line_open() {
     let body = scene(&walls, &[]);
     for into in [at(0.3), at(2.5)] {
         assert_eq!(read(&body, (1.0, 0.5), into, 1.0), None, "{into:?}");
+    }
+}
+
+/// What is read a quarter turn apart round `(1, 1)`, where two blocks touch by
+/// their edges and a slope of the second moves by `t`: each reading's record,
+/// and how many readings it left open.
+// bounds: driver — a row that reads a box's own ends, which carry the bound
+fn round_two_edges<T: Decide + Bounds + crate::props::AtRestPolicy>(
+    t: T,
+) -> Vec<(Option<Strict>, Vec<Sign>, usize)> {
+    let k = T::from_f64;
+    let mut body = Body::<T>::new();
+    let faces = FaceGeometry::Certified;
+    let sloped = [(1.0, 1.0), (2.0, 1.25), (2.0, 2.0), (1.25, 2.0)];
+    for plan in [[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)], sloped] {
+        let map = |x, y, z| {
+            let moved = if y == 1.25 { t } else { T::zero() };
+            Point3::new(k(x), k(y) + moved, k(z))
+        };
+        prism_ops(&mut body, &plan, (0.0, 1.0), map, faces, Tol::witness());
+    }
+    let near: Vec<FaceKey> = body.faces().map(|(f, _)| f).collect();
+    let up = Vec3::new(0.0, 0.0, 1.0).map(k);
+    let q = Point3::new(k(1.0), k(1.0), k(0.5));
+    let read = |angle: f64| {
+        let into = at(angle).map(k);
+        let line = (into, up, T::one().without_tangent());
+        let (read, run) = geom_core::k_stats::detached(|| {
+            material_beside((&body, Operand::A), &near, q, line, band()).unwrap()
+        });
+        let side = match read {
+            Rung::Answers(side) => Some(side.unwrap()),
+            Rung::Passes => None,
+            other => panic!("{angle}: {other:?}"),
+        };
+        let recorded = run.recorded();
+        let signs = recorded.verdicts.iter().map(|v| v.sign).collect();
+        (side, signs, recorded.escalations.len())
+    };
+    // Into the second, beside it, into the first, beside that; and along the
+    // second's slope where it does not move.
+    [0.8, 2.4, 3.9, 5.5, 0.0, core::f64::consts::PI]
+        .map(read)
+        .to_vec()
+}
+
+/// **The question leaves one answer, and a box's record is each member's
+/// whole**, the slope of one sheet moving.
+#[test]
+fn a_moving_sheet_leaves_one_answer_over_a_box_as_at_its_members() {
+    let half = 1e-3;
+    let budget = SymBudget {
+        max_terms: 1024,
+        max_degree: 64,
+    };
+    let (over, _) = geom_core::sym::with_session(budget, || {
+        let symbol = ParamSymbol::new(test_utils::symbol_id("material_beside_rows"));
+        let t = Interval::from_bounds(-half, half);
+        round_two_edges(Sym::<Interval>::param_over(symbol, t, -half, half))
+    });
+    use Strict::{In, Out};
+    let sides: Vec<_> = over.iter().map(|read| read.0).collect();
+    assert_eq!(
+        sides,
+        [Some(In), Some(Out), Some(In), Some(Out), Some(Out), None]
+    );
+    for (_, signs, open) in &over {
+        assert_eq!((signs.len(), *open), (1, 0), "one answer and nothing open");
+    }
+    for t in [-half, -0.3 * half, 0.0, half] {
+        assert_eq!(round_two_edges::<f64>(t), over, "at {t:e}");
     }
 }

@@ -3,7 +3,7 @@
 //! about `y`, `0 ≤ y ≤ 1`, and a box whose top `z = −½` (or bottom
 //! `z = ½`) holds the line where the wall is tangent to it, `x = 0`.
 //! The wall's germ at that line lies in the box's face, whose side is
-//! the second order's (`boolean::join`'s `germ_side` reads it Zero and
+//! the second order's (`boolean::join`'s `material_beside` passes it and
 //! nothing).
 //!
 //! - Where the box reaches past both rims, the touch line runs rim to

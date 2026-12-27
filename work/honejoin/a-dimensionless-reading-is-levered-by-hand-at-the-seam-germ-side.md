@@ -2,11 +2,12 @@
 id: a-dimensionless-reading-is-levered-by-hand-at-the-seam-germ-side
 kind: issue
 title: The join's seam-germ side levers a cosine by hand, Margin::of(into_region.dot(n_f) * len)
-status: open
+status: closed
 opened: 2026-11-11
 priority: P3
 cost: E
 refs: [the-moved-walls-transversal-levers-a-sine-by-hand]
+closed: 2026-12-27
 ---
 
 Found by the full review of FLUSH's PR 6812 (2026-11-11), which took the
@@ -28,3 +29,8 @@ row `work/shell/the-moved-walls-transversal-levers-a-sine-by-hand.md`.
 and spell it `Lever::unsourced` with its `// Unsourced lever:` line.
 
 Moved from FLUSH to HONEJOIN on 2026-11-20, by `git mv`, when FLUSH merged into HONEJOIN: FLUSH held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one HONEJOIN carries.
+
+## Closed (2026-12-27)
+
+`germ_side` is gone. The side is `material_beside`'s (`crates/topo/src/boolean/join.rs`), which hands the line's extent
+to the link's reader as a `Lever` of a consumed extent.

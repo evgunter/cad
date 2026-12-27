@@ -2,10 +2,11 @@
 id: a-union-on-a-rim-that-two-sheets-hold-refuses-at-the-role-read
 kind: issue
 title: A union on a rim that two sheets of the other solid hold refuses SectionLoopUndecided, where the intersection and the difference build
-status: open
+status: closed
 opened: 2026-12-27
 priority: P1
 cost: M
+closed: 2026-12-27
 ---
 
 **Found** by the review of PR 11872 (its M1).
@@ -33,3 +34,12 @@ either side saying what lies there. It is right as well for a void's edge that l
 twice in `seam_germ_side` and `beside_line`, become one.
 
 **Done when** the two unions build, and a ring void under a face, by `topo::insert_voids`, has a row of its own.
+
+## Closed (2026-12-27)
+
+Both unions build, either way round, in `crates/sweep/tests/a_rim_that_several_sheets_hold_is_joined.rs`. The one reader
+is `boolean::join`'s `material_beside`: the solid's link at the line's midpoint, by parity (`link::Cone::reads_tied`).
+`held_side`, `side_of`, `wedge_side` and the convexity of an edge are gone from the join. A void whose edge lies in the
+outer face from within, and one whose edge lies in the outer edge, are rows of the reader
+(`crates/topo/src/boolean/join/material_beside_rows.rs`). What the first order does not say is
+`a-side-beside-a-line-is-read-to-first-order-alone`.
