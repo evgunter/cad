@@ -5,6 +5,7 @@ title: A block with two grooves from below, trimmed to the height of their apexe
 status: closed
 opened: 2026-12-26
 closed: 2026-12-27
+pr: 11874
 priority: P1
 cost: M
 ---

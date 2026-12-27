@@ -80,11 +80,10 @@
 //! ([`line_backing`]): its edge-on-face record, or both its ends'
 //! placements, since a line's residual on the plane is affine, each end
 //! by a vertex-on-face record, a vertex-vertex record to a vertex of the
-//! face's loops, or as one of those vertices itself. Where neither
-//! decides it the parting refuses ([`EdgeInFaceGap::Unbacked`]); a line
-//! whose ends both lie on the face's loops with no record of any kind
-//! lies there by structure, nothing was decided, and its two edges are
-//! left unrecorded.
+//! face's loops, or as one of those vertices itself. A vertex that an
+//! earlier parting put on the loops keeps the decisions that put it there,
+//! whose record the parting dropped as structure ([`Settled`]). Where nothing
+//! decides the line the parting refuses ([`EdgeInFaceGap::Unbacked`]).
 //!
 //! Where it reads an edge whose material parts it and the parting is not
 //! built, the Boolean refuses ([`EdgeInFaceGap`]) rather than leave the
@@ -315,10 +314,10 @@ pub enum EdgeInFaceGap {
     /// Neither an edge-on-face record nor both ends' placements decide
     /// the line in the face ([`line_backing`]), so the edge–edge record
     /// of its two copies would cite nothing that decides them one locus.
-    /// A chord whose ends both lie on the face's own loops is decided by
-    /// structure and does not refuse here; no suite builds that pose
-    /// with no record of any kind, so it is pinned only at
-    /// [`line_backing`]'s own reading.
+    /// A line whose ends both lie on the face's own loops, by nothing that a
+    /// decision put there, is one of these. No suite reaches either, and such
+    /// a line is a defect of the records it was read by; both are pinned only
+    /// at [`line_backing`]'s own reading.
     Unbacked,
     /// The edge lies on no edge of the op's inputs: the op minted it in
     /// an operand's clone (a chord or a section edge the insertion
@@ -676,11 +675,8 @@ where
         //   ends: the parting's own row of it ([`edge_on_face`]), with an
         //   edge-on-face record of it where one names it.
         let backed = if crate::census::edge_is_line(body, edge) && !curved_floor {
-            match line_backing(&records, edge, face, &ends) {
-                LineBacking::Cited(cites) => Backed::Ends(Some(cites)),
-                LineBacking::Structure => Backed::Ends(None),
-                LineBacking::Unbacked => return Err(refused(EdgeInFaceGap::Unbacked)),
-            }
+            let cites = line_backing(&records, edge, face, &ends);
+            Backed::Ends(cites.ok_or_else(|| refused(EdgeInFaceGap::Unbacked))?)
         } else {
             // The row's cells: the input edge and face whose carriers the
             // reading read ([`super::ops::output_input_end`]), each read
@@ -730,11 +726,9 @@ where
             Backed::Own { spelled, recorded } => {
                 let line = crate::census::edge_is_line(body, kept);
                 let row = edge_on_face(spelled, lies, line, rows);
-                Some(
-                    recorded
-                        .iter()
-                        .fold(Cites::decided(row), |all, c| all.union(c)),
-                )
+                recorded
+                    .iter()
+                    .fold(Cites::decided(row), |all, c| all.union(c))
             }
         };
         // An end with no decision of its own on the face lies there by the
@@ -742,9 +736,9 @@ where
         settled.over(
             &p.parted,
             floor,
-            ends.map(|(_, own)| own.or_else(|| cites.clone())),
+            ends.map(|(_, own)| own.unwrap_or_else(|| cites.clone())),
         );
-        coincident.extend(cites.map(|cites| (kept, p.parted.minted, face, cites)));
+        coincident.push((kept, p.parted.minted, face, cites));
         fused.extend(&p.parted.fused)?;
         records = over_parting(body, &records, &p.parted, band)?;
         parted.push(p.parted);
@@ -848,20 +842,6 @@ fn floors<T: Decide>(
     Ok([floor(kept)?, floor(minted)?])
 }
 
-/// **What decides line `edge` in `face`** ([`line_backing`]).
-#[derive(Clone, Debug, PartialEq, Eq)]
-enum LineBacking {
-    /// The decisions the records that decide it cite.
-    Cited(Cites),
-    /// Both ends lie on `face`'s own loops as the operation's bodies hold
-    /// them, and no record names the line or an end on the face: it lies
-    /// there by structure, and nothing was decided for a record to cite.
-    Structure,
-    /// Neither an edge-on-face record nor both ends' placements decide
-    /// it.
-    Unbacked,
-}
-
 /// **What put a vertex on a face's loops**: the decisions an earlier
 /// parting made structure when it put the vertex there ([`part_riders`]).
 /// The record that cited them is dropped with it, so a line that ends there
@@ -883,17 +863,12 @@ impl Settled {
     /// `surface` by the decisions `placed`, an end each: a vertex the
     /// parting joined to another is the one it joined, and a copy of an end
     /// stands wherever the end does.
-    fn over(
-        &mut self,
-        parted: &Parted,
-        surface: crate::geometry::SurfaceKey,
-        placed: [Option<Cites>; 2],
-    ) {
+    fn over(&mut self, parted: &Parted, surface: crate::geometry::SurfaceKey, placed: [Cites; 2]) {
         for (v, ..) in &mut self.0 {
             *v = parted.fused.survivor(*v);
         }
         for (v, cites) in [parted.ends.0, parted.ends.1].into_iter().zip(placed) {
-            self.0.extend(cites.map(|cites| (v, surface, cites)));
+            self.0.push((v, surface, cites));
         }
         for &(copy, of) in &parted.copies {
             let copied: Vec<_> = self
@@ -948,21 +923,25 @@ fn end_backing(
 /// pair decides it. Otherwise both ends must be decided ON, since a line's
 /// residual on a plane is affine. The cites are every decision those cite,
 /// which become structure as the parting puts the edge and its ends on
-/// the face's boundary ([`Settled`]); a line decided by structure alone has
-/// none.
+/// the face's boundary ([`Settled`]).
+///
+/// `None` where an end is undecided, or where nothing decided any of it: an
+/// edge that lies in a face it does not bound came there by a contact of the
+/// operands, and where no decision of one is found the kernel lost it. Its two
+/// copies would be two coincident edges with no record, which the gate at rest
+/// refuses.
 fn line_backing(
     records: &ContactRecords,
     edge: EdgeKey,
     face: FaceKey,
     ends: &[(bool, Option<Cites>); 2],
-) -> LineBacking {
+) -> Option<Cites> {
     let mut line = naming(records, Cell::Edge(edge), Cell::Face(face)).peekable();
     if line.peek().is_none() && !ends.iter().all(|(decided, _)| *decided) {
-        return LineBacking::Unbacked;
+        return None;
     }
     let ends = ends.iter().filter_map(|(_, cites)| cites.as_ref());
     Cites::of(line.map(|r| &r.cites).chain(ends).flat_map(Cites::iter))
-        .map_or(LineBacking::Structure, LineBacking::Cited)
 }
 
 /// **`records` carried over one parting** (`[topology.records]`'s carry),
@@ -3298,12 +3277,11 @@ fn edge_on_face(
 }
 
 /// **What backs a parting's two coincident edges** ([`part_riders`]): a
-/// line on a plane floor, by [`line_backing`] (`None` where it lies there
-/// by structure and nothing was decided); an arc, or a line on a curved
+/// line on a plane floor, by [`line_backing`]; an arc, or a line on a curved
 /// floor, by the parting's own row ([`edge_on_face`]), its cells spelled
 /// before the parting, with the cites of each edge-on-face record of it.
 enum Backed {
-    Ends(Option<Cites>),
+    Ends(Cites),
     Own {
         spelled: super::ops::Spelled,
         recorded: Vec<Cites>,
@@ -6811,7 +6789,7 @@ mod parting_order_rows {
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod line_backing_rows {
-    use super::{LineBacking, end_backing};
+    use super::end_backing;
     use crate::Cell;
     use crate::boolean::records::{Contact, ContactRecords};
     use crate::coincidence::{Cited, Cites};
@@ -6862,20 +6840,20 @@ mod line_backing_rows {
         f: FaceKey,
         joined: &[(VertexKey, VertexKey)],
         on_loops: impl Fn(VertexKey) -> bool,
-    ) -> LineBacking {
+    ) -> Option<Cites> {
         let ends = ends.map(|v| end_backing(records, v, f, joined, &on_loops, &[]));
         super::line_backing(records, e, f, &ends)
     }
 
-    fn cited(rows: &[u32]) -> LineBacking {
-        LineBacking::Cited(Cites::of(rows.iter().map(|&r| crate::Backing::Decided(r))).unwrap())
+    fn cited(rows: &[u32]) -> Option<Cites> {
+        Cites::of(rows.iter().map(|&r| crate::Backing::Decided(r)))
     }
 
     /// **Each case reads as its decisions say**: an edge-on-face record
     /// decides the line; otherwise both ends must be decided, by a
     /// vertex-on-face record, a vertex-vertex record to a vertex of the
     /// face's loops, or as such a vertex; one end undecided refuses
-    /// (`Unbacked`); both ends structural with no record is `Structure`.
+    /// (`None`), and so do both ends structural with no record.
     /// The cites are exactly the deciding records' rows: red where the
     /// reading drops a kind of record (one row too few), takes one end
     /// for both, or reads a vertex-vertex record to a vertex off the
@@ -6890,7 +6868,7 @@ mod line_backing_rows {
             &'a str,
             Vec<(Cell, Cell)>,
             Vec<(VertexKey, VertexKey)>,
-            LineBacking,
+            Option<Cites>,
         );
         let cases: Vec<Case> = vec![
             ("edge on face", vec![(edge, face)], vec![], cited(&[0])),
@@ -6906,12 +6884,7 @@ mod line_backing_rows {
                 vec![],
                 cited(&[0, 1]),
             ),
-            (
-                "one end on face",
-                vec![(v(s), face)],
-                vec![],
-                LineBacking::Unbacked,
-            ),
+            ("one end on face", vec![(v(s), face)], vec![], None),
             (
                 "one end joined to a loop vertex, the other on face",
                 vec![(v(s), v(w)), (v(t), face)],
@@ -6922,15 +6895,15 @@ mod line_backing_rows {
                 "one end joined to a loop vertex, the other undecided",
                 vec![(v(s), v(w))],
                 vec![(s, w)],
-                LineBacking::Unbacked,
+                None,
             ),
             (
                 "one end tied to a vertex off the face, the other on face",
                 vec![(v(s), v(x)), (v(t), face)],
                 vec![(s, x)],
-                LineBacking::Unbacked,
+                None,
             ),
-            ("nothing", vec![], vec![], LineBacking::Unbacked),
+            ("nothing", vec![], vec![], None),
         ];
         for (what, rows, joined, want) in cases {
             let got = line_backing(&records(&rows), e, [s, t], f, &joined, on_loops);
@@ -6938,15 +6911,11 @@ mod line_backing_rows {
         }
         // An end that is a vertex of the face's loops is decided by
         // structure: with the other on a record the line is cited; with
-        // both ends there and no record, nothing was decided.
+        // both ends there and no record, nothing decided it.
         let got = line_backing(&records(&[(v(t), face)]), e, [w, t], f, &[], on_loops);
         assert_eq!(got, cited(&[0]), "one end a loop vertex, the other on face");
         let got = line_backing(&ContactRecords::default(), e, [w, w], f, &[], on_loops);
-        assert_eq!(
-            got,
-            LineBacking::Structure,
-            "both ends loop vertices, no record"
-        );
+        assert_eq!(got, None, "both ends loop vertices, no record");
         // An end that an earlier parting put there is decided by what put it
         // there: red where the reading takes it for structure.
         let put = Cites::decided(7);
@@ -6954,7 +6923,7 @@ mod line_backing_rows {
             .map(|by| end_backing(&ContactRecords::default(), w, f, &[], on_loops, by));
         assert_eq!(
             super::line_backing(&ContactRecords::default(), e, f, &ends),
-            LineBacking::Cited(put),
+            Some(put),
             "both ends loop vertices, one put there by a decision"
         );
     }

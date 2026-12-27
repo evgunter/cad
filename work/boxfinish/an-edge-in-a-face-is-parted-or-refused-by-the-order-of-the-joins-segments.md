@@ -5,6 +5,7 @@ title: An edge lying in a face is parted or refused EdgeInFace by the order of t
 status: closed
 opened: 2026-12-26
 closed: 2026-12-27
+pr: 11874
 priority: P0
 cost: M
 ---
