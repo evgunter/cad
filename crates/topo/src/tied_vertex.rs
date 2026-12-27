@@ -79,7 +79,11 @@
 //! edge whose bend reads Zero at both bounds: it stays within the band of
 //! the face along its arm, so it lies along the face rather than leaving
 //! into its corner (a line on a plane, a ruling on a cylinder), and it
-//! keeps no fact and refuses nothing, as before.
+//! keeps no fact and refuses nothing, as before; so, without reading its
+//! bend, does an edge one of whose faces reads one carrier with the
+//! corner's face ([`on_the_faces_carrier`]): it lies on that carrier, and
+//! whatever bend its own carrier reads off it (a fitted intersection
+//! curve's) is that carrier's error, not a side.
 
 use geom_core::decision::Escalation;
 use geom_core::{Band, Decide, Indeterminate, Lever, Margin, Sign, Vec3};
@@ -885,8 +889,9 @@ impl IntoCornerRefused {
 ///
 /// Any other side, and one whose reading of any of these escalates, keeps
 /// no fact and refuses nothing; so does one whose only face read crossing
-/// `F` is a horn with it at the vertex ([`horns`]).
-pub(crate) fn into_corner_errors<T: geom::StoresFoot>(
+/// `F` is a horn with it at the vertex ([`horns`]), and one on an edge a
+/// face of which reads one carrier with `F` ([`on_the_faces_carrier`]).
+pub(crate) fn into_corner_errors<T: geom::StoresFoot + geom_brep::ScalarLanes>(
     body: &Body<T>,
     band: Band,
     facts: &mut Tier3Facts<T>,
@@ -910,7 +915,11 @@ pub(crate) fn into_corner_errors<T: geom::StoresFoot>(
                 if read.bounds(body, d) {
                     continue;
                 }
-                match read.side_of(body, (at, &corners[vertex]), d, band) {
+                let read = read.side_of(body, (at, &corners[vertex]), d, band);
+                if read.is_some() && on_the_faces_carrier(body, d, face, band) {
+                    continue;
+                }
+                match read {
                     Some(Ok(side)) => facts.keep_into_corner(
                         vertex,
                         crate::IntoCorner {
@@ -933,6 +942,44 @@ pub(crate) fn into_corner_errors<T: geom::StoresFoot>(
             }
         }
     }
+}
+
+/// **Whether `d`'s edge lies on `face`'s carrier**: a face of the edge,
+/// other than `face`, reads one carrier with it
+/// ([`crate::boolean::carrier_pair_relation`], decided `SameOriented` or
+/// `SameOpposite`). Such an edge lies on that carrier, so it bends off
+/// `face` by nothing: its bend there is the edge carrier's error alone (a
+/// fitted intersection curve's second derivative), never a side, and a
+/// face of the edge leaving it to one side ends on `face`'s carrier along
+/// the edge without passing through it. It is read as a bend reading Zero
+/// is ([`bend_off`]): no fact, no refusal. This is the case where two
+/// faces of one carrier meet at a vertex that a curve crosses, and one of
+/// them takes the rest of the carrier: the curve's piece along the other
+/// leaves into its corner, on its own carrier (two torus faces split by
+/// their seam, a rod's or a plane's curve across the seam, either turned).
+/// A pair the ladder leaves undecided, or does not read, is not one
+/// carrier here, and the side is read as before.
+fn on_the_faces_carrier<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    d: &Leaving<T>,
+    face: FaceKey,
+    band: Band,
+) -> bool {
+    use geom_brep::CarrierRelation;
+    let halves = [Some(d.he), crate::validate::mate(body, d.he)];
+    halves
+        .into_iter()
+        .flatten()
+        .filter_map(|he| body.face_of_half_edge(he))
+        .filter(|&g| g != face)
+        .any(|g| {
+            matches!(
+                crate::boolean::carrier_pair_relation(body, g, body, face, band),
+                Ok(Ok(Some(
+                    CarrierRelation::SameOriented | CarrierRelation::SameOpposite
+                )))
+            )
+        })
 }
 
 /// **A face's corner at a vertex, as an edge into it is read**
