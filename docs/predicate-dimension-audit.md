@@ -3992,6 +3992,21 @@ Notes (verified honest, kept for the design conversation):
   samples reach the sink under their own names. Not a `decide_flagged` site;
   `LEDGER_FLAGGED_SITES` does not move.
 
+- **F98** (added by BOXFINISH's reading of a loft's edge that a plane cuts)
+  `geom-brep/src/pcurve_cache.rs` `escape`, under `IsoImageRead::Inside`:
+  whether a gap past an end is written as zero or as `max(gap, 0)`. It is
+  zero where the gap is shown closed, which holds at every member of a box.
+  A gap not shown closed keeps the `max`, which is zero at each member whose
+  own gap is closed. Whether the escape is within the band is decided after
+  it, on the record (`IsoImageRead::Domain`, `ArcSpan`), and reads one
+  number either way.
+
+  **Kind: spelling.** The two are one number wherever a member could take
+  either.
+
+  **Carried as `k_stats::respell(.., "F98")`.** Not a `decide_flagged` site;
+  `LEDGER_FLAGGED_SITES` does not move.
+
 - **F99** (added by BOXFINISH's reading of a tangent contact over a box)
   `topo/src/boolean/contact_verify.rs` `at_both_ends`: the tangent table at the
   near end of a run that is an enclosure, where the far end's answers alike and
