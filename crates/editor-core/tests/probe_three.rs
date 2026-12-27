@@ -339,3 +339,95 @@ fn p6_false_rows_of_one_axis() {
     eprintln!("members 0-1, 0-0: {:?}", p.iter().map(|p| matches!(p, Proof::Structural(_))).collect::<Vec<_>>());
     assert!(!matches!(p[0], Proof::Structural(_)), "two members of a row stand nine millimetres apart");
 }
+
+fn coaxial(a: (VarId, StableName), b: (VarId, StableName)) -> NamedCoincidence {
+    NamedCoincidence {
+        cells: vec![NamedCell::Entity { input: a.0, name: a.1 }, NamedCell::Entity { input: b.0, name: b.1 }],
+        origin: RowOrigin::Node, relation: topo::Relation::Coaxial, site: topo::DecisionSite::CarrierLadder,
+        margin: geom_core::MarginDiag::value(0.0), discharge: topo::Discharge::Numeric }
+}
+fn walls(ev: &Evaluation<f64>, var: VarId) -> Vec<StableName> {
+    ev.table(var).unwrap().iter().map(|(n, _)| n.clone()).filter(|n| n.kind == EntityKind::Face && format!("{:?}", n.path).contains("Lateral") || n.kind == EntityKind::Face && format!("{:?}", n.path).contains("Band")).collect()
+}
+
+/// A repeated bar whose axis moves with its index: member 0's axis is not member 1's.
+#[test]
+fn p7_a_repeated_screw_whose_axis_moves() {
+    let (doc, s) = insert(empty(), Node::Profile(program(&[(-4e-3, -4e-3), (4e-3, -4e-3), (4e-3, 4e-3), (-4e-3, 4e-3)], true)));
+    let (doc, k) = fixture::index(doc, "k", 2);
+    let x = Formula::mul(fixture::scalar_of(k), len(1e-3)).unwrap();
+    let (doc, fam) = insert(doc, Node::Sweep { section: s.into(), motion: SweepMotion::Screw { stance: ScrewStance::Across { at: [x, len(0.0)] }, climb: len(0.08), extent: ScrewExtent::Turns(scl(0.1)) } });
+    let doc = fixture::yielded(doc, fam);
+    let (doc, copies) = fixture::place_each(doc, fam);
+    let whole = fixture::out(&doc, copies);
+    let ev = eval(&doc);
+    let w = walls(&ev, whole);
+    let (doc, un) = insert(doc, Node::Union { members: Bodies::Spelled(vec![editor_core::Spell::all(BodyRead::plain(Operand::Var(whole)))]) });
+    let of = |i: usize| (0..w.len()).filter(move |j| (j * 2 / 8) == i);
+    for (i, j) in [(0, 0), (0, 1), (1, 1)] {
+        let (a, b) = (of(i).next().unwrap(), of(j).next_back().unwrap());
+        let p = crate::coincidence_door::proofs(&doc, un, &[coaxial((whole, w[a].clone()), (whole, w[b].clone()))]);
+        let yes = matches!(p[0], Proof::Structural(_));
+        eprintln!("bars {i}-{j}: {yes}   {:?} / {:?}", w[a].path, w[b].path);
+        assert!(i == j || !yes, "two axes a millimetre apart");
+    }
+}
+
+/// A rod with a block beside it, and its mirror across the block's far side.
+#[test]
+fn p8_a_rod_and_its_mirror_beside_it() {
+    let (doc, rod) = thread(empty());
+    let (doc, q) = insert(doc, Node::Profile(program(&[(5e-3, 0.0), (7e-3, 0.0), (7e-3, 1e-3), (5e-3, 1e-3)], true)));
+    let (doc, block) = insert(doc, Node::Extrude { profile: q.into(), distance: len(1e-3), slide: straight() });
+    let world = Operand::Var(VarId::WORLD);
+    let _ = world;
+    let (doc, a) = fixture::place(doc, rod);
+    let (doc, b) = fixture::place(doc, block);
+    let (doc, both) = insert(doc, Node::Union { members: Bodies::spelled(vec![BodyRead::plain(Operand::from(a)), BodyRead::plain(Operand::from(b))]) });
+    let plane = fixture::plane_on(&doc, both, [7e-3, 0.0, 0.0], [1.0, 0.0, 0.0]);
+    let (doc, image) = insert(doc, Node::Mirror { body: Operand::from(both).into(), plane });
+    let (doc, un) = insert(doc, Node::Union { members: Bodies::spelled(vec![BodyRead::plain(Operand::from(both)), BodyRead::plain(Operand::from(image))]) });
+    let ev = eval(&doc);
+    let (bo, im) = (fixture::out(&doc, both), fixture::out(&doc, image));
+    let (wb, wi) = (walls(&ev, bo), walls(&ev, im));
+    let thread_of = |v: &Vec<StableName>| v.iter().filter(|n| format!("{n:?}").contains("ordinal: 24")).cloned().collect::<Vec<_>>();
+    let (tb, ti) = (thread_of(&wb), thread_of(&wi));
+    eprintln!("walls {} {} thread {} {}", wb.len(), wi.len(), tb.len(), ti.len());
+    let p = crate::coincidence_door::proofs(&doc, un, &[coaxial((bo, tb[0].clone()), (im, ti[0].clone())), coaxial((bo, tb[0].clone()), (bo, tb[1].clone())), coaxial((im, ti[0].clone()), (im, ti[1].clone()))]);
+    let yes: Vec<bool> = p.iter().map(|p| matches!(p, Proof::Structural(_))).collect();
+    eprintln!("rod and image, rod's two walls, image's two walls: {yes:?}");
+    assert!(!yes[0], "a rod and its image stand 14 mm apart");
+}
+
+/// p8 reduced. `ROW` 0 rod/image, 1 rod/rod, 2 image/image; `KIND` screw or revolve; `BLOCK` joins the block first.
+#[test]
+fn p9_mirror_reduced() {
+    let get = |k: &str, d: &str| std::env::var(k).unwrap_or(d.into());
+    let (kind, row, block) = (get("KIND", "screw"), get("ROW", "0"), get("BLOCK", "0") == "1");
+    let x: f64 = get("X", "7e-3").parse().unwrap();
+    let (doc, rod) = if kind == "screw" { thread(empty()) } else {
+        let (doc, s) = insert(empty(), Node::Profile(program(&[(1e-3, 0.0), (3e-3, 0.0), (3e-3, 1e-3), (1e-3, 1e-3)], true)));
+        insert(doc, Node::Revolve { profile: s.into(), axis: line(SketchAxis::Y, 0.0, 0.0, 0.0).into() , angle: ang(get("ANGLE", "1.0").parse().unwrap()) })
+    };
+    let (doc, a) = fixture::place(doc, rod);
+    let (doc, both) = if block {
+        let (doc, q) = insert(doc, Node::Profile(program(&[(5e-3, 0.0), (x, 0.0), (x, 1e-3), (5e-3, 1e-3)], true)));
+        let (doc, e) = insert(doc, Node::Extrude { profile: q.into(), distance: len(1e-3), slide: straight() });
+        let (doc, b) = fixture::place(doc, e);
+        insert(doc, Node::Union { members: Bodies::spelled(vec![BodyRead::plain(Operand::from(a)), BodyRead::plain(Operand::from(b))]) })
+    } else { (doc, a) };
+    if !block { panic!("BLOCK=1 only") }
+    let plane = fixture::plane_on(&doc, both, [x, 0.0, 0.0], [1.0, 0.0, 0.0]);
+    let (doc, image) = insert(doc, Node::Mirror { body: Operand::from(both).into(), plane });
+    let (doc, un) = insert(doc, Node::Union { members: Bodies::spelled(vec![BodyRead::plain(Operand::from(both)), BodyRead::plain(Operand::from(image))]) });
+    let t = std::time::Instant::now();
+    let ev = eval(&doc);
+    eprintln!("evaluated in {:?}", t.elapsed());
+    let (bo, im) = (fixture::out(&doc, both), fixture::out(&doc, image));
+    let of = |v: VarId| walls(&ev, v).into_iter().filter(|n| format!("{n:?}").contains(&format!("{:?}", rod))).collect::<Vec<_>>();
+    let (tb, ti) = (of(bo), of(im));
+    let r = match row.as_str() { "0" => coaxial((bo, tb[0].clone()), (im, ti[0].clone())), "1" => coaxial((bo, tb[0].clone()), (bo, tb[1].clone())), _ => coaxial((im, ti[0].clone()), (im, ti[1].clone())) };
+    let t = std::time::Instant::now();
+    let p = crate::coincidence_door::proofs(&doc, if get("AT", "un") == "un" { un } else { image }, &[r]);
+    eprintln!("RESULT {kind} row {row} block {block} x {x}: proved {} in {:?}", matches!(p[0], Proof::Structural(_)), t.elapsed());
+}
