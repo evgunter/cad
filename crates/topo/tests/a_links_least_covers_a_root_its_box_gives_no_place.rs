@@ -370,6 +370,8 @@ struct Kept<T> {
     least: Option<T>,
     open: bool,
     empty: bool,
+    /// Whether one of them has no margin at all.
+    invalid: bool,
 }
 
 #[expect(
@@ -385,6 +387,10 @@ where
     Kept {
         least: least.ok(),
         open: !kept.escalations.is_empty(),
+        invalid: kept
+            .escalations
+            .iter()
+            .any(|e| e.source.margin.is_invalid()),
         empty: kept.verdicts.is_empty() && kept.escalations.is_empty() && kept.marks.is_empty(),
     }
 }
@@ -519,6 +525,7 @@ fn a_least_with_nothing_on_the_record_is_every_members() {
                     least: got.least.map(|v| Interval::from_bounds(v.lo(), v.hi())),
                     open: got.open,
                     empty: got.empty,
+                    invalid: got.invalid,
                 }
             });
             (got, h)
@@ -691,6 +698,67 @@ fn a_member_that_cuts_the_corner_of_its_boxes_is_in_the_least() {
         least.lo(),
         least.hi()
     );
+}
+
+/// **A segment level with a piece is read at a point too, at its own least.** A
+/// piece that runs level with the segment stands as far from all of it, and has
+/// no nearest place on it: its distance is read at the ends. Drawn exactly along
+/// the edge, where the least is every point's offset, and level with one face
+/// alone, where no sampled point is nearer and the nearest sample is as near as
+/// the samples are close.
+///
+/// A tie may stand in band, and no reading is open for want of a margin. Red
+/// where a distance is measured at the place that is none.
+#[test]
+fn a_segment_level_with_a_piece_reads_its_least() {
+    let mut r = test_utils::fuzz::start("link_level_segments");
+    let (mut along, mut beside, mut refused) = (0, 0, 0);
+    for (name, profile) in [
+        ("square", &SQUARE[..]),
+        ("obtuse", &OBTUSE[..]),
+        ("sharp", &SHARP[..]),
+        ("reflex", &REFLEX[..]),
+    ] {
+        let link = link::<f64>(profile, true);
+        for k in 0..test_utils::fuzz::scaled(60) {
+            // On a face's plane or the edge itself, or clear of the band.
+            let mut at = || {
+                let scale = band().escalate() * 10f64.powf(r.range(0.7, 5.0));
+                [0.0, scale, -scale][(r.unit() * 3.0) as usize % 3]
+            };
+            let (x, y, to) = (at(), at(), at());
+            let (z0, z1) = (r.range(-9.0, -1.0), r.range(-9.0, -1.0));
+            // The square's and the reflex prism's faces at the edge are `x = 0`
+            // and `y = 0`.
+            let turned = k % 3 == 0 && (name == "square" || name == "reflex") && to != y;
+            let on = [[x, y, z0], [x, if turned { to } else { y }, z1]];
+            let one = kept(&link, (member(on[0]), member(on[1])));
+            let step = (on[1][1] - on[0][1]).hypot(z1 - z0) / 64.0;
+            let offset = |t: f64| {
+                let p = |k: usize| on[0][k] + t * (on[1][k] - on[0][k]);
+                link.offset(member([p(0), p(1), p(2)]), band())
+            };
+            let Some(sampled) = (0..=64)
+                .map(|t| offset(f64::from(t) / 64.0).ok())
+                .try_fold(f64::INFINITY, |least, d| Some(least.min(d?)))
+            else {
+                refused += 1;
+                continue;
+            };
+            let Some(least) = one.least else {
+                refused += 1;
+                continue;
+            };
+            assert!(!one.invalid, "{name}: {on:?} is read at a place");
+            let slack = if turned { step } else { 0.0 };
+            assert!(
+                least <= sampled + 1e-12 && sampled <= least + slack + 1e-12,
+                "{name}: {on:?} reads {least:e}, and its samples {sampled:e}"
+            );
+            *(if turned { &mut beside } else { &mut along }) += 1;
+        }
+    }
+    println!("{along} along the edge, {beside} beside a face, {refused} refuse");
 }
 
 /// **A search aimed at the nearest points that a box loses**: a segment beside
