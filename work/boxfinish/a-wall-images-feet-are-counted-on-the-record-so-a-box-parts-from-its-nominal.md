@@ -2,9 +2,9 @@
 id: a-wall-images-feet-are-counted-on-the-record-so-a-box-parts-from-its-nominal
 kind: issue
 title: The feet a carrier's image on a spline wall is fitted at are counted on the record, so a box that fits at more of them parts from its nominal
-status: open
+status: dispatched
 opened: 2026-12-27
-priority: P2
+priority: P1
 cost: M
 ---
 
@@ -25,3 +25,5 @@ it can be more than at the nominal, and the leaf is then refused for good as `Pa
 their readings are a route. Not checked: whether any reader rests on a foot where no certificate follows.
 
 **Done** when an image fitted at more feet leaves the same record.
+
+**P1**: it stands between PR 11433, which opens six of the cut frustums, and a document that main certifies (the loft of three slabs).

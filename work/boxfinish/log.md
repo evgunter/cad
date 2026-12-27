@@ -7860,3 +7860,19 @@ answers at `f64` at the least tolerance, against main.
 - **PR 11227 is under review** (a wider ring in the drive's ladder).
 - A hosted run of named slow tests with the slow set left out runs none of them and is
   green. Read the count.
+
+2026-12-27, 04:27Z
+- **PR 11208 is on main** (two edges that share a run or a line are one question). Two slow
+  rows of editor-core that were red on it are red on main in the same words, and green on
+  main of 12-26 18:53Z. They are being bisected.
+- **PR 11794 may lose its doubt.** Its author measured a rule with no choice in the band:
+  a divided corner is always cut anew. The reviewer's four boxes then record as their
+  nominals do. The suites decide.
+- **The lofts' survey is in**: 28 cut or joined lofts, and what each needs. Three stop at
+  `two-edges-parallel-at-the-nominal-alone-…` and nothing else (now P1, dispatched). Six need
+  SECTARMS' PR 11433, which loses one that main certifies: `a-wall-images-feet-are-counted-…`
+  (P1, dispatched).
+- **A sliver asked ahead of a reading that a split settles** is not given its split now: 103
+  boxes of 60,000 gained, 328 that spend the budget for nothing, and no document.
+- **The arcsine's folds** buy the box and ball 1e-7 of width. What stops it is a read door
+  that looks only at the expression as built, which PR 11768 ends. Measured again with it.
