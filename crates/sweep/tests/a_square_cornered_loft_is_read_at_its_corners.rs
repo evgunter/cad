@@ -476,4 +476,5 @@ fn measure_the_bite() {
             println!("[measure] no_fold={no_fold} old_clip={old_clip} {pose}: {got:?}");
         }
     }
+    panic!("MEASUREMENT ONLY: red so that its output shows");
 }
