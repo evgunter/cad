@@ -5,7 +5,7 @@ title: At Interval, a drafted wall beside a round is undecided at 1e-6 though it
 status: open
 opened: 2026-12-27
 priority: P3
-cost: S
+cost: E
 ---
 
 
