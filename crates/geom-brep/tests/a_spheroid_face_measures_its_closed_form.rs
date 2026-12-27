@@ -460,7 +460,11 @@ fn an_interval_reading_holds_the_closed_form() {
             worst[i] = worst[i].max((got.hi() - got.lo()) / ulp[i]);
         }
     });
-    assert!(worst.iter().all(|&width| width <= 4e3), "{worst:?}");
+    // The widest is the thin strip of the spheroid ten times as wide as high,
+    // far and tilted: the stretch takes the rounding of its edges' planes
+    // tenfold, and both the axis that an edge is read about and its height
+    // along it carry that.
+    assert!(worst.iter().all(|&width| width <= 7e3), "{worst:?}");
 }
 
 /// **A dual carries the derivative in the polar radius**, through equal

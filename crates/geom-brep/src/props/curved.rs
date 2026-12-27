@@ -5324,13 +5324,15 @@ fn sphere_curvature<T: Decide>(
             let (d, fit) = arc.plane(center);
             // `(A − e)·n̂`, one number along the arc.
             let lean = points[0].dot(arc.axis);
-            let segment = segment_curvature(fit / (T::one() + d.abs()), third);
+            // Odd in `d`, in two forms that are each smooth through the
+            // centre's own plane, where a dual reads the slope of either.
+            let segment = |d: T| segment_curvature(fit / (T::one() + d), third);
             let stored = points
                 .windows(2)
                 .fold(T::zero(), |k, ab| k + triangle_curvature(e, ab[0], ab[1]))
                 + T::from_f64(3.0)
                     * (lean * fit * T::from_f64(0.5) * third.less_sin()
-                        + d.select_le_zero(-segment, segment));
+                        + d.select_le_zero(-segment(-d), segment(d)));
             sum = if arc.forward {
                 sum + stored
             } else {
@@ -5483,11 +5485,9 @@ fn solid_angle<T: Decide>(center: Point3<T>, lp: &SphereLoop<T>, left: bool) -> 
     for (arc, ends) in lp.arcs.iter().zip(&thirds) {
         let delta = arc.third();
         let (d, fit) = arc.plane(center);
-        // `1 − d`, accurate for either sign of `d`.
-        let one_less = |d: T| {
-            let below = d.min(T::zero());
-            fit / (T::one() + d.max(T::zero())) + below.powi(2) - below
-        };
+        // `1 − d`, accurate for either sign of `d`, and in two forms that
+        // are each smooth through zero.
+        let one_less = |d: T| d.select_le_zero(fit + d.powi(2) - d, fit / (T::one() + d));
         // The side the stored axis points into is left of the stored
         // direction; the region's side of a traversed arc is that one
         // when its traversal and the region's side agree.

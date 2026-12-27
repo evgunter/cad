@@ -227,13 +227,11 @@ impl<T: Decide> Stretch<T> {
             )?;
         }
         let image = self.image(conic);
-        // The stretch keeps the plane of either, and across the axis its
-        // directions too.
         let read = match e.carrier {
             Curve3::Circle(circle) if !meridian => {
-                let across = circle.radius() / radius;
-                Round::of(&image, frame.with_origin(self.center), across)
+                Round::of(&image, self.center, circle.radius() / radius)
             }
+            // The stretch keeps a plane through the axis, to the band.
             _ => Round::great(&image, frame.turned_onto(image.p).with_origin(self.center)),
         };
         // The iso circle that it is decided to be: that one turned about the
@@ -316,7 +314,7 @@ impl<T: Decide> Stretch<T> {
 
     /// **The side that a face's loops encode** ([`OnSphere::side`]), its
     /// edges any plane sections: one that is no parallel and no meridian is
-    /// read as the measure reads it ([`Self::any_section`]), and is on the
+    /// read as the measure reads it ([`Round::of`]), and is on the
     /// spheroid where the bound on its distance over its whole turn is
     /// nothing to the band. The circles bound the side as the edges do; what
     /// they leave out moves only a measure.
@@ -343,7 +341,9 @@ impl<T: Decide> Stretch<T> {
             // length is at most the greater of `1` and `c/a` of its own.
             let off = form / self.radius.get() * self.ratio().max(T::one());
             require_zero(RimRead::Fit, Margin::of(off), band, Premise::OnSurface)?;
-            self.read_as(e, &self.any_section(&self.image(conic)), T::zero())
+            let image = self.image(conic);
+            let round = Round::of(&image, self.center, image.radius());
+            self.read_as(e, &round, T::zero())
         };
         let mut carried = Vec::with_capacity(loops.len());
         for lp in loops {
@@ -697,7 +697,7 @@ impl<T: Decide> IsoFace<T> {
         {
             return Err(PropsError::DegenerateFace);
         }
-        self.on.edges_apart(band)?;
+        self.on.edges_apart(band, &mut 0)?;
         let anchor = loops_anchor(loops).ok_or(PropsError::DegenerateFace)?;
         let vector_area = loops_vector_area(loops, anchor.lever)?;
         let slack = by.slack(self.on.strips);
