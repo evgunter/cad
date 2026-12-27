@@ -130,7 +130,7 @@ use super::refusal_routes::AskedReading;
 use super::section_cert::Refusal as SectionRefusal;
 use super::section_cert::Sheet;
 use super::shell_witness::{
-    LyingEdges, ShellVerdict, check_mutual, debug_assert_contacts_undecisive, kept_shells,
+    Settled, ShellVerdict, check_mutual, debug_assert_contacts_undecisive, kept_shells,
     shell_verdict,
 };
 use super::voids;
@@ -10167,7 +10167,7 @@ fn classify_shells<T: Decide + crate::props::AtRestPolicy>(
     body: &Body<T>,
     other: &Indexed<'_, T>,
     operand: Operand,
-    settled: (&[super::SettledPair], LyingEdges<'_, T>),
+    settled: Settled<'_, T>,
     band: Band,
     tol: Tol,
 ) -> Result<Vec<(ShellKey, ShellVerdict)>, BooleanError> {
@@ -10205,15 +10205,12 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
         tol,
     );
     let settled = |working| {
-        let (contacts, riding) = (&red.contacts, &red.riding[..]);
-        (
-            &red.coincident[..],
-            LyingEdges {
-                contacts,
-                riding,
-                working,
-            },
-        )
+        let (pairs, riding) = (&red.coincident[..], &red.riding[..]);
+        Settled {
+            pairs,
+            riding,
+            working,
+        }
     };
     let a_sides = classify_shells(&red.a, b_pristine, Operand::A, settled(&red.b), band, tol)?;
     let b_sides = classify_shells(&red.b, a_pristine, Operand::B, settled(&red.a), band, tol)?;

@@ -40,7 +40,7 @@ fn prism(corners: Corners<'_>, z: (f64, f64)) -> AtRestBody<f64> {
     )
 }
 
-fn volume(body: &Body<f64>) -> f64 {
+fn volume(body: &AtRestBody<f64>) -> f64 {
     topo::mass_properties_structural(body, tol())
         .unwrap()
         .volume

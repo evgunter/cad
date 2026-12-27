@@ -108,6 +108,7 @@ fn each_class_and_each_delegate_reads_as_its_doc_states() {
                 on_boundary: 0,
                 in_band: 0,
                 first_in_band: None,
+                parted: None,
             },
             Ok(Refusal::InBand),
         ),
@@ -348,6 +349,7 @@ fn each_class_and_each_delegate_reads_as_its_doc_states() {
             on_boundary: 0,
             in_band: 1,
             first_in_band: Some(solid.clone()),
+            parted: None,
         }
         .refusal(),
         solid.refusal(),

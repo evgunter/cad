@@ -36,7 +36,7 @@ use super::combine::{GraftMap, graft_solid};
 use super::discard::{ChordsAcross, DiscardRow, discard_row};
 use super::join::CompletedPolygonPair;
 use super::shell_witness::{
-    LyingEdges, ShellVerdict, check_mutual, debug_assert_contacts_undecisive, kept_shells,
+    Settled, ShellVerdict, check_mutual, debug_assert_contacts_undecisive, kept_shells,
     shell_verdict,
 };
 use super::zip::SeamCorrespondence;
@@ -141,7 +141,7 @@ fn classify_shell<T: Decide + crate::props::AtRestPolicy>(
     side_of: &SecondaryMap<FaceKey, SideCode>,
     other: &Indexed<'_, T>,
     operand: Operand,
-    settled: (&[super::SettledPair], LyingEdges<'_, T>),
+    settled: Settled<'_, T>,
     band: Band,
     tol: Tol,
 ) -> Result<ShellVerdict, BooleanError> {
@@ -176,7 +176,7 @@ fn classify_solid<T: Decide + crate::props::AtRestPolicy>(
     side_of: &SecondaryMap<FaceKey, SideCode>,
     other: &Indexed<'_, T>,
     operand: Operand,
-    settled: (&[super::SettledPair], LyingEdges<'_, T>),
+    settled: Settled<'_, T>,
     band: Band,
     tol: Tol,
 ) -> Result<Vec<(ShellKey, ShellVerdict)>, BooleanError> {
@@ -245,21 +245,18 @@ pub(super) fn setopfinish<T: Decide + crate::props::AtRestPolicy>(
         band,
         tol,
     );
-    let (contacts, riding, coincident) = (&red.contacts, &red.riding[..], &red.coincident[..]);
+    let (pairs, riding) = (&red.coincident[..], &red.riding[..]);
     let a_verdicts = classify_solid(
         &mut red.a,
         a_solid,
         &a_sides,
         b_pristine,
         Operand::A,
-        (
-            coincident,
-            LyingEdges {
-                contacts,
-                riding,
-                working: &red.b,
-            },
-        ),
+        Settled {
+            pairs,
+            riding,
+            working: &red.b,
+        },
         band,
         tol,
     )?;
@@ -269,14 +266,11 @@ pub(super) fn setopfinish<T: Decide + crate::props::AtRestPolicy>(
         &b_sides,
         a_pristine,
         Operand::B,
-        (
-            coincident,
-            LyingEdges {
-                contacts,
-                riding,
-                working: &red.a,
-            },
-        ),
+        Settled {
+            pairs,
+            riding,
+            working: &red.a,
+        },
         band,
         tol,
     )?;

@@ -6010,58 +6010,119 @@ fn held_side<T: crate::props::AtRestPolicy>(
     }
 }
 
-/// **The side of `other` that a face leaves a line of its boundary to**, as
-/// a rung: along `into`, square to `line` in the face, from `line`'s midpoint,
-/// levered by its extent along its carrier. `line` is a piece of an edge of
-/// `other` that lies in the face
-/// ([`super::ReductionContacts::lying_in`]), an edge of `body`.
+/// Which way across a line a face is read ([`beside_line`]): to the left of
+/// the line's own carrier about the face's outward normal, or to its right.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Across {
+    /// To the left, where a half-edge along the carrier has its face.
+    Left,
+    /// To the right.
+    Right,
+}
+
+/// **The side of `other` that `face` leaves a line on its boundary to**, as a
+/// rung: `way` across `line`, in the face, from `line`'s midpoint, levered by
+/// its extent along its carrier. `line` is an edge of `holder`: one that
+/// bounds `face`, or one of `other`'s own that rides it
+/// ([`super::BooleanReduction::riding`]), which is read only where the face
+/// holds it.
 ///
 /// It is read against each sheet of `other` that holds the point
 /// ([`sheets_at`]): a solid that touches itself along the line holds it by two
 /// edges, or by an edge and a face, and its material there is what lies in
 /// any of them. So into one of them is in, out of each is out, and along one
-/// with none entered is along the boundary, which passes.
+/// with none entered is along the boundary, which passes. So does a line that
+/// no sheet holds. The answer names `line`, so that two lines that differ are
+/// both named.
 ///
-/// Kept where a member of a box could read a side and none is read here: a
-/// sheet's side is in band and the others do not settle it, a sheet has no
-/// normal at the point, or a corner of `other` stands there.
+/// **A reading with no bound passes**: a face with no normal at the point (a
+/// spline's), or a trim no door reads. Every member of a box meets it alike.
+/// Kept is what a member could read and is not read here: a sheet's side in
+/// band that the others do not settle, a placement in band, or a corner of
+/// `other` at the point.
 pub(super) fn beside_line<T: crate::props::AtRestPolicy>(
-    (other, other_is): (&Body<T>, Operand),
-    (body, line): (&Body<T>, EdgeKey),
-    into: impl FnOnce(Vec3<T>) -> Vec3<T>,
+    (other, other_is): (&Indexed<'_, T>, Operand),
+    (holder, line): (&Body<T>, EdgeKey),
+    (body, face): (&Body<T>, FaceKey),
+    way: Across,
     band: Band,
-) -> Rung<Result<SideCode, BooleanError>, ()> {
-    let Some(curve) = body.edge(line).and_then(|e| e.certified()) else {
-        return Rung::Aborts(Err(BooleanError::JoinDesync {
-            what: "an edge lying in the other operand's face no longer resolves",
-        }));
+) -> Rung<Result<(SideCode, EdgeKey), BooleanError>, ()> {
+    const GONE: &str = "a line of a shell's face no longer resolves";
+    let refused = |why: HoldingUnread| {
+        let rung = Rung::refused(why, HoldingUnread::refusal, |why| Err(why.aborted()));
+        match rung.map_kept(|_| ()) {
+            Rung::Blocked(()) | Rung::Capped(()) => Rung::Passes,
+            rung => rung,
+        }
+    };
+    let Some(curve) = holder.edge(line).and_then(|e| e.certified()) else {
+        return Rung::Aborts(Err(BooleanError::JoinDesync { what: GONE }));
     };
     let (t0, t1) = curve.params();
     let tm = geom::mid_param(t0, t1);
-    let d = curve.carrier().deriv(tm);
+    let (mid, d) = (curve.carrier().eval(tm), curve.carrier().deriv(tm));
     let len = (d.norm() * (t1 - t0).abs()).without_tangent();
+    if !core::ptr::eq(holder, body) {
+        match placed_in((body, other_is.other()), face, mid, band) {
+            Ok(true) => {}
+            Ok(false) => return Rung::Passes,
+            Err(why) => return refused(why),
+        }
+    }
+    let normal = match held_normal(body, face, mid, band, GONE) {
+        Ok(Ok(n)) => n,
+        Ok(Err(why)) => return refused(why),
+        Err(e) => return Rung::Aborts(Err(e)),
+    };
+    let left = crate::stands::inward(normal, d.normalize());
+    let into = match way {
+        Across::Left => left,
+        Across::Right => -left,
+    };
+    match out_of_boundary((other, other_is), mid, (into, len), band) {
+        Ok(Rung::Answers(side)) => Rung::Answers(side.map(|side| (side, line))),
+        Ok(Rung::Aborts(side)) => Rung::Aborts(side.map(|side| (side, line))),
+        Ok(Rung::InBand(())) => Rung::InBand(()),
+        Ok(Rung::Unsettled(())) => Rung::Unsettled(()),
+        Ok(Rung::Passes | Rung::Blocked(()) | Rung::Capped(())) => Rung::Passes,
+        Err(why) => refused(why),
+    }
+}
+
+/// The side of `other` that the direction `into` leaves the point `q` of its
+/// boundary to, levered by `len`, over every sheet that holds the point
+/// ([`beside_line`]).
+///
+/// # Errors
+///
+/// A placement or a normal refused ([`sheets_at`]).
+pub(super) fn out_of_boundary<T: crate::props::AtRestPolicy>(
+    (other, other_is): (&Indexed<'_, T>, Operand),
+    q: Point3<T>,
+    (into, len): (Vec3<T>, T::Value),
+    band: Band,
+) -> Result<Rung<Result<SideCode, BooleanError>, ()>, HoldingUnread> {
     let sheets = match sheets_at(
         (other, other_is),
-        curve.carrier().eval(tm),
+        other.near().holding(q),
+        q,
         usize::MAX,
         band,
     ) {
-        Ok(Ok(Some(sheets))) => sheets,
-        Ok(Ok(None)) => return Rung::Unsettled(()),
-        Ok(Err(why)) => {
-            return Rung::refused(why, HoldingUnread::refusal, |why| Err(why.aborted()))
-                .map_kept(|_| ());
-        }
-        Err(e) => return Rung::Aborts(Err(e)),
+        Ok(read) => read?,
+        Err(e) => return Ok(Rung::Aborts(Err(e))),
     };
-    let into = into(d.normalize()).map(Real::without_tangent);
+    let Some(sheets) = sheets else {
+        return Ok(Rung::Unsettled(()));
+    };
+    let into = into.map(Real::without_tangent);
     let read = |held| {
         side_of((other, band), held, |n| {
             germ_read(ShellWitnessRead::BesideLine, into, n, len, band).map_err(|_| ())
         })
     };
     let sides: Vec<_> = sheets.into_iter().map(read).collect();
-    if sides.contains(&Ok(Some(SideCode::In))) {
+    Ok(if sides.contains(&Ok(Some(SideCode::In))) {
         Rung::Answers(Ok(SideCode::In))
     } else if sides.contains(&Err(())) {
         Rung::InBand(())
@@ -6069,7 +6130,7 @@ pub(super) fn beside_line<T: crate::props::AtRestPolicy>(
         Rung::Answers(Ok(SideCode::Out))
     } else {
         Rung::Passes
-    }
+    })
 }
 
 /// The side of one sheet of `other` a direction leaves it to, `of_face` its
@@ -6144,7 +6205,33 @@ fn holding_side<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<Result<Option<Held<T::Value>>, HoldingUnread>, BooleanError> {
     let one = |held: Option<Vec<_>>| held.and_then(|held| held.into_iter().next());
-    sheets_at(other, q, 1, band).map(|read| read.map(one))
+    let faces = other.0.faces().map(|(f, _)| f);
+    sheets_at(other, faces, q, 1, band).map(|read| read.map(one))
+}
+
+/// Whether `face` of `body` holds `q` strictly inside.
+///
+/// # Errors
+///
+/// A placement refused, or a trim no door reads.
+fn placed_in<T: geom_brep::ScalarLanes>(
+    (body, is): (&Body<T>, Operand),
+    face: FaceKey,
+    q: Point3<T>,
+    band: Band,
+) -> Result<bool, HoldingUnread> {
+    use crate::contain::{CurvedPlacement, FaceContainment};
+    let name = GermJoinUnraisedRead::SeamGermOnPlane;
+    match crate::contain::face_placement_charted(body, face, q, band, name) {
+        Ok((CurvedPlacement::Trim(Some(at)), _)) => Ok(matches!(at, FaceContainment::In)),
+        Ok((CurvedPlacement::OffCarrier, _)) => Ok(false),
+        Ok((CurvedPlacement::Trim(None), _)) => Err(HoldingUnread::Trim),
+        Err(why) => Err(HoldingUnread::Placement {
+            operand: is,
+            face,
+            why,
+        }),
+    }
 }
 
 /// What [`sheets_at`] read of the point: `None` where a corner stands there
@@ -6152,8 +6239,8 @@ fn holding_side<T: geom_brep::ScalarLanes>(
 type HeldRead<V> = Result<Option<Vec<Held<V>>>, HoldingUnread>;
 
 /// **Each sheet of `other`'s boundary that holds `q`**, no more than
-/// `most`, by `q`'s placement in every face
-/// ([`crate::contain::face_placement_charted`]), with the outward normals
+/// `most`, by `q`'s placement in each of `faces`, every face of `other` or
+/// those near `q` ([`crate::contain::face_placement_charted`]), with the outward normals
 /// there on the value channel, since they are read to decide a side
 /// ([`held_side`], [`beside_line`]):
 /// - each face that holds `q` strictly inside, a spline face's normal
@@ -6176,6 +6263,7 @@ type HeldRead<V> = Result<Option<Vec<Held<V>>>, HoldingUnread>;
 /// stale, as [`super::ops::place_witness`] does.
 fn sheets_at<T: geom_brep::ScalarLanes>(
     (other, other_is): (&Body<T>, Operand),
+    near: impl IntoIterator<Item = FaceKey>,
     q: Point3<T>,
     most: usize,
     band: Band,
@@ -6183,7 +6271,7 @@ fn sheets_at<T: geom_brep::ScalarLanes>(
     use crate::contain::{CurvedPlacement, FaceContainment, PlacementError};
     let mut faces = Vec::new();
     let mut edges = Vec::new();
-    for (f, _) in other.faces() {
+    for f in near {
         match crate::contain::face_placement_charted(
             other,
             f,
@@ -6324,7 +6412,7 @@ const HOLDING_OFF_SURFACE: &str =
 /// face's normal, refused; or a curved face's trim the door does not
 /// read.
 #[derive(Debug)]
-enum HoldingUnread {
+pub(super) enum HoldingUnread {
     /// Placing the point in this face of this operand refused.
     Placement {
         /// The operand the face is of.

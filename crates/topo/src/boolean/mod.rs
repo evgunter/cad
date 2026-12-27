@@ -4017,12 +4017,9 @@ pub struct BooleanReduction<T: crate::props::AtRestPolicy> {
     /// deduplicated. The whole-shell `On` verdict reads these
     /// (`shell_witness::on_verdict`).
     pub(crate) coincident: Vec<SettledPair>,
-    /// **Each piece of a line edge that bounds a face settled one carrier
-    /// with a planar face of the other operand, and that face**, the edge's
-    /// operand first. It lies in the face's plane, and whether in the face
-    /// is not read here. It is no contact of its own, since the two faces'
-    /// overlap holds it: these say where that overlap can end, which an
-    /// uncut shell on the other's boundary is asked (`shell_witness`).
+    /// **Each piece of an edge that bounds a face settled one carrier with a
+    /// face of the other operand, and that face**, the edge's operand
+    /// first ([`riding_edges`]).
     pub(crate) riding: Vec<(Operand, EfContact)>,
     /// Every vertex the reduction minted off its operands' cells, both
     /// clones ([`Mints`]).
@@ -6146,7 +6143,8 @@ pub enum BooleanError {
     /// module docs). A shell whose every witness lies ON the other
     /// boundary is asked the `On` question instead, and answers or
     /// refuses [`BooleanError::CoincidentShell`]; this is the in-band
-    /// arm.
+    /// arm, and the arm where edges of the other operand lying in the shell's
+    /// faces were asked in the witnesses' place and settle no side.
     ///
     /// As its first in-band witness states it (`PointInSolidError::refusal`); in band where it
     /// carries none (row 1(b)).
@@ -6162,6 +6160,11 @@ pub enum BooleanError {
         /// The first in-band reading: evidence about one witness, not
         /// the cause, which is that none decided.
         first_in_band: Option<PointInSolidError>,
+        /// Two edges of the other operand, in its working copy, that lie in
+        /// faces of the shell and read it on two sides. Nothing was found to
+        /// cross the shell, so the two differ by less than the readings
+        /// tell, and neither side is taken.
+        parted: Option<[EdgeKey; 2]>,
     },
     /// A shell every witness of which lies ON the other operand's
     /// boundary, which the settled coincidence pairs do not certify
@@ -8245,6 +8248,17 @@ impl BooleanError {
             ),
             Self::ShellWitnessExhausted {
                 operand,
+                parted: Some(_),
+                ..
+            } => write!(
+                f,
+                "the solids do not cross, and two edges of the {} solid that lie in the \
+                 other's faces put that other on opposite sides of it. Recourse: if \
+                 they nearly touch, move them clearly together or apart",
+                operand_word(operand.other())
+            ),
+            Self::ShellWitnessExhausted {
+                operand,
                 on_boundary,
                 in_band,
                 ..
@@ -9006,7 +9020,7 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
         [None, None],
         tol,
     )?;
-    let riding = acc.riding();
+    let riding = riding_edges([&a, &b], &coincident);
     let mut mints = core::mem::take(&mut acc.splits);
     let node_tags = acc.take_nodes();
     let line_sides = acc.take_line_sides();
@@ -9726,6 +9740,35 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
         pending,
         sections: declared.sections,
     })
+}
+
+/// **Every edge that bounds a face of one operand settled one carrier with a
+/// face of the other, and that other face**, the edge's operand first,
+/// in the pairs' order. Read once the sweep has split the edges, so each
+/// leaves the other face at its ends alone.
+///
+/// An edge here lies on the other face's carrier, and whether in the face is
+/// not read. It is no contact of its own, since the two faces' overlap holds it:
+/// these say where that overlap can end, which an uncut shell on the other
+/// boundary is asked ([`shell_witness`]).
+fn riding_edges<T: Decide>(
+    [a, b]: [&Body<T>; 2],
+    settled: &[SettledPair],
+) -> Vec<(Operand, EfContact)> {
+    let of = |x_is: Operand, x: &Body<T>, bounded: FaceKey, face: FaceKey| {
+        let edges: std::collections::BTreeSet<_> = (x.proven_face(bounded).boundary())
+            .filter_map(|member| match member {
+                crate::live::BoundaryMember::Edge { half, .. } => Some(half.edge),
+                crate::live::BoundaryMember::Isolated { .. } => None,
+            })
+            .collect();
+        edges
+            .into_iter()
+            .map(move |edge| (x_is, EfContact { edge, face }))
+    };
+    (settled.iter())
+        .flat_map(|p| of(Operand::A, a, p.a, p.b).chain(of(Operand::B, b, p.b, p.a)))
+        .collect()
 }
 
 /// **The reduction's edge-edge rows**: for each touch the
@@ -14851,6 +14894,7 @@ mod tests {
                 on_boundary: 20,
                 in_band: 6,
                 first_in_band: None,
+                parted: None,
             },
             BooleanError::CoincidentShell {
                 operand: Operand::A,
