@@ -8336,7 +8336,7 @@ are inside, now none.
 - **The moving pierce is a design question**: of 150 documents on one shared radius, 91 refuse at ±1e-6 because a stored crossing is one number for the family, which is the rule DL5.2 as ratified. `work/scalar/a-stored-solved-parameter-is-an-enclosure-of-each-members-root.md` asks for just this measurement. The lane writes the figures and a statement of the problem, then designers, then Ev.
 - PR 11937 merged: a smooth joint's refusal is within the word budget again. PR 11908 is ready, with main merged in. PR 11872 is in its last gate.
 
-## 2026-12-27 19:22Z — 11902 left a slow row red; a possible blocker of the deletion; four gates read
+## 2026-12-27 19:19Z — 11902 left a slow row red; a possible blocker of the deletion; four gates read
 
 - **PR 11902 turned a slow row of `editor-core` red on main**:
   `a_block_clear_of_a_cube_certifies_whole::a_box_is_divided_where_a_part_shows_a_post_apart` certifies 6/8
