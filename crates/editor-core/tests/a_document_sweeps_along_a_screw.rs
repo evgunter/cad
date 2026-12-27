@@ -295,6 +295,61 @@ fn a_disc_square_to_its_axis_cuts_a_rod() {
     holds("cut", &eval(&doc), cut, 0.9 * rod_climb());
 }
 
+/// **A family of screws or of revolves is read whole**, by its node or by
+/// its body's port: each defines an axis and a space beside its body, and
+/// a read of one of those finds no names there.
+#[test]
+fn a_family_of_screws_is_read_whole() {
+    let families = [("screw", true), ("revolve", false)];
+    for (what, screws) in families {
+        let s = spring(2.0 * P, 0.25);
+        let (doc, k) = crate::g_index_families::index(s.doc, "k", Formula::count(2));
+        let k = Formula::var(k, editor_core::Dimension::Count);
+        let k = Formula::count_to_scalar(k).unwrap();
+        let grown = |base: Formula, by: Formula| {
+            Formula::add(base, Formula::mul(k.clone(), by).unwrap()).unwrap()
+        };
+        let axis = || upright(0.0).into();
+        let node = if screws {
+            Node::Sweep {
+                section: s.section.into(),
+                motion: SweepMotion::Screw {
+                    stance: ScrewStance::Beside { axis: axis() },
+                    climb: grown(len(2.0 * P), len(P)),
+                    turns: scl(0.25),
+                },
+            }
+        } else {
+            Node::Revolve {
+                profile: s.section.into(),
+                axis: axis(),
+                angle: grown(ang(PI / 2.0), ang(0.1)),
+            }
+        };
+        let (doc, family) = insert(doc, node);
+        let doc = fixture::yielded(doc, family);
+        let ev = eval(&doc);
+
+        let outputs = doc.outputs(family);
+        assert_eq!(outputs.len(), 3, "{what}: a body, an axis and a space");
+        assert_eq!(ev.named_outputs(family), [outputs[0]], "{what}");
+        let faces = editor_core::all_faces(&ev, family);
+        assert_eq!(faces.len(), 2 * 6, "{what}: two bodies of six faces");
+        assert_eq!(editor_core::all_faces(&ev, outputs[0]), faces, "{what}");
+        for beside in &outputs[1..] {
+            assert!(editor_core::all_faces(&ev, *beside).is_empty(), "{what}");
+            let refused = ev.family_bodies(*beside).expect("a family's variable");
+            let Err(NodeErrorKind::WrongOperand {
+                expected, found, ..
+            }) = refused
+            else {
+                panic!("{what}: {:?}", refused.map(|_| ()));
+            };
+            assert_eq!((expected, found), ("body", "family"), "{what}");
+        }
+    }
+}
+
 /// **A square that turns as it goes along a straight line**: the same
 /// square at every height, as large as the straight bar.
 #[test]
