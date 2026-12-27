@@ -2,11 +2,13 @@
 id: a-folds-arm-near-its-points-is-weighed-on-the-record-by-a-member-and-not-by-its-box
 kind: issue
 title: A fillet no shorter in radius than its walls' reach does not certify at a millimetre, since a wedge keeps on its record what bounded its reach
-status: dispatched
+status: closed
 opened: 2026-12-26
 priority: P1
 cost: M
 refs: [a-touch-decided-by-its-identity-leaves-another-record-than-one-decided-by-its-bound, an-eight-fillet-blocks-validate-costs-a-quarter-more-for-cover-reads-its-wedges-never-ask, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node]
+pr: 11871
+closed: 2026-12-27
 ---
 
 **Measured by the review of PR 11730**, on main and on its head. A 45° turn
