@@ -2199,8 +2199,8 @@ fn slot_count<T: Decide>(vals: &SlotValues<T>, slot: SlotId) -> i64 {
 }
 
 /// **The line a revolve or a screw turns about**, in its section's
-/// coordinates: the one reading a revolve's body ([`wire_revolve`]), its
-/// `axis` output ([`pose`]) and a screw's body ([`wire_screw`]) share. A
+/// coordinates: the one reading a revolve's body ([`wire_revolve`]), a
+/// screw's ([`wire_screw`]) and either's `axis` output ([`pose`]) share. A
 /// line along a piece is the piece's own start and ray, as its profile's
 /// finished outline drew them, read in `results`, the view of the seat the line is read at; an axis moved is through the
 /// point its slides reach, `vals` holding its numbers, along the axis

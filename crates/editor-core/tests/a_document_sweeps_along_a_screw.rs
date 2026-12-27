@@ -303,6 +303,194 @@ fn a_bar_twists_about_an_axis_across_its_section() {
     holds("bar", &eval(&s.doc), s.screw, 64.0e-6 * 0.02);
 }
 
+/// The line that `node`'s second output is, as a point on it and its
+/// direction.
+fn axis_output(
+    doc: &ProfileDoc,
+    ev: &Evaluation<f64>,
+    node: RecipeNodeId,
+) -> (geom_core::Point3<f64>, geom_core::Vec3<f64>) {
+    let var = doc.output(node, 1).expect("a second output");
+    let read = editor_core::eval::bound_pose(doc, ev, OperandSlot::Axis, var, Tol::witness());
+    let Ok(editor_core::pose::PoseValue::Axis(line)) = read else {
+        panic!("an axis, not {read:?}");
+    };
+    (line.foot(), line.dir().get())
+}
+
+/// **A screw defines its axis beside its body**, in every stance and of
+/// either hand: each corner of the section stands as far from that line at
+/// one end of the body as at the other, and has risen along it by the
+/// climb times the turns.
+#[test]
+fn a_screws_second_output_is_the_line_it_turns_about() {
+    let leaning = |s: &Swept| {
+        let mut doc = s.doc.clone();
+        for (at, value) in [
+            (LineMove::SlideX, len(0.2e-3)),
+            (LineMove::SlideY, len(0.1e-3)),
+            (LineMove::Spin, ang(0.1)),
+        ] {
+            doc = set(&doc, s.screw, SlotId::AxisLine(at), value);
+        }
+        (doc, s.screw)
+    };
+    let plain = |s: Swept| (s.doc, s.screw);
+    let down = m6().map(|(r, y)| (r / P, -y / P));
+    let (drawn, (_, about_a_leg)) = about_a_drawn_leg();
+    for (what, (doc, at), rise) in [
+        ("spring", leaning(&spring(2.0 * P, 0.25)), 0.5 * P),
+        ("left spring", leaning(&spring(-2.0 * P, 0.25)), 0.5 * P),
+        ("rod", plain(rod(1.25)), 1.25 * P),
+        ("left rod", around(&down, -1.0), 0.25 * P),
+        ("bar", plain(bar([1.0e-3, 0.5e-3], 0.1)), 0.008),
+        ("about a leg", (drawn, about_a_leg), 0.5 * P),
+    ] {
+        let ports = doc.signature(at).expect("live");
+        assert_eq!(
+            ports.iter().map(|p| p.0).collect::<Vec<_>>(),
+            ["body", "axis", "space"]
+        );
+        let ev = eval(&doc);
+        let (foot, dir) = axis_output(&doc, &ev, at);
+        let (body, table) = (body(&ev, at), fixture::table(&ev, at));
+        let mut corners: BTreeMap<_, BTreeMap<CapEnd, geom_core::Vec3<f64>>> = BTreeMap::new();
+        for (name, _) in table.iter() {
+            let [RoleSeg::CapVertex(end, corner)] = name.path.as_slice() else {
+                continue;
+            };
+            let editor_core::names::EntityKey::Vertex(v) =
+                fixture::key_of(table, "a screw's corner", name)
+            else {
+                panic!("a vertex");
+            };
+            let p = topo::readback::vertex_point(&body, v).expect("a live vertex");
+            corners
+                .entry(corner.clone())
+                .or_default()
+                .insert(*end, p - foot);
+        }
+        assert!(corners.len() >= 2, "{what}: its corners");
+        for (corner, ends) in corners {
+            let (low, high) = (ends[&CapEnd::Start], ends[&CapEnd::End]);
+            let slack = 1e-6 * rise;
+            let climbed = (high - low).dot(dir);
+            assert!(
+                (climbed - rise).abs() <= slack,
+                "{what}: {corner:?} rose {climbed}"
+            );
+            let (r0, r1) = (low.cross(dir).norm(), high.cross(dir).norm());
+            assert!(
+                (r0 - r1).abs() <= slack,
+                "{what}: {corner:?} from {r0} to {r1}"
+            );
+        }
+    }
+}
+
+/// **A mate reads a screw's axis by name**: a disc drawn seven
+/// millimetres from the rod and mated onto the rod's axis cuts it as one
+/// drawn about it does, and the rod's wall and the disc's are about one
+/// axis by that mate. A sweep along a path defines no axis, and a mate that
+/// reads its second output for one is refused.
+#[test]
+fn a_disc_is_mated_onto_a_rods_axis() {
+    use editor_core::{Coord, NamedCell, NamedCoincidence, Proof};
+    let whole = rod(1.5);
+    let (h, far, near, wide) = (0.9 * P, 2.0 * P, 7.0e-3, 11.0e-3);
+    let half = program(&[(near, h), (wide, h), (wide, far), (near, far)], true);
+    let (doc, profile) = insert(whole.doc.clone(), Node::Profile(half));
+    let (doc, disc) = insert(
+        doc,
+        Node::Revolve {
+            profile: profile.into(),
+            axis: upright(near).into(),
+            angle: ang(TAU),
+        },
+    );
+    let onto = |doc: &ProfileDoc, body: RecipeNodeId| {
+        let space = doc
+            .operand_space(&Operand::output(body, 0))
+            .expect("a space");
+        let placed = editor_core::Placed {
+            mates: vec![fixture::same(
+                Operand::output(disc, 1),
+                Operand::output(body, 1),
+            )],
+            values: vec![
+                (Coord::SLIDE, Formula::zero(editor_core::Dimension::Length)),
+                (Coord::SPIN, Formula::zero(editor_core::Dimension::Angle)),
+            ],
+        };
+        Node::place(
+            editor_core::BodyRead::plain(Operand::output(disc, 0)),
+            Operand::Var(space),
+            placed.bundle(),
+        )
+    };
+    let copy_of = onto(&doc, whole.screw);
+    let (doc, copy) = insert(doc, copy_of);
+    let (doc, cut) = insert(
+        doc,
+        Node::Subtract {
+            from: Operand::output(whole.screw, 0).into(),
+            tool: Operand::output(copy, 0).into(),
+        },
+    );
+    holds("cut", &eval(&doc), cut, 0.9 * rod_climb());
+
+    let Some(Node::Profile(drawn)) = doc.node(profile) else {
+        panic!("a profile");
+    };
+    let outer = ProfileEdgeRef::Piece {
+        step: drawn.ids[0][2],
+        role: PieceRole::Leg,
+        member: Vec::new(),
+    };
+    let row = |wall: usize| NamedCoincidence {
+        cells: vec![
+            NamedCell::Entity {
+                input: fixture::out(&doc, whole.screw),
+                name: fixture::fname(whole.screw, RoleSeg::Lateral(piece(&whole, wall).into())),
+            },
+            NamedCell::Entity {
+                input: fixture::out(&doc, copy),
+                name: fixture::fname(disc, RoleSeg::Band(outer.clone().into())),
+            },
+        ],
+        origin: editor_core::RowOrigin::Node,
+        relation: topo::Relation::Coaxial,
+        site: topo::DecisionSite::CarrierLadder,
+        margin: geom_core::MarginDiag::value(0.0),
+        discharge: topo::Discharge::Numeric,
+    };
+    for proof in crate::coincidence_door::proofs(&doc, cut, &[1, 2, 3, 4].map(row)) {
+        assert!(matches!(proof, Proof::Structural(_)), "{proof:?}");
+    }
+
+    let wire = program(&[(-1.0e-3, 0.0), (1.0e-3, 0.0), (0.0, 1.0e-3)], true);
+    let (doc, wire) = insert(doc, Node::Profile(wire));
+    let (doc, path) = insert(doc, Node::Path(program(&[(0.0, 0.0), (0.02, 0.0)], false)));
+    let (doc, swept) = insert(
+        doc,
+        Node::Sweep {
+            section: wire.into(),
+            motion: SweepMotion::Path {
+                path: path.into(),
+                heading: ang(0.0),
+            },
+        },
+    );
+    let edit = DocEdit::InsertNode {
+        node: Box::new(onto(&doc, swept)),
+        fresh: Vec::new(),
+    };
+    let refused = doc
+        .apply(&edit, Tol::witness())
+        .expect_err("it has no axis");
+    assert!(refused.to_string().contains("axis"), "{refused}");
+}
+
 /// A screw's slots in order, each with the number it is edited to.
 type Numbers = Vec<(SlotId, Formula)>;
 
@@ -400,13 +588,9 @@ fn an_edit_of_the_outline_builds_the_rod_again() {
     rebuilt("the crest", &prior, &after, s.screw);
 }
 
-/// **A screw turns about a line drawn beside its section**: a side of
-/// another profile on the wire's frame. An edit of that profile alone,
-/// which is no number and no operand of the screw's own, builds the screw
-/// again; and an outline's own leg is no axis, since the outline would lie
-/// on it.
-#[test]
-fn an_axis_along_a_drawn_leg_follows_it() {
+/// A quarter turn of [`spring`]'s wire about a leg of another drawing on
+/// its frame, with that drawing and the screw.
+fn about_a_drawn_leg() -> (ProfileDoc, (RecipeNodeId, RecipeNodeId)) {
     let drawn_on = |frame, points: &[(f64, f64)]| ProfileProgram {
         on: Some(editor_core::DrawnOn {
             frame: Operand::Var(frame),
@@ -437,6 +621,17 @@ fn an_axis_along_a_drawn_leg_follows_it() {
     let axis = leg(&doc, line, 1).into();
     let beside = ScrewStance::Beside { axis };
     let (doc, at) = insert(doc, screw(section, beside, 2.0 * P, 0.25));
+    (doc, (line, at))
+}
+
+/// **A screw turns about a line drawn beside its section**: a side of
+/// another profile on the wire's frame. An edit of that profile alone,
+/// which is no number and no operand of the screw's own, builds the screw
+/// again; and an outline's own leg is no axis, since the outline would lie
+/// on it.
+#[test]
+fn an_axis_along_a_drawn_leg_follows_it() {
+    let (doc, (line, at)) = about_a_drawn_leg();
     let prior = eval(&doc);
     holds("about the leg", &prior, at, P * P * TAU * 5.0e-3 * 0.25);
     let mut moved = doc.clone();
