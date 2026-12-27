@@ -34,7 +34,10 @@ use crate::recognize;
 use crate::recognize_curve;
 use crate::signed_zero;
 use crate::units::{self, Scale, UnitKind};
-use crate::{CurvePromotion, FaceCensus, NormalizationKind, PassedOver, StructureNormalization};
+use crate::{
+    CurvePromotion, FaceCensus, NormalizationKind, PassedOver, PromotedCurveKind,
+    StructureNormalization,
+};
 use geom_core::work::{Allowed, Cap, Counted, Counter};
 
 /// A resolved model: the shape content plus the ε_in each part of it was
@@ -393,10 +396,11 @@ pub(crate) struct Resolver<'a> {
     /// The normalizations minted so far, carried out as data
     /// ([`crate::StructureNormalization`]) — never silent.
     normalizations: std::cell::RefCell<Vec<StructureNormalization>>,
-    /// The curve promotions fired so far, keyed by carrier entity id
-    /// so a carrier read once per incident edge records once
+    /// The curve promotions fired so far, keyed by carrier entity id and
+    /// kind, so a carrier read once per incident edge records once, and
+    /// one that two parts read as two kinds once for each
     /// ([`crate::CurvePromotion`]) — never silent.
-    curve_promotions: std::cell::RefCell<BTreeMap<u64, CurvePromotion>>,
+    curve_promotions: std::cell::RefCell<BTreeMap<(u64, PromotedCurveKind), CurvePromotion>>,
     /// What was passed over so far ([`said`]).
     passed_over: std::cell::RefCell<Vec<PassedOver>>,
 }
@@ -1611,12 +1615,13 @@ impl Within<'_, '_> {
                         if let Some(covers) = covers {
                             self.kept.partial_promotions.borrow_mut().insert(id, covers);
                         }
-                        // One record for a curve that two parts read, its
-                        // residual the larger of theirs.
+                        // One record for a curve that two parts read as one
+                        // kind, its residual the larger of theirs.
                         let mut promotions = self.curve_promotions.borrow_mut();
-                        if promotions.get(&id).is_none_or(|p| p.residual < residual) {
+                        let of = (id, kind);
+                        if promotions.get(&of).is_none_or(|p| p.residual < residual) {
                             promotions.insert(
-                                id,
+                                of,
                                 CurvePromotion {
                                     curve: id,
                                     kind,
@@ -4575,7 +4580,8 @@ mod part_bands {
                 r.read_in(rep, rep, band).unwrap().curve(9, 8).unwrap();
             }
             let promotions = r.curve_promotions.borrow();
-            promotions[&8].residual
+            assert_eq!(promotions.len(), 1, "one kind, one record");
+            promotions[&(8, PromotedCurveKind::Circle)].residual
         };
         let (metres, centimetres) = (residual(&[19]), residual(&[901]));
         assert!(metres > centimetres, "{metres:e} against {centimetres:e}");
