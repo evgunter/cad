@@ -1797,10 +1797,10 @@ mod review_probes {
             assert!(!runs_past_a_period(&cylinder, &long, (2.0, 6.0), file));
             assert!(runs_past_a_period(&cylinder, &long, (2.0, 7.0), file));
         }
-        let cone = Surface::Cone {
-            frame: up,
-            slope: geom::ConeSlope::fixture_half_angle(0.5),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            up,
+            geom::ConeSlope::fixture_half_angle(0.5),
+        ));
         let torus = Surface::Torus {
             frame: up,
             ring: file.derived_ring(3.0, 1.0).unwrap(),
