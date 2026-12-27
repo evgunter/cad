@@ -3310,9 +3310,10 @@ pub(crate) struct RayHit<T> {
     pub(crate) slack: T,
     /// The stretch of the ray about its crossing of each of its faces'
     /// carriers, which its order against another is read by
-    /// ([`OnSurfaces`]): none where its place stands for no crossing (a
-    /// vertex, an edge's passage), on a carrier with no residual (a
-    /// spline's), or where the way the ray crosses is not read.
+    /// ([`OnSurfaces`]), an edge met standing for both of its faces'
+    /// crossings. None where its place stands for no crossing (a vertex, an
+    /// edge's passage by itself), on a carrier with no residual (a spline's),
+    /// or where the way the ray crosses is not read.
     pub(crate) runs: [Option<Run<T>>; 2],
     /// What the ray reads nothing at here ([`edge_meets`]), if anything:
     /// a mark counts nothing and is sideless, so it matters only where

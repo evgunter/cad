@@ -20,28 +20,30 @@
 //! - a torus's are the turns the count was read at
 //!   ([`super::torus_ray`]).
 //!
-//! **Each is asked of the other, and an order is one both show**
-//! ([`OnSurfaces::past`]). Let the ray meet `A` at the sine `a` and `B` at
-//! `b`, `g` apart along it, each root good to a rounding `δ` off its own
-//! carrier.
+//! **An order is read one of two ways** ([`OnSurfaces::order`]), by what
+//! each crossing's place is good to. Let the ray meet `A` at the sine `a`
+//! and `B` at `b`, `g` apart along it.
+//!
+//! **Along the ray, where the two levers together are within the rounding
+//! reach `R`** (the geom-core README, "Re-posing, never charging"). An
+//! advance is a quotient, its lever the lengths it is read from over the
+//! sine, and one whose lever is `R` is good to the headroom `(K − 1)·ε`. So
+//! two whose levers add up to no more than `R` are good to the headroom
+//! together, and a gap read past `K·ε` is past `ε` and on its own side.
+//!
+//! **Off the carriers, where both places show it past the band.** Let a
+//! root's place be good to `δ` off its own carrier, the rounding of a
+//! distance read there included: a posed reading, which the admission rule
+//! holds within the headroom.
 //! - `A`'s place is off by `δ/a` along the ray, and stands `b·g` off `B`:
-//!   that reading is good to `δ·b/a`, and to its own rounding `δ`.
-//! - `B`'s is off by `δ/b`, and stands `a·g` off `A`: good to `δ·a/b`, and
-//!   `δ`.
+//!   that reading is good to `δ·b/a`.
+//! - `B`'s is off by `δ/b`, and stands `a·g` off `A`: good to `δ·a/b`.
 //!
-//! One of the two ratios is at most one, so **one of the two readings is
-//! good to `2δ`, and nothing here has to know which**: where both are past
-//! `2δ` on one side, that one has its true sign, and it is the order. The
-//! other alone can be wrong by many bands, so a decided reading beside one
-//! that is not past `2δ` shows nothing, and neither do two that contradict
-//! each other. `δ` is the posed reading's rounding budget at the lengths
-//! read ([`OnSurfaces::charge`]).
-//!
-//! What is shown is to be definite too, so the two stand past the band
-//! apart, along the ray or off a carrier: the largest of the three. The
-//! smallest need not be: a ray that enters by a face it meets at a
-//! thousandth and leaves a thousand bands on is still in band of that face,
-//! and its two crossings are far apart.
+//! One of the two ratios is at most one, so one of the two readings is good
+//! to `δ` and, past the band, has its true sign. That is the order, and
+//! nothing here has to know which reading it is. The other alone can be
+//! wrong by many bands, so a decided reading beside one in band shows
+//! nothing, and neither do two that contradict each other.
 //!
 //! **An order not shown is no refusal**: the count sums the two, and the
 //! sum is the same in either order
@@ -50,7 +52,6 @@
 //! **Two with no run go by their spans**, each its advance and the charge
 //! offered with it: a spline's root, and a cone's whose side is not read.
 
-use geom::Surface;
 use geom_core::{Band, Decide, Margin, Point3, Real as _, Sign};
 
 use super::{RayHit, Value, Waiting};
@@ -136,37 +137,28 @@ impl<'a, T: geom_core::Real> OnSurfaces<'a, T> {
         run.from.map_or(climb, |from| climb.min(at - from))
     }
 
-    /// **What rounding moves a distance off `run`'s carrier by, read at a
-    /// place near `at`**: the posed reading's budget at the lengths it is
-    /// read from ([`geom_core::tolerance::ROUNDING_BUDGET_UNITS`]).
-    fn charge(&self, at: Value<T>, run: &Run<Value<T>>) -> Value<T> {
-        let surface = self.body.proven_face(run.face).expect_described();
-        let from_origin = |p: Point3<T>| super::value((p - Point3::origin()).norm());
-        let carrier = match *surface {
-            Surface::Cylinder { frame, radius } | Surface::Sphere { frame, radius } => {
-                from_origin(frame.origin()) + super::value(radius.get())
-            }
-            Surface::Torus { frame, ring } => {
-                let radii = ring.major_radius() + ring.minor_radius();
-                from_origin(frame.origin()) + super::value(radii)
-            }
-            Surface::Plane { frame } | Surface::Cone { frame, .. } => from_origin(frame.origin()),
-            // No crossing of these has a run.
-            Surface::Spheroid { .. }
-            | Surface::Spindle { .. }
-            | Surface::Nurbs { .. }
-            | Surface::Approx { .. } => return Value::<T>::from_f64(self.band.escalate()),
-        };
-        let lengths = carrier + (self.line.0 - Point3::origin()).norm() + at.abs();
-        let budget = geom_core::tolerance::ROUNDING_BUDGET_UNITS * geom_core::UNIT_ROUNDOFF;
-        Value::<T>::from_f64(budget) * lengths
-    }
-
-    /// The margin that is past the band just where `reading` is past
-    /// `charge`, or past the band where that is less.
-    fn past_rounding(&self, reading: Value<T>, charge: Value<T>) -> Value<T> {
-        let kept = Value::<T>::from_f64(self.band.escalate());
-        reading - (kept - charge.min(kept))
+    /// **How long a quotient the advance of `run`'s crossing is**, met at
+    /// `at`: the lengths its root is read from over the sine the ray meets it
+    /// at. They are the ray's origin's and the carrier's stored numbers, out
+    /// to its radii, from the world's origin: a stored place is good to the
+    /// rounding of its own coordinates, however near the other it stands.
+    fn lever(&self, at: Value<T>, run: &Run<Value<T>>) -> Value<T> {
+        let (q, d) = self.line;
+        let surface = self
+            .body
+            .proven_face(run.face)
+            .expect_described()
+            .value_view();
+        let far = |p: Point3<Value<T>>| (p - Point3::origin()).norm();
+        let stored = surface
+            .frame()
+            .map_or_else(Value::<T>::zero, |frame| far(frame.origin()));
+        let radii = surface
+            .stored_extent()
+            .iter()
+            .fold(Value::<T>::zero(), |sum, stored| sum + stored.radii);
+        let sine = d.dot(geom_brep::implicit_gradient(&surface, q + d * at));
+        (far(q) + stored + radii) / sine.abs()
     }
 
     /// The most, and the least, that `at` stands past a crossing of `on` by
@@ -178,8 +170,8 @@ impl<'a, T: geom_core::Real> OnSurfaces<'a, T> {
     }
 
     /// **The margin of `a` before `b`** ([`OnRay::past`]), each its runs and
-    /// its place, `a`'s far end and `b`'s near one, `slack` the charge along
-    /// the ray that either was offered with.
+    /// its place, `a`'s far end and `b`'s near one: by the advances where
+    /// their levers allow it, else off the carriers.
     ///
     /// **An edge stands for a crossing of each of its faces**, and its ends
     /// hold both. So its near end is past `a` only where each of the two is,
@@ -188,27 +180,27 @@ impl<'a, T: geom_core::Real> OnSurfaces<'a, T> {
         &self,
         (a, far): (&Runs<Value<T>>, Value<T>),
         (b, near): (&Runs<Value<T>>, Value<T>),
-        slack: Value<T>,
     ) -> Option<Margin<Value<T>>> {
         let off_b = self.past_all(far, b).map(|[most, _]| most);
         let off_a = self
             .past_all(near, a)
             .map(|[_, least]| Value::<T>::zero() - least);
-        let charges = |on: &Runs<Value<T>>, at| {
-            let on = on.iter().flatten();
-            on.fold(Value::<T>::zero(), |sum, run| sum + self.charge(at, run))
-        };
-        // A root's own charge along the ray is no less off its carrier.
-        let charge = charges(a, far) + charges(b, near) + slack;
-        let (farther, nearer) = match (off_b, off_a) {
-            (Some(x), Some(y)) => (x.min(y), x.max(y)),
+        let off = match (off_b, off_a) {
+            (Some(x), Some(y)) => x.max(y),
             // One is a place on no carrier read here, good to a rounding
             // along the ray.
-            (Some(x), None) | (None, Some(x)) => (x, x),
+            (Some(x), None) | (None, Some(x)) => x,
             (None, None) => return None,
         };
-        let definite = farther.min(far - near);
-        Some(Margin::of(definite.max(self.past_rounding(nearer, charge))))
+        let longest = |on: &Runs<Value<T>>, at: Value<T>| {
+            let on = on.iter().flatten();
+            on.fold(at.abs(), |most, run| most.max(self.lever(at, run)))
+        };
+        let reach = self.band.rounding_reach_width().at::<Value<T>>();
+        // Past the band just where the gap is, and the levers are within `R`
+        // by the band.
+        let along = (far - near).max(longest(a, far) + longest(b, near) - reach);
+        Some(Margin::of(off.min(along)))
     }
 }
 
@@ -217,20 +209,15 @@ type Runs<T> = [Option<Run<T>>; 2];
 
 impl<T: Decide> OnRay<Value<T>, RayHit<Value<T>>, Waiting<Value<T>>> for OnSurfaces<'_, T> {
     /// **Definitely negative only where the ray makes `a` before `b`**, by
-    /// the exact order of the two on the carriers as they are stored:
-    /// - `a`'s place stands before `b` off `b`'s carrier, and `b`'s place
-    ///   past `a` off `a`'s, each past `2δ`;
-    /// - one of the two, or the gap between the two advances, past the band.
-    ///
-    /// The module docs have the two lines that prove it. Where one of them
-    /// is a place on no carrier read here (a corner, a spline's root), the
-    /// other's carrier says it alone.
+    /// the exact order of the two on the carriers as they are stored
+    /// (module docs). Where one of them is a place on no carrier read here
+    /// (a corner, a spline's root), the other's carrier says it alone.
     fn past(
         &self,
         (a, of_a): (&RayHit<Value<T>>, (Value<T>, Value<T>)),
         (b, of_b): (&RayHit<Value<T>>, (Value<T>, Value<T>)),
     ) -> Margin<Value<T>> {
-        self.order((&a.runs, of_a.1), (&b.runs, of_b.0), a.slack + b.slack)
+        self.order((&a.runs, of_a.1), (&b.runs, of_b.0))
             .unwrap_or_else(|| Margin::of(of_a.1 - of_b.0))
     }
 
@@ -241,7 +228,7 @@ impl<T: Decide> OnRay<Value<T>, RayHit<Value<T>>, Waiting<Value<T>>> for OnSurfa
         at: Value<T>,
         place: &Waiting<Value<T>>,
     ) -> Margin<Value<T>> {
-        self.order((&a.runs, of_a.1), (&place.runs, at), a.slack)
+        self.order((&a.runs, of_a.1), (&place.runs, at))
             .unwrap_or_else(|| Margin::of(of_a.1 - at))
     }
 }
