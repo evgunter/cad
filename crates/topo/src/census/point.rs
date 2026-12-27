@@ -722,7 +722,21 @@ fn own_place<T: geom::StoresFoot>(
     band: Band,
     errors: &mut PairFindings,
 ) -> Option<(T, Point3<T>)> {
-    let own = geom_brep::curve_pair::own_meeting(spans, m, band);
+    // REVIEW: REVIEW_CENSUS=1 is this reading before PR 11671, 7 it off the log.
+    let how = std::env::var("REVIEW_CENSUS").unwrap_or_default();
+    if how == "1"
+        && let geom_brep::curve_pair::Hit::On { t, .. } = m.on_a
+    {
+        return Some((t, m.point));
+    }
+    let read = || geom_brep::curve_pair::own_meeting(spans, m, band);
+    let own = if how == "7" {
+        geom_core::k_stats::unlogged_but_escalations("REVIEW", read, |own| {
+            !matches!(own, Ok(Some(_)))
+        })
+    } else {
+        read()
+    };
     if let Ok(None) = own {
         let what = "an edge's meeting with the line two faces are tangent along, placed at no \
                     one part of the edge over the box";

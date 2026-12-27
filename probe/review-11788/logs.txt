@@ -264,3 +264,38 @@ test boolean::reduce::review_landing_rows::review_beside_the_edges_end ... {
 }
 ok
 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 6812 filtered out; finished in 93.19s
+
+##### union, before11671
+test discs_union ... plate false Union box on A: f64 builds
+  zero width: vectors equal true; first None
+  +-1e-6: 4 certified, 0 refused: 
+  +-1e-3: 15 certified, 0 refused: 
+  +-5e-2: 25 certified, 0 refused: 
+plate false Union box on B: f64 builds
+  zero width: vectors equal true; first None
+
+##### union, main
+test discs_union ... plate false Union box on A: f64 builds
+  zero width: vectors equal false; first Some(Some(Some(FirstDifference { step: 5107, checks: 2236, old: Some(Decision(Verdict { predicate: "topo::ContainRead::Vertex", sign: Positive, role: Check })), new: Some(Decision(Verdict { predicate: "geom_brep::PairWalkRead::SpeedNear", sign: Positive, role: Check })) })))
+  +-1e-6: 0 certified, 4 refused: RefusedLeaf { box_: ParamBox { axes: {VarId(MintId { ordinal: 1, digest: 16300829493895992422 }): Varying { lo: 0.0, hi: 1e-6 }}, order: [VarId(MintId { ordinal: 1, digest: 16300829493895992422 })] }, reason: Parted { node: RecipeNodeId(MintId { ordinal: 43, digest: 12828952991135459140 }), at: Checks(Step { step: 2236 }) }, decisions: SymCounts { symbolic: 3244, registrations_refuse
+  +-1e-3: 0 certified, 15 refused: RefusedLeaf { box_: ParamBox { axes: {VarId(MintId { ordinal: 1, digest: 16300829493895992422 }): Varying { lo: -0.001, hi: -0.0005 }}, order: [VarId(MintId { ordinal: 1, digest: 16300829493895992422 })] }, reason: Parted { node: RecipeNodeId(MintId { ordinal: 43, digest: 12828952991135459140 }), at: Checks(Step { step: 2236 }) }, decisions: SymCounts { symbolic: 3244, registrations
+  +-5e-2: 0 certified, 25 refused: RefusedLeaf { box_: ParamBox { axes: {VarId(MintId { ordinal: 1, digest: 16300829493895992422 }): Varying { lo: -0.05, hi: -0.025 }}, order: [VarId(MintId { ordinal: 1, digest: 16300829493895992422 })] }, reason: Parted { node: RecipeNodeId(MintId { ordinal: 43, digest: 12828952991135459140 }), at: Checks(Step { step: 2236 }) }, decisions: SymCounts { symbolic: 3244, registrations_r
+plate false Union box on B: f64 builds
+  zero width: vectors equal false; first Some(Some(Some(FirstDifference { step: 5107, checks: 2236, old: Some(Decision(Verdict { predicate: "topo::ContainRead::Vertex", sign: Positive, role: Check })), new: Some(Decision(Verdict { predicate: "geom_brep::PairWalkRead::SpeedNear", sign: Positive, role: Check })) })))
+
+##### union, head
+test discs_union ... plate false Union box on A: f64 builds
+  zero width: vectors equal false; first Some(Some(Some(FirstDifference { step: 1809, checks: 1103, old: Some(Decision(Verdict { predicate: "topo::ContainRead::Vertex", sign: Positive, role: Choice })), new: Some(Decision(Verdict { predicate: "geom_brep::PairWalkRead::SpeedNear", sign: Positive, role: Choice })) })))
+  +-1e-6: 0 certified, 4 refused: RefusedLeaf { box_: ParamBox { axes: {VarId(MintId { ordinal: 1, digest: 16300829493895992422 }): Varying { lo: 0.0, hi: 1e-6 }}, order: [VarId(MintId { ordinal: 1, digest: 16300829493895992422 })] }, reason: Parted { node: RecipeNodeId(MintId { ordinal: 43, digest: 12828952991135459140 }), at: Choices(Step { step: 706 }) }, decisions: SymCounts { symbolic: 3244, registrations_refuse
+  +-1e-3: 0 certified, 15 refused: RefusedLeaf { box_: ParamBox { axes: {VarId(MintId { ordinal: 1, digest: 16300829493895992422 }): Varying { lo: -0.001, hi: -0.0005 }}, order: [VarId(MintId { ordinal: 1, digest: 16300829493895992422 })] }, reason: Parted { node: RecipeNodeId(MintId { ordinal: 43, digest: 12828952991135459140 }), at: Choices(Step { step: 706 }) }, decisions: SymCounts { symbolic: 3244, registrations
+  +-5e-2: 0 certified, 25 refused: RefusedLeaf { box_: ParamBox { axes: {VarId(MintId { ordinal: 1, digest: 16300829493895992422 }): Varying { lo: -0.05, hi: -0.025 }}, order: [VarId(MintId { ordinal: 1, digest: 16300829493895992422 })] }, reason: Parted { node: RecipeNodeId(MintId { ordinal: 43, digest: 12828952991135459140 }), at: Choices(Step { step: 706 }) }, decisions: SymCounts { symbolic: 3244, registrations_r
+plate false Union box on B: f64 builds
+
+##### union, bothoff
+test discs_union ... plate false Union box on A: f64 builds
+  zero width: vectors equal true; first None
+  +-1e-6: 4 certified, 0 refused: 
+  +-1e-3: 15 certified, 0 refused: 
+  +-5e-2: 25 certified, 0 refused: 
+plate false Union box on B: f64 builds
+  zero width: vectors equal true; first None
