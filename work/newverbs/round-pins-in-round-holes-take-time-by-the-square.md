@@ -25,8 +25,8 @@ Both ends of the plate have every hole's edge in their boundary, and each
 hole's wall and each pin's end is parted from them. A ring reads how near
 the plate's end comes to the hole's axis, which asks every edge of that
 end (`Scene::nearest`, `crates/topo/src/release.rs`). So the time grows as
-the square of the number of holes. A square hole is parted by the rim of
-its own hull first, which asks only for the edges whose boxes are over it.
+the square of the number of holes. What makes square holes cheaper has not
+been measured.
 
 ## Owed
 
