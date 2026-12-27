@@ -13,8 +13,9 @@ asks for beyond them:
 | a drafted cylinder, and so a wall that runs smoothly into a fillet, which has to be drafted with it (DR1) | [a cylinder wall drafts into a cone](../work/newverbs/a-cylinder-wall-drafts-into-a-cone.md) |
 | any other curved wall (DR1) | [a cone or spline wall](../work/newverbs/a-cone-or-spline-wall-cannot-be-drafted.md) |
 | a plane wall that would cut a cone in a parabola or a hyperbola, or uncover the pole of a ball (DR1) | [an open cut of a cone](../work/newverbs/a-drafted-wall-cannot-cut-a-cone-in-an-open-curve.md) |
+| a plane wall that crosses a cone which another face cuts in a hyperbola, as a conical groove in the top (DR1) | [a cone that another face cuts open](../work/newverbs/a-wall-beside-a-cone-that-another-face-cuts-open-cannot-be-drafted.md) |
 | a wall whose rim, or a corner of it, would move across a ball's or a cylinder's seam (DR2) | [a rim across a seam](../work/newverbs/a-drafted-rim-cannot-cross-a-seam.md) |
-| a wall that crosses a torus or a spline face, at `Interval` (DR1) | [a torus or a spline at Interval](../work/newverbs/a-draft-beside-a-torus-or-a-spline-refuses-at-interval.md) |
+| a wall that crosses a torus or a spline face, at `Interval`, and about one pose in four of a torus at `f64`, which is left undecided (DR1) | [a torus or a spline at Interval](../work/newverbs/a-draft-beside-a-torus-or-a-spline-refuses-at-interval.md) |
 | a recorded touch, or a corner on a point two vertices share, on a face the draft changes (DR2) | [a draft that moves a recorded touch](../work/newverbs/a-draft-that-moves-a-recorded-touch-refuses.md) |
 | an imported body in a document (DR2): `topo::draft_faces` drafts one, and no document operation of any kind holds one | [a document cannot hold an imported body](../work/export/a-document-cannot-hold-an-imported-body.md) |
 | a corner of four faces or more that the draft would split, where the topology does change (DR2) | [a draft that splits a corner](../work/newverbs/a-draft-that-would-split-a-corner-of-four-faces-refuses.md) |
