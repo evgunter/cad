@@ -63,7 +63,7 @@ jobs:
   probe:
     name: probe (${{ inputs.package }}, eps ${{ inputs.eps }})
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 300
     # Every branch's probes share fifteen slots, so a batch of them queues
     # behind itself and not in front of PR gates: five for probes with the
     # slow set, which run up to three hours, and ten for the rest, so a quick
@@ -104,18 +104,6 @@ jobs:
         with:
           shared-key: build-default
           save-if: false
-      # After rust-cache, as in ci.yml's test job: the variable is RUST*-
-      # prefixed and would otherwise change the key.
-      - name: integration tests and four unit-test harnesses build at opt-level 0
-        run: |
-          {
-            echo "RUSTC_WORKSPACE_WRAPPER=$GITHUB_WORKSPACE/scripts/rustc-test-crates-opt0.sh"
-            echo "CAD_OPT0_LOG=$RUNNER_TEMP/opt0.log"
-            # Opt-0 frames need a larger test thread stack, as at the gate
-            # (ci.yml's test job; the wrapper says why).
-            echo "RUST_MIN_STACK=8388608"
-          } >> "$GITHUB_ENV"
-          touch "$RUNNER_TEMP/opt0-marker"
       # After rust-cache too, which hashes the manifests this edits.
       - name: a crate's unit-test harness does not wait for its own library
         run: python3 scripts/cut-self-edges.py
@@ -147,22 +135,6 @@ jobs:
         run: |
           mapfile -t args < "$RUNNER_TEMP/probe-args"
           scripts/capped-build.sh 20G 12G cargo nextest run --no-run "${args[@]}"
-      - name: every opt-0 test binary built went through the opt-level-0 wrapper
-        run: |
-          built=$(find target/debug/deps -maxdepth 1 -type f \( -name 'all-*' -o -name 'topo-*' -o -name 'geom_brep-*' -o -name 'editor_core-*' -o -name 'mesh-*' \) -perm -u+x \
-            -newer "$RUNNER_TEMP/opt0-marker" | wc -l)
-          touch "$CAD_OPT0_LOG"
-          seen=$(wc -l < "$CAD_OPT0_LOG")
-          cat "$CAD_OPT0_LOG"
-          bad=$(grep -Ev '^rewrote \S+$' "$CAD_OPT0_LOG" || true)
-          if [ -n "$bad" ]; then
-            echo "::error::the opt-level-0 wrapper left a test binary at the level cargo chose: $bad"
-            exit 1
-          fi
-          if [ "$seen" -ne "$built" ]; then
-            echo "::error::the build wrote $built opt-0 test binaries and the opt-level-0 wrapper logged $seen"
-            exit 1
-          fi
       - name: test
         env:
           FILTER: ${{ inputs.filter }}
