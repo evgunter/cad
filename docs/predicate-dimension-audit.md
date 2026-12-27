@@ -3552,16 +3552,6 @@ Flagged, NOT fixed here (dispositions):
   **Kind: search.** Where to ask is chosen off the log, and what is answered
   there is on it.
 
-**Every `props/curved.rs` row above is cited BY TARGET NAME, not by
-line** (S176(a)). The line numbers they carried were written against a
-2026-08 tree and had already rotted at #877's merge base; #877 moved
-200+ lines of the file and would have rotted the rest. A row whose
-citation cannot be resolved is a row nobody re-derives.
-
-**The audited POPULATIONS move under #877** — recorded here because
-this document's rows are about what is recorded, and all audited probe
-suites are green:
-
 - **F103** (added by OVOID's sketches over a box) whether a circle's arc stands
   in for a profile's ellipse arc, where none does, in `profile/src/validate.rs`
   `round_legs`: `Gate::EllipseRound`, `EllipseRoundEnds`, `EllipseRoundCorner`
@@ -3577,9 +3567,23 @@ suites are green:
   is taken its form rests on the answer: the readings are spliced whole, and
   the replay asks them again.
 
+  **What a dropped question loses** is all it recorded: its verdicts, an
+  escalation it left open, and its K samples. The leaf asks nothing there, so
+  an open answer at the witness is no reason to refuse it.
+
   **Carried as `k_stats::Sealed::dropped_under("F103")`.** Not a
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Row, in
   `profile/tests/round_leg.rs`: `a_choice_and_its_replay_log_alike`.
+
+**Every `props/curved.rs` row above is cited BY TARGET NAME, not by
+line** (S176(a)). The line numbers they carried were written against a
+2026-08 tree and had already rotted at #877's merge base; #877 moved
+200+ lines of the file and would have rotted the rest. A row whose
+citation cannot be resolved is a row nobody re-derives.
+
+**The audited POPULATIONS move under #877** — recorded here because
+this document's rows are about what is recorded, and all audited probe
+suites are green:
 
 - **sphere `props_rim_level_group`**: two decides per comparison became
   **one**. The pair was then `(sin v, 0)` (it has carried `cos v` since

@@ -115,6 +115,14 @@ leaf at each width, since their direction does not move. **Two ellipse arcs that
 stretched by `0.6 + f`, are one leaf for `f` within 1e-6 and certify none of 8 at 1e-3, on
 `CoplanarSubSide`.
 
+**Two that the review of PR 11916 met, with no cause looked for:**
+
+- a half circle, or a round ellipse leg, joined smoothly to a half ellipse of factor `1.0005 + s`, `s`
+  within 1e-3, certifies 3 of 8 leaves and is undecided in 5. At `0.6 + s` and `1.01 + s` it is one leaf;
+- a kept ellipse arc smooth beside a leg stored as a circle still has its roundness on the log
+  (`Gate::EllipseRound`), open in some, since the circle's own choice reads its neighbour's. The choice
+  and its replay log it alike.
+
 **Nobody else pays for it today**, by what was measured. The census and the booleans ask
 `curve_pair::meet`, which reads its roots by another way. At `Sym<Interval>` a disc united with a
 block, level and their rims crossing, builds over ±1e-6 with nothing open and over ±1e-3.

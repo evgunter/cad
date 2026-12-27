@@ -37,8 +37,9 @@ printed. Whether the parting and the time have one cause.
 
 ## Closed (PR 11916)
 
-Such a sketch certifies in one leaf at ±1e-3. **Not in seconds in every case**: that part of the
-criterion is the first row under "What is in the way next".
+The sketch above certifies in one leaf at ±1e-3. **Not in seconds**: this very sketch takes 37.6 s
+there, and 26.6 s at ±1e-6 (unoptimised, by the review of PR 11916). The rest of the criterion is held by
+the row of the foot's search, the first under "What is in the way next".
 
 ## The cause
 
@@ -66,7 +67,7 @@ leaf's at 1e-3.
 | the same, factor `0.6 + s` | 1 | 1 | 1 | 19 s |
 | straight sides, half ellipses for ends, length `3 + s` | 1 | 1 | 2 | 23 s |
 | a plate with a half ellipse let into it, and a slant's corner 0.2 over it that moves | 1 | 1 | 1 | 4 s |
-| the spike above | 1 | 1 | 8 | 3 to 5 s \* |
+| the spike above | 1 | 1 | 8 | 37.6 s; 3 to 5 s \* |
 | half ellipse on slanted walls, floor moves | 1 | 256 | none of 256 | \* |
 | two ellipse arcs that share corners, one's factor `0.6 + s` | 1 | none of 8 | not run to its end | \* |
 | an ellipse as a hole | refused at `f64` | | | |
