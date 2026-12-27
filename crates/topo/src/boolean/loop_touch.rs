@@ -430,6 +430,8 @@ fn comes_to<T: Decide + crate::props::AtRestPolicy>(
         _ => {
             let mut found = None;
             for pair in pairs {
+                // question-mark: which — the pair names the two corners that are linked, so one in
+                // the band may be the one.
                 if overlap(body, face, pair, band)? {
                     found = Some(pair);
                     break;
