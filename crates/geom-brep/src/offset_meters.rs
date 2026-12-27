@@ -2530,7 +2530,7 @@ mod tests {
             };
             let point = |k: usize| {
                 let (u, v) = ((k / 6) as f64, (k % 6) as f64);
-                geom_core::Point3::new(u, v, up(1.0 + u * u - v, 2, k))
+                geom_core::Point3::new(up(u, 4, k), up(v, 5, k), up(1.0 + u * u - v, 2, k))
             };
             // Not one constant, so that each is read as it stands.
             let weight = |k: usize| up(1.0 + 0.01 * (k % 5) as f64, 3, k);
@@ -2549,7 +2549,8 @@ mod tests {
         };
         crate::memo::clear(&SPAN_CELL_CELLS);
         assert_eq!((near_cell_misses(None), near_cell_misses(None)), (1, 0));
-        // What moved, and where: a knot of `u` or `v`, a control, a weight.
+        // What moved, and where: a knot of `u` or `v`, a control's `z`, a
+        // weight, a control's `x` or `y`.
         for read in [
             (0, 1),
             (0, 2),
@@ -2559,10 +2560,12 @@ mod tests {
             (2, 14),
             (3, 1),
             (3, 8),
+            (4, 14),
+            (5, 14),
         ] {
             assert_eq!(near_cell_misses(Some(read)), 1, "{read:?} moved");
         }
-        for past in [(2, 3), (2, 35), (3, 35)] {
+        for past in [(2, 3), (2, 35), (3, 35), (4, 35), (5, 3)] {
             assert_eq!(near_cell_misses(Some(past)), 0, "{past:?} moved");
         }
     }

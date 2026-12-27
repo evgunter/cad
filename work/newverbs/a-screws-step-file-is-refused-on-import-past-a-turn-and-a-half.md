@@ -59,9 +59,9 @@ imported. There were three causes, and none is the screw's alone.
   `offset_meters.rs`). Every span cell of a spline wall was cut in sixteen
   before the crossing was asked. The whole cells are now read first, and cut
   only where that does not decide. A cut cell of equal weights is read at its
-  own degrees, and is held by its own window and not by the whole chart.
+  own degrees, a little looser and at far less work, and is held by its own window and not by the whole chart.
 
-Release, ε 1e-9, one build, seconds; the loft is a square bar of 144 sections
+Release, ε 1e-9, one build (before the last merge of main), seconds; the loft is a square bar of 144 sections
 a turn:
 
 | turns | rod | spring | loft |
