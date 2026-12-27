@@ -137,6 +137,44 @@ No outline that `seg` validates was lost, along the axes or turned by 0.4 rad (2
 *Not yet*: a lens of two arcs, and two segments that cross away from their corner, were
 not drawn over a box.
 
+**`seg`'s own kinds have the gap of the sharp corner, and a wider one.** Corners drawn off
+the axes, sizes of 0.4 m and more known to ± 1e-3 to ± 0.1. How many each clears:
+
+| | drawn | `seg` | the reader |
+|---|---|---|---|
+| two circles, under 0.5 rad between them | 12 | 0 | 0 |
+| two circles, at any angle | 17 | 0 | 14 |
+| a circle and a line, under 0.5 rad | 48 | 0 | 0 |
+| a circle and a line, at any angle | 35 | 0 | 24 |
+
+Of all the corners drawn, `seg` clears one that the reader does not: an arc of radius 1.8e-7 m beside a line,
+known to 3 ε. It needs nothing.
+
+## `editor-core` with the reader in place
+
+The `ci` set (3,906 tests) at 1e-9, 17,551 validations, each put to both readers with a
+pair far apart passed over. **No profile that `seg` accepts is refused.** 60 differ, and
+both refuse those, under another name.
+
+11 tests are red, and all pin a number or a name that moves rightly:
+
+- **Fewer decisions on the record**: `Regions::ask` keeps nothing of a pair found clear, so
+  a rectangle's six pairs go from each of two validations, 79 to 67. Seven in
+  `kstats_bracket_rows` and `asm2a_instantiate`, and the golden keys of `m10_6_ci_rows_interval`.
+- **More decisions in the drive's count**, which holds what a pair's reading tried too:
+  517 to 602 in `the_drive_report_reads_word_for_word`, and 625 to 709 numeric in
+  `m10_8_the_shipped_set_is_inert_on_straight_geometry`.
+- **Another name for a refusal**: `a_wide_interval_binding_aborts_typed_rather_than_certifying`
+  names `Gate::CarrierLineCircle`, and gets `MeetingUndecided` on `EdgePairPose::Swing`.
+
+Four more were red, and were a defect: over a box a pair was found clear with readings
+left open on the record, which a drive splits on. `profile::meeting::read` drops them now,
+for a clear pair alone.
+
+What a validation costs, median and worst, ms: `f64` 0.007 / 0.1 to 0.029 / 0.3,
+`Interval` 0.016 / 0.2 to 0.096 / 1.5, `Sym<Interval>` 0.10 / 0.8 to 0.98 / 12.7
+([its row](the-plane-instance-costs-a-profile-many-times-what-seg-does.md)).
+
 ## What changes (named in the tree, 2026-11-22)
 
 - `crates/profile/src/validate.rs` `judge_pair` reads each pair through
@@ -189,6 +227,10 @@ not drawn over a box.
   as it is (the ruled text is already in C5 and the Layering row).
 - The documents under "Three documents that wait on it" in
   `an-adjacent-pairs-shared-vertex-is-recomputed-as-a-root` certify at ± 1e-3 m.
+- The rounded rectangles and slots typed to 0.01 mm pass the pair pass at ε = 1e-9,
+  by a bulge, by three points and by the tangent arc ("Half of the rounded shapes" in
+  `an-adjacent-pairs-shared-vertex-is-recomputed-as-a-root`: main refuses 25% to 86%
+  of each).
 
 ## Pairs that would stop validating
 

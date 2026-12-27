@@ -21,6 +21,7 @@ test_utils::gated_to![
 
 use core::f64::consts::{FRAC_PI_2, PI, TAU};
 
+use geom_core::k_stats::Bracket;
 use geom_core::sym::with_session_rules;
 use geom_core::{
     Arc2, Band, Decide, Ellipse2, Interval, ParamSymbol, Point2, Real, Sym, SymBudget, SymRules,
@@ -516,7 +517,8 @@ fn turned(path: Outline, turn: f64) -> Outline {
         .collect()
 }
 
-/// How the pairs of `path` that are not cleared are, by their numbers.
+/// How the pairs of `path` that are not cleared are, by their numbers, and those that are
+/// cleared with a reading left undecided on the record. One that is refused has one.
 fn uncleared(path: &Outline, band: Band) -> Vec<String> {
     let n = path.len();
     let segs: Vec<Seg<Lane>> = (0..n)
@@ -535,9 +537,18 @@ fn uncleared(path: &Outline, band: Band) -> Vec<String> {
             if (j + 1) % n == i {
                 ends.push(SharedEnds::StartToEnd);
             }
-            match read(&segs[i], &segs[j], &ends, band) {
-                Ok(Meeting::Clear) => {}
-                other => left.push(format!("{i} and {j}: {other:?}")),
+            let bracket = Bracket::open();
+            let met = read(&segs[i], &segs[j], &ends, band);
+            let open: Vec<_> = (bracket.finish().escalations.iter())
+                .map(|e| e.source.predicate)
+                .collect();
+            assert!(
+                !(met.is_err() && open.is_empty()),
+                "{i} and {j}: {met:?} leaves nothing on the record"
+            );
+            match met {
+                Ok(Meeting::Clear) if open.is_empty() => {}
+                other => left.push(format!("{i} and {j}: {other:?}, open {open:?}")),
             }
         }
     }
@@ -594,4 +605,49 @@ fn an_outline_known_to_a_box_is_its_joints_alone() {
             }
         }
     }
+}
+
+/// **Only a pair found clear drops what it left open** (`crate::meeting::read`). A leg
+/// that slides until it may stand on another line is refused, and its reading stays for a
+/// narrower box to settle. A line that crosses an arc once, and whose end may stand on the
+/// arc past that, is a crossing with the second reading open beside it.
+///
+/// Red where a refusal's open readings are dropped, and where a meeting's are.
+#[test]
+fn a_pair_that_is_not_clear_keeps_what_it_left_open() {
+    let band = band();
+    in_session(|| {
+        let k = Lane::from_f64;
+        let read_with = |one: &Seg<Lane>, two: &Seg<Lane>| {
+            let bracket = Bracket::open();
+            let met = read(one, two, &[], band);
+            (met, bracket.finish().escalations.len())
+        };
+        let line = |a: (Lane, Lane), b: (Lane, Lane)| {
+            let at = |p: (Lane, Lane)| Point2::new(p.0, p.1);
+            built(at(a), at(b), Segment::Line, band).unwrap()
+        };
+        let floor = line((k(0.0), k(0.0)), (k(3.0), k(0.0)));
+        let s = param("s", 0.0, 0.1);
+        let (met, open) = read_with(&floor, &line((k(1.0), k(1.0)), (k(1.0), k(0.05) + s)));
+        assert!(met.is_err() && open > 0, "{met:?}, {open} open");
+        let half = Segment::Arc(Arc2 {
+            centre: Point2::new(k(0.0), k(0.0)),
+            radius: k(1.0),
+            sweep: k(PI),
+        });
+        let half = built(
+            Point2::new(k(1.0), k(0.0)),
+            Point2::new(k(-1.0), k(0.0)),
+            half,
+            band,
+        )
+        .unwrap();
+        let through = line((k(-2.0), k(0.6)), (k(0.8) + s, k(0.6)));
+        let (met, open) = read_with(&half, &through);
+        assert!(
+            matches!(met, Ok(Meeting::Crossing)) && open > 0,
+            "{met:?}, {open} open"
+        );
+    });
 }

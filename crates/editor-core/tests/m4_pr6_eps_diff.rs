@@ -151,8 +151,8 @@ fn eps_change_diff_reports_exactly_the_shifted_predicate() {
     // in each of the two), and the arc→straight branch change
     // reports its reshaped decision structure as loud DIVERGENCE rows,
     // never absorbed, never guessed about (vdiff module docs): the arc's
-    // own clearance leaves, and the two joints that a line and the arc
-    // made read a chord's side as two lines. How each pair of segments
+    // own clearance and its radius's reach leave, and the two joints that a
+    // line and the arc made read a chord's side as two lines. How each pair of segments
     // was settled is on no record (`profile::Gate::SegmentsMeet`).
     assert_eq!(
         shifts.nodes.len(),
@@ -173,6 +173,11 @@ fn eps_change_diff_reports_exactly_the_shifted_predicate() {
             count: 4,
         }],
         diverged: vec![
+            editor_core::resolve::SummaryDivergence {
+                predicate: geom_brep::SessionBoxRead::StoredReach.key().into(),
+                old_count: 4,
+                new_count: 0,
+            },
             editor_core::resolve::SummaryDivergence {
                 predicate: profile::Gate::ArcDiameterClearance.key().into(),
                 old_count: 4,

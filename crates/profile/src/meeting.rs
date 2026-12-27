@@ -248,7 +248,30 @@ fn vertex(shared: &SharedEnds) -> (SpanEnd, SpanEnd) {
 ///   and ε; one between two ellipse arcs, since it has no reading along an ellipse;
 ///   and a touch
 ///   ([row](../../../work/ovoid/a-corners-own-crossing-is-refused-by-the-plane-reader.md)).
+///
+/// **A pair found clear leaves nothing undecided on the record.** The reader clears a
+/// pair only by proofs that hold at every member of a box. On the way it tries roads
+/// that a wide box leaves open, and goes past them: a leg read whole before the half of
+/// it beside the corner, the carriers before the spans. A subdivision takes what is open
+/// on the record as its cue to split, and no split changes this answer. A pair that
+/// meets, or that is refused, keeps what it left open: a member may meet in another way,
+/// and a refusal rests on it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, superseded: a clear pair's proofs hold at every member, past the roads that a box left open; any other outcome is spliced whole"
+)]
 pub(crate) fn read<T: StoresFoot>(
+    s1: &Seg<T>,
+    s2: &Seg<T>,
+    shared: &[SharedEnds],
+    band: Band,
+) -> Result<Meeting, PairRefusal> {
+    geom_core::k_stats::sealed(|| read_whole(s1, s2, shared, band))
+        .splice_where(|read| !matches!(read, Ok(Meeting::Clear)))
+}
+
+/// [`read`], with every reading on the record.
+fn read_whole<T: StoresFoot>(
     s1: &Seg<T>,
     s2: &Seg<T>,
     shared: &[SharedEnds],

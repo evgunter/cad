@@ -317,7 +317,7 @@ fn held_still<T: geom::StoresFoot>(d: Vec3<T>) -> Vec3<T> {
     let [Some(x), Some(y), Some(z)] = [d.x, d.y, d.z].map(|x| x.middle()) else {
         return d;
     };
-    let long = x.hypot(y).hypot(z);
+    let long = libm::hypot(libm::hypot(x, y), z);
     let at = |x: f64| T::from_place(x / long);
     Vec3::new(at(x), at(y), at(z))
 }
