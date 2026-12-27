@@ -11,12 +11,6 @@ use sweep::test_support::brick;
 use topo::test_support::stands_as_recorded;
 use topo::{AtRestBody, Body, Built, Cell, EdgeKey, FaceKey, ValidationError};
 
-macro_rules! file {
-    ($name:literal) => {
-        include_str!(concat!("fixtures/elliptic-wall/", $name, ".stp"))
-    };
-}
-
 fn import(text: &str) -> Result<AtRestBody<f64>, StepImportError> {
     match import_step(text, &ImportOptions::default(), Tol::witness())? {
         StepImport::Solid { body, .. } => Ok(body),
@@ -32,8 +26,14 @@ fn import(text: &str) -> Result<AtRestBody<f64>, StepImportError> {
 #[test]
 fn a_void_pinched_on_its_blocks_side_is_refused() {
     for (what, text) in [
-        ("round", file!("void_tangent_round")),
-        ("oval", file!("void_tangent_oval")),
+        (
+            "round",
+            include_str!("fixtures/elliptic-wall/void_tangent_round.stp"),
+        ),
+        (
+            "oval",
+            include_str!("fixtures/elliptic-wall/void_tangent_oval.stp"),
+        ),
     ] {
         match import(text) {
             Ok(_) => panic!("{what}: a pinched body imports as valid"),
@@ -59,8 +59,14 @@ fn void_at(text: &str, y: f64) -> String {
 fn a_void_a_hair_short_of_its_blocks_side_is_undecided() {
     let eps = Tol::witness().eps();
     for (what, text) in [
-        ("round", file!("void_tangent_round")),
-        ("oval", file!("void_tangent_oval")),
+        (
+            "round",
+            include_str!("fixtures/elliptic-wall/void_tangent_round.stp"),
+        ),
+        (
+            "oval",
+            include_str!("fixtures/elliptic-wall/void_tangent_oval.stp"),
+        ),
     ] {
         assert!(
             import(&void_at(text, 2.0 - 3.0 * eps)).is_err(),
@@ -82,29 +88,29 @@ fn a_plug_through_the_far_side_of_its_bore_is_an_overlap() {
     for (what, bore, plug, x, overlaps) in [
         (
             "round, flush",
-            file!("bore_round"),
-            file!("plug_flush_round"),
+            include_str!("fixtures/elliptic-wall/bore_round.stp"),
+            include_str!("fixtures/elliptic-wall/plug_flush_round.stp"),
             0.6,
             false,
         ),
         (
             "round, past",
-            file!("bore_round"),
-            file!("plug_past_round"),
+            include_str!("fixtures/elliptic-wall/bore_round.stp"),
+            include_str!("fixtures/elliptic-wall/plug_past_round.stp"),
             0.6,
             true,
         ),
         (
             "oval, flush",
-            file!("bore_oval"),
-            file!("plug_flush_oval"),
+            include_str!("fixtures/elliptic-wall/bore_oval.stp"),
+            include_str!("fixtures/elliptic-wall/plug_flush_oval.stp"),
             0.75,
             false,
         ),
         (
             "oval, past",
-            file!("bore_oval"),
-            file!("plug_past_oval"),
+            include_str!("fixtures/elliptic-wall/bore_oval.stp"),
+            include_str!("fixtures/elliptic-wall/plug_past_oval.stp"),
             0.75,
             true,
         ),
@@ -170,7 +176,13 @@ fn plugged(bore: &str, plug: &str, x: f64) -> Vec<ValidationError> {
 /// imports as the same body.
 #[test]
 fn a_slot_with_oval_ends_imports_and_round_trips() {
-    round_trips([("round", file!("slot_round")), ("oval", file!("slot_oval"))]);
+    round_trips([
+        (
+            "round",
+            include_str!("fixtures/elliptic-wall/slot_round.stp"),
+        ),
+        ("oval", include_str!("fixtures/elliptic-wall/slot_oval.stp")),
+    ]);
 }
 
 /// **Two arcs that bend opposite ways join smoothly at import**, each a
@@ -179,8 +191,14 @@ fn a_slot_with_oval_ends_imports_and_round_trips() {
 #[test]
 fn a_bar_bent_to_an_s_of_oval_arcs_imports_and_round_trips() {
     round_trips([
-        ("round", file!("s_curve_round")),
-        ("oval", file!("s_curve_oval")),
+        (
+            "round",
+            include_str!("fixtures/elliptic-wall/s_curve_round.stp"),
+        ),
+        (
+            "oval",
+            include_str!("fixtures/elliptic-wall/s_curve_oval.stp"),
+        ),
     ]);
 }
 
@@ -189,8 +207,14 @@ fn a_bar_bent_to_an_s_of_oval_arcs_imports_and_round_trips() {
 #[test]
 fn an_oval_of_four_arcs_imports_and_round_trips() {
     round_trips([
-        ("round", file!("four_arcs_round")),
-        ("oval", file!("four_arcs_oval")),
+        (
+            "round",
+            include_str!("fixtures/elliptic-wall/four_arcs_round.stp"),
+        ),
+        (
+            "oval",
+            include_str!("fixtures/elliptic-wall/four_arcs_oval.stp"),
+        ),
     ]);
 }
 
@@ -237,7 +261,7 @@ fn leaned_post(over: f64, eps: f64) -> String {
     let short = [0, 1, 2].map(|i| c * q[i] - s * p[i]);
     let (major, minor) = (dot(long, long).sqrt(), dot(short, short).sqrt());
     let [x, y, z] = long.map(|v| v / major);
-    let mut text = file!("leaned_cap_round").to_owned();
+    let mut text = include_str!("fixtures/elliptic-wall/leaned_cap_round.stp").to_owned();
     for (from, to) in [
         (
             "(1.0, 0.0, 0.0));\n#2 ",
