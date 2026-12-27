@@ -8610,7 +8610,8 @@ where
         &Indexed::finished(b_operand, band),
     );
     let decls = &*glue::decided_glue(a, b, &none, band)?;
-    boolean_reduce_declared_strategy(op, a, b, decls, SweepStrategy::Realized, tol)
+    let whole = Lines::Whole;
+    boolean_reduce_declared_strategy(op, a, b, decls, SweepStrategy::Realized, whole, tol)
 }
 
 /// `operand`'s working clone, every shell under one solid: the reduction,
@@ -8740,6 +8741,7 @@ pub fn sweep_traces_with_pad<T: Decide + Bounds + crate::props::AtRestPolicy>(
         strategy,
         [&ab_knobs, &ba_knobs],
         [Some(&mut ab), Some(&mut ba)],
+        Lines::Whole,
         tol,
     )?;
     Ok((ab, ba))
@@ -8796,6 +8798,7 @@ pub fn sweep_split(
         SweepStrategy::Realized,
         [&knobs, &knobs],
         [Some(&mut ab), Some(&mut ba)],
+        Lines::Whole,
         tol,
     )?;
     Ok((a, b, ab, ba))
@@ -8846,6 +8849,7 @@ pub fn sweep_records(
         strategy,
         [&knobs, &knobs],
         [None, None],
+        Lines::Whole,
         tol,
     )?;
     let sizes = [
@@ -8884,7 +8888,7 @@ pub(crate) fn through_the_join(
             &Indexed::fresh(b, band),
             &Glue::none(),
             SweepStrategy::Realized,
-            &ops::Pass::First,
+            &ops::Pass::FIRST,
             tol,
         )? {
             ops::Joined::Answered(_) => None,
@@ -8938,7 +8942,9 @@ pub(crate) fn join_refusal(
     let none = Glue::none();
     let (a, b) = (&Indexed::fresh(a, band), &Indexed::fresh(b, band));
     let decls = &*glue::decided_glue(a, b, &none, band)?;
-    let mut red = boolean_reduce_declared_strategy(op, a, b, decls, SweepStrategy::Realized, tol)?;
+    let whole = Lines::Whole;
+    let mut red =
+        boolean_reduce_declared_strategy(op, a, b, decls, SweepStrategy::Realized, whole, tol)?;
     if red.null_pairs.is_empty() {
         return Ok(None);
     }
@@ -8984,6 +8990,16 @@ const NODE_PAIRS: geom_core::k_stats::SearchSite = geom_core::k_stats::SearchSit
     "the cylinder, cone and sphere face pairs whose boxes meet, read for their nodes",
 );
 
+/// How the reduction takes the edges of one operand that run along each other in
+/// one face of the other ([`ops::Pass`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Lines {
+    /// Each edge whole.
+    Whole,
+    /// Each parted at the others' ends ([`reduce::part_in_face`]).
+    Parted,
+}
+
 /// [`boolean_reduce`] with an explicit [`SweepStrategy`] —
 /// the idealized/realized door (PERF-PLAN §4.4): production always
 /// runs `Realized`; the differential suite runs both and pins
@@ -8996,6 +9012,7 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
     b_indexed: &Indexed<'_, T>,
     decls: &Glue<T>,
     strategy: SweepStrategy,
+    lines: Lines,
     tol: Tol,
 ) -> Result<BooleanReduction<T>, BooleanError> {
     let band = Band::linear(tol)?;
@@ -9091,6 +9108,7 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
         strategy,
         [&over_b, &over_a],
         [None, None],
+        lines,
         tol,
     )?;
     let mut mints = core::mem::take(&mut acc.splits);

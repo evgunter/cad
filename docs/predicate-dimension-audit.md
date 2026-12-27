@@ -682,6 +682,8 @@ which is what actually moves the number.
 | boolean/fate.rs (`corner_holds`, `tip_wraps`, through `sign_at`; `bisector`; `tip_wraps`' half-turn count, through `Period::decide`) | bool_fate_corner / bool_fate_corner_straddle | `n̂ · (a × b)` and `a · b` of two unit directions at a fate cut's corner (the sine and cosine of their angle), levered at the shorter of their reaches (`sectors::reading_lever`), at both bounds where a reach is known only from both sides and their straddle under `bool_fate_corner_straddle`; a sector's bisector sum's length, levered at the nearer of its bounds' reaches; a loop's turning left to its half-turn corners, an angle read against the half-turn's marks (a quarter-turn either side of each whole count), levered at the least of the loop's runs' reaches from below | m | OK |
 | boolean/fate.rs (`Run::short_of`, read by `Run::stands` and `lay`; `part`'s order of two stops) | FateRead::RunEnd | `(q − p) · û` along a kept line edge's unit direction: how far `p` stands before the edge's end, or before another point that parts it, Positive short of it | m | OK |
 | boolean/fate.rs (`Touched::holds`) | FateRead::OnePlace | the distance between the points of two kept vertices that touch one dropped face, Zero at one place; every two points of a place are asked | m | OK |
+| boolean/reduce.rs (`parts_at`) | PartInFaceRead::ShortOfEnd | how far along a line edge an end of another edge of its operand stands from either end of it, a floor on the distance, shown past the band or not | m | OK |
+| boolean/reduce.rs (`parts_at`) | PartInFaceRead::OnLine | the distance of that end, and of the other edge's far end, from the edge's line, Zero on it; one-sided (`k_stats::one_sided`, asked by `answers`): not shown parts nothing, and a box that holds members which show it is open | m | OK |
 | boolean/fate.rs (`Run::stands`) | FateRead::RunOn | a point's distance from a kept line edge's line, Zero on it | m | OK |
 | boolean/fate.rs (`Run::stands`, read by `part` and `back_to`) | FateRead::RunStands | the reader door's question (`geom_core::ladder::climb_every`): whether a point is on a kept edge's line and beside its ends as asked, No where one of these is decided against; no margin, the readings' own rows are the attempt's | — | OK |
 | boolean/overlap.rs (`overlap`: `sort_params`, `one_sense`) | bool_overlap_cut_order / bool_overlap_senses | two meetings' parameter difference times the carrier's speed at the span's middle; the dot of two unit outward normals, dimensionless, levered at 1 m (`place` decides nothing: its point is held on the face's carrier, `topo::held::Held`) | m | OK |
@@ -4105,3 +4107,17 @@ Notes (verified honest, kept for the design conversation):
   **Carried as `k_stats::Sealed::dropped_under("F100")`**; the search's K
   samples go with it. Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does
   not move.
+- **F103** (added by BOXFINISH's parting of lines that lie in one face)
+  `topo/src/boolean/ops.rs` `boolean_door`, the run of an op with its lines
+  parted (`Lines::Parted`), asked where the op's own gate decided that the
+  sheets on a line of the result pair against the material. Where that run
+  builds it is spliced whole after the first. Where it refuses, the op's answer
+  is the first run's refusal, a decided one with its verdicts on the record,
+  and no verdict of the second bears on it.
+
+  **Its escalations are not dropped.** A member that decides what the second
+  run of a box could not may build, so the box may not answer for it with the
+  first refusal. They go on the record, and the box splits.
+
+  **Kind: attempt.** **Carried as `k_stats::Sealed::dropped_under("F103")`.**
+  Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.

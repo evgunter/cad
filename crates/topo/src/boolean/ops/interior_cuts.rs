@@ -10,7 +10,7 @@
 //! place: the sphere face is cut along a meridian of its own chart the
 //! loop crosses ([`super::SphereCutIn`], [`super::apply_cut_ins`]), and
 //! the pipeline re-enters once. The re-entered crossing layer meets the
-//! loop where it crosses the cut ([`super::Pass::CutIn`]), and the
+//! loop where it crosses the cut ([`super::Pass::cuts`]), and the
 //! output stage closes the cut ([`super::super::slit`], closing a cut).
 //!
 //! Against a plane or a sphere the loop is the carriers' one circle.

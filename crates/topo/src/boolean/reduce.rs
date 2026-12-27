@@ -2385,8 +2385,8 @@ fn edge_ends<T: Decide>(x: &Body<T>, edge: EdgeKey) -> Result<(End<T>, End<T>), 
 
 /// **The reduction sweep, both directions** (D9: A's edges first),
 /// then the deferred touches settled on what both directions split
-/// ([`settle_deferred`]), the lines of one face that run along each other
-/// parted ([`part_in_face`]) and the pieces of every line edge lying in a
+/// ([`settle_deferred`]), the `lines` of one face that run along each other
+/// parted where that is asked ([`part_in_face`]) and the pieces of every line edge lying in a
 /// face recorded ([`settle_in_face`]). Every boolean driver sweeps through
 /// here, with each operand's slit tips read at rest
 /// ([`crate::sector_shape::SlitTips`]).
@@ -2406,6 +2406,7 @@ pub(super) fn sweep_and_settle<T: Decide + Bounds + crate::props::AtRestPolicy>(
     strategy: SweepStrategy,
     [ab_knobs, ba_knobs]: [&SweepKnobs<'_>; 2],
     [mut ab_trace, mut ba_trace]: [Option<&mut SweepPairs<(EdgeKey, FaceKey)>>; 2],
+    lines: super::Lines,
     tol: Tol,
 ) -> Result<(), BooleanError> {
     let mut deferred = Vec::new();
@@ -2450,7 +2451,9 @@ pub(super) fn sweep_and_settle<T: Decide + Bounds + crate::props::AtRestPolicy>(
         [ab_trace, ba_trace],
         tol,
     )?;
-    part_in_face([&mut *a, &mut *b], contacts, band, tol)?;
+    if lines == super::Lines::Parted {
+        part_in_face([&mut *a, &mut *b], contacts, band, tol)?;
+    }
     settle_in_face([a, b], contacts, band)
 }
 
@@ -2514,7 +2517,7 @@ struct InFace {
 ///
 /// Over a box, an escalation where some members part a piece and others do not;
 /// [`BooleanError::CrossingInsertion`], the split's own.
-fn part_in_face<T: crate::props::AtRestPolicy>(
+pub(super) fn part_in_face<T: crate::props::AtRestPolicy>(
     [a, b]: [&mut Body<T>; 2],
     contacts: &mut ContactAcc,
     band: Band,

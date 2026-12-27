@@ -7761,6 +7761,7 @@ fn over(body: &Body<f64>) -> BooleanReduction<f64> {
         &Indexed::fresh(&brick(5.0), band),
         &super::Glue::none(),
         super::SweepStrategy::Realized,
+        super::Lines::Whole,
         tol,
     )
     .unwrap();

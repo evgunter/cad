@@ -111,6 +111,7 @@ pub(in crate::boolean) fn sweep(
         SweepStrategy::Realized,
         [&SweepKnobs::default(); 2],
         [None, None],
+        super::Lines::Whole,
         Tol::witness(),
     )?;
     acc.finish().map(|(records, _)| records)

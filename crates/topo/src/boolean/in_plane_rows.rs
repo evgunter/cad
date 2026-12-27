@@ -76,6 +76,7 @@ fn sweep(
         SweepStrategy::Realized,
         [&SweepKnobs::default(); 2],
         [None, None],
+        super::Lines::Whole,
         Tol::witness(),
     )
     .expect("the sweep runs");
