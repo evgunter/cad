@@ -231,7 +231,7 @@ fn a_ball_drilled_across_its_seams_with_its_sphere_faces_turned_is_refused() {
     // spheroid's face with such an edge, and the count says so by the kind.
     let mut spheroid = body.clone();
     let key = body.get_face(sphere_faces(&body)[0]).unwrap().surface;
-    let Some(&Surface::Sphere { frame, radius }) = body.get_surface(key) else {
+    let Ok(&Surface::Sphere { frame, radius }) = body.get_surface(key) else {
         panic!("the lunes' sphere");
     };
     let radii = geom::SpheroidRadii::fixture(radius.get(), radius.get(), tol);

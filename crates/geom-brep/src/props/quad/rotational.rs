@@ -894,13 +894,15 @@ pub struct EnteredFaceQ {
 }
 
 impl EnteredFaceQ {
-    /// `face` with its edges entered, no round read.
+    /// `face` with its edges entered, and with them what its chart reads at
+    /// round 0 ([`RoundZero`]): the round that a census starts at, and the
+    /// face's volume after it.
     ///
     /// # Errors
     ///
     /// The lane's own refusals of an edge.
     pub fn enter(face: UnplacedFaceQ) -> Result<Self, PropsError> {
-        let entries = face_entries(&face.0, None)?;
+        let entries = face_entries(&face.0, round_zero_reading(&face.0, SIDE_ROUNDS.first))?;
         Ok(Self { face, entries })
     }
 
