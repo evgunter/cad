@@ -4092,7 +4092,8 @@ mod tests {
 
     /// **A slender cone's far apex costs the sweep no cells**, however thin the
     /// wall: a cone of 0.02 rad from an apex 40 off, across walls 1 to 40 times
-    /// as wide as thick, takes about what it takes across the round one.
+    /// as wide as thick, takes about what it takes across the round one,
+    /// the loops' winding about the wall read with it.
     ///
     /// Mutant, red: the discriminant read as `p₁² − 4p₂p₀` alone, whose two terms
     /// are then all but one number.
@@ -4115,7 +4116,7 @@ mod tests {
                 partner: super::Form::elliptic(Point3::origin(), &frame, section),
                 lever: ball.lever_from(apex),
             };
-            let mut sweeper = super::Sweeper::new(&cone, ball, band(), None);
+            let mut sweeper = super::Sweeper::new(&cone, ball, band(), Some(frame));
             let swept = sweeper.run().expect("the cone crosses the wall twice");
             assert_eq!(swept.components.len(), 2, "{ratio}");
             sweeper.work.spent()
