@@ -247,8 +247,11 @@ fn a_drawn_rim_reads_no_touch_that_its_members_do_not_have() {
             "{at}: {read:?}"
         );
         if boxed != Some(Sign::Zero) {
-            // Over a box a bound is wide by a part of itself of the box's size.
-            let least = eps * (1.0 - 20.0 * half) - ROUNDING;
+            // Over a box a bound is wide by a part of itself of the box's size,
+            // and a ball's that is off by anything by twice its square besides
+            // (`geom_core::radius_gap`'s product of the difference and the sum).
+            let square = if off.ball { 3.0 * half * half } else { 0.0 };
+            let least = eps * (1.0 - 2.0 * half) - square - ROUNDING;
             assert!(off.sums_to() >= least, "{at}: {boxed:?}");
         }
         for r in [1.0 - half, 1.0, 1.0 + half] {
