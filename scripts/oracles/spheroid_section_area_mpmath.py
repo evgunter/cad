@@ -15,8 +15,14 @@ the latitude. For each `(c, tilt, d)` this prints
     the piece from the pole down to the plane between the azimuths -0.4 and
     1.9, by quadrature over the azimuth of the textbook's antiderivative.
 
+Then, for the unit rows of the edge rule itself (`props/quad/spheroid_rim.rs`),
+the integral of `(W(s) - W(1) s) dphi` once round the plane's circle, `W`
+being the antiderivative of `w` from the equator, by quadrature over the
+circle's own turn.
+
 The kernel integrates another form along the edge. Where the cap holds the
 pole, the second reading over the whole turn is held to the first, and the
+third to what the first leaves of `W(1)` times the sphere's cap, and the
 script exits non-zero where they part. Run (mpmath):
 
     python3 scripts/oracles/spheroid_section_area_mpmath.py
@@ -82,8 +88,34 @@ def wedge(c, tilt, d, lo, hi):
     return area, quad(lambda phi: 1 - foot(phi), stops, maxdegree=8)
 
 
+def rim(c, tilt, d):
+    r, top = sqrt(1 - d * d), rise(c, mpf(1))
+
+    def form(t):
+        s = d * cos(tilt) - r * sin(tilt) * cos(t)
+        sweep = r * r * cos(tilt) + d * r * sin(tilt) * cos(t)
+        return (rise(c, s) - top * s) / (1 - s * s) * sweep
+
+    stops = [pi * mpf(k) / 32 for k in range(33)]
+    across = d * cos(tilt) / (r * sin(tilt))
+    if abs(across) < 1:
+        near = [acos(across) + k * c for k in range(-8, 9, 2)]
+        stops = sorted(stops + [t for t in near if 0 < t < pi])
+    return 2 * quad(form, stops, maxdegree=10)
+
+
 def main():
     parted = 0
+    print("    // The edge rule's: tilt, d, c and the integral.")
+    for tilt, d in SECTIONS[:4]:
+        for c in POLAR[1:]:
+            t, h, k = mpf(tilt), mpf(d), mpf(c)
+            own = rim(k, t, h)
+            left = 2 * pi * (1 - h) * rise(k, mpf(1)) - cap(k, t, h)
+            if abs(own - left) > mpf(10) ** -25:
+                print(f"    // PARTED {tilt}, {d}, {c}: {own} {left}")
+                parted += 1
+            print(f"    ({tilt!r}, {d!r}, {c!r}, {float(own)!r}),")
     for c in POLAR:
         print(f"    ({c!r}, [")
         for tilt, d in SECTIONS:

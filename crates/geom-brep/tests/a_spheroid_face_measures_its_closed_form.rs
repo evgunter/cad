@@ -17,14 +17,17 @@ use crate::shared::topo::edge;
 use core::f64::consts::{FRAC_PI_2, PI, TAU};
 use geom::{Curve3, Ellipse, Frame, SpheroidRadii, Surface, SurfaceKind};
 use geom_brep::FaceSense;
+use geom_brep::props::quad::RoundWindow;
 use geom_brep::props::{
     FaceContribution, LoopEdge, PropsError, boundary_material_sign, boundary_material_sign_holding,
     curved_face_holding, curved_face_loops, require_iso_rectangle, require_one_chart_branch,
-    seam_loops, sphere_region_cover, sphere_region_material_sign, state_vertex_points,
+    seam_loops, sphere_region_cover, sphere_region_material_sign, spheroid_face_rounds,
+    state_vertex_points,
 };
 use geom_core::test_support::RawEnds as _;
 use geom_core::{
-    Band, Decide, Dual64, Interval, ParamSymbol, Real, Size, Sym, SymBudget, Tol, Vec3,
+    Band, Decide, Dual64, DualInterval, Interval, ParamSymbol, Real, Size, Sym, SymBudget, Tol,
+    Vec3,
 };
 
 fn band() -> Band {
@@ -701,6 +704,207 @@ fn pieced<T: Decide>(s: &Spheroid<T>) -> Vec<Pieced<T>> {
             vec![((South, mid), (0.0, 1.0))],
         ),
     ]
+}
+
+/// The area per radian of the unit-radius spheroid from the equator to the
+/// sine `s`: `∫₀ˢ √(κ² + (1 − κ²)t²) dt`.
+fn risen(polar: f64, s: f64) -> f64 {
+    let bend = (1.0 - polar) * (1.0 + polar);
+    let e = bend.abs().sqrt();
+    let turn = if bend > 0.0 {
+        (e * s / polar).asinh() / e
+    } else if bend < 0.0 {
+        (e * s / polar).asin() / e
+    } else {
+        s / polar
+    };
+    0.5 * (s * (polar * polar + bend * s * s).sqrt() + polar * polar * turn)
+}
+
+/// **The derivative of a notched band in the latitude of its notch's
+/// floor**, at a dual: the floor sweeps half a radian, so the area's is
+/// `½·cos v·w(sin v)` and the flux's `½·κ·cos v`. The floor is on the
+/// equator, beside it on either side to a rounding, and far off it, to 100:1
+/// both ways, where the edges about it move with it.
+fn a_notchs_floor_carries_its_derivative<T: Decide>(
+    moving: impl Fn(f64) -> T,
+    read: impl Fn(T) -> (f64, f64),
+) {
+    for polar in [0.01, 0.1, 0.5, 1.0, 1.5, 3.0, 10.0, 100.0] {
+        let s = Spheroid::<T> {
+            at: places()[0],
+            radii: (T::one(), T::from_f64(polar)),
+            numbers: (1.0, polar),
+        };
+        for v in [-0.4, -1e-9, -1e-16, 0.0, 1e-16, 1e-9, 0.1, 0.6] {
+            let (lo, hi, floor) = (At(-0.5), At(0.7), At(v));
+            let mut lp = s.polygon(&[
+                (0.0, lo),
+                (1.5, lo),
+                (1.5, hi),
+                (1.0, hi),
+                (1.0, floor),
+                (0.5, floor),
+                (0.5, hi),
+                (0.0, hi),
+            ]);
+            let v_moving = moving(v);
+            let by = v_moving - T::from_f64(v);
+            for i in [3, 5] {
+                // The floor is each side's lower end.
+                lp[i].t0 = lp[i].t0 + by;
+            }
+            lp[4].carrier = Curve3::circle(
+                s.centre() + lift::<T>(s.at.k) * (s.radii.1 * v_moving.sin()),
+                lift(s.at.k),
+                Size::fixture(v_moving.cos()),
+                lift(s.at.x),
+            );
+            let got = s
+                .measure(&[stated(lp)], FaceSense::ALONG)
+                .unwrap_or_else(|e| panic!("{polar} {v:e}: {e}"));
+            let (sin, cos) = v.sin_cos();
+            let w = (polar * polar * cos * cos + sin * sin).sqrt();
+            let at = |v: f64| risen(polar, v.sin());
+            let area = 1.5 * (at(0.7) - at(-0.5)) - 0.5 * (at(0.7) - at(v));
+            for (what, got, want) in [
+                ("area", read(got.area), (area, 0.5 * cos * w)),
+                (
+                    "flux",
+                    read(got.flux),
+                    (
+                        polar
+                            * (1.5 * (0.7_f64.sin() + 0.5_f64.sin()) - 0.5 * (0.7_f64.sin() - sin)),
+                        0.5 * polar * cos,
+                    ),
+                ),
+            ] {
+                let size = polar.max(1.0);
+                assert!(
+                    (got.0 - want.0).abs() <= 1e-13 * size
+                        && (got.1 - want.1).abs() <= 1e-12 * size,
+                    "{polar} {v:e}: the {what} is {got:?} against {want:?}"
+                );
+            }
+        }
+    }
+}
+
+/// [`a_notchs_floor_carries_its_derivative`] at both duals.
+///
+/// Mutant: the edge sum's odd term as a sign times an even one, whose rate
+/// at the equator is the other hemisphere's.
+#[test]
+fn a_dual_carries_the_derivative_of_a_notch_through_the_equator() {
+    a_notchs_floor_carries_its_derivative(Dual64::variable, |x| (x.value, x.deriv));
+    a_notchs_floor_carries_its_derivative(
+        |v| DualInterval::variable(Interval::from_f64(v)),
+        |x| {
+            let mid = |x: Interval| 0.5 * (x.lo() + x.hi());
+            (mid(x.value), mid(x.deriv))
+        },
+    );
+}
+
+/// **A loop open by less than the band is read as the straight join closes
+/// it**, by both methods: an edge of a rectangle, and of a step, stops short
+/// of its vertex along itself, by half the band, so what it leaves out is
+/// the join's and the face is the closed one's. To 100:1.
+///
+/// Mutants: the joins left out of the area's sum; read with the other sign;
+/// what a join moves a rectangle by left out.
+#[test]
+fn a_gap_in_a_loop_is_closed_by_its_join() {
+    let gap = 5e-10;
+    for polar in [0.01, 0.1, 1.0, 1.5, 10.0, 100.0] {
+        for at in places() {
+            let radii = (1.0, polar);
+            let s = interval_at(radii, at);
+            let (lo, mid, hi) = (At(-0.3), At(0.2), At(0.7));
+            let risen = |v: Lat| risen(polar, v.sin_cos().0);
+            let rectangle = [(0.0, mid), (1.0, mid), (1.0, hi), (0.0, hi)];
+            let step = [
+                (0.0, lo),
+                (1.5, lo),
+                (1.5, hi),
+                (0.7, hi),
+                (0.7, mid),
+                (0.0, mid),
+            ];
+            for (name, corners, area) in [
+                ("rectangle", &rectangle[..], risen(hi) - risen(mid)),
+                (
+                    "step",
+                    &step[..],
+                    1.5 * (risen(hi) - risen(lo)) - 0.7 * (risen(hi) - risen(mid)),
+                ),
+            ] {
+                for short in 0..corners.len() {
+                    let mut lp = s.polygon(corners);
+                    // Where it is quickest, an edge runs `max(1, κ)` metres
+                    // a radian.
+                    let by = Interval::from_f64(gap / polar.max(1.0));
+                    if lp[short].forward {
+                        lp[short].t1 = lp[short].t1 - by;
+                    } else {
+                        lp[short].t0 = lp[short].t0 + by;
+                    }
+                    let closed = curved_face_loops(&s.surface(), &[&lp], FaceSense::ALONG, band())
+                        .unwrap_or_else(|e| panic!("{polar} {name} {short}: {e}"))
+                        .area;
+                    let quadrature = spheroid_face_rounds::<f64>(
+                        &s.surface(),
+                        &[&lp],
+                        &[],
+                        FaceSense::ALONG,
+                        geom_core::Point3::origin(),
+                        band(),
+                        RoundWindow::at(0),
+                        &mut |_, _| Ok(true),
+                    )
+                    .unwrap_or_else(|e| panic!("{polar} {name} {short}: {e}"))
+                    .bounds
+                    .area;
+                    let room = 4.0 * rounding(radii, at)[0];
+                    for (how, got) in [("closed", closed), ("quadrature", quadrature)] {
+                        assert!(
+                            got.lo() - room <= area && area <= got.hi() + room,
+                            "{polar} {name} {short}, {how}: {got:?} misses {area} by {:e}",
+                            (got.lo() - area).max(area - got.hi())
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// **A narrow band keeps its digits**: at `f64` a rectangle's area is read by
+/// the mean over its own latitudes, to a relative rounding of its own, where
+/// the sum over its rims is of terms as large as the whole surface's.
+///
+/// Mutant: a rectangle read by the sum.
+#[test]
+fn a_narrow_bands_area_keeps_its_digits() {
+    for polar in [0.01, 0.1] {
+        let s = f64_at((1.0, polar), places()[0]);
+        for v in [-1e-5, 0.0, 1e-4] {
+            let high = 1e-5;
+            let got = s
+                .measure(&s.face((At(v), At(v + high)), Some(2.0)), FaceSense::ALONG)
+                .unwrap()
+                .area;
+            // Simpson's rule over the sine, to the height's fourth power.
+            let w = |v: f64| (polar * v.cos()).hypot(v.sin());
+            let mid = v + 0.5 * high;
+            let mean = (w(v) + 4.0 * w(mid) + w(v + high)) / 6.0;
+            let want = 2.0 * mean * mid.cos() * 2.0 * (0.5 * high).sin();
+            assert!(
+                (got / want - 1.0).abs() <= 1e-10,
+                "{polar} {v}: {got:e} against {want:e}"
+            );
+        }
+    }
 }
 
 /// The area and the flux about the origin of a rectangle over the azimuths

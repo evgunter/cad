@@ -837,7 +837,7 @@ pub(super) fn culled<T: Decide>(
         // The image's distance from its sphere, at most the point's.
         geom::Surface::Spheroid { frame, radii } => {
             let onto = geom::ToSphere::of(frame, radii);
-            (onto.offset(m).norm() - onto.radius(), T::one())
+            (onto.vector(m - onto.centre()).norm() - onto.radius(), T::one())
         }
         geom::Surface::Cylinder { frame, radius, .. } => {
             let (_, rho) = split(frame.origin(), frame.axis_unit());

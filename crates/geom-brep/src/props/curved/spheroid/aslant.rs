@@ -26,9 +26,9 @@ use crate::props::taylor::SETTLED;
 use crate::props::trig::{rotate, spread_cos, spread_sin, trig_at};
 use crate::props::{LoopEdge, PropsError, loops_anchor};
 
-/// The most panels one edge is read by. A whole circle takes some 260 at
-/// 100:1, and 460 at a million to one.
-// work-bound: cap — an edge that these do not settle is refused by its kind
+/// The most panels one edge is read by. A whole circle takes some 350 at
+/// 100:1 at worst, and 460 at a million to one.
+// work-bound: cap — an edge that these do not settle is refused, its area not read
 const PANELS: usize = 1024;
 
 /// Weight of one panel, in [`crate::props::quad::KERNEL_QUESTION_WORK`]'s
@@ -127,8 +127,8 @@ impl Stretch<Interval> {
     /// parallel's is ([`Stretch::stand_off`]), to first order.
     ///
     /// Both vary along the edge, so the upper side is read arc by arc, the
-    /// farthest halved until it is within a quarter of the lower or of
-    /// rounding.
+    /// farthest halved until it is within a thirty-second of the lower, or is
+    /// of rounding.
     fn distance(self, image: &Image<Interval>) -> (f64, f64) {
         let Image { c, p, q } = *image;
         let (one, two, k) = (pt(1.0), pt(2.0), self.axis.get());
@@ -167,14 +167,14 @@ impl Stretch<Interval> {
         for k in 0..8 {
             read(&mut arcs, f64::from(2 * k + 1) * eighth, eighth);
         }
-        let floor = 1e-12 * hi_or_refuse(self.radius.get());
+        let floor = SETTLED * hi_or_refuse(self.radius.get());
         let mut lower = 0.0;
         loop {
             let far = (0..arcs.len()).max_by(|&a, &b| arcs[a].0.total_cmp(&arcs[b].0));
             let Some((far, (farthest, x, h))) = far.map(|far| (far, arcs[far])) else {
                 return (f64::NAN, f64::NAN);
             };
-            let near_enough = farthest <= (1.25 * lower).max(floor);
+            let near_enough = farthest <= (1.03125 * lower).max(floor);
             if near_enough || !farthest.is_finite() || arcs.len() >= ARCS {
                 return (lower, farthest);
             }
@@ -191,7 +191,8 @@ impl Stretch<Interval> {
 fn over(ratio: Interval, section: &Section, read: &mut usize) -> Result<Interval, PropsError> {
     let e = &section.carried.edge;
     let unsettled = || PropsError::QuadratureUnsupported {
-        what: "a spheroid's edge whose area integral the panels do not settle",
+        what: "a spheroid face's area, for an edge whose integral the most panels that an edge \
+               is given do not read to its rounding",
     };
     let sweep = section.sweep;
     let widest = size(sweep.at) + size(sweep.cos) + size(sweep.sin);
@@ -286,6 +287,55 @@ mod tests {
     use geom::{Curve3, Frame};
     use geom_core::test_support::RawEnds as _;
     use geom_core::{Size, Tol, Vec3};
+
+    /// **How far a conic stands off is its farthest point's distance**, from
+    /// below and from above: a section aslant and a parallel, each moved a
+    /// part of the band along the axis, against `|f|/|∇f|` of the spheroid's
+    /// equation `f` at four thousand of its points. The upper side is within
+    /// a twentieth of it, however slender the spheroid.
+    ///
+    /// Mutants: the upper side for the lower; the upper side at the least
+    /// rate that any place has; at the places seen alone.
+    #[test]
+    fn a_conics_distance_is_its_farthest_points() {
+        let axes = [(0.0, 0.0, 1.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)];
+        let [z, x, y] = axes.map(|(x, y, z)| Vec3::new(pt(x), pt(y), pt(z)));
+        for polar in [0.01, 0.1, 1.5, 100.0] {
+            #[allow(clippy::disallowed_methods)]
+            let frame = Frame::new(Point3::origin(), z, x);
+            let radii = geom::SpheroidRadii::fixture(pt(1.0), pt(polar), Tol::witness());
+            let by = Stretch::of(frame, radii);
+            for (tilt, d, off) in [
+                (0.7_f64, 0.3_f64, 5e-10),
+                (1.2, 0.2, 9e-10),
+                (0.0, 0.9, 9e-10),
+            ] {
+                let ((sin, cos), r) = (tilt.sin_cos(), (1.0 - d * d).sqrt());
+                let up = d * cos + off / polar;
+                let image = Image {
+                    c: x * pt(d * sin) + z * pt(up),
+                    p: x * pt(r * cos) - z * pt(r * sin),
+                    q: y * pt(r),
+                };
+                let (nearest, farthest) = by.distance(&image);
+                let most = (0..4096)
+                    .map(|k| {
+                        let (st, ct) = (f64::from(k) * core::f64::consts::TAU / 4096.0).sin_cos();
+                        let (px, py) = (d * sin + r * cos * ct, r * st);
+                        let pz = d * cos - r * sin * ct;
+                        // `f` is 0 before the move, and changes by this.
+                        let f = (2.0 * pz + off / polar) * off / polar;
+                        0.5 * f.abs() / (px * px + py * py + (pz / polar).powi(2)).sqrt()
+                    })
+                    .fold(0.0, f64::max);
+                let name = format!("{polar} {tilt}: [{nearest:e}, {farthest:e}] of {most:e}");
+                let rounding = 1e-15 / f64::min(polar, 1.0);
+                assert!(nearest <= most * (1.0 + 1e-5) + rounding, "{name}");
+                assert!(farthest >= most - rounding, "{name}");
+                assert!(farthest <= most * 1.05 + rounding, "{name}");
+            }
+        }
+    }
 
     /// **An edge whose ends are known to a box holds its integral at every
     /// end in it**: a section aslant of an oblate and a prolate spheroid,

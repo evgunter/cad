@@ -63,8 +63,9 @@ panel, halving a panel until that is of the integrand's rounding. The
 edge integral is the same rule on another integrand
 (`crates/geom-brep/src/props/quad/spheroid_rim.rs`). `w` branches at
 `s² = κ²/(κ² − 1)`, about `5e-5` past the pole at 100:1, so panels crowd
-there. Measured on whole circles, ratios 1.5, 10 and 100 both ways: 27 to
-219 panels, at most 0.3 s in a dev build and 45 ms in release, enclosures at most `7e-14` wide
+there. Measured on whole circles, ratios 1.5, 10 and 100 both ways: from 27
+panels to some 340 (a circle through the neighbourhood of a pole at
+100:1), enclosures at most `7e-14` wide
 over the greater of 1 and `c/a`, each holding an independent quadrature
 of the textbook's closed forms of `W`. `series.rs`'s own cap of 128 panels
 would not do.
@@ -72,8 +73,10 @@ It reads brackets, so a scalar without a quadrature lane (a dual)
 refuses an edge aslant, typed, as it does every quadrature face.
 
 - 2026-12-26 — Built, for faces of any loops whose edges are plane sections. Parallels and meridians in closed form; any other through the certified lane (`crates/geom-brep/src/props/curved/spheroid/aslant.rs`), where one rule reads every edge, a meridian's integral enclosing zero. References are `scripts/oracles/spheroid_section_area_mpmath.py`, two readings that agree past 25 digits.
-- 2026-12-26 — What an edge off its spheroid adds is stated by both methods: the edge's farthest stand from the sphere and from the circle read for it, times its length, at `4·|c/a − 1| + max(1, c/a)` for the area and an arm of `2a` for the volume. An enclosure widens by it, and an `f64` closed form, which states no bound, does not.
+- 2026-12-26 — What an edge off its spheroid adds is stated by both methods, and an enclosure widens by it. An `f64` closed form, which states no bound, does not.
 - 2026-12-26 — A dual reads faces of parallels and meridians and refuses an edge aslant, typed: `a-spheroid-face-with-an-edge-aslant-is-not-measured-at-a-dual`.
 - 2026-12-26 — Not yet: a notched zone through the final check, which waits for `a-spheroid-face-is-read-by-every-reader-at-rest`.
 - 2026-12-26 — Closed form or quadrature is a choice of method and not of meaning (OVOID's orchestrator). An edge not decided a parallel or a meridian goes to the quadrature, which is right for every plane section, and none refuses for standing in the band. A row holds one edge just either side of the seam.
 - 2026-12-26 — From the plane cut's lane: a section whose semi-axes read as one length is a `Circle` with a tilted normal, so aslant is read off the normal and not the carrier's kind; and at 100:1 the pull-back magnifies the rounding of the normal by `(a/c)²`, cured there by reading the centre as the plane's foot and its part in the plane.
+- 2026-12-27 — After the two reviews. (1) An edge is read as a circle that lies on the sphere, so that Gauss–Bonnet and the fan read one real of it, and what the image stands off that circle is bounded as the README's strip: the area inside the feet of the boundary, the flux closed to the boundary as stored. The area's rate is `max(1, κ)`, and sharp: with `w` across the edge and `w′` along the radius, `w² + w′² = (κ⁴cos² + sin²)/w²`. It stands in for the strip's reading, which along a meridian is `∫w·h dt`, elliptic, and so no closed form's.
+- 2026-12-27 — (2) The joins that close a loop are read in the area as the sphere reads them. (3) The edge sum's odd term is read in two forms that are each smooth through the equator, so a dual's rate is right there. (4) The closed form asks the iso circle that the spheroid decided on, and every other face goes to the quadrature, so that nothing is decided twice in two metres.

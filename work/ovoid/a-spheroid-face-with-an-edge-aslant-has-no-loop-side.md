@@ -5,7 +5,7 @@ title: The side that a spheroid face's loops encode is not read where an edge is
 status: closed
 opened: 2026-12-27
 closed: 2026-12-27
-priority: P2
+priority: P1
 cost: M
 ---
 
