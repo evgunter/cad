@@ -102,6 +102,29 @@ geom_core::decisions! {
 }
 
 geom_core::decisions! {
+    /// Whether an end of an operand's edge parts another of its edges
+    /// ([`parts_at`]).
+    pub enum PartInFaceRead {
+        /// The end is short of the other edge's end.
+        ShortOfEnd,
+        /// The end is on the other edge's line.
+        OnLine,
+    }
+}
+
+/// Whether two edges of one operand run along each other is how its sheets
+/// coincide there.
+impl super::refusal_routes::OneQuestion for PartInFaceRead {
+    fn question(self) -> BooleanDecision {
+        match self {
+            Self::ShortOfEnd | Self::OnLine => {
+                BooleanDecision::Coincidence(Coincide::Sectors, DeclarationRead::Moot)
+            }
+        }
+    }
+}
+
+geom_core::decisions! {
     /// How two sheets that touch along an edge part.
     pub enum TouchSheetsRead {
         /// Two touching sheets part.
@@ -319,9 +342,10 @@ pub(super) struct ContactAcc {
     /// Each row the sweep recorded, by its pair, with its index in
     /// `records`.
     seen: std::collections::BTreeMap<[(Operand, super::Cell); 2], usize>,
-    /// Every line edge the sweep read by its ends on a face's carrier,
-    /// whose pieces the face holds are recorded once both directions
-    /// have split it ([`settle_in_face`]).
+    /// Every line edge the sweep read by its ends on a face's carrier: those
+    /// of one face that run along each other are parted at each other's ends
+    /// ([`part_in_face`]), and the pieces the face holds are recorded
+    /// ([`settle_in_face`]), once both directions have split them.
     in_face: Vec<InFace>,
     /// The bisector plane each vertex the sweep placed on an equal
     /// cylinder pair's partner wall lies on ([`factored_crossing`]), by
@@ -513,6 +537,14 @@ impl ContactAcc {
     fn rests_in(&self, x_is: Operand, vertex: VertexKey, face: FaceKey) -> bool {
         self.seen
             .contains_key(&VfContact { vertex, face }.cells(x_is))
+    }
+    /// Records `minted` of `x_is` strictly inside `face`, as `there` is recorded:
+    /// a split put it at that vertex's own point ([`part_in_face`]).
+    fn rests_as(&mut self, x_is: Operand, (minted, there): (VertexKey, VertexKey), face: FaceKey) {
+        let cells = |vertex| VfContact { vertex, face }.cells(x_is);
+        let i = self.seen[&cells(there)];
+        let cites = self.records.cites_at(i).clone();
+        self.record(cells(minted), cites);
     }
     /// The citations of the record placing `vertex` of `x_is` on `face`
     /// of the other operand: strictly inside it, or a tie with one of
@@ -1658,6 +1690,7 @@ fn examine_pair<T: Decide + Bounds + crate::props::AtRestPolicy>(
                         fragment: edge_key,
                         mark: contacts.splits.mark(x_is),
                         face,
+                        rides: false,
                     });
                 }
                 return Ok(read_on);
@@ -1975,17 +2008,14 @@ fn examine_pair<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 let (za, zb) = (s1, s2);
                 if (za, zb) == (Sign::Zero, Sign::Zero) {
                     lying_in.push((place, LyingIn::Plane(face)));
-                    // An edge that rides the face lies in it as part of the
-                    // two faces' overlap, which the glue records.
-                    if !rides {
-                        contacts.in_face.push(InFace {
-                            place,
-                            x_is,
-                            fragment: edge_key,
-                            mark: contacts.splits.mark(x_is),
-                            face,
-                        });
-                    }
+                    contacts.in_face.push(InFace {
+                        place,
+                        x_is,
+                        fragment: edge_key,
+                        mark: contacts.splits.mark(x_is),
+                        face,
+                        rides,
+                    });
                 }
                 // An end on the plane: the line leaves it toward
                 // the other end, on that end's side.
@@ -2355,7 +2385,8 @@ fn edge_ends<T: Decide>(x: &Body<T>, edge: EdgeKey) -> Result<(End<T>, End<T>), 
 
 /// **The reduction sweep, both directions** (D9: A's edges first),
 /// then the deferred touches settled on what both directions split
-/// ([`settle_deferred`]) and the pieces of every line edge lying in a
+/// ([`settle_deferred`]), the lines of one face that run along each other
+/// parted ([`part_in_face`]) and the pieces of every line edge lying in a
 /// face recorded ([`settle_in_face`]). Every boolean driver sweeps through
 /// here, with each operand's slit tips read at rest
 /// ([`crate::sector_shape::SlitTips`]).
@@ -2419,6 +2450,7 @@ pub(super) fn sweep_and_settle<T: Decide + Bounds + crate::props::AtRestPolicy>(
         [ab_trace, ba_trace],
         tol,
     )?;
+    part_in_face([&mut *a, &mut *b], contacts, band, tol)?;
     settle_in_face([a, b], contacts, band)
 }
 
@@ -2452,6 +2484,123 @@ struct InFace {
     fragment: EdgeKey,
     mark: super::SplitMark,
     face: FaceKey,
+    /// Whether the edge rides the face: it lies in it as part of the two
+    /// faces' overlap, which the glue records, so none of its pieces is
+    /// recorded here.
+    rides: bool,
+}
+
+/// **Parts the lines of one operand that lie in one face of the other and run
+/// along each other, each at the other's ends.** Two solids of an operand that
+/// touch along a line, or a solid that touches itself along one, hold an edge each
+/// there and share no vertex where one ends inside the other. The face is cut
+/// along both. Parted, the two run over the same stretches from vertex to vertex,
+/// so what the face holds between them is a face of its own, of no width, which
+/// the output stage merges away ([`super::slit::merge_slivers`]). Not parted, the
+/// face's outline runs back along itself there, and nothing pairs the sheets on
+/// either side of it.
+///
+/// A vertex parts a piece where it is recorded inside the face, is
+/// shown to stand on the piece's line and past the band short of both its ends, and
+/// is an end of a piece whose other end is shown on that line too
+/// ([`parts_at`]). The new vertex holds its bits on a point key of its own, so that
+/// the join takes it out again where the result has no corner there.
+///
+/// Only a planar face's lines are parted. On a curved one the result's gate
+/// refuses what two such edges leave ([`BooleanError::LineWedges`]).
+///
+/// # Errors
+///
+/// Over a box, an escalation where some members part a piece and others do not;
+/// [`BooleanError::CrossingInsertion`], the split's own.
+fn part_in_face<T: crate::props::AtRestPolicy>(
+    [a, b]: [&mut Body<T>; 2],
+    contacts: &mut ContactAcc,
+    band: Band,
+    tol: Tol,
+) -> Result<(), BooleanError> {
+    let mut on: std::collections::BTreeMap<(Operand, FaceKey), Vec<InFace>> = Default::default();
+    for lie in &contacts.in_face {
+        on.entry((lie.x_is, lie.face)).or_default().push(*lie);
+    }
+    for ((x_is, face), lies) in on {
+        let (x, y) = match x_is {
+            Operand::A => (&mut *a, &*b),
+            Operand::B => (&mut *b, &*a),
+        };
+        if lies.len() < 2 || crate::face_normal::face_plane(y, face).is_none() {
+            continue;
+        }
+        let pieces = |contacts: &ContactAcc| -> std::collections::BTreeSet<EdgeKey> {
+            let of = |l: &InFace| contacts.splits.pieces_since(x_is, l.fragment, l.mark).0;
+            lies.iter().flat_map(of).collect()
+        };
+        // Each end of a piece, with the piece's other end.
+        let mut ends = Vec::new();
+        for g in pieces(contacts) {
+            let (p, q) = edge_ends(x, g)?;
+            ends.extend([(p, q.1), (q, p.1)]);
+        }
+        ends.retain(|&((v, _), _)| contacts.rests_in(x_is, v, face));
+        for ((v, p), far) in ends {
+            for e in pieces(contacts) {
+                if !parts_at(x, e, (v, p), far, band)? {
+                    continue;
+                }
+                let curve = certified(x.proven_edge(e))?.clone();
+                let t = point_param(x, x_is, e, &curve, p)?;
+                let by = super::Cell::Face(face);
+                let w = split_logged(x, x_is, e, t, Some(p), by, tol, contacts)?;
+                // It is in the face as `v` is, by the decision that put `v` there.
+                contacts.rests_as(x_is, (w, v), face);
+            }
+        }
+    }
+    Ok(())
+}
+
+/// **Whether vertex `v` at `p` parts the line edge `e` of its own body**: `e` ends
+/// at neither, `p` is shown past the band short of both ends of `e`, and `p` and
+/// `far` are shown on its line. In band of any of these it does not, and nothing is
+/// refused: the operation may have no need of it, and where both edges come to stand
+/// in the result, its gate reads them
+/// (`ops::coincident_wedges_disjoint`).
+///
+/// # Errors
+///
+/// An escalation over a box of which some members are shown it and others not.
+fn parts_at<T: crate::props::AtRestPolicy>(
+    x: &Body<T>,
+    e: EdgeKey,
+    (v, p): (VertexKey, Point3<T>),
+    far: Point3<T>,
+    band: Band,
+) -> Result<bool, BooleanError> {
+    let ((u, a), (w, b)) = edge_ends(x, e)?;
+    let key = |v: VertexKey| x.get_vertex(v).map(|v| v.point);
+    let curve = certified(x.proven_edge(e))?;
+    let Some(line) = curve.carrier().as_line() else {
+        return Ok(false);
+    };
+    if [u, w].iter().any(|&end| key(end) == key(v)) {
+        return Ok(false);
+    }
+    let dir = geom_core::UnitVec3::along(b - a).get();
+    for along in [(p - a).dot(dir), (b - p).dot(dir)] {
+        let floor = geom_core::DistanceFloor::of(along);
+        match geom_core::k_stats::decide_apart(PartInFaceRead::ShortOfEnd, floor, band)? {
+            geom_core::k_stats::Apart::Shown(_) => {}
+            geom_core::k_stats::Apart::NotShown(_) => return Ok(false),
+        }
+    }
+    let on_line = |q: Point3<T>| {
+        let off = Margin::of(line.distance(q));
+        let why = "in band of the line an end parts nothing, and the result's gate reads the pair";
+        geom_core::k_stats::one_sided(PartInFaceRead::OnLine, off, band, why)
+            .answers(geom_core::SizedPass::NonPositive)
+            .is_some()
+    };
+    Ok(on_line(p) && on_line(far))
 }
 
 /// **Records each piece of a line edge lying in a face that the face
@@ -2494,7 +2643,7 @@ fn settle_in_face<T: crate::props::AtRestPolicy>(
     let lies = core::mem::take(&mut contacts.in_face);
     for x_is in Operand::BOTH {
         mark_search(SETTLE_IN_FACE);
-        for lie in lies.iter().filter(|lie| lie.x_is == x_is) {
+        for lie in lies.iter().filter(|lie| lie.x_is == x_is && !lie.rides) {
             try_candidate(SETTLE_IN_FACE, lie.place, || {
                 settle_pieces([a, b], lie, contacts, band).map(|read| (read, ()))
             })?;
