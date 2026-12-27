@@ -379,8 +379,8 @@ pub(crate) enum Route {
 /// none answers. No witness was refused there, so it is in no [`Tally`]: its
 /// escalation says it, or, where the search ran out on no margin, a candidate
 /// left unread ([`CandidateRead::Unread`]), which the reader door keeps beside
-/// its answer. A drive splits a leaf that leaves one unread where its witness
-/// did not. Where both do the two records are alike, and the leaf certifies.
+/// its answer. A drive splits a leaf that leaves one unread, whatever its
+/// witness left.
 ///
 /// # Errors
 ///
@@ -512,9 +512,7 @@ pub(crate) fn ladder_agreeing<T: geom_brep::ScalarLanes, S, E: From<LadderRefusa
     // next rung is read only where this one placed nothing, which keeps a
     // valid body from probing every edge midpoint and face interior once its
     // vertices agree. Over a box it is read too where one witness left this
-    // rung open, which is on the record. *Not yet* where the box's own witness
-    // leaves the same one open: the leaf then certifies on the next rung's
-    // answer (`work/attempts/two-ladders-in-a-row-certify-past-a-rung-that-the-box-and-its-witness-both-leave-open.md`).
+    // rung open, which is on the record and splits the leaf.
     let mut by_rung: [Vec<Cell>; 3] = [Vec::new(), Vec::new(), Vec::new()];
     for cell in cells {
         by_rung[cell.rung()].push(cell);

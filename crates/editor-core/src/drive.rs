@@ -80,7 +80,11 @@
 //! another member may answer it, so a leaf that holds one is split, whatever
 //! the witness holds. A witness that holds one refuses the drive before any
 //! leaf ([`crate::drive::DriveRefusal::WitnessDoesNotBuild`]), and one in band
-//! leaves that to the leaves.
+//! leaves that to the leaves. *Not yet* of a question that ran out inside an
+//! attempt that answers, or under a candidate read clear: it is on no record
+//! (`work/boxfinish/what-a-record-leaves-undecided-is-read-in-four-places-that-disagree.md`),
+//! nor of an agreeing ladder that passes a face whose search was left open
+//! (`work/attempts/an-agreeing-ladder-passes-a-face-whose-search-for-a-point-was-left-open.md`).
 //!
 //! A leaf that is fully definite on a DIFFERENT vector is not a
 //! failure of the analysis — it is the finding. Where a decision was
@@ -576,7 +580,8 @@ impl Default for DriveConfig {
 /// [`crate::resolve::RunStatus::NotAsked`]: [`drive`] asks for whole runs.
 /// [`drive`] refuses [`DriveRefusal::Stopped`] for any run of its that
 /// stopped short, and [`DriveRefusal::WitnessDoesNotBuild`] unless every
-/// node it keeps of the witness's `order` is `Ok`, so no row it reads this from
+/// node it keeps of the witness's `order` is `Ok` and left no question
+/// unanswered, so no row it reads this from
 /// is of a prefix. A consumer that takes
 /// [`VerdictVector::of`] over some other evaluation can see either.
 ///
@@ -684,9 +689,9 @@ impl FlipEvidence {
     }
 
     /// **Whether both runs answered one of them**: a decision each took, or
-    /// a search's candidate neither left unread. A candidate the witness
-    /// alone left unread refuses the leaf, and says nothing of whether the
-    /// two builds differ there.
+    /// a search's candidate neither left undecided. A candidate that the
+    /// witness alone reads in band refuses the leaf, and says nothing of
+    /// whether the two builds differ there.
     #[must_use]
     pub fn both_answered(&self) -> bool {
         self.turns().any(|turn| match turn {
@@ -838,7 +843,9 @@ pub struct Deciding {
 /// How a leaf's deciding node left the leaf unsettled.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Unsettled {
-    /// A decision of its own came back indeterminate.
+    /// A decision of its own came back indeterminate, or a question it asks
+    /// was left open with no margin, by a search that no reading decided or
+    /// one that ran out.
     Undecided,
     /// It failed typed, for a reason the driver does not prove definite
     /// over the box and so does not read as a flip.
@@ -1412,11 +1419,13 @@ impl MeasureAccounting {
 /// the drawer everything awkward goes in.
 #[derive(Debug, Clone, PartialEq)]
 pub enum DriveRefusal {
-    /// The witness build does not answer for a node: there is no branch
-    /// for leaves to be certified against. The node did not build, and
-    /// `cause` renders its typed error, which evaluating the document at
-    /// `f64` hands back; or it built past a question that it left open
-    /// (`open_question`), and `cause` names the question.
+    /// The witness build itself does not build: there is no branch for
+    /// leaves to be certified against. `cause` renders the node's typed
+    /// error; evaluating the document at `f64` hands back the error itself.
+    ///
+    /// Or it builds, past a question that no reading of the kernel's answers:
+    /// no leaf certifies over one, whatever its size. `cause` then says what was
+    /// asked, and the way on.
     WitnessDoesNotBuild {
         /// The first node, in evaluation order, that did not build, or
         /// where each does the first that left a question open, spoken from
@@ -1446,7 +1455,7 @@ impl crate::Say for DriveRefusal {
                 by.mention(node),
                 ": ",
                 cause,
-                " — there is no branch to certify leaves against at these nominals"
+                " — there is no branch to certify leaves against"
             ),
             Self::NothingVaries => f.write_str(
                 "no parameter of this document declares a distribution, so the analyzed box has \
@@ -2373,10 +2382,12 @@ fn classify_replay<T: topo::AtRestPolicy + geom_core::Decide>(
         if let Some(undecided) = log_read(escalations) {
             return undecided.at(node);
         }
-        // (1b) A question left open over the leaf, whether the node built past
-        // it or failed on it. Past a decision that turned it is not read: the
-        // node is on another branch, and the turn is named below.
-        if certifies(doc, witness, node)
+        // (1b) A question left open over the leaf that the node built past.
+        // One that failed certifies nothing already, and read (2) says why it
+        // failed. Past a decision that turned it is not read: the node is on
+        // another branch, and the turn is named below.
+        if failure.is_none()
+            && certifies(doc, witness, node)
             && open_question(leaf, node).is_some()
             && !(compare_at(witness, leaf, node).records)
                 .as_ref()
@@ -2576,18 +2587,21 @@ enum OpenQuestion {
 
 impl OpenQuestion {
     /// What refuses a drive whose witness leaves it open, before any leaf:
-    /// what a reading had no answer to. `None` for one in band, which each
-    /// leaf reads for itself, as it does any escalation of the witness's: a
-    /// drive that certifies nothing still says where.
+    /// what no reading answers there. `None` for one in band: the witness is
+    /// one member, and its band is not every leaf's, so each leaf reads it for
+    /// itself.
     fn ends_the_drive(self) -> Option<crate::Sentence> {
         match self {
             Self::Unread(site) => Some(crate::sentence!(
                 "its search for ",
                 site.words,
-                " left one that no reading decides"
+                " left one that the kernel has no reading for. Recourse: move what meets there \
+                 clear of each other, or leave the two out of one operation"
             )),
             Self::Unanswered => Some(crate::sentence!(
-                "a question that it asks ends without an answer"
+                "a reading that it rests on stopped at a limit, with no answer and no margin to \
+                 say how near it came. Recourse: move what meets there clear of each other, or \
+                 leave the two out of one operation"
             )),
             Self::Undecided => None,
         }
@@ -2788,7 +2802,7 @@ fn tail(analyzed: &AnalyzedBox) -> Result<f64, MeasureUnavailable> {
 /// boundary is `FlipCrossing`-refused, each naming a decision that
 /// turned and that both runs answered ([`FlipEvidence::both_answered`]). A
 /// `Parted` boundary leaf is no such proof, and neither is one whose
-/// evidence is what the witness left unread.
+/// evidence is what the witness read in band.
 ///
 /// A free predicate on the leaf set — no extra evaluation, no extra
 /// geometry. False when no leaf touches the boundary at all, because
@@ -4028,15 +4042,15 @@ mod tests {
         );
     }
 
-    /// **A leaf refused for what the witness left unread proves no wall.** One
+    /// **A leaf refused for what the witness read in band proves no wall.** One
     /// leaf over the whole box, refused as a flip on planted evidence: a
-    /// search's candidate the witness did not read and the leaf found clear
+    /// search's candidate the witness left undecided and the leaf found clear
     /// gives no containment, and beside a decision both runs took it does.
     ///
     /// Red with any `FlipCrossing` at the boundary taken for proof.
     #[test]
-    fn a_leaf_refused_on_what_the_witness_left_unread_contains_nothing() {
-        use geom_core::k_stats::CandidateRead::{self, Clear, Stands, Undecided, Unread};
+    fn a_leaf_refused_on_what_the_witness_read_in_band_contains_nothing() {
+        use geom_core::k_stats::CandidateRead::{self, Clear, Stands, Undecided};
         use geom_core::k_stats::SearchSite;
         const SEARCH: SearchSite = SearchSite::new("planted_search", "the planted candidates");
         let (slab, analyzed, ..) = slab_and_a_leaf();
@@ -4070,11 +4084,9 @@ mod tests {
             };
             contained(&root, &[], &[leaf])
         };
-        for unanswered in [Unread, Undecided] {
-            assert!(!walled(pair(unanswered, Clear), vec![]), "{unanswered:?}");
-            assert!(!walled(pair(unanswered, Stands), vec![]), "{unanswered:?}");
-            assert!(walled(pair(unanswered, Clear), vec![verdict.clone()]));
-        }
+        assert!(!walled(pair(Undecided, Clear), vec![]));
+        assert!(!walled(pair(Undecided, Stands), vec![]));
+        assert!(walled(pair(Undecided, Clear), vec![verdict.clone()]));
         assert!(walled(pair(Stands, Clear), vec![]), "both runs answered");
     }
 
@@ -4233,7 +4245,7 @@ mod tests {
     /// with one verdict of its own, and the block built over the leaf or
     /// failing there on the witness's record. Unread over the leaf it is a
     /// question left undecided, as an escalation is, and the leaf is split,
-    /// whatever the witness holds. Answered alike in both runs it is no
+    /// whatever the witness holds; a block that failed says why instead. Answered alike in both runs it is no
     /// difference. Answered over the leaf and otherwise at the witness it
     /// turned, unread at the witness included: a split cannot change the
     /// witness, so that leaf is refused, naming the pair.
@@ -4282,14 +4294,12 @@ mod tests {
                     _ => printed(&verdict),
                 };
                 let block = slab.block.full();
-                let want = if !over_leaf.answered() {
+                let want = if fails && (at_witness == over_leaf || !over_leaf.answered()) {
+                    format!("failed at {block}")
+                } else if !over_leaf.answered() {
                     format!("undecided at {block}")
                 } else if at_witness == over_leaf {
-                    if fails {
-                        format!("failed at {block}")
-                    } else {
-                        "certified".to_owned()
-                    }
+                    "certified".to_owned()
                 } else {
                     let failed = if fails {
                         format!(" {block}:status:Ok->Failed")
@@ -4358,21 +4368,60 @@ mod tests {
             assert_eq!(said, None, "{read:?}");
         }
         let said = refused(&|r| plant_candidate(r, Unread, [1, 2]));
-        let names = "its search for the planted candidates left one that no reading decides";
-        assert_eq!(said.as_deref(), Some(names));
-        assert_eq!(
-            refused(&plant_unanswered).as_deref(),
-            Some("a question that it asks ends without an answer")
+        let names =
+            "its search for the planted candidates left one that the kernel has no reading for";
+        assert!(said.is_some_and(|said| said.starts_with(names)));
+        let said = refused(&plant_unanswered).expect("an unanswered question refuses");
+        assert!(said.starts_with("a reading that it rests on stopped at a limit"));
+    }
+
+    /// **A node that did not build is named before one that left a question
+    /// open**, wherever each stands: the profile's record leaves one, and the
+    /// extrude after it fails. Red where the open questions are read first.
+    #[test]
+    fn a_build_that_failed_is_named_before_a_question_left_open() {
+        let (slab, _, mut built) = slab_failing_naming_its_profile();
+        plant_unanswered(block_record(&mut built, slab.profile));
+        let refusal = does_not_build(&slab.doc, &built).expect("the failed extrude refuses");
+        let DriveRefusal::WitnessDoesNotBuild { node, .. } = refusal else {
+            panic!("{refusal:?}");
+        };
+        assert_eq!(node.id(), slab.block);
+    }
+
+    /// **A question left open behind a decision that turned splits nothing**:
+    /// the leaf is on another branch, and is refused naming the turn. Red where
+    /// the open question is read first.
+    #[test]
+    fn a_question_left_open_past_a_turn_is_not_read() {
+        let (slab, analyzed, witness, mut leaf) = slab_and_a_leaf();
+        let record = block_record(&mut leaf, slab.block);
+        let mut verdicts = record.verdicts.to_vec();
+        verdicts[0].sign = match verdicts[0].sign {
+            geom_core::Sign::Positive => geom_core::Sign::Negative,
+            _ => geom_core::Sign::Positive,
+        };
+        verdicts.push(geom_core::k_stats::Verdict {
+            predicate: geom_core::k_stats::DoorRead::Unanswered.erased(),
+            sign: geom_core::Sign::Zero,
+            ..verdicts[0]
+        });
+        record.verdicts = Arc::new(verdicts);
+        assert!(open_question(&leaf, slab.block).is_some(), "the premise");
+        let verdict = verdict_on(&slab, &analyzed, &witness, &leaf);
+        assert!(
+            matches!(
+                &verdict,
+                LeafVerdict::Refused(RefusalReason::FlipCrossing { .. })
+            ),
+            "{}",
+            printed(&verdict)
         );
     }
 
-    /// **A failed assertion is not settled by a turn**: the certifying
-    /// vector holds no assertion row, so the slab's assertion failing
-    /// after answering its bound otherwise leaves the leaf unsettled at
-    /// the assertion, as on main, where settling it would certify the
-    /// leaf past the failure.
-    #[test]
-    fn a_failed_assertion_with_a_turned_record_is_unsettled() {
+    /// The measured slab with an assertion of its thickness, its analysed box
+    /// and the assertion's node.
+    fn asserted_slab() -> (Doc<ProfileProgram>, AnalyzedBox, RecipeNodeId) {
         let slab = crate::test_support::measured_slab("drive-assertion", 1.0, Tol::witness());
         let inserted = crate::apply(
             &slab.doc,
@@ -4387,12 +4436,49 @@ mod tests {
             Tol::witness(),
         )
         .expect("the assertion inserts");
-        let (doc, assertion) = (
-            inserted.doc,
-            inserted.record.minted.expect("an insert mints a node"),
+        let assertion = inserted.record.minted.expect("an insert mints a node");
+        let analyzed = crate::analysis::analyzed_box(
+            &inserted.doc,
+            &crate::analysis::AnalysisPolicy::default(),
         );
-        let analyzed =
-            crate::analysis::analyzed_box(&doc, &crate::analysis::AnalysisPolicy::default());
+        (inserted.doc, analyzed, assertion)
+    }
+
+    /// **A question that an assertion leaves open refuses nothing**, at the
+    /// witness or over a leaf: no certificate reads an assertion. Red where
+    /// either asks every node.
+    #[test]
+    fn a_question_an_assertion_leaves_open_is_in_no_certificate() {
+        let (doc, analyzed, assertion) = asserted_slab();
+        let stop = crate::Stop::default();
+        let build =
+            || witness_build(&doc, &analyzed, None, &stop, Tol::witness()).expect("it builds");
+        let (mut witness, mut leaf) = (build(), build());
+        plant_unanswered(block_record(&mut witness, assertion));
+        assert!(open_question(&witness, assertion).is_some(), "the premise");
+        assert_eq!(does_not_build(&doc, &witness), None);
+        plant_unanswered(block_record(&mut leaf, assertion));
+        let vector = certifying_rows(&doc, &witness);
+        let verdict = classify_replay(
+            &doc,
+            &ParamBox::of(&analyzed),
+            &leaf,
+            &witness,
+            &vector,
+            vector.key(),
+            SymCounts::default(),
+        );
+        assert_eq!(printed(&verdict), "certified");
+    }
+
+    /// **A failed assertion is not settled by a turn**: the certifying
+    /// vector holds no assertion row, so the slab's assertion failing
+    /// after answering its bound otherwise leaves the leaf unsettled at
+    /// the assertion, as on main, where settling it would certify the
+    /// leaf past the failure.
+    #[test]
+    fn a_failed_assertion_with_a_turned_record_is_unsettled() {
+        let (doc, analyzed, assertion) = asserted_slab();
         let stop = crate::Stop::default();
         let witness = witness_build(&doc, &analyzed, None, &stop, Tol::witness()).expect("builds");
         let mut leaf = witness_build(&doc, &analyzed, None, &stop, Tol::witness()).expect("builds");

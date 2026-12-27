@@ -21,6 +21,9 @@ one of these is asked and its caller goes on:
 - `LOOP_EDGE_PAIRS` (`crates/topo/src/loop_crossing.rs:388`): a shared run not found.
 - `CURVED_SAME_SIDE` (`crates/topo/src/census.rs:10564`): undecided interiors.
 - `PASSED_VERTICES` (`crates/topo/src/census.rs:14989`).
+- `AGREEING_RUNGS` (`crates/geom-core/src/ladder.rs`): a rung of an agreeing
+  ladder left open on no margin, over which a caller goes on to its next ladder
+  (`stands::ladder_agreeing`, `seam_germ_side`, `leaves_a_rim`, `off_the_rim`).
 - `k_stats::unanswered`'s callers: `k_stats::ask`, `says_refused`
   (`crates/geom-brep/src/curve_pair.rs`) and `crates/geom/src/curves/on_carrier.rs`.
 
