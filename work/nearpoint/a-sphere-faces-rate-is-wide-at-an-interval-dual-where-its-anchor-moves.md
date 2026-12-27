@@ -5,7 +5,7 @@ title: A sphere face's flux rate at an interval dual is wide where the anchor's 
 status: open
 opened: 2026-12-27
 priority: P3
-cost: S
+cost: M
 ---
 
 
