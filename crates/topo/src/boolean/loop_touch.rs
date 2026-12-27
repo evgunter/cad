@@ -458,7 +458,8 @@ fn comes_to<T: Decide + crate::props::AtRestPolicy>(
         let read = body.planar_run_winding((from, last), RunClosing::Straight, normal.vec(), band);
         match read.map_err(|_| desync())? {
             LoopWinding::Wound(Ok(turn)) => Ok(Some(turn == NonzeroSign::Positive)),
-            // reader_door: answered — a turn in the band leaves the loop as it stands, for the gate, and its escalation on the node, so a box is not certified by it
+            // Left as it stands, for the gate. The turn's escalation is on the node, so a
+            // box is not certified by it.
             LoopWinding::Wound(Err(_)) => Ok(None),
             LoopWinding::EnclosesNothing | LoopWinding::Unsupported(_) => Ok(None),
         }
@@ -585,7 +586,8 @@ fn over_touch<T: Decide + crate::props::AtRestPolicy>(
 #[allow(clippy::unwrap_used)]
 mod rows {
     use geom_core::k_stats::Bracket;
-    use geom_core::{Band, Decide, Interval, Point3, Tol};
+    use geom_core::sym::with_session;
+    use geom_core::{Band, Decide, Interval, ParamSymbol, Point3, Sym, SymBudget, Tol};
 
     use super::divide_at_touches;
     use crate::boolean::{Cell, Cited, Contact, ContactRecords};
@@ -652,6 +654,14 @@ mod rows {
         let half = 1e-3;
         assert_eq!(lobes(half), (2, false));
         assert_eq!(lobes(-half), (1, false));
-        assert_eq!(lobes(Interval::from_bounds(-half, half)), (1, true));
+        let budget = SymBudget {
+            max_terms: 4096,
+            max_degree: 128,
+        };
+        let (over, _) = with_session(budget, || {
+            let range = Interval::from_bounds(-half, half);
+            lobes(Sym::param_over(ParamSymbol::new(1), range, -half, half))
+        });
+        assert_eq!(over, (1, true));
     }
 }
