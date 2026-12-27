@@ -1430,8 +1430,20 @@ pub struct WindowBound<T> {
     /// the candidate over `reach`, together, `K·m₋²/2`; `+∞` where
     /// undecided.
     pub bend: T,
+    /// How far in metres from the candidate the closest pair of a member can
+    /// lie ([`super::polish::Along::beside`]): zero of a root, which is its
+    /// own point, and `+∞` where nothing bounds it.
+    pub members: T,
     /// Where the window's pairs lie against the two spans.
     pub spans: WindowSpans,
+}
+
+impl<T> WindowBound<T> {
+    /// The window, with how far from its pair a member's can lie
+    /// ([`Self::members`]).
+    pub(super) fn over_members(self, members: T) -> Self {
+        Self { members, ..self }
+    }
 }
 
 /// **Where a window's pairs lie against the two spans**
@@ -2124,7 +2136,7 @@ impl<T: geom::StoresFoot> Polish<'_, T> {
         };
         let bound = WindowBound {
             spans: WindowSpans::Held,
-            ..bound
+            ..bound.over_members(along.members((q - p).norm(), curvature, span))
         };
         // Named on each span's own turn, which the travel above is not
         // measured on: a pair found past a whole turn's seam is a turn off it.
@@ -3028,6 +3040,7 @@ fn line_beside_conic<T: geom::StoresFoot>(
             floor,
             reach,
             bend: T::zero(),
+            members: T::zero(),
             spans: WindowSpans::MayPass,
         }))))
     };

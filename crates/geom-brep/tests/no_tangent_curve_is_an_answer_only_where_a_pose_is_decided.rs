@@ -8,7 +8,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::shared::tol::band;
-use geom::{ConeSlope, Frame, Radius, RingTorus, Surface};
+use geom::{Cone, ConeSlope, Frame, Radius, RingTorus, Surface};
 use geom_brep::{
     CoaxialRead, Crossed, ExtentBall, TangentLocus, TangentLocusError, TorusTorusPose,
     coaxial_tangent, shown_off_every_tube_circle, tangent_curve, tangent_locus,
@@ -174,10 +174,10 @@ fn said<T: geom::StoresFoot>(pair: Pair, x: T) -> Said {
         }
         Pair::BallInRod => circle(&rod(upright(zero, zero), 1.0), &ball(x, 1.0)),
         Pair::BallInCone => {
-            let cone = Surface::Cone {
-                frame: upright(zero, lit(-2.0)),
-                slope: ConeSlope::fixture_half_angle(T::pi() / lit(6.0)),
-            };
+            let cone = Surface::Cone(geom::Cone::at_apex(
+                upright(zero, lit(-2.0)),
+                ConeSlope::fixture_half_angle(T::pi() / lit(6.0)),
+            ));
             circle(&cone, &ball(x, 1.0))
         }
         Pair::PlaneOnBend => {
@@ -335,10 +335,10 @@ fn a_clear_gap_is_no_touch_whatever_the_pair() {
             frame: Frame::new(Point3::new(x, zero, zero), y, across),
             ring: RingTorus::fixture(one, lit(0.25), Tol::witness()),
         };
-        let cone = Surface::Cone {
-            frame: upright(x, lit(-1.0)),
-            slope: ConeSlope::fixture_half_angle(T::pi() / lit(6.0)),
-        };
+        let cone = Surface::Cone(Cone::at_apex(
+            upright(x, lit(-1.0)),
+            ConeSlope::fixture_half_angle(T::pi() / lit(6.0)),
+        ));
         match what {
             "links" => (bend(), ring(one + x)),
             "rings crossing" => (bend(), ring(lit::<T>(1.95) + x)),
@@ -357,7 +357,7 @@ fn a_clear_gap_is_no_touch_whatever_the_pair() {
             "a cone's apex on the ring" => {
                 let (frame, slope) = (upright(one, lit(0.25)), T::pi() / lit(6.0));
                 let slope = ConeSlope::fixture_half_angle(slope);
-                (Surface::Cone { frame, slope }, bend())
+                (Surface::Cone(Cone::at_apex(frame, slope)), bend())
             }
             "a cone off the axis" => (cone, bend()),
             _ => panic!("no pair {what}"),

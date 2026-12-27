@@ -18,10 +18,8 @@ use geom_brep::curve_pair::{Hit, InOnePlane, Meeting, SpanEnd};
 use geom_core::{Arc2, Band, Decide, Interval, Point2, Sym, Tol};
 use test_utils::fuzz;
 
-pub(crate) use reads::Lane;
-use reads::{
-    Difference, Known, Shows, hold, in_session, judge_pair, names_every_test, one_more, still_there,
-};
+use reads::{Difference, Known, Shows, hold, judge_pair, names_every_test, one_more, still_there};
+pub(crate) use reads::{Lane, in_session};
 
 use crate::Segment;
 use crate::seg::{Consistency, Seg, SharedEnds, build_seg};
