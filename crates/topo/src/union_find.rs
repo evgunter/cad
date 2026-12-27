@@ -25,7 +25,7 @@ impl<K: Ord + Copy> Roots<K> {
     }
 
     /// Joins the classes of `a` and `b`; `false` where they were one.
-    pub(crate) fn union(&mut self, a: K, b: K) -> bool {
+    pub(crate) fn join(&mut self, a: K, b: K) -> bool {
         let (ra, rb) = (self.find(a), self.find(b));
         if ra != rb {
             self.0.insert(ra.max(rb), ra.min(rb));

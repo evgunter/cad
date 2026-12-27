@@ -28,10 +28,11 @@ use geom_core::{Band, Decide};
 use slotmap::SecondaryMap;
 
 use super::rules;
-use super::{PlaneSide, SectorReading, SplitPlane, SplitReduceError};
+use super::{SectorReading, SplitPlane, SplitReduceError};
+use crate::PlaneSide;
 use crate::body::Body;
 use crate::entity::{HalfEdgeKey, VertexKey};
-use crate::plane_side_of::{EntryFault, bound_reading};
+use crate::plane_side::{EntryFault, bound_reading};
 use crate::sector_face::{SectorCarrier, SectorFaceError};
 use crate::sector_shape::SlitTips;
 use crate::star::{Around, Datum, Star, StarFault};
@@ -156,7 +157,7 @@ pub struct BoundClass {
 }
 
 /// Builds and fully classifies ON vertex `vertex`'s neighbourhood: its
-/// star against the plane, each bound's side ([`crate::plane_side_of::bound_side`]), then rule
+/// star against the plane, each bound's side ([`crate::plane_side::bound_side`]), then rule
 /// (a) and rule (b) ([`rules`]). Public so tests and the joining step
 /// can inspect classification independently of insertion.
 ///
@@ -264,7 +265,7 @@ mod tests {
             (normal.vec(), PlaneSide::Below),
             (-normal.vec(), PlaneSide::Above),
         ] {
-            let side = bound_side(
+            let side = crate::plane_side::bound_side(
                 &body,
                 &star.bounds[k],
                 geom_brep::ReferenceNormal::of_split_plane(n),

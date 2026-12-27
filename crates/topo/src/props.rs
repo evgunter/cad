@@ -6791,7 +6791,7 @@ fn joined_faces<T: Decide>(
                 .and_then(|m| body.face_of_half_edge(m))
                 .and_then(|mate| index.get(&mate))
             {
-                roots.union(i, j);
+                roots.join(i, j);
             }
         }
     }

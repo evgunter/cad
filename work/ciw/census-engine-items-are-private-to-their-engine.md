@@ -160,6 +160,6 @@ Cluster 2's readings of two faces at rest are at the crate root
 The grafts and the void insert are the root's (`graft.rs`, `voids.rs`), with the
 union-find the Boolean joins keys through (`union_find.rs`), the zip's fusion
 order (`fuse.rs`) and the side of a plane a bound leaves into
-(`plane_side_of.rs`) (2026-12-27). `graft.rs` and `voids.rs` cite this row at
+(`plane_side.rs`, with `PlaneSide` itself) (2026-12-27). `graft.rs` and `voids.rs` cite this row at
 each `BooleanError`: a graft refuses in the Boolean's type, which is public. The
 markers go with `engine-leaves.sh`.

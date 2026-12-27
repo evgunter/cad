@@ -177,7 +177,7 @@ pub(super) fn point_classes<T: geom_core::Real>(
     for (&a, bs) in vmap {
         let ka = key(a)?;
         for &b in bs {
-            roots.union(ka, key(b)?);
+            roots.join(ka, key(b)?);
         }
     }
     Ok(classes(&roots).into_values().collect())
@@ -432,7 +432,7 @@ pub(super) fn split_cones<T: Decide + crate::props::AtRestPolicy>(
         .collect::<Result<_, BooleanError>>()?;
     let mut roots = Roots::new();
     for &(a, b) in &fused {
-        if !roots.union(a, b) {
+        if !roots.join(a, b) {
             return Err(corr("a cone the seams meet twice fuses a vertex to itself"));
         }
     }
@@ -674,7 +674,7 @@ fn repair<T: Decide>(
                 "a split section edge pairs with one off the section faces",
             ));
         }
-        roots.union(fa, fb);
+        roots.join(fa, fb);
         a_face_of.push(fa);
     }
     let mut seams = Vec::new();

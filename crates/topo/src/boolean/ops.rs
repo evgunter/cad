@@ -6436,7 +6436,7 @@ fn record_classes<T: Decide>(
                 },
             });
         }
-        roots.union(ka, kb);
+        roots.join(ka, kb);
     }
     #[cfg_attr(not(feature = "sweep-testing"), allow(unused_mut))]
     let mut classes = super::zip::classes(&roots);
@@ -11156,7 +11156,8 @@ mod tests {
     #[test]
     fn a_cycle_refuses_at_append_in_both_chases_and_each_ends() {
         use super::{BooleanNaming, Descendants, KeyView, SettleError, output_substitutions};
-        use crate::boolean::{Cell, EdgeJoin};
+        use crate::EdgeJoin;
+        use crate::boolean::Cell;
         use crate::entity::{EdgeKey, FaceKey, VertexKey};
         use crate::lineage::{LineageRows, RowDefect};
         let key = |n: u64| slotmap::KeyData::from_ffi((1u64 << 32) | n);
@@ -12719,14 +12720,7 @@ mod tests {
     /// boolean's own description pass raises for it.
     #[test]
     fn a_kept_boundary_refusal_comes_back_as_the_booleans_own() {
-        #[cfg(test)]
-        use crate::describe::{
-            SeamReading, SeamRefusal, must_carry_reading, of_attachment, unread_kind,
-        };
-        use crate::describe::{boundary_edges, describe_edges};
-        use crate::merge_faces::DescribeRefusal;
-        #[cfg(test)]
-        use crate::merge_faces::EdgeDescribeFailure;
+        use crate::merge_faces::{DescribeRefusal, EdgeDescribeFailure};
         use geom_brep::{MustCarryEscalation, MustCarryRung};
         let (kept, strut) = (
             crate::entity::FaceKey::default(),

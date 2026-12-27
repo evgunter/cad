@@ -2011,7 +2011,7 @@ pub(super) fn ring_groups<T: Decide>(
             let at =
                 super::one_vertex_at(super::BooleanOpsRead::OneVertex, a.point, b.point, band)?;
             if let Some(margin) = at
-                && roots.union(i, j)
+                && roots.join(i, j)
             {
                 ties.push((i, j, margin));
             }
