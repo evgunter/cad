@@ -445,3 +445,33 @@ fn area(p: &[(S, S)]) -> S {
     }
     a * lit(0.5)
 }
+
+/// Claim 7, authored: the area of an outline of `n` arcs, the `k`th of
+/// bulge `b·cₖ` on its own chord, less a target: one margin of a document
+/// with one moving bulge, decided through the whole ask.
+#[test]
+#[ignore = "an instrument: LOOP_N picks the arcs"]
+fn price_an_outline_of_arcs() {
+    let n: usize = std::env::var("LOOP_N").unwrap().parse().unwrap();
+    let t = std::time::Instant::now();
+    let build_at = |b: S| {
+        let mut sum = lit(0.0);
+        for k in 0..n {
+            let bk = b * lit(1.0 + 0.0625 * k as f64);
+            let theta = lit(4.0) * bk.atan();
+            let chord = 1.0 + 0.125 * k as f64;
+            // r = c·(1 + b²)/(4·b); the segment's area is r²(θ − sin θ)/2.
+            let r = lit(chord) * (lit(1.0) + bk * bk) / (lit(4.0) * bk);
+            sum = sum + r * r * (theta - theta.sin()) * lit(0.5);
+        }
+        sum
+    };
+    let build = || build_at(over("rx", 0.39, 0.41));
+    // A target inside the margin's range, whose ends the first two methods
+    // cannot place: the margin at the box's middle.
+    let mid = with_session_rules(budget(), SymRules::shipped(), || build_at(over("rx", 0.4, 0.4)).own_number()).0.lo();
+    let ((r, c), sym) = with_session_rules(budget(), SymRules::shipped(), || {
+        (sign(build() - lit(mid)), read_counts().unwrap())
+    });
+    eprintln!("ARCS n {n} mut {}: {r:?} in {:.3}s; early receipts {:?}; {c:?} {sym:?}", crate::sym::early_probe::mutant(), t.elapsed().as_secs_f64(), crate::sym::early_probe::take());
+}
