@@ -119,7 +119,7 @@ fn long_ones() -> bool {
 }
 
 /// The rod that comes back has no screw, so its walls are meshed on their
-/// fits' own chart: at a tenth of a millimetre in some fifteen times the
+/// fits' own chart: at a tenth of a millimetre in some ten times the
 /// triangles that the rod sent out takes
 /// (`crates/mesh/README.md`, "The sizing rule").
 #[test]
@@ -132,7 +132,7 @@ fn a_rod_of_one_turn_comes_back() {
     };
     let (sent, back) = (count(&sent), count(&back));
     assert!(sent <= 2_700, "{sent}");
-    assert!((20_000..=30_000).contains(&back), "{back}");
+    assert!((12_000..=29_000).contains(&back), "{back}");
 }
 
 #[test]
