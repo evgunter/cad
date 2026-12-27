@@ -200,3 +200,148 @@ fn a_conics_run_over_a_box_answers_for_every_member() {
     println!("{answered} answered");
     assert!(answered > 0);
 }
+
+type Boxed = geom_core::Sym<Interval>;
+
+/// `read`, of a length `p` about 0.3, `w` either way.
+fn over<R>(w: f64, read: impl FnOnce(Boxed) -> R) -> R {
+    let budget = geom_core::SymBudget {
+        max_terms: 4096,
+        max_degree: 128,
+    };
+    let (lo, hi) = (0.3 - w, 0.3 + w);
+    let about = || {
+        let symbol = geom_core::ParamSymbol::new(test_utils::symbol_id("p"));
+        read(Boxed::param_over(
+            symbol,
+            Interval::from_bounds(lo, hi),
+            lo,
+            hi,
+        ))
+    };
+    geom_core::sym::with_session_rules(budget, geom_core::SymRules::shipped(), about).0
+}
+
+/// **A zero by form is still one, at every width of the box**: a run of a conic
+/// in the plane that moves with it stays, and so does one of no length whose end
+/// the plane is set through. A run on to the conic's other
+/// crossing of that plane, both its ends on it by form, leaves. The walk of the
+/// pieces says the same of the last two, and spends its budget on the first.
+///
+/// Mutant: the run not read as one piece first, red at the run of no length from
+/// ±1e-3 on: its zero is lost in the choice between the crest and the end.
+#[test]
+fn a_run_on_a_moving_plane_reads_as_on_a_still_one() {
+    let up = |z: Boxed| Point3::new(Boxed::zero(), Boxed::zero(), z);
+    for w in [1e-6, 1e-3, 1e-2] {
+        for b in [1.0, 0.6] {
+            let both =
+                |centre: Point3<Boxed>, axis: Vec3<Boxed>, height: Boxed, run: (Boxed, Boxed)| {
+                    let frame = geom::Frame::new(centre, axis, Vec3::unit_x());
+                    let semi = [1.0, b].map(|x| Size::fixture(Boxed::from_f64(x)));
+                    let c = Curve3::Ellipse(geom::Ellipse::new(frame, semi[0], semi[1]));
+                    let dist = |q: Point3<Boxed>| {
+                        Some(((q - up(height)).dot(Vec3::unit_z()), Vec3::unit_z()))
+                    };
+                    let semi = c.conic().unwrap().semi_diameters();
+                    [
+                        at_the_crests(dist, &c, semi, run, band()),
+                        walk_pieces(dist, MedialDistance::Unbounded, &c, run, 64, band()),
+                    ]
+                };
+            let still = Boxed::from_f64;
+            let level = over(w, |p| {
+                both(up(p), Vec3::unit_z(), p, (still(0.2), still(2.9)))
+            });
+            assert_eq!(
+                level,
+                [Between::Stays, Between::Undecided(None)],
+                "in the plane, ±{w}"
+            );
+            // The conic stands on its side, its point at `θ` `b·sin θ` high.
+            let side = || Vec3::unit_y() * still(-1.0);
+            let point = over(w, |p| {
+                both(up(still(0.0)), side(), p.sin() * still(b), (p, p))
+            });
+            assert_eq!(point, [Between::Stays; 2], "at its end, ±{w}");
+            let across = over(w, |p| {
+                both(
+                    up(still(0.0)),
+                    side(),
+                    p.sin() * still(b),
+                    (p, Boxed::pi() - p),
+                )
+            });
+            assert_eq!(
+                across,
+                [Between::Leaves; 2],
+                "from crossing to crossing, ±{w}"
+            );
+        }
+    }
+}
+
+/// **A box that holds the parallel pose reads as any other.** The plane is
+/// level with the conic at one member and tilted either way at the rest, so the
+/// crest has no one direction, and none is asked for. Set within the zero it
+/// stays. Set past the band the whole turn leaves at every member, and is read so
+/// where the tilt is as small and in the box to either side of the pose; over a
+/// wide one about it the crest's place is open, and the run may be too.
+///
+/// Mutant: the crest never taken for the run's, red.
+#[test]
+fn a_box_about_the_parallel_pose_reads_as_its_members_do() {
+    let (zero, escalate) = (band().zero(), band().escalate());
+    let tilted = |b: f64, (rest, tilt): (f64, f64), height: f64, run: (f64, f64)| {
+        over(1e-3, |p| {
+            // `rest` at the box's middle, `tilt` more and less at its ends.
+            let by =
+                (p - Boxed::from_f64(0.3)) * Boxed::from_f64(tilt * 1e3) + Boxed::from_f64(rest);
+            let n = Vec3::new(by, by * Boxed::from_f64(0.5), Boxed::one());
+            let dist = |q: Point3<Boxed>| {
+                Some(((q - Point3::origin()).dot(n) + Boxed::from_f64(height), n))
+            };
+            let semi = [1.0, b].map(|x| Size::fixture(Boxed::from_f64(x)));
+            let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+            let c = Curve3::Ellipse(geom::Ellipse::new(frame, semi[0], semi[1]));
+            let semi = c.conic().unwrap().semi_diameters();
+            let run = (Boxed::from_f64(run.0), Boxed::from_f64(run.1));
+            at_the_crests(dist, &c, semi, run, band())
+        })
+    };
+    let read = |b: f64, tilt: f64, height: f64, run| tilted(b, (0.0, tilt), height, run);
+    let beside =
+        |b: f64, tilt: f64, height: f64, run| tilted(b, (0.75 * tilt, 0.25 * tilt), height, run);
+    let turn = (0.4, 0.4 + core::f64::consts::TAU);
+    for b in [1.0, 0.3] {
+        for run in [turn, (0.4, 0.5), (2.0, 5.5)] {
+            assert_eq!(
+                read(b, 0.2 * zero, 0.0, run),
+                Between::Stays,
+                "{b}, {run:?}"
+            );
+            // Members stay and members leave: neither.
+            let neither = read(b, 1e-3, 0.0, run);
+            assert!(
+                matches!(neither, Between::Undecided(Some(_))),
+                "{b}, {run:?}: {neither:?}"
+            );
+        }
+        for height in [-2.0 * escalate, 2.0 * escalate] {
+            assert_eq!(
+                read(b, 0.2 * zero, height, turn),
+                Between::Leaves,
+                "{b}, {height}"
+            );
+            for tilt in [1e-6, 1e-3, 0.1] {
+                let wide = read(b, tilt, height, turn);
+                assert_ne!(wide, Between::Stays, "{b}, {tilt}, {height}");
+                // Either half of the box past its middle has its crest one way.
+                for side in [-1.0, 1.0] {
+                    let half = beside(b, side * tilt, height, turn);
+                    assert_eq!(half, Between::Leaves, "{b}, {side}, {tilt}, {height}");
+                }
+            }
+        }
+    }
+}

@@ -1218,10 +1218,14 @@ fn ends_then<T: Decide>(
 /// ([`Real::select_le_zero`](geom_core::Real::select_le_zero)): over a box that
 /// leaves it open the distance is the hull of both.
 ///
-/// The middle is read first (`EndRunRead::At`), then the greatest and the least:
-/// - any of them decided off makes the run off;
-/// - the greatest and the least within the zero hold the whole run there;
-/// - else it is undecided, with the first of them in the gap.
+/// **The run is read as one piece first** ([`Pieces::read`]), and what that
+/// says stands. A run of next to no length is held to the plane by it, where a
+/// zero by form would be lost in the choice above. Of any other the greatest and
+/// the least are read (`EndRunRead::At`):
+/// - either decided off makes the run off;
+/// - both within the zero hold the whole run there;
+/// - else it is undecided, with the first reading in the gap, the middle's
+///   before theirs.
 pub(super) fn at_the_crests<T: Decide>(
     dist: impl Fn(Point3<T>) -> Option<(T, Vec3<T>)>,
     carrier: &geom::Curve3<T>,
@@ -1229,15 +1233,20 @@ pub(super) fn at_the_crests<T: Decide>(
     run: (T, T),
     band: Band,
 ) -> Between {
+    let middle = match Pieces::over(&dist, MedialDistance::Unbounded, carrier, run, band).read(run)
+    {
+        Piece::Off => return Between::Leaves,
+        Piece::Unread => return Between::Undecided(None),
+        Piece::Settled(gap) => {
+            return gap.map_or(Between::Stays, |gap| Between::Undecided(Some(gap)));
+        }
+        Piece::Open(gap) => gap,
+    };
     let mid = geom::mid_param(run.0, run.1);
     let Some((at, normal)) = dist(carrier.eval(mid)) else {
         return Between::Undecided(None);
     };
     let off = |read: &Result<Sign, _>| matches!(read, Ok(Sign::Positive | Sign::Negative));
-    let middle = run_point(at, band);
-    if off(&middle) {
-        return Between::Leaves;
-    }
     let (along_u, along_v) = (semi.0.dot(normal), semi.1.dot(normal));
     let swing = (along_u.powi(2) + along_v.powi(2)).sqrt();
     let (sin, cos) = mid.sin_cos();
@@ -1245,22 +1254,25 @@ pub(super) fn at_the_crests<T: Decide>(
     let rate = (along_v * cos - along_u * sin).abs();
     let half = ((run.1 - run.0) * T::from_f64(0.5)).min(T::pi());
     let (sin_half, cos_half) = half.sin_cos();
-    // The greatest of a wave standing at `here` at the middle, over the wave there.
-    let rise = |here: T| {
-        let at_the_end = here * cos_half + rate * sin_half;
-        (swing * cos_half - here).select_le_zero(swing, at_the_end) - here
+    // The greatest of a distance that is `at` at the middle, its wave `here`
+    // there, each spelling as its rise from the middle.
+    let greatest = |at: T, here: T| {
+        let crest = at + (swing - here);
+        let end = at + here * (cos_half - T::one()) + rate * sin_half;
+        (swing * cos_half - here).select_le_zero(crest, end)
     };
-    let greatest = run_point(at + rise(wave), band);
-    if off(&greatest) {
+    let none = T::zero();
+    let highest = run_point(greatest(at, wave), band);
+    if off(&highest) {
         return Between::Leaves;
     }
-    let least = run_point(at - rise(T::zero() - wave), band);
-    if off(&least) {
+    let lowest = run_point(none - greatest(none - at, none - wave), band);
+    if off(&lowest) {
         return Between::Leaves;
     }
-    match greatest.and(least) {
+    match highest.and(lowest) {
         Ok(_) => Between::Stays,
-        Err(diag) => Between::Undecided(Some(middle.err().unwrap_or(diag))),
+        Err(diag) => Between::Undecided(Some(middle.unwrap_or(diag))),
     }
 }
 
@@ -1280,6 +1292,76 @@ fn along<T: Decide>(
             at_the_crests(dist, carrier, conic.semi_diameters(), run, band)
         }
         _ => walk_pieces(dist, rho, carrier, run, most, band),
+    }
+}
+
+/// What one piece of a run reads ([`Pieces::read`]).
+enum Piece {
+    /// Its middle has no distance.
+    Unread,
+    /// Its middle is decided off.
+    Off,
+    /// No point of it is decided off: all within the zero, or, with a
+    /// middle in the gap, all within the escalation width.
+    Settled(Option<geom_core::Indeterminate>),
+    /// Neither, with its middle's reading where that is in the gap.
+    Open(Option<geom_core::Indeterminate>),
+}
+
+/// What the pieces of one run share ([`walk_pieces`] has the reading).
+struct Pieces<'a, T: Real, D> {
+    dist: D,
+    rho: MedialDistance<T>,
+    carrier: &'a geom::Curve3<T>,
+    speed: geom_core::SupSpeed<T>,
+    bend: T,
+    /// The band's zero over its escalation: a bound so scaled is within the
+    /// zero where the bound is within the escalation.
+    to_zero: T,
+    band: Band,
+}
+
+impl<'a, T: Decide, D: Fn(Point3<T>) -> Option<(T, Vec3<T>)>> Pieces<'a, T, D> {
+    fn over(
+        dist: D,
+        rho: MedialDistance<T>,
+        carrier: &'a geom::Curve3<T>,
+        run: (T, T),
+        band: Band,
+    ) -> Self {
+        Self {
+            dist,
+            rho,
+            carrier,
+            speed: geom::carrier_speed::speed_sup_between(carrier, run.0, run.1),
+            bend: geom::carrier_speed::curvature_hi_over(carrier, run),
+            to_zero: band.zero_width().at::<T>() / band.escalate_width().at::<T>(),
+            band,
+        }
+    }
+
+    fn read(&self, (a, b): (T, T)) -> Piece {
+        let (band, mid) = (self.band, geom::mid_param(a, b));
+        let Some((at, normal)) = (self.dist)(self.carrier.eval(mid)) else {
+            return Piece::Unread;
+        };
+        let gap = match run_point(at, band) {
+            Ok(Sign::Positive | Sign::Negative) => return Piece::Off,
+            Err(diag) => Some(diag),
+            Ok(Sign::Zero) => None,
+        };
+        let ell = geom_core::bisect::reach(self.speed, (a, b));
+        let velocity = self.carrier.deriv(mid);
+        let bound = run_piece_bound(self.rho, self.bend, (at, normal), velocity, ell, band);
+        let settles = match gap {
+            None => run_piece_within(bound, band),
+            Some(_) => run_piece_within(bound * self.to_zero, band),
+        };
+        if settles {
+            Piece::Settled(gap)
+        } else {
+            Piece::Open(gap)
+        }
     }
 }
 
@@ -1323,11 +1405,7 @@ pub(super) fn walk_pieces<T: Decide>(
     most: usize,
     band: Band,
 ) -> Between {
-    let speed = geom::carrier_speed::speed_sup_between(carrier, run.0, run.1);
-    let bend = geom::carrier_speed::curvature_hi_over(carrier, run);
-    // The bound scaled so the band's escalation stands at its zero: a
-    // scaled bound within the zero is one within the escalation.
-    let to_zero = band.zero_width().at::<T>() / band.escalate_width().at::<T>();
+    let pieces = Pieces::over(dist, rho, carrier, run, band);
     let mut budget = Budget::new(most);
     let mut level = vec![run];
     let mut widest_gap = None;
@@ -1341,24 +1419,15 @@ pub(super) fn walk_pieces<T: Decide>(
         let mut next = Vec::with_capacity(2 * level.len());
         let mut level_gap = None;
         let walk = bisect_within(level, &mut budget, |(a, b): (T, T)| {
-            let mid = geom::mid_param(a, b);
-            let Some((at, normal)) = dist(carrier.eval(mid)) else {
-                return Step::Stop(Between::Undecided(None));
-            };
-            let gap = match run_point(at, band) {
-                Ok(Sign::Positive | Sign::Negative) => return Step::Stop(Between::Leaves),
-                Err(diag) => Some(diag),
-                Ok(Sign::Zero) => None,
-            };
-            level_gap = level_gap.or(gap);
-            let ell = geom_core::bisect::reach(speed, (a, b));
-            let bound = run_piece_bound(rho, bend, (at, normal), carrier.deriv(mid), ell, band);
-            let settles = match gap {
-                None => run_piece_within(bound, band),
-                Some(_) => run_piece_within(bound * to_zero, band),
-            };
-            if !settles {
-                next.extend([(a, mid), (mid, b)]);
+            match pieces.read((a, b)) {
+                Piece::Unread => return Step::Stop(Between::Undecided(None)),
+                Piece::Off => return Step::Stop(Between::Leaves),
+                Piece::Settled(gap) => level_gap = level_gap.or(gap),
+                Piece::Open(gap) => {
+                    level_gap = level_gap.or(gap);
+                    let mid = geom::mid_param(a, b);
+                    next.extend([(a, mid), (mid, b)]);
+                }
             }
             Step::Settled
         });
