@@ -549,7 +549,8 @@ pub struct NoSuchFamily {
 #[derive(Clone, Debug)]
 pub enum FamilyRefusal {
     /// The surface kind has no such family, or none built on it (a
-    /// spheroid's parallels and meridians) ([`NoSuchFamily`]).
+    /// spheroid's parallels and meridians, an elliptic cylinder's rulings
+    /// and sections) ([`NoSuchFamily`]).
     NoSuchFamily(NoSuchFamily),
     /// The circle through the point is decided a point: the point stands
     /// on the circle's axis (a cone's apex, a sphere's pole on its own
@@ -1259,8 +1260,8 @@ impl<T: Decide> SurfaceCurve<T> {
             ChartArm::Cone(_) => Section::Nappe {
                 toward: -axis * side,
             },
-            ChartArm::Spheroid { .. } => {
-                unreachable!("no family of curves is built on a spheroid")
+            ChartArm::EllipticCylinder { .. } | ChartArm::Spheroid { .. } => {
+                unreachable!("no family of curves is built on a stretched quadric")
             }
             ChartArm::Cylinder { .. } | ChartArm::Sphere { .. } | ChartArm::Plane => Section::Whole,
         };
@@ -1356,8 +1357,8 @@ impl<T: Decide> SurfaceCurve<T> {
                 }
             }
             ChartArm::Plane => unreachable!("no surface curve is built on a plane"),
-            ChartArm::Spheroid { .. } => {
-                unreachable!("no family of curves is built on a spheroid")
+            ChartArm::EllipticCylinder { .. } | ChartArm::Spheroid { .. } => {
+                unreachable!("no family of curves is built on a stretched quadric")
             }
         };
         let tube = matches!(section, Section::TubeSide { .. });

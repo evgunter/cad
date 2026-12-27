@@ -101,13 +101,16 @@ fn simply_connected<T: geom_core::Decide>(surface: &Surface<T>, band: Band) -> b
 }
 
 /// Whether `surface`'s chart has no singular point by its kind: a plane, a
-/// cylinder, or a ring torus, whose two radii are decided apart. A whole
+/// cylinder of either kind, or a ring torus, whose two radii are decided apart. A whole
 /// run loses its dangling edges here alone
 /// (`work/borders/a-union-of-two-cone-collars-and-a-post-depends-on-member-order.md`
 /// is the cone's).
 fn regular<T: geom_core::Real>(surface: &Surface<T>) -> bool {
     match surface {
-        Surface::Plane { .. } | Surface::Cylinder { .. } | Surface::Torus { .. } => true,
+        Surface::Plane { .. }
+        | Surface::Cylinder { .. }
+        | Surface::EllipticCylinder { .. }
+        | Surface::Torus { .. } => true,
         Surface::Cone(_)
         | Surface::Sphere { .. }
         | Surface::Spheroid { .. }

@@ -178,6 +178,7 @@ impl<T: Real> Reversal<T> {
             Surface::Cylinder { .. }
             | Surface::Cone(_)
             | Surface::Sphere { .. }
+            | Surface::EllipticCylinder { .. }
             | Surface::Spheroid { .. }
             | Surface::Torus { .. }
             | Surface::Spindle { .. }

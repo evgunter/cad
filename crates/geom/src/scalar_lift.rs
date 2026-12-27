@@ -273,6 +273,10 @@ impl<T: Real> Surface<T> {
                 frame: frame_of(frame),
                 radius: radius.lifted(w),
             },
+            Surface::EllipticCylinder { frame, section } => Surface::EllipticCylinder {
+                frame: frame_of(frame),
+                section: section.lifted(w),
+            },
             Surface::Spheroid { frame, radii } => Surface::Spheroid {
                 frame: frame_of(frame),
                 radii: radii.lifted(w),

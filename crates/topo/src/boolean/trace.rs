@@ -805,7 +805,8 @@ pub fn plane_misses<T: Decide>(
             (T::zero() - hi).max(lo)
         }
         Surface::Cone(_) => return Ok(false),
-        Surface::Spheroid { .. }
+        Surface::EllipticCylinder { .. }
+        | Surface::Spheroid { .. }
         | Surface::Spindle { .. }
         | Surface::Nurbs(_)
         | Surface::Approx(_) => {

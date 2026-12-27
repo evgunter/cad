@@ -293,6 +293,10 @@ pub enum OffsetError<T: geom_core::Real> {
     /// surface at a constant distance from a spheroid is no spheroid, so
     /// it is a fitted offset's, as a spline's is.
     Spheroid,
+    /// The operand is an elliptic cylinder, whose offset has no lane yet:
+    /// the curve at a constant distance from an ellipse is no ellipse, so
+    /// it is a fitted offset's.
+    EllipticCylinder,
     /// A refusal predicate escalated: the margin landed in the
     /// ambiguity band or was poisoned (escalate-never-guess, D4 ¶3).
     Escalated {
@@ -346,6 +350,10 @@ impl<T: geom_core::Real> core::fmt::Display for OffsetError<T> {
             Self::Spheroid => write!(
                 f,
                 "the surface is a spheroid, whose offset is not built. {NOT_YET_ENDING}"
+            ),
+            Self::EllipticCylinder => write!(
+                f,
+                "the surface is an elliptic cylinder, whose offset is not built. {NOT_YET_ENDING}"
             ),
             Self::Escalated { source } => source
                 .undecided(
@@ -455,7 +463,8 @@ pub fn offset_surface<T: geom_core::Decide>(
                 ring,
             })
         }
-        Surface::Spheroid { .. }
+        Surface::EllipticCylinder { .. }
+        | Surface::Spheroid { .. }
         | Surface::Spindle { .. }
         | Surface::Nurbs(_)
         | Surface::Approx(_) => Err(kind_refusal(surface)),
@@ -469,6 +478,7 @@ pub fn offset_surface<T: geom_core::Decide>(
 /// On a kind it mints.
 fn kind_refusal<T: geom_core::Real>(surface: &Surface<T>) -> OffsetError<T> {
     match surface {
+        Surface::EllipticCylinder { .. } => OffsetError::EllipticCylinder,
         Surface::Spheroid { .. } => OffsetError::Spheroid,
         Surface::Spindle { .. } => OffsetError::SpindleSheet,
         Surface::Nurbs(_) => OffsetError::NotClosedUnderOffset,
@@ -514,7 +524,8 @@ fn kind_refusal<T: geom_core::Real>(surface: &Surface<T>) -> OffsetError<T> {
 /// [`OffsetError::ApproxNesting`] for a fitted offset,
 /// [`OffsetError::ScrewWall`] for a screw's wall,
 /// [`OffsetError::SpindleSheet`] for a spindle sheet,
-/// [`OffsetError::Spheroid`] for a spheroid. No `d` mints anything from
+/// [`OffsetError::Spheroid`] for a spheroid,
+/// [`OffsetError::EllipticCylinder`] for an elliptic cylinder. No `d` mints anything from
 /// any of them, so there is none to answer.
 /// [`OffsetDistanceError::KindsDiffer`] when `onto` is an analytic kind
 /// other than `from`'s: the mint never changes kind, so the two are not
@@ -558,7 +569,8 @@ pub fn offset_distance<T: geom_core::Real>(
             Ok((cone.apex() - onto.apex()).dot(cone.axis()) * cone.slope().sin())
         }
         (
-            Surface::Spheroid { .. }
+            Surface::EllipticCylinder { .. }
+            | Surface::Spheroid { .. }
             | Surface::Spindle { .. }
             | Surface::Nurbs(_)
             | Surface::Approx(_),
