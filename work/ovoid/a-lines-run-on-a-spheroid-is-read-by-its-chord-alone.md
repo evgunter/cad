@@ -29,7 +29,7 @@ A spheroid is convex, so a line's signed distance from it is convex along
 the line, which is what `ConvexLine` rests on: greatest at an end of the
 run, least at one point. The distance itself is a quartic's root, but the
 run needs only a bound on each side, and both are written:
-`geom_brep::spheroid_distance_above` shows a point on, and
+`geom::cover::to_spheroid` shows a point on, and
 `geom::cover::off_spheroid` shows one off. The two part by a thirtieth of
 the distance near the surface. A curved span's run has no such form, and is
 `a-plane-cut-aslant-on-a-spheroid-builds-with-its-ellipse-rim`'s.

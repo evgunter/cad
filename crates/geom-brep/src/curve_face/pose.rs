@@ -2162,7 +2162,7 @@ pub(super) fn line_sphere_read<T: Decide>(
 ///
 /// What it does not show is how far off a line outside is at most, which a
 /// touch needs: that is the vertex's distance, read from above
-/// ([`crate::spheroid_distance_above`], `EdgeFacePose::SpheroidGraze`).
+/// ([`geom::cover::to_spheroid`], `EdgeFacePose::SpheroidGraze`).
 pub(super) fn line_spheroid_read<T: Decide>(
     line: geom::Line<T>,
     (frame, radii): (geom::Frame<T>, geom::SpheroidRadii<T>),
@@ -2178,7 +2178,7 @@ pub(super) fn line_spheroid_read<T: Decide>(
     // Half the spheroid's chord through its centre along the line.
     let scale = onto.radius() * line.dir.get().norm() / a.sqrt();
     let on = |at, depth| {
-        let above = crate::spheroid_distance_above(frame, radii, line.at(at));
+        let above = geom::cover::to_spheroid(frame, radii, line.at(at));
         match decide(EdgeFacePose::SpheroidGraze, Margin::of(above), band) {
             Ok(Sign::Zero) => Ok(()),
             Ok(Sign::Positive | Sign::Negative) => Err(zero_band(
