@@ -700,8 +700,11 @@ mod tests {
     }
 
     /// What the door refuses of `extent`, by which stored point.
-    fn past(extent: geom::StoredExtent<f64>) -> Option<geom::StoredPoint> {
-        stored_past_reach(extent, band()).map(|p| p.what)
+    fn past<T: Decide>(extent: geom::StoredExtent<T>) -> Option<geom::StoredPoint> {
+        stored_past_reach(extent, band()).map(|p| match p.what {
+            Kept::Extent(what) => what,
+            what @ (Kept::Radius | Kept::SemiAxis) => panic!("an extent, not {what:?}"),
+        })
     }
 
     /// **Every carrier kind's stored extent is asked against the scaled
@@ -1494,7 +1497,7 @@ mod tests {
         let lifted: geom::Surface<geom_core::Interval> =
             sphere.fixture_at(geom_core::lift::Stated(wide));
         assert_eq!(
-            stored_past_reach(lifted.stored_extent(), band()).map(|p| p.what),
+            past(lifted.stored_extent()),
             Some(geom::StoredPoint::Centre),
             "a radius enclosing the bound ±2 band widths"
         );
@@ -1519,8 +1522,8 @@ mod tests {
         };
         let refused = |stored: &dyn Fn(Band) -> Option<PastReach>, want: f64| {
             let past = stored(band()).unwrap();
-            let named = past.admitted_from;
-            let printed = past.eps_named().parse().unwrap();
+            let named = past.admitted_from.unwrap();
+            let printed = PastReach::eps_named(named).parse().unwrap();
             assert_eq!(stored(at(printed)), None, "admitted at {printed:e}");
             assert!(
                 stored(at(0.9 * named)).is_some(),
@@ -1556,10 +1559,8 @@ mod tests {
         let text = format!("{p}. {STORED_REACH_RECOURSE}");
         assert!(text.contains("a centre"), "{text}");
         assert!(text.contains("a limit of the kernel"), "{text}");
-        assert!(
-            text.contains(&format!("eps = {} would", p.eps_named())),
-            "{text}"
-        );
+        let named = PastReach::eps_named(p.admitted_from.unwrap());
+        assert!(text.contains(&format!("eps = {named} would")), "{text}");
         let lever = text.find("nearer the origin").unwrap();
         let loosen = text.find("loosen the tolerance").unwrap();
         assert!(lever < loosen, "the geometry's lever first: {text}");
@@ -1624,7 +1625,7 @@ mod tests {
                     got,
                     Err(CertifyError::PastRoundingReach {
                         past: PastReach {
-                            what: geom::StoredPoint::Centre,
+                            what: Kept::Extent(geom::StoredPoint::Centre),
                             ..
                         }
                     })
