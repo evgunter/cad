@@ -23,6 +23,9 @@ fn bracket((lo, hi): (f64, f64)) -> Interval {
     Interval::from_bounds(lo, hi)
 }
 
+/// Points in a plane, or the ends of brackets.
+type Pairs<'a> = &'a [(f64, f64)];
+
 /// Every choice of one end of each bracket.
 fn corners(row: &[(f64, f64)]) -> Vec<Vec<f64>> {
     (0..1_usize << row.len())
@@ -67,7 +70,7 @@ fn quadratic() -> KnotVector {
 fn two_members_of_one_weight_row_stand_within_its_charge() {
     let polyline = KnotVector::clamped(vec![0.0, 0.0, 0.5, 1.0, 1.0], 1).unwrap();
     let spread = [(1.0, 1.01), (0.7, 0.705), (0.9, 0.92), (1.0, 1.01)];
-    let nets: [(_, &[(f64, f64)], &[(f64, f64)], f64); 2] = [
+    let nets: [(_, Pairs<'_>, Pairs<'_>, f64); 2] = [
         (
             quadratic(),
             &[(0.0, 0.0), (1.0, 0.5), (1.5, 2.0), (0.0, 3.0)],
