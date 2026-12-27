@@ -800,7 +800,7 @@ mod kernel {
     test_utils::f6_variants! {
         /// `ScrewSweepError`'s arms, for the `ScrewSweep/` rows.
         pub(super) const SCREW_SWEEP_ERROR: ScrewSweepError = [
-            Band, EmptyProfile, EllipseUnbuilt, NotCertifying, Axis, NoClimb, NoRise, MeetsAxis,
+            Band, EmptyProfile, EllipseUnbuilt, NotCertifying, Axis, NoClimb, NoRise, NoLength, MeetsAxis,
             OutlineOpen, DegenerateArc, Undecided, TurnsMeet, TurnsUndecided, TurnsFault, Wall,
             Turn, SeamStructure, NotFinished, Op,
         ];
@@ -2606,6 +2606,7 @@ fn screw_sweep() -> Vec<(String, NodeErrorKind)> {
         ),
         ("NoClimb", E::NoClimb),
         ("NoRise", E::NoRise),
+        ("NoLength", E::NoLength),
         ("MeetsAxis", E::MeetsAxis),
         ("OutlineOpen", E::OutlineOpen),
         ("DegenerateArc", E::DegenerateArc { segment: 1 }),
