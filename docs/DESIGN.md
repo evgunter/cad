@@ -1306,8 +1306,7 @@ a curve kind that exists. Hence the three less usual ones:
 - an **elliptic cylinder** is a cylinder whose section square to its
   rulings is an ellipse; an extrusion mints it from an ellipse arc, and
   from a circular arc swept along a direction that leans out of the
-  sketch's normal (*Not yet*:
-  `work/lathe/an-extrusion-along-a-tilted-direction-refuses.md`);
+  sketch's normal;
 - a **spindle sheet** is one sheet of a spindle or horn torus, the lemon
   or the apple, chosen by the sign of its major radius.
 
@@ -1552,9 +1551,7 @@ suits the slot. How variables are stored is
     author wrote ([recipe.forms]). Today each has one form: the depth is the signed
     distance between the end planes along the profile's normal, and the
     slant is two slides, how far the far end stands sideways along each of
-    the profile's axes, both `0` for a straight extrude (*Not yet*: a
-    slant over a profile that holds an arc,
-    `work/lathe/an-extrusion-along-a-tilted-direction-refuses.md`).
+    the profile's axes, both `0` for a straight extrude.
     Drawn on a `Frame` it may read traces in its plane ("Constructing a
     coincidence"). Drawn on a face's chart it may also hold that face's
     boundary loops as its own: such a loop stores names and no number, and

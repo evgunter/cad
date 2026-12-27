@@ -3575,6 +3575,10 @@ pub(crate) mod standing_tests {
             "a spline face whose measure takes too long; a lower degree avoids it",
         ),
         (
+            "ScrewWallHoled",
+            "a screw's wall with a window in it; a cut that runs out past an end avoids it",
+        ),
+        (
             "CensusUnsupported/ChartRegion/ArmUnbounded",
             "an unbounded arm the chart reads no region over",
         ),

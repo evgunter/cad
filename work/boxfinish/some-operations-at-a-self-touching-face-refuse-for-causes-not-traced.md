@@ -33,12 +33,30 @@ are runs between two vertices. The 199 are not traced: main's refusal
 said that no body holds the result, and at least the 214 show that it said so
 of too many.
 
-**Beside two edges that bend apart**, one of 126 drawn documents still builds
-its union with a face unnamed: the other solid's edge leaves along the same ray
-as the two (family `horn`, seed 51). Its other operations refuse
-`SelfTouchUnread` for that ray.
+**Beside two edges that bend apart** a union can still lose a name, where the
+other solid's edge leaves along the same ray as the two. Of 1,100 documents drawn
+there, 7 do (family `horn`, seeds 51 and 568; `along`, seeds 306, 735, 857, 960
+and 1394). Their other operations refuse `SelfTouchUnread` for that ray, but for
+`b − a`, which is right. The rows
+`a_boolean_where_a_face_touches_itself::what_meets_a_horns_own_ray_…` hold two of
+them as they are.
 
-**Done when** each of the four is traced, and is cured or has a row of its own.
+*The cause*, traced on seed 51. The face is a horn there between the two edges,
+and the corner that starts it spans 225°. `b`'s top, coplanar, spans 0° to 180°
+of those. `link::arc::common`, asked from the horn's own ray, takes the horn for
+the whole corner, so `b`'s top is read as lying on the face
+(`Pinches::overlap`). The coincidence is lumped, the crossing along the horn's
+ray goes with it, and the fate names a direction at 45° that the face does not
+hold. `b`'s edge bends more than either of the horn's, so in truth the two share
+nothing.
+
+*What a cure takes.* To refuse wherever a kept piece would be named at a horn was
+tried: 43 answers in the 1,100 documents that are right on main then refuse. That
+a horn holds no direction is not enough either, by reading: the crossing would
+then stay, and refuse `b − a` as well, which is right. `b`'s edge has to be read
+against the horn's two by their bends, for the overlap and for the crossing.
+`link::tied` orders two edges so, and `Pinches::runs_inside` reads a kept edge by
+it already.
 
 **To take the counts again**: the branch `probe/self-touching-faces` holds the
 drawn families and the comparison (`probe/self-touch/README.md`).

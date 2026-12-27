@@ -281,11 +281,10 @@ fn r2_rule_d_folds_nothing_past_its_caps_or_at_other_shapes() {
             }),
         ),
         (
-            "atan2(X, 1)",
+            "atan2(X², X), whose direction has no length at X = 0",
             how_f64(|| {
                 let x = p("x", 0.9);
-                let one = Sym::from_f64(1.0);
-                x.atan2(one).sin_cos().0 - x / (one + x * x).sqrt()
+                (x * x).atan2(x).sin_cos().0 - x * x / (x * x * x * x + x * x).sqrt()
             }),
         ),
     ];

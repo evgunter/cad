@@ -330,7 +330,7 @@ fn a_run_inside_the_face_between_the_two_vertices_is_a_limit() {
 
 /// A corner at the origin between two edges, each an arc that turns by `turns`
 /// degrees and leaves along `tangents`, as a loop of points and bulges, cut off
-/// at `reach`.
+/// at `reach`, a wide one with a point between.
 fn corner(tangents: [f64; 2], turns: [f64; 2], reach: f64) -> Vec<(Point2<f64>, f64)> {
     let at = |degrees: f64, r: f64| {
         let (sin, cos) = degrees.to_radians().sin_cos();
@@ -338,12 +338,16 @@ fn corner(tangents: [f64; 2], turns: [f64; 2], reach: f64) -> Vec<(Point2<f64>, 
     };
     let bulge = |turn: f64| (turn.to_radians() / 4.0).tan();
     let ends = [tangents[0] + turns[0] / 2.0, tangents[1] - turns[1] / 2.0];
-    vec![
+    let mut out = vec![
         (at(0.0, 0.0), bulge(turns[0])),
         (at(ends[0], reach), 0.0),
         (at(0.5 * (ends[0] + ends[1]), 1.1 * reach), 0.0),
         (at(ends[1], reach), bulge(turns[1])),
-    ]
+    ];
+    if ends[1] - ends[0] < 80.0 {
+        out.remove(2);
+    }
+    out
 }
 
 /// A slab under a piece whose edge is an arc of curvature 0.3 through the
@@ -406,21 +410,54 @@ fn a_union_beside_a_horn_keeps_its_names() {
     );
 }
 
-/// **A crossing along the ray that a horn's two edges leave by refuses where it
+/// **What meets the ray that a horn's two edges leave by refuses where it
 /// survives**: `b`'s edge leaves by that ray too, and first order does not say
-/// whether it passes between the two. Where the crossing is dropped with its
-/// faces, the operation builds. Red where it is kept at each vertex, which
-/// leaves one an odd count, and where it refuses whether it survives or not.
+/// whether it passes between the two. A crossing refuses, and so does the kept
+/// edge of `b ∩ a`, which does not bend in between them. In `b − a` neither is left, and it builds. So does `a ∪ b`,
+/// with a face unnamed, which is wrong
+/// (`work/boxfinish/some-operations-at-a-self-touching-face-refuse-for-causes-not-traced.md`).
+/// Red where the crossing is kept at each vertex, which leaves one an odd
+/// count; where the edge is taken to run into the face, which ends in a broken
+/// invariant; and where either refuses whether it survives or not.
 #[test]
-fn a_crossing_along_a_horns_ray_refuses_where_it_survives() {
+fn what_meets_a_horns_own_ray_refuses_where_it_survives() {
     let (a, b) = beside_an_arc(
         corner([225.0, 360.0], [0.0, 30.0], 0.5),
         corner([0.0, 180.0], [60.0, 60.0], 0.45),
     );
-    let unread = Refuses(BooleanErrorKind::SelfTouchUnread);
-    assert_eq!(said(operate(2, &a, &b)), unread, "a ∩ b");
     // `b` lies in `a`.
-    assert_eq!(said(operate(5, &a, &b)), Builds(0.0), "b − a");
+    along_the_horn(&a, &b, volume(&b));
+}
+
+/// [`what_meets_a_horns_own_ray_refuses_where_it_survives`], where `b`'s other
+/// edge leaves on the far side of the arc.
+#[test]
+fn what_meets_a_horns_own_ray_across_the_arc_refuses_where_it_survives() {
+    let (a, b) = beside_an_arc(
+        corner([180.0, 315.0], [0.0, 0.0], 0.5),
+        corner([180.0, 225.0], [20.0, 20.0], 0.45),
+    );
+    // Summed over `a`'s three pieces.
+    along_the_horn(&a, &b, 0.024_802_498_974_631_69);
+}
+
+/// The six operations of `a` and `b`, which have `both` in common.
+fn along_the_horn(a: &AtRestBody<f64>, b: &AtRestBody<f64>, both: f64) {
+    let Ok(BooleanResult::Body(union)) = operate(0, a, b) else {
+        panic!("a ∪ b builds")
+    };
+    let mut faces = union.holdings.faces();
+    assert!(faces.any(|(_, held)| held.faces().is_none()), "a ∪ b");
+    let (va, vb) = (volume(a), volume(b));
+    assert!((volume(&union.body) - (va + vb - both)).abs() < 1e-9);
+    for k in 1..5 {
+        let unread = Refuses(BooleanErrorKind::SelfTouchUnread);
+        assert_eq!(said(operate(k, a, b)), unread, "{}", OPS[k].0);
+    }
+    let Builds(left) = said(operate(5, a, b)) else {
+        panic!("b − a builds")
+    };
+    assert!((left - (vb - both)).abs() < 1e-9, "b − a: {left}");
 }
 
 /// **Where a corner's own edge ends the face, what the edges do one order down
