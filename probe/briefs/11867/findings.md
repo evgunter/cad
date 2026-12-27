@@ -65,7 +65,7 @@ Questions exercised: Q2, Q3, Q4, Q5, Q7; Q1 lightly.
 === END OF REPORT ===
 
 
-# Decisions of the orchestrator (2026-12-27 11:45Z)
+# Decisions of the orchestrator (2026-12-27 11:30Z)
 
 - **MINOR 1**: not cured here, since main answers the same poses the same way. A row in `work/boxfinish`, P1, with the pose and the counts, and it is this lane's next unit before PR 11002: the seam of an endless spline is a leg's end wherever the net does not run smoothly through it. "Done when" includes whether a body reaches it through `census/curved.rs`'s endless edges. The sentence "a turn past it is far enough" is narrowed here to conics.
 - **MINOR 2**: the body names the leg hold's own price, with the counts, and says that folds lose more answers than they gain (127 against 67 at 1e-9).

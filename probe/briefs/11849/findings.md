@@ -100,7 +100,7 @@ Exercised: Q1, Q2, Q3, Q4, Q5, Q7, Q8. The first two matter most.
 - **Not run:** the author's rows, topo's or editor-core's test binaries, `Sym<Interval>`, the document, the timings and the hosted runs. The build lock was contended for most of the session.
 - Nothing pushed and nothing posted on GitHub.
 
-# Decisions of the orchestrator (2026-12-27 11:45Z)
+# Decisions of the orchestrator (2026-12-27 11:30Z)
 
 The review's correction of the setting decides the rest: only an EDGE's link is asked `lowest_on`, and an edge's link has two planes and one line. Rays, seams, other halves, the known hole and F1's pose are all of a vertex's link, which no gap reads. So this PR lands small, and what serves only the vertex's link is not polished here.
 

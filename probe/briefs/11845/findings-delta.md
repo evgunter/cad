@@ -80,7 +80,7 @@ Structure 4, tests 4, honesty 4.
 
 My draws are appended to the harness file, uncommitted, in `/home/user/rv-11845/crates/geom-brep/tests/review_11845_family.rs`. That worktree's `src` still holds my mutant switches, so do not build on it. Nothing was pushed.
 
-# Decisions of the orchestrator (2026-12-27 11:45Z)
+# Decisions of the orchestrator (2026-12-27 11:30Z)
 
 - **M1**: a certified box beside a member whose image is built a lap away, with equal records, is what must not be, whatever catches it later. **(a) here**: which line of a closed channel the image lies on is one verdict a channel, on the record. Two conditions. What decides that the image "lies on one" is either that same question or stands on the record too: no second reading that is asked and not said. And rows at whole records for the reviewer's pose (box against three members), for a start within ε of the line and not on it, and for the edge on a line of each of the two channels of a torus. **(b), the line chosen by structure, is the P1 row's cure**: it moves stored images at f64, and it needs the rule for a foot a rounding short of the line.
 - **M2**: into the P1 row, both readers, with S2 (closure asked in two ways is what breeds it).
