@@ -4,7 +4,7 @@
 //! by the glue's record of it or decided, at every member of the box.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use crate::fixture::{ang, band, insert, len, len2, scl, step};
+use crate::fixture::{ang, insert, len, len2, scl, step};
 use editor_core::analysis::{AnalysisPolicy, analyzed_box};
 use editor_core::drive::{DriveConfig, ParamBoxVerdict, drive};
 use editor_core::{
@@ -44,9 +44,8 @@ fn turned(
 }
 
 /// The rod of radius 1 whose far end is `y = −l`, `l` uniform within `half`
-/// of 2, joined with the half ball on its cap, both turned about an axis by an
-/// angle where `turn` names them.
-fn joined(half: f64, turn: Option<([f64; 3], f64)>) -> ProfileDoc {
+/// of 2, joined with the half ball on its cap.
+fn joined(half: f64) -> ProfileDoc {
     let name = VarName::from_static("l");
     let doc = ProfileDoc::empty_derived("a_half_ball_on_a_rod_certifies", Tol::witness());
     let (doc, _) = step(
@@ -64,11 +63,7 @@ fn joined(half: f64, turn: Option<([f64; 3], f64)>) -> ProfileDoc {
             }),
         },
     );
-    let moves = turn.map_or(Vec::new(), |(axis, angle)| {
-        let to = editor_core::rotate_then_translate(axis, angle, [0.0; 3], band());
-        editor_core::test_support::moves_at(&to.expect("a turn"))
-    });
-    let bundle = editor_core::Placed::of(&doc, Vec::new(), moves).bundle();
+    let bundle = editor_core::Placed::of(&doc, Vec::new(), Vec::new()).bundle();
     let (doc, datum) = insert(doc, Node::datum(Operand::Var(VarId::WORLD), bundle));
     let frame = doc.output(datum, 0).expect("a datum defines its frame");
     let line = |to: [Formula; 2]| ProgramStep::LineTo(ProgramTarget::Point(to));
@@ -103,8 +98,8 @@ fn joined(half: f64, turn: Option<([f64; 3], f64)>) -> ProfileDoc {
 }
 
 /// `joined` driven over its box, in `max_leaves` leaves at most.
-fn driven(half: f64, turn: Option<([f64; 3], f64)>, max_leaves: usize) -> ParamBoxVerdict {
-    let doc = joined(half, turn);
+fn driven(half: f64, max_leaves: usize) -> ParamBoxVerdict {
+    let doc = joined(half);
     let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
     let config = DriveConfig {
         max_leaves,
@@ -121,22 +116,7 @@ fn driven(half: f64, turn: Option<([f64; 3], f64)>, max_leaves: usize) -> ParamB
 /// of the union is left open, which refuses the leaf or splits it.
 #[test]
 fn a_half_ball_on_a_rod_certifies_in_one_leaf() {
-    let verdict = driven((0.1 * Tol::witness().eps()).sqrt(), None, 1);
-    let refused = verdict.refused().first();
-    assert!(refused.is_none(), "{refused:?}");
-    assert_eq!(verdict.certified().len(), 1, "the whole box is one leaf");
-}
-
-/// **Turned off every coordinate axis it certifies in one leaf too.** The ball's
-/// poles stand on the axis of its rim, and in this frame doubles put them a
-/// rounding off it: the nominal reads the nearest point of the rim by the angle
-/// of that rounding, and the box, which holds the axis, reads none. Red where
-/// either reading of an edge that the pole is off is left on the record: the
-/// leaf then parts from its nominal, and no split helps.
-#[test]
-fn a_half_ball_on_a_turned_rod_certifies_in_one_leaf() {
-    let half = (0.1 * Tol::witness().eps()).sqrt();
-    let verdict = driven(half, Some(([1.0, 2.0, 3.0], 1.1)), 1);
+    let verdict = driven((0.1 * Tol::witness().eps()).sqrt(), 1);
     let refused = verdict.refused().first();
     assert!(refused.is_none(), "{refused:?}");
     assert_eq!(verdict.certified().len(), 1, "the whole box is one leaf");

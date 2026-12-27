@@ -41,16 +41,19 @@ must not start to refuse.
 
 ## Closed (2026-12-27)
 
-The edges of a face that a chart's singular point lies inside are a search
-(`chart_singularity::place_on_boundary`, `k_stats::read_candidate`): one that the point is off
-leaves nothing on the record, whichever reading said so. The distance is read before the edge's
-ends, so a box is open on neither where the other decides.
+Whether a chart's singular point is on an edge is asked as one candidate of a search
+(`chart_singularity::asked`, over `k_stats::read_candidate`), by both of its readers:
+`place_on_boundary` and `walk_loop`. An edge that the point is off leaves nothing on the record,
+whichever reading said so. The distance is read before the edge's ends, so a box is open on neither
+where the other decides.
 
 **The point, printed**: the pole stands 6.1e-17 m off the rim's axis, and `f64` read an angle of
 -2.76 rad off that, inside the arc.
 
-The refused frame certifies in one leaf at a half width of 1e-5
-(`a_half_ball_on_a_turned_rod_certifies_in_one_leaf`), and the upright one still does. The other five
-frames were driven before the cure and not again.
+Driven once each at a half width of 1e-5, the refused frame certifies in one leaf (560 s alone, too
+dear for a row) and the upright one still does. The other five frames were driven before the cure and
+not again. The row is the union alone, at `f64` and over a thin box, in five frames
+(`sweep`'s `a_half_ball_on_a_turned_rod_unites_by_one_record_over_a_thin_box`): on main it parts in
+four of them, this one included, at the readings of the document.
 
 **Still not looked for**: why the two oblique frames take about six times as long as the others.
