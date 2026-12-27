@@ -83,7 +83,10 @@ fn what_within_bounds_is_a_distance() {
         );
     }
     let slope = geom::ConeSlope::fixture_half_angle(0.7);
-    for surface in [Surface::Plane { frame }, Surface::Cone { frame, slope }] {
+    for surface in [
+        Surface::Plane { frame },
+        Surface::Cone(geom::Cone::at_apex(frame, slope)),
+    ] {
         assert_eq!(super::distance_within(&lift(&surface), eps), Some(eps));
     }
 }
