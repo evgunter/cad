@@ -558,4 +558,173 @@ mod rows {
             assert_eq!(super::stand(x, y, band), super::Stand::Unread);
         }
     }
+
+    /// A wall of the unit cylinder over azimuth `us` and height `vs`, and a
+    /// block standing off x = 1 whose face there is `outline`, in (y, z).
+    fn wall_and_flat<T: geom_core::Decide + crate::props::AtRestPolicy>(
+        (us, vs): ((f64, f64), (f64, f64)),
+        outline: &[(f64, f64)],
+        by: (T, T),
+    ) -> [(crate::Body<T>, crate::FaceKey); 2] {
+        use crate::test_support_fixtures::{CylFrame, cyl_wall_sheet, prism_z, set_sheet_sense};
+        let tol = geom_core::Tol::witness();
+        let mut wall = crate::Body::<T>::new();
+        let face = cyl_wall_sheet(&mut wall, CylFrame::canonical(1.0), us, vs, tol);
+        set_sheet_sense(&mut wall, face, geom_brep::FaceSense::ALONG, tol);
+        let flat = prism_z::<T>(outline, 1.0, 2.0, tol);
+        let at = geom_core::Point3::new(T::zero(), by.0, by.1);
+        let laid = geom_core::RigidMotion::axes_yz(at);
+        let block = crate::transform_rigid(&flat.body, &laid).unwrap();
+        [(wall, face), (block, flat.bottom_face)]
+    }
+
+    /// **Whether a wall and a flat that touch along x = 1, y = 0 meet, a box
+    /// against its members**, the flat's end moved about the band's edges across
+    /// the line and along it. Each answer at a member is held to the shape's own.
+    #[test]
+    fn review_11907_the_end_of_a_touch() {
+        use geom_core::test_support::members::{Draw, Tally, band as of, off, trial};
+        use geom_core::{Interval, Point3, Real as _, Tol, Vec3};
+        let tol = Tol::witness();
+        let eps = tol.eps();
+        let seed = std::env::var("REVIEW_SEED").map_or(11907, |s| s.parse().unwrap());
+        let mut draw = Draw(seed);
+        let mut tally = Tally::default();
+        let mut tallies = std::collections::BTreeMap::<String, usize>::new();
+        let bad = core::cell::RefCell::new(Vec::new());
+        for _ in 0..400 {
+            let us = draw.pick(&[
+                (0.0, 1.5),
+                (-1.5, 0.0),
+                (-0.8, 0.9),
+                (0.4, 1.5),
+                (0.01, 1.0),
+            ]);
+            let vs = draw.pick(&[(0.0, 1.0), (0.0, 1.0), (0.4, 0.45)]);
+            // Each ends at y = 0 or at z = 1 or runs past it.
+            let outline: &[(f64, f64)] = match draw.pick(&[0, 1, 2, 3, 4, 5, 6]) {
+                0 => &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
+                1 => &[(-1.0, 1.0), (1.0, 1.0), (1.0, 2.0), (-1.0, 2.0)],
+                2 => &[(0.0, 1.0), (1.0, 1.0), (1.0, 2.0), (0.0, 2.0)],
+                // A wedge with a corner on the line, between two stations.
+                3 => &[(0.0, 0.35), (1.0, 0.0), (1.0, 1.0)],
+                // A tab over the line between two stations.
+                4 => &[
+                    (0.5, 0.0),
+                    (1.0, 0.0),
+                    (1.0, 1.0),
+                    (0.5, 1.0),
+                    (0.5, 0.4),
+                    (-0.5, 0.4),
+                    (-0.5, 0.3),
+                    (0.5, 0.3),
+                ],
+                // The line runs in a slot, off both arms.
+                5 => &[
+                    (-1.0, 0.0),
+                    (1.0, 0.0),
+                    (1.0, 1.0),
+                    (0.3, 1.0),
+                    (0.3, 0.01),
+                    (-0.3, 0.01),
+                    (-0.3, 1.0),
+                    (-1.0, 1.0),
+                ],
+                _ => &[(-0.5, 0.0), (0.0, 0.5), (-0.5, 1.0)],
+            };
+            let by = [draw.moved(0.0, tol), draw.moved(0.0, tol)];
+            let half = draw.half(tol);
+            macro_rules! read {
+                ($p:expr, $t:ty) => {{
+                    let k = <$t>::from_f64;
+                    let (dy, dz) = (off($p, by[0]), off($p, by[1]));
+                    let [a, b] = wall_and_flat::<$t>((us, vs), outline, (dy, dz));
+                    let lo = outline.iter().map(|q| q.1).fold(f64::MAX, f64::min);
+                    let hi = outline.iter().map(|q| q.1).fold(f64::MIN, f64::max);
+                    let stretch = ((k(lo) + dz).max(k(vs.0)), (k(hi) + dz).min(k(vs.1)));
+                    let curve = geom::Curve3::line(
+                        Point3::new(k(1.0), k(0.0), k(0.0)),
+                        geom_core::UnitVec3::along(Vec3::unit_z()),
+                    );
+                    Some(super::stand_along(
+                        (&a.0, a.1),
+                        (&b.0, b.1),
+                        &curve,
+                        stretch,
+                        of(tol),
+                    ))
+                }};
+            }
+            // How near the line's part in the wall comes to the outline, sampled.
+            let truth = |p: f64| {
+                let (dy, dz) = (off(p, by[0]), off(p, by[1]));
+                let out = (us.0.max(0.0)).max(-us.1.min(0.0)) > 0.0;
+                let holds = |y: f64, z: f64| {
+                    let mut n = false;
+                    for (k, a) in outline.iter().enumerate() {
+                        let b = outline[(k + 1) % outline.len()];
+                        if (a.1 > z) != (b.1 > z) && y < a.0 + (z - a.1) / (b.1 - a.1) * (b.0 - a.0)
+                        {
+                            n = !n;
+                        }
+                    }
+                    n
+                };
+                let (mut deep, mut near) = (false, false);
+                for i in 0..=2000 {
+                    let z = vs.0 + (vs.1 - vs.0) * f64::from(i) / 2000.0 - dz;
+                    let g = 40.0 * eps;
+                    let at = [(0.0, 0.0), (g, 0.0), (-g, 0.0), (0.0, g), (0.0, -g)]
+                        .map(|(a, b)| holds(a - dy, z + b));
+                    deep |= !out && at.iter().all(|&x| x) && i > 0 && i < 2000;
+                    near |= !out && at.iter().any(|&x| x);
+                }
+                (deep, near)
+            };
+            let seen = |p: f64| {
+                let got = read!(p, f64);
+                let (deep, near) = truth(p);
+                let wrong = match got {
+                    Some(super::Stand::Parted) => deep,
+                    // A meeting beside the line, within the band of it, is none here.
+                    Some(super::Stand::Meet) => !near,
+                    _ => false,
+                };
+                if wrong {
+                    bad.borrow_mut()
+                        .push(format!("{us:?} {vs:?} {outline:?} {by:?} {p:e} {got:?}"));
+                }
+                got
+            };
+            let what = || format!("{us:?} {vs:?} {outline:?} {by:?} ±{half:e}");
+            *tallies.entry(format!("{:?}", seen(0.0))).or_default() += 1;
+            let before = tally.answered;
+            let mut said = None;
+            trial(
+                &mut tally,
+                (half, tol),
+                |p| {
+                    said = read!(p, Interval);
+                    said
+                },
+                seen,
+                what,
+            );
+            let open = if tally.answered == before {
+                "open"
+            } else {
+                "closed"
+            };
+            *tallies.entry(format!("box {said:?} {open}")).or_default() += 1;
+        }
+        eprintln!("REVIEW ends {tallies:?} {tally:#?}");
+        let bad = bad.into_inner();
+        eprintln!(
+            "REVIEW against the shape: {} {:#?}",
+            bad.len(),
+            bad.iter().take(6).collect::<Vec<_>>()
+        );
+        assert!(bad.is_empty());
+        tally.answers_alike("stand_along", 100);
+    }
 }

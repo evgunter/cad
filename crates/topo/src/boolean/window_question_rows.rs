@@ -196,3 +196,87 @@ fn a_window_off_the_face_by_one_half_keeps_what_both_read() {
     assert_eq!((whole.0, first.0), (Some(false), Some(false)), "held");
     assert!(whole.1 > first.1, "{whole:?} beside {first:?}");
 }
+
+/// A coaxial circle's arc `out` from the axis (a touch all along it), or a
+/// ruling `out` from it: an edge that runs along its touch of the wall.
+fn along<T: Decide>(ruling: bool, p: T, [u, z, out]: [Off; 3]) -> geom::Curve3<T> {
+    let (u, z, out) = (off(p, u), off(p, z), off(p, out));
+    let (s, c) = (u.sin(), u.cos());
+    if ruling {
+        let from = Point3::new(c * out, s * out, z - T::from_f64(0.3));
+        return geom::Curve3::line(from, geom_core::UnitVec3::along(Vec3::unit_z()));
+    }
+    geom::Curve3::circle(
+        Point3::new(T::zero(), T::zero(), z),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(out),
+        Vec3::new(c, s, T::zero()),
+    )
+}
+
+/// [`off_the_wall`] of any `curve`.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: calls window_off_face, which
+// carries the bound; the row reads no bracket
+fn off_by<T: Decide + AtRestPolicy + geom_core::Bounds>(
+    (body, face): &(Body<T>, FaceKey),
+    curve: &geom::Curve3<T>,
+    (a, b): (f64, f64),
+) -> Option<bool> {
+    let tol = Tol::witness();
+    let surface = CylFrame::canonical(1.0).surface::<T>(tol);
+    let span = geom_brep::curve_pair::Span::new(curve, (T::from_f64(0.0), T::from_f64(0.6)));
+    let window = (T::from_f64(a), T::from_f64(b));
+    window_off_face(body, *face, &surface, &span, window, members::band(tol)).ok()
+}
+
+/// **A box and its members on windows beside the wall's trim, whatever the
+/// answer**: chords, near touches, touches, and edges that run along the touch.
+/// No answer is another's at a member. How many boxes part from a member with
+/// nothing open is printed by the answer.
+#[test]
+fn review_11907_windows_about_the_trim() {
+    let tol = Tol::witness();
+    let (f, i) = (patch::<f64>(), patch::<Interval>());
+    let seed = std::env::var("REVIEW_SEED").map_or(11907, |s| s.parse().unwrap());
+    for kind in 0..3 {
+        for held in [false, true] {
+            let mut draw = Draw(seed + kind);
+            let mut tally = Tally::default();
+            for _ in 0..500 {
+                let out = draw.pick(&[0.98, 0.9999, 1.0, 1.0, 1.0, 1.0 + 1e-4]);
+                let at = draw.pick(&[-0.8, -0.03, -1e-3, 0.0, 0.7, 1.5, 1.5 + 1e-3, 1.53, 2.3]);
+                let pose = [at, draw.pick(&[-0.3, 0.0, 0.5, 1.0, 1.31]), out];
+                let pose = pose.map(|at| draw.moved(at, tol));
+                let wide = draw.pick(&[1e-6, 1e-3, 3e-2, 0.25]);
+                let window = (0.3 - wide, 0.3 + wide);
+                let half = draw.half(tol);
+                macro_rules! read {
+                    ($wall:expr, $p:expr) => {{
+                        let curve = match kind {
+                            0 => line($p, pose),
+                            _ => along(kind == 1, $p, pose),
+                        };
+                        off_by(&$wall, &curve, window)
+                    }};
+                }
+                trial(
+                    &mut tally,
+                    (half, tol),
+                    |p| read!(i, p).filter(|&off| off != held),
+                    |p| read!(f, p),
+                    || format!("{kind} {pose:?} {window:?} ±{half:e}"),
+                );
+            }
+            let shown: Vec<_> = tally
+                .shown
+                .iter()
+                .map(|s| s.chars().take(700).collect::<String>())
+                .collect();
+            tally.shown = Vec::new();
+            eprintln!("REVIEW window kind {kind} held {held}: {tally:?} {shown:#?}");
+            if !held {
+                tally.answers_alike("off", 1);
+            }
+        }
+    }
+}
