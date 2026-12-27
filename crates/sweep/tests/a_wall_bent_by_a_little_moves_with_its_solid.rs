@@ -250,3 +250,120 @@ fn a_draft_does_not_slide_a_corner_on_its_pivot_by_its_stand_off() {
         );
     }
 }
+
+/// **One wall of the bend moves alone**, and the ridge slides along the other
+/// wall to where the moved one meets it, both its corners alike. Red where a
+/// corner is read once along each edge that ends there and the places are held
+/// to each other, since each is a rounding, or the wall's stand-off from its
+/// corners, over the bend's sine from the next (`VertexDisagreement`).
+#[test]
+fn a_wall_of_the_bend_moves_alone() {
+    let tol = Tol::witness();
+    // Two planes are told apart over a quarter of the side here, so a bend of
+    // 40 bands is on the edge of their band.
+    let wider = |bent: Bent| Bent {
+        bands: bent.bands.max(100.0),
+        ..bent
+    };
+    for bent in every(0.0).chain(every(0.45)).map(wider) {
+        let body = bent.body();
+        let floor = bent.floor();
+        let [x, y] = [Vec3::unit_x(), -Vec3::unit_y()].map(|v| floor.transform_vec(v));
+        let origin = floor.transform_point(Point3::origin());
+        let walls = body.faces().filter_map(|(f, _)| {
+            let plane = topo::face_normal::face_plane(&body, f)?;
+            (plane.normal.dot(y) > 0.9).then_some((f, plane.normal))
+        });
+        let mut moved = 0;
+        for (wall, normal) in walls {
+            // The first wall's normal leans to the start where the bend is outward.
+            let first = normal.dot(x) * bent.out < 0.0;
+            for slide in [0.2, -0.2, 0.05] {
+                let d = slide * 2.0 * bent.slope() * bent.long;
+                let mut one = topo::Body::clone(&body);
+                topo::replace_face_offset(&mut one, wall, d, tol, geom_core::WorkAllowance::ONE)
+                    .unwrap_or_else(|e| panic!("{bent:?}, {slide}: {e:?}"));
+                topo::validate_geometric(&one, tol)
+                    .unwrap_or_else(|e| panic!("{bent:?}, {slide}: {e:?}"));
+                let want = bent.long * (0.5 - if first { slide } else { -slide });
+                let ridge: Vec<f64> = (one.vertex_points())
+                    .map(|(_, p)| (p - origin).dot(x))
+                    .filter(|along| (along / bent.long - 0.5).abs() < 0.45)
+                    .collect();
+                assert_eq!(ridge.len(), 2, "{bent:?}, {slide}: {ridge:?}");
+                // The bend as its normals are stored: each is rounded.
+                let rounded = 8.0 * f64::EPSILON / bent.slope().abs();
+                let allowed = (rounded * slide.abs() + 1e-3 * slide.abs()) * bent.long;
+                for along in ridge {
+                    assert!(
+                        (along - want).abs() < allowed,
+                        "{bent:?}, {slide}: {along} for {want}"
+                    );
+                }
+                moved += 1;
+            }
+        }
+        assert_eq!(moved, 6, "{bent:?}");
+    }
+}
+
+/// **An end that leans moves along the bend's ridge, which stays**: its corner
+/// there goes along the ridge as it is stored. Red where the corner is placed
+/// by the two walls' normals, whose crossing is tilted off the ridge by their
+/// rounding over the bend's sine, and where it is read along each edge.
+#[test]
+fn an_end_that_leans_moves_along_the_ridge() {
+    let tol = Tol::witness();
+    for bent in every(0.0).chain(every(0.45)) {
+        let operand = bent.body();
+        let floor = bent.floor();
+        let [x, y, up] =
+            [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()].map(|v| floor.transform_vec(v));
+        let cap = |body: &topo::Body<f64>| {
+            let faces = body.faces().map(|(f, _)| f);
+            let plane = |f| topo::face_normal::face_plane(body, f);
+            faces
+                .filter_map(|f| plane(f).map(|p| (f, p.normal)))
+                .find(|(_, n)| n.dot(up) > 0.7)
+                .unwrap()
+        };
+        let far = floor.transform_point(Point3::new(0.0, 0.5 * bent.long, 0.0));
+        let draft = topo::Draft {
+            neutral: topo::NeutralPlane {
+                origin: far,
+                normal: UnitVec3::along(y),
+            },
+            pull: UnitVec3::along(y),
+            angle: geom_core::Angle::radians(0.2),
+        };
+        let leaning = topo::draft_faces(&operand, &[cap(&operand).0], draft, tol)
+            .unwrap_or_else(|e| panic!("{bent:?}: {e:?}"));
+        let ridge = |body: &topo::Body<f64>| {
+            let origin = floor.transform_point(Point3::origin());
+            let mut found: Vec<Vec3<f64>> = (body.vertex_points())
+                .map(|(_, p)| p - origin)
+                .filter(|w| (w.dot(x) / bent.long - 0.5).abs() < 0.1)
+                .collect();
+            found.sort_by(|a, b| a.dot(up).total_cmp(&b.dot(up)));
+            assert_eq!(found.len(), 2, "{bent:?}");
+            (found[0], found[1])
+        };
+        let (foot, top) = ridge(&leaning.body);
+        let (face, normal) = cap(&leaning.body);
+        for d in [0.05 * bent.long, -0.05 * bent.long] {
+            let mut one = topo::Body::clone(&leaning.body);
+            topo::replace_face_offset(&mut one, face, d, tol, geom_core::WorkAllowance::ONE)
+                .unwrap_or_else(|e| panic!("{bent:?}, {d}: {e:?}"));
+            topo::validate_geometric(&one, tol).unwrap_or_else(|e| panic!("{bent:?}, {d}: {e:?}"));
+            let (stays, lands) = ridge(&one);
+            let along = (top - foot).normalize();
+            let want = top + along * (d / along.dot(normal));
+            let off = (lands - want).norm();
+            assert!(off < tol.eps(), "{bent:?}, {d}: {off:e} off the ridge");
+            assert!(
+                (stays - foot).norm() == 0.0,
+                "{bent:?}, {d}: the foot moved"
+            );
+        }
+    }
+}

@@ -751,6 +751,52 @@ pub(crate) fn solve_planar_corner<T: Decide>(
     Ok(anchor + moved)
 }
 
+/// **A corner carried along an edge that stays**: `anchor` moved along `dir`
+/// until the first of `at` has moved by its distance, the other planes
+/// holding `dir`. The planes are [`solve_planar_corner`]'s, and so are `arms`
+/// and the reads.
+///
+/// # Errors
+///
+/// [`CornerMiss::TooFewPlanes`] for fewer than three; [`CornerMiss::Unresolved`]
+/// where `dir` runs in the first plane; [`CornerMiss::NotConcurrent`] where
+/// another plane is not where the corner goes.
+pub(crate) fn carried_along<T: Decide>(
+    anchor: Point3<T>,
+    dir: UnitVec3<T>,
+    at: &[(UnitVec3<T>, T)],
+    arms: &[geom_core::Lever<T>],
+    band: Band,
+) -> Result<Point3<T>, CornerMiss> {
+    let [(normal, distance), others @ ..] = at else {
+        return Err(CornerMiss::TooFewPlanes);
+    };
+    if others.len() < 2 {
+        return Err(CornerMiss::TooFewPlanes);
+    }
+    let undecided =
+        |source: geom_core::decision::Escalation<_>| CornerMiss::Undecided(source.erased());
+    let sine = normal.get().dot(dir.get());
+    for &arm in arms {
+        let margin = Margin::levered(sine.abs(), arm);
+        // question-mark: not-a-search — every edge's arm must resolve the corner.
+        match decide(OffsetTogetherRead::Corner, margin, band).map_err(undecided)? {
+            Sign::Positive => {}
+            Sign::Zero | Sign::Negative => return Err(CornerMiss::Unresolved),
+        }
+    }
+    let moved = dir.get() * (*distance / sine);
+    for (n, by) in others {
+        let residual = Margin::of(n.get().dot(moved) - *by);
+        // question-mark: not-a-search — every other plane must hold the corner.
+        match decide(OffsetTogetherRead::Concurrence, residual, band).map_err(undecided)? {
+            Sign::Zero => {}
+            Sign::Positive | Sign::Negative => return Err(CornerMiss::NotConcurrent),
+        }
+    }
+    Ok(anchor + moved)
+}
+
 /// How far every edge ending at a vertex reaches from it — the lengths
 /// the corner's conditioning is levered by (see
 /// [`solve_planar_corner`]), each read off the edge's cover from below
