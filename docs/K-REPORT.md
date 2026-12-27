@@ -4185,3 +4185,22 @@ bound itself, so it can be negative. No other margin moves.
 A count of outcomes under these names, or of k-lint's flags on them,
 splits at this date: the samples between ε and Kε leave `indeterminate`, and
 `OffTouch`'s leave `within`.
+
+## Census note (2026-12-27): two witnesses are gone, and the next era waits for the halving walks
+
+**No era is cut.** The nightly's sweep of 2026-12-27 was read against the
+last era's witnesses.
+
+- **Two witnesses are no longer recorded**: `volume_backstop` and
+  `props_quad_converged`.
+- **`pm_census_ee_span` is now `CensusRead::EdgesSpan`.** Its largest
+  zero-classified margin is 1.1102230246251565e-16 at each ε of the sweep
+  (run 52098371843, 16 samples). It was 5.32907e-15.
+- **The largest zero-classified margin of any name is 9.95e-10 at
+  ε = 1e-9**, 99% of the band.
+
+The floor (`BASELINE_FLOOR_MARGIN`) is cut from the empty gap between the
+zeros and the least definite margin. The walks that halve a piece until it
+settles now record a sample at every scale in that gap, so there is no gap
+to cut it from. The era waits on how those steps are recorded:
+`work/instr/refinement-walks-flag-rules-2-and-3-by-construction-in-the-gated-sweep.md`.
