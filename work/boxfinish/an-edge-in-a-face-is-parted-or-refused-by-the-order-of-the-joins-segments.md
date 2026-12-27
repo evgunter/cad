@@ -65,10 +65,14 @@ each touch the square's side at one corner:
 - (1, 0), (1.5, 1), (0.5, 1)
 - (2.5, 0), (3, 1), (2, 1)
 
-The wide plate met with the square, in that order, refused `EdgeInFace { Shared }` in
-all 12 turns of its join on main at 2679730657, for each corner that the holes'
-sketches can start at; with the holes cut the other way about it built. The
-square less the two holes as one tool refused in 3 or in 9 of 12.
+On main at 2679730657, with the two holes as one tool, over the three corners that
+their sketches can start at and either order of the two in the tool:
+
+- the wide plate less the tool, met with the square in that order, refused
+  `EdgeInFace { Shared }` in **all 12 turns of its join** with one order of the
+  holes, and in none with the other;
+- the square met with that plate refused in 0 to 9 of 12;
+- the square less the tool refused in 3 or in 9 of 12.
 
 ## What it was, and the cure (2026-12-27)
 

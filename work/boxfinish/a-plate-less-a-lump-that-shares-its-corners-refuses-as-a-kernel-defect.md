@@ -41,6 +41,10 @@ builds the same plate, face for face, and then both refusals above come. So
 nobody met these before that cut was cured. P1: ten prisms on one grid, and a part
 of the operations builds.
 
+**Perhaps kin:** `ring_hunt holes 5225`, both differences of its two plates, refuse
+`ResultInvalid` with several `PinchCornerCrossed`. Main says so of `a ∖ b`, and stops
+at `EdgeInFace` before it on `b ∖ a`.
+
 **Not traced.** Not known: whether the two have one cause, and the least document.
 
 **Done when** the three build, with volumes that add up.

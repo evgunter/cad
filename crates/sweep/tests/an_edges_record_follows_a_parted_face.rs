@@ -202,6 +202,52 @@ fn two_holes_on_a_plates_side_are_cut_in_every_order() {
     meet(a, b);
 }
 
+/// **A block with two grooves from below, trimmed to the height of their
+/// apexes**, is cut into three pieces of top, whichever corner its profile
+/// starts at. Both apexes lie in the trim's face.
+#[test]
+fn a_block_with_two_grooves_is_trimmed_to_their_apexes() {
+    let block = [
+        (0.0, 0.0),
+        (0.8, 0.0),
+        (1.0, 1.0),
+        (1.2, 0.0),
+        (2.8, 0.0),
+        (3.0, 1.0),
+        (3.2, 0.0),
+        (5.0, 0.0),
+        (5.0, 1.5),
+        (0.0, 1.5),
+    ];
+    let trim = upright(
+        (&[(-2.0, 1.0), (8.0, 1.0), (8.0, 3.0), (-2.0, 3.0)], 0.0),
+        (-1.0, 3.0),
+    );
+    for first in 0..block.len() {
+        let mut drawn = block;
+        drawn.rotate_left(first);
+        let cut = try_op(
+            BooleanOp::Subtract,
+            &upright((&drawn, 0.0), (0.0, 2.0)),
+            &trim,
+        );
+        let cut = cut
+            .unwrap_or_else(|e| panic!("from corner {first}: {e}"))
+            .body;
+        // Five by two, one high, less two grooves of 0.2 by one.
+        assert!((volume(&cut) - 9.2).abs() < 1e-9, "from corner {first}");
+        let at_trim = |v| {
+            let point = cut.get_vertex(v).unwrap().point;
+            (cut.get_point(point).unwrap().y - 1.0).abs() < 1e-9
+        };
+        let tops = cut
+            .faces()
+            .filter(|(_, f)| cut.loop_vertices(f.outer).unwrap().into_iter().all(at_trim))
+            .count();
+        assert_eq!(tops, 3, "from corner {first}");
+    }
+}
+
 // The review's plates that refused in one order, untilted, by their seeds in its
 // generator's `holes`.
 
