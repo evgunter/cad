@@ -339,15 +339,15 @@ pub(super) fn round_cost(rect: PatchRect, knots: (&[f64], &[f64]), round: usize)
 ///
 /// ```text
 /// carrier                                      width (m)   arm        @ ε = 1e-9
-/// 1 µm quarter cylinder                         @A  strips     certifies*
-/// 1 m × 2 m quarter cylinder, single span       @B  strips     certifies
+/// 1 µm quarter cylinder                         4.228e-21  strips     certifies*
+/// 1 m × 2 m quarter cylinder, single span       4.054e-15  strips     certifies
 /// unit sphere octant (degenerate pole row)      5.794e-8   composite  certifies (18×)
 /// quarter torus, R = 2 m, r = 0.5 m             9.301e-8   composite  certifies (11×)
-/// 1 m × 2 m half cylinder, TWO spans            @C  strips     certifies
-/// 5 m C0-kink extruded wall                     @D  strips     certifies
-/// 1 km quarter cylinder                         @E  strips     certifies
+/// 1 m × 2 m half cylinder, TWO spans            4.054e-15  strips     certifies
+/// 5 m C0-kink extruded wall                     1.273e-15  strips     certifies
+/// 1 km quarter cylinder                         4.457e-12  strips     certifies
 /// warped bilinear, weights 1e-1/1e1             9.882e-6   composite  STOPS SHORT
-/// Möbius quarter cylinder, weight ratio 100     @F  strips     certifies
+/// Möbius quarter cylinder, weight ratio 100     1.715e-14  strips     certifies
 /// bilinear square, weights 1e-3/1e3             6.358e+5   composite  STOPS SHORT
 /// ```
 ///
