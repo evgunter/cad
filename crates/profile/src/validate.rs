@@ -299,13 +299,18 @@ fn corner_recourse(first: SegmentRef, second: SegmentRef) -> &'static str {
     }
 }
 
-/// **How the refusal of an undecided pair ends where the two are smooth at
-/// the corner they share.** Curves that bend alike there part so slowly that
-/// they stay in the band of each other, at any size and any tolerance, and
-/// wherever the corner stands. So it offers neither.
-const SMOOTH_JOINT_ENDING: &str = "They join smoothly, and may run too close there to be told \
-     apart. Recourse: change the radius that one has there by a per cent or more, or draw the \
-     two as one arc";
+/// **How the refusal of an undecided pair ends where the two are on one
+/// tangent at the corner they share.** Two kinds of pair come here. Curves
+/// folded back along each other that bend alike part so slowly beside the
+/// corner that they stay in the band of each other, at any size and any
+/// tolerance, and wherever the corner stands: so it offers neither, and names
+/// the radius. Two that run on through the corner are parted by a line across
+/// it, however alike they bend, so they are here only where they come near each
+/// other again farther along. The words ask for both, since the reader does not
+/// say which it was.
+const SMOOTH_JOINT_ENDING: &str = "They share a tangent at their corner, and come too close to \
+     be told apart there or farther along. Recourse: where one folds back along the other, \
+     change its radius at the corner by at least a per cent; else keep them from meeting again";
 
 /// Identifies a segment of the *input* profile: `segment_index` k is the
 /// segment from vertex k to vertex k+1 (mod n) of loop `loop_index`, in
@@ -703,8 +708,9 @@ pub enum ProfileError {
         first: SegmentRef,
         /// The other.
         second: SegmentRef,
-        /// Whether the two are neighbours at a joint with no turn, a smooth
-        /// one or a cusp, where curves that bend alike cannot be told apart.
+        /// Whether the two are neighbours at a joint with no turn: a cusp, whose
+        /// curves cannot be told apart beside it where they bend alike, or a smooth
+        /// joint, whose curves come near each other again farther along.
         smooth: bool,
         /// The predicate-layer escalation.
         source: Indeterminate,

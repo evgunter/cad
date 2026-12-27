@@ -3,8 +3,8 @@
 
 use geom_core::Band;
 
+use crate::ContactRecords;
 use crate::body::Body;
-use crate::boolean::ContactRecords;
 use crate::validate::{CensusUnsupportedCause, StaleDeclaration, ValidationError};
 
 /// **What the census answered on the records a gate was handed**
@@ -251,7 +251,6 @@ fn reading(finding: &ValidationError) -> Reading {
                 | Region::TrimOffFace { .. }
                 | Region::MissingCache { .. }
                 | Region::ArmUnbounded { .. }
-                | Region::KindUnbuilt { .. }
                 | Region::SeamBranch { .. }
                 | Region::LoopWinds { .. }
                 | Region::RestOfSurface { .. }
