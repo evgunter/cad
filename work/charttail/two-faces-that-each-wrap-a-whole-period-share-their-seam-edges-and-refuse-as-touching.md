@@ -6,6 +6,7 @@ status: closed
 opened: 2026-12-27
 closed: 2026-12-27
 branch: charttail/a-full-wall-is-a-band
+pr: 11831
 priority: P1
 cost: M
 ---
