@@ -157,7 +157,11 @@ fn nearly_round<T: Decide>(
 ) -> Result<Option<Arc2<T>>, Escalation> {
     let apart = ellipse.semi_u - ellipse.semi_v;
     let twice = Margin::of((apart + apart).abs());
-    let read = decide_reported(Gate::EllipseRound, twice, band)?;
+    let read = if std::env::var_os("REV_ROUND").is_some() {
+        geom_core::k_stats::unlogged("review probe", || decide_reported(Gate::EllipseRound, twice, band))?
+    } else {
+        decide_reported(Gate::EllipseRound, twice, band)?
+    };
     Ok((read.sign == Sign::Zero)
         .then(|| slope_resting_on(&resting_on(&mean_circle(ellipse), read.margin), apart)))
 }

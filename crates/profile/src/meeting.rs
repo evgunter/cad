@@ -86,7 +86,7 @@ impl PairUnread {
 /// **`seg` as a span of its plane**, its vertices verbatim: the one
 /// lowering, by the kind the segment was classified as. A full turn has no
 /// ends, its vertex joining the carrier to itself.
-fn span<T: Decide>(seg: &Seg<T>) -> Result<SketchSpan<T>, PairRefusal> {
+pub(crate) fn span<T: Decide>(seg: &Seg<T>) -> Result<SketchSpan<T>, PairRefusal> {
     let (a, b) = (seg.a, seg.b);
     let (span, whole) = match &seg.kind {
         // `Gate::VertexSeparation` decided the chord a length, so it has a
@@ -114,6 +114,9 @@ fn span<T: Decide>(seg: &Seg<T>) -> Result<SketchSpan<T>, PairRefusal> {
 /// leave it open for a touch of the two whole carriers. It is not a reading, and
 /// leaves nothing on the log. Where the segments lie leaves what an ellipse arc's frame
 /// rests on, once an arc.
+// Review probe: the screen off, and a trace of it.
+pub(crate) static OFF: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static TRACE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
 pub(crate) struct Regions(Vec<Vec<Place>>);
 
 /// Where one segment can lie, `None` where it is no span, and whether its pairs all
@@ -130,6 +133,10 @@ impl Regions {
         if !loops.iter().flatten().any(read) {
             return Self(Vec::new());
         }
+        if std::env::var_os("REV_TRACE").is_some() {
+            eprintln!("REGIONS at {}", std::any::type_name::<T>());
+            for s in loops.iter().flatten() { eprintln!("  {:?}", span(s).ok().map(|s| s.region())); }
+        }
         let place = |s: &Seg<T>| Place {
             region: span(s).ok().map(|s| s.region()),
             read: read(s),
@@ -145,7 +152,20 @@ impl Regions {
     /// **Whether a pair is passed over**: one that comes to the planar reader and
     /// stands apart ([`SpanRegion::parts_from`]).
     pub(crate) fn part(&self, one: (usize, usize), two: (usize, usize), band: Band) -> bool {
+        static ENV: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        if OFF.load(std::sync::atomic::Ordering::Relaxed)
+            || *ENV.get_or_init(|| std::env::var_os("REV_OFF").is_some())
+        {
+            return false;
+        }
         let at = |(l, s): (usize, usize)| self.0.get(l)?.get(s);
+        if TRACE.get_or_init(|| std::env::var_os("REV_TRACE").is_some()) == &true {
+            let r = |p| at(p).and_then(|x| x.region);
+            if let (Some(a), Some(b)) = (r(one), r(two)) {
+                let read = at(one).unwrap().read || at(two).unwrap().read;
+                if read { eprintln!("PART {one:?} {two:?} {}", a.parts_from(&b, band)); }
+            }
+        }
         at(one).zip(at(two)).is_some_and(|(a, b)| {
             (a.read || b.read)
                 && a.region

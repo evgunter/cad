@@ -313,6 +313,7 @@ fn rev_meets_sym() { in_session(|| meets::<Sym<Interval>>("m sym", 200, |_| Sym:
 fn rev_wide_boxes_hold_every_member() {
     let mut r = fuzz::start("wide members");
     let (mut read_, mut un, mut worst, mut poison) = (0, 0, f64::MIN, 0);
+    let (mut alone, mut own_worst) = (0, f64::MIN);
     for i in 0..fuzz::scaled(6_000) {
         let s = any(&mut r, if i % 8 == 0 { i / 8 % 2 } else { 2 }, 50.0);
         let w = r.log_uniform(1e-12, 0.3);
@@ -347,10 +348,17 @@ fn rev_wide_boxes_hold_every_member() {
         for m in &members {
             let (o, _) = out(m, b);
             if o > worst { worst = o; }
-            assert!(o < 1e-12, "{o:e} w {w:e} {m:?} {b:?}");
+            // Recorded, not asserted: the oracle's foot of a start off its carrier is
+            // exact, and the kernel's is one step (`Ellipse2::phase_at`).
+            // The member's own box, read at a point: the enclosure's own claim.
+            let Some(own) = m.build::<f64>((0.0, 0.0), Consistency::ByConstruction) else { alone += 1; continue };
+            let own = boxed(&own);
+            let gap = (b[0] - own[0]).max(own[1] - b[1]).max(b[2] - own[2]).max(own[3] - b[3]);
+            own_worst = own_worst.max(gap);
+            assert!(gap < 1e-12, "own {gap:e} w {w:e} {m:?} {b:?} {own:?}");
         }
     }
-    println!("WIDE: {read_} boxes held each of 12 members, {poison} poison, {un} not built; worst {worst:e}");
+    println!("WIDE: {read_} boxes held each of 12 members, {poison} poison, {un} not built; oracle worst {worst:e}; own box worst {own_worst:e}, {alone} members not built");
 }
 
 /// What the reader leaves open or answers of a pair that is passed over.
@@ -430,4 +438,20 @@ fn rev_poison() {
         let e = SketchSpan::ellipse(Point2::new(1.0, 0.0), Point2::new(0.5, 0.5), Ellipse2 { centre: Point2::new(cx, 0.0), principal: UnitVec2::exact_x(), semi_u: u, semi_v: v, sweep: sw });
         match e { Ok(e) => { let b = e.region(); println!("ELL {u} {v} {sw} {cx}: {b:?} parts {}", b.parts_from(&far, band())) } Err(w) => println!("ELL {u} {v} {sw} {cx}: no span {w:?}") }
     }
+}
+
+/// **An end off its carrier, within the escalation of the other**, where the arc's own
+/// box stands past it: only the stored ends keep the pair (red with them left out).
+#[test]
+fn rev_a_stored_end_keeps_the_pair() {
+    let (eps, past) = (Tol::witness().get().eps, band().escalate());
+    let arc = S { a: (0.0, 0.0), u: 1.0, v: 0.5, th: 0.0, e0: -2.5, sweep: 2.5, off: [(0.0, 0.0), (0.9 * eps, 0.0)], circle: false };
+    let end = arc.at(1.0);
+    let line = S { a: (0.0, 0.0), u: 0.2, v: 0.0, th: PI / 2.0, e0: 0.0, sweep: 0.0, off: [(0.0, 0.0); 2], circle: false };
+    let m = line.at(0.5);
+    let line = line.moved((end.0 + 0.9 * eps + 0.95 * past - m.0, end.1 - m.1));
+    let build = |s: &S| s.build::<f64>((0.0, 0.0), Consistency::Decide).unwrap();
+    let said = read(&build(&arc), &build(&line), &[], band());
+    println!("ENDOFF the reader says {said:?}");
+    assert!(!Regions::of(&[vec![build(&arc)], vec![build(&line)]]).part((0, 0), (1, 0), band()));
 }

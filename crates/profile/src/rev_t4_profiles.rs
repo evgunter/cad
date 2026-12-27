@@ -126,3 +126,23 @@ fn rev_p_time() {
     timed::<Interval>("interval", 40, 6, true);
     in_session(|| timed::<Sym<Interval>>("sym", 6, 1, true));
 }
+
+/// **Two loops that cross where the second's first segment is far off**: a square, and a
+/// loop whose ellipse arc runs out through the square's second side and back.
+#[test]
+fn rev_two_loops_that_cross_do_not_validate() {
+    let lit = &mut |x: f64| x;
+    let square = build(&[(-3.0, -3.0), (3.0, -3.0), (3.0, 3.0), (-3.0, 3.0)], &[None; 4], lit);
+    let out = Some((1.0, 0.5, 0.0, TAU / 2.0, (2.5, 0.0)));
+    let mut other = build(&[(0.0, 0.0), (2.5, -0.5), (2.5, 0.5)], &[None, out, None], lit);
+    // The half on the right, from its bottom to its top.
+    if let Segment::Ellipse(e) = &mut other.loops[0].segments[1] {
+        e.principal = UnitVec2::exact_x();
+    }
+    let loops = |a: &Profile<f64>, b: &Profile<f64>| Profile::new(SketchPlane::xy(), vec![a.loops[0].clone(), b.loops[0].clone()]);
+    for (name, p) in [("square first", loops(&square, &other)), ("square second", loops(&other, &square))] {
+        let said = format!("{:?}", p.validate(Tol::witness()));
+        println!("CROSS {name}: {}", &said[..said.len().min(200)]);
+        assert!(said.contains("NonSimple"), "{said}");
+    }
+}

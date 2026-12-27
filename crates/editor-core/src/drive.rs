@@ -2455,6 +2455,18 @@ fn difference<T: topo::AtRestPolicy + geom_core::Decide>(
     let mut parted = None;
     for node in witness_vector.differing(vector) {
         let compared = compare_at(witness, leaf, node);
+        if std::env::var_os("REV_REC").is_some()
+            && let (Some(w), Some(l)) = (witness.value(node), leaf.value(node))
+        {
+            let (w, l) = (&w.verdicts, &l.verdicts);
+            let k = w.iter().zip(l.iter()).position(|(a, b)| a != b).unwrap_or(w.len().min(l.len()));
+            eprintln!("REC lens {} {} differ at {k}", w.len(), l.len());
+            for i in k.saturating_sub(3)..k + 5 {
+                eprintln!("  {i}: w {:?} | l {:?}", w.get(i), l.get(i));
+            }
+            let count = |v: &[geom_core::k_stats::Verdict]| v.iter().filter(|v| format!("{:?}", v.predicate).contains("SegmentsMeet") || v.predicate.to_string().contains("SegmentsMeet")).count();
+            eprintln!("  SegmentsMeet rows: witness {} leaf {}", count(w), count(l));
+        }
         let (a, b) = compared.standings;
         if a != b {
             standings.insert(node, (a, b));
