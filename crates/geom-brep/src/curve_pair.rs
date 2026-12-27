@@ -1569,6 +1569,13 @@ fn pair_both<T: Decide>(
 
 /// **The meetings a reader has found, and the refusals it holds**, read
 /// candidate by candidate under C5's stretch rule.
+///
+/// **Two readings here join a place to a meeting found.** [`Self::ring`] asks
+/// of a point whether the band can tell it from the meeting's, as it is read.
+/// [`joined_to_ends`] asks once all are found, of two that both were, whether
+/// one end's run holds both. [`Self::placed`] joins nothing: it asks of one
+/// meeting whether another reading of it could have named a place past the
+/// band from it.
 #[derive(Clone)]
 struct Found<T: geom_core::Real> {
     points: Vec<Meeting<T>>,
@@ -2466,6 +2473,8 @@ impl From<SpanRefusal> for MeetFault {
 }
 
 #[cfg(test)]
+mod answered_rows;
+#[cfg(test)]
 mod arc_held_rows;
 #[cfg(test)]
 mod beside_box_rows;
@@ -2479,6 +2488,8 @@ mod end_run_rows;
 pub(crate) mod far_graze_rows;
 #[cfg(test)]
 mod far_pass_rows;
+#[cfg(test)]
+mod fold_rows;
 #[cfg(test)]
 mod found_meeting_rows;
 #[cfg(test)]
