@@ -6933,7 +6933,7 @@ mod line_backing_rows {
             .map(|by| end_backing(&ContactRecords::default(), w, f, &[], on_loops, by));
         assert_eq!(
             super::line_backing(&ContactRecords::default(), e, f, &ends),
-            Some(put),
+            Some(put.clone()),
             "both ends loop vertices, one put there by a decision"
         );
         // A vertex of another face's loops on the one surface: what put it there
