@@ -414,6 +414,21 @@ fn a_wall_is_cut_at_a_round_part_of_a_turn() {
     }
 }
 
+/// **A thread cut at a whole or a half millimetre is sound whole**: a knot of
+/// its walls stands there, and what is left is meshed and its census taken.
+#[test]
+fn a_thread_cut_at_a_whole_or_half_turn_is_meshed() {
+    for (what, pose) in [("upright", Pose::upright()), ("leaning", Pose::leaning())] {
+        let thread = pose.thread((0.0, 1.0), (0.0, 4.0 * P));
+        for turns in [1.0, 2.0, 3.0, 3.5] {
+            let what = format!("{what} at {turns}");
+            let slab = pose.plate((turns * P, 5.0 * P));
+            let kept = made(&what, || topo::subtract(&thread, &slab, tol()));
+            stands(&what, &kept, turns * m6_climb());
+        }
+    }
+}
+
 /// **A section of two sides**: a coil of round wire, each of whose walls
 /// holds both ends of the other's rims.
 #[test]
