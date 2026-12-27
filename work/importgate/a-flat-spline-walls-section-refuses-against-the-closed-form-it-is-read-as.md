@@ -4,7 +4,7 @@ kind: issue
 title: An edge printed within ε of both its surfaces refuses against their closed-form section where they cross at a small angle
 status: open
 opened: 2026-12-27
-priority: P2
+priority: P1
 cost: M
 ---
 
@@ -26,6 +26,16 @@ The same question was cured for a wall that stays a spline
 `beside_a_wall` in `crates/step-import/src/build.rs`) and between two round
 walls (`own_piece`). The branch that builds a closed form (`analytic_pair`,
 its `read_section`) still asks `on_description` alone.
+
+In files of few digits it is commoner: 4 of 90 sound files, our own bodies cut to
+7, 8 and 9 digits with the last digit as their uncertainty (two bodies of 30),
+refuse for it at ε 1e-9. The review of PR 11743 listed them with those that a
+whole loop refused for; those come back, and these are what is left.
+
+`own_piece` and `beside_a_wall` cannot be called for it as they are: the first
+names the piece by the surfaces' closed form and a tube's radius, which a conic
+in a plane has none of, and the second reads the section on the wall's chart,
+which a wall read as a plane no longer has. So it wants a rule of its own.
 
 ## Done when
 

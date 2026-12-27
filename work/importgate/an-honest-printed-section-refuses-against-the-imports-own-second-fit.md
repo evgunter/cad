@@ -64,7 +64,9 @@ import's fit, and short of the band's end, is asked for itself (`beside_a_wall`,
 It is certified against both surfaces at the file's band, over its whole trim,
 in a tube that holds one arc of their section, and that arc is the one that
 the import's fit runs beside. The built edge and the printed one then have to
-cover each other end to end.
+cover each other end to end. An edge that is one whole loop, a drill's mouth in
+one wall, is asked round the whole of both curves
+(`build::tests::a_whole_loop_near_both_walls_is_their_edge`).
 
 A print 5 ε or 50 ε off the section still refuses, against a plane, a cylinder
 and a second spline wall
@@ -75,6 +77,6 @@ and a print beside another branch is not taken for it
 Between two round walls the same question is answered by `own_piece`
 (PR 11709).
 
-The shallow cylinder of 1.093e-6 m at ε 1e-6 is another cause, and still
-refuses: its wall is flat, and is read as a plane
+A section that the import builds in closed form is not asked so. The shallow
+cylinder of 1.093e-6 m at ε 1e-6 is that, and still refuses: its wall is flat, and is read as a plane
 (`a-flat-spline-walls-section-refuses-against-the-closed-form-it-is-read-as`).
