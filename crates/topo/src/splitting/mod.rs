@@ -77,7 +77,6 @@ pub use join::SplitJoinRead;
 pub use levers::SplitLeverRead;
 pub use order::SplitOrderRead;
 pub use parallel_face::SplitFaceRead;
-pub(crate) use passed::{Stand, passed, width_of};
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod gap_end_rows;
@@ -86,7 +85,6 @@ pub mod parallel_face;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod parallel_face_rows;
-mod passed;
 #[cfg(test)]
 pub(crate) mod reassembly;
 pub mod rules;

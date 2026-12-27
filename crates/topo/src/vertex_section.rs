@@ -20,7 +20,7 @@
 //! each bound's side as [`crate::plane_side::bound_side`] reads it): a
 //! face's corner holds the plane's trace where its two edges leave on
 //! opposite sides of the plane, or where the corner passes the other side
-//! between them ([`crate::splitting::passed`]). A corner with an edge
+//! between them ([`crate::corner_pass`]). A corner with an edge
 //! in the plane holds the trace along that edge, which ends at the
 //! vertex. Of the faces a section enters, a planar one is cut along a
 //! line the join mints through its ends, and a cylinder or cone the
@@ -49,6 +49,7 @@ use crate::PlaneSide;
 use crate::body::Body;
 use crate::bound_side::FaceBend;
 use crate::chord_join::{SectionCase, WallSection, wall_section};
+use crate::corner_pass::{CornerStand, corner_width, sides_passed};
 use crate::entity::{FaceKey, VertexKey};
 use crate::link::Dir;
 use crate::link::arc::{End, On, Tie, Way, place_in};
@@ -56,7 +57,7 @@ use crate::link::forms::{Parting, parting};
 use crate::live::Proven;
 use crate::plane_side::{EdgeSide, EntryFault, bound_side};
 use crate::sector_shape::SlitTips;
-use crate::splitting::{SplitReduceError, Stand, passed, width_of};
+use crate::splitting::SplitReduceError;
 use crate::star::{Bound, Orbit, StarFace, StarFault};
 use crate::validate::decide_reported;
 
@@ -486,7 +487,6 @@ fn entered_faces<N: geom_core::Decision, T: Decide>(
                     i,
                     edges: [a, b],
                 };
-                // question-mark: not-a-search — every corner is entered or not by its own reading.
                 corner.passes_across((body, tips), plane.normal.get(), band)?
             }
         };
@@ -507,7 +507,7 @@ struct CornerAt<'a, T: geom_core::Real> {
 
 impl<T: Decide> CornerAt<'_, T> {
     /// Whether the corner passes the other side of the plane of unit normal
-    /// `normal` between its edges ([`passed`]).
+    /// `normal` between its edges ([`sides_passed`]).
     fn passes_across<N: geom_core::Decision>(
         &self,
         (body, tips): (&Body<T>, &SlitTips),
@@ -552,13 +552,13 @@ impl<T: Decide> CornerAt<'_, T> {
             }
         };
         let mut crossed = false;
-        let sides = passed(
+        let sides = sides_passed(
             edges,
             || {
                 let sine = outward.vec().cross(normal).norm();
                 let names = (VertexSectionRead::Along, VertexSectionRead::AlongStraddle);
                 match arm.decide_levered(names, sine, band).map_err(undecided)? {
-                    Sign::Positive | Sign::Negative => return Ok(Stand::Across),
+                    Sign::Positive | Sign::Negative => return Ok(CornerStand::Across),
                     Sign::Zero => {}
                 }
                 // The plane is the face's tangent plane, and the two part as
@@ -571,7 +571,7 @@ impl<T: Decide> CornerAt<'_, T> {
                         diag: why.erased(),
                     })?
                     .unwrap_or_else(|| unreachable!("a read face has an implicit form"));
-                Ok(Stand::Along(match part {
+                Ok(CornerStand::Along(match part {
                     Parting::Same => PlaneSide::On,
                     Parting::Clear(side) | Parting::Touch { side, .. } => match side {
                         NonzeroSign::Positive => PlaneSide::Above,
@@ -596,7 +596,7 @@ impl<T: Decide> CornerAt<'_, T> {
                 }))
             },
             sweep,
-            || width_of(turn()?, edges[0].class, || sweep(End::Out)),
+            || corner_width(turn()?, edges[0].class, || sweep(End::Out)),
         )?;
         Ok(crossed || !sides.is_empty())
     }

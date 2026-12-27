@@ -114,11 +114,7 @@ pub(crate) fn parting<T: Decide>(
     let along = |x: Vec3<T>, y: Vec3<T>| a_by * x.dot(a_form * y) - b_by * x.dot(b_form * y);
     let (lean, uv) = ((along(u, u) - along(v, v)) * half, along(u, v));
     let swing = (lean.powi(2) + uv.powi(2)).sqrt();
-    let arm = [a.radius(), b.radius()]
-        .into_iter()
-        .flatten()
-        .map(Lever::curvature_radius)
-        .fold(reach, Lever::min);
+    let arm = crate::bound_side::arm_within([a.radius(), b.radius()], reach);
     // Which extreme is the farther from zero is a way to spell the two: each is
     // the one value by either.
     let up = mean.middle().is_none_or(|mean| mean >= 0.0);
@@ -156,7 +152,7 @@ pub(crate) fn parting<T: Decide>(
     } else {
         // The farther stands past the escalation at the arm, so the nearer stands
         // no farther than the two's product over it.
-        let past = T::from_f64(2.0 * band.escalate());
+        let past = band.escalate_width().times(geom_core::lit!(2.0)).at::<T>();
         let bound = product * reach.length().powi(2) / past;
         let nearer = product / farther;
         (stands(second, nearer, bound), nearer)

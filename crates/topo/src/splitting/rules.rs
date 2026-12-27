@@ -38,7 +38,7 @@
 //! After rule (a), a remaining ON entry is an edge in the plane whose
 //! flanking sectors are not coplanar; its cyclic neighbour entries are
 //! never ON. (An arc of a corner with no edge in it is one of them, and lies
-//! off the plane: [`super::passed`].) The entry goes where the
+//! off the plane: [`crate::corner_pass`].) The entry goes where the
 //! material at the edge goes, and two facts decide that: the side `S`
 //! of its two neighbours, which are directions into the two flanking
 //! faces, and the edge's wedge (`edge_wedge`): whether the two faces
@@ -101,7 +101,7 @@
 //! the wall's material convexity (`wall_graze`). A wall tangent inside a
 //! corner, with no edge there, needs no such entry: its edges are on the
 //! one side that the wall leaves to
-//! ([`super::passed::Stand::Along`]).
+//! ([`crate::corner_pass::CornerStand::Along`]).
 //!
 //! - **Convex graze** — the material lies on `S` at first order, and
 //!   the wall bends into its material
@@ -417,7 +417,6 @@ fn apex_reading<T: Decide>(
             reach,
             band,
         )
-        // question-mark: not-a-search — each ruling is read, and a graze along any is the corner's.
         .map_err(Escalation::erased)?;
         let this = match alignment {
             NormalAlignment::Parallel(parallel) => {

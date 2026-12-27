@@ -29,8 +29,8 @@ vertex against vertex. `place()` and the walk's bisectors go.
 
 **The split is done**, and `vertex_section` with it: they read the star's own
 edges (`Star::undivided`), and what a corner passes between two of them
-(`splitting::passed`). So there are two readings of a corner in the tree until
-the pierce and vertex against vertex follow. `splitting::passed` is the design
+(`corner_pass`). So there are two readings of a corner in the tree until
+the pierce and vertex against vertex follow. `corner_pass` is the design
 and `Star::walk`, `Star::refine` and `star::place()` are not.
 
 It holds the cause of the P0 row

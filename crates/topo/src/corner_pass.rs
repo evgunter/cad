@@ -1,5 +1,5 @@
 //! **The sides of a plane that a corner passes between its two edges**
-//! ([`passed`]): how often a plane through a vertex cuts a face there, off
+//! ([`sides_passed`]): how often a plane through a vertex cuts a face there, off
 //! the face's own edges. No direction inside the corner is drawn.
 //!
 //! A plane crosses a face's tangent plane in a line, and where that line's
@@ -40,7 +40,7 @@ impl EdgeSide {
 /// How a corner's face stands to the plane, asked where both its edges
 /// leave along it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Stand {
+pub(crate) enum CornerStand {
     /// The two planes cross.
     Across,
     /// They are one, and the face lies in it or leaves it to this side all
@@ -57,9 +57,9 @@ pub(crate) enum Stand {
 /// # Errors
 ///
 /// `stand`'s, `sweep`'s or `width`'s.
-pub(crate) fn passed<E>(
+pub(crate) fn sides_passed<E>(
     [own, next]: [EdgeSide; 2],
-    stand: impl FnOnce() -> Result<Stand, E>,
+    stand: impl FnOnce() -> Result<CornerStand, E>,
     sweep: impl FnMut(End) -> Result<Way, E>,
     width: impl FnOnce() -> Result<Width, E>,
 ) -> Result<Vec<PlaneSide>, E> {
@@ -68,8 +68,8 @@ pub(crate) fn passed<E>(
     let mut inside = Vec::with_capacity(3);
     let along = match ends {
         [Sign::Zero, Sign::Zero] => match stand()? {
-            Stand::Across => None,
-            Stand::Along(side) => Some(side),
+            CornerStand::Across => None,
+            CornerStand::Along(side) => Some(side),
         },
         _ => None,
     };
@@ -99,10 +99,10 @@ pub(crate) fn passed<E>(
         }
     }
     inside.reverse();
-    Ok(between([own, next].map(|edge| edge.class), inside))
+    Ok(left_between([own, next].map(|edge| edge.class), inside))
 }
 
-/// [`passed`]'s `width` of a corner that turns `turn`, both its edges off the
+/// [`sides_passed`]'s `width` of a corner that turns `turn`, both its edges off the
 /// plane on `side`. One in a straight line to the band has its edges off the
 /// plane by their own reaches and not by the corner's, and the side it goes to
 /// past the first of them, `sweep`'s, says which of the two it is.
@@ -110,7 +110,7 @@ pub(crate) fn passed<E>(
 /// # Errors
 ///
 /// `sweep`'s.
-pub(crate) fn width_of<E>(
+pub(crate) fn corner_width<E>(
     turn: CornerTurn,
     side: PlaneSide,
     sweep: impl FnOnce() -> Result<Way, E>,
@@ -128,7 +128,7 @@ pub(crate) fn width_of<E>(
 /// What `sides`, a corner's in the orbit's order, leave between its own edge
 /// and the next once the edges have their own: no two alike beside each other,
 /// and none alike with the edge beside it.
-pub(super) fn between(
+pub(crate) fn left_between(
     [own, next]: [PlaneSide; 2],
     sides: impl IntoIterator<Item = PlaneSide>,
 ) -> Vec<PlaneSide> {
@@ -185,7 +185,7 @@ mod tests {
                             .filter(|&side| side != On);
                         let mut walked: Vec<_> = walked.collect();
                         walked.reverse();
-                        let want = between([b, a], walked);
+                        let want = left_between([b, a], walked);
                         let sweep = |end| {
                             let at = of(match end {
                                 End::Out => from,
@@ -205,7 +205,8 @@ mod tests {
                             })
                         };
                         let edges = [edge(from + wide, b), edge(from, a)];
-                        let got = passed(edges, || Ok(Stand::Across), sweep, width).unwrap();
+                        let got =
+                            sides_passed(edges, || Ok(CornerStand::Across), sweep, width).unwrap();
                         assert_eq!(got, want, "from {from}, {wide} wide, {b:?} back to {a:?}");
                         seen[got.len()] += 1;
                     }
@@ -228,7 +229,7 @@ mod tests {
             (Below, Way::Falls, Width::Under),
             (Below, Way::Rises, Width::Over),
         ] {
-            let got = width_of::<()>(straight, side, || Ok(way));
+            let got = corner_width::<()>(straight, side, || Ok(way));
             assert_eq!(got, Ok(want), "{side:?}, {way:?}");
         }
         for (turn, want) in [
@@ -236,7 +237,7 @@ mod tests {
             (CornerTurn::Reflex, Width::Over),
             (CornerTurn::Whole, Width::Over),
         ] {
-            let got = width_of(turn, Above, || Err("a turn that says it asks no side"));
+            let got = corner_width(turn, Above, || Err("a turn that says it asks no side"));
             assert_eq!(got, Ok(want), "{turn:?}");
         }
     }
@@ -248,14 +249,14 @@ mod tests {
         use PlaneSide::{Above, Below, On};
         let edge = |class| EdgeSide { class, along: true };
         let read = |edges, stand| {
-            passed::<()>(edges, || Ok(stand), |_| Ok(Way::Falls), || Ok(Width::Under))
+            sides_passed::<()>(edges, || Ok(stand), |_| Ok(Way::Falls), || Ok(Width::Under))
         };
         let rows = [
-            ([On, On], Stand::Along(Above), vec![Above]),
-            ([Above, On], Stand::Along(Above), vec![]),
-            ([Below, Below], Stand::Along(Above), vec![Above]),
-            ([On, On], Stand::Along(On), vec![]),
-            ([Above, Below], Stand::Across, vec![]),
+            ([On, On], CornerStand::Along(Above), vec![Above]),
+            ([Above, On], CornerStand::Along(Above), vec![]),
+            ([Below, Below], CornerStand::Along(Above), vec![Above]),
+            ([On, On], CornerStand::Along(On), vec![]),
+            ([Above, Below], CornerStand::Across, vec![]),
         ];
         for (edges, stand, want) in rows {
             let got = read(edges.map(edge), stand);

@@ -413,6 +413,19 @@ impl<T: geom_core::Real> FaceBend<T> {
     }
 }
 
+/// The arm that a reading over `reach` is taken at beside bends of the `radii`
+/// given: the shortest of them all.
+pub(crate) fn arm_within<T: geom_core::Real>(
+    radii: [Option<T>; 2],
+    reach: geom_core::Lever<T>,
+) -> geom_core::Lever<T> {
+    radii
+        .into_iter()
+        .flatten()
+        .map(geom_core::Lever::curvature_radius)
+        .fold(reach, geom_core::Lever::min)
+}
+
 #[cfg(test)]
 impl FaceBend<f64> {
     /// A sphere of `radius` whose implicit gradient at the vertex is the
@@ -1332,11 +1345,7 @@ impl<T: Decide> Tie<T> {
             // A chart's bend is fitted, which this order does not read.
             Some(ChargeLever::Bound(_)) => return uncertified,
         };
-        let arm = [lever, face.bend.radius()]
-            .into_iter()
-            .flatten()
-            .map(geom_core::Lever::curvature_radius)
-            .fold(reach.lever(), geom_core::Lever::min);
+        let arm = arm_within([lever, face.bend.radius()], reach.lever());
         geom_brep::parting_arm(arm.length(), band).map_err(ReadFault::Parting)?;
         let bend = own - n * section;
         // A charge tie's jet stands on its parting: where the bound's

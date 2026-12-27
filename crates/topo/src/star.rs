@@ -15,7 +15,7 @@
 //! corner, however wide, and [`Star::undivided`] holds it so: a bound for
 //! each edge and a sector for each corner. The split and a vertex's
 //! section read it, and take what the plane does inside a corner from the
-//! corner's own edges (`splitting::passed`). No direction there is one
+//! corner's own edges ([`crate::corner_pass`]). No direction there is one
 //! that the kernel chose.
 //!
 //! *Not yet*: the pierce and the vertex–vertex readings take the star

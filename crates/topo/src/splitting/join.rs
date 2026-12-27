@@ -628,20 +628,20 @@ fn crossing_reach<T: Decide>(crossings: &[Crossing<T>], from: Point3<T>) -> geom
 /// ordered by [`super::order::sort_along_line`], each taking the first
 /// unpaired one before it of opposite sense.
 ///
-/// **A face within the band of the plane has no line to pair along**: its
-/// crossings are the plane's contact with it, and none is paired. That is
+/// **A face within the band of the plane has no line to pair along.** That is
 /// asked as rule (a) asks it, over the face
 /// ([`super::parallel_face::face_alignment`]), and not over how far apart the
 /// crossings stand: a face can be crossed along a short side of it and stand
-/// off the plane only far from there. **Unpinned**: rule (a) reads each corner
-/// of such a face by this same question, so none of `topo`'s rows hands one
-/// here.
+/// off the plane only far from there. Rule (a) sent both edges of each corner of
+/// such a face to one side, so it has no crossing, and one here is an
+/// invariant's break.
 ///
 /// # Errors
 ///
 /// [`JoinError::Escalated`] naming the face, where whether it has a line or
 /// the order of two of its crossings along it is undecided;
-/// [`JoinError::SectionInvariant`] where it has no reach, which rule (a) read.
+/// [`JoinError::SectionInvariant`] where it lies along the plane, or has no
+/// reach, which rule (a) read.
 fn line_pairs<T: geom_brep::ScalarLanes>(
     red: &SplitReduction<T>,
     face: FaceKey,
@@ -663,7 +663,12 @@ fn line_pairs<T: geom_brep::ScalarLanes>(
     })?;
     match face_alignment(&reach, red.plane.normal, band) {
         Ok(FaceAlignment::Oblique(_)) => {}
-        Ok(FaceAlignment::Parallel(_)) => return Ok(Vec::new()),
+        Ok(FaceAlignment::Parallel(_)) => {
+            return Err(JoinError::SectionInvariant {
+                face,
+                what: "a plane face along the split's plane is crossed by it",
+            });
+        }
         Err(diag) => return Err(JoinError::Escalated { face, diag }),
     }
     let d = normal.cross(red.plane.normal.get());

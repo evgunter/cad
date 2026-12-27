@@ -203,6 +203,7 @@ mod contain;
 mod contain_loop;
 pub mod containment;
 pub mod copy_out;
+pub(crate) mod corner_pass;
 mod edge_pieces;
 #[cfg(test)]
 mod ladder_site_rows;

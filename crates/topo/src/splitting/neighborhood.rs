@@ -10,7 +10,7 @@
 //! cylinder of either section, cone, spline).
 //!
 //! What a corner passes between its two edges is read off the two
-//! ([`super::passed`]), and a side that neither is on is an entry of the
+//! ([`crate::corner_pass`]), and a side that neither is on is an entry of the
 //! neighbourhood of its own ([`Entry::Between`]), with no edge and no
 //! direction.
 //!
@@ -38,12 +38,12 @@
 use geom_core::{Band, Decide, Margin, Vec3};
 use slotmap::SecondaryMap;
 
-use super::passed::{Stand, between, passed, width_of};
 use super::rules::{self, WallReading};
 use super::{SectorReading, SplitPlane, SplitReduceError};
 use crate::PlaneSide;
 use crate::body::Body;
 use crate::bound_side::{BoundSupport, DividerReach, NoReach};
+use crate::corner_pass::{CornerStand, corner_width, left_between, sides_passed};
 use crate::entity::{HalfEdgeKey, VertexKey};
 use crate::link::arc::{End, Way};
 use crate::plane_side::{EdgeSide, EntryFault, bound_side, side_of};
@@ -223,7 +223,7 @@ pub struct BoundClass {
 
 /// Builds and fully classifies ON vertex `vertex`'s neighbourhood: its
 /// star against the plane, each edge's side ([`crate::plane_side::bound_side`]), what its
-/// corners pass between their edges ([`super::passed`]), then rule (a) and
+/// corners pass between their edges ([`crate::corner_pass`]), then rule (a) and
 /// rule (b) ([`rules`]). Public so tests and the joining step can inspect
 /// classification independently of insertion.
 ///
@@ -305,7 +305,7 @@ pub(super) fn classify<T: crate::props::AtRestPolicy>(
             StarFace::Tangent(_) => {
                 corner_passes(&star, (k, corner(k)), plane, &readings[k], tips, band)?
             }
-            StarFace::Apex(_) => between(
+            StarFace::Apex(_) => left_between(
                 corner(k).map(|edge| edge.class),
                 rulings[k]
                     .iter()
@@ -367,7 +367,6 @@ fn extremal_rulings<T: Decide>(
     };
     inside
         .into_iter()
-        // question-mark: not-a-search — each extremal ruling's side is part of the answer.
         .map(
             |ruling| match crate::bound_side::read_plane_side(ruling, along, reference, band) {
                 Ok(read) => Ok((ruling, side_of(read))),
@@ -382,7 +381,7 @@ fn extremal_rulings<T: Decide>(
 }
 
 /// **What corner `k` of `star`, of a face with a tangent plane at the vertex,
-/// passes between its two edges** ([`passed`]), `reading` what rule (a) read
+/// passes between its two edges** ([`sides_passed`]), `reading` what rule (a) read
 /// of its face.
 fn corner_passes<T: Decide>(
     star: &Star<T>,
@@ -425,14 +424,14 @@ fn corner_passes<T: Decide>(
         })
         .map_err(|why| sliver(why.erased()))
     };
-    passed(
+    sides_passed(
         edges,
         || match reading {
-            WallReading::Clear { .. } => Ok(Stand::Across),
-            WallReading::InPlane => Ok(Stand::Along(PlaneSide::On)),
+            WallReading::Clear { .. } => Ok(CornerStand::Across),
+            WallReading::InPlane => Ok(CornerStand::Along(PlaneSide::On)),
             WallReading::Grazed(graze) => {
                 let (side, _) = graze.material_side().map_err(sliver)?;
-                Ok(Stand::Along(side))
+                Ok(CornerStand::Along(side))
             }
         },
         sweep,
@@ -441,7 +440,7 @@ fn corner_passes<T: Decide>(
             let turn = corner_turn(dirs, sector.arm, normal, bounds, band);
             let turn =
                 turn.map_err(|why| StarFault::Shape(sector.face, why).split_refusal(vertex, band))?;
-            width_of(turn, edges[0].class, || sweep(End::Out))
+            corner_width(turn, edges[0].class, || sweep(End::Out))
         },
     )
 }
