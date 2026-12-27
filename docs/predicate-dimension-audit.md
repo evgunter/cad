@@ -2014,6 +2014,9 @@ Flagged, NOT fixed here (dispositions):
     it each take two spans, the float below it one, and none of it
     reaches the verdict log.
 
+  **Kind: spelling.** Every count states the one branch between the same
+  ends, and at every member of a box.
+
   **Carried as `k_stats::respell(.., "F36")`**, its tie (a decided zero
   or an undecided ratio) taking one span more, never at a cost in
   exactness. Its K samples still reach the sink under
@@ -3481,7 +3484,7 @@ Flagged, NOT fixed here (dispositions):
   **Kind: answer.** Whether the point is on a face is the answer, logged
   once; a pass that refuses hands on its escalations.
 
-- **F79** (added by BYPIECE's per-solid unit) the solids of a body asked
+- **F101** (added by BYPIECE's per-solid unit) the solids of a body asked
   for a point, in `topo/src/solid_contain.rs`
   `BodyMaterial::place_reached`, over a body of several solids that holds
   its face boxes. Every row keeps its own dimension.
@@ -3495,7 +3498,7 @@ Flagged, NOT fixed here (dispositions):
     forwarded. What a solid that the answer rests on left undecided stands
     after the answer, as it does after one solid's.
 
-  **Carried as `k_stats::unlogged_but_escalations("F79", ..)`**. Not a
+  **Carried as `k_stats::unlogged_but_escalations("F101", ..)`**. Not a
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Rows, in
   `topo` `solid_contain::near_rows`:
   `a_body_of_several_solids_asks_those_a_ray_reaches` and
@@ -3756,15 +3759,19 @@ Notes (verified honest, kept for the design conversation):
   (`geom-brep/src/contact.rs` `bound_or_identity`), a contact that the turn
   bound reads instead (`contact_over`), a shorter road that does not answer
   (`curve_pair/pose.rs` `first_road`), the one-curve reading of a pair of
-  conics that is parted or not in one plane (`conic_conic`), and a gap that
-  refutes nothing (`locus.rs` `definite_over_in_band`).
+  conics that is parted or not in one plane (`conic_conic`), a gap that
+  refutes nothing (`locus.rs` `definite_over_in_band`), and a parameter's
+  place that chooses a road (`curve_pair/walk.rs` `place_choosing`).
 
   **Kind: answer.** The answer is the reading's that is taken, by its own
   record, or, where `bound_or_identity` runs inside a question (`contact.rs`
   `touch`), by the question's. The one left was undecided, or does not bear on it. That rests on
   another being taken, in each of these: every caller of `first_road` goes
-  on to a longer reading, and whatever is read after a contact not taken is
-  recorded by itself.
+  on to a longer reading, whatever is read after a contact not taken is
+  recorded by itself, and the road that a place chooses reads its own: a
+  shared run's witness reads its two places again, two spans that share none
+  are walked, and a part of one is read by whether it leaves its cut
+  (`leaves`) or by where it comes back to it (`returns`).
 
   **Carried as `k_stats::Sealed::dropped_under("F84")`.**
 
