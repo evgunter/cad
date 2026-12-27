@@ -1,0 +1,266 @@
+Logs of the review of PR 11788 at 8087a67fff3; the harness is crates/topo/src/boolean/review_landing_rows.rs and crates/editor-core/tests/review_landing/main.rs.
+
+##### doc_0
+test discs_a_less_b ... REVIEW first_landing at f64, 1 touches, mode 0
+plate false AlessB box on A: f64 builds
+  zero width: vectors equal false; first Some(Some(Some(FirstDifference { step: 1809, checks: 1103, old: Some(Decision(Verdict { predicate: "topo::ContainRead::Vertex", sign: Positive, role: Choice })), new: Some(Decision(Verdict { predicate: "geom_brep::PairWalkRead::SpeedNear", sign: Positive, role: Choice })) })))
+  +-1e-6: 0 certified, 4 refused: RefusedLeaf { box_: ParamBox { axes: {VarId(MintId { ordinal: 1, digest: 16300829493895992422 }): Varying { lo: 0.0, hi: 1e-6 }}, order: [VarId(MintId { ordinal: 1, digest: 16300829493895992422 })] }, reason: Parted { node: RecipeNodeId(MintId { ordinal: 43, digest: 7804645108752688391 }), at: Choices(Step { step: 706 }) }, decisions: SymCounts { symbolic: 2273, registrations_refused
+  +-1e-3: 0 certified, 15 refused: RefusedLeaf { box_: ParamBox { axes: {VarId(MintId { ordinal: 1, digest: 16300829493895992422 }): Varying { lo: -0.001, hi: -0.0005 }}, order: [VarId(MintId { ordinal: 1, digest: 16300829493895992422 })] }, reason: Parted { node: RecipeNodeId(MintId { ordinal: 43, digest: 7804645108752688391 }), at: Choices(Step { step: 706 }) }, decisions: SymCounts { symbolic: 2273, registrations_
+  +-5e-2: 0 certified, 25 refused: RefusedLeaf { box_: ParamBox { axes: {VarId(MintId { ordinal: 1, digest: 16300829493895992422 }): Varying { lo: -0.05, hi: -0.025 }}, order: [VarId(MintId { ordinal: 1, digest: 16300829493895992422 })] }, reason: Parted { node: RecipeNodeId(MintId { ordinal: 43, digest: 7804645108752688391 }), at: Choices(Step { step: 706 }) }, decisions: SymCounts { symbolic: 2273, registrations_re
+plate false AlessB box on B: f64 builds
+  zero width: vectors equal false; first Some(Some(Some(FirstDifference { step: 1809, checks: 1103, old: Some(Decision(Verdict { predicate: "topo::ContainRead::Vertex", sign: Positive, role: Choice })), new: Some(Decision(Verdict { predicate: "geom_brep::PairWalkRead::SpeedNear", sign: Positive, role: Choice })) })))
+
+##### doc_1
+test discs_a_less_b ... REVIEW first_landing at f64, 1 touches, mode 1
+plate false AlessB box on A: f64 builds
+  zero width: vectors equal true; first None
+  +-1e-6: 4 certified, 0 refused: 
+  +-1e-3: 15 certified, 0 refused: 
+  +-5e-2: 25 certified, 0 refused: 
+plate false AlessB box on B: f64 builds
+  zero width: vectors equal true; first None
+
+##### d7_a
+test discs_a_less_b ... plate false AlessB box on A: f64 builds
+  zero width: vectors equal true; first None
+  +-1e-6: 4 certified, 0 refused: 
+  +-1e-3: 15 certified, 0 refused: 
+  +-5e-2: 25 certified, 0 refused: 
+plate false AlessB box on B: f64 builds
+  zero width: vectors equal true; first None
+
+##### d0_pa
+test plate_a_less_b ... plate true AlessB box on A: f64 builds
+  zero width: vectors equal false; first Some(Some(Some(FirstDifference { step: 3405, checks: 2095, old: Some(Decision(Verdict { predicate: "topo::ContainRead::Vertex", sign: Positive, role: Choice })), new: Some(Decision(Verdict { predicate: "geom_brep::PairWalkRead::SpeedNear", sign: Positive, role: Choice })) })))
+
+##### d1_pa
+test plate_a_less_b ... plate true AlessB box on A: f64 builds
+  zero width: vectors equal true; first None
+
+##### d1_u
+test discs_union ... plate false Union box on A: f64 builds
+  zero width: vectors equal false; first Some(Some(Some(FirstDifference { step: 5107, checks: 2236, old: Some(Decision(Verdict { predicate: "topo::ContainRead::Vertex", sign: Positive, role: Check })), new: Some(Decision(Verdict { predicate: "geom_brep::PairWalkRead::SpeedNear", sign: Positive, role: Check })) })))
+  +-1e-6: 0 certified, 4 refused: RefusedLeaf { box_: ParamBox { axes: {VarId(MintId { ordinal: 1, digest: 16300829493895992422 }): Varying { lo: 0.0, hi: 1e-6 }}, order: [VarId(MintId { ordinal: 1, digest: 16300829493895992422 })] }, reason: Parted { node: RecipeNodeId(MintId { ordinal: 43, digest: 12828952991135459140 }), at: Checks(Step { step: 2236 }) }, decisions: SymCounts { symbolic: 3244, registrations_refuse
+  +-1e-3: 0 certified, 15 refused: RefusedLeaf { box_: ParamBox { axes: {VarId(MintId { ordinal: 1, digest: 16300829493895992422 }): Varying { lo: -0.001, hi: -0.0005 }}, order: [VarId(MintId { ordinal: 1, digest: 16300829493895992422 })] }, reason: Parted { node: RecipeNodeId(MintId { ordinal: 43, digest: 12828952991135459140 }), at: Checks(Step { step: 2236 }) }, decisions: SymCounts { symbolic: 3244, registrations
+
+##### f_a
+test boolean::reduce::review_landing_rows::review_focused ... steep head mode 0 sine (0.0033333333333333335, 0.02) slide (1e-8, 1e-7) centre (0.0, 0.0)
+end, slides off | boxes, head closed, head WRONG, main closed, main WRONG, right on main and open here
+  0.00 [59, 0, 0, 9, 1, 0]
+  0.19 [70, 0, 0, 10, 0, 0]
+  0.38 [53, 0, 0, 8, 0, 0]
+  0.56 [60, 0, 0, 19, 2, 0]
+  0.75 [70, 0, 0, 36, 6, 0]
+  0.94 [59, 0, 0, 33, 4, 0]
+  1.12 [64, 0, 0, 34, 0, 0]
+  1.31 [60, 0, 0, 36, 0, 0]
+members' own against the places asked: 950 pairs, 0 outside by > eps, worst 0e0; found place off by 0e0
+no place proved 0, undecided 0; left open for {}
+ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 6812 filtered out; finished in 70.03s
+
+##### f_b
+test boolean::reduce::review_landing_rows::review_focused ... arc head mode 0 sine (0.001, 1.0) slide (1e-10, 1e-7) centre (0.0, 0.0)
+end, slides off | boxes, head closed, head WRONG, main closed, main WRONG, right on main and open here
+  0.00 [78, 4, 0, 18, 0, 14]
+  2.00 [95, 4, 0, 12, 0, 8]
+  4.00 [79, 2, 0, 9, 0, 7]
+  6.00 [80, 0, 0, 6, 0, 6]
+  8.00 [90, 0, 0, 1, 0, 1]
+ 10.00 [81, 0, 0, 0, 0, 0]
+ 12.00 [90, 0, 0, 0, 0, 0]
+ 14.00 [86, 0, 0, 0, 0, 0]
+members' own against the places asked: 450 pairs, 0 outside by > eps, worst 0e0; found place off by 0e0
+no place proved 0, undecided 0; left open for {"topo::ContainRead::Edge": 36}
+ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 6812 filtered out; finished in 70.13s
+
+##### f_c
+test boolean::reduce::review_landing_rows::review_focused ... steep head mode 0 sine (0.0033333333333333335, 0.02) slide (1e-9, 1e-7) centre (-2.0, 2.0)
+end, slides off | boxes, head closed, head WRONG, main closed, main WRONG, right on main and open here
+  0.00 [59, 0, 0, 19, 1, 1]
+  2.00 [69, 0, 0, 37, 0, 10]
+  4.00 [53, 4, 0, 30, 0, 8]
+  6.00 [59, 20, 0, 36, 0, 4]
+  8.00 [70, 37, 0, 54, 0, 6]
+ 10.00 [58, 39, 0, 46, 0, 0]
+ 12.00 [63, 45, 0, 49, 0, 1]
+ 14.00 [60, 48, 0, 48, 0, 0]
+members' own against the places asked: 1390 pairs, 0 outside by > eps, worst 0e0; found place off by 0e0
+no place proved 0, undecided 0; left open for {"topo::RuledRegionRead::OnBoundary": 30}
+ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 6812 filtered out; finished in 70.02s
+
+##### f_d
+test boolean::reduce::review_landing_rows::review_focused ... arc head mode 4 sine (1e-5, 0.001) slide (1e-9, 1e-5) centre (0.0, 0.0)
+end, slides off | boxes, head closed, head WRONG, main closed, main WRONG, right on main and open here
+  0.00 [143, 0, 0, 53, 0, 53]
+  0.50 [179, 0, 0, 49, 0, 49]
+  1.00 [155, 0, 0, 58, 0, 58]
+  1.50 [162, 0, 0, 56, 0, 56]
+  2.00 [165, 0, 0, 53, 0, 53]
+  2.50 [150, 0, 0, 49, 0, 49]
+  3.00 [163, 0, 0, 54, 0, 54]
+  3.50 [158, 0, 0, 47, 0, 47]
+members' own against the places asked: 0 pairs, 0 outside by > eps, worst 0e0; found place off by 0e0
+no place proved 0, undecided 419; left open for {"geom_brep::PolishRead::Placed": 419}
+ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 6812 filtered out; finished in 70.01s
+
+##### f_e
+test boolean::reduce::review_landing_rows::review_focused ... arc head mode 0 sine (1e-5, 0.01) slide (1e-9, 1e-5) centre (0.0, 0.0)
+end, slides off | boxes, head closed, head WRONG, main closed, main WRONG, right on main and open here
+  0.00 [103, 0, 0, 28, 0, 28]
+  0.50 [125, 0, 0, 24, 0, 24]
+  1.00 [107, 0, 0, 22, 0, 22]
+  1.50 [106, 0, 0, 21, 0, 21]
+  2.00 [114, 0, 0, 30, 0, 30]
+  2.50 [114, 0, 0, 21, 0, 21]
+  3.00 [119, 0, 0, 29, 0, 29]
+  3.50 [113, 0, 0, 23, 0, 23]
+members' own against the places asked: 0 pairs, 0 outside by > eps, worst 0e0; found place off by 0e0
+no place proved 0, undecided 198; left open for {"geom_brep::PolishRead::Placed": 198}
+ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 6812 filtered out; finished in 70.01s
+
+##### f_f
+test boolean::reduce::review_landing_rows::review_focused ... ring head mode 0 sine (0.0001, 1.0) slide (1e-9, 1e-6) centre (-2.0, 2.0)
+end, slides off | boxes, head closed, head WRONG, main closed, main WRONG, right on main and open here
+  0.00 [89, 0, 0, 0, 0, 0]
+  2.00 [109, 0, 0, 0, 0, 0]
+  4.00 [91, 0, 0, 0, 0, 0]
+  6.00 [88, 0, 0, 0, 0, 0]
+  8.00 [98, 0, 0, 0, 0, 0]
+ 10.00 [95, 0, 0, 0, 0, 0]
+ 12.00 [99, 0, 0, 0, 0, 0]
+ 14.00 [95, 0, 0, 0, 0, 0]
+members' own against the places asked: 0 pairs, 0 outside by > eps, worst 0e0; found place off by 0e0
+no place proved 0, undecided 0; left open for {}
+ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 6812 filtered out; finished in 70.10s
+
+##### f_g
+test boolean::reduce::review_landing_rows::review_focused ... spline head mode 0 sine (0.001, 1.0) slide (1e-9, 1e-6) centre (0.0, 0.0)
+end, slides off | boxes, head closed, head WRONG, main closed, main WRONG, right on main and open here
+  0.00 [41, 0, 0, 0, 0, 0]
+  2.00 [44, 0, 0, 0, 0, 0]
+  4.00 [39, 0, 0, 0, 0, 0]
+  6.00 [43, 0, 0, 0, 0, 0]
+  8.00 [45, 0, 0, 0, 0, 0]
+ 10.00 [38, 0, 0, 0, 0, 0]
+ 12.00 [40, 0, 0, 0, 0, 0]
+ 14.00 [38, 0, 0, 0, 0, 0]
+members' own against the places asked: 320 pairs, 0 outside by > eps, worst 0e0; found place off by 0e0
+no place proved 0, undecided 0; left open for {}
+ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 6812 filtered out; finished in 70.06s
+
+##### f_h
+test boolean::reduce::review_landing_rows::review_focused ... steep head mode 6 sine (0.0033333333333333335, 0.02) slide (1e-8, 1e-7) centre (0.0, 0.0)
+end, slides off | boxes, head closed, head WRONG, main closed, main WRONG, right on main and open here
+  0.00 [57, 0, 0, 9, 1, 0]
+  0.19 [64, 0, 0, 8, 0, 0]
+  0.38 [52, 0, 0, 8, 0, 0]
+  0.56 [56, 0, 0, 18, 2, 0]
+  0.75 [64, 0, 0, 33, 6, 0]
+  0.94 [53, 0, 0, 29, 3, 0]
+  1.12 [56, 0, 0, 29, 0, 0]
+  1.31 [58, 0, 0, 35, 0, 0]
+members' own against the places asked: 890 pairs, 0 outside by > eps, worst 0e0; found place off by 0e0
+no place proved 0, undecided 0; left open for {}
+ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 6812 filtered out; finished in 70.08s
+
+##### g_e6
+test boolean::reduce::review_landing_rows::review_f64_answers_as_main ... f64 eps 1e-6: [689, 647, 663, 668] poses, 0 answer otherwise, 0 record otherwise, own to found at most 2.9893669801409086e-10 eps
+{
+    "0 End": 110,
+    "0 Err+open": 516,
+    "0 In": 28,
+    "0 Out": 35,
+    "1 Deferred": 304,
+    "1 Err+open": 222,
+    "1 In": 113,
+    "1 In+open": 8,
+    "2 Deferred+open": 68,
+    "2 End": 33,
+    "2 Err+open": 291,
+    "2 In": 265,
+    "2 Out": 6,
+    "3 Deferred+open": 458,
+    "3 End+open": 38,
+    "3 Err+open": 142,
+    "3 In+open": 17,
+    "3 Out+open": 13,
+}
+ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 6812 filtered out; finished in 50.00s
+
+##### g_e12
+test boolean::reduce::review_landing_rows::review_f64_answers_as_main ... f64 eps 1.37e-12: [369, 687, 687, 691] poses, 0 answer otherwise, 0 record otherwise, own to found at most 2.1820196935335096e-4 eps
+{
+    "0 End": 86,
+    "0 Err+open": 240,
+    "0 In": 21,
+    "0 Out": 22,
+    "1 Err+open": 443,
+    "1 In": 244,
+    "2 End": 34,
+    "2 Err+open": 459,
+    "2 In": 188,
+    "2 Out": 6,
+    "3 Deferred+open": 486,
+    "3 End+open": 37,
+    "3 Err+open": 138,
+    "3 In+open": 17,
+    "3 Out+open": 13,
+}
+ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 6812 filtered out; finished in 50.04s
+
+##### g_m5
+test boolean::reduce::review_landing_rows::review_focused ... steep head mode 5 sine (0.0033333333333333335, 0.02) slide (1e-8, 1e-7) centre (0.0, 0.0)
+end, slides off | boxes, head closed, head WRONG, main closed, main WRONG, right on main and open here
+  0.00 [55, 0, 0, 8, 1, 0]
+  0.19 [64, 0, 0, 8, 0, 0]
+  0.38 [52, 0, 0, 8, 0, 0]
+  0.56 [53, 0, 0, 18, 2, 0]
+  0.75 [63, 0, 0, 32, 6, 0]
+  0.94 [51, 0, 0, 28, 3, 0]
+  1.12 [55, 0, 0, 28, 0, 0]
+  1.31 [56, 0, 0, 33, 0, 0]
+members' own against the places asked: 890 pairs, 0 outside by > eps, worst 0e0; found place off by 0e0
+no place proved 0, undecided 0; left open for {}
+ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 6812 filtered out; finished in 70.06s
+
+##### g_end
+test boolean::reduce::review_landing_rows::review_beside_the_edges_end ... {
+    "head Deferred+open main Deferred+open members Deferred": 1,
+    "head Deferred+open main Deferred+open members In": 4,
+    "head Err main Err members Err": 1,
+    "head Err main Err members In+open": 1,
+    "head Err+open main Err+open members Err": 8,
+    "head Err+open main Err+open members Err+open": 25,
+    "head Err+open main Err+open members Err+open,In": 5,
+    "head Err+open main Err+open members Err+open,Liestrue,Err+open": 1,
+    "head Err+open main Err+open members Err+open,Liestrue,Err+open,In": 1,
+    "head Err+open main Err+open members In": 25,
+    "head Err+open main Err+open members In+open": 16,
+    "head Err+open main Err+open members Liestrue": 4,
+    "head Err+open main Err+open members Liestrue+open": 4,
+    "head Err+open main Err+open members Liestrue+open,Err+open": 3,
+    "head Err+open main Err+open members Liestrue+open,Liestrue": 1,
+    "head Err+open main Err+open members Liestrue,Liestrue+open,Liestrue,Err+open": 1,
+    "head Err+open main Err+open members Out": 2,
+    "head In main In members In": 11,
+    "head In+open main In+open members In": 3,
+    "head In+open main In+open members In+open": 3,
+    "head Liestrue main Liestrue members Liestrue": 9,
+    "head Liestrue+open main Liestrue+open members Liestrue+open": 3,
+    "head Liestrue+open main Liestrue+open members Liestrue,Liestrue+open": 1,
+    "head Out main Out members Out": 3,
+    "head Out+open main Out+open members Out": 1,
+}
+ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 6812 filtered out; finished in 93.19s

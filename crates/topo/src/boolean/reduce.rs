@@ -3481,14 +3481,60 @@ fn first_landing<T: Decide + crate::props::AtRestPolicy>(
         &Span::new(locus, reach),
     );
     let mut placed = Vec::with_capacity(touches.len());
+    #[cfg(test)]
+    let mode = review_landing_rows::mode();
+    #[cfg(not(test))]
+    let mode: u8 = (std::env::var("REVIEW_MODE").ok())
+        .and_then(|m| m.parse().ok())
+        .unwrap_or(0);
+    #[cfg(not(test))]
+    if std::env::var_os("REVIEW_TRACE").is_some() {
+        #[allow(clippy::print_stderr)]
+        {
+            eprintln!(
+                "REVIEW first_landing at {}, {} touches, mode {mode}",
+                core::any::type_name::<T>(),
+                touches.len()
+            );
+        }
+    }
+    // REVIEW: modes 1.. are plain main and the mutants (`review_landing_rows`).
+    #[cfg(test)]
+    let whole = Span::new(
+        locus,
+        (reach.0 - T::from_f64(1e3), reach.1 + T::from_f64(1e3)),
+    );
     for (t, m) in touches {
-        let own = own_meeting(spans, &m, band)
-            .map_err(|open| AskedReading::of_touch_place(open).raise())?;
+        #[cfg(test)]
+        let spans = if mode == 5 { (spans.0, &whole) } else { spans };
+        if mode == 1 {
+            placed.push((t, m.point, landing(y, face, m.point, band)?));
+            continue;
+        }
+        let read = || own_meeting(spans, &m, band);
+        let own = if mode == 7 {
+            geom_core::k_stats::unlogged_but_escalations("REVIEW", read, |own| {
+                !matches!(own, Ok(Some(_)))
+            })
+        } else {
+            read()
+        };
+        let own = match own {
+            Err(_) if mode == 6 => Some((t, m.point)),
+            own => own.map_err(|open| AskedReading::of_touch_place(open).raise())?,
+        };
+        #[cfg(test)]
+        review_landing_rows::saw(&own, m.point);
         let at = match own {
-            Some((_, own)) => landing(y, face, own, band)?,
+            Some((_, own)) => landing(y, face, if mode == 2 { m.point } else { own }, band)?,
+            None if mode == 4 => landing(y, face, m.point, band)?,
             None => Landing::Unplaced,
         };
-        placed.push((t, m.point, at));
+        let p = match own {
+            Some((_, own)) if mode == 3 => own,
+            _ => m.point,
+        };
+        placed.push((t, p, at));
     }
     let mut event = CurvedEvent::None;
     for (t, p, at) in placed.into_iter().rev() {
@@ -15145,3 +15191,7 @@ mod piece_held_rows;
 #[cfg(test)]
 #[path = "locus_landing_rows.rs"]
 mod locus_landing_rows;
+
+#[cfg(test)]
+#[path = "review_landing_rows.rs"]
+mod review_landing_rows;
