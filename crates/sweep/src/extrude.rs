@@ -548,6 +548,14 @@ pub enum ExtrudeError {
 
 /// **What an extrusion states its lean by**, which is what its refusal can
 /// say to change.
+///
+/// **Not carried to the façade's curated list, by decision**
+/// (`scripts/payload-rung-sweep.py`'s disposition row names this paragraph):
+/// it picks the words that the refusal ends in, and the caller wrote the
+/// extrusion, so it knows which. A carry owes a matchability row and a Python
+/// word. The falsifier is a caller that has the refusal and not the extrusion
+/// and must branch on this; when the façade carries it, delete this paragraph
+/// and the row.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Leaning {
     /// The slide of its far end beside a depth ([`Extrusion::Distance`]).
