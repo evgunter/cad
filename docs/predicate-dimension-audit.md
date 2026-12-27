@@ -3812,7 +3812,9 @@ Notes (verified honest, kept for the design conversation):
   reader's stages and ends (`within_band.rs`).
 
   **Kind: answer.** Each step decides only what it proves, and how many
-  there are is the scalar's. A run that refuses is spliced whole. What stands
+  there are is the scalar's. A run that refuses is spliced whole, but for one
+  core's sweep of two tori where the other core's answers the same gap
+  (`geom-brep/src/pair_section/torus.rs` `torus_gap`). What stands
   on the record is one verdict of the question's own row, for each: a gap's
   sign, `WithinBandRead::Within`, and a line's two ends as one.
 

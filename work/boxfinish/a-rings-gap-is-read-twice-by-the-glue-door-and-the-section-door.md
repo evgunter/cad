@@ -10,7 +10,7 @@ cost: M
 
 
 The glue door asks a pair of rings, or a ring and a cone, on two axes whether
-they are tangent at all (`geom_brep::tangent_nowhere`, from
+they are tangent at all (`geom_brep::tangent_curve`, from
 `topo::boolean::verify_distinct`). The answer is the critical gap of the pair's
 pose. The section door then decides the same pose again, to read the pair's
 section, and nothing carries the first reading to it.
@@ -25,7 +25,11 @@ an idle box, against main 9a91e0df63:
 | a ring in another's hole | 400 ms | 419 ms |
 | a ring and a cone across it (refuses) | 486 ms | 517 ms |
 
-±1e-3 reads alike. A ball or a rod is asked its radius first, and pays nothing
+**An undecided gap costs far more**: two like rings near one circle of the tube,
+over ±1e-6 and ±1e-3, run the sweep out of cells, 0.57 to 1.0 s a pair at each
+of the two doors, where the axes alone read in 0.1 ms.
+
+The unions of the table read alike over ±1e-3. A ball or a rod is asked its radius first, and pays nothing
 measurable (389 and 386 ms).
 
 **What it would take**: `section_table::SectionTable` holds a pair's section
