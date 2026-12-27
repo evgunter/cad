@@ -110,11 +110,12 @@ use crate::names::{EntityKey, EntityRef};
 /// A measure this unit has no closed form for, named by what it was
 /// asked about (E3's honest refusal, never a guess).
 ///
-/// The façade carries the refusal that holds it
-/// ([`super::NodeErrorKind::MeasureUnsupported`]) and not this type: each
+/// **Not carried to the façade's curated list, by decision**
+/// (`scripts/payload-rung-sweep.py`'s disposition row cites this): each
 /// arm ends on the one recourse of its verb, and its fields are words the
-/// sentence already says. A caller who has to act otherwise on a pair
-/// than on a diameter is what would earn it a carry.
+/// sentence already says. The falsifier is a Python caller that must
+/// branch on a pair against a diameter; when the façade carries it, delete
+/// this paragraph and the row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MeasureUnsupported {
     /// A measure between two carriers with no row for the pair.
