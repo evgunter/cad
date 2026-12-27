@@ -863,3 +863,5 @@ The merge cancelled the gate of the merged head, so that head's tests run as two
 - 2026-12-27: PR 11786 (a screw read back from STEP) has its fixes in at 10eb0f43da8, and its reviewer reads them. The mesh unit goes out on newverbs/screw-sweep after it, if newverbs/screw-mesh is not allowed by then.
 
 - 2026-12-27: PR 11527 (a wall beside a curved face can be drafted): its second reading is answered at 8173f8e238b, and I read the diff since b2e7e53df. Its first reviewer checks the steps shared with offset by running them, `kept_root` turning back above all; the author merges main. A plate of 166 faces drafts in 0.3 s, where it took 71 s here and 89 s on main.
+
+- 2026-12-27: PR 11837 (rounds at both ends release) has its nine review items in at 13071f8d7c3, with no decision changed; I read the diff, merged main and marked it ready.
