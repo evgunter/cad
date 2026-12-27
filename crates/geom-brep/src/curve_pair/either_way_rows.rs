@@ -406,85 +406,242 @@ const AN_ENDS_RUN: &str =
 /// **A rare red on "a member left open" at `EndRunRead::Run` is no fault of
 /// the pair's question** ([`AN_ENDS_RUN`]).
 ///
+/// **A member is held to its box by the way that the box answered by.** Where
+/// the box refuses by the first way and answers by the other, a member can
+/// answer by the first over a reading it leaves open, and is passed where by
+/// the other it answers alike and leaves nothing open
+/// ([`the_way_a_box_closes_by_closes_its_members`]).
+///
 /// Red where the readings of either way are on the record, and where an answer
 /// drops a reading its own way left open.
 #[test]
 fn a_box_with_nothing_open_records_as_its_members_by_either_way() {
     let mut rng = fuzz::start("a_box_with_nothing_open_records_as_its_members_by_either_way");
-    let (mut closed, mut kept, mut refused) = (0, 0, 0);
-    let mut wrong: BTreeMap<&str, Vec<String>> = BTreeMap::new();
-    for case in 0..fuzz::scaled(600) {
-        let pair = if case % 2 == 0 {
-            drawn(&mut rng)
-        } else {
-            drawn_through_a_chord(&mut rng)
-        };
-        let least =
-            (pair.arcs.iter()).fold(f64::MAX, |least, arc| least.min(arc.b.unwrap_or(arc.a)));
-        let w = (rng.log_uniform(1e-5, 1e3) * band().escalate()).min(0.05 * least);
-        let over = Interval::from_bounds(-w, w);
-        let (left, bare) = (
-            pair.read(over, By::Meet),
-            pair.read(over, By::Alone { other: false }),
-        );
-        if left.answer.is_none() {
-            // Refused by both ways, the question's one escalation is a split's
-            // to decide where any reading of either is.
-            let other = bare
-                .picked
-                .then(|| pair.read(over, By::Alone { other: true }));
-            let last = bare.last && other.as_ref().is_none_or(|other| other.last);
-            if left.last != last {
-                wrong
-                    .entry("a refusal")
-                    .or_default()
-                    .push(format!("{pair:?} by {w:e}: {left:?}, {bare:?}, {other:?}"));
-            }
-            refused += 1;
-            continue;
-        }
-        if bare.answer.is_some() && left.open != bare.open {
-            wrong
-                .entry("an open reading")
-                .or_default()
-                .push(format!("{pair:?} by {w:e}: {bare:?} and {left:?}"));
-        }
-        if !left.open.is_empty() {
-            kept += 1;
-            continue;
-        }
-        closed += 1;
-        for d in [-w, w, 0.0, rng.range(-w, w), rng.range(-w, w)] {
-            if pair.ends_open(d) {
+    let mut read = Boxes::default();
+    read.draw(&mut rng, fuzz::scaled(600));
+    read.hold(&fuzz::replay());
+}
+
+/// **The same of two hundred fixed draws**, which a fresh one can miss: red
+/// where a window's turn that may reach the span is passed over
+/// (`PairWindowRead::Width`): four of these draws then answer that there is no
+/// meeting where members cross or refuse.
+#[test]
+fn fixed_draws_of_boxes_record_as_their_members_by_either_way() {
+    let mut read = Boxes::default();
+    for seed in 2400..2600 {
+        read.draw(&mut fuzz::Rng::from_seed(seed), 10);
+    }
+    read.hold("the seeds are fixed");
+}
+
+/// Boxes read against their members: how many closed, kept a reading open and
+/// refused, and what is wrong.
+#[derive(Default)]
+struct Boxes {
+    counts: (usize, usize, usize),
+    wrong: BTreeMap<&'static str, Vec<String>>,
+}
+
+impl Boxes {
+    fn draw(&mut self, rng: &mut fuzz::Rng, cases: usize) {
+        let Self {
+            counts: (closed, kept, refused),
+            wrong,
+        } = self;
+        for case in 0..cases {
+            let pair = if case % 2 == 0 {
+                drawn(rng)
+            } else {
+                drawn_through_a_chord(rng)
+            };
+            let least =
+                (pair.arcs.iter()).fold(f64::MAX, |least, arc| least.min(arc.b.unwrap_or(arc.a)));
+            let w = (rng.log_uniform(1e-5, 1e3) * band().escalate()).min(0.05 * least);
+            let over = Interval::from_bounds(-w, w);
+            let (left, bare) = (
+                pair.read(over, By::Meet),
+                pair.read(over, By::Alone { other: false }),
+            );
+            if left.answer.is_none() {
+                // Refused by both ways, the question's one escalation is a split's
+                // to decide where any reading of either is.
+                let other = bare
+                    .picked
+                    .then(|| pair.read(over, By::Alone { other: true }));
+                let last = bare.last && other.as_ref().is_none_or(|other| other.last);
+                if left.last != last {
+                    wrong
+                        .entry("a refusal")
+                        .or_default()
+                        .push(format!("{pair:?} by {w:e}: {left:?}, {bare:?}, {other:?}"));
+                }
+                *refused += 1;
                 continue;
             }
-            for how in [By::Meet, By::OtherFirst] {
-                let member = pair.read::<f64>(d, how);
-                let what = if member.answer.is_none() {
-                    "a member that refuses"
-                } else if !member.open.is_empty() {
-                    // The way the member's own pick passes is not its record.
-                    if how == By::OtherFirst {
-                        continue;
-                    }
-                    "a member left open"
-                } else if (member.answer, &member.verdicts) != (left.answer, &left.verdicts) {
-                    "a member"
-                } else {
+            if bare.answer.is_some() && left.open != bare.open {
+                wrong
+                    .entry("an open reading")
+                    .or_default()
+                    .push(format!("{pair:?} by {w:e}: {bare:?} and {left:?}"));
+            }
+            if !left.open.is_empty() {
+                *kept += 1;
+                continue;
+            }
+            *closed += 1;
+            for d in [-w, w, 0.0, rng.range(-w, w), rng.range(-w, w)] {
+                if pair.ends_open(d) {
                     continue;
-                };
-                let pose = format!("{pair:?} by {w:e} at {d:e}, {how:?}: {member:?}");
-                wrong.entry(what).or_default().push(pose);
+                }
+                for how in [By::Meet, By::OtherFirst] {
+                    let member = pair.read::<f64>(d, how);
+                    let what = if member.answer.is_none() {
+                        "a member that refuses"
+                    } else if !member.open.is_empty() {
+                        // The way the member's own pick passes is not its record.
+                        if how == By::OtherFirst {
+                            continue;
+                        }
+                        if bare.answer.is_none() {
+                            let by_its_way = pair.read::<f64>(d, By::Alone { other: true });
+                            if by_its_way.open.is_empty() && by_its_way.answer == left.answer {
+                                continue;
+                            }
+                        }
+                        "a member left open"
+                    } else if (member.answer, &member.verdicts) != (left.answer, &left.verdicts) {
+                        "a member"
+                    } else {
+                        continue;
+                    };
+                    let pose = format!("{pair:?} by {w:e} at {d:e}, {how:?}: {member:?}");
+                    wrong.entry(what).or_default().push(pose);
+                }
             }
         }
     }
-    let count: BTreeMap<_, _> = wrong.iter().map(|(what, all)| (what, all.len())).collect();
-    assert!(
-        wrong.is_empty(),
-        "{count:?} {wrong:#?}; a member left open on `EndRunRead::Run` alone is {AN_ENDS_RUN}; {}",
-        fuzz::replay()
-    );
-    println!("{closed} closed, {kept} with a reading kept, {refused} refused");
+
+    /// Nothing is wrong; `replay` says how to draw them again.
+    fn hold(&self, replay: &str) {
+        let Self {
+            counts: (closed, kept, refused),
+            wrong,
+        } = self;
+        let count: BTreeMap<_, _> = wrong.iter().map(|(what, all)| (what, all.len())).collect();
+        assert!(
+            wrong.is_empty(),
+            "{count:?} {wrong:#?}; a member left open on `EndRunRead::Run` alone is {AN_ENDS_RUN}; {replay}",
+        );
+        println!("{closed} closed, {kept} with a reading kept, {refused} refused");
+    }
+}
+
+/// **Two very thin ellipses that touch end on close by the other way**: the
+/// first way refuses over the box, and answers at each member with the window's
+/// zero left open. By the other, box and members leave nothing open, and all of
+/// them say one meeting.
+#[test]
+fn the_way_a_box_closes_by_closes_its_members() {
+    let v = Vec3::new;
+    let pair = Pair {
+        arcs: [
+            Arc {
+                c: v(
+                    0.24357627519830957,
+                    -0.011134953022711776,
+                    0.10712680514219025,
+                ),
+                n: v(
+                    0.40460018012170723,
+                    -0.6997514854065802,
+                    -0.5887669767546128,
+                ),
+                u: v(
+                    -0.6898572448239688,
+                    0.18909771902924358,
+                    -0.6988125889119483,
+                ),
+                a: 0.03647749109710205,
+                b: Some(7.400185720793447e-6),
+                span: (3.1051162067298974, 9.388301513909484),
+            },
+            Arc {
+                c: v(-1.5075522832209074, 0.4089172331355367, -0.5591821574252305),
+                n: v(-0.3963115708898297, -0.7143863511233152, 0.5767055402088234),
+                u: v(
+                    -0.9089056301578381,
+                    0.21652600428944352,
+                    -0.3563804777675553,
+                ),
+                a: 2.326137838407334,
+                b: Some(0.010995996435535265),
+                span: (1.0375228035108939, 3.801277238693377),
+            },
+        ],
+        way: v(
+            0.00040489043844032103,
+            0.7391335698827992,
+            -0.6735587590819692,
+        ),
+    };
+    let w = 5.881340155059655e-11;
+    let over = Interval::from_bounds(-w, w);
+    let [first, other] = [false, true].map(|other| By::Alone { other });
+    let one = Some((false, 1));
+    assert_eq!(pair.read(over, first).answer, None);
+    for left in [pair.read(over, By::Meet), pair.read(over, other)] {
+        assert!(left.answer == one && left.open.is_empty(), "{left:?}");
+    }
+    for d in [-w, 0.0, w] {
+        let member = pair.read::<f64>(d, By::Meet);
+        assert_eq!(member.answer, one, "at {d:e}");
+        assert_eq!(
+            rows(&member.open),
+            [PairWindowRead::On.erased().to_string()]
+        );
+        let by_its_way = pair.read::<f64>(d, other);
+        assert!(
+            by_its_way.answer == one && by_its_way.open.is_empty(),
+            "at {d:e}: {by_its_way:?}"
+        );
+    }
+}
+
+/// **A box that holds a crossing never answers that there is none.** Two unit
+/// circles that cross square at `(1, 0, 0)`, the first a short arc moved along
+/// its tangent there by up to `w`: over most of these boxes it is not decided
+/// whether the window's turn reaches that arc, and the turn is read all the
+/// same. Red where it is passed over.
+#[test]
+fn a_box_that_holds_a_crossing_is_not_answered_as_none() {
+    let (x, y, z) = (Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z());
+    let arc = |c, n, span| Arc {
+        c,
+        n,
+        u: x,
+        a: 1.0,
+        b: None,
+        span,
+    };
+    for (len, w) in [(0.003, 1e-3), (0.1, 0.05)] {
+        let short = arc(Vec3::new(0.0, 0.0, 0.0), z, (-len, len));
+        let across = arc(x * 2.0, y, (PI - 1.0, PI + 1.0));
+        for (other, arcs) in [(false, [short, across]), (true, [across, short])] {
+            let pair = Pair { arcs, way: y };
+            let middle = pair.read::<f64>(0.0, By::Meet);
+            assert_eq!(middle.answer, Some((false, 1)), "{len}: {middle:?}");
+            // The drive's scalar, by the way whose window it is: the other
+            // refuses, and takes seconds.
+            let boxes = [
+                pair.read(Interval::from_bounds(-w, w), By::Meet),
+                pair.over(0.15, By::Alone { other }),
+            ];
+            for left in boxes {
+                assert_ne!(left.answer, Some((false, 0)), "{len} by {w}: {left:?}");
+            }
+        }
+    }
 }
 
 /// The unit circle about the origin, `ends` its span, and a circle of radius

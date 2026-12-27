@@ -239,7 +239,8 @@ geom_core::decisions! {
         /// A parameter's side of the end and its chord to it
         /// disagree.
         EndStraddle,
-        /// A point stands off the span's end.
+        /// A point stands off the span's end, the span's other end among
+        /// them ([`Span::own_end`]).
         EndChord,
         /// A point past the end stands within the band of the span.
         PastStraddle,
@@ -2155,7 +2156,9 @@ impl<'a, T: Decide> Span<'a, T> {
     /// distance from it read. An arc that all but closes has its other end
     /// there too, and a point at both is the start, as [`Self::read`] has it:
     /// the stop is the start where the chord between them reads zero. A chord
-    /// left undecided stays on the record.
+    /// left undecided stays on the record, and the name is then the stop's: a
+    /// member may give the start, and a caller that drops an answer's record
+    /// does not see that. An endless span has no end to ask of.
     pub(super) fn own_end(&self, which: SpanEnd, band: Band) -> Hit<T> {
         if which == SpanEnd::Stop {
             let chord = Margin::norm3(self.ends.1 - self.ends.0);

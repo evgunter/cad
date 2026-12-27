@@ -884,7 +884,8 @@
 //! first ([`end_candidates`]): a span end within the band of the other
 //! span is a meeting, and one in the band's gap escalates. An end is on its
 //! own span because it is that span's end, and is not read against it: over a
-//! box its point is as far from itself as the box is wide. An endless
+//! box its point is as far from itself as the box is wide. Which end it is of
+//! an arc that all but closes is read ([`Span::own_end`]). An endless
 //! span ([`Span::endless`]) has no end: no point lies past it, and its
 //! seam is a point of its interior like any other.
 //!

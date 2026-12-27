@@ -2626,8 +2626,9 @@ fn a_window_read_off_short_of_its_reach_escalates() {
 }
 
 /// **A candidate with no window reads as its point alone, bit for bit**:
-/// each end of two pairs (two segments, a circle's arc and a line), read
-/// through [`super::Found::read`], gives the meetings, the refusal and
+/// a point of either curve handed on as a root's is, here each end's of two
+/// pairs (two segments, a circle's arc and a line), read through
+/// [`super::Found::read`], gives the meetings, the refusal and
 /// the logged decisions that reading its point on both spans gives, the
 /// read before windows were stated. Witnesses and exact roots state no
 /// window, so this is their read.
