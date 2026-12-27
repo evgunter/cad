@@ -2,10 +2,11 @@
 id: main-red-a-spheroids-measure-asks-for-a-finer-resolution-than-epsilon-at-1e-6
 kind: issue
 title: Main red at 1e-6: a spheroid's body is measured to 1e-9 whatever epsilon is
-status: open
+status: closed
 opened: 2026-12-26
 priority: P2
 cost: E
+closed: 2026-12-27
 ---
 
 
@@ -19,3 +20,5 @@ The row measures the body to a fixed resolution of 1e-9 m, and the door refuses 
 passes at the default ε and at the least.
 
 **Closes when** the row measures to a resolution that ε allows.
+
+**Closed 2026-12-27** (PR 10460): the row measures to the larger of 1e-9 m and ε.

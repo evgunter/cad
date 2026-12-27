@@ -30,7 +30,8 @@ use core::fmt;
 use geom_core::lift::{Lift, TryLift};
 use geom_core::{Point3, Real, UnitVec3, Vec3};
 
-use super::{ConeSlope, Radius, SurfaceJet};
+use super::{ConeSlope, Radius, SurfaceDatum, SurfaceJet};
+use crate::datum::{AnalyticData, DatumValue};
 use crate::{Frame, Line, azimuth};
 
 /// **Where on its axis a cone is held** (the module docs).
@@ -213,6 +214,17 @@ impl<T: Real> Cone<T> {
         T::zero() - self.radius() / self.slope.sin()
     }
 
+    /// **The signed slant from the apex of the parallel at `v`**: positive
+    /// on the nappe that opens along the axis, negative on its mirror, and
+    /// the length that a reader of the chart's rows takes from the apex
+    /// wherever the cone is held. It errs by a rounding of the larger of
+    /// `v` and [`Self::apex_v`], so its size is good to a rounding of its
+    /// own but beside a far apex.
+    #[must_use]
+    pub fn slant_from_apex(&self, v: T) -> T {
+        v - self.apex_v()
+    }
+
     /// Where the ruling of the chart's azimuth `radial`, a unit square to
     /// the axis, passes the held circle: `v` runs from there along
     /// `axis·cos α + radial·sin α`.
@@ -267,6 +279,25 @@ impl<T: Real> Cone<T> {
             duv: tangential * s_a,
             dvv: Vec3::zero(),
         }
+    }
+
+    /// The cone's stored data ([`crate::Surface::data`]), one list wherever
+    /// it is held: its radius is zero at the apex.
+    pub(super) fn data(&self) -> AnalyticData<T, SurfaceDatum> {
+        use DatumValue::{Direction, Held, Point};
+        // `hold` is read as the radius it states.
+        let Self {
+            frame,
+            hold: _,
+            slope,
+        } = *self;
+        AnalyticData::new([
+            (SurfaceDatum::Origin, Point(frame.origin())),
+            (SurfaceDatum::Axis, Direction(frame.axis())),
+            (SurfaceDatum::Radius, Held(self.radius())),
+            (SurfaceDatum::Slope, Held(slope.get())),
+            (SurfaceDatum::URef, Direction(frame.u_ref())),
+        ])
     }
 
     /// **This cone at another scalar**, its frame by `frame_of` and its
@@ -541,6 +572,56 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// **A cone's radius is kept by whatever hands it on.** The lift to
+    /// another scalar keeps it; content compared field by field parts two
+    /// cones that differ in it alone, or in one being held at its apex; the
+    /// data are the same five wherever it is held, each with its own
+    /// meaning; and a face that may hold its apex has its region reach the
+    /// apex, and not the held point.
+    #[test]
+    fn a_cones_radius_is_kept_by_every_reader_that_hands_it_on() {
+        use crate::cover::{Apex, Cover};
+        use crate::{SurfaceData, SurfaceDatum as D};
+        let slope = ConeSlope::fixture(0.25);
+        let at = placement::<f64>();
+        let held = |r: f64| Cone::at_circle(at, Radius::fixture(r, Tol::witness()), slope);
+        let (apex, one, two) = (Cone::at_apex(at, slope), held(1.0), held(2.0));
+
+        for (cone, radius) in [(apex, 0.0), (one, 1.0), (two, 2.0)] {
+            let lifted = cone.try_lifted(&geom_core::lift::LowerEnd, at).unwrap();
+            assert_eq!(lifted.radius(), radius);
+            let SurfaceData::Analytic(data) = Surface::Cone(cone).data() else {
+                panic!("a cone reads as analytic data")
+            };
+            let data: Vec<_> = data.into_iter().collect();
+            let named: Vec<_> = data.iter().map(|(datum, _)| *datum).collect();
+            assert_eq!(named, [D::Origin, D::Axis, D::Radius, D::Slope, D::URef]);
+            let numbers: Vec<_> = data[2].1.scalars().chain(data[3].1.scalars()).collect();
+            assert_eq!(numbers, [radius, 0.25]);
+        }
+
+        let content = |a, b| Surface::Cone(a).shares_content_by(&Surface::Cone(b), |x, y| x == y);
+        for (i, a) in [apex, one, two].into_iter().enumerate() {
+            for (j, b) in [apex, one, two].into_iter().enumerate() {
+                assert_eq!(content(a, b), i == j, "{a:?} and {b:?}");
+            }
+        }
+
+        // Two points of the rim at radius 1, and the apex 4 below.
+        let rim = [0.0, 2.0].map(|u| one.point(u, 0.0));
+        let region = |reach: Apex| {
+            let boundary = Cover::points(rim.to_vec()).unwrap();
+            reach.with(&one, boundary).unwrap().aabb(0.0)
+        };
+        let tip = one.held_point() - one.axis() * 4.0;
+        let (with, without) = (region(Apex::MayHold), region(Apex::Off));
+        for (axis, x) in AXES.into_iter().zip([tip.x, tip.y, tip.z]) {
+            let held = with.min(axis) <= x + 1e-14 && x - 1e-14 <= with.max(axis);
+            assert!(held, "{axis:?}: {with:?} short of {x}");
+        }
+        assert!(without.min(Z) > tip.z + 2.0, "{without:?}");
     }
 
     /// **A cone held at its apex reads as the frame and the

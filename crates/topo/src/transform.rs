@@ -317,6 +317,10 @@ fn map_surface<T: Real>(iso: &Isometry<T>, s: &Surface<T>) -> Result<Surface<T>,
             frame: mapped(&carrier_frame, false),
             radius,
         },
+        Surface::EllipticCylinder { frame, section } => Surface::EllipticCylinder {
+            frame: mapped(&frame, false),
+            section,
+        },
         Surface::Spheroid {
             frame: carrier_frame,
             radii,
@@ -647,6 +651,7 @@ impl OrientationClass {
             Surface::Cylinder { .. }
             | Surface::Cone(_)
             | Surface::Sphere { .. }
+            | Surface::EllipticCylinder { .. }
             | Surface::Spheroid { .. }
             | Surface::Torus { .. }
             | Surface::Spindle { .. } => Self::Analytic,

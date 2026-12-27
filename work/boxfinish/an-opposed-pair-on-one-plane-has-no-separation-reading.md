@@ -10,7 +10,7 @@ cost: E
 
 
 From the review of PR 11047. `aligned_area` (`crates/topo/src/census.rs`) asks
-the separation reading (`faces_apart`) where neither the region door nor the
+the separation reading (`faces_stand_apart`) where neither the region door nor the
 faces' own reading says whether two faces on one plane share an area.
 `opposed_area`, the same question of two faces that face opposite ways, does
 not: it answers `OpposedArea::Unread`.

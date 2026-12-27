@@ -394,7 +394,8 @@ pub(crate) fn implicit_enclosure<T: CertifiedBounds>(surface: &Surface<T>, b: Bo
         // `Approx` with the no-enclosure group: the implicit forms this
         // module encloses do not exist for a spline stand-in. A
         // spheroid's form has no enclosure yet.
-        Surface::Spheroid { .. }
+        Surface::EllipticCylinder { .. }
+        | Surface::Spheroid { .. }
         | Surface::Spindle { .. }
         | Surface::Nurbs(_)
         | Surface::Approx(_) => Interval::refused(),
@@ -559,7 +560,8 @@ pub(crate) fn implicit_gradient_enclosure<T: CertifiedBounds>(
             let parts = ConeParts::over(b, cone.apex(), cone.axis(), angle);
             Elevation::gate(parts).map_or(refused, |e| e.gradient())
         }
-        Surface::Spheroid { .. }
+        Surface::EllipticCylinder { .. }
+        | Surface::Spheroid { .. }
         | Surface::Spindle { .. }
         | Surface::Nurbs(_)
         | Surface::Approx(_) => refused,
@@ -967,6 +969,7 @@ impl Hessian {
             }
             Surface::Torus { .. }
             | Surface::Cone(_)
+            | Surface::EllipticCylinder { .. }
             | Surface::Spheroid { .. }
             | Surface::Spindle { .. }
             | Surface::Nurbs(_)
@@ -4752,11 +4755,7 @@ pub(super) mod tests {
                 frame: of(&frame),
                 ring,
             },
-            Surface::Cone(cone) => {
-                let frame = cone.held_frame();
-                let slope = cone.slope();
-                Surface::Cone(geom::Cone::at_apex(of(&frame), slope))
-            }
+            Surface::Cone(cone) => Surface::Cone(cone.placed(of(&cone.held_frame()))),
             other => unreachable!("not a curved partner: {other:?}"),
         }
     }
@@ -4823,12 +4822,7 @@ pub(super) mod tests {
                 ring,
             },
             Surface::Cone(cone) => {
-                let frame = cone.held_frame();
-                let slope = cone.slope();
-                Surface::Cone(geom::Cone::at_apex(
-                    turned(&frame, frame.axis(), 0.0, false),
-                    slope,
-                ))
+                Surface::Cone(cone.placed(turned(&cone.held_frame(), cone.axis(), 0.0, false)))
             }
             other => unreachable!("not a curved partner: {other:?}"),
         }

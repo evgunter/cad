@@ -451,11 +451,12 @@ pub enum ReplaceFaceError<T: Real> {
     ApexWindow {
         /// The face whose window crosses.
         face: FaceKey,
-        /// The window's infimum on the base chart, in meters of slant.
+        /// The window's infimum, in meters of slant from the base's apex.
         v_min: T,
-        /// The window's supremum on the base chart.
+        /// The window's supremum.
         v_max: T,
-        /// The parameter shift `d·cot α` the offset applies.
+        /// How far the offset moves the window along its slant, `d·cot α`
+        /// ([`geom_brep::ConeOffset::slide`]).
         shift: T,
     },
     /// **The nappe predicate** (`OffsetNappeRead::Nappe`, at
@@ -1757,17 +1758,18 @@ fn transport_curve<T: Decide>(
                     let delta = action.displacement(nappe, mid);
                     Some((translate_curve(curve, delta), Some(delta)))
                 }
-                // A parallel: `v` shifts by the action's own shift, and
-                // the circle moves with the action's own APEX and that
-                // shift along the axis, a translation of its placement.
+                // A parallel: its slant from the apex moves by the
+                // action's own slide, and the circle moves with the
+                // action's own APEX and that slide along the axis, a
+                // translation of its placement.
                 Curve3::Circle(circle_k) => {
                     let v = (circle_k.frame().origin() - apex).dot(axis.get()) / cos_a;
-                    let v_new = v + action.shift();
+                    let v_new = v + action.slide();
                     // A magnitude, decided positive as every arm's is:
                     // a parallel moved onto the apex collapses as one
                     // moved onto a cylinder's axis does.
                     let radius = moved_radius((v_new * sin_a).abs(), band)?;
-                    let by = (action.apex() - apex) + axis.get() * (action.shift() * cos_a);
+                    let by = (action.apex() - apex) + axis.get() * (action.slide() * cos_a);
                     Some((
                         Curve3::Circle(circle_k.translated(by).concentric(radius)),
                         None,
@@ -1858,7 +1860,10 @@ fn transport_curve<T: Decide>(
         },
         // The offset door mints no spheroid and no spindle sheet, so no
         // edge is moved with one.
-        Surface::Spheroid { .. } | Surface::Spindle { .. } | Surface::Approx(_) => None,
+        Surface::EllipticCylinder { .. }
+        | Surface::Spheroid { .. }
+        | Surface::Spindle { .. }
+        | Surface::Approx(_) => None,
     })
 }
 
@@ -2467,7 +2472,7 @@ pub(crate) struct MovedChart<'a, T: Real> {
     /// The offset in the mint's convention: the caller's number turned
     /// by the chart's nappe.
     d: T,
-    /// The cone's `d·cot α` parameter shift; zero on every other kind.
+    /// The cone's parameter shift ([`apex_shift`]); zero on every other kind.
     shift: T,
 }
 
@@ -2690,6 +2695,7 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
         let shift = apex_shift(&old_surface, d);
         if let Surface::Cone(cone) = old_surface {
             let (apex, axis) = (cone.apex(), cone.axis_unit());
+            let slide = geom_brep::ConeOffset::new(cone, d).slide();
             let (v_min, v_max) = group_cone_v_window(
                 body,
                 faces,
@@ -2721,13 +2727,13 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
                         face,
                         v_min,
                         v_max,
-                        shift,
+                        shift: slide,
                     });
                 }
             }
             // `inf(v-window) + d·cot α > 0` on the opening nappe, and its
             // mirror on the other — one margin, signed by the nappe.
-            let realized = (v_near + shift) * sense;
+            let realized = (v_near + slide) * sense;
             // question-mark: not-a-search — every move's apex window is needed.
             match decide(ReplaceFaceRead::ApexWindow, Margin::of(realized), band)
                 .map_err(|e| esc(e.erased()))?
@@ -2738,7 +2744,7 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
                         face,
                         v_min,
                         v_max,
-                        shift,
+                        shift: slide,
                     });
                 }
             }
@@ -2874,14 +2880,15 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
         // question-mark: not-a-search — every move's apex window is needed.
         match decide(ReplaceFaceRead::ApexWindow, inside, band).map_err(|e| esc(e.erased()))? {
             Sign::Positive => {}
-            // Stated on the base chart, as the gate above states it: the
-            // moved window less the shift.
+            // Stated from the base's apex, as the gate above states it: the
+            // moved window less the slide.
             Sign::Zero | Sign::Negative => {
+                let slide = geom_brep::ConeOffset::new(*cone, chart.d).slide();
                 return Err(ReplaceFaceError::ApexWindow {
                     face,
-                    v_min: v_min - chart.shift,
-                    v_max: v_max - chart.shift,
-                    shift: chart.shift,
+                    v_min: v_min - slide,
+                    v_max: v_max - slide,
+                    shift: slide,
                 });
             }
         }
@@ -3083,8 +3090,8 @@ pub(crate) fn region_reach<T: Real>(
     }
 }
 
-/// The cone offset's `v` shift `d·cot α`; zero on every other kind (no
-/// other chart's parameterization moves under offset).
+/// The cone offset's `v` shift ([`geom_brep::ConeOffset::shift`]); zero on
+/// every other kind (no other chart's parameterization moves under offset).
 fn apex_shift<T: Real>(old: &Surface<T>, d: T) -> T {
     match old {
         Surface::Cone(cone) => geom_brep::ConeOffset::new(*cone, d).shift(),
@@ -3095,8 +3102,8 @@ fn apex_shift<T: Real>(old: &Surface<T>, d: T) -> T {
 /// `face`'s `v`-window on a cone chart: the hull of its BOUNDARY
 /// carriers' `v`-ranges.
 ///
-/// `v` is an affine functional of position on a cone chart
-/// (`v = (p − apex)·axis / cos α`), so each carrier's range is closed
+/// Its `v` is the slant from the apex, an affine functional of position
+/// on a cone (`(p − apex)·axis / cos α`), so each carrier's range is closed
 /// form — endpoints for a line, centre ± amplitude for a conic, the
 /// control net's own hull for a spline (the convex-hull property). And
 /// a coordinate's extremes over a compact chart region are attained on
@@ -3989,6 +3996,7 @@ fn carried_alike<T: Decide>(
     let exact = |c: &MovedChart<'_, T>| match c.old_surface {
         Surface::Nurbs(_)
         | Surface::Approx(_)
+        | Surface::EllipticCylinder { .. }
         | Surface::Spheroid { .. }
         | Surface::Spindle { .. } => false,
         Surface::Cylinder { .. } | Surface::Cone(_) => !matches!(old, Curve3::Nurbs(_)),
@@ -4788,16 +4796,20 @@ fn plan_reanchors<T: geom_brep::ScalarLanes>(
         // A line or a clamped spline has no turn to choose, so a span
         // that stops being forward on it is the move's length alone.
         let unwound = matches!(*carrier, Curve3::Line(_) | Curve3::Nurbs(_)).then_some(d);
-        out.push((
-            edge,
-            EdgeCurveSpec {
-                description,
-                carrier,
-                param_start: t0,
-                param_end: t1,
-            },
-            unwound,
-        ));
+        let spec = EdgeCurveSpec {
+            description,
+            carrier,
+            param_start: t0,
+            param_end: t1,
+        };
+        // Its surfaces hold, so its images are placed on the body's.
+        let spec = body
+            .placed_spec(crate::EdgeSubject::Keyed(edge), spec, band)
+            .map_err(|error| ReplaceFaceError::Op {
+                edge: Some(edge),
+                error: error.from_driver(),
+            })?;
+        out.push((edge, spec, unwound));
     }
     Ok(out)
 }
@@ -10527,6 +10539,56 @@ mod moved_radius_rows {
             matches!(got, Ok(Some(r)) if (r - (1.0 - core::f64::consts::FRAC_1_SQRT_2)).abs() < 1e-15),
             "the control: {got:?}"
         );
+    }
+
+    /// **A cone's parallel moves to one circle wherever its cone is
+    /// held**: out along the wall's normal, by `d·cos α` in radius and
+    /// `−d·sin α` in height, on a wall down to a tenth of a micron a meter
+    /// off its axis.
+    #[test]
+    fn a_cone_parallel_moves_alike_wherever_its_cone_is_held() {
+        for k in [0.4_f64, 1e-3, 1.2e-7] {
+            let slope = geom::ConeSlope::fixture(k);
+            let circle = |h: f64| {
+                let radius = geom::Radius::fixture(1.0 + k * h, geom_core::Tol::witness());
+                geom::Cone::at_circle(frame_at(h), radius, slope)
+            };
+            let rim = Curve3::circle(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::unit_z(),
+                geom_core::Size::fixture(1.0),
+                Vec3::unit_x(),
+            );
+            // The moved radius is read off a slant from the apex.
+            let far = 1e-15 + 8.0 * f64::EPSILON / k;
+            for cone in [
+                geom::Cone::at_apex(frame_at(-1.0 / k), slope),
+                circle(0.0),
+                circle(0.5),
+            ] {
+                let (surface, mid) = (Surface::Cone(cone), Point3::new(-1.0, 0.0, 0.0));
+                for d in [0.05, -0.3] {
+                    let got = transport_curve(&surface, Nappe::Opening, d, &rim, mid, band());
+                    let Ok(Some((Curve3::Circle(got), _))) = got else {
+                        panic!("k = {k:e}, d = {d}: a circle's image, {got:?}")
+                    };
+                    let (sin, cos) = slope.sin_cos();
+                    let want = Curve3::circle(
+                        Point3::new(0.0, 0.0, -d * sin),
+                        Vec3::unit_z(),
+                        geom_core::Size::fixture(1.0 + d * cos),
+                        Vec3::unit_x(),
+                    );
+                    let got = Curve3::Circle(got);
+                    let off = got.eval(0.4).distance(want.eval(0.4));
+                    assert!(
+                        off <= far,
+                        "k = {k:e}, d = {d}, {:?}: {off:e} off",
+                        cone.hold()
+                    );
+                }
+            }
+        }
     }
 
     /// A torus parallel moves by `d·cos v` from its own stored radius:

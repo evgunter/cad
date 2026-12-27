@@ -339,10 +339,7 @@ pub(super) fn moved(f: &Face, (at, n, x): (P, V, V), (p, m, u): (P, V, V)) -> Fa
     );
     let surface = match f.surface.clone() {
         Surface::Cylinder { radius, .. } => Surface::Cylinder { frame, radius },
-        Surface::Cone(cone) => {
-            let slope = cone.slope();
-            Surface::Cone(geom::Cone::at_apex(frame, slope))
-        }
+        Surface::Cone(cone) => Surface::Cone(cone.placed(frame)),
         Surface::Sphere { radius, .. } => Surface::Sphere { frame, radius },
         Surface::Torus { ring, .. } => Surface::Torus { frame, ring },
         _ => unreachable!("an implicit face"),

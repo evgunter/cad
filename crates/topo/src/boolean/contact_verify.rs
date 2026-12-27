@@ -147,8 +147,8 @@ pub fn rest_pair_verdict<T: geom_brep::ScalarLanes>(
 ///
 /// - **must-verify-DEFINITE**: the two surfaces touch, their
 ///   separation along the shared normal within ε (`touching` at each
-///   sample, and between samples one signed reading of the separation on
-///   a partition both surfaces share); the witness lies within ε of each surface (`on_surface_at`
+///   sample, and between samples a bound of the separation over the
+///   whole span, [`geom_brep::TouchMargin`]); the witness lies within ε of each surface (`on_surface_at`
 ///   at each sample, C2's limb 2 between them); and the two outward normals are parallel
 ///   within the derived angle at lever arm `1/κ_rel`, the C7 threshold
 ///   verbatim, and definitely OPPOSED;
@@ -232,7 +232,7 @@ pub fn tangent_pair_relation<T: Decide + crate::props::AtRestPolicy>(
 /// both materials in the crescent between the walls). A definite
 /// overlap rules it out ([`TangentRow::Overlap`]).
 /// [`TangentVerdict::Touch`] carries the margin the touch was decided
-/// on: the signed separation's enclosure between samples
+/// on: a bound of the signed separation between samples
 /// (`ContactVerifyRead::Touch`), the margin a verified pair's row records.
 #[allow(clippy::too_many_arguments)]
 #[must_use]
@@ -626,7 +626,7 @@ fn tangent_table_at<T: Decide + crate::props::AtRestPolicy>(
             return TangentVerdict::NotCertifiable(Uncertified::NoSpanBounds);
         };
         let argued = *argued.get_or_insert_with(|| bounds.argued_drift(band));
-        let mut sag_logs = Vec::new();
+        let mut sag_runs = geom_core::k_stats::OpenRuns::default();
         let (pass, log) = geom_core::k_stats::detached(|| {
             tangent_pass(
                 (s1, sense1),
@@ -636,19 +636,17 @@ fn tangent_table_at<T: Decide + crate::props::AtRestPolicy>(
                 (extent, second),
                 claim,
                 band,
-                &mut sag_logs,
+                &mut sag_runs,
             )
         });
         let refine =
             matches!(pass, Err(Unsettled::Sag(..))) && halvings < REFINE_HALVINGS && argued.is_ok();
         // The drift's own runs: what a drift-only answer rests on, and
         // nothing a refusal or a finer pass does.
-        for sag_log in sag_logs {
-            if refine || !matches!(pass, Err(Unsettled::Sag(..))) {
-                geom_core::k_stats::splice_superseded(sag_log);
-            } else {
-                geom_core::k_stats::splice(sag_log);
-            }
+        if refine || !matches!(pass, Err(Unsettled::Sag(..))) {
+            sag_runs.passed("a refusal or a finer pass answers, and not the drift");
+        } else {
+            sag_runs.stands();
         }
         if refine {
             geom_core::k_stats::splice_superseded(log);
@@ -686,10 +684,10 @@ fn tangent_table_at<T: Decide + crate::props::AtRestPolicy>(
 
 /// **The witness and the touch between samples** (C7): C2's limb 2 of
 /// `carrier` against each surface over `params`, through the scalar's
-/// certification lane, then the touch, one signed reading of the pair's
-/// separation `ε₁d₁ + ε₂d₂` (each `dᵢ` the carrier's signed distance from
-/// its surface, `εᵢ` its face's side as `sides` gives it) on a partition
-/// both share, decided at ε (`ContactVerifyRead::Touch`, the edge
+/// certification lane, then the touch, the pair's separation `ε₁d₁ + ε₂d₂`
+/// (each `dᵢ` the carrier's signed distance from its surface, `εᵢ` its
+/// face's side as `sides` gives it) bounded over the span
+/// ([`geom_brep::TouchMargin`]) and decided at ε (`ContactVerifyRead::Touch`, the edge
 /// certifier's `geom_brep::CertifyRead::TangentGapHullSup`). Returns the touch's margin.
 ///
 /// A measured miss of the witness at a break of the composite rules the
@@ -787,7 +785,7 @@ fn tangent_pass<T: Decide>(
     (extent, second): (geom_core::Lever<T>, SecondArm<T>),
     claim: Claim,
     band: Band,
-    sag_logs: &mut Vec<geom_core::k_stats::Detached>,
+    sag_runs: &mut geom_core::k_stats::OpenRuns,
 ) -> Result<bool, Unsettled> {
     // The first tangent sample's senses: whether its outward normals
     // agree, and the reading that decided it.
@@ -869,7 +867,8 @@ fn tangent_pass<T: Decide>(
         // Both run detached, so an escalation reaches the frame's log only
         // where the outcome rests on it. A run in the band is the second
         // order in band; a pair meeting only on the locus reads none.
-        let (second_order, second_order_log) = geom_core::k_stats::detached(|| match second {
+        let mut second_order_run = geom_core::k_stats::OpenRuns::default();
+        let second_order = second_order_run.hold(|| match second {
             SecondArm::Sliver(diag) => Some(Err(diag)),
             SecondArm::LocusOnly => None,
             SecondArm::Beside(_) => sag_arm.map(|sag_arm| {
@@ -927,11 +926,11 @@ fn tangent_pass<T: Decide>(
         let deferred =
             !past_drift && first_zero && sampled == SampledSeparation::Decided(Sign::Positive);
         if deferred {
-            sag_logs.push(second_order_log);
+            sag_runs.append(second_order_run);
         } else if matches!(second_order, Some(Err(_))) && !first_zero {
-            geom_core::k_stats::splice_superseded(second_order_log);
+            second_order_run.passed("the first order refuses on its own");
         } else {
-            geom_core::k_stats::splice(second_order_log);
+            second_order_run.stands();
         }
         geom_core::k_stats::splice(first_order_log);
         match first_order {

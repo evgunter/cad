@@ -2205,7 +2205,8 @@ pub(crate) const SPHEROID_UNREAD: &str = "a spheroid face, which no reading take
 /// # Errors
 ///
 /// A free-form carrier, which no kind makes injective: its own pairs go
-/// to the monotone arm. A spheroid, whose readings are not built.
+/// to the monotone arm. A spheroid or an elliptic cylinder, whose
+/// readings are not built.
 pub(crate) fn by_kind(face: FaceKey, surface: &Surface<Interval>) -> Result<(), EngineRefusal> {
     match surface {
         Surface::Plane { .. }
@@ -2214,6 +2215,11 @@ pub(crate) fn by_kind(face: FaceKey, surface: &Surface<Interval>) -> Result<(), 
         | Surface::Sphere { .. }
         | Surface::Torus { .. }
         | Surface::Spindle { .. } => Ok(()),
+        Surface::EllipticCylinder { .. } => Err(EngineRefusal::Unsupported {
+            carrier: "an elliptic cylinder face, which no reading takes yet",
+            face,
+            side: Which::First,
+        }),
         Surface::Spheroid { .. } => Err(EngineRefusal::Unsupported {
             carrier: SPHEROID_UNREAD,
             face,
@@ -4997,13 +5003,14 @@ fn overlap(a: Point3<Interval>, b: Point3<Interval>) -> bool {
 // these) and the presentations read the same table and the same turn.
 
 /// **Whether a chart axis is periodic**: the azimuth of a cylinder, cone,
-/// sphere, spheroid or spindle sheet, and a torus's both angles; no axis
+/// sphere, spheroid, elliptic cylinder or spindle sheet, and a torus's both angles; no axis
 /// of a plane or a free-form chart.
 pub(crate) fn periodic<T: Real>(surface: &Surface<T>, axis: Axis) -> bool {
     match surface {
         Surface::Cylinder { .. }
         | Surface::Cone(_)
         | Surface::Sphere { .. }
+        | Surface::EllipticCylinder { .. }
         | Surface::Spheroid { .. }
         | Surface::Spindle { .. } => axis == Axis::U,
         Surface::Torus { .. } => true,
@@ -6926,9 +6933,9 @@ fn present<'a: 'h, 'h>(
         Surface::Cylinder { .. }
         | Surface::Cone(_)
         | Surface::Sphere { .. }
-        // [`crate::clearance`]'s `window_of` refuses a spheroid, so none
-        // is presented.
-        | Surface::Spheroid { .. }
+        // [`crate::clearance`]'s `window_of` refuses a spheroid and an
+        // elliptic cylinder, so neither is presented.
+        | Surface::EllipticCylinder { .. } | Surface::Spheroid { .. }
         // One arm for the quadrics, though only a sphere has poses
         // ([`poses_of`] finds none on any other kind, and
         // [`present_posed`] answers `None`): the stored chart's reading
@@ -8318,8 +8325,8 @@ fn face_extent(
 }
 
 /// **Whether `extent` lies on its cone face's nappe** ([`face_nappe`]):
-/// from the apex's `v = 0`, or a `v` at the apex by the band, out past
-/// `v = 0` on the nappe's side. `true` on any other carrier, and
+/// from the apex's `v` ([`geom::Cone::apex_v`]), or a `v` at the apex by
+/// the band, out past it on the nappe's side. `true` on any other carrier, and
 /// where the nappe is not decided.
 fn on_nappe(
     surface: &Surface<Interval>,
@@ -8327,14 +8334,14 @@ fn on_nappe(
     band: Band,
     extent: [(f64, f64); 2],
 ) -> bool {
-    face_nappe(surface, b, band).is_none_or(|(up, apex)| {
+    face_nappe(surface, b, band).is_none_or(|(up, apex, apex_v)| {
         let (lo, hi) = extent[Axis::V.index()];
         let u = extent[Axis::U.index()].0;
         let at_apex = |v| parallel_at(surface, (u, v), apex, band);
         if up {
-            (lo >= 0.0 || at_apex(lo)) && hi > 0.0
+            (lo >= certified_hi(apex_v) || at_apex(lo)) && hi > certified_hi(apex_v)
         } else {
-            (hi <= 0.0 || at_apex(hi)) && lo < 0.0
+            (hi <= certified_lo(apex_v) || at_apex(hi)) && lo < certified_lo(apex_v)
         }
     })
 }
@@ -8360,6 +8367,7 @@ fn on_canonical_sheet(surface: &Surface<Interval>, range: (f64, f64)) -> bool {
         }
         Surface::Plane { .. }
         | Surface::Cylinder { .. }
+        | Surface::EllipticCylinder { .. }
         | Surface::Cone(_)
         | Surface::Torus { .. }
         | Surface::Nurbs(_)
@@ -8412,7 +8420,8 @@ fn lines_within(
         })
 }
 
-/// **A cone face's nappe** ([`nappe`]) **and its cone's apex**; `None`
+/// **A cone face's nappe** ([`nappe`]) **and its cone's apex, with the
+/// apex's `v`**; `None`
 /// on any other surface, or where the nappe is not decided. The nappe is
 /// the question's own reading of the face's vertices at its `band`
 /// (`InjectiveRead::Nappe`), and the apex is the cone's own point:
@@ -8422,11 +8431,11 @@ fn face_nappe(
     surface: &Surface<Interval>,
     b: &Boundary,
     band: Band,
-) -> Option<(bool, Point3<Interval>)> {
+) -> Option<(bool, Point3<Interval>, Interval)> {
     match surface {
         Surface::Cone(cone) => {
             let apex = cone.apex();
-            Some((nappe(b, apex, cone.axis(), band)?, apex))
+            Some((nappe(b, apex, cone.axis(), band)?, apex, cone.apex_v()))
         }
         _ => None,
     }
@@ -8564,7 +8573,7 @@ fn singular_ends(
         Surface::Cone(cone) if held(cone.apex()) => {
             let apex = cone.apex();
             let low = nappe(b, apex, cone.axis(), band)?;
-            Some(vec![(Side::of(Axis::V, low), at(0.0), apex)])
+            Some(vec![(Side::of(Axis::V, low), cone.apex_v(), apex)])
         }
         Surface::Spindle { frame, sheet, .. } => {
             let (major_radius, minor_radius) = sheet.radii();
@@ -8601,6 +8610,7 @@ fn singular_ends(
         Surface::Approx(ref a) => spline_ends(a.fit(), held),
         Surface::Plane { .. }
         | Surface::Cylinder { .. }
+        | Surface::EllipticCylinder { .. }
         | Surface::Cone(_)
         | Surface::Torus { .. } => Some(Vec::new()),
     }
@@ -9793,7 +9803,7 @@ fn present_chart_in<'a>(
     }
     // A sphere's pole, a cone's apex and a spline chart's collapsed side
     // are collapsed sides of the chart: `v = ±π/2`, bounds of the
-    // sphere's canonical domain, `v = 0`, and a bound of the knot domain
+    // sphere's canonical domain, the apex's `v`, and a bound of the knot domain
     // ([`singular_ends`]).
     let on_cone = matches!(piece.surface, Surface::Cone(_));
     for &v in &piece.local.vertices {
@@ -9817,7 +9827,9 @@ fn present_chart_in<'a>(
             // unknown: a known one is on the face's nappe ([`face_extent`]),
             // and a cell on the other misses it in [`sheets`] first.
             let (cv0, cv1) = piece.v;
-            if on_cone && ((low && cv1 <= 0.0) || (!low && cv0 >= 0.0)) {
+            if on_cone
+                && ((low && cv1 <= certified_lo(line)) || (!low && cv0 >= certified_hi(line)))
+            {
                 return Ok(Presentation::Vacuous);
             }
             // A rectangle short of the line is a cell short of it, or one
@@ -14154,7 +14166,7 @@ fn within(x: Interval, (lo, hi): (f64, f64)) -> bool {
 ///
 /// No other curved reading asks it. Of the charts that collapse, a cone's rows alone have a form past
 /// the vertex: a face off the apex has no chart point on the collapsed
-/// row, so a rectangle through `v = 0` holds no point of the face there to
+/// row, so a rectangle through the apex's `v` holds no point of the face there to
 /// misread, and a face whose closure holds the apex has it as a vertex,
 /// which [`only`] refuses in reach.
 fn chart_regular(surface: &Surface<Interval>, y: (f64, f64)) -> bool {
@@ -14162,7 +14174,10 @@ fn chart_regular(surface: &Surface<Interval>, y: (f64, f64)) -> bool {
     let inside =
         |low: Interval, high: Interval| certified_hi(low) < y.0 && y.1 < certified_lo(high);
     match surface {
-        Surface::Cone(_) => y.0 > 0.0 || y.1 < 0.0,
+        Surface::Cone(cone) => {
+            let apex = cone.apex_v();
+            certified_hi(apex) < y.0 || y.1 < certified_lo(apex)
+        }
         Surface::Sphere { .. } | Surface::Spheroid { .. } => {
             inside(pole_latitude(false), pole_latitude(true))
         }
@@ -14171,6 +14186,7 @@ fn chart_regular(surface: &Surface<Interval>, y: (f64, f64)) -> bool {
         }
         Surface::Plane { .. }
         | Surface::Cylinder { .. }
+        | Surface::EllipticCylinder { .. }
         | Surface::Torus { .. }
         | Surface::Nurbs(_)
         | Surface::Approx(_) => true,
@@ -24410,7 +24426,8 @@ fn chart_side(p: &Presented<'_>, x: (f64, f64), y: (f64, f64)) -> Option<ChartRe
 /// by the surface's kind and the axis alone, whatever the constant. A
 /// torus's, a spindle sheet's and a sphere's both families, a cylinder's,
 /// a cone's and a spheroid's parallels. A spheroid's meridians are
-/// ellipses. A plane's, a spline's and a fitted surface's
+/// ellipses, as an elliptic cylinder's sections are, and its rulings are
+/// lines. A plane's, a spline's and a fitted surface's
 /// are not.
 ///
 /// **The one list of these kinds.** [`iso_circle`] asks this before it
@@ -24421,7 +24438,10 @@ fn iso_is_circle(surface: &Surface<Interval>, held: Axis) -> bool {
     match surface {
         Surface::Torus { .. } | Surface::Spindle { .. } | Surface::Sphere { .. } => true,
         Surface::Cylinder { .. } | Surface::Cone(_) | Surface::Spheroid { .. } => held == Axis::V,
-        Surface::Plane { .. } | Surface::Nurbs(_) | Surface::Approx(_) => false,
+        Surface::Plane { .. }
+        | Surface::EllipticCylinder { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => false,
     }
 }
 
@@ -25535,7 +25555,8 @@ fn implicit_of(piece: &Piece<'_>, band: Band) -> Option<Implicit> {
         // apple sheet alone and is negative on both sides of the lemon
         // sheet, so a face on the lemon would be read inside it.
         // A spheroid's form is not enclosed yet.
-        Surface::Spheroid { .. }
+        Surface::EllipticCylinder { .. }
+        | Surface::Spheroid { .. }
         | Surface::Spindle { .. }
         | Surface::Nurbs(_)
         | Surface::Approx(_) => return None,
@@ -29636,6 +29657,41 @@ mod iso_circle_rows {
         }
     }
 
+    /// **An elliptic cylinder's chart facts, each beside the round
+    /// cylinder's.** The two share a chart's topology: `u` goes round, `v`
+    /// is a length without end, every sheet is canonical and every point
+    /// regular. They part where the stretch shows: a parallel is an
+    /// ellipse, so no chart line of the wall is a circle. Red if a reader's
+    /// wildcard answers for the kind.
+    #[test]
+    fn an_elliptic_cylinder_shares_a_cylinders_period_and_not_its_parallels() {
+        let frame = geom::Frame::new(
+            Point3::new(at(0.3), at(-0.2), at(0.1)),
+            Vec3::new(at(0.0), at(0.0), at(1.0)),
+            Vec3::new(at(1.0), at(0.0), at(0.0)),
+        );
+        let tol = geom_core::Tol::witness();
+        let round = Surface::Cylinder {
+            frame,
+            radius: geom::Radius::fixture(at(2.0), tol),
+        };
+        assert!(iso_circle(&round, Axis::V, 0.4).is_some());
+        for semi_v in [0.5, 3.0] {
+            let wall = Surface::EllipticCylinder {
+                frame,
+                section: geom::SectionAxes::fixture_at(2.0, semi_v, tol),
+            };
+            assert_eq!(super::periodic_axes(&wall), [true, false]);
+            assert_eq!(super::periodic_axes(&round), [true, false]);
+            for range in [(-1.0, 1.0), (1.0, 1.7), (-9.0, 40.0)] {
+                assert!(super::on_canonical_sheet(&wall, range), "{range:?}");
+                assert!(super::chart_regular(&wall, range), "{range:?}");
+            }
+            assert!(iso_circle(&wall, Axis::V, 0.4).is_none(), "a parallel");
+            assert!(iso_circle(&wall, Axis::U, 0.4).is_none(), "a ruling");
+        }
+    }
+
     /// **A spheroid's chart facts, each beside the sphere's.** The two
     /// share a chart's topology: one period, a pole at each end of the
     /// latitude, one canonical sheet between them. They part where the
@@ -32017,19 +32073,36 @@ mod presentation_rows {
     /// nappe is read against the extent with no slack.
     #[test]
     fn a_cone_face_at_its_apex_is_read_on_its_own_nappe() {
-        let s = Surface::Cone(geom::Cone::at_apex(
+        let frame = |h: f64| {
             geom::Frame::new(
-                origin(),
+                Point3::new(iv0(0.0), iv0(0.0), iv0(h)),
                 Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
                 Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
-            ),
-            geom::ConeSlope::fixture_half_angle(iv0(core::f64::consts::FRAC_PI_4)),
-        ));
+            )
+        };
+        let slope = geom::ConeSlope::fixture_half_angle(iv0(core::f64::consts::FRAC_PI_4));
+        let unit = geom::Radius::fixture(iv0(1.0), Tol::witness());
+        let up = core::f64::consts::SQRT_2;
+        cone_at_its_apex(&Surface::Cone(geom::Cone::at_apex(frame(0.0), slope)), 0.0);
+        cone_at_its_apex(
+            &Surface::Cone(geom::Cone::at_circle(frame(1.0), unit, slope)),
+            -up,
+        );
+    }
+
+    /// The readings of
+    /// [`a_cone_face_at_its_apex_is_read_on_its_own_nappe`] on `s`, whose
+    /// apex is the origin, at `v = apex`.
+    fn cone_at_its_apex(s: &Surface<Interval>, apex: f64) {
+        let regular = |lo: f64, hi: f64| super::chart_regular(s, (apex + lo, apex + hi));
+        assert!(regular(0.2, 0.8) && regular(-0.8, -0.2) && !regular(-0.2, 0.2));
+        let top = apex + 1.0;
         let vertices = BTreeMap::from([
             (vertex(3), Point3::new(iv0(1.0), iv0(0.0), iv0(1.0))),
             (vertex(9), origin()),
         ]);
         let at = |b: &Boundary, v: (f64, f64)| {
+            let v = (apex + v.0, apex + v.1);
             let local = Local {
                 edges: all(b.edges.len()),
                 vertices: vec![vertex(9)],
@@ -32037,7 +32110,7 @@ mod presentation_rows {
             let piece = Piece {
                 toward: None,
                 face: FaceKey::default(),
-                surface: &s,
+                surface: s,
                 whole: false,
                 boundary: b,
                 u: (1.2, 1.8),
@@ -32053,9 +32126,9 @@ mod presentation_rows {
             loops: [None; 2],
             corners: Vec::new(),
             sense: geom_brep::FaceSense::ALONG,
-            edges: vec![rim(1, [3, 3], Axis::V, 1.0, (TURN, 1.0), (0.0, 1.0))],
+            edges: vec![rim(1, [3, 3], Axis::V, top, (TURN, top), (0.0, top))],
             vertices: vertices.clone(),
-            extent: Some([(0.0, TURN), (0.0, 1.0)]),
+            extent: Some([(0.0, TURN), (apex, top)]),
             walk: None,
             facts: None,
         }
@@ -32078,12 +32151,12 @@ mod presentation_rows {
             corners: Vec::new(),
             sense: geom_brep::FaceSense::ALONG,
             edges: vec![
-                rim(1, [1, 3], Axis::U, 2.0, (2.0, 0.0), (2.0, 1.0)),
-                rim(2, [3, 4], Axis::V, 1.0, (2.0, 1.0), (1.0, 1.0)),
-                rim(3, [4, 1], Axis::U, 1.0, (1.0, 1.0), (1.0, 0.0)),
+                rim(1, [1, 3], Axis::U, 2.0, (2.0, apex), (2.0, top)),
+                rim(2, [3, 4], Axis::V, top, (2.0, top), (1.0, top)),
+                rim(3, [4, 1], Axis::U, 1.0, (1.0, top), (1.0, apex)),
             ],
             vertices,
-            extent: Some([(1.0, 2.0), (-1e-15, 1.0)]),
+            extent: Some([(1.0, 2.0), (apex - 1e-15, top)]),
             walk: None,
             facts: None,
         }

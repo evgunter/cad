@@ -6863,24 +6863,7 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
             superset(u, along(origin, axis))
         }
         Surface::Cone(cone) => {
-            let (apex, axis) = (cone.apex(), cone.axis());
-            // `slant` encloses `v` over the boundary. The face's `v`
-            // peaks on its boundary or at the apex, so `slant` widened
-            // to `0` holds it, and `slant` alone does wherever it holds
-            // `0` already. It does when the apex is on the boundary,
-            // and when the boundary meets both nappes. Otherwise the
-            // boundary lies on one nappe, off the apex; were the apex
-            // inside the face, a small circle about it would be
-            // homologous, on the punctured nappe, to the whole boundary,
-            // which would wind once. So a boundary winding nowhere
-            // leaves the apex off the face, or `0` inside `slant`.
-            let slant = offset(apex, axis) / cone.slope().cos();
-            let (lo, hi) = (certified_lo(slant), certified_hi(slant));
-            let v = if winds_nowhere(body, f) {
-                (lo, hi)
-            } else {
-                (min_bound(lo, 0.0), max_bound(hi, 0.0))
-            };
+            let v = cone_slants(cone, offset, winds_nowhere(body, f));
             superset(full_turn(), v)
         }
         Surface::Sphere { .. } => {
@@ -6915,6 +6898,9 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
                 }
             });
             superset(u, v)
+        }
+        Surface::EllipticCylinder { .. } => {
+            return unsupported("an elliptic cylinder face, which no clearance reading takes yet");
         }
         Surface::Spheroid { .. } => {
             return unsupported(crate::injective::SPHEROID_UNREAD);
@@ -7014,6 +7000,35 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
 /// axis square to it, and its enclosed coordinate there.
 type SingularLine = (Axis, (f64, f64));
 
+/// **The `v` that a cone face spans**: `offset(o, d)` is its boundary's range
+/// of `(x − o)·d`, and `off_apex` whether its boundary winds nowhere.
+///
+/// The boundary's own range encloses `v` over the boundary. The face's `v`
+/// peaks on its boundary or at the apex, so that range widened to the
+/// apex's `v` holds it, and the range alone does wherever it holds that `v`
+/// already. It does when the apex is on the boundary, and when the boundary
+/// meets both nappes. Otherwise the boundary lies on one nappe, off the
+/// apex; were the apex inside the face, a small circle about it would be
+/// homologous, on the punctured nappe, to the whole boundary, which would
+/// wind once. So a boundary winding nowhere leaves the apex off the face, or
+/// its `v` inside the range.
+fn cone_slants(
+    cone: &geom::Cone<Interval>,
+    offset: impl Fn(Point3<Interval>, Vec3<Interval>) -> Interval,
+    off_apex: bool,
+) -> (f64, f64) {
+    let slant = offset(cone.held_point(), cone.axis()) / cone.slope().cos();
+    let (lo, hi) = (certified_lo(slant), certified_hi(slant));
+    if off_apex {
+        return (lo, hi);
+    }
+    let apex = cone.apex_v();
+    (
+        min_bound(lo, certified_lo(apex)),
+        max_bound(hi, certified_hi(apex)),
+    )
+}
+
 /// **A carrier's singular set as chart lines**, each enclosed: every
 /// point [`geom_brep::chart_singularity::singular_points`] places on the
 /// carrier, as the iso of the window `(u, v)` it is the whole of. A
@@ -7044,12 +7059,16 @@ fn singular_lines<T: Real>(
         }
         _ => unreachable!("singular_lines: only a spindle sheet has sheet apexes"),
     };
+    let cone_apex = || match chart {
+        Surface::Cone(cone) => (certified_lo(cone.apex_v()), certified_hi(cone.apex_v())),
+        _ => unreachable!("singular_lines: only a cone has an apex"),
+    };
     geom_brep::chart_singularity::singular_points(stored)
         .into_iter()
         .map(|(which, _)| match which {
             Singularity::North => (Axis::V, (FRAC_PI_2, north)),
             Singularity::South => (Axis::V, (south, -FRAC_PI_2)),
-            Singularity::Apex => (Axis::V, (0.0, 0.0)),
+            Singularity::Apex => (Axis::V, cone_apex()),
             Singularity::SheetApexUp => (Axis::V, sheet_apex()),
             Singularity::SheetApexDown => {
                 let (lo, hi) = sheet_apex();
@@ -8726,10 +8745,9 @@ fn part_support(
 /// ([`depth_gap::gaps_in_depth`]). At `Interval` the carried site encloses each enclosed
 /// motion's image; at `f64` it and the motion are read as real
 /// numbers, and no rounding is charged (`[simple.conditioned]`). Each
-/// gap is less the pads [`depth_gap`] takes off it: a tolerance for
-/// each face's placement misread within the band and its boundary's
-/// vertices within ε of it, taken as the census takes it and not
-/// derived again for this reader.
+/// gap is less the census's pads ([`depth_gap::swept`]), a tolerance that
+/// holds each face's boundary vertices within ε of it and is not derived for
+/// this reader.
 /// `lift` crosses a gap to the bracket it is compared in; a gap that
 /// does not certify clears nothing, since the funnel refuses its
 /// margin. It is the caller's, which holds the certification bound
@@ -8746,8 +8764,14 @@ fn parted_in_depth<T: geom_brep::ScalarLanes>(
     let (Some(rx), Some(ry)) = (read(x), read(y)) else {
         return false;
     };
-    depth_gap::gaps_in_depth((x.seat(), x.face, &rx), (y.seat(), y.face, &ry), band)
-        .any(|gap| ask.cleared_from_below(ClearanceRead::DepthGap, lift(gap), band))
+    let allowed = depth_gap::swept(band);
+    depth_gap::gaps_in_depth(
+        (x.seat(), x.face, &rx),
+        (y.seat(), y.face, &ry),
+        allowed,
+        band,
+    )
+    .any(|gap| ask.cleared_from_below(ClearanceRead::DepthGap, lift(gap), band))
 }
 
 /// **A window's face as the depth gap reads it** ([`parted_in_depth`]).
@@ -10972,6 +10996,38 @@ mod buried_rows {
         })
         .unwrap();
         body
+    }
+
+    /// **A face on an elliptic cylinder is refused by the clearance window
+    /// as a kind it does not take yet**, and not as clear. Red if the
+    /// window answers a round cylinder's chart for it.
+    #[test]
+    fn an_elliptic_cylinder_face_refuses_by_its_kind() {
+        let mut body = cube(0.0, 2.0);
+        let face = faces(&body)[0];
+        let key = body.get_face(face).unwrap().surface;
+        *body.surfaces.get_mut(key).unwrap() =
+            crate::SurfaceSlot::plain(geom::Surface::EllipticCylinder {
+                frame: geom::Frame::new(
+                    Point3::new(1.0, 1.0, 1.0),
+                    Vec3::new(0.0, 0.0, 1.0),
+                    Vec3::new(1.0, 0.0, 0.0),
+                ),
+                section: geom::SectionAxes::fixture(1.0, 0.5, tol()),
+            })
+            .unwrap();
+        let window = super::window_of(&body, face, Which::First, None);
+        assert!(
+            matches!(
+                window,
+                Err(EngineRefusal::Unsupported { face: named, carrier, .. })
+                    if named == face
+                        && carrier.contains("elliptic cylinder")
+                        && carrier.ends_with("yet")
+            ),
+            "the window: {:?}",
+            window.err()
+        );
     }
 
     /// **A face on a spheroid is refused as a kind no reader takes yet**,
@@ -17772,6 +17828,97 @@ mod collapse_rows {
             .iter()
             .map(|p| (*p - points[0]).norm())
             .fold(0.0, f64::max)
+    }
+
+    /// **A cone face's window is its boundary's `v`, wherever the cone is
+    /// held**: from its apex and from two circles, the window's ends
+    /// evaluate to the boundary's own rims, and the window of a face that
+    /// may hold the apex reaches to it. A window read as slants from the
+    /// apex sits off the face, and a pair that touches the face is then
+    /// never searched.
+    #[test]
+    fn a_cone_faces_window_is_its_boundarys_wherever_the_cone_is_held() {
+        use geom::{Cone, ConeSlope, Frame, Radius, Surface};
+        use geom_core::{Interval, Real as _, Vec3};
+        for k in [0.4_f64, 1e-3, 1.2e-7] {
+            let slope = ConeSlope::fixture(k);
+            let frame =
+                |h: f64| Frame::new(Point3::new(0.0, 0.0, h), Vec3::unit_z(), Vec3::unit_x());
+            let circle = |h: f64| {
+                let radius = Radius::fixture(1.0 + k * h, Tol::witness());
+                Cone::at_circle(frame(h), radius, slope)
+            };
+            let far = 1e-14 + 16.0 * f64::EPSILON / k;
+            for cone in [
+                Cone::at_apex(frame(-1.0 / k), slope),
+                circle(0.0),
+                circle(0.5),
+            ] {
+                let stored = Surface::Cone(cone);
+                let Surface::Cone(lifted) = stored.fixture_at(geom_core::lift::Embed) else {
+                    unreachable!("a cone's lift is a cone")
+                };
+                // A frustum's boundary: its rims at heights -1 and 0.
+                let offset = |o: Point3<Interval>, d: Vec3<Interval>| {
+                    let at = |z: f64| (Point3::new(0.0, 0.0, z).map(Interval::from_f64) - o).dot(d);
+                    Interval::from_bounds(
+                        super::certified_lo(at(-1.0)),
+                        super::certified_hi(at(0.0)),
+                    )
+                };
+                let what = format!("k = {k:e}, {:?}", cone.hold());
+                let (lo, hi) = super::cone_slants(&lifted, offset, true);
+                for (v, z) in [(lo, -1.0), (hi, 0.0)] {
+                    let p = stored.eval(0.0, v);
+                    let off = p.distance(Point3::new(1.0 + k * z, 0.0, z));
+                    assert!(off <= far, "{what}: [{lo}, {hi}] ends {off:e} off its rim");
+                }
+                let (apex, top) = super::cone_slants(&lifted, offset, false);
+                let off = stored.eval(0.0, apex).distance(cone.apex());
+                assert!(off <= far, "{what}: the window ends {off:e} off the apex");
+                assert_eq!(top, hi, "{what}");
+            }
+        }
+    }
+
+    /// **A cone's one singular line stands at its apex's `v`**, wherever
+    /// the cone is held: the line holds the `v` that the surface is one
+    /// point at, a cell about it meets the singular set, and a cell about
+    /// the held circle does not.
+    #[test]
+    fn a_cones_apex_is_its_singular_line_wherever_it_is_held() {
+        use geom::{Cone, ConeSlope, Frame, Radius, Surface};
+        use geom_core::Vec3;
+
+        use super::{meets, singular_lines};
+        let turn = (0.0, TURN);
+        for k in [0.4_f64, 1e-3, 1.2e-7] {
+            let slope = ConeSlope::fixture(k);
+            let frame =
+                |h: f64| Frame::new(Point3::new(0.0, 0.0, h), Vec3::unit_z(), Vec3::unit_x());
+            let circle = |h: f64| {
+                let radius = Radius::fixture(1.0 + k * h, Tol::witness());
+                Cone::at_circle(frame(h), radius, slope)
+            };
+            for (cone, rim) in [
+                (Cone::at_apex(frame(-1.0 / k), slope), 1.0 / slope.sin()),
+                (circle(0.0), 0.0),
+                (circle(0.5), -0.5 / slope.cos()),
+            ] {
+                let stored = Surface::Cone(cone);
+                let lifted = stored.fixture_at(geom_core::lift::Embed);
+                let lines = singular_lines(&stored, &lifted, (turn, (rim - 0.5, rim + 0.5)));
+                let [(Axis::V, (lo, hi))] = lines[..] else {
+                    panic!("k = {k:e}: one line of v, {lines:?}")
+                };
+                let what = format!("k = {k:e}, {:?}: the line [{lo}, {hi}]", cone.hold());
+                let at = geom::mid_param(lo, hi);
+                let off = spread(&stored, Axis::V, at, turn);
+                assert!(off < 1e-9, "{what} is one point, {off:e}");
+                assert!(meets(&lines, cell_on(Axis::V, at, 1e-3, turn)), "{what}");
+                assert!(!meets(&lines, cell_on(Axis::V, rim, 0.5, turn)), "{what}");
+            }
+        }
     }
 
     /// **A spindle sheet's apexes and a spline net's collapsed sides are

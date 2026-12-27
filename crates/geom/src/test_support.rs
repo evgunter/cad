@@ -56,7 +56,7 @@ pub struct AnalyticKind<K> {
 ///   larger by more than half a unit (`0.625` at index 6, a whole unit
 ///   at index 9), so the ring stays past any run's band when a row
 ///   moves either by `0.5` ([`crate::RingTorus`]);
-/// - a cone's slope, index 6, is positive ([`crate::ConeSlope`]).
+/// - a cone's slope, index 7, is positive ([`crate::ConeSlope`]).
 #[must_use]
 pub fn scalar_base() -> Vec<f64> {
     let mut base: Vec<f64> = (1..=3 * ANALYTIC_DATA_MAX)
@@ -121,14 +121,26 @@ pub fn analytic_surfaces() -> Vec<(SurfaceKind, AnalyticKind<Surface<f64>>)> {
                             },
                             scalars: 10,
                         },
+                        SurfaceKind::EllipticCylinder => AnalyticKind {
+                            build: |x, tol| Surface::EllipticCylinder {
+                                frame: crate::Frame::new(
+                                    pt(&x[0..3]),
+                                    dir(&x[3..6]),
+                                    dir(&x[8..11]),
+                                ),
+                                section: crate::SectionAxes::fixture(x[6], x[7], tol),
+                            },
+                            scalars: 11,
+                        },
                         SurfaceKind::Cone => AnalyticKind {
-                            build: |x, _tol| {
-                                Surface::Cone(crate::Cone::at_apex(
-                                    crate::Frame::new(pt(&x[0..3]), dir(&x[3..6]), dir(&x[7..10])),
-                                    crate::ConeSlope::fixture(x[6]),
+                            build: |x, tol| {
+                                Surface::Cone(crate::Cone::at_circle(
+                                    crate::Frame::new(pt(&x[0..3]), dir(&x[3..6]), dir(&x[8..11])),
+                                    crate::Radius::fixture(x[6], tol),
+                                    crate::ConeSlope::fixture(x[7]),
                                 ))
                             },
-                            scalars: 10,
+                            scalars: 11,
                         },
                         SurfaceKind::Sphere => AnalyticKind {
                             build: |x, tol| Surface::Sphere {
