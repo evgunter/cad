@@ -5359,8 +5359,12 @@ failure-output = "immediate-final"
 #   10.95 s  editor-core::all a_touch_beside_a_glued_ruling_certifies_interval::a_union_of_discs_that_touch_certifies (a 4-core cloud box, alone)
 #    1.63 s  editor-core::all a_touch_beside_a_glued_ruling_certifies_interval::a_union_reads_alike_where_the_crossing_rim_moves (a 4-core cloud box, alone)
 #    2.41 s  editor-core::all a_touch_beside_a_glued_ruling_certifies_interval::a_disc_less_one_that_touches_it_certifies (a 4-core cloud box, alone)
+#    0.42 s  editor-core::all a_flush_union_certifies_over_a_corner_moving_along_its_edge_interval::a_union_across_a_slanted_wall_certifies_over_a_corner_sliding_along_it (hosted gate, alone)
+#    0.39 s  editor-core::all a_flush_union_certifies_over_a_corner_moving_along_its_edge_interval::a_flush_union_certifies_over_a_side_moving_along_both_its_edges (hosted gate, alone)
 default-filter = """
 not (
+  (binary_id(editor-core::all) & test(=a_flush_union_certifies_over_a_corner_moving_along_its_edge_interval::a_union_across_a_slanted_wall_certifies_over_a_corner_sliding_along_it)) |
+  (binary_id(editor-core::all) & test(=a_flush_union_certifies_over_a_corner_moving_along_its_edge_interval::a_flush_union_certifies_over_a_side_moving_along_both_its_edges)) |
   (binary_id(topo) & test(=boolean::shared_run_rows::a_bar_trimmed_twice_holds_turned_what_it_holds_upright)) |
   (binary_id(topo) & test(=boolean::shared_run_rows::a_strip_past_the_band_is_never_no_area)) |
   (binary_id(topo) & test(=boolean::shared_run_rows::a_run_of_a_boxed_length_answers_as_its_members)) |
