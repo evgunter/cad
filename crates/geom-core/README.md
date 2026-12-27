@@ -28,6 +28,7 @@ topology.
 | Allowed work | `work.rs`, the cap, its counter and the call's factor; `descent.rs`, the stop rule of a loop that refines, and what a reached cap claims: the claim is no literal, and that it came of the loop's own rounds is a rule that no type holds |
 | Refusal text | `told.rs`; `readable.rs`, for text that must read back exactly |
 | Exact arithmetic | `exact.rs`, and `exact/`: double-double, dyadic, and the ring of exact predicates |
+| Where a plane or a line is stored | `stored_point.rs` |
 | Linear algebra | `linalg.rs`, `linalg/` |
 | The planar arc, and two coplanar circles | `arc.rs`, `arc/pair.rs` |
 | B-splines: knots, knot algebra, evaluation, hulls | `spline/` |
@@ -358,8 +359,9 @@ inside the rule by its form, and its family's test shows it, today by
 reading the same generic formula at `Interval` on inputs a diagonal
 apart and holding the `f64` value within the floor of both ends of the
 enclosure, or of its exact value where the reading turns on a stored
-direction's last bits, which an enclosure does not keep. A reading outside the rule is re-posed. This is the one
-statement about rounding, and no site charges it.
+direction's last bits, which an enclosure does not keep. A reading
+outside the rule is re-posed. This is the one statement about rounding,
+and no site charges it.
 
 ### Stored lengths
 
@@ -607,7 +609,9 @@ they are one is decided, and never read off their numbers.
 A file's own point is kept where the session box holds it. Otherwise the
 import moves it along the carrier into the box, before anything is
 stored in the chart. *Today's means*: to the point nearest the world's
-origin, of those the box holds, which reads the carrier alone.
+origin, of those the box holds, which reads the carrier alone. It is computed
+exactly from the carrier that the import built, and rounded once
+(`stored_point.rs`).
 
 A cone is held at a point of its axis, with its radius there and its
 slope, and, where no point is stated, at its apex if the piece that it
@@ -620,8 +624,8 @@ only by a reading over a region that reaches it.
   nearly parallel to its axis. So no apex is asked its stored extent,
   and a reading from a far one is outside what "Stored lengths" promises
   (`work/oneround/a-cone-is-stored-in-steps-form-with-its-apex-derived.md`);
-- an import moves the point of a line alone, and the plane of a split
-  drawn in the editor is held at its point nearest the world's origin
+- the plane of a split drawn in the editor is held at its point nearest
+  the world's origin, which can be outside the box
   (`work/oneround/a-planes-lines-and-cylinder-axes-are-anchored-at-their-point-nearest-the-box-centre.md`).
 
 ## The recourse rules at each door
