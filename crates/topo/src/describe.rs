@@ -51,7 +51,10 @@ pub(crate) fn complete_faces_beside<T: Decide + crate::props::AtRestPolicy>(
         .filter_map(|&edge| body.get_edge(edge))
         .flat_map(|edge| [edge.he_plus, edge.he_minus])
         .filter_map(|he| body.face_of_half_edge(he))
-        .filter(|&face| body.face_surface(face).is_ok_and(&of))
+        .filter(|&face| {
+            body.face(face)
+                .is_some_and(|view| view.surface().is_ok_and(&of))
+        })
         .collect();
     let faces: Vec<FaceKey> = faces.into_iter().collect();
     // A face whose derivation refuses keeps its gaps, which the finish
