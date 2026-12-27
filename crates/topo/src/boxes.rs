@@ -40,8 +40,8 @@
 //!   sweeps. The backstop's two classes — its reach boxes over
 //!   `face_reach` and its instance extents — read the same direction
 //!   through the same door (`census::Candidates::class`); they are
-//!   built from `face_reach`, not from these constructors, so the
-//!   gate's reader markers do not stand at them. Pass 2′'s curved-edge class
+//!   built from `face_reach`, not from these constructors, so no
+//!   reader marker stands at them. Pass 2′'s curved-edge class
 //!   (`census::Trees::curved`: [`edge_box`] of each curved edge, a
 //!   spline's control hull) reads the same direction: a loose box
 //!   admits a vertex to `census::curved::may_rest_on`, whose walk passes
@@ -233,14 +233,15 @@
 //!
 //! So nothing here may say "loose is free" about a BOX. It is a claim
 //! about a door, and the door has to be named. The doors are not
-//! recited here: `scripts/gates/cover-kind-match.sh` finds every
-//! reference to a public door of this module or of [`crate::cover`], in
-//! every crate and a point-free one included, and requires a marker at
-//! it, `// cover-reader: DIRECTION — ARGUMENT` on its line or above it in
-//! the same statement, with the direction it reads looseness in and the
-//! argument for it. A new reader lands with its marker, so no door lands
-//! unargued. **The direction is recited, not computed**; that gap is
-//! `S234` and has an owner rather than a disclosure.
+//! recited here: a reader of a public door of this module or of
+//! [`crate::cover`] says at its own site what a region looser than the
+//! entity does there, `// cover-reader: DIRECTION — ARGUMENT`. It
+//! `prunes` (costs work, never an answer), `refuses` (more, and never
+//! grants wrongly), `examines` (sends more to an exact reading) or is
+//! `two-sided` (either way is another answer); at a `namesake` the name
+//! is another item's. No gate asks for the comment: a new reader's is
+//! looked for in review. **The direction is recited, not computed**
+//! (`S234`).
 //!
 //! [`sweep_pad`] is the band's own tolerance, sized so the padding can
 //! never lose an accepted pair at the sweep's door (its derivation
