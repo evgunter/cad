@@ -275,7 +275,9 @@ fn a_drilled_ball_of_four_lunes_with_its_sphere_faces_turned_is_refused() {
 
 /// Two lunes, one of them wider than half the ball, whose foot is cut off: its
 /// loop turns once about the axis past the one pole it passes, and the lane's
-/// form misses half a sphere for that turn.
+/// form misses half a sphere for that turn. The lune covers under half the
+/// sphere, and the two over half together, so that claimed with the half too
+/// many they would overlap.
 #[test]
 fn a_lune_wider_than_half_the_ball_claims_what_it_covers() {
     use topo::construction::Construct;
@@ -289,7 +291,7 @@ fn a_lune_wider_than_half_the_ball_claims_what_it_covers() {
     split_at_meridian(
         &mut ball,
         whole,
-        v([1.0_f64.cos(), 0.0, 1.0_f64.sin()]),
+        v([2.5_f64.cos(), 0.0, 2.5_f64.sin()]),
         tol,
     );
     // Between two lunes the revolve's meridian is no longer a wrap edge.
