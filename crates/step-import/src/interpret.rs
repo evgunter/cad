@@ -114,6 +114,10 @@ geom_core::decisions! {
         /// stands off the line from its start to the farthest,
         /// read at the file's band. Only apart fixes one.
         PrintedPlane,
+        /// Whether an edge's printed plane, put through its built start, holds
+        /// its built end: the end's distance off it, read at the run's band.
+        /// Zero keeps the plane; otherwise it is leaned to hold both.
+        PrintedPlaneAtTheEnd,
         /// A recognized kind's certified residual against the file's statement
         /// (a NURBS patch or carrier promoted to an analytic one): Zero promotes.
         RecognizedResidual,

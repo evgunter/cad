@@ -48,6 +48,13 @@ PR 11562 reads a spline edge's interval at its vertices where the edge is read
 the build of an open conic between its edge's ends (`plane_section` in
 `build.rs`), the body above comes back.
 
+It is not one body. Whatever cuts such a hyperbola short after it is built
+meets this: other slots, cuts at other leans, one half of the cut cone slotted
+and never united, which has no edge inside a wall, and some of the random tubes.
+Of 44 such files that refuse, 42 come back when their splines are cut at their
+edges' vertices and nothing else is changed; the other two pass the winding and
+refuse at rest.
+
 The kernel's reading of the winding is right and needs no change.
 
 ## Done when

@@ -2196,18 +2196,20 @@ fn deferred_carrier(
 }
 
 /// **An edge inside one surface as the section of it by a plane**: an
-/// ellipse between two bands of one cylinder, or a conic between two of a
-/// cone. The edge is a curve of the surface's chart ([`Description::Chart`],
+/// ellipse between two bands of one cylinder, a conic between two of a cone,
+/// or a leaning circle between two of a sphere. The edge is a curve of the surface's chart ([`Description::Chart`],
 /// `[edges]`), which three numbers fix, and a plane states them. The plane
 /// is a step of the construction and no datum of the model.
 ///
 /// It goes through the built ends, which the curve has to hold, and leans as
-/// the printed curve does ([`printed_normal`]): the printed normal with its
-/// part along the chord of the ends removed. So the curve's lean does not
-/// hang on how far a short arc bows. Where the ends are one point, or the
-/// file's band does not tell them apart, the chord has no direction to give,
-/// and the plane is the printed one through the first; the certificate then
-/// reads whether the second lies on it.
+/// the printed curve does ([`printed_normal`]). Where the printed plane
+/// through the first end holds the second at the run's band, it is that
+/// plane: the chord of two ends close by is mostly the rounding of its ends,
+/// and a plane leaned to it would carry that along the whole curve. Otherwise
+/// the normal's part along the chord is removed. Where the file's band does
+/// not tell the ends apart, the chord has no direction to give, and the plane
+/// is the printed one through the first; whether the second is on the curve
+/// is read later, by the edge's own certificate.
 ///
 /// An ellipse or a circle is built whole, and the printed curve is read on it
 /// over its whole trim. A parabola or a hyperbola is built from one end to
@@ -2231,7 +2233,10 @@ fn plane_section(
     };
     let chord = p_end - p_start;
     let ends_apart = file.read(Reading::RecognizedClosure, chord.norm()) == Read::Apart;
-    let normal = if ends_apart {
+    let end_off = Margin::of(printed.get().dot(chord));
+    let holds_both =
+        decide(Reading::PrintedPlaneAtTheEnd, end_off, eps_band).is_ok_and(|side| side.is_zero());
+    let normal = if ends_apart && !holds_both {
         let along = printed.get().dot(chord) / chord.dot(chord);
         let within_plane = printed.get() - chord * along;
         if within_plane.checked_direction().is_err() {
@@ -2250,19 +2255,28 @@ fn plane_section(
         frame: geom::Frame::of_motion(&frame),
     };
     let (region, extent) = posed(solid, id, spec, faces)?;
-    let section = match read_section(spec, (surface, &plane), &region, extent.below(), eps_band)
-        .map_err(|source| escalated(file, id, source))?
-    {
-        Ok(section) => section,
-        // A parabola or a hyperbola is carried from one end to the other,
-        // which is the way the edge runs.
-        Err(topo::SectionVerdict::OpenConic { .. }) => {
-            let arc = open_conic(surface, &plane, (p_start, p_end), &region, eps_band).map_err(
-                |refused| match refused {
-                    Ok(source) => escalated(file, id, source),
-                    Err(why) => within(&format!("whose section is not built: {why}")),
-                },
-            )?;
+    let whole = read_section(spec, (surface, &plane), &region, extent.below(), eps_band)
+        .map_err(|source| escalated(file, id, source))?;
+    let not_built =
+        |why: &dyn core::fmt::Display| within(&format!("whose section is not built: {why}"));
+    let (section, print) = match whole {
+        Ok(section) => (section, spec.clone()),
+        // The verdict names the conic and does not hand it over, so the plane
+        // is cut once more for it.
+        Err(verdict @ topo::SectionVerdict::OpenConic { .. }) => {
+            let geom_brep::PlaneConeSection::OpenConic(conic) =
+                geom_brep::plane_cone_section(&plane, surface, &region, eps_band)
+                    .map_err(|refused| not_built(&refused))?
+            else {
+                return Err(not_built(&verdict));
+            };
+            let arc = conic
+                .branch_at(p_start, eps_band)
+                .and_then(|branch| branch.arc_spline(p_start, p_end, eps_band))
+                .map_err(|refused| match refused {
+                    geom_brep::ConicArcError::Escalated(source) => escalated(file, id, source),
+                    refused => not_built(&refused),
+                })?;
             let ends = arc.domain();
             let arc = Curve3::Nurbs(std::sync::Arc::new(arc));
             let mut print = spec.clone();
@@ -2271,46 +2285,20 @@ fn plane_section(
             {
                 (print.t0, print.t1) = (t0, t1);
             }
-            let off = on_description(id, &print, &arc, file)?;
-            return Ok((arc, off));
+            (arc, print)
         }
-        Err(verdict) => {
-            return Err(within(&format!("whose section is not built: {verdict}")));
-        }
+        Err(verdict) => return Err(not_built(&verdict)),
     };
+    // A print that lies on the wall and off this section is no miss of the
+    // file's: a helix is a curve inside one wall too.
     let mut unread = Unread::of(id, file);
-    if unread.lies_on(spec, &section).is_none() {
+    let Some(off) = unread.lies_on(&print, &section) else {
         return Err(unread.or(within(
             "that neither a generator of it nor its section by a plane through the edge's ends \
              holds at the file's band",
         )));
-    }
-    let carrier = running_with(id, section, spec, file)?;
-    let off = on_description(id, spec, &carrier, file)?;
-    Ok((carrier, off))
-}
-
-/// The arc from one point to the other of the open conic that `plane` cuts
-/// `cone` in: the reading that is undecided, or why there is none.
-fn open_conic(
-    cone: &Surface<f64>,
-    plane: &Surface<f64>,
-    (from, to): (Point3<f64>, Point3<f64>),
-    region: &geom_brep::Reach<f64>,
-    band: geom_core::Band,
-) -> Result<geom::NurbsCurve3<f64>, Result<geom_core::Indeterminate, String>> {
-    let conic = match geom_brep::plane_cone_section(plane, cone, region, band) {
-        Ok(geom_brep::PlaneConeSection::OpenConic(conic)) => conic,
-        Ok(_) => return Err(Err("the plane cuts no open conic".to_owned())),
-        Err(refused) => return Err(Err(refused.to_string())),
     };
-    conic
-        .branch_at(from, band)
-        .and_then(|branch| branch.arc_spline(from, to, band))
-        .map_err(|refused| match refused {
-            geom_brep::ConicArcError::Escalated(source) => Ok(source),
-            refused => Err(refused.to_string()),
-        })
+    Ok((running_with(id, section, &print, file)?, off))
 }
 
 /// **The normal of the plane an edge's printed curve lies in**: a conic

@@ -234,10 +234,66 @@ fn listed<'a>(line: &'a str, open: &str) -> Vec<&'a str> {
     line[from..to].split(',').map(str::trim).collect()
 }
 
+/// The homogeneous quadratic of blossom `f` over `over`, a conic's arc, as a
+/// rational spline of [`SPANS`] spans with its controls moved by `waves`: its
+/// points and weights, and its knots inside `over`.
+fn conic_in_spans(
+    f: impl Fn(f64, f64) -> [f64; 4],
+    (from, to): (f64, f64),
+    waves: &[(usize, [f64; 3])],
+) -> (Vec<[f64; 3]>, Vec<f64>, Vec<f64>) {
+    let at = |i: usize| match i {
+        0 => from,
+        SPANS => to,
+        i => from + (to - from) * i as f64 / SPANS as f64,
+    };
+    let lifted: Vec<[f64; 4]> = (0..SPANS + 2)
+        .map(|i| f(at(i.saturating_sub(1)), at(i.min(SPANS))))
+        .collect();
+    let mut points: Vec<[f64; 3]> = lifted
+        .iter()
+        .map(|&[x, y, z, w]| [x / w, y / w, z / w])
+        .collect();
+    for &(i, by) in waves {
+        for (x, by) in points[i].iter_mut().zip(by) {
+            *x += by;
+        }
+    }
+    let weights = lifted.iter().map(|c| c[3]).collect();
+    (points, weights, (1..SPANS).map(at).collect())
+}
+
+/// How many spans a conic is printed in ([`conic_in_spans`]).
+const SPANS: usize = 16;
+
+/// The rational quadratic of [`conic_in_spans`], its points at `refs`.
+fn rational_quadratic(
+    refs: &[usize],
+    weights: &[f64],
+    (from, to): (f64, f64),
+    inner: &[f64],
+) -> String {
+    let list = |of: &[f64]| {
+        let of: Vec<String> = of.iter().map(|x| format!("{x:?}")).collect();
+        of.join(",")
+    };
+    let ones = "1,".repeat(inner.len());
+    format!(
+        "( BOUNDED_CURVE() B_SPLINE_CURVE(2,({}),.UNSPECIFIED.,.U.,.U.) \
+         B_SPLINE_CURVE_WITH_KNOTS((3,{ones}3),({from:?},{},{to:?}),.UNSPECIFIED.) CURVE() \
+         GEOMETRIC_REPRESENTATION_ITEM() RATIONAL_B_SPLINE_CURVE(({})) \
+         REPRESENTATION_ITEM('') )",
+        crate::common::step_text::refs(refs),
+        list(inner),
+        list(weights),
+    )
+}
+
 /// `text` with each of its hyperbolas, a rational quadratic spline between
 /// its edge's vertices, printed as one arc of the same hyperbola that runs on
-/// past both. How many it printed so.
-fn hyperbolas_run_past_their_edges(text: &str) -> (String, usize) {
+/// past both, one of its middle controls moved by `wave`. How many it printed
+/// so.
+fn hyperbolas_run_past_their_edges(text: &str, wave: [f64; 3]) -> (String, usize) {
     let mut next = text.matches("\n#").count() + 1;
     let (mut added, mut out, mut found) = (String::new(), String::new(), 0);
     let point = |id: &str| -> [f64; 3] {
@@ -299,25 +355,15 @@ fn hyperbolas_run_past_their_edges(text: &str) -> (String, usize) {
             }
         };
         let (from, to) = (past(a, end), past(end, a));
-        let controls = [(from, from), (from, to), (to, to)].map(|(u, v)| blossom(u, v));
-        let refs = controls.map(|[x, y, z, w]| {
-            added += &format!(
-                "#{next} = CARTESIAN_POINT('', ({:?}, {:?}, {:?}));\n",
-                x / w,
-                y / w,
-                z / w
-            );
-            next += 1;
-            next - 1
-        });
-        let weights = controls.map(|c| format!("{:?}", c[3])).join(", ");
-        out += &format!(
-            "{id} = ( BOUNDED_CURVE() B_SPLINE_CURVE(2, ({}), .UNSPECIFIED., .U., .U.) \
-             B_SPLINE_CURVE_WITH_KNOTS((3, 3), ({from:?}, {to:?}), .UNSPECIFIED.) CURVE() \
-             GEOMETRIC_REPRESENTATION_ITEM() RATIONAL_B_SPLINE_CURVE(({weights})) \
-             REPRESENTATION_ITEM('') );\n",
-            crate::common::step_text::refs(&refs)
-        );
+        let waves = [(SPANS / 2, wave)];
+        let (points, weights, inner) = conic_in_spans(blossom, (from, to), &waves);
+        let refs: Vec<usize> = (next..next + points.len()).collect();
+        next += points.len();
+        for ([x, y, z], at) in points.into_iter().zip(&refs) {
+            added += &format!("#{at} = CARTESIAN_POINT('', ({x:?}, {y:?}, {z:?}));\n");
+        }
+        let print = rational_quadratic(&refs, &weights, (from, to), &inner);
+        out += &format!("{id} = {print};\n");
         found += 1;
     }
     let ends = out.rfind("ENDSEC;").unwrap();
@@ -336,7 +382,7 @@ fn a_hyperbola_printed_past_its_edge_is_built_between_its_ends() {
     let native = slant_cut_tube(what, 1.0, 1.0);
     let options = step_export::StepOptions::default();
     let text = step_export::step_string(&native, &options, tol).unwrap();
-    let (past, found) = hyperbolas_run_past_their_edges(&text);
+    let (past, found) = hyperbolas_run_past_their_edges(&text, [0.0; 3]);
     assert_eq!(found, 2, "one on each wall");
     let (body, normalizations) = match import_step(&past, &ImportOptions::default(), tol) {
         Ok(StepImport::Solid {
@@ -358,6 +404,27 @@ fn a_hyperbola_printed_past_its_edge_is_built_between_its_ends() {
     for entry in &normalizations {
         if let step_import::NormalizationKind::CarrierBuilt { moved_by } = entry.kind {
             assert!(moved_by < 1e-9, "{entry:?}");
+        }
+    }
+    // The same print waving out of its plane between the vertices. A control
+    // moved by `d` moves the curve by three quarters of that.
+    let uncertainty = 1e-6;
+    let options = ImportOptions {
+        eps_in: Some(uncertainty),
+    };
+    let square = [-f64::sin(1.0), f64::cos(1.0), 0.0];
+    for (stray, comes_in) in [(0.3, true), (1.5, false), (10.0, false)] {
+        let wave = square.map(|x| x * stray * uncertainty / 0.75);
+        let (waving, _) = hyperbolas_run_past_their_edges(&text, wave);
+        match import_step(&waving, &options, tol) {
+            Ok(_) => assert!(comes_in, "{stray} uncertainties out of the plane comes in"),
+            Err(e) => {
+                let why = e.render();
+                assert!(
+                    !comes_in && why.contains("neither a generator"),
+                    "{stray}: {why}"
+                );
+            }
         }
     }
 }
@@ -442,7 +509,7 @@ fn same_print(a: &str, b: &str, strays: f64) -> bool {
 }
 
 /// How a file states the shaft of [`shaft`].
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 struct Spelling {
     /// The lower band's seam, round from the point where the file's curves
     /// begin.
@@ -460,6 +527,16 @@ struct Spelling {
     downward: bool,
     /// The circle as a rational spline.
     spline: bool,
+    /// How far, in mm, the two vertices of the curve between the bands stand
+    /// off it along the axis, one above it and one below.
+    off: f64,
+    /// Each arc of a leaning curve as a rational spline of its own.
+    arcs: bool,
+    /// On such a print, a control's move, in mm: which, how far out from the
+    /// axis, and how far along it.
+    wave: Option<(usize, f64, f64)>,
+    /// The second arc printed where the first runs.
+    swapped: bool,
 }
 
 /// A shaft along `z` in two bands, `z ∈ [0, 20]` and `[20, 40]` mm, its
@@ -496,11 +573,11 @@ fn shaft(taper: f64, how: Spelling) -> String {
     let height = |a: f64| 20.0 + 10.0 * tilt * a.cos();
     let (v0, foot) = rim(&mut t, first, 0.0);
     let (v3, top) = rim(&mut t, second, 40.0);
-    let v1 = t.vertex(at(first, height(first)));
+    let v1 = t.vertex(at(first, height(first) + how.off));
     let v2 = if how.seam == 0.0 {
         v1
     } else {
-        t.vertex(at(second, height(second)))
+        t.vertex(at(second, height(second) - how.off))
     };
     let middle = if how.spline && how.lean != 0.0 {
         smooth_section(&mut t, radius(20.0), 20.0, tilt, how.downward)
@@ -521,7 +598,11 @@ fn shaft(taper: f64, how: Spelling) -> String {
         let whole = t.edge(v1, v1, middle);
         (vec![(whole, fwd)], vec![(whole, fwd)])
     } else {
-        let mut arc = |a, b| {
+        let mut arc = |a, b, over: (f64, f64)| {
+            if how.arcs {
+                let print = ellipse_arc(&mut t, tilt, over, how.wave);
+                return (t.edge(a, b, print), true);
+            }
             (
                 if fwd {
                     t.edge(a, b, middle)
@@ -531,7 +612,12 @@ fn shaft(taper: f64, how: Spelling) -> String {
                 fwd,
             )
         };
-        let (first, second) = (arc(v1, v2), arc(v2, v1));
+        let round = if how.swapped {
+            (second, first)
+        } else {
+            (second, first + 2.0 * PI)
+        };
+        let (first, second) = (arc(v1, v2, (first, second)), arc(v2, v1, round));
         (vec![first, second], vec![second, first])
     };
     let mut seam = |a: usize, b: usize, angle: f64, z: (f64, f64)| {
@@ -561,6 +647,34 @@ fn shaft(taper: f64, how: Spelling) -> String {
         cap(&mut t, 40.0, (top, true), true),
     );
     t.solid(&[one, two, base, lid], "1.E-6")
+}
+
+/// The arc over the angles `over` of the ellipse that [`shaft`]'s cylinder
+/// has in common with the plane climbing `tilt`, on a rational spline, a
+/// control of it moved by `wave`.
+fn ellipse_arc(
+    t: &mut Text,
+    tilt: f64,
+    (from, to): (f64, f64),
+    wave: Option<(usize, f64, f64)>,
+) -> usize {
+    // By the tangent of half the angle from the arc's middle: `a` runs from
+    // `-s` to `s`, and the weight is `1 + a²`.
+    let (mid, s) = (0.5 * (from + to), (0.25 * (to - from)).tan());
+    let (y, x) = mid.sin_cos();
+    let blossom = |a: f64, b: f64| {
+        let (c, d, w) = (10.0 * (1.0 - a * b), 10.0 * (a + b), 1.0 + a * b);
+        let p = [c * x - d * y, c * y + d * x];
+        [p[0], p[1], 20.0 * w + tilt * p[0], w]
+    };
+    let place = |(i, out, along): (usize, f64, f64)| {
+        let at = from + (to - from) * i as f64 / (SPANS + 1) as f64;
+        (i, [out * at.cos(), out * at.sin(), along])
+    };
+    let waves: Vec<_> = wave.map(place).into_iter().collect();
+    let (points, weights, inner) = conic_in_spans(blossom, (-s, s), &waves);
+    let refs: Vec<usize> = points.into_iter().map(|p| t.point(p)).collect();
+    t.add(rational_quadratic(&refs, &weights, (-s, s), &inner))
 }
 
 /// The circle of radius `r` at `z` in four rational quarters.
@@ -650,6 +764,7 @@ fn a_wall_in_two_bands_comes_in_however_it_is_stated() {
                 two_records: on(1),
                 downward: on(2),
                 spline: on(3),
+                ..Spelling::default()
             };
             let what = format!("taper {taper}, {how:?}");
             let body = import(&what, &shaft(taper, how));
@@ -684,6 +799,7 @@ fn a_wall_cut_on_a_slant_comes_in_however_it_is_stated() {
                     two_records: on(0),
                     downward: on(1),
                     spline: on(2),
+                    ..Spelling::default()
                 };
                 // A whole closed spline begins where its edge does, and a
                 // smooth one takes long to certify.
@@ -703,6 +819,150 @@ fn a_wall_cut_on_a_slant_comes_in_however_it_is_stated() {
                     "{what}: {is} ± {pad} is {want}"
                 );
             }
+        }
+    }
+}
+
+/// What import says to `text`, or that it comes in as the shaft's volume.
+fn answer(text: &str) -> Result<(), String> {
+    match import_step(text, &ImportOptions::default(), Tol::witness()) {
+        Ok(StepImport::Solid { body, .. }) => {
+            let want = PI * 0.04 * 0.01 * 0.01;
+            let (is, pad) = volume(&body);
+            assert!((is - want).abs() <= pad + 1e-7 * want, "{is} is {want}");
+            assert_eq!(crossings("the shaft", &body), 2, "two arcs");
+            Ok(())
+        }
+        Ok(_) => panic!("one solid"),
+        Err(e) => Err(e.render()),
+    }
+}
+
+/// A print that strays from the wall's section by a plane, of a file that
+/// states an uncertainty of 1e-6 mm: it comes in where it strays by less than
+/// that, and refuses where it strays by more, out from the wall or along it.
+#[test]
+fn a_print_off_its_section_refuses() {
+    if Tol::witness().get().eps > 1e-9 {
+        test_utils::vacuity::stood_down("a stray print", "a run as fine as the file");
+        return;
+    }
+    let shaft = |how: Spelling| {
+        shaft(
+            0.0,
+            Spelling {
+                from: 0.5,
+                lean: 0.6,
+                arcs: true,
+                ..how
+            },
+        )
+    };
+    // A control moved by `d` moves the curve by three quarters of that.
+    for (stray, comes_in) in [
+        (0.3e-6, true),
+        (1.5e-6, false),
+        (1e-5, false),
+        (1e-3, false),
+    ] {
+        for (out, along) in [(stray, 0.0), (0.0, stray / f64::cos(0.6))] {
+            let wave = Some((SPANS / 2, out / 0.75, along / 0.75));
+            let text = shaft(Spelling {
+                seam: 2.0,
+                wave,
+                ..Spelling::default()
+            });
+            match answer(&text) {
+                Ok(()) => assert!(comes_in, "{wave:?} comes in"),
+                Err(why) => assert!(
+                    !comes_in && why.contains("neither a generator"),
+                    "{wave:?}: {why}"
+                ),
+            }
+        }
+    }
+    // The other arc between the same ends.
+    let swapped = shaft(Spelling {
+        seam: 2.0,
+        swapped: true,
+        ..Spelling::default()
+    });
+    assert!(answer(&swapped).is_err());
+    // The plane is read off the whole of a short arc: one that strays beside
+    // its start, by less than the uncertainty, comes in.
+    let stray = shaft(Spelling {
+        seam: 0.1,
+        wave: Some((2, 0.0, 0.4e-6)),
+        ..Spelling::default()
+    });
+    assert_eq!(answer(&stray), Ok(()));
+    // An arc too short for the file to say that it bows fixes no plane, on
+    // either side of the band's zero.
+    for (seam, bows) in [(5e-4, false), (1.5e-3, false), (0.02, true)] {
+        let short = shaft(Spelling {
+            seam,
+            ..Spelling::default()
+        });
+        let is = answer(&short);
+        assert_eq!(is.is_ok(), bows, "{seam}: {is:?}");
+    }
+}
+
+/// Two vertices close by on an ellipse, off it by less than the file's
+/// uncertainty: the long arc between them comes in as the short one does,
+/// though their chord leans on its plane.
+#[test]
+fn a_long_arc_does_not_lean_with_the_short_one_beside_it() {
+    if Tol::witness().get().eps < 1e-9 {
+        test_utils::vacuity::stood_down("vertices off their curve", "a run no finer than 1e-9");
+        return;
+    }
+    for (lean, seam, off) in [
+        (1e-3, 1e-4, 0.0),
+        (1e-5, 1e-2, 0.0),
+        (1e-3, 0.03, 0.3e-6),
+        (0.1, 0.03, 0.3e-6),
+        (0.5, 0.3, 0.3e-6),
+    ] {
+        let how = Spelling {
+            from: 0.5,
+            lean,
+            seam,
+            off,
+            ..Spelling::default()
+        };
+        assert_eq!(answer(&shaft(0.0, how)), Ok(()), "{how:?}");
+    }
+}
+
+/// A ball of radius 10 mm in two faces on one sphere, which meet in the circle
+/// that a plane leaning on the sphere's axis cuts from it.
+#[test]
+fn a_ball_in_two_faces_that_meet_in_a_leaning_circle_comes_in() {
+    for lean in [0.01, 0.4, 1.2] {
+        for height in [0.0, 3.0] {
+            let mut t = Text::default();
+            let (s, c) = f64::sin_cos(lean);
+            let (axis, along) = ([s, 0.0, c], [c, 0.0, -s]);
+            let r = f64::sqrt(100.0 - height * height);
+            let centre = axis.map(|x| x * height);
+            let circle = t.circle(centre, axis, along, r);
+            let v = t.vertex([0, 1, 2].map(|i| centre[i] + r * along[i]));
+            let edge = t.edge(v, v, circle);
+            let frame = t.frame([0.0; 3], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
+            let ball = t.add(format!("SPHERICAL_SURFACE('',#{frame},10.)"));
+            let faces = [true, false].map(|fwd| t.face(ball, &[(edge, fwd)]));
+            let what = format!("lean {lean}, height {height}");
+            let body = import(&what, &t.solid(&faces, "1.E-6"));
+            // The ball's own seam may cut the circle.
+            assert!(crossings(&what, &body) > 0, "{what}: circles");
+            assert_eq!(body.faces().count(), 2, "{what}: faces");
+            let want = 4.0 / 3.0 * PI * 1e-6;
+            let (is, pad) = volume(&body);
+            assert!(
+                (is - want).abs() <= pad + 1e-9 * want,
+                "{what}: {is} ± {pad} is {want}"
+            );
         }
     }
 }
