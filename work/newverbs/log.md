@@ -831,3 +831,10 @@ shallow cuts off a twisted bar's flat side refuse more often than before. The
 square cut is PR 11799 now, free of the STEP import. The mesh unit takes M6 at
 20 turns from 522,002 triangles to 28,744, and is in its session's container
 until that session may push its branch.
+
+**2026-12-27, the review of a screw's STEP file read back** (PR 11786, at
+b77101a6ede). Not mergeable as it is. The certified reading holds, but the
+period is asked of a whole wall and not of its face, so a face trimmed from a
+wall stated longer than a turn, which main reads, is refused; and the round
+trips cannot finish at 1.37e-12 in the nightly. Both go back to the author.
+PR 11650 is ready, with its gate running on db980e39e3c.
