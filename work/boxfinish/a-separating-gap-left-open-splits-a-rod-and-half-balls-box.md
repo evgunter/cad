@@ -63,7 +63,7 @@ gap within 1.5e-3 either way. No direction parts the pair, one is undecided, and
 
 **What closed it: one question for the pair.** Both callers ask what the pair holds
 (`k_stats::read_candidate`), and the separating test is asked in front of it (`separating::unparted`). Shown
-apart, the pair is clear and is read no further. Not shown apart, it is read whole (`Unparted::read`), and
+apart, the pair is clear and is read no further. Not shown apart, it is read whole (`NotShownApart::read`), and
 that reading says what the pair holds (`PairHolds`):
 
 - **clear**: a member that was parted answers the same;

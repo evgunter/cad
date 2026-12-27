@@ -8172,7 +8172,7 @@ pub(super) enum CurvedEvent<T: geom_core::Real> {
 }
 
 impl<T: geom_core::Real> CurvedEvent<T> {
-    /// **What the event says that the pair holds** (`separating::Unparted`).
+    /// **What the event says that the pair holds** (`separating::NotShownApart`).
     /// An edge read lying in with nothing recorded is not answered: a vertex
     /// that a later split mints on it is read against the face
     /// ([`read_lying_in`]), and that reading may refuse.
@@ -11386,7 +11386,7 @@ mod spline_face_rows {
         (body, face)
     }
 
-    /// **What each event says that the pair holds** (`separating::Unparted`),
+    /// **What each event says that the pair holds** (`separating::NotShownApart`),
     /// by what the event means: a point of the edge on the face, no such point,
     /// or a question still to come. Red where an end that another face holds
     /// counts as a point of this one, and where an edge that lies in or a touch

@@ -276,7 +276,7 @@ pub(crate) fn apart<T: geom_brep::ScalarLanes>(
 }
 
 /// **What a pair that no direction parts holds**, by the reading behind the
-/// test ([`Unparted::read`]).
+/// test ([`NotShownApart::read`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum PairHolds {
     /// Nothing. A member that the test parts says so too.
@@ -301,7 +301,7 @@ impl PairHolds {
 
 /// **The separating test in front of a pair's own reading**, off the record:
 /// `None` where `test` shows the pair apart, which clears it with no more
-/// read. Otherwise the pair is read whole ([`Unparted::read`]).
+/// read. Otherwise the pair is read whole ([`NotShownApart::read`]).
 ///
 /// The directions of `axes` that `test` is handed are asked for ahead of it,
 /// on the record: they are read once, for every pair of `x` and `y`, so a
@@ -312,24 +312,24 @@ pub(crate) fn unparted<T: Decide>(
     (x, y): (&Body<T>, &Body<T>),
     band: Band,
     test: impl FnOnce(&[UnitVec3<T>]) -> bool,
-) -> Option<Unparted> {
+) -> Option<NotShownApart> {
     let axes = axes.of(x, y, band);
     unparted_by(|| test(axes))
 }
 
 /// [`unparted`], its directions in hand.
-fn unparted_by(test: impl FnOnce() -> bool) -> Option<Unparted> {
+fn unparted_by(test: impl FnOnce() -> bool) -> Option<NotShownApart> {
     let why = "the pair is read whole, and its answer is the record's";
     let (apart, unread) = Wanting::reading(why, test);
-    (!apart).then_some(Unparted(unread))
+    (!apart).then_some(NotShownApart(unread))
 }
 
 /// A pair that a separating test did not show apart, with what the test left
 /// undecided ([`unparted`]).
 #[must_use = "a pair not shown apart is read whole, and may rest on the test"]
-pub(crate) struct Unparted(Wanting);
+pub(crate) struct NotShownApart(Wanting);
 
-impl Unparted {
+impl NotShownApart {
     /// **The pair's answer, by the reading `read` behind the test**, and `holds`
     /// says which it is. Where it is one, and rests on nothing undecided, the
     /// record holds it and nothing of the test. Anywhere else what the test left

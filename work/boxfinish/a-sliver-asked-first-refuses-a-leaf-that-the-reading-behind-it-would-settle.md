@@ -24,7 +24,7 @@ The order before PR 11656 had the opposite fault: a clearance that a split settl
 sliver. So neither order is the rule.
 
 **By reading only:** `geom_core::k_stats::read_behind`, through which the Boolean's separating test keeps its
-place (`topo::separating::Unparted::read`). No scene is known. It is no worse than before PR 11247, where the
+place (`topo::separating::NotShownApart::read`). No scene is known. It is no worse than before PR 11247, where the
 test always stood first.
 
 **The rule exists already** at the reader door: several attempts at one question leave one opening, final only
