@@ -11059,9 +11059,11 @@ fn coaxial_pair_at_rest<T: geom_brep::ScalarLanes>(
                 overlap: crate::rim_wedge::Locus::<T>::period(),
             })
         }
-        Ok(geom_brep::CoaxialRead::NoCurve | geom_brep::CoaxialRead::Unread) => {
-            Ok(RestTangent::NoLocus { skew: false })
-        }
+        Ok(
+            geom_brep::CoaxialRead::NoCurve
+            | geom_brep::CoaxialRead::OffAxis
+            | geom_brep::CoaxialRead::Unread,
+        ) => Ok(RestTangent::NoLocus { skew: false }),
         Err(geom_brep::SectionError::Escalated(margin)) => Err(ContactRefusal::Escalated {
             diag: margin.reading(),
         }),
@@ -11362,7 +11364,11 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
                     // No rim both faces end on: the pair's section reading
                     // certifies a coaxial tangency's circle, read over its
                     // whole turn. Whether the door glues it is its guard's
-                    // (`glue::decided_glue`).
+                    // (`glue::decided_glue`). A ball or a rod beside a torus
+                    // is asked first what costs no reading of their gap.
+                    if geom_brep::shown_off_every_tube_circle(&sa, &sb, band) {
+                        return Err(NotTangent);
+                    }
                     let tangent = match coaxial_circle_typed((&sa, &sb), &shared, meet, read, band)
                         .map_err(Refused)?
                     {
@@ -11374,6 +11380,15 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
                         // perpendicular ([`geom_brep::Crossed`]).
                         geom_brep::CoaxialRead::Unread if crossed.is_some() => {
                             return Err(NotTangent);
+                        }
+                        // Two tori, or a cone and a torus, of two axes: left
+                        // undecided, the escalation stays on the record and the
+                        // pair is unread.
+                        geom_brep::CoaxialRead::OffAxis => {
+                            return Err(match geom_brep::tangent_nowhere(&sa, &sb, band) {
+                                Ok(true) => NotTangent,
+                                Ok(false) | Err(_) => Unsupported,
+                            });
                         }
                         geom_brep::CoaxialRead::Unread => return Err(Unsupported),
                     };
@@ -11527,6 +11542,7 @@ pub(in crate::boolean) fn coaxial_circle<T: geom_brep::ScalarLanes>(
                 });
             }
             Ok(CoaxialRead::NoCurve) => Ok(CoaxialRead::NoCurve),
+            Ok(CoaxialRead::OffAxis) => Ok(CoaxialRead::OffAxis),
             Ok(CoaxialRead::Unread) => Ok(CoaxialRead::Unread),
             Err(e) => Err(e),
         },

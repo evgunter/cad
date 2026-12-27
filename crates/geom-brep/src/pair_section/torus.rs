@@ -47,6 +47,7 @@ use geom_core::{
     Vec3,
 };
 
+use super::coaxial::Axes;
 use super::gap::{Core, Gap, GapRefusal, GapRows, Spine, critical_gap};
 use super::torus_arms::{self, ArmRefusal, Pinch, SphereMeridian, SphereParts, SquareWall};
 use super::torus_coincidence::{TorusCoincidence, TorusData, tori_coincide};
@@ -113,6 +114,19 @@ geom_core::decisions! {
         TubeNestFloor,
         /// Which torus's ball is the smaller.
         SmallerBall,
+        /// A pair touches along no curve.
+        NoCurve,
+        /// A ball's centre, or the foot of the torus's on a rod's axis, is on
+        /// the torus's axis.
+        FootOffAxis,
+        /// A ball or a rod is not as a touch along a circle of the tube takes.
+        NoTubeCircle,
+        /// Its radius is the tube's.
+        TubeRadius,
+        /// That centre or foot is on the core circle.
+        OnTheCore,
+        /// A rod's axis lies in the core's plane.
+        CorePlane,
     }
 }
 
@@ -1114,6 +1128,115 @@ impl<T: Decide> CylinderTorusPose<T> {
     }
 }
 
+/// **Whether a ball or a rod is shown to touch a torus along no curve** by
+/// its radius and its place, before any reading of their gap. Not shown says
+/// nothing, and leaves nothing on the record; `false` for any other pair.
+///
+/// Along a curve of tangency the two share their normals, so the feet of its
+/// points on the core circle and on the ball's centre, or the rod's axis, keep
+/// one distance, `|r_s − r|` or `r_s + r`, on a segment square to both. Were
+/// the foot on the core to move, an arc of the circle, and so all of it, would
+/// stand one distance from the centre or the axis, and the pair would be
+/// coaxial. So off a common axis the foot is one point, the curve is the
+/// circle of the tube about it, and the ball is as wide as the tube and centred
+/// there, or the rod is and runs along the core's tangent there.
+///
+/// Read are, first, that the pair is off a common axis: the ball's centre, or
+/// the rod's point nearest the torus's centre, stands off the torus's axis,
+/// where a coaxial pair has it. Then the radius; that point's distance from the
+/// core circle, whose tangent touches it there; and a rod's lean out of the
+/// core's plane. Whichever fails shows it. A tilt that may be none rules
+/// nothing out by itself, since a coaxial rod touches along a parallel.
+pub fn shown_off_every_tube_circle<T: Decide>(a: &Surface<T>, b: &Surface<T>, band: Band) -> bool {
+    let (partner, ring) = match (Ring::of(a), Ring::of(b)) {
+        (None, Some(ring)) => (a, ring),
+        (Some(ring), None) => (b, ring),
+        _ => return false,
+    };
+    let axis = ring.axis.get();
+    let from = |at| lever(at, ring.ball());
+    let (radius, at, lean) = match *partner {
+        Surface::Sphere { frame, radius } => (radius.get(), frame.origin(), None),
+        Surface::Cylinder { radius, .. } => {
+            let Some(line) = partner.axis_line() else {
+                return false;
+            };
+            let at = line.foot(ring.center);
+            let lean = Margin::levered(axis.dot(line.dir.get()), from(at));
+            (radius.get(), at, Some(lean))
+        }
+        _ => return false,
+    };
+    let (_, rho, h) = off_the_core(at, ring.center, axis);
+    let nonzero = |question, margin| {
+        geom_core::k_stats::decide(question, margin, band)
+            .map(|sign| sign != Sign::Zero)
+            .map_err(geom_core::Escalation::erased)
+    };
+    let from_core = Vec2::new(rho - ring.big_r(), h).norm();
+    let conditions = [
+        Some((TorusPairRead::TubeRadius, Margin::of(radius - ring.r()))),
+        Some((TorusPairRead::OnTheCore, Margin::of(from_core))),
+        lean.map(|lean| (TorusPairRead::CorePlane, lean)),
+    ];
+    let read = || {
+        Ok::<_, Indeterminate>(
+            nonzero(TorusPairRead::FootOffAxis, Margin::of(rho))?
+                // any-climb: pin — a_condition_that_fails_answers_past_one_in_band
+                && geom_core::ladder::climb_any(
+                    TorusPairRead::NoTubeCircle,
+                    conditions.into_iter().flatten(),
+                    |(question, margin)| nonzero(question, margin),
+                    |cause| Ok(geom_core::ladder::Refusal::Margin(*cause)),
+                )?,
+        )
+    };
+    let shown = |read: &Result<bool, Indeterminate>| matches!(read, Ok(true));
+    let read = geom_core::k_stats::step(
+        "not shown is no answer: the pair's gap is read next, and the answer rests on that",
+        || geom_core::k_stats::asked_bare(TorusPairRead::NoCurve, read),
+        |read| !shown(read),
+    );
+    shown(&read)
+}
+
+/// **Whether a torus and another torus or a cone touch along no curve**, by
+/// the pair's critical gap ([`TorusGap::Transverse`]): what
+/// [`CoaxialRead::OffAxis`](super::CoaxialRead::OffAxis) leaves to ask.
+///
+/// **What a transverse gap promises**: a tangency is a critical point of the
+/// distance between the cores at one of its two levels, the sum of the tubes
+/// and their difference, and every critical value is decided past the band from
+/// both. So the two carriers are tangent at no point, at every member of a box
+/// that decides it and however their axes stand. It does not say that they are
+/// apart: they may cross, or be linked. A gap that closes says that they
+/// touch, and not along what, so it answers `false`, as any other pair does.
+///
+/// The record holds the answer alone.
+///
+/// # Errors
+///
+/// The gap is undecided, or its sweep spent the cells it may read.
+pub fn tangent_nowhere<T: Decide>(
+    a: &Surface<T>,
+    b: &Surface<T>,
+    band: Band,
+) -> Result<bool, SectionError> {
+    let clear = |gap| matches!(gap, TorusGap::Transverse);
+    geom_core::k_stats::asked_bare(TorusPairRead::NoCurve, || {
+        if let Some(pose) = TorusTorusPose::decide(a, b, band) {
+            return Ok(clear(pose?.gap()));
+        }
+        match super::ConeTorusPose::decide(a, b, band) {
+            Some(pose) => Ok(match pose?.stance() {
+                super::KtStance::Apart(gap) => clear(gap),
+                super::KtStance::Coaxial { .. } | super::KtStance::Apex(_) => false,
+            }),
+            None => Ok(false),
+        }
+    })
+}
+
 /// The cylinder × torus section over its decided pose.
 pub(super) fn cylinder_torus<T: Decide>(
     pose: CylinderTorusPose<T>,
@@ -1382,8 +1505,7 @@ type Touch<T> = Option<(Curve3<T>, MarginDiag)>;
 /// **The parallel two coaxial tori are tangent along**, with the margins
 /// that decided it, the coaxiality's and the tube row's jointly; `None`
 /// for tori in any other pose, for two records of one torus, and for a
-/// pair that is not two tori. Beside it, whether they are decided on one
-/// axis. Off a common axis it reads no gap between
+/// pair that is not two tori. Beside it, how their axes stand. Off a common axis it reads no gap between
 /// the tubes, so an undecided one refuses nothing here.
 ///
 /// # Errors
@@ -1393,22 +1515,22 @@ pub(super) fn coaxial_tori_tangent<T: Decide>(
     a: &Surface<T>,
     b: &Surface<T>,
     band: Band,
-) -> Result<(Touch<T>, bool), SectionError> {
+) -> Result<(Touch<T>, Axes), SectionError> {
     let read = match ToriAxes::read(a, b, band) {
-        None | Some(Err(TorusPoseRefusal::Coincident)) => return Ok((None, false)),
+        None | Some(Err(TorusPoseRefusal::Coincident)) => return Ok((None, Axes::Unsaid)),
         Some(read) => read?,
     };
     match read.axes {
         AxisPose::Coaxial { slack, margin } => {
             let (_, (sign, tube)) = coaxial_tube_rows(read.rings, slack, band)?;
             if sign != Sign::Zero {
-                return Ok((None, true));
+                return Ok((None, Axes::One));
             }
             let circle = tori_tangent_parallel(read.rings)?;
-            Ok((Some((circle, margin.jointly(tube))), true))
+            Ok((Some((circle, margin.jointly(tube))), Axes::One))
         }
         AxisPose::Undecided(diag) => Err(SectionError::Escalated(crate::SectionMargin::pose(diag))),
-        AxisPose::Parallel { .. } | AxisPose::Other => Ok((None, false)),
+        AxisPose::Parallel { .. } | AxisPose::Other => Ok((None, Axes::Apart)),
     }
 }
 
