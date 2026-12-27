@@ -6319,7 +6319,7 @@ fn sheets_at<T: geom_brep::ScalarLanes>(
         let reach = points
             .edge(edge, band)
             .ok_or(BooleanError::JoinDesync { what: HOLDER_GONE })?;
-        let runs = reach.below().projected();
+        let runs = line.extent.projected(); let _ = &reach;
         let sides = crate::readback::edge_sides(other, edge)
             .map_err(|_| BooleanError::JoinDesync { what: HOLDER_GONE })?;
         let mut normals = [Vec3::zero(); 2];
