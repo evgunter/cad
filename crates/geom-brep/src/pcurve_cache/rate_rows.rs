@@ -581,6 +581,54 @@ fn a_general_images_rate_box_holds_its_chords_and_a_stated_one_reads_it_again() 
     }
 }
 
+/// **A piece cut a rounding short of a break reads the rate that one cut
+/// on it does.** The two stretches it holds are its own and one an ulp long,
+/// whose controls differ by rounding alone: a rate read off their difference
+/// over an ulp has no bound, and no smaller cell of a reader's narrows it.
+/// Such cuts are met where a reader's pieces and a fit's spans halve one
+/// length. The image is `C¹` at the break, so the two rates are one to
+/// rounding, at either end of the piece and at both scalars.
+#[test]
+fn a_piece_an_ulp_past_a_break_reads_its_rate_as_one_that_ends_on_it() {
+    let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.4, 1.0, 1.0, 1.0], 2).unwrap();
+    let pts = vec![
+        Point2::new(0.1, 0.3),
+        Point2::new(0.4, 0.7),
+        Point2::new(0.7, 0.2),
+        Point2::new(1.1, 0.9),
+    ];
+    let net = geom::NurbsCurve2::<f64>::new(kv, pts, vec![1.0; 4]).unwrap();
+    let image = Pcurve::General(Arc::new(net));
+    let wide = image.fixture_at(geom_core::lift::Stated(Interval::from_f64));
+    let ends =
+        |w: ChartWindow<Interval>| [(w.u_min.lo(), w.u_max.hi()), (w.v_min.lo(), w.v_max.hi())];
+    let at_f64 = |a: f64, b: f64| {
+        let w = image.rate_box(a, b).unwrap();
+        [(w.u_min, w.u_max), (w.v_min, w.v_max)]
+    };
+    let at_interval = |a: f64, b: f64| {
+        let [a, b] = [a, b].map(|t| Interval::from_bounds(t, t));
+        ends(wide.rate_box(a, b).unwrap())
+    };
+    for (on, past) in [
+        ((0.4, 0.5), (0.4_f64.next_down(), 0.5)),
+        ((0.3, 0.4), (0.3, 0.4_f64.next_up())),
+    ] {
+        for (at, read) in [
+            ("f64", &at_f64 as &dyn Fn(f64, f64) -> [(f64, f64); 2]),
+            ("Interval", &at_interval),
+        ] {
+            let (on, past) = (read(on.0, on.1), read(past.0, past.1));
+            for (a, b) in on.iter().zip(&past) {
+                assert!(
+                    (a.0 - b.0).abs() < 1e-12 && (a.1 - b.1).abs() < 1e-12,
+                    "{at}: {past:?} against {on:?}"
+                );
+            }
+        }
+    }
+}
+
 /// **A net image read at a point holds its derivative there**: a
 /// general image with a crease (a double knot at degree 2) at `0.4`,
 /// read at an interior point, at the crease and at the domain's end, at

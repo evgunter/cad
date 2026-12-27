@@ -496,9 +496,10 @@ pub const SSI_STEP_RELATIVE: f64 = 0.1;
 /// binds on a small tight loop. Both caps are applied; the step is the
 /// smaller.
 ///
-/// Two caveats keep this a *design target* rather than a bound, and
-/// the certificate — never this constant — is what refuses when the
-/// target is missed. First, `‖C⁗‖ ≈ κ³` holds for slowly-varying
+/// Two caveats keep this a *design target* rather than a bound. Where it
+/// is missed the samples are halved to it before the fit
+/// (`super::refine`'s `sampled_between`), and the certificate — never this
+/// constant — is what refuses. First, `‖C⁗‖ ≈ κ³` holds for slowly-varying
 /// curvature and understates a curve whose curvature swings. Second,
 /// limb 2's control-hull enclosure is conservative over the true
 /// deviation by a factor measured at roughly 4–20× on the M5 fixtures.

@@ -26,7 +26,11 @@
 //!   past [`FIT_MISS`] of ε is halved and the rest are left, until none
 //!   misses or halving no longer helps ([`MISS_FALL`]). A long one at a cut
 //!   end is halved too ([`CUT_SPAN`]).
-//! - **Between the samples nothing is measured.** The certificate's
+//! - **The samples are close enough before the fit reads them**: the
+//!   cubic is measured once in the middle of every gap
+//!   ([`Followed::off_in_gap`], `super::refine`), since the fit is no
+//!   nearer the branch there than the cubic is.
+//! - **Between the samples the fit itself is not measured.** The certificate's
 //!   second and third limbs hold over whole spans, so they judge what the
 //!   carrier does there, and the spans they refuse are halved
 //!   ([`super::refine`]).
@@ -236,6 +240,21 @@ impl Followed {
     /// The samples' points.
     pub(super) fn points(&self) -> Vec<Point3<f64>> {
         self.samples.iter().map(|s| s.at + self.place).collect()
+    }
+
+    /// **How far the cubic stands off `p`**, a point of the branch in the
+    /// gap after sample `i`: across the cubic, as a sample's miss is read.
+    pub(super) fn off_in_gap(&self, i: usize, p: Point3<f64>) -> f64 {
+        let (from, to) = (&self.samples[i], &self.samples[i + 1]);
+        let p = p - self.place;
+        let (before, after) = (from.at.distance(p), p.distance(to.at));
+        let near = from.t + (to.t - from.t) * (before / (before + after));
+        let along = self.dense.deriv(near);
+        // One step to `p`'s foot: what is left along the cubic is of the
+        // second order in the step, and across it of the fourth.
+        let foot = near + (p - self.dense.eval(near)).dot(along) / along.dot(along);
+        let along = self.dense.deriv(foot);
+        (p - self.dense.eval(foot)).cross(along).norm() / along.norm()
     }
 
     /// The parameters the gap after sample `i` runs between.

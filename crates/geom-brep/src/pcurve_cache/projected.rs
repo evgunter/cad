@@ -1258,19 +1258,28 @@ fn net_controls_over<T: SpanLocate, const N: usize>(
     Some(
         net_stretches_over(knots, range, homogeneous)?
             .into_iter()
-            .flat_map(|(controls, _)| controls)
+            .flat_map(|stretch| stretch.controls)
             .collect(),
     )
 }
 
-/// One Bézier stretch's homogeneous controls and its two ends
-/// ([`net_stretches_over`]).
-pub(super) type Stretch<T, const N: usize> = (Vec<[T; N]>, (T, T));
+/// One Bézier stretch of a net ([`net_stretches_over`]).
+pub(super) struct Stretch<T, const N: usize> {
+    /// Its homogeneous controls.
+    pub(super) controls: Vec<[T; N]>,
+    /// Its two ends.
+    pub(super) ends: (T, T),
+    /// The homogeneous controls of the whole knot span it lies in, where it
+    /// is a part of one.
+    pub(super) whole: Option<Vec<[T; N]>>,
+    /// That span's two ends.
+    pub(super) span: (T, T),
+}
 
 /// [`net_controls_over`] stretch by stretch: each Bézier stretch's
 /// homogeneous controls with its two ends in the scalar (a breakpoint's
-/// held value, any other end the caller's `f64` parameter), which a
-/// reader of the stretch's derivative divides by
+/// held value, any other end the caller's `f64` parameter), and its knot
+/// span's, which a reader of the stretch's derivative differences
 /// ([`super::rate`]'s net arm).
 pub(super) fn net_stretches_over<T: SpanLocate, const N: usize>(
     knots: &geom_core::spline::Knots<T>,
@@ -1286,17 +1295,26 @@ pub(super) fn net_stretches_over<T: SpanLocate, const N: usize>(
         let held_ends = (held_param(knots, ends.0), held_param(knots, ends.1));
         let window: Vec<[T; N]> = span.window().map(&homogeneous).collect();
         let lines: [Vec<T>; N] = core::array::from_fn(|k| window.iter().map(|c| c[k]).collect());
-        let channels: [Vec<T>; N] = T::restrict_windows(
-            lines.each_ref().map(Vec::as_slice),
-            span,
-            held,
-            ends,
-            held_ends,
-        );
-        let controls = (0..channels[0].len())
-            .map(|j| core::array::from_fn(|k| channels[k][j]))
-            .collect();
-        out.push((controls, held_ends));
+        let controls_over = |ends: (f64, f64), held_ends: (T, T)| -> Vec<[T; N]> {
+            let channels: [Vec<T>; N] = T::restrict_windows(
+                lines.each_ref().map(Vec::as_slice),
+                span,
+                held,
+                ends,
+                held_ends,
+            );
+            (0..channels[0].len())
+                .map(|j| core::array::from_fn(|k| channels[k][j]))
+                .collect()
+        };
+        let of = (kv.knots()[span.index()], kv.knots()[span.index() + 1]);
+        let held_of = (held_param(knots, of.0), held_param(knots, of.1));
+        out.push(Stretch {
+            controls: controls_over(ends, held_ends),
+            ends: held_ends,
+            whole: (ends != of).then(|| controls_over(of, held_of)),
+            span: held_of,
+        });
     }
     Some(out)
 }
@@ -2043,8 +2061,8 @@ impl<T: SpanLocate> ProjectedImage<T> {
                     let stretches = net_stretches_over(net.knot_values(), part, homogeneous)
                         .ok_or(NoSpeedBound::NotASpan)?;
                     let mut acc: Option<[(T, T); 3]> = None;
-                    for (controls, ends) in stretches {
-                        let r = super::rate::net_rate(&controls, ends)?;
+                    for stretch in stretches {
+                        let r = super::rate::net_rate(&stretch)?;
                         let r = [r[0], r[1], r[2]];
                         acc = Some(acc.map_or(r, |o| {
                             core::array::from_fn(|i| (o[i].0.min(r[i].0), o[i].1.max(r[i].1)))

@@ -399,6 +399,11 @@ const UNMEASURED: &[(&str, &[f64], Stops)] = &[
         Stops::Panics(AT_ITS_FLOOR),
     ),
     (
+        "wavy loft × a cone frustum across the wall / B∖O",
+        COARSE,
+        Stops::Panics(AT_ITS_FLOOR),
+    ),
+    (
         "wavy loft × a slab through every wall / O∩B",
         COARSE,
         Stops::Panics(AT_ITS_FLOOR),

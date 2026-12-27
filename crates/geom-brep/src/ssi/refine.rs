@@ -9,9 +9,16 @@
 //! before it refuses ([`super::certify::SSI_HULL_WORK`]) is part of the
 //! construction: a limb given more could certify an earlier fit.
 //!
-//! **A refused span needs evidence to be halved on.** Between two samples
-//! the branch is only as good as the march's step, which is spaced by the
-//! curvature against ε (`SSI_STEP_DEVIATION`) and can miss by far. So a
+//! **The samples are close enough first.** Between two of them the fit is
+//! no nearer the branch than the cubic through them is, and the march's
+//! step, spaced by the curvature against ε (`SSI_STEP_DEVIATION`), can miss
+//! that share by far. So the cubic is measured in every gap, and one it
+//! misses in is halved, before the first fit ([`sampled_between`]). It is
+//! across the branch that it is measured, which a certificate does not read:
+//! a carrier within ε of two surfaces that cross at a small angle can stand
+//! past ε from their section, and an edge cut there ends off its vertex.
+//!
+//! **A refused span needs evidence to be halved on.** So a
 //! refused span with fewer than [`SPAN_GAPS`] gaps between samples has
 //! those gaps halved with it. A new sample is the gap's midpoint settled
 //! onto the locus, kept only inside the domain, so it is a candidate like
@@ -86,8 +93,8 @@ use geom_core::{Band, Margin, MarginDiag, Point3};
 
 use super::certify::{Limbs, Located, RefusedSpan, SsiLimb};
 use super::march::{
-    BranchEnd, MarchContext, Settle, TransversalityData, Unsettled, decide_transversality,
-    newton_refine, within,
+    BranchEnd, BranchTip, MarchContext, SSI_STEP_DEVIATION, Settle, TransversalityData, Unsettled,
+    decide_transversality, newton_refine, within,
 };
 use super::section::{BandVerdict, band_verdict};
 use super::system::LocalSystem;
@@ -262,6 +269,7 @@ where
 {
     let Marched { states, end } = marched;
     let states = fit_minimum(sys, states, ctx, band)?;
+    let states = sampled_between(sys, states, end, ctx, band)?;
     refine_from(
         sys,
         (Marched { states, end }, fit::first_breaks(end)),
@@ -660,6 +668,104 @@ where
     Ok(states)
 }
 
+/// A gap between two samples, as [`sampled_between`] reads it.
+#[derive(Clone)]
+struct Gap<const N: usize> {
+    /// Its midpoint settled onto the branch ([`halve`]): `None` until it is
+    /// asked, then `Some(None)` where it does not settle.
+    mid: Option<Option<[f64; N]>>,
+    /// The least miss of the gaps it was halved from.
+    least: f64,
+    /// Whether the last halving did not lessen that by half.
+    idle: bool,
+}
+
+/// **Samples close enough for the cubic through them to follow the
+/// branch between them**: `states`, with every gap halved in whose middle
+/// the cubic stands off the branch by more than [`SSI_STEP_DEVIATION`] of
+/// ε. The march spaces its steps for that share by the curvature, taking
+/// the fourth derivative for its cube, and where the curvature swings a
+/// step is too long by far: what the cubic misses there the fit misses
+/// too, and no miss read at a sample shows it. So it is measured.
+///
+/// Every gap is read in each round, a halving beside it having moved the
+/// cubic in it, at the midpoint it would be halved at, which is settled
+/// once. A half is halved in turn while its miss is past ε or falls to half
+/// the least of the gaps it was halved from, which a cubic's does
+/// sixteenfold and the samples' own rounding does not. One halving that does
+/// not is let pass: where the branch bends unevenly the miss changes sign
+/// inside a gap, and its middle can read none of it. Where the midpoint does
+/// not settle, or the budget of steps would be passed, the samples stand as
+/// they are and the certificate judges them. A gap at a node is left: the
+/// fit's grading lays its own spans there (`super::ends::node_grades`).
+///
+/// # Errors
+///
+/// [`SsiError::Fit`] for samples no arc length orders.
+fn sampled_between<const M: usize, const N: usize, S>(
+    sys: &S,
+    mut states: Vec<[f64; N]>,
+    end: BranchEnd,
+    ctx: &MarchContext<N>,
+    band: Band,
+) -> Result<Vec<[f64; N]>, SsiError>
+where
+    S: LocalSystem<M, N> + TransversalityData<N>,
+{
+    let mut gaps = vec![
+        Gap {
+            mid: None,
+            least: f64::INFINITY,
+            idle: false,
+        };
+        states.len() - 1
+    ];
+    if let BranchEnd::Node { from, to } = end {
+        let last = gaps.len() - 1;
+        for (tip, i) in [(from, 0), (to, last)] {
+            if matches!(tip, BranchTip::Node(_)) {
+                gaps[i].mid = Some(None);
+            }
+        }
+    }
+    loop {
+        let followed = fit::Followed::of(sys, &states, end)?;
+        let mut finer = Vec::with_capacity(2 * states.len());
+        let mut next = Vec::with_capacity(2 * gaps.len());
+        for (i, (pair, mut gap)) in states.windows(2).zip(gaps).enumerate() {
+            finer.push(pair[0]);
+            let mid =
+                *(gap.mid).get_or_insert_with(|| match halve(sys, &pair[0], &pair[1], ctx, band) {
+                    Halving::Settled(mid) => Some(mid),
+                    _ => None,
+                });
+            let halved = mid.and_then(|mid| {
+                let off = followed.off_in_gap(i, sys.point(&mid));
+                let falls = off <= 0.5 * gap.least;
+                let halve = off > SSI_STEP_DEVIATION * band.zero()
+                    && (falls || !gap.idle || off > band.zero());
+                halve.then_some((mid, off, falls))
+            });
+            if let Some((mid, off, falls)) = halved {
+                finer.push(mid);
+                let half = Gap {
+                    mid: None,
+                    least: gap.least.min(off),
+                    idle: !falls,
+                };
+                next.extend([half.clone(), half]);
+            } else {
+                next.push(gap);
+            }
+        }
+        finer.extend(states.last().copied());
+        if finer.len() == states.len() || finer.len() - 1 > ctx.max_steps {
+            return Ok(states);
+        }
+        (states, gaps) = (finer, next);
+    }
+}
+
 /// A gap's reading kept for [`SsiError::MarchShortOfFit`]: the first
 /// undecided one, else the first read.
 fn read_gap(kept: &mut Option<Box<BandVerdict>>, read: &BandVerdict) {
@@ -886,6 +992,48 @@ mod tests {
         ];
         assert!(close(&samples, &want), "their gaps' midpoints: {samples:?}");
         assert_eq!(seen, [(1, 5), (2, 5), (4, 9), (6, 13), (8, 17)]);
+    }
+
+    /// **A gap too long for the cubic is halved until the cubic follows the
+    /// branch in it, and gaps far from it are left.** A circle of radius 0.8
+    /// is sampled every 0.025 rad, which the march's step rung allows at ε
+    /// 1e-6, but for one gap of 0.4 rad, whose cubic misses by 6e-6.
+    #[test]
+    fn a_gap_the_cubic_misses_the_branch_in_is_halved_before_the_fit() {
+        let band = Band::new(1.0e-6, 1.0e-5).unwrap();
+        let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        let ball = geom::Surface::Sphere {
+            frame,
+            radius: geom::Radius::fixture(0.8, geom_core::Tol::witness()),
+        };
+        let level = geom::Surface::Plane { frame };
+        let sys = crate::ssi::system::ImplicitPairR3 {
+            a: &ball,
+            b: &level,
+        };
+        let ctx = kernel_ctx(band);
+        let at = |i: u32| 0.025 * f64::from(i);
+        let angles: Vec<f64> = (0..=40).chain(56..=96).map(at).collect();
+        let states: Vec<[f64; 3]> = (angles.iter())
+            .map(|a| [0.8 * a.cos(), 0.8 * a.sin(), 0.0])
+            .collect();
+        let end = BranchEnd::Cut;
+        let worst = |states: &[[f64; 3]]| {
+            let followed = super::fit::Followed::of(&sys, states, end).unwrap();
+            let miss = |(i, w): (usize, &[[f64; 3]])| {
+                let mid = 0.5 * (w[0][1].atan2(w[0][0]) + w[1][1].atan2(w[1][0]));
+                followed.off_in_gap(i, Point3::new(0.8 * mid.cos(), 0.8 * mid.sin(), 0.0))
+            };
+            states.windows(2).enumerate().map(miss).fold(0.0, f64::max)
+        };
+        let before = worst(&states);
+        assert!(before > 5.0e-6, "the long gap is missed: {before:e}");
+        let close = super::sampled_between(&sys, states.clone(), end, &ctx, band).unwrap();
+        let after = worst(&close);
+        let share = crate::ssi::march::SSI_STEP_DEVIATION * band.zero();
+        assert!(after <= share, "{after:e} against {share:e}");
+        assert_eq!(close[..20], states[..20]);
+        assert_eq!(close[close.len() - 20..], states[states.len() - 20..]);
     }
 
     /// **An undecided tube halves every span that holds two gaps, on the
