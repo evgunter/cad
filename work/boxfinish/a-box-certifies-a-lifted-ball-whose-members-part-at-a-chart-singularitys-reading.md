@@ -3,6 +3,7 @@ id: a-box-certifies-a-lifted-ball-whose-members-part-at-a-chart-singularitys-rea
 kind: issue
 title: A box certifies a ball lifted off a rod though its members' records part at a chart singularity's reading
 status: closed
+pr: 11855
 opened: 2026-12-26
 closed: 2026-12-27
 priority: P2

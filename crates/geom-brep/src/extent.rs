@@ -5367,7 +5367,7 @@ mod geometry_door_rows {
     fn a_span_gap_over_a_box_is_past_no_members() {
         use geom_core::Interval;
         use geom_core::test_support::RawEnds as _;
-        fn gap<T: Decide>(x: T, y: T, (b0, b1): (f64, f64)) -> T {
+        fn gap<T: geom_core::Decide>(x: T, y: T, (b0, b1): (f64, f64)) -> T {
             let k = T::from_f64;
             let post = Curve3::line(Point3::new(x, y, k(0.0)), geom_core::UnitVec3::exact_z());
             let circle = Curve3::circle(
