@@ -592,12 +592,19 @@ pub fn route(a: SurfaceKind, b: SurfaceKind) -> PairRoute {
             note: "marched on the section value (pair_section) as the implicit pair in ℝ³, \
                    seeded and accounted over the bounded side's ball",
         },
-        (EllipticCylinder, Cone | Spheroid | Spindle | Nurbs | Approx)
-        | (Cone | Spheroid | Spindle | Nurbs | Approx, EllipticCylinder) => PairRoute {
+        (EllipticCylinder, Cone) | (Cone, EllipticCylinder) => PairRoute {
+            rung: Rung::General,
+            implemented: true,
+            note: "classified on the section value (pair_section) by the ruling sweep over the \
+                   operation's region, the cone's rulings read on the round image of the wall, \
+                   each component marched from its witness",
+        },
+        (EllipticCylinder, Spheroid | Spindle | Nurbs | Approx)
+        | (Spheroid | Spindle | Nurbs | Approx, EllipticCylinder) => PairRoute {
             rung: Rung::General,
             implemented: false,
-            note: "an elliptic cylinder has no section lane against a cone, a spheroid, a \
-                   spindle sheet or a spline yet",
+            note: "an elliptic cylinder has no section lane against a spheroid, a spindle sheet \
+                   or a spline yet",
         },
         // ---- A spheroid: no section lane yet. ----
         (

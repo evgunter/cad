@@ -28,16 +28,19 @@ a quadratic whose discriminant is a trigonometric polynomial of degree two in th
 wall's angle, where a round wall's is of degree one, so its double roots are the
 touches.
 
-**What is left is a cone and a spline.**
-`geom_brep::intersect::route` (`crates/geom-brep/src/intersect.rs`) and
-`pair_section`'s `arm` (`crates/geom-brep/src/pair_section.rs`) refuse them as
-not built. The wall's enclosures, its one-point Hessian and its path series
-are there for the march (`crates/geom-brep/src/ssi/enclose.rs`, `jet.rs`), so
-what each wants is its pose and its count. A cone's rulings
-against the wall take the form that `RuledCone` reads, with a third coefficient
-(`pair_section/ruling.rs`, `Form`). A node end of a cone's apex on the wall is
-read in metres from above (`implicit_reach`), since the wall's form reads a
-distance short.
+**A cone is swept by its rulings** (`ConeRuledPose`,
+`crates/geom-brep/src/pair_section/cones.rs`), each read on the round image that
+the wall shrinks to; its apex on the wall, a graze from outside and a crossing
+from inside are named
+(`crates/geom-brep/tests/an_elliptic_cylinder_meets_a_cone.rs`). *Not yet*: with a
+graze between about ten and a hundred ε off, the sweep runs out of cells and
+refuses where a round wall's counts.
+
+**What is left is a spline.** `geom_brep::intersect::route`
+(`crates/geom-brep/src/intersect.rs`) and `pair_section`'s `arm`
+(`crates/geom-brep/src/pair_section.rs`) refuse it as not built. The wall's
+enclosures, its one-point Hessian and its path series are there for the march
+(`crates/geom-brep/src/ssi/enclose.rs`, `jet.rs`).
 
 **An extruded body states such a pair** (`lathe/oblique-arcs`): two arcs
 that meet, leaned, meet along a ruling of both walls. The body builds,

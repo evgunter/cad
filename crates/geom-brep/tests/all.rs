@@ -100,6 +100,8 @@ mod an_elliptic_cylinder_crosses_a_cylinder;
 mod an_elliptic_cylinder_face;
 #[path = "an_elliptic_cylinder_meets_a_ball_and_a_ring.rs"]
 mod an_elliptic_cylinder_meets_a_ball_and_a_ring;
+#[path = "an_elliptic_cylinder_meets_a_cone.rs"]
+mod an_elliptic_cylinder_meets_a_cone;
 #[path = "an_elliptic_cylinder_wall.rs"]
 mod an_elliptic_cylinder_wall;
 #[path = "an_iso_family_reads_the_edges_span.rs"]

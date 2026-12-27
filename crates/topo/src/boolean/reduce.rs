@@ -725,7 +725,7 @@ pub(in crate::boolean) fn index(k: usize) -> u32 {
 /// `SurfaceKind::Approx` in the germ pair.
 ///
 /// **An elliptic cylinder is on it against a plane, a cylinder of either
-/// kind, a sphere and a torus.** Those sections are section values, and a straight edge
+/// kind, a cone, a sphere and a torus.** Those sections are section values, and a straight edge
 /// meets the wall by certified roots. A cylinder on a parallel axis has no
 /// section with it yet
 /// (`work/lathe/two-elliptic-cylinders-on-parallel-axes-have-no-section.md`),
@@ -749,7 +749,7 @@ pub(super) fn wants_an_arm(kind: geom::SurfaceKind, other: geom::SurfaceKind) ->
         K::Plane | K::Cylinder | K::Sphere | K::Torus | K::Cone | K::Nurbs => false,
         K::EllipticCylinder => !matches!(
             other,
-            K::Plane | K::Cylinder | K::EllipticCylinder | K::Sphere | K::Torus
+            K::Plane | K::Cylinder | K::EllipticCylinder | K::Cone | K::Sphere | K::Torus
         ),
         K::Spheroid | K::Spindle | K::Approx => true,
     }

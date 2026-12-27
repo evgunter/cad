@@ -446,6 +446,7 @@ fn the_unbuilt_doors_refuse_the_kind() {
                     SurfaceKind::Plane
                         | SurfaceKind::Cylinder
                         | SurfaceKind::EllipticCylinder
+                        | SurfaceKind::Cone
                         | SurfaceKind::Sphere
                         | SurfaceKind::Torus
                 ),

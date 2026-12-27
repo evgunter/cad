@@ -929,8 +929,10 @@ pub(crate) fn classify_known<T: crate::props::AtRestPolicy>(
         // one is read on its section (`ops::pair_verdict`).
         (S::Torus { .. }, S::Plane { .. }) => torus_pair(f, g, band),
         (S::Plane { .. }, S::Torus { .. }) => swapped(torus_pair(g, f, band)),
-        (S::Cone { .. }, S::Cylinder { .. } | S::Cone { .. })
-        | (S::Cylinder { .. }, S::Cone { .. }) => cone_ruled(f, g, reach, region, band, marched),
+        (S::Cone { .. }, S::Cylinder { .. } | S::EllipticCylinder { .. } | S::Cone { .. })
+        | (S::Cylinder { .. } | S::EllipticCylinder { .. }, S::Cone { .. }) => {
+            cone_ruled(f, g, reach, region, band, marched)
+        }
         // A cone against a plane or a sphere: the value serves both and
         // the join carries them, and the certificate still reads both on
         // its own classifier (a held plane × cone too, `ops::pair_verdict`).

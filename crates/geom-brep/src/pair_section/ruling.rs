@@ -966,8 +966,13 @@ impl<T: Real> Ruled<T> for RuledCylinderSphere<T> {
 /// radius `r` about the axis through `P` (`κ = 1`, `β = −1`, `γ = −r²`),
 /// the double cone of half-angle `α` from the apex `P` (`κ = −cos²α`,
 /// `β = 1`, `γ = 0`), or the sphere of radius `R` about `P` (`κ = 1`,
-/// `β = 0`, `γ = −R²`). The form's matrix `κI + βddᵀ` has norm at most
-/// one in all three, which the clearance ceiling reads.
+/// `β = 0`, `γ = −R²`). An elliptic cylinder of semi-axes `a` along `û` and
+/// `b` along `v̂`, the lesser `m`, about the axis through `P` is
+/// `q(X) = (m/a)²(û·w)² + (m/b)²(v̂·w)² − m²` (`κ = β = 0`, `γ = −m²`, the two
+/// squares the [`Oval`]'s): the round cylinder of radius `m` about that axis,
+/// of `X` carried by the shrink `S = (m/a)ûûᵀ + (m/b)v̂v̂ᵀ + ddᵀ`, which
+/// lengthens nothing. The form's matrix has norm at most
+/// one in all four, which the clearance ceiling reads.
 #[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub(crate) struct Form<T: Real> {
     pub(crate) kind: FormKind<T>,
@@ -991,6 +996,61 @@ pub(crate) enum FormKind<T: Real> {
     Cone(geom::ConeSlope<T>),
     /// A sphere, its radius: a ruling's clearance is read exactly.
     Sphere(T),
+    /// An elliptic cylinder, its section.
+    Elliptic(Oval<T>),
+}
+
+/// **An elliptic cylinder's section, as a [`Form`] reads it.**
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
+pub(crate) struct Oval<T: Real> {
+    /// `û` and `v̂`.
+    dirs: (Vec3<T>, Vec3<T>),
+    /// `a` and `b`.
+    semi: (T, T),
+    /// `m/a` and `m/b`, each at most one.
+    share: (T, T),
+    /// `m`.
+    least: T,
+}
+
+impl<T: Real> Oval<T> {
+    /// The section's two directions, each with its share.
+    fn axes(&self) -> [(Vec3<T>, T); 2] {
+        [(self.dirs.0, self.share.0), (self.dirs.1, self.share.1)]
+    }
+
+    /// `S·w` square to the axis.
+    fn shrunk(&self, w: V3<T>) -> V3<T> {
+        let [x, y] = self
+            .axes()
+            .map(|(e, share)| V3::along(e, w.toward(e).scale(share)));
+        x.plus(y)
+    }
+
+    /// [`Self::shrunk`] of a vector.
+    fn shrunk_vec(&self, w: Vec3<T>) -> Vec3<T> {
+        let [x, y] = self.axes().map(|(e, share)| e * (e.dot(w) * share));
+        x + y
+    }
+
+    /// The signed distance from the wall of a point `w` off its axis, positive
+    /// outside, as [`crate::implicit::elliptic_reach`] bounds it from below in
+    /// size.
+    pub(crate) fn residual(&self, w: Vec3<T>) -> T {
+        let (x, y) = (
+            self.dirs.0.dot(w) / self.semi.0,
+            self.dirs.1.dot(w) / self.semi.1,
+        );
+        let twice = x.powi(2) + y.powi(2) - T::one();
+        let slope2 = (x / self.semi.0).powi(2) + (y / self.semi.1).powi(2);
+        let reach = crate::implicit::elliptic_reach(twice.abs(), slope2, self.least);
+        twice.select_le_zero(T::zero() - reach, reach)
+    }
+
+    /// Half the gradient of the form at `w` off its axis.
+    pub(crate) fn half_gradient(&self, w: Vec3<T>) -> Vec3<T> {
+        self.shrunk_vec(self.shrunk_vec(w))
+    }
 }
 
 impl<T: Real> Form<T> {
@@ -1035,13 +1095,46 @@ impl<T: Real> Form<T> {
         }
     }
 
+    /// The elliptic wall of `section` about the axis through `at` along
+    /// `frame`'s.
+    pub(crate) fn elliptic(
+        at: Point3<T>,
+        frame: &geom::Frame<T>,
+        section: geom::SectionAxes<T>,
+    ) -> Self {
+        let (least, a, b) = (section.least(), section.semi_u(), section.semi_v());
+        Self {
+            at,
+            d: frame.axis(),
+            kappa: T::zero(),
+            beta: T::zero(),
+            gamma: T::zero() - least.powi(2),
+            kind: FormKind::Elliptic(Oval {
+                dirs: (frame.u_ref(), frame.v_ref()),
+                semi: (a, b),
+                share: (least / a, least / b),
+                least,
+            }),
+            slack: T::zero(),
+        }
+    }
+
+    /// The section of an elliptic wall.
+    fn oval(&self) -> Option<Oval<T>> {
+        match self.kind {
+            FormKind::Elliptic(oval) => Some(oval),
+            FormKind::Cylinder(_) | FormKind::Cone(_) | FormKind::Sphere(_) => None,
+        }
+    }
+
     /// The form with `P` read within `slack` of the point it names.
     pub(crate) fn with_slack(self, slack: T) -> Self {
         Self { slack, ..self }
     }
 }
 
-/// **A cone's rulings against a cylinder, another cone or a sphere.** A ruling is
+/// **A cone's rulings against a cylinder of either kind, another cone or a
+/// sphere.** A ruling is
 /// the whole line `apex + t·v(φ)`, `v = cos α·â + sin α(cos φ·n + sin φ·m)`
 /// (`n`, `m` unit, square to the axis and each other): `t > 0` is the
 /// nappe `v` opens into at azimuth `φ`, `t < 0` the mirror nappe at
@@ -1059,7 +1152,9 @@ impl<T: Real> Form<T> {
 /// `E/16|u|` on it, `|u|` at least
 /// the ruling's distance from the partner's apex (`topo`'s
 /// `section_cert::ruling` docs derive `E/16d`; `E` does not depend on
-/// where along the ruling `t` is measured).
+/// where along the ruling `t` is measured); against an elliptic wall the floor
+/// `m − δ` on it, `δ` the distance from the axis of the ruling carried by the
+/// form's shrink ([`Form`]), which brings no two points farther apart.
 ///
 /// Each sheet is a projective root of the quadratic,
 /// `t_σ = (−p₁ + σ√E)/2p₂ = 2p₀/(−p₁ − σ√E)`, both forms read and met, so
@@ -1161,6 +1256,16 @@ impl<T: Real> RuledCone<T> {
         let (dv, uv) = (v.toward(d), v.toward(u));
         let (ddv, duv) = (turn.toward(d), turn.toward(u));
         let du = d.dot(u);
+        if let Some(oval) = self.partner.oval() {
+            let [v, turn] = [v, turn].map(|x| oval.shrunk(x));
+            let u = oval.shrunk_vec(u);
+            return Coefficients {
+                p2: v.dot(v),
+                p1: v.toward(u).scale(two),
+                dp2: v.dot(turn).scale(two),
+                dp1: turn.toward(u).scale(two),
+            };
+        }
         Coefficients {
             p2: dv.square().scale(beta).shift(kappa),
             p1: uv.scale(two * kappa).plus(dv.scale(two * beta * du)),
@@ -1183,7 +1288,11 @@ impl<T: Real> RuledCone<T> {
         let along = self.coefficients(self.dir(cell), self.turn(cell));
         let p2 = along.p2.widen(c2);
         let p1 = along.p1.widen(c1);
-        let p0 = Iv::point(kappa * u.norm_squared() + beta * d.dot(u).powi(2) + gamma).widen(c0);
+        let square = match self.partner.oval() {
+            Some(oval) => oval.shrunk_vec(u).norm_squared(),
+            None => kappa * u.norm_squared() + beta * d.dot(u).powi(2),
+        };
+        let p0 = Iv::point(square + gamma).widen(c0);
         let dp2 = along.dp2.widen(c2);
         let dp1 = along.dp1.widen(c1);
         let minus_four = T::from_f64(-4.0);
@@ -1205,15 +1314,21 @@ impl<T: Real> RuledCone<T> {
     }
 
     /// `δ = |u·(v × d)| / |v × d|`, the ruling's distance from a
-    /// cylinder's axis, held inside `[0, |u|]` (the distance between two
+    /// cylinder's axis, `u` and `v` carried by an elliptic one's shrink,
+    /// held inside `[0, |u|]` (the distance between two
     /// of their points) where `|v × d|` reaches zero over the cell, and
     /// its slope along the angle, every value where `u·(v × d)` reaches
     /// zero (`δ` is not smooth there, and stands far from the radius).
     fn axis_distance(&self, cell: &Cell<T>) -> (Iv<T>, Iv<T>) {
         let (d, u) = (self.partner.d, self.u());
         let wide = T::from_f64(WIDE);
-        let w = self.dir(cell).cross(d);
-        let dw = self.turn(cell).cross(d);
+        let (v, turn) = (self.dir(cell), self.turn(cell));
+        let (u, v, turn) = match self.partner.oval() {
+            Some(oval) => (oval.shrunk_vec(u), oval.shrunk(v), oval.shrunk(turn)),
+            None => (u, v, turn),
+        };
+        let w = v.cross(d);
+        let dw = turn.cross(d);
         let (num, dnum) = (w.toward(u), dw.toward(u));
         let den = w.norm();
         let reach = self.reach();
@@ -1316,7 +1431,7 @@ impl<T: Real> Ruled<T> for RuledCone<T> {
                 let (delta, _) = self.centre_distance(cell);
                 delta.from(r)
             }
-            FormKind::Cylinder(r) => {
+            FormKind::Cylinder(r) | FormKind::Elliptic(Oval { least: r, .. }) => {
                 let (delta, _) = self.axis_distance(cell);
                 delta.from(r)
             }
@@ -1333,7 +1448,7 @@ impl<T: Real> Ruled<T> for RuledCone<T> {
                 let (_, slope) = self.centre_distance(cell);
                 slope.neg()
             }
-            FormKind::Cylinder(_) => {
+            FormKind::Cylinder(_) | FormKind::Elliptic(_) => {
                 let (_, slope) = self.axis_distance(cell);
                 slope.neg()
             }
@@ -1385,7 +1500,9 @@ impl<T: Real> Ruled<T> for RuledCone<T> {
         T: Real<Value = T>,
     {
         match self.partner.kind {
-            FormKind::Cylinder(_) | FormKind::Cone(_) => Some(self.form_ceiling(cell)),
+            FormKind::Cylinder(_) | FormKind::Cone(_) | FormKind::Elliptic(_) => {
+                Some(self.form_ceiling(cell))
+            }
             FormKind::Sphere(_) => None,
         }
     }
@@ -1397,7 +1514,7 @@ impl<T: Real<Value = T>> RuledCone<T> {
     /// `g` there square to the ruling), translating the ruling by `s`
     /// along `ĝ` moves the extreme to `q* + s|g| + s²k′`,
     /// `|k′| ≤ 1 + 1/|p₂|` (the form's matrix has norm at most one, for
-    /// a cylinder and for a cone). Where `|g|² ≥ 4(1 + 1/|p₂|)|q*|` that
+    /// a cylinder of either kind and for a cone). Where `|g|² ≥ 4(1 + 1/|p₂|)|q*|` that
     /// has a root within `2|q*|/|g|`, where the ruling turns tangent, so
     /// its clearance is at most that; elsewhere it is no ceiling, and
     /// reads as every value ([`WIDE`]). `q* = −E/4p₂` is read from `E`
@@ -1419,9 +1536,12 @@ impl<T: Real<Value = T>> RuledCone<T> {
         let t = q.p1.quotient(q.p2.scale(two)).neg();
         let w = self.point(cell, t).less(at);
         let dw = w.toward(d);
-        let gv = w
-            .times(Iv::point(two * kappa))
-            .plus(V3::along(d, dw.scale(two * beta)));
+        let gv = match self.partner.oval() {
+            Some(oval) => oval.shrunk(oval.shrunk(w)).times(Iv::point(two)),
+            None => w
+                .times(Iv::point(two * kappa))
+                .plus(V3::along(d, dw.scale(two * beta))),
+        };
         // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         let g = gv.norm().lo - rounding_charge(two * w.norm().hi);
         let k = T::one() + T::one() / q.p2.abs().lo;
@@ -1478,7 +1598,7 @@ impl<T: Decide> RuledCone<T> {
     fn tangency_azimuth(&self, phi: f64, band: Band) -> Result<Vec3<T>, SectionError> {
         let ((sin, cos), a) = (self.sc, self.axis);
         let w = match self.partner.kind {
-            FormKind::Cylinder(_) => self.partner.d,
+            FormKind::Cylinder(_) | FormKind::Elliptic(_) => self.partner.d,
             FormKind::Cone(_) => self.u(),
             FormKind::Sphere(_) => unreachable!(
                 "a sphere's tangencies are decided at its pose: its ceiling is none, so no \
@@ -1563,28 +1683,39 @@ impl<T: Decide> RuledCone<T> {
         let two = T::from_f64(2.0);
         // The two curvatures along the angle.
         let (dvv, dvd, dvdd) = (d.dot(v), d.dot(dv), d.dot(ddv));
-        let ddp2 = two * beta * (dvd.powi(2) + dvv * dvdd);
-        let ddp1 = two * (kappa * u.dot(ddv) + beta * d.dot(u) * dvdd);
+        let (ddp2, ddp1) = match self.partner.oval() {
+            Some(oval) => {
+                let [v, dv, ddv, u] = [v, dv, ddv, u].map(|x| oval.shrunk_vec(x));
+                (two * (dv.norm_squared() + v.dot(ddv)), two * u.dot(ddv))
+            }
+            None => (
+                two * beta * (dvd.powi(2) + dvv * dvdd),
+                two * (kappa * u.dot(ddv) + beta * d.dot(u) * dvdd),
+            ),
+        };
         let (a, b, c) = (ddp2 * t.powi(2) + ddp1 * t, two * dp2 * t + dp1, two * p2);
         let root = (b.powi(2) - a * c).max(T::zero()).sqrt();
         let slopes = [(root - b) / c, (T::zero() - root - b) / c];
         let w = point - at;
-        let gradient = (w * kappa + d * (beta * d.dot(w))) * two;
+        let (gradient, outward) = match self.partner.oval() {
+            Some(oval) => (oval.half_gradient(w) * two, T::one()),
+            None => (
+                (w * kappa + d * (beta * d.dot(w))) * two,
+                // copysign-mint: owed — the crossing's outward side, the sign of κ, which turns its
+                // normal too; the nominal census not re-asked since it arrived;
+                // work/green/main-red-the-copysign-census-since-sectcones-pair-section-cones-and-ruling.md
+                kappa.unit_sign(),
+            ),
+        };
         Ok(Crossing {
             point,
-            // copysign-mint: owed — the crossing's normal turned by the sign of κ; the nominal
-            // census not re-asked since it arrived;
-            // work/green/main-red-the-copysign-census-since-sectcones-pair-section-cones-and-ruling.md
-            normal: (gradient * kappa.unit_sign()).normalize(),
+            normal: (gradient * outward).normalize(),
             lines: slopes.map(|m| (v * m + dv * t).normalize()),
             slopes,
             form: [a, b, c],
             steps: [dv * t, v],
             gradient: gradient.norm(),
-            // copysign-mint: owed — the crossing's outward side, the sign of κ; the nominal census
-            // not re-asked since it arrived;
-            // work/green/main-red-the-copysign-census-since-sectcones-pair-section-cones-and-ruling.md
-            outward: kappa.unit_sign(),
+            outward,
         })
     }
 }

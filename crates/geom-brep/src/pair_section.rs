@@ -1874,7 +1874,9 @@ fn arm(ka: SurfaceKind, kb: SurfaceKind) -> Arm {
         (Cone, Torus) | (Torus, Cone) => Arm::ConeTorus,
         (Plane, Torus) | (Torus, Plane) => Arm::PlaneTorus,
         (Cylinder | EllipticCylinder, Cylinder | EllipticCylinder) => Arm::CylinderCylinder,
-        (Cone, Cylinder | Cone) | (Cylinder, Cone) => Arm::ConeRuled,
+        (Cone, Cylinder | EllipticCylinder | Cone) | (Cylinder | EllipticCylinder, Cone) => {
+            Arm::ConeRuled
+        }
         (Cone, Sphere) | (Sphere, Cone) => Arm::ConeSphere,
         (Plane, Sphere) | (Sphere, Plane) => Arm::PlaneSphere,
         (Sphere, Sphere) => Arm::SphereSphere,
@@ -1892,8 +1894,8 @@ fn arm(ka: SurfaceKind, kb: SurfaceKind) -> Arm {
         (EllipticCylinder, Sphere | Torus) | (Sphere | Torus, EllipticCylinder) => {
             Arm::EllipticMarched
         }
-        (EllipticCylinder, Cone | Spheroid | Spindle | Nurbs | Approx)
-        | (Cone | Spheroid | Spindle | Nurbs | Approx, EllipticCylinder) => {
+        (EllipticCylinder, Spheroid | Spindle | Nurbs | Approx)
+        | (Spheroid | Spindle | Nurbs | Approx, EllipticCylinder) => {
             Arm::Unlaned("elliptic cylinder×curved")
         }
         (

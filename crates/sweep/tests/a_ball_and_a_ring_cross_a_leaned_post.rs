@@ -1,6 +1,5 @@
-//! **A ball and a ring that cross a leaned post's wall combine with it**: the
-//! elliptic wall meets each in loops that the march finds whole, and what the
-//! bodies share is, at every height, the lens of two circles.
+//! **A ball, a ring and a cone that cross a leaned post's wall combine with
+//! it**: what the bodies share is, at every height, the lens of two circles.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -45,8 +44,6 @@ fn over(z: f64, half: f64, area: impl Fn(f64) -> f64) -> f64 {
 
 /// **A ball let into the post's flank** shares with it the lens of their two
 /// sections at each height.
-///
-/// Mutant: the wall's spline chord left out of the ring lane's image.
 #[test]
 fn a_ball_in_a_leaned_posts_flank_holds_its_volume() {
     let [post, _] = both::<f64>(&[DISC], LEAN);
@@ -82,4 +79,25 @@ fn a_ring_through_a_leaned_post_holds_its_volume() {
         lens(at, big + tube, z) - lens(at, big - tube, z)
     });
     same("the ring", held("the ring", got).volume, (want, 1e-8));
+}
+
+/// **A cone's frustum let into the post's flank**, its two rims across the wall
+/// with it.
+#[test]
+fn a_frustum_in_a_leaned_posts_flank_holds_its_volume() {
+    let [post, _] = both::<f64>(&[DISC], LEAN);
+    let (at, (z0, r0), (z1, r1)) = ((1.2, 0.1), (0.6, 0.5), (1.4, 0.3));
+    let frustum = turned(&[(0.0, z0, 0.0), (r0, z0, 0.0), (r1, z1, 0.0), (0.0, z1, 0.0)]);
+    let to = RigidMotion::translation(Vec3::new(at.0, at.1, 0.0)).unwrap();
+    let frustum = finished(
+        "the frustum",
+        topo::transform_rigid(&frustum, &to).unwrap(),
+        tol(),
+    );
+    let got = combine(1, &post, &frustum).unwrap_or_else(|e| panic!("{e}"));
+    let half = 0.5 * (z1 - z0);
+    let want = over(z0 + half, half, |z| {
+        lens(at, r0 + (r1 - r0) * (z - z0) / (z1 - z0), z)
+    });
+    same("the frustum", held("the frustum", got).volume, (want, 1e-8));
 }

@@ -71,8 +71,8 @@ fn traced(
 /// its sharp end, in one; and one wider than the post is thin, set across its
 /// middle, which the flat sides cut and the sharp ends clear, in two.
 ///
-/// Mutant: the wall's enclosures scaled by its other semi-axis, or its path
-/// series cut short of the third order.
+/// Mutants, each red: the wall's enclosure less its other semi-axis, its path
+/// series' two slopes exchanged, and a ball short of the sphere marched over.
 #[test]
 fn a_ball_across_an_elliptic_wall_is_carried_whole() {
     let post = post();
