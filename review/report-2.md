@@ -1,10 +1,11 @@
 # PR 11690, second reading (head b45a151da6)
 
-**Interim.** What is below is firm and will not be withdrawn without a
-note here. The verdict, the mutants and the comparison with main are
-still to come.
+**Verdict: APPROVE-WITH-FIXES.** 0 MAJOR, 3 MINOR, 4 NOTE.
 
-So far: 0 MAJOR, 1 MINOR, 2 NOTE.
+Both MAJORs of the first report and the other report's M1 are mended, by
+the cause. No wrong answer was found in the new code. What is left is one
+refusal that goes unsaid at a coarse ε, two bodies more refused at the
+finest ε, and readings that no row holds.
 
 ## Findings
 
@@ -35,6 +36,47 @@ What is left of the first report's MAJOR 2.
   ε = 1e-9 only. Say so there, and ask its "Done when" at ε = 1e-6 as well
   (or for `m²/M` down to 100 ε).
 
+### MINOR 2. Two sound bodies that the first head passed now refuse at the finest ε (DEMONSTRATED)
+
+`crates/geom-brep/src/pcurve_cache.rs:16276` (`chart_distance`).
+
+- **Input.** `probe_w5 sound_interval` at `CAD_TOLERANCE_EPS=1.37e-12`: the
+  dome and the bowl of a = 100, c = 1, over a full turn, at `Interval`.
+- **Got.** `Pcurve { Certify { Incidence(Undecided) } }`. The first head
+  passed both, and the spheres of either radius pass.
+- **Cause.** The distance from above, whose enclosure is wider than the
+  residual's was. With the residual put back in that one place
+  (`W5_MUT=20`) both build, and no other body of that run changes.
+- The gain is real too: over all populations at that ε these two are the
+  only new refusals, and 24 `f64` bodies that refused now pass. At 1e-9
+  nothing sound refuses.
+- **What to do.** Either tighten the enclosure, or put these two in
+  `work/ovoid/a-spheroid-thirty-times-as-long-as-wide-refuses-at-the-finest-tolerance.md`,
+  whose `Interval` count is now 33 of 90 and not 31.
+
+### MINOR 3. Readings of the new code that no row holds (DEMONSTRATED)
+
+Each was changed by a switch (`review/mut2.py`), one at a time, against the
+rows named `spheroid` in `geom`, `geom-brep`, `topo` and `sweep` (less the
+`Interval`, `Dual64`, `Sym`, pose and measure rows of `sweep`), and stayed
+green.
+
+| Switch | What it changes | Is it a fault? |
+|---|---|---|
+| 26 | `line_spheroid_roots`: a crossing in band read as a miss | **Yes**: 84 points on the wrong side in `pip_small` at 1e-6, to 40 ε off |
+| 23 | `Ball::elevation` read by the bound from below | **Yes**, at a coarse ε: 11 points "on" at 11 to 20 ε off, at 1 by 0.01. `a_point_off_a_spheroid_is_not_on_its_face` names this mutant, and is green on it at the default ε. It can hold it only at 1e-6, where it is red for a fault of its own |
+| 30, 33 | `beside_an_edge` without the stand-off `2d²/bend`, or without `4d` under the bend | By its proof, yes. None of my points shows it |
+| 31 | `beside_an_edge` with a slit read by its side | By its proof, yes. None of my points shows it |
+| 3, 4, 15 | clearance's `globe` without a spheroid, the pole slivers without one, `onto` leaving its point | Open since the first report. The bowls stay embedded without each |
+| 32 | the aim not drawn back onto the spheroid | No: it costs rays |
+
+Of the thirteen mutants that the first report listed as uncaught, ten are
+now caught, each by a row that names its reading. These were caught too:
+the map without its vector, the equatorial sphere for the map, the image
+reader's "on" handed on, a near edge taken as alone, both readings of an
+arc beside a spheroid, the floor `1/M`, both arms of `to_spheroid` and its
+floor, and the three bounds of `off_spheroid`.
+
 ### NOTE 1. `Tangent` is read far off a long spheroid
 `line_spheroid_roots` answers `Tangent` for lines up to 90 ε deep at 100:1,
 and refuses in band to 900 ε, since the image's depth is the lesser. Its doc
@@ -46,16 +88,34 @@ costs rays and no answer.
 `crates/sweep/tests/an_ellipse_arc_centred_on_its_axis_revolves_to_a_spheroid.rs:489`
 were not reflowed after an edit.
 
+### NOTE 3. The embedding of a thin bowl is dear
+A wall of 0.01 on 1 by 10, full turn, with a pole, takes 136 s at ε = 1e-9
+and 306 s at 1.37e-12, where the unit sphere's takes about 1 s. The box was
+loaded, for both alike. The question is not in the gate yet, so nothing
+pays this today.
+
+### NOTE 4. A 10 by 1 bowl at the finest ε
+The author's red row: wall 0.1, 1 rad, ε = 1.37e-12, refused `Uncertified`,
+`Departure`. Reproduced, with a pole and bored. It is the same with the
+floor `1/M` taken out of `off_spheroid`, and the unit sphere's own bowl is
+refused alike at a wall of 0.001. So it is a limit of the departure arm,
+which a spheroid meets at a thicker wall. Not traced further.
+
 ## The old findings, as far as they are settled
 
 | Finding | State |
 |---|---|
-| MAJOR 1, a cavity out through a spheroid passes tier 3 | **Mended, by the cause.** The ray lane crosses a spheroid. Out by its pole, a cavity is refused from 11 ε on and passes to 5 ε, as the sphere's twin does (2, 5, 11, 20, 50, 100, 1000 and 1e5 ε; nine pairs of shells to 100:1 either way; ε = 1e-9). The shares .001 to 2.1 all refuse, `f64` and `Interval` |
+| MAJOR 1, a cavity out through a spheroid passes tier 3 | **Mended, by the cause.** The ray lane crosses a spheroid. Out by its pole, a cavity is refused from 11 ε on and passes to 5 ε, as the sphere's twin does (2, 5, 11, 20, 50, 100, 1000 and 1e5 ε; nine pairs of shells to 100:1 either way; at all three ε). The shares .001 to 2.1 all refuse, `f64` and `Interval` |
 | MAJOR 2, "on" at 12 to 90 ε off at 1:100 | **Mended** but for MINOR 1 above |
 | MINOR 2, a holed face has no volume | Open, tracked (P1) |
 | MINOR 4 and the other report's m1, refusals at the finest ε | Open, tracked (P3) |
 | The other report's m3, `SpherePolarRate` | Mended (by reading) |
-| MINOR 1, 3, 5; the other report's M1, M2, m2, m4 | Not settled yet: to be run |
+| MINOR 1, the doc's claim of first order | Mended (by reading): it is held to depths small against `m²/M` |
+| MINOR 3, two rows that could not fail | Mended: `beside_a_section_no_point_reads_the_wrong_side` goes red without `beside_an_edge`; the other now counts paths (by reading) |
+| MINOR 5, thirteen uncaught mutants | Ten mended. `globe`, the pole slivers and `onto` are open (MINOR 3) |
+| The other report's M1, thin bowls refused | **Mended, by the cause.** Every bowl run is embedded at ε = 1e-9: 1 by 1.5 to a wall of 0.003, 1.5 by 1 to 0.01, 1 by 10 to 0.01, 10 by 1 to 0.01, 1 by 100 and 100 by 1 at 0.3 and 0.2, a full turn and 1 rad, with a pole and bored. Not run: walls of 0.001, and 10 by 1 at 0.01 bored |
+| The other report's M2, sixteen uncaught mutants | Mended as far as mine cover them (contact gradient, Hessian, crest, rolling ball, caps, channels, outset, turn, divisor, arms, normal, the azimuth's lever). The coaxial decision's lever has its two rows by reading; I did not switch it. `no_pole_slivers` is open |
+| Its m2 and m4, rows that stop at 10:1 | Mended in the new rows of `geom`, `geom-brep` and `topo`, which go to 100:1 (by reading) |
 
 ## What was tried on the new code, and held
 
@@ -72,14 +132,21 @@ were not reflowed after an edit.
   every `Interval` root holds the true one.
 - **Points placed in bodies**, against the profile's own distance: `f64`
   94 515, turned at 1.37e-12 44 174, `f64` at 1e-6 41 569 (ratios to 30:1
-  before the time ran out), `Interval` 10 977, boxes of 1 and 100 ε 9 353,
+  before the time ran out) and 24 215 with least radii of curvature from
+  20 ε, `Interval` 10 977, boxes of 1 and 100 ε 9 353,
   `Dual64` 18 221. **No wrong side, and no "on" past 2 ε.** The refusals stand near
   edges, on the sphere as well. A whole spheroid
   over a full turn refuses none at 1e-9.
 - **Sound bodies**, tier 3: 1e-9 all pass (`f64` 540, 432, 432 and 216,
   `Interval` 90, `Dual64` 135, `Sym<f64>` 27). 1e-6 all pass but 19 of the
   432 at small scales, which the first head refuses too, the same 19, in the
-  profile and the revolve.
+  profile and the revolve. At 1.37e-12: `f64` 454 of 540, 392 of 432, 324
+  of 432 and 132 of 216 (the first head: 444, 383, 322 and 129), `Dual64`
+  93 of 135 as before, `Interval` 57 of 90 (59 before, MINOR 2).
+- **Other kinds**: 2858 answers about bodies with no spheroid (tier 3, the
+  embedding, measure, wedges, flipped and moved faces, points) are the same
+  text on main's parent of the merge (1a644d597c) and on this head. So the
+  sphere's path through `ball_roots` moved nothing that is read there.
 - **Unsound bodies**: 8736 edges off the surface at 1e-9 and 1260 flipped
   faces at 1e-9 and at 1e-6: none passes.
 
@@ -114,6 +181,47 @@ new to file.**
   `shell_winding_errors` (`crates/topo/src/validate.rs`) says that "no check
   before this one establishes that shells do not cross". The row does not
   have this body or its depth, which may be worth adding as a measurement.
+- **The embedding question answers it**, asked by hand of the finished
+  body: `Crosses` at 1e-4 m out.
 - **For this PR**: in that wall nearly round spheroids (c/a = 1.001 and
   0.999) answer as the sphere does at each of six radii, so nothing here is
   the spheroid's own.
+
+## Read, and nothing found
+
+The merge c67721ca63's conflicts are settled as each side meant
+(`aim_narrows` keeps both kinds, the restating support is gone, the fixtures
+are the revolve's). `beside_an_edge`'s argument holds as I read it: a foot
+at a vertex has a neighbour within `2d`, so the edge is not alone. The
+coaxial lever: a section turned off the axis stands `a·θ` off at its
+farthest, long and flat, so the equatorial radius is the exact one.
+
+## Style
+
+Questions exercised: Q1, Q3, Q4, Q5, Q7. Not exercised in earnest: Q2, Q6, Q8.
+
+- (Q1, sure) `a/c` is spelled as its own quotient in seven places and
+  `c/a` in two more: `pcurve_cache.rs:9162`,
+  `pcurve_cache/projected.rs:3262` and `:3782`,
+  `curve_face/composite/walk.rs:973`, `contact.rs:2708`,
+  `ssi/residual.rs:425` and `:470`. `m²/M` got its one name in this pass
+  (`least_curvature_radius`); this one did not.
+- (Q3, sure) `a_point_off_a_spheroid_is_not_on_its_face` names a mutant that
+  it holds at a coarse ε only (MINOR 3).
+- (Q4, sure) The P1 row says that the door's rows hold the reading (MINOR 1).
+- (Q5, likely) `SpheroidFaceRegion::image_on_an_edge` promises a refusal "in
+  the band", and one of its readers, `one_region`, drops it unsaid.
+- (Q7, unsure) `PoledChart::of` and `equatorial_arm` hold their kinds by a
+  panic in the fallback arm.
+
+## What ran, and what did not
+
+- All probes ran in debug builds, on a box shared with other lanes. The
+  container was restarted once. The runs that it cut were run again.
+- **Cut short**: the 8736-edge population at ε = 1e-6 did not end in 20
+  minutes, and at 1.37e-12 it was not run. The slow rows of `sweep`
+  (`Interval`, `Dual64`, `Sym`, any pose, closed forms) were not run against
+  the mutants.
+- **Not run**: `Sym<f64>` at 1.37e-12, `Sym<Interval>` anywhere, the gates,
+  clippy, `mesh`'s and `step-export`'s rows, a body imported from STEP with a
+  cavity out through its wall.
