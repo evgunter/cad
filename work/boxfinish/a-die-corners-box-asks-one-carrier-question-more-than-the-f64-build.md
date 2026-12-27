@@ -2,9 +2,10 @@
 id: a-die-corners-box-asks-one-carrier-question-more-than-the-f64-build
 kind: issue
 title: Over a box on a corner of the die the pip's subtract records one CarrierRead::On that the f64 build never asks, with nothing left open
-status: open
+status: dispatched
 opened: 2026-12-24
 priority: P1
+cost: M
 ---
 
 `die_pips`' `Subtract` at `Sym<Interval>`, ε 1e-9, one coordinate of a
