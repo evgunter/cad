@@ -38,7 +38,7 @@ have no detour:
   nothing refuses `SectionInvariant` ("no outer-loop point ... reads
   which side of a ring-lane island it is on").
 
-No body has been seen to reach either case.
+No body had been seen to reach either case until 2026-12-27 (below).
 
 ## Candidate
 
