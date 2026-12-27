@@ -689,6 +689,11 @@ const ROOT_LANE: &str = "a crossing of a spline wall, or along a spline edge, pr
                          every surface around the vertex \
                          (`work/importgate/a-vertex-only-a-spline-wall-fixes-refuses-not-yet-supported.md`)";
 
+/// The lane an edge whose printed curve is not certified beside the section
+/// built for it waits on.
+const BESIDE_LANE: &str = "a printed curve certified beside a spline wall's section \
+                           (`geom_brep`'s `runs_beside`)";
+
 /// The lane a curve inside one surface, no generator of it, waits on.
 const ONE_SURFACE_LANE: &str = "a construction of a curve inside one surface \
                                 (`work/importgate/an-ellipse-between-two-bands-of-one-wall-refuses-at-import.md`)";
@@ -1148,7 +1153,7 @@ fn on_wall_section(
     let (id, file) = (unread.id, unread.file);
     match on_description(id, spec, built, file) {
         Ok(off) => Ok(Stands { off, own: None }),
-        Err(refused) => beside_a_wall(spec, walls, built, extent, file).ok_or(refused),
+        Err(refused) => beside_a_wall(id, spec, walls, built, extent, file)?.ok_or(refused),
     }
 }
 
@@ -1162,51 +1167,109 @@ fn on_wall_section(
 /// within the answered distance of `built`, which is inside the file's band's
 /// escalation: a curve farther off than that is a miss, whatever it runs
 /// beside. As for [`own_piece`], which stretch of `built` the edge is, and which
-/// way it runs, is [`cover_each_other`]'s.
+/// way it runs, is [`cover_each_other`]'s. An edge that is a whole loop is read
+/// round the whole of both curves.
 ///
-/// `None` where any of it is not proved.
+/// `None` where the printed curve is not the edge in its own right: it is no
+/// spline, stands farther off than that, is not proved near both surfaces, or
+/// runs beside another arc. [`on_description`]'s refusal says how far off it
+/// is.
+///
+/// # Errors
+///
+/// What kept the question from an answer: a search that ran out, or a section
+/// or a certificate not read, in its own words.
 fn beside_a_wall(
+    id: u64,
     spec: &EdgeSpec,
     (sa, sb): (&Surface<f64>, &Surface<f64>),
     built: &Curve3<f64>,
     extent: geom_core::Lever<f64>,
     file: FileBand,
-) -> Option<Stands> {
+) -> Result<Option<Stands>, StepImportError> {
     let trim = (spec.t0, spec.t1);
     let middle = spec.carrier.mid_point(spec.t0, spec.t1);
     let on = |wall: &geom::NurbsSurface<f64>| wall_domain(wall, middle, extent);
     let (Curve3::Nurbs(printed), Curve3::Nurbs(section)) = (&spec.carrier, built) else {
-        return None;
+        return Ok(None);
     };
-    let off = lies_within(spec, built, printed_on(spec, built, file))?;
-    let own =
-        geom_core::Band::new(max_bound(off, file.band().zero()), file.band().escalate()).ok()?;
+    let Some(off) = lies_within(spec, built, printed_on(spec, built, file)) else {
+        return Ok(None);
+    };
+    let zero = max_bound(off, file.band().zero());
+    let Ok(own) = geom_core::Band::new(zero, file.band().escalate()) else {
+        return Ok(None);
+    };
+    let not_read = |why: String| {
+        let what = format!(
+            "an edge whose printed curve stands up to {off:e} m off the curve built for it, and \
+             is not read as the edge in its own right: {why}"
+        );
+        unbuilt(file, id, what, BESIDE_LANE)
+    };
     // Which stretch is only where the built curve is certified, so its ends
     // are read as widely as the edge's cover is.
-    let feet = geom_core::Band::new(own.escalate(), 2.0 * own.escalate()).ok()?;
-    let stretch = span_on(built, (&spec.carrier, trim), feet).ok()??;
-    let curves = [(printed.as_ref(), trim), (section.as_ref(), stretch)];
+    let stretch = match span_on(built, spec, widely(own)) {
+        Ok(Some(stretch)) => stretch,
+        Ok(None) => return Err(not_read("its ends have no foot on that curve".to_owned())),
+        Err(out) => return Err(spent(file, id, FOOT_READ.to_owned(), out)),
+    };
+    let refused = |e: geom_brep::SsiError| match e.ran_out() {
+        Some(out) => {
+            let what = format!("the section of {} beside it", pair_names(sa, sb));
+            spent(file, id, what, out)
+        }
+        None => not_read(e.to_string()),
+    };
+    let (printed, section) = ((printed.as_ref(), trim), (section.as_ref(), stretch));
     let chart = geom_brep::ChartedNurbs::mint;
-    let one = match (sa, sb) {
+    let band = file.band();
+    let (stated, fitted) = match (sa, sb) {
         (Surface::Nurbs(a), Surface::Nurbs(b)) => {
-            let read =
-                geom_brep::Section::of_charted((a, chart), (b, chart), on(a), file.band()).ok()?;
-            curves.map(|curve| read.runs_beside(curve, middle))
+            let read = geom_brep::Section::of_charted((a, chart), (b, chart), on(a), band);
+            let read = read.map_err(refused)?;
+            (
+                read.runs_beside(printed, middle),
+                read.runs_beside(section, middle),
+            )
         }
         (Surface::Nurbs(wall), other) | (other, Surface::Nurbs(wall)) => {
-            let read =
-                geom_brep::ImplicitSection::of_charted(other, (wall, chart), on(wall), file.band())
-                    .ok()?;
-            curves.map(|curve| read.runs_beside(curve, middle))
+            let read = geom_brep::ImplicitSection::of_charted(other, (wall, chart), on(wall), band);
+            let read = read.map_err(refused)?;
+            (
+                read.runs_beside(printed, middle),
+                read.runs_beside(section, middle),
+            )
         }
-        _ => return None,
+        _ => return Ok(None),
     };
-    one.into_iter()
-        .all(|read| matches!(read, Ok(true)))
-        .then_some(Stands {
-            off,
-            own: Some(own),
-        })
+    let beside = match stated {
+        Err(e) if not_shown_near(&e) => false,
+        stated => stated.map_err(refused)? && fitted.map_err(refused)?,
+    };
+    Ok(beside.then_some(Stands {
+        off,
+        own: Some(own),
+    }))
+}
+
+/// Whether a certificate refused a curve for its distance from the surfaces,
+/// past the band or in it, and not for the arcs beside it.
+const fn not_shown_near(e: &geom_brep::SsiError) -> bool {
+    use geom_brep::{SsiError, SsiLimb};
+    match e {
+        SsiError::WallImage(geom_brep::WallImageStop::OffWall { .. }) => true,
+        SsiError::CertificateLimb { limb, .. } | SsiError::CertificateEscalated { limb, .. } => {
+            !matches!(limb, SsiLimb::Tube | SsiLimb::ImageMiss)
+        }
+        _ => false,
+    }
+}
+
+/// A band past the whole of `band`, for a foot that only places a point known
+/// to stand within `band` of the curve.
+fn widely(band: geom_core::Band) -> geom_core::Band {
+    geom_core::Band::new(band.escalate(), 2.0 * band.escalate()).unwrap_or(band)
 }
 
 /// The domain a section on `wall` is read over about `mid`: the wall's
@@ -2555,22 +2618,27 @@ fn foot_within(
     Ok(foot.ok().map(|f| f.iterate().t))
 }
 
-/// **The printed edge, `printed` over `(t0, t1)`, as a span of
-/// `carrier`**: between the feet of its two ends on `carrier`, and where
-/// `carrier` repeats, the one of the two arcs between them that holds the
-/// foot of the edge's middle (the whole period where the ends' feet are
-/// one). `None` where a foot does not resolve.
+/// **The printed edge as a span of `carrier`**: between the feet of its two
+/// ends on `carrier`, and where `carrier` repeats, the one of the two arcs
+/// between them that holds the foot of the edge's middle (the whole period
+/// where the ends' feet are one). A spline carrier has no period, and one of
+/// an edge that is a whole loop is the loop, cut at its vertex ([`opened`]),
+/// so its span is its domain. `None` where a foot does not resolve.
 ///
 /// # Errors
 ///
 /// Where the search for one ran out.
 fn span_on(
     carrier: &Curve3<f64>,
-    (printed, (t0, t1)): (&Curve3<f64>, (f64, f64)),
+    spec: &EdgeSpec,
     band: geom_core::Band,
 ) -> Result<Option<(f64, f64)>, RanOut> {
-    let foot = |t: f64| param_at(carrier, printed.eval(t), band);
-    let feet = (foot(t0)?, foot(t1)?, foot(geom::mid_param(t0, t1))?);
+    if let (Curve3::Nurbs(turn), true) = (carrier, spec.start == spec.end) {
+        return Ok(Some(turn.domain()));
+    }
+    let foot = |t: f64| param_at(carrier, spec.carrier.eval(t), band);
+    let middle = geom::mid_param(spec.t0, spec.t1);
+    let feet = (foot(spec.t0)?, foot(spec.t1)?, foot(middle)?);
     let (Some(a), Some(b), Some(middle)) = feet else {
         return Ok(None);
     };
@@ -3689,10 +3757,6 @@ fn build_vertices(
         built.insert(v, crate::signed_zero::plus_zero_point(point));
         Ok(())
     };
-    let agrees = |v: u64, point: Point3<f64>| {
-        let moved = point.distance(solid.vertices[&v]);
-        file.read(Reading::VertexBuilt, moved) == Read::Zero
-    };
     loop {
         let mut progress = false;
         for (&v, (edges, faces)) in &around {
@@ -3705,19 +3769,32 @@ fn build_vertices(
                 progress = true;
                 continue;
             }
-            let fixed = match rooted(solid, sides, chosen, (edges, faces), printed, eps_band) {
-                // A root the file contradicts may be one at a graze, far along
-                // its carrier from the vertex; a crossing it agrees with is
-                // better placed. Asked where the vertex refuses without it.
-                Ok(Rooted::At(point)) if !agrees(v, point) => {
-                    let around = (edges.as_slice(), faces.as_slice());
-                    let at = (v, printed);
-                    match crossed(solid, sides, chosen, around, at, (file, eps_band)) {
-                        Ok(Some(better)) if agrees(v, better) => Some(better),
-                        _ => Some(point),
-                    }
+            let corner = Corner {
+                solid,
+                sides,
+                faces,
+                id: v,
+                printed,
+                file,
+                band: eps_band,
+            };
+            let fixed = match rooted(chosen, edges, &corner) {
+                // A root the file contradicts, or one off a surface around the
+                // vertex, may be one at a graze, far along its carrier; a
+                // crossing the file agrees with is better placed.
+                Ok(Rooted::At(point)) => {
+                    let agreed = corner.agrees(point);
+                    let better = match agreed && corner.proves(point) {
+                        true => None,
+                        // A root the file agrees with is certified with its
+                        // edges, so a crossing not read takes nothing from it.
+                        false => match crossed(chosen, edges, &corner) {
+                            Err(refused) if !agreed => return Err(refused),
+                            crossing => crossing.ok().flatten(),
+                        },
+                    };
+                    better.filter(|&p| corner.agrees(p)).or(Some(point))
                 }
-                Ok(Rooted::At(point)) => Some(point),
                 Ok(Rooted::Unfixed) => singular_point(solid, faces, printed, file)?,
                 // What the reading contradicts is built from the file, so
                 // the vertex's record is what is reported.
@@ -3731,15 +3808,11 @@ fn build_vertices(
                         Some(point) => Some(point),
                         // The crossings are asked last, so a vertex another
                         // construction fixes is built as it is without them.
-                        None => {
-                            let around = (edges.as_slice(), faces.as_slice());
-                            let at = (v, printed);
-                            // question-mark: not-a-search — every vertex is placed, and a crossing's refusal is its own vertex's.
-                            match crossed(solid, sides, chosen, around, at, (file, eps_band))? {
-                                Some(point) => Some(point),
-                                None => return Err(unrooted(file, v, &what, out)),
-                            }
-                        }
+                        // question-mark: not-a-search — every vertex is placed, and a crossing's refusal is its own vertex's.
+                        None => match crossed(chosen, edges, &corner)? {
+                            Some(point) => Some(point),
+                            None => return Err(unrooted(file, v, &what, out)),
+                        },
                     }
                 }
                 Err(source) => {
@@ -3956,6 +4029,66 @@ fn end_at(ends: [Point3<f64>; 2], printed: Point3<f64>, file: FileBand) -> Optio
     }
 }
 
+/// **A vertex to place**: the surfaces around it and the point the file
+/// prints for it.
+struct Corner<'a> {
+    solid: &'a SolidSpec,
+    /// Each edge's two faces.
+    sides: &'a BTreeMap<u64, (usize, usize)>,
+    /// The faces around the vertex.
+    faces: &'a [usize],
+    id: u64,
+    printed: Point3<f64>,
+    file: FileBand,
+    /// The run's band.
+    band: geom_core::Band,
+}
+
+impl Corner<'_> {
+    /// Whether the file agrees that the vertex is at `p`.
+    fn agrees(&self, p: Point3<f64>) -> bool {
+        self.file
+            .read(Reading::VertexBuilt, p.distance(self.printed))
+            == Read::Zero
+    }
+
+    /// The greatest distance that `p` is proved to stand within of a surface
+    /// around the vertex, and that surface's face.
+    fn farthest(&self, p: Point3<f64>) -> (f64, u64) {
+        self.faces
+            .iter()
+            .map(|&f| {
+                let off = off_surface(self.solid.surface(f), p, self.band);
+                (off, self.solid.faces[f].id)
+            })
+            .max_by(|a, b| a.0.total_cmp(&b.0))
+            .unwrap_or((f64::INFINITY, self.id))
+    }
+
+    /// Whether `p` is proved within the run's ε of every surface around it.
+    fn proves(&self, p: Point3<f64>) -> bool {
+        self.farthest(p).0 <= self.band.zero()
+    }
+
+    /// The faces whose surface edge `e` does not run on.
+    fn across(&self, e: u64) -> impl Iterator<Item = (u64, &Surface<f64>)> {
+        let (plus, minus) = self.sides[&e];
+        let held = [plus, minus].map(|f| self.solid.faces[f].record);
+        self.faces
+            .iter()
+            .filter(move |&&f| !held.contains(&self.solid.faces[f].record))
+            .map(|&f| (self.solid.faces[f].id, self.solid.surface(f)))
+    }
+}
+
+/// The order of two points by their coordinates: a choice between two that
+/// nothing else tells apart, and that the file's order does not make.
+fn by_place(a: Point3<f64>, b: Point3<f64>) -> std::cmp::Ordering {
+    a.x.total_cmp(&b.x)
+        .then(a.y.total_cmp(&b.y))
+        .then(a.z.total_cmp(&b.z))
+}
+
 /// What the fixing constructions around a vertex answered ([`rooted`]).
 enum Rooted {
     /// A definite root: the vertex.
@@ -3975,13 +4108,20 @@ enum Rooted {
     Fault(&'static str),
 }
 
-/// The first root, in edge then face order, of a face's surface along a
-/// built intrinsic carrier ending at the vertex that the surface does not
-/// hold, the vertex's tangent edges first: any other carrier through a
+/// The root of a face's surface along a built intrinsic carrier ending at the
+/// vertex that the surface does not hold. The first, in edge then face order,
+/// that is proved within the run's ε of every surface around the vertex and
+/// that the file agrees with; where none is, one the file agrees with, or else
+/// one so proved, or else the one that stands least off them: a carrier
+/// that the surface crosses at almost no angle has its root far along it, and
+/// a second carrier may place the vertex.
+///
+/// The vertex's tangent edges are asked first: any other carrier through a
 /// vertex on a tangency grazes one of its two surfaces there, where a root
-/// is square-root-conditioned on the tangency's gap. A reading the run's band does not decide is kept and the search
-/// goes on, as a climb keeps what it passes over: the first definite root
-/// answers, and the first escalation refuses only where none does.
+/// is square-root-conditioned on the tangency's gap. A reading the run's band
+/// does not decide is kept and the search goes on, as a climb keeps what it
+/// passes over: a definite root answers, and the first escalation refuses only
+/// where none does.
 ///
 /// **Every verdict ends.** A definite no-root and a decided graze say the
 /// surface does not fix the vertex along that carrier, and so does the
@@ -4000,13 +4140,12 @@ enum Rooted {
 /// where every construction
 /// asked answers so, the vertex is [`Rooted::Unsupported`], never footed.
 fn rooted(
-    solid: &SolidSpec,
-    sides: &BTreeMap<u64, (usize, usize)>,
     chosen: &BTreeMap<u64, Chosen>,
-    (edges, faces): (&[u64], &[usize]),
-    printed: Point3<f64>,
-    band: geom_core::Band,
+    edges: &[u64],
+    corner: &Corner<'_>,
 ) -> Result<Rooted, geom_core::Indeterminate> {
+    let (printed, band) = (corner.printed, corner.band);
+    let mut least: Option<((bool, bool, f64), Point3<f64>)> = None;
     let mut unsettled = None;
     let mut unsupported = None;
     let mut decided = false;
@@ -4023,14 +4162,8 @@ fn rooted(
         let Some(carrier) = c.carrier.as_ref().filter(|_| c.intrinsic) else {
             continue;
         };
-        let (plus, minus) = sides[&e];
-        let held = [solid.faces[plus].record, solid.faces[minus].record];
-        let spec = &solid.edges[&e];
-        for &f in faces {
-            if held.contains(&solid.faces[f].record) {
-                continue;
-            }
-            let surface = solid.surface(f);
+        let spec = &corner.solid.edges[&e];
+        for (face, surface) in corner.across(e) {
             // The edge as the carrier the root's sine is read on holds it;
             // where its ends' feet on that carrier do not resolve, the
             // printed edge it stands in for. No file in the test suite
@@ -4042,14 +4175,31 @@ fn rooted(
             let printed_edge = (&spec.carrier, (spec.t0, spec.t1));
             // Where the search for a foot ran out the printed edge stands in
             // too, and only a root found is believed of it.
-            let (edge, out) = match span_on(carrier, printed_edge, band) {
+            let (edge, out) = match span_on(carrier, spec, band) {
                 Ok(span) => (span.map_or(printed_edge, |span| (carrier, span)), None),
                 Err(out) => (printed_edge, Some(out)),
             };
-            let at = || format!("face #{}'s surface along edge #{e}", solid.faces[f].id);
+            let at = || format!("face #{face}'s surface along edge #{e}");
             let read = root_read(root_on(surface, carrier, printed, edge, band), at);
             match levered(read, out, at) {
-                RootRead::At(point) => return Ok(Rooted::At(point)),
+                RootRead::At(point) => {
+                    let (agreed, (off, _)) = (corner.agrees(point), corner.farthest(point));
+                    let proved = off <= band.zero();
+                    if agreed && proved {
+                        return Ok(Rooted::At(point));
+                    }
+                    let nearer = least.is_none_or(|((agreed_was, proved_was, was), at)| {
+                        let agreed = agreed_was.cmp(&agreed);
+                        agreed
+                            .then(proved_was.cmp(&proved))
+                            .then(off.total_cmp(&was))
+                            .then_with(|| by_place(point, at))
+                            .is_lt()
+                    });
+                    if nearer {
+                        least = Some(((agreed, proved, off), point));
+                    }
+                }
                 RootRead::Fault(what) => return Ok(Rooted::Fault(what)),
                 RootRead::Unsupported(what, out) => {
                     unsupported.get_or_insert((what, out));
@@ -4060,6 +4210,9 @@ fn rooted(
                 }
             }
         }
+    }
+    if let Some((_, point)) = least {
+        return Ok(Rooted::At(point));
     }
     if let Some(source) = unsettled {
         return Err(source);
@@ -4101,10 +4254,11 @@ impl CarrierKind {
 }
 
 /// **A vertex only a spline wall or a spline edge fixes**, where
-/// [`topo::root_along`] solves none of its roots: the crossing of a surface
-/// around it with a carrier through it ([`topo::crossing_along`]), proved to
-/// stand within the run's ε of every surface around it. `None` where no
-/// crossing is read.
+/// [`topo::root_along`] solves none of its roots ([`topo::solves_root`]): the
+/// crossing of a surface around it with a carrier through it
+/// ([`topo::crossing_along`]), proved to stand within the run's ε of every
+/// surface around it. `None` where every crossing asked for is read, and there
+/// is none.
 ///
 /// The carrier is chosen by its kind ([`CarrierKind`]), and among the
 /// crossings of one kind the one whose greatest distance from the surfaces is
@@ -4117,93 +4271,63 @@ impl CarrierKind {
 ///
 /// A crossing the printed point does not single out, one that a surface
 /// around the vertex is not proved to hold, a fault of the reading, and,
-/// where no crossing is read, a reading in the band.
+/// where no crossing is read, the first one that was asked for and not read,
+/// with why.
 fn crossed(
-    solid: &SolidSpec,
-    sides: &BTreeMap<u64, (usize, usize)>,
     chosen: &BTreeMap<u64, Chosen>,
-    (edges, faces): (&[u64], &[usize]),
-    (v, printed): (u64, Point3<f64>),
-    (file, band): (FileBand, geom_core::Band),
+    edges: &[u64],
+    corner: &Corner<'_>,
 ) -> Result<Option<Point3<f64>>, StepImportError> {
-    let vertex = (BuiltEntity::Vertex, v);
-    let farthest = |p: Point3<f64>| {
-        faces
-            .iter()
-            .map(|&f| (off_surface(solid.surface(f), p, band), solid.faces[f].id))
-            .max_by(|a, b| a.0.total_cmp(&b.0))
-    };
-    let agrees =
-        |p: Point3<f64>| file.read(Reading::VertexBuilt, p.distance(printed)) == Read::Zero;
-    let (mut unsettled, mut unproved, mut astray) = (None, None, None);
+    let (file, band) = (corner.file, corner.band);
+    let vertex = (BuiltEntity::Vertex, corner.id);
+    let (mut unread, mut unproved, mut astray) = (None, None, None);
     for kind in CarrierKind::ORDER {
-        let mut best: Option<((f64, u64), Point3<f64>)> = None;
-        for e in edges {
-            let c = &chosen[e];
+        let mut read = Vec::new();
+        for &e in edges {
+            let c = &chosen[&e];
             let Some(carrier) = c.carrier.as_ref().filter(|_| c.intrinsic) else {
                 continue;
             };
             if CarrierKind::of(c, carrier) != kind {
                 continue;
             }
-            let spec = &solid.edges[e];
-            let printed_edge = (&spec.carrier, (spec.t0, spec.t1));
-            let (Ok(Some(span)), Ok(Some(seed))) = (
-                span_on(carrier, printed_edge, band),
-                param_at(carrier, printed, file.band()),
-            ) else {
-                continue;
-            };
-            let held = [sides[e].0, sides[e].1].map(|f| solid.faces[f].record);
-            for &f in faces {
-                let surface = solid.surface(f);
-                let solved = match surface {
-                    Surface::Nurbs(_) => true,
-                    Surface::Plane { .. } => false,
-                    _ => matches!(carrier, Curve3::Nurbs(_) | Curve3::Periodic(_)),
-                };
-                if !solved || held.contains(&solid.faces[f].record) {
+            for (face, surface) in corner.across(e) {
+                if topo::solves_root(surface, carrier) {
                     continue;
                 }
-                let stated = (printed, seed, file.band().zero());
-                let t = match topo::crossing_along(surface, carrier, stated, span, band) {
-                    Ok(Ok(topo::Crossing::At(t))) => t,
-                    Ok(Ok(topo::Crossing::Ambiguous { apart })) => {
-                        return Err(file.refused(v, file.ambiguous(Reading::VertexBuilt, apart)));
+                let at = || format!("face #{face}'s surface along edge #{e}");
+                match crossing_on(surface, carrier, &corner.solid.edges[&e], corner, at)? {
+                    RootRead::At(point) => read.push(point),
+                    RootRead::Fault(what) => {
+                        return Err(StepImportError::Topology {
+                            id: corner.id,
+                            what,
+                        });
                     }
-                    Ok(Err(topo::CornerVerdict::Fault { what })) => {
-                        return Err(StepImportError::Topology { id: v, what });
+                    RootRead::Unsupported(what, out) => {
+                        unread.get_or_insert_with(|| unrooted(file, corner.id, &what, out));
                     }
-                    Ok(Err(_)) => continue,
-                    Err(source) => {
-                        unsettled.get_or_insert(source);
-                        continue;
+                    RootRead::Decided => {}
+                    RootRead::Unsettled(source) => {
+                        unread.get_or_insert_with(|| {
+                            escalated_at(file, vertex, BuildQuestion::Meeting, source)
+                        });
                     }
-                };
-                let point = carrier.eval(t);
-                let Some(far) = farthest(point) else {
-                    continue;
-                };
-                let key = |p: Point3<f64>| [p.x, p.y, p.z];
-                let nearer = best.is_none_or(|(was, at)| {
-                    let by_point = key(point)
-                        .into_iter()
-                        .zip(key(at))
-                        .map(|(a, b)| a.total_cmp(&b));
-                    let tie = by_point.fold(std::cmp::Ordering::Equal, std::cmp::Ordering::then);
-                    let astray = (!agrees(point)).cmp(&!agrees(at));
-                    astray.then(far.0.total_cmp(&was.0)).then(tie).is_lt()
-                });
-                if nearer {
-                    best = Some((far, point));
                 }
             }
         }
-        let Some(((off, face), point)) = best else {
+        let read = read.into_iter().map(|p| (p, corner.farthest(p)));
+        let best = read.min_by(|(p, (off, _)), (q, (than, _))| {
+            let astray = corner.agrees(*q).cmp(&corner.agrees(*p));
+            astray
+                .then(off.total_cmp(than))
+                .then_with(|| by_place(*p, *q))
+        });
+        let Some((point, (off, face))) = best else {
             continue;
         };
         if off <= band.zero() {
-            if agrees(point) {
+            if corner.agrees(point) {
                 return Ok(Some(point));
             }
             astray.get_or_insert(point);
@@ -4218,13 +4342,51 @@ fn crossed(
     if let Some(refused) = unproved {
         return Err(refused);
     }
-    if astray.is_some() {
-        return Ok(astray);
+    match (astray, unread) {
+        (None, Some(refused)) => Err(refused),
+        (astray, _) => Ok(astray),
     }
-    match unsettled {
-        Some(source) => Err(escalated_at(file, vertex, BuildQuestion::Meeting, source)),
-        None => Ok(None),
-    }
+}
+
+/// The crossing of `surface` with the carrier of the edge `spec` that the
+/// vertex's printed point names ([`topo::crossing_along`]), `at` wording where
+/// it was asked. The edge's span and the point's foot only place the crossing,
+/// so they are read past the band the printed curve is within of its carrier.
+///
+/// # Errors
+///
+/// A second crossing the printed point does not tell from the first.
+fn crossing_on(
+    surface: &Surface<f64>,
+    carrier: &Curve3<f64>,
+    spec: &EdgeSpec,
+    corner: &Corner<'_>,
+    at: impl Fn() -> String,
+) -> Result<RootRead, StepImportError> {
+    let (file, wide) = (corner.file, widely(corner.file.band()));
+    let feet = span_on(carrier, spec, wide)
+        .and_then(|span| Ok(span.zip(param_at(carrier, corner.printed, wide)?)));
+    let (span, seed) = match feet {
+        Ok(Some(feet)) => feet,
+        Ok(None) => {
+            let what = format!("{}: the edge has no foot on its carrier", at());
+            return Ok(RootRead::Unsupported(what, None));
+        }
+        Err(out) => {
+            let what = format!("{}: the edge's span on its carrier", at());
+            return Ok(RootRead::Unsupported(what, Some(out)));
+        }
+    };
+    let stated = (corner.printed, seed, file.band().zero());
+    let placed = match topo::crossing_along(surface, carrier, stated, span, corner.band) {
+        Ok(Ok(topo::Crossing::At(t))) => Ok(Ok(carrier.eval(t))),
+        Ok(Ok(topo::Crossing::Ambiguous { apart })) => {
+            return Err(file.refused(corner.id, file.ambiguous(Reading::VertexBuilt, apart)));
+        }
+        Ok(Err(verdict)) => Ok(Err(Unrooted::Verdict(verdict))),
+        Err(source) => Err(source),
+    };
+    Ok(root_read(placed, at))
 }
 
 /// A distance `p` is proved to stand within of `surface`: that of the
@@ -4408,11 +4570,7 @@ fn settled(
             break;
         };
         if let Some(at) = seen.iter().position(|q| key(q) == key(&next)) {
-            return Ok(seen[at..].iter().copied().min_by(|a, b| {
-                a.x.total_cmp(&b.x)
-                    .then(a.y.total_cmp(&b.y))
-                    .then(a.z.total_cmp(&b.z))
-            }));
+            return Ok(seen[at..].iter().copied().min_by(|a, b| by_place(*a, *b)));
         }
         seen.push(next);
     }
@@ -6626,14 +6784,17 @@ mod tests {
                 surfaces: crate::entities::records_of(stated),
                 made: crate::origin::Made::default(),
             };
-            crossed(
-                &solid,
-                &BTreeMap::from([(1, (0, 1))]),
-                &BTreeMap::from([(1, Chosen::built(Description::Intersection, carrier))]),
-                (&[1], &[0, 1, 2]),
-                (1, at),
-                (file, band),
-            )
+            let corner = Corner {
+                solid: &solid,
+                sides: &BTreeMap::from([(1, (0, 1))]),
+                faces: &[0, 1, 2],
+                id: 1,
+                printed: at,
+                file,
+                band,
+            };
+            let built = Chosen::built(Description::Intersection, carrier);
+            crossed(&BTreeMap::from([(1, built)]), &[1], &corner)
         };
         // Coarse enough to place the printed point on a section 3 ε off it.
         let file = FileBand::test((100.0 * eps).max(1e-6));
@@ -7566,14 +7727,16 @@ mod tests {
         let sides = BTreeMap::from([(1, (0, 1))]);
         let chosen = BTreeMap::from([(1, Chosen::built(Description::Intersection, line))]);
         let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
-        let got = rooted(
-            &solid,
-            &sides,
-            &chosen,
-            (&[1], &[0, 1, 2]),
-            Point3::origin(),
+        let corner = Corner {
+            solid: &solid,
+            sides: &sides,
+            faces: &[0, 1, 2],
+            id: 1,
+            printed: Point3::origin(),
+            file: FileBand::test(1e-9),
             band,
-        );
+        };
+        let got = rooted(&chosen, &[1], &corner);
         assert!(
             matches!(got, Ok(Rooted::Unfixed)),
             "levered on the line over [0, 1], the floor grazes and does not fix the vertex"
@@ -7606,9 +7769,16 @@ mod tests {
             )
             .unwrap(),
         ));
-        let span = span_on(&line, (&printed, (0.0, 1.0)), band)
-            .unwrap()
-            .unwrap();
+        let spec = EdgeSpec {
+            start: 1,
+            end: 2,
+            carrier: printed.clone(),
+            t0: 0.0,
+            t1: 1.0,
+            reversed: false,
+            curve: None,
+        };
+        let span = span_on(&line, &spec, band).unwrap().unwrap();
         assert!(
             (span.0 + 1.0).abs() < 1e-9 && (span.1 - 1.0).abs() < 1e-9,
             "the edge read on the line: {span:?}"

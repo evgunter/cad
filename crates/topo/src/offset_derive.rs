@@ -1933,6 +1933,21 @@ pub fn section_near<T: geom_brep::ScalarLanes>(
     }
 }
 
+/// **Whether [`root_along`] solves the root of `surface` along `carrier`.** A
+/// spline surface has no implicit form for its Newton to run on, and a spline
+/// carrier has a lane against a plane alone. It answers
+/// [`CornerVerdict::Unsupported`] of every other pair; a root of one is read by
+/// [`crate::crossing_along`].
+#[must_use]
+pub const fn solves_root(surface: &Surface<f64>, carrier: &Curve3<f64>) -> bool {
+    match (surface, carrier) {
+        (Surface::Nurbs(_), _) => false,
+        (Surface::Plane { .. }, Curve3::Nurbs(_)) => true,
+        (_, Curve3::Nurbs(_) | Curve3::Periodic(_)) => false,
+        _ => true,
+    }
+}
+
 /// **The root of `surface` along `carrier` nearest `seed`**, at `f64`:
 /// the plane's root along a spline carrier through the spline lane
 /// ([`SectionLane::f64`]), and [`analytic_root`] along any other
@@ -1971,6 +1986,9 @@ pub fn root_along(
                 Err(source) => Err(CornerVerdict::Undecided { source }),
             },
         ),
+        _ if !solves_root(surface, carrier) => Ok(Err(CornerVerdict::Unsupported {
+            what: "a root of a spline surface, or along a spline of a surface that is no plane",
+        })),
         _ => analytic_root(surface, carrier, seed, region, band),
     }
 }

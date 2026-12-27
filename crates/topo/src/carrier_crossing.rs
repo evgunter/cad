@@ -286,8 +286,8 @@ pub enum Crossing {
 /// end of the edge stands inside what is read. The stretch is kept to a
 /// spline's domain and to one turn of a carrier that repeats.
 ///
-/// It is for the pairs [`crate::root_along`] solves no root of: a round
-/// surface along a spline, and a spline wall along any carrier.
+/// It is for the pairs [`crate::root_along`] solves no root of
+/// ([`crate::solves_root`]).
 ///
 /// # Errors
 ///
