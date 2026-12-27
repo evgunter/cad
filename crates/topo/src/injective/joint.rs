@@ -67,14 +67,27 @@ impl JointEnd {
 /// presentation's rectangle to a line ([`Self::clip`]) or reads a cell past one
 /// as empty ([`super::vacuous`]) holds this.
 ///
-/// It is so where the line's edges cover the cell's span along it, which the
-/// readers ask apart ([`super::covered`]), and no line facing it may stand
-/// behind it. Take a point of the face there and go straight to the line. It
-/// is met from the side without the face, so the face ends before it, at a
-/// line on the same axis with the face on the other side. An edge on the
-/// other axis is never crossed, and needs no asking. The rectangle's two other
-/// sides may be cut too, by such a line each: a part of the face in the corner
-/// both cut away ends at a line facing one of them.
+/// It is so where the line's edges cover the cell's span along it, and no line
+/// facing it may stand behind it. Take a point of the face there and go
+/// straight to the line. It is met from the side without the face, so the face
+/// ends before it, at a line on the same axis with the face on the other side.
+///
+/// - *That the way ends on an edge of the line* is the [`Cover`]'s, which the
+///   readers ask apart ([`super::covered`]). Past an end the edge covers only
+///   as a [`JointEnd`], the way may miss it. The face is then beside the
+///   vertex's other edge, which leaves the vertex into the cell: that edge is
+///   on the cell's face side, so the cell is not read empty, and the corner is
+///   not convex, so it is not presented ([`super::convex`]).
+/// - *An edge on the other axis* is never crossed, and needs no asking.
+/// - *On a periodic axis* the way is under a turn, and every copy of a facing
+///   line is asked ([`super::beyond`]).
+/// - *An edge that is no coordinate line* is not read here: one in the cell has
+///   it read by its curve instead, and one on the way past the cell refuses.
+/// - *A singular rim*, a pole or an apex, is an end of the chart. The line lies
+///   on the same side of it as the cell, so the way never passes one.
+/// - *The rectangle's two other sides* may be cut too, by such a line each: a
+///   part of the face in the corner both cut away ends at a line facing one of
+///   them.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Behind {
     side: Side,

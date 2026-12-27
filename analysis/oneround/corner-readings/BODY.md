@@ -152,6 +152,7 @@ In `injective::presentation_rows`, unless marked `clearance`.
 | `a_corner_enclosed_wider_than_a_joint_is_named_nowhere_in_it` | a rectangle's corner names the vertex whatever the enclosure's width, or nowhere inside one |
 | `a_side_inside_a_lines_enclosure_is_not_open` | a side is open inside a line's enclosure |
 | `a_cell_off_a_line_is_empty_only_with_nothing_facing_it_between` | a line facing the one a cell is past, or clipped by, is not looked for outside the cell's list |
+| `a_facing_line_is_asked_at_every_copy` | only a facing line's copy nearest the cell is asked |
 | `a_clip_drops_no_face_beside_an_unread_edge` | an edge left unread at a wide end, or at a joint, is not asked before a clip cuts |
 | `faces_that_cross_along_a_thin_line_are_not_certified` | a side is open inside a line's enclosure |
 | `a_window_started_at_a_split_seam_is_off_all_its_edges` | only one of a seam's edges is read |

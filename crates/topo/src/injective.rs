@@ -9030,14 +9030,16 @@ fn vacuous(
 
 /// **The lines that may stand between a cell and a line past its far side**
 /// ([`Behind`]): those of the face's edges that no value puts the cell past,
-/// and that may reach into its span ([`reach_into`]), among the edges the
-/// cell's own ball does not list. `rect` is the cell; where no value of `line`,
+/// and that may reach into its span ([`reach_into`]), whether or not the cell's
+/// own ball lists them. On a periodic axis every copy of one is asked: the way
+/// from the cell to the line may be near half a turn, and the copy on it is then
+/// not the one nearest the cell. `rect` is the cell; where no value of `line`,
 /// the face on `side` of it, is past the cell, there are none. `None` where an
-/// edge there is not read, being no coordinate line or having no place.
+/// edge there is not read, being uncertified, or no coordinate line and not
+/// clear of the way.
 fn beyond(
     piece: &Piece<'_>,
     lines: Lines<'_>,
-    sheet: [Sheet; 2],
     rect: ChartRect,
     side: Side,
     line: Interval,
@@ -9058,14 +9060,13 @@ fn beyond(
         Axis::V => (rect.0, gap),
     };
     let b = piece.boundary;
-    let walls = piece.walls();
     let ball = std::cell::OnceCell::new();
     let mut found = Vec::new();
     for (ei, e) in b.edges.iter().enumerate() {
         let Some(arc) = &e.arc else {
             continue;
         };
-        if walls.contains(&ei) || analytic_seam(piece, e) {
+        if analytic_seam(piece, e) {
             continue;
         }
         for on in &e.uses {
@@ -9080,20 +9081,22 @@ fn beyond(
             if iso.held != held {
                 continue;
             }
-            let (sigma, at) =
-                placed_line(piece.surface, on, iso, b.orientation(), sheet, (lo, hi)).ok()?;
-            let faces = Side::of(held, sigma > 0.0);
-            let past = if faces.low() {
-                certified_lo(at) >= hi
-            } else {
-                certified_hi(at) <= lo
-            };
-            if faces == side.far()
-                && !past
-                && !matches!(reach_into(b, lines, &[ei], held, ei, rect)?, Reach::Nowhere)
-            {
-                found.push((faces, at));
+            let faces = Side::of(held, face_side(on, iso, b.orientation())? > 0.0);
+            if !iso.at.is_certified() {
+                return None;
             }
+            if faces != side.far()
+                || matches!(reach_into(b, lines, &[ei], held, ei, rect)?, Reach::Nowhere)
+            {
+                continue;
+            }
+            let near = geom::mid_param(lo.min(far), hi.max(far));
+            found.extend(
+                copies_near(span_of(iso.at), near, lines.periodic[held.index()])
+                    .map(|c| c.possible)
+                    .filter(|&(a, z)| if faces.low() { a < hi } else { z > lo })
+                    .map(|(a, z)| (faces, Interval::from_bounds(a, z))),
+            );
         }
     }
     Some(found)
@@ -9915,7 +9918,7 @@ fn present_chart<'a>(
         }
     }
     let behind = |side: Side, line: Interval| {
-        let past = beyond(piece, lines, sheet, rect, side, line)?;
+        let past = beyond(piece, lines, rect, side, line)?;
         let facing: Vec<_> = reaching.iter().copied().chain(past).collect();
         Behind::of(side, line, rect, &facing)
     };
@@ -32103,6 +32106,33 @@ mod presentation_rows {
                 "{up:e}: from the line on"
             );
         }
+    }
+
+    /// **A line facing another is asked at every copy of it** ([`beyond`]): a
+    /// face all round a cylinder but for a slot, its low side `u = 3` enclosed
+    /// to `3.4` and its high one `u = 3.12`. The cell about `u = 0` lists the
+    /// high one alone, and is full of the face. The low one's enclosure has its
+    /// middle past half a turn, so its copy nearest the cell is on the cell's
+    /// other side. With that side at `-3`, the slot round the back, the cell is
+    /// in the slot. Red if only the nearest copy is asked.
+    #[test]
+    fn a_facing_line_is_asked_at_every_copy() {
+        let read = |low: (f64, f64), at: f64| {
+            let b = Boundary {
+                extent: Some([(0.0, TURN), (0.0, 1.0)]),
+                ..staircase(&[(low.0, 0.0), (low.0, 1.0), (at, 1.0), (at, 0.0)])
+            };
+            let mut b = b;
+            let line = Interval::from_bounds(low.0, low.1);
+            b.edges[0].uses[0].iso.as_mut().unwrap().at = line;
+            chart(&cylinder(), &b, &[2], (-0.5, 0.5), (0.25, 0.75))
+        };
+        assert_eq!(
+            read((3.0, 3.4), 3.12),
+            Read::Local,
+            "the slot past the cell"
+        );
+        assert_eq!(read((-3.0, -3.0), 3.12), Read::Vacuous, "the cell in it");
     }
 
     /// **A clip drops no face beside an edge that was left unread**
