@@ -62,11 +62,11 @@ or the ladder's doc says what the attempt costs and why it is not offered.
 
 `DEFAULT_SYM_RETRY` asks one attempt at 1024 bits after the kept atoms. The
 document above certifies in one leaf at the drive's defaults
-(`a_flush_union_turned_by_a_typed_sine_certifies_over_its_far_side`), and 1,462 of
-the 1,600 draws certify where 1,350 did, none lost.
+(`a_flush_union_turned_by_a_typed_sine_certifies_over_its_far_side`). Of the
+1,600 draws 1,460 certify where 1,346 do on the main it merges into, and of
+1,600 of other seeds 1,472 where 1,338 do. None is lost.
 
-**Its price is bounded in two ways.** A rung is asked only where the coefficient
-bound stopped its work on the first attempt, and takes every form that the bound
-did not stop. The attempt's terms are a sixteenth of the session's, so its dearest
-product costs what the first attempt's does. The prices are in the constant's own
-doc. 512 bits leaves 46 of the 112 draws gained, and 2048 gains no more.
+**Its price is bounded.** The attempt asks only what the coefficient bound
+stopped, under a sixteenth of the session's terms, where its answer can be used,
+and no one ask of it comes to more than a fixed amount of work. The constant's
+own doc has the figures.

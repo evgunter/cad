@@ -364,22 +364,11 @@ pub const DEFAULT_SYM_MAX_DEGREE: u32 = 128;
 /// kept-atom attempts of [`geom_core::SymRetry::kept_atom`], rule G shut
 /// and then rule A's `sqrt(X)² = X` shut, and then one at a 1024-bit ring.
 ///
-/// **The cost on documents**, one leaf, release, the fastest of three takes
-/// on a four-core box (`m10_10_leaf_cost_with_and_without_the_algebra`, and
-/// the corpus with one variable boxed at ±1e-4 of its size):
-///
-/// | document (scale) | one attempt | the kept atoms | with the ring | what the ladder proves |
-/// | --- | --- | --- | --- | --- |
-/// | two-hole plate (`1e2·ε`) | 0.63 s | 0.60 s | 0.64 s | nothing |
-/// | R1's annulus (`1e1·ε`) | 0.53 s | 0.61 s | 0.52 s | nothing |
-/// | R2's filleted bracket (`1e1·ε`) | 0.93 s | 1.05 s | 0.94 s | nothing |
-/// | R2's link (`1e1·ε`) | 0.49 s | 0.49 s | 0.47 s | nothing |
-/// | R2's rounded pad (`1e2·ε`) | 1.96 s | 2.01 s | 2.02 s | nothing |
-/// | the corpus's `heat_sink` | | 1.58 s | 1.52 s | nothing |
-/// | the corpus's `die_composed` | | 11.1 s | 11.0 s | 21 decisions, and 48 by the ring |
-///
-/// The differences are inside the takes' spread. The ring attempt walks only
-/// what the coefficient bound stopped (`geom_core::SymRetry`), which is
+/// **On documents it costs nothing that shows.** A leaf of R1's and R2's
+/// plates, bracket, link and pad, and of the corpus's `heat_sink` and
+/// `die_composed`, takes the same time with one attempt, with the kept atoms
+/// and with the ring, inside the spread of the takes. The ring attempt walks
+/// only what the coefficient bound stopped (`geom_core::SymRetry`), which is
 /// nothing on any of these but the last.
 ///
 /// **What the ring buys**: two sets of 1,600 random splits, unions and
