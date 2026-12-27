@@ -205,6 +205,13 @@ its caller, and no stored hint.
   point has two places on the wall. *Not yet*: a second place farther
   along the curve is not looked for
   (`work/sectarms/a-wall-image-reads-its-branch-as-unique-only-at-its-entry.md`).
+- Over a box of parameters the path is searched for once, at the middles
+  of the curve's and the wall's numbers, and the certificate reads the
+  image over the whole box. The middles are no member of the box, so a
+  search that finds no image there refuses nothing by itself. The curve is
+  off its wall, or beside two places on it, only where the box decides so
+  at the place where the search stopped. Otherwise the path is not
+  followed, and a narrower box is asked.
 - The feet that place it are a search, and leave nothing on the record
   where its certificate holds, over a box as at one member. Where the
   certificate or the search refuses, they stand (`carrier_image::Proposed`).

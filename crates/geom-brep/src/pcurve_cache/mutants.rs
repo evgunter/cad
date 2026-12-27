@@ -24,7 +24,7 @@ use crate::pcurve_cache::FidelityLegs;
 const NAME: Option<&str> = option_env!("PCERT_RADIAL_PAIR_MUTANT");
 
 /// Every site this crate's hooks name.
-pub(super) const SITES: [&str; 65] = [
+pub(super) const SITES: [&str; 66] = [
     "class-circle",
     "beside-placed-as-stated",
     "fit-held-as-stated",
@@ -89,6 +89,7 @@ pub(super) const SITES: [&str; 65] = [
     "sector-nearest-edge-only",
     "spline-walk-past-a-met-foot",
     "feet-kept-on-a-certificate",
+    "middles-refuse-the-box",
     "feet-dropped-on-a-refusal",
 ];
 
@@ -504,6 +505,13 @@ pub(crate) fn feet_leave(holds: bool) -> bool {
     } else {
         on("feet-dropped-on-a-refusal")
     }
+}
+
+/// A search at a box's middles that finds no image refuses the box
+/// (`carrier_image::Boxed::refusal`; its row is `image_record_rows`'
+/// `a_box_whose_middles_part_is_not_refused_as_off_its_wall`).
+pub(crate) fn middles_refuse_the_box() -> bool {
+    on("middles-refuse-the-box")
 }
 
 /// The NURBS pair lane enters chart A's fitted image for both charts

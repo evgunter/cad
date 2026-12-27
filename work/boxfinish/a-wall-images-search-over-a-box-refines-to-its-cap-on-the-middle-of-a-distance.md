@@ -2,10 +2,12 @@
 id: a-wall-images-search-over-a-box-refines-to-its-cap-on-the-middle-of-a-distance
 kind: issue
 title: A curve's image on a spline wall is refined until the middle of a distance's enclosure is under 64 ulp, which over a box it never is, so the search runs to its cap or out of memory
-status: open
+status: closed
 opened: 2026-12-27
 priority: P1
 cost: M
+closed: 2026-12-27
+branch: boxfinish/a-wall-image-is-searched-at-the-boxs-middles
 ---
 
 **What happens.** A curve's image on a spline wall is refined where it misses the path of the wall's feet. A miss under the length that
@@ -34,3 +36,12 @@ middles, as `edge_nurbs::chart_foot` does. Its refusals (`OffWall`, `AmbiguousBr
 **Done** when the image of an edge that fits at `f64` is searched for in about as many feet over a box.
 
 **P1**: a run that ends out of memory at ±1e-10 is worse than a refusal. No document is known to stop here.
+
+## Closed (2026-12-27)
+
+Over a box of width the whole search runs at `f64`, on the curve and the wall at the middles of their numbers
+(`carrier_image::Boxed`). The row's wall comes to the same knots at ±1e-10 and ±1e-9 as at one wall. It certifies at the first; at the
+second the wall moves past the band's zero, and the certificate leaves it open. A refusal at the middles is handed on only where the box decides it at the place where the search stopped.
+
+The certificate over a box far past the band has a cost of its own, which is not this row's:
+`the-certificate-of-an-edges-image-over-a-box-past-the-band-runs-long-before-it-answers-undecided`.

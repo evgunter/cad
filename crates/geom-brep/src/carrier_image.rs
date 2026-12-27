@@ -108,17 +108,36 @@
 //!
 //! Everything here is the `f64` structure lane (C6): the feet, the
 //! knots and the miss are read at the middles of the caller's scalar's
-//! brackets. The carrier and the wall are still evaluated at that
-//! scalar, so the image is one per scalar: at `f64` and at `Interval`
-//! the middles differ in the last places, and an image can take a knot
-//! at one that it does not at the other. The image is
-//! evidence, and what makes it sound is that its consumer bounds
-//! `sup_t |S(P(t)) − C(t)|` over the whole span.
+//! brackets. The image is evidence, and what makes it sound is that its
+//! consumer bounds `sup_t |S(P(t)) − C(t)|` over the whole span.
+//!
+//! - **At one wall** (a point scalar, or brackets no wider than rounding)
+//!   the carrier and the wall are evaluated at the caller's scalar, so the
+//!   image is one per scalar: at `f64` and at `Interval` the middles differ
+//!   in the last places, and an image can take a knot at one that it does
+//!   not at the other.
+//! - **Over a box of width** ([`Boxed`]) the whole search runs at `f64`, on
+//!   the carrier and the wall at their numbers' middles. A distance that is
+//!   zero at every member is read over the box as `[0, w]`, whose middle
+//!   passes no miss below `w/2`, so a search that evaluates over the box
+//!   refines an image that fits until its knots run out. The certificate
+//!   still reads the image over the box, and it is what holds at every
+//!   member.
+//!
+//!   The middles are no member: two numbers moved by one parameter through
+//!   a square of it have middles that belong to no value of it, and a
+//!   carrier on its wall at every member may be off it there by the square
+//!   of the width. So **a refusal at the middles is not the box's**. The
+//!   place where the search stopped is read once over the box, and off the
+//!   wall or on two sheets is refused as such only where it is decided
+//!   there ([`Boxed::refusal`]). Otherwise the foot path is said not to have
+//!   been followed ([`ImageRefusal::Foot`]), which a narrower box may mend.
 
 use geom::{Curve3, NurbsCurve2, NurbsSurface};
+use geom_core::scalar_map::{Reads, numbers};
 use geom_core::spline::{KnotVector, SpanLocate};
 use geom_core::work::{Allowed, Cap, Counted, Counter, RanOut};
-use geom_core::{Band, Bounds, Decide, Point2, Point3};
+use geom_core::{Band, Bounds, Decide, Interval, Point2, Point3};
 
 use crate::carrier_net::{CarrierSpan, SpanParam};
 use crate::chart_cover::laps::{Laps, laps};
@@ -337,6 +356,8 @@ pub(crate) enum ImageRefusal {
     /// where a sheet of the wall may stand unread (a crease of the wall
     /// is one,
     /// `work/sectarms/a-wall-image-refuses-a-carrier-along-a-crease-of-its-wall.md`).
+    /// Over a box of width, the search at its middles found no image, and
+    /// where it stopped the box decides nothing ([`Boxed::refusal`]).
     Foot {
         /// The parameter the path stopped short of.
         t: f64,
@@ -461,32 +482,60 @@ impl ImageRefusal {
 }
 
 /// A carrier read for its image, over its certificate's span
-/// ([`crate::carrier_net::carrier_span`]).
+/// ([`crate::carrier_net::carrier_span`]): its point at a station, and what
+/// of it the image is built on.
 struct Read<'a, T: geom_core::Real> {
-    carrier: &'a Curve3<T>,
-    span: CarrierSpan<T>,
+    station: &'a dyn Fn(Station) -> Point3<T>,
+    domain: (f64, f64),
+    degree: usize,
+    /// The chain before any miss asks for more ([`chain`]).
+    chain: Option<Vec<f64>>,
+    /// Where the path is entered ([`entry_fraction`]).
+    enter: f64,
 }
 
-impl<T: SpanLocate<Value = T>> Read<'_, T> {
+/// A station of a carrier's span: one of its ends, or a parameter between.
+#[derive(Clone, Copy)]
+enum Station {
+    Start,
+    Stop,
+    At(f64),
+}
+
+/// `carrier`'s point at a station of `span`.
+fn station_on<T: SpanLocate<Value = T>>(
+    carrier: &Curve3<T>,
+    span: CarrierSpan<T>,
+    at: Station,
+) -> Point3<T> {
+    let [start, stop] = span.ends;
+    match at {
+        Station::Start => start,
+        Station::Stop => stop,
+        Station::At(t) => SpanParam::Place(t),
+    }
+    .on(carrier)
+}
+
+impl<T: geom_core::Real> Read<'_, T> {
     /// The carrier's point at the unit fraction `at` of its span: at the
     /// span's own ends, and elsewhere at the place `at` names (a foot
     /// path's fraction, a Greville station, a halving iterate of a
     /// crossing or a landing). A fraction past the span (a periodic
     /// carrier's entry, [`entry_fraction`]) is read where it is.
     fn point(&self, at: f64) -> Point3<T> {
-        let station = if at == 0.0 {
-            self.span.ends[0]
+        (self.station)(if at == 0.0 {
+            Station::Start
         } else if at == 1.0 {
-            self.span.ends[1]
+            Station::Stop
         } else {
-            SpanParam::Place(self.param(at))
-        };
-        station.on(self.carrier)
+            Station::At(self.param(at))
+        })
     }
 
     /// The carrier's parameter at the unit fraction `at` of its span.
     fn param(&self, at: f64) -> f64 {
-        let (t0, t1) = self.span.domain;
+        let (t0, t1) = self.domain;
         t0 + (t1 - t0) * at
     }
 }
@@ -954,21 +1003,279 @@ where
     KnotVector::unit_segment(core::num::NonZeroUsize::MIN)
         .on_domain(t0, t1)
         .map_err(|e| domain_refusal(t0, t1, &e))?;
-    let read = Read { carrier, span };
+    let (degree, enter) = (chain_degree(carrier), entry_fraction(carrier, domain));
+    let chain = chain(carrier, params, domain);
+    let middle = (geom::mid_param(mid(params.0), mid(params.1)) - t0) / (t1 - t0);
+    let middle = middle.clamp(0.0, 1.0);
+    let Some(boxed) = Boxed::of(carrier, params, wall, t0 + (t1 - t0) * enter) else {
+        let read = Read {
+            station: &|at| station_on(carrier, span, at),
+            domain,
+            degree,
+            chain,
+            enter,
+        };
+        return Ok((searched(&read, wall, middle, band)?, domain));
+    };
+    let read = Read {
+        station: &|at| boxed.middle(at),
+        domain,
+        degree,
+        chain,
+        enter,
+    };
+    match aside(|| searched(&read, &boxed.flat, middle, band)) {
+        Ok(image) => Ok((image, domain)),
+        Err(refusal) => Err(boxed.refusal(refusal, band)),
+    }
+}
+
+/// The image on the unit interval of the carrier `read` on `wall`: on the
+/// wall's rectangle, and in its cover where the path passes a seam.
+// bounds: edge-lane — PR 6532 and PR 7032 under the M7-8 / C2 precedent, retroactive Ev review: a
+// helper of carrier_image's one body, at its bound; decides nothing
+fn searched<T>(
+    read: &Read<'_, T>,
+    wall: &NurbsSurface<T>,
+    middle: f64,
+    band: Band,
+) -> Result<NurbsCurve2<f64>, ImageRefusal>
+where
+    T: Decide + Bounds + geom_core::CertifiedEnclosure,
+{
     let refused = |halt| match halt {
         Halt::Refused(refusal) => refusal,
         // In the cover no seam is a side, so no path halts at one.
         Halt::Seam => unreachable!("a path in the cover passes its wall's seams"),
     };
-    match build(carrier, params, &read, &Wall::on_rectangle(wall), band) {
-        Ok(image) => Ok((image, domain)),
+    match build(read, &Wall::on_rectangle(wall), band) {
+        Ok(image) => Ok(image),
         Err(Halt::Seam) => {
             let cover = Wall::in_cover(wall, band);
-            let image = build(carrier, params, &read, &cover, band).map_err(refused)?;
-            let middle = (geom::mid_param(mid(params.0), mid(params.1)) - t0) / (t1 - t0);
-            Ok((placed(&image, &cover, middle.clamp(0.0, 1.0)), domain))
+            let image = build(read, &cover, band).map_err(refused)?;
+            Ok(placed(&image, &cover, middle))
         }
         Err(halt) => Err(refused(halt)),
+    }
+}
+
+/// The answer of a search that places an image over a box, without what it
+/// read: a foot at the box's middles is a verdict about a carrier and a wall
+/// that no member need have, so it speaks for none, whatever the search or
+/// the image's certificate comes to. (A member's own feet stand where it
+/// refuses, since that refusal rests on them.)
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped (ledger row F100): what a search over a box read to place an image, which no answer rests on"
+)]
+fn dropped<R>(search: geom_core::k_stats::Sealed<R>) -> R {
+    search.dropped_under("F100")
+}
+
+/// `search`, run at a box's middles and [`dropped`].
+fn aside<R>(search: impl FnOnce() -> R) -> R {
+    dropped(geom_core::k_stats::sealed(search))
+}
+
+/// **A carrier and its wall over a box of width**, and the middles the image
+/// is searched for at (module docs, "Over a box").
+struct Boxed {
+    carrier: Curve3<Interval>,
+    params: (Interval, Interval),
+    wall: NurbsSurface<Interval>,
+    /// The spline carrier's net and the wall's, at their brackets' middles.
+    net: Option<Curve3<f64>>,
+    flat: NurbsSurface<f64>,
+    /// The parameter the path is entered at.
+    enter: f64,
+}
+
+impl Boxed {
+    /// The two as brackets, where one of their numbers is wider than
+    /// rounding leaves a member's ([`RESOLUTION_ULPS`]); `None` at a point
+    /// scalar, and where none is.
+    ///
+    /// Which of the two searches runs is the route, and no answer rests on
+    /// it: the image is judged by its certificate either way.
+    // bounds: edge-lane — PR 6532 and PR 7032 under the M7-8 / C2 precedent, retroactive Ev review: the
+    // width of the box an image is searched for over, at carrier_image's bound; picks where the search
+    // reads and decides nothing
+    fn of<T>(
+        carrier: &Curve3<T>,
+        params: (T, T),
+        wall: &NurbsSurface<T>,
+        enter: f64,
+    ) -> Option<Self>
+    where
+        T: Decide + Bounds + geom_core::CertifiedEnclosure,
+    {
+        if T::WITNESS == geom_core::Witness::Inexact {
+            return None;
+        }
+        let ends = (params.0.bracket_read(), params.1.bracket_read());
+        let (carrier, wall) = (carrier.read_brackets(), wall.read_brackets());
+        let wide = |numbers: Vec<Interval>| {
+            let ends = || numbers.iter().filter_map(|x| x.ends());
+            let most = ends().map(|e| e.mag()).fold(0.0, f64::max);
+            ends().any(|e| e.hi() - e.lo() > RESOLUTION_ULPS * f64::EPSILON * most)
+        };
+        if !(wide(numbers(&carrier)) || wide(numbers(&wall)) || wide(vec![ends.0, ends.1])) {
+            return None;
+        }
+        let net = match &carrier {
+            Curve3::Nurbs(net) => Some(Curve3::Nurbs(net.bracket_middles())),
+            _ => None,
+        };
+        let flat = wall.bracket_middles();
+        Some(Self {
+            carrier,
+            params: ends,
+            wall,
+            net,
+            flat,
+            enter,
+        })
+    }
+
+    /// The carrier's point over the box.
+    fn point(&self, at: Station) -> Point3<Interval> {
+        let span = crate::carrier_net::carrier_span(&self.carrier, self.params);
+        station_on(&self.carrier, span, at)
+    }
+
+    /// The carrier's point at the box's middles: a spline's off its net's, and
+    /// the middle of any other's point, whose direction has none.
+    fn middle(&self, at: Station) -> Point3<f64> {
+        match &self.net {
+            Some(net) => {
+                let span = crate::carrier_net::carrier_span(net, (0.0, 1.0));
+                station_on(net, span, at)
+            }
+            None => {
+                let p = self.point(at);
+                Point3::new(mid(p.x), mid(p.y), mid(p.z))
+            }
+        }
+    }
+
+    /// **What a refusal read at the middles says of the box**: where the
+    /// search stopped is read once over the box, and the refusal stands where
+    /// it is decided there. Otherwise it is open whether the carrier has an
+    /// image ([`ImageRefusal::Foot`]), and a narrower box may have one.
+    fn refusal(&self, refusal: ImageRefusal, band: Band) -> ImageRefusal {
+        #[cfg(test)]
+        if crate::pcurve_cache::mutants::middles_refuse_the_box() {
+            return refusal;
+        }
+        let station = |t| {
+            let (t0, t1) = crate::carrier_net::carrier_span(&self.carrier, self.params).domain;
+            if t == t0 {
+                Station::Start
+            } else if t == t1 {
+                Station::Stop
+            } else {
+                Station::At(t)
+            }
+        };
+        let decided = match &refusal {
+            // The chain's own domain is the carrier's, read over the box.
+            ImageRefusal::CarrierDomain(_) => return refusal,
+            ImageRefusal::OffWall { t, .. } => self.off(*t, station(*t), band),
+            ImageRefusal::AmbiguousBranch { t, .. } => self.branches(*t, station(*t), band),
+            ImageRefusal::Foot { .. }
+            | ImageRefusal::Fit
+            | ImageRefusal::Miss(_)
+            | ImageRefusal::Spent(_) => None,
+        };
+        let at = match refusal {
+            ImageRefusal::OffWall { t, .. }
+            | ImageRefusal::AmbiguousBranch { t, .. }
+            | ImageRefusal::Foot { t, .. } => t,
+            _ => self.enter,
+        };
+        decided.unwrap_or(ImageRefusal::Foot {
+            t: at,
+            node: 0,
+            last_distance: f64::NAN,
+        })
+    }
+
+    /// The carrier off the wall at `t`, at every member: no point of the wall
+    /// over the box is within the band's far edge of the carrier's there, by
+    /// the inversion, which discards a cell of the wall only by its hull.
+    ///
+    /// It is asked only where the foot nearest at the middles is that far at
+    /// every member too. Where it is not, some member may stand on it, and a
+    /// box wide beside the band would have the inversion keep every cell.
+    ///
+    /// What the inversion read stands on the record where the refusal does.
+    fn off(&self, t: f64, at: Station, band: Band) -> Option<ImageRefusal> {
+        let p = self.point(at);
+        let nearest = self.flat.project(self.middle(at)).best?;
+        let [least, _] = self.reach(&nearest, p)?;
+        if least <= band.escalate() {
+            return None;
+        }
+        let near = geom_core::k_stats::sealed(|| {
+            self.wall
+                .invert_within(p, band.escalate(), wall_foot(band, WallFoot::Image))
+        });
+        let none = |found: &geom::SurfaceInversion<Interval>| {
+            found.feet.is_empty() && found.unsettled.is_empty()
+        };
+        if !near.look().as_ref().is_ok_and(none) {
+            let _ = dropped(near);
+            return None;
+        }
+        let _ = near.splice();
+        crate::ssi::certify::off_wall(nearest.distance, band).map(|limb| ImageRefusal::OffWall {
+            t,
+            read: Box::new(limb),
+            distance: nearest.distance,
+            all: vec![t],
+            every_sheet: true,
+        })
+    }
+
+    /// Two sheets of the wall by the carrier at `t`, at every member: two of
+    /// the feet at the middles, each within the band's far edge of the
+    /// carrier over the box, and farther apart there than the band's zero.
+    fn branches(&self, t: f64, at: Station, band: Band) -> Option<ImageRefusal> {
+        let p = self.point(at);
+        let found = aside(|| {
+            self.flat.invert_within(
+                self.middle(at),
+                band.escalate(),
+                wall_foot(band, WallFoot::Image),
+            )
+        })
+        .ok()?;
+        let feet: Vec<_> = found
+            .feet
+            .iter()
+            .filter(|foot| {
+                self.reach(foot, p)
+                    .is_some_and(|[_, most]| most <= band.escalate())
+            })
+            .map(|foot| self.wall.eval_at(foot.u, foot.v))
+            .collect();
+        let apart = feet
+            .iter()
+            .enumerate()
+            .flat_map(|(i, a)| feet[..i].iter().map(move |b| (*a - *b).norm()))
+            .filter_map(|d| d.ends())
+            .max_by(|a, b| a.lo().total_cmp(&b.lo()))?;
+        (apart.lo() > band.zero()).then(|| ImageRefusal::AmbiguousBranch {
+            t,
+            apart: 0.5 * (apart.lo() + apart.hi()),
+        })
+    }
+
+    /// The least and the most that the wall's point at the middles' `foot`
+    /// stands from `p` over the box.
+    fn reach(&self, foot: &geom::SurfaceProjection<f64>, p: Point3<Interval>) -> Option<[f64; 2]> {
+        let far = (self.wall.eval_at(foot.u, foot.v) - p).norm().ends()?;
+        Some([far.lo(), far.hi()])
     }
 }
 
@@ -1011,23 +1318,16 @@ impl From<ImageRefusal> for Halt {
 /// The image on the unit interval, on the wall as `wall` reads it.
 // bounds: edge-lane — PR 6532 and PR 7032 under the M7-8 / C2 precedent, retroactive Ev review:
 // carrier_image's one body, at its bound; reads middles and decides nothing
-fn build<T>(
-    carrier: &Curve3<T>,
-    params: (T, T),
-    read: &Read<'_, T>,
-    wall: &Wall<'_, T>,
-    band: Band,
-) -> Result<NurbsCurve2<f64>, Halt>
+fn build<T>(read: &Read<'_, T>, wall: &Wall<'_, T>, band: Band) -> Result<NurbsCurve2<f64>, Halt>
 where
     T: Decide + Bounds + geom_core::CertifiedEnclosure,
 {
-    let domain = read.span.domain;
-    let (t0, t1) = domain;
-    let degree = chain_degree(carrier);
-    let spans = chain(carrier, params, domain).ok_or(ImageRefusal::Fit)?;
+    let (t0, t1) = read.domain;
+    let degree = read.degree;
+    let spans = read.chain.clone().ok_or(ImageRefusal::Fit)?;
     let tol = IMAGE_MISS * band.zero();
     let lines = knot_lines(wall.net, degree);
-    let enter = entry_fraction(carrier, domain);
+    let enter = read.enter;
     // The path's entry: the wall's one point within the band of the
     // carrier at its own middle, read once the span has passed the
     // domain door below.

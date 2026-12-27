@@ -4047,6 +4047,13 @@ Notes (verified honest, kept for the design conversation):
   that holds goes too. Where the certificate or the search refuses, or a
   caller asks for no certificate, every foot stands.
 
+  Over a box of width (`Boxed`) the feet are read at the middles of the box's
+  numbers, which are no member, so none stands in any ending. A search that
+  finds no image there refuses the box only on what is read over the box at
+  the place where it stopped (`Boxed::refusal`); that reading stands where it
+  decides, and is dropped where it is open, since the answer is then that the
+  path was not followed.
+
   **Carried as `k_stats::Sealed::dropped_under("F100")`**; the feet's K
   samples go with it. Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does
   not move.
