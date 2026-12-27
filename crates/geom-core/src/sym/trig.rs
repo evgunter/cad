@@ -294,8 +294,8 @@ fn read_argument(arg: &Form, sess: &Session) -> Option<Multiple> {
     Some(Multiple { k, m, of })
 }
 
-/// **`sin`/`cos` at an exact half-multiple of π** — the third fold of
-/// rule D: an argument form that is exactly `(k/2) · π`, `k` an
+/// **`sin`/`cos` at an exact half-multiple of π**, by rule D:
+/// an argument form that is exactly `(k/2) · π`, `k` an
 /// integer, has `cos = 1, 0, −1, 0` and `sin = 0, 1, 0, −1` by `k mod
 /// 4`. The value of a function at a known constant, read off the form
 /// (π is the form's own indeterminate, [`INDET_PI`]); no value is

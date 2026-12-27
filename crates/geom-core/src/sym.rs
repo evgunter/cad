@@ -1668,8 +1668,9 @@ pub struct SymRules {
     /// Unconditional: no value is read, and a zero reached through it
     /// is a theorem. So do `atan2(0, N)`, zero for an `N` non-negative by its
     /// form, and `sin`/`cos` at a half-multiple of π. The folds of `asin` and
-    /// of `atan2`'s own angle are [`Self::root_angles`]. Needs `early`; the `sqrt` atoms it mints are rule A's shape, so it
-    /// pays off with `early_ab`.
+    /// of `atan2`'s own angle are [`Self::root_angles`]. Needs `early`; the
+    /// `sqrt` atoms it mints are rule A's shape, so it pays off with
+    /// `early_ab`.
     pub trig_of_atan: bool,
     /// **D's folds of the angle a circle's root stands at** ([`trig`]): `sin`
     /// and `cos` of `q · asin(X)` over `sqrt(1 − X²)`, and of an integer multiple
@@ -9642,7 +9643,7 @@ mod tests {
         assert_eq!(proven, (Ok(Sign::Zero), 1));
     }
 
-    /// **Rule D's third fold: `sin`/`cos` at an exact half-multiple of
+    /// **Rule D's fold of `sin`/`cos` at an exact half-multiple of
     /// π** — `cos π = −1`, `sin π = 0`, `cos(π/2) = 0`, `sin(3π/2) =
     /// −1`, `cos(2π) = 1` decide as theorems. So does `cos(π/3) = 1/2`,
     /// by the fold of a rational multiple of π whose value is rational
