@@ -272,7 +272,10 @@ on which way the loop is walked
   reading asks the same margin and decides by it alike. A box that answers clear
   does so for every member, of two lines or circular arcs
   (`validate::judge_pair`). An undecided reading
-  that an arc's pair answers past stays beside the answer.
+  that an arc's pair answers past stays beside the answer. **With an ellipse
+  arc among the two, a pair is a search's candidate** (`meeting::Regions`):
+  two whose boxes stand apart by more than the escalation are clear unasked,
+  and the record names only the pairs not found clear.
 - **A loop's orientation is the sign of its area**, held against no
   tolerance (DESIGN `[tolerance.margins]`). How thin a loop may be is the
   simplicity pass's question, and a loop that passes it is real however
