@@ -3709,6 +3709,35 @@ fn cones_through_one_apex_too_near_coaxial_to_pair_are_r_tan_by_their_axes() {
     }
 }
 
+/// **Two walls decided one surface stand, and two that lie in band of one
+/// surface are left open.** A cap of a ball beside itself, and beside itself
+/// moved by less than the band: the certificate refuses both pairs, and the
+/// first alone on a definite answer. Red with every refusal read unread, and
+/// with every tangency taken for the answer.
+#[test]
+fn a_pair_on_one_surface_stands_and_one_in_band_of_it_is_open() {
+    use geom_core::k_stats::Bracket;
+    let (body, face) = crate::test_support_fixtures::sphere_cap(0.3, Tol::witness());
+    let at = body.faces().position(|(f, _)| f == face).unwrap();
+    let place = u32::try_from(at).unwrap();
+    for (off, want) in [(0.0, true), (in_sliver(), false)] {
+        let by = geom_core::Affine3::translation(v(off, 0.0, 0.0));
+        let by = geom_core::test_support::rigid(&by, Tol::witness());
+        let moved = crate::transform::transform_rigid(&body, &by).unwrap();
+        let bracket = Bracket::open();
+        let verdicts = scan(&body, face, &moved);
+        let log = bracket.finish();
+        assert!(verdicts.iter().any(Result::is_err), "{off:e}: it refuses");
+        let reads: Vec<_> = (log.marks.iter())
+            .filter(|m| m.site.name == "bool_walk_pairs")
+            .filter_map(|m| m.candidate())
+            .filter(|&(_, pair)| pair == [place, place])
+            .map(|(read, _)| read.answered())
+            .collect();
+        assert_eq!(reads, [want], "{off:e}");
+    }
+}
+
 /// **A pair that the certificate refuses rests on the separating test in front
 /// of it, which stands first** (`ops::walk_pairs`): a unit wall, and a brick
 /// beside it whose near side is in the band's gap off the wall's nearest
