@@ -13,11 +13,11 @@ Filed by the tangent-circle-clear lane (`sectcone/tangent-circle-clear`), beside
 
 ## What
 
-The value's arms now list a tangent circle, and keep its tangency, only where the operation's region is not decided clear of it, so the guard reads a pair the section table holds apart past the region (`ops::pair_verdict` over the held section). A pair the table does not hold (a sweep-only door's) is read by `crates/topo/src/boolean/section_cert.rs` `classify_known` (~910), which reads three of these poses on classifiers of its own that take no region (lines as of main `ffac6a6fd9`, unmoved at main `dff6e10e16`):
+The value's arms now list a tangent circle, and keep its tangency, only where the operation's region is not decided clear of it, so the guard reads a pair the section table holds apart past the region (`ops::pair_verdict` over the held section). A pair the table does not hold (a sweep-only door's) is read by `crates/topo/src/boolean/section_cert.rs` `classify_known` (~910), which reads three of these poses on classifiers of its own that take no region (lines as of main `5e4db1abc3` with PR 10843 merged):
 
-- a sphere on a cone's axis: `cone_pair` (~1240, routed at ~939), ahead of the value's arm (~943);
-- a torus on a cone's axis: `cone_torus`'s coaxial closed form (~1085; the apart pose is read on the value);
-- a plane on a torus's cap: `torus_pair` (~1041, routed at ~932).
+- a sphere on a cone's axis: `cone_pair` (~1219, routed at ~939), ahead of the value's arm (~941);
+- a torus on a cone's axis: `cone_torus`'s coaxial closed form (~1075; the apart pose is read on the value);
+- a plane on a torus's cap: `torus_pair` (~1031, routed at ~931).
 
 Measured on the lane's poses (the guard row `section_cert_tangent_circle_clear_rows`, identity frame, both orders, a region of radius 2 whose centre stands 4 out from the circle): each reads R-tan where the region is clear of the circle, `SectionCertRead::ConeSphereGenerator`, `SectionCertRead::TorusConeOpening` and `PlaneTorusRead::NearTube` respectively.
 
