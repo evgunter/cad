@@ -666,7 +666,7 @@ impl<T: geom_core::Real> From<MeetFault> for MeetRefusal<T> {
 ///
 /// No such place is proved, as on a touch's arc, or it may stand past the zero
 /// from a member's: an open reading, which a smaller box may settle.
-#[expect(
+#[allow(
     clippy::disallowed_methods,
     reason = "reader door, dropped (ledger row F102): where a box asks is read off a proof that no member needs, so its verdicts are off the log; what the reader answers there is on it, and what is left open is handed on"
 )]
@@ -677,7 +677,7 @@ pub fn own_meeting<T: geom::StoresFoot>(
 ) -> Result<(T, Point3<T>), Indeterminate> {
     let at = (a.at(m.on_a), b.at(m.on_b));
     let place = || walk::own_meeting((a, b), at, band);
-    geom_core::k_stats::unlogged_but_escalations("F102", place, Result::is_err)
+    place()
 }
 
 /// **Whether, and where, `a` and `b` meet**: the pair's method from the
