@@ -1092,22 +1092,17 @@ impl<T: Decide> Curve3<T> {
     /// whose foot is an expression of the point. A circle's is one but where
     /// the box holds a point of the circle's axis, and there the foot is a
     /// place chosen for all of them ([`Nearest::Every`]). Any other kind's is
-    /// searched from the box's middle and admitted as one number. Matched
-    /// exhaustively, so a new kind decides here.
+    /// searched from the box's middle and admitted as one number.
     pub fn foot_holds_its_members(&self) -> bool {
-        match self {
-            Self::Line(_) => true,
-            Self::Circle(_)
-            | Self::Ellipse(_)
-            | Self::Spiric { .. }
-            | Self::Nurbs(_)
-            | Self::Periodic(_) => false,
+        match self.closed_form() {
+            Some(ClosedForm::Line(_)) => true,
+            Some(ClosedForm::Circle(_)) | None => false,
         }
     }
 
     /// **The kinds whose foot is their nearest point, found in closed
-    /// form** (a line, a circle): the one list [`Self::foot_is_nearest`]
-    /// and [`Self::distance_within`] read, matched exhaustively so a new
+    /// form** (a line, a circle): the one list [`Self::foot_is_nearest`],
+    /// [`Self::foot_holds_its_members`] and [`Self::distance_within`] read, matched exhaustively so a new
     /// kind decides here.
     fn closed_form(&self) -> Option<ClosedForm<'_, T>> {
         match self {
