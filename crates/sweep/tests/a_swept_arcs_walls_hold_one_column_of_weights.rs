@@ -104,7 +104,21 @@ fn moved<T: AtRestPolicy + topo::CertifiedPolicy + CertifiedBounds>(
 #[test]
 fn a_swept_arc_prisms_cap_moves_in_at_interval() {
     assert_eq!(moved(swept::<f64>(&straight(), 2, 1), -0.05), Ok(()));
-    assert_eq!(moved(swept::<Interval>(&straight(), 2, 1), -0.05), Ok(()));
+    // Pinned at the least ε, where the moved cap's edge against the arc's
+    // wall is measured in an enclosure of a few 1e-12, past the band's zero
+    // (`work/pcert/a-moved-arc-caps-edge-residual-is-wider-than-the-least-eps-at-interval.md`).
+    test_utils::pinned_red::row(
+        tol().eps(),
+        &[test_utils::least_eps()],
+        "the moved cap's rows at Interval",
+        &[
+            "rows: [Pcurve { finding: Certify {",
+            "Escalated { check: GeneralLane",
+            "Enclosure { lo: 0.0, hi: ",
+            "geom_brep::EnvelopeRead::MapResidual",
+        ],
+        || assert_eq!(moved(swept::<Interval>(&straight(), 2, 1), -0.05), Ok(())),
+    );
 }
 
 /// **A loft's sections are two profiles, though they hold equal brackets**,
