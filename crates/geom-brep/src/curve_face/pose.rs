@@ -41,7 +41,7 @@ use geom_core::k_stats::{
     self, Answer, Answered, AttemptEnd, Says, decide, decide_nonzero, straddle,
 };
 use geom_core::{
-    Band, Decide, Indeterminate, Margin, MarginDiag, NonzeroSign, Point3, Real, Rounded, Sign,
+    Band, Decide, Indeterminate, Margin, MarginDiag, NonzeroSign, Point3, Real, Rounded, Sign, Vec3,
 };
 
 use super::carrier_distance::Run;
@@ -1389,7 +1389,7 @@ fn spline_composite<T: Decide>(
 geom_core::decisions! {
     /// Whether a spline's span lies in a plane, read off its cover
     /// ([`lies_in_plane`]).
-    enum SplinePlaneRead {
+    pub(super) enum SplinePlaneRead {
         /// The question.
         InPlane,
         /// Its one reading: the cover's farthest support stands off the
@@ -1398,21 +1398,29 @@ geom_core::decisions! {
     }
 }
 
-/// The answer of [`lies_in_plane`]'s question, the one it has.
+/// The answer of [`lies_in_plane`]'s question: where the cover stands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct InPlane;
+enum CoverStands {
+    /// Within the band's zero of the plane, all of it.
+    InPlane,
+    /// Past the band off it, somewhere. It says nothing of the curve.
+    Off,
+}
 
-impl Answer for InPlane {
+impl Answer for CoverStands {
     fn says(self) -> Says {
         Says {
-            sign: Sign::Zero,
+            sign: match self {
+                Self::InPlane => Sign::Zero,
+                Self::Off => Sign::Positive,
+            },
             beside: [None, None],
         }
     }
 
-    /// The margin it was decided by.
+    /// The margin the cover lies in the plane by.
     fn carries(self) -> bool {
-        true
+        self == Self::InPlane
     }
 }
 
@@ -1424,7 +1432,10 @@ impl Answer for InPlane {
 /// so none stands off the plane by more than the cover's farthest support
 /// does. The converse does not hold (a net may stand off a plane its curve
 /// comes near), so a cover that is not decided within the band's zero
-/// claims nothing, and refuses nothing of its own.
+/// claims nothing, and refuses nothing of its own. One decided off the plane
+/// is an answer of the cover at every member of a box, so the record holds it
+/// as one: a question left without an answer there would be one that every
+/// spline across a plane leaves.
 fn lies_in_plane<T: Decide>(
     span: &Span<'_, T>,
     (origin, n): (Point3<T>, geom_core::Vec3<T>),
@@ -1442,10 +1453,10 @@ fn lies_in_plane<T: Decide>(
         || {
             let read = k_stats::decide_reported(SplinePlaneRead::Cover, Margin::of(farthest), band)
                 .map_err(|e| AttemptEnd::Undecided(e.erased()))?;
-            match read.sign {
-                Sign::Zero => Ok(Answered::with(InPlane, read.margin)),
-                Sign::Positive | Sign::Negative => Err(AttemptEnd::Unread),
-            }
+            Ok::<_, AttemptEnd>(match read.sign {
+                Sign::Zero => Answered::with(CoverStands::InPlane, read.margin),
+                Sign::Positive | Sign::Negative => Answered::bare(CoverStands::Off),
+            })
         },
         |&ending| ending,
     )
@@ -2206,17 +2217,20 @@ fn line_sphere<T: ScalarLanes>(
     surface: &geom::Surface<T>,
     band: Band,
 ) -> Result<Pose<T>, Refused<T>> {
-    line_sphere_read(line, sphere, band).pose(span, on, surface, band)
+    let (center, radius) = sphere;
+    line_sphere_read((line.origin - center, line.dir.get()), radius, band)
+        .pose(span, on, surface, band)
 }
 
-/// [`line_sphere`]'s span-free half.
+/// [`line_sphere`]'s span-free half, the line stated from the sphere's
+/// centre ([`super::line_quadric::sphere_quadratic`]).
 pub(super) fn line_sphere_read<T: Decide>(
-    line: geom::Line<T>,
-    (center, radius): (Point3<T>, T),
+    line: (Vec3<T>, Vec3<T>),
+    radius: T,
     band: Band,
 ) -> LineQuadric<T> {
-    let centred = super::line_quadric::sphere_quadratic(line, (center, radius));
-    discriminant(&centred, (line.dir.get().norm_squared(), radius), band)
+    let centred = super::line_quadric::sphere_quadratic(line, radius);
+    discriminant(&centred, (line.1.norm_squared(), radius), band)
 }
 
 /// **The wall's and the sphere's discriminant** (`EdgeFacePose::Disc`):
