@@ -280,7 +280,7 @@ Ran, all from `review/` and `crates/geom-brep/examples/k6.rs`, `k6dual.rs`:
   README's definition), itself checked on 12 caps of the author's table.
 - The old head's `props` on the same machine for M1 and m1, and `f64` on a
   `Surface::Sphere` for m1 and M2.
-- 30 mutants behind a switch (`review/mutants.py`; 30 and 31 are the two causes
+- 30 mutants behind a switch (`review/mutants.py` 1 to 22, `review/mutants.patch` 1 to 30; 31, a one-line edit, and 30 are the two causes
   above), against the 29 spheroid rows of `geom-brep` and the unit rows of
   `spheroid`, in release.
 - The new head: 1600 near misses, 900 for its metres, about 1200 tangent
