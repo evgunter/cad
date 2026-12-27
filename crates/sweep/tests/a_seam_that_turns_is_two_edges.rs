@@ -502,42 +502,50 @@ fn a_body_with_a_turned_seam_is_cut_and_measured() {
     );
 }
 
-/// **A cut through a turned seam is undone by a union**, and the turns stay
-/// vertices: a crease ends at each, so what lies on both sides of it is two
-/// edges though one iso curve carries both.
+/// **A cut across a turned seam is undone by a union**, and the turns stay
+/// vertices: the pieces of one iso curve on the two sides of a turn are two
+/// edges, though the walls touch where they meet. A straight-sided loft
+/// whose one corner goes from out to in, and the rectangle to the circle.
 #[test]
 fn a_body_with_a_turned_seam_is_cut_and_united() {
     let tol = Tol::witness();
     let far = 60.0;
-    let brick = |x: (f64, f64), y: (f64, f64), z: (f64, f64)| {
-        let b = topo::test_support::brick::<f64>(x, y, z, tol);
-        topo::test_support::finished("a brick", b, tol)
+    let kinked = |out: f64| {
+        let corners = [
+            (-1.0, -1.0),
+            (0.0, -1.0 - out),
+            (1.0, -1.0),
+            (1.0, 1.0),
+            (-1.0, 1.0),
+        ];
+        let corners = corners.map(|(x, y)| (Point2::new(x, y), 0.0));
+        vec![bulge_loop(corners.to_vec())]
     };
-    let built = |what: &str, r: Result<BooleanResult<f64>, topo::BooleanError>| match r {
-        Ok(BooleanResult::Body(b)) => b.body,
-        other => panic!("{what}: {other:?}"),
-    };
-    for phase in [-30.0, -20.0, -45.0, 10.0] {
-        let Ok(loft) = lofted(phase) else { println!("{phase} no loft"); continue };
-        let body = finished("turned", &loft);
-        let whole = volume_below(phase, 1.0);
-        let all = (-far, far);
-        for (name, tool) in [
-            ("over 9", brick(all, all, (9.0, far))),
-            ("over 5", brick(all, all, (5.0, far))),
-            ("over 9.7", brick(all, all, (9.7, far))),
-            ("x over 3", brick((3.0, far), all, all)),
-            ("a corner", brick((3.0, far), (2.0, far), (4.0, far))),
-            ("a corner's foot", brick((3.0, far), (2.0, far), (-far, 4.0))),
-        ] {
-            let what = format!("{phase}, {name}");
-            let (Ok(BooleanResult::Body(rest)), Ok(BooleanResult::Body(piece))) = (topo::subtract(&body, &tool, tol), topo::intersect(&body, &tool, tol)) else { println!("{what}: not cut"); continue };
-            for (a, b) in [(&rest.body, &piece.body), (&piece.body, &rest.body)] {
-                match topo::union(a, b, tol) {
-                    Ok(BooleanResult::Body(u)) => { let n = |b: &AtRestBody<f64>| (b.faces().count(), b.edges().count(), b.vertices().count()); println!("{what}: {:?} of {:?}", n(&u.body), n(&body)); holds(&what, &u.body, whole); }
-                    other => println!("{what}: {}", format!("{other:?}").chars().take(260).collect::<String>()),
-                }
-            }
+    let kink = loft_body::<f64>(
+        &[kinked(0.3), kinked(-0.3)],
+        &stacked_at(&[0.0, 2.0]),
+        &LoftMatch::InOrder,
+        1,
+        tol,
+    );
+    let count = |b: &AtRestBody<f64>| (b.faces().count(), b.edges().count(), b.vertices().count());
+    for (name, loft, cut, volume) in [
+        ("kinked", kink, 0.5, 8.0),
+        ("round", lofted(-30.0), 3.0, volume_below(-30.0, 1.0)),
+    ] {
+        let whole = finished(name, &loft.expect("it builds"));
+        let tool = topo::test_support::brick::<f64>((-far, far), (-far, far), (-far, cut), tol);
+        let tool = topo::test_support::finished("a brick", tool, tol);
+        let built = |r: Result<BooleanResult<f64>, topo::BooleanError>| match r {
+            Ok(BooleanResult::Body(b)) => b.body,
+            other => panic!("{name}: {other:?}"),
+        };
+        let above = built(topo::subtract(&whole, &tool, tol));
+        let below = built(topo::intersect(&whole, &tool, tol));
+        for (a, b) in [(&above, &below), (&below, &above)] {
+            let united = built(topo::union(a, b, tol));
+            assert_eq!(count(&united), count(&whole), "{name}");
+            holds(name, &united, volume);
         }
     }
 }
