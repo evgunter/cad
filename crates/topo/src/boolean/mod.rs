@@ -506,6 +506,10 @@ const QUESTIONS: &[(geom_core::Predicate, &str)] = &[
         "which side of a cut across its face a hole lies on",
     ),
     (
+        crate::rows::FateRead::RunStands.erased(),
+        "whether a point lies on an edge that two solids' shared face is divided along",
+    ),
+    (
         crate::chord_join::ChordJoinRead::RingSide.erased(),
         "which side of a section across its face a hole lies on",
     ),
@@ -1148,7 +1152,14 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::CornerStraddle
             | R::WedgeBend
             | R::WedgeBendStraddle => Coincide::Sectors.subject(),
-            R::RingSide => return None,
+            R::RunOn => {
+                "whether a corner lies on the line of an edge that a shared face is divided along"
+            }
+            R::OnePlace => "whether two corners that lie on one face are at one point",
+            R::RunEnd => {
+                "whether a corner lies short of the end of an edge that a shared face is divided along"
+            }
+            R::RingSide | R::RunStands => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -10401,11 +10412,15 @@ pub(crate) enum TangencyFailure {
     /// plane across a cylinder's axis): the pair is not glued, at any
     /// member of a box that decides it.
     NotTangent,
-    /// No reading says: no witness locus is built for the pair's kinds in
-    /// its pose, or the jet certificate does not reach it.
+    /// No reading says that the pair touches along no curve, and none gives the
+    /// curve: no witness locus is built for its kinds in its pose, the jet
+    /// certificate does not reach it, or the critical gap that would say closes,
+    /// is left undecided (its escalation on the record) or ran out of cells.
     Unsupported,
-    /// A refusal no reading of the pair settles: an in-band margin, an
-    /// unreadable face.
+    /// A refusal of the whole pair: a locus, a pose or a table in band where
+    /// both faces come to the touch, or an unreadable face. An undecided gap that
+    /// is asked only for whether the pair touches at all is
+    /// [`Self::Unsupported`].
     Refused(BooleanError),
     /// Along a rim, a junction the routing places outside what the zip
     /// builds (a cusp, or one it cannot place): the pair is not glued.
@@ -11005,16 +11020,16 @@ fn face_run<T: geom_brep::ScalarLanes>(
             Ok(geom_brep::FaceRun::of_support(cover, at, axis))
         }
         (RunSite::Circle(core), SurfaceKind::Cone) => {
-            let Some(frame) = surface.frame() else {
+            let Some(cone) = surface.cone() else {
                 return unread(RunUnread::NoFrame);
             };
-            if !along(frame.axis(), core.axis.dir.get()) {
+            if !along(cone.axis(), core.axis.dir.get()) {
                 return unread(RunUnread::AxisOff);
             }
             Ok(geom_brep::FaceRun::of_ruling_support(
                 cover,
                 core.axis.dir.get().normalize(),
-                at - frame.origin(),
+                at - cone.apex(),
                 at,
             ))
         }
@@ -11144,7 +11159,7 @@ fn crossed_at_rest<T: Real>(crossed: Option<geom_brep::Crossed>) -> RestTangent<
 
 /// [`tangent_pair_at_rest`] of a pair outside the witness lane's line:
 /// the circle a coaxial pair's pose reading certifies
-/// ([`coaxial_circle`]), over its whole turn, or no locus.
+/// ([`circle_of`]), over its whole turn, or no locus.
 fn coaxial_pair_at_rest<T: geom_brep::ScalarLanes>(
     (sa, sb): (&geom::Surface<T>, &geom::Surface<T>),
     faces: &FacesMeet<'_, T>,
@@ -11153,9 +11168,11 @@ fn coaxial_pair_at_rest<T: geom_brep::ScalarLanes>(
 ) -> Result<RestTangent<T>, crate::contact::ContactRefusal> {
     use crate::contact::ContactRefusal;
     let read =
-        coaxial_circle((sa, sb), reach, band).map_err(|_| ContactRefusal::NotCertifiable {
-            what: "a face-face record's coaxial tangency reads a locus that is not a circle",
-            reach: crate::contact::ContactReach::Unread,
+        circle_of(geom_brep::coaxial_tangent(sa, sb, reach.lever(), band)).map_err(|_| {
+            ContactRefusal::NotCertifiable {
+                what: "a face-face record's coaxial tangency reads a locus that is not a circle",
+                reach: crate::contact::ContactReach::Unread,
+            }
         })?;
     match read {
         Ok(geom_brep::CoaxialRead::Along((circle, ..))) => {
@@ -11611,43 +11628,39 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
 /// A coaxial tangency's circle, the margins that decided it and the
 /// radius its carriers part at across it
 /// ([`geom_brep::CoaxialTangent::parting`]), where the pose reading gives
-/// one, and otherwise whether it says that there is none ([`coaxial_circle`]).
+/// one, and otherwise whether it says that there is none ([`circle_of`]).
 type CoaxialCircle<T> = geom_brep::CoaxialRead<(geom::Circle<T>, MarginDiag, T)>;
 
-/// **The coaxial circle two faces' carriers are tangent along**
-/// ([`geom_brep::coaxial_tangent`], read across `reach`, the two faces'
-/// meet ([`tangent_extent`])),
-/// with the margins that decided it, or why there is none.
+/// **The coaxial circle two faces' carriers are tangent along**, with the
+/// margins that decided it, or why there is none: of `read`,
+/// [`geom_brep::tangent_curve`]'s or [`geom_brep::coaxial_tangent`]'s, across
+/// the two faces' meet ([`tangent_extent`]).
 ///
 /// # Errors
 ///
 /// The outer [`BooleanError::ClassificationInvariant`] where the pose
 /// reading's locus is not a circle; the inner
 /// [`geom_brep::SectionError`], the pose reading's refusal.
-pub(in crate::boolean) fn coaxial_circle<T: geom_brep::ScalarLanes>(
-    (sa, sb): (&geom::Surface<T>, &geom::Surface<T>),
-    reach: geom_brep::ExtentBall<T>,
-    band: Band,
+pub(in crate::boolean) fn circle_of<T: geom_brep::ScalarLanes>(
+    read: Result<geom_brep::CoaxialRead<geom_brep::CoaxialTangent<T>>, geom_brep::SectionError>,
 ) -> Result<Result<CoaxialCircle<T>, geom_brep::SectionError>, BooleanError> {
     use geom_brep::CoaxialRead;
-    Ok(
-        match geom_brep::coaxial_tangent(sa, sb, reach.lever(), band) {
-            Ok(CoaxialRead::Along(geom_brep::CoaxialTangent {
-                circle: geom::Curve3::Circle(circle),
-                margin,
-                parting,
-                ..
-            })) => Ok(CoaxialRead::Along((circle, margin, parting))),
-            Ok(CoaxialRead::Along(_)) => {
-                return Err(BooleanError::ClassificationInvariant {
-                    what: "a coaxial tangency's locus is not a circle",
-                });
-            }
-            Ok(CoaxialRead::NoCurve) => Ok(CoaxialRead::NoCurve),
-            Ok(CoaxialRead::Unread) => Ok(CoaxialRead::Unread),
-            Err(e) => Err(e),
-        },
-    )
+    Ok(match read {
+        Ok(CoaxialRead::Along(geom_brep::CoaxialTangent {
+            circle: geom::Curve3::Circle(circle),
+            margin,
+            parting,
+            ..
+        })) => Ok(CoaxialRead::Along((circle, margin, parting))),
+        Ok(CoaxialRead::Along(_)) => {
+            return Err(BooleanError::ClassificationInvariant {
+                what: "a coaxial tangency's locus is not a circle",
+            });
+        }
+        Ok(CoaxialRead::NoCurve) => Ok(CoaxialRead::NoCurve),
+        Ok(CoaxialRead::Unread) => Ok(CoaxialRead::Unread),
+        Err(e) => Err(e),
+    })
 }
 
 /// **Whether both faces come to a parallel their carriers would touch
@@ -11694,7 +11707,8 @@ fn second_order_strip<T: geom_core::Real>(parting: T, band: Band) -> T {
     two * (two * parting * m).sqrt() + m
 }
 
-/// [`coaxial_circle`] as the glue door reads it, of the two faces whose
+/// **The circle that the glue door reads of two carriers, or that they touch
+/// along no curve** ([`geom_brep::tangent_curve`]), of the two faces whose
 /// covers are `shared`: a row in band is a coincidence in band, and any
 /// other refusal of the pose reading a limit. The reading is of two whole
 /// carriers, so in band it refuses only where both faces come to where
@@ -11716,7 +11730,10 @@ fn coaxial_circle_typed<T: geom_brep::ScalarLanes>(
     read: DeclarationRead,
     band: Band,
 ) -> Result<CoaxialCircle<T>, BooleanError> {
-    let pose = geom_core::k_stats::sealed(|| coaxial_circle(carriers, reach, band));
+    let pose = geom_core::k_stats::sealed(|| {
+        let (a, b) = carriers;
+        circle_of(geom_brep::tangent_curve(a, b, reach.lever(), band))
+    });
     let undecided = matches!(pose.look(), Ok(Err(geom_brep::SectionError::Escalated(_))));
     if undecided && !both_reach_a_touch(shared, carriers, band) {
         let _in_band = pose.superseded();
@@ -11854,7 +11871,7 @@ pub fn rim_door<T: crate::props::AtRestPolicy>(
 ///
 /// # Errors
 ///
-/// The pose reading's broken invariant ([`coaxial_circle`]).
+/// The pose reading's broken invariant ([`circle_of`]).
 fn junction_of<T: crate::props::AtRestPolicy>(
     a: &Body<T>,
     b: &Body<T>,
@@ -11914,7 +11931,7 @@ fn junction_of<T: crate::props::AtRestPolicy>(
 ///
 /// # Errors
 ///
-/// The pose reading's broken invariant ([`coaxial_circle`]).
+/// The pose reading's broken invariant ([`circle_of`]).
 fn meet_at_the_rim_alone<T: geom_brep::ScalarLanes>(
     (a, b): (&geom::Surface<T>, &geom::Surface<T>),
     meet: geom_brep::ExtentBall<T>,
@@ -11925,7 +11942,7 @@ fn meet_at_the_rim_alone<T: geom_brep::ScalarLanes>(
         return Ok(true);
     }
     Ok(matches!(
-        coaxial_circle((a, b), meet, band)?,
+        circle_of(geom_brep::coaxial_tangent(a, b, meet.lever(), band))?,
         Ok(geom_brep::CoaxialRead::Along(_))
     ))
 }

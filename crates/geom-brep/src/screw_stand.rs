@@ -99,7 +99,7 @@ pub fn screw_stand<T: Decide>(
     Some(match other {
         Surface::Plane { frame } => stand.plane(frame),
         Surface::Cylinder { frame, radius } => stand.cylinder(frame, radius.get()),
-        Surface::Cone { .. }
+        Surface::Cone(_)
         | Surface::Sphere { .. }
         | Surface::Spheroid { .. }
         | Surface::Torus { .. }
