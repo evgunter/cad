@@ -20611,6 +20611,75 @@ mod tests {
         assert_eq!(census_finding_solids(&body, &alone), None);
     }
 
+    /// **An unrecorded touch is placed by its two cells, whatever the census
+    /// decided of it** ([`census_finding_solids`]): two solids' by both, and
+    /// one solid's by that solid twice. Red where it is placed by the row that
+    /// would record it ([`census_contact_row`]), which a touch without a margin
+    /// and a crossing on no decided side have none of: a reader would then take
+    /// a touch between two solids for one of no solid.
+    fn is_placed_by_its_cells(contact: impl Fn([crate::SolidKey; 2], &Body<f64>) -> CensusContact) {
+        let (body, _) = near_flush_seat();
+        let solids: Vec<_> = body.solids().map(|(s, _)| s).collect();
+        let [base, block] = solids[..] else {
+            panic!("two solids")
+        };
+        for of in [[base, block], [base, base]] {
+            let finding = ValidationError::UnrecordedContact {
+                contact: contact(of, &body),
+                witness: String::new(),
+                margin: None,
+            };
+            assert_eq!(
+                census_finding_solids(&body, &finding),
+                Some((of[0], of[1])),
+                "{finding:?}"
+            );
+        }
+    }
+
+    /// The first and the last face of each solid.
+    fn two_faces(body: &Body<f64>, [x, y]: [crate::SolidKey; 2]) -> [FaceKey; 2] {
+        let faces = |solid| body.faces_of_solid(solid).unwrap();
+        [faces(x)[0], *faces(y).last().unwrap()]
+    }
+
+    /// An edge of the first and of the last face of each solid.
+    fn two_edges(body: &Body<f64>, of: [crate::SolidKey; 2]) -> [EdgeKey; 2] {
+        two_faces(body, of).map(|f| body.proven_face(f).edges().into_iter().next().unwrap().edge)
+    }
+
+    /// As [`is_placed_by_its_cells`] says.
+    #[test]
+    fn a_curved_patch_is_placed_by_its_two_faces() {
+        is_placed_by_its_cells(|of, body| {
+            let [a, b] = two_faces(body, of);
+            let class = crate::contact::GlueClass::Rest;
+            let pair = crate::contact::ContactPair { a, b, class };
+            CensusContact::ConformalPatch {
+                finding: crate::contact::ContactFinding { pair },
+            }
+        });
+    }
+
+    /// As [`is_placed_by_its_cells`] says.
+    #[test]
+    fn an_overlap_with_no_margin_is_placed_by_its_edge_and_its_face() {
+        is_placed_by_its_cells(|of, body| CensusContact::EdgeFaceOverlap {
+            edge: two_edges(body, of)[0],
+            face: two_faces(body, of)[1],
+        });
+    }
+
+    /// As [`is_placed_by_its_cells`] says.
+    #[test]
+    fn a_crossing_on_no_decided_side_is_placed_by_its_two_edges() {
+        is_placed_by_its_cells(|of, body| {
+            let [a, b] = two_edges(body, of);
+            let side = Some(CrossingSideVerdict::Undecided);
+            CensusContact::EdgeEdgeCross { a, b, side }
+        });
+    }
+
     /// **An unread pair answers for its cells' escalations, never for a
     /// decided finding** (`Declared::absorb`). A lane of the pair's own
     /// cells that finds a pierce and an escalation reports the pierce,
