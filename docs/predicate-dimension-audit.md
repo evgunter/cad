@@ -1028,7 +1028,7 @@ which is what actually moves the number.
 | draft.rs (`turned`) | DraftRead::WallClearOfNeutral | the sine from the drafted wall to the neutral plane, signed about the pivot line, levered as above | sine·m → m | OK |
 | draft.rs (`runs_forward`) | DraftRead::EdgeForward | the edge's chord after the draft (a metre vector) on one unit direction: its chord before, with the climb from the neutral plane weighed up by `CLIMB_WEIGHT`. That is the climb for an edge that climbs by more than about a part in a million, and the old chord for a level one. Only Positive keeps the edge | m | OK |
 | draft.rs (`Wall::turned_over`) | DraftRead::FeatureSide | a point's offset from a wall's plane before and after, or from the plane between its two directions out from the pivot line (metre vectors on unit normals, or on a sum of two of them, whose sign alone is read). Asked only after a pass is decided, to find the wall that did it, and recorded nowhere: whatever it cannot decide names no wall, and it changes no verdict | m | OK |
-| release.rs (`proven_with`) | ReleaseRead::Overhang | how far, at most, a line that enters twice stands from one that does not (metres): the overlaps of the shadows' ranges, pair by pair, and the runs of the faces near upright, each times the constant its area bound gives it (twice a run, and four times a torus's). Zero proves a release; anything else leaves it undecided | m | OK |
+| release.rs (`proven_with`) | ReleaseRead::Overhang | how far, at most, a line that enters twice stands from one that does not (metres): the overlaps of the shadows' ranges, pair by pair, and the runs of the faces near upright, each times the constant its area bound gives it (twice a run, and four times that of a torus about the pull). Zero proves a release; anything else leaves it undecided | m | OK |
 | release.rs (`undercut`) | ReleaseRead::Undercut | the lesser of the gap that a line along the pull crosses in air and the distance every line about it does so within (metres). Positive refutes a release; the search hands it none that is not | m | OK |
 | least_draft.rs (`Asked::of_face`) | LeastDraftRead::Held | how far sideways, at most, a face falls behind one at the asked angle over the height its steepest line climbs (metres). Zero holds; anything else is read from below | m | OK |
 | least_draft.rs (`least_draft`) | LeastDraftRead::Short | how far, at least, the face that falls the farthest behind does (metres). Positive refutes; the caller hands it none that is not | m | OK |
@@ -1453,7 +1453,7 @@ Flagged, NOT fixed here (dispositions):
   at a face pair's root, before the supports, under either bound. Its
   comparand is `G − c`: `G` a gap between the two faces' depths about an
   axis, a centre or a core circle one of them proposes, less both
-  faces' pads, as the census's same-side readings take it
+  faces' pads, as the clearance engine takes them
   (`census::depth_gap::gaps_in_depth`, the comparand of
   `census_backstop_depth_gap`). `G` is METRES and bounds the two faces'
   separation from below, so **the site is not flagged** and it is read
@@ -3815,7 +3815,9 @@ Notes (verified honest, kept for the design conversation):
   reader's stages and ends (`within_band.rs`).
 
   **Kind: answer.** Each step decides only what it proves, and how many
-  there are is the scalar's. A run that refuses is spliced whole. What stands
+  there are is the scalar's. A run that refuses is spliced whole, but for one
+  core's sweep of two tori where the other core's answers the same gap
+  (`geom-brep/src/pair_section/torus.rs` `torus_gap`). What stands
   on the record is one verdict of the question's own row, for each: a gap's
   sign, `WithinBandRead::Within`, and a line's two ends as one.
 

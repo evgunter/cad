@@ -5,7 +5,8 @@
 //! - **One point-on-span reading** ([`span`]): a candidate that names a
 //!   point is settled by [`Span::contact`] on both spans, at its foot on
 //!   each ([`geom::Curve3::foot`], seeded by the candidate's own
-//!   parameter). It composes `geom`'s one-carrier reading with the
+//!   parameter); a closed form's end of one span, on the other span alone
+//!   ([`Found::read_end`]). It composes `geom`'s one-carrier reading with the
 //!   span's reading of its ends ([`Span::read`]), and decides nothing of
 //!   its own. A candidate that names a parameter on each span (the walk's
 //!   polished pair, and the pose's closest pair, each polish held to the
@@ -241,7 +242,8 @@ pub fn walked<T: Decide>(a: &Span<'_, T>, b: &Span<'_, T>) -> bool {
 pub struct Meeting<T: geom_core::Real> {
     /// The point: **at every member of a box, within the band's zero of both
     /// curves.** The proof is the reading that kept the meeting: it decided
-    /// the point on each span, over the box.
+    /// the point on each span, over the box, or on one where it is the
+    /// other's own end.
     ///
     /// **Which curve it is a point of is not promised.** At an end of either
     /// span it is that end, so at the second's it can stand off the first by
@@ -723,9 +725,10 @@ fn closed<T: geom::StoresFoot>(
             .push(tangent::meeting((a, b), Root::Own, at, band));
     }
     let ends = pose::end_candidates(a, b, vertices, band);
-    for &c in &ends {
-        found.read(a, b, c, band);
+    for end in &ends {
+        found.read_end(a, b, end, band);
     }
+    let ends = pose::feet(&ends);
     let conics = matches!(
         arm,
         Arm::CircleCircle | Arm::EllipseCircle | Arm::CircleEllipse | Arm::EllipseEllipse
@@ -1608,8 +1611,8 @@ impl<T: geom_core::Real> Default for Found<T> {
 
 impl<T: Decide> Found<T> {
     /// **`c` read on both spans at its own point**, unless it is ringed:
-    /// a candidate whose point speaks for itself (an end, a witness, an
-    /// exact root), read by [`Span::contact`] on each span. A candidate
+    /// a candidate whose point speaks for itself (a witness, an exact root),
+    /// read by [`Span::contact`] on each span. A candidate
     /// with a window is a polished pair, read as that pair
     /// ([`Self::read_pair`], [`Self::read_posed`]); handed here it is a
     /// desync, held at its point.
@@ -1632,6 +1635,36 @@ impl<T: Decide> Found<T> {
             },
             band,
         );
+    }
+
+    /// **An end of one span read on the other**, unless it is ringed. On its
+    /// own span it is that end, with no distance read ([`Span::own_end`]),
+    /// and which end is asked only where the other span holds it: off that
+    /// one it is no meeting to name.
+    fn read_end(
+        &mut self,
+        a: &Span<'_, T>,
+        b: &Span<'_, T>,
+        &pose::EndCandidate { of_second, end, at }: &pose::EndCandidate<T>,
+        band: Band,
+    ) where
+        T: geom::StoresFoot,
+    {
+        let (own, other, near) = if of_second {
+            (b, a, at.ta)
+        } else {
+            (a, b, at.tb)
+        };
+        let read = || {
+            let on_other = other.contact(at.point, near, band);
+            on_other.map_err(|r| r.refused()).map(|on_other| {
+                on_other.map(|on_other| match (own.own_end(end, band), of_second) {
+                    (on_own, true) => (on_other, on_own),
+                    (on_own, false) => (on_own, on_other),
+                })
+            })
+        };
+        self.offer((a, b), (at.point, at.root), read, band);
     }
 
     /// **A root of two curves given in one plane, settled by its place on
@@ -2215,8 +2248,9 @@ fn run_joins<T: Decide>(
 /// the zero from another. The ring then hides both, listed or left
 /// undecided, so every end is asked and not the list alone.
 ///
-/// An end whose own ring is open is passed: read on the other span it is
-/// held already, and off it, it is in no overlap.
+/// An end whose own ring is open is passed: it was read on the other span
+/// before this, so on that one it is held already, and off it, it is in no
+/// overlap.
 ///
 /// # Errors
 ///
