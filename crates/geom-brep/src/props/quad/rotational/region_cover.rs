@@ -1,8 +1,10 @@
 //! **The cover census of a seam region by its faces' areas**: how many
 //! times the faces that meet across shared edges on one closed surface claim
-//! it under their sense bits. Every region of a torus is counted so, and one of a
-//! sphere or a spheroid that the closed reading of its circles
-//! ([`crate::props::sphere_region_cover`]) does not take.
+//! it under their sense bits. Every region of a torus is counted so, and one of
+//! a sphere that the closed reading of its circles
+//! ([`crate::props::sphere_region_cover`]) does not take. A spheroid's face can
+//! be measured by its closed form but not entered, so the caller refuses its
+//! region by the kind where a member has to be.
 
 use super::super::run::{LaneStop, refinable};
 use super::{
@@ -165,8 +167,8 @@ pub fn region_cover_by_count(senses: &[bool], bounded: bool) -> Option<SeamCover
 }
 
 /// **How many times the faces of a seam region claim it**, read by their
-/// areas on a closed surface of area `whole`: a ring torus, a sphere or a
-/// spheroid.
+/// areas on a closed surface of area `whole`. A member that is entered lies on
+/// a ring torus or a sphere; the areas alone do not say the kind.
 ///
 /// **What a face claims.** Its loops' Green form is its signed area under
 /// its sense up to whole surfaces, whichever turns its images are stored on
@@ -697,5 +699,31 @@ mod tests {
         assert_eq!(region_cover_by_count(&[true], false), Some(Once));
         assert_eq!(region_cover_by_count(&[true, true], true), None);
         assert_eq!(region_cover_by_count(&[true; 3], false), None);
+    }
+
+    /// A face whose neighbours are not edge for edge its own is refused, since
+    /// its rim would be metered over other edges. No body's face is: the caller
+    /// reads both off one walk of its loops.
+    #[test]
+    fn neighbours_that_are_not_a_faces_edges_refuse() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let read = |edges: usize| {
+            let members = [0, 1].map(|i| RegionMemberQ {
+                sense: true,
+                face: RegionClaimQ::Measured {
+                    area: pt(30.0),
+                    lengths: vec![10.0; if i == 0 { edges } else { 2 }],
+                },
+                across: vec![vec![Some(1 - i), None]],
+            });
+            region_cover_by_area::<f64>(pt(WHOLE), &members, &|| false, band)
+        };
+        assert_eq!(read(2), Ok(SeamCover::Once));
+        for edges in [1, 3] {
+            assert!(
+                matches!(read(edges), Err(PropsError::QuadratureUnsupported { .. })),
+                "{edges}"
+            );
+        }
     }
 }

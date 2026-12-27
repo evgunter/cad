@@ -194,12 +194,17 @@ fn in_lunes(cuts: &[f64], tol: Tol) -> Body<f64> {
 
 /// What the door that validates nothing before it measures refuses.
 fn at_the_door(body: &Body<f64>, tol: Tol) -> PropsError {
+    refused_at_the_door(body, tol).1
+}
+
+/// [`at_the_door`], with the face that is refused.
+fn refused_at_the_door(body: &Body<f64>, tol: Tol) -> (topo::FaceKey, PropsError) {
     let to = topo::test_support::pinned_resolution(tol);
     // Raw door: the bodies are ones that tier 3 refuses by their sphere
     // region's census (SeamRegionOvercovered), as a lamina (LaminaWedge) or
     // by a spheroid's kind (EdgeCertification).
     match topo::test_support::measure_unvalidated(body, tol, to) {
-        Err(topo::MassPropsError::Face { source, .. }) => source,
+        Err(topo::MassPropsError::Face { face, source }) => (face, source),
         other => panic!("{other:?}"),
     }
 }
@@ -242,25 +247,43 @@ fn a_ball_drilled_across_its_seams_with_its_sphere_faces_turned_is_refused() {
             PropsError::SeamRegionSensesDisagree
         );
     }
-    // The same body on a spheroid of equal radii: no reader takes a
-    // spheroid's face with such an edge, and the count says so by the kind.
-    let mut spheroid = body.clone();
-    let key = body.get_face(sphere_faces(&body)[0]).unwrap().surface;
+}
+
+/// **A region whose count refuses is refused by it, whatever its faces
+/// read.** Five lunes on a spheroid of equal radii, drilled from one side:
+/// the count enters the faces that the rod cuts, and a spheroid's face is not
+/// entered. The door names the first face it refuses, and the first here is
+/// clear of the rod: its closed form reads it, so the count alone refuses it.
+#[test]
+fn a_region_whose_count_refuses_is_refused_whatever_its_faces_read() {
+    let tol = Tol::witness();
+    let mut body = drilled(in_lunes(&[1.0, 2.0, 4.0], tol), (0.0, 2.0), tol);
+    let first = sphere_faces(&body)[0];
+    let key = body.get_face(first).unwrap().surface;
     let Ok(&Surface::Sphere { frame, radius }) = body.get_surface(key) else {
         panic!("the lunes' sphere");
     };
     let radii = geom::SpheroidRadii::fixture(radius.get(), radius.get(), tol);
     let surface = Surface::Spheroid { frame, radii };
-    assert!(topo::test_support::restate_surface(
-        &mut spheroid,
-        key,
-        surface
-    ));
+    assert!(topo::test_support::restate_surface(&mut body, key, surface));
+    let walk = body
+        .cycle_loop(body.get_face(first).unwrap().outer)
+        .unwrap();
+    let (edges, _) = topo::props::loop_edges(walk).unwrap();
+    assert!(
+        edges
+            .iter()
+            .all(|e| matches!(e.carrier, geom::Curve3::Circle { .. })),
+        "the first face is clear of the rod"
+    );
     assert_eq!(
-        at_the_door(&spheroid, tol),
-        PropsError::KindUnbuilt {
-            kind: geom::SurfaceKind::Spheroid
-        }
+        refused_at_the_door(&body, tol),
+        (
+            first,
+            PropsError::KindUnbuilt {
+                kind: geom::SurfaceKind::Spheroid
+            }
+        )
     );
 }
 

@@ -732,8 +732,7 @@ pub enum PropsError {
     /// that is no circle, where faces too thin to have a side would tell it, or
     /// a gap too thin beside a rim that does not run back along itself, or two
     /// faces alone beside one that does ([`SeamCover::Unresolved`]). Tier 3's
-    /// check 6 refuses the same
-    /// (`ValidationError::SeamRegionCoverUnresolved`).
+    /// check 6 refuses the same (`ValidationError::SeamRegionCoverUnresolved`).
     ///
     /// Standing ([`Self::refusal`]): a payload that mixes classes: aborts until it is split.
     SeamRegionCoverUnresolved,

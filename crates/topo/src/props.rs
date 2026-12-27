@@ -3482,25 +3482,24 @@ type SideRead<T> = (
     Option<EnteredFace<T>>,
 );
 
-/// A seam region's cover census by its members' areas, and the members that were entered to read it
-/// (`quad_lane::region_cover`).
+/// A seam region's cover census by its members' areas, and the members that
+/// were entered to read it (`quad_lane::region_cover`).
 type RegionCover<T> =
     Result<(geom_brep::props::SeamCover, Vec<(FaceKey, EnteredFace<T>)>), PropsError>;
 
 /// **What check 6 read of `body` that check 7 takes up**: the faces it
 /// entered, whose first reading in check 7 is over those entries
-/// ([`SignCertificate::at_round_zero_over`]), and how its seam regions'
-/// cover censuses ended. It borrows the body, so no edit comes between the
+/// ([`SignCertificate::at_round_zero_over`]), and the seam regions that it
+/// counted by areas. It borrows the body, so no edit comes between the
 /// two checks.
 pub(crate) struct EnteredFaces<'b, T: Decide> {
     body: &'b Body<T>,
     faces: slotmap::SecondaryMap<FaceKey, EnteredFace<T>>,
     /// The members of each region whose cover census was read by areas, which
     /// check 7 does not read again. It saves that reading and decides
-    /// nothing: a census that refused is held in `unread`.
+    /// nothing: a census that refused is not among them, so check 7 reads it
+    /// again and refuses the solid by it ([`seam_refusals`]).
     counted: std::collections::BTreeSet<FaceKey>,
-    /// Each seam region whose cover census refused, by its first member.
-    unread: Vec<(FaceKey, PropsError)>,
 }
 
 impl<'b, T: Decide> EnteredFaces<'b, T> {
@@ -3510,19 +3509,7 @@ impl<'b, T: Decide> EnteredFaces<'b, T> {
             body,
             faces: slotmap::SecondaryMap::new(),
             counted: std::collections::BTreeSet::new(),
-            unread: Vec::new(),
         }
-    }
-
-    /// The seam region first read from `face` has a cover census that
-    /// refused: check 7 reports it where nothing else is wrong.
-    pub(crate) fn unread_census(&mut self, face: FaceKey, refusal: PropsError) {
-        self.unread.push((face, refusal));
-    }
-
-    /// The refusals of [`Self::unread_census`].
-    pub(crate) fn unread(&self) -> impl Iterator<Item = (FaceKey, PropsError)> + '_ {
-        self.unread.iter().cloned()
     }
 
     /// What `region`'s census counted and entered, kept.
@@ -7014,7 +7001,8 @@ struct RegionCarry<T: Decide> {
 impl<T: AtRestPolicy> References<T> {
     /// The references of the shells `faces` lie on, the carried regions
     /// among them through `lane`, and the seam regions they reach, read
-    /// in `band` but for a torus's that check 6 counted (`before`).
+    /// in `band` but for those that check 6 counted by areas (`before`), a
+    /// torus's or a sphere's.
     fn of(
         body: &Body<T>,
         faces: impl IntoIterator<Item = FaceKey>,
@@ -7596,9 +7584,9 @@ pub(crate) enum RegionRead<T: Real> {
         loops: Option<geom_brep::props::SeamLoops<T>>,
         /// The census of a region of two faces or more: by its circles
         /// (`geom_brep::props::sphere_region_cover`) where its loops parse,
-        /// else by its members' areas, and `None` there where a torus's is. A region of one face is
-        /// not read: its boundary is the face's own loops, so its census is
-        /// zero by construction.
+        /// else by its members' areas, and `None` there where a torus's is. A
+        /// region of one face is not read: its boundary is the face's own
+        /// loops, so its census is zero by construction.
         cover: Option<Result<geom_brep::props::SeamCover, PropsError>>,
         /// As [`RegionRead::Torus`]'s.
         entered: Vec<(FaceKey, EnteredFace<T>)>,
@@ -7713,11 +7701,11 @@ pub(crate) fn read_seam_regions<T: AtRestPolicy>(
 }
 
 /// A region's census by areas ([`RegionRead`]), and the members entered for
-/// it: its members' bits alone
-/// where they settle it (`geom_brep::props::quad::region_cover_by_count`),
-/// else their areas, by the closed form or as `lane` enters them
-/// (`quad_lane::region_cover`). A refusal of the census is the door's
-/// ([`seam_refusals`]).
+/// it: its members' bits alone where they settle it
+/// (`geom_brep::props::quad::region_cover_by_count`), else their areas, by the
+/// closed form or as `lane` enters them (`quad_lane::region_cover`). Its rim is
+/// asked whether it closes ([`rim_closes`]) on a sphere as on a torus: nothing
+/// in the count or in that question turns on which of the two it is.
 #[allow(clippy::type_complexity)]
 fn cover_by_area<T: AtRestPolicy>(
     body: &Body<T>,
@@ -7786,6 +7774,20 @@ fn rim_closes<T: geom::StoresFoot>(body: &Body<T>, rim: &[HalfEdgeKey], band: Ba
         .all(|((edge, ..), back)| !back.is_empty() && runs_along_whole(body, *edge, back, band))
 }
 
+/// What a seam region's `census` refuses of its members, `None` where it is
+/// claimed once. A census that refuses is refused by the same: a region that
+/// nobody counted is refused, whatever its members read.
+fn census_refusal(census: &Result<geom_brep::props::SeamCover, PropsError>) -> Option<PropsError> {
+    use geom_brep::props::SeamCover;
+    match census {
+        Ok(SeamCover::Once) => None,
+        Ok(SeamCover::Over { times }) => Some(PropsError::SeamRegionOvercovered { times: *times }),
+        Ok(SeamCover::Unresolved) => Some(PropsError::SeamRegionCoverUnresolved),
+        Ok(SeamCover::MixedSense) => Some(PropsError::SeamRegionSensesDisagree),
+        Err(refusal) => Some(refusal.clone()),
+    }
+}
+
 /// **What the seam regions `faces` reach say of their members at the
 /// door**, as tier 3's check 6 reads them ([`read_seam_regions`]), by
 /// member, each member's own finding named over the region's:
@@ -7818,22 +7820,27 @@ fn rim_closes<T: geom::StoresFoot>(body: &Body<T>, rim: &[HalfEdgeKey], band: Ba
 /// The member named is one face of the lamina check 4 names, not
 /// necessarily the one whose bit is wrong.
 ///
-/// The match reads a member's own boundary first, in every region:
-/// - a member whose own read encodes a side its bit contradicts is the
-///   flux arm's (1), even where the census over-covers;
-/// - a member whose own read fails (its loops do not flatten, or their
-///   side does not decide) is given no seam refusal: it is not one that
-///   "encodes no side", and what its own flux arm reads of it stands.
+/// The match reads a member's own boundary first, in every region: a
+/// member whose own read encodes a side its bit contradicts is the flux
+/// arm's (1), whatever the census says, and then (2). Every other member
+/// is refused what the census refuses ([`census_refusal`]), also one whose
+/// own read fails and one whose own side its bit agrees with: an over-cover
+/// or a census in the band (3), and a census that refuses, by its own
+/// refusal, since nobody counted the region.
 ///
-/// So an over-cover (3) refuses every member but those two kinds.
+/// Only bits that disagree (4) are named of fewer. A member whose own
+/// read fails (its loops do not flatten, or their side does not decide) is
+/// not one that "encodes no side", and what its own flux arm reads of it
+/// stands; but where the region's loops are not read by their circles, a
+/// member's own read fails for an edge that is no circle, which the flux arm
+/// measures, so it is named too.
 ///
 /// A region whose structure the walk cannot follow refuses its start face
 /// [`MassPropsError::Corrupt`], typed, where tier 1 would refuse the body.
 ///
-/// A torus's region has only its census to say anything of its members: an
-/// over-cover, an undecided census, bits that disagree or a refusal of the
-/// census refuses every member, and (1), (2) and (4)'s pole read have no
-/// counterpart on it.
+/// A torus's region has only its census to say anything of its members: what
+/// it refuses is refused of every member, and (1), (2) and (4)'s pole read
+/// have no counterpart on it.
 ///
 /// The precedence rests on the member's own read and the region's pole
 /// read agreeing wherever both encode a side: both read the same loops'
@@ -7847,7 +7854,7 @@ fn seam_refusals<T: AtRestPolicy>(
     lane: Option<T::QuadLane>,
     before: Option<&EnteredFaces<'_, T>>,
 ) -> std::collections::BTreeMap<FaceKey, MassPropsError> {
-    use geom_brep::props::{MaterialSign, SeamCover};
+    use geom_brep::props::MaterialSign;
     let own = |member: FaceKey| {
         let rec = body.proven_face(member);
         let surface = rec.surface().ok()?;
@@ -7860,77 +7867,48 @@ fn seam_refusals<T: AtRestPolicy>(
     let mut seams = std::collections::BTreeMap::new();
     for mut region in read_seam_regions(body, faces.iter().copied(), band, lane, before) {
         let side = region.side(band);
-        let parsed;
-        let (claims, cover) = match &region.read {
+        let census = region.census().and_then(census_refusal);
+        let mut refuse = |face, source| seams.insert(face, MassPropsError::Face { face, source });
+        match &region.read {
             RegionRead::Corrupt(what) => {
                 for &face in &region.members {
                     seams.insert(face, MassPropsError::Corrupt { what });
                 }
-                continue;
             }
-            RegionRead::Unread => continue,
-            RegionRead::Torus { cover, .. } => {
-                let source = match cover {
-                    Some(Ok(SeamCover::Over { times })) => {
-                        PropsError::SeamRegionOvercovered { times: *times }
+            RegionRead::Unread => {}
+            RegionRead::Torus { .. } => {
+                if let Some(source) = census {
+                    for &face in &region.members {
+                        refuse(face, source.clone());
                     }
-                    Some(Ok(SeamCover::Unresolved)) => PropsError::SeamRegionCoverUnresolved,
-                    Some(Ok(SeamCover::MixedSense)) => PropsError::SeamRegionSensesDisagree,
-                    // A region that nobody counted is refused, whatever its members read.
-                    Some(Err(refusal)) => refusal.clone(),
-                    Some(Ok(SeamCover::Once)) | None => continue,
-                };
-                for &face in &region.members {
-                    let source = source.clone();
-                    seams.insert(face, MassPropsError::Face { face, source });
                 }
-                continue;
             }
-            RegionRead::Sphere {
-                claims,
-                cover,
-                loops,
-                ..
-            } => {
-                parsed = loops.is_some();
-                (claims, cover)
-            }
-        };
-        for (&member, &(sense, _)) in region.members.iter().zip(claims) {
-            // Whether a read side contradicts this member's bit.
-            let against = |side: MaterialSign| match side {
-                MaterialSign::Encoded(s) => (s == Sign::Positive) != sense,
-                MaterialSign::Unencoded => false,
-            };
-            let refusal = match (own(member), side, cover) {
-                (Some(own), _, _) if against(own) => None,
-                (Some(MaterialSign::Unencoded), Some(side), _) if against(side) => {
-                    Some(PropsError::SenseContradicted)
+            RegionRead::Sphere { claims, loops, .. } => {
+                for (&member, &(sense, _)) in region.members.iter().zip(claims) {
+                    // Whether a read side contradicts this member's bit.
+                    let against = |side: MaterialSign| match side {
+                        MaterialSign::Encoded(s) => (s == Sign::Positive) != sense,
+                        MaterialSign::Unencoded => false,
+                    };
+                    let refusal = match (own(member), side, &census) {
+                        (Some(own), _, _) if against(own) => None,
+                        (Some(MaterialSign::Unencoded), Some(side), _) if against(side) => {
+                            Some(PropsError::SenseContradicted)
+                        }
+                        (own, side, Some(PropsError::SeamRegionSensesDisagree)) => {
+                            let unsaid = match own {
+                                Some(own) => own == MaterialSign::Unencoded,
+                                None => loops.is_none(),
+                            };
+                            let named = unsaid && !matches!(side, Some(MaterialSign::Encoded(_)));
+                            named.then_some(PropsError::SeamRegionSensesDisagree)
+                        }
+                        (_, _, census) => census.clone(),
+                    };
+                    if let Some(source) = refusal {
+                        refuse(member, source);
+                    }
                 }
-                (_, _, Some(Ok(SeamCover::Over { times }))) => {
-                    Some(PropsError::SeamRegionOvercovered { times: *times })
-                }
-                (_, _, Some(Ok(SeamCover::Unresolved))) => {
-                    Some(PropsError::SeamRegionCoverUnresolved)
-                }
-                (_, Some(MaterialSign::Encoded(_)), Some(Ok(SeamCover::MixedSense))) => None,
-                (Some(MaterialSign::Unencoded), _, Some(Ok(SeamCover::MixedSense))) => {
-                    Some(PropsError::SeamRegionSensesDisagree)
-                }
-                (None, _, Some(Ok(SeamCover::MixedSense))) if !parsed => {
-                    Some(PropsError::SeamRegionSensesDisagree)
-                }
-                (_, _, Some(Err(refusal))) => Some(refusal.clone()),
-                _ => None,
-            };
-            if let Some(source) = refusal {
-                seams.insert(
-                    member,
-                    MassPropsError::Face {
-                        face: member,
-                        source,
-                    },
-                );
             }
         }
     }
