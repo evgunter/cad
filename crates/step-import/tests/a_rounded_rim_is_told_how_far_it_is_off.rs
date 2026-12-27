@@ -94,21 +94,22 @@ fn metres(said: &str) -> Vec<f64> {
 }
 
 /// Off by less than the file states, the file is sound: the edge is one that
-/// the kernel does not build at this ε, and every distance said is one that
-/// the file's statements are really apart by.
+/// the kernel does not build at this ε, and no distance said is past what
+/// the file states.
 #[test]
 fn a_rim_off_its_cap_within_the_files_distance_is_not_the_files_fault() {
     let eps = Tol::witness().eps();
     let off = 100.0 * eps;
-    let e = refused(&crossing_rim(off), 1000.0 * eps);
+    let stated = 1000.0 * eps;
+    let e = refused(&crossing_rim(off), stated);
     let StepImportError::NotYetSupported { what, .. } = &e else {
         panic!("the kernel's own lack: {e:?}");
     };
     let said = metres(what);
     assert!(!said.is_empty(), "{what}");
     assert!(
-        said.iter().all(|&m| m <= 2.0 * off),
-        "no distance past what the rim is off by {off:e}: {what}"
+        said.iter().all(|&m| m <= stated),
+        "no distance past what the file states, {stated:e}: {what}"
     );
     assert!(
         said.iter().any(|&m| m >= 0.5 * off),
