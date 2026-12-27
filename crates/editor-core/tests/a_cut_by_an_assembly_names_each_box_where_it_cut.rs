@@ -183,7 +183,6 @@ fn a_fillet_on_one_tower_lives_through_an_edit_of_the_other_box() {
         selection,
     };
     let (doc, fillet) = insert(made.doc, fillet);
-    let _ = body(&run(&doc), fillet);
     let Some(Node::Profile(program)) = doc.node(made.right) else {
         panic!("the box's outline")
     };
