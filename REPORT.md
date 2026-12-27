@@ -130,3 +130,24 @@ and 16 can only lose a proof as far as was seen.
 The rows of `a_body_releases_along_a_pull.rs` pass at the default, 1e-6 and
 1.37e-12, thirty each, and the six of `faces_have_a_least_draft.rs` at the default.
 Not run: the rest of sweep's fast set, and any other crate's.
+
+# Second reading, at d57144bc5c4
+
+**The search can prove a release that is false** on `f64`. `Side::turn`
+(`crates/topo/src/shadow.rs`) takes a place that is on an arc's chord to
+rounding by two readings of one sign, `within` and `chord`, that can disagree.
+The place is then a whole turn off, and `Region::holds` says "outside" of a
+place well inside. A side of the other outline whose middle is there, and that
+is far from the edge, is dropped by `Pair::new`. A triangle with three such
+middles is dropped whole, and the pair costs 0.
+
+- `crates/sweep/review/triangle.rs`: two parts by the public doors, `Proven` on
+  the PR's own sources, `Refuted` with the reading by sides off.
+- `review_grid`: 1,878 such triangles with corners of two decimals, in discs of
+  two decimals (in the plane alone).
+- Mutant switch 50 is a fix that was tried: `within` is used only where the
+  sign of `chord` agrees, else the arc is halved. No misreading in 74 million
+  places on chords, no triangle, both parts refuted, all rows green.
+
+Switches 20 to 40 are the planted errors (`mu(..)` in `shadow.rs`). 26, 28, 33,
+37 and 38 leave the 11 rows of `shadow.rs` and the 30 release rows green.
