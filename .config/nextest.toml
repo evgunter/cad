@@ -435,9 +435,9 @@ failure-output = "immediate-final"
 #   25.1 s  topo::all a_wall_torn_at_its_seam_by_its_weights::a_wall_whose_seam_weights_are_in_proportion_builds
 #    2.4 s  topo::all a_wall_torn_at_its_seam_by_its_weights::a_wall_torn_under_its_stored_rows_is_refused_at_tier_three
 #    3.9 s  step-import::all a_wall_torn_by_its_weights_does_not_import::a_wall_torn_by_its_weights_does_not_import
-# A Boolean beside a face that touches itself, six operations over two boxes of
+# A Boolean beside a face that touches itself, six operations over three boxes of
 # poses and at three members of each (a four-core box, alone):
-#    5.6 s  sweep::all a_boolean_where_a_face_touches_itself::a_box_of_poses_records_what_its_members_do
+#    7.4 s  sweep::all a_boolean_where_a_face_touches_itself::a_box_of_poses_records_what_its_members_do
 # Bodies asked whether they release, each answer held to 2,025 lines (this box,
 # the gate's build, alone):
 #   1.55 s  sweep::all a_body_releases_along_a_pull::drawn_parts_answer_as_their_lines_count

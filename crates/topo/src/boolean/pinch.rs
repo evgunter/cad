@@ -576,11 +576,10 @@ impl<T: Decide> Pinches<T> {
                     tied,
                 })
             };
-            // question-mark: which — the arc that the ray lies on names whose vertex the crossing is.
             let cell = pinched.cell(arc).map_err(|why| unread(why, None))?;
             // A contradiction of the arc's readings is within the band too
             // ([`arc::line_on`]).
-            // question-mark: which — as the arc's rays above.
+            // question-mark: which — the arc that the ray lies on names whose vertex the crossing is.
             let rays = arc::line_on(pinched.passes[arc.out].at, &cell, n, band)
                 .map_err(|why| unread(TouchUnread::InBand, why.predicate()))?;
             let held = match if falls { rays.falls } else { rays.rises } {
@@ -627,9 +626,7 @@ impl<T: Decide> Pinches<T> {
                 why,
                 predicate: None,
             };
-            // question-mark: which — the ray as a direction, for the arc below.
             let ray = dir(ray).map_err(unread)?;
-            // question-mark: which — the arc's own rays, for its reading below.
             let Some(ends) = pinched.cell(arc).map_err(unread)?.arc else {
                 continue;
             };
