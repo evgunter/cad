@@ -394,7 +394,7 @@ where
 /// An edge of a prism, right but for up to a thousandth, sharp, obtuse or
 /// reflex, and a segment inside or outside it, both ends boxed by `1e-9` to
 /// `1e-3`: along the edge or across it, the two planes' tie inside it for some
-/// members only or for none. At `Interval`, and at `Sym` with one corner of the
+/// members only or for none, or in contact with a face. At `Interval`, and at `Sym` with one corner of the
 /// prism moving as well.
 ///
 /// A member that refuses, or leaves a reading open, under a box that is closed
@@ -428,7 +428,12 @@ fn a_least_with_nothing_on_the_record_is_every_members() {
             profile.push((10.0 * c, 10.0 * s));
             k += 1.0;
         }
-        let h = 10f64.powf(r.range(-9.0, -3.0));
+        let touches = round % 6 == 5;
+        let h = if touches {
+            band().zero() * 10f64.powf(r.range(-3.0, -1.0))
+        } else {
+            10f64.powf(r.range(-9.0, -3.0))
+        };
         // The point at depth `p` under the first face and `q` under the last.
         let ([a, b], [c, d]) = (way(0.0), way(turn));
         let (n, m) = ([b, -a], [-d, c]);
@@ -440,11 +445,18 @@ fn a_least_with_nothing_on_the_record_is_every_members() {
             r.range(-1.0, -0.05)
         };
         let (x0, x1) = match round % 3 {
-            // About the tie, along the edge.
+            // About the tie, along the edge: off it one way, then the other.
             0 | 1 => (
-                under(deep, deep + r.range(-1.5, 1.5) * h),
-                under(deep + r.range(-1.5, 1.5) * h, deep),
+                under(deep, deep + h),
+                under(deep + r.range(-0.6, 0.4) * h, deep),
             ),
+            // In contact with the first face, or with both, along it: a member
+            // joins places there that a box may lose.
+            _ if touches => {
+                let far = if r.unit() < 0.5 { 0.0 } else { deep };
+                let mut near = || r.range(-0.3, 0.3) * band().zero();
+                (under(near(), far + near()), under(near(), far + near()))
+            }
             // Anywhere.
             _ => (
                 under(deep, deep + r.range(-0.5, 0.5)),
@@ -459,13 +471,16 @@ fn a_least_with_nothing_on_the_record_is_every_members() {
         };
         // An exact segment where the corner alone moves.
         let exact = sym && round % 8 == 0;
-        let mut wide = |[x, y]: [f64; 2], z: f64| {
+        let mut wide = |[x, y]: [f64; 2], z: f64, still: bool| {
             [x, y, z].map(|c| {
                 let w = [0.0, r.unit(), 1.0][(r.unit() * 3.0) as usize % 3] * h;
-                if exact { (c, c) } else { (c - w, c + w) }
+                if still { (c, c) } else { (c - w, c + w) }
             })
         };
-        let (x0, x1) = (wide(x0, z), wide(x1, z + run));
+        let (x0, x1) = (
+            wide(x0, z, exact || round % 3 == 0),
+            wide(x1, z + run, exact),
+        );
         // At `Sym` the profile's second corner moves along y by `[-h, h]`.
         let corner = |u: f64| {
             let (cx, cy) = profile[1];
@@ -639,4 +654,78 @@ fn an_exact_segment_at_a_moving_edge_keeps_its_ties() {
             );
         }
     }
+}
+
+/// **A search aimed at the nearest points that a box loses**: a segment beside
+/// a convex edge, its ends in two boxes that overlap in an L about the corner
+/// away from the edge. The two may stand on one line along the edge, so the
+/// edge's nearest point has no place, and of a member from one arm's tip to the
+/// other's the middle is nearer than any point of either box.
+///
+/// The far end is read as `x0 + (x1 − x0)`, whose box is wide enough to hold
+/// that middle, so what `past_lost_roots` takes off for the point is not seen
+/// here alone. Red where the far end is read as `x1` and it takes nothing off.
+#[test]
+fn no_member_is_outside_the_least_about_a_lost_nearest_point() {
+    let mut r = test_utils::fuzz::start("link_lost_nearest_points");
+    let mut bad = Vec::new();
+    let (mut open, mut nearer) = (0, 0);
+    let draws = test_utils::fuzz::scaled(24);
+    for _ in 0..draws {
+        // The material about the direction (1, 1), near a quarter turn, so
+        // that no member crosses a face's plane and the edge is nearest.
+        let turn = r.range(1.45, 1.6);
+        let mut profile = vec![(0.0, 0.0)];
+        for k in [-0.5, 0.0, 0.5] {
+            let a = core::f64::consts::FRAC_PI_4 + turn * k;
+            profile.push((10.0 * a.cos(), 10.0 * a.sin()));
+        }
+        // Each arm of the L is one wide and `long` long, and ends `off` short
+        // of the edge.
+        let unit = 10f64.powf(r.range(-5.0, -2.0));
+        let (long, off) = (r.range(2.0, 4.0), r.range(2.0, 6.0));
+        let from = -(long + off);
+        let (z, run) = (r.range(-7.0, -5.0), r.range(0.0, 2.0));
+        let span = |to: f64| (unit * from, unit * (from + to));
+        let (x0, x1) = (
+            [span(1.0), span(long), (z, z)],
+            [span(long), span(1.0), (z + run, z + run)],
+        );
+        let got = kept(&link::<Interval>(&profile, true), (boxed(x0), boxed(x1)));
+        let Some(over) = got.least.filter(|_| !got.open) else {
+            open += 1;
+            continue;
+        };
+        assert!(got.empty, "a least that settles leaves nothing");
+        let point = link::<f64>(&profile, true);
+        for k in 0..8 {
+            let mut pick = |(lo, hi): (f64, f64)| {
+                if k == 0 {
+                    hi
+                } else {
+                    r.range(lo, hi).clamp(lo, hi)
+                }
+            };
+            let (p, q) = (x0.map(&mut pick), x1.map(&mut pick));
+            let one = kept(&point, (member(p), member(q)));
+            assert!(one.empty, "a member's record is the box's, empty");
+            let want = one.least.unwrap();
+            let ends = p[0].hypot(p[1]).min(q[0].hypot(q[1]));
+            nearer += usize::from(want < 0.999 * ends);
+            if !(over.lo() - 1e-14 <= want && want <= over.hi() + 1e-14) {
+                bad.push(format!(
+                    "turn {turn}, {x0:?} to {x1:?}: [{:e}, {:e}] misses {want:e} at {p:?} to {q:?}",
+                    over.lo(),
+                    over.hi()
+                ));
+            }
+        }
+    }
+    println!("{draws} boxes, {open} open; {nearer} members nearer than both ends");
+    assert!(
+        bad.is_empty(),
+        "{} missed:\n{}",
+        bad.len(),
+        bad[..bad.len().min(8)].join("\n")
+    );
 }
