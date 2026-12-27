@@ -2,10 +2,11 @@
 id: the-tubes-bend-over-a-micron-refuses-its-volume-at-sym-since-pr-11092
 kind: issue
 title: A tube's bend over a micron of its major radius refuses its volume at Sym since PR 11092
-status: open
+status: closed
 opened: 2026-12-26
 priority: P2
 cost: M
+closed: 2026-12-27
 ---
 
 
@@ -34,3 +35,7 @@ region's claim is whole by construction, so it should not widen with the box). U
 
     cargo test -p sweep --test all -- --exact \
       a_tube_over_a_box_leaves_no_reading_undecided::a_bend_decides_at_sym_at_a_micron
+
+## Closed (GREEN, lane B, round 11)
+
+Settled on main by READREACH's PR 9980 (`e88b622677d`, "One view of a moving value's ends": every bracket and validity read at `Sym` answers the read door). Bisected locally at ε = 1e-9 over the merges after `586a3724ca6`: still red at `33a3f5633c1` just before it, green at it and on main `8515c571224`. The pin that this row carried came out in the same green PR.

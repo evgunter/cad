@@ -171,23 +171,6 @@ fn the_door_builds_over_microns() -> bool {
 /// **At `± 1e-6` on the tube's radius and on the major radius.**
 #[test]
 fn a_bend_decides_at_sym_at_a_micron() {
-    // Pinned red at the default ε since PR 11092 asked a torus region to
-    // be claimed once: at `Sym<Interval>` over a micron of the major radius
-    // the finish refuses `VolumeUncomputable`, its margin from 0 to 1.1e-6
-    // (`work/scalar/the-tubes-bend-over-a-micron-refuses-its-volume-at-sym-since-pr-11092.md`).
-    test_utils::pinned_red::row(
-        geom_core::Tol::witness().eps(),
-        &[1e-9],
-        "a bend decides at sym at a micron",
-        &[
-            "Sym<Interval>, major ± 1e-6: the finish refuses NotFinished { findings: [VolumeUncomputable",
-        ],
-        a_bend_decides_at_sym_at_a_micron_row,
-    );
-}
-
-/// The row [`a_bend_decides_at_sym_at_a_micron`] runs, under its pin.
-fn a_bend_decides_at_sym_at_a_micron_row() {
     if !the_door_builds_over_microns() {
         return;
     }
