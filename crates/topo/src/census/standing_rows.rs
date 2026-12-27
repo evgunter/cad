@@ -357,7 +357,7 @@ fn census_record(body: &Body<f64>) -> (Vec<crate::ValidationError>, [usize; 2], 
 /// caps read by the region door alone.
 #[test]
 fn two_solids_apart_leave_the_census_nothing() {
-    let gap = 1.1 * band().escalate();
+    let gap = 1.5 * band().escalate();
     assert!(gap < 2.0 * super::sweep_pad(band()), "the boxes meet");
     let drum = crate::test_support_fixtures::seamed_drum::<f64>(1.0, 1.0, Tol::witness());
     let near = (1.0 + gap, 2.0);

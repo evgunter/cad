@@ -87,6 +87,8 @@ mod a_check_carries_the_assertion_that_quiets_it;
 mod a_chord_that_runs_on_along_an_edge_is_a_chord;
 #[path = "a_containment_ray_set_aside_over_a_box_leaves_no_record.rs"]
 mod a_containment_ray_set_aside_over_a_box_leaves_no_record;
+#[path = "a_corner_divided_by_a_line_that_ends_at_it.rs"]
+mod a_corner_divided_by_a_line_that_ends_at_it;
 #[path = "a_corner_rounded_to_a_tolerance_certifies_over_its_box.rs"]
 mod a_corner_rounded_to_a_tolerance_certifies_over_its_box;
 #[path = "a_cut_makes_a_finer_pose.rs"]
@@ -155,6 +157,8 @@ mod a_tangent_arc_whose_radius_has_a_tolerance_builds_over_its_box;
 mod a_tilted_cut_is_read_through_the_door_interval;
 #[path = "a_tilted_cut_with_a_pocket_parts_nowhere.rs"]
 mod a_tilted_cut_with_a_pocket_parts_nowhere;
+#[path = "a_touch_beside_a_glued_ruling_certifies_interval.rs"]
+mod a_touch_beside_a_glued_ruling_certifies_interval;
 #[path = "a_turned_discs_union_refuses_on_the_widened_copy.rs"]
 mod a_turned_discs_union_refuses_on_the_widened_copy;
 #[path = "a_zero_width_replay_of_the_slowest_witnesses_records_alike_interval.rs"]
