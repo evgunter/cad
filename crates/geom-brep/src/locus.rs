@@ -391,7 +391,7 @@ pub enum Crossed {
 /// The plane×cylinder arm on `frame`: the tilt row, then the gap row.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, whole: the axis reading's recording is spliced whole"
+    reason = "reader door, whole: the axis reading is spliced whole, or handed on with what the gap says of it"
 )]
 fn plane_cylinder_locus<T: Decide>(
     pc: &PlaneCylinder<T>,
@@ -399,14 +399,14 @@ fn plane_cylinder_locus<T: Decide>(
     band: Band,
 ) -> Result<TangentLocus<T>, TangentLocusError> {
     let gap = SectionPoseRead::PlaneCylinderGap.erased();
-    let (parallel, axis_log) = geom_core::k_stats::detached(|| ruled_parallel(frame, band));
-    let parallel = match parallel {
+    let axis = geom_core::k_stats::sealed(|| ruled_parallel(frame, band));
+    let parallel = match *axis.look() {
         Ok(parallel) => {
-            geom_core::k_stats::splice(axis_log);
+            let _ = axis.splice();
             parallel
         }
         Err(diag) => {
-            return Err(definite_over_in_band(diag, axis_log, || {
+            return Err(definite_over_in_band(diag, axis, || {
                 match ruled_gap(pc, frame, band) {
                     Ok((sign @ (Sign::Positive | Sign::Negative), margin)) => Some((
                         sign == Sign::Negative,
@@ -448,7 +448,7 @@ fn plane_cylinder_locus<T: Decide>(
 /// their `swing` across the reach): the axes row, then the gap rows.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, whole: the axis reading's recording is spliced whole"
+    reason = "reader door, whole: the axis reading is spliced whole, or handed on with what the gap says of it"
 )]
 fn cylinders_locus<T: Decide>(
     lines: (geom::Line<T>, geom::Line<T>),
@@ -463,19 +463,19 @@ fn cylinders_locus<T: Decide>(
     let a1 = line1.dir;
     // Each tangency below is one only with the axes parallel, so its
     // margin stands for both.
-    let (parallel, axis_log) =
-        geom_core::k_stats::detached(|| cylinder_axes_parallel_reported(reach, line1, line2, band));
-    let parallel = match parallel {
+    let axis =
+        geom_core::k_stats::sealed(|| cylinder_axes_parallel_reported(reach, line1, line2, band));
+    let parallel = match *axis.look() {
         Ok(Decided {
             sign: Sign::Zero,
             margin,
             ..
         }) => {
-            geom_core::k_stats::splice(axis_log);
+            let _ = axis.splice();
             margin
         }
         Ok(Decided { .. }) => {
-            geom_core::k_stats::splice(axis_log);
+            let _ = axis.splice();
             return Err(TangentLocusError::Unsupported {
                 what: "cylinder×cylinder tangency is closed-form only for PARALLEL \
                        axes (the generator line); skew/crossing axes are outside \
@@ -486,7 +486,7 @@ fn cylinders_locus<T: Decide>(
         Err(diag) => {
             return Err(definite_over_in_band(
                 diag,
-                axis_log,
+                axis,
                 || match parallel_cylinder_gaps((r1, r2), axes.d, swing, band) {
                     Ok(CylinderGap::NotTangent {
                         apart,
@@ -745,7 +745,7 @@ impl<T: Decide> Section<T> {
 
 /// **Definite counter-evidence answers before an in-band parallelism.**
 /// Each closed-form tangency needs its axis row Zero AND its gap row
-/// Zero, so where the axis row is in band (`diag`, its run `axis_log`)
+/// Zero, so where the axis row is in band (`diag`, its run `axis`)
 /// and the gap row, read across the reach with the tilt beside it,
 /// still decides a crossing or a clearance (`refute`'s `(apart,
 /// predicate, decided)`), the pair is definitely not tangent and the axis row's
@@ -753,19 +753,19 @@ impl<T: Decide> Section<T> {
 /// gap reading it rests on nothing is dropped.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, whole: the gap reading's recording is spliced whole"
+    reason = "reader door, whole: a gap that refutes is spliced whole, and one that refutes nothing is dropped (ledger row F84)"
 )]
-fn definite_over_in_band(
+fn definite_over_in_band<R>(
     diag: Indeterminate,
-    axis_log: geom_core::k_stats::Detached,
+    axis: geom_core::k_stats::Sealed<R>,
     refute: impl FnOnce() -> Option<(bool, geom_core::Predicate, Decided)>,
 ) -> TangentLocusError {
     let refuted = geom_core::k_stats::sealed(refute);
     let refuted = if refuted.look().is_some() {
-        geom_core::k_stats::splice_superseded(axis_log);
+        let _ = axis.superseded();
         refuted.splice()
     } else {
-        geom_core::k_stats::splice(axis_log);
+        let _ = axis.splice();
         refuted.dropped_under("F84")
     };
     match refuted {
