@@ -258,11 +258,7 @@ fn a_joint_gives_up_no_strip_longer_than_itself() {
             (1, (iv0(0.5), Interval::from_bounds(0.5 - h, 0.5))),
         );
         let cell = ((0.3, 0.7), (0.5 - 0.8 * h, 0.5 - 0.2 * h));
-        assert_eq!(
-            read_in(&low, cell, &[]),
-            (Read::Local, None),
-            "{h:e}, below"
-        );
+        assert_full(&low, cell, &format!("{h:e}, below"));
     }
 }
 

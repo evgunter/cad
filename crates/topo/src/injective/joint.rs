@@ -306,8 +306,13 @@ impl CornerAt {
     /// the vertex is at the corner or past it whatever it is, and `rect` in
     /// its quadrant. Where `rect` lies inside a line's enclosure
     /// ([`OnSide::Around`]) the vertex may lie anywhere across it, with the
-    /// face on past it, and that is conceded only where all of `rect` is a
-    /// joint's to give up ([`JointEnd::gives_up`]). `None` where it is neither.
+    /// face on past it. The rectangle's sides move out to the two lines' far
+    /// bounds, so it drops none of the face, however long it is. What is conceded
+    /// is that its corner stands for the vertex, and both lie in the two lines'
+    /// box, so that only where the box is a [`JointEnd`]'s. The separator is then
+    /// read by its value at the corner, zero within ε, as at a corner of two exact
+    /// lines whose vertex is stored within ε of them ([`super::sign_on`]). `None`
+    /// where the lines are neither.
     pub(super) fn of_lines(
         surface: &Surface<Interval>,
         vertex: VertexKey,
@@ -324,10 +329,8 @@ impl CornerAt {
         if everywhere {
             return Some(Self(vertex));
         }
-        // Its lines are placed on the rectangle's own copy.
-        let GivenUp(joint) = JointEnd::of(surface, vertex, (span_of(u), span_of(v)), band)?
-            .gives_up(rect, [false; 2])?;
-        Some(Self(joint.vertex))
+        JointEnd::of(surface, vertex, (span_of(u), span_of(v)), band)
+            .map(|joint| Self(joint.vertex))
     }
 
     /// The corner of a rectangle whose map is built at `vertex`'s own place, or

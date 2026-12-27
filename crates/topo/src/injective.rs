@@ -69837,10 +69837,10 @@ mod presentation_rows {
         }
     }
 
-    /// **A cell inside a reflex corner's enclosure has each line
-    /// on its side away from the face** ([`rect_corners`]): inside edge 3's line
-    /// `u = ½ ± δ`, the face left of it, and edge 2's, the face below it.
-    /// The vertex alone is shared, and is named the
+    /// **A cell inside a line's enclosure at a reflex corner has the line
+    /// on its side away from the face** ([`rect_corners`]): below the
+    /// notch, inside edge 3's line `u = ½ ± δ`, the face left of it, and up
+    /// to edge 2's line. Edge 3 alone is shared, and the vertex is named the
     /// rectangle's corner `(XHi, YHi)`. Red if the corner is put on the
     /// line's other side.
     #[test]
@@ -69848,10 +69848,10 @@ mod presentation_rows {
         let d = 1e-14;
         let got = presented_near(
             &floor(),
-            &notched_about((d, d)),
+            &notched_wide(d),
             &[2, 3],
-            (&[], &[vertex(4)]),
-            ((0.5 - d, 0.5 + d / 2.0), (0.5 - d, 0.5 + d / 2.0)),
+            (&[3], &[vertex(4)]),
+            ((0.5 - d, 0.5 + d / 2.0), (0.25, 0.5)),
             |p| match p {
                 Ok(Presentation::Of(p)) => Some(p.zero),
                 _ => None,
@@ -70133,12 +70133,6 @@ mod presentation_rows {
         at: (f64, f64),
         slope: f64,
     ) -> Outcome {
-        against_a_leaning_plane(notched_about(wide), (4, &[2, 3], &[4]), cell, at, slope)
-    }
-
-    /// [`notched`] with its reflex corner enclosed `½ ± wide` on each axis, in
-    /// its two lines and every end on them.
-    fn notched_about(wide: (f64, f64)) -> Boundary {
         let about = |d: f64| Interval::from_bounds(0.5 - d, 0.5 + d);
         let (u, v) = (about(wide.0), about(wide.1));
         let mut b = notched();
@@ -70151,7 +70145,7 @@ mod presentation_rows {
                 if end.y.lo() == 0.5 { v } else { end.y },
             );
         }
-        b
+        against_a_leaning_plane(b, (4, &[2, 3], &[4]), cell, at, slope)
     }
 
     /// The cylinder face `b` in `cell`, its edges `edges` and vertices
@@ -70229,10 +70223,10 @@ mod presentation_rows {
     /// `2d` from the vertex, the plane is within ε of it by its lean alone,
     /// and the faces cross all along the cell. With the ruling `±5ε`, `±1000ε`
     /// and `±1e-3`, the parallel exact; and with both lines wide, `±5ε` by
-    /// `±1.2ε`, the cell inside both. With the ruling a joint's, `±0.5ε`, the
-    /// cell is a strip twenty thousand joints long, and they cross all along it.
-    /// Only a cell inside a joint both ways has the crossing in it. Red if a
-    /// corner is named with no width asked, or one asked across the strip alone.
+    /// `±1.2ε`, the cell inside both. Inside a joint, `±0.5ε`, the corner is within
+    /// ε of the plane, and so is all of the crossing: the reading is the one that
+    /// two exact lines get whose vertex is stored `0.9ε` off them. Red if a corner
+    /// is named with no width asked.
     #[test]
     fn a_corner_enclosed_wider_than_a_joint_is_named_nowhere_in_it() {
         let eps = band().zero();
@@ -70244,10 +70238,12 @@ mod presentation_rows {
             matches!(got, Outcome::Certified { .. })
         };
         let below = (0.49, 0.5);
-        let half = 0.5 * eps;
-        let joint = (0.5 - half, 0.5 + half);
-        assert!(certified((half, half), joint), "inside a joint");
-        for d in [half, 5.0 * eps, 1e3 * eps, 1e-3] {
+        assert!(certified((0.5 * eps, 0.0), below), "inside a joint");
+        let cell = ((0.5 - 0.9 * eps, 0.5), below);
+        let at = (0.5 - 0.9 * eps, 0.5);
+        let got = corner_against_a_leaning_plane((0.0, 0.0), cell, at, 0.9);
+        assert!(matches!(got, Outcome::Certified { .. }), "exact: {got:?}");
+        for d in [5.0 * eps, 1e3 * eps, 1e-3] {
             assert!(!certified((d, 0.0), below), "±{d:e}");
         }
         let w = 1.2 * eps;
