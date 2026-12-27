@@ -1,8 +1,8 @@
 # PR 11690, second reading (head b45a151da6)
 
 **Interim.** What is below is firm and will not be withdrawn without a
-note here. The verdict, the mutants, the thin bowls and the comparison
-with main are still to come: their builds wait in the slot.
+note here. The verdict, the mutants and the comparison with main are
+still to come.
 
 So far: 0 MAJOR, 1 MINOR, 2 NOTE.
 
@@ -83,9 +83,37 @@ were not reflowed after an edit.
 - **Unsound bodies**: 8736 edges off the surface at 1e-9 and 1260 flipped
   faces at 1e-9 and at 1e-6: none passes.
 
-## Open questions, no finding yet
+## Main, and not this PR: a cavity out through its outer wall passes every check that a user's body passes
 
-- A cavity grown out through its shell's **equator**, its poles still
-  inside, passes tier 3 at every depth tried, to 1e5 ε. That may be the
-  gate's declared locality, on every kind. The control is a sphere's cavity
-  grown through a cylinder's wall; it is built and waits to run.
+Asked for by the coordinator. **It passes, to 1 mm out, on a sphere in a
+cylinder. It is ruled, marked *Not yet* and tracked, so there is nothing
+new to file.**
+
+- **Body.** A cylinder of radius 1 m and height 4 m with a sphere's cavity
+  about its centre, whose stored radius is grown past the wall. The poles
+  stay well inside.
+  `probe_w5_2 cavity_through_a_wall_at_every_door`, `f64`, ε = 1e-9 m. The
+  crossing is made by restating stored numbers, since the profile door
+  refuses to draw it. That an import can carry one is by reading only.
+- **Depths tried**: 0, 2, 12, 100, 1e3, 1e4, 1e5 and 1e6 ε, which is to
+  1e-3 m. At each of them `validate`, `validate_closed`,
+  `validate_geometric` (tier 3) and the finish pass, and `topo::subtract`
+  takes the finished body, cuts a slab off its top and finishes the result.
+- **From 2e-3 m to 0.1 m** (2e6 to 1e8 ε) tier 3 says `NegativeVolume` and
+  the finish refuses. That is luck of the ray that reads the solid's sign,
+  which there meets the cavity first, and no reading of the crossing. With a
+  spheroid's cavity half as high as wide the same body passes to 0.13 m.
+- **One check does see it**: `validate_pseudomanifold` (tier 3′), given no
+  contact records, refuses at each depth (`UnrecordedContact`, an edge
+  crossing an edge; in band at 2 ε). The finish does not refuse on it. Here
+  both walls' seams stand at one azimuth. Seams turned apart were not run.
+- **Where it stands.** `docs/DESIGN.md` `[topology.tiers]`: "Each solid's
+  boundary is embedded off its ties", asked by the embedding question inside
+  the gate, "*Not yet:* the gate does not ask it". The row is
+  `work/embedgate/the-at-rest-gate-certifies-embedding.md`, P0. In the code
+  `shell_winding_errors` (`crates/topo/src/validate.rs`) says that "no check
+  before this one establishes that shells do not cross". The row does not
+  have this body or its depth, which may be worth adding as a measurement.
+- **For this PR**: in that wall nearly round spheroids (c/a = 1.001 and
+  0.999) answer as the sphere does at each of six radii, so nothing here is
+  the spheroid's own.

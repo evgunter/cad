@@ -309,3 +309,32 @@ fn cavity_through_one_wall() {
         println!();
     }
 }
+
+/// A sphere's cavity out through its cylinder's wall, by the depth: each validation door, the
+/// finish that a user's body passes, and a cut that leaves the crossing alone.
+#[test]
+fn cavity_through_a_wall_at_every_door() {
+    let p = |x: f64, y: f64| Point2::new(x, y);
+    let l = RawLoop::new([(p(0.0, -2.0), Segment::Line), (p(1.0, -2.0), Segment::Line), (p(1.0, 2.0), Segment::Line), (p(0.0, 2.0), Segment::Line), (p(0.0, 0.31), arc((0.31, 0.31), -PI)), (p(0.0, -0.31), Segment::Line)]);
+    let axis = RevolveAxis { origin: p(0.0, 0.0), dir: Vec2::new(0.0, 1.0) };
+    let rev = |l: ProfileLoop<f64>| sweep::revolve(&Profile::new(SketchPlane::xy(), vec![l]).validate(tol()).unwrap(), axis, Revolution::Full, tol()).unwrap().body.into_body();
+    let b = rev(l);
+    // a slab off the top, y from 1.8 up: far from the sphere
+    let cut = rev(RawLoop::new([(p(0.0, 1.8), Segment::Line), (p(3.0, 1.8), Segment::Line), (p(3.0, 3.0), Segment::Line), (p(0.0, 3.0), Segment::Line)]));
+    let first = |s: String| s.chars().take(90).collect::<String>();
+    for out in [-0.1, 0.0, 2.0 * eps(), 12.0 * eps(), 100.0 * eps(), 1e-6, 1e-5, 1e-4, 1e-3, 2e-3, 3e-3, 4e-3, 5e-3, 6e-3, 8e-3, 1e-2, 0.05, 0.1] {
+        let r = 1.0 + out;
+        let m = told(&b, &[(0.31, r), (-0.31, -r)]);
+        let say = |r: Result<(), Vec<topo::ValidationError>>| r.err().map_or("ok".into(), |e| first(format!("{:?}", e[0])));
+        print!("DOORS out {out:e} m ({:.0} eps): tiers 1-2 {}; closed {}; tier 3 {}; pseudomanifold {};", out / eps(), say(topo::validate(&m)), say(topo::validate_closed(&m)), say(topo::validate_geometric(&m, tol())), say(topo::validate_pseudomanifold(&m, &topo::ContactRecords::default(), tol())));
+        let done = catch_unwind(AssertUnwindSafe(|| topo::test_support::finished("m", m.clone(), tol())));
+        match done {
+            Err(_) => println!(" finish refuses"),
+            Ok(f) => {
+                let c = topo::test_support::finished("cut", cut.clone(), tol());
+                let r = catch_unwind(AssertUnwindSafe(|| topo::subtract(&f, &c, tol()).map(|r| r.body().map(|b| b.body.faces().count())).map_err(|e| first(format!("{e:?}")))));
+                println!(" finish ok; a slab cut off its top: {:?}", r.unwrap_or_else(|_| Err("panic".into())));
+            }
+        }
+    }
+}
