@@ -8052,13 +8052,13 @@ pub(crate) fn seam_region<T: Decide>(
 /// area enclosed), an elliptic cylinder likewise, whose closed form reads
 /// its rulings and every plane section of it, any other curved face
 /// trimmed by an ellipse, a spiric or a spline ([`trims`]), and a described
-/// spline face whatever bounds
-/// it. A spheroid's is not by its carriers' kinds, since its meridians are
-/// ellipses that its closed form reads: [`face_flux_about`] asks its
-/// edges' places besides ([`geom_brep::props::reads_by_quadrature`]), and
-/// [`shell_reference`] reads it about its shell's vertex by either method.
-/// Never a runtime fallback: this is structural, on the surface and carrier
-/// kinds, and a spheroid's edges' places are decided before either is run.
+/// spline face whatever bounds it. A spheroid's is not by its carriers'
+/// kinds, since its meridians are ellipses that its closed form reads:
+/// [`face_flux_about`] asks its edges' places besides
+/// ([`geom_brep::props::reads_by_quadrature`]), and [`shell_reference`]
+/// reads it about its shell's vertex by either method. Never a runtime
+/// fallback: this is structural, on the surface and carrier kinds, and a
+/// spheroid's edges' places are decided before either is run.
 fn takes_quadrature<'a, T: Decide + 'a>(
     surface: &Surface<T>,
     carriers: impl Iterator<Item = &'a geom::Curve3<T>> + Clone,

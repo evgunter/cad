@@ -705,11 +705,13 @@ fn a_section_moved_within_the_band_is_on_its_spheroid() {
 }
 
 /// **A hole that crosses its cap's edge has no measure, nor one that crosses
-/// another hole**, the two circles aslant and all but tangent: from 12 to a thousand ε past the
-/// edge, along the spheroid, it is refused, and as far short it is measured.
+/// another hole**, the two circles aslant and all but tangent: from 12 to a
+/// thousand ε past the edge, along the spheroid, it is refused, and as far
+/// short it is measured.
 ///
-/// Mutants: a crossing past the band told as one in it; the question not asked; an arc asked over a plane alone, and not
-/// under it, which is where two holes have each other.
+/// Mutants: a crossing past the band told as one in it; the question not
+/// asked; an arc asked over a plane alone, and not under it, which is where
+/// two holes have each other.
 #[test]
 fn a_hole_across_an_edge_aslant_has_no_measure() {
     for polar in [0.01, 0.1, 1.0, 1.5, 10.0, 100.0] {

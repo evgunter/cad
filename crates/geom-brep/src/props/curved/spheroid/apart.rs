@@ -6,18 +6,19 @@
 //! or beside each other, whole. Which of the two they are is the
 //! validator's to read, at a vertex of each (`topo`'s `one_region`), and
 //! with this one vertex tells it. Edges of one loop are asked alike, since
-//! a face of one loop has nothing else to be read against. Edges of two loops
-//! that share a vertex meet at it, and refuse.
+//! a face of one loop has nothing else to be read against. Edges of two
+//! loops that share a vertex meet at it, and refuse.
 //!
 //! **How.** Each edge is a circle's arc on the sphere ([`super::carried`]).
 //! Two whose reaches about their middles leave a distance between them are
-//! apart. Otherwise two arcs are apart where a plane has them on its two sides, or one of
-//! them in it and the other on a side. The planes asked are the two arcs'
-//! own circles', and those that stand square to an arc at its two ends, which
-//! part two arcs of one circle. Where none does it, the arcs are halved in turn.
-//! Arcs that are apart are straighter by halves and come to such a plane.
-//! Arcs that meet never do. They refuse where one is seen to pass through the
-//! other, or where they run out of the pairs that are given them.
+//! apart. Otherwise two arcs are apart where a plane has them on its two
+//! sides, or one of them in it and the other on a side. The planes asked are
+//! the two arcs' own circles', and those that stand square to an arc at its
+//! two ends, which part two arcs of one circle. Where none does it, the arcs
+//! are halved in turn. Arcs that are apart are straighter by halves and come
+//! to such a plane. Arcs that meet never do. They refuse where one is seen
+//! to pass through the other, or where they run out of the pairs that are
+//! given them.
 //!
 //! Two edges of a loop that share a vertex are on circles that meet at most
 //! once more, and are asked whether that is on both ([`Stretch::part_once`]).
@@ -333,6 +334,8 @@ impl<T: Decide> Stretch<T> {
         match read {
             Ok(Sign::Positive) => return Ok(()),
             Ok(Sign::Negative) => return Err(MEET),
+            // discard: not-a-search — held in `read`, and the answer unless the
+            // two are along one circle
             Ok(Sign::Zero) | Err(_) => {}
         }
         let on = |arc: &Arc<T>, other: &Arc<T>| {
@@ -435,5 +438,82 @@ impl<T: Decide> OnSphere<T> {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use geom_core::{Point3, Tol};
+
+    fn stretch(polar: f64) -> Stretch<f64> {
+        let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        Stretch::of(
+            frame,
+            geom::SpheroidRadii::fixture(1.0, polar, Tol::witness()),
+        )
+    }
+
+    fn band() -> Band {
+        Band::linear_at(Tol::witness(), 1e-9).unwrap()
+    }
+
+    /// The great circle's arc square to `n`, between two angles from `u`.
+    fn great(n: Vec3<f64>, u: Vec3<f64>, (from, to): (f64, f64)) -> Arc<f64> {
+        let whole = Arc {
+            n,
+            u,
+            v: n.cross(u),
+            height: 0.0,
+            radius: 1.0,
+            mid: 0.0,
+            half: 0.0,
+            out: u,
+            on: u,
+        };
+        whole.over(0.5 * (from + to), 0.5 * (to - from))
+    }
+
+    /// **An arc passes through another where it crosses between that one's
+    /// ends**, however near to an end, and not where it crosses the plane
+    /// past one: a level arc along the equator and an upright one over it.
+    ///
+    /// Mutants: the ends not asked; the whole arc asked and no part of it.
+    #[test]
+    fn an_arc_passes_through_another_between_its_ends_alone() {
+        let (x, y, z) = (Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z());
+        let along = great(z, x, (0.0, 0.8));
+        for polar in [0.01, 1.0, 100.0] {
+            let by = stretch(polar);
+            for (at, meets) in [(-0.3, false), (-0.01, false), (0.4, true), (0.9, false)] {
+                let out = x * f64::cos(at) + y * f64::sin(at);
+                let up = great(out.cross(z), out, (-0.5, 0.6));
+                assert_eq!(by.passes(&up, &along, band()), meets, "{polar} {at}");
+                assert_eq!(by.passes(&along, &up, band()), meets, "{polar} {at}");
+            }
+            // One that leans, over the equator by an end of it, so that the
+            // whole of it is on both sides of the plane there.
+            let lean = great((z - x * 0.5).normalize(), y, (-0.7, 0.7));
+            let half = great(z, x, (1.5, 2.3));
+            assert!(by.passes(&lean, &half, band()), "{polar}");
+        }
+    }
+
+    /// **Two arcs far apart are so along the spheroid**: two of one meridian
+    /// about a flat spheroid's equator, whose gap is a hundredth of what it
+    /// is on the sphere.
+    ///
+    /// Mutant: the gap read on the sphere.
+    #[test]
+    fn a_distance_between_two_reaches_is_the_spheroids() {
+        let (x, y) = (Vec3::unit_x(), Vec3::unit_y());
+        let by = stretch(0.01);
+        for (gap, apart) in [(3e-9, false), (3e-8, true)] {
+            let angle = gap / 0.01;
+            let below = great(-y, x, (-1e-3, 0.0));
+            let above = great(-y, x, (angle, angle + 1e-3));
+            assert_eq!(by.far_apart(&below, &above, band()), apart, "{gap:e}");
+        }
     }
 }
