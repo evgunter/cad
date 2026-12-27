@@ -1,7 +1,7 @@
 ---
 id: a-square-tube-through-a-ball-is-refused-minutes-later-with-the-closed-forms
 kind: issue
-title: A square tube through a ball is refused over a box, and with the closed forms of an arcsine up to ten times later
+title: A square tube through a ball is refused over a box, and with the closed forms of an arcsine eight times later and more
 status: open
 opened: 2026-12-27
 priority: P1
