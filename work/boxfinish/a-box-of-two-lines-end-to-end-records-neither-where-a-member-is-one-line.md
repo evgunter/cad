@@ -32,8 +32,12 @@ and 2,236 of 87,225, of six kinds.
 
 Six more at `Sym<Interval>`, all of one drawn pair, go the other way: the box
 records one line and three members at `f64` record Negative. Main has the same
-six, as meetings that differ. The pair has an edge of about 6e-9 m at 20 m from
-the origin, so it may be the members' own rounding; that was not looked into.
+six, as meetings that differ. It is the
+members' rounding, and no false box. The far end of the 4 mm edge is read off the
+line of an edge of about 6e-9 m, so an ulp of the shared corner, 3.6e-15 m at
+20 m out, moves it by up to 2.7 ε. In exact arithmetic the three members stand
+0.72, 0.78 and 0.74 ε off, one line as the box says; at the corner as `f64`
+stores it, 1.34, 1.60 and 1.14 ε.
 
 The box that answers `Ends` is true of every member as a claim (nothing but the
 ends can be a meeting), so refusing it where the question is open would give up
