@@ -90,41 +90,6 @@ fn a3_cone_trunc_all_tiers_green_at_1e7_landing_retired() {
     assert_eq!(g, Ok(()), "the in-band landing is retired: tier 3 is green");
 }
 
-/// A3 sweep: every FreeCAD fixture imports as a solid that all three
-/// tiers pass, at every ε.
-#[test]
-fn a3_sweep_all_tiers() {
-    for name in [
-        "box",
-        "cylinder",
-        "cone_trunc",
-        "cone_apex",
-        "sphere",
-        "torus",
-        "box_hole",
-        "fuse_boxes",
-        "box_fillet_edge",
-        "box_fillet_corner",
-        "compound_two",
-        "box_importexport",
-        "twobody_importexport",
-    ] {
-        match import_step(fixture(name), &ImportOptions::default(), Tol::witness()) {
-            Ok(StepImport::Solid { body, .. }) => {
-                assert_eq!(topo::validate(&*body), Ok(()), "{name}");
-                assert_eq!(topo::validate_closed(&*body), Ok(()), "{name}");
-                assert_eq!(
-                    topo::validate_geometric(&*body, Tol::witness()),
-                    Ok(()),
-                    "{name}"
-                );
-            }
-            Ok(_) => panic!("{name}: wireframe"),
-            Err(e) => panic!("{name}: refused: {}", e.render()),
-        }
-    }
-}
-
 /// A1, **resolved**: an inside-out torus (face sense flipped, loop
 /// left alone) is REFUSED typed. The whole torus adopts as its one
 /// stated face, and the curved sense gate reads its winding off the

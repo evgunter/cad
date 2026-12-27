@@ -7,6 +7,7 @@ opened: 2026-12-26
 priority: P3
 cost: E
 closed: 2026-12-27
+pr: 11932
 ---
 
 Found by the review of PR 11366 (NOTE 3), by inspection; not run.

@@ -7,6 +7,7 @@ opened: 2026-12-25
 priority: P4
 cost: E
 closed: 2026-12-27
+pr: 11932
 ---
 
 
@@ -60,14 +61,14 @@ is right: its planes are 1e-8 m apart, so a run at 1e-6 or 1e-7 reads one
 plane, and the two finer ones refuse.
 
 - **Pinned:** `a5`, `a4_inference_on_demoted_bounds`, the two `a1_control`
-  sense flips, `a6_unit_edges`' `.MICRO.` half and `a3_sweep_all_tiers`.
+  sense flips and `a6_unit_edges`' `.MICRO.` half.
   `a1_control_box_bound_flip` only printed too, and is pinned with them.
   A plant that could miss its text now goes through `planted`, which
   checks it.
-- **`a3_sweep_all_tiers` is kept** although `tier_gate`'s corpus row states
-  the same files: that row stops at its first red file, which stands
-  before them.
-- **Deleted, each pinned by another row:** `review_f5` (by the sweep),
+- **Deleted, each pinned by another row:** `a3_sweep_all_tiers` and
+  `review_f5` (`tier_gate`'s corpus row holds the same files to the same
+  tiers and their census, and now goes through every file whatever an
+  earlier one did),
   `p6` (C7 has its carrier), `r2b_c6_diagnostic` (C6 and D1), `d2b` (D2
   walks its grid) and `d6b` (D7 has its carriers). `r2b2`, which measured
   a curve C6 no longer uses, printed only and went with them.
