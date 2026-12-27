@@ -9,7 +9,7 @@ use geom_core::test_support::RawEnds;
 use geom_core::test_support::members::{Tally, trial};
 use geom_core::{Band, Interval, Point3, Tol, UnitVec3, Vec3};
 
-use super::line_quadric::{ConeRoots, line_cone_roots};
+use super::line_quadric::{ConeRoots, line_cone_quadratic, line_cone_roots, one_way};
 use crate::exact_q::Q;
 use crate::roots::Unsettled;
 
@@ -28,30 +28,44 @@ impl Asked {
         line_cone_roots(self.line, (self.cone, slope), self.run, band).ok()
     }
 
-    /// Whether the cone's quadric form, `(w·k)²(1 + s²) − |w|²|k|²` for the
-    /// offset `w` from the apex, the axis `k` and the slope `s`, is positive at
-    /// the parameter `t`: inside either nappe. In exact arithmetic on the
-    /// numbers held, so nothing rounds.
-    fn inside(&self, t: f64) -> bool {
+    /// The line's point at `t` less the apex, its direction and the axis, in
+    /// exact arithmetic on the numbers held.
+    fn exact(&self, t: f64) -> [[Q; 3]; 3] {
         let q = |v: [f64; 3]| v.map(Q::of);
-        let (from, along) = (
-            q(self.line.origin.to_array()),
-            q(self.line.dir.get().to_array()),
-        );
-        let (apex, k) = (
-            q(self.cone.origin.to_array()),
-            q(self.cone.dir.get().to_array()),
-        );
+        let from = q(self.line.origin.to_array());
+        let along = q(self.line.dir.get().to_array());
+        let apex = q(self.cone.origin.to_array());
         let t = Q::of(t);
         let w = [0, 1, 2].map(|i| from[i].add(&along[i].mul(&t)).sub(&apex[i]));
+        [w, along, q(self.cone.dir.get().to_array())]
+    }
+
+    /// `(x·k)(y·k)(1 + s²)` and `(x·y)|k|²`, whose difference is the cone's
+    /// quadric form for the axis `k` and the slope `s`.
+    fn form(&self, [x, y, k]: [&[Q; 3]; 3]) -> [Q; 2] {
         let dot = |a: &[Q; 3], b: &[Q; 3]| {
             let by = |i: usize| a[i].mul(&b[i]);
             by(0).add(&by(1)).add(&by(2))
         };
         let s = Q::of(self.slope);
-        let wk = dot(&w, &k);
-        let along = wk.mul(&wk).mul(&Q::of(1.0).add(&s.mul(&s)));
-        let whole = dot(&w, &w).mul(&dot(&k, &k));
+        let wide = Q::of(1.0).add(&s.mul(&s));
+        [
+            dot(x, k).mul(&dot(y, k)).mul(&wide),
+            dot(x, y).mul(&dot(k, k)),
+        ]
+    }
+
+    /// Whether the line at `t` is inside either nappe.
+    fn inside(&self, t: f64) -> bool {
+        let [w, _, k] = self.exact(t);
+        let [along, whole] = self.form([&w, &w, &k]);
+        !along.le(&whole)
+    }
+
+    /// Whether the line at `t` is going inward.
+    fn inward(&self, t: f64) -> bool {
+        let [w, d, k] = self.exact(t);
+        let [along, whole] = self.form([&w, &d, &k]);
         !along.le(&whole)
     }
 }
@@ -134,6 +148,7 @@ fn the_one_root_of_a_drawn_run_is_where_the_exact_form_changes_sign() {
         let label = format!("{asked:?} ε {eps}: root {t}, slack {slack:e}");
         let (lo, hi) = asked.run;
         assert!(slack >= 0.0, "{label}");
+        assert_eq!(asked.inward(lo), asked.inward(hi), "{label}");
         // A slack under the parameter's own spacing rounds away.
         let by = slack.max(2.0 * f64::EPSILON * t.abs());
         if t > lo - slack && t < hi + slack {
@@ -150,6 +165,52 @@ fn the_one_root_of_a_drawn_run_is_where_the_exact_form_changes_sign() {
         "{one} one-way runs, {on_the_run} with the root on them, {past} past an end, {parallel} \
          parallel to a generator"
     );
+}
+
+/// **A slope of rounding is not read to go one way** (`line_quadric::one_way`):
+/// lines along a cone's own generator, turned off it by about its rounding and
+/// stated up to a thousand kilometres from the run that they are read over.
+/// Where the reading clears the least ε's band, the exact slope has one sign at
+/// the run's two ends. The rounding that the slope is held to is a bound derived
+/// from its terms: no draw here turns red without it.
+#[test]
+fn a_slope_of_rounding_is_not_read_to_go_one_way() {
+    let mut r = test_utils::fuzz::start("a generator read against its cone from afar");
+    for _ in 0..test_utils::fuzz::scaled(4000) {
+        let far = r.log_uniform(1e3, 1e6);
+        let size = r.log_uniform(1e-1, 1e2);
+        let slope = r.log_uniform(1e-1, 1e1);
+        let axis = UnitVec3::along(Vec3::new(
+            r.range(-1.0, 1.0),
+            r.range(-1.0, 1.0),
+            r.range(0.1, 1.0),
+        ));
+        let apex = Point3::new(r.range(-1.0, 1.0), r.range(-1.0, 1.0), r.range(-1.0, 1.0));
+        let off = r.range(-1.0, 1.0) * f64::EPSILON * far / size;
+        let from = size * r.range(0.1, 2.0) - far;
+        let asked = Asked {
+            line: across((apex, axis.get()), slope, (far, 0.0, off)),
+            cone: geom::Line {
+                origin: apex,
+                dir: axis,
+            },
+            slope,
+            run: (from, from + size),
+        };
+        let (lo, hi) = asked.run;
+        let held = geom::ConeSlope::fixture(slope);
+        let (centred, charge) = line_cone_quadratic(asked.line, asked.cone, held, asked.run);
+        let reach = [lo, hi].map(|t| (asked.line.at(t) - apex).norm());
+        let read = one_way(&centred, &charge, asked.run, reach[0].max(reach[1]));
+        if read.clear > 1.37e-11 {
+            assert_eq!(
+                asked.inward(lo),
+                asked.inward(hi),
+                "{asked:?}: {}",
+                read.clear
+            );
+        }
+    }
 }
 
 /// The right cone about `+z` from the origin.
