@@ -309,7 +309,7 @@ pub(crate) fn tangency_reading<T: Decide + crate::props::AtRestPolicy>(
         sense2,
         carrier,
         (t0, t1, reach),
-        Claim::Tangency,
+        Claim::TangencyAlone,
         band,
     )
 }
@@ -474,7 +474,7 @@ enum Claim {
     /// A contact: senses opposed and the crescent void (C4's `Tangent`).
     MaterialsOpposed,
     /// A tangency alone, claiming nothing of the materials.
-    Tangency,
+    TangencyAlone,
 }
 
 /// The C4 `Tangent` table along `carrier` over `[t0, t1]` under `claim`,
@@ -1915,7 +1915,7 @@ mod tests {
             (s2, true),
             (carrier, *t0, *t1),
             (geom_brep::edge_extent_sup(carrier, *t0, *t1), arm),
-            Claim::Tangency,
+            Claim::TangencyAlone,
             band(),
         )
     }
