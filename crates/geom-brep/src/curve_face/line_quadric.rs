@@ -1,5 +1,5 @@
 //! **The line × quadric door** ([`super::Door::LineRoots`]): the method
-//! of a line against a cylinder wall, a cone, a sphere or a torus — the
+//! of a line against a cylinder's wall of either kind, a cone, a sphere or a torus — the
 //! roots of the surface's residual along the line, once the pose
 //! (`super::pose`) has decided the class: a wall's and a sphere's
 //! quadratic roots and the cone's, each read about the line's closest
@@ -115,7 +115,7 @@ pub fn line_quadric_roots<T: crate::ScalarLanes>(
         surface,
         geom::Surface::Cylinder { .. }
             | geom::Surface::Sphere { .. }
-            | geom::Surface::Cone { .. }
+            | geom::Surface::Cone(_)
             | geom::Surface::Torus { .. }
     ) {
         return Ok(None);
@@ -198,18 +198,11 @@ pub(super) fn line_method<T: Decide>(
             (t0, t1),
             MeetFault::Unsettled(Unsettled::Degenerate),
         )),
-        (
-            Formed::LineCone { parallel: false },
-            geom::Surface::Cone {
-                frame: cone_frame,
-                slope,
-                ..
-            },
-        ) => {
-            let (apex, axis) = (cone_frame.origin(), cone_frame.axis_unit());
+        (Formed::LineCone { parallel: false }, geom::Surface::Cone(cone)) => {
+            let slope = cone.slope();
             let cone = geom::Line {
-                origin: apex,
-                dir: axis,
+                origin: cone.apex(),
+                dir: cone.axis_unit(),
             };
             let mut walked = Walked::closed(Vec::new());
             for (t, slack, held) in cone_roots_read(line, (cone, slope), (t0, t1), band) {
@@ -329,11 +322,41 @@ pub fn line_wall_roots<T: Decide>(
     span: T,
     band: Band,
 ) -> Result<WallRoots<T>, WallRootFault> {
-    use super::pose::{Answers, LineQuadric};
     // The window that the roots are read in, `span` either side of the datum.
     let window = (T::zero() - span, span);
     let wall = (wall, radius);
-    let read = || match super::pose::line_wall_read(line, wall, (T::zero(), span), window, band) {
+    wall_roots(super::pose::off_the_wall(line, wall, window, band), || {
+        super::pose::line_wall_read(line, wall, (T::zero(), span), window, band)
+    })
+}
+
+/// **[`line_wall_roots`] on an elliptic cylinder's wall**: the same rungs
+/// on the same margins, the section's support across the line for the
+/// radius (the elliptic wall's pose, `curve_face`'s own reading).
+///
+/// # Errors
+///
+/// As [`line_wall_roots`].
+pub fn line_elliptic_roots<T: Decide>(
+    line: geom::Line<T>,
+    wall: (&geom::Frame<T>, geom::SectionAxes<T>),
+    span: T,
+    band: Band,
+) -> Result<WallRoots<T>, WallRootFault> {
+    let window = (T::zero() - span, span);
+    wall_roots(
+        super::pose::off_the_elliptic_wall(line, wall, window, band),
+        || super::pose::line_elliptic_read(line, wall, (T::zero(), span), window, band),
+    )
+}
+
+/// A wall pose's roots past its `clearance`, or the rung that escalated.
+fn wall_roots<T: Decide>(
+    clearance: geom_core::k_stats::OneSided,
+    read: impl FnOnce() -> Result<super::pose::LineQuadric<T>, Indeterminate>,
+) -> Result<WallRoots<T>, WallRootFault> {
+    use super::pose::{Answers, LineQuadric};
+    let read = || match read() {
         Ok(LineQuadric::Parallel { .. }) => Ok(WallRoots::AxisParallel),
         Ok(LineQuadric::Apart) => Ok(WallRoots::Miss),
         Ok(LineQuadric::Graze { .. }) => Ok(WallRoots::Tangent),
@@ -348,7 +371,7 @@ pub fn line_wall_roots<T: Decide>(
         }),
     };
     super::pose::past_a_clearance(
-        super::pose::off_the_wall(line, wall, window, band),
+        clearance,
         || Ok(WallRoots::Miss),
         read,
         // A root in the window refutes the clearance by its own bound, which is
@@ -377,6 +400,44 @@ pub(super) fn wall_quadratic<T: Decide>(
             moved.square - radius.powi(2),
         ],
     }
+}
+
+/// **The line × elliptic wall quadratic and its support**: the wall's
+/// quadric form along the line times `h²`, read from the line's deepest
+/// point clamped to `run` ([`Moved`], [`Centred`]), and `h`, the distance
+/// from the axis of the section's tangent parallel to the line,
+/// `√(dx²/a² + dy²/b²)·ab/|(dx, dy)|` for the line's components `(dx, dy)`
+/// across the axis. On a circular section `h` is the radius and the
+/// quadratic [`wall_quadratic`]'s.
+pub(super) fn elliptic_quadratic<T: Decide>(
+    line: geom::Line<T>,
+    (frame, section): (&geom::Frame<T>, geom::SectionAxes<T>),
+    run: (T, T),
+) -> (Centred<T>, T) {
+    let (a, b) = (section.semi_u(), section.semi_v());
+    let round = |v: Vec3<T>, h: T| {
+        let (x, y) = section.unit_of(frame, v);
+        Vec3::new(x * h, y * h, T::zero())
+    };
+    let d = line.dir.get();
+    let across = (d.dot(frame.u_ref()).powi(2) + d.dot(frame.v_ref()).powi(2)).sqrt();
+    let support = round(d, T::one()).norm() * a * b / across;
+    let moved = Moved::nearest(
+        round(line.origin - frame.origin(), support),
+        round(d, support),
+        Some(super::ascending(run)),
+    );
+    (
+        Centred {
+            shift: moved.shift,
+            coeffs: [
+                moved.d.norm_squared(),
+                moved.slope,
+                moved.square - support.powi(2),
+            ],
+        },
+        support,
+    )
 }
 
 /// The line's offset from the wall's axis, across it, moved to its
@@ -1024,14 +1085,14 @@ pub fn line_cone_roots<T: crate::ScalarLanes>(
     // The cone as a surface for the within-band reader, which reads it by
     // its apex and axis alone: the frame stands about the cone's decided
     // axis, its reference any direction squared to it, no decision.
-    let surface = geom::Surface::Cone {
-        frame: geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+    let surface = geom::Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
             cone.origin,
             cone.dir,
             cone.dir.get().orthonormal_basis().0,
         )),
         slope,
-    };
+    ));
     let carrier = geom::Curve3::Line(line);
     let span = crate::curve_pair::Span::new(&carrier, (t0, t1));
     let lies = || super::pose::within(&span, &surface, band);

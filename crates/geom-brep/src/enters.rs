@@ -833,7 +833,7 @@ pub enum WallBendError {
 /// The sum is a certificate only where the principal curvatures cannot
 /// disagree in sign, so the kinds are matched rather than assumed:
 /// - `Plane`: no curvature, [`WallBend::Flat`].
-/// - `Cylinder`, `Cone`: developable — the curvature along the ruling
+/// - `Cylinder`, `EllipticCylinder`, `Cone`: developable — the curvature along the ruling
 ///   is structurally zero, so the sum IS the one bend.
 /// - `Sphere`: umbilic, both curvatures equal.
 /// - `Torus`, `Spindle`, `Nurbs`, `Approx`: [`WallBendError::Indefinite`].
@@ -864,7 +864,10 @@ pub fn bends_into_material<T: Decide>(
 ) -> Result<WallBend, WallBendError> {
     match surface.kind() {
         geom::SurfaceKind::Plane => return Ok(WallBend::Flat),
-        geom::SurfaceKind::Cylinder | geom::SurfaceKind::Cone | geom::SurfaceKind::Sphere => {}
+        geom::SurfaceKind::Cylinder
+        | geom::SurfaceKind::EllipticCylinder
+        | geom::SurfaceKind::Cone
+        | geom::SurfaceKind::Sphere => {}
         kind @ (geom::SurfaceKind::Torus
         | geom::SurfaceKind::Spindle
         | geom::SurfaceKind::Nurbs
@@ -1120,18 +1123,18 @@ mod tests {
             ),
             (
                 "cone, the apex below",
-                Surface::Cone {
-                    frame: geom::Frame::new(o, z, x),
-                    slope: geom::ConeSlope::fixture(0.5f64),
-                },
+                Surface::Cone(geom::Cone::at_apex(
+                    geom::Frame::new(o, z, x),
+                    geom::ConeSlope::fixture(0.5f64),
+                )),
                 Point3::new(0.0, 0.5, 1.0),
             ),
             (
                 "cone, the mirror nappe",
-                Surface::Cone {
-                    frame: geom::Frame::new(o, z, x),
-                    slope: geom::ConeSlope::fixture_half_angle(half),
-                },
+                Surface::Cone(geom::Cone::at_apex(
+                    geom::Frame::new(o, z, x),
+                    geom::ConeSlope::fixture_half_angle(half),
+                )),
                 Point3::new(0.5, 0.0, -1.0),
             ),
             (
@@ -1229,10 +1232,10 @@ mod tests {
             ),
             (
                 "cone, the mirror nappe",
-                Surface::Cone {
-                    frame: geom::Frame::new(o, z, x),
-                    slope: geom::ConeSlope::fixture(i(0.5)),
-                },
+                Surface::Cone(geom::Cone::at_apex(
+                    geom::Frame::new(o, z, x),
+                    geom::ConeSlope::fixture(i(0.5)),
+                )),
                 Point3::new(i(0.5), i(0.0), i(-1.0)),
             ),
         ];

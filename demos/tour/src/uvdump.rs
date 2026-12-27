@@ -244,8 +244,9 @@ fn chart_of(surface: &Surface<f64>) -> (&'static str, bool) {
     match surface {
         Surface::Plane { .. } => ("plane", false),
         Surface::Cylinder { .. } => ("cylinder", true),
-        Surface::Cone { .. } => ("cone", true),
+        Surface::Cone(_) => ("cone", true),
         Surface::Sphere { .. } => ("sphere", true),
+        Surface::EllipticCylinder { .. } => ("elliptic cylinder", true),
         Surface::Spheroid { .. } => ("spheroid", true),
         Surface::Torus { .. } => ("torus", true),
         Surface::Spindle { .. } => ("spindle", true),
@@ -261,7 +262,7 @@ fn chart_of(surface: &Surface<f64>) -> (&'static str, bool) {
 fn units_of(chart: &str) -> (&'static str, &'static str) {
     match chart {
         "plane" => ("m", "m"),
-        "cylinder" | "cone" => ("rad", "m"),
+        "cylinder" | "elliptic cylinder" | "cone" => ("rad", "m"),
         "sphere" | "spheroid" | "torus" | "spindle" => ("rad", "rad"),
         _ => ("", ""),
     }

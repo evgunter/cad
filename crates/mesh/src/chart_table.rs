@@ -78,7 +78,8 @@ use geom_brep::ChartAxis;
 /// row borrows the face's certified cell table from the chord pass's
 /// memo ([`FaceBounds`]).
 pub(crate) enum ChartRow<'a> {
-    /// A cylinder, cone, sphere, spheroid, torus or spindle sheet.
+    /// A cylinder of either kind, cone, sphere, spheroid, torus or spindle
+    /// sheet.
     Analytic(AnalyticRow<'a>),
     /// A described NURBS face, or an approximating surface meshed on its
     /// fit: the certified cell table.
@@ -106,6 +107,9 @@ pub(crate) struct AnalyticRow<'a> {
 pub(crate) enum Analytic {
     /// A cylinder: `v` axial metres, ruled in `v`.
     Cylinder { radius: f64 },
+    /// An elliptic cylinder: `u` the eccentric anomaly, `v` axial metres,
+    /// ruled in `v`, with its section's longer semi-axis.
+    EllipticCylinder { greatest: f64 },
     /// A cone: `v` slant metres from the apex, ruled in `v`, with the
     /// face's largest radius.
     Cone {
@@ -188,8 +192,9 @@ impl<'a> ChartRow<'a> {
             }),
             Surface::Plane { .. }
             | Surface::Cylinder { .. }
-            | Surface::Cone { .. }
+            | Surface::Cone(_)
             | Surface::Sphere { .. }
+            | Surface::EllipticCylinder { .. }
             | Surface::Spheroid { .. }
             | Surface::Torus { .. }
             | Surface::Spindle { .. } => Ok(Self::Analytic(AnalyticRow::of(body, fk, surface)?)),
@@ -270,10 +275,13 @@ impl<'a> AnalyticRow<'a> {
         surface: &'a Surface<f64>,
     ) -> Result<Self, TessellateError> {
         let kind = match *surface {
-            Surface::Cone { slope, .. } => Analytic::Cone {
-                slope,
-                rho_max: crate::sizing::cone_face_rho_max(body, fk, slope)?,
-            },
+            Surface::Cone(cone) => {
+                let slope = cone.slope();
+                Analytic::Cone {
+                    slope,
+                    rho_max: crate::sizing::cone_face_rho_max(body, fk, slope)?,
+                }
+            }
             Surface::Sphere { radius, .. } => Analytic::Sphere {
                 radius: radius.get(),
                 widest: crate::sizing::sphere_face_widest_cos(body, fk, surface)?,
@@ -293,6 +301,9 @@ impl<'a> AnalyticRow<'a> {
             Surface::Cylinder { radius, .. } => Ok(Analytic::Cylinder {
                 radius: radius.get(),
             }),
+            Surface::EllipticCylinder { section, .. } => Ok(Analytic::EllipticCylinder {
+                greatest: section.greatest(),
+            }),
             Surface::Torus { ring, .. } => Ok(Analytic::Torus {
                 major: ring.major_radius(),
                 minor: ring.minor_radius(),
@@ -301,7 +312,7 @@ impl<'a> AnalyticRow<'a> {
                 let (major, minor) = sheet.radii();
                 Ok(Analytic::Spindle { major, minor })
             }
-            Surface::Cone { .. } | Surface::Sphere { .. } | Surface::Spheroid { .. } => {
+            Surface::Cone(_) | Surface::Sphere { .. } | Surface::Spheroid { .. } => {
                 Err(TessellateError::MissingEntity {
                     what: "the window of a cone, a sphere or a spheroid face",
                 })
@@ -320,10 +331,13 @@ impl<'a> AnalyticRow<'a> {
     #[cfg(test)]
     pub(crate) fn new(surface: &'a Surface<f64>, window: f64) -> Result<Self, TessellateError> {
         let kind = match *surface {
-            Surface::Cone { slope, .. } => Analytic::Cone {
-                slope,
-                rho_max: window,
-            },
+            Surface::Cone(cone) => {
+                let slope = cone.slope();
+                Analytic::Cone {
+                    slope,
+                    rho_max: window,
+                }
+            }
             Surface::Sphere { radius, .. } => Analytic::Sphere {
                 radius: radius.get(),
                 widest: window,
@@ -374,7 +388,11 @@ impl<'a> AnalyticRow<'a> {
     /// The steps the chart's cell bound needs at `target` ([`ChartRow::steps`]).
     pub(crate) fn steps(&self, target: f64) -> (f64, f64) {
         match self.kind() {
-            Analytic::Cylinder { radius } => (sagitta_step(target, radius), f64::INFINITY),
+            // The elliptic wall's sag over a step of its anomaly is at most
+            // the longer semi-axis's circle's ([`cert::cert_elliptic_cylinder`]).
+            Analytic::Cylinder { radius } | Analytic::EllipticCylinder { greatest: radius } => {
+                (sagitta_step(target, radius), f64::INFINITY)
+            }
             Analytic::Cone { slope, rho_max } => {
                 (cone_grid_step(target, slope, rho_max), f64::INFINITY)
             }
@@ -428,7 +446,7 @@ impl<'a> AnalyticRow<'a> {
     /// width, not the step, which may be `+∞`. A cone's rows are laid
     /// only on a face the lane does not walk (`crate::ruled_walk`).
     ///
-    /// **The cylinder: none.** Argued: every line `u = const` is straight
+    /// **The cylinder, circular or elliptic: none.** Argued: every line `u = const` is straight
     /// on the surface, so a triangle's deviation is set by its span round
     /// the axis (`cert::cert_cylinder`), which a row does not shorten,
     /// while rows multiply the triangles. With no row there is no lattice
@@ -542,7 +560,7 @@ impl<'a> AnalyticRow<'a> {
                     .filter(|v| v.abs() > certified)
                     .collect())
             }
-            Analytic::Cylinder { .. } => Ok(Vec::new()),
+            Analytic::Cylinder { .. } | Analytic::EllipticCylinder { .. } => Ok(Vec::new()),
             Analytic::Sphere { .. }
             | Analytic::Spheroid { .. }
             | Analytic::Torus { .. }
@@ -630,6 +648,7 @@ impl<'a> AnalyticRow<'a> {
                 1.0 / geom_core::Real::cos(geom::mid_param(v0, v1)),
             )),
             Analytic::Cylinder { .. }
+            | Analytic::EllipticCylinder { .. }
             | Analytic::Cone { .. }
             | Analytic::Spheroid { .. }
             | Analytic::Torus { .. }
@@ -648,11 +667,17 @@ impl<'a> AnalyticRow<'a> {
             Surface::Cylinder { frame, radius, .. } => {
                 cert::cert_cylinder(frame.origin(), frame.axis(), radius.get(), tri)
             }
+            Surface::EllipticCylinder { frame, section } => {
+                cert::cert_elliptic_cylinder(&frame, section, tri)
+            }
             Surface::Sphere { frame, radius, .. } => {
                 cert::cert_sphere(frame.origin(), radius.get(), tri)
             }
             Surface::Spheroid { frame, radii } => cert::cert_spheroid(frame, radii, tri),
-            Surface::Cone { slope, .. } => cert::cert_cone(slope, uv, singular),
+            Surface::Cone(cone) => {
+                let slope = cone.slope();
+                cert::cert_cone(slope, uv, singular)
+            }
             Surface::Torus { ring, .. } => {
                 cert::cert_torus(ring.major_radius(), ring.minor_radius(), uv)
             }
@@ -666,7 +691,8 @@ impl<'a> AnalyticRow<'a> {
         }
     }
 
-    /// The chart's singular points (module docs), none for a cylinder or a
+    /// The chart's singular points (module docs), none for a cylinder of
+    /// either kind or a
     /// torus.
     pub(crate) fn singular_points(&self) -> &[SingularPoint] {
         &self.singular
@@ -735,7 +761,7 @@ impl<'a> AnalyticRow<'a> {
     /// window is known.
     pub(crate) fn chorded_to_lattice(&self) -> bool {
         match self.kind() {
-            Analytic::Cylinder { .. } => false,
+            Analytic::Cylinder { .. } | Analytic::EllipticCylinder { .. } => false,
             Analytic::Cone { .. }
             | Analytic::Sphere { .. }
             | Analytic::Spheroid { .. }
@@ -763,6 +789,7 @@ impl<'a> AnalyticRow<'a> {
         match self.kind() {
             Analytic::Cone { slope, .. } => Some(slope.sin()),
             Analytic::Cylinder { .. }
+            | Analytic::EllipticCylinder { .. }
             | Analytic::Sphere { .. }
             | Analytic::Spheroid { .. }
             | Analytic::Torus { .. }
@@ -821,11 +848,19 @@ mod tests {
                 (8, 1),
             ),
             (
-                "cone",
-                Surface::Cone {
+                "elliptic cylinder",
+                Surface::EllipticCylinder {
                     frame: frame(),
-                    slope: geom::ConeSlope::fixture_half_angle(0.4),
+                    section: geom::SectionAxes::fixture(0.5, 1.0, tol),
                 },
+                (8, 1),
+            ),
+            (
+                "cone",
+                Surface::Cone(geom::Cone::at_apex(
+                    frame(),
+                    geom::ConeSlope::fixture_half_angle(0.4),
+                )),
                 (8, 1),
             ),
             (
@@ -873,6 +908,36 @@ mod tests {
         }
     }
 
+    /// **An elliptic wall's step holds its sag to the target all round**: a
+    /// step of the anomaly about the flat side sags as the longer
+    /// semi-axis's circle does, and spends the target there.
+    ///
+    /// Mutant: the shorter semi-axis's step, ten times too wide a sag.
+    #[test]
+    fn an_elliptic_walls_step_holds_the_target_at_the_flat_side() {
+        let target = 1e-3;
+        for (a, b) in [(5.0, 0.5), (0.5, 5.0)] {
+            let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+            let section = geom::SectionAxes::fixture(a, b, geom_core::Tol::witness());
+            let wall = Surface::EllipticCylinder { frame, section };
+            let (step, along) = AnalyticRow::new(&wall, 1.0).unwrap().steps(target);
+            assert_eq!(along, f64::INFINITY);
+            let sag = |u: f64| {
+                let [p, q] = [u - 0.5 * step, u + 0.5 * step].map(|u| wall.eval(u, 0.0));
+                crate::cert::cert_elliptic_cylinder(
+                    &frame,
+                    section,
+                    [p, q, wall.eval(u - 0.5 * step, 1.0)],
+                )
+            };
+            let worst = (0..64)
+                .map(|i| sag(f64::from(i) * core::f64::consts::TAU / 64.0))
+                .fold(0.0, f64::max);
+            assert!(worst <= target * (1.0 + 1e-9), "({a}, {b}): {worst}");
+            assert!(worst >= 0.9 * target, "({a}, {b}): {worst} spends little");
+        }
+    }
+
     /// **The cone's and the torus's certificates hold their triangles'
     /// true deviation.** On triangles laid in each chart (spans from a
     /// lattice cell's to a wide one's, at several places, on a cone with
@@ -889,10 +954,10 @@ mod tests {
         let origin = Point3::new(0.3, -0.2, 0.7);
         let axis = Vec3::new(1.0, 2.0, 2.0) * (1.0 / 3.0);
         let u_ref = Vec3::new(2.0, -1.0, 0.0) * (1.0 / 5f64.sqrt());
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(origin, axis, u_ref),
-            slope: geom::ConeSlope::fixture_half_angle(0.4),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(origin, axis, u_ref),
+            geom::ConeSlope::fixture_half_angle(0.4),
+        ));
         let torus = Surface::Torus {
             frame: geom::Frame::new(origin, axis, u_ref),
             ring: geom::RingTorus::fixture(2.0, 0.6, geom_core::Tol::witness()),
@@ -903,7 +968,8 @@ mod tests {
                 (h, (w - axis * h).norm())
             };
             match *surface {
-                Surface::Cone { slope, .. } => {
+                Surface::Cone(cone) => {
+                    let slope = cone.slope();
                     let (h, rho) = split(p - origin);
                     let (s, c) = (slope.sin(), slope.cos());
                     [1.0, -1.0]
@@ -935,8 +1001,8 @@ mod tests {
                             } else {
                                 [[u0, v0], [u0 + du, v0], [u0 + du, v0 + dv]]
                             };
-                            let apex = uv
-                                .map(|[_, v]| matches!(surface, Surface::Cone { .. }) && v == 0.0);
+                            let apex =
+                                uv.map(|[_, v]| matches!(surface, Surface::Cone(_)) && v == 0.0);
                             let tri = uv.map(|[u, v]| surface.eval(u, v));
                             let bound = row.cert(tri, uv, apex);
                             const N: usize = 23;
@@ -1033,10 +1099,10 @@ mod tests {
         let mut rng = test_utils::fuzz::start("cone_rows");
         let (mut gaps_read, mut under_floor) = (0usize, 0usize);
         for half_angle in [0.002, 0.4, core::f64::consts::FRAC_PI_4, 1.4] {
-            let cone = Surface::Cone {
-                frame: geom::Frame::new(frame.0, frame.1, frame.2),
-                slope: geom::ConeSlope::fixture_half_angle(half_angle),
-            };
+            let cone = Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(frame.0, frame.1, frame.2),
+                geom::ConeSlope::fixture_half_angle(half_angle),
+            ));
             for (widest, low, target) in [
                 (2.0_f64, 1.0, 1e-3),
                 (2.0, 0.0, 1e-3),

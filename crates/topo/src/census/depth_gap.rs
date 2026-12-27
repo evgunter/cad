@@ -48,10 +48,10 @@
 //! plane face reads its boundary where the least point lies `Out`.
 //!
 //! The margin is the gap less what its reader allows the two faces. The
-//! census and the clearance engine take off both faces' [`sweep_pad_width`]
-//! ([`swept`]), the pad the reach boxes' gap takes, a tolerance that holds the
-//! boundary's vertices certified within ε of the face. The solids' separation
-//! takes off the faces' own error ([`super::face_pair::face_own_error`]). Where a
+//! clearance engine, the Boolean's pair doors and the drafts take off both
+//! faces' [`sweep_pad_width`] ([`swept`]), the pad the reach boxes' gap takes, a tolerance that holds the
+//! boundary's vertices certified within ε of the face. The census's pair
+//! readings and the separation doors take off the faces' own error ([`super::face_pair::face_own_error`]). Where a
 //! plane's least point is placed ([`face_nearest`]) adds no error to either: it
 //! is read as out of the face only where that is decided past the band.
 //! Only a definite Positive clears; a Zero, a Negative, a bound that is
@@ -1341,10 +1341,10 @@ mod tests {
             })
             .expect("the top face");
         let key = body.get_face(top).unwrap().surface;
-        *body.surface_mut(key).expect("its surface") = Surface::Cone {
-            frame: geom::Frame::new(apex, axis, v(1.0, 0.0, 0.0)),
-            slope: geom::ConeSlope::fixture_half_angle(0.3),
-        };
+        *body.surface_mut(key).expect("its surface") = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(apex, axis, v(1.0, 0.0, 0.0)),
+            geom::ConeSlope::fixture_half_angle(0.3),
+        ));
         (body, top)
     }
 
