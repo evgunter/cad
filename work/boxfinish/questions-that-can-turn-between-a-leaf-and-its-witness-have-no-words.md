@@ -5,7 +5,7 @@ title: Questions whose answer can turn between a leaf and its witness have no wo
 status: open
 opened: 2026-12-27
 priority: P2
-cost: S
+cost: M
 ---
 
 **Found** by the review of PR 11908, which words the ones on its own ground (`EndRunRead::Throughout`, the answers of
