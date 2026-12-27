@@ -152,7 +152,7 @@ impl Solid {
         Solid(all)
     }
     fn shrunk(&self, t: f64) -> Solid {
-        Solid(self.0.iter().map(|(op, s)| (*op, s.grown(if *op == Op::Sub { t } else { -t }))).collect())
+        Solid(self.opened().0.iter().map(|(op, s)| (*op, s.grown(if *op == Op::Sub { t } else { -t }))).collect())
     }
 }
 
@@ -445,6 +445,29 @@ fn sliding(rng: &mut Rng, make: usize) -> (Solid, Vec<Do>, &'static str) {
     does.push(Do::Shell(half.min(0.25) * rng.range(0.3, 1.0)));
     (Solid::slab([4.0, 3.0, 2.0], more), does, name)
 }
+/// A ring that the wall cuts in two places by its top edge: the edge crosses
+/// the one surface four times, and the wall's move slides all four.
+fn ringed(rng: &mut Rng, _: usize) -> (Solid, Vec<Do>, &'static str) {
+    let big = rng.range(0.4, 0.9);
+    let r = big * rng.range(0.06, 0.3);
+    let from = big * rng.range(0.1, 0.95);
+    let side = [1.0, -1.0][rng.below(2)];
+    let c = [4.0 - side * from, 1.5, 2.0 + r * rng.range(-0.8, 0.8)];
+    let along = unit([rng.range(-0.2, 0.2), rng.range(-0.2, 0.2), 1.0]);
+    let along = if rng.below(2) == 0 { [0.0, 0.0, 1.0] } else { along };
+    let mut does = vec![];
+    for to in [0.05, 0.3, 0.6, 0.8, 0.95] {
+        does.push(Do::Flat(0, side * (big * to - from)));
+        does.push(Do::Draft(vec![0], 1.0, (side * (big * to - from)).atan() / DEG));
+    }
+    does.push(Do::Flat(4, r * rng.range(-0.8, 0.8)));
+    does.push(Do::Side(6, r * rng.range(-0.5, 0.5)));
+    (Solid::slab([4.0, 3.0, 2.0], vec![(Op::Sub, Sh::P(Prim::Torus { c, along, big, r }))]), does, "ring")
+}
+#[test]
+#[ignore = "a review probe"]
+fn review3_ringed_f64() { sweep3::<f64>("ringed", 1, 60, ROOM, ringed); }
+
 #[test]
 #[ignore = "a review probe"]
 fn review3_sliding_f64() { sweep3::<f64>("sliding", 4, 200, ROOM, sliding); }
