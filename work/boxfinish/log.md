@@ -8356,3 +8356,20 @@ are inside, now none.
   refuses, 73 of 73, and becomes a row.
 - The gates of PRs 11872 and 11908 show main's reds alone so far. One is new today, from PR 11690, and has a
   row with OVOID: `work/ovoid/main-red-a-parallel-near-the-pole-winds-at-the-least-eps.md`.
+
+## 2026-12-27 19:31Z — PRs 11908 and 11872 merged; the deletion has a real blocker
+
+- **PR 11872 merged**: a result meets its own operands again. Where no test point of a shell finds a side, the
+  shell is asked beside the lines along which it can leave the other boundary. PR 11935 (a pair that only
+  touches covers nothing) stands on it and is next.
+- **PR 11908 merged**: whether an edge's end runs on along the other is one question on the record. It takes
+  three slow rows of `geom-brep` out of the gate. One of them is ten times slower since PR 11815 and has a row
+  with ONEROUND.
+- **The deletion's blocker is its own**: the tour's `certified` is green on main with every merge that was
+  under suspicion. The cause is being traced.
+- **The `test (kernel)` job of a PR leaves tests out** (its `TEST_FILTER`), so a green job says nothing of a
+  test that its log does not list. Seen on PR 11908, whose job passed at the least ε without the near-pole row
+  that is red there.
+- **Spans given backwards**: no caller of `Span::new` that was followed can make one. The row stays P2.
+- **PR 11877** (what a point holds, second step): the source of its fix pass is read. It takes main once more
+  and is then frozen.
