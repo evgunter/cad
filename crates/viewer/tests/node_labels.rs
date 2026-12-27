@@ -714,17 +714,18 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
         .made
         .expect("a row of the block");
     mirrored.pump();
+    let top = editor_core::test_support::cap_role(
+        mirrored.committed_doc(),
+        own,
+        pncad::prelude::CapEnd::End,
+        geom_core::Tol::witness(),
+    );
     let across = || {
         viewer::session::ToolPlane::Face(FaceSelection {
             name: pncad::prelude::StableName {
                 kind: pncad::prelude::EntityKind::Face,
                 node: own,
-                path: vec![editor_core::test_support::cap_role(
-                    session.committed_doc(),
-                    own,
-                    pncad::prelude::CapEnd::End,
-                    geom_core::Tol::witness(),
-                )],
+                path: vec![top.clone()],
             },
             node: own,
             body: 0,
