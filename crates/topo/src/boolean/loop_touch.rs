@@ -144,7 +144,11 @@ impl Touches {
             let halves = |s: &super::LostStretch| {
                 let whole = [s.ends.0, s.ends.1].map(place);
                 let along = whole == ends || whole == [ends[1], ends[0]];
-                let half = |ends, reaches| super::LostStretch { ends, reaches, ..*s };
+                let half = |ends, reaches| super::LostStretch {
+                    ends,
+                    reaches,
+                    ..*s
+                };
                 along.then_some([
                     half((s.ends.0, at), (s.reaches.0, true)),
                     half((at, s.ends.1), (true, s.reaches.1)),
