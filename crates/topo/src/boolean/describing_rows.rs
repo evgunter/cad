@@ -7,8 +7,8 @@
 use geom_core::k_stats::{Recorded, detached};
 use geom_core::{Band, Point3, Tol};
 
-use super::describe_edges;
 use crate::Body;
+use crate::describe::describe_edges;
 use crate::entity::{EdgeKey, FaceKey};
 use crate::test_support_fixtures::prism;
 use crate::wedge_reach::{Describing, FacePoints, POINTS_WALKED};
