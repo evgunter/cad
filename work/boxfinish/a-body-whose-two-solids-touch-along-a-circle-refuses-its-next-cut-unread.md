@@ -2,7 +2,7 @@
 id: a-body-whose-two-solids-touch-along-a-circle-refuses-its-next-cut-unread
 kind: issue
 title: A body whose two solids touch along a circle between two cones refuses its next cut SolidsOverlap, unread
-status: open
+status: dispatched
 opened: 2026-12-27
 priority: P1
 cost: H

@@ -8466,3 +8466,10 @@ are inside, now none.
   is being changed to one that takes no difference of two numbers of the radius' size.
 - **Neighbour**: BORDERS' PR 11337 names a united tool's edges by where they lie on its parts. Our unit on the
   joined tool and our unit on chord names both look at it before they push.
+
+2026-12-27T22:06Z
+- **PR 11914 merged**: a cut by a tool whose solids touch asks, region by region, which of the tool's faces it
+  meets, and is named for those alone. Beside a wall, within the tolerance band, it refuses where main built with
+  wrong names.
+- **Next for that lane**: `a-body-whose-two-solids-touch-along-a-circle-refuses-its-next-cut-unread`, the price of
+  PR 11920. Its form comes first.
