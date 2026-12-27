@@ -2451,13 +2451,14 @@ failure-output = "immediate-final"
 # (alone, interleaved: base 0.187, 0.182, 0.196 s; head 0.178, 0.187,
 # 0.178 s):
 #    0.27 s  mesh cert::tests::cert_cone_bounds_the_true_deviation_on_triangles_built_to_break_it
-# Four more at that bar, in files that the elliptic cylinder's diff edits
-# without slowing them (its jobs 160896718316 and 160896718281, scaled to the median
+# Five more at that bar, in files that the elliptic cylinder's diff edits
+# without slowing them (its jobs 160896718316, 160896718281 and 161002785324, scaled to the median
 # runner):
 #    0.45 s  mesh cert::tests::cert_cone_reads_the_axis_term_to_its_own_rounding
 #    0.34 s  mesh cert::tests::a_spheroids_distance_is_its_nearest_points
 #    0.34 s  mesh trimmed::tests::in_the_development_a_nodes_box_is_its_sector
 #    0.26 s  sweep::all a_mirrored_body_is_its_image::a_spiric_capped_torus_mirrors_to_its_image
+#    0.30 s  geom-brep curve_face::bracket_rows::a_crossing_on_the_arc_is_placed_over_an_enclosure
 # The near run's bodies and the asks' (`topo` `near_run_bodies`), each
 # alone, three passes, gate profile (libs and tests opt 1), ε 1e-9, on
 # embed/near-run merged with main 9dbc7bf46d; f64 / Interval, the
@@ -5777,6 +5778,7 @@ not (
   (binary_id(mesh) & test(=cert::tests::cert_cone_bounds_the_true_deviation_on_triangles_built_to_break_it)) |
   (binary_id(mesh) & (test(=cert::tests::cert_cone_reads_the_axis_term_to_its_own_rounding) | test(=cert::tests::a_spheroids_distance_is_its_nearest_points) | test(=trimmed::tests::in_the_development_a_nodes_box_is_its_sector))) |
   (binary_id(sweep::all) & test(=a_mirrored_body_is_its_image::a_spiric_capped_torus_mirrors_to_its_image)) |
+  (binary_id(geom-brep) & test(=curve_face::bracket_rows::a_crossing_on_the_arc_is_placed_over_an_enclosure)) |
   (binary_id(sweep::all) & (test(=review_3701_probes::a_joined_run_blends_as_one_edge_at_every_radius_it_does_unjoined) | test(=review_3701_probes::joined_bands_build_across_link_counts_and_by_corners) | test(=blend_junction_verdict::a_band_crossing_a_period_cut_carries_on_as_one_face) | test(=blend_junction_verdict::a_rim_on_one_support_pair_across_its_period_cuts_carves_whole) | test(=blend_recourse_followability::the_assembly_recourse_names_four_doors_that_all_carve) | test(=review_3701_probes::a_joint_anywhere_in_a_corners_reach_is_construction_state_and_builds_joined) | test(=band_mixed_chain_across_a_cut::a_fillet_band_crosses_a_posts_cut_as_one_face) | test(=band_mixed_chain_across_a_cut::a_fillet_band_crosses_a_posts_cut_as_one_face_at_interval) | test(=band_mixed_chain_across_a_cut::a_chamfer_band_crosses_a_posts_cut_as_one_face) | test(=band_mixed_chain_across_a_cut::a_chamfer_band_crosses_a_posts_cut_as_one_face_at_interval) | test(=blend_bore_two_rims::the_one_call_bore_is_the_sequential_composition_in_both_orders) | test(=blend2_r2_probes::r2_p4_four_rims_in_a_sharing_cycle_compose_in_one_call) | test(=blend2_r2_probes::r2_p1_zone_pair_equality_off_the_fixture_radius) | test(=band_concave_bar::a_tilted_bar_inside_the_chamfers_fill_is_absorbed) | test(=blend_bore_two_rims::both_rims_of_a_bore_fillet_in_one_call_and_remove_two_corner_tori) | test(=band_one_cycle_members::a_leaning_blind_bore_goes_where_its_lean_is_paid) | test(=band_ruled_cap_ring::a_hole_whose_edge_leaves_the_slivers_enclosure_by_two_faces_carves_at_interval) | test(=band_concave_bar::a_bump_on_a_bar_inside_the_fill_is_absorbed_with_it) | test(=band_concave_bar::two_bars_inside_a_concave_bands_fill_are_both_absorbed) | test(=band_planar_consume::a_bore_a_hair_across_the_chord_at_an_oblique_cap_crosses_and_one_inside_goes))) |
   (binary_id(sweep) & test(=blend::reach::tests::the_sections_are_the_junctions_on_two_support_pairs)) |
   (binary_id(sweep) & test(=swept::tests::the_carriers_span_meets_the_pushforwards_at_a_parameter_bulge_of_either_sign)) |
