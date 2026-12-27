@@ -10,7 +10,7 @@ This is a FULL review: claims to falsify, and the style lane beside them. You ar
 - `docs/prompts/reviewer-style-lane.md`: binding, the second half of this review. Your report names which of its questions you exercised, and puts `sure`, `likely` or `unsure` on every finding.
 - `docs/prompts/implementer-discipline.md`: what the author was bound by.
 - The PR's body and comments (`gh api repos/evgunter/cad/pulls/11827`, `.../issues/11827/comments`).
-- `crates/geom-brep/src/curve_pair/pose.rs`: the module docs on two lines, `beside`, `Laid`, `line_line`, `route`, `stands`, `past_less`; `curve_pair/runs_along.rs`; `OpenRuns` and `step` in `crates/geom-core/src/k_stats.rs`; `docs/DESIGN.md` `[verdicts]`, `[verdicts.bound]`, `[verdicts.apart]`; `crates/geom-core/ERROR-DESIGN.md` E6 and E12.
+- `crates/geom-brep/src/curve_pair/pose.rs`: the module docs on two lines, `beside`, `Laid`, `line_line`, `route`, `stands`, `past_less`; `curve_pair/runs_along.rs`; `OpenRuns` and `step` in `crates/geom-core/src/k_stats.rs`; `docs/DESIGN.md` `[verdicts]`, `[verdicts.bound]`, `[verdicts.apart]`; `docs/ERROR-DESIGN.md` E6 and E12.
 - The tracker rows that the diff closes, changes and opens.
 
 This brief and the body are both hypotheses. Correcting either is a finding.
