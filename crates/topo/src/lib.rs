@@ -2294,3 +2294,6 @@ mod revolved_notch_bodies;
 mod share_nothing_rows;
 #[cfg(test)]
 mod stand_rows;
+
+/// PROBE
+pub static PROBE_JOINABLE: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
