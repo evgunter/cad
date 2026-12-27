@@ -5461,7 +5461,7 @@ mod tests {
                 geom::NurbsSurface::new(k(), k(), control.collect(), vec![1.0; 9]).unwrap(),
             ))
         };
-        let wall = bulged(|x, y, z| Point3::new(x, y, z));
+        let wall = bulged(Point3::new);
         let others = [
             Surface::Plane {
                 frame: geom::Frame::new(Point3::new(0.4, 0.0, 0.0), Vec3::unit_x(), Vec3::unit_y()),
