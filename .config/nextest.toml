@@ -5584,6 +5584,11 @@ failure-output = "immediate-final"
 #    0.91 s  topo boolean::shared_run_rows::a_run_of_a_boxed_length_answers_as_its_members (hosted gate, alone)
 #    0.78 s  topo boolean::shared_run_rows::a_plug_shares_nothing_with_its_ring (hosted gate, alone)
 #    0.33 s  topo boolean::shared_run_rows::two_faces_on_one_side_of_their_lines_share_area (hosted gate, alone)
+#    1.59 s  topo boolean::tool_region_rows::a_tower_holds_the_box_over_it_and_not_the_next (a hosted probe, beside others)
+#    1.46 s  topo boolean::tool_region_rows::each_half_beside_a_grooves_apex_holds_the_box_over_it (a hosted probe, beside others)
+#    1.33 s  topo boolean::tool_region_rows::a_block_under_both_boxes_holds_both (a hosted probe, beside others)
+#    1.22 s  topo boolean::tool_region_rows::a_lost_strip_of_the_underside_holds_the_boxes_over_it_in_parts (a hosted probe, alone)
+#    1.36 s  editor-core::all a_cut_by_an_assembly_names_each_box_where_it_cut::a_seat_in_the_band_of_a_towers_wall_refuses_and_one_clear_of_it_names (a hosted probe, beside others)
 #   10.95 s  editor-core::all a_touch_beside_a_glued_ruling_certifies_interval::a_union_of_discs_that_touch_certifies (a 4-core cloud box, alone)
 #    1.63 s  editor-core::all a_touch_beside_a_glued_ruling_certifies_interval::a_union_reads_alike_where_the_crossing_rim_moves (a 4-core cloud box, alone)
 #   22.8 s  geom-brep curve_pair::end_run_rows::a_drawn_run_about_an_end_is_answered_as_every_members (a 4-core cloud box, beside others)
@@ -5651,6 +5656,11 @@ not (
   (binary_id(topo) & test(=boolean::shared_run_rows::a_run_of_a_boxed_length_answers_as_its_members)) |
   (binary_id(topo) & test(=boolean::shared_run_rows::a_plug_shares_nothing_with_its_ring)) |
   (binary_id(topo) & test(=boolean::shared_run_rows::two_faces_on_one_side_of_their_lines_share_area)) |
+  (binary_id(topo) & test(=boolean::tool_region_rows::a_tower_holds_the_box_over_it_and_not_the_next)) |
+  (binary_id(topo) & test(=boolean::tool_region_rows::each_half_beside_a_grooves_apex_holds_the_box_over_it)) |
+  (binary_id(topo) & test(=boolean::tool_region_rows::a_block_under_both_boxes_holds_both)) |
+  (binary_id(topo) & test(=boolean::tool_region_rows::a_lost_strip_of_the_underside_holds_the_boxes_over_it_in_parts)) |
+  (binary_id(editor-core::all) & test(=a_cut_by_an_assembly_names_each_box_where_it_cut::a_seat_in_the_band_of_a_towers_wall_refuses_and_one_clear_of_it_names)) |
   (binary_id(topo) & test(=census::two_edges_fuzz::two_drawn_edges_are_read_over_a_box_as_at_its_members)) |
   (binary_id(topo) & test(=boolean::sectors::one_run_rows::ends_apart_records_what_every_member_records)) |
   (binary_id(topo) & test(=boolean::section_cert::section_cert_rows::a_small_notch_in_a_torus_face_reads_out_at_every_size)) |
