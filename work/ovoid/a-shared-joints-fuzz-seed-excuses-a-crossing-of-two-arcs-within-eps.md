@@ -5,7 +5,7 @@ title: A fuzz seed finds two arcs whose joint the plane instance excuses and who
 status: open
 opened: 2026-12-27
 priority: P3
-cost: S
+cost: E
 ---
 
 
