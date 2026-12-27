@@ -5,7 +5,7 @@ title: main red (tour): the bearing plate's tight gap is refused for cell pairs,
 status: open
 opened: 2026-12-27
 priority: P2
-cost: S
+cost: E
 ---
 
 Found by PR 11808's run of `demos/tour`, and run again on plain
