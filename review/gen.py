@@ -15,7 +15,8 @@ def place(kap):
     if rng.random()<0.4: return Place(a,kap)
     far=10**rng.uniform(-1,3)*max(a,0.05); v=rv3(); 
     c=tuple(far*x for x in v); return Place(a,kap,c,rv3(),rv3())
-AMP=[3e-10]
+import os
+AMP=[float(os.environ.get('AMP','3e-10'))]
 def pert():
     if mode!='off' or rng.random()<0.25: return None
     kind=rng.choice(['move','axis','grow','turn','mix','squash'])

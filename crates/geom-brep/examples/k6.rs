@@ -40,7 +40,8 @@ fn err(e: &PropsError) -> String {
     s.chars().take(420).collect()
 }
 fn main() {
-    let band = Band::linear_at(Tol::witness(), 1e-9).unwrap();
+    let eps: f64 = std::env::var("EPS").ok().and_then(|x| x.parse().ok()).unwrap_or(1e-9);
+    let band = Band::linear_at(Tol::witness(), eps).unwrap();
     for line in std::io::stdin().lock().lines() {
         let line = line.unwrap();
         let mut w = W(line.split_whitespace());

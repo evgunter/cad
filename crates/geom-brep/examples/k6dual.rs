@@ -89,7 +89,7 @@ fn main() {
         let num = (q[0], q[1]);
         let shape = i % 8;
         for p in 0..NP {
-            if kap == 1.0 && p < 2 && shape != 3 && shape != 4 { continue; } // its carrier is a circle at one ratio alone
+            if kap == 1.0 && p < 2 && (only_round || shape != 3 && shape != 4) { continue; } // its carrier is a circle at one ratio alone
             let d: [Dual64; NP] = core::array::from_fn(|j| if j == p { Dual64::variable(q[j]) } else { Dual64::constant(q[j]) });
             let got = match read(d, shape, num) { Ok(x) => x, Err(e) => { refused += 1; if refused < 6 { println!("refused {shape} {kap} {e:?}"); } continue; } };
             let h = 4e-3 * kap.min(1.0) * if p < 2 { q[p].abs() } else { 1.0 };
