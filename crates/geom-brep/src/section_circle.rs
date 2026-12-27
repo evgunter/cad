@@ -95,8 +95,9 @@ impl<T: Real> Section<T> {
         };
         match wall {
             Surface::Cylinder { frame, radius } => Some(about(frame, &|_| radius.get())),
-            Surface::Cone { frame, slope } => {
-                Some(about(frame, &|station| station.abs() * slope.get()))
+            Surface::Cone(cone) => {
+                let radius = |station| cone.radius_at(station).abs();
+                Some(about(&cone.held_frame(), &radius))
             }
             Surface::Sphere { frame, radius } => Some(Self {
                 center: frame.origin(),
@@ -307,7 +308,7 @@ impl<T: Real> Bend<T> {
             plane: None,
             miss,
             meets: match wall {
-                Surface::Cone { .. } => Meets::Taper,
+                Surface::Cone(_) => Meets::Taper,
                 _ => Meets::Leg,
             },
         })
@@ -425,8 +426,8 @@ pub(crate) fn joint_section_circles<T: Real>(
         return Vec::new();
     };
     match *other {
-        Surface::Cone { frame, .. } => bend
-            .placed(other, bend.ends(frame.axis()))
+        Surface::Cone(cone) => bend
+            .placed(other, bend.ends(cone.axis()))
             .into_iter()
             .collect(),
         Surface::Sphere { frame, radius } => balls(&bend, frame.origin(), radius.get()).to_vec(),
@@ -543,6 +544,33 @@ mod tests {
         }
     }
 
+    /// **A taper's section is its wall's circle there, wherever the cone is
+    /// held**: beside a bend's circle at each height, on either nappe, the
+    /// cone held at its apex and at two circles gives the radius there.
+    #[test]
+    fn a_tapers_section_is_its_walls_wherever_it_is_held() {
+        let slope = geom::ConeSlope::fixture(0.25);
+        let up = |h: f64| frame(v(0.0, 0.0, h), Vec3::unit_z());
+        let circle =
+            |h: f64| geom::Cone::at_circle(up(h), Radius::fixture(0.25 * h, Tol::witness()), slope);
+        for cone in [
+            geom::Cone::at_apex(up(0.0), slope),
+            circle(4.0),
+            circle(2.0),
+        ] {
+            for h in [3.0, 1.0, -2.0] {
+                let own = Section {
+                    center: Point3::new(0.0, 0.0, h),
+                    along: Vec3::unit_z(),
+                    radius: 0.25 * h.abs(),
+                };
+                let wall = own.beside(&Surface::Cone(cone)).expect("a cone's section");
+                let miss = own.miss(&wall);
+                assert!(miss < 1e-14, "{cone:?} at {h}: {miss:e}");
+            }
+        }
+    }
+
     fn rod(at: Vec3<f64>, axis: Vec3<f64>, radius: f64) -> Surface<f64> {
         Surface::Cylinder {
             frame: frame(at, axis),
@@ -633,10 +661,10 @@ mod tests {
     /// apex behind `at` where `half_angle` is positive.
     fn taper(at: Vec3<f64>, axis: Vec3<f64>, half_angle: f64, width: f64) -> Surface<f64> {
         let to_apex = axis.normalize() * (width / half_angle.tan());
-        Surface::Cone {
-            frame: frame(at - to_apex, axis),
-            slope: geom::ConeSlope::fixture_half_angle(half_angle.abs()),
-        }
+        Surface::Cone(geom::Cone::at_apex(
+            frame(at - to_apex, axis),
+            geom::ConeSlope::fixture_half_angle(half_angle.abs()),
+        ))
     }
 
     /// **A taper crosses a bend along the section they meet at**, narrowing

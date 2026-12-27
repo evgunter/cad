@@ -853,10 +853,10 @@ mod tests {
     /// read. *Breaks if* the door asks the apex.
     #[test]
     fn a_cones_apex_is_not_asked() {
-        let cone = geom::Surface::Cone {
-            frame: frame(out(10.0 * bound())),
-            slope: geom::ConeSlope::fixture_half_angle(0.3),
-        };
+        let cone = geom::Surface::Cone(geom::Cone::at_apex(
+            frame(out(10.0 * bound())),
+            geom::ConeSlope::fixture_half_angle(0.3),
+        ));
         assert_eq!(past(cone.stored_extent()), None);
     }
 
