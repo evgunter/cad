@@ -348,8 +348,8 @@ use geom_core::ladder::{
 };
 use geom_core::one_line::on_one_line;
 use geom_core::{
-    Band, Bounds, Decide, Indeterminate, Margin, MarginDiag, NonzeroSign, Point3, Real, Sign, Tol,
-    Vec3,
+    Band, Bounds, Decide, DistanceFloor, Indeterminate, Margin, MarginDiag, NonzeroSign, Point3,
+    Real, Sign, Tol, Vec3,
 };
 
 use crate::body::Body;
@@ -379,7 +379,7 @@ use crate::link::{
 use crate::link::{PieceAt, Sector, face_piece};
 use crate::validate::{
     CensusContact, CensusSubject, CensusUnsupportedCause, CrossingSideVerdict, StaleDeclaration,
-    Undecidable, ValidationError, decide, side_beside,
+    Undecidable, ValidationError, decide, shown_apart, side_beside,
 };
 
 geom_core::decisions! {
@@ -10528,8 +10528,8 @@ fn door_one<'g, T: geom_brep::ScalarLanes + 'g>(
 ///
 /// - every corner of one is past the band on one side of the other's plane
 ///   ([`corners_clear`]), whatever they do beside each other;
-/// - the separation reading ([`faces_apart`]), at the pad that the backstop
-///   reads it at, whatever their planes do. Two flat faces hand it the
+/// - the separation reading ([`faces_stand_apart`]), less the two faces' own
+///   error, whatever their planes do. Two flat faces hand it the
 ///   directions square to their sides ([`square_to_sides`]).
 ///
 /// Two that stand clear and that no direction parts (one in the other's
@@ -10539,6 +10539,11 @@ fn door_one<'g, T: geom_brep::ScalarLanes + 'g>(
 /// It leaves nothing on the record: what rests on it is the caller's. It is asked
 /// behind Door 1 and not ahead of it (`separating::unparted`'s order), since only a
 /// pair that Door 1 does not decide has to pay for it.
+///
+/// The faces' error rests on tier 3's local checks, and [`joined_rest`] asks
+/// before them, of the body that a Boolean is about to finish. An answer of
+/// clear only lets that body go on to its finish, which refuses one that fails
+/// them.
 ///
 /// # Errors
 ///
@@ -10564,7 +10569,7 @@ fn stand_clear<T: geom_brep::ScalarLanes>(
         axes.extend(square_to_sides(geo, a, b));
     }
     let why = "two faces not shown apart are left as they were";
-    let apart = || faces_apart((body, fa), (body, fb), &axes, sweep_pad(band), band);
+    let apart = || faces_stand_apart((body, fa), (body, fb), &axes, band) == Some(true);
     match Wanting::reading(why, apart) {
         (true, _) => Ok(()),
         (false, more) => Err(wanting.then(more)),
@@ -11551,16 +11556,18 @@ fn aligned_unread<T: Decide>(
 /// face, to a sign its gate cannot use ([`AreaUnread::Deduced`]: a face
 /// swallowed by the other's hole), the faces' own reading
 /// ([`face_interiors_meet`]) answers. Where neither reads it, two faces
-/// the census's separation reading proves apart ([`faces_apart`], arm
+/// the census's separation reading proves apart ([`faces_stand_apart`], arm
 /// 1's) share none, and any other pair's area did not read, for its
 /// cause ([`AreaUnread`]).
 ///
 /// **What "apart" is here.** The faces' own reading decides at the band,
 /// as the sweeps do: a brick standing in a block's hole with its top in
 /// the block's, clear of the rim by more than the band, reads no
-/// overlap there. The separation reading is wider, the band and both
-/// faces' pads ([`crate::boxes::sweep_pad`]), because it reads covers,
-/// which a pad keeps sound; it answers only what the two readings
+/// overlap there. The separation reading is wider, because it
+/// reads covers, which a face can stand past: the band and both faces' own error
+/// ([`face_own_error`]) along a direction or in depth, and the band and both
+/// faces' pads in their plane ([`in_plane`]), which alone parts a face from the
+/// hole it stands in. It answers only what the two readings
 /// before it leave, so its width is never the one a clear pair waits on
 /// where the faces' reading is built.
 fn aligned_area<T: geom_brep::ScalarLanes>(
@@ -11852,7 +11859,7 @@ struct AlsoReads {
     /// The faces' own reading, of an area the region door's gate rejected
     /// ([`area_deduced`]).
     deduced: bool,
-    /// The separation reading ([`faces_apart`]), last.
+    /// The separation reading ([`faces_stand_apart`]), last.
     separation: bool,
 }
 
@@ -11863,7 +11870,7 @@ enum InteriorReading {
     Region { swapped: bool },
     /// The faces' own ([`face_interiors_meet`]).
     Faces,
-    /// The separation reading ([`faces_apart`]).
+    /// The separation reading ([`faces_stand_apart`]).
     Separation,
 }
 
@@ -11970,7 +11977,7 @@ fn shared_interior<T: geom_brep::ScalarLanes>(
                     }
                 }
                 InteriorReading::Separation => {
-                    if faces_apart((body, fa.key), (body, fb.key), &[], sweep_pad(band), band) {
+                    if faces_stand_apart((body, fa.key), (body, fb.key), &[], band) == Some(true) {
                         Ok(Ok(meets_sign(false)))
                     } else {
                         // A smaller box's covers are smaller, and may stand apart.
@@ -12854,15 +12861,16 @@ impl Undecided {
     /// that — and is not offered by a reason no distance clears.
     pub(crate) fn what(self) -> &'static str {
         match self {
-            // Arm 1 is gated by the faces' reach boxes, so moving the
-            // parts until those boxes no longer overlap clears it; a
+            // Arm 1 clears a pair whose reach boxes part by the band and
+            // the faces' own error, so a clear gap between them is what
+            // clears it, and boxes that only miss may not; a
             // designed contact (a boss in a hole, a cradle, an embedded
             // cap) lands here too and has no way through yet.
             Self::CurvedWithinReach => {
                 "a curved face of one is within reach of the other, and the kernel cannot \
                  yet tell whether curved faces of two parts touch. There is no way through \
-                 yet for a designed contact; otherwise move the parts until their bounding \
-                 boxes no longer overlap"
+                 yet for a designed contact; otherwise move the parts farther apart, until \
+                 there is a clear gap between their bounding boxes"
             }
             // Neither this nor `Unclaimable` is gated by distance: a
             // face with no sound reach bound is refused at ANY
@@ -13194,7 +13202,9 @@ pub(crate) use curved::{EdgeSpan, edge_span, runs_along_whole};
 pub use finding_solids::census_finding_solids;
 pub(crate) mod depth_gap;
 mod face_pair;
-pub(crate) use face_pair::{face_own_error, faces_apart, faces_parted, faces_stand_apart};
+pub(crate) use face_pair::{
+    face_own_error, faces_apart, faces_parted, faces_stand_apart, pair_own_error,
+};
 #[cfg(test)]
 mod depth_gap_fuzz;
 mod in_plane;
@@ -15263,7 +15273,6 @@ pub(crate) fn carrier_frame<T: Real>(surface: &geom::Surface<T>) -> Option<[Vec3
             (u_ref, normal)
         }
         geom::Surface::Cylinder { frame, .. }
-        | geom::Surface::Cone { frame, .. }
         | geom::Surface::Sphere { frame, .. }
         | geom::Surface::EllipticCylinder { frame, .. }
         | geom::Surface::Spheroid { frame, .. }
@@ -15272,6 +15281,7 @@ pub(crate) fn carrier_frame<T: Real>(surface: &geom::Surface<T>) -> Option<[Vec3
             let (u_ref, axis) = (frame.u_ref(), frame.axis());
             (u_ref, axis)
         }
+        geom::Surface::Cone(cone) => (cone.u_ref(), cone.axis()),
         geom::Surface::Nurbs(_) | geom::Surface::Approx(_) => return None,
     };
     Some([u, a.cross(u), a])
@@ -15875,9 +15885,21 @@ pub(crate) fn answered_in_band(
 ///    apart (`bool4r1_probes::probe_d`). Each box rule claims exactly
 ///    its construction (`boxes`' ceiling rows pin that).
 ///
+/// **What arm 1 takes off a gap** is the two faces' own error, 2ε each
+/// ([`face_own_error`]), one allowance in both of its readings but for the
+/// planes' own ([`in_plane`]), which keeps the sweep's pad
+/// (`docs/DESIGN.md` `[verdicts.apart]`). The gap that a pair passes from can
+/// still depend on how it is turned, where only an axis of the world parts it
+/// (`work/orbit/two-side-faces-part-only-along-an-oblique-line-so-a-turned-pair-needs-a-wider-gap.md`).
+/// The error rests on tier 3's local checks, which every
+/// production path runs before the census. A pair with a face whose error is
+/// not derived is read along the world's axes with nothing taken off, and by
+/// [`faces_parted`] with a [`sweep_pad`] a face
+/// (`work/ciw/a-cones-solids-part-from-another-gap-when-they-are-turned.md`).
+///
 /// Arm 1 clears a pair ONLY on a definitely-positive separation margin
 /// (`CensusRead::BackstopGap` — metre coordinate differences — then the
-/// turned directions of [`faces_apart`], then a gap in depth about
+/// turned directions of [`faces_stand_apart`], then a gap in depth about
 /// an axis, a centre or a circle or off a cone's line,
 /// `DepthGapRead::Gap`, for the nested walls no direction separates:
 /// [`depth_gap`], then two planar
@@ -16021,8 +16043,8 @@ fn face_points<T: Real>(body: &Body<T>, f: FaceKey) -> Vec<Point3<T>> {
 /// touch or a pierce.
 ///
 /// No reading parts such a pair: its faces stand within a few of the
-/// band's zeros of each other, and [`faces_apart`] clears two faces only
-/// past a [`sweep_pad`] for each
+/// band's zeros of each other, and [`faces_stand_apart`] clears two faces
+/// only past the band and their own error
 /// (`decided_meeting_rows::no_reading_parts_a_pair_decided_to_meet`).
 ///
 /// A pair that this leaves out costs a search and changes no answer. Two
@@ -16321,17 +16343,18 @@ fn backstop_face_proximity<T: Decide + crate::props::AtRestPolicy + Bounds>(
             if let (Some((alo, ahi)), Some((blo, bhi))) = (a.boxed, b.boxed) {
                 // Definite separation along ANY direction clears the
                 // pair: the margin is the gap between the sound reaches
-                // along it — a metre coordinate difference (audit row).
+                // along it, less the faces' own error where it is derived
+                // — a metre coordinate difference (audit row).
                 // The world axes are read first; then the face pair's
-                // own reading ([`faces_apart`]), which a pair decided to
+                // own reading ([`faces_stand_apart`]), which a pair decided to
                 // meet is not asked ([`decided_meetings`]): it is
                 // undecided here as the reading would leave it.
+                let own = pair_own_error((body, a.face), (body, b.face), band);
                 let gap = |[along_a, along_b]: [(T, T); 2]| {
                     let gap = (along_b.0 - along_a.1).max(along_a.0 - along_b.1);
-                    matches!(
-                        decide(CensusRead::BackstopGap, Margin::of(gap), band),
-                        Ok(Sign::Positive)
-                    )
+                    let floor = DistanceFloor::of(gap);
+                    let floor = own.map_or(floor, |own| floor.less(own.at::<T>()));
+                    shown_apart(CensusRead::BackstopGap, floor, band)
                 };
                 let axes = [
                     [(alo.x, ahi.x), (blo.x, bhi.x)],
@@ -16391,7 +16414,7 @@ fn backstop_face_proximity<T: Decide + crate::props::AtRestPolicy + Bounds>(
                                 let parts = if let Some(along) = along {
                                     gap(along)
                                 } else {
-                                    let parts = face_pair::faces_parted(x, y, &[], pad, band);
+                                    let parts = faces_stand_apart(x, y, &[], band);
                                     refused = parts.is_none();
                                     parts == Some(true)
                                 };
@@ -20605,7 +20628,7 @@ impl<'b, T: geom_brep::ScalarLanes> ContactPlaces<'b, T> {
                 .map(|&f| match self.body.face(f)?.surface().ok()? {
                     geom::Surface::Plane { .. } => Some((false, false)),
                     geom::Surface::Cylinder { .. } => Some((true, false)),
-                    geom::Surface::Cone { .. } => Some((true, true)),
+                    geom::Surface::Cone(_) => Some((true, true)),
                     _ => None,
                 })
                 .try_fold((false, false), |(curved, cone), kind| {
@@ -33998,11 +34021,10 @@ mod decided_meeting_rows {
     /// **No reading shows a pair apart that an earlier arm decided
     /// meets**, over every such pair of every pose: the premise on which
     /// arm 1 does not ask ([`super::decided_meetings`]). Red if a gap
-    /// clears by less than its two pads, or if a pair is said to meet
+    /// clears that is not past the band, or if a pair is said to meet
     /// that does not.
     #[test]
     fn no_reading_parts_a_pair_decided_to_meet() {
-        let pad = crate::boxes::sweep_pad(band());
         for (pose, at) in POSES {
             let body = block_and_post(at);
             // Without the region door no confirmed pair answers for a
@@ -34011,8 +34033,9 @@ mod decided_meeting_rows {
             met.extend(self::met(&body, &census(&body)));
             assert!(!met.is_empty(), "{pose}: the premise");
             for (a, b) in met {
-                assert!(
-                    !super::faces_apart((&body, a), (&body, b), &[], pad, band()),
+                assert_ne!(
+                    super::faces_stand_apart((&body, a), (&body, b), &[], band()),
+                    Some(true),
                     "{pose}: {a:?} and {b:?}"
                 );
             }

@@ -255,10 +255,10 @@ fn one_sum_differential() {
             let nrm = a * beta.cos() + x * beta.sin();
             let g = rng.r(-1.5, 1.5) * z;
             let q = apex + nrm * g;
-            let cone = Surface::Cone {
-                frame: geom::Frame::new(apex, a, x),
-                slope: geom::ConeSlope::fixture_half_angle(al),
-            };
+            let cone = Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(apex, a, x),
+                geom::ConeSlope::fixture_half_angle(al),
+            ));
             let plane = Surface::Plane {
                 frame: geom::Frame::new(q, nrm, perp(nrm, &mut rng)),
             };
@@ -469,10 +469,10 @@ fn one_sum_differential() {
             let b2 = a * tilt.cos() + x * tilt.sin();
             let off = rng.r(0.0, 2.5) * z;
             let y = perp(b2, &mut rng);
-            let cone = Surface::Cone {
-                frame: geom::Frame::new(apex, a, x),
-                slope: geom::ConeSlope::fixture_half_angle(al),
-            };
+            let cone = Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(apex, a, x),
+                geom::ConeSlope::fixture_half_angle(al),
+            ));
             let wall = Surface::Cylinder {
                 frame: geom::Frame::new(apex + y * off + b2 * (s * rng.r(-3.0, 3.0)), b2, y),
                 radius: geom::Radius::fixture(rr, geom_core::Tol::witness()),
