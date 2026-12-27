@@ -237,3 +237,5 @@ PR 11774: second fix pass frozen at 092923ff2f; k6 reads the delta from 13:43Z.
 PR 11774: k6 delta reading delivered 14:23Z, 0/2/6, 23ed3fd7e5.
 
 PR 11796: fix pass frozen at 3dcc0edfa1; R1 lane (d2) reads the fixes from 15:08Z.
+
+PR 11910 (a plane cuts a spheroid at any angle, piece 2 of the plane cut): letter H, tier **dual**, as its row and the dispatch said; logged 2026-12-27T15:24:16Z, before any draw. Frozen head b4be91e449, base ovoid/plane-cuts-spheroid at d6b21e8220.
