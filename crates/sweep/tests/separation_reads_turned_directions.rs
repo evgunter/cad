@@ -439,3 +439,48 @@ fn a_box_off_a_rods_side_certifies_until_it_touches() {
 fn rod_of(radius: f64) -> Body<f64> {
     revolved(0.0, radius, 1.0)
 }
+
+/// **Two solids certify from a band and their faces' own error, and not
+/// under it** (`docs/DESIGN.md` `[verdicts.apart]`): 2ε a face, so from
+/// `Kε + 4ε`. The cubes are parted by their boxes, and the rod in its bore,
+/// whose boxes meet, by its depth about the axis. Red at the wider gap
+/// where the band is counted in the allowance too.
+#[test]
+fn two_solids_certify_from_a_band_and_their_faces_own_error() {
+    let band = geom_core::Band::linear(tol()).unwrap();
+    let (block, short) = (cube(), rod_of(0.5));
+    for (over, apart) in [(6.0, true), (3.0, false)] {
+        let gap = band.escalate() + over * band.zero();
+        let here = RigidMotion::identity();
+        let cubes = two_solids(&block, &block, &moved(1.0 + gap, 0.0, 0.0), &here);
+        assert_eq!(certified(&cubes), apart, "cubes {gap:e} apart");
+        let bore = revolved(0.5 + gap, 1.0, 3.0);
+        let nested = two_solids(&bore, &short, &moved(0.0, 1.0, 0.0), &here);
+        assert_eq!(certified(&nested), apart, "a rod {gap:e} inside its bore");
+    }
+}
+
+/// **A pair with a cone is read at the sweep's pad on both faces**, whose own
+/// error is not derived for a cone: a cone standing `gap` above a cube, whose
+/// boxes part from `2Kε + 4ε`, so a band past the least gap at which two cubes
+/// certify. Red where the cube's face is read at its own error beside the
+/// cone's wall.
+#[test]
+fn a_cone_beside_a_cube_certifies_from_the_sweeps_pad() {
+    let band = geom_core::Band::linear(tol()).unwrap();
+    let cone = sweep::test_support::revolved_about_y(
+        vec![
+            (Point2::new(0.0, 0.0), 0.0),
+            (Point2::new(0.5, 0.0), 0.0),
+            (Point2::new(0.0, 1.0), 0.0),
+        ],
+        sweep::Revolution::Full,
+        tol(),
+    );
+    for (over, apart) in [(2.0, false), (6.0, true)] {
+        let gap = 2.0 * band.escalate() + over * band.zero();
+        let above = moved(0.5, 1.0 + gap, 0.5);
+        let pair = two_solids(&cube(), &cone, &above, &RigidMotion::identity());
+        assert_eq!(certified(&pair), apart, "a cone {gap:e} above a cube");
+    }
+}
