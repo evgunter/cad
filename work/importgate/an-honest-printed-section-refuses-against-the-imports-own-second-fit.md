@@ -74,3 +74,7 @@ and a print beside another branch is not taken for it
 
 Between two round walls the same question is answered by `own_piece`
 (PR 11709).
+
+The shallow cylinder of 1.093e-6 m at ε 1e-6 is another cause, and still
+refuses: its wall is flat, and is read as a plane
+(`a-flat-spline-walls-section-refuses-against-the-closed-form-it-is-read-as`).
