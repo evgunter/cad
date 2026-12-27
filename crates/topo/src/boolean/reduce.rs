@@ -4298,13 +4298,14 @@ fn past_the_window<T: geom_core::Real>(
 /// same arms as a line.** A circle or an ellipse against a sphere or a
 /// cylinder wall has a degree-2 trigonometric polynomial for its
 /// residual, in its eccentric anomaly, which one door decides
-/// ([`geom_brep::curve_face::conic_quadric`]): a first harmonic, with closed-form roots,
-/// wherever its second harmonic is in the zero band (a circle against a
-/// sphere, a circle square to a wall's axis), a quartic in the tangent
-/// half-angle otherwise. Against a cone the same door reads the cone's
-/// quadric form, of degree two along a conic: a carrier through the apex
-/// whole, its apex root answered as the double root there, and a root
-/// beside the apex the band cannot place refused.
+/// ([`geom_brep::curve_face::conic_quadric`]): a first harmonic wherever
+/// its second harmonic is in the zero band (a circle against a sphere,
+/// whose roots are in closed form, a circle square to a wall's axis, whose
+/// roots are bisected), a quartic in the tangent half-angle otherwise.
+/// Against a cone the same door reads the cone's quadric form, of degree
+/// two along a conic: a carrier through the apex whole, its apex root
+/// answered as the double root there, and a root beside the apex the band
+/// cannot place refused.
 /// Against a torus a circle's residual is of
 /// degree two ([`geom_brep::curve_face::circle_torus`]) and an ellipse's of degree four
 /// ([`geom_brep::curve_face::ellipse_torus`]). Every such door's
