@@ -1361,8 +1361,11 @@ fn round_against_wall(
     }
     match read(eps_band).map_err(|e| refused(e, false))? {
         geom_brep::SectionAt::Branch(branch) => {
-            let built = running_with(id, branch.carrier().clone(), spec, file)?;
-            let carrier = of_one_turn(id, built, spec, (file, file.band()))?;
+            // The feet read here only place the printed curve on the branch:
+            // how far it may stand from it is `on_wall_section`'s to say.
+            let placing = widely(file.band());
+            let built = running_placed(id, branch.carrier().clone(), spec, (file, placing))?;
+            let carrier = of_one_turn(id, built, spec, (file, placing))?;
             let stands = on_wall_section(spec, (sa, sb), &carrier, extent.below(), unread)?;
             Ok(Chosen {
                 stands: Some(stands),
@@ -2716,9 +2719,20 @@ fn running_with(
     spec: &EdgeSpec,
     file: FileBand,
 ) -> Result<Curve3<f64>, StepImportError> {
+    running_placed(id, built, spec, (file, file.band()))
+}
+
+/// [`running_with`], the foot of the printed middle read at `placing`: past
+/// the file's band where the caller reads the distance itself.
+fn running_placed(
+    id: u64,
+    built: Curve3<f64>,
+    spec: &EdgeSpec,
+    (file, placing): (FileBand, geom_core::Band),
+) -> Result<Curve3<f64>, StepImportError> {
     let half = geom::mid_param(spec.t0, spec.t1);
     let (mid, tangent) = spec.carrier.ders1(half);
-    let at = match param_at(&built, mid, file.band()) {
+    let at = match param_at(&built, mid, placing) {
         Ok(Some(at)) => at,
         read => {
             // A printed middle proved to stand off the built carrier is the
@@ -4104,22 +4118,7 @@ fn build_vertices(
                 band: eps_band,
             };
             let fixed = match rooted(&corner) {
-                // A root the file contradicts, or one off a surface around the
-                // vertex, may be one at a graze, far along its carrier; a
-                // crossing the file agrees with is better placed.
-                Ok(Rooted::At(point)) => {
-                    let agreed = corner.agrees(point);
-                    let better = match agreed && corner.proves(point) {
-                        true => None,
-                        // A root the file agrees with is certified with its
-                        // edges, so a crossing not read takes nothing from it.
-                        false => match crossed(&corner) {
-                            Err(refused) if !agreed => return Err(refused),
-                            crossing => crossing.ok().flatten(),
-                        },
-                    };
-                    better.filter(|&p| corner.agrees(p)).or(Some(point))
-                }
+                Ok(Rooted::At(point)) => Some(root_or_crossing(&corner, point)?),
                 Ok(Rooted::Unfixed) => singular_point(solid, faces, printed, file)?,
                 // What the reading contradicts is built from the file, so
                 // the vertex's record is what is reported.
@@ -4705,6 +4704,33 @@ fn crossed(corner: &Corner<'_>) -> Result<Option<Point3<f64>>, StepImportError> 
     match (astray, unread) {
         (None, Some(refused)) => Err(refused),
         (astray, _) => Ok(astray),
+    }
+}
+
+/// **The vertex of a corner whose root is `root`.** A root the file
+/// contradicts, or one off a surface around the vertex, may be one at a graze,
+/// far along its carrier: a crossing the file agrees with is better placed, and
+/// where none is found the root stands, for the file to be held to.
+///
+/// # Errors
+///
+/// The refusal of a crossing not read, where the file contradicts the root: the
+/// root is then no answer to hold the file to. A root the file agrees with is
+/// certified with its edges, so such a crossing takes nothing from it.
+fn root_or_crossing(
+    corner: &Corner<'_>,
+    root: Point3<f64>,
+) -> Result<Point3<f64>, StepImportError> {
+    let agreed = corner.agrees(root);
+    if agreed && corner.proves(root) {
+        return Ok(root);
+    }
+    match crossed(corner) {
+        Err(refused) if !agreed => Err(refused),
+        crossing => {
+            let better = crossing.ok().flatten();
+            Ok(better.filter(|&p| corner.agrees(p)).unwrap_or(root))
+        }
     }
 }
 
@@ -6132,6 +6158,101 @@ mod tests {
         }
     }
 
+    /// **Where along the edge the print stands off does not matter**: a bump
+    /// that keeps within the file's ε of a spline wall and of the drill that
+    /// crosses it at a small angle, and is past it from their section, is the
+    /// edge beside its middle and at it, and at the vertex of a whole loop. One
+    /// that leaves the surfaces is a miss at each.
+    ///
+    /// Mutants: the foot of the printed middle read at the file's band, and
+    /// those of the ends that open a loop.
+    #[test]
+    fn a_curve_off_its_section_at_its_middle_is_their_edge_too() {
+        let tol = Tol::witness();
+        let eps_band = geom_core::Band::linear(tol).unwrap();
+        let near = (100.0 * eps_band.zero()).max(1e-6);
+        let file = FileBand::test(near);
+        let drill = Surface::Cylinder {
+            frame: geom::Frame::new(Point3::new(0.05, 0.02, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(0.4, tol),
+        };
+        let bulge = bulged(Point3::new);
+        let mouth = match fitted_section(&bulge, &drill, Point3::new(0.45, 0.02, 0.3)) {
+            Curve3::Nurbs(n) => n,
+            other => panic!("a loop: {other:?}"),
+        };
+        let on_mouth = |turn: f64| {
+            let (t0, t1) = mouth.domain();
+            mouth.eval(t0 + (t1 - t0) * turn.rem_euclid(1.0))
+        };
+        // The part of the mouth from `lo` to `hi` of its turn, bumped by `by`
+        // about `at` of the way along it.
+        let printed = |(lo, hi): (f64, f64), at: f64, by: f64| {
+            let points: Vec<_> = (0..=400)
+                .map(|k| {
+                    let x = f64::from(k) / 400.0;
+                    let p = on_mouth(lo + (hi - lo) * x);
+                    let out = Vec3::new(p.x - 0.05, p.y - 0.02, 0.0).normalize();
+                    // A loop's bump at its vertex is on both its ends.
+                    let from = (x - at).abs();
+                    let from = if hi - lo < 1.0 {
+                        from
+                    } else {
+                        from.min(1.0 - from)
+                    };
+                    p + (out - Vec3::unit_z()) * (by * (-(from / 0.09).powi(2)).exp())
+                })
+                .collect();
+            let printed = geom::NurbsCurve3::interpolate(&points, 3).unwrap();
+            let (t0, t1) = printed.domain();
+            EdgeSpec {
+                start: 1,
+                end: if hi - lo < 1.0 { 2 } else { 1 },
+                t0,
+                t1,
+                carrier: Curve3::Nurbs(std::sync::Arc::new(printed)),
+                reversed: false,
+                curve: None,
+            }
+        };
+        let extent = geom_brep::LeverBounds::Exact(geom_core::Lever::curvature_radius(1.0));
+        for (part, at) in [
+            ((0.1, 0.4), 0.2),
+            ((0.1, 0.4), 0.5),
+            ((0.3, 1.3), 0.5),
+            ((0.3, 1.3), 0.0),
+        ] {
+            let read = |by: f64| {
+                let spec = printed(part, at, by * near);
+                let mut unread = Unread::of(7, file);
+                let walls = (&bulge, &drill);
+                let chosen = round_against_wall(&spec, walls, extent, eps_band, &mut unread)?;
+                let own = chosen.stands.and_then(|s| s.own);
+                let (built, t0, t1) = params(
+                    7,
+                    chosen.carrier.unwrap(),
+                    (on_mouth(part.0), on_mouth(part.1)),
+                    spec.start == spec.end,
+                    false,
+                    (tol, file),
+                )?;
+                let from = built.eval(t0).distance(on_mouth(part.0));
+                assert!(from < near, "{part:?} {at}: {from:e} from its vertex");
+                cover_each_other(7, &spec, (&built, (t0, t1)), own, file)?;
+                Ok::<_, StepImportError>(own.is_some())
+            };
+            let own = read(0.9);
+            assert!(matches!(own, Ok(true)), "{part:?} {at}: {own:?}");
+            for by in [3.0, 100.0] {
+                let miss = read(by);
+                assert!(
+                    matches!(miss, Err(StepImportError::Interpretation { .. })),
+                    "{part:?} {at} {by}: {miss:?}"
+                );
+            }
+        }
+    }
+
     /// **A curve near both walls stands no farther from the curve built than
     /// the file's band reaches**: where they cross at a sine of 0.05, one half
     /// an ε off both walls and 10.6 along them is a miss.
@@ -7526,7 +7647,12 @@ mod tests {
     /// a cylinder at its nearest neither touches it nor clears it, and that is
     /// the vertex's refusal, never that nothing crosses there.
     ///
-    /// Mutant: what a crossing's reading refused for dropped.
+    /// It is the refusal of a corner whose root the file contradicts too, and
+    /// takes nothing from a root the file agrees with.
+    ///
+    /// Mutants: what a crossing's reading refused for dropped; the root the file
+    /// contradicts answered in its place; the refusal taken over a root the file
+    /// agrees with.
     #[test]
     fn a_crossing_not_read_is_the_vertexs_refusal() {
         let band = geom_core::Band::linear(Tol::witness()).unwrap();
@@ -7550,15 +7676,20 @@ mod tests {
             file: FileBand::test(band.zero()),
             band,
         };
-        let refused = crossed(&corner);
-        assert!(
-            matches!(
-                refused,
-                Err(StepImportError::BuildEscalated { .. }
-                    | StepImportError::NotYetSupported { .. })
-            ),
-            "{refused:?}"
-        );
+        let far = at + x * (100.0 * band.zero());
+        for refused in [crossed(&corner), root_or_crossing(&corner, far).map(Some)] {
+            assert!(
+                matches!(
+                    refused,
+                    Err(StepImportError::BuildEscalated { .. }
+                        | StepImportError::NotYetSupported { .. })
+                ),
+                "{refused:?}"
+            );
+        }
+        // Agreed with, and off the third surface by 3 ε.
+        assert!(!corner.proves(at));
+        assert!(root_or_crossing(&corner, at).unwrap().distance(at) <= 0.0);
     }
 
     /// **A section is read at the file's band before the run's**: a drill's
