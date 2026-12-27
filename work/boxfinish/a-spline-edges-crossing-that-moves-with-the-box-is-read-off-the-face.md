@@ -28,3 +28,12 @@ step from the place found. Not tried here.
 leaves other reads open.
 
 **Done** when the split passes this read at ±1e-3, or the row says why no cure holds for every member.
+
+## A second walk reads the same (2026-12-27, main `86874631adc`)
+
+A straight edge against a spline wall: `SplineFaceRead::RootOn` (`curve_face/spline_face.rs`, `MeetingBox::admit`), `[0, 1.8e-5]` m at a
+leaf of ±6.25e-5, in the four documents of group 6 of `a-loft-certifies-as-it-stands-and-nothing-cut-from-it-or-joined-to-it-does`. The
+Boolean words it as `Crossing(OnEdge)`. Group 8 is the first walk's.
+
+**This cause alone opens none of those documents.** The frustums certify with their walls stored as planes (PR 11433), which asks neither
+walk. On the curved loft, letting the reading pass (a trial, not sound) leads to `SplineFaceRead::RootAtEnd`, and the drive then runs out of 5 GB.

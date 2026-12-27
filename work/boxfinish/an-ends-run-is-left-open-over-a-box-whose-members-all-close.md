@@ -2,7 +2,7 @@
 id: an-ends-run-is-left-open-over-a-box-whose-members-all-close
 kind: issue
 title: An end's run is left open over a box whose members all decide it, and keeps the leaf open
-status: open
+status: dispatched
 opened: 2026-12-26
 priority: P1
 cost: M

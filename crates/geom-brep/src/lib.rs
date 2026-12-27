@@ -251,7 +251,7 @@ pub use edge_nurbs::{
 };
 pub use edge_wedge::{
     Bend, Change, ChangeKind, EdgeEnd, SideImage, WedgeClass, WedgeRefusal, WedgeVerdict,
-    WedgeWalk, edge_wedge_over, edge_wedge_over_as, rim_routing_wedge,
+    WedgeWalk, edge_wedge_over, edge_wedge_over_as, rim_routing_wedge, touches_throughout,
 };
 pub use enters::EntersRead;
 pub use enters::{
