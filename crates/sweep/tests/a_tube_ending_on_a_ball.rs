@@ -2,9 +2,9 @@
 //! meets it in that rim: the crossing layer reads the rim as an ON
 //! event in the ball's faces, split where it crosses their seam
 //! meridians, and the join chords each piece as a segment along the
-//! tube's rim edge, inside a ball face. The tube's chord is a copy of
-//! its edge; the ball's is its face cut by the rim's plane
-//! (`boolean::join`'s `GermLane::EdgePlane`).
+//! tube's rim edge, inside a ball face. Both chords are arcs of the one
+//! section that the operation holds for the pair (`boolean::join`'s
+//! `GermLane::Carried`).
 //!
 //! The ball is `ball_poled_z` of radius `√2` about the origin, its seam
 //! meridians in the `xz` plane. A `z`-axis tube of radius `a` standing

@@ -603,17 +603,14 @@ fn a_coaxial_seam_on_the_torus_is_placed_by_its_arc() {
     }
 }
 
-/// **A planar face holding the other solid's rim is no edge-plane
-/// holder.** The arch's rim circle lies in the stem's weld cap, a
-/// plane, and the edge's plane is that face's own plane, which cuts it
-/// in no curve. The germ pair is a plane against a torus wall, which
-/// has a kind arm, so the join takes it as a plane × wall pair and never
-/// asks the edge-plane lane, which would refuse a holder that is the
-/// cap's own plane: the join completes in both member orders, its chord
+/// **A planar face that holds the other solid's rim joins along it.**
+/// The arch's rim circle lies in the stem's weld cap, a plane. The germ
+/// pair is that plane against a torus wall, and the join rides the pair's
+/// section: it completes in both member orders, its chord
 /// an arc of the arch's meridian circle. Read as the join's own outcome
 /// (`boolean_join_refusal`).
 #[test]
-fn a_planar_face_holding_the_arch_rim_is_no_edge_plane_holder() {
+fn a_planar_face_holding_the_arch_rim_joins_along_it() {
     let Some(s) = stem() else { return };
     let a = arch();
     let t = Tol::witness();
