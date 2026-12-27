@@ -448,9 +448,9 @@ fn along_the_horn(a: &AtRestBody<f64>, b: &AtRestBody<f64>, both: f64) {
     assert!(faces.any(|(_, held)| held.faces().is_none()), "a ∪ b");
     let (va, vb) = (volume(a), volume(b));
     assert!((volume(&union.body) - (va + vb - both)).abs() < 1e-9);
-    for k in 1..5 {
+    for (k, op) in OPS.iter().enumerate().take(5).skip(1) {
         let unread = Refuses(BooleanErrorKind::SelfTouchUnread);
-        assert_eq!(said(operate(k, a, b)), unread, "{}", OPS[k].0);
+        assert_eq!(said(operate(k, a, b)), unread, "{}", op.0);
     }
     let Builds(left) = said(operate(5, a, b)) else {
         panic!("b − a builds")
