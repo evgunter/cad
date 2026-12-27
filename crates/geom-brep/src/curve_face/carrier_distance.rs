@@ -16,8 +16,9 @@
 //! reading of a run against the other object, on, off or neither, which
 //! the end rule takes ([`crate::curve_pair::Span::place_root`]); [`run_on`]
 //! is its certificate alone. A line's run on a surface it has a convex
-//! distance from is read in closed form ([`ConvexLine`]), and
-//! any other on its pieces ([`walk_pieces`]).
+//! distance from is read in closed form ([`ConvexLine`]), a conic's on a plane
+//! at its crests ([`at_the_crests`]), and any other on its pieces
+//! ([`walk_pieces`]).
 
 use geom::cover::Meridian;
 use geom_core::bisect::{Budget, Step, bisect_within};
@@ -250,8 +251,9 @@ impl<T: Real> Run<T> {
 
 /// The most pieces [`walk_pieces`] reads of a run before it answers with
 /// what it found. No line's run on a plane, a cylinder, a sphere or a cone
-/// reaches that walk ([`ConvexLine`]). A conic's or a spline's does, and a
-/// line's on a torus.
+/// reaches that walk ([`ConvexLine`]), nor a conic's on a plane
+/// ([`at_the_crests`]). Any other conic's does, a spline's, and a line's on a
+/// torus.
 ///
 /// A cap: a run that spends it reads [`RunReading::Uncertified`], and the
 /// end rule and [`departure`] refuse on it.
@@ -414,7 +416,7 @@ fn between_ends<T: Decide>(
     line.map_or_else(pieces, |line| line.run(run, open, band))
 }
 
-/// [`walk_pieces`] where the surface has a reach, undecided where not.
+/// [`along`] where the surface has a reach, undecided where not.
 fn walk_within<T: Decide>(
     dist: impl Fn(Point3<T>) -> Option<(T, Vec3<T>)>,
     rho: Option<MedialDistance<T>>,
@@ -424,7 +426,7 @@ fn walk_within<T: Decide>(
     band: Band,
 ) -> Between {
     rho.map_or(Between::Undecided(None), |rho| {
-        walk_pieces(dist, rho, carrier, run.ascending(), most, band)
+        along(dist, rho, carrier, run.ascending(), most, band)
     })
 }
 
@@ -887,7 +889,7 @@ pub(crate) fn run_on_plane<T: Decide>(
     let dist = |q: Point3<T>| Some(((q - origin).dot(normal), normal));
     let line = ConvexLine::on_plane(carrier);
     let rho = MedialDistance::Unbounded;
-    let pieces = || walk_pieces(dist, rho, carrier, run.ascending(), JOIN_BUDGET, band);
+    let pieces = || along(dist, rho, carrier, run.ascending(), JOIN_BUDGET, band);
     let inner = |open| between_ends(line, (run, Root::Read), pieces, open, band);
     ends_then(dist, carrier, (run.end, Some(run.root)), inner, band) == RunReading::On
 }
@@ -1123,7 +1125,7 @@ pub fn run_on_curve<T: Decide>(
 ///   is, so its reading is the one a tolerance must decide. Where that is
 ///   [`Run::end`], the run reads [`RunReading::EndInGap`].
 ///
-/// The pieces are read by [`walk_pieces`]: its `Stays` is
+/// What lies between is read by [`along`]: its `Stays` is
 /// [`RunReading::On`], its `Leaves` [`RunReading::Off`], and its
 /// `Undecided` [`RunReading::Uncertified`] with the same diagnosis. So
 /// [`RunReading::Off`] is a point decided off and nothing else.
@@ -1136,7 +1138,7 @@ pub fn run_within_reading<T: Decide>(
 ) -> RunReading {
     let ends = (run.end, Some(run.root));
     let most = Allowed::fixed(RUN_BUDGET).limit();
-    let pieces = |_| walk_pieces(&dist, rho, carrier, run.ascending(), most, band);
+    let pieces = |_| along(&dist, rho, carrier, run.ascending(), most, band);
     ends_then(&dist, carrier, ends, pieces, band)
 }
 
@@ -1198,6 +1200,89 @@ fn ends_then<T: Decide>(
     )
 }
 
+/// **A circle's or an ellipse's run against a plane, read where it stands
+/// highest and lowest** ([`Between`]); `dist` a point's signed distance from
+/// the plane with its normal, `semi` the conic's conjugate semi-diameters.
+///
+/// Along the conic the distance is one wave, `g + s·cos(θ − φ)`. At the
+/// run's middle it reads `at`; there the wave is `C` and its rate `D`, so
+/// `g = at − C`, and a quarter turn apart they make its swing
+/// `s = √(C² + D²)`. Over a run that goes `h ≤ π` to either side the
+/// greatest is the crest's, `g + s`, where that is within the run, and at the
+/// end nearer the crest, `g + C·cos h + |D|·sin h`, where not. The crest is
+/// within it where `C ≥ s·cos h`. The least is the greatest of the wave
+/// turned over.
+///
+/// **Each is a point of the run at every member of a box.** Which of its two
+/// spellings stands is a choice of value and no verdict
+/// ([`Real::select_le_zero`](geom_core::Real::select_le_zero)): over a box that
+/// leaves it open the distance is the hull of both.
+///
+/// The middle is read first (`EndRunRead::At`), then the greatest and the least:
+/// - any of them decided off makes the run off;
+/// - the greatest and the least within the zero hold the whole run there;
+/// - else it is undecided, with the first of them in the gap.
+pub(super) fn at_the_crests<T: Decide>(
+    dist: impl Fn(Point3<T>) -> Option<(T, Vec3<T>)>,
+    carrier: &geom::Curve3<T>,
+    semi: (Vec3<T>, Vec3<T>),
+    run: (T, T),
+    band: Band,
+) -> Between {
+    let mid = geom::mid_param(run.0, run.1);
+    let Some((at, normal)) = dist(carrier.eval(mid)) else {
+        return Between::Undecided(None);
+    };
+    let off = |read: &Result<Sign, _>| matches!(read, Ok(Sign::Positive | Sign::Negative));
+    let middle = run_point(at, band);
+    if off(&middle) {
+        return Between::Leaves;
+    }
+    let (along_u, along_v) = (semi.0.dot(normal), semi.1.dot(normal));
+    let swing = (along_u.powi(2) + along_v.powi(2)).sqrt();
+    let (sin, cos) = mid.sin_cos();
+    let wave = along_u * cos + along_v * sin;
+    let rate = (along_v * cos - along_u * sin).abs();
+    let half = ((run.1 - run.0) * T::from_f64(0.5)).min(T::pi());
+    let (sin_half, cos_half) = half.sin_cos();
+    // The greatest of a wave standing at `here` at the middle, over the wave there.
+    let rise = |here: T| {
+        let at_the_end = here * cos_half + rate * sin_half;
+        (swing * cos_half - here).select_le_zero(swing, at_the_end) - here
+    };
+    let greatest = run_point(at + rise(wave), band);
+    if off(&greatest) {
+        return Between::Leaves;
+    }
+    let least = run_point(at - rise(T::zero() - wave), band);
+    if off(&least) {
+        return Between::Leaves;
+    }
+    match greatest.and(least) {
+        Ok(_) => Between::Stays,
+        Err(diag) => Between::Undecided(Some(middle.err().unwrap_or(diag))),
+    }
+}
+
+/// **What lies between a run's ends, neither read off** ([`Between`]): a
+/// conic's against a plane at its crests ([`at_the_crests`]), any other's by its
+/// pieces ([`walk_pieces`]). A plane is told by its reach.
+fn along<T: Decide>(
+    dist: impl Fn(Point3<T>) -> Option<(T, Vec3<T>)>,
+    rho: MedialDistance<T>,
+    carrier: &geom::Curve3<T>,
+    run: (T, T),
+    most: usize,
+    band: Band,
+) -> Between {
+    match (rho, carrier.conic()) {
+        (MedialDistance::Unbounded, Some(conic)) => {
+            at_the_crests(dist, carrier, conic.semi_diameters(), run, band)
+        }
+        _ => walk_pieces(dist, rho, carrier, run, most, band),
+    }
+}
+
 /// **The one walk of a run's pieces** ([`Between`]), for the end rule
 /// ([`run_within_reading`]) and for [`between`]: `run` ascending, `dist`
 /// a point's signed distance from the surface with the unit normal at its
@@ -1230,7 +1315,7 @@ fn ends_then<T: Decide>(
 /// undecided ([`Between::Undecided`]), with the first gap reading on the
 /// widest level that has one, which may depend on the carrier's
 /// direction, or with none.
-fn walk_pieces<T: Decide>(
+pub(super) fn walk_pieces<T: Decide>(
     dist: impl Fn(Point3<T>) -> Option<(T, Vec3<T>)>,
     rho: MedialDistance<T>,
     carrier: &geom::Curve3<T>,

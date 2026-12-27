@@ -981,6 +981,8 @@ mod line_run_rows;
 mod one_form_rows;
 #[cfg(test)]
 pub(crate) mod plane_crossing;
+#[cfg(test)]
+mod plane_run_rows;
 pub mod pose;
 #[cfg(test)]
 mod pose_rows;

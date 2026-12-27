@@ -1,0 +1,202 @@
+//! **A circle's or an ellipse's run against a plane**, read where it stands
+//! highest and lowest (`carrier_distance::at_the_crests`): against the points
+//! of the run themselves, and against the walk of its pieces that read it
+//! before (`carrier_distance::walk_pieces`).
+//!
+//! Every distance is a multiple of the session band, so the rows read the
+//! same question at each ε row.
+
+#![allow(clippy::unwrap_used, clippy::panic)]
+
+use geom::Curve3;
+use geom_core::{Band, Decide, Interval, Point3, Real, Size, Tol, Vec3};
+use test_utils::fuzz::{self, Rng};
+
+use super::carrier_distance::{Between, MedialDistance, at_the_crests, walk_pieces};
+
+fn band() -> Band {
+    Band::linear(Tol::witness()).unwrap()
+}
+
+/// A conic about the world's origin in the plane `x, y`, and a plane near it:
+/// its unit normal and how far the origin stands over it.
+#[derive(Clone, Copy, Debug)]
+struct Pose {
+    semi: (f64, f64),
+    normal: [f64; 3],
+    height: f64,
+    run: (f64, f64),
+}
+
+impl Pose {
+    fn conic<T: Real>(&self) -> Curve3<T> {
+        let [a, b] = [self.semi.0, self.semi.1].map(|x| Size::fixture(T::from_f64(x)));
+        let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        if self.semi.0 == self.semi.1 {
+            Curve3::Circle(geom::Circle::new(frame, a))
+        } else {
+            Curve3::Ellipse(geom::Ellipse::new(frame, a, b))
+        }
+    }
+
+    /// The distance from the plane, which stands `moved` lower.
+    fn dist<T: Real>(&self, moved: T) -> impl Fn(Point3<T>) -> Option<(T, Vec3<T>)> {
+        let [x, y, z] = self.normal.map(T::from_f64);
+        let (n, height) = (Vec3::new(x, y, z), T::from_f64(self.height) + moved);
+        move |q| Some(((q - Point3::origin()).dot(n) + height, n))
+    }
+
+    fn at_its_crests<T: Decide>(&self, moved: T, run: (T, T)) -> Between {
+        let carrier = self.conic::<T>();
+        let semi = carrier.conic().unwrap().semi_diameters();
+        at_the_crests(self.dist(moved), &carrier, semi, run, band())
+    }
+
+    fn by_its_pieces(&self) -> Between {
+        let (carrier, plane) = (self.conic(), MedialDistance::Unbounded);
+        walk_pieces(self.dist(0.0), plane, &carrier, self.run, 64, band())
+    }
+
+    /// The farthest any of the run's points stands off the plane, its crests'
+    /// among them.
+    fn farthest(&self) -> f64 {
+        let (c, dist) = (self.conic::<f64>(), self.dist(0.0));
+        let (u, v) = c.conic().unwrap().semi_diameters();
+        let n = Vec3::new(self.normal[0], self.normal[1], self.normal[2]);
+        let crest = f64::atan2(v.dot(n), u.dot(n));
+        let (lo, hi) = self.run;
+        let crests = (-8..=8).map(|k| crest + f64::from(k) * core::f64::consts::PI);
+        let drawn = (0..=64).map(|k| lo + (hi - lo) * f64::from(k) / 64.0);
+        crests
+            .filter(|t| (lo..=hi).contains(t))
+            .chain(drawn)
+            .map(|t| dist(c.eval(t)).unwrap().0.abs())
+            .fold(0.0, f64::max)
+    }
+
+    /// A pose near the band: the plane tilted from square to the conic's own
+    /// down to a millionth, or its own, and set so that a crest or a point of the
+    /// conic stands within a few bands of it.
+    fn drawn(rng: &mut Rng) -> Self {
+        let size = [0.01, 1.0, 100.0][rng.below(3)];
+        let ratio = if rng.below(2) == 0 {
+            1.0
+        } else {
+            rng.range(0.1, 1.0)
+        };
+        let semi = (size, size * ratio);
+        let tilt = [
+            0.0,
+            1e-9,
+            1e-6,
+            1e-3,
+            0.1,
+            1.0,
+            core::f64::consts::FRAC_PI_2,
+        ][rng.below(7)];
+        let (s, c) = f64::sin_cos(tilt);
+        let (sa, ca) = f64::sin_cos(rng.range(-3.0, 3.0));
+        let normal = [s * ca, s * sa, c];
+        let swing = f64::hypot(semi.0 * normal[0], semi.1 * normal[1]);
+        let crest = f64::atan2(semi.1 * normal[1], semi.0 * normal[0]);
+        let (lo, hi) = (band().zero() * 1e-2, band().escalate() * 10.0);
+        let off = rng.log_uniform(lo, hi) * [-1.0, 1.0][rng.below(2)];
+        // A point `at` past the crest set `off` the plane, the run about it.
+        let at = [0.0, core::f64::consts::PI, rng.range(-3.0, 3.0)][rng.below(3)];
+        let height = off - swing * f64::cos(at);
+        let long = rng.log_uniform(1e-6, core::f64::consts::TAU);
+        let from = crest + at - long * [0.0, 0.5, 1.0, rng.unit()][rng.below(4)];
+        Self {
+            semi,
+            normal,
+            height,
+            run: (from, from + long),
+        }
+    }
+}
+
+/// **The three readings say what the run's points say**, on drawn poses within
+/// a few bands of the plane: `Leaves` where a point stands past the band,
+/// `Stays` where all are within its zero, and neither only where the farthest is
+/// in its gap. The walk's own answers all stand, and where its budget ran out or
+/// it stopped on a middle in the gap this one may decide.
+///
+/// Mutants: a crest always taken for the run's, one never, and the end's rise
+/// with its rate's sign kept, each red.
+#[test]
+fn a_conics_run_on_a_plane_reads_as_its_points_do() {
+    let mut rng = fuzz::start("a conic's run on a plane");
+    let (zero, escalate) = (band().zero(), band().escalate());
+    let mut moved = std::collections::BTreeMap::<String, usize>::new();
+    let kind = |read: Between| match read {
+        Between::Undecided(None) => "budget spent",
+        Between::Undecided(Some(_)) => "in the gap",
+        Between::Stays => "stays",
+        Between::Leaves => "leaves",
+    };
+    for case in 0..fuzz::scaled(20_000) {
+        let pose = Pose::drawn(&mut rng);
+        let slack = 1e-14 * pose.semi.0 + 1e-3 * zero;
+        let (far, read) = (pose.farthest(), pose.at_its_crests(0.0, pose.run));
+        let label = || format!("case {case}: {pose:?}, {far:e} off; {}", fuzz::replay());
+        match read {
+            Between::Stays => assert!(far <= zero + slack, "{}", label()),
+            Between::Leaves => assert!(far >= escalate - slack, "{}", label()),
+            Between::Undecided(_) => {
+                assert!(
+                    far >= zero - slack && far <= escalate + slack,
+                    "{}",
+                    label()
+                );
+            }
+        }
+        let before = pose.by_its_pieces();
+        if !matches!(before, Between::Undecided(_)) {
+            assert_eq!(before, read, "{}", label());
+        }
+        *moved
+            .entry(format!("{} -> {}", kind(before), kind(read)))
+            .or_default() += 1;
+    }
+    println!("{moved:#?}");
+}
+
+/// **What is read over a box is true of every member**: the plane moves and the
+/// run's ends move, and no member's points say otherwise. Over a box as wide as
+/// the band's gap most poses still answer.
+#[test]
+fn a_conics_run_over_a_box_answers_for_every_member() {
+    let mut rng = fuzz::start("a conic's run on a plane over a box");
+    let mut answered = 0;
+    for case in 0..fuzz::scaled(5_000) {
+        let pose = Pose::drawn(&mut rng);
+        let slack = 1e-14 * pose.semi.0 + 1e-3 * band().zero();
+        let wide = rng.log_uniform(1e-3, 1e3) * band().zero();
+        let by = rng.log_uniform(1e-12, 0.1) * (pose.run.1 - pose.run.0);
+        let about = |at: f64, by: f64| Interval::from_bounds(at - by, at + by);
+        let run = (about(pose.run.0, by), about(pose.run.1, by));
+        let read = pose.at_its_crests(about(0.0, wide), run);
+        answered += usize::from(!matches!(read, Between::Undecided(_)));
+        for _ in 0..4 {
+            let mut member = pose;
+            member.height += rng.range(-wide, wide);
+            member.run = (
+                pose.run.0 + rng.range(-by, by),
+                pose.run.1 + rng.range(-by, by),
+            );
+            let far = member.farthest();
+            let holds = match read {
+                Between::Stays => far <= band().zero() + slack,
+                Between::Leaves => far >= band().escalate() - slack,
+                Between::Undecided(_) => true,
+            };
+            assert!(
+                holds,
+                "case {case}: {read:?}, a member {far:e} off: {member:?}; {}",
+                fuzz::replay()
+            );
+        }
+    }
+    println!("{answered} answered");
+    assert!(answered > 0);
+}
