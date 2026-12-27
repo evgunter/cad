@@ -95,10 +95,6 @@ impl Stretch<Interval> {
     /// The kind's refusal for an edge that is no conic;
     /// [`PropsError::OffSurface`] for one off the spheroid, and
     /// [`PropsError::Escalated`] in the band.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the image's axes, square to the band that the edge is on the spheroid to: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-    )]
     fn section(self, e: &LoopEdge<Interval>, band: Band) -> Result<Section, PropsError> {
         let conic = e.carrier.conic().ok_or_else(unbuilt)?;
         let image = self.image(conic);

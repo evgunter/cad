@@ -334,6 +334,8 @@ impl<T: Decide> Stretch<T> {
         match read {
             Ok(Sign::Positive) => return Ok(()),
             Ok(Sign::Negative) => return Err(MEET),
+            // discard: not-a-search — held in `read`, and the answer unless the
+            // two are along one circle
             Ok(Sign::Zero) | Err(_) => {}
         }
         let on = |arc: &Arc<T>, other: &Arc<T>| {

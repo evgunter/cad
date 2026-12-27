@@ -66,6 +66,10 @@ impl<T: Real> Round<T> {
     /// centre on the axis that it is read about ([`Image::axis`]), carried
     /// to the sphere along its radii. On a plane section it is the image.
     /// Both methods read an edge by this one.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the image's axes, square to the band that the edge is on the spheroid to: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+    )]
     pub(super) fn of(image: &Image<T>, centre: Point3<T>, radius: T) -> Self {
         let frame = Frame::new(centre, image.axis(), image.p);
         let height = image.c.dot(frame.axis());
