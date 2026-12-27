@@ -4527,3 +4527,42 @@ SCALAR's lanes or check-ins runs. The numbers are the handover's.
 - **Caps (PR 11000)**: one interval operation foretells a search's time, except for
   searches made wholly in `f64`; with weighted margins beside it, all three
   suites measured hold. The report comes after the tour and `topo`'s slow rows.
+
+### 2026-12-27 03:20Z: the caps' measurement answers PR 11000 (SCALAR orchestrator)
+
+- **A cap can stand for time to about a factor of ten**, if every search counts interval
+  operations and margins, each at a weight, in place of its own steps. The answer is on
+  PR 11000, which stays open with nothing asked. Two checks run on
+  `scalar/what-a-step-costs`: the same count over the demo tour, and whether the
+  thread's memos make a count depend on what was asked before (`[determinism]`).
+- Filed `some-work-inside-the-searches-is-counted-by-no-cap` (P2). For QUAD: its first
+  line, a polynomial spline face over a whole rectangle read as `spent: 0`, stands
+  beside your `the-rectangle-lanes-area-passes-are-not-in-the-work-they-spend`, and the
+  tour's cost of a unit (0.19 to 7.8 µs refining) bears on
+  `the-kernel-question-constant-is-uncalibrated-over-the-slow-set-and-the-tour`.
+- **The fin crown's row passes** on PR 11369's merged code, in 3 h 23 min beside another
+  long run. Whether PR 11369 slowed it is for the nightly's times to say.
+
+### 2026-12-27 07:35Z: the P0 is in, and what a limit counts goes to designers (SCALAR orchestrator)
+
+- **PR 11362 is merged** (`0baf723a35c`), so SCALAR has no P0 open. Its last red was an
+  order: a face's loops are read before a pole leaves its side unread, as on main.
+- **PR 11813 is merged** (`73d9257c580`): topo's own code reads a face's surface through
+  its view, and the scan that holds it is in the fast set. Its two slow reds were main's
+  (`main-red-a-shared-runs-members-disagree-with-the-box`, ONEROUND, and
+  `main-red-two-topo-source-scans-name-read-loop-and-a-test-in-validate`).
+- **PR 11763 is reviewed: approve with fixes** (`briefs/reports/review-pr-11763.md` on
+  `scalar/briefs`). A slot across a seam, 11 to 20 ε wide, is refused where main builds
+  it. **Accepted**: main passes the turned body too, so its yes was no knowledge. A local
+  lane merges main, with PR 11325's rule, and fixes the rest
+  (`briefs/fix-1-a-sphere-region-is-counted-whatever-its-edges-are.md`). Its cloud session
+  would not start, and is archived.
+- **PR 11000.** The new count holds on the demo tour. It depends on results kept from
+  before, which today's counts do not, unless a kept result is charged. So what a cap
+  counts is a design fork, with three designers: the statement and the reports are in
+  `briefs/fork-cap-unit/` on `scalar/briefs`. After two rounds they agree on the unit, on
+  charging a kept result once, and that no layer absorbs a spent limit. They split on
+  whether the limit is a question's or the operation's. Round 3 waits for the
+  measurements of `scalar/what-a-step-costs`.
+- **What was posted on 2026-12-27 as "each cap set to about the same time" is wrong**:
+  many caps only say when to try another way, and keep their own steps.

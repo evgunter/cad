@@ -1679,8 +1679,14 @@ impl Carrier {
             K::Plane => matches!(self, Self::Surface(S::Plane)),
             K::Axis => matches!(
                 self,
-                Self::Surface(S::Cylinder | S::Cone | S::Spheroid | S::Torus | S::Spindle)
-                    | Self::Curve(C::Line | C::Circle | C::Ellipse)
+                Self::Surface(
+                    S::Cylinder
+                        | S::EllipticCylinder
+                        | S::Cone
+                        | S::Spheroid
+                        | S::Torus
+                        | S::Spindle
+                ) | Self::Curve(C::Line | C::Circle | C::Ellipse)
             ),
             K::Point => matches!(
                 self,
