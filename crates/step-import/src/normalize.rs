@@ -240,7 +240,7 @@ fn mint_band(
     let chart_band = Some(file.band());
     let face_id = solid.faces[fi].id;
     let surface = solid.surface(fi).clone();
-    let sense = solid.faces[fi].sense;
+    let drawn = solid.faces[fi].drawn();
     let Some(frame) = band_frame(&surface) else {
         return Err(StepImportError::Topology {
             id: face_id,
@@ -347,12 +347,11 @@ fn mint_band(
                    than guessing",
         });
     }
-    // The region's start rim: the loop the face's boundary traverses
-    // in +u when `same_sense` (the CCW rectangle's low edge), in −u
-    // when reversed — the region runs v-INCREASING from it (band_seam
-    // docs; for the torus this SELECTS the v-interval, wrapping
-    // allowed).
-    let ls = usize::from(rim[0].0 != sense);
+    // The region's start rim, the one with the face above it: a rim's
+    // left is above it where its use runs in +u. The region runs
+    // v-INCREASING from it (band_seam docs; for the torus this SELECTS the
+    // v-interval, wrapping allowed).
+    let ls = usize::from(!drawn.interior_is_on(rim[0].0));
     let le = 1 - ls;
     let (v_s, v_e) = (rim[ls].1, rim[le].1);
     if matches!(surface, Surface::Cone(_)) && v_s * v_e <= 0.0 {
@@ -700,7 +699,7 @@ fn seam_vertex_on_loop(
 /// **The cylinder/cone wall orientation cross-check** (M6-6 rider, the
 /// torus check's pattern, read-only): a lateral face bounded by two
 /// rims whose stated `same_sense` disagrees with the winding of its
-/// own loop describes an inside-out solid. Adoption would carry the
+/// own loop ([`geom_brep::PolygonOrientation::of_face`]) describes an inside-out solid. Adoption would carry the
 /// disagreement into a body verbatim (sense and traversal both copied)
 /// and the kernel's tier-3 curved sense gate (check 6,
 /// `CurvedSenseInverted`) would refuse that body — but import returns
@@ -712,7 +711,7 @@ fn seam_vertex_on_loop(
 /// its fundamental polygon: each rim's chart-`u` direction is sampled
 /// through the kernel's own chart inverse, and the CCW boundary of a
 /// chart rectangle traverses its low-`v` rim in `+u` (the high-`v` one
-/// in `−u`). `sense == ccw` is right-side-out; both ISO encodings
+/// in `−u`). A winding that is its sense's is right-side-out; both ISO encodings
 /// (`.T.` CCW / `.F.` CW) adopt, the two inverted ones refuse. Scope
 /// is bounded to the shape the reading is exact on, a chart rectangle:
 /// a cylinder/cone face whose outer loop is generators and exactly two
@@ -789,8 +788,10 @@ fn wall_inversion(
         if !readable || ra.edge == rb.edge || va == vb || ru_a == ru_b {
             continue;
         }
-        let ccw = if va < vb { *ru_a } else { *ru_b };
-        if face.sense != ccw {
+        // The wall is above its lower rim, whose left is above it where its
+        // use runs in +u.
+        let lower_raises_u = if va < vb { *ru_a } else { *ru_b };
+        if !face.drawn().interior_is_on(lower_raises_u) {
             return Err(StepImportError::Topology {
                 id: face.id,
                 what: "an ORIENTATION-INVERTED cylinder/cone wall face: its stated same_sense \

@@ -285,6 +285,11 @@ impl FaceSpec {
     pub(crate) fn outer(&self) -> Option<&LoopSpec> {
         self.loops.iter().find(|l| l.role == BoundRole::Outer)
     }
+
+    /// The way round the face's boundary runs in its surface's chart.
+    pub(crate) fn drawn(&self) -> geom_brep::PolygonOrientation {
+        geom_brep::PolygonOrientation::of_face(geom_brep::FaceSense::of_same_sense(self.sense))
+    }
 }
 
 /// One `FACE_BOUND` / `FACE_OUTER_BOUND` as read: what the file said
