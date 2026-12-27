@@ -3469,6 +3469,7 @@ fn walk_pairs<'r, T: Decide + Bounds + crate::props::AtRestPolicy + 'r>(
     axes: &crate::separating::OperandAxes<T>,
 ) -> Result<Vec<PairOutcome>, BooleanError> {
     let pad = boxes::sweep_pad(band);
+    let one_surface = super::section_cert::SectionCertRead::PairCoincident.erased();
     let mut out = Vec::new();
     for (place, (fa, fb)) in pairs {
         let (fa, fb) = (&fa, &fb);
@@ -3508,13 +3509,28 @@ fn walk_pairs<'r, T: Decide + Bounds + crate::props::AtRestPolicy + 'r>(
                     Ok(Ok(_)) => PairHolds::Clear,
                     // A loop that the two faces share.
                     Ok(Err(SectionRefusal::Loop)) => PairHolds::SharesAPoint,
-                    // The certificate stopped short of an answer.
+                    // The certificate stopped short of an answer, or gives
+                    // one of the carriers alone, below.
                     Ok(Err(_)) | Err(_) => PairHolds::Unanswered,
                 };
-                (holds, verdict.map(Some))
+                // The two carriers are decided one surface, on no margin left
+                // in band: a definite answer, at every member of a box that
+                // decides it. Its reader is the walk's caller, which holds the
+                // pair for the `On` verdict where the reduction settled the two
+                // as one carrier ([`OnDeferred::hold`]) and refuses on it where
+                // it did not. The faces may lie apart on that surface, so what
+                // the test left open stays.
+                let one = matches!(&verdict,
+                    Ok(Err(SectionRefusal::Tangent(by))) if *by == one_surface);
+                let read = if one {
+                    CandidateRead::Stands
+                } else {
+                    holds.read()
+                };
+                (holds, read, verdict.map(Some))
             };
-            let (holds, verdict) = pair.read(certify, |(holds, _)| *holds);
-            (holds.read(), verdict)
+            let (_, read, verdict) = pair.read(certify, |(holds, ..)| *holds);
+            (read, verdict)
         })?;
         let Some(verdict) = verdict else { continue };
         let refused = verdict.is_err();
