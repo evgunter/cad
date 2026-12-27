@@ -525,6 +525,18 @@ pub enum ReplaceFaceError<T: Real> {
         /// The edge it runs into.
         other: EdgeKey,
     },
+    /// **Two faces of the moved body cross away from what joins them**,
+    /// though every edge of both stands apart ([`moved_faces_apart`]): a
+    /// wall that moves out past the place where two holes cross has two
+    /// rims that stand apart, and the holes cross behind them.
+    ///
+    /// Standing ([`Self::refusal`]): row 2, valid input the kernel has not built: a limit.
+    MovedFacesMeet {
+        /// One of them, a face that moved where one did.
+        face: FaceKey,
+        /// The other.
+        other: FaceKey,
+    },
     /// Whether a moved edge runs into another edge of a face it bounds
     /// was not read to an answer ([`moved_edges_apart`]).
     ///
@@ -1141,6 +1153,7 @@ impl<T: Real> ReplaceFaceError<T> {
             | Self::NeighborPoseUnroutable { .. }
             | Self::MovedEdgeOffRegion { .. }
             | Self::MovedEdgesMeet { .. }
+            | Self::MovedFacesMeet { .. }
             | Self::MovedCornersPass { .. }
             | Self::FittedBoundaryUnsupported { .. }
             | Self::CarrierLaneUnsupported { .. }
@@ -1350,6 +1363,11 @@ impl<T: Real> ReplaceFaceError<T> {
                  two share no corner, and the offset adds none. Recourse: use a smaller offset, \
                  or, where one of them is a round wall's seam, turn that wall so that the seam \
                  stands clear of the other",
+            ),
+            Self::MovedFacesMeet { .. } => f.write_str(
+                "the move carries two faces of the body into each other, away from every edge \
+                 that joins them, and the offset adds none there. Recourse: use a smaller offset, or offset the \
+                 wall before the features that cross are cut",
             ),
             Self::MovedEdgesUnread { why, .. } => write!(
                 f,
@@ -2980,6 +2998,9 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
         .filter_map(|h| staged.get_half_edge(h).map(|h| h.start))
         .collect();
     let joins = staged_join(&mut staged, join, tol, &|v| ends.contains(&v))?;
+    if join {
+        moved_faces_apart(body, &staged, written.iter().copied(), band, tol)?;
+    }
     body.adopt(staged);
     Ok(StagedMove { joins, need })
 }
@@ -7147,6 +7168,31 @@ pub(crate) fn moved_edges_apart<T: geom_brep::ScalarLanes + geom::StoresFoot>(
                 why,
             },
         }
+    })
+}
+
+/// **No two faces of what the door made are shown to cross**, asked once every
+/// edge is written and joined ([`crate::faces_moved_apart`]). The edges' own
+/// question, [`moved_edges_apart`], is of one face at a time.
+///
+/// Only the public doors ask, those that join: a wall that a shell carries is
+/// the shell's question
+/// (`work/embedgate/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md`).
+///
+/// # Errors
+///
+/// [`ReplaceFaceError::MovedFacesMeet`].
+pub(crate) fn moved_faces_apart<T: Decide + crate::props::AtRestPolicy>(
+    before: &Body<T>,
+    staged: &Body<T>,
+    written: impl IntoIterator<Item = EdgeKey>,
+    band: Band,
+    tol: Tol,
+) -> Result<(), ReplaceFaceError<T>> {
+    let written: Vec<EdgeKey> = written.into_iter().collect();
+    T::offset_faces_apart(before, staged, &written, band, tol).map_err(|found| {
+        let [face, other] = found.faces;
+        ReplaceFaceError::MovedFacesMeet { face, other }
     })
 }
 

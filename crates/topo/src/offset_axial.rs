@@ -1098,8 +1098,12 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
     work.close_gated("offset_charts_together")
         .map_err(|errors| ReplaceFaceError::ResultNotClosed { errors })?;
     crate::replace_face::moved_edges_apart(&staged, specs.iter().map(|&(e, _)| e), band)?;
+    let specs_edges: Vec<EdgeKey> = specs.iter().map(|&(e, _)| e).collect();
     let joins =
         crate::replace_face::staged_join(&mut staged, join, tol, &|v| scope.holds_vertex(v))?;
+    if join {
+        crate::replace_face::moved_faces_apart(body, &staged, specs_edges, band, tol)?;
+    }
     body.adopt(staged);
     Ok(joins)
 }

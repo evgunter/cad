@@ -4991,6 +4991,7 @@ fn offending_face<T: Real>(body: &Body<T>, error: &ReplaceFaceError<T>) -> Optio
             ..
         }
         | ReplaceFaceError::MovedEdgesMeet { face, .. }
+        | ReplaceFaceError::MovedFacesMeet { face, .. }
         | ReplaceFaceError::MovedEdgesUnread { face, .. } => Some(*face),
         ReplaceFaceError::TogetherCorner { vertex, .. }
         | ReplaceFaceError::TogetherAxialCorner { vertex, .. }

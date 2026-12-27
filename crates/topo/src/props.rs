@@ -11362,6 +11362,17 @@ pub trait AtRestPolicy:
         band: Band,
         tol: Tol,
     ) -> crate::FlushAtRest;
+
+    /// Whether the faces of what an offset door made meet only where they
+    /// are joined ([`crate::faces_moved_apart`]), at the scalars that run the
+    /// at-rest gate; at a dual the base's, on the two bodies copied out.
+    fn offset_faces_apart(
+        before: &Body<Self>,
+        staged: &Body<Self>,
+        written: &[crate::EdgeKey],
+        band: Band,
+        tol: Tol,
+    ) -> Result<(), crate::faces_moved_apart::FacesMeet>;
 }
 
 /// **A scalar whose policy holds the quadrature and region lanes
@@ -11631,6 +11642,16 @@ impl AtRestPolicy for f64 {
     ) -> crate::FlushAtRest {
         certifying::flush(body, group, band)
     }
+
+    fn offset_faces_apart(
+        before: &Body<Self>,
+        staged: &Body<Self>,
+        written: &[crate::EdgeKey],
+        band: Band,
+        tol: Tol,
+    ) -> Result<(), crate::faces_moved_apart::FacesMeet> {
+        crate::faces_moved_apart::offset_faces_apart(before, staged, written, band, tol)
+    }
 }
 
 #[cfg(feature = "probe")]
@@ -11809,6 +11830,16 @@ impl AtRestPolicy for geom_core::Probe {
         _tol: Tol,
     ) -> crate::FlushAtRest {
         certifying::flush(body, group, band)
+    }
+
+    fn offset_faces_apart(
+        before: &Body<Self>,
+        staged: &Body<Self>,
+        written: &[crate::EdgeKey],
+        band: Band,
+        tol: Tol,
+    ) -> Result<(), crate::faces_moved_apart::FacesMeet> {
+        crate::faces_moved_apart::offset_faces_apart(before, staged, written, band, tol)
     }
 }
 
@@ -11998,6 +12029,16 @@ impl AtRestPolicy for geom_core::interval::Interval {
         _tol: Tol,
     ) -> crate::FlushAtRest {
         certifying::flush(body, group, band)
+    }
+
+    fn offset_faces_apart(
+        before: &Body<Self>,
+        staged: &Body<Self>,
+        written: &[crate::EdgeKey],
+        band: Band,
+        tol: Tol,
+    ) -> Result<(), crate::faces_moved_apart::FacesMeet> {
+        crate::faces_moved_apart::offset_faces_apart(before, staged, written, band, tol)
     }
 }
 
@@ -12196,6 +12237,16 @@ where
         _tol: Tol,
     ) -> crate::FlushAtRest {
         certifying::flush(body, group, band)
+    }
+
+    fn offset_faces_apart(
+        before: &Body<Self>,
+        staged: &Body<Self>,
+        written: &[crate::EdgeKey],
+        band: Band,
+        tol: Tol,
+    ) -> Result<(), crate::faces_moved_apart::FacesMeet> {
+        crate::faces_moved_apart::offset_faces_apart(before, staged, written, band, tol)
     }
 }
 
@@ -12446,6 +12497,24 @@ where
                 findings: refused.into_findings(),
                 ..crate::FlushAtRest::default()
             },
+        }
+    }
+
+    /// The base's, on the two bodies copied out.
+    fn offset_faces_apart(
+        before: &Body<Self>,
+        staged: &Body<Self>,
+        written: &[crate::EdgeKey],
+        band: Band,
+        tol: Tol,
+    ) -> Result<(), crate::faces_moved_apart::FacesMeet> {
+        match (
+            crate::over_base::copied(before, tol),
+            crate::over_base::copied(staged, tol),
+        ) {
+            (Ok(before), Ok(staged)) => T::offset_faces_apart(&before, &staged, written, band, tol),
+            // What the copy refuses, the finish of the offset body refuses.
+            _ => Ok(()),
         }
     }
 }

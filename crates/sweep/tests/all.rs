@@ -1807,6 +1807,8 @@ mod session_box_reach;
 mod a_grazed_rim_never_pinches;
 #[path = "an_offset_corner_travels_along_its_held_edge.rs"]
 mod an_offset_corner_travels_along_its_held_edge;
+#[path = "an_offset_past_where_its_holes_cross.rs"]
+mod an_offset_past_where_its_holes_cross;
 #[path = "an_op_never_joins_two_pieces_that_rest_on_each_other.rs"]
 mod an_op_never_joins_two_pieces_that_rest_on_each_other;
 #[path = "an_op_settles_how_the_pieces_it_joins_meet.rs"]

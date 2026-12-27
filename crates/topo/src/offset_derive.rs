@@ -1241,9 +1241,12 @@ pub(crate) fn centre_moved<T: Decide>(
 }
 
 /// **What an old arc's middle is carried by to the middle of the stretch of
-/// `new` that runs as it does there**, `new` read run `back` or not. A loop
+/// `new` that runs as it does there**, `new` read run `back` or not: the mean
+/// of `new`'s points, each weighed by how nearly it runs so. A convex loop
 /// runs each way once, and one that only grew and slid runs so on the same
-/// side of it.
+/// side of it. A loop with a waist can run one way twice, and the mean then
+/// falls between the two stretches
+/// (`work/newverbs/a-loops-arc-is-carried-to-the-mean-of-two-stretches-that-run-alike.md`).
 fn carried_alike<T: Decide>(
     (old, span): (&Curve3<T>, (T, T)),
     (new, over): (&Curve3<T>, (T, T)),

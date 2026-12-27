@@ -1486,6 +1486,12 @@ and a cavity that crosses itself (`CavityCrosses`).
   spline edge that crosses itself, and a shell refuses one only where tier 3
   finishes its body
   (`work/shell/an-edge-that-crosses-itself-is-served-by-the-shell-and-the-offset.md`).
+- An offset of a solid's faces reads the faces of what it made against each
+  other too, since two holes can cross behind a wall that moves out while
+  their rims on it stand apart. Two that are shown to cross refuse
+  (`MovedFacesMeet`, `topo/src/faces_moved_apart.rs`). *Not yet*: two that
+  are not decided, and any pair with a spline face, are served
+  (`work/newverbs/an-offset-passes-by-the-faces-it-cannot-show-apart.md`).
 
 *Crossing curved walls.* The edge between two analytic walls whose section
 has no closed form follows the marched section of the moved pair, off the

@@ -2380,15 +2380,7 @@ fn untouched_records<T: Real>(
 
 /// **No changed face meets another away from where they are joined**,
 /// over the whole body: two solids that stood apart may be brought
-/// together as two walls of one may.
-///
-/// Two planar faces are read by the shell's own reading
-/// ([`crate::shell::walls_cross`]), which is right for faces whose edges
-/// cross neither each other ([`loops_stand_apart`]) nor themselves. A planar
-/// face and a curved one, or two curved ones, are clear where the walls moved
-/// nothing near what the two have in common ([`stood_apart`]), or where their
-/// loci are proved apart ([`crate::census::faces_apart`]), and are otherwise
-/// asked of the clearance engine.
+/// together as two walls of one may ([`crate::faces_moved_apart`]).
 // bounds: at-rest — 2026-12-23, the certified at-rest validator: asks the clearance verdict door of
 // the staged clone; the bound is the door's own and reads no bracket
 fn faces_stand_apart<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
@@ -2397,183 +2389,43 @@ fn faces_stand_apart<T: crate::props::CertifiedPolicy + geom_core::CertifiedBoun
     band: Band,
     tol: Tol,
 ) -> Result<(), DraftError<T>> {
-    use crate::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
-    let partition = crate::offset_together::Scope::whole(staged);
-    let mut faces = crate::shell::moved_walls(staged, &partition);
-    // Drafted walls first, so a refusal names one wherever one interferes.
-    faces.sort_by_key(|f| plan.wall_of(f.face).is_none());
-    for (i, a) in faces.iter().enumerate() {
-        for b in &faces[i + 1..] {
-            if !(plan.changed.contains(&a.face) || plan.changed.contains(&b.face))
-                || crate::shell::boxes_apart(a, b, band)
-            {
-                continue;
-            }
-            let [wall, moved, other] = plan.named(staged, a.face, b.face);
-            match crate::shell::walls_cross(a, b, band) {
-                Ok(None) => {}
-                Ok(Some(_)) => {
-                    return Err(DraftError::Interfere { wall, moved, other });
-                }
-                Err(source) => {
-                    return Err(DraftError::Undecided {
-                        wall: Some(wall),
-                        question: DraftQuestion::Interference,
-                        source,
-                    });
-                }
-            }
-        }
-    }
-    let pad = crate::boxes::sweep_pad(band);
-    let mut geometric = None;
-    let mut faces: Vec<FaceKey> = staged.face_views().map(|f| f.key()).collect();
-    faces.sort_by_key(|&f| plan.wall_of(f).is_none());
-    for (i, &face) in faces.iter().enumerate() {
-        for &beside in &faces[i + 1..] {
-            if !(plan.changed.contains(&face) || plan.changed.contains(&beside))
-                || (is_flat(staged, face) && is_flat(staged, beside))
-            {
-                continue;
-            }
-            // Either shows the pair clear. What the walls swept is one conic's
-            // reading, and the loci are read over every loop of both faces, so
-            // a plate would be read whole for each of its holes.
-            if stood_apart(staged, plan, [face, beside], band)
-                || crate::census::faces_apart((staged, face), (staged, beside), &[], pad, band)
-            {
-                continue;
-            }
-            let [wall, moved, other] = plan.named(staged, face, beside);
-            let engine = |geometric: &mut Option<_>| {
-                if geometric.is_none() {
-                    *geometric = Some(crate::geometric(staged, tol).map_err(|findings| {
-                        not_finished(staged, plan, crate::NotFinished::new(findings), band)
-                    })?);
-                }
-                let Some(facts) = geometric else {
-                    unreachable!("read just above")
-                };
-                let budgets = Budgets {
-                    max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
-                    max_cell_pairs: PAIR_MAX_CELL_PAIRS,
-                };
-                match embedded(facts, vec![face, beside], band, budgets).verdict {
-                    Embedding::Embedded => Ok(()),
-                    Embedding::Crosses(_) => Err(DraftError::Interfere { wall, moved, other }),
-                    Embedding::Refused(refusal) => Err(DraftError::InterferenceUncertified {
-                        wall,
-                        moved,
-                        other,
-                        refusal,
-                    }),
-                }
-            };
-            engine(&mut geometric)?;
-        }
-    }
-    Ok(())
-}
-
-/// **Whether two faces that both hold meet only as they met**, by what the
-/// walls beside them swept. A face that holds gains only points that a wall
-/// turned over, which are off the wall's two planes on different sides. So
-/// where all that the two can have in common is on one side of both planes
-/// of every wall beside either, neither gained a point of the other, and the
-/// operand is a body, so they met in no other point before. That is read of
-/// the covers of what holds all they have in common:
-///
-/// - one of them, where it is flat, by the edges of its outer loop;
-/// - the one closed conic that a plane meets a cylinder, a cone or a ball
-///   in, where an edge between the two lies on it.
-///
-/// Two that hold are asked at all because one of them can grow into the
-/// other with no wall on either
-/// (`draft_rims_that_slide::a_side_that_grows_into_a_rod_refuses`,
-/// `crates/sweep/tests/`).
-///
-/// `false` where that is not shown, and the engine is asked.
-fn stood_apart<T: geom_brep::ScalarLanes>(
-    staged: &Body<T>,
-    plan: &Plan<T>,
-    pair: [FaceKey; 2],
-    band: Band,
-) -> bool {
-    use geom::SurfaceKind as K;
-    if pair.iter().any(|&f| plan.wall_of(f).is_some()) {
-        return false;
-    }
-    let round = |f: FaceKey| {
-        matches!(
-            staged.proven_face(f).expect_described().kind(),
-            K::Cylinder | K::Cone | K::Sphere
-        )
-    };
-    let flat = pair.map(|f| is_flat(staged, f));
-    let conic = (flat[0] && round(pair[1]) || flat[1] && round(pair[0]))
-        .then(|| {
-            staged.edge_views().find_map(|edge| {
-                let sides = crate::edge_faces(staged, edge.key());
-                let carrier = curve_of(edge).carrier();
-                let conic = matches!(
-                    carrier.kind(),
-                    geom::CurveKind::Circle | geom::CurveKind::Ellipse
-                ) && pair.iter().all(|f| sides.contains(f));
-                let turn = carrier.period().filter(|_| conic)?.length();
-                // The whole conic: a bigger cover asks the engine.
-                let whole = carrier.cover_over(geom::cover::ParamWindow::new(T::zero(), turn));
-                whole.ok().map(|cover| vec![cover])
-            })
-        })
-        .flatten();
-    let outlines = (pair.into_iter().zip(flat))
-        .filter(|(_, flat)| *flat)
-        .filter_map(|(face, _)| {
-            let outer = staged.proven_face(face).outer().0;
-            let halves = staged.loop_halves(outer);
-            halves
-                .unwrap_or_else(|| unreachable!("{outer:?} bounds a face, so it walks"))
-                .into_iter()
-                .map(|half_edge| {
-                    let edge = proven(&staged.half_edges, half_edge, EntityId::HalfEdge).edge;
-                    // cover-reader: refuses — the outline, shown clear of the walls' planes: a bigger cover asks the engine
-                    crate::cover::edge_cover(staged, edge).ok()
-                })
-                .collect::<Option<Vec<_>>>()
-        });
-    let beside = pair
-        .map(|f| walls_moving(staged, &plan.walls, Cell::Face(f)))
-        .concat();
-    let walls: Vec<&Wall<T>> = beside.iter().filter_map(|&f| plan.wall_of(f)).collect();
-    outlines.chain(conic).any(|held| {
-        walls
-            .iter()
-            .all(|wall| clear_of_the_turn(&held, wall, band))
-    })
-}
-
-/// Whether all of `held` is shown on one side of both planes of `wall`, the
-/// plane that it had and the one that it has.
-fn clear_of_the_turn<T: Decide>(
-    held: &[geom::cover::Cover<T>],
-    wall: &Wall<T>,
-    band: Band,
-) -> bool {
-    let within = |n: Vec3<T>| {
-        held.iter().all(|cover| {
-            geom_core::k_stats::one_sided(
-                DraftRead::FeatureSide,
-                Margin::of(-cover.support_from(wall.pivot, n)),
-                band,
-                "a proof: not shown, the engine is asked of the pair whole, and a pair that is \
-                 clear it does not find crossing",
+    use crate::faces_moved_apart::{HowFacesMeet, Moved, Swept, Wanted};
+    let moved = Moved {
+        changed: &plan.changed,
+        is_moved: &|f| plan.wall_of(f).is_some(),
+        swept: &|f| {
+            let beside = walls_moving(staged, &plan.walls, Cell::Face(f)).into_iter();
+            Some(
+                beside
+                    .filter_map(|f| plan.wall_of(f))
+                    .map(|wall| Swept {
+                        was: (wall.pivot, wall.was),
+                        now: (wall.pivot, wall.outward.get()),
+                    })
+                    .collect(),
             )
-            .prunes(geom_core::SizedPass::Positive)
-            .is_some()
-        })
+        },
+        wanted: Wanted::ShownApart,
+        together: &|_, _| true,
     };
-    let (was, now) = (wall.was, wall.outward.get());
-    (within(was) && within(now)) || (within(-was) && within(-now))
+    crate::faces_moved_apart::faces_moved_apart(staged, &moved, band, tol).map_err(|found| {
+        let [wall, moved, other] = plan.named(staged, found.faces[0], found.faces[1]);
+        match found.how {
+            HowFacesMeet::Meet => DraftError::Interfere { wall, moved, other },
+            HowFacesMeet::Undecided(source) => DraftError::Undecided {
+                wall: Some(wall),
+                question: DraftQuestion::Interference,
+                source,
+            },
+            HowFacesMeet::Uncertified(refusal) => DraftError::InterferenceUncertified {
+                wall,
+                moved,
+                other,
+                refusal,
+            },
+            HowFacesMeet::NotFinished(findings) => not_finished(staged, plan, findings, band),
+        }
+    })
 }
 
 /// **No two edges of a changed face meet away from a corner they share**:
@@ -2601,11 +2453,6 @@ fn loops_stand_apart<T: geom_brep::ScalarLanes>(
         }
     })
 }
-
-/// The cell pairs the clearance engine may read for one pair of faces: a
-/// recorded run dial, and exhausting it refuses.
-// work-bound: cap — refuses with the engine's `CellBudget::Pairs`
-const PAIR_MAX_CELL_PAIRS: usize = 65_536;
 
 /// Whether a wall turned over a point is left open.
 struct TurnOpen;

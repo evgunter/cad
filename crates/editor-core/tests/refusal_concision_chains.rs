@@ -1022,7 +1022,7 @@ mod kernel {
             Band, StaleFace, Offset, Fit, ApproxLaneUnsupported, SharedSurfaceKey,
             EmptyGroup, GroupChartsDiffer, PendingSurface, ApexWindow,
             NappeStraddles, ApexWindowUnknown, NeighborPairUnroutable,
-            NeighborPoseUnroutable, MovedEdgeOffRegion, MovedEdgesMeet, MovedEdgesUnread,
+            NeighborPoseUnroutable, MovedEdgeOffRegion, MovedEdgesMeet, MovedFacesMeet, MovedEdgesUnread,
             MovedCornersPass, EdgeUncovered, FittedBoundaryUnsupported,
             CarrierLaneUnsupported, MovedCircleCollapses, MovedCircleBeyondRange,
             IsoRow, VertexDisagreement, VertexBeyondRange, EdgeSection, CornerSection,
@@ -7880,6 +7880,7 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
                     other: edge,
                 },
             ),
+            ("MovedFacesMeet", R::MovedFacesMeet { face, other: face }),
             (
                 "MovedEdgesUnread",
                 R::MovedEdgesUnread {
