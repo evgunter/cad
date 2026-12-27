@@ -258,9 +258,9 @@ pub fn plane_foot<T: Real>(normal: UnitVec3<T>, offset: T) -> Point3<T> {
 /// its plane. Over a box the point can pass the session box by the width of
 /// its own bracket, which the gate on a stored extent then reads at its far
 /// end (`geom_brep::session_box::stored_past_reach`).
+#[must_use]
 // sole-bounds: selection — which formula gives the point; each gives a point of the plane, and no
 // verdict reads which was taken
-#[must_use]
 pub fn of_offset_plane<T: Bounds>(normal: UnitVec3<T>, offset: T) -> Point3<T> {
     let foot = plane_foot(normal, offset);
     let Some(rod) = rod_under(foot, normal, offset) else {
