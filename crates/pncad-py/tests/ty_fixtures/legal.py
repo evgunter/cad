@@ -1021,8 +1021,10 @@ which_refs: (
         tuple[NodeId | IndexedRead, str] | PoseDef | Var,
     ]
     | tuple[NodeId | Var | IndexedRead]
+    | tuple[tuple[NodeId | IndexedRead, str] | Var]
 ) = reach.refs
 exists: MeasurePrimitive = MeasurePrimitive.solids(upright)
+wide: MeasurePrimitive = MeasurePrimitive.diameter((upright, cap_name))
 measured_kind: str = reach.dimension
 recorded: Measured = doc.measure([reach])
 spans: list[NodeId] = recorded.measures
@@ -1268,6 +1270,7 @@ q9_solid: NodeId = plate
 Node.extrude(q9_solid, 1 * m)
 Node.revolve(q9_solid, Pose2Def.moved("y"), 90 * deg)
 Node.sweep(q9_solid, SweepMotion.screw(ScrewStance.beside(Pose2Def.moved("y")), 1 * mm, 5))
+Node.sweep(q9_solid, SweepMotion.screw(ScrewStance.around(Pose2Def.moved("y")), 1 * mm, length=5 * mm))
 Node.sweep(q9_solid, SweepMotion.screw(ScrewStance.around(Pose2Def.moved("y")), -1 * mm, 2.5))
 Node.sweep(q9_solid, SweepMotion.screw(ScrewStance.across((0 * m, 0 * m)), Formula.length_in(1, mm), 0.5))
 Node.fillet(q9_solid, 1 * mm, [])

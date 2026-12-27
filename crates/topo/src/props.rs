@@ -56,8 +56,8 @@ use geom_core::{
 use quantity::Length;
 use slotmap::Key;
 
+use crate::ContactRecords;
 use crate::body::Body;
-use crate::boolean::ContactRecords;
 use crate::draft::{Draft, DraftError, Drafted};
 use crate::entity::{FaceKey, HalfEdgeKey, LoopBoundary, ShellKey, SolidKey, VertexKey};
 use crate::live::{AreaLoops, AreaMiss, CycleLoop, FaceView};
@@ -3467,11 +3467,14 @@ pub(crate) struct EnteredFace<T: Real> {
 }
 
 /// **What the chart term `o·A⃗` is read from** (`geom_brep::props::quad::ChartTermQ`):
-/// the chart's origin, and the closed-form edges' vector area about the
-/// face's corner, enclosed.
+/// the chart's origin, the direction the surface could store it elsewhere
+/// along, and the closed-form edges' vector area about the face's corner,
+/// enclosed.
 #[derive(Clone, Copy, Debug)]
 struct ChartArea<T: Real> {
     origin: Point3<T>,
+    /// A cylinder's axis; `None` where the origin is part of the surface.
+    slides: Option<geom_core::Vec3<T>>,
     va: geom_core::Vec3<Interval>,
 }
 
@@ -8052,11 +8055,13 @@ pub(crate) fn seam_region<T: Decide>(
 /// area enclosed), an elliptic cylinder likewise, whose closed form reads
 /// its rulings and every plane section of it, any other curved face
 /// trimmed by an ellipse, a spiric or a spline ([`trims`]), and a described
-/// spline face whatever bounds it. A spheroid's never is: its meridians are
-/// ellipses that its closed form reads, and no quadrature reads its chart.
-/// Structural, on the surface and carrier kinds,
-/// never a runtime fallback: [`face_flux_about`] dispatches on it and
-/// [`shell_reference`] reads it.
+/// spline face whatever bounds it. A spheroid's is not by its carriers'
+/// kinds, since its meridians are ellipses that its closed form reads:
+/// [`face_flux_about`] asks its edges' places besides
+/// ([`geom_brep::props::reads_by_quadrature`]), and [`shell_reference`]
+/// reads it about its shell's vertex by either method. Never a runtime
+/// fallback: this is structural, on the surface and carrier kinds, and a
+/// spheroid's edges' places are decided before either is run.
 fn takes_quadrature<'a, T: Decide + 'a>(
     surface: &Surface<T>,
     carriers: impl Iterator<Item = &'a geom::Curve3<T>> + Clone,
@@ -8285,7 +8290,8 @@ fn face_flux_about<T: Decide>(
                 | Surface::EllipticCylinder { .. }
                 | Surface::Plane { .. }
                 | Surface::Sphere { .. }
-                // A spheroid is read by its closed form alone.
+                // A spheroid's closed form and its quadrature both sum over
+                // its loops.
                 | Surface::Spheroid { .. }
                 | Surface::Torus { .. }
                 | Surface::Nurbs(_)
@@ -8309,6 +8315,10 @@ fn face_flux_about<T: Decide>(
                     .iter()
                     .flat_map(|(edges, _)| edges)
                     .map(|e| &e.carrier),
+            ) || geom_brep::props::reads_by_quadrature(
+                surface,
+                loops.iter().flat_map(|(edges, _)| edges),
+                band,
             ) {
                 quad(
                     body,
@@ -12780,8 +12790,8 @@ mod at_rest_policy_tests {
 
     use super::AtRestPolicy;
     use crate::AtRestBody;
+    use crate::ContactRecords;
     use crate::body::Body;
-    use crate::boolean::ContactRecords;
     use crate::test_support_fixtures::identity_map;
     use geom_core::{Decide, Point3, Tol};
 

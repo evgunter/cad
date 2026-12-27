@@ -2373,11 +2373,11 @@ impl OffsetOutcome {
     /// As [`crate::ContactRecords::carried_through`].
     pub fn carry_contacts<T: crate::props::AtRestPolicy>(
         &self,
-        records: &crate::boolean::ContactRecords,
+        records: &crate::ContactRecords,
         result: &Body<T>,
         band: Band,
         region: Option<T::RegionLane>,
-    ) -> Result<crate::boolean::ContactRecords, crate::boolean::CarryRefusal> {
+    ) -> Result<crate::ContactRecords, crate::CarryRefusal> {
         records.carried_through(0, &self.lineage(), result, band, region)
     }
 

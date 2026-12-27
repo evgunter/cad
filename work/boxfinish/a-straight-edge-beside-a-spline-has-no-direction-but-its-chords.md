@@ -20,6 +20,16 @@ component, where every member's is exact (the arithmetic of a plane edge of
 `kitchen_sink#v18`, not measured on a spline wall). No document is known to lose
 a leaf to it.
 
+**Met on a loft** (2026-12-24): a side of a loft's lower section, `0.5 ± 0.01` m
+long, has the direction `[0.96, 1.04]` along itself, and its far end reads `± 0.04`
+about the corner where every member's is. The census of two copies of the loft left
+four contacts open for it. That is cured where it is read
+(PR 10798, and `beside-a-corner-found-first-the-walk-refuses-where-the-corner-is-the-answer`),
+since the walk has no need of the end's place, and the direction is as wide as it
+was. Narrowing the chord by the stored line's direction did not help there: it
+makes the direction exact, and the far end stays as wide, because the vertex and
+the length are the box's own.
+
 **What would close it.** The edge's certified image on the wall says which way
 it runs in the wall's chart. A direction read off that image, with the bound the
 certificate already gives, would be handed out by the same door.

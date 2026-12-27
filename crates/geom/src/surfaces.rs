@@ -94,13 +94,15 @@ pub use inversion::{
     INVERT_DEPTH, INVERT_FLOOR, INVERT_MAX_CELLS, INVERT_SAME_FOOT, SurfaceInversion,
     SurfaceInversionRefusal,
 };
-pub use nurbs::{NurbsSurface, RunSide, SpanBeside, SurfaceJet, SurfaceJet3, SurfaceWindow};
+pub use nurbs::{
+    ConstantAlong, NurbsSurface, RunSide, SpanBeside, SurfaceJet, SurfaceJet3, SurfaceWindow,
+};
 pub use projection::{SurfaceProjection, SurfaceProjectionRun};
 pub use radius::{NotARadius, Radius, RadiusNotPositive, RadiusRefusal};
 pub use ring::{NotARing, NotARingTorus, RingTorus};
 pub use screw::{Screw, SweptByScrew};
 pub use sheet::{NotASheet, SheetSide, SpindleEnd, SpindleMiss, SpindleSheet};
-pub use spheroid::{NotASpheroid, SpheroidEnd, SpheroidMiss, SpheroidRadii};
+pub use spheroid::{NotASpheroid, SpheroidEnd, SpheroidMiss, SpheroidRadii, ToSphere};
 
 /// An analytic surface — a **complete locus**. Units, the
 /// no-range-reduction rule and its bit-identity policy, and the

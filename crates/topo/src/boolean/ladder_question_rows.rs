@@ -329,6 +329,38 @@ fn each_question_has_the_words_its_readings_had() {
             crate::boolean::vtxfac::PartnerSideRead::Side.erased(),
             crate::bound_side::BoundSideRead::ChordSide.erased(),
         ),
+        (
+            geom_brep::EndRunRead::Throughout.erased(),
+            geom_brep::EndRunRead::Run.erased(),
+        ),
+        (
+            geom_brep::MeetRead::OnFirst.erased(),
+            geom_brep::EndRunRead::Run.erased(),
+        ),
+        (
+            geom_brep::MeetRead::OnSecond.erased(),
+            geom_brep::EndRunRead::Run.erased(),
+        ),
+        (
+            geom_brep::MeetRead::Alike.erased(),
+            geom_brep::MeetRead::Meets.erased(),
+        ),
+        (
+            geom_brep::MeetRead::Whole.erased(),
+            geom_brep::MeetRead::Meets.erased(),
+        ),
+        (
+            geom_brep::MeetRead::Crosses.erased(),
+            geom_brep::MeetRead::Meets.erased(),
+        ),
+        (
+            geom_brep::MeetRead::FirstFlank.erased(),
+            geom_brep::MeetRead::Meets.erased(),
+        ),
+        (
+            geom_brep::MeetRead::SecondFlank.erased(),
+            geom_brep::MeetRead::Meets.erased(),
+        ),
     ];
     let mute: Vec<_> = pairs
         .into_iter()

@@ -586,5 +586,7 @@ mod three_solids_on_one_line;
 #[path = "two_copies_filling_one_volume.rs"]
 mod two_copies_filling_one_volume;
 
+#[path = "a_result_meets_its_own_operand_again.rs"]
+mod a_result_meets_its_own_operand_again;
 #[path = "review_pair_walk.rs"]
 mod review_pair_walk;

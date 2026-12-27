@@ -26,9 +26,6 @@
 //!   of which is placed refuses as undecided where a reading was in band
 //!   ([`ValidationError::CycleSideUndecided`], D4 ¶1), and is exempt
 //!   otherwise.
-//! - **A kind no door reads yet** (a spheroid) refuses by name, once a
-//!   face ([`ValidationError::FaceRegionUnbuilt`]): the face may be
-//!   sound, and nothing here shows that it is.
 //! - **A spline face** is read whole, and by no door: by the proof its
 //!   volume rests on ([`crate::spline_trim::loops::loops_bound_a_region`]), so the
 //!   two never differ. It shows the loops wound apart, every two of them
@@ -127,13 +124,8 @@ pub(crate) fn region_errors<T: geom_brep::ScalarLanes>(
         if readings.is_empty() {
             continue;
         }
-        let region = match door_region(body, face, band) {
-            Ok(Some(region)) => region,
-            Ok(None) => continue, // no door reads the face: exempt
-            Err(kind) => {
-                errors.extend(region_unbuilt(face, kind, found));
-                continue;
-            }
+        let Some(region) = door_region(body, face, band) else {
+            continue; // no door reads the face: exempt
         };
         // One cut is read against many cycles, and keeps what it reads of
         // its edges from one to the next.
@@ -448,23 +440,17 @@ enum Read {
 /// exempt (the module docs): a face no door reads, or a builder's unresolved
 /// key, which tiers 1 and 2 refuse first.
 ///
-/// # Errors
-///
-/// The kind of a face on a surface that the point-in-face door does not
-/// read yet: a property of the face and of no point.
-///
 /// # Panics
 ///
-/// On a builder refusal other than that.
+/// On a builder refusal other than an unresolved key.
 pub(crate) fn door_region<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     band: Band,
-) -> Result<Option<CycleSides<T>>, geom::SurfaceKind> {
+) -> Option<CycleSides<T>> {
     match CycleSides::of(body, face, band) {
-        Ok(region) => Ok(region),
-        Err(ContainError::Curved(PointInSolidError::CorruptFace { .. })) => Ok(None),
-        Err(ContainError::Curved(PointInSolidError::KindUnsupported { kind, .. })) => Err(kind),
+        Ok(region) => region,
+        Err(ContainError::Curved(PointInSolidError::CorruptFace { .. })) => None,
         Err(other) => unreachable!("a region's builder answers no {other:?}"),
     }
 }
@@ -540,18 +526,6 @@ pub(crate) fn sheet_apex_side<T: geom_core::Decide>(
         apex,
         band,
     ))
-}
-
-/// **[`ValidationError::FaceRegionUnbuilt`], once a face**: check 6 at a
-/// singular point and [`region_errors`] ask one question of the kind, so
-/// the second to ask finds it in `found` and adds nothing.
-pub(crate) fn region_unbuilt(
-    face: FaceKey,
-    kind: geom::SurfaceKind,
-    found: &[ValidationError],
-) -> Option<ValidationError> {
-    let unbuilt = ValidationError::FaceRegionUnbuilt { face, kind };
-    (!found.contains(&unbuilt)).then_some(unbuilt)
 }
 
 /// `cycle` read against the cycles `cut` keeps at every one of its vertices
@@ -850,10 +824,7 @@ mod tests {
         let mut out = Vec::new();
         for i in 0..cycles.len() {
             for k in (0..cycles.len()).filter(|&k| k != i) {
-                let mut cut = door_region(body, face, band)
-                    .expect("the kind has one")
-                    .expect("a door")
-                    .cut(&[k]);
+                let mut cut = door_region(body, face, band).expect("a door").cut(&[k]);
                 let cycle = &cycles[i].0;
                 let verdicts = (0..cycle.len())
                     .map(|r| {
@@ -921,7 +892,6 @@ mod tests {
             let of_triangle = |c: &(Vec<HalfEdgeKey>, _)| sides.iter().any(|he| c.0.contains(he));
             let inner = cycles.iter().position(of_triangle).unwrap();
             let mut cut = door_region(&body, face, band(tol))
-                .unwrap()
                 .unwrap()
                 .cut(&[1 - inner]);
             match read_cycle(&body, &cycles[inner].0, &mut cut, band(tol)) {

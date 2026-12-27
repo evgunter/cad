@@ -95,19 +95,18 @@ enum Held {
 }
 
 impl<V: Decide<Value = V>> SplineWall<V> {
-    /// The wall of `surface`; `None` for any other kind, and for a net
+    /// The wall of `surface`, a spline or a surface held by one (a screw's
+    /// wall, whose face is its net); `None` for any other kind, and for a net
     /// whose weights are constant along neither parameter, which the iso
     /// collapse does not cut
     /// ([`geom_brep::IsoRowError::WeightsNotSeparable`]): a product net
     /// `wu ⊗ wv` with both factors varying is one.
     pub(crate) fn of(surface: &geom::Surface<V>) -> Option<Self> {
-        let geom::Surface::Nurbs(chart) = surface else {
-            return None;
-        };
+        let chart = surface.spline_chart()?;
         let wall = Self {
-            chart: chart.clone(),
+            chart: Arc::new(chart.clone()),
             swapped: Arc::new(chart.transposed()),
-            shadow: Arc::new(geom_core::scalar_map::Reads::point_values(&**chart)),
+            shadow: Arc::new(geom_core::scalar_map::Reads::point_values(chart)),
         };
         let (u, v) = (
             chart.knot_values_u().domain().0,
