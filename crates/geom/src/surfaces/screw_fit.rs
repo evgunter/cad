@@ -59,6 +59,7 @@
 
 mod bend;
 mod contact;
+mod line;
 mod measure;
 mod span;
 mod stand;
@@ -243,7 +244,7 @@ impl ScrewFitError {
             Self::TooManySpans {
                 way: ScrewWay::Section,
                 ..
-            } => "Recourse: give a section that is shorter along the axis, or a longer climb",
+            } => "Recourse: give a section that is shorter along the axis against its climb",
             Self::Strays {
                 cause: StrayCause::Width,
                 ..
@@ -978,6 +979,8 @@ pub struct ScrewNet {
     radii: OnceLock<Option<WallRadii>>,
     /// [`Self::bend`]'s answer.
     bend: OnceLock<Option<f64>>,
+    /// The section's spans as a line is read against them ([`line`](mod@line)).
+    parts: OnceLock<Option<Vec<line::Part>>>,
 }
 
 impl ScrewNet {
@@ -1048,6 +1051,7 @@ impl ScrewNet {
             stretch: OnceLock::new(),
             radii: OnceLock::new(),
             bend: OnceLock::new(),
+            parts: OnceLock::new(),
             skew: frame_skew(&s.screw.frame),
             slack: (certified_hi(by / point(narrowest(along))), certified_hi(by)),
             of: s,
@@ -1166,17 +1170,6 @@ pub fn certify_screw<T: CertifiedBounds>(
 
 // ------------------------------------------------------------ the lane
 
-/// The body of [`ScrewLane::certify`].
-type Certify<T> = fn(
-    &SurfaceDescription<T>,
-    &NurbsSurface<T>,
-    ApproxWindow,
-    Tol,
-) -> Result<ScrewCertificate, ScrewFitError>;
-
-/// The body of [`ScrewLane::section`].
-type Section<T> = fn(&SweptByScrew<T>, Tol) -> Result<FlatFit<T>, ScrewFitError>;
-
 /// **The door that fits and certifies a screw's wall**, as a pass that runs at
 /// every scalar holds it. Its one constructor asks for certification
 /// arithmetic, so a value of it says that the scalar certifies; at a dual
@@ -1186,9 +1179,15 @@ type Section<T> = fn(&SweptByScrew<T>, Tol) -> Result<FlatFit<T>, ScrewFitError>
 /// let _ = geom::surfaces::screw_fit::ScrewLane::<geom_core::Dual64>::certified();
 /// ```
 #[derive(Clone, Copy, Debug)]
+#[allow(clippy::type_complexity)]
 pub struct ScrewLane<T: Real> {
-    certify: Certify<T>,
-    section: Section<T>,
+    certify: fn(
+        &SurfaceDescription<T>,
+        &NurbsSurface<T>,
+        ApproxWindow,
+        Tol,
+    ) -> Result<ScrewCertificate, ScrewFitError>,
+    fitting: fn(&SweptByScrew<T>, Tol) -> Result<FlatFit<T>, ScrewFitError>,
 }
 
 impl<T: CertifiedBounds> ScrewLane<T> {
@@ -1197,7 +1196,7 @@ impl<T: CertifiedBounds> ScrewLane<T> {
     pub const fn certified() -> Self {
         Self {
             certify: certify_screw::<T>,
-            section: fit_section::<T>,
+            fitting: fit_section::<T>,
         }
     }
 }
@@ -1209,7 +1208,7 @@ impl<T: Real> ScrewLane<T> {
     ///
     /// The fit's own.
     pub fn section(self, s: &SweptByScrew<T>, tol: Tol) -> Result<FlatFit<T>, ScrewFitError> {
-        (self.section)(s, tol)
+        (self.fitting)(s, tol)
     }
 
     /// [`certify_screw`].
@@ -1254,6 +1253,64 @@ impl<T: Real> geom_core::CertifyHalf<T> for Derived {
 
     fn run(self) -> Result<ScrewCertificate, ScrewFitError> {
         self.0
+    }
+}
+
+#[cfg(test)]
+mod wiring_rows {
+    //! The lane's door, pinned by pointer identity at each certifying scalar
+    //! (`topo/tests/certified_enclosure_impl_census.rs`, "Why a wiring row
+    //! compares pointers").
+    use super::{CertifiedBounds, ScrewLane, certify_screw, fit_section};
+
+    /// `Ok(())` when every field holds its body; otherwise the name of the
+    /// first that does not.
+    fn holds_the_certified_screw_lane<T: CertifiedBounds>() -> Result<(), &'static str> {
+        let lane = ScrewLane::<T>::certified();
+        if !std::ptr::fn_addr_eq(lane.certify, certify_screw::<T> as fn(_, _, _, _) -> _) {
+            return Err("certify is not `certify_screw`");
+        }
+        if !std::ptr::fn_addr_eq(lane.fitting, fit_section::<T> as fn(_, _) -> _) {
+            return Err("fitting is not `fit_section`");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn f64_is_wired_to_the_certified_screw_lane() {
+        assert_eq!(
+            holds_the_certified_screw_lane::<f64>(),
+            Ok(()),
+            "`ScrewLane::<f64>::certified()`"
+        );
+    }
+
+    #[test]
+    fn sym_over_f64_is_wired_to_the_certified_screw_lane() {
+        assert_eq!(
+            holds_the_certified_screw_lane::<geom_core::Sym<f64>>(),
+            Ok(()),
+            "`ScrewLane::<Sym<f64>>::certified()`"
+        );
+    }
+
+    #[cfg(feature = "probe")]
+    #[test]
+    fn probe_is_wired_to_the_certified_screw_lane() {
+        assert_eq!(
+            holds_the_certified_screw_lane::<geom_core::Probe>(),
+            Ok(()),
+            "`ScrewLane::<Probe>::certified()`"
+        );
+    }
+
+    #[test]
+    fn interval_is_wired_to_the_certified_screw_lane() {
+        assert_eq!(
+            holds_the_certified_screw_lane::<geom_core::Interval>(),
+            Ok(()),
+            "`ScrewLane::<Interval>::certified()`"
+        );
     }
 }
 
@@ -1338,7 +1395,7 @@ mod tests {
         let at = |r: f64, z: f64| frame.at_local((r, 0.0, z));
         let line = |a: Point3<f64>, b: Point3<f64>| {
             let d = b - a;
-            (Curve3::line(a, UnitVec3::squared(d)), (0.0, long(d)))
+            (Curve3::line(a, UnitVec3::along(d)), (0.0, long(d)))
         };
         let mut out_cases = Vec::new();
         for climb in [1.0e-3, -1.0e-3] {
@@ -1712,7 +1769,7 @@ mod tests {
                 frame,
                 climb: -2.0e-2,
             },
-            curve: Curve3::line(from, UnitVec3::squared(to - from)),
+            curve: Curve3::line(from, UnitVec3::along(to - from)),
             span: (0.0, long(to - from)),
             rise: 5.0e-3,
         };
@@ -1905,7 +1962,7 @@ mod tests {
                 let corner = line.origin + d * mid;
                 let leant = d + out * (1.0e-3 / long(out));
                 let leant = SweptByScrew {
-                    curve: Curve3::line(corner, UnitVec3::squared(leant)),
+                    curve: Curve3::line(corner, UnitVec3::along(leant)),
                     span: (0.0, b - mid),
                     ..s.clone()
                 };
@@ -2474,7 +2531,7 @@ mod tests {
         let start = away.at_local((3.0e-3, 0.0, 0.0));
         let distant = SweptByScrew {
             screw: Screw { frame: away, climb },
-            curve: Curve3::line(start, UnitVec3::squared(Vec3::new(1.0, 0.0, 0.0))),
+            curve: Curve3::line(start, UnitVec3::along(Vec3::new(1.0, 0.0, 0.0))),
             span: (0.0, 1.0e-3),
             rise: s.rise,
         };

@@ -61,11 +61,14 @@ pub use emit::{
     SeamVertexShape, UnionNameShape, WayShape,
 };
 pub(crate) use emit::{
-    binds, empty, finish, finish_shared, name_family, name_member, narrow, resolves_as, to_u32,
+    binds, empty, finish, finish_shared, held_refusal_text, name_family, name_member, narrow,
+    resolves_as, to_u32,
 };
 pub(crate) use emit_blend::name_blend;
 pub(crate) use emit_shell::name_shell;
-pub(crate) use emit_sweep::{name_extrude, name_loft, name_path_sweep, name_revolve};
+pub(crate) use emit_sweep::{
+    edge_at, name_extrude, name_loft, name_path_sweep, name_revolve, name_screw_sweep,
+};
 pub(crate) use emit_topo::{OperandCtx, Seat, name_boolean, name_split};
 pub(crate) use emit_union::{
     Fold as UnionFold, Member as UnionMember, MemberCell, PairSenses as UnionPairSenses,
@@ -73,8 +76,8 @@ pub(crate) use emit_union::{
     name_lone_member, name_union, pass_on_kept, repeated_member_view, try_member_cells,
 };
 pub use geompred::{
-    Cmp, CurveKind, CurveKindSet, GeomPred, Lean, LeanSet, LeanUnread, SelectRefusal,
-    SelectionRead, SurfaceKindSet,
+    Cmp, CurveKind, CurveKindSet, EdgeTurn, EdgeTurnSet, GeomPred, Lean, LeanSet, LeanUnread,
+    SelectRefusal, SelectionRead, SurfaceKindSet, TurnUnread,
 };
 pub use groups::FragmentGroups;
 pub use interrogate::{

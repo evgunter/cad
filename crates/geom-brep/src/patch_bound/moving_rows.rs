@@ -80,7 +80,7 @@ impl Moving {
             shell.knot_values_u().clone(),
             shell.knot_values_v().clone(),
             at,
-            shell.weights().to_vec(),
+            shell.held_weights().to_vec(),
         )
         .unwrap()
     }

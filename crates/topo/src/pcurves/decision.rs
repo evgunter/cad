@@ -517,7 +517,7 @@ pub enum SingularMiss {
     /// stays itself): the turn about that point and the face's side of it
     /// have no reading on a spline chart yet, so the case refuses as
     /// unbuilt
-    /// (`work/charttail/a-closed-collapsed-side-has-no-turn-or-side-reading.md`).
+    /// (`work/splinewall/a-closed-collapsed-side-has-no-turn-or-side-reading.md`).
     ClosedSide,
 }
 
@@ -1289,10 +1289,23 @@ pub(crate) fn singular_ends<T: Decide>(
     surface: &Surface<T>,
     band: Band,
 ) -> geom_brep::SingularEnds {
+    let ends = || super::mint::edge_vertex_points(body, half_edge);
+    singular_ends_at(ends, carrier, surface, band)
+}
+
+/// [`singular_ends`] of an edge whose vertices' points are `ends`, in its
+/// `he_plus` order, read only where the pair reads a stated end: for a
+/// door that moves an end before the image is written.
+pub(super) fn singular_ends_at<T: Decide>(
+    ends: impl FnOnce() -> (geom_core::Point3<T>, geom_core::Point3<T>),
+    carrier: &geom::Curve3<T>,
+    surface: &Surface<T>,
+    band: Band,
+) -> geom_brep::SingularEnds {
     if !geom_brep::reads_singular_ends(carrier, surface) {
         return geom_brep::SingularEnds::default();
     }
-    let (start, end) = super::mint::edge_vertex_points(body, half_edge);
+    let (start, end) = ends();
     geom_brep::SingularEnds {
         start: on_a_pole(carrier, surface, start, band),
         end: on_a_pole(carrier, surface, end, band),
@@ -2090,10 +2103,10 @@ pub(super) fn decide_plain_joint_from<T: Decide>(
     };
     // `u_ref·cos + v_ref·sin` over the chart's orthonormal frame, or `x̂`:
     // unit over the reals.
-    let arrived = geom::Curve3::line(vertex, geom_core::UnitVec3::checked(along(prev.x)));
+    let arrived = geom::Curve3::line(vertex, geom_core::UnitVec3::along(along(prev.x)));
     let leaving = geom::Curve3::line(
         vertex,
-        geom_core::UnitVec3::checked(along(image.eval(entry_t).x)),
+        geom_core::UnitVec3::along(along(image.eval(entry_t).x)),
     );
     let reach = || {
         Some(TurnReach::exact(geom_core::Lever::curvature_radius(
@@ -2775,7 +2788,7 @@ mod turn_reach_rows {
                 ..
             }) => assert_eq!(
                 cause.predicate,
-                Some(crate::pcurves::decision::PcurveJointRead::SingularTurnStraddle.erased())
+                crate::pcurves::decision::PcurveJointRead::SingularTurnStraddle.erased()
             ),
             other => panic!("a straddle of the mark, got {other:?}"),
         }
@@ -2786,7 +2799,7 @@ mod turn_reach_rows {
                 ..
             }) => assert_eq!(
                 cause.predicate,
-                Some(crate::pcurves::decision::PcurveJointRead::SingularTurn.erased())
+                crate::pcurves::decision::PcurveJointRead::SingularTurn.erased()
             ),
             other => panic!("a Zero no bound from above stands behind, got {other:?}"),
         }

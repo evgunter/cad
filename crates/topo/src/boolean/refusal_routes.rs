@@ -2971,15 +2971,15 @@ pub(in crate::boolean) mod tests {
     #[test]
     fn a_straddle_through_the_rim_cover_ends_in_the_lever_alone() {
         use crate::contact::GlueClass;
-        use geom_core::{Decided, Sign};
+        use geom_core::{SettledSign, Sign};
         let band = band();
         let straddle = geom_core::k_stats::straddle(
             ContainRead::ArcStraddle,
-            Decided {
+            SettledSign {
                 sign: Sign::Zero,
                 margin: MarginDiag::value(0.5 * band.zero()),
             },
-            Decided {
+            SettledSign {
                 sign: Sign::Positive,
                 margin: MarginDiag::value(3.0 * band.escalate()),
             },
@@ -3018,7 +3018,7 @@ pub(in crate::boolean) mod tests {
         Indeterminate {
             margin,
             band: band(),
-            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         }
     }
@@ -4060,7 +4060,7 @@ pub(in crate::boolean) mod tests {
                 let diag = Indeterminate {
                     margin,
                     band: band(),
-                    predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+                    predicate: geom_core::test_support::StandIn::Reading.erased(),
                     terminal_sliver: false,
                 };
                 let text = format!(
@@ -4182,7 +4182,7 @@ pub(in crate::boolean) mod tests {
         else {
             panic!("an in-band point off the wall escalates: {refusal:?}");
         };
-        assert_eq!(diag.predicate, Some(ContainRead::CurvedCarrier.erased()));
+        assert_eq!(diag.predicate, ContainRead::CurvedCarrier.erased());
         assert_eq!(
             decision,
             Some(crate::boolean::ContainDecision::Carrier),
@@ -4228,7 +4228,7 @@ pub(in crate::boolean) mod tests {
         )];
         for (predicate, subject, carrier) in rows {
             let diag = Indeterminate {
-                predicate: Some(predicate),
+                predicate,
                 ..diag_of(MarginDiag::value((b.zero() + b.escalate()) / 2.0))
             };
             let join = || crate::JoinError::Section {
@@ -4384,7 +4384,7 @@ pub(in crate::boolean) mod tests {
             panic!("{predicate}: the gate refuses the poisoned datum: {err:?}");
         };
         assert_eq!(datum, want, "{predicate}: the datum read");
-        assert_eq!(diag.predicate, Some(predicate), "{diag:?}");
+        assert_eq!(diag.predicate, predicate, "{diag:?}");
         assert!(
             pair.iter().all(|&(operand, _)| operand == Operand::A),
             "{predicate}: both neighbours are the operand's: {pair:?}"
@@ -5076,6 +5076,7 @@ pub(in crate::boolean) mod tests {
                     verdict: Refused::Zero(Classified {
                         margin: MarginDiag::value(zero_margin),
                         band: b,
+                        predicate: geom_core::test_support::StandIn::Reading.erased(),
                     }),
                 },
                 Some(zero_margin),
@@ -5123,6 +5124,7 @@ pub(in crate::boolean) mod tests {
             Refused::Zero(Classified {
                 margin: MarginDiag::value(zero_margin),
                 band: b,
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
             }),
             Refused::Negative {
                 margin: MarginDiag::value(-1e-3),

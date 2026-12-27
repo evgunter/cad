@@ -10,7 +10,7 @@ use core::f64::consts::PI;
 use geom::surfaces::screw::general_routes_of;
 use geom_brep::{CurveSelector, EdgeDescription, Structural};
 use geom_core::{Point3, Vec3};
-use profile::{ConstructedProfile, Open, SketchPlane, Start};
+use profile::{ConstructedProfile, SketchPlane, Start, start};
 use sweep::{ExtrudeSide, Extrusion, ScrewSection, screw_sweep};
 use topo::{AtRestBody, BooleanBody, BooleanError, BooleanResult};
 
@@ -100,8 +100,7 @@ impl Pose {
     /// A square plate, ten millimetres wide.
     pub(super) fn plate(&self, (from, to): (f64, f64)) -> AtRestBody<f64> {
         let a = 5.0e-3;
-        let outline = Open
-            .at(p2(-a, -a))
+        let outline = start(p2(-a, -a))
             .line_to(p2(a, -a), tol())
             .unwrap()
             .line_to(p2(a, a), tol())
@@ -342,6 +341,13 @@ fn twenty_turns_are_cut_at_any_angle_of_the_last_quarter() {
     starts_at(18..24);
 }
 
+/// The fewest turns of a thread that hold a volume. A face whose area is in
+/// the band has no share of one to read, so at a coarse tolerance a thin
+/// slice of a thread is refused for its size.
+fn thinnest() -> f64 {
+    0.04_f64.max(8.0e5 * tol().eps())
+}
+
 /// A plane may cut a wall anywhere along it: at the thread's own flat end,
 /// where the two planes are one, on a whole turn from it, a hair past
 /// either, through the crest's start, and so near the next plane that no
@@ -350,9 +356,6 @@ fn twenty_turns_are_cut_at_any_angle_of_the_last_quarter() {
 fn a_plane_cuts_a_wall_at_any_height() {
     // Past the band's far edge, in climbs.
     let hair = 20.0 * tol().eps() / P;
-    // A face whose area is in the band has no share of the volume to read, so
-    // the thinnest plate is as thin as the tolerance lets its walls be.
-    let thin = 0.05_f64.max(1.5e5 * tol().eps());
     let rows = [
         ("both ends flush", 1.0, (0.0, 0.0)),
         ("one end flush", 1.0, (0.0, 0.6)),
@@ -362,7 +365,7 @@ fn a_plane_cuts_a_wall_at_any_height() {
         ("a hair before a turn", 1.0, (1.0 - hair, 0.6)),
         ("through the crest's start", 1.0, (0.9, 0.6)),
         ("a third of a turn", 0.3, (0.6, 0.6)),
-        ("a thin plate", thin, (0.6, 0.6)),
+        ("a thin plate", thinnest(), (0.6, 0.6)),
     ];
     for (what, turns, (below, above)) in rows {
         let mut left = 0.0;
@@ -406,7 +409,8 @@ fn a_wall_is_cut_at_a_round_part_of_a_turn() {
         let die = made(what, || topo::subtract(&ring, &tap, tol()));
         let all_of_die = bar_volume(4.0e-3, turns * P) - turns * m6_climb();
         // A knot stands at every twenty-fourth of a turn.
-        for (at, knot) in [3, 6, 8, 12, 24, 30, 36].into_iter().enumerate() {
+        let knots = [1, 6, 8, 12, 24, 30, 36].into_iter().enumerate();
+        for (at, knot) in knots.filter(|&(_, k)| f64::from(k) / 24.0 >= thinnest()) {
             let past = [0.0, 1.0, 10.0, 100.0][(at + first) % 4];
             for hair in [0.0, past * eps] {
                 let h = f64::from(knot) / 24.0 * P + hair;
@@ -421,6 +425,21 @@ fn a_wall_is_cut_at_a_round_part_of_a_turn() {
                     holds(&what, &kept, whole * h / (turns * P));
                 }
             }
+        }
+    }
+}
+
+/// **A thread cut at a whole or a half millimetre is sound whole**: a knot of
+/// its walls stands there, and what is left is meshed and its census taken.
+#[test]
+fn a_thread_cut_at_a_whole_or_half_turn_is_meshed() {
+    for (what, pose) in [("upright", Pose::upright()), ("leaning", Pose::leaning())] {
+        let thread = pose.thread((0.0, 1.0), (0.0, 4.0 * P));
+        for turns in [1.0, 2.0, 3.0, 3.5] {
+            let what = format!("{what} at {turns}");
+            let slab = pose.plate((turns * P, 5.0 * P));
+            let kept = made(&what, || topo::subtract(&thread, &slab, tol()));
+            stands(&what, &kept, turns * m6_climb());
         }
     }
 }
@@ -477,7 +496,7 @@ fn either_operand_comes_first() {
 fn a_step_beside_the_thread_is_not_met() {
     let (pose, thick) = (Pose::upright(), 3.0 * P);
     let (a, near, far) = (5.0e-3, 3.2e-3, 9.0e-3);
-    let mut outline = Open.at(p2(-a, -a)).line_to(p2(near, -a), tol()).unwrap();
+    let mut outline = start(p2(-a, -a)).line_to(p2(near, -a), tol()).unwrap();
     for (x, y) in [(near, 0.0), (far, 0.0), (far, a), (-a, a)] {
         outline = outline.line_to(p2(x, y), tol()).unwrap();
     }
@@ -607,7 +626,8 @@ fn a_bar_as_wide_as_a_bend_of_the_section_is_refused_for_the_corner() {
             ("thread first", &thread, &bar),
             ("bar first", &bar, &thread),
         ] {
-            let why = topo::intersect(one, other, tol()).expect_err(what);
+            let (cut, _) = general_routes_of(|| topo::intersect(one, other, tol()));
+            let why = cut.expect_err(what);
             assert!(
                 matches!(
                     why,
@@ -720,7 +740,7 @@ fn a_wall_stands_to_a_surface_as_its_section_says() {
                 // about each meeting is all that is read.
                 let ruling = geom::Curve3::line(
                     pose.o + pose.u * radius,
-                    geom_core::UnitVec3::squared(pose.w),
+                    geom_core::UnitVec3::along(pose.w),
                 );
                 let heights = (0.0, high);
                 let read = column_stretches(wall, column.u, (&ruling, (0.0, high)), heights, band)
@@ -835,7 +855,7 @@ fn drawn(pose: &Pose, which: usize, hand: f64, turns: f64) -> AtRestBody<f64> {
         1 => pose.coil((5.0e-3, 0.4e-3), hand * 2.0 * P, turns),
         _ => {
             let a = 3.0e-3;
-            let square = Open.at(p2(-a, -a)).line_to(p2(a, -a), tol()).unwrap();
+            let square = start(p2(-a, -a)).line_to(p2(a, -a), tol()).unwrap();
             let square = square.line_to(p2(a, a), tol()).unwrap();
             let square = square.line_to(p2(-a, a), tol()).unwrap();
             let square = square.line_to(Start, tol()).unwrap();

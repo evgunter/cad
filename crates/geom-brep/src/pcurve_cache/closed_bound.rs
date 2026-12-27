@@ -176,7 +176,7 @@ impl<T: Real> Residual<T> {
 
 /// The radial and tangential directions of a frame at the angle `u0`.
 fn radial_pair<T: Real>(frame: &Frame<T>, u0: T) -> (Vec3<T>, Vec3<T>) {
-    (frame.radial(u0), frame.tangential(u0))
+    (frame.radial(u0).get(), frame.tangential(u0).get())
 }
 
 /// A closed form's structure read wrong: its own defect ending, never a

@@ -45,13 +45,13 @@ use std::collections::VecDeque;
 
 use geom::NurbsSurface;
 use geom_brep::screw_stand::screw_rows_near;
-use geom_core::k_stats::{Wanting, one_sided};
+use geom_core::k_stats::{OpenRuns, Wanting, one_sided};
 use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, Point3, Real, Sign};
 use geom_core::{GOLDEN_SECTION, SizedPass};
 
 use crate::Escalation;
 use crate::body::Body;
-use crate::chain_parity::{ChainSideUnread, Pending, Side};
+use crate::chain_parity::{ChainSideUnread, Side};
 use crate::contain::{ContainDecision, ContainError, CurvedPlacement, FaceContainment};
 use crate::entity::FaceKey;
 use crate::pcurves::PIECE_VISITS;
@@ -133,7 +133,7 @@ pub(super) fn spline_face_placement<T: Decide>(
         Reading::Unsettled(Some(diag)) => {
             // The carrier rows are the carrier decision's; the trim's and
             // the arm's have no decision of the door's to name.
-            let decision = (diag.predicate == Some(SplineRegionRead::Carrier.erased()))
+            let decision = (diag.predicate == SplineRegionRead::Carrier.erased())
                 .then_some(ContainDecision::Carrier);
             return Err(ContainError::Escalated {
                 decision,
@@ -209,7 +209,7 @@ pub(super) struct OffTheTrim<'b, T: Decide> {
     band: Band,
     read: OnceCell<Option<CellsAndTrim<T::Value>>>,
     /// The boxes read in band, which their halves replace.
-    pending: RefCell<Pending>,
+    pending: RefCell<OpenRuns>,
 }
 
 impl<'b, T: Decide> OffTheTrim<'b, T> {
@@ -251,7 +251,7 @@ impl<'b, T: Decide> OffTheTrim<'b, T> {
         let Some((cells, trim)) = read else {
             return false;
         };
-        let side = self.pending.borrow_mut().read(
+        let side = self.pending.borrow_mut().hold_on(
             || trim.place(cells, Rect { u, v }, self.band),
             |side| match side {
                 Side::Near(why) => why.in_band(),
@@ -265,7 +265,9 @@ impl<'b, T: Decide> OffTheTrim<'b, T> {
     /// its halves. Without this the readings in band stand, beside the
     /// walk's refusal.
     pub(super) fn answered(self) {
-        self.pending.into_inner().past();
+        self.pending
+            .into_inner()
+            .passed("the walk answered, so the halves of each box settled it");
     }
 }
 
@@ -416,6 +418,7 @@ fn read_capped<T: Decide>(
         if let Ok(geom_core::Decided {
             sign: Sign::Zero,
             margin,
+            ..
         }) = decide_reported(SplineRegionRead::Carrier, off, band)
         {
             match trim.place(trimming, Rect::point(uv.0, uv.1), band) {
@@ -535,6 +538,7 @@ fn carrier_walk<T: Decide<Value = T>>(
             Ok(geom_core::Decided {
                 sign: Sign::Zero,
                 margin,
+                ..
             }) => {
                 foot = true;
                 let placed = inside.or_else(|| match place(Rect::point(cu, cv)) {

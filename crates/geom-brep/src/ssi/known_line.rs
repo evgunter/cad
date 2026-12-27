@@ -458,7 +458,7 @@ mod tests {
                 frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
                 climb: 1e-3,
             },
-            curve: geom::Curve3::line(from, geom_core::UnitVec3::squared(to - from)),
+            curve: geom::Curve3::line(from, geom_core::UnitVec3::along(to - from)),
             span: (0.0, (to - from).norm()),
             rise: 1e-3,
         };

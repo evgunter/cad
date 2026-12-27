@@ -3674,7 +3674,7 @@ mod smooth_arm_rows {
                     (escalation.rung(), escalation.diag().predicate),
                     (
                         geom_brep::WedgeRung::Sign,
-                        Some(geom_brep::WedgeRead::Sign.erased())
+                        geom_brep::WedgeRead::Sign.erased()
                     ),
                     "the corner's sign, read along an edge square to its crease"
                 );
@@ -3850,16 +3850,21 @@ mod escalation_endings {
     #[test]
     fn split_escalations_end_in_the_lever_alone() {
         let band = Band::new(1e-9, 1e-8).unwrap();
-        let read = 3e-9_f64.sign_within(band).unwrap_err();
+        let read = 3e-9_f64
+            .sign_within(band)
+            .unwrap_err()
+            .named(geom_core::test_support::StandIn::Reading.erased());
         let straddle = geom_core::k_stats::straddle(
             geom_core::test_support::StandIn::Reading,
             Decided {
                 sign: Sign::Zero,
                 margin: MarginDiag::value(0.5e-9),
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
             },
             Decided {
                 sign: Sign::Positive,
                 margin: MarginDiag::value(3e-8),
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
             },
             band,
         )
@@ -3935,7 +3940,7 @@ mod edge_on_faces_rows {
         let in_band = |predicate| Indeterminate {
             margin: MarginDiag::value(1e-9 * (1.0 + 5e-8)),
             band,
-            predicate: Some(predicate),
+            predicate,
             terminal_sliver: false,
         };
         let escalated = |check, predicate| CertifyError::Escalated {
@@ -4128,7 +4133,7 @@ mod whole_body_side_rows {
         };
         assert_eq!(
             diag.predicate,
-            Some(crate::rows::SplitFinishRead::EdgeSide.erased()),
+            crate::rows::SplitFinishRead::EdgeSide.erased(),
             "{diag:?}"
         );
         let tilted = plane(Vec3::new(0.0, 1.0, 0.1), in_band, tol);
@@ -4216,7 +4221,7 @@ mod whole_body_side_rows {
         fn side<T: Decide>(body: &Body<T>, p: T, depths: [Off; 2]) -> Option<Option<PlaneSide>> {
             let [low, high] = depths.map(|d| off(p, d));
             // Its offset at `(0, 1, 0)` is the one and at `(0, 1, 1)` the other.
-            let normal = UnitVec3::squared(Vec3::new(T::zero(), T::one(), high - low));
+            let normal = UnitVec3::along(Vec3::new(T::zero(), T::one(), high - low));
             let middle = Point3::new(T::zero(), T::one(), T::zero());
             let plane = SplitPlane {
                 origin: middle - normal.get() * low,
@@ -4600,6 +4605,36 @@ mod half_space_rows {
         }
     }
 
+    /// **A face whose gap from the plane lies in the band is not held on its
+    /// side.** The unit ball's south cap, its reach's gap above a level plane
+    /// less the pad between ε and Kε: the postcondition refuses the cap by its
+    /// reach, and no escalation is left. Past the band the body holds. Red
+    /// where a gap in the band holds a face.
+    #[test]
+    fn a_gap_in_the_band_does_not_hold_a_face_on_its_side() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let (eps, far) = (band.zero(), band.escalate());
+        let (body, cap) = sphere_cap(0.3, tol);
+        let sides = verdicts(&body);
+        for (gap, holds) in [((eps * far).sqrt(), false), (4.0 * far, true)] {
+            let (plane, read) = crate::splitting::classify::plane_under(&body, cap, gap, tol);
+            assert!((read - gap).abs() < 0.1 * gap, "a gap of {gap:e}: {read:e}");
+            let run = geom_core::k_stats::Bracket::open();
+            let got = super::held_in_half_space(&body, PlaneSide::Above, &sides, &plane, band);
+            let left = run.finish();
+            assert!(left.escalations.is_empty(), "{:?}", left.escalations);
+            match got {
+                Ok(()) => assert!(holds, "a gap of {gap:e} holds"),
+                Err((cell, HalfSpaceReading::Reach)) => assert!(
+                    !holds && cell == EntityId::Face(cap),
+                    "a gap of {gap:e} refuses {cell:?}"
+                ),
+                other => panic!("a gap of {gap:e}: {other:?}"),
+            }
+        }
+    }
+
     /// **The mutant: a shell binned on the wrong side.** Two unit cubes
     /// in one solid, one over `z ∈ [1, 2]` and one under `z ∈ [−2, −1]`,
     /// the plane `z = 0` between them. Binned honestly, each side holds;
@@ -4906,7 +4941,7 @@ mod span_ending_rows {
         let diag = Indeterminate {
             margin: MarginDiag::value(-0.5),
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some(geom_brep::WedgeChartRead::Span.erased()),
+            predicate: geom_brep::WedgeChartRead::Span.erased(),
             terminal_sliver: false,
         };
         for (escalation, ending) in [

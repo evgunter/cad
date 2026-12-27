@@ -92,7 +92,7 @@ fn diags() -> [Indeterminate; 3] {
     let with = |margin| Indeterminate {
         margin,
         band: band(),
-        predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+        predicate: geom_core::test_support::StandIn::Reading.erased(),
         terminal_sliver: false,
     };
     [
@@ -112,6 +112,7 @@ fn zero_verdict(margin: f64) -> Refused {
     Refused::Zero(Classified {
         margin: MarginDiag::value(margin),
         band: band(),
+        predicate: geom_core::test_support::StandIn::Reading.erased(),
     })
 }
 
@@ -148,7 +149,7 @@ fn tangent_rulings() -> Vec<TangentRuling> {
     ]
     .map(|row| TangentRuling::Row {
         row,
-        by: decided(Sign::Positive),
+        by: decided(Sign::Positive).into(),
     })
     .into();
     v.push(TangentRuling::SidesMixed {
@@ -161,6 +162,7 @@ fn decided(sign: Sign) -> geom_core::Decided {
     geom_core::Decided {
         sign,
         margin: MarginDiag::value(3e-6),
+        predicate: geom_core::test_support::StandIn::Reading.erased(),
     }
 }
 
@@ -541,6 +543,7 @@ fn plane_nurbs_refusals() -> Vec<PlaneNurbsRefusal> {
             verdict: Refused::Zero(Classified {
                 margin: MarginDiag::value(5e-10),
                 band: band(),
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
             }),
             boxes: 12,
             stop: None,
@@ -980,6 +983,7 @@ fn analytic_rung3_refusals() -> Vec<geom_brep::AnalyticRung3Refusal> {
             verdict: Refused::Zero(Classified {
                 margin: MarginDiag::value(0.0),
                 band: band(),
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
             }),
             boxes: 12,
             stop: None,
@@ -1414,7 +1418,10 @@ fn offset_fit_errors() -> Vec<OffsetFitError> {
         }),
         OffsetFitError::Meter(MeterError::Escalated {
             meter: Meter::NormalFloor,
-            source: diag().with_predicate(Meter::NormalFloor.erased()),
+            source: geom_core::Indeterminate {
+                predicate: Meter::NormalFloor.erased(),
+                ..diag()
+            },
         }),
         OffsetFitError::Fit(geom::curves::fit::FitError::TooFewPoints { have: 2, need: 4 }),
         OffsetFitError::Structure(geom_core::spline::Built::new(
@@ -2424,6 +2431,7 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             verdict: Classified {
                 margin: MarginDiag::value(0.0),
                 band: band(),
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
             },
         },
         crate::ShellClassifyError::SignUnresolved {
@@ -3184,7 +3192,7 @@ pub(crate) mod doors {
             let defect_at_rest = rest.ends_with(geom_core::KERNEL_OR_FILE_DEFECT_ENDING)
                 || rest.ends_with(geom_core::KERNEL_DEFECT_ENDING);
             if defect_at_rest
-                && !self.names_the_file()
+                && !file.ends_with(geom_core::to_the_files_writer!())
                 && !file.contains("the file's declared coincidence distance ε_in")
             {
                 problems.push(format!("{label}: a defect at rest names no file: {file}"));
@@ -3449,6 +3457,7 @@ mod tests {
             verdict: super::Classified {
                 margin: MarginDiag::value(0.0),
                 band: geom_core::Band::enclosure_sign(),
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
             },
         };
         assert_eq!(

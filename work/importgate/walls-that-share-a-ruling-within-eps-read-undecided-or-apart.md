@@ -13,7 +13,7 @@ Found by the review of PR 10552 (`review/PR-10552/report.md` on
 
 ## What
 
-`geom_brep::shared_ruling` finds every ruling that two walls hold exactly,
+`geom_brep`'s `shared_ruling` finds every ruling that two walls hold exactly,
 as our own exports' do. The review tilted one wall by at most half ε over
 the edge (bend radii 0.3 to 3 m, edges 0.2 to 1 m, half-angles 0.2 to 1.3)
 at ε 1e-9. Each such pair still holds a line within ε of both:
@@ -43,14 +43,16 @@ the operands' order can change the sum.
 
 ## What would close it
 
-The same cure as `geom_brep::shared_section_circle`'s (PR 10588): read each
+The same cure as a pipe's section circle had (PR 10588, `leg_circle` in
+`crates/geom-brep/src/section_circle.rs`): read each
 wall's own ruling at a place, and compare the two there. It does not carry
 over as it stands. A section circle's place slides along both walls and
 leaves it on them. A ruling's place slides across them, where only one line
 is the tangent one, and two walls that hold a line within ε and cross on it
 at a slight angle have to stay apart from two that touch.
 `which-closed-form-curve-two-walls-share-is-read-in-five-places-in-an-order-kept-by-hand`
-gives these readings one home, and this belongs with it.
+gave these readings one home, `geom_brep::shared_curves`, which places the
+ruling and reads it apart.
 
 Done when the poses above answer the ruling in either order, a pair that
 crosses on a line within ε is not taken for tangent, and the doc of

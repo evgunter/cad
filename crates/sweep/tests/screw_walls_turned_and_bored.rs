@@ -6,7 +6,8 @@
 
 use core::f64::consts::PI;
 
-use profile::{ConstructedProfile, Open, Start};
+use geom::surfaces::screw::general_routes_of;
+use profile::{ConstructedProfile, Start, start};
 use sweep::{ScrewSection, screw_sweep};
 use topo::{
     AtRestBody, BooleanBody, BooleanDecision, BooleanError, BooleanResult, Coincide,
@@ -578,7 +579,7 @@ fn square_bar(
     (climb, length): (f64, f64),
     [below, right, above, left]: [f64; 4],
 ) -> AtRestBody<f64> {
-    let path = Open.at(p2(-left, -below));
+    let path = start(p2(-left, -below));
     let path = path.line_to(p2(right, -below), tol()).unwrap();
     let path = path.line_to(p2(right, above), tol()).unwrap();
     let path = path.line_to(p2(-left, above), tol()).unwrap();
@@ -797,7 +798,9 @@ fn a_window_cut_in_a_wall_is_refused_by_its_way_through() {
     let bar = square_bar(&pose, (10.0e-3, 4.0e-3), [1.75e-3, 2.1e-3, 1.75e-3, 2.1e-3]);
     let radius = 1.9e-3;
     let inside = pose.bar(radius, (1.0e-3, 3.0e-3));
-    let why = topo::subtract(&bar, &inside, tol()).expect_err("a window");
+    // The holed wall is read by the general route, which is the guard's to know.
+    let (cut, _) = general_routes_of(|| topo::subtract(&bar, &inside, tol()));
+    let why = cut.expect_err("a window");
     assert!(matches!(why, BooleanError::ResultInvalid { .. }), "{why:?}");
     let says = why.render(geom_brep::recourse::Reading::Build);
     assert!(

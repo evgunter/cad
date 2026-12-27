@@ -403,15 +403,10 @@ The door is `screw_sweep`, and its steps, stances and refusals are
   (`work/newverbs/a-long-threads-column-is-certified-chord-by-chord.md`), above
   all at a tight tolerance
   (`work/newverbs/a-long-threads-chords-are-placed-among-its-rows-by-a-general-reader.md`);
-- writing a screw in a document or in Python
-  (`work/newverbs/a-document-and-python-sweep-along-a-screw.md`);
 - a thread by its standard size
   (`work/newverbs/a-thread-is-written-by-its-standard-size.md`);
 - a screw at a dual scalar
   (`work/newverbs/a-screw-sweep-refuses-a-dual.md`);
-- a line, and so a ray, meeting the wall in its section: it still visits
-  every turn, which is most of a long rod's time at a coarse tolerance
-  (`work/newverbs/a-line-meets-a-screw-wall-in-its-flat-section.md`);
 - the self-crossing check reading the section, and with it the census of a
   thread of about ten turns or more, cut or not, which gives up
   (`work/newverbs/the-self-crossing-check-reads-a-screw-wall-turn-by-turn.md`);

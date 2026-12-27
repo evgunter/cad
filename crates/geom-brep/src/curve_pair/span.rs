@@ -490,32 +490,28 @@ impl Answer for Spot {
 /// [`Span::read`] and a restart's `Past` share one walk. Its record is spliced by a step whose answer rests on it
 /// ([`Self::rests`]) and superseded otherwise ([`Self::done`]).
 struct Walk {
-    read: Option<(Result<Clearance, CarrierRefusal>, Option<k_stats::Detached>)>,
+    read: Option<Result<Clearance, CarrierRefusal>>,
+    open: k_stats::OpenRuns,
 }
 
 impl Walk {
-    const fn new() -> Self {
-        Self { read: None }
+    fn new() -> Self {
+        Self {
+            read: None,
+            open: k_stats::OpenRuns::default(),
+        }
     }
 
     /// The walk over `span` from `q`, run on the first ask.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "reader door, door: a step of the span's question; the walk is read once for all its steps, so its escalations are held until one answers from it"
-    )]
     fn of<T: Decide>(
         &mut self,
         span: &Span<'_, T>,
         q: Point3<T>,
         band: Band,
     ) -> Result<Clearance, CarrierRefusal> {
-        self.read
-            .get_or_insert_with(|| {
-                let (got, record) =
-                    k_stats::detached(|| span.carrier.clear_of(q, (span.t0, span.t1), band));
-                (got, Some(record))
-            })
-            .0
+        let Self { read, open } = self;
+        *read
+            .get_or_insert_with(|| open.hold(|| span.carrier.clear_of(q, (span.t0, span.t1), band)))
     }
 
     /// Whether the walk clears `q`: a walk that cannot run clears nothing.
@@ -525,17 +521,13 @@ impl Walk {
 
     /// The answer rests on the walk: its record is spliced.
     fn rests(&mut self) {
-        if let Some(record) = self.read.as_mut().and_then(|(_, r)| r.take()) {
-            k_stats::splice(record);
-        }
+        core::mem::take(&mut self.open).stands();
     }
 
     /// The reading is done: where it answered past the walk, `why` the
     /// answer does not rest on what the walk left undecided.
-    fn done(mut self, why: &'static str) {
-        if let Some(record) = self.read.as_mut().and_then(|(_, r)| r.take()) {
-            k_stats::supersede(record, why);
-        }
+    fn done(self, why: &'static str) {
+        self.open.passed(why);
     }
 }
 
@@ -945,7 +937,7 @@ impl<'a, T: Decide> Span<'a, T> {
 
     /// `which` end's parameter and point, as [`Self::ends`] holds them,
     /// read only where the span is known to have ends.
-    fn end(&self, which: SpanEnd) -> (T, Point3<T>) {
+    pub(super) fn end(&self, which: SpanEnd) -> (T, Point3<T>) {
         match which {
             SpanEnd::Start => (self.t0, self.ends.0),
             SpanEnd::Stop => (self.t1, self.ends.1),
@@ -1192,10 +1184,11 @@ impl<'a, T: Decide> Span<'a, T> {
     }
 
     /// **The parameters a shared run of this span and another is read
-    /// at**: this span's middle, and halfway from each of its ends to each
-    /// of `feet`, the feet on this carrier of the other span's ends, that
-    /// lies inside it ([`Self::place_param`]). A foot at an end or past one
-    /// gives none: the pair has read both spans' ends already.
+    /// at**, where the two are of one spline: this span's middle, and halfway
+    /// from each of its ends to each of `feet`, the feet on this carrier of the
+    /// other span's ends, that lies inside it ([`Self::place_param`]). A foot at
+    /// an end or past one gives none: the pair has read both spans' ends
+    /// already.
     ///
     /// **A foot's place is a choice of which points to read**, so its
     /// verdicts are off the record. The list rests on it: one left
@@ -1361,6 +1354,10 @@ impl<'a, T: Decide> Span<'a, T> {
     where
         T: geom::StoresFoot,
     {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a foot's seed: the closest pair's polish starts at it"
+        )]
         let from = other
             .foot(
                 self.carrier.eval(near),
@@ -1584,10 +1581,6 @@ impl<'a, T: Decide> Span<'a, T> {
     /// # Errors
     ///
     /// [`RootUnplaced::Band`]'s.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: each midpoint's side read in turn against its chord: a side the chord answers past leaves its run superseded"
-    )]
     fn place_root_by(
         &self,
         t: T,
@@ -1605,9 +1598,9 @@ impl<'a, T: Decide> Span<'a, T> {
         };
         // A side read in its own frame, so an undecided one's escalation
         // reaches the log only where the answer rests on it.
-        let mut undecided = Vec::new();
+        let mut undecided = k_stats::OpenRuns::default();
         let mut side = |m: T, chord: &Result<Decided, Indeterminate>| {
-            let (read, record) = k_stats::detached(|| {
+            let read = || {
                 let side =
                     decide_reported(SpanRead::EndSide, Margin::metered_sup(m, self.hi), band)
                         .map_err(Escalation::erased)?;
@@ -1619,17 +1612,10 @@ impl<'a, T: Decide> Span<'a, T> {
                     }
                     (Sign::Zero, Err(why)) => Err(*why),
                 }
-            });
-            match read {
-                Ok(side) => {
-                    k_stats::splice(record);
-                    Some(side)
-                }
-                Err(why) => {
-                    undecided.push((why, record));
-                    None
-                }
-            }
+            };
+            undecided
+                .hold_on(read, |read: &Result<Side, Indeterminate>| read.err())
+                .ok()
         };
         let [start_chord, stop_chord] = &chords;
         // The regions the sides allow, each with the turns from `a` its
@@ -1700,9 +1686,7 @@ impl<'a, T: Decide> Span<'a, T> {
             Ok(())
         })();
         if let Err(why) = built {
-            for (_, record) in undecided {
-                k_stats::splice(record);
-            }
+            undecided.stands();
             return Err(why);
         }
         if regions.is_empty() {
@@ -1768,19 +1752,15 @@ impl<'a, T: Decide> Span<'a, T> {
         // reader holds a joined end's meeting at the end itself.
         // An undecided side's record reaches the log as read where the
         // answer is its straddle, and superseded where the regions agree.
-        let refuse = !undecided.is_empty() && !agree;
-        let mut why = None;
-        for (side_why, record) in undecided {
-            if refuse {
-                k_stats::splice(record);
-            } else {
-                k_stats::supersede(record, "the regions the side allows agree");
-            }
-            why = why.or(Some(side_why));
-        }
+        let why = if agree {
+            undecided.passed("the regions the sides allow agree");
+            None
+        } else {
+            undecided.stands()
+        };
         match why {
-            Some(why) if refuse => Err(why),
-            _ => answers.swap_remove(0),
+            Some(why) => Err(why),
+            None => answers.swap_remove(0),
         }
     }
 
@@ -2091,10 +2071,6 @@ impl<'a, T: Decide> Span<'a, T> {
     /// superseded there, since the answer rests on none. Past the span the
     /// carrier's escalation is superseded, since that answer does not rest
     /// on it.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "reader door, door: the readings of one attempt, each held so an escalation the answer does not rest on is not taken for one it caught"
-    )]
     fn read_steps(
         &self,
         q: Point3<T>,
@@ -2104,23 +2080,25 @@ impl<'a, T: Decide> Span<'a, T> {
     where
         T: geom::StoresFoot,
     {
-        let (ends, chord_record) = k_stats::detached(|| self.ends_read(q, band));
+        let mut on_chords = k_stats::OpenRuns::default();
+        let ends = on_chords.hold(|| self.ends_read(q, band));
         let chords = match ends {
             // A chord to the other end that did not decide stays: the
             // point may be at that end too.
             Some(EndRule::At(which, _)) => {
-                k_stats::splice(chord_record);
+                on_chords.stands();
                 return Ok(Answered::bare(Spot::at(Place::End(which))));
             }
             Some(EndRule::Apart(chords)) => Some(chords),
             None => None,
         };
         let foot = self.foot(q, near, band);
-        let (on, carrier) = k_stats::detached(|| foot.on_carrier(band));
+        let mut on_carrier = k_stats::OpenRuns::default();
+        let on = on_carrier.hold(|| foot.on_carrier(band));
         let on = match on {
             Ok(OnCarrier::Off) => {
-                k_stats::supersede(chord_record, "off the carrier no end is within the band");
-                k_stats::splice(carrier);
+                on_chords.passed("off the carrier no end is within the band");
+                on_carrier.stands();
                 return Ok(Answered::bare(Spot::at(Place::Past)));
             }
             Ok(OnCarrier::On { t, margin, .. }) => Ok((t, margin)),
@@ -2131,11 +2109,11 @@ impl<'a, T: Decide> Span<'a, T> {
         let mut walk = Walk::new();
         if on.is_err() && self.ended && foot.nearest().is_none() && walk.clears(self, q, band) {
             walk.rests();
-            k_stats::supersede(chord_record, "clear of the span, clear of its ends");
-            k_stats::supersede(carrier, "clear of the span, on its carrier or not");
+            on_chords.passed("clear of the span, clear of its ends");
+            on_carrier.passed("clear of the span, on its carrier or not");
             return Ok(Answered::bare(Spot::at(Place::Past)));
         }
-        k_stats::splice(chord_record);
+        on_chords.stands();
         let place = match (chords, on) {
             (None, _) => Ok(ApartPlace::Inside),
             (Some(chords), Ok((t, _))) => self.place_on(&foot, t, chords, band, &mut walk),
@@ -2150,9 +2128,9 @@ impl<'a, T: Decide> Span<'a, T> {
         };
         walk.done("a step that answered from the walk, or was refused on it, said so");
         if matches!(place, Ok(ApartPlace::Past)) {
-            k_stats::supersede(carrier, "past the span, on its carrier or not");
+            on_carrier.passed("past the span, on its carrier or not");
         } else {
-            k_stats::splice(carrier);
+            on_carrier.stands();
         }
         match (place, on) {
             (Ok(ApartPlace::Inside), Ok((t, margin))) => {
