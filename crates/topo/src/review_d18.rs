@@ -3788,7 +3788,7 @@ fn read_every_key(body: &Body<f64>, capture: &PanicCapture) -> Exposure {
             Tol::witness(),
         );
     }
-    let torn = FINISHED.with(|b| crate::validate::unconfirmed::restated(b, body.clone()));
+    let torn = FINISHED.with(|b| crate::validate::unconfirmed::torn(b, body.clone()));
     judge_read(capture, &mut census, "split_reduce", || {
         Ok(crate::split_reduce(&torn, &plane, Tol::witness()).is_ok())
     });
