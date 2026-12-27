@@ -21,3 +21,9 @@ centre, `atan2((a × b) · n, a · b)`. The old point and the new stand on one r
 at every member, so the angle is zero and the gap with it. The enclosure of the
 angle is as wide as the radius's own, and the gap reads it. Not traced: whether
 the cross product is zero as an expression and is lost in the `atan2`, or before.
+
+**It goes by the square of the leaf**, about 30 w² for a radius of 0.5 ± w: a rod
+shelled in one leaf at `Sym<Interval>` passes at ±1e-6, and at ±1e-5 the gap is
+[0, 3.4e-9]. So a box of ±1e-3 wants some two hundred leaves. Run on PR 11896's
+head (`6bc54f6bbd0`), whose one form for the angle of two directions does not
+close it.
