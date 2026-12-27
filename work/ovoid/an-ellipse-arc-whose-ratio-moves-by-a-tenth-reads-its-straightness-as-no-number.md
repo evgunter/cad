@@ -4,6 +4,8 @@ kind: issue
 title: An ellipse arc whose ratio moves by a tenth is refused in one leaf, its straightness read as no number
 status: open
 opened: 2026-12-27
+priority: P2
+cost: M
 ---
 
 **The document.** One loop of two half ellipses that share their corners `(1, 0)` and `(-1, 0)`: one about
