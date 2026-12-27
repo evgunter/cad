@@ -707,6 +707,11 @@ fn a_member_that_cuts_the_corner_of_its_boxes_is_in_the_least() {
 /// alone, where no sampled point is nearer and the nearest sample is as near as
 /// the samples are close.
 ///
+/// Where a point's place over a face is read in band, its offset is the face's
+/// plane's or the edge's, which stand apart by the band at the most
+/// (`Link::wedge`): two points of one segment can differ by that, and so can the
+/// least and its samples. For the same reason a pose can refuse.
+///
 /// A tie may stand in band, and no reading is open for want of a margin. Red
 /// where a distance is measured at the place that is none.
 #[test]
@@ -750,9 +755,10 @@ fn a_segment_level_with_a_piece_reads_its_least() {
                 continue;
             };
             assert!(!one.invalid, "{name}: {on:?} is read at a place");
+            let near = band().escalate();
             let slack = if turned { step } else { 0.0 };
             assert!(
-                least <= sampled + 1e-12 && sampled <= least + slack + 1e-12,
+                least <= sampled + near && sampled <= least + slack + near,
                 "{name}: {on:?} reads {least:e}, and its samples {sampled:e}"
             );
             *(if turned { &mut beside } else { &mut along }) += 1;
