@@ -1080,9 +1080,7 @@ fn a_diameter_is_read_off_a_round_face_or_a_circular_edge() {
     let wider = push(
         &all,
         &DocEdit::SetVarValue {
-            id: all
-                .var_named(&VarName::from_static(HOLE_R))
-                .expect("the radius is declared"),
+            var: VarName::from_static(HOLE_R).into(),
             value: FreeValue::Continuous(0.25),
         },
     );
