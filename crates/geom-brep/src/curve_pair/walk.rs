@@ -117,7 +117,9 @@
 //! max(|α|, |β|)`. The window (`pose`'s module docs, "The gap's lower bound")
 //! holds every pair of the pieces and every pair between them and the meeting.
 //! Its basin says that `g > 2K·span + 2J`, `J` the jump of the tangents at a full
-//! knot, and zero where the way passes none. Let `D(τ)` be the difference of the
+//! knot, and zero where the way passes none. At any other knot the tangent runs on
+//! and its curvature alone may jump, which `K` holds, as the greatest over every
+//! knot span that the way meets. Let `D(τ)` be the difference of the
 //! two points at `(τα, τβ)`, `τ ∈ [0, 1]`.
 //!
 //! - **The way runs one way.** `D′` is `uα − vβ`, at least `g·m` long, and what
@@ -2980,7 +2982,8 @@ mod tests {
                 on_b: Hit::End(SpanEnd::Start),
                 ..found
             };
-            let read = super::Answers::of((&beside, &Read::of(&beside)), (&b, &rb), &named, band);
+            let rd = Read::of(&beside);
+            let read = super::Answers::of((&beside, &rd), (&b, &rb), &named, band);
             assert_eq!(
                 read.is_some(),
                 stands,
