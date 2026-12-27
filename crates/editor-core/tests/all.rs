@@ -1249,6 +1249,8 @@ mod vessel_cavity_interval;
 mod a_claim_is_in_doubt_only_past_its_bound_interval;
 #[path = "a_held_marched_section_is_the_one_derived_again.rs"]
 mod a_held_marched_section_is_the_one_derived_again;
+#[path = "a_kept_edge_laid_along_its_face_is_read_over_a_box.rs"]
+mod a_kept_edge_laid_along_its_face_is_read_over_a_box;
 #[path = "a_leaning_extrude.rs"]
 mod a_leaning_extrude;
 #[path = "a_pick_is_placed_by_every_copy_it_stands_in.rs"]

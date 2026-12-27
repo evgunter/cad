@@ -24,3 +24,19 @@ the tip's reading lacks is main's too
 
 **Done when** the two build with the lump's unions joined in any order.
 
+## 2026-12-26 — a least document of the same refusal, on main too
+
+From the unit `a-fate-cut-touch-end-on-an-edge-of-its-faces-division-is-unplaced`. The slab is `y` in
+[-1, 5], `z` in [-0.5, 1], `x` in [-1, 5], and the lump is three wedges, united in this order:
+
+| `(y, z)` | `x` |
+|---|---|
+| (2, 1), (2.5, 0.5), (2.5, 1) | 0 to 1 |
+| (2, 1), (1.5, 1.5), (1.5, 0.5) | 0.5 to 1.5 |
+| (2, 1), (2.75, 0.5), (2.75, 1.25) | 0.5 to 1 |
+
+`lump ∩ slab` refuses `SlitFaceGlued { gap: TipUnread }`; `slab ∩ lump` builds 0.302083 (29/96).
+
+That unit places the ends of more cuts, so more operations come as far as this reading: 357 of the
+113,350 of a small grid of such wedges, where main has 178, and 9 and 7 of 12,000 drawn each came to it. None of
+them built before.

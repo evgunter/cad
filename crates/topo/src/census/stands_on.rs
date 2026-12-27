@@ -252,7 +252,7 @@ pub(crate) fn touches_as_recorded<T: geom_brep::ScalarLanes>(
         // Its height is least on its boundary, and level where that is.
         Surface::Plane { .. } => show(rises),
         Surface::Sphere { .. } => crests_held(x, w, over, joined, band),
-        Surface::Cylinder { .. } | Surface::EllipticCylinder { .. } | Surface::Cone { .. } => {
+        Surface::Cylinder { .. } | Surface::EllipticCylinder { .. } | Surface::Cone(_) => {
             crests_held(x, w, over, joined, band)?;
             ruling_between(x, w, surface, &on, band)
         }
@@ -491,7 +491,7 @@ fn low_in_one_piece<T: Decide>(surface: &Surface<T>, over: Over<T>, band: Band) 
         Surface::Plane { .. }
         | Surface::Cylinder { .. }
         | Surface::EllipticCylinder { .. }
-        | Surface::Cone { .. }
+        | Surface::Cone(_)
         | Surface::Spindle { .. }
         | Surface::Nurbs(_)
         | Surface::Approx(_) => false,

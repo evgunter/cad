@@ -506,6 +506,10 @@ const QUESTIONS: &[(geom_core::Predicate, &str)] = &[
         "which side of a cut across its face a hole lies on",
     ),
     (
+        crate::rows::FateRead::RunStands.erased(),
+        "whether a point lies on an edge that two solids' shared face is divided along",
+    ),
+    (
         crate::chord_join::ChordJoinRead::RingSide.erased(),
         "which side of a section across its face a hole lies on",
     ),
@@ -1148,7 +1152,14 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::CornerStraddle
             | R::WedgeBend
             | R::WedgeBendStraddle => Coincide::Sectors.subject(),
-            R::RingSide => return None,
+            R::RunOn => {
+                "whether a corner lies on the line of an edge that a shared face is divided along"
+            }
+            R::OnePlace => "whether two corners that lie on one face are at one point",
+            R::RunEnd => {
+                "whether a corner lies short of the end of an edge that a shared face is divided along"
+            }
+            R::RingSide | R::RunStands => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -11009,16 +11020,16 @@ fn face_run<T: geom_brep::ScalarLanes>(
             Ok(geom_brep::FaceRun::of_support(cover, at, axis))
         }
         (RunSite::Circle(core), SurfaceKind::Cone) => {
-            let Some(frame) = surface.frame() else {
+            let Some(cone) = surface.cone() else {
                 return unread(RunUnread::NoFrame);
             };
-            if !along(frame.axis(), core.axis.dir.get()) {
+            if !along(cone.axis(), core.axis.dir.get()) {
                 return unread(RunUnread::AxisOff);
             }
             Ok(geom_brep::FaceRun::of_ruling_support(
                 cover,
                 core.axis.dir.get().normalize(),
-                at - frame.origin(),
+                at - cone.apex(),
                 at,
             ))
         }

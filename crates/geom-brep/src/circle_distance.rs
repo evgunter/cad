@@ -86,9 +86,10 @@ pub(crate) fn upper<T: Real>(carrier: &Curve3<T>, surface: &Surface<T>) -> Optio
         Surface::Cylinder { frame, radius } => {
             (rho - radius.get()).abs() + about(frame).off_coaxial()
         }
-        Surface::Cone { frame, slope } => {
-            let at = about(frame);
-            crate::implicit::cone_offset(rho, at.h0.abs(), slope).abs() + at.off_coaxial()
+        Surface::Cone(cone) => {
+            let at = about(cone.held_frame());
+            let height = cone.above_apex(at.h0).abs();
+            crate::implicit::cone_offset(rho, height, cone.slope()).abs() + at.off_coaxial()
         }
         Surface::Torus { frame, ring } => {
             let at = about(frame);
@@ -125,8 +126,9 @@ mod tests {
             Surface::Plane { frame } => placed(frame).0.abs(),
             Surface::Sphere { frame, radius } => ((p - frame.origin()).norm() - radius.get()).abs(),
             Surface::Cylinder { frame, radius } => (placed(frame).1 - radius.get()).abs(),
-            Surface::Cone { frame, slope } => {
-                let ((h, rho), a) = (placed(frame), slope.get().atan());
+            Surface::Cone(cone) => {
+                let ((h, rho), k) = (placed(&cone.held_frame()), cone.slope().get());
+                let (h, a) = (h + cone.radius() / k, k.atan());
                 // From the nearer ruling of the meridian plane's two.
                 let to = |a: f64| (rho * a.cos() - h * a.sin()).abs();
                 to(a).min(to(-a))
@@ -160,7 +162,8 @@ mod tests {
     }
 
     /// **No point of a circle stands farther off than its bound, and a
-    /// coaxial circle stands exactly there**, against every kind, the circle
+    /// coaxial circle stands exactly there**, against every kind, a cone
+    /// held at its apex and at a circle, the circle
     /// leaning and off the axis by nothing, a little, or anyhow. Red where
     /// the lean or the offset is left out, and where a wall's distance is
     /// read as its residual.
@@ -173,7 +176,7 @@ mod tests {
             let axis = unit(&mut r);
             let frame = about(&mut r, origin, axis);
             let size = r.range(0.2, 2.0);
-            let surface = match case % 5 {
+            let surface = match case % 6 {
                 0 => Surface::Plane { frame },
                 1 => Surface::Sphere {
                     frame,
@@ -183,10 +186,15 @@ mod tests {
                     frame,
                     radius: geom::Radius::fixture(size, tol),
                 },
-                3 => Surface::Cone {
+                3 => Surface::Cone(geom::Cone::at_apex(
                     frame,
-                    slope: geom::ConeSlope::fixture_half_angle(r.range(0.1, 1.4)),
-                },
+                    geom::ConeSlope::fixture_half_angle(r.range(0.1, 1.4)),
+                )),
+                4 => Surface::Cone(geom::Cone::at_circle(
+                    frame,
+                    geom::Radius::fixture(size, tol),
+                    geom::ConeSlope::fixture_half_angle(r.range(0.1, 1.4)),
+                )),
                 _ => Surface::Torus {
                     frame,
                     ring: geom::RingTorus::fixture(size, size * r.range(0.05, 0.9), tol),

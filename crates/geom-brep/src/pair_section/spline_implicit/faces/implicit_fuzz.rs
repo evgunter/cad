@@ -69,9 +69,9 @@ impl Face {
     pub(super) fn frame(&self) -> Frame<f64> {
         match self.surface {
             Surface::Cylinder { frame, .. }
-            | Surface::Cone { frame, .. }
             | Surface::Sphere { frame, .. }
             | Surface::Torus { frame, .. } => frame,
+            Surface::Cone(cone) => cone.apex_frame(),
             _ => unreachable!("an implicit face"),
         }
     }
@@ -83,7 +83,7 @@ impl Face {
         let f = self.frame();
         let q = p - f.origin();
         let (x, y, z) = (q.dot(f.u_ref()), q.dot(f.v_ref()), q.dot(f.axis()));
-        let below = matches!(self.surface, Surface::Cone { .. }) && z < 0.0;
+        let below = matches!(self.surface, Surface::Cone(_)) && z < 0.0;
         let (x, y) = if below { (-x, -y) } else { (x, y) };
         (x.hypot(y), y.atan2(x), z)
     }
@@ -93,8 +93,8 @@ impl Face {
         let (rho, _, z) = self.about(p);
         match self.surface {
             Surface::Cylinder { radius, .. } => rho - radius.get(),
-            Surface::Cone { slope, .. } => {
-                let (s, c) = slope.sin_cos();
+            Surface::Cone(cone) => {
+                let (s, c) = cone.slope().sin_cos();
                 rho * c - z.abs() * s
             }
             Surface::Sphere { radius, .. } => rho.hypot(z) - radius.get(),
@@ -109,7 +109,7 @@ impl Face {
     /// as [`Face::along`] reads it.
     pub(super) fn at(&self, a: f64, s: f64) -> P {
         match self.surface {
-            Surface::Cone { slope, .. } => self.surface.eval(a, s / slope.cos()),
+            Surface::Cone(cone) => self.surface.eval(a, s / cone.slope().cos()),
             Surface::Sphere { radius, .. } => self
                 .surface
                 .eval(a, (s / radius.get()).clamp(-1.0, 1.0).asin()),
@@ -127,8 +127,8 @@ impl Face {
         let out = (q - f.axis() * z).normalize();
         match self.surface {
             Surface::Cylinder { .. } => out,
-            Surface::Cone { slope, .. } => {
-                let (s, c) = slope.sin_cos();
+            Surface::Cone(cone) => {
+                let (s, c) = cone.slope().sin_cos();
                 out * c - f.axis() * if z < 0.0 { -s } else { s }
             }
             Surface::Sphere { .. } => q.normalize(),
@@ -142,7 +142,7 @@ impl Face {
     fn closes(&self, end: f64) -> bool {
         match self.surface {
             Surface::Sphere { radius, .. } => end.abs() >= radius.get(),
-            Surface::Cone { .. } => end == 0.0,
+            Surface::Cone(_) => end == 0.0,
             _ => false,
         }
     }
@@ -251,10 +251,10 @@ fn face(rng: &mut fuzz::Rng, frame: Frame<f64>) -> Face {
             let along = (lo, lo + rng.range(0.2, 1.5));
             let below = rng.below(2) == 0;
             Face {
-                surface: Surface::Cone {
+                surface: Surface::Cone(geom::Cone::at_apex(
                     frame,
-                    slope: ConeSlope::fixture_half_angle(rng.range(0.2, 1.2)),
-                },
+                    ConeSlope::fixture_half_angle(rng.range(0.2, 1.2)),
+                )),
                 turn,
                 along: if below { (-along.1, -along.0) } else { along },
             }
@@ -339,7 +339,7 @@ pub(super) fn moved(f: &Face, (at, n, x): (P, V, V), (p, m, u): (P, V, V)) -> Fa
     );
     let surface = match f.surface.clone() {
         Surface::Cylinder { radius, .. } => Surface::Cylinder { frame, radius },
-        Surface::Cone { slope, .. } => Surface::Cone { frame, slope },
+        Surface::Cone(cone) => Surface::Cone(cone.placed(frame)),
         Surface::Sphere { radius, .. } => Surface::Sphere { frame, radius },
         Surface::Torus { ring, .. } => Surface::Torus { frame, ring },
         _ => unreachable!("an implicit face"),
@@ -657,10 +657,10 @@ fn a_loop_round_an_apex_leaves_a_face_short_of_a_turn() {
         ),
     );
     let cone = Face {
-        surface: Surface::Cone {
+        surface: Surface::Cone(geom::Cone::at_apex(
             frame,
-            slope: ConeSlope::fixture_half_angle(0.888_508_804_573_796_1),
-        },
+            ConeSlope::fixture_half_angle(0.888_508_804_573_796_1),
+        )),
         turn: (-2.194_071_811_330_884_4, 0.440_131_370_640_244_3),
         along: (0.0, 0.234),
     };
