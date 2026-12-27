@@ -51,7 +51,7 @@ refused came to be named.
 
 **The refusal replaced a right name in all 21.** Each was cut down to the three or
 four wedges that still refuse, and its table read on the parent of b906677a050
-(f1fd798af82). The finished body has one vertex at the point: c's corner and both
+(f1fd798af82). The finished body has one vertex at the point: the last wedge's corner and both
 of the pinched member's run together there. The name was the `Merged` set of
 those three, each once, which is what N3 asks for.
 
