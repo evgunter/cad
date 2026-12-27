@@ -84,7 +84,6 @@ mod near_parallel_block_rows;
 mod stretch_reading;
 pub use arcs::ArcOrderRead;
 pub use carrier_touch::CarrierTouchRead;
-pub use edge_join::EdgeJoinRead;
 pub use face_reading::FaceReadingRead;
 pub use fan::{FanNappeRead, FanRead, FanUnraisedRead};
 pub use insert::InsertRead;
@@ -206,7 +205,6 @@ mod describing_rows;
 mod discard;
 #[cfg(feature = "door-tier3-meter")]
 mod door_meter;
-pub(crate) mod edge_join;
 #[cfg(test)]
 mod face_pair_gate_rows;
 mod fan;
@@ -221,6 +219,7 @@ mod holdings;
 mod holdings_rows;
 pub(crate) mod insert;
 mod join;
+mod join_stage;
 #[cfg(any(test, feature = "test-support"))]
 pub mod levers;
 mod nary;
@@ -243,7 +242,6 @@ mod spline_join_fixtures;
 mod spline_known;
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) use ops::{ChartCache, section_report};
-pub(crate) use ops::{boundary_edges, describe_edges};
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) use ops::{
     no_crossings_certificates, no_crossings_section_report, no_event_section_report,
@@ -330,13 +328,6 @@ use crate::contain::{CurvedPlacement, one_vertex_at};
 pub use descent::{FaceDescent, FaceSource, PartedRegions};
 pub use discard::{DiscardRow, LostRegion, LostRegions, LostStretch};
 pub use fate::{SubstitutedFace, UncutFace};
-// Crate-internal: tier 3's check 11 reads every vertex through the
-// join's own predicate.
-pub(crate) use edge_join::joinable_at_rest;
-pub use edge_join::{
-    EdgeJoin, JOIN_LEVER, JOIN_SUBJECT, JoinReading, JoinRefusal, JoinUndecided, SplineFaceUnread,
-    join_covers, joinable_vertices, joined_cell, joined_edge,
-};
 pub use holdings::{Held, HeldRefusal, Holdings};
 pub use join::CompletedPolygonPair;
 #[cfg(feature = "sweep-testing")]
@@ -5959,12 +5950,12 @@ pub enum BooleanError {
     /// vertex is a regular point of its edges' carrier: a reading in
     /// the margin band (D4 ¶3).
     ///
-    /// Ranked by its margin where it carries one ([`edge_join::JoinUndecided::diag`], row 1(b)).
+    /// Ranked by its margin where it carries one ([`crate::JoinUndecided::diag`], row 1(b)).
     /// Where the chart image's derivation refused, no ladder reads it (raised by the join's output
     /// stage, after the reduction where every reader of [`Self::refusal`] runs), so
     /// [`geom_core::ladder::Aborts`] stands in for a class it does not have: that refusal mixes
     /// capability gaps with a body defect. The first ladder that reads one splits it by cause.
-    JoinUndecided(edge_join::JoinUndecided),
+    JoinUndecided(crate::JoinUndecided),
     /// **Two partners of a germ are decided equally near**, where no
     /// proof frees the join's choice of them (`join::find_match`): the
     /// join does not pick one by scan order. A precision limit (row
