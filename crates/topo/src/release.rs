@@ -17,7 +17,7 @@
 //! another, measured square to the pull. Call a line *doubled* that enters
 //! twice. The body releases, at the band, where every doubled line is
 //! within ε of one that is not. It is no question of the angle that a face
-//! leans by, which is [`crate::least_draft`]'s.
+//! leans by, which is [`crate::least_draft()`]'s.
 //!
 //! The lean sorts the faces and position decides: a level slot in a box
 //! has no normal that the box lacks. A body where neither argument below
@@ -54,11 +54,14 @@
 //!   the edge of `K`. The points of `K` one distance in from its edge are
 //!   the edge of a convex set, so as for a ring this covers no more than
 //!   `2πρ·d` of the disc. An edge is out of `K_d` where along some
-//!   direction it goes no farther than `d` into the range of `K`.
-//!   So a boss parts from the step round it, whatever its outline, as long
-//!   as that is convex. The other shadow's edges are its face's edges'
-//!   shadows where the face leans one way only, and only such a face is
-//!   read so.
+//!   direction it goes no farther than `d` into the range of `K`, and an
+//!   arc of a circle also where `K` goes no farther than `d` past it along
+//!   each of the arc's own ways out ([`Scene::arcs_depth`]). So a boss parts
+//!   from the step round it where its outline is convex and all of straight
+//!   sides and arcs of circles. The other shadow's edges are its face's
+//!   edges' shadows where the face leans one way only. One that leans the
+//!   other way within ε too turns over no farther than that past them
+//!   ([`past_edges`]), and that much is added to `d`. No other is read so.
 //!
 //! **A near upright face** has a shadow no wider than its run `w` that way,
 //! from above, and it covers no more than `2πρ·w` of the disc:
@@ -96,12 +99,17 @@
 //! Every face within ε is taken as near upright, and where they are
 //! together too much, only those that are a small share of ε each.
 //!
-//! Two shadows that none of the three parts are left undecided. Neither is
-//! convex then, or one is of a round face that turns over: a boss in the
-//! shape of an L in a hole of that shape.
-//! *Not yet:* that, and a torus that leans by more than ε, though a line
-//! along its axis enters it once
-//! (`work/newverbs/a-body-releases-by-the-outline-of-its-shadows.md`).
+//! Two shadows that none of the three parts are left undecided.
+//! *Not yet* (`work/newverbs/a-body-releases-by-the-outline-of-its-shadows.md`):
+//!
+//! - neither is convex: a boss in the shape of an L in a hole of that shape;
+//! - the edge between them is no side and no arc of a circle: an ellipse's or
+//!   a spline's;
+//! - one is of a round face that leans by more than ε beside the hollow side
+//!   of an arc: the wall of a round hole pulled askew, and the face that the
+//!   hole opens;
+//! - a torus that leans by more than ε, though a line along its axis enters
+//!   it once.
 //!
 //! # What refutes it
 //!
@@ -150,9 +158,10 @@ use std::cell::OnceCell;
 use std::collections::BTreeMap;
 
 use bvh::{Aabb, Bvh};
-use geom::cover::{BoxAxes, Cover, Site, padded_box};
-use geom::{Curve3, Line};
+use geom::cover::{BoxAxes, Cover, ParamWindow, Site, padded_box};
+use geom::{Conic as _, Curve3, Line};
 use geom_brep::curve_face::line_quadric::line_torus_roots;
+use geom_brep::quartic::quadratic_roots;
 use geom_brep::roots::Roots;
 use geom_core::k_stats::{CandidateRead, SearchSite, decide, read_candidate};
 use geom_core::{
@@ -160,12 +169,14 @@ use geom_core::{
 };
 
 use crate::body::Body;
-use crate::cover::{edge_cover, face_cover, face_nearest, placement_in_face};
+use crate::cover::{
+    boundary_cover, boundary_nearest_by, edge_cover, face_cover, placement_in_face,
+};
 use crate::entity::{EdgeKey, FaceKey};
 use crate::geometry::SurfaceKey;
 use crate::lean::{
-    Below, FaceLean, LeanRun, LeanUnread, Shape, Spot, claimed, direction, face_lean, off_axis,
-    quotient,
+    Below, FaceLean, LeanRun, LeanUnread, Shape, Spot, Square, claimed, face_lean, greatest,
+    off_axis, quotient,
 };
 use crate::props::CertifiedPolicy;
 
@@ -188,10 +199,6 @@ const PLACES: u32 = 8;
 // work-bound: construction — which directions are proposed: with fewer, more is left undecided
 const PARTINGS: usize = 64;
 
-/// How many pairs of edges of two shadows are read for where they cross.
-// work-bound: construction — where a line is sought: with fewer, more is left undecided
-const PAIRS: usize = 4096;
-
 /// How many crossings lines are tried beside, shared out among the faces
 /// that lines leave by.
 // work-bound: construction — where a line is sought: with fewer, more is left undecided
@@ -201,10 +208,10 @@ const CROSSINGS: usize = 4096;
 // work-bound: construction — where a line is sought: with fewer, more is left undecided
 const CROSSINGS_EACH: usize = 8;
 
-/// How many chords a curved edge's shadow is read as where a crossing is
-/// sought.
-// work-bound: construction — where a line is sought: another number finds another line, or none, and each is its own proof
-const CHORDS: u32 = 4;
+/// How many pieces a curved edge is cut into: chords, where a crossing is
+/// sought, and arcs of a circle, each no more than a quarter of it.
+// work-bound: construction — where a line is sought, and how finely an arc is read: each is its own proof
+const PIECES: u32 = 4;
 
 /// The search for the shadows that may overlap a face's.
 const SHADOWS: SearchSite = SearchSite::new(
@@ -251,7 +258,8 @@ pub struct Undercut<T: Real> {
     pub from: Point3<T>,
     /// The face it enters again by, the next that it meets.
     pub enters: FaceKey,
-    /// Where it enters again.
+    /// Where it enters again: on a torus to within the band
+    /// ([`line_torus_roots`]), and exactly on any other surface.
     pub to: Point3<T>,
     /// How far apart the two are: the air between.
     pub gap: T,
@@ -294,8 +302,8 @@ pub enum Unproven {
         /// The face.
         face: FaceKey,
     },
-    /// The faces that lean that way within ε are too many to pass
-    /// together.
+    /// What leans that way within ε, and what overlaps by no more, are too
+    /// much to pass together.
     Together,
 }
 
@@ -316,7 +324,7 @@ impl core::fmt::Display for Unproven {
                 "a face may lean that way within the tolerance, and how far that carries is not bounded",
             ),
             Self::Together => f.write_str(
-                "the faces that lean that way within the tolerance add up to more than it",
+                "what leans that way or overlaps within the tolerance adds up to more than it",
             ),
         }
     }
@@ -333,6 +341,10 @@ struct Leaning<'b, T: Real> {
     lean: Result<FaceLean<T>, LeanUnread>,
     /// How lines cross what leans one way on it.
     crossed: Crossed,
+    /// How far past the shadows of its edges the shadow can go of what leans
+    /// one way on it: `None` where it leans both ways, by more than ε or not
+    /// known.
+    past_edges: Option<T>,
     body: &'b Body<T>,
 }
 
@@ -411,21 +423,52 @@ fn leanings<T: crate::props::AtRestPolicy>(
                 }
                 None => Crossed::More,
             };
+            let outward = if sense.same_sense() {
+                T::one()
+            } else {
+                -T::one()
+            };
+            let lean = face_lean(body, face, pull, band);
+            let past_edges = (shape.as_ref()).zip(lean.as_ref().ok()).and_then(|read| {
+                let steepest = |e| greatest(body, view, read.0, e * outward, band);
+                past_edges(read, pull.get(), steepest, band)
+            });
             Leaning {
                 face,
                 surface,
-                outward: if sense.same_sense() {
-                    T::one()
-                } else {
-                    -T::one()
-                },
+                outward,
                 shape,
-                lean: face_lean(body, face, pull, band),
+                lean,
                 crossed,
+                past_edges,
                 body,
             }
         })
         .collect()
+}
+
+/// **How far past the shadows of a face's edges the shadow goes of what
+/// leans one way on it.** That ends at an edge, or where the face turns over
+/// to lean the other way. From there a steepest line runs on over what leans
+/// the other way, and goes no farther aside than the run that way before it
+/// comes to an edge: it ends on the face only where the normal is along the
+/// pull, and `steepest`, the greatest sine that way, keeps clear of one.
+fn past_edges<T: geom_brep::ScalarLanes>(
+    (shape, lean): (&Shape<T>, &FaceLean<T>),
+    pull: Vec3<T>,
+    steepest: impl Fn(Vec3<T>) -> T,
+    band: Band,
+) -> Option<T> {
+    if matches!(shape, Shape::Flat { .. }) {
+        return Some(T::zero());
+    }
+    [(lean.with, pull), (lean.against, -pull)]
+        .into_iter()
+        .filter(|(run, e)| {
+            within(run.above, band) && (T::from_f64(0.5) - steepest(*e)).structure_positive()
+        })
+        .map(|(run, _)| run.above)
+        .reduce(T::min)
 }
 
 /// **A reading that shows something of one line, or nothing**: its
@@ -522,27 +565,33 @@ fn proven_with<T: CertifiedPolicy + CertifiedBounds>(
             }
             scene.make_ready([i, j]);
             let both = read_candidate(SHADOWS, [i, j], || {
-                let both = scene.overlap(i, j, (share, true));
+                let both = scene.overlap(i, j, Parting::Every(share));
                 let clear = both.is_some_and(|both| within(reach + both, band));
                 let read = if clear {
                     CandidateRead::Clear
                 } else {
                     CandidateRead::Unread
                 };
-                (read, both.filter(|_| clear))
+                (read, both)
             });
-            let Some(both) = both else {
-                let loose = [i, j].into_iter().find(|&k| !past(runs[k].below, band));
-                return Err(match loose {
-                    Some(k) => Unproven::Unsettled {
-                        face: faces[k].face,
-                    },
-                    None => Unproven::Several {
-                        faces: [faces[j].face, faces[i].face],
-                    },
-                });
-            };
-            reach = reach + both;
+            let small = |k: usize| within(runs[k].above, band);
+            match both {
+                Some(both) if within(reach + both, band) => reach = reach + both,
+                // It is not these two that take the most of it.
+                Some(both) if within(both, band) => return Err(Unproven::Together),
+                _ if small(i) || small(j) => return Err(Unproven::Together),
+                _ => {
+                    let loose = [i, j].into_iter().find(|&k| !past(runs[k].below, band));
+                    return Err(match loose {
+                        Some(k) => Unproven::Unsettled {
+                            face: faces[k].face,
+                        },
+                        None => Unproven::Several {
+                            faces: [faces[j].face, faces[i].face],
+                        },
+                    });
+                }
+            }
         }
     }
     match decide(ReleaseRead::Overhang, Margin::of(reach), band) {
@@ -561,8 +610,8 @@ enum Sought {
 }
 
 /// **A line that leaves the body and enters it again**, sought in one of the
-/// places that the module docs name ("What refutes it"), either way along the pull, so that the answer does
-/// not turn on which is asked.
+/// places that the module docs name ("What refutes it"), either way along the
+/// pull, so that the answer does not turn on which is asked.
 // bounds: at-rest — 2026-12-26, as `proven`
 fn undercut<T: CertifiedPolicy + CertifiedBounds>(
     body: &Body<T>,
@@ -612,6 +661,23 @@ fn undercut<T: CertifiedPolicy + CertifiedBounds>(
     .then_some(found)
 }
 
+/// How two shadows are parted, and the bound that no better is sought for.
+#[derive(Clone, Copy)]
+enum Parting<T> {
+    /// By the strips along the scene's axes and square to the edges that the
+    /// two share.
+    Strips(T),
+    /// By every strip, ring and rim.
+    Every(T),
+}
+
+/// A direction square to the pull, and how far something goes along it.
+type Range<T> = (Vec3<T>, (T, T));
+
+/// The middle of a face's cover, and how far the face goes from there along
+/// the scene's two ways and then along each of its own.
+type Ranges<T> = (Point3<T>, Vec<Range<T>>);
+
 /// The faces, with what a line is read against, made where it is asked for.
 struct Scene<'a, T: Real> {
     faces: &'a [Leaning<'a, T>],
@@ -619,6 +685,11 @@ struct Scene<'a, T: Real> {
     covers: Vec<OnceCell<Option<Cover<T>>>>,
     inside: Vec<OnceCell<Option<Below<'a, T>>>>,
     outlines: Vec<OnceCell<Outline<T>>>,
+    ranges: Vec<OnceCell<Option<Ranges<T>>>>,
+    /// Each plane face's boundary.
+    boundaries: Vec<OnceCell<Option<Cover<T>>>>,
+    /// The boxes of the chords of each face's edges, and their tree.
+    chords: Vec<OnceCell<(Vec<Aabb>, Bvh)>>,
     /// The pull, and two directions square to it and to each other.
     axes: BoxAxes<T>,
     /// The faces' boxes in those axes, `x` along the pull.
@@ -629,22 +700,34 @@ struct Scene<'a, T: Real> {
     tol: Tol,
 }
 
+/// A quarter of a circle or less, whose shadow is one of an ellipse's.
+struct Arc<T: Real> {
+    centre: Point3<T>,
+    /// The least that its shadow is from the centre's.
+    least: T,
+    /// The ways out to its two ends.
+    ends: [Square<T>; 2],
+}
+
 /// Where an edge of a face is.
-struct Rim<T: Real> {
+struct Bound<T: Real> {
     cover: Cover<T>,
     /// The cover's box in the scene's axes.
     boxed: Aabb,
-    /// From one end to the other.
-    along: Vec3<T>,
+    /// The way square to the line between its ends.
+    aside: Option<Vec3<T>>,
+    /// The pieces of an edge on a circle, with where each is.
+    arcs: Vec<(Arc<T>, Cover<T>)>,
 }
 
 /// A face's edges, for where its shadow's edges are.
 struct Outline<T: Real> {
-    /// Straight, or the chords of a curved one.
-    chords: Vec<[Point3<T>; 2]>,
+    /// Each edge where it is straight, or the chords of a curved one.
+    chords: Vec<(EdgeKey, [Point3<T>; 2])>,
     /// Its edges, or `None` where one of them could be anywhere.
-    rim: Option<Vec<Rim<T>>>,
-    /// Its edges' own directions, and its surface's axis.
+    bounds: Option<Vec<Bound<T>>>,
+    /// Directions square to the pull that it may be parted along: each
+    /// edge's, square to the edge, and its surface's axis and square to that.
     ways: Vec<(Option<EdgeKey>, Vec3<T>)>,
     /// The middles that something of it is round about.
     middles: Vec<Point3<T>>,
@@ -659,6 +742,9 @@ impl<'a, T: CertifiedPolicy + CertifiedBounds> Scene<'a, T> {
             covers: faces.iter().map(|_| OnceCell::new()).collect(),
             inside: faces.iter().map(|_| OnceCell::new()).collect(),
             outlines: faces.iter().map(|_| OnceCell::new()).collect(),
+            ranges: faces.iter().map(|_| OnceCell::new()).collect(),
+            boundaries: faces.iter().map(|_| OnceCell::new()).collect(),
+            chords: faces.iter().map(|_| OnceCell::new()).collect(),
             axes: BoxAxes::aimed(pull),
             boxes: OnceCell::new(),
             several: faces.first().is_some_and(|at| at.body.solids().count() > 1),
@@ -701,12 +787,21 @@ impl<'a, T: CertifiedPolicy + CertifiedBounds> Scene<'a, T> {
 
     /// The box of all that the lines through the shadow of `i` meet.
     fn column(&self, i: usize) -> Aabb {
-        let (boxes, _) = self.boxes();
-        Aabb {
-            min_x: f64::NEG_INFINITY,
-            max_x: f64::INFINITY,
-            ..boxes[i]
-        }
+        column(&self.boxes().0[i])
+    }
+
+    /// The boxes of the chords of the face's edges, and their tree.
+    fn chords(&self, i: usize) -> &(Vec<Aabb>, Bvh) {
+        self.chords[i].get_or_init(|| {
+            let boxed = |&(_, [a, b]): &(EdgeKey, [Point3<T>; 2])| {
+                Cover::segment(a, b).map_or_else(Aabb::poison, |cover| {
+                    padded_box(cover.box_in(&self.axes), self.band.escalate())
+                })
+            };
+            let boxes: Vec<Aabb> = self.outline(i).chords.iter().map(boxed).collect();
+            let tree = Bvh::build(&boxes);
+            (boxes, tree)
+        })
     }
 
     /// The faces whose shadows may meet that of `i` and that go farther than
@@ -724,14 +819,35 @@ impl<'a, T: CertifiedPolicy + CertifiedBounds> Scene<'a, T> {
 
     /// The faces that the line along the pull from `a` to `b` may meet.
     fn on_line(&self, a: Point3<T>, b: Point3<T>) -> Vec<usize> {
-        let (_, tree) = self.boxes();
+        self.boxes().1.searched(ON_A_LINE, &self.line_box(a, b))
+    }
+
+    /// The faces that the line from `a` along the pull may meet, or against
+    /// it where not `up`.
+    fn on_ray(&self, a: Point3<T>, up: bool) -> Vec<usize> {
+        let mut ray = self.line_box(a, a);
+        if up {
+            ray.max_x = f64::INFINITY;
+        } else {
+            ray.min_x = f64::NEG_INFINITY;
+        }
+        self.boxes().1.searched(ON_A_LINE, &ray)
+    }
+
+    /// Whether the face's box holds `x`: outside it `x` is off the face.
+    fn may_hold(&self, i: usize, x: Point3<T>) -> bool {
+        self.boxes().0[i].overlaps(&self.line_box(x, x))
+    }
+
+    /// The box of the line from `a` to `b`, as the faces' boxes stand.
+    fn line_box(&self, a: Point3<T>, b: Point3<T>) -> Aabb {
         let rows = self.axes.rows();
         let [a, b] = [a, b].map(|x| {
             let x = x - Point3::origin();
             Point3::new(x.dot(rows[0]), x.dot(rows[1]), x.dot(rows[2]))
         });
         let column = Aabb::from_points([a, b]).unwrap_or_else(Aabb::poison);
-        tree.searched(ON_A_LINE, &column.padded(self.band.escalate()))
+        column.padded(self.band.escalate())
     }
 
     /// The face's edges.
@@ -740,13 +856,17 @@ impl<'a, T: CertifiedPolicy + CertifiedBounds> Scene<'a, T> {
             let at = &self.faces[i];
             let mut outline = Outline {
                 chords: Vec::new(),
-                rim: Some(Vec::new()),
+                bounds: Some(Vec::new()),
                 ways: Vec::new(),
                 middles: Vec::new(),
             };
+            let pull = self.pull.get();
             match &at.shape {
                 Some(Shape::Ruled(ruled)) => {
-                    outline.ways.push((None, ruled.axis));
+                    let ways = Square::of(pull, ruled.axis).map(|way| [way.aside(), way.along()]);
+                    outline
+                        .ways
+                        .extend(ways.into_iter().flatten().map(|way| (None, way)));
                     outline.middles.push(ruled.base);
                 }
                 Some(Shape::Sphere { centre, .. }) => outline.middles.push(*centre),
@@ -754,78 +874,136 @@ impl<'a, T: CertifiedPolicy + CertifiedBounds> Scene<'a, T> {
             }
             for edge in at.body.proven_face(at.face).edge_set() {
                 let Some(curve) = at.body.proven_edge(edge).certified() else {
-                    outline.rim = None;
+                    outline.bounds = None;
                     continue;
                 };
                 let (t0, t1) = curve.params();
                 let carrier = curve.carrier();
                 let pieces = match carrier {
                     Curve3::Line(_) => 1,
-                    _ => CHORDS,
+                    _ => PIECES,
                 };
-                if let Curve3::Circle(_) = carrier {
+                let mut arcs = Vec::new();
+                if let Curve3::Circle(circle) = carrier {
                     // Half way between two points half a turn apart.
-                    let [a, b] = [t0, t0 + T::pi()].map(|t| carrier.eval(t));
-                    outline.middles.push(a.mid(b));
+                    let centre = carrier.eval(t0).mid(carrier.eval(t0 + T::pi()));
+                    outline.middles.push(centre);
+                    let least = circle.semi_axes().0 * circle.axis().dot(pull).abs();
+                    arcs.extend((0..pieces).filter_map(|k| {
+                        let [a, b] = [k, k + 1].map(|k| T::station(t0, t1, k, pieces));
+                        let out = |t| Square::of(pull, carrier.eval(t) - centre);
+                        let ends = [out(a)?, out(b)?];
+                        // Where a piece of an edge is bounds how far its
+                        // shadow goes, and a looser cover parts less.
+                        let cover = carrier.cover_over(ParamWindow::new(a, b)).ok()?;
+                        let arc = Arc {
+                            centre,
+                            least,
+                            ends,
+                        };
+                        Some((arc, cover))
+                    }));
+                    if arcs.len() < pieces as usize {
+                        arcs.clear();
+                    }
                 }
                 let station = |k| carrier.eval(T::station(t0, t1, k, pieces));
                 let ends = [station(0), station(pieces)];
-                outline.ways.push((Some(edge), ends[1] - ends[0]));
+                let aside = Square::of(pull, ends[1] - ends[0]).map(Square::aside);
+                outline.ways.extend(aside.map(|way| (Some(edge), way)));
                 // cover-reader: refuses — an edge's cover bounds how far its
                 // shadow goes, and a looser one parts less.
-                outline.rim = (outline.rim.take())
+                outline.bounds = (outline.bounds.take())
                     .zip(edge_cover(at.body, edge).ok())
-                    .map(|(mut rim, cover)| {
+                    .map(|(mut bounds, cover)| {
                         let boxed = padded_box(cover.box_in(&self.axes), self.band.escalate());
-                        rim.push(Rim {
+                        bounds.push(Bound {
                             cover,
                             boxed,
-                            along: ends[1] - ends[0],
+                            aside,
+                            arcs,
                         });
-                        rim
+                        bounds
                     });
                 outline
                     .chords
-                    .extend((0..pieces).map(|k| [station(k), station(k + 1)]));
+                    .extend((0..pieces).map(|k| (edge, [station(k), station(k + 1)])));
             }
             outline
         })
     }
 
+    /// `None` where the face has no cover.
+    fn ranges(&self, i: usize) -> Option<&Ranges<T>> {
+        let read = || {
+            let cover = self.cover(i)?;
+            let from = cover.ball().0;
+            let [_, across, over] = self.axes.rows();
+            let own = self.outline(i).ways.iter().take(PARTINGS);
+            let ways = [across, over]
+                .into_iter()
+                .chain(own.map(|(_, way)| *way))
+                .map(|way| (way, cover.range_along(from, way)));
+            Some((from, ways.collect()))
+        };
+        self.ranges[i].get_or_init(read).as_ref()
+    }
+
+    /// How near `site` the face comes, from below ([`face_nearest`]).
+    ///
+    /// [`face_nearest`]: crate::cover::face_nearest
+    fn nearest(&self, i: usize, cover: &Cover<T>, site: &Site<T>) -> T {
+        let at = &self.faces[i];
+        let boundary = || {
+            self.boundaries[i]
+                // cover-reader: refuses — how near a face's edges come bounds
+                // how near it does, and a looser one says less.
+                .get_or_init(|| boundary_cover(at.body, at.body.proven_face(at.face)).ok())
+                .as_ref()
+        };
+        let near = cover.nearest_from(site);
+        // cover-reader: refuses — how near a face comes bounds how far it is
+        // parted and how much air there is, and a looser one says less.
+        boundary_nearest_by(at.body, at.face, site, self.band, boundary)
+            .map_or(near, |bound| near.max(bound))
+    }
+
     /// **How far from a line that is not in both a line in the shadows of
-    /// `i` and `j` can be**, from above, by the best strip or ring that
-    /// parts them (module docs, "What proves it"), or by the first that is
-    /// within `enough`. `None` where nothing bounds one of them. Only the
-    /// strips across the scene's axes and the edges that the two share are
-    /// tried where not `every` way is.
-    fn overlap(&self, i: usize, j: usize, (enough, every): (T, bool)) -> Option<T> {
-        let covers = [i, j].map(|k| self.cover(k));
-        let [Some(a), Some(b)] = covers else {
-            return None;
-        };
+    /// `i` and `j` can be**, from above, by the best that `parting` finds to
+    /// part them (module docs, "What proves it"). `None` where nothing bounds
+    /// one of them.
+    fn overlap(&self, i: usize, j: usize, parting: Parting<T>) -> Option<T> {
+        let [a, b] = [self.cover(i)?, self.cover(j)?];
         let two = T::from_f64(2.0);
-        let from = a.ball().0;
+        let [(from, own), (over, others)] = [self.ranges(i)?, self.ranges(j)?];
         let outlines = [self.outline(i), self.outline(j)];
-        let pull = self.pull.get();
-        let square = |way: &Vec3<T>| direction(pull.cross(*way));
-        let strip = |way: Vec3<T>| {
-            depth(a.range_along(from, way), b.range_along(from, way)) * two / T::pi()
+        let (enough, every) = match parting {
+            Parting::Strips(enough) => (enough, false),
+            Parting::Every(enough) => (enough, true),
         };
+        let strip = |way: Vec3<T>| {
+            let [a, b] = [a, b].map(|cover| cover.range_along(*from, way));
+            depth(a, b) * two / T::pi()
+        };
+        // Along the scene's ways each face has been read once for all.
+        let scenes = own.iter().zip(others).take(2).map(|((way, a), (_, b))| {
+            let (off, (lo, hi)) = ((*over - *from).dot(*way), *b);
+            depth(*a, (lo + off, hi + off)) * two / T::pi()
+        });
         // An edge the two share parts them first, where one does.
         let shared = outlines[0].ways.iter().filter(|(edge, _)| {
             edge.is_some() && outlines[1].ways.iter().any(|(other, _)| other == edge)
         });
-        let [_, across, aside] = self.axes.rows();
-        let first = [across, aside]
-            .into_iter()
-            .chain(shared.filter_map(|(_, way)| square(way)))
-            .map(strip);
+        let first = scenes.chain(shared.map(|(_, way)| strip(*way)));
         let own = outlines
             .into_iter()
             .flat_map(|o| o.ways.iter().take(PARTINGS))
-            .filter_map(|(_, way)| square(way))
-            .map(strip);
-        let middles = outlines
+            .map(|(_, way)| strip(*way));
+        // The middle that parts two is one of each, where any does, and a
+        // face with few is through with them soonest.
+        let mut fewest_first = outlines;
+        fewest_first.sort_by_key(|o| o.middles.len());
+        let middles = fewest_first
             .into_iter()
             .flat_map(|o| o.middles.iter().take(PARTINGS));
         let rings = middles.map(|&middle| {
@@ -834,11 +1012,7 @@ impl<'a, T: CertifiedPolicy + CertifiedBounds> Scene<'a, T> {
                 dir: self.pull,
             });
             let range = |k: usize, cover: &Cover<T>| {
-                let at = &self.faces[k];
-                // cover-reader: refuses — how near the middle a face comes
-                // bounds how far it is parted, and a looser one parts less.
-                let near = face_nearest(at.body, at.face, cover, &line, self.band);
-                (near, cover.farthest_from(&line))
+                (self.nearest(k, cover, &line), cover.farthest_from(&line))
             };
             depth(range(i, a), range(j, b)) * two
         });
@@ -864,39 +1038,30 @@ impl<'a, T: CertifiedPolicy + CertifiedBounds> Scene<'a, T> {
     /// not shown to stay out of the middle, or comes farther in than ε.
     fn rim_depth(&self, i: usize, j: usize, enough: T) -> Option<T> {
         let at = &self.faces[i];
-        let lean = at.lean.as_ref().ok()?;
-        let one_way = [lean.with, lean.against]
-            .iter()
-            .any(|run| run.above.point_value() == Some(0.0));
-        let flat = matches!(at.shape, Some(Shape::Flat { .. }));
-        if !flat && !one_way {
-            return None;
-        }
+        let past_edges = at.past_edges?;
         let hull = self.cover(j)?;
-        let from = hull.ball().0;
+        let (from, ways) = self.ranges(j)?;
         let pull = self.pull.get();
-        let [_, across, over] = self.axes.rows();
-        let sides = self.outline(j).ways.iter().take(PARTINGS);
-        let ways: Vec<(Vec3<T>, (T, T))> = [across, over]
-            .into_iter()
-            .chain(sides.filter_map(|(_, way)| direction(pull.cross(*way))))
-            .map(|way| (way, hull.range_along(from, way)))
-            .collect();
         let mut most = T::zero();
         let column = self.column(j);
-        for edge in self.outline(i).rim.as_ref()? {
+        for edge in self.outline(i).bounds.as_ref()? {
             // Apart along one of the axes, it comes in by nothing.
             if !edge.boxed.overlaps(&column) {
                 continue;
             }
             let mut least = None::<T>;
-            let own =
-                || direction(pull.cross(edge.along)).map(|way| (way, hull.range_along(from, way)));
+            let own = || edge.aside.map(|way| (way, hull.range_along(*from, way)));
             let ways = ways.iter().copied().map(Some);
-            for (way, (low, high)) in ways.chain(core::iter::once_with(own)).flatten() {
-                // Not by how wide the edge is, which is not at all.
-                let (lo, hi) = edge.cover.range_along(from, way);
-                let over = (hi - low).min(high - lo).max(T::zero());
+            let along =
+                ways.chain(core::iter::once_with(own))
+                    .flatten()
+                    .map(|(way, (low, high))| {
+                        // Not by how wide the edge is, which is not at all.
+                        let (lo, hi) = edge.cover.range_along(*from, way);
+                        (hi - low).min(high - lo).max(T::zero())
+                    });
+            let round = core::iter::once_with(|| self.arcs_depth(&edge.arcs, j, enough));
+            for over in along.chain(round.flatten()) {
                 if !is_finite_length(over) {
                     continue;
                 }
@@ -909,6 +1074,10 @@ impl<'a, T: CertifiedPolicy + CertifiedBounds> Scene<'a, T> {
             if !within(most, self.band) {
                 return None;
             }
+        }
+        let most = most + past_edges;
+        if !within(most, self.band) {
+            return None;
         }
         // A point farther in than that, which the shadow leaves out.
         let shape = at.shape.as_ref()?;
@@ -931,6 +1100,70 @@ impl<'a, T: CertifiedPolicy + CertifiedBounds> Scene<'a, T> {
         out.then_some(most)
     }
 
+    /// **How far into the hull of `j`'s shadow the arcs of a circle come,
+    /// each point of them square to its own arc**, from above: how far past
+    /// the arc the hull goes that way. `None` where that is more than ε, or
+    /// there is no arc.
+    ///
+    /// With `c` the centre, a point of an arc is at least `r` from `c` along
+    /// its own way out `n`, so it is in by no more than the most of
+    /// `(y − c)·n − r` over the points `y` that span the hull. Of a `y` within
+    /// `r + d` of `c` that is no more than `d`. Of one off to a side of the
+    /// wedge of the arc's ways out it is greatest at an end of them, since
+    /// `(y − c)·n` turns with `n` as a cosine that has its greatest outside
+    /// the wedge; and one that is `s` into the wedge is no more than `s` from
+    /// one off to its side.
+    fn arcs_depth(&self, arcs: &[(Arc<T>, Cover<T>)], j: usize, enough: T) -> Option<T> {
+        let hull = self.cover(j)?;
+        let edges = match &self.faces[j].shape {
+            Some(Shape::Flat { .. }) => self.outline(j).bounds.as_deref(),
+            _ => None,
+        };
+        // A plane's shadow is in the hull of its edges' shadows.
+        let spans: Vec<&Cover<T>> = edges.map_or_else(
+            || vec![hull],
+            |edges| {
+                let pieces = edges.iter().flat_map(|edge| {
+                    let whole = edge.arcs.is_empty().then_some(&edge.cover);
+                    whole
+                        .into_iter()
+                        .chain(edge.arcs.iter().map(|(_, cover)| cover))
+                });
+                pieces.collect()
+            },
+        );
+        let mut most = None::<T>;
+        for (arc, _) in arcs {
+            let past_it = |y: &Cover<T>, way: Vec3<T>| y.range_along(arc.centre, way).1;
+            let [a, b] = arc.ends;
+            let ended = |y: &Cover<T>| past_it(y, a.along()).max(past_it(y, b.along())) - arc.least;
+            if !within(ended(hull), self.band) {
+                return None;
+            }
+            // From each end into the wedge.
+            let turn = a.aside().dot(b.along());
+            quotient(T::one(), turn.abs())?;
+            let sign = turn.select_le_zero(-T::one(), T::one());
+            let into = [a.aside() * sign, b.aside() * -sign];
+            let line = Site::Line(Line {
+                origin: arc.centre,
+                dir: self.pull,
+            });
+            for y in &spans {
+                let mut over = y.farthest_from(&line) - arc.least;
+                if !(enough - over).structure_positive() {
+                    let inside = past_it(y, into[0]).min(past_it(y, into[1]));
+                    over = over.min(ended(y) + inside.max(T::zero()));
+                }
+                if !within(over, self.band) {
+                    return None;
+                }
+                most = Some(most.map_or(over, |most| most.max(over)).max(T::zero()));
+            }
+        }
+        most
+    }
+
     /// The face's cover; `None` where it has none.
     fn cover(&self, i: usize) -> Option<&Cover<T>> {
         let at = &self.faces[i];
@@ -945,20 +1178,27 @@ impl<'a, T: CertifiedPolicy + CertifiedBounds> Scene<'a, T> {
     /// solid comes, from below: the nearest face. `None` where one solid is
     /// all there is.
     fn air_about(&self, x: Point3<T>) -> Option<T> {
-        let near = |i: usize| {
+        let site = Site::Point(x);
+        let nearer = |least: Option<T>, i: usize| {
             let at = &self.faces[i];
-            self.cover(i).map_or(T::zero(), |cover| {
-                // cover-reader: refuses — how near a face comes bounds the
-                // air, and a looser one leaves less of it.
-                let near = face_nearest(at.body, at.face, cover, &Site::Point(x), self.band);
-                // Nor nearer than its whole surface.
-                let under = at.shape.as_ref().and_then(|shape| shape.under(x));
-                let off = under.map_or(T::zero(), |spot| claimed((spot.at - x).norm()));
-                claimed(near).max(off)
-            })
+            let Some(cover) = self.cover(i) else {
+                return Some(T::zero());
+            };
+            // How near a face comes bounds the air, and a looser cover leaves
+            // less of it.
+            let rough = claimed(cover.nearest_from(&site));
+            if least.is_some_and(|least| (rough - least).structure_positive()) {
+                return least;
+            }
+            // Nor nearer than its whole surface.
+            let under = at.shape.as_ref().and_then(|shape| shape.under(x));
+            let off = under.map_or(T::zero(), |spot| claimed((spot.at - x).norm()));
+            let near = claimed(self.nearest(i, cover, &site)).max(off);
+            Some(least.map_or(near, |least| least.min(near)))
         };
-        let several = self.several.then(|| (0..self.faces.len()).map(near));
-        several.and_then(|near| near.reduce(T::min))
+        self.several
+            .then(|| (0..self.faces.len()).fold(None, nearer))
+            .flatten()
     }
 
     /// The reader of points inside the face; `None` where nothing reads it.
@@ -971,6 +1211,16 @@ impl<'a, T: CertifiedPolicy + CertifiedBounds> Scene<'a, T> {
                 Some(Below::new(at.body, view, shape, self.cover(i)?, self.band))
             })
             .as_ref()
+    }
+}
+
+/// The box of all that lines along the pull through `boxed` meet, in the
+/// scene's axes.
+fn column(boxed: &Aabb) -> Aabb {
+    Aabb {
+        min_x: f64::NEG_INFINITY,
+        max_x: f64::INFINITY,
+        ..*boxed
     }
 }
 
@@ -1038,7 +1288,7 @@ impl<T: CertifiedPolicy + CertifiedBounds> Search<'_, '_, T> {
         let half = T::from_f64(0.5);
         let shape = self.scene.faces[from].shape.as_ref()?;
         let foot = shape.under(x)?;
-        let into = direction(self.outward(from, &foot).cross(along))?;
+        let into = Square::of(self.outward(from, &foot), along)?.aside();
         // The air is between the two where the face lines leave by goes
         // off on the outer side of the other.
         let over = self.scene.faces[to].shape.as_ref()?.under(x)?;
@@ -1140,7 +1390,7 @@ impl<T: CertifiedPolicy + CertifiedBounds> Search<'_, '_, T> {
             }
             scene.make_ready([from, to]);
             read_candidate(SHADOWS, [from, to], || {
-                let both = scene.overlap(from, to, (enough, false));
+                let both = scene.overlap(from, to, Parting::Strips(enough));
                 let clear = both.is_some_and(|both| within(both, scene.band));
                 let read = if clear {
                     CandidateRead::Clear
@@ -1163,14 +1413,8 @@ impl<T: CertifiedPolicy + CertifiedBounds> Search<'_, '_, T> {
         {
             return None;
         }
-        // Along the line as far as anything over the face goes.
-        let far = over
-            .iter()
-            .filter_map(|&to| self.scene.cover(to))
-            .map(|cover| cover.range_along(start, self.pull.get()).1)
-            .reduce(T::max)?;
-        let on = self.scene.on_line(start, start + self.pull.get() * far);
-        let on: Vec<usize> = on.into_iter().filter(|to| over.contains(to)).collect();
+        let mut on = self.scene.on_ray(start, self.up);
+        on.retain(|to| over.contains(to));
         if on.is_empty() {
             return None;
         }
@@ -1187,8 +1431,16 @@ impl<T: CertifiedPolicy + CertifiedBounds> Search<'_, '_, T> {
         let pull = self.pull.get();
         let shape = self.scene.faces[from].shape.as_ref()?;
         let [own, other] = [from, to].map(|i| &self.scene.outline(i).chords);
-        let pairs = own.iter().flat_map(|a| other.iter().map(move |b| (a, b)));
-        pairs.take(PAIRS).find_map(|(&[a, a1], &[b, b1])| {
+        let [(boxes, _), (_, tree)] = [from, to].map(|i| self.scene.chords(i));
+        let mut pairs = own.iter().zip(boxes).flat_map(|(a, boxed)| {
+            let near = tree.searched(SHADOWS, &column(boxed));
+            near.into_iter().map(move |k| (a, &other[k]))
+        });
+        pairs.find_map(|(&(edge, [a, a1]), &(over, [b, b1]))| {
+            // Beside an edge of both the two are one fold.
+            if edge == over {
+                return None;
+            }
             let [u, v] = [a1 - a, b1 - b].map(|way| off_axis(pull, way));
             let turn = u.cross(v).dot(pull);
             // Two that run alike cross nowhere to say.
@@ -1202,7 +1454,7 @@ impl<T: CertifiedPolicy + CertifiedBounds> Search<'_, '_, T> {
             *left = left.checked_sub(1)?;
             let x = a + (a1 - a) * gone;
             let mut step = u.norm().min(v.norm()) * half;
-            let [u, v] = [direction(u)?, direction(v)?];
+            let [u, v] = [Square::of(pull, u)?.along(), Square::of(pull, v)?.along()];
             for _ in 0..HALVINGS {
                 step = step * half;
                 for way in [u + v, u - v, v - u, -(u + v)] {
@@ -1269,6 +1521,10 @@ impl<T: CertifiedPolicy + CertifiedBounds> Search<'_, '_, T> {
         gap: T,
     ) -> Option<Undercut<T>> {
         let (faces, band) = (self.scene.faces, self.scene.band);
+        // A line across a hollow goes far past the face before it lands.
+        if !self.scene.may_hold(from, start.at) || !self.scene.may_hold(to, end) {
+            return None;
+        }
         let landed = faces[to].shape.as_ref()?.under(end)?;
         // The root is the surface's, to well under ε.
         if !within((landed.at - end).norm(), band) {
@@ -1279,13 +1535,16 @@ impl<T: CertifiedPolicy + CertifiedBounds> Search<'_, '_, T> {
         if !entering.structure_positive() {
             return None;
         }
-        let (start, room) = self.scene.inside(from)?.site(start.at)?;
-        let (landed, beyond) = self.scene.inside(to)?.site(end)?;
         let half = gap * T::from_f64(0.5);
-        let crossed =
-            aside(&start, leaving, room.min(half)).min(aside(&landed, entering, beyond.min(half)));
-        if !past(gap.min(crossed), band) {
-            return None;
+        let mut crossed = gap;
+        // How near its edges the point is costs less to read than where in the
+        // face it is.
+        for (i, spot, sine) in [(from, start, leaving), (to, &landed, entering)] {
+            let face = self.scene.inside(i)?;
+            crossed = crossed.min(aside(spot, sine, face.clearance(spot.at).min(half)));
+            if !past(crossed, band) || !face.holds(spot.at) {
+                return None;
+            }
         }
         if !self.clear(start.at, gap, [from, to]) {
             return None;
@@ -1339,10 +1598,10 @@ impl<T: CertifiedPolicy + CertifiedBounds> Search<'_, '_, T> {
             let Some(roots) = roots(shape, start, self.pull, band) else {
                 return true;
             };
-            // A surface's crossing within K·ε of the start or the end that
-            // is on it is that one: it leans there by more than it can turn
-            // back in so little.
-            let on = |end: usize| faces[i].surface == faces[ends[end]].surface;
+            // A face's crossing within K·ε of the start or the end that is on
+            // it is that one: it leans there by more than it can turn back in
+            // so little.
+            let on = |end: usize| i == ends[end];
             let near = |x: T| (band.escalate_width().at::<T>() - x.abs()).structure_positive();
             let off = |root: T| {
                 let x = start + self.pull.get() * root;
@@ -1468,22 +1727,16 @@ fn roots<T: geom_brep::ScalarLanes>(
             if !a.abs().structure_positive() {
                 return None;
             }
-            let inside = b.powi(2) - T::from_f64(4.0) * a * c;
+            let b = b * half;
+            let inside = b.powi(2) - a * c;
             if (-inside).structure_positive() {
                 return Some(Vec::new());
             }
-            if !inside.structure_positive() {
-                return None;
-            }
-            let root = inside.sqrt();
-            // The two halves added where their signs agree, so that the
-            // lesser root is not a difference.
-            Some(if b.abs().structure_positive() {
-                let sum = -(b + b.select_le_zero(-root, root)) * half;
-                vec![sum / a, c / sum]
-            } else {
-                vec![(-b - root) * half / a, (root - b) * half / a]
-            })
+            // Its sign is enough here, as near a tangent as it can be read:
+            // `geom_brep`'s doors for a line and a quadric refuse one that is
+            // within the band of touching.
+            let crossed = inside.structure_positive();
+            crossed.then(|| quadratic_roots(a, b, c, inside).to_vec())
         }
     }
 }
@@ -1492,6 +1745,120 @@ fn roots<T: geom_brep::ScalarLanes>(
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+    use crate::lean::direction;
+
+    /// The prism under the outline, a tenth deep.
+    fn slab(outline: &[(f64, f64)]) -> crate::AtRestBody<f64> {
+        use crate::test_support::{FaceGeometry, describe_as_intersections, finished, prism_ops};
+        let tol = Tol::witness();
+        let mut body = Body::<f64>::new();
+        let at = Point3::new;
+        let deep = (-0.1, 0.0);
+        prism_ops(&mut body, outline, deep, at, FaceGeometry::Certified, tol);
+        describe_as_intersections(&mut body, tol);
+        finished("a slab", body, tol)
+    }
+
+    /// **A point in from the hull's edge by less than an edge comes in is no
+    /// proof that a face stands beside the hull**: the one face covers all of
+    /// the other but a bow along its side that is `0.4ε` deep, seen along the
+    /// pull, and hundreds of ε wide on the face.
+    #[test]
+    fn a_bow_left_out_does_not_part_two_faces() {
+        let (tol, sine) = (Tol::witness(), 0.001);
+        let band = Band::linear(tol).unwrap();
+        let bow = 0.4 * band.zero() / sine;
+        let sides = 13;
+        let mut bowed: Vec<(f64, f64)> = (0..=sides)
+            .map(|k| 2.0 * f64::from(k) / f64::from(sides) - 1.0)
+            .map(|x| (x, -bow * (1.0 - x * x)))
+            .collect();
+        bowed.extend([(1.0, 1.0), (-1.0, 1.0)]);
+        let square = slab(&[(-1.0, 0.0), (1.0, 0.0), (1.0, 1.0), (-1.0, 1.0)]);
+        let pull = UnitVec3::squared(Vec3::new(0.0, 1.0, sine));
+        let up = |at: &Leaning<'_, f64>| {
+            let spot = at.shape.as_ref()?.under(Point3::new(0.0, 0.5, 0.0))?;
+            Some(spot.normal.z * at.outward)
+        };
+        let is_top = |at: &Leaning<'_, f64>| up(at).is_some_and(|up| up > 0.5);
+        // Whichever corner a face's points are sought from first.
+        for _ in 0..bowed.len() {
+            bowed.rotate_left(1);
+            let bowed = slab(&bowed);
+            let faces = [&square, &bowed].map(|body| {
+                let mut faces = leanings(body, pull, band).into_iter();
+                faces.find(is_top).unwrap()
+            });
+            let scene = Scene::of(&faces, pull, (band, tol));
+            let depth = scene.rim_depth(0, 1, 0.0);
+            assert!(depth.is_none(), "{depth:?} of {bow}");
+        }
+    }
+
+    /// **How far a face turns over past its edges is added to how far they
+    /// come into the hull**, and the two are read together at ε.
+    #[test]
+    fn what_goes_past_the_edges_is_added_to_what_they_come_in() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let eps = band.zero();
+        let pull = UnitVec3::squared(Vec3::new(0.0, 0.0, 1.0));
+        let left = slab(&[(-1.0, 0.0), (0.4 * eps, 0.0), (0.4 * eps, 1.0), (-1.0, 1.0)]);
+        let right = slab(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]);
+        let read = |past: f64| {
+            let mut faces = [&left, &right].map(|body| {
+                let mut faces = leanings(body, pull, band).into_iter();
+                let is_top = |at: &Leaning<'_, f64>| {
+                    matches!(&at.shape, Some(Shape::Flat { normal, .. })
+                        if normal.z * at.outward > 0.5)
+                };
+                faces.find(is_top).unwrap()
+            });
+            faces[0].past_edges = Some(past * eps);
+            let scene = Scene::of(&faces, pull, (band, tol));
+            scene.rim_depth(0, 1, 0.0).map(|depth| depth / eps)
+        };
+        for past in [0.0, 0.3, 0.5] {
+            let depth = read(past).unwrap();
+            assert!((depth - 0.4 - past).abs() < 0.01, "{depth} with {past}");
+        }
+        assert_eq!(read(0.7), None);
+    }
+
+    /// **No point of a circle is nearer its middle, seen along the pull, than
+    /// an arc of it is said to be**, however the circle leans, and one of a
+    /// whole circle is as near.
+    #[test]
+    fn an_arc_seen_askew_is_as_near_its_middle_as_it_says() {
+        use crate::test_support::seamless_drum;
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let body = seamless_drum::<f64>(0.7, 1.0, tol);
+        for lean in [0.0, 0.1, 0.7, 1.4] {
+            let pull = UnitVec3::squared(Vec3::new(f64::sin(lean), 0.0, f64::cos(lean)));
+            let faces = leanings(&body, pull, band);
+            let scene = Scene::of(&faces, pull, (band, tol));
+            let mut read = 0;
+            for (i, at) in faces.iter().enumerate() {
+                let bounds = scene.outline(i).bounds.as_ref().unwrap();
+                let edges = body.proven_face(at.face).edge_set();
+                for (bound, edge) in bounds.iter().zip(edges) {
+                    let curve = body.proven_edge(edge).certified().unwrap();
+                    let (t0, t1) = curve.params();
+                    for (arc, _) in &bound.arcs {
+                        let nearest = (0..=1000)
+                            .map(|k| curve.carrier().eval(t0 + (t1 - t0) * f64::from(k) / 1e3))
+                            .map(|x| crate::lean::off_axis(pull.get(), x - arc.centre).norm())
+                            .fold(f64::INFINITY, f64::min);
+                        let apart = nearest - arc.least;
+                        assert!((-1e-12..1e-4).contains(&apart), "{apart} at {lean}");
+                        read += 1;
+                    }
+                }
+            }
+            assert!(read >= 8, "{read} at {lean}");
+        }
+    }
 
     /// **Every line within [`aside`] of one crosses the surface within the
     /// room it was given, and leans the same way there**: read on a plane, a
