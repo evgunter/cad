@@ -360,7 +360,7 @@ impl<T: ScalarLanes> Edge<T> {
                     return two;
                 }
                 let x = cap / least;
-                straight + (T::one() - straight) * (x * x)
+                straight + (T::one() - straight) * x.powi(2)
             }
         }
     }

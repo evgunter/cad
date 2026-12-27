@@ -909,10 +909,6 @@ fn nearly_upright<T: Lane>() {
     }
     for (over, says) in [(0.45, Says::Proven), (0.9, Says::Proven), (1.2, Says::Open)] {
         let name = format!("a collar {over} of ε over its rod");
-        if over == 0.9 && !T::turns_are_sharp() {
-            never_refuted(&name, &collar(over), Y);
-            continue;
-        }
         row(&name, &collar(over), Y, true, says);
     }
 
@@ -1821,10 +1817,9 @@ fn hollow_steps<T: Lane>() {
         ("a comb", sharp(&comb), 1),
         ("a spiral", sharp(&spiral), 1),
     ] {
-        // At the least ε intervals enclose the ends of an arc by more than a
-        // box may be wide by, and so with the places along many sides.
-        let few = outline.len() <= 12 && outline.iter().all(|at| at.2 == 0.0);
-        let sure = few || T::turns_are_sharp();
+        // At the least ε intervals enclose the ends of those arcs by more than
+        // a box may be wide by.
+        let sure = name != "a rounded L" || T::turns_are_sharp();
         on_both_sides::<T>(name, &outline, sure.then_some(turns));
     }
 
@@ -1860,7 +1855,7 @@ fn hollow_steps<T: Lane>() {
             let to: Bulged = outline.iter().map(aside).collect();
             let name = format!("{name} over its hole, off it by {by} of ε");
             let part = beside(hole(outline), post(&to));
-            if T::turns_are_sharp() {
+            if outline.len() < 12 || T::turns_are_sharp() {
                 as_drawn(&name, &part, Z, true, says);
             } else {
                 never_refuted(&name, &part, Z);
