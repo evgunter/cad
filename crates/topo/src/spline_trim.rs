@@ -1275,8 +1275,11 @@ pub enum CurvedSideWhy {
     Unlifted,
     /// The face has both singular points of a sphere or of a spindle sheet, and
     /// its boundary is one cycle with one corner at each, which either sense
-    /// bit bounds a region by; or a corner of it is not told from one of them.
+    /// bit bounds a region by.
     BothPoles,
+    /// The face has both singular points of a sphere or of a spindle sheet, and
+    /// one loop, a corner of which is not told from one of them.
+    PoleUntold,
     /// The chart or a loop's chain is not read ([`TrimChart::of`],
     /// [`TrimChart::chain_wound`]): the chart is decided closed in a channel
     /// it states no period for, or another (`Periods`); the outer loop lifts
@@ -1301,7 +1304,7 @@ impl CurvedSideWhy {
             Self::NotFound(gap) => End::NotYet(RefusedArm::Undecided(gap)),
             Self::NoOneRegion => End::Defect,
             Self::RanOut(_) => End::last_resort(geom_core::KERNEL_LIMIT_RECOURSE),
-            Self::Unlifted | Self::BothPoles | Self::Chain(_) => End::Text(
+            Self::Unlifted | Self::BothPoles | Self::PoleUntold | Self::Chain(_) => End::Text(
                 geom_core::NOT_YET_ENDING.into(),
                 Ok(geom_core::ladder::Refusal::Limit),
             ),
@@ -1338,8 +1341,14 @@ impl CurvedSideWhy {
                 ),
                 Self::BothPoles => write!(
                     f,
-                    "{SIDE} cannot be read: it reaches both poles of its surface, and its \
-                     boundary passes each just once or comes too near one to tell{}",
+                    "{SIDE} cannot be read: its boundary passes each pole of its surface just \
+                     once, so what is on either side of it is alike{}",
+                    ended()
+                ),
+                Self::PoleUntold => write!(
+                    f,
+                    "{SIDE} cannot be read: it reaches both poles of its surface, and a corner \
+                     of it is too near one to tell whether it is at it{}",
                     ended()
                 ),
                 Self::Chain(gap) => {
@@ -1432,7 +1441,7 @@ pub(crate) fn chart_side<T: Decide>(
         let on = surface.value_view();
         let chain = |lift: &Lift<T>| sheet.drawn(lift);
         let on = || side::revolved::Revolved(&on);
-        let poles = PolePasses::of(view, surface, band).filter(PolePasses::both);
+        let poles = PoleCorners::of(view, surface, band).filter(PoleCorners::both);
         return face_side(view, &sheet, on, chain, poles, band);
     };
     let sheet = TrimChart::of(surface, chart, band).map_err(ChartSideUnread::of_chain)?;
@@ -1441,16 +1450,16 @@ pub(crate) fn chart_side<T: Decide>(
     face_side(view, &sheet, || side::Net::of(&on), chain, None, band)
 }
 
-/// **How the surface cycles of a face pass the two singular points of its
-/// surface**, a sphere's or a spheroid's poles or a spindle sheet's apexes
-/// ([`at_poles`]).
+/// **The corners that a face has at the two singular points of its
+/// surface**, cycle by cycle: a sphere's or a spheroid's poles, or a spindle
+/// sheet's apexes ([`at_poles`]).
 ///
 /// An edge that the face lies on both sides of bounds nothing, so the cycles
 /// are read without it ([`crate::surface_boundary::surface_cycles`]): a seam
 /// from a pole to a hole joins the hole to an outline through that pole, and
 /// the one loop is two cycles. A singular point that only such edges reach is
 /// inside the face.
-pub(crate) struct PolePasses {
+pub(crate) struct PoleCorners {
     walks: Vec<SurfaceWalk>,
     /// How many corners the face has at each point where each cycle passes it.
     /// An edge that a pass turns through parts it into two.
@@ -1462,8 +1471,8 @@ pub(crate) struct PolePasses {
     told: bool,
 }
 
-impl PolePasses {
-    /// The passes of the face `view`; `None` on a surface that has not two
+impl PoleCorners {
+    /// The corners of the face `view`; `None` on a surface that has not two
     /// singular points, or where the face's boundary does not walk, which is
     /// tier 1's.
     pub(crate) fn of<T: Decide>(
@@ -1580,9 +1589,13 @@ pub(crate) fn at_poles<T: Decide>(
 ///   ([`one_outline`]).
 /// - `k = 2`: once round the face and twice round the rest. The reader refuses
 ///   it at any clear point that it finds off the face ([`side`]). That is
-///   evidence and no certificate: a face passes whose every remainder is too
-///   thin to hold one.
+///   evidence and no certificate: a lone loop passes whose every remainder is
+///   too thin to hold one.
 /// - `k > 2`: more than once round every point, and none is read.
+///
+/// The outlines are counted whatever `k` is. A hole that is a loop of its own
+/// runs the same way under either bit, so it counts as an outline under the
+/// wrong one however thin it is, and that is no agreement among points.
 ///
 /// # Errors
 ///
@@ -1592,7 +1605,7 @@ fn face_side<T: Decide, C: side::Chart<T::Value>>(
     sheet: &TrimChart<T>,
     on: impl Fn() -> C,
     chain: impl Fn(&Lift<T>) -> Result<WoundChain<C::Stretch>, SplineTrimGap>,
-    poles: Option<PolePasses>,
+    poles: Option<PoleCorners>,
     band: Band,
 ) -> Result<Sign, ChartSideUnread> {
     let body = view.body();
@@ -1603,28 +1616,37 @@ fn face_side<T: Decide, C: side::Chart<T::Value>>(
         let rows = TrimChart::edges(body, &lift, &wound.rows).map_err(ChartSideUnread::of_chain)?;
         Ok((wound, rows))
     };
-    match poles {
-        Some(poles) if !poles.told || poles.one_each() => {
-            Err(ChartSideUnread::Refused(CurvedSideWhy::BothPoles))
+    let whole = || {
+        let lifts = area.cycles().map(|(lp, _)| Lift::read(body, lp.key()));
+        lifts.map(read).collect::<Result<Vec<_>, _>>()
+    };
+    let refused = |why| Err(ChartSideUnread::Refused(why));
+    let chains = match poles {
+        // Not both poles: nothing turns by the face's bit at two of them.
+        None => return Ok(chains_side(sheet, on(), &whole()?, band)?.1),
+        Some(poles) if !poles.told && area.cycles().count() == 1 => {
+            return refused(CurvedSideWhy::PoleUntold);
         }
+        // `k = 1`, one cycle.
+        Some(poles) if poles.corners == [[1; 2]] => return refused(CurvedSideWhy::BothPoles),
+        // Any `k`, neither pole inside.
         Some(poles) if poles.inside == [false; 2] => {
             let walks = poles.walks.iter();
-            let cycles: Vec<_> = walks
+            walks
                 .map(|walk| read(Lift::read_surface_cycle(body, view.key(), walk)))
-                .collect::<Result<_, _>>()?;
-            let (strip, side) = chains_side(sheet, on(), &cycles, band)?;
-            let decks: Vec<_> = cycles.iter().map(|(wound, _)| wound.deck).collect();
-            let alone = |k: usize| loops_side(sheet, on(), &[as_loop(&cycles[k])], None, band);
-            one_outline(&decks, strip, side, alone).map_err(ChartSideUnread::Refused)?;
-            Ok(side)
+                .collect::<Result<_, _>>()?
         }
-        // The cycles alone do not close about a pole inside the face.
-        _ => {
-            let lifts = area.cycles().map(|(lp, _)| Lift::read(body, lp.key()));
-            let whole: Vec<_> = lifts.map(read).collect::<Result<_, _>>()?;
-            Ok(chains_side(sheet, on(), &whole, band)?.1)
-        }
+        // `k > 1`, a pole inside: the cycles alone do not close about it.
+        Some(_) => whole()?,
+    };
+    let (strip, side) = chains_side(sheet, on(), &chains, band)?;
+    // A lone chain is its own outline.
+    if chains.len() > 1 {
+        let decks: Vec<_> = chains.iter().map(|(wound, _)| wound.deck).collect();
+        let alone = |k: usize| loops_side(sheet, on(), &[as_loop(&chains[k])], None, band);
+        one_outline(&decks, strip, side, alone).map_err(ChartSideUnread::Refused)?;
     }
+    Ok(side)
 }
 
 /// A loop's chain, and the edges that its rows are.
@@ -1656,12 +1678,13 @@ fn chains_side<T: Decide, C: side::Chart<T::Value>>(
     Ok((strip, side))
 }
 
-/// **The cycles of a face have one outline** where no pole is inside it,
-/// their side read as `side`. Under the wrong bit ([`face_side`]) those that
-/// have one corner at each pole close on two pieces, each wound as a region
-/// is: a lune with a hole becomes the lune beside it and the disc in the hole,
-/// and a band between two rims, each through a pole, becomes two discs. So what
-/// is asked is how many outlines there are.
+/// **A face on both poles has one outline**, the side of its chains read as
+/// `side`: its surface cycles, or its whole loops where a pole is inside it.
+/// Under the wrong bit ([`face_side`]) cycles that have one corner at each pole
+/// close on two pieces, each wound as a region is: a lune with a hole becomes
+/// the lune beside it and the disc in the hole, and a band between two rims,
+/// each through a pole, becomes two discs. So what is asked is how many
+/// outlines there are.
 ///
 /// Without a `strip` one loop, read `alone`, runs as the outline and every
 /// other against it. With one, the two loops that wind it, one each way

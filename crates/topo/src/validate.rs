@@ -8699,13 +8699,13 @@ pub(crate) enum NoSide {
     /// loops bound a region on each side. The cover census reads its bits, and
     /// [`crate::one_region::torus_rest_finding`] a loop that runs a seam.
     ClosedBothWays,
-    /// The one surface cycle passes each of the two singular points of a
-    /// sphere, of a spheroid or of a spindle sheet once (a lune, a hemisphere
-    /// split at its poles): it is one closed curve through both, and neither
-    /// side of it holds one. A horn's two are the two ends of its chart, at one
-    /// cusp. A cycle that passes one of them again bounds more than two regions,
-    /// and encodes a side, as does a face that holds one inside it
-    /// ([`crate::spline_trim::PolePasses`]). A sphere's seam region is asked
+    /// The face has one surface cycle, with one corner at each of the two
+    /// singular points of a sphere, of a spheroid or of a spindle sheet (a lune,
+    /// a hemisphere split at its poles): it is one closed curve through both, and
+    /// neither side of it holds one. A horn's two are the two ends of its chart,
+    /// at one cusp. A cycle with a second corner at one of them encodes a side, as
+    /// does a face that holds one inside it
+    /// ([`crate::spline_trim::PoleCorners`]). A sphere's seam region is asked
     /// first, and the census reads the faces of it together.
     BothPoles,
 }
@@ -8727,7 +8727,7 @@ impl NoSide {
                 Some(Self::Whole)
             }
             (Surface::Sphere { .. } | Surface::Spheroid { .. } | Surface::Spindle { .. }, _) => {
-                crate::spline_trim::PolePasses::of(body.proven_face(face), surface, band)?
+                crate::spline_trim::PoleCorners::of(body.proven_face(face), surface, band)?
                     .one_each()
                     .then_some(Self::BothPoles)
             }

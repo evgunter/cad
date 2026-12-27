@@ -84,3 +84,14 @@ planar twin (`LoopTurnWhy::Thin`) says "make the loop wider where it is thin,
 or tighten the tolerance", and for this face that is the way through. The
 kinder sentence is true only once the search can tell "too thin" from
 "missed", which is what this row asks of it. Its words are then Ev's to agree.
+
+## A sphere's face rests on it as well (PR 11362, 2026-12-26)
+
+A ball's face with two corners at each pole, or two at one and the other inside
+it, reads the right way round at a point of its own under either sense bit. Only
+a clear point found **off** it refuses the wrong one (`k = 2` on `face_side`,
+`crates/topo/src/spline_trim.rs`). So there a point that the search misses
+passes a wrong bit, where everywhere else it refuses a sound face. The review
+measured it: such a face passes turned once all that it leaves of the sphere is
+under about 2 to 2.5 ε wide. No Boolean or import brought so thin a body to
+check 6.

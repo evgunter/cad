@@ -60,11 +60,11 @@ that this row names, so it was traced:
   decides. Likely, then, a joint at a pole of the egg was given a turn from
   the gap alone, and the loop so lifted bounds no region. That would be this
   row's missing turn, met as a wrong lift and not as a refusal. Not shown.
-- `chart_side`'s spline arm passes no `PolePasses` to `face_side`, so
+- `chart_side`'s spline arm passes no `PoleCorners` to `face_side`, so
   `one_outline` is never asked of a net whose loops pass two collapsed ends,
   though `singular_points` (`geom-brep/src/chart_singularity.rs`) does list a
   net's collapsed sides. The egg's seam has the face on both sides, so its two
-  ends are points inside the face, and `PolePasses` would leave the loop to be
+  ends are points inside the face, and `PoleCorners` would leave the loop to be
   read whole as it is now: passing it alone would not remove the refusal.
 
 Next step: print the egg's loop deck at each pole joint and `NotFound`'s

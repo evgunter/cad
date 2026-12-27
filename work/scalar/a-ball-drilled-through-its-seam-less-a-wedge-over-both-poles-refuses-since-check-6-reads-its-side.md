@@ -59,7 +59,7 @@ the side of a loop that passes both poles only where it passes each once
 An edge that a face has on both sides bounds no area. So the check counts the
 passes on the face's surface cycles (`crates/topo/src/surface_boundary.rs`), its
 loops with such edges left out, and a pole that only such an edge reaches is a
-point inside the face (`PolePasses`). What then tells the face's bit is on
+point inside the face (`PoleCorners`). What then tells the face's bit is on
 `face_side` (`crates/topo/src/spline_trim.rs`).
 
 ## Done when

@@ -597,6 +597,16 @@ fn first_both_ways(body: &Body<f64>) -> [Result<Sign, ChartSideUnread>; 2] {
     [read(body)[0], read(&turned.unwrap())[0]]
 }
 
+/// `body` with `face` turned and its images minted again, whatever tier 2 says
+/// of an edge that ends inside a face.
+fn turned(body: &Body<f64>, face: FaceKey) -> Body<f64> {
+    let mut out = body.clone();
+    let sense = out.get_face(face).unwrap().sense;
+    out.set_face_sense(face, !sense).unwrap();
+    crate::pcurves::mint_pcurves(&mut out, Tol::witness()).unwrap();
+    out
+}
+
 /// What check 6 takes `face`'s boundary for, where it encodes no side.
 fn encodes_none(body: &Body<f64>, face: FaceKey) -> Option<NoSide> {
     let view = body.face(face).unwrap();
@@ -996,9 +1006,11 @@ fn a_lune_with_an_edge_into_it_encodes_a_side() {
             .map(|face| encodes_none(&body, face));
         let said: Vec<_> = said.collect();
         assert_eq!(said, [None, Some(NoSide::BothPoles)], "{on:?}");
-        let [built, turned] = first_both_ways(&body);
-        assert_eq!(built, Ok(Sign::Positive), "{on:?}");
-        assert!(turned.is_err(), "{on:?}: {turned:?}");
+        assert_eq!(read(&body)[0], Ok(Sign::Positive), "{on:?}");
+        let turned = read(&turned(&body, faces(&body)[0]))[0];
+        let gap = super::super::super::SplineTrimGap::NoClosedLift;
+        let refused = Err(ChartSideUnread::Refused(CurvedSideWhy::Chain(gap)));
+        assert_eq!(turned, refused, "{on:?}");
     }
 }
 
@@ -1011,12 +1023,12 @@ fn a_lune_with_an_edge_into_it_encodes_a_side() {
 /// then read, and reads the same whatever its bit.
 #[test]
 fn a_corner_not_told_from_a_pole_leaves_the_side_unread() {
-    let unread = Err(ChartSideUnread::Refused(CurvedSideWhy::BothPoles));
+    let unread = Err(ChartSideUnread::Refused(CurvedSideWhy::PoleUntold));
     let sheet = On::Sphere.surface();
     let built = lune_with_a_slit(&sheet);
     let lune = faces(&built)[1];
-    let turned = built.flipped_face_sense_for_tests(lune, Tol::witness());
-    for (what, mut body) in [("built", built), ("turned", turned.unwrap())] {
+    let turned = turned(&built, lune);
+    for (what, mut body) in [("built", built), ("turned", turned)] {
         assert_eq!(encodes_none(&body, lune), Some(NoSide::BothPoles), "{what}");
         let top = sheet.eval(0.0, pole_of(&sheet));
         let mut points = body.points.iter();
@@ -1024,6 +1036,78 @@ fn a_corner_not_told_from_a_pole_leaves_the_side_unread() {
         body.points.get_mut(at).unwrap().x += 3.0 * Tol::witness().get().eps;
         assert_eq!(encodes_none(&body, lune), None, "{what}, moved");
         assert_eq!(read(&body)[1], unread, "{what}, moved");
+    }
+}
+
+/// The unit ball, cut along the azimuth 0 from pole to pole, less a hole of its
+/// own loop: a crescent across the equator, `width` wide in its middle. The
+/// second is the ball's face.
+fn ball_with_a_crescent_hole(width: f64) -> (Body<f64>, FaceKey) {
+    let (tol, sense) = (Tol::witness(), FaceSense::ALONG);
+    let on = &On::Sphere.surface();
+    let pole = pole_of(on);
+    let mut body = Body::<f64>::new();
+    let seed = body.mvfs(on.eval(0.0, pole), sense).unwrap();
+    let surface = FaceSurface::New {
+        surface: on.clone(),
+        sense,
+    };
+    let key = body.set_face_surface(seed.face, surface).unwrap();
+    let lone = MevSite::Lone {
+        r#loop: seed.r#loop,
+    };
+    let fan = |he| MevSite::Fan { he1: he, he2: he };
+    let seam = meridian(on, key, 0.0, (pole, -pole));
+    let seam = body.mev(lone, on.eval(0.0, -pole), seam, tol).unwrap();
+    let (head, foot) = (on.eval(1.0, 0.3), on.eval(1.0, -0.3));
+    let bridge = meridian(on, key, 1.0, (pole, 0.3));
+    let bridge = body.mev(fan(seam.he_plus), head, bridge, tol).unwrap();
+    let r#loop = body.kemr(bridge.he_plus, bridge.he_minus).unwrap().ring;
+    // Down the bowed side and back up the meridian, the face on the left.
+    let bowed = {
+        let middle = on.eval(1.0 + width, 0.0);
+        let normal = (middle - head).cross(foot - middle).normalize();
+        let centre = Point3::origin() + normal * normal.dot(head - Point3::origin());
+        let (from, to) = (head - centre, foot - centre);
+        let angle = normal.dot(from.cross(to)).atan2(from.dot(to));
+        let radius = Size::fixture(from.norm());
+        let circle = Curve3::circle(centre, normal, radius, from.normalize());
+        arc(circle, (0.0, angle), key)
+    };
+    let bowed = body
+        .mev(MevSite::Lone { r#loop }, foot, bowed, tol)
+        .unwrap();
+    let ends = MefSite::Chords {
+        he1: bowed.he_minus,
+        he2: bowed.he_plus,
+    };
+    let up = meridian(on, key, 1.0, (-0.3, 0.3));
+    let shared = FaceSurface::Shared { key, sense };
+    body.mef(ends, up, shared, tol).unwrap();
+    crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
+    let two_loops = |face: &FaceKey| body.face(*face).unwrap().cycles().count() == 2;
+    let ball = faces(&body).into_iter().find(two_loops).unwrap();
+    (body, ball)
+}
+
+/// **A ball with both poles inside its face and a thin hole of its own loop is
+/// told from its turn by the count of its outlines**, where the points beside
+/// the edges no longer find one in the hole, which is all that the face leaves.
+///
+/// *Breaks if* the outlines are not counted where a pole is inside the face:
+/// the points off the hole agree on the turned bit.
+#[test]
+fn a_ball_with_a_thin_hole_is_told_from_its_turn_by_its_outlines() {
+    let width = 1e-6;
+    let (body, ball) = ball_with_a_crescent_hole(width);
+    let turned = turned(&body, ball);
+    for over in [1000.0, 10.0, 4.0, 3.0, 2.4, 2.1] {
+        let band = Band::new(width / over, 10.0 * width / over).unwrap();
+        let built = chart_side(&body, ball, band);
+        assert_eq!(built, Ok(Sign::Positive), "{over} eps wide");
+        let turned = chart_side(&turned, ball, band);
+        let refused = Err(ChartSideUnread::Refused(CurvedSideWhy::NoOneRegion));
+        assert_eq!(turned, refused, "{over} eps wide, turned");
     }
 }
 
