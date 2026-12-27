@@ -66,3 +66,9 @@ between two spans' ends.
 **Done when** the pair clear of the arc leaves nothing open over each of those boxes. The
 crossing was in this criterion, and moved to the row above. The row is
 `crates/profile/src/validate.rs`, `an_ellipse_arcs_pair_leaves_one_answer`.
+
+## Closed
+
+PR 11769: a span's end is itself, and is read against no span of its own. The row above
+asserts that the clear pair answers as its members do and leaves nothing open, at each of
+the six half widths.

@@ -32,3 +32,44 @@ to `1.3 + s`, over ±1: 76.1 % certified, 23.9 % refused as a flip, 51 splits, 2
 printed. Whether the parting and the time have one cause.
 
 **Done when** the sketch certifies in one leaf at ±1e-3, in seconds.
+
+## The cause
+
+The witness asks of each ellipse arc whether a circle's arc stands in for it, and left what it
+asked on the log (`Gate::EllipseRound`, found by the review of PR 11866). A replay takes the form from the record and
+keeps an ellipse arc with nothing asked. So the two records differed at every width of box, and no
+decision had turned: `Parted`.
+
+An ellipse arc's form does not rest on that answer, since it is exact at every ratio of its
+semi-axes (DESIGN `[verdicts.consumers]`). So what was asked stays on the log only where the
+circle's arc was taken, and there the replay asks it again (audit row F103). The rows are
+`a_choice_and_its_replay_log_alike` (`profile/tests/round_leg.rs`) and
+`a_sketch_with_an_ellipse_arc_certifies_whole` (`editor-core/tests`).
+
+## What is in the way next
+
+One dimension moved by `s`, at most 8 leaves. Unoptimised build, with PR 11866 in. The time is one
+leaf's at 1e-3.
+
+| sketch | 1e-6 | 1e-3 | 0.1 | time |
+|---|---|---|---|---|
+| a whole ellipse, `a = 2 + s` | 1 leaf | 1 | 1 | 25 ms |
+| half ellipse on its chord, factor `0.6 + s` | 1 | 1 | 1 | 0.7 s |
+| half ellipse on upright walls, smooth joints, floor moves | 1 | 1 | 1 | 11 s |
+| the same, factor `0.6 + s` | 1 | 1 | 1 | 19 s |
+| straight sides, half ellipses for ends, length `3 + s` | 1 | 1 | 2 | 23 s |
+| a plate with a half ellipse let into it, and a slant's corner 0.2 over it that moves | 1 | 1 | 1 | 4 s |
+| the spike above | 1 | 1 | 8 | 3 to 5 s \* |
+| half ellipse on slanted walls, floor moves | 1 | 256 | none of 256 | \* |
+| two ellipse arcs that share corners, one's factor `0.6 + s` | 1 | none of 8 | not run to its end | \* |
+| an ellipse as a hole | refused at `f64` | | | |
+
+\* Measured with the guess of the first row below, without which they did not end.
+
+1. **Time**: a foot's search,
+   `a-moving-foots-bracket-is-found-by-trying-every-width-from-one-unit-up` (`work/scalar`).
+2. **A corner whose wall turns, or between two ellipse arcs**:
+   [`a-boxed-crossing-is-undecided-because-its-root-is-held-as-two-boxes`](a-boxed-crossing-is-undecided-because-its-root-is-held-as-two-boxes.md).
+3. **An ellipse as a hole** is not a box's: validation does not read yet what lies inside a loop
+   with an ellipse arc (`ProfileError::EllipseContainmentUnbuilt`,
+   `work/cpair/both-planar-ray-walks-share-one-driver-beside-the-reader.md`).

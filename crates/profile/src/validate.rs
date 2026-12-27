@@ -3069,6 +3069,10 @@ fn judge_joints<T: Decide>(
 ///
 /// A joint between two arcs of one circle, where the form of one of them
 /// is chosen here, is one carrier continuing, as it is between any two.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped (ledger row F103): what a kept ellipse arc's form was asked, which its replay does not ask; where the circle's arc is taken, spliced whole"
+)]
 fn round_legs<T: Decide>(
     segs: &mut [Seg<T>],
     joints: &mut JointVerdicts,
