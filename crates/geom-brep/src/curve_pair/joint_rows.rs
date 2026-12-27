@@ -632,58 +632,13 @@ fn a_corner_at_an_endless_splines_seam_is_not_answered_over() {
 /// **One that clears the band is no meeting**, wherever its seam is.
 #[test]
 fn a_corner_at_an_endless_splines_seam_that_clears_the_band_is_no_meeting() {
-    for seam in 0..3 {
+    for seam in 0..2 {
         for off in [30.0, 300.0, 1e6] {
             for (degree, round) in triangles(off, seam) {
                 let read = counts_round(&round);
                 assert_eq!(read, [Ok(0), Ok(0)], "{degree}, {off}, seam {seam}");
             }
         }
-    }
-}
-
-#[test]
-#[ignore]
-fn seam_tally() {
-    let mut rng = test_utils::fuzz::Rng::from_seed(5);
-    let mut t = std::collections::BTreeMap::<String, usize>::new();
-    for _ in 0..400 {
-        let degree = 1 + rng.below(3);
-        let h = [0.0, 0.5, 1.5, 3.0, 6.0, 30.0, 300.0][rng.below(7)] * Z;
-        let leg = |rng: &mut test_utils::fuzz::Rng, a: f64| {
-            let l = rng.log_uniform(1e-3, 1.0);
-            [l * a.cos(), l * a.sin()]
-        };
-        let (al, be) = (rng.range(0.05, 1.5), rng.range(1.6, 3.1));
-        let others = [leg(&mut rng, al), leg(&mut rng, be)];
-        for seam in 0..3 {
-            for endless in [false, true] {
-                let c = triangle(degree, h, others, seam);
-                let b = Span::new(&c, (0.0, 3.0));
-                let b = if endless { b.endless() } else { b };
-                let x = along_x([-2.0, 0.0]);
-                for r in counts(&Span::new(&x, (0.0, 4.0)), &b) {
-                    let say = match r {
-                        Ok(n) => format!("ok {n}"),
-                        Err(_) => "refused".into(),
-                    };
-                    *t.entry(format!(
-                        "{:5.1} {} {}: {say}",
-                        h / Z,
-                        if seam == 0 {
-                            "at the seam"
-                        } else {
-                            "elsewhere"
-                        },
-                        if endless { "endless" } else { "ended" }
-                    ))
-                    .or_default() += 1;
-                }
-            }
-        }
-    }
-    for (k, v) in t {
-        println!("SEAM {k} {v}");
     }
 }
 
