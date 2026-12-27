@@ -230,10 +230,8 @@ pub(crate) fn endpoint_params(
 }
 
 #[cfg(test)]
-#[allow(clippy::panic)]
+#[allow(clippy::panic, clippy::unwrap_used)]
 mod tests {
-    #![allow(clippy::unwrap_used)]
-
     use super::{endpoint_params, taken};
     use crate::error::StepImportError;
     use geom::Curve3;
