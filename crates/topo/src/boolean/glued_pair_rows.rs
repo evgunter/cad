@@ -800,7 +800,7 @@ fn a_glued_verdict_is_read_over_every_face_its_glue_moves() {
             face,
             b,
             pair.b,
-            (super::Operand::B, &census.moved),
+            (geom_brep::PairSide::Second, &census.moved),
             band(),
         )
         .unwrap()
