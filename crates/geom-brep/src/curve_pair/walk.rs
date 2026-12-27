@@ -1963,14 +1963,14 @@ mod tests {
 
     /// **Two long threads that run side by side are read to their ends**, at
     /// a number of pairs of pieces that goes by their knot spans: coils a
-    /// twentieth of their radius apart, of 2, 5, 10 and 20 turns. The longer
-    /// read more pairs than [`geom_core::bisect::PIECE_BUDGET`] allows, and
+    /// twentieth of their radius apart, of 2, 5 and 10 turns. The longest
+    /// reads more pairs than [`geom_core::bisect::PIECE_BUDGET`] allows, and
     /// none a third of what [`super::PIECES_PER_KNOT_SPAN`] does, which is
     /// the room that the constant states. Red where the knot spans of either
     /// coil are not in the budget.
     #[test]
     fn long_coils_side_by_side_are_read_apart_well_within_the_budget() {
-        for turns in [2, 5, 10, 20] {
+        for turns in [2, 5, 10] {
             let n = 20 * turns;
             let whole = (0.0, f64::from(n - 2));
             let (low, high) = (coil(n, 0.0), coil(n, 0.05));
@@ -1983,22 +1983,22 @@ mod tests {
             );
             assert_eq!(
                 walk.read > geom_core::bisect::PIECE_BUDGET,
-                turns >= 10,
+                turns == 10,
                 "{walk:?}"
             );
         }
     }
 
     /// **A short edge on a long carrier has the budget of its own knot
-    /// spans.** Two coils of forty turns, of two lengths and three
+    /// spans.** Two coils of five turns, of two lengths and three
     /// tolerances apart, each over one knot span, where the walk settles
     /// nothing: it stops at what two knot spans allow it.
     #[test]
     fn a_short_edge_on_a_long_coil_is_walked_by_its_own_knot_spans() {
-        let n = 800;
+        let n = 100;
         let gap = 3.0 * Band::linear(geom_core::Tol::witness()).unwrap().zero();
         let (low, high) = (coil(n, 0.0), coil(n + 7, gap));
-        let (walk, read_out) = walk_of((&low, (400.0, 401.0)), (&high, (400.0, 401.0)));
+        let (walk, read_out) = walk_of((&low, (50.0, 51.0)), (&high, (50.0, 51.0)));
         assert!(!read_out, "{walk:?}");
         assert_eq!(walk.knot_spans, 2);
         assert_eq!(

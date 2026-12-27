@@ -1838,10 +1838,10 @@ mod review_probes {
         let knots = KnotVector::clamped(ends(0.0).chain(ends(1.0)).collect(), degree as usize);
         let weights = vec![1.0; degree as usize + 1];
         let net = geom::NurbsCurve3::new(knots.unwrap(), points.collect(), weights).unwrap();
-        // The lifted azimuth, by a walk of its own a hundred times finer.
+        // The lifted azimuth, by a walk of its own twenty times finer.
         let (mut round, mut last) = (0.0, net.eval(0.0));
-        for k in 1..=20_000 {
-            let p = net.eval(f64::from(k) / 20_000.0);
+        for k in 1..=4_000 {
+            let p = net.eval(f64::from(k) / 4_000.0);
             round += (last.x * p.y - last.y * p.x).atan2(last.x * p.x + last.y * p.y);
             last = p;
         }

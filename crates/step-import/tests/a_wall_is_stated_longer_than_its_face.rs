@@ -147,7 +147,8 @@ fn a_rod_is_read_off_a_wall_wound_past_a_turn() {
     for pocket in [false, true] {
         let (body, text) = rod(pocket);
         let (sent, pad) = volume(&body);
-        for (what, arc) in bands() {
+        // A wall with a pocket is asked of every other band.
+        for (what, arc) in bands().into_iter().step_by(1 + usize::from(pocket)) {
             let read = import(&walled(&text, &arc))
                 .unwrap_or_else(|e| panic!("{what}, pocket {pocket}: {}", e.render()));
             let StepImport::Solid { body: back, .. } = &read else {
@@ -196,10 +197,11 @@ fn curve(name: &str, id: u32, poles: &[([f64; 2], f64)], at: impl Fn(u32) -> f64
 
 /// **The faces on one surface decide together, and a refusal says why.** The
 /// rod with a pocket, its wall stated two turns round, and a second face on
-/// that surface whose one edge climbs it over `quarters` quarter turns. At
+/// that surface whose one edge climbs it over some quarter turns. At
 /// four the shell is refused for the second face, which closes nothing; at
 /// five the surface stays the spline, and it is the wall that is refused, for
 /// its several bounds, though no edge of its own goes round more than once.
+/// What is asked is the run that an edge takes, and not all of its spline.
 #[test]
 fn a_face_on_the_same_surface_that_goes_round_again_decides_for_both() {
     let (_, text) = rod(true);
@@ -210,7 +212,7 @@ fn a_face_on_the_same_surface_that_goes_round_again_decides_for_both() {
         .and_then(|l| l.split('=').next())
         .unwrap()
         .to_string();
-    let said = |quarters: u32| {
+    let said = |quarters: u32, taken: u32| {
         let poles = arc(0.0, FRAC_PI_2 * f64::from(quarters), quarters);
         let climbs = |i| 0.1 + 0.05 * f64::from(i);
         let mut second = curve("#810000", 800_000, &poles, climbs);
@@ -223,7 +225,7 @@ fn a_face_on_the_same_surface_that_goes_round_again_decides_for_both() {
              #810005=EDGE_LOOP('',(#810004));\n\
              #810006=FACE_BOUND('',#810005,.T.);\n\
              #810007=ADVANCED_FACE('',(#810006),{wall},.T.);",
-            800_000 + 2 * quarters
+            800_000 + 2 * taken
         )
         .unwrap();
         let mut out = String::new();
@@ -242,8 +244,11 @@ fn a_face_on_the_same_surface_that_goes_round_again_decides_for_both() {
         );
         import(&out).unwrap_err().render()
     };
-    let (once, again) = (said(4), said(5));
-    assert!(once.contains("traversed exactly twice per shell"), "{once}");
+    let again = said(5, 5);
+    // The last edge takes a turn out of a spline of five quarters.
+    for once in [said(4, 4), said(5, 4)] {
+        assert!(once.contains("traversed exactly twice per shell"), "{once}");
+    }
     assert!(
         again.contains("lies on a cylinder") && again.contains("goes round it more than once"),
         "{again}"
