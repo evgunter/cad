@@ -557,6 +557,115 @@ fn interval_readings_enclose_their_boxes_on_ninety_cones() {
     fail(label, &bad);
 }
 
+/// A link about `apex`, its faces' rays given, each face's in turn about its
+/// outward normal.
+fn boxed_link<T: Decide>(apex: [T; 3], fans: &[Vec<[T; 3]>]) -> Link<T> {
+    let v = |[x, y, z]: [T; 3]| Vec3::new(x, y, z);
+    let p0 = Point3::from_array(apex);
+    let sectors = fans
+        .iter()
+        .map(|f| {
+            FaceSector::planar(Sector {
+                outward: v(f[0]).cross(v(f[1])).normalize(),
+                apex: p0,
+                wedges: f.windows(2).map(|w| (p0 + v(w[0]), p0 + v(w[1]))).collect(),
+                closed: false,
+            })
+        })
+        .collect();
+    Link::of(p0, sectors).unwrap_or_else(|_| panic!("a link"))
+}
+
+/// The least over a boxed link of the exact segment, and at a member of it.
+fn least_and_a_members(
+    fans: impl Fn(
+        &dyn Fn([f64; 3], [f64; 3]) -> [Interval; 3],
+    ) -> ([Interval; 3], Vec<Vec<[Interval; 3]>>),
+    (a, b): ([f64; 3], [f64; 3]),
+) -> [Interval; 2] {
+    let hull = |p: [f64; 3], q: [f64; 3]| {
+        core::array::from_fn(|i| Interval::from_bounds(p[i].min(q[i]), p[i].max(q[i])))
+    };
+    let at = |of: &dyn Fn([f64; 3], [f64; 3]) -> [Interval; 3]| {
+        let (apex, fans) = fans(of);
+        let p = |q: [f64; 3]| Point3::from_array(hull(q, q));
+        boxed_link(apex, &fans)
+            .lowest_on((p(a), p(b)), band())
+            .expect("the segment reads")
+    };
+    // The member is at the first corner of each box.
+    [at(&hull), at(&|p, _| hull(p, p))]
+}
+
+fn opposite(v: [Interval; 3]) -> [Interval; 3] {
+    v.map(|c| -c)
+}
+
+/// **A lost tie of a ray is counted as a plane's is**: a right notch leaning
+/// on two edges with a box each, and an exact segment inside whose member's
+/// least is where a ray and another piece stand equally far. Red without the
+/// `drop` of a tie that has a ray.
+#[test]
+fn a_rays_lost_tie_is_in_the_least_over_a_boxed_notch() {
+    let segment = (
+        [
+            0.1645850926073625,
+            -0.5508232802027337,
+            -0.07940928618742751,
+        ],
+        [
+            -0.20927521187502404,
+            -0.8733684434008198,
+            0.4299047884636891,
+        ],
+    );
+    let [over, member] = least_and_a_members(
+        |of| {
+            let b0 = [-0.3622612084238123, 0.4739653432475839, 0.8025731557132467];
+            let b0 = of(b0, b0);
+            let b1 = of(
+                [-0.8851123639150327, 0.08330020949684745, -0.455588852123967],
+                [
+                    -0.8843788120010093,
+                    0.09494683283347952,
+                    -0.4659712849037656,
+                ],
+            );
+            let b2 = of(
+                [
+                    -0.2921351059288525,
+                    -0.8754095911829451,
+                    0.39063725967827106,
+                ],
+                [
+                    -0.28822923531166716,
+                    -0.8754095911829451,
+                    0.37472130341959276,
+                ],
+            );
+            let zero = Interval::from_bounds(0.0, 0.0);
+            (
+                [zero; 3],
+                vec![
+                    vec![b0, opposite(b1), opposite(b0), b1],
+                    vec![b1, b2],
+                    vec![b2, b0],
+                ],
+            )
+        },
+        segment,
+    );
+    assert!((member.lo() + 0.413_116).abs() < 1e-5, "{:e}", member.lo());
+    assert!(
+        over.lo() <= member.lo() && member.hi() <= over.hi(),
+        "[{:e}, {:e}] misses [{:e}, {:e}]",
+        over.lo(),
+        over.hi(),
+        member.lo(),
+        member.hi()
+    );
+}
+
 /// **Beside a hole's short ray the offset reads its sign**: an octant
 /// hole's corner whose `−x` edge is 1 mm or 1 µm long, read at points
 /// past the edge's real point, in band of its face's plane, a decided

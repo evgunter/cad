@@ -10,9 +10,9 @@
 //! vertex; and the census, of the record of a touch along a line
 //! ([`at_rest`]).
 
-use geom_brep::curve_pair::{Hit, MeetFault, MeetKind, Meeting, Span, SpanEnd, meet};
+use geom_brep::curve_pair::{Hit, MeetFault, MeetKind, Meeting, Span, SpanEnd, meet, own_meeting};
 use geom_core::ladder::{Climb, Rung, climb_agreeing};
-use geom_core::{Band, Decide, Real};
+use geom_core::{Band, Decide, Indeterminate, Point3, Real};
 
 use crate::body::Body;
 use crate::entity::FaceKey;
@@ -20,20 +20,42 @@ use crate::faces_meet::{faces_meet, meet_ball};
 
 /// How an edge meets the curve two faces have in common
 /// ([`span_on_locus`]).
-pub(crate) enum LocusMeetings<T: Real> {
+pub(crate) enum LocusMeetings<'a, T: Real> {
     /// Not read: there is no such curve, the edge has no window on it
     /// ([`window`]), or the meeting reader refused.
     Unread,
     /// The edge runs along the curve.
     Along,
     /// Every meeting, each at a point.
-    Points {
-        /// Those strictly inside the edge, each with its parameter there, in
-        /// the reader's order. The edge is the meeting's first curve.
-        inside: Vec<(T, Meeting<T>)>,
-        /// The ends of the edge that one is at.
-        ends: Vec<SpanEnd>,
-    },
+    Points(LocusPoints<'a, T>),
+}
+
+/// An edge's meetings with the curve, each at a point.
+pub(crate) struct LocusPoints<'a, T: Real> {
+    /// Those strictly inside the edge, each with its parameter there, in
+    /// the reader's order. The edge is the meeting's first curve.
+    pub(crate) inside: Vec<(T, Meeting<T>)>,
+    /// The ends of the edge that one is at.
+    pub(crate) ends: Vec<SpanEnd>,
+    /// The edge and the stretch of the curve that they were read on.
+    spans: (&'a Span<'a, T>, Span<'a, T>),
+}
+
+impl<T: Decide + geom::StoresFoot> LocusPoints<'_, T> {
+    /// **What a face says of each meeting strictly inside the edge**, asked by
+    /// `asks` of every place a member's own meeting can be
+    /// ([`own_meeting`]), and not of the one point found: where the face's
+    /// boundary runs among those places, some members meet inside it and others
+    /// past it. Where no such place is known, `asks` is handed what left it open,
+    /// and the meeting is unread. Each is asked as the iterator reaches it.
+    pub(crate) fn asked<A>(
+        &self,
+        band: Band,
+        mut asks: impl FnMut(Result<(T, Point3<T>), Indeterminate>) -> A,
+    ) -> impl Iterator<Item = A> {
+        let (edge, locus) = (self.spans.0, &self.spans.1);
+        (self.inside.iter()).map(move |(_, m)| asks(own_meeting((edge, locus), m, band)))
+    }
 }
 
 /// A meeting reader's kernel fault, which no pose accounts for.
@@ -71,7 +93,7 @@ pub(crate) fn ask_rims<T: Decide + geom::StoresFoot, F, A, E: From<ReaderFault>>
     let ask = |(rim, face): (crate::rim_wedge::Rim<T>, F)| {
         let rim = rim.circle();
         match span_on_locus(span, (&rim, whole_turn(&rim)), band) {
-            Ok(LocusMeetings::Points { inside, ends }) => match says(face, &inside, &ends) {
+            Ok(LocusMeetings::Points(met)) => match says(face, &met.inside, &met.ends) {
                 Ok(Some(answer)) => Rung::Answers(Ok(answer)),
                 Ok(None) => Rung::Passes,
                 Err(refusal) => Rung::Aborts(Err(refusal)),
@@ -98,15 +120,16 @@ pub(crate) fn ask_rims<T: Decide + geom::StoresFoot, F, A, E: From<ReaderFault>>
 /// # Errors
 ///
 /// The meeting reader's fault ([`fault_or_unread`]).
-pub(crate) fn span_on_locus<T: Decide + geom::StoresFoot>(
-    span: &Span<'_, T>,
-    (locus, window): (&geom::Curve3<T>, Option<(T, T)>),
+pub(crate) fn span_on_locus<'a, T: Decide + geom::StoresFoot>(
+    span: &'a Span<'a, T>,
+    (locus, window): (&'a geom::Curve3<T>, Option<(T, T)>),
     band: Band,
-) -> Result<LocusMeetings<T>, ReaderFault> {
+) -> Result<LocusMeetings<'a, T>, ReaderFault> {
     let Some(window) = window else {
         return Ok(LocusMeetings::Unread);
     };
-    let meetings = match meet(span, &Span::new(locus, window), band) {
+    let locus = Span::new(locus, window);
+    let meetings = match meet(span, &locus, band) {
         Ok(meetings) => meetings,
         Err(refusal) => {
             return fault_or_unread(refusal.fault).map(|()| LocusMeetings::Unread);
@@ -123,7 +146,11 @@ pub(crate) fn span_on_locus<T: Decide + geom::StoresFoot>(
             Hit::End(end) => ends.push(end),
         }
     }
-    Ok(LocusMeetings::Points { inside, ends })
+    Ok(LocusMeetings::Points(LocusPoints {
+        inside,
+        ends,
+        spans: (span, locus),
+    }))
 }
 
 /// A meeting reader's refusal, which leaves the meetings unread.
