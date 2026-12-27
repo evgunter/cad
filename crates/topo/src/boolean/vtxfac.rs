@@ -1585,6 +1585,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
     // Every run's germs are read before any run is minted: a mint moves
     // the orbit the germ loci are read from.
     let v = geom_core::Real::without_tangent;
+    let sited = super::section_table::GermSite::new(p);
     let germ_of = |t: usize, out: CutEnd| -> Result<Germ<T>, BooleanError> {
         let s = &sectors[t];
         let codes = (read[(t + 1) % n], read[t]);
@@ -1657,7 +1658,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
                 (orbit_body, pierced_body),
                 piercing,
                 cells,
-                p,
+                &sited,
                 band,
             )?;
             (dir, branch)
@@ -4042,7 +4043,7 @@ fn held_reads<T: Decide + crate::props::AtRestPolicy>(
                 (piercing_body, pierced_body),
                 piercing,
                 cells,
-                p,
+                &super::section_table::GermSite::new(p),
                 band,
             )?,
             on,
@@ -4561,7 +4562,7 @@ type Germ<T> = (
 );
 
 /// A pierce germ's branch ([`super::join::germ_branch`]), read at the
-/// pierce point `p`, with the piercing and pierced bodies in that order.
+/// pierce point's `site`, with the piercing and pierced bodies in that order.
 fn germ_branch<T: crate::props::AtRestPolicy>(
     sections: &super::section_table::SectionTable<T>,
     (piercing_body, pierced_body): (&Body<T>, &Body<T>),
@@ -4570,14 +4571,14 @@ fn germ_branch<T: crate::props::AtRestPolicy>(
         (crate::entity::FaceKey, crate::entity::FaceKey),
         (super::Locus, super::Locus),
     ),
-    p: geom_core::Point3<T>,
+    site: &super::section_table::GermSite<T>,
     band: Band,
 ) -> Result<Ridden<T>, BooleanError> {
     let (a, b) = match piercing {
         Operand::A => (piercing_body, pierced_body),
         Operand::B => (pierced_body, piercing_body),
     };
-    super::join::germ_branch(sections, (a, faces.0), (b, faces.1), loci, p, band)
+    super::join::germ_branch(sections, (a, faces.0), (b, faces.1), loci, site, band)
 }
 
 /// A germ as the join reads it: its unit direction alone. Its lean

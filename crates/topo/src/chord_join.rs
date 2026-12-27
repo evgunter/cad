@@ -6796,7 +6796,7 @@ impl ChordJoiner {
         lane: JoinLane<'_, T>,
         leave: Leave<T>,
     ) -> Result<Option<SegmentCurve<T>>, JoinError> {
-        let (halves, face) = (plan.halves, plan.face);
+        let face = plan.face;
         let (Some(chord), Some((from, to))) = (plan.curved(), plan.runs()) else {
             return Ok(None);
         };

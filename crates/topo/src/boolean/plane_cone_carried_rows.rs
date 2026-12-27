@@ -13,7 +13,7 @@
 use super::join::{
     StraightError, face_pair_straight, germ_branch, germ_rides_carried, pair_section_straight_at,
 };
-use super::section_table::SectionTable;
+use super::section_table::{GermSite, SectionTable};
 use super::{BooleanError, HalfGerm, Locus};
 use crate::body::Body;
 use crate::entity::{FaceKey, HalfEdgeKey};
@@ -165,7 +165,7 @@ fn the_door_holds_the_pair_and_its_germs_ride_its_components() {
                     (a, fa),
                     (b, fb),
                     (Locus::InFace(fa), Locus::InFace(fb)),
-                    Point3::origin() + up * t,
+                    &GermSite::new(Point3::origin() + up * t),
                     band(),
                 )
                 .map(|ridden| ridden.pick)
@@ -326,7 +326,7 @@ fn each_ray_of_the_apex_is_a_component_and_the_apex_is_the_node() {
                 (&a, fa),
                 (&b, fb),
                 (Locus::InFace(fa), Locus::InFace(fb)),
-                p,
+                &GermSite::new(p),
                 band(),
             )
             .map(|ridden| ridden.pick)
@@ -416,7 +416,7 @@ fn an_open_conics_branches_are_components_and_a_tangency_refuses() {
                             (&a, fa),
                             (&b, fb),
                             (Locus::InFace(fa), Locus::InFace(fb)),
-                            at.point(site),
+                            &GermSite::new(at.point(site)),
                             band(),
                         )
                         .map(|ridden| ridden.pick)

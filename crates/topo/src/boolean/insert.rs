@@ -643,6 +643,7 @@ pub(super) fn plan_null_pairs<T: crate::props::AtRestPolicy>(
     // the apex reads it (`vtxfac`, `node::apex_arc`), since the site, the
     // node, names no arc.
     let site = a_body.resolve_vertex_point(contact.a, Proven);
+    let sited = super::section_table::GermSite::new(site);
     let branches = survivors
         .iter()
         .zip(&loci)
@@ -661,7 +662,7 @@ pub(super) fn plan_null_pairs<T: crate::props::AtRestPolicy>(
                 )
                 .map(|(branch, _)| branch.into());
             }
-            super::join::germ_branch(&declared.sections, pair.0, pair.1, l, site, band)
+            super::join::germ_branch(&declared.sections, pair.0, pair.1, l, &sited, band)
         })
         .collect::<Result<Vec<_>, BooleanError>>()?;
     // Each survivor's cut in each solid's walk. A germ along an edge of

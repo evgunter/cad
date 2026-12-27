@@ -61,10 +61,10 @@ use std::collections::BTreeMap;
 
 use geom_brep::{
     CarriedComponent, CarriedSection, CarryError, ExtentBall, PairSection, SectionError, SiteFoot,
-    SiteRefusal,
+    SiteReading, SiteRefusal,
 };
 use geom_core::k_stats::CandidateRead;
-use geom_core::{Band, Real};
+use geom_core::{Band, Point3, Real};
 
 use super::Operand;
 use crate::body::Body;
@@ -232,6 +232,52 @@ pub(super) fn sectionless(why: &SectionError) -> CandidateRead {
         SectionError::WrongLane { .. }
         | SectionError::NoRegion { .. }
         | SectionError::DegenerateOperand { .. } => Unread,
+    }
+}
+
+/// **A germ site, and what it is on each section read there**: the germs
+/// minted at one site ask a section where it stands once between them. A
+/// pierce's run ends in two germs, and two faces on one surface carry one
+/// section.
+#[derive(Debug)]
+pub(super) struct GermSite<T: Real> {
+    at: Point3<T>,
+    read: RefCell<BTreeMap<PairKey, SiteReading<T>>>,
+}
+
+impl<T: Real> GermSite<T> {
+    /// The site at `at`, read on no section yet.
+    pub(super) fn new(at: Point3<T>) -> Self {
+        Self {
+            at,
+            read: RefCell::default(),
+        }
+    }
+
+    /// The site on `section`, the carried section of A's face `a` against
+    /// B's `b` ([`CarriedSection::site`]), read on the first ask. A refusal
+    /// is not kept: it ends the reduction that asked.
+    ///
+    /// # Errors
+    ///
+    /// [`CarriedSection::site`]'s.
+    pub(super) fn on(
+        &self,
+        section: &CarriedSection<T>,
+        a: (&Body<T>, FaceKey),
+        b: (&Body<T>, FaceKey),
+        band: Band,
+    ) -> Result<SiteReading<T>, SiteRefusal>
+    where
+        T: crate::props::AtRestPolicy,
+    {
+        let key = SectionTable::key(a, b);
+        if let Some(held) = self.read.borrow().get(&key) {
+            return Ok(*held);
+        }
+        let read = section.site(self.at, band)?;
+        self.read.borrow_mut().insert(key, read);
+        Ok(read)
     }
 }
 

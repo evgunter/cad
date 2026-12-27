@@ -421,7 +421,7 @@ pub(super) fn mint_nodes<T: Decide + crate::props::AtRestPolicy>(
             (a_operand, fa),
             (b_operand, fb),
             (root(Operand::A, la), root(Operand::B, lb)),
-            at,
+            &super::section_table::GermSite::new(at),
             band,
         )
     };

@@ -177,6 +177,7 @@ use std::collections::BTreeMap;
 
 use super::fan::FanRead;
 use super::refusal_routes::AskedReading;
+use super::section_table::GermSite;
 use super::shell_witness::{Against, complex_side};
 use super::{
     BooleanDecision, BooleanError, BooleanReduction, Coincide, DeclarationRead, HalfGerm, Operand,
@@ -3266,9 +3267,10 @@ pub(super) fn pair_section_straight<T: Decide>(
 }
 
 /// **What a germ rides, as its mint reads it**: its loop, and the site's
-/// foot that names a component. The foot is handed on with the germ, so the
-/// one question, where the site stands on its section, is asked once: the
-/// join takes the answer ([`carried_foot`]).
+/// foot that names a component. The one question, where the site stands on
+/// its section, is asked once: the germs of one site read it there
+/// ([`GermSite`]), and each hands the foot on to the join
+/// ([`carried_foot`]).
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Ridden<T: Real> {
     pub(super) pick: SectionPick,
@@ -3308,7 +3310,7 @@ pub(super) fn germ_branch<T: crate::props::AtRestPolicy>(
     (body_a, face_a): (&Body<T>, FaceKey),
     (body_b, face_b): (&Body<T>, FaceKey),
     (locus_a, locus_b): (super::Locus, super::Locus),
-    site: Point3<T>,
+    site: &GermSite<T>,
     band: Band,
 ) -> Result<Ridden<T>, BooleanError> {
     match (locus_a.edge(), locus_b.edge()) {
@@ -3342,7 +3344,10 @@ pub(super) fn germ_branch<T: crate::props::AtRestPolicy>(
             (body_b, face_b),
             band,
         );
-        return match section.site(site, band).map_err(refused)? {
+        return match site
+            .on(section, (body_a, face_a), (body_b, face_b), band)
+            .map_err(refused)?
+        {
             geom_brep::SiteReading::OnArc(foot) => Ok(Ridden {
                 pick: SectionPick::Component(foot.component),
                 foot: Some(foot),

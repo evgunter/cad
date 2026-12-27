@@ -11,6 +11,8 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use std::collections::BTreeSet;
+
 use geom_core::k_stats::Bracket;
 use geom_core::{Bounds, Decide, Interval, ParamSymbol, Point2, Point3, Sym, SymBudget, Tol};
 use profile::{Profile, ProfileLoop, RawLoop as _, Segment, SketchPlane};
@@ -145,7 +147,8 @@ fn feet_read<R>(run: impl FnOnce() -> R) -> (R, usize) {
     (out, read.iter().filter(foot).count())
 }
 
-/// **The join reads no foot again**: the whole union reads as many feet
+/// **A site is read once, and the join reads no foot again**: the
+/// reduction reads as many feet as its germs stand at places, and the whole union reads as many feet
 /// as its reduction does, so each solid's chord takes both of its ends,
 /// the one it leaves and the one it arrives at, from its germs.
 ///
@@ -163,7 +166,14 @@ fn a_chord_takes_both_its_ends_from_its_germs() {
             let minted = read - feet.len();
             let (united, read) = feet_read(|| topo::union(a, b, tol));
             united.unwrap_or_else(|e| panic!("{what}, {order}: {e:?}"));
+            // Both solids' germs hold it, and a pierce's two germs there.
+            let places: BTreeSet<u64> = feet.iter().map(|f| f.handed.t.to_bits()).collect();
             assert!(minted > 0, "{what}, {order}: no germ read a foot");
+            assert_eq!(
+                minted,
+                places.len(),
+                "{what}, {order}: a site was read twice"
+            );
             assert_eq!(read, minted, "{what}, {order}: the join read a foot again");
         }
     }
