@@ -4,7 +4,7 @@
 //! on the gap** the polished pair gives (`pose`'s module docs, "The gap's
 //! lower bound"). A polished parameter is a place to read: every pair it
 //! yields is read by the reader that polished it as a pair (the walk's
-//! stop, `Found::read_pair`; the pose's closest pair,
+//! stop and its witnesses, `Found::read_pair`; the pose's closest pair,
 //! `Found::read_posed`), and what the window around it holds is read off
 //! [`bound`], never off whether the polish converged. **One reader takes
 //! the place as it is**: a pair with both its points in the ring of a meeting
