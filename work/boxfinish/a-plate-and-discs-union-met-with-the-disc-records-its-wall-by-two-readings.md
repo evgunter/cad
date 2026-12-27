@@ -5,6 +5,7 @@ title: A disc met with its union with a plate records its round wall by one read
 status: open
 opened: 2026-12-27
 priority: P2
+cost: E
 ---
 
 **The document**: a plate over `[0, 1 + t] × [0, 1]` and a disc of radius 0.25 about `(0, 0.5)`, both over `z` 0 to 1,

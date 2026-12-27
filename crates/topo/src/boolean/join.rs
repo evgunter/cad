@@ -5703,6 +5703,12 @@ fn resolve_roles_geometric<T: Decide + crate::props::AtRestPolicy>(
     // region's face is not among those, and where the guard did not exclude
     // one the operation refuses after the join, whatever is read here
     // ([`super::shell_witness`], "On the crossings path").
+    //
+    // No lines are handed in: a cut region leaves the other boundary along
+    // the chords it was cut by, and those are read below, where no point of
+    // either loop's regions finds a side ([`seam_germ_side`]). Regions flush
+    // along every chord of both loops that part from the boundary further on
+    // refuse [`JoinError::SectionLoopUndecided`].
     let read = |l: LoopKey| -> Result<Against, BooleanError> {
         complex_side(
             body,
@@ -6057,6 +6063,15 @@ pub(super) enum Across {
 /// with none entered is along the boundary, which passes. So does a line that
 /// no sheet holds. The answer names `line`, so that two lines that differ are
 /// both named.
+///
+/// **The midpoint speaks for the line.** The sweep split each edge of either
+/// operand wherever it enters or leaves a face of the other, so between its
+/// ends it lies in the same sheets throughout. Where a split is missing, the
+/// midpoint is still a point of both boundaries, or is read off the face and
+/// passes, and what the face does beside it is its side there. Where nothing
+/// crosses the shell, which is the caller's premise, that is the shell's side
+/// too. So a missing split can leave the shell with none, which refuses, and
+/// gives no wrong one.
 ///
 /// **A reading with no bound passes**: a face with no normal at the point (a
 /// spline's), or a trim no door reads. Every member of a box meets it alike.

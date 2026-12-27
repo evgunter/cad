@@ -5,6 +5,7 @@ title: A body met with itself refuses CoincidentShell where two of its faces lie
 status: open
 opened: 2026-12-27
 priority: P0
+cost: M
 ---
 
 

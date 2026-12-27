@@ -241,20 +241,24 @@ pub(super) fn complex_side<T: Decide + crate::props::AtRestPolicy>(
             Reading::Side(side) => return Ok(Said(Some(side))),
             Reading::Undecided(t) => t,
         };
-        let beside = match settled {
-            Some((_, settled)) => beside_edges(body, faces, (other, other_operand), settled, band),
-            None => Ok(Beside::Along),
+        let along = |t: Box<crate::stands::Tally>| {
+            if t.kept.is_empty() {
+                Ok(Said(None))
+            } else {
+                Err(Unsided::Undecided(t))
+            }
         };
+        let Some((shell, settled)) = settled else {
+            return along(t);
+        };
+        let beside = beside_edges(body, faces, (other, other_operand), settled, band);
         match beside.map_err(Unsided::Refused)? {
             Beside::Side(side) => Ok(Said(Some(side))),
-            Beside::Along if t.kept.is_empty() => Ok(Said(None)),
-            Beside::Along | Beside::Undecided => Err(Unsided::Undecided(t)),
+            Beside::Along => along(t),
+            Beside::Undecided => Err(Unsided::Undecided(t)),
             Beside::Parted(edges) => Err(Unsided::Refused(BooleanError::ShellWitnessExhausted {
                 operand: other_operand.other(),
-                shell: match settled {
-                    Some((shell, _)) => shell,
-                    None => unreachable!("no edge is read where none is handed in"),
-                },
+                shell,
                 on_boundary: t.on_boundary,
                 in_band: t.in_band,
                 open: ShellOpen::Parted(edges),

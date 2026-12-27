@@ -5,6 +5,7 @@ title: A shell that leaves the other solid's boundary tangent to it, or by a spl
 status: open
 opened: 2026-12-27
 priority: P1
+cost: M
 ---
 
 
