@@ -1,8 +1,8 @@
-//! **A link's least along a segment covers every member of its box, a root
-//! that the box leaves without a place included** (`topo::Link::lowest_on`):
-//! where two planes' runs along the segment differ by an enclosure that holds
-//! zero, the place where they stand equally far is unbounded, and some member's
-//! least is there.
+//! **A link's least along a segment covers a member whose least is at a root
+//! that the box leaves without a place** (`topo::Link::lowest_on`): where two
+//! planes' runs along the segment differ by an enclosure that holds zero, the
+//! place where they stand equally far is unbounded, and some member's least is
+//! there.
 //!
 //! Red on a least over the bounded roots alone: the poses by a third of the
 //! box's half width, the search by up to a half.
@@ -179,6 +179,7 @@ fn no_member_is_outside_the_least_about_a_lost_tie() {
     let label = "link_lost_ties";
     let mut r = test_utils::fuzz::start(label);
     let mut bad = Vec::new();
+    let (mut read, mut refused) = (0, 0);
     for (name, profile) in [
         ("square", &SQUARE[..]),
         ("obtuse", &OBTUSE[..]),
@@ -219,8 +220,10 @@ fn no_member_is_outside_the_least_about_a_lost_tie() {
                     (still, moving)
                 };
                 let Ok(got) = over.lowest_on((boxed(x0), boxed(x1)), band()) else {
+                    refused += 1;
                     continue;
                 };
+                read += 1;
                 for k in 0..12 {
                     let mut pick = |b: Box3| {
                         b.map(|(lo, hi)| {
@@ -243,6 +246,7 @@ fn no_member_is_outside_the_least_about_a_lost_tie() {
             }
         }
     }
+    assert!(refused * 10 <= read, "{refused} refuse, {read} read");
     assert!(
         bad.is_empty(),
         "{} missed:\n{}",
