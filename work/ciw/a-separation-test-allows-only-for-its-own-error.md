@@ -45,6 +45,7 @@ face (`census/face_pair.rs`, `face_own_error`).
 | `Separation::apart` | which repeated members of a union cannot meet | 11746 |
 | the census's cross-solid backstop, `backstop_face_proximity`, both of its readings | whether two solids of a body with a curved face near each other are read apart | 11797 |
 | the split's gate and its finish's half-space check, `reach_clears`, `reach_clears_on` | whether the plane misses a face | 11798 |
+| the census's same-side pairs, `stand_clear` and `InteriorReading::Separation` | whether two faces that Door 1 leaves undecided, or whose shared area no door reads, stand clear | 11805 |
 
 A pair with a face of any other kind keeps the sweep's pad there
 (`the-solids-separation-keeps-the-sweeps-pad-on-a-cone-and-three-other-kinds`).
@@ -53,7 +54,6 @@ A pair with a face of any other kind keeps the sweep's pad there
 
 | | test | "not shown apart" then | worth it |
 |---|---|---|---|
-| 3 | the census's same-side pairs, `stand_clear` and `InteriorReading::Separation` | leaves the pair to other readings, and refuses where they do not answer | after 1, whose error it shares |
 | 4 | the Boolean's operand gate, `reduce.rs`, `first_unsupported_pair` | refuses the operation for a face kind with no arm | not yet: those kinds (a spheroid, a spindle, a fit) are the ones with no derived error |
 | 5 | the Boolean's edge sweep and section walk, `reduce.rs`, `ops.rs`, `walk_pairs` | reads the pair exactly | only for a pair whose exact reading refuses; needs an edge's own error too |
 | 6 | the glue's `one_carrier::stand`, `census/in_plane.rs`, `point.rs`, `lies_in_face` | asks further readings | with 5: they read edges, and `in_plane` needs its pad past 2ε |
