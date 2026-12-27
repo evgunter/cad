@@ -6193,7 +6193,7 @@ fn side_of<T: crate::props::AtRestPolicy>(
                 unread |= read.is_none();
                 read
             });
-            if side.is_none() && unread {
+            if unread {
                 Err(())
             } else {
                 Ok(side)
