@@ -14,6 +14,8 @@ use sweep::Revolution;
 use sweep::test_support::{finished, prism, revolved_about_y};
 use topo::{AtRestBody, Body};
 
+use crate::common::oracles::widest_met_pad;
+
 /// The donut's radii: its ring's, and its tube's.
 const RING: f64 = 1.5;
 const TUBE: f64 = 0.5;
@@ -110,14 +112,6 @@ fn a_donut_and_a_prism_unite_in_either_order() {
     let tol = Tol::witness();
     let (donut, prism) = (donut(tol), hexagonal(tol));
     let expected = volume_by_slices();
-    // The pad measured 1.086e-5 at ε 1e-6, 5.13e-8 at 1e-9 and 2.08e-10 at
-    // 1.37e-12: the envelopes of the cut edges' images, which stand near ε
-    // (`work/sect/a-long-spans-image-envelope-is-left-near-eps-so-a-volumes-pad-stands-there.md`).
-    let pad_at_most = match tol.eps() {
-        eps if eps > 1e-7 => 1.2e-5,
-        eps if eps > 1e-10 => 6e-8,
-        _ => 2.2e-10,
-    };
     for (order, a, b) in [
         ("donut first", &donut, &prism),
         ("prism first", &prism, &donut),
@@ -134,9 +128,10 @@ fn a_donut_and_a_prism_unite_in_either_order() {
             m.volume,
             m.volume_pad
         );
+        let widest = widest_met_pad(&m, topo::test_support::pinned_len(tol));
         assert!(
-            m.volume_pad <= pad_at_most,
-            "{order}: the pad {} is past {pad_at_most}",
+            m.volume_pad <= widest,
+            "{order}: the pad {} is past {widest}, the widest that is met",
             m.volume_pad
         );
         let body: &Body<f64> = united;

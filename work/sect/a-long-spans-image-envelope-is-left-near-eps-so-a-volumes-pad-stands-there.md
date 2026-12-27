@@ -29,11 +29,12 @@ are right read a wider pad for it:
 
 - The donut's volume is within the pad of a figure read by slices, in both
   orders at all three, and the reading meets its resolution as main's does.
-- `a_donut_and_a_prism_unite_in_either_order` limits the pad, and is red at
-  1e-9 (limit 6e-8) and at 1.37e-12 (2.2e-10). The pads were 5.13e-8 and
-  2.08e-10, inside both, until the gaps between samples were measured before
-  the fit (`sampled_between`) and a net's rate was read over its span
-  (`stretch_rates`). Which of the two moved it was not isolated.
+- `a_donut_and_a_prism_unite_in_either_order` asks that the reading stops at
+  `Met`, that its pad is no wider than `Met` allows, and that the volume agrees
+  with the slices. It limits no pad near a reading, so it does not see this.
+- The pads were 5.13e-8 and 2.08e-10 until the gaps between samples were
+  measured before the fit (`sampled_between`) and a net's rate was read over
+  its span (`stretch_rates`). Which of the two moved it was not isolated.
 - A fit held to a 256th of ε and not a 64th (`FIT_MISS`,
   `crates/geom-brep/src/ssi/fit.rs`), tried before those two changes, brought the donut's pad to 8.6e-9 at 1e-9,
   4.5e-6 at 1e-6 and 6.6e-11 at 1.37e-12. It takes about a quarter more spans
@@ -56,4 +57,4 @@ it passes, and stands near ε.
 
 The envelope a volume is padded by is a bound near the miss itself, with
 what that costs measured, or the README says why it is left at ε. Then the
-donut's limit and the census's two entries go back to what they were.
+census's unmeasured entries go back to what they were.
