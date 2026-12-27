@@ -305,7 +305,7 @@ impl<T: Real> Star<T> {
 /// **A vertex's orbit, each edge with its departure**, before any corner
 /// is read: what the walk reads every corner from, and what a reader that
 /// needs only some corners ([`crate::vertex_section`]) reads them from
-/// one at a time ([`Orbit::corner`]).
+/// one at a time ([`Orbit::sector`]).
 #[derive(Clone, Debug)]
 pub(crate) struct Orbit<T: Real> {
     /// The vertex.
@@ -634,24 +634,8 @@ impl<T: Decide> Star<T> {
     /// [`StarFault::Shape`] or [`StarFault::Cut`] where whether an
     /// extremum lies inside a sector is in the band.
     pub(crate) fn refine(&mut self, datums: &[Datum<T>], band: Band) -> Result<(), StarFault> {
-        self.refine_first(self.sectors.len(), datums, band)
-    }
-
-    /// [`Self::refine`] of the star's first `pieces` sectors alone: a
-    /// reader that holds one corner and the bound after it
-    /// ([`crate::vertex_section`]) refines that corner and nothing past it.
-    ///
-    /// # Errors
-    ///
-    /// As [`Self::refine`].
-    pub(crate) fn refine_first(
-        &mut self,
-        mut pieces: usize,
-        datums: &[Datum<T>],
-        band: Band,
-    ) -> Result<(), StarFault> {
         let mut k = 0;
-        while k < pieces {
+        while k < self.sectors.len() {
             let mut cut = None;
             for datum in datums {
                 // question-mark: not-a-search — every datum's extremum inside a sector is cut, and
@@ -684,7 +668,6 @@ impl<T: Decide> Star<T> {
                 },
             );
             self.sectors.insert(k + 1, s);
-            pieces += 1;
         }
         Ok(())
     }
