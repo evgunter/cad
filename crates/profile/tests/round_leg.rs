@@ -605,7 +605,9 @@ fn a_choice_and_its_replay_log_alike() {
         let (_, structure) = whole(a).validate_recording(tol()).expect("records");
         let chosen = bracket.finish();
         let bracket = Bracket::open();
-        let v = whole(a).validate_guided(tol(), &structure).expect("replays");
+        let v = whole(a)
+            .validate_guided(tol(), &structure)
+            .expect("replays");
         let replayed = bracket.finish();
         let pinned = |p| profile::validate::PINNED_UNDER_GUIDANCE.contains(&p);
         let kept: Vec<_> = (chosen.verdicts.iter().copied())
