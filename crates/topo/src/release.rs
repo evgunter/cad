@@ -159,7 +159,7 @@ use std::collections::BTreeMap;
 
 use bvh::{Aabb, Bvh};
 use geom::cover::{BoxAxes, Cover, ParamWindow, Site, padded_box};
-use geom::{Conic as _, Curve3, Line};
+use geom::{Curve3, Line};
 use geom_brep::curve_face::line_quadric::line_torus_roots;
 use geom_brep::quartic::quadratic_roots;
 use geom_brep::roots::Roots;

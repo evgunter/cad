@@ -44,7 +44,7 @@
 use std::collections::BTreeSet;
 
 use geom::cover::{Cover, ParamWindow, Site};
-use geom::{Conic as _, Curve3, Frame, Surface, SurfaceKind};
+use geom::{Curve3, Frame, Surface, SurfaceKind};
 use geom_core::{Band, Point3, Real, UnitVec3, Vec3, is_finite_length};
 
 use crate::body::Body;
