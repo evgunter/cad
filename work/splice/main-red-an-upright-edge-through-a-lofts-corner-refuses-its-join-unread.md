@@ -8,7 +8,7 @@ priority: P1
 ---
 
 `sweep::all a_brick_through_what_a_cut_took_from_a_loft::an_upright_edge_through_the_corner_meets_it_where_it_is_still_there`
-fails on main at ε 1e-9 (`c6438114eef`, and `5fc09e2546b`):
+fails on main at ε 1e-9 (`c6438114eef`, read by the second review of PR 11562):
 
 > f, Kept { x: 9.0, z: 9.0 }: Join(BooleanJoin(RingIslandUnread { face:
 > FaceKey(10v1), kind: Nurbs }))
@@ -19,6 +19,7 @@ both ends, united with the whole square loft. The union is refused at the join,
 since which way a ring winds on the loft's spline wall is not read. The poses
 after it are not reached.
 
+It fails the same on PR 11562's branch with main of 2026-12-27, about 20:55Z, merged.
 Not bisected.
 
 **Done when** the union is built and right, or the row says that this pose
