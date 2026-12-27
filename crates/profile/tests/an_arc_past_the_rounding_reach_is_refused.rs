@@ -4,7 +4,8 @@
 //! past it is refused, by each verb that lowers an arc, by a table, and for a
 //! full turn. An ellipse arc is held to it by its longer semi-axis, one that is
 //! round and would be stored as a circle's arc included. The bound is on the
-//! length alone, so where the arc stands does not enter, and an arc whose bow is within ε is a line whatever its radius.
+//! length alone, so where the arc stands does not enter, and an arc whose bow
+//! is within ε is a line whatever its radius.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 test_utils::gated_to![
@@ -231,6 +232,34 @@ fn a_tolerance_is_named_only_where_it_would_read_the_arc() {
         let words = got.as_ref().unwrap_err().to_string();
         assert_eq!(words.contains("would read it"), named, "{words}");
         assert_eq!(words.contains("loosen the tolerance"), named, "{words}");
+    }
+}
+
+/// **A radius that is no finite number is refused too**, though it is no
+/// length to compare with the bound: an arc's by the checks of its circle, and
+/// a full turn's by its diameter. Breaks if the bound lets one through to a
+/// check that reads it as definite.
+#[test]
+fn a_radius_that_is_no_number_is_refused() {
+    for radius in [f64::INFINITY, f64::NAN] {
+        let arc = |sweep: f64| {
+            Segment::Arc(Arc2 {
+                centre: Point2::new(0.0, 0.0),
+                radius,
+                sweep,
+            })
+        };
+        let (a, b) = (Point2::new(1.0, 0.0), Point2::new(0.0, 1.0));
+        let quarter = arc(core::f64::consts::FRAC_PI_2);
+        let bent = vec![(a, quarter), (b, Segment::Line)];
+        let round = vec![(a, arc(core::f64::consts::TAU))];
+        for lp in [bent, round] {
+            let got = table(<ProfileLoop<f64> as RawLoop<f64>>::new(lp));
+            assert!(
+                !matches!(got, Ok(()) | Err(ProfileError::ArcPastRoundingReach { .. })),
+                "{radius}: {got:?}"
+            );
+        }
     }
 }
 

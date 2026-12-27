@@ -2157,8 +2157,8 @@ pub(crate) fn joint_tangency<T: Decide>(
 /// a wide box stops here. Spelled at `√(h²)` the numerator is `h² − r²`
 /// and that verb passes, at a measured cost elsewhere (one of the
 /// filleted bracket's theorems and more frozen forms on three
-/// documents), so the magnitude it is. Returned with the SCALE its arithmetic passes through — the
-/// radius and the two points' own coordinate magnitudes — because both
+/// documents), so the magnitude it is. Returned with the SCALE its arithmetic passes
+/// through — the radius and the two points' own coordinate magnitudes — because both
 /// the subtraction and the `C − a` inside `h` cancel first-order in
 /// that magnitude, and a joint's refusal names it
 /// ([`JointReading::scale`]).
@@ -5972,13 +5972,13 @@ mod clear_of_circle_tests {
     /// **An arc read clear of another circle is clear of it in ℝ**
     /// ([`arc_clear_of_circle`]): a counterexample sweep ([`arc_case`]),
     /// every circle inside the arcs' reach ([`REACH`]). Two circles, the
-    /// second of radius `10⁻²` … `10^REACH` m, externally or internally tangent but for
-    /// `10⁻¹²` … `10⁻⁵` m either way, and an arc of the first, under half a
+    /// second of radius `10⁻²` … `10^REACH` m, externally or internally
+    /// tangent but for `10⁻¹²` … `10⁻⁵` m either way, and an arc of the first, under half a
     /// turn, starting a small step (either sign, along it) past its point
     /// nearest or farthest from the second centre, at the scales of
     /// [`draw_scales`]. Wherever the certificate fires, its premises hold
-    /// in ℝ, and a floor of fires keeps the row from passing empty. [`an_arc_reads_clear_from_the_bands_edge_on`] pins
-    /// where it starts to.
+    /// in ℝ, and a floor of fires keeps the row from passing empty.
+    /// [`an_arc_reads_clear_from_the_bands_edge_on`] pins where it starts to.
     #[test]
     fn an_arc_read_clear_of_a_circle_is_clear_of_it() {
         let band = fine_band();
